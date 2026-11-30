@@ -482,6 +482,9 @@ Source (`src/`):
   indirect reference, so it is held by agreeing with `buildPages` rather than
   by the suite. Do not read the green suite as covering it.
 - **extractor.ts** — single-page / object-graph extraction with a `PrunePolicy`.
+  **selectednavigation.ts** remaps navigation for `ExtractPages`. Each copied
+  page owns its explicit self-links. Cross-page and catalog destinations use
+  the first selected occurrence. Name-tree entries retain their raw byte keys.
   **Invariant (`k4h1.1`):** copied annotations have a per-page reference map.
   `/IRT`, `/Popup`, and a popup's `/Parent` resolve to the annotation copies on
   that page. The shared resource walk must never follow an original annotation's

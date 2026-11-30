@@ -1,4 +1,5 @@
 import type { Document } from './document.js';
+import type { OutlineTarget } from './outline.js';
 import { PageFormat } from './pageformat.js';
 import { clearReplyLink } from './annotlinks.js';
 import {
@@ -78,12 +79,13 @@ function isLocalAnnotationRef(value: PdfObject | undefined, refs: ReadonlySet<nu
 export function rewritePageRefs(
   doc: Document, page: PdfDict, policy: PrunePolicy,
   allocate: (object: PdfDict) => PdfRef, remap: (source: PdfRef) => PdfRef,
+  navigationTarget?: (annotation: PdfDict, remap: (source: PdfRef) => PdfRef) => OutlineTarget | undefined,
 ): void {
   const sourceAnnots = page.get('Annots');
   page.delete('Annots');
   rewriteRefs(page, remap);
   if (sourceAnnots === undefined) return;
-  const annots = copyAnnots(doc, sourceAnnots, policy.sanitizeAnnots.bind(policy), allocate, remap);
+  const annots = copyAnnots(doc, sourceAnnots, policy.sanitizeAnnots.bind(policy), allocate, remap, navigationTarget);
   page.set('Annots', annots);
 }
 
@@ -102,13 +104,21 @@ export function duplicatePageAnnots(
 function copyAnnots(
   doc: Document, sourceAnnots: PdfObject, sanitize: PrunePolicy['sanitizeAnnots'],
   allocate: (object: PdfDict) => PdfRef, remap: (source: PdfRef) => PdfRef,
+  navigationTarget?: (annotation: PdfDict, remap: (source: PdfRef) => PdfRef) => OutlineTarget | undefined,
 ): PdfArray {
   const annots = doc.resolve(sourceAnnots);
   if (!isArray(annots)) return [];
   const localRefs = new Map<number, PdfRef>();
   const registered = new Map<PdfRef, PdfDict>();
+  const originals = new Map<PdfDict, PdfDict>();
   const copies = sanitize(doc, annots, (source, copy) => {
     const dict = new Map(copy);
+    if (navigationTarget) {
+      const original = doc.resolve(source);
+      dict.delete('A');
+      dict.delete('Dest');
+      if (isDict(original)) originals.set(dict, original);
+    }
     const dest = allocate(dict);
     if (isRef(source)) localRefs.set(source.num, dest);
     registered.set(dest, dict);
@@ -116,6 +126,11 @@ function copyAnnots(
   });
   const remapAnnotationRef = (r: PdfRef): PdfRef => localRefs.get(r.num) ?? remap(r);
   for (const copy of registered.values()) rewriteRefs(copy, remapAnnotationRef);
+  // Navigation uses its own page map and this occurrence's annotation refs.
+  if (navigationTarget) for (const [copy, original] of originals) {
+    const target = navigationTarget(original, remapAnnotationRef);
+    if (target) copy.set(...target);
+  }
   // A custom policy may still return source refs or inline objects.
   return copies.map((value) => {
     if (isRef(value)) return registered.has(value) ? value : remapAnnotationRef(value);

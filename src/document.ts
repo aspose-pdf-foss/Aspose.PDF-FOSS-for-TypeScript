@@ -131,6 +131,7 @@ import {
   CollectionSettings, buildCollection, readCollection,
 } from './collection.js';
 import { PageLabel, parsePageLabels, buildPageLabels, resolvePageLabel } from './pagelabels.js';
+import { SelectedNavigation } from './selectednavigation.js';
 import {
   extractPage, defaultPrunePolicy, PrunePolicy, cloneShallow, rewriteRefs, rewritePageRefs, duplicatePageAnnots,
   INHERITABLE_PAGE_KEYS, clonePageDict,
@@ -4752,11 +4753,18 @@ export class Document {
    *  are flattened onto each leaf, and /Annots are sanitized via defaultPrunePolicy.
    *  Each new leaf is re-parented to `rootNum`. Returns the new leaf object numbers
    *  in `pages` order. Does not mutate `other`. */
-  private importPages(other: Document, rootNum: number, pages: Page[] = other.Pages): number[] {
+  private importPages(other: Document, rootNum: number, selected?: Page[]): number[] {
     const policy = defaultPrunePolicy();
     let next = this.maxObjNum();
     const map = new Map<number, number>(); // other old-num -> this new-num (dedup)
     const queue: PdfObject[] = [];
+    const allocate = (object: PdfObject): PdfRef => {
+      this.install(++next, object);
+      return ref(next);
+    };
+    const pages = selected ?? other.Pages;
+    const copies = pages.map(page => ({ source: page.Dict, output: ref(++next) }));
+    const navigation = selected && new SelectedNavigation(other, copies, allocate);
 
     // Clone an other-object on first sight, renumber, install, enqueue for rewrite.
     const remap = (r: PdfRef): PdfRef => {
@@ -4774,22 +4782,19 @@ export class Document {
     // Prepare each leaf: flatten inheritance (from the live source chain), drop
     // page keys, and copy each page's annotations independently. Defer /Parent
     // until after rewriting the source refs.
-    const leafNums: number[] = [];
-    for (const page of pages) {
-      const leaf = clonePageDict(other, page.Dict);
+    // Index named destinations before an annotation can refer to them.
+    navigation?.copyCatalog(this.catalog(), remap);
+    for (const copy of copies) {
+      const leaf = clonePageDict(other, copy.source);
       for (const k of policy.dropPageKeys) leaf.delete(k);
-      const leafNum = ++next;
-      this.install(leafNum, leaf);
-      rewritePageRefs(other, leaf, policy, (annotation) => {
-        const num = ++next;
-        this.install(num, annotation);
-        return ref(num);
-      }, remap);
-      leafNums.push(leafNum);
+      this.install(copy.output.num, leaf);
+      rewritePageRefs(other, leaf, policy, allocate, remap,
+        navigation && ((node, localRemap) => navigation.target(node, localRemap, copy)));
     }
 
     for (let i = 0; i < queue.length; i++) rewriteRefs(queue[i], remap);
 
+    const leafNums = copies.map(copy => copy.output.num);
     for (const num of leafNums) {
       const leaf = this.objects.get(num);
       if (isDict(leaf)) {

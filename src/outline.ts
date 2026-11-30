@@ -198,18 +198,9 @@ export function readNamedDestinations(doc: Document, pageOf: PageOf): NamedDesti
 /** Walk a sibling list from `container`'s /First, following /Next, into items. */
 export function readOutlineTree(
   doc: Document, container: PdfDict, readAction: (raw: PdfObject) => PdfAction | undefined,
-  readDest: typeof parseDest = parseDest, depth = 1,
+  readDest: typeof parseDest = parseDest,
 ): OutlineItem[] {
-  const out: OutlineItem[] = [];
-  const seen = new Set<PdfDict>();
-  let node = doc.resolve(container.get('First'));
-  // Only a level that HAS items counts, so an outline N items deep is admitted
-  // at a limit of N; the leaf's empty child list costs nothing to ask for.
-  if (isDict(node)) doc.loadLimits.enforce('maxNestingDepth', depth, 'outline');
-  while (isDict(node) && !seen.has(node)) {
-    seen.add(node);
-    const title = doc.resolve(node.get('Title'));
-    const item: ReadItem = { Title: isString(title) ? decodePdfText(title.bytes) : '' };
+  return walkOutlineItems(doc, container, (item: ReadItem, node) => {
     const dest = readDest(doc, node, o => doc.pageNumberOf(o));
     if (dest) item.Dest = dest;
     const raw = node.get('A');
@@ -220,6 +211,25 @@ export function readOutlineTree(
         action: structuredClone(item.Action), dest: structuredClone(dest),
       };
     }
+    return true;
+  });
+}
+
+/** Read titles, style and tree structure. The visitor sees the surviving
+ *  children and decides whether to include this node. */
+export function walkOutlineItems(
+  doc: Document, container: PdfDict, include: (item: OutlineItem, node: PdfDict) => boolean, depth = 1,
+  seen = new Set<PdfDict>(),
+): OutlineItem[] {
+  const out: OutlineItem[] = [];
+  let node = doc.resolve(container.get('First'));
+  // Only a level that HAS items counts, so an outline N items deep is admitted
+  // at a limit of N; the leaf's empty child list costs nothing to ask for.
+  if (isDict(node)) doc.loadLimits.enforce('maxNestingDepth', depth, 'outline');
+  while (isDict(node) && !seen.has(node)) {
+    seen.add(node);
+    const title = doc.resolve(node.get('Title'));
+    const item: OutlineItem = { Title: isString(title) ? decodePdfText(title.bytes) : '' };
     const c = doc.resolve(node.get('C'));
     if (isArray(c) && c.length === 3) {
       const rgb = c.map((v) => doc.resolve(v));
@@ -231,19 +241,19 @@ export function readOutlineTree(
       if (f & 1) item.Italic = true;   // bit position 1 (PDF 32000-1 12.3.3)
       if (f & 2) item.Bold = true;     // bit position 2
     }
-    const children = readOutlineTree(doc, node, readAction, readDest, depth + 1);
+    const children = walkOutlineItems(doc, node, include, depth + 1, seen);
     if (children.length) {
       item.Children = children;
       const count = doc.resolve(node.get('Count'));
       item.Open = !(typeof count === 'number' && count < 0);
     }
-    out.push(item);
+    if (include(item, node)) out.push(item);
     node = doc.resolve(node.get('Next'));
   }
   return out;
 }
 
-type OutlineTarget = ['A' | 'Dest', PdfObject];
+export type OutlineTarget = ['A' | 'Dest', PdfObject];
 
 /** Build context supplied by Document after target validation. */
 export interface OutlineBuildCtx {
