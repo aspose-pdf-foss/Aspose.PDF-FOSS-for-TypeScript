@@ -493,10 +493,10 @@ class TextElement implements FlowElement {
  *  Note the scan runs only when a sink is installed: a caller who asks for
  *  nothing pays nothing. @internal */
 function reportCoverage(
-  text: FlowText, font: AuthoringFont, onUndrawable?: (u: Undrawable) => void,
+  text: FlowText, font: AuthoringFont, softHyphens: boolean, onUndrawable?: (u: Undrawable) => void,
 ): void {
   if (onUndrawable === undefined) return;
-  const u = coverageOf(text, font, font instanceof EmbeddedFont && font.shape);
+  const u = coverageOf(text, font, font instanceof EmbeddedFont && font.shape, undefined, undefined, { softHyphens });
   if (u !== undefined) onUndrawable(u);
 }
 
@@ -507,7 +507,7 @@ export function paragraph(text: FlowText, o: FlowParagraphOptions = {}): FlowEle
   if (o.hyphenate !== undefined && o.hyphenate !== false) resolveHyphenation(o.hyphenate);
   checkTabs(o);
   const ind = normalizeIndent(o);
-  reportCoverage(text, o.font ?? 'Helvetica', o.onUndrawable);
+  reportCoverage(text, o.font ?? 'Helvetica', !!o.hyphenate, o.onUndrawable);
   const { spaceBefore, spaceAfter } = normalizeSpacing(o);
   return indented([new TextElement(forFirstLine(lowerNotes(text, o.fontSize ?? 12), ind.firstLine), paragraphOptions({ ...o, atomics: rebaseForMarks(text, o.atomics) }), 'P', spaceBefore, spaceAfter,
     undefined, false, undefined, normalizeClear(o.clear))], ind.left, ind.right);
@@ -532,7 +532,7 @@ export function heading(level: number, text: FlowText, o: FlowHeadingOptions = {
     fontSize: o.fontSize ?? HEADING_SIZES[level - 1],
   };
   // AFTER withDefaults, so the reported face is the one the painter will use.
-  reportCoverage(text, withDefaults.font ?? 'Helvetica-Bold', o.onUndrawable);
+  reportCoverage(text, withDefaults.font ?? 'Helvetica-Bold', !!o.hyphenate, o.onUndrawable);
   const { spaceBefore, spaceAfter } = normalizeSpacing(o);
   return indented([new TextElement(forFirstLine(lowerNotes(text, withDefaults.fontSize!), ind.firstLine), paragraphOptions({ ...withDefaults, atomics: rebaseForMarks(text, withDefaults.atomics) }), 'H' + String(level),
     spaceBefore, spaceAfter, undefined, true, o.keepWithNext, normalizeClear(o.clear),
@@ -1240,7 +1240,7 @@ function buildListElements(items: FlowListNode[], options: FlowListOptions): Flo
       // Per ITEM, against that item's own resolved body font. An item's
       // `blocks` are built by their own builders and report for themselves.
       if (item.text !== undefined)
-        reportCoverage(item.text, itemOpts.font, options.onUndrawable);
+        reportCoverage(item.text, itemOpts.font, !!itemOpts.hyphenate, options.onUndrawable);
       const marker: ListMarker = item.marker !== undefined
         ? {
           kind: 'shape',

@@ -275,7 +275,8 @@ export function codeBlock(text: string, options: FlowCodeOptions = {}): FlowElem
   // reaching back would close a cycle.
   if (options.onUndrawable !== undefined) {
     const f = opts.font ?? 'Courier';
-    const u = coverageOf(preformat(text, tabWidth), f, f instanceof EmbeddedFont && f.shape);
+    const u = coverageOf(preformat(text, tabWidth), f, f instanceof EmbeddedFont && f.shape,
+      undefined, undefined, { softHyphens: false });
     if (u !== undefined) options.onUndrawable(u);
   }
   const { spaceBefore, spaceAfter } = normalizeSpacing(options);

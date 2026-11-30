@@ -12,7 +12,7 @@ import { shapeOptionsFor, textDriver } from './textshape.js';
 import type { FlowTextRun } from './flownotes.js';
 import { isDeferredLink, type LinkedRun } from './runlink.js';
 import {
-  FontDriver, layoutText, layoutRuns, weaveByBeforeRun,
+  FontDriver, layoutRuns, weaveByBeforeRun,
   type LayoutRun,
 } from './layout.js';
 import { buildImageXObject, BuiltImage } from './imageembed.js';
@@ -218,8 +218,8 @@ export interface ResolvedStyle {
 /** A {@link FontDriver} that measures/wraps like the real font but records no
  *  glyph usage — `encode` returns empty bytes, which measurement ignores. This
  *  keeps `measure()` side-effect-free for embedded fonts. */
-function measuringDriverFor(font: AuthoringFont, run: TextRun = { text: '' }): FontDriver {
-  return textDriver(font, shapeOptionsFor(font, run), true);
+function measuringDriverFor(font: AuthoringFont, run: TextRun, softHyphens: boolean): FontDriver {
+  return textDriver(font, shapeOptionsFor(font, run), true, run.text, softHyphens);
 }
 
 /** The widest single LINE (max-content) and widest single WORD (min-content) of
@@ -281,6 +281,7 @@ export function reportTableCoverage(
       const st = resolveCellStyle(cell, row.style, t.defaults);
       const u = coverageOf(
         cell.text, st.font, st.font instanceof EmbeddedFont && st.font.shape,
+        undefined, undefined, { softHyphens: !!st.hyphenate },
       );
       if (u !== undefined) onUndrawable(u);
     }
@@ -802,23 +803,17 @@ export class TableBuilder {
         // ordering stampTextBlock paints with — a second weave is how a cell
         // comes to measure one way and draw another. A string cell weaves too:
         // its single piece is one run, so an atomic can sit before or after it.
-        const pieces: LayoutRun[] = isTextRunList(cell.text)
-          ? cell.text.map((run) => ({
-            text: run.text,
-            driver: measuringDriverFor(run.font ?? st.font, run),
-            fontSize: run.fontSize ?? st.fontSize,
-          }))
-          : [{ text: cell.text, driver: measuringDriverFor(st.font), fontSize: st.fontSize }];
-        // (v9j3.2) Measured with the hyphenator it is painted with.
         const hy = st.hyphenate ? hyphenator(resolveHyphenation(st.hyphenate)) : undefined;
-        const res = cell.atomics === undefined && !isTextRunList(cell.text)
-          // No atomics and a plain string: the pre-existing path, kept so a
-          // cell that states none is byte-identical to what it measured before.
-          ? layoutText(cell.text, measuringDriverFor(st.font), st.fontSize, innerWidth, Infinity, st.leading, hy)
-          : layoutRuns(
-            weaveByBeforeRun(pieces, cell.atomics,
-              (a) => ({ atomic: { width: a.width, height: a.height, align: a.align } })),
-            innerWidth, Infinity, st.leading, st.fontSize, 0, hy);
+        const sourceRuns: TextRun[] = isTextRunList(cell.text) ? cell.text : [{ text: cell.text }];
+        const pieces: LayoutRun[] = sourceRuns.map(run => ({
+          text: run.text,
+          driver: measuringDriverFor(run.font ?? st.font, run, hy !== undefined),
+          fontSize: run.fontSize ?? st.fontSize,
+        }));
+        const res = layoutRuns(
+          weaveByBeforeRun(pieces, cell.atomics,
+            (a) => ({ atomic: { width: a.width, height: a.height, align: a.align } })),
+          innerWidth, Infinity, st.leading, st.fontSize, 0, hy);
         if (opts.requireFit && res.lines.some(line => line.width > innerWidth + 1e-6))
           throw new RangeError('Replacement cell text must fit the available width');
         // Sum the line bands rather than lineCount * leading: a cell run larger

@@ -220,6 +220,7 @@ import { Permissions, permissionsFromP, Encryptor, buildEncryptorFromKeys, type 
 import { X509Certificate } from 'node:crypto';
 import { parseSfnt, type SfntFont } from './sfnt.js';
 import { EmbeddedFont } from './embeddedfont.js';
+import type { FontShaper } from './shape.js';
 import { buildEmbeddedFont, buildFontEncoding, flateStream } from './fontembed.js';
 import { closeSync, openSync, readFileSync, readSync, statSync } from 'node:fs';
 import { writeFileAtomically } from './fileoutput.js';
@@ -249,9 +250,11 @@ export interface InsertPagesOptions {
 
 export interface AddFontOptions {
   /** Shape complex text (bidi/RTL, Arabic joining, GSUB/GPOS) by default when
-   *  drawing with this font. Overridable per {@link Page.AddText} call. Default
-   *  false — 1:1 glyph mapping, byte-identical to the non-shaped path. */
+   *  drawing with this font. Defaults to true when a shaper is registered.
+   *  Overridable per {@link Page.AddText} call. */
   shape?: boolean;
+  /** Synchronous visual-order shaping for this font program and collection face. */
+  shaper?: FontShaper;
   /** Which face to take from a `.ttc`/`.otc` collection. Default 0, and
    *  ignored for a plain font -- a caller may not know which it was handed. */
   faceIndex?: number;
@@ -2766,8 +2769,10 @@ export class Document {
    *  Throws {@link UnsupportedFeatureError}/{@link PdfParseError} for an
    *  unsupported container or malformed font. */
   AddFont(bytes: Uint8Array, opts: AddFontOptions = {}): EmbeddedFont {
-    const font = new EmbeddedFont(parseSfnt(bytes, opts.faceIndex ?? 0, this.loadLimits));
-    font.shape = opts.shape ?? false;
+    if (opts.shaper !== undefined && typeof opts.shaper !== 'function')
+      throw new TypeError('shaper must be a function');
+    const font = new EmbeddedFont(parseSfnt(bytes, opts.faceIndex ?? 0, this.loadLimits), opts.shaper);
+    font.shape = opts.shape ?? (opts.shaper !== undefined);
     this.embeddedFonts.push(font);
     return font;
   }
@@ -3229,7 +3234,7 @@ export class Document {
    * slots resolving to one file share one handle and nothing is embedded twice.
    */
   LoadFontFamily(
-    family: string | string[], opts: AddFontOptions = {},
+    family: string | string[], opts: Omit<AddFontOptions, 'shaper'> = {},
   ): FontFamily | undefined {
     const regular = this.LoadFontByName(family, { ...opts, weight: 400, italic: false });
     if (!regular) return undefined;

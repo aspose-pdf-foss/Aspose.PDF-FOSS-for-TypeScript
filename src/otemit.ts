@@ -24,13 +24,16 @@ export function emitLine(
   baseRise = 0,
 ): string {
   const k = 1000 / (unitsPerEm || 1000);
+  // The descendant font publishes rounded /W entries. A caller-shaped line
+  // promises the supplied advances even when 1000 / unitsPerEm is fractional.
+  const exactAdvances = runs.some(r => r.handled !== undefined);
   const items: Item[] = [];
   for (const r of runs) for (const g of r.glyphs) {
     const w = naturalAdvance(g.gid);
     items.push({
       gid: g.code ?? g.gid,
       pre: -(g.xOffset * k),
-      post: (g.xOffset + w - g.xAdvance) * k,
+      post: exactAdvances ? Math.round(w * k) + (g.xOffset - g.xAdvance) * k : (g.xOffset + w - g.xAdvance) * k,
       rise: baseRise + g.yOffset * (fontSize / (unitsPerEm || 1000)),
     });
   }

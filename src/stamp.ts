@@ -10,8 +10,8 @@ import {
 import { resolveTabStops, leaderGlyph, leaderFill, type TabStop, type TabLayout } from './tabstops.js';
 import { EmbeddedFont } from './embeddedfont.js';
 import { emitLine } from './otemit.js';
-import { validateFeatures, type ShapeOpts } from './shape.js';
-import { shapeOptionsFor, textDriver, type TextShapeOptions } from './textshape.js';
+import { validateFeatures, type ShapedRun, type ShapeOpts } from './shape.js';
+import { shapeBlockText, shapeOptionsFor, textDriver, type TextShapeOptions } from './textshape.js';
 import { ClusterFontDriver } from './clusterfont.js';
 import { encodePdfText } from './metadata.js';
 import { resolveHyphenation, hyphenator, type HyphenationOptions, type Hyphenator } from './hyphenate.js';
@@ -110,16 +110,19 @@ export function reportUndrawable(
   // Structural rather than StampOptions: TextBlockOptions Omits `align` and
   // redeclares it with 'justify', so it is not assignable to StampOptions —
   // and this needs only the three fields named here from either.
-  options: {
+  options: ShapeOpts & {
     font?: AuthoringFont;
     fallbackFonts?: readonly AuthoringFont[];
     shape?: boolean;
+    hyphenate?: HyphenationOptions;
     onUndrawable?: (u: Undrawable) => void;
   },
+  layout = false,
 ): void {
   if (options.fallbackFonts !== undefined || options.onUndrawable === undefined) return;
   const font = options.font ?? 'Helvetica';
-  const u = coverageOf(content, font, effectiveShape(font, options.shape), options.shape);
+  const u = coverageOf(content, font, effectiveShape(font, options.shape), options.shape, options,
+    layout ? { softHyphens: options.hyphenate !== undefined } : undefined);
   if (u !== undefined) options.onUndrawable(u);
 }
 
@@ -317,7 +320,23 @@ function emitClusterText(driver: ClusterFontDriver, text: string, size: number, 
       if (bytes.length) ops += `/${keyOf(s.font)} ${num(size)} Tf\n${serializeString(bytes)} Tj\n`;
     }
   }
-  return ops && `/Span << /ActualText ${serializeString(encodePdfText(text))} >> BDC\n${ops}EMC\n`;
+  return ops && withActualText(text, ops);
+}
+
+function withActualText(text: string, ops: string): string {
+  return `/Span << /ActualText ${serializeString(encodePdfText(text))} >> BDC\n${ops}EMC\n`;
+}
+
+/** A visually ordered line can contain multiple glyphs from one caller
+ *  cluster. Its logical text belongs to the sequence once. */
+function emitShapedText(font: EmbeddedFont, runs: ShapedRun[], text: string, size: number, rise = 0): string {
+  const ops = emitLine(runs, size, font.sfnt.unitsPerEm || 1000, gid => font.sfnt.advanceWidth(gid), rise);
+  return runs.some(r => r.handled !== undefined) ? withActualText(text, ops) : ops;
+}
+
+function emitShapedBlockText(font: EmbeddedFont, text: string, so: ShapeOpts, size: number, rise = 0): string {
+  const runs = font.recordShaped(text, shapeBlockText(font, text, so));
+  return emitShapedText(font, runs, text, size, rise);
 }
 
 /** Reject the one nonsensical marking combination up front: content is either
@@ -368,7 +387,7 @@ export function stampText(
     const scale = o.fontSize / (font.sfnt.unitsPerEm || 1000);
     let width = 0;
     for (const r of runs) for (const g of r.glyphs) width += g.xAdvance * scale;
-    const inner = emitLine(runs, o.fontSize, font.sfnt.unitsPerEm || 1000, (gid) => font.sfnt.advanceWidth(gid));
+    const inner = emitShapedText(font, runs, text, o.fontSize);
     const body = buildShapedStampBody(inner, x, y, o, fontKey, width, gsKey);
     put(doc, page, markContent(doc, page, options, body));
     return;
@@ -639,7 +658,7 @@ function resolveRuns(
     const font = r.font ?? o.font;
     validateFont(font);
     const shaping = shapeOptionsFor(font, r, options);
-    const driver = options.fallbackFonts === undefined ? textDriver(font, shaping, measureOnly)
+    const driver = options.fallbackFonts === undefined ? textDriver(font, shaping, measureOnly, r.text, o.hyphen !== undefined)
       : clusterDriver(r.text, font, options.fallbackFonts, options, r, o.hyphen !== undefined);
     if (o.tabs !== undefined && (driver instanceof ClusterFontDriver ? driver.shaped : shaping !== undefined))
       throw new TypeError('tabStops cannot be combined with shaping');
@@ -824,13 +843,6 @@ function blockLineBoxes(
   });
 }
 
-/** A {@link FontDriver} whose `measure` shapes, so wrapping computes correct
- *  shaped line widths. `encode` is unused on the shaped path (emission goes
- *  through {@link emitLine}); `probe` counts shaped glyphs (>0 = drawable). */
-function shapedDriver(font: EmbeddedFont, so: ShapeOpts): FontDriver {
-  return textDriver(font, so);
-}
-
 /** Per-line shaped block body: mirrors {@link buildBlockBody} but shapes each
  *  wrapped line (recording gids + /ToUnicode) and injects {@link emitLine} ops.
  *  `Tw` justification is not emitted (embedded fonts fall back to left). */
@@ -855,8 +867,7 @@ function buildShapedBlockBody(
     if (i === 0) s += `${num(x + offset)} ${num(baselines[0])} Td\n`;
     else s += `${num(offset - prevOffset)} ${num(baselines[i] - baselines[i - 1])} Td\n`;
     prevOffset = offset;
-    const runs = font.shapeRuns(lines[i].text, so);
-    s += emitLine(runs, o.fontSize, font.sfnt.unitsPerEm || 1000, (gid) => font.sfnt.advanceWidth(gid));
+    s += emitShapedBlockText(font, lines[i].text, so, o.fontSize);
   }
   s += 'ET\n';
   if (dec?.above) s += dec.above;
@@ -1186,8 +1197,7 @@ function buildRunBlockBody(
         curSize = layout.fontSize;
       } else if (r.shaping !== undefined && r.font instanceof EmbeddedFont) {
         const font = r.font;
-        s += emitLine(font.shapeRuns(seg.text, r.shaping), layout.fontSize,
-          font.sfnt.unitsPerEm || 1000, (gid) => font.sfnt.advanceWidth(gid), r.rise);
+        s += emitShapedBlockText(font, seg.text, r.shaping, layout.fontSize, r.rise);
       } else s += `${serializeString(seg.bytes)} Tj\n`;
       if (mcid !== undefined) s += 'EMC\n';
     }
@@ -1355,7 +1365,7 @@ export function flowTextBlock(
   if (effectiveShape(o.font, options.shape)) {
     const font = o.font;
     const so = shapeOptsFrom(options);
-    const driver = shapedDriver(font, so);
+    const driver = textDriver(font, so, false, text, o.hyphen !== undefined);
     if (drawsNothing(text, driver)) return { remainder: null, usedHeight: 0 };
     const { lines, remainder } = layoutText(text, driver, o.fontSize, w, h, o.leading, o.hyphen, options.breakAnywhere);
     if (lines.length > 0) {
@@ -1412,7 +1422,7 @@ export function measureTextBlock(
     };
   }
   let driver: FontDriver;
-  if (effectiveShape(o.font, options.shape)) driver = shapedDriver(o.font, shapeOptsFrom(options));
+  if (effectiveShape(o.font, options.shape)) driver = textDriver(o.font, shapeOptsFrom(options), true, content, o.hyphen !== undefined);
   else driver = textDriver(o.font, undefined, true);
   if (drawsNothing(content, driver)) return { usedHeight: 0, remainder: null };
   const { lines, remainder } = layoutText(content, driver, o.fontSize, width, availHeight, o.leading, o.hyphen, options.breakAnywhere);
@@ -1440,7 +1450,7 @@ export function wrapLines(
       options.firstLineIndent ?? 0, o.hyphen, o.tabs, options.breakAnywhere).lines.map(l => ({ text: l.text, width: l.width }));
   }
   let driver: FontDriver;
-  if (effectiveShape(o.font, options.shape)) driver = shapedDriver(o.font, shapeOptsFrom(options));
+  if (effectiveShape(o.font, options.shape)) driver = textDriver(o.font, shapeOptsFrom(options), true, text, o.hyphen !== undefined);
   else driver = textDriver(o.font, undefined, true);
   if (drawsNothing(text, driver)) return [];
   const { lines } = o.tabs === undefined
@@ -1466,7 +1476,7 @@ export function stampTextBlock(
   doc: Document, page: Page, content: string | TextRun[],
   rect: [number, number, number, number], options: TextBlockOptions = {},
 ): string | TextRun[] | null {
-  reportUndrawable(content, options);
+  reportUndrawable(content, options, true);
   // The two arms are identical on purpose: TypeScript resolves an overloaded
   // call by picking one signature, and a `string | TextRun[]` argument matches
   // neither. Narrowing first is what lets each arm pick its own. The same

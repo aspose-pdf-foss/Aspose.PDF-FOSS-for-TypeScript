@@ -200,7 +200,7 @@ flowchart TD
 - **Text stamping** — `page.AddText(text, x, y, options)` stamps text (watermarks, page numbers) using any of the 12 Latin Standard-14 fonts (Helvetica/Times/Courier × regular/bold/italic) or a font embedded via `doc.AddFont`/`AddFontFile` (TrueType subset / OpenType, arbitrary Unicode), preserving existing content; supports font selection, font size, RGB color, rotation, opacity, and left/center/right alignment. `page.AddTextBlock(text, [x, y, w, h], options)` flows multi-line text into a rectangle with word-wrap, `align`/`valign`, custom `leading`, `rotate` (the whole block turns about the rect origin, without reflowing), and overflow remainder. Both accept **text decoration** — `underline`, `strikethrough` and a text-tight `background` fill (metrics-driven by default, or overridden per call), plus `behind` to sink the stamp beneath existing page content — forwarded through flow paragraphs, table cells, TOC rows and watermarks/headers/footers. `page.MeasureText(text, fontSize, font?)` returns the rendered width in points.
 - **Hyphenation** — opt-in `hyphenate: { lang }` on `AddTextBlock`, Flow paragraphs and lists (or once on the flow), table cells and `AddMarkdown`: a word that does not fit breaks at the rightmost Liang-pattern point that fits, with a drawn hyphen, and a word wider than the whole column hyphenates before falling back to the plain split. Patterns for en-US, en-GB, de, fr, es, it, nl, pt and pl come from TeX's hyph-utf8 (`hyphenationLanguages()` lists them); a tag matches by RFC 4647, so `en` and `de-AT` work, and an unlisted region falls back to its language (`en-AU` → en-US). French and Italian elisions (`l’organisation`) hyphenate too. `mode: 'manual'` uses only the soft hyphens (U+00AD) already in the text, which are then invisible except at a break. In a Standard-14 face the hyphen drawn at a break is written as WinAnsi code `0xAD` — the same glyph at the same width as `-` — so it extracts as a soft hyphen (U+00AD) rather than `-`, a later `ReplaceText({ adjust: 'reflow' })` knows it for a break and rejoins the word, and the Markdown, HTML, DOCX and EPUB exports join the two halves into one word; an embedded font draws `-`, since one of its glyphs has one Unicode meaning. Off by default, and then output is unchanged.
 - **Tab stops** — `tabStops` on `AddTextBlock`, Flow paragraphs, headings and list items (or once on the flow) moves the text after a tab to a stop: left, right, centre or decimal-aligned, with an optional leader — dots, middle dots, hyphens, underscores or a solid line. Past the last stop come default stops every `defaultTabInterval` (36pt). Stops are measured from the left text edge, before any indent, as Word measures them; a tab that finds no stop on its line ends the line. Leaders are artifacts in tagged output. `AddDocx` renders Word's own tab stops, resolved down the style chain. Off by default, and then a tab draws nothing, as before.
-- **Complex-text shaping (i18n)** — with an embedded OpenType font (`doc.AddFont(bytes, { shape: true })`, or per call `{ shape: true }`), `AddText`/`AddTextBlock` shape complex scripts: Unicode bidi/RTL reordering (UAX #9, `dir: 'auto' | 'ltr' | 'rtl'`), Arabic cursive joining, GSUB substitution (ligatures, contextual alternates), and GPOS kerning + mark positioning, with optional `script`/`language` OpenType tags. Shaped, ligated, and reordered text round-trips to the original Unicode via `/ToUnicode`.
+- **Complex-text shaping (i18n)** — with an embedded OpenType font, `AddText` and `AddTextBlock` support Unicode bidi ordering, Arabic joining, GSUB substitution, and GPOS kerning and mark placement. Enable built-in shaping with `{ shape: true }`, or register a per-font callback with `doc.AddFont(bytes, { shaper })` for scripts such as Devanagari and Khmer. Use `GetText({ actualText: true })` to read caller-shaped text in logical order.
 - **Vector drawing** — `page.Graphics()` returns a buffered `PageGraphics` builder for lines, rectangles (square or rounded), circles/ellipses, arcs, polylines/polygons, and arbitrary paths with stroke/fill state (color, axial and radial gradient fills, tiling-pattern fills via `doc.NewTilingPattern`, line width/cap/join/miter-limit/dash, constant opacity); `apply()` splices the drawing into the page, preserving existing content. It draws *unmarked* content: in a tagged document that is reported by `ValidatePdfUa` as `UntaggedContent`, which is correct — wrap decoration in `BeginArtifact()` … `EndMarkedContent()`, and meaningful content in `BeginMarkedContent(type, element.NextMcid(page))`.
 - **Reusable templates** — `doc.NewTemplate(w, h)` returns a Form XObject template whose `page` accepts every authoring API (`AddText`, `AddImage`, `AddTable`, `Graphics()`, `AddSVGObject`); `PlaceOn(page, rect, opts?)` draws it on any number of pages from one allocated object, with `fit`/`opacity`/`rotation` and `/Figure`/`/Artifact` marking. The first placement freezes the template.
 - **Image insertion** — `page.AddImage(data, [x, y, w, h], opts?)` embeds a JPEG (`DCTDecode` passthrough — DeviceRGB/Gray/CMYK, with Adobe-APP14 CMYK inversion handled) or PNG (`FlateDecode`; palette, interlaced/Adam7, alpha→`/SMask`, and palette `tRNS`→`/SMask` handled) or BMP (decoded to samples and stored as `FlateDecode`; `BITMAPCOREHEADER` through `BITMAPV5HEADER`, 1/2/4/8-bit palettes kept as `/Indexed`, 16-bit RGB555 and `BI_BITFIELDS`, 24-bit, 32-bit BGRX and BGRA→`/SMask`, RLE4/RLE8, both row orders, and a `BI_JPEG`/`BI_PNG` payload unwrapped to its own route) or a TIFF (`FlateDecode`; both byte orders, strips and tiles, 1/2/4/8-bit gray and palette, 8-bit RGB and CMYK, CCITT G3/G4 through the same decoder the `CCITTFaxDecode` filter uses, LZW, Deflate, PackBits, horizontal differencing, associated and unassociated alpha, and multi-image files through `opts.page`) as an Image XObject and paints it at the given rectangle.
@@ -835,8 +835,8 @@ A `TextRun` may override `font`, `fontSize`, `color`, `underline`,
 `strikethrough`, `background`, `shape`, `dir`, `script`, `language` and
 `features`; anything it leaves unset comes from the block. Feature maps merge
 by tag: `{ liga: false }` overrides just that feature, and `{}` inherits all
-block selections. Shaping still requires an embedded font with `shape: true`
-on the run, block, or font; setting `features` alone does not enable it.
+block selections. Shaping requires an embedded font. Registering a `shaper`
+enables it by default, and `shape` on the run, block, or font can override that default.
 `align`, `valign`, `leading`, `rotate` and `opacity` describe the whole block and
 stay there. A word is never broken at a style boundary — `**bold**text` wraps as
 one word. `Flow.AddParagraph`, `Flow.AddHeading` and a list item's `text` take
@@ -1003,6 +1003,40 @@ text).
 
 #### Complex-text shaping (embedded OpenType fonts)
 
+To use your application's shaping engine, pass a synchronous `shaper` bound
+to the same font bytes and collection face. For example, this function uses
+the supplied engine for Devanagari and Khmer and the built-in shaper for
+other scripts.
+
+```ts
+import { Document, type FontShaper } from '@asposefoss/pdf';
+
+function writeMultilingualLine(fontBytes: Uint8Array, shapeRun: FontShaper) {
+  const doc = Document.New();
+  const { page } = doc.AddPage();
+  const font = doc.AddFont(fontBytes, {
+    shaper: run => run.script === 'deva' || run.script === 'khmr' ? shapeRun(run) : undefined,
+  });
+  page.AddText('दिसंबर', 72, 700, { font, fontSize: 18 });
+  return doc.Save();
+}
+```
+
+The callback receives one logical run with its resolved direction, OpenType
+script and language tags, feature overrides, and units per em. Return glyphs
+in visual order with `gid`, `cluster`, `xAdvance`, `xOffset` and `yOffset`.
+Coordinates use font design units with positive y upward. Each cluster offset
+counts Unicode code points from the start of this run. The smallest offset
+must be zero, and several glyphs may share an offset. Use glyph zero for an
+uncovered cluster so `fallbackFonts` can try another face. Return `undefined`
+to delegate a run to the built-in shaper.
+
+Measurement and wrapping may call the shaper repeatedly, so it must give
+consistent results for the same input. Supplying it enables shaping for that
+font by default. Explicit `shape: false` disables it. After saving and
+reopening, use `GetText({ actualText: true })` for logical text order across
+reordered or shared clusters.
+
 `AddText` / `AddTextBlock` can shape complex scripts when drawing with an
 embedded font (`doc.AddFont(bytes, { shape: true })`, or per call `{ shape: true }`):
 
@@ -1041,8 +1075,9 @@ When different source strings select the same outline, distinct character codes
 preserve both strings through a custom font CMap. `ReplaceText` retains its
 existing Type0 re-encoding restriction to `Identity-H` / `Identity-V` fonts.
 
-Shaped, ligated, and reordered text still round-trips to the original Unicode
-via `/ToUnicode` (verified by `GetText()`). Standard-14 fonts do not shape
+Text shaped by the built-in engine round-trips via `/ToUnicode` with `GetText()`.
+For caller-shaped text, use `GetText({ actualText: true })` to recover the logical
+source when the callback reorders glyphs or returns several for one cluster. Standard-14 fonts do not shape
 (`shape` is ignored); an embedded font with shaping off stays byte-identical to
 the 1:1 path.
 
@@ -4526,7 +4561,7 @@ processed units that were skipped; they are not a global percentage.
 
 The public entry points are organized around `Document` and `Page` (the core object model),
 `Font`/`EmbeddedFont` (text authoring), `Annotation` and `Field` (interactive content), and
-per-capability builders such as `PageGraphics`, `Flow` and `Table` — 572 public types plus 176
+per-capability builders such as `PageGraphics`, `Flow` and `Table` — 575 public types plus 176
 functions, classes and constants, grouped below by capability. Every name `index.ts` exports appears in one
 of these tables.
 
@@ -4799,6 +4834,9 @@ for work-unit boundaries and mutation/lifetime rules.
 | `FontOptimization` | Font name, retained and dropped glyph counts, and bytes saved by subsetting. |
 | `FontProgramKind` | The kind of program a font embeds: `Type1`, `TrueType`, `Type1C`, `CIDFontType0C`, `OpenType`, or `Type3` for a Type 3 font. |
 | `FontSubstitutionHandler` | What `doc.SetFontSubstitutionHandler` takes: `(request) => string \| Uint8Array \| undefined` — a face name, font bytes, or nothing. |
+| `FontShaper` | Synchronous per-font callback. Return positioned glyphs in visual order or `undefined` to use built-in shaping for this run. |
+| `FontShapingRequest` | Logical run text, resolved direction, script, language, feature overrides and units per em. |
+| `FontShapingGlyph` | A glyph ID, source code-point cluster offset, horizontal advance, and x/y position offsets in font design units. |
 | `FontSubstitutionRequest` | What a substitution handler is asked: `name` (the font's `/BaseFont`, subset tag removed), `bold`, `italic`, and `characters`, a sample of up to 256 code points it needs. |
 | `FontSubstitutionRule` | One rule of `doc.AddFontSubstitution`: `{ original, substitute }`. |
 | `FormData` | Field values and optional source identifiers, annotations, and format-specific import details. |
@@ -5574,7 +5612,7 @@ method and property grouped by the object it belongs to, each with a one-line de
 | `flow.Render()` | Single-shot: append freshly sized pages, paginate across columns → the `Page[]` it created |
 | `doc.NewFloatingBox(opts)` | Build a box (`width`, `padding`, `border` incl. per-side `sides`, `background` — a colour or a `BoxGradient` —, `radius`, `backgroundImage`, `spacing`, `alt`) to fill with `AddParagraph`/`AddImage` → `FloatingBox` |
 | `page.MeasureText(text, fontSize?, font?, opts?)` | Rendered width in points, with the same shaping and ordered `opts.fallbackFonts` choices as drawing |
-| `doc.AddFont(bytes, opts?)` / `doc.AddFontFile(path, opts?)` | Register a TrueType/OpenType/WOFF/WOFF2 font, or one face of a `.ttc`/`.otc` (`{ shape }` to shape by default, `{ faceIndex }` to pick a face), returning an `EmbeddedFont` handle for `AddText`/`AddTextBlock` |
+| `doc.AddFont(bytes, opts?)` / `doc.AddFontFile(path, opts?)` | Register a TrueType/OpenType/WOFF/WOFF2 font or collection face for authoring. Options include `faceIndex`, `shape` and a per-font `shaper` callback. Returns an `EmbeddedFont` handle. |
 | `doc.RegisterFontFolder(dir, opts?)` | Search `dir` recursively when resolving a font by name (lazy; no I/O until a lookup). `{ sniff: true }` opens files under any extension |
 | `doc.RegisterSystemFonts()` | Also search the platform's font directories (opt-in) |
 | `doc.LoadFontByName(family, opts?)` | The face matching `family` (a name or a preference chain) at `{ weight, italic }`, ready to draw with — `undefined` when no registered folder holds it |
@@ -6038,7 +6076,7 @@ still carries GitHub's number.
 - **Annotation coordinates are untransformed** — `rect`, `coords`, `vertices`, `inklist`, `start`/`end` are exchanged in unrotated PDF user space, exactly as the annotation dictionary holds them. `/Rotate` and `/UserUnit` are not applied in either direction. Rich text (`/RV`) is transported verbatim, and is also **rendered** into the generated appearance when the field sets the RichText flag; a field without it, or whose markup will not parse, has its appearance built from the plain `/V`. The FDF writer emits no cross-reference table (permitted for FDF); the reader scans objects sequentially and ignores an xref if one is present. Imported values are validated exactly as `Field.Value` validates them, so a value the field rejects is reported in `skipped`, not applied.
 - **Text authoring: Standard-14 or embedded sfnt fonts** — `AddText`/`AddTextBlock` accept the 12 Latin Standard-14 fonts (Helvetica/Times/Courier families, WinAnsiEncoding) or a font embedded via `doc.AddFont`/`AddFontFile`. Embedding supports TrueType (`glyf`, subset as `FontFile2`) and CFF OpenType (`.otf`, subset as `FontFile3` `/CIDFontType0C`, whole-embed fallback for malformed CFF), fed from raw sfnt (`.ttf`/`.otf`) or **WOFF/WOFF2** web fonts; **bare CFF, Type1/PFB, and bitmap fonts are not supported**, nor is hinting preservation or vertical writing. Complex-text shaping is **opt-in** for embedded fonts (`{ shape: true }`); with shaping off, text maps one code point → one glyph via the font cmap. `'justify'` spreads each line's slack across its inter-word gaps for Standard-14 text (the final line and single-word lines stay left-aligned), and falls back to left alignment for embedded fonts. `Symbol`/`ZapfDingbats` remain unavailable for authoring.
 - **Markdown rendering covers the block and inline vocabulary** — `AddMarkdown` renders headings, paragraphs with inline styling (emphasis, strong, code spans, strikethrough), lists (tight/loose, nested, task items), code blocks, block quotes, thematic breaks, figures, GFM tables and links. What it does **not** do: raw HTML (`html_block`/`html_inline`) and syntax highlighting are out of scope and reported in `skipped`; an inline image is drawn everywhere inline text can go — a paragraph, a heading, a list item and a GFM table cell — and falls back to its alt text, reported, only when its bytes cannot be had or decoded; a link with an empty destination (`[text]()`) is styled but not linked. A table's columns are sized from their content (proportional to each column's widest unwrapped line, floored at its widest word), since GFM declares no widths — use `flow.AddTable` with `setColumnWidths` for exact control. Emphasis selects from a four-face family, so an embedded face with no bold/italic sibling falls back to its regular face rather than being synthetically slanted or emboldened. **Nesting deeper than the column can hold squeezes rather than failing**: an indent is scaled to whatever room is left above a 12pt floor, so quotes or lists nested past that point (26 and 49 levels on a default A4 flow) render in a narrow, very tall column instead of throwing — a quote whose indent has run out draws its gutter bar over its own text. The squeeze is reported, as `squeezed` in `skipped`, once per block however many levels did the squeezing; a block drawn past the column bottom is reported as `overflow` and an over-tall image scaled to fit as `image:scaled-to-fit`. Those three are decided while placing, so `doc.AddMarkdown` and `page.AddMarkdown` fold them into `skipped` while a `Flow`, whose `AddMarkdown` returns before `Render`, takes an `onSkipped: (s) => void` callback instead.
-- **Complex-text shaping caveats** — shaping applies generic OpenType GSUB/GPOS only; there are **no script-specific reordering engines** (Indic / SEA / Khmer). GPOS cursive and mark-to-ligature attachment are best-effort. `justify` alignment falls back to left for shaped/embedded text. Standard-14 fonts do not shape (`shape` is ignored — WinAnsi/Latin only). Text is shaped **as-is with no Unicode normalization** — supply input in **NFC** form (the common case, handled well by fonts' `ccmp`/`mark` features) for best results; decomposed marks are not canonically reordered and are positioned by GPOS alone.
+- **Complex-text shaping caveats** — the built-in engine applies generic OpenType GSUB/GPOS and Arabic joining. Indic and Southeast Asian reordering require a caller-supplied `shaper`. Built-in GPOS cursive and mark-to-ligature attachment are best-effort. `justify` alignment falls back to left for shaped/embedded text. Standard-14 fonts use WinAnsi encoding. The library passes text to the shaper as supplied. NFC input helps the built-in engine position decomposed marks.
 - **Image insertion is JPEG, PNG, BMP and TIFF** — `AddImage` accepts JPEG (`DCTDecode`, including CMYK), PNG (`FlateDecode`, including interlaced/Adam7 and palette `tRNS`), BMP and TIFF (both decoded to samples and stored as `FlateDecode`; the saved file carries no trace of the original container). Still unsupported in PNG: 16-bit-with-alpha, grayscale/RGB `tRNS` color-key masks, interlaced below 8-bit, and palette `tRNS` below 8-bit. For BMP, an embedded ICC profile in a `BITMAPV5HEADER` is ignored and the image read as sRGB; and a V4/V5 file that *declares* an alpha mask and then writes zeros everywhere renders fully transparent — that is the producer contradicting itself, and honouring the declaration is the reading the format supports, but it will look like a defect here. For TIFF, declined with a named reason: BigTIFF, `PlanarConfiguration` 2, photometric YCbCr/CIELab/transparency-mask outside the JPEG route, old-style JPEG (compression 6), 16- and 32-bit samples, and floating-point `Predictor` 3. Other raster formats remain out of scope.
 - **Redaction is rectangle-driven and removes whole glyphs/images** — `Redact` takes explicit regions; `RedactText` derives them from a text search (still rectangle-based underneath — a neighboring glyph whose box overlaps a match's union quad may be removed too, and device-space quads assume unrotated pages); any glyph whose box touches a region is dropped entirely. A fully-covered image is deleted; a partially-covered image is decoded, its covered pixels destroyed, and the image re-encoded — sample-preservingly (keeping the original colorspace and bit-depth) for `FlateDecode`/`LZWDecode`/`CCITTFaxDecode`, or as DeviceRGB for baseline/progressive/arithmetic/lossless/hierarchical JPEG (`DCTDecode`) and any image carrying an `/SMask`/`/Mask`. This covers both image XObjects and inline images, and rotated/skewed placements. Only `JPXDecode`, `JBIG2Decode`, and non-mask inline images that decode with an alpha channel throw `UnsupportedFeatureError` (transparency can't be represented inline). Rasterized text inside images is not detected (no OCR), and vector artwork under a region is covered by the marker box but not removed.
 - **Vertical writing reaches extraction, `ToImage`, `ToSvg` and HTML fixed mode** — `/WMode 1` (the `-V` CMaps) advances glyphs down the page by `/W2`/`/DW2`, places each at its vertical origin, and extracts columns top-to-bottom ordered right-to-left. `page.ToHtml({ mode: 'fixed' })` emits one absolutely positioned `<span>` per glyph for a vertical run (one per *run* horizontally), so a column stacks by the font's own vertical metrics rather than by whatever advance a browser would choose. That makes a vertical page markedly more markup than a horizontal one.

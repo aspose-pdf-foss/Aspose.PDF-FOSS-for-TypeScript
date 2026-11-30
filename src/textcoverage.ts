@@ -1,10 +1,9 @@
 /** What of a piece of text the resolved face cannot draw (zch2.14).
  *
- *  Invariant: a PURE LEAF. Value imports are `encoding.js` and
- *  `embeddedfont.js`; `AuthoringFont`, `TextRun` and `FontDriver` arrive as
- *  types, which is what textdecor.ts already does. No Document, no Page, no
+ *  Invariant: a PURE LEAF. `AuthoringFont`, `TextRun` and `FontDriver` arrive
+ *  as types, which is what textdecor.ts already does. No Document, no Page, no
  *  PDF object module, no `node:` import — so every rule below is testable
- *  from a string and a font with no PDF built. It never throws.
+ *  from a string and a font with no PDF built. A caller shaper may throw.
  *
  *  Invariant: the per-character question goes through each owner's OWN
  *  predicate — EmbeddedFont.probe and encodeWinAnsi — never a reach-through
@@ -30,6 +29,8 @@ import { encodeWinAnsi } from './encoding.js';
 import type { AuthoringFont } from './stamp.js';
 import type { TextRun } from './textdecor.js';
 import type { FontDriver } from './layout.js';
+import { handledClusters, shapeBlockText, shapeOptionsFor, type TextShapeOptions } from './textshape.js';
+import type { ShapeOpts } from './shape.js';
 
 /** Characters the layout engine consumes as structure rather than ink. */
 const STRUCTURE = new Set(['\n', '\r', '\t']);
@@ -79,19 +80,29 @@ export function drawsNothing(text: string, driver: FontDriver): boolean {
   return driver.probe(text) === 0;
 }
 
+/** Positive and negative entries describe a callback cluster. A zero keeps
+ *  the nominal probe for input whose script/level run the caller declined. */
+function callbackCoverage(text: string, font: EmbeddedFont, so: ShapeOpts, blockLayout: boolean) {
+  const coverage = new Int8Array(text.length);
+  const runs = blockLayout ? shapeBlockText(font, text, so) : font.shapeText(text, so);
+  for (const cluster of handledClusters(runs))
+    coverage.fill(cluster.covered ? 1 : -1, cluster.start, cluster.end);
+  return coverage;
+}
+
 /** What `content` asks for that its face(s) cannot draw, or `undefined` when
  *  every character draws. A `TextRun` is judged against its own `font`, falling
  *  back to `blockFont` — the rule resolveRuns already applies, and a second
  *  rule here would report a run against a face it is not drawn in. */
 export function coverageOf(
   content: string | TextRun[], blockFont: AuthoringFont, shaped: boolean,
-  callShape?: boolean,
+  callShape?: boolean, block: TextShapeOptions = {}, layout?: { softHyphens: boolean },
 ): Undrawable | undefined {
   const parts = typeof content === 'string'
-    ? [{ text: content, font: blockFont, shaped }]
+    ? [{ text: content, font: blockFont, shaped, options: block }]
     : content.map((r) => {
       const font = r.font ?? blockFont;
-      return { text: r.text, font, shaped: font instanceof EmbeddedFont
+      return { text: r.text, font, options: r, shaped: font instanceof EmbeddedFont
         && (r.shape ?? callShape ?? (font === blockFont ? shaped : font.shape)) };
     });
 
@@ -101,10 +112,21 @@ export function coverageOf(
   for (const p of parts) {
     let partDrew = false;
     const missing = new Set<string>();
-    for (const ch of p.text) {
-      if (STRUCTURE.has(ch)) continue;
-      if (canDraw(p.font, ch)) { drew = true; partDrew = true; continue; }
-      if (!seen.has(ch) && missing.size < LOST_CAP) missing.add(ch);
+    // A handled run can compose text without a nominal cmap entry or return
+    // .notdef for a mapped character. Declined text keeps its original probe.
+    const callbackFont = p.shaped && p.font instanceof EmbeddedFont && p.font.shaper ? p.font : undefined;
+    const so = callbackFont && shapeOptionsFor(callbackFont, { ...p.options, shape: true }, block);
+    const visible = callbackFont && layout?.softHyphens ? p.text.replaceAll('\u00ad', '') : p.text;
+    const fragments = callbackFont && layout ? visible.split('\n') : [visible];
+    for (const fragment of fragments) {
+      const coverage = callbackFont && so ? callbackCoverage(fragment, callbackFont, so, layout !== undefined) : undefined;
+      let cp = 0;
+      for (const ch of fragment) {
+        const state = coverage?.[cp++] ?? 0;
+        if (STRUCTURE.has(ch)) continue;
+        if (state > 0 || (state === 0 && canDraw(p.font, ch))) { drew = true; partDrew = true; continue; }
+        if (!seen.has(ch) && missing.size < LOST_CAP) missing.add(ch);
+      }
     }
     // A shaped span may legitimately consume joiners or formatting characters.
     // An unshaped neighbour must still report its own missing characters.

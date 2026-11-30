@@ -175,7 +175,7 @@ export function matchChain(
 }
 
 /** A style request alongside the ordinary font options. */
-export interface LoadFontOptions extends AddFontOptions {
+export interface LoadFontOptions extends Omit<AddFontOptions, 'shaper'> {
   /** CSS weight, 1..1000. Default 400. Clamped, never rejected. */
   weight?: number;
   /** Prefer an italic or oblique face. Default false. */

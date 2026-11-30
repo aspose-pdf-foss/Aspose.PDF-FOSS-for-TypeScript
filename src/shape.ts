@@ -1,18 +1,49 @@
+import { isPromise } from 'node:util/types';
 import { SfntFont } from './sfnt.js';
 import { applyGsub, applyGpos, type ShapedGlyph, type OtTable, type Gdef } from './otlayout.js';
 import { reorderLine, itemizeScripts, arabicJoiningForms } from './bidi.js';
+import { markCallerError, rethrowLimit } from './errors.js';
 
-export interface PositionedGlyph {
-  gid: number; cluster: number; xAdvance: number; xOffset: number; yOffset: number;
+/** One horizontal glyph in visual order. Distances are in font design units. */
+export interface FontShapingGlyph {
+  readonly gid: number;
+  /** Zero-based Unicode code-point offset in the request's logical substring. */
+  readonly cluster: number;
+  readonly xAdvance: number;
+  readonly xOffset: number;
+  /** Positive values move the glyph up. */
+  readonly yOffset: number;
+}
+/** A single logical script and bidi embedding-level run of the registered face. */
+export interface FontShapingRequest {
+  readonly text: string;
+  readonly dir: 'ltr' | 'rtl';
+  readonly script: string;
+  readonly language: string;
+  readonly features: Readonly<Record<string, boolean>>;
+  readonly unitsPerEm: number;
+}
+/** Shape synchronously, returning undefined to use built-in shaping for this run. */
+export type FontShaper = (request: FontShapingRequest) => readonly FontShapingGlyph[] | undefined;
+
+export interface PositionedGlyph extends FontShapingGlyph {
   /** Draw-time character-code alias when one outline represents different text. */
   code?: number;
 }
-export interface ShapedRun { glyphs: PositionedGlyph[]; rtl: boolean; }
+export interface ShapedRun {
+  glyphs: PositionedGlyph[];
+  rtl: boolean;
+  /** Logical code-point range shaped by the caller, end exclusive. */
+  handled?: { start: number; end: number };
+}
 export interface ShapeOpts {
   dir?: 'auto' | 'ltr' | 'rtl'; script?: string; language?: string;
   /** Font feature overrides; absent tags keep the shaping defaults. */
   features?: Readonly<Record<string, boolean>>;
 }
+
+/** Context supplied by the layout engine for a fragment of a larger line. */
+export interface ShapeContext { script?: string; blockLayout?: boolean }
 
 // General features applied across a whole segment buffer, in application order.
 const GSUB_FEATURES = ['ccmp', 'liga', 'rlig', 'calt'];
@@ -42,15 +73,14 @@ function enabledFeatures(defaults: string[], features: ShapeOpts['features'], jo
 
 /** Shape `text` with `sfnt` into visual-order positioned runs. Pure; never throws
  *  for missing/malformed layout tables (Phase-1 apply* degrade to pass-through). */
-export function shapeText(text: string, sfnt: SfntFont, opts: ShapeOpts = {}, resolvedLevel?: number): ShapedRun[] {
+export function shapeText(text: string, sfnt: SfntFont, opts: ShapeOpts = {}, resolvedLevel?: number, shaper?: FontShaper, context?: ShapeContext): ShapedRun[] {
   validateFeatures(opts.features);
   const gsubFeatures = enabledFeatures(GSUB_FEATURES, opts.features, true);
   const gposFeatures = enabledFeatures(GPOS_FEATURES, opts.features, false);
-  const codes = [...text].map((c) => c.codePointAt(0)!);
+  const chars = [...text];
+  const codes = chars.map((c) => c.codePointAt(0)!);
   if (codes.length === 0) return [];
   const dir = opts.dir ?? 'auto';
-  const layout = sfnt.otLayout();
-  const gsub = layout?.gsub, gpos = layout?.gpos, gdef = layout?.gdef;
 
   // Bidi: visual order + per-logical-position embedding levels.
   // A fragment of a multi-font line inherits its resolved embedding level.
@@ -60,37 +90,102 @@ export function shapeText(text: string, sfnt: SfntFont, opts: ShapeOpts = {}, re
       order: codes.map((_, i) => resolvedLevel & 1 ? codes.length - i - 1 : i) };
   // Itemize the LOGICAL sequence by script; each segment inherits its bidi run's
   // direction (odd level = RTL). Split further where the level changes.
-  const segs = itemizeScripts(codes);
+  const segs = context?.script === undefined ? itemizeScripts(codes)
+    : [{ start: 0, end: codes.length, otTag: context.script }];
 
   const runs: ShapedRun[] = [];
   for (const seg of segs) {
-    for (const sub of splitByLevel(seg, levels)) {
+    for (const sub of splitByLevel(seg, levels, context?.blockLayout && shaper ? codes : undefined)) {
       const otTag = opts.script ?? sub.otTag;
       const rtl = (levels[sub.start] & 1) === 1;
-      const glyphs = shapeSegment(codes, sub.start, sub.end, sfnt, gsub, gpos, gdef, otTag, opts.language, rtl,
+      if (shaper) {
+        const glyphs = callerGlyphs(shaper, {
+          text: chars.slice(sub.start, sub.end).join(''), dir: rtl ? 'rtl' : 'ltr', script: otTag,
+          language: opts.language ?? 'dflt', features: opts.features ?? {}, unitsPerEm: sfnt.unitsPerEm,
+        }, sub, sfnt.numGlyphs);
+        if (glyphs) {
+          runs.push({ glyphs, rtl, handled: { start: sub.start, end: sub.end } });
+          continue;
+        }
+      }
+      const layout = sfnt.otLayout();
+      const glyphs = shapeSegment(codes, sub.start, sub.end, sfnt, layout?.gsub, layout?.gpos, layout?.gdef, otTag, opts.language, rtl,
         gsubFeatures, gposFeatures, opts.features);
       if (glyphs.length) runs.push({ glyphs, rtl });
     }
   }
   // Order runs left-to-right by their leftmost visual position.
-  runs.sort((a, b) => visualPos(a, order) - visualPos(b, order));
+  if (runs.length > 1) {
+    const visualIndex = new Uint32Array(codes.length).fill(order.length);
+    order.forEach((logical, visual) => { visualIndex[logical] = visual; });
+    runs.sort((a, b) => visualPos(a, visualIndex) - visualPos(b, visualIndex));
+  }
   return runs;
 }
 
 interface Seg { start: number; end: number; otTag: string; }
-function splitByLevel(seg: { start: number; end: number; otTag: string }, levels: Int8Array): Seg[] {
-  const out: Seg[] = [];
-  let s = seg.start;
-  for (let i = seg.start + 1; i <= seg.end; i++) {
-    if (i === seg.end || levels[i] !== levels[s]) { out.push({ start: s, end: i, otTag: seg.otTag }); s = i; }
+
+function callerGlyphs(shaper: FontShaper, request: FontShapingRequest, span: Seg, numGlyphs: number): PositionedGlyph[] | undefined {
+  try {
+    const result = shaper(request);
+    if (result === undefined) return undefined;
+    // Refuse async shapers synchronously, observing any eventual rejection.
+    if (isPromise(result)) void result.catch(() => undefined);
+    if (!Array.isArray(result)) throw new TypeError('shaper must return a synchronous array of glyphs or undefined');
+    if (result.length === 0) throw new RangeError('shaper returned an empty array for a nonempty run');
+    const glyphs: PositionedGlyph[] = [];
+    let hasStart = false;
+    for (let i = 0; i < result.length; i++) {
+      const glyph: FontShapingGlyph = result[i];
+      if (!Object.hasOwn(result, i) || !glyph || typeof glyph !== 'object' || Array.isArray(glyph))
+        throw new TypeError(`shaper glyph ${i} must be a glyph record`);
+      const { gid, cluster, xAdvance, xOffset, yOffset } = glyph;
+      if (!Number.isInteger(gid) || gid < 0 || gid >= numGlyphs)
+        throw new RangeError(`shaper glyph ${i} gid must be an integer in [0, ${numGlyphs})`);
+      if (!Number.isInteger(cluster) || cluster < 0 || cluster >= span.end - span.start)
+        throw new RangeError(`shaper glyph ${i} cluster must be a code-point offset within the run`);
+      for (const [field, value] of Object.entries({ xAdvance, xOffset, yOffset })) {
+        if (!Number.isFinite(value)) throw new TypeError(`shaper glyph ${i} ${field} must be finite`);
+      }
+      if (cluster === 0) hasStart = true;
+      glyphs.push({ gid, cluster: span.start + cluster, xAdvance, xOffset, yOffset });
+    }
+    if (!hasStart) throw new RangeError('shaper output must include cluster zero');
+    return glyphs;
+  } catch (caught) {
+    rethrowLimit(caught);
+    throw markCallerError(caught);
   }
+}
+
+function splitByLevel(seg: Seg, levels: Int8Array, blockCodes?: number[]): Seg[] {
+  const out: Seg[] = [];
+  let start = seg.start;
+  for (let i = start; i < seg.end; i++) {
+    // Blocks consume CR, LF and tab as structure. Split before dispatch so
+    // a callback never supplies .notdef or an advance for any of them.
+    const cp = blockCodes?.[i];
+    if (cp === 9 || cp === 10 || cp === 13) {
+      if (start < i) out.push({ start, end: i, otTag: seg.otTag });
+      start = i + 1;
+    } else if (levels[i] !== levels[start]) {
+      out.push({ start, end: i, otTag: seg.otTag });
+      start = i;
+    }
+  }
+  if (start < seg.end) out.push({ start, end: seg.end, otTag: seg.otTag });
   return out;
 }
 
-// Leftmost visual index of a run's clusters, for left-to-right run ordering.
-function visualPos(run: ShapedRun, order: number[]): number {
+function visualPos(run: ShapedRun, visualIndex: Uint32Array): number {
   let min = Infinity;
-  for (const g of run.glyphs) { const v = order.indexOf(g.cluster); if (v >= 0 && v < min) min = v; }
+  if (run.handled) {
+    // A callback cluster can start on an X9-removed character and include
+    // visible text. Its entire logical range participates in placement.
+    for (let i = run.handled.start; i < run.handled.end; i++) min = Math.min(min, visualIndex[i]);
+  } else {
+    for (const g of run.glyphs) min = Math.min(min, visualIndex[g.cluster]);
+  }
   return min;
 }
 

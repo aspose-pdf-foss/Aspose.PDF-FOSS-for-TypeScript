@@ -21,6 +21,8 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ### Added
 
+- **Supply a shaping engine for an embedded font.** Pass a synchronous `shaper` to `AddFont` or `AddFontFile` to provide glyph positions for measurement and drawing. Returned clusters guide wrapping and font fallback, and PDF marked content preserves logical text for extraction. The callback can delegate individual scripts to the built-in engine. Devanagari and Khmer positioning is checked against pinned HarfBuzz fixtures (hq72.2).
+
 - **Choose fallback fonts for complete text clusters.** Pass `fallbackFonts` when measuring, stamping or wrapping page text to keep a base letter and its marks in one face. If every face lacks part of a cluster, the call raises `UnsupportedFeatureError` before drawing (hq72.1).
 
 - **Node file helpers can create outputs exclusively.** Pass `{ overwrite: false }` to reject an occupied name with `EEXIST`, even when writers race. All 18 output helpers now flush a temporary sibling before publishing each file. Earlier files in a split or multi-file export remain available if a later output fails (cqzf.4).

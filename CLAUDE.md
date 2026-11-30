@@ -8114,6 +8114,10 @@ Source (`src/`):
   tables (**unicode-data.ts**).
   **textshape.ts** shares run/block shaping-option inheritance and pure font
   drivers between rich-text painting, table measurement and intrinsic sizing.
+  A caller shaper on an explicitly registered font receives one script and
+  embedding-level run in logical order. It returns visual-order glyphs with
+  local code-point cluster offsets. Preserve these boundaries in layout and
+  fallback, and use the logical source once for marked-content extraction.
   **clusterfont.ts** resolves ordered authoring fallback without recording
   subset glyphs. The same driver supplies cluster boundaries, measured advances
   and font spans for the PDF show operators.

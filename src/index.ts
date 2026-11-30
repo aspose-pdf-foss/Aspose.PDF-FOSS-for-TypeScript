@@ -17,6 +17,7 @@ export type {
   PubSecRecipient, RecoveryReport, TrailerChoice,
 } from './document.js';
 export type { LoadFontOptions, FontMatch, FontFamily } from './fontmatch.js';
+export type { FontShaper, FontShapingRequest, FontShapingGlyph } from './shape.js';
 export type { ObjStmDamage } from './objstm.js';
 export type { PdfRevision } from './xref.js';
 export { Page } from './page.js';

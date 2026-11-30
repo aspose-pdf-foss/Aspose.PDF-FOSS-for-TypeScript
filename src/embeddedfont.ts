@@ -1,6 +1,6 @@
 import { SfntFont } from './sfnt.js';
 import { FontDriver } from './layout.js';
-import { shapeText, measureShaped, type ShapedRun, type ShapeOpts } from './shape.js';
+import { shapeText, measureShaped, type FontShaper, type ShapeContext, type ShapedRun, type ShapeOpts } from './shape.js';
 import { verticalGlyph } from './otlayout.js';
 import { UnsupportedFeatureError } from './errors.js';
 
@@ -53,7 +53,7 @@ export class EmbeddedFont {
   }
 
   /** @internal Construct via {@link Document.AddFont}. */
-  constructor(sfnt: SfntFont) {
+  constructor(sfnt: SfntFont, readonly shaper?: FontShaper) {
     this.sfnt = sfnt;
   }
 
@@ -148,10 +148,15 @@ export class EmbeddedFont {
     };
   }
 
+  /** @internal Pure shaping for measuring, probing, and selecting fonts. */
+  shapeText(text: string, opts?: ShapeOpts, resolvedLevel?: number, context?: ShapeContext): ShapedRun[] {
+    return shapeText(text, this.sfnt, opts, resolvedLevel, this.shaper, context);
+  }
+
   /** @internal Shape `text` into visual runs, recording used gids and, for each
    *  final gid, the source code points of its cluster (for /ToUnicode). */
   shapeRuns(text: string, opts?: ShapeOpts): ShapedRun[] {
-    const runs = shapeText(text, this.sfnt, opts);
+    const runs = this.shapeText(text, opts);
     return this.recordShaped(text, runs);
   }
 
@@ -169,7 +174,7 @@ export class EmbeddedFont {
     for (const r of runs) {
       for (const g of r.glyphs) {
         this.usedGids.add(g.gid);
-        const next = nextOf.get(g.cluster) ?? g.cluster + 1;
+        const next = Math.min(nextOf.get(g.cluster)!, r.handled?.end ?? codes.length);
         const code = this.codeFor(g.gid, codes.slice(g.cluster, Math.max(next, g.cluster + 1)).join(''));
         if (code !== g.gid) g.code = code;
       }
@@ -180,6 +185,6 @@ export class EmbeddedFont {
   /** @internal Shaped width of `text` in points at `fontSize`. */
   measureShaped(text: string, fontSize: number, opts?: ShapeOpts): number {
     const scale = fontSize / (this.sfnt.unitsPerEm || 1000);
-    return measureShaped(shapeText(text, this.sfnt, opts)) * scale;
+    return measureShaped(this.shapeText(text, opts)) * scale;
   }
 }
