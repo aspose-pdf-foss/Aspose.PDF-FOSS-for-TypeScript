@@ -105,13 +105,14 @@ export type PageOf = (o: PdfObject) => number | undefined;
 /** Resolve a named destination through the catalog dictionary and name tree.
  *  A PDF string uses its exact name-tree key first. Decoded names use the
  *  legacy catalog dictionary first. */
-export function resolveNamedDest(doc: Document, key: string | Uint8Array): PdfObject | undefined {
+export function resolveNamedDest(doc: Document, key: string | Uint8Array,
+  indexedTreeLookup?: (key: string | Uint8Array) => PdfObject | undefined): PdfObject | undefined {
   const catalog = doc.catalog();
   const legacy = doc.resolve(catalog.get('Dests'));
   if (typeof key === 'string' && isDict(legacy) && legacy.has(key)) return doc.resolve(legacy.get(key));
   const names = doc.resolve(catalog.get('Names'));
   if (isDict(names)) {
-    const found = lookupNameTree(doc, names.get('Dests') ?? null, key);
+    const found = indexedTreeLookup ? indexedTreeLookup(key) : lookupNameTree(doc, names.get('Dests') ?? null, key);
     if (found !== undefined) return doc.resolve(found);
   }
   if (typeof key === 'string' || !isDict(legacy)) return undefined;

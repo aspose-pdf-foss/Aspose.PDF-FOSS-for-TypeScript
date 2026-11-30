@@ -102,6 +102,7 @@ import { readXfdf, writeXfdf } from './xfdf.js';
 import { readFormJson, writeFormJson } from './formjson.js';
 import { readFormXml, writeFormXml } from './formxml.js';
 import { OptionalContent, registerCopiedLayers } from './ocg.js';
+import { navigationAuditSteps } from './navigationaudit.js';
 import { buildPages, PageTree } from './pagetree.js';
 import { checkPageTree, checkPageTreeSteps } from './pagecheck.js';
 import type { ValidationIssue } from './validation.js';
@@ -1906,6 +1907,16 @@ export class Document {
   /** Yield between page-tree nodes. */
   ValidateAsync(options: OperationControlOptions = {}): Promise<ValidationReport> {
     return runOperationAsync('Validate', options, (context) => this.validateSteps(context));
+  }
+
+  /** Audit local destinations and action chains without executing actions. */
+  ValidateNavigation(options: OperationControlOptions = {}): ValidationReport {
+    return runOperation('ValidateNavigation', options, context => navigationAuditSteps(this, context));
+  }
+
+  /** Cooperative counterpart of ValidateNavigation, with the same findings. */
+  ValidateNavigationAsync(options: OperationControlOptions = {}): Promise<ValidationReport> {
+    return runOperationAsync('ValidateNavigation', options, context => navigationAuditSteps(this, context));
   }
 
   private *validateSteps(context: OperationContext): OperationSteps<ValidationReport> {

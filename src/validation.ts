@@ -12,6 +12,8 @@ export interface ValidationIssue {
   severity: Severity;
   /** Human-readable description. */
   message: string;
+  /** Logical source path in a navigation audit, e.g. Pages[2]/Annots[0]/Dest. */
+  path?: string;
   /** Standards clause or Matterhorn reference, when applicable. */
   clause?: string;
   /** Offending structure element, when applicable. */

@@ -1,5 +1,5 @@
 import type { Document } from './document.js';
-import { PdfDict, isDict, isArray, isName, isRef } from './types.js';
+import { PdfDict, PdfRef, isDict, isArray, isName, isRef } from './types.js';
 import { PdfParseError } from './errors.js';
 import { Page } from './page.js';
 
@@ -14,14 +14,14 @@ export interface PageTree {
 }
 
 /** Walk the page tree and return one Page per leaf (live dict), in document order. */
-export function buildPages(doc: Document): PageTree {
+export function buildPages(doc: Document, visitPageRef?: (page: PdfRef) => void): PageTree {
   const catalog = doc.catalog();
   const pagesRef = catalog.get('Pages');
   const pagesRoot = doc.resolve(pagesRef);
   if (!isDict(pagesRoot)) throw new PdfParseError('catalog /Pages is not a dict');
   const rootPagesNum = isRef(pagesRef) ? pagesRef.num : undefined;
   const leaves: { dict: PdfDict; objNum: number }[] = [];
-  walk(doc, pagesRoot, rootPagesNum, new Set(), leaves, 1, { visits: 0 });
+  walk(doc, pagesRoot, isRef(pagesRef) ? pagesRef : undefined, new Set(), leaves, 1, { visits: 0 }, visitPageRef);
   return {
     pages: leaves.map((leaf, i) => new Page(doc, leaf.dict, i + 1)),
     pageObjNums: leaves.map((leaf) => leaf.objNum),
@@ -46,15 +46,16 @@ export function buildPages(doc: Document): PageTree {
  *  produced. The walk-wide refusal this replaces happened to block that; the
  *  bound is what blocks it now. */
 function walk(
-  doc: Document, node: PdfDict, objNum: number | undefined,
+  doc: Document, node: PdfDict, reference: PdfRef | undefined,
   ancestors: Set<PdfDict>, out: { dict: PdfDict; objNum: number }[], depth: number,
-  count: { visits: number },
+  count: { visits: number }, visitPageRef?: (page: PdfRef) => void,
 ): void {
   doc.loadLimits.enforce('maxObjects', ++count.visits, 'page tree');
   const type = node.get('Type');
   const kids = doc.resolve(node.get('Kids'));
   if (isName(type) && type.name === 'Page') {
-    out.push({ dict: node, objNum: objNum ?? 0 });
+    out.push({ dict: node, objNum: reference?.num ?? 0 });
+    if (reference) visitPageRef?.(reference);
     return;
   }
   if (isArray(kids)) {
@@ -65,14 +66,14 @@ function walk(
     doc.loadLimits.enforce('maxNestingDepth', depth, 'page tree');
     ancestors.add(node);
     for (const kid of kids) {
-      const childNum = isRef(kid) ? kid.num : undefined;
       const child = doc.resolve(kid);
       if (isDict(child) && !ancestors.has(child))
-        walk(doc, child, childNum, ancestors, out, depth + 1, count);
+        walk(doc, child, isRef(kid) ? kid : undefined, ancestors, out, depth + 1, count, visitPageRef);
     }
     ancestors.delete(node);
     return;
   }
   // Leaf without explicit /Type and no kids: treat as page.
-  out.push({ dict: node, objNum: objNum ?? 0 });
+  out.push({ dict: node, objNum: reference?.num ?? 0 });
+  if (reference) visitPageRef?.(reference);
 }

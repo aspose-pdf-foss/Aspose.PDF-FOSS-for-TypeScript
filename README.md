@@ -756,6 +756,23 @@ numerals. Pages without a label scheme use their position in the output.
 A new merge starts without Info, while append and insert keep the destination's
 Info. Source catalog XMP packets are outside this copy policy.
 
+After assembly, `doc.ValidateNavigation()` checks where local links lead.
+For example, `NavigationMissingName` at `Pages[2]/Annots[0]/Dest` identifies
+the first annotation on page 2. Pages are numbered from 1 and array indices
+from 0. Name-tree paths identify a key by its exact bytes in hexadecimal.
+
+| Navigation rule | Meaning |
+| --- | --- |
+| `NavigationMissingName` | A named local target has no definition. |
+| `NavigationDeadPage` | A destination's page operand does not reference a current page. |
+| `NavigationInvalidView` | A local destination has an invalid shape, view name, operand count or operand value. |
+| `NavigationActionCycle` | A chained action returns to an action already on the current path. |
+| `NavigationInvalidAction` | An action entry requires a dictionary with a subtype name. |
+
+The audit reads catalog, outline, page, annotation and form-field actions.
+For a URI, remote-file or script action, it checks any local successors
+without opening the target or running the script.
+
 ### Parse and Serialize Content Streams
 
 ```ts
@@ -4514,7 +4531,7 @@ Semantic exports report `headings` (pages), `model` (pages or tagged elements),
 one element; fixed HTML and textbox DOCX report `render` per page. Archive
 assembly is indivisible. Avoid mutating the document while an async export runs.
 
-Validators use the same controls: `doc.Validate(options?)`,
+Validators use the same controls: `doc.Validate(options?)`, `doc.ValidateNavigation(options?)`,
 `doc.ValidatePdfA(level, options?)`, `doc.ValidatePdfUa(part, options?)`, and
 `doc.ValidatePdfX(level, options?)`, with corresponding `Async` methods.
 Conformance validation yields between `rules` (each rule's internal scan is
@@ -4616,6 +4633,7 @@ for work-unit boundaries and mutation/lifetime rules.
 | `doc.ConvertToPdfUaAsync(options?)` | `Promise<ConversionReport>` |
 | `doc.ConvertXfaToAcroFormAsync(options?)` | `Promise<XfaConvertReport>` |
 | `doc.ValidateAsync(options?)` | `Promise<ValidationReport>` |
+| `doc.ValidateNavigationAsync(options?)` | `Promise<ValidationReport>` for local navigation, with progress and cancellation. |
 | `doc.ValidatePdfAAsync(level, options?)` | `Promise<ValidationReport>` |
 | `doc.ValidatePdfXAsync(level, options?)` | `Promise<ValidationReport>` |
 | `doc.ValidatePdfUaAsync(part?, options?)` | `Promise<ValidationReport>` |
@@ -5497,6 +5515,7 @@ method and property grouped by the object it belongs to, each with a one-line de
 | `doc.ConvertToPdfA(level, options?)` / `doc.ConvertToPdfX(level, options?)` / `doc.ConvertToPdfUa(options?)` | Apply repairs in place and revalidate. The `ConversionReport` lists applied repairs and unresolved errors. Call `Save()` to serialize the result. |
 | `doc.FlattenTransparency(options?)` | Rasterize eligible selected pages at the requested DPI and return affected page numbers and skip reasons. Searchable text is retained by default. |
 | `doc.Validate()` / `doc.Repair()` | Check the page tree's structural integrity → `ValidationReport`; fix what it reports in place → the `ValidationIssue[]` it fixed (`[]`, touching nothing, on a sound document) |
+| `doc.ValidateNavigation(options?)` | Audit local links, bookmarks, named destinations and action chains. Returns a `ValidationReport` with a stable `rule` and source `path` for each finding. |
 | `doc.AddPage(source?)` / `doc.InsertPage(at, source?)` | Append/insert a blank page (A4, or a `PageFormat` size), or a copy of a `Page` source |
 | `doc.RemovePage(numberOrPage)` | Remove a page |
 | `doc.Reorder(order)` | Permute pages (1-based) |

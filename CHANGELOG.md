@@ -21,6 +21,10 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ### Added
 
+- **Audit local PDF navigation after assembly.** `ValidateNavigation` and
+  `ValidateNavigationAsync` identify broken named targets, dead page references,
+  malformed destination views and action cycles by rule and source path.
+  Both methods inspect the document without opening external targets. (wfgf.4)
 - Page extraction, merge, append and insert preserve layer controls, default
   visibility and explicit page labels. Extraction also copies the source Info
   dictionary. New merges start without Info, and insertion into an existing

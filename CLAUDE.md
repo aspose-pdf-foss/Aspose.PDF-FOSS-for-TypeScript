@@ -592,6 +592,9 @@ Source (`src/`):
   `test/incremental.test.ts` grew `buildGen1Pdf`: every fixture in the suite
   sits at generation 0, where reading the previous xref and hardcoding 0 give
   the same answer, so the generation fix was unfalsifiable by construction.
+- **navigationaudit.ts** checks raw local destinations and action chains for
+  the sync and async navigation validators. Follow local action successors even
+  for external actions. An ancestor edge is a cycle. A shared successor is legal.
 - **outline.ts**, **image.ts**, **content.ts**, **metadata.ts** — feature modules
   (bookmarks, image XObjects, content-stream tokenizer, `/Info` metadata).
   `content.ts` also owns **`imageCutSet`**, the `q … cm … Do … Q` group cut
