@@ -84,6 +84,7 @@ flowchart TD
 ## Key Capabilities
 
 - **Scan inspection** — find ink bounds, blank-page candidates and groups of pages that render identically with `doc.InspectScans()`.
+- **Scan cleanup and cell extraction** — preview crop boxes, choose which duplicate sheets to remove, trim margins, or extract a spread as two clipped pages.
 - **Document segmentation** — split at bookmark destinations, text matches or blank sheets with `doc.SplitBy(options)`. Each segment carries its source page numbers and an editable document.
 
 - **PostScript/EPS import** — `doc.AddPostScript(bytes, options?)` appends vector, image and extractable-text pages synchronously. Plain PS may emit multiple pages; EPS always emits one cropped page using outer DSC BoundingBox/HiResBoundingBox, including deferred trailer bounds and DOS TIFF/WMF preview wrappers. Supply fonts explicitly with `fonts: [{ name, bytes }]`; definitions and resource budgets are job-local. Failed jobs leave existing pages and objects unchanged. This is a bounded language subset, not a full printer interpreter or a claim of independent visual parity.
@@ -399,6 +400,7 @@ Use `doc.ToXlsx({ mode: 'pages' })` for one sheet per PDF page. The [table expor
 
 For a scanned PDF, `doc.InspectScans().blankPages` lists the 1-based page numbers to review as possible separators.
 To split on those sheets, call `doc.SplitBy({ by: 'blank' })`.
+For a two-page spread, `doc.ApplyScanCleanup({ grid: { columns: 2, rows: 1 } })` returns one page per half in displayed order.
 
 ## Additional Examples
 
@@ -2418,6 +2420,28 @@ Bookmark and text splits keep the matching page at the start of its segment. Pag
 Blank splits omit separators by default. For source pages `[A, blank, blank, B]`, `keepSeparators: 'previous'` yields source page groups `[[1, 2, 3], [4]]` and `'next'` yields `[[1], [2, 3, 4]]`. With retention enabled, leading and trailing blanks stay with the nearest content and an all-blank document produces one segment. An all-blank document with the default policy and an empty input produce no segments.
 
 Each `sourcePages` list uses 1-based physical page numbers from the original PDF. Each output document numbers its own pages from 1 and preserves explicit page labels and interactive content through `ExtractPages`.
+
+### Clean Scans and Extract Grid Cells
+
+```ts
+import { Document, type ScanCleanupOptions } from '@asposefoss/pdf';
+
+const doc = Document.OpenFile('scans.pdf');
+const options: ScanCleanupOptions = {
+  cropMargin: 6,
+  grid: { columns: 2, rows: 1, gutter: 8 },
+};
+console.log(doc.PreviewScanCleanup(options)); // one source page number and PDF-coordinate box per output page
+doc.ApplyScanCleanup(options).WriteTo('halves.pdf');
+```
+
+`pages` accepts a 1-based list or range string and defaults to all pages in source order. To remove a duplicate, pass its source page number in `dropDuplicates`. For example, if inspection groups pages 2 and 5 together, `{ dropDuplicates: [5] }` keeps page 2. Each removal requires a retained page in the selection with identical rendered dimensions and RGB pixels at the chosen `dpi`. Matching appearances can have different OCR or field data.
+
+`cropMargin` trims to the visible ink plus that much padding in PDF page units, bounded by the original CropBox. Zero trims to the ink. Omit the option to keep the current box. Blank pages keep their box. Cleanup uses the scan inspector’s defaults of 72 dpi and `inkTolerance: 8` and includes visible annotation and field appearances.
+
+A grid divides the resulting box in displayed orientation, after page rotation. The first cell is at the top left. The default `order: 'row'` proceeds across each row. Use `'column'` to proceed down each column. A `gutter` is the full gap between adjacent cells in page units, with no outer gap. Each preview entry gives a 1-based source page, 1-based row and column for cells, and a `box` in the original PDF coordinates. Applying the same options to the same source uses those same boxes.
+
+Ordinary cleanup preserves editable fields on retained pages. Grid extraction bakes visible annotation and widget appearances into page content and clips each cell, including marks crossing a gutter. The output cell has no live fields or annotations. Cropping and clipping control what is displayed. Content outside the box can remain in the file.
 
 ### Inspect Scanned Pages
 
@@ -4672,7 +4696,7 @@ processed units that were skipped; they are not a global percentage.
 
 The public entry points are organized around `Document` and `Page` (the core object model),
 `Font`/`EmbeddedFont` (text authoring), `Annotation` and `Field` (interactive content), and
-per-capability builders such as `PageGraphics`, `Flow` and `Table` — 583 public types plus 176
+per-capability builders such as `PageGraphics`, `Flow` and `Table` — 585 public types plus 176
 functions, classes and constants, grouped below by capability. Every name `index.ts` exports appears in one
 of these tables.
 
@@ -4802,6 +4826,8 @@ for work-unit boundaries and mutation/lifetime rules.
 | `PageScanInspection` | One inspected page with its 1-based number, rendered pixel dimensions and ink bounds in PDF coordinates. Blank candidates have null bounds. |
 | `ScanInspection` | Page reports, 1-based blank-page candidates and groups of pixel-identical pages in first-occurrence order. |
 | `ScanInspectionOptions` | Render resolution (`dpi`), inclusion of annotation appearances (`annotations`) and near-white ink tolerance (`inkTolerance`). |
+| `ScanCleanupOptions` | Optional source page selection, explicit duplicate removals, ink padding, scan resolution and tolerance, and grid settings. |
+| `ScanCleanupPage` | One preview entry with its 1-based source page, output box in source coordinates, and optional 1-based cell row and column. |
 | `RGB` | An RGB colour in a structure attribute (`/BackgroundColor`, `/Color`, …): three components in 0..1. |
 | `Rect` | A page-space rectangle [x0,y0,x1,y1] (corners in any order). |
 | `ResetAction` | A ResetForm action: clear the named fields, or every field. |
@@ -5778,6 +5804,8 @@ method and property grouped by the object it belongs to, each with a one-line de
 | `doc.CompareMarkup(other, options?)` | Return a copy of the selected document with change annotations and the comparison used to place them. |
 | `doc.CompareSideBySide(other, options?)` | A **new** Document setting each page pair side by side — this document left, `other` right — with deletions marked on the left and insertions on the right, as highlight annotations (default) or drawn boxes. Returns `{ document, comparison }`; neither input changes |
 | `doc.InspectScans(options?)` | Return a read-only `ScanInspection` with ink bounds, blank-page candidates and visual duplicate groups. |
+| `doc.PreviewScanCleanup(options?)` | Return the ordered `ScanCleanupPage[]` with the box of each output page. |
+| `doc.ApplyScanCleanup(options?)` | Create a new document with the selected removals, crops or clipped grid cells. |
 | `doc.SplitBy(options)` | Return `DocumentSegment[]` in source order using bookmark, text or blank-page boundaries. |
 | `doc.CompareRendering(other, options?)` | Compare how two documents RENDER, page by page → `RenderingComparison`: changed pixels, their ratio, changed regions in page space, and with `{ image: true }` a PNG difference image per page. `dpi`, `tolerance` and `mergeDistance` tune it; sees colour, image and line changes that `CompareText` cannot |
 | `doc.ReplaceText(find, replacement, options?)` | `ReplaceText` across every page, same options; every page is planned before any changes → total count |

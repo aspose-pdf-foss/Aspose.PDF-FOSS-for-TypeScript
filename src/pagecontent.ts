@@ -5,7 +5,7 @@ import {
   isDict, isArray, isStream, isRef, name,
 } from './types.js';
 import { enc, escapeName, serializeValue } from './serialize.js';
-import type { Matrix } from './text.js';
+import type { Matrix, Rect } from './text.js';
 import { parseContentStream } from './content.js';
 import { inflateStream } from './flate.js';
 
@@ -436,6 +436,15 @@ export function appendContent(doc: Document, page: Page, body: Uint8Array): void
   const qRef = doc.allocObject(streamOf(enc('q')));
   const tailRef = doc.allocObject(streamOf(concat([enc('Q\n'), body])));
   page.Dict.set('Contents', [qRef, ...existing, tailRef]);
+}
+
+/** Clip the existing streams, including baked appearances, to one source-space cell. */
+export function clipPageContent(doc: Document, page: Page, [x0, y0, x1, y1]: Rect): void {
+  const existing = normalizeContents(doc, page.Dict.get('Contents'));
+  const rect = [x0, y0, x1 - x0, y1 - y0].map(serializeValue).join(' ');
+  const head = doc.allocObject(streamOf(enc(`q\n${rect} re W n\n`)));
+  const tail = doc.allocObject(streamOf(enc('\nQ')));
+  page.Dict.set('Contents', [head, ...existing, tail]);
 }
 
 /** Wrap **all** existing page content in `q <cm> ... Q`, so the whole page is

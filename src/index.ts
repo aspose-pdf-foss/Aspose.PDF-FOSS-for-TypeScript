@@ -142,6 +142,7 @@ export type { ComparisonMarkupOptions, ComparisonMarkupResult } from './comparem
 export type { SideBySideOptions, SideBySideResult } from './comparesidebyside.js';
 export type { RenderingCompareOptions, RenderingComparison, PageRenderingComparison } from './comparerendering.js';
 export type { ScanInspection, ScanInspectionOptions, PageScanInspection } from './scaninspect.js';
+export type { ScanCleanupOptions, ScanCleanupPage } from './scancleanup.js';
 export type { SplitByOptions, DocumentSegment } from './pagesegments.js';
 export type { ComparisonReportOptions, ComparisonHtmlOptions, ComparisonJsonOptions } from './comparereport.js';
 export { searchAnnotations, searchAnnotationText } from './annotsearch.js';

@@ -21,6 +21,12 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ### Added
 
+- **Clean scanned sheets and extract spreads or grid cells.** Preview the
+  source-space box for each output page, remove explicitly selected visual
+  duplicates, and trim to ink with padding. Grid extraction follows the
+  displayed rotation and clips visible stamp and field appearances to each
+  cell. Ordinary cleanup keeps fields editable. (q13b.3)
+
 - **Split a document into chapters or batches.** `Document.SplitBy` accepts
   bookmark destinations at a chosen depth, literal or regex text matches and
   blank separator sheets. Blank sheets are omitted by default and can be

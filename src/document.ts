@@ -79,6 +79,7 @@ import { markComparison, type ComparisonMarkupOptions, type ComparisonMarkupResu
 import { planSideBySide, renderSideBySide, type SideBySideOptions, type SideBySideResult } from './comparesidebyside.js';
 import { compareRendering, type RenderingCompareOptions, type RenderingComparison } from './comparerendering.js';
 import { inspectScans, type ScanInspectionOptions, type ScanInspection } from './scaninspect.js';
+import { applyScanPages, previewScanCleanup, type ScanCleanupOptions, type ScanCleanupPage } from './scancleanup.js';
 import { splitBy, type SplitByOptions, type DocumentSegment } from './pagesegments.js';
 import type { ApplyRedactionsOptions, MarkRedactTextOptions } from './redactapply.js';
 import { flattenForm } from './flatten.js';
@@ -5066,9 +5067,35 @@ export class Document {
     return compareRendering(this, other, options);
   }
 
+  /** Finalize newly authored fonts privately. Grid output also needs a private
+   *  field tree so it can bake appearances before extracting selected pages. */
+  private scanSource(privateCopy = false): Document {
+    if (!privateCopy && !this.embeddedFonts.length) return this;
+    const copy = this.copyForExport();
+    copy.renderFontFolders.push(...this.renderFontFolders);
+    copy.renderByteFaces.push(...this.renderByteFaces);
+    for (const [rec, font] of this.byteFaces) copy.byteFaces.set(rec, font);
+    copy.fontSubstRules.push(...this.fontSubstRules);
+    copy.fontSubstHandler = this.fontSubstHandler;
+    return copy;
+  }
+
   /** Inspect visible ink, blank-page candidates and pixel-identical groups in page order. */
   InspectScans(options?: ScanInspectionOptions): ScanInspection {
-    return inspectScans(this, options);
+    return inspectScans(this.scanSource(), options);
+  }
+
+  /** Preview the ordered source-space crop boxes for scan cleanup or grid extraction. */
+  PreviewScanCleanup(options: ScanCleanupOptions = {}): ScanCleanupPage[] {
+    return previewScanCleanup(this.scanSource(), options);
+  }
+
+  /** Create a cleaned copy. Grid cells contain clipped, flattened appearances. */
+  ApplyScanCleanup(options: ScanCleanupOptions = {}): Document {
+    const source = this.scanSource(options.grid !== undefined);
+    const plan = previewScanCleanup(source, options);
+    if (!plan.length) return Document.createEmptyDocument(this.headerVersion());
+    return applyScanPages(source, plan);
   }
 
   /** Compare this document with `other` and set the two side by side in a

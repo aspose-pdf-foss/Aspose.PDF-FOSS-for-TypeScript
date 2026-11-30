@@ -114,8 +114,15 @@ function flattenPageAnnots(doc: Document, page: Page, accept: (a: PdfDict) => bo
  * annotations flattened.
  */
 export function flattenAnnotations(doc: Document, page: Page): number {
+  return flattenSelectedAnnotations(doc, [page]);
+}
+
+/** Refresh dependent appearances while the complete field tree is still available. */
+export function flattenSelectedAnnotations(doc: Document, pages: Iterable<Page>): number {
   refreshBarcodeFields(doc);
-  return flattenPageAnnots(doc, page, () => true);
+  let count = 0;
+  for (const page of pages) count += flattenPageAnnots(doc, page, () => true);
+  return count;
 }
 
 /**

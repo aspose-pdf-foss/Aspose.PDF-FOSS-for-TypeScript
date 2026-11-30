@@ -70,13 +70,14 @@ export function blankPageNumbers(doc: Document, options: ScanInspectionOptions):
   return blank;
 }
 
-export function inspectScans(doc: Document, options: ScanInspectionOptions = {}): ScanInspection {
+export function inspectScans(doc: Document, options: ScanInspectionOptions = {},
+  selected: Iterable<number> = doc.Pages.map(p => p.Number), compareDuplicates = true): ScanInspection {
   const { render, cutoff } = scanSettings(doc, options);
   const pages: PageScanInspection[] = [];
   const blankPages: number[] = [];
   const buckets = new Map<string, number[][]>();
   const groups: number[][] = [];
-  for (let page = 1; page <= doc.Pages.length; page++) {
+  for (const page of selected) {
     const image = render(page);
     const { width, height, rgb } = image;
     const region = inkRegion(image, cutoff);
@@ -93,6 +94,7 @@ export function inspectScans(doc: Document, options: ScanInspectionOptions = {})
     pages.push({ page, width, height, inkBounds });
     if (!region) blankPages.push(page);
 
+    if (!compareDuplicates) continue;
     const key = `${width}x${height}:${Buffer.from(sha256(rgb)).toString('hex')}`;
     const bucket = buckets.get(key) ?? [];
     // Re-render only hash candidates. Keeping their page numbers bounds

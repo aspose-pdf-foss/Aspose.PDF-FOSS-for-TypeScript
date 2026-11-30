@@ -10862,6 +10862,7 @@ Source (`src/`):
   property list, a nested form and an inherited `/Pg` are three routes an
   MCID takes that nothing this library authors produces, so `AddMarkdown`
   fixtures left all three renumbering paths unmeasured.
+- **scancleanup.ts** — plan duplicate removals, margin crops and grid extraction for preview and application. Compute grid order and gutters in displayed space, then map the rectangles to the original PDF page coordinates. Flatten visible appearances once per retained sheet before copying its cells, and wrap the cell content in a PDF clipping path.
 - **pagesegments.ts** — `Document.SplitBy` discovers 1-based source page ranges before extracting each output through `ExtractPages`. Resolve bookmarks from raw local destinations at the requested depth, match text page by page, and treat consecutive blank sheets as one separator. Blank discovery shares scan settings and skips duplicate hashing.
 - **scaninspect.ts** — read-only scan inspection behind `Document.InspectScans`. Map the bounds of ink pixels through the inverse render transform. Use the ink tolerance only for blank detection and bounds. Group duplicates by dimensions and SHA-256, then re-render a representative and compare RGB bytes. Retain page numbers across the scan so raster memory stays independent of document length.
 - **pixeldiff.ts**, **comparerendering.ts** — graphical comparison
