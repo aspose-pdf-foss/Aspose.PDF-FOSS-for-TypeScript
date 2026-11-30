@@ -21,6 +21,12 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ### Added
 
+- **Split a document into chapters or batches.** `Document.SplitBy` accepts
+  bookmark destinations at a chosen depth, literal or regex text matches and
+  blank separator sheets. Blank sheets are omitted by default and can be
+  retained with either neighbor. Each result includes its original page
+  numbers and an editable document copied with `ExtractPages`. (q13b.2)
+
 - **Inspect scanned pages before splitting or cropping.** `Document.InspectScans`
   reports ink bounds, blank-page candidates and groups of pages with identical
   rendered pixels. Near-white noise is ignored for blank detection by default.

@@ -84,6 +84,7 @@ flowchart TD
 ## Key Capabilities
 
 - **Scan inspection** — find ink bounds, blank-page candidates and groups of pages that render identically with `doc.InspectScans()`.
+- **Document segmentation** — split at bookmark destinations, text matches or blank sheets with `doc.SplitBy(options)`. Each segment carries its source page numbers and an editable document.
 
 - **PostScript/EPS import** — `doc.AddPostScript(bytes, options?)` appends vector, image and extractable-text pages synchronously. Plain PS may emit multiple pages; EPS always emits one cropped page using outer DSC BoundingBox/HiResBoundingBox, including deferred trailer bounds and DOS TIFF/WMF preview wrappers. Supply fonts explicitly with `fonts: [{ name, bytes }]`; definitions and resource budgets are job-local. Failed jobs leave existing pages and objects unchanged. This is a bounded language subset, not a full printer interpreter or a claim of independent visual parity.
 
@@ -397,6 +398,7 @@ To save detected tables as an Excel workbook, write the bytes returned by `doc.T
 Use `doc.ToXlsx({ mode: 'pages' })` for one sheet per PDF page. The [table export example](#export-pdf-tables-to-excel) shows page and table selection.
 
 For a scanned PDF, `doc.InspectScans().blankPages` lists the 1-based page numbers to review as possible separators.
+To split on those sheets, call `doc.SplitBy({ by: 'blank' })`.
 
 ## Additional Examples
 
@@ -2390,6 +2392,32 @@ the difference. `adjust: 'spaceWidth'` takes the difference out of the word gaps
 after it, so the line keeps its end; a gap gives up at most half its width, and
 what the gaps cannot absorb shifts the rest of the line. Both write `TJ` kerns
 and never re-lay-out the paragraph; `adjust: 'reflow'` re-wraps it.
+
+### Split Documents into Segments
+
+```ts
+import { Document } from '@asposefoss/pdf';
+
+const doc = Document.OpenFile('batch.pdf');
+for (const { sourcePages, document } of doc.SplitBy({ by: 'blank' })) {
+  document.WriteTo(`batch-from-page-${sourcePages[0]}.pdf`);
+}
+
+const chapters = doc.SplitBy({ by: 'bookmarks', depth: 1 });
+const invoices = doc.SplitBy({ by: 'text', match: /^Invoice\s+\d+/im });
+```
+
+| Split criterion | Boundary rule |
+|---|---|
+| `bookmarks` | A local bookmark target at the exact `depth` starts a segment. Top-level bookmarks have depth 1 (default). Multiple bookmarks on the same page give one boundary. Output follows physical page order. |
+| `text` | Each page whose `GetText()` matches a case-sensitive literal or JavaScript regular expression starts a segment. A regex starts fresh on each page. |
+| `blank` | A run of blank pages separates neighboring content. Uses the same `dpi`, `inkTolerance` and `annotations` settings as `InspectScans`. |
+
+Bookmark and text splits keep the matching page at the start of its segment. Pages before the first match form a separate segment. With no matches, a nonempty input produces one copy of the entire document.
+
+Blank splits omit separators by default. For source pages `[A, blank, blank, B]`, `keepSeparators: 'previous'` yields source page groups `[[1, 2, 3], [4]]` and `'next'` yields `[[1], [2, 3, 4]]`. With retention enabled, leading and trailing blanks stay with the nearest content and an all-blank document produces one segment. An all-blank document with the default policy and an empty input produce no segments.
+
+Each `sourcePages` list uses 1-based physical page numbers from the original PDF. Each output document numbers its own pages from 1 and preserves explicit page labels and interactive content through `ExtractPages`.
 
 ### Inspect Scanned Pages
 
@@ -4644,7 +4672,7 @@ processed units that were skipped; they are not a global percentage.
 
 The public entry points are organized around `Document` and `Page` (the core object model),
 `Font`/`EmbeddedFont` (text authoring), `Annotation` and `Field` (interactive content), and
-per-capability builders such as `PageGraphics`, `Flow` and `Table` — 581 public types plus 176
+per-capability builders such as `PageGraphics`, `Flow` and `Table` — 583 public types plus 176
 functions, classes and constants, grouped below by capability. Every name `index.ts` exports appears in one
 of these tables.
 
@@ -4885,6 +4913,8 @@ for work-unit boundaries and mutation/lifetime rules.
 | `ExportXmlOptions` | What `ExportXml` takes: `{ includeEmpty }`. |
 | `ExternalSigner` | Sign via an external callback (HSM/KMS/smartcard) — the key never leaves the device. |
 | `ExtractPagesOptions` | Interface with 1 property. |
+| `DocumentSegment` | A `SplitBy` result containing the copied `document` and its 1-based `sourcePages`. |
+| `SplitByOptions` | Select bookmark depth, literal or regex text, or blank-page detection with optional separator retention. |
 | `FieldActions` | A field's additional-actions (/AA), PDF 32000-1 table 197. |
 | `FieldAppearanceOptions` | Options for regenerating field appearances: `{ format: true }` draws each field's `FormattedValue`, the value as its recognised AForm format script displays it. `/V` is never changed. |
 | `FieldInit` | Options common to every field-creation entry point. |
@@ -5748,6 +5778,7 @@ method and property grouped by the object it belongs to, each with a one-line de
 | `doc.CompareMarkup(other, options?)` | Return a copy of the selected document with change annotations and the comparison used to place them. |
 | `doc.CompareSideBySide(other, options?)` | A **new** Document setting each page pair side by side — this document left, `other` right — with deletions marked on the left and insertions on the right, as highlight annotations (default) or drawn boxes. Returns `{ document, comparison }`; neither input changes |
 | `doc.InspectScans(options?)` | Return a read-only `ScanInspection` with ink bounds, blank-page candidates and visual duplicate groups. |
+| `doc.SplitBy(options)` | Return `DocumentSegment[]` in source order using bookmark, text or blank-page boundaries. |
 | `doc.CompareRendering(other, options?)` | Compare how two documents RENDER, page by page → `RenderingComparison`: changed pixels, their ratio, changed regions in page space, and with `{ image: true }` a PNG difference image per page. `dpi`, `tolerance` and `mergeDistance` tune it; sees colour, image and line changes that `CompareText` cannot |
 | `doc.ReplaceText(find, replacement, options?)` | `ReplaceText` across every page, same options; every page is planned before any changes → total count |
 | `doc.RestyleText(find, style, options?)` | Restyle matches on every page; nothing changes unless every page succeeds → count |
@@ -6062,6 +6093,8 @@ still carries GitHub's number.
 - Found a bug or have a feature request? [Open an issue](https://github.com/aspose-pdf-foss/Aspose.PDF-FOSS-for-TypeScript/issues) on GitHub.
 
 ## Scope and Limitations
+
+- Blank-page segmentation inherits the renderer's limits and resolution. Text boundaries use each page’s extracted text. Image-only lettering needs a searchable text layer to match.
 
 - Scan inspection describes this renderer’s output at the selected resolution. Visually identical pages can carry different hidden OCR, metadata or interactive behavior. Rendering limits apply during inspection and duplicate confirmation. An undecodable painted image raises `UnsupportedFeatureError`, including unsupported image bit depths.
 

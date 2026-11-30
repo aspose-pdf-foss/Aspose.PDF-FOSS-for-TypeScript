@@ -226,7 +226,7 @@ export function readOutlineTree(
 /** Read titles, style and tree structure. The visitor sees the surviving
  *  children and decides whether to include this node. */
 export function walkOutlineItems(
-  doc: Document, container: PdfDict, include: (item: OutlineItem, node: PdfDict) => boolean, depth = 1,
+  doc: Document, container: PdfDict, include: (item: OutlineItem, node: PdfDict, depth: number) => boolean, depth = 1,
   seen = new Set<PdfDict>(),
 ): OutlineItem[] {
   const out: OutlineItem[] = [];
@@ -255,7 +255,7 @@ export function walkOutlineItems(
       const count = doc.resolve(node.get('Count'));
       item.Open = !(typeof count === 'number' && count < 0);
     }
-    if (include(item, node)) out.push(item);
+    if (include(item, node, depth)) out.push(item);
     node = doc.resolve(node.get('Next'));
   }
   return out;

@@ -79,6 +79,7 @@ import { markComparison, type ComparisonMarkupOptions, type ComparisonMarkupResu
 import { planSideBySide, renderSideBySide, type SideBySideOptions, type SideBySideResult } from './comparesidebyside.js';
 import { compareRendering, type RenderingCompareOptions, type RenderingComparison } from './comparerendering.js';
 import { inspectScans, type ScanInspectionOptions, type ScanInspection } from './scaninspect.js';
+import { splitBy, type SplitByOptions, type DocumentSegment } from './pagesegments.js';
 import type { ApplyRedactionsOptions, MarkRedactTextOptions } from './redactapply.js';
 import { flattenForm } from './flatten.js';
 import { optimizeDocument, optimizeDocumentAsync, OptimizeOptions, OptimizeReport } from './optimize.js';
@@ -713,6 +714,11 @@ export class Document {
     objects.set(1, catalog);
     objects.set(2, pagesRoot);
     return Document.fromObjects(objects, 1, version);
+  }
+
+  /** Split at local bookmarks, matching pages, or runs of blank separator sheets. */
+  SplitBy(options: SplitByOptions): DocumentSegment[] {
+    return splitBy(this, options);
   }
 
   /** Split into one new single-page Document per page, in page order. */

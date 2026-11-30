@@ -31,8 +31,7 @@ export interface ScanInspection {
   duplicateGroups: number[][];
 }
 
-function inkRegion({ width, height, rgb }: RgbImage, tolerance: number): PixelRegion | undefined {
-  const cutoff = 255 - tolerance;
+function inkRegion({ width, height, rgb }: RgbImage, cutoff: number): PixelRegion | undefined {
   let x0 = width, y0 = height, x1 = 0, y1 = 0;
   let offset = 0;
   for (let y = 0; y < height; y++) {
@@ -47,7 +46,7 @@ function inkRegion({ width, height, rgb }: RgbImage, tolerance: number): PixelRe
   return x1 > x0 ? { x0, y0, x1, y1 } : undefined;
 }
 
-export function inspectScans(doc: Document, options: ScanInspectionOptions = {}): ScanInspection {
+function scanSettings(doc: Document, options: ScanInspectionOptions) {
   const dpi = options.dpi ?? 72;
   const scale = dpi / 72;
   if (!Number.isFinite(dpi) || dpi <= 0 || scale * scale === 0)
@@ -56,16 +55,31 @@ export function inspectScans(doc: Document, options: ScanInspectionOptions = {})
   if (!Number.isInteger(tolerance) || tolerance < 0 || tolerance > 255)
     throw new RangeError('InspectScans: inkTolerance must be an integer from 0 to 255');
 
+  const render = (page: number) => renderPageRgb(doc, doc.Pages[page - 1], scale, options.annotations !== false,
+    { strict: true, requireDecodableImages: true });
+  return { render, cutoff: 255 - tolerance };
+}
+
+/** Blank separators need one render per page and no duplicate comparison. */
+export function blankPageNumbers(doc: Document, options: ScanInspectionOptions): Set<number> {
+  const { render, cutoff } = scanSettings(doc, options);
+  const blank = new Set<number>();
+  for (let page = 1; page <= doc.Pages.length; page++) {
+    if (!render(page).rgb.some(sample => sample < cutoff)) blank.add(page);
+  }
+  return blank;
+}
+
+export function inspectScans(doc: Document, options: ScanInspectionOptions = {}): ScanInspection {
+  const { render, cutoff } = scanSettings(doc, options);
   const pages: PageScanInspection[] = [];
   const blankPages: number[] = [];
   const buckets = new Map<string, number[][]>();
   const groups: number[][] = [];
-  const render = (page: number) => renderPageRgb(doc, doc.Pages[page - 1], scale, options.annotations !== false,
-    { strict: true, requireDecodableImages: true });
   for (let page = 1; page <= doc.Pages.length; page++) {
     const image = render(page);
     const { width, height, rgb } = image;
-    const region = inkRegion(image, tolerance);
+    const region = inkRegion(image, cutoff);
     const inkBounds = region ? pageRect(region, invert(image.device)) : null;
     if (inkBounds) {
       // Canvas dimensions round to whole pixels. A painted edge pixel can
