@@ -660,13 +660,13 @@ export class Page {
   /** Rendered width of `text` in points at `fontSize` (default 12) for `font`:
    *  one of the 12 Latin Standard-14 faces (default Helvetica) or an embedded
    *  font handle from {@link Document.AddFont}. For a shaped embedded font, pass
-   *  `opts` to reflect complex-text shaping (ligatures/kerning) in the width;
-   *  Standard-14 fonts ignore `opts`. */
+   *  `opts` to reflect ligatures and kerning in the width. An ordered
+   *  `fallbackFonts` list selects a covering face per cluster, as in AddText. */
   MeasureText(
     text: string, fontSize = 12, font: AuthoringFont = 'Helvetica',
-    opts: { shape?: boolean; dir?: 'auto' | 'ltr' | 'rtl'; script?: string; language?: string; features?: StampOptions['features'] } = {},
+    opts: Pick<StampOptions, 'shape' | 'dir' | 'script' | 'language' | 'features' | 'fallbackFonts'> = {},
   ): number {
-    return measureText(text, fontSize, font, opts.shape, opts.dir, opts.script, opts.language, opts.features);
+    return measureText(text, fontSize, font, opts.shape, opts.dir, opts.script, opts.language, opts.features, opts.fallbackFonts);
   }
 
   /** Stamp `text` at (x, y) in PDF user space. Existing content is preserved.

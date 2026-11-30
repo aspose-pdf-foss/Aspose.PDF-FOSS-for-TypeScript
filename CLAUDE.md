@@ -8114,6 +8114,9 @@ Source (`src/`):
   tables (**unicode-data.ts**).
   **textshape.ts** shares run/block shaping-option inheritance and pure font
   drivers between rich-text painting, table measurement and intrinsic sizing.
+  **clusterfont.ts** resolves ordered authoring fallback without recording
+  subset glyphs. The same driver supplies cluster boundaries, measured advances
+  and font spans for the PDF show operators.
   Feature maps merge by tag; a styled run is a hard shaping boundary, and bidi
   reorders glyphs within that span rather than reordering paragraph style spans.
 - **tableedit.ts** binds geometry-detected tables to their source streams and

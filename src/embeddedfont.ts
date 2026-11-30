@@ -151,8 +151,13 @@ export class EmbeddedFont {
   /** @internal Shape `text` into visual runs, recording used gids and, for each
    *  final gid, the source code points of its cluster (for /ToUnicode). */
   shapeRuns(text: string, opts?: ShapeOpts): ShapedRun[] {
-    const codes = [...text];
     const runs = shapeText(text, this.sfnt, opts);
+    return this.recordShaped(text, runs);
+  }
+
+  /** @internal Record the exact glyphs already selected and measured. */
+  recordShaped(text: string, runs: ShapedRun[]): ShapedRun[] {
+    const codes = [...text];
     // A gid's source substring spans [cluster, nextUsedCluster) over the whole
     // text; clusters are global logical code indices, so the last one extends to
     // codes.length (restores a trailing ligature's full source, e.g. fi → "fi").

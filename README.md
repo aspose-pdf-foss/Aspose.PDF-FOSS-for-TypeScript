@@ -775,7 +775,25 @@ page resources (with `WinAnsiEncoding`) at most once. `Symbol`/`ZapfDingbats` ar
 not available for authoring (no WinAnsi encoder). `MeasureText(text, fontSize?,
 font?)` returns the rendered width in points using that font's metrics (handy for
 your own layout math). Coordinates are PDF user space (origin bottom-left,
-points); characters outside WinAnsiEncoding are dropped.
+points). By default, a Standard-14 face drops characters outside WinAnsiEncoding.
+
+Pass `fallbackFonts` to choose one face for a whole text cluster, including
+its combining marks. The primary font comes first, followed by the supplied
+alternatives in order. Use the same options when measuring and drawing.
+
+```ts
+const greek = doc.AddFont(fontBytes, { shape: true });
+const options = { fallbackFonts: [greek] };
+const text = 'Area Δ';
+const width = page.MeasureText(text, 12, 'Helvetica', options);
+page.AddTextBlock(text, [40, 100, width + 1, 24], options);
+```
+
+`AddText`, `AddTextBlock` and `MeasureText` throw `UnsupportedFeatureError`
+if a cluster has no complete face. A draw checks the full input, including
+overflow text, before modifying the page. An empty list requires the primary
+font to cover every cluster. For the logical source order of bidirectional
+text after reopening, use `page.GetText({ actualText: true })`.
 
 For multi-line, wrapped text, `page.AddTextBlock(text, [x, y, w, h], options)`
 flows `text` into the rectangle, greedily word-wrapping to the box width and
@@ -5079,9 +5097,9 @@ for work-unit boundaries and mutation/lifetime rules.
 | `RedactAnnotationOptions` | Options for Page.AddRedact. |
 | `SkippedAnnot` | An annotation that was present in the data file but not applied. |
 | `StampAnnotationOptions` | Options for Page.AddStamp. |
-| `StampOptions` | Options for stamping text onto a page. |
+| `StampOptions` | Options for stamping text onto a page, including ordered, strict cluster coverage with `fallbackFonts`. |
 | `StampWithOptions` | Stamp placement, opacity, rotation, and overlay or underlay mode. |
-| `TextBlockOptions` | Options for flowing wrapped text into a rectangle. |
+| `TextBlockOptions` | Options for flowing wrapped text into a rectangle. With `fallbackFonts`, each run tries its own primary face first. |
 | `HyphenationOptions` | Opt-in hyphenation: `lang`, `mode` (`'auto'` or `'manual'`), `minLeft`, `minRight`, `minWord`. |
 | `TabStop` | One tab stop: `position` (points from the left text edge, before any indent), `align`, `leader`, `decimalChar`. Taken by `tabStops` on `TextBlockOptions`, `FlowParagraphOptions`, `FlowListOptions`, `FlowListItem` and `FlowOptions`, beside `defaultTabInterval`. |
 | `TabAlign` | A tab stop's alignment: `'left'`, `'right'`, `'center'` or `'decimal'`. |
@@ -5555,7 +5573,7 @@ method and property grouped by the object it belongs to, each with a one-line de
 | `flow.AddFloatingBox(box, opts?)` | Place a `FloatingBox` in the flow itself (pull-quote/callout); atomic, nothing wraps beside it |
 | `flow.Render()` | Single-shot: append freshly sized pages, paginate across columns → the `Page[]` it created |
 | `doc.NewFloatingBox(opts)` | Build a box (`width`, `padding`, `border` incl. per-side `sides`, `background` — a colour or a `BoxGradient` —, `radius`, `backgroundImage`, `spacing`, `alt`) to fill with `AddParagraph`/`AddImage` → `FloatingBox` |
-| `page.MeasureText(text, fontSize?, font?, opts?)` | Rendered width in points for a Standard-14 or embedded font (`opts.shape` reflects shaping) |
+| `page.MeasureText(text, fontSize?, font?, opts?)` | Rendered width in points, with the same shaping and ordered `opts.fallbackFonts` choices as drawing |
 | `doc.AddFont(bytes, opts?)` / `doc.AddFontFile(path, opts?)` | Register a TrueType/OpenType/WOFF/WOFF2 font, or one face of a `.ttc`/`.otc` (`{ shape }` to shape by default, `{ faceIndex }` to pick a face), returning an `EmbeddedFont` handle for `AddText`/`AddTextBlock` |
 | `doc.RegisterFontFolder(dir, opts?)` | Search `dir` recursively when resolving a font by name (lazy; no I/O until a lookup). `{ sniff: true }` opens files under any extension |
 | `doc.RegisterSystemFonts()` | Also search the platform's font directories (opt-in) |

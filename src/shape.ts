@@ -42,7 +42,7 @@ function enabledFeatures(defaults: string[], features: ShapeOpts['features'], jo
 
 /** Shape `text` with `sfnt` into visual-order positioned runs. Pure; never throws
  *  for missing/malformed layout tables (Phase-1 apply* degrade to pass-through). */
-export function shapeText(text: string, sfnt: SfntFont, opts: ShapeOpts = {}): ShapedRun[] {
+export function shapeText(text: string, sfnt: SfntFont, opts: ShapeOpts = {}, resolvedLevel?: number): ShapedRun[] {
   validateFeatures(opts.features);
   const gsubFeatures = enabledFeatures(GSUB_FEATURES, opts.features, true);
   const gposFeatures = enabledFeatures(GPOS_FEATURES, opts.features, false);
@@ -53,7 +53,11 @@ export function shapeText(text: string, sfnt: SfntFont, opts: ShapeOpts = {}): S
   const gsub = layout?.gsub, gpos = layout?.gpos, gdef = layout?.gdef;
 
   // Bidi: visual order + per-logical-position embedding levels.
-  const { levels, order } = reorderLine(codes, dir);
+  // A fragment of a multi-font line inherits its resolved embedding level.
+  // Re-running bidi on that substring alone would lose enclosing overrides.
+  const { levels, order } = resolvedLevel === undefined ? reorderLine(codes, dir)
+    : { levels: new Int8Array(codes.length).fill(resolvedLevel),
+      order: codes.map((_, i) => resolvedLevel & 1 ? codes.length - i - 1 : i) };
   // Itemize the LOGICAL sequence by script; each segment inherits its bidi run's
   // direction (odd level = RTL). Split further where the level changes.
   const segs = itemizeScripts(codes);

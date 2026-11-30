@@ -21,6 +21,8 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ### Added
 
+- **Choose fallback fonts for complete text clusters.** Pass `fallbackFonts` when measuring, stamping or wrapping page text to keep a base letter and its marks in one face. If every face lacks part of a cluster, the call raises `UnsupportedFeatureError` before drawing (hq72.1).
+
 - **Node file helpers can create outputs exclusively.** Pass `{ overwrite: false }` to reject an occupied name with `EEXIST`, even when writers race. All 18 output helpers now flush a temporary sibling before publishing each file. Earlier files in a split or multi-file export remain available if a later output fails (cqzf.4).
 
 - **Copy exact XMP packets and clear metadata independently.** `GetXmpRaw()` and `SetXmpRaw(bytes)` preserve packet encoding and padding. `ClearInfo()` and `ClearXmp()` remove one metadata store at a time. Raw writes leave synchronization to `SyncMetadata`, and a cleared Info entry stays absent in the latest revision after an incremental save (6x6h.6).

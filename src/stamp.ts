@@ -11,7 +11,9 @@ import { resolveTabStops, leaderGlyph, leaderFill, type TabStop, type TabLayout 
 import { EmbeddedFont } from './embeddedfont.js';
 import { emitLine } from './otemit.js';
 import { validateFeatures, type ShapeOpts } from './shape.js';
-import { shapeOptionsFor, textDriver } from './textshape.js';
+import { shapeOptionsFor, textDriver, type TextShapeOptions } from './textshape.js';
+import { ClusterFontDriver } from './clusterfont.js';
+import { encodePdfText } from './metadata.js';
 import { resolveHyphenation, hyphenator, type HyphenationOptions, type Hyphenator } from './hyphenate.js';
 import { enc, serializeString } from './serialize.js';
 import type { StructElement } from './struct.js';
@@ -51,6 +53,9 @@ export interface StampOptions extends DecorationOptions {
   /** Standard-14 base font (one of the 12 Latin faces) or an embedded font
    *  handle from {@link Document.AddFont}. Default 'Helvetica'. */
   font?: AuthoringFont;
+  /** Ordered alternatives for a complete text cluster. Supplying this option
+   *  makes missing coverage an UnsupportedFeatureError, including for []. */
+  fallbackFonts?: readonly AuthoringFont[];
   /** Font size in points. Default 12. */
   fontSize?: number;
   /** Fill color as RGB components in 0..1. Default [0, 0, 0]. */
@@ -107,11 +112,12 @@ export function reportUndrawable(
   // and this needs only the three fields named here from either.
   options: {
     font?: AuthoringFont;
+    fallbackFonts?: readonly AuthoringFont[];
     shape?: boolean;
     onUndrawable?: (u: Undrawable) => void;
   },
 ): void {
-  if (options.onUndrawable === undefined) return;
+  if (options.fallbackFonts !== undefined || options.onUndrawable === undefined) return;
   const font = options.font ?? 'Helvetica';
   const u = coverageOf(content, font, effectiveShape(font, options.shape), options.shape);
   if (u !== undefined) options.onUndrawable(u);
@@ -126,9 +132,11 @@ function shapeOptsFrom(o: ShapeOpts): ShapeOpts {
 export function measureText(
   text: string, fontSize: number, font: AuthoringFont = 'Helvetica',
   shape?: boolean, dir?: StampOptions['dir'], script?: string, language?: string,
-  features?: ShapeOpts['features'],
+  features?: ShapeOpts['features'], fallbackFonts?: readonly AuthoringFont[],
 ): number {
   validateFeatures(features);
+  if (fallbackFonts !== undefined)
+    return clusterDriver(text, font, fallbackFonts, { shape, dir, script, language, features }).measure(text, fontSize);
   if (effectiveShape(font, shape)) return font.measureShaped(text, fontSize, { dir, script, language, features });
   return driverFor(font).measure(text, fontSize);
 }
@@ -149,6 +157,14 @@ export function validateFont(font: AuthoringFont): void {
   if (typeof font !== 'string' || !AUTHORING_FONTS.includes(font))
     throw new TypeError(
       `font must be one of the 12 Latin Standard-14 fonts or a Document.AddFont handle, got ${JSON.stringify(font)}`);
+}
+
+function clusterDriver(text: string, font: AuthoringFont, fallbacks: readonly AuthoringFont[],
+  options: TextShapeOptions, run: TextShapeOptions = {}, softHyphens = false): ClusterFontDriver {
+  if (!Array.isArray(fallbacks)) throw new TypeError('fallbackFonts must be an array of authoring fonts');
+  const fonts = [font, ...fallbacks];
+  for (const face of fonts) validateFont(face);
+  return new ClusterFontDriver(text, fonts, run, options, softHyphens);
 }
 
 function normalizeOptions(o: StampOptions): NormalizedOptions {
@@ -257,7 +273,7 @@ function buildStampBody(
  *  the `TJ`/`Ts`/`Tj` body from {@link emitLine}) instead of a single `Tj`. */
 function buildShapedStampBody(
   inner: string, x: number, y: number, o: NormalizedOptions,
-  fontKey: string, width: number, gsKey: string | undefined,
+  fontKey: string | undefined, width: number, gsKey: string | undefined,
 ): Uint8Array {
   const f = o.align === 'center' ? 0.5 : o.align === 'right' ? 1 : 0;
   const theta = (o.rotate * Math.PI) / 180;
@@ -271,7 +287,7 @@ function buildShapedStampBody(
   if (gsKey) s += `/${gsKey} gs\n`;
   if (dec?.beneath) s += `q\n${mat} cm\n${dec.beneath}Q\n`;
   s += 'BT\n';
-  s += `/${fontKey} ${num(o.fontSize)} Tf\n`;
+  if (fontKey !== undefined) s += `/${fontKey} ${num(o.fontSize)} Tf\n`;
   s += `${num(r)} ${num(g)} ${num(b)} rg\n`;
   s += `${mat} Tm\n`;
   s += inner; // ends with a newline
@@ -285,6 +301,24 @@ function buildShapedStampBody(
  *  appendContent (draw on top); decorate.ts passes prependContent for an
  *  underlay watermark. */
 export type ContentSplice = (doc: Document, page: Page, body: Uint8Array) => void;
+
+function emitClusterText(driver: ClusterFontDriver, text: string, size: number, rise: number,
+  keyOf: (font: AuthoringFont) => string): string {
+  let ops = '';
+  for (const s of driver.spans(text)) {
+    if (s.runs && s.font instanceof EmbeddedFont) {
+      const font = s.font;
+      const runs = font.recordShaped(s.text, s.runs);
+      if (!runs.length) continue;
+      ops += `/${keyOf(font)} ${num(size)} Tf\n`;
+      ops += emitLine(runs, size, font.sfnt.unitsPerEm || 1000, gid => font.sfnt.advanceWidth(gid), rise);
+    } else {
+      const bytes = driverFor(s.font).encode(s.text);
+      if (bytes.length) ops += `/${keyOf(s.font)} ${num(size)} Tf\n${serializeString(bytes)} Tj\n`;
+    }
+  }
+  return ops && `/Span << /ActualText ${serializeString(encodePdfText(text))} >> BDC\n${ops}EMC\n`;
+}
 
 /** Reject the one nonsensical marking combination up front: content is either
  *  some element's or no one's. Called before anything is drawn. */
@@ -315,6 +349,15 @@ export function stampText(
   // An explicit caller-supplied splice wins: decorate.ts's underlay watermark is
   // a structural choice by that caller, not something `behind` should override.
   const put = splice ?? (o.behind ? prependContent : appendContent);
+  if (options.fallbackFonts !== undefined) {
+    const driver = clusterDriver(text, o.font, options.fallbackFonts, options);
+    const width = driver.measure(text, o.fontSize);
+    const ops = emitClusterText(driver, text, o.fontSize, 0, f => registerFont(doc, page, f));
+    if (!ops) return;
+    const gs = o.opacity < 1 ? registerExtGState(doc, page, o.opacity) : undefined;
+    put(doc, page, markContent(doc, page, options, buildShapedStampBody(ops, x, y, o, undefined, width, gs)));
+    return;
+  }
   if (effectiveShape(o.font, options.shape)) {
     const font = o.font;
     const so = shapeOptsFrom(options);
@@ -596,7 +639,9 @@ function resolveRuns(
     const font = r.font ?? o.font;
     validateFont(font);
     const shaping = shapeOptionsFor(font, r, options);
-    if (o.tabs !== undefined && shaping !== undefined)
+    const driver = options.fallbackFonts === undefined ? textDriver(font, shaping, measureOnly)
+      : clusterDriver(r.text, font, options.fallbackFonts, options, r, o.hyphen !== undefined);
+    if (o.tabs !== undefined && (driver instanceof ClusterFontDriver ? driver.shaped : shaping !== undefined))
       throw new TypeError('tabStops cannot be combined with shaping');
     const fontSize = r.fontSize ?? o.fontSize;
     if (!Number.isFinite(fontSize) || fontSize <= 0)
@@ -625,7 +670,7 @@ function resolveRuns(
       || r.background !== undefined;
     const decor = own ? resolveDecor(r, color, fontSize, vmetricsFor(font)) : o.decor;
     out.push({
-      layout: { text: r.text, driver: textDriver(font, shaping, measureOnly), fontSize },
+      layout: { text: r.text, driver, fontSize },
       font, color, decor, link: r.link, rise, ownDecor: own, shaping,
     });
   }
@@ -636,7 +681,8 @@ function resolveRuns(
  *  for 2-byte Identity-H text. One embedded run is enough to make the whole block
  *  fall back to left, exactly as one embedded font does for the string path. */
 function justifiable(runs: ResolvedRun[]): boolean {
-  return runs.every((r) => !(r.font instanceof EmbeddedFont));
+  return runs.every(r => !(r.font instanceof EmbeddedFont)
+    && (isAtomicRun(r.layout) || !(r.layout.driver instanceof ClusterFontDriver) || !r.layout.driver.embedded));
 }
 
 /** Runs and atomics woven into ONE list, in document order, plus a map from
@@ -1007,6 +1053,7 @@ function segAt(
  *  `/Artifact` outside its structure sequence. */
 function leaderBody(
   lines: LaidLine[], boxes: SegmentBox[], runs: ResolvedRun[], fontKeys: string[],
+  keyOf: (font: AuthoringFont) => string,
 ): string {
   let s = '';
   let i = 0;
@@ -1030,7 +1077,12 @@ function leaderBody(
       if (fill.count === 0) continue;
       const [cr, cg, cb] = r.color;
       s += `BT\n/${fontKeys[seg.run]} ${num(tl.fontSize)} Tf\n${num(cr)} ${num(cg)} ${num(cb)} rg\n`;
-      s += `${num(fill.x)} ${num(b.baseline)} Td\n${serializeString(tl.driver.encode(glyph.repeat(fill.count)))} Tj\nET\n`;
+      s += `${num(fill.x)} ${num(b.baseline)} Td\n`;
+      // Each leader cell repeats the same measured glyph. A contextual
+      // substitution across cells would also change their spacing.
+      s += tl.driver instanceof ClusterFontDriver ? emitClusterText(tl.driver, glyph, tl.fontSize, 0, keyOf).repeat(fill.count)
+        : `${serializeString(tl.driver.encode(glyph.repeat(fill.count)))} Tj\n`;
+      s += 'ET\n';
     }
   }
   return s;
@@ -1044,6 +1096,7 @@ function buildRunBlockBody(
   x: number, y: number, w: number, h: number,
   o: NormalizedBlockOptions, gsKey: string | undefined,
   boxes: SegmentBox[], linkMcids: (number | undefined)[],
+  keyOf: (font: AuthoringFont) => string,
 ): Uint8Array {
   // Recomputed rather than threaded from the caller: `boxes` already carries
   // the same baselines, but reading them back out of the segment list would
@@ -1119,7 +1172,7 @@ function buildRunBlockBody(
         continue;
       }
       if (mcid !== undefined) s += `/Span <</MCID ${mcid}>> BDC\n`;
-      if (key !== curFont || layout.fontSize !== curSize) {
+      if (!(layout.driver instanceof ClusterFontDriver) && (key !== curFont || layout.fontSize !== curSize)) {
         s += `/${key} ${num(layout.fontSize)} Tf\n`;
         curFont = key;
         curSize = layout.fontSize;
@@ -1127,7 +1180,11 @@ function buildRunBlockBody(
       const col = `${num(r.color[0])} ${num(r.color[1])} ${num(r.color[2])} rg`;
       if (col !== curColor) { s += `${col}\n`; curColor = col; }
       if (r.rise !== curRise) { s += `${num(r.rise)} Ts\n`; curRise = r.rise; }
-      if (r.shaping !== undefined && r.font instanceof EmbeddedFont) {
+      if (layout.driver instanceof ClusterFontDriver) {
+        s += emitClusterText(layout.driver, seg.text, layout.fontSize, r.rise, keyOf);
+        curFont = '';
+        curSize = layout.fontSize;
+      } else if (r.shaping !== undefined && r.font instanceof EmbeddedFont) {
         const font = r.font;
         s += emitLine(font.shapeRuns(seg.text, r.shaping), layout.fontSize,
           font.sfnt.unitsPerEm || 1000, (gid) => font.sfnt.advanceWidth(gid), r.rise);
@@ -1207,8 +1264,8 @@ export function flowTextBlock(
 
   // (v9j3.1) Only the run path paints tab segments: a string with tab stops
   // becomes one run, and its remainder goes back to a string.
-  if (o.tabs !== undefined && !isTextRunList(content)) {
-    const r = flowTextBlock(doc, page, [{ text: content }], rect, options);
+  if ((o.tabs !== undefined || options.fallbackFonts !== undefined) && !isTextRunList(content)) {
+    const r = flowTextBlock(doc, page, [{ text: content }], rect, { ...options, atomics: undefined });
     return { remainder: r.remainder === null ? null : r.remainder.map((t) => t.text).join(''), usedHeight: r.usedHeight };
   }
 
@@ -1222,10 +1279,10 @@ export function flowTextBlock(
     const { lines, remainder } = layoutRuns(
       resolved.map((r) => r.layout), w, h, ro.leading, ro.fontSize, options.firstLineIndent ?? 0, ro.hyphen, ro.tabs, options.breakAnywhere);
     if (lines.length > 0) {
-      const fontKeys = resolved.map((r) => registerFont(doc, page, r.font));
-      const gsKey = ro.opacity < 1 ? registerExtGState(doc, page, ro.opacity) : undefined;
       const boxes = segmentBoxes(
         lines, x, w, lineBaselines(lines, blockTopOf(y, h, lines, ro)), ro, resolved);
+      const fontKeys = resolved.map((r) => registerFont(doc, page, r.font));
+      const gsKey = ro.opacity < 1 ? registerExtGState(doc, page, ro.opacity) : undefined;
       // An artifacted block declares itself decorative, so its glyphs get no
       // MCID of any kind; an untagged one allocates nothing and emits no BDC,
       // leaving its bytes exactly what they were before links existed.
@@ -1241,11 +1298,11 @@ export function flowTextBlock(
           ? reserveContentMcid(doc, tag, page)
           : undefined);
       const bodyBytes = buildRunBlockBody(
-        lines, resolved, fontKeys, x, y, w, h, ro, gsKey, boxes, linkMcids);
+        lines, resolved, fontKeys, x, y, w, h, ro, gsKey, boxes, linkMcids, f => registerFont(doc, page, f));
       put(doc, page,
         markContent(doc, page, options, rotateBody(bodyBytes, ro.rotate, x, y), blockMcid));
       if (lines.some((l) => lastTabIndex(l) >= 0)) {
-        const lead = leaderBody(lines, boxes, resolved, fontKeys);
+        const lead = leaderBody(lines, boxes, resolved, fontKeys, f => registerFont(doc, page, f));
         if (lead !== '') {
           const body = rotateBody(enc(`q\n${lead}Q`), ro.rotate, x, y);
           // Decoration, not content: artifacted whenever the block is tagged
@@ -1338,8 +1395,8 @@ export function measureTextBlock(
 ): { usedHeight: number; remainder: string | TextRun[] | null; remainderAtomics?: BlockAtomic[] } {
   const o = normalizeBlockOptions(options, isTextRunList(content));
   // (v9j3.1) The same redirect flowTextBlock makes: tabs live on the run path.
-  if (o.tabs !== undefined && !isTextRunList(content)) {
-    const r = measureTextBlock([{ text: content }], width, availHeight, options);
+  if ((o.tabs !== undefined || options.fallbackFonts !== undefined) && !isTextRunList(content)) {
+    const r = measureTextBlock([{ text: content }], width, availHeight, { ...options, atomics: undefined });
     return { usedHeight: r.usedHeight, remainder: r.remainder === null ? null : r.remainder.map((t) => t.text).join('') };
   }
   if (isTextRunList(content)) {
@@ -1376,6 +1433,12 @@ export function wrapLines(
   if (!Number.isFinite(width) || width <= 0)
     throw new TypeError('width must be a positive finite number');
   const o = normalizeBlockOptions(options);
+  if (options.fallbackFonts !== undefined) {
+    const runs = resolveRuns([{ text }], o, options, true);
+    if (nothingDrawable(runs)) return [];
+    return layoutRuns(runs.map(r => r.layout), width, Infinity, o.leading, o.fontSize,
+      options.firstLineIndent ?? 0, o.hyphen, o.tabs, options.breakAnywhere).lines.map(l => ({ text: l.text, width: l.width }));
+  }
   let driver: FontDriver;
   if (effectiveShape(o.font, options.shape)) driver = shapedDriver(o.font, shapeOptsFrom(options));
   else driver = textDriver(o.font, undefined, true);

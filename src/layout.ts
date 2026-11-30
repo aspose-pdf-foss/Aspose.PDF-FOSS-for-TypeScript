@@ -14,6 +14,8 @@ export interface FontDriver {
   /** Whole spans must be measured together (OpenType contextual substitution
    *  or positioning); word advances are not necessarily additive. */
   contextual?: boolean;
+  /** Whether a line may end at this UTF-16 offset in the original run. */
+  canBreak?(offset: number): boolean;
   /** Width of `text` in points at `fontSize` (unencodable chars dropped). */
   measure(text: string, fontSize: number): number;
   /** Show-string bytes for `text`; may record used glyphs (drawn text only). */
@@ -242,7 +244,7 @@ interface WrappedLine {
  *  length across every page it spans. */
 function* breakOverwideWord(
   word: string, measure: (fromUnit: number, toUnit: number) => number, boxWidth: number,
-  anywhere = false,
+  anywhere = false, canBreak?: (at: number) => boolean,
 ): Generator<string> {
   // `codes[k]` is the k-th code point and `off[k]` is where it begins in `word`,
   // so `off` is one longer and `off[codes.length]` is how far the pair reaches.
@@ -294,15 +296,19 @@ function* breakOverwideWord(
   // t121). Its width is summed per code point, so the test stays linear in the
   // piece, and it is asked only on this path -- off, nothing here runs.
   let acc = 0;
+  let previous = 0;
   for (let i = start + 1; atLeast(i); i++) {
+    if (canBreak && !canBreak(off[i])) continue;
     if (anywhere) {
-      acc += measure(off[i - 1], off[i]);
-      if (acc > boxWidth && i - 1 > start) {
-        const cut = lastOpp > start ? lastOpp : i - 1;
+      if (canBreak) acc = measure(off[start], off[i]);
+      else acc += measure(off[previous], off[i]);
+      if (acc > boxWidth && previous > start) {
+        const cut = lastOpp > start ? lastOpp : previous;
         yield word.slice(off[start], off[cut]);
-        start = cut; lastOpp = -1; i = start; acc = 0;
+        start = cut; lastOpp = -1; previous = start; i = start; acc = 0;
         continue;
       }
+      previous = i;
       if (atLeast(i + 1) && brkAt(i) !== LBRK.PROHIBITED) lastOpp = i;
       continue;
     }
@@ -390,6 +396,12 @@ export function layoutRuns(
     }
     return lo;
   };
+  const clusterBoundary = scaled.some(r => !isAtomicRun(r) && r.driver.canBreak)
+    ? (at: number): boolean => {
+      const i = owner(at - 1);
+      const r = scaled[i];
+      return isAtomicRun(r) || (r.driver.canBreak?.(at - runAt[i]) ?? true);
+    } : undefined;
 
   // **Invariant (v9j3.2):** with hyphenation ON a soft hyphen has no width and
   // draws nothing; it stays in `text`, so the remainder carries it on. OFF,
@@ -436,8 +448,10 @@ export function layoutRuns(
 
   /** Width of a separator space, measured in the run whose `Tf` is in force
    *  when that space is emitted. */
-  const spaceWidth = (at: number): number => {
-    const k = spaceRun(owner(at));
+  const separatorRun = (previous: number, next: number): number =>
+    spaceRun(owner(clusterBoundary && text[next - 1] === ' ' ? next - 1 : previous));
+  const spaceWidth = (previous: number, next: number): number => {
+    const k = separatorRun(previous, next);
     if (k < 0) return 0;
     const r = scaled[k] as TextLayoutRun;
     return r.driver.measure(' ', r.fontSize);
@@ -478,6 +492,7 @@ export function layoutRuns(
     let from = u.start;
     for (let k = lo; k < pts.length && pts[k] < u.end; k++) {
       const at = pts[k];
+      if (clusterBoundary && !clusterBoundary(at)) continue;
       if (contextual) {
         if (packedWidth([...prefix, { ...u, end: at, hyphen: true }]) <= room) best = at;
         continue;
@@ -590,7 +605,7 @@ export function layoutRuns(
     };
     for (let k = 0; k < units.length; k++) {
       const u = units[k];
-      const sep = u.spaceBefore && k > 0 ? spaceWidth(units[k - 1].end - 1) : 0;
+      const sep = u.spaceBefore && k > 0 ? spaceWidth(units[k - 1].end - 1, u.start) : 0;
       if (u.tab) {
         if (open) { open.seg += sep; close(); } else pen += sep;
         open = { u, stop: nextStop(tabs!, base + pen, right), at: pen, seg: 0 };
@@ -658,7 +673,8 @@ export function layoutRuns(
     let at = i;
     let firstPiece = true;
     for (const pc of breakOverwideWord(word,
-      (a, b) => spanWidth(i + a, i + b), boxWidth, breakAnywhere)) {
+      (a, b) => spanWidth(i + a, i + b), boxWidth, breakAnywhere,
+      clusterBoundary && (offset => clusterBoundary(i + offset)))) {
       yield { start: at, end: at + pc.length, spaceBefore: firstPiece ? spaceBefore : false };
       at += pc.length;
       firstPiece = false;
@@ -666,6 +682,8 @@ export function layoutRuns(
   }
 
   let paraStart = 0;
+  const isSeparator = (i: number): boolean => text[i] === ' '
+    && (!clusterBoundary || ((i === 0 || clusterBoundary(i)) && clusterBoundary(i + 1)));
   para: for (;;) {
     const nl = text.indexOf('\n', paraStart);
     const paraEnd = nl < 0 ? text.length : nl;
@@ -686,14 +704,14 @@ export function layoutRuns(
     let afterTab = false;
     while (i < paraEnd) {
       const gapFrom = i;
-      while (i < paraEnd && text[i] === ' ') i++;
+      while (i < paraEnd && isSeparator(i)) i++;
       if (i >= paraEnd) break;
       let j = i;
       // (v9j3.1) With tabs a tab ends a word and is a unit of its own; without,
       // it stays inside the word exactly as before.
       const isTab = tabs !== undefined && text[i] === '\t';
       if (isTab) j = i + 1;
-      else while (j < paraEnd && text[j] !== ' ' && !(tabs !== undefined && text[j] === '\t')) j++;
+      else while (j < paraEnd && !isSeparator(j) && !(tabs !== undefined && text[j] === '\t')) j++;
       // Without tabs every unit after the first follows a space, which is the
       // rule this always used. With tabs a unit may follow a tab directly, so
       // the separator is whether a space REALLY preceded it, and the word after
@@ -741,7 +759,7 @@ export function layoutRuns(
           const hy = hyphenation !== undefined && !fromPlain;
           if (u.tab) {
             const lineIdx = wrapped.length;
-            const sepT = u.spaceBefore && cur.length > 0 ? spaceWidth(cur[cur.length - 1].end - 1) : 0;
+            const sepT = u.spaceBefore && cur.length > 0 ? spaceWidth(cur[cur.length - 1].end - 1, u.start) : 0;
             const pen = lineBase(lineIdx) + (cur.length ? tabbedLine(cur, lineIdx).width + sepT : 0);
             if (nextStop(tabs!, pen, lineRight()) === undefined) {
               // No stop on this line: the tab ends it and draws nothing (v9j3.1).
@@ -768,13 +786,13 @@ export function layoutRuns(
             curWidth = unitWidth(u);
             continue;
           }
-          const sep = u.spaceBefore ? spaceWidth(cur[cur.length - 1].end - 1) : 0;
+          const sep = u.spaceBefore ? spaceWidth(cur[cur.length - 1].end - 1, u.start) : 0;
           // (v9j3.1) With a tab on the line the width is position-aware, so it
           // is re-derived from the units; otherwise it is the incremental sum
           // it always was.
-          const next = contextual ? packedWidth([...cur, u])
-            : tabs !== undefined && cur.some((x) => x.tab)
+          const next = tabs !== undefined && cur.some((x) => x.tab)
             ? tabbedLine([...cur, u], wrapped.length).width
+            : contextual ? packedWidth([...cur, u])
             : curWidth + sep + unitWidth(u);
           if (next <= limit()) { cur.push(u); curWidth = next; continue; }
           const pts = hy ? wordPoints(u) : undefined;
@@ -830,7 +848,7 @@ export function layoutRuns(
       // piece, where the segment mapper discards the text and the space
       // vanishes from both the width and the page.
       if (u.spaceBefore && ui > 0) {
-        const k = spaceRun(owner(units[ui - 1].end - 1));
+        const k = separatorRun(units[ui - 1].end - 1, u.start);
         if (k >= 0) push(k, ' ');
       }
       if (u.tab) { out.push({ run: owner(u.start), text: '', tab: u }); continue; }
