@@ -101,7 +101,7 @@ import { readFdf, writeFdf } from './fdf.js';
 import { readXfdf, writeXfdf } from './xfdf.js';
 import { readFormJson, writeFormJson } from './formjson.js';
 import { readFormXml, writeFormXml } from './formxml.js';
-import { OptionalContent } from './ocg.js';
+import { OptionalContent, registerCopiedLayers } from './ocg.js';
 import { buildPages, PageTree } from './pagetree.js';
 import { checkPageTree, checkPageTreeSteps } from './pagecheck.js';
 import type { ValidationIssue } from './validation.js';
@@ -130,7 +130,7 @@ import {
 import {
   CollectionSettings, buildCollection, readCollection,
 } from './collection.js';
-import { PageLabel, parsePageLabels, buildPageLabels, resolvePageLabel } from './pagelabels.js';
+import { PageLabel, parsePageLabels, buildPageLabels, copiedPageLabels, resolvePageLabel } from './pagelabels.js';
 import { SelectedNavigation } from './selectednavigation.js';
 import { CopiedForm } from './formcopy.js';
 import {
@@ -740,6 +740,9 @@ export class Document {
     const selected = numbers.map((num) => this.Pages[num - 1]);
     const newNums = out.importPages(this, out.requireIndirectPagesRoot(), selected);
     out.syncPages(newNums.map((num) => ref(num)));
+    const labels = parsePageLabels(this, true);
+    if (labels.length)
+      out.SetPageLabels(copiedPageLabels(numbers.length, i => [labels, numbers[i] - 1]));
     if (options.preserveStructure ?? true) {
       const origins: PageOrigin[] = newNums.map((newNum, i) => ({
         srcDoc: this, srcPageNum: this.pageObjNums[selected[i].Number - 1], newPageNum: newNum,
@@ -1452,6 +1455,47 @@ export class Document {
   private currentInfo(): PdfDict | undefined {
     const info = this.resolve(this.trailer.get('Info'));
     return isDict(info) ? info : undefined;
+  }
+
+  private copyInfoTo(out: Document, info: PdfDict, resources: ReadonlyMap<number, number>,
+    selected: ReadonlyMap<PdfDict, PdfRef>): void {
+    const copied = new Map<number, PdfRef>();
+    let next = out.maxObjNum();
+    const pending: Array<[PdfRef, PdfObject]> = [];
+    const reserve = (value: PdfObject, target = ref(++next)) => {
+      pending.push([target, value]);
+      return target;
+    };
+    const root = reserve(info);
+    out.trailer.set('Info', root);
+    const sourceRoot = this.trailer.get('Info');
+    if (isRef(sourceRoot)) copied.set(sourceRoot.num, root);
+    const remap = (r: PdfRef): PdfRef => {
+      const known = copied.get(r.num);
+      if (known) return known;
+      const value = this.resolve(r);
+      const occurrence = isDict(value) ? selected.get(value) : undefined;
+      if (occurrence) return occurrence;
+      const shared = resources.get(r.num);
+      // Private metadata may refer back to document structure. Terminate
+      // those edges here so they cannot import an omitted page tree.
+      const type = isDict(value) ? this.resolve(value.get('Type')) : null;
+      const kind = isName(type) ? type.name : undefined;
+      let mapped: PdfRef;
+      if (kind === 'Catalog') mapped = out.trailer.get('Root') as PdfRef;
+      else if (kind === 'Pages') mapped = ref(out.requireIndirectPagesRoot());
+      else if (kind === 'Page') mapped = reserve(null);
+      // Keep the existing resource identity while detaching mutable string
+      // and stream bytes reachable from this private Info value.
+      else mapped = reserve(value, shared === undefined ? undefined : ref(shared));
+      copied.set(r.num, mapped);
+      return mapped;
+    };
+    for (const [target, value] of pending) {
+      const object = isRef(value) ? remap(value) : structuredClone(value);
+      rewriteRefs(object, remap);
+      out.install(target.num, object);
+    }
   }
 
   /** The interactive form (AcroForm) fields, rebuilt from the live catalog on
@@ -4765,6 +4809,8 @@ export class Document {
     };
     const pages = selected ?? other.Pages;
     const copies = pages.map(page => ({ source: page.Dict, output: ref(++next) }));
+    const info = selected && other.currentInfo();
+    const infoTargets = new Map<PdfDict, PdfRef>();
     const acro = other.resolve(other.catalog().get('AcroForm'));
     const navigation = selected || isDict(acro) ? new SelectedNavigation(other, copies, allocate) : undefined;
     const form = isDict(acro) && navigation && pages.length ? new CopiedForm(other, acro, navigation) : undefined;
@@ -4788,17 +4834,23 @@ export class Document {
     // Index named destinations before an annotation can refer to them.
     if (selected) navigation?.copyCatalog(this.catalog(), remap);
     for (const copy of copies) {
+      if (info && !infoTargets.has(copy.source)) infoTargets.set(copy.source, copy.output);
       const leaf = clonePageDict(other, copy.source);
       for (const k of policy.dropPageKeys) leaf.delete(k);
       this.install(copy.output.num, leaf);
       rewritePageRefs(other, leaf, policy, allocate, remap,
         selected && navigation && ((node, localRemap) => form?.owns(node) ? undefined : navigation.target(node, localRemap, copy)),
-        form && ((original, widget, ref) => form.register(original, widget, ref, copy)));
+        (form || info) ? (original, widget, ref) => {
+          form?.register(original, widget, ref, copy);
+          if (info && !infoTargets.has(original)) infoTargets.set(original, ref);
+        } : undefined);
     }
 
     const publishForm = form?.prepare(this, allocate, remap);
     for (let i = 0; i < queue.length; i++) rewriteRefs(queue[i], remap);
     publishForm?.();
+    registerCopiedLayers(other, this, map);
+    if (info) other.copyInfoTo(this, info, map, infoTargets);
 
     const leafNums = copies.map(copy => copy.output.num);
     for (const num of leafNums) {
@@ -4820,10 +4872,18 @@ export class Document {
     const n = this.Pages.length;
     if (!Number.isInteger(at) || at < 1 || at > n + 1)
       throw new RangeError(`InsertPages: position ${at} out of range 1..${n + 1}`);
-    const newNums = this.importPages(other, rootNum);
-    if (newNums.length === 0) return [];
+    const count = other.Pages.length;
+    if (!count) return [];
+    const existing = parsePageLabels(this, true), incoming = parsePageLabels(other, true);
+    const labels = existing.length || incoming.length ? copiedPageLabels(n + count, i => {
+      if (i < at - 1) return [existing, i];
+      if (i < at - 1 + count) return [incoming, i - (at - 1)];
+      return [existing, i - count];
+    }) : undefined;
     const kids = this.currentKids();
+    const newNums = this.importPages(other, rootNum);
     this.syncPages(kids.slice(0, at - 1).concat(newNums.map((num) => ref(num)), kids.slice(at - 1)));
+    if (labels) this.SetPageLabels(labels);
     if (other !== this) this.inheritImportedVersion(other, n > 0);
     if (options.preserveStructure ?? true) {
       const origins: PageOrigin[] = newNums.map((newNum, i) => ({

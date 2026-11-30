@@ -23,9 +23,12 @@ const S_FROM_STYLE: Record<NonNullable<PageLabel['style']>, string | undefined> 
 
 /** Flatten a number-tree node into ascending `[key, value]` pairs (honoring
  *  /Nums leaves and /Kids recursion). */
-function readNumberTree(doc: Document, node: PdfObject, out: Array<[number, PdfObject]>): void {
+function readNumberTree(doc: Document, node: PdfObject, out: Array<[number, PdfObject]>,
+  seen: Set<PdfDict>, depth: number): void {
   const n = doc.resolve(node);
-  if (!isDict(n)) return;
+  if (!isDict(n) || seen.has(n)) return;
+  doc.loadLimits.enforce('maxNestingDepth', depth, 'page label number tree');
+  seen.add(n);
   const nums = doc.resolve(n.get('Nums'));
   if (isArray(nums)) {
     for (let i = 0; i + 1 < nums.length; i += 2) {
@@ -34,15 +37,20 @@ function readNumberTree(doc: Document, node: PdfObject, out: Array<[number, PdfO
     }
   }
   const kids = doc.resolve(n.get('Kids'));
-  if (isArray(kids)) for (const kid of kids) readNumberTree(doc, kid, out);
+  if (isArray(kids)) for (const kid of kids) readNumberTree(doc, kid, out, seen, depth + 1);
 }
 
+// A PDF number tree must cover the intervening unlabeled pages too. Remember
+// generated decimal ranges across saves so a later insert can renumber them.
+const outputNumbering = new WeakSet<PageLabel>();
+const outputNumberingKey = 'AsposeFOSS_OutputPageNumber';
+
 /** Parse /Root /PageLabels into ascending ranges. Leniently read. */
-export function parsePageLabels(doc: Document): PageLabel[] {
+export function parsePageLabels(doc: Document, forCopy = false): PageLabel[] {
   const root = doc.resolve(doc.catalog().get('PageLabels'));
   if (!isDict(root)) return [];
   const entries: Array<[number, PdfObject]> = [];
-  readNumberTree(doc, root, entries);
+  readNumberTree(doc, root, entries, new Set(), 1);
   entries.sort((a, b) => a[0] - b[0]);
   const out: PageLabel[] = [];
   for (const [key, value] of entries) {
@@ -56,6 +64,9 @@ export function parsePageLabels(doc: Document): PageLabel[] {
     if (isString(p)) label.prefix = decodePdfText(p.bytes);
     const st = doc.resolve(dict.get('St'));
     if (typeof st === 'number') label.start = st;
+    if (forCopy && dict.get(outputNumberingKey) === true && label.style === 'decimal'
+      && !label.prefix && (label.start ?? 1) === key + 1)
+      outputNumbering.add(label);
     out.push(label);
   }
   return out;
@@ -106,6 +117,37 @@ export function resolvePageLabel(labels: PageLabel[], pageIndex: number): string
   return (range.prefix ?? '') + numeral(range.style, (range.start ?? 1) + offset);
 }
 
+/** Produce ranges in the final page order, looking up arbitrary source indices
+ *  by binary search (an extraction may repeat or reorder its source pages). */
+export function copiedPageLabels(count: number,
+  sourceAt: (index: number) => [ranges: PageLabel[], index: number]): PageLabel[] {
+  const result: PageLabel[] = [];
+  let explicit = false;
+  for (let i = 0; i < count; i++) {
+    const [ranges, index] = sourceAt(i);
+    let lo = 0, hi = ranges.length;
+    while (lo < hi) {
+      const mid = Math.floor((lo + hi) / 2);
+      if (ranges[mid].startIndex <= index) lo = mid + 1;
+      else hi = mid;
+    }
+    const range = ranges[lo - 1];
+    const fallback = !range || outputNumbering.has(range);
+    const style = fallback ? 'decimal' : range.style;
+    const prefix = fallback ? undefined : range.prefix;
+    const value = fallback ? i + 1 : (range.start ?? 1) + index - range.startIndex;
+    const last = result[result.length - 1];
+    if (last && outputNumbering.has(last) === fallback && last.style === style && last.prefix === prefix
+      && (style === 'none' || (last.start ?? 1) + i - last.startIndex === value)) continue;
+    const next: PageLabel = { startIndex: i, style, prefix };
+    if (style !== 'none' && value !== 1) next.start = value;
+    if (fallback) outputNumbering.add(next);
+    else explicit = true;
+    result.push(next);
+  }
+  return explicit ? result : [];
+}
+
 /** Build context supplied by Document: indirect-object allocation. */
 export interface PageLabelBuildCtx {
   alloc(obj: PdfObject): PdfRef;
@@ -129,6 +171,7 @@ export function buildPageLabels(labels: PageLabel[], ctx: PageLabelBuildCtx): Pd
     if (s) dict.set('S', name(s));
     if (l.prefix !== undefined && l.prefix !== '') dict.set('P', { kind: 'string', bytes: encodePdfText(l.prefix) });
     if (l.start !== undefined) dict.set('St', l.start);
+    if (outputNumbering.has(l)) dict.set(outputNumberingKey, true);
     nums.push(l.startIndex, dict);
   }
   return ctx.alloc(new Map<string, PdfObject>([['Nums', nums]]));

@@ -745,6 +745,17 @@ authenticates the bytes of its source PDF. Field lists and recognized
 `AFSimple_Calculate` operands follow renamed fields. Custom JavaScript is
 copied verbatim and may need updating when it refers to a renamed field.
 
+`ExtractPages`, `Merge`, `Append` and `InsertPages` keep the layers used by
+copied pages and preserve their default visibility. Repeated pages in an
+extraction share their layer controls. Two merged inputs can have layers with
+the same display name and toggle them independently.
+
+Explicit page labels follow their pages, including repeated labels and Roman
+numerals. Pages without a label scheme use their position in the output.
+`ExtractPages` copies the source Info dictionary, including custom entries.
+A new merge starts without Info, while append and insert keep the destination's
+Info. Source catalog XMP packets are outside this copy policy.
+
 ### Parse and Serialize Content Streams
 
 ```ts

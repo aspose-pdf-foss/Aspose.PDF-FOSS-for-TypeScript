@@ -490,6 +490,10 @@ Source (`src/`):
   **selectednavigation.ts** remaps navigation for `ExtractPages`. Each copied
   page owns its explicit self-links. Cross-page and catalog destinations use
   the first selected occurrence. Name-tree entries retain their raw byte keys.
+  After the resource walk, **ocg.ts** registers surviving groups using the
+  importer's reference map. **pagelabels.ts** rebuilds ranges in output order
+  and marks generated decimal ranges so subsequent inserts can renumber them.
+  Extraction copies trailer Info independently of catalog XMP.
   **Invariant (`k4h1.1`):** copied annotations have a per-page reference map.
   `/IRT`, `/Popup`, and a popup's `/Parent` resolve to the annotation copies on
   that page. The shared resource walk must never follow an original annotation's

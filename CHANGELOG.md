@@ -21,6 +21,10 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ### Added
 
+- Page extraction, merge, append and insert preserve layer controls, default
+  visibility and explicit page labels. Extraction also copies the source Info
+  dictionary. New merges start without Info, and insertion into an existing
+  document retains its Info. (wfgf.3)
 - **Editable AcroForms survive page extraction and merge.** Editing a field
   after extracting a page updates its copied widgets, including repeated
   copies of the page. When merging forms, colliding names receive numeric

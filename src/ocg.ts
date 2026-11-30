@@ -1,7 +1,7 @@
 import type { Document } from './document.js';
 import {
   PdfObject, PdfDict, PdfRef,
-  isDict, isArray, isRef, isName, isString, isStream, name,
+  isDict, isArray, isRef, isName, isString, isStream, name, ref,
 } from './types.js';
 import { decodePdfText, encodePdfText } from './metadata.js';
 import { parseContentStream, serializeContentStream, ContentOp } from './content.js';
@@ -32,6 +32,65 @@ export function arrayOf(doc: Document, o: PdfObject | undefined): PdfObject[] {
 export function resolveDict(doc: Document, o: PdfObject | undefined): PdfDict | undefined {
   const d = doc.resolve(o);
   return isDict(d) ? d : undefined;
+}
+
+/** Attach catalog controls to the very same group refs installed by page import.
+ *  Read all source state before updating the destination (self-insert is legal). */
+export function registerCopiedLayers(source: Document, dest: Document, copied: ReadonlyMap<number, number>): void {
+  const props = resolveDict(source, source.catalog().get('OCProperties'));
+  if (!props) return;
+  const groups = arrayOf(source, props.get('OCGs')).filter(isRef);
+  const retained = new Map<number, PdfRef>();
+  for (const group of groups) {
+    const num = copied.get(group.num);
+    if (num !== undefined) retained.set(group.num, ref(num));
+  }
+  if (!retained.size) return;
+  const config = resolveDict(source, props.get('D'));
+  const entries = (key: string) => arrayOf(source, config?.get(key));
+  const selected = (items: PdfObject[]) => items.filter(isRef).flatMap(r => retained.get(r.num) ?? []);
+  const on = new Set(entries('ON').filter(isRef).map(r => r.num));
+  const off = new Set(entries('OFF').filter(isRef).map(r => r.num));
+  const base = source.resolve(config?.get('BaseState'));
+  const baseOn = !(isName(base) && base.name === 'OFF');
+  const visible: PdfRef[] = [], hidden: PdfRef[] = [];
+  for (const [num, target] of retained) {
+    (on.has(num) || (baseOn && !off.has(num)) ? visible : hidden).push(target);
+  }
+  const locked = selected(entries('Locked'));
+  const radio = entries('RBGroups').map(group => selected(arrayOf(source, group))).filter(group => group.length > 1);
+  const applications: PdfDict[] = [];
+  for (const entry of entries('AS')) {
+    const app = resolveDict(source, entry);
+    if (!app) continue;
+    const event = source.resolve(app.get('Event'));
+    const categories = arrayOf(source, app.get('Category')).map(c => source.resolve(c)).filter(isName);
+    const refs = selected(arrayOf(source, app.get('OCGs')));
+    if (isName(event) && categories.length && refs.length)
+      applications.push(new Map<string, PdfObject>([['Event', event], ['Category', categories], ['OCGs', refs]]));
+  }
+
+  const destOc = dest.OptionalContent;
+  const newConfig = !destOc.defaultConfigIfPresent();
+  const target = destOc.Default.Dict;
+  if (newConfig && config?.has('Intent')) {
+    const intent = source.resolve(config.get('Intent'));
+    if (isName(intent)) target.set('Intent', intent);
+    if (isArray(intent)) target.set('Intent', intent.map(i => source.resolve(i)).filter(isName));
+  }
+  const targetProps = resolveDict(dest, dest.catalog().get('OCProperties'))!;
+  const existing = arrayOf(dest, targetProps.get('OCGs'));
+  const added = [...retained.values()];
+  targetProps.set('OCGs', existing.concat(added));
+  const append = (key: string, items: PdfObject[]) => {
+    if (items.length) target.set(key, arrayOf(dest, target.get(key)).concat(items));
+  };
+  append('Order', added);
+  append('AS', applications);
+  append('ON', visible);
+  append('OFF', hidden);
+  append('Locked', locked);
+  append('RBGroups', radio);
 }
 
 /** Does `o` (a ref, an OCG dict, or an OCMD listing the layer) name `target`? */
