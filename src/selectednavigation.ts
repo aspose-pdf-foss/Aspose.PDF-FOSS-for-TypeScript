@@ -71,6 +71,20 @@ export class SelectedNavigation {
     return copied && ['A', copied];
   }
 
+  copyAdditionalActions(original: PdfDict, output: PdfDict, remap: (r: PdfRef) => PdfRef, current: PageCopy): void {
+    const triggers = this.source.resolve(original.get('AA'));
+    if (!isDict(triggers)) return;
+    const copied: PdfDict = new Map();
+    const seen = new Map<PdfDict, PdfRef>();
+    for (const [event, raw] of triggers) {
+      const action = this.source.resolve(raw);
+      if (!isDict(action)) continue;
+      const target = this.action(action, remap, current, seen, 1, false);
+      if (target) copied.set(event, target);
+    }
+    if (copied.size) output.set('AA', copied);
+  }
+
   private action(action: PdfDict, remap: (r: PdfRef) => PdfRef, current: PageCopy | undefined,
     seen: Map<PdfDict, PdfRef>, depth: number, portableOnly: boolean,
     project?: (action: PdfDict) => PdfDict | undefined): PdfRef | undefined {

@@ -31,6 +31,41 @@ describe('navigation after saving and reopening selected pages', () => {
   const links = (doc: Document, page: number) => doc.Pages[page - 1].Annotations as LinkAnnotation[];
   const extract = (doc: Document) => Document.Open(doc.ExtractPages([2, 3, 2], { preserveStructure: false }).Save());
 
+  it.each(['page', 'link'])('remaps %s additional actions without retaining omitted pages', owner => {
+    const src = Document.Open(buildClassicPdf(3));
+    const node = owner === 'page' ? src.Pages[1].Dict : link(src, 2, 3).Dict;
+    const [enter, exit] = owner === 'page' ? ['O', 'C'] : ['E', 'X'];
+    const jump = (page: number) => src.allocObject(new Map<string, PdfObject>([
+      ['S', name('GoTo')], ['D', src.allocObject([src.pageRef(page), name('FitH'), 77])],
+    ]));
+    const action = new Map<string, PdfObject>([
+      ['S', name('URI')], ['URI', { kind: 'string', bytes: new TextEncoder().encode('https://example.org/') }],
+      ['Next', [jump(1), jump(2)]],
+    ]);
+    node.set('AA', src.allocObject(new Map([[enter, jump(2)], [exit, jump(1)]])));
+    const other = owner === 'page' ? src.Pages[2].Dict : link(src, 3, 2).Dict;
+    other.set('AA', new Map([[enter, action]]));
+    const out = extract(src);
+    expect(countTypedObjects(out, 'Page')).toBe(3);
+    const triggers = (page: number) => {
+      const copied = owner === 'page' ? out.Pages[page - 1].Dict : links(out, page)[0].Dict;
+      const aa = out.resolve(copied.get('AA'));
+      if (!isDict(aa)) throw new Error('missing additional actions');
+      expect([...aa.keys()]).toEqual([enter]);
+      const trigger = out.resolve(aa.get(enter));
+      if (!isDict(trigger)) throw new Error('missing trigger');
+      return trigger;
+    };
+    for (const page of [1, 3])
+      expect(triggers(page).get('D')).toEqual([out.pageRef(page), name('FitH'), 77]);
+    const uri = triggers(2);
+    expect(uri.get('S')).toEqual(name('URI'));
+    const next = out.resolve(uri.get('Next'));
+    expect(next).toHaveLength(1);
+    const child = Array.isArray(next) ? out.resolve(next[0]) : null;
+    expect(isDict(child) && child.get('D')).toEqual([out.pageRef(1), name('FitH'), 77]);
+  });
+
   it('maps repeated self-links, cross-links and forward direct destinations by page identity', () => {
     const src = Document.Open(buildClassicPdf(3));
     link(src, 2, 2);

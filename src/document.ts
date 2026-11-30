@@ -4869,13 +4869,20 @@ export class Document {
       if (info && !infoTargets.has(copy.source)) infoTargets.set(copy.source, copy.output);
       const leaf = clonePageDict(other, copy.source);
       for (const k of policy.dropPageKeys) leaf.delete(k);
+      if (selected) leaf.delete('AA');
       this.install(copy.output.num, leaf);
       rewritePageRefs(other, leaf, policy, allocate, remap,
-        selected && navigation && ((node, localRemap) => form?.owns(node) ? undefined : navigation.target(node, localRemap, copy)),
+        selected && navigation && ((original, annotation, localRemap) => {
+          if (form?.owns(original)) return;
+          const target = navigation.target(original, localRemap, copy);
+          if (target) annotation.set(...target);
+          navigation.copyAdditionalActions(original, annotation, localRemap, copy);
+        }),
         (form || info) ? (original, widget, ref) => {
           form?.register(original, widget, ref, copy);
           if (info && !infoTargets.has(original)) infoTargets.set(original, ref);
         } : undefined);
+      if (selected && navigation) navigation.copyAdditionalActions(copy.source, leaf, remap, copy);
     }
 
     const publishForm = form?.prepare(this, allocate, remap);
