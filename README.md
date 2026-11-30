@@ -737,6 +737,14 @@ docA.Append(docB);                               // copy all of docB's pages ont
 docA.InsertPage(1, docB.Pages[0]);               // copy a single page across documents
 ```
 
+`ExtractPages` keeps fields with widgets on the selected pages. For example,
+extracting `[2, 2]` gives a text field on page 2 two widgets sharing one
+editable value. `Merge`, `Append` and `InsertPages` keep fields from different
+inputs independent. A copied signature field is unsigned because a signature
+authenticates the bytes of its source PDF. Field lists and recognized
+`AFSimple_Calculate` operands follow renamed fields. Custom JavaScript is
+copied verbatim and may need updating when it refers to a renamed field.
+
 ### Parse and Serialize Content Streams
 
 ```ts
@@ -5470,7 +5478,7 @@ method and property grouped by the object it belongs to, each with a one-line de
 | `DocxFileOptions` | What `docxFileToPdf` takes: `doc.AddDocx`'s options and `title` |
 | `PlainTextOptions` | Page format/margins, font, size, leading, RGB color, tab width, title and operation controls for `doc.AddPlainText` |
 | `TextFileOptions` | Plain-text layout plus `encoding` and embedded `fontData` bytes; `font` and `fontData` are exclusive |
-| `Document.Merge(...docs)` | Build a new document from the pages of several |
+| `Document.Merge(...docs)` | Combine documents in order. AcroForm fields with the same name remain independently editable. For example, a second `customer.email` becomes `customer.email_2`. Existing suffixes are skipped. |
 | `doc.loadLimits` | The `LoadLimits` the document was opened under — the caller's, else `LoadLimits.defaults` |
 | `doc.Pages` | `Page[]` in document order |
 | `doc.GetStructTree()` / `doc.CreateStructTree()` / `doc.IsTagged` | Read the structure root (or `null`), create or reuse it and mark the document tagged, or inspect the catalog's tagged flag. |
@@ -5483,7 +5491,7 @@ method and property grouped by the object it belongs to, each with a one-line de
 | `doc.Reorder(order)` | Permute pages (1-based) |
 | `doc.Split(options?)` | One single-page `Document` per page |
 | `doc.ExtractPages(numbers, options?)` | Copy 1-based pages in the given order, including repeats. Explicit self-links stay on their copy. Other primary local links, named destinations and bookmarks target the first copy of their page. Omitted targets are removed. A bookmark with surviving children stays as a heading. Nonlocal bookmark actions can carry scalar operands and flat arrays of scalars. |
-| `doc.Append(other)` / `doc.InsertPages(at, other)` | Copy another document's pages in |
+| `doc.Append(other, options?)` / `doc.InsertPages(at, other, options?)` | Copy pages and their editable AcroForm fields, using the same field naming policy as `Document.Merge`. |
 | `doc.GetOutlines()` / `doc.SetOutlines(items)` | Read / replace the bookmark tree (`OutlineItem[]`) |
 | `doc.GetPageLabels()` / `doc.SetPageLabels(labels)` / `doc.PageLabelFor(i)` | Read / replace `/PageLabels` (`PageLabel[]`); resolve a 0-based page index to its label |
 | `doc.GetNamedDestinations()` / `doc.SetNamedDestination(name, dest)` / `doc.RemoveNamedDestination(name)` | Read / upsert / delete named destinations (`NamedDestination[]`) |

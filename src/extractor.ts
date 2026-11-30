@@ -80,12 +80,13 @@ export function rewritePageRefs(
   doc: Document, page: PdfDict, policy: PrunePolicy,
   allocate: (object: PdfDict) => PdfRef, remap: (source: PdfRef) => PdfRef,
   navigationTarget?: (annotation: PdfDict, remap: (source: PdfRef) => PdfRef) => OutlineTarget | undefined,
+  registerWidget?: (original: PdfDict, copy: PdfDict, ref: PdfRef) => void,
 ): void {
   const sourceAnnots = page.get('Annots');
   page.delete('Annots');
   rewriteRefs(page, remap);
   if (sourceAnnots === undefined) return;
-  const annots = copyAnnots(doc, sourceAnnots, policy.sanitizeAnnots.bind(policy), allocate, remap, navigationTarget);
+  const annots = copyAnnots(doc, sourceAnnots, policy.sanitizeAnnots.bind(policy), allocate, remap, navigationTarget, registerWidget);
   page.set('Annots', annots);
 }
 
@@ -105,6 +106,7 @@ function copyAnnots(
   doc: Document, sourceAnnots: PdfObject, sanitize: PrunePolicy['sanitizeAnnots'],
   allocate: (object: PdfDict) => PdfRef, remap: (source: PdfRef) => PdfRef,
   navigationTarget?: (annotation: PdfDict, remap: (source: PdfRef) => PdfRef) => OutlineTarget | undefined,
+  registerWidget?: (original: PdfDict, copy: PdfDict, ref: PdfRef) => void,
 ): PdfArray {
   const annots = doc.resolve(sourceAnnots);
   if (!isArray(annots)) return [];
@@ -120,6 +122,10 @@ function copyAnnots(
       if (isDict(original)) originals.set(dict, original);
     }
     const dest = allocate(dict);
+    if (registerWidget) {
+      const original = doc.resolve(source);
+      if (isDict(original)) registerWidget(original, dict, dest);
+    }
     if (isRef(source)) localRefs.set(source.num, dest);
     registered.set(dest, dict);
     return dest;

@@ -21,6 +21,11 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ### Added
 
+- **Editable AcroForms survive page extraction and merge.** Editing a field
+  after extracting a page updates its copied widgets, including repeated
+  copies of the page. When merging forms, colliding names receive numeric
+  suffixes so each input's value can be edited independently. (wfgf.2)
+
 - **Local navigation survives page extraction.** `ExtractPages([2, 3, 2])`
   now keeps explicit self-links on each copy of page 2. Links from page 3,
   bookmarks and named destinations targeting page 2 lead to output page 1.

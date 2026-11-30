@@ -132,6 +132,7 @@ import {
 } from './collection.js';
 import { PageLabel, parsePageLabels, buildPageLabels, resolvePageLabel } from './pagelabels.js';
 import { SelectedNavigation } from './selectednavigation.js';
+import { CopiedForm } from './formcopy.js';
 import {
   extractPage, defaultPrunePolicy, PrunePolicy, cloneShallow, rewriteRefs, rewritePageRefs, duplicatePageAnnots,
   INHERITABLE_PAGE_KEYS, clonePageDict,
@@ -4764,7 +4765,9 @@ export class Document {
     };
     const pages = selected ?? other.Pages;
     const copies = pages.map(page => ({ source: page.Dict, output: ref(++next) }));
-    const navigation = selected && new SelectedNavigation(other, copies, allocate);
+    const acro = other.resolve(other.catalog().get('AcroForm'));
+    const navigation = selected || isDict(acro) ? new SelectedNavigation(other, copies, allocate) : undefined;
+    const form = isDict(acro) && navigation && pages.length ? new CopiedForm(other, acro, navigation) : undefined;
 
     // Clone an other-object on first sight, renumber, install, enqueue for rewrite.
     const remap = (r: PdfRef): PdfRef => {
@@ -4783,16 +4786,19 @@ export class Document {
     // page keys, and copy each page's annotations independently. Defer /Parent
     // until after rewriting the source refs.
     // Index named destinations before an annotation can refer to them.
-    navigation?.copyCatalog(this.catalog(), remap);
+    if (selected) navigation?.copyCatalog(this.catalog(), remap);
     for (const copy of copies) {
       const leaf = clonePageDict(other, copy.source);
       for (const k of policy.dropPageKeys) leaf.delete(k);
       this.install(copy.output.num, leaf);
       rewritePageRefs(other, leaf, policy, allocate, remap,
-        navigation && ((node, localRemap) => navigation.target(node, localRemap, copy)));
+        selected && navigation && ((node, localRemap) => form?.owns(node) ? undefined : navigation.target(node, localRemap, copy)),
+        form && ((original, widget, ref) => form.register(original, widget, ref, copy)));
     }
 
+    const publishForm = form?.prepare(this, allocate, remap);
     for (let i = 0; i < queue.length; i++) rewriteRefs(queue[i], remap);
+    publishForm?.();
 
     const leafNums = copies.map(copy => copy.output.num);
     for (const num of leafNums) {

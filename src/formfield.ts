@@ -693,11 +693,15 @@ export class ButtonField extends Field {
 
   /** The widget's /A activation action; undefined when absent or unmodelled. */
   get Action(): PdfAction | undefined {
-    return parseAction(this.doc, this.Dict);
+    return parseAction(this.doc, this.Widgets[0] ?? this.Dict) ?? parseAction(this.doc, this.Dict);
   }
   set Action(a: PdfAction | undefined) {
-    if (a === undefined) this.Dict.delete('A');
-    else this.Dict.set('A', encodeAction(this.doc, a));   // validates before writing
+    const action = a === undefined ? undefined : encodeAction(this.doc, a);
+    this.Dict.delete('A');
+    for (const widget of this.Widgets) {
+      if (action) widget.set('A', action);
+      else widget.delete('A');
+    }
     this.doc.markModified();
   }
 }

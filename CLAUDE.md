@@ -482,6 +482,11 @@ Source (`src/`):
   indirect reference, so it is held by agreeing with `buildPages` rather than
   by the suite. Do not read the green suite as covering it.
 - **extractor.ts** — single-page / object-graph extraction with a `PrunePolicy`.
+  **formcopy.ts** joins copied page widgets to the surviving AcroForm tree
+  during extraction and merge. **formcopyresources.ts** merges default
+  resources and rewrites the corresponding default-appearance operands.
+  **formcopyactions.ts** maps structured field references and recognized
+  calculations to the output field names.
   **selectednavigation.ts** remaps navigation for `ExtractPages`. Each copied
   page owns its explicit self-links. Cross-page and catalog destinations use
   the first selected occurrence. Name-tree entries retain their raw byte keys.
