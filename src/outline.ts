@@ -160,14 +160,21 @@ export interface NamedDestination {
   dest: PageDest;
 }
 
+/** Resolve the raw operands before decoding a view, retaining the difference
+ *  between malformed and valid syntax for comparisons during editing. */
+export function localDestArray(doc: Document, item: PdfDict): PdfObject[] | undefined {
+  let dest = destinationObject(doc, item);
+  if (isString(dest)) dest = resolveNamedDest(doc, dest.bytes) ?? null;
+  else if (isName(dest)) dest = resolveNamedDest(doc, dest.name) ?? null;
+  if (isDict(dest)) dest = doc.resolve(dest.get('D'));
+  return isArray(dest) ? dest : undefined;
+}
+
 /** Resolve a GoTo action's destination to a page, keeping raw string keys. */
 export function resolvePageDest(
   doc: Document, item: PdfDict, pageOf: PageOf,
 ): PageDest | undefined {
-  let dest = destinationObject(doc, item);
-  if (isString(dest)) dest = resolveNamedDest(doc, dest.bytes) ?? null;
-  else if (isName(dest)) dest = resolveNamedDest(doc, dest.name) ?? null;
-  return decodeDest(doc, dest, pageOf);
+  return decodeDest(doc, localDestArray(doc, item), pageOf);
 }
 
 /** Read all named destinations, merging the /Root /Names /Dests name tree with

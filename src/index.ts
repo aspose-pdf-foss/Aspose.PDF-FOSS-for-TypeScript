@@ -130,6 +130,7 @@ export type { RedactOptions } from './redact.js';
 export type { ApplyRedactionsOptions, MarkRedactTextOptions } from './redactapply.js';
 export { searchText, replaceText } from './textedit.js';
 export type { TextMatch, SearchOptions } from './textedit.js';
+export type { TextLinkOptions, TextLinkMatch, TextLinkReport } from './textlinks.js';
 export type { ReplaceTextOptions, ReplaceAdjust, UndrawableText, UnreflowableText, UnreflowableReason } from './replacefont.js';
 export type { TextRestyle, RestyleTextOptions } from './textrestyle.js';
 export type {

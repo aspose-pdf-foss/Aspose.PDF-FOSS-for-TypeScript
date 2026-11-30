@@ -21,6 +21,10 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ### Added
 
+- **Add links to existing PDF text.** Preview URL, email and phrase matches,
+  then apply links over the matched glyphs, including rotated text. Exact
+  destination matches are skipped on repeat runs. Retargeting an existing
+  link requires an explicit replacement option. (wfgf.5)
 - **Audit local PDF navigation after assembly.** `ValidateNavigation` and
   `ValidateNavigationAsync` identify broken named targets, dead page references,
   malformed destination views and action cycles by rule and source path.

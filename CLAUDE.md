@@ -595,6 +595,9 @@ Source (`src/`):
 - **navigationaudit.ts** checks raw local destinations and action chains for
   the sync and async navigation validators. Follow local action successors even
   for external actions. An ancestor edge is a cycle. A shared successor is legal.
+- **textlinks.ts** previews and applies links to visible page text.
+  **textlinkgeometry.ts** builds oriented clickable regions from transformed
+  glyph cells and compares existing link coverage across quad partitions.
 - **outline.ts**, **image.ts**, **content.ts**, **metadata.ts** — feature modules
   (bookmarks, image XObjects, content-stream tokenizer, `/Info` metadata).
   `content.ts` also owns **`imageCutSet`**, the `q … cm … Do … Q` group cut

@@ -103,6 +103,7 @@ import { readFormJson, writeFormJson } from './formjson.js';
 import { readFormXml, writeFormXml } from './formxml.js';
 import { OptionalContent, registerCopiedLayers } from './ocg.js';
 import { navigationAuditSteps } from './navigationaudit.js';
+import { textLinks, type TextLinkOptions, type TextLinkReport } from './textlinks.js';
 import { buildPages, PageTree } from './pagetree.js';
 import { checkPageTree, checkPageTreeSteps } from './pagecheck.js';
 import type { ValidationIssue } from './validation.js';
@@ -463,6 +464,8 @@ export class Document {
   readonly Pages: Page[];
   /** Object number backing each Pages slot (parallel to Pages). */
   private pageObjNums: number[];
+  /** Nonzero generations from the page tree, needed for incremental edits. */
+  private pageGenerations = new Map<number, number>();
   /** Object number of the root /Pages node, or undefined when /Pages is inline. */
   private rootPagesNum: number | undefined;
   /** Fonts registered via AddFont, subset and embedded by the Save finalize pass. */
@@ -604,7 +607,7 @@ export class Document {
     // parsed, merged in or built by `New` — the constructor is the one place
     // all three pass through. Re-registering a parsed stream is a no-op.
     for (const obj of objects.values()) if (isStream(obj)) registerStream(obj, this.decodeBudget);
-    const tree: PageTree = buildPages(this);
+    const tree = this.readPageIndex();
     this.Pages = tree.pages;
     this.pageObjNums = tree.pageObjNums;
     this.rootPagesNum = tree.rootPagesNum;
@@ -796,7 +799,7 @@ export class Document {
         pageDict.set('Parent', ref(rootNum));
         if (!pageDict.has('Type')) pageDict.set('Type', name('Page'));
       }
-      kids.push(ref(num));
+      kids.push(ref(num, this.pageGenerations.get(num)));
     }
 
     this.syncPages(kids);
@@ -1919,6 +1922,16 @@ export class Document {
     return runOperationAsync('ValidateNavigation', options, context => navigationAuditSteps(this, context));
   }
 
+  /** Locate URLs, email addresses or a literal phrase and describe the proposed link edits. */
+  PreviewTextLinks(options: TextLinkOptions = {}): TextLinkReport {
+    return textLinks(this, options, false);
+  }
+
+  /** Recompute the text-link preview and apply its create and update decisions. */
+  ApplyTextLinks(options: TextLinkOptions = {}): TextLinkReport {
+    return textLinks(this, options, true);
+  }
+
   private *validateSteps(context: OperationContext): OperationSteps<ValidationReport> {
     return new ValidationReport(yield* checkPageTreeSteps(this, false, context));
   }
@@ -1939,7 +1952,7 @@ export class Document {
     const fixed = checkPageTree(this, true).filter((i) => i.rule !== 'CatalogInvalid');
     if (fixed.length === 0) return fixed;
     this.markModified();
-    const tree = buildPages(this);
+    const tree = this.readPageIndex();
     this.Pages.length = 0;
     for (const page of tree.pages) this.Pages.push(page);
     this.pageObjNums = tree.pageObjNums;
@@ -2239,7 +2252,7 @@ export class Document {
   pageRef(page: number): PdfRef {
     const num = this.pageObjNums[page - 1];
     if (!num) throw new UnsupportedFeatureError('page is not an indirect object');
-    return ref(num);
+    return ref(num, this.pageGenerations.get(num));
   }
 
   /** The page object ref for a 1-based page number; throws when that page is
@@ -2248,7 +2261,7 @@ export class Document {
     const num = this.pageObjNums[page - 1];
     if (!num)
       throw new UnsupportedFeatureError('cannot set outline destination: target page is not an indirect object');
-    return ref(num);
+    return ref(num, this.pageGenerations.get(num));
   }
 
   /** Delete the /Outlines root and every item object reachable via First/Next. */
@@ -3654,6 +3667,7 @@ export class Document {
     this.Pages.length = 0;
     for (const page of sealed.Pages) this.Pages.push(new Page(this, page.Dict, page.Number));
     this.pageObjNums = sealed.pageObjNums;
+    this.pageGenerations = sealed.pageGenerations;
     this.rootPagesNum = sealed.rootPagesNum;
     for (const font of this.embeddedFonts) {
       font.objNum = undefined;
@@ -4415,7 +4429,7 @@ export class Document {
     const kids = this.pageObjNums.map((num) => {
       if (num === 0)
         throw new UnsupportedFeatureError('cannot modify pages: a page is not an indirect object');
-      return ref(num);
+      return ref(num, this.pageGenerations.get(num));
     });
     this.flattenToRoot();
     return kids;
@@ -4447,6 +4461,13 @@ export class Document {
     }
   }
 
+  private readPageIndex(): PageTree {
+    const generations = new Map<number, number>();
+    const tree = buildPages(this, r => { if (r.gen) generations.set(r.num, r.gen); });
+    this.pageGenerations = generations;
+    return tree;
+  }
+
   /** Write Kids/Count into the root /Pages node and rebuild Pages + pageObjNums. */
   private syncPages(kids: PdfObject[]): void {
     this.markModified();
@@ -4457,7 +4478,7 @@ export class Document {
     pagesNode.set('Kids', kids);
     pagesNode.set('Count', kids.length);
     this.install(rootNum, pagesNode);
-    const tree = buildPages(this);
+    const tree = this.readPageIndex();
     this.Pages.length = 0;
     for (const page of tree.pages) this.Pages.push(page);
     this.pageObjNums = tree.pageObjNums;

@@ -773,6 +773,35 @@ The audit reads catalog, outline, page, annotation and form-field actions.
 For a URI, remote-file or script action, it checks any local successors
 without opening the target or running the script.
 
+To add links to text already on the page, preview the matches and then apply
+the same options. The default detects HTTP(S), FTP and `www.` URLs and email
+addresses. An email gets a `mailto:` target.
+
+```ts
+const preview = doc.PreviewTextLinks();
+if (preview.counts.create) doc.ApplyTextLinks();
+
+const options = {
+  phrase: 'Contact us',
+  target: { type: 'uri', uri: 'https://example.org/contact' },
+  occurrence: 2,
+} as const;
+const report = doc.ApplyTextLinks(options);
+```
+
+Phrase matching is literal and case-sensitive. Occurrences are numbered from
+1 in document reading order, including overlapping occurrences such as
+`ana` in `banana`. A repeated phrase needs an occurrence number or
+`occurrence: 'all'`. A local target can use `{ type: 'goto', page: 3 }` with
+an optional destination view. Preview and apply return the same decision
+counts and per-match details. Apply recomputes them against the live document.
+
+An existing link over the same text and destination counts as `alreadyLinked`.
+A different destination counts as a `conflict` by default. Set
+`existing: 'replace'` to update one link covering exactly the matched text.
+Partial overlaps and competing links remain conflicts. Rotated and multiline
+text use quadrilaterals to define the clickable parts of each annotation.
+
 ### Parse and Serialize Content Streams
 
 ```ts
@@ -4597,7 +4626,7 @@ processed units that were skipped; they are not a global percentage.
 
 The public entry points are organized around `Document` and `Page` (the core object model),
 `Font`/`EmbeddedFont` (text authoring), `Annotation` and `Field` (interactive content), and
-per-capability builders such as `PageGraphics`, `Flow` and `Table` — 575 public types plus 176
+per-capability builders such as `PageGraphics`, `Flow` and `Table` — 578 public types plus 176
 functions, classes and constants, grouped below by capability. Every name `index.ts` exports appears in one
 of these tables.
 
@@ -5037,6 +5066,9 @@ for work-unit boundaries and mutation/lifetime rules.
 | `TextFragment` | A positioned text run sharing one font, size, and baseline — the public unit of structured extraction (`Page.GetTextFragments`). |
 | `TextLine` | Extracted text and fragments with line bounds and optional inferred styles. |
 | `TextMatch` | A positioned text match. |
+| `TextLinkOptions` | Choose automatic detection or a literal phrase and URI or GoTo target. Select an occurrence and an existing-link policy. |
+| `TextLinkMatch` | One matched substring, its page, target, bounds, decision and any diagnostic reason. |
+| `TextLinkReport` | Per-match details and counts for create, update, alreadyLinked, ambiguous, conflict and skipped decisions. |
 | `TextRestyle` | What `RestyleText` changes: `font`, `fontSize`, `color`, `underline`, `strikethrough` and `background`. |
 | `TextRun` | One styled span of a rich text block; optional shaping and OpenType `features` override the block by tag. `rise` shifts its baseline (a superscript) without changing the line height. |
 | `TextWatermark` | A `FindWatermarks` candidate: the same text at the same place on several pages, digit runs matching any digits; reported only. |
@@ -5516,6 +5548,7 @@ method and property grouped by the object it belongs to, each with a one-line de
 | `doc.FlattenTransparency(options?)` | Rasterize eligible selected pages at the requested DPI and return affected page numbers and skip reasons. Searchable text is retained by default. |
 | `doc.Validate()` / `doc.Repair()` | Check the page tree's structural integrity → `ValidationReport`; fix what it reports in place → the `ValidationIssue[]` it fixed (`[]`, touching nothing, on a sound document) |
 | `doc.ValidateNavigation(options?)` | Audit local links, bookmarks, named destinations and action chains. Returns a `ValidationReport` with a stable `rule` and source `path` for each finding. |
+| `doc.PreviewTextLinks(options?)` / `doc.ApplyTextLinks(options?)` | Preview or apply link annotations over existing text. Both return a `TextLinkReport`. |
 | `doc.AddPage(source?)` / `doc.InsertPage(at, source?)` | Append/insert a blank page (A4, or a `PageFormat` size), or a copy of a `Page` source |
 | `doc.RemovePage(numberOrPage)` | Remove a page |
 | `doc.Reorder(order)` | Permute pages (1-based) |
