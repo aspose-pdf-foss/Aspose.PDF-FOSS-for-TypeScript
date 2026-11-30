@@ -21,6 +21,12 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ### Added
 
+- **Inspect scanned pages before splitting or cropping.** `Document.InspectScans`
+  reports ink bounds, blank-page candidates and groups of pages with identical
+  rendered pixels. Near-white noise is ignored for blank detection by default.
+  Duplicate groups still require a byte-for-byte match, including when pages
+  have different hidden OCR text. (q13b.1)
+
 - **Add links to existing PDF text.** Preview URL, email and phrase matches,
   then apply links over the matched glyphs, including rotated text. Exact
   destination matches are skipped on repeat runs. Retargeting an existing

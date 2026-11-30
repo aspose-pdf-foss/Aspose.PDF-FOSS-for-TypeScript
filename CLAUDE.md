@@ -10862,6 +10862,7 @@ Source (`src/`):
   property list, a nested form and an inherited `/Pg` are three routes an
   MCID takes that nothing this library authors produces, so `AddMarkdown`
   fixtures left all three renumbering paths unmeasured.
+- **scaninspect.ts** — read-only scan inspection behind `Document.InspectScans`. Map the bounds of ink pixels through the inverse render transform. Use the ink tolerance only for blank detection and bounds. Group duplicates by dimensions and SHA-256, then re-render a representative and compare RGB bytes. Retain page numbers across the scan so raster memory stays independent of document length.
 - **pixeldiff.ts**, **comparerendering.ts** — graphical comparison
   (`aq4a.5`), behind `Document.CompareRendering`. `pixeldiff.ts` is a LEAF
   importing nothing (images in, numbers out); `comparerendering.ts` renders

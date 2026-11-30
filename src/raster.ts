@@ -1305,6 +1305,7 @@ class RasterSink implements RenderSink {
      *  its text as real HTML spans, so glyphs baked into the backdrop would be
      *  drawn twice, once here and once by the browser with a substituted face. */
     private skipGlyphs = false,
+    private requireDecodableImages = false,
   ) {}
 
   save(): void {
@@ -1646,6 +1647,7 @@ class RasterSink implements RenderSink {
   image(stream: PdfStream, ctm: Matrix, fillColor: Rgb): void {
     const img = decodeImageRgba(this.doc, stream, fillColor);
     if (img) rasterizeImage(this.canvas, img, ctm, this.paintFor('fill'));
+    else if (this.requireDecodableImages) throw new UnsupportedFeatureError('cannot inspect a scan containing an undecodable image');
   }
   /** The cached outline source for a run's font, if it has one. */
   private glyphSourceFor(info: TextRunInfo): GlyphSource | undefined {
@@ -1693,6 +1695,8 @@ export interface BackdropOptions {
 
 interface AppearanceOptions {
   contents?: Uint8Array;
+  /** Scan inspection must not identify a skipped image as white paper. */
+  requireDecodableImages?: boolean;
   /** Propagate rendering failures to the caller doing forensic comparison. */
   strict?: boolean;
 }
@@ -1878,7 +1882,7 @@ function renderCanvas(
   const device = mul(matrix, [sx, 0, 0, sy, 0, 0]);
 
   const canvas = new Canvas(devW, devH, background);
-  const sink = new RasterSink(doc, canvas, o.skipGlyphs);
+  const sink = new RasterSink(doc, canvas, o.skipGlyphs, o.requireDecodableImages);
   try {
     interpret(doc, page, device, sink,
       { annotations: opts.annotations, hideWidgets: o.hideWidgets, contents: o.contents, strict: o.strict });

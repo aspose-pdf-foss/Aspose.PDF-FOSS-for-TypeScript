@@ -141,6 +141,7 @@ export { comparisonToPdf, type ComparisonPdfOptions } from './comparepdf.js';
 export type { ComparisonMarkupOptions, ComparisonMarkupResult } from './comparemarkup.js';
 export type { SideBySideOptions, SideBySideResult } from './comparesidebyside.js';
 export type { RenderingCompareOptions, RenderingComparison, PageRenderingComparison } from './comparerendering.js';
+export type { ScanInspection, ScanInspectionOptions, PageScanInspection } from './scaninspect.js';
 export type { ComparisonReportOptions, ComparisonHtmlOptions, ComparisonJsonOptions } from './comparereport.js';
 export { searchAnnotations, searchAnnotationText } from './annotsearch.js';
 export type { AnnotationMatch, AnnotationTextMatch, AnnotationTextKey } from './annotsearch.js';

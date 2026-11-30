@@ -83,6 +83,8 @@ flowchart TD
 
 ## Key Capabilities
 
+- **Scan inspection** — find ink bounds, blank-page candidates and groups of pages that render identically with `doc.InspectScans()`.
+
 - **PostScript/EPS import** — `doc.AddPostScript(bytes, options?)` appends vector, image and extractable-text pages synchronously. Plain PS may emit multiple pages; EPS always emits one cropped page using outer DSC BoundingBox/HiResBoundingBox, including deferred trailer bounds and DOS TIFF/WMF preview wrappers. Supply fonts explicitly with `fonts: [{ name, bytes }]`; definitions and resource budgets are job-local. Failed jobs leave existing pages and objects unchanged. This is a bounded language subset, not a full printer interpreter or a claim of independent visual parity.
 
 - Render document previews with `doc.ToThumbnails({ maxSize: 256 })`: one image
@@ -393,6 +395,8 @@ doc.WriteTo('scratch.pdf');
 
 To save detected tables as an Excel workbook, write the bytes returned by `doc.ToXlsx()`.
 Use `doc.ToXlsx({ mode: 'pages' })` for one sheet per PDF page. The [table export example](#export-pdf-tables-to-excel) shows page and table selection.
+
+For a scanned PDF, `doc.InspectScans().blankPages` lists the 1-based page numbers to review as possible separators.
 
 ## Additional Examples
 
@@ -2386,6 +2390,20 @@ the difference. `adjust: 'spaceWidth'` takes the difference out of the word gaps
 after it, so the line keeps its end; a gap gives up at most half its width, and
 what the gaps cannot absorb shifts the rest of the line. Both write `TJ` kerns
 and never re-lay-out the paragraph; `adjust: 'reflow'` re-wraps it.
+
+### Inspect Scanned Pages
+
+```ts
+import { Document } from '@asposefoss/pdf';
+
+const doc = Document.OpenFile('scans.pdf');
+const { pages, blankPages, duplicateGroups } = doc.InspectScans({ dpi: 144 });
+console.log(pages[0]?.inkBounds); // [left, bottom, right, top] in PDF page coordinates, or null
+console.log(blankPages);         // e.g. [2, 5]
+console.log(duplicateGroups);    // e.g. [[1, 4], [2, 5]]
+```
+
+Inspection renders the visible CropBox at 72 dpi by default and includes visible annotation and form appearances. Set `annotations: false` to inspect page content alone. A pixel counts as ink if any channel differs from white by more than `inkTolerance` (0–255, default 8). Use zero to include every nonwhite sample. Tolerance affects blank detection and bounds only. Duplicate groups require equal pixel dimensions and byte-for-byte equal RGB at the chosen resolution. All page numbers are 1-based.
 
 ### Compare Documents
 
@@ -4626,7 +4644,7 @@ processed units that were skipped; they are not a global percentage.
 
 The public entry points are organized around `Document` and `Page` (the core object model),
 `Font`/`EmbeddedFont` (text authoring), `Annotation` and `Field` (interactive content), and
-per-capability builders such as `PageGraphics`, `Flow` and `Table` — 578 public types plus 176
+per-capability builders such as `PageGraphics`, `Flow` and `Table` — 581 public types plus 176
 functions, classes and constants, grouped below by capability. Every name `index.ts` exports appears in one
 of these tables.
 
@@ -4753,6 +4771,9 @@ for work-unit boundaries and mutation/lifetime rules.
 | `QrEcc` | QR error-correction level (`L`, `M`, `Q`, or `H`). |
 | `RenderingCompareOptions` | Options for `Document.CompareRendering`: `dpi` (default 72), `tolerance` (per channel, 0..255, default 0), `mergeDistance` (points, default 6), `image`, `annotations`. |
 | `RenderingComparison` | The result of `Document.CompareRendering`: `pages`, totals `changedPixels`/`totalPixels`/`ratio`, and `identical`. |
+| `PageScanInspection` | One inspected page with its 1-based number, rendered pixel dimensions and ink bounds in PDF coordinates. Blank candidates have null bounds. |
+| `ScanInspection` | Page reports, 1-based blank-page candidates and groups of pixel-identical pages in first-occurrence order. |
+| `ScanInspectionOptions` | Render resolution (`dpi`), inclusion of annotation appearances (`annotations`) and near-white ink tolerance (`inkTolerance`). |
 | `RGB` | An RGB colour in a structure attribute (`/BackgroundColor`, `/Color`, …): three components in 0..1. |
 | `Rect` | A page-space rectangle [x0,y0,x1,y1] (corners in any order). |
 | `ResetAction` | A ResetForm action: clear the named fields, or every field. |
@@ -5726,6 +5747,7 @@ method and property grouped by the object it belongs to, each with a one-line de
 | `doc.CompareText(other, options?)` | Compare two documents' text → `TextComparison`: equal/delete/insert runs placed on each document's pages, `stats` with a `similarity`, `minimal`. `mode: 'pages'` compares page with page; `granularity: 'character'`, `ignoreCase`, `region` and `exclude` scope what is compared |
 | `doc.CompareMarkup(other, options?)` | Return a copy of the selected document with change annotations and the comparison used to place them. |
 | `doc.CompareSideBySide(other, options?)` | A **new** Document setting each page pair side by side — this document left, `other` right — with deletions marked on the left and insertions on the right, as highlight annotations (default) or drawn boxes. Returns `{ document, comparison }`; neither input changes |
+| `doc.InspectScans(options?)` | Return a read-only `ScanInspection` with ink bounds, blank-page candidates and visual duplicate groups. |
 | `doc.CompareRendering(other, options?)` | Compare how two documents RENDER, page by page → `RenderingComparison`: changed pixels, their ratio, changed regions in page space, and with `{ image: true }` a PNG difference image per page. `dpi`, `tolerance` and `mergeDistance` tune it; sees colour, image and line changes that `CompareText` cannot |
 | `doc.ReplaceText(find, replacement, options?)` | `ReplaceText` across every page, same options; every page is planned before any changes → total count |
 | `doc.RestyleText(find, style, options?)` | Restyle matches on every page; nothing changes unless every page succeeds → count |
@@ -6040,6 +6062,8 @@ still carries GitHub's number.
 - Found a bug or have a feature request? [Open an issue](https://github.com/aspose-pdf-foss/Aspose.PDF-FOSS-for-TypeScript/issues) on GitHub.
 
 ## Scope and Limitations
+
+- Scan inspection describes this renderer’s output at the selected resolution. Visually identical pages can carry different hidden OCR, metadata or interactive behavior. Rendering limits apply during inspection and duplicate confirmation. An undecodable painted image raises `UnsupportedFeatureError`, including unsupported image bit depths.
 
 - **Plain-text import requires font coverage for every character.** Courier is
   the default; Unicode needs a covering embedded font. This strict check also

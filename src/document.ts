@@ -78,6 +78,7 @@ import { compareText, type CompareTextOptions, type TextComparison } from './com
 import { markComparison, type ComparisonMarkupOptions, type ComparisonMarkupResult } from './comparemarkup.js';
 import { planSideBySide, renderSideBySide, type SideBySideOptions, type SideBySideResult } from './comparesidebyside.js';
 import { compareRendering, type RenderingCompareOptions, type RenderingComparison } from './comparerendering.js';
+import { inspectScans, type ScanInspectionOptions, type ScanInspection } from './scaninspect.js';
 import type { ApplyRedactionsOptions, MarkRedactTextOptions } from './redactapply.js';
 import { flattenForm } from './flatten.js';
 import { optimizeDocument, optimizeDocumentAsync, OptimizeOptions, OptimizeReport } from './optimize.js';
@@ -5057,6 +5058,11 @@ export class Document {
    *  changed. See `RenderingCompareOptions`. */
   CompareRendering(other: Document, options?: RenderingCompareOptions): RenderingComparison {
     return compareRendering(this, other, options);
+  }
+
+  /** Inspect visible ink, blank-page candidates and pixel-identical groups in page order. */
+  InspectScans(options?: ScanInspectionOptions): ScanInspection {
+    return inspectScans(this, options);
   }
 
   /** Compare this document with `other` and set the two side by side in a

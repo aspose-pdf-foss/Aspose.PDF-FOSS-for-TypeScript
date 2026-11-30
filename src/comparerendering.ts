@@ -112,7 +112,7 @@ export function compareRendering(a: Document, b: Document, opts: RenderingCompar
 
 /** A pixel box back in page space: the inverse device matrix applied to its
  *  four corners, then their bounds — a quarter turn swaps the axes. */
-function pageRect(r: PixelRegion, toPage: Matrix): Rect {
+export function pageRect(r: PixelRegion, toPage: Matrix): Rect {
   const pts = [apply(toPage, r.x0, r.y0), apply(toPage, r.x1, r.y0), apply(toPage, r.x0, r.y1), apply(toPage, r.x1, r.y1)];
   const xs = pts.map((p) => p[0]), ys = pts.map((p) => p[1]);
   return [Math.min(...xs), Math.min(...ys), Math.max(...xs), Math.max(...ys)];
