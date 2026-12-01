@@ -19,8 +19,10 @@
 import type { Document } from './document.js';
 import type { Page } from './page.js';
 import type { StructElement } from './struct.js';
-import type { PdfStream } from './types.js';
+import { isArray, isDict, type PdfStream } from './types.js';
 import { visitContent, type Rect } from './text.js';
+import { isAnnotVisible } from './annotappearance.js';
+import { glyphBounds } from './tableorient.js';
 
 export interface PlacedImage { stream: PdfStream; width: number; height: number }
 
@@ -39,6 +41,7 @@ export function figurePage(el: StructElement): Page | undefined {
 export class FigureContent {
   private readonly images = new Map<Page, Map<number, PlacedImage[]>>();
   private readonly extents = new Map<Page, Map<number, Rect>>();
+  private readonly transformedExtents = new Map<Page, Map<number, Rect>>();
 
   /** `only`: ignore content on any other page (a page-filtered export). */
   constructor(private readonly doc: Document, private readonly only?: Page) {}
@@ -58,6 +61,46 @@ export class FigureContent {
       box = box ? [Math.min(box[0], r[0]), Math.min(box[1], r[1]), Math.max(box[2], r[2]), Math.max(box[3], r[3])] : [...r];
     });
     return box;
+  }
+
+  /** Bounds of the content on each referenced page, in encounter order. */
+  extentsOf(el: StructElement): Map<Page, Rect | undefined> {
+    const extents = new Map<Page, Rect | undefined>();
+    const add = (page: Page, rect?: Rect): void => {
+      if (this.only && page !== this.only) return;
+      const current = extents.get(page);
+      if (!rect || !rect.every(Number.isFinite)) {
+        if (!extents.has(page)) extents.set(page, undefined);
+        return;
+      }
+      const [x0, y0, x1, y1] = rect;
+      const box: Rect = [Math.min(x0, x1), Math.min(y0, y1), Math.max(x0, x1), Math.max(y0, y1)];
+      extents.set(page, current
+        ? [Math.min(current[0], box[0]), Math.min(current[1], box[1]),
+          Math.max(current[2], box[2]), Math.max(current[3], box[3])]
+        : box);
+    };
+    const walk = (element: StructElement): void => {
+      for (const item of element.ContentItems) {
+        if (!item.page || (this.only && item.page !== this.only)) continue;
+        if (item.kind === 'mcid') {
+          add(item.page, this.pageExtents(item.page, true).get(item.mcid));
+        } else {
+          const obj = this.doc.resolve(item.ref);
+          const rect = isDict(obj) && isAnnotVisible(this.doc, obj)
+            ? this.doc.resolve(obj.get('Rect')) : undefined;
+          add(item.page, isArray(rect) && rect.length === 4 && rect.every(v => typeof v === 'number')
+            ? rect as Rect : undefined);
+        }
+      }
+      const page = element.Page;
+      const bbox = element.LayoutAttributes?.bbox;
+      if (page && bbox) add(page, bbox);
+      for (const child of element.Children) walk(child);
+    };
+    walk(el);
+    if (!extents.size && el.Page) add(el.Page);
+    return extents;
   }
 
   private collectImages(el: StructElement, out: PlacedImage[]): void {
@@ -97,8 +140,9 @@ export class FigureContent {
     return map;
   }
 
-  private pageExtents(page: Page): Map<number, Rect> {
-    let map = this.extents.get(page);
+  private pageExtents(page: Page, transformed = false): Map<number, Rect> {
+    const cache = transformed ? this.transformedExtents : this.extents;
+    const map = cache.get(page);
     if (map) return map;
     const m = new Map<number, Rect>();
     const grow = (mcid: number | undefined, x0: number, y0: number, x1: number, y1: number): void => {
@@ -110,12 +154,11 @@ export class FigureContent {
         : lo);
     };
     visitContent(this.doc, page, {
-      glyph: (e) => grow(e.mcid, e.quad[0], e.quad[1], e.quad[2], e.quad[3]),
+      glyph: (e) => grow(e.mcid, ...(transformed ? glyphBounds(e) : e.quad)),
       image: (e) => grow(e.mcid, e.quad[0], e.quad[1], e.quad[2], e.quad[3]),
       path: (e) => { for (const s of e.segments) grow(e.mcid, s[0], s[1], s[2], s[3]); },
     }, SHOWN);
-    this.extents.set(page, m);
-    map = m;
-    return map;
+    cache.set(page, m);
+    return m;
   }
 }

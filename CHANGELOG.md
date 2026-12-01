@@ -21,6 +21,11 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ### Added
 
+- **Export mixed content in reading order.** `ExportReadingOrder` returns
+  versioned headings, paragraphs, lists, tables and figures with source-page
+  bounds and tagged or inferred provenance. Figure alt text and optional
+  deduplicated image files travel with the records. (2fen.1)
+
 - **Dither bilevel PNG and TIFF output.** Opt into Floyd–Steinberg error
   diffusion to retain the appearance of gray tones in a 1-bit raster,
   including multi-page Group 4 TIFF. Plain thresholding remains the default.

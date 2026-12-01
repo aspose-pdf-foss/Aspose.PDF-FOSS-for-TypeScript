@@ -1,7 +1,10 @@
 import { runOperation, type OperationContext, type OperationSteps } from './operation.js';
 import type { Document } from './document.js';
 import type { Page } from './page.js';
-import { mapRegions, visitContent, type Rect, type TextBlock, type TextLine } from './text.js';
+import {
+  apply, blocksFromFragments, buildFragments, mapRegions, visitContent,
+  type GlyphEvent, type Rect, type TextBlock, type TextLine,
+} from './text.js';
 
 /** Every walk in this module reads what the document SHOWS: a serializer is
  *  producing a readable document, so content on a switched-off layer belongs in
@@ -11,11 +14,14 @@ import { mapRegions, visitContent, type Rect, type TextBlock, type TextLine } fr
 const SHOWN = { skipHidden: true } as const;
 import { isDict, type PdfDict, type PdfStream } from './types.js';
 import { parseAction } from './actions.js';
-import type { Table } from './tablemodel.js';
+import type { Table, TableCell } from './tablemodel.js';
 import { dominantFragmentSize, headingRanksSteps } from './textrank.js';
 import { StructElement, StructTreeRoot, structOnPage, type StructNode, type StructTextNode } from './struct.js';
 import { tableFromStruct } from './tablestruct.js';
 import { FigureContent, type PlacedImage } from './figurecontent.js';
+import { baseMatrix } from './pagerender.js';
+import { bounds, boxCorners, glyphBounds, rot } from './tableorient.js';
+import { centroid, contains } from './tablegrid.js';
 import {
   classifyBlock, pageMetrics, parseMarkerText, splitLineLinks,
   type ClassifyContext, type LineClass, type LineSegment, type LinkSpan, type Marker,
@@ -27,6 +33,14 @@ import {
  *  ('H1', 'P', 'Span', ...) so no serializer is privileged, and so the untagged
  *  builder's output is indistinguishable in shape from the tagged one. */
 export type DocNode = DocContainer | DocText | DocTable | DocFigure | DocList | DocListItem | DocCode;
+
+/** Source geometry is collected only for the reading-order export. */
+export interface ModelOrigins {
+  elements: WeakMap<DocNode, StructElement>;
+  positions: WeakMap<DocNode, { page: Page; bbox: Rect }>;
+  taggedText: WeakMap<DocText, { page: Page; bbox: Rect }>;
+  tableCells: WeakMap<TableCell, StructElement>;
+}
 
 /** A structure element. `type` is the resolved standard type; unknown types are
  *  kept verbatim so a serializer can decide what to do with them.
@@ -234,6 +248,19 @@ interface Ctx {
   figures: FigureContent;
   control: OperationContext;
   completed: number;
+  origins?: ModelOrigins;
+}
+
+function* taggedChildren(ctx: Ctx, el: StructElement): Iterable<DocText | StructElement> {
+  const bounds = ctx.origins ? new WeakMap<StructTextNode, Rect>() : undefined;
+  for (const node of el.nodesWithBounds(bounds)) {
+    if (!isText(node)) { yield node; continue; }
+    if ((ctx.only && node.page !== ctx.only) || !node.text) continue;
+    const text = docText(node.text, node);
+    const bbox = bounds?.get(node);
+    if (bbox) ctx.origins?.taggedText.set(text, { page: node.page, bbox });
+    yield text;
+  }
 }
 
 /** The blocks under an /LBody (or, for a malformed /LI, under the item itself).
@@ -244,6 +271,11 @@ interface Ctx {
 function* itemBlocks(ctx: Ctx, el: StructElement): OperationSteps<DocNode[]> {
   const out: DocNode[] = [];
   let texts: DocText[] = [];
+  const paragraph = (children: DocText[]): void => {
+    const node: DocContainer = { kind: 'container', type: 'P', children };
+    ctx.origins?.elements.set(node, el);
+    out.push(node);
+  };
   const flush = (): void => {
     const runs = texts;
     texts = [];
@@ -251,17 +283,16 @@ function* itemBlocks(ctx: Ctx, el: StructElement): OperationSteps<DocNode[]> {
     // already split where the emphasis changed, and joining them back into one
     // string is what would lose it.
     rejoinSoftBreaks(runs);
-    if (runs.some((r) => r.text)) out.push({ kind: 'container', type: 'P', children: runs });
+    if (runs.some((r) => r.text)) paragraph(runs);
   };
   const actual = el.ActualText;
   if (actual !== undefined) {
-    if (actual !== '') out.push({ kind: 'container', type: 'P', children: [{ kind: 'text', text: actual }] });
+    if (actual !== '') paragraph([{ kind: 'text', text: actual }]);
     return out;
   }
-  for (const n of el.Nodes) {
-    if (isText(n)) {
-      if (ctx.only && n.page !== ctx.only) continue;
-      if (n.text !== '') texts.push(docText(n.text, n));
+  for (const n of taggedChildren(ctx, el)) {
+    if ('kind' in n) {
+      texts.push(n);
     } else {
       flush();
       const child = yield* elementNode(ctx, n);
@@ -321,6 +352,7 @@ function* listNode(ctx: Ctx, el: StructElement): OperationSteps<DocNode[]> {
     ? !['None', 'Disc', 'Circle', 'Square'].includes(numbering)
     : (labelled?.ordered ?? false);
   const list: DocList = { kind: 'list', ordered, items };
+  ctx.origins?.elements.set(list, el);
   if (ordered && start !== undefined) list.start = start;
   return [list, ...extra];
 }
@@ -375,6 +407,7 @@ function linkHref(ctx: Ctx, el: StructElement): string | undefined {
  *  and Markdown exports come to disagree about a document. */
 function* elementNode(ctx: Ctx, el: StructElement): OperationSteps<DocNode | undefined> {
   const result = yield* elementNodeBody(ctx, el);
+  if (result && !ctx.origins?.elements.has(result)) ctx.origins?.elements.set(result, el);
   yield ctx.control.progress('model', ++ctx.completed, undefined, el.Page?.Number);
   return result;
 }
@@ -386,7 +419,7 @@ function* elementNodeBody(ctx: Ctx, el: StructElement): OperationSteps<DocNode |
   if (type === 'Table') {
     // Built from this element, not looked up by page position: a Table element
     // need not carry /Pg, and the walk must not depend on one.
-    const table = tableFromStruct(el, ctx.resolveLink ? ctx.only : undefined);
+    const table = tableFromStruct(el, ctx.resolveLink ? ctx.only : undefined, ctx.origins?.tableCells);
     return table ? { kind: 'table', table } : undefined;
   }
   if (type === 'Figure') {
@@ -424,10 +457,9 @@ function* elementNodeBody(ctx: Ctx, el: StructElement): OperationSteps<DocNode |
     // ActualText replaces the subtree's own text entirely.
     if (actual !== '') children.push({ kind: 'text', text: actual });
   } else {
-    for (const n of el.Nodes) {
-      if (isText(n)) {
-        if (ctx.only && n.page !== ctx.only) continue;
-        if (n.text !== '') children.push(docText(n.text, n));
+    for (const n of taggedChildren(ctx, el)) {
+      if ('kind' in n) {
+        children.push(n);
       } else {
         const child = yield* elementNode(ctx, n);
         if (child) children.push(child);
@@ -447,8 +479,10 @@ function* elementNodeBody(ctx: Ctx, el: StructElement): OperationSteps<DocNode |
 }
 
 /** @internal Shared resumable algorithm; delegate within the parent context. */
-export function* taggedModelSteps(doc: Document, root: StructTreeRoot, only: Page | undefined, context: OperationContext, resolveLink?: LinkResolver): OperationSteps<DocNode[]> {
-  const ctx: Ctx = { doc, only, resolveLink, figures: new FigureContent(doc, only), control: context, completed: 0 };
+export function* taggedModelSteps(doc: Document, root: StructTreeRoot, only: Page | undefined,
+  context: OperationContext, resolveLink?: LinkResolver, origins?: ModelOrigins,
+): OperationSteps<DocNode[]> {
+  const ctx: Ctx = { doc, only, resolveLink, figures: new FigureContent(doc, only), control: context, completed: 0, origins };
   const out: DocNode[] = [];
   for (const child of root.Children) {
     const node = yield* elementNode(ctx, child);
@@ -458,6 +492,61 @@ export function* taggedModelSteps(doc: Document, root: StructTreeRoot, only: Pag
 }
 
 // ---------- untagged: geometry + font-size heuristics ----------
+
+type NodeBoxes = Map<DocNode, Rect>;
+
+function growBox(current: Rect | undefined, next: Rect): Rect {
+  return current
+    ? [Math.min(current[0], next[0]), Math.min(current[1], next[1]),
+      Math.max(current[2], next[2]), Math.max(current[3], next[3])]
+    : next;
+}
+
+function positionedTextBlocks(doc: Document, page: Page, tables: Table[]): TextBlock[] {
+  const frames = tables.map(table => rot(-table.angle));
+  const glyphs: GlyphEvent[] = [];
+  visitContent(doc, page, {
+    glyph: (glyph) => {
+      // Remove cell text before grouping. Prose can share a cell's baseline.
+      const center = centroid(glyph.angle || glyph.vertical ? glyphBounds(glyph) : glyph.quad);
+      if (!tables.some((table, i) => contains(table.quad, ...apply(frames[i], ...center)))) glyphs.push(glyph);
+    },
+  }, SHOWN);
+  const spans = glyphs.some(glyph => glyph.angle || glyph.vertical) ? [] as [number, number][] : undefined;
+  const fragments = buildFragments(glyphs, spans);
+  const blocks = blocksFromFragments(fragments);
+  if (!spans) return blocks;
+  for (let i = 0; i < fragments.length; i++) {
+    const fragment = fragments[i];
+    if (!fragment.angle && !fragment.vertical) continue;
+    const [from, to] = spans[i];
+    let box: Rect | undefined;
+    for (let j = from; j < to; j++) box = growBox(box, glyphBounds(glyphs[j]));
+    if (box?.every(Number.isFinite)) fragment.quad = box;
+  }
+  // Keep the existing line grouping. Replace its bounds with the measured
+  // extents after layout so rotated text retains its actual width and height.
+  for (const block of blocks) {
+    for (const line of block.lines)
+      line.quad = line.fragments.reduce((box, fragment) => growBox(box, fragment.quad), line.fragments[0].quad);
+    block.quad = block.lines.reduce((box, line) => growBox(box, line.quad), block.lines[0].quad);
+  }
+  return blocks;
+}
+
+function locateList(list: DocList, boxes: NodeBoxes): Rect | undefined {
+  let box: Rect | undefined;
+  for (const item of list.items) {
+    const itemBox = boxes.get(item);
+    if (itemBox) box = growBox(box, itemBox);
+    for (const node of item.blocks) {
+      const child = node.kind === 'list' ? locateList(node, boxes) : boxes.get(node);
+      if (child) box = growBox(box, child);
+    }
+  }
+  if (box) boxes.set(list, box);
+  return box;
+}
 
 /** True when the center of `box` lies inside `region`. */
 function centerInside(box: Rect, region: Rect): boolean {
@@ -474,27 +563,37 @@ function centerInside(box: Rect, region: Rect): boolean {
  *  already be in place, or the sub-list lands ahead of the text that introduces
  *  it. Returns the index one past the run. */
 function buildList(
-  lines: TextLine[], classes: LineClass[], start: number,
+  lines: TextLine[], classes: LineClass[], start: number, boxes?: NodeBoxes,
 ): { node: DocList; end: number } {
   const stack: { depth: number; list: DocList }[] = [];
   let item: DocListItem | undefined;
   let texts: string[] = [];
+  let box: Rect | undefined;
   const closeItem = (): void => {
     if (!item) return;
+    if (box) boxes?.set(item, box);
     // Lines join with a space, except across a word broken at a soft hyphen (5cil).
     const text = texts.reduce((acc, t) => (acc === '' ? t
       : continuesWord(acc, t) ? acc.replace(ENDS_SOFT, '') + t.replace(/^\s+/, '') : `${acc} ${t}`), '')
       .replace(/\s+/g, ' ').trim();
-    if (text)
-      item.blocks.unshift({ kind: 'container', type: 'P', children: [{ kind: 'text', text }] });
+    if (text) {
+      const paragraph: DocContainer = { kind: 'container', type: 'P', children: [{ kind: 'text', text }] };
+      item.blocks.unshift(paragraph);
+      if (box) boxes?.set(paragraph, box);
+    }
     texts = [];
+    box = undefined;
     item = undefined;
   };
 
   let i = start;
   for (; i < lines.length; i++) {
     const c = classes[i];
-    if (c.kind === 'continuation') { texts.push(lines[i].text); continue; }
+    if (c.kind === 'continuation') {
+      texts.push(lines[i].text);
+      if (boxes) box = growBox(box, lines[i].quad);
+      continue;
+    }
     if (c.kind !== 'item') break;
     closeItem();
     while (stack.length && stack[stack.length - 1].depth > c.depth) stack.pop();
@@ -515,8 +614,10 @@ function buildList(
     if (c.marker.checked !== undefined) item.checked = c.marker.checked;
     top.list.items.push(item);
     texts.push(lines[i].text.slice(c.marker.textStart));
+    if (boxes) box = lines[i].quad;
   }
   closeItem();
+  if (boxes) locateList(stack[0].list, boxes);
   return { node: stack[0].list, end: i };
 }
 
@@ -530,22 +631,27 @@ function buildList(
  *  two-line heading stays a single H1. */
 function blockNodes(
   block: TextBlock, ranks: Map<number, number>, ctx: ClassifyContext, out: DocNode[],
-  links: LinkSpan[] = [],
+  links: LinkSpan[] = [], boxes?: NodeBoxes,
 ): void {
   const classes = classifyBlock(block.lines, ctx);
   let level: number | undefined;
   let segs: LineSegment[] = [];
+  let box: Rect | undefined;
   const flush = (): void => {
     const taken = segs;
+    const extent = box;
     segs = [];
+    box = undefined;
     if (!taken.length) return;
     const children = segmentChildren(taken);
     if (!children.length) return;
-    out.push({
+    const node: DocContainer = {
       kind: 'container',
       type: level ? `H${level}` : 'P',
       children,
-    });
+    };
+    out.push(node);
+    if (extent) boxes?.set(node, extent);
   };
 
   let i = 0;
@@ -557,12 +663,20 @@ function blockNodes(
       while (i < block.lines.length && classes[i].kind === 'code') i++;
       const text = block.lines.slice(from, i)
         .map((l) => l.text.replace(/\u00A0/g, ' ')).join('\n');
-      if (text.trim()) out.push({ kind: 'code', text });
+      if (text.trim()) {
+        const node: DocCode = { kind: 'code', text };
+        out.push(node);
+        if (boxes) {
+          let extent = block.lines[from].quad;
+          for (let j = from + 1; j < i; j++) extent = growBox(extent, block.lines[j].quad);
+          boxes.set(node, extent);
+        }
+      }
       continue;
     }
     if (c.kind === 'item') {
       flush();
-      const { node, end } = buildList(block.lines, classes, i);
+      const { node, end } = buildList(block.lines, classes, i, boxes);
       out.push(node);
       i = end;
       continue;
@@ -574,6 +688,7 @@ function blockNodes(
     const lineLevel = sized ?? (c.kind === 'heading' ? Math.min(ranks.size + 1, 6) : undefined);
     if (segs.length && lineLevel !== level) flush();
     level = lineLevel;
+    if (boxes) box = growBox(box, line.quad);
     const next = splitLineLinks(line, links);
     const last = segs[segs.length - 1];
     if (last && next.length && continuesWord(last.text, next[0].text)) {
@@ -649,13 +764,15 @@ function linkSpans(doc: Document, page: Page, resolveLink?: LinkResolver): LinkS
 
 /** Merge adjacent lists of the same ordered-ness, so a list the block grouper
  *  split on loose spacing comes back as one list. */
-function mergeLists(nodes: DocNode[]): DocNode[] {
+function mergeLists(nodes: DocNode[], boxes?: NodeBoxes): DocNode[] {
   const out: DocNode[] = [];
   for (const n of nodes) {
     const prev = out[out.length - 1];
     if (n.kind === 'list' && prev?.kind === 'list' && prev.ordered === n.ordered
       && n.start === undefined) {
       prev.items.push(...n.items);
+      const box = boxes?.get(n);
+      if (box && boxes) boxes.set(prev, growBox(boxes.get(prev), box));
       continue;
     }
     out.push(n);
@@ -664,16 +781,20 @@ function mergeLists(nodes: DocNode[]): DocNode[] {
 }
 
 /** @internal Shared resumable algorithm; delegate within the parent context. */
-export function* untaggedModelSteps(doc: Document, pages: Page[], ranks: Map<number, number>, context: OperationContext, resolveLink?: LinkResolver): OperationSteps<DocNode[]> {
+export function* untaggedModelSteps(doc: Document, pages: Page[], ranks: Map<number, number>,
+  context: OperationContext, resolveLink?: LinkResolver, positions?: ModelOrigins['positions'],
+): OperationSteps<DocNode[]> {
   const out: DocNode[] = [];
   let completed = 0;
   for (const page of pages) {
     const tables: Table[] = page.GetTables();
+    const boxes = positions ? new Map<DocNode, Rect>() : undefined;
     // Table-absorbed blocks are emitted as part of their table, not twice — and
     // they are excluded from the metrics and from the follower lookup, so a cell
     // never corroborates a heading outside the table.
-    const blocks = page.GetStructuredText()
-      .filter((b) => !tables.some((t) => centerInside(b.quad, t.quad)));
+    const blocks = boxes
+      ? positionedTextBlocks(doc, page, tables)
+      : page.GetStructuredText().filter(block => !tables.some(table => centerInside(block.quad, table.quad)));
     const bodySize = dominantFragmentSize(blocks.flatMap((b) => b.lines.flatMap((l) => l.fragments)));
     const metrics = pageMetrics(blocks, bodySize);
     const spans = linkSpans(doc, page, resolveLink);
@@ -687,8 +808,36 @@ export function* untaggedModelSteps(doc: Document, pages: Page[], ranks: Map<num
         ...(prev ? { prevBaseline: prev.quad[1] } : {}),
         ...(blocks[i + 1]?.lines[0] ? { nextLine: blocks[i + 1].lines[0] } : {}),
       };
-      blockNodes(block, ranks, ctx, pageNodes, spans);
+      blockNodes(block, ranks, ctx, pageNodes, spans, boxes);
     });
+    if (boxes && positions) {
+      for (const table of tables) {
+        const node: DocTable = { kind: 'table', table };
+        pageNodes.push(node);
+        boxes.set(node, table.angle === 0 ? table.quad : bounds(boxCorners(table.quad, rot(table.angle))));
+      }
+      visitContent(doc, page, {
+        image: (e) => {
+          if (e.artifact) return;
+          const node: DocFigure = {
+            kind: 'figure', alt: '', images: e.stream ? [e.stream] : [], tagged: false,
+          };
+          pageNodes.push(node);
+          boxes.set(node, e.quad);
+        },
+      }, SHOWN);
+      const matrix = baseMatrix(page, 'crop').matrix;
+      const ordered = pageNodes.map(node => {
+        const box = boxes.get(node);
+        return { node, box: box ? bounds(boxCorners(box, matrix)) : undefined };
+      });
+      ordered.sort((a, b) => (a.box?.[1] ?? Infinity) - (b.box?.[1] ?? Infinity)
+        || (a.box?.[0] ?? Infinity) - (b.box?.[0] ?? Infinity));
+      for (const node of mergeLists(ordered.map(p => p.node), boxes)) out.push(node);
+      for (const [node, bbox] of boxes) positions.set(node, { page, bbox });
+      yield context.progress('model', ++completed, pages.length, page.Number);
+      continue;
+    }
     out.push(...mergeLists(pageNodes));
 
     for (const table of tables) out.push({ kind: 'table', table });
@@ -722,15 +871,17 @@ export function buildDocModel(doc: Document, pages: Page[]): DocNode[] {
 }
 
 /** @internal Shared resumable algorithm; delegate within the parent context. */
-export function* buildDocModelSteps(doc: Document, pages: Page[], context: OperationContext): OperationSteps<DocNode[]> {
+export function* buildDocModelSteps(doc: Document, pages: Page[], context: OperationContext,
+  origins?: ModelOrigins,
+): OperationSteps<DocNode[]> {
   const root = doc.GetStructTree();
   if (root) {
     // The tree spans pages: walk it once, restricted to a single page when that
     // is all that was asked for, so an element crossing a page break stays one
     // element.
     const only = pages.length === 1 && doc.Pages.length > 1 ? pages[0] : undefined;
-    return yield* taggedModelSteps(doc, root, only, context);
+    return yield* taggedModelSteps(doc, root, only, context, undefined, origins);
   }
   const ranks = yield* headingRanksSteps(doc, context);
-  return yield* untaggedModelSteps(doc, pages, ranks, context);
+  return yield* untaggedModelSteps(doc, pages, ranks, context, undefined, origins?.positions);
 }

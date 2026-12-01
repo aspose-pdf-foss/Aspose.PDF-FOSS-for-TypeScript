@@ -3,6 +3,7 @@ import type { Page } from './page.js';
 import { structOnPage, type StructElement } from './struct.js';
 import { Table } from './tablemodel.js';
 import { bindTaggedTable } from './taggedtableedit.js';
+import { figurePage } from './figurecontent.js';
 import type { Rect, TableCell, TableRow, TableExtractOptions } from './tablemodel.js';
 
 const ZERO: Rect = [0, 0, 0, 0];
@@ -63,7 +64,9 @@ function cellQuad(cell: StructElement, page: Page): Rect {
 }
 
 /** Build one Table from a Table structure element. */
-function buildTable(table: StructElement, page: Page, only?: Page): Table | undefined {
+function buildTable(table: StructElement, page: Page, only?: Page,
+  cellElements?: WeakMap<TableCell, StructElement>,
+): Table | undefined {
   const allRows = tableRows(table);
   const rawRows = only ? allRows.filter(({ row }) => structOnPage(row, only)) : allRows;
   if (!rawRows.length) return undefined;
@@ -89,8 +92,13 @@ function buildTable(table: StructElement, page: Page, only?: Page): Table | unde
       const cell: TableCell = {
         row: r, col: c, rowSpan, colSpan,
         quad: cellQuad(cellElem, page),
-        text: cellElem.textForPage(only, e => e.StandardType === 'Table'),
+        text: cellElem.textForPage(only, e => {
+          const type = e.StandardType;
+          // Reading-order records carry the caption on its figure.
+          return type === 'Table' || (!!cellElements && type === 'Caption' && e.Parent?.StandardType === 'Figure');
+        }),
       };
+      cellElements?.set(cell, cellElem);
       if (st === 'TH') cell.isHeader = true;
       if (attrs?.scope) cell.scope = attrs.scope;
       const id = cellElem.ID;
@@ -100,7 +108,7 @@ function buildTable(table: StructElement, page: Page, only?: Page): Table | unde
       collectNested(cellElem, nested);
       if (nested.length) {
         const childTables = nested
-          .map((n) => buildTable(n, page, only))
+          .map((n) => buildTable(n, page, only, cellElements))
           .filter((t): t is Table => t !== undefined);
         if (childTables.length) cell.tables = childTables;
       }
@@ -134,10 +142,12 @@ function primaryPage(table: StructElement): Page | undefined {
  *  `extractTaggedTables`: /Pg is optional on a Table element whose content all
  *  sits in its cells (what AutoTag authors), so the element and the extracted
  *  table disagree about which page they belong to. */
-export function tableFromStruct(elem: StructElement, only?: Page): Table | undefined {
-  const page = only ?? primaryPage(elem);
+export function tableFromStruct(elem: StructElement, only?: Page,
+  cellElements?: WeakMap<TableCell, StructElement>,
+): Table | undefined {
+  const page = only ?? primaryPage(elem) ?? (cellElements ? figurePage(elem) : undefined);
   if (!page) return undefined;
-  const t = buildTable(elem, page, only);
+  const t = buildTable(elem, page, only, cellElements);
   return t && t.rows.length ? t : undefined;
 }
 

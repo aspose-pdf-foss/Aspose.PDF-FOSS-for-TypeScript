@@ -10900,6 +10900,11 @@ Source (`src/`):
   a two-file vitest run still printed the other file's "passed". The harness
   now refuses to call a run green unless every file loaded. All 17 mutations
   redden, four only after cases were added for them.
+- **readingorder.ts** — projects the neutral document model into versioned
+  reading-order records. Tagged geometry uses a memoized marked-content walk
+  per page. Inferred geometry is recorded while grouping the text and placing
+  detected tables and drawn images. Optional figure files are deduplicated
+  by encoded bytes and media type.
 - **docmodel.ts** — the neutral document model behind every document exporter.
   `buildDocModel(doc, pages)` reconstructs pages as a `DocNode[]` tree from the
   tagged structure tree when the document has one, and from geometry plus

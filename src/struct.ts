@@ -5,6 +5,7 @@ import {
 } from './types.js';
 import { decodePdfByteString, decodePdfText, encodePdfByteString, encodePdfText } from './metadata.js';
 import { visitContent, assembleLines, runFromGlyph, scriptByGlyph, type GlyphEvent, type Run, type Rect } from './text.js';
+import { glyphBounds } from './tableorient.js';
 import type { Annotation } from './annotation.js';
 import {
   ElemOpts, createElement, kArray, allocContentMcid, tagAnnotation, markContentRegion,
@@ -286,6 +287,11 @@ export class StructElement {
    *  no text, matching `GetText`. Unlike `Children` + `ContentItems`, this
    *  preserves the order between the two, which a renderer needs. */
   get Nodes(): StructNode[] {
+    return this.nodesWithBounds();
+  }
+
+  /** @internal Same nodes with optional source bounds for each emitted run. */
+  nodesWithBounds(bounds?: WeakMap<StructTextNode, Rect>): StructNode[] {
     const ownPage = this.Page;
     const items: NodeItem[] = [];
     for (const k of kids(this.doc, this.Dict)) {
@@ -307,7 +313,7 @@ export class StructElement {
       }
     }
 
-    const interleaved = this.interleave(items);
+    const interleaved = this.interleave(items, bounds);
     if (interleaved) return interleaved;
 
     const out: StructNode[] = [];
@@ -320,7 +326,7 @@ export class StructElement {
       // One MCID may yield several nodes, one per style run.
       // Memoized per page, so asking per item costs nothing after the first.
       const idx = mcidIndex(this.doc, it.page);
-      out.push(...styledRuns(idx.byMcid.get(it.mcid) ?? [], it.page, idx.script));
+      out.push(...styledRuns(idx.byMcid.get(it.mcid) ?? [], it.page, idx.script, bounds));
     }
     return out;
   }
@@ -339,7 +345,7 @@ export class StructElement {
    *  contributes no glyphs at all (a `/Figure` whose `/K` is an `/OBJR`, say).
    *  Such a child has no content position to sort by, and guessing one could
    *  reorder content rather than merely failing to split it. */
-  private interleave(items: NodeItem[]): StructNode[] | undefined {
+  private interleave(items: NodeItem[], bounds?: WeakMap<StructTextNode, Rect>): StructNode[] | undefined {
     const texts = items.filter((i): i is TextItem => i.kind === 'text');
     const elems = items.filter((i): i is ElemItem => i.kind === 'elem');
     if (!texts.length || !elems.length) return undefined;
@@ -358,7 +364,7 @@ export class StructElement {
 
     const out: StructNode[] = [];
     const emit = (glyphs: GlyphEvent[]): void => {
-      out.push(...styledRuns(glyphs, page, idx.script));
+      out.push(...styledRuns(glyphs, page, idx.script, bounds));
     };
 
     // Walk own glyphs and children together in content order. Children keep
@@ -806,6 +812,7 @@ function spacedText(glyphs: GlyphEvent[]): string {
  *  into one run with the body text either side of it. */
 function styledRuns(
   glyphs: GlyphEvent[], page: Page, script: Map<GlyphEvent, 'sub' | 'super'>,
+  bounds?: WeakMap<StructTextNode, Rect>,
 ): StructTextNode[] {
   const out: StructTextNode[] = [];
   let start = 0;
@@ -816,11 +823,23 @@ function styledRuns(
     if (!text) return;
     const { bold, italic } = piece[0].font;
     const sc = script.get(piece[0]);
-    out.push({
+    const node: StructTextNode = {
       kind: 'text', text, page,
       ...(bold ? { bold: true } : {}), ...(italic ? { italic: true } : {}),
       ...(sc ? { script: sc } : {}),
-    });
+    };
+    if (bounds) {
+      const box: Rect = [Infinity, Infinity, -Infinity, -Infinity];
+      for (const glyph of piece) {
+        const [x0, y0, x1, y1] = glyphBounds(glyph);
+        box[0] = Math.min(box[0], x0);
+        box[1] = Math.min(box[1], y0);
+        box[2] = Math.max(box[2], x1);
+        box[3] = Math.max(box[3], y1);
+      }
+      if (box.every(Number.isFinite)) bounds.set(node, box);
+    }
+    out.push(node);
   };
   for (let i = 1; i <= glyphs.length; i++) {
     const prev = glyphs[i - 1];

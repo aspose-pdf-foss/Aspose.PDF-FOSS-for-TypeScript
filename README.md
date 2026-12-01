@@ -2184,6 +2184,28 @@ for (const block of doc.Pages[0].GetStructuredText()) {
 }
 ```
 
+### Export Content in Reading Order
+
+```ts
+const records = doc.ExportReadingOrder({ includeAssets: true });
+const json = JSON.stringify(records);
+```
+
+The version 1 result has a `blocks` array of heading, paragraph, list, table,
+and figure records. The `source` field identifies tagged or inferred structure.
+Tagged blocks follow the document's structure tree. Inferred blocks follow
+displayed page positions, top to bottom and then left to right. Lists preserve
+nested blocks, tables preserve cells and spans, and figures carry alt text
+and tagged captions. Tagged figures within a table are attached to their cells.
+
+Each `locations` entry contains a 1-based page number and a `bbox` in original
+PDF page coordinates `[x0, y0, x1, y1]`. A single tagged block can have locations
+on several pages. A known page with unavailable bounds has a null box.
+
+`includeAssets: true` adds deduplicated base64 image files to `assets`. Figures
+reference them by `assetIds`. The exporter uses embedded images when available
+and can crop the rendered page for image-less figures with a visible extent.
+
 ### Extract Vector Paths
 
 ```ts
@@ -4741,7 +4763,7 @@ processed units that were skipped; they are not a global percentage.
 
 The public entry points are organized around `Document` and `Page` (the core object model),
 `Font`/`EmbeddedFont` (text authoring), `Annotation` and `Field` (interactive content), and
-per-capability builders such as `PageGraphics`, `Flow` and `Table` — 586 public types plus 176
+per-capability builders such as `PageGraphics`, `Flow` and `Table` — 591 public types plus 176
 functions, classes and constants, grouped below by capability. Every name `index.ts` exports appears in one
 of these tables.
 
@@ -5226,6 +5248,11 @@ for work-unit boundaries and mutation/lifetime rules.
 | `PdfRevision` | One revision of a PDF: the document as it stood at a `%%EOF`. |
 | `PageBoundary` | The page boundary a /ViewArea, /ViewClip, /PrintArea or /PrintClip names. |
 | `ReadingDirection` | /Direction — the predominant reading order. |
+| `ReadingOrderAsset` | A deduplicated figure file with an `id`, `mediaType`, and base64 `data`. |
+| `ReadingOrderBlock` | A heading, paragraph, list, table, or figure with tagged or inferred provenance and source locations. |
+| `ReadingOrderExport` | JSON-serializable version 1 result with `blocks` and optional figure files in `assets`. |
+| `ReadingOrderLocation` | A 1-based source page and a PDF page-space `bbox`, or null bounds if unavailable. |
+| `ReadingOrderOptions` | Set `includeAssets: true` to include encoded figure files. |
 | `ViewerPreferencesUpdate` | A merge over `ViewerPreferences`: `undefined` leaves the entry alone, `null` deletes it, a value sets it — `MetadataUpdate`'s convention, not a second one. |
 | `ViewerPreferences` | What a document states about how it should open and print (32000-1 Table 150). An unstated entry is `undefined`, never the spec default |
 | `NonFullScreenPageMode` | `/NonFullScreenPageMode`: a `PageMode` other than `FullScreen` and `UseAttachments` |
@@ -5897,6 +5924,7 @@ method and property grouped by the object it belongs to, each with a one-line de
 | `doc.ToTiff(options?)` | Rasterize a page selection into ONE multi-page TIFF (`Uint8Array`) — the interchange format for document archival, fax gateways and scanning pipelines. `{ pages }` is a 1-based list or a `"1-5,8,12-"` range string (default all); the rest are `ToImage`'s options, applied to every frame, plus `{ compression }` (`'deflate'` default, `'none'`, or `'g4'` beside `mode: 'bilevel'` for a multi-page CCITT Group 4 file). `background: 'transparent'` is honoured, TIFF carrying alpha where JPEG cannot |
 | `doc.ToThumbnails(options)` | Render every page to an encoded image in document order (`Uint8Array[]`), or `[]` for an empty document. Required `{ maxSize }` bounds both pixel dimensions; the longest edge equals it, including enlargement, and aspect ratio is preserved subject to rounding with a one-pixel minimum. Crop box and rotation apply; `{ box: 'media' }` selects the media box. Other image options follow `ToImage`, including format (PNG by default), background and annotations. Invalid sizing or zero/non-finite viewports throw `TypeError` before rendering. |
 | `doc.ToContactSheet(options?)` | Render selected pages as one labeled RGB PNG (`Uint8Array`). Preserves page order and repeats. Requires at least one valid page and checks the entire grid against `maxCanvasPixels`. |
+| `doc.ExportReadingOrder(options?)` | Export versioned mixed-content blocks in reading order with locations and optional figure assets → `ReadingOrderExport`. |
 | `doc.AddImagePages(data, options?)` | Append one page per frame of an image file, sized to each frame. A multi-frame TIFF (a scan or fax) becomes one page per frame; a JPEG/PNG/BMP becomes one page. `{ frames }` selects a 0-based subset (normalized ascending, deduped), `{ dpi }` sizes the pages (default 72 — one pixel per point). A frame that will not decode is reported in `skipped` and costs only its own page; throws only if no frame decoded |
 | `page.Images` | `ImageInfo[]` of embedded images (recurses into Form XObjects) |
 | `image.Width` / `image.Height` / `image.Bits` / `image.ColorSpace` / `image.Filter` | Image properties |

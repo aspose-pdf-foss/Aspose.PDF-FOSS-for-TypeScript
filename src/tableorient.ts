@@ -1,4 +1,4 @@
-import { apply, mul, type GlyphEvent, type Matrix, type Rect } from './text.js';
+import { apply, IDENTITY, mul, type GlyphEvent, type Matrix, type Rect } from './text.js';
 
 /** ~0.29°: below this, a page is treated as axis-aligned. */
 export const ANGLE_EPS = 0.005;
@@ -52,6 +52,11 @@ export function glyphCorners(g: GlyphEvent, frame: Matrix): Point[] {
   const [x, y] = apply(frame, g.quad[0], g.quad[1]);
   const dx = m[2] * g.tfSize, dy = m[3] * g.tfSize;
   return [[x, y], [u, v], [u + dx, v + dy], [x + dx, y + dy]];
+}
+
+/** Page-space bounds of the glyph's pen span and transformed font height. */
+export function glyphBounds(glyph: GlyphEvent): Rect {
+  return bounds(glyphCorners(glyph, IDENTITY));
 }
 
 export function glyphInFrame(g: GlyphEvent, frame: Matrix, angle: number, corners = glyphCorners(g, frame)): GlyphEvent {

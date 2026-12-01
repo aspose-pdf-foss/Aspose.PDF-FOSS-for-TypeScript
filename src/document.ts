@@ -39,6 +39,7 @@ import {
   renderDocumentToThumbnails, renderDocumentToThumbnailsAsync, type ThumbnailOptions,
 } from './raster.js';
 import { renderContactSheet, type ContactSheetOptions } from './contactsheet.js';
+import { exportReadingOrder, type ReadingOrderExport, type ReadingOrderOptions } from './readingorder.js';
 import { addImagePages, addImagePagesAsync, type AddImagePagesOptions, type AddImagePagesResult } from './imagepages.js';
 import { addPlainText, addPlainTextAsync, type PlainTextOptions } from './plaintext.js';
 import {
@@ -1812,6 +1813,11 @@ export class Document {
   /** Render selected pages as one labeled PNG contact sheet. */
   ToContactSheet(options: ContactSheetOptions = {}): Uint8Array {
     return renderContactSheet(this, options, Document.New);
+  }
+
+  /** Export versioned mixed-content records and their source locations. */
+  ExportReadingOrder(options: ReadingOrderOptions = {}): ReadingOrderExport {
+    return exportReadingOrder(this, options);
   }
 
   /** Append one page per frame of an image file, sized to each frame.
