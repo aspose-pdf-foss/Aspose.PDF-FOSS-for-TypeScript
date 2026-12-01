@@ -12,7 +12,7 @@ export interface RgbImage { width: number; height: number; rgb: Uint8Array }
 
 /** Which pixels differ: one byte per pixel of a `width` x `height` grid, 1
  *  where the two images differ. `changed` counts the 1s. */
-export interface PixelDiff { width: number; height: number; mask: Uint8Array; changed: number }
+export interface PixelDiff { width: number; height: number; mask: Uint8Array; changed: number; compared: number }
 
 /** A changed region in pixels, half-open: x0 <= x < x1, y0 <= y < y1. */
 export interface PixelRegion { x0: number; y0: number; x1: number; y1: number }
@@ -21,25 +21,40 @@ export interface PixelRegion { x0: number; y0: number; x1: number; y1: number }
  *  A pixel outside an image — or every pixel of an absent one — is white,
  *  which is what an unpainted page shows. A pixel differs when any channel
  *  differs by MORE than `tolerance`. */
-export function diffPixels(a: RgbImage | undefined, b: RgbImage | undefined, tolerance: number): PixelDiff {
+export function diffPixels(a: RgbImage | undefined, b: RgbImage | undefined, tolerance: number, excluded: readonly PixelRegion[] = []): PixelDiff {
   const width = Math.max(a?.width ?? 0, b?.width ?? 0);
   const height = Math.max(a?.height ?? 0, b?.height ?? 0);
   const mask = new Uint8Array(width * height);
+  // Mark the union in the output buffer before comparing. The scan consumes
+  // each marker once, including where several rectangles overlap.
+  for (const box of excluded) {
+    const left = Math.max(0, box.x0), right = Math.min(width, box.x1);
+    if (left >= right) continue;
+    const top = Math.max(0, box.y0), bottom = Math.min(height, box.y1);
+    for (let y = top; y < bottom; y++) mask.fill(1, y * width + left, y * width + right);
+  }
+  let compared = mask.length;
   let changed = 0;
   const at = (im: RgbImage | undefined, x: number, y: number, c: number): number =>
     im && x < im.width && y < im.height ? im.rgb[(y * im.width + x) * 3 + c] : 255;
   for (let y = 0; y < height; y++) {
     for (let x = 0; x < width; x++) {
+      const index = y * width + x;
+      if (mask[index]) {
+        mask[index] = 0;
+        compared--;
+        continue;
+      }
       for (let c = 0; c < 3; c++) {
         if (Math.abs(at(a, x, y, c) - at(b, x, y, c)) > tolerance) {
-          mask[y * width + x] = 1;
+          mask[index] = 1;
           changed++;
           break;
         }
       }
     }
   }
-  return { width, height, mask, changed };
+  return { width, height, mask, changed, compared };
 }
 
 /** Box each group of changed pixels, ordered top to bottom then left to right.

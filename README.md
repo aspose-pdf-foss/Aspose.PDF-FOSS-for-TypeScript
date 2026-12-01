@@ -2514,6 +2514,28 @@ with unchanged text is no change. `CompareRendering` covers that: it renders bot
 reports which pixels changed, as page-space regions and an optional difference image (the
 second document faded, changes in red) — where something changed, though not what.
 
+After a cover page is inserted, compare corresponding pages explicitly. This example
+skips the new cover, ignores a repeating header, and allows up to 0.1% of the
+unmasked pixels to change on each pair.
+
+```ts
+const proof = before.CompareRendering(after, {
+  pagePairs: [{ oldPage: 1, newPage: 2 }, { oldPage: 2, newPage: 3 }],
+  ignoreRegions: [[0, 740, 612, 792]],
+  allowedRatio: 0.001,
+  image: true,
+});
+const failedPairs = proof.pages.filter(pair => !pair.withinAllowance);
+```
+
+Page numbers are 1-based. The same exclusion rectangles apply to every pair, in
+the second page's PDF coordinates (the first page's for a trailing deletion).
+Pixels are excluded when their centers satisfy `x0 <= x < x1` and `y0 <= y < y1`
+in PDF coordinates. Overlapping masks count once. A fully masked pair has zero
+compared pixels and a zero ratio. The raw `changedPixels`, `ratio`, regions and red highlights include
+all unmasked changes, even when the pair passes. `proof.withinAllowance` requires
+every pair to pass. `proof.identical` requires zero unmasked differences.
+
 ### Remove page text
 
 ```ts
@@ -4811,7 +4833,7 @@ for work-unit boundaries and mutation/lifetime rules.
 | `Page` | A single PDF page: a live, mutable handle over its real page dict. |
 | `PageFormat` | A page size in points (1/72"). |
 | `PageGraphics` | A buffered builder for drawing vector content onto a page. |
-| `PageRenderingComparison` | One page pair of a `CompareRendering`: `oldPage`/`newPage`, the compared `width`/`height` in pixels, `changedPixels`, `totalPixels`, `ratio`, `regions` in page space, and the PNG `image` when asked for. |
+| `PageRenderingComparison` | One rendering pair with `oldPage`/`newPage`, grid `width`/`height`, `changedPixels`, unmasked `totalPixels`, measured `ratio`, `withinAllowance`, `regions` in page space and the optional PNG `image`. |
 | `PageTextComparison` | One page pair of a `pages`-mode comparison: `oldPage`/`newPage` (undefined where only one document has the page), `changes`, `stats`, `minimal`. |
 | `PathSegment` | Class with 8 properties. |
 | `PdfALevel` | PDF/A conformance target. Use `'1a'` or `'1b'` for part 1, `a`, `b` or `u` after `2` or `3`, and `'4'`, `'4e'` or `'4f'` for part 4. |
@@ -4821,8 +4843,8 @@ for work-unit boundaries and mutation/lifetime rules.
 | `PdfXLevel` | PDF/X conformance target, one of `'1a'`, `'3'`, `'4'` or `'4p'`. |
 | `PubSecRecipient` | Recipient credential for a certificate-encrypted PDF. Accepts a PKCS#12 bundle or a certificate with a local private key or external key transport. |
 | `QrEcc` | QR error-correction level (`L`, `M`, `Q`, or `H`). |
-| `RenderingCompareOptions` | Options for `Document.CompareRendering`: `dpi` (default 72), `tolerance` (per channel, 0..255, default 0), `mergeDistance` (points, default 6), `image`, `annotations`. |
-| `RenderingComparison` | The result of `Document.CompareRendering`: `pages`, totals `changedPixels`/`totalPixels`/`ratio`, and `identical`. |
+| `RenderingCompareOptions` | Ordered `pagePairs` of `{ oldPage, newPage }` (default pairs by position), shared page-space `ignoreRegions`, per-pair `allowedRatio` (0..1, default 0), `dpi` (default 72), `tolerance` (per channel, 0..255, default 0), `mergeDistance` (points, default 6), `image`, `annotations`. |
+| `RenderingComparison` | Selected `pages`, unmasked totals `changedPixels`/`totalPixels`/`ratio`, the configured `allowedRatio`, `withinAllowance` across all pairs, and exact `identical`. |
 | `PageScanInspection` | One inspected page with its 1-based number, rendered pixel dimensions and ink bounds in PDF coordinates. Blank candidates have null bounds. |
 | `ScanInspection` | Page reports, 1-based blank-page candidates and groups of pixel-identical pages in first-occurrence order. |
 | `ScanInspectionOptions` | Render resolution (`dpi`), inclusion of annotation appearances (`annotations`) and near-white ink tolerance (`inkTolerance`). |
@@ -5807,7 +5829,7 @@ method and property grouped by the object it belongs to, each with a one-line de
 | `doc.PreviewScanCleanup(options?)` | Return the ordered `ScanCleanupPage[]` with the box of each output page. |
 | `doc.ApplyScanCleanup(options?)` | Create a new document with the selected removals, crops or clipped grid cells. |
 | `doc.SplitBy(options)` | Return `DocumentSegment[]` in source order using bookmark, text or blank-page boundaries. |
-| `doc.CompareRendering(other, options?)` | Compare how two documents RENDER, page by page → `RenderingComparison`: changed pixels, their ratio, changed regions in page space, and with `{ image: true }` a PNG difference image per page. `dpi`, `tolerance` and `mergeDistance` tune it; sees colour, image and line changes that `CompareText` cannot |
+| `doc.CompareRendering(other, options?)` | Compare rendered page pairs → `RenderingComparison`. Select corresponding pages, mask rectangles and set a per-pair changed-area allowance. Reports changed pixels, ratios, regions in page space and an optional PNG difference image per pair. |
 | `doc.ReplaceText(find, replacement, options?)` | `ReplaceText` across every page, same options; every page is planned before any changes → total count |
 | `doc.RestyleText(find, style, options?)` | Restyle matches on every page; nothing changes unless every page succeeds → count |
 | `page.Redact(rects, opts?)` | Remove text/images under `[x0,y0,x1,y1]` regions, prune orphans, paint markers |

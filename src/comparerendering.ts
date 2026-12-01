@@ -15,11 +15,17 @@
 import type { Document } from './document.js';
 import type { Page } from './page.js';
 import { renderPageRgb } from './raster.js';
-import { diffPixels, changedRegions, diffImage, type RgbImage, type PixelRegion } from './pixeldiff.js';
+import { diffPixels, changedRegions, diffImage, type PixelRegion } from './pixeldiff.js';
 import { encodePng } from './pngencode.js';
 import { apply, invert, type Matrix, type Rect } from './text.js';
 
 export interface RenderingCompareOptions {
+  /** Ordered, 1-based pairs. By default compare all pages by position. */
+  pagePairs?: readonly { oldPage: number; newPage: number }[];
+  /** Rectangles excluded from each pair, in the same page space as its result regions. */
+  ignoreRegions?: readonly Rect[];
+  /** Maximum changed fraction of each pair's unmasked pixels (0..1, inclusive). Default 0. */
+  allowedRatio?: number;
   /** Render resolution in dots per inch. Default 72, one pixel per point. */
   dpi?: number;
   /** How far a channel may differ (0..255) before a pixel counts as changed.
@@ -44,9 +50,12 @@ export interface PageRenderingComparison {
   width: number;
   height: number;
   changedPixels: number;
+  /** Number of unmasked pixels compared. */
   totalPixels: number;
   /** changedPixels / totalPixels. */
   ratio: number;
+  /** True when this pair's ratio is at or below the allowance. */
+  withinAllowance: boolean;
   /** Changed regions in the PAGE space of the second document's page (the
    *  first's, when only it has the page), top to bottom then left to right. */
   regions: Rect[];
@@ -59,7 +68,11 @@ export interface RenderingComparison {
   changedPixels: number;
   totalPixels: number;
   ratio: number;
-  /** True when no pixel changed on any page. */
+  /** The requested per-pair limit, including its default of zero. */
+  allowedRatio: number;
+  /** True when every compared pair is within the allowance. */
+  withinAllowance: boolean;
+  /** True when no unmasked pixel changed on any compared pair. */
   identical: boolean;
 }
 
@@ -74,7 +87,25 @@ export function compareRendering(a: Document, b: Document, opts: RenderingCompar
   if (!Number.isInteger(tolerance) || tolerance < 0 || tolerance > 255) throw new RangeError('CompareRendering: tolerance must be an integer 0..255');
   const merge = opts.mergeDistance ?? 6;
   if (typeof merge !== 'number' || !Number.isFinite(merge) || merge < 0) throw new RangeError('CompareRendering: mergeDistance must be a finite number >= 0');
-  const n = Math.max(a.Pages.length, b.Pages.length);
+  const allowedRatio = opts.allowedRatio ?? 0;
+  if (!Number.isFinite(allowedRatio) || allowedRatio < 0 || allowedRatio > 1) throw new RangeError('CompareRendering: allowedRatio must be a finite number in 0..1');
+  const pairs = opts.pagePairs;
+  if (pairs !== undefined) {
+    if (!Array.isArray(pairs) || !pairs.length) throw new RangeError('CompareRendering: pagePairs must be a non-empty array');
+    for (const pair of pairs) {
+      if (!Number.isInteger(pair?.oldPage) || pair.oldPage < 1 || pair.oldPage > a.Pages.length ||
+          !Number.isInteger(pair.newPage) || pair.newPage < 1 || pair.newPage > b.Pages.length) {
+        throw new RangeError('CompareRendering: pagePairs must identify existing 1-based pages in both documents');
+      }
+    }
+  }
+  const ignored = opts.ignoreRegions ?? [];
+  if (!Array.isArray(ignored)) throw new TypeError('CompareRendering: ignoreRegions must be an array');
+  for (const rect of ignored) {
+    if (!Array.isArray(rect) || rect.length !== 4 || !Array.from(rect).every(Number.isFinite) ||
+        rect[0] > rect[2] || rect[1] > rect[3]) throw new RangeError('CompareRendering: expected a finite, ordered rectangle in ignoreRegions');
+  }
+  const n = pairs?.length ?? Math.max(a.Pages.length, b.Pages.length);
   if (n === 0) throw new RangeError('CompareRendering: neither document has a page');
 
   const scale = dpi / 72;
@@ -84,21 +115,24 @@ export function compareRendering(a: Document, b: Document, opts: RenderingCompar
 
   const pages: PageRenderingComparison[] = [];
   for (let i = 0; i < n; i++) {
-    const pa = a.Pages[i], pb = b.Pages[i];
+    const oldPage = pairs?.[i].oldPage ?? i + 1, newPage = pairs?.[i].newPage ?? i + 1;
+    const pa = a.Pages[oldPage - 1], pb = b.Pages[newPage - 1];
     const ra = render(a, pa), rb = render(b, pb);
-    const d = diffPixels(ra, rb, tolerance);
     const ref = (rb ?? ra)!;
+    const excluded = ignored.map(rect => maskPixelBox(rect, ref.device));
+    const d = diffPixels(ra, rb, tolerance, excluded);
+    const ratio = d.compared === 0 ? 0 : d.changed / d.compared;
     const toPage = invert(ref.device);
     const page: PageRenderingComparison = {
-      oldPage: pa ? i + 1 : undefined,
-      newPage: pb ? i + 1 : undefined,
+      oldPage: pa ? oldPage : undefined,
+      newPage: pb ? newPage : undefined,
       width: d.width, height: d.height,
       changedPixels: d.changed,
-      totalPixels: d.width * d.height,
-      ratio: d.width * d.height === 0 ? 0 : d.changed / (d.width * d.height),
+      totalPixels: d.compared,
+      ratio, withinAllowance: ratio <= allowedRatio,
       regions: changedRegions(d, cell).map((r) => pageRect(r, toPage)),
     };
-    if (opts.image) page.image = encodePng(d.width, d.height, diffImage(rb ?? ra as RgbImage, d), 'rgb');
+    if (opts.image) page.image = encodePng(d.width, d.height, diffImage(ref, d), 'rgb');
     pages.push(page);
   }
   const changedPixels = pages.reduce((s, p) => s + p.changedPixels, 0);
@@ -106,14 +140,30 @@ export function compareRendering(a: Document, b: Document, opts: RenderingCompar
   return {
     pages, changedPixels, totalPixels,
     ratio: totalPixels === 0 ? 0 : changedPixels / totalPixels,
+    allowedRatio, withinAllowance: pages.every(p => p.withinAllowance),
     identical: changedPixels === 0,
   };
 }
 
-/** A pixel box back in page space: the inverse device matrix applied to its
- *  four corners, then their bounds — a quarter turn swaps the axes. */
-export function pageRect(r: PixelRegion, toPage: Matrix): Rect {
-  const pts = [apply(toPage, r.x0, r.y0), apply(toPage, r.x1, r.y0), apply(toPage, r.x0, r.y1), apply(toPage, r.x1, r.y1)];
+/** Keep the PDF interval [low, high) when its device axis runs backwards:
+ *  a pixel center must then be above the low device edge and may equal the high one. */
+function pixelInterval(start: number, end: number): [number, number] {
+  if (start <= end) return [Math.ceil(start - 0.5), Math.ceil(end - 0.5)];
+  return [Math.floor(end - 0.5) + 1, Math.floor(start - 0.5) + 1];
+}
+
+function maskPixelBox(rect: Rect, device: Matrix): PixelRegion {
+  // The page transform only scales, flips and rotates by quarter turns.
+  const [left, bottom] = apply(device, rect[0], rect[1]);
+  const [right, top] = apply(device, rect[2], rect[3]);
+  const [x0, x1] = pixelInterval(left, right);
+  const [y0, y1] = pixelInterval(bottom, top);
+  return { x0, y0, x1, y1 };
+}
+
+/** Bounds of a rectangle after applying a page or device transform. */
+export function pageRect(r: PixelRegion, matrix: Matrix): Rect {
+  const pts = [apply(matrix, r.x0, r.y0), apply(matrix, r.x1, r.y0), apply(matrix, r.x0, r.y1), apply(matrix, r.x1, r.y1)];
   const xs = pts.map((p) => p[0]), ys = pts.map((p) => p[1]);
   return [Math.min(...xs), Math.min(...ys), Math.max(...xs), Math.max(...ys)];
 }

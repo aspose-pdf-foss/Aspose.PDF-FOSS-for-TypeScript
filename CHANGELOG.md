@@ -21,6 +21,11 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ### Added
 
+- **Compare selected page pairs with masked regions.** `CompareRendering`
+  can match pages across an insertion and ignore variable headers. The
+  changed-area allowance applies to each pair's unmasked pixels. Counts,
+  regions and PNG highlights still show body edits within the allowance. (kcap.1)
+
 - **Clean scanned sheets and extract spreads or grid cells.** Preview the
   source-space box for each output page, remove explicitly selected visual
   duplicates, and trim to ink with padding. Grid extraction follows the

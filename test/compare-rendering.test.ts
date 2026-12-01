@@ -9,6 +9,51 @@ const sq = (rgb: string, x: number, y: number, s = 20) => `${rgb} rg ${x} ${y} $
 const close = (a: number[], b: number[]) => a.forEach((v, i) => expect(v).toBeCloseTo(b[i], 6));
 
 describe('Document.CompareRendering', () => {
+  it('compares selected pairs in order and keeps allowed body edits visible', () => {
+    const header = sq('0 0 0', 20, 270), body = sq('0 0 0', 80, 120);
+    const first = sq('0 0 1', 10, 30), second = sq('0 1 0', 180, 90);
+    const a = doc(first, second), b = doc(body, first + header, second + header + body);
+    const options = {
+      pagePairs: [{ oldPage: 2, newPage: 3 }, { oldPage: 1, newPage: 2 }],
+      ignoreRegions: [[-5, 250, 200, 310], [100, 250, 300, 300]],
+      allowedRatio: 400 / 75000, image: true,
+    } satisfies NonNullable<Parameters<Document['CompareRendering']>[1]>;
+    const r = a.CompareRendering(b, options);
+    expect(r.pages).toHaveLength(2);
+    expect(r.pages[0]).toMatchObject({ oldPage: 2, newPage: 3, totalPixels: 75000, changedPixels: 400,
+      regions: [[80, 120, 100, 140]], ratio: 400 / 75000, withinAllowance: true });
+    expect(r.pages[1]).toMatchObject({ oldPage: 1, newPage: 2, totalPixels: 75000, changedPixels: 0,
+      regions: [], ratio: 0, withinAllowance: true });
+    const png = decodePng(r.pages[0].image!);
+    expect(png.at(30, 20)).toEqual([191, 191, 191, 255]);
+    expect(png.at(90, 170)).toEqual([255, 0, 0, 255]);
+    expect(r).toMatchObject({ identical: false, withinAllowance: true, ratio: 400 / 150000, allowedRatio: 400 / 75000 });
+    const stricter = a.CompareRendering(b, { ...options, allowedRatio: 0.004 });
+    expect(stricter.pages.map(p => p.withinAllowance)).toEqual([false, true]);
+    expect(stricter.withinAllowance).toBe(false);
+  });
+
+  it('maps exclusions through the reference CropBox, rotation and render resolution', () => {
+    const a = doc(''), b = doc(sq('0 0 0', 50, 50));
+    b.Pages[0].Rotate = 90;
+    b.Pages[0].Dict.set('CropBox', [10, 20, 290, 280]);
+    const r = a.CompareRendering(b, { dpi: 144, ignoreRegions: [[50, 50, 70, 70]] });
+    expect(r).toMatchObject({ identical: true, changedPixels: 0, totalPixels: 360000 - 1600 });
+  });
+
+  it('reports zero area when exclusions cover a one-sided page', () => {
+    const r = doc(sq('0 0 0', 5, 5)).CompareRendering(doc(), { ignoreRegions: [[0, 0, 300, 300]] });
+    expect(r).toMatchObject({ totalPixels: 0, changedPixels: 0, ratio: 0, identical: true, withinAllowance: true });
+    expect(r.pages[0]).toMatchObject({ totalPixels: 0, ratio: 0, regions: [] });
+  });
+
+  it.each([0, 90, 180, 270])('keeps the lower PDF mask edges inclusive at %i degrees', rotate => {
+    const a = doc(''), b = doc(sq('0 0 0', 10, 10, 1) + sq('0 0 0', 11, 11, 1));
+    a.Pages[0].Rotate = b.Pages[0].Rotate = rotate;
+    const r = a.CompareRendering(b, { ignoreRegions: [[10.5, 10.5, 11.5, 11.5]] });
+    expect(r.pages[0]).toMatchObject({ totalPixels: 89999, changedPixels: 1, regions: [[11, 11, 12, 12]] });
+  });
+
   it('reports identical pages as identical', () => {
     const r = doc(sq('0 0 1', 50, 50)).CompareRendering(doc(sq('0 0 1', 50, 50)));
     expect(r.identical).toBe(true);
@@ -140,6 +185,10 @@ describe('Document.CompareRendering', () => {
       [{ dpi: 0 }, RangeError], [{ dpi: Number.NaN }, RangeError],
       [{ tolerance: -1 }, RangeError], [{ tolerance: 256 }, RangeError], [{ tolerance: 1.5 }, RangeError],
       [{ mergeDistance: -1 }, RangeError], [{ mergeDistance: Number.POSITIVE_INFINITY }, RangeError],
+      [{ allowedRatio: -0.01 }, RangeError], [{ allowedRatio: 1.01 }, RangeError], [{ allowedRatio: NaN }, RangeError],
+      [{ pagePairs: [] }, RangeError], [{ pagePairs: [{ oldPage: 2, newPage: 1 }] }, RangeError],
+      [{ pagePairs: [{ oldPage: 1, newPage: 0.5 }] }, RangeError],
+      [{ ignoreRegions: [[0, 0, NaN, 1]] }, RangeError], [{ ignoreRegions: [[3, 0, 2, 1]] }, RangeError],
     ] as [object, ErrorConstructor][])('%j', (o, E) => {
       expect(() => doc('').CompareRendering(doc(''), o as never)).toThrow(E);
     });

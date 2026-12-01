@@ -43,6 +43,16 @@ describe('diffPixels', () => {
     expect(diffPixels(undefined, img(2, 2, [[0, 0, RED]]), 0).changed).toBe(1);
     expect(diffPixels(img(2, 2), undefined, 0).changed).toBe(0);
   });
+
+  it('clips excluded pixel boxes without masking another row', () => {
+    const d = diffPixels(undefined, img(4, 2, block(0, 0, 4, 2)), 0, [
+      { x0: 1, y0: -2, x1: 3, y1: 1 },
+      { x0: 8, y0: 0, x1: 9, y1: 2 },
+    ]);
+    expect(d.compared).toBe(6);
+    expect(d.changed).toBe(6);
+    expect(Array.from(d.mask)).toEqual([1, 0, 0, 1, 1, 1, 1, 1]);
+  });
 });
 
 describe('changedRegions', () => {
