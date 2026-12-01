@@ -856,6 +856,11 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ### Fixed
 
+- **Keep staggered two-column prose as text.** Borderless table detection
+  now requires text from two columns in at least one baseline group. This keeps
+  columns with alternating baselines out of `GetTables()` and preserves their
+  text in `ExportReadingOrder()`. (z259)
+
 - **Monochrome scans render and report ink bounds.** Page rendering previously
   skipped packed 1-bit DeviceGray images, and `InspectScans` refused pages
   containing them. Both now honor row padding and the image’s `/Decode`

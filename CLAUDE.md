@@ -8208,8 +8208,10 @@ Source (`src/`):
   header 93.5pt against the real 73.4pt — wide enough to close the column gap
   and stop detection entirely.
   **Invariant:** `PROSE_FILL` is knife-edge. A 4-row table whose second column
-  holds text in exactly 2 rows passes; one fewer and the whole table is rejected
-  as prose. It is the precision/recall knob for the detector as a whole.
+  holds text in exactly 2 rows meets the fill threshold. Require at least one
+  baseline group with text on both sides of a column cut as well. Staggered
+  prose can meet the fill threshold with disjoint baselines. Glyph centers can
+  share a grid row when baselines differ, so use the baseline groups directly.
   **Invariant:** the geometry detector needs an *interior* rule. A component
   with two horizontal and two vertical rule positions is satisfied by a bare
   rectangle outline, so `buildTables` requires `rowCount > 1 || colCount > 1` —

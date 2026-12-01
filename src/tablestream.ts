@@ -14,8 +14,8 @@ import { buildCells, cellText, centroid, contains, rowBbox } from './tablegrid.j
  *  fraction of its rows.
  *
  *  **Note, measured:** this is knife-edge. A 4-row table whose second column
- *  holds text in exactly 2 rows passes; one fewer and the whole table is
- *  rejected as prose. It is the precision/recall knob for the whole detector. */
+ *  holds text in exactly 2 rows meets this threshold. One fewer and the whole
+ *  table is rejected as prose. */
 const PROSE_FILL = 0.5;
 
 const COL_GAP = 6;
@@ -165,6 +165,19 @@ export function detectWhitespaceTable(frags: TextFragment[]): Table | undefined 
   const C = xcuts.length - 1;
   if (C < 2) return undefined;   // need >=2 columns
 
+  // Require a baseline group spanning a column gap. Glyph centers from separate
+  // baselines can land in the same grid row when their font sizes differ.
+  if (!lines.some(line => {
+    if (line.length < 2) return false;
+    let left = Infinity, right = -Infinity;
+    for (const fragment of line) {
+      const [x] = centroid(fragment.quad);
+      left = Math.min(left, x);
+      right = Math.max(right, x);
+    }
+    return xcuts.some(cut => left < cut && cut < right);
+  })) return undefined;
+
   // Row boundaries: midpoints between adjacent baselines, padded top/bottom.
   const tops = lines.map((ln) => Math.max(...ln.map((f) => f.quad[3])));
   const bottoms = lines.map((ln) => Math.min(...ln.map((f) => f.quad[1])));
@@ -173,7 +186,7 @@ export function detectWhitespaceTable(frags: TextFragment[]): Table | undefined 
   ycuts.push(Math.min(...bottoms) - 2);
   const R = ycuts.length - 1;
 
-  // Guard against ordinary prose: every column must carry text in most rows.
+  // Guard against ordinary prose: every column must meet the fill threshold.
   const cells0 = buildCells(xcuts, ycuts, mat(R, C - 1, true), mat(C, R - 1, true));
   const colFill = new Array(C).fill(0);
   for (const c of cells0) {

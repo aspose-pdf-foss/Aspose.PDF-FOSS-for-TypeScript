@@ -146,6 +146,23 @@ describe('Document.ExportReadingOrder', () => {
     expect(blocks[1]).toMatchObject({ text: 'Comment beside the table.' });
   });
 
+  it('keeps staggered two-column prose out of inferred tables', () => {
+    const doc = Document.New(PageFormat.custom(300, 300));
+    const page = doc.Pages[0];
+    page.AddText('Left one', 20, 250, { fontSize: 10 });
+    page.AddText('Left two', 20, 218, { fontSize: 10 });
+    page.AddText('Right one', 235, 242, { fontSize: 10 });
+    page.AddText('Right two', 235, 208, { fontSize: 10 });
+
+    const reopened = Document.Open(doc.Save());
+    const { blocks } = reopened.ExportReadingOrder();
+    const paragraphs = blocks.filter(block => block.kind === 'paragraph');
+    expect.soft(reopened.Pages[0].GetTables()).toEqual([]);
+    expect.soft(blocks).toEqual(paragraphs);
+    expect(paragraphs.map(block => block.text).join(' ').split(/\s+/).sort())
+      .toEqual('Left one Left two Right one Right two'.split(' ').sort());
+  });
+
   it('places inferred figures and tables between text blocks and deduplicates asset bytes', () => {
     const content = [
       'BT /F1 11 Tf 20 30 Td (Final paragraph below the table.) Tj ET',

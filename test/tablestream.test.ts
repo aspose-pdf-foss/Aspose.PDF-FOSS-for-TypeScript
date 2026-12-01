@@ -89,6 +89,25 @@ describe('detectWhitespaceTable', () => {
     ];
     expect(detectWhitespaceTable(frags)).toBeUndefined();
   });
+
+  it('keeps a sparse table when a shared row aligns its columns', () => {
+    const frags = [
+      ...row(260, 'Name', 'Note'),
+      f('Bolt', 20, 245), f('spare', 120, 230), f('Screw', 20, 215),
+    ];
+    const table = detectWhitespaceTable(frags);
+    expect(table?.rows.map(r => r.cells.map(cell => cell.text))).toEqual([
+      ['Name', 'Note'], ['Bolt', ''], ['', 'spare'], ['Screw', ''],
+    ]);
+  });
+
+  it('keeps disjoint baselines separate when taller glyph boxes overlap their neighbors', () => {
+    const frags = [
+      w('Left', 20, 32, 250, 6), w('one', 34, 49, 250, 6), w('Left two', 20, 49, 218, 6),
+      w('Right one', 235, 278, 241, 16), w('Right two', 235, 278, 209, 16),
+    ];
+    expect(detectWhitespaceTable(frags)).toBeUndefined();
+  });
 });
 
 describe('segmentBlocks', () => {
