@@ -16,8 +16,15 @@ export interface ZipEntry {
 const DOS_DATE = 0x0021;
 const DOS_TIME = 0x0000;
 
-const MAX_ENTRIES = 0xffff;
-const MAX_BYTES = 0xffffffff;
+/** Classical ZIP limits and sizes used to budget stored archives before assembly. @internal */
+export const MAX_ZIP_ENTRIES = 0xffff;
+export const MAX_ZIP_BYTES = 0xfffffffe;
+export const ZIP_END_RECORD_BYTES = 22;
+
+export function storedZipEntryBytes(path: string, payloadBytes: number): number {
+  // 30-byte local header, 46-byte central header, and the path in both.
+  return 76 + 2 * Buffer.byteLength(path, 'utf8') + payloadBytes;
+}
 
 function u16(n: number): number[] { return [n & 0xff, (n >>> 8) & 0xff]; }
 function u32(n: number): number[] {
@@ -38,8 +45,8 @@ function u32(n: number): number[] {
  *  wrap and the archive is silently corrupt; ZIP64 is the feature that would
  *  lift the bound and is deliberately absent. */
 export function writeZip(entries: ZipEntry[]): Uint8Array {
-  if (entries.length > MAX_ENTRIES)
-    throw new RangeError(`a zip holds at most ${MAX_ENTRIES} entries without ZIP64`);
+  if (entries.length > MAX_ZIP_ENTRIES)
+    throw new RangeError(`a zip holds at most ${MAX_ZIP_ENTRIES} entries without ZIP64`);
 
   const seen = new Set<string>();
   for (const e of entries) {
@@ -73,7 +80,7 @@ export function writeZip(entries: ZipEntry[]): Uint8Array {
     // archive of ASCII paths — every DOCX and EPUB we write — byte-identical.
     const flags = /[^\x00-\x7f]/.test(e.path) ? 0x0800 : 0;
 
-    if (e.bytes.length > MAX_BYTES || raw.length > MAX_BYTES)
+    if (e.bytes.length > MAX_ZIP_BYTES || raw.length > MAX_ZIP_BYTES)
       throw new RangeError(`zip entry ${e.path} exceeds 4 GB; ZIP64 is not supported`);
 
     // Shared by the local header and the central directory entry, so the two
@@ -87,7 +94,7 @@ export function writeZip(entries: ZipEntry[]): Uint8Array {
       ...u16(name.length), ...u16(0),          // name length, extra length
     ];
     // The OFFSET is a 32-bit field too: an archive past 4 GB wraps it silently.
-    if (offset > MAX_BYTES)
+    if (offset > MAX_ZIP_BYTES)
       throw new RangeError(`zip entry ${e.path} starts past 4 GB; ZIP64 is not supported`);
     const head = Uint8Array.from([...u32(0x04034b50), ...header, ...name]);
     local.push(head, raw);
@@ -107,6 +114,8 @@ export function writeZip(entries: ZipEntry[]): Uint8Array {
   }
 
   const cdOffset = offset;
+  if (cdOffset + centralLength + ZIP_END_RECORD_BYTES > MAX_ZIP_BYTES)
+    throw new RangeError('a ZIP archive cannot exceed 4 GB without ZIP64');
   const eocd = Uint8Array.from([
     ...u32(0x06054b50),
     ...u16(0), ...u16(0),                      // this disk, cd start disk

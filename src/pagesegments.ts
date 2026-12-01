@@ -80,9 +80,12 @@ function segmentRanges(doc: Document, options: SplitByOptions): Range[] {
   return ranges;
 }
 
+/** Discover boundaries without constructing any of the editable output documents. @internal */
+export function splitPageGroups(doc: Document, options: SplitByOptions): number[][] {
+  return segmentRanges(doc, options).map(({ first, last }) =>
+    Array.from({ length: last - first + 1 }, (_, i) => first + i));
+}
+
 export function splitBy(doc: Document, options: SplitByOptions): DocumentSegment[] {
-  return segmentRanges(doc, options).map(({ first, last }) => {
-    const sourcePages = Array.from({ length: last - first + 1 }, (_, i) => first + i);
-    return { sourcePages, document: doc.ExtractPages(sourcePages) };
-  });
+  return splitPageGroups(doc, options).map(sourcePages => ({ sourcePages, document: doc.ExtractPages(sourcePages) }));
 }

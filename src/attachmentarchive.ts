@@ -7,7 +7,7 @@ import { decodePdfByteString, encodePdfByteString } from './metadata.js';
 import { flatNameNode, nameTreeEntries } from './nametree.js';
 import { serializeValue } from './serialize.js';
 import { isArray, isDict, isStream, type PdfDict, type PdfObject, type PdfRef, type PdfString } from './types.js';
-import { writeZip, type ZipEntry } from './zip.js';
+import { storedZipEntryBytes, writeZip, ZIP_END_RECORD_BYTES, type ZipEntry } from './zip.js';
 import { openZip } from './zipread.js';
 
 /** One embedded file specification in a version 1 archive manifest. */
@@ -122,9 +122,8 @@ export function writeAttachmentArchive(doc: Document): Uint8Array {
   }
   manifest.associated = Array.from(af, fs => paths.get(fs)!);
   parts.unshift(entry(manifestPath, new TextEncoder().encode(JSON.stringify(manifest))));
-  // The paths are ASCII. Stored ZIP entries have 30 local and 46 central header bytes,
-  // two copies of the path, and one 22-byte end record for the whole archive.
-  limits.enforce('maxFileBytes', parts.reduce((size, part) => size + 76 + 2 * part.path.length + part.bytes.length, 22),
+  limits.enforce('maxFileBytes', parts.reduce((size, part) => size + storedZipEntryBytes(part.path, part.bytes.length),
+    ZIP_END_RECORD_BYTES),
     'attachment archive');
   return writeZip(parts);
 }
@@ -149,8 +148,7 @@ function isArchiveFile(file: unknown): file is AttachmentArchiveFile {
 
 function readArchive(bytes: Uint8Array, limits: LoadLimits) {
   limits.enforce('maxFileBytes', bytes.length, 'attachment archive');
-  // ZIP stored reads copy via Uint8Array.slice, including when a caller passes a Buffer.
-  const zip = openZip(new Uint8Array(bytes.buffer, bytes.byteOffset, bytes.byteLength), limits);
+  const zip = openZip(bytes, limits);
   if (!zip.has(manifestPath)) invalid('missing manifest.json');
   const json = zip.read(manifestPath);
   let manifest: unknown;

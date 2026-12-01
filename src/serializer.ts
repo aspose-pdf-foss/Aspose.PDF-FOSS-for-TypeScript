@@ -153,6 +153,7 @@ export function serializeDocumentAsync(objects: Map<number, PdfObject>, trailer:
 export function* serializeDocumentSteps(
   objects: Map<number, PdfObject>, trailer: PdfDict, options: SerializeOptions,
   preserved: Encryptor | undefined, context: OperationContext, preferredVersion = headerVersion(objects, trailer),
+  checkClassicBytes?: (length: number) => void,
 ): OperationSteps<Uint8Array> {
   if (options.streamFilter && options.linearized)
     throw new UnsupportedFeatureError('streamFilter is not supported with linearized output');
@@ -183,7 +184,8 @@ export function* serializeDocumentSteps(
   if (options.streamFilter) yield* applyStreamFilterSteps(plan.objs, options.streamFilter, context);
   if (options.streamFilter === 'BrotliDecode') declareBrotli(plan, ver);
   if (!chosen) {
-    return options.compressed ? yield* serializeCompressedSteps(plan, trailer, ver, context) : yield* serializeClassicSteps(plan, trailer, ver, context);
+    return options.compressed ? yield* serializeCompressedSteps(plan, trailer, ver, context)
+      : yield* serializeClassicSteps(plan, trailer, ver, context, checkClassicBytes);
   }
   return options.compressed
     ? yield* serializeCompressedEncryptedSteps(plan, trailer, chosen, id0, id1, ver, context)
@@ -390,11 +392,17 @@ function concat(chunks: Uint8Array[]): Uint8Array {
 }
 
 /** @internal Shared resumable algorithm; delegate within the parent context. */
-export function* serializeClassicSteps(plan: Plan, trailer: PdfDict, ver: string, context: OperationContext): OperationSteps<Uint8Array> {
+export function* serializeClassicSteps(
+  plan: Plan, trailer: PdfDict, ver: string, context: OperationContext, checkBytes?: (length: number) => void,
+): OperationSteps<Uint8Array> {
   const { rootRef, oldToNew, objs } = plan;
   const chunks: Uint8Array[] = [];
   let length = 0;
-  const push = (b: Uint8Array): void => { chunks.push(b); length += b.length; };
+  const push = (b: Uint8Array): void => {
+    length += b.length;
+    checkBytes?.(length);
+    chunks.push(b);
+  };
 
   push(enc(`%PDF-${ver}\n%âãÏÓ\n`));
   const n = objs.length;
@@ -405,7 +413,10 @@ export function* serializeClassicSteps(plan: Plan, trailer: PdfDict, ver: string
     const newNum = i + 1;
     offsets[newNum] = length;
     push(enc(`${newNum} 0 obj\n`));
-    push(serializeObject(objs[i]));
+    const object = objs[i];
+    // Refuse the raw payload before serializing it into a new buffer.
+    if (isStream(object)) checkBytes?.(length + object.raw.length);
+    push(serializeObject(object));
     push(enc('\nendobj\n'));
 
     }
@@ -414,6 +425,7 @@ export function* serializeClassicSteps(plan: Plan, trailer: PdfDict, ver: string
 
   const xrefStart = length;
   let xref = `xref\n0 ${n + 1}\n0000000000 65535 f \n`;
+  checkBytes?.(length + xref.length + n * 20);
   for (let i = 1; i <= n; i++) xref += `${String(offsets[i]).padStart(10, '0')} 00000 n \n`;
   push(enc(xref));
   yield context.progress('xref', 1, 1);

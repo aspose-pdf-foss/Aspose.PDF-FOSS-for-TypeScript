@@ -1,6 +1,7 @@
 import type { Document } from './document.js';
 import { runOperation, runOperationAsync, type OperationContext, type OperationSteps } from './operation.js';
 import type { OperationControlOptions } from './checkpoint.js';
+import type { LoadLimits } from './loadlimits.js';
 import { Page } from './page.js';
 import { enc } from './serialize.js';
 import { name } from './types.js';
@@ -25,7 +26,7 @@ export { decodeImageRgba, type ImageRgba } from './imagergba.js';
 import { UnsupportedFeatureError, rethrowLimit } from './errors.js';
 import { encodeJpeg } from './jpegencode.js';
 import { encodeTiff, type TiffFrame } from './tiffencode.js';
-import { encodeBmp } from './bmpencode.js';
+import { bmpFileSize, encodeBmp } from './bmpencode.js';
 import { encodeGif } from './gifencode.js';
 import { resolvePages } from './pagerange.js';
 import { SfntFont } from './sfnt.js';
@@ -1726,6 +1727,8 @@ export interface BackdropOptions {
   skipGlyphs: boolean;
   /** Widget appearances to leave undrawn (see `InterpretOptions.hideWidgets`). */
   hideWidgets?: ReadonlySet<PdfDict>;
+  /** Bounds used by archive rendering, including for explicit dimensions. @internal */
+  archiveBounds?: { limits: LoadLimits; checkBytes: (length: number) => void };
 }
 
 interface AppearanceOptions {
@@ -1898,7 +1901,7 @@ function resolveFormat(opts: ImageOptions, background: Rgba): ImageFormat {
  *  concatenated, so every frame has to reach one `encodeTiff` call. */
 function renderCanvas(
   doc: Document, page: Page, opts: PixelOptions, o: BackdropOptions & AppearanceOptions,
-  background = resolveBackground(opts.background),
+  background = resolveBackground(opts.background), checkDimensions?: (width: number, height: number) => void,
 ): Canvas {
   const box = opts.box ?? 'crop';
   const { matrix, width: w0, height: h0 } = baseMatrix(page, box);
@@ -1916,8 +1919,12 @@ function renderCanvas(
   // (ibzo.4) Only a canvas whose size the DOCUMENT decided: a width and height
   // the caller states outright are theirs to get wrong, while a page box times a
   // scale is the file declaring an allocation. Checked before the Float32Array.
-  if (opts.width == null || opts.height == null)
+  const archiveLimits = o.archiveBounds?.limits;
+  if (archiveLimits || opts.width == null || opts.height == null)
     doc.loadLimits.enforce('maxCanvasPixels', devW * devH, 'page canvas');
+  if (archiveLimits !== doc.loadLimits)
+    archiveLimits?.enforce('maxCanvasPixels', devW * devH, 'page archive canvas');
+  checkDimensions?.(devW, devH);
   const device = mul(matrix, [sx, 0, 0, sy, 0, 0]);
 
   const canvas = new Canvas(devW, devH, background);
@@ -1958,7 +1965,9 @@ function* renderPageSteps(
   const opts = { ...options };
   const background = resolvedBackground ?? resolveBackground(opts.background);
   const format = resolveFormat(opts, background);
-  const canvas = renderCanvas(doc, page, opts, o, background);
+  const bounds = o.archiveBounds;
+  const canvas = renderCanvas(doc, page, opts, o, background,
+    bounds && format === 'bmp' ? (width, height) => bounds.checkBytes(bmpFileSize(width, height)) : undefined);
   yield context.progress('render', 1, 1, page.Number);
   const result = encodeCanvas(canvas, opts, format);
   yield context.progress('encode', 1, 1, page.Number);
@@ -2091,8 +2100,9 @@ export function* renderDocumentToTiffSteps(
 
 /** Render one page to a PNG. */
 export function renderPageToPng(
-  doc: Document, page: Page, opts: ImageOptions = {}): Uint8Array {
-  return renderPage(doc, page, opts, { skipGlyphs: false });
+  doc: Document, page: Page, opts: ImageOptions = {}, archiveBounds?: BackdropOptions['archiveBounds'],
+): Uint8Array {
+  return renderPage(doc, page, opts, { skipGlyphs: false, archiveBounds });
 }
 
 export function renderPageToPngAsync(doc: Document, page: Page, opts: ImageOptions = {}): Promise<Uint8Array> {

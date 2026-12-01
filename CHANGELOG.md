@@ -21,6 +21,11 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ### Added
 
+- **Archive selected pages, segments and renders.** `ExportPageArchive` packs
+  editable page PDFs, split results or raster images into a deterministic ZIP.
+  `ReadPageArchive` checks the versioned manifest, member sizes and hashes.
+  The manifest records source pages in output order, including repeats (2fen.4).
+
 - **Round-trip attachment archives.** `ExportAttachmentArchive` and
   `ImportAttachmentArchive` preserve document-level embedded files, filenames,
   aliases, MIME types, descriptions, PDF dates and catalog associations in a

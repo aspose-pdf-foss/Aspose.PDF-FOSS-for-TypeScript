@@ -2469,6 +2469,41 @@ Blank splits omit separators by default. For source pages `[A, blank, blank, B]`
 
 Each `sourcePages` list uses 1-based physical page numbers from the original PDF. Each output document numbers its own pages from 1 and preserves explicit page labels and interactive content through `ExtractPages`.
 
+### Archive Pages, Segments, and Renders
+
+```ts
+const pages = doc.ExportPageArchive({ pages: [3, 1, 3] });
+const combined = doc.ExportPageArchive({ pages: [3, 1], group: 'selection' });
+const segments = doc.ExportPageArchive({ kind: 'split', split: { by: 'bookmarks' } });
+const renders = doc.ExportPageArchive({ kind: 'render', pages: [3, 1], image: { width: 800 } });
+
+const { manifest, files } = Document.ReadPageArchive(pages);
+const first = Document.Open(files.get(manifest.files[0].path)!);
+```
+
+PDF mode uses `ExtractPages` for each output, including editable form fields,
+layers, labels, Info and local navigation to surviving pages in that file.
+By default it writes one PDF per page. `group: 'selection'` keeps the whole
+selection together. Split mode uses the same boundaries as `SplitBy`. Render
+mode accepts `Page.ToImage` options and defaults to PNG. PDF and render mode
+select all pages by default. An empty selection or a split with no segments
+produces a ZIP containing only its manifest.
+
+Ordinal paths such as `pages/00001.pdf` and `renders/00001.png` preserve order
+even when a page is selected more than once. The UTF-8 `manifest.json` has
+`kind: 'pages'`, `version: 1`, a `mode`, and the ordered `files` array. Each
+file records its `path`, 1-based `sourcePages`, `format`, byte `size`, and
+lowercase `sha256`. `ReadPageArchive` verifies every referenced payload and
+returns the bytes in manifest order.
+
+Export uses the source `LoadLimits` by default. Pass `limits` to bound ZIP
+bytes, entry count, per-member bytes, cumulative member bytes and raster
+canvas pixels. The byte and entry limits include the manifest. Raster export
+also applies the source canvas limit to explicit dimensions. PDF serialization
+and fixed-size BMP output check the remaining byte budget before buffering large
+payloads. For other raster encodings, the exact size is checked after encoding
+each member. Reading uses `LoadLimits.defaults` unless `limits` is supplied.
+
 ### Clean Scans and Extract Grid Cells
 
 ```ts
@@ -4818,7 +4853,7 @@ processed units that were skipped; they are not a global percentage.
 
 The public entry points are organized around `Document` and `Page` (the core object model),
 `Font`/`EmbeddedFont` (text authoring), `Annotation` and `Field` (interactive content), and
-per-capability builders such as `PageGraphics`, `Flow` and `Table` — 599 public types plus 176
+per-capability builders such as `PageGraphics`, `Flow` and `Table` — 604 public types plus 176
 functions, classes and constants, grouped below by capability. Every name `index.ts` exports appears in one
 of these tables.
 
@@ -5064,6 +5099,11 @@ for work-unit boundaries and mutation/lifetime rules.
 | `ExtractPagesOptions` | Interface with 1 property. |
 | `DocumentSegment` | A `SplitBy` result containing the copied `document` and its 1-based `sourcePages`. |
 | `SplitByOptions` | Select bookmark depth, literal or regex text, or blank-page detection with optional separator retention. |
+| `PageArchiveOptions` | Choose editable PDF, split or raster output and set selection and archive limits. |
+| `PageArchiveReadOptions` | ZIP load limits for page archive verification. |
+| `PageArchiveManifest` | Version 1 manifest with ordered page archive entries. |
+| `PageArchiveEntry` | A member's path, format, source pages, size and digest. |
+| `PageArchive` | Verified manifest and member bytes keyed by path in manifest order. |
 | `FieldActions` | A field's additional-actions (/AA), PDF 32000-1 table 197. |
 | `FieldAppearanceOptions` | Options for regenerating field appearances: `{ format: true }` draws each field's `FormattedValue`, the value as its recognised AForm format script displays it. `/V` is never changed. |
 | `FieldInit` | Options common to every field-creation entry point. |
@@ -5944,6 +5984,7 @@ method and property grouped by the object it belongs to, each with a one-line de
 | `doc.PreviewScanCleanup(options?)` | Return the ordered `ScanCleanupPage[]` with the box of each output page. |
 | `doc.ApplyScanCleanup(options?)` | Create a new document with the selected removals, crops or clipped grid cells. |
 | `doc.SplitBy(options)` | Return `DocumentSegment[]` in source order using bookmark, text or blank-page boundaries. |
+| `doc.ExportPageArchive(options?)` / `Document.ReadPageArchive(bytes, options?)` | Write selected page PDFs, split outputs or renders to a deterministic ZIP and read back verified members. |
 | `doc.CompareRendering(other, options?)` | Compare rendered page pairs → `RenderingComparison`. Select corresponding pages, mask rectangles and set a per-pair changed-area allowance. Reports changed pixels, ratios, regions in page space and an optional PNG difference image per pair. |
 | `doc.ReplaceText(find, replacement, options?)` | `ReplaceText` across every page, same options; every page is planned before any changes → total count |
 | `doc.RestyleText(find, style, options?)` | Restyle matches on every page; nothing changes unless every page succeeds → count |

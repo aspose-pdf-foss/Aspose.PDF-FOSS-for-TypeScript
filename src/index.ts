@@ -147,6 +147,9 @@ export type { RenderingCompareOptions, RenderingComparison, PageRenderingCompari
 export type { ScanInspection, ScanInspectionOptions, PageScanInspection } from './scaninspect.js';
 export type { ScanCleanupOptions, ScanCleanupPage } from './scancleanup.js';
 export type { SplitByOptions, DocumentSegment } from './pagesegments.js';
+export type {
+  PageArchive, PageArchiveEntry, PageArchiveManifest, PageArchiveOptions, PageArchiveReadOptions,
+} from './pagearchive.js';
 export type { ComparisonReportOptions, ComparisonHtmlOptions, ComparisonJsonOptions } from './comparereport.js';
 export { searchAnnotations, searchAnnotationText } from './annotsearch.js';
 export type { AnnotationMatch, AnnotationTextMatch, AnnotationTextKey } from './annotsearch.js';

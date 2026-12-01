@@ -30,6 +30,11 @@ import { fileStride } from './bmp.js';
 const FILE_HEADER = 14;
 const DIB_HEADER = 40;      // BITMAPINFOHEADER
 
+/** Size of a 24-bit BMP, including row padding and headers. @internal */
+export function bmpFileSize(width: number, height: number): number {
+  return FILE_HEADER + DIB_HEADER + fileStride(width, 24) * height;
+}
+
 /**
  * Encode interleaved top-down 8-bit RGB as an uncompressed 24-bit BMP.
  *
@@ -46,7 +51,7 @@ export function encodeBmp(width: number, height: number, samples: Uint8Array): U
 
   const stride = fileStride(width, 24);
   const offBits = FILE_HEADER + DIB_HEADER;
-  const out = new Uint8Array(offBits + stride * height);
+  const out = new Uint8Array(bmpFileSize(width, height));
   const dv = new DataView(out.buffer);
 
   // --- BITMAPFILEHEADER ---

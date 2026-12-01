@@ -97,7 +97,12 @@ export class InputDecoder {
    *  held to. A COPY, so the caller cannot mutate the archive through it.
    *  `declared` is checked against the bounds BEFORE the copy is made. */
   stored(input: Uint8Array, declared?: number): Uint8Array {
-    return this.run(input, declared, () => input.slice());
+    return this.run(input, declared ?? input.length, () => {
+      if (declared !== undefined && declared !== input.length)
+        throw new PdfParseError(`${this.what}: has ${input.length} stored bytes and declares ${declared}`);
+      // Buffer.slice() is a view, while Uint8Array's constructor copies either input type.
+      return new Uint8Array(input);
+    });
   }
 
   /** TIFF LZW (early change 1). */

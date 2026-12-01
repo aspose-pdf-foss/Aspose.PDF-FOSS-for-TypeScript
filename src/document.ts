@@ -84,6 +84,7 @@ import { compareRendering, type RenderingCompareOptions, type RenderingCompariso
 import { inspectScans, type ScanInspectionOptions, type ScanInspection } from './scaninspect.js';
 import { applyScanPages, previewScanCleanup, type ScanCleanupOptions, type ScanCleanupPage } from './scancleanup.js';
 import { splitBy, type SplitByOptions, type DocumentSegment } from './pagesegments.js';
+import { readPageArchive, writePageArchive, type PageArchive, type PageArchiveOptions, type PageArchiveReadOptions } from './pagearchive.js';
 import type { ApplyRedactionsOptions, MarkRedactTextOptions } from './redactapply.js';
 import { flattenForm } from './flatten.js';
 import { optimizeDocument, optimizeDocumentAsync, OptimizeOptions, OptimizeReport } from './optimize.js';
@@ -727,6 +728,17 @@ export class Document {
   /** Split at local bookmarks, matching pages, or runs of blank separator sheets. */
   SplitBy(options: SplitByOptions): DocumentSegment[] {
     return splitBy(this, options);
+  }
+
+  /** Write selected editable pages, split segments or rasters to a versioned ZIP. */
+  ExportPageArchive(options: PageArchiveOptions = {}): Uint8Array {
+    return writePageArchive(this, options, (copy, checkBytes) =>
+      runOperation('Save', undefined, context => copy.saveSteps({ incremental: false }, context, checkBytes)));
+  }
+
+  /** Read an archive and verify every manifest member before returning its bytes. */
+  static ReadPageArchive(bytes: Uint8Array, options: PageArchiveReadOptions = {}): PageArchive {
+    return readPageArchive(bytes, options);
   }
 
   /** Split into one new single-page Document per page, in page order. */
@@ -2794,7 +2806,9 @@ export class Document {
     });
   }
 
-  private *saveSteps(options: SaveOptions, context: OperationContext): OperationSteps<Uint8Array> {
+  private *saveSteps(
+    options: SaveOptions, context: OperationContext, checkClassicBytes?: (length: number) => void,
+  ): OperationSteps<Uint8Array> {
     // Incremental goes first so it can REFUSE a document signed in this
     // session, which the verbatim return below would otherwise hide.
     if (this.useIncrementalSave(options)) return yield* this.saveIncrementalSteps(this.preflightIncrementalSave(options), context);
@@ -2824,7 +2838,7 @@ export class Document {
         + 'is derived from. Pass `encrypt` to re-encrypt with stated credentials, '
         + 'or `encrypt: false` to write plaintext.');
     return yield* serializeDocumentSteps(
-      this.objects, this.trailer, options, this.preservedEncryptor, context, this.headerVersion(),
+      this.objects, this.trailer, options, this.preservedEncryptor, context, this.headerVersion(), checkClassicBytes,
     );
   }
 

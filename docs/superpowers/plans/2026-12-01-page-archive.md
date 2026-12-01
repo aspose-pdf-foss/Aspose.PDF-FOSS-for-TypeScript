@@ -1,0 +1,20 @@
+# Page archive implementation plan
+
+`Document.ExportPageArchive` writes a stored ZIP with a version 1 `pages`
+manifest. PDF mode copies one file per selected page or one file for the
+whole selection. Split mode uses `SplitBy` boundaries. Raster mode uses the
+existing `ToImage` encoders. File paths are based on output position, and
+the manifest retains the original 1-based page numbers and SHA-256 digests.
+
+`Document.ReadPageArchive` returns the ordered manifest and verified payloads.
+It checks the schema, entry names, membership, sizes and digests before
+returning any result.
+
+1. Cover source order and repeats, deterministic bytes, editable PDF links
+   and fields after reopen, split boundaries, and encoded raster output.
+2. Share selection and rendering behavior with the current APIs. Charge
+   archive entry, member and ZIP byte limits as output is produced, and bound
+   explicit raster dimensions before creating the canvas.
+3. Verify that reader limits apply to all members and that corrupt or
+   unexpected entries fail. Update the API inventory, README and changelog,
+   and run both quality gates on main before closing `2fen.4`.
