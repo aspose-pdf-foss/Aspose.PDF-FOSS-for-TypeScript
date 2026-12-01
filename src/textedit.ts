@@ -29,7 +29,7 @@ import { UnsupportedFeatureError, rethrowLimit } from './errors.js';
 export interface TextMatch {
   /** The matched substring of the assembled page text. */
   text: string;
-  /** Device-space boxes [x0,y0,x1,y1], one per line the match covers. */
+  /** PDF page-space boxes [x0,y0,x1,y1], one per line the match covers. */
   quads: Rect[];
   /** Glyph events that produced the match, in reading order. */
   hits: GlyphEvent[];
@@ -87,18 +87,30 @@ export function centroidIn(region: Rect, q: Rect): boolean {
 export function searchText(
   doc: Document, page: Page, find: string | RegExp, opts: SearchOptions = {},
 ): TextMatch[] {
-  if (opts.actualText) {
-    const region = opts.region;
-    const { text, refs } = actualTextLayout(doc, page, opts, region && (g => centroidIn(region, g.quad)));
-    if (!text.length) return [];
-    return findRanges(text, find, opts).map(([start, end]) => semanticMatch(text, refs, start, end));
-  }
-  const { text, refs } = pageLayout(doc, page, opts);
-  if (text.length === 0) return [];
-  return findRanges(text, find, opts).map(([start, end]) => buildMatch(text, refs, start, end));
+  const { text, match } = pageSearchLayout(doc, page, opts);
+  if (!text.length) return [];
+  return findRanges(text, find, opts).map(([start, end]) => match(start, end));
 }
 
-function semanticMatch(text: string, refs: (TextSource | undefined)[], start: number, end: number): TextMatch {
+type GlyphBox = (glyph: GlyphEvent) => Rect;
+
+/** Reuse the text and glyph references for every range on the page. @internal */
+export function pageSearchLayout(
+  doc: Document, page: Page, opts: SearchOptions, glyphBox?: GlyphBox,
+): { text: string; match: (start: number, end: number) => TextMatch } {
+  if (opts.actualText) {
+    const region = opts.region;
+    const { text, refs } = actualTextLayout(doc, page, opts,
+      region && (g => centroidIn(region, glyphBox ? glyphBox(g) : g.quad)));
+    return { text, match: (start, end) => semanticMatch(text, refs, start, end, glyphBox) };
+  }
+  const { text, refs } = pageLayout(doc, page, opts, glyphBox);
+  return { text, match: (start, end) => buildMatch(text, refs, start, end, glyphBox) };
+}
+
+function semanticMatch(
+  text: string, refs: (TextSource | undefined)[], start: number, end: number, glyphBox?: GlyphBox,
+): TextMatch {
   const positions: TextSource = [];
   for (const source of new Set(refs.slice(start, end))) {
     if (source) for (const position of source) positions.push(position);
@@ -110,7 +122,8 @@ function semanticMatch(text: string, refs: (TextSource | undefined)[], start: nu
     if (row) row.push(glyph);
     else lines.set(line, [glyph]);
   }
-  return { text: text.slice(start, end), quads: [...lines.values()].map(unionQuad), hits: positions.map(p => p.glyph) };
+  const quads = [...lines.values()].map(line => unionQuad(line, glyphBox));
+  return { text: text.slice(start, end), quads, hits: positions.map(p => p.glyph) };
 }
 
 /** The page's assembled text and, per UTF-16 code unit, the glyph that drew
@@ -119,7 +132,7 @@ function semanticMatch(text: string, refs: (TextSource | undefined)[], start: nu
  *  match is. */
 /** @internal — exported for tests. */
 export function pageLayout(
-  doc: Document, page: Page, opts: SearchOptions,
+  doc: Document, page: Page, opts: SearchOptions, glyphBox?: GlyphBox,
 ): { text: string; refs: (GlyphEvent | undefined)[]; all: GlyphEvent[]; inks: Rect[]; whole: () => { text: string; refs: (GlyphEvent | undefined)[] } } {
   const runs: RefRun<GlyphEvent>[] = [];
   const wholeRuns: RefRun<GlyphEvent>[] = [];   // ignoring region, from the same glyph objects (u3l5.10)
@@ -131,7 +144,7 @@ export function pageLayout(
       all.push(e);
       if (!e.text) return;
       if (region) wholeRuns.push(runFromGlyph(e, e));
-      if (region && !centroidIn(region, e.quad)) return;
+      if (region && !centroidIn(region, glyphBox ? glyphBox(e) : e.quad)) return;
       runs.push(runFromGlyph(e, e));
     },
     image: (e) => inks.push(e.quad),
@@ -179,19 +192,26 @@ function scopeResources(doc: Document, page: Page, path: readonly string[], inhe
  *  `ignoreCase` and `wholeWord`.
  *
  *  **Invariant (u3l5.3):** a match `wholeWord` rejects resumes the search ONE
- *  code unit on, never past its end. In `ba a a` the first `a a` (after `b`)
+ *  character on, never past its end. In `ba a a` the first `a a` (after `b`)
  *  is rejected and the whole-word `a a` begins inside it; skipping the
  *  rejected match's length would miss it. */
 export function findRanges(
   text: string, find: string | RegExp, mo: Pick<SearchOptions, 'ignoreCase' | 'wholeWord'> = {},
+  scalarBoundaries = false,
 ): [number, number][] {
   const ranges: [number, number][] = [];
   let re: RegExp;
   if (typeof find === 'string') {
     if (find.length === 0) return ranges;
     if (!mo.ignoreCase && !mo.wholeWord) {
-      for (let i = text.indexOf(find); i !== -1; i = text.indexOf(find, i + find.length)) {
-        ranges.push([i, i + find.length]);
+      for (let i = text.indexOf(find); i !== -1;) {
+        const end = i + find.length;
+        if (scalarBoundaries && (splitsSurrogate(text, i) || splitsSurrogate(text, end)))
+          i = text.indexOf(find, i + 1);
+        else {
+          ranges.push([i, end]);
+          i = text.indexOf(find, end);
+        }
       }
       return ranges;
     }
@@ -200,19 +220,37 @@ export function findRanges(
   } else {
     let flags = find.flags.includes('g') ? find.flags : find.flags + 'g';
     if (mo.ignoreCase && !flags.includes('i')) flags += 'i';
-    re = new RegExp(find.source, flags);
+    let source = find.source;
+    if (scalarBoundaries && !flags.includes('u') && !flags.includes('v')) {
+      // Check the edges as part of matching so the regex can backtrack to
+      // another alternative at this same position.
+      const edge = /(?!(?<=[\uD800-\uDBFF])[\uDC00-\uDFFF])/.source;
+      source = `${edge}(?:${source})${edge}`;
+    }
+    re = new RegExp(source, flags);
   }
+  const unicode = re.unicode || re.flags.includes('v') || scalarBoundaries;
+  // A Unicode regexp can rewind an index inside a surrogate pair to the
+  // pair's start. Advance over the entire code point when resuming the scan.
+  const advance = (index: number): number =>
+    index + (unicode && (text.codePointAt(index) ?? 0) > 0xffff ? 2 : 1);
   for (let m = re.exec(text); m !== null; m = re.exec(text)) {
     const s = m.index, e = s + m[0].length;
     if (mo.wholeWord && (isWordAt(text, s, -1) || isWordAt(text, e, 1))) {
-      re.lastIndex = s + 1;
+      re.lastIndex = advance(s);
       continue;
     }
     ranges.push([s, e]);
     // Guard against zero-width matches looping forever.
-    if (m[0].length === 0) re.lastIndex++;
+    if (s === e) re.lastIndex = advance(s);
   }
   return ranges;
+}
+
+/** Whether a UTF-16 boundary lies between the halves of a surrogate pair. @internal */
+export function splitsSurrogate(text: string, index: number): boolean {
+  const left = text.charCodeAt(index - 1), right = text.charCodeAt(index);
+  return left >= 0xd800 && left <= 0xdbff && right >= 0xdc00 && right <= 0xdfff;
 }
 
 const WORD = /[\p{L}\p{N}\p{M}_]/u;
@@ -221,8 +259,7 @@ const WORD = /[\p{L}\p{N}\p{M}_]/u;
 function isWordAt(text: string, i: number, dir: -1 | 1): boolean {
   let j = dir < 0 ? i - 1 : i;
   if (j < 0 || j >= text.length) return false;
-  const low = (c: number) => c >= 0xdc00 && c <= 0xdfff, high = (c: number) => c >= 0xd800 && c <= 0xdbff;
-  if (dir < 0 && j > 0 && low(text.charCodeAt(j)) && high(text.charCodeAt(j - 1))) j--;
+  if (dir < 0 && splitsSurrogate(text, j)) j--;
   return WORD.test(String.fromCodePoint(text.codePointAt(j)!));
 }
 
@@ -232,15 +269,17 @@ function isWordAt(text: string, i: number, dir: -1 | 1): boolean {
  *  Exported for `annotsearch.ts`, which uses `text` and `quads` and drops
  *  `hits` — that discard is the single point where a `GlyphEvent` from an
  *  appearance-stream walk stops travelling. */
-export function buildMatch(text: string, refs: (GlyphEvent | undefined)[], start: number, end: number): TextMatch {
+export function buildMatch(
+  text: string, refs: (GlyphEvent | undefined)[], start: number, end: number, glyphBox?: GlyphBox,
+): TextMatch {
   const hits: GlyphEvent[] = [];
   const quads: Rect[] = [];
   let line: GlyphEvent[] = [];
   let last: GlyphEvent | undefined;
-  const flush = () => { if (line.length) { quads.push(unionQuad(line)); line = []; } };
+  const flush = () => { if (line.length) { quads.push(unionQuad(line, glyphBox)); line = []; } };
   for (let i = start; i < end; i++) {
-    if (text[i] === '\n') { flush(); last = undefined; continue; }
     const g = refs[i];
+    if (!g && text[i] === '\n') { flush(); last = undefined; continue; }
     if (!g || g === last) continue;   // inserted space, or another char of the same glyph
     last = g;
     line.push(g);
@@ -250,11 +289,12 @@ export function buildMatch(text: string, refs: (GlyphEvent | undefined)[], start
   return { text: text.slice(start, end), quads, hits };
 }
 
-function unionQuad(glyphs: GlyphEvent[]): Rect {
+function unionQuad(glyphs: GlyphEvent[], glyphBox?: GlyphBox): Rect {
   let x0 = Infinity, y0 = Infinity, x1 = -Infinity, y1 = -Infinity;
   for (const g of glyphs) {
-    x0 = Math.min(x0, g.quad[0]); y0 = Math.min(y0, g.quad[1]);
-    x1 = Math.max(x1, g.quad[2]); y1 = Math.max(y1, g.quad[3]);
+    const box = glyphBox ? glyphBox(g) : g.quad;
+    x0 = Math.min(x0, box[0]); y0 = Math.min(y0, box[1]);
+    x1 = Math.max(x1, box[2]); y1 = Math.max(y1, box[3]);
   }
   return [x0, y0, x1, y1];
 }

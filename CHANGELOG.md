@@ -21,6 +21,11 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ### Added
 
+- **Export word and search records with context.** `ExportTextRecords` and
+  `ExportTextRecordsCsv` include source page numbers, offsets into assembled
+  page text, Unicode context and line bounds. Callers can enumerate words
+  or pass a literal or regular-expression query. (2fen.2)
+
 - **Export mixed content in reading order.** `ExportReadingOrder` returns
   versioned headings, paragraphs, lists, tables and figures with source-page
   bounds and tagged or inferred provenance. Figure alt text and optional

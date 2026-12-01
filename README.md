@@ -2184,6 +2184,32 @@ for (const block of doc.Pages[0].GetStructuredText()) {
 }
 ```
 
+### Export Word and Search Records
+
+```ts
+const words = doc.ExportTextRecords();
+const matches = doc.ExportTextRecords({ find: /revenue/iu, pages: '2-5', contextChars: 24 });
+const csv = doc.ExportTextRecordsCsv({ find: /revenue/iu, pages: '2-5', contextChars: 24 });
+const json = JSON.stringify(matches);
+```
+
+Omit `find` to enumerate Unicode word segments. A string or RegExp returns
+matches in reading order on each selected page. The JSON-ready version 1
+result includes the assembled text of each selected page. Record offsets
+`[start, end)` are UTF-16 indices into that page's text, so
+`text.slice(start, end)` returns the matched word or phrase. Page numbers
+are 1-based physical source numbers. Selection preserves those numbers.
+
+`before` and `after` contain up to `contextChars` Unicode code points each
+(32 by default). Set `actualText: true` to index the PDF's marked-content
+replacements. The `quads` field has one rectangle per contributing line
+in the PDF's original page coordinates, including on rotated pages.
+An optional `region` includes glyphs by the centroids of those page-space bounds.
+Use the `u` or `v` flag when a regex should match complete Unicode code points.
+
+The CSV method writes the same records with CRLF row endings, quoted text
+fields, and `quads` as a JSON array inside one CSV field.
+
 ### Export Content in Reading Order
 
 ```ts
@@ -4763,7 +4789,7 @@ processed units that were skipped; they are not a global percentage.
 
 The public entry points are organized around `Document` and `Page` (the core object model),
 `Font`/`EmbeddedFont` (text authoring), `Annotation` and `Field` (interactive content), and
-per-capability builders such as `PageGraphics`, `Flow` and `Table` — 591 public types plus 176
+per-capability builders such as `PageGraphics`, `Flow` and `Table` — 595 public types plus 176
 functions, classes and constants, grouped below by capability. Every name `index.ts` exports appears in one
 of these tables.
 
@@ -5211,6 +5237,10 @@ for work-unit boundaries and mutation/lifetime rules.
 | `TextFragment` | A positioned text run sharing one font, size, and baseline — the public unit of structured extraction (`Page.GetTextFragments`). |
 | `TextLine` | Extracted text and fragments with line bounds and optional inferred styles. |
 | `TextMatch` | A positioned text match. |
+| `TextRecord` | A word or match with a source page, UTF-16 range, surrounding context and page-space line rectangles. |
+| `TextRecordOptions` | Optional `find`, 1-based `pages`, `contextChars`, and the applicable page search settings. |
+| `TextRecordPage` | A source page number and the assembled text indexed by that page's records. |
+| `TextRecordsExport` | Version 1 JSON-ready result with source `pages` and positioned `records`. |
 | `TextLinkOptions` | Choose automatic detection or a literal phrase and URI or GoTo target. Select an occurrence and an existing-link policy. |
 | `TextLinkMatch` | One matched substring, its page, target, bounds, decision and any diagnostic reason. |
 | `TextLinkReport` | Per-match details and counts for create, update, alreadyLinked, ambiguous, conflict and skipped decisions. |
@@ -5925,6 +5955,7 @@ method and property grouped by the object it belongs to, each with a one-line de
 | `doc.ToThumbnails(options)` | Render every page to an encoded image in document order (`Uint8Array[]`), or `[]` for an empty document. Required `{ maxSize }` bounds both pixel dimensions; the longest edge equals it, including enlargement, and aspect ratio is preserved subject to rounding with a one-pixel minimum. Crop box and rotation apply; `{ box: 'media' }` selects the media box. Other image options follow `ToImage`, including format (PNG by default), background and annotations. Invalid sizing or zero/non-finite viewports throw `TypeError` before rendering. |
 | `doc.ToContactSheet(options?)` | Render selected pages as one labeled RGB PNG (`Uint8Array`). Preserves page order and repeats. Requires at least one valid page and checks the entire grid against `maxCanvasPixels`. |
 | `doc.ExportReadingOrder(options?)` | Export versioned mixed-content blocks in reading order with locations and optional figure assets → `ReadingOrderExport`. |
+| `doc.ExportTextRecords(options?)` / `doc.ExportTextRecordsCsv(options?)` | Export positioned words or query matches with source page numbers, offsets and surrounding context. Returns `TextRecordsExport` or a CSV string. |
 | `doc.AddImagePages(data, options?)` | Append one page per frame of an image file, sized to each frame. A multi-frame TIFF (a scan or fax) becomes one page per frame; a JPEG/PNG/BMP becomes one page. `{ frames }` selects a 0-based subset (normalized ascending, deduped), `{ dpi }` sizes the pages (default 72 — one pixel per point). A frame that will not decode is reported in `skipped` and costs only its own page; throws only if no frame decoded |
 | `page.Images` | `ImageInfo[]` of embedded images (recurses into Form XObjects) |
 | `image.Width` / `image.Height` / `image.Bits` / `image.ColorSpace` / `image.Filter` | Image properties |

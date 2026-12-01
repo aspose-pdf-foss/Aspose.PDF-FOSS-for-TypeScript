@@ -245,6 +245,7 @@ export type { G4EncodeOptions } from './ccittencode.js';
 export type { TiffExportOptions, ThumbnailOptions } from './raster.js';
 export type { ContactSheetOptions } from './contactsheet.js';
 export type { ReadingOrderOptions, ReadingOrderExport, ReadingOrderBlock, ReadingOrderLocation, ReadingOrderAsset } from './readingorder.js';
+export type { TextRecordOptions, TextRecordPage, TextRecord, TextRecordsExport } from './textrecords.js';
 export { encodeBmp } from './bmpencode.js';
 export { encodeGif } from './gifencode.js';
 export { quantize } from './quantize.js';

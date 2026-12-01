@@ -40,6 +40,7 @@ import {
 } from './raster.js';
 import { renderContactSheet, type ContactSheetOptions } from './contactsheet.js';
 import { exportReadingOrder, type ReadingOrderExport, type ReadingOrderOptions } from './readingorder.js';
+import { exportTextRecords, exportTextRecordsCsv, type TextRecordOptions, type TextRecordsExport } from './textrecords.js';
 import { addImagePages, addImagePagesAsync, type AddImagePagesOptions, type AddImagePagesResult } from './imagepages.js';
 import { addPlainText, addPlainTextAsync, type PlainTextOptions } from './plaintext.js';
 import {
@@ -1818,6 +1819,16 @@ export class Document {
   /** Export versioned mixed-content records and their source locations. */
   ExportReadingOrder(options: ReadingOrderOptions = {}): ReadingOrderExport {
     return exportReadingOrder(this, options);
+  }
+
+  /** Export page text and positioned word or match records as JSON-ready data. */
+  ExportTextRecords(options: TextRecordOptions = {}): TextRecordsExport {
+    return exportTextRecords(this, options);
+  }
+
+  /** Serialize positioned word or match records as CSV. */
+  ExportTextRecordsCsv(options: TextRecordOptions = {}): string {
+    return exportTextRecordsCsv(this, options);
   }
 
   /** Append one page per frame of an image file, sized to each frame.

@@ -6283,8 +6283,10 @@ Source (`src/`):
   ONE owner, `findRanges`, so `Search`, `SearchAnnotations`, `RedactText`,
   `MarkRedactText` and `ReplaceText` cannot disagree about a match. The two
   redaction entries destructure them OUT before forwarding, `region`'s rule.
-  A match `wholeWord` rejects resumes ONE code unit on, never past its end:
-  in `ba a a` the whole-word `a a` starts inside the rejected one.
+  A match `wholeWord` rejects resumes one character after its start. The
+  whole-word `a a` in `ba a a` begins inside the rejected match. Unicode
+  regexes advance by a code point so the engine cannot rewind into a
+  surrogate pair and repeat a rejected or empty match.
   **Note, measured, and the obvious fixture is a false witness:** forwarding
   the keys from `MarkRedactText` stayed GREEN against `Cat concat`, where both
   readings find exactly one `cat`. `Cat CAT concat` gives 2 against 1.
@@ -10900,6 +10902,12 @@ Source (`src/`):
   a two-file vitest run still printed the other file's "passed". The harness
   now refuses to call a run green unless every file loaded. All 17 mutations
   redden, four only after cases were added for them.
+- **textrecords.ts** — exports words or search matches as versioned data or
+  CSV. Offsets index the shared assembled page text in UTF-16. Context length
+  counts code points, and the export's line bounds use the glyph transform
+  in original PDF page coordinates. Legacy regexes backtrack within the
+  export's code-point boundaries. Only layout-inserted line breaks separate
+  physical match rectangles.
 - **readingorder.ts** — projects the neutral document model into versioned
   reading-order records. Tagged geometry uses a memoized marked-content walk
   per page. Inferred geometry is recorded while grouping the text and placing
