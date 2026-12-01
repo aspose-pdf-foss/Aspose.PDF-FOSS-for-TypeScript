@@ -72,6 +72,9 @@ export { PrinterMarkCornerPosition, PrinterMarkSidePosition, ColorsOfCMYK } from
 export type { PrinterMarkKind, PrinterMarksOptions, DocumentPrinterMarksOptions, PageInformationOptions } from './printermarks.js';
 export { Attachment } from './embeddedfile.js';
 export type { AFRelationship, AttachmentOptions } from './embeddedfile.js';
+export type {
+  AttachmentArchiveFile, AttachmentArchiveManifest, AttachmentArchiveImportOptions, AttachmentArchiveImportResult,
+} from './attachmentarchive.js';
 export type { HybridInvoice, HybridInvoiceOptions } from './hybridinvoice.js';
 export type { CollectionSettings, CollectionFieldDef, CollectionFieldType, CollectionView } from './collection.js';
 export type {

@@ -38,6 +38,15 @@ export interface AttachmentOptions {
 
 const pdfStr = (s: string): PdfObject => ({ kind: 'string', bytes: encodePdfText(s) });
 
+interface EmbeddedFileFields {
+  relationship?: string;
+  mimeType?: string;
+  description?: string;
+  creationDate?: string;
+  modDate?: string;
+  compress?: boolean;
+}
+
 /** Build a /Filespec dict over a freshly allocated /EmbeddedFile stream. The
  *  stream is allocated through `alloc` (its /EF /F and /UF share one object);
  *  the returned /Filespec is NOT allocated — the caller decides where it lives
@@ -49,19 +58,33 @@ export function buildFilespec(
 ): PdfDict {
   if (typeof fileName !== 'string' || fileName === '')
     throw new RangeError('attachment name must be a non-empty string');
-  const relationship = opts.relationship === undefined ? undefined : relationshipName(opts.relationship);
-  const compress = opts.compress ?? true;
+  return buildEmbeddedFilespec(bytes, fileName, {
+    relationship: opts.relationship === undefined ? undefined : relationshipName(opts.relationship).name,
+    mimeType: opts.mimeType || undefined,
+    description: opts.description || undefined,
+    creationDate: formatPdfDate(opts.creationDate ?? new Date()),
+    modDate: formatPdfDate(opts.modDate ?? new Date()),
+    compress: opts.compress ?? true,
+  }, alloc);
+}
+
+/** Restore filespec fields as stored, including absent dates and custom PDF names. @internal */
+export function buildEmbeddedFilespec(
+  bytes: Uint8Array, fileName: string, fields: EmbeddedFileFields,
+  alloc: (o: PdfObject) => PdfRef,
+): PdfDict {
+  const { compress, relationship, mimeType, description, creationDate, modDate } = fields;
   const body = compress ? new Uint8Array(deflateSync(Buffer.from(bytes))) : bytes;
 
   const params: PdfDict = new Map<string, PdfObject>();
   params.set('Size', bytes.length);
   params.set('CheckSum', { kind: 'string', bytes: md5(bytes) });
-  params.set('CreationDate', pdfStr(formatPdfDate(opts.creationDate ?? new Date())));
-  params.set('ModDate', pdfStr(formatPdfDate(opts.modDate ?? new Date())));
+  if (creationDate !== undefined) params.set('CreationDate', { kind: 'string', bytes: encodePdfByteString(creationDate) });
+  if (modDate !== undefined) params.set('ModDate', { kind: 'string', bytes: encodePdfByteString(modDate) });
 
   const streamDict: PdfDict = new Map<string, PdfObject>();
   streamDict.set('Type', name('EmbeddedFile'));
-  if (opts.mimeType) streamDict.set('Subtype', name(opts.mimeType));
+  if (mimeType !== undefined) streamDict.set('Subtype', name(mimeType));
   if (compress) streamDict.set('Filter', name('FlateDecode'));
   streamDict.set('Params', params);
   const stream: PdfStream = { kind: 'stream', dict: streamDict, raw: body };
@@ -69,12 +92,32 @@ export function buildFilespec(
 
   const fs: PdfDict = new Map<string, PdfObject>();
   fs.set('Type', name('Filespec'));
-  if (relationship) fs.set('AFRelationship', relationship);
-  fs.set('F', { kind: 'string', bytes: encodePdfByteString(fileName) });
-  fs.set('UF', pdfStr(fileName));
-  if (opts.description) fs.set('Desc', pdfStr(opts.description));
+  if (relationship !== undefined) fs.set('AFRelationship', name(relationship));
+  if (fileName !== '') {
+    fs.set('F', { kind: 'string', bytes: encodePdfByteString(fileName) });
+    fs.set('UF', pdfStr(fileName));
+  }
+  if (description !== undefined) fs.set('Desc', pdfStr(description));
   fs.set('EF', new Map<string, PdfObject>([['F', efRef], ['UF', efRef]]));
   return fs;
+}
+
+function embeddedStream(doc: Document, fs: PdfDict): PdfStream | undefined {
+  const ef = doc.resolve(fs.get('EF'));
+  if (!isDict(ef)) return undefined;
+  const stream = doc.resolve(ef.get('F') ?? ef.get('UF'));
+  return isStream(stream) ? stream : undefined;
+}
+
+function embeddedParams(doc: Document, fs: PdfDict): PdfDict | undefined {
+  const params = doc.resolve(embeddedStream(doc, fs)?.dict.get('Params'));
+  return isDict(params) ? params : undefined;
+}
+
+/** Compare and restore dates without normalizing the PDF date string. @internal */
+export function embeddedDateString(doc: Document, fs: PdfDict, key: 'CreationDate' | 'ModDate'): string | undefined {
+  const value = doc.resolve(embeddedParams(doc, fs)?.get(key));
+  return isString(value) ? decodePdfByteString(value.bytes) : undefined;
 }
 
 /** The filespec's display name, preferring the Unicode /UF over /F. */
@@ -92,9 +135,9 @@ export function readFilespecBytes(doc: Document, fsObj: PdfObject): Uint8Array {
   if (!isDict(fs)) throw new PdfParseError('attachment: /Filespec is not a dictionary');
   const ef = doc.resolve(fs.get('EF'));
   if (!isDict(ef)) throw new PdfParseError('attachment: missing /EF');
-  const stream = doc.resolve(ef.get('F') ?? ef.get('UF'));
-  if (!isStream(stream)) throw new PdfParseError('attachment: /EF /F is not a stream');
-  return stream.dict.get('Filter') === undefined ? stream.raw : inflateStream(stream);
+  const stream = embeddedStream(doc, fs);
+  if (!stream) throw new PdfParseError('attachment: /EF /F is not a stream');
+  return stream.dict.get('Filter') === undefined ? stream.raw : inflateStream(stream, { resolve: value => doc.resolve(value) });
 }
 
 /** Encode a /CI field value: string→PDF string, number→PDF number,
@@ -136,36 +179,23 @@ export class Attachment {
     return isString(d) ? decodePdfText(d.bytes) : undefined;
   }
 
-  private embeddedStream(): PdfStream | undefined {
-    const ef = this.doc.resolve(this.Dict.get('EF'));
-    if (!isDict(ef)) return undefined;
-    const s = this.doc.resolve(ef.get('F') ?? ef.get('UF'));
-    return isStream(s) ? s : undefined;
-  }
-
   get MimeType(): string | undefined {
-    const sub = this.doc.resolve(this.embeddedStream()?.dict.get('Subtype'));
+    const sub = this.doc.resolve(embeddedStream(this.doc, this.Dict)?.dict.get('Subtype'));
     return isName(sub) ? sub.name : undefined;
   }
 
-  private params(): PdfDict | undefined {
-    const s = this.embeddedStream();
-    const p = s ? this.doc.resolve(s.dict.get('Params')) : undefined;
-    return isDict(p) ? p : undefined;
-  }
-
   get Size(): number | undefined {
-    const v = this.doc.resolve(this.params()?.get('Size'));
+    const v = this.doc.resolve(embeddedParams(this.doc, this.Dict)?.get('Size'));
     return typeof v === 'number' ? v : undefined;
   }
 
   get CreationDate(): Date | undefined { return this.paramDate('CreationDate'); }
   get ModDate(): Date | undefined { return this.paramDate('ModDate'); }
 
-  private paramDate(key: string): Date | undefined {
-    const v = this.doc.resolve(this.params()?.get(key));
-    if (isString(v)) { const d = parsePdfDate(decodePdfByteString(v.bytes)); if (d instanceof Date) return d; }
-    return undefined;
+  private paramDate(key: 'CreationDate' | 'ModDate'): Date | undefined {
+    const raw = embeddedDateString(this.doc, this.Dict, key);
+    const parsed = raw === undefined ? undefined : parsePdfDate(raw);
+    return parsed instanceof Date ? parsed : undefined;
   }
 
   /** Decode the embedded bytes, inflating FlateDecode if present. */

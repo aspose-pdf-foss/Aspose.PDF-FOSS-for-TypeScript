@@ -136,6 +136,10 @@ import {
   upsertEmbeddedFile, removeEmbeddedFile,
 } from './embeddedfile.js';
 import {
+  checkAttachmentArchiveObject, prepareAttachmentArchive, writeAttachmentArchive,
+  type AttachmentArchiveImportOptions, type AttachmentArchiveImportResult,
+} from './attachmentarchive.js';
+import {
   CollectionSettings, buildCollection, readCollection,
 } from './collection.js';
 import { PageLabel, parsePageLabels, buildPageLabels, copiedPageLabels, resolvePageLabel } from './pagelabels.js';
@@ -2439,6 +2443,41 @@ export class Document {
   /** Embedded files associated through catalog /AF, in array order. */
   GetAssociatedFiles(): Attachment[] {
     return readAssociatedFiles(this);
+  }
+
+  /** Write document-level embedded files and their metadata to a versioned ZIP. */
+  ExportAttachmentArchive(): Uint8Array {
+    return writeAttachmentArchive(this);
+  }
+
+  /** Restore document-level embedded files after validating the archive and destination changes. */
+  ImportAttachmentArchive(bytes: Uint8Array, options: AttachmentArchiveImportOptions = {}): AttachmentArchiveImportResult {
+    if (!(bytes instanceof Uint8Array)) throw new TypeError('attachment archive bytes must be a Uint8Array');
+    let next = this.maxObjNum();
+    const staged = new Map<number, PdfObject>();
+    const allocate = (object: PdfObject): PdfRef => {
+      const num = next + 1;
+      if (!Number.isSafeInteger(num) || num < 1) throw new PdfParseError('Unsafe PDF object numbering');
+      // The new object and object zero's free xref row both count on reopen.
+      this.loadLimits.enforce('maxObjects', this.objects.size + staged.size + 2, 'attachment archive import');
+      const objectRef = ref(num);
+      checkAttachmentArchiveObject(object, this.loadLimits, objectRef);
+      next = num;
+      staged.set(num, object);
+      return objectRef;
+    };
+    const { result, catalog, updatedCatalog } = prepareAttachmentArchive(this, bytes, options, allocate);
+    if (!updatedCatalog) return result;
+    const root = this.trailer.get('Root');
+    checkAttachmentArchiveObject(updatedCatalog, this.loadLimits, isRef(root) ? root : undefined);
+    for (const [num, object] of staged) this.install(num, object);
+    for (const key of ['Names', 'AF']) {
+      const value = updatedCatalog.get(key);
+      if (value === undefined) catalog.delete(key);
+      else catalog.set(key, value);
+    }
+    this.markModified();
+    return result;
   }
 
   /** Read a Factur-X or ZUGFeRD envelope, or undefined when none is identified. */

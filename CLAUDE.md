@@ -11958,6 +11958,10 @@ Source (`src/`):
 - **embeddedfile.ts**, **collection.ts** — embedded-file attachments
   (`Attachment`) and the `/Collection` portfolio layer. **pagelabels.ts** —
   `/PageLabels` ranges; named destinations live in **outline.ts**.
+- **attachmentarchive.ts** — versioned ZIP round trip for document-level
+  embedded files. Payload paths identify shared filespecs across name-tree
+  keys and catalog `/AF`. Import validates metadata, hashes and limits before
+  it stages the detached objects and catalog changes for `Document` to publish.
 - **docaction.ts**, **nametree.ts** — catalog-level actions and the `/Root
   /Names` vocabulary. `docaction.ts` is `/OpenAction` and the `/Names
   /JavaScript` tree: what the DOCUMENT does, as against what activating an

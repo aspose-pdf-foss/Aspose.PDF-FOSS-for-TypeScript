@@ -3734,6 +3734,35 @@ The same file specification can be shared by an annotation, the name tree
 and the catalog. Read the filename through `attachment.Name`. Read the association through `attachment.Relationship` or assign
 a predefined relationship, such as `'Source'` or `'Alternative'`.
 
+Use an attachment archive to copy embedded files between PDFs.
+
+```ts
+const archive = source.ExportAttachmentArchive();
+const { imported, skipped, replaced } = destination.ImportAttachmentArchive(archive, {
+  onConflict: 'skip',
+});
+```
+
+The ZIP contains a UTF-8 `manifest.json` with `kind: 'attachments'` and `version: 1`.
+Each `files` entry records its display `name`, name-tree `keys`, payload `path`,
+byte `size`, and lowercase `sha256`. Optional `mimeType`, `description`,
+`creationDate`, `modDate`, and `relationship` preserve the filespec metadata,
+including the original PDF date strings. An empty `name` preserves the filename
+fallback to each name-tree key. The `associated` array lists payload
+paths in catalog `/AF` order. Files can be listed by name, associated in the
+catalog, or both. The archive covers the document's `/Names /EmbeddedFiles` and
+catalog `/AF` registrations.
+
+Import validates all entries and applies `limits` from the options or the
+destination's `LoadLimits`. A matching name-tree key or display name is a
+collision. The default `error` policy aborts the import. `skip` omits each
+conflicting filespec. `replace` removes the conflicting destination filespec's
+name-tree and catalog registrations before importing the archive's version.
+The counts are per filespec, so aliases count as one file. An invalid archive,
+rejected collision, or limit failure leaves the destination unchanged.
+Restored payloads are stored uncompressed in the PDF and must fit the
+destination's PDF object limits.
+
 PDF/A-3 conversion links embedded files that lack an association, promotes
 direct file specifications to shared references, and fills missing relationship
 and MIME entries with `Unspecified` and `application/octet-stream`. It derives a
@@ -4789,7 +4818,7 @@ processed units that were skipped; they are not a global percentage.
 
 The public entry points are organized around `Document` and `Page` (the core object model),
 `Font`/`EmbeddedFont` (text authoring), `Annotation` and `Field` (interactive content), and
-per-capability builders such as `PageGraphics`, `Flow` and `Table` — 595 public types plus 176
+per-capability builders such as `PageGraphics`, `Flow` and `Table` — 599 public types plus 176
 functions, classes and constants, grouped below by capability. Every name `index.ts` exports appears in one
 of these tables.
 
@@ -5405,6 +5434,10 @@ for work-unit boundaries and mutation/lifetime rules.
 | `HybridInvoice` | Embedded invoice filename, profile, guideline ID, and original CII XML bytes. |
 | `HybridInvoiceOptions` | Optional `relationship` for the invoice XML, one of `'Data'`, `'Alternative'` or `'Source'`. The default follows the invoice profile. |
 | `AttachmentOptions` | Options shared by document-level attachments and FileAttachment annotations. |
+| `AttachmentArchiveFile` | Manifest metadata, aliases, and payload information for one embedded file. |
+| `AttachmentArchiveManifest` | Version 1 manifest with embedded files and ordered catalog associations. |
+| `AttachmentArchiveImportOptions` | Collision policy and ZIP load limits for attachment archive import. |
+| `AttachmentArchiveImportResult` | Counts of imported, skipped, and replaced file specifications. |
 
 ### Conversion
 
@@ -5744,6 +5777,7 @@ method and property grouped by the object it belongs to, each with a one-line de
 | `doc.PageMode` / `doc.PageLayout` | The catalog `/PageMode` and `/PageLayout` (32000-1 Table 28): which viewer panel is open, and how pages are arranged. Report only what the document states; assign `null` to remove |
 | `doc.GetAttachments()` / `doc.AddAttachment(name, bytes, opts?)` / `doc.RemoveAttachment(name)` | Read / upsert / delete document-level embedded files (`Attachment[]`, lazy `GetBytes()`) |
 | `doc.GetAssociatedFiles()` | Embedded files in catalog `/AF` order, once per file specification. |
+| `doc.ExportAttachmentArchive()` / `doc.ImportAttachmentArchive(bytes, options?)` | Write a versioned attachment ZIP or import it and return filespec counts. |
 | `doc.ReadHybridInvoice()` | Read a Factur-X or ZUGFeRD envelope as a `HybridInvoice`, or `undefined` when absent. |
 | `doc.BuildHybridInvoice(xml, options?)` | Assemble or replace the embedded invoice and return the saved bytes, PDF/A-3 level and validation report. |
 | `doc.GetCollection()` / `doc.SetCollection(settings)` / `doc.RemoveCollection()` | Read / write / remove the `/Collection` portfolio (schema, view, sort, initial file) |

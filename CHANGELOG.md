@@ -21,6 +21,12 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ### Added
 
+- **Round-trip attachment archives.** `ExportAttachmentArchive` and
+  `ImportAttachmentArchive` preserve document-level embedded files, filenames,
+  aliases, MIME types, descriptions, PDF dates and catalog associations in a
+  versioned ZIP. Import validates all payloads and limits before applying its
+  `error`, `skip`, or `replace` collision policy (2fen.3).
+
 - **Export word and search records with context.** `ExportTextRecords` and
   `ExportTextRecordsCsv` include source page numbers, offsets into assembled
   page text, Unicode context and line bounds. Callers can enumerate words
