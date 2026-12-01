@@ -9633,6 +9633,9 @@ Source (`src/`):
   a lossy re-encode buying no conformance — the issue text asked for it and
   ISO 19005 wins. Note it is still converted when something else in the
   document triggers the pass, since the walk converts the whole document.
+- **contactsheet.ts** — composes selected, labeled previews into one RGB PNG.
+  Thumbnail sizing shares the renderer's rotated CropBox logic. The aggregate
+  canvas limit covers all cells, captions and margins before raster allocation.
 - **svgrender.ts**, **raster.ts**, **pagerender.ts** — rendering (`ToSvg` /
   `ToImage` / `ToPixels`): a shared content-stream interpreter, a pure-TS scanline
   rasterizer, and glyph-outline drawing. Raw pixels use the same straight RGBA

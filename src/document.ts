@@ -38,6 +38,7 @@ import {
   renderDocumentToTiff, renderDocumentToTiffAsync, type TiffExportOptions,
   renderDocumentToThumbnails, renderDocumentToThumbnailsAsync, type ThumbnailOptions,
 } from './raster.js';
+import { renderContactSheet, type ContactSheetOptions } from './contactsheet.js';
 import { addImagePages, addImagePagesAsync, type AddImagePagesOptions, type AddImagePagesResult } from './imagepages.js';
 import { addPlainText, addPlainTextAsync, type PlainTextOptions } from './plaintext.js';
 import {
@@ -1806,6 +1807,11 @@ export class Document {
   /** Yield between page rendering and encoding units, with cancellation. */
   ToThumbnailsAsync(options: ThumbnailOptions): Promise<Uint8Array[]> {
     return renderDocumentToThumbnailsAsync(this, options);
+  }
+
+  /** Render selected pages as one labeled PNG contact sheet. */
+  ToContactSheet(options: ContactSheetOptions = {}): Uint8Array {
+    return renderContactSheet(this, options, Document.New);
   }
 
   /** Append one page per frame of an image file, sized to each frame.

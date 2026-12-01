@@ -21,6 +21,11 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ### Added
 
+- **Render a labeled contact sheet from selected pages.** `ToContactSheet`
+  composes one PNG, preserves selection order and repeats, and captions tiles
+  with their source page labels or numbers. The complete grid is checked against
+  the canvas pixel limit before rendering. (kcap.2)
+
 - **Compare selected page pairs with masked regions.** `CompareRendering`
   can match pages across an insertion and ignore variable headers. The
   changed-area allowance applies to each pair's unmasked pixels. Counts,

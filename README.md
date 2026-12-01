@@ -4527,6 +4527,17 @@ bound; decode and content limits still apply.
 Zero/non-finite viewports and viewports requiring an infinite render scale are
 refused with `TypeError` before any page renders.
 
+```ts
+const sheet = doc.ToContactSheet({ pages: [3, 1, 3], columns: 2, maxSize: 160, margin: 8 });
+```
+
+`ToContactSheet` composes one RGB PNG in the requested 1-based page order and
+preserves repeated selections. Each thumbnail fits its rotated CropBox.
+Captions use the source PDF's page labels and shorten to fit. Empty labels
+and labels outside Helvetica's WinAnsi repertoire use the physical page number.
+Margins surround the sheet and separate its cells. The complete grid, including
+these spaces and captions, counts toward `maxCanvasPixels` before rendering.
+
 </details>
 
 ### Connect an AI Model
@@ -4718,7 +4729,7 @@ processed units that were skipped; they are not a global percentage.
 
 The public entry points are organized around `Document` and `Page` (the core object model),
 `Font`/`EmbeddedFont` (text authoring), `Annotation` and `Field` (interactive content), and
-per-capability builders such as `PageGraphics`, `Flow` and `Table` — 585 public types plus 176
+per-capability builders such as `PageGraphics`, `Flow` and `Table` — 586 public types plus 176
 functions, classes and constants, grouped below by capability. Every name `index.ts` exports appears in one
 of these tables.
 
@@ -4799,6 +4810,7 @@ for work-unit boundaries and mutation/lifetime rules.
 | `ComparisonMarkupOptions` | Select the source or destination copy and set text comparison options. |
 | `ComparisonMarkupResult` | An independently editable marked document and the text comparison used to annotate it. |
 | `ComparisonPdfOptions` | Optional report title, unchanged context length, and font bytes for the PDF writer. |
+| `ContactSheetOptions` | Optional ordered 1-based `pages` (default all), maximum `columns` (3), thumbnail `maxSize` (160 px), `margin` (8 px) and `annotations` (true). |
 | `ContentItem` | A marked-content reference owned by a structure element. |
 | `ConvertCategory` | A category of document changes that a standards conversion can report or preserve. |
 | `Decoration` | `true` uses the font's metrics and the text's own colour; `false` is off. |
@@ -5872,6 +5884,7 @@ method and property grouped by the object it belongs to, each with a one-line de
 | `doc.ToDocx(options?)` / `page.ToDocx(options?)` | Export to a `.docx` (Office Open XML) as `Uint8Array`. `mode: 'flow'` (default) reflows over the same model `ToHtml` and `ToMarkdown` read: `Heading1`–`Heading6`, styled runs, lists (nested, ordered, task), hyperlinks, images and tables. `mode: 'textbox'` keeps each page's own geometry instead — every run of text becomes a page-anchored `w:framePr` frame at its PDF position, with one section per page carrying that page's size, plus `backdrop: 'raster'` for a glyph-less render of the page's graphics behind the frames and `box: 'crop' \| 'media'`. Images travel inside the package either way, so there is no assets variant |
 | `doc.ToTiff(options?)` | Rasterize a page selection into ONE multi-page TIFF (`Uint8Array`) — the interchange format for document archival, fax gateways and scanning pipelines. `{ pages }` is a 1-based list or a `"1-5,8,12-"` range string (default all); the rest are `ToImage`'s options, applied to every frame, plus `{ compression }` (`'deflate'` default, `'none'`, or `'g4'` beside `mode: 'bilevel'` for a multi-page CCITT Group 4 file). `background: 'transparent'` is honoured, TIFF carrying alpha where JPEG cannot |
 | `doc.ToThumbnails(options)` | Render every page to an encoded image in document order (`Uint8Array[]`), or `[]` for an empty document. Required `{ maxSize }` bounds both pixel dimensions; the longest edge equals it, including enlargement, and aspect ratio is preserved subject to rounding with a one-pixel minimum. Crop box and rotation apply; `{ box: 'media' }` selects the media box. Other image options follow `ToImage`, including format (PNG by default), background and annotations. Invalid sizing or zero/non-finite viewports throw `TypeError` before rendering. |
+| `doc.ToContactSheet(options?)` | Render selected pages as one labeled RGB PNG (`Uint8Array`). Preserves page order and repeats. Requires at least one valid page and checks the entire grid against `maxCanvasPixels`. |
 | `doc.AddImagePages(data, options?)` | Append one page per frame of an image file, sized to each frame. A multi-frame TIFF (a scan or fax) becomes one page per frame; a JPEG/PNG/BMP becomes one page. `{ frames }` selects a 0-based subset (normalized ascending, deduped), `{ dpi }` sizes the pages (default 72 — one pixel per point). A frame that will not decode is reported in `skipped` and costs only its own page; throws only if no frame decoded |
 | `page.Images` | `ImageInfo[]` of embedded images (recurses into Form XObjects) |
 | `image.Width` / `image.Height` / `image.Bits` / `image.ColorSpace` / `image.Filter` | Image properties |

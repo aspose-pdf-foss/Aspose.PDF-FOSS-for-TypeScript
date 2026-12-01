@@ -1967,26 +1967,34 @@ function* renderDocumentToThumbnailsSteps(
   if (format === 'tiff' && opts.compression === 'g4' && (opts.mode ?? 'rgb') !== 'bilevel')
     throw new TypeError("ToThumbnails: compression 'g4' requires mode: 'bilevel'");
 
-  const fitted = doc.Pages.map(page => {
-    const { width, height } = baseMatrix(page, opts.box ?? 'crop');
-    if (!Number.isFinite(width) || !Number.isFinite(height) || width <= 0 || height <= 0)
-      throw new TypeError(`ToThumbnails: page ${page.Number} has an invalid viewport`);
-    // Divide before multiplying: finite page dimensions can still overflow
-    // under width * maxSize. The longer edge is exact, the shorter at least 1.
-    const fittedWidth = width >= height ? maxSize : Math.max(1, Math.round((width / height) * maxSize));
-    const fittedHeight = height >= width ? maxSize : Math.max(1, Math.round((height / width) * maxSize));
-    // Subnormal point sizes can require an infinite device scale. The normal
-    // renderer falls back to scale 1 there, which would break our pixel bound.
-    if (!Number.isFinite(fittedWidth / width) || !Number.isFinite(fittedHeight / height))
-      throw new TypeError(`ToThumbnails: page ${page.Number} has an unrenderable viewport`);
-    return { page, width: fittedWidth, height: fittedHeight };
-  });
+  const fitted = doc.Pages.map(page => fitThumbnail(page, maxSize, opts.box ?? 'crop', 'ToThumbnails'));
 
   const images: Uint8Array[] = [];
   for (const { page, width, height } of fitted) {
     images.push(yield* renderPageSteps(doc, page, { ...opts, width, height }, { skipGlyphs: false }, context, background));
   }
   return images;
+}
+
+/** Fit a displayed page to a square pixel bound before allocating a canvas. */
+export function fitThumbnail(page: Page, maxSize: number, box: 'crop' | 'media', operation: string) {
+  const { width, height } = baseMatrix(page, box);
+  if (!Number.isFinite(width) || !Number.isFinite(height) || width <= 0 || height <= 0)
+    throw new TypeError(`${operation}: page ${page.Number} has an invalid viewport`);
+  // Divide before multiplying so a finite point dimension cannot overflow.
+  const fittedWidth = width >= height ? maxSize : Math.max(1, Math.round((width / height) * maxSize));
+  const fittedHeight = height >= width ? maxSize : Math.max(1, Math.round((height / width) * maxSize));
+  // The renderer falls back to scale 1 on an infinite scale, which would break the bound.
+  if (!Number.isFinite(fittedWidth / width) || !Number.isFinite(fittedHeight / height))
+    throw new TypeError(`${operation}: page ${page.Number} has an unrenderable viewport`);
+  return { page, box, width: fittedWidth, height: fittedHeight };
+}
+
+/** Render the already fitted dimensions to opaque RGB without a round trip through PNG. */
+export function renderThumbnailRgb(doc: Document, fitted: ReturnType<typeof fitThumbnail>, annotations: boolean) {
+  const { page, box, width, height } = fitted;
+  const canvas = renderCanvas(doc, page, { box, width, height, annotations }, { skipGlyphs: false });
+  return { width: canvas.w, height: canvas.h, rgb: canvas.toRgb() };
 }
 
 /** Render one page to the frame shape `tiffencode.ts` consumes.

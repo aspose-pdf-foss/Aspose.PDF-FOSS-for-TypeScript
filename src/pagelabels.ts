@@ -85,36 +85,47 @@ function toRoman(n: number): string {
 }
 
 /** Spreadsheet-free alphabetic label: a..z, aa..zz, aaa.. (lowercase). */
-function toAlpha(n: number): string {
+function toAlpha(n: number, maxLength: number): string {
   if (n < 1) return '';
   const letter = String.fromCharCode(0x61 + (n - 1) % 26);
-  const count = Math.floor((n - 1) / 26) + 1;
+  const count = Math.min(maxLength, Math.floor((n - 1) / 26) + 1);
   return letter.repeat(count);
 }
 
 /** Render the numeral portion of a label for a given style and value. */
-function numeral(style: PageLabel['style'], value: number): string {
+function numeral(style: PageLabel['style'], value: number, maxLength: number): string {
   switch (style) {
     case 'decimal': return String(value);
-    case 'roman': return toRoman(value);
-    case 'Roman': return toRoman(value).toUpperCase();
-    case 'alpha': return toAlpha(value);
-    case 'Alpha': return toAlpha(value).toUpperCase();
+    case 'roman': return toRoman(Math.min(value, 1000 * maxLength));
+    case 'Roman': return toRoman(Math.min(value, 1000 * maxLength)).toUpperCase();
+    case 'alpha': return toAlpha(value, maxLength);
+    case 'Alpha': return toAlpha(value, maxLength).toUpperCase();
     default: return ''; // 'none' or unspecified
   }
 }
 
-/** Resolve a 0-based page index to its rendered label given parsed ranges.
- *  With no applicable range, falls back to the decimal page number. */
-export function resolvePageLabel(labels: PageLabel[], pageIndex: number): string {
-  let range: PageLabel | undefined;
-  for (const l of labels) {
-    if (l.startIndex <= pageIndex) range = l;
-    else break; // labels are ascending
+/** Find the last range starting on or before the page in ascending ranges. */
+function pageLabelRange(ranges: PageLabel[], pageIndex: number): PageLabel | undefined {
+  let lo = 0, hi = ranges.length;
+  while (lo < hi) {
+    const mid = Math.floor((lo + hi) / 2);
+    if (ranges[mid].startIndex <= pageIndex) lo = mid + 1;
+    else hi = mid;
   }
-  if (!range) return String(pageIndex + 1);
+  return ranges[lo - 1];
+}
+
+/** Resolve a 0-based page index to its rendered label given parsed ranges.
+ *  With no applicable range, falls back to the decimal page number. A finite
+ *  maxLength also bounds numeral expansion for short visual captions. */
+export function resolvePageLabel(labels: PageLabel[], pageIndex: number, maxLength = Infinity): string {
+  const range = pageLabelRange(labels, pageIndex);
+  if (!range) return String(pageIndex + 1).slice(0, maxLength);
   const offset = pageIndex - range.startIndex;
-  return (range.prefix ?? '') + numeral(range.style, (range.start ?? 1) + offset);
+  const prefix = (range.prefix ?? '').slice(0, maxLength);
+  const remaining = maxLength - prefix.length;
+  if (remaining === 0) return prefix;
+  return prefix + numeral(range.style, (range.start ?? 1) + offset, remaining).slice(0, remaining);
 }
 
 /** Produce ranges in the final page order, looking up arbitrary source indices
@@ -125,13 +136,7 @@ export function copiedPageLabels(count: number,
   let explicit = false;
   for (let i = 0; i < count; i++) {
     const [ranges, index] = sourceAt(i);
-    let lo = 0, hi = ranges.length;
-    while (lo < hi) {
-      const mid = Math.floor((lo + hi) / 2);
-      if (ranges[mid].startIndex <= index) lo = mid + 1;
-      else hi = mid;
-    }
-    const range = ranges[lo - 1];
+    const range = pageLabelRange(ranges, index);
     const fallback = !range || outputNumbering.has(range);
     const style = fallback ? 'decimal' : range.style;
     const prefix = fallback ? undefined : range.prefix;
