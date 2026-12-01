@@ -139,7 +139,8 @@ export interface ImageOptions extends PixelOptions {
    *
    *  'gray' is Rec. 601 luminance — `colorrule.ts`'s `luma`, the one owner of
    *  that rule, computed off the FLOAT canvas rather than its 8-bit reduction.
-   *  'bilevel' is a plain cut at `threshold`, never a dither.
+   *  'bilevel' compares luminance with `threshold`. PNG and TIFF can opt into
+   *  error diffusion with `dither`.
    *
    *  **What the mode states is the PIXELS.** How compactly a container encodes
    *  them is per-format: PNG and TIFF carry both natively (1-bit for bilevel),
@@ -147,13 +148,17 @@ export interface ImageOptions extends PixelOptions {
    *  through its palette, and BMP has no gray form here so it writes 24-bit
    *  with equal channels — the right picture in a fatter file. */
   mode?: ImageMode;
-  /** Gray value below which a pixel goes black under `mode: 'bilevel'`; an
-   *  integer 0..255, default 128.
+  /** Gray value below which a pixel goes black under `mode: 'bilevel'`.
+   *  With dithering, the comparison uses the error-adjusted luminance.
+   *  Integer 0..255, default 128.
    *
    *  Read only by 'bilevel'. Documented rather than rejected elsewhere, exactly
    *  as `quality` is for a lossless format: a caller holding one options bag
    *  across several combinations should not have to strip the key. */
   threshold?: number;
+  /** Deterministic Floyd–Steinberg error diffusion for bilevel PNG and TIFF.
+   *  Default 'none', which applies the threshold to each pixel independently. */
+  dither?: 'none' | 'floyd-steinberg';
 }
 
 
@@ -290,8 +295,7 @@ class Canvas {
   }
 
   /**
-   * One BIT per pixel, MSB-first with rows padded to a byte — a plain cut at
-   * `threshold`, never a dither.
+   * One bit per pixel, MSB-first with rows padded to a byte.
    *
    * `onesAreBlack` is the polarity, and it is stated by the caller rather than
    * assumed because the two consumers disagree: a bilevel TIFF here declares
@@ -301,14 +305,20 @@ class Canvas {
    * one of them comes out a perfect negative, which reads as a deliberate
    * effect rather than as a fault.
    */
-  toBilevel(threshold: number, onesAreBlack: boolean): Uint8Array {
+  toBilevel(threshold: number, onesAreBlack: boolean, dither: ImageOptions['dither']): Uint8Array {
     const { w, h } = this;
     const gray = this.toGray();
+    let cutoff = threshold;
+    if (dither === 'floyd-steinberg') {
+      diffuseGray(gray, w, h, threshold);
+      // Dithering already quantized each sample to 0 or 255.
+      cutoff = DEFAULT_THRESHOLD;
+    }
     const stride = (w + 7) >> 3;
     const out = new Uint8Array(stride * h);
     for (let y = 0; y < h; y++) {
       for (let x = 0; x < w; x++) {
-        const black = gray[y * w + x] < threshold;
+        const black = gray[y * w + x] < cutoff;
         if (black === onesAreBlack) out[y * stride + (x >> 3)] |= 0x80 >> (x & 7);
       }
     }
@@ -319,6 +329,31 @@ class Canvas {
     return this.opaque
       ? encodePng(this.w, this.h, this.toRgb(), 'rgb')
       : encodePng(this.w, this.h, this.toRgba(), 'rgba');
+  }
+}
+
+/** Quantize in place from top left, distributing the error to the right
+ *  and then to the lower-left, lower and lower-right neighbors. */
+function diffuseGray(gray: Uint8Array, width: number, height: number, threshold: number): void {
+  // The extra column at either edge receives error that falls off the image.
+  let current = new Float64Array(width + 2);
+  let next = new Float64Array(width + 2);
+  for (let y = 0; y < height; y++) {
+    const row = y * width;
+    for (let x = 0; x < width; x++) {
+      const sample = gray[row + x] + current[x + 1];
+      const quantized = sample < threshold ? 0 : 255;
+      gray[row + x] = quantized;
+      const sixteenth = (sample - quantized) / 16;
+      current[x + 2] += 7 * sixteenth;
+      next[x] += 3 * sixteenth;
+      next[x + 1] += 5 * sixteenth;
+      next[x + 2] += sixteenth;
+    }
+    const previous = current;
+    current = next;
+    next = previous;
+    next.fill(0);
   }
 }
 
@@ -1726,7 +1761,7 @@ function encodeCanvas(
       if (mode === 'gray') return encodePng(canvas.w, canvas.h, canvas.toGray(), 'gray');
       // PNG greyscale means 0 = BLACK, the opposite of TIFF bilevel below.
       if (mode === 'bilevel') {
-        return encodePng(canvas.w, canvas.h, canvas.toBilevel(threshold, false), 'bilevel');
+        return encodePng(canvas.w, canvas.h, canvas.toBilevel(threshold, false, opts.dither), 'bilevel');
       }
       return canvas.toPng();
     case 'jpeg':
@@ -1748,7 +1783,7 @@ function encodeCanvas(
     case 'tiff':
       // TIFF, unlike JPEG and BMP, CAN carry alpha, so a transparent
       // background is honoured through an unassociated ExtraSample.
-      return encodeTiff([tiffFrameOf(canvas, mode, threshold)],
+      return encodeTiff([tiffFrameOf(canvas, opts)],
         opts.compression != null ? { compression: opts.compression } : {});
   }
 }
@@ -1779,13 +1814,12 @@ function grayToRgb(canvas: Canvas, mode: ImageMode, threshold: number): Uint8Arr
  * **`onesAreBlack` is true:** a bilevel TIFF declares PhotometricInterpretation
  * 0 (WhiteIsZero), which is what `decodeCcitt` returns and `encodeG4` expects.
  */
-function tiffFrameOf(
-  canvas: Canvas, mode: ImageMode, threshold: number,
-): TiffFrame {
+function tiffFrameOf(canvas: Canvas, opts: ImageOptions): TiffFrame {
   const { w: width, h: height } = canvas;
-  if (mode === 'gray') return { width, height, kind: 'gray', samples: canvas.toGray() };
-  if (mode === 'bilevel') {
-    return { width, height, kind: 'bilevel', samples: canvas.toBilevel(threshold, true) };
+  if (opts.mode === 'gray') return { width, height, kind: 'gray', samples: canvas.toGray() };
+  if (opts.mode === 'bilevel') {
+    const samples = canvas.toBilevel(opts.threshold ?? DEFAULT_THRESHOLD, true, opts.dither);
+    return { width, height, kind: 'bilevel', samples };
   }
   return canvas.opaque
     ? { width, height, kind: 'rgb', samples: canvas.toRgb() }
@@ -1823,6 +1857,11 @@ function resolveFormat(opts: ImageOptions, background: Rgba): ImageFormat {
       `unsupported image mode ${JSON.stringify(mode)}; ` +
       `supported: ${IMAGE_MODES.join(', ')}`);
   }
+  const dither = opts.dither;
+  if (dither !== undefined && dither !== 'none' && dither !== 'floyd-steinberg')
+    throw new UnsupportedFeatureError(`unsupported image dithering ${JSON.stringify(dither)}`);
+  if (dither === 'floyd-steinberg' && (mode !== 'bilevel' || (format !== 'png' && format !== 'tiff')))
+    throw new UnsupportedFeatureError("dither: 'floyd-steinberg' requires bilevel PNG or TIFF output");
   // JPEG has no bilevel form. Emitting a grey JPEG of thresholded pixels
   // instead returns a plausible-looking file with DCT ringing around every
   // edge — which is the shape this refusal exists to prevent, and the same
@@ -2010,7 +2049,7 @@ function renderPageToTiffFrame(
   // multi-page TIFF paths cannot disagree about what a mode means. This is the
   // path multi-page G4 goes through, which is the archival and fax interchange
   // the mode exists for.
-  return tiffFrameOf(canvas, opts.mode ?? 'rgb', opts.threshold ?? DEFAULT_THRESHOLD);
+  return tiffFrameOf(canvas, opts);
 }
 
 /** Render a page selection to ONE multi-page TIFF — the entry that makes this

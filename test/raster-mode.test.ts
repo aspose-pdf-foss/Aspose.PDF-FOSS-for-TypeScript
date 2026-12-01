@@ -201,6 +201,74 @@ describe('doc.ToTiff — the multi-page path honours the mode too', () => {
   });
 });
 
+describe('Floyd–Steinberg bilevel output', () => {
+  const ramp = [0, 32, 64, 96, 112, 136, 160, 192, 255];
+  const rampDoc = () => Document.Open(buildSvgPdf({
+    mediaBox: [0, 0, 9, 4],
+    content: ramp.map((gray, x) => `${gray / 255} g ${x} 0 1 4 re f`).join('\n'),
+  }));
+  const dither = { mode: 'bilevel', dither: 'floyd-steinberg' } as const;
+  // Independently computed from left to right with weights 7/16, 3/16,
+  // 5/16 and 1/16. The ninth white pixel occupies a second byte in each row.
+  const ditheredRows = [0x15, 0x80, 0x0b, 0x80, 0x2b, 0x80, 0x0a, 0x80];
+
+  it('diffuses the ramp into deterministic 1-bit PNG rows with zero padding', () => {
+    const p = rampDoc().Pages[0];
+    const png = p.ToImage(dither);
+    expect(p.ToImage(dither)).toEqual(png);
+    const raw = rawPng(png);
+    expect([raw.width, raw.height, raw.bitDepth, raw.colorType]).toEqual([9, 4, 1, 0]);
+    expect(Array.from(raw.rows)).toEqual(ditheredRows);
+  });
+
+  it('keeps plain thresholding as the default', () => {
+    const p = rampDoc().Pages[0];
+    const simple = p.ToImage({ mode: 'bilevel' });
+    expect(p.ToImage({ mode: 'bilevel', dither: 'none' })).toEqual(simple);
+    expect(Array.from(rawPng(simple).rows)).toEqual([7, 128, 7, 128, 7, 128, 7, 128]);
+  });
+
+  it('applies the configured threshold to error-adjusted samples', () => {
+    const png = rampDoc().Pages[0].ToImage({ ...dither, threshold: 160 });
+    expect(Array.from(rawPng(png).rows)).toEqual([0x0b, 0x80, 0x15, 0x80, 0x0b, 0x80, 0x2a, 0x80]);
+  });
+
+  it.each(['none', 'deflate', 'g4'] as const)('uses the same ramp pixels for %s TIFF', compression => {
+    const img = decodeTiff(rampDoc().Pages[0].ToImage({ ...dither, format: 'tiff', compression }));
+    if (img.kind !== 'gray') throw new Error('expected gray');
+    expect([img.width, img.height, img.bpc]).toEqual([9, 4, 1]);
+    // TIFF decoding normalizes to 0 = black. Ignore only the padding here,
+    // since the decoder is free to invert it along with the actual pixels.
+    const rows = Array.from(img.samples, (byte, i) => i % 2 === 0 ? byte : byte & 0x80);
+    expect(rows).toEqual(ditheredRows);
+  });
+
+  it('starts fresh for each frame of an async multi-page G4 TIFF', async () => {
+    const doc = rampDoc();
+    doc.AddPage(doc.Pages[0]);
+    const tiff = await doc.ToTiffAsync({ ...dither, compression: 'g4' });
+    expect(tiffPageCount(tiff)).toBe(2);
+    for (let frame = 0; frame < 2; frame++) {
+      const img = decodeTiff(tiff, frame);
+      if (img.kind !== 'gray') throw new Error('expected gray');
+      expect([img.width, img.height, img.bpc]).toEqual([9, 4, 1]);
+      expect(Array.from(img.samples, (byte, i) => i % 2 === 0 ? byte : byte & 0x80)).toEqual(ditheredRows);
+    }
+  });
+
+  it('applies the same option to fitted PNG thumbnails', () => {
+    const [png] = rampDoc().ToThumbnails({ ...dither, maxSize: 9 });
+    expect(Array.from(rawPng(png).rows)).toEqual(ditheredRows);
+  });
+
+  it('rejects unknown dithering and combinations that cannot honor it', () => {
+    const p = rampDoc().Pages[0];
+    expect(() => p.ToImage({ ...dither, dither: 'unknown' as never })).toThrow(UnsupportedFeatureError);
+    expect(() => p.ToImage({ ...dither, mode: 'gray' })).toThrow(UnsupportedFeatureError);
+    expect(() => p.ToImage({ ...dither, format: 'gif' })).toThrow(UnsupportedFeatureError);
+  });
+});
+
 describe('page.ToImage — what a mode refuses', () => {
   const p = page();
 

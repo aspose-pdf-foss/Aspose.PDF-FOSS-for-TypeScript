@@ -9940,8 +9940,8 @@ Source (`src/`):
   all of this: `text.ts` has its own walker and an invisible run is exactly what
   an OCR layer is for.
   **Invariant (`4gtd.6`):** `ImageOptions.mode` states the PIXELS — `'rgb'`,
-  `'gray'` (Rec. 601 luminance) or `'bilevel'` (a plain cut at `threshold`,
-  never a dither) — and HOW COMPACTLY a container encodes them is per-format.
+  `'gray'` (Rec. 601 luminance) or `'bilevel'` (a cut at `threshold` by
+  default) — and HOW COMPACTLY a container encodes them is per-format.
   PNG and TIFF carry both natively, JPEG carries gray natively and REFUSES
   bilevel, GIF reaches both exactly through its palette, and BMP has no gray
   form here so it writes 24-bit with equal channels. One rule about pixels
@@ -9961,6 +9961,9 @@ Source (`src/`):
   polarity as an ARGUMENT and there is one packer. Two packers is how one of
   them comes out a perfect negative, which reads as a deliberate effect rather
   than a fault; each format's case asserts the BITS for that reason.
+  **Invariant (`kcap.3`):** opt-in Floyd–Steinberg for bilevel PNG and TIFF
+  uses two error rows, scans left to right and resets for every page or frame.
+  The shared packer writes opposite format polarities and zero row padding.
   **Invariant:** `tiffFrameOf` is shared by `encodeCanvas` and
   `renderPageToTiffFrame`, so the single-page and MULTI-PAGE TIFF paths cannot
   disagree about what a mode means. That matters more than it looks: multi-page

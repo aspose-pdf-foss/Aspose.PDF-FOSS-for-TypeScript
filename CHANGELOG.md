@@ -21,6 +21,11 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ### Added
 
+- **Dither bilevel PNG and TIFF output.** Opt into Floyd–Steinberg error
+  diffusion to retain the appearance of gray tones in a 1-bit raster,
+  including multi-page Group 4 TIFF. Plain thresholding remains the default.
+  (kcap.3)
+
 - **Render a labeled contact sheet from selected pages.** `ToContactSheet`
   composes one PNG, preserves selection order and repeats, and captions tiles
   with their source page labels or numbers. The complete grid is checked against
