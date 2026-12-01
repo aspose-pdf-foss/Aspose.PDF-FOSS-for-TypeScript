@@ -820,6 +820,11 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ### Fixed
 
+- **Monochrome scans render and report ink bounds.** Page rendering previously
+  skipped packed 1-bit DeviceGray images, and `InspectScans` refused pages
+  containing them. Both now honor row padding and the image’s `/Decode`
+  values, including scans with reversed black and white. (s7m7)
+
 - **Page extraction remaps additional GoTo actions.** Page and annotation
   triggers now follow the selected pages, including self-links on repeated
   pages. Previously, a trigger targeting an omitted page could keep that

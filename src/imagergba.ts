@@ -1,5 +1,5 @@
 import type { Document } from './document.js';
-import { PdfDict, PdfStream, PdfObject, isStream, isArray } from './types.js';
+import { PdfDict, PdfStream, PdfObject, isStream, isArray, isName } from './types.js';
 import { Rgb, ColorConverter, resolveColorSpace } from './colorspace.js';
 import { arrNums } from './pagerender.js';
 import { decodeImageStream, filterName, numOf } from './imagedecode.js';
@@ -141,8 +141,38 @@ function colorKeyAlphaFor(
   return colorKeyAlpha(samples, pixels, comps, ranges);
 }
 
+function decodePackedGray(
+  doc: Document, dict: PdfDict, samples: Uint8Array, w: number, h: number, filter: string | undefined,
+): ImageRgba | undefined {
+  const rowBytes = Math.ceil(w / 8);
+  if (!Number.isSafeInteger(w) || !Number.isSafeInteger(h) || w <= 0 || h <= 0
+      || samples.length < rowBytes * h) return undefined;
+
+  const decode = arrNums(doc, dict.get('Decode'));
+  const gray = (decode.length === 2 ? decode : [0, 1])
+    .map(value => Math.round(255 * Math.max(0, Math.min(1, value))));
+  const alpha = decodeSMaskAlpha(doc, dict, w, h) ?? decodeStencilMaskAlpha(doc, dict, w, h);
+  // A color key has only two possible inputs, both raw samples before /Decode.
+  const keyAlpha = alpha ? undefined : colorKeyAlphaFor(doc, dict, Uint8Array.of(0, 1), 2, 1);
+  // The fax decoder returns ink bits (one for black by default), the complement
+  // of PDF samples for either BlackIs1 setting. JBIG2 already returns PDF samples.
+  const flip = filter === 'CCITTFaxDecode' || filter === 'CCF' ? 1 : 0;
+  const data = new Uint8Array(w * h * 4);
+  for (let y = 0; y < h; y++) {
+    for (let x = 0; x < w; x++) {
+      const bit = (samples[y * rowBytes + (x >> 3)] >> (7 - (x & 7))) & 1;
+      const sample = bit ^ flip;
+      const pixel = y * w + x;
+      const i = pixel * 4;
+      data[i] = data[i + 1] = data[i + 2] = gray[sample];
+      data[i + 3] = alpha?.[pixel] ?? keyAlpha?.[sample] ?? 255;
+    }
+  }
+  return { w, h, data };
+}
+
 /** Decode an image XObject (or inline image) to RGBA. Handles Flate/LZW/CCITT
- *  sample data, 8-bit Device/Indexed/ICC colorspaces, 1-bit /ImageMask stencils
+ *  sample data, 8-bit Device/Indexed/ICC colorspaces, 1-bit DeviceGray and /ImageMask stencils
  *  (painted in `fill`), and /SMask alpha. JPXDecode (JPEG 2000) and JBIG2Decode
  *  decode to samples via the generic path. Returns undefined when undecodable
  *  (JPEG has a dedicated branch above, or unusual bit depths). */
@@ -184,9 +214,9 @@ export function decodeImageRgba(doc: Document, stream: PdfStream, fill: Rgb): Im
   try { samples = decodeImageStream(doc, stream); } catch (caught) { rethrowLimit(caught); return undefined; }
 
   const dict = stream.dict;
-  const data = new Uint8Array(w * h * 4);
 
   if (doc.resolve(dict.get('ImageMask')) === true) {
+    const data = new Uint8Array(w * h * 4);
     const dec = arrNums(doc, dict.get('Decode'));
     const invert = dec.length >= 2 && dec[0] === 1;     // /Decode [1 0] flips the paint sense
     const rowBytes = (w + 7) >> 3;
@@ -200,8 +230,15 @@ export function decodeImageRgba(doc: Document, stream: PdfStream, fill: Rgb): Im
     return { w, h, data };
   }
 
-  if (resolveNum(doc, dict.get('BitsPerComponent'), 8) !== 8) return undefined;
+  const bpc = resolveNum(doc, dict.get('BitsPerComponent'), 8);
   const csObj = dict.get('ColorSpace');
+  if (bpc !== 8) {
+    const space = doc.resolve(csObj);
+    // JPX produces expanded 8-bit samples, even at lower source precision.
+    if (bpc === 1 && filt !== 'JPXDecode' && isName(space) && (space.name === 'DeviceGray' || space.name === 'G'))
+      return decodePackedGray(doc, dict, samples, w, h, filt);
+    return undefined;
+  }
   const indexed = isIndexedCs(doc, csObj);
   const cs = csObj !== undefined
     ? resolveColorSpace(csObj, (o) => doc.resolve(o), (s) => inflateStream(s as Parameters<typeof inflateStream>[0]))
@@ -214,6 +251,7 @@ export function decodeImageRgba(doc: Document, stream: PdfStream, fill: Rgb): Im
   const alpha = decodeSMaskAlpha(doc, dict, w, h)
     ?? decodeStencilMaskAlpha(doc, dict, w, h)
     ?? colorKeyAlphaFor(doc, dict, samples, w * h, nc);
+  const data = new Uint8Array(w * h * 4);
   for (let i = 0; i < w * h; i++) {
     let out: Rgb;
     if (indexed) out = cs.toRgb([samples[i] ?? 0]);

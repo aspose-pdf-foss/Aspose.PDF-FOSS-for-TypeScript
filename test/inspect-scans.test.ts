@@ -83,6 +83,10 @@ describe('Document.InspectScans', () => {
     }));
     expect(scanned('').InspectScans().pages[0].inkBounds).toEqual([1, 2, 5, 7]);
     expect(() => scanned('/Filter /DCTDecode').InspectScans()).toThrow(UnsupportedFeatureError);
-    expect(() => scanned('', 1).InspectScans()).toThrow(UnsupportedFeatureError);
+    // The top bit of "!" (0x21) is zero, so the one packed sample paints black.
+    expect(scanned('', 1).InspectScans()).toMatchObject({
+      blankPages: [], pages: [{ inkBounds: [1, 2, 5, 7] }],
+    });
+    expect(() => scanned('', 2).InspectScans()).toThrow(UnsupportedFeatureError);
   });
 });

@@ -1,6 +1,8 @@
 import { describe, it, expect } from 'vitest';
 import { deflateSync } from 'node:zlib';
 import { Document } from '../src/document.js';
+import { LoadLimits } from '../src/loadlimits.js';
+import { ResourceLimitError, UnsupportedFeatureError } from '../src/errors.js';
 import { buildSvgPdf } from './helpers/build-svg-fixtures.js';
 import { decodePng } from './helpers/decode-png.js';
 
@@ -64,6 +66,56 @@ describe('Page.ToImage — image mask stencil', () => {
     expect(isWhite(png.at(130, 70))).toBe(true);             // TR not painted → background
     expect(isWhite(png.at(70, 130))).toBe(true);             // BL not painted → background
     expect(isColor(png.at(130, 130), 0, 0, 255)).toBe(true); // BR painted → blue
+  });
+});
+
+describe('packed DeviceGray scans', () => {
+  // Nine pixels per row. The second byte contains one pixel and seven padding bits.
+  const rows = Uint8Array.of(0x7f, 0x7f, 0xbf, 0x80);
+  function scan(raw = rows, entries = '', width = 9) {
+    return buildSvgPdf({
+      mediaBox: [0, 0, width, 2],
+      resources: '<< /XObject << /Scan 5 0 R >> >>',
+      content: `1 0 0 rg q ${width} 0 0 2 0 0 cm /Scan Do Q`,
+      extra: { 5: { raw, dict: `<< /Type /XObject /Subtype /Image /ColorSpace /DeviceGray
+        /BitsPerComponent 1 /Width ${width} /Height 2 ${entries} /Length ${raw.length} >>` } },
+    });
+  }
+
+  it.each([
+    ['', 0, 255],
+    ['/Decode [1 0]', 255, 0],
+    ['/Decode [0.2 0.8]', 51, 204],
+  ] as const)('renders opaque gray samples across padded rows with %s', (entries, zero, one) => {
+    const pdf = scan(deflateSync(rows), '/Filter /FlateDecode ' + entries);
+    const png = decodePng(Document.Open(pdf).Pages[0].ToImage({ background: 'transparent' }));
+    const expected = [[zero, one, one, one, one, one, one, one, zero],
+                      [one, zero, one, one, one, one, one, one, one]];
+    expected.forEach((row, y) => row.forEach((gray, x) => {
+      expect(png.at(x, y)).toEqual([gray, gray, gray, 255]);
+    }));
+  });
+
+  it('applies a color key to sample values before Decode', () => {
+    const pdf = scan(rows, '/Mask [1 1] /Decode [1 0]');
+    const png = decodePng(Document.Open(pdf).Pages[0].ToImage({ background: 'transparent' }));
+    expect(png.at(0, 0)).toEqual([255, 255, 255, 255]);
+    expect(png.at(1, 0)[3]).toBe(0);
+  });
+
+  it('renders the two Group 4 fax runs with PDF sample polarity', () => {
+    const fax = Uint8Array.of(0x26, 0xae, 0x6d, 0x80);
+    const pdf = scan(fax, '/Filter /CCITTFaxDecode /DecodeParms << /K -1 /Columns 8 /Rows 2 >>', 8);
+    const png = decodePng(Document.Open(pdf).Pages[0].ToImage());
+    expect([png.at(0, 0)[0], png.at(4, 0)[0], png.at(0, 1)[0], png.at(4, 1)[0]])
+      .toEqual([0, 255, 255, 0]);
+  });
+
+  it('refuses to inspect a truncated final row and enforces the image pixel limit', () => {
+    expect(() => Document.Open(scan(rows.subarray(0, 3))).InspectScans()).toThrow(UnsupportedFeatureError);
+    const doc = Document.Open(scan(), { limits: LoadLimits.defaults.with({ maxImagePixels: 17 }) });
+    expect(() => doc.Pages[0].ToImage()).toThrow(ResourceLimitError);
+    expect(() => doc.InspectScans()).toThrow(ResourceLimitError);
   });
 });
 
