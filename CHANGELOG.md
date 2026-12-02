@@ -21,6 +21,12 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ### Added
 
+- **Import scans at their recorded physical size.** `AddImagePages` and
+  `AddImagePagesAsync` accept `dpi: 'metadata'` for per-axis density and
+  `honorExifOrientation: true` for JPEG rotation and mirroring. Each TIFF
+  frame uses its own resolution. Oriented JPEGs keep their original compressed
+  bytes, and a quarter turn swaps the page dimensions. (z9l5.2)
+
 - **Check image resolution at each printed size.** `page.GetImagePlacements({ minDpi })`
   reports both DPI axes and the page bounds for every image draw, including inline
   images and draws inside nested forms. A logo drawn twice can pass at one size

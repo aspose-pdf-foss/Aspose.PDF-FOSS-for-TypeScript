@@ -31,16 +31,22 @@ import { runOperation, runOperationAsync, type OperationContext, type OperationS
 import type { Document } from './document.js';
 import type { Page } from './page.js';
 import { PageFormat } from './pageformat.js';
-import { buildImageXObject, drawBuiltImage, imageFrameCount } from './imageembed.js';
+import { buildImageXObject, buildRasterXObject, drawBuiltImage, sniffImageFormat } from './imageembed.js';
+import { imageGeometry } from './imagegeometry.js';
+import { openTiffFrames } from './tiff.js';
+import type { LoadLimits } from './loadlimits.js';
+import type { Matrix } from './text.js';
 import { rethrowLimit } from './errors.js';
 
 export interface AddImagePagesOptions extends OperationControlOptions {
   /** Which frames, 0-based. Default every frame. Normalized ascending and
    *  deduped. */
   frames?: number[];
-  /** Pixels per inch used to size each page. Default 72, i.e. one pixel per
-   *  point. A 300-DPI scan at 300 sizes its pages in real inches. */
-  dpi?: number;
+  /** Pixels per inch on both axes (default 72), or 'metadata' to use each
+   *  frame's horizontal and vertical density with a 72-DPI fallback per axis. */
+  dpi?: number | 'metadata';
+  /** Apply JPEG EXIF rotation and mirroring when placing the image. Default false. */
+  honorExifOrientation?: boolean;
   /** Override format auto-detection. Default: sniff magic bytes. */
   format?: 'jpeg' | 'png' | 'bmp' | 'tiff';
 }
@@ -77,6 +83,37 @@ const dimOf = (dict: Map<string, unknown>, key: string): number => {
   return typeof v === 'number' && Number.isFinite(v) && v > 0 ? v : 0;
 };
 
+/** EXIF defines rows from the top. These matrices place the PDF image unit
+ *  square in bottom-left page coordinates. w and h are its stored-axis sizes. */
+function imagePageMatrix(w: number, h: number, orientation: number): Matrix {
+  switch (orientation) {
+    case 2: return [-w, 0, 0, h, w, 0];
+    case 3: return [-w, 0, 0, -h, w, h];
+    case 4: return [w, 0, 0, -h, 0, h];
+    case 5: return [0, -w, -h, 0, h, w];
+    case 6: return [0, -w, h, 0, 0, w];
+    case 7: return [0, w, h, 0, 0, 0];
+    case 8: return [0, w, -h, 0, h, 0];
+    default: return [w, 0, 0, h, 0, 0];
+  }
+}
+
+function openFrames(data: Uint8Array, format: NonNullable<AddImagePagesOptions['format']>, limits: LoadLimits) {
+  if (format === 'tiff') {
+    const frames = openTiffFrames(data);
+    return {
+      count: frames.count,
+      build: (frame: number) => buildRasterXObject(frames.decode(frame, limits), limits),
+      geometry: frames.geometry,
+    };
+  }
+  return {
+    count: 1,
+    build: (frame: number) => buildImageXObject(data, format, frame, limits),
+    geometry: () => imageGeometry(data, format),
+  };
+}
+
 export function addImagePages(doc: Document, data: Uint8Array, opts: AddImagePagesOptions = {}): AddImagePagesResult {
   return runOperation('AddImagePages', opts, (context) => addImagePagesSteps(doc, data, opts, context));
 }
@@ -88,11 +125,13 @@ export function addImagePagesAsync(doc: Document, data: Uint8Array, opts: AddIma
 /** @internal Shared resumable algorithm; delegate within the parent context. */
 export function* addImagePagesSteps(doc: Document, data: Uint8Array, opts: AddImagePagesOptions, context: OperationContext): OperationSteps<AddImagePagesResult> {
   const dpi = opts.dpi ?? 72;
-  if (!Number.isFinite(dpi) || dpi <= 0)
-    throw new TypeError('AddImagePages: dpi must be a positive number');
+  if (dpi !== 'metadata' && (!Number.isFinite(dpi) || dpi <= 0))
+    throw new TypeError('AddImagePages: dpi must be a positive number or "metadata"');
 
-  const total = imageFrameCount(data, opts.format);
-  const wanted = resolveFrames(opts.frames, total);
+  const format = opts.format ?? sniffImageFormat(data);
+  const orient = opts.honorExifOrientation === true && format === 'jpeg';
+  const source = openFrames(data, format, doc.loadLimits);
+  const wanted = resolveFrames(opts.frames, source.count);
 
   const pages: Page[] = [];
   const skipped: SkippedFrame[] = [];
@@ -102,7 +141,7 @@ export function* addImagePagesSteps(doc: Document, data: Uint8Array, opts: AddIm
     operationUnit: {
     let built;
     try {
-      built = buildImageXObject(data, opts.format, frame, doc.loadLimits);
+      built = source.build(frame);
     } catch (e) { rethrowLimit(e);
       skipped.push({ frame, reason: e instanceof Error ? e.message : String(e) });
       break operationUnit;
@@ -113,10 +152,13 @@ export function* addImagePagesSteps(doc: Document, data: Uint8Array, opts: AddIm
       skipped.push({ frame, reason: 'image has no usable /Width or /Height' });
       break operationUnit;
     }
-    const w = (px * 72) / dpi;
-    const h = (py * 72) / dpi;
-    const { page } = doc.AddPage(PageFormat.custom(w, h));
-    drawBuiltImage(doc, page, built, [0, 0, w, h]);
+    const metadata = dpi === 'metadata' || orient ? source.geometry(frame) : undefined;
+    const w = (px * 72) / (dpi === 'metadata' ? metadata?.dpiX ?? 72 : dpi);
+    const h = (py * 72) / (dpi === 'metadata' ? metadata?.dpiY ?? 72 : dpi);
+    const orientation = orient ? metadata?.orientation ?? 1 : 1;
+    const pageFormat = orientation >= 5 ? PageFormat.custom(h, w) : PageFormat.custom(w, h);
+    const { page } = doc.AddPage(pageFormat);
+    drawBuiltImage(doc, page, built, imagePageMatrix(w, h, orientation));
     pages.push(page);
 
     }

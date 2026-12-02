@@ -1865,7 +1865,8 @@ export class Document {
    *  page per frame; a single-frame JPEG, PNG or BMP becomes one page, which is
    *  the ordinary image-to-PDF operation. `frames` selects a subset (0-based,
    *  normalized ascending and deduped) and `dpi` sizes the pages, defaulting to
-   *  72 so one pixel is one point.
+   *  72 so one pixel is one point. Use `dpi: 'metadata'` for per-axis density
+   *  or `honorExifOrientation: true` to apply JPEG rotation and mirroring.
    *
    *  A frame that will not decode costs its own page and nothing else: it is
    *  reported in `skipped` so a partly-corrupt fax still yields what survives.

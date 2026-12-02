@@ -1,6 +1,7 @@
-import { PdfParseError, UnsupportedFeatureError } from './errors.js';
+import { PdfParseError, rethrowLimit, UnsupportedFeatureError } from './errors.js';
 import { LoadLimits } from './loadlimits.js';
 import type { RasterImage } from './rasterimage.js';
+import type { ImageGeometry } from './imagegeometry.js';
 import { InputDecoder } from './inflatebound.js';
 import { applyPredictor } from './predictor.js';
 import { decodeCcitt } from './ccitt.js';
@@ -14,6 +15,8 @@ const T_PLANAR = 284, T_T4OPTIONS = 292, T_PREDICTOR = 317, T_COLORMAP = 320;
 const T_TILE_WIDTH = 322, T_TILE_LENGTH = 323;
 const T_TILE_OFFSETS = 324, T_TILE_COUNTS = 325;
 const T_EXTRA_SAMPLES = 338, T_JPEG_TABLES = 347;
+const T_ORIENTATION = 274, T_XRES = 282, T_YRES = 283, T_RESUNIT = 296;
+const GEOMETRY_TAGS = new Set([T_ORIENTATION, T_XRES, T_YRES, T_RESUNIT]);
 
 /** Bytes per value for each TIFF field type. Absent marks one we do not read. */
 const TYPE_SIZE: Record<number, number> = {
@@ -85,6 +88,8 @@ function readIfd(r: TiffReader, at: number): Ifd {
   for (let i = 0; i < count; i++) {
     const e = at + 2 + i * 12;
     const tag = r.u16(e), type = r.u16(e + 2), n = r.u32(e + 4);
+    // Physical placement is optional. Its tags never affect the pixel data.
+    if (GEOMETRY_TAGS.has(tag)) continue;
     const size = TYPE_SIZE[type];
     if (!size) continue;                       // a type we never read
     const bytes = size * n;
@@ -119,16 +124,84 @@ export function tiffPageCount(data: Uint8Array): number {
   return ifdOffsets(openTiff(data)).length;
 }
 
+function readGeometry(r: TiffReader, at: number): ImageGeometry {
+  if (at < 8) return {};
+  const count = r.u16(at);
+  const end = at + 2 + count * 12;
+  if (end > r.d.length) return {};
+
+  const geometry: ImageGeometry = {};
+  let unit = 2; // TIFF's default is inches.
+  for (let e = at + 2; e < end; e += 12) {
+    const tag = r.u16(e);
+    if (!GEOMETRY_TAGS.has(tag)) continue;
+    const type = r.u16(e + 2), n = r.u32(e + 4);
+    if (tag === T_RESUNIT) {
+      unit = type === 3 && n === 1 ? r.u16(e + 8) : 0;
+    } else if (tag === T_ORIENTATION) {
+      if (type !== 3 || n !== 1) continue;
+      const orientation = r.u16(e + 8);
+      if (orientation >= 1 && orientation <= 8) geometry.orientation = orientation;
+    } else {
+      if (type !== 5 || n !== 1) continue;
+      const offset = r.u32(e + 8);
+      if (offset < 8 || offset + 8 > r.d.length) continue;
+      const numerator = r.u32(offset), denominator = r.u32(offset + 4);
+      if (numerator && denominator)
+        geometry[tag === T_XRES ? 'dpiX' : 'dpiY'] = numerator / denominator;
+    }
+  }
+  if (unit === 3) {
+    if (geometry.dpiX !== undefined) geometry.dpiX *= 2.54;
+    if (geometry.dpiY !== undefined) geometry.dpiY *= 2.54;
+  } else if (unit !== 2) {
+    delete geometry.dpiX;
+    delete geometry.dpiY;
+  }
+  return geometry;
+}
+
+/** Read EXIF IFD0 only. A broken thumbnail link cannot invalidate the
+ * main image's tags. */
+export function tiffGeometry(data: Uint8Array): ImageGeometry {
+  try {
+    const r = openTiff(data);
+    return readGeometry(r, r.u32(4));
+  } catch (e) {
+    rethrowLimit(e);
+    if (e instanceof PdfParseError || e instanceof UnsupportedFeatureError) return {};
+    throw e;
+  }
+}
+
+interface TiffFrames {
+  readonly count: number;
+  decode(page: number, limits: LoadLimits): RasterImage;
+  geometry(page: number): ImageGeometry;
+}
+
+/** Index the directory chain once for all frames in a multipage import. */
+export function openTiffFrames(data: Uint8Array): TiffFrames {
+  const r = openTiff(data);
+  const offsets = ifdOffsets(r);
+  function offsetOf(page: number): number {
+    if (!Number.isInteger(page) || page < 0 || page >= offsets.length)
+      throw new UnsupportedFeatureError(
+        `TIFF: page ${page} out of range (file has ${offsets.length})`);
+    return offsets[page];
+  }
+  return {
+    count: offsets.length,
+    decode: (page, limits) => decodeIfd(r, readIfd(r, offsetOf(page)), limits),
+    geometry: page => readGeometry(r, offsetOf(page)),
+  };
+}
+
 /** Decode one image of a TIFF under `limits` (`ibzo.11`): its declared size
  *  against `maxImagePixels`, and its strips or tiles through ONE
  *  `InputDecoder`, so they are bounded in total as well as one by one. */
 export function decodeTiff(data: Uint8Array, page = 0, limits: LoadLimits = LoadLimits.defaults): RasterImage {
-  const r = openTiff(data);
-  const offsets = ifdOffsets(r);
-  if (!Number.isInteger(page) || page < 0 || page >= offsets.length)
-    throw new UnsupportedFeatureError(
-      `TIFF: page ${page} out of range (file has ${offsets.length})`);
-  return decodeIfd(r, readIfd(r, offsets[page]), limits);
+  return openTiffFrames(data).decode(page, limits);
 }
 
 /** Bytes per row for `width` pixels of `bits` total bits each, byte-padded. */

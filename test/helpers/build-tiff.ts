@@ -9,8 +9,8 @@
  */
 export interface TiffTag {
   tag: number;
-  /** 1 BYTE, 3 SHORT, 4 LONG. Other types are not needed by the decoder. */
-  type: 1 | 3 | 4;
+  /** 1 BYTE, 3 SHORT, 4 LONG, 5 RATIONAL (numerator/denominator pairs). */
+  type: 1 | 3 | 4 | 5;
   values: number[];
 }
 
@@ -28,7 +28,7 @@ export interface BuildTiffOptions {
   countsTag?: number;
 }
 
-const SIZE: Record<number, number> = { 1: 1, 3: 2, 4: 4 };
+const SIZE: Record<number, number> = { 1: 1, 3: 2, 4: 4, 5: 8 };
 
 export function buildTiff(o: BuildTiffOptions): Uint8Array {
   const le = o.le ?? true;
@@ -81,8 +81,9 @@ export function buildTiff(o: BuildTiffOptions): Uint8Array {
     put16(tags.length);
     const patchSites: Array<{ at: number; t: TiffTag }> = [];
     for (const t of tags) {
-      put16(t.tag); put16(t.type); put32(t.values.length);
-      const bytes = SIZE[t.type] * t.values.length;
+      const count = t.type === 5 ? t.values.length / 2 : t.values.length;
+      put16(t.tag); put16(t.type); put32(count);
+      const bytes = SIZE[t.type] * count;
       if (bytes <= 4) {
         // Inline and LEFT-justified: the value starts at the field's first byte.
         const before = parts.length;

@@ -4065,6 +4065,28 @@ rewrites the other side. `'xmpToInfo'` creates `/Info` when the document has
 none, which PDF/A-4 forbids without a catalog `/PieceInfo` — on a PDF/A-4
 document sync `'infoToXmp'`, or run `ConvertToPdfA('4')` afterwards.
 
+### Import Scans at Their Recorded Size
+
+```ts
+const doc = Document.New();
+const { pages, skipped } = doc.AddImagePages(scanBytes, {
+  dpi: 'metadata',
+  honorExifOrientation: true,
+});
+```
+
+`dpi: 'metadata'` reads each TIFF frame's resolution, JPEG EXIF or JFIF density,
+PNG pHYs, or BMP pixels per metre. For a JPEG, a usable EXIF value takes precedence
+over JFIF on each axis. A missing, invalid, or unitless density falls back to
+72 DPI on that axis when no other source supplies it.
+
+`honorExifOrientation: true` applies JPEG rotation and mirroring to the PDF
+placement and preserves the original JPEG bytes. A quarter turn exchanges the
+physical page dimensions after DPI conversion. Missing or invalid orientation
+uses the stored image orientation. Both options work independently, including
+on `AddImagePagesAsync`. A numeric `dpi` sets both axes. With neither option,
+one pixel occupies one point and the image is placed as stored.
+
 ### Check Image Resolution for Print
 
 For a print job requiring 300 DPI, list the placements that fall below the requirement on either image axis.
@@ -5104,7 +5126,7 @@ for work-unit boundaries and mutation/lifetime rules.
 | `makePdf417(data, opts?)` | A PDF417 model: text, byte and numeric compaction, `ecLevel` 0..8 (default per ISO/IEC 15438 Annex E) and `columns` 1..30 (default about 3:1 wide); rows are three modules tall |
 | `makeDataMatrix(data, opts?)` | A Data Matrix ECC 200 model: ASCII or Base256 encodation in the smallest `shape` (`'square'`, `'rectangle'` or `'any'`) that holds the data |
 | `AddImageOptions` | Image placement options for opacity, format override, source page, layer, and tagging. |
-| `AddImagePagesOptions` | Source frame selection, DPI, format override, and operation controls for appending image pages. |
+| `AddImagePagesOptions` | Source frame selection, numeric or metadata DPI, optional JPEG EXIF orientation, format override, and operation controls for appending image pages. |
 | `AddImagePagesResult` | Pages appended from the source and frames the decoder skipped. |
 | `AddLayerOptions` | Options for AddLayer. |
 | `AddSVGOptions` | Options for AddSVGObject. |
@@ -6107,7 +6129,7 @@ method and property grouped by the object it belongs to, each with a one-line de
 | `doc.ToContactSheet(options?)` | Render selected pages as one labeled RGB PNG (`Uint8Array`). Preserves page order and repeats. Requires at least one valid page and checks the entire grid against `maxCanvasPixels`. |
 | `doc.ExportReadingOrder(options?)` | Export versioned mixed-content blocks in reading order with locations and optional figure assets → `ReadingOrderExport`. |
 | `doc.ExportTextRecords(options?)` / `doc.ExportTextRecordsCsv(options?)` | Export positioned words or query matches with source page numbers, offsets and surrounding context. Returns `TextRecordsExport` or a CSV string. |
-| `doc.AddImagePages(data, options?)` | Append one page per frame of an image file, sized to each frame. A multi-frame TIFF (a scan or fax) becomes one page per frame; a JPEG/PNG/BMP becomes one page. `{ frames }` selects a 0-based subset (normalized ascending, deduped), `{ dpi }` sizes the pages (default 72 — one pixel per point). A frame that will not decode is reported in `skipped` and costs only its own page; throws only if no frame decoded |
+| `doc.AddImagePages(data, options?)` | Append one page per TIFF frame or one page for a JPEG, PNG or BMP. `frames` selects a 0-based subset, deduplicated and sorted. `dpi` accepts a positive number (default 72) or `'metadata'` for per-axis density. `honorExifOrientation: true` applies JPEG EXIF orientations 1–8. Undecodable frames appear in `skipped`. Throws if none decode. |
 | `page.Images` | `ImageInfo[]` of embedded images (recurses into Form XObjects) |
 | `page.GetImagePlacements(options?)` | Returns `ImagePlacement[]` for inline and XObject draws, including repeated uses and draws in nested forms. Supply a positive finite `minDpi` to flag placements below it on either measured axis. |
 | `image.Width` / `image.Height` / `image.Bits` / `image.ColorSpace` / `image.Filter` | Image properties |

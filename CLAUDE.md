@@ -7436,6 +7436,10 @@ Source (`src/`):
 - **imagepages.ts** — `doc.AddImagePages()`: an image file expanded into PAGES,
   one per frame. Note the direction against `imageembed.ts`, which draws an
   image INTO a page.
+  **imagegeometry.ts** reads absolute DPI per stored axis. JPEG EXIF outranks
+  JFIF independently on each axis, and TIFF density belongs to the selected
+  frame. `imagepages.ts` converts pixels to points before applying the optional
+  JPEG orientation to the PDF draw matrix (`z9l5.2`).
   **Invariant:** the expansion happens at ADD time, not on save. Java expands a
   multi-frame TIFF when the document is written; here `Save()` is a pure
   function of the live model, so creating pages during serialization would make

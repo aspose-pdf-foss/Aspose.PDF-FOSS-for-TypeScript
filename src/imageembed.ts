@@ -4,7 +4,8 @@ import { deflateSync } from 'node:zlib';
 import { LoadLimits } from './loadlimits.js';
 import { InputDecoder } from './inflatebound.js';
 import { PdfDict, PdfObject, PdfStream, name } from './types.js';
-import { enc } from './serialize.js';
+import { enc, serializeValue } from './serialize.js';
+import type { Matrix } from './text.js';
 import { applyPredictor } from './predictor.js';
 import type { StructElement } from './struct.js';
 import type { Layer } from './ocg.js';
@@ -15,7 +16,7 @@ import {
 } from './pagecontent.js';
 import { UnsupportedFeatureError, PdfParseError, rethrowLimit } from './errors.js';
 import { decodeBmp } from './bmp.js';
-import { decodeTiff, tiffPageCount } from './tiff.js';
+import { decodeTiff } from './tiff.js';
 import type { RasterImage } from './rasterimage.js';
 
 export interface AddImageOptions {
@@ -43,7 +44,7 @@ export interface BuiltImage {
 const BMP_DIB_SIZES = new Set([12, 40, 52, 56, 64, 108, 124]);
 
 /** Detect 'jpeg', 'png', 'bmp' or 'tiff' from leading magic bytes. */
-function sniff(data: Uint8Array): 'jpeg' | 'png' | 'bmp' | 'tiff' {
+export function sniffImageFormat(data: Uint8Array): 'jpeg' | 'png' | 'bmp' | 'tiff' {
   if (data.length >= 2 && data[0] === 0xff && data[1] === 0xd8) return 'jpeg';
   if (data.length >= 8 && data[0] === 0x89 && data[1] === 0x50 &&
       data[2] === 0x4e && data[3] === 0x47) return 'png';
@@ -141,22 +142,13 @@ export function buildRasterXObject(img: RasterImage, limits: LoadLimits = LoadLi
   return { stream, smask };
 }
 
-/** How many frames an image file holds. Only TIFF can hold more than one, so
- *  every other format answers 1 — which is what lets `AddImagePages` treat a
- *  JPEG as a one-page document without a special case at the call site. */
-export function imageFrameCount(
-  data: Uint8Array, format?: 'jpeg' | 'png' | 'bmp' | 'tiff',
-): number {
-  return (format ?? sniff(data)) === 'tiff' ? tiffPageCount(data) : 1;
-}
-
 /** Build an Image XObject (+ optional soft mask) from encoded image bytes,
  *  auto-detecting JPEG/PNG/BMP/TIFF. Does not attach it to any page. */
 export function buildImageXObject(
   data: Uint8Array, format?: 'jpeg' | 'png' | 'bmp' | 'tiff', page = 0,
   limits: LoadLimits = LoadLimits.defaults,
 ): BuiltImage {
-  const fmt = format ?? sniff(data);
+  const fmt = format ?? sniffImageFormat(data);
   if (fmt === 'tiff') return buildRasterXObject(decodeTiff(data, page, limits), limits);
   // Accepting `page` and ignoring it is the trap textedit.ts's `region` is
   // documented against: a caller who thinks they selected page 3 and silently
@@ -244,20 +236,23 @@ export function registerBuiltImage(doc: Document, resources: PdfDict, built: Bui
 
 export function drawBuiltImage(
   doc: Document, page: Page, built: BuiltImage,
-  rect: [number, number, number, number],
+  placement: [number, number, number, number] | Matrix,
   opts: { opacity?: number; tag?: StructElement; artifact?: boolean } = {},
 ): void {
-  if (!Array.isArray(rect) || rect.length !== 4 || !rect.every((n) => Number.isFinite(n)))
-    throw new TypeError('rect must be [x, y, w, h] (4 finite numbers)');
+  if (!Array.isArray(placement) || (placement.length !== 4 && placement.length !== 6) ||
+      !placement.every(Number.isFinite))
+    throw new TypeError('image placement must be a finite rectangle or matrix');
   const key = registerBuiltImage(doc, ensureOwnResources(doc, page), built);
 
-  const [x, y, w, h] = rect;
+  const [x, y, w, h] = placement;
+  const cm = placement.length === 6 ? placement.map(serializeValue).join(' ')
+    : `${num(w)} 0 0 ${num(h)} ${num(x)} ${num(y)}`;
   const opacity = opts.opacity;
   const gsKey = opacity !== undefined && opacity < 1
     ? registerExtGState(doc, page, opacity) : undefined;
   let s = 'q\n';
   if (gsKey) s += `/${gsKey} gs\n`;
-  s += `${num(w)} 0 0 ${num(h)} ${num(x)} ${num(y)} cm\n`;
+  s += `${cm} cm\n`;
   s += `/${key} Do\nQ`;
   const body = enc(s);
   // `tag` wins over `artifact`, matching structwrite.ts's markDrawing: the caller
@@ -269,14 +264,14 @@ export function drawBuiltImage(
   appendContent(doc, page, marked);
 }
 
-/** PNG chunk reader: yields { type, data } in order. */
-function* pngChunks(data: Uint8Array): Generator<{ type: string; data: Uint8Array }> {
+/** Yield PNG payloads in order. The offset also locates the chunk type and CRC. */
+export function* pngChunks(data: Uint8Array): Generator<{ type: string; dataOffset: number; data: Uint8Array }> {
   let i = 8; // skip signature
   while (i + 8 <= data.length) {
-    const len = (data[i] << 24) | (data[i + 1] << 16) | (data[i + 2] << 8) | data[i + 3];
+    const len = ((data[i] << 24) | (data[i + 1] << 16) | (data[i + 2] << 8) | data[i + 3]) >>> 0;
     const type = String.fromCharCode(data[i + 4], data[i + 5], data[i + 6], data[i + 7]);
     const start = i + 8;
-    yield { type, data: data.subarray(start, start + len) };
+    yield { type, dataOffset: start, data: data.subarray(start, start + len) };
     i = start + len + 4; // + CRC
   }
 }

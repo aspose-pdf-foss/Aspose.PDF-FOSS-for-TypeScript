@@ -1,4 +1,5 @@
 import { describe, it, expect } from 'vitest';
+import { readFileSync } from 'node:fs';
 import { Document } from '../src/document.js';
 import { encodeTiff } from '../src/tiffencode.js';
 import { decodePng } from './helpers/decode-png.js';
@@ -71,6 +72,20 @@ describe('Document.AddImagePages', () => {
 
     // 300px at 300dpi is one inch = 72pt.
     expect(doc.Pages[0].MediaBox).toEqual([0, 0, 72, 36]);
+  });
+
+  it.each([
+    ['bmp/gdi-24bpp.bmp', 20, 12, 3780],
+    ['paper-barcode/buttons.png', 1550, 830, 3779],
+  ] as const)('uses the physical pixel density recorded in %s', (file, width, height, perMetre) => {
+    const data = readFileSync(new URL(`./fixtures/${file}`, import.meta.url));
+    const doc = Document.New();
+    doc.AddImagePages(data, { dpi: 'metadata' });
+    const page = Document.Open(doc.Save()).Pages[0];
+    const dpi = perMetre * 0.0254;
+    expect(page.MediaBox[2]).toBeCloseTo(width * 72 / dpi, 8);
+    expect(page.MediaBox[3]).toBeCloseTo(height * 72 / dpi, 8);
+    expect(page.GetImagePlacements()[0].dpiX).toBeCloseTo(dpi, 5);
   });
 
   it('appends to a document that already has pages', () => {
