@@ -99,6 +99,7 @@ import {
   type XfaConvertOptions, type XfaConvertReport,
 } from './xfaconvert.js';
 import { Form } from './form.js';
+import { collectFieldInventory, type FieldInventory } from './fieldinventory.js';
 import { appendField, attachWidget, ensureAcroForm } from './formcreate.js';
 import {
   collectFormData, applyFormData,
@@ -1533,6 +1534,11 @@ export class Document {
    *  each access. A document without /AcroForm yields a Form with no Fields. */
   get Form(): Form {
     return new Form(this);
+  }
+
+  /** Export a detached, versioned description of every terminal AcroForm field. */
+  ExportFieldInventory(): FieldInventory {
+    return collectFieldInventory(this);
   }
 
   /** Export the current form-field values as an FDF data file. Pass

@@ -108,6 +108,8 @@ export class Field {
     protected ff: number,
     /** Effective /V seen at walk time (used when the dict has no own /V). */
     private readonly initialV: PdfObject,
+    /** Ancestor /Opt for buttons (ISO 32000-1, Table 227). */
+    private readonly inheritedButtonOptions: PdfObject = null,
   ) {}
 
   /** The field's widget annotations: a merged field/widget dict is its own
@@ -149,7 +151,7 @@ export class Field {
    * its on-state, which is what this library always assumed.
    */
   protected buttonChoices(): Array<{ widget: PdfDict; state: string; export: string }> {
-    const opt = this.doc.resolve(this.Dict.get('Opt'));
+    const opt = this.doc.resolve(this.Dict.get('Opt') ?? this.inheritedButtonOptions);
     const out: Array<{ widget: PdfDict; state: string; export: string }> = [];
     this.Widgets.forEach((w, i) => {
       const state = this.onState(w);
@@ -712,11 +714,12 @@ export class ButtonField extends Field {
 export function wrapField(
   doc: Document, acroForm: PdfDict, dict: PdfDict,
   partial: string, fullName: string, type: FieldType, ff: number, v: PdfObject,
+  inheritedButtonOptions: PdfObject = null,
 ): Field {
   switch (type) {
     case 'text': return new TextField(doc, acroForm, dict, partial, fullName, type, ff, v);
-    case 'checkbox': return new CheckboxField(doc, acroForm, dict, partial, fullName, type, ff, v);
-    case 'radio': return new RadioField(doc, acroForm, dict, partial, fullName, type, ff, v);
+    case 'checkbox': return new CheckboxField(doc, acroForm, dict, partial, fullName, type, ff, v, inheritedButtonOptions);
+    case 'radio': return new RadioField(doc, acroForm, dict, partial, fullName, type, ff, v, inheritedButtonOptions);
     case 'choice': return new ChoiceField(doc, acroForm, dict, partial, fullName, type, ff, v);
     case 'pushbutton': return new ButtonField(doc, acroForm, dict, partial, fullName, type, ff, v);
     default: return new Field(doc, acroForm, dict, partial, fullName, type, ff, v);

@@ -23,6 +23,67 @@ export {
   TextField, CheckboxField, RadioField, ChoiceField, ButtonField,
 } from './formfield.js';
 
+interface InheritedSettings {
+  type?: string;
+  flags: number;
+  value: PdfObject;
+  maxLen: number;
+  buttonOptions: PdfObject;
+}
+
+/** Visit terminal handles with their effective input settings in form-tree order. */
+export function visitFormFields(
+  doc: Document, visit: (field: Field, flags: number, maxLen: number) => void,
+): void {
+  const acro = doc.resolve(doc.catalog().get('AcroForm'));
+  if (!isDict(acro)) return;
+  const fields = doc.resolve(acro.get('Fields'));
+  if (!isArray(fields)) return;
+
+  const seen = new Set<PdfDict>();
+  const walk = (
+    node: PdfObject, path: string, inherited: InheritedSettings, depth: number,
+  ): void => {
+    const d = doc.resolve(node);
+    if (!isDict(d) || seen.has(d)) return;
+    seen.add(d);
+    doc.loadLimits.enforce('maxNestingDepth', depth, 'form field tree');
+    const t = doc.resolve(d.get('T'));
+    const part = isString(t) ? decodePdfText(t.bytes) : '';
+    const full = part === '' ? path : path === '' ? part : `${path}.${part}`;
+    const ftRaw = doc.resolve(d.get('FT'));
+    const ffRaw = doc.resolve(d.get('Ff'));
+    const limit = doc.resolve(d.get('MaxLen'));
+    const settings = {
+      type: isName(ftRaw) ? ftRaw.name : inherited.type,
+      flags: typeof ffRaw === 'number' ? ffRaw : inherited.flags,
+      value: d.has('V') ? doc.resolve(d.get('V')) : inherited.value,
+      maxLen: typeof limit === 'number' ? Math.max(0, limit) : inherited.maxLen,
+      buttonOptions: d.get('Opt') ?? inherited.buttonOptions,
+    };
+
+    // A group can omit /T. A widget kid without field entries belongs to this field.
+    let hasFieldKids = false;
+    const kids = doc.resolve(d.get('Kids'));
+    if (isArray(kids)) {
+      for (const k of kids) {
+        const kd = doc.resolve(k);
+        if (isDict(kd) && (kd.has('T') || kd.has('Kids') || kd.has('FT'))) {
+          hasFieldKids = true;
+          walk(k, full, settings, depth + 1);
+        }
+      }
+    }
+    if (!hasFieldKids) {
+      const field = wrapField(doc, acro, d, part, full, classify(settings.type, settings.flags),
+        settings.flags, settings.value, inherited.buttonOptions);
+      visit(field, settings.flags, settings.maxLen);
+    }
+  };
+  const defaults = { flags: 0, value: null, maxLen: 0, buttonOptions: null };
+  for (const f of fields) walk(f, '', defaults, 1);
+}
+
 /** The document's interactive form: terminal fields of the /AcroForm tree. */
 export class Form {
   private fields: Field[] = [];
@@ -50,48 +111,10 @@ export class Form {
     return isDict(acro) ? acro : undefined;
   }
 
-  /** (Re)walk the /AcroForm tree into `this.fields`. */
+  /** Rebuild held field handles after a structural edit. */
   private build(): void {
     this.fields = [];
-    const doc = this.doc;
-    const acro = doc.resolve(doc.catalog().get('AcroForm'));
-    if (!isDict(acro)) return;
-    const fields = doc.resolve(acro.get('Fields'));
-    if (!isArray(fields)) return;
-
-    const seen = new Set<PdfDict>();
-    const walk = (
-      node: PdfObject, path: string, ft: string | undefined, ff: number, v: PdfObject, depth: number,
-    ): void => {
-      const d = doc.resolve(node);
-      if (!isDict(d) || seen.has(d)) return;
-      seen.add(d);
-      doc.loadLimits.enforce('maxNestingDepth', depth, 'form field tree');
-      const t = doc.resolve(d.get('T'));
-      const part = isString(t) ? decodePdfText(t.bytes) : '';
-      const full = part === '' ? path : path === '' ? part : `${path}.${part}`;
-      const ftRaw = doc.resolve(d.get('FT'));
-      const ftHere = isName(ftRaw) ? ftRaw.name : ft;
-      const ffRaw = doc.resolve(d.get('Ff'));
-      const ffHere = typeof ffRaw === 'number' ? ffRaw : ff;
-      const vHere = d.has('V') ? doc.resolve(d.get('V')) : v;
-
-      // Kids with /T are child fields; kids without /T are widgets of this field.
-      let hasFieldKids = false;
-      const kids = doc.resolve(d.get('Kids'));
-      if (isArray(kids)) {
-        for (const k of kids) {
-          const kd = doc.resolve(k);
-          if (isDict(kd) && kd.has('T')) {
-            hasFieldKids = true;
-            walk(k, full, ftHere, ffHere, vHere, depth + 1);
-          }
-        }
-      }
-      if (!hasFieldKids)
-        this.fields.push(wrapField(doc, acro, d, part, full, classify(ftHere, ffHere), ffHere, vHere));
-    };
-    for (const f of fields) walk(f, '', undefined, 0, null, 1);
+    visitFormFields(this.doc, field => this.fields.push(field));
   }
 
   /** The field whose FullName matches exactly, or undefined. */

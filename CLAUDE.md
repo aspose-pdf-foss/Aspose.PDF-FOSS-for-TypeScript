@@ -841,6 +841,10 @@ Source (`src/`):
   held by `test/shared-resources-edit.test.ts`'s image-only Redact, the
   copy-on-write's by the shared-form `ReplaceText` case, which since `v9fp`
   counts 4 (two per page) where page 1's write had left page 2 nothing to find.
+- **fieldinventory.ts** projects the live terminal field handles into versioned
+  template metadata. Choice labels come from `choiceopt.ts`; button exports
+  come from `Field.Options`. The form walk carries inherited text length limits
+  alongside field types and flags.
 - **form.ts**, **formfield.ts**, **formcreate.ts**, **fieldstyle.ts**,
   **choiceopt.ts**, **fieldflags.ts**, **actions.ts**, **buttonap.ts** —
   AcroForm: `form.ts` is the

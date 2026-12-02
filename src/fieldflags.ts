@@ -8,6 +8,7 @@
 // Table 226 — common to every field type.
 export const FF_READONLY = 1 << 0;      // bit 1
 export const FF_REQUIRED = 1 << 1;      // bit 2
+export const FF_NOEXPORT = 1 << 2;      // bit 3
 
 // Table 228 — text fields.
 export const FF_MULTILINE = 1 << 12;    // bit 13

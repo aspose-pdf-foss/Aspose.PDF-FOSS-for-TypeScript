@@ -21,6 +21,14 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ### Added
 
+- **Export an AcroForm template independently of its answers.**
+  `Document.ExportFieldInventory()` returns a versioned snapshot of terminal
+  field names, types, effective flags and input settings. Choice entries preserve
+  both the label a user sees and the value a service submits. Text fields
+  report length limits inherited from their ancestors. Field enumeration
+  follows unnamed groups, and radio and checkbox fields resolve inherited
+  button export strings. (iq3v.1)
+
 - **Archive selected pages, segments and renders.** `ExportPageArchive` packs
   editable page PDFs, split results or raster images into a deterministic ZIP.
   `ReadPageArchive` checks the versioned manifest, member sizes and hashes.

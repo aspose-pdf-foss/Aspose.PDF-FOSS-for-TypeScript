@@ -239,6 +239,7 @@ flowchart TD
 - **Form fields (AcroForm)** — `doc.Form` enumerates fields (name, type, value) and fills text fields, checkboxes, radio groups, and choice fields, regenerating each field's appearance stream (`/AP`) so values render without `/NeedAppearances`; values survive `Save()`. Fields can also be **created**: `form.AddTextField({ page, rect, name, … })` (or `page.AddTextField`) bootstraps `/AcroForm` and its `/DR` font, wires the field into the tree — a dotted `name` builds the intermediate nodes — and generates the widget's `/AP`. Fields can be **styled** — background, border
 (five `/BS /S` styles) and text colour — at creation or afterwards with
 `field.SetStyle({ … })`.
+- **AcroForm templates** — `doc.ExportFieldInventory()` lists terminal fields, effective input settings and selectable options in a versioned object that a service can reuse before collecting answers.
 - **Form data (FDF / XFDF)** — `doc.ExportFdf()` / `doc.ExportXfdf()` write the current field values as a standalone data file, and `doc.ImportFdf(bytes)` / `doc.ImportXfdf(bytes)` read one back into a form, regenerating appearances and returning an `ImportReport` of what was `imported` and what was `skipped` (unknown field names, values the field rejects). Pass `{ annotations: true }` on both sides to carry annotations as well — the 18 XFDF types, with their appearance streams — reported separately as `importedAnnots` / `skippedAnnots`. `doc.ExportJson()` / `doc.ImportJson(src)` do the same as JSON, where each field carries its type, its typed value and the options it offers, and `doc.ExportXml()` / `doc.ImportXml(bytes)` as XML in Acrobat's AcroForm shape — one element per name segment, the XFA datasets shape.
 - **Paper forms barcodes** — `form.AddBarcodeField({ page, rect, name, symbology?, encoding? })` creates Acrobat's kind of barcode field: a text field with a `/PMD` dictionary that draws as a PDF417, Data Matrix or QR symbol of the form's data, carrying Acrobat's own tab-delimited calculation script by default so Acrobat Pro recomputes it too. `Save`, `Sign`, the incremental save and flattening recompute every barcode field, including one in a form made in Acrobat, as Acrobat's script would compute it, without running the script, and redraw only what changed; rendering draws the recomputed symbol without writing it. `form.RefreshBarcodes()` returns what was recomputed and what was left as it was, and why.
 - **XFA forms (read and convert)** — `doc.ConvertXfaToAcroForm()` decodes an `/AcroForm /XFA` packet (single-stream XDP or the alternating name/stream array), models the `template` packet's field set, binds values out of `datasets`, and emits a real `/AcroForm` field tree — so a form only Acrobat could fill becomes one every viewer can read, fill, flatten, redact and export. Geometry is not all-or-nothing: a `<subform layout="position">` states absolute `x`/`y`/`w`/`h`, so static and XFAF forms get **real widgets with appearance streams**, and fields under `tb`, `lr-tb` and `table` subforms are laid out from the sizes the template states — or, where the template leaves a size to the text, from the text itself, measured with the face the template names (embedded in the document, registered with `RegisterFontFolder`, or the bundled Liberation face for Arial, Times New Roman and Courier New). Pages are laid out as XFA's ordered pagination produces them -- a `<pageArea>` reused for as many pages as the form needs, page breaks, repeating page subforms -- and a *dynamic* form's placeholder page is replaced by the pages its layout produces, painted with the form's draws, borders, fills and captions (a hybrid's pages, which carry Designer's rendering already, are untouched); widget borders map to `/MK`/`/BS`. A field whose place depends on splitting content across pages, or on a face that cannot be found, gets a **geometry-less field dict** that `doc.Form` still fills and `ExportFdf` still exports. No rect is approximated — every geometry refusal is reported on an `XfaConvertReport` instead, and `report.dataOnly` says a document converted to data and renders nothing at all. A hybrid document reconciles by name (the synthesized name is the SOM expression, which is what LiveCycle wrote into the AcroForm half), `/XFA` and `/NeedsRendering` are removed once something converts, and the conversion is one-way. A `tb` subform too tall for the room left is split between its children, and a positioned subform that states `keep intact="none"` is split where Adobe Reader splits it; other content moves to the next page whole.
@@ -3229,6 +3230,31 @@ The data file's `/F` source reference and `/ID` are surfaced on the report as
 `sourceFile` / `sourceId`, but are not enforced — comparing them is the caller's
 policy.
 
+### Export an AcroForm Field Inventory
+
+Use `doc.ExportFieldInventory()` to describe a template before collecting
+answers. The result is a plain object with `version: 1` and one entry per
+terminal field in form-tree order. Each entry includes its local `name`,
+qualified `fullName`, `type`, numeric `flags`, and the effective `readOnly`,
+`required` and `noExport` flags. A PDF without a form returns an empty list.
+
+```ts
+const inventory = doc.ExportFieldInventory();
+for (const field of inventory.fields) {
+  if (field.type === 'choice') {
+    for (const option of field.options)
+      console.log(field.fullName, option.display, option.export);
+  }
+}
+```
+
+Text entries include the effective `maxLen` (0 means unlimited) and text flags
+such as `multiline` and `password`. Choice entries carry `combo`, `editable`,
+`multiSelect` and ordered options. A choice labelled “California” can export
+“CA”. Checkbox and radio entries list their export strings. Pushbuttons,
+signatures and unknown field kinds also appear. The snapshot contains no
+current answers, and changes to it and the PDF are independent.
+
 ### Import and Export Form Data as JSON
 
 JSON has types, so each field travels with its type and its value as
@@ -4853,7 +4879,7 @@ processed units that were skipped; they are not a global percentage.
 
 The public entry points are organized around `Document` and `Page` (the core object model),
 `Font`/`EmbeddedFont` (text authoring), `Annotation` and `Field` (interactive content), and
-per-capability builders such as `PageGraphics`, `Flow` and `Table` — 604 public types plus 176
+per-capability builders such as `PageGraphics`, `Flow` and `Table` — 606 public types plus 176
 functions, classes and constants, grouped below by capability. Every name `index.ts` exports appears in one
 of these tables.
 
@@ -5147,6 +5173,8 @@ for work-unit boundaries and mutation/lifetime rules.
 | `FontSubstitutionRule` | One rule of `doc.AddFontSubstitution`: `{ original, substitute }`. |
 | `FormData` | Field values and optional source identifiers, annotations, and format-specific import details. |
 | `FormDataField` | One field's data, format-neutral. |
+| `FieldInventory` | Version 1 AcroForm template containing detached terminal fields in tree order. |
+| `FieldInventoryEntry` | One field's local and full names, effective flags, and settings by field type. |
 | `G4EncodeOptions` | Interface with 1 property. |
 | `GradientStop` | One gradient stop. |
 | `HeaderFooterBand` | One band of a header/footer: up to three independently-positioned cells. |
@@ -6005,6 +6033,7 @@ method and property grouped by the object it belongs to, each with a one-line de
 | `doc.ExportFdf(opts?)` / `doc.ExportXfdf(opts?)` | Export form-field values as FDF / XFDF bytes (`{ includeEmpty, file, annotations }`) |
 | `doc.ExportXml(opts?)` / `doc.ImportXml(bytes)` | Form-field values as Acrobat's AcroForm XML — one element per name segment — and back → `ImportReport` |
 | `doc.ExportJson(opts?)` / `doc.ImportJson(src)` | Form-field values as JSON — type, typed value and options per field — and back → `ImportReport` |
+| `doc.ExportFieldInventory()` | Snapshot the AcroForm template as a `FieldInventory` with effective settings and selectable options. |
 | `doc.ImportFdf(bytes, opts?)` / `doc.ImportXfdf(bytes, opts?)` | Import field values, regenerating appearances → `ImportReport` (`imported`, `skipped`, `importedAnnots`, `skippedAnnots`); `{ annotations }` to apply annotations |
 | `doc.Optimize(opts?)` | Shrink in place: fonts/dedup/compress (lossless, each opt-out), opt-in lossless `jbig2`, and opt-in lossy `images` → `OptimizeReport` |
 | `doc.ConvertToGrayscale(opts?)` | The named shorthand for `{ to: 'gray' }` → `ColorConvertReport` |
