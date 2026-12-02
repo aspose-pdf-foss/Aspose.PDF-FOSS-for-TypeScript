@@ -893,6 +893,11 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ### Fixed
 
+- **Generate distinct file identifiers for independent PDF/X jobs.**
+  When an input lacks a trailer ID, `ConvertToPdfX` now generates a random
+  16-byte identifier for the `'1a'`, `'3'`, `'4'` and `'4p'` targets.
+  Repeated conversion preserves both existing identifier values (`kl57`).
+
 - **Write a complete GIF end code at LZW width transitions.** GIFs exported
   by `ToImage` can now be read by strict decoders when their final pixel
   increases the code width (`z9l5.3`).

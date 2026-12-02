@@ -167,8 +167,7 @@ const fileIdPass: Pass = (ctx) => {
   const id = ctx.doc.trailer.get('ID');
   const historic = isHistoric(ctx.level);
   if (isArray(id) && id.length === 2 && (!historic || id.every((v) => isString(v) && v.bytes.length > 0))) return [];
-  // Keep the unqualified selectors' existing output defaults.
-  const bytes = historic ? randomBytes(16) : Uint8Array.from({ length: 16 }, (_, i) => (i * 37 + 11) & 0xff);
+  const bytes = randomBytes(16);
   const s = { kind: 'string' as const, bytes };
   ctx.doc.trailer.set('ID', [s, s]);
   return [{ rule: 'FileID', action: 'Generated a trailer /ID.' }];

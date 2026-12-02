@@ -12,6 +12,34 @@ const convert = (bytes: Uint8Array, level: PdfXLevel = '4', opts?: PdfXConvertOp
 };
 
 describe('ConvertToPdfX — identification', () => {
+  const targets = ['1a', '3', '4', '4p'] as const;
+
+  it.each(targets)('assigns independent jobs distinct file IDs at %s', async (level) => {
+    const input = buildPdfxPdf({ omitId: true }, level);
+    const first = Document.Open(input);
+    const second = Document.Open(input);
+    first.ConvertToPdfX(level);
+    await second.ConvertToPdfXAsync(level);
+    const ids = [first, second].map(doc => Document.Open(doc.Save()).ID);
+    for (const id of ids) {
+      expect(id?.original).toMatch(/^[0-9A-F]{32}$/);
+      expect(id?.modified).toBe(id?.original);
+    }
+    expect(ids[0]?.original).not.toBe(ids[1]?.original);
+  });
+
+  it.each(targets)('preserves both supplied file IDs across repeated %s conversion', (level) => {
+    const input = buildPdfxPdf({}, level);
+    const doc = Document.Open(input);
+    const original = '00112233445566778899AABBCCDDEEFF';
+    const modified = 'FFEEDDCCBBAA99887766554433221100';
+    doc.trailer.set('ID', [original, modified].map(hex => ({ kind: 'string', bytes: Buffer.from(hex, 'hex') })));
+    doc.ConvertToPdfX(level);
+    const reopened = Document.Open(doc.Save());
+    reopened.ConvertToPdfX(level);
+    expect(Document.Open(reopened.Save()).ID).toEqual({ original, modified });
+  });
+
   it('writes pdfxid and the /Info key, and the result validates', () => {
     const { report, reopened } = convert(
       buildPdfxPdf({ omitXmp: true, omitInfoVersion: true }, '3'), '3');
