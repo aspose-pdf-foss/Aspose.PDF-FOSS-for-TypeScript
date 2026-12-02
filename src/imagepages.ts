@@ -34,9 +34,11 @@ import { PageFormat } from './pageformat.js';
 import { buildImageXObject, buildRasterXObject, drawBuiltImage, sniffImageFormat } from './imageembed.js';
 import { imageGeometry } from './imagegeometry.js';
 import { openTiffFrames } from './tiff.js';
+import { openGifFrames } from './gif.js';
+import { openWebpFrames } from './webp.js';
 import type { LoadLimits } from './loadlimits.js';
 import type { Matrix } from './text.js';
-import { rethrowLimit } from './errors.js';
+import { rethrowLimit, UnsupportedFeatureError } from './errors.js';
 
 export interface AddImagePagesOptions extends OperationControlOptions {
   /** Which frames, 0-based. Default every frame. Normalized ascending and
@@ -48,7 +50,9 @@ export interface AddImagePagesOptions extends OperationControlOptions {
   /** Apply JPEG EXIF rotation and mirroring when placing the image. Default false. */
   honorExifOrientation?: boolean;
   /** Override format auto-detection. Default: sniff magic bytes. */
-  format?: 'jpeg' | 'png' | 'bmp' | 'tiff';
+  format?: 'jpeg' | 'png' | 'bmp' | 'tiff' | 'gif' | 'webp';
+  /** ImageMagick 7 executable with WebP support, used for WebP input only. */
+  webpExecutable?: string;
 }
 
 export interface SkippedFrame {
@@ -98,18 +102,33 @@ function imagePageMatrix(w: number, h: number, orientation: number): Matrix {
   }
 }
 
-function openFrames(data: Uint8Array, format: NonNullable<AddImagePagesOptions['format']>, limits: LoadLimits) {
+function sniffPageFormat(data: Uint8Array): NonNullable<AddImagePagesOptions['format']> {
+  const header = Buffer.from(data.subarray(0, 12)).toString('latin1');
+  if (header.startsWith('GIF87a') || header.startsWith('GIF89a')) return 'gif';
+  if (header.startsWith('RIFF') && header.slice(8) === 'WEBP') return 'webp';
+  return sniffImageFormat(data, 'AddImagePages: unrecognized image format (expected JPEG, PNG, BMP, TIFF, GIF or WebP)');
+}
+
+function openFrames(data: Uint8Array, format: NonNullable<AddImagePagesOptions['format']>, limits: LoadLimits, executable?: string) {
+  if (format === 'gif' || format === 'webp') {
+    const frames = format === 'gif' ? openGifFrames(data, limits) : openWebpFrames(data, executable, limits);
+    return {
+      count: frames.count,
+      *build(frame: number) { return buildRasterXObject(yield* frames.decodeSteps(frame), limits); },
+      geometry: () => undefined,
+    };
+  }
   if (format === 'tiff') {
     const frames = openTiffFrames(data);
     return {
       count: frames.count,
-      build: (frame: number) => buildRasterXObject(frames.decode(frame, limits), limits),
+      *build(frame: number) { return buildRasterXObject(frames.decode(frame, limits), limits); },
       geometry: frames.geometry,
     };
   }
   return {
     count: 1,
-    build: (frame: number) => buildImageXObject(data, format, frame, limits),
+    *build(frame: number) { return buildImageXObject(data, format, frame, limits); },
     geometry: () => imageGeometry(data, format),
   };
 }
@@ -128,9 +147,9 @@ export function* addImagePagesSteps(doc: Document, data: Uint8Array, opts: AddIm
   if (dpi !== 'metadata' && (!Number.isFinite(dpi) || dpi <= 0))
     throw new TypeError('AddImagePages: dpi must be a positive number or "metadata"');
 
-  const format = opts.format ?? sniffImageFormat(data);
+  const format = opts.format ?? sniffPageFormat(data);
   const orient = opts.honorExifOrientation === true && format === 'jpeg';
-  const source = openFrames(data, format, doc.loadLimits);
+  const source = openFrames(data, format, doc.loadLimits, opts.webpExecutable);
   const wanted = resolveFrames(opts.frames, source.count);
 
   const pages: Page[] = [];
@@ -141,8 +160,9 @@ export function* addImagePagesSteps(doc: Document, data: Uint8Array, opts: AddIm
     operationUnit: {
     let built;
     try {
-      built = source.build(frame);
+      built = yield* source.build(frame);
     } catch (e) { rethrowLimit(e);
+      if (format === 'webp' && e instanceof UnsupportedFeatureError) throw e;
       skipped.push({ frame, reason: e instanceof Error ? e.message : String(e) });
       break operationUnit;
     }

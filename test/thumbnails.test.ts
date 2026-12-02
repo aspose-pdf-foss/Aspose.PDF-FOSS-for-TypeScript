@@ -71,7 +71,7 @@ describe('Document.ToThumbnails', () => {
     });
 
   it.each([
-    { format: 'webp' }, { format: 'jpeg', background: 'transparent' },
+    { format: 'unknown' }, { format: 'webp' }, { format: 'jpeg', background: 'transparent' },
     { mode: 'gray', background: 'transparent' }, { format: 'jpeg', mode: 'bilevel' },
   ])('validates output combinations before rendering an empty document (%j)', options => {
     expect(() => Document.New().ToThumbnails({ maxSize: 16, ...options } as ThumbnailOptions))

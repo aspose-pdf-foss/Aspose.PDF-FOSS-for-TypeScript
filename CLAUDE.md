@@ -7458,10 +7458,13 @@ Source (`src/`):
   single-frame libtiff/utif2 files, while the IFD CHAINING is our `encodeTiff`
   read back by our `decodeTiff` — the shared-convention class, tracked as its
   own issue. Do not read those tests as conformance evidence for the walk.
+- **gif.ts** reads GIF frame descriptors and composites their palettes,
+  transparency and disposal onto the logical screen for image-page import.
+- **webp.ts** reads WebP image and animation geometry and runs the explicitly
+  configured ImageMagick 7 executable for WebP pixel decoding and encoding.
 - **bmpencode.ts**, **gifencode.ts**, **quantize.ts** — the other two raster
   **writers** behind `page.ToImage`, and the palette reduction GIF needs. All
-  pure; note the direction, since `bmp.ts` is the BMP *reader* and there is no
-  GIF reader in `src/` at all.
+  pure. The corresponding readers are `bmp.ts` and `gif.ts`.
   **Invariant:** `bmpencode.ts` writes rows BOTTOM-UP under a positive height.
   That is BMP's convention and the opposite of the top-down samples held
   everywhere else here — `bmp.ts` centralises the same flip on the reading side
@@ -7485,9 +7488,7 @@ Source (`src/`):
   through EXACTLY, reporting `exact`. Not an optimization: it is why GIF is
   usable for rendered pages at all, since a document of text and flat fills is
   losslessly representable and only a photograph reaches the median cut.
-  **Note on the oracle, and it is weaker than every other codec here:** `src/`
-  has no GIF reader, so this writer cannot be checked against its counterpart
-  the way `tiffencode.ts` is against `tiff.ts`. `test/helpers/decode-gif.ts` is
+  **Writer tests:** `test/helpers/decode-gif.ts` is
   a test-only reader written independently from the GIF89a spec — the
   arrangement `scripts/jbig2-codec.mjs` has against `src/jbig2*.ts`. It is
   deliberately STRICT where the spec is: it requires the opening Clear code,

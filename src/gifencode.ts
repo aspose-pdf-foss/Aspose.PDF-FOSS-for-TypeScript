@@ -2,9 +2,7 @@
  * GIF89a **writer** — a single, non-interlaced image with a global colour
  * table. Pure: bytes in, bytes out.
  *
- * **Note on the oracle, and it is unlike every other codec here:** `src/` has
- * no GIF *reader*, so this writer cannot be checked against its own counterpart
- * the way `tiffencode.ts` is checked against `tiff.ts`. `test/helpers/decode-gif.ts`
+ * The writer's pixel tests use a separate oracle. `test/helpers/decode-gif.ts`
  * is a test-only reader written independently from the GIF89a specification —
  * the arrangement `scripts/jbig2-codec.mjs` already has against `src/jbig2*.ts`:
  * two separately-written halves meeting at a known bitmap. That is stronger
@@ -114,6 +112,9 @@ function lzwCompress(indices: Uint8Array, minCodeSize: number): Uint8Array {
     prev = b;
   }
   w.write(prev, width);
+  // The decoder installs one last entry when it reads prev. EOI can be
+  // the first code at the wider width even though it adds no entry itself.
+  if (next === (1 << width) && width < 12) width++;
   w.write(eoi, width);
   return w.finish();
 }

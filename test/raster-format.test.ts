@@ -49,7 +49,7 @@ describe('ImageOptions.format', () => {
   });
 
   it('lists every encoding it can produce', () => {
-    expect([...IMAGE_FORMATS]).toEqual(['png', 'jpeg', 'tiff', 'bmp', 'gif']);
+    expect([...IMAGE_FORMATS]).toEqual(['png', 'jpeg', 'tiff', 'bmp', 'gif', 'webp']);
   });
 
   // A JS caller has no compile-time union to stop them. Silently returning PNG
@@ -59,9 +59,9 @@ describe('ImageOptions.format', () => {
   // the guard rather than of which formats happen to be implemented today.
   it('refuses a format it cannot encode rather than returning PNG bytes', () => {
     const page = doc().Pages[0];
-    const bad = { format: 'webp' } as unknown as ImageOptions;
+    const bad = { format: 'unknown' } as unknown as ImageOptions;
 
     expect(() => page.ToImage(bad)).toThrow(UnsupportedFeatureError);
-    expect(() => page.ToImage(bad)).toThrow(/webp/);
+    expect(() => page.ToImage(bad)).toThrow(/unknown/);
   });
 });

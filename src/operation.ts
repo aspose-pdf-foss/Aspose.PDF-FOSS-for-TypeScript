@@ -4,6 +4,14 @@ import { createOperationControl, type OperationControlOptions, type OperationPro
  *  allocating a progress record when nobody is listening. @internal */
 export type OperationSteps<T> = Generator<OperationProgress | undefined, T, void>;
 
+/** Drive an internal synchronous decoder that also exposes resumable steps. */
+export function finishSteps<T>(steps: OperationSteps<T>): T {
+  for (;;) {
+    const step = steps.next();
+    if (step.done) return step.value;
+  }
+}
+
 /** One operation's identity and optional progress, shared by delegated steps.
  *  No signal or mutable Document state is stored in this context. @internal */
 export interface OperationContext {

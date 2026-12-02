@@ -28,6 +28,7 @@ import { encodeJpeg } from './jpegencode.js';
 import { encodeTiff, type TiffFrame } from './tiffencode.js';
 import { bmpFileSize, encodeBmp } from './bmpencode.js';
 import { encodeGif } from './gifencode.js';
+import { encodeWebp, requireWebpExecutable } from './webp.js';
 import { resolvePages } from './pagerange.js';
 import { SfntFont } from './sfnt.js';
 import { CffFont } from './cff.js';
@@ -55,7 +56,7 @@ import { Type1Font } from './type1.js';
  *  list — `ImageFormat` is derived from it, so the runtime guard and the
  *  compile-time union cannot drift. Each encoder issue under the raster-output
  *  epic appends one string here and one case to `encodeCanvas`. */
-export const IMAGE_FORMATS = ['png', 'jpeg', 'tiff', 'bmp', 'gif'] as const;
+export const IMAGE_FORMATS = ['png', 'jpeg', 'tiff', 'bmp', 'gif', 'webp'] as const;
 
 /** What `ImageOptions.format` accepts. Deliberately a CLOSED union rather than a
  *  wide `string`: a caller cannot name an encoding that does not exist yet, and
@@ -126,6 +127,8 @@ export interface ImageOptions extends PixelOptions {
    *  under an extension no viewer opens, which is a corrupt file rather than a
    *  degraded one. Checked before rendering, so a rejected call costs nothing. */
   format?: ImageFormat;
+  /** ImageMagick 7 executable with WebP support. Required for lossless WebP output. */
+  webpExecutable?: string;
   /** Encoder quality, 1..100 on the IJG scale. Default 75.
    *
    *  Read only by LOSSY formats — 'png' ignores it, since a lossless encoding
@@ -146,8 +149,7 @@ export interface ImageOptions extends PixelOptions {
    *  **What the mode states is the PIXELS.** How compactly a container encodes
    *  them is per-format: PNG and TIFF carry both natively (1-bit for bilevel),
    *  JPEG carries gray natively and REFUSES bilevel, GIF reaches both exactly
-   *  through its palette, and BMP has no gray form here so it writes 24-bit
-   *  with equal channels — the right picture in a fatter file. */
+   *  through its palette, and BMP and WebP use equal RGB channels. */
   mode?: ImageMode;
   /** Gray value below which a pixel goes black under `mode: 'bilevel'`.
    *  With dithering, the comparison uses the error-adjusted luminance.
@@ -1757,7 +1759,7 @@ function encodeCanvas(
   // with equal channels — the right picture in a fatter file, which is
   // documented on `ImageOptions.mode` rather than left to be discovered.
   const rgbOfMode = (): Uint8Array =>
-    mode === 'rgb' ? canvas.toRgb() : grayToRgb(canvas, mode, threshold);
+    mode === 'rgb' ? canvas.toRgb() : expandGray(canvas, mode, threshold, 3);
 
   switch (format) {
     case 'png':
@@ -1783,6 +1785,9 @@ function encodeCanvas(
       // has index transparency, not an alpha channel, and choosing an index to
       // sacrifice is a decision about the image nobody asked us to make.
       return encodeGif(canvas.w, canvas.h, rgbOfMode());
+    case 'webp':
+      return encodeWebp(canvas.w, canvas.h,
+        mode === 'rgb' ? canvas.toRgba() : expandGray(canvas, mode, threshold, 4), opts.webpExecutable);
     case 'tiff':
       // TIFF, unlike JPEG and BMP, CAN carry alpha, so a transparent
       // background is honoured through an unassociated ExtraSample.
@@ -1794,16 +1799,17 @@ function encodeCanvas(
 /** Gray value below which a pixel goes black under `mode: 'bilevel'`. */
 const DEFAULT_THRESHOLD = 128;
 
-/** A non-rgb mode splayed back across three equal channels, for the two formats
- *  that have no narrower form here. */
-function grayToRgb(canvas: Canvas, mode: ImageMode, threshold: number): Uint8Array {
+/** Expand luminance to equal RGB channels, with opaque alpha if requested. */
+function expandGray(canvas: Canvas, mode: ImageMode, threshold: number, channels: 3 | 4): Uint8Array {
   const g = canvas.toGray();
-  const rgb = new Uint8Array(g.length * 3);
+  const samples = new Uint8Array(g.length * channels);
   for (let p = 0; p < g.length; p++) {
     const v = mode === 'bilevel' ? (g[p] < threshold ? 0 : 255) : g[p];
-    rgb[p * 3] = v; rgb[p * 3 + 1] = v; rgb[p * 3 + 2] = v;
+    const offset = p * channels;
+    samples[offset] = samples[offset + 1] = samples[offset + 2] = v;
+    if (channels === 4) samples[offset + 3] = 255;
   }
-  return rgb;
+  return samples;
 }
 
 /**
@@ -1843,6 +1849,7 @@ function resolveFormat(opts: ImageOptions, background: Rgba): ImageFormat {
       `unsupported image format ${JSON.stringify(format)}; ` +
       `supported: ${IMAGE_FORMATS.join(', ')}`);
   }
+  if (format === 'webp') requireWebpExecutable(opts.webpExecutable);
   // REFUSE rather than quietly compositing onto white. The composite would
   // return a valid file, which is what makes it worse: the caller's
   // transparency request would vanish with no signal, and `ToImage` returns
@@ -1974,11 +1981,9 @@ function* renderPageSteps(
   return result;
 }
 
-/** Options for {@link renderDocumentToTiff}. Every render option `ToImage`
- *  takes, minus the two a multi-page TIFF decides for itself: `format` is TIFF
- *  by definition, and `quality` belongs to a lossy encoder TIFF is not using. */
+/** Options for {@link renderDocumentToTiff}, excluding settings for other encoders. */
 export interface TiffExportOptions
-  extends Omit<ImageOptions, 'format' | 'quality'> {
+  extends Omit<ImageOptions, 'format' | 'quality' | 'webpExecutable'> {
   /** Which pages, 1-based: an explicit list or a `"1-5,8,12-"` range string.
    *  Default every page. Resolved by `pagerange.ts`, so a list is normalized
    *  ascending and deduped exactly as `Overlay` and the decoration API do. */

@@ -21,6 +21,12 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ### Added
 
+- **Import animation frames as PDF pages and export lossless WebP.**
+  `AddImagePages` composites GIF frames in the base package. Set
+  `webpExecutable` to an ImageMagick 7 executable with WebP support to import
+  animated WebP or render a page with `ToImage({ format: 'webp', webpExecutable })`.
+  Frame selection preserves source order and transparency (`z9l5.3`).
+
 - **Import scans at their recorded physical size.** `AddImagePages` and
   `AddImagePagesAsync` accept `dpi: 'metadata'` for per-axis density and
   `honorExifOrientation: true` for JPEG rotation and mirroring. Each TIFF
@@ -880,6 +886,10 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   pixels and content streams are not bounded yet. (ibzo.2)
 
 ### Fixed
+
+- **Write a complete GIF end code at LZW width transitions.** GIFs exported
+  by `ToImage` can now be read by strict decoders when their final pixel
+  increases the code width (`z9l5.3`).
 
 - **Keep staggered two-column prose as text.** Borderless table detection
   now requires text from two columns in at least one baseline group. This keeps

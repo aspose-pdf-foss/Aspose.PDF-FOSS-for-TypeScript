@@ -95,8 +95,8 @@ export async function splitPdfFile(inputPath: string, outDir: string,
   return paths;
 }
 
-/** Read a PDF from disk, render page `pageIndex` (0-based) to a PNG, and write
- *  it to `outPath`. See `Page.ToImage` for the option semantics. */
+/** Render page `pageIndex` (0-based) using the explicit format or PNG by
+ *  default. The destination filename does not select the encoder. */
 export async function savePageImageFile(
   inputPath: string,
   pageIndex: number,
@@ -108,9 +108,9 @@ export async function savePageImageFile(
   const input = await readPdfFile(inputPath);
   control.checkpoint();
   const doc = Document.Open(input);
-  const png = await doc.Pages[pageIndex].ToImageAsync(operationOptions);
+  const image = await doc.Pages[pageIndex].ToImageAsync(operationOptions);
   control.checkpoint();
-  await writeFileAtomicallyAsync(outPath, png, overwrite, control.checkpoint);
+  await writeFileAtomicallyAsync(outPath, image, overwrite, control.checkpoint);
 }
 
 /** Image encoding and destination policy for {@link saveImagesFile}. */

@@ -80,7 +80,7 @@ function hasTransparency(doc: Document, dict: PdfDict): boolean {
 export interface EncodedImage { bytes: Uint8Array; mediaType: string }
 
 /** What `ImageInfo.Save` can be asked to produce. Deliberately NARROWER than
- *  `raster.ts`'s `ImageFormat`: those five encodings answer "rasterize a page",
+ *  `raster.ts`'s `ImageFormat`: those encodings answer "rasterize a page",
  *  where this answers "hand me the picture that is already in the file", for
  *  which PNG and JPEG are what a caller writes to disk. Widening a union later
  *  is additive. */

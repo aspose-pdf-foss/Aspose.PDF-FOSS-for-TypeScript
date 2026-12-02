@@ -44,7 +44,7 @@ export interface BuiltImage {
 const BMP_DIB_SIZES = new Set([12, 40, 52, 56, 64, 108, 124]);
 
 /** Detect 'jpeg', 'png', 'bmp' or 'tiff' from leading magic bytes. */
-export function sniffImageFormat(data: Uint8Array): 'jpeg' | 'png' | 'bmp' | 'tiff' {
+export function sniffImageFormat(data: Uint8Array, error = 'AddImage: unrecognized image format (expected JPEG, PNG, BMP or TIFF)'): 'jpeg' | 'png' | 'bmp' | 'tiff' {
   if (data.length >= 2 && data[0] === 0xff && data[1] === 0xd8) return 'jpeg';
   if (data.length >= 8 && data[0] === 0x89 && data[1] === 0x50 &&
       data[2] === 0x4e && data[3] === 0x47) return 'png';
@@ -62,7 +62,7 @@ export function sniffImageFormat(data: Uint8Array): 'jpeg' | 'png' | 'bmp' | 'ti
     const dib = (data[14] | (data[15] << 8) | (data[16] << 16) | (data[17] << 24)) >>> 0;
     if (BMP_DIB_SIZES.has(dib)) return 'bmp';
   }
-  throw new UnsupportedFeatureError('AddImage: unrecognized image format (expected JPEG, PNG, BMP or TIFF)');
+  throw new UnsupportedFeatureError(error);
 }
 
 /** Parse a baseline/progressive JPEG SOF marker into an Image XObject. */

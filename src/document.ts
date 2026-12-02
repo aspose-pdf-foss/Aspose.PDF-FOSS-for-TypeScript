@@ -1861,16 +1861,16 @@ export class Document {
 
   /** Append one page per frame of an image file, sized to each frame.
    *
-   *  A multi-frame TIFF — how a scanned or faxed document arrives — becomes one
-   *  page per frame; a single-frame JPEG, PNG or BMP becomes one page, which is
-   *  the ordinary image-to-PDF operation. `frames` selects a subset (0-based,
+   *  A multi-frame TIFF, GIF or WebP becomes one page per displayed frame.
+   *  WebP requires an ImageMagick 7 executable via `webpExecutable`. JPEG,
+   *  PNG and BMP yield single pages. `frames` selects a subset (0-based,
    *  normalized ascending and deduped) and `dpi` sizes the pages, defaulting to
    *  72 so one pixel is one point. Use `dpi: 'metadata'` for per-axis density
    *  or `honorExifOrientation: true` to apply JPEG rotation and mirroring.
    *
    *  A frame that will not decode costs its own page and nothing else: it is
    *  reported in `skipped` so a partly-corrupt fax still yields what survives.
-   *  Throws only when NO frame decoded. */
+   *  Throws for an unreadable source, a missing codec, or a selection with no decodable frames. */
   AddImagePages(data: Uint8Array, options?: AddImagePagesOptions): AddImagePagesResult {
     return addImagePages(this, data, options ?? {});
   }

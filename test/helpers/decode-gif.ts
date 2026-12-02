@@ -1,12 +1,9 @@
 /**
  * A minimal GIF87a/89a reader, TEST-ONLY.
  *
- * `src/` has no GIF decoder, so `gifencode.ts` would otherwise be checkable
- * only against itself — the shared-convention trap `CLAUDE.md` records, where
- * writer and reader agree with each other and both disagree with the format.
- * This is written from the GIF89a specification independently of the encoder,
- * which is the arrangement `scripts/jbig2-codec.mjs` already uses against
- * `src/jbig2*.ts`: two separately-written halves meeting at a known bitmap.
+ * This reader is written from the GIF89a specification independently of both
+ * the encoder and the animation reader in `src/gif.ts`. Its pixel tests remain
+ * an independent check on the writer's bit packing and dictionary.
  *
  * It reads exactly what we write — one image, a global colour table, no
  * interlacing, no animation — and refuses anything else rather than guessing.
@@ -59,7 +56,7 @@ function lzwDecode(data: Uint8Array, minCodeSize: number, pixels: number): Uint8
   let bitBuf = 0, bitCount = 0, at = 0;
   const nextCode = (): number => {
     while (bitCount < width) {
-      if (at >= data.length) return eoi;
+      if (at >= data.length) throw new Error('GIF: stream ends before its end code');
       bitBuf |= data[at++] << bitCount;      // LSB-first
       bitCount += 8;
     }
