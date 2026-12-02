@@ -21,6 +21,12 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ### Added
 
+- **Validate answers before filling an AcroForm.** `Document.ExportAnswerSchema()`
+  exports a Draft 2020-12 schema with required editable keys, checkbox booleans,
+  radio exports and choice values. A multiselect accepts a single export or an
+  array, and an editable combo accepts free text, matching the field setters.
+  (iq3v.2)
+
 - **Export an AcroForm template independently of its answers.**
   `Document.ExportFieldInventory()` returns a versioned snapshot of terminal
   field names, types, effective flags and input settings. Choice entries preserve

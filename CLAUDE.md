@@ -841,6 +841,10 @@ Source (`src/`):
   held by `test/shared-resources-edit.test.ts`'s image-only Redact, the
   copy-on-write's by the shared-form `ReplaceText` case, which since `v9fp`
   counts 4 (two per page) where page 1's write had left page 2 nothing to find.
+- **answerschema.ts** describes structural assignments to editable fields using
+  JSON Schema Draft 2020-12. Its choice and radio rules share the live setters'
+  option handling. `test/answer-schema.test.ts` checks the exported schema with
+  the development-only Ajv validator alongside actual assignments.
 - **fieldinventory.ts** projects the live terminal field handles into versioned
   template metadata. Choice labels come from `choiceopt.ts`; button exports
   come from `Field.Options`. The form walk carries inherited text length limits

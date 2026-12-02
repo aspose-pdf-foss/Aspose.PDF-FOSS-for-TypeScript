@@ -100,6 +100,7 @@ import {
 } from './xfaconvert.js';
 import { Form } from './form.js';
 import { collectFieldInventory, type FieldInventory } from './fieldinventory.js';
+import { collectAnswerSchema, type AnswerSchema } from './answerschema.js';
 import { appendField, attachWidget, ensureAcroForm } from './formcreate.js';
 import {
   collectFormData, applyFormData,
@@ -1539,6 +1540,11 @@ export class Document {
   /** Export a detached, versioned description of every terminal AcroForm field. */
   ExportFieldInventory(): FieldInventory {
     return collectFieldInventory(this);
+  }
+
+  /** Export a Draft 2020-12 schema for collecting typed answers to editable fields. */
+  ExportAnswerSchema(): AnswerSchema {
+    return collectAnswerSchema(this.Form.Fields);
   }
 
   /** Export the current form-field values as an FDF data file. Pass

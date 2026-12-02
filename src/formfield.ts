@@ -72,6 +72,12 @@ export { readRichTextMarkup } from './richtext.js';
  *  markup. Kept as the import path `formdata.ts` and the tests already use. */
 export const readRichTextValue = readRichTextMarkup;
 
+function normalStates(doc: Document, widget: PdfDict): PdfDict | undefined {
+  const ap = doc.resolve(widget.get('AP'));
+  const states = isDict(ap) ? doc.resolve(ap.get('N')) : undefined;
+  return isDict(states) ? states : undefined;
+}
+
 /** First non-Off key of a widget's /AP /N dict — its "on" appearance state.
  *
  *  Exported for the same reason `readRichTextValue` is: `htmlforms.ts` reads it
@@ -82,10 +88,8 @@ export const readRichTextValue = readRichTextMarkup;
  *  `'Yes'` — and every one of its inputs reads `Off` for an unchecked box with
  *  a custom export value. This reads what the widget itself states. */
 export function widgetOnState(doc: Document, widget: PdfDict): string | undefined {
-  const ap = doc.resolve(widget.get('AP'));
-  if (!isDict(ap)) return undefined;
-  const n = doc.resolve(ap.get('N'));
-  if (!isDict(n)) return undefined;
+  const n = normalStates(doc, widget);
+  if (!n) return undefined;
   for (const k of n.keys()) if (k !== 'Off') return k;
   return undefined;
 }
@@ -131,10 +135,7 @@ export class Field {
 
   /** True when the widget's /AP /N has an appearance state named `state`. */
   protected hasState(widget: PdfDict, state: string): boolean {
-    const ap = this.doc.resolve(widget.get('AP'));
-    if (!isDict(ap)) return false;
-    const n = this.doc.resolve(ap.get('N'));
-    return isDict(n) && n.has(state);
+    return normalStates(this.doc, widget)?.has(state) ?? false;
   }
 
   /** First non-Off key of the widget's /AP /N dict, or undefined. */
@@ -421,22 +422,32 @@ export class Field {
 
   private setRadio(v: string | string[] | boolean): void {
     if (typeof v !== 'string') throw new TypeError('radio group value must be a string');
-    const widgets = this.Widgets;
-    // 164g.39: `v` is an EXPORT, matched by the widget's /Opt entry where there
-    // is one -- never by state name, since DD 3183 states an export '1' on the
-    // widget whose state is '3'. The first widget exporting it wins.
-    // Without /Opt any state some widget's /AP /N holds is still accepted, as
-    // before: a widget may carry more than the one on-state `onState` reports.
-    let state = v;
-    if (v !== 'Off') {
-      const hit = this.buttonChoices().find((c) => c.export === v);
-      if (hit) state = hit.state;
-      else if (this.Dict.has('Opt') || !widgets.some((w) => this.hasState(w, v)))
-        throw new RangeError(`radio group has no option '${v}'`);
+    for (const [answer, state] of this.radioAssignments()) {
+      if (answer !== v) continue;
+      this.Dict.set('V', name(state));
+      for (const w of this.Widgets) w.set('AS', name(this.hasState(w, state) ? state : 'Off'));
+      this.regen();
+      return;
     }
-    this.Dict.set('V', name(state));
-    for (const w of widgets) w.set('AS', name(this.hasState(w, state) ? state : 'Off'));
-    this.regen();
+    throw new RangeError(`radio group has no option '${v}'`);
+  }
+
+  /** @internal Accepted answers and their appearance states, in setter precedence order. */
+  *radioAssignments(): Generator<[string, string]> {
+    yield ['Off', 'Off'];
+    // The first export match wins, even when it names another widget's state (164g.39).
+    for (const c of this.buttonChoices()) yield [c.export, c.state];
+    if (this.Dict.has('Opt')) return;
+    for (const widget of this.Widgets) {
+      const states = normalStates(this.doc, widget);
+      if (states) for (const state of states.keys()) yield [state, state];
+    }
+  }
+
+  /** @internal Permitted choice exports, or undefined when any string is accepted. */
+  choiceAnswerOptions(): string[] | undefined {
+    const editable = (this.ff & FF_COMBO) !== 0 && (this.ff & FF_EDIT) !== 0;
+    return editable || !this.Dict.has('Opt') ? undefined : this.Options;
   }
 
   private setChoice(v: string | string[] | boolean): void {
@@ -452,9 +463,8 @@ export class Field {
     } else {
       throw new TypeError('choice value must be a string or string[]');
     }
-    const editable = (this.ff & FF_COMBO) !== 0 && (this.ff & FF_EDIT) !== 0;
-    if (!editable && this.Dict.has('Opt')) {
-      const opts = this.Options;
+    const opts = this.choiceAnswerOptions();
+    if (opts !== undefined) {
       for (const val of values)
         if (!opts.includes(val)) throw new RangeError(`choice field has no option '${val}'`);
     }
