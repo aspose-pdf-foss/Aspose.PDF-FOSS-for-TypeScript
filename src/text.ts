@@ -574,6 +574,8 @@ function newState(): TextState {
 interface Ctx {
   doc: Document;
   visitor: ContentVisitor;
+  /** An audit must fail at the configured form limit instead of silently truncating. */
+  auditFormDepth?: boolean;
   /** The `Do` operators that drew the form being walked, outermost first;
    *  undefined in page content (g0ky.5). */
   drawnBy?: readonly ContentAddr[];
@@ -642,9 +644,11 @@ export function visitContent(
 }
 
 /** Walk the same decoded bytes captured for a source-bound read. @internal */
-export function visitPageBytes(doc: Document, page: Page, visitor: ContentVisitor, opts: ContentWalkOptions, bytes: Uint8Array[]): void {
+export function visitPageBytes(doc: Document, page: Page, visitor: ContentVisitor,
+  opts: ContentWalkOptions & { auditFormDepth?: boolean }, bytes: Uint8Array[]): void {
   const ctx: Ctx = {
     doc, visitor, fontCache: new Map(), tokens: { tokens: 0 },
+    auditFormDepth: opts.auditFormDepth,
     oc: opts.skipHidden ? ocVisibilityFor(doc) : undefined,
   };
   const streams = bytes.map((bytes, i) => ({ bytes, streamIndex: i }));
@@ -674,10 +678,16 @@ export function visitFormContent(
   base: Matrix, visitor: ContentVisitor,
 ): void {
   const ctx: Ctx = { doc, visitor, fontCache: new Map(), tokens: { tokens: 0 } };
-  const mat = nums(doc.resolve(stream.dict.get('Matrix')) as PdfObject[] | undefined);
-  const ctm = mat.length === 6 ? mul(mat as Matrix, base) : base;
+  const ctm = formCtm(doc, stream, base);
   const res = resolveDict(doc, stream.dict.get('Resources')) ?? fallbackResources;
   walkScope(ctx, [{ bytes: inflateStream(stream), streamIndex: 0 }], res, [], ctm, 0, new Set());
+}
+
+function formCtm(doc: Document, stream: PdfStream, parent: Matrix): Matrix {
+  const array = doc.resolve(stream.dict.get('Matrix'));
+  if (!isArray(array) || array.length !== 6) return parent;
+  const matrix = array.map(entry => doc.resolve(entry));
+  return matrix.every(n => typeof n === 'number') ? mul(matrix as Matrix, parent) : parent;
 }
 
 /** The subset of the graphics state this walker threads: the CTM, the fill
@@ -1017,10 +1027,11 @@ function walkScope(
           // equivalent, since the child scope draws nothing that escapes it.
           if (oc.hidden || !ocVisible(ctx.oc, xo.dict.get('OC'))) break;
           if (isImageXObject(ctx.doc, xo.dict)) { emitImage(ctx, curCtm, addr, 'xobject', activeMcid, artScope, xo); break; }
-          if (isFormXObject(ctx.doc, xo.dict) && depth < MAX_XOBJECT_DEPTH && !seen.has(xo.dict)) {
+          if (isFormXObject(ctx.doc, xo.dict) && !seen.has(xo.dict)) {
+            if (ctx.auditFormDepth) ctx.doc.loadLimits.enforce('maxNestingDepth', depth + 1, 'image placement form');
+            else if (depth >= MAX_XOBJECT_DEPTH) break;
             seen.add(xo.dict);
-            const mat = nums(ctx.doc.resolve(xo.dict.get('Matrix')) as PdfObject[] | undefined);
-            const childCtm = mat.length === 6 ? mul(mat as Matrix, curCtm) : curCtm;
+            const childCtm = formCtm(ctx.doc, xo, curCtm);
             const childRes = resolveDict(ctx.doc, xo.dict.get('Resources')) ?? resources;
             const outer = ctx.drawnBy;
             ctx.drawnBy = [...(outer ?? []), addr];

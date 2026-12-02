@@ -159,6 +159,7 @@ flowchart TD
   rectangle), and vector paths (`GetPaths`) from any page. Edit individual paths or
   export a selection to SVG. Search or replace text with `Search`/`ReplaceText`,
   including annotation-carried and annotation-drawn text.
+- Audit print resolution with `page.GetImagePlacements({ minDpi })`. Each image draw reports its page bounds and effective DPI along both image axes.
 - Enumerate and edit embedded images through `page.Images`/`page.InlineImages` — `RawData`
   returns the encoded stream bytes, `img.Replace(data)` swaps the picture in place, and
   `img.Remove()` drops it from the page.
@@ -4064,6 +4065,23 @@ rewrites the other side. `'xmpToInfo'` creates `/Info` when the document has
 none, which PDF/A-4 forbids without a catalog `/PieceInfo` — on a PDF/A-4
 document sync `'infoToXmp'`, or run `ConvertToPdfA('4')` afterwards.
 
+### Check Image Resolution for Print
+
+For a print job requiring 300 DPI, list the placements that fall below the requirement on either image axis.
+
+```ts
+for (const page of doc.Pages) {
+  for (const p of page.GetImagePlacements({ minDpi: 300 })) {
+    if (p.belowMinDpi) console.log(p.page, p.bounds, p.dpiX, p.dpiY);
+  }
+}
+```
+
+Calling `GetImagePlacements()` returns the same draws in content order with every flag set to `false`.
+Bounds use unrotated PDF page coordinates before clipping. DPI accounts for nested form transforms and the page's `/UserUnit`.
+A collapsed image axis or invalid pixel dimension gives `null` for that axis. The threshold applies to each measurable axis.
+Forms deeper than the document's `maxNestingDepth` raise `ResourceLimitError`.
+
 ### Extract and Replace Embedded Images
 
 ```ts
@@ -4905,7 +4923,7 @@ processed units that were skipped; they are not a global percentage.
 
 The public entry points are organized around `Document` and `Page` (the core object model),
 `Font`/`EmbeddedFont` (text authoring), `Annotation` and `Field` (interactive content), and
-per-capability builders such as `PageGraphics`, `Flow` and `Table` — 607 public types plus 176
+per-capability builders such as `PageGraphics`, `Flow` and `Table` — 608 public types plus 176
 functions, classes and constants, grouped below by capability. Every name `index.ts` exports appears in one
 of these tables.
 
@@ -5555,6 +5573,7 @@ for work-unit boundaries and mutation/lifetime rules.
 | `EpubOptions` | Options for ToEpub. |
 | `ImageMode` | What `ImageOptions.mode` accepts. |
 | `ImageOptions` | Raster format, dimensions, scale, page box, background, annotations and encoder options, including `dither: 'floyd-steinberg'` for bilevel PNG or TIFF. |
+| `ImagePlacement` | One draw's one-based `page`, `kind` (inline or XObject), page-space `bounds`, effective `dpiX` and `dpiY`, and `belowMinDpi` flag. |
 | `PixelOptions` | Page dimensions, scale, box, backdrop, annotations, progress and cancellation for pixel rendering. |
 | `RasterBackground` | White, transparent, or an RGB or straight RGBA tuple with components in 0..1. |
 | `RasterPixels` | Width, height, byte stride and caller-owned top-down RGBA bytes. |
@@ -6090,6 +6109,7 @@ method and property grouped by the object it belongs to, each with a one-line de
 | `doc.ExportTextRecords(options?)` / `doc.ExportTextRecordsCsv(options?)` | Export positioned words or query matches with source page numbers, offsets and surrounding context. Returns `TextRecordsExport` or a CSV string. |
 | `doc.AddImagePages(data, options?)` | Append one page per frame of an image file, sized to each frame. A multi-frame TIFF (a scan or fax) becomes one page per frame; a JPEG/PNG/BMP becomes one page. `{ frames }` selects a 0-based subset (normalized ascending, deduped), `{ dpi }` sizes the pages (default 72 — one pixel per point). A frame that will not decode is reported in `skipped` and costs only its own page; throws only if no frame decoded |
 | `page.Images` | `ImageInfo[]` of embedded images (recurses into Form XObjects) |
+| `page.GetImagePlacements(options?)` | Returns `ImagePlacement[]` for inline and XObject draws, including repeated uses and draws in nested forms. Supply a positive finite `minDpi` to flag placements below it on either measured axis. |
 | `image.Width` / `image.Height` / `image.Bits` / `image.ColorSpace` / `image.Filter` | Image properties |
 | `image.RawData` / `image.Decode()` | Encoded bytes / decoded samples (JPEG passthrough) |
 | `image.Save(options?)` | The image as a file: `{ bytes, mediaType }`. Faithful by default (an unmasked JPEG passes through verbatim, anything else becomes PNG with alpha); `{ format: 'png' \| 'jpeg' }` forces one, `{ quality }` applies where JPEG bytes are produced. `'jpeg'` composites alpha onto white. Throws for an undecodable image or an unknown format |

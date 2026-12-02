@@ -2,6 +2,8 @@ import type { Document } from './document.js';
 import type { Page } from './page.js';
 import { PdfDict, PdfStream, PdfObject, isDict, isStream, isName, isArray } from './types.js';
 import { decodeImageStream, filterName, numOf } from './imagedecode.js';
+import { inlineImageToStream } from './inlinedict.js';
+import { contentStreamBytes, visitPageBytes, type Rect } from './text.js';
 import {
   encodeImage, type EncodedImage, type SaveImageOptions,
 } from './imagehref.js';
@@ -10,6 +12,48 @@ import {
   replaceImage, removeImage,
   type ReplaceImageOptions, type RemoveImageOptions,
 } from './imageedit.js';
+
+/** One occurrence of a painted image, in page content order. */
+export interface ImagePlacement {
+  /** One-based page number. */
+  page: number;
+  kind: 'inline' | 'xobject';
+  /** Axis-aligned extent in unrotated PDF page coordinates, before clipping. */
+  bounds: Rect;
+  /** Pixels per physical inch along each image axis, or null if unmeasurable. */
+  dpiX: number | null;
+  dpiY: number | null;
+  /** True when a measured axis is strictly below the supplied minimum. */
+  belowMinDpi: boolean;
+}
+
+function axisDpi(pixels: number, x: number, y: number, unit: number): number | null {
+  const dpi = pixels * 72 / Math.hypot(x, y) / unit;
+  return Number.isSafeInteger(pixels) && pixels > 0 && Number.isFinite(dpi) && dpi > 0 ? dpi : null;
+}
+
+export function collectImagePlacements(doc: Document, page: Page, minDpi?: number): ImagePlacement[] {
+  if (minDpi !== undefined && (!Number.isFinite(minDpi) || minDpi <= 0))
+    throw new RangeError('GetImagePlacements: minDpi must be positive and finite');
+  const unit = doc.resolve(page.Dict.get('UserUnit')) ?? 1;
+  if (typeof unit !== 'number' || !Number.isFinite(unit) || unit <= 0)
+    throw new RangeError('GetImagePlacements: invalid page UserUnit');
+
+  const placements: ImagePlacement[] = [];
+  visitPageBytes(doc, page, {
+    image(event, inline) {
+      const dict = inline ? inlineImageToStream(inline).dict : event.stream?.dict;
+      if (!dict) return;
+      const [a, b, c, d] = event.ctm;
+      const dpiX = axisDpi(numOf(doc, dict, 'Width', 0), a, b, unit);
+      const dpiY = axisDpi(numOf(doc, dict, 'Height', 0), c, d, unit);
+      const belowMinDpi = minDpi !== undefined &&
+        ((dpiX !== null && dpiX < minDpi) || (dpiY !== null && dpiY < minDpi));
+      placements.push({ page: page.Number, kind: event.kind, bounds: event.quad, dpiX, dpiY, belowMinDpi });
+    },
+  }, { auditFormDepth: true }, contentStreamBytes(doc, page));
+  return placements;
+}
 
 /** A single embedded image XObject: a live, read-only handle over its stream. */
 export class ImageInfo {

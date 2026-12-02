@@ -21,6 +21,11 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ### Added
 
+- **Check image resolution at each printed size.** `page.GetImagePlacements({ minDpi })`
+  reports both DPI axes and the page bounds for every image draw, including inline
+  images and draws inside nested forms. A logo drawn twice can pass at one size
+  and fall below the requested resolution at the other. (z9l5.1)
+
 - **Validate answers before filling an AcroForm.** `Document.ExportAnswerSchema()`
   exports a Draft 2020-12 schema with required editable keys, checkbox booleans,
   radio exports and choice values. A multiselect accepts a single export or an

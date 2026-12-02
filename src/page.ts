@@ -2,7 +2,7 @@ import { runOperation, runOperationAsync, type OperationContext, type OperationS
 import type { Document } from './document.js';
 import { PdfDict, PdfObject, PdfStream, isArray, isDict, isName, isStream, type PdfRef } from './types.js';
 import { inflateStream } from './flate.js';
-import { ImageInfo, collectImages } from './image.js';
+import { ImageInfo, collectImages, collectImagePlacements, type ImagePlacement } from './image.js';
 import { InlineImageInfo, collectInlineImages } from './inlineimage.js';
 import { extractText, extractStructured, walkOpts, TextBlock, type ExtractOptions, type TextReadOptions } from './text.js';
 import { readParagraphs, type ParagraphReadOptions } from './paragraphread.js';
@@ -487,6 +487,12 @@ export class Page {
    *  Form XObjects; [] when none. */
   get Images(): ImageInfo[] {
     return collectImages(this.doc, this.Resources, this);
+  }
+
+  /** Measure the effective DPI of every image draw, including inline images
+   *  and draws inside Form XObjects. Pass a positive minimum to flag low DPI. */
+  GetImagePlacements(options: { minDpi?: number } = {}): ImagePlacement[] {
+    return collectImagePlacements(this.doc, this, options.minDpi);
   }
 
   /** Inline (`BI … EI`) images drawn by this page, in content order,

@@ -600,6 +600,11 @@ Source (`src/`):
   glyph cells and compares existing link coverage across quad partitions.
 - **outline.ts**, **image.ts**, **content.ts**, **metadata.ts** — feature modules
   (bookmarks, image XObjects, content-stream tokenizer, `/Info` metadata).
+  `Page.GetImagePlacements` measures each draw along the two transformed image
+  axes. The content visitor's rectangle supplies page-space bounds. Only the
+  physical lengths used for DPI are scaled by `/UserUnit`. This audit walks
+  forms up to the document's configured nesting limit so a deeper placement
+  cannot silently disappear from the report (`z9l5.1`).
   `content.ts` also owns **`imageCutSet`**, the `q … cm … Do … Q` group cut
   shared by redaction and image removal — pure `ContentOp[]` arithmetic, so it
   belongs in the leaf rather than in either consumer.
