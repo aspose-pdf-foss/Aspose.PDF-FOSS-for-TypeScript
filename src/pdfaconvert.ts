@@ -1,6 +1,7 @@
 import type { OperationControlOptions } from './checkpoint.js';
 import { runOperation, runOperationAsync, type OperationContext, type OperationSteps } from './operation.js';
 import type { Document } from './document.js';
+import { randomBytes } from './crypto.js';
 import {
   PdfObject, PdfDict, PdfRef, isName, isDict, isArray, isRef, isStream, isString, name,
 } from './types.js';
@@ -225,9 +226,7 @@ const infoPass: Pass = (ctx) => {
 const fileIdPass: Pass = (ctx) => {
   const id = ctx.doc.trailer.get('ID');
   if (isArray(id) && id.length === 2) return [];
-  const bytes = new Uint8Array(16);
-  for (let i = 0; i < 16; i++) bytes[i] = (i * 37 + 11) & 0xff;
-  const s = { kind: 'string' as const, bytes };
+  const s = { kind: 'string' as const, bytes: randomBytes(16) };
   ctx.doc.trailer.set('ID', [s, s]);
   return [{ rule: 'FileID', action: 'Generated a trailer /ID.' }];
 };

@@ -23,11 +23,32 @@ describe('ConvertToPdfA — identification/version/fileId', () => {
     expect(after).not.toContain('Metadata');
     expect(after).not.toContain('PdfaIdentification');
   });
-  it('generates a missing /ID', () => {
-    const doc = open(buildPdfaPdf({ omitId: true }, 2));
-    const report = doc.ConvertToPdfA('2b');
-    expect(report.applied.map((a) => a.rule)).toContain('FileID');
-    expect(doc.ValidatePdfA('2b').Errors.map((e) => e.rule)).not.toContain('FileID');
+  it('generates a distinct original /ID for each conversion of the same ID-less input', () => {
+    const input = buildPdfaPdf({ omitId: true }, 2);
+    const convert = () => {
+      const doc = open(input);
+      const report = doc.ConvertToPdfA('2b');
+      expect(report.applied.map((a) => a.rule)).toContain('FileID');
+      expect(doc.ValidatePdfA('2b').Errors.map((e) => e.rule)).not.toContain('FileID');
+      const id = doc.ID!;
+      expect(id.original).toMatch(/^[0-9A-F]{32}$/);
+      expect(id.modified).toBe(id.original);
+      expect(open(doc.Save()).ID).toEqual(id);
+      return id.original;
+    };
+    expect(convert()).not.toBe(convert());
+  });
+  it('preserves both supplied /ID entries across repeated conversion', () => {
+    const doc = open(buildPdfaPdf({}, 2));
+    const id = { original: '00112233445566778899AABBCCDDEEFF', modified: 'FFEEDDCCBBAA99887766554433221100' };
+    doc.trailer.set('ID', [id.original, id.modified].map((hex) => ({
+      kind: 'string' as const, bytes: Buffer.from(hex, 'hex'),
+    })));
+    for (let i = 0; i < 2; i++) {
+      const report = doc.ConvertToPdfA('2b');
+      expect(report.applied.map((a) => a.rule)).not.toContain('FileID');
+      expect(doc.ID).toEqual(id);
+    }
   });
   it('round-trips pdfaid through Save/Open', () => {
     const doc = open(buildPdfaPdf({ infoTitle: 'Doc' }, 2));
