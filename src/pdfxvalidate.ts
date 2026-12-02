@@ -2,6 +2,11 @@ import type { OperationControlOptions } from './checkpoint.js';
 import { runOperation, runOperationAsync, type OperationContext, type OperationSteps } from './operation.js';
 import type { Document } from './document.js';
 import { PdfObject, PdfDict, isDict, isName, isArray, isStream, isString } from './types.js';
+import { inflateStream } from './flate.js';
+import { parseIccProfile } from './icc.js';
+import { rethrowLimit } from './errors.js';
+import { pdfDateToIso } from './pdfdate.js';
+import { hasPrimaryXrefStream } from './xref.js';
 import { ValidationReport, type ValidationIssue } from './validation.js';
 import { decodePdfText } from './metadata.js';
 import {
@@ -9,18 +14,35 @@ import {
   enumerateFonts, descendantFont, hasFontProgram, extGStates, blendModeName, eachAnnotation,
 } from './validatectx.js';
 
-/** PDF/X conformance target. '4p' is X-4 with the output-intent profile
- *  referenced externally rather than embedded (ISO 15930-7). */
-export type PdfXLevel = '1a' | '3' | '4' | '4p';
+/** Family selectors retain their original validation and conversion defaults.
+ *  A dated selector requests that particular edition. */
+const PDF_X_LEVELS = ['1a', '3', '4', '4p', '1a:2001', '3:2002'] as const;
+export type PdfXLevel = typeof PDF_X_LEVELS[number];
+type HistoricPdfX = '1a:2001' | '3:2002';
+type PdfXFamily = Exclude<PdfXLevel, HistoricPdfX>;
+
+export function checkPdfXLevel(level: PdfXLevel): void {
+  if (!PDF_X_LEVELS.includes(level)) throw new TypeError(`Unsupported PDF/X target: ${String(level)}`);
+}
+
+export function pdfXFamily(level: PdfXLevel): PdfXFamily {
+  if (level === '1a:2001') return '1a';
+  if (level === '3:2002') return '3';
+  return level;
+}
+
+export function isHistoric(level: PdfXLevel): level is HistoricPdfX {
+  return level === '1a:2001' || level === '3:2002';
+}
 
 /** PDF/X run context: the shared scan context plus the conformance target. */
 export interface XCtx extends Ctx { level: PdfXLevel }
 
 type Rule = (ctx: XCtx) => ValidationIssue[];
 
-/** The GTS_PDFXVersion string a level must declare. '4p' identifies as X-4;
- *  the two differ only in how the output-intent profile is supplied. */
+/** The conformance name. X-1a:2001 uses two Info keys to declare it. */
 export function xVersionString(level: PdfXLevel): string {
+  if (isHistoric(level)) return `PDF/X-${level}`;
   if (level === '1a') return 'PDF/X-1a:2003';
   if (level === '3') return 'PDF/X-3:2003';
   return 'PDF/X-4';
@@ -32,15 +54,16 @@ export function xVersionString(level: PdfXLevel): string {
  *  (Ghostscript emits `PDF/X-3:2002`). Validation accepts either; conversion
  *  writes `xVersionString`, the newer of the two. */
 export function xVersionStrings(level: PdfXLevel): string[] {
+  if (isHistoric(level)) return [xVersionString(level)];
   if (level === '1a') return ['PDF/X-1a:2001', 'PDF/X-1a:2003'];
   if (level === '3') return ['PDF/X-3:2002', 'PDF/X-3:2003'];
   return ['PDF/X-4'];
 }
 
-/** True for the levels that predate PDF/X-4: they use the /Info key as well as
- *  XMP, cap at PDF 1.4, and prohibit transparency, layers and embedded files. */
+/** Editions predating PDF/X-4 identify in Info and prohibit live transparency. */
 export function isLegacy(level: PdfXLevel): boolean {
-  return level === '1a' || level === '3';
+  const family = pdfXFamily(level);
+  return family === '1a' || family === '3';
 }
 
 /** Entry point. The facade supplies the catalog (mirrors validatePdfA). */
@@ -54,6 +77,7 @@ export function validatePdfXAsync(doc: Document, catalog: PdfDict, level: PdfXLe
 
 /** @internal Shared resumable algorithm; delegate within the parent context. */
 export function* validatePdfXSteps(doc: Document, catalog: PdfDict, level: PdfXLevel, context: OperationContext): OperationSteps<ValidationReport> {
+  checkPdfXLevel(level);
   const ctx: XCtx = { doc, catalog, level, R: (o) => doc.resolve(o), cache: new Map() };
   const issues: ValidationIssue[] = [];
   let completed = 0;
@@ -102,17 +126,29 @@ const identificationRule: Rule = (ctx) => {
   const inXmp = xmp === undefined ? undefined : xmpVersion(xmp);
 
   if (isLegacy(ctx.level)) {
-    const got = infoString(ctx, 'GTS_PDFXVersion')?.trim();
+    const raw = infoString(ctx, 'GTS_PDFXVersion');
+    const got = isHistoric(ctx.level) ? raw : raw?.trim();
+    // In ISO 15930-1 the Version key identifies X-1 and Conformance
+    // distinguishes X-1a. The family selector also accepts the historical
+    // single-key form written by Ghostscript for backwards compatibility.
+    const split = ctx.level === '1a:2001' || (ctx.level === '1a' && got === 'PDF/X-1:2001');
+    const versionKeys = split ? ['PDF/X-1:2001'] : accepted;
+    const clause = split ? 'ISO 15930-1:2001'
+      : ctx.level === '3:2002' ? 'ISO 15930-3:2002' : 'ISO 15930-4 §6.2';
     if (got === undefined) {
-      issues.push({ rule: 'PdfxIdentification', severity: 'error', clause: 'ISO 15930-4 §6.2',
+      issues.push({ rule: 'PdfxIdentification', severity: 'error', clause,
         message: '/Info carries no /GTS_PDFXVersion key, required for PDF/X-1a and X-3.' });
-    } else if (!accepted.includes(got)) {
-      issues.push({ rule: 'PdfxIdentification', severity: 'error', clause: 'ISO 15930-4 §6.2',
-        message: `/Info declares GTS_PDFXVersion '${got}'; expected ${expected}.` });
+    } else if (!versionKeys.includes(got)) {
+      issues.push({ rule: 'PdfxIdentification', severity: 'error', clause,
+        message: `/Info declares GTS_PDFXVersion '${got}'; expected ${split ? "'PDF/X-1:2001'" : expected}.` });
+    }
+    if (split && infoString(ctx, 'GTS_PDFXConformance') !== 'PDF/X-1a:2001') {
+      issues.push({ rule: 'PdfxIdentification', severity: 'error', clause,
+        message: "/Info must declare /GTS_PDFXConformance (PDF/X-1a:2001)." });
     }
     // XMP is optional here, but one that contradicts /Info is inconsistent.
-    if (inXmp !== undefined && !accepted.includes(inXmp)) {
-      issues.push({ rule: 'PdfxIdentification', severity: 'warning', clause: 'ISO 15930-4 §6.2',
+    if (inXmp !== undefined && !accepted.includes(inXmp) && !(split && inXmp === 'PDF/X-1:2001')) {
+      issues.push({ rule: 'PdfxIdentification', severity: 'warning', clause,
         message: `XMP declares pdfxid:GTS_PDFXVersion '${inXmp}', which disagrees with ${expected}.` });
     }
     return issues;
@@ -155,11 +191,15 @@ const REGISTERED_CONDITIONS = new Set([
   'APTEC Coated CardBoard', 'APTEC CCNB',
   'IFRA26', 'JC200103', 'JC200104', 'JCN2002', 'JCW2003', 'JCS2011',
   'EUROSB104', 'EUROSB204',
-  // Not in the registry, but seen in the wild and accepted historically. Kept
-  // deliberately: over-accepting a name misses an error, while dropping one
-  // rejects a file we used to pass.
+]);
+// Family selectors also accept these producer spellings for compatibility.
+const COMPATIBILITY_CONDITIONS = new Set([
   'CGATS TR 001 SWOP', 'IFRA30', 'PSO_Coated_300_NPscreen_ISO12647_eci',
 ]);
+
+export function isRegisteredCondition(id: string): boolean {
+  return REGISTERED_CONDITIONS.has(id);
+}
 
 /** Every PDF/X output intent dict in the catalog. */
 export function pdfxIntents(ctx: XCtx): PdfDict[] {
@@ -176,6 +216,48 @@ export function pdfxOutputIntent(ctx: XCtx): PdfDict | undefined {
   return all.length === 1 ? all[0] : undefined;
 }
 
+function historicIntentIssues(ctx: XCtx, oi: PdfDict): ValidationIssue[] {
+  const clause = ctx.level === '1a:2001' ? 'ISO 15930-1:2001 §6.3' : 'ISO 15930-3:2002 §6.2';
+  const issues: ValidationIssue[] = [];
+  const error = (message: string) => issues.push({ rule: 'OutputIntent', severity: 'error', clause, message });
+  const text = (key: string) => {
+    const value = ctx.R(oi.get(key));
+    return isString(value) ? decodePdfText(value.bytes) : undefined;
+  };
+  const id = text('OutputConditionIdentifier');
+  if (!id?.trim()) error('The output intent requires an /OutputConditionIdentifier.');
+  const registered = id !== undefined && isRegisteredCondition(id);
+  if (registered && text('RegistryName') !== 'http://www.color.org') {
+    error('An ICC-registered printing condition requires /RegistryName (http://www.color.org).');
+  }
+  if (oi.has('DestOutputProfileRef')) error('/DestOutputProfileRef is permitted only in PDF/X-4p.');
+  const profile = ctx.R(oi.get('DestOutputProfile'));
+  if (!isStream(profile)) {
+    if (!registered) error('A printing condition outside the ICC registry requires an embedded /DestOutputProfile.');
+    else if (ctx.level === '3:2002' && pageScans(ctx, true).some(s =>
+      [...s.colorSpaces].some(c => c === 'CalRGB' || c === 'CalGray' || c === 'Lab' || c === 'ICCBased'))) {
+      error('Color-managed PDF/X-3 content requires an embedded /DestOutputProfile.');
+    }
+    return issues;
+  }
+  if (!registered && !text('Info')?.trim()) {
+    error('A custom output condition requires a human-readable description in the output intent /Info.');
+  }
+  try {
+    const { header } = parseIccProfile(inflateStream(profile));
+    const channels: Record<string, number> = { 'RGB ': 3, GRAY: 1, CMYK: 4 };
+    const n = channels[header.dataColorSpace];
+    if (header.deviceClass !== 'prtr') error('The embedded /DestOutputProfile must be an ICC output device profile (prtr).');
+    if (n === undefined || n !== ctx.R(profile.dict.get('N'))) {
+      error('The embedded /DestOutputProfile must declare /N matching its Gray, RGB or CMYK color space.');
+    }
+  } catch (caught) {
+    rethrowLimit(caught);
+    error('The embedded /DestOutputProfile is not a readable ICC profile.');
+  }
+  return issues;
+}
+
 const outputIntentRule: Rule = (ctx) => {
   const all = pdfxIntents(ctx);
   if (all.length === 0) {
@@ -187,6 +269,7 @@ const outputIntentRule: Rule = (ctx) => {
       message: `Found ${all.length} PDF/X output intents; exactly one is permitted.` }];
   }
   const oi = all[0];
+  if (isHistoric(ctx.level)) return historicIntentIssues(ctx, oi);
   const profile = ctx.R(oi.get('DestOutputProfile'));
   const external = ctx.R(oi.get('DestOutputProfileRef'));
   const idValue = ctx.R(oi.get('OutputConditionIdentifier'));
@@ -202,7 +285,7 @@ const outputIntentRule: Rule = (ctx) => {
     return [{ rule: 'OutputIntent', severity: 'error', clause: 'ISO 15930-7 §6.3',
       message: '/DestOutputProfileRef is permitted only in PDF/X-4p.' }];
   }
-  if (id !== undefined && REGISTERED_CONDITIONS.has(id)) return [];
+  if (id !== undefined && (isRegisteredCondition(id) || COMPATIBILITY_CONDITIONS.has(id))) return [];
   return [{ rule: 'OutputIntent', severity: 'error', clause: 'ISO 15930-4 §6.3',
     message: id === undefined
       ? 'Output intent has neither /DestOutputProfile nor /OutputConditionIdentifier.'
@@ -210,6 +293,17 @@ const outputIntentRule: Rule = (ctx) => {
 };
 
 // ---- structure -------------------------------------------------------------
+
+const historicInfoRule: Rule = (ctx) => {
+  if (!isHistoric(ctx.level)) return [];
+  const clause = ctx.level === '1a:2001' ? 'ISO 15930-1:2001' : 'ISO 15930-3:2002';
+  return ['Title', 'CreationDate', 'ModDate'].flatMap(key => {
+    const value = infoString(ctx, key);
+    if (key === 'Title' ? value?.trim() : value && pdfDateToIso(value)) return [];
+    return [{ rule: 'DocumentInfo', severity: 'error' as const, clause,
+      message: `/Info requires a valid /${key} ${key === 'Title' ? 'text string' : 'PDF date'}.` }];
+  });
+};
 
 const trappedRule: Rule = (ctx) => {
   const info = infoDict(ctx);
@@ -277,6 +371,18 @@ const pageGeometryRule: Rule = (ctx) => {
 };
 
 const versionRule: Rule = (ctx) => {
+  // Both historic editions use PDF 1.3 features for print reproduction.
+  // The number in the header or catalog does not establish conformance
+  // (ISO 15930-3:2002 §5). Check the actual features in the relevant rules.
+  if (isHistoric(ctx.level)) {
+    // An opened source may require a PDF 1.5 reader to find its objects.
+    // The full writer serializes an edited graph with classic xrefs by default.
+    if (!ctx.doc.isModifiedInternal() && hasPrimaryXrefStream(ctx.doc.Revisions)) {
+      return [{ rule: 'Version', severity: 'error',
+        message: 'A primary cross-reference stream requires PDF 1.5. Use a standalone save with a classic table.' }];
+    }
+    return [];
+  }
   const ceiling = isLegacy(ctx.level) ? 1.4 : 1.6;
   const over = (v: string | undefined): boolean => v !== undefined && Number(v) > ceiling + 1e-9;
   if (over(ctx.doc.headerVersion()) || over(nameOf(ctx, ctx.catalog, 'Version'))) {
@@ -288,7 +394,8 @@ const versionRule: Rule = (ctx) => {
 
 const filtersRule: Rule = (ctx) => {
   const banned = new Set(['BrotliDecode', 'LZWDecode', ...(isLegacy(ctx.level) ? ['JPXDecode'] : [])]);
-  return allObjects(ctx).flatMap(([object, obj]) => {
+  if (isHistoric(ctx.level)) banned.add('JBIG2Decode');
+  const issues: ValidationIssue[] = allObjects(ctx).flatMap(([object, obj]) => {
     if (!isStream(obj)) return [];
     const hit = filterNames(obj.dict, ctx.R).find((f) => banned.has(f));
     return hit === undefined ? [] : [{
@@ -296,6 +403,15 @@ const filtersRule: Rule = (ctx) => {
       message: `Stream uses the prohibited /${hit} filter.`,
     }];
   });
+  if (isHistoric(ctx.level)) {
+    for (const { page, inlineImageFilters } of pageScans(ctx, true)) {
+      for (const filter of inlineImageFilters.filter(f => banned.has(f))) {
+        issues.push({ rule: 'Filters', severity: 'error', page,
+          message: `Inline image uses the prohibited /${filter} filter.` });
+      }
+    }
+  }
+  return issues;
 };
 
 const encryptionRule: Rule = (ctx) =>
@@ -306,9 +422,11 @@ const encryptionRule: Rule = (ctx) =>
 
 const fileIdRule: Rule = (ctx) => {
   const id = ctx.doc.trailer.get('ID');
-  return isArray(id) && id.length === 2 ? [] : [{
+  const valid = isArray(id) && id.length === 2
+    && (!isHistoric(ctx.level) || id.every(s => isString(s) && s.bytes.length > 0));
+  return valid ? [] : [{
     rule: 'FileID', severity: 'error', clause: 'ISO 15930-4 §6.1',
-    message: 'Trailer has no /ID array; PDF/X requires a file identifier.',
+    message: 'Trailer requires an /ID array containing two file identifiers.',
   }];
 };
 
@@ -367,9 +485,9 @@ export function intentComponents(ctx: XCtx): number | undefined {
 const X1A_PROHIBITED = new Set(['DeviceRGB', 'CalRGB', 'Lab', 'ICCBased']);
 
 const prohibitedColorRule: Rule = (ctx) => {
-  if (ctx.level !== '1a') return [];
-  return pageScans(ctx).flatMap((s) => {
-    const hits = [...s.colorSpaces].filter((c) => X1A_PROHIBITED.has(c));
+  if (pdfXFamily(ctx.level) !== '1a') return [];
+  return pageScans(ctx, isHistoric(ctx.level)).flatMap((s) => {
+    const hits = [...s.colorSpaces].filter((c) => X1A_PROHIBITED.has(c) || (ctx.level === '1a:2001' && c === 'CalGray'));
     return hits.length === 0 ? [] : [{
       rule: 'ProhibitedColor', severity: 'error' as const, clause: 'ISO 15930-4 §6.3', page: s.page,
       message: `Page uses ${hits.join(', ')}; PDF/X-1a permits only DeviceGray, DeviceCMYK, Separation and DeviceN.`,
@@ -378,21 +496,36 @@ const prohibitedColorRule: Rule = (ctx) => {
 };
 
 const colorWithoutIntentRule: Rule = (ctx) => {
-  const n = intentComponents(ctx);
+  // Our ICC registry table contains CMYK conditions only. DeviceGray
+  // refers to their black separation (ISO 15930-3:2002 §6.2.4).
+  let n = intentComponents(ctx);
+  if (ctx.level === '3:2002' && n === undefined) {
+    const oi = pdfxOutputIntent(ctx);
+    const id = ctx.R(oi?.get('OutputConditionIdentifier'));
+    if (isString(id) && isRegisteredCondition(decodePdfText(id.bytes))) n = 4;
+  }
   if (n === undefined) return []; // no embedded profile ⇒ nothing to disagree with
-  const wanted = n === 4 ? 'DeviceCMYK' : n === 3 ? 'DeviceRGB' : undefined;
+  const wanted = n === 4 ? 'DeviceCMYK' : n === 3 ? 'DeviceRGB'
+    : ctx.level === '3:2002' && n === 1 ? 'DeviceGray' : undefined;
   if (wanted === undefined) return [];
-  const other = wanted === 'DeviceCMYK' ? 'DeviceRGB' : 'DeviceCMYK';
-  return pageScans(ctx).flatMap((s) =>
-    s.colorSpaces.has(other)
-      ? [{ rule: 'ColorWithoutIntent', severity: 'error' as const, clause: 'ISO 15930-6 §6.3', page: s.page,
-          message: `Page uses ${other} but the output intent describes a ${wanted} condition (/N ${n}).` }]
-      : []);
+  const other = ctx.level === '3:2002'
+    ? ['DeviceGray', 'DeviceCMYK', 'DeviceRGB'].filter(c => c !== wanted && !(c === 'DeviceGray' && n === 4))
+    : [wanted === 'DeviceCMYK' ? 'DeviceRGB' : 'DeviceCMYK'];
+  return pageScans(ctx, isHistoric(ctx.level)).flatMap((s) =>
+    other.filter(color => s.colorSpaces.has(color)).map(color => ({
+      rule: 'ColorWithoutIntent', severity: 'error' as const,
+      clause: ctx.level === '3:2002' ? 'ISO 15930-3:2002 §6.2' : 'ISO 15930-6 §6.3', page: s.page,
+      message: `Page uses ${color} but the output intent describes a ${wanted} condition.`,
+    })));
 };
 
 const outputIntentColorRule: Rule = (ctx) => {
-  if (ctx.level !== '1a') return [];
+  if (pdfXFamily(ctx.level) !== '1a') return [];
   const n = intentComponents(ctx);
+  if (ctx.level === '1a:2001' && n !== undefined && n !== 4) {
+    return [{ rule: 'OutputIntentColor', severity: 'error', clause: 'ISO 15930-1:2001 §6.3',
+      message: 'PDF/X-1a:2001 requires a CMYK output condition.' }];
+  }
   if (n === undefined || n === 4 || n === 1) return [];
   return [{ rule: 'OutputIntentColor', severity: 'error', clause: 'ISO 15930-4 §6.3',
     message: `Output-intent profile has /N ${n}; PDF/X-1a requires a CMYK (4) or Gray (1) condition.` }];
@@ -406,6 +539,11 @@ const transparencyRule: Rule = (ctx) => {
   for (const [object, obj] of allObjects(ctx)) {
     const dict = isStream(obj) ? obj.dict : isDict(obj) ? obj : undefined;
     if (!dict) continue;
+    if (isHistoric(ctx.level) && nameOf(ctx, dict, 'Subtype') === 'Image'
+      && isStream(ctx.R(dict.get('SMask')))) {
+      issues.push({ rule: 'Transparency', severity: 'error', object,
+        message: 'An image /SMask uses PDF 1.4 transparency.' });
+    }
     const grp = ctx.R(dict.get('Group'));
     if (isDict(grp) && nameOf(ctx, grp, 'S') === 'Transparency') {
       issues.push({ rule: 'Transparency', severity: 'error', clause: 'ISO 15930-4 §6.4', object,
@@ -563,7 +701,7 @@ const actionsRule: Rule = (ctx) => {
 };
 
 const RULES: Rule[] = [
-  identificationRule, outputIntentRule,
+  identificationRule, outputIntentRule, historicInfoRule,
   trappedRule, pageGeometryRule, versionRule, filtersRule,
   encryptionRule, fileIdRule, externalStreamRule, xobjectRule, fontEmbeddedRule,
   prohibitedColorRule, colorWithoutIntentRule, outputIntentColorRule,

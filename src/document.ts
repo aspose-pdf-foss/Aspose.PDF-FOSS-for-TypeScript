@@ -2020,7 +2020,7 @@ export class Document {
   }
 
   /** Validate the document against a curated, machine-decidable subset of
-   *  PDF/X (ISO 15930, levels 1a/3/4/4p). Read-only; never mutates. */
+   *  PDF/X (ISO 15930), including explicit '1a:2001' and '3:2002' editions. */
   ValidatePdfX(level: PdfXLevel, options: OperationControlOptions = {}): ValidationReport {
     return runOperation('ValidatePdfX', options, (context) => validatePdfXSteps(this, this.catalog(), level, context));
   }
@@ -2084,6 +2084,14 @@ export class Document {
   headerVersion(): string | undefined {
     const cv = this.resolve(this.catalog().get('Version'));
     return isName(cv) ? cv.name : this.sourceVersion;
+  }
+
+  /** @internal Set the header for a full rewrite, including PDF 1.3 where a
+   *  catalog /Version override does not exist. */
+  setHeaderVersion(version: string): void {
+    this.sourceVersion = version;
+    this.catalog().delete('Version');
+    this.markModified();
   }
 
   /** The effective PDF version before any feature minimum imposed by Save. */

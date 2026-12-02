@@ -1,6 +1,6 @@
 import type { Document } from './document.js';
 import {
-  PdfObject, PdfDict, PdfRef, PdfStream, isDict, isName, isArray, isStream, isRef,
+  PdfObject, PdfDict, PdfRef, PdfStream, isDict, isName, isArray, isStream, isRef, name,
 } from './types.js';
 import { inflateStream } from './flate.js';
 import { parseContentStream, type ContentTokenBudget } from './content.js';
@@ -256,10 +256,35 @@ function imageDeviceSpace(
   return undefined;
 }
 
+/** Follow names through the current resources. Indexed bases, spot alternates
+ *  and uncolored pattern bases must also satisfy the historic print condition.
+ *  Device colors with a DefaultRGB/Gray/CMYK mapping paint in that space. */
+function recordPrintSpace(
+  ctx: Ctx, colors: Set<string>, resources: PdfDict | undefined, space: PdfObject, inline = false, depth = 0,
+): void {
+  if (depth > 8) return;
+  const cs = ctx.R(space);
+  if (isName(cs)) {
+    const color = inline && Object.hasOwn(DEVICE_CS, cs.name) ? DEVICE_CS[cs.name] : cs.name;
+    const device = color === 'DeviceGray' || color === 'DeviceRGB' || color === 'DeviceCMYK';
+    const key = device ? color.replace('Device', 'Default') : color;
+    const declaration = resources?.get(key);
+    if (declaration !== undefined) recordPrintSpace(ctx, colors, resources, declaration, false, depth + 1);
+    else colors.add(color);
+  } else if (isArray(cs)) {
+    const family = ctx.R(cs[0]);
+    if (!isName(family)) return;
+    colors.add(family.name);
+    const base = family.name === 'Indexed' || (inline && family.name === 'I') || family.name === 'Pattern' ? cs[1]
+      : family.name === 'DeviceN' || family.name === 'Separation' ? cs[2] : undefined;
+    if (base !== undefined) recordPrintSpace(ctx, colors, resources, base, inline, depth + 1);
+  }
+}
+
 /** Walk a page's content (recursing Form XObjects) once, recording the usage
  *  the conformance validators care about. */
-export function pageScans(ctx: Ctx): PageScan[] {
-  return memo(ctx, 'scans', () => ctx.doc.Pages.map((page) => {
+export function pageScans(ctx: Ctx, printColors = false): PageScan[] {
+  return memo(ctx, printColors ? 'printScans' : 'scans', () => ctx.doc.Pages.map((page) => {
     const scan: PageScan = {
       page, colorSpaces: new Set<string>(), inlineImageFilters: [], renderingIntents: [],
     };
@@ -271,16 +296,23 @@ export function pageScans(ctx: Ctx): PageScan[] {
       if (depth > 8) return;
       const res = ctx.R(resObj);
       const resDict = isDict(res) ? res : undefined;
+      const spaces = printColors ? ctx.R(resDict?.get('ColorSpace')) : undefined;
+      const record = (cs: PdfObject, inline = false) =>
+        recordPrintSpace(ctx, scan.colorSpaces, isDict(spaces) ? spaces : undefined, cs, inline);
       let ops;
       try { ops = parseContentStream(contentBytes, ctx.doc.loadLimits, tokens); } catch (caught) { rethrowLimit(caught); return; }
       for (const op of ops) {
         const deviceOp = DEVICE_COLOR_OPS[op.operator];
-        if (deviceOp !== undefined) scan.colorSpaces.add(deviceOp);
+        if (deviceOp !== undefined) {
+          if (printColors) record(name(deviceOp));
+          else scan.colorSpaces.add(deviceOp);
+        }
         if (op.operator === 'cs' || op.operator === 'CS') {
           const a = op.operands[0];
           if (isName(a)) {
             const dev = DEVICE_CS[a.name];
-            if (dev !== undefined) scan.colorSpaces.add(dev);
+            if (printColors) record(a);
+            else if (dev !== undefined) scan.colorSpaces.add(dev);
             else scan.colorSpaces.add(resolveSpaceFamily(ctx, resDict, a.name));
           }
         }
@@ -295,7 +327,8 @@ export function pageScans(ctx: Ctx): PageScan[] {
             scan.inlineImageFilters.push(INLINE_FILTER_ABBREV[f] ?? f);
           }
           const cs = ctx.R(idict.get('CS')) ?? ctx.R(idict.get('ColorSpace'));
-          if (isName(cs)) {
+          if (printColors) record(cs, true);
+          else if (isName(cs)) {
             const dev = DEVICE_CS[cs.name];
             if (dev !== undefined) scan.colorSpaces.add(dev);
           }
@@ -308,8 +341,12 @@ export function pageScans(ctx: Ctx): PageScan[] {
             if (isStream(xo) && nameOf(ctx, xo.dict, 'Subtype') === 'Image') {
               // An /ImageMask carries no /ColorSpace: it paints with the fill
               // colour, whose own operator the scan has already recorded.
-              const dev = imageDeviceSpace(ctx, resDict, ctx.R(xo.dict.get('ColorSpace')));
-              if (dev !== undefined) scan.colorSpaces.add(dev);
+              const cs = ctx.R(xo.dict.get('ColorSpace'));
+              if (printColors) record(cs);
+              else {
+                const dev = imageDeviceSpace(ctx, resDict, cs);
+                if (dev !== undefined) scan.colorSpaces.add(dev);
+              }
             }
             if (isStream(xo) && nameOf(ctx, xo.dict, 'Subtype') === 'Form' && !seen.has(xo.dict)) {
               seen.add(xo.dict);

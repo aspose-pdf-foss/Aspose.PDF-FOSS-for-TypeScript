@@ -1,5 +1,6 @@
 import { describe, it, expect } from 'vitest';
-import { Document } from '../src/index.js';
+import { Document, PageFormat } from '../src/index.js';
+import { isArray, isDict, isStream, isString, name } from '../src/types.js';
 import { buildPdfxPdf } from './helpers/build-pdfx-pdf.js';
 import type { PdfXLevel } from '../src/pdfxvalidate.js';
 import type { PdfXConvertOptions } from '../src/pdfxconvert.js';
@@ -17,6 +18,106 @@ describe('ConvertToPdfX — identification', () => {
     expect(report.applied.map((a) => a.rule)).toContain('PdfxIdentification');
     expect(reopened().ValidatePdfX('3').Errors.map((e) => e.rule))
       .not.toContain('PdfxIdentification');
+  });
+});
+
+describe('ConvertToPdfX — historical editions', () => {
+  it.each([
+    ['1a:2001', 'PDF/X-1:2001', 'PDF/X-1a:2001'],
+    ['3:2002', 'PDF/X-3:2002', undefined],
+  ] as const)('saves and reopens %s with its PDF 1.3 header and Info declarations', async (level, version, conformance) => {
+    const doc = Document.New(PageFormat.A4);
+    doc.catalog().set('Version', name('1.7'));
+    const report = await doc.ConvertToPdfXAsync(level);
+    const bytes = doc.Save();
+    expect(Buffer.from(bytes.subarray(0, 8)).toString()).toBe('%PDF-1.3');
+    const reopened = Document.Open(bytes);
+    expect(reopened.catalog().has('Version')).toBe(false);
+    expect(reopened.GetXmpRaw()).toBeUndefined();
+    const info = reopened.GetMetadata();
+    expect(info.custom.GTS_PDFXVersion).toBe(version);
+    expect(info.custom.GTS_PDFXConformance).toBe(conformance);
+    expect(info.title?.length).toBeGreaterThan(0);
+    expect(info.creationDate).toBeInstanceOf(Date);
+    expect(info.modDate).toBeInstanceOf(Date);
+    expect(reopened.ensureInfo().get('Trapped')).toEqual(name('False'));
+    expect(reopened.ID?.original).toMatch(/^[0-9A-F]{32}$/);
+    expect(report.unresolved).toEqual([]);
+    expect(reopened.ValidatePdfX(level).Errors).toEqual([]);
+    expect(reopened.ConvertToPdfX(level).applied).toEqual([]);
+    expect(reopened.Save()).toEqual(bytes);
+  });
+
+  it('preserves the title, dates, XMP, file ID and registered condition across edition changes', () => {
+    const doc = Document.Open(buildPdfxPdf({ registeredNameOnly: true, conditionName: 'FOGRA39' }, '3'));
+    doc.SetMetadata({ title: 'Print proof', creationDate: 'D:20010102123456Z', modDate: 'D:20020601112233Z' });
+    const id = doc.ID;
+    for (const level of ['1a:2001', '3:2002'] as const) {
+      doc.ConvertToPdfX(level);
+      const reopened = Document.Open(doc.Save());
+      const info = reopened.GetMetadata();
+      expect(info.title).toBe('Print proof');
+      expect(info.creationDate).toEqual(new Date('2001-01-02T12:34:56Z'));
+      expect(info.modDate).toEqual(new Date('2002-06-01T11:22:33Z'));
+      expect(reopened.GetXmp().title).toBe('Print proof');
+      expect(reopened.GetXmp().pdfxVersion).toBe(level === '1a:2001' ? 'PDF/X-1a:2001' : 'PDF/X-3:2002');
+      expect(reopened.ID).toEqual(id);
+      expect(Buffer.from(doc.Save()).toString('latin1')).toContain('FOGRA39');
+    }
+    expect(doc.GetMetadata().custom.GTS_PDFXConformance).toBeUndefined();
+  });
+
+  it.each([
+    ['1a:2001', '4'], ['1a:2001', '4p'], ['3:2002', '4'], ['3:2002', '4p'],
+  ] as const)('removes obsolete Info declarations when retargeting %s to %s', (source, target) => {
+    const doc = Document.New(PageFormat.A4);
+    doc.SetMetadata({ title: 'Proof', custom: { PressJob: '4321' } });
+    expect(doc.ConvertToPdfX(source).passed).toBe(true);
+    const historic = Document.Open(doc.Save());
+    expect(historic.ConvertToPdfX(target, { outputProfileRef: 'https://example.com/press.icc' }).passed).toBe(true);
+    const reopened = Document.Open(historic.Save());
+    expect(reopened.GetXmp().pdfxVersion).toBe('PDF/X-4');
+    expect(reopened.GetMetadata().custom).toEqual({ PressJob: '4321' });
+    expect(reopened.GetMetadata().title).toBe('Proof');
+    expect(reopened.ValidatePdfX(target).Errors).toEqual([]);
+  });
+
+  it('embeds a supplied profile in place of a registered condition', () => {
+    const doc = Document.Open(buildPdfxPdf({ registeredNameOnly: true }));
+    const iccProfile = { n: 4 as const, bytes: Uint8Array.of(1, 2, 3, 4), identifier: 'Press CMYK' };
+    doc.ConvertToPdfX('3:2002', { iccProfile });
+    const reopened = Document.Open(doc.Save());
+    const intents = reopened.resolve(reopened.catalog().get('OutputIntents'));
+    const intent = isArray(intents) ? reopened.resolve(intents[0]) : null;
+    const profile = isDict(intent) ? reopened.resolve(intent.get('DestOutputProfile')) : null;
+    expect(isStream(profile) && Array.from(profile.raw)).toEqual([1, 2, 3, 4]);
+    const description = isDict(intent) ? reopened.resolve(intent.get('Info')) : null;
+    expect(isString(description) && description.bytes.length).toBeGreaterThan(0);
+    expect(reopened.ConvertToPdfX('3:2002', { iccProfile }).applied).toEqual([]);
+  });
+
+  it('creates distinct file identifiers and replaces a malformed pair', () => {
+    const make = () => {
+      const doc = Document.New(PageFormat.A4);
+      doc.trailer.set('ID', [4, 8]);
+      doc.ConvertToPdfX('1a:2001');
+      return Document.Open(doc.Save()).ID?.original;
+    };
+    const first = make();
+    expect(first).toMatch(/^[0-9A-F]{32}$/);
+    expect(make()).not.toBe(first);
+  });
+
+  it('repairs a registered condition identifier and registry URL in place', () => {
+    const doc = Document.Open(buildPdfxPdf({ registeredNameOnly: true, conditionName: ' FOGRA39 ' }));
+    const intents = doc.resolve(doc.catalog().get('OutputIntents'));
+    const oi = isArray(intents) ? doc.resolve(intents[0]) : null;
+    if (!isDict(oi)) throw new Error('fixture lacks an output intent');
+    oi.set('RegistryName', { kind: 'string', bytes: Buffer.from('http://wrong.invalid') });
+    expect(doc.ConvertToPdfX('1a:2001').unresolved).toEqual([]);
+    const saved = Buffer.from(doc.Save()).toString('latin1');
+    expect(saved).toContain('/OutputConditionIdentifier (FOGRA39)');
+    expect(saved).toContain('/RegistryName (http://www.color.org)');
   });
 });
 

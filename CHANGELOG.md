@@ -21,6 +21,12 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ### Added
 
+- **Target PDF/X-1a:2001 or PDF/X-3:2002 for press delivery.** Pass
+  `'1a:2001'` or `'3:2002'` to `ConvertToPdfX` and `ValidatePdfX`.
+  The unqualified conversion targets keep their 2003 defaults. Qoppa's
+  edition-specific profiles passed four saved samples, including RGB artwork
+  explicitly converted to CMYK and a color-managed Lab job (`z9l5.4`).
+
 - **Import animation frames as PDF pages and export lossless WebP.**
   `AddImagePages` composites GIF frames in the base package. Set
   `webpExecutable` to an ImageMagick 7 executable with WebP support to import

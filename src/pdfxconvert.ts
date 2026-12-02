@@ -1,13 +1,16 @@
 import type { OperationControlOptions } from './checkpoint.js';
 import { runOperation, runOperationAsync, type OperationContext, type OperationSteps } from './operation.js';
 import type { Document } from './document.js';
-import { PdfObject, PdfDict, PdfRef, isName, isDict, isArray, isRef, isStream, name } from './types.js';
+import { PdfObject, PdfDict, PdfRef, isName, isDict, isArray, isRef, isStream, isString, name } from './types.js';
 import type { Page } from './page.js';
 import { unlinkRemovedReplyParents } from './annotlinks.js';
 import type { ConvertAction, ConversionReport } from './conversion.js';
 export type { ConvertAction, ConversionReport } from './conversion.js';
 import type { ConvertCategory } from './pdfaconvert.js';
-import { validatePdfX, validatePdfXSteps, xVersionString, isLegacy, type PdfXLevel } from './pdfxvalidate.js';
+import { checkPdfXLevel, validatePdfXSteps, xVersionString, isHistoric, isLegacy, isRegisteredCondition, type PdfXLevel } from './pdfxvalidate.js';
+import { decodePdfText, encodePdfText, formatPdfDate } from './metadata.js';
+import { pdfDateToIso, isoToPdfDate } from './pdfdate.js';
+import { randomBytes } from './crypto.js';
 import { rewriteRgbToCmyk } from './pdfxcolor.js';
 import { describeXmpPackets } from './pdfaextfix.js';
 
@@ -53,6 +56,7 @@ export function convertToPdfXAsync(doc: Document, catalog: PdfDict, level: PdfXL
 
 /** @internal Shared resumable algorithm; delegate within the parent context. */
 export function* convertToPdfXSteps(doc: Document, catalog: PdfDict, level: PdfXLevel, opts: PdfXConvertOptions, context: OperationContext): OperationSteps<ConversionReport> {
+  checkPdfXLevel(level);
   const ctx: XCctx = {
     doc, catalog, level, opts,
     preserve: new Set(opts.preserve ?? []),
@@ -75,19 +79,62 @@ const nameOf = (ctx: XCctx, dict: PdfDict, key: string): string | undefined => {
   return isName(v) ? v.name : undefined;
 };
 
-const str = (s: string): PdfObject => ({ kind: 'string', bytes: new TextEncoder().encode(s) });
+const str = (s: string): PdfObject => ({ kind: 'string', bytes: encodePdfText(s) });
+
+function textOf(ctx: XCctx, dict: PdfDict, key: string): string | undefined {
+  const value = ctx.R(dict.get(key));
+  return isString(value) ? decodePdfText(value.bytes) : undefined;
+}
 
 // ---- passes ----------------------------------------------------------------
 
 const identificationPass: Pass = (ctx) => {
   const version = xVersionString(ctx.level);
-  ctx.doc.SetXmp({ pdfxVersion: version });
-  const actions: ConvertAction[] = [
-    { rule: 'PdfxIdentification', action: `Wrote pdfxid:GTS_PDFXVersion '${version}' to XMP.` },
-  ];
-  if (isLegacy(ctx.level)) {
-    ctx.doc.ensureInfo().set('GTS_PDFXVersion', str(version));
-    actions.push({ rule: 'PdfxIdentification', action: `Wrote /Info /GTS_PDFXVersion '${version}'.` });
+  const actions: ConvertAction[] = [];
+  const historic = isHistoric(ctx.level);
+  if (!historic || (ctx.catalog.has('Metadata') && ctx.doc.GetXmp().pdfxVersion !== version)) {
+    ctx.doc.SetXmp({ pdfxVersion: version });
+    actions.push({ rule: 'PdfxIdentification', action: `Wrote pdfxid:GTS_PDFXVersion '${version}' to XMP.` });
+  }
+  const info = ctx.doc.ensureInfo();
+  const baseVersion = ctx.level === '1a:2001' ? 'PDF/X-1:2001' : version;
+  const priorVersion = textOf(ctx, info, 'GTS_PDFXVersion');
+  if (isLegacy(ctx.level) && (!historic || priorVersion !== baseVersion)) {
+    info.set('GTS_PDFXVersion', str(baseVersion));
+    actions.push({ rule: 'PdfxIdentification', action: `Wrote /Info /GTS_PDFXVersion '${baseVersion}'.` });
+  } else if (!isLegacy(ctx.level) && priorVersion !== version && info.delete('GTS_PDFXVersion')) {
+    // X-4 and X-4p identify in XMP. A stale /Info claim names a second edition.
+    actions.push({ rule: 'PdfxIdentification', action: 'Removed the previous /Info /GTS_PDFXVersion declaration.' });
+  }
+  if (ctx.level === '1a:2001') {
+    if (textOf(ctx, info, 'GTS_PDFXConformance') !== version) {
+      info.set('GTS_PDFXConformance', str(version));
+      actions.push({ rule: 'PdfxIdentification', action: `Wrote /Info /GTS_PDFXConformance '${version}'.` });
+    }
+  } else if ((historic || textOf(ctx, info, 'GTS_PDFXConformance') === 'PDF/X-1a:2001') && info.delete('GTS_PDFXConformance')) {
+    actions.push({ rule: 'PdfxIdentification', action: 'Removed the previous /Info /GTS_PDFXConformance declaration.' });
+  }
+  return actions;
+};
+
+/** ISO 15930-1 and -3 require a title and creation/modification dates in /Info.
+ *  Prefer existing metadata, including an XMP-only source. Writing /Info
+ *  directly avoids manufacturing an XMP packet on historical documents. */
+const historicInfoPass: Pass = (ctx) => {
+  if (!isHistoric(ctx.level)) return [];
+  const info = ctx.doc.ensureInfo();
+  const xmp = ctx.doc.GetXmp();
+  const actions: ConvertAction[] = [];
+  if (!textOf(ctx, info, 'Title')?.trim()) {
+    info.set('Title', str(xmp.title?.trim() || 'Untitled'));
+    actions.push({ rule: 'DocumentInfo', action: 'Supplied the required /Info /Title.' });
+  }
+  const now = new Date();
+  for (const [key, candidate] of [['CreationDate', xmp.createDate], ['ModDate', xmp.modifyDate]] as const) {
+    if (pdfDateToIso(textOf(ctx, info, key) ?? '') !== undefined) continue;
+    const date = candidate instanceof Date ? formatPdfDate(candidate) : isoToPdfDate(candidate ?? '');
+    info.set(key, str(date ?? formatPdfDate(now)));
+    actions.push({ rule: 'DocumentInfo', action: `Supplied the required /Info /${key}.` });
   }
   return actions;
 };
@@ -102,11 +149,14 @@ const pdfaExtensionPass: Pass = (ctx) => {
   return part === 1 || part === 2 || part === 3 ? describeXmpPackets(ctx.doc, part) : [];
 };
 
-/** Declare the level's version ceiling in the catalog. This is unconditional:
- *  the serializer emits the catalog /Version as the `%PDF-x.y` header and
- *  defaults to 1.7 without it, so a converted file would otherwise always
- *  breach the ceiling no matter what the input header said. */
+/** A full save honors the header on the document or a catalog /Version
+ *  override. PDF 1.3 predates that catalog override. */
 const versionPass: Pass = (ctx) => {
+  if (isHistoric(ctx.level)) {
+    if (ctx.doc.Version === '1.3' && !ctx.catalog.has('Version')) return [];
+    ctx.doc.setHeaderVersion('1.3');
+    return [{ rule: 'Version', action: 'Set the document header to PDF 1.3.' }];
+  }
   const ceiling = isLegacy(ctx.level) ? '1.4' : '1.6';
   if (nameOf(ctx, ctx.catalog, 'Version') === ceiling) return [];
   ctx.catalog.set('Version', name(ceiling));
@@ -115,24 +165,54 @@ const versionPass: Pass = (ctx) => {
 
 const fileIdPass: Pass = (ctx) => {
   const id = ctx.doc.trailer.get('ID');
-  if (isArray(id) && id.length === 2) return [];
-  const bytes = new Uint8Array(16);
-  for (let i = 0; i < 16; i++) bytes[i] = (i * 37 + 11) & 0xff;
+  const historic = isHistoric(ctx.level);
+  if (isArray(id) && id.length === 2 && (!historic || id.every((v) => isString(v) && v.bytes.length > 0))) return [];
+  // Keep the unqualified selectors' existing output defaults.
+  const bytes = historic ? randomBytes(16) : Uint8Array.from({ length: 16 }, (_, i) => (i * 37 + 11) & 0xff);
   const s = { kind: 'string' as const, bytes };
   ctx.doc.trailer.set('ID', [s, s]);
   return [{ rule: 'FileID', action: 'Generated a trailer /ID.' }];
 };
 
+/** A registered condition can stand alone. An unregistered condition with an
+ *  embedded profile needs a human-readable description in /Info. */
+function completeHistoricIntent(ctx: XCctx, intent: PdfDict): ConvertAction[] {
+  const identifier = textOf(ctx, intent, 'OutputConditionIdentifier')?.trim() || 'Custom';
+  const required = new Map<string, string>([['OutputConditionIdentifier', identifier]]);
+  if (isRegisteredCondition(identifier)) required.set('RegistryName', 'http://www.color.org');
+  else if (!textOf(ctx, intent, 'Info')?.trim()) {
+    required.set('Info', textOf(ctx, intent, 'OutputCondition')?.trim() || identifier);
+  }
+  const actions: ConvertAction[] = [];
+  for (const [key, value] of required) {
+    if (textOf(ctx, intent, key) === value) continue;
+    intent.set(key, str(value));
+    actions.push({ rule: 'OutputIntent', action: `Supplied /${key} for the PDF/X output intent.` });
+  }
+  return actions;
+}
+
 const outputIntentPass: Pass = (ctx) => {
   const existing = ctx.R(ctx.catalog.get('OutputIntents'));
   const intents = isArray(existing) ? existing : [];
-  const conformant = intents.some((e) => {
-    const oi = ctx.R(e);
-    if (!isDict(oi) || nameOf(ctx, oi, 'S') !== 'GTS_PDFX') return false;
-    if (isStream(ctx.R(oi.get('DestOutputProfile')))) return true;
+  const conformant = intents.map(ctx.R).filter(isDict).find((oi) => {
+    if (nameOf(ctx, oi, 'S') !== 'GTS_PDFX') return false;
+    const profile = ctx.R(oi.get('DestOutputProfile'));
+    if (isHistoric(ctx.level)) {
+      const requested = ctx.opts.iccProfile;
+      const identifier = textOf(ctx, oi, 'OutputConditionIdentifier')?.trim();
+      if (requested) {
+        return isStream(profile) && !profile.dict.has('Filter') && ctx.R(profile.dict.get('N')) === requested.n
+          && identifier === (requested.identifier ?? 'Custom') && Buffer.compare(profile.raw, requested.bytes) === 0;
+      }
+      if (isStream(profile)) return true;
+      return !oi.has('DestOutputProfileRef') && identifier !== undefined && isRegisteredCondition(identifier)
+        && (ctx.opts.outputCondition === undefined || identifier === ctx.opts.outputCondition);
+    }
+    if (isStream(profile)) return true;
     return ctx.level === '4p' && isDict(ctx.R(oi.get('DestOutputProfileRef')));
   });
-  if (conformant) return [];
+  if (conformant) return isHistoric(ctx.level) ? completeHistoricIntent(ctx, conformant) : [];
 
   const oi: PdfDict = new Map<string, PdfObject>([
     ['Type', name('OutputIntent')],
@@ -168,7 +248,8 @@ const outputIntentPass: Pass = (ctx) => {
     return !(isDict(d) && nameOf(ctx, d, 'S') === 'GTS_PDFX');
   });
   ctx.catalog.set('OutputIntents', [...kept, oi]);
-  return [{ rule: 'OutputIntent', action: `Added a PDF/X OutputIntent (${how}).`, object }];
+  const applied = [{ rule: 'OutputIntent', action: `Added a PDF/X OutputIntent (${how}).`, object }];
+  return isHistoric(ctx.level) ? [...applied, ...completeHistoricIntent(ctx, oi)] : applied;
 };
 
 const trappedPass: Pass = (ctx) => {
@@ -383,7 +464,7 @@ const colorPass: Pass = (ctx) => {
 };
 
 const PASSES: Pass[] = [
-  identificationPass, pdfaExtensionPass, versionPass, fileIdPass, outputIntentPass, trappedPass,
+  identificationPass, historicInfoPass, pdfaExtensionPass, versionPass, fileIdPass, outputIntentPass, trappedPass,
   pageGeometryPass, annotationPass, actionsPass, optionalContentPass,
   embeddedFilesPass, transferHalftonePass, colorPass,
 ];

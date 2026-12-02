@@ -3,6 +3,17 @@ import { Document } from '../src/index.js';
 import { buildPdfxPdf } from './helpers/build-pdfx-pdf.js';
 import type { PdfXLevel } from '../src/pdfxvalidate.js';
 
+it('rejects an unknown edition before validating or mutating the document', async () => {
+  const doc = Document.Open(buildPdfxPdf({}));
+  const before = doc.Save();
+  const unsupported = '3:2001' as PdfXLevel;
+  expect(() => doc.ValidatePdfX(unsupported)).toThrow(/unsupported PDF\/X target/i);
+  expect(() => doc.ConvertToPdfX(unsupported)).toThrow(/unsupported PDF\/X target/i);
+  await expect(doc.ValidatePdfXAsync(unsupported)).rejects.toThrow(/unsupported PDF\/X target/i);
+  await expect(doc.ConvertToPdfXAsync(unsupported)).rejects.toThrow(/unsupported PDF\/X target/i);
+  expect(doc.Save()).toEqual(before);
+});
+
 const open = (bytes: Uint8Array) => Document.Open(bytes);
 const rules = (bytes: Uint8Array, level: PdfXLevel = '4') =>
   open(bytes).ValidatePdfX(level).Errors.map((e) => e.rule);

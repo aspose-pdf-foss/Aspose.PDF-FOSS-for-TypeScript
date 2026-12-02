@@ -35,7 +35,7 @@ describe('ValidatePdfX — real-world Ghostscript output', () => {
 });
 
 describe('ValidatePdfX — real-world PDF/X-1a', () => {
-  it('accepts a conformant PDF/X-1a with no errors', () => {
+  it('accepts the Ghostscript single-key declaration for the unqualified X-1a target', () => {
     const report = Document.Open(fixture('ghostscript-x1a.pdf')).ValidatePdfX('1a');
     expect(report.Errors).toEqual([]);
     expect(report.Passed).toBe(true);

@@ -1,8 +1,9 @@
 # PDF/X test fixtures — provenance
 
 PDF/X files from a third-party producer, here to validate `src/pdfxvalidate.ts`
-against bytes this repo did not produce. Four are conformant; one is
-deliberately not. Tests in `test/pdfx-real.test.ts`.
+against bytes this repo did not produce. Four pass the original family-level
+checks in `test/pdfx-real.test.ts`. For edition-specific preflight on these
+files and on saved converter output, see [historic output checks](HISTORIC-OUTPUT.md).
 
 | Fixture | Level | Identification | `/DestOutputProfile` | `/OutputConditionIdentifier` |
 |---|---|---|---|---|
@@ -14,8 +15,9 @@ deliberately not. Tests in `test/pdfx-real.test.ts`.
 
 The last two are a matched pair differing only in the spelling of the
 identifier; they are the only fixtures that reach the registered-name branch of
-`outputIntentRule`. `ghostscript-x3-noicc.pdf` is the one deliberately
-**non-conformant** file here — see "The `CGATS TR001` finding".
+`outputIntentRule` in the original corpus. `ghostscript-x3-noicc.pdf`
+deliberately uses an unregistered identifier. The X-1a file also fails
+the independent edition-specific check described above.
 
 `test/helpers/build-pdfx-pdf.ts` builds every other PDF/X fixture in the suite,
 and it cannot catch the one class this file exists for: **our validator and our
@@ -228,9 +230,8 @@ conservative reading of ISO 15930 §6.3 is that the identifier *shall* be a
 registered characterization name. Loosening to whitespace-insensitive matching
 would paper over a real defect in the producer's file.
 
-**Open question:** whether a production preflight tool (Acrobat, veraPDF)
-flags `CGATS TR001` the same way, or tolerates it as a near-miss. Untested —
-see below.
+Qoppa jPDFPreflight reports color/intent errors on both profile-free X-3
+files. Its verdict does not distinguish the two spellings in this pair.
 
 ---
 
@@ -262,9 +263,8 @@ source. Everything below remains builder-only or unverified:
   — a shared-convention bug in Artifex's reading of ISO 15930 is invisible to
   all five of these at once, and the `CGATS TR001` finding shows Artifex's
   sample is not infallible.
-- **A conformance verdict from a real preflight tool.** "Ghostscript emitted it
-  under `-dPDFX`" is good evidence, not certification. Neither Acrobat Preflight
-  nor veraPDF has been run against any of these.
+- **X-4 preflight.** The independent checks recorded here cover the historic
+  editions. The X-4 fixture exercises the library's own validator.
 
 ## Licence
 

@@ -38,6 +38,13 @@ export interface PdfRevision {
 // A recovered revision length can be an estimate. Signature checks need the
 // actual footer paired with this section, independently of that length.
 const confirmedFooters = new WeakMap<PdfRevision, number>();
+const primaryXrefStreams = new WeakSet<PdfRevision>();
+
+/** Whether startxref or a primary /Prev points directly to an xref stream.
+ *  A supplementary /XRefStm beside a classic table is a different case. */
+export function hasPrimaryXrefStream(revisions: readonly PdfRevision[]): boolean {
+  return revisions.some(revision => primaryXrefStreams.has(revision));
+}
 
 /** @internal Byte immediately after the confirmed `%%EOF` marker. */
 export function revisionFooterEnd(revision: PdfRevision): number | undefined {
@@ -98,6 +105,7 @@ export function readXref(
     linearizedFooterTarget = firstPage ? pos : undefined;
     const footer = confirmFooter(buf, section.end, target);
     const revision = { xrefOffset: pos, length: inspect ? footer ?? buf.length : revisionEnd(buf, section.end) };
+    if (section.stream) primaryXrefStreams.add(revision);
     if (footer !== undefined) confirmedFooters.set(revision, footer);
     revisions.push(revision);
     // Hybrid: /XRefStm points to a parallel xref stream
@@ -168,6 +176,7 @@ function findStartXref(buf: Uint8Array): number {
 }
 
 interface Section {
+  stream?: boolean;
   entries: Map<number, XrefEntry>;
   trailer: PdfDict;
   /** Byte offset just past this section, used to find its revision's %%EOF. */
@@ -274,5 +283,5 @@ export function readXrefStream(
       else if (f0 === 0) entries.set(objNum, { type: 'free', gen: f2 });
     }
   }
-  return { entries, trailer: dict, end: lx.pos };
+  return { entries, trailer: dict, end: lx.pos, stream: true };
 }
