@@ -3,10 +3,10 @@ import { createHash } from 'node:crypto';
 import { mkdtempSync, mkdirSync, readFileSync, readdirSync, rmSync, writeFileSync } from 'node:fs';
 import { rename } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
-import { join, resolve } from 'node:path';
+import { basename, join, resolve } from 'node:path';
 import { buildClassicPdf } from './helpers/build-pdf.js';
 import { encodePng } from '../src/pngencode.js';
-import { generateOracles, oracleCommands, publishOracleDirectory } from '../scripts/postscript-oracle-runner.js';
+import { generateOracles, oracleCommands, publishOracleDirectory, type OracleCommand } from '../scripts/postscript-oracle-runner.js';
 import type { OracleCase } from './helpers/postscript-oracle-cases.js';
 
 const sha = (b: Uint8Array) => createHash('sha256').update(b).digest('hex');
@@ -42,6 +42,26 @@ function fixture(mode='ok') {
   return {root,outDir,cases,command:{executable:process.execPath,
     prefixArgs:[resolve('test/helpers/fake-ghostscript.mjs'),mode,pdf,png]},timeoutMs:5000};
 }
+/** Supply files at the process boundary for staging and validation tests. */
+function fixtureProducer(root: string, changeSecondPdf?: (pdf: Buffer) => Buffer) {
+  const pdf = readFileSync(join(root, 'template.pdf'));
+  const png = readFileSync(join(root, 'template.png'));
+  return async (command: OracleCommand, args: string[]) => {
+    const invocation = [command.executable, ...command.prefixArgs, ...args];
+    if (args.includes('-version'))
+      return { args: invocation, stdout: 'GPL Ghostscript 10.07.1', stderr: '', status: 0 };
+
+    const target = args.find(arg => arg.startsWith('-sOutputFile='));
+    if (!target) throw new Error('Expected an oracle output path');
+    const output = target.slice('-sOutputFile='.length);
+    if (output.endsWith('.pdf')) {
+      writeFileSync(output, changeSecondPdf && basename(output) === 'second.pdf' ? changeSecondPdf(pdf) : pdf);
+    } else {
+      writeFileSync(output.replace('%d', '1'), png);
+    }
+    return { args: invocation, stdout: '', stderr: '', status: 0 };
+  };
+}
 describe('staged PostScript reference generation', () => {
   it('separates vector and raster options and preserves literal argv', () => {
     const f=fixture(); const input='a "quote" $() ` file.ps';
@@ -68,7 +88,7 @@ describe('staged PostScript reference generation', () => {
     const logs=readFileSync(join(f.outDir,'runs.json'),'utf8');
     expect(logs).not.toContain(f.root.replaceAll('\\','\\\\')); expect(logs).not.toContain('.oracle-stage-');
   });
-  for (const mode of ['version','exit','later','timeout','missing','corrupt','truncated','extra','substitution','overflow','pdf-no-startxref','pdf-no-eof','pdf-recovery']) {
+  for (const mode of ['version','exit','later','timeout','missing','corrupt','truncated','extra','substitution','overflow']) {
     it(`preserves every prior file after ${mode}`, async () => {
       const f=fixture(mode), before=hashTree(f.outDir);
       if(mode==='timeout') f.timeoutMs=200;
@@ -76,6 +96,15 @@ describe('staged PostScript reference generation', () => {
       expect(hashTree(f.outDir)).toEqual(before);
     });
   }
+  it.each([
+    ['pdf-no-startxref', (pdf: Buffer) => pdf.subarray(0, pdf.lastIndexOf('startxref')), 'Incomplete PDF framing'],
+    ['pdf-no-eof', (pdf: Buffer) => pdf.subarray(0, pdf.lastIndexOf('%%EOF')), 'Incomplete PDF framing'],
+    ['pdf-recovery', (pdf: Buffer) => Buffer.from(pdf.toString().replace(/startxref\n\d+/, 'startxref\n1')), 'Recovered producer PDF: second'],
+  ] as const)('preserves every prior file after %s', async (_mode, damage, reason) => {
+    const f = fixture(), before = hashTree(f.outDir);
+    await expect(generateOracles(f, fixtureProducer(f.root, damage))).rejects.toThrow(reason);
+    expect(hashTree(f.outDir)).toEqual(before);
+  });
   for (const change of ['source','font','pages','dimensions']) {
     it(`refuses changed ${change} before publishing`, async () => {
       const f=fixture(), before=hashTree(f.outDir);
@@ -110,9 +139,10 @@ describe('staged PostScript reference generation', () => {
   });
   it('regenerates an owned custom set but refuses extra user files',async()=>{
     const f=fixture(),outDir=join(f.root,'custom refs');
-    await generateOracles({...f,outDir});await generateOracles({...f,outDir});
+    const produce = fixtureProducer(f.root);
+    await generateOracles({...f,outDir}, produce);await generateOracles({...f,outDir}, produce);
     writeFileSync(join(outDir,'user-notes'),'preserve');const before=hashTree(outDir);
-    await expect(generateOracles({...f,outDir})).rejects.toThrow(/unmanaged output/i);expect(hashTree(outDir)).toEqual(before);
+    await expect(generateOracles({...f,outDir}, produce)).rejects.toThrow(/unmanaged output/i);expect(hashTree(outDir)).toEqual(before);
   });
   for (const target of ['.','src','fonts','test/fixtures/postscript-oracle/inputs','.git','test']) {
     it(`rejects unsafe output ${target}`, async () => {

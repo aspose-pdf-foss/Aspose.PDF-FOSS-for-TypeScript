@@ -18,12 +18,7 @@ if (args.includes('-version')) {
     console.log(`Loading Missing font from ${expected}.different... done.\nORACLE-FONT:Missing=Missing\nORACLE-PATH:Missing=${expected}.different`);
   }
   if (output.endsWith('.pdf')) {
-    const bytes=readFileSync(pdf);
-    const later=args.some(a=>a.endsWith('second.ps'));
-    if(later && mode === 'pdf-no-startxref') writeFileSync(output,bytes.subarray(0,bytes.lastIndexOf('startxref')));
-    else if(later && mode === 'pdf-no-eof') writeFileSync(output,bytes.subarray(0,bytes.lastIndexOf('%%EOF')));
-    else if(later && mode === 'pdf-recovery') writeFileSync(output,Buffer.from(bytes.toString().replace(/startxref\n\d+/, 'startxref\n1')));
-    else copyFileSync(pdf, output);
+    copyFileSync(pdf, output);
   }
   else {
     const dest = output.replace('%d', '1');

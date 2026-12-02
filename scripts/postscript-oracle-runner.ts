@@ -86,7 +86,10 @@ async function run(command:OracleCommand,args:string[],timeout:number):Promise<R
     yes({args:[command.executable,...command.prefixArgs,...args],stdout,stderr,status:0});
   }));
 }
-export async function generateOracles(options:{command:OracleCommand;root:string;outDir:string;cases:readonly OracleCase[];timeoutMs?:number}):Promise<void> {
+export async function generateOracles(
+  options:{command:OracleCommand;root:string;outDir:string;cases:readonly OracleCase[];timeoutMs?:number},
+  execute: typeof run = run,
+):Promise<void> {
   const root=await realpath(options.root), output=resolve(options.outDir), corpus=join(root,'test/fixtures/postscript-oracle');
   await noLinks(output);
   for(const protectedPath of [root,join(root,'.git'),join(root,'src'),join(root,'fonts'),join(corpus,'inputs')]) {
@@ -107,7 +110,7 @@ export async function generateOracles(options:{command:OracleCommand;root:string
       if(sha(await readFile(path))!==font.sha256) throw new Error(`Font hash mismatch: ${font.name}`);
     }
   }
-  const version=await run(options.command,['-version'],options.timeoutMs??60000);
+  const version=await execute(options.command,['-version'],options.timeoutMs??60000);
   if(!/Ghostscript 10\.07\.1(?:\s|$)/.test(version.stdout)) throw new Error('Expected Ghostscript 10.07.1');
   await mkdir(dirname(output),{recursive:true});
   const scratch=await mkdtemp(join(dirname(output),'.oracle-stage-'));
@@ -133,7 +136,7 @@ export async function generateOracles(options:{command:OracleCommand;root:string
         pdfOutput:join(staged,c.id+'.pdf'),pngOutput:join(staged,c.id+'-%d.png')};
       const commands=oracleCommands(c,paths);
       for(const args of [commands.pdf,commands.png]) {
-        const result=await run(options.command,args,options.timeoutMs??60000); runs.push(result);
+        const result=await execute(options.command,args,options.timeoutMs??60000); runs.push(result);
         for(const font of c.fonts) {
           const loaded=resolve(root,font.path).replaceAll('\\','/');
           const lines=result.stdout.split(/\r?\n/);
