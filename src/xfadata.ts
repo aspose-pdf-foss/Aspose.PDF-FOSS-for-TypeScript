@@ -90,6 +90,17 @@ function indexed(path: string): string {
     .join('.');
 }
 
+/** Expand a dataRef to an indexed path relative to xfa:data. */
+export function xfaRefPath(ref: string, record: string | undefined): string | undefined {
+  if (ref === '$record') return record;
+  if (ref.startsWith('$record.'))
+    return record === undefined ? undefined : `${record}.${indexed(ref.slice('$record.'.length))}`;
+  if (ref === '$data' || ref === '$') return '';
+  return indexed(ref.replace(/^\$(?:data)?\./, ''));
+}
+
+export type XfaBinding = Pick<XfaField, 'dataPath' | 'dataName' | 'bindMatch' | 'bindRef'>;
+
 /**
  * `$record`'s data path: the first element child of `<xfa:data>`, read off the
  * first key. That is sound because `collect` walks depth first in document
@@ -114,9 +125,10 @@ function recordOf(values: XfaValues): string | undefined {
  * to nothing binds nothing rather than silently falling back: the form stated
  * where this field's data lives, and it is not there.
  */
-export function bindFieldValue(
-  field: XfaField, values: XfaValues, globals?: XfaGlobals,
-): string | string[] | undefined {
+export function resolveXfaBinding<T>(
+  field: XfaBinding, lookup: (path: string) => T | undefined,
+  global: (name: string) => T | undefined, record: string | undefined,
+): T | undefined {
   if (field.bindMatch === 'none') return undefined;
   // `ref` belongs to match="dataRef" alone (XFA 3.3 p. 362): a ref beside
   // match="global" or "once" is ignored, and a global field still searches.
@@ -126,19 +138,13 @@ export function bindFieldValue(
     // record processing off it is the OUTER data element -- XFA 3.3 p. 91-92,
     // "$record would be set to $data.Receipt" -- so it resolves under that
     // element. Record mode, where $record advances per record, is not modelled.
-    const root = /^\$(?:data)?\./.exec(field.bindRef);
-    if (root) return values.get(indexed(field.bindRef.slice(root[0].length)));
-    if (field.bindRef.startsWith('$record.')) {
-      const record = recordOf(values);
-      if (record === undefined) return undefined;
-      return values.get(`${record}.${indexed(field.bindRef.slice('$record.'.length))}`);
-    }
-    return values.get(indexed(field.bindRef));
+    const path = xfaRefPath(field.bindRef, record);
+    return path === undefined ? undefined : lookup(path);
   }
   // The DATA path, never the SOM name: an unnamed container is transparent to
   // data binding and has no element in the datasets packet (fdq3).
-  const own = values.get(field.dataPath);
-  if (own !== undefined || field.bindMatch !== 'global' || globals === undefined) return own;
+  const own = lookup(field.dataPath);
+  if (own !== undefined || field.bindMatch !== 'global') return own;
   // yy09, XFA 3.3 p. 246-247: a global field that does not match directly takes
   // a global datum of its name, shared by every global field so named.
   // STATED DIVERGENCE: p. 247 says that "in non-record mode ... marking a field
@@ -148,7 +154,13 @@ export function bindFieldValue(
   // under the outermost data group, and pdf.js 6.3.289
   // (_findDataByNameToConsume) applies the flattened search regardless. We do
   // the same. Record mode itself is not modelled.
-  return field.dataName === undefined ? undefined : globals.get(field.dataName);
+  return field.dataName === undefined ? undefined : global(field.dataName);
+}
+
+export function bindFieldValue(
+  field: XfaField, values: XfaValues, globals?: XfaGlobals,
+): string | string[] | undefined {
+  return resolveXfaBinding(field, path => values.get(path), name => globals?.get(name), recordOf(values));
 }
 
 /** How many data children of each name sit at each data path (164g.2). */

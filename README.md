@@ -3114,6 +3114,29 @@ calculated field `/CO` does not list. `field.FormattedValue` reads a formatted
 value without drawing anything; `/V` always stays raw. A script that is
 anything other than one recognised call is reported, never run.
 
+### Read Saved XFA Dataset Fields
+
+`doc.GetXfaDatasetFields()` reads native form data from a single XDP stream or a
+PDF packet array. It returns one record per saved value in dataset order.
+Every path component has a zero-based sibling index, so repeated values can be
+identified again after saving and reopening the PDF.
+
+```ts
+const fields = doc.GetXfaDatasetFields();
+const part = fields.find(field => field.dataPath === 'order[0].row[1].part[0]');
+if (part) console.log(part.value, part.boundNames);
+```
+
+`value` holds the stored text (including an empty string), or a string array for
+a multi-select value. `boundNames` lists the indexed template names bound to the
+datum. For example, an unbound page subform can appear in the template name
+while its fields read directly from the parent data group. The reader follows
+implicit names, global bindings, and indexed data references, including a
+repeating subform bound to a final `[*]` step. A dataset without a template
+still supplies values, each with an empty `boundNames` array. The method
+returns an empty list when there are no saved
+values. Malformed packet XML needed for the read raises `PdfParseError`.
+
 ### Convert an XFA Form to an AcroForm
 
 `doc.ConvertXfaToAcroForm()` turns an XFA form's `template` and `datasets`
@@ -5056,7 +5079,7 @@ processed units that were skipped; they are not a global percentage.
 
 The public entry points are organized around `Document` and `Page` (the core object model),
 `Font`/`EmbeddedFont` (text authoring), `Annotation` and `Field` (interactive content), and
-per-capability builders such as `PageGraphics`, `Flow` and `Table` — 611 public types plus 176
+per-capability builders such as `PageGraphics`, `Flow` and `Table` — 612 public types plus 176
 functions, classes and constants, grouped below by capability. Every name `index.ts` exports appears in one
 of these tables.
 
@@ -5596,6 +5619,7 @@ for work-unit boundaries and mutation/lifetime rules.
 | `LIMIT_FIELDS` | The nineteen `LoadLimits` field names, in boundary order. |
 | `XfaConvertOptions` | Options for `doc.ConvertXfaToAcroForm`: `removeXfa` (default true). |
 | `XfaConvertReport` | What an XFA conversion produced and what it refused. |
+| `XfaDatasetField` | Saved XFA value with its indexed data path and bound template names. |
 | `XfaFieldResult` | One converted field: its SOM name, type, route and page. |
 | `XfaSkipped` | One thing the XFA conversion did not do, and why. |
 
@@ -6049,6 +6073,7 @@ method and property grouped by the object it belongs to, each with a one-line de
 | `doc.Save({ linearized: true })` | Write a linearized (Fast Web View) PDF; `doc.IsLinearized` reads the flag |
 | `verifyLinearization(bytes)` | Re-check linearized output offsets + hint tables (`{ linearized, errors }`) |
 | `doc.Form` | Interactive form: `Fields: Field[]`, `Get(fullName)`, `AddTextField(init)`, `GenerateAppearances()` |
+| `doc.GetXfaDatasetFields()` | Read saved XFA values with indexed data paths and bound template names → `XfaDatasetField[]`. |
 | `page.AddTextField(init)` | Create a text field whose widget lands on this page → `TextField` |
 | `TextField` | `Multiline`, `Password`, `Comb`, `MaxLen`; `ReadOnly`/`Required` on `Field` — all regenerate the `/AP` |
 | `doc.Form.AddCheckbox(init)` / `page.AddCheckbox(init)` | Create a checkbox → `CheckboxField` |

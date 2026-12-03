@@ -365,6 +365,7 @@ export type { TargetSpace, CmykTransform } from './colorrule.js';
 export type {
   XfaConvertOptions, XfaConvertReport, XfaFieldResult, XfaSkipped,
 } from './xfaconvert.js';
+export type { XfaDatasetField } from './xfadatasetfields.js';
 export { iccCmykTransform } from './icctransform.js';
 export type { IccTransformOptions } from './icctransform.js';
 export { ascii85Encode, asciiHexEncode, runLengthEncode } from './ascii.js';

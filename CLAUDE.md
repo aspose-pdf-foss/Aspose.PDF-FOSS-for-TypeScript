@@ -12049,6 +12049,9 @@ Source (`src/`):
   attachment key, and removal keeps `/AF` refs still in the attachment tree.
   New structure IDs register by their exact encoded bytes so each `/ID` has
   a matching key. Deduplicate only keys with identical bytes when writing.
+- **xfadatasetfields.ts** reads native XFA values for `Document.GetXfaDatasetFields()`.
+  **xfabindings.ts** associates indexed template names with the stored data paths.
+  The result follows dataset order and includes leaves without a template binding.
 - **xfapacket.ts**, **xfatemplate.ts**, **xfadata.ts**, **xfageom.ts**, **xfaflow.ts**,
   **xfaconvert.ts** — XFA read and flatten to AcroForm (`6t2v.3`),
   `doc.ConvertXfaToAcroForm()`. Four pure modules and one that touches a

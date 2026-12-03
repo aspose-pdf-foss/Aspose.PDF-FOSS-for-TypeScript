@@ -163,9 +163,16 @@ interface GroupPaths { som: string; data: string; global?: true }
 
 /** The occurrence counters of one NAMED container. Every unnamed container
  *  below it SHARES them rather than opening its own (fdq3). */
-interface IndexScope { byName: Map<string, number>; byClass: Map<string, number> }
+export interface IndexScope { byName: Map<string, number>; byClass: Map<string, number> }
 
-const newScope = (): IndexScope => ({ byName: new Map(), byClass: new Map() });
+export const newScope = (): IndexScope => ({ byName: new Map(), byClass: new Map() });
+
+/** Consume a SOM ordinal in the nearest named container's scope. */
+export function nextIndex(counts: Map<string, number>, key: string): number {
+  const index = counts.get(key) ?? 0;
+  counts.set(key, index + 1);
+  return index;
+}
 
 /** A SOM expression from its already-indexed parts. */
 export function somName(parts: readonly string[]): string {
@@ -408,7 +415,7 @@ function layoutOf(el: XmlNode): string {
  *  only when `min` is stated; the specific statements win. */
 interface Occur { min: number; max: number; initial: number }
 
-function occurOf(el: XmlNode): Occur | { reason: string } {
+export function occurOf(el: XmlNode): Occur | { reason: string } {
   const o = el.children.find((c) => c.name === 'occur');
   if (!o) return { min: 1, max: 1, initial: 1 };
   const read = (k: 'min' | 'max' | 'initial'): number | undefined | null => {
@@ -879,18 +886,10 @@ function walk(
   // Occurrence indices are per NAME, counted over the scope of the nearest
   // NAMED container -- this element's own when it is named, an ancestor's when
   // it is not.
-  const indexed = (n: string): string => {
-    const i = scope.byName.get(n) ?? 0;
-    scope.byName.set(n, i + 1);
-    return `${n}[${String(i)}]`;
-  };
+  const indexed = (n: string): string => `${n}[${String(nextIndex(scope.byName, n))}]`;
   // A class reference's index counts EVERY element of that type in the scope,
   // named or not: I-765's unnamed <area> after a named one is `#area[1]`.
-  const classIndex = (c: XmlNode): number => {
-    const i = scope.byClass.get(c.name) ?? 0;
-    scope.byClass.set(c.name, i + 1);
-    return i;
-  };
+  const classIndex = (c: XmlNode): number => nextIndex(scope.byClass, c.name);
   /** Children whose `auto` break lays copies beside them (164g.31 S2). */
   const autos: LayoutNode[] = [];
   for (const c of el.children) {

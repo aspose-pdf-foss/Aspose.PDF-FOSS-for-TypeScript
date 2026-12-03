@@ -99,6 +99,7 @@ import {
   type XfaConvertOptions, type XfaConvertReport,
 } from './xfaconvert.js';
 import { Form } from './form.js';
+import { readXfaDatasetFields, type XfaDatasetField } from './xfadatasetfields.js';
 import { collectFieldInventory, type FieldInventory } from './fieldinventory.js';
 import { collectAnswerSchema, type AnswerSchema } from './answerschema.js';
 import { appendField, attachWidget, ensureAcroForm } from './formcreate.js';
@@ -2765,6 +2766,11 @@ export class Document {
     // byte image, however, must never be returned after a removal begins.
     if (this.pendingSignedBytes) this.markModified();
     else this.#writeVersion++;
+  }
+
+  /** Read saved XFA data and indexed template bindings in dataset order. */
+  GetXfaDatasetFields(): XfaDatasetField[] {
+    return readXfaDatasetFields(this);
   }
 
   /** Convert this document's XFA form to a real `/AcroForm` field tree.

@@ -21,6 +21,11 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ### Added
 
+- **Read native XFA dataset fields.** `doc.GetXfaDatasetFields()` returns
+  stored values and their bound template names in both XDP streams and packet
+  arrays. Zero-based path indices distinguish repeated fields, including ones
+  with identical text, across a save and reopen. (vdp9.1)
+
 - **Export styled PDF tables to a single Excel worksheet.** `presentation: true`
   carries recovered fills, header emphasis, alignment, and cell pictures into
   table exports. `stackTables: true` stacks the selected tables with a blank

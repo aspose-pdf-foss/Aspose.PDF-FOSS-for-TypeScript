@@ -25,6 +25,7 @@ import { parseXml, type XmlNode } from './xml.js';
 import type { Inflate, Resolve } from './colorimage.js';
 import { decodePdfByteString } from './metadata.js';
 import { rethrowLimit } from './errors.js';
+import type { LoadLimits } from './loadlimits.js';
 
 export interface XfaPacketSet {
   /** Parsed packets by local name. First wins on a duplicate. */
@@ -43,9 +44,9 @@ function entryName(o: PdfObject): string | undefined {
 }
 
 /** Parse, or say why not. The one place `parseXml`'s throw is caught. */
-function parse(bytes: Uint8Array): XmlNode | { reason: string } {
+function parse(bytes: Uint8Array, limits?: LoadLimits): XmlNode | { reason: string } {
   try {
-    return parseXml(bytes);
+    return parseXml(bytes, limits, { completeDocument: limits !== undefined });
   } catch (e) { rethrowLimit(e);
     return { reason: e instanceof Error ? e.message : 'XML could not be parsed' };
   }
@@ -53,6 +54,7 @@ function parse(bytes: Uint8Array): XmlNode | { reason: string } {
 
 export function decodeXfaPackets(
   acro: PdfDict | undefined, resolve: Resolve, inflate: Inflate,
+  options: { include?: readonly string[]; limits?: LoadLimits } = {},
 ): XfaPacketSet | { reason: string } {
   if (!acro) return { reason: 'the document has no /AcroForm' };
   const xfa = resolve(acro.get('XFA'));
@@ -74,27 +76,28 @@ export function decodeXfaPackets(
   if (isStream(xfa)) {
     // One stream, one whole XDP. Its packets are the root's own children --
     // xml.ts strips the xfa: prefix, so <xfa:datasets> arrives as `datasets`.
-    const root = parse(inflate(xfa));
+    const root = parse(inflate(xfa), options.limits);
     if ('reason' in root)
       return { reason: `the /XFA packet could not be parsed: ${root.reason}` };
     for (const c of root.children) add(c.name, c);
-    if (packets.size === 0) return { reason: 'the /XFA packet declares no packets' };
+    if (packets.size === 0 && !options.include) return { reason: 'the /XFA packet declares no packets' };
     return { packets, names, skipped };
   }
 
   if (isArray(xfa)) {
     for (let i = 0; i + 1 < xfa.length; i += 2) {
       const name = entryName(resolve(xfa[i]));
-      const s = resolve(xfa[i + 1]);
       if (name === undefined) continue;
+      if (options.include && !options.include.includes(name)) { names.push(name); continue; }
+      const s = resolve(xfa[i + 1]);
       if (!isStream(s)) {
         names.push(name);
         skipped.push({ name, reason: 'the /XFA entry is not a stream' });
         continue;
       }
-      add(name, parse(inflate(s)));
+      add(name, parse(inflate(s), options.limits));
     }
-    if (names.length === 0) return { reason: 'the /XFA array declares no packets' };
+    if (names.length === 0 && !options.include) return { reason: 'the /XFA array declares no packets' };
     return { packets, names, skipped };
   }
 
