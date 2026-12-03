@@ -1,6 +1,7 @@
 import { describe, it, expect } from 'vitest';
-import { decodeXfaPackets, type XfaPacketSet } from '../src/xfapacket.js';
-import type { PdfDict, PdfObject, PdfStream } from '../src/types.js';
+import { decodeXfaPackets, editableDatasetPacket, type XfaPacketSet } from '../src/xfapacket.js';
+import { PdfParseError } from '../src/errors.js';
+import { isRef, type PdfDict, type PdfObject, type PdfStream } from '../src/types.js';
 
 const stream = (s: string): PdfStream => ({
   kind: 'stream', dict: new Map(), raw: new TextEncoder().encode(s),
@@ -16,6 +17,29 @@ const ok = (r: XfaPacketSet | { reason: string }): XfaPacketSet => {
 
 const TEMPLATE = '<template><subform name="f"/></template>';
 const DATASETS = '<xfa:datasets><xfa:data><f/></xfa:data></xfa:datasets>';
+
+describe('the XFA packet selected for a write', () => {
+  it.each(['preamble', 'xdp:xdp'])('recognizes the opening XDP packet labelled %s', label => {
+    const preamble = stream('<x:xdp xmlns:x="http://ns.adobe.com/xdp/">');
+    const array: PdfObject[] = [{ kind: 'string', bytes: new TextEncoder().encode(label) }, preamble,
+      { kind: 'name', name: 'datasets' }, stream(DATASETS)];
+    expect(editableDatasetPacket(array, resolve)).toHaveProperty('preamble', preamble);
+  });
+
+  it('resolves an indirect packet name and stream at their original slot', () => {
+    const data = stream(DATASETS);
+    const array: PdfObject[] = [{ kind: 'ref', num: 10, gen: 0 }, { kind: 'ref', num: 11, gen: 0 }];
+    const objects: PdfObject[] = [{ kind: 'name', name: 'datasets' }, data];
+    expect(editableDatasetPacket(array, o => isRef(o)
+      ? objects[o.num - 10] : o ?? null)).toEqual({ stream: data, array, index: 1 });
+  });
+
+  it('refuses ambiguous or incomplete datasets entries before writing', () => {
+    const label: PdfObject = { kind: 'name', name: 'datasets' };
+    for (const array of [[label, stream(DATASETS), label, stream(DATASETS)], [label], [label, false]])
+      expect(() => editableDatasetPacket(array, resolve)).toThrow(PdfParseError);
+  });
+});
 
 describe('decodeXfaPackets: the two /XFA shapes', () => {
   // Shape 1: one stream holding a whole XDP. Its packets are the root's own

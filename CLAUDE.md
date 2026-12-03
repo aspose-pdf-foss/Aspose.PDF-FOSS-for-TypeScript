@@ -12049,7 +12049,12 @@ Source (`src/`):
   attachment key, and removal keeps `/AF` refs still in the attachment tree.
   New structure IDs register by their exact encoded bytes so each `/ID` has
   a matching key. Deduplicate only keys with identical bytes when writing.
-- **xfadatasetfields.ts** reads native XFA values for `Document.GetXfaDatasetFields()`.
+- **xfadatasetfields.ts** reads native XFA values for `Document.GetXfaDatasetFields()`
+  and publishes dataset edits through the AcroForm's own XFA entry. A shared
+  packet array or stream needs a private copy. Reuse an exclusively owned stream
+  so that an incremental save emits only the last edit made to it.
+  **xfadatawrite.ts** splices the selected indexed value into the source
+  XML to preserve sibling data and the other packets in a single XDP stream.
   **xfabindings.ts** associates indexed template names with the stored data paths.
   The result follows dataset order and includes leaves without a template binding.
 - **xfapacket.ts**, **xfatemplate.ts**, **xfadata.ts**, **xfageom.ts**, **xfaflow.ts**,

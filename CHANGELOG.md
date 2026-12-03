@@ -21,6 +21,11 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ### Added
 
+- **Edit native XFA dataset values.** `SetXfaDatasetValue` and
+  `SetXfaDatasetImage` use the reader's indexed paths to update one saved
+  occurrence in a packet array or single XDP stream. Hybrid PDFs retain the
+  AcroForm field's own value and appearance. (vdp9.2)
+
 - **Read native XFA dataset fields.** `doc.GetXfaDatasetFields()` returns
   stored values and their bound template names in both XDP streams and packet
   arrays. Zero-based path indices distinguish repeated fields, including ones

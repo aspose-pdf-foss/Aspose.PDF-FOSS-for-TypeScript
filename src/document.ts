@@ -99,7 +99,7 @@ import {
   type XfaConvertOptions, type XfaConvertReport,
 } from './xfaconvert.js';
 import { Form } from './form.js';
-import { readXfaDatasetFields, type XfaDatasetField } from './xfadatasetfields.js';
+import { readXfaDatasetFields, writeXfaDatasetField, type XfaDatasetField } from './xfadatasetfields.js';
 import { collectFieldInventory, type FieldInventory } from './fieldinventory.js';
 import { collectAnswerSchema, type AnswerSchema } from './answerschema.js';
 import { appendField, attachWidget, ensureAcroForm } from './formcreate.js';
@@ -140,9 +140,10 @@ import {
   upsertEmbeddedFile, removeEmbeddedFile,
 } from './embeddedfile.js';
 import {
-  checkAttachmentArchiveObject, prepareAttachmentArchive, writeAttachmentArchive,
+  prepareAttachmentArchive, writeAttachmentArchive,
   type AttachmentArchiveImportOptions, type AttachmentArchiveImportResult,
 } from './attachmentarchive.js';
+import { checkSerializedObject } from './serialize.js';
 import {
   CollectionSettings, buildCollection, readCollection,
 } from './collection.js';
@@ -2496,7 +2497,7 @@ export class Document {
       // The new object and object zero's free xref row both count on reopen.
       this.loadLimits.enforce('maxObjects', this.objects.size + staged.size + 2, 'attachment archive import');
       const objectRef = ref(num);
-      checkAttachmentArchiveObject(object, this.loadLimits, objectRef);
+      checkSerializedObject(object, this.loadLimits, 'attachment archive PDF object', objectRef);
       next = num;
       staged.set(num, object);
       return objectRef;
@@ -2504,7 +2505,7 @@ export class Document {
     const { result, catalog, updatedCatalog } = prepareAttachmentArchive(this, bytes, options, allocate);
     if (!updatedCatalog) return result;
     const root = this.trailer.get('Root');
-    checkAttachmentArchiveObject(updatedCatalog, this.loadLimits, isRef(root) ? root : undefined);
+    checkSerializedObject(updatedCatalog, this.loadLimits, 'attachment archive PDF object', isRef(root) ? root : undefined);
     for (const [num, object] of staged) this.install(num, object);
     for (const key of ['Names', 'AF']) {
       const value = updatedCatalog.get(key);
@@ -2771,6 +2772,17 @@ export class Document {
   /** Read saved XFA data and indexed template bindings in dataset order. */
   GetXfaDatasetFields(): XfaDatasetField[] {
     return readXfaDatasetFields(this);
+  }
+
+  /** Set the scalar text of an existing indexed XFA dataset field. Edits the native dataset only. */
+  SetXfaDatasetValue(dataPath: string, value: string): void {
+    if (typeof value !== 'string') throw new TypeError('An XFA scalar value must be a string');
+    writeXfaDatasetField(this, dataPath, value, this.objects.size, this.maxObjNum() + 1);
+  }
+
+  /** Embed image bytes and their MIME type in an existing indexed XFA dataset field. */
+  SetXfaDatasetImage(dataPath: string, bytes: Uint8Array, contentType: string): void {
+    writeXfaDatasetField(this, dataPath, { bytes, contentType }, this.objects.size, this.maxObjNum() + 1);
   }
 
   /** Convert this document's XFA form to a real `/AcroForm` field tree.

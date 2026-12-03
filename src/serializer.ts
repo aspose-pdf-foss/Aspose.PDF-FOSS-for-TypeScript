@@ -54,6 +54,20 @@ export function refsIn(o: PdfObject, out: PdfRef[]): void {
   else if (isStream(o)) for (const v of o.dict.values()) refsIn(v, out);
 }
 
+/** Count owners of each indirect object, including refs in the trailer. */
+export function refCounts(objects: Iterable<[PdfRef, PdfObject]>, trailer: PdfDict): Map<number, number> {
+  const counts = new Map<number, number>();
+  const refs: PdfRef[] = [];
+  const count = (object: PdfObject): void => {
+    refsIn(object, refs);
+    for (const r of refs) counts.set(r.num, (counts.get(r.num) ?? 0) + 1);
+    refs.length = 0;
+  };
+  for (const [, object] of objects) count(object);
+  count(trailer);
+  return counts;
+}
+
 /** Deep-copy `o`, rewriting every ref's object number through `map` (gen reset to 0). */
 function remap(o: PdfObject, map: Map<number, number>): PdfObject {
   if (isRef(o)) return ref(map.get(o.num) ?? o.num, 0);

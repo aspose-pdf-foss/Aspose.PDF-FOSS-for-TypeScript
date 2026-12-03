@@ -18,10 +18,26 @@ export interface XmlNode {
    *  needs. Populated by parseXml; hand-built writer trees leave it empty. */
   nodes: (XmlNode | string)[];
   raw?: string;
+  /** Verbatim positions when the caller requests source capture. */
+  source?: XmlElementSource;
+}
+
+export interface XmlElementSource {
+  /** Offsets are UTF-16 indices in this decoded source, after BOM removal. */
+  xml: string;
+  qname: string;
+  /** Position of the '>' or '/>' that ends the opening tag. */
+  openEnd: number;
+  /** Position of '</', absent on an empty-element tag. */
+  closeStart?: number;
+  /** Direct comments and processing instructions, excluded from the value. */
+  markup?: { start: number; end: number }[];
+  /** Includes leading whitespace so removing an attribute preserves its neighbours. */
+  attributes: { name: string; value: string; start: number; end: number }[];
 }
 
 const NAMED: Record<string, string> = { lt: '<', gt: '>', amp: '&', quot: '"', apos: "'" };
-const INVALID_XML_CHAR = /[^\t\n\r\x20-\uD7FF\uE000-\uFFFD\u{10000}-\u{10FFFF}]/u;
+export const INVALID_XML_CHAR = /[^\t\n\r\x20-\uD7FF\uE000-\uFFFD\u{10000}-\u{10FFFF}]/u;
 
 export function unescapeXml(s: string): string {
   if (!s.includes('&')) return s;
@@ -40,6 +56,10 @@ export function escapeXml(s: string): string {
 
 /** Options for {@link parseXml}. */
 export interface ParseXmlOptions {
+  /** Parse an opening root tag in a fragment such as an XDP packet preamble. */
+  rootStartTagOnly?: boolean;
+  /** Retain tag and attribute offsets for edits that must preserve other markup. */
+  captureSource?: boolean;
   /** Read one complete UTF-8 document, reject declarations other than XML
    *  processing instructions, and bound the total element and attribute count. */
   completeDocument?: boolean;
@@ -113,7 +133,9 @@ export function parseXml(bytes: Uint8Array, limits: LoadLimits = LoadLimits.defa
     const start = i;
     while (i < src.length && !/[\s/>=]/.test(src[i])) i++;
     if (i === start) fail('expected a name');
-    const n = src.slice(start, i);
+    return src.slice(start, i);
+  };
+  const projectName = (n: string): string => {
     const c = n.indexOf(':');
     return opts.qnames || c < 0 ? n : n.slice(c + 1);
   };
@@ -127,19 +149,38 @@ export function parseXml(bytes: Uint8Array, limits: LoadLimits = LoadLimits.defa
   const parseElementBody = (): XmlNode => {
     if (src[i] !== '<') fail('expected <');
     i++;
-    const name = readName();
+    const qname = readName();
+    const name = projectName(qname);
     const attrs = new Map<string, string>();
+    const source: XmlElementSource | undefined = opts.captureSource
+      ? { xml: src, qname, openEnd: 0, attributes: [] } : undefined;
+    // XML checks duplicates by qualified name even if the calling vocabulary
+    // consumes a local-name view (e.g. foreign and XFA contentType attributes).
+    const qualifiedAttrs = opts.completeDocument && !opts.qnames ? new Set<string>() : undefined;
     for (;;) {
       const beforeSpace = i;
       skipSpace();
       if (i >= src.length) fail(`unterminated start tag <${name}`);
-      if (src.startsWith('/>', i)) { i += 2; return { name, attrs, children: [], text: '', nodes: [] }; }
-      if (src[i] === '>') { i++; break; }
+      const empty = src.startsWith('/>', i);
+      if (empty || opts.rootStartTagOnly && src[i] === '>') {
+        if (source) source.openEnd = i;
+        i += empty ? 2 : 1;
+        const node: XmlNode = { name, attrs, children: [], text: '', nodes: [] };
+        if (source) node.source = source;
+        return node;
+      }
+      if (src[i] === '>') {
+        if (source) source.openEnd = i;
+        i++;
+        break;
+      }
       if (opts.completeDocument && beforeSpace === i) fail('expected whitespace before attribute');
-      const an = readName();
+      const qualified = readName();
+      const an = projectName(qualified);
       if (opts.completeDocument) {
         limits.enforce('maxContainerItems', ++items, 'XML elements and attributes');
-        if (attrs.has(an)) fail(`duplicate attribute ${an}`);
+        if ((qualifiedAttrs ?? attrs).has(qualified)) fail(`duplicate attribute ${qualified}`);
+        qualifiedAttrs?.add(qualified);
       }
       skipSpace();
       if (src[i] !== '=') fail(`expected = after attribute ${an}`);
@@ -152,8 +193,10 @@ export function parseXml(bytes: Uint8Array, limits: LoadLimits = LoadLimits.defa
       if (e < 0) fail(`unterminated value for attribute ${an}`);
       const literal = src.slice(i, e);
       if (opts.completeDocument && literal.includes('<')) fail('unescaped < in attribute value');
-      attrs.set(an, readText(opts.normalize ? literal.replace(/[\t\n]/g, ' ') : literal));
+      const value = readText(opts.normalize ? literal.replace(/[\t\n]/g, ' ') : literal);
+      attrs.set(an, value);
       i = e + 1;
+      source?.attributes.push({ name: qualified, value, start: beforeSpace, end: i });
     }
 
     const contentStart = i;
@@ -169,8 +212,11 @@ export function parseXml(bytes: Uint8Array, limits: LoadLimits = LoadLimits.defa
         skipSpace();
         if (src[i] !== '>') fail(`unterminated end tag </${close}`);
         i++;
-        if (close !== name) fail(`</${close}> closes <${name}>`);
-        return { name, attrs, children, text, nodes, raw: src.slice(contentStart, contentEnd) };
+        if (opts.completeDocument ? close !== qname : projectName(close) !== name)
+          fail(`</${close}> closes <${qname}>`);
+        const node: XmlNode = { name, attrs, children, text, nodes, raw: src.slice(contentStart, contentEnd) };
+        if (source) { source.closeStart = contentEnd; node.source = source; }
+        return node;
       }
       if (src.startsWith('<![CDATA[', i)) {
         const e = src.indexOf(']]>', i);
@@ -181,7 +227,11 @@ export function parseXml(bytes: Uint8Array, limits: LoadLimits = LoadLimits.defa
         i = e + 3;
         continue;
       }
-      if (skipMisc()) continue;
+      const markupStart = i;
+      if (skipMisc()) {
+        if (source) (source.markup ??= []).push({ start: markupStart, end: i });
+        continue;
+      }
       if (src[i] === '<') { const c = parseElement(); children.push(c); nodes.push(c); continue; }
       const nx = src.indexOf('<', i);
       const end = nx < 0 ? src.length : nx;

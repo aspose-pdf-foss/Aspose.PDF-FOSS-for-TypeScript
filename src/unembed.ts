@@ -8,6 +8,7 @@ import { Type1Font } from './type1.js';
 import { CffFont } from './cff.js';
 import { rethrowLimit } from './errors.js';
 import { budgetFor } from './decodebudget.js';
+import { refCounts } from './serializer.js';
 
 export interface UnembeddedFont {
   baseFont: string;
@@ -103,20 +104,6 @@ function encodingSurvives(doc: Document, font: PdfDict, program: PdfStream, key:
   return 'no /Encoding, and the embedded program\'s built-in encoding is not StandardEncoding';
 }
 
-/** The object number of every indirect reference anywhere in the graph, counted. */
-function refCounts(doc: Document): Map<number, number> {
-  const counts = new Map<number, number>();
-  const visit = (o: PdfObject): void => {
-    if (isRef(o)) { counts.set(o.num, (counts.get(o.num) ?? 0) + 1); return; }
-    if (isArray(o)) { for (const v of o) visit(v); return; }
-    if (isStream(o)) { visit(o.dict); return; }
-    if (isDict(o)) for (const v of o.values()) visit(v);
-  };
-  for (const [, obj] of doc.objectEntries()) visit(obj);
-  visit(doc.trailer);
-  return counts;
-}
-
 /**
  * Remove the embedded program of every simple `/Type1` font whose `/BaseFont`
  * names one of the twelve Latin Standard-14 faces exactly (a subset prefix
@@ -178,7 +165,7 @@ export function* unembedStandard14Steps(doc: Document, context: OperationContext
     }
     if (why) { skip(why); break operationUnit; }
 
-    counts ??= refCounts(doc);
+    counts ??= refCounts(doc.objectEntries(), doc.trailer);
     const raw = fd.get(key);
     // The program is saved only if this descriptor held its last reference.
     const saved = isRef(raw) && counts.get(raw.num) === 1 ? program.raw.length : 0;

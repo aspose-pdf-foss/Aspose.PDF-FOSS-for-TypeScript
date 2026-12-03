@@ -1,10 +1,32 @@
-import { PdfObject, PdfDict, PdfArray, PdfStream, isRef, isName, isDict, isArray, isStream } from './types.js';
+import { PdfObject, PdfDict, PdfArray, PdfRef, PdfStream, isRef, isName, isDict, isArray, isStream } from './types.js';
+import type { LoadLimits } from './loadlimits.js';
 
 export const enc = (s: string): Uint8Array => new TextEncoder().encode(s);
 
 export function serializeObject(o: PdfObject): Uint8Array {
   if (isStream(o)) return serializeStream(o);
   return enc(serializeValue(o));
+}
+
+/** Check staged objects against the parser's container and encoded-span limits.
+ * Stream payloads already have a byte length and need no serialization copy. */
+export function checkSerializedObject(object: PdfObject, limits: LoadLimits, context: string, ref?: PdfRef): void {
+  const checkContainers = (value: PdfObject, depth: number): void => {
+    if (!isDict(value) && !isArray(value)) return;
+    limits.enforce('maxNestingDepth', depth, context);
+    limits.enforce('maxContainerItems', isDict(value) ? value.size : value.length, context);
+    for (const child of value.values()) checkContainers(child, depth + 1);
+  };
+  let bytes = ref ? `${ref.num} ${ref.gen} obj\n`.length : 0;
+  if (isStream(object)) {
+    const dict = new Map(object.dict).set('Length', object.raw.length);
+    checkContainers(dict, 1);
+    bytes += serializeValue(dict).length + '\nstream\n\nendstream'.length + object.raw.length;
+  } else {
+    checkContainers(object, 1);
+    bytes += serializeValue(object).length;
+  }
+  limits.enforce('maxObjectBytes', bytes, context);
 }
 
 /** A PDF number has no exponent (32000-1 7.3.3), while `String(n)` writes one

@@ -27,7 +27,7 @@ function leafValue(el: XmlNode): string | string[] {
  *  says so (`xfa:dataNode="dataGroup"`, XFA 3.3 p. 193) -- an EMPTY group is
  *  no blank value, and read as one it shadowed a real datum of its name
  *  (b8h8; OPM 1644's `Header` rows are empty groups). */
-function isGroup(el: XmlNode): boolean {
+export function isXfaDataGroup(el: XmlNode): boolean {
   return el.attrs.get('dataNode') === 'dataGroup' || el.children.some((g) => g.name !== 'value');
 }
 
@@ -41,7 +41,7 @@ function collect(el: XmlNode, path: readonly string[], out: Map<string, string |
     // container carries no value of its own -- XmlNode.text is the
     // concatenation of a subtree's text, so recording it would invent a datum
     // spanning every field beneath it.
-    if (!isGroup(c)) out.set(sub.join('.'), leafValue(c));
+    if (!isXfaDataGroup(c)) out.set(sub.join('.'), leafValue(c));
     else collect(c, sub, out);
   }
 }
@@ -73,7 +73,7 @@ export function parseXfaGlobals(root: XmlNode): XfaGlobals {
   const out = new Map<string, string | string[]>();
   const walk = (el: XmlNode): void => {
     for (const c of el.children) {
-      if (isGroup(c)) walk(c);
+      if (isXfaDataGroup(c)) walk(c);
       else if (!out.has(c.name)) out.set(c.name, leafValue(c));
     }
   };

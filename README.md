@@ -243,6 +243,7 @@ flowchart TD
 - **AcroForm templates** — `doc.ExportFieldInventory()` lists terminal fields, effective input settings and selectable options. `doc.ExportAnswerSchema()` produces a JSON Schema for validating an answer object before filling the PDF.
 - **Form data (FDF / XFDF)** — `doc.ExportFdf()` / `doc.ExportXfdf()` write the current field values as a standalone data file, and `doc.ImportFdf(bytes)` / `doc.ImportXfdf(bytes)` read one back into a form, regenerating appearances and returning an `ImportReport` of what was `imported` and what was `skipped` (unknown field names, values the field rejects). Pass `{ annotations: true }` on both sides to carry annotations as well — the 18 XFDF types, with their appearance streams — reported separately as `importedAnnots` / `skippedAnnots`. `doc.ExportJson()` / `doc.ImportJson(src)` do the same as JSON, where each field carries its type, its typed value and the options it offers, and `doc.ExportXml()` / `doc.ImportXml(bytes)` as XML in Acrobat's AcroForm shape — one element per name segment, the XFA datasets shape.
 - **Paper forms barcodes** — `form.AddBarcodeField({ page, rect, name, symbology?, encoding? })` creates Acrobat's kind of barcode field: a text field with a `/PMD` dictionary that draws as a PDF417, Data Matrix or QR symbol of the form's data, carrying Acrobat's own tab-delimited calculation script by default so Acrobat Pro recomputes it too. `Save`, `Sign`, the incremental save and flattening recompute every barcode field, including one in a form made in Acrobat, as Acrobat's script would compute it, without running the script, and redraw only what changed; rendering draws the recomputed symbol without writing it. `form.RefreshBarcodes()` returns what was recomputed and what was left as it was, and why.
+- **Native XFA dataset editing** — Read saved values and their indexed field names, update one occurrence, or embed an image while preserving the original form packets. [Write Saved XFA Dataset Fields](#write-saved-xfa-dataset-fields)
 - **XFA forms (read and convert)** — `doc.ConvertXfaToAcroForm()` decodes an `/AcroForm /XFA` packet (single-stream XDP or the alternating name/stream array), models the `template` packet's field set, binds values out of `datasets`, and emits a real `/AcroForm` field tree — so a form only Acrobat could fill becomes one every viewer can read, fill, flatten, redact and export. Geometry is not all-or-nothing: a `<subform layout="position">` states absolute `x`/`y`/`w`/`h`, so static and XFAF forms get **real widgets with appearance streams**, and fields under `tb`, `lr-tb` and `table` subforms are laid out from the sizes the template states — or, where the template leaves a size to the text, from the text itself, measured with the face the template names (embedded in the document, registered with `RegisterFontFolder`, or the bundled Liberation face for Arial, Times New Roman and Courier New). Pages are laid out as XFA's ordered pagination produces them -- a `<pageArea>` reused for as many pages as the form needs, page breaks, repeating page subforms -- and a *dynamic* form's placeholder page is replaced by the pages its layout produces, painted with the form's draws, borders, fills and captions (a hybrid's pages, which carry Designer's rendering already, are untouched); widget borders map to `/MK`/`/BS`. A field whose place depends on splitting content across pages, or on a face that cannot be found, gets a **geometry-less field dict** that `doc.Form` still fills and `ExportFdf` still exports. No rect is approximated — every geometry refusal is reported on an `XfaConvertReport` instead, and `report.dataOnly` says a document converted to data and renders nothing at all. A hybrid document reconciles by name (the synthesized name is the SOM expression, which is what LiveCycle wrote into the AcroForm half), `/XFA` and `/NeedsRendering` are removed once something converts, and the conversion is one-way. A `tb` subform too tall for the room left is split between its children, and a positioned subform that states `keep intact="none"` is split where Adobe Reader splits it; other content moves to the next page whole.
 - **Optional content (layers / OCG)** — `doc.OptionalContent` enumerates layers, reads/toggles their visibility in the default and named viewing configurations, edits configs (add/remove/rename, locked state), adopts one as the document's current state (`ApplyConfiguration`, with `SaveConfiguration` snapshotting `/D` first), and deletes a layer together with its marked content (`/OC … BDC … EMC`, in page `/Contents` and recursively inside referenced Form XObject streams) and its bound annotations. Any Form/Image XObject used only by the layer — bound by its own `/OC`, or invoked (`Do`) only inside excised layer content — is removed along with its `Do` ops and resource entries (an XObject still drawn by surviving content is kept; one bound via an OCMD is un-layered). It also prunes the deleted layer out of any surviving OCMD's `/VE`/`/OCGs` membership and drops OCMDs left with no members, along with the page `/Properties` entries (direct-OCG or now-empty-OCMD) they orphan. It also **creates** new layers (`AddLayer`, with `/Order` nesting and default visibility) and tags authored content into them — `PageGraphics.BeginLayer`/`EndLayer`, `AddImage({ layer })`, and `Annotation.Layer`. It also resolves the visibility of any `/OC` value — an OCG, or an OCMD via its `/VE` visibility expression (`/And`/`/Or`/`/Not`) or `/P` policy — with `doc.OptionalContent.Default.ResolveVisibility(oc)`. A group's `/Usage` dictionary is read (`layer.Usage`) and written together with the `/AS` entry that applies it (`layer.SetUsage`/`config.SetUsage`), and a configuration turns those statements into states for an event — `config.ResolveForEvent('Print')` reports, `config.ApplyUsage('Print')` applies, with any category saying OFF winning and `/Zoom`/`/Language` silent unless a magnification or BCP 47 tag is supplied. Finally, `doc.FlattenLayers()` collapses the document to ONE rendering: every marked-content span the default configuration hides is deleted from the stream it sits in, hidden XObject draws and hidden annotations go with them, every surviving `/OC` wrapper and `/OC` key is removed, and `/OCProperties` is deleted, leaving an ordinary PDF with no layers left to toggle. Edits round-trip through `Save()` (classic and compressed).
 - **Outlines (bookmarks)** — `GetOutlines` reads titles, styles, children, destinations and typed actions. `SetOutlines` writes the tree and preserves existing action dictionaries, including unknown actions and chains, when you edit bookmark titles or structure in the same document.
@@ -3136,6 +3137,30 @@ repeating subform bound to a final `[*]` step. A dataset without a template
 still supplies values, each with an empty `boundNames` array. The method
 returns an empty list when there are no saved
 values. Malformed packet XML needed for the read raises `PdfParseError`.
+
+### Write Saved XFA Dataset Fields
+
+Pass an existing `dataPath` from `GetXfaDatasetFields()` to either setter.
+This example updates the second order row and embeds a PNG in the receipt field.
+
+```ts
+import { readFileSync } from 'node:fs';
+
+doc.SetXfaDatasetValue('order[0].row[1].part[0]', 'R&D');
+doc.SetXfaDatasetImage('order[0].receipt[0]', readFileSync('receipt.png'), 'image/png');
+const updatedPdf = doc.Save();
+```
+
+Scalar values are strings. Images take a `Uint8Array` and its image MIME type.
+The image setter embeds the bytes as base64 and records the MIME type on the
+dataset element. Both setters preserve the surrounding XFA packets and support
+incremental saving. A missing path raises `RangeError`. Scalar edits support
+a single `<value>` child. Images require a leaf with direct content, and
+multi-select values raise `UnsupportedFeatureError` with either setter.
+
+In a hybrid PDF these methods edit the native XFA dataset only. The matching
+AcroForm field keeps its own value and widget appearance, so an AcroForm-only
+viewer continues to show the previous contents.
 
 ### Convert an XFA Form to an AcroForm
 
@@ -6074,6 +6099,8 @@ method and property grouped by the object it belongs to, each with a one-line de
 | `verifyLinearization(bytes)` | Re-check linearized output offsets + hint tables (`{ linearized, errors }`) |
 | `doc.Form` | Interactive form: `Fields: Field[]`, `Get(fullName)`, `AddTextField(init)`, `GenerateAppearances()` |
 | `doc.GetXfaDatasetFields()` | Read saved XFA values with indexed data paths and bound template names → `XfaDatasetField[]`. |
+| `doc.SetXfaDatasetValue(dataPath, value)` | Write a string to an existing indexed XFA dataset field. |
+| `doc.SetXfaDatasetImage(dataPath, bytes, contentType)` | Embed image bytes and their MIME type in an existing indexed XFA dataset field. |
 | `page.AddTextField(init)` | Create a text field whose widget lands on this page → `TextField` |
 | `TextField` | `Multiline`, `Password`, `Comb`, `MaxLen`; `ReadOnly`/`Required` on `Field` — all regenerate the `/AP` |
 | `doc.Form.AddCheckbox(init)` / `page.AddCheckbox(init)` | Create a checkbox → `CheckboxField` |

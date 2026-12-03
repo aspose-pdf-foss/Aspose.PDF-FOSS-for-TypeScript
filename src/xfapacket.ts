@@ -20,11 +20,11 @@
  * so they NEVER parse and are skipped on every array-form document -- refusing
  * the whole `/XFA` for them would refuse every such file in existence.
  */
-import { isArray, isName, isStream, isString, type PdfDict, type PdfObject } from './types.js';
+import { isArray, isName, isStream, isString, type PdfArray, type PdfDict, type PdfObject, type PdfStream } from './types.js';
 import { parseXml, type XmlNode } from './xml.js';
 import type { Inflate, Resolve } from './colorimage.js';
 import { decodePdfByteString } from './metadata.js';
-import { rethrowLimit } from './errors.js';
+import { PdfParseError, rethrowLimit } from './errors.js';
 import type { LoadLimits } from './loadlimits.js';
 
 export interface XfaPacketSet {
@@ -41,6 +41,32 @@ function entryName(o: PdfObject): string | undefined {
   if (isName(o)) return o.name;
   if (isString(o)) return decodePdfByteString(o.bytes);
   return undefined;
+}
+
+/** A write needs one unambiguous owner slot and the enclosing XDP tag, if
+ * present, for namespace declarations inherited by the datasets packet. */
+export function editableDatasetPacket(xfa: PdfObject, resolve: Resolve):
+  { stream: PdfStream } | { stream: PdfStream; array: PdfArray; index: number; preamble?: PdfStream } {
+  if (isStream(xfa)) return { stream: xfa };
+  if (xfa === null) throw new RangeError('The document has no XFA dataset');
+  if (!isArray(xfa)) throw new PdfParseError('/AcroForm /XFA must be a stream or a packet array');
+  let index = -1;
+  let preamble: PdfStream | undefined;
+  for (let i = 0; i < xfa.length; i += 2) {
+    const name = entryName(resolve(xfa[i]));
+    if (i === 0 && (name === 'preamble' || name === 'xdp:xdp')) {
+      const opening = resolve(xfa[i + 1]);
+      if (!isStream(opening)) throw new PdfParseError('The XFA preamble is not a stream');
+      preamble = opening;
+    }
+    if (name !== 'datasets') continue;
+    if (index >= 0) throw new PdfParseError('The XFA packet array has multiple datasets entries');
+    index = i + 1;
+  }
+  if (index < 0) throw new RangeError('The XFA packet array has no datasets entry');
+  const stream = resolve(xfa[index]);
+  if (!isStream(stream)) throw new PdfParseError('The XFA datasets entry is not a stream');
+  return { stream, array: xfa, index, preamble };
 }
 
 /** Parse, or say why not. The one place `parseXml`'s throw is caught. */

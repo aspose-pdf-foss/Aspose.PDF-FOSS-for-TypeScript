@@ -5,8 +5,7 @@ import { sha256 } from './crypto.js';
 import type { LoadLimits } from './loadlimits.js';
 import { decodePdfByteString, encodePdfByteString } from './metadata.js';
 import { flatNameNode, nameTreeEntries } from './nametree.js';
-import { serializeValue } from './serialize.js';
-import { isArray, isDict, isStream, type PdfDict, type PdfObject, type PdfRef, type PdfString } from './types.js';
+import { isArray, isDict, type PdfDict, type PdfObject, type PdfRef, type PdfString } from './types.js';
 import { storedZipEntryBytes, writeZip, ZIP_END_RECORD_BYTES, type ZipEntry } from './zip.js';
 import { openZip } from './zipread.js';
 
@@ -189,27 +188,6 @@ function readArchive(bytes: Uint8Array, limits: LoadLimits) {
     return { file, payload };
   });
   return { payloads, associated: af };
-}
-
-/** Enforce the PDF loader's limits on detached objects before import publishes them. */
-export function checkAttachmentArchiveObject(object: PdfObject, limits: LoadLimits, ref?: PdfRef): void {
-  const context = 'attachment archive PDF object';
-  const checkContainers = (value: PdfObject, depth: number): void => {
-    if (!isDict(value) && !isArray(value)) return;
-    limits.enforce('maxNestingDepth', depth, context);
-    limits.enforce('maxContainerItems', isDict(value) ? value.size : value.length, context);
-    for (const child of value.values()) checkContainers(child, depth + 1);
-  };
-  let bytes = ref ? `${ref.num} ${ref.gen} obj\n`.length : 0;
-  if (isStream(object)) {
-    const dict = new Map(object.dict).set('Length', object.raw.length);
-    checkContainers(dict, 1);
-    bytes += serializeValue(dict).length + '\nstream\n\nendstream'.length + object.raw.length;
-  } else {
-    checkContainers(object, 1);
-    bytes += serializeValue(object).length;
-  }
-  limits.enforce('maxObjectBytes', bytes, context);
 }
 
 /** Stage object allocations and catalog edits after validating the complete archive. */
