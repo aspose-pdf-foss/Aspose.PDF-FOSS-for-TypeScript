@@ -31,6 +31,13 @@ function fixture(extraCells = '', external = false, strict = false, extraRows = 
 }
 
 describe('SpreadsheetML workbook reader', () => {
+  it('retains explicit row heights in points and column width ranges in character units', () => {
+    const bytes = writeXlsx([{ name: 'Geometry', rows: [[1, 2]], grid: { rowHeights: [27], columnWidths: [12, 19] } }]);
+    const { sheets } = readXlsx(bytes);
+    expect(sheets[0].rowHeights.get(0)).toBe(27);
+    expect(sheets[0].columns).toEqual([{ first: 0, last: 0, width: 12 }, { first: 1, last: 1, width: 19 }]);
+  });
+
   it.each([false, true])('follows workbook order and relative relationships, strict=%s', strict => {
     const { sheets, issues } = readXlsx(fixture('', false, strict));
     expect(sheets.map(s => s.name)).toEqual(['Totals', 'Inputs']);

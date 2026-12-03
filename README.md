@@ -399,6 +399,7 @@ doc.WriteTo('scratch.pdf');
 
 To save detected tables as an Excel workbook, write the bytes returned by `doc.ToXlsx()`.
 Use `doc.ToXlsx({ mode: 'pages' })` for one sheet per PDF page. The [table export example](#export-pdf-tables-to-excel) shows page and table selection.
+To append an Excel workbook to a PDF, use [`doc.AddXlsx()`](#import-excel-worksheets-as-pdf-pages).
 
 For a scanned PDF, `doc.InspectScans().blankPages` lists the 1-based page numbers to review as possible separators.
 To split on those sheets, call `doc.SplitBy({ by: 'blank' })`.
@@ -4661,6 +4662,35 @@ image carrying a `/Decode` array; and a filtered inline image.
 `/OutputIntents` is deliberately left alone — a DeviceCMYK intent on a greyed
 document is odd but not invalid, and replacing it is PDF/X remediation's job.
 
+### Import Excel Worksheets as PDF Pages
+
+```ts
+import { readFileSync, writeFileSync } from 'node:fs';
+import { Document, PageFormat } from '@asposefoss/pdf';
+
+const doc = Document.New();
+const { pages, skipped } = doc.AddXlsx(readFileSync('budget.xlsx'), {
+  format: PageFormat.A4,
+  margin: 36,
+});
+writeFileSync('budget.pdf', doc.Save());
+console.log(pages.length, skipped);
+```
+
+`AddXlsx` appends static pages for visible worksheets in workbook order. Each sheet
+starts a new page. Wide sheets scale to fit, and tall sheets break between rows,
+keeping vertical merges together. A visible empty worksheet produces one blank page.
+The default page size is A4 with a 36-point margin.
+
+The importer uses stored cell values, including cached formula results. It applies
+column widths, row heights, merged cells, alignment, basic borders, solid RGB fills,
+and font emphasis using standard PDF fonts. Text clips to the cell rectangle and
+wraps when the cell format requests it. It supports common decimal, percentage,
+and date formats. Other number formats display the underlying value. Embedded PNG
+and JPEG pictures use their worksheet anchors. Review `skipped` for items such as a
+missing formula result, text outside the font's coverage, or an unsupported drawing.
+Pass `limits` to bound workbook input and layout for a particular import.
+
 ### Export PDF Tables to Excel
 
 ```ts
@@ -4994,7 +5024,7 @@ processed units that were skipped; they are not a global percentage.
 
 The public entry points are organized around `Document` and `Page` (the core object model),
 `Font`/`EmbeddedFont` (text authoring), `Annotation` and `Field` (interactive content), and
-per-capability builders such as `PageGraphics`, `Flow` and `Table` — 608 public types plus 176
+per-capability builders such as `PageGraphics`, `Flow` and `Table` — 611 public types plus 176
 functions, classes and constants, grouped below by capability. Every name `index.ts` exports appears in one
 of these tables.
 
@@ -5640,6 +5670,9 @@ for work-unit boundaries and mutation/lifetime rules.
 | `DocxExtras` | Parts and relationships a caller adds beside the minimal set — styles, numbering, images. |
 | `DocxOptions` | Options for ToDocx and ToDocx. |
 | `XlsxExportOptions` | Table or page mode, selection, stitching, image budgets, omission reporting and operation controls. |
+| `XlsxImportOptions` | Output page format, uniform margin in points, and optional load limits. |
+| `XlsxImportResult` | Appended pages and import diagnostics in `skipped`. |
+| `XlsxImportIssue` | Worksheet name, optional cell address, and reason for an import diagnostic. |
 | `XlsxSkipped` | Workbook omission kind, sheet name and original one-based location when available. |
 | `EpubOptions` | Options for ToEpub. |
 | `ImageMode` | What `ImageOptions.mode` accepts. |
@@ -6115,6 +6148,7 @@ method and property grouped by the object it belongs to, each with a one-line de
 | `page.RemoveArtifacts(filter)` | Delete every artifact a predicate or `{ type, subtype }` selects — the span, its contents, and any resource only it used; a filter is required. Returns how many were selected |
 | `page.GetTables(options?)` | Reconstruct tables as `Table[]` (`rowCount`, `colCount`, `rows` → `TableCell[]` with `row`/`col`/`rowSpan`/`colSpan`/`quad`/`text`/`tables`), each with `toHtml()` / `toMarkdown()`. Tagged PDFs are read from the `/Table` structure tree automatically (adding `isHeader`/`scope`/`id`/`headers` per cell, section per row, table `summary`, and `tables` for nested tables inside a cell, with `toHtml()` emitting `<thead>`/`<tbody>`/`<th scope>`/`<caption>` and nested `<table>`s); untagged pages fall back to geometry. `options.region` limits extraction, `options.structure = 'off'` forces geometry-only, `options.includeHidden` detects from content a hidden optional-content layer covers; `[]` if none. Rotated/skewed tables (ruled and borderless) are detected too: the geometry runs in the table's upright frame and `Table.angle` (radians, 0 for axis-aligned) records the rotation |
 | `doc.ToXlsx(options?)` | Export selected logical tables or full-page worksheets as XLSX bytes. |
+| `doc.AddXlsx(bytes, options?)` | Append visible worksheets as static PDF pages and return `XlsxImportResult`. |
 | `doc.GetTables(options?)` | Extract tables from every page and stitch cross-page continuations into single `Table[]` (`pageSpans` records the contributing page rectangles); `{ stitch: false }` returns the flat per-page list. Same `options` as `page.GetTables` |
 | `page.Search(find, options?)` | Find a string or regular expression and return its text, per-line quads, and glyph hits. With `{ actualText: true }`, a match on any part of a replacement returns every glyph it covers. See `SearchOptions` for region, case, word, and visibility options. |
 | `page.SearchAnnotations(find, options?)` | Find a string/`RegExp` in the text the page's annotations **draw** (`/AP` appearance streams) → `AnnotationMatch[]` (`annot`, `text`, per-line `quads`), in `/Annots` order. Same `options.region`. Only annotations a static render would draw are searched (not Hidden, NoView or `/Popup`); a match carries no glyph `hits` |

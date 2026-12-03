@@ -188,6 +188,7 @@ import { Flow, normalizeFlowOptions, type FlowOptions } from './flow.js';
 import { checkOnSkipped, type MarkdownFlowOptions } from './mdflow.js';
 import { documentTitle, type HtmlFlowOptions } from './htmlflow.js';
 import { openDocxSource, checkDocxOptions, type DocxFlowOptions, type DocxSkipped } from './wmlimport.js';
+import { drawWorkbook, type XlsxImportOptions, type XlsxImportResult } from './xlsximport.js';
 import { SkipLog, mergeSkipped, docxNoteOptions } from './wmlflow.js';
 import { parseHtml } from './htmltree.js';
 import type { HtmlDocument } from './htmldom.js';
@@ -4662,6 +4663,15 @@ export class Document {
    *  laid-out pages to the end of this document. */
   NewFlow(options?: FlowOptions): Flow {
     return new Flow(this, options);
+  }
+
+  /** Append visible XLSX worksheets as static PDF pages in workbook order. */
+  AddXlsx(bytes: Uint8Array, options: XlsxImportOptions = {}): XlsxImportResult {
+    const draft = Document.New();
+    draft.loadLimits = options.limits ?? this.loadLimits;
+    const skipped = drawWorkbook(draft, bytes, options);
+    const added = this.Append(draft, { preserveStructure: false });
+    return { pages: added.map(n => this.Pages[n - 1]), skipped };
   }
 
   /** Append literal text on fresh pages. Defaults to Courier 10pt on A4 with

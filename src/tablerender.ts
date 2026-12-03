@@ -1,6 +1,6 @@
 import type { Document } from './document.js';
 import type { Page } from './page.js';
-import { stampTextBlock, type BlockAtomic } from './stamp.js';
+import { stampFixedCellText, stampTextBlock, type BlockAtomic } from './stamp.js';
 import { isTextRunList, type TextRun } from './textdecor.js';
 import { PageGraphics } from './graphics.js';
 import { drawBuiltImage } from './imageembed.js';
@@ -8,7 +8,7 @@ import type { BuiltImage } from './imageembed.js';
 import type { StructElement } from './struct.js';
 import { TableTagger, validateTableTagging } from './tabletag.js';
 import {
-  TableBuilder, resolveCellStyle, ResolvedStyle, BorderInfo, CellImageOptions,
+  TableBuilder, resolveCellStyle, ResolvedStyle, BorderInfo, CellImageOptions, type CellBuilder,
   resolveBorderSides, borderEdgeCount, reportTableCoverage,
 } from './tableauthor.js';
 import type { Undrawable } from './textcoverage.js';
@@ -78,6 +78,8 @@ export interface AddTableResult {
 interface Placed {
   x: number; bottom: number; w: number; h: number;
   text: string | TextRun[]; style: ResolvedStyle;
+  /** Fixed worksheet cells clip their text. The flag selects word wrapping. */
+  fixedTextWrap?: boolean;
   /** Boxes among this cell's runs, built by addCell (dsw8). The SAME array
    *  the measure sized the row against. */
   atomics?: BlockAtomic[];
@@ -138,7 +140,7 @@ function rangeIndices(start: number, end: number): number[] {
 function placeRows(
   table: TableBuilder, rowIndices: number[],
   rowHeights: number[], grid: SpanGrid, columnX: number[], widths: number[], top: number,
-  tablePadding?: number, tagger?: TableTagger,
+  tablePadding?: number, tagger?: TableTagger, wrappedFixedCells?: ReadonlySet<CellBuilder>,
 ): Placed[] {
   const placed: Placed[] = [];
   let rowTop = top;
@@ -165,6 +167,7 @@ function placeRows(
       placed.push({
         x: columnX[p.col], bottom: rowTop - cellH, w: cellW, h: cellH,
         text: cell.text,
+        fixedTextWrap: wrappedFixedCells?.has(cell),
         style: resolveCellStyle(cell, row.style, table.defaults, tablePadding),
         image: cell.image, atomics: cell.atomics, struct, figure,
       });
@@ -244,7 +247,8 @@ function paintPlaced(
     // Two identical arms: TypeScript resolves an overloaded call by picking one
     // signature, and a `string | TextRun[]` argument matches neither. The same
     // shape appears in page.ts, flow.ts and stamp.ts, for the same reason.
-    if (isTextRunList(p.text)) stampTextBlock(doc, page, p.text, rect, opts);
+    if (p.fixedTextWrap !== undefined && typeof p.text === 'string') stampFixedCellText(doc, page, p.text, rect, opts, p.fixedTextWrap);
+    else if (isTextRunList(p.text)) stampTextBlock(doc, page, p.text, rect, opts);
     else stampTextBlock(doc, page, p.text, rect, opts);
   }
 
@@ -324,14 +328,14 @@ export function paintRowSlice(
   rowIndices: number[], rowHeights: number[], grid: SpanGrid,
   columnX: number[], widths: number[],
   sliceTop: number, x: number, tablePadding: number | undefined,
-  outerBorder: BorderInfo | undefined, tagged: boolean, tagger?: TableTagger,
+  outerBorder: BorderInfo | undefined, tagged: boolean, tagger?: TableTagger, wrappedFixedCells?: ReadonlySet<CellBuilder>,
 ): void {
   if (rowIndices.length === 0) return;
   let h = 0;
   for (const r of rowIndices) h += rowHeights[r];
   const tableWidth = columnX[widths.length] - x;
   const placed = placeRows(
-    table, rowIndices, rowHeights, grid, columnX, widths, sliceTop, tablePadding, tagger);
+    table, rowIndices, rowHeights, grid, columnX, widths, sliceTop, tablePadding, tagger, wrappedFixedCells);
   paintPlaced(doc, page, placed, outerBorder,
     { x, bottom: sliceTop - h, w: tableWidth, h }, tagged);
 }

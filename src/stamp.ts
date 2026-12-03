@@ -1212,6 +1212,7 @@ function buildRunBlockBody(
 function buildBlockBody(
   lines: LaidLine[], x: number, y: number, w: number, h: number,
   o: NormalizedBlockOptions, fontKey: string, gsKey: string | undefined,
+  clip = false,
 ): Uint8Array {
   const baselines = lineBaselines(lines, blockTopOf(y, h, lines, o));
 
@@ -1220,6 +1221,7 @@ function buildBlockBody(
     ? decorRects(blockLineBoxes(lines, x, w, baselines, o), o.decor)
     : undefined;
   let s = 'q\n';
+  if (clip) s += `${[x, y, w, h].map(num).join(' ')} re W n\n`;
   if (gsKey) s += `/${gsKey} gs\n`;
   if (dec?.beneath) s += dec.beneath;
   s += 'BT\n';
@@ -1247,6 +1249,21 @@ function buildBlockBody(
   if (dec?.above) s += dec.above;
   s += 'Q';
   return enc(s);
+}
+
+/** Paint plain worksheet text in an authoritative cell rectangle. A line
+ * taller or wider than the cell still draws its visible portion. */
+export function stampFixedCellText(
+  doc: Document, page: Page, text: string, [x, y, w, h]: [number, number, number, number],
+  options: TextBlockOptions, wrap: boolean,
+): void {
+  const o = normalizeBlockOptions(options);
+  const driver = driverFor(o.font);
+  if (drawsNothing(text, driver)) return;
+  const { lines } = layoutText(text, driver, o.fontSize, wrap ? w : Infinity,
+    Math.max(h, o.leading), o.leading);
+  if (lines.length) appendContent(doc, page, buildBlockBody(lines, x, y, w, h, o,
+    registerFont(doc, page, o.font), undefined, true));
 }
 
 /** Flow `text` into the rectangle [x, y, w, h] on `page`, wrapping to the box

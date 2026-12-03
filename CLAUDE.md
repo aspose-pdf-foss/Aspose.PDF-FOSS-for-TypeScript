@@ -11134,7 +11134,19 @@ Source (`src/`):
   It follows package relationships in workbook order through the bounded OPC
   reader. Cells use sparse, zero-based coordinates and merges use spans.
   Formula text and cached values are kept separately. Conversion issues name
-  the worksheet and cell address. Worksheet layout is tracked in `zn6r.2`.
+  the worksheet and cell address. It also reads row and column dimensions,
+  cell style references, visibility and the workbook date system.
+- **xlsxparts.ts** resolves internal OPC parts and parses worksheet and drawing
+  XML using the strict and transitional namespaces and the caller's load limits.
+- **xlsxstyles.ts** translates Excel cell formats into table styles and formats
+  supported numeric and date values, including the Excel 1900 leap day.
+- **xlsxpictures.ts** follows worksheet drawing relationships and resolves PNG
+  and JPEG pictures at absolute, one-cell and two-cell anchors.
+- **xlsxlayout.ts** maps the bounded visible worksheet grid to a table with fixed
+  row heights, projecting spans and picture anchors onto the same row and column edges.
+- **xlsximport.ts** implements the static page layout for `Document.AddXlsx`
+  (`zn6r.2`). It scales a sheet uniformly, paginates at safe row breaks, and
+  paints the table and clipped pictures into a private document before appending.
 - **xlsxpackage.ts** writes ordered worksheets for the tables-first exporter
   (`cfgh.1`). It passes workbook and worksheet parts to `buildOoxmlPackage`.
   Cell types come from the input values, so identifiers and formula-like text

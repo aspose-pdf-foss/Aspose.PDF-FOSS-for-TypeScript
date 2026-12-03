@@ -1,14 +1,12 @@
 import { LoadLimits } from './loadlimits.js';
 import { PdfParseError, UnsupportedFeatureError } from './errors.js';
-import { openOpc, type OpcPackage, type OpcRelationship } from './opcread.js';
-import { nsAttr, nsChild, nsChildren, parseNsXml, type NsElement } from './xmlns.js';
+import { openOpc } from './opcread.js';
+import { nsAttr, nsChild, nsChildren, type NsElement } from './xmlns.js';
 import { address, type XlsxMerge } from './xlsxpackage.js';
 import { OFFICE_REL } from './xlsxdrawing.js';
-
-const MAIN = 'http://schemas.openxmlformats.org/spreadsheetml/2006/main';
-const STRICT_MAIN = 'http://purl.oclc.org/ooxml/spreadsheetml/main';
-const STRICT_REL = 'http://purl.oclc.org/ooxml/officeDocument/relationships';
-const UNDERSTOOD = new Set([MAIN, OFFICE_REL]);
+import { MAIN, isRole, heldPart, readRoot } from './xlsxparts.js';
+import { readXlsxStyles, type XlsxCellStyle } from './xlsxstyles.js';
+import { readXlsxPictures, type SheetPicture } from './xlsxpictures.js';
 const MAX_ROWS = 1048576;
 const MAX_COLUMNS = 16384;
 
@@ -18,41 +16,32 @@ export interface WorkbookCell {
   column: number;
   value: string | number | boolean | null;
   formula?: string;
+  style?: number;
 }
 
-interface Worksheet {
+export interface Worksheet {
   name: string;
   cells: WorkbookCell[];
   merges: XlsxMerge[];
+  columns: { first: number; last: number; width: number; style?: number }[];
+  rowHeights: Map<number, number>;
+  defaultColumnWidth: number;
+  defaultRowHeight: number;
+  pictures: SheetPicture[];
+  hidden: boolean;
 }
 
-interface CellIssue {
+export interface XlsxImportIssue {
   sheet: string;
-  address: string;
-  reason: 'uncached-formula' | 'unsupported-cell-type' | 'invalid-cell-value';
+  address?: string;
+  reason: string;
 }
 
 export interface Workbook {
   sheets: Worksheet[];
-  issues: CellIssue[];
-}
-
-function isRole(rel: OpcRelationship, role: string): boolean {
-  return rel.type === OFFICE_REL + '/' + role || rel.type === STRICT_REL + '/' + role;
-}
-
-function heldPart(pkg: OpcPackage, rel: OpcRelationship | undefined, what: string): string {
-  if (!rel?.part || !pkg.has(rel.part)) throw new PdfParseError(`XLSX: missing internal part for ${what}`);
-  return rel.part;
-}
-
-function readRoot(pkg: OpcPackage, part: string, local: string, limits: LoadLimits): NsElement {
-  const root = parseNsXml(pkg.read(part), limits, {
-    completeDocument: true, understood: UNDERSTOOD,
-    canon: uri => uri === STRICT_MAIN ? MAIN : uri === STRICT_REL ? OFFICE_REL : uri,
-  });
-  if (root.ns !== MAIN || root.local !== local) throw new PdfParseError(`XLSX: expected ${local} in ${part}`);
-  return root;
+  issues: XlsxImportIssue[];
+  styles: XlsxCellStyle[];
+  date1904: boolean;
 }
 
 // Decode once: _x005F_x000D_ denotes the literal characters "_x000D_".
@@ -91,7 +80,7 @@ function mergeRange(ref: string): XlsxMerge {
 
 /** Return a diagnostic separately from the value. In particular a missing
  * numeric cache must never become zero, or a cached empty string become missing. */
-function readValue(node: NsElement, cell: WorkbookCell, strings: readonly string[]): CellIssue['reason'] | undefined {
+function readValue(node: NsElement, cell: WorkbookCell, strings: readonly string[]): string | undefined {
   const type = nsAttr(node, '', 't') ?? 'n';
   const v = nsChild(node, MAIN, 'v')?.text;
   const f = nsChild(node, MAIN, 'f');
@@ -136,9 +125,30 @@ function readValue(node: NsElement, cell: WorkbookCell, strings: readonly string
   return undefined;
 }
 
-function readSheet(root: NsElement, name: string, strings: readonly string[], issues: CellIssue[]): Worksheet {
+const flag = (value: string | undefined): boolean => value === '1' || value === 'true';
+
+function dimension(raw: string | undefined, fallback: number, max: number): number {
+  if (raw === undefined) return fallback;
+  const n = Number(raw);
+  if (!raw.trim() || !Number.isFinite(n) || n < 0 || n > max) throw new PdfParseError(`XLSX: invalid dimension ${raw}`);
+  return n;
+}
+
+function readSheet(root: NsElement, name: string, strings: readonly string[], issues: XlsxImportIssue[]): Worksheet {
   const data = nsChild(root, MAIN, 'sheetData');
   if (!data) throw new PdfParseError(`XLSX: no sheetData in ${name}`);
+  const format = nsChild(root, MAIN, 'sheetFormatPr');
+  const defaultColumnWidth = dimension(nsAttr(format, '', 'defaultColWidth'), 64 / 7, 255);
+  const defaultRowHeight = dimension(nsAttr(format, '', 'defaultRowHeight'), 15, 409.5);
+  const columns = nsChildren(nsChild(root, MAIN, 'cols'), MAIN, 'col').map(col => {
+    const first = Number(nsAttr(col, '', 'min')) - 1, last = Number(nsAttr(col, '', 'max')) - 1;
+    if (!Number.isInteger(first) || !Number.isInteger(last) || first < 0 || last < first || last >= MAX_COLUMNS)
+      throw new PdfParseError(`XLSX: invalid column range in ${name}`);
+    const width = flag(nsAttr(col, '', 'hidden')) ? 0 : dimension(nsAttr(col, '', 'width'), defaultColumnWidth, 255);
+    const style = nsAttr(col, '', 'style');
+    return { first, last, width, style: style === undefined ? undefined : Number(style) };
+  });
+  const rowHeights = new Map<number, number>();
   const cells: WorkbookCell[] = [];
   let nextRow = 0;
   for (const rowNode of nsChildren(data, MAIN, 'row')) {
@@ -152,7 +162,11 @@ function readSheet(root: NsElement, name: string, strings: readonly string[], is
       if (ref !== undefined) row = position(ref).row;
     }
     if (row >= MAX_ROWS) throw new PdfParseError(`XLSX: too many rows in ${name}`);
+    const ht = nsAttr(rowNode, '', 'ht');
+    if (flag(nsAttr(rowNode, '', 'hidden'))) rowHeights.set(row, 0);
+    else if (ht !== undefined) rowHeights.set(row, dimension(ht, defaultRowHeight, 409.5));
     nextRow = row + 1;
+    const rowStyle = flag(nsAttr(rowNode, '', 'customFormat')) ? nsAttr(rowNode, '', 's') : undefined;
     let nextColumn = 0;
     for (const node of nodes) {
       const ref = nsAttr(node, '', 'r');
@@ -161,6 +175,8 @@ function readSheet(root: NsElement, name: string, strings: readonly string[], is
         throw new PdfParseError(`XLSX: invalid position in ${name} row ${row + 1}`);
       nextColumn = coords.column + 1;
       const cell: WorkbookCell = { ...coords, value: null };
+      const style = nsAttr(node, '', 's') ?? rowStyle;
+      if (style !== undefined) cell.style = Number(style);
       const reason = readValue(node, cell, strings);
       if (reason) issues.push({ sheet: name, address: ref ?? address(row, coords.column), reason });
       cells.push(cell);
@@ -168,7 +184,7 @@ function readSheet(root: NsElement, name: string, strings: readonly string[], is
   }
   const merges = nsChildren(nsChild(root, MAIN, 'mergeCells'), MAIN, 'mergeCell')
     .map(node => mergeRange(nsAttr(node, '', 'ref') ?? ''));
-  return { name, cells, merges };
+  return { name, cells, merges, columns, rowHeights, defaultColumnWidth, defaultRowHeight, pictures: [], hidden: false };
 }
 
 /** Internal SpreadsheetML input for worksheet layout. Follow relationship
@@ -184,7 +200,8 @@ export function readXlsx(bytes: Uint8Array, limits: LoadLimits = LoadLimits.defa
   const strings = sst
     ? nsChildren(readRoot(pkg, heldPart(pkg, sst, 'shared strings'), 'sst', limits), MAIN, 'si').map(richText)
     : [];
-  const issues: CellIssue[] = [];
+  const issues: XlsxImportIssue[] = [];
+  const styles = readXlsxStyles(pkg, book, limits);
   const sheets = nsChildren(list, MAIN, 'sheet').map(sheet => {
     const name = nsAttr(sheet, '', 'name');
     const id = nsAttr(sheet, OFFICE_REL, 'id');
@@ -193,7 +210,13 @@ export function readXlsx(bytes: Uint8Array, limits: LoadLimits = LoadLimits.defa
     if (!rel) throw new PdfParseError(`XLSX: missing relationship ${id} for ${name}`);
     if (!isRole(rel, 'worksheet')) throw new UnsupportedFeatureError(`XLSX: unsupported sheet type ${rel.type} for ${name}`);
     const part = heldPart(pkg, rel, name);
-    return readSheet(readRoot(pkg, part, 'worksheet', limits), xstring(name), strings, issues);
+    const sheetRoot = readRoot(pkg, part, 'worksheet', limits);
+    const result = readSheet(sheetRoot, xstring(name), strings, issues);
+    result.hidden = ['hidden', 'veryHidden'].includes(nsAttr(sheet, '', 'state') ?? '');
+    const drawings = readXlsxPictures(pkg, part, sheetRoot, limits);
+    result.pictures = drawings.pictures;
+    for (const reason of drawings.skipped) issues.push({ sheet: result.name, reason });
+    return result;
   });
-  return { sheets, issues };
+  return { sheets, issues, styles, date1904: flag(nsAttr(nsChild(root, MAIN, 'workbookPr'), '', 'date1904')) };
 }

@@ -1,0 +1,146 @@
+import type { Document } from './document.js';
+import type { Page } from './page.js';
+import { PageFormat } from './pageformat.js';
+import { LoadLimits } from './loadlimits.js';
+import { PdfParseError, rethrowLimit, UnsupportedFeatureError } from './errors.js';
+import { buildImageXObject, drawBuiltImage, type BuiltImage } from './imageembed.js';
+import { clipPageContent, transformContent } from './pagecontent.js';
+import { serializeValue } from './serialize.js';
+import { paintRowSlice } from './tablerender.js';
+import { readXlsx, type XlsxImportIssue } from './xlsxread.js';
+import { layoutSheet, type PictureRect } from './xlsxlayout.js';
+
+export interface XlsxImportOptions {
+  /** Size of the appended pages. Default A4. */
+  format?: PageFormat;
+  /** Uniform page margin in PDF points. Default 36. */
+  margin?: number;
+  /** Input and layout limits. Defaults to the destination document's limits. */
+  limits?: LoadLimits;
+}
+
+export interface XlsxImportResult {
+  pages: Page[];
+  skipped: XlsxImportIssue[];
+}
+
+interface Band {
+  first: number; last: number;
+  /** Top-down worksheet coordinates covered by this page. */
+  top: number; end: number;
+  pictures: PictureRect[];
+}
+
+/** Split at row boundaries that do not cut a vertical merge. The same scale
+ * applies to every page, including picture offsets and text metrics. */
+function paginate(sheet: ReturnType<typeof layoutSheet>, width: number, height: number, limits: LoadLimits) {
+  const { y, pictures, grid } = sheet;
+  let right = sheet.x[sheet.x.length - 1], bottom = y[y.length - 1];
+  for (const p of pictures) {
+    right = Math.max(right, p.x + p.w);
+    bottom = Math.max(bottom, p.y + p.h);
+  }
+  const cuts = [0];
+  let tallest = 0;
+  for (let i = 1; i < y.length; i++) if (grid.safeBreak[i]) {
+    tallest = Math.max(tallest, y[i] - y[cuts[cuts.length - 1]]);
+    cuts.push(i);
+  }
+  // A single row or merge group taller than a page must also fit intact.
+  const scale = Math.min(1, width / (right || 1), height / (tallest || 1));
+  const capacity = height / scale;
+  const bands: Band[] = [];
+  function add(first: number, last: number, top: number, end: number) {
+    limits.enforce('maxContainerItems', bands.length + 1, 'XLSX layout pages');
+    bands.push({ first, last, top, end, pictures: [] });
+  }
+  let first = 0, last = 0;
+  for (const cut of cuts.slice(1)) {
+    if (last > first && (y[cut] - y[first]) * scale > height + 1e-8) {
+      add(first, last, y[first], y[last]);
+      first = last;
+    }
+    last = cut;
+  }
+  let end = Math.min(bottom, y[first] + capacity);
+  add(first, last, y[first], end); // even an empty visible sheet has a page
+  limits.enforce('maxContainerItems', bands.length + Math.ceil((bottom - end) / capacity), 'XLSX layout pages');
+  while (end < bottom) {
+    const next = Math.min(bottom, end + capacity);
+    if (!(next > end)) throw new RangeError('XLSX: page dimensions are too small for this drawing');
+    add(last, last, end, next);
+    end = next;
+  }
+  // Preserve z-order, including a picture crossing a page break. Start at its
+  // first intersecting band rather than testing every picture against every page.
+  let count = 0;
+  for (const p of pictures) {
+    let lo = 0, hi = bands.length;
+    while (lo < hi) {
+      const mid = Math.floor((lo + hi) / 2);
+      if (bands[mid].end <= p.y) lo = mid + 1;
+      else hi = mid;
+    }
+    for (let i = lo; i < bands.length && bands[i].top < p.y + p.h; i++) {
+      limits.enforce('maxContainerItems', ++count, 'XLSX picture placements');
+      bands[i].pictures.push(p);
+    }
+  }
+  return { bands, scale };
+}
+
+/** Render into a fresh private document; the caller appends only after every
+ * sheet has parsed and painted successfully. */
+export function drawWorkbook(draft: Document, bytes: Uint8Array, options: XlsxImportOptions): XlsxImportIssue[] {
+  if (!(bytes instanceof Uint8Array)) throw new TypeError('AddXlsx: source must be a Uint8Array');
+  const format = options.format ?? PageFormat.A4, margin = options.margin ?? 36;
+  if (!(format instanceof PageFormat)) throw new TypeError('AddXlsx: format must be a PageFormat');
+  const width = format.width - 2 * margin, height = format.height - 2 * margin;
+  if (!Number.isFinite(margin) || margin < 0 || width <= 0 || height <= 0)
+    throw new RangeError('AddXlsx: margin must leave positive page width and height');
+  const limits = draft.loadLimits;
+  if (!(limits instanceof LoadLimits)) throw new TypeError('AddXlsx: limits must be LoadLimits');
+  const book = readXlsx(bytes, limits);
+  const cache = new Map<Uint8Array, BuiltImage>();
+  const unreadable = new Map<Uint8Array, string>();
+  const layoutBudget = { slots: 0 };
+  for (const src of book.sheets) {
+    if (src.hidden) continue;
+    // Validate each unique image before its anchor contributes to page geometry.
+    const pictures = src.pictures.filter(({ bytes }) => {
+      if (cache.has(bytes)) return true;
+      let reason = unreadable.get(bytes);
+      if (reason === undefined) {
+        try {
+          cache.set(bytes, buildImageXObject(bytes, undefined, 0, limits));
+          return true;
+        } catch (error) {
+          rethrowLimit(error);
+          if (!(error instanceof PdfParseError || error instanceof UnsupportedFeatureError)) throw error;
+          reason = error.message;
+          unreadable.set(bytes, reason);
+        }
+      }
+      book.issues.push({ sheet: src.name, reason });
+      return false;
+    });
+    const sheet = layoutSheet(book, { ...src, pictures }, limits, layoutBudget);
+    const { bands, scale } = paginate(sheet, width, height, limits);
+    limits.enforce('maxContainerItems', draft.Pages.length + bands.length, 'XLSX workbook pages');
+    for (const band of bands) {
+      const { page } = draft.AddPage(format);
+      const rows = Array.from({ length: band.last - band.first }, (_, i) => band.first + i);
+      paintRowSlice(draft, page, sheet.table, rows, sheet.rowHeights, sheet.grid,
+        sheet.x, sheet.widths, 0, 0, undefined, undefined, false, undefined, sheet.wrappedCells);
+      for (const p of band.pictures) {
+        drawBuiltImage(draft, page, cache.get(p.bytes)!, [p.x, band.top - p.y - p.h, p.w, p.h]);
+      }
+      if (rows.length || band.pictures.length) {
+        transformContent(draft, page, [scale, 0, 0, scale, margin, format.height - margin], serializeValue);
+        clipPageContent(draft, page, [margin, format.height - margin - (band.end - band.top) * scale,
+          format.width - margin, format.height - margin]);
+      }
+    }
+  }
+  return book.issues;
+}
