@@ -576,6 +576,8 @@ interface Ctx {
   visitor: ContentVisitor;
   /** An audit must fail at the configured form limit instead of silently truncating. */
   auditFormDepth?: boolean;
+  /** Match structure references belonging to the page's MCID namespace. */
+  pageMcidsOnly?: boolean;
   /** The `Do` operators that drew the form being walked, outermost first;
    *  undefined in page content (g0ky.5). */
   drawnBy?: readonly ContentAddr[];
@@ -645,10 +647,10 @@ export function visitContent(
 
 /** Walk the same decoded bytes captured for a source-bound read. @internal */
 export function visitPageBytes(doc: Document, page: Page, visitor: ContentVisitor,
-  opts: ContentWalkOptions & { auditFormDepth?: boolean }, bytes: Uint8Array[]): void {
+  opts: ContentWalkOptions & { auditFormDepth?: boolean; pageMcidsOnly?: boolean }, bytes: Uint8Array[]): void {
   const ctx: Ctx = {
     doc, visitor, fontCache: new Map(), tokens: { tokens: 0 },
-    auditFormDepth: opts.auditFormDepth,
+    auditFormDepth: opts.auditFormDepth, pageMcidsOnly: opts.pageMcidsOnly,
     oc: opts.skipHidden ? ocVisibilityFor(doc) : undefined,
   };
   const streams = bytes.map((bytes, i) => ({ bytes, streamIndex: i }));
@@ -991,7 +993,9 @@ function walkScope(
           if (isArtifactTag(op.operands[0]))
             artScope = openArtifact(ctx, addr, op.operands[1], properties, artScope);
           const m = mcidFromProps(ctx.doc, properties, op.operands[1]);
-          if (m !== undefined) {
+          // A Form has its own MCID namespace. A page-level content item
+          // around its Do owns the painted Form, including nested Forms.
+          if (m !== undefined && (!ctx.pageMcidsOnly || depth === 0)) {
             activeMcid = m;
             if (ctx.visitor.marked) {
               const tagOp = op.operands[0];

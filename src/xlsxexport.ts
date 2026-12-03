@@ -3,10 +3,16 @@ import type { Document } from './document.js';
 import type { OperationContext, OperationSteps } from './operation.js';
 import { pageWorkbookSteps } from './xlsxpages.js';
 import { resolvePages } from './pagerange.js';
-import type { Table, TableExtractOptions } from './tablemodel.js';
+import type { Table, TableCell, TableExtractOptions } from './tablemodel.js';
+import type { StructElement } from './struct.js';
+import { taggedTableSlices } from './tablestruct.js';
+import type { PdfDict } from './types.js';
 import { groupTables, repeatsHeader, type TablePart, type TableStitchOptions } from './tablestitch.js';
 import { address, writeXlsx, type XlsxCell, type XlsxMerge, type XlsxSheet } from './xlsxpackage.js';
 import { inferXlsxValue } from './xlsxvalue.js';
+import type { XlsxPicture } from './xlsxdrawing.js';
+import { tableGrid } from './xlsxtablegrid.js';
+import { tablePresentation } from './xlsxtablepresentation.js';
 
 /** PDF table structure or page picture omitted from the workbook. Locations are one-based.
  * Table numbers here are local to the source page; row and column are local
@@ -26,9 +32,13 @@ export interface XlsxExportOptions extends TableExtractOptions, TableStitchOptio
   mode?: 'tables' | 'pages';
   /** Table mode: infer plain numbers, Booleans, percentages and ISO calendar dates. Default false. */
   inferTypes?: boolean;
-  /** Page mode: maximum pixels per image or mask. Default 8 MiPixels. */
+  /** Table mode: carry recovered cell appearance and pictures. Default false. */
+  presentation?: boolean;
+  /** Table mode: place all selected tables on one sheet with a blank row between them. */
+  stackTables?: boolean;
+  /** Page mode or table presentation: maximum pixels per image or mask. Default 8 MiPixels. */
   maxImagePixels?: number;
-  /** Page mode: total bytes of unique workbook media. Default 32 MiB. */
+  /** Page mode or table presentation: total bytes of unique workbook media. Default 32 MiB. */
   maxImageBytes?: number;
   /** One-based page numbers or a range such as "1-3,5". */
   pages?: number[] | string;
@@ -50,22 +60,33 @@ function selectedTables(numbers: readonly number[] | undefined, count: number): 
 
 interface SheetJob { parts: TablePart[]; parent?: string }
 
-function mapSheet(
-  parts: TablePart[], id: string, name: string, { inferTypes, onSkipped }: XlsxExportOptions,
-): { sheet: XlsxSheet; children: SheetJob[] } {
-  const rows: XlsxCell[][] = [];
-  const merges: XlsxMerge[] = [];
+interface TableSheet extends XlsxSheet {
+  rows: XlsxCell[][];
+  merges: XlsxMerge[];
+  pictures: XlsxPicture[];
+}
+
+function appendTable(
+  sheet: TableSheet, parts: TablePart[], id: string, { inferTypes, onSkipped }: XlsxExportOptions,
+  recover: ReturnType<typeof tablePresentation> | undefined,
+  taggedSpans?: ReturnType<typeof taggedTableSlices>['spans'],
+): SheetJob[] {
+  const { rows, merges, name } = sheet;
   const children: SheetJob[] = [];
-  let offset = 0;
+  const tableMerges: XlsxMerge[] = [];
+  const spanAnchors = new Map<PdfDict, XlsxMerge>();
+  let offset = rows.length ? rows.length + 1 : 0;
   for (const part of parts) {
     const { table } = part;
+    const appearance = recover?.(part.page, table);
     const source = { sheetName: name, pageNumber: part.page + 1, tableNumber: part.index + 1 };
     if (table.summary) onSkipped?.({ kind: 'summary', ...source });
     const first = table.rows[0];
-    // A child table or a vertical span owns data beyond the header text.
-    // Dropping that row would lose the child or the span's anchor.
+    // Drop text-only repeats. A nested table, vertical merge or picture owns
+    // content beyond the header text and needs its own destination row.
     const drop = part !== parts[0] && repeatsHeader(parts[0].table.rows[0], first)
-      && first.cells.every(c => c.row === 0 && c.rowSpan === 1 && !c.tables?.length);
+      && first.cells.every(c => c.row === 0 && c.rowSpan === 1 && !c.tables?.length
+        && !taggedSpans?.has(c) && !appearance?.get(c)?.pictures?.length && !appearance?.get(c)?.skipped?.length);
     if (drop) onSkipped?.({ kind: 'repeated-header', ...source, row: 1 });
     const base = offset - Number(drop);
     let height = table.rowCount;
@@ -74,15 +95,33 @@ function mapSheet(
       if (row.section) onSkipped?.({ kind: 'row-section', ...source, row: (row.cells[0]?.row ?? i) + 1 });
       for (const cell of row.cells) {
         const r = base + cell.row;
-        (rows[r] ??= [])[cell.col] = inferTypes ? inferXlsxValue(cell.text) : cell.text;
-        if (cell.rowSpan > 1 || cell.colSpan > 1) {
-          merges.push({ row: r, column: cell.col, rowSpan: cell.rowSpan, columnSpan: cell.colSpan });
+        const span = taggedSpans?.get(cell);
+        const previous = span?.continuation && spanAnchors.get(span.owner);
+        if (previous && previous.row + previous.rowSpan === r && previous.column === cell.col) {
+          // The original tagged cell already owns the text, pictures and
+          // style. Extend its range without writing a cell under the merge.
+          previous.rowSpan += cell.rowSpan;
+          continue;
+        }
+        const info = appearance?.get(cell);
+        const value = inferTypes ? inferXlsxValue(cell.text) : cell.text;
+        (rows[r] ??= [])[cell.col] = info?.presentation
+          ? { ...(typeof value === 'object' ? value : { value }), presentation: info.presentation } : value;
+        for (const picture of info?.pictures ?? []) {
+          sheet.pictures.push({ ...picture, cell: { row: r, column: cell.col } });
+        }
+        for (const kind of info?.skipped ?? []) onSkipped?.({ kind, ...source, row: cell.row + 1, column: cell.col + 1 });
+        if (cell.rowSpan > 1 || cell.colSpan > 1 || span) {
+          const merge = { row: r, column: cell.col, rowSpan: cell.rowSpan, columnSpan: cell.colSpan };
+          tableMerges.push(merge);
+          if (span) spanAnchors.set(span.owner, merge);
           height = Math.max(height, cell.row + cell.rowSpan);
         }
         if (cell.isHeader || cell.scope || cell.id || cell.headers?.length) {
           onSkipped?.({ kind: 'header-metadata', ...source, row: cell.row + 1, column: cell.col + 1 });
         }
-        if (cell.borders || cell.shading) {
+        const omittedBorders = info?.omittedBorders || (cell.borders && (!recover || Object.keys(cell.borders).length > 0));
+        if (omittedBorders || (cell.shading && !info?.presentation?.fill)) {
           onSkipped?.({ kind: 'cell-style', ...source, row: cell.row + 1, column: cell.col + 1 });
         }
         for (const child of cell.tables ?? []) {
@@ -91,18 +130,34 @@ function mapSheet(
       }
     }
     offset = base + height;
+    if (offset > 1048576 || table.colCount > 16384) throw new RangeError('Table exceeds XLSX worksheet dimensions');
+    if (appearance) {
+      const { columnWidths, rowHeights } = tableGrid(table, height, appearance);
+      const grid = sheet.grid ??= { columnWidths: [], rowHeights: [] };
+      // Excel has one width per column, including when several tables share it.
+      columnWidths.forEach((w, c) => { grid.columnWidths[c] = Math.max(grid.columnWidths[c] ?? 0, w); });
+      for (let r = Number(drop); r < height; r++) {
+        grid.rowHeights[base + r] = rowHeights[r];
+        rows[base + r] ??= []; // explicit heights also apply to fully merged rows
+      }
+    }
+    rows.length = offset;
   }
-  return { sheet: { name, rows, merges }, children };
+  for (const merge of tableMerges) if (merge.rowSpan > 1 || merge.columnSpan > 1) merges.push(merge);
+  return children;
 }
 
 /** Shared generator for both public entry points. Packing a ZIP is synchronous;
  * page detection and individual sheets are cooperative work units. */
 export function* xlsxSteps(doc: Document, opts: XlsxExportOptions, context: OperationContext): OperationSteps<Uint8Array> {
   const { onSkipped } = opts;
-  if (opts.inferTypes !== undefined && typeof opts.inferTypes !== 'boolean') throw new TypeError('inferTypes must be a boolean');
+  for (const key of ['inferTypes', 'presentation', 'stackTables'] as const) {
+    if (opts[key] !== undefined && typeof opts[key] !== 'boolean') throw new TypeError(key + ' must be a boolean');
+  }
   if (onSkipped !== undefined && typeof onSkipped !== 'function') throw new TypeError('onSkipped must be a function');
   if (opts.mode === 'pages') {
-    if (opts.inferTypes || opts.tables !== undefined || opts.stitch !== undefined || opts.region !== undefined || opts.structure !== undefined) {
+    if (opts.presentation || opts.stackTables || opts.inferTypes || opts.tables !== undefined ||
+        opts.stitch !== undefined || opts.region !== undefined || opts.structure !== undefined) {
       throw new TypeError('Table selection and extraction options require XLSX tables mode');
     }
     return yield* pageWorkbookSteps(doc, opts, context);
@@ -113,26 +168,36 @@ export function* xlsxSteps(doc: Document, opts: XlsxExportOptions, context: Oper
   // Keep slots for unselected pages: two selected pages separated by a gap
   // must never be presented to the continuation matcher as adjacent.
   const perPage = pages.map((): Table[] => []);
+  const sources = opts.presentation ? new WeakMap<TableCell, StructElement>() : undefined;
+  const tagged = sources && opts.structure !== 'off' ? taggedTableSlices(doc, sources) : undefined;
   for (const [index, number] of selected.entries()) {
-    perPage[number - 1] = pages[number - 1].GetTables(opts);
+    const page = pages[number - 1];
+    const slices = tagged?.onPage(page, opts.region);
+    perPage[number - 1] = slices?.length ? slices : page.GetTables(tagged ? { ...opts, structure: 'off' } : opts);
     yield context.progress('pages', index + 1, selected.length, number);
   }
-  const groups = groupTables(perPage, opts);
+  const groups = groupTables(perPage, opts, tagged ? t => tagged.identities.get(t) : undefined);
   const filter = selectedTables(opts.tables, groups.length);
   const jobs: SheetJob[] = groups.flatMap((parts, i) => !filter || filter.has(i + 1) ? [{ parts }] : []).reverse();
-  const sheets: XlsxSheet[] = [];
+  const sheets: TableSheet[] = [];
+  const recover = sources ? tablePresentation(doc, opts, sources) : undefined;
+  let completed = 0;
   while (jobs.length) {
     const { parts, parent } = jobs.pop()!;
-    const id = 'T' + (sheets.length + 1);
-    const name = parent ? `${id} (${parent})` : id;
-    const { sheet, children } = mapSheet(parts, id, name, opts);
-    sheets.push(sheet);
+    const id = 'T' + (completed + 1);
+    let target = opts.stackTables ? sheets[0] : undefined;
+    if (!target) {
+      const name = opts.stackTables ? 'Tables' : parent ? `${id} (${parent})` : id;
+      target = { name, rows: [], merges: [], pictures: [] };
+      sheets.push(target);
+    }
+    const children = appendTable(target, parts, id, opts, recover, tagged?.spans);
     for (let i = children.length - 1; i >= 0; i--) jobs.push(children[i]);
-    yield context.progress('sheets', sheets.length);
+    yield context.progress(opts.stackTables ? 'tables' : 'sheets', ++completed);
   }
   if (!sheets.length) {
     onSkipped?.({ kind: 'no-tables' });
-    sheets.push({ name: 'Tables', rows: [] });
+    sheets.push({ name: 'Tables', rows: [], merges: [], pictures: [] });
   }
   return writeXlsx(sheets);
 }

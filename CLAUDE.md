@@ -11130,6 +11130,13 @@ Source (`src/`):
   relationships. `scripts/check-xlsx-package.py` reads both Go fixture layouts using
   openpyxl, including the deliberate literal text treatment of quantities (`cfgh.3`).
 - **xlsxexport.ts** maps selected original page tables to worksheets. It shares the continuation groups in `tablestitch.ts` while retaining source row numbers for omission reporting. Nested worksheets name the parent sheet ID and its destination cell after stitching. Both public methods drive the same generator (cfgh.2).
+- **xlsxtablegrid.ts** derives row heights and column widths from detected cell
+  bounds for XLSX table presentation. Stacked tables share worksheet columns.
+- **xlsxtablematch.ts** matches a tagged table to a uniquely located ruled grid
+  with the same cells and spans so that XLSX can recover undeclared cell bounds.
+- **xlsxtablepresentation.ts** recovers cell appearance and anchored pictures
+  for XLSX table export. `xlsxexport.ts` applies the same destination row to
+  the value, merge and picture after stacking or removing a repeated header.
 - **xlsxvalue.ts** infers values for the table exporter's opt-in `inferTypes`
   option (`zn6r.3`). It recognizes plain decimals, percentages, Booleans and
   real ISO calendar dates in Excel's 1900 date system. The package writer

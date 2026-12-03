@@ -81,6 +81,34 @@ function kids(doc: Document, dict: PdfDict): PdfObject[] {
   return [k];
 }
 
+/** @internal Page-content consumers cannot match a Form's /Stm reference
+ * against a page MCID: each stream uses a separate integer namespace. */
+export function elementContentItems(doc: Document, element: StructElement, pageMcidsOnly = false): ContentItem[] {
+  const out: ContentItem[] = [];
+  const ownPage = element.Page;
+  for (const k of kids(doc, element.Dict)) {
+    const r = doc.resolve(k);
+    if (typeof r === 'number') {
+      out.push({ kind: 'mcid', page: ownPage, mcid: r });
+      continue;
+    }
+    if (!isDict(r)) continue;
+    const type = doc.resolve(r.get('Type'));
+    if (!isName(type) || (type.name !== 'MCR' && type.name !== 'OBJR')) continue;
+    const pg = r.get('Pg');
+    const page = isRef(pg) ? doc.pageForRef(pg) : ownPage;
+    if (type.name === 'MCR') {
+      if (pageMcidsOnly && r.get('Stm') != null) continue;
+      const mcid = doc.resolve(r.get('MCID'));
+      if (typeof mcid === 'number') out.push({ kind: 'mcid', page, mcid });
+    } else if (type.name === 'OBJR') {
+      const obj = r.get('Obj');
+      if (isRef(obj)) out.push({ kind: 'objr', page, ref: obj });
+    }
+  }
+  return out;
+}
+
 /** True when a resolved /K entry is itself a structure element (has /S). */
 function isStructElem(doc: Document, o: PdfObject): boolean {
   const d = doc.resolve(o);
@@ -255,31 +283,7 @@ export class StructElement {
 
   /** The marked-content references (/K integers, MCR dicts, OBJR dicts). */
   get ContentItems(): ContentItem[] {
-    const out: ContentItem[] = [];
-    const ownPage = this.Page;
-    for (const k of kids(this.doc, this.Dict)) {
-      const r = this.doc.resolve(k);
-      if (typeof r === 'number') {
-        out.push({ kind: 'mcid', page: ownPage, mcid: r });
-      } else if (isDict(r)) {
-        const type = this.doc.resolve(r.get('Type'));
-        const typeName = isName(type) ? type.name : '';
-        if (typeName === 'MCR') {
-          const mcid = this.doc.resolve(r.get('MCID'));
-          if (typeof mcid === 'number') {
-            const pg = r.get('Pg');
-            out.push({ kind: 'mcid', page: isRef(pg) ? this.doc.pageForRef(pg) : ownPage, mcid });
-          }
-        } else if (typeName === 'OBJR') {
-          const obj = r.get('Obj');
-          if (isRef(obj)) {
-            const pg = r.get('Pg');
-            out.push({ kind: 'objr', page: isRef(pg) ? this.doc.pageForRef(pg) : ownPage, ref: obj });
-          }
-        }
-      }
-    }
-    return out;
+    return elementContentItems(this.doc, this);
   }
 
   /** This element's direct kids in /K (reading) order: child elements and its

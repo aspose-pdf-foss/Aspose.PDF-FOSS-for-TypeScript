@@ -21,6 +21,12 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ### Added
 
+- **Export styled PDF tables to a single Excel worksheet.** `presentation: true`
+  carries recovered fills, header emphasis, alignment, and cell pictures into
+  table exports. `stackTables: true` stacks the selected tables with a blank
+  row between them and shifts merged ranges and pictures to their destination
+  cells. Both options work with native value inference (`zn6r.4`).
+
 - **Export native Excel values from PDF tables.** Pass `inferTypes: true` to
   `ToXlsx` or `ToXlsxAsync` to export plain numbers, Booleans, percentages and
   ISO dates for calculations and sorting. Decimal and percentage formats keep

@@ -1,5 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import { writeXlsx, type XlsxMerge, type XlsxSheet } from '../src/xlsxpackage.js';
+import { readXlsx } from '../src/xlsxread.js';
 import { parseXml } from '../src/xml.js';
 import { buildXlsxSheets } from './helpers/build-xlsx-sheets.js';
 import { entry, unzip } from './helpers/unzip.js';
@@ -86,6 +87,42 @@ describe('SpreadsheetML package', () => {
       ['1.2', 'n', '0.000'], ['0.125', 'n', '0.0%'],
       ['61', 'n', 'yyyy-mm-dd'], ['2', 'n', '0.000'], ['3', 'n', 'General'],
     ]);
+  });
+
+  it('combines display formats with presentation and shares style records across sheets and cell types', () => {
+    const presentation = { fill: '00ff00', bold: true, italic: true, align: 'center' } as const;
+    const sheets = [
+      { name: 'Report', rows: [[
+        { value: 1.25, numberFormat: '0.000', presentation },
+        { value: ' =1+2 ', presentation }, { value: true, presentation },
+      ]] },
+      { name: 'Summary', rows: [[
+        { value: 8, numberFormat: '0.000', presentation: { ...presentation, fill: '00FF00' } },
+        { value: 3, numberFormat: '0.000' }, { value: false, presentation: {} },
+      ]] },
+    ];
+    const book = readXlsx(writeXlsx(sheets));
+    const [amount, label, flag] = book.sheets[0].cells;
+    const [repeat, plainAmount, plainFlag] = book.sheets[1].cells;
+    expect(book.issues).toEqual([]);
+    expect([amount.value, label.value, flag.value, repeat.value, plainAmount.value, plainFlag.value])
+      .toEqual([1.25, ' =1+2 ', true, 8, 3, false]);
+    expect(label.formula).toBeUndefined();
+    expect(book.styles[amount.style!].text).toMatchObject({
+      background: [0, 1, 0], font: 'Helvetica-BoldOblique', align: 'center',
+    });
+    expect(book.styles[amount.style!].formatNumber!(1.25, false)).toBe('1.250');
+    expect(book.styles[label.style!].text).toEqual(book.styles[amount.style!].text);
+    expect(book.styles[label.style!].formatNumber).toBeUndefined();
+    expect(repeat.style).toBe(amount.style);
+    expect(flag.style).toBe(label.style);
+    expect(plainFlag.style).toBeUndefined();
+    const styles = contents(sheets)('xl/styles.xml');
+    for (const [name, count] of [['fonts', 2], ['fills', 3], ['numFmts', 1], ['cellXfs', 4]] as const) {
+      const records = styles.children.find(node => node.name === name)!;
+      expect(records.children).toHaveLength(count);
+      expect(records.attrs.get('count')).toBe(String(count));
+    }
   });
 
   it('protects literal Xstring escape patterns and encodes XML controls', () => {

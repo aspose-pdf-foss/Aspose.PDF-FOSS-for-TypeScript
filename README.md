@@ -4727,11 +4727,33 @@ Dates must be valid `YYYY-MM-DD` dates from 1900 onward. Postal codes such as
 `00123`, ambiguous dates such as `1/2/24`, grouped or currency amounts, and
 formula-like text such as `=1+2` or `+123` stay literal. This option applies to table mode.
 
+Use `presentation: true` to carry recovered solid fills, header emphasis,
+horizontal alignment, and cell pictures into Excel. It uses tagged alignment
+when available and estimates alignment from positioned horizontal text in measured
+cells. Bold and italic apply to the whole cell. The exporter sizes rows and
+columns from the detected bounds. Pictures use cell-relative anchors. It uses
+tagged ownership or, for untagged pictures, the cell that fully contains the image.
+The `maxImagePixels` and `maxImageBytes` options also apply to these pictures.
+When a tagged table continues across pages, `pages` selects the rows and pictures
+from those pages in presentation mode.
+
+Use `stackTables: true` to place the selected logical tables on one worksheet
+named `Tables`. A blank row separates each table, including nested tables in
+depth-first order. Merged ranges and pictures move with their table. With
+presentation enabled, each shared column uses the widest recovered width.
+The following export keeps native values and presentation and places each page's
+tables below the preceding ones.
+
+```ts
+const workbook = doc.ToXlsx({ stackTables: true, presentation: true, inferTypes: true, stitch: false });
+```
+
 Aligned tables on adjacent pages can continue onto one sheet. If the first row of a
 continuation repeats the leader's first row by trimmed cell text, it appears once.
-The exporter keeps a repeated row that owns a nested table or spans into the next row.
+The exporter keeps a repeated row that owns a nested table, spans into the next row,
+or carries a picture in presentation mode.
 `onSkipped` reports each discarded header, table summary, row section, cell's header
-metadata, or recovered cell style. Its page and page-local table numbers refer to the
+metadata, or omitted cell styling such as borders. Its page and page-local table numbers refer to the
 source detection, and its row and column refer to the original table before stitching.
 `sheetName` identifies the destination. With no selected tables the workbook contains
 one empty `Tables` worksheet and the callback receives `no-tables`.
@@ -5679,7 +5701,7 @@ for work-unit boundaries and mutation/lifetime rules.
 | `ConvertAction` | One repair reported by a PDF/A, PDF/X or PDF/UA converter. |
 | `DocxExtras` | Parts and relationships a caller adds beside the minimal set — styles, numbering, images. |
 | `DocxOptions` | Options for ToDocx and ToDocx. |
-| `XlsxExportOptions` | Table or page mode, selection, stitching, opt-in table cell type inference, image budgets, omission reporting and operation controls. |
+| `XlsxExportOptions` | Table or page mode, selection, stitching, cell type inference, table presentation and stacking, image budgets, omission reporting and operation controls. |
 | `XlsxImportOptions` | Output page format, uniform margin in points, and optional load limits. |
 | `XlsxImportResult` | Appended pages and import diagnostics in `skipped`. |
 | `XlsxImportIssue` | Worksheet name, optional cell address, and reason for an import diagnostic. |

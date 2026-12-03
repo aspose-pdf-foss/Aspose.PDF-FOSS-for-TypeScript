@@ -5,9 +5,10 @@ const XDR = 'http://schemas.openxmlformats.org/drawingml/2006/spreadsheetDrawing
 const ART = 'http://schemas.openxmlformats.org/drawingml/2006/main';
 export const OFFICE_REL = 'http://schemas.openxmlformats.org/officeDocument/2006/relationships';
 
-/** Unrotated picture rectangle, in points from the sheet's top left. */
+/** Unrotated picture rectangle, in points from the sheet or cell top left. */
 export interface XlsxPicture {
   media: EncodedImage;
+  cell?: { row: number; column: number };
   x: number; y: number; width: number; height: number;
   angle: number;
   flipV: boolean;
@@ -39,11 +40,16 @@ export function addSheetDrawing(
     const pos = `x="${emu(p.x)}" y="${emu(p.y)}"`;
     const size = `cx="${emu(p.width)}" cy="${emu(p.height)}"`;
     const orient = `rot="${Math.round(p.angle * 60000)}" flipV="${p.flipV ? 1 : 0}"`;
-    return `<xdr:absoluteAnchor><xdr:pos ${pos}/><xdr:ext ${size}/><xdr:pic>`
+    const tag = p.cell ? 'oneCellAnchor' : 'absoluteAnchor';
+    const anchor = p.cell
+      ? `<xdr:from><xdr:col>${p.cell.column}</xdr:col><xdr:colOff>${emu(p.x)}</xdr:colOff>`
+        + `<xdr:row>${p.cell.row}</xdr:row><xdr:rowOff>${emu(p.y)}</xdr:rowOff></xdr:from>`
+      : `<xdr:pos ${pos}/>`;
+    return `<xdr:${tag}>${anchor}<xdr:ext ${size}/><xdr:pic>`
       + `<xdr:nvPicPr><xdr:cNvPr id="${id}" name="Picture ${id}"/><xdr:cNvPicPr/></xdr:nvPicPr>`
       + `<xdr:blipFill><a:blip r:embed="rId${id}"/><a:stretch><a:fillRect/></a:stretch></xdr:blipFill>`
       + `<xdr:spPr><a:xfrm ${orient}><a:off ${pos}/><a:ext ${size}/></a:xfrm>`
-      + '<a:prstGeom prst="rect"><a:avLst/></a:prstGeom></xdr:spPr></xdr:pic><xdr:clientData/></xdr:absoluteAnchor>';
+      + `<a:prstGeom prst="rect"><a:avLst/></a:prstGeom></xdr:spPr></xdr:pic><xdr:clientData/></xdr:${tag}>`;
   });
   const xml = `<xdr:wsDr xmlns:xdr="${XDR}" xmlns:a="${ART}" xmlns:r="${OFFICE_REL}">${anchors.join('')}</xdr:wsDr>`;
   parts.push({ path: drawing, bytes: new TextEncoder().encode(xml),

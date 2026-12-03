@@ -19,7 +19,20 @@ export interface XlsxMerge {
   columnSpan: number;
 }
 
-export type XlsxCell = string | number | boolean | null | { value: number; numberFormat: string };
+export interface XlsxPresentation {
+  /** Six hexadecimal RGB digits, without a leading '#'. */
+  fill?: string;
+  bold?: boolean;
+  italic?: boolean;
+  align?: 'left' | 'center' | 'right' | 'justify';
+}
+
+type CellValue = string | number | boolean;
+export type XlsxCell = CellValue | null | {
+  value: CellValue;
+  numberFormat?: string;
+  presentation?: XlsxPresentation;
+};
 
 export interface XlsxSheet {
   name: string;
@@ -45,44 +58,69 @@ export function address(row: number, column: number): string {
   return letters + (row + 1);
 }
 
-function cellXml(value: Exclude<XlsxCell, null>, ref: string, styles: Map<string, number>): string {
+function cellXml(cell: Exclude<XlsxCell, null>, ref: string, styles: WorkbookStyles): string {
+  const value = typeof cell === 'object' ? cell.value : cell;
+  const id = typeof cell === 'object' ? styles.index(cell.numberFormat, cell.presentation) : 0;
+  const style = id ? ` s="${id}"` : '';
   if (typeof value === 'string') {
     if (value.length > 32767) throw new RangeError(`Cell text at ${ref} exceeds 32767 characters`);
-    return `<c r="${ref}" t="inlineStr"><is><t xml:space="preserve">${xstring(value)}</t></is></c>`;
+    return `<c r="${ref}"${style} t="inlineStr"><is><t xml:space="preserve">${xstring(value)}</t></is></c>`;
   }
-  if (typeof value === 'boolean') return `<c r="${ref}" t="b"><v>${Number(value)}</v></c>`;
-  const numeric = typeof value === 'object' ? value.value : value;
-  if (!Number.isFinite(numeric)) throw new RangeError(`Cell ${ref} needs a finite number`);
-  let style = '';
-  if (typeof value === 'object') {
-    let id = styles.get(value.numberFormat);
-    if (id === undefined) {
-      id = styles.size + 1; // cellXfs[0] is the default.
-      styles.set(value.numberFormat, id);
-    }
-    style = ` s="${id}"`;
-  }
-  return `<c r="${ref}"${style}><v>${numeric}</v></c>`;
+  if (typeof value === 'boolean') return `<c r="${ref}"${style} t="b"><v>${Number(value)}</v></c>`;
+  if (!Number.isFinite(value)) throw new RangeError(`Cell ${ref} needs a finite number`);
+  return `<c r="${ref}"${style}><v>${value}</v></c>`;
 }
 
-function stylesXml(styles: Map<string, number>): string {
-  const formats: string[] = [];
-  const defaults = 'fontId="0" fillId="0" borderId="0"';
-  const xfs = [`<xf numFmtId="0" ${defaults} xfId="0"/>`];
-  for (const [code, id] of styles) {
-    // The first user-defined number format is 164. Style indices start at 1.
-    const numFmtId = 164 + id - 1;
-    formats.push(`<numFmt numFmtId="${numFmtId}" formatCode="${xstring(code)}"/>`);
-    xfs.push(`<xf numFmtId="${numFmtId}" ${defaults} xfId="0" applyNumberFormat="1"/>`);
+function intern(records: Map<string, number>, key: string, firstId = 0): number {
+  const found = records.get(key);
+  if (found !== undefined) return found;
+  const id = firstId + records.size;
+  records.set(key, id);
+  return id;
+}
+
+const BASE_FONT = '<sz val="11"/><name val="Calibri"/>';
+const BASE_XF = 'numFmtId="0" fontId="0" fillId="0" borderId="0"';
+
+class WorkbookStyles {
+  private readonly formats = new Map<string, number>();
+  private readonly fonts = new Map([[`<font>${BASE_FONT}</font>`, 0]]);
+  private readonly fills = new Map([
+    ['<fill><patternFill patternType="none"/></fill>', 0],
+    ['<fill><patternFill patternType="gray125"/></fill>', 1],
+  ]);
+  private readonly xfs = new Map([[`<xf ${BASE_XF} xfId="0"/>`, 0]]);
+
+  get used(): boolean { return this.xfs.size > 1; }
+
+  index(format: string | undefined, presentation: XlsxPresentation = {}): number {
+    const { fill, bold, italic, align } = presentation;
+    const numFmtId = format === undefined ? 0 : intern(this.formats, format, 164);
+    const fontId = bold || italic ? intern(this.fonts,
+      `<font>${bold ? '<b/>' : ''}${italic ? '<i/>' : ''}${BASE_FONT}</font>`) : 0;
+    let fillId = 0;
+    if (fill !== undefined) {
+      if (!/^[\da-f]{6}$/i.test(fill)) throw new RangeError('Worksheet fill needs six hexadecimal RGB digits');
+      fillId = intern(this.fills, `<fill><patternFill patternType="solid"><fgColor rgb="FF${fill.toUpperCase()}"/></patternFill></fill>`);
+    }
+    if (!numFmtId && !fontId && !fillId && !align) return 0;
+    const xf = `<xf numFmtId="${numFmtId}" fontId="${fontId}" fillId="${fillId}" borderId="0" xfId="0"`
+      + (numFmtId ? ' applyNumberFormat="1"' : '') + (fontId ? ' applyFont="1"' : '') + (fillId ? ' applyFill="1"' : '')
+      + (align ? ` applyAlignment="1"><alignment horizontal="${align}"/></xf>` : '/>');
+    return intern(this.xfs, xf);
   }
-  return `${DECL}<styleSheet xmlns="${MAIN_NS}">`
-    + `<numFmts count="${formats.length}">${formats.join('')}</numFmts>`
-    + '<fonts count="1"><font><sz val="11"/><name val="Calibri"/></font></fonts>'
-    + '<fills count="2"><fill><patternFill patternType="none"/></fill><fill><patternFill patternType="gray125"/></fill></fills>'
-    + '<borders count="1"><border/></borders>'
-    + `<cellStyleXfs count="1"><xf numFmtId="0" ${defaults}/></cellStyleXfs>`
-    + `<cellXfs count="${xfs.length}">${xfs.join('')}</cellXfs>`
-    + '<cellStyles count="1"><cellStyle name="Normal" xfId="0" builtinId="0"/></cellStyles></styleSheet>';
+
+  xml(): string {
+    const formats = Array.from(this.formats, ([code, id]) => `<numFmt numFmtId="${id}" formatCode="${xstring(code)}"/>`);
+    return `${DECL}<styleSheet xmlns="${MAIN_NS}">`
+      + (formats.length ? `<numFmts count="${formats.length}">${formats.join('')}</numFmts>` : '')
+      + `<fonts count="${this.fonts.size}">${[...this.fonts.keys()].join('')}</fonts>`
+      + `<fills count="${this.fills.size}">${[...this.fills.keys()].join('')}</fills>`
+      + '<borders count="1"><border/></borders>'
+      + `<cellStyleXfs count="1"><xf ${BASE_XF}/></cellStyleXfs>`
+      + `<cellXfs count="${this.xfs.size}">${[...this.xfs.keys()].join('')}</cellXfs>`
+      + '<cellStyles count="1"><cellStyle name="Normal" xfId="0" builtinId="0"/></cellStyles></styleSheet>';
+  }
 }
 
 function checkMerge({ row, column, rowSpan, columnSpan }: XlsxMerge): void {
@@ -93,7 +131,7 @@ function checkMerge({ row, column, rowSpan, columnSpan }: XlsxMerge): void {
   }
 }
 
-function worksheetXml(sheet: XlsxSheet, styles: Map<string, number>): string {
+function worksheetXml(sheet: XlsxSheet, styles: WorkbookStyles): string {
   if (sheet.rows.length > MAX_ROWS) throw new RangeError('Too many worksheet rows');
   const merges = [...(sheet.merges ?? [])];
   for (const merge of merges) checkMerge(merge);
@@ -154,7 +192,7 @@ export function writeXlsx(sheets: readonly XlsxSheet[]): Uint8Array {
   ];
   const names = new Set<string>();
   const mediaIds = new Map<EncodedImage, number>();
-  const styles = new Map<string, number>();
+  const styles = new WorkbookStyles();
   const sheetList = sheets.map((sheet, index) => {
     const { name } = sheet;
     const key = name.toUpperCase();
@@ -170,8 +208,8 @@ export function writeXlsx(sheets: readonly XlsxSheet[]): Uint8Array {
     rels.push({ source: WORKBOOK, id: `rId${id}`, type: REL_NS + '/worksheet', target });
     return `<sheet name="${xstring(name)}" sheetId="${id}" r:id="rId${id}"/>`;
   });
-  if (styles.size) {
-    parts.push({ path: 'xl/styles.xml', bytes: encoder.encode(stylesXml(styles)), contentType: CONTENT_TYPE + 'styles+xml' });
+  if (styles.used) {
+    parts.push({ path: 'xl/styles.xml', bytes: encoder.encode(styles.xml()), contentType: CONTENT_TYPE + 'styles+xml' });
     rels.push({ source: WORKBOOK, id: `rId${sheets.length + 1}`, type: REL_NS + '/styles', target: 'styles.xml' });
   }
   const workbook = `${DECL}<workbook xmlns="${MAIN_NS}" xmlns:r="${REL_NS}"><sheets>${sheetList.join('')}</sheets></workbook>`;

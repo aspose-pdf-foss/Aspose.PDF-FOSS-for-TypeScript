@@ -1,12 +1,10 @@
 import type { Document } from './document.js';
 import type { Page } from './page.js';
-import { registerStream } from './decodebudget.js';
-import { inlineImageToStream } from './inlinedict.js';
 import { visualFrame } from './decorate.js';
 import { resolvePages } from './pagerange.js';
 import type { OperationContext, OperationSteps } from './operation.js';
 import { apply, invert, mul, visitContent, fragmentsFromGlyphs, type GlyphEvent, type Rect } from './text.js';
-import { workbookImages } from './xlsxmedia.js';
+import { workbookImages, workbookPicture } from './xlsxmedia.js';
 import { writeXlsx, type XlsxSheet } from './xlsxpackage.js';
 import type { XlsxPicture } from './xlsxdrawing.js';
 import type { XlsxExportOptions, XlsxSkipped } from './xlsxexport.js';
@@ -102,18 +100,9 @@ function pageSheet(doc: Document, page: Page, opts: XlsxExportOptions, images: R
       if (![l, t, r, b].every(Number.isFinite) || l < 0 || t < 0 || r > width || b > height) {
         skipped('unsupported-image'); return;
       }
-      const [a, dy, c, d] = mul(e.ctm, matrix);
-      const w = Math.hypot(a, dy), h = Math.hypot(c, d);
-      if (w === 0 || h === 0 || Math.abs(a * c + dy * d) > 1e-8 * w * h) {
-        skipped('unsupported-image'); return;
-      }
-      const stream = inline ? inlineImageToStream(inline) : e.stream;
-      if (!stream) { skipped('unsupported-image'); return; }
-      if (inline) registerStream(stream, doc.decodeBudget);
-      const media = images(stream);
-      if (typeof media === 'string') { skipped(media); return; }
-      pictures.push({ media, x: (l + r - w) / 2, y: (t + b - h) / 2,
-        width: w, height: h, angle: Math.atan2(dy, a) * 180 / Math.PI, flipV: a * d - dy * c > 0 });
+      const picture = workbookPicture(doc, images, e, inline, mul(e.ctm, matrix), [l, t, r, b]);
+      if (typeof picture === 'string') skipped(picture);
+      else pictures.push(picture);
     },
   }, { skipHidden: !opts.includeHidden });
   const horizontal: PlacedText[] = [], fragments: PlacedText[] = [];

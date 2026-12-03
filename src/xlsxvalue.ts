@@ -2,7 +2,7 @@ import type { XlsxCell } from './xlsxpackage.js';
 
 /** Match complete, locale-independent literals. Unrecognized text goes to
  * the inline-string writer unchanged, including formula-like prefixes. */
-export function inferXlsxValue(text: string): XlsxCell {
+export function inferXlsxValue(text: string): Exclude<XlsxCell, null> {
   if (/^true$/i.test(text)) return true;
   if (/^false$/i.test(text)) return false;
 

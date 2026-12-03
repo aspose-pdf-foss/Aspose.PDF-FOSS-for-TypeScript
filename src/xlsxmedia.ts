@@ -4,8 +4,30 @@ import { buildJpegXObject } from './imageembed.js';
 import { encodeImage, imageKey, type EncodedImage } from './imagehref.js';
 import { filterName, numOf } from './imagedecode.js';
 import { isStream, type PdfStream } from './types.js';
+import type { ContentOp } from './content.js';
+import { registerStream } from './decodebudget.js';
+import { inlineImageToStream } from './inlinedict.js';
+import type { ImageEvent, Matrix, Rect } from './text.js';
+import type { XlsxPicture } from './xlsxdrawing.js';
 
 type Result = EncodedImage | 'image-limit' | 'unsupported-image';
+
+/** Place the raster in a top-down sheet or cell frame. Rotation and a flip
+ * describe orthogonal transforms; a skew would misrepresent the image. */
+export function workbookPicture(doc: Document, images: ReturnType<typeof workbookImages>,
+  event: ImageEvent, inline: ContentOp['inlineImage'], [a, b, c, d]: Matrix, [l, t, r, bottom]: Rect,
+): XlsxPicture | 'unsupported-image' | 'image-limit' {
+  const width = Math.hypot(a, b), height = Math.hypot(c, d);
+  if (![width, height, l, t, r, bottom].every(Number.isFinite) || !width || !height ||
+      Math.abs(a * c + b * d) > 1e-8 * width * height) return 'unsupported-image';
+  const stream = inline ? inlineImageToStream(inline) : event.stream;
+  if (!stream) return 'unsupported-image';
+  if (inline) registerStream(stream, doc.decodeBudget);
+  const media = images(stream);
+  if (typeof media === 'string') return media;
+  return { media, x: (l + r - width) / 2, y: (t + bottom - height) / 2,
+    width, height, angle: Math.atan2(b, a) * 180 / Math.PI, flipV: a * d - b * c > 0 };
+}
 
 function limit(value: number | undefined, fallback: number, name: string): number {
   if (value === undefined) return fallback;

@@ -3,7 +3,8 @@ import type { Page } from './page.js';
 import { structOnPage, type StructElement } from './struct.js';
 import { Table } from './tablemodel.js';
 import { bindTaggedTable } from './taggedtableedit.js';
-import { figurePage } from './figurecontent.js';
+import { FigureContent, figurePage } from './figurecontent.js';
+import type { PdfDict } from './types.js';
 import type { Rect, TableCell, TableRow, TableExtractOptions } from './tablemodel.js';
 
 const ZERO: Rect = [0, 0, 0, 0];
@@ -39,6 +40,7 @@ function collectNested(elem: StructElement, out: StructElement[]): void {
 }
 
 interface RawRow { row: StructElement; section?: 'head' | 'body' | 'foot'; }
+type SpanSources = WeakMap<TableCell, { owner: PdfDict; continuation: boolean }>;
 
 /** Flatten a Table's children into ordered rows with their section label. */
 function tableRows(table: StructElement): RawRow[] {
@@ -66,39 +68,64 @@ function cellQuad(cell: StructElement, page: Page): Rect {
 /** Build one Table from a Table structure element. */
 function buildTable(table: StructElement, page: Page, only?: Page,
   cellElements?: WeakMap<TableCell, StructElement>,
+  slice?: { pagesOf: (element: StructElement) => Set<Page>; content: FigureContent; spans: SpanSources },
 ): Table | undefined {
   const allRows = tableRows(table);
-  const rawRows = only ? allRows.filter(({ row }) => structOnPage(row, only)) : allRows;
-  if (!rawRows.length) return undefined;
+  const rawRows = only && !slice ? allRows.filter(({ row }) => structOnPage(row, only)) : allRows;
+  // Assign columns in the complete grid before projecting it. A vertical
+  // merge anchored on another page still occupies columns on this page.
+  const positions = [0];
+  const rows: TableRow[] = [];
+  for (const { row, section } of rawRows) {
+    if (!slice || slice.pagesOf(row).has(page)) rows.push({ cells: [], quad: ZERO, section });
+    positions.push(rows.length);
+  }
+  if (!rows.length) return undefined;
 
   // HTML-style occupancy: occupied[r] is a set of taken column indices.
   const occupied: Set<number>[] = rawRows.map(() => new Set<number>());
-  const rows: TableRow[] = [];
   let colCount = 0;
 
   rawRows.forEach((rr, r) => {
-    const cells: TableCell[] = [];
     let c = 0;
     for (const cellElem of rr.row.Children) {
       const st = cellElem.StandardType;
       if (st !== 'TD' && st !== 'TH') continue;
       while (occupied[r].has(c)) c++;
       const attrs = cellElem.TableAttributes;
-      const rowSpan = Math.max(1, attrs?.rowSpan ?? 1);
+      const sourceSpan = Math.max(1, attrs?.rowSpan ?? 1);
       const colSpan = Math.max(1, attrs?.colSpan ?? 1);
-      for (let dr = 0; dr < rowSpan; dr++)
+      const end = Math.min(r + sourceSpan, rawRows.length);
+      for (let dr = 0; dr < end - r; dr++)
         for (let dc = 0; dc < colSpan; dc++)
-          occupied[r + dr]?.add(c + dc);
+          occupied[r + dr].add(c + dc);
+      const column = c;
+      c += colSpan;
+      const first = positions[r];
+      const rowSpan = slice ? positions[end] - first : sourceSpan;
+      if (!rowSpan) continue;
+      colCount = Math.max(colCount, c);
+      const cellPages = slice?.pagesOf(cellElem);
+      if (first === positions[r + 1] || (cellPages?.size && !cellPages.has(page))) {
+        if (sourceSpan > 1 || colSpan > 1) {
+          const blank = { row: first, col: column, rowSpan, colSpan, quad: ZERO, text: '' };
+          rows[first].cells.push(blank);
+          if (sourceSpan > 1) slice?.spans.set(blank, { owner: cellElem.Dict, continuation: true });
+        }
+        continue;
+      }
       const cell: TableCell = {
-        row: r, col: c, rowSpan, colSpan,
-        quad: cellQuad(cellElem, page),
+        row: first, col: column, rowSpan, colSpan,
+        quad: slice && cellPages!.size > 1
+          ? slice.content.extentsOf(cellElem).get(page) ?? ZERO : cellQuad(cellElem, page),
         text: cellElem.textForPage(only, e => {
           const type = e.StandardType;
           // Reading-order records carry the caption on its figure.
-          return type === 'Table' || (!!cellElements && type === 'Caption' && e.Parent?.StandardType === 'Figure');
+          return type === 'Table' || (!!cellElements && !slice && type === 'Caption' && e.Parent?.StandardType === 'Figure');
         }),
       };
       cellElements?.set(cell, cellElem);
+      if (sourceSpan > 1) slice?.spans.set(cell, { owner: cellElem.Dict, continuation: false });
       if (st === 'TH') cell.isHeader = true;
       if (attrs?.scope) cell.scope = attrs.scope;
       const id = cellElem.ID;
@@ -108,17 +135,14 @@ function buildTable(table: StructElement, page: Page, only?: Page,
       collectNested(cellElem, nested);
       if (nested.length) {
         const childTables = nested
-          .map((n) => buildTable(n, page, only, cellElements))
+          .map((n) => buildTable(n, page, only, cellElements, slice))
           .filter((t): t is Table => t !== undefined);
         if (childTables.length) cell.tables = childTables;
       }
-      cells.push(cell);
-      colCount = Math.max(colCount, c + colSpan);
-      c += colSpan;
+      rows[first].cells.push(cell);
     }
-    rows.push({ cells, quad: unionRect(cells.map((x) => x.quad)), section: rr.section });
   });
-
+  for (const row of rows) row.quad = unionRect(row.cells.map(cell => cell.quad));
   const quad = unionRect(rows.map((x) => x.quad));
   const summary = table.TableAttributes?.summary;
   return new Table(quad, rows.length, colCount, rows, summary);
@@ -168,4 +192,44 @@ export function extractTaggedTables(doc: Document, page: Page, options: TableExt
     out.push(t);
   }
   return out;
+}
+
+/** Project each logical tagged table onto its source pages for workbook
+ * presentation. A structure item may explicitly name a page even when its
+ * cell and row have no /Pg. Image-only MCIDs also establish ownership. */
+export function taggedTableSlices(doc: Document, cells: WeakMap<TableCell, StructElement>) {
+  const tables: StructElement[] = [];
+  const identities = new WeakMap<Table, PdfDict>();
+  const spans: SpanSources = new WeakMap();
+  findTables(doc.GetStructTree()?.Children ?? [], tables);
+  const membership = new WeakMap<PdfDict, Set<Page>>();
+  function pagesOf(element: StructElement): Set<Page> {
+    const known = membership.get(element.Dict);
+    if (known) return known;
+    const pages = new Set<Page>();
+    for (const item of element.ContentItems) if (item.page) pages.add(item.page);
+    for (const child of element.Children) for (const p of pagesOf(child)) pages.add(p);
+    // An empty cell inherits /Pg from the table even when its siblings
+    // place this row on a continuation page. Only fall back to an inherited
+    // page for a whole row whose content provides no location.
+    if (!pages.size && (element.Dict.has('Pg') || element.StandardType === 'TR')) {
+      const owner = element.Page;
+      if (owner) pages.add(owner);
+    }
+    membership.set(element.Dict, pages);
+    return pages;
+  }
+  function onPage(page: Page, region?: Rect): Table[] {
+    const out: Table[] = [];
+    const slice = { pagesOf, content: new FigureContent(doc, page), spans };
+    for (const element of tables) {
+      if (!pagesOf(element).has(page)) continue;
+      const t = buildTable(element, page, page, cells, slice);
+      if (!t || (region && !contains(region, ...centroid(t.quad)))) continue;
+      identities.set(t, element.Dict);
+      out.push(t);
+    }
+    return out;
+  }
+  return { onPage, identities, spans };
 }

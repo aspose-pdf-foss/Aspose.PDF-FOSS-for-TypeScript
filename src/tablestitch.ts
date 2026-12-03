@@ -65,7 +65,8 @@ function emitChain(members: TablePart[]): Table {
 }
 
 /** Keep original cells and page indices for consumers that need provenance. @internal */
-export function groupTables(perPage: Table[][], options: TableStitchOptions = {}): TablePart[][] {
+export function groupTables(perPage: Table[][], options: TableStitchOptions = {},
+  identity?: (table: Table) => object | undefined): TablePart[][] {
   if (options.stitch === false) {
     return perPage.flatMap((tables, page) => tables.map((table, index) => [{ page, index, table }]));
   }
@@ -75,7 +76,16 @@ export function groupTables(perPage: Table[][], options: TableStitchOptions = {}
     const available = chains.filter((c) => c.anchor === page - 1);
     const used = new Set<Chain>();
     for (const [index, table] of perPage[page].entries()) {
-      const match = available.find((c) => !used.has(c) && signatureMatch(c.members[c.members.length - 1].table, table));
+      const owner = identity?.(table);
+      const match = available.find((c) => {
+        if (used.has(c)) return false;
+        const previous = c.members[c.members.length - 1].table;
+        const previousOwner = identity?.(previous);
+        // The same structure tree table may have different text-tight cell
+        // bounds on each page. Distinct tagged tables retain their identity.
+        if (owner && previousOwner) return owner === previousOwner;
+        return signatureMatch(previous, table);
+      });
       const part = { page, index, table };
       if (match) { match.members.push(part); match.anchor = page; used.add(match); }
       else chains.push({ members: [part], anchor: page });
