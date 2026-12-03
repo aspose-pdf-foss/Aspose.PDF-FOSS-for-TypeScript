@@ -25,13 +25,16 @@ export function pageContentStreams(doc: Document, page: Page): PdfStream[] {
 }
 
 /** Decode /Contents under the cumulative page-content limit. */
-export function decodePageContentStreams(streams: readonly PdfStream[]): Uint8Array[] {
+export function decodePageContentStreams(streams: readonly PdfStream[], maxBytes = Infinity): Uint8Array[] {
   let contentSoFar = 0;
-  return streams.map((stream) => {
+  const decoded: Uint8Array[] = [];
+  for (const stream of streams) {
     const bytes = inflateStream(stream, { contentSoFar });
     contentSoFar += bytes.length;
-    return bytes;
-  });
+    if (contentSoFar > maxBytes) return [];
+    decoded.push(bytes);
+  }
+  return decoded;
 }
 
 /** Format a number compactly for a content stream (no exponent, no float noise). */

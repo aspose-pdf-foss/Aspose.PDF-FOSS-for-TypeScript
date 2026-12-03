@@ -8,7 +8,7 @@ import type { Page } from './page.js';
 import type { ContentAddr } from './editcontent.js';
 import { PdfDict, PdfObject, PdfStream, isName, isArray, isDict, isStream } from './types.js';
 import { parseContentStream, type ContentTokenBudget } from './content.js';
-import { Matrix, IDENTITY, mul, apply, vscale } from './text.js';
+import { Matrix, IDENTITY, mul, apply, invert, vscale, type Rect } from './text.js';
 import { Rgb, cmykToRgb, resolveColorSpace, deviceGray, ColorConverter } from './colorspace.js';
 import { inflateStream } from './flate.js';
 import { ocVisibilityFor, ocVisible, OcStack, type OcVisibility } from './ocvisible.js';
@@ -204,15 +204,35 @@ class PathEditor {
 
 interface Ctx {
   doc: Document; source: PageSource; out: EditablePagePath[]; oc?: OcVisibility;
+  remainingBytes: number;
   /** The `maxContentTokens` count for this page walk, shared by every stream it
    *  parses rather than counted afresh per stream (`ibzo.8`, `ibzo.9`). */
   tokens: ContentTokenBudget;
 }
 interface Stream { bytes: Uint8Array; streamIndex: number; }
 
+// For crop inference only. Keep rectangles in their own coordinate systems
+// so a rotated Form /BBox remains a rectangle. Unknown clips suppress inference.
+type FigureClips = readonly { box: Rect; inverse: Matrix }[] | null;
+function addFigureClip(clips: FigureClips, box: Rect | undefined, matrix: Matrix): FigureClips {
+  if (!box || !clips || clips.length >= 16 || matrix[0] * matrix[3] === matrix[1] * matrix[2]) return null;
+  return [...clips, { box, inverse: invert(matrix) }];
+}
+
+function rectangleClip(subpaths: PathSubpath[]): Rect | undefined {
+  if (subpaths.length !== 1) return undefined;
+  const { closed, segments } = subpaths[0];
+  if (!closed || segments.length !== 4 || segments.some(p => p.op === 'cubic')) return undefined;
+  const [a, b, c, d] = segments.map(s => s.pt);
+  if (!((a[1] === b[1] && b[0] === c[0] && c[1] === d[1] && d[0] === a[0]) ||
+        (a[0] === b[0] && b[1] === c[1] && c[0] === d[0] && d[1] === a[1]))) return undefined;
+  return deviceBbox(subpaths, IDENTITY);
+}
+
 function walk(
   ctx: Ctx, streams: Stream[], resources: PdfDict | undefined,
   path: readonly string[], trail: readonly Invocation[], baseCtm: Matrix, seen: Set<object>,
+  inheritedClips: FigureClips = [],
 ): void {
   let ctm = baseCtm;
   let lineWidth = 1;
@@ -220,7 +240,9 @@ function walk(
   let stroke: PathPaint = { rgb: [0, 0, 0], space: 'DeviceGray' };
   let fillConv: ColorConverter = deviceGray();
   let strokeConv: ColorConverter = deviceGray();
-  const gsStack: { ctm: Matrix; lineWidth: number; fill: PathPaint; stroke: PathPaint; fillConv: ColorConverter; strokeConv: ColorConverter }[] = [];
+  let clips = inheritedClips;
+  const forFigures = ctx.remainingBytes !== Infinity;
+  const gsStack: { ctm: Matrix; lineWidth: number; fill: PathPaint; stroke: PathPaint; fillConv: ColorConverter; strokeConv: ColorConverter; clips: FigureClips }[] = [];
 
   let subpaths: PathSubpath[] = [];
   let cur: PathSubpath | undefined;
@@ -276,6 +298,19 @@ function walk(
     // PAINTS, a hidden `W n` paints nothing, and no consumer in src/ reads
     // `PagePath.clip`.
     if (oc.hidden) { reset(); return; }
+    if (forFigures) {
+      const before = clips;
+      if (pendingClip) clips = addFigureClip(clips, rectangleClip(subpaths), ctm);
+      if ((!f && !s) || !before) { reset(); return; }
+      for (const clip of before) {
+        const matrix = mul(ctm, clip.inverse);
+        subpaths = subpaths.filter(sub => {
+          const b = deviceBbox([sub], matrix);
+          return b[0] >= clip.box[0] && b[1] >= clip.box[1] && b[2] <= clip.box[2] && b[3] <= clip.box[3];
+        });
+      }
+      if (!subpaths.length) { reset(); return; }
+    }
     const address: PagePathAddr = Object.freeze({ start: startAddr, end: Object.freeze(addr), invocations });
     const result: EditablePagePath = Object.assign(new PathEditor(), {
       subpaths: subpaths.map((sp) => ({ closed: sp.closed, segments: sp.segments.slice() })),
@@ -304,8 +339,8 @@ function walk(
       const addr: ContentAddr = { path, streamIndex, opIndex };
       const n = nums(op.operands);
       switch (op.operator) {
-        case 'q': gsStack.push({ ctm, lineWidth, fill, stroke, fillConv, strokeConv }); break;
-        case 'Q': { const g = gsStack.pop(); if (g) { ctm = g.ctm; lineWidth = g.lineWidth; fill = g.fill; stroke = g.stroke; fillConv = g.fillConv; strokeConv = g.strokeConv; } break; }
+        case 'q': gsStack.push({ ctm, lineWidth, fill, stroke, fillConv, strokeConv, clips }); break;
+        case 'Q': { const g = gsStack.pop(); if (g) { ctm = g.ctm; lineWidth = g.lineWidth; fill = g.fill; stroke = g.stroke; fillConv = g.fillConv; strokeConv = g.strokeConv; clips = g.clips; } break; }
         case 'cm': if (n.length === 6) ctm = mul(n as Matrix, ctm); break;
         case 'w': lineWidth = num(op.operands[0]); break;
         // path construction
@@ -390,13 +425,23 @@ function walk(
           const mo = ctx.doc.resolve(xo.dict.get('Matrix'));
           const mat = isArray(mo) ? nums(mo) : [];
           const childCtm = mat.length === 6 ? mul(mat as Matrix, ctm) : ctm;
+          let childClips = clips;
+          if (forFigures) {
+            const box = ctx.doc.resolve(xo.dict.get('BBox'));
+            childClips = addFigureClip(clips, isArray(box) && box.length === 4 && box.every(v => typeof v === 'number')
+              ? box as Rect : undefined, childCtm);
+            if (!childClips || inArtifact) { seen.delete(xo.dict); break; }
+          }
           const childRes = formResources(ctx.doc, xo, resources);
           let childBytes: Uint8Array;
           try { childBytes = inflateStream(xo); }
           catch (caught) { rethrowLimit(caught); seen.delete(xo.dict); break; }
+          ctx.remainingBytes -= childBytes.length + 1;
+          if (ctx.remainingBytes < 0) return;
           const draw: Invocation = { addr: Object.freeze(addr), source: snapshotStream(xo, childBytes) };
           walk(ctx, [{ bytes: childBytes, streamIndex: 0 }], childRes,
-            Object.freeze([...path, xn.name]), [...trail, draw], childCtm, seen);
+            Object.freeze([...path, xn.name]), [...trail, draw], childCtm, seen, childClips);
+          if (ctx.remainingBytes < 0) return;
           seen.delete(xo.dict);
           break;
         }
@@ -408,21 +453,25 @@ function walk(
 
 /** Extract painted vector paths from a page (top-level content and nested Form
  *  XObjects). Never throws; returns [] on decode failure. */
-export function extractPaths(doc: Document, page: Page, opts: ContentWalkOptions = {}): EditablePagePath[] {
+export function extractPaths(doc: Document, page: Page, opts: ContentWalkOptions = {}, figureWalk?: { maxBytes: number }): EditablePagePath[] {
+  const maxWalkBytes = figureWalk?.maxBytes ?? Infinity;
   let streams: PdfStream[];
   let bytes: Uint8Array[];
   try {
     streams = pageContentStreams(doc, page);
-    bytes = decodePageContentStreams(streams);
+    if (streams.length > maxWalkBytes) return [];
+    bytes = decodePageContentStreams(streams, maxWalkBytes - streams.length);
+    if (bytes.length !== streams.length) return [];
   } catch (caught) { rethrowLimit(caught); return []; }
   const source: PageSource = {
     doc: new WeakRef(doc),
     dict: new WeakRef(page.Dict),
     top: streams.map((stream, i) => snapshotStream(stream, bytes[i])),
   };
-  const ctx: Ctx = { doc, source, out: [], tokens: { tokens: 0 }, oc: opts.skipHidden ? ocVisibilityFor(doc) : undefined };
+  const remainingBytes = maxWalkBytes === Infinity ? Infinity : bytes.reduce((n, b) => n - b.length - 1, maxWalkBytes);
+  const ctx: Ctx = { doc, source, out: [], remainingBytes, tokens: { tokens: 0 }, oc: opts.skipHidden ? ocVisibilityFor(doc) : undefined };
   walk(ctx, bytes.map((b, i) => ({ bytes: b, streamIndex: i })), page.Resources, Object.freeze([]), [], IDENTITY, new Set());
-  return ctx.out;
+  return ctx.remainingBytes < 0 ? [] : ctx.out;
 }
 
 /** Verify the live source before entering EditableContent's copy-on-write path. @internal */

@@ -20,7 +20,7 @@ import type { Document } from './document.js';
 import type { Page } from './page.js';
 import type { StructElement } from './struct.js';
 import { isArray, isDict, type PdfStream } from './types.js';
-import { visitContent, type Rect } from './text.js';
+import { contentStreamBytes, visitContent, visitPageBytes, type Rect } from './text.js';
 import { isAnnotVisible } from './annotappearance.js';
 import { glyphBounds } from './tableorient.js';
 
@@ -44,7 +44,7 @@ export class FigureContent {
   private readonly transformedExtents = new Map<Page, Map<number, Rect>>();
 
   /** `only`: ignore content on any other page (a page-filtered export). */
-  constructor(private readonly doc: Document, private readonly only?: Page) {}
+  constructor(private readonly doc: Document, private readonly only?: Page, private readonly cropBounds = false) {}
 
   /** Every image this element's marked content draws, in content order. */
   imagesOf(el: StructElement): PlacedImage[] {
@@ -63,8 +63,9 @@ export class FigureContent {
     return box;
   }
 
-  /** Bounds of the content on each referenced page, in encounter order. */
-  extentsOf(el: StructElement): Map<Page, Rect | undefined> {
+  /** Bounds on each referenced page in encounter order. A caller with an
+   *  authored box can keep the page entry and skip measuring its content. */
+  extentsOf(el: StructElement, measure?: (page: Page) => boolean): Map<Page, Rect | undefined> {
     const extents = new Map<Page, Rect | undefined>();
     const add = (page: Page, rect?: Rect): void => {
       if (this.only && page !== this.only) return;
@@ -83,6 +84,7 @@ export class FigureContent {
     const walk = (element: StructElement): void => {
       for (const item of element.ContentItems) {
         if (!item.page || (this.only && item.page !== this.only)) continue;
+        if (measure && !measure(item.page)) { add(item.page); continue; }
         if (item.kind === 'mcid') {
           add(item.page, this.pageExtents(item.page, true).get(item.mcid));
         } else {
@@ -153,11 +155,15 @@ export class FigureContent {
         ? [Math.min(cur[0], lo[0]), Math.min(cur[1], lo[1]), Math.max(cur[2], lo[2]), Math.max(cur[3], lo[3])]
         : lo);
     };
-    visitContent(this.doc, page, {
+    visitPageBytes(this.doc, page, {
       glyph: (e) => grow(e.mcid, ...(transformed ? glyphBounds(e) : e.quad)),
       image: (e) => grow(e.mcid, e.quad[0], e.quad[1], e.quad[2], e.quad[3]),
-      path: (e) => { for (const s of e.segments) grow(e.mcid, s[0], s[1], s[2], s[3]); },
-    }, SHOWN);
+      path: (e) => {
+        const pad = this.cropBounds && e.stroke ? Math.max(0.25, e.lineWidth / 2) : 0;
+        for (const [x, y, u, v] of e.segments)
+          grow(e.mcid, Math.min(x, u) - pad, Math.min(y, v) - pad, Math.max(x, u) + pad, Math.max(y, v) + pad);
+      },
+    }, { ...SHOWN, pathControlHull: this.cropBounds }, contentStreamBytes(this.doc, page));
     cache.set(page, m);
     return m;
   }

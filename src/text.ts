@@ -576,6 +576,7 @@ interface Ctx {
   visitor: ContentVisitor;
   /** An audit must fail at the configured form limit instead of silently truncating. */
   auditFormDepth?: boolean;
+  pathControlHull?: boolean;
   /** Match structure references belonging to the page's MCID namespace. */
   pageMcidsOnly?: boolean;
   /** The `Do` operators that drew the form being walked, outermost first;
@@ -647,10 +648,10 @@ export function visitContent(
 
 /** Walk the same decoded bytes captured for a source-bound read. @internal */
 export function visitPageBytes(doc: Document, page: Page, visitor: ContentVisitor,
-  opts: ContentWalkOptions & { auditFormDepth?: boolean; pageMcidsOnly?: boolean }, bytes: Uint8Array[]): void {
+  opts: ContentWalkOptions & { auditFormDepth?: boolean; pageMcidsOnly?: boolean; pathControlHull?: boolean }, bytes: Uint8Array[]): void {
   const ctx: Ctx = {
     doc, visitor, fontCache: new Map(), tokens: { tokens: 0 },
-    auditFormDepth: opts.auditFormDepth, pageMcidsOnly: opts.pageMcidsOnly,
+    auditFormDepth: opts.auditFormDepth, pageMcidsOnly: opts.pageMcidsOnly, pathControlHull: opts.pathControlHull,
     oc: opts.skipHidden ? ocVisibilityFor(doc) : undefined,
   };
   const streams = bytes.map((bytes, i) => ({ bytes, streamIndex: i }));
@@ -916,8 +917,11 @@ function walkScope(
           if (cur) cur.push(pt(x, y)); break;
         }
         case 'c': case 'v': case 'y': {
-          // Approximate a curve by its endpoint (last coordinate pair).
+          // Crop bounds also need the control polygon. Other path visitors
+          // use the chord between endpoints for their line-segment geometry.
           const n = nums(op.operands);
+          if (cur && ctx.pathControlHull)
+            for (let i = 0; i + 3 < n.length; i += 2) cur.push(pt(n[i], n[i + 1]));
           if (cur && n.length >= 2) cur.push(pt(n[n.length - 2], n[n.length - 1])); break;
         }
         case 're': {

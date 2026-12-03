@@ -156,6 +156,10 @@ also append revisions to preserve the earlier signed bytes.
 
 Source (`src/`):
 
+- **figureregions.ts** — internal page-space bounds for cropped vector figures.
+  Tagged bounds take precedence. Untagged inference bounds decoded path input
+  and subpath comparisons, discarding the page's candidates on exhaustion.
+
 - **preflight.ts** — source inspection for `Document.Preflight`. Read the live xref
   entries and verify the declared object and stream boundaries against the original bytes.
   Limits unwind every parser frame before the reporting boundary records the terminal
