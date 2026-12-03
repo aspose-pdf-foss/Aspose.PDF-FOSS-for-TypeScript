@@ -195,8 +195,8 @@ export class Field {
     return this.buttonChoices().find((c) => c.state === state)?.export ?? state;
   }
 
-  /** The effective /V: own value when present, else the value inherited at walk time. */
-  protected rawValue(): PdfObject {
+  /** @internal The effective /V, including a value inherited at walk time. */
+  rawValue(): PdfObject {
     if (this.Dict.has('V')) return this.doc.resolve(this.Dict.get('V'));
     return this.initialV;
   }

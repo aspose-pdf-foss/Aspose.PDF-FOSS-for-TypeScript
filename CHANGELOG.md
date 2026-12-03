@@ -21,6 +21,11 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ### Added
 
+- **Recover saved XFA totals during conversion.** When a field has no bound
+  dataset value, conversion reads its saved scalar from the matching form
+  instance. Explicit blanks and zeroes survive conversion, and the template
+  still supplies the reset default. (vdp9.3)
+
 - **Edit native XFA dataset values.** `SetXfaDatasetValue` and
   `SetXfaDatasetImage` use the reader's indexed paths to update one saved
   occurrence in a packet array or single XDP stream. Hybrid PDFs retain the

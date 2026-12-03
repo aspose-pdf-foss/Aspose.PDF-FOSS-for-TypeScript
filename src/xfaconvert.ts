@@ -41,7 +41,7 @@ import { encodePdfText } from './metadata.js';
 import { hasSignatureField } from './signature.js';
 import { UnsupportedFeatureError, rethrowLimit } from './errors.js';
 import { decodeXfaPackets } from './xfapacket.js';
-import { parseXfaTemplate, type XfaField, type XfaTemplate } from './xfatemplate.js';
+import { parseXfaTemplate, savedFormValues, type XfaField, type XfaTemplate } from './xfatemplate.js';
 import { parseXfaDatasets, parseXfaDataGroups, parseXfaGlobals, bindFieldValue, type XfaValues, type XfaGlobals } from './xfadata.js';
 import { buttonBox, captionReservesSpace, editRegion, measureToPt, mediumAgrees, mediumSizePt, rectFromBox, type XfaBox } from './xfageom.js';
 import { PageFormat } from './pageformat.js';
@@ -242,13 +242,21 @@ export function buildXfaPlan(doc: Document, opts: XfaConvertOptions): XfaPlan {
   // yy09: the index `bind match="global"` falls back to (xfadata.ts).
   const globals: XfaGlobals = datasetsNode
     ? parseXfaGlobals(datasetsNode) : new Map<string, string | string[]>();
+  const saved = savedFormValues(decoded.packets.get('form'));
+  const existing = new Set<string>();
+  for (const field of doc.Form.Fields) {
+    existing.add(field.FullName);
+    // Keep an existing (possibly inherited) hybrid value when only the older
+    // snapshot could replace it. A bound dataset value still takes priority.
+    if (saved.has(field.FullName) && field.rawValue() != null) saved.delete(field.FullName);
+  }
   reportGlobalShapes(tpl, report);
 
   // 3. Pagination (164g.3): pages are an OUTPUT of layout. The root subform's
   //    children are poured into content areas and page-area instances, and a
   //    field's page is wherever its page subform landed.
-  const measure = xfaMeasurer(doc, tpl, values, globals);
-  const fieldLines = xfaFieldLines(doc, tpl, values, globals);
+  const measure = xfaMeasurer(doc, tpl, values, globals, saved);
+  const fieldLines = xfaFieldLines(doc, tpl, values, globals, saved);
   const laid = tpl.body ? layoutPages(tpl.body, measure, report.warnings, fieldLines.grid)
     : { pages: [], refused: new Map<string, string>(), copies: [] };
   const pageSet = tpl.body?.pageSet;
@@ -262,7 +270,7 @@ export function buildXfaPlan(doc: Document, opts: XfaConvertOptions): XfaPlan {
   // A page with no readable medium gets no invented size, and a missing page
   // would shift every later one, so the whole document is refused.
   const isDynamic = doc.resolve(doc.catalog().get('NeedsRendering')) === true
-    && doc.Form.Fields.length === 0;
+    && existing.size === 0;
   let newPages: Array<{ w: number; h: number }> | undefined;
   let noGeometry = false;
   if (!pageSet) {
@@ -337,7 +345,7 @@ export function buildXfaPlan(doc: Document, opts: XfaConvertOptions): XfaPlan {
       });
       continue;
     }
-    const entry = baseEntry(f, t, valueFor(f, bindFieldValue(f, values, globals)));
+    const entry = baseEntry(f, t, valueFor(f, currentValue(f, values, globals, saved)));
     const ws = styleFor(f, report);
     if (ws) entry.style = ws;
 
@@ -360,7 +368,7 @@ export function buildXfaPlan(doc: Document, opts: XfaConvertOptions): XfaPlan {
   // 5b. Fields on a MASTER page (d3mq): one instance per page. Each page area
   //     is laid out once, shared with the chrome below.
   const masters = layoutMasters(pageSet, measure, report.warnings);
-  planMasterFields(tpl, laid, pageSet, noGeometry, badPages, crops, values, globals, report, entries, masters, capFaces);
+  planMasterFields(tpl, laid, pageSet, noGeometry, badPages, crops, values, globals, saved, report, entries, masters, capFaces);
 
   // 5c. Chrome (164g.4): only for the pages a DYNAMIC document will get. A
   //     hybrid's pages already carry Designer's rendering of it, and painting
@@ -425,7 +433,6 @@ export function buildXfaPlan(doc: Document, opts: XfaConvertOptions): XfaPlan {
 
   // 7. Reconcile against the AcroForm the document already has. Built once:
   //    doc.Form rebuilds its field list on every access.
-  const existing = new Set(doc.Form.Fields.map((f) => f.FullName));
   for (const e of entries) if (existing.has(e.name)) e.reconcile = true;
   for (const g of groups) if (existing.has(g.name)) g.reconcile = true;
 
@@ -504,7 +511,7 @@ function layoutMasters(
 function planMasterFields(
   tpl: XfaTemplate, laid: XfaLayoutResult, pageSet: XfaPageSet | undefined,
   noGeometry: boolean, badPages: ReadonlySet<number>, crops: readonly number[][],
-  values: XfaValues, globals: XfaGlobals, report: XfaConvertReport, entries: PlanEntry[],
+  values: XfaValues, globals: XfaGlobals, saved: ReadonlyMap<string, string>, report: XfaConvertReport, entries: PlanEntry[],
   masters: (k: number) => { placed: Map<string, Placed>; nodes: PlacedNode[] }, faces: FaceLookup,
 ): void {
   const placedIn = (k: number): Map<string, Placed> => masters(k).placed;
@@ -549,7 +556,7 @@ function planMasterFields(
     // reference -- and, by p. 301, to global data (yy09). Anything else stays
     // unbound; every instance shares what binds.
     const binds = (f.bindMatch === 'dataRef' && (f.bindRef ?? '') !== '') || f.bindMatch === 'global';
-    const value = t && binds ? valueFor(f, bindFieldValue(f, values, globals)) : undefined;
+    const bound = t && binds ? bindFieldValue(f, values, globals) : undefined;
     const style = t && wb !== undefined ? styleFor(f, report) : undefined;
     let n = 0;
     laid.pages.forEach((pg, i) => {
@@ -559,6 +566,7 @@ function planMasterFields(
       if (!t || wb === undefined) { skip(name, kind); return; }
       // A page whose medium disagrees was reported once, as a page.
       if (badPages.has(i)) return;
+      const value = valueFor(f, bound ?? saved.get(name));
       entries.push({ ...baseEntry(f, t, value), name, page: i + 1, rect: rectFromBox(wb, crops[i]), master: true, ...(style ? { style } : {}) });
     });
     if (n === 0)
@@ -714,9 +722,8 @@ function geometryFor(
 /** A PdfString carrying a PDF text string. */
 const pdfText = (s: string): PdfObject => ({ kind: 'string', bytes: encodePdfText(s) });
 
-/** A plan entry's value and default as dict entries. `/V` comes from the data
- *  and `/DV` from the template -- conflating them destroys the difference
- *  between what a form was authored with and what someone entered. */
+/** The current value (dataset or saved instance) supplies /V. The template
+ *  separately supplies the reset default, /DV. */
 function valueEntries(e: PlanEntry): Array<[string, PdfObject]> {
   const out: Array<[string, PdfObject]> = [];
   if (e.value !== undefined)
@@ -1048,6 +1055,10 @@ export function* convertXfaToAcroFormSteps(doc: Document, opts: XfaConvertOption
   return plan.report;
 }
 
+function currentValue(f: XfaField, values: XfaValues, globals: XfaGlobals, saved?: ReadonlyMap<string, string>) {
+  return bindFieldValue(f, values, globals) ?? saved?.get(f.name);
+}
+
 /** @internal 164g.13: a field's value as the lines `xfatext.ts` wraps it into
  *  at the field's stated width, with the faces `xfaMeasurer` measures with --
  *  `grid` is what pagination splits by (164g.26: each line's bottom from the
@@ -1057,6 +1068,7 @@ export function* convertXfaToAcroFormSteps(doc: Document, opts: XfaConvertOption
  *  height places vAligned text; a piece is answered from that. */
 export function xfaFieldLines(
   doc: Document, tpl: XfaTemplate, values: XfaValues, globals: XfaGlobals,
+  saved?: ReadonlyMap<string, string>,
 ): { grid: (n: LayoutNode) => FieldGrid | undefined; texts: Map<string, string[]> } {
   const faces = faceLookup(doc);
   const byName = fieldLookup(tpl);
@@ -1069,7 +1081,7 @@ export function xfaFieldLines(
     let t = n.text;
     const f = byName(n.field);
     if (f) {
-      const v = bindFieldValue(f, values, globals);
+      const v = currentValue(f, values, globals, saved);
       if (Array.isArray(v)) return undefined;
       if (v !== undefined) t = withValue(t, v);
     }
@@ -1110,7 +1122,8 @@ function fieldLookup(tpl: XfaTemplate): (name: string) => XfaField | undefined {
  *  a leaf's text from the template, with a field's bound value in place of its
  *  default, measured with `faceLookup`'s faces. Exported so the pdf.js oracle
  *  can lay out a subtree in isolation. */
-export function xfaMeasurer(doc: Document, tpl: XfaTemplate, values: XfaValues, globals: XfaGlobals): XfaMeasure {
+export function xfaMeasurer(doc: Document, tpl: XfaTemplate, values: XfaValues, globals: XfaGlobals,
+  saved?: ReadonlyMap<string, string>): XfaMeasure {
   const faces = faceLookup(doc);
   const byName = fieldLookup(tpl);
   // A leaf's text from the template, with a field's bound value in place of
@@ -1120,7 +1133,7 @@ export function xfaMeasurer(doc: Document, tpl: XfaTemplate, values: XfaValues, 
     let t = n.text;
     const f = n.field !== undefined ? byName(n.field) : undefined;
     if (f) {
-      const v = bindFieldValue(f, values, globals);
+      const v = currentValue(f, values, globals, saved);
       if (Array.isArray(v)) return { reason: `${n.label}: is bound to several values, which are not measured as text` };
       if (v !== undefined) t = withValue(t, v);
     }

@@ -179,6 +179,35 @@ export function somName(parts: readonly string[]): string {
   return parts.join('.');
 }
 
+const formInstanceKinds = new Set(['subform', 'area', 'pageSet', 'pageArea', 'exclGroup', 'field', 'draw']);
+const scalarTypes = new Set(['text', 'integer', 'decimal', 'float', 'boolean', 'date', 'time', 'dateTime']);
+
+/** A saved form is an instance tree. Count its actual siblings, including
+ *  empty placeholders, to match the template's indexed SOM field names. */
+export function savedFormValues(form: XmlNode | undefined): Map<string, string> {
+  const values = new Map<string, string>();
+  function walk(parent: XmlNode, path: string, scope: IndexScope): void {
+    for (const node of parent.children) {
+      const kind = node.name;
+      if (!formInstanceKinds.has(kind)) continue;
+      const ordinal = nextIndex(scope.byClass, kind);
+      const name = kind === 'pageSet' ? undefined : node.attrs.get('name');
+      const step = name ? `${name}[${nextIndex(scope.byName, name)}]` : `#${kind}[${ordinal}]`;
+      if (kind === 'draw') continue;
+      const full = path ? `${path}.${step}` : step;
+      if (kind === 'field') {
+        const typed = child(node, 'value')?.children[0];
+        if (typed && scalarTypes.has(typed.name) && typed.children.length === 0)
+          values.set(full, typed.text);
+      } else {
+        walk(node, full, name || kind === 'pageSet' || kind === 'pageArea' ? newScope() : scope);
+      }
+    }
+  }
+  if (form?.name === 'form') walk(form, '', newScope());
+  return values;
+}
+
 const child = (n: XmlNode, name: string): XmlNode | undefined =>
   n.children.find((c) => c.name === name);
 

@@ -34,6 +34,17 @@ const convert = (template: string, o: { pages?: number; datasets?: string; media
 const rect = (doc: Document, n: string) => doc.resolve(doc.Form.Get(n)!.Dict.get('Rect')) as number[];
 
 describe('ConvertXfaToAcroForm: master-page fields, one instance per page (d3mq)', () => {
+  it('restores the saved stamp for each instance of the same master page', () => {
+    const form = `<form><subform name="form1"><pageSet>
+      <pageArea name="P1"><field name="stamp"><value><text>first</text></value></field></pageArea>
+      <pageArea name="P1"><field name="stamp"><value><text>second</text></value></field></pageArea>
+    </pageSet></subform></form>`;
+    const doc = Document.Open(buildXfaPdf({ template: ALTERNATING, pages: 3, extra: { form } }));
+    doc.ConvertXfaToAcroForm();
+    expect(doc.Form.Get('form1[0].#pageSet[0].P1[0].stamp[0]')!.Value).toBe('first');
+    expect(doc.Form.Get('form1[0].#pageSet[0].P1[1].stamp[0]')!.Value).toBe('second');
+  });
+
   it('numbers instances per PAGE AREA, not per page', () => {
     const { doc, r } = convert(ALTERNATING, { pages: 3 });
     const master = r.fields.filter((f) => f.name.includes('#pageSet')).map((f) => [f.name, f.page]);

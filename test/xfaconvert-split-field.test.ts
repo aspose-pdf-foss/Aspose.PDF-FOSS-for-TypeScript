@@ -12,7 +12,7 @@ const TEN = Array.from({ length: 10 }, (_, i) => `line ${String(i + 1).padStart(
 
 /** A probe's body rebuilt as the probe script builds it (without the docReady
  *  report and the config packet only Reader needs), with `f` bound to `datum`. */
-function variant(name: string, o: { datum?: string; edit?: (body: string) => string; pageArea?: string } = {}): Uint8Array {
+function variant(name: string, o: { datum?: string; saved?: string; edit?: (body: string) => string; pageArea?: string } = {}): Uint8Array {
   let body = readFileSync(new URL(`./fixtures/xfa-adobe/${name}.xml`, import.meta.url), 'utf8');
   if (o.edit) body = o.edit(body);
   const template = `<template xmlns="http://www.xfa.org/schema/xfa-template/2.8/"><subform name="form1" layout="tb" locale="en_US">
@@ -24,6 +24,8 @@ function variant(name: string, o: { datum?: string; edit?: (body: string) => str
   const data = o.datum === undefined ? '<xfa:data/>'
     : `<xfa:data><form1><pos><f>${o.datum}</f></pos></form1></xfa:data>`;
   return buildXfaPdf({ template, needsRendering: true, singleStream: true,
+    extra: o.saved === undefined ? undefined : { form: `<form><subform name="form1"><subform name="pos">
+      <field name="f"><value><text>${o.saved}</text></value></field></subform></subform></form>` },
     datasets: `<xfa:datasets xmlns:xfa="http://www.xfa.org/schema/xfa-data/1.0/">${data}</xfa:datasets>` });
 }
 
@@ -42,6 +44,16 @@ function converted(bytes: Uint8Array) {
 }
 
 describe('ConvertXfaToAcroForm: a field Adobe splits (164g.13)', () => {
+  it('uses the recovered value to lay out and paint each piece', () => {
+    const saved = TEN.replaceAll('line', 'paid');
+    const { fld, kids, apText } = converted(variant('t45', { saved }));
+    expect(fld!.Value).toBe(saved);
+    expect(kids).toHaveLength(2);
+    expect(apText(kids[0])).toContain('paid 05');
+    expect(apText(kids[1])).toContain('paid 06');
+    expect(apText(kids[0])).not.toContain('paid 06');
+  });
+
   // t45: ten lines, 5 on page 1 (60pt) and 5 on page 2 (70pt).
   it('creates one field with a widget per piece, each on its own page', () => {
     const { doc, fld, kids } = converted(probe('t45'));

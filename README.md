@@ -3169,6 +3169,12 @@ packets into a real `/AcroForm` field tree, so a form only Acrobat could fill
 becomes one this library — and every other viewer — can read, fill, flatten,
 redact and export.
 
+Conversion uses the bound dataset value even when it is an empty string or
+zero. If the binding has no value, conversion can recover a saved scalar from
+the matching field instance in the XFA `form` packet, including a previously
+calculated total. A hybrid's existing AcroForm value takes precedence over that
+saved copy. The template's value supplies the reset default (`/DV`).
+
 ```ts
 import { Document } from '@asposefoss/pdf';
 import { readFileSync, writeFileSync } from 'node:fs';
