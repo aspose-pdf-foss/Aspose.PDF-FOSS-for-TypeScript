@@ -60,6 +60,34 @@ describe('SpreadsheetML package', () => {
     expect(contents([{ name: 'Empty', rows: [] }])(worksheet).children.map(c => c.name)).toEqual(['sheetData']);
   });
 
+  it('shares each numeric display format across worksheets and leaves ordinary cells at the default style', () => {
+    const part = contents([
+      { name: 'Amounts', rows: [[{ value: 1.2, numberFormat: '0.000' }, { value: 0.125, numberFormat: '0.0%' }]] },
+      { name: 'Dates', rows: [[{ value: 61, numberFormat: 'yyyy-mm-dd' }, { value: 2, numberFormat: '0.000' }, 3]] },
+    ]);
+    const stylesTarget = part('xl/_rels/workbook.xml.rels').children.find(rel =>
+      rel.attrs.get('Type') === 'http://schemas.openxmlformats.org/officeDocument/2006/relationships/styles')!.attrs.get('Target');
+    expect(stylesTarget).toBe('styles.xml');
+    expect(part('[Content_Types].xml').children.find(c => c.attrs.get('PartName') === '/xl/styles.xml')!.attrs
+      .get('ContentType')).toBe('application/vnd.openxmlformats-officedocument.spreadsheetml.styles+xml');
+    const styles = part('xl/' + stylesTarget);
+    const formats = styles.children.find(c => c.name === 'numFmts')!.children;
+    const xfs = styles.children.find(c => c.name === 'cellXfs')!.children;
+    expect(formats).toHaveLength(3);
+    expect(xfs).toHaveLength(4);
+    expect(xfs[0].attrs.get('numFmtId')).toBe('0');
+    const values = [worksheet, 'xl/worksheets/sheet2.xml'].flatMap(path =>
+      part(path).children[0].children[0].children.map(c => {
+        const xf = xfs[Number(c.attrs.get('s') ?? 0)];
+        const format = formats.find(f => f.attrs.get('numFmtId') === xf.attrs.get('numFmtId'));
+        return [c.children[0].text, c.attrs.get('t') ?? 'n', format?.attrs.get('formatCode') ?? 'General'];
+      }));
+    expect(values).toEqual([
+      ['1.2', 'n', '0.000'], ['0.125', 'n', '0.0%'],
+      ['61', 'n', 'yyyy-mm-dd'], ['2', 'n', '0.000'], ['3', 'n', 'General'],
+    ]);
+  });
+
   it('protects literal Xstring escape patterns and encodes XML controls', () => {
     const sheet = contents([{ name: 'Text', rows: [['_x000D_\r\n\t\u0002😀']] }])(worksheet);
     expect(sheet.children[0].children[0].children[0].children[0].children[0].text)
@@ -77,6 +105,7 @@ describe('SpreadsheetML package', () => {
   it('refuses non-finite values and oversized rows, columns and text', () => {
     for (const n of [NaN, Infinity, -Infinity]) {
       expect(() => writeXlsx([{ name: 'Test', rows: [[n]] }])).toThrow(/finite/i);
+      expect(() => writeXlsx([{ name: 'Test', rows: [[{ value: n, numberFormat: '0' }]] }])).toThrow(/finite/i);
     }
     expect(() => writeXlsx([{ name: 'Test', rows: [Array(16385)] }])).toThrow(/column/i);
     expect(() => writeXlsx([{ name: 'Test', rows: Array(1048577) }])).toThrow(/row/i);

@@ -4714,8 +4714,18 @@ same meanings as in `Page.GetTables`.
 
 Each table gets a worksheet. Nested tables follow their parent in depth-first cell order.
 For example, `T3 (T2!A2)` identifies a child of cell A2 on the worksheet whose ID is T2.
-The parent cell retains its own text. Cell text, including leading zeros and initial equals
-signs, is literal. Row and column spans become Excel merged ranges.
+The parent cell retains its own value. By default, all cell text is literal. Row and
+column spans become Excel merged ranges.
+
+Use `doc.ToXlsx({ inferTypes: true })` or `ToXlsxAsync({ inferTypes: true })` to make
+unambiguous table values available for calculations and sorting. For example, `12.50%`
+becomes the numeric value `0.125` displayed as `12.50%`, and `2024-02-29` becomes an
+Excel date displayed in the same year-month-day order. The option also recognizes
+plain integers, dot-decimal numbers, and case-insensitive `TRUE` and `FALSE`.
+It preserves decimal places up to 15 and accepts up to 15 significant digits.
+Dates must be valid `YYYY-MM-DD` dates from 1900 onward. Postal codes such as
+`00123`, ambiguous dates such as `1/2/24`, grouped or currency amounts, and
+formula-like text such as `=1+2` or `+123` stay literal. This option applies to table mode.
 
 Aligned tables on adjacent pages can continue onto one sheet. If the first row of a
 continuation repeats the leader's first row by trimmed cell text, it appears once.
@@ -5669,7 +5679,7 @@ for work-unit boundaries and mutation/lifetime rules.
 | `ConvertAction` | One repair reported by a PDF/A, PDF/X or PDF/UA converter. |
 | `DocxExtras` | Parts and relationships a caller adds beside the minimal set — styles, numbering, images. |
 | `DocxOptions` | Options for ToDocx and ToDocx. |
-| `XlsxExportOptions` | Table or page mode, selection, stitching, image budgets, omission reporting and operation controls. |
+| `XlsxExportOptions` | Table or page mode, selection, stitching, opt-in table cell type inference, image budgets, omission reporting and operation controls. |
 | `XlsxImportOptions` | Output page format, uniform margin in points, and optional load limits. |
 | `XlsxImportResult` | Appended pages and import diagnostics in `skipped`. |
 | `XlsxImportIssue` | Worksheet name, optional cell address, and reason for an import diagnostic. |

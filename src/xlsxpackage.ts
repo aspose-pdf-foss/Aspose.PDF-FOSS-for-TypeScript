@@ -19,12 +19,12 @@ export interface XlsxMerge {
   columnSpan: number;
 }
 
-type Cell = string | number | boolean | null;
+export type XlsxCell = string | number | boolean | null | { value: number; numberFormat: string };
 
 export interface XlsxSheet {
   name: string;
   /** Array positions are worksheet coordinates. Nulls and holes are blanks. */
-  rows: readonly (readonly Cell[])[];
+  rows: readonly (readonly XlsxCell[])[];
   merges?: readonly XlsxMerge[];
   grid?: { columnWidths: number[]; rowHeights: number[] };
   pictures?: readonly XlsxPicture[];
@@ -45,14 +45,44 @@ export function address(row: number, column: number): string {
   return letters + (row + 1);
 }
 
-function cellXml(value: Exclude<Cell, null>, ref: string): string {
+function cellXml(value: Exclude<XlsxCell, null>, ref: string, styles: Map<string, number>): string {
   if (typeof value === 'string') {
     if (value.length > 32767) throw new RangeError(`Cell text at ${ref} exceeds 32767 characters`);
     return `<c r="${ref}" t="inlineStr"><is><t xml:space="preserve">${xstring(value)}</t></is></c>`;
   }
   if (typeof value === 'boolean') return `<c r="${ref}" t="b"><v>${Number(value)}</v></c>`;
-  if (!Number.isFinite(value)) throw new RangeError(`Cell ${ref} needs a finite number`);
-  return `<c r="${ref}"><v>${value}</v></c>`;
+  const numeric = typeof value === 'object' ? value.value : value;
+  if (!Number.isFinite(numeric)) throw new RangeError(`Cell ${ref} needs a finite number`);
+  let style = '';
+  if (typeof value === 'object') {
+    let id = styles.get(value.numberFormat);
+    if (id === undefined) {
+      id = styles.size + 1; // cellXfs[0] is the default.
+      styles.set(value.numberFormat, id);
+    }
+    style = ` s="${id}"`;
+  }
+  return `<c r="${ref}"${style}><v>${numeric}</v></c>`;
+}
+
+function stylesXml(styles: Map<string, number>): string {
+  const formats: string[] = [];
+  const defaults = 'fontId="0" fillId="0" borderId="0"';
+  const xfs = [`<xf numFmtId="0" ${defaults} xfId="0"/>`];
+  for (const [code, id] of styles) {
+    // The first user-defined number format is 164. Style indices start at 1.
+    const numFmtId = 164 + id - 1;
+    formats.push(`<numFmt numFmtId="${numFmtId}" formatCode="${xstring(code)}"/>`);
+    xfs.push(`<xf numFmtId="${numFmtId}" ${defaults} xfId="0" applyNumberFormat="1"/>`);
+  }
+  return `${DECL}<styleSheet xmlns="${MAIN_NS}">`
+    + `<numFmts count="${formats.length}">${formats.join('')}</numFmts>`
+    + '<fonts count="1"><font><sz val="11"/><name val="Calibri"/></font></fonts>'
+    + '<fills count="2"><fill><patternFill patternType="none"/></fill><fill><patternFill patternType="gray125"/></fill></fills>'
+    + '<borders count="1"><border/></borders>'
+    + `<cellStyleXfs count="1"><xf numFmtId="0" ${defaults}/></cellStyleXfs>`
+    + `<cellXfs count="${xfs.length}">${xfs.join('')}</cellXfs>`
+    + '<cellStyles count="1"><cellStyle name="Normal" xfId="0" builtinId="0"/></cellStyles></styleSheet>';
 }
 
 function checkMerge({ row, column, rowSpan, columnSpan }: XlsxMerge): void {
@@ -63,7 +93,7 @@ function checkMerge({ row, column, rowSpan, columnSpan }: XlsxMerge): void {
   }
 }
 
-function worksheetXml(sheet: XlsxSheet): string {
+function worksheetXml(sheet: XlsxSheet, styles: Map<string, number>): string {
   if (sheet.rows.length > MAX_ROWS) throw new RangeError('Too many worksheet rows');
   const merges = [...(sheet.merges ?? [])];
   for (const merge of merges) checkMerge(merge);
@@ -102,7 +132,7 @@ function worksheetXml(sheet: XlsxSheet): string {
       if (m && row < m.row + m.rowSpan && (m.row !== row || m.column !== column)) {
         throw new RangeError(`Worksheet merge would hide cell ${ref}`);
       }
-      cells.push(cellXml(value, ref));
+      cells.push(cellXml(value, ref, styles));
     });
     const size = sheet.grid ? ` ht="${sheet.grid.rowHeights[row]}" customHeight="1"` : '';
     if (size || cells.length) rows.push(`<row r="${row + 1}"${size}>${cells.join('')}</row>`);
@@ -124,6 +154,7 @@ export function writeXlsx(sheets: readonly XlsxSheet[]): Uint8Array {
   ];
   const names = new Set<string>();
   const mediaIds = new Map<EncodedImage, number>();
+  const styles = new Map<string, number>();
   const sheetList = sheets.map((sheet, index) => {
     const { name } = sheet;
     const key = name.toUpperCase();
@@ -135,10 +166,14 @@ export function writeXlsx(sheets: readonly XlsxSheet[]): Uint8Array {
     const id = index + 1;
     if (sheet.pictures?.length) addSheetDrawing(id, sheet.pictures, mediaIds, parts, rels);
     const target = `worksheets/sheet${id}.xml`;
-    parts.push({ path: 'xl/' + target, bytes: encoder.encode(worksheetXml(sheet)), contentType: CONTENT_TYPE + 'worksheet+xml' });
+    parts.push({ path: 'xl/' + target, bytes: encoder.encode(worksheetXml(sheet, styles)), contentType: CONTENT_TYPE + 'worksheet+xml' });
     rels.push({ source: WORKBOOK, id: `rId${id}`, type: REL_NS + '/worksheet', target });
     return `<sheet name="${xstring(name)}" sheetId="${id}" r:id="rId${id}"/>`;
   });
+  if (styles.size) {
+    parts.push({ path: 'xl/styles.xml', bytes: encoder.encode(stylesXml(styles)), contentType: CONTENT_TYPE + 'styles+xml' });
+    rels.push({ source: WORKBOOK, id: `rId${sheets.length + 1}`, type: REL_NS + '/styles', target: 'styles.xml' });
+  }
   const workbook = `${DECL}<workbook xmlns="${MAIN_NS}" xmlns:r="${REL_NS}"><sheets>${sheetList.join('')}</sheets></workbook>`;
   parts.push({ path: WORKBOOK, bytes: encoder.encode(workbook), contentType: CONTENT_TYPE + 'sheet.main+xml' });
   return buildOoxmlPackage(parts, rels);

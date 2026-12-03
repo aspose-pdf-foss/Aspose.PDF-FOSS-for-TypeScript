@@ -3,6 +3,7 @@
 The XLSX crosses the process boundary as ZIP bytes. openpyxl resolves the
 package itself, with formulas visible so accidental formula cells fail.
 """
+from datetime import datetime
 from io import BytesIO
 from subprocess import check_output
 
@@ -59,9 +60,42 @@ def check_pdf_tables():
     workbook.close()
 
 
+def check_native_table_values():
+    workbook = read_generated("""
+        import { Document } from './src/index.ts';
+        import { buildTablePdf, hline, text, vline } from './test/helpers/build-table-pdf.ts';
+        const xs = [15, 105, 195, 285], ys = [260, 220, 180, 140];
+        const rows = [
+            ['-19.7500', 'TRUE', 'FALSE'],
+            ['12.50%', '5%', '2024-02-29'],
+            ['00123', '03/04/2024', '=1+2'],
+        ];
+        let stream = ys.map(y => hline(15, 285, y)).join('')
+            + xs.map(x => vline(x, 140, 260)).join('');
+        rows.forEach((row, r) => row.forEach((value, c) => {
+            stream += text(xs[c] + 4, ys[r] - 18, value);
+        }));
+        process.stdout.write(Document.Open(buildTablePdf(stream)).ToXlsx({inferTypes: true}));
+    """)
+    sheet = workbook.active
+    expected = {
+        "A1": (-19.75, "n"), "B1": (True, "b"), "C1": (False, "b"),
+        "A2": (0.125, "n"), "B2": (0.05, "n"), "C2": (datetime(2024, 2, 29), "d"),
+        "A3": ("00123", "s"), "B3": ("03/04/2024", "s"), "C3": ("=1+2", "s"),
+    }
+    for address, pair in expected.items():
+        cell = sheet[address]
+        assert (cell.value, cell.data_type) == pair, (address, cell.value, cell.data_type)
+    assert sheet["A1"].number_format == "0.0000"
+    assert sheet["A2"].number_format == "0.00%"
+    assert sheet["B2"].number_format == "0%"
+    assert sheet["C2"].number_format == "yyyy-mm-dd"
+    workbook.close()
+
+
 def check_go_fixtures():
     # xlsx_write_test.go at dfa75dbfb300e6eb5a8e5d2199f81d07ed602916.
-    # The TypeScript policy keeps source text literal in both modes.
+    # Both default exports keep the extracted cell text literal.
     workbook = read_generated("""
         import { buildXlsxGoTable } from './test/helpers/build-xlsx-page-pdf.ts';
         process.stdout.write(buildXlsxGoTable().ToXlsx());
@@ -97,4 +131,5 @@ if __name__ == "__main__":
     check_package()
     check_pdf_tables()
     check_go_fixtures()
-    print("Verified XLSX packaging, table and page layouts, literal values, and picture anchors.")
+    check_native_table_values()
+    print("Verified XLSX packaging, table and page layouts, native and literal values, and picture anchors.")

@@ -5,7 +5,8 @@ import { pageWorkbookSteps } from './xlsxpages.js';
 import { resolvePages } from './pagerange.js';
 import type { Table, TableExtractOptions } from './tablemodel.js';
 import { groupTables, repeatsHeader, type TablePart, type TableStitchOptions } from './tablestitch.js';
-import { address, writeXlsx, type XlsxMerge, type XlsxSheet } from './xlsxpackage.js';
+import { address, writeXlsx, type XlsxCell, type XlsxMerge, type XlsxSheet } from './xlsxpackage.js';
+import { inferXlsxValue } from './xlsxvalue.js';
 
 /** PDF table structure or page picture omitted from the workbook. Locations are one-based.
  * Table numbers here are local to the source page; row and column are local
@@ -23,6 +24,8 @@ export interface XlsxSkipped {
 export interface XlsxExportOptions extends TableExtractOptions, TableStitchOptions, OperationControlOptions {
   /** Tables by default; pages lays positioned content onto one sheet per selected page. */
   mode?: 'tables' | 'pages';
+  /** Table mode: infer plain numbers, Booleans, percentages and ISO calendar dates. Default false. */
+  inferTypes?: boolean;
   /** Page mode: maximum pixels per image or mask. Default 8 MiPixels. */
   maxImagePixels?: number;
   /** Page mode: total bytes of unique workbook media. Default 32 MiB. */
@@ -48,9 +51,9 @@ function selectedTables(numbers: readonly number[] | undefined, count: number): 
 interface SheetJob { parts: TablePart[]; parent?: string }
 
 function mapSheet(
-  parts: TablePart[], id: string, name: string, onSkipped: XlsxExportOptions['onSkipped'],
+  parts: TablePart[], id: string, name: string, { inferTypes, onSkipped }: XlsxExportOptions,
 ): { sheet: XlsxSheet; children: SheetJob[] } {
-  const rows: string[][] = [];
+  const rows: XlsxCell[][] = [];
   const merges: XlsxMerge[] = [];
   const children: SheetJob[] = [];
   let offset = 0;
@@ -71,7 +74,7 @@ function mapSheet(
       if (row.section) onSkipped?.({ kind: 'row-section', ...source, row: (row.cells[0]?.row ?? i) + 1 });
       for (const cell of row.cells) {
         const r = base + cell.row;
-        (rows[r] ??= [])[cell.col] = cell.text;
+        (rows[r] ??= [])[cell.col] = inferTypes ? inferXlsxValue(cell.text) : cell.text;
         if (cell.rowSpan > 1 || cell.colSpan > 1) {
           merges.push({ row: r, column: cell.col, rowSpan: cell.rowSpan, columnSpan: cell.colSpan });
           height = Math.max(height, cell.row + cell.rowSpan);
@@ -96,9 +99,10 @@ function mapSheet(
  * page detection and individual sheets are cooperative work units. */
 export function* xlsxSteps(doc: Document, opts: XlsxExportOptions, context: OperationContext): OperationSteps<Uint8Array> {
   const { onSkipped } = opts;
+  if (opts.inferTypes !== undefined && typeof opts.inferTypes !== 'boolean') throw new TypeError('inferTypes must be a boolean');
   if (onSkipped !== undefined && typeof onSkipped !== 'function') throw new TypeError('onSkipped must be a function');
   if (opts.mode === 'pages') {
-    if (opts.tables !== undefined || opts.stitch !== undefined || opts.region !== undefined || opts.structure !== undefined) {
+    if (opts.inferTypes || opts.tables !== undefined || opts.stitch !== undefined || opts.region !== undefined || opts.structure !== undefined) {
       throw new TypeError('Table selection and extraction options require XLSX tables mode');
     }
     return yield* pageWorkbookSteps(doc, opts, context);
@@ -121,7 +125,7 @@ export function* xlsxSteps(doc: Document, opts: XlsxExportOptions, context: Oper
     const { parts, parent } = jobs.pop()!;
     const id = 'T' + (sheets.length + 1);
     const name = parent ? `${id} (${parent})` : id;
-    const { sheet, children } = mapSheet(parts, id, name, onSkipped);
+    const { sheet, children } = mapSheet(parts, id, name, opts);
     sheets.push(sheet);
     for (let i = children.length - 1; i >= 0; i--) jobs.push(children[i]);
     yield context.progress('sheets', sheets.length);

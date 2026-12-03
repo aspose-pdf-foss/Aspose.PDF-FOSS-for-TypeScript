@@ -21,6 +21,12 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ### Added
 
+- **Export native Excel values from PDF tables.** Pass `inferTypes: true` to
+  `ToXlsx` or `ToXlsxAsync` to export plain numbers, Booleans, percentages and
+  ISO dates for calculations and sorting. Decimal and percentage formats keep
+  their displayed precision. Leading-zero IDs, ambiguous dates and formula-like
+  strings stay literal (`zn6r.3`).
+
 - **Import Excel worksheets as static PDF pages.** `Document.AddXlsx` appends
   visible sheets in workbook order, paginates rows and merged cells, and places
   supported PNG and JPEG pictures at their worksheet anchors. It preserves
