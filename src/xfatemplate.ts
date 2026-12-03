@@ -5,8 +5,8 @@
  * `Document`, no PDF object, no `node:` import -- so every rule here is
  * drivable from an XML string.
  *
- * **Invariant: it never throws.** `parseXml` does, and `xfapacket.ts` owns that
- * boundary; by the time a tree reaches here it parsed.
+ * The ordinary walk never throws. An event-driven rebuild can be interrupted
+ * by the event evaluator's operation budget.
  *
  * **Note `xml.ts` strips namespace prefixes** (`xml.ts:38`), so `<xfa:field>`
  * arrives as `field`. Nothing here may rely on a prefix to disambiguate two
@@ -134,6 +134,16 @@ export interface XfaField {
 }
 
 export interface XfaPageArea { name?: string; medium?: XfaMedium }
+
+/** Fresh output maps for this body's instance tree, and the conversion events'
+ *  accepted overrides. A family key omits only its final occurrence index. */
+export interface XfaEventInstances {
+  owners: Map<string, XmlNode>;
+  families: Map<string, { count: number; min: number; max: number; first: number }>;
+  counts: ReadonlyMap<string, number>;
+  presence: ReadonlyMap<string, 'visible' | 'hidden'>;
+  spend?: (n?: number) => void;
+}
 
 export interface XfaTemplate {
   fields: XfaField[];
@@ -607,6 +617,7 @@ function specOf(
   return {
     label: r, max, scope: home.scope, name,
     make: (n) => {
+      chargeInstances(top, target, 1);
       // The copy is the instance after every one the walk counted (t73: H[1]).
       const part = `${name}[${String((home.scope.byName.get(name) ?? 0) + n)}]`;
       const sub = [...home.path, part];
@@ -755,6 +766,7 @@ function addAutoBreakCopies(
 function repetition(
   c: XmlNode, anonymous: boolean, dataParent: string, parentLayout: string,
   groups: XfaDataGroups | undefined,
+  family?: { events: XfaEventInstances; key: string; first: number },
 ): { count: number; refusal?: string } {
   const o = occurOf(c);
   if ('reason' in o) return { count: 1, refusal: o.reason };
@@ -774,11 +786,36 @@ function repetition(
     const d = groups.count(dataParent, c.attrs.get('name') ?? '');
     n = Math.max(o.min, o.max === -1 ? d : Math.min(d, o.max));
   }
-  const repeating = o.max !== 1 || n !== 1;
-  if (!repeating) return { count: n };
   if (n > 1 && parentLayout === 'position')
     return { count: 1, refusal: `${String(n)} instances of a repeating subform in a positioned container would overlap` };
+  if (family && (o.min !== 1 || o.max !== 1)) {
+    // Expose the range the existing geometry model can actually lay out.
+    const max = parentLayout === 'position' && o.max !== 0 ? 1 : o.max;
+    const override = family.events.counts.get(family.key);
+    if (override !== undefined && Number.isSafeInteger(override)
+      && override >= o.min && (max === -1 || override <= max)) n = override;
+    family.events.families.set(family.key, { first: family.first, min: o.min, max, count: n });
+  }
   return { count: n };
+}
+
+/** Separate declarations with the same name have no unique instance manager. */
+function duplicateSubformNames(parent: XmlNode): Set<string> {
+  const seen = new Set<string>();
+  const duplicates = new Set<string>();
+  for (const c of parent.children) {
+    const name = c.attrs.get('name');
+    if (c.name !== 'subform' || !name) continue;
+    if (seen.has(name)) duplicates.add(name);
+    seen.add(name);
+  }
+  return duplicates;
+}
+
+function recordEventOwner(events: XfaEventInstances, name: string, el: XmlNode, node: LayoutNode): void {
+  events.owners.set(name, el);
+  const presence = events.presence.get(name);
+  if (presence !== undefined) node.presence = presence;
 }
 
 /** One template element to its layout node. A container carries its layout,
@@ -853,6 +890,8 @@ interface ChainCtx {
 
 /** The walk's view of the template as a whole. */
 interface Top {
+  /** Present only while building a candidate for a conversion event. */
+  budget?: { spend: (n: number) => void; sizes: Map<XmlNode, number> };
   /** The root subform; its node becomes `XfaBody.root`. Undefined for the walk
    *  over a master page. */
   rootEl?: XmlNode;
@@ -873,6 +912,13 @@ interface Top {
   warnings?: string[];
   copyFields?: Map<LayoutNode, XfaField[]>;
   groups?: XfaDataGroups;
+}
+
+/** The initial XML walk paid for one visit to every declaration, including
+ *  rich text and choice lists. Charge its complete subtree again for every
+ *  additional instance before allocating any of that expansion. */
+function chargeInstances(top: Top, subform: XmlNode, count: number): void {
+  if (top.budget) top.budget.spend(count * top.budget.sizes.get(subform)!);
 }
 
 /**
@@ -911,6 +957,7 @@ function walk(
   el: XmlNode, path: readonly string[], dpath: readonly string[], group: GroupPaths | undefined,
   ctx: ChainCtx, out: XfaField[], parent: LayoutNode | undefined, scope: IndexScope,
   master: XfaField[], groups: XfaDataGroups | undefined, top: Top,
+  events?: XfaEventInstances,
 ): void {
   // Occurrence indices are per NAME, counted over the scope of the nearest
   // NAMED container -- this element's own when it is named, an ancestor's when
@@ -921,6 +968,7 @@ function walk(
   const classIndex = (c: XmlNode): number => nextIndex(scope.byClass, c.name);
   /** Children whose `auto` break lays copies beside them (164g.31 S2). */
   const autos: LayoutNode[] = [];
+  const duplicates = events && ctx.inPage ? duplicateSubformNames(el) : undefined;
   for (const c of el.children) {
     const partial = c.attrs.get('name');
     const nth = classIndex(c);
@@ -936,6 +984,7 @@ function walk(
       // nested set is unprobed -- and the converter reports them.
       const walkSet = (set: XmlNode, ps: string[], depth: number): void => {
         const psScope = newScope();
+        const masterTop: Top = { hasCa: false, budget: top.budget };
         for (const pa of set.children) {
           if (pa.name === 'pageSet') {
             const k = psScope.byClass.get('pageSet') ?? 0;
@@ -953,7 +1002,7 @@ function walk(
             const k = psScope.byClass.get('pageArea') ?? 0;
             psScope.byClass.set('pageArea', k + 1);
             walk(pa, [...ps, `#pageArea[${String(k)}]`], [], undefined, { layouts: [], inPage: false },
-              master, undefined, newScope(), master, undefined, { hasCa: false });
+              master, undefined, newScope(), master, undefined, masterTop);
             continue;
           }
           const idx = psScope.byName.get(n) ?? 0;
@@ -968,7 +1017,7 @@ function walk(
           const root: LayoutNode = { kind: 'page', label: `<pageArea ${n}>`, layout: 'position', geom: {}, children: [] };
           const before = master.length;
           walk(pa, at, [], undefined, { layouts: ['position'], inPage: true }, master, root,
-            newScope(), master, undefined, { hasCa: false });
+            newScope(), master, undefined, masterTop);
           // Only the FIRST page area of a name is identified: the instance
           // numbering of a repeated name is something no oracle settles.
           const model = top.masters?.get(pa);
@@ -1013,18 +1062,26 @@ function walk(
       }
       // An unnamed field still takes up its space in a flow, so it joins the
       // tree with no SOM name.
-      if (parent)
-        parent.children.push(nodeOf(c, 'field', sub === path ? '<field>' : sub[sub.length - 1], f?.name));
+      if (parent) {
+        const node = nodeOf(c, 'field', sub === path ? '<field>' : sub[sub.length - 1], f?.name);
+        if (events) recordEventOwner(events, f?.name ?? somName([...path, `#field[${nth}]`]), c, node);
+        parent.children.push(node);
+      }
       continue;
     }
     if (c.name !== 'subform' && c.name !== 'exclGroup' && c.name !== 'area') continue;
     const anonymous = partial === undefined || partial === '';
+    const bodyEvents = ctx.inPage || c === top.rootEl ? events : undefined;
+    const family = bodyEvents && ctx.inPage && partial && !duplicates?.has(partial)
+      ? { events: bodyEvents, key: somName([...path, partial]), first: scope.byName.get(partial) ?? 0 }
+      : undefined;
     // 164g.2: only a SUBFORM repeats (p. 263; subformSet is not read at all).
     const rep = c.name === 'subform'
-      ? repetition(c, anonymous, somName(dpath), el.attrs.get('layout') ?? 'position', groups)
+      ? repetition(c, anonymous, somName(dpath), layoutOf(el), groups, family)
       : { count: 1 };
     // N = 0 (`min="0"` and no data): no instance, so it consumes no index.
     if (rep.count === 0) { scope.byClass.set(c.name, nth); continue; }
+    if (rep.count > 1) chargeInstances(top, c, rep.count - 1);
     for (let k = 0; k < rep.count; k++) {
       const cls = k === 0 ? nth : classIndex(c);
       const sub = [...path, anonymous ? `#${c.name}[${String(cls)}]` : indexed(partial)];
@@ -1045,6 +1102,7 @@ function walk(
         top,
       } : undefined;
       const node = nodeOf(c, c.name as LayoutKind, anonymous ? `<${c.name}>` : sub[sub.length - 1], undefined, cc);
+      if (bodyEvents && c.name === 'subform') recordEventOwner(bodyEvents, somName(sub), c, node);
       if (rep.refusal !== undefined) node.refusal = `${node.label}: ${rep.refusal}`;
       if (c === top.rootEl) top.root = node;
       else if (ctx.inPage) parent?.children.push(node);
@@ -1055,12 +1113,15 @@ function walk(
             ...(child(c, 'bind')?.attrs.get('match') === 'global' ? { global: true as const } : {}) }
           : group,
         next, out, next.inPage ? node : undefined,
-        own, master, groups, top,
+        own, master, groups, top, bodyEvents,
       );
       if (cc && c.name === 'subform') {
         addBookends(c, node, cc, out);
         if (node.breakBefore?.targetType === 'auto' || node.breakAfter?.targetType === 'auto') autos.push(node);
       }
+      // Pagination lays the root's children directly into content areas.
+      if (c === top.rootEl && node.presence === 'hidden' && bodyEvents?.presence.get(somName(sub)) === 'hidden')
+        for (const content of node.children) content.presence = 'hidden';
     }
   }
   if (parent) for (const n of autos) addAutoBreakCopies(n, parent, layoutOf(el), out, top);
@@ -1239,32 +1300,42 @@ function isInside(el: XmlNode, outer: readonly XmlNode[]): boolean {
 /** The `template` packet's root element to the field model. `groups` is the
  *  datasets' data groups (164g.2); omitted, every repeating subform takes its
  *  `initial`, the empty-merge answer. */
-export function parseXfaTemplate(root: XmlNode, groups?: XfaDataGroups): XfaTemplate {
+export function parseXfaTemplate(root: XmlNode, groups?: XfaDataGroups, events?: XfaEventInstances): XfaTemplate {
   const rootEl = root.children.find((c) => c.name === 'subform');
   const masters = new Map<XmlNode, { index: number; area: XfaPageAreaModel }>();
-  const pageSet = rootEl ? pageSetOf(root, rootEl, masters) : undefined;
   // 164g.15: a leader's #id is looked up under the ROOT subform only -- Adobe
   // ignores a target in a template-level <proto> (t74, t75) -- and a bare name
   // searched up through every element's parent.
   const ids = new Map<string, XmlNode>();
   const parents = new Map<XmlNode, XmlNode>();
-  const index = (el: XmlNode, under: boolean): void => {
+  const budget = events?.spend ? { spend: events.spend, sizes: new Map<XmlNode, number>() } : undefined;
+  const index = (el: XmlNode, under: boolean): number => {
+    if (budget && el.children.length) budget.spend(el.children.length);
     const id = el.attrs.get('id');
     if (under && id !== undefined && !ids.has(id)) ids.set(id, el);
-    for (const c of el.children) { parents.set(c, el); index(c, under || c === rootEl); }
+    let size = 1;
+    for (const c of el.children) {
+      parents.set(c, el);
+      size += index(c, under || c === rootEl);
+    }
+    if (budget && el.name === 'subform') budget.sizes.set(el, size);
+    return size;
   };
   index(root, false);
+  const pageSet = rootEl ? pageSetOf(root, rootEl, masters) : undefined;
   const warnings: string[] = [];
   const copyFields = new Map<LayoutNode, XfaField[]>();
   const top: Top = {
     ...(rootEl ? { rootEl } : {}),
     hasCa: pageSet?.pageAreas.some((p) => p.contentAreas.length > 0) ?? false,
-    masters, ids, parents, warnings, copyFields, ...(groups ? { groups } : {}),
+    masters, ids, parents, warnings, copyFields, ...(groups ? { groups } : {}), budget,
   };
   const fields: XfaField[] = [];
   const masterPageFields: XfaField[] = [];
   walk(root, [], [], undefined, { layouts: [], inPage: false }, fields, undefined, newScope(),
-    masterPageFields, groups, top);
+    masterPageFields, groups, top, events);
+  // Later overflow and break copies belong to pagination, after this event.
+  delete top.budget;
   const body: XfaBody | undefined = top.root ? { root: top.root, ...(pageSet ? { pageSet } : {}) } : undefined;
   return { fields, ...(body ? { body } : {}), masterPageFields, copyFields, warnings };
 }

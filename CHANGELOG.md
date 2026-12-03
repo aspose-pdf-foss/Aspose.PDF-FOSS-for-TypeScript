@@ -21,6 +21,11 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ### Added
 
+- **Evaluate supported XFA events during conversion.** Pass
+  `{ evaluateEvents: true }` to recalculate totals, change field visibility,
+  and set repeated row counts. The conversion report identifies the affected
+  event when a calculation or layout change cannot be applied. (vdp9.4)
+
 - **Recover saved XFA totals during conversion.** When a field has no bound
   dataset value, conversion reads its saved scalar from the matching form
   instance. Explicit blanks and zeroes survive conversion, and the template

@@ -24,7 +24,7 @@ import { runOperation, runOperationAsync, type OperationContext, type OperationS
 import type { Document } from './document.js';
 import { isDict, name, type PdfDict, type PdfObject } from './types.js';
 import { inflateStream } from './flate.js';
-import { classify, type FieldType } from './formfield.js';
+import { classify, type Field, type FieldType } from './formfield.js';
 import {
   FF_READONLY, FF_REQUIRED, FF_MULTILINE, FF_PASSWORD,
   FF_COMBO, FF_EDIT, FF_MULTISELECT, FF_PUSHBUTTON, FF_RADIO,
@@ -41,6 +41,8 @@ import { encodePdfText } from './metadata.js';
 import { hasSignatureField } from './signature.js';
 import { UnsupportedFeatureError, rethrowLimit } from './errors.js';
 import { decodeXfaPackets } from './xfapacket.js';
+import { evaluateXfaEvents } from './xfaevents.js';
+import type { EventPhase } from './xfaexpression.js';
 import { parseXfaTemplate, savedFormValues, type XfaField, type XfaTemplate } from './xfatemplate.js';
 import { parseXfaDatasets, parseXfaDataGroups, parseXfaGlobals, bindFieldValue, type XfaValues, type XfaGlobals } from './xfadata.js';
 import { buttonBox, captionReservesSpace, editRegion, measureToPt, mediumAgrees, mediumSizePt, rectFromBox, type XfaBox } from './xfageom.js';
@@ -61,6 +63,12 @@ export interface XfaConvertOptions extends OperationControlOptions {
    *  has converted. Default `true`. Removal is one-way and discards the only
    *  description of everything refused, so a caller may decline it. */
   removeXfa?: boolean;
+  /** Evaluate supported XFA calculations and load-time layout events. Default false. */
+  evaluateEvents?: boolean;
+  /** Total work budget for event evaluation. Default and maximum 100,000. */
+  maxEventOperations?: number;
+  /** Nesting limit across expressions and field dependencies. Default and maximum 64. */
+  maxEventDepth?: number;
 }
 
 export interface XfaFieldResult {
@@ -75,7 +83,9 @@ export interface XfaFieldResult {
 export interface XfaSkipped {
   /** `chrome` (164g.4): a draw, border, fill or caption on a created page that
    *  was not painted, or was painted approximately. */
-  what: 'document' | 'packet' | 'page' | 'field' | 'chrome';
+  what: 'document' | 'packet' | 'page' | 'field' | 'chrome' | 'event';
+  /** XFA event phase for an event evaluation diagnostic. */
+  event?: EventPhase;
   /** SOM path for a field; absent for a whole-packet or whole-page refusal. */
   name?: string;
   reason: string;
@@ -208,7 +218,6 @@ export function buildXfaPlan(doc: Document, opts: XfaConvertOptions): XfaPlan {
   const entries: PlanEntry[] = [];
   const groups: GroupPlan[] = [];
   const empty: XfaPlan = { report, entries, groups };
-  void opts;
 
   // 1. Packets.
   const decoded = decodeXfaPackets(
@@ -234,22 +243,44 @@ export function buildXfaPlan(doc: Document, opts: XfaConvertOptions): XfaPlan {
   const datasetsNode = decoded.packets.get('datasets');
   // 164g.2: a repeating subform is instantiated once per same-named data group,
   // so the template is read WITH the data's groups.
-  const tpl = parseXfaTemplate(templateNode, parseXfaDataGroups(datasetsNode));
-  // 164g.15: leader and trailer targets Adobe ignores (a template-level proto).
-  report.warnings.push(...tpl.warnings);
+  const dataGroups = parseXfaDataGroups(datasetsNode);
   const values: XfaValues = datasetsNode
     ? parseXfaDatasets(datasetsNode) : new Map<string, string | string[]>();
   // yy09: the index `bind match="global"` falls back to (xfadata.ts).
   const globals: XfaGlobals = datasetsNode
     ? parseXfaGlobals(datasetsNode) : new Map<string, string | string[]>();
   const saved = savedFormValues(decoded.packets.get('form'));
-  const existing = new Set<string>();
+  const existing = new Map<string, Field>();
+  const hybridValues = new Map<string, string | string[] | boolean | undefined>();
   for (const field of doc.Form.Fields) {
-    existing.add(field.FullName);
+    existing.set(field.FullName, field);
     // Keep an existing (possibly inherited) hybrid value when only the older
     // snapshot could replace it. A bound dataset value still takes priority.
-    if (saved.has(field.FullName) && field.rawValue() != null) saved.delete(field.FullName);
+    const hasValue = (opts.evaluateEvents || saved.has(field.FullName)) && field.rawValue() != null;
+    if (hasValue) saved.delete(field.FullName);
+    if (opts.evaluateEvents) hybridValues.set(field.FullName, hasValue ? field.Value : undefined);
   }
+  const evaluated = opts.evaluateEvents ? evaluateXfaEvents(
+    templateNode, dataGroups, values, globals, saved, hybridValues, opts,
+    (name, event, reason) => report.skipped.push({ what: 'event', name, event, reason }),
+    (field, value, budget) => {
+      const target = existing.get(field.name);
+      if (!target) return;
+      const type = typeOf(field);
+      if (!type || classify(type.ft, type.ff) !== target.Type)
+        throw new UnsupportedFeatureError('The template and existing AcroForm field types differ');
+      if (target.Type === 'choice' && value !== '') {
+        const opt = doc.resolve(target.Dict.get('Opt'));
+        if (Array.isArray(opt)) budget.spend(opt.length);
+        const options = target.choiceAnswerOptions();
+        if (options && !options.includes(value))
+          throw new UnsupportedFeatureError('The existing AcroForm choice does not offer the calculated value');
+      }
+    },
+  ) : undefined;
+  const tpl = evaluated?.template ?? parseXfaTemplate(templateNode, dataGroups);
+  if (evaluated) for (const [name, value] of evaluated.computed) saved.set(name, value);
+  report.warnings.push(...tpl.warnings);
   reportGlobalShapes(tpl, report);
 
   // 3. Pagination (164g.3): pages are an OUTPUT of layout. The root subform's
@@ -722,7 +753,7 @@ function geometryFor(
 /** A PdfString carrying a PDF text string. */
 const pdfText = (s: string): PdfObject => ({ kind: 'string', bytes: encodePdfText(s) });
 
-/** The current value (dataset or saved instance) supplies /V. The template
+/** The current value (dataset, calculation, or saved instance) supplies /V. The template
  *  separately supplies the reset default, /DV. */
 function valueEntries(e: PlanEntry): Array<[string, PdfObject]> {
   const out: Array<[string, PdfObject]> = [];

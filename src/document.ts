@@ -2787,22 +2787,18 @@ export class Document {
 
   /** Convert this document's XFA form to a real `/AcroForm` field tree.
    *
-   *  Fields whose template layout chain is positioned throughout get widgets
-   *  with rects and appearance streams; every other field gets a geometry-less
-   *  field dict, which {@link Form} still finds, fills and exports. `/XFA` and
+   *  Fields placed by the layout engine get widgets with appearance streams.
+   *  A field converted without geometry remains accessible through {@link Form}. `/XFA` and
    *  the catalog's `/NeedsRendering` are removed by default once something has
    *  converted — pass `{ removeXfa: false }` to keep them.
    *
    *  The returned {@link XfaConvertReport} names what did not convert, and is
    *  the first place to look when a converted document is missing a field or
-   *  renders nothing. `report.dataOnly` says the document converted to data and
-   *  renders nothing at all, which is what a dynamic XFA form does: this makes
-   *  its fields addressable, it does not build the pages the layout engine
-   *  would have.
+   *  renders nothing. `report.pagesCreated` counts newly laid-out pages.
    *
-   *  Conversion is one-way — nothing is written back into the XFA packets — and
-   *  the dynamic layout engine is not implemented, so a field under any flow
-   *  layout gets no geometry, ever, and is reported rather than guessed at.
+   *  Pass `{ evaluateEvents: true }` to evaluate supported calculations and
+   *  load-time layout events during conversion. Rejected events are recorded
+   *  in `report.skipped` with their indexed owner and reason.
    *
    *  Throws {@link UnsupportedFeatureError} for a signed document, which adding
    *  fields would invalidate. */

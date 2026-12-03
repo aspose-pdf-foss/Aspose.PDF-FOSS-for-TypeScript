@@ -12057,6 +12057,10 @@ Source (`src/`):
   XML to preserve sibling data and the other packets in a single XDP stream.
   **xfabindings.ts** associates indexed template names with the stored data paths.
   The result follows dataset order and includes leaves without a template binding.
+- **xfaexpression.ts** parses and evaluates the bounded expression subset
+  used by **xfaevents.ts** for opt-in conversion-time XFA calculations,
+  presence assignments and instance counts. Calculations share the
+  converter's data binding and indexed field names. (vdp9.4)
 - **xfapacket.ts**, **xfatemplate.ts**, **xfadata.ts**, **xfageom.ts**, **xfaflow.ts**,
   **xfaconvert.ts** — XFA read and flatten to AcroForm (`6t2v.3`),
   `doc.ConvertXfaToAcroForm()`. Four pure modules and one that touches a
@@ -12363,9 +12367,9 @@ Source (`src/`):
   excluded all but a path conflict, and a conflict fails `applyBare` for the
   same reason. Retained as defence — the plan phase's guarantees are the only
   thing making it dead.
-  **Note on scope, each deliberate:** no dynamic layout engine, no approximate
-  geometry, no XFA scripting (`<validate nullTest>` is read as a FLAG, never
-  run), no writing XFA back, and `<signature>`/`<imageEdit>`/`<barcode>` are
+  **Conversion scope:** layout refusals are reported. Opt-in event evaluation
+  covers the subset in `xfaevents.ts`. `<validate nullTest>` sets a field flag.
+  Conversion is one-way, and `<signature>`/`<imageEdit>`/`<barcode>` are
   refused and reported rather than synthesized. That signature refusal once
   cited a rule that a signature field is not creatable; since `puep.1` one is
   (`AddSignatureField`), and converting `<signature>` is left as a decision
