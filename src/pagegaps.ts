@@ -1,9 +1,12 @@
 import type { Document } from './document.js';
 import type { Page } from './page.js';
-import { isArray, isDict, isName, isString } from './types.js';
+import { isArray, isDict, isName, isStream, isString, type PdfDict, type PdfObject } from './types.js';
+import { rethrowLimit } from './errors.js';
 import { readContentForSplice, type ContentOpSource, type ContentWrap } from './content.js';
 import { EditableContent } from './editcontent.js';
-import { contentStreamBytes, mul, visitPageBytes, type Rect } from './text.js';
+import { contentStreamBytes, mul, visitPageBytes, type GlyphEvent, type Rect } from './text.js';
+import { buildGlyphSource, gidForCode, type GlyphSource } from './raster.js';
+import { matchStd14 } from './metrics.js';
 import { visitDestinations } from './resizepages.js';
 
 export interface PageGapOptions {
@@ -45,6 +48,11 @@ const SIMPLE = new Set('q Q cm BT ET Tf Tc Tw Tz TL Ts Tr Tm Td TD T* g rg k G R
 
 function validBox(box: readonly number[]): boolean {
   return box.length === 4 && Array.from(box).every(Number.isFinite) && box[0] < box[2] && box[1] < box[3];
+}
+
+function defaultBody(crop: readonly number[]): Rect {
+  const margin = (crop[3] - crop[1]) / 10;
+  return [crop[0], crop[1] + margin, crop[2], crop[3] - margin];
 }
 
 function union(a: Rect, b: Rect): Rect {
@@ -106,11 +114,12 @@ function sourceShows(doc: Document, page: Page, sources: ContentOpSource[]): Map
 
 /** One show is translated as a unit. Reject per-glyph reversals and wide
  * gaps within a show as well as between shows on a common baseline. */
-function measure(doc: Document, page: Page, bytes: Uint8Array[], shows: Map<number, Show>[]): boolean {
+function measure(doc: Document, page: Page, bytes: Uint8Array[], shows: Map<number, Show>[], ink?: PairInk): boolean {
   let supported = true;
   visitPageBytes(doc, page, { glyph: g => {
     const show = shows[g.addr.streamIndex].get(g.addr.opIndex)!;
     show.bytes -= g.byteLen;
+    ink?.include(g);
     if (!g.text) supported = false;
     if (!g.text.trim()) return;
     const m = mul(g.tm, g.ctm), box: Rect = [...g.quad];
@@ -158,9 +167,162 @@ function hasPositionedDestination(doc: Document, page: Page): boolean {
   return found;
 }
 
+function measureRows(doc: Document, page: Page, bytes: Uint8Array[], sources: ContentOpSource[],
+  body: readonly number[], fixed: (bounds: Rect) => void, ink?: PairInk): Row[] | 'complex-content' | 'complex-layout' {
+  const crop = page.CropBox;
+  const shows = sourceShows(doc, page, sources);
+  if (!shows) return 'complex-content';
+  if (!measure(doc, page, bytes, shows, ink)) return 'complex-layout';
+
+  const rows: Row[] = [];
+  for (const local of shows) for (const show of local.values()) {
+    if (show.bytes !== 0) return 'complex-content';
+    const box = show.bounds;
+    if (!box) continue;
+    if (show.fixed || !contains(body, box) || !contains(crop, box)) {
+      fixed([...box]);
+      continue;
+    }
+    const last = rows.at(-1);
+    const height = box[3] - box[1];
+    if (last && Math.abs(last.box[1] - box[1]) <= 0.5) {
+      if (box[0] < last.box[2] - 1 || box[0] - last.box[2] > height * 2) return 'complex-layout';
+      last.box = union(last.box, box);
+      last.shows.push(show);
+    } else {
+      if (last && (box[3] > last.box[1] + 0.01 || Math.abs(box[0] - rows[0].box[0]) > height))
+        return 'complex-layout';
+      rows.push({ box: [...box], shows: [show] });
+    }
+  }
+  return rows;
+}
+
+function readPageSources(doc: Document, page: Page) {
+  const bytes = contentStreamBytes(doc, page), budget = { tokens: 0 };
+  const sources = bytes.map(data => readContentForSplice(data, doc.loadLimits, budget));
+  return { bytes, sources, tokens: budget.tokens };
+}
+
+// The content walker accepts missing and mistyped numeric operands when
+// extracting damaged text. Such estimates cannot justify deleting a page.
+const numericArity = new Map([
+  ['q', 0], ['Q', 0], ['BT', 0], ['ET', 0], ['T*', 0], ['cm', 6], ['Tm', 6],
+  ['Td', 2], ['TD', 2], ['Tc', 1], ['Tw', 1], ['Tz', 1], ['TL', 1], ['Ts', 1], ['Tr', 1],
+  ['g', 1], ['G', 1], ['rg', 3], ['RG', 3], ['k', 4], ['K', 4],
+]);
+const pairFontTypes = new Set(['Type0', 'Type1', 'MMType1', 'TrueType']);
+
+function supportedPairFont(doc: Document, font: PdfObject | undefined): boolean {
+  if (!isDict(font) || !isName(doc.resolve(font.get('BaseFont')))) return false;
+  const subtype = doc.resolve(font.get('Subtype'));
+  if (!isName(subtype) || !pairFontTypes.has(subtype.name)) return false;
+  if (subtype.name !== 'Type0') return true;
+  const descendants = doc.resolve(font.get('DescendantFonts')), encoding = doc.resolve(font.get('Encoding'));
+  if (!isArray(descendants) || descendants.length !== 1 || !(isName(encoding) || isStream(encoding))) return false;
+  const cidFont = doc.resolve(descendants[0]);
+  const cidType = isDict(cidFont) ? doc.resolve(cidFont.get('Subtype')) : undefined;
+  return isName(cidType) && (cidType.name === 'CIDFontType0' || cidType.name === 'CIDFontType2');
+}
+
+// Bézier curves lie inside the hull of their control points. In em units,
+// this bounds every painted point without depending on raster resolution.
+function glyphInk(source: GlyphSource, gid: number): Rect | null {
+  const program = source.cff ?? source.type1;
+  const em = (program ?? source.sfnt)?.unitsPerEm;
+  if (!em || em <= 0) return null;
+  const box: Rect = [Infinity, Infinity, -Infinity, -Infinity];
+  const add = (x: number, y: number) => {
+    box[0] = Math.min(box[0], x / em); box[1] = Math.min(box[1], y / em);
+    box[2] = Math.max(box[2], x / em); box[3] = Math.max(box[3], y / em);
+  };
+  if (program) {
+    for (const seg of program.glyphPath(gid)) {
+      if (seg.op === 'Z') continue;
+      add(seg.x, seg.y);
+      if (seg.op === 'C') { add(seg.x1, seg.y1); add(seg.x2, seg.y2); }
+    }
+  } else if (source.sfnt) {
+    for (const contour of source.sfnt.glyphOutline(gid)) for (const p of contour) add(p.x, p.y);
+  }
+  return validBox(box) ? box : null;
+}
+
+class PairInk {
+  bounds?: Rect;
+  unknown = false;
+  private readonly fonts = new Map<PdfDict, { source: GlyphSource; glyphs: Map<number, Rect | null> }>();
+  constructor(private readonly doc: Document) {}
+
+  include(g: GlyphEvent): void {
+    if (this.unknown) return;
+    let face = this.fonts.get(g.font.dict);
+    if (!face) {
+      const source = buildGlyphSource(this.doc, g.font.dict);
+      // Other readers can supply a different program for a missing custom
+      // face. Its substitute's outlines cannot certify a placement.
+      if (source.substituted && (source.isType0 || source.substituteFamily ||
+        !g.font.name || matchStd14(g.font.name) !== g.font.name)) { this.unknown = true; return; }
+      face = { source, glyphs: new Map() };
+      this.fonts.set(g.font.dict, face);
+    }
+    const gid = gidForCode(face.source, face.source.isType0 ? g.cid : g.code, g.text);
+    if (!gid) { this.unknown = true; return; }
+    let local = face.glyphs.get(gid);
+    if (local === undefined) {
+      local = glyphInk(face.source, gid);
+      face.glyphs.set(gid, local);
+    }
+    if (!local) { if (g.text.trim()) this.unknown = true; return; }
+    // Whitespace with an outline cannot be safely omitted from the row model.
+    if (!g.text.trim()) { this.unknown = true; return; }
+    const m = mul(g.tm, g.ctm), [x, y] = g.quad;
+    const sx = g.tfSize * g.hscale * m[0], sy = g.tfSize * m[3];
+    const box: Rect = [x + local[0] * sx, y + local[1] * sy, x + local[2] * sx, y + local[3] * sy];
+    this.bounds = this.bounds ? union(this.bounds, box) : box;
+  }
+}
+
+type PairGeometry = { body: Rect; rows: Rect[]; ink: Rect; sources: ContentOpSource[]; byteLengths: number[]; tokens: number };
+type GeometryRefusal = 'complex-content' | 'complex-layout' | 'page-chrome';
+
+/** Measure every printed row of a page before moving its entire content. */
+export function measurePairPage(doc: Document, page: Page): PairGeometry | GeometryRefusal {
+  const crop = page.CropBox, body = defaultBody(crop);
+  if (page.Rotate || !validBox(crop) || !validBox(body)) return 'complex-layout';
+  try {
+    const contents = doc.resolve(page.Dict.get('Contents'));
+    if (!isStream(contents) && !(isArray(contents) && contents.every(item => isStream(doc.resolve(item)))))
+      return 'complex-content';
+    const { bytes, sources, tokens } = readPageSources(doc, page);
+    const fonts = doc.resolve(page.Resources?.get('Font'));
+    for (const source of sources) for (const { operator, operands } of source.ops) {
+      const first = operands[0], count = numericArity.get(operator);
+      if (count !== undefined && (operands.length !== count || !operands.every(Number.isFinite))) return 'complex-content';
+      if (operator === 'Tz' && typeof first === 'number' && first <= 0) return 'complex-content';
+      if ((operator === 'BDC' || operator === 'BMC') && isName(first) && first.name === 'Artifact') return 'page-chrome';
+      if (operator === 'Tf') {
+        const font = isDict(fonts) && isName(first) ? doc.resolve(fonts.get(first.name)) : undefined;
+        const size = operands[1];
+        if (operands.length !== 2 || typeof size !== 'number' || !Number.isFinite(size) || size <= 0
+          || !supportedPairFont(doc, font)) return 'complex-content';
+      }
+    }
+    let hasFixed = false;
+    const ink = new PairInk(doc);
+    const rows = measureRows(doc, page, bytes, sources, body, () => { hasFixed = true; }, ink);
+    if (typeof rows === 'string') return rows;
+    if (!ink.bounds || ink.unknown || !rows.length && !hasFixed) return 'complex-content';
+    if (hasFixed || !contains(body, ink.bounds)) return 'page-chrome';
+    return { body, rows: rows.map(row => row.box), ink: ink.bounds, sources, byteLengths: bytes.map(b => b.length), tokens };
+  } catch (e) {
+    rethrowLimit(e);
+    return 'complex-content';
+  }
+}
+
 export function pageGaps(doc: Document, page: Page, options: PageGapOptions, apply: boolean): PageGapReport {
-  const crop = page.CropBox, margin = (crop[3] - crop[1]) / 10;
-  const body = options.body === undefined ? [crop[0], crop[1] + margin, crop[2], crop[3] - margin] : options.body;
+  const crop = page.CropBox, body = options.body === undefined ? defaultBody(crop) : options.body;
   if (options.body !== undefined && (!Array.isArray(body) || !validBox(body)))
     throw new RangeError('Page gaps: body must be a finite rectangle with positive width and height');
   const report: PageGapReport = { page: page.Number, moves: [], skipped: [] };
@@ -174,33 +336,9 @@ export function pageGaps(doc: Document, page: Page, options: PageGapOptions, app
   if (annots !== null && (!isArray(annots) || annots.length)) return skip('annotations');
   if (page.Dict.has('StructParents')) return skip('tagged-geometry');
 
-  const bytes = contentStreamBytes(doc, page), budget = { tokens: 0 };
-  const sources = bytes.map(data => readContentForSplice(data, doc.loadLimits, budget));
-  const shows = sourceShows(doc, page, sources);
-  if (!shows) return skip('complex-content');
-  if (!measure(doc, page, bytes, shows)) return skip('complex-layout');
-
-  const rows: Row[] = [];
-  for (const local of shows) for (const show of local.values()) {
-    if (show.bytes !== 0) return skip('complex-content');
-    const box = show.bounds;
-    if (!box) continue;
-    if (show.fixed || !contains(body, box) || !contains(crop, box)) {
-      report.skipped.push({ reason: 'fixed-content', bounds: [...box] });
-      continue;
-    }
-    const last = rows.at(-1);
-    const height = box[3] - box[1];
-    if (last && Math.abs(last.box[1] - box[1]) <= 0.5) {
-      if (box[0] < last.box[2] - 1 || box[0] - last.box[2] > height * 2) return skip('complex-layout');
-      last.box = union(last.box, box);
-      last.shows.push(show);
-    } else {
-      if (last && (box[3] > last.box[1] + 0.01 || Math.abs(box[0] - rows[0].box[0]) > height))
-        return skip('complex-layout');
-      rows.push({ box: [...box], shows: [show] });
-    }
-  }
+  const { bytes, sources } = readPageSources(doc, page);
+  const rows = measureRows(doc, page, bytes, sources, body, bounds => report.skipped.push({ reason: 'fixed-content', bounds }));
+  if (typeof rows === 'string') return skip(rows);
 
   const gaps = rows.slice(1).map((r, i) => Math.max(0, rows[i].box[1] - r.box[3]));
   const normal = normalSpacing(gaps);

@@ -1,6 +1,7 @@
 import { createOperationControl, type OperationControlOptions } from './checkpoint.js';
 import { runOperation, runOperationAsync, type OperationContext, type OperationSteps } from './operation.js';
 import { Lexer } from './lexer.js';
+import { pagePair, type PagePairReport } from './pagepair.js';
 import { preparePsPages, type PsPageOutput } from './pspdf.js';
 import type { PsBudget } from './psbudget.js';
 import { runPostScriptImport, type PostScriptOptions, type PostScriptResult } from './psimport.js';
@@ -5530,6 +5531,16 @@ export class Document {
    *  field's `FormattedValue` where it has one. */
   FlattenForm(opts: FieldAppearanceOptions = {}): number {
     return flattenForm(this, opts);
+  }
+
+  /** Preview folding the entire next page below the selected page's text. */
+  AnalyzePagePair(firstPage: number): PagePairReport {
+    return pagePair(this, firstPage, this.pageObjNums, false);
+  }
+
+  /** Recheck a one-based adjacent pair and remove the second page when it fits. */
+  CompactPagePair(firstPage: number): PagePairReport {
+    return pagePair(this, firstPage, this.pageObjNums, true);
   }
 
   RemovePage(target: number | Page): void {

@@ -2334,6 +2334,38 @@ page again. The top and bottom tenth of the CropBox and marked artifacts stay
 fixed. Pass `{ body: [left, bottom, right, top] }` to both calls to set different
 body margins. A page with ambiguous spacing, complex drawing operations,
 columns, annotations, or a destination tied to a vertical position is skipped.
+
+### Compact Two Adjacent Pages
+
+After merging documents, select the first page of a pair by its one-based
+number. The preview measures whether the entire next page's text fits below
+the first page's last line with six points of separation. Both pages must
+have matching unrotated page boxes and a single column of horizontal text
+inside the middle 80% of the CropBox height.
+
+```ts
+const preview = doc.AnalyzePagePair(1);
+if (preview.skipped) console.log(preview.skipped);
+else doc.CompactPagePair(1);
+```
+
+Applying measures the live pair again. On success, the second page is removed
+and later page numbers shift down by one. Text retains its fonts and reading
+order. Text notes and URI or local links can move when their hit areas fit.
+Notes or links with custom appearance streams, popups, or unsupported actions
+cause a skip. Local link, bookmark and named-destination views follow the
+moved text. A skip leaves both pages intact.
+
+| Skip reason | Meaning |
+|---|---|
+| `insufficient-space` | Only part of the second page would fit. |
+| `page-chrome` | A page has a marked artifact or text outside the body. |
+| `complex-layout` | Page geometry, text direction, or columns prevent a single vertical translation. |
+| `complex-content` | The content includes unsupported drawing, fonts, or unreadable text. |
+| `tagged-geometry` | The document or page has a structure tree or structure parent. |
+| `page-features` | Page labels, forms, print ranges, distinct print boxes, or other page features prevent safe removal. |
+| `annotations` | An annotation, its action, ownership, or hit area cannot be preserved. |
+| `destination` | A local target or view is unusable, or an opaque action may depend on page numbers. |
 The first version also skips rotated pages, pages with structure-parent
 geometry, and content with operands split across stream boundaries.
 
@@ -5162,7 +5194,7 @@ processed units that were skipped; they are not a global percentage.
 
 The public entry points are organized around `Document` and `Page` (the core object model),
 `Font`/`EmbeddedFont` (text authoring), `Annotation` and `Field` (interactive content), and
-per-capability builders such as `PageGraphics`, `Flow` and `Table` — 616 public types plus 176
+per-capability builders such as `PageGraphics`, `Flow` and `Table` — 618 public types plus 176
 functions, classes and constants, grouped below by capability. Every name `index.ts` exports appears in one
 of these tables.
 
@@ -5278,6 +5310,8 @@ for work-unit boundaries and mutation/lifetime rules.
 | `Page` | A single PDF page: a live, mutable handle over its real page dict. |
 | `PageFormat` | A page size in points (1/72"). |
 | `PageGapOptions` | Optional body rectangle in unrotated PDF coordinates for within-page gap analysis and compaction. |
+| `PagePairReport` | Original adjacent page numbers and either the proposed or applied vertical translation (`shiftY`), or a skip reason (`skipped`). |
+| `PagePairSkipReason` | Reason a pair of existing pages could not be compacted. |
 | `PageGapMove` | Original and proposed bounds, gap before the block, whitespace removed, and cumulative upward shift. |
 | `PageGapReport` | Page number, measured normal gap when available, proposed or applied moves, and reasons for skips. |
 | `PageGapSkipReason` | Reason a page or fixed content is excluded from within-page compaction. |
@@ -6195,6 +6229,8 @@ method and property grouped by the object it belongs to, each with a one-line de
 | `doc.ResizePages(pages, box)` | Fit each selected page's CropBox and content to `[left, bottom, right, top]` in unrotated page coordinates. Updates MediaBox, CropBox, annotation geometry and incoming local destinations together. Page numbers are one-based, duplicates count once, and an empty selection is valid. The batch is validated before edits. |
 | `page.AnalyzeGaps(options?)` | Preview vertical moves on a simple single-column page and inspect reasons for skips. Returns a `PageGapReport`. |
 | `page.CompactGaps(options?)` | Reanalyze the page and move eligible blocks up to the measured normal body spacing. Returns the report for the edit. |
+| `doc.AnalyzePagePair(firstPage)` | Preview folding the entire following page into this one. Returns a `PagePairReport`. |
+| `doc.CompactPagePair(firstPage)` | Recheck and apply an eligible adjacent-page merge. Both methods take a one-based page number with a following page. |
 | `page.Scale(factor)` | Uniformly scale content and every present boundary box by `factor > 0` |
 | `page.Contents` | Decoded content stream bytes |
 | `page.Annotations` | Typed `Annotation[]` handles (`.Dict` for the raw dict) |

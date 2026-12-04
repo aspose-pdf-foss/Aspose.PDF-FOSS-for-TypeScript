@@ -156,6 +156,12 @@ also append revisions to preserve the earlier signed bytes.
 
 Source (`src/`):
 
+- **pagepair.ts** — preview and apply whole-page merges for a selected adjacent
+  pair. Measure both text bodies, isolate original graphics state, and rename
+  conflicting font selections before appending the second page's streams.
+  **pagepairnavigation.ts** stages annotation ownership, geometry, and incoming
+  destination changes before removing a page.
+
 - **pagegaps.ts** — preview and close within-page whitespace on simple horizontal
   text pages. Measure a recurring gap in the live content; apply cumulative
   shifts only after checking fixed content and destinations. Bracket the

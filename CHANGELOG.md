@@ -21,6 +21,12 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ### Added
 
+- **Compact an adjacent pair of sparse text pages.** `doc.AnalyzePagePair(1)`
+  previews a merge of pages one and two, and `doc.CompactPagePair(1)` removes the second
+  page when its entire body fits. Text keeps its original fonts and order,
+  and supported notes, links and navigation targets follow it. A skip reason
+  explains why a pair stayed on two pages. (y8zk.2)
+
 - **Preview and close gaps on simple text pages.** `page.AnalyzeGaps()` reports
   where each block would move and why content was skipped. `page.CompactGaps()`
   closes oversized gaps to the page's measured body spacing while preserving

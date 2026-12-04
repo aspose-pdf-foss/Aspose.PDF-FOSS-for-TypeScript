@@ -359,7 +359,7 @@ export function registerOcProperty(doc: Document, page: Page, ocg: PdfRef): stri
 
 /** Normalize /Contents to an array of stream refs (allocating for any inline
  *  streams), keeping only entries that resolve to streams. */
-function normalizeContents(doc: Document, c: PdfObject | undefined): PdfRef[] {
+export function normalizeContents(doc: Document, c: PdfObject | undefined): PdfRef[] {
   if (c === undefined) return [];
   if (isRef(c)) {
     const value = doc.resolve(c);
