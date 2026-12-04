@@ -156,6 +156,13 @@ also append revisions to preserve the earlier signed bytes.
 
 Source (`src/`):
 
+- **stackcolumns.ts** — preview and apply whole-column translations on an
+  existing page. **columncontent.ts** captures eligible text and writes it
+  in the new reading order. **columnlayout.ts** groups runs into lines and
+  bands, measures spacing, and checks fit. **columnhighlights.ts** stages
+  highlight translations and checks incoming destinations before the content
+  stream is replaced.
+
 - **pagepair.ts** — preview and apply whole-page merges for a selected adjacent
   pair. Measure both text bodies, isolate original graphics state, and rename
   conflicting font selections before appending the second page's streams.

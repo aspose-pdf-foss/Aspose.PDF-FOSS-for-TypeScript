@@ -83,6 +83,7 @@ flowchart TD
 
 ## Key Capabilities
 
+- **Column stacking** — preview and turn two or three clean text columns into a single reading column on the same page, with highlights following the marked lines.
 - **Scan inspection** — find ink bounds, blank-page candidates and groups of pages that render identically with `doc.InspectScans()`.
 - **Scan cleanup and cell extraction** — preview crop boxes, choose which duplicate sheets to remove, trim margins, or extract a spread as two clipped pages.
 - **Document segmentation** — split at bookmark destinations, text matches or blank sheets with `doc.SplitBy(options)`. Each segment carries its source page numbers and an editable document.
@@ -2366,6 +2367,29 @@ moved text. A skip leaves both pages intact.
 | `page-features` | Page labels, forms, print ranges, distinct print boxes, or other page features prevent safe removal. |
 | `annotations` | An annotation, its action, ownership, or hit area cannot be preserved. |
 | `destination` | A local target or view is unusable, or an opaque action may depend on page numbers. |
+
+### Stack Columns on a Page
+
+`page.AnalyzeColumns()` previews a stack of two or three left-to-right columns.
+Each entry reports the line count and horizontal and vertical translations in
+PDF user units. The first column stays in place. Subsequent columns align to
+its left edge, in reading order, with their original line breaks.
+
+```ts
+const page = doc.Pages[0];
+const preview = page.AnalyzeColumns();
+if (preview.skipped) console.log(preview.skipped);
+else page.StackColumns();
+```
+
+The page body uses the full CropBox width and its middle 80% by height.
+Applying rechecks the live page. A highlight that belongs to a single column
+moves with its marked lines. The saved PDF stores the text in column order
+even when the source drew one line from each column in turn.
+
+Use this operation on pages intended to read down each column. An unruled
+text table can have the same geometry as prose columns. Repeated numeric
+values aligned with row labels are a reason to skip.
 The first version also skips rotated pages, pages with structure-parent
 geometry, and content with operands split across stream boundaries.
 
@@ -5194,7 +5218,7 @@ processed units that were skipped; they are not a global percentage.
 
 The public entry points are organized around `Document` and `Page` (the core object model),
 `Font`/`EmbeddedFont` (text authoring), `Annotation` and `Field` (interactive content), and
-per-capability builders such as `PageGraphics`, `Flow` and `Table` — 618 public types plus 176
+per-capability builders such as `PageGraphics`, `Flow` and `Table` — 620 public types plus 176
 functions, classes and constants, grouped below by capability. Every name `index.ts` exports appears in one
 of these tables.
 
@@ -5312,6 +5336,8 @@ for work-unit boundaries and mutation/lifetime rules.
 | `PageGapOptions` | Optional body rectangle in unrotated PDF coordinates for within-page gap analysis and compaction. |
 | `PagePairReport` | Original adjacent page numbers and either the proposed or applied vertical translation (`shiftY`), or a skip reason (`skipped`). |
 | `PagePairSkipReason` | Reason a pair of existing pages could not be compacted. |
+| `ColumnStackReport` | One-based page number and left-to-right `columns` with line counts and translations (`lines`, `dx`, `dy`). A skipped page has an empty column list and a `skipped` reason. |
+| `ColumnStackSkipReason` | Reason column stacking was declined, such as `ambiguous-columns`, `insufficient-space`, `annotations`, or `destination`. |
 | `PageGapMove` | Original and proposed bounds, gap before the block, whitespace removed, and cumulative upward shift. |
 | `PageGapReport` | Page number, measured normal gap when available, proposed or applied moves, and reasons for skips. |
 | `PageGapSkipReason` | Reason a page or fixed content is excluded from within-page compaction. |
@@ -6229,6 +6255,8 @@ method and property grouped by the object it belongs to, each with a one-line de
 | `doc.ResizePages(pages, box)` | Fit each selected page's CropBox and content to `[left, bottom, right, top]` in unrotated page coordinates. Updates MediaBox, CropBox, annotation geometry and incoming local destinations together. Page numbers are one-based, duplicates count once, and an empty selection is valid. The batch is validated before edits. |
 | `page.AnalyzeGaps(options?)` | Preview vertical moves on a simple single-column page and inspect reasons for skips. Returns a `PageGapReport`. |
 | `page.CompactGaps(options?)` | Reanalyze the page and move eligible blocks up to the measured normal body spacing. Returns the report for the edit. |
+| `page.AnalyzeColumns()` | Preview the reading order and placement of two or three clean columns. Returns a `ColumnStackReport`. |
+| `page.StackColumns()` | Remeasure and stack eligible columns and their supported highlights on the same page. Returns a `ColumnStackReport`. |
 | `doc.AnalyzePagePair(firstPage)` | Preview folding the entire following page into this one. Returns a `PagePairReport`. |
 | `doc.CompactPagePair(firstPage)` | Recheck and apply an eligible adjacent-page merge. Both methods take a one-based page number with a following page. |
 | `page.Scale(factor)` | Uniformly scale content and every present boundary box by `factor > 0` |
@@ -6668,6 +6696,8 @@ still carries GitHub's number.
 - Found a bug or have a feature request? [Open an issue](https://github.com/aspose-pdf-foss/Aspose.PDF-FOSS-for-TypeScript/issues) on GitHub.
 
 ## Scope and Limitations
+
+- **Column stacking** requires horizontal text, clear gutters, aligned line starts, and room for every column inside the page body. Spanning headings, unsupported drawing or tagging, and highlights that cannot be assigned to a column cause the entire edit to skip. The report explains the skip and the page retains its original layout.
 
 - Blank-page segmentation inherits the renderer's limits and resolution. Text boundaries use each page’s extracted text. Image-only lettering needs a searchable text layer to match.
 

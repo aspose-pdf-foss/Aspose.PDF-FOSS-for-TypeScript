@@ -38,6 +38,7 @@ export interface PageGapReport {
 interface Show {
   stream: number; index: number; rise: number; scaleY: number;
   bounds?: Rect; fixed: boolean; bytes: number;
+  first?: GlyphEvent; span?: Rect; ink?: Rect; text?: string[];
 }
 interface Row { box: Rect; shows: Show[] }
 
@@ -114,12 +115,20 @@ function sourceShows(doc: Document, page: Page, sources: ContentOpSource[]): Map
 
 /** One show is translated as a unit. Reject per-glyph reversals and wide
  * gaps within a show as well as between shows on a common baseline. */
-function measure(doc: Document, page: Page, bytes: Uint8Array[], shows: Map<number, Show>[], ink?: PairInk): boolean {
+function measure(doc: Document, page: Page, bytes: Uint8Array[], shows: Map<number, Show>[], ink?: PairInk,
+  captureRuns = false): boolean {
   let supported = true;
   visitPageBytes(doc, page, { glyph: g => {
     const show = shows[g.addr.streamIndex].get(g.addr.opIndex)!;
     show.bytes -= g.byteLen;
-    ink?.include(g);
+    const painted = ink?.include(g);
+    if (captureRuns) {
+      show.first ??= g;
+      (show.text ??= []).push(g.text);
+      if (painted) show.ink = show.ink ? union(show.ink, painted) : painted;
+      show.span = show.span ? union(show.span, g.quad) : [...g.quad];
+      if (!validBox(g.quad)) supported = false;
+    }
     if (!g.text) supported = false;
     if (!g.text.trim()) return;
     const m = mul(g.tm, g.ctm), box: Rect = [...g.quad];
@@ -168,12 +177,15 @@ function hasPositionedDestination(doc: Document, page: Page): boolean {
 }
 
 function measureRows(doc: Document, page: Page, bytes: Uint8Array[], sources: ContentOpSource[],
-  body: readonly number[], fixed: (bounds: Rect) => void, ink?: PairInk): Row[] | 'complex-content' | 'complex-layout' {
-  const crop = page.CropBox;
+  body: readonly number[], fixed: (bounds: Rect) => void): Row[] | 'complex-content' | 'complex-layout' {
   const shows = sourceShows(doc, page, sources);
   if (!shows) return 'complex-content';
-  if (!measure(doc, page, bytes, shows, ink)) return 'complex-layout';
+  if (!measure(doc, page, bytes, shows)) return 'complex-layout';
+  return groupRows(shows, page.CropBox, body, fixed);
+}
 
+function groupRows(shows: Map<number, Show>[], crop: readonly number[], body: readonly number[],
+  fixed: (bounds: Rect) => void): Row[] | 'complex-content' | 'complex-layout' {
   const rows: Row[] = [];
   for (const local of shows) for (const show of local.values()) {
     if (show.bytes !== 0) return 'complex-content';
@@ -212,6 +224,7 @@ const numericArity = new Map([
   ['g', 1], ['G', 1], ['rg', 3], ['RG', 3], ['k', 4], ['K', 4],
 ]);
 const pairFontTypes = new Set(['Type0', 'Type1', 'MMType1', 'TrueType']);
+const textPosition = new Set(['Td', 'TD', 'Tm', 'T*']);
 
 function supportedPairFont(doc: Document, font: PdfObject | undefined): boolean {
   if (!isDict(font) || !isName(doc.resolve(font.get('BaseFont')))) return false;
@@ -254,7 +267,12 @@ class PairInk {
   private readonly fonts = new Map<PdfDict, { source: GlyphSource; glyphs: Map<number, Rect | null> }>();
   constructor(private readonly doc: Document) {}
 
-  include(g: GlyphEvent): void {
+  within(body: Rect): Rect | 'complex-content' | 'page-chrome' {
+    if (!this.bounds || this.unknown) return 'complex-content';
+    return contains(body, this.bounds) ? this.bounds : 'page-chrome';
+  }
+
+  include(g: GlyphEvent): Rect | undefined {
     if (this.unknown) return;
     let face = this.fonts.get(g.font.dict);
     if (!face) {
@@ -280,14 +298,16 @@ class PairInk {
     const sx = g.tfSize * g.hscale * m[0], sy = g.tfSize * m[3];
     const box: Rect = [x + local[0] * sx, y + local[1] * sy, x + local[2] * sx, y + local[3] * sy];
     this.bounds = this.bounds ? union(this.bounds, box) : box;
+    return box;
   }
 }
 
 type PairGeometry = { body: Rect; rows: Rect[]; ink: Rect; sources: ContentOpSource[]; byteLengths: number[]; tokens: number };
 type GeometryRefusal = 'complex-content' | 'complex-layout' | 'page-chrome';
 
-/** Measure every printed row of a page before moving its entire content. */
-export function measurePairPage(doc: Document, page: Page): PairGeometry | GeometryRefusal {
+/** Decode and certify all shows before an edit that will relocate page content.
+ * The column editor also keeps each show's original pen and ink bounds. */
+export function readStrictTextPage(doc: Document, page: Page, captureRuns = false) {
   const crop = page.CropBox, body = defaultBody(crop);
   if (page.Rotate || !validBox(crop) || !validBox(body)) return 'complex-layout';
   try {
@@ -296,8 +316,22 @@ export function measurePairPage(doc: Document, page: Page): PairGeometry | Geome
       return 'complex-content';
     const { bytes, sources, tokens } = readPageSources(doc, page);
     const fonts = doc.resolve(page.Resources?.get('Font'));
+    let replayTokens = 0, inText = false;
     for (const source of sources) for (const { operator, operands } of source.ops) {
       const first = operands[0], count = numericArity.get(operator);
+      if (captureRuns) {
+        if (inText && (operator === 'q' || operator === 'Q' || operator === 'cm')
+          || !inText && textPosition.has(operator)) return 'complex-content';
+        if (operator === '"' && !(Number.isFinite(first) && Number.isFinite(operands[1]))) return 'complex-content';
+        if (operator === 'TJ' && isArray(first) && first.some(p => typeof p === 'number' && !Number.isFinite(p)))
+          return 'complex-content';
+        if (operator === 'BT') inText = true;
+        if (operator === 'ET') inText = false;
+        // Every supported operand is an atomic token except a flat TJ array.
+        // The extraction parser discards stray closing delimiters. Replaying a
+        // source span containing one would carry that damage into fresh bytes.
+        replayTokens += 1 + operands.length + (isArray(first) ? first.length + 1 : 0);
+      }
       if (count !== undefined && (operands.length !== count || !operands.every(Number.isFinite))) return 'complex-content';
       if (operator === 'Tz' && typeof first === 'number' && first <= 0) return 'complex-content';
       if ((operator === 'BDC' || operator === 'BMC') && isName(first) && first.name === 'Artifact') return 'page-chrome';
@@ -308,17 +342,29 @@ export function measurePairPage(doc: Document, page: Page): PairGeometry | Geome
           || !supportedPairFont(doc, font)) return 'complex-content';
       }
     }
-    let hasFixed = false;
+    const shows = sourceShows(doc, page, sources);
+    if (!shows || captureRuns && replayTokens !== tokens) return 'complex-content';
     const ink = new PairInk(doc);
-    const rows = measureRows(doc, page, bytes, sources, body, () => { hasFixed = true; }, ink);
-    if (typeof rows === 'string') return rows;
-    if (!ink.bounds || ink.unknown || !rows.length && !hasFixed) return 'complex-content';
-    if (hasFixed || !contains(body, ink.bounds)) return 'page-chrome';
-    return { body, rows: rows.map(row => row.box), ink: ink.bounds, sources, byteLengths: bytes.map(b => b.length), tokens };
+    if (!measure(doc, page, bytes, shows, ink, captureRuns)) return 'complex-layout';
+    return { body, shows, ink, sources, bytes, tokens };
   } catch (e) {
     rethrowLimit(e);
     return 'complex-content';
   }
+}
+
+/** Measure every printed row of a page before moving its entire content. */
+export function measurePairPage(doc: Document, page: Page): PairGeometry | GeometryRefusal {
+  const measured = readStrictTextPage(doc, page);
+  if (typeof measured === 'string') return measured;
+  const { shows, body, sources, bytes, tokens } = measured;
+  let hasFixed = false;
+  const rows = groupRows(shows, page.CropBox, body, () => { hasFixed = true; });
+  if (typeof rows === 'string') return rows;
+  const ink = measured.ink.within(body);
+  if (typeof ink === 'string') return ink;
+  if (hasFixed) return 'page-chrome';
+  return { body, rows: rows.map(row => row.box), ink, sources, byteLengths: bytes.map(b => b.length), tokens };
 }
 
 export function pageGaps(doc: Document, page: Page, options: PageGapOptions, apply: boolean): PageGapReport {

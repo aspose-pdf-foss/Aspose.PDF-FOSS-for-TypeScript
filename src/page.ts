@@ -7,6 +7,7 @@ import { InlineImageInfo, collectInlineImages } from './inlineimage.js';
 import { extractText, extractStructured, walkOpts, TextBlock, type ExtractOptions, type TextReadOptions } from './text.js';
 import { readParagraphs, type ParagraphReadOptions } from './paragraphread.js';
 import { pageGaps, type PageGapOptions, type PageGapReport } from './pagegaps.js';
+import { stackColumns, type ColumnStackReport } from './stackcolumns.js';
 import { editableFragments, type EditableTextFragment, type EditableParagraph } from './texttarget.js';
 import { searchText, replaceText, TextMatch, type SearchOptions } from './textedit.js';
 import { removeAllText } from './removetext.js';
@@ -579,6 +580,16 @@ export class Page {
   /** Reanalyze the live page and apply its eligible translations in one edit. */
   CompactGaps(options: PageGapOptions = {}): PageGapReport {
     return pageGaps(this.doc, this, options, true);
+  }
+
+  /** Preview stacking two or three columns of horizontal text on this page. */
+  AnalyzeColumns(): ColumnStackReport {
+    return stackColumns(this.doc, this, false);
+  }
+
+  /** Recheck this page and place each eligible column below the preceding one. */
+  StackColumns(): ColumnStackReport {
+    return stackColumns(this.doc, this, true);
   }
 
   /** Read paragraphs down each column, optionally joining continuations on this page. */

@@ -21,6 +21,12 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ### Added
 
+- **Stack two or three text columns on one page.** `page.AnalyzeColumns()`
+  previews each column's translation. `page.StackColumns()` keeps lines intact
+  and moves their highlights, so text extracts down each column in sequence
+  after reopening. Mixed layouts and stacks that exceed the page body return
+  a skip reason. (y8zk.3)
+
 - **Compact an adjacent pair of sparse text pages.** `doc.AnalyzePagePair(1)`
   previews a merge of pages one and two, and `doc.CompactPagePair(1)` removes the second
   page when its entire body fits. Text keeps its original fonts and order,
