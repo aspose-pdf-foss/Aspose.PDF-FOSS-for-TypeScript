@@ -4,7 +4,7 @@ import {
   PdfObject, PdfDict, PdfStream, isDict, isArray, isString, isStream, isName, name,
 } from './types.js';
 import { num } from './pagecontent.js';
-import { enc, escapeName, serializeString } from './serialize.js';
+import { enc, escapeName, serializeString, serializeValue } from './serialize.js';
 import { winAnsiDriver, type FontDriver } from './layout.js';
 import { encodeWinAnsi } from './encoding.js';
 import { measure, type StdFont } from './metrics.js';
@@ -50,13 +50,13 @@ function nums(doc: Document, o: PdfObject | undefined, n: number): number[] | un
 }
 
 /** Box geometry from a widget /Rect (normalized, absolute) and /MK /R rotation;
- *  undefined when /Rect is missing or has (near-)zero area. */
-export function widgetGeom(doc: Document, widget: PdfDict): WidgetGeom | undefined {
+ *  undefined when /Rect is missing, degenerate or below the requested size. */
+export function widgetGeom(doc: Document, widget: PdfDict, minSize = 1e-3): WidgetGeom | undefined {
   const r = nums(doc, widget.get('Rect'), 4);
   if (!r) return undefined;
   const w = Math.abs(r[2] - r[0]);
   const h = Math.abs(r[3] - r[1]);
-  if (w < 1e-3 || h < 1e-3) return undefined;
+  if (!(w > 0 && h > 0) || w < minSize || h < minSize) return undefined;
   let rotate: 0 | 90 | 180 | 270 = 0;
   const mk = doc.resolve(widget.get('MK'));
   if (isDict(mk)) {
@@ -213,7 +213,7 @@ export function mkOps(
 export function clipOps(g: WidgetGeom, inset: number): string {
   let x = inset, y = inset, w = g.w - 2 * inset, h = g.h - 2 * inset;
   if (w <= 0 || h <= 0) { x = 0; y = 0; w = g.w; h = g.h; }
-  return `${num(x)} ${num(y)} ${num(w)} ${num(h)} re W n\n`;
+  return `${serializeValue(x)} ${serializeValue(y)} ${serializeValue(w)} ${serializeValue(h)} re W n\n`;
 }
 
 /** The /Matrix that turns the layout box onto the widget rect. The translation
@@ -305,23 +305,32 @@ function autoSize(text: Uint8Array, std: StdFont, boxW: number, boxH: number): n
 }
 
 /** Baseline y that vertically centers a line of `size` within the box. */
-function centeredBaseline(boxH: number, size: number, inset: number): number {
+function centeredBaseline(boxH: number, size: number, inset: number, pad = PAD): number {
   const y = (boxH - size) / 2 + size * 0.2;
-  return Math.max(inset + 1, y);
+  return Math.max(inset + pad / 2, y);
+}
+
+/** A scaled-down widget and font must leave room for their glyphs. */
+function fieldPadding(g: WidgetGeom, size: number, inset: number): number {
+  const shortSide = Math.max(0, Math.min(g.w, g.h) - 2 * inset);
+  return Math.min(PAD, size / 4, shortSide / 4);
+}
+
+function fieldLineX(q: number, width: number, textWidth: number, inset: number, pad: number): number {
+  const free = width - 2 * inset - textWidth;
+  return inset + Math.max(pad, q === 1 ? free / 2 : q === 2 ? free - pad : pad);
 }
 
 function singleLineText(text: string, da: ResolvedDA, g: WidgetGeom, q: number, inset: number): string {
   const bytes = encodeWinAnsi(text);
   const size = da.size > 0 ? da.size : autoSize(bytes, da.std, g.w, g.h);
   const tw = measure(da.std, bytes, size);
-  let x = PAD + inset;
-  if (q === 1) x = inset + (g.w - 2 * inset - tw) / 2;
-  else if (q === 2) x = g.w - inset - PAD - tw;
-  if (x < inset + PAD) x = inset + PAD;
-  const y = centeredBaseline(g.h, size, inset);
+  const pad = fieldPadding(g, size, inset);
+  const x = fieldLineX(q, g.w, tw, inset, pad);
+  const y = centeredBaseline(g.h, size, inset, pad);
   const [r, gg, b] = da.color;
-  return `BT\n/Helv ${num(size)} Tf\n${num(r)} ${num(gg)} ${num(b)} rg\n` +
-    `${num(x)} ${num(y)} Td\n${serializeString(bytes)} Tj\nET`;
+  return `BT\n/Helv ${serializeValue(size)} Tf\n${num(r)} ${num(gg)} ${num(b)} rg\n` +
+    `${serializeValue(x)} ${serializeValue(y)} Td\n${serializeString(bytes)} Tj\nET`;
 }
 
 /** Greedy word-wrap: split `words` into lines no wider than `maxW` at `size`. */
@@ -373,21 +382,45 @@ export function wrapTextBody(
   return s + 'ET';
 }
 
-function multilineText(text: string, da: ResolvedDA, g: WidgetGeom, inset: number): string {
-  const words = text.split(/\s+/).filter((w) => w.length > 0);
-  const maxW = g.w - 2 * (PAD + inset);
+/** Field values carry literal spaces and hard line breaks. Only the separator
+ * at a soft wrap is discarded. The field driver uses additive Standard-14 metrics. */
+function wrappedFieldLines(paragraphs: string[][], driver: FontDriver, size: number, maxW: number): string[] {
+  const lines: string[] = [];
+  for (const pieces of paragraphs) {
+    let line = '', width = 0;
+    for (const piece of pieces) {
+      const advance = driver.measure(piece, size);
+      if (line && width + advance > maxW) {
+        lines.push(line);
+        line = piece.trimStart();
+        width = driver.measure(line, size);
+      } else {
+        line += piece;
+        width += advance;
+      }
+    }
+    lines.push(line);
+  }
+  return lines;
+}
+
+function multilineText(text: string, da: ResolvedDA, g: WidgetGeom, q: number, inset: number): string {
+  const paragraphs = text.split(/\r\n|[\r\n]/).map(p => p.match(/\s*\S+|\s+$/g) ?? []);
+  const driver = winAnsiDriver(da.std);
   let size = da.size > 0 ? da.size : 12;
   for (;;) {
+    const pad = fieldPadding(g, size, inset);
     const leading = size * 1.15;
-    const lines = wrapLines(words, winAnsiDriver(da.std), size, maxW);
+    const lines = wrappedFieldLines(paragraphs, driver, size, g.w - 2 * (pad + inset));
     if (lines.length * leading <= g.h - 2 * inset || size <= 4) {
       const [r, gg, b] = da.color;
-      const top = g.h - inset - PAD - size * 0.8;
-      let s = `BT\n/Helv ${num(size)} Tf\n${num(leading)} TL\n` +
-        `${num(r)} ${num(gg)} ${num(b)} rg\n${num(PAD + inset)} ${num(top)} Td\n`;
+      const top = g.h - inset - pad - size * 0.8;
+      let s = `BT\n/Helv ${serializeValue(size)} Tf\n${num(r)} ${num(gg)} ${num(b)} rg\n`;
+      let prevX = 0;
       lines.forEach((ln, i) => {
-        if (i > 0) s += 'T*\n';
-        s += `${serializeString(encodeWinAnsi(ln))} Tj\n`;
+        const x = fieldLineX(q, g.w, driver.measure(ln, size), inset, pad);
+        s += `${serializeValue(x - prevX)} ${serializeValue(i === 0 ? top : -leading)} Td\n${serializeString(driver.encode(ln))} Tj\n`;
+        prevX = x;
       });
       return s + 'ET';
     }
@@ -649,7 +682,8 @@ export function generateFieldAppearance(
   const widgets = widgetsOf(doc, fieldDict);
   for (let wi = 0; wi < widgets.length; wi++) {
     const widget = widgets[wi];
-    const g = widgetGeom(doc, widget);
+    // Fit-to-width worksheet text can still be visible at high magnification.
+    const g = widgetGeom(doc, widget, type === 'text' ? 0 : undefined);
     if (!g) continue;
     const mk = mkOps(doc, widget, g);
     let body: string | undefined;
@@ -664,7 +698,7 @@ export function generateFieldAppearance(
         if ((ff & FF_COMB) && maxLen > 0 && !(ff & FF_MULTILINE))
           body = combText(shown, da, g, maxLen, mk.inset);
         else if (ff & FF_MULTILINE)
-          body = multilineText(shown, da, g, mk.inset);
+          body = multilineText(shown, da, g, q, mk.inset);
         else
           body = singleLineText(shown, da, g, q, mk.inset);
         break;
@@ -694,7 +728,11 @@ export function generateFieldAppearance(
         body = undefined; // pushbutton / signature / unknown — never display a value
     }
     if (body === undefined) continue;
-    installAP(doc, widget, buildAppearanceXObject(doc, g, da.std, 'Helv', mk.ops + clipOps(g, mk.inset) + body, faces));
+    const clipped = clipOps(g, mk.inset) + body;
+    // Viewers replace the /Tx marked content when editing a text field.
+    // The background and border belong to the widget across edits.
+    const content = type === 'text' ? `/Tx BMC\nq\n${clipped}\nQ\nEMC` : clipped;
+    installAP(doc, widget, buildAppearanceXObject(doc, g, da.std, 'Helv', mk.ops + content, faces));
   }
 }
 

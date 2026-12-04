@@ -1,6 +1,6 @@
 import { PdfParseError } from './errors.js';
 import type { LoadLimits } from './loadlimits.js';
-import { createTable, type CellBuilder } from './tableauthor.js';
+import { createTable, type CellBuilder, type CellTextOptions } from './tableauthor.js';
 import { buildSpanGrid } from './tablespan.js';
 import { coverageOf } from './textcoverage.js';
 import { address } from './xlsxpackage.js';
@@ -46,6 +46,19 @@ function usedGrid(sheet: Worksheet) {
 
 export interface PictureRect { x: number; y: number; w: number; h: number; bytes: Uint8Array }
 
+export interface WorksheetField {
+  /** Original A1 address. The indices and spans below count only visible tracks. */
+  address: string;
+  row: number;
+  column: number;
+  rowSpan: number;
+  colSpan: number;
+  value: string;
+  readOnly: boolean;
+  wrapText?: boolean;
+  style: CellTextOptions;
+}
+
 function pictureRect(pic: SheetPicture, x: number[], y: number[], colIndex: number[], rowIndex: number[]): PictureRect {
   const left = x[colIndex[pic.from.column]] + pic.from.dx;
   const top = y[rowIndex[pic.from.row]] + pic.from.dy;
@@ -56,7 +69,7 @@ function pictureRect(pic: SheetPicture, x: number[], y: number[], colIndex: numb
 
 /** Build the authored table and resolve drawing anchors against its measured
  * tracks. Charge the used rectangle BEFORE any range expands into slots. */
-export function layoutSheet(book: Workbook, sheet: Worksheet, limits: LoadLimits, budget: { slots: number }) {
+export function layoutSheet(book: Workbook, sheet: Worksheet, limits: LoadLimits, budget: { slots: number }, interactiveForms = false) {
   const { rows, cols } = usedGrid(sheet);
   budget.slots += Math.max(rows * cols, rows, cols);
   limits.enforce('maxContainerItems', budget.slots, 'XLSX layout grid');
@@ -82,6 +95,7 @@ export function layoutSheet(book: Workbook, sheet: Worksheet, limits: LoadLimits
   }
   const covered = new Uint8Array(sheet.merges.length ? n * tracks.visible.length : 0);
   const spans = new Map<number, { colSpan: number; rowSpan: number }>();
+  const hiddenMergeAnchors = new Set<number>();
   for (const merge of sheet.merges) {
     const c0 = columns.index[merge.column], r0 = tracks.index[merge.row];
     const c1 = columns.index[merge.column + merge.columnSpan], r1 = tracks.index[merge.row + merge.rowSpan];
@@ -91,10 +105,16 @@ export function layoutSheet(book: Workbook, sheet: Worksheet, limits: LoadLimits
       if (covered[key]) throw new PdfParseError(`XLSX: overlapping merges in ${sheet.name}`);
       covered[key] = 1;
     }
-    spans.set(r0 * n + c0, { rowSpan: r1 - r0, colSpan: c1 - c0 });
+    const key = r0 * n + c0;
+    spans.set(key, { rowSpan: r1 - r0, colSpan: c1 - c0 });
+    // A covered cell may occupy the projected top-left slot when the true
+    // anchor is hidden. It must not acquire a field at that location.
+    if (interactiveForms && (columns.index[merge.column + 1] === c0 || tracks.index[merge.row + 1] === r0))
+      hiddenMergeAnchors.add(key);
   }
   const table = createTable({ font: 'Helvetica', fontSize: 10, padding: 0, valign: 'bottom' });
   const wrappedCells = new Set<CellBuilder>();
+  const fields: WorksheetField[] = [];
   const rowHeights = tracks.visible;
   for (let r = 0; r < rowHeights.length; r++) {
     const row = table.addRow();
@@ -120,6 +140,15 @@ export function layoutSheet(book: Workbook, sheet: Worksheet, limits: LoadLimits
         : coverageOf(text, style?.text.font ?? 'Helvetica', false) ? 'undrawable-text' : undefined;
       if (cell && reason) book.issues.push({ sheet: sheet.name, address: address(cell.row, cell.column), reason });
       const authored = row.addCell(text, { align: typeof value === 'number' ? 'right' : 'left', ...style?.text, ...span });
+      if (interactiveForms && cell && !hiddenMergeAnchors.has(key)) {
+        const readOnly = cell.formula !== undefined;
+        if (typeof value === 'number' || (readOnly && (value !== null || cell.uncached))) {
+          fields.push({ address: address(cell.row, cell.column), row: r, column: c,
+            rowSpan: authored.rowSpan, colSpan: authored.colSpan, value: text, readOnly,
+            wrapText: style?.wrapText, style: authored.options });
+          authored.text = '';
+        }
+      }
       if (style?.wrapText) wrappedCells.add(authored);
     }
   }
@@ -132,5 +161,5 @@ export function layoutSheet(book: Workbook, sheet: Worksheet, limits: LoadLimits
     if (rect.w > 0 && rect.h > 0) pictures.push(rect);
     else book.issues.push({ sheet: sheet.name, reason: 'empty-picture-rectangle' });
   }
-  return { table, widths, x, y, grid, rowHeights, pictures, wrappedCells };
+  return { table, widths, x, y, grid, rowHeights, pictures, wrappedCells, fields };
 }

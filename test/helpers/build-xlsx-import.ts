@@ -24,7 +24,7 @@ function inline(ref: string, value: string): string {
 
 /** Sheet file order differs from display order. The sales picture starts at
  * B4 plus (7, 5) pt and measures 16 by 9 pt, in DrawingML's 12,700 EMUs/pt. */
-export function buildXlsxImport(extraFinalRows = '', finalColumns = ''): Uint8Array {
+export function buildXlsxImport(extraFinalRows = '', finalColumns = '', wrapStyledCells = false): Uint8Array {
   const styles = `<styleSheet xmlns="${main}">
     <fonts count="2"><font><sz val="11"/><name val="Arial"/></font>
       <font><b/><sz val="13"/><color rgb="FFFF0000"/><name val="Arial"/></font></fonts>
@@ -34,7 +34,8 @@ export function buildXlsxImport(extraFinalRows = '', finalColumns = ''): Uint8Ar
     <borders count="1"><border/></borders>
     <cellStyleXfs count="1"><xf numFmtId="0" fontId="0" fillId="0" borderId="0"/></cellStyleXfs>
     <cellXfs count="2"><xf numFmtId="0" fontId="0" fillId="0" borderId="0" xfId="0"/>
-      <xf numFmtId="0" fontId="1" fillId="2" borderId="0" xfId="0" applyFont="1" applyFill="1"/></cellXfs>
+      <xf numFmtId="0" fontId="1" fillId="2" borderId="0" xfId="0" applyFont="1" applyFill="1">
+        ${wrapStyledCells ? '<alignment wrapText="1"/>' : ''}</xf></cellXfs>
   </styleSheet>`;
   const salesXml = `<worksheet xmlns="${main}" xmlns:r="${rel}">
     <cols><col min="1" max="1" width="10" customWidth="1"/><col min="2" max="2" width="18" customWidth="1"/></cols>

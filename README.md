@@ -310,6 +310,7 @@ const fixed = doc.ToDocx({ mode: 'textbox' });  // .docx keeping each page's own
 ```
 
 - **Saving** — `Save()` returns a `Uint8Array`; `WriteTo(fileName)` writes to disk. Reopened signed and AppendOnly files preserve earlier revisions by default. A full rewrite keeps only objects reachable from `/Root` and `/Info`, renumbers them, and preserves the document `/ID`. Pass `{ compressed: true }` to emit a cross-reference stream plus compressed object streams (smaller output for multi-object documents); the default stays a classic xref table for maximum compatibility. Pass `{ incremental: true }` to **append a revision instead of rewriting**: the bytes the document was opened from are preserved verbatim, only the objects that changed are written, and nothing is renumbered — so a signature over an earlier revision stays valid. It requires a document opened from bytes, is not combinable with `compressed`, `encrypt`, `linearized` or `streamFilter`, and refuses recovery-opened documents. It preserves encryption on supported encrypted documents using the credentials retained from opening. It also refuses a document signed in the *same session*: `fillSignature` patches bytes rather than the model, so the live `/Sig` is already behind the signed bytes and an appended revision would overwrite the signature with an empty one. Save the signed bytes, reopen them, then edit — that path keeps the earlier signature valid over its own `/ByteRange`, which is what the feature exists for.
+- **Balanced page trees** — Use `doc.Save({ balancePageTree: true })` on a large authored or merged PDF to group pages under intermediate nodes. Readers can use subtree counts to skip groups when locating a page. Page order, effective page attributes and links are preserved. Balancing applies to that standalone save. Incremental revisions and sealed signatures require their existing layout.
 - **Linearization (Fast Web View)** — `doc.Save({ linearized: true })` emits a linearized PDF (ISO 32000-1 Annex F): a parameter dictionary first, the first page's objects and a primary hint stream near the front, and two chained cross-reference sections, so a viewer can render page 1 before the whole file downloads. `doc.IsLinearized` reports whether an opened file is linearized, and `verifyLinearization(bytes)` re-checks output offsets and hint tables. Classic-xref, plaintext output only.
 - **Encrypted output** — `Save({ encrypt })` writes a PDF protected with the standard security handler: AES-256 (default), AES-128, or RC4. Set user/owner passwords, restrict permissions with named flags, and toggle metadata encryption. Works with classic and compressed output.
 - **Public-key encryption (PubSec)** — certificate-based `Save`/`Open` (`/Adobe.PubSec`) with RC4, AES-128, and AES-256, alongside the password-based standard handler. Encrypt to one or more recipient certificates (PEM or DER). RSA recipients use PKCS#1 v1.5 or opt-in RSAES-OAEP key transport. EC recipients use ECDH-ES key agreement. Give recipients distinct permissions or a shared set. Open with a private key and certificate, a PKCS#12 bundle, or a certificate and synchronous RSA key transport provider. Recovered permissions are surfaced via `doc.Permissions`.
@@ -4859,7 +4860,7 @@ writeFileSync('budget.pdf', doc.Save());
 console.log(pages.length, skipped);
 ```
 
-`AddXlsx` appends static pages for visible worksheets in workbook order. Each sheet
+`AddXlsx` appends visible worksheets in workbook order. Pages are static by default. Each sheet
 starts a new page. Wide sheets scale to fit, and tall sheets break between rows,
 keeping vertical merges together. A visible empty worksheet produces one blank page.
 The default page size is A4 with a 36-point margin.
@@ -4872,6 +4873,19 @@ and date formats. Other number formats display the underlying value. Embedded PN
 and JPEG pictures use their worksheet anchors. Review `skipped` for items such as a
 missing formula result, text outside the font's coverage, or an unsupported drawing.
 Pass `limits` to bound workbook input and layout for a particular import.
+
+Use `doc.AddXlsx(bytes, { interactiveForms: true })` to make numeric inputs
+editable. Formula cells become read-only text fields showing the workbook's
+cached results. Fields start with the worksheet's display text, including
+supported number formats such as percentages. These values are visible when
+scripting is disabled. A formula without a cached result starts blank and
+appears in `skipped`. Editing an input
+leaves the cached totals as imported. Labels and other non-formula cells with
+text or Boolean values stay on the page as static content.
+
+Names use the zero-based workbook sheet index and the original cell address.
+For example, `doc.Form.Get('S0_B2')` retrieves cell B2 on the first sheet.
+The importer adds suffixes such as `_2` when a field name already exists.
 
 ### Export PDF Tables to Excel
 
@@ -5207,6 +5221,13 @@ verbatim output. Phases include `prepare`, `fonts`, `plan`, `remap`, `filter`,
 key setup, or linearization emission pass is atomic. Cancellation returns no
 bytes; font/barcode preparation already completed remains in the live model,
 and Save can be retried. Existing signing/incremental restrictions still apply.
+
+`balancePageTree: true` also reports `balanceObjects`, `balanceWalk` and
+`balanceBranches` as it prepares the output tree. Balancing expects an indirect
+page tree with unambiguous parents. It reports an error for shared or cyclic
+nodes, or when replacing an intermediate node would discard extension data.
+The [page-tree measurements](docs/superpowers/notes/2026-12-04-balanced-page-tree-verification.md)
+compare output size and random page access at four branching factors.
 
 Source conversion has the same controls and `Async` forms on Document/Page/Flow
 `AddHtml`, `AddMarkdown`, and `AddDocx`, plus `Document.AddImagePages` and
@@ -5903,7 +5924,7 @@ for work-unit boundaries and mutation/lifetime rules.
 | `DocxExtras` | Parts and relationships a caller adds beside the minimal set — styles, numbering, images. |
 | `DocxOptions` | Options for ToDocx and ToDocx. |
 | `XlsxExportOptions` | Table or page mode, selection, stitching, cell type inference, table presentation and stacking, image budgets, omission reporting and operation controls. |
-| `XlsxImportOptions` | Output page format, uniform margin in points, and optional load limits. |
+| `XlsxImportOptions` | Output page format, margin in points, load limits, and `interactiveForms` for editable numeric inputs and read-only formula fields. |
 | `XlsxImportResult` | Appended pages and import diagnostics in `skipped`. |
 | `XlsxImportIssue` | Worksheet name, optional cell address, and reason for an import diagnostic. |
 | `XlsxSkipped` | Workbook omission kind, sheet name and original one-based location when available. |
@@ -6243,7 +6264,7 @@ method and property grouped by the object it belongs to, each with a one-line de
 | `doc.SyncMetadata(direction)` | Make `/Info` and XMP agree on the eight shared fields (`'infoToXmp'` / `'xmpToInfo'`), converting dates; returns `MetadataSyncReport` |
 | `doc.Version` / `doc.ID` | Inspect the effective PDF version and optional trailer identifiers |
 | `doc.ConvertToPdf20()` | Prepare a standalone PDF 2.0 save and return `Pdf20MigrationReport` |
-| `doc.Save(opts?)` | Serialize to bytes. Options include `compressed` for xref and object streams, `streamFilter` to re-filter data streams, and `incremental` to append a revision. |
+| `doc.Save(opts?)` | Serialize to bytes. Use `balancePageTree` to group pages in a standalone file, `compressed` for xref and object streams, `streamFilter` to re-filter data streams, or `incremental` to append a revision. |
 | `doc.WriteTo(fileName, opts?)` | Save with the same options, flush a temporary file in the destination directory, then atomically rename it into place. A failed write, flush, or rename preserves the original PDF. Symbolic links are followed, and other hard links retain the old bytes. Replacement requires a writable target and directory. It preserves POSIX read, write and execute bits. Ownership and ACLs follow the filesystem’s rules for newly created files. |
 | `doc.Revisions` / `doc.hasIncrementalUpdates` | The revisions this file carries, oldest first — each with its xref offset and the file's byte length as of that revision, so `bytes.subarray(0, rev.length)` is that revision's document. Empty when the chain could not be read |
 | `doc.Save({ encrypt })` / `WriteTo(name, { encrypt })` | Write a standard-security-handler encrypted PDF (AES-256/128, RC4) |
@@ -6390,7 +6411,7 @@ method and property grouped by the object it belongs to, each with a one-line de
 | `page.RemoveArtifacts(filter)` | Delete every artifact a predicate or `{ type, subtype }` selects — the span, its contents, and any resource only it used; a filter is required. Returns how many were selected |
 | `page.GetTables(options?)` | Reconstruct tables as `Table[]` (`rowCount`, `colCount`, `rows` → `TableCell[]` with `row`/`col`/`rowSpan`/`colSpan`/`quad`/`text`/`tables`), each with `toHtml()` / `toMarkdown()`. Tagged PDFs are read from the `/Table` structure tree automatically (adding `isHeader`/`scope`/`id`/`headers` per cell, section per row, table `summary`, and `tables` for nested tables inside a cell, with `toHtml()` emitting `<thead>`/`<tbody>`/`<th scope>`/`<caption>` and nested `<table>`s); untagged pages fall back to geometry. `options.region` limits extraction, `options.structure = 'off'` forces geometry-only, `options.includeHidden` detects from content a hidden optional-content layer covers; `[]` if none. Rotated/skewed tables (ruled and borderless) are detected too: the geometry runs in the table's upright frame and `Table.angle` (radians, 0 for axis-aligned) records the rotation |
 | `doc.ToXlsx(options?)` | Export selected logical tables or full-page worksheets as XLSX bytes. |
-| `doc.AddXlsx(bytes, options?)` | Append visible worksheets as static PDF pages and return `XlsxImportResult`. |
+| `doc.AddXlsx(bytes, options?)` | Append visible worksheets as PDF pages and return `XlsxImportResult`. Set `interactiveForms: true` to add fields. |
 | `doc.GetTables(options?)` | Extract tables from every page and stitch cross-page continuations into single `Table[]` (`pageSpans` records the contributing page rectangles); `{ stitch: false }` returns the flat per-page list. Same `options` as `page.GetTables` |
 | `page.Search(find, options?)` | Find a string or regular expression and return its text, per-line quads, and glyph hits. With `{ actualText: true }`, a match on any part of a replacement returns every glyph it covers. See `SearchOptions` for region, case, word, and visibility options. |
 | `page.SearchAnnotations(find, options?)` | Find a string/`RegExp` in the text the page's annotations **draw** (`/AP` appearance streams) → `AnnotationMatch[]` (`annot`, `text`, per-line `quads`), in `/Annots` order. Same `options.region`. Only annotations a static render would draw are searched (not Hidden, NoView or `/Popup`); a match carries no glyph `hits` |

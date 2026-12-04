@@ -197,7 +197,13 @@ describe('content clip rect', () => {
     const borderIdx = t.indexOf('re S'); // /MK border stroke
     const clipIdx = t.indexOf('re W n');
     expect(borderIdx).toBeGreaterThanOrEqual(0);
-    expect(clipIdx).toBeGreaterThan(borderIdx); // clip applied after the border is drawn
+    // A viewer replaces the /Tx marked content when editing. The cached
+    // glyphs and their clip must be replaceable together, the border retained.
+    const tx = t.indexOf('/Tx BMC'), end = t.indexOf('EMC', tx);
+    expect(tx).toBeGreaterThan(borderIdx);
+    expect(clipIdx).toBeGreaterThan(tx);
+    expect(t.indexOf('(Bob) Tj')).toBeGreaterThan(clipIdx);
+    expect(end).toBeGreaterThan(t.indexOf('(Bob) Tj'));
   });
 
   it('clips list-box content too', () => {

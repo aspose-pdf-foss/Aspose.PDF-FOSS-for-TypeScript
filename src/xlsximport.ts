@@ -7,14 +7,19 @@ import { buildImageXObject, drawBuiltImage, type BuiltImage } from './imageembed
 import { clipPageContent, transformContent } from './pagecontent.js';
 import { serializeValue } from './serialize.js';
 import { paintRowSlice } from './tablerender.js';
+import { ensureAcroForm, writeTerminalField } from './formcreate.js';
+import { FF_MULTILINE } from './fieldflags.js';
+import { encodePdfText } from './metadata.js';
 import { readXlsx, type XlsxImportIssue } from './xlsxread.js';
-import { layoutSheet, type PictureRect } from './xlsxlayout.js';
+import { layoutSheet, type PictureRect, type WorksheetField } from './xlsxlayout.js';
 
 export interface XlsxImportOptions {
   /** Size of the appended pages. Default A4. */
   format?: PageFormat;
   /** Uniform page margin in PDF points. Default 36. */
   margin?: number;
+  /** Create editable text fields for numeric constants and read-only fields for formula results. Default false. */
+  interactiveForms?: boolean;
   /** Input and layout limits. Defaults to the destination document's limits. */
   limits?: LoadLimits;
 }
@@ -29,6 +34,20 @@ interface Band {
   /** Top-down worksheet coordinates covered by this page. */
   top: number; end: number;
   pictures: PictureRect[];
+}
+
+function drawField(doc: Document, page: Page, name: string, field: WorksheetField,
+  rect: [number, number, number, number], scale: number): void {
+  const { font, fontSize, color, align } = field.style;
+  const quadding = align === 'center' ? 1 : align === 'right' ? 2 : 0;
+  writeTerminalField(doc, page, ensureAcroForm(doc), {
+    name, page: page.Number, rect, readOnly: field.readOnly,
+    font: typeof font === 'string' ? font : 'Helvetica',
+    fontSize: (fontSize ?? 10) * scale, textColor: color,
+  }, {
+    ft: 'Tx', ff: field.wrapText ? FF_MULTILINE : 0,
+    entries: [['V', { kind: 'string', bytes: encodePdfText(field.value) }], ['Q', quadding]],
+  });
 }
 
 /** Split at row boundaries that do not cut a vertical merge. The same scale
@@ -104,7 +123,7 @@ export function drawWorkbook(draft: Document, bytes: Uint8Array, options: XlsxIm
   const cache = new Map<Uint8Array, BuiltImage>();
   const unreadable = new Map<Uint8Array, string>();
   const layoutBudget = { slots: 0 };
-  for (const src of book.sheets) {
+  for (const [sheetIndex, src] of book.sheets.entries()) {
     if (src.hidden) continue;
     // Validate each unique image before its anchor contributes to page geometry.
     const pictures = src.pictures.filter(({ bytes }) => {
@@ -124,9 +143,10 @@ export function drawWorkbook(draft: Document, bytes: Uint8Array, options: XlsxIm
       book.issues.push({ sheet: src.name, reason });
       return false;
     });
-    const sheet = layoutSheet(book, { ...src, pictures }, limits, layoutBudget);
+    const sheet = layoutSheet(book, { ...src, pictures }, limits, layoutBudget, options.interactiveForms === true);
     const { bands, scale } = paginate(sheet, width, height, limits);
     limits.enforce('maxContainerItems', draft.Pages.length + bands.length, 'XLSX workbook pages');
+    let fieldIndex = 0;
     for (const band of bands) {
       const { page } = draft.AddPage(format);
       const rows = Array.from({ length: band.last - band.first }, (_, i) => band.first + i);
@@ -135,10 +155,22 @@ export function drawWorkbook(draft: Document, bytes: Uint8Array, options: XlsxIm
       for (const p of band.pictures) {
         drawBuiltImage(draft, page, cache.get(p.bytes)!, [p.x, band.top - p.y - p.h, p.w, p.h]);
       }
+      const top = format.height - margin;
+      const clipBottom = top - (band.end - band.top) * scale;
       if (rows.length || band.pictures.length) {
-        transformContent(draft, page, [scale, 0, 0, scale, margin, format.height - margin], serializeValue);
-        clipPageContent(draft, page, [margin, format.height - margin - (band.end - band.top) * scale,
-          format.width - margin, format.height - margin]);
+        transformContent(draft, page, [scale, 0, 0, scale, margin, top], serializeValue);
+        clipPageContent(draft, page, [margin, clipBottom, format.width - margin, top]);
+      }
+      // Layout emits fields in visible row order. A band boundary never cuts a merge.
+      while (fieldIndex < sheet.fields.length && sheet.fields[fieldIndex].row < band.last) {
+        const field = sheet.fields[fieldIndex++];
+        const { row, column, rowSpan, colSpan } = field;
+        drawField(draft, page, `S${sheetIndex}_${field.address}`, field, [
+          margin + sheet.x[column] * scale,
+          Math.max(margin, clipBottom, top - (sheet.y[row + rowSpan] - band.top) * scale),
+          Math.min(format.width - margin, margin + sheet.x[column + colSpan] * scale),
+          top - (sheet.y[row] - band.top) * scale,
+        ], scale);
       }
     }
   }

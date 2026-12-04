@@ -2,7 +2,7 @@ import type { OperationControlOptions } from './checkpoint.js';
 import { runOperation, runOperationAsync, type OperationContext, type OperationSteps } from './operation.js';
 import { deflateSync } from 'node:zlib';
 import { PdfObject, PdfDict, PdfRef, PdfStream, isRef, isDict, isArray, isStream, isString, isName, name, ref } from './types.js';
-import { enc, serializeObject, serializeValue, serializeDict } from './serialize.js';
+import { enc, remapReference, serializeObject, serializeValue, serializeDict } from './serialize.js';
 import { PdfParseError, UnsupportedFeatureError } from './errors.js';
 import { buildEncryptor, Encryptor, EncryptOptions, PubSecEncryptOptions } from './encrypt.js';
 import { buildPubSecEncryptor } from './pubsec.js';
@@ -14,10 +14,14 @@ import {
 import { serializeLinearizedSteps } from './linearize.js';
 import { applyStreamFilterSteps, StreamFilterName } from './streamfilter.js';
 import { registerStreamCopy } from './decodebudget.js';
+import { balancePageTreeSteps } from './balancedpagetree.js';
 
 export const DEFAULT_PDF_VERSION = '1.7';
 
 export interface SerializeOptions extends OperationControlOptions {
+  /** Rebuild the page tree with a bounded number of children per node on a
+   *  standalone save. Omit to keep the current layout. */
+  balancePageTree?: boolean;
   /** Emit a cross-reference stream + compressed object streams (ObjStm) instead
    *  of a classic xref table. Smaller for multi-object docs. Default: false. */
   compressed?: boolean;
@@ -39,7 +43,7 @@ export interface SerializeOptions extends OperationControlOptions {
    *  or the AcroForm AppendOnly flag is returned byte-for-byte. An appended
    *  revision writes only changed objects and preserves the original prefix.
    *  Object numbers are retained. Requires a document opened from bytes; throws if combined
-   *  with `compressed`, `encrypt`, `linearized` or `streamFilter`.
+   *  with `compressed`, `encrypt`, `linearized`, `streamFilter` or `balancePageTree`.
    *  When omitted, reopened signed or AppendOnly inputs use incremental output.
    *  Applied redaction and sanitization require a full rewrite. Explicit false
    *  requests a standalone rewrite of a reopened input and can invalidate signatures. */
@@ -70,7 +74,7 @@ export function refCounts(objects: Iterable<[PdfRef, PdfObject]>, trailer: PdfDi
 
 /** Deep-copy `o`, rewriting every ref's object number through `map` (gen reset to 0). */
 function remap(o: PdfObject, map: Map<number, number>): PdfObject {
-  if (isRef(o)) return ref(map.get(o.num) ?? o.num, 0);
+  if (isRef(o)) return remapReference(o, map);
   if (isArray(o)) return o.map((v) => remap(v, map));
   if (isDict(o)) {
     const d: PdfDict = new Map();
@@ -171,6 +175,7 @@ export function* serializeDocumentSteps(
 ): OperationSteps<Uint8Array> {
   if (options.streamFilter && options.linearized)
     throw new UnsupportedFeatureError('streamFilter is not supported with linearized output');
+  if (options.balancePageTree) objects = yield* balancePageTreeSteps(objects, trailer, context);
   if (options.linearized) {
     if (options.compressed) throw new UnsupportedFeatureError('compressed linearization is not supported');
     if (options.encrypt) throw new UnsupportedFeatureError('encrypted linearization is not supported');

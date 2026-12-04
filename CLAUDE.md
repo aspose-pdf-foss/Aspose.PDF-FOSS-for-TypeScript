@@ -433,6 +433,7 @@ Source (`src/`):
   asynchronous Node file helpers. Default replacement follows symbolic links
   and renames a flushed sibling. Node helpers with `overwrite: false` publish
   with a hard link at the requested name so competing writers receive `EEXIST`.
+- **balancedpagetree.ts** — rebuild the standalone writer’s page tree in an output-only object map when `balancePageTree` is requested. Preserve leaf identities, logical order and effective inheritable attributes. Subtree counts describe descendant pages.
 - **page.ts**, **pagetree.ts** — `Page` wrapper plus page-tree flattening and
   attribute inheritance.
   **Invariant (`1lr9`):** `buildPages` walks the tree as a DAG. A node reached
@@ -11187,9 +11188,12 @@ Source (`src/`):
   and JPEG pictures at absolute, one-cell and two-cell anchors.
 - **xlsxlayout.ts** maps the bounded visible worksheet grid to a table with fixed
   row heights, projecting spans and picture anchors onto the same row and column edges.
-- **xlsximport.ts** implements the static page layout for `Document.AddXlsx`
+- **xlsximport.ts** implements the page layout for `Document.AddXlsx`
   (`zn6r.2`). It scales a sheet uniformly, paginates at safe row breaks, and
   paints the table and clipped pictures into a private document before appending.
+  With `interactiveForms` it places value-bearing widgets in the same page coordinates.
+  The ordinary form-copy path reconnects page and field references and resolves
+  naming collisions when that draft is appended to the destination.
 - **xlsxpackage.ts** writes ordered worksheets for the tables-first exporter
   (`cfgh.1`). It passes workbook and worksheet parts to `buildOoxmlPackage`.
   Cell types come from the input values, so identifiers and formula-like text

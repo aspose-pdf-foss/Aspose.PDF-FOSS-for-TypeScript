@@ -5,7 +5,7 @@ import {
 } from './types.js';
 import { UnsupportedFeatureError, PdfParseError, rethrowLimit } from './errors.js';
 import { INHERITABLE_PAGE_KEYS } from './extractor.js';
-import { enc, serializeObject, serializeValue } from './serialize.js';
+import { enc, remapReference, serializeObject, serializeValue } from './serialize.js';
 import type { Plan } from './serializer.js';
 
 /** MSB-first bit writer for the linearization hint tables (ISO 32000-1 Annex F.3).
@@ -76,6 +76,8 @@ function* materializePageAttributes(
   const replacements = new Map<number, PdfDict>();
   const pages = isDict(catalog) ? catalog.get('Pages') : undefined;
   if (!isRef(pages)) return replacements;
+  // PDF treats a null dictionary entry (including a missing target) as absent.
+  const isAbsent = (value: PdfObject | undefined) => (isRef(value) ? objects.get(value.num) : value) == null;
 
   const pending = [{ num: pages.num, inherited: new Map<string, PdfObject>() }];
   const seen = new Set<number>();
@@ -95,7 +97,7 @@ function* materializePageAttributes(
       for (const key of INHERITABLE_PAGE_KEYS) {
         const value = node.get(key);
         if (value === undefined) continue;
-        attributes.set(key, value);
+        if (!isAbsent(value)) attributes.set(key, value);
         (replacement ??= new Map(node)).delete(key);
       }
       // The linearized layout walks direct /Kids arrays. Inline the array in
@@ -107,7 +109,7 @@ function* materializePageAttributes(
       }
     } else {
       for (const [key, value] of inherited) {
-        if (!node.has(key)) (replacement ??= new Map(node)).set(key, value);
+        if (isAbsent(node.get(key))) (replacement ??= new Map(node)).set(key, value);
       }
     }
     if (replacement) replacements.set(num, replacement);
@@ -163,7 +165,7 @@ export function* planLocalSteps(
 
 /** Deep-copy `o`, rewriting every ref's object number through `map` (gen reset to 0). */
 function remap(o: PdfObject, map: Map<number, number>): PdfObject {
-  if (isRef(o)) return ref(map.get(o.num) ?? o.num, 0);
+  if (isRef(o)) return remapReference(o, map);
   if (isArray(o)) return o.map((v) => remap(v, map));
   if (isDict(o)) {
     const d: PdfDict = new Map();

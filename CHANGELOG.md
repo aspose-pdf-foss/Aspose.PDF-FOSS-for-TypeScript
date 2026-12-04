@@ -21,6 +21,17 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ### Added
 
+- **Import worksheets as interactive PDF forms.** `AddXlsx(bytes, { interactiveForms: true })`
+  places editable numeric inputs and read-only formula results on their worksheet
+  pages. Saved appearances show the initial values with scripting disabled.
+  Field names use the sheet index and cell address and remain unique across
+  repeated imports. (bd9s.1)
+
+- **Save large PDFs with a balanced page tree.** Pass `balancePageTree: true`
+  to `Save`, `SaveAsync` or `WriteTo` to group pages by subtree. Readers can
+  use page counts to skip groups during lookup. The option preserves page order,
+  inherited attributes and destinations in the standalone output. (y8zk.5)
+
 - **Cut selected pages into unequal horizontal bands.** `doc.PreviewPageSlices(cuts)`
   reports each band before `doc.SlicePages(cuts)` creates a new document.
   Distances are measured down from the displayed top edge of the CropBox,
@@ -958,6 +969,17 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   pixels and content streams are not bounded yet. (ibzo.2)
 
 ### Fixed
+
+- Text fields on scaled-down pages keep their values visible. Multiline field
+  appearances preserve explicit line breaks, repeated spaces and per-line
+  alignment when the field is saved or edited. (`bd9s.1`)
+- Appending pages checks the combined page-tree limit before copying fields
+  into the destination form. (`bd9s.1`)
+
+- **Preserve missing references during a full rewrite.** Renumbering could
+  bind a missing reference to an unrelated output object. Linearized saves
+  also retain inherited boxes, rotation and resources when a lower page-tree
+  node supplies a null value. (y8zk.5)
 
 - **Generate distinct file identifiers for independent PDF/X jobs.**
   When an input lacks a trailer ID, `ConvertToPdfX` now generates a random

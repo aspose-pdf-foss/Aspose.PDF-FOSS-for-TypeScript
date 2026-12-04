@@ -1,6 +1,7 @@
 import type { Document } from './document.js';
 import { PdfDict, PdfObject, isDict, isName, name } from './types.js';
 import { num } from './pagecontent.js';
+import { serializeValue } from './serialize.js';
 import { checkNums } from './annotation.js';
 import type { StdFont } from './metrics.js';
 
@@ -62,7 +63,9 @@ export function ensureDRFont(doc: Document, acro: PdfDict, std: StdFont): string
  *  to write and one to read back. */
 export function fieldDA(key: string, size: number, color: [number, number, number]): string {
   const [r, g, b] = color;
-  return `/${key} ${num(size)} Tf ${num(r)} ${num(g)} ${num(b)} rg`;
+  // Zero requests viewer auto-sizing, so a scaled positive font size must
+  // survive serialization even below the usual content-stream rounding.
+  return `/${key} ${serializeValue(size)} Tf ${num(r)} ${num(g)} ${num(b)} rg`;
 }
 
 /** How a widget's border is drawn (/BS /S). */

@@ -16,6 +16,8 @@ export interface WorkbookCell {
   column: number;
   value: string | number | boolean | null;
   formula?: string;
+  /** The formula has no saved result. A malformed cache also yields null. */
+  uncached?: true;
   style?: number;
 }
 
@@ -86,7 +88,10 @@ function readValue(node: NsElement, cell: WorkbookCell, strings: readonly string
   const f = nsChild(node, MAIN, 'f');
   if (f) {
     cell.formula = f.text;
-    if (v === undefined || (type !== 'str' && !v.trim())) return 'uncached-formula';
+    if (v === undefined || (type !== 'str' && !v.trim())) {
+      cell.uncached = true;
+      return 'uncached-formula';
+    }
   }
   switch (type) {
     case 'inlineStr': {

@@ -29,7 +29,7 @@ import {
 } from './fieldflags.js';
 import {
   ensureDRFont, fieldDA, pdfLatin, checkColor, checkWidgetStyle, checkFieldStyle,
-  applyWidgetStyle, type FieldStyle, type WidgetStyle,
+  applyWidgetStyle, type FieldStyle, type NormalizedStyle, type WidgetStyle,
 } from './fieldstyle.js';
 import { normalizeOptions, optArray, type ChoiceOption } from './choiceopt.js';
 import { encodeSeedValue, type SeedValue } from './sigseed.js';
@@ -321,12 +321,8 @@ export function attachWidget(
 export function createField(doc: Document, init: FieldInit, spec: FieldSpec): CreatedField {
   // 1. Validate every argument against the document, mutating nothing.
   const page = pageOf(doc, init.page);
-  const rect = checkNums('rect', init.rect, 4) as [number, number, number, number];
+  checkNums('rect', init.rect, 4);
   const style = checkFieldStyle(init);
-  const std: StdFont = init.font ?? 'Helvetica';
-  const size = init.fontSize ?? 0;
-  const color = (checkColor('textColor', init.textColor ?? [0, 0, 0]) ?? [0, 0, 0]) as
-    [number, number, number];
   nameParts(init.name);
   // Encoded here rather than after allocation: encodeAction is where a bad
   // action is rejected, and the whole point of this ordering is that a rejected
@@ -342,28 +338,38 @@ export function createField(doc: Document, init: FieldInit, spec: FieldSpec): Cr
   resolvePath(doc, acro, init.name, false);
 
   // 4. Mutate.
-  const key = ensureDRFont(doc, acro, std);
-  if (!acro.has('DA')) acro.set('DA', pdfLatin(fieldDA(key, 0, [0, 0, 0])));
   const path = resolvePath(doc, acro, init.name, true);
+  return writeTerminalField(doc, page, acro, init, spec, path, style, aa);
+}
 
+/** Attach a validated terminal field to a resolved path. With no path, the caller
+ * owns a unique root name (worksheet addresses in a fresh import draft). */
+export function writeTerminalField(
+  doc: Document, page: Page, acro: PdfDict, init: FieldInit, spec: FieldSpec,
+  path?: FieldPath, style?: NormalizedStyle, aa?: PdfDict,
+): CreatedField {
+  const key = ensureDRFont(doc, acro, init.font ?? 'Helvetica');
+  if (!acro.has('DA')) acro.set('DA', pdfLatin(fieldDA(key, 0, [0, 0, 0])));
+  const partial = path?.partial ?? init.name;
   let ff = spec.ff ?? 0;
   if (init.readOnly) ff |= FF_READONLY;
   if (init.required) ff |= FF_REQUIRED;
 
-  const dict = buildWidgetDict(doc, page, rect);
+  const dict = buildWidgetDict(doc, page, init.rect);
   dict.set('FT', name(spec.ft));
-  dict.set('T', pdfText(path.partial));
+  dict.set('T', pdfText(partial));
   if (ff !== 0) dict.set('Ff', ff);
-  dict.set('DA', pdfLatin(fieldDA(key, size, color)));
-  if (path.parent) dict.set('Parent', path.parent);
+  dict.set('DA', pdfLatin(fieldDA(key, init.fontSize ?? 0, init.textColor ?? [0, 0, 0])));
+  if (path?.parent) dict.set('Parent', path.parent);
   for (const [k, v] of spec.entries ?? []) dict.set(k, v);
   if (aa) dict.set('AA', aa);
   // After the type's own entries, so a style overwrites any /MK default they
   // set, and before the appearance is built, so mkOps sees it.
-  applyWidgetStyle(doc, dict, style);
+  if (style) applyWidgetStyle(doc, dict, style);
 
   const fieldRef = doc.allocObject(dict);
-  path.container.push(fieldRef);
+  if (path) path.container.push(fieldRef);
+  else appendField(doc, acro, fieldRef);
   attachWidget(doc, page, fieldRef);
 
   const type = classify(spec.ft, ff);
@@ -374,7 +380,7 @@ export function createField(doc: Document, init: FieldInit, spec: FieldSpec): Cr
   else generateFieldAppearance(doc, acro, dict, type, ff, dict.get('V') ?? null);
   doc.markModified();
 
-  return { acro, dict, type, ff, partial: path.partial, fullName: init.name };
+  return { acro, dict, type, ff, partial, fullName: init.name };
 }
 
 /** @internal One terminal field with a widget per piece (164g.13): an XFA

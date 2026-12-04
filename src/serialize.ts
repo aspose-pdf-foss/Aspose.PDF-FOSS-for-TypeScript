@@ -1,7 +1,14 @@
-import { PdfObject, PdfDict, PdfArray, PdfRef, PdfStream, isRef, isName, isDict, isArray, isStream } from './types.js';
+import { PdfObject, PdfDict, PdfArray, PdfRef, PdfStream, isRef, isName, isDict, isArray, isStream, ref } from './types.js';
 import type { LoadLimits } from './loadlimits.js';
 
 export const enc = (s: string): Uint8Array => new TextEncoder().encode(s);
+
+/** Unresolved indirect references represent PDF null. Keeping the old number
+ *  could bind it to a different object after a full writer renumbers the file. */
+export function remapReference(reference: PdfRef, numbers: Map<number, number>): PdfRef | null {
+  const num = numbers.get(reference.num);
+  return num === undefined ? null : ref(num);
+}
 
 export function serializeObject(o: PdfObject): Uint8Array {
   if (isStream(o)) return serializeStream(o);

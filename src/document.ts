@@ -2855,6 +2855,8 @@ export class Document {
     if (this.pendingSignedBytes) {
       if (options.encrypt !== undefined)
         throw new UnsupportedFeatureError('cannot change encryption on sealed signed bytes');
+      if (options.balancePageTree)
+        throw new UnsupportedFeatureError('cannot apply balancePageTree to sealed signed bytes');
       const signed = this.pendingSignedBytes;
       yield context.progress('prepare', 1, 1);
       return signed;
@@ -2904,7 +2906,7 @@ export class Document {
       throw new UnsupportedFeatureError(
         'cannot save incrementally: this document was opened by recovery, so the '
         + 'cross-reference an update would chain /Prev onto could not be read. Use { incremental: false } for a full rewrite.');
-    for (const k of ['encrypt', 'compressed', 'linearized', 'streamFilter'] as const)
+    for (const k of ['encrypt', 'compressed', 'linearized', 'streamFilter', 'balancePageTree'] as const)
       if (options[k] || (k === 'encrypt' && options.encrypt === false && this.preservedEncryptor))
         throw new UnsupportedFeatureError(`cannot save incrementally with \`${k}\`. Use { incremental: false } for a full rewrite, which can invalidate existing signatures.`);
     return this.originalBytes;
@@ -4681,7 +4683,7 @@ export class Document {
     return new Flow(this, options);
   }
 
-  /** Append visible XLSX worksheets as static PDF pages in workbook order. */
+  /** Append visible XLSX worksheets in workbook order, with optional interactive fields. */
   AddXlsx(bytes: Uint8Array, options: XlsxImportOptions = {}): XlsxImportResult {
     const draft = Document.New();
     draft.loadLimits = options.limits ?? this.loadLimits;
@@ -5044,6 +5046,10 @@ export class Document {
       throw new RangeError(`InsertPages: position ${at} out of range 1..${n + 1}`);
     const count = other.Pages.length;
     if (!count) return [];
+    // syncPages walks the flat root and every leaf. Check its budget before
+    // importPages installs the copied pages and registers their form fields.
+    this.loadLimits.enforce('maxObjects', 1 + n + count, 'page tree');
+    this.loadLimits.enforce('maxNestingDepth', 1, 'page tree');
     const existing = parsePageLabels(this, true), incoming = parsePageLabels(other, true);
     const labels = existing.length || incoming.length ? copiedPageLabels(n + count, i => {
       if (i < at - 1) return [existing, i];
