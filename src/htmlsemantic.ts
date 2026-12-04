@@ -1,7 +1,7 @@
 import { runOperation, type OperationContext, type OperationSteps } from './operation.js';
 import type { Document } from './document.js';
 import { escapeHtml } from './html.js';
-import { imageHref } from './imagehref.js';
+import { imageHref, type AssetWriter } from './imagehref.js';
 import type { DocFigure, DocListItem, DocNode, DocText } from './docmodel.js';
 import { styledChildren } from './docmodel.js';
 import type { PdfStream } from './types.js';
@@ -11,7 +11,7 @@ import type { PdfStream } from './types.js';
  *  The seam EPUB needs: an EPUB carries its images as package parts, so its
  *  manifest must name a file that exists rather than a data: URI inlined into
  *  the markup. Same shape as docxflow.ts's DocxImageSink, for the same reason. */
-export interface HtmlImageSink { href(stream: PdfStream): string | undefined }
+export interface HtmlImageSink { href(stream: PdfStream): string | undefined; write?: AssetWriter }
 
 /** Standard structure type → HTML tag. Types absent here fall back to <div>. */
 const TAG_FOR: Record<string, string> = {
@@ -22,6 +22,11 @@ const TAG_FOR: Record<string, string> = {
 
 function figureHtml(doc: Document, fig: DocFigure, images?: HtmlImageSink): string {
   const alt = escapeHtml(fig.alt);
+  if (fig.crop) {
+    const { png, width, height } = fig.crop;
+    const href = images?.write ? images.write(png, 'png') : `data:image/png;base64,${Buffer.from(png).toString('base64')}`;
+    return `<img src="${href}" alt="${alt}" style="width:${width}pt;height:${height}pt"/>`;
+  }
   const hrefs: string[] = [];
   for (const s of fig.images) {
     const href = images ? images.href(s) : imageHref(doc, s, [0, 0, 0]);
@@ -73,7 +78,8 @@ function emphasizeHtml(inner: string, node: DocText): string {
 
 function nodeHtml(doc: Document, node: DocNode, images?: HtmlImageSink): string {
   if (node.kind === 'text') return emphasizeHtml(escapeHtml(node.text), node);
-  if (node.kind === 'table') return node.table.toHtml();
+  if (node.kind === 'table') return node.table.htmlWithAssets(node.cellFigures && (cell =>
+    node.cellFigures!.get(cell)?.map(fig => figureHtml(doc, fig, images)).join('') ?? ''));
   if (node.kind === 'figure') return figureHtml(doc, node, images);
   if (node.kind === 'code') return `<pre><code>${escapeHtml(node.text)}</code></pre>`;
   if (node.kind === 'listItem') return listItemHtml(doc, node, images);

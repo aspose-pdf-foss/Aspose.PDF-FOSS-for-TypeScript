@@ -22,6 +22,7 @@ import {
   paragraph, heading, list, image,
   type FlowAtomic, type FlowListItem, type FlowListNode,
 } from './flow.js';
+import { imageGeometry } from './imagegeometry.js';
 import { imageSize } from './imageembed.js';
 import { codeBlock, quote, rule } from './flowblock.js';
 import type { Undrawable } from './textcoverage.js';
@@ -149,10 +150,22 @@ function undrawableSink(c: Ctx): (u: Undrawable) => void {
  *  converted here is an image's own pixel count, which `docxflow.ts` already
  *  reads the same way. Two rules that share a constant are not one rule.
  *
- *  A BLOCK figure is deliberately different and unchanged: `ImageElement`
+ *  Without an explicit physical size, a BLOCK figure is different: `ImageElement`
  *  defaults its width to the whole region, which is what a lone Markdown image
  *  has always drawn at. */
 const PT_PER_PIXEL = 0.75;
+
+/** Markdown image syntax has no dimensions. PNG pHYs can nevertheless carry
+ * an explicit physical size, including for a plot cropped from a PDF. */
+function pngPointSize(data: Uint8Array): { width: number; height: number } | undefined {
+  if (data.length < 33) return undefined;
+  const header = new DataView(data.buffer, data.byteOffset, data.byteLength);
+  if (header.getUint32(0) !== 0x89504e47 || header.getUint32(4) !== 0x0d0a1a0a
+    || header.getUint32(12) !== 0x49484452) return undefined;
+  const { dpiX, dpiY } = imageGeometry(data, 'png');
+  if (dpiX && dpiY) return { width: header.getUint32(16) * 72 / dpiX, height: header.getUint32(20) * 72 / dpiY };
+  return undefined;
+}
 
 /** How an inline image becomes a box on the line.
  *
@@ -167,11 +180,7 @@ function atomicResolver(c: Ctx): AtomicResolver {
     if (data === undefined) return undefined;
     const nat = imageSize(data);
     if (nat === undefined || !(nat.width > 0) || !(nat.height > 0)) return undefined;
-    return {
-      data,
-      width: nat.width * PT_PER_PIXEL,
-      height: nat.height * PT_PER_PIXEL,
-    };
+    return { data, ...(pngPointSize(data) ?? { width: nat.width * PT_PER_PIXEL, height: nat.height * PT_PER_PIXEL }) };
   };
 }
 
@@ -210,6 +219,7 @@ function imageElement(n: MdImage, c: Ctx, extraBefore: number): FlowElement[] | 
   const alt = plainText(n.children);
   try {
     return image(data, {
+      ...pngPointSize(data),
       align: c.st.image.align,
       alt: alt === '' ? undefined : alt,
       spaceBefore: c.st.image.spaceBefore + extraBefore,

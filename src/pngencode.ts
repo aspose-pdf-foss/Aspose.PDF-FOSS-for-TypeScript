@@ -34,7 +34,8 @@ function chunk(type: string, data: Uint8Array): Uint8Array {
 }
 
 /** Encode row-major 8-bit samples into a complete PNG file. */
-export function encodePng(width: number, height: number, samples: Uint8Array, kind: PngKind): Uint8Array {
+export function encodePng(width: number, height: number, samples: Uint8Array, kind: PngKind,
+  sizePt?: { width: number; height: number }): Uint8Array {
   const ch = CHANNELS[kind];
   // A bilevel row is already packed to a byte boundary by the caller, so the
   // stride follows the BIT depth rather than the channel count.
@@ -55,7 +56,14 @@ export function encodePng(width: number, height: number, samples: Uint8Array, ki
   // ihdr[10..12] = 0: deflate, no filter, no interlace
 
   const sig = Uint8Array.from([0x89, 0x50, 0x4e, 0x47, 0x0d, 0x0a, 0x1a, 0x0a]);
-  const parts = [sig, chunk('IHDR', ihdr), chunk('IDAT', idat), chunk('IEND', new Uint8Array(0))];
+  const parts = [sig, chunk('IHDR', ihdr)];
+  if (sizePt) {
+    const ppm = (pixels: number, points: number) => Math.round(pixels * 72 / (points * 0.0254));
+    const x = ppm(width, sizePt.width), y = ppm(height, sizePt.height);
+    if (x > 0 && x <= 0x7fffffff && y > 0 && y <= 0x7fffffff)
+      parts.push(chunk('pHYs', Uint8Array.from([...u32(x), ...u32(y), 1])));
+  }
+  parts.push(chunk('IDAT', idat), chunk('IEND', new Uint8Array(0)));
   const total = parts.reduce((n, p) => n + p.length, 0);
   const out = new Uint8Array(total);
   let off = 0;

@@ -2,7 +2,7 @@ import type { OperationControlOptions } from './checkpoint.js';
 import { runOperation, runOperationAsync, type OperationContext, type OperationSteps } from './operation.js';
 import type { Document } from './document.js';
 import type { Page } from './page.js';
-import { buildDocModelSteps } from './docmodel.js';
+import { reflowModelSteps } from './docmodel.js';
 import { encodeImage, imageExtension, imageKey } from './imagehref.js';
 import { ImageInfo } from './image.js';
 import type { PdfStream } from './types.js';
@@ -144,7 +144,7 @@ export function* renderFlowSteps(doc: Document, pages: Page[], context: Operatio
   let xml = '';
   let nums: DocxNumbering[] = [];
   try {
-    const nodes = yield* buildDocModelSteps(doc, pages, context);
+    const nodes = yield* reflowModelSteps(doc, pages, context);
     ({ xml, nums } = yield* docxBodySteps(nodes, images, links, context));
   } catch (caught) { rethrowLimit(caught);
     // Degrade: emit whatever was produced. Matches mdexport.ts's render and

@@ -1,7 +1,7 @@
 import { runOperation, type OperationContext, type OperationSteps } from './operation.js';
 import { escapeXml } from './xml.js';
 import { rgbHex, type Rgb } from './colorspace.js';
-import type { DocListItem, DocNode } from './docmodel.js';
+import type { DocFigure, DocListItem, DocNode } from './docmodel.js';
 import type { PdfStream } from './types.js';
 import { EMU_PER_PT, STYLE, type DocxNumbering } from './docxstyles.js';
 import { docxTable } from './docxtable.js';
@@ -12,7 +12,7 @@ export interface DocxImage { rid: string; pxWidth: number; pxHeight: number }
 
 /** Registers an image with the package. Returns undefined when it cannot be
  *  encoded, which is the mapper's cue to fall back to the alt text. */
-export interface DocxImageSink { add(stream: PdfStream): DocxImage | undefined }
+export interface DocxImageSink { add(stream: PdfStream): DocxImage | undefined; addBytes?(bytes: Uint8Array, mediaType: string): DocxImage }
 
 /** Registers an external hyperlink target, returning its relationship id. */
 export interface DocxLinkSink { add(href: string): string }
@@ -125,6 +125,10 @@ interface Ctx {
 
 /** Every text run under a node, flattened — the inline projection. */
 function inlineRuns(node: DocNode, fmt: RunFmt, ctx: Ctx): string {
+  if (node.kind === 'figure' && node.crop) {
+    const drawing = cropDrawing(node, ctx);
+    return drawing ? `<w:r>${drawing}</w:r>` : '';
+  }
   if (node.kind === 'text') {
     return runXml(node.text, {
       ...fmt,
@@ -146,6 +150,13 @@ function inlineRuns(node: DocNode, fmt: RunFmt, ctx: Ctx): string {
     return inner;
   }
   return '';   // a table or figure nested inside an inline run has no inline form
+}
+
+function cropDrawing(node: DocFigure, ctx: Ctx): string {
+  if (!node.crop || !ctx.images.addBytes) return '';
+  const { png, width, height } = node.crop;
+  const image = ctx.images.addBytes(png, 'image/png');
+  return drawingXml(image.rid, width, height, node.alt, ++ctx.drawingId);
 }
 
 const DRAWING_NS = 'http://schemas.openxmlformats.org/drawingml/2006';
@@ -232,6 +243,7 @@ function nodeBlocks(node: DocNode, ctx: Ctx, out: string[], props: ParaProps = {
   }
   if (node.kind === 'figure') {
     const drawings: string[] = [];
+    if (node.crop) drawings.push(cropDrawing(node, ctx));
     node.images.forEach((s, i) => {
       const img = ctx.images.add(s);
       if (!img) return;
@@ -257,7 +269,11 @@ function nodeBlocks(node: DocNode, ctx: Ctx, out: string[], props: ParaProps = {
     // The paragraph builder is handed over rather than imported: docxtable.ts
     // must not import this module back, and a second emitter there would lose
     // the xml:space attribute and the control-character strip.
-    const xml = docxTable(node.table, { paragraph: (t) => paragraphXml(runXml(t)) });
+    const xml = docxTable(node.table, {
+      paragraph: (t) => paragraphXml(runXml(t)),
+      assets: node.cellFigures && (cell => node.cellFigures!.get(cell)?.map(fig =>
+        paragraphXml(inlineRuns(fig, {}, ctx))).join('') ?? ''),
+    });
     if (xml) {
       out.push(xml);
       // An empty paragraph after EVERY table: two w:tbl elements with nothing

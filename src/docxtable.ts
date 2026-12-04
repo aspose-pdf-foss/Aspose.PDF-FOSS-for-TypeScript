@@ -31,7 +31,7 @@ function tcBordersXml(borders: CellBorders): string {
  *  this module, so importing back would close a cycle — and a second paragraph
  *  emitter is how a cell comes to lose the `xml:space` attribute or the
  *  control-character strip that the rest of the document has. */
-export interface DocxTableCtx { paragraph(text: string): string }
+export interface DocxTableCtx { paragraph(text: string): string; assets?(cell: TableCell): string }
 
 /** Column widths in points, from every cell's left edge plus the table's right
  *  edge.
@@ -74,7 +74,7 @@ function cellXml(c: TableCell, widthTwips: number, ctx: DocxTableCtx): string {
   // A nested table nests directly, unlike GFM. WordprocessingML requires a
   // paragraph AFTER a nested table, or the cell has no closing paragraph mark.
   const nested = (c.tables ?? []).map((t) => docxTable(t, ctx)).join('');
-  const body = ctx.paragraph(c.text) + nested + (nested ? ctx.paragraph('') : '');
+  const body = ctx.paragraph(c.text) + (ctx.assets?.(c) ?? '') + nested + (nested ? ctx.paragraph('') : '');
   return `<w:tc><w:tcPr>${props}</w:tcPr>${body}</w:tc>`;
 }
 

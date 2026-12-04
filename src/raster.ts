@@ -2172,18 +2172,19 @@ export function renderPageRgb(
  *  rendered ONCE, on the first call, and every region is cropped from that
  *  canvas (`u0ec`). `GenerateAltText` asks for one crop per image-less
  *  figure, and a page holding several used to be rendered once per figure. */
-export function pageRegionRenderer(doc: Document, page: Page, scale: number): (region: Rect) => Uint8Array | undefined {
+export function pageRegionRenderer(doc: Document, page: Page, scale: number): (region: Rect, sizePt?: { width: number; height: number }) => Uint8Array | undefined {
   let canvas: ReturnType<typeof renderCanvas> | undefined;
   let rgb: Uint8Array | undefined;
   const device = mul(baseMatrix(page, 'crop').matrix, [scale, 0, 0, scale, 0, 0]);
-  return (region) => {
+  return (region, sizePt) => {
     canvas ??= renderCanvas(doc, page, { scale }, { skipGlyphs: false });
-    return cropToPng(canvas, () => (rgb ??= canvas!.toRgb()), device, region);
+    return cropToPng(canvas, () => (rgb ??= canvas!.toRgb()), device, region, sizePt);
   };
 }
 
 function cropToPng(
   canvas: { w: number; h: number }, rgbOf: () => Uint8Array, device: Matrix, region: Rect,
+  sizePt?: { width: number; height: number },
 ): Uint8Array | undefined {
   const pts = [
     apply(device, region[0], region[1]), apply(device, region[2], region[1]),
@@ -2198,7 +2199,7 @@ function cropToPng(
   const w = x1 - x0, h = y1 - y0;
   const out = new Uint8Array(w * h * 3);
   for (let y = 0; y < h; y++) out.set(rgb.subarray(((y0 + y) * canvas.w + x0) * 3, ((y0 + y) * canvas.w + x1) * 3), y * w * 3);
-  return encodePng(w, h, out, 'rgb');
+  return encodePng(w, h, out, 'rgb', sizePt);
 }
 
 /** Rasterize one Form XObject to straight-alpha sRGB RGBA, top-down, mapping

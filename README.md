@@ -4872,6 +4872,14 @@ const fixed = doc.ToDocx({ mode: 'textbox' });  // .docx keeping each page's own
 // fs.writeFileSync('fixed.docx', fixed);
 ```
 
+Semantic HTML, Markdown and flow DOCX export detected vector plots as cropped
+PNG images in page display orientation. Labels inside a crop remain visible in
+the image. Captions and body text outside the crop remain editable. Tagged
+figures use their authored bounds when available. On untagged pages, the
+exporters infer plots from groups of painted paths. The PNG records the
+physical size of the crop. Markdown readers choose their own display size;
+`AddMarkdown` uses the dimensions of PNGs that declare a physical resolution.
+
 To distribute selected pages, write each bundle file under its returned relative
 path. Page numbers are one-based. Omit `pages` or pass an empty array for all
 pages. Repeated numbers appear once, at their first requested position.

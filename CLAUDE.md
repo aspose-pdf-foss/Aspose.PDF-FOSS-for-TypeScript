@@ -156,6 +156,10 @@ also append revisions to preserve the earlier signed bytes.
 
 Source (`src/`):
 
+- **figurecrops.ts** — render recognized vector plots for semantic HTML, Markdown
+  and flow DOCX. Crops use the page display transform. Only a successfully
+  rendered crop owns its label glyphs in the editable output.
+
 - **figureregions.ts** — internal page-space bounds for cropped vector figures.
   Tagged bounds take precedence. Untagged inference bounds decoded path input
   and subpath comparisons, discarding the page's candidates on exhaustion.

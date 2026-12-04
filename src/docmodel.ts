@@ -19,6 +19,7 @@ import { dominantFragmentSize, headingRanksSteps } from './textrank.js';
 import { StructElement, StructTreeRoot, structOnPage, type StructNode, type StructTextNode } from './struct.js';
 import { tableFromStruct } from './tablestruct.js';
 import { FigureContent, type PlacedImage } from './figurecontent.js';
+import { insideFigure, figureCropSteps, type FigureCrop, type FigureCrops } from './figurecrops.js';
 import { baseMatrix } from './pagerender.js';
 import { bounds, boxCorners, glyphBounds, rot } from './tableorient.js';
 import { centroid, contains } from './tablegrid.js';
@@ -117,7 +118,7 @@ function docText(
   };
 }
 /** The Table model object, not markup: each serializer calls its own emitter. */
-export interface DocTable { kind: 'table'; table: Table }
+export interface DocTable { kind: 'table'; table: Table; cellFigures?: Map<TableCell, DocFigure[]> }
 /** Image streams, not data: URIs, so a file-writing serializer needs no re-derivation.
  *
  *  `tagged` records provenance because the two paths legitimately differ when an
@@ -137,6 +138,7 @@ export interface DocFigure {
    *  96 DPI arrives at 25 inches. */
   sizes?: { width: number; height: number }[];
   tagged: boolean;
+  crop?: FigureCrop;
 }
 
 /** The drawn box of an image event, in points. */
@@ -249,11 +251,13 @@ interface Ctx {
   control: OperationContext;
   completed: number;
   origins?: ModelOrigins;
+  crops?: FigureCrops;
+  includeGlyph?: (glyph: GlyphEvent, page: Page) => boolean;
 }
 
 function* taggedChildren(ctx: Ctx, el: StructElement): Iterable<DocText | StructElement> {
   const bounds = ctx.origins ? new WeakMap<StructTextNode, Rect>() : undefined;
-  for (const node of el.nodesWithBounds(bounds)) {
+  for (const node of el.nodesWithBounds(bounds, ctx.includeGlyph)) {
     if (!isText(node)) { yield node; continue; }
     if ((ctx.only && node.page !== ctx.only) || !node.text) continue;
     const text = docText(node.text, node);
@@ -367,7 +371,7 @@ function* listNode(ctx: Ctx, el: StructElement): OperationSteps<DocNode[]> {
 function codeText(ctx: Ctx, el: StructElement): string {
   const parts: string[] = [];
   const walk = (e: StructElement): void => {
-    for (const n of e.Nodes) {
+    for (const n of e.nodesWithBounds(undefined, ctx.includeGlyph)) {
       if (isText(n)) {
         if (ctx.only && n.page !== ctx.only) continue;
         if (n.text !== '') parts.push(n.text);
@@ -400,6 +404,10 @@ function linkHref(ctx: Ctx, el: StructElement): string | undefined {
   return undefined;
 }
 
+function cropFigure(crop: FigureCrop, alt: string): DocFigure {
+  return { kind: 'figure', alt, images: [], tagged: !!crop.tag, crop };
+}
+
 /** One element, or undefined when it contributes nothing.
  *
  *  Page filtering and empty-node pruning live HERE, not in a serializer: two
@@ -419,10 +427,44 @@ function* elementNodeBody(ctx: Ctx, el: StructElement): OperationSteps<DocNode |
   if (type === 'Table') {
     // Built from this element, not looked up by page position: a Table element
     // need not carry /Pg, and the walk must not depend on one.
-    const table = tableFromStruct(el, ctx.resolveLink ? ctx.only : undefined, ctx.origins?.tableCells);
-    return table ? { kind: 'table', table } : undefined;
+    const cells = ctx.includeGlyph ? new WeakMap<TableCell, StructElement>() : ctx.origins?.tableCells;
+    const table = tableFromStruct(el, ctx.resolveLink ? ctx.only : undefined, cells);
+    if (!table) return undefined;
+    const node: DocTable = { kind: 'table', table };
+    if (ctx.includeGlyph && cells) {
+      const visit = (part: Table): void => {
+        for (const row of part.rows) for (const cell of row.cells) {
+          const owner = cells.get(cell);
+          if (owner) {
+            cell.text = owner.textForPage(ctx.only, e => e.StandardType === 'Table', ctx.includeGlyph);
+            const crops = ctx.crops?.byCell.get(owner.Dict)?.filter(crop => !ctx.only || crop.page === ctx.only);
+            if (crops?.length) {
+              node.cellFigures ??= new Map();
+              node.cellFigures.set(cell, crops.map(crop => cropFigure(crop, crop.tag?.Alt ?? crop.tag?.ActualText ?? '')));
+            }
+          }
+          cell.tables?.forEach(visit);
+        }
+      };
+      visit(table);
+    }
+    return node;
   }
   if (type === 'Figure') {
+    const crops = ctx.crops?.byTag.get(el.Dict)?.filter(crop => !ctx.only || crop.page === ctx.only);
+    if (crops?.length) {
+      const alt = el.Alt ?? el.ActualText ?? '';
+      const children: DocNode[] = crops.map((crop, i) => cropFigure(crop, i === 0 ? alt : ''));
+      for (const placed of ctx.figures.imagesOf(el)) {
+        if (insideFigure(placed.quad, crops.filter(crop => crop.page === placed.page))) continue;
+        children.push({ kind: 'figure', alt: '', images: [placed.stream], sizes: [placed], tagged: true });
+      }
+      for (const n of taggedChildren(ctx, el)) {
+        const child = 'kind' in n ? n : yield* elementNode(ctx, n);
+        if (child) children.push(child.kind === 'text' ? { kind: 'container', type: 'P', children: [child] } : child);
+      }
+      return children.length === 1 ? children[0] : { kind: 'container', type: 'Div', children };
+    }
     const placed = ctx.figures.imagesOf(el);
     return {
       kind: 'figure', alt: el.Alt ?? el.ActualText ?? '',
@@ -454,6 +496,8 @@ function* elementNodeBody(ctx: Ctx, el: StructElement): OperationSteps<DocNode |
   const children: DocNode[] = [];
   const actual = el.ActualText;
   if (actual !== undefined) {
+    if (ctx.includeGlyph && el.Nodes.some(isText) && !el.Children.length
+      && !el.nodesWithBounds(undefined, ctx.includeGlyph).some(isText)) return undefined;
     // ActualText replaces the subtree's own text entirely.
     if (actual !== '') children.push({ kind: 'text', text: actual });
   } else {
@@ -480,9 +524,13 @@ function* elementNodeBody(ctx: Ctx, el: StructElement): OperationSteps<DocNode |
 
 /** @internal Shared resumable algorithm; delegate within the parent context. */
 export function* taggedModelSteps(doc: Document, root: StructTreeRoot, only: Page | undefined,
-  context: OperationContext, resolveLink?: LinkResolver, origins?: ModelOrigins,
+  context: OperationContext, resolveLink?: LinkResolver, origins?: ModelOrigins, crops?: FigureCrops,
 ): OperationSteps<DocNode[]> {
-  const ctx: Ctx = { doc, only, resolveLink, figures: new FigureContent(doc, only), control: context, completed: 0, origins };
+  const includeGlyph = crops?.byPage.size ? (g: GlyphEvent, p: Page) => {
+    const regions = crops.byPage.get(p);
+    return !regions || !insideFigure(glyphBounds(g), regions);
+  } : undefined;
+  const ctx: Ctx = { doc, only, resolveLink, includeGlyph, figures: new FigureContent(doc, only), control: context, completed: 0, origins, crops };
   const out: DocNode[] = [];
   for (const child of root.Children) {
     const node = yield* elementNode(ctx, child);
@@ -502,13 +550,15 @@ function growBox(current: Rect | undefined, next: Rect): Rect {
     : next;
 }
 
-function positionedTextBlocks(doc: Document, page: Page, tables: Table[]): TextBlock[] {
+function positionedTextBlocks(doc: Document, page: Page, tables: Table[], crops: FigureCrop[]): TextBlock[] {
   const frames = tables.map(table => rot(-table.angle));
   const glyphs: GlyphEvent[] = [];
   visitContent(doc, page, {
     glyph: (glyph) => {
       // Remove cell text before grouping. Prose can share a cell's baseline.
-      const center = centroid(glyph.angle || glyph.vertical ? glyphBounds(glyph) : glyph.quad);
+      const box = glyph.angle || glyph.vertical ? glyphBounds(glyph) : glyph.quad;
+      if (crops.length && insideFigure(box, crops)) return;
+      const center = centroid(box);
       if (!tables.some((table, i) => contains(table.quad, ...apply(frames[i], ...center)))) glyphs.push(glyph);
     },
   }, SHOWN);
@@ -782,18 +832,26 @@ function mergeLists(nodes: DocNode[], boxes?: NodeBoxes): DocNode[] {
 
 /** @internal Shared resumable algorithm; delegate within the parent context. */
 export function* untaggedModelSteps(doc: Document, pages: Page[], ranks: Map<number, number>,
-  context: OperationContext, resolveLink?: LinkResolver, positions?: ModelOrigins['positions'],
+  context: OperationContext, resolveLink?: LinkResolver, positions?: ModelOrigins['positions'], crops?: FigureCrops,
 ): OperationSteps<DocNode[]> {
   const out: DocNode[] = [];
   let completed = 0;
   for (const page of pages) {
-    const tables: Table[] = page.GetTables();
-    const boxes = positions ? new Map<DocNode, Rect>() : undefined;
+    const regions = crops?.byPage.get(page) ?? [];
+    const tables = page.GetTables().filter(table => {
+      if (!regions.length) return true;
+      // Column inference can group an axis label, caption and nearby prose into
+      // a table. Regroup its surviving glyphs when the inferred grid crosses a plot.
+      const box = table.angle ? bounds(boxCorners(table.quad, rot(table.angle))) : table.quad;
+      return !regions.some(({ bbox }) => box[0] < bbox[2] && box[2] > bbox[0]
+        && box[1] < bbox[3] && box[3] > bbox[1]);
+    });
+    const boxes = positions || regions.length ? new Map<DocNode, Rect>() : undefined;
     // Table-absorbed blocks are emitted as part of their table, not twice — and
     // they are excluded from the metrics and from the follower lookup, so a cell
     // never corroborates a heading outside the table.
     const blocks = boxes
-      ? positionedTextBlocks(doc, page, tables)
+      ? positionedTextBlocks(doc, page, tables, regions)
       : page.GetStructuredText().filter(block => !tables.some(table => centerInside(block.quad, table.quad)));
     const bodySize = dominantFragmentSize(blocks.flatMap((b) => b.lines.flatMap((l) => l.fragments)));
     const metrics = pageMetrics(blocks, bodySize);
@@ -810,7 +868,12 @@ export function* untaggedModelSteps(doc: Document, pages: Page[], ranks: Map<num
       };
       blockNodes(block, ranks, ctx, pageNodes, spans, boxes);
     });
-    if (boxes && positions) {
+    if (boxes) {
+      for (const crop of regions) {
+        const node = cropFigure(crop, '');
+        pageNodes.push(node);
+        boxes.set(node, crop.bbox);
+      }
       for (const table of tables) {
         const node: DocTable = { kind: 'table', table };
         pageNodes.push(node);
@@ -818,9 +881,10 @@ export function* untaggedModelSteps(doc: Document, pages: Page[], ranks: Map<num
       }
       visitContent(doc, page, {
         image: (e) => {
-          if (e.artifact) return;
+          if (e.artifact || insideFigure(e.quad, regions)) return;
           const node: DocFigure = {
             kind: 'figure', alt: '', images: e.stream ? [e.stream] : [], tagged: false,
+            sizes: [placedSize(e.quad)],
           };
           pageNodes.push(node);
           boxes.set(node, e.quad);
@@ -834,7 +898,7 @@ export function* untaggedModelSteps(doc: Document, pages: Page[], ranks: Map<num
       ordered.sort((a, b) => (a.box?.[1] ?? Infinity) - (b.box?.[1] ?? Infinity)
         || (a.box?.[0] ?? Infinity) - (b.box?.[0] ?? Infinity));
       for (const node of mergeLists(ordered.map(p => p.node), boxes)) out.push(node);
-      for (const [node, bbox] of boxes) positions.set(node, { page, bbox });
+      if (positions) for (const [node, bbox] of boxes) positions.set(node, { page, bbox });
       yield context.progress('model', ++completed, pages.length, page.Number);
       continue;
     }
@@ -884,4 +948,29 @@ export function* buildDocModelSteps(doc: Document, pages: Page[], context: Opera
   }
   const ranks = yield* headingRanksSteps(doc, context);
   return yield* untaggedModelSteps(doc, pages, ranks, context, undefined, origins?.positions);
+}
+
+/** The three editable exports share crop ownership and the same page filters.
+ * EPUB and reading-order inspection continue to use their native model. */
+export function* reflowModelSteps(doc: Document, pages: Page[], context: OperationContext,
+  resolveLink?: LinkResolver, ranks?: Map<number, number>, crops?: FigureCrops,
+): OperationSteps<DocNode[]> {
+  crops ??= yield* figureCropSteps(doc, pages, context);
+  const root = doc.GetStructTree();
+  if (root) {
+    const only = pages.length === 1 && (resolveLink || doc.Pages.length > 1) ? pages[0] : undefined;
+    const inferred = new Set(pages.filter(page => crops.byPage.get(page)?.some(region => !region.tag)));
+    if (!inferred.size) return yield* taggedModelSteps(doc, root, only, context, resolveLink, undefined, crops);
+    const out: DocNode[] = [];
+    const headingRanks = ranks ?? (yield* headingRanksSteps(doc, context));
+    for (const page of pages) {
+      const nodes = inferred.has(page)
+        ? yield* untaggedModelSteps(doc, [page], headingRanks, context, resolveLink, undefined, crops)
+        : yield* taggedModelSteps(doc, root, page, context, resolveLink, undefined, crops);
+      for (const node of nodes) out.push(node);
+    }
+    return out;
+  }
+  return yield* untaggedModelSteps(doc, pages, ranks ?? (yield* headingRanksSteps(doc, context)),
+    context, resolveLink, undefined, crops);
 }

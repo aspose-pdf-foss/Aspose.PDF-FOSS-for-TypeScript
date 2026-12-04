@@ -84,6 +84,15 @@ function inferredRegions(doc: Document, page: Page): Rect[] {
 /** Find tagged figure extents and infer plots only on pages without structure.
  *  Results follow requested page order and, for tags, structure-tree order. */
 export function detectFigureRegions(doc: Document, pages: readonly Page[]): FigureRegion[] {
+  const regions: FigureRegion[] = [];
+  for (const step of figureRegionSteps(doc, pages))
+    if ('regions' in step) for (const region of step.regions) regions.push(region);
+  return regions;
+}
+
+type RegionStep = { elementsVisited: number } | { page: Page; regions: FigureRegion[] };
+
+export function* figureRegionSteps(doc: Document, pages: readonly Page[]): Generator<RegionStep> {
   const selected = new Set(pages);
   const tagged = new Set<Page>();
   const byPage = new Map<Page, FigureRegion[]>();
@@ -97,7 +106,11 @@ export function detectFigureRegions(doc: Document, pages: readonly Page[]): Figu
     const owner = el.Page;
     if (owner) tagged.add(owner);
     for (const item of el.ContentItems) if (item.page) tagged.add(item.page);
-    if (el.StandardType === 'Figure') {
+    const isFigure = el.StandardType === 'Figure';
+    // Extent measurement may walk page content. Give async callers control
+    // before each such measurement and periodically on long tag-only walks.
+    if (isFigure || seen.size % 64 === 0) yield { elementsVisited: seen.size };
+    if (isFigure) {
       const layout = el.LayoutAttributes?.bbox;
       let layoutPage = owner;
       if (layout && !owner) {
@@ -121,7 +134,10 @@ export function detectFigureRegions(doc: Document, pages: readonly Page[]): Figu
       for (let i = children.length - 1; i >= 0; i--) stack.push(children[i]);
     }
   }
-  return pages.flatMap(page => tagged.has(page) || page.Dict.has('StructParents')
-    ? byPage.get(page) ?? []
-    : inferredRegions(doc, page).map(bbox => ({ page, bbox })));
+  for (const page of pages) {
+    const regions: FigureRegion[] = tagged.has(page) || page.Dict.has('StructParents')
+      ? byPage.get(page) ?? []
+      : inferredRegions(doc, page).map(bbox => ({ page, bbox }));
+    yield { page, regions };
+  }
 }

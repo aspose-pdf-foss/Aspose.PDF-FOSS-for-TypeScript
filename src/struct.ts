@@ -61,6 +61,8 @@ export type StructNode = StructElement | StructTextNode;
 
 /** Does this subtree contain content belonging to the requested page? */
 export function structOnPage(el: StructElement, page: Page): boolean {
+  // A path-only MCR has a page even though Nodes emits no text run for it.
+  if (el.StandardType === 'Figure' && el.ContentItems.some(item => item.page === page)) return true;
   const nodes = el.Nodes;
   if (!nodes.length) return el.Page === page;
   return nodes.some(n => n instanceof StructElement ? structOnPage(n, page) : n.page === page);
@@ -295,7 +297,7 @@ export class StructElement {
   }
 
   /** @internal Same nodes with optional source bounds for each emitted run. */
-  nodesWithBounds(bounds?: WeakMap<StructTextNode, Rect>): StructNode[] {
+  nodesWithBounds(bounds?: WeakMap<StructTextNode, Rect>, include?: (glyph: GlyphEvent, page: Page) => boolean): StructNode[] {
     const ownPage = this.Page;
     const items: NodeItem[] = [];
     for (const k of kids(this.doc, this.Dict)) {
@@ -317,7 +319,7 @@ export class StructElement {
       }
     }
 
-    const interleaved = this.interleave(items, bounds);
+    const interleaved = this.interleave(items, bounds, include);
     if (interleaved) return interleaved;
 
     const out: StructNode[] = [];
@@ -330,7 +332,8 @@ export class StructElement {
       // One MCID may yield several nodes, one per style run.
       // Memoized per page, so asking per item costs nothing after the first.
       const idx = mcidIndex(this.doc, it.page);
-      out.push(...styledRuns(idx.byMcid.get(it.mcid) ?? [], it.page, idx.script, bounds));
+      const glyphs = idx.byMcid.get(it.mcid) ?? [];
+      out.push(...styledRuns(include ? glyphs.filter(g => include(g, it.page!)) : glyphs, it.page, idx.script, bounds));
     }
     return out;
   }
@@ -349,7 +352,7 @@ export class StructElement {
    *  contributes no glyphs at all (a `/Figure` whose `/K` is an `/OBJR`, say).
    *  Such a child has no content position to sort by, and guessing one could
    *  reorder content rather than merely failing to split it. */
-  private interleave(items: NodeItem[], bounds?: WeakMap<StructTextNode, Rect>): StructNode[] | undefined {
+  private interleave(items: NodeItem[], bounds?: WeakMap<StructTextNode, Rect>, include?: (glyph: GlyphEvent, page: Page) => boolean): StructNode[] | undefined {
     const texts = items.filter((i): i is TextItem => i.kind === 'text');
     const elems = items.filter((i): i is ElemItem => i.kind === 'elem');
     if (!texts.length || !elems.length) return undefined;
@@ -368,7 +371,7 @@ export class StructElement {
 
     const out: StructNode[] = [];
     const emit = (glyphs: GlyphEvent[]): void => {
-      out.push(...styledRuns(glyphs, page, idx.script, bounds));
+      out.push(...styledRuns(include ? glyphs.filter(g => include(g, page)) : glyphs, page, idx.script, bounds));
     };
 
     // Walk own glyphs and children together in content order. Children keep
@@ -400,17 +403,21 @@ export class StructElement {
   }
 
   /** @internal Marked content from the requested page, retaining reading order. */
-  textForPage(only?: Page, skip?: (e: StructElement) => boolean): string {
+  textForPage(only?: Page, skip?: (e: StructElement) => boolean, include?: (glyph: GlyphEvent, page: Page) => boolean): string {
+    const text = (page: Page, id: number): string => {
+      const glyphs = mcidGlyphs(this.doc, page).get(id) ?? [];
+      return glyphsToText(include ? glyphs.filter(g => include(g, page)) : glyphs);
+    };
     const parts: string[] = [];
     const ownPage = this.Page;
     for (const k of kids(this.doc, this.Dict)) {
       const r = this.doc.resolve(k);
       if (typeof r === 'number') {
-        if (ownPage && (!only || only === ownPage)) parts.push(glyphsToText(mcidGlyphs(this.doc, ownPage).get(r) ?? []));
+        if (ownPage && (!only || only === ownPage)) parts.push(text(ownPage, r));
       } else if (isStructElem(this.doc, k)) {
         const child = this.child(r as PdfDict, k);
         if (!child || skip?.(child)) continue;
-        parts.push(child.textForPage(only, skip));
+        parts.push(child.textForPage(only, skip, include));
       } else if (isDict(r)) {
         const type = this.doc.resolve(r.get('Type'));
         if (isName(type) && type.name === 'MCR') {
@@ -418,7 +425,7 @@ export class StructElement {
           const pg = r.get('Pg');
           const page = isRef(pg) ? this.doc.pageForRef(pg) : ownPage;
           if (typeof mcid === 'number' && page && (!only || only === page)) {
-            parts.push(glyphsToText(mcidGlyphs(this.doc, page).get(mcid) ?? []));
+            parts.push(text(page, mcid));
           }
         }
         // OBJR: no text contribution.

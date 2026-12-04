@@ -6,7 +6,8 @@ import { renderPageToSvgSteps, type SvgOptions } from './svgrender.js';
 import { escapeHtml, shell, type HtmlOptions } from './html.js';
 import { semanticBodySteps } from './htmlsemantic.js';
 import { fixedBodySteps } from './htmlfixed.js';
-import { taggedModelSteps, untaggedModelSteps, type LinkResolver } from './docmodel.js';
+import { figureCropSteps } from './figurecrops.js';
+import { reflowModelSteps, type LinkResolver } from './docmodel.js';
 import { headingRanksSteps } from './textrank.js';
 import { parseAction, parseStandaloneAction } from './actions.js';
 import { readOutlineTree, resolvePageDest, type OutlineItem } from './outline.js';
@@ -121,7 +122,8 @@ export function htmlBundle(doc: Document, opts: HtmlBundleOptions): ExportBundle
     const nav = opts.outlineNav ? outlineNav(doc, pageHref) : '';
     const tree = fixed || !pages.length ? undefined : doc.GetStructTree();
     const ranks = !fixed && !tree && pages.length ? yield* headingRanksSteps(doc, context, pages) : new Map<number, number>();
-    const images = { href: (stream: PdfStream) => imageHref(doc, stream, [0, 0, 0], bundle.write) };
+    const crops = fixed ? undefined : yield* figureCropSteps(doc, pages, context);
+    const images = { write: bundle.write, href: (stream: PdfStream) => imageHref(doc, stream, [0, 0, 0], bundle.write) };
     const groups = opts.split ? pages.map(p => [p]) : [pages];
     for (const group of groups) {
       let body = nav, css = '';
@@ -131,8 +133,7 @@ export function htmlBundle(doc: Document, opts: HtmlBundleOptions): ExportBundle
         css = out.css;
       } else {
         for (const page of group) {
-          const model = tree ? yield* taggedModelSteps(doc, tree, page, context, resolveLink)
-            : yield* untaggedModelSteps(doc, [page], ranks, context, resolveLink);
+          const model = yield* reflowModelSteps(doc, [page], context, resolveLink, ranks, crops);
           const markup = yield* semanticBodySteps(doc, model, images, context);
           body += `<section id="page-${page.Number}">${markup}</section>`;
         }

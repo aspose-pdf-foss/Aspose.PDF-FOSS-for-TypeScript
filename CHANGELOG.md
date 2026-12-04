@@ -21,6 +21,12 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ### Added
 
+- **Keep path-drawn plots in editable exports.** Semantic HTML, Markdown and
+  flow DOCX include detected plots as cropped PNGs, including plots on rotated
+  pages. Labels inside the crop travel with the artwork. Surrounding captions
+  and body text stay editable. Markdown import honors a PNG's declared
+  physical resolution so the plot round-trips at its original size. (6q7v.2)
+
 - **Evaluate supported XFA events during conversion.** Pass
   `{ evaluateEvents: true }` to recalculate totals, change field visibility,
   and set repeated row counts. The conversion report identifies the affected

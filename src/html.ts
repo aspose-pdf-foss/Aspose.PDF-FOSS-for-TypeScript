@@ -3,7 +3,7 @@ import { runOperation, runOperationAsync, type OperationContext, type OperationS
 import type { Document } from './document.js';
 import type { Page } from './page.js';
 import { semanticBodySteps } from './htmlsemantic.js';
-import { buildDocModelSteps } from './docmodel.js';
+import { reflowModelSteps } from './docmodel.js';
 import { fixedBodySteps } from './htmlfixed.js';
 import { rethrowLimit } from './errors.js';
 
@@ -94,7 +94,7 @@ export function shell(doc: Document, body: string, opts: HtmlOptions, extraCss =
 /** @internal Shared resumable algorithm; delegate within the parent context. */
 export function* bodyForSteps(doc: Document, pages: Page[], opts: HtmlOptions, context: OperationContext): OperationSteps<string> {
   void opts;
-  return yield* semanticBodySteps(doc, yield* buildDocModelSteps(doc, pages, context), undefined, context);
+  return yield* semanticBodySteps(doc, yield* reflowModelSteps(doc, pages, context), undefined, context);
 }
 
 /** @internal Shared resumable algorithm; delegate within the parent context. */

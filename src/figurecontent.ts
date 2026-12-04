@@ -24,7 +24,7 @@ import { contentStreamBytes, visitContent, visitPageBytes, type Rect } from './t
 import { isAnnotVisible } from './annotappearance.js';
 import { glyphBounds } from './tableorient.js';
 
-export interface PlacedImage { stream: PdfStream; width: number; height: number }
+export interface PlacedImage { page: Page; quad: Rect; stream: PdfStream; width: number; height: number }
 
 const SHOWN = { skipHidden: true } as const;
 
@@ -98,7 +98,10 @@ export class FigureContent {
       const page = element.Page;
       const bbox = element.LayoutAttributes?.bbox;
       if (page && bbox) add(page, bbox);
-      for (const child of element.Children) walk(child);
+      for (const child of element.Children) {
+        if (this.cropBounds && child.StandardType === 'Caption') continue;
+        walk(child);
+      }
     };
     walk(el);
     if (!extents.size && el.Page) add(el.Page);
@@ -131,7 +134,7 @@ export class FigureContent {
       image: (e) => {
         if (e.mcid === undefined || !e.stream) return;
         const placed: PlacedImage = {
-          stream: e.stream, width: Math.abs(e.quad[2] - e.quad[0]), height: Math.abs(e.quad[3] - e.quad[1]),
+          page, quad: e.quad, stream: e.stream, width: Math.abs(e.quad[2] - e.quad[0]), height: Math.abs(e.quad[3] - e.quad[1]),
         };
         const list = m.get(e.mcid);
         if (list) list.push(placed); else m.set(e.mcid, [placed]);

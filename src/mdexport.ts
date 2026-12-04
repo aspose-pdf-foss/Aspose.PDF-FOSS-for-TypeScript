@@ -3,11 +3,10 @@ import { runOperation, runOperationAsync, type OperationContext, type OperationS
 import type { Document } from './document.js';
 import type { Page } from './page.js';
 import {
-  buildDocModelSteps, styledChildren,
+  reflowModelSteps, styledChildren,
   type DocFigure, type DocList, type DocListItem, type DocNode,
 } from './docmodel.js';
-import type { PdfStream } from './types.js';
-import { encodeImage, imageExtension, imageKey } from './imagehref.js';
+import { encodeImage, imageExtension, imageKey, type EncodedImage } from './imagehref.js';
 import { emphasizeMarkdown, escapeLinkDestination, escapeMarkdown } from './mdescape.js';
 import { rethrowLimit } from './errors.js';
 
@@ -64,10 +63,8 @@ function imageCtx(opts: MarkdownExportOptions): ImageCtx {
   };
 }
 
-/** The href for `stream`, encoding it at most once per render. */
-function imageRef(doc: Document, ctx: ImageCtx, stream: PdfStream): string | undefined {
-  const enc = encodeImage(doc, stream, [0, 0, 0]);
-  if (!enc) return undefined;
+/** Resolve an encoded image through the selected output mode. */
+function imageRef(ctx: ImageCtx, enc: EncodedImage): string {
   const key = imageKey(enc.bytes);
   const hit = ctx.seen.get(key);
   if (hit !== undefined) return hit;
@@ -103,12 +100,13 @@ function headingLevel(type: string): number {
  *
  *  A Link carrying a destination becomes `[text](dest)`; one without becomes its
  *  text, which is what an internal GoTo degrades to. */
-function inlineText(node: DocNode): string {
+function inlineText(doc: Document, ctx: ImageCtx, node: DocNode): string {
+  if (node.kind === 'figure' && node.crop) return figureMarkdown(doc, ctx, node).join('');
   if (node.kind === 'text') return emphasizeMarkdown(escapeMarkdown(node.text), node);
   if (node.kind === 'container') {
     // styledChildren, not node.children: it merges adjacent same-style runs and
     // drops a heading's uniform bold, and both serializers must apply both.
-    const inner = styledChildren(node).map(inlineText).join('');
+    const inner = styledChildren(node).map(child => inlineText(doc, ctx, child)).join('');
     if (node.type === 'Link' && node.href && inner.trim()) {
       // Whitespace the link's own run happened to draw belongs OUTSIDE the
       // label: `[the docs ](url)` renders a label with a trailing space, which
@@ -124,9 +122,10 @@ function inlineText(node: DocNode): string {
 function figureMarkdown(doc: Document, ctx: ImageCtx, fig: DocFigure): string[] {
   const alt = escapeMarkdown(fig.alt);
   const hrefs: string[] = [];
+  if (fig.crop) hrefs.push(imageRef(ctx, { bytes: fig.crop.png, mediaType: 'image/png' }));
   for (const s of fig.images) {
-    const href = imageRef(doc, ctx, s);
-    if (href) hrefs.push(href);
+    const enc = encodeImage(doc, s, [0, 0, 0]);
+    if (enc) hrefs.push(imageRef(ctx, enc));
   }
   // Mirrors the HTML serializer: a tagged /Figure still announces itself
   // through its /Alt when there is nothing to show, an untagged page image
@@ -208,7 +207,12 @@ function nodeBlocks(doc: Document, ctx: ImageCtx, node: DocNode, out: string[]):
   // geometry detection needs an interior rule), so this guard is UNPINNED —
   // reachable only through the public `new Table(...)`. Do not read the green
   // suite as covering it.
-  if (node.kind === 'table') { const t = node.table.toMarkdown(); if (t) out.push(t); return; }
+  if (node.kind === 'table') {
+    const t = node.table.markdownWithAssets(node.cellFigures && (cell =>
+      node.cellFigures!.get(cell)?.flatMap(fig => figureMarkdown(doc, ctx, fig)).join(' ').replace(/\|/g, '\\|') ?? ''));
+    if (t) out.push(t);
+    return;
+  }
   if (node.kind === 'figure') { out.push(...figureMarkdown(doc, ctx, node)); return; }
   if (node.kind === 'list') { const t = listMarkdown(doc, ctx, node); if (t) out.push(t); return; }
   if (node.kind === 'listItem') { const t = itemText(doc, ctx, node); if (t) out.push(t); return; }
@@ -224,12 +228,12 @@ function nodeBlocks(doc: Document, ctx: ImageCtx, node: DocNode, out: string[]):
   if (level) {
     // styledChildren reads node.type, so this is the call site that gets the
     // heading's uniform bold dropped.
-    const t = styledChildren(node).map(inlineText).join('').trim();
+    const t = styledChildren(node).map(child => inlineText(doc, ctx, child)).join('').trim();
     if (t) out.push(`${'#'.repeat(level)} ${t}`);
     return;
   }
   if (node.type === 'P' || INLINE_TYPES.has(node.type)) {
-    const t = styledChildren(node).map(inlineText).join('').trim();
+    const t = styledChildren(node).map(child => inlineText(doc, ctx, child)).join('').trim();
     if (t) out.push(t);
     return;
   }
@@ -245,7 +249,7 @@ export function* renderSteps(doc: Document, pages: Page[], opts: MarkdownExportO
   const ctx = imageCtx(opts);
   const blocks: string[] = [];
   try {
-    const nodes = yield* buildDocModelSteps(doc, pages, context);
+    const nodes = yield* reflowModelSteps(doc, pages, context);
     let completed = 0;
     for (const node of nodes) {
       nodeBlocks(doc, ctx, node, blocks);

@@ -112,7 +112,10 @@ export class Table {
     editDetectedTable(this, builder);
   }
 
-  toHtml(): string {
+  toHtml(): string { return this.htmlWithAssets(); }
+
+  /** @internal Reflow may add already-escaped image markup to a cell. */
+  htmlWithAssets(assets?: (cell: TableCell) => string): string {
     const emitRow = (lines: string[], row: TableRow) => {
       lines.push('  <tr>');
       for (const c of row.cells) {
@@ -126,8 +129,8 @@ export class Table {
           (c.headers && c.headers.length ? ` headers="${escHtml(c.headers.join(' '))}"` : '') +
           cellStyle(c);
         const inner = escHtml(c.text).replace(/\n/g, '<br/>');
-        const nested = c.tables?.length ? c.tables.map((t) => t.toHtml()).join('') : '';
-        lines.push(`    <${tag}${attrs}>${inner}${nested}</${tag}>`);
+        const nested = c.tables?.length ? c.tables.map((t) => t.htmlWithAssets(assets)).join('') : '';
+        lines.push(`    <${tag}${attrs}>${inner}${assets?.(c) ?? ''}${nested}</${tag}>`);
       }
       lines.push('  </tr>');
     };
@@ -180,7 +183,10 @@ export class Table {
     return informed ? [] : [0];
   }
 
-  toMarkdown(): string {
+  toMarkdown(): string { return this.markdownWithAssets(); }
+
+  /** @internal Emit each image only at the origin of a spanned cell. */
+  markdownWithAssets(assets?: (cell: TableCell) => string): string {
     // GFM's grammar has no table without a delimiter row, and a delimiter row
     // needs a width. Returning '' lets the caller drop the block entirely
     // rather than emitting a malformed one.
@@ -198,6 +204,7 @@ export class Table {
         for (let dr = 0; dr < c.rowSpan; dr++)
           for (let dc = 0; dc < c.colSpan; dc++)
             grid[c.row + dr][c.col + dc] = dr === 0 ? cell : '';
+        if (assets) grid[c.row][c.col] += assets(c);
         if (c.tables?.length) nested.push(...c.tables);
       }
     }
@@ -219,7 +226,7 @@ export class Table {
     // GFM cannot nest a table, so an inner one follows the outer as its own
     // block rather than vanishing. The cell keeps its own text either way.
     const self = out.join('\n');
-    const inner = nested.map((t) => t.toMarkdown()).filter((s) => s);
+    const inner = nested.map((t) => t.markdownWithAssets(assets)).filter((s) => s);
     return inner.length ? [self, ...inner].join('\n\n') : self;
   }
 }

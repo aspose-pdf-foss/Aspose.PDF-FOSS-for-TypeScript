@@ -36,7 +36,7 @@ describe('cooperative document and page exports', () => {
     expect(markdown).toContain('Page one body'); expect(markdown).toContain('Page two body');
   });
 
-  it.each(['headings', 'model', 'blocks'])('cancels an untagged export during %s', async (phase) => {
+  it.each(['figures', 'headings', 'model', 'blocks'])('cancels an untagged export during %s', async (phase) => {
     const doc = Document.Open(buildUntaggedHtmlPdf()), controller = new AbortController(), reason = new Error(phase);
     const events: OperationProgress[] = [];
     let handle: NodeJS.Immediate | undefined;
