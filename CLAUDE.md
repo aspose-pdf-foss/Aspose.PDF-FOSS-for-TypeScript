@@ -156,6 +156,11 @@ also append revisions to preserve the earlier signed bytes.
 
 Source (`src/`):
 
+- **pageslices.ts** — plan unequal horizontal cuts from the displayed top
+  edge of each selected CropBox. Emit source-space boxes for the full
+  document in page order. The materializer in `scancleanup.ts` bakes visible
+  appearances on cut pages before copying and clipping their slices.
+
 - **stackcolumns.ts** — preview and apply whole-column translations on an
   existing page. **columncontent.ts** captures eligible text and writes it
   in the new reading order. **columnlayout.ts** groups runs into lines and

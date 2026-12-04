@@ -152,6 +152,7 @@ export type { SideBySideOptions, SideBySideResult } from './comparesidebyside.js
 export type { RenderingCompareOptions, RenderingComparison, PageRenderingComparison } from './comparerendering.js';
 export type { ScanInspection, ScanInspectionOptions, PageScanInspection } from './scaninspect.js';
 export type { ScanCleanupOptions, ScanCleanupPage } from './scancleanup.js';
+export type { PageSlice, PageSliceCut } from './pageslices.js';
 export type { SplitByOptions, DocumentSegment } from './pagesegments.js';
 export type {
   PageArchive, PageArchiveEntry, PageArchiveManifest, PageArchiveOptions, PageArchiveReadOptions,

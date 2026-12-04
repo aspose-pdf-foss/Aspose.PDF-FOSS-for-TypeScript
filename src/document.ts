@@ -83,7 +83,8 @@ import { markComparison, type ComparisonMarkupOptions, type ComparisonMarkupResu
 import { planSideBySide, renderSideBySide, type SideBySideOptions, type SideBySideResult } from './comparesidebyside.js';
 import { compareRendering, type RenderingCompareOptions, type RenderingComparison } from './comparerendering.js';
 import { inspectScans, type ScanInspectionOptions, type ScanInspection } from './scaninspect.js';
-import { applyScanPages, previewScanCleanup, type ScanCleanupOptions, type ScanCleanupPage } from './scancleanup.js';
+import { applyPageSlices, applyScanPages, previewScanCleanup, type ScanCleanupOptions, type ScanCleanupPage } from './scancleanup.js';
+import { previewPageSlices, type PageSlice, type PageSliceCut } from './pageslices.js';
 import { splitBy, type SplitByOptions, type DocumentSegment } from './pagesegments.js';
 import { readPageArchive, writePageArchive, type PageArchive, type PageArchiveOptions, type PageArchiveReadOptions } from './pagearchive.js';
 import type { ApplyRedactionsOptions, MarkRedactTextOptions } from './redactapply.js';
@@ -5218,6 +5219,18 @@ export class Document {
     const plan = previewScanCleanup(source, options);
     if (!plan.length) return Document.createEmptyDocument(this.headerVersion());
     return applyScanPages(source, plan);
+  }
+
+  /** Preview horizontal bands at distances down from each displayed CropBox's top edge. */
+  PreviewPageSlices(cuts: readonly PageSliceCut[]): PageSlice[] {
+    return previewPageSlices(this, cuts);
+  }
+
+  /** Create a new document with the specified pages sliced, retaining source order. */
+  SlicePages(cuts: readonly PageSliceCut[]): Document {
+    const plan = this.PreviewPageSlices(cuts);
+    const copy = this.scanSource(true);
+    return plan.some(p => p.slice !== undefined) ? applyPageSlices(copy, plan) : copy;
   }
 
   /** Compare this document with `other` and set the two side by side in a

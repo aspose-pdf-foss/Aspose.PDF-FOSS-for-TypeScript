@@ -21,6 +21,12 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ### Added
 
+- **Cut selected pages into unequal horizontal bands.** `doc.PreviewPageSlices(cuts)`
+  reports each band before `doc.SlicePages(cuts)` creates a new document.
+  Distances are measured down from the displayed top edge of the CropBox,
+  including on rotated pages. Slices clip visible annotation appearances and
+  retain the original page content in their streams. (y8zk.4)
+
 - **Stack two or three text columns on one page.** `page.AnalyzeColumns()`
   previews each column's translation. `page.StackColumns()` keeps lines intact
   and moves their highlights, so text extracts down each column in sequence

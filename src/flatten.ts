@@ -10,13 +10,13 @@ import type { FieldAppearanceOptions } from './formfield.js';
 import type { Page } from './page.js';
 import { PdfDict, PdfObject, isArray, isDict, isName, isRef } from './types.js';
 import {
-  appendContent, ensureOwnResources, ensureOwnSubdict, freshKey, num,
+  appendContent, ensureOwnResources, ensureOwnSubdict, ensureUnsharedResources, freshKey,
 } from './pagecontent.js';
 import { isAnnotVisible, resolveAppearance } from './annotappearance.js';
 import { retagAsContent, untagObjects } from './structwrite.js';
 import { unlinkRemovedReplyParents } from './annotlinks.js';
 import { removeField } from './formremove.js';
-import { enc } from './serialize.js';
+import { enc, serializeValue } from './serialize.js';
 import { refreshBarcodeFields } from './paperbarcode.js';
 
 /**
@@ -43,7 +43,7 @@ function isOrphanedPopup(doc: Document, entry: PdfObject, baked: Set<PdfDict>): 
  * parent was baked; everything else is left in place. Returns the number of
  * annotations baked. Shared core of L1 (all annotations) and L2 (widgets).
  */
-function flattenPageAnnots(doc: Document, page: Page, accept: (a: PdfDict) => boolean): number {
+function flattenPageAnnots(doc: Document, page: Page, accept: (a: PdfDict) => boolean, paintOnly = false): number {
   const annots = doc.resolve(page.Dict.get('Annots'));
   if (!isArray(annots)) return 0;
 
@@ -67,15 +67,16 @@ function flattenPageAnnots(doc: Document, page: Page, accept: (a: PdfDict) => bo
     const apRef = isRef(ap.entry) ? ap.entry : doc.allocObject(ap.stream);
 
     if (xobjs === undefined) {
-      xobjs = ensureOwnSubdict(doc, ensureOwnResources(doc, page), 'XObject');
+      const resources = paintOnly ? ensureUnsharedResources(doc, page) : ensureOwnResources(doc, page);
+      xobjs = ensureOwnSubdict(doc, resources, 'XObject');
     }
     const key = freshKey(xobjs, 'Fm');
     xobjs.set(key, apRef);
     // Flatten writes this content itself, so it can bracket its own bytes —
     // no regionOpSpan, no EditableContent, and flatten stays append-only.
-    const tagged = retagAsContent(doc, page, annot);
+    const tagged = paintOnly ? undefined : retagAsContent(doc, page, annot);
     if (tagged) body += `/${tagged.tag} <</MCID ${tagged.mcid}>> BDC\n`;
-    body += `q ${ap.place.map(num).join(' ')} cm /${key} Do Q\n`;
+    body += `q ${ap.place.map(serializeValue).join(' ')} cm /${key} Do Q\n`;
     if (tagged) body += 'EMC\n';
     count++;
     baked.add(annot);
@@ -84,6 +85,7 @@ function flattenPageAnnots(doc: Document, page: Page, accept: (a: PdfDict) => bo
 
   if (count === 0) return 0;
   appendContent(doc, page, enc(body));
+  if (paintOnly) return count;
 
   // Second pass: /Annots order is arbitrary, so a popup can only be judged once
   // the whole baked set is known.
@@ -117,11 +119,13 @@ export function flattenAnnotations(doc: Document, page: Page): number {
   return flattenSelectedAnnotations(doc, [page]);
 }
 
-/** Refresh dependent appearances while the complete field tree is still available. */
-export function flattenSelectedAnnotations(doc: Document, pages: Iterable<Page>): number {
+/** Refresh dependent appearances while the complete field tree is still available.
+ *  In paint-only mode the caller will discard the page's annotation list. Leave
+ *  annotation objects and their tags alone: an uncut page can share them. */
+export function flattenSelectedAnnotations(doc: Document, pages: Iterable<Page>, mode?: 'paintOnly'): number {
   refreshBarcodeFields(doc);
   let count = 0;
-  for (const page of pages) count += flattenPageAnnots(doc, page, () => true);
+  for (const page of pages) count += flattenPageAnnots(doc, page, () => true, mode === 'paintOnly');
   return count;
 }
 

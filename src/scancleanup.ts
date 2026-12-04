@@ -1,11 +1,14 @@
 import type { Document } from './document.js';
 import type { Page } from './page.js';
+import type { PageSlice } from './pageslices.js';
 import { pageRect } from './comparerendering.js';
 import { clipPageContent } from './pagecontent.js';
 import { flattenSelectedAnnotations } from './flatten.js';
 import { resolvePages } from './pagerange.js';
+import { buildPages } from './pagetree.js';
 import { baseMatrix } from './pagerender.js';
 import { inspectScans, type ScanInspectionOptions } from './scaninspect.js';
+import { preserveStructure, type PageOrigin } from './structpreserve.js';
 import { invert, type Rect } from './text.js';
 
 export interface ScanCleanupOptions extends Pick<ScanInspectionOptions, 'dpi' | 'inkTolerance'> {
@@ -100,6 +103,14 @@ export function previewScanCleanup(doc: Document, options: ScanCleanupOptions): 
   return output;
 }
 
+/** Keep the clip in the content so expanding either box cannot reveal another strip. */
+function clipOutputPage(out: Document, page: Page, box: Rect): void {
+  page.CropBox = box;
+  page.MediaBox = box;
+  for (const key of ['BleedBox', 'TrimBox', 'ArtBox']) page.Dict.delete(key);
+  clipPageContent(out, page, box);
+}
+
 /** Materialize the ordered preview. For grid output the caller supplies a private full-source snapshot. */
 export function applyScanPages(source: Document, plan: ScanCleanupPage[]): Document {
   const cells = plan[0].row !== undefined;
@@ -116,12 +127,35 @@ export function applyScanPages(source: Document, plan: ScanCleanupPage[]): Docum
   const out = source.ExtractPages(numbers, { preserveStructure: !cells });
   for (const [i, entry] of plan.entries()) {
     const page = out.Pages[i];
-    page.CropBox = entry.box;
-    if (cells) {
-      page.MediaBox = entry.box;
-      for (const key of ['BleedBox', 'TrimBox', 'ArtBox']) page.Dict.delete(key);
-      clipPageContent(out, page, entry.box);
-    }
+    if (cells) clipOutputPage(out, page, entry.box);
+    else page.CropBox = entry.box;
   }
+  return out;
+}
+
+/** The source is a private snapshot with its full field tree. Bake each cut page
+ *  once before copying it. ExtractPages reconnects the remaining live widgets. */
+export function applyPageSlices(source: Document, plan: readonly PageSlice[]): Document {
+  // Open accepts a page tree listing the same leaf twice. Give each occurrence
+  // its own dictionary before dropping annotations from just one of them.
+  if (new Set(source.Pages.map(p => p.Dict)).size < source.Pages.length)
+    source = source.ExtractPages(source.Pages.map(p => p.Number));
+  const cutPages = plan.filter(p => p.slice === 1).map(p => source.Pages[p.sourcePage - 1]);
+  flattenSelectedAnnotations(source, cutPages, 'paintOnly');
+  for (const page of cutPages) {
+    page.Dict.delete('Annots');
+    page.Dict.delete('AA');
+  }
+  const out = source.ExtractPages(plan.map(p => p.sourcePage), { preserveStructure: false });
+  const wholePages: PageOrigin[] = [];
+  // Inline source leaves have no object number to map in the structure tree.
+  const sourceNumbers = source.IsTagged ? buildPages(source).pageObjNums : undefined;
+  for (const [i, entry] of plan.entries()) {
+    if (entry.slice !== undefined) clipOutputPage(out, out.Pages[i], entry.box);
+    else if (sourceNumbers?.[entry.sourcePage - 1]) wholePages.push({
+      srcDoc: source, srcPageNum: sourceNumbers[entry.sourcePage - 1], newPageNum: out.pageRef(i + 1).num,
+    });
+  }
+  if (wholePages.length) preserveStructure(out, wholePages);
   return out;
 }

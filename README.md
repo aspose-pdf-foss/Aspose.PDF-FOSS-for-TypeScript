@@ -86,6 +86,7 @@ flowchart TD
 - **Column stacking** — preview and turn two or three clean text columns into a single reading column on the same page, with highlights following the marked lines.
 - **Scan inspection** — find ink bounds, blank-page candidates and groups of pages that render identically with `doc.InspectScans()`.
 - **Scan cleanup and cell extraction** — preview crop boxes, choose which duplicate sheets to remove, trim margins, or extract a spread as two clipped pages.
+- **Unequal horizontal slices** — cut selected pages at distances measured from the displayed top edge, with the other pages kept in source order.
 - **Document segmentation** — split at bookmark destinations, text matches or blank sheets with `doc.SplitBy(options)`. Each segment carries its source page numbers and an editable document.
 
 - **PostScript/EPS import** — `doc.AddPostScript(bytes, options?)` appends vector, image and extractable-text pages synchronously. Plain PS may emit multiple pages; EPS always emits one cropped page using outer DSC BoundingBox/HiResBoundingBox, including deferred trailer bounds and DOS TIFF/WMF preview wrappers. Supply fonts explicitly with `fonts: [{ name, bytes }]`; definitions and resource budgets are job-local. Failed jobs leave existing pages and objects unchanged. This is a bounded language subset, not a full printer interpreter or a claim of independent visual parity.
@@ -2611,6 +2612,33 @@ doc.ApplyScanCleanup(options).WriteTo('halves.pdf');
 A grid divides the resulting box in displayed orientation, after page rotation. The first cell is at the top left. The default `order: 'row'` proceeds across each row. Use `'column'` to proceed down each column. A `gutter` is the full gap between adjacent cells in page units, with no outer gap. Each preview entry gives a 1-based source page, 1-based row and column for cells, and a `box` in the original PDF coordinates. Applying the same options to the same source uses those same boxes.
 
 Ordinary cleanup preserves editable fields on retained pages. Grid extraction bakes visible annotation and widget appearances into page content and clips each cell, including marks crossing a gutter. The output cell has no live fields or annotations. Cropping and clipping control what is displayed. Content outside the box can remain in the file.
+
+### Slice Pages at Unequal Heights
+
+Measure each cut down from the top of the **displayed CropBox**, in PDF page
+units. For example, on a page 200 units tall, cuts at 30 and 110 produce
+bands 30, 80 and 90 units tall. Rotation is applied before measuring.
+
+```ts
+const cuts = [{ page: 2, heights: [30, 110] }];
+const plan = doc.PreviewPageSlices(cuts);
+console.log(plan.map(p => [p.sourcePage, p.slice, p.box]));
+doc.SlicePages(cuts).WriteTo('sliced.pdf');
+```
+
+Specify each 1-based source page at most once. Its cut distances must be
+finite, strictly increasing and inside the displayed height. An empty list
+of heights keeps that page whole. Output follows source order, with the
+bands of each selected page in top-to-bottom order. The preview gives their
+1-based slice numbers and boxes in the original PDF coordinates.
+
+On sliced pages, supported visible annotation and widget appearances become
+clipped page content. A mark crossing a cut can be visible on both sides.
+Whole pages retain the annotations and fields supported by page extraction.
+Links and bookmarks targeting a split page point to its first band. Structure
+tags are preserved for whole pages and omitted from the bands.
+The source stays editable. **Content outside a slice can still be extracted
+from its copied streams.** Use redaction when content must be erased.
 
 ### Inspect Scanned Pages
 
@@ -5218,7 +5246,7 @@ processed units that were skipped; they are not a global percentage.
 
 The public entry points are organized around `Document` and `Page` (the core object model),
 `Font`/`EmbeddedFont` (text authoring), `Annotation` and `Field` (interactive content), and
-per-capability builders such as `PageGraphics`, `Flow` and `Table` — 620 public types plus 176
+per-capability builders such as `PageGraphics`, `Flow` and `Table` — 622 public types plus 176
 functions, classes and constants, grouped below by capability. Every name `index.ts` exports appears in one
 of these tables.
 
@@ -5359,6 +5387,8 @@ for work-unit boundaries and mutation/lifetime rules.
 | `ScanInspectionOptions` | Render resolution (`dpi`), inclusion of annotation appearances (`annotations`) and near-white ink tolerance (`inkTolerance`). |
 | `ScanCleanupOptions` | Optional source page selection, explicit duplicate removals, ink padding, scan resolution and tolerance, and grid settings. |
 | `ScanCleanupPage` | One preview entry with its 1-based source page, output box in source coordinates, and optional 1-based cell row and column. |
+| `PageSliceCut` | A 1-based source `page` and increasing `heights` measured down from its displayed CropBox top. |
+| `PageSlice` | An output page's `sourcePage`, `box` in original PDF coordinates, and 1-based `slice` for a cut page. |
 | `RGB` | An RGB colour in a structure attribute (`/BackgroundColor`, `/Color`, …): three components in 0..1. |
 | `Rect` | A page-space rectangle [x0,y0,x1,y1] (corners in any order). |
 | `ResetAction` | A ResetForm action: clear the named fields, or every field. |
@@ -6374,6 +6404,8 @@ method and property grouped by the object it belongs to, each with a one-line de
 | `doc.InspectScans(options?)` | Return a read-only `ScanInspection` with ink bounds, blank-page candidates and visual duplicate groups. |
 | `doc.PreviewScanCleanup(options?)` | Return the ordered `ScanCleanupPage[]` with the box of each output page. |
 | `doc.ApplyScanCleanup(options?)` | Create a new document with the selected removals, crops or clipped grid cells. |
+| `doc.PreviewPageSlices(cuts)` | Validate a list of `PageSliceCut` entries and return the ordered `PageSlice[]` for the whole output document. |
+| `doc.SlicePages(cuts)` | Return an independent document with unequal horizontal bands replacing the selected pages. Passing an empty list returns a whole-document copy. |
 | `doc.SplitBy(options)` | Return `DocumentSegment[]` in source order using bookmark, text or blank-page boundaries. |
 | `doc.ExportPageArchive(options?)` / `Document.ReadPageArchive(bytes, options?)` | Write selected page PDFs, split outputs or renders to a deterministic ZIP and read back verified members. |
 | `doc.CompareRendering(other, options?)` | Compare rendered page pairs → `RenderingComparison`. Select corresponding pages, mask rectangles and set a per-pair changed-area allowance. Reports changed pixels, ratios, regions in page space and an optional PNG difference image per pair. |
