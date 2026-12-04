@@ -156,6 +156,12 @@ also append revisions to preserve the earlier signed bytes.
 
 Source (`src/`):
 
+- **pagegaps.ts** — preview and close within-page whitespace on simple horizontal
+  text pages. Measure a recurring gap in the live content; apply cumulative
+  shifts only after checking fixed content and destinations. Bracket the
+  original show bytes with text rise and restore the preceding rise so relative
+  positioning, font state and the shared source streams survive.
+
 - **figurecrops.ts** — render recognized vector plots for semantic HTML, Markdown
   and flow DOCX. Crops use the page display transform. Only a successfully
   rendered crop owns its label glyphs in the editable output.

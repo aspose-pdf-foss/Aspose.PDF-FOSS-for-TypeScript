@@ -54,6 +54,8 @@ export interface ContentOp {
 /** Parsed operators with a byte-local replacement for an exclusive index range. @internal */
 export interface ContentOpSource {
   readonly ops: readonly ContentOp[];
+  /** Operands after the final complete operator can belong to the next /Contents stream. */
+  readonly trailingOperands: boolean;
   endOffset(index: number): number | undefined;
   replace(first: number, end: number, ops: ContentOp[]): Uint8Array;
   replaceAll(splices: readonly (ContentSplice | ContentWrap)[], prefix?: ContentPrefix): Uint8Array;
@@ -69,6 +71,7 @@ export interface ContentSplice { first: number; end: number; ops: ContentOp[]; }
 export interface ContentWrap { first: number; end: number; before: ContentOp[]; after: ContentOp[]; }
 
 interface OpSpan { start: number; end: number; }
+interface SourceRanges { spans: OpSpan[]; trailingOperands: boolean }
 
 const WS = new Set([0, 9, 10, 12, 13, 32]);
 
@@ -82,7 +85,8 @@ export function parseContentStream(
 /** Preserve bytes outside the edited operators, including cross-stream operands. @internal */
 export function readContentForSplice(buf: Uint8Array, limits: LoadLimits, budget: ContentTokenBudget): ContentOpSource {
   const spans: OpSpan[] = [];
-  const ops = parseOps(buf, limits, budget, spans);
+  const ranges = { spans, trailingOperands: false };
+  const ops = parseOps(buf, limits, budget, ranges);
   const replaceAll = (splices: readonly (ContentSplice | ContentWrap)[], prefix?: ContentPrefix): Uint8Array => {
     const chunks: Uint8Array[] = [];
     const newline = enc('\n');
@@ -108,13 +112,14 @@ export function readContentForSplice(buf: Uint8Array, limits: LoadLimits, budget
   };
   return {
     ops,
+    trailingOperands: ranges.trailingOperands,
     endOffset: (index) => spans[index]?.end,
     replace: (first, end, ops) => replaceAll([{ first, end, ops }]),
     replaceAll,
   };
 }
 
-function parseOps(buf: Uint8Array, limits: LoadLimits, budget: ContentTokenBudget, spans?: OpSpan[]): ContentOp[] {
+function parseOps(buf: Uint8Array, limits: LoadLimits, budget: ContentTokenBudget, ranges?: SourceRanges): ContentOp[] {
   const lx = new ContentLexer(buf, limits, budget);
   const ops: ContentOp[] = [];
   let operands: PdfObject[] = [];
@@ -124,7 +129,7 @@ function parseOps(buf: Uint8Array, limits: LoadLimits, budget: ContentTokenBudge
     if (tok.t === 'eof') break;
     if (tok.t === 'kw' && tok.v !== 'true' && tok.v !== 'false' && tok.v !== 'null') {
       ops.push(tok.v === 'BI' ? readInlineImage(lx) : { operator: tok.v, operands });
-      spans?.push({ start: operandStart ?? tok.pos, end: lx.pos });
+      ranges?.spans.push({ start: operandStart ?? tok.pos, end: lx.pos });
       operands = [];
       operandStart = undefined;
       continue;
@@ -133,6 +138,7 @@ function parseOps(buf: Uint8Array, limits: LoadLimits, budget: ContentTokenBudge
     operandStart ??= tok.pos;
     operands.push(valueFromToken(lx, tok));
   }
+  if (ranges) ranges.trailingOperands = operandStart !== undefined;
   return ops;
 }
 

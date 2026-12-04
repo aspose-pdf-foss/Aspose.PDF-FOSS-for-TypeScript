@@ -2311,6 +2311,32 @@ with the same viewport.
 The export skips clip-only paths. For full-page clipping, patterns,
 transparency, and stroke styles such as dashes, use `page.ToSvg()`.
 
+### Preview and Close Gaps on a Page
+
+`AnalyzeGaps()` previews changes to a simple single-column text page. Each move
+gives the block's original and proposed bounds in PDF coordinates, the gap
+above it, the whitespace removed there, and the block's cumulative upward shift.
+Bounds use nonblank glyph advances and font heights. Blank rows do not count
+as evidence of normal spacing.
+
+```ts
+const page = doc.Pages[0];
+const preview = page.AnalyzeGaps();
+console.log(preview.normalGap, preview.moves, preview.skipped);
+if (preview.moves.length) page.CompactGaps();
+```
+
+The target is the median of a recurring set of vertical gaps between body
+lines. At least two gaps must agree within one point and form a strict
+majority. A gap closes only when its excess is greater than both the normal
+gap and the following line's height. Applying the change measures the live
+page again. The top and bottom tenth of the CropBox and marked artifacts stay
+fixed. Pass `{ body: [left, bottom, right, top] }` to both calls to set different
+body margins. A page with ambiguous spacing, complex drawing operations,
+columns, annotations, or a destination tied to a vertical position is skipped.
+The first version also skips rotated pages, pages with structure-parent
+geometry, and content with operands split across stream boundaries.
+
 ### Search Text
 
 ```ts
@@ -5136,7 +5162,7 @@ processed units that were skipped; they are not a global percentage.
 
 The public entry points are organized around `Document` and `Page` (the core object model),
 `Font`/`EmbeddedFont` (text authoring), `Annotation` and `Field` (interactive content), and
-per-capability builders such as `PageGraphics`, `Flow` and `Table` — 612 public types plus 176
+per-capability builders such as `PageGraphics`, `Flow` and `Table` — 616 public types plus 176
 functions, classes and constants, grouped below by capability. Every name `index.ts` exports appears in one
 of these tables.
 
@@ -5251,6 +5277,10 @@ for work-unit boundaries and mutation/lifetime rules.
 | `Padding` | Inner cell padding: one value for every side, or an object naming the sides that differ. |
 | `Page` | A single PDF page: a live, mutable handle over its real page dict. |
 | `PageFormat` | A page size in points (1/72"). |
+| `PageGapOptions` | Optional body rectangle in unrotated PDF coordinates for within-page gap analysis and compaction. |
+| `PageGapMove` | Original and proposed bounds, gap before the block, whitespace removed, and cumulative upward shift. |
+| `PageGapReport` | Page number, measured normal gap when available, proposed or applied moves, and reasons for skips. |
+| `PageGapSkipReason` | Reason a page or fixed content is excluded from within-page compaction. |
 | `PageGraphics` | A buffered builder for drawing vector content onto a page. |
 | `PageRenderingComparison` | One rendering pair with `oldPage`/`newPage`, grid `width`/`height`, `changedPixels`, unmasked `totalPixels`, measured `ratio`, `withinAllowance`, `regions` in page space and the optional PNG `image`. |
 | `PageTextComparison` | One page pair of a `pages`-mode comparison: `oldPage`/`newPage` (undefined where only one document has the page), `changes`, `stats`, `minimal`. |
@@ -6163,6 +6193,8 @@ method and property grouped by the object it belongs to, each with a one-line de
 | `page.RemoveAllText()` | Remove text-show operations and associated `ActualText` from the page and its drawn Forms. Text used for clipping prevents the edit. |
 | `page.Resize(box, opts?)` | Set MediaBox+CropBox to `box`; `scaleContent` scales content to fill it (Bleed/Trim/Art untouched) |
 | `doc.ResizePages(pages, box)` | Fit each selected page's CropBox and content to `[left, bottom, right, top]` in unrotated page coordinates. Updates MediaBox, CropBox, annotation geometry and incoming local destinations together. Page numbers are one-based, duplicates count once, and an empty selection is valid. The batch is validated before edits. |
+| `page.AnalyzeGaps(options?)` | Preview vertical moves on a simple single-column page and inspect reasons for skips. Returns a `PageGapReport`. |
+| `page.CompactGaps(options?)` | Reanalyze the page and move eligible blocks up to the measured normal body spacing. Returns the report for the edit. |
 | `page.Scale(factor)` | Uniformly scale content and every present boundary box by `factor > 0` |
 | `page.Contents` | Decoded content stream bytes |
 | `page.Annotations` | Typed `Annotation[]` handles (`.Dict` for the raw dict) |

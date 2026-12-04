@@ -21,6 +21,11 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ### Added
 
+- **Preview and close gaps on simple text pages.** `page.AnalyzeGaps()` reports
+  where each block would move and why content was skipped. `page.CompactGaps()`
+  closes oversized gaps to the page's measured body spacing while preserving
+  headers, footers and text order. (y8zk.1)
+
 - **Keep path-drawn plots in editable exports.** Semantic HTML, Markdown and
   flow DOCX include detected plots as cropped PNGs, including plots on rotated
   pages. Labels inside the crop travel with the artwork. Surrounding captions

@@ -6,6 +6,7 @@ import { ImageInfo, collectImages, collectImagePlacements, type ImagePlacement }
 import { InlineImageInfo, collectInlineImages } from './inlineimage.js';
 import { extractText, extractStructured, walkOpts, TextBlock, type ExtractOptions, type TextReadOptions } from './text.js';
 import { readParagraphs, type ParagraphReadOptions } from './paragraphread.js';
+import { pageGaps, type PageGapOptions, type PageGapReport } from './pagegaps.js';
 import { editableFragments, type EditableTextFragment, type EditableParagraph } from './texttarget.js';
 import { searchText, replaceText, TextMatch, type SearchOptions } from './textedit.js';
 import { removeAllText } from './removetext.js';
@@ -568,6 +569,16 @@ export class Page {
    *  rather than what it shows. */
   GetStructuredText(options?: ExtractOptions): TextBlock[] {
     return extractStructured(this.doc, this, options);
+  }
+
+  /** Preview within-page text block translations and reasons for skipped content. */
+  AnalyzeGaps(options: PageGapOptions = {}): PageGapReport {
+    return pageGaps(this.doc, this, options, false);
+  }
+
+  /** Reanalyze the live page and apply its eligible translations in one edit. */
+  CompactGaps(options: PageGapOptions = {}): PageGapReport {
+    return pageGaps(this.doc, this, options, true);
   }
 
   /** Read paragraphs down each column, optionally joining continuations on this page. */

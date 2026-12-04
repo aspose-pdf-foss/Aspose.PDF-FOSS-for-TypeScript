@@ -10,6 +10,7 @@ export type { FileOutputOptions, SaveImagesOptions, SkippedImage as SaveImagesSk
 export type { PlainTextOptions } from './plaintext.js';
 export { Document } from './document.js';
 export type { SourcePreflightFinding, SourcePreflightReport } from './preflight.js';
+export type { PageGapMove, PageGapOptions, PageGapReport, PageGapSkipReason } from './pagegaps.js';
 export type { DocumentId, Pdf20MigrationChange, Pdf20MigrationReport } from './pdf20.js';
 export type { OperationProgress, OperationControlOptions } from './checkpoint.js';
 export type {
