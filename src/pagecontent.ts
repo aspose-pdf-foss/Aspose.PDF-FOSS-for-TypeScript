@@ -422,7 +422,7 @@ function isOneMarkedSequence(body: Uint8Array): boolean {
   return depth === 0;
 }
 
-function scoped(doc: Document, body: Uint8Array): Uint8Array {
+export function scopedContent(doc: Document, body: Uint8Array): Uint8Array {
   if (!artifactScopes.has(doc) || isOneMarkedSequence(body)) return body;
   return concat([enc('/Artifact <</Type /Pagination>> BDC\n'), body, enc('\nEMC')]);
 }
@@ -430,7 +430,7 @@ function scoped(doc: Document, body: Uint8Array): Uint8Array {
 /** Splice `body` into /Contents, wrapping existing content in q/Q so prior
  *  graphics state cannot leak into the appended body. */
 export function appendContent(doc: Document, page: Page, body: Uint8Array): void {
-  body = scoped(doc, body);
+  body = scopedContent(doc, body);
   const existing = normalizeContents(doc, page.Dict.get('Contents'));
   if (existing.length === 0) {
     page.Dict.set('Contents', [doc.allocObject(streamOf(body))]);
@@ -479,7 +479,7 @@ export function appendTransformedDrawing(doc: Document, page: Page, matrix: Matr
  *  isolated. `body` is assumed self-contained (its own q/Q), mirroring
  *  appendContent. */
 export function prependContent(doc: Document, page: Page, body: Uint8Array): void {
-  body = scoped(doc, body);
+  body = scopedContent(doc, body);
   const existing = normalizeContents(doc, page.Dict.get('Contents'));
   if (existing.length === 0) {
     page.Dict.set('Contents', [doc.allocObject(streamOf(body))]);

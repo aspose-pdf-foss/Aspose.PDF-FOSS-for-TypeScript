@@ -842,10 +842,22 @@ page.AddText(`Page ${page.Number}`, w - 40, 20, { fontSize: 10, align: 'right' }
 
 // Semi-transparent diagonal watermark, centered on the page.
 page.AddText('DRAFT', page.Rect[2] / 2, page.Rect[3] / 2, {
+  stampId: 'draft',
   font: 'Times-Bold', fontSize: 64, color: [0.7, 0.7, 0.7], opacity: 0.4, rotate: 45, align: 'center',
 });
 
 doc.WriteTo('out.pdf');
+```
+
+Reopen the file to list or remove an identified placement. The page number in
+this example stays on the page when the draft watermark is removed.
+
+```ts
+const saved = Document.OpenFile('out.pdf');
+const first = saved.Pages[0];
+first.GetContentStamps();           // [{ id: 'draft', kind: 'text' }]
+first.RemoveContentStamps('draft'); // 1
+saved.WriteTo('final.pdf');
 ```
 
 Picks any of the 12 Latin Standard-14 fonts via `font` (default `'Helvetica'`):
@@ -5327,7 +5339,7 @@ processed units that were skipped; they are not a global percentage.
 
 The public entry points are organized around `Document` and `Page` (the core object model),
 `Font`/`EmbeddedFont` (text authoring), `Annotation` and `Field` (interactive content), and
-per-capability builders such as `PageGraphics`, `Flow` and `Table` — 629 public types plus 176
+per-capability builders such as `PageGraphics`, `Flow` and `Table` — 630 public types plus 176
 functions, classes and constants, grouped below by capability. Every name `index.ts` exports appears in one
 of these tables.
 
@@ -5949,6 +5961,7 @@ for work-unit boundaries and mutation/lifetime rules.
 | `SkippedAnnot` | An annotation that was present in the data file but not applied. |
 | `StampAnnotationOptions` | Options for Page.AddStamp. |
 | `StampOptions` | Options for stamping text onto a page, including ordered, strict cluster coverage with `fallbackFonts`. |
+| `ContentStamp` | A placement listed by `page.GetContentStamps()`, with its `id` and its `kind` (`'text'`, `'image'`, or `'page'`). |
 | `StampWithOptions` | Stamp placement, opacity, rotation, and overlay or underlay mode. |
 | `TextBlockOptions` | Options for flowing wrapped text into a rectangle. With `fallbackFonts`, each run tries its own primary face first. |
 | `HyphenationOptions` | Opt-in hyphenation: `lang`, `mode` (`'auto'` or `'manual'`), `minLeft`, `minRight`, `minWord`. |
@@ -6416,6 +6429,8 @@ method and property grouped by the object it belongs to, each with a one-line de
 | `tiffPageCount(bytes)` | How many images a multi-image TIFF holds, for `AddImage`'s `page` option |
 | `page.AddSVGObject(data, rect, opts?)` | Parse an SVG and draw it into `[x, y, w, h]` as a Form XObject (`fit` overrides `preserveAspectRatio`); shapes, `clipPath`, `use`, solid paint, `linearGradient`/`radialGradient` (→ PDF shading patterns) , `text`/`tspan` (`opts.font` supplies a face for families the Standard-14 set lacks) , `<pattern>` (→ PDF tiling patterns, including nested tiles and `overflow="visible"`), `<image>` (`data:` URI PNG/JPEG → Image XObjects and `image/svg+xml` → nested Form XObjects capped at 4 levels, with `opts.resolveImage` supplying bytes for any other href) and `<style>` rules (type/class/id/universal/grouped selectors plus descendant and child combinators, cascaded by specificity), `<mask>`/markers, and `<filter>` (all of SVG 1.1's primitives, rasterized at `opts.filterScale` except four chains PDF expresses exactly, which stay vector); returns `{ skipped, rasterized }` naming anything it could not render and anything it flattened to a bitmap |
 | `page.AddText(text, x, y, opts?)` | Stamp single-line text at `(x, y)` (font/size/color/rotate/opacity/align; `shape`/`dir`/`script`/`language` for embedded fonts) |
+| `page.GetContentStamps()` | List identified placements in paint order. Supply a nonempty string or safe integer as `stampId` to `AddText`, `AddImage`, or `StampWith` to identify a placement across saves. |
+| `page.RemoveContentStamps(id)` | Remove every placement with that ID from this page and return the number removed. Numeric and string IDs are distinct. |
 | `page.AddTextBlock(text, rect, opts?)` | Flow wrapped text into `[x, y, w, h]` (align/valign/leading; shaping options as `AddText`); returns the overflow remainder or `null` |
 | `page.AddTable(table, x, top, opts)` | Lay out a `createTable` table with its top-left at `(x, top)` and draw it (`opts.width` = total width; `cellPadding?`); paginates a too-tall table — returns `remainder` or, with `autoPaginate`, appends `pages` (`bottomMargin?`/`topMargin?`); repeat header rows with `table.setRepeatingRowsCount(n)`, span cells with `{ colSpan }` / `{ rowSpan }` (a rowSpan group is never cut across a page), embed a cell image with `cell.setImage(bytes, opts?)`; `{ tagged: true }` also emits `/Table` + `/TR` + `/TD`/`/TH` logical structure |
 | `createTable(opts?)` | Start a `TableBuilder` with optional shared defaults — style, alignment, borders, background, padding — each overridable per row and cell |

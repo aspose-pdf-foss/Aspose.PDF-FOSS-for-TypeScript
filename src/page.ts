@@ -1,5 +1,6 @@
 import { runOperation, runOperationAsync, type OperationContext, type OperationSteps } from './operation.js';
 import type { Document } from './document.js';
+import { getContentStamps, removeContentStamps, type ContentStamp } from './contentstamps.js';
 import { PdfDict, PdfObject, PdfStream, isArray, isDict, isName, isStream, type PdfRef } from './types.js';
 import { inflateStream } from './flate.js';
 import { ImageInfo, collectImages, collectImagePlacements, type ImagePlacement } from './image.js';
@@ -706,6 +707,16 @@ export class Page {
    *  ignored for Standard-14 fonts. */
   AddText(text: string, x: number, y: number, options?: StampOptions): void {
     stampText(this.doc, this, text, x, y, options ?? {});
+  }
+
+  /** List this page's identified text, image and page placements in paint order. */
+  GetContentStamps(): ContentStamp[] {
+    return getContentStamps(this.doc, this);
+  }
+
+  /** Remove every placement with this identifier from this page and return the count. */
+  RemoveContentStamps(id: ContentStamp['id']): number {
+    return removeContentStamps(this.doc, this, id);
   }
 
   /** Flow `text` into the rectangle [x, y, w, h] (PDF user space), wrapping to

@@ -1011,6 +1011,9 @@ Source (`src/`):
   triggers (`/E`, `/X`, …) beside the field's four (`/K /F /V /C`); replacing
   the dict silently drops the annotation half, and deleting it when only the
   field keys are gone drops it too.
+- **contentstamps.ts** records optional identifiers on individual placement
+  streams, enumerates them in paint order, and detaches matching placements
+  from a page along with their tagged-content references.
 - **graphics.ts**, **pagecontent.ts**, **imageembed.ts**, **stamp.ts**,
   **layout.ts**, **textdecor.ts**, **gradient.ts**, **pageformat.ts** — the
   content-authoring layer: a buffered `PageGraphics` vector

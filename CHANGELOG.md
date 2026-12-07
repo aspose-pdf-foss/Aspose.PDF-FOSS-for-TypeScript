@@ -21,6 +21,8 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ### Added
 
+- Text, image, and page stamps accept a persistent `stampId`. After reopening a PDF, use `page.GetContentStamps()` to list placements in paint order and `page.RemoveContentStamps(id)` to remove matching placements on that page.
+
 - **Inspect embedded PDF destinations in links and bookmarks.** Read and
   write nested attachment paths, page views and named destinations. An
   explicit resolver follows in-memory attachments and reports the step

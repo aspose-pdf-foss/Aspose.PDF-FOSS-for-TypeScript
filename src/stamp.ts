@@ -1,3 +1,4 @@
+import { stampWriter } from './contentstamps.js';
 import type { Document } from './document.js';
 import type { Page } from './page.js';
 import { PdfObject, PdfDict, isDict, isName, isRef, name, ref } from './types.js';
@@ -50,6 +51,8 @@ export function driverFor(font: AuthoringFont): FontDriver {
 
 /** Options for stamping text onto a page. */
 export interface StampOptions extends DecorationOptions {
+  /** Persistent placement identifier for Page.GetContentStamps. */
+  stampId?: string | number;
   /** Standard-14 base font (one of the 12 Latin faces) or an embedded font
    *  handle from {@link Document.AddFont}. Default 'Helvetica'. */
   font?: AuthoringFont;
@@ -367,14 +370,18 @@ export function stampText(
   reportUndrawable(text, options);
   // An explicit caller-supplied splice wins: decorate.ts's underlay watermark is
   // a structural choice by that caller, not something `behind` should override.
-  const put = splice ?? (o.behind ? prependContent : appendContent);
+  const put = splice ?? stampWriter(options.stampId, 'text', o.behind);
+  const paint = (body: Uint8Array) => {
+    const mcid = options.tag ? allocContentMcid(doc, options.tag, page) : undefined;
+    put(doc, page, markContent(doc, page, options, body, mcid), mcid);
+  };
   if (options.fallbackFonts !== undefined) {
     const driver = clusterDriver(text, o.font, options.fallbackFonts, options);
     const width = driver.measure(text, o.fontSize);
     const ops = emitClusterText(driver, text, o.fontSize, 0, f => registerFont(doc, page, f));
     if (!ops) return;
     const gs = o.opacity < 1 ? registerExtGState(doc, page, o.opacity) : undefined;
-    put(doc, page, markContent(doc, page, options, buildShapedStampBody(ops, x, y, o, undefined, width, gs)));
+    paint(buildShapedStampBody(ops, x, y, o, undefined, width, gs));
     return;
   }
   if (effectiveShape(o.font, options.shape)) {
@@ -389,7 +396,7 @@ export function stampText(
     for (const r of runs) for (const g of r.glyphs) width += g.xAdvance * scale;
     const inner = emitShapedText(font, runs, text, o.fontSize);
     const body = buildShapedStampBody(inner, x, y, o, fontKey, width, gsKey);
-    put(doc, page, markContent(doc, page, options, body));
+    paint(body);
     return;
   }
   const driver = driverFor(o.font);
@@ -399,7 +406,7 @@ export function stampText(
   const gsKey = o.opacity < 1 ? registerExtGState(doc, page, o.opacity) : undefined;
   const width = driver.measure(text, o.fontSize);
   const body = buildStampBody(bytes, x, y, o, fontKey, width, gsKey);
-  put(doc, page, markContent(doc, page, options, body));
+  paint(body);
 }
 
 /** Options for flowing wrapped text into a rectangle. Inherits the typographic
@@ -478,7 +485,7 @@ export function resolveAtomics(list: AtomicSpec[] | undefined): BlockAtomic[] | 
   }));
 }
 
-export interface TextBlockOptions extends Omit<StampOptions, 'align' | 'rotate'> {
+export interface TextBlockOptions extends Omit<StampOptions, 'align' | 'rotate' | 'stampId'> {
   /** @internal Plain-text import splits tokens without a line-break opportunity. */
   breakAnywhere?: boolean;
   /** Boxes to place among the runs — an image on a line of text. A PARALLEL

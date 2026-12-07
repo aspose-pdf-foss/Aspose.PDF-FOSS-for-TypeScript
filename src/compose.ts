@@ -3,6 +3,7 @@
 // overlay/underlay, N-up, and stamping APIs build on. Append-only consumers.
 import type { Document } from './document.js';
 import type { Page } from './page.js';
+import { stampWriter } from './contentstamps.js';
 import { PdfDict, PdfObject, PdfRef, isStream, name } from './types.js';
 import { cloneShallow, rewriteRefs } from './extractor.js';
 import { mul, placementMatrix, containMatrix, IDENTITY, type Matrix } from './text.js';
@@ -110,6 +111,8 @@ export function placeFitted(
 }
 
 export interface StampWithOptions {
+  /** Persistent placement identifier for Page.GetContentStamps. */
+  stampId?: string | number;
   /** 'overlay' draws on top of existing content, 'underlay' behind it. Default 'overlay'. */
   mode?: 'overlay' | 'underlay';
   /** Target box [x0, y0, x1, y1] the source is fitted into; default = page CropBox. */
@@ -144,7 +147,6 @@ interface Placement {
   rect?: [number, number, number, number];
   opacity?: number;
   rotate: number;     // already defaulted/validated
-  underlay: boolean;
 }
 
 /** Place an already-imported Form-XObject `ref` onto `page`: register it under
@@ -152,7 +154,7 @@ interface Placement {
  *  `q [gs] <cm> /Fm Do Q` body, fitting the XObject /BBox onto `rect` (default
  *  the page's CropBox) through any extra rotation. Reusable across many pages
  *  for the same shared `ref`. */
-function placeXObject(doc: Document, page: Page, p: Placement): void {
+function placeXObject(doc: Document, page: Page, p: Placement, put: typeof appendContent): void {
   const xobj = doc.resolve(p.ref);
   if (!isStream(xobj)) return; // unreachable: import always returns a stream
   const bbox = (xobj.dict.get('BBox') as number[]);
@@ -176,8 +178,7 @@ function placeXObject(doc: Document, page: Page, p: Placement): void {
   if (gsKey) s += `/${gsKey} gs\n`;
   s += `${cm.map(num).join(' ')} cm\n/${key} Do\nQ`;
   const body = enc(s);
-  if (p.underlay) prependContent(doc, page, body);
-  else appendContent(doc, page, body);
+  put(doc, page, body);
 }
 
 /** Place `src` (a page from this or another Document) onto `page` as a shared
@@ -188,11 +189,9 @@ export function stampWith(
 ): void {
   const rotate = opts.rotate ?? 0;
   validatePlacement(opts.rect, rotate);
+  const put = stampWriter(opts.stampId, 'page', opts.mode === 'underlay');
   const ref = importPageAsXObject(doc, src);
-  placeXObject(doc, page, {
-    ref, rect: opts.rect, opacity: opts.opacity, rotate,
-    underlay: opts.mode === 'underlay',
-  });
+  placeXObject(doc, page, { ref, rect: opts.rect, opacity: opts.opacity, rotate }, put);
 }
 
 export interface OverlayOptions {
@@ -230,11 +229,11 @@ export function overlay(
   }
 
   const ref = importPageAsXObject(doc, srcPage); // import once, share across pages
-  const underlay = opts.underlay === true;
+  const put = opts.underlay === true ? prependContent : appendContent;
   for (const n of selected) {
     placeXObject(doc, targets[n - 1], {
-      ref, rect: opts.rect, opacity: opts.opacity, rotate, underlay,
-    });
+      ref, rect: opts.rect, opacity: opts.opacity, rotate,
+    }, put);
   }
 }
 

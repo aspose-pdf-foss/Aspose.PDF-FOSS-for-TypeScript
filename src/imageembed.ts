@@ -1,3 +1,4 @@
+import { stampWriter } from './contentstamps.js';
 import type { Document } from './document.js';
 import type { Page } from './page.js';
 import { deflateSync } from 'node:zlib';
@@ -20,6 +21,8 @@ import { decodeTiff } from './tiff.js';
 import type { RasterImage } from './rasterimage.js';
 
 export interface AddImageOptions {
+  /** Persistent placement identifier for Page.GetContentStamps. */
+  stampId?: string | number;
   /** Constant opacity 0..1 (reuses /ExtGState). Default 1. */
   opacity?: number;
   /** Override format auto-detection. Default: sniff magic bytes. */
@@ -168,6 +171,7 @@ export function addImage(
 ): void {
   if (!Array.isArray(rect) || rect.length !== 4 || !rect.every((n) => Number.isFinite(n)))
     throw new TypeError('rect must be [x, y, w, h] (4 finite numbers)');
+  const put = stampWriter(opts.stampId, 'image');
   const built = buildImageXObject(data, opts.format, opts.page ?? 0, doc.loadLimits);
   const res = ensureOwnResources(doc, page);
   const xobjs = ensureOwnSubdict(doc, res, 'XObject');
@@ -185,10 +189,9 @@ export function addImage(
   s += `${num(w)} 0 0 ${num(h)} ${num(x)} ${num(y)} cm\n`;
   s += `/${key} Do\nQ`;
   const body = enc(s);
-  const tagged = opts.tag
-    ? wrapMarkedContent(opts.tag.Type, allocContentMcid(doc, opts.tag, page), body)
-    : body;
-  appendContent(doc, page, tagged);
+  const mcid = opts.tag ? allocContentMcid(doc, opts.tag, page) : undefined;
+  const tagged = opts.tag && mcid !== undefined ? wrapMarkedContent(opts.tag.Type, mcid, body) : body;
+  put(doc, page, tagged, mcid);
 }
 
 /** Embed a pre-built {@link BuiltImage} into `rect` [x, y, w, h] on `page`.
