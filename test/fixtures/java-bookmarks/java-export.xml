@@ -1,0 +1,27 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<Bookmarks>
+  <Bookmark>
+    <Title>Café &amp; &lt;章&gt; &quot;A&quot; &apos;B&apos;</Title>
+    <PageNumber>3</PageNumber>
+    <Children>
+      <Bookmark>
+        <Title>Contents</Title>
+        <PageNumber>0</PageNumber>
+        <Children>
+          <Bookmark>
+            <Title>Repeat</Title>
+            <PageNumber>1</PageNumber>
+          </Bookmark>
+        </Children>
+      </Bookmark>
+      <Bookmark>
+        <Title>Repeat</Title>
+        <PageNumber>2</PageNumber>
+      </Bookmark>
+    </Children>
+  </Bookmark>
+  <Bookmark>
+    <Title>Fin</Title>
+    <PageNumber>0</PageNumber>
+  </Bookmark>
+</Bookmarks>

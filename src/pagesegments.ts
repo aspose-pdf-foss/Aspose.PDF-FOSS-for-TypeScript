@@ -1,8 +1,8 @@
 import { isRegExp } from 'node:util/types';
 import type { Document } from './document.js';
-import { localDestArray, walkOutlineItems } from './outline.js';
+import { firstBookmarkPages, localDestArray, walkOutlineItems } from './outline.js';
 import { blankPageNumbers, type ScanInspectionOptions } from './scaninspect.js';
-import { isDict, type PdfDict } from './types.js';
+import { isDict } from './types.js';
 
 export type SplitByOptions =
   | { by: 'bookmarks'; depth?: number }
@@ -22,9 +22,7 @@ function bookmarkStarts(doc: Document, depth: number): Set<number> {
   const starts = new Set<number>();
   const root = doc.resolve(doc.catalog().get('Outlines'));
   if (!isDict(root)) return starts;
-  const numbers = new Map<PdfDict, number>();
-  for (const page of doc.Pages)
-    if (!numbers.has(page.Dict)) numbers.set(page.Dict, page.Number);
+  const numbers = firstBookmarkPages(doc);
   walkOutlineItems(doc, root, (_item, node, level) => {
     if (level === depth) {
       const page = doc.resolve(localDestArray(doc, node)?.[0]);

@@ -121,6 +121,13 @@ export function decodeView(parts: PdfObject[]): OutlineView {
 /** Resolve a 1-based page number from a destination's first element. */
 export type PageOf = (o: PdfObject) => number | undefined;
 
+/** Match pageNumberOf when several physical positions share one PDF page. */
+export function firstBookmarkPages(doc: Document): Map<PdfDict, number> {
+  const numbers = new Map<PdfDict, number>();
+  for (const page of doc.Pages) if (!numbers.has(page.Dict)) numbers.set(page.Dict, page.Number);
+  return numbers;
+}
+
 
 /** Resolve a named destination through the catalog dictionary and name tree.
  *  A PDF string uses its exact name-tree key first. Decoded names use the
@@ -305,15 +312,6 @@ export function encodeDest(pageRef: PdfRef | number, view: OutlineView = { type:
   }
 }
 
-/** Count visible descendants of a node (children plus open children's visible
- *  descendants). Used for the signed /Count entry. */
-function visibleCount(children: OutlineItem[]): number {
-  let c = children.length;
-  for (const kid of children)
-    if (kid.Children?.length && kid.Open !== false) c += visibleCount(kid.Children);
-  return c;
-}
-
 function prepareDest(doc: Document, dest: OutlineDest, pageRef: (page: number) => PdfRef): PdfObject {
   if ('name' in dest) {
     if (typeof dest.name !== 'string' || dest.name === '')
@@ -380,40 +378,42 @@ export function prepareOutlineTargets(doc: Document, items: OutlineItem[], pageR
   return targets;
 }
 
+/** Build a nonempty sibling list for a new or existing outline parent. */
+export function buildOutlineList(siblings: OutlineItem[], parent: PdfRef, ctx: OutlineBuildCtx):
+    { first: number; last: number; visible: number } {
+  const dicts = siblings.map(() => new Map<string, PdfObject>());
+  const nums = dicts.map((d) => ctx.alloc(d));
+  let visible = siblings.length;
+  siblings.forEach((item, i) => {
+    const d = dicts[i];
+    d.set('Title', { kind: 'string', bytes: encodePdfText(item.Title) });
+    const target = ctx.targets.get(item);
+    if (target) d.set(...target);
+    if (item.Color) d.set('C', [...item.Color]);
+    const flags = (item.Italic ? 1 : 0) | (item.Bold ? 2 : 0);
+    if (flags !== 0) d.set('F', flags);
+    d.set('Parent', parent);
+    if (i > 0) d.set('Prev', ref(nums[i - 1]));
+    if (i < nums.length - 1) d.set('Next', ref(nums[i + 1]));
+    if (item.Children?.length) {
+      const { first, last, visible: descendants } = buildOutlineList(item.Children, ref(nums[i]), ctx);
+      d.set('First', ref(first));
+      d.set('Last', ref(last));
+      d.set('Count', item.Open === false ? -descendants : descendants);
+      if (item.Open !== false) visible += descendants;
+    }
+  });
+  return { first: nums[0], last: nums[nums.length - 1], visible };
+}
+
 /** Build the /Outlines object graph from a validated tree; returns the root
  *  object number. Wires /Parent /Prev /Next /First /Last /Count /Title /Dest. */
 export function buildOutlineObjects(items: OutlineItem[], ctx: OutlineBuildCtx): number {
   const rootDict: PdfDict = new Map<string, PdfObject>([['Type', name('Outlines')]]);
   const rootNum = ctx.alloc(rootDict);
-
-  const buildList = (siblings: OutlineItem[], parent: PdfRef): { first: number; last: number } => {
-    const dicts = siblings.map(() => new Map<string, PdfObject>());
-    const nums = dicts.map((d) => ctx.alloc(d));
-    siblings.forEach((item, i) => {
-      const d = dicts[i];
-      d.set('Title', { kind: 'string', bytes: encodePdfText(item.Title) });
-      const target = ctx.targets.get(item);
-      if (target) d.set(...target);
-      if (item.Color) d.set('C', [...item.Color]);
-      const flags = (item.Italic ? 1 : 0) | (item.Bold ? 2 : 0);
-      if (flags !== 0) d.set('F', flags);
-      d.set('Parent', parent);
-      if (i > 0) d.set('Prev', ref(nums[i - 1]));
-      if (i < nums.length - 1) d.set('Next', ref(nums[i + 1]));
-      if (item.Children?.length) {
-        const { first, last } = buildList(item.Children, ref(nums[i]));
-        d.set('First', ref(first));
-        d.set('Last', ref(last));
-        const cnt = visibleCount(item.Children);
-        d.set('Count', item.Open === false ? -cnt : cnt);
-      }
-    });
-    return { first: nums[0], last: nums[nums.length - 1] };
-  };
-
-  const { first, last } = buildList(items, ref(rootNum));
+  const { first, last, visible } = buildOutlineList(items, ref(rootNum), ctx);
   rootDict.set('First', ref(first));
   rootDict.set('Last', ref(last));
-  rootDict.set('Count', visibleCount(items));
+  rootDict.set('Count', visible);
   return rootNum;
 }

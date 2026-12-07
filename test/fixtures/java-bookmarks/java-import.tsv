@@ -1,0 +1,6 @@
+1	Already here	1 XYZ NaN NaN 0.0	leaf
+2	Café & <章> "A" 'B'	3 XYZ NaN NaN 0.0	open
+2.1	Contents	none	open
+2.1.1	Repeat	1 XYZ NaN NaN 0.0	leaf
+2.2	Repeat	2 XYZ NaN NaN 0.0	leaf
+3	Fin	none	leaf

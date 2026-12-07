@@ -1,0 +1,13 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<Bookmarks>
+  <Bookmark>
+    <Title>Local action</Title>
+    <PageNumber>2</PageNumber>
+    <Action>org.aspose.pdf.GoToAction@2b193f2d</Action>
+  </Bookmark>
+  <Bookmark>
+    <Title>External action</Title>
+    <PageNumber>0</PageNumber>
+    <Action>org.aspose.pdf.GoToURIAction@4dc63996</Action>
+  </Bookmark>
+</Bookmarks>

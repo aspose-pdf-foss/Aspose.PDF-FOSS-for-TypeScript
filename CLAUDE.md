@@ -636,6 +636,9 @@ Source (`src/`):
 - **textlinks.ts** previews and applies links to visible page text.
   **textlinkgeometry.ts** builds oriented clickable regions from transformed
   glyph cells and compares existing link coverage across quad partitions.
+- **bookmarkxml.ts** projects PDF outlines into Java PdfBookmarkEditor XML,
+  and **bookmarkxmlimport.ts** appends Java XML trees to existing outlines.
+  Both report conversion losses with a path relative to the exchanged tree.
 - **outline.ts**, **image.ts**, **content.ts**, **metadata.ts** — feature modules
   (bookmarks, image XObjects, content-stream tokenizer, `/Info` metadata).
   `Page.GetImagePlacements` measures each draw along the two transformed image

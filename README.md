@@ -3669,6 +3669,34 @@ or destinations to describe the targets in the receiving document.
 `Color` is RGB 0..1 and `Bold`/`Italic` map to the `/F` flag bits. All three are
 omitted from the output when unset.
 
+### Exchange bookmarks with Java
+
+`ExportJavaBookmarkXml()` writes the XML used by Java's `PdfBookmarkEditor`.
+`ImportJavaBookmarkXml(xml)` appends the incoming roots after the destination
+document's existing bookmarks. Both preserve title text, sibling order,
+hierarchy, and 1-based local page numbers. Page zero represents a heading
+without a target.
+
+```ts
+const result = source.ExportJavaBookmarkXml();
+if (result.xml !== undefined) {
+  const { imported, losses } = target.ImportJavaBookmarkXml(result.xml);
+  console.log(imported, losses);
+} else {
+  for (const { path, title, reason } of result.losses) {
+    console.log(path.join('.'), title, reason);
+  }
+}
+```
+
+Each loss identifies a bookmark by its title and 1-based sibling indexes.
+For example, a named destination can keep its resolved page, while a
+specific zoom becomes Java's default XYZ view. The default export withholds
+XML when it finds a loss. The default import then returns zero bookmarks
+added if its input has a loss, such as a page outside the receiving document.
+After reviewing the report, pass `{ allowLoss: true }` to the affected method
+to proceed. Both methods return the report even when losses are accepted.
+
 ### Inspect an Embedded PDF Destination
 
 Read a link’s `Action` or a bookmark’s `Action` to inspect its attachment path
@@ -5339,7 +5367,7 @@ processed units that were skipped; they are not a global percentage.
 
 The public entry points are organized around `Document` and `Page` (the core object model),
 `Font`/`EmbeddedFont` (text authoring), `Annotation` and `Field` (interactive content), and
-per-capability builders such as `PageGraphics`, `Flow` and `Table` — 630 public types plus 176
+per-capability builders such as `PageGraphics`, `Flow` and `Table` — 634 public types plus 176
 functions, classes and constants, grouped below by capability. Every name `index.ts` exports appears in one
 of these tables.
 
@@ -6257,6 +6285,10 @@ it. An unsuccessful attempt with no other conclusive evidence yields
 | `NamedDest` | A destination given by name, resolved by the viewer through the document's named-destination tables rather than at write time. |
 | `NamedDestination` | A named destination: a name plus its resolved target. |
 | `OutlineItem` | A node in the document outline (bookmark) tree. |
+| `JavaBookmarkXmlOptions` | Set `allowLoss` to accept the reported bookmark conversion losses. |
+| `JavaBookmarkXmlLoss` | Bookmark title, 1-based index path and reason for a conversion loss. |
+| `JavaBookmarkXmlExportResult` | Loss report and the XML string when export proceeds. |
+| `JavaBookmarkXmlImportResult` | Loss report and the number of appended bookmarks, including descendants. |
 | `PageDest` | A page destination: 1-based page number plus an optional view. |
 | `TOCEntry` | One row of a table of contents. |
 | `TOCOptions` | Options for AddTOC. |
@@ -6321,6 +6353,8 @@ method and property grouped by the object it belongs to, each with a one-line de
 | `doc.ExtractPages(numbers, options?)` | Copy 1-based pages in the given order, including repeats. Explicit self-links stay on their copy. Other primary local links, named destinations and bookmarks target the first copy of their page. Omitted targets are removed. A bookmark with surviving children stays as a heading. Nonlocal bookmark actions can carry scalar operands and flat arrays of scalars. |
 | `doc.Append(other, options?)` / `doc.InsertPages(at, other, options?)` | Copy pages and their editable AcroForm fields, using the same field naming policy as `Document.Merge`. |
 | `doc.GetOutlines()` / `doc.SetOutlines(items)` | Read / replace the bookmark tree (`OutlineItem[]`) |
+| `doc.ExportJavaBookmarkXml(options?)` | Export a Java-compatible bookmark tree and report details the format loses. |
+| `doc.ImportJavaBookmarkXml(xml, options?)` | Append Java bookmark XML supplied as a string or UTF-8 bytes. |
 | `doc.ResolveEmbeddedDestination(action)` | Inspect an embedded go-to action in memory and return an `EmbeddedDestinationResult`. |
 | `doc.GetPageLabels()` / `doc.SetPageLabels(labels)` / `doc.PageLabelFor(i)` | Read / replace `/PageLabels` (`PageLabel[]`); resolve a 0-based page index to its label |
 | `doc.GetNamedDestinations()` / `doc.SetNamedDestination(name, dest)` / `doc.RemoveNamedDestination(name)` | Read / upsert / delete named destinations (`NamedDestination[]`) |

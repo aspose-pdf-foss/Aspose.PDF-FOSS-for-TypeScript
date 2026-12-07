@@ -124,6 +124,8 @@ import {
   NamedDestination, readNamedDestinations, encodeDest,
 } from './outline.js';
 import { removeNameTreeEntries, upsertNameTreeEntry } from './nametree.js';
+import { exportJavaBookmarkXml, type JavaBookmarkXmlOptions, type JavaBookmarkXmlExportResult, type JavaBookmarkXmlImportResult } from './bookmarkxml.js';
+import { importJavaBookmarkXml } from './bookmarkxmlimport.js';
 import { encodeAction, parseStandaloneAction, recordActionVersion, type PdfAction } from './actions.js';
 import { resolveEmbeddedDestination, type EmbeddedDestinationResult, type GoToEmbeddedAction } from './embeddedgoto.js';
 import {
@@ -2321,6 +2323,16 @@ export class Document {
     return readOutlineTree(this, outlines, raw => parseStandaloneAction(this, raw));
   }
 
+  /** Export bookmarks in Java PdfBookmarkEditor XML format, reporting any loss. */
+  ExportJavaBookmarkXml(options?: JavaBookmarkXmlOptions): JavaBookmarkXmlExportResult {
+    return exportJavaBookmarkXml(this, options);
+  }
+
+  /** Append Java bookmark XML. Conversion losses require explicit opt-in. */
+  ImportJavaBookmarkXml(xml: string | Uint8Array, options?: JavaBookmarkXmlOptions): JavaBookmarkXmlImportResult {
+    return importJavaBookmarkXml(this, xml, options);
+  }
+
   /** Inspect a GoToE action by following embedded PDFs in memory under this document's load limits. */
   ResolveEmbeddedDestination(action: GoToEmbeddedAction): EmbeddedDestinationResult {
     const budget = new DecodeBudget(this.loadLimits);
@@ -2328,21 +2340,26 @@ export class Document {
       Document.openBytes(bytes, { limits: this.loadLimits }, { budget }));
   }
 
-  /** @internal The indirect ref for a 1-based page number; throws when that page
-   *  is not an indirect object. */
-  pageRef(page: number): PdfRef {
+  /** @internal The indirect ref for a 1-based page, if the leaf has one. */
+  tryPageRef(page: number): PdfRef | undefined {
     const num = this.pageObjNums[page - 1];
-    if (!num) throw new UnsupportedFeatureError('page is not an indirect object');
-    return ref(num, this.pageGenerations.get(num));
+    return num ? ref(num, this.pageGenerations.get(num)) : undefined;
+  }
+
+  /** @internal The indirect ref for a 1-based page number; throws on an inline leaf. */
+  pageRef(page: number): PdfRef {
+    const target = this.tryPageRef(page);
+    if (!target) throw new UnsupportedFeatureError('page is not an indirect object');
+    return target;
   }
 
   /** The page object ref for a 1-based page number; throws when that page is
    *  not an indirect object (consistent with Reorder). */
   private pageRefForNumber(page: number): PdfRef {
-    const num = this.pageObjNums[page - 1];
-    if (!num)
+    const target = this.tryPageRef(page);
+    if (!target)
       throw new UnsupportedFeatureError('cannot set outline destination: target page is not an indirect object');
-    return ref(num, this.pageGenerations.get(num));
+    return target;
   }
 
   /** Delete the /Outlines root and every item object reachable via First/Next. */

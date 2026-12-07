@@ -88,6 +88,9 @@ export type { CollectionSettings, CollectionFieldDef, CollectionFieldType, Colle
 export type {
   OutlineItem, OutlineDest, PageDest, NamedDest, OutlineView, NamedDestination,
 } from './outline.js';
+export type {
+  JavaBookmarkXmlOptions, JavaBookmarkXmlLoss, JavaBookmarkXmlExportResult, JavaBookmarkXmlImportResult,
+} from './bookmarkxml.js';
 export type { PageLabel } from './pagelabels.js';
 export { parseContentStream, serializeContentStream } from './content.js';
 export type { ContentOp } from './content.js';

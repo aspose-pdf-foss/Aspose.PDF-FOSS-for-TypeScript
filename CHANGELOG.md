@@ -21,6 +21,12 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ### Added
 
+- **Exchange bookmark trees with Java's PdfBookmarkEditor.** Import appends
+  bookmarks in their original order, and export preserves titles, hierarchy
+  and local page numbers. Both methods identify the affected bookmark before
+  dropping an action or a destination detail. Cross-library fixtures exercise
+  both directions. (n4mi.4)
+
 - Text, image, and page stamps accept a persistent `stampId`. After reopening a PDF, use `page.GetContentStamps()` to list placements in paint order and `page.RemoveContentStamps(id)` to remove matching placements on that page.
 
 - **Inspect embedded PDF destinations in links and bookmarks.** Read and
