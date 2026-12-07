@@ -212,7 +212,7 @@ import { Signer, resolveSigner } from './signer.js';
 import {
   SignOptions, CertifyOptions, DocMdpPermission, SignatureField,
   buildSigValueDict, buildDocMdpReference, subFilterName,
-  digestByteRange, digestName, derTotalLength, hasSignatureField, pdfString, signatureRevisionEnd,
+  digestByteRange, digestName, derTotalLength, hasSignatureField, pdfString, readSignatureCertificates, signatureRevisionEnd,
   buildDocTimeStampDict, DocumentTimestampOptions,
 } from './signature.js';
 import {
@@ -220,7 +220,7 @@ import {
 } from './sigappearance.js';
 import {
   SignatureReport, VerifyOptions, RevocationFetcher,
-  verifySignature, checkSignatureRevocation,
+  verifySignature, checkSignatureRevocation, isLegacyAdobeSignature,
   DocumentTimestampReport, verifyDocumentTimestamp,
 } from './sigverify.js';
 import { attachUnsignedContentSummary } from './unsignedcontent.js';
@@ -3989,12 +3989,22 @@ export class Document {
     // extra intermediates and validate against the caller's trust anchors.
     const chain = { trustAnchors: opts.trustAnchors, at: opts.at, extraCerts: readDssCerts(src) };
     const checkStructure = src.signatureStructure(bytes);
-    const reports: SignatureReport[] = [];
-    for (const s of signed) {
-      const report = verifySignature(bytes, s, chain, src.loadLimits);
-      report.structureFindings = await checkStructure(s);
-      reports.push(report);
+    const verified: ReturnType<typeof verifySignature>[] = [];
+    for (const field of signed) {
+      const { findings, signedField } = await checkStructure(field);
+      let evidenceField = field;
+      if (isLegacyAdobeSignature(signedField?.subFilter) || isLegacyAdobeSignature(field.subFilter)) {
+        // Resolve indirect /Cert and /SubFilter in the revision the signer
+        // covered. Coverage and later changes still describe the file open now.
+        evidenceField = signedField
+          ? { ...signedField, coversWholeFile: field.coversWholeFile }
+          : { ...field, contents: undefined, certificates: undefined };
+      }
+      const result = verifySignature(bytes, evidenceField, chain, src.loadLimits);
+      result.report.structureFindings = findings;
+      verified.push(result);
     }
+    const reports = verified.map(v => v.report);
     const openSignedRevision = (end: number) => src.reopenForOperation(bytes.subarray(0, end));
     await attachUnsignedContentSummary(src, signed, reports, bytes.length, openSignedRevision);
     if (opts.shadowAnalysis) {
@@ -4027,7 +4037,8 @@ export class Document {
     const discoveryAt = discovery && opts.at ? new Date(opts.at) : undefined;
     if (opts.getOCSP || opts.getCRL || offline.size > 0 || discovery) {
       const revOpts: VerifyOptions = { ...opts, offline };
-      const checks = await Promise.all(signed.map((sig) => checkSignatureRevocation(sig, revOpts, chain.extraCerts)));
+      const checks = await Promise.all(verified.map(({ report, evidence }) =>
+        checkSignatureRevocation(report.name, evidence, revOpts, chain.extraCerts)));
       const eligible: { report: SignatureReport; target: RevocationTarget }[] = [];
       checks.forEach(({ status, target }, i) => {
         const report = reports[i];
@@ -4045,6 +4056,7 @@ export class Document {
       .filter((t) => t.isSigned)
       .some((t) => verifyDocumentTimestamp(bytes, t, src.loadLimits).timestamp.valid);
     reports.forEach((report) => {
+      if (isLegacyAdobeSignature(report.subFilter)) return;
       const hasT = report.timestamp?.valid === true || docTsValid;
       const hasLT = dssMaterial.has(report.name) || chain.extraCerts.length > 0;
       const hasA = docTsValid;
@@ -4175,7 +4187,7 @@ export class Document {
     const reports: DocumentTimestampReport[] = [];
     for (const t of src.DocumentTimestamps.filter(hasSignatureData)) {
       const report = verifyDocumentTimestamp(bytes, t, src.loadLimits);
-      report.structureFindings = await checkStructure(t);
+      report.structureFindings = (await checkStructure(t)).findings;
       reports.push(report);
     }
     return reports;
@@ -4544,18 +4556,21 @@ export class Document {
       return { name: fieldName, subFilter: '', isSigned: false, valueDict: new Map(), coversWholeFile: false, isDocTimeStamp: false, ...seed };
     }
     const sf = value.get('SubFilter');
-    const subFilter = isName(sf) ? sf.name : '';
+    const legacy = isRef(sf) ? this.resolve(sf) : undefined;
+    const subFilter = isName(sf) ? sf.name : isName(legacy) && isLegacyAdobeSignature(legacy.name) ? legacy.name : '';
     const typeObj = value.get('Type');
     const isDocTimeStamp = (isName(typeObj) && typeObj.name === 'DocTimeStamp') || subFilter === 'ETSI.RFC3161';
     const byteRange = this.signatureByteRange(value);
     const contentsObj = value.get('Contents');
     const contents = isString(contentsObj) ? contentsObj.bytes : undefined;
-    const cmsLength = contents ? derTotalLength(contents) : undefined;
+    const rawRsa = subFilter === 'adbe.x509.rsa_sha1';
+    const cmsLength = contents && !rawRsa ? derTotalLength(contents) : undefined;
     const coversWholeFile = byteRange !== undefined && byteRange[0] === 0 &&
       this.originalBytes !== undefined && byteRange[2] + byteRange[3] === this.originalBytes.length;
     return {
       name: fieldName, subFilter, isSigned: contents !== undefined, valueDict: value,
       byteRange, contents, cmsLength, coversWholeFile, isDocTimeStamp, ...seed,
+      ...(rawRsa ? { certificates: readSignatureCertificates(this, value) } : {}),
     };
   }
 

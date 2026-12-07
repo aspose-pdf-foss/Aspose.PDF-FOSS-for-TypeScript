@@ -1,8 +1,7 @@
 import { createHash } from 'node:crypto';
-import { PdfObject, PdfDict, PdfString, isArray, isDict, isName, name } from './types.js';
+import { PdfObject, PdfDict, PdfString, isArray, isDict, isName, isString, name } from './types.js';
 import type { Document } from './document.js';
 import { CmsSigner, CadesAttributes } from './cms.js';
-import { parse } from './asn1.js';
 import type { DigestAlgorithm } from './sigalg.js';
 import type { TimestampProvider } from './rfc3161.js';
 import type { SeedValue } from './sigseed.js';
@@ -139,6 +138,8 @@ export interface SignatureField {
   contents?: Uint8Array;
   /** Length of the actual CMS DER inside `contents` (excludes zero padding). */
   cmsLength?: number;
+  /** Signer-first DER certificates from /Cert on an adbe.x509.rsa_sha1 field. */
+  certificates?: Uint8Array[];
   /** Whether `/ByteRange` spans the entire file except the `/Contents` hole. */
   coversWholeFile: boolean;
   /** Whether this is a document timestamp (`/DocTimeStamp` / `ETSI.RFC3161`)
@@ -228,10 +229,29 @@ export function digestName(signer: CmsSigner): string {
   return signer.digestAlgorithm ?? 'sha256';
 }
 
-/** Total length of the first DER TLV in `bytes` (tag + length-of-length + content). */
-export function derTotalLength(bytes: Uint8Array): number {
-  // Reuse the ASN.1 parser: it records each node's raw encoding.
-  return parse(bytes).raw.length;
+/** Length of the first definite DER envelope in a padded PDF string.
+ * The field reader needs only the header, even for an unrecognizable payload. */
+export function derTotalLength(bytes: Uint8Array, tag = 0x30): number | undefined {
+  if (bytes.length < 2 || bytes[0] !== tag) return undefined;
+  let length = bytes[1], offset = 2;
+  if (length >= 128) {
+    const count = length - 128;
+    if (count === 0 || count > 4 || offset + count > bytes.length || bytes[offset] === 0) return undefined;
+    length = 0;
+    for (let i = 0; i < count; i++) length = length * 256 + bytes[offset++];
+    if (length < 128) return undefined;
+  }
+  if (length <= bytes.length - offset) return offset + length;
+}
+
+/** /Cert is a byte string or a signer-first array. A malformed first slot
+ * must not promote a later chain member into the signer role. */
+export function readSignatureCertificates(doc: Document, value: PdfDict): Uint8Array[] | undefined {
+  const raw = doc.resolve(value.get('Cert'));
+  if (isString(raw)) return [raw.bytes];
+  if (!isArray(raw) || !raw.length) return undefined;
+  const certs = raw.map(item => doc.resolve(item));
+  if (certs.every(isString)) return certs.map(cert => cert.bytes);
 }
 
 /** True when the document carries any signature field. Optimizing or converting

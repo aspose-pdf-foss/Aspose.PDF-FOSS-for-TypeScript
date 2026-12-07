@@ -27,7 +27,7 @@ export function signatureStructureCheck(
   bytes: Uint8Array,
   revisions: readonly PdfRevision[],
   signedFieldAt: (end: number, name: string, xrefOffset: number) => Promise<SignatureField | undefined>,
-): (sig: SignatureField) => Promise<SignatureStructureFinding[]> {
+): (sig: SignatureField) => Promise<{ findings: SignatureStructureFinding[]; signedField?: SignatureField }> {
   const byFooter = new Map<number, PdfRevision>();
   for (const revision of revisions) {
     const footer = revisionFooterEnd(revision);
@@ -40,6 +40,9 @@ export function signatureStructureCheck(
     const findings: SignatureStructureFinding[] = [];
     const end = signatureRevisionEnd(sig.byteRange, bytes.length);
     const source = signatureDictionarySources.get(sig.valueDict);
+    // Keep material for a whole-file signature, and for separate certificate
+    // checks when the sole revision has a malformed range.
+    let signedField = end === bytes.length || (end === undefined && revisions.length === 1) ? sig : undefined;
 
     if (end === undefined || !isArray(sig.valueDict.get('ByteRange')))
       findings.push({ kind: 'invalid-byte-range' });
@@ -59,13 +62,17 @@ export function signatureStructureCheck(
       while (markerEnd > 0 && isPdfWhitespace(bytes[markerEnd - 1])) markerEnd--;
       const boundary = byFooter.get(markerEnd);
       if (!boundary) findings.push({ kind: 'signed-revision-unverified' });
-      else if (source && source.end > end) findings.push({ kind: 'signature-dictionary-unbound' });
-      else if (source && boundary !== latest) {
+      else if (source && source.end > end) {
+        signedField = undefined;
+        findings.push({ kind: 'signature-dictionary-unbound' });
+      } else if (boundary === latest) signedField = sig;
+      else if (source) {
         try {
           const prior = await signedFieldAt(end, sig.name, boundary.xrefOffset);
           const original = prior && signatureDictionarySources.get(prior.valueDict);
           if (original?.contents.start !== source.contents.start || original.contents.end !== source.contents.end)
             findings.push({ kind: 'signature-dictionary-unbound' });
+          else signedField = prior;
         } catch (caught) {
           rethrowLimit(caught);
           findings.push({ kind: 'signed-revision-unverified' });
@@ -79,6 +86,6 @@ export function signatureStructureCheck(
       while (offset < bytes.length && isPdfWhitespace(bytes[offset])) offset++;
       if (offset < bytes.length) findings.push({ kind: 'appended-data', offset });
     }
-    return findings;
+    return { findings, signedField };
   };
 }

@@ -24,6 +24,8 @@ describe('Document.VerifySignatures (V1: integrity + crypto + coverage)', () => 
     const reports = await Document.Open(bytes).VerifySignatures();
     expect(reports.length).toBe(1);
     const r = reports[0];
+    expect(r.subFilter).toBe('adbe.pkcs7.detached');
+    expect(r.digestAlgorithm).toBe('sha256');
     expect(r.integrity).toBe('valid');
     expect(r.signature).toBe('valid');
     expect(r.coversWholeFile).toBe(true);
@@ -36,12 +38,38 @@ describe('Document.VerifySignatures (V1: integrity + crypto + coverage)', () => 
     expect(r.signerCert?.subject).toContain('Acme Signer');
   });
 
+  it('reads the ordered Adobe /Cert chain from indirect PDF objects without treating raw signatures as CMS', () => {
+    const doc = Document.Open(buildClassicPdf(1));
+    const field = doc.Form.AddSignatureField({ name: 'Archived', page: 1, rect: [0, 0, 0, 0] });
+    const leaf = pdfString('leaf'), issuer = pdfString('issuer');
+    const chain = doc.allocObject([doc.allocObject(leaf), issuer]);
+    const value: PdfDict = new Map([['SubFilter', name('adbe.x509.rsa_sha1')]]);
+    value.set('Contents', { kind: 'string', bytes: Uint8Array.of(4, 1, 0) });
+    value.set('Cert', chain);
+    field.Dict.set('V', doc.allocObject(value));
+    expect(doc.Signatures[0].certificates).toEqual([leaf.bytes, issuer.bytes]);
+    expect(doc.Signatures[0].cmsLength).toBeUndefined();
+    value.set('Cert', doc.allocObject(leaf));
+    expect(doc.Signatures[0].certificates).toEqual([leaf.bytes]);
+    value.set('Cert', [null, issuer]);
+    expect(doc.Signatures[0].certificates).toBeUndefined();
+  });
+
   it('verifies ECDSA and Ed25519 signatures too', async () => {
     for (const type of ['ec', 'ed25519'] as const) {
       const reports = await Document.Open(await signedBytes(type)).VerifySignatures();
       expect(reports[0].integrity).toBe('valid');
       expect(reports[0].signature).toBe('valid');
     }
+  });
+
+  it('keeps detached CMS invalid when the signature field has no ByteRange', async () => {
+    const bytes = Buffer.from(await signedBytes());
+    const offset = bytes.indexOf('/ByteRange');
+    expect(offset).toBeGreaterThan(0);
+    bytes.write('/FieldNote', offset, 'ascii');
+    const [report] = await Document.Open(bytes).VerifySignatures();
+    expect(report).toMatchObject({ integrity: 'tampered', signature: 'invalid' });
   });
 
   it('flags tampered content: digest fails but the CMS signature still verifies', async () => {

@@ -21,6 +21,12 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ### Added
 
+- **Verify historical Adobe PDF signatures.** `VerifySignatures()` recognizes
+  `adbe.x509.rsa_sha1` and `adbe.pkcs7.sha1` and reports the SHA-1 byte-range
+  digest separately from signature validity and certificate trust. Four
+  independent OpenSSL fixtures cover both forms of `/Cert` and CMS signatures
+  with and without signed attributes. (m8ye.1)
+
 - **Exchange bookmark trees with Java's PdfBookmarkEditor.** Import appends
   bookmarks in their original order, and export preserves titles, hierarchy
   and local page numbers. Both methods identify the affected bookmark before

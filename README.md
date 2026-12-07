@@ -726,6 +726,30 @@ validation-data collection, and signature verification can also await the
 provider to open stored bytes and earlier revisions. Each reopen applies the
 document's original `LoadLimits`. Keep the provider available for these operations.
 
+### Verify historical Adobe signatures
+
+`VerifySignatures()` verifies historical RSA PKCS#1 v1.5 signatures in
+`adbe.x509.rsa_sha1` and `adbe.pkcs7.sha1` PDFs. The report's `subFilter` identifies the format and
+`digestAlgorithm` identifies the digest over the signed PDF byte ranges
+(`'sha1'` for both formats). Supply DER trust anchors and an evaluation date
+to check the certificate path at that date.
+
+```ts
+const reports = await doc.VerifySignatures({ trustAnchors: [rootDer], at: evaluationDate });
+for (const { name, subFilter, digestAlgorithm, integrity, signature, chain } of reports) {
+  console.log(name, subFilter, digestAlgorithm, integrity, signature, chain);
+}
+```
+
+For `adbe.x509.rsa_sha1`, the first certificate in `/Cert` identifies the
+signer and the RSA signature covers the signed PDF ranges directly. An edit
+inside those ranges fails both `integrity` and `signature`. For
+`adbe.pkcs7.sha1`, CMS signs an embedded 20-byte digest. An edit to the
+signed page content fails `integrity` even when the signature over that
+embedded digest still verifies. In both formats, `chain` is `unchecked`
+until trust anchors are supplied. Historical reports omit `padesLevel`.
+SHA-1 support is for verification only.
+
 ### Save a reopened signed PDF
 
 `Save()` and `SaveAsync()` preserve a reopened PDF’s signed revision by default.
@@ -6178,7 +6202,7 @@ appends apply the document's `LoadLimits` when reading the stored layout.
 | `SignatureAppearance` | A visible signature appearance request. |
 | `SignatureField` | Read-side view of a signature field (always available, like `doc.Form`). |
 | `SignatureFieldInit` | Options for Form.AddSignatureField / Page.AddSignatureField, including an optional `seedValue`. |
-| `SignatureReport` | Coverage, integrity, trust, modification, permission and structural findings for one signature, plus optional `unsignedContent` and `shadowAnalysis`. |
+| `SignatureReport` | Signature format (`subFilter`), PDF byte-range digest (`digestAlgorithm`), integrity, signature validity, trust, coverage, modifications, permissions and structural findings, plus optional `unsignedContent` and `shadowAnalysis`. |
 | `SignatureStructureFinding` | Finding kind, with a zero-based byte offset for unsigned data after the last verified PDF footer. |
 | `ShadowAnalysis` | Signed-to-current page appearance findings and signed page numbers that could not be compared. |
 | `ShadowFinding` | Signed page number, appearance change kind, and overlay evidence for one finding. |

@@ -1,5 +1,7 @@
 import { X509Certificate } from 'node:crypto';
-import { parseSignedData, verifySignedData, SignerLocation } from './cms.js';
+import { parseSignedData, verifySignedData, SignerLocation, type CmsVerifyResult } from './cms.js';
+import { verifyLegacyCms } from './legacycms.js';
+import { verifyLegacyX509 } from './legacyx509.js';
 import { verifyTimestampToken, type TimestampInfo } from './rfc3161.js';
 import { checkRevocation, matchRevocationIssuer, type RevocationMaterial } from './revocation.js';
 import type { RevocationDiscoveryOptions, RevocationTarget } from './revocation-discovery.js';
@@ -75,9 +77,13 @@ export interface Change {
 export interface SignatureReport {
   /** Signature field name (`/T`). */
   name: string;
-  /** Whether the `/ByteRange` digest matches the CMS `messageDigest` attribute. */
+  /** PDF signature format from /SubFilter. */
+  subFilter?: string;
+  /** Digest of the signed PDF byte ranges, when identified. */
+  digestAlgorithm?: string;
+  /** Whether the digest of the signed PDF ranges matches the signature evidence. */
   integrity: 'valid' | 'tampered';
-  /** Whether the CMS signature over the signed attributes verifies. */
+  /** Whether the signer's public key verifies the signature for its format. */
   signature: 'valid' | 'invalid';
   /** Whether `/ByteRange` spans the whole file (no later incremental revision). */
   coversWholeFile: boolean;
@@ -111,7 +117,7 @@ export interface SignatureReport {
   /** RFC 3161 signature-timestamp verdict (time + imprint/TSA-signature checks),
    *  present only when the signature carries an `id-aa-timeStampToken`. */
   timestamp?: TimestampInfo;
-  /** Certificate summary for a unique match to the CMS SignerIdentifier. */
+  /** Signer from the CMS SignerIdentifier or the first Adobe /Cert entry. */
   signerCert?: CertInfo;
   /** CAdES commitment-type (friendly name or OID), when the signature carries it. */
   commitmentType?: string;
@@ -123,15 +129,52 @@ export interface SignatureReport {
   padesLevel?: 'B-B' | 'B-T' | 'B-LT' | 'B-LTA';
 }
 
-/** Verify one signed signature field against the full file `bytes`. Assumes
- *  `sig.isSigned` (i.e. `byteRange` and `contents` are present). When
- *  `chain.trustAnchors` is supplied, the signer's certificate path is validated
- *  to an anchor and reported in `chain`. */
+interface SignerEvidence {
+  signerCertificate?: Uint8Array;
+  certificates: Uint8Array[];
+}
+
+export function isLegacyAdobeSignature(subFilter: string | undefined): boolean {
+  return subFilter === 'adbe.x509.rsa_sha1' || subFilter === 'adbe.pkcs7.sha1';
+}
+
+function verifyContents(bytes: Uint8Array, sig: SignatureField, report: SignatureReport):
+    (CmsVerifyResult & SignerEvidence) | undefined {
+  const { byteRange, contents, cmsLength } = sig;
+  if (!contents) return undefined;
+  if (sig.subFilter === 'adbe.x509.rsa_sha1') return verifyLegacyX509(bytes, sig);
+  const digest = (algorithm: string) => byteRange && signatureRevisionEnd(byteRange, bytes.length) !== undefined
+    ? digestByteRange(bytes, byteRange, algorithm) : undefined;
+  const cms = contents.subarray(0, cmsLength);
+  if (sig.subFilter === 'adbe.pkcs7.sha1') {
+    if (cmsLength === undefined || contents.subarray(cmsLength).some(byte => byte !== 0)) return undefined;
+    return verifyLegacyCms(cms, digest('sha1'));
+  }
+  const parsed = parseSignedData(cms);
+  report.digestAlgorithm = parsed.digestAlgorithm;
+  // An incomplete detached field still supplies certificates for revocation,
+  // but cannot receive a successful signature or certificate-path verdict.
+  if (!byteRange) return {
+    digestMatches: false, signatureValid: false,
+    signerCertificate: parsed.signerCertificate, certificates: parsed.certificates,
+  };
+  report.commitmentType = parsed.commitmentType;
+  report.signerLocation = parsed.signerLocation;
+  if (parsed.timestampToken) {
+    try { report.timestamp = verifyTimestampToken(parsed.timestampToken, parsed.signature); }
+    catch (caught) { rethrowLimit(caught); /* malformed token: omit the timestamp verdict */ }
+  }
+  return { ...verifySignedData(parsed, digest(parsed.digestAlgorithm)), certificates: parsed.certificates };
+}
+
+/** Verify the evidence available in a signature field. Return the matched
+ * signer and certificate pool so revocation checks use the same evidence. */
 export function verifySignature(
   bytes: Uint8Array, sig: SignatureField, chain: ChainCheckOptions = {}, limits?: LoadLimits,
-): SignatureReport {
+): { report: SignatureReport; evidence: SignerEvidence } {
   const base: SignatureReport = {
     name: sig.name,
+    subFilter: sig.subFilter,
     integrity: 'tampered',
     signature: 'invalid',
     coversWholeFile: sig.coversWholeFile,
@@ -142,38 +185,32 @@ export function verifySignature(
     docMDP: 'n/a',
     fieldMDP: 'n/a',
   };
-  if (!sig.byteRange || !sig.contents) return base;
-  const signedEnd = signatureRevisionEnd(sig.byteRange, bytes.length);
-
-  const cms = sig.cmsLength !== undefined ? sig.contents.subarray(0, sig.cmsLength) : sig.contents;
+  if (isLegacyAdobeSignature(sig.subFilter)) base.digestAlgorithm = 'sha1';
+  let evidence: SignerEvidence = { certificates: [] };
   try {
-    const parsed = parseSignedData(cms);
-    const expectedDigest = signedEnd === undefined ? undefined : digestByteRange(bytes, sig.byteRange, parsed.digestAlgorithm);
-    const res = verifySignedData(parsed, expectedDigest);
-    base.integrity = res.digestMatches ? 'valid' : 'tampered';
-    base.signature = res.signatureValid ? 'valid' : 'invalid';
-    const signer = res.signerCertificate;
-    if (signer) base.signerCert = certInfo(signer);
-    base.commitmentType = parsed.commitmentType;
-    base.signerLocation = parsed.signerLocation;
-    // RFC 3161 signature timestamp, when embedded as an unsigned attribute.
-    if (parsed.timestampToken) {
-      try { base.timestamp = verifyTimestampToken(parsed.timestampToken, parsed.signature); }
-      catch (caught) { rethrowLimit(caught); /* malformed token: omit the timestamp verdict */ }
+    const result = verifyContents(bytes, sig, base);
+    if (result) {
+      evidence = result;
+      base.integrity = result.digestMatches ? 'valid' : 'tampered';
+      base.signature = result.signatureValid ? 'valid' : 'invalid';
     }
-    // Certificate-path validation to the caller's trust anchors (V2).
-    if (signer && chain.trustAnchors?.length) {
-      const at = base.timestamp?.valid ? base.timestamp.time : chain.at;
-      const pool = [...parsed.certificates, ...(chain.extraCerts ?? [])];
-      base.chain = verifyCertChain(signer, pool, { trustAnchors: chain.trustAnchors, at }).status;
+    const signer = evidence.signerCertificate;
+    if (signer && (sig.byteRange || isLegacyAdobeSignature(sig.subFilter))) {
+      base.signerCert = certInfo(signer);
+      if (chain.trustAnchors?.length) {
+        const at = base.timestamp?.valid ? base.timestamp.time : chain.at;
+        base.chain = verifyCertChain(signer, [...evidence.certificates, ...(chain.extraCerts ?? [])],
+          { trustAnchors: chain.trustAnchors, at }).status;
+      }
     }
   } catch (caught) { rethrowLimit(caught);
-    return base; // unparseable CMS -> invalid/tampered
+    // Keep the independent verdicts established before the malformed evidence.
   }
 
+  const signedEnd = signatureRevisionEnd(sig.byteRange, bytes.length);
   if (signedEnd !== undefined && signedEnd < bytes.length)
     base.modifications = revisionChanges(bytes, signedEnd, limits);
-  return base;
+  return { report: base, evidence };
 }
 
 /** Verdict for one document timestamp (`/DocTimeStamp`): the RFC 3161 token's
@@ -257,21 +294,18 @@ function revisionChanges(bytes: Uint8Array, signedEnd: number, limits: LoadLimit
  *  from `opts` (offline `/DSS` material and/or online OCSP/CRL callbacks).
  *  Retains the matched certificate pair for optional discovery. */
 export async function checkSignatureRevocation(
-  sig: SignatureField, opts: VerifyOptions, extraCerts: readonly Uint8Array[] = [],
+  name: string, evidence: SignerEvidence, opts: VerifyOptions, extraCerts: readonly Uint8Array[] = [],
 ): Promise<{ status: SignatureReport['revocation']; target?: RevocationTarget }> {
-  if (!sig.contents) return { status: 'unchecked' };
-  let signer: Uint8Array, issuer: Uint8Array | undefined;
+  const signer = evidence.signerCertificate;
+  if (!signer) return { status: 'unchecked' };
+  let issuer: Uint8Array | undefined;
   try {
-    const cms = sig.cmsLength !== undefined ? sig.contents.subarray(0, sig.cmsLength) : sig.contents;
-    const parsed = parseSignedData(cms);
-    if (!parsed.signerCertificate) return { status: 'unchecked' };
-    signer = parsed.signerCertificate;
-    issuer = matchRevocationIssuer(signer, [...parsed.certificates, ...extraCerts, ...(opts.trustAnchors ?? [])]);
+    issuer = matchRevocationIssuer(signer, [...evidence.certificates, ...extraCerts, ...(opts.trustAnchors ?? [])]);
   } catch (caught) { rethrowLimit(caught);
     return { status: 'unchecked' };
   }
 
-  const material: RevocationMaterial = { ...(opts.offline?.get(sig.name) ?? {}) };
+  const material: RevocationMaterial = { ...(opts.offline?.get(name) ?? {}) };
   if (!issuer) return { status: material.ocsp || material.crl ? 'unknown' : 'unchecked' };
   const target = { cert: new Uint8Array(signer), issuer: new Uint8Array(issuer) };
   const fetchEvidence = (fetcher: RevocationFetcher) =>

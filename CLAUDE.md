@@ -13837,7 +13837,8 @@ Source (`src/`):
   **sigplaceholder.ts**, **incremental.ts**, **pkcs12.ts**, **docmdp.ts** —
   digital signing (`Sign`/`Certify`): CMS/PAdES build, credential sources,
   visible appearances, incremental-append vs full-rewrite, and DocMDP. Verify and
-  its trust plumbing: **sigverify.ts**, **chain.ts** (cert-path), **revocation.ts**
+  its trust plumbing: **sigverify.ts**, **legacyx509.ts** (raw Adobe RSA/SHA-1),
+  **legacycms.ts** (encapsulated Adobe SHA-1), **chain.ts** (cert-path), **revocation.ts**
   (OCSP/CRL), **dss.ts** (LTV `/DSS`), **rfc3161.ts** (timestamps), over
   **asn1.ts** + **cms.ts** primitives, with **cmskdf.ts** supplying the ECDH-ES
   key-agreement primitives (X9.63 KDF, `ECC-CMS-SharedInfo`, RFC 3394 AES key

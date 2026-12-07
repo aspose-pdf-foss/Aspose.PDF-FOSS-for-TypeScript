@@ -1,0 +1,8 @@
+# Historical Adobe signature verification implementation plan
+
+Implement the [approved design](../specs/2026-12-07-legacy-signature-verification-design.md) for m8ye.1 using Node crypto and the repository's PDF and CMS readers.
+
+1. Produce independent signed PDFs and verify their provenance. Add failing public API tests for both subfilters, byte-range changes and separate trust verdicts.
+2. Verify raw RSA/SHA-1 against the first certificate in a PDF string or certificate array. Verify the encapsulated CMS digest with and without signed attributes.
+3. Dispatch the two formats in the document verifier, carry signer material into the existing trust and revocation checks, and document report fields. Exercise malformed input, current signature formats and the verify-only boundary.
+4. Review the change, run typecheck and the full test suite on main, push and close the child issue.

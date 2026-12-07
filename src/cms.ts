@@ -334,7 +334,7 @@ export function parseSignedData(cms: Uint8Array): ParsedCms {
   const signatureAlgorithm = oidName(readOid(sigAlgNode.children[0])) ?? readOid(sigAlgNode.children[0]);
 
   const sid = signerInfo.children[1];
-  const signerCertificate = matchCert(certificates, sid);
+  const signerCertificate = matchSignerCertificate(certificates, sid);
 
   // Optional [1] unsignedAttrs: pull out the id-aa-timeStampToken value, if any.
   let timestampToken: Uint8Array | undefined;
@@ -387,7 +387,8 @@ function certificateKeyIdentifier(cert: Uint8Array): Uint8Array | undefined {
   return identifier.raw[0] === 0x04 && identifier.length > 0 ? identifier.content : undefined;
 }
 
-function matchCert(certs: Uint8Array[], sid: Asn1Node): Uint8Array | undefined {
+/** @internal Resolve the CMS SignerIdentifier to one distinct embedded certificate. */
+export function matchSignerCertificate(certs: Uint8Array[], sid: Asn1Node): Uint8Array | undefined {
   const keyIdentifier = sid.raw[0] === 0x80 ? sid.content : undefined;
   let matched: Uint8Array | undefined;
   for (const cert of certs) {
