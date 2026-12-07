@@ -9,16 +9,13 @@
 
 import type { Document } from './document.js';
 import type { Page } from './page.js';
-import { isDict, isName, isStream, type PdfDict } from './types.js';
+import { isDict, isName, type PdfDict } from './types.js';
 import { EditableContent, type ContentAddr } from './editcontent.js';
-import { parseContentStream, type ContentOp } from './content.js';
-import { inflateStream } from './flate.js';
-import { budgetFor } from './decodebudget.js';
-import { referencedNames, pruneCandidates, mergeRefs } from './resprune.js';
-import { rethrowLimit } from './errors.js';
+import type { ContentOp } from './content.js';
+import { referencedNames, pruneCandidates, inheritedRefs } from './resprune.js';
 import { unshareResources } from './pagecontent.js';
 
-type Refs = Map<string, Set<string>>;
+export { inheritedRefs };
 
 /** One scope's content as a flat op list. The page scope concatenates every
  *  /Contents stream -- 32000-1 7.8.2 makes their division arbitrary, so a span
@@ -156,31 +153,4 @@ function ownResources(doc: Document, page: Page): PdfDict {
   const copy: PdfDict = new Map(page.Resources ?? []);
   page.Dict.set('Resources', copy);
   return copy;
-}
-
-/** Add to `refs` the names used by every form `refs` already draws through
- *  `resources` that has no /Resources of its own -- it inherits this scope's,
- *  so pruning a name it uses would break it. Recursive, bounded by
- *  `maxNestingDepth` and by a seen set against a form that draws itself. A
- *  form that will not parse contributes nothing, since nothing it names is
- *  then provably needed by it. */
-export function inheritedRefs(doc: Document, resources: PdfDict, refs: Refs, depth: number, seen: Set<object>): void {
-  doc.loadLimits.enforce('maxNestingDepth', depth + 1, 'inherited form resources');
-  const xobjs = doc.resolve(resources.get('XObject'));
-  if (!isDict(xobjs)) return;
-  for (const nm of [...(refs.get('XObject') ?? [])]) {
-    const f = doc.resolve(xobjs.get(nm));
-    if (!isStream(f) || seen.has(f) || f.dict.has('Resources')) continue;
-    seen.add(f);
-    let ops: ContentOp[];
-    try {
-      ops = parseContentStream(inflateStream(f), budgetFor(f).limits);
-    } catch (caught) { rethrowLimit(caught);
-      continue;
-    }
-    const inner = referencedNames(ops);
-    mergeRefs(refs, inner);
-    inheritedRefs(doc, resources, inner, depth + 1, seen);
-    mergeRefs(refs, inner);
-  }
 }

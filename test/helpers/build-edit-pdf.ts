@@ -20,6 +20,27 @@ function streamObj(s: string): string {
   return `<< /Length ${byteLen(s)} >>\nstream\n${s}\nendstream`;
 }
 
+/** Two tagged paragraphs with the same named property list. The first opens
+ * in a separate content stream and also has a private named property list. */
+export function buildRedactionSemanticsPage(): Uint8Array {
+  return serialize({
+    1: '<< /Type /Catalog /Pages 2 0 R /StructTreeRoot 6 0 R /MarkInfo << /Marked true >> >>',
+    2: '<< /Type /Pages /Count 1 /Kids [3 0 R] /MediaBox [0 0 300 300] >>',
+    3: '<< /Type /Page /Parent 2 0 R /StructParents 4 /Resources << /Font << /F1 4 0 R >> /Properties << /Shared 12 0 R /Private 13 0 R >> >> /Contents [5 0 R 11 0 R] >>',
+    4: '<< /Type /Font /Subtype /Type1 /BaseFont /Helvetica >>',
+    5: streamObj('/P << /MCID 0 /ActualText (private-inline) /Lang (en) >> BDC /Span /Private BDC'),
+    6: '<< /Type /StructTreeRoot /K 7 0 R /ParentTree << /Kids [<< /Limits [4 4] /Nums [4 [8 0 R 9 0 R]] >>] >> >>',
+    7: '<< /Type /StructElem /S /Document /P 6 0 R /K [8 0 R 9 0 R] /Alt (private-ancestor) >>',
+    8: '<< /Type /StructElem /S /P /P 7 0 R /Pg 3 0 R /K 0 /E (private-expansion) /ActualText 10 0 R >>',
+    9: '<< /Type /StructElem /S /P /P 7 0 R /Pg 3 0 R /K 1 /ActualText (public-owner) >>',
+    10: '(private-owner)',
+    11: streamObj('/Span /Shared BDC BT /F1 12 Tf 50 100 Td (abc) Tj ET EMC EMC EMC\n' +
+      '/P << /MCID 1 >> BDC /Span /Shared BDC BT /F1 12 Tf 50 200 Td (kept) Tj ET EMC EMC'),
+    12: '<< /Alt (shared-alt) /Lang (fr) >>',
+    13: '<< /ActualText (private-named) /Alt (private-alt) /E (private-name-expansion) >>',
+  }, 13);
+}
+
 /** One page whose /Contents is an array of the given streams, with a Helvetica /F1. */
 export function buildMultiStreamPage(streams: string[]): Uint8Array {
   const refs = streams.map((_, i) => `${5 + i} 0 R`).join(' ');

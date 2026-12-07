@@ -9,7 +9,7 @@ import type { ContentAddr } from './editcontent.js';
 import { ContentOp, imageCutSet } from './content.js';
 import { visitContent, Rect, Matrix } from './text.js';
 import { PdfDict, PdfObject, PdfStream, isString, isArray, isName, isDict, isStream, name } from './types.js';
-import { ensureOwnResources, ensureOwnSubdict } from './pagecontent.js';
+import { ensureOwnResources, ensureOwnSubdict, unshareResources } from './pagecontent.js';
 import { decodeImageRgba } from './raster.js';
 import { coveredPixelRegion, blankPixels, encodeRgbaXObject, blankSamples, blankImageMaskSamples, encodeSamplesXObject, inlineImageToStream, PixelBox } from './imageredact.js';
 import { ImageInfo } from './image.js';
@@ -18,6 +18,9 @@ import { inflateStream } from './flate.js';
 import { PageGraphics } from './graphics.js';
 import { searchText } from './textedit.js';
 import { removeCoveredAnnotations } from './redactannots.js';
+import { redactionResourceScope, RedactionSemantics } from './redactsemantics.js';
+import { isolateRedactionFormPlacements } from './redactformplacements.js';
+import { planRedactedFormBindings } from './redactformstructure.js';
 import { sanitizeResources } from './resprune.js';
 import { UnsupportedFeatureError, rethrowLimit } from './errors.js';
 import { registerStream } from './decodebudget.js';
@@ -63,11 +66,25 @@ export function redactRegions(
   keepAnnotations = false,
 ): void {
   const valid = rects.map(checkRect); // validate up front: no partial mutation on bad input
-  if (valid.length) doc.requireHistoryRemoval('redaction');
-  const ec = new EditableContent(doc, page);
-  removeRegionContent(doc, page, valid, ec); // text + images in one per-stream rebuild
-  sanitizeResources(doc, page, ec);
+  // Sibling resource inspection and image decoding can refuse an edit.
+  // Keep the new streams and resources private until every check succeeds.
+  const draft = page.copyForContentEdit();
+  unshareResources(doc, draft);
+  isolateRedactionFormPlacements(doc, draft, valid);
+  const ec = new EditableContent(doc, draft);
+  const semantics = new RedactionSemantics(doc, draft, ec);
+  removeRegionContent(doc, draft, valid, ec, semantics); // one per-stream rebuild
+  sanitizeResources(doc, draft, ec);
   ec.commit();
+  const applyFormBindings = planRedactedFormBindings(doc, page, draft, ec.editedXObjectPaths());
+  const applySemantics = semantics.plan(page);
+  if (valid.length) doc.requireHistoryRemoval('redaction');
+  applySemantics();
+  applyFormBindings();
+  for (const key of ['Contents', 'Resources']) {
+    const value = draft.Dict.get(key);
+    if (value !== undefined) page.Dict.set(key, value);
+  }
   paint(valid);
   // Last, so the painter saw an unchanged annotation set. Nothing here touches
   // content streams, so the position is otherwise free.
@@ -92,7 +109,7 @@ export function redactPage(doc: Document, page: Page, rects: Rect[], opts: Redac
  *  each other's op indices. Edits go to `ec`; the caller commits. A
  *  partially-covered image is re-encoded with its covered pixels blanked; an
  *  undecodable one throws (each re-encode validates before it mutates). */
-function removeRegionContent(doc: Document, page: Page, rects: Rect[], ec: EditableContent): void {
+function removeRegionContent(doc: Document, page: Page, rects: Rect[], ec: EditableContent, semantics: RedactionSemantics): void {
   const rs = rects.map(norm);
   if (rs.length === 0) return;
 
@@ -100,50 +117,62 @@ function removeRegionContent(doc: Document, page: Page, rects: Rect[], ec: Edita
   interface Scope {
     addr: ContentAddr; glyphs: Map<number, GlyphRec[]>;
     images: Set<number>; partial: Map<number, PartialImage>;
+    marks: Map<number, PdfDict>;
   }
   const streams = new Map<string, Scope>();
   const scope = (addr: ContentAddr): Scope => {
     const sk = streamKey(addr);
     let s = streams.get(sk);
-    if (!s) { s = { addr, glyphs: new Map(), images: new Set(), partial: new Map() }; streams.set(sk, s); }
+    if (!s) { s = { addr, glyphs: new Map(), images: new Set(), partial: new Map(), marks: new Map() }; streams.set(sk, s); }
     return s;
   };
 
+  let hits = 0;
   visitContent(doc, page, {
+    openProperties(addr, props, owner) {
+      const before = hits;
+      return () => {
+        if (hits !== before && semantics.affected(props, owner)) scope(addr).marks.set(addr.opIndex, props);
+      };
+    },
     glyph: (e) => {
       const s = scope(e.addr);
       let recs = s.glyphs.get(e.addr.opIndex);
       if (!recs) { recs = []; s.glyphs.set(e.addr.opIndex, recs); }
+      const removed = rs.some((r) => intersects(e.quad, r));
+      if (removed) hits++;
       recs.push({
         elementIndex: e.elementIndex, byteStart: e.byteStart, byteLen: e.byteLen,
-        advance: e.advance, removed: rs.some((r) => intersects(e.quad, r)),
+        advance: e.advance, removed,
       });
     },
     image: (e) => {
       const covering = rs.filter((r) => intersects(e.quad, r));
       if (covering.length === 0) return;
+      hits++;
       if (covering.some((r) => contains(r, e.quad))) { scope(e.addr).images.add(e.addr.opIndex); return; }
       scope(e.addr).partial.set(e.addr.opIndex, { ctm: e.ctm, rects: covering });
     },
   });
 
-  for (const { addr, glyphs, images, partial } of streams.values()) {
+  for (const { addr, glyphs, images, partial, marks } of streams.values()) {
     const hasGlyphEdit = [...glyphs.values()].some((recs) => recs.some((g) => g.removed));
-    if (!hasGlyphEdit && images.size === 0 && partial.size === 0) continue;
+    if (!hasGlyphEdit && images.size === 0 && partial.size === 0 && marks.size === 0) continue;
 
-    const roResources = addr.path.length === 0 ? page.Resources : ec.xobjectResources(addr.path);
-    const ownResources = () => addr.path.length === 0
-      ? ensureOwnResources(doc, page)
-      : (ec.xobjectResources(addr.path) ?? ensureOwnResources(doc, page));
     const ops = addr.path.length === 0 ? ec.topOps(addr.streamIndex) : ec.xobjectOps(addr.path);
+    const resourceScope = redactionResourceScope(doc, page, addr.path);
+    const ownResources = () => resourceScope.path.length
+      ? ec.ownXObjectResources(resourceScope.path) : ensureOwnResources(doc, page);
     const cut = imageCutSet(ops, images);
     const out: ContentOp[] = [];
     for (let i = 0; i < ops.length; i++) {
       if (cut.has(i)) continue; // fully-covered image (and its placement group) removed
+      const props = marks.get(i);
+      if (props) { out.push(semantics.rewrite(ops[i], props, addr.path)); continue; }
       const pi = partial.get(i);
       if (pi) {
         if (ops[i].inlineImage) { out.push(reencodeRedactedInline(doc, ops[i], pi.ctm, pi.rects)); continue; }
-        const imgStream = imageStreamOf(doc, roResources, ops[i]);
+        const imgStream = imageStreamOf(doc, resourceScope.resources, ops[i]);
         if (imgStream) {
           const newName = reencodeRedactedImage(doc, ownResources, imgStream, pi.ctm, pi.rects);
           out.push({ operator: 'Do', operands: [name(newName)] });

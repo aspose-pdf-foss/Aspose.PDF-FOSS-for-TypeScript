@@ -2827,6 +2827,14 @@ doc.Redact(1, [[72, 700, 300, 720]], { color: [1, 0, 0], scrubMetadata: true });
 fs.writeFileSync('redacted.pdf', doc.Save());
 ```
 
+When a region removes glyphs or edits an image, enclosing marked-content
+sequences lose their `/ActualText`, `/Alt` and `/E`. The same fields are cleared
+from their parent-tree owners and structure ancestors. An unaffected mark
+that shares a named property list keeps its original description.
+Redaction isolates repeated draws of a Form. If an edited Form has a shared
+structure-parent binding that cannot identify a single placement, redaction
+throws `UnsupportedFeatureError` before applying the page edit.
+
 Each rectangle is `[x0, y0, x1, y1]` in PDF user space. Covered glyphs are
 removed from the content stream (partial show operators are split so surviving
 glyphs keep their positions), fully-covered images are deleted, and the fonts/

@@ -10,9 +10,14 @@
 import type { Document } from './document.js';
 import type { Page } from './page.js';
 import type { EditableContent } from './editcontent.js';
-import type { ContentOp } from './content.js';
-import { PdfDict, PdfObject, isDict, isName } from './types.js';
+import { parseContentStream, type ContentOp } from './content.js';
+import { PdfDict, PdfObject, isDict, isName, isStream } from './types.js';
 import { ensureUnsharedResources, ensureOwnSubdict } from './pagecontent.js';
+import { inflateStream } from './flate.js';
+import { budgetFor } from './decodebudget.js';
+import { rethrowLimit } from './errors.js';
+
+type Refs = Map<string, Set<string>>;
 
 /** Resource categories pruned by sanitization, keyed by the operator (and its
  *  first operand) that references a name in that /Resources sub-dict. */
@@ -57,6 +62,36 @@ export function referencedNames(ops: readonly ContentOp[]): Map<string, Set<stri
   return out;
 }
 
+/** A Form without /Resources looks up its names in the caller's dictionary.
+ * When pruning before commit, read the pending operators of edited Forms. */
+export function inheritedRefs(
+  doc: Document, resources: PdfDict, refs: Refs, depth: number, seen: Set<object>,
+  pending?: ReadonlyMap<string, readonly ContentOp[]>, path: readonly string[] = [],
+): void {
+  const xobjects = doc.resolve(resources.get('XObject'));
+  if (!isDict(xobjects)) return;
+  for (const nm of [...(refs.get('XObject') ?? [])]) {
+    const form = doc.resolve(xobjects.get(nm));
+    if (!isStream(form) || seen.has(form) || form.dict.has('Resources')) continue;
+    const subtype = doc.resolve(form.dict.get('Subtype'));
+    if (!isName(subtype) || subtype.name !== 'Form') continue;
+    doc.loadLimits.enforce('maxNestingDepth', depth + 1, 'inherited form resources');
+    seen.add(form);
+    const child = [...path, nm];
+    let ops = pending?.get(JSON.stringify(child));
+    if (!ops) {
+      try {
+        ops = parseContentStream(inflateStream(form), budgetFor(form).limits);
+      } catch (caught) { rethrowLimit(caught);
+        continue;
+      }
+    }
+    const inner = referencedNames(ops);
+    inheritedRefs(doc, resources, inner, depth + 1, seen, pending, child);
+    mergeRefs(refs, inner);
+  }
+}
+
 /** Delete from `resources` each candidate name nothing in `refs` still names
  *  (krf2.2). Only the CANDIDATES go -- names the removed content used -- so an
  *  entry that was already unreferenced stays, unlike `sanitizeResources`. Each
@@ -92,15 +127,25 @@ function pruneResources(doc: Document, resources: PdfDict, refs: Map<string, Set
  *  XObject, so removed text/images cannot be recovered from leftover resources
  *  (newly-unreachable objects are swept by `Save`). Run before `ec.commit()`. */
 export function sanitizeResources(doc: Document, page: Page, ec: EditableContent): void {
+  const paths = ec.editedXObjectPaths();
+  const pending = new Map<string, readonly ContentOp[]>();
+  for (const path of paths) {
+    if (!ec.xobjectResources(path)) pending.set(JSON.stringify(path), ec.xobjectOps(path));
+  }
   // Page scope: referenced names are the union across all top content streams.
   const pageRefs = new Map<string, Set<string>>();
   for (let i = 0; i < ec.streamCount; i++) mergeRefs(pageRefs, referencedNames(ec.topOps(i)));
-  pruneResources(doc, ensureUnsharedResources(doc, page), pageRefs);
+  const own = ensureUnsharedResources(doc, page);
+  inheritedRefs(doc, own, pageRefs, 0, new Set(), pending);
+  pruneResources(doc, own, pageRefs);
 
   // Each edited Form XObject: prune its own /Resources against its own ops.
-  for (const path of ec.editedXObjectPaths()) {
+  for (const path of paths) {
     const res = ec.xobjectResources(path);
-    if (res) pruneResources(doc, res, referencedNames(ec.xobjectOps(path)));
+    if (!res) continue;
+    const refs = referencedNames(ec.xobjectOps(path));
+    inheritedRefs(doc, res, refs, 0, new Set(), pending, path);
+    pruneResources(doc, res, refs);
   }
 }
 

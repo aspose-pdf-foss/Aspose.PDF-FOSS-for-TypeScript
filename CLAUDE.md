@@ -7145,6 +7145,10 @@ Source (`src/`):
 - **editcontent.ts** (`EditableContent` — per-stream op model with Form-XObject
   copy-on-write), **redact.ts** + **imageredact.ts** (`Redact`/`RedactText`:
   drop covered glyphs, delete/partially re-encode images, prune orphans),
+  **redactsemantics.ts** (scrub text restatements from enclosing marked
+  content, its parent-tree owners and their ancestors),
+  **redactformplacements.ts** (isolate repeated Form draws before region edits),
+  **redactformstructure.ts** (rebind structure references to edited Forms),
   **redactapply.ts** (the annotation-driven half: `AddRedact`/`MarkRedactText`
   mark a region, `ApplyRedactions` consumes the marks and paints each one's
   overlay), and **flatten.ts** (`FlattenAnnotations`/`FlattenForm`) — the

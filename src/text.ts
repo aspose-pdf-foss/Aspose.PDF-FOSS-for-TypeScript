@@ -527,6 +527,11 @@ export interface MarkedContentEvent {
 }
 
 export interface ContentVisitor {
+  /** Observe one executed Form draw, including all of its nested ink. */
+  enterForm?(name: string, stream: PdfStream, addr: ContentAddr): () => void;
+  /** Observe the lifetime of a BDC property list across page streams and
+   * nested Form draws. The returned callback runs as that sequence ends. */
+  openProperties?(addr: ContentAddr, properties: PdfDict, owner: PdfDict): () => void;
   glyph?(e: GlyphEvent): void;
   /** Inline samples are available to encoders without synthesizing an XObject for other visitors. */
   image?(e: ImageEvent, inline?: ContentOp['inlineImage']): void;
@@ -655,7 +660,7 @@ export function visitPageBytes(doc: Document, page: Page, visitor: ContentVisito
     oc: opts.skipHidden ? ocVisibilityFor(doc) : undefined,
   };
   const streams = bytes.map((bytes, i) => ({ bytes, streamIndex: i }));
-  walkScope(ctx, streams, page.Resources, [], IDENTITY, 0, new Set());
+  walkScope(ctx, streams, page.Resources, [], IDENTITY, 0, new Set(), page.Dict);
 }
 
 /** Walk one Form XObject's content as though `cm base` + `Do` had drawn it: the
@@ -683,7 +688,7 @@ export function visitFormContent(
   const ctx: Ctx = { doc, visitor, fontCache: new Map(), tokens: { tokens: 0 } };
   const ctm = formCtm(doc, stream, base);
   const res = resolveDict(doc, stream.dict.get('Resources')) ?? fallbackResources;
-  walkScope(ctx, [{ bytes: inflateStream(stream), streamIndex: 0 }], res, [], ctm, 0, new Set());
+  walkScope(ctx, [{ bytes: inflateStream(stream), streamIndex: 0 }], res, [], ctm, 0, new Set(), stream.dict);
 }
 
 function formCtm(doc: Document, stream: PdfStream, parent: Matrix): Matrix {
@@ -795,7 +800,7 @@ function inheritMcProps(
 function walkScope(
   ctx: Ctx, streams: { bytes: Uint8Array; streamIndex: number }[],
   resources: PdfDict | undefined, path: string[], baseCtm: Matrix,
-  depth: number, seen: Set<PdfDict>,
+  depth: number, seen: Set<PdfDict>, owner: PdfDict,
   inheritedMcid?: number, inheritedArtifact?: ContentAddr,
   inheritedFill?: Rgb, inheritedMcProps?: McProps, inheritedText?: TextGState,
   inheritedFillSet?: FillState, inheritedStrokeSet?: FillState,
@@ -817,6 +822,7 @@ function walkScope(
   const xobjects = resolveDict(ctx.doc, resources?.get('XObject'));
   const properties = resolveDict(ctx.doc, resources?.get('Properties'));
   const mcidStack: (number | undefined)[] = [];
+  const closes = ctx.visitor.openProperties ? new Array<(() => void) | undefined>() : undefined;
   let activeMcid: number | undefined = inheritedMcid;
   const artifactStack: (ContentAddr | undefined)[] = [];
   let artScope: ContentAddr | undefined = inheritedArtifact;
@@ -984,12 +990,18 @@ function walkScope(
           lineMove(st, 0, -st.leading); emitGlyphs(ctx, st, op.operands[2], curCtm, addr, 0, activeMcid, artScope, fill, oc.hidden, mcProps, fillSet, strokeSet); break;
         }
         case 'BMC':
+          closes?.push(undefined);
           mcidStack.push(activeMcid); artifactStack.push(artScope);
           mcPropsStack.push(mcProps); oc.bmc();
           if (isArtifactTag(op.operands[0]))
             artScope = openArtifact(ctx, addr, undefined, properties, artScope);
           break;
         case 'BDC': {
+          if (closes) {
+            const operand = op.operands[1];
+            const props = ctx.doc.resolve(isName(operand) ? properties?.get(operand.name) : operand);
+            closes.push(isDict(props) ? ctx.visitor.openProperties!(addr, props, owner) : undefined);
+          }
           mcidStack.push(activeMcid); artifactStack.push(artScope);
           mcPropsStack.push(mcProps);
           mcProps = inheritMcProps(ctx, mcProps, op.operands[1], properties);
@@ -1016,6 +1028,7 @@ function walkScope(
           break;
         }
         case 'EMC':
+          closes?.pop()?.();
           if (mcidStack.length) activeMcid = mcidStack.pop();
           if (artifactStack.length) artScope = artifactStack.pop();
           if (mcPropsStack.length) mcProps = mcPropsStack.pop();
@@ -1043,9 +1056,11 @@ function walkScope(
             const childRes = resolveDict(ctx.doc, xo.dict.get('Resources')) ?? resources;
             const outer = ctx.drawnBy;
             ctx.drawnBy = [...(outer ?? []), addr];
+            const leave = ctx.visitor.enterForm?.(xn.name, xo, addr);
             walkScope(ctx, [{ bytes: inflateStream(xo), streamIndex: 0 }],
-              childRes, [...path, xn.name], childCtm, depth + 1, seen,
+              childRes, [...path, xn.name], childCtm, depth + 1, seen, xo.dict,
               activeMcid, artScope, fill, mcProps, saveTextState(st), fillSet, strokeSet);
+            leave?.();
             ctx.drawnBy = outer;
             seen.delete(xo.dict);
           }
@@ -1054,6 +1069,8 @@ function walkScope(
       }
     }
   }
+  // An unterminated sequence still encloses the ink up to this scope's end.
+  while (closes?.length) closes.pop()?.();
 }
 
 /** Structural shape inflateStream expects (a PdfStream). */

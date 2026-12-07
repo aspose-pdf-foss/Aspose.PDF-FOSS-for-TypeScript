@@ -38,6 +38,18 @@ function drawName(op: ContentOp | undefined): string | undefined {
 /** Reserve unresolved names in joined page content and reachable resource streams. */
 export function reserveAliasNames(doc: Document, page: Page, pageResources: PdfDict | undefined, prefix = ALIAS_PREFIX): Set<string> {
   const names = new Set<string>();
+  visitResourceReferences(doc, page, pageResources, refs => {
+    for (const keys of refs.values()) for (const key of keys) if (key.startsWith(prefix)) names.add(key);
+  });
+  return names;
+}
+
+/** Visit resource uses in their effective namespace, including inherited
+ * Form, pattern, glyph, mask and annotation appearance resources. */
+export function visitResourceReferences(
+  doc: Document, page: Page, pageResources: PdfDict | undefined,
+  visit: (refs: ReturnType<typeof referencedNames>, resources: PdfDict | undefined) => void,
+): void {
   const tokens: ContentTokenBudget = { tokens: 0 };
   const scopes = new Map([[pageResources, 0]]);
   const inheritedPrograms = new Set<PdfStream>();
@@ -74,7 +86,7 @@ export function reserveAliasNames(doc: Document, page: Page, pageResources: PdfD
     }
   };
   const scan = (refs: ReturnType<typeof referencedNames>, scope: PdfDict | undefined, depth: number) => {
-    for (const keys of refs.values()) for (const key of keys) if (key.startsWith(prefix)) names.add(key);
+    visit(refs, scope);
     const xobjects = dictOf(doc, scope?.get('XObject'));
     for (const key of refs.get('XObject') ?? []) {
       const target = doc.resolve(xobjects?.get(key));
@@ -139,7 +151,6 @@ export function reserveAliasNames(doc: Document, page: Page, pageResources: PdfD
     }
     scan(entry.refs, scope, depth);
   }
-  return names;
 }
 
 type ResourceCategory = 'XObject' | 'Pattern' | 'ExtGState' | 'Font';

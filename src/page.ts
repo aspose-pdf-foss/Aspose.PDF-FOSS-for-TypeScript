@@ -115,6 +115,11 @@ export class Page {
     return this.doc;
   }
 
+  /** @internal A private page dictionary for staging content and resource edits. */
+  copyForContentEdit(): Page {
+    return new Page(this.doc, new Map(this.Dict), this.Number);
+  }
+
   /** Resolve an inheritable key: own dict, then up the /Parent chain (cycle-guarded). */
   private inherited(key: string): PdfObject {
     let node: PdfObject = this.Dict;

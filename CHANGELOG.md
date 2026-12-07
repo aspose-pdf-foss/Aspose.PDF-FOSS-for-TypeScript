@@ -1015,6 +1015,12 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ### Fixed
 
+- **Redaction removes accessibility text that restates edited content.** When
+  redaction removes a glyph or edits an image, enclosing marks and their
+  parent-tree structure elements lose their replacement text, descriptions and
+  abbreviation expansions. Unaffected uses of a shared property list keep
+  their text. (cid0.1)
+
 - Text fields on scaled-down pages keep their values visible. Multiline field
   appearances preserve explicit line breaks, repeated spaces and per-line
   alignment when the field is saved or edited. (`bd9s.1`)
