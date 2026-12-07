@@ -21,6 +21,17 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ### Added
 
+- **Author and inspect layer controls, hide/show actions and named viewer commands.**
+  Links, buttons and field triggers can point to specific layers, annotations
+  and fields. Reopening a layer-control link preserves repeated operands,
+  operation order and the viewer’s radio-group policy. (n4mi.1)
+
+- **Recalculate imported worksheet totals after an input edit.** With
+  `interactiveForms: true`, PDF viewers that support calculation actions
+  update arithmetic, `SUM` and `IF` formulas in dependency order, including
+  cross-sheet references. Unsupported and circular formulas keep their cached
+  values and appear in the import diagnostics. (bd9s.2)
+
 - **Import worksheets as interactive PDF forms.** `AddXlsx(bytes, { interactiveForms: true })`
   places editable numeric inputs and read-only formula results on their worksheet
   pages. Saved appearances show the initial values with scripting disabled.

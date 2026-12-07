@@ -6,12 +6,154 @@ import { encodeAction, parseAction, parseStandaloneAction, type PdfAction } from
 import { buildClassicPdf } from './helpers/build-pdf.js';
 import { enc } from '../src/serialize.js';
 import { encodePdfText } from '../src/metadata.js';
+import { LinkAnnotation } from '../src/annotation.js';
 
 const blank = () => Document.Open(buildBlankPage());
 const nameOf = (o: unknown) => (o as { name: string }).name;
 const str = (o: unknown) => new TextDecoder('latin1').decode((o as { bytes: Uint8Array }).bytes);
 /** Wrap an action dict in a throwaway annotation, which is what parseAction reads. */
 const annotWith = (a: PdfDict): PdfDict => new Map<string, PdfObject>([['A', a]]);
+
+describe('interactive link and field actions', () => {
+  const rect: [number, number, number, number] = [10, 10, 100, 30];
+
+  it('reopens ordered state operands including duplicate layer names and an explicit radio-group policy', () => {
+    const doc = blank();
+    const a = doc.OptionalContent.AddLayer('Artwork'), b = doc.OptionalContent.AddLayer('Artwork');
+    doc.Pages[0].AddLink({ rect, action: { type: 'setOCGState', preserveRB: false, state: [
+      { operation: 'off', layers: [b, a] }, { operation: 'toggle', layers: [b] }, { operation: 'on', layers: [a] },
+    ] } });
+    const reopened = Document.Open(doc.Save());
+    const [first, second] = reopened.OptionalContent.Layers;
+    const link = reopened.Pages[0].Annotations[0] as LinkAnnotation;
+    const raw = reopened.resolve(link.Dict.get('A')) as PdfDict;
+    expect(raw.get('S')).toEqual(name('SetOCGState'));
+    expect(raw.get('State')).toEqual([name('OFF'), second.Ref, first.Ref, name('Toggle'), second.Ref, name('ON'), first.Ref]);
+    expect(raw.get('PreserveRB')).toBe(false);
+    const action = link.Action;
+    if (action?.type !== 'setOCGState') throw Error('expected a layer action');
+    expect(action.preserveRB).toBe(false);
+    expect(action.state.map(s => [s.operation, s.layers.map(l => l.Ref)])).toEqual([
+      ['off', [second.Ref, first.Ref]], ['toggle', [second.Ref]], ['on', [first.Ref]],
+    ]);
+    raw.delete('PreserveRB');
+    expect(link.Action).toHaveProperty('preserveRB', true);
+    raw.set('State', [name('OFF'), second.Ref, name('Toggle')]);
+    expect(link.Action).toBeUndefined();
+  });
+
+  it('reopens a mixed show action, a scalar hide target and a named field trigger', () => {
+    const doc = blank();
+    const target = doc.Pages[0].AddLink({ rect, action: { type: 'named', name: 'NextPage' } });
+    const field = doc.Form.AddTextField({ name: 'Résumé', page: 1, rect });
+    field.SetActions({ validate: { type: 'hide', targets: ['Résumé', target], hide: false },
+      format: { type: 'named', name: 'Vendor Command' }, calculate: { type: 'hide', targets: ['Résumé'] } });
+    const saved = Document.Open(doc.Save());
+    const link = saved.Pages[0].Annotations[0] as LinkAnnotation;
+    expect(link.Action).toEqual({ type: 'named', name: 'NextPage' });
+    const imported = saved.Form.Get('Résumé')!;
+    const aa = saved.resolve(imported.Dict.get('AA')) as PdfDict;
+    expect(aa.get('F')).toEqual(new Map<string, PdfObject>([['S', name('Named')], ['N', name('Vendor Command')]]));
+    const show = aa.get('V') as PdfDict;
+    expect(show.get('S')).toEqual(name('Hide'));
+    expect(show.get('H')).toBe(false);
+    const targets = show.get('T') as PdfObject[];
+    expect(saved.resolve(targets[1])).toBe(link.Dict);
+    const action = imported.Actions.validate;
+    if (action?.type !== 'hide') throw Error('expected a hide action');
+    expect(action.hide).toBe(false);
+    expect(action.targets[0]).toBe('Résumé');
+    expect((action.targets[1] as LinkAnnotation).Dict).toBe(link.Dict);
+    expect(imported.Actions.format).toEqual({ type: 'named', name: 'Vendor Command' });
+    expect((aa.get('C') as PdfDict).get('T')).toHaveProperty('kind', 'string');
+    expect(imported.Actions.calculate).toEqual({ type: 'hide', targets: ['Résumé'], hide: true });
+    targets.push(42);
+    expect(imported.Actions.validate).toBeUndefined();
+  });
+
+  it('rejects foreign operands before creating a link or changing any field trigger', () => {
+    const doc = blank(), other = blank();
+    doc.OptionalContent.AddLayer('Same');
+    const foreign = other.OptionalContent.AddLayer('Same');
+    const otherLink = other.Pages[0].AddLink({ rect, action: { type: 'uri', uri: 'u' } });
+    const field = doc.Form.AddTextField({ name: 'f', page: 1, rect });
+    const before = doc.Save();
+    expect(() => doc.Pages[0].AddLink({ rect, action: { type: 'setOCGState', state: [
+      { operation: 'on', layers: [foreign] },
+    ] } })).toThrow(/layer/i);
+    expect(() => field.SetActions({ format: { type: 'named', name: 'Print' },
+      validate: { type: 'hide', targets: [otherLink] } })).toThrow(/annotation/i);
+    expect(doc.Save()).toEqual(before);
+  });
+
+  it('preserves unknown action dictionaries and their successors on unrelated edits', () => {
+    const doc = blank();
+    const unknown = new Map<string, PdfObject>([['S', name('Vendor')], ['Private', 7],
+      ['Next', new Map([['S', name('VendorNext')]])]]);
+    const raw = doc.allocObject(unknown);
+    const link = doc.Pages[0].AddLink({ rect, action: { type: 'uri', uri: 'u' } });
+    link.Dict.set('A', raw);
+    const field = doc.Form.AddTextField({ name: 'f', page: 1, rect });
+    field.Dict.set('AA', new Map([['V', raw]]));
+    field.SetActions({ format: { type: 'named', name: 'FirstPage' } });
+    link.Highlight = 'push';
+    const saved = Document.Open(doc.Save());
+    const savedLink = saved.Pages[0].Annotations[0] as LinkAnnotation;
+    expect(savedLink.Action).toBeUndefined();
+    const aa = saved.resolve(saved.Form.Get('f')!.Dict.get('AA')) as PdfDict;
+    expect(aa.get('V')).toEqual(savedLink.Dict.get('A'));
+    expect(saved.resolve(aa.get('V'))).toEqual(unknown);
+  });
+
+  it('preserves an unknown trigger when editing another field sharing its /AA', () => {
+    const doc = blank();
+    const aa = doc.allocObject(new Map([['F', new Map([['S', name('VendorFormat')]])]]));
+    for (const fieldName of ['one', 'two'])
+      doc.Form.AddTextField({ name: fieldName, page: 1, rect }).Dict.set('AA', aa);
+    const opened = Document.Open(doc.Save());
+    opened.Form.Get('one')!.SetActions({ format: { type: 'named', name: 'Print' } });
+    const saved = Document.Open(opened.Save());
+    const untouched = saved.resolve(saved.Form.Get('two')!.Dict.get('AA')) as PdfDict;
+    expect(untouched.get('F')).toEqual(new Map([['S', name('VendorFormat')]]));
+    expect(saved.Form.Get('one')!.Actions.format).toEqual({ type: 'named', name: 'Print' });
+  });
+
+  it('retains the remaining operands and action chains when targets are removed', () => {
+    const doc = blank(), page = doc.Pages[0];
+    const a = doc.OptionalContent.AddLayer('A'), b = doc.OptionalContent.AddLayer('B');
+    const layerControl = page.AddLink({ rect, action: { type: 'setOCGState', state: [
+      { operation: 'off', layers: [a] }, { operation: 'on', layers: [a, b] },
+    ] } });
+    const note = page.AddSquare({ rect });
+    const show = page.AddLink({ rect, action: { type: 'hide', targets: [note, 'customer'], hide: false } });
+    const raw = doc.resolve(show.Dict.get('A')) as PdfDict;
+    raw.set('Next', new Map([['S', name('PrivateCommand')]]));
+    doc.OptionalContent.RemoveLayer(a);
+    page.RemoveAnnotation(note);
+    const saved = Document.Open(doc.Save());
+    const [control, visibility] = saved.Pages[0].Annotations as LinkAnnotation[];
+    expect(layerControl.Action?.type).toBe('setOCGState');
+    expect((saved.resolve(control.Dict.get('A')) as PdfDict).get('State'))
+      .toEqual([name('ON'), saved.OptionalContent.Layers[0].Ref]);
+    expect(visibility.Action).toEqual({ type: 'hide', targets: ['customer'], hide: false });
+    expect((saved.resolve(visibility.Dict.get('A')) as PdfDict).get('Next')).toEqual(new Map([['S', name('PrivateCommand')]]));
+  });
+
+  it('does not expose a font dictionary as a hide target', () => {
+    const doc = blank();
+    const font = doc.allocObject(new Map([['Type', name('Font')], ['Subtype', name('Type1')]]));
+    const raw = new Map<string, PdfObject>([['S', name('Hide')], ['T', font]]);
+    expect(parseStandaloneAction(doc, raw)).toBeUndefined();
+  });
+
+  it('raises a PDF 1.4 document to 1.5 when adding a layer control', () => {
+    const bytes = buildBlankPage();
+    bytes[7] = 0x34;
+    const doc = Document.Open(bytes), layer = doc.OptionalContent.AddLayer('Details');
+    doc.Pages[0].AddLink({ rect, action: { type: 'setOCGState', state: [{ operation: 'on', layers: [layer] }] } });
+    expect(Document.Open(doc.Save()).Version).toBe('1.5');
+  });
+});
 
 describe('encodeAction', () => {
   it('encodes a URI action', () => {

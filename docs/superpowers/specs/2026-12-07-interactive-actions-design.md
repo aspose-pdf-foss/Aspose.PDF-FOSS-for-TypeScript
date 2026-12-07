@@ -1,0 +1,9 @@
+# Interactive link and field actions
+
+Editors can author and inspect named viewer commands, annotation visibility changes and layer controls through the existing `PdfAction` union. Links, buttons and field triggers already use the same dictionary encoder and parser. Extending those functions keeps the same action usable at each entry point.
+
+Use fully qualified field names and annotation handles for hide/show targets. Use ordered groups of `Layer` handles for on/off/toggle operations. Repeated operands and explicit false flags survive reopening. Foreign handles are rejected before an edit changes the document. An unknown or malformed action remains available in the raw dictionary.
+
+Bookmark edits must retain original action dictionaries and their private entries when only the title changes. The bookmark comparison therefore needs to recognize the identity of live action targets.
+
+Field updates copy shared additional-action dictionaries before changing a trigger. Removing an annotation or layer by handle prunes its operands from surviving controls and retains their successor actions. Creating a layer raises an older document’s effective PDF version to 1.5.

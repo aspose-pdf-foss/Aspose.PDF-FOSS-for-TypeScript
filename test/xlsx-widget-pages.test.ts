@@ -86,7 +86,7 @@ describe('interactive worksheet pages', () => {
     expect(edited.GetText().trim()).toBe('');
   });
 
-  it('saves the formula cache as a read-only appearance with no script', () => {
+  it('saves the formula cache as a read-only appearance independently of its calculation action', () => {
     const doc = Document.New();
     const extra = '<row r="2" ht="50"><c r="B2" s="1" t="str"><f>"Due soon"</f><v>Due soon</v></c></row>';
     doc.AddXlsx(buildXlsxImport(extra, '', true), { format: PageFormat.custom(240, 100), margin: 10, interactiveForms: true });
@@ -95,7 +95,7 @@ describe('interactive worksheet pages', () => {
     expect(form.Fields.map(f => [f.FullName, f.Value, f.Type, f.ReadOnly])).toEqual([
       ['S0_A3', '42', 'text', true], ['S2_B2', 'Due soon', 'text', true],
     ]);
-    expect(form.Dict?.has('CO')).toBe(false);
+    expect(form.Dict?.has('CO')).toBe(true);
     expect(form.Dict?.get('NeedAppearances')).toBeFalsy();
     const final = form.Fields[1];
     expect(final instanceof TextField && final.Multiline).toBe(true);
@@ -104,7 +104,7 @@ describe('interactive worksheet pages', () => {
     });
     for (const [i, pageNumber] of [1, 4].entries()) {
       const field = form.Fields[i], page = reopened.Pages[pageNumber - 1];
-      expect(field.Dict.has('AA')).toBe(false);
+      expect(field.Actions.calculate?.type).toBe('javascript');
       expect(field.Widgets[0].has('AA')).toBe(false);
       expect(page.Search(String(field.Value))).toHaveLength(0);
       expect(page.SearchAnnotations(i === 0 ? /42/ : /Due\s+soon/)).toHaveLength(1);

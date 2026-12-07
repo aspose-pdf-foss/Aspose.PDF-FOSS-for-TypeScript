@@ -3122,12 +3122,25 @@ The icon is drawn into all three streams, aspect-fit and centred, and is also
 published as the widget's `/MK /I` form XObject with an `/IF` fit dictionary, so
 a viewer that regenerates the face draws the same thing.
 
-The same action model drives link annotations, so a link may carry any of
-`goto`, `uri`, `submit`, `reset` or `javascript`:
+Links, push buttons and field triggers share the `PdfAction` model. Alongside
+`goto`, `uri`, `submit`, `reset` and `javascript`, a viewer can run a named
+command, change annotation visibility or switch layers.
 
 ```ts
 page.AddLink({ rect: [10, 10, 110, 30], action: { type: 'javascript', script: 'app.alert(1)' } });
+const notes = doc.OptionalContent.AddLayer('Review notes');
+page.AddLink({ rect: [10, 40, 110, 60], action: {
+  type: 'setOCGState', state: [{ operation: 'toggle', layers: [notes] }], preserveRB: true,
+} });
+page.AddLink({ rect: [10, 70, 110, 90], action: { type: 'named', name: 'NextPage' } });
+page.AddLink({ rect: [10, 100, 110, 120], action: { type: 'hide', targets: ['address.city'], hide: false } });
 ```
+
+`state` keeps operations and layers in order, including repeated layers.
+`preserveRB` defaults to true so a viewer respects the document’s layer
+radio groups. A hide action accepts fully qualified field names and indirect
+annotation handles from the same document. Set `hide: false` to show the
+targets. Read these actions back through `link.Action` or `field.Actions`.
 
 A field can also be **removed**, by full name or by handle:
 
@@ -4879,9 +4892,19 @@ editable. Formula cells become read-only text fields showing the workbook's
 cached results. Fields start with the worksheet's display text, including
 supported number formats such as percentages. These values are visible when
 scripting is disabled. A formula without a cached result starts blank and
-appears in `skipped`. Editing an input
-leaves the cached totals as imported. Labels and other non-formula cells with
-text or Boolean values stay on the page as static content.
+appears in `skipped`. Labels and other literal cells with text or Boolean
+values stay on the page as static content.
+
+In a PDF viewer that runs field calculation actions, committing an input edit
+updates dependent formulas in workbook dependency order. Supported formulas
+include arithmetic, comparisons, `SUM` over rectangular ranges, and `IF`.
+References can use absolute addresses and quoted sheet names, as in
+`IF('Sales Data'!$B$2>0,SUM(C2:C5),0)`. Unsupported expressions, circular
+references and formulas that depend on them retain their cached values and
+appear in `skipped` with the sheet and cell address. A changed numeric result
+uses the viewer's general number display. The [PDF.js verification](docs/superpowers/notes/2026-12-04-live-worksheet-formulas-verification.md)
+shows the values after two edits. Assigning a field's `Value` in TypeScript
+does not run its viewer calculation script.
 
 Names use the zero-based workbook sheet index and the original cell address.
 For example, `doc.Form.Get('S0_B2')` retrieves cell B2 on the first sheet.
@@ -5267,7 +5290,7 @@ processed units that were skipped; they are not a global percentage.
 
 The public entry points are organized around `Document` and `Page` (the core object model),
 `Font`/`EmbeddedFont` (text authoring), `Annotation` and `Field` (interactive content), and
-per-capability builders such as `PageGraphics`, `Flow` and `Table` — 622 public types plus 176
+per-capability builders such as `PageGraphics`, `Flow` and `Table` — 625 public types plus 176
 functions, classes and constants, grouped below by capability. Every name `index.ts` exports appears in one
 of these tables.
 
@@ -5369,6 +5392,7 @@ for work-unit boundaries and mutation/lifetime rules.
 | `ImageInfo` | A single embedded image XObject: a live, read-only handle over its stream. |
 | `InlineImageInfo` | A single `BI … EI` image drawn on a page, addressed by its position in the content stream that draws it. |
 | `InvalidPasswordError` | Class with 1 method. |
+| `HideAction` | Hide or show the annotations and field names listed in `targets`. |
 | `JavaScriptAction` | A JavaScript action. |
 | `Layer` | A single optional-content group (layer): a live handle over its /OCG dict. |
 | `LayerConfig` | A viewing configuration (/D or a /Configs entry). |
@@ -5395,7 +5419,8 @@ for work-unit boundaries and mutation/lifetime rules.
 | `PageTextComparison` | One page pair of a `pages`-mode comparison: `oldPage`/`newPage` (undefined where only one document has the page), `changes`, `stats`, `minimal`. |
 | `PathSegment` | Class with 8 properties. |
 | `PdfALevel` | PDF/A conformance target. Use `'1a'` or `'1b'` for part 1, `a`, `b` or `u` after `2` or `3`, and `'4'`, `'4e'` or `'4f'` for part 4. |
-| `PdfAction` | Any action this library models, for an annotation's /A. |
+| `NamedAction` | Run a named viewer command such as `NextPage`. |
+| `PdfAction` | A typed action for links, buttons, field triggers, bookmarks or the document open action. |
 | `PdfParseError` | Class with 1 method. |
 | `PdfUaPart` | Which part of ISO 14289 to validate or convert against: `1` or `2`. |
 | `PdfXLevel` | PDF/X target. `'1a:2001'` and `'3:2002'` select historic editions. `'1a'` and `'3'` write the 2003 editions. `'4'` and `'4p'` select PDF/X-4 and PDF/X-4p. |
@@ -5433,6 +5458,7 @@ for work-unit boundaries and mutation/lifetime rules.
 | `StructRemoveResult` | What removing a structure element released: elements, marked-content slots, annotations, and what could not be reached. |
 | `StructRetagResult` | What a structure-type change reached: the marked-content tags it rewrote, and those it could not address. |
 | `StructTreeRoot` | The document's logical structure tree: a live handle over /StructTreeRoot. |
+| `SetOCGStateAction` | Apply ordered `on`, `off` or `toggle` operations to document layers, with an optional radio-group policy. |
 | `SubmitAction` | A SubmitForm action: send the form's field values to `url`. |
 | `Table` | Reconstructed rows and cells with quads, text, HTML and Markdown export. Single-page tables from `page.GetTables()` support `Remove()` and `Replace(builder)`. Tagged tables update the structure tree. Untagged tables retain their detected angle. |
 | `TableBuilder` | A page-independent table: ordered rows over shared text defaults. |
@@ -5924,7 +5950,7 @@ for work-unit boundaries and mutation/lifetime rules.
 | `DocxExtras` | Parts and relationships a caller adds beside the minimal set — styles, numbering, images. |
 | `DocxOptions` | Options for ToDocx and ToDocx. |
 | `XlsxExportOptions` | Table or page mode, selection, stitching, cell type inference, table presentation and stacking, image budgets, omission reporting and operation controls. |
-| `XlsxImportOptions` | Output page format, margin in points, load limits, and `interactiveForms` for editable numeric inputs and read-only formula fields. |
+| `XlsxImportOptions` | Output page format, margin in points, load limits, and `interactiveForms` for editable numeric inputs and live formulas in supporting PDF viewers. |
 | `XlsxImportResult` | Appended pages and import diagnostics in `skipped`. |
 | `XlsxImportIssue` | Worksheet name, optional cell address, and reason for an import diagnostic. |
 | `XlsxSkipped` | Workbook omission kind, sheet name and original one-based location when available. |
@@ -6284,7 +6310,7 @@ method and property grouped by the object it belongs to, each with a one-line de
 | `doc.Form.AddSignatureField(init)` / `page.AddSignatureField(init)` | Create an empty signature field (`/FT /Sig`, no `/V`) for `doc.Sign({ fieldName })` to fill later, optionally with a `seedValue` (`/SV`) and a `lock` (`/Lock`), read back on `doc.Signatures[i]` → `Field` |
 | `doc.Form.AddBarcodeField(init)` / `page.AddBarcodeField(init)` | Create a paper forms barcode: a text field with a `/PMD` dictionary that draws as a PDF417, Data Matrix or QR symbol of the form's data, by default with Acrobat's tab-delimited script → `TextField` |
 | `doc.Form.RefreshBarcodes()` | Recompute every barcode field's content and redraw what changed (`Save`, `Sign` and flattening do this too) → `BarcodeRefreshReport` |
-| `ButtonField.Action` | Read/write the `/A` action (`goto`, `uri`, `submit`, `reset`, `javascript`) |
+| `ButtonField.Action` | Read or replace the button’s activation action (`PdfAction`). |
 | `field.SetStyle(style)` | Restyle an existing field: `/MK` background, `/BS` border, `/DA` text; regenerates the `/AP` |
 | `FieldStyle` on every `Add*` | `backgroundColor`, `borderColor`, `borderWidth`, `borderStyle`, `dashPattern`, `font`, `fontSize`, `textColor` |
 | `field.Name` / `field.FullName` / `field.Type` | Field identity (`text`, `checkbox`, `radio`, `choice`, ...) |
@@ -6338,7 +6364,7 @@ method and property grouped by the object it belongs to, each with a one-line de
 | `page.AddFreeText(opts)` | Add a `/FreeText` annotation: on-page text with a generated appearance, optionally with a callout leader |
 | `page.AddCaret(opts)` | Add a `/Caret` text-insertion mark, optionally with a paragraph sign (`/Sy`) |
 | `page.AddPopup(opts)` | Add a `/Popup` window bound to an existing markup annotation on the page |
-| `page.AddLink(opts)` | Add a `/Link` annotation (internal GoTo or external URI) |
+| `page.AddLink(opts)` | Add a `/Link` annotation carrying a `PdfAction`. |
 | `page.AddFileAttachment(opts)` | Embed a file and place a `/FileAttachment` icon annotation (`addToCatalog` to also list it) |
 | `page.Graphics()` | Buffered `PageGraphics` builder for vector drawing (solid, axial- or radial-gradient, and tiling-pattern fills) |
 | `doc.NewTilingPattern(w, h, draw, opts?)` | Create a reusable `PatternType 1` tiling pattern; `draw` paints one tile into a `VectorGraphics`. `opts`: `xStep`/`yStep` (default the tile size), `x`/`y`/`rotation` (degrees CCW) to place the lattice, `uncolored` for a `PaintType 2` tile whose colour is given at use time |

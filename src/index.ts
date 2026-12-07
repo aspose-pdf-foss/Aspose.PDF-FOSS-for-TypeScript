@@ -55,6 +55,7 @@ export type {
 } from './formdata.js';
 export type {
   PdfAction, GoToAction, UriAction, SubmitAction, ResetAction, JavaScriptAction,
+  NamedAction, HideAction, SetOCGStateAction,
   FieldActions, FieldActionsUpdate,
 } from './actions.js';
 export type { AnnotData } from './annotdata.js';

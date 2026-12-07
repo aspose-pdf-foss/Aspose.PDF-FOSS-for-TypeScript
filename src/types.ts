@@ -16,6 +16,10 @@ export type MaybeObj = PdfObject | undefined;
 export const name = (n: string): PdfName => ({ kind: 'name', name: n });
 export const ref = (num: number, gen = 0): PdfRef => ({ kind: 'ref', num, gen });
 export const isRef = (o: MaybeObj): o is PdfRef => !!o && typeof o === 'object' && (o as any).kind === 'ref';
+/** Reference equality by object and generation number. */
+export function sameRef(a: MaybeObj, b: PdfRef): boolean {
+  return isRef(a) && a.num === b.num && a.gen === b.gen;
+}
 export const isName = (o: MaybeObj): o is PdfName => !!o && typeof o === 'object' && (o as any).kind === 'name';
 export const isDict = (o: MaybeObj): o is PdfDict => o instanceof Map;
 export const isStream = (o: MaybeObj): o is PdfStream => !!o && typeof o === 'object' && (o as any).kind === 'stream';

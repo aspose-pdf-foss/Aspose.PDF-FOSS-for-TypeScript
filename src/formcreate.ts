@@ -347,7 +347,7 @@ export function createField(doc: Document, init: FieldInit, spec: FieldSpec): Cr
 export function writeTerminalField(
   doc: Document, page: Page, acro: PdfDict, init: FieldInit, spec: FieldSpec,
   path?: FieldPath, style?: NormalizedStyle, aa?: PdfDict,
-): CreatedField {
+): CreatedField & { ref: PdfRef } {
   const key = ensureDRFont(doc, acro, init.font ?? 'Helvetica');
   if (!acro.has('DA')) acro.set('DA', pdfLatin(fieldDA(key, 0, [0, 0, 0])));
   const partial = path?.partial ?? init.name;
@@ -380,7 +380,7 @@ export function writeTerminalField(
   else generateFieldAppearance(doc, acro, dict, type, ff, dict.get('V') ?? null);
   doc.markModified();
 
-  return { acro, dict, type, ff, partial, fullName: init.name };
+  return { acro, dict, type, ff, partial, fullName: init.name, ref: fieldRef };
 }
 
 /** @internal One terminal field with a widget per piece (164g.13): an XFA

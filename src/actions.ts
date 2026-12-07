@@ -5,6 +5,8 @@ import { encodeDest, resolvePageDest, type OutlineView } from './outline.js';
 import { decodeStream } from './filters.js';
 import type { StructElement } from './struct.js';
 import { rethrowLimit } from './errors.js';
+import { encodeHide, encodeLayerAction, readHide, readLayerAction, type HideAction, type SetOCGStateAction } from './visibilityactions.js';
+export type { HideAction, SetOCGStateAction } from './visibilityactions.js';
 
 /** A GoTo action: jump to a page in this document. */
 export type GoToAction = { type: 'goto'; page: number; view?: OutlineView };
@@ -25,10 +27,12 @@ export type SubmitAction = {
 export type ResetAction = { type: 'reset'; fields?: string[]; exclude?: boolean };
 /** A JavaScript action. */
 export type JavaScriptAction = { type: 'javascript'; script: string };
+/** A viewer command identified by its PDF name, including viewer-specific commands. */
+export type NamedAction = { type: 'named'; name: string };
 
 /** Any action this library models, for an annotation's /A. */
 export type PdfAction =
-  GoToAction | UriAction | SubmitAction | ResetAction | JavaScriptAction;
+  GoToAction | UriAction | SubmitAction | ResetAction | JavaScriptAction | NamedAction | HideAction | SetOCGStateAction;
 
 // SubmitForm /Flags, PDF 32000-1 table 237, commented with the 1-based
 // specification bit — bit N is 1 << (N - 1), and an off-by-one here silently
@@ -95,6 +99,12 @@ function hasContentOnPage(el: StructElement, page: number, depth: number): boole
  *  otherwise the page's first element is used, as before. */
 export function encodeAction(doc: Document, a: PdfAction, structTarget?: StructElement): PdfDict {
   switch (a?.type) {
+    case 'named':
+      if (typeof a.name !== 'string' || !a.name.length || /[^\x01-\xff]/u.test(a.name))
+        throw new TypeError('action.name must be a non-empty PDF byte name without NUL');
+      return new Map<string, PdfObject>([['S', name('Named')], ['N', name(a.name)]]);
+    case 'hide': return encodeHide(doc, a);
+    case 'setOCGState': return encodeLayerAction(doc, a);
     case 'goto': {
       const p = a.page;
       if (!Number.isInteger(p) || p < 1 || p > doc.Pages.length)
@@ -156,9 +166,7 @@ export function encodeAction(doc: Document, a: PdfAction, structTarget?: StructE
       return new Map<string, PdfObject>([['S', name('JavaScript')], ['JS', pdfText(a.script)]]);
     }
     default:
-      throw new TypeError(
-        "action.type must be 'goto', 'uri', 'submit', 'reset' or 'javascript'",
-      );
+      throw new TypeError('unsupported action.type');
   }
 }
 
@@ -210,6 +218,12 @@ function parseActionDict(
   const s = doc.resolve((a as PdfDict).get('S'));
   if (!isName(s)) return undefined;
   switch (s.name) {
+    case 'Named': {
+      const command = doc.resolve(a.get('N'));
+      return isName(command) && command.name.length > 0 ? { type: 'named', name: command.name } : undefined;
+    }
+    case 'Hide': return readHide(doc, a);
+    case 'SetOCGState': return readLayerAction(doc, a);
     case 'URI': {
       const u = doc.resolve((a as PdfDict).get('URI'));
       return isString(u) ? { type: 'uri', uri: decodePdfByteString(u.bytes) } : undefined;
@@ -340,15 +354,15 @@ export function applyFieldActions(
   }
   if (writes.length === 0) return;
 
-  let aa = doc.resolve(field.get('AA'));
-  if (!isDict(aa)) {
-    if (writes.every(([, v]) => v === null)) return;  // nothing to delete from
-    aa = new Map<string, PdfObject>();
-    field.set('AA', aa);
-  }
+  const existing = doc.resolve(field.get('AA'));
+  if (!isDict(existing) && writes.every(([, v]) => v === null)) return;
+  // An imported /AA can belong to several fields. Replace this field's
+  // dictionary while retaining every untouched trigger and action reference.
+  const aa = new Map(isDict(existing) ? existing : undefined);
   for (const [key, v] of writes) {
-    if (v === null) (aa as PdfDict).delete(key);
-    else (aa as PdfDict).set(key, v);
+    if (v === null) aa.delete(key);
+    else aa.set(key, v);
   }
-  if ((aa as PdfDict).size === 0) field.delete('AA');
+  if (aa.size) field.set('AA', aa);
+  else field.delete('AA');
 }

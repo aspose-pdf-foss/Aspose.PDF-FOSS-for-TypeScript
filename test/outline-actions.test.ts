@@ -18,6 +18,20 @@ function install(doc: Document, action: PdfObject): void {
 }
 
 describe('bookmark actions', () => {
+  it('keeps the original layer action on a title edit and rewrites an edited operand', () => {
+    const doc = open();
+    const a = doc.OptionalContent.AddLayer('A'), b = doc.OptionalContent.AddLayer('B');
+    const raw = doc.allocObject(dict([['S', name('SetOCGState')], ['State', [name('ON'), a.Ref]], ['Vendor', 9]]));
+    install(doc, raw);
+    const [item] = doc.GetOutlines();
+    if (item.Action?.type !== 'setOCGState') throw Error('expected a layer action');
+    item.Title = 'Changed';
+    doc.SetOutlines([item]);
+    expect(first(doc).get('A')).toEqual(raw);
+    item.Action.state[0].layers[0] = b;
+    doc.SetOutlines([item]);
+    expect((doc.resolve(first(doc).get('A')) as PdfDict).get('State')).toEqual([name('ON'), b.Ref]);
+  });
   const actions: PdfAction[] = [
     { type: 'uri', uri: 'https://example.org/' }, { type: 'goto', page: 2, view: { type: 'Fit' } },
     { type: 'submit', url: 'https://example.org/form', fields: ['Name'], format: 'xfdf' },

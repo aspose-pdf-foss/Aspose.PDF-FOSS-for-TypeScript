@@ -70,6 +70,7 @@ import type { Field, TextField, CheckboxField, ChoiceField, ButtonField } from '
 import { addBarcodeField, type BarcodeFieldInit } from './paperbarcode.js';
 import { registerStructIds, untagObjects } from './structwrite.js';
 import { unlinkRemovedReplyParents } from './annotlinks.js';
+import { unlinkVisibilityTargets } from './visibilityactions.js';
 import { removeAssociatedFiles } from './embeddedfile.js';
 import { checkOnSkipped, markdownElementsSteps, type AddMarkdownResult, type MarkdownFlowOptions } from './mdflow.js';
 import { htmlElementsSteps, type AddHtmlResult, type HtmlFlowOptions } from './htmlflow.js';
@@ -320,6 +321,7 @@ export class Page {
         arr.splice(i, 1);
         const removed = new Set([target]);
         unlinkRemovedReplyParents(this.doc, arr, removed);
+        unlinkVisibilityTargets(this.doc, removed);
         // A tagged annotation is also named by an OBJR in the structure tree,
         // which is reachable from /Root — leaving it there keeps the annotation
         // in the saved bytes with no /Annots entry anywhere.

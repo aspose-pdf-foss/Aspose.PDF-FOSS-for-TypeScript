@@ -889,7 +889,8 @@ Source (`src/`):
   alongside field types and flags.
 - **form.ts**, **formfield.ts**, **formcreate.ts**, **fieldstyle.ts**,
   **choiceopt.ts**, **fieldflags.ts**, **actions.ts**, **buttonap.ts** —
-  AcroForm: `form.ts` is the
+  **visibilityactions.ts** reads and writes hide/show targets and ordered layer
+  operations for the shared action model. AcroForm: `form.ts` is the
   `Form` facade (tree walk, `Get`, `GenerateAppearances`, the `Add*` entry
   points); `formfield.ts` holds the `Field` base class and its typed subclasses
   (`TextField`, `CheckboxField`, `RadioField`, `ChoiceField`, `ButtonField`)
@@ -999,7 +1000,8 @@ Source (`src/`):
   page reference with a structure element — a destination a PDF 1.7 viewer
   cannot resolve. Trading navigation in every existing viewer for a conformance
   line is the caller's decision, not the library's default.
-  **Invariant:** a field's `/AA` is written key by key, never whole. A created
+  **Invariant:** update only the requested keys in a shallow copy of the
+  field's `/AA`. Imported fields may share the same dictionary. A created
   field is a *merged* field/widget dict, so one `/AA` carries the annotation's
   triggers (`/E`, `/X`, …) beside the field's four (`/K /F /V /C`); replacing
   the dict silently drops the annotation half, and deleting it when only the
@@ -11188,6 +11190,10 @@ Source (`src/`):
   and JPEG pictures at absolute, one-cell and two-cell anchors.
 - **xlsxlayout.ts** maps the bounded visible worksheet grid to a table with fixed
   row heights, projecting spans and picture anchors onto the same row and column edges.
+- **xlsxformula.ts** parses the supported Excel expressions and gathers their
+  resolved field references. **xlsxcalculations.ts** orders the live formulas
+  and reports unsupported or circular dependencies. **xlsxformulaaction.ts**
+  writes viewer calculation actions and rebinds their field names on copy.
 - **xlsximport.ts** implements the page layout for `Document.AddXlsx`
   (`zn6r.2`). It scales a sheet uniformly, paginates at safe row breaks, and
   paints the table and clipped pictures into a private document before appending.

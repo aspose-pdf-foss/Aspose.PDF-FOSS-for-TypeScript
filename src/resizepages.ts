@@ -74,7 +74,7 @@ function planAnnotation(doc: Document, annot: PdfDict, cm: Matrix, edits: Edit[]
 
 /** Visit explicit local destinations only. A remote action also has a /D, and
  *  another name-tree branch may contain arbitrary arrays. Neither is a target. */
-export function visitDestinations(doc: Document, pages: readonly Page[], visit: (v: PdfObject | undefined) => void,
+export function visitDestinations(doc: Document, pages: readonly Page[], visit: ((v: PdfObject | undefined) => void) | undefined,
   visitAction?: (action: PdfDict) => void): void {
   const catalog = doc.catalog(), actions: PdfObject[] = [];
   function owner(d: PdfDict): void {
@@ -86,12 +86,12 @@ export function visitDestinations(doc: Document, pages: readonly Page[], visit: 
   owner(catalog);
   const open = doc.resolve(catalog.get('OpenAction'));
   if (isDict(open) && isName(doc.resolve(open.get('S')))) actions.push(open);
-  else visit(open);
+  else visit?.(open);
 
   const names = doc.resolve(catalog.get('Names'));
-  if (isDict(names)) for (const [, value] of nameTreeEntries(doc, names.get('Dests'))) visit(value);
+  if (visit && isDict(names)) for (const [, value] of nameTreeEntries(doc, names.get('Dests'))) visit(value);
   const legacy = doc.resolve(catalog.get('Dests'));
-  if (isDict(legacy)) for (const value of legacy.values()) visit(value);
+  if (visit && isDict(legacy)) for (const value of legacy.values()) visit(value);
 
   for (const p of pages) {
     owner(p.Dict);
@@ -100,7 +100,7 @@ export function visitDestinations(doc: Document, pages: readonly Page[], visit: 
       const a = doc.resolve(entry);
       if (!isDict(a)) continue;
       owner(a);
-      visit(a.get('Dest'));
+      visit?.(a.get('Dest'));
     }
   }
 
@@ -112,7 +112,7 @@ export function visitDestinations(doc: Document, pages: readonly Page[], visit: 
     if (!isDict(node) || seenNodes.has(node)) continue;
     seenNodes.add(node);
     owner(node);
-    visit(node.get('Dest'));
+    visit?.(node.get('Dest'));
     nodes.push(node.get('First'), node.get('Next'));
   }
 
@@ -136,7 +136,7 @@ export function visitDestinations(doc: Document, pages: readonly Page[], visit: 
     seenActions.add(action);
     visitAction?.(action);
     const kind = doc.resolve(action.get('S'));
-    if (isName(kind) && kind.name === 'GoTo') visit(action.get('D'));
+    if (isName(kind) && kind.name === 'GoTo') visit?.(action.get('D'));
     const next = doc.resolve(action.get('Next'));
     if (isArray(next)) for (const entry of next) actions.push(entry);
     else if (isDict(next)) actions.push(next);

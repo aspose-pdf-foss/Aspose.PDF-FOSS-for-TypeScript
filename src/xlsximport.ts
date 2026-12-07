@@ -12,13 +12,14 @@ import { FF_MULTILINE } from './fieldflags.js';
 import { encodePdfText } from './metadata.js';
 import { readXlsx, type XlsxImportIssue } from './xlsxread.js';
 import { layoutSheet, type PictureRect, type WorksheetField } from './xlsxlayout.js';
+import { installWorksheetCalculations, type WorkbookField } from './xlsxcalculations.js';
 
 export interface XlsxImportOptions {
   /** Size of the appended pages. Default A4. */
   format?: PageFormat;
   /** Uniform page margin in PDF points. Default 36. */
   margin?: number;
-  /** Create editable text fields for numeric constants and read-only fields for formula results. Default false. */
+  /** Create editable numeric inputs and calculate supported formulas in PDF viewers. Default false. */
   interactiveForms?: boolean;
   /** Input and layout limits. Defaults to the destination document's limits. */
   limits?: LoadLimits;
@@ -37,10 +38,10 @@ interface Band {
 }
 
 function drawField(doc: Document, page: Page, name: string, field: WorksheetField,
-  rect: [number, number, number, number], scale: number): void {
+  rect: [number, number, number, number], scale: number): WorkbookField {
   const { font, fontSize, color, align } = field.style;
   const quadding = align === 'center' ? 1 : align === 'right' ? 2 : 0;
-  writeTerminalField(doc, page, ensureAcroForm(doc), {
+  const created = writeTerminalField(doc, page, ensureAcroForm(doc), {
     name, page: page.Number, rect, readOnly: field.readOnly,
     font: typeof font === 'string' ? font : 'Helvetica',
     fontSize: (fontSize ?? 10) * scale, textColor: color,
@@ -48,6 +49,7 @@ function drawField(doc: Document, page: Page, name: string, field: WorksheetFiel
     ft: 'Tx', ff: field.wrapText ? FF_MULTILINE : 0,
     entries: [['V', { kind: 'string', bytes: encodePdfText(field.value) }], ['Q', quadding]],
   });
+  return { ref: created.ref, dict: created.dict, display: field.value };
 }
 
 /** Split at row boundaries that do not cut a vertical merge. The same scale
@@ -119,10 +121,11 @@ export function drawWorkbook(draft: Document, bytes: Uint8Array, options: XlsxIm
     throw new RangeError('AddXlsx: margin must leave positive page width and height');
   const limits = draft.loadLimits;
   if (!(limits instanceof LoadLimits)) throw new TypeError('AddXlsx: limits must be LoadLimits');
-  const book = readXlsx(bytes, limits);
+  const book = readXlsx(bytes, limits, options.interactiveForms === true);
   const cache = new Map<Uint8Array, BuiltImage>();
   const unreadable = new Map<Uint8Array, string>();
   const layoutBudget = { slots: 0 };
+  const fields = new Map<string, WorkbookField>();
   for (const [sheetIndex, src] of book.sheets.entries()) {
     if (src.hidden) continue;
     // Validate each unique image before its anchor contributes to page geometry.
@@ -165,14 +168,16 @@ export function drawWorkbook(draft: Document, bytes: Uint8Array, options: XlsxIm
       while (fieldIndex < sheet.fields.length && sheet.fields[fieldIndex].row < band.last) {
         const field = sheet.fields[fieldIndex++];
         const { row, column, rowSpan, colSpan } = field;
-        drawField(draft, page, `S${sheetIndex}_${field.address}`, field, [
+        const name = `S${sheetIndex}_${field.address}`;
+        fields.set(name, drawField(draft, page, name, field, [
           margin + sheet.x[column] * scale,
           Math.max(margin, clipBottom, top - (sheet.y[row + rowSpan] - band.top) * scale),
           Math.min(format.width - margin, margin + sheet.x[column + colSpan] * scale),
           top - (sheet.y[row] - band.top) * scale,
-        ], scale);
+        ], scale));
       }
     }
   }
+  installWorksheetCalculations(draft, book, fields);
   return book.issues;
 }

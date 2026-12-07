@@ -3,6 +3,7 @@ import { encodeAction, parseStandaloneAction } from './actions.js';
 import { parseAfCall } from './afcall.js';
 import { buildTabScript, parseBarcodeScript } from './pmd.js';
 import { decodePdfText, encodePdfText } from './metadata.js';
+import { rebindWorksheetCalculation } from './xlsxformulaaction.js';
 import { isArray, isDict, isName, isString, type PdfDict, type PdfObject } from './types.js';
 
 /** Rebind the field references whose syntax the library understands. Avoid
@@ -46,6 +47,11 @@ export class CopiedFieldNames {
     }
     if (typed?.type !== 'javascript' || !typed.script) return undefined;
     let script = typed.script;
+    const calculation = rebindWorksheetCalculation(script, field => {
+      const names = this.targets.get(field);
+      return names?.length === 1 ? names[0] : undefined;
+    });
+    if (calculation !== undefined) return encodeAction(source, { type: 'javascript', script: calculation });
     const call = parseAfCall(script);
     if (call?.name === 'AFSimple_Calculate') {
       const arg = call.args[1] as string | readonly string[];

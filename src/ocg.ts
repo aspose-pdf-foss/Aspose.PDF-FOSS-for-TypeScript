@@ -1,7 +1,7 @@
 import type { Document } from './document.js';
 import {
   PdfObject, PdfDict, PdfRef,
-  isDict, isArray, isRef, isName, isString, isStream, name, ref,
+  isDict, isArray, isRef, isName, isString, isStream, name, ref, sameRef,
 } from './types.js';
 import { decodePdfText, encodePdfText } from './metadata.js';
 import { parseContentStream, serializeContentStream, ContentOp } from './content.js';
@@ -14,13 +14,11 @@ import {
 } from './ocusage.js';
 import { budgetFor } from './decodebudget.js';
 import { unlinkRemovedReplyParents } from './annotlinks.js';
+import { unlinkVisibilityTargets } from './visibilityactions.js';
 
 export type { LayerUsage, UsageContext, UsageEvent } from './ocusage.js';
 
-/** Reference equality by object/generation number. */
-export function sameRef(a: PdfObject | undefined, b: PdfRef): boolean {
-  return isRef(a) && a.num === b.num && a.gen === b.gen;
-}
+export { sameRef } from './types.js';
 
 /** Resolve `o` to its array of entries (empty when not an array). */
 export function arrayOf(doc: Document, o: PdfObject | undefined): PdfObject[] {
@@ -1025,6 +1023,7 @@ export class OptionalContent {
 
     const layer = new Layer(this.doc, ref, dict, this);
     if (opts.visible === false) this.Default.SetVisible(layer, false);
+    if (Number(this.doc.Version) < 1.5) this.doc.catalog().set('Version', name('1.5'));
     this.doc.markModified();
     return layer;
   }
@@ -1053,6 +1052,7 @@ export class OptionalContent {
     }
 
     // 2. annotations, per page
+    const removedAnnotations = new Set<PdfDict>();
     for (const page of this.doc.Pages) {
       const annots = this.doc.resolve(page.Dict.get('Annots'));
       if (isArray(annots)) {
@@ -1061,6 +1061,7 @@ export class OptionalContent {
           const ad = resolveDict(this.doc, a);
           if (!ad || !refMatchesLayer(this.doc, ad.get('OC'), target)) return true;
           removed.add(ad);
+          removedAnnotations.add(ad);
           return false;
         });
         if (removed.size > 0) {
@@ -1105,6 +1106,7 @@ export class OptionalContent {
     //    no members) and clean up dangling page /Properties entries.
     this.pruneProperties(target);
 
+    unlinkVisibilityTargets(this.doc, removedAnnotations, target);
     this.doc.deleteObject(target.num);
     this.doc.markModified();
   }

@@ -35,10 +35,30 @@ type ReadItem = OutlineItem & {
     owner: WeakRef<Document>;
     catalog: WeakRef<PdfDict>;
     raw: PdfObject;
-    action: PdfAction | undefined;
+    action: unknown;
     dest: OutlineDest | undefined;
   };
 };
+
+// Bookmark snapshots compare target identity across freshly read handles.
+// Cloning a handle would traverse its entire owning Document.
+const targetIds = new WeakMap<PdfDict, symbol>();
+function targetId(handle: { Dict: PdfDict }): symbol {
+  let id = targetIds.get(handle.Dict);
+  if (!id) {
+    id = Symbol();
+    targetIds.set(handle.Dict, id);
+  }
+  return id;
+}
+
+function comparableAction(action: PdfAction | undefined, snapshot = false): unknown {
+  if (action?.type === 'hide')
+    return { ...action, targets: action.targets.map(t => typeof t === 'string' ? t : targetId(t)) };
+  if (action?.type === 'setOCGState')
+    return { ...action, state: action.state.map(s => ({ operation: s.operation, layers: s.layers.map(targetId) })) };
+  return snapshot ? structuredClone(action) : action;
+}
 
 /** A page destination: 1-based page number plus an optional view. */
 export interface PageDest {
@@ -216,7 +236,7 @@ export function readOutlineTree(
       item.Action = readAction(raw);
       item[sourceAction] = {
         owner: new WeakRef(doc), catalog: new WeakRef(doc.catalog()), raw,
-        action: structuredClone(item.Action), dest: structuredClone(dest),
+        action: comparableAction(item.Action, true), dest: structuredClone(dest),
       };
     }
     return true;
@@ -313,7 +333,7 @@ function prepareTarget(doc: Document, item: ReadItem, pageRef: (page: number) =>
   const source = item[sourceAction];
   let action = item.Action, dest = item.Dest;
   if (source) {
-    const actionEdited = !Object.hasOwn(item, 'Action') || !isDeepStrictEqual(action, source.action);
+    const actionEdited = !Object.hasOwn(item, 'Action') || !isDeepStrictEqual(comparableAction(action), source.action);
     const destEdited = !isDeepStrictEqual(dest, source.dest);
     if (!actionEdited && !destEdited) {
       // First-write encrypted signing replaces the catalog and renumbers the
