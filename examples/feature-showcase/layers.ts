@@ -4,12 +4,9 @@ import { asposeLogoPng } from './assets.js';
 
 /** A floor plan drawn across six optional-content groups, one of them nested.
  *
- *  Only three kinds of content can bind to a layer: a PageGraphics sequence
- *  between BeginLayer/EndLayer, an image XObject via AddImage({ layer }), and a
- *  barcode via AddBarcode({ layer }). Text stamping (AddText / AddTextBlock)
- *  takes no layer option, so the legend below is base content and stays visible
- *  whatever the viewer toggles. That is a real limit of the API, noted here and
- *  stated on the page itself rather than papered over. */
+ *  BeginLayer/EndLayer group the vector graphics. AddImage and AddBarcode
+ *  each take a layer for the corresponding object. The legend is ordinary
+ *  page text and stays visible when the viewer toggles a layer. */
 export function addLayerShowcase(doc: Document, page: Page): void {
   sectionHeader(page, 'Optional-Content Layers',
     'OCGs  •  nested /D /Order  •  a default-off layer  •  layered images and barcodes');
@@ -73,7 +70,7 @@ export function addLayerShowcase(doc: Document, page: Page): void {
   page.AddBarcode({ type: 'code128', data: 'ROOM-204' },
     [x0 + 290, y0 + 40, 130, 44], { layer: assetTag, text: true });
 
-  // --- Legend (base content — see the note on this function) ---------------
+  // --- Legend (base content) -----------------------------------------------
   addText(page, 'Layers in this drawing', [80, 262, 320, 278],
     { font: 'Helvetica-Bold', size: 12, color: NAVY });
 
@@ -92,9 +89,9 @@ export function addLayerShowcase(doc: Document, page: Page): void {
   });
 
   addText(page,
-    'Text stamping takes no layer option — only PageGraphics sequences, image '
-    + 'XObjects and barcodes bind to an optional-content group. This legend is '
-    + 'therefore base content and stays visible whatever you toggle.',
+    'Toggle the layers to hide parts of the drawing. The legend stays visible '
+    + 'because it is ordinary page text. An annotation can also follow a layer '
+    + 'when you assign that layer to its Layer property.',
     [80, 120, 545, 152],
     { size: 8.5, color: MUTED, lineSpacing: 1.35 });
 }

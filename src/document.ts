@@ -1716,7 +1716,7 @@ export class Document {
     return renderDocumentToMarkdown(this, options);
   }
 
-  /** Yield between cooperative work units; cancellation leaves completed edits. */
+  /** Export Markdown asynchronously with cooperative progress and cancellation. */
   ToMarkdownAsync(options?: MarkdownExportOptions): Promise<string> {
     return renderDocumentToMarkdownAsync(this, options);
   }
@@ -1731,7 +1731,7 @@ export class Document {
     return renderDocumentToMarkdownAssets(this, options);
   }
 
-  /** Yield between cooperative work units; cancellation leaves completed edits. */
+  /** Export Markdown and its image assets asynchronously with cooperative progress and cancellation. */
   ToMarkdownAssetsAsync(options?: MarkdownExportOptions): Promise<MarkdownExportResult> {
     return renderDocumentToMarkdownAssetsAsync(this, options);
   }
@@ -1751,7 +1751,7 @@ export class Document {
     return renderDocumentToHtml(this, options);
   }
 
-  /** Yield between cooperative work units; cancellation leaves completed edits. */
+  /** Export HTML asynchronously with cooperative progress and cancellation. */
   ToHtmlAsync(options?: HtmlOptions): Promise<string> {
     return renderDocumentToHtmlAsync(this, options);
   }
@@ -1778,7 +1778,7 @@ export class Document {
     return renderDocumentToDocx(this, options);
   }
 
-  /** Yield between cooperative work units; cancellation leaves completed edits. */
+  /** Export DOCX asynchronously with cooperative progress and cancellation. */
   ToDocxAsync(options?: DocxOptions): Promise<Uint8Array> {
     return renderDocumentToDocxAsync(this, options);
   }
@@ -1793,37 +1793,28 @@ export class Document {
     return runOperationAsync('ToXlsx', options, context => xlsxSteps(this, options, context));
   }
 
-  /** Render every page to one EPUB 3 archive.
-   *
-   *  Reflows over the same model ToHtml, ToMarkdown and ToDocx read, as a
-   *  single content document with a minimal navigation document; splitting at
-   *  headings with a real TOC is future work. Images travel inside the package,
-   *  so there is no assets variant to call.
-   *
-   *  There is deliberately no `Page.ToEpub`: a book is a document, and a
-   *  one-page EPUB is not a thing anyone wants.
-   *
-   *  Recovers damaged content; caller cancellation/errors propagate. */
+  /** Render all pages to an EPUB 3 archive with embedded images and a chapter
+   *  navigation document. Chapters start at the shallowest heading level in
+   *  the reflowed content. Text before the first heading gets a leading chapter.
+   *  A document without headings produces one chapter. */
   ToEpub(options?: EpubOptions): Uint8Array {
     return renderEpub(this, this.Pages, options ?? {});
   }
 
-  /** Yield between cooperative work units; cancellation leaves completed edits. */
+  /** Export EPUB asynchronously with cooperative progress and cancellation. */
   ToEpubAsync(options?: EpubOptions): Promise<Uint8Array> {
     return renderEpubAsync(this, this.Pages, options ?? {});
   }
 
-  /** Rasterize a page selection into ONE multi-page TIFF.
+  /** Rasterize the selected pages into one multi-page TIFF.
    *
-   *  `pages` is an explicit 1-based list or a `"1-5,8,12-"` range string,
-   *  defaulting to every page; the remaining options are `ToImage`'s, applied
-   *  to every frame. Compression is Deflate unless `{ compression: 'none' }`.
+   *  `pages` accepts a 1-based list or a range such as `"1-5,8,12-"` and
+   *  defaults to all pages. The same rendering options apply to each page.
    *
-   *  This is the format document archival, fax gateways and scanning pipelines
-   *  interchange in, and it is why the TIFF encoder takes a list of frames:
-   *  encoded TIFFs cannot be concatenated, so a per-page call could never
-   *  produce one. `background: 'transparent'` is honoured, TIFF being able to
-   *  carry alpha where JPEG cannot. */
+   *  Compression defaults to `'deflate'`. Select `'none'`, `'lzw'`, or
+   *  `'packbits'` for other lossless encodings. With `mode: 'bilevel'`, use
+   *  `'g3'` for one-dimensional CCITT Group 3 or `'g4'` for CCITT Group 4.
+   *  RGB mode supports a transparent background. */
   ToTiff(options?: TiffExportOptions): Uint8Array {
     return renderDocumentToTiff(this, options ?? {});
   }
@@ -2323,17 +2314,24 @@ export class Document {
     return readOutlineTree(this, outlines, raw => parseStandaloneAction(this, raw));
   }
 
-  /** Export bookmarks in Java PdfBookmarkEditor XML format, reporting any loss. */
+  /** Export the bookmark tree in Java PdfBookmarkEditor XML format. If the
+   *  format cannot represent an item exactly, inspect `losses` and pass
+   *  `allowLoss: true` to emit the XML with those conversions. */
   ExportJavaBookmarkXml(options?: JavaBookmarkXmlOptions): JavaBookmarkXmlExportResult {
     return exportJavaBookmarkXml(this, options);
   }
 
-  /** Append Java bookmark XML. Conversion losses require explicit opt-in. */
+  /** Append Java PdfBookmarkEditor XML to the existing bookmark tree. If a
+   *  conversion would lose information, the default result has `imported: 0`
+   *  and lists the affected bookmarks. Pass `allowLoss: true` to append them. */
   ImportJavaBookmarkXml(xml: string | Uint8Array, options?: JavaBookmarkXmlOptions): JavaBookmarkXmlImportResult {
     return importJavaBookmarkXml(this, xml, options);
   }
 
-  /** Inspect a GoToE action by following embedded PDFs in memory under this document's load limits. */
+  /** Follow a GoToE action through in-memory attachments under this document's
+   *  load limits. A resolved result carries the target document and page view.
+   *  An unresolved result gives the zero-based step and reason, including
+   *  `external-file` when the action names an external file. */
   ResolveEmbeddedDestination(action: GoToEmbeddedAction): EmbeddedDestinationResult {
     const budget = new DecodeBudget(this.loadLimits);
     return resolveEmbeddedDestination(this, action, bytes =>
@@ -3975,6 +3973,9 @@ export class Document {
 
   /** Verify approval and certification signatures in the opened or newly signed
    *  bytes. Returns one {@link SignatureReport} per field with signature data.
+   *  Historical Adobe RSA/SHA-1 and encapsulated PKCS#7/SHA-1 signatures
+   *  are verified against the signed revision. Each report identifies byte-range
+   *  integrity, signature validity and certificate trust separately.
    *  Reports include structural findings and later revisions. Supply trust
    *  anchors or revocation material to evaluate the signer's certificate, and
    *  enable `shadowAnalysis` to compare signed and current page appearances. */

@@ -22,7 +22,3 @@ is **not** from that repo. It was authored for this example — an unbranded
 document glyph standing in for the Go repo's `go-logo.svg`, which has no
 TypeScript counterpart we may lawfully substitute. It carries no third-party
 rights.
-
-`.reference/main.go` is the Go showcase source, fetched by Task 1 of the
-implementation plan as a porting reference. It is gitignored and is not part of
-this package.

@@ -19,12 +19,9 @@ export function addSigningShowcase(page: Page): void {
     'certification with DocMDP  •  an approval signature  •  incremental append  •  verification');
 
   addText(page,
-    'This document is deliberately left unsigned — signing would freeze it '
-    + 'against the regeneration this example exists to perform. Instead the run '
-    + 're-opens the finished PDF and writes a signed sibling: first a '
-    + 'certification (author) signature carrying a DocMDP transform that permits '
-    + 'form filling and nothing more, then a second approval signature over the '
-    + 'result.',
+    'The example reopens the finished PDF and writes a signed copy. The author '
+    + 'certifies it with the form-fill DocMDP permission, which allows form '
+    + 'filling and signing. The approver then signs a new revision.',
     [50, 620, w - 50, 700], { size: 10, color: INK, lineSpacing: 1.35 });
 
   addText(page,
@@ -70,12 +67,9 @@ export function addSigningShowcase(page: Page): void {
  *  document still has a full rewrite ahead of it. `signaturePageIndex` is
  *  0-based, as SignatureAppearance requires.
  *
- *  Each signature needs its own Save/re-open cycle. Sign() and Certify() build
- *  their /Contents against the byte image the *next* Save produces, so calling
- *  both on one Document and saving once yields a file with only the second
- *  signature — the certification is silently overwritten rather than appended
- *  under. Saving in between is what makes the second one a true incremental
- *  append over finished bytes. */
+ *  Saving and reopening the certified bytes models handing the document to
+ *  a second signer. After the approval, verifySignedDocument checks both
+ *  signatures and the byte range covered by each. */
 export async function signSavedDocument(
   sourcePath: string, signaturePageIndex: number,
 ): Promise<void> {

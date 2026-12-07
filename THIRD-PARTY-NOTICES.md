@@ -34,12 +34,12 @@ The exception reads:
 So a PDF you generate with this library that embeds Symbol or ZapfDingbats
 outlines is unencumbered by the AGPL, whatever license that document carries.
 
-If you would rather not distribute the URW data at all, drop the two
-`StandardSymbolsPS`/`D050000L` entries from the `MAP` table in
-`scripts/gen-std14-fonts.mjs` and re-run `npm run gen:fonts`. Editing the
-table is the necessary step: the generator reads every file the map names with
-no existence check, so merely deleting the `.ttf` files makes it throw.
-Symbol and ZapfDingbats then fall back to a placeholder box when rasterized.
+For a custom build that omits the URW outlines, adapt
+`scripts/gen-std14-fonts.mjs` to emit an empty string for `Symbol` and
+`ZapfDingbats`, skipping the reads of their two font files. Keep both face
+keys in the generated table. Its TypeScript type requires all 14 keys, and
+the bundled font loader treats an empty string as an unavailable substitute.
+Run `npm run gen:fonts` and `npm run build` to regenerate the published data.
 
 ## Adobe glyph-name mappings — BSD 3-clause
 
@@ -80,7 +80,8 @@ HOWEVER CAUSED AND ON ANY THEORY OF LIABILITY, WHETHER IN
 CONTRACT, STRICT LIABILITY, OR TORT (INCLUDING NEGLIGENCE OR
 OTHERWISE) ARISING IN ANY WAY OUT OF THE USE OF THIS
 SOFTWARE, EVEN IF ADVISED OF THE POSSIBILITY OF SUCH DAMAGE.
-# Ghostscript example test inputs
+
+## Ghostscript example test inputs
 
 `test/fixtures/postscript-oracle/inputs/upstream-tiger.eps` and
 `upstream-colorcir.ps` are unchanged examples from ArtifexSoftware/ghostpdl

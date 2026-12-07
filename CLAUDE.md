@@ -85,7 +85,8 @@ is not worth the line.
 ## Build & Test
 
 Use Node.js 22 or later. The package has no npm runtime dependencies.
-Development uses TypeScript, Vitest, tsx, and the Node.js type declarations.
+Development uses TypeScript, Vitest, tsx, the Node.js type declarations, and
+Ajv for the answer-schema tests.
 
 ```bash
 npm ci             # install locked development dependencies
@@ -131,6 +132,9 @@ PowerShell, or network access to fetch pinned pdf.js sources.
 `gen:barcode-goldens` uses a JDK and pinned ZXing sources.
 `npm run gen:postscript-oracles -- --gs <executable>` uses Ghostscript 10.07.1
 as described in [the PostScript fixture provenance](test/fixtures/postscript-oracle/PROVENANCE.md).
+With JDK 11 or later on the path, set `TIFF_JAVA_ORACLE=1` and run
+`npx vitest run test/tiff-compression-output.test.ts` to check the LZW,
+PackBits and one-dimensional Group 3 exports with Java ImageIO.
 
 **Note, and do NOT "fix" it back:** `.gitignore` deliberately carries **no**
 rule for `examples/feature-showcase/.reference/`. That directory was a fetched
@@ -160,6 +164,9 @@ Source (`src/`):
   attachment paths on explicit request. Byte-string keys retain their wire
   identity. Child documents inherit the load policy and share a decode budget
   for the traversal. Their known parent remains available to a later inspection.
+  An unresolved result identifies the zero-based target step, or the path length
+  when the final destination is missing. External file specifications return
+  `external-file` before traversal.
 
 - **pageslices.ts** — plan unequal horizontal cuts from the displayed top
   edge of each selected CropBox. Emit source-space boxes for the full
@@ -187,7 +194,10 @@ Source (`src/`):
 
 - **figurecrops.ts** — render recognized vector plots for semantic HTML, Markdown
   and flow DOCX. Crops use the page display transform. Only a successfully
-  rendered crop owns its label glyphs in the editable output.
+  rendered crop owns its label glyphs in the editable output. Containment is
+  tested per glyph so adjacent prose on the same line stays editable. Tagged
+  table-cell figures keep their cell placement. The PNG records its physical
+  resolution so Markdown import can restore the displayed dimensions.
 
 - **figureregions.ts** — internal page-space bounds for cropped vector figures.
   Tagged bounds take precedence. Untagged inference bounds decoded path input
@@ -638,7 +648,10 @@ Source (`src/`):
   glyph cells and compares existing link coverage across quad partitions.
 - **bookmarkxml.ts** projects PDF outlines into Java PdfBookmarkEditor XML,
   and **bookmarkxmlimport.ts** appends Java XML trees to existing outlines.
-  Both report conversion losses with a path relative to the exchanged tree.
+  Both report conversion losses with one-based sibling indexes relative to the
+  exchanged tree. Losses withhold the XML or leave the outline untouched
+  unless the caller sets `allowLoss: true`. Import stages the new objects
+  before linking the first imported sibling to the existing tail.
 - **outline.ts**, **image.ts**, **content.ts**, **metadata.ts** — feature modules
   (bookmarks, image XObjects, content-stream tokenizer, `/Info` metadata).
   `Page.GetImagePlacements` measures each draw along the two transformed image
@@ -898,7 +911,11 @@ Source (`src/`):
 - **form.ts**, **formfield.ts**, **formcreate.ts**, **fieldstyle.ts**,
   **choiceopt.ts**, **fieldflags.ts**, **actions.ts**, **buttonap.ts** —
   **visibilityactions.ts** reads and writes hide/show targets and ordered layer
-  operations for the shared action model. AcroForm: `form.ts` is the
+  operations for the shared action model. Layer actions retain repeated
+  operands, operation order and the viewer's radio-group policy. Removing a
+  target prunes its explicit references and preserves successor actions.
+  `actions.ts` also preserves the command name of a PDF Named action.
+  AcroForm: `form.ts` is the
   `Form` facade (tree walk, `Get`, `GenerateAppearances`, the `Add*` entry
   points); `formfield.ts` holds the `Field` base class and its typed subclasses
   (`TextField`, `CheckboxField`, `RadioField`, `ChoiceField`, `ButtonField`)
@@ -1016,7 +1033,10 @@ Source (`src/`):
   field keys are gone drops it too.
 - **contentstamps.ts** records optional identifiers on individual placement
   streams, enumerates them in paint order, and detaches matching placements
-  from a page along with their tagged-content references.
+  from a page along with their tagged-content references. The placement
+  stream carries the ID (a nonempty string or safe integer) and kind across
+  saves. Removing a tagged placement clears its parent-tree slot in place so
+  the remaining marked-content IDs still resolve.
 - **graphics.ts**, **pagecontent.ts**, **imageembed.ts**, **stamp.ts**,
   **layout.ts**, **textdecor.ts**, **gradient.ts**, **pageformat.ts** — the
   content-authoring layer: a buffered `PageGraphics` vector
@@ -7498,12 +7518,10 @@ Source (`src/`):
   **Invariant:** `frames` is a SELECTION, normalized ascending and deduped like
   every other page selection here. A caller wanting an ORDER makes the calls in
   that order.
-  **Note, and it is the gap this feature sits on:**
-  `test/fixtures/tiff/PROVENANCE.md` records that no third-party MULTI-PAGE
-  TIFF is vendored. So each frame's CONTENT decoding is anchored by real
-  single-frame libtiff/utif2 files, while the IFD CHAINING is our `encodeTiff`
-  read back by our `decodeTiff` — the shared-convention class, tracked as its
-  own issue. Do not read those tests as conformance evidence for the walk.
+  `test/fixtures/tiff/utif-multipage-mm.tif` exercises three uncompressed,
+  big-endian IFDs written by utif2. `test/tiff-real.test.ts` checks each
+  page against libvips pixels. Separate libtiff fixtures cover compressed
+  strips and tiles.
 - **gif.ts** reads GIF frame descriptors and composites their palettes,
   transparency and disposal onto the logical screen for image-page import.
 - **webp.ts** reads WebP image and animation geometry and runs the explicitly
@@ -7542,8 +7560,10 @@ Source (`src/`):
   oracle leaves an encoder that omits it entirely green. There is no
   third-party GIF in `test/fixtures/`.
 - **tiffencode.ts** — the TIFF **writer**, behind `doc.ToTiff()`, `page.ToImage({ format:
-  'tiff' })` and the public `encodeTiff`. Note the direction: `tiff.ts` is the
-  reader, and the two share no code — only a format.
+  'tiff' })` and the public `encodeTiff`. The reader is `tiff.ts`.
+  Strips use Deflate by default, with uncompressed, LZW and PackBits options
+  for every frame kind and CCITT Group 3 or Group 4 for bilevel frames.
+  LZW restarts its dictionary per strip. PackBits restarts each row.
   **Invariant:** pure. Bytes in, bytes out, no `Document` and no PDF object,
   the split `svgdraw.ts`/`svgembed.ts` makes, which is what lets every rule be
   tested from hand-built samples.
@@ -7575,14 +7595,10 @@ Source (`src/`):
   **Note, measured:** asserting that a tall page's pixels round-trip does NOT
   pin the strip split; one whole-image strip reassembles perfectly. The count
   is read out of tag 273 for that reason.
-  **Note on the oracle's ceiling, and do NOT read the green suite past it:**
-  the tests read what we write back through `tiff.ts`, usable only because
-  `test/fixtures/tiff/` anchors that decoder against libtiff and utif2. It is
-  still OUR decoder, so anything it TOLERATES is invisible — removing the
-  word-alignment before each IFD leaves all 12 cases green, because the reader
-  seeks to the offset and does not care, while TIFF 6.0 requires it. There is
-  no third-party TIFF *validator* in this suite, the gap `docxpackage.ts`
-  records about not being able to open Word.
+  The default round-trip tests use `tiff.ts`, whose independent libtiff and
+  utif2 fixtures live under `test/fixtures/tiff/`. That reader accepts IFD
+  offsets at odd addresses, so a successful round trip alone cannot establish
+  the word alignment required by TIFF 6.0.
   The optional Java ImageIO test independently checks tags and pixels for LZW,
   PackBits and one-dimensional Group 3. Bilevel fax strips use `ccittencode.ts`.
 - **inflatebound.ts** — decompression for input FILES that are not PDF (PNG
@@ -10037,14 +10053,10 @@ Source (`src/`):
   G4 is the archival and fax interchange this mode exists for and it goes only
   through the second, which the issue did not mention. Measured: pinning the
   mode there to `'rgb'` reddens exactly the multi-page case.
-  **Note what this UNSTRANDED:** `ccittencode.ts` refuses a non-bilevel frame
-  rather than thresholding — deliberately, since picking a threshold is a
-  decision about the image — so `ToImage({ format: 'tiff', compression: 'g4' })`
-  could never succeed for a rendered page before there was a mode to ask for.
-  **Invariant:** every refusal is in `resolveFormat`, before rendering, so a
-  rejected call costs nothing — an unknown mode, `'jpeg'` + `'bilevel'`, any
-  non-rgb mode beside `background: 'transparent'`, and a `threshold` outside
-  0..255. **Note `threshold` is VALIDATED even where it is not read**, unlike
+  `tiffencode.ts` requires packed bilevel frames for both fax encodings.
+  `resolveFormat` rejects an unknown mode, bilevel JPEG, a translucent
+  background with a non-RGB mode, or a `threshold` outside 0..255 before
+  rendering. **Note `threshold` is VALIDATED even where it is not read**, unlike
   `quality`: an out-of-range one makes the whole page one colour, a
   plausible-looking wrong file rather than an obviously broken one.
   **Note, measured:** all 16 mutations aimed at this issue redden. A threshold
@@ -11202,12 +11214,17 @@ Source (`src/`):
   row heights, projecting spans and picture anchors onto the same row and column edges.
 - **xlsxformula.ts** parses the supported Excel expressions and gathers their
   resolved field references. **xlsxcalculations.ts** orders the live formulas
-  and reports unsupported or circular dependencies. **xlsxformulaaction.ts**
-  writes viewer calculation actions and rebinds their field names on copy.
+  and reports unsupported or circular dependencies. It sets `/AA /C` on
+  supported result fields and lists them in the AcroForm's `/CO` array
+  in dependency order, including references across sheets. Unsupported formulas
+  and their dependents keep their cached results. **xlsxformulaaction.ts**
+  writes the viewer calculation scripts and rebinds their field names on copy.
 - **xlsximport.ts** implements the page layout for `Document.AddXlsx`
   (`zn6r.2`). It scales a sheet uniformly, paginates at safe row breaks, and
   paints the table and clipped pictures into a private document before appending.
-  With `interactiveForms` it places value-bearing widgets in the same page coordinates.
+  With `interactiveForms` it places editable numeric inputs and read-only
+  formula results at those coordinates. Their initial appearances work in
+  viewers with scripting disabled.
   The ordinary form-copy path reconnects page and field references and resolves
   naming collisions when that draft is appended to the destination.
 - **xlsxpackage.ts** writes ordered worksheets for the tables-first exporter
@@ -12049,9 +12066,9 @@ Source (`src/`):
   with it the two land within 2%. Real scans favour G4 more than any fixture we
   can synthesize, but no real fax TIFF is vendored. The reason to write G4 is
   what fax and archival toolchains EXPECT to read.
-  **Note:** it refuses a non-bilevel frame rather than thresholding, so
-  `ToImage({ format: 'tiff', compression: 'g4' })` refuses too — a rendered page
-  is 8-bit RGB, and picking a threshold is a decision about the image.
+  For page and document TIFF exports, set `mode: 'bilevel'` with either
+  fax compression. The renderer applies the requested threshold or dithering
+  before passing packed samples to the encoder.
 - **hybridinvoice.ts** — read Factur-X and ZUGFeRD envelopes. Match file
   specifications by identity and invoice properties by namespace. Read the CII
   guideline ID from the document context and return a copy of the original bytes.
@@ -13844,10 +13861,15 @@ Source (`src/`):
   **asn1.ts** + **cms.ts** primitives, with **cmskdf.ts** supplying the ECDH-ES
   key-agreement primitives (X9.63 KDF, `ECC-CMS-SharedInfo`, RFC 3394 AES key
   wrap) that `cms.ts` needs for EC recipient certificates.
+  For `adbe.x509.rsa_sha1`, the first `/Cert` verifies the RSA signature
+  directly over the signed byte ranges. For `adbe.pkcs7.sha1`, compare the
+  SHA-1 of those ranges to the encapsulated 20-byte content, then verify the
+  CMS signature over that content or its signed attributes. The SignerInfo
+  digest can differ from SHA-1. Both formats use the common trust checks.
   **unsignedcontent.ts** joins the latest signature's existing modification list
   to the current page and form model (`eent.1`). It selects the report by signed
   byte extent, since field-tree order can differ from signing order. The summary
-  is present when that report's digest and CMS signature verify. It follows page
+  is present when that report's integrity and signature are both valid. It follows page
   content, resource and appearance references without decoding streams. A
   touched ancestor is compared with its signed value so a page-tree bookkeeping
   edit alone does not flag pages that inherit unchanged settings.
@@ -14876,6 +14898,8 @@ output, and what the fixture does and does **not** cover:
 
 | Directory | Provenance | Covers |
 |---|---|---|
+| `fixtures/java-bookmarks/` | `PROVENANCE.md` | Java PdfBookmarkEditor XML for nested outlines, page-less headings and action strings. The Java import report records the resulting titles, destinations and expansion state for a tree appended to an existing outline. |
+| `fixtures/legacy-adobe-signatures/` | `PROVENANCE.md` | Four OpenSSL-signed PDFs cover both historical Adobe subfilters, single and array `/Cert` entries, and encapsulated CMS with and without signed attributes. A supplied root and fixed verification time exercise certificate trust. |
 | `fixtures/postscript-oracle/` | `PROVENANCE.md` | Ghostscript 10.07.1 PDF and direct-source RGB PNG references for thirteen PS/EPS inputs, including untouched Illustrator tiger and upstream colorcir. Exact supplied fonts/encoding, 144 dpi unhinted raster, literal geometry, foreground regions and mutations. A documented RGB interpolation exception does not claim matching kernels. |
 | `fixtures/acrobat-index/` | `PROVENANCE.md` | Original Acrobat Pro DC 18 three-page PDF from pdfbox.cfc's MIT-licensed corpus. Confirms the real PieceInfo/SearchIndex dictionary and three index streams, their removal from saved bytes and preservation when privateData is disabled. Upstream blob and payload hashes are pinned; qpdf independently confirms the decoded payloads. |
 | `fixtures/fonts/` | `PROVENANCE.md` | WOFF2 from wawoff2 and fontTools — `glyf`, `hmtx`, and CFF-flavoured (`OTTO`) input — plus `LiberationSans.dfont`, a Macintosh suitcase written by FontForge, since Apple`s own cannot be vendored. Two of its five container rules stay unanchored and PROVENANCE says which |
@@ -14884,7 +14908,7 @@ output, and what the fixture does and does **not** cover:
 | `fixtures/svg-filter/` | `PROVENANCE.md` | Browser-rendered goldens for feTurbulence and the lighting primitives — ports of published reference implementations, which cannot validate themselves |
 | `fixtures/svg/` | `PROVENANCE.md` | PDF→SVG **output**: headless-Chrome rasterizations of `ToSvg()` for the transparency constructs, cross-checked against resvg. Our rasterizer works from PDF semantics and the browser from our emitted markup, so agreement is independent evidence (`scripts/gen-svg-goldens.ts`, not run by `npm test`) |
 | `fixtures/bmp/` | `PROVENANCE.md` | BMP **input**: seven files from GDI+ (the format owner's writer) read back by bmp-js. Corroborates the palette, 16-bit and 32-bit paths that `test/bmp.test.ts` anchored on our builder alone — measured as adding no mutation coverage over it, so read that file's two Wikipedia hex dumps as still load-bearing. Carries two shapes a builder would not emit: a 224-entry partial palette, and a `Format32bppArgb` save declaring no alpha (`test/bmp-real.test.ts`) |
-| `fixtures/tiff/` | `PROVENANCE.md` | TIFF **input**: nine files from libtiff (via libvips/sharp) and utif2, with ground truth from a third decoder — libvips reading each back. The tiled-G4 file is the only shape that separates the *block* width `decodeCcitt` is told from the *image* width, a mutation `test/tiff.test.ts` leaves green. Found the `jpeg.ts` RGB-component-id bug on its first run (`test/tiff-real.test.ts`) |
+| `fixtures/tiff/` | `PROVENANCE.md` | Ten libtiff and utif2 inputs include strips, tiles, big-endian alpha and a three-page IFD chain. The tiled Group 4 fixture distinguishes the block width passed to `decodeCcitt` from the image width. The original fixture run found the `jpeg.ts` RGB component-ID bug (`test/tiff-real.test.ts`). |
 | `fixtures/pdfx/` | `PROVENANCE.md`, `HISTORIC-OUTPUT.md` | Ghostscript X-1a, X-3 and X-4 inputs. Four saved outputs for the explicit 2001 and 2002 editions are pinned to independent Qoppa preflight verdicts. The original Ghostscript X-1a file fails the strict 2001 identification check. |
 | `fixtures/corrupt/` | `PROVENANCE.md` | Damaged files for the recovery suite (`test/corrupt-real.test.ts`). The one directory where the *source* is what is third-party — a corrupt file has no producer — so Ghostscript and qpdf lay out the bytes and the damage is recorded byte for byte, alongside what each fixture salvages and loses |
 | `fixtures/zip/` | `PROVENANCE.md` | ZIP **input** from three writers that are not ours — libarchive (`tar.exe`), .NET Framework and `git archive`. Pins the two rules no builder fixture reaches on real bytes: sizes from the central directory (libarchive's data descriptors) and data located by the LOCAL extra length (libarchive's 32-vs-24). Also a bit-11 UTF-8 name and a backslash name (.NET) and an archive comment (git). The manifest's hashes come from the INPUTS, not the archives (`test/zipread-real.test.ts`) |
@@ -14991,12 +15015,19 @@ Two rules apply to these, both learned the hard way:
   lands**, not when someone next happens to touch that area — which is how eight
   of them came to have none at all (`2qkk`). The sweep that finds the gap:
 
-  ```bash
-  for f in src/*.ts; do b=$(basename "$f")
-    grep -q "[*\`]$b[*\`]" CLAUDE.md || echo "$b"
-  done
+  ```sh
+  node -e "
+    const fs = require('node:fs');
+    const guide = fs.readFileSync('CLAUDE.md', 'utf8');
+    const listed = new Set(guide.match(/(?<=[*\x60])[\w.-]+\.ts(?=[*\x60])/g));
+    const missing = fs.readdirSync('src').filter(f => f.endsWith('.ts') && !listed.has(f));
+    for (const f of missing) console.log(f);
+    process.exitCode = missing.length ? 1 : 0;
+  "
   ```
 
+  Run this from the repository root in PowerShell or a POSIX shell. It prints
+  missing filenames and exits with status 1 when an entry is missing.
   **The output is EMPTY on a clean tree**, so a non-empty result means work.
   That property is the whole value of the check: a sweep with permanent false
   positives trains its reader to ignore it, which is not hypothetical — the

@@ -31,7 +31,8 @@ export type JavaScriptAction = { type: 'javascript'; script: string };
 /** A viewer command identified by its PDF name, including viewer-specific commands. */
 export type NamedAction = { type: 'named'; name: string };
 
-/** Any action this library models, for an annotation's /A. */
+/** Structured action data for links, bookmarks, buttons and field triggers.
+ *  Reading an action describes the viewer operation without executing it. */
 export type PdfAction =
   GoToAction | GoToEmbeddedAction | UriAction | SubmitAction | ResetAction | JavaScriptAction | NamedAction | HideAction | SetOCGStateAction;
 

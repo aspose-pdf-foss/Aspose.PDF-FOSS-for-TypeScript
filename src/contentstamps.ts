@@ -10,6 +10,7 @@ import { isArray, isDict, isName, isStream, isString, name, type PdfObject, type
 
 /** Persistent identity of a single placement in a page's paint order. */
 export interface ContentStamp {
+  /** Caller-supplied nonempty string or safe integer. Placements can share an ID. */
   id: string | number;
   kind: 'text' | 'image' | 'page';
 }

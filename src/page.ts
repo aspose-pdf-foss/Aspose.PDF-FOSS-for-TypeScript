@@ -709,12 +709,14 @@ export class Page {
     stampText(this.doc, this, text, x, y, options ?? {});
   }
 
-  /** List this page's identified text, image and page placements in paint order. */
+  /** List placements created with a `stampId` on this page, in paint order.
+   *  IDs persist across save and reopen. */
   GetContentStamps(): ContentStamp[] {
     return getContentStamps(this.doc, this);
   }
 
-  /** Remove every placement with this identifier from this page and return the count. */
+  /** Remove every placement with this identifier from this page and return the
+   *  count. Numeric and string identifiers are distinct. */
   RemoveContentStamps(id: ContentStamp['id']): number {
     return removeContentStamps(this.doc, this, id);
   }
@@ -947,7 +949,7 @@ export class Page {
     return renderPageToHtml(this.doc, this, options);
   }
 
-  /** Yield between cooperative work units; cancellation leaves completed edits. */
+  /** Export HTML asynchronously with cooperative progress and cancellation. */
   ToHtmlAsync(options?: HtmlOptions): Promise<string> {
     return renderPageToHtmlAsync(this.doc, this, options);
   }
@@ -959,7 +961,7 @@ export class Page {
     return renderPageToMarkdown(this.doc, this, options);
   }
 
-  /** Yield between cooperative work units; cancellation leaves completed edits. */
+  /** Export Markdown asynchronously with cooperative progress and cancellation. */
   ToMarkdownAsync(options?: MarkdownExportOptions): Promise<string> {
     return renderPageToMarkdownAsync(this.doc, this, options);
   }
@@ -969,7 +971,7 @@ export class Page {
     return renderPageToDocx(this.doc, this, options);
   }
 
-  /** Yield between cooperative work units; cancellation leaves completed edits. */
+  /** Export DOCX asynchronously with cooperative progress and cancellation. */
   ToDocxAsync(options?: DocxOptions): Promise<Uint8Array> {
     return renderPageToDocxAsync(this.doc, this, options);
   }
@@ -980,7 +982,7 @@ export class Page {
     return renderPageToMarkdownAssets(this.doc, this, options);
   }
 
-  /** Yield between cooperative work units; cancellation leaves completed edits. */
+  /** Export Markdown and its image assets asynchronously with cooperative progress and cancellation. */
   ToMarkdownAssetsAsync(options?: MarkdownExportOptions): Promise<MarkdownExportResult> {
     return renderPageToMarkdownAssetsAsync(this.doc, this, options);
   }

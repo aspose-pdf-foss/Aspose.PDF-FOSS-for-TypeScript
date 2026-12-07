@@ -52,12 +52,6 @@ export interface ChainCheckOptions {
   extraCerts?: Uint8Array[];
 }
 
-/** Signature verification core (V1): recompute the `/ByteRange` digest, verify
- *  the detached CMS, and diff what changed after each signature. Certificate
- *  chain validation (V2), revocation (V3), and timestamps (T1) layer on top;
- *  `/DocMDP` enforcement (V4) is evaluated document-wide in
- *  {@link Document.VerifySignatures} (see `docmdp.ts`). */
-
 /** Summary of the signer's X.509 certificate. */
 export interface CertInfo {
   subject: string;
@@ -79,7 +73,7 @@ export interface SignatureReport {
   name: string;
   /** PDF signature format from /SubFilter. */
   subFilter?: string;
-  /** Digest of the signed PDF byte ranges, when identified. */
+  /** Name of the digest algorithm for the signed PDF byte ranges, when identified. */
   digestAlgorithm?: string;
   /** Whether the digest of the signed PDF ranges matches the signature evidence. */
   integrity: 'valid' | 'tampered';
@@ -92,7 +86,7 @@ export interface SignatureReport {
   /** Structural findings for this signature and its claimed coverage. */
   structureFindings: SignatureStructureFinding[];
   /** Content attribution for the latest signature with a usable signed range,
-   *  when its digest and CMS signature both verify. */
+   *  when its byte-range integrity and signature both verify. */
   unsignedContent?: UnsignedContentSummary;
   /** Appearance comparison when requested and the signed revision is available. */
   shadowAnalysis?: ShadowAnalysis;
@@ -167,8 +161,9 @@ function verifyContents(bytes: Uint8Array, sig: SignatureField, report: Signatur
   return { ...verifySignedData(parsed, digest(parsed.digestAlgorithm)), certificates: parsed.certificates };
 }
 
-/** Verify the evidence available in a signature field. Return the matched
- * signer and certificate pool so revocation checks use the same evidence. */
+/** Verify a field's byte-range integrity and signature using its subfilter.
+ * Return the matched signer and certificate pool for revocation checks.
+ * {@link Document.VerifySignatures} evaluates DocMDP across the document. */
 export function verifySignature(
   bytes: Uint8Array, sig: SignatureField, chain: ChainCheckOptions = {}, limits?: LoadLimits,
 ): { report: SignatureReport; evidence: SignerEvidence } {

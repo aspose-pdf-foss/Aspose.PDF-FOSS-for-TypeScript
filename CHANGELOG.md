@@ -44,7 +44,11 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   dropping an action or a destination detail. Cross-library fixtures exercise
   both directions. (n4mi.4)
 
-- Text, image, and page stamps accept a persistent `stampId`. After reopening a PDF, use `page.GetContentStamps()` to list placements in paint order and `page.RemoveContentStamps(id)` to remove matching placements on that page.
+- **Identify and remove content stamps after reopening a PDF.** Assign a
+  nonempty string or safe integer as `stampId` when placing text, an image, or
+  a page stamp. `page.GetContentStamps()` lists identified placements in paint
+  order. `page.RemoveContentStamps(id)` removes matches from that page and
+  returns the number removed. (n4mi.3)
 
 - **Inspect embedded PDF destinations in links and bookmarks.** Read and
   write nested attachment paths, page views and named destinations. An

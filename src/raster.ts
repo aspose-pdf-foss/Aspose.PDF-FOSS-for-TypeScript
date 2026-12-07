@@ -135,8 +135,8 @@ export interface ImageOptions extends PixelOptions {
    *  has no quality to trade. Documented rather than rejected: a caller holding
    *  one options bag across several formats should not have to strip the key. */
   quality?: number;
-  /** Strip compression, for formats that choose one. TIFF only; default
-   *  'deflate'. PNG and JPEG carry their own coding and ignore it. */
+  /** TIFF strip compression. Defaults to 'deflate'. The 'g3' (one-dimensional
+   *  Group 3) and 'g4' (Group 4) fax encodings require `mode: 'bilevel'`. */
   compression?: NonNullable<TiffEncodeOptions['compression']>;
   /** Output colour mode. Default 'rgb', so an unset mode takes exactly the path
    *  it always has.
