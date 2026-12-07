@@ -291,7 +291,7 @@ export interface OutlineBuildCtx {
 }
 
 /** Encode a destination as a PDF dest array `[pageRef /Fit ...]`. */
-export function encodeDest(pageRef: PdfRef, view: OutlineView = { type: 'Fit' }): PdfObject[] {
+export function encodeDest(pageRef: PdfRef | number, view: OutlineView = { type: 'Fit' }): PdfObject[] {
   const n = (x: number | null | undefined): PdfObject => (typeof x === 'number' ? x : null);
   switch (view.type) {
     case 'XYZ': return [pageRef, name('XYZ'), n(view.left), n(view.top), n(view.zoom)];

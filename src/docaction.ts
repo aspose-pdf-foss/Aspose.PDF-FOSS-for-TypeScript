@@ -9,7 +9,7 @@
 // this module the /JS stream read for free.
 import type { Document } from './document.js';
 import { PdfObject, isDict, isName } from './types.js';
-import { encodeAction, parseStandaloneAction, type PdfAction } from './actions.js';
+import { encodeAction, parseStandaloneAction, recordActionVersion, type PdfAction } from './actions.js';
 import { decodeDest, encodeDest, type PageDest } from './outline.js';
 import {
   collectNameTree, removeNameTreeEntries, upsertNameTreeEntry,
@@ -62,6 +62,7 @@ export function setOpenDestination(doc: Document, dest: PageDest): void {
 export function setOpenAction(doc: Document, action: PdfAction): void {
   const dict = encodeAction(doc, action);
   doc.catalog().set('OpenAction', dict);
+  recordActionVersion(doc, dict);
 }
 
 /** Delete /OpenAction. A no-op when absent. */

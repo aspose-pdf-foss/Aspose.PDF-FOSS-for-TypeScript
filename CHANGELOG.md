@@ -21,6 +21,11 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ### Added
 
+- **Inspect embedded PDF destinations in links and bookmarks.** Read and
+  write nested attachment paths, page views and named destinations. An
+  explicit resolver follows in-memory attachments and reports the step
+  where a missing or unreadable target stopped traversal. (n4mi.2)
+
 - **Author and inspect layer controls, hide/show actions and named viewer commands.**
   Links, buttons and field triggers can point to specific layers, annotations
   and fields. Reopening a layer-control link preserves repeated operands,

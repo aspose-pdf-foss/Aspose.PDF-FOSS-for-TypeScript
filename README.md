@@ -3657,6 +3657,43 @@ or destinations to describe the targets in the receiving document.
 `Color` is RGB 0..1 and `Bold`/`Italic` map to the `/F` flag bits. All three are
 omitted from the output when unset.
 
+### Inspect an Embedded PDF Destination
+
+Read a link’s `Action` or a bookmark’s `Action` to inspect its attachment path
+and requested destination. Call `ResolveEmbeddedDestination` to follow that
+path through embedded PDF bytes in memory.
+
+```ts
+const link = doc.Pages[0].AddLink({
+  rect: [36, 36, 180, 56],
+  action: {
+    type: 'gotoEmbedded',
+    target: [{ kind: 'attachment', key: 'appendix.pdf' }],
+    dest: { page: 2, view: { type: 'Fit' } },
+  },
+});
+const action = link.Action;
+if (action?.type === 'gotoEmbedded') {
+  const result = doc.ResolveEmbeddedDestination(action);
+  if (result.status === 'resolved') console.log(result.destination.page);
+  else console.log(result.step, result.reason);
+}
+```
+
+Each path step selects an embedded-files key, a file-attachment annotation, or
+a known parent. Numeric page and annotation positions start at **1**. A page
+selector can also be a named-destination byte key, and an annotation selector
+can be its `/NM` text. For the final destination use `{ page, view? }`,
+`{ key }` for a PDF byte string, or `{ name }` for a PDF name object. Byte keys
+accept `Uint8Array` when their exact spelling matters.
+
+An unresolved result gives the zero-based failing step. A step equal to
+`target.length` identifies the final destination. Missing attachments,
+unreadable PDFs, and unavailable parents remain inspectable after reopening.
+External file references return `external-file`. Resource limits propagate as
+`ResourceLimitError`. Reading the action alone does not open the target or
+execute its document actions.
+
 ### Read and Write Page Labels
 
 ```ts
@@ -5290,7 +5327,7 @@ processed units that were skipped; they are not a global percentage.
 
 The public entry points are organized around `Document` and `Page` (the core object model),
 `Font`/`EmbeddedFont` (text authoring), `Annotation` and `Field` (interactive content), and
-per-capability builders such as `PageGraphics`, `Flow` and `Table` — 625 public types plus 176
+per-capability builders such as `PageGraphics`, `Flow` and `Table` — 629 public types plus 176
 functions, classes and constants, grouped below by capability. Every name `index.ts` exports appears in one
 of these tables.
 
@@ -5388,6 +5425,10 @@ for work-unit boundaries and mutation/lifetime rules.
 | `FlowListNode` | A list node: a bare string leaf or a FlowListItem that may nest. |
 | `Form` | The document's interactive form: terminal fields of the /AcroForm tree. |
 | `GoToAction` | A GoTo action: jump to a page in this document. |
+| `GoToEmbeddedAction` | A passive embedded go-to action with a target path, destination, optional external root and optional new-window preference. |
+| `EmbeddedTargetStep` | A parent hop, an embedded-files key, or a page and file-attachment annotation selector. |
+| `EmbeddedFileSpecification` | External root file paths and their PDF file system. Supports `F`, `UF`, `FS`, `DOS`, `Mac`, `Unix`, `Type` and `Desc`. Other file-specification dictionaries remain opaque. |
+| `EmbeddedDestinationResult` | The resolved document and page destination, or the failing path step and reason. |
 | `Gradient` | A linear or radial gradient used by the graphics authoring API. |
 | `ImageInfo` | A single embedded image XObject: a live, read-only handle over its stream. |
 | `InlineImageInfo` | A single `BI … EI` image drawn on a page, addressed by its position in the content stream that draws it. |
@@ -6267,6 +6308,7 @@ method and property grouped by the object it belongs to, each with a one-line de
 | `doc.ExtractPages(numbers, options?)` | Copy 1-based pages in the given order, including repeats. Explicit self-links stay on their copy. Other primary local links, named destinations and bookmarks target the first copy of their page. Omitted targets are removed. A bookmark with surviving children stays as a heading. Nonlocal bookmark actions can carry scalar operands and flat arrays of scalars. |
 | `doc.Append(other, options?)` / `doc.InsertPages(at, other, options?)` | Copy pages and their editable AcroForm fields, using the same field naming policy as `Document.Merge`. |
 | `doc.GetOutlines()` / `doc.SetOutlines(items)` | Read / replace the bookmark tree (`OutlineItem[]`) |
+| `doc.ResolveEmbeddedDestination(action)` | Inspect an embedded go-to action in memory and return an `EmbeddedDestinationResult`. |
 | `doc.GetPageLabels()` / `doc.SetPageLabels(labels)` / `doc.PageLabelFor(i)` | Read / replace `/PageLabels` (`PageLabel[]`); resolve a 0-based page index to its label |
 | `doc.GetNamedDestinations()` / `doc.SetNamedDestination(name, dest)` / `doc.RemoveNamedDestination(name)` | Read / upsert / delete named destinations (`NamedDestination[]`) |
 | `doc.GetOpenAction()` / `doc.SetOpenDestination(dest)` / `doc.SetOpenAction(action)` / `doc.RemoveOpenAction()` | The catalog `/OpenAction`: open at a view, or run an action. `GetOpenAction()` returns `{ kind: 'dest' \| 'action' }` |

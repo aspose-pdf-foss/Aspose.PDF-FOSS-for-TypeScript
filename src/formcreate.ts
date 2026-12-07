@@ -12,7 +12,7 @@ import {
 } from './appearance.js';
 import { resolveDA } from './da.js';
 import {
-  encodeAction, encodeFieldActions, type FieldActions, type PdfAction,
+  encodeAction, encodeFieldActions, recordActionVersion, type FieldActions, type PdfAction,
 } from './actions.js';
 import { buildImageXObject } from './imageembed.js';
 import {
@@ -378,6 +378,7 @@ export function writeTerminalField(
   // /AP we just installed — that coupling would be invisible.
   if (spec.buildAP) spec.buildAP(doc, dict, acro);
   else generateFieldAppearance(doc, acro, dict, type, ff, dict.get('V') ?? null);
+  recordActionVersion(doc, dict.get('A'), aa);
   doc.markModified();
 
   return { acro, dict, type, ff, partial, fullName: init.name, ref: fieldRef };
@@ -442,6 +443,7 @@ export function createSplitField(
 
   const type = classify(spec.ft, ff);
   widgets.forEach((w, i) => generateFieldAppearance(doc, acro, w, type, ff, placed[i].shown));
+  recordActionVersion(doc, dict.get('A'), aa);
   doc.markModified();
   return { acro, dict, type, ff, partial: path.partial, fullName: init.name };
 }
@@ -640,6 +642,7 @@ export function addRadioGroup(doc: Document, init: RadioGroupInit, shape: RadioG
   }
 
   doc.markModified();
+  recordActionVersion(doc, undefined, aa);
   return new RadioField(
     doc, acro, parent, path.partial, init.name, 'radio', ff, parent.get('V') ?? null,
   );

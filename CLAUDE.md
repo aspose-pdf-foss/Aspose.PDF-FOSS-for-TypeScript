@@ -156,6 +156,11 @@ also append revisions to preserve the earlier signed bytes.
 
 Source (`src/`):
 
+- **embeddedgoto.ts** reads and writes GoToE action dictionaries and resolves
+  attachment paths on explicit request. Byte-string keys retain their wire
+  identity. Child documents inherit the load policy and share a decode budget
+  for the traversal. Their known parent remains available to a later inspection.
+
 - **pageslices.ts** — plan unequal horizontal cuts from the displayed top
   edge of each selected CropBox. Emit source-space boxes for the full
   document in page order. The materializer in `scancleanup.ts` bakes visible

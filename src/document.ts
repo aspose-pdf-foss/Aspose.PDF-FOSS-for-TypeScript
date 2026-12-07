@@ -124,7 +124,8 @@ import {
   NamedDestination, readNamedDestinations, encodeDest,
 } from './outline.js';
 import { removeNameTreeEntries, upsertNameTreeEntry } from './nametree.js';
-import { encodeAction, parseStandaloneAction, type PdfAction } from './actions.js';
+import { encodeAction, parseStandaloneAction, recordActionVersion, type PdfAction } from './actions.js';
+import { resolveEmbeddedDestination, type EmbeddedDestinationResult, type GoToEmbeddedAction } from './embeddedgoto.js';
 import {
   OpenAction, readOpenAction, removeOpenAction, setOpenAction, setOpenDestination,
   DocumentJavaScript, readDocumentJavaScripts, removeDocumentJavaScript,
@@ -856,7 +857,7 @@ export class Document {
     return Document.openBytesAsync(Uint8Array.from(buf), { ...opts, limits });
   }
 
-  private static openBytes(buf: Uint8Array, opts: OpenAsyncOptions, layout?: OpenLayout): Document {
+  private static openBytes(buf: Uint8Array, opts: OpenAsyncOptions, layout?: Partial<OpenLayout>): Document {
     const steps = Document.openSteps(buf, opts, layout);
     const next = steps.next();
     if (next.done) return next.value;
@@ -873,7 +874,7 @@ export class Document {
     } finally { steps.return(undefined as unknown as Document); }
   }
 
-  private static *openSteps(buf: Uint8Array, opts: OpenAsyncOptions, layout?: OpenLayout): OpenSteps<Document> {
+  private static *openSteps(buf: Uint8Array, opts: OpenAsyncOptions, layout?: Partial<OpenLayout>): OpenSteps<Document> {
     const limits = opts.limits ?? LoadLimits.defaults;
     // Before anything is read. The bound is on what a caller handed us, so it is
     // checked once against the whole input rather than per structure.
@@ -2320,6 +2321,13 @@ export class Document {
     return readOutlineTree(this, outlines, raw => parseStandaloneAction(this, raw));
   }
 
+  /** Inspect a GoToE action by following embedded PDFs in memory under this document's load limits. */
+  ResolveEmbeddedDestination(action: GoToEmbeddedAction): EmbeddedDestinationResult {
+    const budget = new DecodeBudget(this.loadLimits);
+    return resolveEmbeddedDestination(this, action, bytes =>
+      Document.openBytes(bytes, { limits: this.loadLimits }, { budget }));
+  }
+
   /** @internal The indirect ref for a 1-based page number; throws when that page
    *  is not an indirect object. */
   pageRef(page: number): PdfRef {
@@ -2373,6 +2381,8 @@ export class Document {
       targets,
     });
     catalog.set('Outlines', ref(rootNum));
+    if (Number(this.Version) < 1.6)
+      for (const [key, value] of targets.values()) if (key === 'A') recordActionVersion(this, value);
   }
 
   /** The logical page-label ranges from /Root /PageLabels, ascending; [] when

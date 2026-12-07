@@ -1,0 +1,8 @@
+# Embedded destination implementation plan
+
+Implement [the approved design](../specs/2026-12-07-embedded-targets-design.md) under Beads issue `n4mi.2`.
+
+1. Add save-and-reopen tests for links and bookmarks using a nested fixture with both a name-tree entry and a file-attachment annotation. Verify the raw target path, selected page, and retained unresolved target.
+2. Extend the shared action union, parser and encoder. Preserve exact byte keys, named versus explicit destinations, and missing versus false new-window preferences. Bound target dictionaries and detect cycles.
+3. Implement explicit in-memory resolution using the existing name-tree, attachment and destination readers. Test parent traversal, missing files, bad attachment bytes, external references and resource limits.
+4. Document the API, run typecheck and the full suite on main, then push and close the issue.

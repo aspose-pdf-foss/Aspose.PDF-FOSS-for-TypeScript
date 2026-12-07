@@ -17,7 +17,7 @@ import {
   type FieldStyle,
 } from './fieldstyle.js';
 import {
-  applyFieldActions, encodeAction, parseAction, parseFieldActions,
+  applyFieldActions, encodeAction, parseAction, parseFieldActions, recordActionVersion,
   type FieldActions, type FieldActionsUpdate, type PdfAction,
 } from './actions.js';
 import {
@@ -714,6 +714,7 @@ export class ButtonField extends Field {
       if (action) widget.set('A', action);
       else widget.delete('A');
     }
+    recordActionVersion(this.doc, action);
     this.doc.markModified();
   }
 }

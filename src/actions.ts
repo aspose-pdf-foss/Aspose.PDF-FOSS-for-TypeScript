@@ -5,6 +5,7 @@ import { encodeDest, resolvePageDest, type OutlineView } from './outline.js';
 import { decodeStream } from './filters.js';
 import type { StructElement } from './struct.js';
 import { rethrowLimit } from './errors.js';
+import { encodeEmbeddedAction, readEmbeddedAction, type GoToEmbeddedAction } from './embeddedgoto.js';
 import { encodeHide, encodeLayerAction, readHide, readLayerAction, type HideAction, type SetOCGStateAction } from './visibilityactions.js';
 export type { HideAction, SetOCGStateAction } from './visibilityactions.js';
 
@@ -32,7 +33,19 @@ export type NamedAction = { type: 'named'; name: string };
 
 /** Any action this library models, for an annotation's /A. */
 export type PdfAction =
-  GoToAction | UriAction | SubmitAction | ResetAction | JavaScriptAction | NamedAction | HideAction | SetOCGStateAction;
+  GoToAction | GoToEmbeddedAction | UriAction | SubmitAction | ResetAction | JavaScriptAction | NamedAction | HideAction | SetOCGStateAction;
+
+/** Call after committing validated actions. An incremental save can only raise
+ * the effective version via the catalog, since the original header is signed or retained. */
+export function recordActionVersion(doc: Document, action?: PdfObject, triggers?: PdfDict): void {
+  const embedded = (raw: PdfObject | undefined): boolean => {
+    const dict = doc.resolve(raw);
+    const kind = isDict(dict) ? doc.resolve(dict.get('S')) : null;
+    return isName(kind) && kind.name === 'GoToE';
+  };
+  if ((embedded(action) || (triggers && Array.from(triggers.values()).some(embedded))) && Number(doc.Version) < 1.6)
+    doc.catalog().set('Version', name('1.6'));
+}
 
 // SubmitForm /Flags, PDF 32000-1 table 237, commented with the 1-based
 // specification bit — bit N is 1 << (N - 1), and an off-by-one here silently
@@ -99,6 +112,7 @@ function hasContentOnPage(el: StructElement, page: number, depth: number): boole
  *  otherwise the page's first element is used, as before. */
 export function encodeAction(doc: Document, a: PdfAction, structTarget?: StructElement): PdfDict {
   switch (a?.type) {
+    case 'gotoEmbedded': return encodeEmbeddedAction(doc, a);
     case 'named':
       if (typeof a.name !== 'string' || !a.name.length || /[^\x01-\xff]/u.test(a.name))
         throw new TypeError('action.name must be a non-empty PDF byte name without NUL');
@@ -218,6 +232,7 @@ function parseActionDict(
   const s = doc.resolve((a as PdfDict).get('S'));
   if (!isName(s)) return undefined;
   switch (s.name) {
+    case 'GoToE': return readEmbeddedAction(doc, a);
     case 'Named': {
       const command = doc.resolve(a.get('N'));
       return isName(command) && command.name.length > 0 ? { type: 'named', name: command.name } : undefined;
@@ -365,4 +380,5 @@ export function applyFieldActions(
   }
   if (aa.size) field.set('AA', aa);
   else field.delete('AA');
+  recordActionVersion(doc, undefined, aa);
 }

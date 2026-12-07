@@ -59,6 +59,7 @@ export type {
   FieldActions, FieldActionsUpdate,
 } from './actions.js';
 export type { AnnotData } from './annotdata.js';
+export type { GoToEmbeddedAction, EmbeddedTargetStep, EmbeddedFileSpecification, EmbeddedDestinationResult } from './embeddedgoto.js';
 export { OptionalContent, Layer, LayerConfig } from './ocg.js';
 export type { AddLayerOptions, LayerState, LayerUsage, UsageContext, UsageEvent } from './ocg.js';
 export type { FlattenLayersReport } from './ocflatten.js';

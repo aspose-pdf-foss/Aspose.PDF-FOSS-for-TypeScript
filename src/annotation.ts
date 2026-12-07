@@ -28,7 +28,7 @@ import { removeField } from './formremove.js';
 import { num } from './pagecontent.js';
 import { buildImageXObject, type BuiltImage } from './imageembed.js';
 import { parseDest, encodeDest, type OutlineDest, type OutlineView } from './outline.js';
-import { encodeAction, parseAction, type PdfAction } from './actions.js';
+import { encodeAction, parseAction, recordActionVersion, type PdfAction } from './actions.js';
 import {
   buildFilespec, readFilespecBytes, filespecName, upsertEmbeddedFile, addAssociatedFile,
   type AttachmentOptions,
@@ -2304,6 +2304,7 @@ export function addLink(
 
   const dict = createAnnotation(doc, page, { subtype: 'Link', rect: opts.rect });
   dict.set('A', aDict);
+  recordActionVersion(doc, aDict);
   dict.set('Border', [0, 0, border]);
   if (highlight !== 'I') dict.set('H', name(highlight));
   return new LinkAnnotation(doc, dict);
