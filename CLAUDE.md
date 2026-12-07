@@ -7583,9 +7583,8 @@ Source (`src/`):
   seeks to the offset and does not care, while TIFF 6.0 requires it. There is
   no third-party TIFF *validator* in this suite, the gap `docxpackage.ts`
   records about not being able to open Word.
-  **Note:** CCITT G4 is absent. `ccitt.ts` is decode-only, so it is a T.6
-  encoder from scratch rather than wiring — tracked as its own issue, and it is
-  what a bilevel scan needs to be small.
+  The optional Java ImageIO test independently checks tags and pixels for LZW,
+  PackBits and one-dimensional Group 3. Bilevel fax strips use `ccittencode.ts`.
 - **inflatebound.ts** — decompression for input FILES that are not PDF (PNG
   IDAT, TIFF strips, WOFF tables, the WOFF2 block) under a PDF stream's bounds
   (`ibzo.11`): `InputDecoder`, one per decoded file.
@@ -12020,8 +12019,10 @@ Source (`src/`):
   **Invariant:** a page-filtered export (`page.ToHtml()`) skips content items on
   other pages, so a figure split across a break cannot pull in the other half.
 - **ccitt.ts**, **ccitt-tables.ts** — `CCITTFaxDecode` (Group 3 1D/2D, Group 4).
-- **ccittencode.ts** — the Group 4 (T.6) **encoder**, behind `encodeG4` and
-  `encodeTiff`'s `compression: 'g4'`. Pure.
+- **ccittencode.ts** — Group 4 (T.6) and one-dimensional Group 3 (T.4)
+  encoders. Group 3 TIFF strips prefix every row with an unaligned EOL and
+  declare T4Options 0. Both encoders start each row with white, including a
+  zero-length white run for a black-leading row in one-dimensional coding.
   **Invariant:** the code TABLES are not transcribed here. `ccitt-tables.ts`
   already owns T.4's run codes and T.6's mode codes for the decoder, and this
   imports them; `findB1Index` is exported from `ccitt.ts` and shared for the

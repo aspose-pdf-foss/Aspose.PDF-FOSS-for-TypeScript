@@ -78,10 +78,11 @@ describe('Document.ToThumbnails', () => {
       .toThrow(UnsupportedFeatureError);
   });
 
-  it('rejects invalid threshold and incompatible G4 output even with no pages', () => {
+  it('rejects invalid threshold and incompatible fax output even with no pages', () => {
     expect(() => Document.New().ToThumbnails({ maxSize: 16, threshold: 256 })).toThrow(TypeError);
-    expect(() => Document.New().ToThumbnails({ maxSize: 16, format: 'tiff', compression: 'g4' }))
-      .toThrow(TypeError);
+    for (const compression of ['g3', 'g4'] as const)
+      expect(() => Document.New().ToThumbnails({ maxSize: 16, format: 'tiff', compression }))
+        .toThrow(TypeError);
   });
 
   it.each([[0, 0, 0, 10], [0, 0, 10, 0], [0, 0, Infinity, 10], [0, 0, NaN, 10]].map(box => [box]))

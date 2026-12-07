@@ -21,6 +21,17 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ### Added
 
+- **Group 3 bilevel TIFF export.** Set `mode: 'bilevel'` and `compression: 'g3'`
+  on page or document exports for importers that require one-dimensional CCITT
+  T.4. Java ImageIO verified the compression tags and every scanline of two
+  odd-width pages, including the transition between strips. (cb4g.2)
+
+- **LZW and PackBits TIFF export.** Use `compression: 'lzw'` or
+  `compression: 'packbits'` with `page.ToImage({ format: 'tiff', ... })` or
+  `doc.ToTiff()` for importers that require those encodings. Java ImageIO
+  verified the compression tags and every pixel on both pages of each export.
+  (cb4g.1)
+
 - **Verify historical Adobe PDF signatures.** `VerifySignatures()` recognizes
   `adbe.x509.rsa_sha1` and `adbe.pkcs7.sha1` and reports the SHA-1 byte-range
   digest separately from signature validity and certificate trust. Four

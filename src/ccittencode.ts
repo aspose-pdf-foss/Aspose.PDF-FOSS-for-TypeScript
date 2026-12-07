@@ -1,5 +1,5 @@
 /**
- * CCITT Group 4 (ITU-T T.6) **encoder**, the counterpart to `ccitt.ts`'s
+ * CCITT Group 3 (one-dimensional T.4) and Group 4 (T.6) encoders, the counterpart to `ccitt.ts`'s
  * decoder. Pure: packed bits in, coded bytes out.
  *
  * G4 is what makes a bilevel scan small. A fax page stored as Deflate over
@@ -98,6 +98,24 @@ function changingElements(bits: Uint8Array, off: number, columns: number): numbe
     if (v !== prev) { out.push(x); prev = v; }
   }
   return out;
+}
+
+/** Encode one validated bilevel TIFF strip as one-dimensional T.4 (T4Options = 0). */
+export function encodeG3Strip(bits: Uint8Array, columns: number, rows: number): Uint8Array {
+  const stride = Math.ceil(columns / 8);
+  const w = new BitWriter();
+  for (let y = 0; y < rows; y++) {
+    w.put('000000000001');
+    let start = 0;
+    let color = 0;
+    for (const change of changingElements(bits, y * stride, columns)) {
+      putRun(w, color, change - start);
+      start = change;
+      color ^= 1;
+    }
+    putRun(w, color, columns - start);
+  }
+  return w.finish();
 }
 
 /** Vertical-mode code for a1 - b1 in -3..3, or undefined when out of range. */

@@ -104,6 +104,9 @@ export function lzwEncode(input: Uint8Array, earlyChange = 1): Uint8Array {
     cur = String.fromCharCode(input[i]);
   }
   if (cur !== '') emit(dict.get(cur)!, width);
+  // Reading the final data code lets the decoder add its last table entry.
+  // If that widens its next read, EOD must use the new width as well.
+  if (next === (1 << width) - earlyChange && width < 12) width++;
   emit(EOD, width);
   if (bitCnt > 0) out.push((bitBuf << (8 - bitCnt)) & 0xff); // flush final partial byte
   return Uint8Array.from(out);

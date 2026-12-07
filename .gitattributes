@@ -21,6 +21,8 @@ test/fixtures/pubsec-go/*.pdf binary
 test/fixtures/pubsec-oaep/*.der binary
 test/fixtures/go-encrypted-signature/*.pdf binary
 test/fixtures/cms-signer-id/*.pdf binary
+test/fixtures/legacy-adobe-signatures/*.pdf binary
+test/fixtures/legacy-adobe-signatures/*.der binary
 
 # Two Word 2010 revisions whose SHA-256 the comparison test pins: byte-exact or
 # worthless. Both happen to contain NUL bytes, so the sniff calls them binary

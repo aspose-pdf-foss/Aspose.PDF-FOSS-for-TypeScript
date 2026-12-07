@@ -12,16 +12,15 @@
  * what lets every rule below be tested from hand-built samples.
  *
  * **Note on what the suite can and cannot check, measured rather than assumed:**
- * the tests read what we write back through `tiff.ts`, which is a usable oracle
+ * most tests read what we write back through `tiff.ts`, which is a usable oracle
  * only because `test/fixtures/tiff/` anchors that decoder against libtiff- and
  * utif2-written files with ground truth from a third decoder. It is still OUR
  * decoder, so anything it TOLERATES is invisible here. Word-aligning each IFD
  * is the known instance: TIFF 6.0 requires it, a Deflate strip ends at an
  * arbitrary length so the alignment genuinely fires, and removing `align2()`
  * before the IFD leaves all 12 cases green because our reader seeks to the
- * offset and does not care. There is no third-party TIFF *validator* in this
- * suite — the same gap `docxpackage.ts` records about not being able to open
- * Word — so read spec conformance here as reasoned, not measured.
+ * offset and does not care. The optional Java ImageIO test independently
+ * checks the tags and pixels of two-page LZW, PackBits and Group 3 files.
  *
  * **Invariant:** frames are a LIST, and a single-page write is a list of one.
  * A multi-page TIFF is the format's whole reason for existing in document
@@ -32,7 +31,9 @@
  */
 
 import { deflateSync } from 'node:zlib';
-import { encodeG4 } from './ccittencode.js';
+import { encodeG3Strip, encodeG4 } from './ccittencode.js';
+import { appendPackBits } from './ascii.js';
+import { lzwEncode } from './lzw.js';
 
 /** One page of a TIFF. Samples are interleaved 8-bit, TOP-DOWN and tightly
  *  packed — the same row order `rasterimage.ts` fixes for the reading side, so
@@ -44,19 +45,25 @@ export interface TiffFrame {
    *  premultiplied) alpha written as an unassociated ExtraSample.
    *
    *  'bilevel' is 1 BIT per pixel, packed MSB-first with **1 = black**, rows
-   *  padded to a byte — the only kind `compression: 'g4'` accepts, and what
+   *  padded to a byte — the input for Group 3 and Group 4, and what
    *  `decodeCcitt` returns under `blackIs1: false`. */
   kind: 'gray' | 'rgb' | 'rgba' | 'bilevel';
   samples: Uint8Array;
 }
 
 export interface TiffEncodeOptions {
-  /** Default 'deflate'. 'none' writes the samples verbatim. 'g4' is CCITT
-   *  Group 4 and requires every frame to be `kind: 'bilevel'` — it REFUSES
+  /** Default 'deflate'. 'none' writes the samples verbatim. 'lzw' compresses
+   *  each strip independently. 'packbits' run-length encodes each row. 'g3' (1D T.4)
+   *  and 'g4' (T.6) require every frame to be `kind: 'bilevel'`. The encoder refuses
    *  anything else rather than thresholding, since choosing a threshold is a
    *  decision about the image the caller did not ask us to make. */
-  compression?: 'none' | 'deflate' | 'g4';
+  compression?: 'none' | 'deflate' | 'g3' | 'g4' | 'lzw' | 'packbits';
 }
+
+type Compression = NonNullable<TiffEncodeOptions['compression']>;
+const COMPRESSION_TAG: Record<Compression, number> = {
+  none: 1, g3: 3, g4: 4, lzw: 5, deflate: 8, packbits: 32773,
+};
 
 const CHANNELS: Record<TiffFrame['kind'], number> = { gray: 1, rgb: 3, rgba: 4, bilevel: 1 };
 
@@ -71,7 +78,7 @@ const rowStride = (f: TiffFrame): number =>
 const T_WIDTH = 256, T_HEIGHT = 257, T_BPS = 258, T_COMPRESSION = 259;
 const T_PHOTOMETRIC = 262, T_STRIP_OFFSETS = 273, T_SAMPLES = 277;
 const T_ROWS_PER_STRIP = 278, T_STRIP_COUNTS = 279, T_PLANAR = 284;
-const T_EXTRA_SAMPLES = 338;
+const T_T4_OPTIONS = 292, T_EXTRA_SAMPLES = 338;
 
 const TYPE_SHORT = 3, TYPE_LONG = 4;
 
@@ -133,9 +140,18 @@ class ByteWriter {
 }
 
 function compressStrip(
-  bytes: Uint8Array, how: 'none' | 'deflate' | 'g4', columns: number, rows: number,
+  bytes: Uint8Array, how: Compression, columns: number, rows: number,
 ): Uint8Array {
   if (how === 'none') return bytes;
+  if (how === 'g3') return encodeG3Strip(bytes, columns, rows);
+  if (how === 'lzw') return lzwEncode(bytes);
+  if (how === 'packbits') {
+    const rowBytes = bytes.length / rows;
+    const out: number[] = [];
+    for (let start = 0; start < bytes.length; start += rowBytes)
+      appendPackBits(bytes.subarray(start, start + rowBytes), out);
+    return Uint8Array.from(out);
+  }
   // No EOFB per strip: TIFF gives each strip its own byte count, and libtiff
   // does not write one either. A trailing EOFB is legal but pure overhead
   // repeated once per strip.
@@ -143,14 +159,14 @@ function compressStrip(
   return new Uint8Array(deflateSync(Buffer.from(bytes.buffer, bytes.byteOffset, bytes.length)));
 }
 
-/** G4 codes a bilevel raster and nothing else. Refuse rather than threshold:
+/** Both fax encodings require a bilevel raster. Refuse rather than threshold:
  *  picking a threshold is a decision about the image the caller did not ask us
  *  to make, and a silently thresholded page is a different picture. */
-function checkG4(frames: readonly TiffFrame[]): void {
+function checkFaxFrames(frames: readonly TiffFrame[], compression: 'g3' | 'g4'): void {
   const bad = frames.findIndex((f) => f.kind !== 'bilevel');
   if (bad >= 0)
     throw new TypeError(
-      `encodeTiff: compression 'g4' needs every frame to be kind: 'bilevel', ` +
+      `encodeTiff: compression '${compression}' needs every frame to be kind: 'bilevel', ` +
       `but frame ${bad} is '${frames[bad].kind}' — supply 1-bpp packed samples ` +
       `(1 = black); this encoder will not threshold for you`);
 }
@@ -194,6 +210,8 @@ function entriesFor(
     { tag: T_STRIP_COUNTS, type: TYPE_LONG, values: stripCounts },
     { tag: T_PLANAR, type: TYPE_SHORT, values: [1] },
   ];
+  if (compression === COMPRESSION_TAG.g3)
+    entries.push({ tag: T_T4_OPTIONS, type: TYPE_LONG, values: [0] });
   // 2 = UNASSOCIATED alpha. Value 1 would claim the colour is premultiplied,
   // and `tiff.ts` divides that back out on read -- so writing 1 over straight
   // alpha brightens every semi-transparent pixel on the round trip.
@@ -217,8 +235,10 @@ export function encodeTiff(
   frames.forEach(checkFrame);
 
   const how = opts.compression ?? 'deflate';
-  if (how === 'g4') checkG4(frames);
-  const compression = how === 'deflate' ? 8 : how === 'g4' ? 4 : 1;
+  if (how === 'g3' || how === 'g4') checkFaxFrames(frames, how);
+  if (typeof how !== 'string' || !Object.hasOwn(COMPRESSION_TAG, how))
+    throw new TypeError('encodeTiff: unknown TIFF compression');
+  const compression = COMPRESSION_TAG[how];
 
   const w = new ByteWriter();
   w.u16(0x4949);          // "II" — little-endian

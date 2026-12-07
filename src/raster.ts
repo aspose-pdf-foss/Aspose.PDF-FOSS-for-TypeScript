@@ -25,7 +25,7 @@ import {
 export { decodeImageRgba, type ImageRgba } from './imagergba.js';
 import { UnsupportedFeatureError, rethrowLimit } from './errors.js';
 import { encodeJpeg } from './jpegencode.js';
-import { encodeTiff, type TiffFrame } from './tiffencode.js';
+import { encodeTiff, type TiffEncodeOptions, type TiffFrame } from './tiffencode.js';
 import { bmpFileSize, encodeBmp } from './bmpencode.js';
 import { encodeGif } from './gifencode.js';
 import { encodeWebp, requireWebpExecutable } from './webp.js';
@@ -137,7 +137,7 @@ export interface ImageOptions extends PixelOptions {
   quality?: number;
   /** Strip compression, for formats that choose one. TIFF only; default
    *  'deflate'. PNG and JPEG carry their own coding and ignore it. */
-  compression?: 'none' | 'deflate' | 'g4';
+  compression?: NonNullable<TiffEncodeOptions['compression']>;
   /** Output colour mode. Default 'rgb', so an unset mode takes exactly the path
    *  it always has.
    *
@@ -2017,8 +2017,8 @@ function* renderDocumentToThumbnailsSteps(
   const format = resolveFormat(opts, background);
   // The TIFF encoder normally checks this after rendering its first frame.
   // Here the contract includes refusing incompatible output on an empty PDF.
-  if (format === 'tiff' && opts.compression === 'g4' && (opts.mode ?? 'rgb') !== 'bilevel')
-    throw new TypeError("ToThumbnails: compression 'g4' requires mode: 'bilevel'");
+  if (format === 'tiff' && (opts.compression === 'g3' || opts.compression === 'g4') && opts.mode !== 'bilevel')
+    throw new TypeError(`ToThumbnails: compression '${opts.compression}' requires mode: 'bilevel'`);
 
   const fitted = doc.Pages.map(page => fitThumbnail(page, maxSize, opts.box ?? 'crop', 'ToThumbnails'));
 

@@ -134,6 +134,13 @@ export function asciiHexEncode(input: Uint8Array): Uint8Array {
  *  as runs. */
 export function runLengthEncode(input: Uint8Array): Uint8Array {
   const out: number[] = [];
+  appendPackBits(input, out);
+  out.push(128); // PDF EOD
+  return Uint8Array.from(out);
+}
+
+/** Append PackBits packets for one input span, without a format-specific terminator. */
+export function appendPackBits(input: Uint8Array, out: number[]): void {
   const n = input.length;
   let i = 0;
   while (i < n) {
@@ -155,6 +162,4 @@ export function runLengthEncode(input: Uint8Array): Uint8Array {
       for (let k = start; k < start + litLen; k++) out.push(input[k]);
     }
   }
-  out.push(128); // EOD
-  return Uint8Array.from(out);
 }
