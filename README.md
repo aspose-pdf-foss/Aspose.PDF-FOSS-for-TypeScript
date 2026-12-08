@@ -388,18 +388,17 @@ import { Document } from '@asposefoss/pdf';
 // Open from disk (or Document.Open(uint8array) for in-memory data)
 const doc = Document.OpenFile('input.pdf');
 
-// Inspect and edit pages
-console.log(doc.Pages.length);
-doc.Pages[0].Rotate = 90;
-doc.RemovePage(2);                 // 1-based page number
-doc.Reorder([3, 1, 2]);
-
-// Metadata
-doc.SetMetadata({ title: 'Report', author: 'Jane', custom: { Dept: 'R&D' } });
-
-// Save
-doc.WriteTo('output.pdf');         // or: const bytes = doc.Save();
-doc.WriteTo('small.pdf', { compressed: true }); // xref stream + object streams
+try {
+  console.log(doc.Pages.length);
+  doc.Pages[0].Rotate = 90;
+  doc.RemovePage(2);                 // 1-based page number
+  doc.Reorder([3, 1, 2]);
+  doc.SetMetadata({ title: 'Report', author: 'Jane', custom: { Dept: 'R&D' } });
+  doc.WriteTo('output.pdf');         // or: const bytes = doc.Save();
+  doc.WriteTo('small.pdf', { compressed: true }); // xref stream + object streams
+} finally {
+  doc.Close();
+}
 ```
 
 To generate a PDF rather than edit one, start from `Document.New` — the counterpart to
@@ -497,6 +496,23 @@ that could not finish, such as inspecting an encrypted object stream. A limit fi
 inspection immediately and includes the limit name, allowed value and reached value.
 
 ### Open Untrusted PDFs Under Resource Limits
+
+`Document.OpenFile(path)` reads regular files of **64 MiB or more** through a
+64 KiB window. It reads object dictionaries during open and loads opaque stream
+payloads when an operation needs their bytes. Keep the input file unmodified
+until you call `doc.Close()`. Each document owns its descriptor. Closing is
+idempotent and subsequent reads of unloaded ranges fail. Small files and
+documents opened from bytes remain usable after `Close()`.
+
+You can save over the input path with `doc.WriteTo(path)`. On Windows this
+uses temporary disk space up to the input file size per open reader to keep
+the original revision available until you close each document.
+
+The default 1 GiB input limit also applies to seekable files. Full saves
+still produce a complete output buffer. A recovery sweep, incremental save
+or signature operation that needs the complete source image can read up to
+2 GiB minus one byte into memory. A successful whole-file recovery releases
+the descriptor before returning.
 
 `Document.Open` and `Document.OpenFile` apply `LoadLimits.defaults` when you pass nothing.
 A file that reaches a bound raises `ResourceLimitError`, which is deliberately **not** a
@@ -6423,7 +6439,8 @@ method and property grouped by the object it belongs to, each with a one-line de
 | `Document.Open(buf, opts?)` | Parse a PDF from a `Uint8Array` |
 | `Document.Preflight(buf, opts?)` | Inspect the original PDF structure under optional load limits before recovery. |
 | `Document.OpenAsync(buf, opts?)` | Parse PDF bytes and await a PubSec recipient key provider when supplied. |
-| `Document.OpenFile(name, opts?)` | Parse a PDF from disk |
+| `Document.OpenFile(name, opts?)` | Parse a PDF from disk. Regular files of 64 MiB or more use seekable reads. |
+| `doc.Close()` | Release the owned input file descriptor. Safe to repeat and safe for byte-backed documents. |
 | `splitPdfFile(inputPath, outDir, opts?)` | Split a PDF on disk into `page-N.pdf` files |
 | `readMetadataFile(inputPath)` | A PDF's `/Info` metadata, read from disk |
 | `updateMetadataFile(inputPath, outputPath, update, opts?)` | Merge metadata. An undefined field keeps its value and a null field deletes it. |

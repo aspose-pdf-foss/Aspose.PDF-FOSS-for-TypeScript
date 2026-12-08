@@ -6,6 +6,7 @@ import { ascii85Decode, asciiHexDecode, runLengthDecode, ascii85Encode, asciiHex
 import { UnsupportedFeatureError, rethrowLimit } from './errors.js';
 import { DecodeBudget, budgetFor } from './decodebudget.js';
 import { LoadLimits } from './loadlimits.js';
+import { streamRawLength } from './bytesource.js';
 
 /** Filters whose output is not raw samples — they terminate the byte-decode
  *  chain and are handled by the image layer (or rejected for non-image streams). */
@@ -158,12 +159,13 @@ function decodeOne(
  *  RunLength loops stop at it; checking the output afterwards bounds nothing,
  *  the allocation having already happened. */
 export function applyDecodeFilters(
-  raw: Uint8Array, names: string[], parms: (PdfDict | undefined)[],
+  input: Uint8Array | PdfStream, names: string[], parms: (PdfDict | undefined)[],
   opts?: ChainOptions,
 ): { bytes: Uint8Array; terminal?: TerminalFilter } {
   const budget = opts?.budget ?? new DecodeBudget(LoadLimits.defaults);
   const stream = opts?.stream;
   budget.limits.enforce('maxFilterChain', names.length, 'filter chain');
+  const raw = input instanceof Uint8Array ? input : input.raw;
   let bytes = raw;
   for (let k = 0; k < names.length; k++) {
     const nm = names[k];
@@ -205,10 +207,10 @@ export function decodeStream(s: PdfStream, opts?: DecodeOptions): Uint8Array {
   // a /Contents array of plain streams is exactly what maxContentBytes bounds.
   if (names.length === 0) {
     if (opts?.contentSoFar !== undefined)
-      budgetFor(s).limits.enforce('maxContentBytes', opts.contentSoFar + s.raw.length, 'page content');
+      budgetFor(s).limits.enforce('maxContentBytes', opts.contentSoFar + streamRawLength(s), 'page content');
     return s.raw;
   }
-  const { bytes, terminal } = applyDecodeFilters(s.raw, names, parms, { ...opts, budget: budgetFor(s), stream: s });
+  const { bytes, terminal } = applyDecodeFilters(s, names, parms, { ...opts, budget: budgetFor(s), stream: s });
   if (terminal) throw new UnsupportedFeatureError(`unsupported filter for stream decode: ${terminal.name}`);
   return bytes;
 }

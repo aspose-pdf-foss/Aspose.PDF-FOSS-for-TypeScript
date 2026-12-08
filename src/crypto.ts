@@ -1,6 +1,7 @@
 import { createCipheriv, createDecipheriv, createHash, randomBytes as nodeRandomBytes } from 'node:crypto';
-import { PdfObject, PdfDict, isDict, isStream, isString, isArray, isName } from './types.js';
+import { PdfObject, PdfDict, type PdfStream, isDict, isStream, isString, isArray, isName } from './types.js';
 import { InvalidPasswordError, UnsupportedFeatureError } from './errors.js';
+import { byteAt, copyForSerialization, FileByteSource, streamByteRange, streamRange } from './bytesource.js';
 
 export const md5 = (b: Uint8Array) => new Uint8Array(createHash('md5').update(b).digest());
 export const sha1 = (b: Uint8Array) => new Uint8Array(createHash('sha1').update(b).digest());
@@ -110,6 +111,37 @@ export function objectKeyV4(fileKey: Uint8Array, num: number, gen: number, isAes
 }
 
 export type Cipher = 'rc4' | 'aes128' | 'aes256' | 'identity';
+
+export function decryptObjectBytes(
+  cipher: Cipher, fileKey: Uint8Array, data: Uint8Array, num: number, gen: number,
+): Uint8Array {
+  switch (cipher) {
+    case 'identity': return data;
+    case 'rc4': return rc4(objectKeyV4(fileKey, num, gen, false), data);
+    case 'aes128': return aesCbcDecrypt(objectKeyV4(fileKey, num, gen, true), data);
+    case 'aes256': return aesCbcDecrypt(fileKey, data);
+  }
+}
+
+/** File-backed ciphertext stays on disk until a consumer asks for plaintext.
+ * CBC's last two blocks suffice to validate the padding and measure the
+ * plaintext during open, preserving the byte reader's damage recovery. */
+export function decryptStream(stream: PdfStream, cipher: Cipher, fileKey: Uint8Array, num: number, gen: number): PdfStream {
+  if (cipher === 'identity') return copyForSerialization(stream, stream.dict);
+  const apply = (bytes: Uint8Array) => decryptObjectBytes(cipher, fileKey, bytes, num, gen);
+  const { buf, start, end } = streamByteRange(stream);
+  if (!(buf instanceof FileByteSource)) return { kind: 'stream', dict: stream.dict, raw: apply(buf) };
+  let length = end - start;
+  if (cipher !== 'rc4') {
+    if (length < 32) length = 0; // aesCbcDecrypt's legacy sub-block behavior
+    else {
+      // Include a trailing partial block too: the same decipher rejects it.
+      const tail = end - 32 - length % 16;
+      length = tail - start + apply(buf.subarray(tail, end)).length;
+    }
+  }
+  return streamRange(stream.dict, buf, start, end, { apply, length });
+}
 
 /** Everything needed to encrypt or decrypt a document's objects: the file key
  *  and the two crypt-filter choices. Password validation has already happened
@@ -235,11 +267,16 @@ const XMP_MARKERS = ['<?xpacket', '<x:xmpmeta', '<x:xapmeta', '<rdf:RDF'];
  * still goes through the cipher: qpdf inflates the XMP it leaves in clear, and
  * no producer found writes one compressed, so there is nothing to test it on.
  */
-function readsAsXmp(bytes: Uint8Array): boolean {
-  let i = 0;
-  if (bytes[0] === 0xef && bytes[1] === 0xbb && bytes[2] === 0xbf) i = 3;
-  while (i < bytes.length && (bytes[i] === 0x20 || bytes[i] === 0x09 || bytes[i] === 0x0a || bytes[i] === 0x0d)) i++;
-  const head = String.fromCharCode(...bytes.subarray(i, i + 16));
+function readsAsXmp(stream: PdfStream): boolean {
+  const { buf, start, end } = streamByteRange(stream);
+  let i = start;
+  if (end - i >= 3 && byteAt(buf, i) === 0xef && byteAt(buf, i + 1) === 0xbb && byteAt(buf, i + 2) === 0xbf) i += 3;
+  while (i < end) {
+    const b = byteAt(buf, i);
+    if (b !== 0x20 && b !== 0x09 && b !== 0x0a && b !== 0x0d) break;
+    i++;
+  }
+  const head = String.fromCharCode(...buf.subarray(i, Math.min(end, i + 16)));
   return XMP_MARKERS.some((m) => head.startsWith(m));
 }
 
@@ -325,17 +362,8 @@ export function buildDecryptor(
     fileKey = fileKeyR56(pw, encrypt, resolve, R);
   }
 
-  const applyCipher = (cipher: Cipher, data: Uint8Array, num: number, gen: number): Uint8Array => {
-    switch (cipher) {
-      case 'identity': return data;
-      case 'rc4': return rc4(objectKeyV4(fileKey, num, gen, false), data);
-      case 'aes128': return aesCbcDecrypt(objectKeyV4(fileKey, num, gen, true), data);
-      case 'aes256': return aesCbcDecrypt(fileKey, data);
-    }
-  };
-
   const decryptObject = (obj: PdfObject, num: number, gen: number): PdfObject => {
-    if (isString(obj)) return { kind: 'string', bytes: applyCipher(stringCipher, obj.bytes, num, gen) };
+    if (isString(obj)) return { kind: 'string', bytes: decryptObjectBytes(stringCipher, fileKey, obj.bytes, num, gen) };
     if (isArray(obj)) { for (let i = 0; i < obj.length; i++) obj[i] = decryptObject(obj[i], num, gen); return obj; }
     if (isDict(obj)) {
       // A signature dict's /Contents is exempt (32000-1 7.6.2).
@@ -351,8 +379,8 @@ export function buildDecryptor(
       // the only versions the flag means anything in) is plaintext when it
       // reads as one.
       if (own === undefined && V >= 4 && !encryptMetadata && isMetadataStream(obj.dict)
-        && readsAsXmp(obj.raw)) cipher = 'identity';
-      return { kind: 'stream', dict: obj.dict, raw: applyCipher(cipher, obj.raw, num, gen) };
+        && readsAsXmp(obj)) cipher = 'identity';
+      return decryptStream(obj, cipher, fileKey, num, gen);
     }
     return obj;
   };

@@ -9,6 +9,7 @@ import { appendPsPages } from './pspdf.js';
 import { needsBarcodeRefresh, refreshBarcodeFields } from './paperbarcode.js';
 import type { Field, FieldAppearanceOptions } from './formfield.js';
 import { ObjectParser } from './object-parser.js';
+import { FileByteSource, type ByteInput } from './bytesource.js';
 import { inspectSource, sourceHeader, type SourcePreflightReport } from './preflight.js';
 import { hasLinearizationHeader, readXref, XrefEntry, PdfRevision, type XrefResult } from './xref.js';
 import { sweepObjects, ObjCandidate, SweepResult } from './recover.js';
@@ -327,11 +328,22 @@ interface OpenLayout { xref: XrefResult; budget: DecodeBudget }
 type AppendOperation = 'save' | 'sign' | 'timestamp' | 'add validation data';
 interface CheckedAppendBase extends AppendBase { stored: Document }
 
+const SEEKABLE_FILE_THRESHOLD = 64 * 1024 * 1024;
+/** Recovery and revision writers operate on a complete image. Keep the same
+ * whole-file ceiling as Node's readFileSync while accepting larger clean
+ * files through positional reads under the caller's LoadLimits. */
+function sourceImage(source: ByteInput): Uint8Array {
+  if (!(source instanceof FileByteSource)) return source;
+  if (source.length > 0x7fff_ffff)
+    throw new UnsupportedFeatureError('This operation requires a complete file image and the source exceeds 2 GiB - 1 byte');
+  return source.subarray();
+}
+
 /** True when the file ends with a startxref whose value is a plausible offset
  *  into it. Used only to classify *why* readXref failed — a pointer that is
  *  absent, malformed or out of range is a different fault from one that pointed
  *  somewhere real at an xref that would not parse. */
-function startxrefIsUsable(buf: Uint8Array): boolean {
+function startxrefIsUsable(buf: ByteInput): boolean {
   const tail = new TextDecoder('latin1').decode(buf.subarray(Math.max(0, buf.length - 2048)));
   const i = tail.lastIndexOf('startxref');
   if (i < 0) return false;
@@ -531,9 +543,9 @@ export class Document {
    *  drawn twice is embedded once -- and so that two faces of one collection,
    *  which share a path, do not collide. */
   private readonly fontsByPath = new Map<string, EmbeddedFont>();
-  /** The bytes this document was opened from (absent when authored in memory).
+  /** The source this document was opened from (absent when authored in memory).
    *  Required as the base for incremental-update (append) signing. */
-  private originalBytes?: Uint8Array;
+  private originalSource?: ByteInput;
   /** Captured before callers can change the live AcroForm. */
   private sourceBindsSignature = false;
   /** The input header or the effective version inherited from copied pages. */
@@ -548,7 +560,7 @@ export class Document {
    *  clear. Absent for a plaintext document, which is what keeps an
    *  unencrypted save byte-identical. */
   private preservedEncryptor?: Encryptor;
-  /** Set once the in-memory model diverges from `originalBytes` (any mutation
+  /** Set once the in-memory model diverges from `originalSource` (any mutation
    *  through a tracked entry point), forcing sign-on-save instead of append. */
   private modified = false;
   /** @internal `Form.EnforceRules` (jzn8). Lives on the Document because
@@ -869,7 +881,7 @@ export class Document {
     return Document.openBytesAsync(Uint8Array.from(buf), { ...opts, limits });
   }
 
-  private static openBytes(buf: Uint8Array, opts: OpenAsyncOptions, layout?: Partial<OpenLayout>): Document {
+  private static openBytes(buf: ByteInput, opts: OpenAsyncOptions, layout?: Partial<OpenLayout>): Document {
     const steps = Document.openSteps(buf, opts, layout);
     const next = steps.next();
     if (next.done) return next.value;
@@ -886,7 +898,7 @@ export class Document {
     } finally { steps.return(undefined as unknown as Document); }
   }
 
-  private static *openSteps(buf: Uint8Array, opts: OpenAsyncOptions, layout?: Partial<OpenLayout>): OpenSteps<Document> {
+  private static *openSteps(buf: ByteInput, opts: OpenAsyncOptions, layout?: Partial<OpenLayout>): OpenSteps<Document> {
     const limits = opts.limits ?? LoadLimits.defaults;
     // Before anything is read. The bound is on what a caller handed us, so it is
     // checked once against the whole input rather than per structure.
@@ -923,6 +935,7 @@ export class Document {
     // entry map and the trailer come from the sweep. This is the lossy case —
     // objects inside an /ObjStm carry no `N G obj` header and cannot be found.
     if (xrefFailure) {
+      buf = sourceImage(buf);
       const sweep = sweepObjects(buf, limits);
       // dxfk.1's first message, preserved: "nothing in the file" and "objects
       // but no catalog" mean very different things to a caller.
@@ -1016,6 +1029,7 @@ export class Document {
     // inside an /ObjStm has no `N G obj` header, so there is nothing to find.
     // Sweeping anyway would be pure cost on a file whose xref read cleanly.
     if (report && report.reason !== 'objstm-undecodable') {
+      buf = sourceImage(buf);
       const sweep = sweepObjects(buf, limits);
       // Merge, never replace: entries the xref already had — including every
       // `compressed` one, which a sweep can never find — are kept, and swept
@@ -1117,7 +1131,7 @@ export class Document {
    *  `alternates` supplies fallback offsets for an object whose entry does not
    *  parse; it is only ever set on the recovery path. */
   private static *build(
-    buf: Uint8Array,
+    buf: ByteInput,
     entries: Map<number, XrefEntry>,
     trailer: PdfDict,
     opts: OpenAsyncOptions,
@@ -1335,14 +1349,29 @@ export class Document {
     };
   }
 
-  /** Open a PDF from a file path (synchronous), delegating to Open. */
+  /** Open a PDF synchronously. A regular file of 64 MiB or more is read in
+   * bounded windows, keeping its descriptor until Close. Recovery that needs
+   * a whole-file sweep takes an in-memory snapshot when the file fits. */
   static OpenFile(fileName: string, opts: OpenOptions = {}): Document {
-    // From the SIZE, before reading: reading first is the exhaustion the bound
-    // exists to prevent, and past 2 GiB readFileSync throws its own error, which
-    // a caller could not tell from any other I/O failure. Open re-checks the
-    // buffer, which costs nothing and covers a file that grew in between.
-    (opts.limits ?? LoadLimits.defaults).enforce('maxFileBytes', statSync(fileName).size, fileName);
-    return Document.Open(new Uint8Array(readFileSync(fileName)), opts);
+    const stat = statSync(fileName);
+    (opts.limits ?? LoadLimits.defaults).enforce('maxFileBytes', stat.size, fileName);
+    if (!stat.isFile() || stat.size < SEEKABLE_FILE_THRESHOLD)
+      return Document.Open(new Uint8Array(readFileSync(fileName)), opts);
+    const source = FileByteSource.open(fileName);
+    let doc: Document | undefined;
+    try {
+      doc = Document.openBytes(source, opts);
+      return doc;
+    } finally {
+      // Failed opens and whole-file recoveries have no further file reads.
+      if (doc?.originalSource !== source) source.close();
+    }
+  }
+
+  /** Release the input file. Repeated calls are safe. Further reads of
+   * unloaded file ranges fail. Small files and byte-backed documents own no descriptor. */
+  Close(): void {
+    if (this.originalSource instanceof FileByteSource) this.originalSource.close();
   }
 
   /** Resolve a value: if it's a ref, fetch the object; otherwise return as-is. */
@@ -1450,7 +1479,7 @@ export class Document {
     this.markModified();
   }
 
-  /** @internal Record that the in-memory model has diverged from `originalBytes`,
+  /** @internal Record that the in-memory model has diverged from `originalSource`,
    *  so the next signature must be a full rewrite, and invalidate any cached
    *  signed output. Called from every tracked mutation entry point — including
    *  the in-place handle setters in `page.ts`/`annotation.ts`/`form.ts`, which
@@ -2147,7 +2176,7 @@ export class Document {
     // From PDF 1.4 onward an incremental catalog can raise the version while
     // keeping the original header and signed bytes in the base revision.
     if (isName(this.resolve(catalog.get('Version')))
-      || (this.originalBytes && laterPdfVersion(incoming, '1.4') === incoming)) {
+      || (this.originalSource && laterPdfVersion(incoming, '1.4') === incoming)) {
       catalog.set('Version', name(incoming));
     }
   }
@@ -2177,7 +2206,7 @@ export class Document {
    *  /Linearized parameter dictionary, within the first 1024 bytes). False for
    *  in-memory/authored documents and for re-saved (non-linearized) output. */
   get IsLinearized(): boolean {
-    return this.originalBytes !== undefined && hasLinearizationHeader(this.originalBytes);
+    return this.originalSource !== undefined && hasLinearizationHeader(this.originalSource);
   }
 
   /** The document default language (/Lang on the catalog), or undefined. */
@@ -2933,7 +2962,7 @@ export class Document {
     if (this.historyRemoval)
       throw new UnsupportedFeatureError(
         `cannot save incrementally after ${this.historyRemoval}: earlier revisions retain removed content. Save() writes a fresh file.`);
-    if (!this.originalBytes)
+    if (!this.originalSource)
       throw new UnsupportedFeatureError(
         'cannot save incrementally: this document was authored in memory, '
         + 'so there is no base byte image to append to');
@@ -2944,7 +2973,7 @@ export class Document {
     for (const k of ['encrypt', 'compressed', 'linearized', 'streamFilter', 'balancePageTree'] as const)
       if (options[k] || (k === 'encrypt' && options.encrypt === false && this.preservedEncryptor))
         throw new UnsupportedFeatureError(`cannot save incrementally with \`${k}\`. Use { incremental: false } for a full rewrite, which can invalidate existing signatures.`);
-    return this.originalBytes;
+    return sourceImage(this.originalSource);
   }
 
   /** Reopen the pristine baseline before anything can change the live graph. */
@@ -3837,7 +3866,7 @@ export class Document {
     this.sourceVersion = sealed.sourceVersion;
     this.permissions = sealed.permissions;
     this.revisions = sealed.revisions;
-    this.originalBytes = signed;
+    this.originalSource = signed;
     this.storeSignedBytes(signed);
     this.migratedToPdf20 = false;
     this.modified = false;
@@ -3856,7 +3885,7 @@ export class Document {
   async AddValidationData(opts: ValidationDataOptions = {}): Promise<void> {
     this.assertNotRecovered('add validation data to');
     this.requireSavedPdf20Migration('AddValidationData');
-    const stored = this.pendingSignedBytes ?? this.originalBytes;
+    const stored = this.storedByteImage();
     if (!stored)
       throw new UnsupportedFeatureError('AddValidationData requires a signed document');
     const version = this.#writeVersion;
@@ -3990,7 +4019,7 @@ export class Document {
    *  anchors or revocation material to evaluate the signer's certificate, and
    *  enable `shadowAnalysis` to compare signed and current page appearances. */
   async VerifySignatures(opts: VerifyOptions = {}): Promise<SignatureReport[]> {
-    const stored = this.pendingSignedBytes ?? this.originalBytes;
+    const stored = this.storedByteImage();
     if (!stored) return [];
     const bytes = this.snapshotForAuthentication(stored);
     // Re-parse the stored bytes for the /ByteRange and /Contents as written.
@@ -4190,7 +4219,7 @@ export class Document {
    *  each token's message-imprint binding to the `/ByteRange` and the TSA's CMS
    *  signature, returning one {@link DocumentTimestampReport} per field. */
   async VerifyDocumentTimestamps(): Promise<DocumentTimestampReport[]> {
-    const stored = this.pendingSignedBytes ?? this.originalBytes;
+    const stored = this.storedByteImage();
     if (!stored) return [];
     const bytes = this.snapshotForAuthentication(stored);
     const src = await this.reopenForOperation(bytes);
@@ -4257,13 +4286,17 @@ export class Document {
   }
 
   private signBaseAvailable(): boolean {
-    return this.pendingSignedBytes !== undefined || this.originalBytes !== undefined;
+    return this.pendingSignedBytes !== undefined || this.originalSource !== undefined;
+  }
+
+  private storedByteImage(): Uint8Array | undefined {
+    return this.pendingSignedBytes ?? (this.originalSource && sourceImage(this.originalSource));
   }
 
   /** The byte image an incremental update appends to (a prior signature's output,
    *  else the opened bytes). */
   private signBase(): Uint8Array {
-    const base = this.pendingSignedBytes ?? this.originalBytes;
+    const base = this.storedByteImage();
     if (!base) throw new UnsupportedFeatureError('cannot append: no base byte image');
     return base;
   }
@@ -4516,8 +4549,8 @@ export class Document {
     return this.Signatures.some((s) => s.isSigned);
   }
 
-  private rememberSaveSource(bytes: Uint8Array): void {
-    this.originalBytes = bytes;
+  private rememberSaveSource(bytes: ByteInput): void {
+    this.originalSource = bytes;
     const acro = this.resolve(this.catalog().get('AcroForm'));
     if (!isDict(acro)) return;
     const flags = this.resolve(acro.get('SigFlags'));
@@ -4577,7 +4610,7 @@ export class Document {
     const rawRsa = subFilter === 'adbe.x509.rsa_sha1';
     const cmsLength = contents && !rawRsa ? derTotalLength(contents) : undefined;
     const coversWholeFile = byteRange !== undefined && byteRange[0] === 0 &&
-      this.originalBytes !== undefined && byteRange[2] + byteRange[3] === this.originalBytes.length;
+      this.originalSource !== undefined && byteRange[2] + byteRange[3] === this.originalSource.length;
     return {
       name: fieldName, subFilter, isSigned: contents !== undefined, valueDict: value,
       byteRange, contents, cmsLength, coversWholeFile, isDocTimeStamp, ...seed,

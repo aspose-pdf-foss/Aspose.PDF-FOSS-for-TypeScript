@@ -14,6 +14,7 @@ import {
 import { serializeLinearizedSteps } from './linearize.js';
 import { applyStreamFilterSteps, StreamFilterName } from './streamfilter.js';
 import { registerStreamCopy } from './decodebudget.js';
+import { copyForSerialization, streamRawLength } from './bytesource.js';
 import { balancePageTreeSteps } from './balancedpagetree.js';
 
 export const DEFAULT_PDF_VERSION = '1.7';
@@ -84,7 +85,7 @@ function remap(o: PdfObject, map: Map<number, number>): PdfObject {
   if (isStream(o)) {
     const d: PdfDict = new Map();
     for (const [k, v] of o.dict) d.set(k, remap(v, map));
-    const copy: PdfStream = { kind: 'stream', dict: d, raw: o.raw };
+    const copy = copyForSerialization(o, d);
     registerStreamCopy(copy, o);
     return copy;
   }
@@ -434,7 +435,7 @@ export function* serializeClassicSteps(
     push(enc(`${newNum} 0 obj\n`));
     const object = objs[i];
     // Refuse the raw payload before serializing it into a new buffer.
-    if (isStream(object)) checkBytes?.(length + object.raw.length);
+    if (isStream(object)) checkBytes?.(length + streamRawLength(object));
     push(serializeObject(object));
     push(enc('\nendobj\n'));
 

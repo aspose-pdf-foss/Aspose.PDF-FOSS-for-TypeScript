@@ -1,0 +1,23 @@
+# Peak memory when opening a PDF
+
+On Windows x64 with Node 24.16.0, four fresh processes opened PDFs containing
+one page, a title and an unread stream. Each process loaded the compiled
+library, opened its input, checked the title and page count, and recorded
+`process.resourceUsage().maxRSS`. The byte case includes reading the input
+buffer from disk. The fixture builder ran in a separate process.
+
+| Unread stream | API | Peak before open (KiB) | Peak after inspection (KiB) |
+| --- | --- | ---: | ---: |
+| 64 MiB | OpenFile | 108,848 | 109,220 |
+| 64 MiB | Open(bytes) | 108,100 | 176,240 |
+| 192 MiB | OpenFile | 107,700 | 108,080 |
+| 192 MiB | Open(bytes) | 108,576 | 308,704 |
+
+These are process high-water marks for metadata inspection. Reading the
+opaque stream or requesting a complete source or output image allocates more
+memory. Reproduce from the repository root with `npm run build` followed by
+`node --import tsx scripts/bench-seekable.ts`.
+
+A separate Windows x64 check opened a sparse PDF with its classic xref at
+byte 2,147,484,127. With the file and object size limits explicitly lifted,
+the file reader returned its page and title without recovery.

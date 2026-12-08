@@ -6,6 +6,7 @@ import {
 import { link, lstat, open, readlink, realpath, rename, unlink } from 'node:fs/promises';
 import { dirname, isAbsolute, join, parse, sep } from 'node:path';
 import { rethrowLimit } from './errors.js';
+import { FileByteSource } from './bytesource.js';
 
 // Path operations below use strings. Fail before staging if a filesystem
 // name cannot be represented, rather than replacing a different filename.
@@ -76,6 +77,7 @@ export function writeFileAtomically(path: string, bytes: Uint8Array): void {
     } finally {
       closeSync(fd);
     }
+    if (stat) FileByteSource.prepareReplacement(target);
     renameSync(stage, target);
     published = true;
   } finally {
@@ -127,6 +129,7 @@ export async function writeFileAtomicallyAsync(
     } finally {
       await fd.close();
     }
+    if (overwrite && stat) FileByteSource.prepareReplacement(target);
     beforePublish?.();
     if (overwrite) {
       await rename(stage, target);

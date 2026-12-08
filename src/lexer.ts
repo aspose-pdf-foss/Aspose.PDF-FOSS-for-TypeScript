@@ -1,3 +1,5 @@
+import { byteAt, type ByteInput } from './bytesource.js';
+
 export type Token = (
   | { t: 'num'; v: number; pos: number }
   | { t: 'name'; v: string; pos: number }
@@ -17,7 +19,7 @@ export const isPdfWhitespace = (b: number) => WS.has(b);
 const isDelim = (b: number) => DELIM.has(b);
 const isReg = (b: number) => !isPdfWhitespace(b) && !isDelim(b);
 
-export class Lexer {
+export class Lexer<B extends ByteInput = Uint8Array> {
   pos = 0;
   /** A cap on one string, name or regular token's bytes (`ibzo.2`). Past it the
    *  token STOPS being read and comes back flagged with `over`.
@@ -33,7 +35,7 @@ export class Lexer {
    *  exhausted the heap before any span check afterwards could run. */
   maxTokenBytes = Infinity;
   private overflow = 0;
-  constructor(readonly buf: Uint8Array, start = 0) { this.pos = start; }
+  constructor(readonly buf: B, start = 0) { this.pos = start; }
 
   next(): Token {
     this.overflow = 0;
@@ -44,10 +46,10 @@ export class Lexer {
 
   private skipWsAndComments() {
     while (this.pos < this.buf.length) {
-      const b = this.buf[this.pos];
+      const b = byteAt(this.buf, this.pos);
       if (isPdfWhitespace(b)) { this.pos++; continue; }
       if (b === 37) { // % comment to EOL
-        while (this.pos < this.buf.length && this.buf[this.pos] !== 10 && this.buf[this.pos] !== 13) this.pos++;
+        while (this.pos < this.buf.length && byteAt(this.buf, this.pos) !== 10 && byteAt(this.buf, this.pos) !== 13) this.pos++;
         continue;
       }
       break;
@@ -58,15 +60,15 @@ export class Lexer {
     this.skipWsAndComments();
     const pos = this.pos;
     if (this.pos >= this.buf.length) return { t: 'eof', pos };
-    const b = this.buf[this.pos];
+    const b = byteAt(this.buf, this.pos);
 
     if (b === 91) { this.pos++; return { t: 'delim', v: '[', pos }; }
     if (b === 93) { this.pos++; return { t: 'delim', v: ']', pos }; }
     if (b === 60) {
-      if (this.buf[this.pos + 1] === 60) { this.pos += 2; return { t: 'delim', v: '<<', pos }; }
+      if (byteAt(this.buf, this.pos + 1) === 60) { this.pos += 2; return { t: 'delim', v: '<<', pos }; }
       return { t: 'str', v: this.readHexString(), pos };
     }
-    if (b === 62 && this.buf[this.pos + 1] === 62) { this.pos += 2; return { t: 'delim', v: '>>', pos }; }
+    if (b === 62 && byteAt(this.buf, this.pos + 1) === 62) { this.pos += 2; return { t: 'delim', v: '>>', pos }; }
     if (b === 40) return { t: 'str', v: this.readLiteralString(), pos };
     if (b === 47) return { t: 'name', v: this.readName(), pos };
     if (b === 43 || b === 45 || b === 46 || (b >= 48 && b <= 57)) {
@@ -98,7 +100,7 @@ export class Lexer {
 
   private readRegular(): string {
     const start = this.pos;
-    while (this.pos < this.buf.length && isReg(this.buf[this.pos])) {
+    while (this.pos < this.buf.length && isReg(byteAt(this.buf, this.pos))) {
       if (this.pos - start >= this.maxTokenBytes) { this.overflow = this.pos - start + 1; break; }
       this.pos++;
     }
@@ -108,9 +110,9 @@ export class Lexer {
   private readName(): string {
     this.pos++; // skip '/'
     const out: number[] = [];
-    while (this.pos < this.buf.length && isReg(this.buf[this.pos])) {
+    while (this.pos < this.buf.length && isReg(byteAt(this.buf, this.pos))) {
       if (out.length >= this.maxTokenBytes) { this.overflow = out.length + 1; break; }
-      let b = this.buf[this.pos++];
+      let b = byteAt(this.buf, this.pos++);
       if (b === 35 && this.pos + 1 < this.buf.length) { // # hex escape
         b = parseInt(new TextDecoder('latin1').decode(this.buf.subarray(this.pos, this.pos + 2)), 16);
         this.pos += 2;
@@ -130,9 +132,9 @@ export class Lexer {
     let depth = 1;
     while (this.pos < this.buf.length) {
       if (out.length >= this.maxTokenBytes) { this.overflow = out.length + 1; break; }
-      let b = this.buf[this.pos++];
+      let b = byteAt(this.buf, this.pos++);
       if (b === 92) { // backslash escape
-        const e = this.buf[this.pos++];
+        const e = byteAt(this.buf, this.pos++);
         switch (e) {
           case 110: out.push(10); break; // n
           case 114: out.push(13); break; // r
@@ -142,13 +144,13 @@ export class Lexer {
           case 40: out.push(40); break;
           case 41: out.push(41); break;
           case 92: out.push(92); break;
-          case 13: if (this.buf[this.pos] === 10) this.pos++; break; // line continuation
+          case 13: if (byteAt(this.buf, this.pos) === 10) this.pos++; break; // line continuation
           case 10: break;
           default:
             if (e >= 48 && e <= 55) { // up to 3 octal digits
               let oct = e - 48;
-              for (let i = 0; i < 2 && this.buf[this.pos] >= 48 && this.buf[this.pos] <= 55; i++)
-                oct = oct * 8 + (this.buf[this.pos++] - 48);
+              for (let i = 0; i < 2 && byteAt(this.buf, this.pos) >= 48 && byteAt(this.buf, this.pos) <= 55; i++)
+                oct = oct * 8 + (byteAt(this.buf, this.pos++) - 48);
               out.push(oct & 0xff);
             } else out.push(e);
         }
@@ -164,9 +166,9 @@ export class Lexer {
   private readHexString(): Uint8Array {
     this.pos++; // skip '<'
     const digits: number[] = [];
-    while (this.pos < this.buf.length && this.buf[this.pos] !== 62) {
+    while (this.pos < this.buf.length && byteAt(this.buf, this.pos) !== 62) {
       if (digits.length >= 2 * this.maxTokenBytes) { this.overflow = (digits.length >> 1) + 1; break; }
-      const b = this.buf[this.pos++];
+      const b = byteAt(this.buf, this.pos++);
       if (isPdfWhitespace(b)) continue;
       digits.push(b);
     }

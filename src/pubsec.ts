@@ -8,7 +8,8 @@
 import { X509Certificate, KeyObject } from 'node:crypto';
 import { PdfDict, PdfObject, name, isDict, isName, isString, isArray, isStream } from './types.js';
 import {
-  sha1, sha256, objectKeyV4, rc4, aesCbcEncrypt, aesCbcDecrypt, randomBytes, Decryptor, Cipher, CryptKeys, isSignatureDict,
+  sha1, sha256, objectKeyV4, rc4, aesCbcEncrypt, randomBytes, Decryptor, Cipher, CryptKeys, isSignatureDict,
+  decryptObjectBytes, decryptStream,
 } from './crypto.js';
 import {
   Encryptor, makeEncryptor, permissionsToP, permissionsFromP,
@@ -196,14 +197,11 @@ function decryptorFromPayload(
   const P = ((payload[20] << 24) | (payload[21] << 16) | (payload[22] << 8) | payload[23]) | 0;
   const fileKey = deriveFileKey(seed, blobs, hash, length / 8, encryptMetadata);
 
-  const applyCipher = (data: Uint8Array, num: number, gen: number): Uint8Array => {
-    if (isV5) return aesCbcDecrypt(fileKey, data);
-    const key = objectKeyV4(fileKey, num, gen, isAes);
-    return isAes ? aesCbcDecrypt(key, data) : rc4(key, data);
-  };
+  // PubSec applies one cipher to strings and streams alike.
+  const cipher: Cipher = isV5 ? 'aes256' : isAes ? 'aes128' : 'rc4';
 
   const decryptObject = (obj: PdfObject, num: number, gen: number): PdfObject => {
-    if (isString(obj)) return { kind: 'string', bytes: applyCipher(obj.bytes, num, gen) };
+    if (isString(obj)) return { kind: 'string', bytes: decryptObjectBytes(cipher, fileKey, obj.bytes, num, gen) };
     if (isArray(obj)) { for (let i = 0; i < obj.length; i++) obj[i] = decryptObject(obj[i], num, gen); return obj; }
     if (isDict(obj)) {
       // A signature dict's /Contents is exempt (32000-1 7.6.2).
@@ -213,7 +211,7 @@ function decryptorFromPayload(
     }
     if (isStream(obj)) {
       for (const [k, v] of obj.dict) obj.dict.set(k, decryptObject(v, num, gen));
-      return { kind: 'stream', dict: obj.dict, raw: applyCipher(obj.raw, num, gen) };
+      return decryptStream(obj, cipher, fileKey, num, gen);
     }
     return obj;
   };
@@ -221,7 +219,6 @@ function decryptorFromPayload(
   // PubSec applies ONE cipher to strings and streams alike, so both slots
   // carry the same value — unlike the standard handler, which selects /StmF
   // and /StrF independently.
-  const cipher: Cipher = isV5 ? 'aes256' : isAes ? 'aes128' : 'rc4';
   return {
     decryptObject,
     permissions: permissionsFromP(P),

@@ -21,6 +21,12 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ### Added
 
+- **Seekable input for large PDFs.** `Document.OpenFile` reads regular files
+  of 64 MiB or more in bounded windows. Call `doc.Close()` to release the file
+  after reading or saving. With a 192 MiB unread stream on Windows x64, opening
+  the file and inspecting metadata peaked at 106 MiB RSS, compared with
+  301 MiB when opening the same PDF from bytes. (qgqh.4)
+
 - **Placement-specific redaction for tagged Forms.** A repeated Form can now
   retain its accessible text on one draw while another draw is partially
   redacted. The edited draw gets its own structure-parent key. Marked-content

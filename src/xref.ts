@@ -1,3 +1,4 @@
+import { byteAt, type ByteInput } from './bytesource.js';
 import { isPdfWhitespace, Lexer } from './lexer.js';
 import { ObjectParser } from './object-parser.js';
 import { inflateStream } from './flate.js';
@@ -52,7 +53,7 @@ export function revisionFooterEnd(revision: PdfRevision): number | undefined {
 }
 
 /** Linearization parameters occupy the first indirect object in the header window. */
-export function hasLinearizationHeader(buf: Uint8Array): boolean {
+export function hasLinearizationHeader(buf: ByteInput): boolean {
   const head = new TextDecoder('latin1').decode(buf.subarray(0, 1024));
   const m = /\bobj\b([\s\S]*?)\bendobj\b/.exec(head);
   return m !== null && /\/Linearized\b/.test(m[1]);
@@ -78,7 +79,7 @@ export interface XrefResult {
  *  **Invariant:** every section read, `/XRefStm` included, counts against
  *  `maxXrefSections` BEFORE it is parsed. */
 export function readXref(
-  buf: Uint8Array, limits = LoadLimits.defaults, decodeBudget = new DecodeBudget(limits),
+  buf: ByteInput, limits = LoadLimits.defaults, decodeBudget = new DecodeBudget(limits),
   inspect = false,
 ): XrefResult {
   const start = findStartXref(buf);
@@ -126,7 +127,7 @@ export function readXref(
   return { entries, trailer, revisions: revisions.reverse() };
 }
 
-function confirmFooter(buf: Uint8Array, from: number, xrefOffset: number): number | undefined {
+function confirmFooter(buf: ByteInput, from: number, xrefOffset: number): number | undefined {
   const lexer = new Lexer(buf, from);
   lexer.maxTokenBytes = 32;
   let keyword = lexer.next();
@@ -135,10 +136,10 @@ function confirmFooter(buf: Uint8Array, from: number, xrefOffset: number): numbe
   const offset = lexer.next();
   if (offset.t !== 'num' || offset.over !== undefined || offset.v !== xrefOffset) return undefined;
   let pos = lexer.pos;
-  while (isPdfWhitespace(buf[pos])) pos++;
+  while (isPdfWhitespace(byteAt(buf, pos))) pos++;
   const end = pos + 5;
-  if (buf[pos] === 37 && buf[pos + 1] === 37 && buf[pos + 2] === 69 &&
-      buf[pos + 3] === 79 && buf[pos + 4] === 70 && (end === buf.length || isPdfWhitespace(buf[end])))
+  if (byteAt(buf, pos) === 37 && byteAt(buf, pos + 1) === 37 && byteAt(buf, pos + 2) === 69 &&
+      byteAt(buf, pos + 3) === 79 && byteAt(buf, pos + 4) === 70 && (end === buf.length || isPdfWhitespace(byteAt(buf, end))))
     return end;
   return undefined;
 }
@@ -152,21 +153,21 @@ function confirmFooter(buf: Uint8Array, from: number, xrefOffset: number): numbe
  *  offset would find that and report a truncated revision. Falls back to the
  *  whole buffer when no marker follows — a file whose last revision lost its
  *  `%%EOF` still has a length. */
-function revisionEnd(buf: Uint8Array, from: number): number {
+function revisionEnd(buf: ByteInput, from: number): number {
   const marker = [0x25, 0x25, 0x45, 0x4f, 0x46]; // %%EOF
   for (let i = Math.max(0, from); i + marker.length <= buf.length; i++) {
     let hit = true;
-    for (let j = 0; j < marker.length; j++) if (buf[i + j] !== marker[j]) { hit = false; break; }
+    for (let j = 0; j < marker.length; j++) if (byteAt(buf, i + j) !== marker[j]) { hit = false; break; }
     if (!hit) continue;
     let end = i + marker.length;
-    if (buf[end] === 0x0d) end++;
-    if (buf[end] === 0x0a) end++;
+    if (byteAt(buf, end) === 0x0d) end++;
+    if (byteAt(buf, end) === 0x0a) end++;
     return end;
   }
   return buf.length;
 }
 
-function findStartXref(buf: Uint8Array): number {
+function findStartXref(buf: ByteInput): number {
   const tail = new TextDecoder('latin1').decode(buf.subarray(Math.max(0, buf.length - 2048)));
   const idx = tail.lastIndexOf('startxref');
   if (idx < 0) throw new PdfParseError('startxref not found');
@@ -183,28 +184,28 @@ interface Section {
   end: number;
 }
 
-function readXrefSection(buf: Uint8Array, pos: number, budget: RowBudget): Section {
+function readXrefSection(buf: ByteInput, pos: number, budget: RowBudget): Section {
   // Classic table begins with keyword `xref`. Otherwise it's an xref stream (Task 8).
   const lx = new Lexer(buf, pos);
-  if (budget.inspect) {
+  if (budget.inspect || !(buf instanceof Uint8Array)) {
     if (!unsigned(pos) || pos >= buf.length) throw new PdfParseError('xref offset outside input');
     lx.maxTokenBytes = budget.limits.maxObjectBytes ?? Infinity;
   }
   const save = lx.pos;
   const first = xrefToken(lx, budget);
   if (budget.inspect && first.pos !== pos) throw new PdfParseError('xref offset misses section header', pos);
-  if (first.t === 'kw' && first.v === 'xref') return readClassicTable(buf, lx, budget);
+  if (first.t === 'kw' && first.v === 'xref') return readClassicTable(lx, budget);
   // Not a classic table -> delegate to xref-stream reader (added in Task 8).
   return readXrefStream(buf, save, budget);
 }
 
-function xrefToken(lx: Lexer, budget: RowBudget) {
+function xrefToken(lx: Lexer<ByteInput>, budget: RowBudget) {
   const token = lx.next();
   if (token.over !== undefined) budget.limits.enforce('maxObjectBytes', token.over, 'xref token');
   return token;
 }
 
-function readClassicTable(buf: Uint8Array, lx: Lexer, budget: RowBudget): Section {
+function readClassicTable(lx: Lexer<ByteInput>, budget: RowBudget): Section {
   const entries = new Map<number, XrefEntry>();
   for (;;) {
     const t = xrefToken(lx, budget);
@@ -234,7 +235,7 @@ function readClassicTable(buf: Uint8Array, lx: Lexer, budget: RowBudget): Sectio
 }
 
 export function readXrefStream(
-  buf: Uint8Array, pos: number,
+  buf: ByteInput, pos: number,
   budget: RowBudget = { limits: LoadLimits.defaults, rows: 0, decodeBudget: new DecodeBudget(LoadLimits.defaults) },
 ): Section {
   // The lexer is held so its position can be read back: it lands past the

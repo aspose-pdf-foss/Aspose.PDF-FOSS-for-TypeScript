@@ -52,7 +52,7 @@ export function decodeImageStream(doc: Document, stream: PdfStream): Uint8Array 
   doc.loadLimits.enforce('maxImagePixels',
     numOf(doc, dict, 'Width', 0) * numOf(doc, dict, 'Height', 0), 'image');
   const { names, parms } = filterList(stream, value => doc.resolve(value));
-  const { bytes, terminal } = applyDecodeFilters(stream.raw, names, parms, { budget: budgetFor(stream), stream });
+  const { bytes, terminal } = applyDecodeFilters(stream, names, parms, { budget: budgetFor(stream), stream });
   if (!terminal) return bytes;
   if (terminal.name === 'DCTDecode' || terminal.name === 'DCT') return bytes;
   if (terminal.name === 'CCITTFaxDecode' || terminal.name === 'CCF') {

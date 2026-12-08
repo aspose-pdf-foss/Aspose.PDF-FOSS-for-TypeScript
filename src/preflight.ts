@@ -1,6 +1,7 @@
 import { captureResourceLimit, PdfParseError, rethrowLimit, UnsupportedFeatureError } from './errors.js';
 import { DecodeBudget, registerStream } from './decodebudget.js';
 import { Lexer, isPdfWhitespace } from './lexer.js';
+import type { ByteInput } from './bytesource.js';
 import { ObjectParser } from './object-parser.js';
 import { sourceObjectStream } from './objstm.js';
 import { isDict, isName, isRef, isStream, type PdfObject, type PdfRef } from './types.js';
@@ -16,7 +17,7 @@ export type SourcePreflightFinding = Location & { message: string } & (
 export interface SourcePreflightReport { findings: SourcePreflightFinding[] }
 
 /** Open accepts a version marker anywhere in the leading 1024 bytes. */
-export function sourceHeader(bytes: Uint8Array): RegExpExecArray | null {
+export function sourceHeader(bytes: ByteInput): RegExpExecArray | null {
   return /%PDF-(\d+\.\d+)/.exec(new TextDecoder('latin1').decode(bytes.subarray(0, 1024)));
 }
 

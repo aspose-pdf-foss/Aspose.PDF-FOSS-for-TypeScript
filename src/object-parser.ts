@@ -1,4 +1,5 @@
 import { isPdfWhitespace, Lexer, Token } from './lexer.js';
+import { byteAt, streamRange, type ByteInput } from './bytesource.js';
 import { PdfParseError } from './errors.js';
 import { PdfObject, PdfDict, ref } from './types.js';
 import { LoadLimits } from './loadlimits.js';
@@ -48,7 +49,7 @@ export class ObjectParser {
    *   into OPM SF 50's /Info, and that is the shape this exists for.
    */
   constructor(
-    private readonly lx: Lexer,
+    private readonly lx: Lexer<ByteInput>,
     private readonly resolveLength?: LengthResolver,
     private readonly limits: LoadLimits = LoadLimits.defaults,
     private readonly lenient = false,
@@ -76,6 +77,8 @@ export class ObjectParser {
   /** Parse an indirect object: `n g obj <value> endobj`. Returns the value. */
   parseIndirectObject(): { num: number; gen: number; value: PdfObject } {
     const start = this.lx.pos;
+    if (!Number.isSafeInteger(start) || start < 0 || start >= this.lx.buf.length)
+      throw new PdfParseError('object offset outside input', start);
     const a = this.expectNum();
     const b = this.expectNum();
     const kw = this.take();
@@ -210,63 +213,66 @@ export class ObjectParser {
     // After the `stream` keyword: skip a single CRLF or LF.
     const buf = this.lx.buf;
     let p = this.lx.pos;
-    if (buf[p] === 13) p++;
-    if (buf[p] === 10) p++;
+    if (byteAt(buf, p) === 13) p++;
+    if (byteAt(buf, p) === 10) p++;
     const start = p;
-    let end: number;
     const lenObj = dict.get('Length');
     const len = typeof lenObj === 'number' ? lenObj : this.resolveLength?.(lenObj!);
     if (this.sourceBoundaries) {
-      if (p === this.lx.pos || (buf[this.lx.pos] === 13 && buf[this.lx.pos + 1] !== 10))
+      if (p === this.lx.pos || (byteAt(buf, this.lx.pos) === 13 && byteAt(buf, this.lx.pos + 1) !== 10))
         throw new PdfParseError('stream keyword requires LF or CRLF', this.lx.pos);
       if (len === undefined || !Number.isSafeInteger(len) || len < 0 || len > buf.length - start)
         throw new PdfParseError('invalid stream /Length', start);
       this.limits.enforce('maxObjectBytes', len, `stream at byte ${start}`);
-      end = start + len;
+      const end = start + len;
       let marker = end;
-      if (buf[marker] === 13) marker++;
-      if (buf[marker] === 10) marker++;
+      if (byteAt(buf, marker) === 13) marker++;
+      if (byteAt(buf, marker) === 10) marker++;
       const after = marker + 'endstream'.length;
-      if (!this.matches(buf, marker, 'endstream') || (!isPdfWhitespace(buf[after]) && buf[after] !== 37))
+      if (!this.matches(buf, marker, 'endstream') || (!isPdfWhitespace(byteAt(buf, after)) && byteAt(buf, after) !== 37))
         throw new PdfParseError('stream /Length does not end at endstream', end);
       this.lx.pos = after;
-      return { kind: 'stream', dict, raw: buf.subarray(start, end) };
+      return streamRange(dict, buf, start, end);
     }
-    if (typeof len === 'number' && len >= 0 && this.looksLikeEndstream(buf, start + len)) {
-      end = start + len;
-    } else {
-      end = this.scanEndstream(buf, start);
-    }
-    this.limits.enforce('maxObjectBytes', end - start, `stream at byte ${start}`);
-    const raw = buf.subarray(start, end);
-    // advance lexer past endstream
-    this.lx.pos = this.skipToAfterEndstream(buf, end);
-    return { kind: 'stream', dict, raw };
-  }
-
-  private looksLikeEndstream(buf: Uint8Array, at: number): boolean {
-    let p = at;
-    while (p < buf.length && (buf[p] === 13 || buf[p] === 10 || buf[p] === 32)) p++;
-    return this.matches(buf, p, 'endstream');
-  }
-  private scanEndstream(buf: Uint8Array, start: number): number {
-    for (let p = start; p < buf.length - 8; p++) {
-      if (this.matches(buf, p, 'endstream')) {
-        let e = p;
-        if (buf[e - 1] === 10) e--;
-        if (buf[e - 1] === 13) e--;
-        return e;
+    if (len !== undefined && Number.isSafeInteger(len) && len >= 0 && len <= buf.length - start) {
+      const end = start + len;
+      const marker = this.endstreamAfter(buf, end);
+      if (marker !== undefined) {
+        this.limits.enforce('maxObjectBytes', len, `stream at byte ${start}`);
+        this.lx.pos = marker + 'endstream'.length;
+        return streamRange(dict, buf, start, end);
       }
     }
+    const marker = this.scanEndstream(buf, start);
+    let end = marker;
+    if (end > start && byteAt(buf, end - 1) === 10) end--;
+    if (end > start && byteAt(buf, end - 1) === 13) end--;
+    this.limits.enforce('maxObjectBytes', end - start, `stream at byte ${start}`);
+    this.lx.pos = marker + 'endstream'.length;
+    return streamRange(dict, buf, start, end);
+  }
+
+  private endstreamAfter(buf: ByteInput, at: number): number | undefined {
+    let p = at;
+    const stop = Math.min(buf.length, at + (this.limits.maxObjectBytes ?? Infinity) + 2);
+    while (p < stop) {
+      const b = byteAt(buf, p);
+      if (b !== 13 && b !== 10 && b !== 32) break;
+      p++;
+    }
+    return this.matches(buf, p, 'endstream') ? p : undefined;
+  }
+  private scanEndstream(buf: ByteInput, start: number): number {
+    // A CRLF before the marker is excluded from the payload length.
+    const last = Math.min(buf.length - 9, start + (this.limits.maxObjectBytes ?? Infinity) + 2);
+    for (let p = start; p <= last; p++) {
+      if (this.matches(buf, p, 'endstream')) return p;
+    }
+    this.limits.enforce('maxObjectBytes', buf.length - start, `stream at byte ${start}`);
     throw new PdfParseError('endstream not found', start);
   }
-  private skipToAfterEndstream(buf: Uint8Array, end: number): number {
-    let p = end;
-    while (p < buf.length && !this.matches(buf, p, 'endstream')) p++;
-    return p + 'endstream'.length;
-  }
-  private matches(buf: Uint8Array, p: number, s: string): boolean {
-    for (let i = 0; i < s.length; i++) if (buf[p + i] !== s.charCodeAt(i)) return false;
+  private matches(buf: ByteInput, p: number, s: string): boolean {
+    for (let i = 0; i < s.length; i++) if (byteAt(buf, p + i) !== s.charCodeAt(i)) return false;
     return true;
   }
 }
