@@ -169,12 +169,8 @@ export function paintRedactOverlay(
   }
 }
 
-/** Apply every /Redact mark on `page`: destroy the marked content, paint each
- *  mark's overlay, then remove the marks. Returns the number applied; a page
- *  with no usable mark is left untouched and returns 0. */
-export function applyRedactions(
-  doc: Document, page: Page, opts: ApplyRedactionsOptions = {},
-): number {
+/** Collect the marks with usable geometry before changing any page. */
+export function pageRedactionMarks(page: Page) {
   const marks: Array<{ annot: RedactAnnotation; rects: Rect[] }> = [];
   for (const a of page.Annotations) {
     if (!(a instanceof RedactAnnotation)) continue;
@@ -182,6 +178,13 @@ export function applyRedactions(
     if (rects.length === 0) continue; // no geometry to act on: skip, don't throw
     marks.push({ annot: a, rects });
   }
+  return marks;
+}
+
+/** Destroy the marked content, paint the overlays and remove the applied marks. */
+export function applyRedactions(
+  doc: Document, page: Page, opts: ApplyRedactionsOptions = {}, marks = pageRedactionMarks(page),
+): number {
   if (marks.length === 0) return 0;
 
   // The overlay is painted inside the seam's callback so it lands after

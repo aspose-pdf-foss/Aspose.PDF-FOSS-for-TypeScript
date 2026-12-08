@@ -2,7 +2,6 @@ import type { Document } from './document.js';
 import type { Page } from './page.js';
 import type { EditableContent } from './editcontent.js';
 import type { ContentOp } from './content.js';
-import type { StructElement } from './struct.js';
 import { isArray, isDict, isName, isStream, name, type PdfDict, type PdfObject } from './types.js';
 import { ensureOwnSubdict, ensureUnsharedResources, freshKey } from './pagecontent.js';
 import { visitResourceReferences } from './formedit.js';
@@ -45,7 +44,7 @@ function mayUseLists(doc: Document, page: Page, lists: ReadonlySet<PdfDict>): bo
 /** Hold structure edits until content surgery succeeds. Named property lists
  * can contain indirect objects, so the scrubbed copy remains a resource. */
 export class RedactionSemantics {
-  private readonly elements = new Set<PdfDict>();
+  private readonly hits = new Map<string, { path: string; key: number; mcid: number }>();
   private readonly bindings = new Map<string, { replacements: Map<string, string>; properties: PdfDict }>();
   private readonly replaced = new Set<PdfDict>();
   private readonly tree;
@@ -54,15 +53,11 @@ export class RedactionSemantics {
     this.tree = doc.GetStructTree();
   }
 
-  affected(props: PdfDict, owner: PdfDict): boolean {
+  affected(props: PdfDict, owner: PdfDict, path: readonly string[]): boolean {
     const mcid = this.doc.resolve(props.get('MCID'));
     const key = this.doc.resolve(owner.get('StructParents'));
     if (typeof mcid === 'number' && typeof key === 'number') {
-      let element: StructElement | undefined = this.tree?.ElementFor(key, mcid);
-      while (element && !this.elements.has(element.Dict)) {
-        this.elements.add(element.Dict);
-        element = element.Parent;
-      }
+      this.hits.set(JSON.stringify([path, key, mcid]), { path: JSON.stringify(path), key, mcid });
     }
     return textKeys.some(key => props.has(key));
   }
@@ -93,11 +88,20 @@ export class RedactionSemantics {
     return { ...op, operands: [op.operands[0], name(key)] };
   }
 
-  plan(originalPage: Page): () => void {
+  plan(originalPage: Page, privateOwners: ReadonlyMap<string, ReadonlyMap<number, PdfDict>>): () => void {
     const updates = this.replaced.size ? this.planBindings(originalPage) : [];
+    const elements = new Set<PdfDict>();
+    for (const { path, key, mcid } of this.hits.values()) {
+      let owner = privateOwners.get(path)?.get(mcid) ?? this.tree?.ElementFor(key, mcid)?.Dict;
+      while (owner && !elements.has(owner)) {
+        elements.add(owner);
+        const parent = this.doc.resolve(owner.get('P'));
+        owner = isDict(parent) && parent.has('S') ? parent : undefined;
+      }
+    }
     return () => {
       for (const [resources, properties] of updates) resources.set('Properties', properties);
-      for (const element of this.elements) for (const key of textKeys) element.delete(key);
+      for (const element of elements) for (const key of textKeys) element.delete(key);
     };
   }
 

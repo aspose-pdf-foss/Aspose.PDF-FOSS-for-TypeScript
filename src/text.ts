@@ -579,6 +579,7 @@ function newState(): TextState {
 interface Ctx {
   doc: Document;
   visitor: ContentVisitor;
+  observeOperator?: OperatorObserver;
   /** An audit must fail at the configured form limit instead of silently truncating. */
   auditFormDepth?: boolean;
   pathControlHull?: boolean;
@@ -652,10 +653,12 @@ export function visitContent(
 }
 
 /** Walk the same decoded bytes captured for a source-bound read. @internal */
+type OperatorObserver = (op: ContentOp, addr: ContentAddr, ctm: Matrix, resources: PdfDict | undefined) => void;
 export function visitPageBytes(doc: Document, page: Page, visitor: ContentVisitor,
-  opts: ContentWalkOptions & { auditFormDepth?: boolean; pageMcidsOnly?: boolean; pathControlHull?: boolean }, bytes: Uint8Array[]): void {
+  opts: ContentWalkOptions & { auditFormDepth?: boolean; pageMcidsOnly?: boolean; pathControlHull?: boolean; observeOperator?: OperatorObserver }, bytes: Uint8Array[]): void {
   const ctx: Ctx = {
     doc, visitor, fontCache: new Map(), tokens: { tokens: 0 },
+    observeOperator: opts.observeOperator,
     auditFormDepth: opts.auditFormDepth, pageMcidsOnly: opts.pageMcidsOnly, pathControlHull: opts.pathControlHull,
     oc: opts.skipHidden ? ocVisibilityFor(doc) : undefined,
   };
@@ -861,6 +864,7 @@ function walkScope(
     for (let opIndex = 0; opIndex < ops.length; opIndex++) {
       const op = ops[opIndex];
       const addr: ContentAddr = { path, streamIndex, opIndex };
+      ctx.observeOperator?.(op, addr, curCtm, resources);
       switch (op.operator) {
         case 'q': gsStack.push({ ctm: curCtm, fill, conv: fillConv, text: saveTextState(st), fset: fillSet, fcs: fillCs, sset: strokeSet, scs: strokeCs }); break;
         case 'Q': {

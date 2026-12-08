@@ -1105,10 +1105,9 @@ export class Page {
   RemoveAllText(): void { removeAllText(this.doc, this); }
 
   /** Redact every region in `rects` (each `[x0, y0, x1, y1]` in PDF user space):
-   *  truly remove covered text and images, prune the resources they leave
-   *  orphaned, then paint an opaque marker box over each region. Removed content
-   *  is gone from the saved file, not merely hidden. A partially-covered image
-   *  throws `UnsupportedFeatureError`; a malformed rectangle throws `TypeError`. */
+   *  remove covered text, image pixels and supported vector artwork, prune their
+   *  orphaned resources, then paint an opaque marker box. Unsupported intersecting
+   *  geometry throws `UnsupportedFeatureError` before the page is changed. */
   Redact(rects: Rect[], opts?: RedactOptions): void {
     redactPage(this.doc, this, rects, opts ?? {});
   }

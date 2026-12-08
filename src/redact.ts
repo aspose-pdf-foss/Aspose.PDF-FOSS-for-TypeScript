@@ -20,6 +20,7 @@ import { searchText } from './textedit.js';
 import { removeCoveredAnnotations } from './redactannots.js';
 import { redactionResourceScope, RedactionSemantics } from './redactsemantics.js';
 import { isolateRedactionFormPlacements } from './redactformplacements.js';
+import { visitRedactionContent } from './redactpaths.js';
 import { planRedactedFormBindings } from './redactformstructure.js';
 import { sanitizeResources } from './resprune.js';
 import { UnsupportedFeatureError, rethrowLimit } from './errors.js';
@@ -76,11 +77,11 @@ export function redactRegions(
   removeRegionContent(doc, draft, valid, ec, semantics); // one per-stream rebuild
   sanitizeResources(doc, draft, ec);
   ec.commit();
-  const applyFormBindings = planRedactedFormBindings(doc, page, draft, ec.editedXObjectPaths());
-  const applySemantics = semantics.plan(page);
+  const bindings = planRedactedFormBindings(doc, page, draft, ec.editedXObjectPaths());
+  const applySemantics = semantics.plan(page, bindings.privateOwners);
   if (valid.length) doc.requireHistoryRemoval('redaction');
   applySemantics();
-  applyFormBindings();
+  bindings.apply();
   for (const key of ['Contents', 'Resources']) {
     const value = draft.Dict.get(key);
     if (value !== undefined) page.Dict.set(key, value);
@@ -91,7 +92,7 @@ export function redactRegions(
   if (!keepAnnotations) removeCoveredAnnotations(doc, page, valid);
 }
 
-/** Redact every `rects` region on `page`: truly remove covered text and images,
+/** Redact every `rects` region on `page`: remove covered text, images and supported paths,
  *  prune resources they leave orphaned, then paint an opaque marker box over
  *  each region. Text/image removal and resource pruning go through a single F1
  *  write-back; the marker is painted on top afterwards. */
@@ -117,22 +118,22 @@ function removeRegionContent(doc: Document, page: Page, rects: Rect[], ec: Edita
   interface Scope {
     addr: ContentAddr; glyphs: Map<number, GlyphRec[]>;
     images: Set<number>; partial: Map<number, PartialImage>;
-    marks: Map<number, PdfDict>;
+    marks: Map<number, PdfDict>; paths: Map<number, ContentOp[]>;
   }
   const streams = new Map<string, Scope>();
   const scope = (addr: ContentAddr): Scope => {
     const sk = streamKey(addr);
     let s = streams.get(sk);
-    if (!s) { s = { addr, glyphs: new Map(), images: new Set(), partial: new Map(), marks: new Map() }; streams.set(sk, s); }
+    if (!s) { s = { addr, glyphs: new Map(), images: new Set(), partial: new Map(), marks: new Map(), paths: new Map() }; streams.set(sk, s); }
     return s;
   };
 
   let hits = 0;
-  visitContent(doc, page, {
+  visitRedactionContent(doc, page, rs, {
     openProperties(addr, props, owner) {
       const before = hits;
       return () => {
-        if (hits !== before && semantics.affected(props, owner)) scope(addr).marks.set(addr.opIndex, props);
+        if (hits !== before && semantics.affected(props, owner, addr.path)) scope(addr).marks.set(addr.opIndex, props);
       };
     },
     glyph: (e) => {
@@ -153,11 +154,15 @@ function removeRegionContent(doc: Document, page: Page, rects: Rect[], ec: Edita
       if (covering.some((r) => contains(r, e.quad))) { scope(e.addr).images.add(e.addr.opIndex); return; }
       scope(e.addr).partial.set(e.addr.opIndex, { ctm: e.ctm, rects: covering });
     },
+  }, (geometry, paint, replacement) => {
+    hits++;
+    for (const addr of geometry) scope(addr).paths.set(addr.opIndex, []);
+    scope(paint).paths.set(paint.opIndex, replacement);
   });
 
-  for (const { addr, glyphs, images, partial, marks } of streams.values()) {
+  for (const { addr, glyphs, images, partial, marks, paths } of streams.values()) {
     const hasGlyphEdit = [...glyphs.values()].some((recs) => recs.some((g) => g.removed));
-    if (!hasGlyphEdit && images.size === 0 && partial.size === 0 && marks.size === 0) continue;
+    if (!hasGlyphEdit && images.size === 0 && partial.size === 0 && marks.size === 0 && paths.size === 0) continue;
 
     const ops = addr.path.length === 0 ? ec.topOps(addr.streamIndex) : ec.xobjectOps(addr.path);
     const resourceScope = redactionResourceScope(doc, page, addr.path);
@@ -167,6 +172,8 @@ function removeRegionContent(doc: Document, page: Page, rects: Rect[], ec: Edita
     const out: ContentOp[] = [];
     for (let i = 0; i < ops.length; i++) {
       if (cut.has(i)) continue; // fully-covered image (and its placement group) removed
+      const path = paths.get(i);
+      if (path) { for (const item of path) out.push(item); continue; }
       const props = marks.get(i);
       if (props) { out.push(semantics.rewrite(ops[i], props, addr.path)); continue; }
       const pi = partial.get(i);
@@ -596,16 +603,17 @@ function appendStringElement(out: PdfObject[], strObj: PdfObject, glyphs: GlyphR
 export function redactText(
   doc: Document, page: Page, find: string | RegExp, opts: RedactOptions = {},
 ): number {
-  // `region` scopes the search only. Destructured out rather than forwarded, so
-  // it cannot reach redactPage — which takes explicit rects and would have
-  // nothing to do with it, but would silently accept the key.
-  const { region, ignoreCase, wholeWord, ...pageOpts } = opts;
+  const { count, rects } = textRedactionRegions(doc, page, find, opts);
+  if (count) redactPage(doc, page, rects, opts);
+  return count;
+}
+
+export function textRedactionRegions(doc: Document, page: Page, find: string | RegExp, opts: RedactOptions = {}) {
+  // Only the search consumes these options. Region removal takes page-space rectangles.
+  const { region, ignoreCase, wholeWord } = opts;
   // Redaction acts on what the file CONTAINS, never on what a configuration
   // happens to show: redacting only the visible occurrences leaves the secret
   // in the bytes while reporting success.
   const matches = searchText(doc, page, find, { region, ignoreCase, wholeWord, includeHidden: true });
-  if (matches.length === 0) return 0;
-  const rects: Rect[] = matches.flatMap((m) => m.quads);
-  redactPage(doc, page, rects, pageOpts);
-  return matches.length;
+  return { rects: matches.flatMap(m => m.quads), count: matches.length };
 }

@@ -21,6 +21,11 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ### Added
 
+- **Placement-specific redaction for tagged Forms.** A repeated Form can now
+  retain its accessible text on one draw while another draw is partially
+  redacted. The edited draw gets its own structure-parent key. Marked-content
+  references identify the correct page and stream after a full save. (cid0.3)
+
 - **Group 3 bilevel TIFF export.** Set `mode: 'bilevel'` and `compression: 'g3'`
   on page or document exports for importers that require one-dimensional CCITT
   T.4. Java ImageIO verified the compression tags and every scanline of two
@@ -1014,6 +1019,12 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   pixels and content streams are not bounded yet. (ibzo.2)
 
 ### Fixed
+
+- **Vector artwork beneath redaction markers.** A full save could retain the
+  original path beneath the marker. Redaction now cuts convex polygon fills
+  and supported solid butt-capped strokes to the surviving geometry, including
+  individual placements of a reused Form. Unsupported intersections raise
+  `UnsupportedFeatureError` before the page changes. (cid0.2)
 
 - **Redaction removes accessibility text that restates edited content.** When
   redaction removes a glyph or edits an image, enclosing marks and their

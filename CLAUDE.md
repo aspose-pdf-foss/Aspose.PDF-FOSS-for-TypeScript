@@ -7148,7 +7148,10 @@ Source (`src/`):
   **redactsemantics.ts** (scrub text restatements from enclosing marked
   content, its parent-tree owners and their ancestors),
   **redactformplacements.ts** (isolate repeated Form draws before region edits),
-  **redactformstructure.ts** (rebind structure references to edited Forms),
+  **redactpaths.ts** (cut painted geometry in page space, recording the original
+  construction and paint addresses for the shared content-stream rewrite),
+  **redactformstructure.ts** (match Form draws and allocate parent-tree keys),
+  **redactformtree.ts** (give a copied tagged draw its own owners and MCRs in reading order),
   **redactapply.ts** (the annotation-driven half: `AddRedact`/`MarkRedactText`
   mark a region, `ApplyRedactions` consumes the marks and paints each one's
   overlay), and **flatten.ts** (`FlattenAnnotations`/`FlattenForm`) — the

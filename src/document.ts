@@ -77,7 +77,8 @@ import type { Table, TableExtractOptions } from './tablemodel.js';
 import { readParagraphs, type ParagraphReadOptions } from './paragraphread.js';
 import type { EditableParagraph } from './texttarget.js';
 import type { Rect } from './text.js';
-import type { RedactOptions } from './redact.js';
+import { textRedactionRegions, type RedactOptions } from './redact.js';
+import { preflightRedactionPlacements } from './redactformstructure.js';
 import { compareText, type CompareTextOptions, type TextComparison } from './compare.js';
 import { markComparison, type ComparisonMarkupOptions, type ComparisonMarkupResult } from './comparemarkup.js';
 import { planSideBySide, renderSideBySide, type SideBySideOptions, type SideBySideResult } from './comparesidebyside.js';
@@ -87,7 +88,7 @@ import { applyPageSlices, applyScanPages, previewScanCleanup, type ScanCleanupOp
 import { previewPageSlices, type PageSlice, type PageSliceCut } from './pageslices.js';
 import { splitBy, type SplitByOptions, type DocumentSegment } from './pagesegments.js';
 import { readPageArchive, writePageArchive, type PageArchive, type PageArchiveOptions, type PageArchiveReadOptions } from './pagearchive.js';
-import type { ApplyRedactionsOptions, MarkRedactTextOptions } from './redactapply.js';
+import { applyRedactions, pageRedactionMarks, type ApplyRedactionsOptions, type MarkRedactTextOptions } from './redactapply.js';
 import { flattenForm } from './flatten.js';
 import { optimizeDocument, optimizeDocumentAsync, OptimizeOptions, OptimizeReport } from './optimize.js';
 import {
@@ -5141,9 +5142,12 @@ export class Document {
   /** Redact every occurrence of `find` across all pages; see `Page.RedactText`.
    *  Returns the total number of occurrences redacted. */
   RedactText(find: string | RegExp, opts?: RedactOptions): number {
-    let total = 0;
-    for (const page of this.Pages) total += page.RedactText(find, opts);
-    return total;
+    const targets = this.Pages.map(page => ({ page, ...textRedactionRegions(this, page, find, opts) }))
+      .filter(target => target.count > 0);
+    if (targets.length > 1)
+      for (const target of targets) preflightRedactionPlacements(this, target.page, target.rects);
+    for (const target of targets) target.page.Redact(target.rects, opts);
+    return targets.reduce((total, target) => total + target.count, 0);
   }
 
   /** Mark every occurrence of `find` across all pages; see `Page.MarkRedactText`.
@@ -5157,8 +5161,12 @@ export class Document {
   /** Apply every /Redact mark across all pages; see `Page.ApplyRedactions`.
    *  Returns the total number applied. */
   ApplyRedactions(opts?: ApplyRedactionsOptions): number {
+    const targets = this.Pages.map(page => ({ page, marks: pageRedactionMarks(page) }))
+      .filter(target => target.marks.length > 0);
+    if (targets.length > 1)
+      for (const { page, marks } of targets) preflightRedactionPlacements(this, page, marks.flatMap(m => m.rects));
     let total = 0;
-    for (const page of this.Pages) total += page.ApplyRedactions(opts);
+    for (const { page, marks } of targets) total += applyRedactions(this, page, opts, marks);
     return total;
   }
 

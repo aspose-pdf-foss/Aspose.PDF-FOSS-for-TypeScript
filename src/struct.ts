@@ -1,7 +1,7 @@
 import type { Document } from './document.js';
 import type { Page } from './page.js';
 import {
-  PdfObject, PdfDict, PdfRef, isDict, isRef, isName, isArray, isString, name,
+  PdfObject, PdfDict, PdfRef, isDict, isRef, isName, isArray, isStream, isString, name,
 } from './types.js';
 import { decodePdfByteString, decodePdfText, encodePdfByteString, encodePdfText } from './metadata.js';
 import { visitContent, assembleLines, runFromGlyph, scriptByGlyph, type GlyphEvent, type Run, type Rect } from './text.js';
@@ -69,7 +69,7 @@ export function structOnPage(el: StructElement, page: Page): boolean {
 }
 
 /** A /K entry as `Nodes` sees it, before its text is resolved. */
-interface TextItem { kind: 'text'; page: Page | undefined; mcid: number }
+interface TextItem { kind: 'text'; page: Page; glyphs: GlyphEvent[] }
 interface ElemItem { kind: 'elem'; el: StructElement }
 type NodeItem = TextItem | ElemItem;
 
@@ -296,44 +296,74 @@ export class StructElement {
     return this.nodesWithBounds();
   }
 
-  /** @internal Same nodes with optional source bounds for each emitted run. */
-  nodesWithBounds(bounds?: WeakMap<StructTextNode, Rect>, include?: (glyph: GlyphEvent, page: Page) => boolean): StructNode[] {
-    const ownPage = this.Page;
-    const items: NodeItem[] = [];
+  /** Resolve each content reference in the page or Form that owns its MCID. */
+  private *nodeItems(ownPage = this.Page, pages?: ReadonlySet<Page>): Generator<NodeItem> {
     for (const k of kids(this.doc, this.Dict)) {
       const r = this.doc.resolve(k);
       if (typeof r === 'number') {
-        items.push({ kind: 'text', page: ownPage, mcid: r });
+        if (ownPage && (!pages || pages.has(ownPage))) yield textItem(this.doc, ownPage, ownPage.Dict, r);
       } else if (isStructElem(this.doc, k)) {
         const el = this.child(r as PdfDict, k);
-        if (el) items.push({ kind: 'elem', el });
+        if (el) yield { kind: 'elem', el };
       } else if (isDict(r)) {
         const type = this.doc.resolve(r.get('Type'));
         if (isName(type) && type.name === 'MCR') {
           const mcid = this.doc.resolve(r.get('MCID'));
           const pg = r.get('Pg');
-          if (typeof mcid === 'number')
-            items.push({ kind: 'text', page: isRef(pg) ? this.doc.pageForRef(pg) : ownPage, mcid });
+          const page = isRef(pg) ? this.doc.pageForRef(pg) : ownPage;
+          if (!page || typeof mcid !== 'number' || (pages && !pages.has(page))) continue;
+          const stm = r.get('Stm');
+          const stream = this.doc.resolve(stm);
+          if (stm != null && !isStream(stream)) continue;
+          yield textItem(this.doc, page, isStream(stream) ? stream.dict : page.Dict, mcid);
         }
         // OBJR: no text contribution.
       }
     }
+  }
 
-    const interleaved = this.interleave(items, bounds, include);
-    if (interleaved) return interleaved;
+  /** A page mark around Do and a mark in the Form can refer to the same ink.
+   * When both occur in one subtree the child emits that ink. A standalone
+   * wrapper still reads the complete draw. */
+  private readingItems(interleave: boolean, only?: Page): NodeItem[] {
+    const items = [...this.nodeItems(this.Page, only ? new Set([only]) : undefined)];
+    if (items.length < 2) return items;
+    const shared = (item: NodeItem): item is TextItem =>
+      item.kind === 'text' && mcidIndex(this.doc, item.page).sharedGroups.has(item.glyphs);
+    const groups = items.filter(shared);
+    if (groups.length) {
+      const pages = new Set(groups.map(item => item.page));
+      const claimed = new Set<GlyphEvent>();
+      const claimChild = (child: StructElement): void => {
+        for (const item of child.nodeItems(child.Page, pages)) {
+          if (item.kind === 'elem') claimChild(item.el);
+          else if (shared(item)) for (const g of item.glyphs) claimed.add(g);
+        }
+      };
+      for (const item of items) if (item.kind === 'elem') claimChild(item.el);
+      for (const item of groups) {
+        const remaining = item.glyphs.filter(g => !claimed.has(g));
+        if (remaining.length !== item.glyphs.length) interleave = true;
+        item.glyphs = remaining;
+        for (const g of remaining) claimed.add(g);
+      }
+    }
+    return interleave ? this.interleave(items) ?? items : items;
+  }
 
+  /** @internal Same nodes with optional source bounds for each emitted run. */
+  nodesWithBounds(bounds?: WeakMap<StructTextNode, Rect>, include?: (glyph: GlyphEvent, page: Page) => boolean): StructNode[] {
     const out: StructNode[] = [];
-    for (const it of items) {
+    for (const it of this.readingItems(true)) {
       if (it.kind === 'elem') { out.push(it.el); continue; }
-      if (!it.page) continue;
       // spacedText, not glyphsToText: an inline element's own run carries the
       // space that separates it from its neighbour — `(the docs )` inside a
       // /Link — and dropping it joins the words either side of the link.
       // One MCID may yield several nodes, one per style run.
       // Memoized per page, so asking per item costs nothing after the first.
       const idx = mcidIndex(this.doc, it.page);
-      const glyphs = idx.byMcid.get(it.mcid) ?? [];
-      out.push(...styledRuns(include ? glyphs.filter(g => include(g, it.page!)) : glyphs, it.page, idx.script, bounds));
+      const glyphs = it.glyphs;
+      out.push(...styledRuns(include ? glyphs.filter(g => include(g, it.page)) : glyphs, it.page, idx.script, bounds));
     }
     return out;
   }
@@ -352,26 +382,26 @@ export class StructElement {
    *  contributes no glyphs at all (a `/Figure` whose `/K` is an `/OBJR`, say).
    *  Such a child has no content position to sort by, and guessing one could
    *  reorder content rather than merely failing to split it. */
-  private interleave(items: NodeItem[], bounds?: WeakMap<StructTextNode, Rect>, include?: (glyph: GlyphEvent, page: Page) => boolean): StructNode[] | undefined {
+  private interleave(items: NodeItem[]): NodeItem[] | undefined {
     const texts = items.filter((i): i is TextItem => i.kind === 'text');
     const elems = items.filter((i): i is ElemItem => i.kind === 'elem');
     if (!texts.length || !elems.length) return undefined;
 
     // Every own-text run must be on one page, and every child must sit on it.
     const page = texts[0].page;
-    if (!page || texts.some((t) => t.page !== page)) return undefined;
+    if (texts.some((t) => t.page !== page)) return undefined;
     const idx = mcidIndex(this.doc, page);
 
     const starts: number[] = [];
     for (const e of elems) {
-      const at = firstGlyphOrder(this.doc, e.el, page);
+      const at = e.el.firstGlyphOrder(page, idx);
       if (at === undefined) return undefined;
       starts.push(at);
     }
 
-    const out: StructNode[] = [];
+    const out: NodeItem[] = [];
     const emit = (glyphs: GlyphEvent[]): void => {
-      out.push(...styledRuns(include ? glyphs.filter(g => include(g, page)) : glyphs, page, idx.script, bounds));
+      if (glyphs.length) out.push({ kind: 'text', page, glyphs });
     };
 
     // Walk own glyphs and children together in content order. Children keep
@@ -379,9 +409,7 @@ export class StructElement {
     // declared; only the text is cut around them.
     const own: { g: GlyphEvent; at: number }[] = [];
     for (const t of texts) {
-      const gs = idx.byMcid.get(t.mcid) ?? [];
-      const os = idx.order.get(t.mcid) ?? [];
-      gs.forEach((g, i) => own.push({ g, at: os[i] ?? 0 }));
+      for (const g of t.glyphs) own.push({ g, at: idx.order.get(g)! });
     }
     own.sort((a, b) => a.at - b.at);
 
@@ -391,10 +419,21 @@ export class StructElement {
       const before: GlyphEvent[] = [];
       while (cursor < own.length && own[cursor].at < at) before.push(own[cursor++].g);
       emit(before);
-      out.push(e.el);
+      out.push(e);
     });
     emit(own.slice(cursor).map((o) => o.g));
     return out;
+  }
+
+  /** Content position of the first glyph anywhere in this subtree on the page. */
+  private firstGlyphOrder(page: Page, idx: McidIndex): number | undefined {
+    let best: number | undefined;
+    for (const item of this.nodeItems(this.Page, new Set([page]))) {
+      const first = item.kind === 'elem' ? item.el.firstGlyphOrder(page, idx)
+        : idx.order.get(item.glyphs[0]);
+      if (first !== undefined && (best === undefined || first < best)) best = first;
+    }
+    return best;
   }
 
   /** This element's text and its descendants', in /K (reading) order. */
@@ -404,31 +443,13 @@ export class StructElement {
 
   /** @internal Marked content from the requested page, retaining reading order. */
   textForPage(only?: Page, skip?: (e: StructElement) => boolean, include?: (glyph: GlyphEvent, page: Page) => boolean): string {
-    const text = (page: Page, id: number): string => {
-      const glyphs = mcidGlyphs(this.doc, page).get(id) ?? [];
-      return glyphsToText(include ? glyphs.filter(g => include(g, page)) : glyphs);
-    };
     const parts: string[] = [];
-    const ownPage = this.Page;
-    for (const k of kids(this.doc, this.Dict)) {
-      const r = this.doc.resolve(k);
-      if (typeof r === 'number') {
-        if (ownPage && (!only || only === ownPage)) parts.push(text(ownPage, r));
-      } else if (isStructElem(this.doc, k)) {
-        const child = this.child(r as PdfDict, k);
-        if (!child || skip?.(child)) continue;
-        parts.push(child.textForPage(only, skip, include));
-      } else if (isDict(r)) {
-        const type = this.doc.resolve(r.get('Type'));
-        if (isName(type) && type.name === 'MCR') {
-          const mcid = this.doc.resolve(r.get('MCID'));
-          const pg = r.get('Pg');
-          const page = isRef(pg) ? this.doc.pageForRef(pg) : ownPage;
-          if (typeof mcid === 'number' && page && (!only || only === page)) {
-            parts.push(text(page, mcid));
-          }
-        }
-        // OBJR: no text contribution.
+    for (const item of this.readingItems(false, only)) {
+      if (item.kind === 'elem') {
+        if (!skip?.(item.el)) parts.push(item.el.textForPage(only, skip, include));
+      } else {
+        const glyphs = item.glyphs;
+        parts.push(glyphsToText(include ? glyphs.filter(g => include(g, item.page)) : glyphs));
       }
     }
     return parts.filter((s) => s.length > 0).join('\n');
@@ -450,23 +471,9 @@ export class StructElement {
   }
 
   private collectGlyphs(ownPage: Page | undefined, out: GlyphEvent[]): void {
-    for (const k of kids(this.doc, this.Dict)) {
-      const r = this.doc.resolve(k);
-      if (typeof r === 'number') {
-        if (ownPage) out.push(...(mcidGlyphs(this.doc, ownPage).get(r) ?? []));
-      } else if (isStructElem(this.doc, k)) {
-        const child = this.child(r as PdfDict, k);
-        if (child) child.collectGlyphs(child.Page ?? ownPage, out);
-      } else if (isDict(r)) {
-        const type = this.doc.resolve(r.get('Type'));
-        if (isName(type) && type.name === 'MCR') {
-          const mcid = this.doc.resolve(r.get('MCID'));
-          const pg = r.get('Pg');
-          const page = isRef(pg) ? this.doc.pageForRef(pg) : ownPage;
-          if (typeof mcid === 'number' && page) out.push(...(mcidGlyphs(this.doc, page).get(mcid) ?? []));
-        }
-        // OBJR: no glyph contribution.
-      }
+    for (const item of this.nodeItems(ownPage)) {
+      if (item.kind === 'elem') item.el.collectGlyphs(item.el.Page ?? ownPage, out);
+      else for (const glyph of item.glyphs) out.push(glyph);
     }
   }
 
@@ -704,16 +711,16 @@ export class StructTreeRoot {
   }
 }
 
-/** Per-page cache of MCID -> glyph events, built from one content walk. */
-/** Per page: each MCID's glyphs, and the content-order index of each of those
+/** Per page: each stream's MCID groups, and the content-order index of their
  *  glyphs. The indices are what let `Nodes` split a parent's run around a child
  *  sequence nested inside it — the MCID grouping alone cannot say where the
  *  child sat, only that both exist. Built in ONE walk, since a second
  *  `visitContent` per page would double the cost of every structure read. */
 interface McidIndex {
-  byMcid: Map<number, GlyphEvent[]>;
-  /** Parallel to `byMcid`: order[m][i] is the content position of byMcid[m][i]. */
-  order: Map<number, number[]>;
+  revision: number;
+  byOwner: Map<PdfDict, Map<number, GlyphEvent[]>>;
+  sharedGroups: Set<GlyphEvent[]>;
+  order: Map<GlyphEvent, number>;
   /** Each glyph's sub/superscript, for the glyphs that read as one.
    *
    *  Built from EVERY glyph the page draws, not just the MCID-bearing ones, and
@@ -726,25 +733,59 @@ const mcidCache = new WeakMap<Page, McidIndex>();
 
 function mcidIndex(doc: Document, page: Page): McidIndex {
   const cached = mcidCache.get(page);
-  if (cached) return cached;
-  const byMcid = new Map<number, GlyphEvent[]>();
-  const order = new Map<number, number[]>();
+  const revision = doc.tableEditRevision;
+  if (cached?.revision === revision) return cached;
+  const byOwner: McidIndex['byOwner'] = new Map();
+  const inherited: McidIndex['byOwner'] = new Map();
+  const sharedGroups = new Set<GlyphEvent[]>();
+  const order = new Map<GlyphEvent, number>();
+  const active = new Map<PdfDict, GlyphEvent[][]>();
+  let namespace = page.Dict;
+  const groupFor = (index: McidIndex['byOwner'], owner: PdfDict, mcid: number): GlyphEvent[] => {
+    let groups = index.get(owner);
+    if (!groups) index.set(owner, groups = new Map());
+    let group = groups.get(mcid);
+    if (!group) groups.set(mcid, group = []);
+    return group;
+  };
   // Every glyph in content order, MCID-bearing or not: the script rule measures
   // a run against its LINE, and a line is what a reader sees rather than what
   // the structure tree claims. Excluding untagged neighbours would give a
   // marker a different answer here than on an untagged page.
   const all: GlyphEvent[] = [];
-  let n = 0;
   visitContent(doc, page, {
+    enterForm(_name, stream) {
+      const caller = namespace;
+      if (stream.dict.has('StructParents')) namespace = stream.dict;
+      return () => { namespace = caller; };
+    },
+    openProperties(_addr, properties, owner) {
+      const mcid = doc.resolve(properties.get('MCID'));
+      if (typeof mcid !== 'number') return () => {};
+      const groups = [groupFor(byOwner, owner, mcid)];
+      // Placed pages from CompareSideBySide carry page-owned MCIDs inside
+      // Forms without /StructParents. Keep the explicit /Stm lookup too.
+      if (owner !== namespace) groups.push(groupFor(inherited, namespace, mcid));
+      // The innermost mark in each stream owns its ink. A mark around a Do
+      // remains active in the caller while the Form establishes its own marks.
+      const outer = active.get(owner);
+      active.set(owner, groups);
+      return () => {
+        if (outer) active.set(owner, outer);
+        else active.delete(owner);
+      };
+    },
     glyph: (e: GlyphEvent) => {
       all.push(e);
-      if (e.mcid === undefined || !e.text) return;
-      const list = byMcid.get(e.mcid) ?? [];
-      const ords = order.get(e.mcid) ?? [];
-      list.push(e);
-      ords.push(n++);
-      byMcid.set(e.mcid, list);
-      order.set(e.mcid, ords);
+      if (!active.size || !e.text) return;
+      order.set(e, all.length - 1);
+      for (const groups of active.values()) {
+        for (const glyphs of groups) {
+          // Two nested Forms can both refer to the same inherited slot.
+          if (glyphs.at(-1) !== e) glyphs.push(e);
+          if (active.size > 1 || groups.length > 1) sharedGroups.add(glyphs);
+        }
+      }
     },
     // What the document SHOWS. `StructElement.Nodes` is the tagged half of
     // every export — HTML, Markdown, DOCX, EPUB — so without this a tagged
@@ -757,30 +798,18 @@ function mcidIndex(doc: Document, page: Page): McidIndex {
     // path now excludes the same glyphs, so a marker gets the same answer on
     // both — which is what that rule's "a line is a visual fact" means.
   }, { skipHidden: true });
-  const idx: McidIndex = { byMcid, order, script: scriptByGlyph(all) };
+  for (const [owner, groups] of inherited) {
+    const direct = byOwner.get(owner);
+    if (!direct) byOwner.set(owner, groups);
+    else for (const [id, glyphs] of groups) if (!direct.has(id)) direct.set(id, glyphs);
+  }
+  const idx: McidIndex = { revision, byOwner, sharedGroups, order, script: scriptByGlyph(all) };
   mcidCache.set(page, idx);
   return idx;
 }
 
-function mcidGlyphs(doc: Document, page: Page): Map<number, GlyphEvent[]> {
-  return mcidIndex(doc, page).byMcid;
-}
-
-/** The content position of the first glyph anywhere under `el` on `page`, or
- *  undefined when it draws none there. */
-function firstGlyphOrder(doc: Document, el: StructElement, page: Page): number | undefined {
-  const idx = mcidIndex(doc, page);
-  let best: number | undefined;
-  const visit = (e: StructElement): void => {
-    for (const item of e.ContentItems) {
-      if (item.kind !== 'mcid' || item.page !== page) continue;
-      const first = idx.order.get(item.mcid)?.[0];
-      if (first !== undefined && (best === undefined || first < best)) best = first;
-    }
-    for (const c of e.Children) visit(c);
-  };
-  visit(el);
-  return best;
+function textItem(doc: Document, page: Page, owner: PdfDict, mcid: number): TextItem {
+  return { kind: 'text', page, glyphs: mcidIndex(doc, page).byOwner.get(owner)?.get(mcid) ?? [] };
 }
 
 /** A glyph run's text, keeping the leading and trailing spaces the run drew.
