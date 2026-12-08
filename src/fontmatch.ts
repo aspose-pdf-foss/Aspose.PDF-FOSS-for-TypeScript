@@ -102,8 +102,8 @@ export function familyMatches(names: FontNames, want: string): boolean {
  *   want < 400         : <=want desc, then >want asc
  *   want > 500         : >=want asc, then <want desc
  *
- * Module-private: the ordering is observable through `matchFace`, and a second
- * entry point into it would be a second thing to keep agreeing with 5.2.
+ * Both registered and stylesheet faces use this ordering through
+ * `compareFontWeights`.
  */
 function weightKey(have: number, want: number): [number, number] {
   if (want >= 400 && want <= 500) {
@@ -113,6 +113,13 @@ function weightKey(have: number, want: number): [number, number] {
   }
   if (want < 400) return have <= want ? [0, want - have] : [1, have - want];
   return have >= want ? [0, have - want] : [1, want - have];
+}
+
+/** Which of two face weights comes first for the requested weight. */
+export function compareFontWeights(a: number, b: number, want: number): number {
+  const [aTier, aDistance] = weightKey(a, want);
+  const [bTier, bDistance] = weightKey(b, want);
+  return aTier - bTier || aDistance - bDistance;
 }
 
 /**
@@ -140,13 +147,13 @@ export function matchFace(
   const pool = slanted.length > 0 ? slanted : family;
 
   let best = pool[0];
-  let bestKey = weightKey(deriveStyle(best.names).weight, req.weight);
+  let bestWeight = deriveStyle(best.names).weight;
   for (let i = 1; i < pool.length; i++) {
-    const k = weightKey(deriveStyle(pool[i].names).weight, req.weight);
+    const weight = deriveStyle(pool[i].names).weight;
     // Strict <, so an equal rank leaves the earlier face in place.
-    if (k[0] < bestKey[0] || (k[0] === bestKey[0] && k[1] < bestKey[1])) {
+    if (compareFontWeights(weight, bestWeight, req.weight) < 0) {
       best = pool[i];
-      bestKey = k;
+      bestWeight = weight;
     }
   }
   return best;

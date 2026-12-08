@@ -54,7 +54,8 @@ import { buildBoxes } from './cssbox.js';
 import type { ResolvedBox } from './cssresolve.js';
 import { resolveBoxes } from './cssresolve.js';
 import { collapseMargins } from './cssmargin.js';
-import type { AtomicInline, FamilyResolver } from './cssinline.js';
+import type { AtomicInline, FamilyResolver, StyleFontResolver } from './cssinline.js';
+import type { CssFontFace } from './cssfontface.js';
 import type { TextRun } from './textdecor.js';
 import { decodeDataUri } from './datauri.js';
 import { fixedPx, resolveLengthPct, type LengthPct } from './cssvalue.js';
@@ -95,6 +96,8 @@ export interface CssFlowOptions {
   /** Turns a CSS family list into the four faces TextRun.font needs.
    *  zch2.5 supplies the real resolver. */
   resolveFamily: FamilyResolver;
+  /** Builds the per-import font resolver when the cascade collects font faces. */
+  stylesheetFonts?: (faces: readonly CssFontFace[]) => StyleFontResolver;
   /** Supply the bytes for an `<img src>` that is not a `data:` URI. Returning
    *  undefined reports the image in `skipped`; the rest still renders. */
   resolveImage?: (src: string, alt: string) => Uint8Array | undefined;
@@ -800,7 +803,7 @@ export function* lowerHtmlSteps(root: HtmlDocument, options: CssFlowOptions, con
   // rather than in each, because a bound per walk is four chances to disagree.
   const limits = options.limits ?? LoadLimits.defaults;
   limits.enforce('maxNestingDepth', elementDepth(root), 'HTML element');
-  const { boxes, unsupported, report } = buildBoxes(root, options.resolveFamily, limits);
+  const { boxes, unsupported, report } = buildBoxes(root, options.resolveFamily, limits, options.stylesheetFonts);
   // The SAME array, so the flow phase appends to what the box phase produced
   // — one list rather than a merge step that could reorder or lose a record.
   // It is `report` in the two pure leaves and `skipped` here, because that is

@@ -1,16 +1,16 @@
 /** The CSS cascade: collecting stylesheets, and deciding which declarations
  *  reach each element.
  *
- *  Invariant: a PURE LEAF. It imports the two parser modules, cssselect.js,
- *  cssprop.js, cssshorthand.js, cssua.js and htmldom.js for types. No
- *  Document, no PDF object, no `node:` import. It never throws on damage:
+ *  Invariant: a PURE LEAF over the CSS modules, with htmldom.js for types.
+ *  No Document, no PDF object, no `node:` import. It never throws on damage:
  *  everything it cannot use is recorded on `unsupported` for zch2.7. The one
  *  exception is a bound — CSS nested past `maxNestingDepth` is refused by the
  *  parser as a `ResourceLimitError` (ibzo.11).
  *
  *  Invariant: it is PROPERTY-AGNOSTIC in the sense that matters — it consults
  *  PROPERTIES and SHORTHANDS for one question only, "is this name something we
- *  know", and never touches `compute` or `inherited`, and parses no values.
+ *  know", and never touches `compute` or `inherited`. The separate font-face
+ *  parser reads at-rule descriptors without applying them to elements.
  *  That is what lets every rule below be tested from hand-written
  *  declarations, and it is why the property table can change without this
  *  module moving.
@@ -32,6 +32,8 @@ import type { CssAtRule, CssDeclaration, CssQualifiedRule, CssValue } from './cs
 import type { CssToken } from './csstoken.js';
 import { parseSelectorList, specificityOf, matches, compareSpecificity } from './cssselect.js';
 import type { ComplexSelector, Specificity } from './cssselect.js';
+import { parseFontFace } from './cssfontface.js';
+import type { CssFontFace } from './cssfontface.js';
 import type { HtmlDocument, HtmlElement, HtmlNode } from './htmldom.js';
 import { PROPERTIES } from './cssprop.js';
 import type { UnsupportedDeclaration } from './cssprop.js';
@@ -66,6 +68,7 @@ export interface Collected {
   rules: CompiledRule[];
   inline: Map<HtmlElement, InlineDeclarations>;
   unsupported: UnsupportedDeclaration[];
+  fontFaces: CssFontFace[];
 }
 
 const MEDIA_TYPES_WE_ARE = new Set(['print', 'all']);
@@ -111,13 +114,16 @@ export function mediaMatches(prelude: CssValue[]): { ok: boolean; feature: boole
 }
 
 /** Render a value back to rough source text, for an `unsupported` entry. */
-function valueText(v: CssValue[]): string {
+function valueText(v: CssValue[], redactDataUrls = false): string {
   return v.map((x) => {
     const t = x as { kind: string; value?: unknown; unit?: string; name?: string };
     if (t.kind === 'whitespace') return ' ';
     if (t.kind === 'dimension') return `${String(t.value)}${String(t.unit)}`;
     if (t.kind === 'percentage') return `${String(t.value)}%`;
     if (t.kind === 'hash') return `#${String(t.value)}`;
+    if (x.kind === 'unicode-range') return `U+${x.start.toString(16)}-${x.end.toString(16)}`;
+    if (redactDataUrls && (x.kind === 'url' || x.kind === 'string') &&
+        x.value.slice(0, 5).toLowerCase() === 'data:') return 'data:...';
     if (t.kind === 'string') return `"${String(t.value)}"`;
     if (t.kind === 'function') return `${String(t.name)}(...)`;
     if (t.kind === 'comma') return ',';
@@ -174,13 +180,14 @@ interface Walk {
 /** Compile one rule list, recursing through matching `@media` blocks. */
 function compileRules(
   rules: (CssAtRule | CssQualifiedRule | { kind: 'error'; code: string })[],
-  normalTier: Tier, importantTier: Tier, w: Walk,
+  normalTier: Tier, importantTier: Tier, w: Walk, fontFaces?: CssFontFace[],
 ): void {
   for (const r of rules) {
     if (r.kind === 'error') continue;
 
     if (r.kind === 'at-rule') {
-      if (r.name.toLowerCase() === 'media') {
+      const name = r.name.toLowerCase();
+      if (name === 'media') {
         const m = mediaMatches(r.prelude);
         if (m.feature) {
           w.unsupported.push({
@@ -189,12 +196,24 @@ function compileRules(
           });
         }
         if (m.ok && r.block !== null) {
-          compileRules(parseRulesFromValues(r.block), normalTier, importantTier, w);
+          compileRules(parseRulesFromValues(r.block), normalTier, importantTier, w, fontFaces);
+        }
+        continue;
+      }
+      if (name === 'font-face') {
+        if (fontFaces !== undefined) {
+          const face = parseFontFace(r, (descriptor, value, reason) => {
+            w.unsupported.push({
+              el: null, property: descriptor === null ? '@font-face' : `@font-face ${descriptor}`,
+              value: valueText(value, descriptor === 'src'), reason,
+            });
+          });
+          if (face !== undefined) fontFaces.push(face);
         }
         continue;
       }
       w.unsupported.push({
-        el: null, property: `@${r.name.toLowerCase()}`, value: valueText(r.prelude),
+        el: null, property: `@${name}`, value: valueText(r.prelude),
         reason: 'unsupported-at-rule',
       });
       continue;
@@ -254,7 +273,8 @@ function styleText(el: HtmlElement): string {
 export function collect(root: HtmlDocument, limits?: LoadLimits): Collected {
   const w: Walk = { rules: [...uaRules()], unsupported: [], order: { n: 0 } };
   const inline = new Map<HtmlElement, InlineDeclarations>();
-  const sheets: string[] = [];
+  const sheets: HtmlElement[] = [];
+  const fontFaces: CssFontFace[] = [];
 
   const visit = (n: HtmlNode): void => {
     if (n.kind === 'element') {
@@ -265,7 +285,7 @@ export function collect(root: HtmlDocument, limits?: LoadLimits): Collected {
             el: n, property: 'style', value: type, reason: 'unsupported-at-rule',
           });
         } else {
-          sheets.push(styleText(n));
+          sheets.push(n);
         }
         return;                              // a <style> has no element children
       }
@@ -293,10 +313,20 @@ export function collect(root: HtmlDocument, limits?: LoadLimits): Collected {
 
   // Author sheets are compiled AFTER the walk, because a <style> may appear
   // after what it styles — the same reason svgcss.ts makes a whole-tree
-  // pre-pass. Order across sheets is document order, which `sheets` preserves.
-  compileRules(parseStylesheet(sheets.join('\n'), limits), 2, 4, w);
+  // pre-pass. Parse each sheet separately so its media attribute and syntax
+  // recovery are scoped to that sheet. Selector rules retain their existing
+  // cascade while the sheet's media attribute controls font-face registration.
+  for (const sheet of sheets) {
+    const media = sheet.attrs.get('media')?.trim() ?? '';
+    const match = media === '' ? { ok: true, feature: false } :
+      mediaMatches(parseComponentValueList(media, limits));
+    if (match.feature) {
+      w.unsupported.push({ el: sheet, property: 'media', value: media, reason: 'unsupported-media-feature' });
+    }
+    compileRules(parseStylesheet(styleText(sheet), limits), 2, 4, w, match.ok ? fontFaces : undefined);
+  }
 
-  return { rules: w.rules, inline, unsupported: w.unsupported };
+  return { rules: w.rules, inline, unsupported: w.unsupported, fontFaces };
 }
 
 export interface ElementDeclarations {

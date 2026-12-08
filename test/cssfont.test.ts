@@ -3,7 +3,12 @@ import { mkdtempSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { Document } from '../src/document.js';
-import { documentFamilyResolver } from '../src/cssfont.js';
+import { documentFamilyResolver, stylesheetFontResolver } from '../src/cssfont.js';
+import type { CssFontFace } from '../src/cssfontface.js';
+import { INITIAL_STYLE, type ComputedStyle } from '../src/cssprop.js';
+import { EmbeddedFont } from '../src/embeddedfont.js';
+import { ResourceLimitError } from '../src/errors.js';
+import type { AuthoringFont } from '../src/stamp.js';
 import { buildNamedFont } from './helpers/build-sfnt.js';
 
 function folderWith(files: Record<string, Uint8Array>): string {
@@ -145,5 +150,117 @@ describe('memoization', () => {
     // across documents would leak one document's fonts into another.
     expect(documentFamilyResolver(Document.New()))
       .not.toBe(documentFamilyResolver(Document.New()));
+  });
+});
+
+const cssStyle = (fontFamily: string[], fontWeight = 400, fontStyle: ComputedStyle['fontStyle'] = 'normal') =>
+  ({ ...INITIAL_STYLE, fontFamily, fontWeight, fontStyle });
+
+const cssFace = (value: string, weight = 400, style: CssFontFace['style'] = 'normal', family = 'Heading'): CssFontFace =>
+  ({ family, weight, style, sources: [{ kind: 'url', value }] });
+
+function programName(font: AuthoringFont | undefined): string | undefined {
+  return font instanceof EmbeddedFont ? font.sfnt.postScriptName : undefined;
+}
+
+describe('stylesheet faces', () => {
+  it('uses the declared numeric weight within the matching slant', () => {
+    const resolve = stylesheetFontResolver(Document.New(), [
+      cssFace('Upright', 450), cssFace('Italics', 450, 'italic'),
+      cssFace('LightOblique', 410, 'oblique'), cssFace('HeavyOblique', 490, 'oblique'),
+    ], (src) => buildNamedFont({ family: src }));
+
+    expect(programName(resolve(cssStyle(['hEaDiNg'], 450, 'oblique')))).toBe('HeavyOblique');
+    expect(programName(resolve(cssStyle(['Heading'], 450, 'italic')))).toBe('Italics');
+  });
+
+  it('tries later tied faces first, their sources in order, and caches unavailable URLs', () => {
+    const urls: string[] = [];
+    const doc = Document.New();
+    const resolve = stylesheetFontResolver(doc, [
+      cssFace('Earlier'), { ...cssFace('Unused'), sources: [
+        { kind: 'url', value: 'absent' }, { kind: 'url', value: 'invalid' },
+      ] }, cssFace('absent', 700), cssFace('Earlier', 500, 'italic', 'Other'),
+    ], (src) => {
+      urls.push(src);
+      if (src === 'invalid') return Uint8Array.of(1, 2, 3);
+      if (src === 'Earlier') return buildNamedFont({ family: src });
+      return undefined;
+    });
+
+    const first = resolve(cssStyle(['Heading']));
+    expect(programName(first)).toBe('Earlier');
+    expect(resolve(cssStyle(['Heading'], 700))).toBe(first);
+    expect(resolve(cssStyle(['Other'], 500, 'italic'))).toBe(first);
+    expect(urls).toEqual(['absent', 'invalid', 'Earlier']);
+  });
+
+  it('gives an earlier registered or generic family priority over a later stylesheet family', () => {
+    const doc = Document.New();
+    doc.RegisterFontFolder(folderWith({ 'regular.ttf': buildNamedFont({ family: 'Registered' }) }));
+    const urls: string[] = [];
+    const resolve = stylesheetFontResolver(doc, [cssFace('Web'), cssFace('missing', 400, 'normal', 'Registered')], (src) => {
+      urls.push(src);
+      return src === 'Web' ? buildNamedFont({ family: 'Web' }) : undefined;
+    });
+
+    expect(resolve(cssStyle(['serif', 'Registered', 'Heading'], 700, 'italic'))).toBeUndefined();
+    expect(resolve(cssStyle(['Registered', 'Heading']))).toBeUndefined();
+    expect(resolve(cssStyle(['serif', 'Unused']))).toBeUndefined();
+    expect(urls).toEqual(['missing']);
+  });
+
+  it('resolves local names by registered PostScript identity', () => {
+    const doc = Document.New();
+    doc.RegisterFontFolder(folderWith({ 'bold.ttf': buildNamedFont({ family: 'Registered', postScriptName: 'Registered-Bold' }) }));
+    const localFace = (name: string, family: string): CssFontFace => ({
+      ...cssFace('unused', 400, 'normal', family), sources: [{ kind: 'local', value: name }],
+    });
+    const resolve = stylesheetFontResolver(doc, [localFace('Registered-Bold', 'Heading'), localFace('Registered', 'Other')]);
+
+    expect(programName(resolve(cssStyle(['Heading'])))).toBe('Registered-Bold');
+    expect(resolve(cssStyle(['Other']))).toBeUndefined();
+  });
+
+  it('delegates an unavailable face to the existing family fallback', () => {
+    const doc = Document.New();
+    doc.RegisterFontFolder(folderWith({ 'regular.ttf': buildNamedFont({ family: 'Registered' }) }));
+    const families = ['Missing', 'serif', 'Registered'];
+    const selected = stylesheetFontResolver(doc, [cssFace('missing.ttf', 400, 'normal', 'Missing')]);
+    expect(selected(cssStyle(families))).toBeUndefined();
+    expect(programName(documentFamilyResolver(doc)(families).regular)).toBe('Registered');
+  });
+
+  it.each(['base64', 'escaped base64', 'percent'] as const)('loads %s-encoded data without consulting the callback', (encoding) => {
+    const font = buildNamedFont({ family: 'Embedded' });
+    const escapeBytes = (bytes: Uint8Array) =>
+      Array.from(bytes, b => `%${b.toString(16).padStart(2, '0')}`).join('');
+    const base64 = Buffer.from(font).toString('base64');
+    const src = encoding === 'percent' ? `data:font/ttf,${escapeBytes(font)}`
+      : `DATA:font/ttf;base64,${encoding === 'base64' ? base64 : escapeBytes(Buffer.from(base64))}  `;
+    const doc = Document.New();
+    doc.loadLimits = doc.loadLimits.with({ maxFileBytes: font.length });
+    const resolve = stylesheetFontResolver(doc, [cssFace(src)], () => {
+      throw new Error('data URLs must resolve internally');
+    });
+
+    expect(programName(resolve(cssStyle(['Heading'])))).toBe('Embedded');
+  });
+
+  it.each(['data', 'callback'] as const)('rejects a %s font that exceeds the input byte limit', (source) => {
+    const doc = Document.New();
+    doc.loadLimits = doc.loadLimits.with({ maxFileBytes: 4 });
+    const font = buildNamedFont({ family: 'Oversized' });
+    const url = source === 'data' ? 'data:font/ttf;base64,AAECAwQ=' : 'overflow.ttf';
+    const resolve = stylesheetFontResolver(doc, [cssFace(url)], () => font);
+
+    expect(() => resolve(cssStyle(['Heading']))).toThrow(ResourceLimitError);
+  });
+
+  it('propagates errors raised by the caller callback', () => {
+    const error = new Error('asset store is unavailable');
+    const resolve = stylesheetFontResolver(Document.New(), [cssFace('offline.ttf')], () => { throw error; });
+
+    expect(() => resolve(cssStyle(['Heading']))).toThrow(error);
   });
 });

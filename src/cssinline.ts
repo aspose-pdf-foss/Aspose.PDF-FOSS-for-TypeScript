@@ -28,12 +28,14 @@ import type { Color } from './cssvalue.js';
 import { fixedPx } from './cssvalue.js';
 import type { TextRun } from './textdecor.js';
 import type { ResolvedFamily } from './mdstyle.js';
+import type { AuthoringFont } from './stamp.js';
 import { faceFor } from './mdstyle.js';
 import { preformat } from './preformat.js';
 import type { NotRendered } from './htmlreport.js';
 import { elementPolicy, selectedOptionText } from './htmlreport.js';
 
 export type FamilyResolver = (families: string[]) => ResolvedFamily;
+export type StyleFontResolver = (style: ComputedStyle) => AuthoringFont | undefined;
 
 export interface AtomicInline {
   /** 'svg' is an inline <svg>, rendered through the SVG importer (zch2.12).
@@ -83,10 +85,10 @@ interface State {
   link: string | undefined;
 }
 
-/** A run's identity. Two adjacent pieces merge when these agree. */
+/** A run's paint and link identity. Font handles are compared separately. */
 function keyOf(r: TextRun): string {
   return JSON.stringify([
-    r.font, r.fontSize, r.color, r.underline, r.strikethrough,
+    r.fontSize, r.color, r.underline, r.strikethrough,
     r.background, r.link,
   ]);
 }
@@ -94,12 +96,13 @@ function keyOf(r: TextRun): string {
 function runFor(
   text: string, s: State, resolveFamily: FamilyResolver,
   el: HtmlElement | null, unsupported: UnsupportedDeclaration[],
+  resolveStyleFont?: StyleFontResolver,
 ): TextRun {
   const st = s.style;
-  const family = resolveFamily(st.fontFamily);
   const run: TextRun = {
     text,
-    font: faceFor(family, st.fontWeight >= BOLD_AT, st.fontStyle !== 'normal'),
+    font: resolveStyleFont?.(st)
+      ?? faceFor(resolveFamily(st.fontFamily), st.fontWeight >= BOLD_AT, st.fontStyle !== 'normal'),
     fontSize: st.fontSize,
     color: rgbOf(st.color),
   };
@@ -146,6 +149,7 @@ export function inlineContentOf(
   resolveFamily: FamilyResolver,
   unsupported: UnsupportedDeclaration[],
   report: NotRendered[],
+  resolveStyleFont?: StyleFontResolver,
 ): InlineContent {
   const runs: TextRun[] = [];
   const atomics: AtomicInline[] = [];
@@ -159,9 +163,9 @@ export function inlineContentOf(
 
   const push = (text: string, s: State, el: HtmlElement | null): void => {
     if (text === '') return;
-    const run = runFor(text, s, resolveFamily, el, unsupported);
+    const run = runFor(text, s, resolveFamily, el, unsupported, resolveStyleFont);
     const last = runs[runs.length - 1];
-    if (!barrier && last !== undefined && keyOf(last) === keyOf(run)) {
+    if (!barrier && last !== undefined && last.font === run.font && keyOf(last) === keyOf(run)) {
       last.text += text;
       return;
     }

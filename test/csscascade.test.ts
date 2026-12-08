@@ -194,6 +194,136 @@ describe('collection', () => {
   });
 });
 
+describe('stylesheet font faces', () => {
+  it('reads the face name and preserves source order across URL and local syntaxes', () => {
+    const c = collect(parseHtml(String.raw`<style>
+      @FONT-FACE {
+        FoNt-FaMiLy: Chart\20 Face;
+        src: local('Installed Face'), URL(chart\-900.ttf) format(truetype),
+             url('font,900.woff2') FORMAT("WOFF2"), local(Installed Face Bold);
+        font-weight: 900;
+        font-style: OBLIQUE;
+      }
+    </style>`));
+    expect(c.fontFaces).toEqual([{
+      family: 'Chart Face', weight: 900, style: 'oblique', sources: [
+        { kind: 'local', value: 'Installed Face' },
+        { kind: 'url', value: 'chart-900.ttf' },
+        { kind: 'url', value: 'font,900.woff2' },
+        { kind: 'local', value: 'Installed Face Bold' },
+      ],
+    }]);
+    expect(c.unsupported).toEqual([]);
+  });
+
+  it('defaults the weight and style and keeps relative and data URLs intact', () => {
+    const c = collect(parseHtml(`<style>
+      @font-face { font-family: "Report Face";
+        src: url(../font.woff), url(data:font/woff;base64,AAAA); }
+    </style>`));
+    expect(c.fontFaces).toEqual([{
+      family: 'Report Face', weight: 400, style: 'normal', sources: [
+        { kind: 'url', value: '../font.woff' },
+        { kind: 'url', value: 'data:font/woff;base64,AAAA' },
+      ],
+    }]);
+  });
+
+  it('skips unusable sources and keeps the remaining sources in declaration order', () => {
+    const c = collect(parseHtml(`<style>
+      @font-face { font-family: Chart; font-weight: bold; font-style: italic;
+        src: url(bad.eot) format('embedded-opentype'), url(first.otf) format(opentype),
+             url(invalid.ttf) unexpected(), url(second.woff) format('woff'); }
+    </style>`));
+    expect(c.fontFaces).toEqual([{
+      family: 'Chart', weight: 700, style: 'italic', sources: [
+        { kind: 'url', value: 'first.otf' }, { kind: 'url', value: 'second.woff' },
+      ],
+    }]);
+  });
+
+  it('keeps the last usable descriptor in a face', () => {
+    const c = collect(parseHtml(`<style>
+      @font-face { font-family: Old; font-family: New; font-family: Invalid, List;
+        font-family: Important !important;
+        src: url(first.woff); src: url(second.woff); src: url(unsupported.svg) format(svg);
+        font-weight: 500.5; font-weight: bolder; font-style: normal; }
+    </style>`));
+    expect(c.fontFaces).toEqual([{
+      family: 'New', weight: 500.5, style: 'normal',
+      sources: [{ kind: 'url', value: 'second.woff' }],
+    }]);
+  });
+
+  it('reports unsupported descriptors and excludes invalid faces', () => {
+    const c = collect(parseHtml(`<style>
+      @font-face { font-family: Chart; src: url(chart.woff); unicode-range: U+4??; }
+      @font-face { font-family: MissingSource; }
+      @font-face { src: url(missing-family.woff); }
+      @font-face { font-family: FontRange; src: url(range.woff); font-weight: 100 900; }
+      @font-face { font-family: Angled; src: url(angled.woff); font-style: oblique 10deg; }
+      @font-face bogus { font-family: Prelude; src: url(prelude.woff); }
+      @font-face { font-family: inherit; src: url(inherit.woff); }
+    </style>`));
+    expect(c.fontFaces?.map((face) => face.family)).toEqual(['Chart']);
+    expect(c.unsupported.map(({ property, reason }) => [property, reason])).toEqual([
+      ['@font-face unicode-range', 'unknown-property'],
+      ['@font-face src', 'unparsable-value'],
+      ['@font-face font-family', 'unparsable-value'],
+      ['@font-face font-weight', 'unparsable-value'],
+      ['@font-face font-style', 'unparsable-value'],
+      ['@font-face', 'unparsable-value'],
+      ['@font-face font-family', 'unparsable-value'],
+    ]);
+  });
+
+  it('omits embedded data from the report for rejected sources', () => {
+    const c = collect(parseHtml(`<style>@font-face { font-family: Test;
+      src: url(data:font/woff;base64,very-long-content) format(svg); }</style>`));
+    expect(c.fontFaces).toEqual([]);
+    expect(c.unsupported).toEqual([expect.objectContaining({
+      property: '@font-face src', value: 'data:... format(...)', reason: 'unparsable-value',
+    })]);
+  });
+
+  it('reserves generic family names while accepting a local font with that name', () => {
+    const c = collect(parseHtml(`<style>
+      @font-face { font-family: serif; src: url(serif.woff); }
+      @font-face { font-family: 'System-UI'; src: url(system.woff); }
+      @font-face { font-family: Chart; src: local('Serif'); }
+    </style>`));
+    expect(c.fontFaces).toEqual([{
+      family: 'Chart', weight: 400, style: 'normal', sources: [{ kind: 'local', value: 'Serif' }],
+    }]);
+    expect(c.unsupported.map(({ property }) => property)).toEqual([
+      '@font-face font-family', '@font-face font-family',
+    ]);
+  });
+
+  it('collects faces in document order from matching print rules and stylesheets', () => {
+    const c = collect(parseHtml(`<style>
+      @font-face { font-family: First; src: url(1.woff); }
+      @media only print { @media not screen { @font-face { font-family: Second; src: url(2.woff); } } }
+      @media screen { @font-face { font-family: Inactive; src: url(inactive.woff); } }
+      @media print and (color) { @font-face { font-family: Feature; src: url(feature.woff); } }
+    </style>
+    <style media="screen">@font-face { font-family: Screen; src: url(screen.woff); }</style>
+    <style media="screen, print">@font-face { font-family: Third; src: url(3.woff); }</style>
+    <style media="print and (color)">@font-face { font-family: AttrFeature; src: url(attr.woff); }</style>
+    <style media=" ">@font-face { font-family: Fourth; src: url(4.woff); }</style>
+    <style type="text/x-scss">@font-face { font-family: WrongType; src: url(scss.woff); }</style>
+    <template><style>@font-face { font-family: Template; src: url(template.woff); }</style></template>`));
+    expect(c.fontFaces?.map((face) => face.family)).toEqual(['First', 'Second', 'Third', 'Fourth']);
+    expect(c.unsupported.filter((u) => u.reason === 'unsupported-media-feature')).toHaveLength(2);
+  });
+
+  it('keeps CSS recovery within a stylesheet', () => {
+    const c = collect(parseHtml(`<style>@media screen {</style>
+      <style>@font-face { font-family: Survives; src: url(survives.woff); }</style>`));
+    expect(c.fontFaces?.map((face) => face.family)).toEqual(['Survives']);
+  });
+});
+
 /** The winning declaration for `prop` on `#t`, rendered as source text. */
 function win(src: string, prop: string, which: 'all' | 'ua' = 'all'): string | undefined {
   const doc = parseHtml(src);

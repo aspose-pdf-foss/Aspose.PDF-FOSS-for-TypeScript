@@ -41,9 +41,15 @@
 
 import type { Document } from './document.js';
 import type { FamilyResolver } from './cssinline.js';
+import type { CssFontFace, CssFontSource } from './cssfontface.js';
+import type { ComputedStyle } from './cssprop.js';
+import type { EmbeddedFont } from './embeddedfont.js';
 import type { ResolvedFamily } from './mdstyle.js';
 import type { AuthoringFont } from './stamp.js';
 import { resolveFamily } from './mdstyle.js';
+import { compareFontWeights } from './fontmatch.js';
+import { decodeDataUri, isDataUri } from './datauri.js';
+import { markCallerError, rethrowLimit } from './errors.js';
 
 /** CSS generic family keywords, to the Standard-14 face that stands in.
  *
@@ -70,8 +76,8 @@ function resolveList(doc: Document, families: string[]): ResolvedFamily {
   const named: string[] = [];
   let generic: AuthoringFont | undefined;
   for (const f of families) {
-    const g = GENERIC[f.toLowerCase()];
-    if (g !== undefined) { generic ??= g; continue; }
+    const key = f.toLowerCase();
+    if (Object.hasOwn(GENERIC, key)) { generic ??= GENERIC[key]; continue; }
     named.push(f);
   }
   if (named.length > 0) {
@@ -100,4 +106,91 @@ export function documentFamilyResolver(doc: Document): FamilyResolver {
   };
   byDocument.set(doc, resolver);
   return resolver;
+}
+
+/** The three static slants in CSS Fonts 4 §5.2's style matching order. */
+const SLANT_ORDER = {
+  normal: ['normal', 'oblique', 'italic'],
+  italic: ['italic', 'oblique', 'normal'],
+  oblique: ['oblique', 'italic', 'normal'],
+};
+
+/** Lazily resolve an import's stylesheet faces before measuring or drawing text.
+ *  Returning undefined delegates lists without a stylesheet family, and lists
+ *  with no usable family, to the existing resolver. */
+export function stylesheetFontResolver(
+  doc: Document, faces: readonly CssFontFace[], resolveFont?: (src: string) => Uint8Array | undefined,
+): (style: ComputedStyle) => EmbeddedFont | undefined {
+  const byFamily = new Map<string, CssFontFace[]>();
+  // A stable sort preserves this reversed order for equally ranked faces.
+  for (let i = faces.length - 1; i >= 0; i--) {
+    const face = faces[i];
+    const family = face.family.toLowerCase();
+    const group = byFamily.get(family);
+    if (group === undefined) byFamily.set(family, [face]);
+    else group.push(face);
+  }
+  if (byFamily.size === 0) return () => undefined;
+
+  const sources = new Map<string, EmbeddedFont | undefined>();
+  const choices = new Map<string, EmbeddedFont | undefined>();
+  const checkSize = (size: number): void => doc.loadLimits.enforce('maxFileBytes', size, 'HTML stylesheet font');
+
+  function callerFont(src: string): Uint8Array | undefined {
+    try { return resolveFont?.(src); }
+    catch (caught) { rethrowLimit(caught); throw markCallerError(caught); }
+  }
+
+  function load(source: CssFontSource): EmbeddedFont | undefined {
+    if (source.kind === 'local') {
+      const font = doc.fontByPostScriptName(source.value);
+      return font?.sfnt.cmap.size ? font : undefined;
+    }
+    const inline = isDataUri(source.value);
+    const bytes = inline ? decodeDataUri(source.value, checkSize) : callerFont(source.value);
+    if (bytes === undefined) return undefined;
+    checkSize(bytes.byteLength);
+    try {
+      // Save can read the original glyph program after this callback returns.
+      const font = doc.AddFont(inline ? bytes : new Uint8Array(bytes));
+      return font.sfnt.cmap.size ? font : undefined;
+    } catch (caught) { rethrowLimit(caught); return undefined; }
+  }
+
+  function fromSources(face: CssFontFace): EmbeddedFont | undefined {
+    for (const source of face.sources) {
+      const key = `${source.kind}:${source.value}`;
+      if (!sources.has(key)) sources.set(key, load(source));
+      const selected = sources.get(key);
+      if (selected !== undefined) return selected;
+    }
+    return undefined;
+  }
+
+  function select(families: string[], st: ComputedStyle): EmbeddedFont | undefined {
+    const slants = SLANT_ORDER[st.fontStyle];
+    for (const family of families) {
+      const group = byFamily.get(family);
+      if (group !== undefined) {
+        const ranked = group.slice().sort((a, b) => slants.indexOf(a.style) - slants.indexOf(b.style)
+          || compareFontWeights(a.weight, b.weight, st.fontWeight));
+        for (const face of ranked) {
+          const font = fromSources(face);
+          if (font !== undefined) return font;
+        }
+      }
+      // The usual family resolver owns generic and registered fallback.
+      // A family it can use takes precedence over later stylesheet faces.
+      if (Object.hasOwn(GENERIC, family) || doc.LoadFontByName(family) !== undefined) return undefined;
+    }
+    return undefined;
+  }
+
+  return (st) => {
+    const families = st.fontFamily.map((name) => name.toLowerCase());
+    if (!families.some((name) => byFamily.has(name))) return undefined;
+    const key = JSON.stringify([families, st.fontWeight, st.fontStyle]);
+    if (!choices.has(key)) choices.set(key, select(families, st));
+    return choices.get(key);
+  };
 }

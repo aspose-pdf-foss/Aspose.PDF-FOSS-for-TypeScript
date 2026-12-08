@@ -4022,9 +4022,13 @@ Source (`src/`):
   `mdflow.ts`'s shape for `mdflow.ts`'s reason. `cssfont.ts` is the
   `FamilyResolver` every module below deferred here, and it is the ONLY module
   in the CSS stack allowed to import `document.js`.
+  **cssfontface.ts** parses static font descriptors from the active stylesheet.
+  The cascade passes them to inline layout, where `cssfont.ts` loads the faces
+  requested by computed text. Source results are cached for one import. Data
+  URLs use the font parser and other URLs resolve through `resolveFont`.
   **Invariant:** `htmlElements` takes a `Document` and a WIDTH where
-  `markdownElements` takes neither, and both are forced. Fonts come from
-  `LoadFontFamily`; and `zch2.4` resolves boxes at BUILD time, so the width
+  `markdownElements` takes neither, and both are forced. Registered fonts
+  use `LoadFontFamily`. HTML boxes resolve at BUILD time, so the width
   must be known then. A Markdown element carries no resolved geometry and is
   width-independent until it places.
   **Invariant:** the width is POSITIONAL, not an option, so no caller of the

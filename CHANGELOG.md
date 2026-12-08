@@ -21,6 +21,11 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ### Added
 
+- **Stylesheet fonts for HTML import.** Static `@font-face` rules select
+  embedded or caller-supplied font bytes by family, weight and slant. The
+  chosen font supplies both the layout metrics and the glyphs saved in the
+  PDF. (f2jz.1)
+
 - **Distinct XFA page masters in whole-document merges.** Compatible forms
   can keep their own page sizes, content areas and bound master fields.
   Each input starts on a fresh page. A conflict that would change pagination

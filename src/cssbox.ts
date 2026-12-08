@@ -39,7 +39,8 @@ import type { ComputedStyle, UnsupportedDeclaration } from './cssprop.js';
 import type { TextRun } from './textdecor.js';
 import { computeStyles } from './csscompute.js';
 import { inlineContentOf } from './cssinline.js';
-import type { AtomicInline, FamilyResolver } from './cssinline.js';
+import type { AtomicInline, FamilyResolver, StyleFontResolver } from './cssinline.js';
+import type { CssFontFace } from './cssfontface.js';
 import type { NotRendered } from './htmlreport.js';
 import { elementPolicy } from './htmlreport.js';
 
@@ -129,9 +130,13 @@ function contributesInline(n: HtmlNode, styles: Map<HtmlElement, ComputedStyle>)
 
 export function buildBoxes(
   root: HtmlDocument, resolveFamily: FamilyResolver, limits?: LoadLimits,
+  stylesheetFonts?: (faces: readonly CssFontFace[]) => StyleFontResolver,
 ): { boxes: BoxNode[]; unsupported: UnsupportedDeclaration[]; report: NotRendered[] } {
-  const { styles, unsupported } = computeStyles(root, limits);
+  const { styles, unsupported, fontFaces } = computeStyles(root, limits);
   const report: NotRendered[] = [];
+  const resolveStyleFont = fontFaces.length ? stylesheetFonts?.(fontFaces) : undefined;
+  const inline = (nodes: HtmlNode[], style: ComputedStyle) =>
+    inlineContentOf(nodes, style, styles, resolveFamily, unsupported, report, resolveStyleFont);
 
   /** The `blocks | inline` content of an element, the same rule for a cell as
    *  for a paragraph. A second content builder is how a cell comes to render
@@ -141,7 +146,7 @@ export function buildBoxes(
     const hasBlockChild = el.children.some((c) => isBlockLevel(c, styles));
 
     if (!hasBlockChild) {
-      const c = inlineContentOf(el.children, style, styles, resolveFamily, unsupported, report);
+      const c = inline(el.children, style);
       return { kind: 'inline', ...c };
     }
 
@@ -151,7 +156,7 @@ export function buildBoxes(
     let pending: HtmlNode[] = [];
     const flush = (): void => {
       if (!pending.some((n) => contributesInline(n, styles))) { pending = []; return; }
-      const c = inlineContentOf(pending, style, styles, resolveFamily, unsupported, report);
+      const c = inline(pending, style);
       if (c.runs.length > 0 || c.atomics.length > 0) {
         children.push({
           kind: 'anonymous', el: null, style, float: 'none', clear: 'none',
@@ -197,7 +202,7 @@ export function buildBoxes(
     nodes: HtmlNode[], style: ComputedStyle, inHead: boolean,
   ): TableCellBox | null => {
     if (!nodes.some((n) => contributesInline(n, styles))) return null;
-    const c = inlineContentOf(nodes, style, styles, resolveFamily, unsupported, report);
+    const c = inline(nodes, style);
     if (c.runs.length === 0 && c.atomics.length === 0) return null;
     return {
       el: null, style, colSpan: 1, rowSpan: 1, header: inHead,

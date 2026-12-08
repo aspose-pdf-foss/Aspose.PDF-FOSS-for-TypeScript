@@ -29,10 +29,12 @@ import { customPropEnv, resolveDeclValue, isCustomProperty } from './cssvar.js';
 import type { VarEnv } from './cssvar.js';
 import type { CssValue } from './cssparse.js';
 import type { ElementDeclarations } from './csscascade.js';
+import type { CssFontFace } from './cssfontface.js';
 
 export interface ComputeResult {
   styles: Map<HtmlElement, ComputedStyle>;
   unsupported: UnsupportedDeclaration[];
+  fontFaces: CssFontFace[];
 }
 
 /** The initial value, with the three `'currentcolor'` initials resolved. One
@@ -189,5 +191,5 @@ export function computeStyles(root: HtmlDocument, limits?: LoadLimits): ComputeR
   };
   visit(root, null, new Map());
 
-  return { styles, unsupported };
+  return { styles, unsupported, fontFaces: collected.fontFaces };
 }

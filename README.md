@@ -1692,6 +1692,42 @@ side leaves a deeper float on the other still narrowing the region. A float that
 does not fit the remaining column height is carried to the top of the next
 column, and the content after it keeps filling the current one.
 
+### Use Stylesheet Fonts in HTML Import
+
+`AddHtml`, its asynchronous variants, and `htmlFileToPdf` can use static
+`@font-face` rules from embedded stylesheets. Declare a family, weight, and
+style for each face. HTML text selects the face before line breaking and
+embeds the same font in the PDF.
+
+```ts
+const html = `
+  <style>
+    @font-face {
+      font-family: Report;
+      font-weight: 600;
+      src: url("report-semibold.woff2") format("woff2");
+    }
+    h1 { font-family: Report, sans-serif; font-weight: 600; }
+  </style>
+  <h1>Quarterly report</h1>
+`;
+doc.AddHtml(html, {
+  resolveFont: src => src === 'report-semibold.woff2' ? reportFontBytes : undefined,
+});
+```
+
+Embedded `data:` URLs are decoded directly. For other font URLs, including
+relative paths passed to `htmlFileToPdf`, supply bytes with `resolveFont`.
+The font loader accepts TrueType, OpenType, WOFF and WOFF2. A `local()` entry
+looks for the exact PostScript name in the document's registered font folders.
+Sources are tried in order. When no face can be loaded, the importer proceeds
+through the font-family list. An explicit `resolveFamily` takes precedence
+over stylesheet faces.
+
+Use a named CSS family, a single numeric weight or `normal` or `bold`, and one
+of the styles `normal`, `italic` and `oblique`. The importer reports unsupported descriptors
+such as `unicode-range` in the import result.
+
 ### Round and Decorate HTML Boxes
 
 `border-radius` and `background-image` render on any block box `AddHtml` draws.
@@ -6872,7 +6908,7 @@ implementation-defined and we decline to guess.
 | `DocxFlowResult` | What every DOCX entry point reports: `skipped`. |
 | `DocxSkipped` | One construct `AddDocx` did not render as written: `name`, `count`, and `kind` — `'dropped'` or `'degraded'`. |
 | `AddHtmlResult` | What `Page.AddHtml` reports. |
-| `HtmlFlowOptions` | Options shared by the three `AddHtml` entry points. |
+| `HtmlFlowOptions` | Options shared by the three `AddHtml` entry points, including `resolveFont` for stylesheet font URLs. |
 | `HtmlFlowResult` | What every HTML entry point reports. |
 | `HtmlElements` | What `htmlElements` produced. |
 | `htmlElements` | Lower an HTML document to flow elements — the one implementation the three `AddHtml` entry points share. |

@@ -1,4 +1,5 @@
 import { describe, it, expect } from 'vitest';
+import { Document } from '../src/document.js';
 import { parseHtml } from '../src/htmltree.js';
 import { computeStyles } from '../src/csscompute.js';
 import { inlineContentOf } from '../src/cssinline.js';
@@ -6,6 +7,7 @@ import type { FamilyResolver } from '../src/cssinline.js';
 import type { ComputedStyle, UnsupportedDeclaration } from '../src/cssprop.js';
 import type { HtmlElement, HtmlNode } from '../src/htmldom.js';
 import type { ResolvedFamily } from '../src/mdstyle.js';
+import { buildNamedFont } from './helpers/build-sfnt.js';
 
 /** A Standard-14 stub: enough to tell the four faces apart by name. */
 const FAMILY: ResolvedFamily = {
@@ -27,7 +29,7 @@ function elementsOf(n: HtmlNode): HtmlElement[] {
 }
 
 /** Lower the inline children of `#t`. */
-function lower(src: string): {
+function lower(src: string, resolveFamily = resolver): {
   runs: ReturnType<typeof inlineContentOf>['runs'];
   atomics: ReturnType<typeof inlineContentOf>['atomics'];
   unsupported: UnsupportedDeclaration[];
@@ -37,7 +39,7 @@ function lower(src: string): {
   const el = elementsOf(doc).find((e) => e.attrs.get('id') === 't') as HtmlElement;
   const style = styles.get(el) as ComputedStyle;
   const unsupported: UnsupportedDeclaration[] = [];
-  const c = inlineContentOf(el.children, style, styles, resolver, unsupported, []);
+  const c = inlineContentOf(el.children, style, styles, resolveFamily, unsupported, []);
   return { runs: c.runs, atomics: c.atomics, unsupported };
 }
 
@@ -56,6 +58,19 @@ describe('text and runs', () => {
 
   it('splits a run where the derived style changes', () => {
     expect(texts('<p id=t>a<b>b</b>c</p>')).toEqual(['a', 'b', 'c']);
+  });
+
+  it('keeps adjacent runs with distinct embedded font handles separate', () => {
+    const doc = Document.New();
+    const bytes = buildNamedFont({ family: 'Face' });
+    const first = doc.AddFont(bytes);
+    const second = doc.AddFont(bytes, { shaper: () => [] });
+    first.shape = true;
+    const runs = lower('<p id=t>a<b>b</b>c</p>', () => ({
+      regular: first, bold: second, italic: first, boldItalic: second,
+    })).runs;
+    expect(runs.map(r => r.text)).toEqual(['a', 'b', 'c']);
+    expect(runs[1]?.font).toBe(second);
   });
 
   it('picks the bold face at weight >= 600, matching fontmatch.ts bold slot', () => {

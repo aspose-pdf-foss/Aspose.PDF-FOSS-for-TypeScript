@@ -9,7 +9,7 @@ import { runOperation, type OperationContext, type OperationSteps } from './oper
  *  mdflow.ts's shape for mdflow.ts's reason.
  *
  *  Invariant: it takes a Document and a WIDTH where markdownElements takes
- *  neither, and both are forced. Fonts come from doc.LoadFontFamily; and
+ *  neither, and both are forced. Fonts come from stylesheet or registered faces;
  *  zch2.4 resolves boxes at BUILD time, because three call sites read
  *  spaceBefore before place() ever runs (flowplace.ts:63, flow.ts:1298, and
  *  flow.ts:1330's keep-with-next lookahead), so a gap computed later can never
@@ -43,14 +43,16 @@ import { parseHtml } from './htmltree.js';
 import { elementFloat } from './flowfloat.js';
 import { buildSvgForm } from './svgembed.js';
 import { lowerHtmlSteps } from './cssflow.js';
-import { documentFamilyResolver } from './cssfont.js';
+import { documentFamilyResolver, stylesheetFontResolver } from './cssfont.js';
 import { rethrowLimit } from './errors.js';
 
 /** Options shared by the three `AddHtml` entry points. */
 export interface HtmlFlowOptions extends OperationControlOptions {
-  /** Override the font bridge. Default: the document's registered families
-   *  first, then the Standard-14 generics — see cssfont.ts. */
+  /** Override stylesheet and registered font selection for HTML text. */
   resolveFamily?: FamilyResolver;
+  /** Supply bytes for a stylesheet font's URL. Embedded data URLs decode
+   * directly. Return undefined to try the next source. */
+  resolveFont?: (src: string) => Uint8Array | undefined;
   /** Supply the bytes for an `<img src>`. `data:` URIs are decoded without
    *  this; anything else is the caller's, which is how this library renders
    *  pictures while touching neither `fs` nor the network. Return `undefined`
@@ -111,12 +113,18 @@ export function htmlElements(doc: Document, src: string | HtmlDocument, width: n
 export function* htmlElementsSteps(doc: Document, src: string | HtmlDocument, width: number, options: HtmlFlowOptions, context: OperationContext): OperationSteps<HtmlElements> {
   if (options.resolveImage !== undefined && typeof options.resolveImage !== 'function')
     throw new TypeError('resolveImage must be a function');
+  const { resolveFamily, resolveFont } = options;
+  if (resolveFont !== undefined && typeof resolveFont !== 'function')
+    throw new TypeError('resolveFont must be a function');
   const root = typeof src === 'string' ? parseHtml(src) : src;
   yield context.progress('parse', 1, 1);
   return yield* lowerHtmlSteps(root, {
     width,
     limits: doc.loadLimits,
-    resolveFamily: options.resolveFamily ?? documentFamilyResolver(doc),
+    resolveFamily: resolveFamily ?? documentFamilyResolver(doc),
+    stylesheetFonts: resolveFamily === undefined
+      ? faces => stylesheetFontResolver(doc, faces, resolveFont)
+      : undefined,
     resolveImage: options.resolveImage,
     // The adapter captures this Document. cssflow.ts is a pure leaf and cannot
     // construct one; placeElements needs one and paintAt takes only a Page.
