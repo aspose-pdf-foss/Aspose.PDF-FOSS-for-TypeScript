@@ -815,6 +815,30 @@ docA.Append(docB);                               // copy all of docB's pages ont
 docA.InsertPage(1, docB.Pages[0]);               // copy a single page across documents
 ```
 
+Pass regular files in the order their pages should appear.
+
+```ts
+import { mergePdfFiles } from '@asposefoss/pdf';
+
+await mergePdfFiles(['chapter-1.pdf', 'chapter-2.pdf'], 'book.pdf', { overwrite: false });
+```
+
+For two or more regular input files totaling at least 64 MiB, an ordinary full save
+copies unchanged stream payloads directly from the open inputs into a staged output
+file. The output must be distinct from every input, including through symbolic or
+hard links. The helper closes its inputs and publishes the completed PDF atomically.
+Page order, bookmarks, attachment names and compatible XFA packets follow the
+same rules as `Document.Merge`.
+
+Single inputs, smaller jobs, output aliases, input credentials (`password` or
+`recipient`), and output compression, stream filtering, encryption or linearization
+use a buffered merge. Set an output owner password through `encrypt.ownerPassword`.
+Size optimization, signature removal and format conversion are separate operations.
+The helper rejects unknown options. Pass `limits` to change the default input and
+object size limits for trusted large files. Memory still depends on the object graph
+and on data that needs decoding, including XFA packets. Damaged-file recovery can
+require an entire input in memory.
+
 `ExtractPages` retargets links to selected pages. When a page occurs twice,
 a self-link points to its own copy and links from other pages use the first copy.
 A link to an omitted page loses its local target. URI links keep their addresses.
@@ -5500,7 +5524,7 @@ processed units that were skipped; they are not a global percentage.
 
 The public entry points are organized around `Document` and `Page` (the core object model),
 `StdFont`/`EmbeddedFont` (text authoring), `Annotation` and `Field` (interactive content), and
-per-capability builders such as `PageGraphics`, `Flow` and `Table` — 634 public types plus 176
+per-capability builders such as `PageGraphics`, `Flow` and `Table` — 635 public types plus 177
 functions, classes and constants, grouped below by capability. Every name `index.ts` exports appears in one
 of these tables.
 
@@ -6451,6 +6475,8 @@ method and property grouped by the object it belongs to, each with a one-line de
 | `Document.OpenFile(name, opts?)` | Parse a PDF from disk. Regular files of 64 MiB or more use seekable reads. |
 | `doc.Close()` | Release the owned input file descriptor. Safe to repeat and safe for byte-backed documents. |
 | `splitPdfFile(inputPath, outDir, opts?)` | Split a PDF on disk into `page-N.pdf` files |
+| `mergePdfFiles(inputPaths, outputPath, opts?)` | Merge PDF files in order and atomically publish the output. Returns `Promise<void>`. |
+| `MergePdfFileOptions` | Input credentials and limits, full-save options, cancellation, progress and overwrite policy for `mergePdfFiles`. |
 | `readMetadataFile(inputPath)` | A PDF's `/Info` metadata, read from disk |
 | `updateMetadataFile(inputPath, outputPath, update, opts?)` | Merge metadata. An undefined field keeps its value and a null field deletes it. |
 | `clearMetadataFile(inputPath, outputPath, opts?)` | Remove all document metadata |
@@ -7057,7 +7083,7 @@ still carries GitHub's number.
 
 | Aspose facade / plugin | Here |
 |---|---|
-| `PdfFileEditor.Concatenate`, Python `Merger` | `Document.Merge(...docs)` |
+| `PdfFileEditor.Concatenate`, Python `Merger` | `Document.Merge(...docs)` or `await mergePdfFiles(paths, outPath)` |
 | `PdfFileEditor.SplitToPages`, Python `Splitter` | `doc.Split()`, or `splitPdfFile(inPath, outDir)` |
 | `PdfFileEditor.Extract` | `doc.ExtractPages(numbers)` |
 | `PdfExtractor.ExtractText`, Python `TextExtractor` | `page.GetText()` |
@@ -7096,8 +7122,8 @@ still carries GitHub's number.
   on its parser's own 1,000-level cap; and **font parsing beyond one glyph** — each glyph's
   charstring or composite expansion is bounded by `maxGlyphOperations` and each character map by
   `maxContainerItems`, but a font with tens of thousands of glyphs each just under the bound is
-  bounded only per glyph, so drawing all of them multiplies. The `node.ts` file helpers
-  (`splitPdfFile`, `savePageImageFile` and the rest) take no `limits` option and always apply the
+  bounded only per glyph, so drawing all of them multiplies. `mergePdfFiles` accepts
+  caller-supplied `limits`. File helpers such as `splitPdfFile` and `savePageImageFile` apply the
   defaults. A `/Prev` cycle is damage rather than a limit: the file opens through recovery and
   `doc.recovery` names the cycle.
 - **Damaged-file recovery is partial** — `Document.Open` falls back to scanning the file for `N G obj` headers when the cross-reference structure cannot be read, when an object will not parse at the offset the xref gave, or when `/Root` does not resolve to a `/Type /Catalog`. `doc.recovery` then describes what was `repaired` and what was `lost`; it is `undefined` after a clean parse, and a healthy file is never scanned. Objects stored inside an `/ObjStm` carry no `N G obj` header of their own, but the container does, so the scan finds it and registers everything it declares. A container whose payload is damaged is decoded as far as it goes rather than dropped whole: the objects stored before the damage are recovered, the rest are reported in `doc.recovery.objectStreams` (one record per container, naming what it recovered, what it cost, and why), and a reference to a dropped object resolves to `null`. This is the one loss recovery cannot backfill — an object inside an `/ObjStm` exists nowhere else in the file — and the recovered bytes immediately after the damage point are best-effort, so an object that parses cleanly is kept and anything malformed is dropped. When no trailer survives anywhere, one is rebuilt: `/Root` is the `/Type /Catalog` object with a walkable `/Pages` at the highest file offset, and `/Info` is the metadata-bearing dict the catalog graph does not reach — or, failing that, the `/Root /Metadata` XMP packet. `doc.recovery.trailer` then reports both choices and every catalog candidate considered. Two limits: an encrypted document that lost its trailer also lost `/ID`, which RC4 and AES-128 hash into the file key, so those are refused with an error naming `/ID` (AES-256 and certificate-based encryption derive their keys without it and recover normally); and a scan cannot distinguish a live object from a freed one whose bytes remain, so a deleted object may be revived (harmless — `Save()` sweeps anything unreferenced). Strictness is unchanged for sound files: if the xref reads and `/Root` resolves, a malformed object still throws. `Save()` rewrites the whole reachable graph, so saving a recovered document produces a clean file — but it writes the page tree as salvaged, `/Count` included, so call `doc.Repair()` first to have it list the pages it really holds; signing one throws, because incremental signing appends to the damaged original bytes.

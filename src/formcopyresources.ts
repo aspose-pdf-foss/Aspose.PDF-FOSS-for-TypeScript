@@ -1,6 +1,7 @@
 import type { Document } from './document.js';
 import { parseContentStream, serializeContentStream } from './content.js';
 import { rewriteRefs } from './extractor.js';
+import { copyForSerialization } from './bytesource.js';
 import { isArray, isDict, isName, isStream, isString, name, type PdfDict, type PdfObject, type PdfRef } from './types.js';
 
 /** A suffix must be free in both sets so it cannot displace an incoming
@@ -123,7 +124,7 @@ export function bindAppearanceResources(doc: Document, acro: PdfDict, aliases: R
     if (!result) {
       const dict = new Map(stream.dict);
       dict.set('Resources', resources);
-      result = allocate({ kind: 'stream', dict, raw: stream.raw });
+      result = allocate(copyForSerialization(stream, dict));
       variants.set(resources, result);
     }
     return result;

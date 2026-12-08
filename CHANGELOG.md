@@ -21,6 +21,12 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ### Added
 
+- **Streaming file merges.** `mergePdfFiles(inputPaths, outputPath, options?)` copies
+  unchanged streams directly from disk for ordinary full saves with at least two
+  regular inputs totaling 64 MiB and a distinct output. qpdf verified the page
+  order and image contents in a 2,147,484,831-byte output produced at 221 MiB peak
+  process RSS on Windows x64. (qgqh.6)
+
 - **Streaming output for ordinary full saves.** `Document.WriteTo(path)`
   copies unchanged file-backed streams in chunks of up to 1 MiB and records
   their objects' offsets as it writes. The destination is replaced after the

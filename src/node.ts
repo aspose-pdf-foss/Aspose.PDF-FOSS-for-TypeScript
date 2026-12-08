@@ -1,8 +1,8 @@
 import { createOperationControl, type OperationControlOptions } from './checkpoint.js';
-import { readFile, mkdir, stat } from 'node:fs/promises';
-import { readFileSync } from 'node:fs';
+import { readFile, mkdir, open, stat } from 'node:fs/promises';
+import { constants, readFileSync } from 'node:fs';
 import { dirname, isAbsolute, join, relative, resolve } from 'node:path';
-import { Document, SplitOptions } from './document.js';
+import { Document, SEEKABLE_FILE_THRESHOLD, type OpenOptions, type SaveOptions, type SplitOptions } from './document.js';
 import { LoadLimits } from './loadlimits.js';
 import { Metadata, MetadataUpdate } from './metadata.js';
 import { ImageOptions } from './raster.js';
@@ -69,14 +69,102 @@ export async function textFileToPdf(inputPath: string, outPath: string,
   await writeFileAtomicallyAsync(outPath, output, overwrite, control.checkpoint);
 }
 
-/** Read a PDF for one of the wrappers below, refusing an oversized file from
- *  its SIZE before reading it — `Document.OpenFile`'s rule, for the same
- *  reason. The wrappers take no `limits` option, so they are always bounded by
- *  the defaults; a caller trusting a larger file opens it with
- *  `Document.Open(bytes, { limits })` directly. */
+/** Check the size before allocating the input image. Document.Open checks
+ * the bytes again, including if the file grew during the read. */
 async function readPdfFile(path: string): Promise<Uint8Array> {
   LoadLimits.defaults.enforce('maxFileBytes', (await stat(path)).size, path);
   return new Uint8Array(await readFile(path));
+}
+
+/** Input credentials and limits apply to all inputs. Save options apply to the merged document. */
+export interface MergePdfFileOptions extends OpenOptions, Omit<SaveOptions, 'incremental'>, FileOutputOptions {}
+
+const mergeOptionNames = {
+  password: true, recipient: true, limits: true, compressed: true, linearized: true,
+  encrypt: true, streamFilter: true, balancePageTree: true, overwrite: true,
+  signal: true, onProgress: true,
+} satisfies Record<keyof MergePdfFileOptions, true>;
+
+async function readMergeInput(path: string, limits: LoadLimits, checkpoint: () => void): Promise<Uint8Array> {
+  const file = await open(path, constants.O_RDONLY | constants.O_NONBLOCK);
+  try {
+    const info = await file.stat({ bigint: true });
+    if (!info.isFile()) throw new TypeError(`Expected a regular file: ${path}`);
+    const size = Number(info.size);
+    limits.enforce('maxFileBytes', size, path);
+    const bytes = new Uint8Array(size);
+    for (let offset = 0; offset < size;) {
+      checkpoint();
+      const { bytesRead } = await file.read(bytes, offset, Math.min(1024 * 1024, size - offset), offset);
+      if (!bytesRead) throw new Error(`Unexpected EOF reading PDF input file: ${path}`);
+      offset += bytesRead;
+    }
+    const current = await file.stat({ bigint: true });
+    if (current.size !== info.size || current.mtimeNs !== info.mtimeNs) throw new Error(`PDF input file changed: ${path}`);
+    return bytes;
+  } finally { await file.close(); }
+}
+
+async function eligibleMergePaths(inputs: readonly string[], output: string): Promise<boolean> {
+  if (inputs.length < 2) return false;
+  const dest = await stat(output, { bigint: true }).catch((error: NodeJS.ErrnoException) => {
+    rethrowLimit(error);
+    if (error.code !== 'ENOENT') throw error;
+    return undefined;
+  });
+  let total = 0n;
+  for (const input of inputs) {
+    const file = await stat(input, { bigint: true });
+    if (!file.isFile() || (dest && file.dev === dest.dev && file.ino === dest.ino)) return false;
+    total += file.size;
+  }
+  return total >= BigInt(SEEKABLE_FILE_THRESHOLD);
+}
+
+/** Merge files in order, preserving the catalog features supported by Document.Merge.
+ * Large ordinary merges copy opaque stream ranges from their original files. */
+export async function mergePdfFiles(inputPaths: readonly string[], outputPath: string,
+  options: MergePdfFileOptions = {}): Promise<void> {
+  const { control, overwrite, operationOptions } = captureFileControl(options);
+  const { password, recipient, limits = LoadLimits.defaults, ...save } = operationOptions;
+  for (const key of Object.keys(options)) {
+    if (!Object.hasOwn(mergeOptionNames, key)) throw new TypeError(`mergePdfFiles: unsupported option ${key}`);
+  }
+  const paths = [...inputPaths];
+  if (!paths.length) throw new RangeError('mergePdfFiles requires at least one input');
+  const stream = password === undefined && !recipient && !save.compressed && !save.linearized && !save.encrypt
+    && !save.streamFilter && await eligibleMergePaths(paths, outputPath);
+  const docs: Document[] = [];
+  function closeInputs(): void {
+    let failure: unknown;
+    while (docs.length) {
+      try { docs.pop()!.Close(); }
+      catch (error) { rethrowLimit(error); failure ??= error; }
+    }
+    if (failure !== undefined) throw failure;
+  }
+  try {
+    await writeFileAtomicallyAsync(outputPath, async sink => {
+      const openOptions = { limits, password, recipient };
+      for (const path of paths) {
+        control.checkpoint();
+        docs.push(stream ? Document.openMergeInput(path, openOptions)
+          : Document.Open(await readMergeInput(path, limits, control.checkpoint), openOptions));
+        await control.checkpointAsync({ operation: 'mergePdfFiles', phase: 'open', completed: docs.length, total: paths.length });
+      }
+      const merged = Document.mergeFileInputs(docs, limits, stream);
+      control.checkpoint();
+      if (stream) {
+        await merged.writeMergeToSink(sink, save);
+        closeInputs();
+        return;
+      }
+      closeInputs();
+      const bytes = await merged.SaveAsync(save);
+      control.checkpoint();
+      return bytes;
+    }, overwrite, control.checkpoint);
+  } finally { closeInputs(); }
 }
 
 /** Read a PDF from disk, split it, and write `page-N.pdf` files into `outDir`. */

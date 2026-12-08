@@ -1,6 +1,6 @@
 import { randomUUID } from 'node:crypto';
 import {
-  closeSync, constants, fchmodSync, fsyncSync, lstatSync, openSync,
+  chmodSync, closeSync, constants, fchmodSync, fsyncSync, lstatSync, openSync,
   readlinkSync, realpathSync, renameSync, unlinkSync, writeFileSync, type BigIntStats, type Stats,
 } from 'node:fs';
 import { link, lstat, open, readlink, realpath, rename, unlink } from 'node:fs/promises';
@@ -65,16 +65,22 @@ function checkWritableTarget(target: string, stat: BigIntStats | undefined): voi
   closeSync(openSync(target, constants.O_WRONLY | constants.O_NONBLOCK));
 }
 
+function requireSameTarget(original: ReturnType<typeof outputTarget>, current: ReturnType<typeof outputTarget>): void {
+  if (current.target !== original.target || current.stat?.dev !== original.stat?.dev || current.stat?.ino !== original.stat?.ino)
+    throw new Error('PDF output destination changed during serialization');
+}
+
 /** Batch small object and xref fragments. Large stream chunks go straight to
  * the descriptor. The PDF position includes bytes waiting in the buffer. */
-function writeStagedPdf(fd: number, produce: (sink: PdfOutputSink) => void): void {
+function stagedPdfSink(fd: number): PdfOutputSink & { flush(): void } {
   const buffer = Buffer.allocUnsafe(64 * 1024);
   let used = 0, position = 0;
   const flush = () => {
     if (used) writeFileSync(fd, buffer.subarray(0, used));
     used = 0;
   };
-  produce({
+  return {
+    flush,
     get position() { return position; },
     write(bytes) {
       const end = position + bytes.length;
@@ -87,13 +93,13 @@ function writeStagedPdf(fd: number, produce: (sink: PdfOutputSink) => void): voi
       }
       position = end;
     },
-  });
-  flush();
+  };
 }
 
 /** Publish a complete file with one rename on the destination filesystem. */
 export function writeFileAtomically(path: string, output: Uint8Array | ((sink: PdfOutputSink) => void)): void {
-  const { target, stat } = outputTarget(path);
+  const original = outputTarget(path);
+  const { target, stat } = original;
   checkWritableTarget(target, stat);
   const stage = siblingPath(target);
   const fd = openSync(stage, 'wx', stat ? 0o600 : 0o666);
@@ -102,12 +108,13 @@ export function writeFileAtomically(path: string, output: Uint8Array | ((sink: P
     try {
       let permissions = stat?.mode;
       if (typeof output === 'function') {
-        writeStagedPdf(fd, output);
+        const sink = stagedPdfSink(fd);
+        output(sink);
+        sink.flush();
         // Progress callbacks run while staging. Follow links again and honor
         // permission changes before replacing the same destination.
         const current = outputTarget(path);
-        if (current.target !== target || current.stat?.dev !== stat?.dev || current.stat?.ino !== stat?.ino)
-          throw new Error('PDF output destination changed during serialization');
+        requireSameTarget(original, current);
         checkWritableTarget(target, current.stat);
         permissions = current.stat?.mode;
       } else writeFileSync(fd, output);
@@ -130,9 +137,9 @@ async function outputTargetAsync(path: string, overwrite: boolean) {
     const { dir, base } = fileParts(path);
     const parent = pathDecoder.decode(await realpath(dir || '.', { encoding: 'buffer' }));
     const target = join(parent, base);
-    let stat: Stats;
+    let stat: BigIntStats;
     try {
-      stat = await lstat(target);
+      stat = await lstat(target, { bigint: true });
     } catch (error) {
       rethrowLimit(error);
       if ((error as NodeJS.ErrnoException).code === 'ENOENT') return { target, stat: undefined };
@@ -146,30 +153,47 @@ async function outputTargetAsync(path: string, overwrite: boolean) {
   }
 }
 
+async function checkWritableTargetAsync(target: string, stat: BigIntStats | undefined): Promise<void> {
+  if (!stat) return;
+  requireRegularFile(target, stat);
+  const existing = await open(target, constants.O_WRONLY | constants.O_NONBLOCK);
+  await existing.close();
+}
+
 /** Flush the sibling before making it visible at the requested name. */
 export async function writeFileAtomicallyAsync(
-  path: string, data: Uint8Array | string, overwrite = true, beforePublish?: () => void,
+  path: string, data: Uint8Array | string | ((sink: PdfOutputSink) => Promise<void | Uint8Array>),
+  overwrite = true, beforePublish?: () => void,
 ): Promise<void> {
-  const { target, stat } = await outputTargetAsync(path, overwrite);
-  if (stat) {
-    requireRegularFile(target, stat);
-    const existing = await open(target, constants.O_WRONLY | constants.O_NONBLOCK);
-    await existing.close();
-  }
+  const original = await outputTargetAsync(path, overwrite);
+  const { target, stat } = original;
+  await checkWritableTargetAsync(target, stat);
   const stage = siblingPath(target);
   const fd = await open(stage, 'wx', stat ? 0o600 : 0o666);
   let published = false;
   let publicationError: unknown;
   try {
     try {
-      await fd.writeFile(data);
-      if (stat && process.platform !== 'win32') await fd.chmod(stat.mode & 0o777);
+      if (typeof data === 'function') {
+        const sink = stagedPdfSink(fd.fd);
+        const bytes = await data(sink);
+        sink.flush();
+        if (bytes) await fd.writeFile(bytes);
+      } else await fd.writeFile(data);
+      if (typeof data !== 'function' && stat && process.platform !== 'win32') await fd.chmod(Number(stat.mode & 0o777n));
       await fd.sync();
     } finally {
       await fd.close();
     }
-    if (overwrite && stat) FileByteSource.prepareReplacement(target);
     beforePublish?.();
+    if (overwrite && typeof data === 'function') {
+      // Revalidate after the potentially long fsync and the last callback.
+      const current = outputTarget(path);
+      requireSameTarget(original, current);
+      checkWritableTarget(target, current.stat);
+      if (current.stat && process.platform !== 'win32') chmodSync(stage, Number(current.stat.mode & 0o777n));
+    }
+    if (overwrite && stat) FileByteSource.prepareReplacement(target);
     if (overwrite) {
       await rename(stage, target);
     } else {

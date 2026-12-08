@@ -14856,7 +14856,12 @@ Source (`src/`):
   the direct cast (TS2352) — vitest strips types and stays green, which is how
   it reached a commit with `npm run typecheck` red.
 - **node.ts** — file-based convenience wrappers, and the only module that
-  reaches `node:fs` on behalf of a caller. Every wrapper but one is PDF-in;
+  reaches `node:fs` on behalf of a caller. `mergePdfFiles` owns its inputs until
+  all borrowed stream ranges have been written. It uses positional reads for
+  ordinary merges of two or more regular inputs totaling at least 64 MiB with
+  a distinct destination. Smaller and specialized saves use the buffered route.
+  Public `Document.Merge` results own their streams independently of the inputs.
+  Every wrapper but one is PDF-in;
   `htmlFileToPdf` (`zch2.8`) is the exception and the only entry point in the
   library that reads HTML from a file.
   **Invariant:** it resolves a relative `<img src>` from the input's own

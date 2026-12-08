@@ -2,6 +2,8 @@ import type { Document } from './document.js';
 import { parseStandaloneAction } from './actions.js';
 import { copyMergedEmbeddedAction } from './embeddedgoto.js';
 import { copyDetachedValue, rewriteRefs } from './extractor.js';
+import { copyForSerialization } from './bytesource.js';
+import { registerStreamCopy } from './decodebudget.js';
 import type { CopiedFieldNames } from './formcopyactions.js';
 import { availableCopyName } from './formcopyresources.js';
 import { decodePdfByteString } from './metadata.js';
@@ -66,7 +68,8 @@ export class SelectedNavigation {
   private aliases = new Map<string, string>();
 
   constructor(private readonly source: Document, pages: readonly PageCopy[],
-    private readonly allocate: (object: PdfObject) => PdfRef, private readonly wholeMerge?: NavigationCatalog) {
+    private readonly allocate: (object: PdfObject) => PdfRef, private readonly wholeMerge?: NavigationCatalog,
+    private readonly borrowStreams = false) {
     // Element numbers belong to this input occurrence, even for Merge(doc, doc).
     wholeMerge?.structureTargets.clear();
     for (const page of pages)
@@ -188,7 +191,16 @@ export class SelectedNavigation {
     const previous = seen.get(action);
     if (previous) return previous;
     this.source.loadLimits.enforce('maxNestingDepth', depth, 'action chain');
-    if (supportedOnly && !parseStandaloneAction(this.source, action)) return undefined;
+    // Validation and field rebinding decode script streams. Inspect a temporary
+    // view so the original range can still be copied when the script is unchanged.
+    let inspected = action;
+    const script = this.borrowStreams && this.source.resolve(action.get('JS'));
+    if (script && isStream(script)) {
+      const view = copyForSerialization(script, script.dict);
+      registerStreamCopy(view, script);
+      inspected = new Map(action).set('JS', view);
+    }
+    if (supportedOnly && !parseStandaloneAction(this.source, inspected)) return undefined;
     // The opening action is retained catalog data. Give its inline strings
     // independent bytes as well as detaching its indirect operands via remap.
     const allocate = supportedOnly ? (dict: PdfDict) => {
@@ -200,7 +212,7 @@ export class SelectedNavigation {
     const projected = this.wholeMerge && isName(kind) && kind.name === 'GoToE'
       ? copyMergedEmbeddedAction(this.source, action, this.pageOffset, this.annotationPositions, this.attachmentAliases,
           key => this.destination(key), remap, allocate)
-      : local ? undefined : project?.(action);
+      : local ? undefined : project?.(inspected);
     const copy: PdfDict = projected ?? new Map();
     if (local) {
       const dest = this.destination(action.get('D'), current);
@@ -227,7 +239,7 @@ export class SelectedNavigation {
         } else copy.set(key, operand);
       }
       if (!portableOnly) {
-        this.fieldBindings?.rebindNavigation(this.source, action, copy);
+        this.fieldBindings?.rebindNavigation(this.source, inspected, copy);
         rewriteRefs(copy, remap);
       }
     }

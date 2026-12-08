@@ -1,6 +1,7 @@
 import type { Document } from './document.js';
 import { PdfObject, PdfDict, PdfRef, isDict, isArray, isRef, isName, ref, name } from './types.js';
 import { lookupNumberTree } from './struct.js';
+import { copyDetachedValue } from './extractor.js';
 
 /** One copied page: where it came from and where it landed. */
 export interface PageOrigin {
@@ -45,7 +46,7 @@ interface OutTree {
 
 /** Rebuild/extend outDoc's structure tree from the structure of the pages in
  *  `origins`. No-op when no source is tagged. */
-export function preserveStructure(outDoc: Document, origins: PageOrigin[], targets?: StructureTargets): void {
+export function preserveStructure(outDoc: Document, origins: PageOrigin[], targets?: StructureTargets, borrowStreams = false): void {
   const bySrc = new Map<object, PageOrigin[]>();
   for (const o of origins) {
     const key = o.group ?? o.srcDoc;
@@ -60,7 +61,8 @@ export function preserveStructure(outDoc: Document, origins: PageOrigin[], targe
     const srcRoot = srcDoc.GetStructTree();
     if (!srcDoc.IsTagged || srcRoot === null) continue;
     tree ??= openOutTree(outDoc);
-    cloneSource(outDoc, srcDoc, srcRoot.Dict, list, tree, targets);
+    const copyAttribute = (value: PdfObject) => copyAttributeValue(outDoc, srcDoc, value, borrowStreams);
+    cloneSource(outDoc, srcDoc, srcRoot.Dict, list, tree, copyAttribute, targets);
   }
   if (tree) finalizeTree(outDoc, tree);
 }
@@ -99,7 +101,7 @@ function readRoleMap(doc: Document, rootDict: PdfDict): Map<string, string> {
 
 /** Clone the surviving structure of one source doc into the out tree. */
 function cloneSource(outDoc: Document, srcDoc: Document, srcRootDict: PdfDict, origins: PageOrigin[], tree: OutTree,
-  targets?: StructureTargets): void {
+  copyAttribute: (value: PdfObject) => PdfObject, targets?: StructureTargets): void {
   // src page obj num -> new page obj num (first occurrence wins; repeats untagged)
   const pageMap = new Map<number, number>();
   const offsets = new Map<number, number>(); // src page obj num -> MCID offset
@@ -165,7 +167,7 @@ function cloneSource(outDoc: Document, srcDoc: Document, srcRootDict: PdfDict, o
   const cache = new Map<number, PdfRef>();   // src elem num -> new ref
   for (const k of childEntries(srcDoc, srcRootDict)) {
     if (isRef(k) && keep.has(k.num)) {
-      const r = cloneElem(outDoc, srcDoc, k.num, pageMap, keep, cache, objSurv, tree.rootRef, 1, undefined, offsetOf);
+      const r = cloneElem(outDoc, srcDoc, k.num, pageMap, keep, cache, objSurv, tree.rootRef, copyAttribute, 1, undefined, offsetOf);
       tree.topK.push(r);
     }
   }
@@ -258,7 +260,7 @@ function markKeep(srcDoc: Document, num: number, keep: Set<number>): void {
 function cloneElem(
   outDoc: Document, srcDoc: Document, srcNum: number,
   pageMap: Map<number, number>, keep: Set<number>, cache: Map<number, PdfRef>,
-  objSurv: Map<number, ObjSurv>, parentRef: PdfRef, depth = 1,
+  objSurv: Map<number, ObjSurv>, parentRef: PdfRef, copyAttribute: (value: PdfObject) => PdfObject, depth = 1,
   inheritedPg?: number, offsetOf: (srcPageNum: number | undefined) => number = () => 0,
 ): PdfRef {
   const hit = cache.get(srcNum);
@@ -273,7 +275,7 @@ function cloneElem(
 
   for (const [key, val] of src) {
     if (key === 'K' || key === 'P' || key === 'Pg') continue;
-    clone.set(key, deepCopy(outDoc, srcDoc, val, new Map()));
+    clone.set(key, copyAttribute(val));
   }
   clone.set('P', parentRef);
   const pg = src.get('Pg');
@@ -285,7 +287,7 @@ function cloneElem(
   const newK: PdfObject[] = [];
   for (const entry of childEntries(srcDoc, src)) {
     if (isRef(entry) && isStructElemNum(srcDoc, entry.num)) {
-      if (keep.has(entry.num)) newK.push(cloneElem(outDoc, srcDoc, entry.num, pageMap, keep, cache, objSurv, newRef, depth + 1, ownPg, offsetOf));
+      if (keep.has(entry.num)) newK.push(cloneElem(outDoc, srcDoc, entry.num, pageMap, keep, cache, objSurv, newRef, copyAttribute, depth + 1, ownPg, offsetOf));
     } else {
       const item = remapContentItem(srcDoc, entry, pageMap, objSurv, srcNum, ownPg, offsetOf);
       if (item !== undefined) newK.push(item);
@@ -343,20 +345,22 @@ function isStructElemNum(doc: Document, num: number): boolean {
   return isDict(d) && d.has('S');
 }
 
-/** Deep-copy an attribute value into outDoc, allocating referenced objects.
- *  Struct attribute graphs are acyclic in practice (no cycle guard needed). */
-function deepCopy(outDoc: Document, srcDoc: Document, val: PdfObject, cache: Map<number, PdfRef>): PdfObject {
-  if (isRef(val)) {
-    const hit = cache.get(val.num);
-    if (hit) return hit;
-    const copied = deepCopy(outDoc, srcDoc, srcDoc.getObject(val.num), cache);
-    const r = outDoc.allocObject(copied);
-    cache.set(val.num, r);
-    return r;
-  }
-  if (isArray(val)) return val.map((v) => deepCopy(outDoc, srcDoc, v, cache));
-  if (isDict(val)) { const m: PdfDict = new Map(); for (const [k, v] of val) m.set(k, deepCopy(outDoc, srcDoc, v, cache)); return m; }
-  return val; // scalar / name / string
+/** Attribute graphs can contain streams, for example an element's /Metadata.
+ * Register references before traversing their dictionaries, including shared or cyclic metadata. */
+function copyAttributeValue(outDoc: Document, srcDoc: Document, value: PdfObject, borrowStreams: boolean): PdfObject {
+  const refs = new Map<number, PdfRef>();
+  const remap = (source: PdfRef): PdfRef => {
+    let dest = refs.get(source.num);
+    if (!dest) {
+      dest = outDoc.allocObject(null);
+      refs.set(source.num, dest);
+    }
+    return dest;
+  };
+  const copy = copyDetachedValue(value, remap, borrowStreams);
+  for (const [num, dest] of refs)
+    outDoc.replaceObject(dest.num, copyDetachedValue(srcDoc.getObject(num), remap, borrowStreams));
+  return copy;
 }
 
 /** Install the accumulated tree into outDoc's catalog. */

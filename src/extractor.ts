@@ -1,4 +1,5 @@
 import type { Document } from './document.js';
+import { copyForSerialization } from './bytesource.js';
 import { PageFormat } from './pageformat.js';
 import { clearReplyLink } from './annotlinks.js';
 import {
@@ -230,23 +231,27 @@ export function extractPage(doc: Document, pageDict: PdfDict, policy: PrunePolic
   return { objects, pageNum };
 }
 
-export function cloneShallow(o: PdfObject): PdfObject {
+export function cloneShallow(o: PdfObject, borrowStreams = false): PdfObject {
   if (isDict(o)) return new Map(o);
   if (isArray(o)) return [...o];
-  if (isStream(o)) return { kind: 'stream', dict: new Map(o.dict), raw: o.raw };
+  if (isStream(o)) {
+    const dict = new Map(o.dict);
+    return borrowStreams ? copyForSerialization(o, dict) : { kind: 'stream', dict, raw: o.raw };
+  }
   return o;
 }
 
 /** Copy a catalog value whose bytes are exposed by the attachment or raw PDF
  * APIs. Copy just each byte view, even when it points into a much larger PDF. */
-export function copyDetachedValue(value: PdfObject, remap: (r: PdfRef) => PdfRef): PdfObject {
+export function copyDetachedValue(value: PdfObject, remap: (r: PdfRef) => PdfRef, borrowStreams = false): PdfObject {
   if (isRef(value)) return remap(value);
-  if (isArray(value)) return value.map(v => copyDetachedValue(v, remap));
+  if (isArray(value)) return value.map(v => copyDetachedValue(v, remap, borrowStreams));
   if (isString(value)) return { kind: 'string', bytes: new Uint8Array(value.bytes) };
   if (isDict(value) || isStream(value)) {
     const dict: PdfDict = new Map();
-    for (const [k, v] of isDict(value) ? value : value.dict) dict.set(k, copyDetachedValue(v, remap));
-    return isDict(value) ? dict : { kind: 'stream', dict, raw: new Uint8Array(value.raw) };
+    for (const [k, v] of isDict(value) ? value : value.dict) dict.set(k, copyDetachedValue(v, remap, borrowStreams));
+    if (isDict(value)) return dict;
+    return borrowStreams ? copyForSerialization(value, dict) : { kind: 'stream', dict, raw: new Uint8Array(value.raw) };
   }
   return value;
 }

@@ -1,5 +1,5 @@
 import { randomUUID } from 'node:crypto';
-import { closeSync, fstatSync, openSync, readSync, statSync, unlinkSync, writeFileSync } from 'node:fs';
+import { closeSync, constants, fstatSync, openSync, readSync, statSync, unlinkSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { markCallerError, rethrowLimit } from './errors.js';
@@ -46,10 +46,11 @@ export class FileByteSource {
   }
 
   static open(path: string): FileByteSource {
-    const fd = openSync(path, 'r');
+    const fd = openSync(path, constants.O_RDONLY | constants.O_NONBLOCK);
     let owned = false;
     try {
       const stat = fstatSync(fd, { bigint: true });
+      if (!stat.isFile()) throw new TypeError(`Expected a regular file: ${path}`);
       if (stat.size > BigInt(Number.MAX_SAFE_INTEGER))
         throw new RangeError('PDF file size exceeds the safe integer range');
       const source = new FileByteSource(fd, Number(stat.size), stat.mtimeNs, stat.dev, stat.ino);

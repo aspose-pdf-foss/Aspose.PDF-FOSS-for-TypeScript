@@ -277,6 +277,7 @@ export interface InsertPagesOptions {
 }
 
 interface MergeInput {
+  borrowStreams: boolean;
   navigation: NavigationCatalog;
   attachments: MergeAttachments;
   first: boolean;
@@ -328,7 +329,8 @@ interface OpenLayout { xref: XrefResult; budget: DecodeBudget }
 type AppendOperation = 'save' | 'sign' | 'timestamp' | 'add validation data';
 interface CheckedAppendBase extends AppendBase { stored: Document }
 
-const SEEKABLE_FILE_THRESHOLD = 64 * 1024 * 1024;
+/** @internal Regular-file size at which file helpers use positional reads. */
+export const SEEKABLE_FILE_THRESHOLD = 64 * 1024 * 1024;
 /** Recovery and revision writers operate on a complete image. Keep the same
  * whole-file ceiling as Node's readFileSync while accepting larger clean
  * files through positional reads under the caller's LoadLimits. */
@@ -719,9 +721,9 @@ export class Document {
   }
 
   /** Build an in-memory document from a complete object set rooted at `rootNum`. */
-  private static fromObjects(objects: Map<number, PdfObject>, rootNum: number, version?: string): Document {
+  private static fromObjects(objects: Map<number, PdfObject>, rootNum: number, version?: string, limits?: LoadLimits): Document {
     const trailer: PdfDict = new Map<string, PdfObject>([['Root', ref(rootNum)]]);
-    const doc = new Document(objects, trailer);
+    const doc = new Document(objects, trailer, limits);
     doc.sourceVersion = version;
     return doc;
   }
@@ -741,7 +743,7 @@ export class Document {
 
   /** Build an empty document: a /Catalog (obj 1) plus an empty indirect /Pages
    *  root (obj 2). Shared by {@link Document.New} and Merge's accumulator. */
-  private static createEmptyDocument(version?: string): Document {
+  private static createEmptyDocument(version?: string, limits?: LoadLimits): Document {
     const objects = new Map<number, PdfObject>();
     const pagesRoot: PdfDict = new Map<string, PdfObject>([
       ['Type', name('Pages')],
@@ -754,7 +756,7 @@ export class Document {
     ]);
     objects.set(1, catalog);
     objects.set(2, pagesRoot);
-    return Document.fromObjects(objects, 1, version);
+    return Document.fromObjects(objects, 1, version, limits);
   }
 
   /** Split at local bookmarks, matching pages, or runs of blank separator sheets. */
@@ -1353,9 +1355,19 @@ export class Document {
    * bounded windows, keeping its descriptor until Close. Recovery that needs
    * a whole-file sweep takes an in-memory snapshot when the file fits. */
   static OpenFile(fileName: string, opts: OpenOptions = {}): Document {
+    return Document.openFile(fileName, opts, SEEKABLE_FILE_THRESHOLD);
+  }
+
+  /** @internal A merge keeps all regular inputs open until it has written their ranges. */
+  static openMergeInput(fileName: string, opts: OpenOptions): Document {
+    return Document.openFile(fileName, opts, 0);
+  }
+
+  private static openFile(fileName: string, opts: OpenOptions, seekableThreshold: number): Document {
     const stat = statSync(fileName);
     (opts.limits ?? LoadLimits.defaults).enforce('maxFileBytes', stat.size, fileName);
-    if (!stat.isFile() || stat.size < SEEKABLE_FILE_THRESHOLD)
+    if (seekableThreshold === 0 && !stat.isFile()) throw new TypeError(`Expected a regular file: ${fileName}`);
+    if (!stat.isFile() || stat.size < seekableThreshold)
       return Document.Open(new Uint8Array(readFileSync(fileName)), opts);
     const source = FileByteSource.open(fileName);
     let doc: Document | undefined;
@@ -2891,6 +2903,13 @@ export class Document {
   async SaveAsync(options: SaveOptions = {}): Promise<Uint8Array> {
     if (this.hasAsyncRecipient() && this.useIncrementalSave(options)) return this.saveWithAsyncBaseline({ ...options });
     return runOperationAsync('Save', options, (context) => this.saveSteps(options, context));
+  }
+
+  /** @internal Drive a file merge's private document through the cooperative classic writer. */
+  async writeMergeToSink(sink: PdfOutputSink, options: SaveOptions): Promise<void> {
+    const bytes = await runOperationAsync('Save', options, context => this.saveSteps(options, context, undefined, sink));
+    // Preparation callbacks can select a writer that returns its complete byte image.
+    if (bytes) sink.write(bytes);
   }
 
   private async saveWithAsyncBaseline(options: SaveOptions): Promise<Uint8Array> {
@@ -5081,7 +5100,8 @@ export class Document {
     const copiedTargets = new Map<PdfDict, PdfRef>();
     const acro = other.resolve(other.catalog().get('AcroForm'));
     const catalog = merge?.navigation ?? (selected ? new NavigationCatalog() : undefined);
-    const navigation = catalog || isDict(acro) ? new SelectedNavigation(other, copies, allocate, merge?.navigation) : undefined;
+    const navigation = catalog || isDict(acro)
+      ? new SelectedNavigation(other, copies, allocate, merge?.navigation, merge?.borrowStreams) : undefined;
     const xfa = merge && isDict(acro) && other.resolve(acro.get('XFA')) !== null
       ? { rootNames: merge.xfaNames } : undefined;
     const form = isDict(acro) && navigation && (pages.length || xfa) ? new CopiedForm(other, acro, navigation) : undefined;
@@ -5113,7 +5133,7 @@ export class Document {
         nn = ++next;
         map.set(r.num, nn);
         if (!catalogValue) {
-          const cloned = cloneShallow(source);
+          const cloned = cloneShallow(source, merge?.borrowStreams);
           this.install(nn, cloned);
           queue.push(cloned);
         }
@@ -5125,7 +5145,7 @@ export class Document {
       return ref(nn);
     };
     const catalogRef = (r: PdfRef) => remap(r, true);
-    const copyCatalogValue = (value: PdfObject) => copyDetachedValue(value, catalogRef);
+    const copyCatalogValue = (value: PdfObject) => copyDetachedValue(value, catalogRef, merge?.borrowStreams);
     const installCatalogValues = () => {
       for (const [num, value] of catalogQueue) this.install(num, copyCatalogValue(value));
       catalogQueue.length = 0;
@@ -5251,7 +5271,7 @@ export class Document {
       const origins: PageOrigin[] = newNums.map((newNum, i) => ({
         srcDoc: other, srcPageNum: other.pageObjNums[other.Pages[i].Number - 1], newPageNum: newNum,
       }));
-      preserveStructure(this, origins, merge?.navigation.structureTargets);
+      preserveStructure(this, origins, merge?.navigation.structureTargets, merge?.borrowStreams);
     }
     return newNums.map((_, i) => at + i);
   }
@@ -5266,13 +5286,18 @@ export class Document {
   /** Build a new document from copies of all `docs`, in order. Every input is left
    *  unmodified. Combine bookmarks and named destinations in input order. */
   static Merge(...docs: Document[]): Document {
-    const out = Document.createEmptyDocument();
+    return Document.mergeFileInputs(docs, LoadLimits.defaults, false);
+  }
+
+  /** @internal Only a private file merge may borrow streams while it owns all source handles. */
+  static mergeFileInputs(docs: readonly Document[], limits: LoadLimits, borrowStreams: boolean): Document {
+    const out = Document.createEmptyDocument(undefined, limits);
     const navigation = new NavigationCatalog();
     const attachments = new MergeAttachments(out.loadLimits);
     const xfa = composeXfa(docs, out.loadLimits);
     for (const [i, d] of docs.entries())
       out.insertDocumentPages(out.Pages.length + 1, d, {}, {
-        navigation, attachments, first: i === 0, single: docs.length === 1, xfaNames: xfa?.formNames[i],
+        navigation, attachments, borrowStreams, first: i === 0, single: docs.length === 1, xfaNames: xfa?.formNames[i],
       });
     let next = out.maxObjNum();
     const allocate = (obj: PdfObject) => {
