@@ -508,8 +508,17 @@ You can save over the input path with `doc.WriteTo(path)`. On Windows this
 uses temporary disk space up to the input file size per open reader to keep
 the original revision available until you close each document.
 
-The default 1 GiB input limit also applies to seekable files. Full saves
-still produce a complete output buffer. A recovery sweep, incremental save
+The default 1 GiB input limit also applies to seekable files. For an ordinary
+unencrypted full save, `doc.WriteTo(path)` writes directly to a temporary file
+and copies unchanged file-backed streams in chunks of up to 1 MiB. It records
+the byte position of each object for the classic cross-reference table.
+Classic entries support object offsets through 9,999,999,999 bytes.
+An error or cancellation discards the temporary file and preserves the destination.
+
+`Save()` returns the complete output in memory. Compressed, encrypted,
+linearized, incremental, sealed-signature and stream-filtered file saves also
+use a complete output buffer. Writing an encrypted input as plaintext can
+require an entire stream in memory for decryption. A recovery sweep, incremental save
 or signature operation that needs the complete source image can read up to
 2 GiB minus one byte into memory. A successful whole-file recovery releases
 the descriptor before returning.

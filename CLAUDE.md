@@ -452,7 +452,9 @@ Source (`src/`):
   Repair's null-child cleanup reuses its filtered array for the same reason.
 - **fileoutput.ts** — staged publication for synchronous `Document.WriteTo` and
   asynchronous Node file helpers. Default replacement follows symbolic links
-  and renames a flushed sibling. Node helpers with `overwrite: false` publish
+  and renames a flushed sibling. Ordinary classic full writes batch small
+  fragments and copy unchanged file-backed payloads directly to the staging
+  descriptor. The sink position includes its pending bytes. Node helpers with `overwrite: false` publish
   with a hard link at the requested name so competing writers receive `EEXIST`.
 - **balancedpagetree.ts** — rebuild the standalone writer’s page tree in an output-only object map when `balancePageTree` is requested. Preserve leaf identities, logical order and effective inheritable attributes. Subtree counts describe descendant pages.
 - **page.ts**, **pagetree.ts** — `Page` wrapper plus page-tree flattening and

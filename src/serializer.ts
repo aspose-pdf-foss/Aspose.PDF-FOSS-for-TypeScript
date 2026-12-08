@@ -2,7 +2,7 @@ import type { OperationControlOptions } from './checkpoint.js';
 import { runOperation, runOperationAsync, type OperationContext, type OperationSteps } from './operation.js';
 import { deflateSync } from 'node:zlib';
 import { PdfObject, PdfDict, PdfRef, PdfStream, isRef, isDict, isArray, isStream, isString, isName, name, ref } from './types.js';
-import { enc, remapReference, serializeObject, serializeValue, serializeDict } from './serialize.js';
+import { enc, remapReference, serializeObject, serializeValue, serializeDict, serializeStreamHeader } from './serialize.js';
 import { PdfParseError, UnsupportedFeatureError } from './errors.js';
 import { buildEncryptor, Encryptor, EncryptOptions, PubSecEncryptOptions } from './encrypt.js';
 import { buildPubSecEncryptor } from './pubsec.js';
@@ -14,10 +14,16 @@ import {
 import { serializeLinearizedSteps } from './linearize.js';
 import { applyStreamFilterSteps, StreamFilterName } from './streamfilter.js';
 import { registerStreamCopy } from './decodebudget.js';
-import { copyForSerialization, streamRawLength } from './bytesource.js';
+import { copyForSerialization, streamPayloadChunks, streamRawLength } from './bytesource.js';
 import { balancePageTreeSteps } from './balancedpagetree.js';
 
 export const DEFAULT_PDF_VERSION = '1.7';
+
+/** The next absolute byte offset. Each write consumes its bytes synchronously. @internal */
+export interface PdfOutputSink {
+  readonly position: number;
+  write(bytes: Uint8Array): void;
+}
 
 export interface SerializeOptions extends OperationControlOptions {
   /** Rebuild the page tree with a bounded number of children per node on a
@@ -168,12 +174,22 @@ export function serializeDocumentAsync(objects: Map<number, PdfObject>, trailer:
   return runOperationAsync('Save', options, (context) => serializeDocumentSteps(objects, trailer, options, preserved, context));
 }
 
-/** @internal Shared resumable algorithm; delegate within the parent context. */
+export function serializeDocumentSteps(
+  objects: Map<number, PdfObject>, trailer: PdfDict, options: SerializeOptions,
+  preserved: Encryptor | undefined, context: OperationContext, preferredVersion?: string,
+  checkClassicBytes?: (length: number) => void,
+): OperationSteps<Uint8Array>;
+export function serializeDocumentSteps(
+  objects: Map<number, PdfObject>, trailer: PdfDict, options: SerializeOptions,
+  preserved: Encryptor | undefined, context: OperationContext, preferredVersion: string | undefined,
+  checkClassicBytes: ((length: number) => void) | undefined, sink: PdfOutputSink | undefined,
+): OperationSteps<Uint8Array | void>;
+/** @internal Ordinary plaintext output may use a sink. Specialized modes return bytes. */
 export function* serializeDocumentSteps(
   objects: Map<number, PdfObject>, trailer: PdfDict, options: SerializeOptions,
   preserved: Encryptor | undefined, context: OperationContext, preferredVersion = headerVersion(objects, trailer),
-  checkClassicBytes?: (length: number) => void,
-): OperationSteps<Uint8Array> {
+  checkClassicBytes?: (length: number) => void, sink?: PdfOutputSink,
+): OperationSteps<Uint8Array | void> {
   if (options.streamFilter && options.linearized)
     throw new UnsupportedFeatureError('streamFilter is not supported with linearized output');
   if (options.balancePageTree) objects = yield* balancePageTreeSteps(objects, trailer, context);
@@ -204,8 +220,17 @@ export function* serializeDocumentSteps(
   if (options.streamFilter) yield* applyStreamFilterSteps(plan.objs, options.streamFilter, context);
   if (options.streamFilter === 'BrotliDecode') declareBrotli(plan, ver);
   if (!chosen) {
-    return options.compressed ? yield* serializeCompressedSteps(plan, trailer, ver, context)
-      : yield* serializeClassicSteps(plan, trailer, ver, context, checkClassicBytes);
+    if (options.compressed) return yield* serializeCompressedSteps(plan, trailer, ver, context);
+    if (sink && !options.streamFilter) {
+      yield* writeClassicSteps(plan, trailer, ver, context, sink, stream => {
+        sink.write(serializeStreamHeader(stream.dict, streamRawLength(stream)));
+        for (const chunk of streamPayloadChunks(stream)) sink.write(chunk);
+        sink.write(enc('\nendstream'));
+      }, checkClassicBytes);
+      yield context.progress('assemble', 1, 1);
+      return;
+    }
+    return yield* serializeClassicSteps(plan, trailer, ver, context, checkClassicBytes);
   }
   return options.compressed
     ? yield* serializeCompressedEncryptedSteps(plan, trailer, chosen, id0, id1, ver, context)
@@ -415,49 +440,78 @@ function concat(chunks: Uint8Array[]): Uint8Array {
 export function* serializeClassicSteps(
   plan: Plan, trailer: PdfDict, ver: string, context: OperationContext, checkBytes?: (length: number) => void,
 ): OperationSteps<Uint8Array> {
-  const { rootRef, oldToNew, objs } = plan;
   const chunks: Uint8Array[] = [];
-  let length = 0;
-  const push = (b: Uint8Array): void => {
-    length += b.length;
-    checkBytes?.(length);
-    chunks.push(b);
+  const sink = {
+    position: 0,
+    write(bytes: Uint8Array) {
+      chunks.push(bytes);
+      this.position += bytes.length;
+    },
   };
+  // serializeObject snapshots writable stream bytes before reporting progress.
+  yield* writeClassicSteps(plan, trailer, ver, context, sink, stream => sink.write(serializeObject(stream)), checkBytes);
+  const result = concat(chunks);
+  yield context.progress('assemble', 1, 1);
+  return result;
+}
 
-  push(enc(`%PDF-${ver}\n%âãÏÓ\n`));
+function checkedPosition(sink: PdfOutputSink): number {
+  const position = sink.position;
+  if (!Number.isSafeInteger(position) || position < 0)
+    throw new RangeError('PDF output position exceeds the nonnegative safe integer range');
+  return position;
+}
+
+function* writeClassicSteps(
+  plan: Plan, trailer: PdfDict, ver: string, context: OperationContext, sink: PdfOutputSink,
+  writeStream: (stream: PdfStream) => void, checkBytes?: (length: number) => void,
+): OperationSteps<void> {
+  const { rootRef, oldToNew, objs } = plan;
+  const writeText = (text: string): void => {
+    const bytes = enc(text);
+    checkBytes?.(sink.position + bytes.length);
+    sink.write(bytes);
+  };
+  checkedPosition(sink);
+  writeText(`%PDF-${ver}\n%âãÏÓ\n`);
   const n = objs.length;
-  const offsets: number[] = new Array(n + 1).fill(0);
-  let completedobjects = 0;
+  const offsets: number[] = [];
   for (let i = 0; i < n; i++) {
-    operationUnit: {
-    const newNum = i + 1;
-    offsets[newNum] = length;
-    push(enc(`${newNum} 0 obj\n`));
+    const offset = checkedPosition(sink);
+    if (offset > 9_999_999_999)
+      throw new UnsupportedFeatureError('Classic xref object offset exceeds ten digits');
+    offsets.push(offset);
+    writeText(`${i + 1} 0 obj\n`);
     const object = objs[i];
-    // Refuse the raw payload before serializing it into a new buffer.
-    if (isStream(object)) checkBytes?.(length + streamRawLength(object));
-    push(serializeObject(object));
-    push(enc('\nendobj\n'));
-
+    if (isStream(object)) {
+      // Refuse the raw payload before reading the backing range.
+      checkBytes?.(sink.position + streamRawLength(object));
+      writeStream(object);
+    } else {
+      sink.write(serializeObject(object));
     }
-    yield context.progress('objects', ++completedobjects, n, undefined);
+    checkBytes?.(sink.position);
+    writeText('\nendobj\n');
+    yield context.progress('objects', i + 1, n);
   }
 
-  const xrefStart = length;
+  const xrefStart = checkedPosition(sink);
   let xref = `xref\n0 ${n + 1}\n0000000000 65535 f \n`;
-  checkBytes?.(length + xref.length + n * 20);
-  for (let i = 1; i <= n; i++) xref += `${String(offsets[i]).padStart(10, '0')} 00000 n \n`;
-  push(enc(xref));
+  checkBytes?.(xrefStart + xref.length + n * 20);
+  for (const offset of offsets) {
+    xref += `${String(offset).padStart(10, '0')} 00000 n \n`;
+    if (xref.length >= 64 * 1024) {
+      writeText(xref);
+      xref = '';
+    }
+  }
+  if (xref) writeText(xref);
   yield context.progress('xref', 1, 1);
 
   let tr = `trailer\n<< /Size ${n + 1} /Root ${oldToNew.get(rootRef.num)} 0 R`;
   trailerExtras(plan, trailer, (k, v) => { tr += ` /${k} ${v}`; });
   tr += ` >>\nstartxref\n${xrefStart}\n%%EOF\n`;
-  push(enc(tr));
-
-  const result = concat(chunks);
-  yield context.progress('assemble', 1, 1);
-  return result;
+  writeText(tr);
 }
 
 /** @internal Shared resumable algorithm; delegate within the parent context. */

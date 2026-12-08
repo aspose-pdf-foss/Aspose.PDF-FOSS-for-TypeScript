@@ -215,3 +215,20 @@ export function streamRawLength(stream: PdfStream): number {
   const range = pendingRanges.get(stream);
   return range ? range.transform?.length ?? range.end - range.start : stream.raw.length;
 }
+
+function* byteChunks(buf: ByteInput, start: number, end: number): Generator<Uint8Array> {
+  do {
+    const next = Math.min(start + MAX_READ_BYTES, end);
+    yield buf.subarray(start, next);
+    start = next;
+  } while (start < end);
+}
+
+/** Consume a write-plan payload without caching file bytes in the plan.
+ * A deferred decryption needs its complete ciphertext for the transform. */
+export function streamPayloadChunks(stream: PdfStream): Generator<Uint8Array> {
+  const range = pendingRanges.get(stream);
+  if (range && !range.transform) return byteChunks(range.buf, range.start, range.end);
+  const bytes = range?.transform ? range.transform.apply(range.buf.subarray(range.start, range.end)) : stream.raw;
+  return byteChunks(bytes, 0, bytes.length);
+}

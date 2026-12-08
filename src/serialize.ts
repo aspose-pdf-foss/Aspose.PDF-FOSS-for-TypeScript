@@ -71,10 +71,12 @@ export function serializeDict(d: PdfDict): string {
   return s + ' >>';
 }
 
+export function serializeStreamHeader(dict: PdfDict, length: number): Uint8Array {
+  return enc(serializeDict(new Map(dict).set('Length', length)) + '\nstream\n');
+}
+
 function serializeStream(s: PdfStream): Uint8Array {
-  const dict: PdfDict = new Map(s.dict);
-  dict.set('Length', s.raw.length); // recompute to match verbatim payload
-  const head = enc(serializeDict(dict) + '\nstream\n');
+  const head = serializeStreamHeader(s.dict, s.raw.length);
   const tail = enc('\nendstream');
   const out = new Uint8Array(head.length + s.raw.length + tail.length);
   out.set(head, 0); out.set(s.raw, head.length); out.set(tail, head.length + s.raw.length);

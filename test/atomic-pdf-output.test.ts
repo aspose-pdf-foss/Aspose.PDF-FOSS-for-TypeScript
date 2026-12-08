@@ -2,7 +2,8 @@ import { afterEach, beforeEach, expect, it, vi } from 'vitest';
 import * as fs from 'node:fs';
 import { tmpdir } from 'node:os';
 import { basename, dirname, join, sep } from 'node:path';
-import { Document } from '../src/document.js';
+import { Document, type SaveOptions } from '../src/document.js';
+import { InvalidPasswordError } from '../src/errors.js';
 import { buildClassicPdf } from './helpers/build-pdf.js';
 
 vi.mock('node:fs', async (load) => {
@@ -67,6 +68,61 @@ it('propagates a serialization error before touching the destination', () => {
   expect(fs.writeFileSync).not.toHaveBeenCalled();
   expect(fs.readFileSync(path)).toEqual(original);
   expect(fs.readdirSync(dir)).toEqual(['out.pdf']);
+});
+
+it('discards the staged classic file when the last progress callback fails', () => {
+  actual.writeFileSync(path, original);
+  const reason = new Error('stop before publication');
+  let staged = false;
+  expect(() => replacement().WriteTo(path, { onProgress(event) {
+    if (event.phase !== 'assemble') return;
+    staged = fs.readdirSync(dir).some(entry => entry.endsWith('.tmp'));
+    expect(fs.readFileSync(path)).toEqual(original);
+    throw reason;
+  } })).toThrow(reason);
+  expect(staged).toBe(true);
+  expect(fs.readdirSync(dir)).toEqual(['out.pdf']);
+  expect(fs.readFileSync(path)).toEqual(original);
+});
+
+it('writes identical classic bytes and reports the same progress as Save', () => {
+  const doc = replacement();
+  const events: unknown[] = [], fileEvents: unknown[] = [];
+  const expected = doc.Save({ balancePageTree: true, onProgress: e => events.push(e) });
+  doc.WriteTo(path, { balancePageTree: true, onProgress: e => fileEvents.push(e) });
+  expect(fs.readFileSync(path)).toEqual(Buffer.from(expected));
+  expect(fileEvents).toEqual(events);
+});
+
+it('honors encryption requested by a prepare callback before publishing', () => {
+  const options: SaveOptions = { onProgress(event) {
+    if (event.phase === 'prepare') options.encrypt = { userPassword: 'reader', algorithm: 'aes128' };
+  } };
+  replacement().WriteTo(path, options);
+  expect(() => Document.OpenFile(path)).toThrow(InvalidPasswordError);
+  expect(Document.OpenFile(path, { password: 'reader' }).Pages).toHaveLength(2);
+});
+
+it('preserves a replacement destination installed by a progress callback', () => {
+  actual.writeFileSync(path, original);
+  const updated = Buffer.from('new owner of this path');
+  expect(() => replacement().WriteTo(path, { onProgress(event) {
+    if (event.phase === 'assemble') {
+      actual.renameSync(path, join(dir, 'old.pdf'));
+      actual.writeFileSync(path, updated);
+    }
+  } })).toThrow(/destination changed/i);
+  expect(actual.readFileSync(path)).toEqual(updated);
+  expect(fs.readdirSync(dir).sort()).toEqual(['old.pdf', 'out.pdf']);
+});
+
+it.skipIf(process.platform === 'win32')('preserves permissions tightened during serialization', () => {
+  actual.writeFileSync(path, original);
+  fs.chmodSync(path, 0o644);
+  replacement().WriteTo(path, { onProgress(event) {
+    if (event.phase === 'assemble') fs.chmodSync(path, 0o600);
+  } });
+  expect(fs.statSync(path).mode & 0o777).toBe(0o600);
 });
 
 it('keeps the original bytes under other hard links', () => {

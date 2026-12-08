@@ -1,11 +1,12 @@
-import { appendFileSync, closeSync, mkdtempSync, openSync, readFileSync, rmSync, writeFileSync, writeSync } from 'node:fs';
+import { appendFileSync, closeSync, mkdtempSync, openSync, readdirSync, readFileSync, rmSync, writeFileSync, writeSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
-import { afterEach, beforeEach, describe, expect, it } from 'vitest';
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
+import { FileByteSource, streamByteRange } from '../src/bytesource.js';
 import { Document } from '../src/document.js';
 import { LoadLimits } from '../src/loadlimits.js';
 import { ResourceLimitError } from '../src/errors.js';
-import { isStream, name } from '../src/types.js';
+import { isStream, name, ref } from '../src/types.js';
 import { buildClassicPdf } from './helpers/build-pdf.js';
 import { writeSeekablePdf } from './helpers/seekable-pdf.js';
 
@@ -38,10 +39,56 @@ describe('automatically opening large files in place', () => {
     } finally { doc.Close(); }
   });
 
+  it('copies a reachable 64 MiB payload without asking the source for its complete range', () => {
+    const length = 64 * 1024 * 1024;
+    writeSeekablePdf(path, length, 'tail');
+    const doc = Document.OpenFile(path);
+    const output = join(dir, 'copy.pdf');
+    const subarray = FileByteSource.prototype.subarray;
+    const reads = vi.spyOn(FileByteSource.prototype, 'subarray').mockImplementation(function (this: FileByteSource, start = 0, end = this.length) {
+      if (end - start > 1024 * 1024) throw new Error('unbounded source read');
+      return subarray.call(this, start, end);
+    });
+    try {
+      doc.catalog().set('PrivateData', ref(5));
+      doc.WriteTo(output);
+      const saved = Document.OpenFile(output);
+      try {
+        expect(saved.recovery).toBeUndefined();
+        const obj = saved.resolve(saved.catalog().get('PrivateData'));
+        if (!isStream(obj)) throw new Error('missing saved stream');
+        const { buf, start, end } = streamByteRange(obj);
+        expect(end - start).toBe(length);
+        expect(new TextDecoder().decode(buf.subarray(end - 4, end))).toBe('tail');
+      } finally { saved.Close(); }
+    } finally { reads.mockRestore(); doc.Close(); }
+  });
+
   it('applies object bounds to a deferred payload at open', () => {
     writeSeekablePdf(path);
     expect(() => Document.OpenFile(path, { limits: LoadLimits.defaults.with({ maxObjectBytes: 16_384 }) }))
       .toThrow(ResourceLimitError);
+  });
+
+  it('discards partial output if a later source chunk cannot be read', () => {
+    writeSeekablePdf(path);
+    const output = join(dir, 'copy.pdf');
+    const previous = buildClassicPdf(2);
+    writeFileSync(output, previous);
+    const doc = Document.OpenFile(path);
+    const read = FileByteSource.prototype.subarray;
+    const error = new Error('injected read failure');
+    let payloadReads = 0;
+    const reads = vi.spyOn(FileByteSource.prototype, 'subarray').mockImplementation(function (this: FileByteSource, start = 0, end = this.length) {
+      if (end - start === 1024 * 1024 && ++payloadReads === 2) throw error;
+      return read.call(this, start, end);
+    });
+    try {
+      doc.catalog().set('PrivateData', ref(5));
+      expect(() => doc.WriteTo(output)).toThrow(error);
+      expect(readdirSync(dir).sort()).toEqual(['copy.pdf', 'input.pdf']);
+      expect(readFileSync(output).equals(previous)).toBe(true);
+    } finally { reads.mockRestore(); doc.Close(); }
   });
 
   it.each(['maxContentBytes', 'maxFilterChain'] as const)('checks %s before reading page content', limit => {

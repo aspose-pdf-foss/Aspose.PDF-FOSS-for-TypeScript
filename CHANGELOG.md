@@ -21,6 +21,12 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ### Added
 
+- **Streaming output for ordinary full saves.** `Document.WriteTo(path)`
+  copies unchanged file-backed streams in chunks of up to 1 MiB and records
+  their objects' offsets as it writes. The destination is replaced after the
+  staged PDF is flushed. On Windows x64, qpdf validated a 2,147,484,284-byte
+  output produced at 227 MiB peak process RSS. (qgqh.5)
+
 - **Seekable input for large PDFs.** `Document.OpenFile` reads regular files
   of 64 MiB or more in bounded windows. Call `doc.Close()` to release the file
   after reading or saving. With a 192 MiB unread stream on Windows x64, opening

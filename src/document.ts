@@ -182,7 +182,7 @@ import { embedFonts, type EmbedFontsOptions, type EmbedFontsReport } from './emb
 import { replaceFont, type ReplaceFontOptions, type ReplaceFontReport } from './fontreplace.js';
 import type { AuthoringFont } from './stamp.js';
 import {
-  DEFAULT_PDF_VERSION, laterPdfVersion, serializeDocumentSteps, serializeSignedDocument, SerializeOptions,
+  DEFAULT_PDF_VERSION, laterPdfVersion, serializeDocumentSteps, serializeSignedDocument, SerializeOptions, type PdfOutputSink,
 } from './serializer.js';
 import { appendSignatureUpdate, appendIncrementalUpdate, appendIncrementalUpdateSteps, type AppendBase } from './incremental.js';
 import { diffObjectsSteps } from './incrementaldelta.js';
@@ -2908,9 +2908,15 @@ export class Document {
     });
   }
 
-  private *saveSteps(
+  private saveSteps(
     options: SaveOptions, context: OperationContext, checkClassicBytes?: (length: number) => void,
-  ): OperationSteps<Uint8Array> {
+  ): OperationSteps<Uint8Array>;
+  private saveSteps(
+    options: SaveOptions, context: OperationContext, checkClassicBytes: undefined, sink: PdfOutputSink,
+  ): OperationSteps<Uint8Array | void>;
+  private *saveSteps(
+    options: SaveOptions, context: OperationContext, checkClassicBytes?: (length: number) => void, sink?: PdfOutputSink,
+  ): OperationSteps<Uint8Array | void> {
     // Incremental goes first so it can REFUSE a document signed in this
     // session, which the verbatim return below would otherwise hide.
     if (this.useIncrementalSave(options)) return yield* this.saveIncrementalSteps(this.preflightIncrementalSave(options), context);
@@ -2942,7 +2948,7 @@ export class Document {
         + 'is derived from. Pass `encrypt` to re-encrypt with stated credentials, '
         + 'or `encrypt: false` to write plaintext.');
     return yield* serializeDocumentSteps(
-      this.objects, this.trailer, options, this.preservedEncryptor, context, this.headerVersion(), checkClassicBytes,
+      this.objects, this.trailer, options, this.preservedEncryptor, context, this.headerVersion(), checkClassicBytes, sink,
     );
   }
 
@@ -4620,7 +4626,18 @@ export class Document {
 
   /** Serialize, flush and atomically replace a regular file, following symbolic links. */
   WriteTo(fileName: string, options: SaveOptions = {}): void {
-    writeFileAtomically(fileName, this.Save(options));
+    if (this.useIncrementalSave(options) || this.pendingSignedBytes || options.compressed || options.linearized
+      || options.streamFilter || options.encrypt || (this.preservedEncryptor && options.encrypt !== false)) {
+      writeFileAtomically(fileName, this.Save(options));
+      return;
+    }
+    // A pre-aborted save reports the caller's reason before file access.
+    createOperationControl({ signal: options.signal }).checkpoint();
+    writeFileAtomically(fileName, sink => {
+      const bytes = runOperation('Save', options, context => this.saveSteps(options, context, undefined, sink));
+      // Progress callbacks can change the requested output mode during preparation.
+      if (bytes) sink.write(bytes);
+    });
   }
 
   getObject(num: number): PdfObject {

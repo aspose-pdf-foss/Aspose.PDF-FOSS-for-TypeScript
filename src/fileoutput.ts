@@ -1,12 +1,13 @@
 import { randomUUID } from 'node:crypto';
 import {
   closeSync, constants, fchmodSync, fsyncSync, lstatSync, openSync,
-  readlinkSync, realpathSync, renameSync, unlinkSync, writeFileSync, type Stats,
+  readlinkSync, realpathSync, renameSync, unlinkSync, writeFileSync, type BigIntStats, type Stats,
 } from 'node:fs';
 import { link, lstat, open, readlink, realpath, rename, unlink } from 'node:fs/promises';
 import { dirname, isAbsolute, join, parse, sep } from 'node:path';
 import { rethrowLimit } from './errors.js';
 import { FileByteSource } from './bytesource.js';
+import type { PdfOutputSink } from './serializer.js';
 
 // Path operations below use strings. Fail before staging if a filesystem
 // name cannot be represented, rather than replacing a different filename.
@@ -32,7 +33,7 @@ function linkTarget(parent: string, bytes: Buffer): string {
   return isAbsolute(name) ? name : parent + sep + name;
 }
 
-function requireRegularFile(target: string, stat: Stats): void {
+function requireRegularFile(target: string, stat: Pick<Stats, 'isFile' | 'isDirectory'>): void {
   if (!stat.isFile())
     throw Object.assign(new Error(`Expected a regular output file: ${target}`),
       { code: stat.isDirectory() ? 'EISDIR' : 'EINVAL' });
@@ -50,29 +51,67 @@ function outputTarget(path: string) {
     const { dir, base } = fileParts(path);
     const parent = pathDecoder.decode(realpathSync.native(dir || '.', { encoding: 'buffer' }));
     const target = join(parent, base);
-    const stat = lstatSync(target, { throwIfNoEntry: false });
+    const stat = lstatSync(target, { bigint: true, throwIfNoEntry: false });
     if (!stat?.isSymbolicLink()) return { target, stat };
     visitLink(target, visited);
     path = linkTarget(parent, readlinkSync(target, { encoding: 'buffer' }));
   }
 }
 
+function checkWritableTarget(target: string, stat: BigIntStats | undefined): void {
+  if (!stat) return;
+  requireRegularFile(target, stat);
+  // Rename checks the directory. Also honor file ACLs and read-only attributes.
+  closeSync(openSync(target, constants.O_WRONLY | constants.O_NONBLOCK));
+}
+
+/** Batch small object and xref fragments. Large stream chunks go straight to
+ * the descriptor. The PDF position includes bytes waiting in the buffer. */
+function writeStagedPdf(fd: number, produce: (sink: PdfOutputSink) => void): void {
+  const buffer = Buffer.allocUnsafe(64 * 1024);
+  let used = 0, position = 0;
+  const flush = () => {
+    if (used) writeFileSync(fd, buffer.subarray(0, used));
+    used = 0;
+  };
+  produce({
+    get position() { return position; },
+    write(bytes) {
+      const end = position + bytes.length;
+      if (!Number.isSafeInteger(end)) throw new RangeError('PDF output exceeds the safe integer range');
+      if (bytes.length > buffer.length - used) flush();
+      if (bytes.length >= buffer.length) writeFileSync(fd, bytes);
+      else {
+        buffer.set(bytes, used);
+        used += bytes.length;
+      }
+      position = end;
+    },
+  });
+  flush();
+}
+
 /** Publish a complete file with one rename on the destination filesystem. */
-export function writeFileAtomically(path: string, bytes: Uint8Array): void {
+export function writeFileAtomically(path: string, output: Uint8Array | ((sink: PdfOutputSink) => void)): void {
   const { target, stat } = outputTarget(path);
-  if (stat) {
-    requireRegularFile(target, stat);
-    // Rename checks the parent directory. Keep the old writer's access check
-    // on the file too, including Windows read-only attributes and ACLs.
-    closeSync(openSync(target, constants.O_WRONLY | constants.O_NONBLOCK));
-  }
+  checkWritableTarget(target, stat);
   const stage = siblingPath(target);
   const fd = openSync(stage, 'wx', stat ? 0o600 : 0o666);
   let published = false;
   try {
     try {
-      writeFileSync(fd, bytes);
-      if (stat && process.platform !== 'win32') fchmodSync(fd, stat.mode & 0o777);
+      let permissions = stat?.mode;
+      if (typeof output === 'function') {
+        writeStagedPdf(fd, output);
+        // Progress callbacks run while staging. Follow links again and honor
+        // permission changes before replacing the same destination.
+        const current = outputTarget(path);
+        if (current.target !== target || current.stat?.dev !== stat?.dev || current.stat?.ino !== stat?.ino)
+          throw new Error('PDF output destination changed during serialization');
+        checkWritableTarget(target, current.stat);
+        permissions = current.stat?.mode;
+      } else writeFileSync(fd, output);
+      if (permissions !== undefined && process.platform !== 'win32') fchmodSync(fd, Number(permissions & 0o777n));
       fsyncSync(fd);
     } finally {
       closeSync(fd);
