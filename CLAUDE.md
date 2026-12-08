@@ -555,6 +555,10 @@ Source (`src/`):
   **xfamerge.ts** plans compatible XFA packet composition before page import.
   The template, dataset records and copied AcroForm roots use the same
   per-input name map. Single-input merges copy the original packets.
+  **xfamergemasters.ts** composes source page areas under one root page set
+  and directs each body to its own starting page. **xfamergelayout.ts**
+  uses the read-only conversion plan to compare source pagination, master and
+  body fields, and dynamic page painting before the merge publishes its result.
   After the resource walk, **ocg.ts** registers surviving groups using the
   importer's reference map. **pagelabels.ts** rebuilds ranges in output order
   and marks generated decimal ranges so subsequent inserts can renumber them.

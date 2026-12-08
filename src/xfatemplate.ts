@@ -1300,7 +1300,8 @@ function isInside(el: XmlNode, outer: readonly XmlNode[]): boolean {
 /** The `template` packet's root element to the field model. `groups` is the
  *  datasets' data groups (164g.2); omitted, every repeating subform takes its
  *  `initial`, the empty-merge answer. */
-export function parseXfaTemplate(root: XmlNode, groups?: XfaDataGroups, events?: XfaEventInstances): XfaTemplate {
+export function parseXfaTemplate(root: XmlNode, groups?: XfaDataGroups, events?: XfaEventInstances,
+  spendLayout?: (n: number) => void): XfaTemplate {
   const rootEl = root.children.find((c) => c.name === 'subform');
   const masters = new Map<XmlNode, { index: number; area: XfaPageAreaModel }>();
   // 164g.15: a leader's #id is looked up under the ROOT subform only -- Adobe
@@ -1308,7 +1309,8 @@ export function parseXfaTemplate(root: XmlNode, groups?: XfaDataGroups, events?:
   // searched up through every element's parent.
   const ids = new Map<string, XmlNode>();
   const parents = new Map<XmlNode, XmlNode>();
-  const budget = events?.spend ? { spend: events.spend, sizes: new Map<XmlNode, number>() } : undefined;
+  const spend = spendLayout ?? events?.spend;
+  const budget = spend ? { spend, sizes: new Map<XmlNode, number>() } : undefined;
   const index = (el: XmlNode, under: boolean): number => {
     if (budget && el.children.length) budget.spend(el.children.length);
     const id = el.attrs.get('id');
@@ -1335,7 +1337,8 @@ export function parseXfaTemplate(root: XmlNode, groups?: XfaDataGroups, events?:
   walk(root, [], [], undefined, { layouts: [], inPage: false }, fields, undefined, newScope(),
     masterPageFields, groups, top, events);
   // Later overflow and break copies belong to pagination, after this event.
-  delete top.budget;
+  // Merge inspection budgets the whole layout, including those later copies.
+  if (!spendLayout) delete top.budget;
   const body: XfaBody | undefined = top.root ? { root: top.root, ...(pageSet ? { pageSet } : {}) } : undefined;
   return { fields, ...(body ? { body } : {}), masterPageFields, copyFields, warnings };
 }

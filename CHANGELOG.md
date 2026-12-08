@@ -21,6 +21,11 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ### Added
 
+- **Distinct XFA page masters in whole-document merges.** Compatible forms
+  can keep their own page sizes, content areas and bound master fields.
+  Each input starts on a fresh page. A conflict that would change pagination
+  or field placement raises `UnsupportedFeatureError`. (qgqh.7)
+
 - **Streaming file merges.** `mergePdfFiles(inputPaths, outputPath, options?)` copies
   unchanged streams directly from disk for ordinary full saves with at least two
   regular inputs totaling 64 MiB and a distinct output. qpdf verified the page

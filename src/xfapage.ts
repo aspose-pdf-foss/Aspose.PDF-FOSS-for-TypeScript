@@ -111,6 +111,8 @@ export type XfaHeight = (n: LayoutNode, limit: number) => { h: number; past: boo
  *  subform splits; without `columns` a table fragment keeps its stated
  *  `columnWidths`; without `topOf` a straddling lr-tb item moves. */
 export interface XfaPaginateHooks {
+  /** Charge the page and its master field instances before allocating it. */
+  chargePage?: (pageArea: number) => void;
   /** A positioned container's children as pagination sees them. */
   boxes?: XfaChildBoxes;
   /** A table's whole-table column widths (rule 4, t30). */
@@ -537,6 +539,7 @@ class Paginator {
     ],
     /** Pages whose `last`/`only` redo a rerun refused (164g.22). */
     private readonly noRedo: ReadonlySet<number> = new Set(),
+    private readonly chargePage?: (pageArea: number) => void,
   ) {
     this.uses = ps.pageAreas.map(() => 0);
     this.inst = sets.map(() => 0);
@@ -601,6 +604,7 @@ class Paginator {
 
   /** Consecutive boilerplate pages opened by `qualifiedNext`. */
   private boiler = 0;
+  private advancingBoilerplate = false;
 
   /** The next page under a qualified strategy (p. 302-304): the forced page
    *  area for a termination rerun, else `chooseArea` for this page's state. */
@@ -701,13 +705,25 @@ class Paginator {
     // it was opened -- by the natural advance, by the start or by a break:
     // Adobe redoes a break-opened page too (164g.22, n8's page 7).
     if (!blank) a = this.force?.get(this.pages.length) ?? a;
+    this.chargePage?.(a);
     this.uses[a] += 1;
     this.pages.push({ pageArea: a, pageSet: this.instanceOf(a), contentAreas: [], ...(blank ? { blank: true as const } : {}) });
     this.area = a;
     this.ca = 0;
     this.used = 0;
     // A blank page holds nothing by design; its caller opens the content page.
-    return blank || this.ps.pageAreas[a].contentAreas.length > 0 ? undefined : this.nextPage();
+    if (blank || this.ps.pageAreas[a].contentAreas.length || this.advancingBoilerplate) return undefined;
+    if (!this.chargePage) return this.nextPage();
+    // Inspection can cross many consecutive boilerplate pages. Advance until
+    // there is room for content, charging each new page before retaining it.
+    this.advancingBoilerplate = true;
+    try {
+      while (!this.ps.pageAreas[this.area].contentAreas.length) {
+        const why = this.nextPage();
+        if (why !== undefined) return why;
+      }
+    } finally { this.advancingBoilerplate = false; }
+    return undefined;
   }
 
   /** The natural next page (p. 298-300): another instance of the current page
@@ -837,6 +853,7 @@ class Paginator {
     const ok = holds && this.ps.pageAreas[last].contentAreas.length === cur.contentAreas.length
       && cur.pagePosition !== 'first' && cur.pagePosition !== 'last';
     if (ok && !this.noRedo.has(k)) { this.exits.push({ k, area: last, kind: 'last' }); return; }
+    this.chargePage?.(last);
     this.uses[last] += 1;
     this.pages.push({ pageArea: last, pageSet: this.instanceOf(last), contentAreas: [], blank: true });
   }
@@ -1538,7 +1555,7 @@ function paginateOnce(
     return 1;
   });
 
-  const p = new Paginator(ps, maxOf, heights, mode, force, body.root, ps.sets, o.noRedo);
+  const p = new Paginator(ps, maxOf, heights, mode, force, body.root, ps.sets, o.noRedo, hooks.chargePage);
   p.warn = (w) => { if (!warnings.includes(w)) warnings.push(w); };
   // p. 296: the root's break, else its first subform child's, chooses the start.
   // Rule 2 applies only "Else": when the ROOT's break chose the start, the
@@ -1706,6 +1723,7 @@ export interface XfaLayoutResult {
  *  the oracles. */
 export function layoutPages(
   body: XfaBody, measure?: XfaMeasure, warnings: string[] = [], lines?: (n: LayoutNode) => FieldLines,
+  chargePage?: (pageArea: number) => void,
 ): XfaLayoutResult {
   // Heights are measured again when the page is laid out, which records any
   // swap warning; the measuring pass's own copy is discarded.
@@ -1714,7 +1732,9 @@ export function layoutPages(
   // container's min* does not apply there (bkdi), and pagination and layout
   // must agree on its height.
   const m = measure && memoMeasure(measure);
-  const pg = paginate(body, (n, limit) => measureExtent(n, limit, m, [], 'tb'), layoutHooks(m, lines));
+  const hooks = layoutHooks(m, lines);
+  hooks.chargePage = chargePage;
+  const pg = paginate(body, (n, limit) => measureExtent(n, limit, m, [], 'tb'), hooks);
   warnings.push(...pg.warnings);
   const refused = new Map<string, string>();
   const mark = (n: LayoutNode, why: string): void => {

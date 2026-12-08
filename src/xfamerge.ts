@@ -5,6 +5,7 @@ import { availableCopyName } from './formcopyresources.js';
 import type { LoadLimits } from './loadlimits.js';
 import { isArray, isDict, isStream, type PdfObject } from './types.js';
 import { xfaPacketName } from './xfapacket.js';
+import { prepareXfaMasters, type XfaMasterNames } from './xfamergemasters.js';
 import { escapeXml, parseXml, type XmlNode } from './xml.js';
 
 type Namespaces = Map<string, string>;
@@ -83,40 +84,59 @@ function readPackets(doc: Document, xfa: PdfObject, refuse: Refuse) {
   return { template, data };
 }
 
-/** Keep the subtree's mixed content, CDATA, comments and qualified attributes
- * verbatim. Only a recognized bind's ref attribute inside that content changes. */
-interface Edit { start: number; end: number; text: string }
-function subtree(node: XmlNode, ns: Namespaces, tag: string, name?: string, edits: Edit[] = []): string {
+/** Preserve mixed content, CDATA and comments between the attributes and
+ * elements changed in the private parsed tree. */
+function subtree(node: XmlNode, ns: Namespaces, tag: string, replacements?: ReadonlyMap<XmlNode, string>): string {
   const attrs = new Map([...ns, ...node.attrs]);
   // The synthetic parent can introduce a default namespace.
   if (!attrs.has('xmlns')) attrs.set('xmlns', '');
-  if (name !== undefined) attrs.set('name', name);
   const opening = '<' + tag + [...attrs].map(([k, v]) => ' ' + k + '="' + escapeXml(v) + '"').join('');
   const source = node.source!;
   if (source.closeStart === undefined) return opening + '/>';
   const pieces = [opening + '>'];
   let pos = source.openEnd + 1;
-  for (const edit of edits) {
-    pieces.push(source.xml.slice(pos, edit.start), edit.text);
-    pos = edit.end;
+  function edit(start: number, end: number, text: string) {
+    pieces.push(source.xml.slice(pos, start), text);
+    pos = end;
   }
+  function visit(n: XmlNode) {
+    const span = n.source!;
+    const replace = replacements?.get(n);
+    if (replace !== undefined) { edit(span.start, span.end, replace); return; }
+    const attributes = new Map(n.attrs);
+    for (const attr of span.attributes) {
+      const value = attributes.get(attr.name);
+      if (value !== attr.value) edit(attr.start, attr.end, value === undefined ? ''
+        : ' ' + attr.name + '="' + escapeXml(value) + '"');
+      attributes.delete(attr.name);
+    }
+    for (const [k, v] of attributes) edit(span.openEnd, span.openEnd, ' ' + k + '="' + escapeXml(v) + '"');
+    for (const c of n.children) visit(c);
+  }
+  for (const c of node.children) visit(c);
   pieces.push(source.xml.slice(pos, source.closeStart), '</' + tag + '>');
   return pieces.join('');
 }
 
-function bindingEdits(node: XmlNode, aliases: ReadonlyMap<string, string>, record: string | undefined,
-  ids: Set<string>, refuse: Refuse): Edit[] {
-  const edits: Edit[] = [];
+function rebaseBindings(node: XmlNode, aliases: ReadonlyMap<string, string>, record: string | undefined,
+  ids: Map<string, string>, masterSet: XmlNode | undefined, refuse: Refuse): void {
   function visit(n: XmlNode): void {
     const kind = local(n);
-    if (['pageSet', 'script', 'connect', 'setProperty', 'bindItems'].includes(kind)) refuse('unsupported template ' + kind);
+    if (kind === 'pageSet' && n !== masterSet || ['script', 'connect', 'setProperty', 'bindItems'].includes(kind))
+      refuse('unsupported template ' + kind);
     if (kind !== 'bind' && n.attrs.has('ref')) refuse('unsupported reference on ' + kind);
     for (const key of ['use', 'usehref', 'target', 'leader', 'trailer', 'overflowTarget', 'overflowLeader', 'overflowTrailer',
       'beforeTarget', 'afterTarget', 'bookendLeader', 'bookendTrailer', 'connection'])
-      if (n.attrs.get(key)) refuse('unsupported template reference ' + key);
+      if (n.attrs.get(key)) {
+        if (masterSet && (key === 'target' && ['overflow', 'breakBefore', 'breakAfter'].includes(kind)
+          || kind === 'break' && ['beforeTarget', 'afterTarget', 'overflowTarget'].includes(key))) continue;
+        refuse('unsupported template reference ' + key);
+      }
     const id = n.attrs.get('id');
-    if (id && ids.has(id)) refuse('duplicate template id ' + id);
-    if (id) ids.add(id);
+    if (id && !masterSet) {
+      if (ids.has(id)) refuse('duplicate template id ' + id);
+      ids.set(id, id);
+    }
     if (kind === 'bind') {
       const match = n.attrs.get('match');
       if (match && !['none', 'once', 'dataRef'].includes(match)) refuse('unsupported bind match ' + match);
@@ -135,13 +155,12 @@ function bindingEdits(node: XmlNode, aliases: ReadonlyMap<string, string>, recor
         const first = /^\.([^.[\]]+)/.exec(tail);
         if (!first || !aliases.has(first[1])) return refuse('unresolved dataRef ' + ref);
         tail = '.' + aliases.get(first[1])! + tail.slice(first[0].length);
-        edits.push({ start: attr.start, end: attr.end, text: ' ref="$data.root' + escapeXml(tail) + '"' });
+        n.attrs.set('ref', '$data.root' + tail);
       }
     }
     for (const child of n.children) visit(child);
   }
   visit(node);
-  return edits;
 }
 
 function wrap(name: string, uri: string, content: string): string {
@@ -162,7 +181,10 @@ export function composeXfa(docs: readonly Document[], limits: LoadLimits) {
   });
   if (docs.length < 2 || entries.every(o => o === null)) return undefined;
   const occupied = new Map<string, string>();
-  const ids = new Set<string>();
+  const ids = new Map<string, string>();
+  const areaNames = new Map<string, string>();
+  const masterNames: Array<XfaMasterNames | undefined> = [];
+  const masters: string[] = [];
   const formNames: Map<string, string>[] = [];
   const templates: string[] = [], records: string[] = [];
   let templateUri: string | undefined, dataUri: string | undefined;
@@ -183,6 +205,9 @@ export function composeXfa(docs: readonly Document[], limits: LoadLimits) {
       if (dataUri !== undefined && uri !== dataUri) refuse('incompatible datasets namespace');
       dataUri = uri;
     }
+    const master = prepareXfaMasters(template.node, i + 1, ids, areaNames, refuse);
+    if (i > 0 && Boolean(master) !== Boolean(masterNames[0])) refuse('mixed inputs with and without a pageSet');
+    masterNames.push(master?.names);
     const originals = new Set<string>();
     for (const child of template.node.children) {
       if (!['subform', 'exclGroup'].includes(local(child)) ||
@@ -209,8 +234,20 @@ export function composeXfa(docs: readonly Document[], limits: LoadLimits) {
       const alias = aliases.get(name)!;
       fields.set(name, alias);
       fields.set(name + '[0]', alias + '[0]');
-      const edits = bindingEdits(child, aliases, record && local(record), ids, refuse);
-      const xml = subtree(child, template.namespaces, child.name, alias, edits);
+      rebaseBindings(child, aliases, record && local(record), ids, master?.set, refuse);
+      child.attrs.set('name', alias);
+      if (master) {
+        const ns = bindings(bindings(template.namespaces, child), master.set);
+        if (namespace(master.set.name, ns, refuse) !== templateUri) refuse('incompatible pageSet namespace');
+        for (const area of master.areas) {
+          if (namespace(area.name, bindings(ns, area), refuse) !== templateUri) refuse('incompatible pageArea namespace');
+          const xml = subtree(area, ns, area.name);
+          templateBytes += Buffer.byteLength(xml);
+          limits.enforce('maxDecodedStreamBytes', templateBytes, 'merged XFA template');
+          masters.push(xml);
+        }
+      }
+      const xml = subtree(child, template.namespaces, child.name, master?.replacements);
       templateBytes += Buffer.byteLength(xml);
       limits.enforce('maxDecodedStreamBytes', templateBytes, 'merged XFA template');
       templates.push(xml);
@@ -223,8 +260,10 @@ export function composeXfa(docs: readonly Document[], limits: LoadLimits) {
       records.push(xml);
     }
   }
-  const root = '<subform name="root"' + (templateUri ? ' xmlns="' + escapeXml(templateUri) + '"' : '') + '>';
-  const template = wrap('template', templateUri!, root + templates.join('') + '</subform>');
+  const root = '<subform name="root"' + (masters.length ? ' layout="tb"' : '')
+    + (templateUri ? ' xmlns="' + escapeXml(templateUri) + '"' : '') + '>';
+  const pageSet = masters.length ? '<pageSet>' + masters.join('') + '</pageSet>' : '';
+  const template = wrap('template', templateUri!, root + pageSet + templates.join('') + '</subform>');
   const packets = new Map([['template', Buffer.from(template)]]);
   if (dataUri !== undefined) {
     const dataRoot = '<root xmlns:xfa="http://www.xfa.org/schema/xfa-data/1.0/" xfa:dataNode="dataGroup">';
@@ -233,5 +272,5 @@ export function composeXfa(docs: readonly Document[], limits: LoadLimits) {
   }
   for (const xml of packets.values())
     parseXml(xml, limits, { completeDocument: true });
-  return { packets, formNames, rendering };
+  return { packets, formNames, masterNames, rendering };
 }

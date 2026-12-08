@@ -3,6 +3,7 @@ import { rewriteRefs } from './extractor.js';
 import { availableCopyName, bindAppearanceResources, copyDefaultAppearance, copyFormResources } from './formcopyresources.js';
 import { CopiedFieldNames } from './formcopyactions.js';
 import type { SelectedNavigation } from './selectednavigation.js';
+import type { XfaMasterNames } from './xfamergemasters.js';
 import { FF_RADIO } from './fieldflags.js';
 import { UnsupportedFeatureError } from './errors.js';
 import { decodePdfText, encodePdfText } from './metadata.js';
@@ -13,6 +14,7 @@ import {
 const inherited = ['FT', 'Ff', 'V', 'DV', 'DA', 'Q', 'MaxLen', 'Opt'];
 const fieldKeys = new Set([...inherited, 'T', 'TU', 'TM', 'DS', 'RV', 'I', 'TI', 'Lock', 'SV', 'PMD']);
 const fieldTriggers = new Set(['K', 'F', 'V', 'C']);
+const masterContainerKeys = new Set(['Parent', 'Kids', 'T', ...inherited]);
 type Allocate = (value: PdfObject) => PdfRef;
 type Remap = (ref: PdfRef) => PdfRef;
 
@@ -24,6 +26,27 @@ interface FieldNode {
   widgets: PdfDict[];
 }
 interface WidgetCopy { dict: PdfDict; ref: PdfRef; page: { source: PdfDict; output: PdfRef } }
+interface FieldAncestor { dict: PdfDict; path: string }
+
+function mergedAreaName(partial: string, master: XfaMasterNames): string | undefined {
+  const instance = /^([^.[\]]+)\[(0|[1-9]\d*)\]$/.exec(partial);
+  if (!instance) return undefined;
+  const alias = master.areas.get(instance[1]);
+  return alias && alias + '[' + instance[2] + ']';
+}
+
+/** Project a template field name into the same SOM hierarchy as the copied widgets. */
+export function mergedXfaFieldName(sourceName: string, rootNames: ReadonlyMap<string, string>,
+  master?: XfaMasterNames): string | undefined {
+  const [root, ...parts] = sourceName.split('.');
+  const alias = rootNames.get(root);
+  if (!alias) return undefined;
+  if (master && parts[0] === master.pageSet) {
+    const target = mergedAreaName(parts[1] ?? '', master);
+    return target && ['root[0]', '#pageSet[0]', target, ...parts.slice(2)].join('.');
+  }
+  return ['root[0]', alias, ...parts].join('.');
+}
 
 function partialName(doc: Document, field: PdfDict): string {
   const part = doc.resolve(field.get('T'));
@@ -82,15 +105,16 @@ export class CopiedForm {
   /** Stage edits to existing branches. Publish them after every queued source
    *  reference has been rewritten successfully. */
   prepare(target: Document, allocate: Allocate, remap: Remap,
-    xfa?: { rootNames?: ReadonlyMap<string, string> }): () => void {
+    xfa?: { rootNames?: ReadonlyMap<string, string>; master?: XfaMasterNames; input: number }): () => void {
+    const refuse = (why: string): never => { throw new UnsupportedFeatureError('XFA merge input ' + xfa!.input + ': ' + why); };
     const survivors = (nodes: FieldNode[]): FieldNode[] => nodes.filter(node => {
       node.children = survivors(node.children);
       const keep = node.children.length || node.widgets.some(w => this.occurrences.get(w)?.length)
         || (xfa && !node.widgets.length);
-      if (!keep && xfa) throw new UnsupportedFeatureError('XFA merge: field widget has no copied page: ' + node.partial);
+      if (!keep && xfa) refuse('field widget has no copied page: ' + node.partial);
       return keep;
     });
-    const roots = survivors(this.roots);
+    let roots = survivors(this.roots);
     if (!roots.length && !xfa) return () => {};
     const existing = target.resolve(target.catalog().get('AcroForm'));
     const acro: PdfDict = isDict(existing) ? new Map(existing) : new Map();
@@ -125,8 +149,40 @@ export class CopiedForm {
       if (triggers.size) output.set('AA', triggers);
     };
 
+    let masterSet: FieldNode | undefined;
+    let masterAncestors: FieldAncestor[] = [];
+    const areaNames = new Map<FieldNode, string>();
+    const master = xfa?.master;
+    if (master && xfa?.rootNames) {
+      // The template hoists the page set out of the source subform. Move the
+      // matching field branch too, retaining original ancestry for form actions.
+      const body: FieldNode[] = [];
+      for (const root of roots) {
+        if (!xfa.rootNames.has(root.partial)) refuse('AcroForm field has no matching top-level subform: ' + root.partial);
+        const sets = root.children.filter(node => node.partial === master.pageSet);
+        if (!sets.length) { body.push(root); continue; }
+        if (masterSet || sets.length !== 1) refuse('ambiguous AcroForm page set under ' + root.partial);
+        masterSet = sets[0];
+        if (!masterSet.children.length || masterSet.widgets.length) refuse('AcroForm page set must contain page areas');
+        // A shared page-set dictionary cannot keep source-specific actions or
+        // metadata. Inheritable entries were already captured on each leaf.
+        for (const key of masterSet.dict.keys())
+          if (!masterContainerKeys.has(key)) refuse('unsupported AcroForm page set /' + key);
+        masterAncestors = [{ dict: root.dict, path: root.partial }];
+        for (const area of masterSet.children) {
+          const alias = mergedAreaName(area.partial, master) ?? refuse('unknown AcroForm page area ' + area.partial);
+          areaNames.set(area, alias);
+        }
+        root.children = root.children.filter(node => node !== masterSet);
+        if (root.children.length) body.push(root);
+        else for (const key of root.dict.keys())
+          if (!masterContainerKeys.has(key)) refuse('unsupported master-only AcroForm root /' + key);
+      }
+      roots = masterSet ? [...body, masterSet] : body;
+    }
+
     const append = (nodes: FieldNode[], oldKids: PdfObject | undefined, parent?: PdfRef,
-      ancestors: { dict: PdfDict; path: string }[] = [], outputParent = '',
+      ancestors: FieldAncestor[] = [], outputParent = '',
       rootNames?: ReadonlyMap<string, string>): PdfObject[] => {
       const old = target.resolve(oldKids);
       const kids = isArray(old) ? [...old] : [];
@@ -137,13 +193,16 @@ export class CopiedForm {
       }
       const reserved = new Set(nodes.map(n => n.partial));
       for (const node of nodes) {
-        const base = rootNames ? rootNames.get(node.partial) : node.partial;
-        if (base === undefined)
-          throw new UnsupportedFeatureError('XFA merge: AcroForm field has no matching top-level subform: ' + node.partial);
-        const sourcePath = [ancestors.at(-1)?.path, node.partial].filter(Boolean).join('.');
-        const path = [...ancestors, { dict: node.dict, path: sourcePath }];
+        if (master && (node.partial.includes('.') || (node !== masterSet && /^#pageSet(?:\[|$)/.test(node.partial))))
+          refuse('unrepresentable AcroForm name ' + node.partial);
+        const base = node === masterSet ? '#pageSet[0]' : rootNames
+          ? rootNames.get(node.partial) ?? refuse('AcroForm field has no matching top-level subform: ' + node.partial)
+          : areaNames.get(node) ?? node.partial;
+        const sourceAncestors = node === masterSet ? masterAncestors : ancestors;
+        const sourcePath = [sourceAncestors.at(-1)?.path, node.partial].filter(Boolean).join('.');
+        const path = [...sourceAncestors, { dict: node.dict, path: sourcePath }];
         const entry = occupied.get(base);
-        if (entry && rootNames) throw new UnsupportedFeatureError('XFA merge: duplicate AcroForm root ' + base);
+        if (entry && node !== masterSet && (rootNames || xfa?.master)) refuse('duplicate AcroForm name ' + base);
         const branch = target.resolve(entry);
         const members = isDict(branch) ? target.resolve(branch.get('Kids')) : null;
         if (node.children.length && isDict(branch) && isArray(members) &&
@@ -160,10 +219,12 @@ export class CopiedForm {
           }
           const ref = isRef(entry) ? entry : allocate(branch);
           if (!isRef(entry)) kids[kids.indexOf(entry!)] = ref;
+          if (node === masterSet) fieldRefs.set(node.dict, ref);
           updates.set(branch, append(node.children, updates.get(branch) ?? members, ref, path,
-            [outputParent, node.partial].filter(Boolean).join('.')));
+            [outputParent, base].filter(Boolean).join('.')));
           continue;
         }
+        if (entry && node === masterSet) refuse('incompatible AcroForm page set ' + base);
         const partial = availableCopyName(base, occupied, reserved);
         const outputPath = [outputParent, partial].filter(Boolean).join('.');
         const combined = this.merged.has(node.dict);

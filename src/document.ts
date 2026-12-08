@@ -105,6 +105,7 @@ import {
 import { Form } from './form.js';
 import { readXfaDatasetFields, writeXfaDatasetField, type XfaDatasetField } from './xfadatasetfields.js';
 import { composeXfa } from './xfamerge.js';
+import { verifyMergedXfaLayout } from './xfamergelayout.js';
 import { collectFieldInventory, type FieldInventory } from './fieldinventory.js';
 import { collectAnswerSchema, type AnswerSchema } from './answerschema.js';
 import { appendField, attachWidget, ensureAcroForm } from './formcreate.js';
@@ -158,6 +159,7 @@ import {
 import { PageLabel, parsePageLabels, buildPageLabels, copiedPageLabels, resolvePageLabel } from './pagelabels.js';
 import { NavigationCatalog, SelectedNavigation } from './selectednavigation.js';
 import { CopiedForm } from './formcopy.js';
+import type { XfaMasterNames } from './xfamergemasters.js';
 import {
   extractPage, defaultPrunePolicy, PrunePolicy, cloneShallow, rewriteRefs, rewritePageRefs, duplicatePageAnnots,
   INHERITABLE_PAGE_KEYS, clonePageDict, copyDetachedValue,
@@ -283,6 +285,8 @@ interface MergeInput {
   first: boolean;
   single: boolean;
   xfaNames?: ReadonlyMap<string, string>;
+  xfaMaster?: XfaMasterNames;
+  input: number;
 }
 
 export interface AddFontOptions {
@@ -5103,7 +5107,7 @@ export class Document {
     const navigation = catalog || isDict(acro)
       ? new SelectedNavigation(other, copies, allocate, merge?.navigation, merge?.borrowStreams) : undefined;
     const xfa = merge && isDict(acro) && other.resolve(acro.get('XFA')) !== null
-      ? { rootNames: merge.xfaNames } : undefined;
+      ? { rootNames: merge.xfaNames, master: merge.xfaMaster, input: merge.input } : undefined;
     const form = isDict(acro) && navigation && (pages.length || xfa) ? new CopiedForm(other, acro, navigation) : undefined;
     const pendingActions: (() => void)[] = [];
     if (merge) {
@@ -5298,6 +5302,7 @@ export class Document {
     for (const [i, d] of docs.entries())
       out.insertDocumentPages(out.Pages.length + 1, d, {}, {
         navigation, attachments, borrowStreams, first: i === 0, single: docs.length === 1, xfaNames: xfa?.formNames[i],
+        xfaMaster: xfa?.masterNames[i], input: i + 1,
       });
     let next = out.maxObjNum();
     const allocate = (obj: PdfObject) => {
@@ -5315,6 +5320,7 @@ export class Document {
       }
       ensureAcroForm(out).set('XFA', packets);
       if (xfa.rendering) out.catalog().set('NeedsRendering', true);
+      if (xfa.masterNames.some(Boolean)) verifyMergedXfaLayout(docs, out, xfa.formNames, xfa.masterNames);
     }
     return out;
   }

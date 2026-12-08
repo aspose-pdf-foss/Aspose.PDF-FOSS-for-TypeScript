@@ -871,8 +871,23 @@ Templates need named top-level subforms or exclusion groups. Datasets are
 optional. Implicit bindings and named absolute `dataRef` paths rooted at
 `$record`, `$data` or `$` are supported. A `$record` binding requires a
 record name that fits in one path step. Mixed XFA/plain inputs, extra packets
-such as `config`, page masters (`pageSet`), and unsupported bindings, scripts
+such as `config`, and unsupported bindings, scripts
 or template references raise `UnsupportedFeatureError` before a result is returned.
+
+Forms with compatible page masters can have different paper sizes, content
+areas and footer fields. Each source starts on a fresh page. The merge gives
+colliding page-area names distinct names under one root `pageSet` and keeps
+master fields bound to their source records. The same rules apply to
+`mergePdfFiles`. Before returning the result, the library checks the combined
+layout against each source, including page order, field positions and values.
+
+For these merges, every source needs a renderable form with a flat, ordered
+page set. Its final page area must have a content area and allow unlimited
+repeats (omit `occur.max` or set it to `-1`), so additional content stays
+on that source’s master. A mixture of forms with and without page masters,
+ambiguous targets, or a layout the library cannot reproduce raises
+`UnsupportedFeatureError`. Layout verification applies each document’s
+`maxContainerItems` limit to expanded subforms, pages and master-field instances.
 
 `ExtractPages` keeps fields with widgets on the selected pages. For example,
 extracting `[2, 2]` gives a text field on page 2 two widgets sharing one

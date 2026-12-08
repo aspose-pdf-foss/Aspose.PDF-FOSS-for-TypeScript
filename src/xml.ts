@@ -26,6 +26,9 @@ export interface XmlElementSource {
   /** Offsets are UTF-16 indices in this decoded source, after BOM removal. */
   xml: string;
   qname: string;
+  /** Half-open source span of the complete element, including both tags. */
+  start: number;
+  end: number;
   /** Position of the '>' or '/>' that ends the opening tag. */
   openEnd: number;
   /** Position of '</', absent on an empty-element tag. */
@@ -147,13 +150,14 @@ export function parseXml(bytes: Uint8Array, limits: LoadLimits = LoadLimits.defa
   };
 
   const parseElementBody = (): XmlNode => {
+    const start = i;
     if (src[i] !== '<') fail('expected <');
     i++;
     const qname = readName();
     const name = projectName(qname);
     const attrs = new Map<string, string>();
     const source: XmlElementSource | undefined = opts.captureSource
-      ? { xml: src, qname, openEnd: 0, attributes: [] } : undefined;
+      ? { xml: src, qname, start, end: 0, openEnd: 0, attributes: [] } : undefined;
     // XML checks duplicates by qualified name even if the calling vocabulary
     // consumes a local-name view (e.g. foreign and XFA contentType attributes).
     const qualifiedAttrs = opts.completeDocument && !opts.qnames ? new Set<string>() : undefined;
@@ -166,7 +170,7 @@ export function parseXml(bytes: Uint8Array, limits: LoadLimits = LoadLimits.defa
         if (source) source.openEnd = i;
         i += empty ? 2 : 1;
         const node: XmlNode = { name, attrs, children: [], text: '', nodes: [] };
-        if (source) node.source = source;
+        if (source) { source.end = i; node.source = source; }
         return node;
       }
       if (src[i] === '>') {
@@ -215,7 +219,7 @@ export function parseXml(bytes: Uint8Array, limits: LoadLimits = LoadLimits.defa
         if (opts.completeDocument ? close !== qname : projectName(close) !== name)
           fail(`</${close}> closes <${qname}>`);
         const node: XmlNode = { name, attrs, children, text, nodes, raw: src.slice(contentStart, contentEnd) };
-        if (source) { source.closeStart = contentEnd; node.source = source; }
+        if (source) { source.end = i; source.closeStart = contentEnd; node.source = source; }
         return node;
       }
       if (src.startsWith('<![CDATA[', i)) {

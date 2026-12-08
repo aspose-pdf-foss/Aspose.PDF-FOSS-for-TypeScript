@@ -173,6 +173,12 @@ export interface XfaPlan {
   chrome?: XfaChromePlan;
 }
 
+/** A dynamic form replaces its placeholder only when its body can be placed. */
+export function placesXfaBody(plan: XfaPlan): boolean {
+  return plan.entries.some(e => !e.reconcile && e.rect !== undefined && !e.master)
+    || plan.groups.some(g => !g.reconcile);
+}
+
 /** The `<ui>` kind to its `/FT` plus the type-specific `/Ff` bits. `undefined`
  *  for a kind this feature refuses to synthesize. */
 function typeOf(f: XfaField): { ft: string; ff: number } | undefined {
@@ -211,7 +217,8 @@ function acroOf(doc: Document): PdfDict | undefined {
  * given a rect, because each later step is only meaningful if the earlier one
  * held.
  */
-export function buildXfaPlan(doc: Document, opts: XfaConvertOptions): XfaPlan {
+export function buildXfaPlan(doc: Document, opts: XfaConvertOptions,
+  inspectPages?: (layout: XfaLayoutResult, masters: XfaPageSet | undefined) => void): XfaPlan {
   const report: XfaConvertReport = {
     packets: [], fields: [], skipped: [], warnings: [], xfaRemoved: false, dataOnly: false, pagesCreated: 0, chromePages: 0,
   };
@@ -221,7 +228,8 @@ export function buildXfaPlan(doc: Document, opts: XfaConvertOptions): XfaPlan {
 
   // 1. Packets.
   const decoded = decodeXfaPackets(
-    acroOf(doc), (o) => doc.resolve(o), (s) => inflateStream(s),
+    acroOf(doc), (o) => doc.resolve(o), (s) => inflateStream(s, inspectPages ? { resolve: o => doc.resolve(o) } : undefined),
+    inspectPages ? { limits: doc.loadLimits } : undefined,
   );
   if ('reason' in decoded) {
     report.skipped.push({ what: 'document', reason: decoded.reason });
@@ -278,7 +286,12 @@ export function buildXfaPlan(doc: Document, opts: XfaConvertOptions): XfaPlan {
       }
     },
   ) : undefined;
-  const tpl = evaluated?.template ?? parseXfaTemplate(templateNode, dataGroups);
+  let instances = 0;
+  const spend = inspectPages ? (n: number): void => {
+    instances += n;
+    doc.loadLimits.enforce('maxContainerItems', instances, 'XFA merge layout instances');
+  } : undefined;
+  const tpl = evaluated?.template ?? parseXfaTemplate(templateNode, dataGroups, undefined, spend);
   if (evaluated) for (const [name, value] of evaluated.computed) saved.set(name, value);
   report.warnings.push(...tpl.warnings);
   reportGlobalShapes(tpl, report);
@@ -288,9 +301,17 @@ export function buildXfaPlan(doc: Document, opts: XfaConvertOptions): XfaPlan {
   //    field's page is wherever its page subform landed.
   const measure = xfaMeasurer(doc, tpl, values, globals, saved);
   const fieldLines = xfaFieldLines(doc, tpl, values, globals, saved);
-  const laid = tpl.body ? layoutPages(tpl.body, measure, report.warnings, fieldLines.grid)
+  let chargePage: ((area: number) => void) | undefined;
+  if (spend) {
+    const masterFields = new Map<number, number>();
+    for (const { master } of tpl.masterPageFields) if (master)
+      masterFields.set(master.pageArea, (masterFields.get(master.pageArea) ?? 0) + 1);
+    chargePage = area => spend(1 + (masterFields.get(area) ?? 0));
+  }
+  const laid = tpl.body ? layoutPages(tpl.body, measure, report.warnings, fieldLines.grid, chargePage)
     : { pages: [], refused: new Map<string, string>(), copies: [] };
   const pageSet = tpl.body?.pageSet;
+  inspectPages?.(laid, pageSet);
 
   // 4. Page identity. A layout whose page count disagrees with the document's
   //    degrades the WHOLE document's geometry rather than aligning the two by
@@ -545,8 +566,15 @@ function planMasterFields(
   values: XfaValues, globals: XfaGlobals, saved: ReadonlyMap<string, string>, report: XfaConvertReport, entries: PlanEntry[],
   masters: (k: number) => { placed: Map<string, Placed>; nodes: PlacedNode[] }, faces: FaceLookup,
 ): void {
+  if (!tpl.masterPageFields.length) return;
   const placedIn = (k: number): Map<string, Placed> => masters(k).placed;
   const secondSet = laid.pages.some((p) => p.pageSet > 0);
+  const pagesByArea = new Map<number, number[]>();
+  for (const [i, page] of laid.pages.entries()) {
+    let pages = pagesByArea.get(page.pageArea);
+    if (!pages) pagesByArea.set(page.pageArea, pages = []);
+    pages.push(i);
+  }
   const skip = (name: string, reason: string): void => {
     report.skipped.push({ what: 'field', name, reason });
   };
@@ -589,18 +617,16 @@ function planMasterFields(
     const binds = (f.bindMatch === 'dataRef' && (f.bindRef ?? '') !== '') || f.bindMatch === 'global';
     const bound = t && binds ? bindFieldValue(f, values, globals) : undefined;
     const style = t && wb !== undefined ? styleFor(f, report) : undefined;
-    let n = 0;
-    laid.pages.forEach((pg, i) => {
-      if (pg.pageArea !== m.pageArea) return;
+    const pages = pagesByArea.get(m.pageArea) ?? [];
+    for (const [n, i] of pages.entries()) {
       const name = `${m.base}[${String(n)}].${m.rest}`;
-      n += 1;
-      if (!t || wb === undefined) { skip(name, kind); return; }
+      if (!t || wb === undefined) { skip(name, kind); continue; }
       // A page whose medium disagrees was reported once, as a page.
-      if (badPages.has(i)) return;
+      if (badPages.has(i)) continue;
       const value = valueFor(f, bound ?? saved.get(name));
       entries.push({ ...baseEntry(f, t, value), name, page: i + 1, rect: rectFromBox(wb, crops[i]), master: true, ...(style ? { style } : {}) });
-    });
-    if (n === 0)
+    }
+    if (!pages.length)
       skip(f.name, t ? 'no laid-out page is an instance of its <pageArea>, so no instance is created' : kind);
   }
 }
@@ -960,8 +986,7 @@ export function* convertXfaToAcroFormSteps(doc: Document, opts: XfaConvertOption
   // Master-page instances do not count (d3mq): a form whose body was refused
   // would otherwise come out cut to the pages its background fills.
   let replaced = false;
-  if (plan.newPages && (plan.entries.some((e) => !e.reconcile && e.rect !== undefined && !e.master)
-    || plan.groups.some((g) => !g.reconcile))) {
+  if (plan.newPages && placesXfaBody(plan)) {
     replaced = true;
     const old = doc.Pages.length;
     for (const s of plan.newPages) doc.AddPage(PageFormat.custom(s.w, s.h));

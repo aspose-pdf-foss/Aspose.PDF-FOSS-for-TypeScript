@@ -1,6 +1,7 @@
 import { describe, expect, it } from 'vitest';
 import { Document } from '../src/document.js';
 import { UnsupportedFeatureError } from '../src/errors.js';
+import { LoadLimits } from '../src/loadlimits.js';
 import { isDict, isStream, ref } from '../src/types.js';
 import { buildXfaPdf, POSITIONED_TEMPLATE, type XfaPdfSpec } from './helpers/build-xfa-pdf.js';
 
@@ -83,9 +84,29 @@ describe('whole-document XFA merge', () => {
     expect(() => Document.Merge(input)).toThrow(/XFA merge input 1.*missing/i);
   });
 
-  it('reports a page master that would lose pagination under the composed root', () => {
-    const form = fixture('one', { template: POSITIONED_TEMPLATE, needsRendering: true });
-    expect(() => Document.Merge(form, form)).toThrow(/input 1.*pageSet/i);
+  it('identifies the source whose page master disagrees with its stored page size', () => {
+    const form = fixture('one', { template: POSITIONED_TEMPLATE });
+    const wrongSize = fixture('two', { template: POSITIONED_TEMPLATE, mediaBox: [0, 0, 200, 300] });
+    expect(() => Document.Merge(form, wrongSize)).toThrow(/input 2.*medium/i);
+  });
+
+  it('can merge a previously saved master composition with another source', () => {
+    const form = () => fixture('value', { template: POSITIONED_TEMPLATE });
+    const pair = Document.Open(Document.Merge(form(), form()).Save());
+    const result = Document.Open(Document.Merge(pair, form()).Save());
+    expect(result.Pages).toHaveLength(3);
+    expect(result.Form.Fields).toHaveLength(3);
+    expect(result.ConvertXfaToAcroForm().skipped).toEqual([]);
+  });
+
+  it('charges expanded XFA layout instances to the source resource policy', () => {
+    const template = POSITIONED_TEMPLATE.replace('<subform name="Page1" layout="position">',
+      '<subform name="Page1" layout="position"><occur min="24" initial="24" max="24"/>');
+    const bytes = buildXfaPdf({ template, needsRendering: true });
+    const source = Document.Open(bytes, { limits: LoadLimits.defaults.with({ maxContainerItems: 80 }) });
+    expect(() => Document.Merge(source, source)).toThrow(expect.objectContaining({
+      name: 'ResourceLimitError', limit: 'maxContainerItems',
+    }));
   });
 
   it('reports a record name that would become two steps in an absolute binding', () => {
