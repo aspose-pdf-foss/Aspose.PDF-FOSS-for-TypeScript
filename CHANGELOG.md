@@ -1020,6 +1020,11 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ### Fixed
 
+- **Whole-document merges retain compatible XFA forms.** Duplicate subforms
+  receive independent names across the template, saved data and AcroForm
+  widgets. Reopened forms retain their values and bindings. An incompatible
+  packet set now raises an error before the merge can discard it. (qgqh.3)
+
 - **Whole-document merges retain attachments and opening settings.**
   `Document.Merge` keeps the payload and original filename of each attachment,
   even when two inputs use the same attachment key. Embedded links follow the

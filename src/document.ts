@@ -103,6 +103,7 @@ import {
 } from './xfaconvert.js';
 import { Form } from './form.js';
 import { readXfaDatasetFields, writeXfaDatasetField, type XfaDatasetField } from './xfadatasetfields.js';
+import { composeXfa } from './xfamerge.js';
 import { collectFieldInventory, type FieldInventory } from './fieldinventory.js';
 import { collectAnswerSchema, type AnswerSchema } from './answerschema.js';
 import { appendField, attachWidget, ensureAcroForm } from './formcreate.js';
@@ -278,6 +279,8 @@ interface MergeInput {
   navigation: NavigationCatalog;
   attachments: MergeAttachments;
   first: boolean;
+  single: boolean;
+  xfaNames?: ReadonlyMap<string, string>;
 }
 
 export interface AddFontOptions {
@@ -5029,7 +5032,9 @@ export class Document {
     const acro = other.resolve(other.catalog().get('AcroForm'));
     const catalog = merge?.navigation ?? (selected ? new NavigationCatalog() : undefined);
     const navigation = catalog || isDict(acro) ? new SelectedNavigation(other, copies, allocate, merge?.navigation) : undefined;
-    const form = isDict(acro) && navigation && pages.length ? new CopiedForm(other, acro, navigation) : undefined;
+    const xfa = merge && isDict(acro) && other.resolve(acro.get('XFA')) !== null
+      ? { rootNames: merge.xfaNames } : undefined;
+    const form = isDict(acro) && navigation && (pages.length || xfa) ? new CopiedForm(other, acro, navigation) : undefined;
     const pendingActions: (() => void)[] = [];
     if (merge) {
       const sourceRoot = other.trailer.get('Root'), targetRoot = this.trailer.get('Root');
@@ -5121,7 +5126,7 @@ export class Document {
         pendingActions.push(() => navigation.copyAdditionalActions(copy.source, leaf, remap, copy));
     }
 
-    const publishForm = form?.prepare(this, allocate, remap);
+    const publishForm = form?.prepare(this, allocate, remap, xfa);
     if (catalog && navigation) {
       if (merge) navigation.fieldBindings = form?.bindings;
       // Action operands can refer to an annotation on a later page.
@@ -5136,6 +5141,12 @@ export class Document {
     for (let i = 0; i < queue.length; i++) rewriteRefs(queue[i], remap);
     installCatalogValues();
     publishForm?.();
+    if (merge?.single && xfa && isDict(acro)) {
+      const packets = copyCatalogValue(acro.get('XFA')!);
+      installCatalogValues();
+      ensureAcroForm(this).set('XFA', packets);
+      if (other.resolve(other.catalog().get('NeedsRendering')) === true) this.catalog().set('NeedsRendering', true);
+    }
     registerCopiedLayers(other, this, map);
     if (info) other.copyInfoTo(this, info, map, copiedTargets);
 
@@ -5208,8 +5219,11 @@ export class Document {
     const out = Document.createEmptyDocument();
     const navigation = new NavigationCatalog();
     const attachments = new MergeAttachments(out.loadLimits);
+    const xfa = composeXfa(docs, out.loadLimits);
     for (const [i, d] of docs.entries())
-      out.insertDocumentPages(out.Pages.length + 1, d, {}, { navigation, attachments, first: i === 0 });
+      out.insertDocumentPages(out.Pages.length + 1, d, {}, {
+        navigation, attachments, first: i === 0, single: docs.length === 1, xfaNames: xfa?.formNames[i],
+      });
     let next = out.maxObjNum();
     const allocate = (obj: PdfObject) => {
       out.install(++next, obj);
@@ -5217,6 +5231,16 @@ export class Document {
     };
     navigation.publish(out, allocate);
     attachments.publish(out, allocate);
+    if (xfa) {
+      const packets: PdfObject[] = [];
+      for (const [name, raw] of xfa.packets) {
+        const stream: PdfStream = { kind: 'stream', raw, dict: new Map([['Length', raw.length]]) };
+        checkSerializedObject(stream, out.loadLimits, 'merged XFA ' + name, ref(next + 1));
+        packets.push({ kind: 'string', bytes: Buffer.from(name) }, allocate(stream));
+      }
+      ensureAcroForm(out).set('XFA', packets);
+      if (xfa.rendering) out.catalog().set('NeedsRendering', true);
+    }
     return out;
   }
 

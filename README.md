@@ -809,6 +809,22 @@ suffixes and keys already present in the incoming document. Both files keep
 their original filenames, payloads and descriptions. Links into an embedded
 PDF follow the corresponding attachment in the merged document.
 
+When every input carries a compatible XFA template, `Document.Merge` composes
+the templates and saved datasets under a common `root` subform. For example,
+two hybrid forms with a `form1[0].Page1[0].name[0]` widget become
+`root[0].form1[0].Page1[0].name[0]` and `root[0].form1_2[0].Page1[0].name[0]`.
+`GetXfaDatasetFields()` reports the corresponding indexed paths and bindings.
+A merge of a single XFA input keeps its original packets and names.
+
+For composition, inputs can use named packet arrays or single XDP streams.
+They must agree on `/NeedsRendering` and template and dataset namespaces.
+Templates need named top-level subforms or exclusion groups. Datasets are
+optional. Implicit bindings and named absolute `dataRef` paths rooted at
+`$record`, `$data` or `$` are supported. A `$record` binding requires a
+record name that fits in one path step. Mixed XFA/plain inputs, extra packets
+such as `config`, page masters (`pageSet`), and unsupported bindings, scripts
+or template references raise `UnsupportedFeatureError` before a result is returned.
+
 `ExtractPages` keeps fields with widgets on the selected pages. For example,
 extracting `[2, 2]` gives a text field on page 2 two widgets sharing one
 editable value. `Merge`, `Append` and `InsertPages` keep fields from different
@@ -6430,7 +6446,7 @@ method and property grouped by the object it belongs to, each with a one-line de
 | `DocxFileOptions` | What `docxFileToPdf` takes: `doc.AddDocx`'s options and `title` |
 | `PlainTextOptions` | Page format/margins, font, size, leading, RGB color, tab width, title and operation controls for `doc.AddPlainText` |
 | `TextFileOptions` | Plain-text layout plus `encoding` and embedded `fontData` bytes; `font` and `fontData` are exclusive |
-| `Document.Merge(...docs)` | Combine documents in order, preserving bookmarks, named destinations, attachments and independently editable fields. Duplicate destination names, attachment keys and field names receive available suffixes such as `_2`. The first input supplies XMP and opening settings. |
+| `Document.Merge(...docs)` | Combine documents in order, preserving bookmarks, named destinations, attachments and independently editable fields. Compose compatible XFA templates and datasets. Duplicate destination names, attachment keys and field names receive available suffixes such as `_2`. The first input supplies XMP and opening settings. |
 | `doc.loadLimits` | The `LoadLimits` the document was opened under — the caller's, else `LoadLimits.defaults` |
 | `doc.Pages` | `Page[]` in document order |
 | `doc.GetStructTree()` / `doc.CreateStructTree()` / `doc.IsTagged` | Read the structure root (or `null`), create or reuse it and mark the document tagged, or inspect the catalog's tagged flag. |

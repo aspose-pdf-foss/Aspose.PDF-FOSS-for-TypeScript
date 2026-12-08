@@ -37,7 +37,7 @@ export interface XfaPacketSet {
 }
 
 /** A packet name from a /XFA array entry: a name object or a string. */
-function entryName(o: PdfObject): string | undefined {
+export function xfaPacketName(o: PdfObject): string | undefined {
   if (isName(o)) return o.name;
   if (isString(o)) return decodePdfByteString(o.bytes);
   return undefined;
@@ -53,7 +53,7 @@ export function editableDatasetPacket(xfa: PdfObject, resolve: Resolve):
   let index = -1;
   let preamble: PdfStream | undefined;
   for (let i = 0; i < xfa.length; i += 2) {
-    const name = entryName(resolve(xfa[i]));
+    const name = xfaPacketName(resolve(xfa[i]));
     if (i === 0 && (name === 'preamble' || name === 'xdp:xdp')) {
       const opening = resolve(xfa[i + 1]);
       if (!isStream(opening)) throw new PdfParseError('The XFA preamble is not a stream');
@@ -112,7 +112,7 @@ export function decodeXfaPackets(
 
   if (isArray(xfa)) {
     for (let i = 0; i + 1 < xfa.length; i += 2) {
-      const name = entryName(resolve(xfa[i]));
+      const name = xfaPacketName(resolve(xfa[i]));
       if (name === undefined) continue;
       if (options.include && !options.include.includes(name)) { names.push(name); continue; }
       const s = resolve(xfa[i + 1]);

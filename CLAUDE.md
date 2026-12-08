@@ -544,6 +544,9 @@ Source (`src/`):
   importer's object map so annotations share their filespec with the catalog.
   The first input supplies catalog XMP, language, opening action and viewer
   settings, including when that input has no pages.
+  **xfamerge.ts** plans compatible XFA packet composition before page import.
+  The template, dataset records and copied AcroForm roots use the same
+  per-input name map. Single-input merges copy the original packets.
   After the resource walk, **ocg.ts** registers surviving groups using the
   importer's reference map. **pagelabels.ts** rebuilds ranges in output order
   and marks generated decimal ranges so subsequent inserts can renumber them.

@@ -4,6 +4,7 @@ import { availableCopyName, bindAppearanceResources, copyDefaultAppearance, copy
 import { CopiedFieldNames } from './formcopyactions.js';
 import type { SelectedNavigation } from './selectednavigation.js';
 import { FF_RADIO } from './fieldflags.js';
+import { UnsupportedFeatureError } from './errors.js';
 import { decodePdfText, encodePdfText } from './metadata.js';
 import {
   isArray, isDict, isName, isRef, isString, name, type PdfDict, type PdfObject, type PdfRef,
@@ -80,13 +81,17 @@ export class CopiedForm {
 
   /** Stage edits to existing branches. Publish them after every queued source
    *  reference has been rewritten successfully. */
-  prepare(target: Document, allocate: Allocate, remap: Remap): () => void {
+  prepare(target: Document, allocate: Allocate, remap: Remap,
+    xfa?: { rootNames?: ReadonlyMap<string, string> }): () => void {
     const survivors = (nodes: FieldNode[]): FieldNode[] => nodes.filter(node => {
       node.children = survivors(node.children);
-      return node.children.length || node.widgets.some(w => this.occurrences.get(w)?.length);
+      const keep = node.children.length || node.widgets.some(w => this.occurrences.get(w)?.length)
+        || (xfa && !node.widgets.length);
+      if (!keep && xfa) throw new UnsupportedFeatureError('XFA merge: field widget has no copied page: ' + node.partial);
+      return keep;
     });
     const roots = survivors(this.roots);
-    if (!roots.length) return () => {};
+    if (!roots.length && !xfa) return () => {};
     const existing = target.resolve(target.catalog().get('AcroForm'));
     const acro: PdfDict = isDict(existing) ? new Map(existing) : new Map();
     const aliases = copyFormResources(this.source, target, this.acro, acro, remap);
@@ -121,7 +126,8 @@ export class CopiedForm {
     };
 
     const append = (nodes: FieldNode[], oldKids: PdfObject | undefined, parent?: PdfRef,
-      ancestors: { dict: PdfDict; path: string }[] = [], outputParent = ''): PdfObject[] => {
+      ancestors: { dict: PdfDict; path: string }[] = [], outputParent = '',
+      rootNames?: ReadonlyMap<string, string>): PdfObject[] => {
       const old = target.resolve(oldKids);
       const kids = isArray(old) ? [...old] : [];
       const occupied = new Map<string, PdfObject>();
@@ -131,9 +137,13 @@ export class CopiedForm {
       }
       const reserved = new Set(nodes.map(n => n.partial));
       for (const node of nodes) {
+        const base = rootNames ? rootNames.get(node.partial) : node.partial;
+        if (base === undefined)
+          throw new UnsupportedFeatureError('XFA merge: AcroForm field has no matching top-level subform: ' + node.partial);
         const sourcePath = [ancestors.at(-1)?.path, node.partial].filter(Boolean).join('.');
         const path = [...ancestors, { dict: node.dict, path: sourcePath }];
-        const entry = occupied.get(node.partial);
+        const entry = occupied.get(base);
+        if (entry && rootNames) throw new UnsupportedFeatureError('XFA merge: duplicate AcroForm root ' + base);
         const branch = target.resolve(entry);
         const members = isDict(branch) ? target.resolve(branch.get('Kids')) : null;
         if (node.children.length && isDict(branch) && isArray(members) &&
@@ -154,7 +164,7 @@ export class CopiedForm {
             [outputParent, node.partial].filter(Boolean).join('.')));
           continue;
         }
-        const partial = availableCopyName(node.partial, occupied, reserved);
+        const partial = availableCopyName(base, occupied, reserved);
         const outputPath = [outputParent, partial].filter(Boolean).join('.');
         const combined = this.merged.has(node.dict);
         const data: PdfDict = new Map();
@@ -237,7 +247,17 @@ export class CopiedForm {
       return kids;
     };
 
-    acro.set('Fields', append(roots, acro.get('Fields')));
+    if (xfa?.rootNames && roots.length) {
+      // Compose under the same indexed parent as the XFA template, while
+      // retaining each original path for action and calculation rebinding.
+      const fields = target.resolve(acro.get('Fields'));
+      const existingRoot = isArray(fields) && fields[0];
+      const root: PdfDict = isRef(existingRoot) ? target.resolve(existingRoot) as PdfDict
+        : new Map([['T', { kind: 'string', bytes: encodePdfText('root[0]') }]]);
+      const rootRef = isRef(existingRoot) ? existingRoot : allocate(root);
+      updates.set(root, append(roots, root.get('Kids'), rootRef, [], 'root[0]', xfa.rootNames));
+      acro.set('Fields', [rootRef]);
+    } else acro.set('Fields', append(roots, acro.get('Fields')));
     for (const finish of finishActions) finish();
     const order = this.source.resolve(this.acro.get('CO'));
     if (isArray(order)) {
