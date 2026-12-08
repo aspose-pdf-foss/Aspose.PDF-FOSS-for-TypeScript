@@ -1020,6 +1020,11 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ### Fixed
 
+- **Whole-document merges preserve bookmarks and named destinations.**
+  `Document.Merge` retains bookmark hierarchy, page targets and views from
+  every input. When destination names collide, local links and bookmarks
+  follow the renamed destination from their own input. (qgqh.1)
+
 - **Vector artwork beneath redaction markers.** A full save could retain the
   original path beneath the marker. Redaction now cuts convex polygon fills
   and supported solid butt-capped strokes to the surviving geometry, including

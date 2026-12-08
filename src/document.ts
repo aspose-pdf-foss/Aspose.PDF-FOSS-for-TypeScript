@@ -154,7 +154,7 @@ import {
   CollectionSettings, buildCollection, readCollection,
 } from './collection.js';
 import { PageLabel, parsePageLabels, buildPageLabels, copiedPageLabels, resolvePageLabel } from './pagelabels.js';
-import { SelectedNavigation } from './selectednavigation.js';
+import { NavigationCatalog, SelectedNavigation } from './selectednavigation.js';
 import { CopiedForm } from './formcopy.js';
 import {
   extractPage, defaultPrunePolicy, PrunePolicy, cloneShallow, rewriteRefs, rewritePageRefs, duplicatePageAnnots,
@@ -5007,7 +5007,7 @@ export class Document {
    *  are flattened onto each leaf, and /Annots are sanitized via defaultPrunePolicy.
    *  Each new leaf is re-parented to `rootNum`. Returns the new leaf object numbers
    *  in `pages` order. Does not mutate `other`. */
-  private importPages(other: Document, rootNum: number, selected?: Page[]): number[] {
+  private importPages(other: Document, rootNum: number, selected?: Page[], merge?: NavigationCatalog): number[] {
     const policy = defaultPrunePolicy();
     let next = this.maxObjNum();
     const map = new Map<number, number>(); // other old-num -> this new-num (dedup)
@@ -5019,18 +5019,29 @@ export class Document {
     const pages = selected ?? other.Pages;
     const copies = pages.map(page => ({ source: page.Dict, output: ref(++next) }));
     const info = selected && other.currentInfo();
-    const infoTargets = new Map<PdfDict, PdfRef>();
+    const copiedTargets = new Map<PdfDict, PdfRef>();
     const acro = other.resolve(other.catalog().get('AcroForm'));
-    const navigation = selected || isDict(acro) ? new SelectedNavigation(other, copies, allocate) : undefined;
+    const catalog = merge ?? (selected ? new NavigationCatalog() : undefined);
+    const navigation = catalog || isDict(acro) ? new SelectedNavigation(other, copies, allocate, merge) : undefined;
     const form = isDict(acro) && navigation && pages.length ? new CopiedForm(other, acro, navigation) : undefined;
+    const pendingActions: (() => void)[] = [];
+    if (merge) for (const [i, copy] of copies.entries()) {
+      const num = other.pageObjNums[i];
+      if (num && !map.has(num)) map.set(num, copy.output.num);
+    }
 
     // Clone an other-object on first sight, renumber, install, enqueue for rewrite.
     const remap = (r: PdfRef): PdfRef => {
+      const source = other.getObject(r.num);
+      if (merge && isDict(source)) {
+        const target = copiedTargets.get(source);
+        if (target) return target;
+      }
       let nn = map.get(r.num);
       if (nn === undefined) {
         nn = ++next;
         map.set(r.num, nn);
-        const cloned = cloneShallow(other.getObject(r.num));
+        const cloned = cloneShallow(source);
         this.install(nn, cloned);
         queue.push(cloned);
       }
@@ -5041,32 +5052,41 @@ export class Document {
     // page keys, and copy each page's annotations independently. Defer /Parent
     // until after rewriting the source refs.
     // Index named destinations before an annotation can refer to them.
-    if (selected) navigation?.copyCatalog(this.catalog(), remap);
+    if (catalog) navigation!.copyDestinations(catalog);
     for (const copy of copies) {
-      if (info && !infoTargets.has(copy.source)) infoTargets.set(copy.source, copy.output);
+      if (info && !copiedTargets.has(copy.source)) copiedTargets.set(copy.source, copy.output);
       const leaf = clonePageDict(other, copy.source);
       for (const k of policy.dropPageKeys) leaf.delete(k);
-      if (selected) leaf.delete('AA');
+      if (catalog) leaf.delete('AA');
       this.install(copy.output.num, leaf);
       rewritePageRefs(other, leaf, policy, allocate, remap,
-        selected && navigation && ((original, annotation, localRemap) => {
+        catalog && navigation && ((original, annotation, localRemap) => {
           if (form?.owns(original)) return;
-          const target = navigation.target(original, localRemap, copy);
-          if (target) annotation.set(...target);
-          navigation.copyAdditionalActions(original, annotation, localRemap, copy);
+          if (original.has('Dest') || original.has('A') || original.has('AA')) pendingActions.push(() => {
+            navigation.copyTarget(original, localRemap, target => annotation.set(...target), copy);
+            navigation.copyAdditionalActions(original, annotation, localRemap, copy);
+          });
         }),
-        (form || info) ? (original, widget, ref) => {
+        (form || info || merge) ? (original, widget, ref) => {
           form?.register(original, widget, ref, copy);
-          if (info && !infoTargets.has(original)) infoTargets.set(original, ref);
+          if ((merge || info) && !copiedTargets.has(original)) copiedTargets.set(original, ref);
         } : undefined);
-      if (selected && navigation) navigation.copyAdditionalActions(copy.source, leaf, remap, copy);
+      if (catalog && navigation && copy.source.has('AA'))
+        pendingActions.push(() => navigation.copyAdditionalActions(copy.source, leaf, remap, copy));
     }
 
     const publishForm = form?.prepare(this, allocate, remap);
+    if (catalog && navigation) {
+      if (merge) navigation.fieldBindings = form?.bindings;
+      // Action operands can refer to an annotation on a later page.
+      for (const apply of pendingActions) apply();
+      navigation.copyOutlines(catalog, remap);
+      if (!merge) catalog.publish(this, allocate);
+    }
     for (let i = 0; i < queue.length; i++) rewriteRefs(queue[i], remap);
     publishForm?.();
     registerCopiedLayers(other, this, map);
-    if (info) other.copyInfoTo(this, info, map, infoTargets);
+    if (info) other.copyInfoTo(this, info, map, copiedTargets);
 
     const leafNums = copies.map(copy => copy.output.num);
     for (const num of leafNums) {
@@ -5084,12 +5104,19 @@ export class Document {
    *  1-based numbers in `other`'s order. Throws RangeError when `at` is out of
    *  range. `other` is not modified. */
   InsertPages(at: number, other: Document, options: InsertPagesOptions = {}): number[] {
+    return this.insertDocumentPages(at, other, options);
+  }
+
+  private insertDocumentPages(at: number, other: Document, options: InsertPagesOptions, merge?: NavigationCatalog): number[] {
     const rootNum = this.requireIndirectPagesRoot();
     const n = this.Pages.length;
     if (!Number.isInteger(at) || at < 1 || at > n + 1)
       throw new RangeError(`InsertPages: position ${at} out of range 1..${n + 1}`);
     const count = other.Pages.length;
-    if (!count) return [];
+    if (!count) {
+      if (merge) this.importPages(other, rootNum, undefined, merge);
+      return [];
+    }
     // syncPages walks the flat root and every leaf. Check its budget before
     // importPages installs the copied pages and registers their form fields.
     this.loadLimits.enforce('maxObjects', 1 + n + count, 'page tree');
@@ -5101,7 +5128,7 @@ export class Document {
       return [existing, i - count];
     }) : undefined;
     const kids = this.currentKids();
-    const newNums = this.importPages(other, rootNum);
+    const newNums = this.importPages(other, rootNum, undefined, merge);
     this.syncPages(kids.slice(0, at - 1).concat(newNums.map((num) => ref(num)), kids.slice(at - 1)));
     if (labels) this.SetPageLabels(labels);
     if (other !== this) this.inheritImportedVersion(other, n > 0);
@@ -5109,7 +5136,7 @@ export class Document {
       const origins: PageOrigin[] = newNums.map((newNum, i) => ({
         srcDoc: other, srcPageNum: other.pageObjNums[other.Pages[i].Number - 1], newPageNum: newNum,
       }));
-      preserveStructure(this, origins);
+      preserveStructure(this, origins, merge?.structureTargets);
     }
     return newNums.map((_, i) => at + i);
   }
@@ -5122,10 +5149,16 @@ export class Document {
   }
 
   /** Build a new document from copies of all `docs`, in order. Every input is left
-   *  unmodified. Equivalent to an empty doc with each input Append-ed. */
+   *  unmodified. Combine bookmarks and named destinations in input order. */
   static Merge(...docs: Document[]): Document {
     const out = Document.createEmptyDocument();
-    for (const d of docs) out.Append(d);
+    const navigation = new NavigationCatalog();
+    for (const d of docs) out.insertDocumentPages(out.Pages.length + 1, d, {}, navigation);
+    let next = out.maxObjNum();
+    navigation.publish(out, obj => {
+      out.install(++next, obj);
+      return ref(next);
+    });
     return out;
   }
 

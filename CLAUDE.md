@@ -535,7 +535,9 @@ Source (`src/`):
   resources and rewrites the corresponding default-appearance operands.
   **formcopyactions.ts** maps structured field references and recognized
   calculations to the output field names.
-  **selectednavigation.ts** remaps navigation for `ExtractPages`. Each copied
+  **selectednavigation.ts** remaps navigation for `ExtractPages` and
+  `Document.Merge`. A merge collects the source bookmark trees in input order
+  and assigns collision suffixes before copying references to named targets. Each copied
   page owns its explicit self-links. Cross-page and catalog destinations use
   the first selected occurrence. Name-tree entries retain their raw byte keys.
   After the resource walk, **ocg.ts** registers surviving groups using the

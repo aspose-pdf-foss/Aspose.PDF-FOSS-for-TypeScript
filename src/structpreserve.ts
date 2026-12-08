@@ -25,6 +25,10 @@ const asNum = (o: PdfObject): number | undefined => (typeof o === 'number' ? o :
  *  key is allocated later (Phase 3b) so ParentTree keys stay ascending. */
 interface ObjSurv { newRef: PdfRef; annotDict: PdfDict; }
 
+/** Navigation for one whole-document import can keep an otherwise empty
+ *  element. Bind each reference only when the root walk actually clones it. */
+export type StructureTargets = Map<number, Array<(cloned: PdfRef) => void>>;
+
 /** Accumulating state for the out-doc structure tree (created or extended). */
 interface OutTree {
   rootDict: PdfDict;
@@ -41,7 +45,7 @@ interface OutTree {
 
 /** Rebuild/extend outDoc's structure tree from the structure of the pages in
  *  `origins`. No-op when no source is tagged. */
-export function preserveStructure(outDoc: Document, origins: PageOrigin[]): void {
+export function preserveStructure(outDoc: Document, origins: PageOrigin[], targets?: StructureTargets): void {
   const bySrc = new Map<object, PageOrigin[]>();
   for (const o of origins) {
     const key = o.group ?? o.srcDoc;
@@ -56,7 +60,7 @@ export function preserveStructure(outDoc: Document, origins: PageOrigin[]): void
     const srcRoot = srcDoc.GetStructTree();
     if (!srcDoc.IsTagged || srcRoot === null) continue;
     tree ??= openOutTree(outDoc);
-    cloneSource(outDoc, srcDoc, srcRoot.Dict, list, tree);
+    cloneSource(outDoc, srcDoc, srcRoot.Dict, list, tree, targets);
   }
   if (tree) finalizeTree(outDoc, tree);
 }
@@ -94,7 +98,8 @@ function readRoleMap(doc: Document, rootDict: PdfDict): Map<string, string> {
 }
 
 /** Clone the surviving structure of one source doc into the out tree. */
-function cloneSource(outDoc: Document, srcDoc: Document, srcRootDict: PdfDict, origins: PageOrigin[], tree: OutTree): void {
+function cloneSource(outDoc: Document, srcDoc: Document, srcRootDict: PdfDict, origins: PageOrigin[], tree: OutTree,
+  targets?: StructureTargets): void {
   // src page obj num -> new page obj num (first occurrence wins; repeats untagged)
   const pageMap = new Map<number, number>();
   const offsets = new Map<number, number>(); // src page obj num -> MCID offset
@@ -110,6 +115,7 @@ function cloneSource(outDoc: Document, srcDoc: Document, srcRootDict: PdfDict, o
 
   // Phase 1 — mark keep-set + collect each page's MCID->element array.
   const keep = new Set<number>();
+  if (targets) for (const num of targets.keys()) markKeep(srcDoc, num, keep);
   const pageArrays: { newPageNum: number; arr: PdfObject[]; offset: number }[] = [];
   for (const [srcPageNum, newPageNum] of pageMap) {
     const srcPage = srcDoc.getObject(srcPageNum);
@@ -201,6 +207,10 @@ function cloneSource(outDoc: Document, srcDoc: Document, srcRootDict: PdfDict, o
   }
 
   mergeRoleMap(outDoc, srcDoc, srcRootDict, cache, tree);
+  if (targets) for (const [num, bindings] of targets) {
+    const cloned = cache.get(num);
+    if (cloned) for (const bind of bindings) bind(cloned);
+  }
 }
 
 /** Union the source RoleMap into the out tree. On a key collision with a

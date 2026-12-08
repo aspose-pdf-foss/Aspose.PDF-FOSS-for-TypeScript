@@ -794,6 +794,14 @@ docA.InsertPage(1, docB.Pages[0]);               // copy a single page across do
 a self-link points to its own copy and links from other pages use the first copy.
 A link to an omitted page loses its local target. URI links keep their addresses.
 
+`Document.Merge` keeps each input's bookmark hierarchy and named destinations.
+If two inputs both name a destination `intro`, the first keeps `intro` and the
+second gets `intro_2`. If that suffix is already in use or belongs to another
+destination in the incoming document, the merge tries `intro_3` and so on.
+Bookmarks and local links follow the renamed destination to its new page
+and retain its view. Tagged bookmarks and links follow the copied structure
+element. Remote destinations keep their original names.
+
 `ExtractPages` keeps fields with widgets on the selected pages. For example,
 extracting `[2, 2]` gives a text field on page 2 two widgets sharing one
 editable value. `Merge`, `Append` and `InsertPages` keep fields from different
@@ -6413,7 +6421,7 @@ method and property grouped by the object it belongs to, each with a one-line de
 | `DocxFileOptions` | What `docxFileToPdf` takes: `doc.AddDocx`'s options and `title` |
 | `PlainTextOptions` | Page format/margins, font, size, leading, RGB color, tab width, title and operation controls for `doc.AddPlainText` |
 | `TextFileOptions` | Plain-text layout plus `encoding` and embedded `fontData` bytes; `font` and `fontData` are exclusive |
-| `Document.Merge(...docs)` | Combine documents in order. AcroForm fields with the same name remain independently editable. For example, a second `customer.email` becomes `customer.email_2`. Existing suffixes are skipped. |
+| `Document.Merge(...docs)` | Combine documents in order, preserving bookmark trees and named destinations. Duplicate destinations and AcroForm fields receive available suffixes such as `_2`. Fields remain independently editable. |
 | `doc.loadLimits` | The `LoadLimits` the document was opened under — the caller's, else `LoadLimits.defaults` |
 | `doc.Pages` | `Page[]` in document order |
 | `doc.GetStructTree()` / `doc.CreateStructTree()` / `doc.IsTagged` | Read the structure root (or `null`), create or reuse it and mark the document tagged, or inspect the catalog's tagged flag. |

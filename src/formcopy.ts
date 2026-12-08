@@ -32,6 +32,7 @@ function partialName(doc: Document, field: PdfDict): string {
 /** The field tree owns ancestry; page /Annots owns the widget occurrences.
  *  Snapshot the source tree before insertion, including self-append. */
 export class CopiedForm {
+  readonly bindings = new CopiedFieldNames();
   private readonly roots: FieldNode[];
   private readonly occurrences = new Map<PdfDict, WidgetCopy[]>();
   private readonly merged = new Set<PdfDict>();
@@ -104,7 +105,7 @@ export class CopiedForm {
       if (!copy) staged.set(dict, copy = new Map(dict));
       return copy;
     };
-    const bindings = new CopiedFieldNames();
+    const bindings = this.bindings;
     const finishActions: Array<() => void> = [];
     const widgets: PdfDict[] = [];
     const project = (action: PdfDict) => bindings.action(this.source, action);

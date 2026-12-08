@@ -295,6 +295,7 @@ export interface OutlineBuildCtx {
   /** Install `obj` under a fresh object number and return that number. */
   alloc(obj: PdfObject): number;
   targets: ReadonlyMap<OutlineItem, OutlineTarget>;
+  structureElements?: ReadonlyMap<OutlineItem, PdfRef>;
 }
 
 /** Encode a destination as a PDF dest array `[pageRef /Fit ...]`. */
@@ -389,6 +390,8 @@ export function buildOutlineList(siblings: OutlineItem[], parent: PdfRef, ctx: O
     d.set('Title', { kind: 'string', bytes: encodePdfText(item.Title) });
     const target = ctx.targets.get(item);
     if (target) d.set(...target);
+    const element = ctx.structureElements?.get(item);
+    if (element) d.set('SE', element);
     if (item.Color) d.set('C', [...item.Color]);
     const flags = (item.Italic ? 1 : 0) | (item.Bold ? 2 : 0);
     if (flags !== 0) d.set('F', flags);

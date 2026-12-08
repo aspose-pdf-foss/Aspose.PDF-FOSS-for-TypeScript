@@ -32,7 +32,35 @@ export class CopiedFieldNames {
     return [...new Set(out)].map(s => ({ kind: 'string', bytes: encodePdfText(s) }));
   }
 
-  action(source: Document, action: PdfDict): PdfDict | undefined {
+  /** A bookmark or page action can refer to the same fields as a widget.
+   * Keep its other operands, including annotation refs in a mixed Hide list,
+   * for the importer's ordinary reference walk. */
+  rebindNavigation(source: Document, action: PdfDict, copy: PdfDict): void {
+    const kind = source.resolve(action.get('S'));
+    if (!isName(kind)) return;
+    if (kind.name === 'ResetForm' || kind.name === 'SubmitForm') {
+      const fields = source.resolve(action.get('Fields'));
+      if (isArray(fields)) copy.set('Fields', this.list(source, fields));
+    } else if (kind.name === 'Hide') {
+      const raw = source.resolve(action.get('T'));
+      const entries = isArray(raw) ? raw : [action.get('T')];
+      const rebound: PdfObject[] = [];
+      for (const entry of entries) {
+        if (entry === undefined) continue;
+        const target = source.resolve(entry);
+        const names = isString(target) && this.targets.get(decodePdfText(target.bytes));
+        if (names) {
+          for (const n of names) rebound.push({ kind: 'string', bytes: encodePdfText(n) });
+        } else rebound.push(entry);
+      }
+      if (rebound.length) copy.set('T', isArray(raw) || rebound.length > 1 ? rebound : rebound[0]);
+    } else if (kind.name === 'JavaScript') {
+      const projected = this.action(source, action, true);
+      if (projected?.has('JS')) copy.set('JS', projected.get('JS')!);
+    }
+  }
+
+  action(source: Document, action: PdfDict, onlyChangedScript = false): PdfDict | undefined {
     const kind = source.resolve(action.get('S'));
     if (!isName(kind) || !['ResetForm', 'SubmitForm', 'JavaScript'].includes(kind.name)) return undefined;
     const typed = parseStandaloneAction(source, action);
@@ -51,7 +79,8 @@ export class CopiedFieldNames {
       const names = this.targets.get(field);
       return names?.length === 1 ? names[0] : undefined;
     });
-    if (calculation !== undefined) return encodeAction(source, { type: 'javascript', script: calculation });
+    if (calculation !== undefined)
+      return onlyChangedScript && calculation === typed.script ? undefined : encodeAction(source, { type: 'javascript', script: calculation });
     const call = parseAfCall(script);
     if (call?.name === 'AFSimple_Calculate') {
       const arg = call.args[1] as string | readonly string[];
@@ -67,6 +96,6 @@ export class CopiedFieldNames {
           exclude: params.exclude && this.targets.get(params.exclude)?.[0] });
       }
     }
-    return encodeAction(source, { type: 'javascript', script });
+    return onlyChangedScript && script === typed.script ? undefined : encodeAction(source, { type: 'javascript', script });
   }
 }
