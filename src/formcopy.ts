@@ -114,7 +114,7 @@ export class CopiedForm {
       if (!isDict(aa)) return;
       const triggers: PdfDict = new Map();
       for (const [key, raw] of aa) if (keep(key)) {
-        const action = this.navigation.fieldAction(raw, project, page);
+        const action = this.navigation.fieldAction(raw, project, remap, page);
         if (action) triggers.set(key, action);
       }
       if (triggers.size) output.set('AA', triggers);
@@ -205,7 +205,7 @@ export class CopiedForm {
               widgets.push(copy.dict);
               finishActions.push(() => {
                 copyTriggers(widget, copy.dict, key => !combined || !fieldTriggers.has(key), copy.page);
-                const action = this.navigation.fieldAction(widget.get('A') ?? node.dict.get('A'), project, copy.page);
+                const action = this.navigation.fieldAction(widget.get('A') ?? node.dict.get('A'), project, remap, copy.page);
                 if (action) copy.dict.set('A', action);
               });
               if (!combined && widget.has('DA'))

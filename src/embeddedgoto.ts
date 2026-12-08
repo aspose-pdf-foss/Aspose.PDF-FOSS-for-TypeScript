@@ -1,10 +1,11 @@
 import type { Document } from './document.js';
 import { readFilespecBytes } from './embeddedfile.js';
 import { rethrowLimit } from './errors.js';
+import { rewriteRefs } from './extractor.js';
 import { decodePdfByteString, decodePdfText, encodePdfByteString, encodePdfText } from './metadata.js';
 import { lookupNameTree } from './nametree.js';
 import { decodeView, encodeDest, resolveNamedDest, type PageDest } from './outline.js';
-import { isArray, isDict, isName, isString, name, type PdfDict, type PdfObject, type PdfString } from './types.js';
+import { isArray, isDict, isName, isString, name, type PdfDict, type PdfObject, type PdfRef, type PdfString } from './types.js';
 
 type Key = string | Uint8Array;
 
@@ -156,6 +157,59 @@ export function readEmbeddedAction(doc: Document, dict: PdfDict): GoToEmbeddedAc
   return action.file !== undefined || action.target.length ? action : undefined;
 }
 
+/** Rebind only selectors evaluated in this input document. Child PDF bytes
+ * and external files keep their own attachment, page and destination names. */
+export function copyMergedEmbeddedAction(doc: Document, action: PdfDict, pageOffset: number,
+  annotationPositions: WeakMap<PdfObject[], number[]>,
+  aliases: ReadonlyMap<string, PdfString>, destination: (key: PdfObject) => PdfObject | undefined,
+  remap: (ref: PdfRef) => PdfRef, allocate: (value: PdfDict) => PdfRef): PdfDict {
+  const copy = new Map(action);
+  copy.delete('Next'); // The caller copies successor actions in their own right.
+  const typed = action.get('F') == null ? readEmbeddedAction(doc, action) : undefined;
+  if (!typed) {
+    rewriteRefs(copy, remap);
+    return copy;
+  }
+  // Keep the raw dictionaries, including unrecognised keys and string bytes.
+  // Build each /T separately: two actions may share a target dictionary yet
+  // enter it from different documents, requiring different output operands.
+  copy.delete('T');
+  let original = action, parent: PdfDict | undefined, first: PdfRef | undefined;
+  let level: number | undefined = 0;
+  for (const step of typed.target) {
+    original = doc.resolve(original.get('T')) as PdfDict;
+    const node = new Map(original);
+    node.delete('T');
+    if (level === 0 && step.kind === 'attachment') {
+      const renamed = aliases.get(Buffer.from(keyBytes(step.key)).toString('hex'));
+      if (renamed) node.set('N', renamed);
+    } else if (level === 0 && step.kind === 'annotation') {
+      const page = doc.resolve(node.get('P'));
+      if (typeof page === 'number') node.set('P', page + pageOffset);
+      else node.set('P', destination(page) ?? page);
+      if (typeof step.annotation === 'number')
+        node.set('A', mergedAnnotationIndex(doc, step.page, step.annotation - 1, annotationPositions));
+    }
+    if (level !== undefined) {
+      if (step.kind === 'parent') level = level ? level - 1 : undefined;
+      else level++;
+    }
+    rewriteRefs(node, remap);
+    const output = allocate(node);
+    if (parent) parent.set('T', output);
+    else first = output;
+    parent = node;
+  }
+  if (level === 0) {
+    const dest = doc.resolve(action.get('D'));
+    if (isArray(dest)) copy.set('D', [(doc.resolve(dest[0]) as number) + pageOffset, ...dest.slice(1)]);
+    else copy.set('D', destination(dest) ?? dest);
+  }
+  rewriteRefs(copy, remap);
+  if (first) copy.set('T', first);
+  return copy;
+}
+
 function encodeStep(step: EmbeddedTargetStep): PdfDict {
   const node: PdfDict = new Map([['R', name(step.kind === 'parent' ? 'P' : 'C')]]);
   switch (step.kind) {
@@ -213,13 +267,32 @@ function namedPage(doc: Document, key: Key): PageDest | undefined {
   return page !== undefined && validView(view) ? { page, view: decodeView(view) } : undefined;
 }
 
+function pageAnnotations(doc: Document, selector: number | Key): PdfObject | undefined {
+  const page = typeof selector === 'number' ? selector : namedPage(doc, keyBytes(selector))?.page;
+  return page && doc.resolve(doc.Pages[page - 1]?.Dict.get('Annots'));
+}
+
+function mergedAnnotationIndex(doc: Document, page: number | Key, index: number,
+  cache: WeakMap<PdfObject[], number[]>): number {
+  const annots = pageAnnotations(doc, page);
+  if (!isArray(annots) || index >= annots.length) return index;
+  let positions = cache.get(annots);
+  if (!positions) {
+    // Merge copies only dictionaries from /Annots. A removed slot must
+    // stay unresolved, even if a file attachment now occupies it.
+    let kept = 0;
+    positions = annots.map(raw => isDict(doc.resolve(raw)) ? kept++ : annots.length);
+    cache.set(annots, positions);
+  }
+  return positions[index];
+}
+
 function childFilespec(doc: Document, step: Exclude<EmbeddedTargetStep, { kind: 'parent' }>): PdfObject | undefined {
   if (step.kind === 'attachment') {
     const names = doc.resolve(doc.catalog().get('Names'));
     return isDict(names) ? lookupNameTree(doc, names.get('EmbeddedFiles') ?? null, keyBytes(step.key)) : undefined;
   }
-  const page = typeof step.page === 'number' ? step.page : namedPage(doc, keyBytes(step.page))?.page;
-  const annots = page && doc.resolve(doc.Pages[page - 1]?.Dict.get('Annots'));
+  const annots = pageAnnotations(doc, step.page);
   if (!isArray(annots)) return undefined;
   const candidates = typeof step.annotation === 'number' ? [annots[step.annotation - 1]] : annots;
   for (const candidate of candidates) {

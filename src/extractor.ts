@@ -2,7 +2,7 @@ import type { Document } from './document.js';
 import { PageFormat } from './pageformat.js';
 import { clearReplyLink } from './annotlinks.js';
 import {
-  PdfObject, PdfDict, PdfArray, isRef, isDict, isArray, isStream, isName, PdfRef, ref,
+  PdfObject, PdfDict, PdfArray, isRef, isDict, isArray, isStream, isString, isName, PdfRef, ref,
 } from './types.js';
 
 export interface PrunePolicy {
@@ -235,6 +235,20 @@ export function cloneShallow(o: PdfObject): PdfObject {
   if (isArray(o)) return [...o];
   if (isStream(o)) return { kind: 'stream', dict: new Map(o.dict), raw: o.raw };
   return o;
+}
+
+/** Copy a catalog value whose bytes are exposed by the attachment or raw PDF
+ * APIs. Copy just each byte view, even when it points into a much larger PDF. */
+export function copyDetachedValue(value: PdfObject, remap: (r: PdfRef) => PdfRef): PdfObject {
+  if (isRef(value)) return remap(value);
+  if (isArray(value)) return value.map(v => copyDetachedValue(v, remap));
+  if (isString(value)) return { kind: 'string', bytes: new Uint8Array(value.bytes) };
+  if (isDict(value) || isStream(value)) {
+    const dict: PdfDict = new Map();
+    for (const [k, v] of isDict(value) ? value : value.dict) dict.set(k, copyDetachedValue(v, remap));
+    return isDict(value) ? dict : { kind: 'stream', dict, raw: new Uint8Array(value.raw) };
+  }
+  return value;
 }
 
 /** Replace every PdfRef inside container `o` with policy-mapped refs (mutates o). */

@@ -540,6 +540,10 @@ Source (`src/`):
   and assigns collision suffixes before copying references to named targets. Each copied
   page owns its explicit self-links. Cross-page and catalog destinations use
   the first selected occurrence. Name-tree entries retain their raw byte keys.
+  Whole-document merge copies embedded files and catalog `/AF` through the page
+  importer's object map so annotations share their filespec with the catalog.
+  The first input supplies catalog XMP, language, opening action and viewer
+  settings, including when that input has no pages.
   After the resource walk, **ocg.ts** registers surviving groups using the
   importer's reference map. **pagelabels.ts** rebuilds ranges in output order
   and marks generated decimal ranges so subsequent inserts can renumber them.

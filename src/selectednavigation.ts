@@ -1,9 +1,11 @@
 import type { Document } from './document.js';
-import { rewriteRefs } from './extractor.js';
+import { parseStandaloneAction } from './actions.js';
+import { copyMergedEmbeddedAction } from './embeddedgoto.js';
+import { copyDetachedValue, rewriteRefs } from './extractor.js';
 import type { CopiedFieldNames } from './formcopyactions.js';
 import { availableCopyName } from './formcopyresources.js';
 import { decodePdfByteString } from './metadata.js';
-import { flatNameNode, nameTreeEntries } from './nametree.js';
+import { flatNameNode, nameTreeEntries, renameNameTreeKey } from './nametree.js';
 import type { StructureTargets } from './structpreserve.js';
 import { buildOutlineObjects, resolveNamedDest, walkOutlineItems, type OutlineItem, type OutlineTarget } from './outline.js';
 import {
@@ -48,25 +50,13 @@ export class NavigationCatalog {
   }
 }
 
-/** Append the collision suffix in the original byte encoding. Two keys
- * that decode alike may have different bytes and lead to different pages. */
-function renameKey(key: PdfString, aliases: ReadonlyMap<string, string>): PdfString {
-  const original = decodePdfByteString(key.bytes);
-  const renamed = aliases.get(original);
-  if (renamed === undefined) return key;
-  const suffix = renamed.slice(original.length);
-  if (key.bytes[0] !== 0xfe || key.bytes[1] !== 0xff)
-    return { kind: 'string', bytes: Buffer.concat([key.bytes, Buffer.from(suffix, 'ascii')]) };
-  const end = key.bytes.length - key.bytes.length % 2;
-  return { kind: 'string', bytes: Buffer.concat([
-    key.bytes.subarray(0, end), Buffer.from(suffix, 'utf16le').swap16(), key.bytes.subarray(end),
-  ]) };
-}
-
 /** Resolve one input's navigation. Page identity and ordinary resource
  * identity are different when a page is repeated in a selection. */
 export class SelectedNavigation {
   fieldBindings?: CopiedFieldNames;
+  attachmentAliases: ReadonlyMap<string, PdfString> = new Map();
+  pageOffset = 0;
+  private readonly annotationPositions = new WeakMap<PdfObject[], number[]>();
   private readonly first = new Map<PdfDict, PdfRef>();
   // A present but omitted target must still shadow a lower-priority spelling.
   private readonly legacyNames = new Map<string, boolean>();
@@ -145,15 +135,16 @@ export class SelectedNavigation {
       return (this.legacyNames.get(dest.name) ?? this.decodedNames.get(dest.name)) ? name(this.aliases.get(dest.name) ?? dest.name) : undefined;
     if (isString(dest))
       return (this.exactNames.get(Buffer.from(dest.bytes).toString('hex')) ??
-        this.legacyNames.get(decodePdfByteString(dest.bytes))) ? renameKey(dest, this.aliases) : undefined;
+        this.legacyNames.get(decodePdfByteString(dest.bytes))) ? renameNameTreeKey(dest, this.aliases) : undefined;
     return this.explicit(dest, current);
   }
 
   /** Field triggers may refer to other fields by name, or jump to a page. */
-  fieldAction(raw: PdfObject | undefined, project: (action: PdfDict) => PdfDict | undefined, current?: PageCopy): PdfRef | undefined {
+  fieldAction(raw: PdfObject | undefined, project: (action: PdfDict) => PdfDict | undefined,
+    remap: (r: PdfRef) => PdfRef, current?: PageCopy): PdfRef | undefined {
     const action = this.source.resolve(raw);
     if (!isDict(action)) return undefined;
-    return this.action(action, r => r, current, new Map(), 1, true, project);
+    return this.action(action, remap, current, new Map(), 1, true, project);
   }
 
   copyTarget(node: PdfDict, remap: (r: PdfRef) => PdfRef, write: (target: OutlineTarget) => void, current?: PageCopy): void {
@@ -168,6 +159,13 @@ export class SelectedNavigation {
     if (!isDict(action)) return;
     const copied = this.action(action, remap, current, new Map(), 1, current === undefined && !this.wholeMerge);
     if (copied) write(['A', copied]);
+  }
+
+  copyOpenAction(remap: (r: PdfRef) => PdfRef): PdfObject | undefined {
+    const raw = this.source.resolve(this.source.catalog().get('OpenAction'));
+    if (isDict(raw) && isName(this.source.resolve(raw.get('S'))))
+      return this.action(raw, remap, undefined, new Map(), 1, false, undefined, true);
+    return this.explicit(raw);
   }
 
   copyAdditionalActions(original: PdfDict, output: PdfDict, remap: (r: PdfRef) => PdfRef, current: PageCopy): void {
@@ -186,13 +184,23 @@ export class SelectedNavigation {
 
   private action(action: PdfDict, remap: (r: PdfRef) => PdfRef, current: PageCopy | undefined,
     seen: Map<PdfDict, PdfRef>, depth: number, portableOnly: boolean,
-    project?: (action: PdfDict) => PdfDict | undefined): PdfRef | undefined {
+    project?: (action: PdfDict) => PdfDict | undefined, supportedOnly = false): PdfRef | undefined {
     const previous = seen.get(action);
     if (previous) return previous;
     this.source.loadLimits.enforce('maxNestingDepth', depth, 'action chain');
+    if (supportedOnly && !parseStandaloneAction(this.source, action)) return undefined;
+    // The opening action is retained catalog data. Give its inline strings
+    // independent bytes as well as detaching its indirect operands via remap.
+    const allocate = supportedOnly ? (dict: PdfDict) => {
+      for (const [key, value] of dict) dict.set(key, copyDetachedValue(value, r => r));
+      return this.allocate(dict);
+    } : this.allocate;
     const kind = this.source.resolve(action.get('S'));
     const local = isName(kind) && kind.name === 'GoTo';
-    const projected = local ? undefined : project?.(action);
+    const projected = this.wholeMerge && isName(kind) && kind.name === 'GoToE'
+      ? copyMergedEmbeddedAction(this.source, action, this.pageOffset, this.annotationPositions, this.attachmentAliases,
+          key => this.destination(key), remap, allocate)
+      : local ? undefined : project?.(action);
     const copy: PdfDict = projected ?? new Map();
     if (local) {
       const dest = this.destination(action.get('D'), current);
@@ -223,14 +231,14 @@ export class SelectedNavigation {
         rewriteRefs(copy, remap);
       }
     }
-    const output = this.allocate(copy);
+    const output = allocate(copy);
     seen.set(action, output);
     const next = this.source.resolve(action.get('Next'));
     const successors: PdfRef[] = [];
     for (const entry of isArray(next) ? next : [next]) {
       const child = this.source.resolve(entry);
       if (!isDict(child)) continue;
-      const result = this.action(child, remap, current, seen, depth + 1, portableOnly || (local && !this.wholeMerge), project);
+      const result = this.action(child, remap, current, seen, depth + 1, portableOnly || (local && !this.wholeMerge), project, supportedOnly);
       if (result) successors.push(result);
     }
     if (successors.length) copy.set('Next', isArray(next) ? successors : successors[0]);
@@ -247,7 +255,7 @@ export class SelectedNavigation {
     if (isDict(legacy)) for (const key of legacy.keys()) reserved.add(key);
     this.aliases = catalog.reserve(reserved);
     for (const [key, value] of entries) {
-      const kept = this.catalogDestination(value, dest => catalog.entries.push([renameKey(key, this.aliases), dest]));
+      const kept = this.catalogDestination(value, dest => catalog.entries.push([renameNameTreeKey(key, this.aliases), dest]));
       this.exactNames.set(Buffer.from(key.bytes).toString('hex'), kept);
       const decoded = decodePdfByteString(key.bytes);
       if (!this.decodedNames.has(decoded)) this.decodedNames.set(decoded, kept);

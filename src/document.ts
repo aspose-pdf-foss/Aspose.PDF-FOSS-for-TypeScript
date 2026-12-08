@@ -142,7 +142,7 @@ import {
   PageMode, PageLayout, readPageMode, setPageMode, readPageLayout, setPageLayout,
 } from './pagemode.js';
 import {
-  AttachmentOptions, Attachment, buildFilespec, readAttachments, readAssociatedFiles,
+  AttachmentOptions, Attachment, MergeAttachments, buildFilespec, readAttachments, readAssociatedFiles,
   upsertEmbeddedFile, removeEmbeddedFile,
 } from './embeddedfile.js';
 import {
@@ -158,7 +158,7 @@ import { NavigationCatalog, SelectedNavigation } from './selectednavigation.js';
 import { CopiedForm } from './formcopy.js';
 import {
   extractPage, defaultPrunePolicy, PrunePolicy, cloneShallow, rewriteRefs, rewritePageRefs, duplicatePageAnnots,
-  INHERITABLE_PAGE_KEYS, clonePageDict,
+  INHERITABLE_PAGE_KEYS, clonePageDict, copyDetachedValue,
 } from './extractor.js';
 import { preserveStructure, PageOrigin } from './structpreserve.js';
 import { overlay, OverlayOptions, placeFitted, resolveNUpBorder, NUpOptions } from './compose.js';
@@ -272,6 +272,12 @@ export interface ExtractPagesOptions {
 export interface InsertPagesOptions {
   /** Preserve the source's tagged structure tree (default true). */
   preserveStructure?: boolean;
+}
+
+interface MergeInput {
+  navigation: NavigationCatalog;
+  attachments: MergeAttachments;
+  first: boolean;
 }
 
 export interface AddFontOptions {
@@ -5007,7 +5013,7 @@ export class Document {
    *  are flattened onto each leaf, and /Annots are sanitized via defaultPrunePolicy.
    *  Each new leaf is re-parented to `rootNum`. Returns the new leaf object numbers
    *  in `pages` order. Does not mutate `other`. */
-  private importPages(other: Document, rootNum: number, selected?: Page[], merge?: NavigationCatalog): number[] {
+  private importPages(other: Document, rootNum: number, selected?: Page[], merge?: MergeInput): number[] {
     const policy = defaultPrunePolicy();
     let next = this.maxObjNum();
     const map = new Map<number, number>(); // other old-num -> this new-num (dedup)
@@ -5021,17 +5027,27 @@ export class Document {
     const info = selected && other.currentInfo();
     const copiedTargets = new Map<PdfDict, PdfRef>();
     const acro = other.resolve(other.catalog().get('AcroForm'));
-    const catalog = merge ?? (selected ? new NavigationCatalog() : undefined);
-    const navigation = catalog || isDict(acro) ? new SelectedNavigation(other, copies, allocate, merge) : undefined;
+    const catalog = merge?.navigation ?? (selected ? new NavigationCatalog() : undefined);
+    const navigation = catalog || isDict(acro) ? new SelectedNavigation(other, copies, allocate, merge?.navigation) : undefined;
     const form = isDict(acro) && navigation && pages.length ? new CopiedForm(other, acro, navigation) : undefined;
     const pendingActions: (() => void)[] = [];
-    if (merge) for (const [i, copy] of copies.entries()) {
-      const num = other.pageObjNums[i];
-      if (num && !map.has(num)) map.set(num, copy.output.num);
+    if (merge) {
+      const sourceRoot = other.trailer.get('Root'), targetRoot = this.trailer.get('Root');
+      if (isRef(sourceRoot) && isRef(targetRoot)) map.set(sourceRoot.num, targetRoot.num);
+      if (other.rootPagesNum !== undefined) map.set(other.rootPagesNum, rootNum);
+      for (const [i, copy] of copies.entries()) {
+        const num = other.pageObjNums[i];
+        if (num && !map.has(num)) map.set(num, copy.output.num);
+      }
     }
 
+    // The catalog, page tree and copied pages already have output identities.
+    // Other references can first be reached by a page and later by an attachment
+    // or opening action. Detach their mutable bytes under the same object number.
+    const detached = new Set(map.keys());
+    const catalogQueue: [number, PdfObject][] = [];
     // Clone an other-object on first sight, renumber, install, enqueue for rewrite.
-    const remap = (r: PdfRef): PdfRef => {
+    const remap = (r: PdfRef, catalogValue = false): PdfRef => {
       const source = other.getObject(r.num);
       if (merge && isDict(source)) {
         const target = copiedTargets.get(source);
@@ -5041,11 +5057,23 @@ export class Document {
       if (nn === undefined) {
         nn = ++next;
         map.set(r.num, nn);
-        const cloned = cloneShallow(source);
-        this.install(nn, cloned);
-        queue.push(cloned);
+        if (!catalogValue) {
+          const cloned = cloneShallow(source);
+          this.install(nn, cloned);
+          queue.push(cloned);
+        }
+      }
+      if (catalogValue && !detached.has(r.num)) {
+        detached.add(r.num);
+        catalogQueue.push([nn, source]);
       }
       return ref(nn);
+    };
+    const catalogRef = (r: PdfRef) => remap(r, true);
+    const copyCatalogValue = (value: PdfObject) => copyDetachedValue(value, catalogRef);
+    const installCatalogValues = () => {
+      for (const [num, value] of catalogQueue) this.install(num, copyCatalogValue(value));
+      catalogQueue.length = 0;
     };
 
     // Prepare each leaf: flatten inheritance (from the live source chain), drop
@@ -5053,6 +5081,19 @@ export class Document {
     // until after rewriting the source refs.
     // Index named destinations before an annotation can refer to them.
     if (catalog) navigation!.copyDestinations(catalog);
+    if (merge && navigation) {
+      // Import catalog graphs first so page annotations and associated-file
+      // arrays can reuse the same filespec and embedded stream references.
+      navigation.attachmentAliases = merge.attachments.collect(other, copyCatalogValue);
+      navigation.pageOffset = this.Pages.length;
+      if (merge.first) {
+        for (const key of ['Metadata', 'Lang', 'ViewerPreferences', 'PageMode', 'PageLayout']) {
+          const value = other.catalog().get(key);
+          if (value !== undefined) this.catalog().set(key, copyCatalogValue(value));
+        }
+      }
+      installCatalogValues();
+    }
     for (const copy of copies) {
       if (info && !copiedTargets.has(copy.source)) copiedTargets.set(copy.source, copy.output);
       const leaf = clonePageDict(other, copy.source);
@@ -5070,6 +5111,11 @@ export class Document {
         (form || info || merge) ? (original, widget, ref) => {
           form?.register(original, widget, ref, copy);
           if ((merge || info) && !copiedTargets.has(original)) copiedTargets.set(original, ref);
+          if (merge && original.has('FS')) {
+            const subtype = other.resolve(original.get('Subtype'));
+            if (isName(subtype) && subtype.name === 'FileAttachment')
+              pendingActions.push(() => widget.set('FS', copyCatalogValue(original.get('FS')!)));
+          }
         } : undefined);
       if (catalog && navigation && copy.source.has('AA'))
         pendingActions.push(() => navigation.copyAdditionalActions(copy.source, leaf, remap, copy));
@@ -5081,9 +5127,14 @@ export class Document {
       // Action operands can refer to an annotation on a later page.
       for (const apply of pendingActions) apply();
       navigation.copyOutlines(catalog, remap);
+      if (merge?.first) {
+        const opening = navigation.copyOpenAction(catalogRef);
+        if (opening !== undefined) this.catalog().set('OpenAction', opening);
+      }
       if (!merge) catalog.publish(this, allocate);
     }
     for (let i = 0; i < queue.length; i++) rewriteRefs(queue[i], remap);
+    installCatalogValues();
     publishForm?.();
     registerCopiedLayers(other, this, map);
     if (info) other.copyInfoTo(this, info, map, copiedTargets);
@@ -5107,14 +5158,17 @@ export class Document {
     return this.insertDocumentPages(at, other, options);
   }
 
-  private insertDocumentPages(at: number, other: Document, options: InsertPagesOptions, merge?: NavigationCatalog): number[] {
+  private insertDocumentPages(at: number, other: Document, options: InsertPagesOptions, merge?: MergeInput): number[] {
     const rootNum = this.requireIndirectPagesRoot();
     const n = this.Pages.length;
     if (!Number.isInteger(at) || at < 1 || at > n + 1)
       throw new RangeError(`InsertPages: position ${at} out of range 1..${n + 1}`);
     const count = other.Pages.length;
     if (!count) {
-      if (merge) this.importPages(other, rootNum, undefined, merge);
+      if (merge) {
+        this.importPages(other, rootNum, undefined, merge);
+        this.inheritImportedVersion(other, !merge.first);
+      }
       return [];
     }
     // syncPages walks the flat root and every leaf. Check its budget before
@@ -5136,7 +5190,7 @@ export class Document {
       const origins: PageOrigin[] = newNums.map((newNum, i) => ({
         srcDoc: other, srcPageNum: other.pageObjNums[other.Pages[i].Number - 1], newPageNum: newNum,
       }));
-      preserveStructure(this, origins, merge?.structureTargets);
+      preserveStructure(this, origins, merge?.navigation.structureTargets);
     }
     return newNums.map((_, i) => at + i);
   }
@@ -5153,12 +5207,16 @@ export class Document {
   static Merge(...docs: Document[]): Document {
     const out = Document.createEmptyDocument();
     const navigation = new NavigationCatalog();
-    for (const d of docs) out.insertDocumentPages(out.Pages.length + 1, d, {}, navigation);
+    const attachments = new MergeAttachments(out.loadLimits);
+    for (const [i, d] of docs.entries())
+      out.insertDocumentPages(out.Pages.length + 1, d, {}, { navigation, attachments, first: i === 0 });
     let next = out.maxObjNum();
-    navigation.publish(out, obj => {
+    const allocate = (obj: PdfObject) => {
       out.install(++next, obj);
       return ref(next);
-    });
+    };
+    navigation.publish(out, allocate);
+    attachments.publish(out, allocate);
     return out;
   }
 

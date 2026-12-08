@@ -1,12 +1,14 @@
 import { deflateSync } from 'node:zlib';
 import {
-  PdfDict, PdfObject, PdfRef, PdfStream, name,
+  PdfDict, PdfObject, PdfRef, PdfStream, PdfString, name,
   isArray, isDict, isName, isRef, isString, isStream,
 } from './types.js';
 import { decodePdfByteString, decodePdfText, encodePdfByteString, encodePdfText, formatPdfDate, parsePdfDate } from './metadata.js';
 import { md5 } from './crypto.js';
 import { inflateStream } from './flate.js';
-import { collectNameTree, removeNameTreeEntries, upsertNameTreeEntry } from './nametree.js';
+import { collectNameTree, flatNameNode, nameTreeEntries, removeNameTreeEntries, renameNameTreeKey, upsertNameTreeEntry } from './nametree.js';
+import { availableCopyName } from './formcopyresources.js';
+import { LoadLimits } from './loadlimits.js';
 import { reachableContainers } from './associatedfile.js';
 import { PdfParseError } from './errors.js';
 import type { Document } from './document.js';
@@ -273,6 +275,59 @@ export function readAssociatedFiles(doc: Document): Attachment[] {
     if (isDict(fs) && fs.has('EF')) files.add(fs);
   }
   return Array.from(files, fs => new Attachment(doc, fs));
+}
+
+/** Collect catalog attachments through the same object copier as page annotations. */
+export class MergeAttachments {
+  private readonly entries: [PdfString, PdfObject][] = [];
+  private readonly associated: PdfObject[] = [];
+  private readonly occupied = new Map<string, true>();
+
+  constructor(private readonly limits = LoadLimits.defaults) {}
+
+  /** Return changed keys by their original bytes for source-local GoToE targets. */
+  collect(source: Document, copy: (value: PdfObject) => PdfObject): Map<string, PdfString> {
+    const catalog = source.catalog();
+    const names = source.resolve(catalog.get('Names'));
+    const reserved = new Set<string>();
+    const incoming: [PdfString, PdfObject][] = [];
+    if (isDict(names)) for (const [key, file] of nameTreeEntries(source, names.get('EmbeddedFiles'))) {
+      this.limits.enforce('maxContainerItems', 2 * (this.entries.length + incoming.length + 1), 'merged embedded files');
+      incoming.push([key, file]);
+      reserved.add(decodePdfByteString(key.bytes));
+    }
+
+    const renamed = new Map<string, string>();
+    for (const original of reserved) {
+      const dest = availableCopyName(original, this.occupied, reserved);
+      this.occupied.set(dest, true);
+      if (dest !== original) renamed.set(original, dest);
+    }
+    const aliases = new Map<string, PdfString>();
+    for (const [key, file] of incoming) {
+      let dest = renameNameTreeKey(key, renamed);
+      if (dest === key) dest = { kind: 'string', bytes: new Uint8Array(key.bytes) };
+      else aliases.set(Buffer.from(key.bytes).toString('hex'), dest);
+      this.entries.push([dest, copy(file)]);
+    }
+    const af = source.resolve(catalog.get('AF'));
+    if (isArray(af)) {
+      this.limits.enforce('maxContainerItems', this.associated.length + af.length, 'merged associated files');
+      for (const file of af) this.associated.push(copy(file));
+    }
+    return aliases;
+  }
+
+  publish(output: Document, allocate: (value: PdfObject) => PdfRef): void {
+    const catalog = output.catalog();
+    if (this.entries.length) {
+      const existing = output.resolve(catalog.get('Names'));
+      const names: PdfDict = isDict(existing) ? existing : new Map();
+      names.set('EmbeddedFiles', allocate(flatNameNode(this.entries)));
+      if (!isDict(existing)) catalog.set('Names', names);
+    }
+    if (this.associated.length) catalog.set('AF', this.associated);
+  }
 }
 
 /** Remove the deleted filespec refs from /AF, dropping the array when it empties. */

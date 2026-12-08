@@ -802,6 +802,13 @@ Bookmarks and local links follow the renamed destination to its new page
 and retain its view. Tagged bookmarks and links follow the copied structure
 element. Remote destinations keep their original names.
 
+`Document.Merge` also copies every input's embedded-file name tree and catalog
+associated files (`/AF`). If two inputs use the attachment key `report.pdf`,
+the first keeps it and the second gets `report.pdf_2`, skipping occupied
+suffixes and keys already present in the incoming document. Both files keep
+their original filenames, payloads and descriptions. Links into an embedded
+PDF follow the corresponding attachment in the merged document.
+
 `ExtractPages` keeps fields with widgets on the selected pages. For example,
 extracting `[2, 2]` gives a text field on page 2 two widgets sharing one
 editable value. `Merge`, `Append` and `InsertPages` keep fields from different
@@ -818,8 +825,10 @@ the same display name and toggle them independently.
 Explicit page labels follow their pages, including repeated labels and Roman
 numerals. Pages without a label scheme use their position in the output.
 `ExtractPages` copies the source Info dictionary, including custom entries.
-A new merge starts without Info, while append and insert keep the destination's
-Info. Source catalog XMP packets are outside this copy policy.
+A new merge starts without Info. Its XMP packet, language, supported opening
+action, page mode, page layout and viewer preferences come from the first input,
+even when it has zero pages. A setting absent from that input stays absent.
+Append and insert keep the destination's Info and catalog settings.
 
 After assembly, `doc.ValidateNavigation()` checks where local links lead.
 For example, `NavigationMissingName` at `Pages[2]/Annots[0]/Dest` identifies
@@ -6421,7 +6430,7 @@ method and property grouped by the object it belongs to, each with a one-line de
 | `DocxFileOptions` | What `docxFileToPdf` takes: `doc.AddDocx`'s options and `title` |
 | `PlainTextOptions` | Page format/margins, font, size, leading, RGB color, tab width, title and operation controls for `doc.AddPlainText` |
 | `TextFileOptions` | Plain-text layout plus `encoding` and embedded `fontData` bytes; `font` and `fontData` are exclusive |
-| `Document.Merge(...docs)` | Combine documents in order, preserving bookmark trees and named destinations. Duplicate destinations and AcroForm fields receive available suffixes such as `_2`. Fields remain independently editable. |
+| `Document.Merge(...docs)` | Combine documents in order, preserving bookmarks, named destinations, attachments and independently editable fields. Duplicate destination names, attachment keys and field names receive available suffixes such as `_2`. The first input supplies XMP and opening settings. |
 | `doc.loadLimits` | The `LoadLimits` the document was opened under — the caller's, else `LoadLimits.defaults` |
 | `doc.Pages` | `Page[]` in document order |
 | `doc.GetStructTree()` / `doc.CreateStructTree()` / `doc.IsTagged` | Read the structure root (or `null`), create or reuse it and mark the document tagged, or inspect the catalog's tagged flag. |

@@ -112,6 +112,21 @@ export function* nameTreeEntries(
   if (isArray(kids)) for (const kid of kids) yield* nameTreeEntries(doc, kid, depth + 1, seen);
 }
 
+/** Append a collision suffix in the original byte encoding. Two keys
+ * that decode alike may have different bytes and lead to different objects. */
+export function renameNameTreeKey(key: PdfString, aliases: ReadonlyMap<string, string>): PdfString {
+  const original = decodePdfByteString(key.bytes);
+  const renamed = aliases.get(original);
+  if (renamed === undefined) return key;
+  const suffix = renamed.slice(original.length);
+  if (key.bytes[0] !== 0xfe || key.bytes[1] !== 0xff)
+    return { kind: 'string', bytes: Buffer.concat([key.bytes, Buffer.from(suffix, 'ascii')]) };
+  const end = key.bytes.length - key.bytes.length % 2;
+  return { kind: 'string', bytes: Buffer.concat([
+    key.bytes.subarray(0, end), Buffer.from(suffix, 'utf16le').swap16(), key.bytes.subarray(end),
+  ]) };
+}
+
 /** Consume entries and build a flat node sorted by unsigned key bytes.
  *  For duplicate byte keys, the last value wins. ISO 32000-1 §7.9.6. */
 export function flatNameNode(entries: Array<[PdfString, PdfObject]>): PdfDict {
