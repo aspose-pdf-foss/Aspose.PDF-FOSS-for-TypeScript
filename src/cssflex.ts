@@ -1,6 +1,7 @@
 /** Flex line sizing and positions in CSS pixels. Content measurement and
  *  painting are supplied by the HTML mapper. */
 import type { ComputedStyle } from './cssprop.js';
+import type { BaselineOffsets } from './flowelement.js';
 
 type Margins = [number | undefined, number | undefined];
 type Align = Exclude<ComputedStyle['alignSelf'], 'auto'>;
@@ -10,6 +11,7 @@ interface CrossSize {
   min: number;
   max: number;
   auto: boolean;
+  baselines?: BaselineOffsets;
 }
 
 export interface FlexItem<T> {
@@ -61,6 +63,7 @@ export interface FlexRect<T> {
   height: number;
   /** Row bounds include cross-axis space left by item alignment. */
   row?: { top: number; height: number };
+  baselineGroup?: 0 | 1;
 }
 
 function clamp(n: number, min: number, max: number): number {
@@ -145,8 +148,19 @@ function alignCross<T>(it: Item<T>, line: number, reverse: boolean): [number, nu
   const auto = Number(before === undefined) + Number(after === undefined);
   const offset = auto > 0
     ? before ?? (rest > 0 ? rest / auto : reverse ? rest : 0)
-    : before! + distribution(align, rest, 1, reverse)[0];
+    : before! + distribution(align === 'last baseline' ? 'self-end' : align, rest, 1, reverse)[0];
   return [offset, size + crossInsets];
+}
+
+function baselineGroup<T>(it: Item<T>, row: boolean): 0 | 1 | undefined {
+  if (!row || it.item.crossMargins.some(m => m === undefined)) return undefined;
+  if (it.item.align === 'baseline') return 0;
+  if (it.item.align === 'last baseline') return 1;
+  return undefined;
+}
+
+function baselineOf<T>(it: Item<T>, group: 0 | 1): number {
+  return it.cross.baselines?.[group] ?? it.cross.size + it.item.crossInsets;
 }
 
 export function layoutFlex<T>(
@@ -181,15 +195,25 @@ export function layoutFlex<T>(
   if (line.length) lines.push(line);
   if (!lines.length) return { rects: [], height: height ?? minHeight };
 
-  const lineSizes = lines.map((items) => {
+  const lineBaselines = lines.map((items) => {
     if (mainSize !== undefined) resolveMain(items, mainSize, mainGap);
     let size = 0;
+    const above = [-Infinity, -Infinity];
+    const below = [-Infinity, -Infinity];
     for (const it of items) {
       it.cross = it.item.crossSize(it.main);
-      size = Math.max(size, it.cross.size + it.item.crossInsets + marginSum(it.item.crossMargins));
+      const outer = it.cross.size + it.item.crossInsets + marginSum(it.item.crossMargins);
+      const group = baselineGroup(it, row);
+      if (group === undefined) size = Math.max(size, outer);
+      else {
+        const fromTop = (it.item.crossMargins[wrapReverse ? 1 : 0] ?? 0) + baselineOf(it, group);
+        above[group] = Math.max(above[group], fromTop);
+        below[group] = Math.max(below[group], outer - fromTop);
+      }
     }
-    return size;
+    return { above, below, size: Math.max(size, above[0] + below[0], above[1] + below[1]) };
   });
+  const lineSizes = lineBaselines.map(line => line.size);
   const naturalCross = lineSizes.reduce((n, size) => n + size, 0) + (lines.length - 1) * crossGap;
   const usedCross = crossSize ?? clamp(naturalCross, minHeight, maxHeight);
   let crossFree = usedCross - naturalCross;
@@ -220,11 +244,18 @@ export function layoutFlex<T>(
     for (const it of items) {
       const start = main + (it.item.mainMargins[0] ?? auto);
       const itemMain = it.main + it.item.mainInsets;
-      const [crossOffset, itemCross] = alignCross(it, lineCross, wrapReverse);
+      let [crossOffset, itemCross] = alignCross(it, lineCross, wrapReverse);
+      const group = baselineGroup(it, row);
+      if (group !== undefined) {
+        const groupLine = lineBaselines[i];
+        const target = group === 0 ? groupLine.above[0] : lineCross - groupLine.below[1];
+        const fromTop = target - baselineOf(it, group);
+        crossOffset = wrapReverse ? lineCross - fromTop - itemCross : fromTop;
+      }
       const mainPos = reverse ? usedMain - start - itemMain : start;
       const crossPos = wrapReverse ? usedCross - cross - crossOffset - itemCross : cross + crossOffset;
       rects.push(row
-        ? { value: it.item.value, x: mainPos, y: crossPos, width: itemMain, height: itemCross,
+        ? { value: it.item.value, x: mainPos, y: crossPos, width: itemMain, height: itemCross, baselineGroup: group,
           row: { top: wrapReverse ? usedCross - cross - lineCross : cross, height: lineCross } }
         : { value: it.item.value, x: crossPos, y: mainPos, width: itemCross, height: itemMain });
       main += itemMain + (it.item.mainMargins[0] ?? auto) + (it.item.mainMargins[1] ?? auto) + mainGap + mainExtra;

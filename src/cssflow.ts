@@ -12,8 +12,9 @@ import { runOperation, type OperationContext, type OperationSteps } from './oper
  *  is an AuthoringFont, and bridging them needs Document.LoadFontByName. The
  *  seam cssbox.ts, cssinline.ts and cssresolve.ts already take.
  *
- *  Invariant: resolution happens at BUILD time, against a width the caller
- *  supplies — NOT at place() time, which zch2.3's design proposed. Three call
+ *  Invariant: collapsed gaps resolve at BUILD time against the caller's
+ *  containing width, including for flex boxes that are narrowed in a float
+ *  channel during placement. Three call
  *  sites read spaceBefore before place() ever runs (flowplace.ts:63,
  *  flow.ts:1298, and flow.ts:1330's keep-with-next lookahead, which reads the
  *  NEXT element's), so a gap computed inside place() can never reach the
@@ -59,6 +60,7 @@ import { gridOffset, placeGrid, sizeGridTracks, type GridContribution } from './
 import type { AtomicInline, FamilyResolver, StyleFontResolver } from './cssinline.js';
 import type { CssFontFace } from './cssfontface.js';
 import type { TextRun } from './textdecor.js';
+import type { BlockAtomic } from './stamp.js';
 import { decodeDataUri } from './datauri.js';
 import { fixedPx, resolveLengthPct, type LengthPct } from './cssvalue.js';
 import { buildImageXObject, imageSize, type BuiltImage } from './imageembed.js';
@@ -74,16 +76,17 @@ import { floatElement } from './flowfloat.js';
 import { textExtents } from './textextents.js';
 import { MIN_CONTENT_WIDTH, type FlowClear, type FlowElement } from './flowelement.js';
 import {
-  heading, image, list, paragraph, type FlowAtomic,
+  htmlList, htmlText, image,
   type FlowListItem, type FlowParagraphOptions,
 } from './flow.js';
 import {
-  firstPageOverlay, frameBoxes, offsetBoxes, positionedBoxes, type BoxFrame, type FrameEdge, type PositionedBox,
+  firstPageOverlay, floatAvoidingBlock, frameBoxes, inlinePositionedBox, offsetBoxes, positionedBoxes,
+  type BoxFrame, type FloatBlockLayout, type FrameEdge, type PositionedBox,
 } from './cssframe.js';
 import { buildTable } from './csstable.js';
 import { table } from './flowtable.js';
 import { rethrowLimit } from './errors.js';
-import { measureElements } from './flowplace.js';
+import { measureElements, measureElementBaselines } from './flowplace.js';
 import { htmlFieldNames, widgetElement } from './csscontrol.js';
 import { IDENTITY, mul, translate, type Matrix } from './text.js';
 
@@ -156,6 +159,7 @@ interface Ctx {
   unsupported: UnsupportedDeclaration[];
   resolveImage?: (src: string, alt: string) => Uint8Array | undefined;
   imageData: WeakMap<HtmlElement, Uint8Array | undefined>;
+  backgroundImages: WeakMap<HtmlElement, BuiltImage | undefined>;
   nextFieldName: ReturnType<typeof htmlFieldNames>;
   makeFloat?: (
     elements: FlowElement[], width: number, spacing: number,
@@ -232,15 +236,16 @@ const ALIGN_OF: Record<string, 'baseline' | 'top' | 'bottom'> = {
   baseline: 'baseline', top: 'top', bottom: 'bottom',
 };
 
-/** Every atomic that resolves, as a FlowAtomic; the rest are reported.
- *
- *  BYTES reach flow.ts, never a PdfStream — that is what keeps this module's
- *  rule of touching no PDF object module. */
+/** Resolve inline images and independent formatting contexts. */
 function atomicsOf(
-  content: { runs: TextRun[]; atomics: AtomicInline[] }, c: Ctx,
-): FlowAtomic[] {
-  const out: FlowAtomic[] = [];
+  content: { runs: TextRun[]; atomics: AtomicInline[] }, width: number, c: Ctx,
+): BlockAtomic[] {
+  const out: BlockAtomic[] = [];
   for (const a of content.atomics) {
+    if (a.kind === 'flex') {
+      out.push(inlineFlex(a, width, c));
+      continue;
+    }
     const src = a.el.attrs.get('src') ?? '';
     const data = imageDataOf(a.el, c);
     const box = data === undefined ? undefined : atomicBox(a, data);
@@ -249,7 +254,7 @@ function atomicsOf(
       continue;
     }
     out.push({
-      beforeRun: a.beforeRun, data, width: box.width, height: box.height,
+      beforeRun: a.beforeRun, built: buildImageXObject(data), width: box.width, height: box.height,
       align: ALIGN_OF[a.style.verticalAlign] ?? 'baseline',
     });
   }
@@ -386,11 +391,15 @@ function layerOf(s: ComputedStyle, el: HtmlElement | null, c: Ctx): BoxFrame['la
     repeatX: s.backgroundRepeat[0] === 'repeat', repeatY: s.backgroundRepeat[1] === 'repeat',
   };
   if (img.kind === 'url') {
-    const data = decodeDataUri(img.url) ?? c.resolveImage?.(img.url, '');
-    let built: BuiltImage | undefined;
-    if (data !== undefined) {
-      try { built = buildImageXObject(data); } catch (caught) { rethrowLimit(caught); }
+    if (!c.backgroundImages.has(el)) {
+      const data = decodeDataUri(img.url) ?? c.resolveImage?.(img.url, '');
+      let built: BuiltImage | undefined;
+      if (data !== undefined) {
+        try { built = buildImageXObject(data); } catch (caught) { rethrowLimit(caught); }
+      }
+      c.backgroundImages.set(el, built);
     }
+    const built = c.backgroundImages.get(el);
     const w = built?.stream.dict.get('Width'), h = built?.stream.dict.get('Height');
     if (built === undefined || typeof w !== 'number' || typeof h !== 'number') {
       c.skipped.push({ el, kind: 'dropped', construct: 'image', detail: `background-image: ${img.url}` });
@@ -429,6 +438,7 @@ function frameOf(r: ResolvedBox, c: Ctx): BoxFrame {
     borderBottom: edgeOf(s.borderBottomWidth, s.borderBottomStyle, s.borderBottomColor),
     borderLeft: edgeOf(s.borderLeftWidth, s.borderLeftStyle, s.borderLeftColor),
     minHeight: pt(r.minHeight),
+    sliceBottomOnContinuation: s.display === 'flex' && flexAxes(s).row,
   };
 }
 
@@ -477,7 +487,7 @@ function headingLevel(el: HtmlElement | null): number {
  *  foot of a column. Both are SILENT losses — the rendering is identical. */
 function textElement(
   runs: TextRun[], el: HtmlElement | null, style: ComputedStyle,
-  atomics: FlowAtomic[] | undefined, c: Ctx,
+  atomics: BlockAtomic[] | undefined, c: Ctx,
 ): FlowElement[] {
   // Blame is at BLOCK granularity: the builder sees the <p>, not a <span>
   // inside it. That is the accepted cost of one detection site, and `detail`
@@ -490,16 +500,14 @@ function textElement(
   const opts: FlowParagraphOptions = {
     align: alignOf(style.textAlign),
     leading: leadingOf(style),
-    atomics: atomics !== undefined && atomics.length > 0 ? atomics : undefined,
     onUndrawable,
   };
   const level = headingLevel(el);
-  if (level === 0) return paragraph(runs, opts);
-  return heading(level, runs, {
+  return htmlText(level, runs, level === 0 ? opts : {
     ...opts,
     font: runs[0]?.font,
     fontSize: runs[0]?.fontSize,
-  });
+  }, atomics?.length ? atomics : undefined);
 }
 
 /** Map one box, floating it when it says so.
@@ -511,23 +519,14 @@ function textElement(
 function mapBox(
   r: ResolvedBox, spaceBefore: number, c: Ctx, containingHeight?: number, ordinal?: number,
 ): FlowElement[] {
-  const box = r.box;
-  const rootOverlay = box.el?.parent?.kind === 'document' && box.style.position === 'static'
-    && box.style.transform.length === 0 ? box.positioned : undefined;
-  const grouped = box.el !== null && (box.style.transform.length > 0 || (box.positioned?.length && !rootOverlay));
-  let els = grouped ? mapPositionedBlock(r, spaceBefore, c, containingHeight, ordinal)
-    : ordinal !== undefined ? mapList([r], [0], spaceBefore, c, ordinal) : mapBoxInner(r, spaceBefore, c);
-  if (!grouped && box.el !== null && box.style.position === 'relative') {
-    const [dx, dy] = relativeOffset(box.style, r.containingWidth ?? r.contentWidth, containingHeight);
-    els = offsetBoxes(els, pt(dx), -pt(dy));
+  const { box } = r;
+  if (box.float === 'none' && box.kind !== 'table' && box.style.display === 'flex' && box.content.kind === 'blocks') {
+    return mapFloatAvoidingFlex(r, spaceBefore, c, containingHeight, ordinal);
   }
-  if (rootOverlay?.length) {
-    els.unshift(firstPageOverlay((width, height) =>
-      rootOverlay.map((child) => absoluteItem(child, width / PT_PER_PX, height / PT_PER_PX, 0, 0, c))));
-  }
-  const side = r.box.float;
+  const els = mapBoxElements(r, spaceBefore, c, containingHeight, ordinal);
+  const side = box.float;
   if (side === 'none' || els.length === 0 || c.makeFloat === undefined)
-    return attribute(els, r.box.el, c);
+    return attribute(els, box.el, c);
   // What the float physically occupies: border and padding exclude space too.
   const borderBoxWidth = r.contentWidth + r.insetLeft + r.insetRight;
   // CSS puts two same-side floats side by side when there is room; Flow stacks
@@ -537,19 +536,91 @@ function mapBox(
   // divergence is knowable right here.
   const prev = c.lastFloat?.[side];
   if (prev !== undefined && prev + borderBoxWidth <= c.containingWidthPx) {
-    c.skipped.push({ el: r.box.el, kind: 'degraded', construct: 'float', detail: side });
+    c.skipped.push({ el: box.el, kind: 'degraded', construct: 'float', detail: side });
   }
   (c.lastFloat ??= {})[side] = borderBoxWidth;
   // spacing is the float's own margin on the CHANNEL side: the engine excludes
   // width + spacing, so a float with no margin sits flush against the text.
   const spacing = pt(side === 'left' ? r.marginRight : r.marginLeft);
-  // The engine may call back MORE THAN ONCE for one box: after a float
-  // degrades it places like any other element, and a retry in the next column
-  // re-enters the float branch. One box is one record, so the de-duplication
-  // lives here — the engine must not have to know.
   const content = c.makeFloat(els, Math.max(pt(borderBoxWidth), 1e-8), spacing,
-    once(c, { el: r.box.el, kind: 'degraded', construct: 'float', detail: side }));
-  return attribute([floatElement(els, side, content, spaceBefore, 0)], r.box.el, c);
+    once(c, { el: box.el, kind: 'degraded', construct: 'float', detail: side }));
+  return attribute([floatElement(els, side, content, spaceBefore, 0)], box.el, c);
+}
+
+function mapBoxElements(
+  r: ResolvedBox, spaceBefore: number, c: Ctx, containingHeight?: number, ordinal?: number,
+  offsetWidth = r.containingWidth ?? r.contentWidth,
+): FlowElement[] {
+  const box = r.box;
+  const rootOverlay = box.el?.parent?.kind === 'document' && box.style.position === 'static'
+    && box.style.transform.length === 0 ? box.positioned : undefined;
+  const grouped = box.el !== null && (box.style.transform.length > 0 || (box.positioned?.length && !rootOverlay));
+  let els = grouped ? mapPositionedBlock(r, spaceBefore, c, containingHeight, ordinal)
+    : ordinal !== undefined ? mapList([r], [0], spaceBefore, c, ordinal) : mapBoxInner(r, spaceBefore, c);
+  if (!grouped && box.el !== null && box.style.position === 'relative') {
+    const [dx, dy] = relativeOffset(box.style, offsetWidth, containingHeight);
+    els = offsetBoxes(els, pt(dx), -pt(dy));
+  }
+  if (rootOverlay?.length) {
+    els.unshift(firstPageOverlay((width, height) =>
+      rootOverlay.map((child) => absoluteItem(child, width / PT_PER_PX, height / PT_PER_PX, 0, 0, c))));
+  }
+  return els;
+}
+
+/** Use the containing block for percentages and the float channel for the
+ *  space remaining after its edges. A fixed width (or a container minimum)
+ *  can require the next, wider channel. */
+function flexInChannel(r: ResolvedBox, width: number, left: number, right: number): ResolvedBox | undefined {
+  const basis = r.containingWidth ?? width + left + right;
+  const style = r.box.style;
+  const declaredLeft = marginPx(style.marginLeft, basis);
+  const declaredRight = marginPx(style.marginRight, basis);
+  const leftMargin = left > 0 ? Math.max(0, (declaredLeft ?? 0) - left) : declaredLeft ?? 0;
+  const rightMargin = right > 0 ? Math.max(0, (declaredRight ?? 0) - right) : declaredRight ?? 0;
+  const horizontal = r.insetLeft + r.insetRight;
+  const room = width - horizontal;
+  const autoWidth = Math.max(0, room - leftMargin - rightMargin);
+  const contentWidth = Math.max(layoutLength(style.minWidth, basis) ?? 0,
+    Math.min(layoutLength(style.width, basis) ?? autoWidth, layoutLength(style.maxWidth, basis) ?? Infinity));
+  if (leftMargin + contentWidth > room + 1e-8) return undefined;
+  const free = room - contentWidth;
+  const marginLeft = declaredLeft === undefined
+    ? declaredRight === undefined ? free / 2 : Math.max(0, free - rightMargin)
+    : leftMargin;
+  return { ...r, containingWidth: width, contentWidth, marginLeft, marginRight: free - marginLeft };
+}
+
+function mapFloatAvoidingFlex(
+  r: ResolvedBox, spaceBefore: number, c: Ctx, containingHeight?: number, ordinal?: number,
+): FlowElement[] {
+  const el = r.box.el;
+  const reportStart = c.skipped.length;
+  const lastFloat = c.lastFloat && { ...c.lastFloat };
+  const normal = attribute(mapBoxElements(r, 0, c, containingHeight, ordinal), el, c);
+  if (normal.length === 0) return [];
+  const reported = c.skipped.slice(reportStart);
+  let last: { width: number; left: number; right: number; layout: FloatBlockLayout } | undefined;
+  const block = floatAvoidingBlock(({ width, besideFloat, floatInsets }) => {
+    if (!besideFloat || floatInsets === undefined) return { elements: normal, width };
+    const { left, right } = floatInsets;
+    if (last?.width === width && last.left === left && last.right === right) return last.layout;
+    const narrowed = flexInChannel(r, width / PT_PER_PX, left / PT_PER_PX, right / PT_PER_PX);
+    if (narrowed === undefined) return undefined;
+    const next = { ...c, skipped: [] as NotRendered[], lastFloat: lastFloat && { ...lastFloat } };
+    const elements = attribute(mapBoxElements(narrowed, 0, next, containingHeight, ordinal, r.containingWidth), el, next);
+    const layout: FloatBlockLayout = { elements, width, onPlaced: () => {
+      for (const record of next.skipped) {
+        if (reported.some((r) => r.el === record.el && r.kind === record.kind
+          && r.construct === record.construct && r.detail === record.detail)) continue;
+        reported.push(record);
+        c.onNotRendered?.(record);
+      }
+    } };
+    last = { width, left, right, layout };
+    return layout;
+  }, { spaceBefore, clear: clearOf(r.box.clear) });
+  return attribute([block], el, c);
 }
 
 /** Give every element this box produced a channel back for the two compromises
@@ -641,7 +712,7 @@ function mapBoxInner(
       backgroundColor: paintColor(style.backgroundColor) ?? [1, 1, 1],
     }, c.nextFieldName)], { ...r, minHeight: 0 });
   }
-  if (style.display === 'flex' && box.content.kind === 'blocks') {
+  if ((style.display === 'flex' || style.display === 'inline-flex') && box.content.kind === 'blocks') {
     return wrap(mapFlex(r, box.content.children, c, allocatedHeight), { ...r, minHeight: 0 });
   }
   if (style.display === 'grid' && box.content.kind === 'blocks') {
@@ -662,7 +733,7 @@ function mapBoxInner(
       c.skipped.push({ el: lone.el, kind: 'dropped', construct: 'svg' });
       return [];
     }
-    if (lone !== null) {
+    if (lone?.kind === 'image') {
       const els = imageElement(lone, r.contentWidth, spaceBefore, c);
       if (els !== null) return wrap(els);
       // It did not resolve. Report it HERE and fall through to the text with
@@ -679,7 +750,7 @@ function mapBoxInner(
     }
     // Not a lone image: each atomic that resolves rides the paragraph as an
     // inline box (zch2.11), and only the ones we cannot resolve are reported.
-    const atomics = atomicsOf(box.content, c);
+    const atomics = atomicsOf(box.content, r.contentWidth, c);
     const runs = scaleRuns(box.content.runs);
     // (v9j3.4) Through frameBoxes, which keeps an empty box that still paints.
     if (runs.length === 0 && atomics.length === 0) return wrap([]);
@@ -706,6 +777,7 @@ function intrinsicWidth(box: BoxNode, width: number, c: Ctx): { min: number; max
   if (box.content.kind === 'inline') {
     const runs = box.content.runs;
     const atomics = box.content.atomics.map((atomic) => {
+      if (atomic.kind === 'flex') return { width: inlineFlexWidth(atomic.box, width, c).outerWidth };
       const stated = layoutLength(atomic.style.width, width);
       if (stated !== undefined) return { width: stated };
       if (atomic.kind === 'svg') return { width: svgBox(atomic, width).width };
@@ -728,7 +800,7 @@ function intrinsicWidth(box: BoxNode, width: number, c: Ctx): { min: number; max
   }
   let min = 0;
   let max = 0;
-  const horizontal = box.style.display === 'flex' && flexAxes(box.style).row;
+  const horizontal = (box.style.display === 'flex' || box.style.display === 'inline-flex') && flexAxes(box.style).row;
   const singleLine = horizontal && box.style.flexWrap === 'nowrap';
   for (const child of box.content.children) {
     const sizes = intrinsicWidth(child, width, c);
@@ -747,6 +819,42 @@ function intrinsicWidth(box: BoxNode, width: number, c: Ctx): { min: number; max
     if (singleLine) min += gaps;
   }
   return { min, max };
+}
+
+function inlineFlexWidth(box: BoxNode, width: number, c: Ctx) {
+  const s = box.style;
+  const insets = resolveInsets(s, width);
+  const left = marginPx(s.marginLeft, width) ?? 0;
+  const right = marginPx(s.marginRight, width) ?? 0;
+  const horizontal = insets.insetLeft + insets.insetRight;
+  const available = Math.max(0, width - left - right - horizontal);
+  const intrinsic = intrinsicWidth(box, width, c);
+  const natural = Math.max(intrinsic.min, Math.min(available, intrinsic.max));
+  const contentWidth = Math.max(layoutLength(s.minWidth, width) ?? 0,
+    Math.min(layoutLength(s.maxWidth, width) ?? Infinity, layoutLength(s.width, width) ?? natural));
+  return { insets, left, contentWidth, outerWidth: Math.max(0, left + contentWidth + horizontal + right) };
+}
+
+function inlineFlex(a: Extract<AtomicInline, { kind: 'flex' }>, width: number, c: Ctx): BlockAtomic {
+  const { style, box } = a;
+  const { insets, left, contentWidth, outerWidth } = inlineFlexWidth(box, width, c);
+  const top = marginPx(style.marginTop, width) ?? 0;
+  const bottom = marginPx(style.marginBottom, width) ?? 0;
+  const value = layoutItem(box, insets, c);
+  const height = Math.max(layoutLength(style.minHeight) ?? 0,
+    Math.min(layoutLength(style.maxHeight) ?? Infinity, layoutLength(style.height) ?? value.prepare(contentWidth).height));
+  const placed = positionedItem({
+    value, x: left, y: top,
+    width: contentWidth + insets.insetLeft + insets.insetRight,
+    height: height + insets.insetTop + insets.insetBottom,
+  }, width, undefined, c);
+  const offsets = measureElementBaselines(placed.elements, placed.contentWidth);
+  const baseline = placed.y + (offsets ? placed.frame.insetTop + offsets[0] : placed.height);
+  return {
+    beforeRun: a.beforeRun, width: pt(outerWidth), height: Math.max(0, placed.y + placed.height + pt(bottom)),
+    align: ALIGN_OF[style.verticalAlign] ?? 'baseline', baseline,
+    paint: inlinePositionedBox(placed, once(c, { el: a.el, kind: 'degraded', construct: 'overflow' })),
+  };
 }
 
 interface PreparedLayoutContent {
@@ -775,7 +883,7 @@ function layoutItem(
     w = Math.max(0, w);
     if (control && w === 0) return { elements: [], width: 0, height: 0, skipped: [] };
     const known = preparations.get(w);
-    const needsHeight = (raster !== undefined || control || s.display === 'flex' || s.display === 'grid') && h !== undefined
+    const needsHeight = (raster !== undefined || control || s.display === 'flex' || s.display === 'inline-flex' || s.display === 'grid') && h !== undefined
       && (known === undefined || Math.abs(h - known.height) > 1e-8);
     if (known !== undefined && !needsHeight) return known;
     const next = { ...c, skipped: [] as NotRendered[] };
@@ -804,7 +912,7 @@ function layoutItem(
   return { box, prepare, frame: frameOf({ ...item, contentWidth: 0 }, c) };
 }
 
-function mapFlex(r: ResolvedBox, children: BoxNode[], c: Ctx, allocatedHeight?: number): FlowElement[] {
+function flexGeometry(r: ResolvedBox, children: BoxNode[], c: Ctx, allocatedHeight?: number) {
   const style = r.box.style;
   const axes = flexAxes(style);
   const { row, reverse, wrapReverse } = axes;
@@ -867,14 +975,25 @@ function mapFlex(r: ResolvedBox, children: BoxNode[], c: Ctx, allocatedHeight?: 
         const stated = row ? statedHeight : statedWidth;
         const min = (row ? minHeight : minWidth) ?? 0;
         const max = row ? maxHeight : maxWidth;
-        const natural = row ? prepare(main).height : columnWidth;
-        return { min, max, auto: stated === undefined, size: Math.max(min, Math.min(max, stated ?? natural)) };
+        const content = row ? prepare(main) : undefined;
+        const natural = content?.height ?? columnWidth;
+        const offsets = content !== undefined && (align === 'baseline' || align === 'last baseline')
+          ? measureElementBaselines(content.elements, content.width) : undefined;
+        const baselines = offsets && [
+          insets.insetTop + offsets[0] / PT_PER_PX,
+          insets.insetTop + offsets[1] / PT_PER_PX,
+        ] as const;
+        return { min, max, auto: stated === undefined, size: Math.max(min, Math.min(max, stated ?? natural)), baselines };
       },
     };
   });
-  const layout = layoutFlex(items, style, axes, width, height,
+  return layoutFlex(items, style, axes, width, height,
     row ? columnGap : rowGap, row ? rowGap : columnGap, minContainerHeight, maxContainerHeight);
-  return positionLayoutItems(layout.rects, width, layout.height, c);
+}
+
+function mapFlex(r: ResolvedBox, children: BoxNode[], c: Ctx, allocatedHeight?: number): FlowElement[] {
+  const layout = flexGeometry(r, children, c, allocatedHeight);
+  return positionLayoutItems(layout.rects, r.contentWidth, layout.height, c, undefined, flexAxes(r.box.style).row);
 }
 
 interface LayoutRect {
@@ -885,13 +1004,15 @@ interface LayoutRect {
   height: number;
   containingWidth?: number;
   row?: { top: number; height: number };
+  baselineGroup?: 0 | 1;
 }
 
 function positionLayoutItems(
   rects: LayoutRect[], width: number, height: number, c: Ctx, rows?: { top: number; height: number }[],
+  fragmentRows = false,
 ): FlowElement[] {
   return positionedBoxes(rects.map((rect) => positionedItem(rect, rect.containingWidth ?? width, rect.row?.height ?? height, c)),
-    pt(width), pt(height), rows?.map((row) => ({ top: pt(row.top), height: pt(row.height) })));
+    pt(width), pt(height), rows?.map((row) => ({ top: pt(row.top), height: pt(row.height) })), { fragmentRows });
 }
 
 function insetOffset(value: ComputedStyle['left'], basis?: number): number | undefined {
@@ -949,6 +1070,7 @@ function positionedItem(rect: LayoutRect, cw: number, ch: number | undefined, c:
   return {
     x: pt(rect.x), y: pt(rect.y), width: pt(rect.width), height: pt(rect.height),
     row: rect.row && { top: pt(rect.row.top), height: pt(rect.row.height) },
+    baselineGroup: rect.baselineGroup,
     frame, elements: content.elements, contentWidth: content.width, contentHeight: pt(content.height),
     transform: transformFor(box, rect.width, rect.height, cw, ch),
     positioned: box.positioned?.map((child) =>
@@ -1027,7 +1149,7 @@ function columnContribution(
   };
 }
 
-type GridAlignment = Exclude<ComputedStyle['justifySelf'], 'auto'>;
+type GridAlignment = Exclude<ComputedStyle['justifySelf'] | ComputedStyle['alignSelf'], 'auto'>;
 
 /** Place a grid item's border box inside one axis of its assigned area. */
 function gridItemAxis(
@@ -1043,7 +1165,8 @@ function gridItemAxis(
     sizes.stated ?? (stretch ? available : sizes.natural)));
   const borderSize = contentSize + inset;
   const free = area - borderSize - (before ?? 0) - (after ?? 0);
-  const offset = (before ?? 0) + (automatic === 0 ? gridOffset(align, free)
+  const offset = (before ?? 0) + (automatic === 0
+    ? gridOffset(align === 'baseline' ? 'start' : align === 'last baseline' ? 'end' : align, free)
     : before === undefined ? Math.max(0, free) / automatic : 0);
   return { offset, borderSize, contentSize };
 }
@@ -1171,6 +1294,7 @@ function mapList(
 ): FlowElement[] {
   const first = run[0];
   const style = first.box.style;
+  const atomics = new Map<FlowListItem, BlockAtomic[]>();
   const items: FlowListItem[] = run.map((r, i) => {
     // gaps[0] belongs to the whole list; the later ones space the items.
     const item: FlowListItem = { spaceBefore: i === 0 ? 0 : pt(gaps[i]) };
@@ -1179,6 +1303,11 @@ function mapList(
     // only; the guard narrows the type rather than claiming anything.
     if (box.kind === 'table') { item.text = ''; return item; }
     if (box.content.kind === 'inline') {
+      if (box.content.atomics.some(a => a.kind === 'flex')) {
+        atomics.set(item, atomicsOf(box.content, r.contentWidth, c));
+        item.text = scaleRuns(box.content.runs);
+        return item;
+      }
       for (const a of box.content.atomics) {
         c.skipped.push({
           el: a.el, kind: 'dropped', construct: 'image',
@@ -1198,13 +1327,13 @@ function mapList(
     else item.blocks = blocks;
     return item;
   });
-  return list(items, {
+  return htmlList(items, {
     ordered: ORDERED_TYPES.has(style.listStyleType),
     start,
     fontSize: pt(style.fontSize),
     align: alignOf(style.textAlign),
     spaceBefore,
-  });
+  }, atomics);
 }
 
 /** Intrinsic widths of a box's own content, in CSS px, for a float's
@@ -1244,8 +1373,11 @@ function* mapSiblingsSteps(
   boxes: BoxNode[], widthPx: number, c: Ctx, context: OperationContext, containingHeight?: number,
 ): OperationSteps<FlowElement[]> {
   if (boxes.length === 0) return [];
-  const resolved = resolveBoxes(boxes, widthPx, (box) =>
-    box.style.display === 'grid' ? intrinsicWidth(box, widthPx, c) : measureBox(box));
+  const resolved = resolveBoxes(boxes, widthPx, (box) => {
+    const display = box.style.display;
+    return display === 'grid' || display === 'flex' || display === 'inline-flex'
+      ? intrinsicWidth(box, widthPx, c) : measureBox(box);
+  });
   const gaps = collapseMargins(resolved);
   const out: FlowElement[] = [];
 
@@ -1317,6 +1449,7 @@ export function* lowerHtmlSteps(root: HtmlDocument, options: CssFlowOptions, con
   const c: Ctx = {
     skipped: report, unsupported, resolveImage: options.resolveImage,
     imageData: new WeakMap(),
+    backgroundImages: new WeakMap(),
     nextFieldName: htmlFieldNames(),
     makeFloat: options.makeFloat, renderSvg: options.renderSvg,
     onNotRendered: options.onNotRendered, containingWidthPx,

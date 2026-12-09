@@ -417,14 +417,19 @@ export function stampText(
  *  At stamp.ts's level the image is already BUILT, because this module may
  *  allocate objects and layout.ts may not. flow.ts's FlowAtomic takes bytes
  *  and builds one of these. @internal */
-export interface BlockAtomic {
+export type BlockAtomic = {
   /** The run index this sits BEFORE; `runs.length` places it at the end. */
   beforeRun: number;
-  built: BuiltImage;
   width: number;
   height: number;
   align: 'baseline' | 'top' | 'bottom';
-}
+} & (
+  | { built: BuiltImage }
+  | {
+    baseline: number;
+    paint(doc: Document, page: Page, rect: [number, number, number, number], parent?: StructElement): void;
+  }
+);
 
 /**
  * A box among the runs as a CALLER states it: image BYTES rather than a built
@@ -731,7 +736,8 @@ function weaveAtomics(
   const woven = weaveByBeforeRun(resolved, atomics, (a, i) => {
     atomicOf.set(i, a);
     return {
-      layout: { atomic: { width: a.width, height: a.height, align: a.align } },
+      layout: { atomic: { width: a.width, height: a.height, align: a.align,
+        ...('paint' in a ? { baseline: a.baseline } : {}) } },
       // An atomic has no font, colour, decoration or link of its own. These
       // are inert and exist only so the array stays homogeneous; the painter
       // returns before reading any of them.
@@ -1350,31 +1356,24 @@ export function flowTextBlock(
       // measurement free of side effects.
       const linkBoxes = runLinkBoxes(boxes, resolved, linkMcids);
       if (linkBoxes.length > 0) placeRunLinks(doc, page, linkBoxes, tag);
-      // Each atomic's picture, through the EXISTING drawBuiltImage — which
-      // already handles /SMask, resource registration and tagging, so
-      // imageembed.ts needs no refactor. It cannot go inside BT…ET, so it is
-      // its own q…cm…Do…Q; appended AFTER the text body, which is
-      // unobservable because an inline atomic's box never overlaps the glyphs
-      // it sits between.
+      // Inline boxes paint outside the surrounding BT…ET. Image boxes use
+      // the normal image writer, while a CSS box can paint text and links.
       boxes.forEach((b, i) => {
         const at = segAt(lines, i);
         if (at === undefined || at.seg.atomic === undefined) return;
         const a = atomicOf.get(at.seg.run);
-        if (a === undefined || at.seg.atomic.width <= 0 || at.seg.atomic.height <= 0) return;
-        // `align: baseline` puts the box BOTTOM on the baseline, so the rect's
-        // y IS the baseline. top/bottom align to the BAND: the baseline sits
-        // `maxFontSize` (the line's ascent) below the band top, which is what
-        // recovers the band from a box that only knows its baseline.
-        //
-        // The atomic on the SEGMENT rather than on `a`: layoutRuns may have
-        // clamped an over-wide box, and the drawn rect must be the clamped one.
+        if (a === undefined) return;
+        // A CSS box can have descent below the line baseline. Images use
+        // their bottom edge as the baseline and may have been scaled in layout.
         const drawn = at.seg.atomic;
         const bandTop = b.baseline + at.line.maxFontSize;
-        const y = drawn.align === 'baseline' ? b.baseline
+        const y = drawn.align === 'baseline' ? b.baseline - (drawn.height - (drawn.baseline ?? drawn.height))
           : drawn.align === 'top' ? bandTop - drawn.height
             : bandTop - at.line.height;
-        drawBuiltImage(doc, page, a.built, [b.x, y, drawn.width, drawn.height],
-          { artifact: options.artifact });
+        const rect: [number, number, number, number] = [b.x, y, drawn.width, drawn.height];
+        if ('paint' in a) a.paint(doc, page, rect, tag?.Append('Span'));
+        else if (drawn.width > 0 && drawn.height > 0)
+          drawBuiltImage(doc, page, a.built, rect, { artifact: options.artifact });
       });
     }
     const rest = sliceContent(remainder, content, atomicOf, resolved);
@@ -1427,11 +1426,31 @@ export function measureTextBlock(
 export function measureTextBlock(
   content: string | TextRun[], width: number, availHeight: number, options: TextBlockOptions = {},
 ): { usedHeight: number; remainder: string | TextRun[] | null; remainderAtomics?: BlockAtomic[] } {
+  return measureBlock(content, width, availHeight, options, false);
+}
+
+/** Unfragmented baselines from the same layout that paints the paragraph. */
+export function textBlockBaselines(content: string | TextRun[], width: number, options: TextBlockOptions) {
+  return measureBlock(content, width, Infinity, options, true).baselines;
+}
+
+function measureBlock(
+  content: string | TextRun[], width: number, availHeight: number, options: TextBlockOptions, baselines: boolean,
+): {
+  usedHeight: number; remainder: string | TextRun[] | null; remainderAtomics?: BlockAtomic[];
+  baselines?: readonly [first: number, last: number];
+} {
+  const offsets = (lines: LaidLine[], height: number) => {
+    const last = lines.at(-1);
+    return baselines && last !== undefined
+      ? [lines[0].maxFontSize, height - last.height + last.maxFontSize] as const : undefined;
+  };
   const o = normalizeBlockOptions(options, isTextRunList(content));
   // (v9j3.1) The same redirect flowTextBlock makes: tabs live on the run path.
   if ((o.tabs !== undefined || options.fallbackFonts !== undefined) && !isTextRunList(content)) {
-    const r = measureTextBlock([{ text: content }], width, availHeight, { ...options, atomics: undefined });
-    return { usedHeight: r.usedHeight, remainder: r.remainder === null ? null : r.remainder.map((t) => t.text).join('') };
+    const r = measureBlock([{ text: content }], width, availHeight, { ...options, atomics: undefined }, baselines);
+    const remainder = Array.isArray(r.remainder) ? r.remainder.map((t) => t.text).join('') : r.remainder;
+    return { usedHeight: r.usedHeight, remainder, ...(baselines ? { baselines: r.baselines } : {}) };
   }
   if (isTextRunList(content)) {
     const { woven: resolved, atomicOf } = weaveAtomics(resolveRuns(content, o, options, true), options.atomics);
@@ -1439,10 +1458,12 @@ export function measureTextBlock(
     const { lines, remainder } = layoutRuns(
       resolved.map((r) => r.layout), width, availHeight, o.leading, o.fontSize, options.firstLineIndent ?? 0, o.hyphen, o.tabs, options.breakAnywhere);
     const rest = sliceContent(remainder, content, atomicOf, resolved);
+    const usedHeight = linesHeight(lines);
     return {
-      usedHeight: linesHeight(lines),
+      usedHeight,
       remainder: remainder.length === 0 ? null : rest.runs,
       remainderAtomics: rest.atomics.length === 0 ? undefined : rest.atomics,
+      ...(baselines ? { baselines: offsets(lines, usedHeight) } : {}),
     };
   }
   let driver: FontDriver;
@@ -1450,7 +1471,9 @@ export function measureTextBlock(
   else driver = textDriver(o.font, undefined, true);
   if (drawsNothing(content, driver)) return { usedHeight: 0, remainder: null };
   const { lines, remainder } = layoutText(content, driver, o.fontSize, width, availHeight, o.leading, o.hyphen, options.breakAnywhere);
-  return { usedHeight: linesHeight(lines), remainder: remainder === '' ? null : remainder };
+  const usedHeight = linesHeight(lines);
+  return { usedHeight, remainder: remainder === '' ? null : remainder,
+    ...(baselines ? { baselines: offsets(lines, usedHeight) } : {}) };
 }
 
 /** @internal Greedy-wrap `text` to `width` with no height limit, reporting each

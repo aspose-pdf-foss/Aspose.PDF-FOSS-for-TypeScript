@@ -33,20 +33,17 @@ import { faceFor } from './mdstyle.js';
 import { preformat } from './preformat.js';
 import type { NotRendered } from './htmlreport.js';
 import { elementPolicy, selectedOptionText } from './htmlreport.js';
+import type { BlockBox } from './cssbox.js';
 
 export type FamilyResolver = (families: string[]) => ResolvedFamily;
 export type StyleFontResolver = (style: ComputedStyle) => AuthoringFont | undefined;
 
-export interface AtomicInline {
-  /** 'svg' is an inline <svg>, rendered through the SVG importer (zch2.12).
-   *  It is an atomic rather than a box kind because an <svg> is display:inline
-   *  by DEFAULT and so never reaches cssbox.ts's boxFor. */
-  kind: 'image' | 'svg';
+export type AtomicInline = {
   el: HtmlElement;
   style: ComputedStyle;
   /** The index of the run this sits BEFORE; `runs.length` means at the end. */
   beforeRun: number;
-}
+} & ({ kind: 'image' | 'svg' } | { kind: 'flex'; box: BlockBox });
 
 export interface InlineContent { runs: TextRun[]; atomics: AtomicInline[] }
 
@@ -163,6 +160,7 @@ export function inlineContentOf(
   resolveStyleFont?: StyleFontResolver,
   parent?: HtmlElement,
   positionChild?: (el: HtmlElement) => boolean,
+  flexChild?: (el: HtmlElement) => BlockBox | undefined,
 ): InlineContent {
   const runs: TextRun[] = [];
   const atomics: AtomicInline[] = [];
@@ -261,6 +259,18 @@ export function inlineContentOf(
       return;
     }
 
+    if (st.display === 'inline-flex') {
+      const box = flexChild?.(n);
+      if (box !== undefined) {
+        if (!ATOMIC_ALIGNS.includes(st.verticalAlign)) {
+          report.push({ el: n, kind: 'degraded', construct: 'vertical-align', detail: st.verticalAlign });
+        }
+        atomics.push({ kind: 'flex', el: n, style: st, beforeRun: runs.length, box });
+        barrier = true;
+        return;
+      }
+    }
+
     // Three properties this stack COMPUTES and never reads. They get no
     // backstop from the cascade's unknown-property report, which fires only
     // for a name outside the 43 longhands — so without these they are silent
@@ -301,8 +311,13 @@ export function inlineContentOf(
   // `/^ +/` does not match, so indentation survives a trim that prose needs.
   const first = runs[0];
   const last = runs[runs.length - 1];
-  if (first !== undefined) first.text = first.text.replace(/^ +/, '');
-  if (last !== undefined) last.text = last.text.replace(/ +$/, '');
-
-  return { runs: runs.filter((r) => r.text !== ''), atomics };
+  if (first !== undefined && atomics[0]?.beforeRun !== 0) first.text = first.text.replace(/^ +/, '');
+  if (last !== undefined && atomics.at(-1)?.beforeRun !== runs.length) last.text = last.text.replace(/ +$/, '');
+  const kept: TextRun[] = [];
+  let atomic = 0;
+  for (let i = 0; i <= runs.length; i++) {
+    while (atomics[atomic]?.beforeRun === i) atomics[atomic++].beforeRun = kept.length;
+    if (runs[i]?.text) kept.push(runs[i]);
+  }
+  return { runs: kept, atomics };
 }

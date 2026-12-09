@@ -92,6 +92,21 @@ try {
     if (exceptionDetails) throw new Error(JSON.stringify(exceptionDetails));
     fx.rects = result.value;
   }
+  for (const fx of fixture.inlineCases ?? []) {
+    const expression = `(() => {
+      document.open();
+      document.write('<!doctype html><style>html,body{margin:0}</style>' + ${JSON.stringify(fx.html)});
+      document.close();
+      return ${JSON.stringify(fx.items)}.map((id) => {
+        const { x, y, width, height } = document.getElementById(id).getBoundingClientRect();
+        return [x, y, width, height];
+      });
+    })()`;
+    const { result, exceptionDetails } = await call('Runtime.evaluate',
+      { expression, returnByValue: true }, sessionId);
+    if (exceptionDetails) throw new Error(JSON.stringify(exceptionDetails));
+    fx.rects = result.value;
+  }
   await writeFile(file, JSON.stringify(fixture, null, 2) + '\n');
 } finally {
   browser.kill();

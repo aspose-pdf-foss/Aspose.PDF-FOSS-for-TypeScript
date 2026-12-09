@@ -33,6 +33,7 @@ export type Auto<T> = T | 'auto';
 export type DecorationLine = 'underline' | 'overline' | 'line-through';
 type FlexPosition = 'start' | 'end' | 'flex-start' | 'flex-end' | 'center';
 type FlexAlignment = FlexPosition | 'normal' | 'stretch';
+export type BaselineAlignment = 'baseline' | 'last baseline';
 type FlexDistribution = FlexAlignment | 'space-between' | 'space-around' | 'space-evenly';
 
 export type BorderStyle = 'none' | 'hidden' | 'solid' | 'dotted' | 'dashed'
@@ -54,7 +55,7 @@ export interface ComputedStyle {
   whiteSpace: 'normal' | 'pre' | 'nowrap' | 'pre-wrap' | 'pre-line';
   verticalAlign: 'baseline' | 'sub' | 'super' | 'top' | 'middle' | 'bottom'
     | 'text-top' | 'text-bottom';
-  display: 'inline' | 'block' | 'inline-block' | 'list-item' | 'none' | 'flex' | 'grid'
+  display: 'inline' | 'block' | 'inline-block' | 'list-item' | 'none' | 'flex' | 'inline-flex' | 'grid'
     | 'table' | 'table-row-group' | 'table-header-group' | 'table-footer-group'
     | 'table-row' | 'table-cell' | 'table-caption';
   float: 'none' | 'left' | 'right';
@@ -72,8 +73,8 @@ export interface ComputedStyle {
   flexBasis: Auto<LengthPct> | 'content' | '0%';
   order: number;
   justifyContent: FlexDistribution | 'left' | 'right';
-  alignItems: FlexAlignment;
-  alignSelf: FlexAlignment | 'auto' | 'self-start' | 'self-end';
+  alignItems: FlexAlignment | BaselineAlignment;
+  alignSelf: FlexAlignment | BaselineAlignment | 'auto' | 'self-start' | 'self-end';
   alignContent: FlexDistribution;
   rowGap: LengthPct;
   columnGap: LengthPct;
@@ -278,6 +279,19 @@ const computeGap: PropDef['compute'] = (v, c) =>
 const FLEX_ALIGNMENTS = ['normal', 'stretch', 'start', 'end', 'flex-start', 'flex-end', 'center'] as const;
 const FLEX_DISTRIBUTIONS = [...FLEX_ALIGNMENTS, 'space-between', 'space-around', 'space-evenly'] as const;
 
+function flexAlignment(...extra: string[]): PropDef['compute'] {
+  const simple = kw(...FLEX_ALIGNMENTS, 'baseline', ...extra);
+  return (v, c) => {
+    const [position, baseline, invalid] = v.filter(token => (token as CssToken).kind !== 'whitespace');
+    if (position && baseline && !invalid && keywordOf([baseline]) === 'baseline') {
+      const side = keywordOf([position]);
+      if (side === 'first') return 'baseline';
+      if (side === 'last') return 'last baseline';
+    }
+    return simple(v, c);
+  };
+}
+
 // ---- the per-property computes that are not a plain factory ----------------
 
 const computeFontSize: PropDef['compute'] = (v, c) => {
@@ -408,7 +422,7 @@ export const PROPERTIES: ReadonlyMap<string, PropDef> = new Map<string, PropDef>
   ['vertical-align', def('verticalAlign', false, 'baseline',
     kw('baseline', 'sub', 'super', 'top', 'middle', 'bottom', 'text-top', 'text-bottom'))],
   ['display', def('display', false, 'inline',
-    kw('inline', 'block', 'inline-block', 'list-item', 'none', 'table', 'flex', 'grid',
+    kw('inline', 'block', 'inline-block', 'list-item', 'none', 'table', 'flex', 'inline-flex', 'grid',
       'table-row-group', 'table-header-group', 'table-footer-group',
       'table-row', 'table-cell', 'table-caption'))],
   ['float', def('float', false, 'none', kw('none', 'left', 'right'))],
@@ -429,8 +443,8 @@ export const PROPERTIES: ReadonlyMap<string, PropDef> = new Map<string, PropDef>
     return Number.isInteger(value) ? value : undefined;
   })],
   ['justify-content', def('justifyContent', false, 'normal', kw(...FLEX_DISTRIBUTIONS, 'left', 'right'))],
-  ['align-items', def('alignItems', false, 'normal', kw(...FLEX_ALIGNMENTS))],
-  ['align-self', def('alignSelf', false, 'auto', kw('auto', ...FLEX_ALIGNMENTS, 'self-start', 'self-end'))],
+  ['align-items', def('alignItems', false, 'normal', flexAlignment())],
+  ['align-self', def('alignSelf', false, 'auto', flexAlignment('auto', 'self-start', 'self-end'))],
   ['align-content', def('alignContent', false, 'normal', kw(...FLEX_DISTRIBUTIONS))],
   ['row-gap', def('rowGap', false, ZERO_LENGTH, computeGap)],
   ['column-gap', def('columnGap', false, ZERO_LENGTH, computeGap)],

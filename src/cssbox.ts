@@ -150,6 +150,7 @@ function isBlockLevel(
   if (st === undefined) return false;
   if (st.display === 'none' || st.position === 'absolute') return false;
   return BLOCK_DISPLAYS.has(st.display) || TABLE_DISPLAYS.has(st.display)
+    || (st.display === 'inline-flex' && st.float !== 'none')
     || (st.display === 'inline-block' && st.transform.length > 0) || controlBlocks.has(n);
 }
 
@@ -161,6 +162,9 @@ function attachPositioned(box: BoxNode, containing: BoxNode, detached: Map<HtmlE
   }
   if (box.kind !== 'table' && box.content.kind === 'blocks')
     for (const child of box.content.children) attachPositioned(child, containing, detached);
+  if (box.kind !== 'table' && box.content.kind === 'inline')
+    for (const atomic of box.content.atomics)
+      if (atomic.kind === 'flex') attachPositioned(atomic.box, containing, detached);
 }
 
 /** Does this node contribute anything to an inline context?
@@ -212,7 +216,10 @@ export function buildBoxes(
   };
   const inline = (nodes: HtmlNode[], style: ComputedStyle, parent?: HtmlElement) =>
     inlineContentOf(nodes, style, styles, resolveFamily, unsupported, report, resolveStyleFont, parent,
-      parent === undefined ? undefined : (child) => deferPositioned(child, parent));
+      parent === undefined ? undefined : (child) => deferPositioned(child, parent), child => {
+        const box = boxFor(child);
+        return box !== null && box.kind !== 'table' ? box : undefined;
+      });
 
   const layoutChildren = (el: HtmlElement, style: ComputedStyle): BoxNode[] => {
     const children: BoxNode[] = [];
@@ -248,7 +255,7 @@ export function buildBoxes(
    *  for a paragraph. A second content builder is how a cell comes to render
    *  bold where a paragraph renders code — mdflow.ts records the same rule. */
   const contentOf = (el: HtmlElement, style: ComputedStyle, layoutItem = false): BlockBox['content'] => {
-    if (style.display === 'flex' || style.display === 'grid')
+    if (style.display === 'flex' || style.display === 'inline-flex' || style.display === 'grid')
       return { kind: 'blocks', children: layoutChildren(el, style) };
     // Does any child force a block formatting context?
     const hasBlockChild = el.children.some((c) => isBlockLevel(c, styles, controlBlocks));

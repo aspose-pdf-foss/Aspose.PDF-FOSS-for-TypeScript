@@ -21,6 +21,12 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ### Added
 
+- **Inline flex and flex fragmentation in HTML-to-PDF.** Inline flex
+  containers participate in text lines. Flex rows can align their first or
+  last baselines and continue over pages when an entire row is too tall.
+  Blocks beside floats use the available width. Geometry and page breaks were
+  checked against Chrome print output. (f2jz.7)
+
 - **Positioned and transformed HTML boxes.** Printed text and link hit areas
   follow two-dimensional CSS transforms and relative or absolute placement.
   The opt-in `interactiveForms` option creates live text fields and checkboxes

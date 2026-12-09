@@ -24,15 +24,21 @@ export interface LineItem {
   ascent: number;
   height: number;
   align: 'baseline' | 'top' | 'bottom';
+  cssBox?: boolean;
 }
 
 export function lineBox(
   items: LineItem[], leading: number, blockFontSize: number,
 ): { ascent: number; height: number } {
   let ascent = 0;
+  let boxAscent = 0;
+  let boxDescent = 0;
   let banded = 0;          // tallest item that aligns to the band, not the baseline
   for (const it of items) {
-    if (it.align === 'baseline') ascent = Math.max(ascent, it.ascent);
+    if (it.align === 'baseline' && it.cssBox) {
+      boxAscent = Math.max(boxAscent, it.ascent);
+      boxDescent = Math.max(boxDescent, it.height - it.ascent);
+    } else if (it.align === 'baseline') ascent = Math.max(ascent, it.ascent);
     else banded = Math.max(banded, it.height);
   }
   // A line with no baseline-aligned item keeps ordinary leading rather than
@@ -40,6 +46,8 @@ export function lineBox(
   if (ascent === 0) ascent = blockFontSize;
   // `blockFontSize` is validated positive by every entry point, so the ratio
   // is finite; a caller who asked for `leading: 0` still gets 0.
-  const height = Math.max(leading, (ascent * leading) / blockFontSize, banded);
-  return { ascent, height };
+  const normal = Math.max(leading, (ascent * leading) / blockFontSize);
+  if (boxAscent === 0 && boxDescent === 0) return { ascent, height: Math.max(normal, banded) };
+  const aligned = Math.max(ascent, boxAscent);
+  return { ascent: aligned, height: Math.max(normal + aligned - ascent, aligned + boxDescent, banded) };
 }

@@ -19,6 +19,9 @@ export interface MeasureResult {
   notes?: readonly NoteRef[];
 }
 
+/** First and last text baselines down from an unfragmented element's top. */
+export type BaselineOffsets = readonly [first: number, last: number];
+
 /** Which side's floats an element must clear before it places. */
 export type FlowClear = ClearSide;
 
@@ -26,8 +29,16 @@ export type FlowClear = ClearSide;
 export interface MeasureContext {
   width: number;
   availHeight: number;
+  /** Height available at the start of a fresh column or rect, before any
+   *  preceding content or floats. */
+  fragmentHeight?: number;
+  /** Flow can let an indivisible child overflow a fresh region while keeping
+   *  its siblings in flow. A caller-owned rect continues to return remainders. */
+  fragmentOverflow?: boolean;
   /** The current channel is narrowed by an active float. */
   besideFloat?: boolean;
+  /** Points excluded at each edge of the current channel. */
+  floatInsets?: { left: number; right: number };
   /** The factor an enclosing paragraph indent was squeezed by (`insetScale`),
    *  which the text's first-line indent must scale by too — a hanging line
    *  reaches back by the left room actually GRANTED, not the room stated.
@@ -48,8 +59,14 @@ export interface PlaceContext {
   top: number;
   width: number;
   availHeight: number;
+  /** See {@link MeasureContext.fragmentHeight}. */
+  fragmentHeight?: number;
+  /** See {@link MeasureContext.fragmentOverflow}. */
+  fragmentOverflow?: boolean;
   /** See {@link MeasureContext.besideFloat}. */
   besideFloat?: boolean;
+  /** See {@link MeasureContext.floatInsets}. */
+  floatInsets?: MeasureContext['floatInsets'];
   /** The gap the engine inserts between two consecutive elements, over and above
    *  their own `spaceAfter`/`spaceBefore`. A decorating element that must paint
    *  across that gap (a quote bar) cannot otherwise know it. Optional: a caller
@@ -102,6 +119,7 @@ export interface FlowElement {
    *  KEPT at this budget — what `Flow.Render` reserves column-foot room for
    *  before it places. Absent means none. */
   measure?(ctx: MeasureContext): MeasureResult;
+  baselines?(width: number): BaselineOffsets | undefined;
   /** Every note reference this element — and anything it wraps — carries, in
    *  reading order, whatever the budget (v9j3.3). Containers forward their
    *  child's; only text elements originate one. Absent means none. */
@@ -123,6 +141,8 @@ export interface FlowElement {
   /** Side(s) whose floats this element clears before placing; treated as none
    *  when absent. Continuations never carry it. */
   readonly clear?: FlowClear;
+  /** Uses one channel width for the whole block, even past the float's end. */
+  readonly floatIndependent?: boolean;
   /** Float this element instead of placing it in flow. The engine paints
    *  `content` and narrows the channel; `place()` is then reached ONLY on the
    *  degrade path, when the float cannot fit an empty column. */

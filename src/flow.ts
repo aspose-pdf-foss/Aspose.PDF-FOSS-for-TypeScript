@@ -7,7 +7,7 @@ import type { Page } from './page.js';
 import type { StructElement } from './struct.js';
 import { FloatingBox } from './floatbox.js';
 import {
-  flowTextBlock, stampText, measureText, measureTextBlock, resolveAtomics,
+  flowTextBlock, stampText, measureText, measureTextBlock, resolveAtomics, textBlockBaselines,
   type TextBlockOptions, type StampOptions, type AuthoringFont, type BlockAtomic,
   type AtomicSpec,
 } from './stamp.js';
@@ -369,11 +369,11 @@ export interface HeadingNumbering {
 /** Default font size (points) for heading levels 1..6 when `fontSize` is unset. */
 const HEADING_SIZES = [24, 18, 14, 12, 10, 8];
 
-function paragraphOptions(o: FlowParagraphOptions): TextBlockOptions {
+function paragraphOptions(o: FlowParagraphOptions, preparedAtomics?: BlockAtomic[]): TextBlockOptions {
   return {
     font: o.font, fontSize: o.fontSize, color: o.color, align: o.align, leading: o.leading,
     underline: o.underline, strikethrough: o.strikethrough, background: o.background,
-    atomics: resolveAtomics(o.atomics),
+    atomics: preparedAtomics ?? resolveAtomics(o.atomics),
     // Only when stated, so a paragraph with no first-line indent hands the
     // block exactly the options it always did (m2fp.5).
     ...(o.indent?.firstLine ? { firstLineIndent: o.indent.firstLine } : {}),
@@ -436,6 +436,8 @@ class TextElement implements FlowElement {
 
   noteRefs(): NoteRef[] { return refsIn(this.text); }
 
+  baselines(width: number) { return textBlockBaselines(this.text, width, this.opts); }
+
   measure(ctx: MeasureContext): MeasureResult {
     if (ctx.availHeight <= 0) return { usedHeight: 0, fits: false };
     const { usedHeight, remainder } = measureFlowText(this.text, ctx.width, ctx.availHeight, withTabOrigin(this.scaled(ctx.indentScale), ctx.tabOrigin));
@@ -449,8 +451,10 @@ class TextElement implements FlowElement {
     // (no orphan). flowTextBlock only allocates an MCID when a line actually paints,
     // so an overflow probe that draws nothing here leaves the node childless until
     // it draws in the next column.
-    if (this.tag === undefined && ctx.structParent && !isEmptyFlowText(this.text)) {
-      this.tag = ctx.structParent.Append(this.structType);
+    if (this.tag === undefined && ctx.structParent
+      && (!isEmptyFlowText(this.text) || this.opts.atomics?.some(a => 'paint' in a))) {
+      // Text painted within an inline formatting box belongs to its /Span.
+      this.tag = ctx.structParent.Type === 'Span' ? ctx.structParent : ctx.structParent.Append(this.structType);
     }
     const base = withTabOrigin(this.scaled(ctx.indentScale), ctx.tabOrigin);
     const opts = this.tag ? { ...base, tag: this.tag } : base;
@@ -504,12 +508,17 @@ function reportCoverage(
  *  {@link Flow.AddParagraph}; use it to compose the `blocks` of a list item or
  *  the contents of a block quote. */
 export function paragraph(text: FlowText, o: FlowParagraphOptions = {}): FlowElement[] {
+  return buildParagraph(text, o);
+}
+
+function buildParagraph(text: FlowText, o: FlowParagraphOptions, preparedAtomics?: BlockAtomic[]): FlowElement[] {
   if (o.hyphenate !== undefined && o.hyphenate !== false) resolveHyphenation(o.hyphenate);
   checkTabs(o);
   const ind = normalizeIndent(o);
   reportCoverage(text, o.font ?? 'Helvetica', !!o.hyphenate, o.onUndrawable);
   const { spaceBefore, spaceAfter } = normalizeSpacing(o);
-  return indented([new TextElement(forFirstLine(lowerNotes(text, o.fontSize ?? 12), ind.firstLine), paragraphOptions({ ...o, atomics: rebaseForMarks(text, o.atomics) }), 'P', spaceBefore, spaceAfter,
+  const opts = paragraphOptions({ ...o, atomics: rebaseForMarks(text, o.atomics) }, preparedAtomics);
+  return indented([new TextElement(forFirstLine(lowerNotes(text, o.fontSize ?? 12), ind.firstLine), opts, 'P', spaceBefore, spaceAfter,
     undefined, false, undefined, normalizeClear(o.clear))], ind.left, ind.right);
 }
 
@@ -518,6 +527,10 @@ export function paragraph(text: FlowText, o: FlowParagraphOptions = {}): FlowEle
  *  overridable, and (when the flow is tagged) the `/H1`..`/H6` structure type.
  *  The builder behind {@link Flow.AddHeading}. */
 export function heading(level: number, text: FlowText, o: FlowHeadingOptions = {}): FlowElement[] {
+  return buildHeading(level, text, o);
+}
+
+function buildHeading(level: number, text: FlowText, o: FlowHeadingOptions, preparedAtomics?: BlockAtomic[]): FlowElement[] {
   if (!Number.isInteger(level) || level < 1 || level > 6)
     throw new TypeError('heading level must be an integer in 1..6');
   if (o.keepWithNext !== undefined && typeof o.keepWithNext !== 'boolean')
@@ -534,9 +547,17 @@ export function heading(level: number, text: FlowText, o: FlowHeadingOptions = {
   // AFTER withDefaults, so the reported face is the one the painter will use.
   reportCoverage(text, withDefaults.font ?? 'Helvetica-Bold', !!o.hyphenate, o.onUndrawable);
   const { spaceBefore, spaceAfter } = normalizeSpacing(o);
-  return indented([new TextElement(forFirstLine(lowerNotes(text, withDefaults.fontSize!), ind.firstLine), paragraphOptions({ ...withDefaults, atomics: rebaseForMarks(text, withDefaults.atomics) }), 'H' + String(level),
+  const opts = paragraphOptions({ ...withDefaults, atomics: rebaseForMarks(text, withDefaults.atomics) }, preparedAtomics);
+  return indented([new TextElement(forFirstLine(lowerNotes(text, withDefaults.fontSize!), ind.firstLine), opts, 'H' + String(level),
     spaceBefore, spaceAfter, undefined, true, o.keepWithNext, normalizeClear(o.clear),
     o.numbered === false ? undefined : level)], ind.left, ind.right);
+}
+
+/** @internal HTML's atomics have already been resolved to images or CSS boxes. */
+export function htmlText(
+  level: number, runs: TextRun[], options: FlowParagraphOptions, atomics?: BlockAtomic[],
+): FlowElement[] {
+  return level === 0 ? buildParagraph(runs, options, atomics) : buildHeading(level, runs, options, atomics);
 }
 
 // ---- heading numbering (v9j3.6) ----------------------------------------------
@@ -926,6 +947,11 @@ class ListItemElement implements FlowElement {
 
   noteRefs(): NoteRef[] { return refsIn(this.text); }
 
+  baselines(width: number) {
+    const indent = this.indentFor(width);
+    return textBlockBaselines(this.text, width - indent, withTabOrigin(this.bodyOpts(), indent));
+  }
+
   measure(ctx: MeasureContext): MeasureResult {
     if (ctx.availHeight <= 0) return { usedHeight: 0, fits: false };
     const indent = this.indentFor(ctx.width);
@@ -1026,6 +1052,8 @@ class ListBlockElement implements FlowElement {
 
   noteRefs(): NoteRef[] { return this.inner.noteRefs?.() ?? []; }
   headingSlot(): HeadingSlot | undefined { return this.inner.headingSlot?.(); }
+
+  baselines(width: number) { return this.inner.baselines?.(width - this.indentFor(width)); }
 
   measure(ctx: MeasureContext): MeasureResult {
     const indent = this.indentFor(ctx.width);
@@ -1221,7 +1249,9 @@ function resolveItemOptions(list: NormalizedListOptions, item: FlowListItem): No
   };
 }
 
-function buildListElements(items: FlowListNode[], options: FlowListOptions): FlowElement[] {
+function buildListElements(
+  items: FlowListNode[], options: FlowListOptions, preparedAtomics?: ReadonlyMap<FlowListItem, BlockAtomic[]>,
+): FlowElement[] {
   if (!Array.isArray(items)) throw new TypeError('items must be an array');
   const o = normalizeListOptions(options);
 
@@ -1285,7 +1315,7 @@ function buildListElements(items: FlowListNode[], options: FlowListOptions): Flo
     const indent = p.item.indent ?? cumulative[p.depth];
     if (p.item.text !== undefined)
       p.elements.push(new ListItemElement(lowerNotes(p.item.text, p.opts.fontSize), p.marker, indent, p.opts, 0, 0,
-        p.holder, p.state, resolveAtomics(rebaseForMarks(p.item.text, p.item.atomics))));
+        p.holder, p.state, preparedAtomics?.get(p.item) ?? resolveAtomics(rebaseForMarks(p.item.text, p.item.atomics))));
     for (const b of p.item.blocks ?? [])
       p.elements.push(new ListBlockElement(b, p.marker, indent, p.opts, p.holder, p.state,
         b.spaceBefore ?? 0, b.spaceAfter ?? 0));
@@ -1308,6 +1338,13 @@ function buildListElements(items: FlowListNode[], options: FlowListOptions): Flo
  *  {@link Flow.AddList}. */
 export function list(items: FlowListNode[], options: FlowListOptions = {}): FlowElement[] {
   return buildListElements(items, options);
+}
+
+/** @internal List items with inline boxes already prepared by the HTML mapper. */
+export function htmlList(
+  items: FlowListItem[], options: FlowListOptions, atomics: ReadonlyMap<FlowListItem, BlockAtomic[]>,
+): FlowElement[] {
+  return buildListElements(items, options, atomics);
 }
 
 /** Options for {@link Flow.AddImage}. All lengths are in points. */
@@ -1851,6 +1888,7 @@ export class Flow {
     let col = 0;
     let colTop = g.contentTop;
     let atColumnStart = true;
+    let retryingFloatBlock = false;
     let pendingSpaceAfter = 0; // spaceAfter of the last fully-placed element in this column
     // Floats active in the current column: left and right concurrently, stacked
     // vertically per side. `band` is the horizontal space to avoid; `bottom` the
@@ -1947,6 +1985,7 @@ export class Flow {
       if (col >= g.columns) { col = 0; pageIdx++; }
       colTop = g.contentTop;
       atColumnStart = true;
+      retryingFloatBlock = false;
       pendingSpaceAfter = 0;
       floats = [];
       // Carried floats lead the new column — ahead of any remainder a caller
@@ -2086,20 +2125,24 @@ export class Flow {
         }
       }
 
-      // Gap above this element, dropped entirely at a column top.
-      const gap = atColumnStart ? 0
+      // A retry starts at the physical float boundary. The first attempt has
+      // already applied the leading gap, which may be a negative margin.
+      const gap = atColumnStart || retryingFloatBlock ? 0
         : pendingSpaceAfter + g.paragraphSpacing + (item2.spaceBefore ?? 0);
+      retryingFloatBlock = false;
       const top = colTop - gap;
 
       // Region: narrowed by the floats in force at `top`, and capped at the y
       // where the channel next widens so the element re-flows there.
-      const { left: insetL, right: insetR } = insetsAt(floats, top);
+      const floatInsets = insetsAt(floats, top);
+      const { left: insetL, right: insetR } = floatInsets;
       const besideFloat = insetL > 0 || insetR > 0;
+      const reflowAtBoundary = besideFloat && !item2.floatIndependent;
       // Defined whenever besideFloat: a non-zero inset means a float is in force.
       const boundary = besideFloat ? nextBoundary(floats, top)! : 0;
       const elemX = columnX(g, col) + insetL;
       const elemWidth = g.columnWidth - insetL - insetR;
-      const availHeight = besideFloat ? Math.min(top - boundary, top - effBottom()) : top - effBottom();
+      const availHeight = reflowAtBoundary ? Math.min(top - boundary, top - effBottom()) : top - effBottom();
 
       // Footnotes (or carry) fill what is left of this column: content waits.
       if (notes !== undefined && top - effBottom() <= 0) { advanceColumn(); break operationUnit; }
@@ -2108,6 +2151,7 @@ export class Flow {
       // to where it reopens rather than placing into a negative-width region.
       if (elemWidth <= 0) {
         colTop = boundary;
+        retryingFloatBlock = item2.floatIndependent === true;
         floats = pruneFloats(floats, colTop);
         break operationUnit;
       }
@@ -2118,7 +2162,7 @@ export class Flow {
       const keep = item2.keepWithNextEligible
         && (item2.keepWithNext ?? this.keepHeadingsWithNext);
       if (keep && !atColumnStart && !besideFloat && item2.measure) {
-        const self = item2.measure({ width: elemWidth, availHeight });
+        const self = item2.measure({ width: elemWidth, availHeight, fragmentHeight: g.columnHeight });
         // `fits` alone now admits an element with nothing to draw; such a heading
         // has no ink to keep with anything, so it must not push the column.
         if (self.fits && self.usedHeight > 0) {
@@ -2135,12 +2179,12 @@ export class Flow {
             // heading is stranded above a line that then moves on.
             const nextTop = (top - self.usedHeight) - gapNext;
             const settledNext = notes === undefined || remaining <= 0 ? undefined
-              : settleBudget((b) => next.measure!({ width: g.columnWidth, availHeight: b }),
+              : settleBudget((b) => next.measure!({ width: g.columnWidth, availHeight: b, fragmentHeight: g.columnHeight }),
                 remaining, nextTop - g.contentBottom, footFor, false);
             const nextBudget = settledNext === undefined ? remaining
               : settledNext === 'advance' ? 0 : settledNext.budget;
             if (nextBudget <= 0
-              || next.measure({ width: g.columnWidth, availHeight: nextBudget }).usedHeight <= 0) {
+              || next.measure({ width: g.columnWidth, availHeight: nextBudget, fragmentHeight: g.columnHeight }).usedHeight <= 0) {
               advanceColumn();
               break operationUnit;
             }
@@ -2152,9 +2196,12 @@ export class Flow {
       // its budget until its kept content and their whole notes share the column.
       let budget = availHeight;
       let placedRefs: NoteRef[] = [];
+      const fragmentOverflow = atColumnStart && !besideFloat && !notes?.hasCarry;
       if (notes !== undefined && item2.measure !== undefined) {
         const settled = settleBudget(
-          (b) => item2.measure!({ width: elemWidth, availHeight: b }),
+          (b) => item2.measure!({
+            width: elemWidth, availHeight: b, fragmentHeight: g.columnHeight, fragmentOverflow, besideFloat, floatInsets,
+          }),
           availHeight, top - g.contentBottom, footFor,
           // The split fallback is for a column empty of content AND carry: one
           // only full of the previous note's carry is cured by advancing.
@@ -2167,7 +2214,8 @@ export class Flow {
       const page = ensurePage(pageIdx); // create a page only when content needs it
       const res = item2.place({
         doc: this.doc, page, x: elemX, top, width: elemWidth, availHeight: budget,
-        paragraphSpacing: g.paragraphSpacing, structParent, besideFloat,
+        fragmentHeight: g.columnHeight, fragmentOverflow,
+        paragraphSpacing: g.paragraphSpacing, structParent, besideFloat, floatInsets,
       });
 
       if (res.drew) {
@@ -2177,7 +2225,7 @@ export class Flow {
         atColumnStart = false;
         if (res.remainder) {
           queue.unshift(res.remainder);
-          if (besideFloat) {
+          if (reflowAtBoundary) {
             // Reflowed where the channel widens: continue there — possibly still
             // beside a taller float on the other side.
             colTop = boundary;
@@ -2193,8 +2241,9 @@ export class Flow {
       // Nothing painted.
       if (res.remainder === null) { queue.shift(); break operationUnit; } // empty element
       if (besideFloat) {
-        // Could not fit even one line in this channel: skip to where it widens.
+        // Nothing fits in this channel, so continue where it widens.
         colTop = boundary;
+        retryingFloatBlock = item2.floatIndependent === true;
         floats = pruneFloats(floats, colTop);
         break operationUnit;
       }

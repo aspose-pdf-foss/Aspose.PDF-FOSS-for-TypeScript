@@ -51,6 +51,8 @@ export function winAnsiDriver(font: StdFont): FontDriver {
 export interface AtomicBox {
   width: number;
   height: number;
+  /** CSS inline formatting boxes supply a baseline down from their own top. */
+  baseline?: number;
   /** `baseline` puts its bottom on the baseline; `top`/`bottom` align it to
    *  the line band. `middle` is deliberately absent — CSS defines it against
    *  half the x-height, which the AFM tables do not expose. */
@@ -354,7 +356,8 @@ export function layoutRuns(
   // ResolvedRun.layout objects for segmentBoxes and the painter, so writing
   // through would resize the image on every re-flow.
   const scaled: LayoutRun[] = runs.map((r) => {
-    if (!isAtomicRun(r) || r.atomic.width <= boxWidth || r.atomic.width <= 0) return r;
+    if (!isAtomicRun(r) || r.atomic.baseline !== undefined || r.atomic.width <= boxWidth || r.atomic.width <= 0)
+      return r;
     const k = boxWidth / r.atomic.width;
     return { atomic: { ...r.atomic, width: boxWidth, height: r.atomic.height * k } };
   });
@@ -521,9 +524,10 @@ export function layoutRuns(
         if (isAtomicRun(run)) {
           const a = run.atomic;
           items.push({
-            ascent: a.align === 'baseline' ? a.height : 0,
+            ascent: a.align === 'baseline' ? a.baseline ?? a.height : 0,
             height: a.height,
             align: a.align,
+            ...(a.baseline === undefined ? {} : { cssBox: true }),
           });
         } else {
           items.push({ ascent: run.fontSize, height: run.fontSize, align: 'baseline' });

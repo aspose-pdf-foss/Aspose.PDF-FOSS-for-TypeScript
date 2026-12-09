@@ -11,10 +11,10 @@ import { runOperation, type OperationContext, type OperationSteps } from './oper
 import type { Document } from './document.js';
 import type { Page } from './page.js';
 import type { StructElement } from './struct.js';
-import type { FlowElement } from './flowelement.js';
+import type { BaselineOffsets, FlowElement } from './flowelement.js';
 import { UnsupportedFeatureError } from './errors.js';
 import {
-  insetsAt, nextBoundary, pruneFloats, resolveFloatTop, type ActiveFloat,
+  clearTo, insetsAt, nextBoundary, pruneFloats, resolveFloatTop, type ActiveFloat,
 } from './floatstack.js';
 
 /** Options for {@link placeElements}. */
@@ -25,6 +25,12 @@ export interface PlaceElementsOptions {
   paragraphSpacing?: number;
   /** Grouping element the placed content tags under. Omit for untagged output. */
   structParent?: StructElement;
+  /** Fresh column height, when this rect is a slice of a larger region. @internal */
+  fragmentHeight?: number;
+  /** Inherit the enclosing Flow's fresh-column fallback. @internal */
+  fragmentOverflow?: boolean;
+  /** Whether an element at this slice's top may use the rect's shrink fallback. @internal */
+  canShrink?: (element: FlowElement, width: number) => boolean;
 }
 
 /** Result of {@link placeElements}. */
@@ -68,6 +74,7 @@ export function* placeElementsSteps(doc: Document, page: Page, elements: FlowEle
   const rectTop = y + h;
   let top = rectTop;
   let started = false;
+  let retryingFloatBlock = false;
   let pendingAfter = 0;
   // Floats in force. The same bookkeeping Render does, over ONE rect: no next
   // column to carry to, so a float that does not fit is simply not floated.
@@ -81,8 +88,16 @@ export function* placeElementsSteps(doc: Document, page: Page, elements: FlowEle
     operationUnit: {
     const el = elements[i];
     floats = pruneFloats(floats, top);
-    // The gap above this element, dropped entirely at the rect's top.
-    const gap = started ? pendingAfter + ps + (el.spaceBefore ?? 0) : 0;
+    if (el.floatIndependent && el.clear !== undefined) {
+      const target = clearTo(floats, el.clear);
+      if (target !== undefined) {
+        top = target;
+        floats = pruneFloats(floats, top);
+      }
+    }
+    // A block retry already starts at the physical float boundary.
+    const gap = started && !retryingFloatBlock ? pendingAfter + ps + (el.spaceBefore ?? 0) : 0;
+    retryingFloatBlock = false;
     const elTop = top - gap;
 
     // A float: paint it at the channel edge and record its band. It never
@@ -111,18 +126,22 @@ export function* placeElementsSteps(doc: Document, page: Page, elements: FlowEle
     // Region: narrowed by the floats in force, and capped at the y where the
     // channel next widens so the element re-flows there. Render's rule, over a
     // rect whose bottom is `y`.
-    const { left: insetL, right: insetR } = insetsAt(floats, top);
+    const channelTop = el.floatIndependent ? elTop : top;
+    const floatInsets = insetsAt(floats, channelTop);
+    const { left: insetL, right: insetR } = floatInsets;
     const besideFloat = insetL > 0 || insetR > 0;
-    const boundary = besideFloat ? nextBoundary(floats, top)! : 0;
+    const reflowAtBoundary = besideFloat && !el.floatIndependent;
+    const boundary = besideFloat ? nextBoundary(floats, channelTop)! : 0;
     const elemX = x + insetL;
     const elemWidth = w - insetL - insetR;
-    const availHeight = besideFloat ? elTop - boundary : elTop - y;
+    const availHeight = reflowAtBoundary ? elTop - boundary : elTop - y;
     // A left and a right band can swallow the rect between them: drop the pen
     // to where it reopens. Render skips to the next column here; a rect has
     // none, so the pen simply moves down.
     if (elemWidth <= 0) {
       if (boundary <= y) { stopped = stop(elements.slice(i)); break operationUnit; }
       top = boundary;
+      retryingFloatBlock = el.floatIndependent === true;
       i--;
       break operationUnit;
     }
@@ -134,7 +153,9 @@ export function* placeElementsSteps(doc: Document, page: Page, elements: FlowEle
 
     const res = el.place({
       doc, page, x: elemX, top: elTop, width: elemWidth, availHeight,
-      paragraphSpacing: ps, structParent: options.structParent, besideFloat,
+      fragmentHeight: options.fragmentHeight ?? h,
+      fragmentOverflow: options.fragmentOverflow && !started && !besideFloat,
+      paragraphSpacing: ps, structParent: options.structParent, besideFloat, floatInsets,
     });
 
     if (res.drew) {
@@ -143,7 +164,7 @@ export function* placeElementsSteps(doc: Document, page: Page, elements: FlowEle
       if (res.remainder) {
         // Beside a float, the remainder resumes at full width below the band
         // rather than ending the rect.
-        if (besideFloat && boundary > y) {
+        if (reflowAtBoundary && boundary > y) {
           elements = [...elements.slice(0, i), res.remainder, ...elements.slice(i + 1)];
           top = boundary;
           i--;
@@ -157,13 +178,18 @@ export function* placeElementsSteps(doc: Document, page: Page, elements: FlowEle
     // Nothing painted: a null remainder means the element was empty (discard);
     // anything else means it did not fit what is left, and the rect is done.
     if (res.remainder === null) break operationUnit;
-    if (besideFloat && boundary > y) { top = boundary; i--; break operationUnit; }
+    if (besideFloat && boundary > y) {
+      top = boundary;
+      retryingFloatBlock = el.floatIndependent === true;
+      i--;
+      break operationUnit;
+    }
     // Nothing has been placed into this rect yet, so this element cannot be
     // deferred to anywhere: it is the rect-level twin of Render's empty column
     // (zch2.16). Offer the shrink, accepting it only when the replacement
     // actually fits, which is what makes this terminate.
-    if (!started) {
-      const shrunk = el.shrinkToFit?.(elemWidth, availHeight);
+    if (!started && el.shrinkToFit !== undefined && options.canShrink?.(el, elemWidth) !== false) {
+      const shrunk = el.shrinkToFit(elemWidth, availHeight);
       if (shrunk !== undefined
         && shrunk.measure?.({ width: elemWidth, availHeight })?.fits === true) {
         el.onCompromise?.('scaled');
@@ -193,6 +219,7 @@ export function* placeElementsSteps(doc: Document, page: Page, elements: FlowEle
  *  leave a hole where an unencodable paragraph used to be. */
 export function measureElements(
   elements: FlowElement[], width: number, paragraphSpacing = 0,
+  onMeasure?: (element: FlowElement, top: number) => void,
 ): number {
   let total = 0;
   let started = false;
@@ -200,9 +227,23 @@ export function measureElements(
   for (const el of elements) {
     const m = el.measure?.({ width, availHeight: Infinity });
     if (m === undefined || m.usedHeight <= 0) continue;
-    total += (started ? pendingAfter + paragraphSpacing + (el.spaceBefore ?? 0) : 0) + m.usedHeight;
+    const gap = started ? pendingAfter + paragraphSpacing + (el.spaceBefore ?? 0) : 0;
+    onMeasure?.(el, total + gap);
+    total += gap + m.usedHeight;
     started = true;
     pendingAfter = el.spaceAfter ?? 0;
   }
   return total;
+}
+
+/** Baselines of the first and last participating elements, from the stack top. */
+export function measureElementBaselines(elements: FlowElement[], width: number): BaselineOffsets | undefined {
+  let first: number | undefined, last: number | undefined;
+  measureElements(elements, width, 0, (el, top) => {
+    const offsets = el.baselines?.(width);
+    if (offsets === undefined) return;
+    first ??= top + offsets[0];
+    last = top + offsets[1];
+  });
+  return first === undefined || last === undefined ? undefined : [first, last];
 }

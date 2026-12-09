@@ -50,7 +50,20 @@ const rgb = (c: ComputedStyle['color']): [number, number, number] => [c.rgb[0], 
 function flattenRuns(
   content: TableCellBox['content'], out: TextRun[], c: TableMapCtx,
 ): void {
-  if (content.kind === 'inline') { out.push(...content.runs); return; }
+  if (content.kind === 'inline') {
+    let start = 0;
+    for (const atomic of content.atomics) {
+      if (atomic.kind !== 'flex') continue;
+      out.push(...content.runs.slice(start, atomic.beforeRun));
+      c.skipped.push({ el: atomic.el, kind: 'degraded', construct: 'table-cell-blocks' });
+      const nested: TextRun[] = [];
+      collectBox(atomic.box, nested, c);
+      out.push(...nested);
+      start = atomic.beforeRun;
+    }
+    out.push(...content.runs.slice(start));
+    return;
+  }
   for (const child of content.children) {
     if (out.length > 0) out.push({ ...out[out.length - 1], text: '\n' });
     collectBox(child, out, c);

@@ -290,6 +290,88 @@
           20
         ]
       ]
+    },
+    {
+      "id": "first baseline from the bottom border edge",
+      "container": "width:140px;align-items:baseline",
+      "items": [
+        "width:30px;height:24px;margin-top:3px;margin-bottom:2px",
+        "width:25px;height:12px;margin-top:8px;margin-bottom:7px",
+        "width:22px;height:10px;align-self:start"
+      ],
+      "rects": [
+        [
+          0,
+          3,
+          30,
+          24
+        ],
+        [
+          30,
+          15,
+          25,
+          12
+        ],
+        [
+          55,
+          0,
+          22,
+          10
+        ]
+      ]
+    },
+    {
+      "id": "last baseline aligned toward the cross-end edge",
+      "container": "width:120px;height:70px;align-items:last baseline",
+      "items": [
+        "width:30px;height:20px;margin-bottom:3px",
+        "width:25px;height:10px;margin-bottom:8px"
+      ],
+      "rects": [
+        [
+          0,
+          42,
+          30,
+          20
+        ],
+        [
+          30,
+          52,
+          25,
+          10
+        ]
+      ]
+    }
+  ],
+  "inlineCases": [
+    {
+      "id": "inline flex shrink-wraps its children between inline neighbors",
+      "html": "<p style=\"margin:0;font-family:Courier New,monospace;font-size:12px;line-height:16px\">A<span style=\"display:inline-flex;gap:6px;vertical-align:top\"><span id=\"red\" style=\"background:red;width:30px;height:12px\"></span><span id=\"lime\" style=\"background:lime;width:45px;height:12px\"></span></span><span style=\"display:inline-flex;vertical-align:top\"><span id=\"blue\" style=\"background:blue;width:22px;height:12px\"></span></span>B</p>",
+      "items": [
+        "red",
+        "lime",
+        "blue"
+      ],
+      "rects": [
+        [
+          7.203125,
+          0,
+          30,
+          12
+        ],
+        [
+          43.203125,
+          0,
+          45,
+          12
+        ],
+        [
+          88.203125,
+          0,
+          22,
+          12
+        ]
+      ]
     }
   ]
 }
