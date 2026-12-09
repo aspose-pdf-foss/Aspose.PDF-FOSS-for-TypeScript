@@ -3553,7 +3553,12 @@ Source (`src/`):
   controls. The mapper resolves the transform against the untransformed
   border box. Page content uses nested drawing scopes. Links and widgets
   receive the composed matrix once, keeping the hit geometry and the
-  appearance in the same page coordinates.
+  appearance in the same page coordinates. A positioned continuation uses the
+  current fragment's geometry and retains the out-of-flow child's remainder.
+- **csspaintorder.ts** — assemble page content streams in CSS stacking order
+  while Flow continues to measure and place boxes in layout order. A stacking
+  context keeps its descendants in one parent layer. Each HTML placement
+  preserves preexisting page content beneath its own layers.
 - **widgettransform.ts** — retain an authored widget's original layout box
   and affine placement in its appearance form. The PDF appearance generator
   reuses that geometry when the field's value or style changes after reopening.

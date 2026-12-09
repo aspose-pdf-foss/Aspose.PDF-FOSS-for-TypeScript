@@ -77,7 +77,7 @@ import { serializeSvg } from './svgserialize.js';
 import { svgFigure } from './cssframe.js';
 import { floatElement } from './flowfloat.js';
 import { textExtents } from './textextents.js';
-import { MIN_CONTENT_WIDTH, type FlowClear, type FlowElement, type FlowPageArea } from './flowelement.js';
+import { MIN_CONTENT_WIDTH, type FlowClear, type FlowElement, type FlowPageArea, type PlaceContext } from './flowelement.js';
 import type { Page } from './page.js';
 import {
   htmlList, htmlText, image,
@@ -88,7 +88,7 @@ import {
   repeatedPageOverlay,
   type BoxFrame, type FloatBlockLayout, type FrameEdge, type PositionedBox,
 } from './cssframe.js';
-import { CssPaintOrder, paintCssLayer } from './csspaintorder.js';
+import { CssPaintOrder, paintCssLayer, paintCssStackingContext } from './csspaintorder.js';
 import { buildTable } from './csstable.js';
 import { table } from './flowtable.js';
 import { rethrowLimit } from './errors.js';
@@ -160,14 +160,26 @@ export interface CssFlowResult {
 }
 
 /** @internal Everything the per-box builders share. */
+interface SourcePoint {
+  page: Page;
+  x: number;
+  top: number;
+  pageArea?: FlowPageArea;
+}
+
+interface InlineEdges { start?: SourcePoint; end?: SourcePoint }
+
 interface Ctx {
   skipped: NotRendered[];
   unsupported: UnsupportedDeclaration[];
+  stackingOrder?: ReadonlyMap<HtmlElement, number>;
+  stacking?: CssPaintOrder;
   resolveImage?: (src: string, alt: string) => Uint8Array | undefined;
   imageData: WeakMap<HtmlElement, Uint8Array | undefined>;
   backgroundImages: WeakMap<HtmlElement, BuiltImage | undefined>;
   nextFieldName: ReturnType<typeof htmlFieldNames>;
-  staticPositions: WeakMap<BoxNode, { page: Page; x: number; top: number; pageArea?: FlowPageArea }>;
+  staticPositions: WeakMap<BoxNode, SourcePoint>;
+  inlineEdges: WeakMap<HtmlElement, InlineEdges>;
   makeFloat?: (
     elements: FlowElement[], width: number, spacing: number,
     onDegraded?: () => void,
@@ -245,15 +257,29 @@ const ALIGN_OF: Record<string, 'baseline' | 'top' | 'bottom'> = {
 
 /** Resolve inline images and independent formatting contexts. */
 function atomicsOf(
-  content: { runs: TextRun[]; atomics: AtomicInline[] }, width: number, c: Ctx,
+  content: { runs: TextRun[]; atomics: AtomicInline[] }, width: number, c: Ctx, height?: number,
 ): BlockAtomic[] {
   const out: BlockAtomic[] = [];
   for (const a of content.atomics) {
     if (a.kind === 'static-position') {
+      const [dx, dy] = inlineTranslation(a.offsets, width, height);
       out.push({
         beforeRun: a.beforeRun, width: 0, height: 0, align: 'top',
         mark(page, x, top, lineLeft, lineBottom) {
-          c.staticPositions.set(a.box, a.block ? { page, x: lineLeft, top: lineBottom } : { page, x, top });
+          c.staticPositions.set(a.box, { page, x: (a.block ? lineLeft : x) + pt(dx),
+            top: (a.block ? lineBottom : top) - pt(dy) });
+        },
+      });
+      continue;
+    }
+    if (a.kind === 'containing-edge') {
+      const [dx, dy] = inlineTranslation(a.offsets, width, height);
+      out.push({
+        beforeRun: a.beforeRun, width: 0, height: 0, align: 'top', atStart: a.edge === 'start',
+        mark(page, x, top, _lineLeft, bottom) {
+          let edges = c.inlineEdges.get(a.el);
+          if (edges === undefined) c.inlineEdges.set(a.el, edges = {});
+          edges[a.edge] = { page, x: x + pt(dx), top: (a.edge === 'start' ? top : bottom) - pt(dy) };
         },
       });
       continue;
@@ -287,7 +313,8 @@ function atomicsOf(
 function loneAtomic(
   content: { runs: TextRun[]; atomics: AtomicInline[] },
 ): AtomicInline | null {
-  if (content.atomics.length !== 1 || content.atomics[0].kind === 'static-position') return null;
+  if (content.atomics.length !== 1 || content.atomics[0].kind === 'static-position'
+    || content.atomics[0].kind === 'containing-edge') return null;
   return content.runs.every((r) => r.text.trim() === '') ? content.atomics[0] : null;
 }
 
@@ -455,6 +482,9 @@ function frameOf(r: ResolvedBox, c: Ctx): BoxFrame {
     borderLeft: edgeOf(s.borderLeftWidth, s.borderLeftStyle, s.borderLeftColor),
     minHeight: pt(r.minHeight),
     sliceBottomOnContinuation: s.display === 'grid' || (s.display === 'flex' && flexAxes(s).row),
+    stickyChildren: r.box.kind !== 'table' && r.box.content.kind === 'blocks'
+      && r.box.content.children.some(box => box.style.position === 'sticky'),
+    stackingBackground: s.position === 'sticky',
   };
 }
 
@@ -482,14 +512,19 @@ function scaleRuns(runs: TextRun[], width?: number, height?: number): TextRun[] 
     const offsets = r[inlineOffsets];
     const scaled = r.fontSize === undefined ? r : { ...r, fontSize: pt(r.fontSize) };
     if (offsets === undefined || width === undefined) return scaled;
-    let dx = 0, dy = 0;
-    for (const style of offsets) {
-      const [x, y] = relativeOffset(style, width, height);
-      dx += x;
-      dy += y;
-    }
+    const [dx, dy] = inlineTranslation(offsets, width, height);
     return { ...scaled, [runOffsetX]: pt(dx), rise: (scaled.rise ?? 0) - pt(dy) };
   });
+}
+
+function inlineTranslation(offsets: readonly ComputedStyle[] | undefined, width: number, height?: number): [number, number] {
+  let dx = 0, dy = 0;
+  for (const style of offsets ?? []) {
+    const [x, y] = relativeOffset(style, width, height);
+    dx += x;
+    dy += y;
+  }
+  return [dx, dy];
 }
 
 function clearOf(c: ComputedStyle['clear']): FlowClear | undefined {
@@ -588,13 +623,100 @@ function mapBoxElements(
   if (!grouped && box.el !== null && box.style.position === 'relative') {
     const [dx, dy] = relativeOffset(box.style, offsetWidth, containingHeight);
     els = offsetBoxes(els, pt(dx), -pt(dy));
-    els = paintOrderedBoxes(els, (ctx, paint) => paintCssLayer(ctx, 0, paint));
+    const order = c.stackingOrder?.get(box.el);
+    els = paintOrderedBoxes(els, (ctx, paint) => paintCssLayer(ctx, 0, paint, order));
+  }
+  if (box.el !== null && box.style.position === 'sticky') {
+    els = stickyBlock(els, r, offsetWidth, c, !grouped);
   }
   if (rootOverlay?.length) {
-    els.unshift(firstPageOverlay((width, height) =>
-      rootOverlay.map((child) => absoluteItem(child, width / PT_PER_PX, height / PT_PER_PX, 0, 0, c))));
+    let firstPage: Page | undefined;
+    els.unshift(firstPageOverlay((width, height, page, x, top) => {
+      firstPage ??= page;
+      const boxes: PositionedBox[] = [];
+      let pending = false;
+      for (const child of rootOverlay) {
+        const source = c.staticPositions.get(child);
+        const inline = containingInlineOf(child, c);
+        const target = inline?.page ?? (child.style.top === 'auto' && child.style.bottom === 'auto'
+          ? source?.page ?? firstPage : firstPage);
+        if (target !== page) {
+          if (target.Number > page.Number) pending = true;
+          continue;
+        }
+        if (inline !== undefined) boxes.push(absoluteAgainstInline(child, inline, source, x, top, c));
+        else boxes.push(absoluteItem(child, width / PT_PER_PX, height / PT_PER_PX, 0, 0, c,
+          source && [(source.x - x) / PT_PER_PX, (top - source.top) / PT_PER_PX]));
+      }
+      return { boxes, pending };
+    }));
   }
   return els;
+}
+
+/** Clamp ink in the sticky view rectangle while flow keeps the original box. */
+function stickyAxis(
+  position: number, size: number, extent: number, start: number | undefined, end: number | undefined,
+  containingStart: number, containingSize: number,
+): number {
+  const low = start ?? -Infinity;
+  const high = end === undefined ? Infinity : Math.max(low, extent - end - size);
+  const wanted = Math.max(low, Math.min(high, position));
+  const containingEnd = containingStart + containingSize - size;
+  return Math.max(Math.min(position, containingStart), Math.min(wanted, Math.max(position, containingEnd)));
+}
+
+function stickyDisplacement(
+  ctx: PlaceContext, style: ComputedStyle, left: number, top: number, width: number, height: number,
+): readonly [number, number] {
+  const area = ctx.pageArea;
+  if (area === undefined || area.height <= 0) return [0, 0];
+  const pageOffset = area.index * area.height;
+  const containing = ctx.containingBlock ?? { x: ctx.x, top: area.top, width: ctx.width, height: Infinity };
+  const x = left - area.x;
+  const y = area.top - top + pageOffset;
+  const atInset = (value: ComputedStyle['top'], extent: number): number | undefined => {
+    const offset = insetOffset(value, extent / PT_PER_PX);
+    return offset === undefined ? undefined : pt(offset);
+  };
+  return [
+    stickyAxis(x, width, area.width, atInset(style.left, area.width), atInset(style.right, area.width),
+      containing.x - area.x, containing.width) - x,
+    stickyAxis(y, height, area.height, atInset(style.top, area.height), atInset(style.bottom, area.height),
+      area.top - containing.top + pageOffset, containing.height) - y,
+  ];
+}
+
+function stickyBlock(elements: FlowElement[], r: ResolvedBox, containingWidth: number, c: Ctx, ungrouped: boolean): FlowElement[] {
+  const { top, right, bottom, left } = r.box.style;
+  const order = r.box.el === null ? undefined : c.stackingOrder?.get(r.box.el);
+  const paintContext = <T>(ctx: PlaceContext, paint: () => T) =>
+    paintCssLayer(ctx, 0, () => paintCssStackingContext(ctx, paint), order);
+  if (top === 'auto' && right === 'auto' && bottom === 'auto' && left === 'auto')
+    return ungrouped ? paintOrderedBoxes(elements, (ctx, paint) => paintContext(ctx, paint)) : elements;
+  const width = pt(r.contentWidth + r.insetLeft + r.insetRight);
+  const height = measureElements(elements, pt(containingWidth));
+  const margin = pt(r.marginLeft);
+  let displacement: readonly [number, number] | undefined;
+
+  return paintOrderedBoxes(elements, (ctx, paint) => {
+    const area = ctx.pageArea;
+    if (area === undefined || area.height <= 0) return paint();
+    const [dx, dy] = displacement ?? stickyDisplacement(ctx, r.box.style, ctx.x + margin, ctx.top, width, height);
+    // A bottom constraint can move ink back to a page already laid out.
+    // A large top inset must never allocate blank pages to reach that offset.
+    const target = area.index + Math.floor((area.top - ctx.top + dy) / area.height);
+    const visualIndex = area.pageAt === undefined ? area.index : Math.max(0, Math.min(area.index, target));
+    const visual = { ...ctx, x: ctx.x + dx, top: ctx.top - dy + (visualIndex - area.index) * area.height };
+    if (visualIndex !== area.index && area.pageAt !== undefined) {
+      visual.page = area.pageAt(visualIndex);
+      visual.pageArea = { ...area, index: visualIndex };
+    }
+    const draw = () => ungrouped ? paintContext(visual, () => paint(visual)) : paint(visual);
+    const result = visual.page !== ctx.page && c.stacking !== undefined ? c.stacking.paint(visual, draw) : draw();
+    if (result.drew) displacement = [dx, dy];
+    return result;
+  }, false);
 }
 
 /** Use the containing block for percentages and the float channel for the
@@ -779,8 +901,9 @@ function mapBoxInner(
     }
     // Not a lone image: each atomic that resolves rides the paragraph as an
     // inline box (zch2.11), and only the ones we cannot resolve are reported.
-    const atomics = atomicsOf(box.content, r.contentWidth, c);
-    const runs = scaleRuns(box.content.runs, r.contentWidth, allocatedHeight ?? layoutLength(style.height));
+    const height = allocatedHeight ?? layoutLength(style.height);
+    const atomics = atomicsOf(box.content, r.contentWidth, c, height);
+    const runs = scaleRuns(box.content.runs, r.contentWidth, height);
     // (v9j3.4) Through frameBoxes, which keeps an empty box that still paints.
     if (runs.length === 0 && atomics.length === 0) return wrap([]);
     return wrap(textElement(runs, box.el, style, atomics, c));
@@ -1046,8 +1169,13 @@ function positionLayoutItems(
   rects: LayoutRect[], width: number, height: number, c: Ctx, rows?: { top: number; height: number }[],
   fragmentRows: boolean | 'grid' = false,
 ): FlowElement[] {
-  return positionedBoxes(rects.map((rect) => positionedItem(rect, rect.containingWidth ?? width, rect.row?.height ?? height, c, true)),
-    pt(width), pt(height), rows?.map((row) => ({ top: pt(row.top), height: pt(row.height) })), { fragmentRows });
+  const items = rects.map((rect) => positionedItem(rect, rect.containingWidth ?? width, rect.row?.height ?? height, c, true));
+  // Flex and grid items already arrive in order-modified document order.
+  const orderedLayers = items.flatMap(({ stacking }) => stacking?.order === undefined ? [] : [stacking]);
+  const positions = orderedLayers.map(layer => layer.order!).sort((a, b) => a - b);
+  for (const [index, layer] of orderedLayers.entries()) layer.order = positions[index];
+  return positionedBoxes(items, pt(width), pt(height),
+    rows?.map((row) => ({ top: pt(row.top), height: pt(row.height) })), { fragmentRows });
 }
 
 function insetOffset(value: ComputedStyle['left'], basis?: number): number | undefined {
@@ -1105,19 +1233,67 @@ function positionedItem(rect: LayoutRect, cw: number, ch: number | undefined, c:
   const paddingHeight = Math.max(0, rect.height - borderTop - borderBottom);
   const zIndex = style.position !== 'static' || layoutItem ? style.zIndex : 'auto';
   const context = zIndex !== 'auto' || style.transform.length > 0 || style.position === 'fixed' || style.position === 'sticky';
+  let sticky: Matrix | undefined;
+  const pendingPositioned: NonNullable<PositionedBox['pendingPositioned']> = [];
+  const positioned: PositionedBox[] = [];
+  for (const child of box.positioned ?? []) {
+    if (!child.hasStaticPosition && child.inlineContaining === undefined) {
+      positioned.push(absoluteItem(child, paddingWidth, paddingHeight, borderLeft, borderTop, c));
+      continue;
+    }
+    pendingPositioned.push((page, x, top, done) => {
+      const source = c.staticPositions.get(child);
+      const inline = containingInlineOf(child, c);
+      if (inline !== undefined)
+        return inline.page === page ? absoluteAgainstInline(child, inline, source, x, top, c) : undefined;
+      if (source !== undefined && source.page !== page) return undefined;
+      if (source === undefined && content.height > 0 && !done) return undefined;
+      const staticPosition: [number, number] = source === undefined
+        ? [frame.insetLeft / PT_PER_PX - borderLeft, frame.insetTop / PT_PER_PX - borderTop]
+        : [(source.x - x) / PT_PER_PX - borderLeft, (top - source.top) / PT_PER_PX - borderTop];
+      return absoluteItem(child, paddingWidth, paddingHeight, borderLeft, borderTop, c, staticPosition);
+    });
+  }
   return {
     x: pt(rect.x), y: pt(rect.y), width: pt(rect.width), height: pt(rect.height),
     row: rect.row && { top: pt(rect.row.top), height: pt(rect.row.height), column: rect.row.column },
     baselineGroup: rect.baselineGroup,
     frame, elements: content.elements, contentWidth: content.width, contentHeight: pt(content.height),
     transform: transformFor(box, rect.width, rect.height, cw, ch),
-    stacking: context || style.position !== 'static' ? { rank: zIndex === 'auto' ? 0 : zIndex, context } : undefined,
-    positioned: box.positioned?.map((child) =>
-      absoluteItem(child, paddingWidth, paddingHeight, borderLeft, borderTop, c)),
+    sticky: layoutItem && style.position === 'sticky' ? (ctx, x, top) => {
+      if (sticky !== undefined) return sticky;
+      const [dx, dy] = stickyDisplacement(ctx, style, x, top, pt(rect.width), pt(rect.height));
+      return sticky = translate(dx, -dy);
+    } : undefined,
+    stacking: context || style.position !== 'static' ? {
+      rank: zIndex === 'auto' ? 0 : zIndex, context,
+      order: box.el === null ? undefined : c.stackingOrder?.get(box.el),
+    } : undefined,
+    positioned: positioned.length > 0 ? positioned : undefined,
+    pendingPositioned: pendingPositioned.length > 0 ? pendingPositioned : undefined,
   };
 }
 
-function absoluteItem(box: BoxNode, cw: number, ch: number, x: number, y: number, c: Ctx): PositionedBox {
+function containingInlineOf(box: BoxNode, c: Ctx): (SourcePoint & { width: number; height: number }) | undefined {
+  const edges = box.inlineContaining === undefined ? undefined : c.inlineEdges.get(box.inlineContaining);
+  const start = edges?.start, end = edges?.end;
+  if (start === undefined || end?.page !== start.page) return undefined;
+  return { ...start, width: Math.max(0, end.x - start.x), height: Math.max(0, start.top - end.top) };
+}
+
+function absoluteAgainstInline(
+  box: BoxNode, inline: SourcePoint & { width: number; height: number }, source: SourcePoint | undefined,
+  parentX: number, parentTop: number, c: Ctx,
+): PositionedBox {
+  return absoluteItem(box, inline.width / PT_PER_PX, inline.height / PT_PER_PX,
+    (inline.x - parentX) / PT_PER_PX, (parentTop - inline.top) / PT_PER_PX, c,
+    source && [(source.x - inline.x) / PT_PER_PX, (inline.top - source.top) / PT_PER_PX]);
+}
+
+function absoluteItem(
+  box: BoxNode, cw: number, ch: number, x: number, y: number, c: Ctx,
+  staticPosition: readonly [number, number] = [0, 0],
+): PositionedBox {
   const s = box.style;
   const insets = resolveInsets(s, cw);
   const horizontal = insets.insetLeft + insets.insetRight;
@@ -1126,7 +1302,7 @@ function absoluteItem(box: BoxNode, cw: number, ch: number, x: number, y: number
   const top = insetOffset(s.top, ch), bottom = insetOffset(s.bottom, ch);
   const ml = marginPx(s.marginLeft, cw) ?? 0, mr = marginPx(s.marginRight, cw) ?? 0;
   const mt = marginPx(s.marginTop, cw) ?? 0, mb = marginPx(s.marginBottom, cw) ?? 0;
-  const available = cw - (left ?? 0) - (right ?? 0) - horizontal - ml - mr;
+  const available = cw - (left ?? (right === undefined ? staticPosition[0] : 0)) - (right ?? 0) - horizontal - ml - mr;
   let width = layoutLength(s.width, cw);
   if (width === undefined) {
     if (left !== undefined && right !== undefined) width = available;
@@ -1145,8 +1321,8 @@ function absoluteItem(box: BoxNode, cw: number, ch: number, x: number, y: number
   const w = width + horizontal, h = height + vertical;
   return positionedItem({
     value,
-    x: x + (left ?? (right === undefined ? 0 : cw - right - w - ml - mr)) + ml,
-    y: y + (top ?? (bottom === undefined ? 0 : ch - bottom - h - mt - mb)) + mt,
+    x: x + (left ?? (right === undefined ? staticPosition[0] : cw - right - w - ml - mr)) + ml,
+    y: y + (top ?? (bottom === undefined ? staticPosition[1] : ch - bottom - h - mt - mb)) + mt,
     width: w, height: h,
   }, cw, ch, c);
 }
@@ -1495,8 +1671,8 @@ function mapList(
     // only; the guard narrows the type rather than claiming anything.
     if (box.kind === 'table') { item.text = ''; return item; }
     if (box.content.kind === 'inline') {
-      if (box.content.atomics.some(a => a.kind === 'box')) {
-        atomics.set(item, atomicsOf(box.content, r.contentWidth, c));
+      if (box.content.atomics.some(a => a.kind === 'box' || a.kind === 'static-position' || a.kind === 'containing-edge')) {
+        atomics.set(item, atomicsOf(box.content, r.contentWidth, c, layoutLength(box.style.height)));
         item.text = scaleRuns(box.content.runs, r.contentWidth, layoutLength(box.style.height));
         return item;
       }
@@ -1514,7 +1690,7 @@ function mapList(
     // `blocks` ALONE — setting `text: ''` beside it emits an extra empty text
     // element which then owns the marker, so an item opening with a nested
     // list would draw its marker on a blank line.
-    const blocks = mapSiblings(box.content.children, r.contentWidth, c);
+    const blocks = mapSiblings(box.content.children, r.contentWidth, c, undefined, box.content.staticChildren);
     if (blocks.length === 0) item.text = '';
     else item.blocks = blocks;
     return item;
@@ -1557,12 +1733,16 @@ function measureBox(box: BoxNode): { min: number; max: number } {
 
 /** Map a sibling list, resolved against their shared containing width (in px)
  *  and with the collapsed gaps spent as spaceBefore. */
-function mapSiblings(boxes: BoxNode[], widthPx: number, c: Ctx, containingHeight?: number): FlowElement[] {
-  return runOperation('mapSiblings', undefined, (context) => mapSiblingsSteps(boxes, widthPx, c, context, containingHeight));
+function mapSiblings(
+  boxes: BoxNode[], widthPx: number, c: Ctx, containingHeight?: number, staticChildren?: Map<number, BoxNode[]>,
+): FlowElement[] {
+  return runOperation('mapSiblings', undefined, (context) =>
+    mapSiblingsSteps(boxes, widthPx, c, context, containingHeight, staticChildren));
 }
 
 function* mapSiblingsSteps(
   boxes: BoxNode[], widthPx: number, c: Ctx, context: OperationContext, containingHeight?: number,
+  staticChildren?: Map<number, BoxNode[]>,
 ): OperationSteps<FlowElement[]> {
   if (boxes.length === 0) return [];
   const resolved = resolveBoxes(boxes, widthPx, (box) => {
@@ -1579,13 +1759,29 @@ function* mapSiblingsSteps(
   let i = 0;
   let ordinal: number | undefined;
   let completedlower = 0;
+  const observe = (elements: FlowElement[], boxes: BoxNode[], after: boolean, offset: number): void => {
+    const i = after ? elements.length - 1 : 0;
+    if (elements[i] === undefined) return;
+    [elements[i]] = paintOrderedBoxes([elements[i]], (where, paint) => {
+      const result = paint();
+      if (result.remainder === null || (!after && result.drew)) {
+        const top = where.top - (after ? result.usedHeight : 0) - offset;
+        for (const box of boxes) {
+          if (after || !c.staticPositions.has(box))
+            c.staticPositions.set(box, { page: where.page, x: where.x, top, pageArea: where.pageArea });
+        }
+      }
+      return result;
+    });
+  };
   while (i < resolved.length) {
     operationUnit: {
+    const boxIndex = i;
     carry += gaps[i];
     let els: FlowElement[];
     if (resolved[i].box.kind === 'list-item') {
       ordinal ??= listStart(resolved[i].box);
-      if (ordinaryListItem(resolved[i].box)) {
+      if (ordinaryListItem(resolved[i].box) && staticChildren === undefined) {
         const end = listRunEnd(resolved, i);
         els = mapList(resolved.slice(i, end), gaps.slice(i, end), pt(carry), c, ordinal);
         ordinal += end - i;
@@ -1599,6 +1795,10 @@ function* mapSiblingsSteps(
       i += 1;
     }
     if (els.length === 0) break operationUnit;
+    const leading = staticChildren?.get(boxIndex);
+    if (leading !== undefined && out.length === 0) observe(els, leading, false, 0);
+    const following = staticChildren?.get(i);
+    if (following !== undefined) observe(els, following, true, pt(outerMargins(resolved[i - 1]).bottom));
     out.push(...els);
     carry = 0;
 
@@ -1631,28 +1831,39 @@ export function* lowerHtmlSteps(root: HtmlDocument, options: CssFlowOptions, con
   // rather than in each, because a bound per walk is four chances to disagree.
   const limits = options.limits ?? LoadLimits.defaults;
   limits.enforce('maxNestingDepth', elementDepth(root), 'HTML element');
-  const { boxes, fixed, unsupported, report, hasStacking } = buildBoxes(root, options.resolveFamily, limits,
+  const { boxes, fixed, unsupported, report, stackingOrder } = buildBoxes(root, options.resolveFamily, limits,
     options.stylesheetFonts, options.interactiveForms);
   // The SAME array, so the flow phase appends to what the box phase produced
   // — one list rather than a merge step that could reorder or lose a record.
   // It is `report` in the two pure leaves and `skipped` here, because that is
   // the public field's name; this line is where the two meet.
   const containingWidthPx = options.width / PT_PER_PX;
+  const stacking = stackingOrder === undefined ? undefined : new CssPaintOrder();
   const c: Ctx = {
-    skipped: report, unsupported, resolveImage: options.resolveImage,
+    skipped: report, unsupported, stackingOrder, stacking, resolveImage: options.resolveImage,
     imageData: new WeakMap(),
     backgroundImages: new WeakMap(),
+    staticPositions: new WeakMap(),
+    inlineEdges: new WeakMap(),
     nextFieldName: htmlFieldNames(),
     makeFloat: options.makeFloat, renderSvg: options.renderSvg,
     onNotRendered: options.onNotRendered, containingWidthPx,
   };
   const elements = yield* mapSiblingsSteps(boxes, containingWidthPx, c, context);
   for (const box of fixed) {
-    elements.push(repeatedPageOverlay(ctx =>
-      absoluteItem(box, ctx.width / PT_PER_PX, ctx.availHeight / PT_PER_PX, 0, 0, c)));
+    elements.push(repeatedPageOverlay(ctx => {
+      const source = c.staticPositions.get(box);
+      const autoBlock = box.style.top === 'auto' && box.style.bottom === 'auto';
+      if (autoBlock && source !== undefined && source.page.Number > ctx.page.Number) return undefined;
+      const sourceArea = source?.pageArea ?? ctx.pageArea;
+      const staticPosition: [number, number] | undefined = source === undefined ? undefined : [
+        (source.x - (sourceArea?.x ?? ctx.x)) / PT_PER_PX,
+        ((sourceArea?.top ?? ctx.top) - source.top) / PT_PER_PX,
+      ];
+      return absoluteItem(box, ctx.width / PT_PER_PX, ctx.availHeight / PT_PER_PX, 0, 0, c, staticPosition);
+    }));
   }
-  if (hasStacking) {
-    const stacking = new CssPaintOrder();
+  if (stacking !== undefined) {
     return { elements: paintOrderedBoxes(elements, (ctx, paint) => stacking.paint(ctx, paint)), skipped: c.skipped, unsupported };
   }
   return { elements, skipped: c.skipped, unsupported };

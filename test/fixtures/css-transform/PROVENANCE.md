@@ -10,3 +10,11 @@ The PDF test applies the measured Chrome matrix to glyph baselines and link
 corners from an untransformed PDF made with the same fonts. It checks the
 widget against Chrome's rectangle after a PDF save and reopen and inspects
 the transformed appearance stream.
+
+`fragment-goldens.json` records text, baselines, and links from Chrome 152
+`Page.printToPDF` at 320 × 200 CSS pixels. The fragmentation tests compare
+page placement and link geometry with tolerances for font metrics. They also
+verify the continued widget's rectangle after saving and reopening.
+
+The stacking test records the fill order from Chrome 152 printed pages with
+200 × 120 CSS-pixel paper, backgrounds enabled, and zero margins.

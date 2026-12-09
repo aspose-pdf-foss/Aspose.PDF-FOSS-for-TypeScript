@@ -51,10 +51,23 @@ const cases = [
     colors: ['lime', 'red'],
   },
   {
-    name: 'keeps source order when a later absolute box ties a relative box',
-    html: '<div style="position:relative;width:90px;height:60px;background:red"></div>'
-      + '<div style="position:absolute;left:20px;top:15px;width:90px;height:60px;background:lime"></div>',
-    colors: ['red', 'lime'],
+    name: 'keeps source order when an earlier absolute box ties a relative box',
+    html: '<div style="position:absolute;left:20px;top:15px;width:90px;height:60px;background:lime"></div>'
+      + '<div style="position:relative;width:90px;height:60px;background:red"></div>',
+    colors: ['lime', 'red'],
+  },
+  {
+    name: 'keeps a positioned float in front of a lower absolute layer',
+    html: '<div style="position:relative;z-index:5;float:left;width:90px;height:60px;background:red"></div>'
+      + '<div style="position:absolute;z-index:3;left:20px;top:15px;width:90px;height:60px;background:lime"></div>',
+    colors: ['lime', 'red'],
+  },
+  {
+    name: 'contains a high descendant layer inside an automatic sticky context',
+    html: '<div style="position:sticky;width:120px;height:60px;background:red">'
+      + '<div style="position:relative;z-index:99;width:90px;height:40px;background:lime"></div></div>'
+      + '<div style="position:relative;z-index:2;margin-top:-50px;width:90px;height:60px;background:blue"></div>',
+    colors: ['red', 'lime', 'blue'],
   },
 ];
 

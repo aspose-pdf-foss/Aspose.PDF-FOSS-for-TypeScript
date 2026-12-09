@@ -425,7 +425,10 @@ export type BlockAtomic = {
   align: 'baseline' | 'top' | 'bottom';
 } & (
   | { built: BuiltImage }
-  | { mark: (page: Page, x: number, top: number, lineLeft: number, lineBottom: number) => void }
+  | {
+    atStart?: boolean;
+    mark: (page: Page, x: number, top: number, lineLeft: number, lineBottom: number) => void;
+  }
   | {
     baseline: number;
     paint(doc: Document, page: Page, rect: [number, number, number, number], parent?: StructElement): void;
@@ -779,8 +782,8 @@ function placeInlineMarks(
       const box = boxes[boxIndex++];
       if (atomicOf.has(segment.run)) continue;
       const index = sourceAt[segment.run];
-      right[index] ??= { x: box.x, top: bandTop, bottom };
-      left[index] = { x: box.x + box.width, top: bandTop, bottom };
+      right[index] ??= { x: box.flowX, top: bandTop, bottom };
+      left[index] = { x: box.flowX + box.width, top: bandTop, bottom };
     }
     bandTop = bottom;
   }
@@ -795,10 +798,11 @@ function placeInlineMarks(
     }
     const preceding = left[index - 1];
     const following = right[index];
-    const edge = content[index - 1]?.text.endsWith('\n') && preceding !== undefined
-      ? following ?? { x, top: preceding.bottom, bottom: preceding.bottom }
-      : preceding ?? following ?? { x, top, bottom: top };
-    marker.mark(page, edge.x, edge.top, x, edge.bottom);
+    const afterBreak = content[index - 1]?.text.endsWith('\n') && preceding !== undefined;
+    const edge = marker.atStart || afterBreak
+      ? following ?? (preceding && { x, top: preceding.bottom, bottom: preceding.bottom })
+      : preceding ?? following;
+    marker.mark(page, edge?.x ?? x, edge?.top ?? top, x, preceding && !afterBreak ? edge?.bottom ?? top : edge?.top ?? top);
   }
   rest.atomics.sort((a, b) => a.beforeRun - b.beforeRun);
 }
@@ -941,6 +945,7 @@ function buildShapedBlockBody(
 
 /** One laid segment's box, in the frame `buildRunBlockBody` draws in. */
 interface SegmentBox {
+  flowX: number;
   run: number; x: number; baseline: number; width: number;
   /** Points of trailing space included in `width`.
    *
@@ -999,7 +1004,7 @@ function segmentBoxes(
       // no trailing space to trim.
       const trailing = tail === '' || isAtomicRun(r.layout) ? 0
         : r.layout.driver.measure(tail, r.layout.fontSize) + tw * tail.length;
-      out.push({ run: seg.run, x: dx + (r.offsetX ?? 0), baseline, width, trailing,
+      out.push({ run: seg.run, flowX: dx, x: dx + (r.offsetX ?? 0), baseline, width, trailing,
         rise: isAtomicRun(r.layout) ? 0 : r.rise, ...(seg.tab !== undefined ? { tab: true as const } : {}) });
       dx += width;
     });

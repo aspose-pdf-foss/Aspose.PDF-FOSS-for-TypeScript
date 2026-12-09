@@ -126,7 +126,11 @@ export interface TableBox {
   caption: BoxNode | null;
 }
 
-export type BoxNode = (BlockBox | TableBox) & { positioned?: BoxNode[]; hasStaticPosition?: boolean };
+export type BoxNode = (BlockBox | TableBox) & {
+  positioned?: BoxNode[];
+  hasStaticPosition?: boolean;
+  inlineContaining?: HtmlElement;
+};
 
 const TABLE_DISPLAYS = new Set<ComputedStyle['display']>([
   'table', 'table-row-group', 'table-header-group', 'table-footer-group',
@@ -136,8 +140,7 @@ const TABLE_DISPLAYS = new Set<ComputedStyle['display']>([
 const BLOCK_DISPLAYS = new Set<ComputedStyle['display']>(['block', 'list-item', 'flex', 'grid']);
 
 export function isOutOfFlow(style: ComputedStyle): boolean {
-  const position: string = style.position;
-  return position === 'absolute' || position === 'fixed';
+  return style.position === 'absolute' || style.position === 'fixed';
 }
 
 function isBlockDisplay(style: ComputedStyle): boolean {
@@ -198,7 +201,8 @@ export function buildBoxes(
   root: HtmlDocument, resolveFamily: FamilyResolver, limits?: LoadLimits,
   stylesheetFonts?: (faces: readonly CssFontFace[]) => StyleFontResolver,
   interactiveForms = false,
-): { boxes: BoxNode[]; fixed: BoxNode[]; unsupported: UnsupportedDeclaration[]; report: NotRendered[]; hasStacking: boolean } {
+): { boxes: BoxNode[]; fixed: BoxNode[]; unsupported: UnsupportedDeclaration[]; report: NotRendered[];
+  stackingOrder?: ReadonlyMap<HtmlElement, number> } {
   const { styles, unsupported, fontFaces } = computeStyles(root, limits);
   const report: NotRendered[] = [];
   const resolveStyleFont = fontFaces.length ? stylesheetFonts?.(fontFaces) : undefined;
@@ -539,5 +543,6 @@ export function buildBoxes(
     if (box !== undefined) fixedBoxes.push(box);
     if (style.zIndex !== 'auto' || style.position !== 'static' || style.transform.length > 0) hasStacking = true;
   }
-  return { boxes, fixed: fixedBoxes, unsupported, report, hasStacking };
+  const stackingOrder = hasStacking ? new Map([...styles.keys()].map((el, index) => [el, index])) : undefined;
+  return { boxes, fixed: fixedBoxes, unsupported, report, stackingOrder };
 }

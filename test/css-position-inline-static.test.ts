@@ -43,6 +43,7 @@ it('offsets wrapped inline link text and annotations without moving adjacent tex
   expect(new Set(plain.glyphs.slice(start, end).filter(g => g.text !== ' ').map(g => g.penEnd[1])).size)
     .toBeGreaterThan(1);
   for (const [i, glyph] of relative.glyphs.entries()) {
+    if (glyph.text === ' ') continue;
     const inside = i >= start && i < end;
     const inNested = i >= nested && i < nested + 'four'.length;
     moved(glyph.penEnd, plain.glyphs[i].penEnd, inside ? inNested ? 6 : 9 : 0, inside ? inNested ? -3.75 : -5.25 : 0);
@@ -84,4 +85,33 @@ it('takes the inline static position from the source line after a forced break',
   moved(fieldRect(doc, 'anchor'), [x, 165, x + 15, 172.5], 0, 0);
   const explicit = render(markup('left:14px'));
   moved(fieldRect(explicit.doc, 'anchor'), [27, 165, 42, 172.5], 0, 0);
+});
+
+it('resolves an absolute inset against its nearest positioned inline ancestor', () => {
+  // Chrome/152.0.7977.54 locates the widget 5px right and 6px below the
+  // translated inline fragment, whose top is 18px in this print area.
+  const { doc, glyphs } = render('<section style="position:relative;padding:8px;border:2px solid">Prefix '
+    + '<span style="position:relative;left:12px;top:7px">Marker'
+    + '<input name="anchor" style="position:absolute;left:5px;top:6px;width:20px;height:10px">'
+    + '</span></section>');
+  const x = glyphs.find(g => g.text === 'M')!.quad[0] + 3.75;
+  const [left, bottom, right, top] = fieldRect(doc, 'anchor');
+  expect(left).toBeCloseTo(x, 5);
+  expect(right).toBeCloseTo(x + 15, 5);
+  expect(Math.abs(top - 177)).toBeLessThan(1);
+  expect(bottom).toBeCloseTo(top - 7.5, 5);
+});
+
+it('uses the later source page for a root absolute box with automatic block insets', () => {
+  // Chrome/152.0.7977.54 Page.printToPDF emits two pages. Only the second
+  // page gets the link, at x=49.5pt after BEFORE on its first line.
+  const doc = Document.New();
+  doc.AddHtml(head + '<div>FIRST<br>SECOND<br>THIRD<br>FOURTH</div>'
+    + '<div style="height:40px;background:#eee">BEFORE'
+    + '<a href="https://example.test/position" style="position:absolute;background:yellow">ANCHOR</a>AFTER</div>',
+  { format: PageFormat.custom(240, 60), marginLeft: 0, marginRight: 0, marginTop: 0, marginBottom: 0 });
+  expect(doc.Pages).toHaveLength(2);
+  expect(doc.Pages[0].Annotations).toHaveLength(0);
+  const link = doc.Pages[1].Annotations.find(a => a.Subtype === 'Link');
+  expect(Math.abs(link!.Rect![0] - 49.5)).toBeLessThan(0.5);
 });

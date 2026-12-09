@@ -21,6 +21,12 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ### Added
 
+- **Positioned HTML print continuation.** Oversized transformed and absolute
+  boxes can split across pages with their links and widgets. Inline text
+  supports relative offsets, and an absolute box can use its source position
+  when both insets on an axis are automatic. Fixed and sticky placement and
+  `z-index` drawing order were checked against Chrome print output. (f2jz.9)
+
 - **Extended grid layout in HTML-to-PDF.** Grids support named lines and
   template areas, inline placement, subgrid tracks, and `auto-fill` and
   `auto-fit` repetition. Oversized grid rows and bands crossed by spanning

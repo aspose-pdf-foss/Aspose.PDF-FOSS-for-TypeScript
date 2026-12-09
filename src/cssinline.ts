@@ -46,10 +46,12 @@ export type AtomicInline = {
   style: ComputedStyle;
   /** The index of the run this sits BEFORE; `runs.length` means at the end. */
   beforeRun: number;
+  offsets?: readonly ComputedStyle[];
 } & (
   | { kind: 'image' | 'svg' }
   | { kind: 'box'; box: BlockBox }
   | { kind: 'static-position'; box: BoxNode; block: boolean }
+  | { kind: 'containing-edge'; edge: 'start' | 'end' }
 );
 
 export interface InlineContent { runs: TextRun[]; atomics: AtomicInline[] }
@@ -88,6 +90,7 @@ interface State {
   style: ComputedStyle;
   link: string | undefined;
   offsets?: readonly ComputedStyle[];
+  containing?: HtmlElement;
 }
 
 /** A run's paint and link identity. Font handles are compared separately. */
@@ -173,6 +176,7 @@ export function inlineContentOf(
 ): InlineContent {
   const runs: CssTextRun[] = [];
   const atomics: AtomicInline[] = [];
+  const inlineContaining = new Set<HtmlElement>();
 
   /** An atomic is a MERGE BARRIER, and that is not cosmetic. An atomic records
    *  `beforeRun: runs.length`, so the text after it must land in a NEW run —
@@ -202,8 +206,13 @@ export function inlineContentOf(
     if (st.display === 'none') return;              // no box, no text, no margin
     const positioned = positionChild?.(n);
     if (positioned !== undefined) {
+      if (positioned !== null && st.position === 'absolute' && s.containing !== undefined) {
+        positioned.box.inlineContaining = s.containing;
+        inlineContaining.add(s.containing);
+      }
       if (positioned?.box.hasStaticPosition) {
-        atomics.push({ kind: 'static-position', el: n, style: st, beforeRun: runs.length, ...positioned });
+        atomics.push({ kind: 'static-position', el: n, style: st, beforeRun: runs.length,
+          offsets: s.offsets, ...positioned });
         barrier = true;
       }
       return;
@@ -308,8 +317,14 @@ export function inlineContentOf(
     if (hasInlineBox(st))
       report.push({ el: n, kind: 'degraded', construct: 'inline-box', detail: 'padding' });
 
-    const next: State = { style: st, link: inlineLink(n, report, s.link), offsets };
+    const start = runs.length;
+    const containing = st.position === 'relative' ? n : s.containing;
+    const next: State = { style: st, link: inlineLink(n, report, s.link), offsets, containing };
     for (const c of n.children) visit(c, next);
+    if (inlineContaining.has(n)) {
+      atomics.push({ kind: 'containing-edge', el: n, style: st, beforeRun: start, offsets, edge: 'start' });
+      atomics.push({ kind: 'containing-edge', el: n, style: st, beforeRun: runs.length, offsets, edge: 'end' });
+    }
   };
 
   let link: string | undefined;
@@ -329,10 +344,11 @@ export function inlineContentOf(
   // `/^ +/` does not match, so indentation survives a trim that prose needs.
   const first = runs[0];
   const last = runs[runs.length - 1];
-  const boxes = atomics.filter(a => a.kind !== 'static-position');
+  const boxes = atomics.filter(a => a.kind !== 'static-position' && a.kind !== 'containing-edge');
   if (first !== undefined && boxes[0]?.beforeRun !== 0) first.text = first.text.replace(/^ +/, '');
   if (last !== undefined && boxes.at(-1)?.beforeRun !== runs.length) last.text = last.text.replace(/ +$/, '');
   const kept: TextRun[] = [];
+  if (inlineContaining.size > 0) atomics.sort((a, b) => a.beforeRun - b.beforeRun);
   let atomic = 0;
   for (let i = 0; i <= runs.length; i++) {
     while (atomics[atomic]?.beforeRun === i) atomics[atomic++].beforeRun = kept.length;

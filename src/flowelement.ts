@@ -35,6 +35,7 @@ export interface FlowPageArea {
   width: number;
   height: number;
   index: number;
+  pageAt?(index: number): Page;
 }
 
 /** Inputs for a non-destructive {@link FlowElement.measure}. @internal */
@@ -73,6 +74,8 @@ export interface PlaceContext {
   availHeight: number;
   /** @internal Geometry before margins, floats and nested rects narrow a column. */
   pageArea?: FlowPageArea;
+  /** @internal Content box constraining a sticky descendant. */
+  containingBlock?: Omit<FlowPageArea, 'index' | 'pageAt'>;
   /** @internal Left edge of the current column or caller-owned rect. */
   fragmentX?: number;
   /** @internal Continue positioned ink in the next page or caller-owned rect. */

@@ -1532,6 +1532,9 @@ function isBreak(item: FlowItem): item is ColumnBreak {
 function isFloat(item: FlowItem): item is FloatItem {
   return (item as FloatItem).kind === 'float';
 }
+function isContinuedOverlay(item: FlowItem): item is FlowElement & { readonly [pageOverlay]: 'continue' } {
+  return (item as FlowElement)[pageOverlay] === 'continue';
+}
 
 /** The float a queue item carries: an explicit FloatItem (AddFloatBox) or an
  *  ordinary element with a marker (a CSS float). Undefined for anything that
@@ -1894,13 +1897,12 @@ export class Flow {
     const printArea = {
       x: g.contentLeft, top: g.contentTop,
       width: g.columns * g.columnWidth + (g.columns - 1) * g.columnGap,
-      height: g.columnHeight,
+      height: g.columnHeight, pageAt: ensurePage,
     };
     for (const item of this.items) {
       const element = item as FlowElement;
       const overlay = element[pageOverlay];
       if (overlay === 'repeat') repeatedOverlays.push(element);
-      else if (overlay === 'continue') deferOverlay(0, element);
       else queue.push(item);
     }
     let pageIdx = 0;
@@ -2026,6 +2028,13 @@ export class Flow {
       const item = queue[0];
       if (isBreak(item)) { queue.shift(); advanceColumn(); break operationUnit; }
       if (isNoteRestart(item)) { queue.shift(); break operationUnit; }
+      if (isContinuedOverlay(item)) {
+        // Anchor to the page reached by the queue, then paint after layout so
+        // later in-flow anchors can supply a static position.
+        queue.shift();
+        deferOverlay(pageIdx, item);
+        break operationUnit;
+      }
 
       // Clear the floats the pen has passed.
       floats = pruneFloats(floats, colTop);
@@ -2185,8 +2194,8 @@ export class Flow {
         // `fits` alone now admits an element with nothing to draw; such a heading
         // has no ink to keep with anything, so it must not push the column.
         if (self.fits && self.usedHeight > 0) {
-          // The next element that DRAWS: a restart marker takes no room (v9j3.3.2).
-          const after = queue.slice(1).find((q) => !isNoteRestart(q));
+          // Restart markers and page overlays consume no room.
+          const after = queue.slice(1).find((q) => !isNoteRestart(q) && !isContinuedOverlay(q));
           const next = after !== undefined && !isBreak(after) && !isFloat(after)
             ? (after as FlowElement) : undefined;
           if (pageRestart && next !== undefined) renumberForPage(next);

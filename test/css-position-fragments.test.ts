@@ -1,6 +1,7 @@
 import { readFileSync } from 'node:fs';
 import { describe, expect, it } from 'vitest';
 import { Document } from '../src/document.js';
+import { ResourceLimitError } from '../src/errors.js';
 import { placeElements } from '../src/flowplace.js';
 import type { Page } from '../src/page.js';
 import { PageFormat } from '../src/pageformat.js';
@@ -18,6 +19,11 @@ const oracle = JSON.parse(readFileSync(new URL('./fixtures/css-transform/fragmen
   chrome: string;
   paper: { width: number; height: number };
   cases: Record<'transformed' | 'nested' | 'root' | 'widget', { html: string; pages: PrintedPage[] }>;
+  nestedCarry: {
+    html: string;
+    paper: { width: number; height: number };
+    pages: { text: string; linkLeft: number[] }[];
+  };
 };
 const { width, height } = oracle.paper;
 const format = PageFormat.custom(width, height);
@@ -62,12 +68,42 @@ function renderPrintedCase(name: keyof typeof oracle.cases) {
 }
 
 describe('fragmented positioned HTML', () => {
+  it.each(['position:absolute;top:800px;height:20px', 'transform:translateX(10px);height:800px'])(
+    'checks the document object budget before creating positioned pages for %s', style => {
+      const doc = Document.New();
+      doc.loadLimits = doc.loadLimits.with({ maxObjects: 3 });
+      expect(() => doc.AddHtml(`<!doctype html><style>body{margin:0}</style><div style="${style};background:red"></div>`, {
+        format, marginLeft: 0, marginRight: 0, marginTop: 0, marginBottom: 0,
+      })).toThrow(expect.objectContaining({ name: ResourceLimitError.name, message: expect.stringContaining('positioned HTML pages') }));
+      expect(doc.Pages).toHaveLength(1);
+    },
+  );
+
   it('uses the space remaining on the first page and each fragment’s own transform origin', () => {
     renderPrintedCase('transformed');
   });
 
   it('continues a nested absolute box beyond its short containing block', () => {
     renderPrintedCase('nested');
+  });
+
+  it('carries both transforms when a nested overlay schedules a later page', () => {
+    const { html, paper, pages } = oracle.nestedCarry;
+    const doc = Document.New();
+    const result = doc.AddHtml(html.replace('@page{size:300px 120px;margin:0}', ''), {
+      format: PageFormat.custom(paper.width, paper.height),
+      marginLeft: 0, marginRight: 0, marginTop: 0, marginBottom: 0,
+    });
+    expect(result.skipped).toEqual([]);
+    expect(result.unsupported).toEqual([]);
+    expect(doc.Pages).toHaveLength(pages.length);
+    for (const [i, page] of doc.Pages.entries()) {
+      expect(page.GetText().trim().replace(/\s+/g, ' ')).toBe(pages[i].text);
+      const links = page.Annotations.filter((annotation) => annotation.Subtype === 'Link');
+      // Chromium can emit multiple rectangles at the page cut. Compare the
+      // left positions shared by all link fragments on each printed page.
+      expect([...new Set(links.map((link) => link.Rect![0]))]).toEqual(pages[i].linkLeft);
+    }
   });
 
   it('continues a root absolute box across the same pages as normal flow', () => {

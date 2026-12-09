@@ -4,7 +4,7 @@ import { normalizeContents, streamOf } from './pagecontent.js';
 import type { PdfDict, PdfObject, PdfRef } from './types.js';
 import { enc } from './serialize.js';
 
-interface Layer { rank: number; streams: PdfRef[] }
+interface Layer { rank: number; order: number; streams: PdfRef[] }
 const activeLayers = new WeakMap<PdfDict, Layer[]>();
 const isolation = new WeakMap<PlaceContext['doc'], { save: PdfRef; restore: PdfRef }>();
 
@@ -37,7 +37,7 @@ function isolatedStreams(doc: PlaceContext['doc'], groups: PdfRef[][]): PdfRef[]
 }
 
 function layerOrder(layers: Layer[], ordinary: PdfRef[][]): PdfRef[][] {
-  const sorted = [...layers].sort((a, b) => a.rank - b.rank);
+  const sorted = [...layers].sort((a, b) => a.rank - b.rank || a.order - b.order);
   return [
     ...sorted.filter(({ rank }) => rank < 0).map(({ streams }) => streams),
     ...ordinary,
@@ -59,19 +59,20 @@ function captureContext<T>(ctx: PlaceContext, layers: Layer[], paint: () => T) {
 
 /** Record a layer before drawing its children so equal ranks retain paint
  *  order even when a positioned ancestor leaves descendants in this scope. */
-export function paintCssLayer<T>(ctx: PlaceContext, rank: number, paint: () => T): T {
+export function paintCssLayer<T>(ctx: PlaceContext, rank: number, paint: () => T, order = Infinity): T {
   const layers = activeLayers.get(ctx.page.Dict);
   if (layers === undefined) return paint();
   const start = layers.length;
-  const layer: Layer = { rank, streams: [] };
+  const layer: Layer = { rank, order, streams: [] };
   layers.push(layer);
+  let finished = false;
   try {
     const { result, streams } = capture(ctx, paint);
     layer.streams = streams;
+    finished = true;
     return result;
-  } catch (error) {
-    layers.length = start;
-    throw error;
+  } finally {
+    if (!finished) layers.length = start;
   }
 }
 
@@ -109,6 +110,7 @@ export class CssPaintOrder {
     };
     const start = state.layers.length;
     const before = state.ordinary.length;
+    let finished = false;
     try {
       const { result, streams } = captureContext(ctx, state.layers, paint);
       if (streams.length) state.ordinary.push(streams);
@@ -117,11 +119,13 @@ export class CssPaintOrder {
         dict.set('Contents', state.contents);
         this.pages.set(dict, state);
       }
+      finished = true;
       return result;
-    } catch (error) {
-      state.layers.length = start;
-      state.ordinary.length = before;
-      throw error;
+    } finally {
+      if (!finished) {
+        state.layers.length = start;
+        state.ordinary.length = before;
+      }
     }
   }
 }
