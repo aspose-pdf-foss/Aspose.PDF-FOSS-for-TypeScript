@@ -2167,7 +2167,7 @@ export class Flow {
       const page = ensurePage(pageIdx); // create a page only when content needs it
       const res = item2.place({
         doc: this.doc, page, x: elemX, top, width: elemWidth, availHeight: budget,
-        paragraphSpacing: g.paragraphSpacing, structParent,
+        paragraphSpacing: g.paragraphSpacing, structParent, besideFloat,
       });
 
       if (res.drew) {

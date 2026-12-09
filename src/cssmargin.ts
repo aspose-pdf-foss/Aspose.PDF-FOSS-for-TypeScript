@@ -59,7 +59,7 @@ function collapses(r: ResolvedBox): boolean {
 /** A box's in-flow block children, resolved against its own content width —
  *  which is exactly what a child's containing block is. */
 function childrenOf(r: ResolvedBox): ResolvedBox[] {
-  if (r.box.kind === 'table') return [];
+  if (r.box.kind === 'table' || r.box.style.display === 'flex') return [];
   const c = r.box.content;
   if (c.kind !== 'blocks') return [];
   return resolveBoxes(c.children, r.contentWidth);

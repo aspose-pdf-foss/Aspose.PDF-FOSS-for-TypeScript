@@ -21,6 +21,11 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ### Added
 
+- **Flex layout for HTML-to-PDF.** Block flex containers support rows and
+  columns, wrapping, gaps, ordering, growth, shrinkage, and alignment.
+  Wrapped rows can advance to another page. Item geometry was verified against
+  measured Chrome print-media layout. (f2jz.2)
+
 - **Stylesheet fonts for HTML import.** Static `@font-face` rules select
   embedded or caller-supplied font bytes by family, weight and slant. The
   chosen font supplies both the layout metrics and the glyphs saved in the

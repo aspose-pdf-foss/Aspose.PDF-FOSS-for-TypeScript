@@ -142,6 +142,17 @@ function hasInlineBox(st: ComputedStyle): boolean {
   return false;
 }
 
+function inlineLink(el: HtmlElement, report: NotRendered[], inherited?: string): string | undefined {
+  const href = el.ns === 'html' && el.name === 'a' ? el.attrs.get('href') : undefined;
+  if (!href) return inherited;
+  // Fragment links need a map of destinations after placement.
+  if (href.startsWith('#')) {
+    report.push({ el, kind: 'degraded', construct: 'link', detail: href });
+    return inherited;
+  }
+  return href;
+}
+
 export function inlineContentOf(
   nodes: HtmlNode[],
   parentStyle: ComputedStyle,
@@ -150,6 +161,7 @@ export function inlineContentOf(
   unsupported: UnsupportedDeclaration[],
   report: NotRendered[],
   resolveStyleFont?: StyleFontResolver,
+  parent?: HtmlElement,
 ): InlineContent {
   const runs: TextRun[] = [];
   const atomics: AtomicInline[] = [];
@@ -266,32 +278,18 @@ export function inlineContentOf(
     if (hasInlineBox(st))
       report.push({ el: n, kind: 'degraded', construct: 'inline-box', detail: 'padding' });
 
-    const rawHref = n.ns === 'html' && n.name === 'a' ? n.attrs.get('href') : undefined;
-    // A FRAGMENT-only href gets no link. A /URI action pointing at "#intro"
-    // is a link that looks clickable and does nothing in a viewer, which is
-    // worse than no link — "renders perfectly and links wrongly" is the
-    // failure this stack already guards against for merged runs. Resolving
-    // one needs an id-to-destination map built after placement.
-    //
-    // Reported on the CONSTRUCT report rather than on `unsupported`, which is
-    // where zch2.6 parked it: a link we declined to make is a construct we did
-    // not render, not a declaration we could not parse. zch2.6 recorded that
-    // zch2.7 could widen it, and this is that widening.
-    const fragment = rawHref !== undefined && rawHref.startsWith('#');
-    if (fragment) {
-      report.push({
-        el: n, kind: 'degraded', construct: 'link', detail: rawHref,
-      });
-    }
-    const href = fragment ? undefined : rawHref;
-    const next: State = {
-      style: st,
-      link: href !== undefined && href !== '' ? href : s.link,
-    };
+    const next: State = { style: st, link: inlineLink(n, report, s.link) };
     for (const c of n.children) visit(c, next);
   };
 
-  for (const n of nodes) visit(n, { style: parentStyle, link: undefined });
+  let link: string | undefined;
+  for (let ancestor: HtmlNode | null = parent ?? null; ancestor?.kind === 'element'; ancestor = ancestor.parent) {
+    if (ancestor.ns === 'html' && ancestor.name === 'a') {
+      link = inlineLink(ancestor, report);
+      break;
+    }
+  }
+  for (const n of nodes) visit(n, { style: parentStyle, link });
 
   // CSS strips whitespace at the start and end of a line. Only the ends of the
   // whole context are knowable here; the interior ones are layoutRuns'.

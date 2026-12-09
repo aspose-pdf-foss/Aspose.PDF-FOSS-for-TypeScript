@@ -38,10 +38,9 @@
  *  Third instance of the pattern behind a list item's marker, a split table's
  *  TableTagger and QuoteStruct.
  *
- *  Note: measure() IGNORES minHeight and so under-reports for such a box. The
- *  padding is computed from the holder's running total, which a
- *  non-destructive dry run must not touch. Its only consumer is
- *  keep-with-next. */
+ *  An unbounded measurement includes the minimum-height padding. A finite
+ *  probe can measure just one continuation, so placement still derives that
+ *  padding from the running total. */
 
 import { insetScale, type Compromise, type MeasureResult } from './flowelement.js';
 import type { NoteRef } from './flownotes.js';
@@ -54,6 +53,7 @@ import {
   resolveRadii, sliceRadii, hasRadius, type CornerSpec, type BgLayer,
 } from './boxpaint.js';
 import type { BuiltSvg } from './svgembed.js';
+import { placeElements } from './flowplace.js';
 import { enc } from './serialize.js';
 import {
   num, ensureOwnResources, ensureOwnSubdict, freshKey, appendContent,
@@ -92,13 +92,8 @@ export interface BoxRun {
    *  slice measured unconstrained plus the gaps between them and the insets,
    *  and never less than `minHeight`. A background is laid out against the
    *  WHOLE box (`box-decoration-break: slice`), which a slice cannot know. */
-  natural?: (innerWidth: number) => number;
+  natural?: (innerWidth: number) => { height: number; extra: number };
 }
-
-/** flow.ts's OVERFLOW_PROBE: a large FINITE measure budget (zch2.16 — a
- *  non-finite rect is refused downstream). Copied, not imported: this module
- *  must not import flow.ts. */
-const OVERFLOW_PROBE = 1e6;
 
 /** One slice of a framed box: an inner element, this box's insets, and its
  *  ink. @internal */
@@ -199,7 +194,7 @@ class BoxElement implements FlowElement {
     const width = this.innerWidth(ctx.width);
     const avail = ctx.availHeight - this.padTop - this.padBottom;
     if (width <= 0 || avail <= 0) return { usedHeight: 0, fits: false };
-    const m = this.inner.measure?.({ width, availHeight: avail })
+    const m = this.inner.measure?.({ width, availHeight: avail, besideFloat: ctx.besideFloat })
       ?? { usedHeight: 0, fits: false };
     // A zero-height inner element with nothing left over is EMPTY, not unfitted:
     // pass its verdict through, so the discard survives a chain of nested boxes.
@@ -207,7 +202,9 @@ class BoxElement implements FlowElement {
       const own = m.fits ? this.ownHeight() : 0;
       return own > 0 ? { usedHeight: own, fits: own <= ctx.availHeight } : { usedHeight: 0, fits: m.fits };
     }
-    const used = { usedHeight: this.padTop + m.usedHeight + this.padBottom, fits: m.fits };
+    const extra = this.last && m.fits && this.frame.minHeight > 0 && ctx.availHeight === Infinity
+      ? this.run.natural?.(width).extra ?? 0 : 0;
+    const used = { usedHeight: this.padTop + m.usedHeight + this.padBottom + extra, fits: m.fits };
     return m.notes === undefined ? used : { ...used, notes: m.notes };
   }
 
@@ -218,7 +215,7 @@ class BoxElement implements FlowElement {
     if (width <= 0 || avail <= 0) return { usedHeight: 0, remainder: this, drew: false };
 
     const measure = (h: number): { usedHeight: number; fits: boolean } =>
-      this.inner.measure?.({ width, availHeight: h }) ?? { usedHeight: 0, fits: false };
+      this.inner.measure?.({ width, availHeight: h, besideFloat: ctx.besideFloat }) ?? { usedHeight: 0, fits: false };
 
     // Measure first so the fill and the borders can be painted at the right
     // height BEFORE the inner element draws over them.
@@ -315,7 +312,6 @@ class BoxElement implements FlowElement {
     const { k } = this.geo(ctx.width);
     const bx = ctx.x + f.marginLeft * k;
     const bw = ctx.width - (f.marginLeft + f.marginRight) * k;
-    const bottom = ctx.top - used;
     if (!(bw > 0) || !(used > 0)) return;
 
     // (v9j3.4) A radius or a layer goes through the one painter. Without
@@ -325,48 +321,57 @@ class BoxElement implements FlowElement {
     // measures every child, and asked by every slice of every plain box it
     // made a <div> of N paragraphs cost N² layouts (v9j3.4 final review).
     const decorated = f.radii !== undefined || f.layer !== undefined;
-    const H = !decorated || (this.first && this.last) ? used : (this.run.natural?.(innerWidth) ?? used);
-    const whole = decorated ? resolveRadii(f.radii ?? [], bw, H) : undefined;
-    if (whole !== undefined && (hasRadius(whole) || f.layer !== undefined)) {
-      const before = this.run.used;          // height of this box painted above this slice
-      const bl = f.borderLeft?.width ?? 0, br = f.borderRight?.width ?? 0;
-      const bt = f.borderTop?.width ?? 0, bb = f.borderBottom?.width ?? 0;
-      paintBox(ctx.doc, ctx.page, {
-        x: bx, y: bottom, w: bw, h: used,
-        radii: sliceRadii(whole, this.first, this.last),
-        ...(f.background !== undefined ? { color: f.background } : {}),
-        edges: {
-          left: f.borderLeft, right: f.borderRight,
-          top: this.first ? f.borderTop : undefined,
-          bottom: this.last ? f.borderBottom : undefined,
-        },
-        ...(f.layer !== undefined ? { layer: {
-          ...f.layer,
-          area: { x: bx + bl, top: ctx.top + before - bt, w: bw - bl - br, h: H - bt - bb },
-        } } : {}),
-      }, ctx.structParent !== undefined);
-      return;
-    }
-
-    if (f.background !== undefined)
-      paintDecoration(ctx, fillRect(bx, bottom, bw, used, f.background));
-
-    const edge = (
-      e: FrameEdge | undefined, x: number, y: number, w: number, h: number,
-    ): void => {
-      if (e === undefined || !(e.width > 0) || !(w > 0) || !(h > 0)) return;
-      paintDecoration(ctx, fillRect(x, y, w, h, e.color));
-    };
-    // Side borders on EVERY slice; top and bottom only where the box begins
-    // and ends, or a split box draws its top border twice and its bottom never.
-    edge(f.borderLeft, bx, bottom, f.borderLeft?.width ?? 0, used);
-    edge(f.borderRight, bx + bw - (f.borderRight?.width ?? 0), bottom,
-      f.borderRight?.width ?? 0, used);
-    if (this.first)
-      edge(f.borderTop, bx, ctx.top - (f.borderTop?.width ?? 0), bw, f.borderTop?.width ?? 0);
-    if (this.last)
-      edge(f.borderBottom, bx, bottom, bw, f.borderBottom?.width ?? 0);
+    const H = !decorated || (this.first && this.last) ? used : (this.run.natural?.(innerWidth).height ?? used);
+    paintFrame(ctx, f, bx, ctx.top, bw, used, this.first, this.last, this.run.used, H);
   }
+}
+
+/** Paint a resolved border box. Flex items and sliced block frames share the
+ *  same decoration and artifact tagging. @internal */
+export function paintFrame(
+  ctx: PlaceContext, f: BoxFrame, bx: number, top: number, bw: number, used: number,
+  first = true, last = true, before = 0, H = used,
+): void {
+  if (!(bw > 0) || !(used > 0)) return;
+  const bottom = top - used;
+  const decorated = f.radii !== undefined || f.layer !== undefined;
+  const whole = decorated ? resolveRadii(f.radii ?? [], bw, H) : undefined;
+  if (whole !== undefined && (hasRadius(whole) || f.layer !== undefined)) {
+    const bl = f.borderLeft?.width ?? 0, br = f.borderRight?.width ?? 0;
+    const bt = f.borderTop?.width ?? 0, bb = f.borderBottom?.width ?? 0;
+    paintBox(ctx.doc, ctx.page, {
+      x: bx, y: bottom, w: bw, h: used,
+      radii: sliceRadii(whole, first, last),
+      ...(f.background !== undefined ? { color: f.background } : {}),
+      edges: {
+        left: f.borderLeft, right: f.borderRight,
+        top: first ? f.borderTop : undefined,
+        bottom: last ? f.borderBottom : undefined,
+      },
+      ...(f.layer !== undefined ? { layer: {
+        ...f.layer,
+        area: { x: bx + bl, top: top + before - bt, w: bw - bl - br, h: H - bt - bb },
+      } } : {}),
+    }, ctx.structParent !== undefined);
+    return;
+  }
+
+  if (f.background !== undefined)
+    paintDecoration(ctx, fillRect(bx, bottom, bw, used, f.background));
+
+  const edge = (
+    e: FrameEdge | undefined, x: number, y: number, w: number, h: number,
+  ): void => {
+    if (e === undefined || !(e.width > 0) || !(w > 0) || !(h > 0)) return;
+    paintDecoration(ctx, fillRect(x, y, w, h, e.color));
+  };
+  edge(f.borderLeft, bx, bottom, f.borderLeft?.width ?? 0, used);
+  edge(f.borderRight, bx + bw - (f.borderRight?.width ?? 0), bottom,
+    f.borderRight?.width ?? 0, used);
+  if (first)
+    edge(f.borderTop, bx, top - (f.borderTop?.width ?? 0), bw, f.borderTop?.width ?? 0);
+  if (last)
+    edge(f.borderBottom, bx, bottom, bw, f.borderBottom?.width ?? 0);
 }
 
 /** Wrap each element a box's subtree produced in that box's frame. One
@@ -415,18 +420,19 @@ export function frameBoxes(
   const run: BoxRun = { used: 0 };
   // Memoized per inner width: one decorated box asks it once per slice, and
   // the answer depends on nothing else, so N slices must not cost N² layouts.
-  const naturalAt = new Map<number, number>();
-  run.natural = (innerWidth: number): number => {
+  const naturalAt = new Map<number, { height: number; extra: number }>();
+  run.natural = (innerWidth: number) => {
     const known = naturalAt.get(innerWidth);
     if (known !== undefined) return known;
     let h = frame.insetTop + frame.insetBottom;
     flow.forEach((el, i) => {
-      h += el.measure?.({ width: innerWidth, availHeight: OVERFLOW_PROBE }).usedHeight ?? 0;
+      h += el.measure?.({ width: innerWidth, availHeight: Infinity }).usedHeight ?? 0;
       if (i < flow.length - 1) h += (el.spaceAfter ?? 0) + (flow[i + 1].spaceBefore ?? 0);
     });
-    const v = Math.max(h, frame.minHeight + frame.insetTop + frame.insetBottom);   // height sizes the content box
-    naturalAt.set(innerWidth, v);
-    return v;
+    const extra = Math.max(0, frame.minHeight + frame.insetTop + frame.insetBottom - h);
+    const result = { height: h + extra, extra };
+    naturalAt.set(innerWidth, result);
+    return result;
   };
   let n = 0;
   return inner.map((el) => {
@@ -440,6 +446,75 @@ export function frameBoxes(
       run,
       i < flow.length - 1 ? (el.spaceAfter ?? 0) + (flow[i + 1].spaceBefore ?? 0) : 0,
     );
+  });
+}
+
+/** A flex item whose border box and content were already measured, in points. */
+export interface PositionedBox {
+  x: number;
+  y: number;
+  width: number;
+  height: number;
+  row?: { top: number; height: number };
+  frame: BoxFrame;
+  elements: FlowElement[];
+  contentWidth: number;
+  contentHeight: number;
+}
+
+/** Split at independent horizontal bands. The Flow engine can move a band as
+ *  a unit. Contents use the ordinary rect placer, sharing its tag parent. */
+export function positionedBoxes(boxes: PositionedBox[], width: number, height: number): FlowElement[] {
+  const intervals = boxes.map((box, index) => ({
+    box, index,
+    top: Math.min(box.y, box.row?.top ?? box.y),
+    bottom: Math.max(box.y + box.height, box.row ? box.row.top + box.row.height : box.y + box.height),
+  })).sort((a, b) => a.top - b.top);
+  const bands: { top: number; bottom: number; items: typeof intervals }[] = [];
+  for (const interval of intervals) {
+    const last = bands.at(-1);
+    if (last !== undefined && (interval.top < last.bottom - 1e-8 || interval.top === last.top)) {
+      last.bottom = Math.max(last.bottom, interval.bottom);
+      last.items.push(interval);
+    } else bands.push({ top: interval.top, bottom: interval.bottom, items: [interval] });
+  }
+  if (bands.length === 0) bands.push({ top: 0, bottom: height, items: [] });
+  bands[0].top = 0;
+  const last = bands[bands.length - 1];
+  last.bottom = Math.max(last.bottom, height);
+  return bands.map((band, i) => {
+    const items = band.items.sort((a, b) => a.index - b.index);
+    // A zero-height item can still have visible overflow. A positive measure
+    // lets the surrounding block frame reach the item’s placement method.
+    const minimum = items.some(({ box }) => box.contentHeight > 0) ? 1e-8 : 0;
+    const used = Math.max(minimum, band.bottom - band.top);
+    const blockedByFloat = (ctx: MeasureContext) => ctx.besideFloat && ctx.width + 1e-8 < width;
+    const el: FlowElement = {
+      spaceBefore: i === 0 ? 0 : band.top - bands[i - 1].bottom,
+      measure: (ctx) => blockedByFloat(ctx)
+        ? { usedHeight: 0, fits: false } : { usedHeight: used, fits: used <= ctx.availHeight + 1e-8 },
+      place(ctx) {
+        if (blockedByFloat(ctx) || used > ctx.availHeight + 1e-8)
+          return { usedHeight: 0, drew: false, remainder: el };
+        if (ctx.width + 1e-8 < width) el.onCompromise?.('squeezed');
+        for (const { box } of items) {
+          const x = ctx.x + box.x;
+          const top = ctx.top - (box.y - band.top);
+          const { frame } = box;
+          paintFrame(ctx, frame, x, top, box.width, box.height);
+          if (box.contentHeight <= 0 || box.contentWidth <= 0) continue;
+          // Use the natural height even when the item has a smaller CSS
+          // height. The default overflow is visible.
+          const budget = box.contentHeight + 1e-8;
+          const { remainder } = placeElements(ctx.doc, ctx.page, box.elements,
+            [x + frame.insetLeft, top - frame.insetTop - budget, box.contentWidth, budget],
+            { structParent: ctx.structParent });
+          if (remainder.length > 0) el.onCompromise?.('overflow');
+        }
+        return { usedHeight: used, drew: used > 0, remainder: null };
+      },
+    };
+    return el;
   });
 }
 

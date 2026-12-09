@@ -134,7 +134,7 @@ export function* placeElementsSteps(doc: Document, page: Page, elements: FlowEle
 
     const res = el.place({
       doc, page, x: elemX, top: elTop, width: elemWidth, availHeight,
-      paragraphSpacing: ps, structParent: options.structParent,
+      paragraphSpacing: ps, structParent: options.structParent, besideFloat,
     });
 
     if (res.drew) {

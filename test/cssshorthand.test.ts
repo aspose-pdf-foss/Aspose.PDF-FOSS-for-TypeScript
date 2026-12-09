@@ -27,12 +27,13 @@ const ex = (name: string, src: string): Record<string, string> | undefined => {
 };
 
 describe('the shorthand set', () => {
-  it('names exactly the sixteen shorthands in scope', () => {
+  it('names exactly the nineteen shorthands in scope', () => {
     expect([...SHORTHANDS].sort()).toEqual([
       'background', 'border', 'border-bottom', 'border-color', 'border-left',
       'border-right', 'border-style', 'border-top', 'border-width', 'font',
       'list-style', 'margin', 'padding', 'text-decoration',
       'border-radius', 'background-position',            // v9j3.4
+      'flex', 'flex-flow', 'gap',                         // f2jz.2
     ].sort());
   });
 });

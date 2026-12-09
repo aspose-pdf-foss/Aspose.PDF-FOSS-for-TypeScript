@@ -52,7 +52,7 @@ function px(v: LengthPct, width: number): number {
 
 /** A margin, which may also be `auto`. `auto` is reported as undefined so the
  *  §10.3.3 case analysis can see which of the three are open. */
-function marginPx(v: ComputedStyle['marginTop'], width: number): number | undefined {
+export function marginPx(v: ComputedStyle['marginTop'], width: number): number | undefined {
   return v === 'auto' ? undefined : px(v, width);
 }
 
@@ -77,14 +77,20 @@ export function resolveBoxes(
   return boxes.map((box) => resolveOne(box, containingWidth, measure));
 }
 
+export function resolveInsets(s: ComputedStyle, cw: number): Pick<ResolvedBox,
+'insetLeft' | 'insetRight' | 'insetTop' | 'insetBottom'> {
+  return {
+    insetLeft: borderPx(s.borderLeftWidth, s.borderLeftStyle) + px(s.paddingLeft, cw),
+    insetRight: borderPx(s.borderRightWidth, s.borderRightStyle) + px(s.paddingRight, cw),
+    insetTop: borderPx(s.borderTopWidth, s.borderTopStyle) + px(s.paddingTop, cw),
+    insetBottom: borderPx(s.borderBottomWidth, s.borderBottomStyle) + px(s.paddingBottom, cw),
+  };
+}
+
 function resolveOne(box: BoxNode, cw: number, measure?: MeasureFn): ResolvedBox {
   const s = box.style;
-
-  const insetLeft = borderPx(s.borderLeftWidth, s.borderLeftStyle) + px(s.paddingLeft, cw);
-  const insetRight = borderPx(s.borderRightWidth, s.borderRightStyle) + px(s.paddingRight, cw);
-  const insetTop = borderPx(s.borderTopWidth, s.borderTopStyle) + px(s.paddingTop, cw);
-  const insetBottom = borderPx(s.borderBottomWidth, s.borderBottomStyle)
-    + px(s.paddingBottom, cw);
+  const insets = resolveInsets(s, cw);
+  const { insetLeft, insetRight } = insets;
 
   // Vertical margins resolve against the WIDTH, and `auto` on one is 0.
   const marginTop = marginPx(s.marginTop, cw) ?? 0;
@@ -96,6 +102,13 @@ function resolveOne(box: BoxNode, cw: number, measure?: MeasureFn): ResolvedBox 
 
   // A FLOAT with an auto width is shrink-to-fit rather than fill.
   let width: number | undefined = stated;
+  if (s.display === 'flex' && box.float === 'none') {
+    const tentative = width ?? Math.max(0, cw - (mLeft ?? 0) - (mRight ?? 0) - insetLeft - insetRight);
+    const min = s.minWidth === 'auto' ? 0 : px(s.minWidth, cw);
+    const max = s.maxWidth === 'none' ? Infinity : px(s.maxWidth, cw);
+    const bounded = Math.max(0, min, Math.min(tentative, max));
+    if (bounded !== tentative) width = bounded;
+  }
   if (box.float !== 'none') {
     if (width === undefined) {
       const avail = Math.max(0, cw - (mLeft ?? 0) - (mRight ?? 0) - insetLeft - insetRight);
@@ -163,7 +176,7 @@ function resolveOne(box: BoxNode, cw: number, measure?: MeasureFn): ResolvedBox 
   return {
     box,
     contentWidth: Math.max(0, width as number),
-    insetLeft, insetRight, insetTop, insetBottom,
+    ...insets,
     // Both are assigned in every branch of the case analysis above; TypeScript
     // cannot see that across four branches, so the assertion is narrowing
     // rather than a claim.

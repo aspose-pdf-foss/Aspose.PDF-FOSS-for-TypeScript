@@ -24,7 +24,7 @@
 import type { CssValue } from './cssparse.js';
 import type { CssToken } from './csstoken.js';
 import { trimWs, keywordOf, colorOf, cssWideOf } from './cssvalue.js';
-import { FONT_SIZE_KEYWORDS } from './cssprop.js';
+import { FONT_SIZE_KEYWORDS, PROPERTIES, type PropContext } from './cssprop.js';
 import { splitRadius, splitPosition, splitBackground } from './cssbackground.js';
 
 const SIDES = ['top', 'right', 'bottom', 'left'] as const;
@@ -38,6 +38,7 @@ export const SHORTHANDS: ReadonlySet<string> = new Set([
   'border-width', 'border-style', 'border-color',
   'font', 'background', 'list-style', 'text-decoration',
   'border-radius', 'background-position',
+  'flex', 'flex-flow', 'gap',
 ]);
 
 /** Split a value into whitespace-delimited parts. Commas are KEPT inside a
@@ -66,6 +67,51 @@ function boxOf(p: CssValue[][]): [CssValue[], CssValue[], CssValue[], CssValue[]
   if (p.length === 4 && b !== undefined && c !== undefined && d !== undefined)
     return [a, b, c, d];
   return undefined;
+}
+
+// Shorthands are validated before they reach the cascade. Relative sizes
+// are resolved again against the real element when computing the longhand.
+const CHECK_CONTEXT: PropContext = {
+  fontSize: 16, parentFontSize: 16, rootFontSize: 16, parentWeight: 400,
+  color: { rgb: [0, 0, 0], a: 1 },
+};
+
+function validLonghand(name: string, value: CssValue[]): boolean {
+  return PROPERTIES.get(name)?.compute(value, CHECK_CONTEXT) !== undefined;
+}
+
+function flex(p: CssValue[][]): [string, CssValue[]][] | undefined {
+  const zero: CssValue[] = [{ kind: 'number', value: 0 } as CssToken];
+  const one: CssValue[] = [{ kind: 'number', value: 1 } as CssToken];
+  const zeroPercent: CssValue[] = [{ kind: 'percentage', value: 0 } as CssToken];
+  const k = p.length === 1 ? keywordOf(p[0]) : undefined;
+  if (k === 'none' || k === 'auto') {
+    const factor = k === 'none' ? zero : one;
+    return [['flex-grow', factor], ['flex-shrink', factor], ['flex-basis', INITIAL]];
+  }
+  const factors: CssValue[][] = [];
+  let basis: CssValue[] | undefined;
+  for (const [i, part] of p.entries()) {
+    if (factors.length < 2 && validLonghand('flex-grow', part)
+        && (basis === undefined || factors.length === 0 || i === 2 && p[0] === basis)) {
+      factors.push(part);
+    } else if (basis === undefined && validLonghand('flex-basis', part)) {
+      basis = part;
+    } else return undefined;
+  }
+  return [['flex-grow', factors[0] ?? one], ['flex-shrink', factors[1] ?? one],
+    ['flex-basis', basis ?? zeroPercent]];
+}
+
+function flexFlow(p: CssValue[][]): [string, CssValue[]][] | undefined {
+  let direction: CssValue[] | undefined;
+  let wrap: CssValue[] | undefined;
+  for (const part of p) {
+    if (direction === undefined && validLonghand('flex-direction', part)) direction = part;
+    else if (wrap === undefined && validLonghand('flex-wrap', part)) wrap = part;
+    else return undefined;
+  }
+  return [['flex-direction', direction ?? INITIAL], ['flex-wrap', wrap ?? INITIAL]];
 }
 
 function box(prefix: string, suffix: string, p: CssValue[][]): [string, CssValue[]][] | undefined {
@@ -295,6 +341,9 @@ export const GOVERNS: Record<string, string[]> = {
   'list-style': ['list-style-type', 'list-style-position'],
   'text-decoration': ['text-decoration-line', 'text-decoration-style',
     'text-decoration-color'],
+  flex: ['flex-grow', 'flex-shrink', 'flex-basis'],
+  'flex-flow': ['flex-direction', 'flex-wrap'],
+  gap: ['row-gap', 'column-gap'],
 };
 
 export function expandShorthand(
@@ -314,6 +363,13 @@ export function expandShorthand(
   if (p.length === 0) return undefined;
 
   switch (n) {
+    case 'flex': return flex(p);
+    case 'flex-flow': return flexFlow(p);
+    case 'gap': {
+      const [row, column = row] = p;
+      return p.length <= 2 && validLonghand('row-gap', row) && validLonghand('column-gap', column)
+        ? [['row-gap', row], ['column-gap', column]] : undefined;
+    }
     case 'margin': return box('margin-', '', p);
     case 'padding': return box('padding-', '', p);
     case 'border-width': return box('border-', '-width', p);

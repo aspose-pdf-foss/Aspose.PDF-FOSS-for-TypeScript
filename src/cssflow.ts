@@ -52,8 +52,9 @@ import type { ComputedStyle, UnsupportedDeclaration } from './cssprop.js';
 import type { BoxNode } from './cssbox.js';
 import { buildBoxes } from './cssbox.js';
 import type { ResolvedBox } from './cssresolve.js';
-import { resolveBoxes } from './cssresolve.js';
+import { marginPx, resolveBoxes, resolveInsets } from './cssresolve.js';
 import { collapseMargins } from './cssmargin.js';
+import { flexAxes, layoutFlex, type FlexItem } from './cssflex.js';
 import type { AtomicInline, FamilyResolver, StyleFontResolver } from './cssinline.js';
 import type { CssFontFace } from './cssfontface.js';
 import type { TextRun } from './textdecor.js';
@@ -70,15 +71,16 @@ import { serializeSvg } from './svgserialize.js';
 import { svgFigure } from './cssframe.js';
 import { floatElement } from './flowfloat.js';
 import { textExtents } from './textextents.js';
-import type { FlowClear, FlowElement } from './flowelement.js';
+import { MIN_CONTENT_WIDTH, type FlowClear, type FlowElement } from './flowelement.js';
 import {
   heading, image, list, paragraph, type FlowAtomic,
   type FlowListItem, type FlowParagraphOptions,
 } from './flow.js';
-import { frameBoxes, type BoxFrame, type FrameEdge } from './cssframe.js';
+import { frameBoxes, positionedBoxes, type BoxFrame, type FrameEdge } from './cssframe.js';
 import { buildTable } from './csstable.js';
 import { table } from './flowtable.js';
 import { rethrowLimit } from './errors.js';
+import { measureElements } from './flowplace.js';
 
 /** A CSS px is 1/96 in and a point 1/72, so a px is 0.75pt. */
 export const PT_PER_PX = 0.75;
@@ -147,6 +149,7 @@ interface Ctx {
   skipped: NotRendered[];
   unsupported: UnsupportedDeclaration[];
   resolveImage?: (src: string, alt: string) => Uint8Array | undefined;
+  imageData: WeakMap<HtmlElement, Uint8Array | undefined>;
   makeFloat?: (
     elements: FlowElement[], width: number, spacing: number,
     onDegraded?: () => void,
@@ -161,14 +164,21 @@ interface Ctx {
   lastFloat?: { left?: number; right?: number };
 }
 
+function imageDataOf(el: HtmlElement, c: Ctx): Uint8Array | undefined {
+  if (c.imageData.has(el)) return c.imageData.get(el);
+  const src = el.attrs.get('src') ?? '';
+  const data = decodeDataUri(src) ?? c.resolveImage?.(src, el.attrs.get('alt') ?? '');
+  c.imageData.set(el, data);
+  return data;
+}
+
 /** The image element for a lone atomic, or null when its bytes cannot be had
  *  or decoded. Reported by the caller either way. */
 function imageElement(
-  a: AtomicInline, widthPx: number, spaceBefore: number, c: Ctx,
+  a: AtomicInline, widthPx: number, spaceBefore: number, c: Ctx, heightPx?: number,
 ): FlowElement[] | null {
-  const src = a.el.attrs.get('src') ?? '';
   const alt = a.el.attrs.get('alt') ?? '';
-  const data = decodeDataUri(src) ?? c.resolveImage?.(src, alt);
+  const data = imageDataOf(a.el, c);
   if (data === undefined) return null;
   try {
     // Attributed to the <img> itself rather than to the block that holds it
@@ -176,6 +186,7 @@ function imageElement(
     // without this the scale would be reported against the enclosing block.
     return attribute(image(data, {
       width: pt(widthPx),
+      height: heightPx === undefined ? undefined : pt(heightPx),
       alt: alt !== '' ? alt : undefined,
       spaceBefore,
     }), a.el, c);
@@ -224,8 +235,7 @@ function atomicsOf(
   const out: FlowAtomic[] = [];
   for (const a of content.atomics) {
     const src = a.el.attrs.get('src') ?? '';
-    const alt = a.el.attrs.get('alt') ?? '';
-    const data = decodeDataUri(src) ?? c.resolveImage?.(src, alt);
+    const data = imageDataOf(a.el, c);
     const box = data === undefined ? undefined : atomicBox(a, data);
     if (data === undefined || box === undefined) {
       c.skipped.push({ el: a.el, kind: 'dropped', construct: 'image', detail: src });
@@ -558,7 +568,9 @@ function once(c: Ctx, r: NotRendered): () => void {
 }
 
 /** Map one box to the elements its subtree produces, already framed. */
-function mapBoxInner(r: ResolvedBox, spaceBefore: number, c: Ctx): FlowElement[] {
+function mapBoxInner(
+  r: ResolvedBox, spaceBefore: number, c: Ctx, unframed = false, allocatedHeight?: number,
+): FlowElement[] {
   const box = r.box;
 
   if (box.kind === 'table') {
@@ -588,14 +600,20 @@ function mapBoxInner(r: ResolvedBox, spaceBefore: number, c: Ctx): FlowElement[]
         },
         width: pt(r.contentWidth),
         spaceBefore: els.length === 0 ? spaceBefore : 0,
-        clear: clearOf(box.style.clear),
+        clear: clearOf(box.clear),
       }));
     }
     return els;
   }
 
   const style = box.style;
-  const spacing = { spaceBefore, clear: clearOf(style.clear) };
+  const spacing = { spaceBefore, clear: clearOf(box.clear) };
+  const wrap = (elements: FlowElement[], framed = r): FlowElement[] =>
+    unframed ? elements : frameBoxes(elements, frameOf(framed, c), spacing);
+
+  if (style.display === 'flex' && box.content.kind === 'blocks') {
+    return wrap(mapFlex(r, box.content.children, c, allocatedHeight), { ...r, minHeight: 0 });
+  }
 
   if (box.content.kind === 'inline') {
     // A LONE image is a figure and renders. One sharing its line with text is
@@ -607,13 +625,13 @@ function mapBoxInner(r: ResolvedBox, spaceBefore: number, c: Ctx): FlowElement[]
       // (zch2.12). One sharing its line with text is reported below, the same
       // rule zch2.11 applies to an image.
       const els = svgElement(lone, r.contentWidth, spaceBefore, c);
-      if (els !== null) return frameBoxes(els, frameOf(r, c), spacing);
+      if (els !== null) return wrap(els);
       c.skipped.push({ el: lone.el, kind: 'dropped', construct: 'svg' });
       return [];
     }
     if (lone !== null) {
       const els = imageElement(lone, r.contentWidth, spaceBefore, c);
-      if (els !== null) return frameBoxes(els, frameOf(r, c), spacing);
+      if (els !== null) return wrap(els);
       // It did not resolve. Report it HERE and fall through to the text with
       // NO atomics: atomicsOf would ask the resolver for the same src a
       // second time, and a caller that counts its calls (or fetches) would
@@ -624,21 +642,195 @@ function mapBoxInner(r: ResolvedBox, spaceBefore: number, c: Ctx): FlowElement[]
       });
       const loneRuns = scaleRuns(box.content.runs);
       if (loneRuns.length === 0) return [];
-      return frameBoxes(textElement(loneRuns, box.el, style, undefined, c), frameOf(r, c), spacing);
+      return wrap(textElement(loneRuns, box.el, style, undefined, c));
     }
     // Not a lone image: each atomic that resolves rides the paragraph as an
     // inline box (zch2.11), and only the ones we cannot resolve are reported.
     const atomics = atomicsOf(box.content, c);
     const runs = scaleRuns(box.content.runs);
     // (v9j3.4) Through frameBoxes, which keeps an empty box that still paints.
-    if (runs.length === 0 && atomics.length === 0) return frameBoxes([], frameOf(r, c), spacing);
-    return frameBoxes(
-      textElement(runs, box.el, style, atomics, c), frameOf(r, c), spacing);
+    if (runs.length === 0 && atomics.length === 0) return wrap([]);
+    return wrap(textElement(runs, box.el, style, atomics, c));
   }
 
   // A block container: its children flatten, each wrapped in THIS box's frame.
   const kids = mapSiblings(box.content.children, r.contentWidth, c);
-  return frameBoxes(kids, frameOf(r, c), spacing);
+  return wrap(kids);
+}
+
+function flexLength(
+  value: LengthPct | 'auto' | 'none' | 'content' | '0%', basis?: number,
+): number | undefined {
+  if (value === '0%') return basis === undefined ? undefined : 0;
+  if (typeof value === 'string') return undefined;
+  const n = basis === undefined ? fixedPx(value) : resolveLengthPct(value, basis);
+  return n !== undefined && Number.isFinite(n) ? Math.max(0, n) : undefined;
+}
+
+/** Intrinsic CSS-pixel widths for a flex item's automatic basis and minimum. */
+function flexIntrinsic(box: BoxNode, width: number, c: Ctx): { min: number; max: number } {
+  if (box.kind === 'table') return { min: 0, max: width };
+  if (box.content.kind === 'inline') {
+    const runs = box.content.runs;
+    const atomics = box.content.atomics.map((atomic) => {
+      const stated = flexLength(atomic.style.width, width);
+      if (stated !== undefined) return { width: stated };
+      if (atomic.kind === 'svg') return { width: svgBox(atomic, width).width };
+      const bytes = imageDataOf(atomic.el, c);
+      const measured = bytes === undefined ? undefined : atomicBox(atomic, bytes);
+      return { width: measured === undefined ? 0 : measured.width / PT_PER_PX };
+    });
+    const { longestWord, longestLine } = textExtents(runs, runs[0]?.font ?? 'Helvetica', box.style.fontSize, atomics);
+    const unwrapped = box.style.whiteSpace === 'nowrap' || box.style.whiteSpace === 'pre';
+    return { min: unwrapped ? longestLine : longestWord, max: longestLine };
+  }
+  let min = 0;
+  let max = 0;
+  const horizontal = box.style.display === 'flex' && flexAxes(box.style).row;
+  const singleLine = horizontal && box.style.flexWrap === 'nowrap';
+  for (const child of box.content.children) {
+    const sizes = flexIntrinsic(child, width, c);
+    const stated = flexLength(child.style.width);
+    const insets = resolveInsets(child.style, width);
+    const extra = insets.insetLeft + insets.insetRight
+      + (marginPx(child.style.marginLeft, width) ?? 0) + (marginPx(child.style.marginRight, width) ?? 0);
+    const childMin = (stated ?? sizes.min) + extra;
+    min = singleLine ? min + childMin : Math.max(min, childMin);
+    const childMax = (stated ?? sizes.max) + extra;
+    max = horizontal ? max + childMax : Math.max(max, childMax);
+  }
+  if (horizontal) {
+    const gaps = Math.max(0, box.content.children.length - 1) * (flexLength(box.style.columnGap) ?? 0);
+    max += gaps;
+    if (singleLine) min += gaps;
+  }
+  return { min, max };
+}
+
+interface PreparedFlexContent {
+  elements: FlowElement[];
+  width: number;
+  height: number;
+  skipped: NotRendered[];
+}
+
+interface PreparedFlexItem {
+  prepare(width: number, height?: number): PreparedFlexContent;
+  frame: BoxFrame;
+}
+
+function mapFlex(r: ResolvedBox, children: BoxNode[], c: Ctx, allocatedHeight?: number): FlowElement[] {
+  const style = r.box.style;
+  const axes = flexAxes(style);
+  const { row, reverse, wrapReverse } = axes;
+  const width = r.contentWidth;
+  const minContainerHeight = flexLength(style.minHeight) ?? 0;
+  const maxContainerHeight = flexLength(style.maxHeight) ?? Infinity;
+  const stated = flexLength(style.height);
+  const height = allocatedHeight ?? (stated === undefined ? undefined
+    : Math.max(minContainerHeight, Math.min(stated, maxContainerHeight)));
+  const mainSize = row ? width : height;
+  const rowGap = flexLength(style.rowGap, height) ?? 0;
+  const columnGap = flexLength(style.columnGap, width) ?? 0;
+
+  let listIndex = 0;
+  const items = children.map((box): FlexItem<PreparedFlexItem> => {
+    const s = box.style;
+    const insets = resolveInsets(s, width);
+    const horizontal = insets.insetLeft + insets.insetRight;
+    const vertical = insets.insetTop + insets.insetBottom;
+    const left = marginPx(s.marginLeft, width), right = marginPx(s.marginRight, width);
+    const top = marginPx(s.marginTop, width), bottom = marginPx(s.marginBottom, width);
+    const [mainStart, mainEnd] = row ? [left, right] : [top, bottom];
+    const [crossStart, crossEnd] = row ? [top, bottom] : [left, right];
+    const align = s.alignSelf === 'auto' ? style.alignItems : s.alignSelf;
+    const statedWidth = flexLength(s.width, width);
+    const statedHeight = flexLength(s.height, height);
+    const minWidth = flexLength(s.minWidth, width);
+    const minHeight = flexLength(s.minHeight, height);
+    const maxWidth = flexLength(s.maxWidth, width) ?? Infinity;
+    const maxHeight = flexLength(s.maxHeight, height) ?? Infinity;
+    const intrinsic = flexIntrinsic(box, width, c);
+    const lone = box.kind !== 'table' && box.content.kind === 'inline' ? loneAtomic(box.content) : null;
+    const raster = lone?.kind === 'image' && lone.el === box.el ? lone : undefined;
+    const item = { box, ...insets, marginLeft: 0, marginRight: 0, marginTop: 0, marginBottom: 0, minHeight: 0 };
+    const start = box.kind === 'list-item' ? listStart({ ...item, contentWidth: 0 }) + listIndex++ : undefined;
+    const preparations = new Map<number, PreparedFlexContent>();
+    const prepare = (w: number, h?: number) => {
+      w = Math.max(0, w);
+      const known = preparations.get(w);
+      const needsHeight = (raster !== undefined || s.display === 'flex') && h !== undefined
+        && (known === undefined || Math.abs(h - known.height) > 1e-8);
+      if (known !== undefined && !needsHeight) return known;
+      const next = { ...c, skipped: [] as NotRendered[] };
+      if (raster !== undefined && (w === 0 || needsHeight)) {
+        const elements = w > 0 && (h ?? 0) > 0 ? imageElement(raster, w, 0, next, h) : [];
+        if (w === 0 && imageDataOf(raster.el, c) === undefined) {
+          next.skipped.push({ el: raster.el, kind: 'dropped', construct: 'image',
+            detail: raster.el.attrs.get('src') ?? '' });
+        }
+        if (elements !== null) return { elements, width: pt(w), height: h ?? 0, skipped: next.skipped };
+      }
+      // Text can overflow a zero-width item. Use a positive layout width
+      // without changing the item's border box or its siblings' positions.
+      const contentWidth = w > 0 ? w : MIN_CONTENT_WIDTH / PT_PER_PX;
+      const resolved = { ...item, contentWidth };
+      const mapped = start !== undefined && s.listStyleType !== 'none'
+        ? mapList([resolved], [0], 0, next, start) : mapBoxInner(resolved, 0, next, true, h);
+      const elements = attribute(mapped, box.el, next);
+      const prepared = {
+        elements, width: pt(contentWidth), height: measureElements(elements, pt(contentWidth)) / PT_PER_PX,
+        skipped: next.skipped,
+      };
+      if (h === undefined) preparations.set(w, prepared);
+      return prepared;
+    };
+
+    // A non-wrapping column has a definite cross size. Measure its items at
+    // that width when stretched, or at their fit-content width otherwise.
+    const available = Math.max(0, width - horizontal - (left ?? 0) - (right ?? 0));
+    const stretches = (align === 'normal' || align === 'stretch') && left !== undefined && right !== undefined;
+    const autoWidth = stretches && !axes.wrap ? available : Math.max(intrinsic.min, Math.min(available, intrinsic.max));
+    const columnWidth = Math.max(minWidth ?? 0, Math.min(maxWidth, statedWidth ?? autoWidth));
+    const naturalMain = row ? intrinsic.max : prepare(columnWidth).height;
+    const minimum = row
+      ? minWidth ?? Math.min(intrinsic.min, statedWidth ?? Infinity, maxWidth)
+      : minHeight ?? Math.min(naturalMain, statedHeight ?? Infinity, maxHeight);
+    const mainProperty = row ? statedWidth : statedHeight;
+    const basis = flexLength(s.flexBasis, mainSize)
+      ?? (s.flexBasis === 'auto' ? mainProperty : undefined) ?? naturalMain;
+
+    return {
+      value: { prepare, frame: frameOf({ ...item, contentWidth: 0 }, c) },
+      order: s.order, grow: s.flexGrow, shrink: s.flexShrink, basis,
+      min: minimum, max: row ? maxWidth : maxHeight,
+      mainInsets: row ? horizontal : vertical,
+      crossInsets: row ? vertical : horizontal,
+      mainMargins: reverse ? [mainEnd, mainStart] : [mainStart, mainEnd],
+      crossMargins: wrapReverse ? [crossEnd, crossStart] : [crossStart, crossEnd],
+      align,
+      crossSize: (main) => {
+        const stated = row ? statedHeight : statedWidth;
+        const min = (row ? minHeight : minWidth) ?? 0;
+        const max = row ? maxHeight : maxWidth;
+        const natural = row ? prepare(main).height : columnWidth;
+        return { min, max, auto: stated === undefined, size: Math.max(min, Math.min(max, stated ?? natural)) };
+      },
+    };
+  });
+  const layout = layoutFlex(items, style, axes, width, height,
+    row ? columnGap : rowGap, row ? rowGap : columnGap, minContainerHeight, maxContainerHeight);
+  return positionedBoxes(layout.rects.map((rect) => {
+    const { prepare, frame } = rect.value;
+    const content = prepare(rect.width - (frame.insetLeft + frame.insetRight) / PT_PER_PX,
+      Math.max(0, rect.height - (frame.insetTop + frame.insetBottom) / PT_PER_PX));
+    c.skipped.push(...content.skipped);
+    return {
+      x: pt(rect.x), y: pt(rect.y), width: pt(rect.width), height: pt(rect.height),
+      row: rect.row && { top: pt(rect.row.top), height: pt(rect.row.height) },
+      frame, elements: content.elements, contentWidth: content.width, contentHeight: pt(content.height),
+    };
+  }), pt(width), pt(layout.height));
 }
 
 /** CSS list-style-type values that NUMBER rather than bullet. */
@@ -672,7 +864,7 @@ function listStart(first: ResolvedBox): number {
  *  nested list arrive as an ordinary element in `blocks` and need no second
  *  path. */
 function mapList(
-  run: ResolvedBox[], gaps: number[], spaceBefore: number, c: Ctx,
+  run: ResolvedBox[], gaps: number[], spaceBefore: number, c: Ctx, start = listStart(run[0]),
 ): FlowElement[] {
   const first = run[0];
   const style = first.box.style;
@@ -705,7 +897,7 @@ function mapList(
   });
   return list(items, {
     ordered: ORDERED_TYPES.has(style.listStyleType),
-    start: listStart(first),
+    start,
     fontSize: pt(style.fontSize),
     align: alignOf(style.textAlign),
     spaceBefore,
@@ -811,6 +1003,7 @@ export function* lowerHtmlSteps(root: HtmlDocument, options: CssFlowOptions, con
   const containingWidthPx = options.width / PT_PER_PX;
   const c: Ctx = {
     skipped: report, unsupported, resolveImage: options.resolveImage,
+    imageData: new WeakMap(),
     makeFloat: options.makeFloat, renderSvg: options.renderSvg,
     onNotRendered: options.onNotRendered, containingWidthPx,
   };

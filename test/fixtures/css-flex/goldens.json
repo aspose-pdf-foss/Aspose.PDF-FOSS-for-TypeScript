@@ -1,0 +1,295 @@
+{
+  "chrome": "Chrome/152.0.7977.54",
+  "cases": [
+    {
+      "id": "wrap-gap-align",
+      "container": "flex-flow:row wrap;width:200px;gap:12px 10px;justify-content:space-between;align-items:center",
+      "items": [
+        "width:70px;height:20px",
+        "width:70px;height:40px",
+        "width:70px;height:30px",
+        "width:70px;height:10px"
+      ],
+      "rects": [
+        [
+          0,
+          10,
+          70,
+          20
+        ],
+        [
+          130,
+          0,
+          70,
+          40
+        ],
+        [
+          0,
+          52,
+          70,
+          30
+        ],
+        [
+          130,
+          62,
+          70,
+          10
+        ]
+      ]
+    },
+    {
+      "id": "grow-with-max",
+      "container": "width:250px;column-gap:10px;height:42px",
+      "items": [
+        "flex:1 1 50px;max-width:65px",
+        "flex:2 1 50px",
+        "flex:1 1 50px"
+      ],
+      "rects": [
+        [
+          0,
+          0,
+          65,
+          42
+        ],
+        [
+          75,
+          0,
+          93.328125,
+          42
+        ],
+        [
+          178.328125,
+          0,
+          71.671875,
+          42
+        ]
+      ]
+    },
+    {
+      "id": "weighted-shrink-with-min",
+      "container": "width:195px;gap:5px;height:28px",
+      "items": [
+        "flex:0 1 100px;min-width:80px;padding:0 5px",
+        "flex:0 2 80px",
+        "flex:0 1 60px"
+      ],
+      "rects": [
+        [
+          0,
+          0,
+          90,
+          28
+        ],
+        [
+          95,
+          0,
+          47.265625,
+          28
+        ],
+        [
+          147.265625,
+          0,
+          47.734375,
+          28
+        ]
+      ]
+    },
+    {
+      "id": "reverse-order-and-auto-margin",
+      "container": "width:240px;height:60px;flex-direction:row-reverse;align-items:end;justify-content:center;gap:5px",
+      "items": [
+        "width:50px;height:20px;order:2",
+        "width:55px;height:15px;margin-left:auto",
+        "width:45px;height:12px;align-self:start"
+      ],
+      "rects": [
+        [
+          0,
+          40,
+          50,
+          20
+        ],
+        [
+          185,
+          45,
+          55,
+          15
+        ],
+        [
+          55,
+          0,
+          45,
+          12
+        ]
+      ]
+    },
+    {
+      "id": "wrap-reverse-align-content",
+      "container": "width:170px;height:150px;flex-wrap:wrap-reverse;align-content:space-around;justify-content:space-evenly;gap:10px",
+      "items": [
+        "width:70px;height:20px",
+        "width:70px;height:35px",
+        "width:70px;height:30px",
+        "width:70px;height:10px"
+      ],
+      "rects": [
+        [
+          6.65625,
+          111.25,
+          70,
+          20
+        ],
+        [
+          93.328125,
+          96.25,
+          70,
+          35
+        ],
+        [
+          6.65625,
+          18.75,
+          70,
+          30
+        ],
+        [
+          93.328125,
+          38.75,
+          70,
+          10
+        ]
+      ]
+    },
+    {
+      "id": "column-flex",
+      "container": "width:180px;height:165px;flex-direction:column;row-gap:10px;align-items:center",
+      "items": [
+        "flex:1 1 30px;width:50px",
+        "flex:2 1 30px;align-self:stretch",
+        "flex:none;height:35px;width:80px"
+      ],
+      "rects": [
+        [
+          65,
+          0,
+          50,
+          46.671875
+        ],
+        [
+          0,
+          56.671875,
+          180,
+          63.328125
+        ],
+        [
+          50,
+          130,
+          80,
+          35
+        ]
+      ]
+    },
+    {
+      "id": "column-wrap-reverse",
+      "container": "width:200px;height:100px;flex-flow:column-reverse wrap;gap:5px 10px;align-content:space-between;align-items:end",
+      "items": [
+        "width:35px;height:40px",
+        "width:60px;height:35px",
+        "width:20px;height:45px",
+        "width:60px;height:45px"
+      ],
+      "rects": [
+        [
+          25,
+          60,
+          35,
+          40
+        ],
+        [
+          0,
+          20,
+          60,
+          35
+        ],
+        [
+          180,
+          55,
+          20,
+          45
+        ],
+        [
+          140,
+          5,
+          60,
+          45
+        ]
+      ]
+    },
+    {
+      "id": "percentage-basis-and-cross",
+      "container": "width:220px;height:80px;gap:5%;align-items:center",
+      "items": [
+        "flex:0 0 25%;height:50%",
+        "flex:0 0 50%;height:25%"
+      ],
+      "rects": [
+        [
+          0,
+          20,
+          55,
+          40
+        ],
+        [
+          66,
+          30,
+          110,
+          20
+        ]
+      ]
+    },
+    {
+      "id": "invalid-shorthand-preserves-cascade",
+      "container": "width:200px;height:40px;gap:10px;gap:20px -5px;flex-flow:row;flex-flow:column column",
+      "items": [
+        "flex:1 1 40px;flex:0 0 -10px",
+        "flex:1 1 40px;flex:0 0 nonsense"
+      ],
+      "rects": [
+        [
+          0,
+          0,
+          95,
+          40
+        ],
+        [
+          105,
+          0,
+          95,
+          40
+        ]
+      ]
+    },
+    {
+      "id": "subunit-grow-and-auto-cross-margins",
+      "container": "width:200px;height:60px;justify-content:end",
+      "items": [
+        "flex:0.25 1 40px;height:15px;margin-top:auto",
+        "flex:0.25 1 40px;height:20px;margin-top:auto;margin-bottom:auto"
+      ],
+      "rects": [
+        [
+          60,
+          45,
+          70,
+          15
+        ],
+        [
+          130,
+          20,
+          70,
+          20
+        ]
+      ]
+    }
+  ]
+}

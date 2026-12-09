@@ -2793,11 +2793,9 @@ Source (`src/`):
   `document.js`, `page.js`, any PDF object module, any `node:` module,
   `svgcss.js` or `svgstyle.js`, and none throws. Nothing is exported from
   `index.ts` — `zch2.3` is the next consumer.
-  **Invariant:** the property set is bounded by what `zch2.3`, `zch2.4` and
-  `zch2.6` will consume, not by CSS. **52** longhands (43 until `v9j3.4` added the four radii, `background-image`, `-size`, `-repeat` and `-position-x`/`-y`), asserted, so a
-  half-pasted table is a red build; a property outside them is recorded as
-  `unknown-property` for `zch2.7` rather than dropped, which is what makes
-  "we do not implement flexbox" reportable instead of invisible.
+  **Invariant:** the property set follows the layout capabilities the importer
+  consumes. The test asserts all **68** longhands. The cascade records other
+  properties as `unknown-property`.
   **Invariant (`zch2.2.6`):** `LengthPct` is ONE shape,
   `{ px, pct }`, not the `{px} | {pct}` union it was — forced by the math
   functions, since `calc(100% - 20px)` is neither arm. A THIRD arm would have
@@ -3537,6 +3535,11 @@ Source (`src/`):
   ABSOLUTE POSITIONS ARE OUTSIDE THE CORPUS, because we produce none. So are
   floats, line breaking, inline geometry and clearance.
   `test/fixtures/css-box/PROVENANCE.md` says so at the top.
+- **cssflex.ts** — resolve flex lines, item sizes, and alignment in CSS
+  pixels. Each line distributes its own free space. A bound on one item
+  can redistribute space to its peers. The mapper measures item content
+  at its resolved width before cross-axis alignment. `cssframe.ts` places
+  the resulting bands through the standard Flow protocol.
 - **cssflow.ts**, **cssframe.ts** — the styled box tree lowered to
   `FlowElement[]` (`zch2.4`). `cssflow.ts` is the mapper and owns nothing
   else: it knows about columns, rects and pagination not at all, which is what
@@ -3616,9 +3619,10 @@ Source (`src/`):
   slice to the full minimum, so a three-child 100pt box comes out 300. Third
   instance of the pattern behind a list item's marker, a split table's
   `TableTagger` and `QuoteStruct`.
-  **Note:** `measure()` IGNORES `minHeight` and so under-reports for such a
-  box — the padding reads the holder's running total, which a non-destructive
-  dry run must not touch. Its only consumer is keep-with-next.
+  An unbounded measurement includes the minimum-height padding using the
+  frame's memoized natural height. The last slice accounts for it once.
+  Finite measurements can refer to a continuation, so placement still uses
+  the frame's running total for those.
   **Invariant:** a heading is routed through `heading()` with the cascade's
   font and size passed EXPLICITLY, so the builder's own defaults never
   double-apply on top of the UA sheet's. What that buys is `/H1`..`/H6` and

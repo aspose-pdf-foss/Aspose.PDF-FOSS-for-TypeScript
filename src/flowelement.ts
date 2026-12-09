@@ -26,6 +26,8 @@ export type FlowClear = ClearSide;
 export interface MeasureContext {
   width: number;
   availHeight: number;
+  /** The current channel is narrowed by an active float. */
+  besideFloat?: boolean;
   /** The factor an enclosing paragraph indent was squeezed by (`insetScale`),
    *  which the text's first-line indent must scale by too — a hanging line
    *  reaches back by the left room actually GRANTED, not the room stated.
@@ -46,6 +48,8 @@ export interface PlaceContext {
   top: number;
   width: number;
   availHeight: number;
+  /** See {@link MeasureContext.besideFloat}. */
+  besideFloat?: boolean;
   /** The gap the engine inserts between two consecutive elements, over and above
    *  their own `spaceAfter`/`spaceBefore`. A decorating element that must paint
    *  across that gap (a quote bar) cannot otherwise know it. Optional: a caller

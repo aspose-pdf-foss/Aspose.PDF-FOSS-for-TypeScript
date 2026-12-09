@@ -5,10 +5,8 @@
  *  Invariant: a PURE LEAF over cssvalue.js and the two parser modules' TYPES.
  *  No Document, no PDF object, no `node:` import.
  *
- *  Invariant: the set is bounded by what zch2.3, zch2.4 and zch2.6 will
- *  consume, not by CSS. 52 longhands, asserted — a property outside them is
- *  recorded as `unknown-property` for zch2.7 rather than dropped, which is
- *  what makes "we do not implement flexbox" reportable instead of invisible.
+ *  Invariant: the set is bounded by the layout capabilities we consume.
+ *  A property outside it is recorded as `unknown-property`.
  *
  *  Invariant: `compute` returns `undefined` for a value it cannot read, and
  *  NEVER throws. An empty value is one of those: cssparse.ts reports `color:`
@@ -31,6 +29,9 @@ import {
 export type LineHeight = 'normal' | { number: number } | { px: number };
 export type Auto<T> = T | 'auto';
 export type DecorationLine = 'underline' | 'overline' | 'line-through';
+type FlexPosition = 'start' | 'end' | 'flex-start' | 'flex-end' | 'center';
+type FlexAlignment = FlexPosition | 'normal' | 'stretch';
+type FlexDistribution = FlexAlignment | 'space-between' | 'space-around' | 'space-evenly';
 
 export type BorderStyle = 'none' | 'hidden' | 'solid' | 'dotted' | 'dashed'
   | 'double' | 'groove' | 'ridge' | 'inset' | 'outset';
@@ -51,13 +52,29 @@ export interface ComputedStyle {
   whiteSpace: 'normal' | 'pre' | 'nowrap' | 'pre-wrap' | 'pre-line';
   verticalAlign: 'baseline' | 'sub' | 'super' | 'top' | 'middle' | 'bottom'
     | 'text-top' | 'text-bottom';
-  display: 'inline' | 'block' | 'inline-block' | 'list-item' | 'none'
+  display: 'inline' | 'block' | 'inline-block' | 'list-item' | 'none' | 'flex'
     | 'table' | 'table-row-group' | 'table-header-group' | 'table-footer-group'
     | 'table-row' | 'table-cell' | 'table-caption';
   float: 'none' | 'left' | 'right';
   clear: 'none' | 'left' | 'right' | 'both';
   width: Auto<LengthPct>;
   height: Auto<LengthPct>;
+  minWidth: Auto<LengthPct>;
+  minHeight: Auto<LengthPct>;
+  maxWidth: LengthPct | 'none';
+  maxHeight: LengthPct | 'none';
+  flexDirection: 'row' | 'row-reverse' | 'column' | 'column-reverse';
+  flexWrap: 'nowrap' | 'wrap' | 'wrap-reverse';
+  flexGrow: number;
+  flexShrink: number;
+  flexBasis: Auto<LengthPct> | 'content' | '0%';
+  order: number;
+  justifyContent: FlexDistribution | 'left' | 'right';
+  alignItems: FlexAlignment;
+  alignSelf: FlexAlignment | 'auto' | 'self-start' | 'self-end';
+  alignContent: FlexDistribution;
+  rowGap: LengthPct;
+  columnGap: LengthPct;
   marginTop: Auto<LengthPct>;
   marginRight: Auto<LengthPct>;
   marginBottom: Auto<LengthPct>;
@@ -157,9 +174,7 @@ export const FONT_SIZE_KEYWORDS: Readonly<Record<string, number>> = {
 const FONT_SCALE = 1.2;
 
 // ---- helper factories ------------------------------------------------------
-// Each returns a `compute`. They exist so the 52 rows below carry only what
-// differs per property; a grammar written out 52 times is 52 chances to
-// disagree with itself.
+// Each returns a `compute`, so a shared grammar is defined once.
 
 /** One of a fixed set of keywords. */
 function kw<T extends string>(...allowed: T[]): PropDef['compute'] {
@@ -212,6 +227,36 @@ const BORDER_STYLES: BorderStyle[] = ['none', 'hidden', 'solid', 'dotted',
 
 /** The length context a compute hands cssbackground.ts. */
 const lc = (c: PropContext) => ({ fontSize: c.fontSize, rootFontSize: c.rootFontSize });
+
+function nonnegativeLength(...keywords: string[]): PropDef['compute'] {
+  return (v, c) => {
+    const word = keywordOf(v);
+    if (word !== undefined) return keywords.includes(word) ? word : undefined;
+    const value = lengthOf(v, lc(c));
+    if (value === undefined || trimWs(v)[0]?.kind === 'function') return value;
+    return resolveLengthPct(value, 100) >= 0 ? value : undefined;
+  };
+}
+
+const nonnegativeNumber: PropDef['compute'] = (v, c) => {
+  const value = numberOf(v, lc(c));
+  return value !== undefined && Number.isFinite(value) && value >= 0 ? value : undefined;
+};
+
+const flexBasisLength = nonnegativeLength('auto', 'content');
+const computeFlexBasis: PropDef['compute'] = (v, c) => {
+  const first = trimWs(v)[0];
+  const value = flexBasisLength(v, c);
+  // An indefinite main size resolves even a zero percentage to content.
+  return value !== undefined && first?.kind === 'percentage' && first.value === 0 ? '0%' : value;
+};
+
+const gapLength = nonnegativeLength();
+const computeGap: PropDef['compute'] = (v, c) =>
+  keywordOf(v) === 'normal' ? ZERO_LENGTH : gapLength(v, c);
+
+const FLEX_ALIGNMENTS = ['normal', 'stretch', 'start', 'end', 'flex-start', 'flex-end', 'center'] as const;
+const FLEX_DISTRIBUTIONS = [...FLEX_ALIGNMENTS, 'space-between', 'space-around', 'space-evenly'] as const;
 
 // ---- the per-property computes that are not a plain factory ----------------
 
@@ -343,13 +388,32 @@ export const PROPERTIES: ReadonlyMap<string, PropDef> = new Map<string, PropDef>
   ['vertical-align', def('verticalAlign', false, 'baseline',
     kw('baseline', 'sub', 'super', 'top', 'middle', 'bottom', 'text-top', 'text-bottom'))],
   ['display', def('display', false, 'inline',
-    kw('inline', 'block', 'inline-block', 'list-item', 'none', 'table',
+    kw('inline', 'block', 'inline-block', 'list-item', 'none', 'table', 'flex',
       'table-row-group', 'table-header-group', 'table-footer-group',
       'table-row', 'table-cell', 'table-caption'))],
   ['float', def('float', false, 'none', kw('none', 'left', 'right'))],
   ['clear', def('clear', false, 'none', kw('none', 'left', 'right', 'both'))],
   ['width', def('width', false, 'auto', lenAuto())],
   ['height', def('height', false, 'auto', lenAuto())],
+  ['min-width', def('minWidth', false, 'auto', nonnegativeLength('auto'))],
+  ['min-height', def('minHeight', false, 'auto', nonnegativeLength('auto'))],
+  ['max-width', def('maxWidth', false, 'none', nonnegativeLength('none'))],
+  ['max-height', def('maxHeight', false, 'none', nonnegativeLength('none'))],
+  ['flex-direction', def('flexDirection', false, 'row', kw('row', 'row-reverse', 'column', 'column-reverse'))],
+  ['flex-wrap', def('flexWrap', false, 'nowrap', kw('nowrap', 'wrap', 'wrap-reverse'))],
+  ['flex-grow', def('flexGrow', false, 0, nonnegativeNumber)],
+  ['flex-shrink', def('flexShrink', false, 1, nonnegativeNumber)],
+  ['flex-basis', def('flexBasis', false, 'auto', computeFlexBasis)],
+  ['order', def('order', false, 0, (v, c) => {
+    const value = numberOf(v, lc(c));
+    return Number.isInteger(value) ? value : undefined;
+  })],
+  ['justify-content', def('justifyContent', false, 'normal', kw(...FLEX_DISTRIBUTIONS, 'left', 'right'))],
+  ['align-items', def('alignItems', false, 'normal', kw(...FLEX_ALIGNMENTS))],
+  ['align-self', def('alignSelf', false, 'auto', kw('auto', ...FLEX_ALIGNMENTS, 'self-start', 'self-end'))],
+  ['align-content', def('alignContent', false, 'normal', kw(...FLEX_DISTRIBUTIONS))],
+  ['row-gap', def('rowGap', false, ZERO_LENGTH, computeGap)],
+  ['column-gap', def('columnGap', false, ZERO_LENGTH, computeGap)],
   ['margin-top', def('marginTop', false, ZERO_LENGTH, lenAuto())],
   ['margin-right', def('marginRight', false, ZERO_LENGTH, lenAuto())],
   ['margin-bottom', def('marginBottom', false, ZERO_LENGTH, lenAuto())],
