@@ -53,6 +53,7 @@ import {
   resolveRadii, sliceRadii, hasRadius, type CornerSpec, type BgLayer,
 } from './boxpaint.js';
 import type { BuiltSvg } from './svgembed.js';
+import type { CssStackingContext } from './cssbox.js';
 import { measureElements, measureElementBaselines, placeElements } from './flowplace.js';
 import type { BlockAtomic } from './stamp.js';
 import { paintWithTransform } from './csstransformpaint.js';
@@ -512,7 +513,7 @@ export interface PositionedBox {
   pendingPositioned?: ((
     page: PlaceContext['page'], parentX: number, parentTop: number, done?: boolean,
   ) => PositionedBox | undefined)[];
-  stacking?: { rank: number; context: boolean; order?: number };
+  stacking?: { rank: number; context: boolean; order?: number; scope?: CssStackingContext; destination?: CssStackingContext };
   /** null hides a box with a singular visual transform. */
   transform?(x: number, top: number, fragmentHeight?: number): Matrix | null;
   /** A sticky layout item's translation in the surrounding print area. */
@@ -585,7 +586,7 @@ function deferPositionedOverflow(
 }
 
 function paintPositionedContents(ctx: PlaceContext, box: PositionedBox, paint: () => void): void {
-  if (box.stacking?.context) paintCssStackingContext(ctx, paint);
+  if (box.stacking?.context) paintCssStackingContext(ctx, paint, box.stacking.scope);
   else paint();
 }
 
@@ -601,7 +602,7 @@ function withPositionedTransform(
     else paintWithTransform(ctx, matrix, paint);
   };
   if (box.stacking === undefined) draw();
-  else paintCssLayer(ctx, box.stacking.rank, draw, box.stacking.order);
+  else paintCssLayer(ctx, box.stacking.rank, draw, box.stacking.order, box.stacking.destination);
 }
 
 /** A descendant that extends past this page still belongs to this transform. */

@@ -25,3 +25,9 @@ established by continued text.
 
 The stacking test records the fill order from Chrome 152 printed pages with
 200 × 120 CSS-pixel paper, backgrounds enabled, and zero margins.
+`detached-goldens.json` uses the same page settings and records both the
+ordered colors and page-local rectangles in points from the top left. The
+fixtures cover viewport-fixed children, fixed children of a transformed
+containing block, and absolute children of static grid and flex items.
+They include a negative layer inside a grid item and a fixed box repeated
+on a page where its stacking ancestor has no fragment.

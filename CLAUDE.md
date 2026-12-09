@@ -3566,6 +3566,10 @@ Source (`src/`):
   while Flow continues to measure and place boxes in layout order. A stacking
   context keeps its descendants in one parent layer. Each HTML placement
   preserves preexisting page content beneath its own layers.
+  Detached boxes carry their source stacking context from `cssbox.ts`.
+  The page compositor inserts their recorded ink at the destination context
+  with its original placement matrix. A repeated fixed box can reconstruct
+  its ancestor layers on a page where those ancestors have no painted fragment.
 - **widgettransform.ts** — retain an authored widget's original layout box
   and affine placement in its appearance form. The PDF appearance generator
   reuses that geometry when the field's value or style changes after reopening.

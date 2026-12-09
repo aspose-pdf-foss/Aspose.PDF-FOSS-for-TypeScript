@@ -50,8 +50,8 @@ import { LoadLimits } from './loadlimits.js';
 import { elementDepth } from './htmldom.js';
 import type { HtmlDocument, HtmlElement } from './htmldom.js';
 import type { ComputedStyle, UnsupportedDeclaration } from './cssprop.js';
-import type { BoxNode } from './cssbox.js';
-import { buildBoxes } from './cssbox.js';
+import type { BoxNode, CssStackingContext } from './cssbox.js';
+import { buildBoxes, establishesStackingContext } from './cssbox.js';
 import type { ResolvedBox } from './cssresolve.js';
 import { marginPx, resolveBoxes, resolveInsets } from './cssresolve.js';
 import { collapseMargins, outerMargins } from './cssmargin.js';
@@ -261,6 +261,7 @@ interface Ctx {
   skipped: NotRendered[];
   unsupported: UnsupportedDeclaration[];
   stackingOrder?: ReadonlyMap<HtmlElement, number>;
+  stackingContexts: ReadonlyMap<HtmlElement, CssStackingContext>;
   stacking?: CssPaintOrder;
   resolveImage?: (src: string, alt: string) => Uint8Array | undefined;
   imageData: WeakMap<HtmlElement, Uint8Array | undefined>;
@@ -831,8 +832,9 @@ function stickyDisplacement(
 function stickyBlock(elements: FlowElement[], r: ResolvedBox, containingWidth: number, c: Ctx, ungrouped: boolean): FlowElement[] {
   const { top, right, bottom, left } = r.box.style;
   const order = r.box.el === null ? undefined : c.stackingOrder?.get(r.box.el);
+  const scope = r.box.el === null ? undefined : c.stackingContexts.get(r.box.el);
   const paintContext = <T>(ctx: PlaceContext, paint: () => T) =>
-    paintCssLayer(ctx, 0, () => paintCssStackingContext(ctx, paint), order);
+    paintCssLayer(ctx, 0, () => paintCssStackingContext(ctx, paint, scope), order);
   if (top === 'auto' && right === 'auto' && bottom === 'auto' && left === 'auto')
     return ungrouped ? paintOrderedBoxes(elements, (ctx, paint) => paintContext(ctx, paint)) : elements;
   const width = pt(r.contentWidth + r.insetLeft + r.insetRight);
@@ -1358,7 +1360,10 @@ function positionLayoutItems(
   // Flex and grid items already arrive in order-modified document order.
   const orderedLayers = items.flatMap(({ stacking }) => stacking?.order === undefined ? [] : [stacking]);
   const positions = orderedLayers.map(layer => layer.order!).sort((a, b) => a - b);
-  for (const [index, layer] of orderedLayers.entries()) layer.order = positions[index];
+  for (const [index, layer] of orderedLayers.entries()) {
+    layer.order = positions[index];
+    if (layer.scope !== undefined) layer.scope.order = layer.order;
+  }
   return positionedBoxes(items, pt(width), pt(height),
     rows?.map((row) => ({ top: pt(row.top), height: pt(row.height) })), { fragmentRows });
 }
@@ -1417,7 +1422,7 @@ function positionedItem(rect: LayoutRect, cw: number, ch: number | undefined, c:
   const paddingWidth = Math.max(0, rect.width - borderLeft - borderRight);
   const paddingHeight = Math.max(0, rect.height - borderTop - borderBottom);
   const zIndex = style.position !== 'static' || layoutItem ? style.zIndex : 'auto';
-  const context = zIndex !== 'auto' || style.transform.length > 0 || style.position === 'fixed' || style.position === 'sticky';
+  const context = establishesStackingContext(style, layoutItem);
   let sticky: Matrix | undefined;
   const pendingPositioned: NonNullable<PositionedBox['pendingPositioned']> = [];
   const positioned: PositionedBox[] = [];
@@ -1455,6 +1460,8 @@ function positionedItem(rect: LayoutRect, cw: number, ch: number | undefined, c:
     stacking: context || style.position !== 'static' ? {
       rank: zIndex === 'auto' ? 0 : zIndex, context,
       order: box.el === null ? undefined : c.stackingOrder?.get(box.el),
+      scope: box.el === null ? undefined : c.stackingContexts.get(box.el),
+      destination: box.detachedContext,
     } : undefined,
     positioned: positioned.length > 0 ? positioned : undefined,
     pendingPositioned: pendingPositioned.length > 0 ? pendingPositioned : undefined,
@@ -2030,7 +2037,7 @@ export function* lowerHtmlSteps(root: HtmlDocument, options: CssFlowOptions, con
   const limits = options.limits ?? LoadLimits.defaults;
   limits.enforce('maxNestingDepth', elementDepth(root), 'HTML element');
   let fragments!: FragmentLinks;
-  const { boxes, fixed, unsupported, report, stackingOrder } = buildBoxes(root, options.resolveFamily, limits,
+  const { boxes, fixed, unsupported, report, stackingOrder, stackingContexts } = buildBoxes(root, options.resolveFamily, limits,
     options.stylesheetFonts, options.interactiveForms, styles => fragments = new FragmentLinks(styles));
   // The SAME array, so the flow phase appends to what the box phase produced
   // — one list rather than a merge step that could reorder or lose a record.
@@ -2039,7 +2046,7 @@ export function* lowerHtmlSteps(root: HtmlDocument, options: CssFlowOptions, con
   const containingWidthPx = options.width / PT_PER_PX;
   const stacking = stackingOrder === undefined ? undefined : new CssPaintOrder();
   const c: Ctx = {
-    skipped: report, unsupported, stackingOrder, stacking, resolveImage: options.resolveImage,
+    skipped: report, unsupported, stackingOrder, stackingContexts, stacking, resolveImage: options.resolveImage,
     imageData: new WeakMap(),
     backgroundImages: new WeakMap(),
     staticPositions: new WeakMap(),

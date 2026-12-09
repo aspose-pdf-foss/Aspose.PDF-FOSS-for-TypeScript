@@ -132,7 +132,24 @@ export type BoxNode = (BlockBox | TableBox) & {
   positioned?: BoxNode[];
   hasStaticPosition?: boolean;
   inlineContaining?: HtmlElement;
+  detachedContext?: CssStackingContext;
 };
+
+export interface CssStackingContext {
+  parent?: CssStackingContext;
+  rank: number;
+  order: number;
+  receivesDetached?: boolean;
+}
+
+function isFlexOrGrid(display: ComputedStyle['display']): boolean {
+  return display === 'flex' || display === 'inline-flex' || display === 'grid' || display === 'inline-grid';
+}
+
+export function establishesStackingContext(style: ComputedStyle, layoutItem = false): boolean {
+  return (style.zIndex !== 'auto' && (layoutItem || style.position !== 'static'))
+    || style.transform.length > 0 || style.position === 'fixed' || style.position === 'sticky';
+}
 
 const TABLE_DISPLAYS = new Set<ComputedStyle['display']>([
   'table', 'table-row-group', 'table-header-group', 'table-footer-group',
@@ -171,20 +188,29 @@ function isBlockLevel(
 function attachPositioned(
   box: BoxNode, containing: BoxNode, fixedContaining: BoxNode | undefined,
   detached: Map<HtmlElement, BoxNode[]>, fixed: Map<HtmlElement, BoxNode>,
+  enclosingContext: ReadonlyMap<HtmlElement, CssStackingContext>,
 ): void {
   if (box.el !== null && (box.style.position !== 'static' || box.style.transform.length > 0)) containing = box;
   if (box.el !== null && box.style.transform.length > 0) fixedContaining = box;
   for (const child of (box.el === null ? undefined : detached.get(box.el)) ?? []) {
     const owner = child.style.position === 'fixed' ? fixedContaining : containing;
+    const source = child.el?.parent;
+    const paintContext = source?.kind === 'element' ? enclosingContext.get(source) : undefined;
+    const layoutContext = owner?.el ? enclosingContext.get(owner.el) : undefined;
+    if (paintContext !== undefined && paintContext !== layoutContext) {
+      child.detachedContext = paintContext;
+      for (let scope: CssStackingContext | undefined = paintContext; scope !== undefined && !scope.receivesDetached; scope = scope.parent)
+        scope.receivesDetached = true;
+    }
     if (owner !== undefined) (owner.positioned ??= []).push(child);
     else if (child.el !== null) fixed.set(child.el, child);
-    attachPositioned(child, containing, fixedContaining, detached, fixed);
+    attachPositioned(child, containing, fixedContaining, detached, fixed, enclosingContext);
   }
   if (box.kind !== 'table' && box.content.kind === 'blocks')
-    for (const child of box.content.children) attachPositioned(child, containing, fixedContaining, detached, fixed);
+    for (const child of box.content.children) attachPositioned(child, containing, fixedContaining, detached, fixed, enclosingContext);
   if (box.kind !== 'table' && box.content.kind === 'inline')
     for (const atomic of box.content.atomics)
-      if (atomic.kind === 'box') attachPositioned(atomic.box, containing, fixedContaining, detached, fixed);
+      if (atomic.kind === 'box') attachPositioned(atomic.box, containing, fixedContaining, detached, fixed, enclosingContext);
 }
 
 /** Does this node contribute anything to an inline context?
@@ -205,7 +231,7 @@ export function buildBoxes(
   interactiveForms = false,
   fragmentLinks?: (styles: ReadonlyMap<HtmlElement, ComputedStyle>) => CssFragmentLinks,
 ): { boxes: BoxNode[]; fixed: BoxNode[]; unsupported: UnsupportedDeclaration[]; report: NotRendered[];
-  stackingOrder?: ReadonlyMap<HtmlElement, number> } {
+  stackingOrder?: ReadonlyMap<HtmlElement, number>; stackingContexts: ReadonlyMap<HtmlElement, CssStackingContext> } {
   const { styles, unsupported, fontFaces } = computeStyles(root, limits);
   const fragments = fragmentLinks?.(styles);
   const report: NotRendered[] = [];
@@ -534,22 +560,43 @@ export function buildBoxes(
   const docEl = root.children.find((c): c is HtmlElement => c.kind === 'element');
   const boxes: BoxNode[] = [];
   const fixed = new Map<HtmlElement, BoxNode>();
+  const stackingContexts = new Map<HtmlElement, CssStackingContext>();
+  const enclosingContext = new Map<HtmlElement, CssStackingContext>();
+  let stackingOrder: Map<HtmlElement, number> | undefined;
   if (docEl !== undefined) {
     const b = boxFor(docEl);
     if (b !== null) {
-      attachPositioned(b, b, undefined, detached, fixed);
+      // The cascade walks DOM order. Follow that ancestry before the layout
+      // walk attaches an out-of-flow box to its containing block.
+      for (const style of styles.values()) {
+        if (style.zIndex !== 'auto' || style.position !== 'static' || style.transform.length > 0) {
+          stackingOrder = new Map();
+          break;
+        }
+      }
+      if (stackingOrder !== undefined) {
+        for (const [el, style] of styles) {
+          const order = stackingOrder.size;
+          stackingOrder.set(el, order);
+          const parent = el.parent?.kind === 'element' ? el.parent : undefined;
+          const parentStyle = parent === undefined ? undefined : styles.get(parent);
+          const layoutItem = parentStyle !== undefined && isFlexOrGrid(parentStyle.display) && !isOutOfFlow(style);
+          let scope = parent === undefined ? undefined : enclosingContext.get(parent);
+          if (establishesStackingContext(style, layoutItem)) {
+            scope = { parent: scope, rank: style.zIndex === 'auto' ? 0 : style.zIndex, order };
+            stackingContexts.set(el, scope);
+          }
+          if (scope !== undefined) enclosingContext.set(el, scope);
+        }
+      }
+      attachPositioned(b, b, undefined, detached, fixed, enclosingContext);
       boxes.push(b);
     }
   }
-  // The cascade walks DOM order. The containing-block walk above can reach a
-  // later sibling's detached box before a normal child's subtree.
   const fixedBoxes: BoxNode[] = [];
-  let hasStacking = false;
-  for (const [el, style] of styles) {
+  for (const el of styles.keys()) {
     const box = fixed.get(el);
     if (box !== undefined) fixedBoxes.push(box);
-    if (style.zIndex !== 'auto' || style.position !== 'static' || style.transform.length > 0) hasStacking = true;
   }
-  const stackingOrder = hasStacking ? new Map([...styles.keys()].map((el, index) => [el, index])) : undefined;
-  return { boxes, fixed: fixedBoxes, unsupported, report, stackingOrder };
+  return { boxes, fixed: fixedBoxes, unsupported, report, stackingOrder, stackingContexts };
 }

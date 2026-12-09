@@ -1093,6 +1093,11 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ### Fixed
 
+- **Detached HTML boxes keep their stacking ancestry in print.** A viewport-fixed
+  child or an absolute child of a static grid or flex item paints within its
+  source stacking context. Chrome 152 fixtures compare paint order and
+  positioning, including repeated fixed boxes across page breaks. (f2jz.14)
+
 - **Visible overflow from short transformed blocks continues across pages.**
   Text, links, and positioned descendants can carry to later pages while
   following blocks keep their original flow positions. Chrome 152 fixtures

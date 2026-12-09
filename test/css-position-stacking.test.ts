@@ -1,8 +1,11 @@
+import { readFileSync } from 'node:fs';
 import { describe, expect, it } from 'vitest';
 import { parseContentStream } from '../src/content.js';
 import { Document } from '../src/document.js';
+import { placeElements } from '../src/flowplace.js';
 import type { Page } from '../src/page.js';
 import { PageFormat } from '../src/pageformat.js';
+import { visitContent } from '../src/text.js';
 
 const colors = new Map([
   ['1,0,0', 'red'], ['0,1,0', 'lime'], ['0,0,1', 'blue'],
@@ -92,5 +95,53 @@ describe('CSS layer order measured in Chrome print PDFs', () => {
     const result = page.AddHtml(head + cases[0].html, [0, 0, 150, 90]);
     expect(result.remainder).toEqual([]);
     expect(paintedColors(page)).toEqual(['cyan', 'lime', 'red']);
+  });
+});
+
+interface PrintedLayers { colors: string[]; rectangles: number[][] }
+
+const detached = JSON.parse(readFileSync(new URL('./fixtures/css-transform/detached-goldens.json', import.meta.url), 'utf8')) as {
+  chrome: string;
+  cases: Record<string, { html: string; pages: PrintedLayers[] }>;
+};
+
+function expectLayers(doc: Document, page: Page, expected: PrintedLayers) {
+  expect(paintedColors(page)).toEqual(expected.colors);
+  const rectangles: number[][] = [];
+  visitContent(doc, page, { path(path) {
+    if (!path.fill) return;
+    const xs = path.segments.flatMap(([x1, , x2]) => [x1, x2]);
+    const ys = path.segments.flatMap(([, y1, , y2]) => [y1, y2]);
+    const left = Math.min(...xs), top = Math.max(...ys);
+    rectangles.push([left, format.height - top, Math.max(...xs) - left, top - Math.min(...ys)]);
+  } });
+  expect(rectangles).toHaveLength(expected.rectangles.length);
+  for (const [i, rect] of rectangles.entries())
+    rect.forEach((value, j) => expect(value).toBeCloseTo(expected.rectangles[i][j], 4));
+}
+
+describe('detached CSS layers measured in Chrome print PDFs', () => {
+  it.each(Object.entries(detached.cases))('matches paint order and placement for %s', (_name, fixture) => {
+    expect(detached.chrome).toBe('Chrome/152.0.7977.54');
+    const doc = Document.New();
+    const result = doc.AddHtml(head + fixture.html, {
+      format, marginLeft: 0, marginTop: 0, marginRight: 0, marginBottom: 0,
+    });
+    expect(result.unsupported).toEqual([]);
+    expect(result.skipped).toEqual([]);
+    expect(doc.Pages).toHaveLength(fixture.pages.length);
+    doc.Pages.forEach((page, i) => expectLayers(doc, page, fixture.pages[i]));
+  });
+
+  it('restores a repeated fixed box’s stacking context in a continued caller rectangle', () => {
+    const { html, pages } = detached.cases.repeat;
+    const doc = Document.New();
+    const first = doc.AddPage(format).page;
+    const rect: [number, number, number, number] = [0, 0, 150, 90];
+    const placed = first.AddHtml(head + html, rect);
+    expect(placed.remainder.length).toBeGreaterThan(0);
+    const second = doc.AddPage(format).page;
+    expect(placeElements(doc, second, placed.remainder, rect).remainder).toEqual([]);
+    doc.Pages.forEach((page, i) => expectLayers(doc, page, pages[i]));
   });
 });

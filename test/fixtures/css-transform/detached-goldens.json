@@ -1,0 +1,132 @@
+{
+  "chrome": "Chrome/152.0.7977.54",
+  "cases": {
+    "fixed": {
+      "html": "<div style=\"position:relative;z-index:1;left:20px;top:15px;width:100px;height:60px;background:red\"><div style=\"position:fixed;z-index:99;left:25px;top:20px;width:60px;height:35px;background:lime\"></div></div><div style=\"position:absolute;z-index:2;left:45px;top:30px;width:80px;height:45px;background:blue\"></div>",
+      "pages": [
+        {
+          "colors": ["red", "lime", "blue"],
+          "rectangles": [
+            [15, 11.25, 75, 45],
+            [18.75, 15, 45, 26.25],
+            [33.75, 22.5, 60, 33.75]
+          ]
+        }
+      ]
+    },
+    "grid": {
+      "html": "<div style=\"position:relative;z-index:0;left:10px;top:8px;width:175px;height:95px\"><div style=\"display:grid;margin-left:35px;grid-template-columns:125px;grid-template-rows:55px\"><div style=\"grid-area:1/1;z-index:1;background:red\"><div style=\"position:absolute;z-index:99;left:25px;top:20px;width:60px;height:35px;background:lime\"></div></div><div style=\"grid-area:1/1;z-index:2;background:blue;margin-left:30px;margin-top:12px\"></div></div></div>",
+      "pages": [
+        {
+          "colors": ["red", "lime", "blue"],
+          "rectangles": [
+            [33.75, 6, 93.75, 41.25],
+            [26.25, 21, 45, 26.25],
+            [56.25, 15, 71.25, 32.25]
+          ]
+        }
+      ]
+    },
+    "gridInRelativeContainingBlock": {
+      "html": "<div style=\"position:relative;left:10px;top:8px;width:175px;height:95px\"><div style=\"display:grid;margin-left:35px;grid-template-columns:125px;grid-template-rows:55px\"><div style=\"grid-area:1/1;z-index:1;background:red\"><div style=\"position:absolute;z-index:99;left:25px;top:20px;width:60px;height:35px;background:lime\"></div></div><div style=\"grid-area:1/1;z-index:2;background:blue;margin-left:30px;margin-top:12px\"></div></div></div>",
+      "pages": [
+        {
+          "colors": ["red", "lime", "blue"],
+          "rectangles": [
+            [33.75, 6, 93.75, 41.25],
+            [26.25, 21, 45, 26.25],
+            [56.25, 15, 71.25, 32.25]
+          ]
+        }
+      ]
+    },
+    "negative": {
+      "html": "<div style=\"position:relative;z-index:0;left:10px;top:8px;width:175px;height:95px\"><div style=\"display:grid;margin-left:35px;grid-template-columns:125px;grid-template-rows:55px\"><div style=\"grid-area:1/1;z-index:1;background:red\"><div style=\"position:absolute;z-index:-3;left:25px;top:20px;width:60px;height:35px;background:lime\"></div><div style=\"width:60px;height:30px;background:magenta\"></div></div><div style=\"grid-area:1/1;z-index:2;background:blue;margin-left:30px;margin-top:12px\"></div></div></div>",
+      "pages": [
+        {
+          "colors": ["red", "lime", "magenta", "blue"],
+          "rectangles": [
+            [33.75, 6, 93.75, 41.25],
+            [26.25, 21, 45, 26.25],
+            [33.75, 6, 45, 22.5],
+            [56.25, 15, 71.25, 32.25]
+          ]
+        }
+      ]
+    },
+    "autoAncestor": {
+      "html": "<div style=\"position:relative;z-index:0;left:10px;top:8px;width:175px;height:95px\"><div style=\"display:grid;margin-left:35px;grid-template-columns:125px;grid-template-rows:55px\"><div style=\"grid-area:1/1;z-index:1;background:red\"><div style=\"position:absolute;left:25px;top:20px;width:65px;height:38px;background:cyan\"><div style=\"position:absolute;z-index:99;left:5px;top:4px;width:60px;height:32px;background:lime\"></div></div></div><div style=\"grid-area:1/1;z-index:2;background:blue;margin-left:30px;margin-top:12px\"></div></div></div>",
+      "pages": [
+        {
+          "colors": ["red", "cyan", "lime", "blue"],
+          "rectangles": [
+            [33.75, 6, 93.75, 41.25],
+            [26.25, 21, 48.75, 28.5],
+            [30, 24, 45, 24],
+            [56.25, 15, 71.25, 32.25]
+          ]
+        }
+      ]
+    },
+    "nested": {
+      "html": "<div style=\"position:relative;z-index:1;left:20px;top:15px;width:100px;height:60px;background:red\"><div style=\"position:relative;z-index:4;left:7px;top:4px;width:85px;height:40px;background:cyan\"><div style=\"position:fixed;z-index:99;left:25px;top:20px;width:60px;height:35px;background:lime\"></div></div><div style=\"position:absolute;z-index:5;left:15px;top:12px;width:40px;height:25px;background:magenta\"></div></div><div style=\"position:absolute;z-index:2;left:45px;top:30px;width:80px;height:45px;background:blue\"></div>",
+      "pages": [
+        {
+          "colors": ["red", "cyan", "lime", "magenta", "blue"],
+          "rectangles": [
+            [15, 11.25, 75, 45],
+            [20.25, 14.25, 63.75, 30],
+            [18.75, 15, 45, 26.25],
+            [26.25, 20.25, 30, 18.75],
+            [33.75, 22.5, 60, 33.75]
+          ]
+        }
+      ]
+    },
+    "repeat": {
+      "html": "<div style=\"position:relative;z-index:1;left:20px;top:15px;width:100px;height:60px;background:red\"><div style=\"position:fixed;z-index:99;left:25px;top:20px;width:60px;height:35px;background:lime\"></div></div><div style=\"break-before:page;position:relative;z-index:2;left:45px;top:30px;width:80px;height:45px;background:blue\"></div>",
+      "pages": [
+        {
+          "colors": ["red", "lime"],
+          "rectangles": [
+            [15, 11.25, 75, 45],
+            [18.75, 15, 45, 26.25]
+          ]
+        },
+        {
+          "colors": ["lime", "blue"],
+          "rectangles": [
+            [18.75, 15, 45, 26.25],
+            [33.75, 22.5, 60, 33.75]
+          ]
+        }
+      ]
+    },
+    "transformed": {
+      "html": "<div style=\"transform:translate(15px,12px);width:170px;height:95px\"><div style=\"position:relative;z-index:1;left:20px;top:15px;width:100px;height:60px;background:red\"><div style=\"position:fixed;z-index:99;left:25px;top:20px;width:60px;height:35px;background:lime\"></div></div><div style=\"position:absolute;z-index:2;left:45px;top:30px;width:80px;height:45px;background:blue\"></div></div>",
+      "pages": [
+        {
+          "colors": ["red", "lime", "blue"],
+          "rectangles": [
+            [26.25, 20.25, 75, 45],
+            [30, 24, 45, 26.25],
+            [45, 31.5, 60, 33.75]
+          ]
+        }
+      ]
+    },
+    "flex": {
+      "html": "<div style=\"position:relative;z-index:0;left:10px;top:8px;width:175px\"><div style=\"display:flex;margin-left:35px\"><div style=\"z-index:1;width:90px;height:55px;background:red\"><div style=\"position:absolute;z-index:99;left:25px;top:20px;width:60px;height:35px;background:lime\"></div></div><div style=\"z-index:2;width:70px;height:50px;margin-left:-65px;background:blue\"></div></div></div>",
+      "pages": [
+        {
+          "colors": ["red", "lime", "blue"],
+          "rectangles": [
+            [33.75, 6, 67.5, 41.25],
+            [26.25, 21, 45, 26.25],
+            [52.5, 6, 52.5, 37.5]
+          ]
+        }
+      ]
+    }
+  }
+}

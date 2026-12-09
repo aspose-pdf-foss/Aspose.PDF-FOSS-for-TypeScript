@@ -58,6 +58,10 @@ interface TransformScope {
 
 const scopes = new WeakMap<PdfDict, TransformScope>();
 
+export function currentPaintTransform(page: PlaceContext['page']): Matrix | undefined {
+  return scopes.get(page.Dict)?.matrix;
+}
+
 /** Snapshot the source scope now so a link can be created on another page's
  * turn. Its annotation must not inherit whatever scope its target is in. */
 export function captureLinkGeometry(page: PlaceContext['page']): (dict: PdfDict) => void {
