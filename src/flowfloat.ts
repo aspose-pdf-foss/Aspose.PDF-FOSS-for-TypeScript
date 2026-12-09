@@ -24,9 +24,13 @@ import type { Document } from './document.js';
 import type { Page } from './page.js';
 import type { StructElement } from './struct.js';
 import type {
-  FloatContent, FlowElement, MeasureContext, PlaceContext, PlaceResult,
+  FloatContent, FlowElement, FlowPageArea, MeasureContext, PlaceContext, PlaceResult,
 } from './flowelement.js';
 import { placeElements, measureElements } from './flowplace.js';
+
+function floatArea(x: number, top: number, width: number, height: number): FlowPageArea {
+  return { x, top, width, height, index: 0, local: true };
+}
 
 /** A {@link FloatContent} backed by flow elements, painted through
  *  {@link placeElements}. Adds no chrome of its own: a CSS float's border,
@@ -50,7 +54,7 @@ export function elementFloat(
       // rect `y` is the BOTTOM edge, the convention placeElements takes.
       const { usedHeight } = placeElements(
         doc, page, elements, [x, topY - h, width, h],
-        { paragraphSpacing: 0, structParent });
+        { paragraphSpacing: 0, structParent, pageArea: floatArea(x, topY, width, h) });
       return usedHeight;
     },
     // The SAME placeElements call paintAt makes, with a budget instead of the
@@ -63,7 +67,7 @@ export function elementFloat(
     ): { height: number; tail?: FlowElement } {
       const { usedHeight, remainder } = placeElements(
         doc, page, elements, [x, topY - maxHeight, width, maxHeight],
-        { paragraphSpacing: 0, structParent });
+        { paragraphSpacing: 0, structParent, pageArea: floatArea(x, topY, width, maxHeight) });
       return {
         height: usedHeight,
         // A full float element, not a bare FloatContent: the tail then has a
@@ -87,9 +91,6 @@ export function floatElement(
   elements: FlowElement[], side: 'left' | 'right', content: FloatContent,
   spaceBefore: number, spaceAfter: number,
 ): FlowElement {
-  // Named rather than `this` inside an object literal: under `strict` an
-  // object-literal method's `this` is implicitly typed, and the remainder has
-  // to be the element itself.
   const el: FlowElement = {
     float: { side, content },
     spaceBefore,
@@ -98,14 +99,16 @@ export function floatElement(
       const { usedHeight, remainder } = placeElements(
         ctx.doc, ctx.page, elements,
         [ctx.x, ctx.top - ctx.availHeight, ctx.width, ctx.availHeight],
-        { paragraphSpacing: ctx.paragraphSpacing ?? 0, structParent: ctx.structParent });
-      return {
-        usedHeight,
-        drew: usedHeight > 0,
-        // A float never splits, so an overflowing degrade is reported as "did
-        // not fit here" and retried whole in the next column.
-        remainder: remainder.length === 0 ? null : el,
-      };
+        { paragraphSpacing: ctx.paragraphSpacing ?? 0, structParent: ctx.structParent,
+          pageArea: floatArea(ctx.x, ctx.top, ctx.width, ctx.availHeight) });
+      if (remainder.length === 0) return { usedHeight, drew: usedHeight > 0, remainder: null };
+      if (usedHeight === 0) return { usedHeight: 0, drew: false, remainder: el };
+      // The rect already painted part of the degraded float. Retry only its
+      // unplaced children when the enclosing placement continues.
+      const tailContent = elementFloat(ctx.doc, remainder, content.width, content.spacing, content.onDegraded);
+      const tail = floatElement(remainder, side, tailContent, 0, spaceAfter);
+      tail.onCompromise = el.onCompromise;
+      return { usedHeight, drew: true, remainder: tail };
     },
     measure(ctx: MeasureContext): { usedHeight: number; fits: boolean } {
       const h = measureElements(elements, ctx.width);

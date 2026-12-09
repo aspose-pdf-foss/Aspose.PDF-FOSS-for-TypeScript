@@ -103,6 +103,124 @@
           ]
         }
       ]
+    },
+    "shortOverflow": {
+      "html": "<!doctype html><style>@page{size:320px 200px;margin:0}html,body,p{margin:0}body{font:16px/20px \"Courier New\",monospace}</style><div style=\"width:220px;height:40px;background:#eee;transform:translateX(20px);\"><p>Line01</p><p>Line02</p><p>Line03</p><p>Line04</p><p>Line05</p><p>Line06</p><p>Line07</p><p>Line08</p><p>Line09</p><p>Line10</p><p><a href=\"https://example.test/overflow\">Line11</a></p><p>Line12</p><p>Line13</p><p>Line14</p><p>Line15</p><p>Line16</p></div><p>After</p>",
+      "pages": [
+        {
+          "text": "After Line01 Line02 Line03 Line04 Line05 Line06 Line07 Line08 Line09 Line10",
+          "words": {
+            "After": [0, 40.5],
+            "Line03": [15, 40.5],
+            "Line10": [15, 145.5]
+          },
+          "links": []
+        },
+        {
+          "text": "Line11 Line12 Line13 Line14 Line15 Line16",
+          "words": {
+            "Line11": [15, 10.5],
+            "Line16": [15, 85.5]
+          },
+          "links": [
+            [15, 135.75, 58.5, 149.25]
+          ]
+        }
+      ]
+    },
+    "shortScaledOverflow": {
+      "html": "<!doctype html><style>@page{size:320px 200px;margin:0}html,body,p{margin:0}body{font:16px/20px \"Courier New\",monospace}</style><div style=\"width:220px;height:40px;background:#eee;transform:scale(.5);\"><p>Line01</p><p>Line02</p><p>Line03</p><p>Line04</p><p>Line05</p><p>Line06</p><p>Line07</p><p>Line08</p><p>Line09</p><p>Line10</p><p><a href=\"https://example.test/overflow\">Line11</a></p><p>Line12</p><p>Line13</p><p>Line14</p><p>Line15</p><p>Line16</p></div><p>After</p>",
+      "pages": [
+        {
+          "text": "After Line01 Line02 Line03 Line04 Line05 Line06 Line07 Line08 Line09 Line10",
+          "words": {
+            "After": [0, 40.5],
+            "Line01": [41.25, 12.75],
+            "Line10": [41.25, 80.25]
+          },
+          "links": []
+        },
+        {
+          "text": "Line11 Line12 Line13 Line14 Line15 Line16",
+          "words": {
+            "Line11": [41.25, 5.25],
+            "Line16": [41.25, 42.75]
+          },
+          "links": [
+            [41.25, 142.875, 63, 149.625]
+          ]
+        }
+      ]
+    },
+    "shortStaticOverflow": {
+      "html": "<!doctype html><style>@page{size:320px 200px;margin:0}html,body,p{margin:0}body{font:16px/20px \"Courier New\",monospace}</style><div style=\"width:220px;height:40px;background:#eee;transform:translateX(20px);\"><p>Line01</p><p>Line02</p><p>Line03</p><p>Line04</p><p>Line05</p><p>Line06</p><p>Line07</p><p>Line08</p><p>Line09</p><p>Line10</p><p>Line11</p><div style=\"position:absolute;background:blue\">Badge</div><p>Line12</p><p>Line13</p><p>Line14</p><p>Line15</p><p>Line16</p></div><p>After</p>",
+      "pages": [
+        {
+          "text": "After Line01 Line02 Line03 Line04 Line05 Line06 Line07 Line08 Line09 Line10",
+          "words": {
+            "After": [0, 40.5],
+            "Line03": [15, 40.5]
+          },
+          "links": []
+        },
+        {
+          "text": "Line11 Line12 Line13 Line14 Line15 Line16 Badge",
+          "words": {
+            "Line11": [15, 10.5],
+            "Line12": [15, 25.5],
+            "Badge": [15, 25.5]
+          },
+          "links": []
+        }
+      ]
+    },
+    "shortInsetOverflow": {
+      "html": "<!doctype html><style>@page{size:320px 200px;margin:0}html,body,p{margin:0}body{font:16px/20px \"Courier New\",monospace}</style><p>Before</p><p>Before</p><p>Before</p><div style=\"width:220px;height:40px;background:#eee;transform:translateX(20px);padding:4px 8px;border:2px solid red\"><p>Line01</p><p>Line02</p><p>Line03</p><p>Line04</p><p>Line05</p><p>Line06</p><p>Line07</p><p>Line08</p><p>Line09</p><p>Line10</p><p><a href=\"https://example.test/overflow\">Line11</a></p><p>Line12</p><p>Line13</p><p>Line14</p><p>Line15</p><p>Line16</p></div><p>After</p>",
+      "pages": [
+        {
+          "text": "Before Before Before After Line01 Line02 Line03 Line04 Line05 Line06",
+          "words": {
+            "After": [0, 94.5],
+            "Line01": [22.5, 60],
+            "Line06": [22.5, 135]
+          },
+          "links": []
+        },
+        {
+          "text": "Line07 Line08 Line09 Line10 Line11 Line12 Line13 Line14 Line15 Line16",
+          "words": {
+            "Line07": [22.5, 10.5],
+            "Line11": [22.5, 70.5],
+            "Line16": [22.5, 145.5]
+          },
+          "links": [
+            [22.5, 75.75, 66, 89.25]
+          ]
+        }
+      ]
+    },
+    "zeroOverflow": {
+      "html": "<!doctype html><style>@page{size:320px 200px;margin:0}html,body,p{margin:0}body{font:16px/20px \"Courier New\",monospace}</style><div style=\"width:220px;height:40px;background:#eee;transform:translateX(20px);height:0\"><p>Line01</p><p>Line02</p><p>Line03</p><p>Line04</p><p>Line05</p><p>Line06</p><p>Line07</p><p>Line08</p><p>Line09</p><p>Line10</p><p><a href=\"https://example.test/overflow\">Line11</a></p><p>Line12</p><p>Line13</p><p>Line14</p><p>Line15</p><p>Line16</p></div><p>After</p>",
+      "pages": [
+        {
+          "text": "After Line01 Line02 Line03 Line04 Line05 Line06 Line07 Line08 Line09 Line10",
+          "words": {
+            "After": [0, 10.5],
+            "Line01": [15, 10.5]
+          },
+          "links": []
+        },
+        {
+          "text": "Line11 Line12 Line13 Line14 Line15 Line16",
+          "words": {
+            "Line11": [15, 10.5],
+            "Line16": [15, 85.5]
+          },
+          "links": [
+            [15, 135.75, 58.5, 149.25]
+          ]
+        }
+      ]
     }
   },
   "nestedCarry": {

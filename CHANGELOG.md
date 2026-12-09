@@ -1093,6 +1093,11 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ### Fixed
 
+- **Visible overflow from short transformed blocks continues across pages.**
+  Text, links, and positioned descendants can carry to later pages while
+  following blocks keep their original flow positions. Chrome 152 fixtures
+  cover translated, scaled, padded, and zero-height blocks. (f2jz.13)
+
 - **Short HTML grid rows use the space left on a page.** When each item can
   start its content, the row continues onto the next page with its backgrounds
   and remaining text. Chrome 152 print fixtures cover padded rows that move

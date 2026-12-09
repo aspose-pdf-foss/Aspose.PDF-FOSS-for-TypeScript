@@ -520,32 +520,68 @@ export interface PositionedBox {
 }
 
 export function paintPositionedBox(
-  ctx: PlaceContext, box: PositionedBox, x: number, top: number, overflow: () => void,
+  ctx: PlaceContext, box: PositionedBox, x: number, top: number, overflow: () => void, paginateOverflow = false,
 ): void {
-  const innerCtx = positionedFragmentContext(ctx, box, x, 0,
-    ctx.pageArea ? top - ctx.pageArea.top + ctx.pageArea.height : box.height, false);
+  const { frame, contentHeight, contentWidth } = box;
+  const area = ctx.pageArea;
+  const room = area === undefined ? ctx.availHeight + top - ctx.top : top - area.top + area.height;
+  const split = paginateOverflow && area?.local !== true && ctx.deferOverlay !== undefined
+    && contentWidth > 0 && contentHeight > 0
+    && contentHeight + frame.insetTop > room + LAYOUT_EPSILON;
   withPositionedTransform(ctx, box, x, top, () => {
+    if (split) checkPositionedExtent(ctx, contentHeight + frame.insetTop + (area?.top ?? ctx.top) - top,
+      area?.pageAt !== undefined || ctx.fragmentOverflow);
+    // Reserve the box's place in reading order before normal flow tags its sibling.
+    const bodyCtx = split && ctx.structParent !== undefined ? { ...ctx, structParent: ctx.structParent.Append('Div') } : ctx;
+    const innerCtx = positionedFragmentContext(bodyCtx, box, x, 0, area ? room : box.height, split);
     box.markAnchor?.(ctx.page, x, top);
-    const { frame } = box;
     paintFrame(ctx, frame, x, top, box.width, box.height);
     paintPositionedContents(ctx, box, () => {
-      if (box.contentHeight > 0 && box.contentWidth > 0) {
-        // The untransformed rect keeps the child's line breaks. Its visible
-        // overflow can extend beyond the box's stated height.
-        const budget = box.contentHeight + 1e-8;
+      const bodyX = x + frame.insetLeft, bodyTop = top - frame.insetTop;
+      let tail: FlowElement[] = [];
+      if (split) {
+        const item = { box, elements: box.elements, offset: ctx.top - top, topInset: frame.insetTop, bottomInset: 0 };
+        tail = placeFragmentContents(item, innerCtx, bodyX, bodyTop, room - frame.insetTop, overflow);
+      } else if (contentHeight > 0 && contentWidth > 0) {
+        const budget = contentHeight + LAYOUT_EPSILON;
         const { remainder } = placeElements(ctx.doc, ctx.page, box.elements,
-          [x + frame.insetLeft, top - frame.insetTop - budget, box.contentWidth, budget],
+          [bodyX, bodyTop - budget, contentWidth, budget],
           { structParent: ctx.structParent, deferOverlay: innerCtx.deferOverlay, fragmentX: ctx.fragmentX, pageArea: ctx.pageArea });
         if (remainder.length > 0) overflow();
       }
       for (const child of box.positioned ?? [])
         paintPositionedChild(innerCtx, child, x, top, overflow);
-      for (const resolve of box.pendingPositioned ?? []) {
-        const child = resolve(ctx.page, x, top, true);
-        if (child !== undefined) paintPositionedChild(innerCtx, child, x, top, overflow);
-      }
+      const pending = paintPendingPositioned(innerCtx, box.pendingPositioned, x, top, tail.length === 0, overflow);
+      if (tail.length > 0) deferPositionedOverflow(innerCtx, box, x, room, tail, pending, overflow);
     });
   });
+}
+
+/** Only the contents carry past the box's ending edge. Flow places the next
+ *  sibling at that edge, while the page queue paints the remaining contents. */
+function deferPositionedOverflow(
+  ctx: PlaceContext, box: PositionedBox, x: number, elapsed: number, elements: FlowElement[],
+  pending: NonNullable<PositionedBox['pendingPositioned']>, overflow: () => void,
+): void {
+  const left = x - (ctx.pageArea?.x ?? ctx.fragmentX ?? ctx.x);
+  const { structParent } = ctx;
+  const carry = (
+    elements: FlowElement[], pending: NonNullable<PositionedBox['pendingPositioned']>, elapsed: number,
+  ): FlowElement => ({
+    [pageOverlay]: 'continue',
+    place(next) {
+      const at = { ...next, structParent };
+      const x = next.x + left;
+      const item = { box, elements, offset: 0, topInset: 0, bottomInset: 0 };
+      const tail = placeFragmentContents(item, at, x + box.frame.insetLeft, next.top, next.availHeight, overflow);
+      const rest = paintPendingPositioned(at, pending, x, next.top + elapsed, tail.length === 0, overflow);
+      return {
+        usedHeight: 0, drew: false,
+        remainder: tail.length === 0 ? null : carry(tail, rest, elapsed + next.availHeight),
+      };
+    },
+  });
+  ctx.deferOverlay?.(carry(elements, pending, elapsed));
 }
 
 function paintPositionedContents(ctx: PlaceContext, box: PositionedBox, paint: () => void): void {
@@ -642,9 +678,9 @@ function itemFragmentHeight(item: RowItemFragment): number {
 
 /** Each automatically generated page needs at least one PDF object. Check
  *  that lower bound before walking a long CSS offset or stated height. */
-function checkPositionedExtent(ctx: PlaceContext, height: number): void {
+function checkPositionedExtent(ctx: PlaceContext, height: number, paginates = ctx.fragmentOverflow): void {
   const fragment = ctx.fragmentHeight ?? ctx.availHeight;
-  if (!ctx.fragmentOverflow || fragment <= 0) return;
+  if (!paginates || fragment <= 0) return;
   const pages = Math.ceil(Math.max(0, height) / fragment);
   ctx.doc.loadLimits.enforce('maxObjects', pages, 'positioned HTML pages');
   if (!Number.isSafeInteger(pages)) throw new RangeError('Positioned HTML exceeds the representable page range');
@@ -787,13 +823,15 @@ function gridGapEnd(tracks: GridFragmentTrack[], height: number): number | undef
   return undefined;
 }
 
-function itemContentFragmentHeight(item: RowItemFragment, fragmentHeight: number | undefined): number | undefined {
+function itemContentFragmentHeight(
+  item: Pick<RowItemFragment, 'topInset' | 'bottomInset'>, fragmentHeight: number | undefined,
+): number | undefined {
   return fragmentHeight === undefined ? undefined
     : Math.max(0, fragmentHeight - item.topInset - item.bottomInset);
 }
 
 function oversizedAtFreshStart(
-  item: RowItemFragment, ctx: MeasureContext, element: FlowElement, width: number,
+  item: Pick<RowItemFragment, 'offset'>, ctx: MeasureContext, element: FlowElement, width: number,
 ): boolean {
   const fresh = ctx.fragmentHeight ?? ctx.availHeight;
   if (ctx.fragmentOverflow === false || ctx.besideFloat || item.offset > LAYOUT_EPSILON
@@ -829,7 +867,8 @@ function itemSlice(item: RowItemFragment, room: number) {
 }
 
 function placeFragmentContents(
-  item: RowItemFragment, ctx: PlaceContext, x: number, top: number, budget: number, overflow: () => void,
+  item: Pick<RowItemFragment, 'box' | 'elements' | 'offset' | 'topInset' | 'bottomInset'>,
+  ctx: PlaceContext, x: number, top: number, budget: number, overflow: () => void,
 ): FlowElement[] {
   const { contentWidth: width } = item.box;
   if (budget <= 0 || width <= 0) return item.elements;
@@ -876,7 +915,7 @@ function placeFragmentedItem(
   // Keep the bottom border's area clear until the ending fragment paints it.
   const frameHeight = last ? used : Math.min(used, Math.max(0, whole - (frame.borderBottom?.width ?? 0)));
   let elements: FlowElement[] = [];
-  const pendingPositioned: NonNullable<PositionedBox['pendingPositioned']> = [];
+  let pendingPositioned: PositionedBox['pendingPositioned'];
 
   const transformTop = item.fragmentTransform ? top : top + before;
   const fragmentCtx = positionedFragmentContext(ctx, box, x, before, used, item.fragmentTransform);
@@ -889,12 +928,8 @@ function placeFragmentedItem(
         for (const child of box.positioned ?? [])
           paintPositionedChild(fragmentCtx, child, x, top, overflow);
       }
-      for (const resolve of item.pendingPositioned ?? []) {
-        const unbrokenTop = top + before;
-        const child = resolve(ctx.page, x, unbrokenTop, elements.length === 0);
-        if (child === undefined) pendingPositioned.push(resolve);
-        else paintPositionedChild(fragmentCtx, child, x, unbrokenTop, overflow);
-      }
+      pendingPositioned = paintPendingPositioned(fragmentCtx, item.pendingPositioned,
+        x, top + before, elements.length === 0, overflow);
     });
   }, item.fragmentTransform ? used : undefined);
 
@@ -944,6 +979,19 @@ function paintPositionedChild(
     ...ctx, x: area.x, top: area.top, availHeight: area.height, fragmentHeight: area.height,
   }, overflow);
   if (remainder !== null) ctx.deferOverlay(remainder);
+}
+
+function paintPendingPositioned(
+  ctx: PlaceContext, pending: PositionedBox['pendingPositioned'], x: number, top: number,
+  done: boolean, overflow: () => void,
+): NonNullable<PositionedBox['pendingPositioned']> {
+  const rest: NonNullable<PositionedBox['pendingPositioned']> = [];
+  for (const resolve of pending ?? []) {
+    const child = resolve(ctx.page, x, top, done);
+    if (child === undefined) rest.push(resolve);
+    else paintPositionedChild(ctx, child, x, top, overflow);
+  }
+  return rest;
 }
 
 type PaintPlacement = (ctx: PlaceContext, paint: (at?: PlaceContext) => PlaceResult) => PlaceResult;
@@ -1130,7 +1178,9 @@ export function floatAvoidingBlock(
 export function positionedBoxes(
   boxes: PositionedBox[], width: number, height: number,
   rows: { top: number; height: number }[] = [],
-  spacing: { spaceBefore?: number; clear?: FlowClear; fragmentRows?: boolean | 'grid' | 'positioned' } = {},
+  spacing: {
+    spaceBefore?: number; clear?: FlowClear; fragmentRows?: boolean | 'grid' | 'positioned'; paginateOverflow?: boolean;
+  } = {},
 ): FlowElement[] {
   type Item = { box: PositionedBox; index: number };
   type Interval = GridFragmentTrack & { items: Item[]; tracks: GridFragmentTrack[] };
@@ -1224,7 +1274,7 @@ export function positionedBoxes(
         for (const { box } of items) {
           const x = ctx.x + box.x;
           const top = ctx.top - (box.y - band.top);
-          paintPositionedBox(ctx, box, x, top, () => el.onCompromise?.('overflow'));
+          paintPositionedBox(ctx, box, x, top, () => el.onCompromise?.('overflow'), spacing.paginateOverflow);
         }
         return { usedHeight: used, drew: used > 0, remainder: null };
       },

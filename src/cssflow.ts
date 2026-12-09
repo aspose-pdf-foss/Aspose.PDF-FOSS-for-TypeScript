@@ -1525,8 +1525,10 @@ function mapPositionedBlock(
   const containingWidth = r.containingWidth ?? width;
   const positioned = positionedItem({ value, x: r.marginLeft, y: 0, width, height }, containingWidth, containingHeight, c);
   const expectedWidth = r.box.float === 'none' ? containingWidth : width;
-  return positionedBoxes([positioned], pt(expectedWidth), pt(height), [],
-    { spaceBefore, clear: clearOf(r.box.clear), fragmentRows: r.box.float === 'none' ? 'positioned' : undefined });
+  return positionedBoxes([positioned], pt(expectedWidth), pt(height), [], {
+    spaceBefore, clear: clearOf(r.box.clear), fragmentRows: r.box.float === 'none' ? 'positioned' : undefined,
+    paginateOverflow: r.box.float === 'none' && r.box.style.transform.length > 0,
+  });
 }
 
 function columnContribution(

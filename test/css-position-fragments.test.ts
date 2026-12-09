@@ -1,5 +1,6 @@
 import { readFileSync } from 'node:fs';
 import { describe, expect, it } from 'vitest';
+import { parseContentStream } from '../src/content.js';
 import { Document } from '../src/document.js';
 import { ResourceLimitError } from '../src/errors.js';
 import { placeElements } from '../src/flowplace.js';
@@ -18,7 +19,8 @@ interface PrintedPage {
 const oracle = JSON.parse(readFileSync(new URL('./fixtures/css-transform/fragment-goldens.json', import.meta.url), 'utf8')) as {
   chrome: string;
   paper: { width: number; height: number };
-  cases: Record<'transformed' | 'nested' | 'root' | 'widget', { html: string; pages: PrintedPage[] }>;
+  cases: Record<'transformed' | 'nested' | 'root' | 'widget' | 'shortOverflow' | 'shortScaledOverflow'
+    | 'shortStaticOverflow' | 'shortInsetOverflow' | 'zeroOverflow', { html: string; pages: PrintedPage[] }>;
   nestedCarry: {
     html: string;
     paper: { width: number; height: number };
@@ -31,7 +33,8 @@ const rect: [number, number, number, number] = [0, 0, width, height];
 const printStyle = '@page{size:320px 200px;margin:0}';
 
 function assertPrintedPage(doc: Document, page: Page, expected: PrintedPage) {
-  expect(page.GetText().trim().split(/\s+/).sort()).toEqual(expected.text.split(/\s+/).sort());
+  const words = page.GetTextFragments().flatMap(fragment => fragment.text.trim().split(/\s+/));
+  expect(words.sort()).toEqual(expected.text.split(/\s+/).sort());
   const glyphs: GlyphEvent[] = [];
   visitContent(doc, page, { glyph: (glyph) => glyphs.push(glyph) });
   const text = glyphs.map((glyph) => glyph.text).join('');
@@ -48,7 +51,8 @@ function assertPrintedPage(doc: Document, page: Page, expected: PrintedPage) {
   for (const [i, [left, bottom, right, top]] of expected.links.entries()) {
     const rect = links[i].Rect!;
     expect(rect[0]).toBeCloseTo(left, 2);
-    expect(Math.abs(rect[2] - right)).toBeLessThan(0.2);
+    // Chromium rounds the printed link edge to an integral CSS pixel.
+    expect(Math.abs(rect[2] - right)).toBeLessThan(0.4);
     expect(Math.abs((rect[1] + rect[3] - bottom - top) / 2)).toBeLessThan(2);
   }
 }
@@ -81,6 +85,83 @@ describe('fragmented positioned HTML', () => {
 
   it('uses the space remaining on the first page and each fragment’s own transform origin', () => {
     renderPrintedCase('transformed');
+  });
+
+  it('continues a short transformed box’s text without moving its following block', () => {
+    const doc = renderPrintedCase('shortOverflow');
+    const first = doc.Pages[0].GetTextFragments();
+    expect(first.find(f => f.text === 'After')?.quad[1]).toBe(first.find(f => f.text === 'Line03')?.quad[1]);
+    const fills = (page: Page) => parseContentStream(page.Contents).flatMap(({ operator, operands }, i, ops) =>
+      operator === 're' && ops[i - 1]?.operator === 'rg' && Number(ops[i - 1].operands[0]) > 0.9 ? [operands] : []);
+    expect(doc.Pages.map(fills)).toEqual([[[0, 120, 165, 30]], []]);
+  });
+
+  it('checks the page budget before laying out visible overflow from a short box', () => {
+    const doc = Document.New();
+    doc.loadLimits = doc.loadLimits.with({ maxObjects: 3 });
+    const lines = '<p>Line</p>'.repeat(40);
+    const html = '<!doctype html><style>body,p{margin:0;line-height:20px}</style>'
+      + '<div style="height:40px;transform:translateX(20px)">' + lines + '</div>';
+    expect(() => doc.AddHtml(html, {
+      format, marginLeft: 0, marginRight: 0, marginTop: 0, marginBottom: 0,
+    })).toThrow(expect.objectContaining({ name: ResourceLimitError.name, message: expect.stringContaining('positioned HTML pages') }));
+    expect(doc.Pages).toHaveLength(1);
+    expect(doc.Pages[0].GetText()).toBe('');
+  });
+
+  it.each(['shortScaledOverflow', 'shortStaticOverflow', 'shortInsetOverflow', 'zeroOverflow'] as const)(
+    'matches Chrome placement for %s', name => { renderPrintedCase(name); },
+  );
+
+  it('returns short transformed overflow after placing the next block in a caller-owned rect', () => {
+    const { html, pages } = oracle.cases.shortOverflow;
+    const doc = Document.New();
+    const first = doc.AddPage(format).page;
+    const placed = first.AddHtml(html.replace(printStyle, ''), rect);
+    expect(placed.remainder.length).toBeGreaterThan(0);
+    assertPrintedPage(doc, first, pages[0]);
+    const second = doc.AddPage(format).page;
+    expect(placeElements(doc, second, placed.remainder, rect).remainder).toEqual([]);
+    assertPrintedPage(doc, second, pages[1]);
+  });
+
+  it('keeps tagged overflow before the following sibling in document reading order', () => {
+    const doc = Document.New();
+    doc.AddHtml(oracle.cases.shortOverflow.html.replace(printStyle, ''), {
+      format, marginLeft: 0, marginRight: 0, marginTop: 0, marginBottom: 0, tagged: true,
+    });
+    const saved = Document.Open(doc.Save());
+    const lines = Array.from({ length: 16 }, (_, i) => `Line${String(i + 1).padStart(2, '0')}`);
+    expect(saved.GetStructTree()!.GetText().trim().split(/\s+/)).toEqual([...lines, 'After']);
+  });
+
+  it('resumes a tall float inside short transformed overflow without repeating its first fragment', () => {
+    const { html, pages } = oracle.cases.shortOverflow;
+    const doc = Document.New();
+    doc.AddHtml(html.replace(printStyle, '')
+      .replace('<p>Line01</p>', '<div style="float:left;width:180px"><p>Line01</p>')
+      .replace('</div><p>After</p>', '</div></div><p>After</p>'), {
+      format, marginLeft: 0, marginRight: 0, marginTop: 0, marginBottom: 0,
+      onProgress: ({ pageNumber }) => {
+        if (pageNumber !== undefined && pageNumber > 2) throw new Error('float continuation repeated a page');
+      },
+    });
+    expect(doc.Pages).toHaveLength(pages.length);
+    doc.Pages.forEach((page, i) => assertPrintedPage(doc, page, pages[i]));
+  });
+
+  it('paints transformed overflow inside a float whose local box ends before the page does', () => {
+    const { html } = oracle.cases.shortOverflow;
+    const doc = Document.New();
+    doc.AddHtml(html.replace(printStyle, '')
+      .replace('<div style="width:220px', '<div style="float:left;width:260px"><div style="width:220px')
+      .replace('</div><p>After</p>', '</div></div><p>After</p>'), {
+      format: PageFormat.custom(width, 2 * height), marginLeft: 0, marginRight: 0, marginTop: 0, marginBottom: 0,
+    });
+    expect(doc.Pages).toHaveLength(1);
+    const words = doc.Pages[0].GetTextFragments().map(f => f.text.trim());
+    const lines = Array.from({ length: 16 }, (_, i) => `Line${String(i + 1).padStart(2, '0')}`);
+    expect(words.sort()).toEqual(['After', ...lines]);
   });
 
   it('continues a nested absolute box beyond its short containing block', () => {

@@ -41,6 +41,8 @@ export interface FlowPageArea {
   height: number;
   index: number;
   pageAt?(index: number): Page;
+  /** A float's own paint rectangle inside the enclosing print area. */
+  local?: boolean;
 }
 
 /** Inputs for a non-destructive {@link FlowElement.measure}. @internal */

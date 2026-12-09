@@ -16,5 +16,12 @@ the transformed appearance stream.
 page placement and link geometry with tolerances for font metrics. They also
 verify the continued widget's rectangle after saving and reopening.
 
+The short overflow cases use sixteen 20 px text lines in a transformed block
+with a 40 px or zero-height content box. Chrome carries the remaining lines
+past the page cut even though the next paragraph starts at the box edge on
+page one. The cases record the page-two link, a scaled fragment's origin,
+padding and borders, and an absolute descendant whose source position is
+established by continued text.
+
 The stacking test records the fill order from Chrome 152 printed pages with
 200 × 120 CSS-pixel paper, backgrounds enabled, and zero margins.

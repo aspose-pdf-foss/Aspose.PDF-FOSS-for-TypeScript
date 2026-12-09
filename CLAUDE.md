@@ -1501,6 +1501,9 @@ Source (`src/`):
   path, frame and content intact, so there is no fallback rendering path to
   write. `degradeOnOverflow` is what selects it; `FloatingBox` sets nothing and
   keeps throwing, which is its documented contract.
+  When a degraded float paints part of its content, it returns only the
+  unplaced children. The float's paint rectangle is local to the page, so
+  reaching its edge alone does not schedule transformed overflow on a new page.
   **Invariant:** `elementFloat` is INJECTED into `cssflow.ts` through
   `CssFlowOptions.makeFloat`, never constructed there. `placeElements` needs a
   `Document`; `FloatingBox` captures one at construction; `Page.doc` is PRIVATE
@@ -3556,6 +3559,9 @@ Source (`src/`):
   receive the composed matrix once, keeping the hit geometry and the
   appearance in the same page coordinates. A positioned continuation uses the
   current fragment's geometry and retains the out-of-flow child's remainder.
+  When a transformed in-flow border box fits on the current page, its visible
+  overflow can continue through the page queue. The remainder uses a
+  zero-height transform fragment and leaves the next sibling at the box edge.
 - **csspaintorder.ts** — assemble page content streams in CSS stacking order
   while Flow continues to measure and place boxes in layout order. A stacking
   context keeps its descendants in one parent layer. Each HTML placement
