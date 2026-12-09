@@ -460,18 +460,29 @@ export function transformContent(doc: Document, page: Page, cm: Matrix, format =
   page.Dict.set('Contents', [head, ...existing, tail]);
 }
 
-/** Paint on a private draft page with an isolated CTM. Keep both groups of
- * streams by reference so only the newly drawn group receives the transform. */
+/** Paint a new group with an isolated CTM. Keep both groups of streams by
+ *  reference and restore the old Contents if drawing throws. */
 export function appendTransformedDrawing(doc: Document, page: Page, matrix: Matrix, paint: () => void): void {
-  const before = normalizeContents(doc, page.Dict.get('Contents'));
+  const prior = page.Dict.get('Contents');
+  const before = normalizeContents(doc, prior);
   page.Dict.delete('Contents');
-  paint();
-  const drawing = normalizeContents(doc, page.Dict.get('Contents'));
-  const push = (operators: string) => doc.allocObject(streamOf(enc(operators)));
-  page.Dict.set('Contents', [
-    ...(before.length ? [push('q'), ...before, push('Q')] : []),
-    push(`q\n${matrix.map(serializeValue).join(' ')} cm`), ...drawing, push('Q'),
-  ]);
+  let committed = false;
+  try {
+    paint();
+    const drawing = normalizeContents(doc, page.Dict.get('Contents'));
+    if (drawing.length === 0) return;
+    const push = (operators: string) => doc.allocObject(streamOf(enc(operators)));
+    page.Dict.set('Contents', [
+      ...(before.length ? [push('q'), ...before, push('Q')] : []),
+      push(`q\n${matrix.map(serializeValue).join(' ')} cm`), ...drawing, push('Q'),
+    ]);
+    committed = true;
+  } finally {
+    if (!committed) {
+      if (prior === undefined) page.Dict.delete('Contents');
+      else page.Dict.set('Contents', prior);
+    }
+  }
 }
 
 /** Splice `body` into /Contents BEFORE existing content, so it draws behind it

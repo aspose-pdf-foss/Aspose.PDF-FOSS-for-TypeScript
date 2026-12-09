@@ -54,6 +54,8 @@ import {
 } from './boxpaint.js';
 import type { BuiltSvg } from './svgembed.js';
 import { placeElements } from './flowplace.js';
+import { paintWithTransform } from './csstransformpaint.js';
+import type { Matrix } from './text.js';
 import { enc } from './serialize.js';
 import {
   num, ensureOwnResources, ensureOwnSubdict, freshKey, appendContent,
@@ -449,7 +451,7 @@ export function frameBoxes(
   });
 }
 
-/** A flex or grid item whose border box and content were measured in points. */
+/** A CSS box whose border box and content were measured in points. */
 export interface PositionedBox {
   x: number;
   y: number;
@@ -460,6 +462,92 @@ export interface PositionedBox {
   elements: FlowElement[];
   contentWidth: number;
   contentHeight: number;
+  positioned?: PositionedBox[];
+  /** null hides a box with a singular visual transform. */
+  transform?(x: number, top: number): Matrix | null;
+}
+
+function paintPositionedBox(
+  ctx: PlaceContext, box: PositionedBox, x: number, top: number, overflow: () => void,
+): void {
+  const matrix = box.transform?.(x, top);
+  if (matrix === null) return;
+  const paint = () => {
+    const { frame } = box;
+    paintFrame(ctx, frame, x, top, box.width, box.height);
+    if (box.contentHeight > 0 && box.contentWidth > 0) {
+      // The untransformed rect keeps the child's line breaks. Its visible
+      // overflow can extend beyond the box's stated height.
+      const budget = box.contentHeight + 1e-8;
+      const { remainder } = placeElements(ctx.doc, ctx.page, box.elements,
+        [x + frame.insetLeft, top - frame.insetTop - budget, box.contentWidth, budget],
+        { structParent: ctx.structParent });
+      if (remainder.length > 0) overflow();
+    }
+    for (const child of box.positioned ?? [])
+      paintPositionedBox(ctx, child, x + child.x, top - child.y, overflow);
+  };
+  if (matrix === undefined || matrix.every((n, i) => n === (i === 0 || i === 3 ? 1 : 0))) paint();
+  else paintWithTransform(ctx, matrix, paint);
+}
+
+class OffsetElement implements FlowElement {
+  constructor(private readonly inner: FlowElement, private readonly dx: number, private readonly dy: number) {}
+
+  get spaceBefore() { return this.inner.spaceBefore; }
+  get spaceAfter() { return this.inner.spaceAfter; }
+  get clear() { return this.inner.clear; }
+  get keepWithNext() { return this.inner.keepWithNext; }
+  get keepWithNextEligible() { return this.inner.keepWithNextEligible; }
+  get onCompromise() { return this.inner.onCompromise; }
+  set onCompromise(fn) { this.inner.onCompromise = fn; }
+
+  get float(): FlowElement['float'] {
+    const marker = this.inner.float;
+    if (marker === undefined) return undefined;
+    const f = marker.content;
+    return { side: marker.side, content: {
+      width: f.width, spacing: f.spacing, degradeOnOverflow: f.degradeOnOverflow,
+      onDegraded: f.onDegraded,
+      measure: () => f.measure(),
+      paintAt: (page, x, top, parent) => f.paintAt(page, x + this.dx, top + this.dy, parent),
+      splitPaint: f.splitPaint === undefined ? undefined : (page, x, top, max, side, parent) => {
+        const { height, tail } = f.splitPaint!(page, x + this.dx, top + this.dy, max, side, parent);
+        return { height, tail: tail && new OffsetElement(tail, this.dx, this.dy) };
+      },
+    } };
+  }
+
+  measure(ctx: MeasureContext) { return this.inner.measure?.(ctx) ?? { usedHeight: 0, fits: false }; }
+  noteRefs() { return this.inner.noteRefs?.() ?? []; }
+  headingSlot() { return this.inner.headingSlot?.(); }
+
+  shrinkToFit(width: number, height: number) {
+    const item = this.inner.shrinkToFit?.(width, height);
+    return item && new OffsetElement(item, this.dx, this.dy);
+  }
+
+  place(ctx: PlaceContext): PlaceResult {
+    const result = this.inner.place({ ...ctx, x: ctx.x + this.dx, top: ctx.top + this.dy });
+    return { ...result, remainder: result.remainder && new OffsetElement(result.remainder, this.dx, this.dy) };
+  }
+}
+
+/** Relative offsets change painted coordinates and retain ordinary pagination. */
+export function offsetBoxes(boxes: FlowElement[], dx: number, dy: number): FlowElement[] {
+  return dx || dy ? boxes.map((box) => new OffsetElement(box, dx, dy)) : boxes;
+}
+
+/** An overlay at the first page's content origin consumes no flow height. */
+export function firstPageOverlay(build: (width: number, height: number) => PositionedBox[]): FlowElement {
+  return {
+    measure: () => ({ usedHeight: 0, fits: true }),
+    place(ctx) {
+      for (const box of build(ctx.width, ctx.availHeight))
+        paintPositionedBox(ctx, box, ctx.x + box.x, ctx.top - box.y, () => {});
+      return { usedHeight: 0, drew: false, remainder: null };
+    },
+  };
 }
 
 /** Split at independent horizontal bands. The Flow engine can move a band as
@@ -467,6 +555,7 @@ export interface PositionedBox {
 export function positionedBoxes(
   boxes: PositionedBox[], width: number, height: number,
   rows: { top: number; height: number }[] = [],
+  spacing: { spaceBefore?: number; clear?: FlowClear } = {},
 ): FlowElement[] {
   type Item = { box: PositionedBox; index: number };
   type Interval = { top: number; bottom: number; items: Item[] };
@@ -494,11 +583,12 @@ export function positionedBoxes(
     const items = band.items.sort((a, b) => a.index - b.index);
     // A zero-height item can still have visible overflow. A positive measure
     // lets the surrounding block frame reach the item’s placement method.
-    const minimum = items.some(({ box }) => box.contentHeight > 0) ? 1e-8 : 0;
+    const minimum = items.some(({ box }) => box.contentHeight > 0 || box.positioned?.length) ? 1e-8 : 0;
     const used = Math.max(minimum, band.bottom - band.top);
     const blockedByFloat = (ctx: MeasureContext) => ctx.besideFloat && ctx.width + 1e-8 < width;
     const el: FlowElement = {
-      spaceBefore: i === 0 ? 0 : band.top - bands[i - 1].bottom,
+      spaceBefore: i === 0 ? spacing.spaceBefore ?? 0 : band.top - bands[i - 1].bottom,
+      clear: i === 0 ? spacing.clear : undefined,
       measure: (ctx) => blockedByFloat(ctx)
         ? { usedHeight: 0, fits: false } : { usedHeight: used, fits: used <= ctx.availHeight + 1e-8 },
       place(ctx) {
@@ -508,16 +598,7 @@ export function positionedBoxes(
         for (const { box } of items) {
           const x = ctx.x + box.x;
           const top = ctx.top - (box.y - band.top);
-          const { frame } = box;
-          paintFrame(ctx, frame, x, top, box.width, box.height);
-          if (box.contentHeight <= 0 || box.contentWidth <= 0) continue;
-          // Use the natural height even when the item has a smaller CSS
-          // height. The default overflow is visible.
-          const budget = box.contentHeight + 1e-8;
-          const { remainder } = placeElements(ctx.doc, ctx.page, box.elements,
-            [x + frame.insetLeft, top - frame.insetTop - budget, box.contentWidth, budget],
-            { structParent: ctx.structParent });
-          if (remainder.length > 0) el.onCompromise?.('overflow');
+          paintPositionedBox(ctx, box, x, top, () => el.onCompromise?.('overflow'));
         }
         return { usedHeight: used, drew: used > 0, remainder: null };
       },

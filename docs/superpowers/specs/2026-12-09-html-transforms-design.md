@@ -1,0 +1,35 @@
+# Positioned and transformed HTML boxes
+
+Beads issue `f2jz.4` calls for printed coordinates for text, links, and
+widgets on the same rotated box. The importer will support two-dimensional
+CSS transforms and origins, relative offsets, and absolute descendants of
+positioned or transformed block containers. Their containing block is the
+ancestor's padding box. Layout is measured in its original coordinates.
+Relative offsets and transforms change painting and hit areas. Absolute
+children occupy space within their containing block without moving siblings.
+
+Use the existing page drawing scope to apply an affine matrix after layout.
+This keeps text selectable and allows an oblique link to retain a quad and
+its bounding rectangle. A widget keeps a rectangular hit area and a
+transformed appearance. Compose nested transforms before calculating the
+annotation geometry. The widget appearance retains its original layout box
+and matrix when the library regenerates it after an edit. Existing page
+content and annotations are independent of an HTML placement.
+
+The existing static form rendering remains the default. The opt-in
+`interactiveForms` option, also used by XLSX import, authors named text
+inputs, textareas, and checkboxes as block widgets through the same
+AcroForm builders used by the PDF API.
+
+A transformed group can advance intact to the next page. The print subset
+uses two-dimensional block layout and the current Flow overflow behavior.
+Three-dimensional transforms, fixed and sticky positioning, browser
+stacking contexts, and fragmentation within a transformed box need separate
+work. The PDF widget rectangle bounds its appearance even at oblique angles.
+
+Verify a rotated box against Chrome in print media for bounding geometry.
+Use untransformed PDF text and link coordinates as the font-matched baseline
+for applying the independent browser matrix. Examine saved widget appearance
+streams and test nesting, pagination, and ordinary HTML compatibility.
+
+Reference [CSS Transforms Level 1](https://www.w3.org/TR/css-transforms-1/).

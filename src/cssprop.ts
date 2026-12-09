@@ -26,6 +26,7 @@ import {
   type RadiusValue, type BgImageValue, type BgSizeValue, type BgRepeatValue,
 } from './cssbackground.js';
 import { AUTO_TRACK, gridAutoFlow, gridLine, gridTracks, type GridAutoFlow, type GridLine, type GridTrack } from './cssgridvalue.js';
+import { CENTER_ORIGIN, computeTransform, computeTransformOrigin, type CssTransform } from './csstransform.js';
 
 export type LineHeight = 'normal' | { number: number } | { px: number };
 export type Auto<T> = T | 'auto';
@@ -87,6 +88,13 @@ export interface ComputedStyle {
   gridColumnEnd: GridLine;
   justifyItems: FlexAlignment | 'left' | 'right';
   justifySelf: ComputedStyle['justifyItems'] | 'auto' | 'self-start' | 'self-end';
+  transform: CssTransform[];
+  transformOrigin: [LengthPct, LengthPct];
+  position: 'static' | 'relative' | 'absolute';
+  top: Auto<LengthPct>;
+  right: Auto<LengthPct>;
+  bottom: Auto<LengthPct>;
+  left: Auto<LengthPct>;
   marginTop: Auto<LengthPct>;
   marginRight: Auto<LengthPct>;
   marginBottom: Auto<LengthPct>;
@@ -437,6 +445,13 @@ export const PROPERTIES: ReadonlyMap<string, PropDef> = new Map<string, PropDef>
   ['grid-column-end', def('gridColumnEnd', false, 'auto', gridLine)],
   ['justify-items', def('justifyItems', false, 'normal', kw(...FLEX_ALIGNMENTS, 'left', 'right'))],
   ['justify-self', def('justifySelf', false, 'auto', kw('auto', ...FLEX_ALIGNMENTS, 'left', 'right', 'self-start', 'self-end'))],
+  ['transform', def('transform', false, [], (v, c) => computeTransform(v, lc(c)))],
+  ['transform-origin', def('transformOrigin', false, CENTER_ORIGIN, (v, c) => computeTransformOrigin(v, lc(c)))],
+  ['position', def('position', false, 'static', kw('static', 'relative', 'absolute'))],
+  ['top', def('top', false, 'auto', lenAuto())],
+  ['right', def('right', false, 'auto', lenAuto())],
+  ['bottom', def('bottom', false, 'auto', lenAuto())],
+  ['left', def('left', false, 'auto', lenAuto())],
   ['margin-top', def('marginTop', false, ZERO_LENGTH, lenAuto())],
   ['margin-right', def('marginRight', false, ZERO_LENGTH, lenAuto())],
   ['margin-bottom', def('marginBottom', false, ZERO_LENGTH, lenAuto())],

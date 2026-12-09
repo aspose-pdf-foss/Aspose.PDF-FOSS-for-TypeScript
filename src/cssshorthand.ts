@@ -33,7 +33,7 @@ const SIDES = ['top', 'right', 'bottom', 'left'] as const;
 const INITIAL: CssValue[] = [{ kind: 'ident', value: 'initial' } as CssToken];
 
 export const SHORTHANDS: ReadonlySet<string> = new Set([
-  'margin', 'padding',
+  'margin', 'padding', 'inset',
   'border', 'border-top', 'border-right', 'border-bottom', 'border-left',
   'border-width', 'border-style', 'border-color',
   'font', 'background', 'list-style', 'text-decoration',
@@ -342,6 +342,7 @@ function expandTextDecoration(p: CssValue[][]): [string, CssValue[]][] | undefin
 export const GOVERNS: Record<string, string[]> = {
   margin: SIDES.map((s) => `margin-${s}`),
   padding: SIDES.map((s) => `padding-${s}`),
+  inset: [...SIDES],
   'border-width': SIDES.map((s) => `border-${s}-width`),
   'border-style': SIDES.map((s) => `border-${s}-style`),
   'border-color': SIDES.map((s) => `border-${s}-color`),
@@ -410,6 +411,10 @@ export function expandShorthand(
     }
     case 'margin': return box('margin-', '', p);
     case 'padding': return box('padding-', '', p);
+    case 'inset': {
+      const expanded = box('', '', p);
+      return expanded?.every(([name, value]) => validLonghand(name, value)) ? expanded : undefined;
+    }
     case 'border-width': return box('border-', '-width', p);
     case 'border-style': return box('border-', '-style', p);
     case 'border-color': return box('border-', '-color', p);

@@ -1,0 +1,19 @@
+{
+  "chrome": "Chrome/152.0.7977.54",
+  "transform": "translate(120px,24px) rotate(30deg)",
+  "html": "<!doctype html><style>body{margin:0;font-family:sans-serif}</style><div id=\"box\" style=\"position:relative;width:150px;height:100px;transform-origin:0 0;transform:translate(120px,24px) rotate(30deg)\"><div style=\"position:absolute;left:8px;top:10px\">Ink</div><a href=\"https://example.com\" style=\"position:absolute;left:15px;top:34px\">Link text</a><input name=\"answer\" value=\"Value\" style=\"position:absolute;left:12px;top:66px;width:68px;height:18px;border:0;padding:0\"></div>",
+  "matrix": [
+    0.866025,
+    0.5,
+    -0.5,
+    0.866025,
+    120,
+    24
+  ],
+  "widget": [
+    88.39230346679688,
+    87.15767669677734,
+    156.2820281982422,
+    136.7461395263672
+  ]
+}

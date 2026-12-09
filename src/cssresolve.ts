@@ -26,6 +26,7 @@ import type { LengthPct } from './cssvalue.js';
 
 export interface ResolvedBox {
   box: BoxNode;
+  containingWidth?: number;
   /** The content box's width. */
   contentWidth: number;
   insetLeft: number; insetRight: number;
@@ -175,6 +176,7 @@ function resolveOne(box: BoxNode, cw: number, measure?: MeasureFn): ResolvedBox 
 
   return {
     box,
+    containingWidth: cw,
     contentWidth: Math.max(0, width as number),
     ...insets,
     // Both are assigned in every branch of the case analysis above; TypeScript

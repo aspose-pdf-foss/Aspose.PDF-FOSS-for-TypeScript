@@ -1,4 +1,4 @@
-// Usage: node scripts/gen-flex-goldens.mjs <path-to-chrome> [flex|grid]
+// Usage: node scripts/gen-flex-goldens.mjs <path-to-chrome> [flex|grid|transform]
 import { spawn } from 'node:child_process';
 import { mkdtemp, readFile, rm, writeFile } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
@@ -8,7 +8,7 @@ import { once } from 'node:events';
 const executable = process.argv[2];
 if (!executable) throw new Error('Pass the path to the Chrome executable');
 const display = process.argv[3] ?? 'flex';
-if (display !== 'flex' && display !== 'grid') throw new Error('Pass flex or grid');
+if (!['flex', 'grid', 'transform'].includes(display)) throw new Error('Pass flex, grid or transform');
 const file = new URL(`../test/fixtures/css-${display}/goldens.json`, import.meta.url);
 const fixture = JSON.parse(await readFile(file, 'utf8'));
 const profile = await mkdtemp(join(tmpdir(), `${display}-goldens-`));
@@ -57,7 +57,21 @@ try {
     width: 320, height: 260, deviceScaleFactor: 1, mobile: false,
   }, sessionId);
   fixture.chrome = product;
-  for (const fx of fixture.cases) {
+  if (display === 'transform') {
+    const expression = `(() => {
+      document.open();
+      document.write(${JSON.stringify(fixture.html)});
+      document.close();
+      const { a, b, c, d, e, f } = new DOMMatrix(getComputedStyle(document.getElementById('box')).transform);
+      const { left, top, right, bottom } = document.querySelector('input').getBoundingClientRect();
+      return { matrix: [a, b, c, d, e, f], widget: [left, top, right, bottom] };
+    })()`;
+    const { result, exceptionDetails } = await call('Runtime.evaluate',
+      { expression, returnByValue: true }, sessionId);
+    if (exceptionDetails) throw new Error(JSON.stringify(exceptionDetails));
+    Object.assign(fixture, result.value);
+  }
+  for (const fx of fixture.cases ?? []) {
     const expression = `(() => {
       document.open();
       document.write('<!doctype html><style>html,body{margin:0}</style>');

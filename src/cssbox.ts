@@ -44,6 +44,38 @@ import type { CssFontFace } from './cssfontface.js';
 import type { NotRendered } from './htmlreport.js';
 import { elementPolicy } from './htmlreport.js';
 
+export interface HtmlControl {
+  name: string;
+  label: string;
+  kind: 'text' | 'textarea' | 'checkbox';
+  value: string;
+  checked: boolean;
+  readOnly: boolean;
+  required: boolean;
+}
+
+function text(node: HtmlNode): string {
+  if (node.kind === 'text') return node.data;
+  return node.kind === 'element' ? node.children.map(text).join('') : '';
+}
+
+function htmlControl(el: HtmlElement): HtmlControl | undefined {
+  if (el.ns !== 'html') return undefined;
+  const type = (el.attrs.get('type') ?? 'text').toLowerCase();
+  const kind = el.name === 'textarea' ? 'textarea'
+    : el.name === 'input' && (type === 'text' || type === 'checkbox') ? type : undefined;
+  const name = el.attrs.get('name')?.trim() || el.attrs.get('id')?.trim();
+  if (kind === undefined || !name) return undefined;
+  return {
+    name: name.replace(/[.\u0000]/g, '_'),
+    label: el.attrs.get('aria-label')?.trim() || name,
+    kind, value: kind === 'textarea' ? text(el) : el.attrs.get('value') ?? '',
+    checked: el.attrs.has('checked'),
+    readOnly: el.attrs.has('readonly') || el.attrs.has('disabled'),
+    required: el.attrs.has('required'),
+  };
+}
+
 export interface BlockBox {
   kind: 'block' | 'anonymous' | 'list-item';
   /** null for an anonymous box, which corresponds to no element. */
@@ -51,6 +83,7 @@ export interface BlockBox {
   style: ComputedStyle;
   float: 'none' | 'left' | 'right';
   clear: 'none' | 'left' | 'right' | 'both';
+  control?: HtmlControl;
   content:
     | { kind: 'blocks'; children: BoxNode[] }
     | { kind: 'inline'; runs: TextRun[]; atomics: AtomicInline[] };
@@ -93,7 +126,7 @@ export interface TableBox {
   caption: BoxNode | null;
 }
 
-export type BoxNode = BlockBox | TableBox;
+export type BoxNode = (BlockBox | TableBox) & { positioned?: BoxNode[] };
 
 const TABLE_DISPLAYS = new Set<ComputedStyle['display']>([
   'table', 'table-row-group', 'table-header-group', 'table-footer-group',
@@ -109,11 +142,25 @@ const SECTION_OF: Partial<Record<ComputedStyle['display'], 'head' | 'body' | 'fo
 };
 
 /** Is this node block-LEVEL, i.e. does it force its parent into a BFC? */
-function isBlockLevel(n: HtmlNode, styles: Map<HtmlElement, ComputedStyle>): boolean {
+function isBlockLevel(
+  n: HtmlNode, styles: Map<HtmlElement, ComputedStyle>, controlBlocks: ReadonlySet<HtmlElement>,
+): boolean {
   if (n.kind !== 'element') return false;
   const st = styles.get(n);
   if (st === undefined) return false;
-  return BLOCK_DISPLAYS.has(st.display) || TABLE_DISPLAYS.has(st.display);
+  if (st.display === 'none' || st.position === 'absolute') return false;
+  return BLOCK_DISPLAYS.has(st.display) || TABLE_DISPLAYS.has(st.display)
+    || (st.display === 'inline-block' && st.transform.length > 0) || controlBlocks.has(n);
+}
+
+function attachPositioned(box: BoxNode, containing: BoxNode, detached: Map<HtmlElement, BoxNode[]>): void {
+  if (box.el !== null && (box.style.position !== 'static' || box.style.transform.length > 0)) containing = box;
+  for (const child of (box.el === null ? undefined : detached.get(box.el)) ?? []) {
+    (containing.positioned ??= []).push(child);
+    attachPositioned(child, containing, detached);
+  }
+  if (box.kind !== 'table' && box.content.kind === 'blocks')
+    for (const child of box.content.children) attachPositioned(child, containing, detached);
 }
 
 /** Does this node contribute anything to an inline context?
@@ -131,12 +178,41 @@ function contributesInline(n: HtmlNode, styles: Map<HtmlElement, ComputedStyle>)
 export function buildBoxes(
   root: HtmlDocument, resolveFamily: FamilyResolver, limits?: LoadLimits,
   stylesheetFonts?: (faces: readonly CssFontFace[]) => StyleFontResolver,
+  interactiveForms = false,
 ): { boxes: BoxNode[]; unsupported: UnsupportedDeclaration[]; report: NotRendered[] } {
   const { styles, unsupported, fontFaces } = computeStyles(root, limits);
   const report: NotRendered[] = [];
   const resolveStyleFont = fontFaces.length ? stylesheetFonts?.(fontFaces) : undefined;
+  const controls = new Map<HtmlElement, HtmlControl>();
+  const controlBlocks = new Set<HtmlElement>();
+  if (interactiveForms) {
+    for (const [el, style] of styles) {
+      if (style.display === 'none') continue;
+      const control = htmlControl(el);
+      if (control === undefined) continue;
+      controls.set(el, control);
+      for (let ancestor: HtmlNode | null = el; ancestor?.kind === 'element'; ancestor = ancestor.parent) {
+        if (controlBlocks.has(ancestor)) break;
+        const display = styles.get(ancestor)?.display;
+        if (display !== undefined && (BLOCK_DISPLAYS.has(display) || TABLE_DISPLAYS.has(display))) break;
+        controlBlocks.add(ancestor);
+      }
+    }
+  }
+  const detached = new Map<HtmlElement, BoxNode[]>();
+  const deferPositioned = (child: HtmlElement, owner: HtmlElement): boolean => {
+    if (styles.get(child)?.position !== 'absolute') return false;
+    const box = boxFor(child);
+    if (box !== null) {
+      const boxes = detached.get(owner);
+      if (boxes === undefined) detached.set(owner, [box]);
+      else boxes.push(box);
+    }
+    return true;
+  };
   const inline = (nodes: HtmlNode[], style: ComputedStyle, parent?: HtmlElement) =>
-    inlineContentOf(nodes, style, styles, resolveFamily, unsupported, report, resolveStyleFont, parent);
+    inlineContentOf(nodes, style, styles, resolveFamily, unsupported, report, resolveStyleFont, parent,
+      parent === undefined ? undefined : (child) => deferPositioned(child, parent));
 
   const layoutChildren = (el: HtmlElement, style: ComputedStyle): BoxNode[] => {
     const children: BoxNode[] = [];
@@ -157,6 +233,7 @@ export function buildBoxes(
     for (const child of el.children) {
       if (child.kind === 'text') text.push(child);
       if (child.kind !== 'element') continue;
+      if (deferPositioned(child, el)) continue;
       const item = boxFor(child, true);
       if (item === null) continue;
       flush();
@@ -174,7 +251,7 @@ export function buildBoxes(
     if (style.display === 'flex' || style.display === 'grid')
       return { kind: 'blocks', children: layoutChildren(el, style) };
     // Does any child force a block formatting context?
-    const hasBlockChild = el.children.some((c) => isBlockLevel(c, styles));
+    const hasBlockChild = el.children.some((c) => isBlockLevel(c, styles, controlBlocks));
 
     if (!hasBlockChild) {
       // The item frame paints this background. Direct text runs own only
@@ -190,7 +267,7 @@ export function buildBoxes(
     let pending: HtmlNode[] = [];
     const flush = (): void => {
       if (!pending.some((n) => contributesInline(n, styles))) { pending = []; return; }
-      const c = inline(pending, style);
+      const c = inline(pending, style, el);
       if (c.runs.length > 0 || c.atomics.length > 0) {
         children.push({
           kind: 'anonymous', el: null, style, float: 'none', clear: 'none',
@@ -201,7 +278,8 @@ export function buildBoxes(
     };
 
     for (const child of el.children) {
-      if (isBlockLevel(child, styles)) {
+      if (child.kind === 'element' && deferPositioned(child, el)) continue;
+      if (isBlockLevel(child, styles, controlBlocks)) {
         flush();
         const b = child.kind === 'element' ? boxFor(child) : null;
         if (b !== null) children.push(b);
@@ -323,6 +401,18 @@ export function buildBoxes(
 
     const float = style.float;
     const clear = style.clear;
+    const control = controls.get(el);
+    if (control !== undefined) {
+      const checkbox = control.kind === 'checkbox';
+      const width = { px: style.fontSize * (checkbox ? 1 : 10), pct: 0 };
+      const height = { px: style.fontSize * (checkbox ? 1 : control.kind === 'textarea' ? 3 : 1.4), pct: 0 };
+      return {
+        kind: 'block', el, float, clear, control,
+        style: { ...style, width: style.width === 'auto' ? width : style.width,
+          height: style.height === 'auto' ? height : style.height },
+        content: { kind: 'inline', runs: [], atomics: [] },
+      };
+    }
 
     // What HTML says about this element's children. Applied here AND in
     // cssinline.ts's visit, because the two walks are separate: these
@@ -343,14 +433,15 @@ export function buildBoxes(
       };
     }
 
-    if (layoutItem && el.ns === 'html' && el.name === 'img') {
+    const replaced = layoutItem || style.position === 'absolute' || style.transform.length > 0;
+    if (replaced && el.ns === 'html' && el.name === 'img') {
       return {
         kind: 'block', el, style, float, clear,
         content: { kind: 'inline', runs: [], atomics: [{ kind: 'image', el, style, beforeRun: 0 }] },
       };
     }
 
-    if (layoutItem && el.ns === 'html' && (el.name === 'input' || el.name === 'select')) {
+    if (replaced && el.ns === 'html' && (el.name === 'input' || el.name === 'select')) {
       return { kind: 'block', el, style, float, clear, content: { kind: 'inline', ...inline([el], style) } };
     }
 
@@ -389,7 +480,10 @@ export function buildBoxes(
   const boxes: BoxNode[] = [];
   if (docEl !== undefined) {
     const b = boxFor(docEl);
-    if (b !== null) boxes.push(b);
+    if (b !== null) {
+      attachPositioned(b, b, detached);
+      boxes.push(b);
+    }
   }
   return { boxes, unsupported, report };
 }

@@ -162,6 +162,7 @@ export function inlineContentOf(
   report: NotRendered[],
   resolveStyleFont?: StyleFontResolver,
   parent?: HtmlElement,
+  positionChild?: (el: HtmlElement) => boolean,
 ): InlineContent {
   const runs: TextRun[] = [];
   const atomics: AtomicInline[] = [];
@@ -191,6 +192,7 @@ export function inlineContentOf(
 
     const st = styles.get(n) ?? s.style;
     if (st.display === 'none') return;              // no box, no text, no margin
+    if (st.position === 'absolute' && positionChild?.(n)) return;
 
     if (n.ns === 'html' && n.name === 'input') {
       // A browser draws the VALUE in the box, and before zch2.7 we drew

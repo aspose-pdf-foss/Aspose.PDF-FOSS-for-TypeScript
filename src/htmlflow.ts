@@ -48,6 +48,9 @@ import { rethrowLimit } from './errors.js';
 
 /** Options shared by the three `AddHtml` entry points. */
 export interface HtmlFlowOptions extends OperationControlOptions {
+  /** Turn named text inputs, textareas and checkboxes into block AcroForm
+   * widgets. Default false. */
+  interactiveForms?: boolean;
   /** Override stylesheet and registered font selection for HTML text. */
   resolveFamily?: FamilyResolver;
   /** Supply bytes for a stylesheet font's URL. Embedded data URLs decode
@@ -126,6 +129,7 @@ export function* htmlElementsSteps(doc: Document, src: string | HtmlDocument, wi
       ? faces => stylesheetFontResolver(doc, faces, resolveFont)
       : undefined,
     resolveImage: options.resolveImage,
+    interactiveForms: options.interactiveForms === true,
     // The adapter captures this Document. cssflow.ts is a pure leaf and cannot
     // construct one; placeElements needs one and paintAt takes only a Page.
     onNotRendered: options.onNotRendered,

@@ -21,6 +21,12 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ### Added
 
+- **Positioned and transformed HTML boxes.** Printed text and link hit areas
+  follow two-dimensional CSS transforms and relative or absolute placement.
+  The opt-in `interactiveForms` option creates live text fields and checkboxes
+  with transformed widget appearances. A rotated widget's rectangle was
+  checked against Chrome print layout. (f2jz.4)
+
 - **Grid layout for HTML-to-PDF.** Block grids support fixed and fractional
   tracks, gaps, automatic placement, and numeric lines and spans. Rows can
   move between pages, with rows crossed by a spanning item moving together.

@@ -22,6 +22,7 @@ import { readPmd, type PaperMetadata } from './pmd.js';
 import { rethrowLimit } from './errors.js';
 import { barcodeBody, barcodeModel } from './barcodemodel.js';
 import type { MatrixBarcode } from './barcode.js';
+import { widgetTransform, wrapWidgetAppearance } from './widgettransform.js';
 
 // ZapfDingbats glyphs used for synthesized button marks.
 const ZADB_CHECK = '4';  // a check mark
@@ -52,7 +53,7 @@ function nums(doc: Document, o: PdfObject | undefined, n: number): number[] | un
 /** Box geometry from a widget /Rect (normalized, absolute) and /MK /R rotation;
  *  undefined when /Rect is missing, degenerate or below the requested size. */
 export function widgetGeom(doc: Document, widget: PdfDict, minSize = 1e-3): WidgetGeom | undefined {
-  const r = nums(doc, widget.get('Rect'), 4);
+  const r = widgetTransform(doc, widget)?.box ?? nums(doc, widget.get('Rect'), 4);
   if (!r) return undefined;
   const w = Math.abs(r[2] - r[0]);
   const h = Math.abs(r[3] - r[1]);
@@ -281,18 +282,21 @@ export function normalEntry(doc: Document, annot: PdfDict): PdfObject | undefine
 export function installAP(doc: Document, annot: PdfDict, stream: PdfStream): void {
   const ap = doc.resolve(annot.get('AP'));
   const updated = new Map<string, PdfObject>(isDict(ap) ? ap : []);
-  annot.set('AP', updated.set('N', doc.allocObject(stream)));
+  const transform = widgetTransform(doc, annot);
+  const ref = doc.allocObject(stream);
+  annot.set('AP', updated.set('N', transform === undefined ? ref : wrapWidgetAppearance(doc, ref, transform)));
 }
 
 /** Install `stream` as the widget's normal appearance for state `state`
  *  (/AP /N /<state>), creating the /AP and /N dicts as needed. */
 export function installAPState(doc: Document, widget: PdfDict, state: string, stream: PdfStream): void {
+  const transform = widgetTransform(doc, widget);
   const ref = doc.allocObject(stream);
   let ap = doc.resolve(widget.get('AP'));
   if (!isDict(ap)) { ap = new Map<string, PdfObject>(); widget.set('AP', ap); }
   let n = doc.resolve((ap as PdfDict).get('N'));
   if (!isDict(n)) { n = new Map<string, PdfObject>(); (ap as PdfDict).set('N', n); }
-  (n as PdfDict).set(state, ref);
+  (n as PdfDict).set(state, transform === undefined ? ref : wrapWidgetAppearance(doc, ref, transform));
 }
 
 /** Largest font size fitting both box height (~0.85·h, capped at 12) and width. */

@@ -2794,7 +2794,7 @@ Source (`src/`):
   `svgcss.js` or `svgstyle.js`, and none throws. Nothing is exported from
   `index.ts` — `zch2.3` is the next consumer.
   **Invariant:** the property set follows the layout capabilities the importer
-  consumes. The test asserts all **79** longhands. The cascade records other
+  consumes. The test asserts all **86** longhands. The cascade records other
   properties as `unknown-property`.
   **Invariant (`zch2.2.6`):** `LengthPct` is ONE shape,
   `{ px, pct }`, not the `{px} | {pct}` union it was — forced by the math
@@ -3546,6 +3546,15 @@ Source (`src/`):
   measures content at final track widths before sizing rows. A row-spanning
   item joins the affected rows in one Flow band, including when its own
   alignment makes its painted box shorter than the area.
+- **csstransform.ts**, **csstransformpaint.ts**, **csscontrol.ts** — parse CSS
+  two-dimensional transforms, paint a positioned box, and author opt-in HTML
+  controls. The mapper resolves the transform against the untransformed
+  border box. Page content uses nested drawing scopes. Links and widgets
+  receive the composed matrix once, keeping the hit geometry and the
+  appearance in the same page coordinates.
+- **widgettransform.ts** — retain an authored widget's original layout box
+  and affine placement in its appearance form. The PDF appearance generator
+  reuses that geometry when the field's value or style changes after reopening.
 - **cssflow.ts**, **cssframe.ts** — the styled box tree lowered to
   `FlowElement[]` (`zch2.4`). `cssflow.ts` is the mapper and owns nothing
   else: it knows about columns, rects and pagination not at all, which is what
