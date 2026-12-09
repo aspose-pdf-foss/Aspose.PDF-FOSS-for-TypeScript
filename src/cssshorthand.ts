@@ -39,6 +39,7 @@ export const SHORTHANDS: ReadonlySet<string> = new Set([
   'font', 'background', 'list-style', 'text-decoration',
   'border-radius', 'background-position',
   'flex', 'flex-flow', 'gap',
+  'grid-row', 'grid-column', 'grid-area', 'grid-template', 'place-content', 'place-items', 'place-self',
 ]);
 
 /** Split a value into whitespace-delimited parts. Commas are KEPT inside a
@@ -78,6 +79,24 @@ const CHECK_CONTEXT: PropContext = {
 
 function validLonghand(name: string, value: CssValue[]): boolean {
   return PROPERTIES.get(name)?.compute(value, CHECK_CONTEXT) !== undefined;
+}
+
+function slashParts(v: CssValue[]): CssValue[][] {
+  const groups: CssValue[][] = [[]];
+  for (const token of v) {
+    if (token.kind === 'delim' && token.value === '/') groups.push([]);
+    else groups[groups.length - 1].push(token);
+  }
+  return groups;
+}
+
+function gridShorthand(name: string, tokens: CssValue[]): [string, CssValue[]][] | undefined {
+  const names = GOVERNS[name];
+  if (name === 'grid-template' && keywordOf(tokens) === 'none') return names.map((long) => [long, tokens]);
+  const values = slashParts(tokens);
+  if (values.length > names.length || name === 'grid-template' && values.length !== 2) return undefined;
+  if (values.some((value, i) => !validLonghand(names[i], value))) return undefined;
+  return names.map((long, i) => [long, values[i] ?? INITIAL]);
 }
 
 function flex(p: CssValue[][]): [string, CssValue[]][] | undefined {
@@ -344,6 +363,13 @@ export const GOVERNS: Record<string, string[]> = {
   flex: ['flex-grow', 'flex-shrink', 'flex-basis'],
   'flex-flow': ['flex-direction', 'flex-wrap'],
   gap: ['row-gap', 'column-gap'],
+  'grid-row': ['grid-row-start', 'grid-row-end'],
+  'grid-column': ['grid-column-start', 'grid-column-end'],
+  'grid-area': ['grid-row-start', 'grid-column-start', 'grid-row-end', 'grid-column-end'],
+  'grid-template': ['grid-template-rows', 'grid-template-columns'],
+  'place-content': ['align-content', 'justify-content'],
+  'place-items': ['align-items', 'justify-items'],
+  'place-self': ['align-self', 'justify-self'],
 };
 
 export function expandShorthand(
@@ -363,6 +389,18 @@ export function expandShorthand(
   if (p.length === 0) return undefined;
 
   switch (n) {
+    case 'grid-row':
+    case 'grid-column':
+    case 'grid-area':
+    case 'grid-template': return gridShorthand(n, v);
+    case 'place-content':
+    case 'place-items':
+    case 'place-self': {
+      const [first, second = first] = p;
+      const [align, justify] = GOVERNS[n];
+      return p.length <= 2 && validLonghand(align, first) && validLonghand(justify, second)
+        ? [[align, first], [justify, second]] : undefined;
+    }
     case 'flex': return flex(p);
     case 'flex-flow': return flexFlow(p);
     case 'gap': {

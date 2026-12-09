@@ -449,7 +449,7 @@ export function frameBoxes(
   });
 }
 
-/** A flex item whose border box and content were already measured, in points. */
+/** A flex or grid item whose border box and content were measured in points. */
 export interface PositionedBox {
   x: number;
   y: number;
@@ -464,19 +464,27 @@ export interface PositionedBox {
 
 /** Split at independent horizontal bands. The Flow engine can move a band as
  *  a unit. Contents use the ordinary rect placer, sharing its tag parent. */
-export function positionedBoxes(boxes: PositionedBox[], width: number, height: number): FlowElement[] {
-  const intervals = boxes.map((box, index) => ({
-    box, index,
+export function positionedBoxes(
+  boxes: PositionedBox[], width: number, height: number,
+  rows: { top: number; height: number }[] = [],
+): FlowElement[] {
+  type Item = { box: PositionedBox; index: number };
+  type Interval = { top: number; bottom: number; items: Item[] };
+  const intervals: Interval[] = boxes.map((box, index) => ({
+    items: [{ box, index }],
     top: Math.min(box.y, box.row?.top ?? box.y),
     bottom: Math.max(box.y + box.height, box.row ? box.row.top + box.row.height : box.y + box.height),
-  })).sort((a, b) => a.top - b.top);
-  const bands: { top: number; bottom: number; items: typeof intervals }[] = [];
+  }));
+  // An unoccupied grid row still takes up space and supplies a break point.
+  for (const row of rows) intervals.push({ top: row.top, bottom: row.top + row.height, items: [] });
+  intervals.sort((a, b) => a.top - b.top);
+  const bands: Interval[] = [];
   for (const interval of intervals) {
     const last = bands.at(-1);
     if (last !== undefined && (interval.top < last.bottom - 1e-8 || interval.top === last.top)) {
       last.bottom = Math.max(last.bottom, interval.bottom);
-      last.items.push(interval);
-    } else bands.push({ top: interval.top, bottom: interval.bottom, items: [interval] });
+      last.items.push(...interval.items);
+    } else bands.push(interval);
   }
   if (bands.length === 0) bands.push({ top: 0, bottom: height, items: [] });
   bands[0].top = 0;

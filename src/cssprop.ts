@@ -25,6 +25,7 @@ import {
   computeRadius, computeBgImage, computeBgSize, computeBgRepeat, computeBgPosition,
   type RadiusValue, type BgImageValue, type BgSizeValue, type BgRepeatValue,
 } from './cssbackground.js';
+import { AUTO_TRACK, gridAutoFlow, gridLine, gridTracks, type GridAutoFlow, type GridLine, type GridTrack } from './cssgridvalue.js';
 
 export type LineHeight = 'normal' | { number: number } | { px: number };
 export type Auto<T> = T | 'auto';
@@ -52,7 +53,7 @@ export interface ComputedStyle {
   whiteSpace: 'normal' | 'pre' | 'nowrap' | 'pre-wrap' | 'pre-line';
   verticalAlign: 'baseline' | 'sub' | 'super' | 'top' | 'middle' | 'bottom'
     | 'text-top' | 'text-bottom';
-  display: 'inline' | 'block' | 'inline-block' | 'list-item' | 'none' | 'flex'
+  display: 'inline' | 'block' | 'inline-block' | 'list-item' | 'none' | 'flex' | 'grid'
     | 'table' | 'table-row-group' | 'table-header-group' | 'table-footer-group'
     | 'table-row' | 'table-cell' | 'table-caption';
   float: 'none' | 'left' | 'right';
@@ -75,6 +76,17 @@ export interface ComputedStyle {
   alignContent: FlexDistribution;
   rowGap: LengthPct;
   columnGap: LengthPct;
+  gridTemplateRows: GridTrack[];
+  gridTemplateColumns: GridTrack[];
+  gridAutoRows: GridTrack[];
+  gridAutoColumns: GridTrack[];
+  gridAutoFlow: GridAutoFlow;
+  gridRowStart: GridLine;
+  gridRowEnd: GridLine;
+  gridColumnStart: GridLine;
+  gridColumnEnd: GridLine;
+  justifyItems: FlexAlignment | 'left' | 'right';
+  justifySelf: ComputedStyle['justifyItems'] | 'auto' | 'self-start' | 'self-end';
   marginTop: Auto<LengthPct>;
   marginRight: Auto<LengthPct>;
   marginBottom: Auto<LengthPct>;
@@ -388,7 +400,7 @@ export const PROPERTIES: ReadonlyMap<string, PropDef> = new Map<string, PropDef>
   ['vertical-align', def('verticalAlign', false, 'baseline',
     kw('baseline', 'sub', 'super', 'top', 'middle', 'bottom', 'text-top', 'text-bottom'))],
   ['display', def('display', false, 'inline',
-    kw('inline', 'block', 'inline-block', 'list-item', 'none', 'table', 'flex',
+    kw('inline', 'block', 'inline-block', 'list-item', 'none', 'table', 'flex', 'grid',
       'table-row-group', 'table-header-group', 'table-footer-group',
       'table-row', 'table-cell', 'table-caption'))],
   ['float', def('float', false, 'none', kw('none', 'left', 'right'))],
@@ -414,6 +426,17 @@ export const PROPERTIES: ReadonlyMap<string, PropDef> = new Map<string, PropDef>
   ['align-content', def('alignContent', false, 'normal', kw(...FLEX_DISTRIBUTIONS))],
   ['row-gap', def('rowGap', false, ZERO_LENGTH, computeGap)],
   ['column-gap', def('columnGap', false, ZERO_LENGTH, computeGap)],
+  ['grid-template-rows', def('gridTemplateRows', false, [], (v, c) => gridTracks(v, lc(c), true))],
+  ['grid-template-columns', def('gridTemplateColumns', false, [], (v, c) => gridTracks(v, lc(c), true))],
+  ['grid-auto-rows', def('gridAutoRows', false, [AUTO_TRACK], (v, c) => gridTracks(v, lc(c), false))],
+  ['grid-auto-columns', def('gridAutoColumns', false, [AUTO_TRACK], (v, c) => gridTracks(v, lc(c), false))],
+  ['grid-auto-flow', def('gridAutoFlow', false, { column: false, dense: false } satisfies GridAutoFlow, gridAutoFlow)],
+  ['grid-row-start', def('gridRowStart', false, 'auto', gridLine)],
+  ['grid-row-end', def('gridRowEnd', false, 'auto', gridLine)],
+  ['grid-column-start', def('gridColumnStart', false, 'auto', gridLine)],
+  ['grid-column-end', def('gridColumnEnd', false, 'auto', gridLine)],
+  ['justify-items', def('justifyItems', false, 'normal', kw(...FLEX_ALIGNMENTS, 'left', 'right'))],
+  ['justify-self', def('justifySelf', false, 'auto', kw('auto', ...FLEX_ALIGNMENTS, 'left', 'right', 'self-start', 'self-end'))],
   ['margin-top', def('marginTop', false, ZERO_LENGTH, lenAuto())],
   ['margin-right', def('marginRight', false, ZERO_LENGTH, lenAuto())],
   ['margin-bottom', def('marginBottom', false, ZERO_LENGTH, lenAuto())],

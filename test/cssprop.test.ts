@@ -12,10 +12,10 @@ const run = (prop: string, src: string, ctx: PropContext = CTX): unknown =>
   PROPERTIES.get(prop)?.compute(V(src), ctx);
 
 describe('the property table', () => {
-  it('holds exactly 68 longhands', () => {
+  it('holds exactly 79 longhands', () => {
     // Asserted so a half-pasted table is a red build rather than a property
     // that silently falls through to unknown-property.
-    expect(PROPERTIES.size).toBe(68);
+    expect(PROPERTIES.size).toBe(79);
   });
 
   it('marks exactly the 13 inherited properties as inherited', () => {
@@ -142,7 +142,7 @@ describe('computing individual properties', () => {
 
   it('refuses a keyword outside a property own set', () => {
     expect(run('float', 'centre')).toBeUndefined();
-    expect(run('display', 'grid')).toBeUndefined();     // out of scope, recorded
+    expect(run('display', 'inline-grid')).toBeUndefined();
     expect(run('white-space', 'pre-wrap')).toBe('pre-wrap');
   });
 

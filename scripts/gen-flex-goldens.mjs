@@ -1,4 +1,4 @@
-// Usage: node scripts/gen-flex-goldens.mjs <path-to-chrome>
+// Usage: node scripts/gen-flex-goldens.mjs <path-to-chrome> [flex|grid]
 import { spawn } from 'node:child_process';
 import { mkdtemp, readFile, rm, writeFile } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
@@ -7,9 +7,11 @@ import { once } from 'node:events';
 
 const executable = process.argv[2];
 if (!executable) throw new Error('Pass the path to the Chrome executable');
-const file = new URL('../test/fixtures/css-flex/goldens.json', import.meta.url);
+const display = process.argv[3] ?? 'flex';
+if (display !== 'flex' && display !== 'grid') throw new Error('Pass flex or grid');
+const file = new URL(`../test/fixtures/css-${display}/goldens.json`, import.meta.url);
 const fixture = JSON.parse(await readFile(file, 'utf8'));
-const profile = await mkdtemp(join(tmpdir(), 'flex-goldens-'));
+const profile = await mkdtemp(join(tmpdir(), `${display}-goldens-`));
 const browser = spawn(executable, [
   '--headless', '--disable-gpu', '--no-first-run', '--disable-background-networking',
   '--remote-debugging-pipe', `--user-data-dir=${profile}`,
@@ -61,7 +63,7 @@ try {
       document.write('<!doctype html><style>html,body{margin:0}</style>');
       document.close();
       const container = document.body.appendChild(document.createElement('div'));
-      container.style.cssText = 'display:flex;' + ${JSON.stringify(fx.container)};
+      container.style.cssText = 'display:${display};' + ${JSON.stringify(fx.container)};
       return ${JSON.stringify(fx.items)}.map((style) => {
         const item = container.appendChild(document.createElement('span'));
         item.style.cssText = style;

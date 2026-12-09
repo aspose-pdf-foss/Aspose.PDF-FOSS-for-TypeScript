@@ -100,7 +100,7 @@ const TABLE_DISPLAYS = new Set<ComputedStyle['display']>([
   'table-row', 'table-cell', 'table-caption',
 ]);
 
-const BLOCK_DISPLAYS = new Set<ComputedStyle['display']>(['block', 'list-item', 'flex']);
+const BLOCK_DISPLAYS = new Set<ComputedStyle['display']>(['block', 'list-item', 'flex', 'grid']);
 
 const SECTION_OF: Partial<Record<ComputedStyle['display'], 'head' | 'body' | 'foot'>> = {
   'table-header-group': 'head',
@@ -138,7 +138,7 @@ export function buildBoxes(
   const inline = (nodes: HtmlNode[], style: ComputedStyle, parent?: HtmlElement) =>
     inlineContentOf(nodes, style, styles, resolveFamily, unsupported, report, resolveStyleFont, parent);
 
-  const flexChildren = (el: HtmlElement, style: ComputedStyle): BoxNode[] => {
+  const layoutChildren = (el: HtmlElement, style: ComputedStyle): BoxNode[] => {
     const children: BoxNode[] = [];
     let text: HtmlNode[] = [];
     const flush = (): void => {
@@ -160,7 +160,7 @@ export function buildBoxes(
       const item = boxFor(child, true);
       if (item === null) continue;
       flush();
-      // Floats and clearance have no effect on a flex item.
+      // Flex and grid items do not float or request clearance.
       children.push({ ...item, float: 'none', clear: 'none' });
     }
     flush();
@@ -170,15 +170,16 @@ export function buildBoxes(
   /** The `blocks | inline` content of an element, the same rule for a cell as
    *  for a paragraph. A second content builder is how a cell comes to render
    *  bold where a paragraph renders code — mdflow.ts records the same rule. */
-  const contentOf = (el: HtmlElement, style: ComputedStyle, flexItem = false): BlockBox['content'] => {
-    if (style.display === 'flex') return { kind: 'blocks', children: flexChildren(el, style) };
+  const contentOf = (el: HtmlElement, style: ComputedStyle, layoutItem = false): BlockBox['content'] => {
+    if (style.display === 'flex' || style.display === 'grid')
+      return { kind: 'blocks', children: layoutChildren(el, style) };
     // Does any child force a block formatting context?
     const hasBlockChild = el.children.some((c) => isBlockLevel(c, styles));
 
     if (!hasBlockChild) {
       // The item frame paints this background. Direct text runs own only
       // decorations contributed by descendants within the inline context.
-      const parentStyle = flexItem ? { ...style, backgroundColor: INITIAL_STYLE.backgroundColor } : style;
+      const parentStyle = layoutItem ? { ...style, backgroundColor: INITIAL_STYLE.backgroundColor } : style;
       const c = inline(el.children, parentStyle, el);
       return { kind: 'inline', ...c };
     }
@@ -316,7 +317,7 @@ export function buildBoxes(
     flushStrays();
   };
 
-  const boxFor = (el: HtmlElement, flexItem = false): BoxNode | null => {
+  const boxFor = (el: HtmlElement, layoutItem = false): BoxNode | null => {
     const style = styles.get(el);
     if (style === undefined || style.display === 'none') return null;
 
@@ -342,14 +343,14 @@ export function buildBoxes(
       };
     }
 
-    if (flexItem && el.ns === 'html' && el.name === 'img') {
+    if (layoutItem && el.ns === 'html' && el.name === 'img') {
       return {
         kind: 'block', el, style, float, clear,
         content: { kind: 'inline', runs: [], atomics: [{ kind: 'image', el, style, beforeRun: 0 }] },
       };
     }
 
-    if (flexItem && el.ns === 'html' && (el.name === 'input' || el.name === 'select')) {
+    if (layoutItem && el.ns === 'html' && (el.name === 'input' || el.name === 'select')) {
       return { kind: 'block', el, style, float, clear, content: { kind: 'inline', ...inline([el], style) } };
     }
 
@@ -379,7 +380,7 @@ export function buildBoxes(
     }
 
     const kind: BlockBox['kind'] = style.display === 'list-item' ? 'list-item' : 'block';
-    return { kind, el, style, float, clear, content: contentOf(el, style, flexItem) };
+    return { kind, el, style, float, clear, content: contentOf(el, style, layoutItem) };
   };
 
   // The DOCUMENT ELEMENT is the root box, not the document: a document is not

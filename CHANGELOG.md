@@ -21,6 +21,11 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ### Added
 
+- **Grid layout for HTML-to-PDF.** Block grids support fixed and fractional
+  tracks, gaps, automatic placement, and numeric lines and spans. Rows can
+  move between pages, with rows crossed by a spanning item moving together.
+  Item positions and sizes were checked against Chrome print layout. (f2jz.3)
+
 - **Flex layout for HTML-to-PDF.** Block flex containers support rows and
   columns, wrapping, gaps, ordering, growth, shrinkage, and alignment.
   Wrapped rows can advance to another page. Item geometry was verified against

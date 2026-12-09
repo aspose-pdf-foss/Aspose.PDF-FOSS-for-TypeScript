@@ -59,7 +59,7 @@ function collapses(r: ResolvedBox): boolean {
 /** A box's in-flow block children, resolved against its own content width —
  *  which is exactly what a child's containing block is. */
 function childrenOf(r: ResolvedBox): ResolvedBox[] {
-  if (r.box.kind === 'table' || r.box.style.display === 'flex') return [];
+  if (r.box.kind === 'table' || r.box.style.display === 'flex' || r.box.style.display === 'grid') return [];
   const c = r.box.content;
   if (c.kind !== 'blocks') return [];
   return resolveBoxes(c.children, r.contentWidth);
@@ -78,6 +78,8 @@ export function isEmptyBlock(r: ResolvedBox): boolean {
 function isEmpty(r: ResolvedBox): boolean {
   if (r.insetTop !== 0 || r.insetBottom !== 0 || r.minHeight !== 0) return false;
   if (r.box.kind === 'table') return false;
+  if (r.box.style.display === 'grid'
+    && (r.box.style.gridTemplateRows.length > 0 || r.box.style.minHeight !== 'auto')) return false;
   const c = r.box.content;
   if (c.kind === 'inline') return c.runs.length === 0 && c.atomics.length === 0;
   return c.children.length === 0;

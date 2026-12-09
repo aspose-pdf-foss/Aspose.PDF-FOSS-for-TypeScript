@@ -55,6 +55,7 @@ import type { ResolvedBox } from './cssresolve.js';
 import { marginPx, resolveBoxes, resolveInsets } from './cssresolve.js';
 import { collapseMargins } from './cssmargin.js';
 import { flexAxes, layoutFlex, type FlexItem } from './cssflex.js';
+import { gridOffset, placeGrid, sizeGridTracks, type GridContribution } from './cssgrid.js';
 import type { AtomicInline, FamilyResolver, StyleFontResolver } from './cssinline.js';
 import type { CssFontFace } from './cssfontface.js';
 import type { TextRun } from './textdecor.js';
@@ -525,7 +526,7 @@ function mapBox(r: ResolvedBox, spaceBefore: number, c: Ctx): FlowElement[] {
   // degrades it places like any other element, and a retry in the next column
   // re-enters the float branch. One box is one record, so the de-duplication
   // lives here — the engine must not have to know.
-  const content = c.makeFloat(els, pt(borderBoxWidth), spacing,
+  const content = c.makeFloat(els, Math.max(pt(borderBoxWidth), 1e-8), spacing,
     once(c, { el: r.box.el, kind: 'degraded', construct: 'float', detail: side }));
   return attribute([floatElement(els, side, content, spaceBefore, 0)], r.box.el, c);
 }
@@ -614,6 +615,9 @@ function mapBoxInner(
   if (style.display === 'flex' && box.content.kind === 'blocks') {
     return wrap(mapFlex(r, box.content.children, c, allocatedHeight), { ...r, minHeight: 0 });
   }
+  if (style.display === 'grid' && box.content.kind === 'blocks') {
+    return wrap(mapGrid(r, box.content.children, c, allocatedHeight), { ...r, minHeight: 0 });
+  }
 
   if (box.content.kind === 'inline') {
     // A LONE image is a figure and renders. One sharing its line with text is
@@ -658,7 +662,7 @@ function mapBoxInner(
   return wrap(kids);
 }
 
-function flexLength(
+function layoutLength(
   value: LengthPct | 'auto' | 'none' | 'content' | '0%', basis?: number,
 ): number | undefined {
   if (value === '0%') return basis === undefined ? undefined : 0;
@@ -667,13 +671,13 @@ function flexLength(
   return n !== undefined && Number.isFinite(n) ? Math.max(0, n) : undefined;
 }
 
-/** Intrinsic CSS-pixel widths for a flex item's automatic basis and minimum. */
-function flexIntrinsic(box: BoxNode, width: number, c: Ctx): { min: number; max: number } {
+/** Intrinsic CSS-pixel widths used by flex items and grid tracks. */
+function intrinsicWidth(box: BoxNode, width: number, c: Ctx): { min: number; max: number } {
   if (box.kind === 'table') return { min: 0, max: width };
   if (box.content.kind === 'inline') {
     const runs = box.content.runs;
     const atomics = box.content.atomics.map((atomic) => {
-      const stated = flexLength(atomic.style.width, width);
+      const stated = layoutLength(atomic.style.width, width);
       if (stated !== undefined) return { width: stated };
       if (atomic.kind === 'svg') return { width: svgBox(atomic, width).width };
       const bytes = imageDataOf(atomic.el, c);
@@ -684,13 +688,22 @@ function flexIntrinsic(box: BoxNode, width: number, c: Ctx): { min: number; max:
     const unwrapped = box.style.whiteSpace === 'nowrap' || box.style.whiteSpace === 'pre';
     return { min: unwrapped ? longestLine : longestWord, max: longestLine };
   }
+  if (box.style.display === 'grid') {
+    const grid = placeGrid(box.content.children, box.style, (child) => child.style);
+    if (grid.columns.length === 0) return { min: 0, max: 0 };
+    const contributions = grid.areas.map((area) => columnContribution(area, width, c));
+    const gap = layoutLength(box.style.columnGap) ?? 0;
+    const min = sizeGridTracks(grid.columns, contributions, 0, gap, 'start');
+    const max = sizeGridTracks(grid.columns, contributions, undefined, gap, 'start');
+    return { min: min.interval(0, grid.columns.length)[1], max: max.used };
+  }
   let min = 0;
   let max = 0;
   const horizontal = box.style.display === 'flex' && flexAxes(box.style).row;
   const singleLine = horizontal && box.style.flexWrap === 'nowrap';
   for (const child of box.content.children) {
-    const sizes = flexIntrinsic(child, width, c);
-    const stated = flexLength(child.style.width);
+    const sizes = intrinsicWidth(child, width, c);
+    const stated = layoutLength(child.style.width);
     const insets = resolveInsets(child.style, width);
     const extra = insets.insetLeft + insets.insetRight
       + (marginPx(child.style.marginLeft, width) ?? 0) + (marginPx(child.style.marginRight, width) ?? 0);
@@ -700,23 +713,63 @@ function flexIntrinsic(box: BoxNode, width: number, c: Ctx): { min: number; max:
     max = horizontal ? max + childMax : Math.max(max, childMax);
   }
   if (horizontal) {
-    const gaps = Math.max(0, box.content.children.length - 1) * (flexLength(box.style.columnGap) ?? 0);
+    const gaps = Math.max(0, box.content.children.length - 1) * (layoutLength(box.style.columnGap) ?? 0);
     max += gaps;
     if (singleLine) min += gaps;
   }
   return { min, max };
 }
 
-interface PreparedFlexContent {
+interface PreparedLayoutContent {
   elements: FlowElement[];
   width: number;
   height: number;
   skipped: NotRendered[];
 }
 
-interface PreparedFlexItem {
-  prepare(width: number, height?: number): PreparedFlexContent;
+interface PreparedLayoutItem {
+  prepare(width: number, height?: number): PreparedLayoutContent;
   frame: BoxFrame;
+}
+
+function layoutItem(
+  box: BoxNode, insets: ReturnType<typeof resolveInsets>, c: Ctx, start?: number,
+): PreparedLayoutItem {
+  const s = box.style;
+  const lone = box.kind !== 'table' && box.content.kind === 'inline' ? loneAtomic(box.content) : null;
+  const raster = lone?.kind === 'image' && lone.el === box.el ? lone : undefined;
+  const item = { box, ...insets, marginLeft: 0, marginRight: 0, marginTop: 0, marginBottom: 0, minHeight: 0 };
+  const preparations = new Map<number, PreparedLayoutContent>();
+  const prepare = (w: number, h?: number) => {
+    w = Math.max(0, w);
+    const known = preparations.get(w);
+    const needsHeight = (raster !== undefined || s.display === 'flex' || s.display === 'grid') && h !== undefined
+      && (known === undefined || Math.abs(h - known.height) > 1e-8);
+    if (known !== undefined && !needsHeight) return known;
+    const next = { ...c, skipped: [] as NotRendered[] };
+    if (raster !== undefined && (w === 0 || needsHeight)) {
+      const elements = w > 0 && (h ?? 0) > 0 ? imageElement(raster, w, 0, next, h) : [];
+      if (w === 0 && imageDataOf(raster.el, c) === undefined) {
+        next.skipped.push({ el: raster.el, kind: 'dropped', construct: 'image',
+          detail: raster.el.attrs.get('src') ?? '' });
+      }
+      if (elements !== null) return { elements, width: pt(w), height: h ?? 0, skipped: next.skipped };
+    }
+    // Text can overflow a zero-width item. Use a positive layout width
+    // without changing the item's border box or its siblings' positions.
+    const contentWidth = w > 0 ? w : MIN_CONTENT_WIDTH / PT_PER_PX;
+    const resolved = { ...item, contentWidth };
+    const mapped = start !== undefined && s.listStyleType !== 'none'
+      ? mapList([resolved], [0], 0, next, start) : mapBoxInner(resolved, 0, next, true, h);
+    const elements = attribute(mapped, box.el, next);
+    const prepared = {
+      elements, width: pt(contentWidth), height: measureElements(elements, pt(contentWidth)) / PT_PER_PX,
+      skipped: next.skipped,
+    };
+    if (h === undefined) preparations.set(w, prepared);
+    return prepared;
+  };
+  return { prepare, frame: frameOf({ ...item, contentWidth: 0 }, c) };
 }
 
 function mapFlex(r: ResolvedBox, children: BoxNode[], c: Ctx, allocatedHeight?: number): FlowElement[] {
@@ -724,17 +777,17 @@ function mapFlex(r: ResolvedBox, children: BoxNode[], c: Ctx, allocatedHeight?: 
   const axes = flexAxes(style);
   const { row, reverse, wrapReverse } = axes;
   const width = r.contentWidth;
-  const minContainerHeight = flexLength(style.minHeight) ?? 0;
-  const maxContainerHeight = flexLength(style.maxHeight) ?? Infinity;
-  const stated = flexLength(style.height);
+  const minContainerHeight = layoutLength(style.minHeight) ?? 0;
+  const maxContainerHeight = layoutLength(style.maxHeight) ?? Infinity;
+  const stated = layoutLength(style.height);
   const height = allocatedHeight ?? (stated === undefined ? undefined
     : Math.max(minContainerHeight, Math.min(stated, maxContainerHeight)));
   const mainSize = row ? width : height;
-  const rowGap = flexLength(style.rowGap, height) ?? 0;
-  const columnGap = flexLength(style.columnGap, width) ?? 0;
+  const rowGap = layoutLength(style.rowGap, height) ?? 0;
+  const columnGap = layoutLength(style.columnGap, width) ?? 0;
 
   let listIndex = 0;
-  const items = children.map((box): FlexItem<PreparedFlexItem> => {
+  const items = children.map((box): FlexItem<PreparedLayoutItem> => {
     const s = box.style;
     const insets = resolveInsets(s, width);
     const horizontal = insets.insetLeft + insets.insetRight;
@@ -744,47 +797,16 @@ function mapFlex(r: ResolvedBox, children: BoxNode[], c: Ctx, allocatedHeight?: 
     const [mainStart, mainEnd] = row ? [left, right] : [top, bottom];
     const [crossStart, crossEnd] = row ? [top, bottom] : [left, right];
     const align = s.alignSelf === 'auto' ? style.alignItems : s.alignSelf;
-    const statedWidth = flexLength(s.width, width);
-    const statedHeight = flexLength(s.height, height);
-    const minWidth = flexLength(s.minWidth, width);
-    const minHeight = flexLength(s.minHeight, height);
-    const maxWidth = flexLength(s.maxWidth, width) ?? Infinity;
-    const maxHeight = flexLength(s.maxHeight, height) ?? Infinity;
-    const intrinsic = flexIntrinsic(box, width, c);
-    const lone = box.kind !== 'table' && box.content.kind === 'inline' ? loneAtomic(box.content) : null;
-    const raster = lone?.kind === 'image' && lone.el === box.el ? lone : undefined;
-    const item = { box, ...insets, marginLeft: 0, marginRight: 0, marginTop: 0, marginBottom: 0, minHeight: 0 };
-    const start = box.kind === 'list-item' ? listStart({ ...item, contentWidth: 0 }) + listIndex++ : undefined;
-    const preparations = new Map<number, PreparedFlexContent>();
-    const prepare = (w: number, h?: number) => {
-      w = Math.max(0, w);
-      const known = preparations.get(w);
-      const needsHeight = (raster !== undefined || s.display === 'flex') && h !== undefined
-        && (known === undefined || Math.abs(h - known.height) > 1e-8);
-      if (known !== undefined && !needsHeight) return known;
-      const next = { ...c, skipped: [] as NotRendered[] };
-      if (raster !== undefined && (w === 0 || needsHeight)) {
-        const elements = w > 0 && (h ?? 0) > 0 ? imageElement(raster, w, 0, next, h) : [];
-        if (w === 0 && imageDataOf(raster.el, c) === undefined) {
-          next.skipped.push({ el: raster.el, kind: 'dropped', construct: 'image',
-            detail: raster.el.attrs.get('src') ?? '' });
-        }
-        if (elements !== null) return { elements, width: pt(w), height: h ?? 0, skipped: next.skipped };
-      }
-      // Text can overflow a zero-width item. Use a positive layout width
-      // without changing the item's border box or its siblings' positions.
-      const contentWidth = w > 0 ? w : MIN_CONTENT_WIDTH / PT_PER_PX;
-      const resolved = { ...item, contentWidth };
-      const mapped = start !== undefined && s.listStyleType !== 'none'
-        ? mapList([resolved], [0], 0, next, start) : mapBoxInner(resolved, 0, next, true, h);
-      const elements = attribute(mapped, box.el, next);
-      const prepared = {
-        elements, width: pt(contentWidth), height: measureElements(elements, pt(contentWidth)) / PT_PER_PX,
-        skipped: next.skipped,
-      };
-      if (h === undefined) preparations.set(w, prepared);
-      return prepared;
-    };
+    const statedWidth = layoutLength(s.width, width);
+    const statedHeight = layoutLength(s.height, height);
+    const minWidth = layoutLength(s.minWidth, width);
+    const minHeight = layoutLength(s.minHeight, height);
+    const maxWidth = layoutLength(s.maxWidth, width) ?? Infinity;
+    const maxHeight = layoutLength(s.maxHeight, height) ?? Infinity;
+    const intrinsic = intrinsicWidth(box, width, c);
+    const start = box.kind === 'list-item' ? listStart(box) + listIndex++ : undefined;
+    const item = layoutItem(box, insets, c, start);
+    const { prepare } = item;
 
     // A non-wrapping column has a definite cross size. Measure its items at
     // that width when stretched, or at their fit-content width otherwise.
@@ -797,11 +819,11 @@ function mapFlex(r: ResolvedBox, children: BoxNode[], c: Ctx, allocatedHeight?: 
       ? minWidth ?? Math.min(intrinsic.min, statedWidth ?? Infinity, maxWidth)
       : minHeight ?? Math.min(naturalMain, statedHeight ?? Infinity, maxHeight);
     const mainProperty = row ? statedWidth : statedHeight;
-    const basis = flexLength(s.flexBasis, mainSize)
+    const basis = layoutLength(s.flexBasis, mainSize)
       ?? (s.flexBasis === 'auto' ? mainProperty : undefined) ?? naturalMain;
 
     return {
-      value: { prepare, frame: frameOf({ ...item, contentWidth: 0 }, c) },
+      value: item,
       order: s.order, grow: s.flexGrow, shrink: s.flexShrink, basis,
       min: minimum, max: row ? maxWidth : maxHeight,
       mainInsets: row ? horizontal : vertical,
@@ -820,7 +842,22 @@ function mapFlex(r: ResolvedBox, children: BoxNode[], c: Ctx, allocatedHeight?: 
   });
   const layout = layoutFlex(items, style, axes, width, height,
     row ? columnGap : rowGap, row ? rowGap : columnGap, minContainerHeight, maxContainerHeight);
-  return positionedBoxes(layout.rects.map((rect) => {
+  return positionLayoutItems(layout.rects, width, layout.height, c);
+}
+
+interface LayoutRect {
+  value: PreparedLayoutItem;
+  x: number;
+  y: number;
+  width: number;
+  height: number;
+  row?: { top: number; height: number };
+}
+
+function positionLayoutItems(
+  rects: LayoutRect[], width: number, height: number, c: Ctx, rows?: { top: number; height: number }[],
+): FlowElement[] {
+  return positionedBoxes(rects.map((rect) => {
     const { prepare, frame } = rect.value;
     const content = prepare(rect.width - (frame.insetLeft + frame.insetRight) / PT_PER_PX,
       Math.max(0, rect.height - (frame.insetTop + frame.insetBottom) / PT_PER_PX));
@@ -830,7 +867,132 @@ function mapFlex(r: ResolvedBox, children: BoxNode[], c: Ctx, allocatedHeight?: 
       row: rect.row && { top: pt(rect.row.top), height: pt(rect.row.height) },
       frame, elements: content.elements, contentWidth: content.width, contentHeight: pt(content.height),
     };
-  }), pt(width), pt(layout.height));
+  }), pt(width), pt(height), rows?.map((row) => ({ top: pt(row.top), height: pt(row.height) })));
+}
+
+function columnContribution(
+  area: { value: BoxNode; column: number; columns: number }, width: number, c: Ctx,
+): GridContribution {
+  const box = area.value;
+  const s = box.style;
+  const natural = intrinsicWidth(box, width, c);
+  const stated = layoutLength(s.width);
+  const min = layoutLength(s.minWidth);
+  const max = layoutLength(s.maxWidth) ?? Infinity;
+  // Percentages on the item resolve against its area after the tracks size.
+  const edges = resolveInsets(s, 0);
+  const extra = edges.insetLeft + edges.insetRight
+    + (marginPx(s.marginLeft, 0) ?? 0) + (marginPx(s.marginRight, 0) ?? 0);
+  return {
+    start: area.column,
+    span: area.columns,
+    min: extra + Math.max(min ?? 0, Math.min(max, stated ?? natural.min)),
+    max: extra + Math.max(min ?? 0, Math.min(max, stated ?? natural.max)),
+    constrainedMin: extra + Math.max(min ?? 0, Math.min(max, stated ?? 0)),
+  };
+}
+
+type GridAlignment = Exclude<ComputedStyle['justifySelf'], 'auto'>;
+
+/** Place a grid item's border box inside one axis of its assigned area. */
+function gridItemAxis(
+  area: number, inset: number, margins: [number | undefined, number | undefined],
+  align: GridAlignment, replaced: boolean,
+  sizes: { stated?: number; min?: number; max?: number; natural: number },
+): { offset: number; borderSize: number; contentSize: number } {
+  const [before, after] = margins;
+  const available = area - inset - (before ?? 0) - (after ?? 0);
+  const automatic = Number(before === undefined) + Number(after === undefined);
+  const stretch = automatic === 0 && (align === 'stretch' || (align === 'normal' && !replaced));
+  const contentSize = Math.max(sizes.min ?? 0, Math.min(sizes.max ?? Infinity,
+    sizes.stated ?? (stretch ? available : sizes.natural)));
+  const borderSize = contentSize + inset;
+  const free = area - borderSize - (before ?? 0) - (after ?? 0);
+  const offset = (before ?? 0) + (automatic === 0 ? gridOffset(align, free)
+    : before === undefined ? Math.max(0, free) / automatic : 0);
+  return { offset, borderSize, contentSize };
+}
+
+function mapGrid(r: ResolvedBox, children: BoxNode[], c: Ctx, allocatedHeight?: number): FlowElement[] {
+  const style = r.box.style;
+  const width = r.contentWidth;
+  const minHeight = layoutLength(style.minHeight) ?? 0;
+  const maxHeight = layoutLength(style.maxHeight) ?? Infinity;
+  const statedHeight = layoutLength(style.height);
+  const height = allocatedHeight ?? (statedHeight === undefined ? undefined
+    : Math.max(minHeight, Math.min(statedHeight, maxHeight)));
+  const grid = placeGrid(children, style, (box) => box.style);
+  const columnGap = layoutLength(style.columnGap, width) ?? 0;
+  const rowGap = layoutLength(style.rowGap, height) ?? 0;
+  const columnContributions = grid.areas.map((area) => columnContribution(area, width, c));
+  const columns = sizeGridTracks(grid.columns, columnContributions, width, columnGap, style.justifyContent);
+  const ordinal = new Map<BoxNode, number>();
+  for (const box of children) if (box.kind === 'list-item') ordinal.set(box, listStart(box) + ordinal.size);
+
+  const items = grid.areas.map((area, i) => {
+    const box = area.value;
+    const s = box.style;
+    const [left, areaWidth] = columns.interval(area.column, area.columns);
+    const insets = resolveInsets(s, areaWidth);
+    const horizontal = insets.insetLeft + insets.insetRight;
+    const vertical = insets.insetTop + insets.insetBottom;
+    const leftMargin = marginPx(s.marginLeft, areaWidth), rightMargin = marginPx(s.marginRight, areaWidth);
+    const topMargin = marginPx(s.marginTop, areaWidth), bottomMargin = marginPx(s.marginBottom, areaWidth);
+    const replaced = box.el?.name === 'img' || box.el?.ns === 'svg';
+    const justify = s.justifySelf === 'auto' ? style.justifyItems : s.justifySelf;
+    const align = s.alignSelf === 'auto' ? style.alignItems : s.alignSelf;
+    const intrinsic = columnContributions[i];
+    const inlineRoom = areaWidth - horizontal - (leftMargin ?? 0) - (rightMargin ?? 0);
+    const intrinsicEdges = resolveInsets(s, 0);
+    const intrinsicExtra = intrinsicEdges.insetLeft + intrinsicEdges.insetRight
+      + (marginPx(s.marginLeft, 0) ?? 0) + (marginPx(s.marginRight, 0) ?? 0);
+    const inline = gridItemAxis(areaWidth, horizontal, [leftMargin, rightMargin], justify, replaced, {
+      stated: layoutLength(s.width, areaWidth),
+      min: layoutLength(s.minWidth, areaWidth),
+      max: layoutLength(s.maxWidth, areaWidth),
+      natural: Math.max(intrinsic.min - intrinsicExtra, Math.min(inlineRoom, intrinsic.max - intrinsicExtra)),
+    });
+    const value = layoutItem(box, insets, c, ordinal.get(box));
+    const natural = value.prepare(inline.contentSize).height;
+    const fixedHeight = layoutLength(s.height);
+    const intrinsicHeight = Math.max(layoutLength(s.minHeight) ?? 0,
+      Math.min(layoutLength(s.maxHeight) ?? Infinity, fixedHeight ?? natural));
+    return { area, value, x: left + inline.offset, width: inline.borderSize, vertical, replaced,
+      topMargin, bottomMargin, align, natural, intrinsicHeight };
+  });
+  const rowContributions = items.map(({ area, vertical, topMargin, bottomMargin, intrinsicHeight }) => {
+    const s = area.value.style;
+    const edges = vertical + (topMargin ?? 0) + (bottomMargin ?? 0);
+    const size = intrinsicHeight + edges;
+    const constrainedMin = Math.max(layoutLength(s.minHeight) ?? 0,
+      Math.min(layoutLength(s.maxHeight) ?? Infinity, layoutLength(s.height) ?? 0)) + edges;
+    return { start: area.row, span: area.rows, min: size, max: size, constrainedMin };
+  });
+  let rows = sizeGridTracks(grid.rows, rowContributions, height, rowGap, style.alignContent);
+  if (height === undefined) {
+    const bounded = Math.max(minHeight, Math.min(maxHeight, rows.used));
+    // Cyclic percentages contribute as auto tracks and zero gaps during
+    // intrinsic sizing. Resolve them against that height for placement.
+    const finalGap = layoutLength(style.rowGap, bounded) ?? 0;
+    const relativeTracks = grid.rows.some(({ min, max }) => [min, max].some(
+      (value) => typeof value === 'object' && !('fr' in value) && fixedPx(value) === undefined));
+    if (bounded !== rows.used || relativeTracks || finalGap !== rowGap)
+      rows = sizeGridTracks(grid.rows, rowContributions, bounded, finalGap, style.alignContent);
+  }
+  const rects = items.map(({ area, value, x, width, vertical, replaced, topMargin, bottomMargin, align, natural }) => {
+    const s = area.value.style;
+    const [top, areaHeight] = rows.interval(area.row, area.rows);
+    const block = gridItemAxis(areaHeight, vertical, [topMargin, bottomMargin], align, replaced, {
+      stated: layoutLength(s.height, areaHeight), min: layoutLength(s.minHeight, areaHeight),
+      max: layoutLength(s.maxHeight, areaHeight), natural,
+    });
+    return { value, x, y: top + block.offset, width, height: block.borderSize, row: { top, height: areaHeight } };
+  });
+  const rowBounds = grid.rows.map((_, i) => {
+    const [top, height] = rows.interval(i, 1);
+    return { top, height };
+  });
+  return positionLayoutItems(rects, width, rows.used, c, rowBounds);
 }
 
 /** CSS list-style-type values that NUMBER rather than bullet. */
@@ -847,8 +1009,8 @@ function listRunEnd(resolved: ResolvedBox[], i: number): number {
 }
 
 /** An `<ol start>` on the run's shared parent element, or 1. */
-function listStart(first: ResolvedBox): number {
-  const parent = first.box.el?.parent;
+function listStart(first: BoxNode): number {
+  const parent = first.el?.parent;
   if (parent === null || parent === undefined || parent.kind !== 'element') return 1;
   const raw = parent.attrs.get('start');
   const n = raw === undefined ? Number.NaN : Number.parseInt(raw, 10);
@@ -864,7 +1026,7 @@ function listStart(first: ResolvedBox): number {
  *  nested list arrive as an ordinary element in `blocks` and need no second
  *  path. */
 function mapList(
-  run: ResolvedBox[], gaps: number[], spaceBefore: number, c: Ctx, start = listStart(run[0]),
+  run: ResolvedBox[], gaps: number[], spaceBefore: number, c: Ctx, start = listStart(run[0].box),
 ): FlowElement[] {
   const first = run[0];
   const style = first.box.style;
@@ -939,7 +1101,8 @@ function mapSiblings(boxes: BoxNode[], widthPx: number, c: Ctx): FlowElement[] {
 
 function* mapSiblingsSteps(boxes: BoxNode[], widthPx: number, c: Ctx, context: OperationContext): OperationSteps<FlowElement[]> {
   if (boxes.length === 0) return [];
-  const resolved = resolveBoxes(boxes, widthPx, measureBox);
+  const resolved = resolveBoxes(boxes, widthPx, (box) =>
+    box.style.display === 'grid' ? intrinsicWidth(box, widthPx, c) : measureBox(box));
   const gaps = collapseMargins(resolved);
   const out: FlowElement[] = [];
 

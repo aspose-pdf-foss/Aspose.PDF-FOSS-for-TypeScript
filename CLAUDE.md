@@ -2794,7 +2794,7 @@ Source (`src/`):
   `svgcss.js` or `svgstyle.js`, and none throws. Nothing is exported from
   `index.ts` — `zch2.3` is the next consumer.
   **Invariant:** the property set follows the layout capabilities the importer
-  consumes. The test asserts all **68** longhands. The cascade records other
+  consumes. The test asserts all **79** longhands. The cascade records other
   properties as `unknown-property`.
   **Invariant (`zch2.2.6`):** `LengthPct` is ONE shape,
   `{ px, pct }`, not the `{px} | {pct}` union it was — forced by the math
@@ -3540,6 +3540,12 @@ Source (`src/`):
   can redistribute space to its peers. The mapper measures item content
   at its resolved width before cross-axis alignment. `cssframe.ts` places
   the resulting bands through the standard Flow protocol.
+- **cssgridvalue.ts**, **cssgrid.ts** — parse grid sizing and placement
+  declarations and compute grid areas and track geometry in CSS pixels.
+  Explicit areas reserve their cells before auto-placement. The mapper
+  measures content at final track widths before sizing rows. A row-spanning
+  item joins the affected rows in one Flow band, including when its own
+  alignment makes its painted box shorter than the area.
 - **cssflow.ts**, **cssframe.ts** — the styled box tree lowered to
   `FlowElement[]` (`zch2.4`). `cssflow.ts` is the mapper and owns nothing
   else: it knows about columns, rects and pagination not at all, which is what

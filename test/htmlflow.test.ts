@@ -34,10 +34,10 @@ describe('htmlElements', () => {
     // A same-side PAIR: a lone float renders since zch2.10 and reports
     // nothing, so it can no longer stand for "a skipped entry gets through".
     const { skipped, unsupported } = render(
-      '<p style="grid-template-columns:1fr">a</p>'
+      '<p style="grid-template-areas:none">a</p>'
       + '<div style="float:left;width:50px">s</div><div style="float:left;width:50px">t</div>');
     expect(names(skipped)).toContain('float:left');
-    expect(unsupported.some((u) => u.property === 'grid-template-columns')).toBe(true);
+    expect(unsupported.some((u) => u.property === 'grid-template-areas')).toBe(true);
   });
   it('uses the DEFAULT resolver, so an unstyled paragraph is TIMES', () => {
     // The UA sheet declares html { font-family: serif } and font-family

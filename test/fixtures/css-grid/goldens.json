@@ -1,0 +1,404 @@
+{
+  "chrome": "Chrome/152.0.7977.54",
+  "cases": [
+    {
+      "id": "fixed-and-fractional-tracks",
+      "container": "width:300px;grid-template-columns:80px 1fr 2fr;grid-template-rows:35px;grid-auto-rows:22px;gap:8px 10px",
+      "items": [
+        "",
+        "",
+        "",
+        ""
+      ],
+      "rects": [
+        [
+          0,
+          0,
+          80,
+          35
+        ],
+        [
+          90,
+          0,
+          66.65625,
+          35
+        ],
+        [
+          166.65625,
+          0,
+          133.34375,
+          35
+        ],
+        [
+          0,
+          43,
+          80,
+          22
+        ]
+      ]
+    },
+    {
+      "id": "explicit-span-and-dense-backfill",
+      "container": "width:200px;grid-template-columns:repeat(3,60px);grid-auto-rows:25px;gap:10px;grid-auto-flow:dense",
+      "items": [
+        "grid-area:1 / 2 / span 1 / span 2",
+        "grid-column:span 2",
+        "",
+        ""
+      ],
+      "rects": [
+        [
+          70,
+          0,
+          130,
+          25
+        ],
+        [
+          0,
+          35,
+          130,
+          25
+        ],
+        [
+          0,
+          0,
+          60,
+          25
+        ],
+        [
+          140,
+          35,
+          60,
+          25
+        ]
+      ]
+    },
+    {
+      "id": "column-auto-flow",
+      "container": "grid-template:repeat(2,30px) / 70px;grid-auto-columns:40px 50px;grid-auto-flow:column;gap:5px 10px",
+      "items": [
+        "grid-row:span 2",
+        "",
+        "",
+        ""
+      ],
+      "rects": [
+        [
+          0,
+          0,
+          70,
+          65
+        ],
+        [
+          80,
+          0,
+          40,
+          30
+        ],
+        [
+          80,
+          35,
+          40,
+          30
+        ],
+        [
+          130,
+          0,
+          50,
+          30
+        ]
+      ]
+    },
+    {
+      "id": "fraction-freezes-at-automatic-minimum",
+      "container": "width:190px;height:40px;grid-template-columns:1fr minmax(0,2fr);gap:10px",
+      "items": [
+        "min-width:100px",
+        ""
+      ],
+      "rects": [
+        [
+          0,
+          0,
+          100,
+          40
+        ],
+        [
+          110,
+          0,
+          80,
+          40
+        ]
+      ]
+    },
+    {
+      "id": "indefinite-fractional-rows",
+      "container": "width:125px;grid-template-columns:1fr;grid-template-rows:1fr 2fr;row-gap:5px",
+      "items": [
+        "min-height:25px",
+        "min-height:32px"
+      ],
+      "rects": [
+        [
+          0,
+          0,
+          125,
+          25
+        ],
+        [
+          0,
+          30,
+          125,
+          50
+        ]
+      ]
+    },
+    {
+      "id": "negative-lines-and-leading-implicit-track",
+      "container": "width:240px;grid-template-columns:25% 1fr;grid-template-rows:30px 35px;grid-auto-rows:20px;gap:7px",
+      "items": [
+        "grid-row:-4 / -3;grid-column:1 / -1",
+        "grid-row:-2;grid-column:2",
+        "",
+        ""
+      ],
+      "rects": [
+        [
+          0,
+          0,
+          240,
+          20
+        ],
+        [
+          67,
+          64,
+          173,
+          35
+        ],
+        [
+          0,
+          27,
+          60,
+          30
+        ],
+        [
+          67,
+          27,
+          173,
+          30
+        ]
+      ]
+    },
+    {
+      "id": "item-alignment-with-auto-margin",
+      "container": "width:200px;grid-template-columns:repeat(2,90px);grid-template-rows:65px;gap:10px;justify-items:center;align-items:end",
+      "items": [
+        "width:40px;height:20px",
+        "width:50px;height:25px;margin-left:auto;align-self:start"
+      ],
+      "rects": [
+        [
+          25,
+          45,
+          40,
+          20
+        ],
+        [
+          140,
+          0,
+          50,
+          25
+        ]
+      ]
+    },
+    {
+      "id": "intrinsic-and-capped-track-with-gaps",
+      "container": "width:280px;grid-template-columns:auto minmax(20px,60px) 2fr;grid-auto-rows:30px;gap:10px",
+      "items": [
+        "width:45px",
+        "",
+        "",
+        "grid-column:2 / -1"
+      ],
+      "rects": [
+        [
+          0,
+          0,
+          45,
+          30
+        ],
+        [
+          55,
+          0,
+          60,
+          30
+        ],
+        [
+          125,
+          0,
+          155,
+          30
+        ],
+        [
+          55,
+          40,
+          225,
+          30
+        ]
+      ]
+    },
+    {
+      "id": "row-locked-items-occupy-before-sparse-placement",
+      "container": "width:190px;grid-template-columns:repeat(3,60px);grid-auto-rows:24px;gap:5px",
+      "items": [
+        "grid-column:span 2",
+        "grid-row:1;grid-column:span 2",
+        "",
+        "grid-column:1"
+      ],
+      "rects": [
+        [
+          0,
+          29,
+          125,
+          24
+        ],
+        [
+          0,
+          0,
+          125,
+          24
+        ],
+        [
+          130,
+          29,
+          60,
+          24
+        ],
+        [
+          0,
+          58,
+          60,
+          24
+        ]
+      ]
+    },
+    {
+      "id": "fractional-weights-below-one",
+      "container": "width:210px;height:60px;grid-template-columns:.25fr .5fr;grid-template-rows:1fr;justify-content:end;gap:10px",
+      "items": [
+        "",
+        ""
+      ],
+      "rects": [
+        [
+          50,
+          0,
+          50,
+          60
+        ],
+        [
+          110,
+          0,
+          100,
+          60
+        ]
+      ]
+    },
+    {
+      "id": "percentage-row-gap-with-auto-height",
+      "container": "grid-template-columns:1fr;grid-template-rows:25px 25px;row-gap:20%",
+      "items": [
+        "",
+        ""
+      ],
+      "rects": [
+        [
+          0,
+          0,
+          320,
+          25
+        ],
+        [
+          0,
+          35,
+          320,
+          25
+        ]
+      ]
+    },
+    {
+      "id": "percentage-row-tracks-with-auto-height",
+      "container": "grid-template-columns:1fr;grid-template-rows:50% 50%",
+      "items": [
+        "height:10px",
+        "height:40px",
+        "height:30px"
+      ],
+      "rects": [
+        [
+          0,
+          0,
+          320,
+          10
+        ],
+        [
+          0,
+          40,
+          320,
+          40
+        ],
+        [
+          0,
+          80,
+          320,
+          30
+        ]
+      ]
+    },
+    {
+      "id": "explicit-item-width-raises-a-capped-track",
+      "container": "width:250px;grid-template-columns:minmax(auto,30px) 1fr;grid-auto-rows:25px",
+      "items": [
+        "width:75px",
+        ""
+      ],
+      "rects": [
+        [
+          0,
+          0,
+          75,
+          25
+        ],
+        [
+          75,
+          0,
+          175,
+          25
+        ]
+      ]
+    },
+    {
+      "id": "same-span-items-distribute-before-updating-the-tracks",
+      "container": "width:150px;grid-template-columns:auto auto auto;grid-auto-rows:25px",
+      "items": [
+        "grid-column:1 / 3;min-width:100px",
+        "grid-column:2 / 4;min-width:100px"
+      ],
+      "rects": [
+        [
+          0,
+          0,
+          100,
+          25
+        ],
+        [
+          50,
+          25,
+          100,
+          25
+        ]
+      ]
+    }
+  ]
+}
