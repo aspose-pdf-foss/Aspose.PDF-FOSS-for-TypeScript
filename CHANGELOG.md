@@ -1093,6 +1093,11 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ### Fixed
 
+- **Short HTML grid rows use the space left on a page.** When each item can
+  start its content, the row continues onto the next page with its backgrounds
+  and remaining text. Chrome 152 print fixtures cover padded rows that move
+  whole, retained alignment space, and the borders on each fragment. (f2jz.12)
+
 - **Whole-document merges retain compatible XFA forms.** Duplicate subforms
   receive independent names across the template, saved data and AcroForm
   widgets. Reopened forms retain their values and bindings. An incompatible

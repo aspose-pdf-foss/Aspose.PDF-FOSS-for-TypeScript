@@ -377,6 +377,9 @@ export function paintFrame(
 ): void {
   if (!(bw > 0) || !(used > 0)) return;
   const bottom = top - used;
+  const boundedEdge = (edge: FrameEdge | undefined) => edge && edge.width > used ? { ...edge, width: used } : edge;
+  const topEdge = first ? boundedEdge(f.borderTop) : undefined;
+  const bottomEdge = last ? boundedEdge(f.borderBottom) : undefined;
   const decorated = f.radii !== undefined || f.layer !== undefined;
   const whole = decorated ? resolveRadii(f.radii ?? [], bw, H) : undefined;
   if (whole !== undefined && (hasRadius(whole) || f.layer !== undefined)) {
@@ -388,8 +391,7 @@ export function paintFrame(
       ...(f.background !== undefined ? { color: f.background } : {}),
       edges: {
         left: f.borderLeft, right: f.borderRight,
-        top: first ? f.borderTop : undefined,
-        bottom: last ? f.borderBottom : undefined,
+        top: topEdge, bottom: bottomEdge,
       },
       ...(f.layer !== undefined ? { layer: {
         ...f.layer,
@@ -411,10 +413,8 @@ export function paintFrame(
   edge(f.borderLeft, bx, bottom, f.borderLeft?.width ?? 0, used);
   edge(f.borderRight, bx + bw - (f.borderRight?.width ?? 0), bottom,
     f.borderRight?.width ?? 0, used);
-  if (first)
-    edge(f.borderTop, bx, top - (f.borderTop?.width ?? 0), bw, f.borderTop?.width ?? 0);
-  if (last)
-    edge(f.borderBottom, bx, bottom, bw, f.borderBottom?.width ?? 0);
+  edge(topEdge, bx, top - (topEdge?.width ?? 0), bw, topEdge?.width ?? 0);
+  edge(bottomEdge, bx, bottom, bw, bottomEdge?.width ?? 0);
 }
 
 /** Wrap each element a box's subtree produced in that box's frame. One
@@ -703,10 +703,12 @@ class FragmentedRow implements FlowElement {
     for (const item of this.items) {
       const { rowOffset } = item;
       if (rowOffset === undefined || rowOffset < -LAYOUT_EPSILON || rowOffset >= first
-        || (rowOffset <= LAYOUT_EPSILON && ctx.availHeight >= fresh - LAYOUT_EPSILON)
-        || item.elements.length === 0) continue;
+        || (rowOffset <= LAYOUT_EPSILON && ctx.availHeight >= fresh - LAYOUT_EPSILON)) continue;
       const room = ctx.availHeight - item.offset;
-      if (room <= LAYOUT_EPSILON || !this.firstContentFits(item, ctx, itemSlice(item, room).budget))
+      const insetFits = item.topInset <= LAYOUT_EPSILON || item.topInset <= room + LAYOUT_EPSILON;
+      const contentFits = item.elements.length === 0
+        || (room > LAYOUT_EPSILON && this.firstContentFits(item, ctx, itemSlice(item, room).budget));
+      if (!insetFits || !contentFits)
         first = rowOffset;
     }
     return first < ctx.availHeight - LAYOUT_EPSILON ? first : undefined;
@@ -777,8 +779,9 @@ class FragmentedRow implements FlowElement {
 /** A gap drops where it meets a fragment boundary. The first track on the
  *  continuation starts at the boundary, with its far edge fixed. */
 function gridGapEnd(tracks: GridFragmentTrack[], height: number): number | undefined {
-  for (const { top, bottom } of tracks) {
-    if (top >= height) return top > height + LAYOUT_EPSILON ? top : undefined;
+  for (const [index, { top, bottom }] of tracks.entries()) {
+    // Space before the first track comes from alignment within the grid.
+    if (top >= height) return index > 0 && top > height + LAYOUT_EPSILON ? top : undefined;
     if (bottom > height + LAYOUT_EPSILON) return undefined;
   }
   return undefined;
@@ -870,6 +873,8 @@ function placeFragmentedItem(
   const x = ctx.x + box.x, top = ctx.top - item.offset;
   const { whole, used, last, topInset, budget } = itemSlice(item, room);
   const first = before === 0;
+  // Keep the bottom border's area clear until the ending fragment paints it.
+  const frameHeight = last ? used : Math.min(used, Math.max(0, whole - (frame.borderBottom?.width ?? 0)));
   let elements: FlowElement[] = [];
   const pendingPositioned: NonNullable<PositionedBox['pendingPositioned']> = [];
 
@@ -877,7 +882,7 @@ function placeFragmentedItem(
   const fragmentCtx = positionedFragmentContext(ctx, box, x, before, used, item.fragmentTransform);
   withPositionedTransform(ctx, box, x, transformTop, () => {
     if (before === 0) box.markAnchor?.(ctx.page, x, transformTop);
-    paintFrame(ctx, frame, x, top, box.width, used, first, last, before, box.height);
+    paintFrame(ctx, frame, x, top, box.width, frameHeight, first, last, before, box.height);
     paintPositionedContents(ctx, box, () => {
       elements = placeFragmentContents(item, fragmentCtx, x + frame.insetLeft, top - topInset, budget, overflow);
       if (first) {
@@ -1163,8 +1168,10 @@ export function positionedBoxes(
       || box.pendingPositioned?.length) ? LAYOUT_EPSILON : 0;
     const used = Math.max(minimum, band.bottom - band.top);
     const blockedByFloat = (ctx: MeasureContext) => ctx.besideFloat && ctx.width + 1e-8 < width;
+    // Let the grid fragmenter decide whether each item's content can start
+    // in the available space, even for a single track that fits a fresh page.
     const canSplit = (ctx: MeasureContext) => spacing.fragmentRows && ctx.fragmentHeight !== undefined
-      && (used > ctx.fragmentHeight + LAYOUT_EPSILON || band.tracks.length > 1)
+      && (used > ctx.fragmentHeight + LAYOUT_EPSILON || band.tracks.length > 0)
       && used > ctx.availHeight + LAYOUT_EPSILON;
     const fragment = () => new FragmentedRow(items.map(({ box }) => ({
       ...firstItemFragment(box, box.y - band.top, spacing.fragmentRows === 'positioned'),

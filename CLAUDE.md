@@ -3547,6 +3547,8 @@ Source (`src/`):
   those parent tracks. A row-spanning item joins the affected rows in a Flow
   band that can continue across a break. Inline grids use the ordinary
   inline box placement path.
+  A short grid row uses the same continuation path when it reaches the page
+  edge. If any item cannot start its content, the row moves as a unit.
 - **csstransform.ts**, **csstransformpaint.ts**, **csscontrol.ts** — parse CSS
   two-dimensional transforms, paint a positioned box, and author opt-in HTML
   controls. The mapper resolves the transform against the untransformed

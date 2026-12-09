@@ -14,3 +14,34 @@ colored rectangle in the PDF, with a 0.025 px subpixel rounding tolerance.
 measurements with backgrounds enabled and 200 × 100 CSS-pixel pages. The
 checks cover page-local rectangles, text, continuation borders, and breaks
 inside oversized and spanning rows.
+
+## Short unspanned rows
+
+The `short-row-*.pdf` files were printed by Chrome 152.0.7977.54 with
+DevTools `Page.printToPDF`, `printBackground: true`, and
+`preferCSSPageSize: true`. Prepend the following to the matching HTML fragment
+to reproduce each print.
+
+```html
+<!doctype html>
+<style>
+@page{size:125px 70px;margin:0}
+html,body{margin:0}
+body{font:12px/20px Arial}
+</style>
+```
+
+In the empty and text cases, the first 45 px row and the 5 px gap leave 20 px
+for the second row, which has a 25 px continuation. The rectangles in Chrome's
+content stream use CSS pixels, with page two's printed origin at y = 70.
+`Blue1` and `Pink` print in the head of the second row, and `Blue2` prints in
+the continuation. In the deferred case, 8 px of padding leaves 12 px for a
+20 px line, so both cells start on page two at the full 45 px height.
+
+The aligned grid retains 5 px of its leading alignment space on page two.
+The bottom-border case leaves 3 px of blank space at the first page edge and
+paints the border in the 5 px continuation. The top-border case moves the
+empty row to page two because its 8 px border cannot start in 5 px.
+
+`test/cssgrid-oracle.test.ts` checks the page-local rectangles and text
+placement against these measurements.

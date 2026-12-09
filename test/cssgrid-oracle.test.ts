@@ -114,14 +114,53 @@ it('uses the first item in grid order for an inline grid baseline', () => {
   expect(baseline('Right')).toBeCloseTo(baseline('Before') - 7.5, 5);
 });
 
-it('keeps auto-placed rows intact across page boundaries', () => {
-  const items = colors.map((color) => `<span style="background-color:${color}"></span>`).join('');
-  const { doc, report } = render(
-    `<div style="display:grid;grid-template-columns:1fr 1fr;grid-auto-rows:45px;gap:5px">${items}</div>`, 125, 70);
-  expect(report.skipped).toEqual([]);
-  expect(doc.Pages).toHaveLength(2);
-  expect([...painted(doc.Pages[0], 70)]).toEqual([[0, [0, 0, 60, 45]], [1, [65, 0, 60, 45]]]);
-  expect([...painted(doc.Pages[1], 70)]).toEqual([[2, [0, 0, 60, 45]], [3, [65, 0, 60, 45]]]);
+describe('short grid rows printed by Chrome', () => {
+  const firstRow = [[0, [0, 0, 60, 45]], [1, [65, 0, 60, 45]]];
+  const splitRows = [
+    [...firstRow, [2, [0, 50, 60, 20]], [3, [65, 50, 60, 20]]],
+    [[2, [0, 0, 60, 25]], [3, [65, 0, 60, 25]]],
+  ];
+  const cases = [
+    {
+      fixture: 'empty',
+      rects: splitRows,
+      text: [[], []],
+    },
+    {
+      fixture: 'text',
+      rects: splitRows,
+      text: [[['First', 0], ['Right', 65], ['Blue1', 0], ['Pink', 65]], [['Blue2', 0]]],
+    },
+    {
+      fixture: 'deferred',
+      rects: [firstRow, [[2, [0, 0, 60, 45]], [3, [65, 0, 60, 45]]]],
+      text: [[['First', 0], ['Right', 65]], [['Blue', 0], ['Pink', 65]]],
+    },
+    {
+      fixture: 'aligned',
+      rects: [[], [[2, [0, 5, 125, 20]]]],
+      text: [[['Lead', 0]], [['One', 0], ['After', 0]]],
+    },
+    {
+      fixture: 'border',
+      rects: [[[2, [0, 30, 125, 37]]], [[2, [0, 0, 125, 5]], [0, [0, 0, 125, 5]]]],
+      text: [[['Lead', 0], ['One', 0]], [['After', 0]]],
+    },
+    {
+      fixture: 'top-border',
+      rects: [[], [[2, [0, 0, 60, 45]], [0, [0, 0, 60, 8]], [1, [60, 0, 65, 45]]]],
+      text: [[['Lead', 0]], []],
+    },
+  ];
+
+  it.each(cases)('matches the $fixture row fixture', ({ fixture, rects, text }) => {
+    const body = readFileSync(new URL(`./fixtures/css-grid/short-row-${fixture}.html`, import.meta.url), 'utf8');
+    const { doc, report } = render('<style>body{font:12px/20px Arial}</style>' + body, 125, 70);
+    expect(report.skipped).toEqual([]);
+    expect(report.unsupported).toEqual([]);
+    expect(doc.Pages.map(page => [...painted(page, 70)])).toEqual(rects);
+    expect(doc.Pages.map(page => page.GetTextFragments().map(f => [f.text, f.quad[0] / px]))).toEqual(text);
+  });
 });
 
 it('splits rows crossed by a spanning item even when they fit a fresh page', () => {
