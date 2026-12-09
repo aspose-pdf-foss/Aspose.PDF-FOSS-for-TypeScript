@@ -21,6 +21,10 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ### Added
 
+- **Inline flex and grid in HTML table cells.** Inline boxes contribute to
+  column fitting and use the resolved cell content width. The boxes retain
+  their geometry, text, and links on continuation pages. (f2jz.11)
+
 - **Filing page breaks, links, and legacy tables.** HTML import honors
   explicit page breaks before empty and populated blocks. Fragment links
   reach printed `id` and `a[name]` targets. Table sizing preserves declared

@@ -121,3 +121,42 @@ it('preserves a row fragment when a nested table flattens into the outer cell', 
     page: 1, view: { type: 'XYZ', left: target.quad[0], top: target.quad[1] + 12 },
   });
 });
+
+it('tags each repeated inline header with its own local link', () => {
+  const doc = Document.New();
+  const { pages } = doc.AddHtml(`
+    <style>body{margin:0} table{border-spacing:0;font:12px/24px Arial} td,th{padding:0}</style>
+    <table><thead><tr><th>Title <span style="display:inline-flex"><a href="#end">Jump</a></span></th></tr></thead>
+    <tbody><tr><td>First</td></tr><tr><td>Second</td></tr><tr><td>Third</td></tr></tbody></table>
+    <p id="end">End</p>
+  `, {
+    format: PageFormat.custom(120, 47),
+    marginLeft: 0, marginRight: 0, marginTop: 0, marginBottom: 0, tagged: true,
+  });
+  expect(pages.length).toBeGreaterThan(1);
+  const saved = Document.Open(doc.Save());
+  const table = saved.GetStructTree()!.Children[0].Children.find(e => e.Type === 'Table')!;
+  const headers = table.Children.flatMap(r => r.Children).filter(c => c.Type === 'TH');
+  expect(headers.length).toBeGreaterThan(1);
+  for (const header of headers) expect(header.GetText()).toMatch(/^Title\s+Jump$/);
+  const links = saved.Pages.flatMap(p => [...p.Annotations]).filter(a => a instanceof LinkAnnotation);
+  expect(links).toHaveLength(headers.length);
+  for (const link of links) expect(link.Dest).toMatchObject({ page: saved.Pages.length });
+});
+
+it.each(['Charlie', ''])('resolves both inline box edges with trailing text "%s"', trailing => {
+  const doc = Document.New();
+  const { page } = doc.AddPage(PageFormat.custom(240, 150));
+  page.AddHtml(`
+    <style>body,p{margin:0} table{border-spacing:0} td{padding:0}</style>
+    <p><a href="#before">Before</a> <a href="#after">After</a></p>
+    <table><tr><td><span id="before"></span><span style="display:inline-flex;width:60px">Bravo</span><span id="after"></span>${trailing}</td></tr></table>
+  `, [12, 12, 210, 115]);
+  const links = [...page.Annotations].filter(a => a instanceof LinkAnnotation);
+  expect(links).toHaveLength(2);
+  const [before, after] = links.map(a => {
+    const dest = a.Dest;
+    return dest && 'view' in dest && dest.view?.type === 'XYZ' ? dest.view.left ?? NaN : NaN;
+  });
+  expect(after - before).toBeCloseTo(45, 5);
+});

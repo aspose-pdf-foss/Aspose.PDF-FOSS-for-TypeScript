@@ -974,6 +974,10 @@ function mapBoxInner(
       toPt: pt, scaleRuns, skipped: c.skipped,
       fragmentMark: (el, beforeRun) => el !== null && c.fragments.target(el)
         ? fragmentMark(el, beforeRun, undefined, r.contentWidth, c) : undefined,
+      inlineBox: {
+        intrinsic: (inline, width) => inlineBoxIntrinsicWidths(inline, width, c),
+        place: (atomic, width) => inlineBox(atomic, width / PT_PER_PX, c),
+      },
     }, r.contentWidth, spacing);
     // A table with no rows builds nothing, and the caller carries its gap
     // forward exactly as it does for any other box that produced no element.
@@ -1124,6 +1128,24 @@ function intrinsicWidth(box: BoxNode, width: number, c: Ctx, inherited?: GridInh
   return { min, max };
 }
 
+function boundInlineWidth(s: ComputedStyle, natural: number, basis?: number): number {
+  return Math.max(layoutLength(s.minWidth, basis) ?? 0,
+    Math.min(layoutLength(s.maxWidth, basis) ?? Infinity, layoutLength(s.width, basis) ?? natural));
+}
+
+/** Intrinsic contributions precede the cell width that resolves percentages. */
+function inlineBoxIntrinsicWidths(box: BoxNode, tableWidth: number, c: Ctx) {
+  const s = box.style;
+  const insets = resolveInsets(s, 0);
+  const extra = insets.insetLeft + insets.insetRight
+    + (marginPx(s.marginLeft, 0) ?? 0) + (marginPx(s.marginRight, 0) ?? 0);
+  const { min, max } = intrinsicWidth(box, tableWidth, c);
+  return {
+    width: pt(Math.max(0, boundInlineWidth(s, max) + extra)),
+    minWidth: pt(Math.max(0, boundInlineWidth(s, min) + extra)),
+  };
+}
+
 function inlineBoxWidth(box: BoxNode, width: number, c: Ctx) {
   const s = box.style;
   const insets = resolveInsets(s, width);
@@ -1133,8 +1155,7 @@ function inlineBoxWidth(box: BoxNode, width: number, c: Ctx) {
   const available = Math.max(0, width - left - right - horizontal);
   const intrinsic = intrinsicWidth(box, width, c);
   const natural = Math.max(intrinsic.min, Math.min(available, intrinsic.max));
-  const contentWidth = Math.max(layoutLength(s.minWidth, width) ?? 0,
-    Math.min(layoutLength(s.maxWidth, width) ?? Infinity, layoutLength(s.width, width) ?? natural));
+  const contentWidth = boundInlineWidth(s, natural, width);
   return { insets, left, contentWidth, outerWidth: Math.max(0, left + contentWidth + horizontal + right) };
 }
 
@@ -1143,20 +1164,33 @@ function inlineBox(a: Extract<AtomicInline, { kind: 'box' }>, width: number, c: 
   const { insets, left, contentWidth, outerWidth } = inlineBoxWidth(box, width, c);
   const top = marginPx(style.marginTop, width) ?? 0;
   const bottom = marginPx(style.marginBottom, width) ?? 0;
-  const value = layoutItem(box, insets, c);
-  const height = Math.max(layoutLength(style.minHeight) ?? 0,
-    Math.min(layoutLength(style.maxHeight) ?? Infinity, layoutLength(style.height) ?? value.prepare(contentWidth).height));
-  const placed = positionedItem({
-    value, x: left, y: top,
-    width: contentWidth + insets.insetLeft + insets.insetRight,
-    height: height + insets.insetTop + insets.insetBottom,
-  }, width, undefined, c);
+  const place = (ctx: Ctx) => {
+    const value = layoutItem(box, insets, ctx);
+    const height = Math.max(layoutLength(style.minHeight) ?? 0,
+      Math.min(layoutLength(style.maxHeight) ?? Infinity, layoutLength(style.height) ?? value.prepare(contentWidth).height));
+    return positionedItem({
+      value, x: left, y: top,
+      width: contentWidth + insets.insetLeft + insets.insetRight,
+      height: height + insets.insetTop + insets.insetBottom,
+    }, width, undefined, ctx);
+  };
+  const placed = place(c);
   const offsets = measureElementBaselines(placed.elements, placed.contentWidth);
   const baseline = placed.y + (offsets ? placed.frame.insetTop + offsets[0] : placed.height);
+  const overflow = once(c, { el: a.el, kind: 'degraded', construct: 'overflow' });
+  const paint = inlinePositionedBox(placed, overflow);
+  let painted = false;
   return {
     beforeRun: a.beforeRun, width: pt(outerWidth), height: Math.max(0, placed.y + placed.height + pt(bottom)),
     align: ALIGN_OF[style.verticalAlign] ?? 'baseline', baseline,
-    paint: inlinePositionedBox(placed, once(c, { el: a.el, kind: 'degraded', construct: 'overflow' })),
+    paint: (doc, page, rect, parent) => {
+      // Repeated table headers need fresh Flow elements to own their tags.
+      // Reuse the measured geometry and report any layout damage only once.
+      const draw = painted && parent !== undefined
+        ? inlinePositionedBox(place({ ...c, skipped: [] }), overflow) : paint;
+      painted = true;
+      draw(doc, page, rect, parent);
+    },
   };
 }
 

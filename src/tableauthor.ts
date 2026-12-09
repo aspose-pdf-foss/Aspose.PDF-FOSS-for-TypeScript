@@ -228,9 +228,18 @@ function measuringDriverFor(font: AuthoringFont, run: TextRun, softHyphens: bool
  *  "how wide does this content want to be". */
 function cellExtents(
   text: string | TextRun[], st: ResolvedStyle,
-  atomics?: readonly { width: number }[],
+  atomics?: Parameters<typeof textExtents>[3],
 ): { longestLine: number; longestWord: number } {
   return textExtents(text, st.font, st.fontSize, atomics);
+}
+
+/** Enlarge the columns covered by an intrinsic-width contribution. */
+function growColumns(widths: number[], col: number, span: number, need: number): void {
+  const have = widths.slice(col, col + span).reduce((a, b) => a + b, 0);
+  if (need <= have) return;
+  for (let k = col; k < col + span; k++) {
+    widths[k] += (need - have) * (have > 0 ? widths[k] / have : 1 / span);
+  }
 }
 
 /** Distribute `total` across columns from their measured content.
@@ -602,32 +611,41 @@ export class TableBuilder {
    *  contributing cell's padding, plus the separate floor for cell padding. */
   intrinsicColumnWidths(
     tablePadding?: number, grid = this.spanGrid(),
+    inline?: { measure: (cell: CellBuilder) => Parameters<typeof textExtents>[3]; gap: number },
   ): { max: number[]; min: number[]; padding: number[] } {
     const n = this.forcedColumnCount ?? grid.columnCount;
     const max = new Array<number>(n).fill(0);
     const min = new Array<number>(n).fill(0);
     const padding = new Array<number>(n).fill(0);
+    const spans: { col: number; count: number; min: number; max: number }[] = [];
     const { placements } = grid;
     for (let r = 0; r < this.rows.length; r++) {
       const row = this.rows[r];
       for (let i = 0; i < row.cells.length; i++) {
         const cell = row.cells[i];
         const p = placements[r][i];
-        // A spanning cell contributes to no single column: attributing its
-        // width to one of the columns it covers would be arbitrary, which is
-        // the choice CSS auto-layout makes for the same reason. rowSpan does
-        // not enter this rule at all — a tall cell is still exactly as wide as
-        // the columns it covers.
         const st = resolveCellStyle(cell, row.style, this.defaults, tablePadding);
         const pad = st.padding.left + st.padding.right;
         for (let k = p.col; k < p.col + p.colSpan; k++)
           padding[k] = Math.max(padding[k], pad / p.colSpan);
+        const atomics = inline?.measure(cell);
         if (p.colSpan === 1 && p.col < n) {
-          const { longestLine, longestWord } = cellExtents(cell.text, st, cell.atomics);
+          const { longestLine, longestWord } = cellExtents(cell.text, st, atomics ?? cell.atomics);
           max[p.col] = Math.max(max[p.col], longestLine + pad);
           min[p.col] = Math.max(min[p.col], longestWord + pad);
+        } else if (inline !== undefined && atomics !== undefined && p.col + p.colSpan <= n) {
+          // CSS formatting boxes can impose a width on a span. Reserve that
+          // width across its columns after measuring the single-column cells.
+          const { longestLine, longestWord } = cellExtents(cell.text, st, atomics);
+          const inset = pad - (p.colSpan - 1) * inline.gap;
+          spans.push({ col: p.col, count: p.colSpan, min: longestWord + inset, max: longestLine + inset });
         }
       }
+    }
+    for (const span of spans.sort((a, b) => a.count - b.count)) {
+      growColumns(min, span.col, span.count, span.min);
+      growColumns(max, span.col, span.count, span.max);
+      for (let k = span.col; k < span.col + span.count; k++) max[k] = Math.max(max[k], min[k]);
     }
     return { max, min, padding };
   }
@@ -828,7 +846,10 @@ export class TableBuilder {
         }));
         const res = layoutRuns(
           weaveByBeforeRun(pieces, cell.atomics?.filter(a => !('mark' in a)),
-            (a) => ({ atomic: { width: a.width, height: a.height, align: a.align } })),
+            (a) => ({ atomic: {
+              width: a.width, height: a.height, align: a.align,
+              ...('paint' in a ? { baseline: a.baseline } : {}),
+            } })),
           innerWidth, Infinity, st.leading, st.fontSize, 0, hy);
         if (opts.requireFit && res.lines.some(line => line.width > innerWidth + 1e-6))
           throw new RangeError('Replacement cell text must fit the available width');

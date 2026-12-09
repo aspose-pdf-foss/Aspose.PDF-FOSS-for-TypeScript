@@ -173,11 +173,11 @@ it('keeps an inline flex item with its list marker', () => {
   expect(paintedRects(doc.Pages[0], 90).get(0)?.[2]).toBe(45);
 });
 
-it('preserves inline flex words when a table cell flattens its content', () => {
+it('preserves inline flex between the surrounding words in a table cell', () => {
   const { doc, result } = documentFor('<table><tr><td>Before '
     + '<span style="display:inline-flex"><span>Inside</span></span> After</td></tr></table>', 180, 90);
   expect(doc.Pages[0].GetText()).toMatch(/Before\s+Inside\s+After/);
-  expect(result.skipped.map(r => r.construct)).toContain('table-cell-blocks');
+  expect(result.skipped).toEqual([]);
 });
 
 it('measures a nested block’s explicit height before laying out its siblings', () => {

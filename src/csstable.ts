@@ -16,24 +16,31 @@
  *  is that damage is a value. */
 
 import type { BoxNode, TableBox, TableCellBox, TableRowBox } from './cssbox.js';
+import type { AtomicInline } from './cssinline.js';
 import type { ComputedStyle } from './cssprop.js';
 import type { TextRun } from './textdecor.js';
 import { resolveLengthPct } from './cssvalue.js';
-import { autoFitWidths, createTable } from './tableauthor.js';
-import type { BorderInfo, CellOptions, TableBuilder } from './tableauthor.js';
-import { buildSpanGrid } from './tablespan.js';
+import { autoFitWidths, createTable, resolveCellStyle } from './tableauthor.js';
+import type { BorderInfo, CellBuilder, CellOptions, TableBuilder } from './tableauthor.js';
+import { buildSpanGrid, type SpanGrid } from './tablespan.js';
 import type { BorderSides } from './bordersides.js';
 import type { NotRendered } from './htmlreport.js';
 import type { HtmlElement } from './htmldom.js';
 import type { BlockAtomic } from './stamp.js';
 
 type InlineMark = Extract<BlockAtomic, { mark: unknown }>;
+type InlineBox = Extract<AtomicInline, { kind: 'box' }>;
+type CellAtomic = InlineMark | InlineBox;
 
 export interface TableMapCtx {
   toPt: (px: number) => number;
   scaleRuns: (runs: TextRun[]) => TextRun[];
   skipped: NotRendered[];
   fragmentMark?: (el: HtmlElement | null, beforeRun: number) => InlineMark | undefined;
+  inlineBox?: {
+    intrinsic: (box: InlineBox['box'], tableWidthPx: number) => { width: number; minWidth: number };
+    place: (atomic: InlineBox, cellWidthPt: number) => BlockAtomic;
+  };
 }
 
 const rgb = (c: ComputedStyle['color']): [number, number, number] => [c.rgb[0], c.rgb[1], c.rgb[2]];
@@ -61,7 +68,7 @@ function rowMarks(row: TableRowBox, beforeRun: number, c: TableMapCtx): InlineMa
  *  without it, which is not a degraded rendering but a wrong word. addCell
  *  already splits a cell's text on a newline, so this costs no new vocabulary. */
 function flattenRuns(
-  content: TableCellBox['content'], out: TextRun[], marks: InlineMark[], c: TableMapCtx,
+  content: TableCellBox['content'], out: TextRun[], atomics: CellAtomic[], c: TableMapCtx,
 ): void {
   if (content.kind === 'inline') {
     let start = 0;
@@ -70,13 +77,15 @@ function flattenRuns(
       out.push(...content.runs.slice(start, atomic.beforeRun));
       if (atomic.kind === 'fragment-anchor') {
         const mark = c.fragmentMark?.(atomic.el, out.length);
-        if (mark !== undefined) marks.push(mark);
+        if (mark !== undefined) atomics.push(mark);
+      } else if (c.inlineBox !== undefined) {
+        atomics.push({ ...atomic, beforeRun: out.length });
       } else {
         c.skipped.push({ el: atomic.el, kind: 'degraded', construct: 'table-cell-blocks' });
         const nested: TextRun[] = [];
-        const nestedMarks: InlineMark[] = [];
-        collectBox(atomic.box, nested, nestedMarks, c);
-        for (const mark of nestedMarks) marks.push({ ...mark, beforeRun: out.length + mark.beforeRun });
+        const nestedAtomics: CellAtomic[] = [];
+        collectBox(atomic.box, nested, nestedAtomics, c);
+        for (const inner of nestedAtomics) atomics.push({ ...inner, beforeRun: out.length + inner.beforeRun });
         out.push(...nested);
       }
       start = atomic.beforeRun;
@@ -85,14 +94,20 @@ function flattenRuns(
     return;
   }
   for (const child of content.children) {
-    if (out.length > 0) out.push({ ...out[out.length - 1], text: '\n' });
-    collectBox(child, out, marks, c);
+    breakBetweenBlocks(out, atomics);
+    collectBox(child, out, atomics, c);
   }
 }
 
-function collectBox(b: BoxNode, out: TextRun[], marks: InlineMark[], c: TableMapCtx): void {
+function breakBetweenBlocks(out: TextRun[], atomics: CellAtomic[]): void {
+  if (out.length > 0 || atomics.some(a => 'box' in a)) {
+    out.push({ ...out[out.length - 1], text: '\n' });
+  }
+}
+
+function collectBox(b: BoxNode, out: TextRun[], atomics: CellAtomic[], c: TableMapCtx): void {
   const mark = c.fragmentMark?.(b.el, out.length);
-  if (mark !== undefined) marks.push(mark);
+  if (mark !== undefined) atomics.push(mark);
   if (b.kind === 'table') {
     // A nested table cannot BE a cell — addCell takes `string | TextRun[]` —
     // so its cells' text flattens into the outer cell rather than being lost.
@@ -102,16 +117,16 @@ function collectBox(b: BoxNode, out: TextRun[], marks: InlineMark[], c: TableMap
     c.skipped.push({ el: b.el, kind: 'degraded', construct: 'table' });
     for (const row of b.rows) {
       for (const [i, cell] of row.cells.entries()) {
-        if (out.length > 0) out.push({ ...out[out.length - 1], text: '\n' });
-        if (i === 0) marks.push(...rowMarks(row, out.length, c));
+        breakBetweenBlocks(out, atomics);
+        if (i === 0) atomics.push(...rowMarks(row, out.length, c));
         const mark = c.fragmentMark?.(cell.el, out.length);
-        if (mark !== undefined) marks.push(mark);
-        flattenRuns(cell.content, out, marks, c);
+        if (mark !== undefined) atomics.push(mark);
+        flattenRuns(cell.content, out, atomics, c);
       }
     }
     return;
   }
-  flattenRuns(b.content, out, marks, c);
+  flattenRuns(b.content, out, atomics, c);
 }
 
 /** The painted edges of a CSS border box.
@@ -158,13 +173,20 @@ const sum = (values: number[]): number => values.reduce((total, width) => total 
 
 /** Fit CSS width hints against the space within the table's outer gaps. A
  *  declaration identifies its physical column even in a row of empty cells. */
-function fitColumns(box: TableBox, t: TableBuilder, width: number, spacing: number, c: TableMapCtx): void {
-  const grid = buildSpanGrid(box.rows.map(r => r.cells), t.repeatingRowCount);
+function fitColumns(
+  box: TableBox, t: TableBuilder, width: number, spacing: number, grid: SpanGrid,
+  c: TableMapCtx, inlineCells: ReadonlyMap<CellBuilder, CellAtomic[]>,
+): number[] {
   const { placements, columnCount } = grid;
-  if (columnCount === 0) return;
+  if (columnCount === 0) return [];
   const gap = c.toPt(spacing);
   const available = Math.max(0, width - spacing * (columnCount + 1));
-  const { max, min, padding } = t.intrinsicColumnWidths(undefined, grid);
+  const inlineBox = c.inlineBox;
+  const { max, min, padding } = t.intrinsicColumnWidths(undefined, grid,
+    inlineBox !== undefined && inlineCells.size > 0 ? {
+      gap,
+      measure: cell => inlineCells.get(cell)?.flatMap(a => 'box' in a ? [inlineBox.intrinsic(a.box, width)] : []),
+    } : undefined);
   // Keep the text box positive even for columns made exclusively from empty
   // spacer cells or cells spanning several columns. If the requested width
   // is below the content minimum, expand the table to keep the cells legible.
@@ -190,9 +212,7 @@ function fitColumns(box: TableBox, t: TableBuilder, width: number, spacing: numb
     for (let i = 0; i < covered.length; i++) if (covered[i] === 0) hints[span.col + i] = share;
   }
   if (!hints.some(w => w > 0)) {
-    const widths = autoFitWidths(max.map((w, i) => Math.max(w, floors[i])), floors, budget);
-    t.setColumnWidths(widths.map(fixed => ({ fixed })));
-    return;
+    return autoFitWidths(max.map((w, i) => Math.max(w, floors[i])), floors, budget);
   }
 
   const desired = hints.map((hint, i) => Math.max(0, hint - floors[i]));
@@ -205,9 +225,8 @@ function fitColumns(box: TableBox, t: TableBuilder, width: number, spacing: numb
   const auto = hints.some(w => w === 0);
   const weights = hints.map((hint, i) => auto ? (hint === 0 ? Math.max(max[i], floors[i]) : 0) : hint);
   const weight = sum(weights);
-  t.setColumnWidths(floors.map((floor, i) => ({
-    fixed: floor + (requested === 0 ? 0 : reserved * desired[i] / requested) + extra * weights[i] / weight,
-  })));
+  return floors.map((floor, i) =>
+    floor + (requested === 0 ? 0 : reserved * desired[i] / requested) + extra * weights[i] / weight);
 }
 
 /** A size the authoring layer will accept, or undefined for its own default.
@@ -250,6 +269,9 @@ export function buildTable(box: TableBox, c: TableMapCtx, width?: number, spacin
     && box.rows[leadingHeaders].cells.every((x) => x.header)) leadingHeaders += 1;
 
   let reportedBlocks = false;
+  const inlineBox = width === undefined ? undefined : c.inlineBox;
+  const cellCtx = inlineBox === c.inlineBox ? c : { ...c, inlineBox };
+  const inlineCells = new Map<CellBuilder, CellAtomic[]>();
   box.rows.forEach((row, ri) => {
     const bg = row.style.backgroundColor;
     const r = t.addRow(undefined, bg.a > 0 ? { background: rgb(bg) } : {});
@@ -259,8 +281,8 @@ export function buildTable(box: TableBox, c: TableMapCtx, width?: number, spacin
     }
     for (const cell of row.cells) {
       const runs: TextRun[] = [];
-      const marks: InlineMark[] = [];
-      flattenRuns(cell.content, runs, marks, c);
+      const atomics: CellAtomic[] = [];
+      flattenRuns(cell.content, runs, atomics, cellCtx);
       if (cell.content.kind === 'blocks' && !reportedBlocks) {
         c.skipped.push({
           el: cell.el, kind: 'degraded', construct: 'table-cell-blocks',
@@ -289,7 +311,8 @@ export function buildTable(box: TableBox, c: TableMapCtx, width?: number, spacin
       // Only outside the repeating block, where the default cannot reach.
       if (cell.header && ri >= leadingHeaders) opts.header = 'column';
       const built = r.addCell(c.scaleRuns(runs), opts);
-      if (marks.length > 0) built.atomics = marks;
+      if (atomics.some(a => 'box' in a)) inlineCells.set(built, atomics);
+      else if (atomics.length > 0) built.atomics = atomics.filter(a => 'mark' in a);
       const markAnchor = c.fragmentMark?.(cell.el, 0);
       if (markAnchor !== undefined) built.markAnchor = markAnchor.mark;
     }
@@ -297,6 +320,24 @@ export function buildTable(box: TableBox, c: TableMapCtx, width?: number, spacin
 
   if (leadingHeaders > 0) t.setRepeatingRowsCount(leadingHeaders);
   if (width === undefined) t.autoFitColumns();
-  else fitColumns(box, t, width, spacing, c);
+  else {
+    const grid = buildSpanGrid(box.rows.map(r => r.cells), t.repeatingRowCount);
+    const widths = fitColumns(box, t, width, spacing, grid, c, inlineCells);
+    if (widths.length > 0) t.setColumnWidths(widths.map(fixed => ({ fixed })));
+    if (inlineBox !== undefined && inlineCells.size > 0) {
+      // These columns stay fixed across continuations. Lay out each box in
+      // the same padded span the table renderer will give its line of text.
+      const gap = c.toPt(spacing);
+      t.rows.forEach((row, r) => row.cells.forEach((cell, i) => {
+        const atomics = inlineCells.get(cell);
+        if (atomics === undefined) return;
+        const { col, colSpan } = grid.placements[r][i];
+        const { padding } = resolveCellStyle(cell, row.style, t.defaults);
+        const outer = sum(widths.slice(col, col + colSpan)) + (colSpan - 1) * gap;
+        const inner = outer - padding.left - padding.right;
+        cell.atomics = atomics.map(a => 'box' in a ? inlineBox.place(a, inner) : a);
+      }));
+    }
+  }
   return t;
 }

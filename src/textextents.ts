@@ -51,22 +51,22 @@ function sliceWidth(pieces: Piece[], from: number, to: number): number {
  * The widest single LINE (max-content) and widest single WORD (min-content) of
  * `text`, in points. A run's own `font`/`fontSize` win over the block's.
  *
- * `atomics` are boxes placed among the runs (`dsw8`) — a table cell's inline
- * images. They widen both answers, and the rule is deliberately APPROXIMATE in
+ * `atomics` are boxes placed among the runs, such as a table cell's inline
+ * image or flex box. They widen both answers, and the rule is approximate in
  * the direction that is safe:
  *
  * - **max-content** adds every atomic's width, because a line holding all the
  *   text also holds all the boxes. Exact whenever the cell is one line, which
  *   is what max-content means.
- * - **min-content** takes the widest atomic as a floor. An atomic is U+FFFC to
- *   the wrapping engine, a non-space character, so `a<img>b` is really ONE
- *   unbreakable unit and the true min-content can be wider than this. Erring
- *   NARROW is the safe direction: `layoutRuns` clamps an atomic wider than its
- *   box, so the picture shrinks to fit a column rather than overflowing it.
+ * - **min-content** uses each atomic's minimum width (its width for images)
+ *   as a floor. The wrapping engine treats an atomic as a non-space
+ *   character, so text directly beside a box can require more room than
+ *   this estimate. `layoutRuns` can shrink an image to its column width.
+ *   Inline formatting boxes resolve their own widths during layout.
  */
 export function textExtents(
   text: string | TextRun[], font: AuthoringFont, fontSize: number,
-  atomics?: readonly { width: number }[],
+  atomics?: readonly { width: number; minWidth?: number }[],
 ): { longestLine: number; longestWord: number } {
   const pieces: Piece[] = isTextRunList(text)
     ? text.map((r) => ({
@@ -93,7 +93,7 @@ export function textExtents(
   if (atomics !== undefined && atomics.length > 0) {
     for (const a of atomics) {
       longestLine += a.width;
-      longestWord = Math.max(longestWord, a.width);
+      longestWord = Math.max(longestWord, a.minWidth ?? a.width);
     }
   }
   return { longestLine, longestWord };

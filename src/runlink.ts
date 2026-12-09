@@ -54,6 +54,11 @@ export interface RunLinkBox {
   mcid?: number;
 }
 
+/** Whether a laid link has a positive clickable area. */
+export function hasRunLinkArea({ rect }: RunLinkBox): boolean {
+  return rect[2] > rect[0] && rect[3] > rect[1];
+}
+
 /** Place the annotation of a linked run after its local target was laid out. */
 export function placeRunGoTo(
   from: Page, rect: RunLinkBox['rect'], elem: StructElement | undefined,
@@ -92,7 +97,7 @@ export function placeRunLinks(
   const out: LinkAnnotation[] = [];
   let group: { target: string | DeferredLink; elem: StructElement } | undefined;
   for (const b of boxes) {
-    if (!(b.rect[2] > b.rect[0]) || !(b.rect[3] > b.rect[1])) continue;
+    if (!hasRunLinkArea(b)) continue;
     const deferred = isDeferredLink(b.target);
     const annot = deferred ? undefined : addLink(doc, page, {
       rect: b.rect,

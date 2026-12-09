@@ -19,7 +19,7 @@ import { resolveHyphenation, hyphenator, type HyphenationOptions, type Hyphenato
 import { enc, serializeString } from './serialize.js';
 import type { StructElement } from './struct.js';
 import { buildImageXObject, drawBuiltImage, type BuiltImage } from './imageembed.js';
-import { allocContentMcid, reserveContentMcid } from './structwrite.js';
+import { allocContentMcid, appendContentKid, reserveContentMcid, retargetMcid } from './structwrite.js';
 import {
   num, freshKey, ensureOwnResources, ensureOwnSubdict, registerExtGState, appendContent,
   prependContent, wrapMarkedContent, wrapArtifact,
@@ -28,7 +28,7 @@ import {
   resolveDecor, decorRects, vmetricsFor, isTextRunList, runOffsetX,
   type DecorationOptions, type ResolvedDecor, type LineBox, type TextRun, type OffsetTextRun,
 } from './textdecor.js';
-import { placeRunLinks, isDeferredLink, type RunLinkBox, type RunLink, type LinkedRun } from './runlink.js';
+import { placeRunLinks, hasRunLinkArea, isDeferredLink, type RunLinkBox, type RunLink, type LinkedRun } from './runlink.js';
 import { coverageOf, drawsNothing, type Undrawable } from './textcoverage.js';
 
 /** The 12 Latin Standard-14 fonts authoring supports (WinAnsi-encodable).
@@ -733,13 +733,13 @@ function justifiable(runs: ResolvedRun[]): boolean {
  *  With no atomics it returns `resolved` UNCHANGED, which is what keeps every
  *  existing caller's bytes identical. */
 function weaveAtomics(
-  resolved: ResolvedRun[], atomics: BlockAtomic[] | undefined,
+  resolved: ResolvedRun[], atomics: BlockAtomic[] | undefined, blockFont: AuthoringFont,
 ): { woven: ResolvedRun[]; atomicOf: Map<number, BlockAtomic> } {
   const atomicOf = new Map<number, BlockAtomic>();
   // The interleaving ORDER is layout.ts's, shared with tableauthor.ts's cell
   // measurement so the two cannot drift. What is local here is the SHAPE of
   // the woven element and the woven-index map the painter reads.
-  const woven = weaveByBeforeRun(resolved, atomics?.filter((a) => !('mark' in a)), (a, i) => {
+  const woven = weaveByBeforeRun(resolved, atomics?.filter((a) => !('mark' in a)), (a, i): ResolvedRun => {
     atomicOf.set(i, a);
     return {
       layout: { atomic: { width: a.width, height: a.height, align: a.align,
@@ -747,13 +747,13 @@ function weaveAtomics(
       // An atomic has no font, colour, decoration or link of its own. These
       // are inert and exist only so the array stays homogeneous; the painter
       // returns before reading any of them.
-      font: resolved[0]?.font ?? resolved[resolved.length - 1]?.font,
+      font: resolved[0]?.font ?? blockFont,
       color: [0, 0, 0],
       decor: undefined,
       link: undefined,
       rise: 0,
       ownDecor: false,
-    } as ResolvedRun;
+    };
   });
   return { woven, atomicOf };
 }
@@ -763,14 +763,27 @@ type InlineMark = Extract<BlockAtomic, { mark: unknown }>;
 /** Place zero-size source marks between laid runs. They never enter layoutRuns,
  * so their source boundary adds neither a break opportunity nor a line band. */
 function placeInlineMarks(
-  page: Page, marks: InlineMark[], content: TextRun[], atomicOf: Map<number, BlockAtomic>,
+  page: Page, atomics: BlockAtomic[], content: TextRun[], atomicOf: Map<number, BlockAtomic>,
   lines: LaidLine[], boxes: SegmentBox[], remainder: RunSlice[], x: number, top: number,
   rest: { runs: TextRun[]; atomics: BlockAtomic[] },
 ): void {
-  if (marks.length === 0) return;
-  const sourceAt = new Uint32Array(content.length + atomicOf.size + 1);
-  for (let i = 0; i + 1 < sourceAt.length; i++) sourceAt[i + 1] = sourceAt[i] + (atomicOf.has(i) ? 0 : 1);
-  const firstRest = remainder.length > 0 ? sourceAt[remainder[0].run] : content.length;
+  // Two marks at the same run index can sit on opposite sides of a box.
+  // Locate each in woven order without introducing a layout run for it.
+  const firstAt = new Uint32Array(content.length + 1);
+  const marks: { marker: InlineMark; offset: number }[] = [];
+  for (const a of atomics) {
+    if ('mark' in a) marks.push({ marker: a, offset: firstAt[a.beforeRun] });
+    else firstAt[a.beforeRun]++;
+  }
+  let count = 0;
+  for (let i = 0; i < firstAt.length; i++) {
+    const boxesAtRun = firstAt[i];
+    firstAt[i] = i + count;
+    count += boxesAtRun;
+  }
+  const firstRest = remainder[0]?.run ?? content.length + atomicOf.size;
+  const nextSource = firstAt.findIndex(at => at > firstRest);
+  const firstRestSource = nextSource === -1 ? content.length : nextSource - 1;
   type Edge = { x: number; top: number; bottom: number };
   const left: Array<Edge | undefined> = [];
   const right: Array<Edge | undefined> = [];
@@ -780,31 +793,37 @@ function placeInlineMarks(
     const bottom = bandTop - line.height;
     for (const segment of line.segments) {
       const box = boxes[boxIndex++];
-      if (atomicOf.has(segment.run)) continue;
-      const index = sourceAt[segment.run];
+      const index = segment.run;
       right[index] ??= { x: box.flowX, top: bandTop, bottom };
       left[index] = { x: box.flowX + box.width, top: bandTop, bottom };
     }
     bandTop = bottom;
   }
-  for (let i = 1; i < content.length; i++) left[i] ??= left[i - 1];
-  for (let i = content.length - 2; i >= 0; i--) right[i] ??= right[i + 1];
-  for (const marker of marks) {
-    const index = marker.beforeRun;
+  const wovenLength = content.length + atomicOf.size;
+  for (let i = 1; i < wovenLength; i++) left[i] ??= left[i - 1];
+  for (let i = wovenLength - 2; i >= 0; i--) right[i] ??= right[i + 1];
+  const restMarks: { atomic: BlockAtomic; at: number }[] = [];
+  for (const { marker, offset } of marks) {
+    const index = firstAt[marker.beforeRun] + offset;
     if (remainder.length > 0 && (index > firstRest
       || (index === firstRest && (lines.length === 0 || (marker.atStart && right[index] === undefined))))) {
-      rest.atomics.push({ ...marker, beforeRun: index - firstRest });
+      const beforeRun = marker.beforeRun - firstRestSource;
+      restMarks.push({ atomic: { ...marker, beforeRun }, at: index });
       continue;
     }
     const preceding = left[index - 1];
     const following = right[index];
-    const afterBreak = content[index - 1]?.text.endsWith('\n') && preceding !== undefined;
+    const afterBreak = offset === 0 && content[marker.beforeRun - 1]?.text.endsWith('\n') && preceding !== undefined;
     const edge = marker.atStart || afterBreak
-      ? following ?? (preceding && { x, top: preceding.bottom, bottom: preceding.bottom })
+      ? following ?? (offset > 0 ? preceding : preceding && { x, top: preceding.bottom, bottom: preceding.bottom })
       : preceding ?? following;
     marker.mark(page, edge?.x ?? x, edge?.top ?? top, x, preceding && !afterBreak ? edge?.bottom ?? top : edge?.top ?? top);
   }
-  rest.atomics.sort((a, b) => a.beforeRun - b.beforeRun);
+  if (restMarks.length > 0) {
+    const restBoxes = remainder.filter(s => atomicOf.has(s.run))
+      .map((s, i) => ({ atomic: rest.atomics[i], at: s.run }));
+    rest.atomics = [...restMarks, ...restBoxes].sort((a, b) => a.at - b.at).map(a => a.atomic);
+  }
 }
 
 /** Is every run either an atomic or fully unencodable? An atomic draws without
@@ -1084,30 +1103,20 @@ function lineBaselines(lines: LaidLine[], blockTop: number): number[] {
  *  the RUN's fontSize, not the block's — which is exactly the rect the
  *  `background` decoration paints. One geometry rule, so a link's clickable area
  *  and its underline cannot drift apart. */
-function runLinkBoxes(
-  boxes: SegmentBox[], runs: ResolvedRun[], linkMcids: (number | undefined)[],
-): RunLinkBox[] {
-  const out: RunLinkBox[] = [];
-  boxes.forEach((b, i) => {
-    const r = runs[b.run];
-    // An atomic carries no link of its own — a linked image is zch2.12's, and
-    // an inert atomic run would otherwise ask for a font size it has not got.
-    // A tab gap draws no glyph, so it gets no rect of its own (v9j3.1).
-    if (r.link === undefined || isAtomicRun(r.layout) || b.tab) return;
-    const vm = vmetricsFor(r.font);
-    const size = r.layout.fontSize;
-    out.push({
-      target: r.link,
-      rect: [
-        b.x,
-        b.baseline + b.rise + vm.descent * size,
-        b.x + b.width - b.trailing,
-        b.baseline + b.rise + vm.ascent * size,
-      ],
-      mcid: linkMcids[i],
-    });
-  });
-  return out;
+function runLinkBox(b: SegmentBox, r: ResolvedRun): RunLinkBox | undefined {
+  // An atomic carries no link of its own, and a tab gap draws no glyph.
+  if (r.link === undefined || isAtomicRun(r.layout) || b.tab) return;
+  const vm = vmetricsFor(r.font);
+  const size = r.layout.fontSize;
+  return {
+    target: r.link,
+    rect: [
+      b.x,
+      b.baseline + b.rise + vm.descent * size,
+      b.x + b.width - b.trailing,
+      b.baseline + b.rise + vm.ascent * size,
+    ],
+  };
 }
 
 /** The laid segment at flat index `i` across all lines, with the line it is
@@ -1175,7 +1184,7 @@ function buildRunBlockBody(
   lines: LaidLine[], runs: ResolvedRun[], fontKeys: string[],
   x: number, y: number, w: number, h: number,
   o: NormalizedBlockOptions, gsKey: string | undefined,
-  boxes: SegmentBox[], linkMcids: (number | undefined)[],
+  boxes: SegmentBox[], mcids: (number | undefined)[],
   keyOf: (font: AuthoringFont) => string,
 ): Uint8Array {
   // Recomputed rather than threaded from the caller: `boxes` already carries
@@ -1196,7 +1205,7 @@ function buildRunBlockBody(
   // Ts likewise: emitted only when a run's rise differs, so a block with no
   // raised run writes exactly the bytes it always did.
   let curRise = 0;
-  // Walks `boxes`/`linkMcids` in step with the segments: all three are built by
+  // Walks `boxes`/`mcids` in step with the segments: all three are built by
   // the same nested iteration, so index i of one names index i of the others.
   let segIdx = 0;
   // An absolute text matrix per segment preserves the unshifted layout pen
@@ -1221,11 +1230,10 @@ function buildRunBlockBody(
       const r = runs[seg.run];
       const key = fontKeys[seg.run];
       // A nested marked-content sequence inside BT/ET is legal (32000-1 14.6),
-      // and is what puts the link's words INSIDE its /Link element rather than
-      // leaving the element text-less. `undefined` for every segment of an
-      // untagged block, so those bytes are exactly what they always were.
-      const box = boxes[segIdx];
-      const mcid = linkMcids[segIdx++];
+      // and assigns glyphs to the inline elements that own them.
+      const segIndex = segIdx++;
+      const box = boxes[segIndex];
+      const mcid = mcids[segIndex];
       const here = segOnLine++;
       if (seg.tab !== undefined) {
         // (v9j3.1) A tab draws nothing and moves the pen by its resolved
@@ -1250,15 +1258,18 @@ function buildRunBlockBody(
         // overprint the image — buildRunBlockBody emits no per-segment Td, by
         // design ("Tj advances the pen by the string's own width"). A TJ with
         // a single negative number kerns by `n/1000 * fontSize`, so the
-        // advance is exact at whatever size is in force. A block that OPENS
-        // with an atomic has set no Tf yet, so it falls back to the block
-        // size. The MCID wrap is skipped too: an image is not a link's text.
-        const size = curSize > 0 ? curSize : o.fontSize;
-        s += `[ ${num(-(seg.width * 1000) / size)} ] TJ\n`;
+        // advance is exact at whatever size is in force. A leading atomic
+        // selects the block size before advancing the text position.
+        if (curSize <= 0) {
+          s += `/${key} ${num(o.fontSize)} Tf\n`;
+          curFont = key;
+          curSize = o.fontSize;
+        }
+        s += `[ ${num(-(seg.width * 1000) / curSize)} ] TJ\n`;
         continue;
       }
       if (positioned) s += `1 0 0 1 ${num(box.x)} ${num(box.baseline)} Tm\n`;
-      if (mcid !== undefined) s += `/Span <</MCID ${mcid}>> BDC\n`;
+      if (mcid !== undefined && mcids[segIndex - 1] !== mcid) s += `/Span <</MCID ${mcid}>> BDC\n`;
       if (!(layout.driver instanceof ClusterFontDriver) && (key !== curFont || layout.fontSize !== curSize)) {
         s += `/${key} ${num(layout.fontSize)} Tf\n`;
         curFont = key;
@@ -1275,7 +1286,7 @@ function buildRunBlockBody(
         const font = r.font;
         s += emitShapedBlockText(font, seg.text, r.shaping, layout.fontSize, r.rise);
       } else s += `${serializeString(seg.bytes)} Tj\n`;
-      if (mcid !== undefined) s += 'EMC\n';
+      if (mcid !== undefined && mcids[segIndex + 1] !== mcid) s += 'EMC\n';
     }
   }
   if (curRise !== 0) s += '0 Ts\n';
@@ -1373,7 +1384,7 @@ export function flowTextBlock(
   }
 
   if (isTextRunList(content)) {
-    const { woven: resolved, atomicOf } = weaveAtomics(resolveRuns(content, o, options), options.atomics);
+    const { woven: resolved, atomicOf } = weaveAtomics(resolveRuns(content, o, options), options.atomics, o.font);
     const marks = options.atomics?.filter((a): a is InlineMark => 'mark' in a) ?? [];
     if (nothingDrawable(resolved)) {
       for (const a of marks) a.mark(page, x, y + h, x, y + h);
@@ -1398,14 +1409,35 @@ export function flowTextBlock(
       // 0 and the links that follow are 1, 2, … MCIDs are identifiers rather
       // than an ordering, but a reversed one reads like a bug.
       const blockMcid = tag !== undefined ? allocContentMcid(doc, tag, page) : undefined;
-      // A tab gap draws no glyph, so it reserves no MCID: one would mark nothing
-      // and leave the /Link holding a dangling kid (v9j3.1).
-      const linkMcids = boxes.map((b) =>
-        tag !== undefined && resolved[b.run].link !== undefined && !b.tab
-          ? reserveContentMcid(doc, tag, page)
-          : undefined);
+      // The text stream is painted before the CSS boxes. Give its contiguous
+      // text spans their own MCIDs so /K can interleave them with those boxes.
+      const orderedTag = tag !== undefined && boxes.some((b) => {
+        const atomic = atomicOf.get(b.run);
+        return atomic !== undefined && 'paint' in atomic;
+      }) ? tag : undefined;
+      const linkBoxes = boxes.map((b) => {
+        const link = runLinkBox(b, resolved[b.run]);
+        return link && (orderedTag === undefined || hasRunLinkArea(link)) ? link : undefined;
+      });
+      let textMcid: number | undefined;
+      const segmentMcids = boxes.map((b, i) => {
+        // Atomics and tab gaps have no glyphs in the surrounding text stream.
+        if (b.tab || atomicOf.has(b.run)) {
+          textMcid = undefined;
+          return undefined;
+        }
+        if (tag === undefined) return undefined;
+        const link = linkBoxes[i];
+        if (link !== undefined) {
+          textMcid = undefined;
+          link.mcid = reserveContentMcid(doc, tag, page);
+          return link.mcid;
+        }
+        if (orderedTag !== undefined) textMcid ??= reserveContentMcid(doc, orderedTag, page);
+        return textMcid;
+      });
       const bodyBytes = buildRunBlockBody(
-        lines, resolved, fontKeys, x, y, w, h, ro, gsKey, boxes, linkMcids, f => registerFont(doc, page, f));
+        lines, resolved, fontKeys, x, y, w, h, ro, gsKey, boxes, segmentMcids, f => registerFont(doc, page, f));
       put(doc, page,
         markContent(doc, page, options, rotateBody(bodyBytes, ro.rotate, x, y), blockMcid));
       if (lines.some((l) => lastTabIndex(l) >= 0)) {
@@ -1421,15 +1453,33 @@ export function flowTextBlock(
       // After the ink, so the annotation lands on content that exists.
       // measureTextBlock, the dry run, never reaches here — which is what keeps
       // measurement free of side effects.
-      const linkBoxes = runLinkBoxes(boxes, resolved, linkMcids);
-      if (linkBoxes.length > 0) placeRunLinks(doc, page, linkBoxes, tag);
+      if (orderedTag === undefined) placeRunLinks(doc, page, linkBoxes.filter(link => link !== undefined), tag);
+      const pendingLinks: RunLinkBox[] = [];
+      const flushLinks = (): void => {
+        if (pendingLinks.length === 0) return;
+        placeRunLinks(doc, page, pendingLinks, orderedTag);
+        pendingLinks.length = 0;
+      };
       // Inline boxes paint outside the surrounding BT…ET. Image boxes use
       // the normal image writer, while a CSS box can paint text and links.
       boxes.forEach((b, i) => {
+        if (orderedTag !== undefined) {
+          const link = linkBoxes[i];
+          if (link !== undefined) pendingLinks.push(link);
+          else {
+            const mcid = segmentMcids[i];
+            if (mcid !== undefined && mcid !== segmentMcids[i - 1]) {
+              flushLinks();
+              const span = orderedTag.Append('Span');
+              retargetMcid(doc, span, page, mcid);
+              appendContentKid(doc, span.Dict, mcid, doc.pageRef(page.Number));
+            }
+          }
+        }
+        const a = atomicOf.get(b.run);
+        if (a === undefined) return;
         const at = segAt(lines, i);
         if (at === undefined || at.seg.atomic === undefined) return;
-        const a = atomicOf.get(at.seg.run);
-        if (a === undefined) return;
         // A CSS box can have descent below the line baseline. Images use
         // their bottom edge as the baseline and may have been scaled in layout.
         const drawn = at.seg.atomic;
@@ -1438,13 +1488,18 @@ export function flowTextBlock(
           : drawn.align === 'top' ? bandTop - drawn.height
             : bandTop - at.line.height;
         const rect: [number, number, number, number] = [b.x, y, drawn.width, drawn.height];
-        if ('paint' in a) a.paint(doc, page, rect, tag?.Append('Span'));
+        if ('paint' in a) {
+          flushLinks();
+          a.paint(doc, page, rect, tag?.Append('Span'));
+        }
         else if ('built' in a && drawn.width > 0 && drawn.height > 0)
           drawBuiltImage(doc, page, a.built, rect, { artifact: options.artifact });
       });
+      flushLinks();
     }
     const rest = sliceContent(remainder, content, atomicOf, resolved);
-    placeInlineMarks(page, marks, content, atomicOf, lines, boxes, remainder, x, blockTop, rest);
+    if (marks.length > 0 && options.atomics !== undefined)
+      placeInlineMarks(page, options.atomics, content, atomicOf, lines, boxes, remainder, x, blockTop, rest);
     return {
       remainder: remainder.length === 0 ? null : rest.runs,
       remainderAtomics: rest.atomics.length === 0 ? undefined : rest.atomics,
@@ -1521,7 +1576,7 @@ function measureBlock(
     return { usedHeight: r.usedHeight, remainder, ...(baselines ? { baselines: r.baselines } : {}) };
   }
   if (isTextRunList(content)) {
-    const { woven: resolved, atomicOf } = weaveAtomics(resolveRuns(content, o, options, true), options.atomics);
+    const { woven: resolved, atomicOf } = weaveAtomics(resolveRuns(content, o, options, true), options.atomics, o.font);
     if (nothingDrawable(resolved)) return { usedHeight: 0, remainder: null };
     const { lines, remainder } = layoutRuns(
       resolved.map((r) => r.layout), width, availHeight, o.leading, o.fontSize, options.firstLineIndent ?? 0, o.hyphen, o.tabs, options.breakAnywhere);

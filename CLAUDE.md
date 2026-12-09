@@ -1212,9 +1212,8 @@ Source (`src/`):
   advances the pen by the string's own width". An atomic emits no `Tj`, so
   without an explicit `[ -N ] TJ` kern the pen does not move and the text
   after an image OVERPRINTS it. `N = width * 1000 / fontSize` of the font in
-  force, borrowed from the neighbouring run because an atomic has none; a
-  block that OPENS with an atomic has set no `Tf` yet and falls back to the
-  block size. The image itself cannot go inside `BT…ET` and draws through the
+  force. A block that opens with an atomic selects a font at the block size
+  before advancing. The image itself cannot go inside `BT…ET` and draws through the
   existing `drawBuiltImage` — no refactor of `imageembed.ts` — appended after
   the text body, which is unobservable because an inline atomic's box never
   overlaps the glyphs it sits between.
@@ -3866,6 +3865,10 @@ Source (`src/`):
   alignment, padding and spacing enter through the cascade so authored CSS
   can override them. The adapter passes the resolved dimensions to the same
   table layout used for authored PDFs.
+  Inline flex and grid boxes retain their run indices. Their intrinsic widths
+  contribute to column fitting, and `cssflow.ts` lays them out at the fitted
+  span width minus cell padding. Table measurement and painting share the
+  resulting box and its baseline, including on continuation pages.
   **Invariant:** it NEVER throws. A table it cannot build is `null` — which is
   what a table with NO ROWS gets, since `TableBuilder` has no meaning with an
   empty grid and `flowtable.ts` would index `grid[0]`. Every number handed to

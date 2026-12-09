@@ -1,0 +1,21 @@
+# Preserve inline formatting boxes in HTML table cells
+
+Beads issue `f2jz.11` covers inline flex and grid. The HTML table adapter
+already fits CSS column widths and sends each cell through the shared table
+renderer. Use the same inline box layout as HTML paragraphs and lists.
+
+## Implementation
+
+1. Compare printed cell and item geometry with Chrome. Exercise linked text,
+   surrounding runs, and a table that repeats its header on continuation.
+   Run the regressions against the current flattening behavior.
+2. Keep the inline box's run index when collecting cell content. Include its
+   minimum and preferred widths in column fitting. Lay it out once at the
+   resulting span width after subtracting the cell's horizontal padding.
+   Keep CSS unit conversion in `cssflow.ts`.
+3. Use each box's baseline in table row measurement so measurement and
+   painting agree. Preserve the existing cell link, anchor, and pagination
+   paths and the fallback for block content.
+4. Update HTML support documentation. Run the focused tests and review the
+   diff before merging. Run `npm run typecheck` and `npm test` on `main`
+   before closing and syncing the Beads issue.
