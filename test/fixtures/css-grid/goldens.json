@@ -400,5 +400,58 @@
         ]
       ]
     }
+  ],
+  "inlineCases": [
+    {
+      "id": "shrink-wraps inline grid between text neighbors",
+      "html": "<p style=\"margin:0;font-family:Courier New,monospace;font-size:12px;line-height:16px\">A<span style=\"display:inline-grid;vertical-align:top;grid-template-columns:30px 45px;grid-template-rows:12px 12px;gap:4px 6px\"><span id=\"red\" style=\"background:red\"></span><span id=\"lime\" style=\"background:lime\"></span><span id=\"blue\" style=\"background:blue\"></span></span>B</p>",
+      "items": [
+        "red",
+        "lime",
+        "blue"
+      ],
+      "rects": [
+        [
+          7.203125,
+          0,
+          30,
+          12
+        ],
+        [
+          43.203125,
+          0,
+          45,
+          12
+        ],
+        [
+          7.203125,
+          16,
+          30,
+          12
+        ]
+      ]
+    },
+    {
+      "id": "wraps an inline grid to the next text line as a unit",
+      "html": "<p style=\"width:90px;margin:0;font-family:Courier New,monospace;font-size:12px;line-height:16px\">AAAAAA <span style=\"display:inline-grid;vertical-align:top;grid-template-columns:30px 35px;grid-template-rows:12px;gap:4px\"><span id=\"red\" style=\"background:red\"></span><span id=\"lime\" style=\"background:lime\"></span></span>B</p>",
+      "items": [
+        "red",
+        "lime"
+      ],
+      "rects": [
+        [
+          0,
+          16,
+          30,
+          12
+        ],
+        [
+          34,
+          16,
+          35,
+          12
+        ]
+      ]
+    }
   ]
 }

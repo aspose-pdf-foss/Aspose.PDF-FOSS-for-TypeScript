@@ -1,0 +1,108 @@
+{
+  "chrome": "Chrome/152.0.7977.54",
+  "paper": {
+    "width": 240,
+    "height": 150
+  },
+  "cases": {
+    "transformed": {
+      "html": "<!doctype html><style>@page{size:320px 200px;margin:0}body{margin:0;font:16px/20px \"Courier New\",monospace}p{margin:0} a{font:inherit}</style><div style=\"height:140px\">Before</div><div style=\"width:220px;transform:scale(.5);background:#eee\"><p>Line01</p><p>Line02</p><p>Line03</p><p>Line04</p><p>Line05</p><p>Line06</p><p>Line07</p><p>Line08</p><p>Line09</p><p>Line10</p><p>Line11</p><p>Line12</p><p><a href=\"https://example.test/continuation\">PageLink</a></p></div><p>After</p>",
+      "pages": [
+        {
+          "text": "Before Line01 Line02 Line03",
+          "words": {
+            "Line01": [41.25, 121.5]
+          },
+          "links": []
+        },
+        {
+          "text": "Line04 Line05 Line06 Line07 Line08 Line09 Line10 Line11 Line12 PageLink",
+          "words": {
+            "Line04": [41.25, 42.75],
+            "PageLink": [41.25, 110.25]
+          },
+          "links": [
+            [41.25, 37.875, 70.125, 44.625]
+          ]
+        },
+        {
+          "text": "After",
+          "words": {
+            "After": [0, 10.5]
+          },
+          "links": []
+        }
+      ]
+    },
+    "nested": {
+      "html": "<!doctype html><style>@page{size:320px 200px;margin:0}body{margin:0;font:16px/20px \"Courier New\",monospace}p{margin:0} a{font:inherit}</style><div style=\"position:relative;height:40px\">Anchor<div style=\"position:absolute;left:100px;top:170px;width:180px\"><p>Line01</p><p>Line02</p><p>Line03</p><p>Line04</p><p><a href=\"https://example.test/continuation\">PageLink</a></p></div></div><p>After</p>",
+      "pages": [
+        {
+          "text": "Anchor After Line01",
+          "words": {
+            "After": [0, 40.5],
+            "Line01": [75, 138]
+          },
+          "links": []
+        },
+        {
+          "text": "Line02 Line03 Line04 PageLink",
+          "words": {
+            "Line02": [75, 10.5],
+            "PageLink": [75, 55.5]
+          },
+          "links": [
+            [75, 90.75, 132.75, 104.25]
+          ]
+        }
+      ]
+    },
+    "root": {
+      "html": "<!doctype html><style>@page{size:320px 200px;margin:0}body{margin:0;font:16px/20px \"Courier New\",monospace}p{margin:0} a{font:inherit}</style><div style=\"position:absolute;left:100px;top:170px;width:180px\"><p>Line01</p><p>Line02</p><p>Line03</p><p>Line04</p><p><a href=\"https://example.test/continuation\">PageLink</a></p></div><p>After</p><p>Flow1</p><p>Flow2</p><p>Flow3</p><p>Flow4</p><p>Flow5</p><p>Flow6</p><p>Flow7</p><p>Flow8</p><p>Flow9</p><p>Flow10</p><p>Flow11</p>",
+      "pages": [
+        {
+          "text": "After Flow1 Flow2 Flow3 Flow4 Flow5 Flow6 Flow7 Flow8 Line01 Flow9",
+          "words": {
+            "After": [0, 10.5],
+            "Flow9": [0, 145.5],
+            "Line01": [75, 138]
+          },
+          "links": []
+        },
+        {
+          "text": "Flow10 Line02 Flow11 Line03 Line04 PageLink",
+          "words": {
+            "Flow10": [0, 10.5],
+            "Line02": [75, 10.5],
+            "PageLink": [75, 55.5]
+          },
+          "links": [
+            [75, 90.75, 132.75, 104.25]
+          ]
+        }
+      ]
+    },
+    "widget": {
+      "html": "<!doctype html><style>@page{size:320px 200px;margin:0}body{margin:0;font:16px/20px \"Courier New\",monospace}p{margin:0} a{font:inherit}</style><div style=\"width:220px;height:320px;transform:translateX(20px);background:#eee\">Head<div style=\"position:absolute;top:230px;left:18px;width:170px\"><p><a href=\"https://example.test/continuation\">PageLink</a></p></div><input name=\"check\" type=\"checkbox\" checked style=\"position:absolute;left:18px;top:255px;width:20px;height:12px;margin:0\"></div><p>After</p>",
+      "pages": [
+        {
+          "text": "Head",
+          "words": {
+            "Head": [15, 10.5]
+          },
+          "links": []
+        },
+        {
+          "text": "PageLink After",
+          "words": {
+            "PageLink": [28.5, 33],
+            "After": [0, 100.5]
+          },
+          "links": [
+            [28.5, 113.25, 86.25, 126.75]
+          ]
+        }
+      ]
+    }
+  }
+}

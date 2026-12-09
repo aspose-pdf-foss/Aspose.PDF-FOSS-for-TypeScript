@@ -85,7 +85,7 @@ export interface BlockBox {
   clear: 'none' | 'left' | 'right' | 'both';
   control?: HtmlControl;
   content:
-    | { kind: 'blocks'; children: BoxNode[] }
+    | { kind: 'blocks'; children: BoxNode[]; staticChildren?: Map<number, BoxNode[]> }
     | { kind: 'inline'; runs: TextRun[]; atomics: AtomicInline[] };
 }
 
@@ -126,7 +126,7 @@ export interface TableBox {
   caption: BoxNode | null;
 }
 
-export type BoxNode = (BlockBox | TableBox) & { positioned?: BoxNode[] };
+export type BoxNode = (BlockBox | TableBox) & { positioned?: BoxNode[]; hasStaticPosition?: boolean };
 
 const TABLE_DISPLAYS = new Set<ComputedStyle['display']>([
   'table', 'table-row-group', 'table-header-group', 'table-footer-group',
@@ -134,6 +134,15 @@ const TABLE_DISPLAYS = new Set<ComputedStyle['display']>([
 ]);
 
 const BLOCK_DISPLAYS = new Set<ComputedStyle['display']>(['block', 'list-item', 'flex', 'grid']);
+
+export function isOutOfFlow(style: ComputedStyle): boolean {
+  const position: string = style.position;
+  return position === 'absolute' || position === 'fixed';
+}
+
+function isBlockDisplay(style: ComputedStyle): boolean {
+  return BLOCK_DISPLAYS.has(style.display) || TABLE_DISPLAYS.has(style.display);
+}
 
 const SECTION_OF: Partial<Record<ComputedStyle['display'], 'head' | 'body' | 'foot'>> = {
   'table-header-group': 'head',
@@ -148,23 +157,29 @@ function isBlockLevel(
   if (n.kind !== 'element') return false;
   const st = styles.get(n);
   if (st === undefined) return false;
-  if (st.display === 'none' || st.position === 'absolute') return false;
-  return BLOCK_DISPLAYS.has(st.display) || TABLE_DISPLAYS.has(st.display)
-    || (st.display === 'inline-flex' && st.float !== 'none')
+  if (st.display === 'none' || isOutOfFlow(st)) return false;
+  return isBlockDisplay(st)
+    || ((st.display === 'inline-flex' || st.display === 'inline-grid') && st.float !== 'none')
     || (st.display === 'inline-block' && st.transform.length > 0) || controlBlocks.has(n);
 }
 
-function attachPositioned(box: BoxNode, containing: BoxNode, detached: Map<HtmlElement, BoxNode[]>): void {
+function attachPositioned(
+  box: BoxNode, containing: BoxNode, fixedContaining: BoxNode | undefined,
+  detached: Map<HtmlElement, BoxNode[]>, fixed: Map<HtmlElement, BoxNode>,
+): void {
   if (box.el !== null && (box.style.position !== 'static' || box.style.transform.length > 0)) containing = box;
+  if (box.el !== null && box.style.transform.length > 0) fixedContaining = box;
   for (const child of (box.el === null ? undefined : detached.get(box.el)) ?? []) {
-    (containing.positioned ??= []).push(child);
-    attachPositioned(child, containing, detached);
+    const owner = child.style.position === 'fixed' ? fixedContaining : containing;
+    if (owner !== undefined) (owner.positioned ??= []).push(child);
+    else if (child.el !== null) fixed.set(child.el, child);
+    attachPositioned(child, containing, fixedContaining, detached, fixed);
   }
   if (box.kind !== 'table' && box.content.kind === 'blocks')
-    for (const child of box.content.children) attachPositioned(child, containing, detached);
+    for (const child of box.content.children) attachPositioned(child, containing, fixedContaining, detached, fixed);
   if (box.kind !== 'table' && box.content.kind === 'inline')
     for (const atomic of box.content.atomics)
-      if (atomic.kind === 'flex') attachPositioned(atomic.box, containing, detached);
+      if (atomic.kind === 'box') attachPositioned(atomic.box, containing, fixedContaining, detached, fixed);
 }
 
 /** Does this node contribute anything to an inline context?
@@ -183,7 +198,7 @@ export function buildBoxes(
   root: HtmlDocument, resolveFamily: FamilyResolver, limits?: LoadLimits,
   stylesheetFonts?: (faces: readonly CssFontFace[]) => StyleFontResolver,
   interactiveForms = false,
-): { boxes: BoxNode[]; unsupported: UnsupportedDeclaration[]; report: NotRendered[] } {
+): { boxes: BoxNode[]; fixed: BoxNode[]; unsupported: UnsupportedDeclaration[]; report: NotRendered[]; hasStacking: boolean } {
   const { styles, unsupported, fontFaces } = computeStyles(root, limits);
   const report: NotRendered[] = [];
   const resolveStyleFont = fontFaces.length ? stylesheetFonts?.(fontFaces) : undefined;
@@ -195,6 +210,7 @@ export function buildBoxes(
       const control = htmlControl(el);
       if (control === undefined) continue;
       controls.set(el, control);
+      if (isOutOfFlow(style)) continue;
       for (let ancestor: HtmlNode | null = el; ancestor?.kind === 'element'; ancestor = ancestor.parent) {
         if (controlBlocks.has(ancestor)) break;
         const display = styles.get(ancestor)?.display;
@@ -204,19 +220,25 @@ export function buildBoxes(
     }
   }
   const detached = new Map<HtmlElement, BoxNode[]>();
-  const deferPositioned = (child: HtmlElement, owner: HtmlElement): boolean => {
-    if (styles.get(child)?.position !== 'absolute') return false;
+  const deferPositioned = (child: HtmlElement, owner: HtmlElement, track = true): BoxNode | null | undefined => {
+    const style = styles.get(child);
+    if (style === undefined || !isOutOfFlow(style)) return undefined;
     const box = boxFor(child);
     if (box !== null) {
+      if (track && ((style.left === 'auto' && style.right === 'auto') || (style.top === 'auto' && style.bottom === 'auto')))
+        box.hasStaticPosition = true;
       const boxes = detached.get(owner);
       if (boxes === undefined) detached.set(owner, [box]);
       else boxes.push(box);
     }
-    return true;
+    return box;
   };
   const inline = (nodes: HtmlNode[], style: ComputedStyle, parent?: HtmlElement) =>
     inlineContentOf(nodes, style, styles, resolveFamily, unsupported, report, resolveStyleFont, parent,
-      parent === undefined ? undefined : (child) => deferPositioned(child, parent), child => {
+      parent === undefined ? undefined : (child) => {
+        const box = deferPositioned(child, parent);
+        return box == null ? box : { box, block: isBlockDisplay(box.style) };
+      }, child => {
         const box = boxFor(child);
         return box !== null && box.kind !== 'table' ? box : undefined;
       });
@@ -240,7 +262,7 @@ export function buildBoxes(
     for (const child of el.children) {
       if (child.kind === 'text') text.push(child);
       if (child.kind !== 'element') continue;
-      if (deferPositioned(child, el)) continue;
+      if (deferPositioned(child, el, false) !== undefined) continue;
       const item = boxFor(child, true);
       if (item === null) continue;
       flush();
@@ -255,7 +277,8 @@ export function buildBoxes(
    *  for a paragraph. A second content builder is how a cell comes to render
    *  bold where a paragraph renders code — mdflow.ts records the same rule. */
   const contentOf = (el: HtmlElement, style: ComputedStyle, layoutItem = false): BlockBox['content'] => {
-    if (style.display === 'flex' || style.display === 'inline-flex' || style.display === 'grid')
+    if (style.display === 'flex' || style.display === 'inline-flex'
+      || style.display === 'grid' || style.display === 'inline-grid')
       return { kind: 'blocks', children: layoutChildren(el, style) };
     // Does any child force a block formatting context?
     const hasBlockChild = el.children.some((c) => isBlockLevel(c, styles, controlBlocks));
@@ -271,9 +294,24 @@ export function buildBoxes(
     // A BFC. Runs of inline-level children between the block-level ones are
     // gathered into anonymous boxes.
     const children: BoxNode[] = [];
+    const staticChildren = new Map<number, BoxNode[]>();
     let pending: HtmlNode[] = [];
     const flush = (): void => {
-      if (!pending.some((n) => contributesInline(n, styles))) { pending = []; return; }
+      if (!pending.some((n) => {
+        const st = n.kind === 'element' ? styles.get(n) : undefined;
+        return (st === undefined || !isOutOfFlow(st)) && contributesInline(n, styles);
+      })) {
+        for (const n of pending) {
+          if (n.kind !== 'element') continue;
+          const box = deferPositioned(n, el);
+          if (!box?.hasStaticPosition) continue;
+          const anchors = staticChildren.get(children.length);
+          if (anchors === undefined) staticChildren.set(children.length, [box]);
+          else anchors.push(box);
+        }
+        pending = [];
+        return;
+      }
       const c = inline(pending, style, el);
       if (c.runs.length > 0 || c.atomics.length > 0) {
         children.push({
@@ -285,7 +323,6 @@ export function buildBoxes(
     };
 
     for (const child of el.children) {
-      if (child.kind === 'element' && deferPositioned(child, el)) continue;
       if (isBlockLevel(child, styles, controlBlocks)) {
         flush();
         const b = child.kind === 'element' ? boxFor(child) : null;
@@ -296,7 +333,7 @@ export function buildBoxes(
     }
     flush();
 
-    return { kind: 'blocks', children };
+    return { kind: 'blocks', children, ...(staticChildren.size > 0 ? { staticChildren } : {}) };
   };
 
   /** An HTML span attribute. Junk clamps to 1: a NaN reaches TableBuilder and
@@ -440,7 +477,7 @@ export function buildBoxes(
       };
     }
 
-    const replaced = layoutItem || style.position === 'absolute' || style.transform.length > 0;
+    const replaced = layoutItem || isOutOfFlow(style) || style.transform.length > 0;
     if (replaced && el.ns === 'html' && el.name === 'img') {
       return {
         kind: 'block', el, style, float, clear,
@@ -485,12 +522,22 @@ export function buildBoxes(
   // a box and has no style.
   const docEl = root.children.find((c): c is HtmlElement => c.kind === 'element');
   const boxes: BoxNode[] = [];
+  const fixed = new Map<HtmlElement, BoxNode>();
   if (docEl !== undefined) {
     const b = boxFor(docEl);
     if (b !== null) {
-      attachPositioned(b, b, detached);
+      attachPositioned(b, b, undefined, detached, fixed);
       boxes.push(b);
     }
   }
-  return { boxes, unsupported, report };
+  // The cascade walks DOM order. The containing-block walk above can reach a
+  // later sibling's detached box before a normal child's subtree.
+  const fixedBoxes: BoxNode[] = [];
+  let hasStacking = false;
+  for (const [el, style] of styles) {
+    const box = fixed.get(el);
+    if (box !== undefined) fixedBoxes.push(box);
+    if (style.zIndex !== 'auto' || style.position !== 'static' || style.transform.length > 0) hasStacking = true;
+  }
+  return { boxes, fixed: fixedBoxes, unsupported, report, hasStacking };
 }

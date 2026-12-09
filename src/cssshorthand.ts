@@ -24,7 +24,8 @@
 import type { CssValue } from './cssparse.js';
 import type { CssToken } from './csstoken.js';
 import { trimWs, keywordOf, colorOf, cssWideOf } from './cssvalue.js';
-import { FONT_SIZE_KEYWORDS, PROPERTIES, type PropContext } from './cssprop.js';
+import { FONT_SIZE_KEYWORDS, PROPERTIES, PROPERTY_CHECK_CONTEXT } from './cssprop.js';
+import { gridLine, isGridNames } from './cssgridvalue.js';
 import { splitRadius, splitPosition, splitBackground } from './cssbackground.js';
 
 const SIDES = ['top', 'right', 'bottom', 'left'] as const;
@@ -72,13 +73,8 @@ function boxOf(p: CssValue[][]): [CssValue[], CssValue[], CssValue[], CssValue[]
 
 // Shorthands are validated before they reach the cascade. Relative sizes
 // are resolved again against the real element when computing the longhand.
-const CHECK_CONTEXT: PropContext = {
-  fontSize: 16, parentFontSize: 16, rootFontSize: 16, parentWeight: 400,
-  color: { rgb: [0, 0, 0], a: 1 },
-};
-
 function validLonghand(name: string, value: CssValue[]): boolean {
-  return PROPERTIES.get(name)?.compute(value, CHECK_CONTEXT) !== undefined;
+  return PROPERTIES.get(name)?.compute(value, PROPERTY_CHECK_CONTEXT) !== undefined;
 }
 
 function slashParts(v: CssValue[]): CssValue[][] {
@@ -90,13 +86,63 @@ function slashParts(v: CssValue[]): CssValue[][] {
   return groups;
 }
 
-function gridShorthand(name: string, tokens: CssValue[]): [string, CssValue[]][] | undefined {
+function gridTemplateShorthand(tokens: CssValue[]): [string, CssValue[]][] | undefined {
+  const names = GOVERNS['grid-template'];
+  if (keywordOf(tokens) === 'none') return names.map((long) => [long, INITIAL]);
+  const parts = slashParts(tokens).map((part) => part.filter((token) => token.kind !== 'whitespace'));
+  if (parts.length > 2) return undefined;
+  const [first, columns] = parts;
+  if (!first.some((token) => token.kind === 'string')) {
+    if (columns === undefined || !validLonghand(names[0], first) || !validLonghand(names[1], columns))
+      return undefined;
+    return [[names[0], first], [names[1], columns], [names[2], INITIAL]];
+  }
+  const rows: CssValue[] = [], areas: CssValue[] = [];
+  const addNames = (value: Extract<CssValue, { kind: 'block' }>) => {
+    const previous = rows[rows.length - 1];
+    if (isGridNames(previous)) rows[rows.length - 1] = { ...previous, contents: previous.contents.concat(value.contents) };
+    else rows.push(value);
+  };
+  for (let i = 0; i < first.length;) {
+    const before = first[i];
+    if (isGridNames(before)) {
+      addNames(before);
+      i++;
+    }
+    const area = first[i++];
+    if (area?.kind !== 'string') return undefined;
+    areas.push(area);
+    const size = first[i];
+    if (size === undefined || size.kind === 'string' || isGridNames(size)) {
+      rows.push({ kind: 'ident', value: 'auto' });
+    } else {
+      rows.push(size);
+      i++;
+    }
+    const after = first[i];
+    if (isGridNames(after)) {
+      addNames(after);
+      i++;
+    }
+  }
+  const forbidden = (token: CssValue) => keywordOf([token]) === 'subgrid' || keywordOf([token]) === 'none'
+    || token.kind === 'function' && token.name.toLowerCase() === 'repeat';
+  if (rows.some(forbidden) || columns?.some(forbidden) || !validLonghand(names[0], rows)
+    || columns !== undefined && !validLonghand(names[1], columns) || !validLonghand(names[2], areas))
+    return undefined;
+  return [[names[0], rows], [names[1], columns ?? INITIAL], [names[2], areas]];
+}
+
+function gridPlacementShorthand(name: string, tokens: CssValue[]): [string, CssValue[]][] | undefined {
   const names = GOVERNS[name];
-  if (name === 'grid-template' && keywordOf(tokens) === 'none') return names.map((long) => [long, tokens]);
   const values = slashParts(tokens);
-  if (values.length > names.length || name === 'grid-template' && values.length !== 2) return undefined;
-  if (values.some((value, i) => !validLonghand(names[i], value))) return undefined;
-  return names.map((long, i) => [long, values[i] ?? INITIAL]);
+  if (values.length > names.length || values.some((value, i) => !validLonghand(names[i], value))) return undefined;
+  return names.map((long, i) => {
+    const from = values[i] ?? values[i === 3 ? 1 : 0] ?? values[0];
+    const line = gridLine(from);
+    return [long, values[i] ?? (line !== undefined && line !== 'auto' && !('line' in line) && !('span' in line)
+      ? from : INITIAL)];
+  });
 }
 
 function flex(p: CssValue[][]): [string, CssValue[]][] | undefined {
@@ -367,7 +413,7 @@ export const GOVERNS: Record<string, string[]> = {
   'grid-row': ['grid-row-start', 'grid-row-end'],
   'grid-column': ['grid-column-start', 'grid-column-end'],
   'grid-area': ['grid-row-start', 'grid-column-start', 'grid-row-end', 'grid-column-end'],
-  'grid-template': ['grid-template-rows', 'grid-template-columns'],
+  'grid-template': ['grid-template-rows', 'grid-template-columns', 'grid-template-areas'],
   'place-content': ['align-content', 'justify-content'],
   'place-items': ['align-items', 'justify-items'],
   'place-self': ['align-self', 'justify-self'],
@@ -392,8 +438,8 @@ export function expandShorthand(
   switch (n) {
     case 'grid-row':
     case 'grid-column':
-    case 'grid-area':
-    case 'grid-template': return gridShorthand(n, v);
+    case 'grid-area': return gridPlacementShorthand(n, v);
+    case 'grid-template': return gridTemplateShorthand(v);
     case 'place-content':
     case 'place-items':
     case 'place-self': {

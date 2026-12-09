@@ -3543,9 +3543,11 @@ Source (`src/`):
 - **cssgridvalue.ts**, **cssgrid.ts** — parse grid sizing and placement
   declarations and compute grid areas and track geometry in CSS pixels.
   Explicit areas reserve their cells before auto-placement. The mapper
-  measures content at final track widths before sizing rows. A row-spanning
-  item joins the affected rows in one Flow band, including when its own
-  alignment makes its painted box shorter than the area.
+  measures content at final track widths before sizing rows. Subgrid axes
+  inherit their parent track geometry and contribute descendant sizes to
+  those parent tracks. A row-spanning item joins the affected rows in a Flow
+  band that can continue across a break. Inline grids use the ordinary
+  inline box placement path.
 - **csstransform.ts**, **csstransformpaint.ts**, **csscontrol.ts** — parse CSS
   two-dimensional transforms, paint a positioned box, and author opt-in HTML
   controls. The mapper resolves the transform against the untransformed

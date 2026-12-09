@@ -9,6 +9,7 @@ type Rect = [number, number, number, number];
 const oracle = JSON.parse(readFileSync(new URL('./fixtures/css-grid/goldens.json', import.meta.url), 'utf8')) as {
   chrome: string;
   cases: { id: string; container: string; items: string[]; rects: Rect[] }[];
+  inlineCases: { id: string; html: string; items: string[]; rects: Rect[] }[];
 };
 const colors = ['red', 'lime', 'blue', 'magenta'];
 const rgb = ['1,0,0', '0,1,0', '0,0,1', '1,0,1'];
@@ -58,6 +59,59 @@ describe('print grid geometry measured by Chrome', () => {
       }
     });
   }
+  for (const fx of oracle.inlineCases) {
+    it(fx.id, () => {
+      const { doc, report } = render(fx.html, 320, 260);
+      expect(report.unsupported).toEqual([]);
+      expect(report.skipped).toEqual([]);
+      const actual = painted(doc.Pages[0], 260);
+      expect(actual.size).toBe(fx.rects.length);
+      for (const [i, expected] of fx.rects.entries()) {
+        const color = colors.indexOf(fx.items[i]);
+        for (const [coordinate, value] of expected.entries()) {
+          expect(Math.abs(actual.get(color)![coordinate] - value), `${fx.items[i]} coordinate ${coordinate}`).toBeLessThan(0.025);
+        }
+      }
+    });
+  }
+});
+
+it('aligns the inline grid baseline and link rectangle with the surrounding line', () => {
+  const { doc, report } = render('<div style="font-size:12px;line-height:16px">Before '
+    + '<span style="display:inline-grid;background:red;padding:2px 3px">'
+    + '<a href="https://example.com" style="font-size:18px">Inside</a></span> After</div>', 240, 100);
+  expect(report.unsupported).toEqual([]);
+  expect(report.skipped).toEqual([]);
+  const page = doc.Pages[0];
+  const fragments = page.GetTextFragments();
+  const find = (s: string) => fragments.find(f => f.text.trim() === s)!;
+  expect(find('Inside').quad[0]).toBeGreaterThan(find('Before').quad[0]);
+  expect(find('Inside').quad[2]).toBeLessThan(find('After').quad[0]);
+  expect(find('Inside').quad[1]).toBeCloseTo(find('Before').quad[1], 5);
+  expect(find('After').quad[1]).toBeCloseTo(find('Before').quad[1], 5);
+  expect(page.Annotations.map(a => a.Subtype)).toEqual(['Link']);
+  expect(page.Annotations[0].Rect?.[0]).toBeCloseTo(find('Inside').quad[0], 5);
+});
+
+it('tags a grid and its link when it is the only inline content', () => {
+  const doc = Document.New();
+  doc.AddHtml('<p><span style="display:inline-grid;background:red"><a href="https://example.com">Link</a></span></p>',
+    { tagged: true });
+  const paragraph = doc.GetStructTree()!.Children[0].Children.find(child => child.Type === 'P')!;
+  expect(paragraph.Children.map(child => child.Type)).toEqual(['Span']);
+  expect(paragraph.Children[0].Children.map(child => child.Type)).toEqual(['Link']);
+  expect(doc.ValidatePdfUa().Issues.filter(issue => issue.rule === 'UntaggedContent')).toEqual([]);
+});
+
+it('uses the first item in grid order for an inline grid baseline', () => {
+  const { doc } = render('<div style="font:12px/16px monospace">Before '
+    + '<span style="display:inline-grid;grid-template-columns:55px 55px;grid-template-rows:32px">'
+    + '<span style="grid-row:1;grid-column:2;padding-top:10px">Right</span>'
+    + '<span style="grid-row:1;grid-column:1">Left</span></span> After</div>', 240, 100);
+  const fragments = doc.Pages[0].GetTextFragments();
+  const baseline = (s: string) => fragments.find(f => f.text.trim() === s)!.quad[1];
+  expect(baseline('Left')).toBeCloseTo(baseline('Before'), 5);
+  expect(baseline('Right')).toBeCloseTo(baseline('Before') - 7.5, 5);
 });
 
 it('keeps auto-placed rows intact across page boundaries', () => {
@@ -70,17 +124,17 @@ it('keeps auto-placed rows intact across page boundaries', () => {
   expect([...painted(doc.Pages[1], 70)]).toEqual([[2, [0, 0, 60, 45]], [3, [65, 0, 60, 45]]]);
 });
 
-it('moves rows crossed by a spanning item together', () => {
+it('splits rows crossed by a spanning item even when they fit a fresh page', () => {
   const { doc, report } = render('<div style="display:grid;grid-template-columns:1fr 1fr;grid-auto-rows:25px;gap:5px">'
     + '<span style="grid-column:span 2;background:red"></span>'
     + '<span style="grid-row:span 2;background:lime"></span>'
     + '<span style="background:blue"></span><span style="background:magenta"></span></div>', 125, 65);
   expect(report.skipped).toEqual([]);
   expect(doc.Pages).toHaveLength(2);
-  expect([...painted(doc.Pages[0], 65)]).toEqual([[0, [0, 0, 125, 25]]]);
-  expect([...painted(doc.Pages[1], 65)]).toEqual([
-    [1, [0, 0, 60, 55]], [2, [65, 0, 60, 25]], [3, [65, 30, 60, 25]],
+  expect([...painted(doc.Pages[0], 65)]).toEqual([
+    [0, [0, 0, 125, 25]], [1, [0, 30, 60, 35]], [2, [65, 30, 60, 25]], [3, [65, 60, 60, 5]],
   ]);
+  expect([...painted(doc.Pages[1], 65)]).toEqual([[1, [0, 0, 60, 20]], [3, [65, 0, 60, 20]]]);
 });
 
 it('preserves a page boundary between an empty explicit track and an occupied row', () => {
@@ -152,7 +206,7 @@ it('uses the intrinsic track width for an auto-width floating grid', () => {
 it('reports malformed and out-of-range track expressions without discarding content', () => {
   const { doc, report } = render('<div style="display:grid;grid-template-columns:repeat(10000000, 1fr)">'
     + '<span>First</span><span style="grid-column:span 0">Second</span></div>', 180, 130);
-  expect(report.unsupported.map(({ property, reason }) => [property, reason])).toEqual([
+  expect(report.unsupported.map(({ property, reason }) => [property, reason]).sort()).toEqual([
     ['grid-column', 'unparsable-value'], ['grid-template-columns', 'unparsable-value'],
   ]);
   expect(doc.Pages[0].GetText()).toMatch(/First\s+Second/);

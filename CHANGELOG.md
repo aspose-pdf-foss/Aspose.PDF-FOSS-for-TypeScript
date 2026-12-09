@@ -21,6 +21,12 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ### Added
 
+- **Extended grid layout in HTML-to-PDF.** Grids support named lines and
+  template areas, inline placement, subgrid tracks, and `auto-fill` and
+  `auto-fit` repetition. Oversized grid rows and bands crossed by spanning
+  items can continue across pages. Chrome print fixtures cover the new
+  placement and pagination cases. (f2jz.8)
+
 - **Inline flex and flex fragmentation in HTML-to-PDF.** Inline flex
   containers participate in text lines. Flex rows can align their first or
   last baselines and continue over pages when an entire row is too tall.

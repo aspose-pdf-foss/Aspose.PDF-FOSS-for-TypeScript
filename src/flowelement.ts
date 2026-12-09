@@ -25,6 +25,18 @@ export type BaselineOffsets = readonly [first: number, last: number];
 /** Which side's floats an element must clear before it places. */
 export type FlowClear = ClearSide;
 
+/** @internal Page-anchored elements are painted outside the in-flow queue. */
+export const pageOverlay = Symbol('pageOverlay');
+
+/** @internal The usable print area and the page's zero-based flow index. */
+export interface FlowPageArea {
+  x: number;
+  top: number;
+  width: number;
+  height: number;
+  index: number;
+}
+
 /** Inputs for a non-destructive {@link FlowElement.measure}. @internal */
 export interface MeasureContext {
   width: number;
@@ -59,6 +71,12 @@ export interface PlaceContext {
   top: number;
   width: number;
   availHeight: number;
+  /** @internal Geometry before margins, floats and nested rects narrow a column. */
+  pageArea?: FlowPageArea;
+  /** @internal Left edge of the current column or caller-owned rect. */
+  fragmentX?: number;
+  /** @internal Continue positioned ink in the next page or caller-owned rect. */
+  deferOverlay?: (element: FlowElement) => void;
   /** See {@link MeasureContext.fragmentHeight}. */
   fragmentHeight?: number;
   /** See {@link MeasureContext.fragmentOverflow}. */
@@ -103,6 +121,8 @@ export interface HeadingSlot {
 /** A unit of flow content. */
 export interface FlowElement {
   place(ctx: PlaceContext): PlaceResult;
+  /** @internal Repeat on every page, or place once and follow its remainder. */
+  readonly [pageOverlay]?: 'repeat' | 'continue';
   /** Non-destructive dry-run of {@link place}: predict the vertical space the
    *  element would consume and whether it fully fits, without drawing.
    *

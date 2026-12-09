@@ -25,8 +25,8 @@ import {
   prependContent, wrapMarkedContent, wrapArtifact,
 } from './pagecontent.js';
 import {
-  resolveDecor, decorRects, vmetricsFor, isTextRunList,
-  type DecorationOptions, type ResolvedDecor, type LineBox, type TextRun,
+  resolveDecor, decorRects, vmetricsFor, isTextRunList, runOffsetX,
+  type DecorationOptions, type ResolvedDecor, type LineBox, type TextRun, type OffsetTextRun,
 } from './textdecor.js';
 import { placeRunLinks, isDeferredLink, type RunLinkBox, type RunLink, type LinkedRun } from './runlink.js';
 import { coverageOf, drawsNothing, type Undrawable } from './textcoverage.js';
@@ -425,6 +425,7 @@ export type BlockAtomic = {
   align: 'baseline' | 'top' | 'bottom';
 } & (
   | { built: BuiltImage }
+  | { mark: (page: Page, x: number, top: number, lineLeft: number, lineBottom: number) => void }
   | {
     baseline: number;
     paint(doc: Document, page: Page, rect: [number, number, number, number], parent?: StructElement): void;
@@ -644,6 +645,7 @@ interface ResolvedRun {
   link: RunLink | undefined;
   /** Baseline shift in points (`TextRun.rise`), 0 when unset. */
   rise: number;
+  offsetX?: number;
   /** Whether `decor` is the run's OWN (it follows `rise`) rather than the
    *  block's (it stays on the line's baseline). */
   ownDecor: boolean;
@@ -703,6 +705,7 @@ function resolveRuns(
     out.push({
       layout: { text: r.text, driver, fontSize },
       font, color, decor, link: r.link, rise, ownDecor: own, shaping,
+      offsetX: (r as OffsetTextRun)[runOffsetX],
     });
   }
   return out;
@@ -733,7 +736,7 @@ function weaveAtomics(
   // The interleaving ORDER is layout.ts's, shared with tableauthor.ts's cell
   // measurement so the two cannot drift. What is local here is the SHAPE of
   // the woven element and the woven-index map the painter reads.
-  const woven = weaveByBeforeRun(resolved, atomics, (a, i) => {
+  const woven = weaveByBeforeRun(resolved, atomics?.filter((a) => !('mark' in a)), (a, i) => {
     atomicOf.set(i, a);
     return {
       layout: { atomic: { width: a.width, height: a.height, align: a.align,
@@ -750,6 +753,54 @@ function weaveAtomics(
     } as ResolvedRun;
   });
   return { woven, atomicOf };
+}
+
+type InlineMark = Extract<BlockAtomic, { mark: unknown }>;
+
+/** Place zero-size source marks between laid runs. They never enter layoutRuns,
+ * so their source boundary adds neither a break opportunity nor a line band. */
+function placeInlineMarks(
+  page: Page, marks: InlineMark[], content: TextRun[], atomicOf: Map<number, BlockAtomic>,
+  lines: LaidLine[], boxes: SegmentBox[], remainder: RunSlice[], x: number, top: number,
+  rest: { runs: TextRun[]; atomics: BlockAtomic[] },
+): void {
+  if (marks.length === 0) return;
+  const sourceAt = new Uint32Array(content.length + atomicOf.size + 1);
+  for (let i = 0; i + 1 < sourceAt.length; i++) sourceAt[i + 1] = sourceAt[i] + (atomicOf.has(i) ? 0 : 1);
+  const firstRest = remainder.length > 0 ? sourceAt[remainder[0].run] : content.length;
+  type Edge = { x: number; top: number; bottom: number };
+  const left: Array<Edge | undefined> = [];
+  const right: Array<Edge | undefined> = [];
+  let boxIndex = 0;
+  let bandTop = top;
+  for (const line of lines) {
+    const bottom = bandTop - line.height;
+    for (const segment of line.segments) {
+      const box = boxes[boxIndex++];
+      if (atomicOf.has(segment.run)) continue;
+      const index = sourceAt[segment.run];
+      right[index] ??= { x: box.x, top: bandTop, bottom };
+      left[index] = { x: box.x + box.width, top: bandTop, bottom };
+    }
+    bandTop = bottom;
+  }
+  for (let i = 1; i < content.length; i++) left[i] ??= left[i - 1];
+  for (let i = content.length - 2; i >= 0; i--) right[i] ??= right[i + 1];
+  for (const marker of marks) {
+    const index = marker.beforeRun;
+    if (remainder.length > 0 && (index > firstRest
+      || (lines.length === 0 && index === firstRest))) {
+      rest.atomics.push({ ...marker, beforeRun: index - firstRest });
+      continue;
+    }
+    const preceding = left[index - 1];
+    const following = right[index];
+    const edge = content[index - 1]?.text.endsWith('\n') && preceding !== undefined
+      ? following ?? { x, top: preceding.bottom, bottom: preceding.bottom }
+      : preceding ?? following ?? { x, top, bottom: top };
+    marker.mark(page, edge.x, edge.top, x, edge.bottom);
+  }
+  rest.atomics.sort((a, b) => a.beforeRun - b.beforeRun);
 }
 
 /** Is every run either an atomic or fully unencodable? An atomic draws without
@@ -948,7 +999,7 @@ function segmentBoxes(
       // no trailing space to trim.
       const trailing = tail === '' || isAtomicRun(r.layout) ? 0
         : r.layout.driver.measure(tail, r.layout.fontSize) + tw * tail.length;
-      out.push({ run: seg.run, x: dx, baseline, width, trailing,
+      out.push({ run: seg.run, x: dx + (r.offsetX ?? 0), baseline, width, trailing,
         rise: isAtomicRun(r.layout) ? 0 : r.rise, ...(seg.tab !== undefined ? { tab: true as const } : {}) });
       dx += width;
     });
@@ -1143,6 +1194,9 @@ function buildRunBlockBody(
   // Walks `boxes`/`linkMcids` in step with the segments: all three are built by
   // the same nested iteration, so index i of one names index i of the others.
   let segIdx = 0;
+  // An absolute text matrix per segment preserves the unshifted layout pen
+  // after translating one inline run. Ordinary blocks retain their Td/Tj path.
+  const positioned = runs.some((run) => run.offsetX);
   for (let i = 0; i < lines.length; i++) {
     const line = lines[i];
     const tw = justifySpacing(o.align, lineBoxWidth(w, line), line);
@@ -1153,8 +1207,10 @@ function buildRunBlockBody(
     if (lineStartTw !== prevTw) { s += `${num(lineStartTw)} Tw\n`; prevTw = lineStartTw; }
     let segOnLine = 0;
     const offset = lineX(o.align, w, line);
-    if (i === 0) s += `${num(x + offset)} ${num(baselines[0])} Td\n`;
-    else s += `${num(offset - prevOffset)} ${num(baselines[i] - baselines[i - 1])} Td\n`;
+    if (!positioned) {
+      if (i === 0) s += `${num(x + offset)} ${num(baselines[0])} Td\n`;
+      else s += `${num(offset - prevOffset)} ${num(baselines[i] - baselines[i - 1])} Td\n`;
+    }
     prevOffset = offset;
     for (const seg of line.segments) {
       const r = runs[seg.run];
@@ -1163,6 +1219,7 @@ function buildRunBlockBody(
       // and is what puts the link's words INSIDE its /Link element rather than
       // leaving the element text-less. `undefined` for every segment of an
       // untagged block, so those bytes are exactly what they always were.
+      const box = boxes[segIdx];
       const mcid = linkMcids[segIdx++];
       const here = segOnLine++;
       if (seg.tab !== undefined) {
@@ -1195,6 +1252,7 @@ function buildRunBlockBody(
         s += `[ ${num(-(seg.width * 1000) / size)} ] TJ\n`;
         continue;
       }
+      if (positioned) s += `1 0 0 1 ${num(box.x)} ${num(box.baseline)} Tm\n`;
       if (mcid !== undefined) s += `/Span <</MCID ${mcid}>> BDC\n`;
       if (!(layout.driver instanceof ClusterFontDriver) && (key !== curFont || layout.fontSize !== curSize)) {
         s += `/${key} ${num(layout.fontSize)} Tf\n`;
@@ -1311,16 +1369,20 @@ export function flowTextBlock(
 
   if (isTextRunList(content)) {
     const { woven: resolved, atomicOf } = weaveAtomics(resolveRuns(content, o, options), options.atomics);
-    if (nothingDrawable(resolved)) return { remainder: null, usedHeight: 0 };
+    const marks = options.atomics?.filter((a): a is InlineMark => 'mark' in a) ?? [];
+    if (nothingDrawable(resolved)) {
+      for (const a of marks) a.mark(page, x, y + h, x, y + h);
+      return { remainder: null, usedHeight: 0 };
+    }
     // Justification falls back to left when any run is embedded; `ro` is a local
     // copy so the block's own options are not mutated.
     const ro: NormalizedBlockOptions =
       o.align === 'justify' && !justifiable(resolved) ? { ...o, align: 'left' } : o;
     const { lines, remainder } = layoutRuns(
       resolved.map((r) => r.layout), w, h, ro.leading, ro.fontSize, options.firstLineIndent ?? 0, ro.hyphen, ro.tabs, options.breakAnywhere);
+    const blockTop = blockTopOf(y, h, lines, ro);
+    const boxes = segmentBoxes(lines, x, w, lineBaselines(lines, blockTop), ro, resolved);
     if (lines.length > 0) {
-      const boxes = segmentBoxes(
-        lines, x, w, lineBaselines(lines, blockTopOf(y, h, lines, ro)), ro, resolved);
       const fontKeys = resolved.map((r) => registerFont(doc, page, r.font));
       const gsKey = ro.opacity < 1 ? registerExtGState(doc, page, ro.opacity) : undefined;
       // An artifacted block declares itself decorative, so its glyphs get no
@@ -1372,11 +1434,12 @@ export function flowTextBlock(
             : bandTop - at.line.height;
         const rect: [number, number, number, number] = [b.x, y, drawn.width, drawn.height];
         if ('paint' in a) a.paint(doc, page, rect, tag?.Append('Span'));
-        else if (drawn.width > 0 && drawn.height > 0)
+        else if ('built' in a && drawn.width > 0 && drawn.height > 0)
           drawBuiltImage(doc, page, a.built, rect, { artifact: options.artifact });
       });
     }
     const rest = sliceContent(remainder, content, atomicOf, resolved);
+    placeInlineMarks(page, marks, content, atomicOf, lines, boxes, remainder, x, blockTop, rest);
     return {
       remainder: remainder.length === 0 ? null : rest.runs,
       remainderAtomics: rest.atomics.length === 0 ? undefined : rest.atomics,

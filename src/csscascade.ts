@@ -8,8 +8,8 @@
  *  parser as a `ResourceLimitError` (ibzo.11).
  *
  *  Invariant: it is PROPERTY-AGNOSTIC in the sense that matters — it consults
- *  PROPERTIES and SHORTHANDS for one question only, "is this name something we
- *  know", and never touches `compute` or `inherited`. The separate font-face
+ *  PROPERTIES and SHORTHANDS for recognition and any specified-value
+ *  validation, and never touches `compute` or `inherited`. The separate font-face
  *  parser reads at-rule descriptors without applying them to elements.
  *  That is what lets every rule below be tested from hand-written
  *  declarations, and it is why the property table can change without this
@@ -39,6 +39,7 @@ import { PROPERTIES } from './cssprop.js';
 import type { UnsupportedDeclaration } from './cssprop.js';
 import { SHORTHANDS, expandShorthand } from './cssshorthand.js';
 import { hasVar, isCustomProperty, longhandsOf } from './cssvar.js';
+import { cssWideOf } from './cssvalue.js';
 import type { DeclValue } from './cssvar.js';
 import { UA_CSS } from './cssua.js';
 import type { LoadLimits } from './loadlimits.js';
@@ -163,7 +164,15 @@ function toLonghands(
     return ex;
   }
 
-  if (PROPERTIES.has(name)) return [[name, d.value]];
+  const property = PROPERTIES.get(name);
+  if (property !== undefined) {
+    if (property.validate !== undefined && cssWideOf(d.value) === undefined
+      && !hasVar(d.value) && !property.validate(d.value)) {
+      unsupported.push({ el, property: name, value: valueText(d.value), reason: 'unparsable-value' });
+      return [];
+    }
+    return [[name, d.value]];
+  }
 
   unsupported.push({
     el, property: name, value: valueText(d.value), reason: 'unknown-property',

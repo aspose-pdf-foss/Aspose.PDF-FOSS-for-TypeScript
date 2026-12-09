@@ -115,8 +115,8 @@ describe('skipped', () => {
 });
 describe('unsupported', () => {
   it('passes an unknown property through from the cascade', () => {
-    const { unsupported } = map('<p style="grid-template-areas:none">a</p>');
-    expect(unsupported.some((u) => u.property === 'grid-template-areas'
+    const { unsupported } = map('<p style="color-scheme:dark">a</p>');
+    expect(unsupported.some((u) => u.property === 'color-scheme'
       && u.reason === 'unknown-property')).toBe(true);
   });
   it('is empty for a document using only supported properties', () => {

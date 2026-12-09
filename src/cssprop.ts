@@ -25,7 +25,10 @@ import {
   computeRadius, computeBgImage, computeBgSize, computeBgRepeat, computeBgPosition,
   type RadiusValue, type BgImageValue, type BgSizeValue, type BgRepeatValue,
 } from './cssbackground.js';
-import { AUTO_TRACK, gridAutoFlow, gridLine, gridTracks, type GridAutoFlow, type GridLine, type GridTrack } from './cssgridvalue.js';
+import {
+  AUTO_TRACK, EMPTY_AREAS, EMPTY_AXIS, gridAreas, gridAutoFlow, gridLine, gridTemplate, gridTracks,
+  type GridAutoFlow, type GridAxisTemplate, type GridLine, type GridTemplateAreas, type GridTrack,
+} from './cssgridvalue.js';
 import { CENTER_ORIGIN, computeTransform, computeTransformOrigin, type CssTransform } from './csstransform.js';
 
 export type LineHeight = 'normal' | { number: number } | { px: number };
@@ -55,7 +58,7 @@ export interface ComputedStyle {
   whiteSpace: 'normal' | 'pre' | 'nowrap' | 'pre-wrap' | 'pre-line';
   verticalAlign: 'baseline' | 'sub' | 'super' | 'top' | 'middle' | 'bottom'
     | 'text-top' | 'text-bottom';
-  display: 'inline' | 'block' | 'inline-block' | 'list-item' | 'none' | 'flex' | 'inline-flex' | 'grid'
+  display: 'inline' | 'block' | 'inline-block' | 'list-item' | 'none' | 'flex' | 'inline-flex' | 'grid' | 'inline-grid'
     | 'table' | 'table-row-group' | 'table-header-group' | 'table-footer-group'
     | 'table-row' | 'table-cell' | 'table-caption';
   float: 'none' | 'left' | 'right';
@@ -76,10 +79,11 @@ export interface ComputedStyle {
   alignItems: FlexAlignment | BaselineAlignment;
   alignSelf: FlexAlignment | BaselineAlignment | 'auto' | 'self-start' | 'self-end';
   alignContent: FlexDistribution;
-  rowGap: LengthPct;
-  columnGap: LengthPct;
-  gridTemplateRows: GridTrack[];
-  gridTemplateColumns: GridTrack[];
+  rowGap: LengthPct | 'normal';
+  columnGap: LengthPct | 'normal';
+  gridTemplateRows: GridAxisTemplate;
+  gridTemplateColumns: GridAxisTemplate;
+  gridTemplateAreas: GridTemplateAreas;
   gridAutoRows: GridTrack[];
   gridAutoColumns: GridTrack[];
   gridAutoFlow: GridAutoFlow;
@@ -91,7 +95,8 @@ export interface ComputedStyle {
   justifySelf: ComputedStyle['justifyItems'] | 'auto' | 'self-start' | 'self-end';
   transform: CssTransform[];
   transformOrigin: [LengthPct, LengthPct];
-  position: 'static' | 'relative' | 'absolute';
+  position: 'static' | 'relative' | 'absolute' | 'fixed' | 'sticky';
+  zIndex: number | 'auto';
   top: Auto<LengthPct>;
   right: Auto<LengthPct>;
   bottom: Auto<LengthPct>;
@@ -155,6 +160,7 @@ export interface PropDef {
   inherited: boolean;
   initial: unknown;
   compute(v: CssValue[], ctx: PropContext): unknown;
+  validate?(v: CssValue[]): boolean;
 }
 
 export interface UnsupportedDeclaration {
@@ -183,6 +189,11 @@ const ZERO_LENGTH: LengthPct = { px: 0, pct: 0 };
 
 const BLACK: Color = { rgb: [0, 0, 0], a: 1 };
 const TRANSPARENT: Color = { rgb: [0, 0, 0], a: 0 };
+
+// Relative sizes are resolved a second time against the real element.
+export const PROPERTY_CHECK_CONTEXT: PropContext = {
+  fontSize: 16, parentFontSize: 16, rootFontSize: 16, parentWeight: 400, color: BLACK,
+};
 
 /** The seven absolute font-size keywords, medium anchored at 16px. */
 export const FONT_SIZE_KEYWORDS: Readonly<Record<string, number>> = {
@@ -274,7 +285,7 @@ const computeFlexBasis: PropDef['compute'] = (v, c) => {
 
 const gapLength = nonnegativeLength();
 const computeGap: PropDef['compute'] = (v, c) =>
-  keywordOf(v) === 'normal' ? ZERO_LENGTH : gapLength(v, c);
+  keywordOf(v) === 'normal' ? 'normal' : gapLength(v, c);
 
 const FLEX_ALIGNMENTS = ['normal', 'stretch', 'start', 'end', 'flex-start', 'flex-end', 'center'] as const;
 const FLEX_DISTRIBUTIONS = [...FLEX_ALIGNMENTS, 'space-between', 'space-around', 'space-evenly'] as const;
@@ -402,6 +413,10 @@ function def(
   return { key, inherited, initial, compute };
 }
 
+function gridDef(key: keyof ComputedStyle, initial: unknown, compute: PropDef['compute']): PropDef {
+  return { ...def(key, false, initial, compute), validate: (v) => compute(v, PROPERTY_CHECK_CONTEXT) !== undefined };
+}
+
 export const PROPERTIES: ReadonlyMap<string, PropDef> = new Map<string, PropDef>([
   ['font-family', def('fontFamily', true, ['serif'], computeFontFamily)],
   ['font-size', def('fontSize', true, 16, computeFontSize)],
@@ -422,7 +437,7 @@ export const PROPERTIES: ReadonlyMap<string, PropDef> = new Map<string, PropDef>
   ['vertical-align', def('verticalAlign', false, 'baseline',
     kw('baseline', 'sub', 'super', 'top', 'middle', 'bottom', 'text-top', 'text-bottom'))],
   ['display', def('display', false, 'inline',
-    kw('inline', 'block', 'inline-block', 'list-item', 'none', 'table', 'flex', 'inline-flex', 'grid',
+    kw('inline', 'block', 'inline-block', 'list-item', 'none', 'table', 'flex', 'inline-flex', 'grid', 'inline-grid',
       'table-row-group', 'table-header-group', 'table-footer-group',
       'table-row', 'table-cell', 'table-caption'))],
   ['float', def('float', false, 'none', kw('none', 'left', 'right'))],
@@ -446,22 +461,29 @@ export const PROPERTIES: ReadonlyMap<string, PropDef> = new Map<string, PropDef>
   ['align-items', def('alignItems', false, 'normal', flexAlignment())],
   ['align-self', def('alignSelf', false, 'auto', flexAlignment('auto', 'self-start', 'self-end'))],
   ['align-content', def('alignContent', false, 'normal', kw(...FLEX_DISTRIBUTIONS))],
-  ['row-gap', def('rowGap', false, ZERO_LENGTH, computeGap)],
-  ['column-gap', def('columnGap', false, ZERO_LENGTH, computeGap)],
-  ['grid-template-rows', def('gridTemplateRows', false, [], (v, c) => gridTracks(v, lc(c), true))],
-  ['grid-template-columns', def('gridTemplateColumns', false, [], (v, c) => gridTracks(v, lc(c), true))],
-  ['grid-auto-rows', def('gridAutoRows', false, [AUTO_TRACK], (v, c) => gridTracks(v, lc(c), false))],
-  ['grid-auto-columns', def('gridAutoColumns', false, [AUTO_TRACK], (v, c) => gridTracks(v, lc(c), false))],
-  ['grid-auto-flow', def('gridAutoFlow', false, { column: false, dense: false } satisfies GridAutoFlow, gridAutoFlow)],
-  ['grid-row-start', def('gridRowStart', false, 'auto', gridLine)],
-  ['grid-row-end', def('gridRowEnd', false, 'auto', gridLine)],
-  ['grid-column-start', def('gridColumnStart', false, 'auto', gridLine)],
-  ['grid-column-end', def('gridColumnEnd', false, 'auto', gridLine)],
+  ['row-gap', def('rowGap', false, 'normal', computeGap)],
+  ['column-gap', def('columnGap', false, 'normal', computeGap)],
+  ['grid-template-rows', gridDef('gridTemplateRows', EMPTY_AXIS, (v, c) => gridTemplate(v, lc(c)))],
+  ['grid-template-columns', gridDef('gridTemplateColumns', EMPTY_AXIS, (v, c) => gridTemplate(v, lc(c)))],
+  ['grid-template-areas', gridDef('gridTemplateAreas', EMPTY_AREAS, gridAreas)],
+  ['grid-auto-rows', gridDef('gridAutoRows', [AUTO_TRACK], (v, c) => gridTracks(v, lc(c)))],
+  ['grid-auto-columns', gridDef('gridAutoColumns', [AUTO_TRACK], (v, c) => gridTracks(v, lc(c)))],
+  ['grid-auto-flow', gridDef('gridAutoFlow', { column: false, dense: false } satisfies GridAutoFlow, gridAutoFlow)],
+  ['grid-row-start', gridDef('gridRowStart', 'auto', gridLine)],
+  ['grid-row-end', gridDef('gridRowEnd', 'auto', gridLine)],
+  ['grid-column-start', gridDef('gridColumnStart', 'auto', gridLine)],
+  ['grid-column-end', gridDef('gridColumnEnd', 'auto', gridLine)],
   ['justify-items', def('justifyItems', false, 'normal', kw(...FLEX_ALIGNMENTS, 'left', 'right'))],
   ['justify-self', def('justifySelf', false, 'auto', kw('auto', ...FLEX_ALIGNMENTS, 'left', 'right', 'self-start', 'self-end'))],
   ['transform', def('transform', false, [], (v, c) => computeTransform(v, lc(c)))],
   ['transform-origin', def('transformOrigin', false, CENTER_ORIGIN, (v, c) => computeTransformOrigin(v, lc(c)))],
-  ['position', def('position', false, 'static', kw('static', 'relative', 'absolute'))],
+  ['position', def('position', false, 'static', kw('static', 'relative', 'absolute', 'fixed', 'sticky'))],
+  ['z-index', def('zIndex', false, 'auto', (v) => {
+    if (keywordOf(v) === 'auto') return 'auto';
+    const [token, extra] = trimWs(v);
+    return extra === undefined && token?.kind === 'number' && token.int && Number.isFinite(token.value)
+      ? token.value : undefined;
+  })],
   ['top', def('top', false, 'auto', lenAuto())],
   ['right', def('right', false, 'auto', lenAuto())],
   ['bottom', def('bottom', false, 'auto', lenAuto())],

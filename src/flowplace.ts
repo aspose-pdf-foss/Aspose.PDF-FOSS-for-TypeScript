@@ -11,7 +11,7 @@ import { runOperation, type OperationContext, type OperationSteps } from './oper
 import type { Document } from './document.js';
 import type { Page } from './page.js';
 import type { StructElement } from './struct.js';
-import type { BaselineOffsets, FlowElement } from './flowelement.js';
+import { pageOverlay, type BaselineOffsets, type FlowElement, type FlowPageArea } from './flowelement.js';
 import { UnsupportedFeatureError } from './errors.js';
 import {
   clearTo, insetsAt, nextBoundary, pruneFloats, resolveFloatTop, type ActiveFloat,
@@ -31,6 +31,12 @@ export interface PlaceElementsOptions {
   fragmentOverflow?: boolean;
   /** Whether an element at this slice's top may use the rect's shrink fallback. @internal */
   canShrink?: (element: FlowElement, width: number) => boolean;
+  /** Print geometry inherited by a rect nested in another placement. @internal */
+  pageArea?: FlowPageArea;
+  /** Left edge of the enclosing column or caller-owned rect. @internal */
+  fragmentX?: number;
+  /** Route a positioned continuation through the enclosing placement. @internal */
+  deferOverlay?: (element: FlowElement) => void;
 }
 
 /** Result of {@link placeElements}. */
@@ -72,6 +78,12 @@ export function* placeElementsSteps(doc: Document, page: Page, elements: FlowEle
     throw new UnsupportedFeatureError(
       'footnotes and endnotes are supported only by Flow.Render, not by a single-rect placement');
   const rectTop = y + h;
+  const pageArea = options.pageArea ?? { x, top: rectTop, width: w, height: h, index: 0 };
+  const fragmentX = options.fragmentX ?? x;
+  const overlays = elements.filter(el => el[pageOverlay] !== undefined);
+  if (overlays.length > 0) elements = elements.filter(el => el[pageOverlay] === undefined);
+  const continuation: FlowElement[] = [];
+  const deferOverlay = options.deferOverlay ?? ((el: FlowElement) => { continuation.push(el); });
   let top = rectTop;
   let started = false;
   let retryingFloatBlock = false;
@@ -79,8 +91,18 @@ export function* placeElementsSteps(doc: Document, page: Page, elements: FlowEle
   // Floats in force. The same bookkeeping Render does, over ONE rect: no next
   // column to carry to, so a float that does not fit is simply not floated.
   let floats: ActiveFloat[] = [];
-  const stop = (remainder: FlowElement[]): PlaceElementsResult =>
-    ({ usedHeight: rectTop - top, remainder });
+  const stop = (remainder: FlowElement[]): PlaceElementsResult => {
+    for (const overlay of overlays) {
+      const { remainder: tail } = overlay.place({
+        doc, page, x, top: rectTop, width: w, availHeight: h, fragmentHeight: h, fragmentX, pageArea,
+        structParent: options.structParent, deferOverlay,
+      });
+      if (tail !== null) deferOverlay(tail);
+    }
+    if (remainder.length > 0 || continuation.length > 0)
+      continuation.push(...overlays.filter(el => el[pageOverlay] === 'repeat'));
+    return { usedHeight: rectTop - top, remainder: [...remainder, ...continuation] };
+  };
 
   let completedlayout = 0;
   for (let i = 0; i < elements.length; i++) {
@@ -153,6 +175,7 @@ export function* placeElementsSteps(doc: Document, page: Page, elements: FlowEle
 
     const res = el.place({
       doc, page, x: elemX, top: elTop, width: elemWidth, availHeight,
+      pageArea, fragmentX, deferOverlay,
       fragmentHeight: options.fragmentHeight ?? h,
       fragmentOverflow: options.fragmentOverflow && !started && !besideFloat,
       paragraphSpacing: ps, structParent: options.structParent, besideFloat, floatInsets,

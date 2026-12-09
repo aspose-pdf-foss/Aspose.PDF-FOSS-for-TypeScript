@@ -1,0 +1,83 @@
+import { describe, expect, it } from 'vitest';
+import { parseContentStream } from '../src/content.js';
+import { Document } from '../src/document.js';
+import type { Page } from '../src/page.js';
+import { PageFormat } from '../src/pageformat.js';
+
+const colors = new Map([
+  ['1,0,0', 'red'], ['0,1,0', 'lime'], ['0,0,1', 'blue'],
+  ['1,0,1', 'magenta'], ['0,1,1', 'cyan'],
+]);
+const head = '<!doctype html><style>html,body{margin:0}</style>';
+const format = PageFormat.custom(150, 90);
+
+function paintedColors(page: Page) {
+  return parseContentStream(page.Contents).flatMap(({ operator, operands }) => {
+    const color = colors.get(operands.join(','));
+    return operator === 'rg' && color !== undefined ? [color] : [];
+  });
+}
+
+// Chrome 152 print at 200 x 120 CSS px with zero margins and backgrounds.
+const cases = [
+  {
+    name: 'sorts overlapping positioned siblings by z-index',
+    html: '<div style="position:relative;z-index:9;width:90px;height:60px;background:red"></div>'
+      + '<div style="position:relative;z-index:2;left:20px;margin-top:-35px;width:90px;height:60px;background:lime"></div>',
+    colors: ['lime', 'red'],
+  },
+  {
+    name: 'paints negative layers above the context background and below its flow',
+    html: '<div style="position:relative;z-index:0;width:150px;height:80px;background:red">'
+      + '<div style="position:absolute;z-index:4;left:30px;top:15px;width:100px;height:30px;background:magenta"></div>'
+      + '<div style="width:110px;height:42px;background:blue"></div>'
+      + '<div style="position:absolute;z-index:-3;left:10px;top:10px;width:110px;height:50px;background:lime"></div>'
+      + '<div style="position:absolute;z-index:4;left:40px;top:25px;width:80px;height:30px;background:cyan"></div></div>',
+    colors: ['red', 'lime', 'blue', 'magenta', 'cyan'],
+  },
+  {
+    name: 'keeps a high descendant layer inside its transformed stacking context',
+    html: '<div style="position:relative;z-index:2;width:90px;height:60px;background:blue"></div>'
+      + '<div style="position:relative;z-index:1;transform:translateX(10px);margin-top:-55px;'
+      + 'width:140px;height:60px;background:red">'
+      + '<div style="position:absolute;z-index:99;left:10px;top:10px;width:110px;height:40px;background:lime"></div></div>',
+    colors: ['red', 'lime', 'blue'],
+  },
+  {
+    name: 'sorts overlapping grid items with z-index and static position',
+    html: '<div style="display:grid;grid-template-columns:130px;grid-template-rows:55px">'
+      + '<div style="grid-area:1/1;z-index:8;background:red;margin-right:20px"></div>'
+      + '<div style="grid-area:1/1;z-index:1;background:lime;margin-left:20px"></div></div>',
+    colors: ['lime', 'red'],
+  },
+  {
+    name: 'keeps source order when a later absolute box ties a relative box',
+    html: '<div style="position:relative;width:90px;height:60px;background:red"></div>'
+      + '<div style="position:absolute;left:20px;top:15px;width:90px;height:60px;background:lime"></div>',
+    colors: ['red', 'lime'],
+  },
+];
+
+describe('CSS layer order measured in Chrome print PDFs', () => {
+  for (const { name, html, colors: expected } of cases) {
+    it(name, () => {
+      const doc = Document.New();
+      const result = doc.AddHtml(head + html, {
+        format, marginLeft: 0, marginTop: 0, marginRight: 0, marginBottom: 0,
+      });
+      expect(doc.Pages).toHaveLength(1);
+      expect(paintedColors(doc.Pages[0])).toEqual(expected);
+      expect(result.unsupported).toEqual([]);
+      expect(result.skipped).toEqual([]);
+    });
+  }
+
+  it('keeps content already on a caller-owned page below the HTML layers', () => {
+    const doc = Document.New();
+    const { page } = doc.AddPage(format);
+    page.AddHtml(head + '<div style="width:200px;height:100px;background:cyan"></div>', [0, 0, 150, 90]);
+    const result = page.AddHtml(head + cases[0].html, [0, 0, 150, 90]);
+    expect(result.remainder).toEqual([]);
+    expect(paintedColors(page)).toEqual(['cyan', 'lime', 'red']);
+  });
+});

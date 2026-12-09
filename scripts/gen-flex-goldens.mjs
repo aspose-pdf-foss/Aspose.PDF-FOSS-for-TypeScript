@@ -1,4 +1,4 @@
-// Usage: node scripts/gen-flex-goldens.mjs <path-to-chrome> [flex|grid|transform]
+// Usage: node scripts/gen-flex-goldens.mjs <path-to-chrome> [flex|grid|grid-placement|subgrid|transform]
 import { spawn } from 'node:child_process';
 import { mkdtemp, readFile, rm, writeFile } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
@@ -7,9 +7,11 @@ import { once } from 'node:events';
 
 const executable = process.argv[2];
 if (!executable) throw new Error('Pass the path to the Chrome executable');
-const display = process.argv[3] ?? 'flex';
-if (!['flex', 'grid', 'transform'].includes(display)) throw new Error('Pass flex, grid or transform');
-const file = new URL(`../test/fixtures/css-${display}/goldens.json`, import.meta.url);
+const suite = process.argv[3] ?? 'flex';
+if (!['flex', 'grid', 'grid-placement', 'subgrid', 'transform'].includes(suite))
+  throw new Error('Pass flex, grid, grid-placement, subgrid or transform');
+const display = suite === 'grid-placement' || suite === 'subgrid' ? 'grid' : suite;
+const file = new URL(`../test/fixtures/css-${suite}/goldens.json`, import.meta.url);
 const fixture = JSON.parse(await readFile(file, 'utf8'));
 const profile = await mkdtemp(join(tmpdir(), `${display}-goldens-`));
 const browser = spawn(executable, [

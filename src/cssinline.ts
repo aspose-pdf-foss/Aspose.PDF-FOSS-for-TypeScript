@@ -33,17 +33,24 @@ import { faceFor } from './mdstyle.js';
 import { preformat } from './preformat.js';
 import type { NotRendered } from './htmlreport.js';
 import { elementPolicy, selectedOptionText } from './htmlreport.js';
-import type { BlockBox } from './cssbox.js';
+import type { BlockBox, BoxNode } from './cssbox.js';
 
 export type FamilyResolver = (families: string[]) => ResolvedFamily;
 export type StyleFontResolver = (style: ComputedStyle) => AuthoringFont | undefined;
+
+export const inlineOffsets = Symbol('inlineOffsets');
+export type CssTextRun = TextRun & { [inlineOffsets]?: readonly ComputedStyle[] };
 
 export type AtomicInline = {
   el: HtmlElement;
   style: ComputedStyle;
   /** The index of the run this sits BEFORE; `runs.length` means at the end. */
   beforeRun: number;
-} & ({ kind: 'image' | 'svg' } | { kind: 'flex'; box: BlockBox });
+} & (
+  | { kind: 'image' | 'svg' }
+  | { kind: 'box'; box: BlockBox }
+  | { kind: 'static-position'; box: BoxNode; block: boolean }
+);
 
 export interface InlineContent { runs: TextRun[]; atomics: AtomicInline[] }
 
@@ -80,6 +87,7 @@ function processText(data: string, ws: ComputedStyle['whiteSpace']): string {
 interface State {
   style: ComputedStyle;
   link: string | undefined;
+  offsets?: readonly ComputedStyle[];
 }
 
 /** A run's paint and link identity. Font handles are compared separately. */
@@ -94,15 +102,16 @@ function runFor(
   text: string, s: State, resolveFamily: FamilyResolver,
   el: HtmlElement | null, unsupported: UnsupportedDeclaration[],
   resolveStyleFont?: StyleFontResolver,
-): TextRun {
+): CssTextRun {
   const st = s.style;
-  const run: TextRun = {
+  const run: CssTextRun = {
     text,
     font: resolveStyleFont?.(st)
       ?? faceFor(resolveFamily(st.fontFamily), st.fontWeight >= BOLD_AT, st.fontStyle !== 'normal'),
     fontSize: st.fontSize,
     color: rgbOf(st.color),
   };
+  if (s.offsets !== undefined) run[inlineOffsets] = s.offsets;
   // TextRun.color has no alpha. Flatten and RECORD, rather than dropping the
   // colour or inventing a field every existing caller would have to ignore.
   if (st.color.a < 1) {
@@ -159,10 +168,10 @@ export function inlineContentOf(
   report: NotRendered[],
   resolveStyleFont?: StyleFontResolver,
   parent?: HtmlElement,
-  positionChild?: (el: HtmlElement) => boolean,
-  flexChild?: (el: HtmlElement) => BlockBox | undefined,
+  positionChild?: (el: HtmlElement) => { box: BoxNode; block: boolean } | null | undefined,
+  inlineBox?: (el: HtmlElement) => BlockBox | undefined,
 ): InlineContent {
-  const runs: TextRun[] = [];
+  const runs: CssTextRun[] = [];
   const atomics: AtomicInline[] = [];
 
   /** An atomic is a MERGE BARRIER, and that is not cosmetic. An atomic records
@@ -176,7 +185,8 @@ export function inlineContentOf(
     if (text === '') return;
     const run = runFor(text, s, resolveFamily, el, unsupported, resolveStyleFont);
     const last = runs[runs.length - 1];
-    if (!barrier && last !== undefined && last.font === run.font && keyOf(last) === keyOf(run)) {
+    if (!barrier && last !== undefined && last.font === run.font
+      && last[inlineOffsets] === run[inlineOffsets] && keyOf(last) === keyOf(run)) {
       last.text += text;
       return;
     }
@@ -190,8 +200,16 @@ export function inlineContentOf(
 
     const st = styles.get(n) ?? s.style;
     if (st.display === 'none') return;              // no box, no text, no margin
-    if (st.position === 'absolute' && positionChild?.(n)) return;
+    const positioned = positionChild?.(n);
+    if (positioned !== undefined) {
+      if (positioned?.box.hasStaticPosition) {
+        atomics.push({ kind: 'static-position', el: n, style: st, beforeRun: runs.length, ...positioned });
+        barrier = true;
+      }
+      return;
+    }
 
+    const offsets = st.position === 'relative' ? [...s.offsets ?? [], st] : s.offsets;
     if (n.ns === 'html' && n.name === 'input') {
       // A browser draws the VALUE in the box, and before zch2.7 we drew
       // nothing at all. Two refusals: `hidden` is hidden by definition, and
@@ -206,14 +224,14 @@ export function inlineContentOf(
         construct: 'input', detail: type,
       });
       if (secret) return;
-      push(n.attrs.get('value') ?? '', { style: st, link: s.link }, n);
+      push(n.attrs.get('value') ?? '', { style: st, link: s.link, offsets }, n);
       return;
     }
     if (n.ns === 'html' && n.name === 'select') {
       // Its children are never visited, which is how the unselected options
       // are suppressed without a policy entry saying so a second time.
       report.push({ el: n, kind: 'degraded', construct: 'select' });
-      push(selectedOptionText(n) ?? '', { style: st, link: s.link }, n);
+      push(selectedOptionText(n) ?? '', { style: st, link: s.link, offsets }, n);
       return;
     }
 
@@ -259,13 +277,13 @@ export function inlineContentOf(
       return;
     }
 
-    if (st.display === 'inline-flex') {
-      const box = flexChild?.(n);
+    if (st.display === 'inline-flex' || st.display === 'inline-grid') {
+      const box = inlineBox?.(n);
       if (box !== undefined) {
         if (!ATOMIC_ALIGNS.includes(st.verticalAlign)) {
           report.push({ el: n, kind: 'degraded', construct: 'vertical-align', detail: st.verticalAlign });
         }
-        atomics.push({ kind: 'flex', el: n, style: st, beforeRun: runs.length, box });
+        atomics.push({ kind: 'box', el: n, style: st, beforeRun: runs.length, box });
         barrier = true;
         return;
       }
@@ -290,7 +308,7 @@ export function inlineContentOf(
     if (hasInlineBox(st))
       report.push({ el: n, kind: 'degraded', construct: 'inline-box', detail: 'padding' });
 
-    const next: State = { style: st, link: inlineLink(n, report, s.link) };
+    const next: State = { style: st, link: inlineLink(n, report, s.link), offsets };
     for (const c of n.children) visit(c, next);
   };
 
@@ -311,8 +329,9 @@ export function inlineContentOf(
   // `/^ +/` does not match, so indentation survives a trim that prose needs.
   const first = runs[0];
   const last = runs[runs.length - 1];
-  if (first !== undefined && atomics[0]?.beforeRun !== 0) first.text = first.text.replace(/^ +/, '');
-  if (last !== undefined && atomics.at(-1)?.beforeRun !== runs.length) last.text = last.text.replace(/ +$/, '');
+  const boxes = atomics.filter(a => a.kind !== 'static-position');
+  if (first !== undefined && boxes[0]?.beforeRun !== 0) first.text = first.text.replace(/^ +/, '');
+  if (last !== undefined && boxes.at(-1)?.beforeRun !== runs.length) last.text = last.text.replace(/ +$/, '');
   const kept: TextRun[] = [];
   let atomic = 0;
   for (let i = 0; i <= runs.length; i++) {

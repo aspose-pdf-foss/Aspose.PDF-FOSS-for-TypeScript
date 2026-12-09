@@ -28,7 +28,7 @@ import {
   type ActiveFloat,
 } from './floatstack.js';
 import {
-  insetScale, nonNegative, normalizeClear, normalizeSpacing, type Compromise,
+  insetScale, nonNegative, normalizeClear, normalizeSpacing, pageOverlay, type Compromise,
   type FlowClear, type FlowElement, type FloatContent, type MeasureContext, type MeasureResult,
   type PlaceContext, type PlaceResult, type HeadingSlot,
 } from './flowelement.js';
@@ -1883,7 +1883,26 @@ export class Flow {
     const noteIdEntries: Array<[string, PdfRef]> = [];
 
     if (this.headingLevels !== undefined) numberHeadings(this.items, this.headingLevels);
-    const queue: FlowItem[] = [...this.items];
+    const queue: FlowItem[] = [];
+    const repeatedOverlays: FlowElement[] = [];
+    const overlays = new Map<number, FlowElement[]>();
+    const deferOverlay = (index: number, element: FlowElement): void => {
+      const pending = overlays.get(index);
+      if (pending === undefined) overlays.set(index, [element]);
+      else pending.push(element);
+    };
+    const printArea = {
+      x: g.contentLeft, top: g.contentTop,
+      width: g.columns * g.columnWidth + (g.columns - 1) * g.columnGap,
+      height: g.columnHeight,
+    };
+    for (const item of this.items) {
+      const element = item as FlowElement;
+      const overlay = element[pageOverlay];
+      if (overlay === 'repeat') repeatedOverlays.push(element);
+      else if (overlay === 'continue') deferOverlay(0, element);
+      else queue.push(item);
+    }
     let pageIdx = 0;
     let col = 0;
     let colTop = g.contentTop;
@@ -2214,6 +2233,8 @@ export class Flow {
       const page = ensurePage(pageIdx); // create a page only when content needs it
       const res = item2.place({
         doc: this.doc, page, x: elemX, top, width: elemWidth, availHeight: budget,
+        pageArea: { ...printArea, index: pageIdx }, fragmentX: columnX(g, col),
+        deferOverlay: element => deferOverlay(pageIdx + 1, element),
         fragmentHeight: g.columnHeight, fragmentOverflow,
         paragraphSpacing: g.paragraphSpacing, structParent, besideFloat, floatInsets,
       });
@@ -2333,6 +2354,33 @@ export class Flow {
     yield context.progress('layout', ++completedlayout, undefined, pages.at(-1)?.Number);
   }
     if (pages.length === 0) ensurePage(0); // always produce at least one page
+    // Positioned continuations can extend the document. Resolve them before
+    // running fixed boxes so every resulting page receives the repeated ink.
+    const overlayContext = (page: Page, index: number): PlaceContext => ({
+      doc: this.doc, page, x: printArea.x, top: printArea.top, width: printArea.width,
+      availHeight: printArea.height, structParent,
+      pageArea: { ...printArea, index }, fragmentX: printArea.x,
+      fragmentHeight: printArea.height, fragmentOverflow: true,
+    });
+    for (let index = 0; overlays.size > 0; index++) {
+      const pending = overlays.get(index);
+      if (pending === undefined) continue;
+      overlays.delete(index);
+      const page = ensurePage(index);
+      const ctx = { ...overlayContext(page, index), deferOverlay: (element: FlowElement) => deferOverlay(index + 1, element) };
+      for (const element of pending) {
+        const { remainder } = element.place(ctx);
+        if (remainder !== null) deferOverlay(index + 1, remainder);
+      }
+      yield context.progress('layout', ++completedlayout, undefined, page.Number);
+    }
+    if (repeatedOverlays.length > 0) {
+      for (const [index, page] of pages.entries()) {
+        const ctx = overlayContext(page, index);
+        for (const element of repeatedOverlays) element.place(ctx);
+        yield context.progress('layout', ++completedlayout, undefined, page.Number);
+      }
+    }
     // Every note and every citation is placed: write the links (v9j3.3.4).
     } finally {
       noteLinks.finish();

@@ -161,6 +161,10 @@ export interface TextRun extends DecorationOptions {
   rise?: number;
 }
 
+/** CSS relative placement translates the run's paint without changing its advance. @internal */
+export const runOffsetX = Symbol('runOffsetX');
+export type OffsetTextRun = TextRun & { [runOffsetX]?: number };
+
 /** Whether a `string | TextRun[]` argument is the run form. */
 export function isTextRunList(v: string | TextRun[]): v is TextRun[] {
   return Array.isArray(v);

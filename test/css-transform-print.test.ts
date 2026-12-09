@@ -138,7 +138,7 @@ describe('print coordinates of transformed HTML descendants', () => {
     visitContent(doc, page, { glyph: (g) => after.push(g) });
     expect(after[0].penEnd).toEqual(original);
     expect(after.find((g) => g.text === 'N')?.quad[0]).toBeCloseTo(40 + 18 * 0.75, 5);
-    expect(after.find((g, i) => i > glyphs.length && g.text === 'B')?.quad[0]).toBeCloseTo(115, 5);
+    expect(after.slice(glyphs.length).find(g => g.text === 'B')?.quad[0]).toBeCloseTo(115, 5);
   });
 
   it('moves a transformed block and its absolute children together to a new page', () => {

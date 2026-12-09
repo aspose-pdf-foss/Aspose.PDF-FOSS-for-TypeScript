@@ -53,7 +53,7 @@ function flattenRuns(
   if (content.kind === 'inline') {
     let start = 0;
     for (const atomic of content.atomics) {
-      if (atomic.kind !== 'flex') continue;
+      if (atomic.kind !== 'box') continue;
       out.push(...content.runs.slice(start, atomic.beforeRun));
       c.skipped.push({ el: atomic.el, kind: 'degraded', construct: 'table-cell-blocks' });
       const nested: TextRun[] = [];

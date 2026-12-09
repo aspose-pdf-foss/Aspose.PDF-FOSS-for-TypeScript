@@ -54,12 +54,15 @@ import type { BoxNode } from './cssbox.js';
 import { buildBoxes } from './cssbox.js';
 import type { ResolvedBox } from './cssresolve.js';
 import { marginPx, resolveBoxes, resolveInsets } from './cssresolve.js';
-import { collapseMargins } from './cssmargin.js';
+import { collapseMargins, outerMargins } from './cssmargin.js';
 import { flexAxes, layoutFlex, type FlexItem } from './cssflex.js';
-import { gridOffset, placeGrid, sizeGridTracks, type GridContribution } from './cssgrid.js';
-import type { AtomicInline, FamilyResolver, StyleFontResolver } from './cssinline.js';
+import {
+  gridOffset, inheritGridAxis as gridAxisSlice, placeGrid, sizeGridTracks,
+  type GridContribution, type GridInheritedAxis as InheritedPlacementAxis,
+} from './cssgrid.js';
+import { inlineOffsets, type CssTextRun, type AtomicInline, type FamilyResolver, type StyleFontResolver } from './cssinline.js';
 import type { CssFontFace } from './cssfontface.js';
-import type { TextRun } from './textdecor.js';
+import { runOffsetX, type OffsetTextRun, type TextRun } from './textdecor.js';
 import type { BlockAtomic } from './stamp.js';
 import { decodeDataUri } from './datauri.js';
 import { fixedPx, resolveLengthPct, type LengthPct } from './cssvalue.js';
@@ -74,15 +77,18 @@ import { serializeSvg } from './svgserialize.js';
 import { svgFigure } from './cssframe.js';
 import { floatElement } from './flowfloat.js';
 import { textExtents } from './textextents.js';
-import { MIN_CONTENT_WIDTH, type FlowClear, type FlowElement } from './flowelement.js';
+import { MIN_CONTENT_WIDTH, type FlowClear, type FlowElement, type FlowPageArea } from './flowelement.js';
+import type { Page } from './page.js';
 import {
   htmlList, htmlText, image,
   type FlowListItem, type FlowParagraphOptions,
 } from './flow.js';
 import {
-  firstPageOverlay, floatAvoidingBlock, frameBoxes, inlinePositionedBox, offsetBoxes, positionedBoxes,
+  firstPageOverlay, floatAvoidingBlock, frameBoxes, inlinePositionedBox, offsetBoxes, paintOrderedBoxes, positionedBoxes,
+  repeatedPageOverlay,
   type BoxFrame, type FloatBlockLayout, type FrameEdge, type PositionedBox,
 } from './cssframe.js';
+import { CssPaintOrder, paintCssLayer } from './csspaintorder.js';
 import { buildTable } from './csstable.js';
 import { table } from './flowtable.js';
 import { rethrowLimit } from './errors.js';
@@ -161,6 +167,7 @@ interface Ctx {
   imageData: WeakMap<HtmlElement, Uint8Array | undefined>;
   backgroundImages: WeakMap<HtmlElement, BuiltImage | undefined>;
   nextFieldName: ReturnType<typeof htmlFieldNames>;
+  staticPositions: WeakMap<BoxNode, { page: Page; x: number; top: number; pageArea?: FlowPageArea }>;
   makeFloat?: (
     elements: FlowElement[], width: number, spacing: number,
     onDegraded?: () => void,
@@ -242,8 +249,17 @@ function atomicsOf(
 ): BlockAtomic[] {
   const out: BlockAtomic[] = [];
   for (const a of content.atomics) {
-    if (a.kind === 'flex') {
-      out.push(inlineFlex(a, width, c));
+    if (a.kind === 'static-position') {
+      out.push({
+        beforeRun: a.beforeRun, width: 0, height: 0, align: 'top',
+        mark(page, x, top, lineLeft, lineBottom) {
+          c.staticPositions.set(a.box, a.block ? { page, x: lineLeft, top: lineBottom } : { page, x, top });
+        },
+      });
+      continue;
+    }
+    if (a.kind === 'box') {
+      out.push(inlineBox(a, width, c));
       continue;
     }
     const src = a.el.attrs.get('src') ?? '';
@@ -271,7 +287,7 @@ function atomicsOf(
 function loneAtomic(
   content: { runs: TextRun[]; atomics: AtomicInline[] },
 ): AtomicInline | null {
-  if (content.atomics.length !== 1) return null;
+  if (content.atomics.length !== 1 || content.atomics[0].kind === 'static-position') return null;
   return content.runs.every((r) => r.text.trim() === '') ? content.atomics[0] : null;
 }
 
@@ -438,7 +454,7 @@ function frameOf(r: ResolvedBox, c: Ctx): BoxFrame {
     borderBottom: edgeOf(s.borderBottomWidth, s.borderBottomStyle, s.borderBottomColor),
     borderLeft: edgeOf(s.borderLeftWidth, s.borderLeftStyle, s.borderLeftColor),
     minHeight: pt(r.minHeight),
-    sliceBottomOnContinuation: s.display === 'flex' && flexAxes(s).row,
+    sliceBottomOnContinuation: s.display === 'grid' || (s.display === 'flex' && flexAxes(s).row),
   };
 }
 
@@ -460,9 +476,20 @@ function leadingOf(s: ComputedStyle): number | undefined {
 
 /** Every run's fontSize crosses the px -> pt boundary here. cssinline.ts
  *  emits px because it reads ComputedStyle.fontSize directly. */
-function scaleRuns(runs: TextRun[]): TextRun[] {
-  return runs.map((r) => (
-    r.fontSize === undefined ? r : { ...r, fontSize: pt(r.fontSize) }));
+function scaleRuns(runs: TextRun[], width?: number, height?: number): TextRun[] {
+  return runs.map((run): OffsetTextRun => {
+    const r = run as CssTextRun;
+    const offsets = r[inlineOffsets];
+    const scaled = r.fontSize === undefined ? r : { ...r, fontSize: pt(r.fontSize) };
+    if (offsets === undefined || width === undefined) return scaled;
+    let dx = 0, dy = 0;
+    for (const style of offsets) {
+      const [x, y] = relativeOffset(style, width, height);
+      dx += x;
+      dy += y;
+    }
+    return { ...scaled, [runOffsetX]: pt(dx), rise: (scaled.rise ?? 0) - pt(dy) };
+  });
 }
 
 function clearOf(c: ComputedStyle['clear']): FlowClear | undefined {
@@ -554,12 +581,14 @@ function mapBoxElements(
   const box = r.box;
   const rootOverlay = box.el?.parent?.kind === 'document' && box.style.position === 'static'
     && box.style.transform.length === 0 ? box.positioned : undefined;
-  const grouped = box.el !== null && (box.style.transform.length > 0 || (box.positioned?.length && !rootOverlay));
+  const grouped = box.el !== null && (box.style.transform.length > 0
+    || (box.style.position !== 'static' && box.style.zIndex !== 'auto') || (box.positioned?.length && !rootOverlay));
   let els = grouped ? mapPositionedBlock(r, spaceBefore, c, containingHeight, ordinal)
     : ordinal !== undefined ? mapList([r], [0], spaceBefore, c, ordinal) : mapBoxInner(r, spaceBefore, c);
   if (!grouped && box.el !== null && box.style.position === 'relative') {
     const [dx, dy] = relativeOffset(box.style, offsetWidth, containingHeight);
     els = offsetBoxes(els, pt(dx), -pt(dy));
+    els = paintOrderedBoxes(els, (ctx, paint) => paintCssLayer(ctx, 0, paint));
   }
   if (rootOverlay?.length) {
     els.unshift(firstPageOverlay((width, height) =>
@@ -662,7 +691,7 @@ function once(c: Ctx, r: NotRendered): () => void {
 
 /** Map one box to the elements its subtree produces, already framed. */
 function mapBoxInner(
-  r: ResolvedBox, spaceBefore: number, c: Ctx, unframed = false, allocatedHeight?: number,
+  r: ResolvedBox, spaceBefore: number, c: Ctx, unframed = false, allocatedHeight?: number, inherited?: GridInheritance,
 ): FlowElement[] {
   const box = r.box;
 
@@ -715,8 +744,8 @@ function mapBoxInner(
   if ((style.display === 'flex' || style.display === 'inline-flex') && box.content.kind === 'blocks') {
     return wrap(mapFlex(r, box.content.children, c, allocatedHeight), { ...r, minHeight: 0 });
   }
-  if (style.display === 'grid' && box.content.kind === 'blocks') {
-    return wrap(mapGrid(r, box.content.children, c, allocatedHeight), { ...r, minHeight: 0 });
+  if ((style.display === 'grid' || style.display === 'inline-grid') && box.content.kind === 'blocks') {
+    return wrap(mapGrid(r, box.content.children, c, allocatedHeight, inherited), { ...r, minHeight: 0 });
   }
 
   if (box.content.kind === 'inline') {
@@ -744,26 +773,27 @@ function mapBoxInner(
         el: lone.el, kind: 'dropped', construct: 'image',
         detail: lone.el.attrs.get('src') ?? '',
       });
-      const loneRuns = scaleRuns(box.content.runs);
+      const loneRuns = scaleRuns(box.content.runs, r.contentWidth, allocatedHeight ?? layoutLength(style.height));
       if (loneRuns.length === 0) return [];
       return wrap(textElement(loneRuns, box.el, style, undefined, c));
     }
     // Not a lone image: each atomic that resolves rides the paragraph as an
     // inline box (zch2.11), and only the ones we cannot resolve are reported.
     const atomics = atomicsOf(box.content, r.contentWidth, c);
-    const runs = scaleRuns(box.content.runs);
+    const runs = scaleRuns(box.content.runs, r.contentWidth, allocatedHeight ?? layoutLength(style.height));
     // (v9j3.4) Through frameBoxes, which keeps an empty box that still paints.
     if (runs.length === 0 && atomics.length === 0) return wrap([]);
     return wrap(textElement(runs, box.el, style, atomics, c));
   }
 
   // A block container: its children flatten, each wrapped in THIS box's frame.
-  const kids = mapSiblings(box.content.children, r.contentWidth, c, allocatedHeight ?? layoutLength(style.height));
+  const kids = mapSiblings(box.content.children, r.contentWidth, c, allocatedHeight ?? layoutLength(style.height),
+    box.content.staticChildren);
   return wrap(kids);
 }
 
 function layoutLength(
-  value: LengthPct | 'auto' | 'none' | 'content' | '0%', basis?: number,
+  value: LengthPct | 'auto' | 'none' | 'normal' | 'content' | '0%', basis?: number,
 ): number | undefined {
   if (value === '0%') return basis === undefined ? undefined : 0;
   if (typeof value === 'string') return undefined;
@@ -772,12 +802,12 @@ function layoutLength(
 }
 
 /** Intrinsic CSS-pixel widths used by flex items and grid tracks. */
-function intrinsicWidth(box: BoxNode, width: number, c: Ctx): { min: number; max: number } {
+function intrinsicWidth(box: BoxNode, width: number, c: Ctx, inherited?: GridInheritance): { min: number; max: number } {
   if (box.kind === 'table') return { min: 0, max: width };
   if (box.content.kind === 'inline') {
     const runs = box.content.runs;
     const atomics = box.content.atomics.map((atomic) => {
-      if (atomic.kind === 'flex') return { width: inlineFlexWidth(atomic.box, width, c).outerWidth };
+      if (atomic.kind === 'box') return { width: inlineBoxWidth(atomic.box, width, c).outerWidth };
       const stated = layoutLength(atomic.style.width, width);
       if (stated !== undefined) return { width: stated };
       if (atomic.kind === 'svg') return { width: svgBox(atomic, width).width };
@@ -789,13 +819,14 @@ function intrinsicWidth(box: BoxNode, width: number, c: Ctx): { min: number; max
     const unwrapped = box.style.whiteSpace === 'nowrap' || box.style.whiteSpace === 'pre';
     return { min: unwrapped ? longestLine : longestWord, max: longestLine };
   }
-  if (box.style.display === 'grid') {
-    const grid = placeGrid(box.content.children, box.style, (child) => child.style);
+  if (box.style.display === 'grid' || box.style.display === 'inline-grid') {
+    // Independent columns can still pack their items into inherited rows.
+    const height = inherited?.rows ? inherited.rows.sizing?.used : layoutLength(box.style.height);
+    const grid = gridPlacement(box.content.children, box.style, undefined, height, inherited);
     if (grid.columns.length === 0) return { min: 0, max: 0 };
-    const contributions = grid.areas.map((area) => columnContribution(area, width, c));
-    const gap = layoutLength(box.style.columnGap) ?? 0;
-    const min = sizeGridTracks(grid.columns, contributions, 0, gap, 'start');
-    const max = sizeGridTracks(grid.columns, contributions, undefined, gap, 'start');
+    const contributions = grid.areas.flatMap((area) => gridColumnContributions(grid, area, width, c));
+    const min = sizeGridTracks(grid.columns, contributions, 0, grid.columnGap, 'start');
+    const max = sizeGridTracks(grid.columns, contributions, undefined, grid.columnGap, 'start');
     return { min: min.interval(0, grid.columns.length)[1], max: max.used };
   }
   let min = 0;
@@ -821,7 +852,7 @@ function intrinsicWidth(box: BoxNode, width: number, c: Ctx): { min: number; max
   return { min, max };
 }
 
-function inlineFlexWidth(box: BoxNode, width: number, c: Ctx) {
+function inlineBoxWidth(box: BoxNode, width: number, c: Ctx) {
   const s = box.style;
   const insets = resolveInsets(s, width);
   const left = marginPx(s.marginLeft, width) ?? 0;
@@ -835,9 +866,9 @@ function inlineFlexWidth(box: BoxNode, width: number, c: Ctx) {
   return { insets, left, contentWidth, outerWidth: Math.max(0, left + contentWidth + horizontal + right) };
 }
 
-function inlineFlex(a: Extract<AtomicInline, { kind: 'flex' }>, width: number, c: Ctx): BlockAtomic {
+function inlineBox(a: Extract<AtomicInline, { kind: 'box' }>, width: number, c: Ctx): BlockAtomic {
   const { style, box } = a;
-  const { insets, left, contentWidth, outerWidth } = inlineFlexWidth(box, width, c);
+  const { insets, left, contentWidth, outerWidth } = inlineBoxWidth(box, width, c);
   const top = marginPx(style.marginTop, width) ?? 0;
   const bottom = marginPx(style.marginBottom, width) ?? 0;
   const value = layoutItem(box, insets, c);
@@ -866,7 +897,7 @@ interface PreparedLayoutContent {
 
 interface PreparedLayoutItem {
   box: BoxNode;
-  prepare(width: number, height?: number): PreparedLayoutContent;
+  prepare(width: number, height?: number, inherited?: GridInheritance): PreparedLayoutContent;
   frame: BoxFrame;
 }
 
@@ -878,12 +909,16 @@ function layoutItem(
   const lone = box.kind !== 'table' && box.content.kind === 'inline' ? loneAtomic(box.content) : null;
   const raster = lone?.kind === 'image' && lone.el === box.el ? lone : undefined;
   const item = { box, ...insets, marginLeft: 0, marginRight: 0, marginTop: 0, marginBottom: 0, minHeight: 0 };
-  const preparations = new Map<number, PreparedLayoutContent>();
-  const prepare = (w: number, h?: number) => {
+  const preparations = new Map<number, { inherited?: GridInheritance; content: PreparedLayoutContent }>();
+  const prepare = (w: number, h?: number, inherited?: GridInheritance) => {
     w = Math.max(0, w);
     if (control && w === 0) return { elements: [], width: 0, height: 0, skipped: [] };
-    const known = preparations.get(w);
-    const needsHeight = (raster !== undefined || control || s.display === 'flex' || s.display === 'inline-flex' || s.display === 'grid') && h !== undefined
+    const cached = preparations.get(w);
+    const known = cached?.inherited?.columns === inherited?.columns && cached?.inherited?.rows === inherited?.rows
+      ? cached?.content : undefined;
+    const sizesChildren = s.display === 'flex' || s.display === 'inline-flex'
+      || s.display === 'grid' || s.display === 'inline-grid';
+    const needsHeight = (raster !== undefined || control || sizesChildren) && h !== undefined
       && (known === undefined || Math.abs(h - known.height) > 1e-8);
     if (known !== undefined && !needsHeight) return known;
     const next = { ...c, skipped: [] as NotRendered[] };
@@ -900,13 +935,13 @@ function layoutItem(
     const contentWidth = w > 0 ? w : MIN_CONTENT_WIDTH / PT_PER_PX;
     const resolved = { ...item, contentWidth };
     const mapped = start !== undefined && s.listStyleType !== 'none'
-      ? mapList([resolved], [0], 0, next, start) : mapBoxInner(resolved, 0, next, true, h);
+      ? mapList([resolved], [0], 0, next, start) : mapBoxInner(resolved, 0, next, true, h, inherited);
     const elements = attribute(mapped, box.el, next);
     const prepared = {
       elements, width: pt(contentWidth), height: measureElements(elements, pt(contentWidth)) / PT_PER_PX,
       skipped: next.skipped,
     };
-    if (h === undefined) preparations.set(w, prepared);
+    if (h === undefined) preparations.set(w, { inherited, content: prepared });
     return prepared;
   };
   return { box, prepare, frame: frameOf({ ...item, contentWidth: 0 }, c) };
@@ -1003,15 +1038,15 @@ interface LayoutRect {
   width: number;
   height: number;
   containingWidth?: number;
-  row?: { top: number; height: number };
+  row?: { top: number; height: number; column?: number };
   baselineGroup?: 0 | 1;
 }
 
 function positionLayoutItems(
   rects: LayoutRect[], width: number, height: number, c: Ctx, rows?: { top: number; height: number }[],
-  fragmentRows = false,
+  fragmentRows: boolean | 'grid' = false,
 ): FlowElement[] {
-  return positionedBoxes(rects.map((rect) => positionedItem(rect, rect.containingWidth ?? width, rect.row?.height ?? height, c)),
+  return positionedBoxes(rects.map((rect) => positionedItem(rect, rect.containingWidth ?? width, rect.row?.height ?? height, c, true)),
     pt(width), pt(height), rows?.map((row) => ({ top: pt(row.top), height: pt(row.height) })), { fragmentRows });
 }
 
@@ -1036,26 +1071,27 @@ function transformFor(
   const [dx, dy] = style.position === 'relative' ? relativeOffset(style, containingWidth, containingHeight) : [0, 0];
   if (!style.transform.length) return dx || dy ? () => translate(pt(dx), -pt(dy)) : undefined;
 
-  let css = IDENTITY;
-  for (const step of style.transform) {
-    const m = 'matrix' in step ? step.matrix
-      : translate(resolveLengthPct(step.translation[0], width), resolveLengthPct(step.translation[1], height));
-    css = mul(m, css);
-  }
-  const [a, b, d, e, x, y] = css;
-  if (!css.every(Number.isFinite) || a * e - b * d === 0) return () => null;
-  // CSS's downward Y axis reverses the off-diagonal terms and Y translation.
-  const pdf: Matrix = [a, -b, -d, e, pt(x), -pt(y)];
   const ox = pt(resolveLengthPct(style.transformOrigin[0], width));
-  const oy = pt(resolveLengthPct(style.transformOrigin[1], height));
-  return (left, top) => {
+  return (left, top, fragmentHeight) => {
+    const h = fragmentHeight === undefined ? height : fragmentHeight / PT_PER_PX;
+    let css = IDENTITY;
+    for (const step of style.transform) {
+      const m = 'matrix' in step ? step.matrix
+        : translate(resolveLengthPct(step.translation[0], width), resolveLengthPct(step.translation[1], h));
+      css = mul(m, css);
+    }
+    const [a, b, d, e, x, y] = css;
+    if (!css.every(Number.isFinite) || a * e - b * d === 0) return null;
+    // CSS's downward Y axis reverses the off-diagonal terms and Y translation.
+    const pdf: Matrix = [a, -b, -d, e, pt(x), -pt(y)];
+    const oy = pt(resolveLengthPct(style.transformOrigin[1], h));
     const px = left + ox, py = top - oy;
     const matrix = mul(mul(translate(-px, -py), pdf), translate(px + pt(dx), py - pt(dy)));
     return matrix.every(Number.isFinite) ? matrix : null;
   };
 }
 
-function positionedItem(rect: LayoutRect, cw: number, ch: number | undefined, c: Ctx): PositionedBox {
+function positionedItem(rect: LayoutRect, cw: number, ch: number | undefined, c: Ctx, layoutItem = false): PositionedBox {
   const { box, prepare, frame } = rect.value;
   const content = prepare(rect.width - (frame.insetLeft + frame.insetRight) / PT_PER_PX,
     Math.max(0, rect.height - (frame.insetTop + frame.insetBottom) / PT_PER_PX));
@@ -1067,12 +1103,15 @@ function positionedItem(rect: LayoutRect, cw: number, ch: number | undefined, c:
   const borderBottom = style.borderBottomStyle === 'none' || style.borderBottomStyle === 'hidden' ? 0 : style.borderBottomWidth;
   const paddingWidth = Math.max(0, rect.width - borderLeft - borderRight);
   const paddingHeight = Math.max(0, rect.height - borderTop - borderBottom);
+  const zIndex = style.position !== 'static' || layoutItem ? style.zIndex : 'auto';
+  const context = zIndex !== 'auto' || style.transform.length > 0 || style.position === 'fixed' || style.position === 'sticky';
   return {
     x: pt(rect.x), y: pt(rect.y), width: pt(rect.width), height: pt(rect.height),
-    row: rect.row && { top: pt(rect.row.top), height: pt(rect.row.height) },
+    row: rect.row && { top: pt(rect.row.top), height: pt(rect.row.height), column: rect.row.column },
     baselineGroup: rect.baselineGroup,
     frame, elements: content.elements, contentWidth: content.width, contentHeight: pt(content.height),
     transform: transformFor(box, rect.width, rect.height, cw, ch),
+    stacking: context || style.position !== 'static' ? { rank: zIndex === 'auto' ? 0 : zIndex, context } : undefined,
     positioned: box.positioned?.map((child) =>
       absoluteItem(child, paddingWidth, paddingHeight, borderLeft, borderTop, c)),
   };
@@ -1124,15 +1163,15 @@ function mapPositionedBlock(
   const positioned = positionedItem({ value, x: r.marginLeft, y: 0, width, height }, containingWidth, containingHeight, c);
   const expectedWidth = r.box.float === 'none' ? containingWidth : width;
   return positionedBoxes([positioned], pt(expectedWidth), pt(height), [],
-    { spaceBefore, clear: clearOf(r.box.clear) });
+    { spaceBefore, clear: clearOf(r.box.clear), fragmentRows: r.box.float === 'none' ? 'positioned' : undefined });
 }
 
 function columnContribution(
-  area: { value: BoxNode; column: number; columns: number }, width: number, c: Ctx,
+  area: { value: BoxNode; column: number; columns: number }, width: number, c: Ctx, inherited?: GridInheritance,
 ): GridContribution {
   const box = area.value;
   const s = box.style;
-  const natural = intrinsicWidth(box, width, c);
+  const natural = intrinsicWidth(box, width, c, inherited);
   const stated = layoutLength(s.width);
   const min = layoutLength(s.minWidth);
   const max = layoutLength(s.maxWidth) ?? Infinity;
@@ -1149,16 +1188,133 @@ function columnContribution(
   };
 }
 
+type GridTrackSizing = ReturnType<typeof sizeGridTracks>;
+type GridPlacement = ReturnType<typeof gridPlacement>;
+type GridArea = GridPlacement['areas'][number];
+
+interface GridInheritedAxis extends InheritedPlacementAxis {
+  gap: number;
+  sizing?: GridTrackSizing;
+}
+
+interface GridInheritance {
+  columns?: GridInheritedAxis;
+  rows?: GridInheritedAxis;
+}
+
+function gridGap(value: ComputedStyle['rowGap'], basis?: number, inherited?: GridInheritedAxis): number {
+  return value === 'normal' ? inherited?.gap ?? 0 : layoutLength(value, basis) ?? 0;
+}
+
+function gridPlacement(
+  children: BoxNode[], style: ComputedStyle, width?: number, height?: number, inherited?: GridInheritance,
+) {
+  const columnGap = gridGap(style.columnGap, width, inherited?.columns);
+  const rowGap = gridGap(style.rowGap, height, inherited?.rows);
+  const grid = placeGrid(children, style, (box) => box.style, {
+    columns: { available: width, minimum: layoutLength(style.minWidth), maximum: layoutLength(style.maxWidth),
+      gap: columnGap, inherited: inherited?.columns },
+    rows: { available: height, minimum: layoutLength(style.minHeight), maximum: layoutLength(style.maxHeight),
+      gap: rowGap, inherited: inherited?.rows },
+  });
+  return { ...grid, columnGap, rowGap };
+}
+
+function subgridOf(area: GridArea, grid: GridPlacement): (GridInheritance & { children: BoxNode[] }) | undefined {
+  const box = area.value;
+  const s = box.style;
+  if (box.kind === 'table' || box.content.kind !== 'blocks'
+    || (s.display !== 'grid' && s.display !== 'inline-grid')) return undefined;
+  const columns = s.gridTemplateColumns.subgrid ? { ...gridAxisSlice(
+    grid.columns, grid.columnLines, grid.columnNamedAreas, area.column, area.columns), gap: grid.columnGap } : undefined;
+  const rows = s.gridTemplateRows.subgrid ? { ...gridAxisSlice(
+    grid.rows, grid.rowLines, grid.rowNamedAreas, area.row, area.rows), gap: grid.rowGap } : undefined;
+  return columns || rows ? { columns, rows, children: box.content.children } : undefined;
+}
+
+/** Use the parent track intervals. The subgrid edges reduce the first and
+ *  last tracks, and a change of gap is centered on each interior line. */
+function alignSubgridAxis(
+  axis: GridInheritedAxis | undefined, parent: GridTrackSizing, origin: number,
+  before: number, after: number, gapValue: ComputedStyle['rowGap'],
+): GridInheritedAxis | undefined {
+  if (axis === undefined) return undefined;
+  const tracks = axis.tracks.length;
+  const [offset, size] = parent.interval(origin, tracks);
+  const used = Math.max(0, size - before - after);
+  const difference = (gridGap(gapValue, used, axis) - axis.gap) / 2;
+  return { ...axis, sizing: {
+    used,
+    interval(start, span) {
+      const [position, length] = parent.interval(origin + start, span);
+      const leading = start === 0 ? before : difference;
+      const trailing = start + span === tracks ? after : difference;
+      return [position - offset - before + leading, Math.max(0, length - leading - trailing)];
+    },
+  } };
+}
+
+/** Project the descendants' sizing contributions to the parent tracks. */
+function subgridContributions(
+  children: GridContribution[], start: number, span: number, before: number, after: number, gapChange: number,
+): GridContribution[] {
+  const transfer = (item: GridContribution, from: number, length: number, extra: number): GridContribution => ({
+    start: start + from, span: length, min: item.min + extra, max: item.max + extra,
+    constrainedMin: (item.constrainedMin ?? 0) + extra,
+  });
+  if (children.length === 0) {
+    const edges = before + after;
+    return edges === 0 ? [] : [{ start, span, min: edges, max: edges, constrainedMin: edges }];
+  }
+  const half = gapChange / 2;
+  let first = span, last = 0;
+  const result = children.map((item) => {
+    const end = item.start + item.span;
+    first = Math.min(first, item.start);
+    last = Math.max(last, end);
+    return transfer(item, item.start, item.span, (item.start === 0 ? before : half) + (end === span ? after : half));
+  });
+  // An edge with empty tracks still affects sizing. Extend contributions
+  // from the closest occupied track over those empty tracks to the edge.
+  for (const item of children) {
+    const end = item.start + item.span;
+    if (before !== 0 && first > 0 && item.start === first) {
+      result.push(transfer(item, 0, end, before + (end === span ? after : half)));
+    }
+    if (after !== 0 && last < span && end === last) {
+      result.push(transfer(item, item.start, span - item.start, (item.start === 0 ? before : half) + after));
+    }
+  }
+  return result;
+}
+
+function gridColumnContributions(
+  grid: GridPlacement, area: GridArea, width: number, c: Ctx, subgrid = subgridOf(area, grid),
+): GridContribution[] {
+  if (!subgrid?.columns) return [columnContribution(area, width, c, subgrid)];
+  const s = area.value.style;
+  const nested = gridPlacement(subgrid.children, s, undefined, layoutLength(s.height), subgrid);
+  const sizes = nested.areas.flatMap((item) => gridColumnContributions(nested, item, width, c));
+  const insets = resolveInsets(s, 0);
+  return subgridContributions(sizes, area.column, area.columns,
+    insets.insetLeft + (marginPx(s.marginLeft, 0) ?? 0), insets.insetRight + (marginPx(s.marginRight, 0) ?? 0),
+    nested.columnGap - grid.columnGap);
+}
+
 type GridAlignment = Exclude<ComputedStyle['justifySelf'] | ComputedStyle['alignSelf'], 'auto'>;
 
 /** Place a grid item's border box inside one axis of its assigned area. */
 function gridItemAxis(
   area: number, inset: number, margins: [number | undefined, number | undefined],
   align: GridAlignment, replaced: boolean,
-  sizes: { stated?: number; min?: number; max?: number; natural: number },
+  sizes: { stated?: number; min?: number; max?: number; natural: number }, subgridded = false,
 ): { offset: number; borderSize: number; contentSize: number } {
   const [before, after] = margins;
   const available = area - inset - (before ?? 0) - (after ?? 0);
+  if (subgridded) {
+    const contentSize = Math.max(0, available);
+    return { offset: before ?? 0, borderSize: inset + contentSize, contentSize };
+  }
   const automatic = Number(before === undefined) + Number(after === undefined);
   const stretch = automatic === 0 && (align === 'stretch' || (align === 'normal' && !replaced));
   const contentSize = Math.max(sizes.min ?? 0, Math.min(sizes.max ?? Infinity,
@@ -1171,23 +1327,30 @@ function gridItemAxis(
   return { offset, borderSize, contentSize };
 }
 
-function mapGrid(r: ResolvedBox, children: BoxNode[], c: Ctx, allocatedHeight?: number): FlowElement[] {
-  const style = r.box.style;
-  const width = r.contentWidth;
+/** Grid columns settle before a row contribution can measure wrapping. A
+ *  row subgrid reaches this step with its inherited placement established
+ *  but no row intervals yet. It contributes the measured rows recursively. */
+function measureGrid(
+  style: ComputedStyle, children: BoxNode[], width: number, c: Ctx, allocatedHeight?: number,
+  inherited?: GridInheritance,
+) {
   const minHeight = layoutLength(style.minHeight) ?? 0;
   const maxHeight = layoutLength(style.maxHeight) ?? Infinity;
   const statedHeight = layoutLength(style.height);
-  const height = allocatedHeight ?? (statedHeight === undefined ? undefined
-    : Math.max(minHeight, Math.min(statedHeight, maxHeight)));
-  const grid = placeGrid(children, style, (box) => box.style);
-  const columnGap = layoutLength(style.columnGap, width) ?? 0;
-  const rowGap = layoutLength(style.rowGap, height) ?? 0;
-  const columnContributions = grid.areas.map((area) => columnContribution(area, width, c));
-  const columns = sizeGridTracks(grid.columns, columnContributions, width, columnGap, style.justifyContent);
+  const height = inherited?.rows ? inherited.rows.sizing?.used
+    : allocatedHeight ?? (statedHeight === undefined ? undefined : Math.max(minHeight, Math.min(statedHeight, maxHeight)));
+  const grid = gridPlacement(children, style, width, height, inherited);
+  const regions = grid.areas.map((area) => {
+    const subgrid = subgridOf(area, grid);
+    return { area, subgrid, intrinsic: subgrid?.columns ? undefined : columnContribution(area, width, c, subgrid) };
+  });
+  const columns = inherited?.columns?.sizing ?? sizeGridTracks(grid.columns,
+    regions.flatMap(({ area, subgrid, intrinsic }) => intrinsic ? [intrinsic]
+      : gridColumnContributions(grid, area, width, c, subgrid)), width, grid.columnGap, style.justifyContent);
   const ordinal = new Map<BoxNode, number>();
   for (const box of children) if (box.kind === 'list-item') ordinal.set(box, listStart(box) + ordinal.size);
 
-  const items = grid.areas.map((area, i) => {
+  const items = regions.map(({ area, subgrid, intrinsic }) => {
     const box = area.value;
     const s = box.style;
     const [left, areaWidth] = columns.interval(area.column, area.columns);
@@ -1199,7 +1362,6 @@ function mapGrid(r: ResolvedBox, children: BoxNode[], c: Ctx, allocatedHeight?: 
     const replaced = box.el?.name === 'img' || box.el?.ns === 'svg';
     const justify = s.justifySelf === 'auto' ? style.justifyItems : s.justifySelf;
     const align = s.alignSelf === 'auto' ? style.alignItems : s.alignSelf;
-    const intrinsic = columnContributions[i];
     const inlineRoom = areaWidth - horizontal - (leftMargin ?? 0) - (rightMargin ?? 0);
     const intrinsicEdges = resolveInsets(s, 0);
     const intrinsicExtra = intrinsicEdges.insetLeft + intrinsicEdges.insetRight
@@ -1208,50 +1370,80 @@ function mapGrid(r: ResolvedBox, children: BoxNode[], c: Ctx, allocatedHeight?: 
       stated: layoutLength(s.width, areaWidth),
       min: layoutLength(s.minWidth, areaWidth),
       max: layoutLength(s.maxWidth, areaWidth),
-      natural: Math.max(intrinsic.min - intrinsicExtra, Math.min(inlineRoom, intrinsic.max - intrinsicExtra)),
-    });
+      natural: intrinsic ? Math.max(intrinsic.min - intrinsicExtra, Math.min(inlineRoom, intrinsic.max - intrinsicExtra)) : 0,
+    }, subgrid?.columns !== undefined);
+    const inheritedColumns = alignSubgridAxis(subgrid?.columns, columns, area.column,
+      insets.insetLeft + (leftMargin ?? 0), insets.insetRight + (rightMargin ?? 0), s.columnGap);
     const value = layoutItem(box, insets, c, ordinal.get(box));
-    const natural = value.prepare(inline.contentSize).height;
+    const natural = subgrid?.rows ? 0 : value.prepare(inline.contentSize, undefined,
+      inheritedColumns ? { columns: inheritedColumns } : undefined).height;
     const fixedHeight = layoutLength(s.height);
     const intrinsicHeight = Math.max(layoutLength(s.minHeight) ?? 0,
       Math.min(layoutLength(s.maxHeight) ?? Infinity, fixedHeight ?? natural));
-    return { area, value, x: left + inline.offset, width: inline.borderSize, areaWidth, vertical, replaced,
-      topMargin, bottomMargin, align, natural, intrinsicHeight };
+    return { area, value, x: left + inline.offset, width: inline.borderSize, contentWidth: inline.contentSize,
+      areaWidth, insets, vertical, replaced, topMargin, bottomMargin, align, natural, intrinsicHeight,
+      subgrid, inheritedColumns };
   });
-  const rowContributions = items.map(({ area, vertical, topMargin, bottomMargin, intrinsicHeight }) => {
+  const rowContributions: GridContribution[] = inherited?.rows?.sizing ? [] : items.flatMap((item) => {
+    const { area, vertical, topMargin, bottomMargin, intrinsicHeight, subgrid } = item;
     const s = area.value.style;
+    if (subgrid?.rows) {
+      const nested = measureGrid(s, subgrid.children, item.contentWidth, c, undefined,
+        { columns: item.inheritedColumns, rows: subgrid.rows });
+      return subgridContributions(nested.rowContributions, area.row, area.rows,
+        item.insets.insetTop + (topMargin ?? 0), item.insets.insetBottom + (bottomMargin ?? 0),
+        nested.grid.rowGap - grid.rowGap);
+    }
     const edges = vertical + (topMargin ?? 0) + (bottomMargin ?? 0);
     const size = intrinsicHeight + edges;
     const constrainedMin = Math.max(layoutLength(s.minHeight) ?? 0,
       Math.min(layoutLength(s.maxHeight) ?? Infinity, layoutLength(s.height) ?? 0)) + edges;
-    return { start: area.row, span: area.rows, min: size, max: size, constrainedMin };
+    return [{ start: area.row, span: area.rows, min: size, max: size, constrainedMin }];
   });
-  let rows = sizeGridTracks(grid.rows, rowContributions, height, rowGap, style.alignContent);
+  return { grid, minHeight, maxHeight, height, items, rowContributions };
+}
+
+function mapGrid(
+  r: ResolvedBox, children: BoxNode[], c: Ctx, allocatedHeight?: number, inherited?: GridInheritance,
+): FlowElement[] {
+  const style = r.box.style;
+  const width = r.contentWidth;
+  const { grid, minHeight, maxHeight, height, items, rowContributions } =
+    measureGrid(style, children, width, c, allocatedHeight, inherited);
+  let rowGap = grid.rowGap;
+  let rows = inherited?.rows?.sizing ?? sizeGridTracks(grid.rows, rowContributions, height, rowGap, style.alignContent);
   if (height === undefined) {
     const bounded = Math.max(minHeight, Math.min(maxHeight, rows.used));
     // Cyclic percentages contribute as auto tracks and zero gaps during
     // intrinsic sizing. Resolve them against that height for placement.
-    const finalGap = layoutLength(style.rowGap, bounded) ?? 0;
+    const finalGap = gridGap(style.rowGap, bounded, inherited?.rows);
     const relativeTracks = grid.rows.some(({ min, max }) => [min, max].some(
       (value) => typeof value === 'object' && !('fr' in value) && fixedPx(value) === undefined));
-    if (bounded !== rows.used || relativeTracks || finalGap !== rowGap)
+    if (bounded !== rows.used || relativeTracks || finalGap !== rowGap) {
       rows = sizeGridTracks(grid.rows, rowContributions, bounded, finalGap, style.alignContent);
+      rowGap = finalGap;
+    }
   }
-  const rects = items.map(({ area, value, x, width, areaWidth, vertical, replaced, topMargin, bottomMargin, align, natural }) => {
+  const rects = items.map(({ area, value, x, width, areaWidth, insets, vertical, replaced, topMargin, bottomMargin,
+    align, natural, subgrid, inheritedColumns }) => {
     const s = area.value.style;
     const [top, areaHeight] = rows.interval(area.row, area.rows);
     const block = gridItemAxis(areaHeight, vertical, [topMargin, bottomMargin], align, replaced, {
       stated: layoutLength(s.height, areaHeight), min: layoutLength(s.minHeight, areaHeight),
       max: layoutLength(s.maxHeight, areaHeight), natural,
-    });
-    return { value, x, y: top + block.offset, width, height: block.borderSize, containingWidth: areaWidth,
-      row: { top, height: areaHeight } };
+    }, subgrid?.rows !== undefined);
+    const inheritedRows = subgrid?.rows && alignSubgridAxis({ ...subgrid.rows, gap: rowGap }, rows, area.row,
+      insets.insetTop + (topMargin ?? 0), insets.insetBottom + (bottomMargin ?? 0), s.rowGap);
+    const positioned = subgrid ? { ...value, prepare: (w: number, h?: number) => value.prepare(w, h,
+      { columns: inheritedColumns, rows: inheritedRows }) } : value;
+    return { value: positioned, x, y: top + block.offset, width, height: block.borderSize, containingWidth: areaWidth,
+      row: { top, height: areaHeight, column: area.column } };
   });
   const rowBounds = grid.rows.map((_, i) => {
     const [top, height] = rows.interval(i, 1);
     return { top, height };
   });
-  return positionLayoutItems(rects, width, rows.used, c, rowBounds);
+  return positionLayoutItems(rects, width, rows.used, c, rowBounds, 'grid');
 }
 
 /** CSS list-style-type values that NUMBER rather than bullet. */
@@ -1303,9 +1495,9 @@ function mapList(
     // only; the guard narrows the type rather than claiming anything.
     if (box.kind === 'table') { item.text = ''; return item; }
     if (box.content.kind === 'inline') {
-      if (box.content.atomics.some(a => a.kind === 'flex')) {
+      if (box.content.atomics.some(a => a.kind === 'box')) {
         atomics.set(item, atomicsOf(box.content, r.contentWidth, c));
-        item.text = scaleRuns(box.content.runs);
+        item.text = scaleRuns(box.content.runs, r.contentWidth, layoutLength(box.style.height));
         return item;
       }
       for (const a of box.content.atomics) {
@@ -1314,7 +1506,7 @@ function mapList(
           detail: a.el.attrs.get('src') ?? '',
         });
       }
-      const runs = scaleRuns(box.content.runs);
+      const runs = scaleRuns(box.content.runs, r.contentWidth, layoutLength(box.style.height));
       // An item must carry `text` or `blocks`; '' is the empty-item spelling.
       item.text = runs.length > 0 ? runs : '';
       return item;
@@ -1375,7 +1567,7 @@ function* mapSiblingsSteps(
   if (boxes.length === 0) return [];
   const resolved = resolveBoxes(boxes, widthPx, (box) => {
     const display = box.style.display;
-    return display === 'grid' || display === 'flex' || display === 'inline-flex'
+    return display === 'grid' || display === 'inline-grid' || display === 'flex' || display === 'inline-flex'
       ? intrinsicWidth(box, widthPx, c) : measureBox(box);
   });
   const gaps = collapseMargins(resolved);
@@ -1439,7 +1631,7 @@ export function* lowerHtmlSteps(root: HtmlDocument, options: CssFlowOptions, con
   // rather than in each, because a bound per walk is four chances to disagree.
   const limits = options.limits ?? LoadLimits.defaults;
   limits.enforce('maxNestingDepth', elementDepth(root), 'HTML element');
-  const { boxes, unsupported, report } = buildBoxes(root, options.resolveFamily, limits,
+  const { boxes, fixed, unsupported, report, hasStacking } = buildBoxes(root, options.resolveFamily, limits,
     options.stylesheetFonts, options.interactiveForms);
   // The SAME array, so the flow phase appends to what the box phase produced
   // — one list rather than a merge step that could reorder or lose a record.
@@ -1455,5 +1647,13 @@ export function* lowerHtmlSteps(root: HtmlDocument, options: CssFlowOptions, con
     onNotRendered: options.onNotRendered, containingWidthPx,
   };
   const elements = yield* mapSiblingsSteps(boxes, containingWidthPx, c, context);
+  for (const box of fixed) {
+    elements.push(repeatedPageOverlay(ctx =>
+      absoluteItem(box, ctx.width / PT_PER_PX, ctx.availHeight / PT_PER_PX, 0, 0, c)));
+  }
+  if (hasStacking) {
+    const stacking = new CssPaintOrder();
+    return { elements: paintOrderedBoxes(elements, (ctx, paint) => stacking.paint(ctx, paint)), skipped: c.skipped, unsupported };
+  }
   return { elements, skipped: c.skipped, unsupported };
 }

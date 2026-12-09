@@ -103,7 +103,8 @@ function resolveOne(box: BoxNode, cw: number, measure?: MeasureFn): ResolvedBox 
 
   // A FLOAT with an auto width is shrink-to-fit rather than fill.
   let width: number | undefined = stated;
-  if ((s.display === 'flex' || s.display === 'inline-flex' || s.display === 'grid') && box.float === 'none') {
+  if ((s.display === 'flex' || s.display === 'inline-flex' || s.display === 'grid'
+    || s.display === 'inline-grid') && box.float === 'none') {
     const tentative = width ?? Math.max(0, cw - (mLeft ?? 0) - (mRight ?? 0) - insetLeft - insetRight);
     const min = s.minWidth === 'auto' ? 0 : px(s.minWidth, cw);
     const max = s.maxWidth === 'none' ? Infinity : px(s.maxWidth, cw);

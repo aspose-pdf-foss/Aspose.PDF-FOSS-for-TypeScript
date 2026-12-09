@@ -1,0 +1,105 @@
+import { readFileSync } from 'node:fs';
+import { describe, expect, it } from 'vitest';
+import { Document } from '../src/document.js';
+import { placeElements } from '../src/flowplace.js';
+import type { Page } from '../src/page.js';
+import { PageFormat } from '../src/pageformat.js';
+import { visitContent, type GlyphEvent } from '../src/text.js';
+
+interface PrintedPage {
+  text: string;
+  words: Record<string, [x: number, baseline: number]>;
+  links: [number, number, number, number][];
+}
+
+// Chrome/152.0.7977.54 Page.printToPDF using the embedded @page with
+// preferCSSPageSize and printBackground, and no headers or footers.
+const oracle = JSON.parse(readFileSync(new URL('./fixtures/css-transform/fragment-goldens.json', import.meta.url), 'utf8')) as {
+  chrome: string;
+  paper: { width: number; height: number };
+  cases: Record<'transformed' | 'nested' | 'root' | 'widget', { html: string; pages: PrintedPage[] }>;
+};
+const { width, height } = oracle.paper;
+const format = PageFormat.custom(width, height);
+const rect: [number, number, number, number] = [0, 0, width, height];
+const printStyle = '@page{size:320px 200px;margin:0}';
+
+function assertPrintedPage(doc: Document, page: Page, expected: PrintedPage) {
+  expect(page.GetText().trim().split(/\s+/).sort()).toEqual(expected.text.split(/\s+/).sort());
+  const glyphs: GlyphEvent[] = [];
+  visitContent(doc, page, { glyph: (glyph) => glyphs.push(glyph) });
+  const text = glyphs.map((glyph) => glyph.text).join('');
+  for (const [word, [x, baseline]] of Object.entries(expected.words)) {
+    const index = text.indexOf(word);
+    expect(index, word).toBeGreaterThanOrEqual(0);
+    expect(glyphs[index].quad[0], word).toBeCloseTo(x, 2);
+    // Both use the same line height. Chrome's Courier New font metrics
+    // put its glyph baselines slightly higher than the built-in Courier.
+    expect(Math.abs(height - glyphs[index].quad[1] - baseline), word).toBeLessThan(1.6);
+  }
+  const links = page.Annotations.filter((annotation) => annotation.Subtype === 'Link');
+  expect(links).toHaveLength(expected.links.length);
+  for (const [i, [left, bottom, right, top]] of expected.links.entries()) {
+    const rect = links[i].Rect!;
+    expect(rect[0]).toBeCloseTo(left, 2);
+    expect(Math.abs(rect[2] - right)).toBeLessThan(0.2);
+    expect(Math.abs((rect[1] + rect[3] - bottom - top) / 2)).toBeLessThan(2);
+  }
+}
+
+function renderPrintedCase(name: keyof typeof oracle.cases) {
+  expect(oracle.chrome).toBe('Chrome/152.0.7977.54');
+  const { html, pages } = oracle.cases[name];
+  const doc = Document.New();
+  const result = doc.AddHtml(html.replace(printStyle, ''), {
+    format, marginLeft: 0, marginRight: 0, marginTop: 0, marginBottom: 0, interactiveForms: true,
+  });
+  expect(doc.Pages).toHaveLength(pages.length);
+  expect(result.skipped).toEqual([]);
+  expect(result.unsupported).toEqual([]);
+  pages.forEach((expected, i) => assertPrintedPage(doc, doc.Pages[i], expected));
+  return doc;
+}
+
+describe('fragmented positioned HTML', () => {
+  it('uses the space remaining on the first page and each fragment’s own transform origin', () => {
+    renderPrintedCase('transformed');
+  });
+
+  it('continues a nested absolute box beyond its short containing block', () => {
+    renderPrintedCase('nested');
+  });
+
+  it('continues a root absolute box across the same pages as normal flow', () => {
+    renderPrintedCase('root');
+  });
+
+  it('creates a transformed absolute widget only on the continued page', () => {
+    const rendered = renderPrintedCase('widget');
+    const doc = Document.Open(rendered.Save());
+    expect(doc.Pages[0].Annotations).toHaveLength(0);
+    expect(doc.Pages[1].Annotations.map((annotation) => annotation.Subtype)).toEqual(expect.arrayContaining(['Link', 'Widget']));
+    const field = doc.Form.Get('check');
+    expect(field?.Value).toBe(true);
+    expect(field?.Widgets).toHaveLength(1);
+    // Chrome flattens the checkbox. Its 20px by 12px box at (18px, 255px)
+    // moves 20px right and rebases y to the second 200px fragment.
+    expect(field?.Widgets[0].get('Rect')).toEqual([28.5, 99.75, 43.5, 108.75]);
+  });
+
+  it('returns a positioned continuation usable from Page.AddHtml', () => {
+    const { html, pages } = oracle.cases.transformed;
+    const doc = Document.New();
+    const first = doc.AddPage(format).page;
+    const second = doc.AddPage(format).page;
+    const third = doc.AddPage(format).page;
+    const placed = first.AddHtml(html.replace(printStyle, ''), rect);
+    expect(placed.remainder.length).toBeGreaterThan(0);
+    assertPrintedPage(doc, first, pages[0]);
+    const next = placeElements(doc, second, placed.remainder, rect);
+    expect(next.remainder.length).toBeGreaterThan(0);
+    assertPrintedPage(doc, second, pages[1]);
+    expect(placeElements(doc, third, next.remainder, rect).remainder).toEqual([]);
+    assertPrintedPage(doc, third, pages[2]);
+  });
+});

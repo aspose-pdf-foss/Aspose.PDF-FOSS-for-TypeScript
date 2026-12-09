@@ -1,0 +1,490 @@
+{
+  "chrome": "Chrome/152.0.7977.54",
+  "cases": [
+    {
+      "id": "selects repeated case-sensitive line names from either end",
+      "container": "grid-template-columns:[Col] 25px repeat(3,[col] 35px [end]) [Col];grid-template-rows:[top] 18px [middle] 22px [bottom];gap:4px",
+      "items": [
+        "grid-column:Col / -1 Col;grid-row:top / middle",
+        "grid-column:2 col / -1 end;grid-row:middle / bottom",
+        "grid-column:-2 col / span col;grid-row:1",
+        "grid-column:col / end;grid-row:2"
+      ],
+      "rects": [
+        [
+          0,
+          0,
+          142,
+          18
+        ],
+        [
+          68,
+          22,
+          74,
+          22
+        ],
+        [
+          68,
+          0,
+          35,
+          18
+        ],
+        [
+          29,
+          22,
+          35,
+          22
+        ]
+      ]
+    },
+    {
+      "id": "resolves named spans backwards and uses implicit lines for missing occurrences",
+      "container": "width:240px;grid-template-columns:[cell] 30px [cell] 32px [cell] 34px [finish];grid-template-rows:20px 20px;grid-auto-columns:11px 15px;gap:3px",
+      "items": [
+        "grid-column:span 2 cell / finish;grid-row:1",
+        "grid-column:-2 missing / 1;grid-row:2",
+        "grid-column:finish / span 2 missing;grid-row:1",
+        "grid-column-start:2 miss;grid-row:2"
+      ],
+      "rects": [
+        [
+          65,
+          0,
+          69,
+          20
+        ],
+        [
+          0,
+          23,
+          29,
+          20
+        ],
+        [
+          137,
+          0,
+          29,
+          20
+        ],
+        [
+          169,
+          23,
+          11,
+          20
+        ]
+      ]
+    },
+    {
+      "id": "uses explicit areas and their generated start and end line names",
+      "container": "width:180px;grid-template-areas:'heading heading heading' 'rail main main' 'rail . footer';grid-template-columns:30px 60px 1fr;grid-template-rows:15px 20px 25px;gap:5px",
+      "items": [
+        "grid-area:heading",
+        "grid-row:rail-start / rail-end;grid-column:rail",
+        "grid-area:main",
+        "grid-area:footer-start / footer-start / footer-end / footer-end"
+      ],
+      "rects": [
+        [
+          0,
+          0,
+          180,
+          15
+        ],
+        [
+          0,
+          20,
+          30,
+          50
+        ],
+        [
+          35,
+          20,
+          145,
+          20
+        ],
+        [
+          100,
+          45,
+          80,
+          25
+        ]
+      ]
+    },
+    {
+      "id": "uses line names, omitted row sizes and null cells in the template shorthand",
+      "container": "width:180px;grid-template:[top] 'hero hero' 25px [split] '.... body' [bottom] / [left] 36px [right] 90px [edge];gap:5px",
+      "items": [
+        "grid-area:hero",
+        "grid-area:body;height:23px",
+        "grid-row:split / bottom;grid-column:left / right",
+        "grid-row:top / split;grid-column:right / edge"
+      ],
+      "rects": [
+        [
+          0,
+          0,
+          131,
+          25
+        ],
+        [
+          41,
+          30,
+          90,
+          23
+        ],
+        [
+          0,
+          30,
+          36,
+          23
+        ],
+        [
+          41,
+          0,
+          90,
+          25
+        ]
+      ]
+    },
+    {
+      "id": "includes explicit area tracks without sizes in the implicit track sizing cycle",
+      "container": "width:160px;grid-template:'a a' 16px 'b c';grid-auto-rows:19px;grid-auto-columns:30px 45px;gap:4px",
+      "items": [
+        "grid-area:a",
+        "grid-area:b;height:25px",
+        "grid-area:c;height:22px",
+        "grid-row:-2 / -1;grid-column:4"
+      ],
+      "rects": [
+        [
+          0,
+          0,
+          79,
+          16
+        ],
+        [
+          0,
+          20,
+          30,
+          25
+        ],
+        [
+          34,
+          20,
+          45,
+          22
+        ],
+        [
+          117,
+          20,
+          45,
+          25
+        ]
+      ]
+    },
+    {
+      "id": "auto-fill counts a multi-track pattern, gaps and surrounding tracks",
+      "container": "width:190px;grid-template-columns:[left] 20px repeat(auto-fill,[a] 30px [b] minmax(20px,1fr)) 18px [right];grid-template-rows:20px 20px;gap:5px",
+      "items": [
+        "grid-column:left;grid-row:1",
+        "grid-column:2 a / span b;grid-row:1",
+        "grid-column:-2 / right;grid-row:1",
+        "grid-column:b / -1;grid-row:2"
+      ],
+      "rects": [
+        [
+          0,
+          0,
+          20,
+          20
+        ],
+        [
+          98.5,
+          0,
+          30,
+          20
+        ],
+        [
+          172,
+          0,
+          18,
+          20
+        ],
+        [
+          60,
+          25,
+          130,
+          20
+        ]
+      ]
+    },
+    {
+      "id": "auto-fit keeps occupied tracks and collapses internal empty tracks",
+      "container": "width:180px;grid-template-columns:repeat(auto-fit,[a] minmax(30px,1fr) [b]);grid-template-rows:20px;column-gap:5px",
+      "items": [
+        "grid-column:1",
+        "grid-column:3",
+        "grid-column:-2 / -1"
+      ],
+      "rects": [
+        [
+          0,
+          0,
+          56.65625,
+          20
+        ],
+        [
+          61.65625,
+          0,
+          56.671875,
+          20
+        ],
+        [
+          123.328125,
+          0,
+          56.671875,
+          20
+        ]
+      ]
+    },
+    {
+      "id": "auto-fit counts tracks spanned by in-flow items as occupied",
+      "container": "width:180px;grid-template-columns:repeat(auto-fit,minmax(30px,1fr));grid-template-rows:20px 20px;gap:5px",
+      "items": [
+        "grid-row:1;grid-column:2 / 4",
+        "grid-row:2;grid-column:3",
+        "grid-row:2;grid-column:5"
+      ],
+      "rects": [
+        [
+          0,
+          0,
+          118.328125,
+          20
+        ],
+        [
+          61.65625,
+          25,
+          56.671875,
+          20
+        ],
+        [
+          123.328125,
+          25,
+          56.671875,
+          20
+        ]
+      ]
+    },
+    {
+      "id": "auto-fit preserves a single gutter across collapsed tracks and distributes free space",
+      "container": "width:180px;grid-template-columns:15px repeat(auto-fit,30px) 25px;grid-template-rows:20px;column-gap:5px;justify-content:space-between",
+      "items": [
+        "grid-column:1",
+        "grid-column:3",
+        "grid-column:-2"
+      ],
+      "rects": [
+        [
+          0,
+          0,
+          15,
+          20
+        ],
+        [
+          70,
+          0,
+          30,
+          20
+        ],
+        [
+          155,
+          0,
+          25,
+          20
+        ]
+      ]
+    },
+    {
+      "id": "auto-fill uses a definite row size and the definite minmax maximum",
+      "container": "width:135px;height:112px;grid-template-columns:24px;grid-template-rows:repeat(auto-fill,minmax(5px,22px));row-gap:4px",
+      "items": [
+        "grid-row:1",
+        "grid-row:2",
+        "grid-row:-2"
+      ],
+      "rects": [
+        [
+          0,
+          0,
+          24,
+          22
+        ],
+        [
+          0,
+          26,
+          24,
+          22
+        ],
+        [
+          0,
+          78,
+          24,
+          22
+        ]
+      ]
+    },
+    {
+      "id": "auto-fill rounds the count up for a definite minimum with an indefinite size",
+      "container": "width:135px;min-height:75px;grid-template-columns:24px;grid-template-rows:repeat(auto-fill,20px);row-gap:4px",
+      "items": [
+        "grid-row:1",
+        "grid-row:2",
+        "grid-row:-2"
+      ],
+      "rects": [
+        [
+          0,
+          0,
+          24,
+          20
+        ],
+        [
+          0,
+          24,
+          24,
+          20
+        ],
+        [
+          0,
+          72,
+          24,
+          20
+        ]
+      ]
+    },
+    {
+      "id": "auto-fill chooses one repetition with an indefinite axis",
+      "container": "width:135px;grid-template-columns:24px;grid-template-rows:repeat(auto-fill,20px 15px);row-gap:4px",
+      "items": [
+        "grid-row:1",
+        "grid-row:-2"
+      ],
+      "rects": [
+        [
+          0,
+          0,
+          24,
+          20
+        ],
+        [
+          0,
+          24,
+          24,
+          15
+        ]
+      ]
+    },
+    {
+      "id": "auto-fit collapses leading and trailing tracks and their gutters",
+      "container": "width:180px;grid-template-columns:repeat(auto-fit,minmax(30px,1fr));grid-template-rows:20px;column-gap:5px",
+      "items": [
+        "grid-column:2",
+        "grid-column:4"
+      ],
+      "rects": [
+        [
+          0,
+          0,
+          87.5,
+          20
+        ],
+        [
+          92.5,
+          0,
+          87.5,
+          20
+        ]
+      ]
+    },
+    {
+      "id": "auto-fill counts a fixed repetition beside percentage tracks",
+      "container": "width:200px;grid-template-columns:repeat(2,20px) repeat(auto-fill,minmax(20px,20%));grid-template-rows:20px;column-gap:5px",
+      "items": [
+        "grid-column:1",
+        "grid-column:4",
+        "grid-column:-2"
+      ],
+      "rects": [
+        [
+          0,
+          0,
+          20,
+          20
+        ],
+        [
+          95,
+          0,
+          40,
+          20
+        ],
+        [
+          140,
+          0,
+          40,
+          20
+        ]
+      ]
+    },
+    {
+      "id": "auto-fill uses a definite row maximum while retaining auto height",
+      "container": "max-height:92px;grid-template-columns:24px;grid-template-rows:repeat(auto-fill,20px);row-gap:5px",
+      "items": [
+        "grid-row:1",
+        "grid-row:2",
+        "grid-row:-2"
+      ],
+      "rects": [
+        [
+          0,
+          0,
+          24,
+          20
+        ],
+        [
+          0,
+          25,
+          24,
+          20
+        ],
+        [
+          0,
+          50,
+          24,
+          20
+        ]
+      ]
+    },
+    {
+      "id": "does not let invalid declarations replace a valid earlier template",
+      "container": "width:140px;grid-template:[top] 'a b' 21px [bottom] / 30px 40px;grid-template-areas:'l l' 'l x';grid-template-columns:repeat(auto-fill,1fr);grid-template:'a b' / repeat(auto-fill,25px)",
+      "items": [
+        "grid-area:a",
+        "grid-area:b"
+      ],
+      "rects": [
+        [
+          0,
+          0,
+          30,
+          21
+        ],
+        [
+          30,
+          0,
+          40,
+          21
+        ]
+      ]
+    }
+  ]
+}
