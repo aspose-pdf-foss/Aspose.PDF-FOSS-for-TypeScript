@@ -63,6 +63,7 @@ export interface ComputedStyle {
     | 'table-row' | 'table-cell' | 'table-caption';
   float: 'none' | 'left' | 'right';
   clear: 'none' | 'left' | 'right' | 'both';
+  breakBefore: 'auto' | 'page';
   width: Auto<LengthPct>;
   height: Auto<LengthPct>;
   minWidth: Auto<LengthPct>;
@@ -417,6 +418,8 @@ function gridDef(key: keyof ComputedStyle, initial: unknown, compute: PropDef['c
   return { ...def(key, false, initial, compute), validate: (v) => compute(v, PROPERTY_CHECK_CONTEXT) !== undefined };
 }
 
+const breakBefore = kw('auto', 'page');
+
 export const PROPERTIES: ReadonlyMap<string, PropDef> = new Map<string, PropDef>([
   ['font-family', def('fontFamily', true, ['serif'], computeFontFamily)],
   ['font-size', def('fontSize', true, 16, computeFontSize)],
@@ -442,6 +445,10 @@ export const PROPERTIES: ReadonlyMap<string, PropDef> = new Map<string, PropDef>
       'table-row', 'table-cell', 'table-caption'))],
   ['float', def('float', false, 'none', kw('none', 'left', 'right'))],
   ['clear', def('clear', false, 'none', kw('none', 'left', 'right', 'both'))],
+  ['break-before', {
+    ...def('breakBefore', false, 'auto', breakBefore),
+    validate: (value) => breakBefore(value, PROPERTY_CHECK_CONTEXT) !== undefined,
+  }],
   ['width', def('width', false, 'auto', lenAuto())],
   ['height', def('height', false, 'auto', lenAuto())],
   ['min-width', def('minWidth', false, 'auto', nonnegativeLength('auto'))],

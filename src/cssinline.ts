@@ -34,12 +34,18 @@ import { preformat } from './preformat.js';
 import type { NotRendered } from './htmlreport.js';
 import { elementPolicy, selectedOptionText } from './htmlreport.js';
 import type { BlockBox, BoxNode } from './cssbox.js';
+import type { LinkedRun, RunLink } from './runlink.js';
 
 export type FamilyResolver = (families: string[]) => ResolvedFamily;
 export type StyleFontResolver = (style: ComputedStyle) => AuthoringFont | undefined;
 
 export const inlineOffsets = Symbol('inlineOffsets');
 export type CssTextRun = TextRun & { [inlineOffsets]?: readonly ComputedStyle[] };
+
+export interface CssFragmentLinks {
+  target(el: HtmlElement): boolean;
+  link(el: HtmlElement, href: string, report: NotRendered[]): RunLink | undefined;
+}
 
 export type AtomicInline = {
   el: HtmlElement;
@@ -52,6 +58,7 @@ export type AtomicInline = {
   | { kind: 'box'; box: BlockBox }
   | { kind: 'static-position'; box: BoxNode; block: boolean }
   | { kind: 'containing-edge'; edge: 'start' | 'end' }
+  | { kind: 'fragment-anchor' }
 );
 
 export interface InlineContent { runs: TextRun[]; atomics: AtomicInline[] }
@@ -88,7 +95,7 @@ function processText(data: string, ws: ComputedStyle['whiteSpace']): string {
 /** The styling in force at a point in the inline tree. */
 interface State {
   style: ComputedStyle;
-  link: string | undefined;
+  link: RunLink | undefined;
   offsets?: readonly ComputedStyle[];
   containing?: HtmlElement;
 }
@@ -97,7 +104,7 @@ interface State {
 function keyOf(r: TextRun): string {
   return JSON.stringify([
     r.fontSize, r.color, r.underline, r.strikethrough,
-    r.background, r.link,
+    r.background,
   ]);
 }
 
@@ -132,7 +139,7 @@ function runFor(
     });
   }
   if (st.backgroundColor.a > 0) run.background = { color: rgbOf(st.backgroundColor) };
-  if (s.link !== undefined) run.link = s.link;
+  if (s.link !== undefined) (run as LinkedRun).link = s.link;
   return run;
 }
 
@@ -151,11 +158,13 @@ function hasInlineBox(st: ComputedStyle): boolean {
   return false;
 }
 
-function inlineLink(el: HtmlElement, report: NotRendered[], inherited?: string): string | undefined {
+function inlineLink(
+  el: HtmlElement, report: NotRendered[], fragments?: CssFragmentLinks, inherited?: RunLink,
+): RunLink | undefined {
   const href = el.ns === 'html' && el.name === 'a' ? el.attrs.get('href') : undefined;
   if (!href) return inherited;
-  // Fragment links need a map of destinations after placement.
   if (href.startsWith('#')) {
+    if (fragments !== undefined) return fragments.link(el, href, report);
     report.push({ el, kind: 'degraded', construct: 'link', detail: href });
     return inherited;
   }
@@ -173,6 +182,7 @@ export function inlineContentOf(
   parent?: HtmlElement,
   positionChild?: (el: HtmlElement) => { box: BoxNode; block: boolean } | null | undefined,
   inlineBox?: (el: HtmlElement) => BlockBox | undefined,
+  fragments?: CssFragmentLinks,
 ): InlineContent {
   const runs: CssTextRun[] = [];
   const atomics: AtomicInline[] = [];
@@ -190,6 +200,7 @@ export function inlineContentOf(
     const run = runFor(text, s, resolveFamily, el, unsupported, resolveStyleFont);
     const last = runs[runs.length - 1];
     if (!barrier && last !== undefined && last.font === run.font
+      && (last as LinkedRun).link === (run as LinkedRun).link
       && last[inlineOffsets] === run[inlineOffsets] && keyOf(last) === keyOf(run)) {
       last.text += text;
       return;
@@ -219,6 +230,10 @@ export function inlineContentOf(
     }
 
     const offsets = st.position === 'relative' ? [...s.offsets ?? [], st] : s.offsets;
+    if (fragments?.target(n)) {
+      atomics.push({ kind: 'fragment-anchor', el: n, style: st, beforeRun: runs.length, offsets });
+      barrier = true;
+    }
     if (n.ns === 'html' && n.name === 'input') {
       // A browser draws the VALUE in the box, and before zch2.7 we drew
       // nothing at all. Two refusals: `hidden` is hidden by definition, and
@@ -319,7 +334,7 @@ export function inlineContentOf(
 
     const start = runs.length;
     const containing = st.position === 'relative' ? n : s.containing;
-    const next: State = { style: st, link: inlineLink(n, report, s.link), offsets, containing };
+    const next: State = { style: st, link: inlineLink(n, report, fragments, s.link), offsets, containing };
     for (const c of n.children) visit(c, next);
     if (inlineContaining.has(n)) {
       atomics.push({ kind: 'containing-edge', el: n, style: st, beforeRun: start, offsets, edge: 'start' });
@@ -327,10 +342,10 @@ export function inlineContentOf(
     }
   };
 
-  let link: string | undefined;
+  let link: RunLink | undefined;
   for (let ancestor: HtmlNode | null = parent ?? null; ancestor?.kind === 'element'; ancestor = ancestor.parent) {
     if (ancestor.ns === 'html' && ancestor.name === 'a') {
-      link = inlineLink(ancestor, report);
+      link = inlineLink(ancestor, report, fragments);
       break;
     }
   }
@@ -344,7 +359,8 @@ export function inlineContentOf(
   // `/^ +/` does not match, so indentation survives a trim that prose needs.
   const first = runs[0];
   const last = runs[runs.length - 1];
-  const boxes = atomics.filter(a => a.kind !== 'static-position' && a.kind !== 'containing-edge');
+  const boxes = atomics.filter(a => a.kind !== 'static-position' && a.kind !== 'containing-edge'
+    && a.kind !== 'fragment-anchor');
   if (first !== undefined && boxes[0]?.beforeRun !== 0) first.text = first.text.replace(/^ +/, '');
   if (last !== undefined && boxes.at(-1)?.beforeRun !== runs.length) last.text = last.text.replace(/ +$/, '');
   const kept: TextRun[] = [];

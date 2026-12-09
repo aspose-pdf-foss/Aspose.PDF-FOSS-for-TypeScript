@@ -1,10 +1,8 @@
 /** A CSS table box to a TableBuilder.
  *
  *  Invariant: a PURE LEAF. It imports cssbox.js, cssprop.js and textdecor.js
- *  for TYPES, cssvalue.js for `fixedPx`, tableauthor.js for the builder and
- *  bordersides.js for the edge flags, and nothing else — no Document, no PDF
- *  object module, no `node:` import. `createTable` is document-free, which is
- *  what lets every rule here be tested from a hand-built box tree.
+ *  for TYPES and uses the same table builder and span grid as direct table
+ *  authoring. No Document, no PDF object module, no `node:` import.
  *
  *  Invariant: the px -> pt conversion is INJECTED, never computed here.
  *  CLAUDE.md records that the x 0.75 crosses in cssflow.ts and nowhere else;
@@ -17,22 +15,37 @@
  *  legal declaration whose throw must not escape a mapper whose whole contract
  *  is that damage is a value. */
 
-import type { BoxNode, TableBox, TableCellBox } from './cssbox.js';
+import type { BoxNode, TableBox, TableCellBox, TableRowBox } from './cssbox.js';
 import type { ComputedStyle } from './cssprop.js';
 import type { TextRun } from './textdecor.js';
-import { fixedPx } from './cssvalue.js';
-import { createTable } from './tableauthor.js';
+import { resolveLengthPct } from './cssvalue.js';
+import { autoFitWidths, createTable } from './tableauthor.js';
 import type { BorderInfo, CellOptions, TableBuilder } from './tableauthor.js';
+import { buildSpanGrid } from './tablespan.js';
 import type { BorderSides } from './bordersides.js';
 import type { NotRendered } from './htmlreport.js';
+import type { HtmlElement } from './htmldom.js';
+import type { BlockAtomic } from './stamp.js';
+
+type InlineMark = Extract<BlockAtomic, { mark: unknown }>;
 
 export interface TableMapCtx {
   toPt: (px: number) => number;
   scaleRuns: (runs: TextRun[]) => TextRun[];
   skipped: NotRendered[];
+  fragmentMark?: (el: HtmlElement | null, beforeRun: number) => InlineMark | undefined;
 }
 
 const rgb = (c: ComputedStyle['color']): [number, number, number] => [c.rgb[0], c.rgb[1], c.rgb[2]];
+
+function rowMarks(row: TableRowBox, beforeRun: number, c: TableMapCtx): InlineMark[] {
+  const marks: InlineMark[] = [];
+  for (const el of [...(row.groupStarts ?? []), row.el]) {
+    const mark = c.fragmentMark?.(el, beforeRun);
+    if (mark !== undefined) marks.push(mark);
+  }
+  return marks;
+}
 
 /** Every run a box subtree contributes, in order, with a hard break between
  *  sibling blocks.
@@ -48,17 +61,24 @@ const rgb = (c: ComputedStyle['color']): [number, number, number] => [c.rgb[0], 
  *  without it, which is not a degraded rendering but a wrong word. addCell
  *  already splits a cell's text on a newline, so this costs no new vocabulary. */
 function flattenRuns(
-  content: TableCellBox['content'], out: TextRun[], c: TableMapCtx,
+  content: TableCellBox['content'], out: TextRun[], marks: InlineMark[], c: TableMapCtx,
 ): void {
   if (content.kind === 'inline') {
     let start = 0;
     for (const atomic of content.atomics) {
-      if (atomic.kind !== 'box') continue;
+      if (atomic.kind !== 'box' && atomic.kind !== 'fragment-anchor') continue;
       out.push(...content.runs.slice(start, atomic.beforeRun));
-      c.skipped.push({ el: atomic.el, kind: 'degraded', construct: 'table-cell-blocks' });
-      const nested: TextRun[] = [];
-      collectBox(atomic.box, nested, c);
-      out.push(...nested);
+      if (atomic.kind === 'fragment-anchor') {
+        const mark = c.fragmentMark?.(atomic.el, out.length);
+        if (mark !== undefined) marks.push(mark);
+      } else {
+        c.skipped.push({ el: atomic.el, kind: 'degraded', construct: 'table-cell-blocks' });
+        const nested: TextRun[] = [];
+        const nestedMarks: InlineMark[] = [];
+        collectBox(atomic.box, nested, nestedMarks, c);
+        for (const mark of nestedMarks) marks.push({ ...mark, beforeRun: out.length + mark.beforeRun });
+        out.push(...nested);
+      }
       start = atomic.beforeRun;
     }
     out.push(...content.runs.slice(start));
@@ -66,11 +86,13 @@ function flattenRuns(
   }
   for (const child of content.children) {
     if (out.length > 0) out.push({ ...out[out.length - 1], text: '\n' });
-    collectBox(child, out, c);
+    collectBox(child, out, marks, c);
   }
 }
 
-function collectBox(b: BoxNode, out: TextRun[], c: TableMapCtx): void {
+function collectBox(b: BoxNode, out: TextRun[], marks: InlineMark[], c: TableMapCtx): void {
+  const mark = c.fragmentMark?.(b.el, out.length);
+  if (mark !== undefined) marks.push(mark);
   if (b.kind === 'table') {
     // A nested table cannot BE a cell — addCell takes `string | TextRun[]` —
     // so its cells' text flattens into the outer cell rather than being lost.
@@ -79,14 +101,17 @@ function collectBox(b: BoxNode, out: TextRun[], c: TableMapCtx): void {
     // contributes what it has.
     c.skipped.push({ el: b.el, kind: 'degraded', construct: 'table' });
     for (const row of b.rows) {
-      for (const cell of row.cells) {
+      for (const [i, cell] of row.cells.entries()) {
         if (out.length > 0) out.push({ ...out[out.length - 1], text: '\n' });
-        flattenRuns(cell.content, out, c);
+        if (i === 0) marks.push(...rowMarks(row, out.length, c));
+        const mark = c.fragmentMark?.(cell.el, out.length);
+        if (mark !== undefined) marks.push(mark);
+        flattenRuns(cell.content, out, marks, c);
       }
     }
     return;
   }
-  flattenRuns(b.content, out, c);
+  flattenRuns(b.content, out, marks, c);
 }
 
 /** The painted edges of a CSS border box.
@@ -125,6 +150,65 @@ const ALIGN: Record<string, 'left' | 'center' | 'right'> = {
   left: 'left', right: 'right', center: 'center', start: 'left', end: 'right',
   justify: 'left',
 };
+const VALIGN: Record<string, 'top' | 'center' | 'bottom'> = {
+  top: 'top', middle: 'center', bottom: 'bottom',
+};
+
+const sum = (values: number[]): number => values.reduce((total, width) => total + width, 0);
+
+/** Fit CSS width hints against the space within the table's outer gaps. A
+ *  declaration identifies its physical column even in a row of empty cells. */
+function fitColumns(box: TableBox, t: TableBuilder, width: number, spacing: number, c: TableMapCtx): void {
+  const grid = buildSpanGrid(box.rows.map(r => r.cells), t.repeatingRowCount);
+  const { placements, columnCount } = grid;
+  if (columnCount === 0) return;
+  const gap = c.toPt(spacing);
+  const available = Math.max(0, width - spacing * (columnCount + 1));
+  const { max, min, padding } = t.intrinsicColumnWidths(undefined, grid);
+  // Keep the text box positive even for columns made exclusively from empty
+  // spacer cells or cells spanning several columns. If the requested width
+  // is below the content minimum, expand the table to keep the cells legible.
+  const floors = min.map((v, i) => Math.max(v, padding[i] + 0.001));
+  const minimum = sum(floors);
+  const budget = Math.max(c.toPt(available), minimum);
+  const hints = new Array<number>(columnCount).fill(0);
+  const spans: { col: number; count: number; width: number }[] = [];
+  box.rows.forEach((row, r) => row.cells.forEach((cell, i) => {
+    if (cell.style.width === 'auto' || cell.el === null) return;
+    const p = placements[r][i];
+    const hint = positive(c.toPt(resolveLengthPct(cell.style.width, available)));
+    if (hint === undefined) return;
+    if (p.colSpan === 1) hints[p.col] = Math.max(hints[p.col], hint);
+    else spans.push({ col: p.col, count: p.colSpan, width: hint - (p.colSpan - 1) * gap });
+  }));
+  for (const span of spans) {
+    const covered = hints.slice(span.col, span.col + span.count);
+    const unspecified = covered.filter(w => w === 0).length;
+    if (unspecified === 0) continue;
+    const share = (span.width - sum(covered)) / unspecified;
+    if (share <= 0) continue;
+    for (let i = 0; i < covered.length; i++) if (covered[i] === 0) hints[span.col + i] = share;
+  }
+  if (!hints.some(w => w > 0)) {
+    const widths = autoFitWidths(max.map((w, i) => Math.max(w, floors[i])), floors, budget);
+    t.setColumnWidths(widths.map(fixed => ({ fixed })));
+    return;
+  }
+
+  const desired = hints.map((hint, i) => Math.max(0, hint - floors[i]));
+  const requested = sum(desired);
+  const room = budget - minimum;
+  // Satisfy declared widths first. Auto columns share the remaining width by
+  // content size, or every column participates when each has a width hint.
+  const reserved = Math.min(requested, room);
+  const extra = room - reserved;
+  const auto = hints.some(w => w === 0);
+  const weights = hints.map((hint, i) => auto ? (hint === 0 ? Math.max(max[i], floors[i]) : 0) : hint);
+  const weight = sum(weights);
+  t.setColumnWidths(floors.map((floor, i) => ({
+    fixed: floor + (requested === 0 ? 0 : reserved * desired[i] / requested) + extra * weights[i] / weight,
+  })));
+}
 
 /** A size the authoring layer will accept, or undefined for its own default.
  *  `checkPos` rejects 0 and CSS admits `font-size: 0`. */
@@ -143,7 +227,7 @@ function leadingOf(s: ComputedStyle, toPt: (px: number) => number): number | und
 }
 
 /** Build a TableBuilder, or null when there is nothing to build. */
-export function buildTable(box: TableBox, c: TableMapCtx): TableBuilder | null {
+export function buildTable(box: TableBox, c: TableMapCtx, width?: number, spacing = 0): TableBuilder | null {
   if (box.rows.length === 0) return null;
 
   const s = box.style;
@@ -169,9 +253,14 @@ export function buildTable(box: TableBox, c: TableMapCtx): TableBuilder | null {
   box.rows.forEach((row, ri) => {
     const bg = row.style.backgroundColor;
     const r = t.addRow(undefined, bg.a > 0 ? { background: rgb(bg) } : {});
+    const targets = rowMarks(row, 0, c);
+    if (targets.length > 0) {
+      r.markAnchor = (...args) => { for (const { mark } of targets) mark(...args); };
+    }
     for (const cell of row.cells) {
       const runs: TextRun[] = [];
-      flattenRuns(cell.content, runs, c);
+      const marks: InlineMark[] = [];
+      flattenRuns(cell.content, runs, marks, c);
       if (cell.content.kind === 'blocks' && !reportedBlocks) {
         c.skipped.push({
           el: cell.el, kind: 'degraded', construct: 'table-cell-blocks',
@@ -183,11 +272,14 @@ export function buildTable(box: TableBox, c: TableMapCtx): TableBuilder | null {
         colSpan: cell.colSpan,
         rowSpan: cell.rowSpan,
         align: ALIGN[cs.textAlign] ?? 'left',
+        valign: VALIGN[cs.verticalAlign],
         color: rgb(cs.color),
-        // A percentage padding resolves against a containing block a table
-        // cell does not have here, so it reads as 0 — the same refusal
-        // cssresolve.ts already makes for a percentage height.
-        padding: Math.max(0, c.toPt(fixedPx(cs.paddingTop) ?? 0)),
+        padding: {
+          top: Math.max(0, c.toPt(resolveLengthPct(cs.paddingTop, width ?? 0))),
+          right: Math.max(0, c.toPt(resolveLengthPct(cs.paddingRight, width ?? 0))),
+          bottom: Math.max(0, c.toPt(resolveLengthPct(cs.paddingBottom, width ?? 0))),
+          left: Math.max(0, c.toPt(resolveLengthPct(cs.paddingLeft, width ?? 0))),
+        },
       };
       const fontSize = positive(c.toPt(cs.fontSize));
       if (fontSize !== undefined) opts.fontSize = fontSize;
@@ -196,14 +288,15 @@ export function buildTable(box: TableBox, c: TableMapCtx): TableBuilder | null {
       if (cs.backgroundColor.a > 0) opts.background = rgb(cs.backgroundColor);
       // Only outside the repeating block, where the default cannot reach.
       if (cell.header && ri >= leadingHeaders) opts.header = 'column';
-      r.addCell(c.scaleRuns(runs), opts);
+      const built = r.addCell(c.scaleRuns(runs), opts);
+      if (marks.length > 0) built.atomics = marks;
+      const markAnchor = c.fragmentMark?.(cell.el, 0);
+      if (markAnchor !== undefined) built.markAnchor = markAnchor.mark;
     }
   });
 
   if (leadingHeaders > 0) t.setRepeatingRowsCount(leadingHeaders);
-  // CSS column widths are a follow-up: mixing stated and auto columns is what
-  // resolveColumnWidths's ColumnWidth specs are for, and guessing silently
-  // mis-sizes every column rather than failing.
-  t.autoFitColumns();
+  if (width === undefined) t.autoFitColumns();
+  else fitColumns(box, t, width, spacing, c);
   return t;
 }

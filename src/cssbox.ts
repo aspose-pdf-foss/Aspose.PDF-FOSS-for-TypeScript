@@ -39,7 +39,7 @@ import { INITIAL_STYLE, type ComputedStyle, type UnsupportedDeclaration } from '
 import type { TextRun } from './textdecor.js';
 import { computeStyles } from './csscompute.js';
 import { inlineContentOf } from './cssinline.js';
-import type { AtomicInline, FamilyResolver, StyleFontResolver } from './cssinline.js';
+import type { AtomicInline, CssFragmentLinks, FamilyResolver, StyleFontResolver } from './cssinline.js';
 import type { CssFontFace } from './cssfontface.js';
 import type { NotRendered } from './htmlreport.js';
 import { elementPolicy } from './htmlreport.js';
@@ -111,6 +111,8 @@ export interface TableRowBox {
   el: HtmlElement | null;
   style: ComputedStyle;
   section: 'head' | 'body' | 'foot';
+  /** Row groups whose first generated row is this one. */
+  groupStarts?: HtmlElement[];
   cells: TableCellBox[];
 }
 
@@ -201,9 +203,11 @@ export function buildBoxes(
   root: HtmlDocument, resolveFamily: FamilyResolver, limits?: LoadLimits,
   stylesheetFonts?: (faces: readonly CssFontFace[]) => StyleFontResolver,
   interactiveForms = false,
+  fragmentLinks?: (styles: ReadonlyMap<HtmlElement, ComputedStyle>) => CssFragmentLinks,
 ): { boxes: BoxNode[]; fixed: BoxNode[]; unsupported: UnsupportedDeclaration[]; report: NotRendered[];
   stackingOrder?: ReadonlyMap<HtmlElement, number> } {
   const { styles, unsupported, fontFaces } = computeStyles(root, limits);
+  const fragments = fragmentLinks?.(styles);
   const report: NotRendered[] = [];
   const resolveStyleFont = fontFaces.length ? stylesheetFonts?.(fontFaces) : undefined;
   const controls = new Map<HtmlElement, HtmlControl>();
@@ -245,7 +249,7 @@ export function buildBoxes(
       }, child => {
         const box = boxFor(child);
         return box !== null && box.kind !== 'table' ? box : undefined;
-      });
+      }, fragments);
 
   const layoutChildren = (el: HtmlElement, style: ComputedStyle): BoxNode[] => {
     const children: BoxNode[] = [];
@@ -422,7 +426,10 @@ export function buildBoxes(
       const grouped = SECTION_OF[st.display];
       if (grouped !== undefined) {
         flushStrays();
+        const start = rows.length;
         collectRows(child, st, grouped, rows, caption);
+        const first = rows[start];
+        if (first !== undefined) (first.groupStarts ??= []).push(child);
         continue;
       }
       if (st.display === 'table-caption') {

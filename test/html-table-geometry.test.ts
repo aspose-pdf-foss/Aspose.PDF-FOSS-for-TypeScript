@@ -1,0 +1,123 @@
+import { describe, expect, it } from 'vitest';
+import { Document, LinkAnnotation, PageFormat } from '../src/index.js';
+
+function render(table: string) {
+  const doc = Document.New();
+  return doc.AddHtml('<!doctype html><body style="margin:0">' + table, {
+    format: PageFormat.custom(340, 400), marginLeft: 20, marginRight: 20,
+  }).pages[0].GetTextFragments();
+}
+
+describe('HTML table geometry', () => {
+  it('reserves the percentage columns of a three-cell agenda row', () => {
+    const text = render('<table width="100%" cellpadding="0" cellspacing="0" style="font-size:10pt"><tr>'
+      + '<td width="4%">&nbsp;</td><td width="4%">1.</td>'
+      + '<td>Approve the agreement and plan at the next meeting, after reviewing the proposal '
+      + 'and considering the resolutions outlined in the materials accompanying this notice. '
+      + 'A copy of the proposed agreement is attached for review before the vote.</td></tr></table>');
+    expect(text[0].text).toMatch(/^1\. Approve/);
+    expect(text[0].quad[0]).toBeCloseTo(32, 1);
+    expect(text[1].quad[0]).toBeCloseTo(44, 1);
+  });
+
+  it('uses the percentage hints in an empty width row', () => {
+    const text = render('<table width="100%" cellpadding="0" cellspacing="0"><tr>'
+      + '<td width="20%"></td><td width="50%"></td><td width="30%"></td></tr>'
+      + '<tr><td>First</td><td>Second</td><td>Third</td></tr></table>');
+    expect(text.find(f => f.text === 'First')?.quad[0]).toBeCloseTo(20, 1);
+    expect(text.find(f => f.text === 'Second')?.quad[0]).toBeCloseTo(80, 1);
+    expect(text.find(f => f.text === 'Third')?.quad[0]).toBeCloseTo(230, 1);
+  });
+
+  it('respects table and cell width hints with author CSS overriding the attributes', () => {
+    const text = render('<style>table { width:80% } td:first-child { width:25% }</style>'
+      + '<table width="100%" cellpadding="0" cellspacing="0"><tr>'
+      + '<td width="50%">First</td><td>Second</td></tr></table>');
+    expect(text.find(f => f.text === 'Second')?.quad[0]).toBeCloseTo(80, 1);
+  });
+
+  it('uses zero HTML padding and lets CSS set an individual cell side', () => {
+    const text = render('<table cellpadding="0" cellspacing="0"><tr>'
+      + '<td width="50%" style="padding-left:8px">First</td>'
+      + '<td width="50%">Second</td></tr></table>');
+    expect(text.find(f => f.text === 'First')?.quad[0]).toBeCloseTo(26, 1);
+    expect(text.find(f => f.text === 'Second')?.quad[0]).toBeCloseTo(170, 1);
+  });
+
+  it('renders an empty spacer column without authored widths', () => {
+    const text = render('<style>td { padding:0 }</style><table cellspacing="0"><tr>'
+      + '<td>First</td><td></td><td>Third</td></tr></table>');
+    expect(text.map(f => f.text)).toEqual(['First', 'Third']);
+  });
+
+  it.each(['0', '0%', '1'])('keeps content and spacing in a table whose width="%s" is too small', (width) => {
+    const text = render(`<table width="${width}" cellspacing="8"><tr>
+      <td>Report</td><td style="font-family:monospace">Information</td></tr></table><p>Following</p>`);
+    const report = text.find(f => f.text === 'Report');
+    const information = text.find(f => f.text === 'Information');
+    expect(report).toBeDefined();
+    expect(information).toBeDefined();
+    expect(information!.quad[1]).toBeCloseTo(report!.quad[1], 4);
+    expect(information!.quad[0] - report!.quad[2]).toBeGreaterThanOrEqual(6);
+    expect(text.some(f => f.text === 'Following')).toBe(true);
+  });
+
+  it('gives a width-only row no text height and centers a cell with legacy alignment', () => {
+    const withWidthRow = render('<table cellpadding="0" cellspacing="0"><tr>'
+      + '<td width="50%"></td><td width="50%"></td></tr>'
+      + '<tr><td>First</td><td align="center">Second</td></tr></table>');
+    const withoutWidthRow = render('<table cellpadding="0" cellspacing="0">'
+      + '<tr><td width="50%">First</td><td width="50%" align="center">Second</td></tr></table>');
+    expect(withWidthRow[0].quad[1]).toBeCloseTo(withoutWidthRow[0].quad[1], 3);
+    const centered = withWidthRow.find(f => f.text === 'Second')!;
+    expect((centered.quad[0] + centered.quad[2]) / 2).toBeCloseTo(245, 1);
+  });
+
+  it('preserves legacy cell spacing around and between equal-width cells', () => {
+    const text = render('<table width="100%" cellpadding="0" cellspacing="8"><tr>'
+      + '<td width="50%">First</td><td width="50%">Second</td></tr>'
+      + '<tr><td>Third</td><td>Fourth</td></tr></table>');
+    const first = text.find(f => f.text === 'First')!;
+    const second = text.find(f => f.text === 'Second')!;
+    const third = text.find(f => f.text === 'Third')!;
+    expect(first.quad[0]).toBeCloseTo(26, 1);
+    expect(second.quad[0]).toBeCloseTo(173, 1);
+    expect(first.quad[1] - third.quad[1]).toBeCloseTo(20.4, 1);
+  });
+});
+
+it.each([
+  ['row', '<tr id="target"><td>Target</td></tr>'],
+  ['row group', '<tbody id="target"><tr><td>Target</td></tr></tbody>'],
+])('links to the placed top of a table %s', (_kind, target) => {
+  const doc = Document.New();
+  const { page } = doc.AddPage(PageFormat.custom(300, 240));
+  const { skipped } = page.AddHtml(`
+    <style>body,p {margin:0;font-size:12pt;line-height:16pt}</style>
+    <p><a href="#target">Jump</a></p>
+    <table cellpadding="0" cellspacing="8">
+      <tbody><tr><td>Before</td></tr></tbody>
+      ${target}
+    </table>
+  `, [53, 47, 150, 100]);
+  const link = page.Annotations.find(a => a instanceof LinkAnnotation);
+  expect(link?.Dest).toMatchObject({ page: 1, view: { type: 'XYZ', left: 59, top: 103 } });
+  expect(skipped.filter(r => r.construct === 'link')).toEqual([]);
+});
+
+it('preserves a row fragment when a nested table flattens into the outer cell', () => {
+  const doc = Document.New();
+  const { page } = doc.AddPage(PageFormat.custom(300, 240));
+  page.AddHtml(`
+    <style>body,p {margin:0;font-size:12pt;line-height:16pt}</style>
+    <p><a href="#target">Jump</a></p>
+    <table cellpadding="0" cellspacing="0"><tr><td>Before
+      <table><tr id="target"><td>Target</td></tr></table>
+    </td></tr></table>
+  `, [53, 47, 150, 100]);
+  const link = page.Annotations.find(a => a instanceof LinkAnnotation);
+  const target = page.GetTextFragments().find(f => f.text === 'Target')!;
+  expect(link?.Dest).toMatchObject({
+    page: 1, view: { type: 'XYZ', left: target.quad[0], top: target.quad[1] + 12 },
+  });
+});

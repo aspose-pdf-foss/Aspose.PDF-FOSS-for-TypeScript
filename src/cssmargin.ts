@@ -83,7 +83,7 @@ function isEmpty(r: ResolvedBox): boolean {
   if ((display === 'grid' || display === 'inline-grid')
     && (gridTemplateRows.tracks.length > 0 || gridTemplateAreas.rows > 0 || minHeight !== 'auto')) return false;
   const c = r.box.content;
-  if (c.kind === 'inline') return c.runs.length === 0 && c.atomics.length === 0;
+  if (c.kind === 'inline') return c.runs.length === 0 && c.atomics.every(a => a.kind === 'fragment-anchor');
   return c.children.length === 0;
 }
 

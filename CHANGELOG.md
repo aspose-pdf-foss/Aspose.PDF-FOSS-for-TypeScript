@@ -21,6 +21,13 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ### Added
 
+- **Filing page breaks, links, and legacy tables.** HTML import honors
+  explicit page breaks before empty and populated blocks. Fragment links
+  reach printed `id` and `a[name]` targets. Table sizing preserves declared
+  percentage columns and legacy cell padding and spacing, including zero
+  padding in narrow cells. The full R.R. Donnelley filing and an excerpt
+  were remeasured against Chrome print. (f2jz.10)
+
 - **Positioned HTML print continuation.** Oversized transformed and absolute
   boxes can split across pages with their links and widgets. Inline text
   supports relative offsets, and an absolute box can use its source position

@@ -1,9 +1,8 @@
 # RRD filing fidelity
 
-The full filing aborts TypeScript `Document.AddHtml` in a table on its fourth
-source section. A six-section excerpt renders and exposes three gaps in the
-general importer. Extend that importer first, then remeasure before deciding
-whether to add a specialized RRD renderer. The work is tracked in `f2jz.10`.
+The initial TypeScript `Document.AddHtml` run aborted in a table on the fourth
+source section. A six-section excerpt exposed gaps in page breaks, internal
+links, and table sizing. The `f2jz.10` remeasurement follows the baseline.
 
 ## Filing and setup
 
@@ -91,6 +90,39 @@ The same defects can affect other HTML with forced breaks, fragment links, and
 percent-width tables. The current evidence supports fixing those generic
 behaviors first. The comparison covers one filing and one table row, with the
 case normalization required to run the .NET RRD renderer.
+
+## Remeasurement after `f2jz.10`
+
+The same input and print settings now produce complete PDFs through the general
+TypeScript importer. The full filing preserves all 242 authored breaks, and all
+243 contents backlinks appear in the top 120 pt on separate pages. Both
+renderers produce working local links to 112 distinct destinations in the full
+filing. The annotations differ in count because they follow each renderer's
+line wrapping.
+
+| Input and renderer | PDF pages | Backlinks in top 120 pt | Clickable local destinations | Contents page | Two sampled entry destinations |
+| --- | ---: | ---: | ---: | ---: | --- |
+| Full, TypeScript | 386 | 243 / 243 | 356 | 10 | 14, 23 |
+| Full, Chrome | 340 | 243 / 243 | 359 | 10 | 14, 28 |
+| Excerpt, TypeScript | 9 | 6 / 6 | 9 | 6 | 7, 8 |
+| Excerpt, Chrome | 9 | 6 / 6 | 9 | 6 | 7, 8 |
+
+The TypeScript destinations land on the rendered headings. The two sampled
+`/XYZ` top coordinates sit 10 pt above their heading baselines. All full-file
+fragment targets resolve. In the excerpt, the 28 reported missing targets point
+to sections omitted by the excerpt selection.
+
+The five TypeScript registration-row text starts are 96.00, 260.39, 361.72,
+420.83, and 507.05 pt in both runs. The largest horizontal difference from
+Chrome is 0.45 pt, within the 1 pt comparison tolerance for these text edges.
+TypeScript places the row on page 2 and Chrome on page 1. Both TypeScript PDFs
+passed `qpdf --check`.
+
+Comparing the page spans between corresponding contents backlinks accounts for
+the 46-page total difference. TypeScript uses one more page in 73 spans, one
+fewer page in 27, and the same page count in 143. The results support keeping
+the general importer for the measured filing features. The remaining
+within-section pagination differences are tracked in `f2jz.16`.
 
 ## Reproduce
 

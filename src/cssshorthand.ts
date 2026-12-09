@@ -39,6 +39,7 @@ export const SHORTHANDS: ReadonlySet<string> = new Set([
   'border-width', 'border-style', 'border-color',
   'font', 'background', 'list-style', 'text-decoration',
   'border-radius', 'background-position',
+  'page-break-before',
   'flex', 'flex-flow', 'gap',
   'grid-row', 'grid-column', 'grid-area', 'grid-template', 'place-content', 'place-items', 'place-self',
 ]);
@@ -404,6 +405,7 @@ export const GOVERNS: Record<string, string[]> = {
   'border-radius': ['border-top-left-radius', 'border-top-right-radius',
     'border-bottom-right-radius', 'border-bottom-left-radius'],
   'background-position': ['background-position-x', 'background-position-y'],
+  'page-break-before': ['break-before'],
   'list-style': ['list-style-type', 'list-style-position'],
   'text-decoration': ['text-decoration-line', 'text-decoration-style',
     'text-decoration-color'],
@@ -436,6 +438,11 @@ export function expandShorthand(
   if (p.length === 0) return undefined;
 
   switch (n) {
+    case 'page-break-before': {
+      const value = keywordOf(v);
+      if (value !== 'always' && value !== 'auto') return undefined;
+      return [['break-before', [{ kind: 'ident', value: value === 'always' ? 'page' : 'auto' }]]];
+    }
     case 'grid-row':
     case 'grid-column':
     case 'grid-area': return gridPlacementShorthand(n, v);

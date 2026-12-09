@@ -239,8 +239,8 @@ function cellExtents(
  *  natural widths fit, every column gets its need plus a share of the slack;
  *  when they do not, all shrink together rather than one collapsing. Anything
  *  landing under its min-content is then raised to it, and the shortfall taken
- *  proportionally from the columns still above their own floor. */
-function autoFitWidths(max: number[], min: number[], total: number): number[] {
+ *  proportionally from the columns still above their own floor. @internal */
+export function autoFitWidths(max: number[], min: number[], total: number): number[] {
   const n = max.length;
   const maxSum = max.reduce((a, b) => a + b, 0);
   const minSum = min.reduce((a, b) => a + b, 0);
@@ -427,6 +427,8 @@ function validateHeader(h: unknown): void {
 /** One cell in a table row: a text string, optional per-cell style, and how many
  *  columns it spans. */
 export class CellBuilder {
+  /** @internal Position of a local HTML destination on the cell's border box. */
+  markAnchor?: Extract<BlockAtomic, { mark: unknown }>['mark'];
   /** A cached cell image (from {@link setImage}) with intrinsic pixel size, or
    *  undefined. Painted aspect-fit into the cell box, under any cell text. */
   image?: { built: BuiltImage; width: number; height: number; opts: CellImageOptions };
@@ -440,7 +442,7 @@ export class CellBuilder {
     /** Boxes among this cell's runs, built once by `addCell` (`dsw8`). The
      *  SAME array reaches both the measure and the paint, which is what stops
      *  a cell being sized against one set of pictures and drawn with another. */
-    readonly atomics?: BlockAtomic[],
+    public atomics?: BlockAtomic[],
   ) {}
 
   /** Embed `data` (JPEG/PNG) in this cell, aspect-fit to the cell box. Validates
@@ -469,6 +471,9 @@ export class CellBuilder {
 /** One row: an ordered list of cells plus an optional row-level style. */
 export class RowBuilder {
   readonly cells: CellBuilder[] = [];
+
+  /** @internal Destination at the first painted top of this row. */
+  markAnchor?: CellBuilder['markAnchor'];
 
   /** @internal Backing store for {@link minHeight} / {@link setMinHeight}. */
   private _minHeight: number;
@@ -594,12 +599,15 @@ export class TableBuilder {
   }
 
   /** @internal Max-content and min-content width per column, including each
-   *  contributing cell's horizontal padding. */
-  private contentWidths(tablePadding?: number): { max: number[]; min: number[] } {
-    const n = this.columnCount();
+   *  contributing cell's padding, plus the separate floor for cell padding. */
+  intrinsicColumnWidths(
+    tablePadding?: number, grid = this.spanGrid(),
+  ): { max: number[]; min: number[]; padding: number[] } {
+    const n = this.forcedColumnCount ?? grid.columnCount;
     const max = new Array<number>(n).fill(0);
     const min = new Array<number>(n).fill(0);
-    const { placements } = this.spanGrid();
+    const padding = new Array<number>(n).fill(0);
+    const { placements } = grid;
     for (let r = 0; r < this.rows.length; r++) {
       const row = this.rows[r];
       for (let i = 0; i < row.cells.length; i++) {
@@ -610,16 +618,18 @@ export class TableBuilder {
         // the choice CSS auto-layout makes for the same reason. rowSpan does
         // not enter this rule at all — a tall cell is still exactly as wide as
         // the columns it covers.
+        const st = resolveCellStyle(cell, row.style, this.defaults, tablePadding);
+        const pad = st.padding.left + st.padding.right;
+        for (let k = p.col; k < p.col + p.colSpan; k++)
+          padding[k] = Math.max(padding[k], pad / p.colSpan);
         if (p.colSpan === 1 && p.col < n) {
-          const st = resolveCellStyle(cell, row.style, this.defaults, tablePadding);
-          const pad = st.padding.left + st.padding.right;
           const { longestLine, longestWord } = cellExtents(cell.text, st, cell.atomics);
           max[p.col] = Math.max(max[p.col], longestLine + pad);
           min[p.col] = Math.max(min[p.col], longestWord + pad);
         }
       }
     }
-    return { max, min };
+    return { max, min, padding };
   }
 
   /** The repeating-header row count set via {@link setRepeatingRowsCount}
@@ -692,10 +702,12 @@ export class TableBuilder {
     t._repeatingRows = this._repeatingRows;
     for (const r of this.rows) {
       const nr = new RowBuilder(r.style, r.minHeight);
+      nr.markAnchor = r.markAnchor;
       for (const c of r.cells) {
         const m = f(c, r);
         if (m === undefined) { nr.cells.push(c); continue; }
         const nc = new CellBuilder(m.text, c.options, c.colSpan, c.rowSpan, c.header, m.atomics);
+        nc.markAnchor = c.markAnchor;
         if (c.image !== undefined) nc.image = c.image;
         nr.cells.push(nc);
       }
@@ -717,7 +729,7 @@ export class TableBuilder {
     if (n === 0) return [];
     // Explicit widths win over a measurement.
     if (this.autoFit && this.columnSpecs === undefined) {
-      const { max, min } = this.contentWidths(opts.cellPadding);
+      const { max, min } = this.intrinsicColumnWidths(opts.cellPadding);
       return autoFitWidths(max, min, totalWidth);
     }
     const specs = this.columnSpecs ?? Array.from({ length: n }, () => ({ fraction: 1 } as ColumnWidth));
@@ -751,10 +763,14 @@ export class TableBuilder {
     cellPadding?: number;
     /** @internal A fitted replacement cannot paint an unbreakable word past its cell. */
     requireFit?: boolean;
+    /** @internal Spacing and empty-cell height for CSS separate table layout. */
+    cellSpacing?: number;
+    collapseEmptyCells?: boolean;
   } = {}): TableMetrics {
     if (!Array.isArray(columnWidths) || !columnWidths.every((w) => Number.isFinite(w) && w > 0))
       throw new TypeError('columnWidths must be an array of positive finite numbers');
     const override = opts.cellPadding;
+    const gap = opts.cellSpacing ?? 0;
     if (override !== undefined && (!Number.isFinite(override) || override < 0))
       throw new TypeError('cellPadding must be a non-negative finite number');
     const cols = this.columnCount();
@@ -778,7 +794,7 @@ export class TableBuilder {
         const p = grid.placements[r][i];
         if (p.col + p.colSpan > columnWidths.length)
           throw new TypeError(`a row's spans overrun the ${columnWidths.length} provided columns`);
-        let outerWidth = 0;
+        let outerWidth = (p.colSpan - 1) * gap;
         for (let k = 0; k < p.colSpan; k++) outerWidth += columnWidths[p.col + k];
         const st = resolveCellStyle(cell, row.style, this.defaults, override);
         const innerWidth = outerWidth - st.padding.left - st.padding.right;
@@ -811,7 +827,7 @@ export class TableBuilder {
           fontSize: run.fontSize ?? st.fontSize,
         }));
         const res = layoutRuns(
-          weaveByBeforeRun(pieces, cell.atomics,
+          weaveByBeforeRun(pieces, cell.atomics?.filter(a => !('mark' in a)),
             (a) => ({ atomic: { width: a.width, height: a.height, align: a.align } })),
           innerWidth, Infinity, st.leading, st.fontSize, 0, hy);
         if (opts.requireFit && res.lines.some(line => line.width > innerWidth + 1e-6))
@@ -820,7 +836,7 @@ export class TableBuilder {
         // than the cell's font size claims a taller band, and a row sized on the
         // flat product would let its glyphs spill out of the row.
         const textHeight = res.lines.length === 0
-          ? st.leading                       // an empty cell still occupies a line
+          ? (opts.collapseEmptyCells ? 0 : st.leading)
           : res.lines.reduce((n, l) => n + l.height, 0);
         const imageHeight = cell.image
           ? (cell.image.opts.height ?? cell.image.height * innerWidth / cell.image.width)
@@ -840,8 +856,9 @@ export class TableBuilder {
     }
 
     // Pass 2.
-    applySpanDeficits(grid, rowHeights, needs);
-    return { rowHeights, totalHeight: rowHeights.reduce((a, b) => a + b, 0), cellLines, grid };
+    applySpanDeficits(grid, rowHeights, needs, gap);
+    const totalHeight = rowHeights.reduce((a, b) => a + b, rowHeights.length > 0 ? gap * (rowHeights.length + 1) : 0);
+    return { rowHeights, totalHeight, cellLines, grid };
   }
 }
 

@@ -54,6 +54,23 @@ export interface RunLinkBox {
   mcid?: number;
 }
 
+/** Place the annotation of a linked run after its local target was laid out. */
+export function placeRunGoTo(
+  from: Page, rect: RunLinkBox['rect'], elem: StructElement | undefined,
+  target: { page: Page; x: number; top: number },
+): LinkAnnotation {
+  const annot = addLink(from.Document, from, {
+    rect,
+    action: {
+      type: 'goto', page: target.page.Number,
+      view: { type: 'XYZ', left: target.x, top: target.top, zoom: null },
+    },
+    border: 0,
+  });
+  elem?.AddAnnotation(annot);
+  return annot;
+}
+
 /** Place a /Link over each box, and — when `parent` is given — a /Link structure
  *  element holding the boxes' marked content plus their annotations.
  *

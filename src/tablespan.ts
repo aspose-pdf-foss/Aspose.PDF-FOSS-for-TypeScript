@@ -105,6 +105,7 @@ export function buildSpanGrid(
  *  over the array it built anyway. */
 export function applySpanDeficits(
   grid: SpanGrid, rowHeights: number[], needs: readonly (readonly number[])[],
+  rowGap = 0,
 ): void {
   const spans: { p: Placement; need: number }[] = [];
   for (let r = 0; r < grid.placements.length; r++)
@@ -123,7 +124,7 @@ export function applySpanDeficits(
     (a.p.row + a.p.rowSpan) - (b.p.row + b.p.rowSpan) || a.p.row - b.p.row);
 
   for (const { p, need } of spans) {
-    let have = 0;
+    let have = (p.rowSpan - 1) * rowGap;
     for (let r = p.row; r < p.row + p.rowSpan; r++) have += rowHeights[r];
     // ALL of the deficit goes to the last covered row, never spread across
     // them: a row must never grow because of a spanning cell that starts above

@@ -792,7 +792,7 @@ function placeInlineMarks(
   for (const marker of marks) {
     const index = marker.beforeRun;
     if (remainder.length > 0 && (index > firstRest
-      || (lines.length === 0 && index === firstRest))) {
+      || (index === firstRest && (lines.length === 0 || (marker.atStart && right[index] === undefined))))) {
       rest.atomics.push({ ...marker, beforeRun: index - firstRest });
       continue;
     }

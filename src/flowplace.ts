@@ -11,7 +11,7 @@ import { runOperation, type OperationContext, type OperationSteps } from './oper
 import type { Document } from './document.js';
 import type { Page } from './page.js';
 import type { StructElement } from './struct.js';
-import { pageOverlay, type BaselineOffsets, type FlowElement, type FlowPageArea } from './flowelement.js';
+import { forcedPageBreak, pageOverlay, type BaselineOffsets, type FlowElement, type FlowPageArea } from './flowelement.js';
 import { UnsupportedFeatureError } from './errors.js';
 import {
   clearTo, insetsAt, nextBoundary, pruneFloats, resolveFloatTop, type ActiveFloat,
@@ -86,6 +86,7 @@ export function* placeElementsSteps(doc: Document, page: Page, elements: FlowEle
   const deferOverlay = options.deferOverlay ?? ((el: FlowElement) => { continuation.push(el); });
   let top = rectTop;
   let started = false;
+  let startedAtBreak = false;
   let retryingFloatBlock = false;
   let pendingAfter = 0;
   // Floats in force. The same bookkeeping Render does, over ONE rect: no next
@@ -109,6 +110,13 @@ export function* placeElementsSteps(doc: Document, page: Page, elements: FlowEle
     let stopped: PlaceElementsResult | undefined;
     operationUnit: {
     const el = elements[i];
+    if (el === forcedPageBreak) {
+      // Keep the boundary in the remainder so a trailing empty break still
+      // asks for a fresh rect and consecutive breaks can leave a blank one.
+      if (started || startedAtBreak) stopped = stop(elements.slice(i));
+      startedAtBreak = true;
+      break operationUnit;
+    }
     floats = pruneFloats(floats, top);
     if (el.floatIndependent && el.clear !== undefined) {
       const target = clearTo(floats, el.clear);

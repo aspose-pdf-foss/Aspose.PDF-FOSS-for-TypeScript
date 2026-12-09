@@ -381,14 +381,53 @@ function bySortKey(a: Candidate, b: Candidate): number {
 
 const NO_SPEC: Specificity = [0, 0, 0];
 
+/** A legacy HTML dimension starts with a non-negative number. Only width
+ *  attributes on tables and cells accept percentages. */
+function htmlDimension(raw: string | undefined, percent = false): string | undefined {
+  const m = raw?.match(/^[\t\n\f\r ]*(\d+(?:\.\d*)?|\.\d+)(%)?/);
+  if (m === undefined || m === null || !Number.isFinite(Number(m[1]))) return undefined;
+  return Number(m[1]) + (percent && m[2] ? '%' : 'px');
+}
+
+function tableHints(n: HtmlElement, padding: string | undefined): Candidate | undefined {
+  if (n.ns !== 'html') return undefined;
+  const cell = n.name === 'td' || n.name === 'th';
+  const tbl = n.name === 'table';
+  if (!cell && !tbl && n.name !== 'tr' && n.name !== 'thead'
+      && n.name !== 'tbody' && n.name !== 'tfoot') return undefined;
+  const decls: Candidate['decls'] = [];
+  const hint = (name: string, value: string | undefined): void => {
+    if (value !== undefined) decls.push([name, parseComponentValueList(value)]);
+  };
+  if (cell || tbl) hint('width', htmlDimension(n.attrs.get('width'), true));
+  if (tbl) hint('border-spacing', htmlDimension(n.attrs.get('cellspacing')));
+  if (cell) {
+    for (const side of ['top', 'right', 'bottom', 'left']) hint(`padding-${side}`, padding);
+  }
+  if (!tbl) {
+    const align = n.attrs.get('align')?.toLowerCase();
+    if (align === 'left' || align === 'center' || align === 'right' || align === 'justify')
+      hint('text-align', align);
+    const valign = n.attrs.get('valign')?.toLowerCase();
+    if (valign === 'top' || valign === 'middle' || valign === 'bottom' || valign === 'baseline')
+      hint('vertical-align', valign);
+  }
+  // HTML presentational hints precede every author rule, including a rule
+  // with zero specificity. They still beat normal UA defaults.
+  return decls.length === 0 ? undefined : { tier: 2, spec: NO_SPEC, order: -1, decls };
+}
+
 export function cascade(
   root: HtmlDocument, c: Collected,
 ): Map<HtmlElement, ElementDeclarations> {
   const out = new Map<HtmlElement, ElementDeclarations>();
 
-  const visit = (n: HtmlNode): void => {
+  const visit = (n: HtmlNode, cellPadding?: string): void => {
     if (n.kind === 'element') {
+      if (n.ns === 'html' && n.name === 'table') cellPadding = htmlDimension(n.attrs.get('cellpadding'));
       const hits: Candidate[] = [];
+      const hints = tableHints(n, cellPadding);
+      if (hints !== undefined) hits.push(hints);
       for (const r of c.rules) {
         if (matches(r.sel, n)) {
           hits.push({ tier: r.tier, spec: r.spec, order: r.order, decls: r.decls });
@@ -428,7 +467,7 @@ export function cascade(
 
     // Never `n.content`: a template's content is not part of the document.
     if (n.kind === 'element' || n.kind === 'document' || n.kind === 'fragment') {
-      for (const ch of n.children) visit(ch);
+      for (const ch of n.children) visit(ch, cellPadding);
     }
   };
   visit(root);

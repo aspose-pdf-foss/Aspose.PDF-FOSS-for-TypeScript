@@ -53,10 +53,25 @@ function placeAnnotation(doc: Doc, dict: PdfDict, matrix: Matrix): void {
 
 interface TransformScope {
   matrix: Matrix;
-  added: Map<PdfDict, Matrix>;
+  added: Map<PdfDict, Matrix | null>;
 }
 
 const scopes = new WeakMap<PdfDict, TransformScope>();
+
+/** Snapshot the source scope now so a link can be created on another page's
+ * turn. Its annotation must not inherit whatever scope its target is in. */
+export function captureLinkGeometry(page: PlaceContext['page']): (dict: PdfDict) => void {
+  const matrix = scopes.get(page.Dict)?.matrix;
+  return dict => {
+    scopes.get(page.Dict)?.added.set(dict, null);
+    if (matrix !== undefined) placeAnnotation(page.Document, dict, matrix);
+  };
+}
+
+export function paintedPoint(page: PlaceContext['page'], x: number, y: number): [number, number] {
+  const matrix = scopes.get(page.Dict)?.matrix;
+  return matrix === undefined ? [x, y] : apply(matrix, x, y);
+}
 
 /** CSS matrices are applied per drawing scope. Annotation geometry receives
  *  the composed matrix once so nested rotations do not inflate widget boxes. */
@@ -67,7 +82,7 @@ export function paintWithTransform(ctx: PlaceContext, matrix: Matrix, paint: () 
   const parent = scopes.get(page.Dict);
   const scope = {
     matrix: parent === undefined ? matrix : mul(matrix, parent.matrix),
-    added: parent?.added ?? new Map<PdfDict, Matrix>(),
+    added: parent?.added ?? new Map<PdfDict, Matrix | null>(),
   };
   scopes.set(page.Dict, scope);
   try {
@@ -79,7 +94,11 @@ export function paintWithTransform(ctx: PlaceContext, matrix: Matrix, paint: () 
         if (isDict(dict) && !scope.added.has(dict)) scope.added.set(dict, scope.matrix);
       }
     }
-    if (parent === undefined) for (const [dict, cm] of scope.added) placeAnnotation(doc, dict, cm);
+    if (parent === undefined) {
+      for (const [dict, cm] of scope.added) {
+        if (cm !== null) placeAnnotation(doc, dict, cm);
+      }
+    }
   } finally {
     if (parent === undefined) scopes.delete(page.Dict);
     else scopes.set(page.Dict, parent);

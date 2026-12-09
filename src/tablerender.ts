@@ -83,6 +83,7 @@ interface Placed {
   /** Boxes among this cell's runs, built by addCell (dsw8). The SAME array
    *  the measure sized the row against. */
   atomics?: BlockAtomic[];
+  markAnchor?: Extract<BlockAtomic, { mark: unknown }>['mark'];
   image?: { built: BuiltImage; width: number; height: number; opts: CellImageOptions };
   /** The /TD or /TH this cell's text is tagged into. Tagged mode only. */
   struct?: StructElement;
@@ -138,9 +139,10 @@ function rangeIndices(start: number, end: number): number[] {
  *  right `bottom`, and no cell is ever placed against a row that is not on the
  *  page. */
 function placeRows(
-  table: TableBuilder, rowIndices: number[],
+  table: TableBuilder, page: Page, rowIndices: number[],
   rowHeights: number[], grid: SpanGrid, columnX: number[], widths: number[], top: number,
   tablePadding?: number, tagger?: TableTagger, wrappedFixedCells?: ReadonlySet<CellBuilder>,
+  gap = 0,
 ): Placed[] {
   const placed: Placed[] = [];
   let rowTop = top;
@@ -148,14 +150,15 @@ function placeRows(
     const rowBottom = rowTop - rowHeights[r];
     tagger?.beginRow();
     const row = table.rows[r];
+    row.markAnchor?.(page, columnX[0], rowTop, columnX[0], rowBottom);
     for (let i = 0; i < row.cells.length; i++) {
       const cell = row.cells[i];
       const p = grid.placements[r][i];
-      let cellW = 0;
+      let cellW = (p.colSpan - 1) * gap;
       for (let k = 0; k < p.colSpan; k++) cellW += widths[p.col + k];
       // A spanning cell's background, border and text box are its FULL span
       // box: the three paint passes read `h` and need no change at all.
-      let cellH = 0;
+      let cellH = (p.rowSpan - 1) * gap;
       for (let k = 0; k < p.rowSpan; k++) cellH += rowHeights[p.row + k];
       const struct = tagger?.cell(cell, r, table.repeatingRowCount, p.rowSpan);
       // Appended here, not in the image pass: paintPlaced draws every image
@@ -169,10 +172,10 @@ function placeRows(
         text: cell.text,
         fixedTextWrap: wrappedFixedCells?.has(cell),
         style: resolveCellStyle(cell, row.style, table.defaults, tablePadding),
-        image: cell.image, atomics: cell.atomics, struct, figure,
+        image: cell.image, atomics: cell.atomics, markAnchor: cell.markAnchor, struct, figure,
       });
     }
-    rowTop = rowBottom;
+    rowTop = rowBottom - gap;
   }
   return placed;
 }
@@ -230,11 +233,14 @@ function paintPlaced(
 
   // Pass 2: cell text (middle), aligned per resolved style.
   for (const p of placed) {
+    const top = p.bottom + p.h;
+    p.markAnchor?.(page, p.x, top, p.x, p.bottom);
     const rect: [number, number, number, number] = [
       p.x + p.style.padding.left, p.bottom + p.style.padding.bottom,
       p.w - p.style.padding.left - p.style.padding.right,
       p.h - p.style.padding.top - p.style.padding.bottom,
     ];
+    if (rect[3] <= 0) continue; // An empty CSS cell has no line box to stamp.
     // The cell's `textBackground` becomes the stamp's `background`: inside a
     // cell, `background` already means the box fill.
     const opts = {
@@ -285,7 +291,7 @@ export function drawFittedTable(page: Page, table: TableBuilder, box: [number, n
   if (!widths.length || !Number.isFinite(totalHeight) || totalHeight > top - bottom + 1e-6 ||
       Math.abs(columns[columns.length - 1] - right) > 1e-6)
     throw new RangeError('Replacement table must fit the original width and height');
-  const placed = placeRows(table, rangeIndices(0, table.rows.length), rowHeights, grid, columns, widths, top, undefined, tagger);
+  const placed = placeRows(table, page, rangeIndices(0, table.rows.length), rowHeights, grid, columns, widths, top, undefined, tagger);
   const fonts = new Map<EmbeddedFont, EmbeddedFont>();
   const local = (font: AuthoringFont): AuthoringFont => {
     if (!(font instanceof EmbeddedFont)) return font;
@@ -329,13 +335,14 @@ export function paintRowSlice(
   columnX: number[], widths: number[],
   sliceTop: number, x: number, tablePadding: number | undefined,
   outerBorder: BorderInfo | undefined, tagged: boolean, tagger?: TableTagger, wrappedFixedCells?: ReadonlySet<CellBuilder>,
+  gap = 0,
 ): void {
   if (rowIndices.length === 0) return;
-  let h = 0;
+  let h = gap * (rowIndices.length + 1);
   for (const r of rowIndices) h += rowHeights[r];
   const tableWidth = columnX[widths.length] - x;
   const placed = placeRows(
-    table, rowIndices, rowHeights, grid, columnX, widths, sliceTop, tablePadding, tagger, wrappedFixedCells);
+    table, page, rowIndices, rowHeights, grid, columnX, widths, sliceTop - gap, tablePadding, tagger, wrappedFixedCells, gap);
   paintPlaced(doc, page, placed, outerBorder,
     { x, bottom: sliceTop - h, w: tableWidth, h }, tagged);
 }

@@ -3570,6 +3570,9 @@ Source (`src/`):
   own module because it PAINTS and so cannot be the pure leaf the four
   `zch2.3` modules are; it imports the protocol from `flowelement.ts`, never
   `flow.ts`, the split `flowblock.ts` already makes.
+  A forced page break survives an empty HTML block and uses the same Flow
+  queue as the surrounding content. A single-rect placement returns the
+  remaining elements to its caller at the break.
   **Invariant (`e1bp`):** `BoxElement`'s margins and insets go through
   `flowelement.ts`'s `insetScale` — see that entry for the rule — and its
   `measure`, `place`, `shrinkToFit` and `paint` all read ONE factor, so the
@@ -3859,6 +3862,10 @@ Source (`src/`):
   here, because CLAUDE.md records that the px → pt × 0.75 crosses in
   `cssflow.ts` and NOWHERE else. A second site is a second thing to get wrong,
   and `cssinline.ts` emits every `TextRun.fontSize` in px.
+  Declared widths from empty cells participate in sizing. Legacy width,
+  alignment, padding and spacing enter through the cascade so authored CSS
+  can override them. The adapter passes the resolved dimensions to the same
+  table layout used for authored PDFs.
   **Invariant:** it NEVER throws. A table it cannot build is `null` — which is
   what a table with NO ROWS gets, since `TableBuilder` has no meaning with an
   empty grid and `flowtable.ts` would index `grid[0]`. Every number handed to
@@ -3897,10 +3904,6 @@ Source (`src/`):
   per-edge flags, so four edges that DIFFER collapse to the first painted one
   — a limitation of the authoring type rather than a dropped construct, hence
   documented rather than reported per cell.
-  **Note:** CSS column widths are a follow-up; `autoFitColumns()` is what runs
-  today. Mixing stated and auto columns is what `resolveColumnWidths`'s
-  `ColumnWidth` specs are for, and guessing silently mis-sizes every column
-  rather than failing.
   **Note, measured:** all eleven mutations aimed at this module redden
   something, the border rule included — the plan predicted that one would be
   uncovered, and `test/csstable.test.ts`'s "paints the edges a cell border

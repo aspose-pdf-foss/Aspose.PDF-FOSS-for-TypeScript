@@ -42,7 +42,7 @@
  *  probe can measure just one continuation, so placement still derives that
  *  padding from the running total. */
 
-import { insetScale, pageOverlay, type Compromise, type MeasureResult } from './flowelement.js';
+import { forcedPageBreak, insetScale, pageOverlay, type Compromise, type MeasureResult } from './flowelement.js';
 import type { NoteRef } from './flownotes.js';
 import type {
   FlowClear, FlowElement, MeasureContext, PlaceContext, PlaceResult, HeadingSlot,
@@ -127,6 +127,7 @@ class BoxElement implements FlowElement {
   get keepWithNextEligible(): boolean | undefined { return this.inner.keepWithNextEligible; }
   get keepWithNext(): boolean | undefined { return this.inner.keepWithNext; }
   get floatIndependent(): boolean | undefined { return this.inner.floatIndependent; }
+  get placeWhenEmpty(): boolean | undefined { return this.inner.placeWhenEmpty; }
 
   /** Forwarded to the element inside (`zch2.16`). The engine fires this on
    *  whatever it holds, which is always the OUTERMOST frame — so without the
@@ -259,16 +260,19 @@ class BoxElement implements FlowElement {
       // the box must still split and the narrower probe is the right one.
       if (!wider.fits) { avail = ctx.availHeight - this.padTop; probe = wider; }
     }
-    if (probe.usedHeight === 0 && probe.fits && this.ownHeight() > 0) {
+    if (probe.usedHeight === 0) {
+      if (!probe.fits) return { usedHeight: 0, remainder: this, drew: false };
       const own = this.ownHeight();
       if (own > ctx.availHeight) return { usedHeight: 0, remainder: this, drew: false };
-      this.paint(ctx, own, width);
-      this.run.used += own;
-      return { usedHeight: own, remainder: null, drew: true };
-    }
-    if (probe.usedHeight === 0) {
-      // Nothing drawn: either undrawable (discard) or it did not fit here.
-      return { usedHeight: 0, remainder: probe.fits ? null : this, drew: false };
+      if (own > 0) {
+        this.paint(ctx, own, width);
+        this.run.used += own;
+      }
+      if (this.inner.placeWhenEmpty) this.inner.place({
+        ...ctx, x: ctx.x + (f.marginLeft + f.insetLeft) * k, top: ctx.top - this.padTop,
+        width, availHeight: avail, fragmentHeight,
+      });
+      return { usedHeight: own, remainder: null, drew: own > 0 };
     }
 
     // (rfba) The frame could not afford its own margins and insets, so this
@@ -441,11 +445,11 @@ export function frameBoxes(
   // slice, around an element that draws nothing, when it has decoration of
   // its own to paint — see BoxElement.ownHeight. Without one, a sized empty
   // <div> with a background rendered nothing.
-  if (inner.length === 0) {
+  if (inner.every(el => el === forcedPageBreak)) {
     const paints = frame.background !== undefined || frame.layer !== undefined
       || [frame.borderTop, frame.borderRight, frame.borderBottom, frame.borderLeft].some((e) => e !== undefined && e.width > 0);
-    if (!paints) return [];
-    inner = [NOTHING];
+    if (!paints) return inner;
+    inner = [...inner, NOTHING];
   }
   // A FLOAT passes through UNWRAPPED (zch2.10). A float is out of flow, so the
   // container's per-child frame slicing does not apply to it: its own frame is
@@ -454,8 +458,8 @@ export function frameBoxes(
   // first build came to lay every float out in flow while reporting nothing.
   // Excluding it from the run also keeps the first/last flags — and so the
   // container's top and bottom insets — on the elements that are actually in
-  // flow.
-  const flow = inner.filter((el) => el.float === undefined);
+  // flow. The forced page break also passes through without taking a slice.
+  const flow = inner.filter((el) => el.float === undefined && el !== forcedPageBreak);
   const run: BoxRun = { used: 0 };
   // Memoized per inner width: one decorated box asks it once per slice, and
   // the answer depends on nothing else, so N slices must not cost N² layouts.
@@ -475,7 +479,7 @@ export function frameBoxes(
   };
   let n = 0;
   return inner.map((el) => {
-    if (el.float !== undefined) return el;
+    if (el.float !== undefined || el === forcedPageBreak) return el;
     const i = n++;
     const frameClear = i === 0 ? spacing.clear : undefined;
     const blockClear = el.floatIndependent ? el.clear : undefined;
@@ -493,6 +497,7 @@ export function frameBoxes(
 
 /** A CSS box whose border box and content were measured in points. */
 export interface PositionedBox {
+  markAnchor?(page: PlaceContext['page'], x: number, top: number): void;
   x: number;
   y: number;
   width: number;
@@ -520,6 +525,7 @@ export function paintPositionedBox(
   const innerCtx = positionedFragmentContext(ctx, box, x, 0,
     ctx.pageArea ? top - ctx.pageArea.top + ctx.pageArea.height : box.height, false);
   withPositionedTransform(ctx, box, x, top, () => {
+    box.markAnchor?.(ctx.page, x, top);
     const { frame } = box;
     paintFrame(ctx, frame, x, top, box.width, box.height);
     paintPositionedContents(ctx, box, () => {
@@ -870,6 +876,7 @@ function placeFragmentedItem(
   const transformTop = item.fragmentTransform ? top : top + before;
   const fragmentCtx = positionedFragmentContext(ctx, box, x, before, used, item.fragmentTransform);
   withPositionedTransform(ctx, box, x, transformTop, () => {
+    if (before === 0) box.markAnchor?.(ctx.page, x, transformTop);
     paintFrame(ctx, frame, x, top, box.width, used, first, last, before, box.height);
     paintPositionedContents(ctx, box, () => {
       elements = placeFragmentContents(item, fragmentCtx, x + frame.insetLeft, top - topInset, budget, overflow);
@@ -944,6 +951,7 @@ class OffsetElement implements FlowElement {
   get spaceAfter() { return this.inner.spaceAfter; }
   get clear() { return this.inner.clear; }
   get floatIndependent() { return this.inner.floatIndependent; }
+  get placeWhenEmpty() { return this.inner.placeWhenEmpty; }
   get keepWithNext() { return this.inner.keepWithNext; }
   get keepWithNextEligible() { return this.inner.keepWithNextEligible; }
   get [pageOverlay]() { return this.inner[pageOverlay]; }
@@ -1008,12 +1016,12 @@ class OffsetElement implements FlowElement {
 
 /** Relative offsets change painted coordinates and retain ordinary pagination. */
 export function offsetBoxes(boxes: FlowElement[], dx: number, dy: number): FlowElement[] {
-  return dx || dy ? boxes.map((box) => new OffsetElement(box, dx, dy)) : boxes;
+  return dx || dy ? boxes.map((box) => box === forcedPageBreak ? box : new OffsetElement(box, dx, dy)) : boxes;
 }
 
 /** Apply one HTML drawing scope to an ordinary Flow element and its remainders. */
 export function paintOrderedBoxes(boxes: FlowElement[], paint: PaintPlacement, carryPaint = true): FlowElement[] {
-  return boxes.map(box => new OffsetElement(box, 0, 0, paint, carryPaint));
+  return boxes.map(box => box === forcedPageBreak ? box : new OffsetElement(box, 0, 0, paint, carryPaint));
 }
 
 /** Fixed boxes use each page's print area as their containing block. */

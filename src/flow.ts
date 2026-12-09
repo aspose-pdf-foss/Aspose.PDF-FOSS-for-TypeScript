@@ -28,7 +28,7 @@ import {
   type ActiveFloat,
 } from './floatstack.js';
 import {
-  insetScale, nonNegative, normalizeClear, normalizeSpacing, pageOverlay, type Compromise,
+  forcedPageBreak, insetScale, nonNegative, normalizeClear, normalizeSpacing, pageOverlay, type Compromise,
   type FlowClear, type FlowElement, type FloatContent, type MeasureContext, type MeasureResult,
   type PlaceContext, type PlaceResult, type HeadingSlot,
 } from './flowelement.js';
@@ -435,6 +435,8 @@ class TextElement implements FlowElement {
   }
 
   noteRefs(): NoteRef[] { return refsIn(this.text); }
+
+  get placeWhenEmpty(): boolean { return this.opts.atomics?.some(a => 'mark' in a) ?? false; }
 
   baselines(width: number) { return textBlockBaselines(this.text, width, this.opts); }
 
@@ -1258,7 +1260,7 @@ function buildListElements(
   interface Planned {
     item: FlowListItem; marker: ListMarker; depth: number;
     holder: ListStructHolder; opts: NormalizedListOptions;
-    state: ItemState; elements: (ListItemElement | ListBlockElement)[];
+    state: ItemState; elements: (ListItemElement | ListBlockElement | typeof forcedPageBreak)[];
   }
   const planned: Planned[] = [];
   const maxWidthByDepth: number[] = [];
@@ -1316,21 +1318,25 @@ function buildListElements(
     if (p.item.text !== undefined)
       p.elements.push(new ListItemElement(lowerNotes(p.item.text, p.opts.fontSize), p.marker, indent, p.opts, 0, 0,
         p.holder, p.state, preparedAtomics?.get(p.item) ?? resolveAtomics(rebaseForMarks(p.item.text, p.item.atomics))));
-    for (const b of p.item.blocks ?? [])
-      p.elements.push(new ListBlockElement(b, p.marker, indent, p.opts, p.holder, p.state,
-        b.spaceBefore ?? 0, b.spaceAfter ?? 0));
+    for (const b of p.item.blocks ?? []) {
+      p.elements.push(b === forcedPageBreak ? forcedPageBreak
+        : new ListBlockElement(b, p.marker, indent, p.opts, p.holder, p.state,
+          b.spaceBefore ?? 0, b.spaceAfter ?? 0));
+    }
   }
   // The item-level gaps land on the item's first and last element; anything
   // between them keeps the spacing its own builder gave it.
+  const listClear = normalizeClear(options.clear);
   planned.forEach((p, i) => {
-    const first = p.elements[0];
-    const last = p.elements[p.elements.length - 1];
+    const body = p.elements.filter(el => 'spaceBefore' in el);
+    if (body.length === 0) return;
+    const first = body[0];
+    const last = body[body.length - 1];
     first.spaceBefore = p.item.spaceBefore ?? (i === 0 ? o.spaceBefore : 0);
     last.spaceAfter = p.item.spaceAfter
       ?? (i === planned.length - 1 ? o.spaceAfter : o.itemSpacing);
+    if (i === 0) first.clear = listClear;
   });
-  const listClear = normalizeClear(options.clear);
-  if (planned.length > 0) planned[0].elements[0].clear = listClear;
   return planned.flatMap((p) => p.elements);
 }
 
@@ -1906,6 +1912,7 @@ export class Flow {
       else queue.push(item);
     }
     let pageIdx = 0;
+    let lastPageBreak = -1;
     let col = 0;
     let colTop = g.contentTop;
     let atColumnStart = true;
@@ -1972,9 +1979,7 @@ export class Flow {
       });
     };
 
-    // endnotes.newPage in a multi-column flow wants a PAGE break: one
-    // column-break sentinel moves one column, so advanceColumn honours this
-    // once by jumping past the remaining columns.
+    // Endnotes and CSS forced page breaks skip the remaining columns.
     let forcePage = false;
     // The ONE place a placed element's references are committed: tagged, held
     // for this column's foot (footnotes) or queued (endnotes). Every path that
@@ -2027,6 +2032,16 @@ export class Flow {
       if (queue.length === 0) { advanceColumn(); break operationUnit; }
       const item = queue[0];
       if (isBreak(item)) { queue.shift(); advanceColumn(); break operationUnit; }
+      if (item === forcedPageBreak) {
+        queue.shift();
+        if (col !== 0 || !atColumnStart || lastPageBreak === pageIdx) {
+          forcePage = true;
+          advanceColumn();
+          ensurePage(pageIdx);
+        }
+        lastPageBreak = pageIdx;
+        break operationUnit;
+      }
       if (isNoteRestart(item)) { queue.shift(); break operationUnit; }
       if (isContinuedOverlay(item)) {
         // Anchor to the page reached by the queue, then paint after layout so

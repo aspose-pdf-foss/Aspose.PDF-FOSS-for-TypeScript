@@ -60,7 +60,9 @@ import {
   gridOffset, inheritGridAxis as gridAxisSlice, placeGrid, sizeGridTracks,
   type GridContribution, type GridInheritedAxis as InheritedPlacementAxis,
 } from './cssgrid.js';
-import { inlineOffsets, type CssTextRun, type AtomicInline, type FamilyResolver, type StyleFontResolver } from './cssinline.js';
+import {
+  inlineOffsets, type AtomicInline, type CssFragmentLinks, type CssTextRun, type FamilyResolver, type StyleFontResolver,
+} from './cssinline.js';
 import type { CssFontFace } from './cssfontface.js';
 import { runOffsetX, type OffsetTextRun, type TextRun } from './textdecor.js';
 import type { BlockAtomic } from './stamp.js';
@@ -69,7 +71,7 @@ import { fixedPx, resolveLengthPct, type LengthPct } from './cssvalue.js';
 import { buildImageXObject, imageSize, type BuiltImage } from './imageembed.js';
 import type { CornerSpec, BgLayer, Len } from './boxpaint.js';
 import type { GradientSpec } from './boxdraw.js';
-import type { NotRendered } from './htmlreport.js';
+import { elementPolicy, type NotRendered } from './htmlreport.js';
 import type { Undrawable } from './textcoverage.js';
 import type { FloatContent } from './flowelement.js';
 import type { BuiltSvg } from './svgembed.js';
@@ -77,8 +79,9 @@ import { serializeSvg } from './svgserialize.js';
 import { svgFigure } from './cssframe.js';
 import { floatElement } from './flowfloat.js';
 import { textExtents } from './textextents.js';
-import { MIN_CONTENT_WIDTH, type FlowClear, type FlowElement, type FlowPageArea, type PlaceContext } from './flowelement.js';
+import { MIN_CONTENT_WIDTH, forcedPageBreak, pageOverlay, type FlowClear, type FlowElement, type FlowPageArea, type PlaceContext } from './flowelement.js';
 import type { Page } from './page.js';
+import { placeRunGoTo, type DeferredLink } from './runlink.js';
 import {
   htmlList, htmlText, image,
   type FlowListItem, type FlowParagraphOptions,
@@ -89,8 +92,9 @@ import {
   type BoxFrame, type FloatBlockLayout, type FrameEdge, type PositionedBox,
 } from './cssframe.js';
 import { CssPaintOrder, paintCssLayer, paintCssStackingContext } from './csspaintorder.js';
+import { captureLinkGeometry, paintedPoint } from './csstransformpaint.js';
 import { buildTable } from './csstable.js';
-import { table } from './flowtable.js';
+import { cssTable } from './flowtable.js';
 import { rethrowLimit } from './errors.js';
 import { measureElements, measureElementBaselines } from './flowplace.js';
 import { htmlFieldNames, widgetElement } from './csscontrol.js';
@@ -169,6 +173,90 @@ interface SourcePoint {
 
 interface InlineEdges { start?: SourcePoint; end?: SourcePoint }
 
+interface FragmentTarget {
+  point?: SourcePoint;
+  incoming: ((point: SourcePoint) => void)[];
+}
+
+/** One import owns both ends of each fragment link, even when a caller
+ * continues its remainder on a different page. */
+class FragmentLinks implements CssFragmentLinks {
+  private readonly targets = new WeakMap<HtmlElement, FragmentTarget>();
+  private readonly sources = new WeakMap<HtmlElement, FragmentTarget>();
+  private readonly links = new WeakMap<HtmlElement, DeferredLink | null>();
+
+  constructor(styles: ReadonlyMap<HtmlElement, ComputedStyle>) {
+    const ids = new Map<string, HtmlElement>();
+    const names = new Map<string, HtmlElement>();
+    const parents = new Set<HtmlElement>();
+    const references: [HtmlElement, string][] = [];
+    for (const [el, style] of styles) {
+      if (style.display === 'none' || elementPolicy(el)?.content === 'suppress'
+        || (el.parent?.kind === 'element' && !parents.has(el.parent))) continue;
+      // Replaced SVG and select boxes have their own content model. Their
+      // descendants are not individually placed by the HTML renderer.
+      if (el.ns === 'html' && el.name !== 'select') parents.add(el);
+      const id = el.attrs.get('id');
+      if (id && !ids.has(id)) ids.set(id, el);
+      if (el.ns !== 'html' || el.name !== 'a') continue;
+      const name = el.attrs.get('name');
+      if (name && !names.has(name)) names.set(name, el);
+      const href = el.attrs.get('href');
+      if (href?.startsWith('#')) references.push([el, href.slice(1)]);
+    }
+    for (const [el, fragment] of references) {
+      const decoded = decodeFragment(fragment);
+      const target = ids.get(fragment) ?? names.get(fragment) ?? ids.get(decoded) ?? names.get(decoded);
+      if (target === undefined) continue;
+      const entry = this.targets.get(target) ?? { incoming: [] };
+      this.targets.set(target, entry);
+      this.sources.set(el, entry);
+    }
+  }
+
+  target(el: HtmlElement): boolean { return this.targets.has(el); }
+
+  link(el: HtmlElement, href: string, report: NotRendered[]): DeferredLink | undefined {
+    const known = this.links.get(el);
+    if (known !== undefined) return known ?? undefined;
+    const target = this.sources.get(el);
+    if (target === undefined) {
+      report.push({ el, kind: 'degraded', construct: 'link', detail: href });
+      this.links.set(el, null);
+      return undefined;
+    }
+    const link: DeferredLink = {
+      deferred: true,
+      onBox(page, rect, elem) {
+        const geometry = captureLinkGeometry(page);
+        const annotate = (point: SourcePoint): void => { geometry(placeRunGoTo(page, rect, elem, point).Dict); };
+        if (target.point === undefined) target.incoming.push(annotate);
+        else annotate(target.point);
+      },
+    };
+    this.links.set(el, link);
+    return link;
+  }
+
+  place(el: HtmlElement, page: Page, x: number, top: number): void {
+    const target = this.targets.get(el);
+    if (target === undefined || target.point !== undefined) return;
+    [x, top] = paintedPoint(page, x, top);
+    target.point = { page, x, top };
+    for (const annotate of target.incoming) annotate(target.point);
+    target.incoming = [];
+  }
+}
+
+function decodeFragment(fragment: string): string {
+  try {
+    return decodeURIComponent(fragment);
+  } catch (caught) {
+    rethrowLimit(caught);
+    return fragment;
+  }
+}
+
 interface Ctx {
   skipped: NotRendered[];
   unsupported: UnsupportedDeclaration[];
@@ -180,6 +268,7 @@ interface Ctx {
   nextFieldName: ReturnType<typeof htmlFieldNames>;
   staticPositions: WeakMap<BoxNode, SourcePoint>;
   inlineEdges: WeakMap<HtmlElement, InlineEdges>;
+  fragments: FragmentLinks;
   makeFloat?: (
     elements: FlowElement[], width: number, spacing: number,
     onDegraded?: () => void,
@@ -261,6 +350,10 @@ function atomicsOf(
 ): BlockAtomic[] {
   const out: BlockAtomic[] = [];
   for (const a of content.atomics) {
+    if (a.kind === 'fragment-anchor') {
+      out.push(fragmentMark(a.el, a.beforeRun, a.offsets, width, c, height));
+      continue;
+    }
     if (a.kind === 'static-position') {
       const [dx, dy] = inlineTranslation(a.offsets, width, height);
       out.push({
@@ -313,9 +406,41 @@ function atomicsOf(
 function loneAtomic(
   content: { runs: TextRun[]; atomics: AtomicInline[] },
 ): AtomicInline | null {
-  if (content.atomics.length !== 1 || content.atomics[0].kind === 'static-position'
-    || content.atomics[0].kind === 'containing-edge') return null;
-  return content.runs.every((r) => r.text.trim() === '') ? content.atomics[0] : null;
+  const boxes = content.atomics.filter(a => a.kind !== 'fragment-anchor');
+  if (boxes.length !== 1 || boxes[0].kind === 'static-position' || boxes[0].kind === 'containing-edge') return null;
+  return content.runs.every((r) => r.text.trim() === '') ? boxes[0] : null;
+}
+
+function fragmentMark(
+  el: HtmlElement, beforeRun: number, offsets: AtomicInline['offsets'],
+  width: number, c: Ctx, height?: number,
+): Extract<BlockAtomic, { mark: unknown }> {
+  const [dx, dy] = inlineTranslation(offsets, width, height);
+  return {
+    beforeRun, width: 0, height: 0, align: 'top', atStart: true,
+    mark(page, x, top) { c.fragments.place(el, page, x + pt(dx), top - pt(dy)); },
+  };
+}
+
+function markFigure(
+  elements: FlowElement[], atomics: AtomicInline[], figure: AtomicInline, width: number, c: Ctx,
+): FlowElement[] {
+  const marks: { place: Extract<BlockAtomic, { mark: unknown }>['mark']; after: boolean }[] = [];
+  let after = false;
+  for (const atomic of atomics) {
+    if (atomic.kind !== 'fragment-anchor') after = true;
+    else marks.push({ place: fragmentMark(atomic.el, 0, atomic.offsets, width, c).mark, after });
+  }
+  if (marks.length === 0) return elements;
+  const figureWidth = figure.kind === 'svg' ? svgBox(figure, width).width : pt(width);
+  return paintOrderedBoxes(elements, ({ page, x, top }, paint) => {
+    const result = paint();
+    if (result.drew) {
+      for (const m of marks)
+        m.place(page, x + (m.after ? figureWidth : 0), top, x, top - result.usedHeight);
+    }
+    return result;
+  }, false);
 }
 
 
@@ -585,8 +710,9 @@ function mapBox(
   if (box.float === 'none' && box.kind !== 'table' && box.style.display === 'flex' && box.content.kind === 'blocks') {
     return mapFloatAvoidingFlex(r, spaceBefore, c, containingHeight, ordinal);
   }
-  const els = mapBoxElements(r, spaceBefore, c, containingHeight, ordinal);
   const side = box.float;
+  const mapped = mapBoxElements(r, spaceBefore, c, containingHeight, ordinal);
+  const els = side === 'none' ? mapped : mapped.filter(el => el !== forcedPageBreak);
   if (side === 'none' || els.length === 0 || c.makeFloat === undefined)
     return attribute(els, box.el, c);
   // What the float physically occupies: border and padding exclude space too.
@@ -620,6 +746,21 @@ function mapBoxElements(
     || (box.style.position !== 'static' && box.style.zIndex !== 'auto') || (box.positioned?.length && !rootOverlay));
   let els = grouped ? mapPositionedBlock(r, spaceBefore, c, containingHeight, ordinal)
     : ordinal !== undefined ? mapList([r], [0], spaceBefore, c, ordinal) : mapBoxInner(r, spaceBefore, c);
+  if (!grouped && box.el !== null && c.fragments.target(box.el)) {
+    const el = box.el;
+    let first = els.findIndex(element => element !== forcedPageBreak && element[pageOverlay] === undefined);
+    if (first < 0) {
+      first = els.length;
+      els.push({ spaceBefore, placeWhenEmpty: true, place: () => ({ usedHeight: 0, drew: false, remainder: null }),
+        measure: () => ({ usedHeight: 0, fits: true }) });
+    }
+    [els[first]] = paintOrderedBoxes([els[first]], (where, paint) => {
+      const result = paint();
+      if (result.drew || result.remainder === null)
+        c.fragments.place(el, where.page, where.x + pt(r.marginLeft), where.top);
+      return result;
+    }, false);
+  }
   if (!grouped && box.el !== null && box.style.position === 'relative') {
     const [dx, dy] = relativeOffset(box.style, offsetWidth, containingHeight);
     els = offsetBoxes(els, pt(dx), -pt(dy));
@@ -792,7 +933,7 @@ function attribute(
   const overflowed = once(c, { el, kind: 'degraded', construct: 'overflow' });
   const squeezed = once(c, { el, kind: 'degraded', construct: 'squeezed' });
   for (const el of els) {
-    if (el.onCompromise !== undefined) continue;
+    if (el === forcedPageBreak || el.onCompromise !== undefined) continue;
     el.onCompromise = (how) => {
       (how === 'scaled' ? scaled : how === 'squeezed' ? squeezed : overflowed)();
     };
@@ -828,12 +969,17 @@ function mapBoxInner(
       const [cr] = resolveBoxes([box.caption], r.contentWidth);
       els.push(...mapBox(cr, spaceBefore, c));
     }
-    const built = buildTable(box, { toPt: pt, scaleRuns, skipped: c.skipped });
+    const spacing = box.style.borderCollapse === 'collapse' ? 0 : Math.max(0, box.style.borderSpacing);
+    const built = buildTable(box, {
+      toPt: pt, scaleRuns, skipped: c.skipped,
+      fragmentMark: (el, beforeRun) => el !== null && c.fragments.target(el)
+        ? fragmentMark(el, beforeRun, undefined, r.contentWidth, c) : undefined,
+    }, r.contentWidth, spacing);
     // A table with no rows builds nothing, and the caller carries its gap
     // forward exactly as it does for any other box that produced no element.
     if (built !== null) {
-      els.push(...table(built, {
-        // A cell never passes through the shared flow builders, so `table()`
+      els.push(...cssTable(built, {
+        // A cell never passes through the shared flow builders, so the table
         // walks them itself — one site, shared with Markdown and a hand-built
         // Flow, rather than a copy of the walk in each mapper.
         onUndrawable: (u) => {
@@ -842,10 +988,10 @@ function mapBoxInner(
             construct: 'text', detail: u.lost,
           });
         },
-        width: pt(r.contentWidth),
+        width: r.contentWidth > 0 ? pt(r.contentWidth) : undefined,
         spaceBefore: els.length === 0 ? spaceBefore : 0,
         clear: clearOf(box.clear),
-      }));
+      }, pt(spacing)));
     }
     return els;
   }
@@ -880,13 +1026,15 @@ function mapBoxInner(
       // (zch2.12). One sharing its line with text is reported below, the same
       // rule zch2.11 applies to an image.
       const els = svgElement(lone, r.contentWidth, spaceBefore, c);
-      if (els !== null) return wrap(els);
+      if (els !== null)
+        return wrap(markFigure(els, box.content.atomics, lone, r.contentWidth, c));
       c.skipped.push({ el: lone.el, kind: 'dropped', construct: 'svg' });
       return [];
     }
     if (lone?.kind === 'image') {
       const els = imageElement(lone, r.contentWidth, spaceBefore, c);
-      if (els !== null) return wrap(els);
+      if (els !== null)
+        return wrap(markFigure(els, box.content.atomics, lone, r.contentWidth, c));
       // It did not resolve. Report it HERE and fall through to the text with
       // NO atomics: atomicsOf would ask the resolver for the same src a
       // second time, and a caller that counts its calls (or fetches) would
@@ -930,6 +1078,7 @@ function intrinsicWidth(box: BoxNode, width: number, c: Ctx, inherited?: GridInh
   if (box.content.kind === 'inline') {
     const runs = box.content.runs;
     const atomics = box.content.atomics.map((atomic) => {
+      if (atomic.kind === 'fragment-anchor') return { width: 0 };
       if (atomic.kind === 'box') return { width: inlineBoxWidth(atomic.box, width, c).outerWidth };
       const stated = layoutLength(atomic.style.width, width);
       if (stated !== undefined) return { width: stated };
@@ -1059,7 +1208,9 @@ function layoutItem(
     const resolved = { ...item, contentWidth };
     const mapped = start !== undefined && s.listStyleType !== 'none'
       ? mapList([resolved], [0], 0, next, start) : mapBoxInner(resolved, 0, next, true, h, inherited);
-    const elements = attribute(mapped, box.el, next);
+    // Positioned items and flex/grid tracks own their fragmentation. Leaving
+    // a page-break marker in an item rect can stop painting the rest of it.
+    const elements = attribute(mapped.filter(el => el !== forcedPageBreak), box.el, next);
     const prepared = {
       elements, width: pt(contentWidth), height: measureElements(elements, pt(contentWidth)) / PT_PER_PX,
       skipped: next.skipped,
@@ -1260,6 +1411,8 @@ function positionedItem(rect: LayoutRect, cw: number, ch: number | undefined, c:
     baselineGroup: rect.baselineGroup,
     frame, elements: content.elements, contentWidth: content.width, contentHeight: pt(content.height),
     transform: transformFor(box, rect.width, rect.height, cw, ch),
+    markAnchor: box.el !== null && c.fragments.target(box.el)
+      ? (page, x, top) => c.fragments.place(box.el!, page, x, top) : undefined,
     sticky: layoutItem && style.position === 'sticky' ? (ctx, x, top) => {
       if (sticky !== undefined) return sticky;
       const [dx, dy] = stickyDisplacement(ctx, style, x, top, pt(rect.width), pt(rect.height));
@@ -1629,15 +1782,16 @@ const ORDERED_TYPES = new Set([
 ]);
 
 /** The end of the run of consecutive list-item boxes starting at `i`. */
-function listRunEnd(resolved: ResolvedBox[], i: number): number {
+function listRunEnd(resolved: ResolvedBox[], i: number, fragments: FragmentLinks): number {
   let j = i;
-  while (j < resolved.length && ordinaryListItem(resolved[j].box)) j += 1;
+  while (j < resolved.length && ordinaryListItem(resolved[j].box, fragments)) j += 1;
   return j;
 }
 
-function ordinaryListItem(box: BoxNode): boolean {
+function ordinaryListItem(box: BoxNode, fragments: FragmentLinks): boolean {
   return box.kind === 'list-item' && box.style.transform.length === 0
-    && box.style.position === 'static' && !box.positioned?.length;
+    && box.style.position === 'static' && !box.positioned?.length && box.style.breakBefore !== 'page'
+    && (box.el === null || !fragments.target(box.el));
 }
 
 /** An `<ol start>` on the run's shared parent element, or 1. */
@@ -1671,7 +1825,8 @@ function mapList(
     // only; the guard narrows the type rather than claiming anything.
     if (box.kind === 'table') { item.text = ''; return item; }
     if (box.content.kind === 'inline') {
-      if (box.content.atomics.some(a => a.kind === 'box' || a.kind === 'static-position' || a.kind === 'containing-edge')) {
+      if (box.content.atomics.some(a => a.kind === 'box' || a.kind === 'static-position' || a.kind === 'containing-edge'
+        || a.kind === 'fragment-anchor')) {
         atomics.set(item, atomicsOf(box.content, r.contentWidth, c, layoutLength(box.style.height)));
         item.text = scaleRuns(box.content.runs, r.contentWidth, layoutLength(box.style.height));
         return item;
@@ -1760,7 +1915,8 @@ function* mapSiblingsSteps(
   let ordinal: number | undefined;
   let completedlower = 0;
   const observe = (elements: FlowElement[], boxes: BoxNode[], after: boolean, offset: number): void => {
-    const i = after ? elements.length - 1 : 0;
+    let i = after ? elements.length - 1 : 0;
+    while (elements[i] === forcedPageBreak) i += after ? -1 : 1;
     if (elements[i] === undefined) return;
     [elements[i]] = paintOrderedBoxes([elements[i]], (where, paint) => {
       const result = paint();
@@ -1777,12 +1933,13 @@ function* mapSiblingsSteps(
   while (i < resolved.length) {
     operationUnit: {
     const boxIndex = i;
+    const box = resolved[i].box;
     carry += gaps[i];
     let els: FlowElement[];
     if (resolved[i].box.kind === 'list-item') {
       ordinal ??= listStart(resolved[i].box);
-      if (ordinaryListItem(resolved[i].box) && staticChildren === undefined) {
-        const end = listRunEnd(resolved, i);
+      if (ordinaryListItem(resolved[i].box, c.fragments) && staticChildren === undefined) {
+        const end = listRunEnd(resolved, i, c.fragments);
         els = mapList(resolved.slice(i, end), gaps.slice(i, end), pt(carry), c, ordinal);
         ordinal += end - i;
         i = end;
@@ -1794,9 +1951,14 @@ function* mapSiblingsSteps(
       els = mapBox(resolved[i], pt(carry), c, containingHeight);
       i += 1;
     }
+    if (box.el !== null && box.style.breakBefore === 'page' && box.float === 'none'
+      && els.find(el => el[pageOverlay] === undefined) !== forcedPageBreak) {
+      out.push(forcedPageBreak);
+    }
     if (els.length === 0) break operationUnit;
     const leading = staticChildren?.get(boxIndex);
-    if (leading !== undefined && out.length === 0) observe(els, leading, false, 0);
+    if (leading !== undefined && out.every(element => element === forcedPageBreak))
+      observe(els, leading, false, 0);
     const following = staticChildren?.get(i);
     if (following !== undefined) observe(els, following, true, pt(outerMargins(resolved[i - 1]).bottom));
     out.push(...els);
@@ -1831,8 +1993,9 @@ export function* lowerHtmlSteps(root: HtmlDocument, options: CssFlowOptions, con
   // rather than in each, because a bound per walk is four chances to disagree.
   const limits = options.limits ?? LoadLimits.defaults;
   limits.enforce('maxNestingDepth', elementDepth(root), 'HTML element');
+  let fragments!: FragmentLinks;
   const { boxes, fixed, unsupported, report, stackingOrder } = buildBoxes(root, options.resolveFamily, limits,
-    options.stylesheetFonts, options.interactiveForms);
+    options.stylesheetFonts, options.interactiveForms, styles => fragments = new FragmentLinks(styles));
   // The SAME array, so the flow phase appends to what the box phase produced
   // — one list rather than a merge step that could reorder or lose a record.
   // It is `report` in the two pure leaves and `skipped` here, because that is
@@ -1845,6 +2008,7 @@ export function* lowerHtmlSteps(root: HtmlDocument, options: CssFlowOptions, con
     backgroundImages: new WeakMap(),
     staticPositions: new WeakMap(),
     inlineEdges: new WeakMap(),
+    fragments,
     nextFieldName: htmlFieldNames(),
     makeFloat: options.makeFloat, renderSvg: options.renderSvg,
     onNotRendered: options.onNotRendered, containingWidthPx,

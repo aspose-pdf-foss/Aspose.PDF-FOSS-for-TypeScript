@@ -28,6 +28,11 @@ export type FlowClear = ClearSide;
 /** @internal Page-anchored elements are painted outside the in-flow queue. */
 export const pageOverlay = Symbol('pageOverlay');
 
+/** @internal A boundary before an in-flow CSS box, including an empty box. */
+export const forcedPageBreak = Object.freeze({
+  place: () => ({ usedHeight: 0, remainder: null, drew: false }),
+} satisfies FlowElement);
+
 /** @internal The usable print area and the page's zero-based flow index. */
 export interface FlowPageArea {
   x: number;
@@ -123,6 +128,9 @@ export interface HeadingSlot {
 
 /** A unit of flow content. */
 export interface FlowElement {
+  /** @internal Placement may register zero-height marks even when measure
+   * finds no ink. Wrappers forward this to let the marks reach the page. */
+  readonly placeWhenEmpty?: boolean;
   place(ctx: PlaceContext): PlaceResult;
   /** @internal Repeat on every page, or place once and follow its remainder. */
   readonly [pageOverlay]?: 'repeat' | 'continue';
