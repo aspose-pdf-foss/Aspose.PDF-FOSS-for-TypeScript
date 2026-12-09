@@ -1093,6 +1093,11 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ### Fixed
 
+- **Absolute HTML boxes honor flex, grid, and fragmented inline geometry.**
+  Automatic insets use flex alignment or the assigned grid area. Positioned
+  inline containing blocks retain their first and last edges across pages.
+  Chrome 152 print fixtures check the output page, rectangle, and links. (f2jz.15)
+
 - **Detached HTML boxes keep their stacking ancestry in print.** A viewport-fixed
   child or an absolute child of a static grid or flex item paints within its
   source stacking context. Chrome 152 fixtures compare paint order and

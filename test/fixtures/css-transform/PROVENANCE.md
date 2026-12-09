@@ -31,3 +31,13 @@ fixtures cover viewport-fixed children, fixed children of a transformed
 containing block, and absolute children of static grid and flex items.
 They include a negative layer inside a grid item and a fixed box repeated
 on a page where its stacking ancestor has no fragment.
+
+`static-goldens.json` records colored absolute-box rectangles from Chrome
+152.0.7977.54 with print backgrounds enabled, zero paper and body margins,
+and the paper size shown in each case. Coordinates are page-local points
+from the top left. The flex cases cover alignment, margins, reversed axes,
+and static containers. The grid cases cover areas, implicit tracks, and
+individual automatic lines. The inline cases use fixed-width spacers and
+short pages to isolate the first and last fragment edges. Their vertical
+tolerance accounts for the differing inline font metrics. The PDF tests
+also count link annotations on each page in the inline cases.

@@ -543,7 +543,7 @@ export function paintPositionedBox(
       if (split) {
         const item = { box, elements: box.elements, offset: ctx.top - top, topInset: frame.insetTop, bottomInset: 0 };
         tail = placeFragmentContents(item, innerCtx, bodyX, bodyTop, room - frame.insetTop, overflow);
-      } else if (contentHeight > 0 && contentWidth > 0) {
+      } else if (contentWidth > 0 && (contentHeight > 0 || box.elements.some(element => element.placeWhenEmpty))) {
         const budget = contentHeight + LAYOUT_EPSILON;
         const { remainder } = placeElements(ctx.doc, ctx.page, box.elements,
           [bodyX, bodyTop - budget, contentWidth, budget],
@@ -1181,6 +1181,7 @@ export function positionedBoxes(
   rows: { top: number; height: number }[] = [],
   spacing: {
     spaceBefore?: number; clear?: FlowClear; fragmentRows?: boolean | 'grid' | 'positioned'; paginateOverflow?: boolean;
+    markStart?: (ctx: PlaceContext) => void;
   } = {},
 ): FlowElement[] {
   type Item = { box: PositionedBox; index: number };
@@ -1215,7 +1216,8 @@ export function positionedBoxes(
     const items = band.items.sort((a, b) => a.index - b.index);
     // A zero-height item can still have visible overflow. A positive measure
     // lets the surrounding block frame reach the item’s placement method.
-    const minimum = items.some(({ box }) => box.contentHeight > 0 || box.positioned?.length
+    const markStart = i === 0 ? spacing.markStart : undefined;
+    const minimum = markStart !== undefined || items.some(({ box }) => box.contentHeight > 0 || box.positioned?.length
       || box.pendingPositioned?.length) ? LAYOUT_EPSILON : 0;
     const used = Math.max(minimum, band.bottom - band.top);
     const blockedByFloat = (ctx: MeasureContext) => ctx.besideFloat && ctx.width + 1e-8 < width;
@@ -1267,7 +1269,9 @@ export function positionedBoxes(
         if (canSplit(ctx)) {
           const row = fragment();
           row.onCompromise = el.onCompromise;
-          return row.place(ctx);
+          const result = row.place(ctx);
+          if (result.drew) markStart?.(ctx);
+          return result;
         }
         if (blockedByFloat(ctx) || used > ctx.availHeight + 1e-8)
           return { usedHeight: 0, drew: false, remainder: el };
@@ -1277,6 +1281,7 @@ export function positionedBoxes(
           const top = ctx.top - (box.y - band.top);
           paintPositionedBox(ctx, box, x, top, () => el.onCompromise?.('overflow'), spacing.paginateOverflow);
         }
+        markStart?.(ctx);
         return { usedHeight: used, drew: used > 0, remainder: null };
       },
     };

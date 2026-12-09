@@ -87,6 +87,8 @@ export interface PlaceContext {
   fragmentX?: number;
   /** @internal Continue positioned ink in the next page or caller-owned rect. */
   deferOverlay?: (element: FlowElement) => void;
+  /** @internal A later rect still has flow content or overlays to place. */
+  hasFlowRemainder?: boolean;
   /** See {@link MeasureContext.fragmentHeight}. */
   fragmentHeight?: number;
   /** See {@link MeasureContext.fragmentOverflow}. */
@@ -134,8 +136,8 @@ export interface FlowElement {
    * finds no ink. Wrappers forward this to let the marks reach the page. */
   readonly placeWhenEmpty?: boolean;
   place(ctx: PlaceContext): PlaceResult;
-  /** @internal Repeat on every page, or place once and follow its remainder. */
-  readonly [pageOverlay]?: 'repeat' | 'continue';
+  /** @internal Repeat on every page, follow a remainder, or wait for other continued ink. */
+  readonly [pageOverlay]?: 'repeat' | 'continue' | 'after';
   /** Non-destructive dry-run of {@link place}: predict the vertical space the
    *  element would consume and whether it fully fits, without drawing.
    *

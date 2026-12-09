@@ -138,6 +138,20 @@ function distribution(
   }
 }
 
+/** An out-of-flow child aligns as the sole item. Auto margins contribute zero
+ *  and the item's actual size is applied later by absolute positioning. */
+export function flexStaticAlignment(container: ComputedStyle, item: ComputedStyle): [number, number] {
+  const { row, reverse, wrapReverse } = flexAxes(container);
+  const justify = !row && (container.justifyContent === 'left' || container.justifyContent === 'right')
+    ? 'start' : container.justifyContent;
+  const align = item.alignSelf === 'auto' ? container.alignItems : item.alignSelf;
+  const [main] = distribution(justify, 1, 1, reverse);
+  const [cross] = distribution(align === 'last baseline' ? 'self-end' : align, 1, 1, wrapReverse);
+  const mainOffset = reverse ? 1 - main : main;
+  const crossOffset = wrapReverse ? 1 - cross : cross;
+  return row ? [mainOffset, crossOffset] : [crossOffset, mainOffset];
+}
+
 function alignCross<T>(it: Item<T>, line: number, reverse: boolean): [number, number] {
   const { crossInsets, crossMargins: [before, after], align } = it.item;
   const free = line - crossInsets - marginSum(it.item.crossMargins);

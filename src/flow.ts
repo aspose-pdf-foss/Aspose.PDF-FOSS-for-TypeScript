@@ -30,7 +30,7 @@ import {
 import {
   forcedPageBreak, insetScale, nonNegative, normalizeClear, normalizeSpacing, pageOverlay, type Compromise,
   type FlowClear, type FlowElement, type FloatContent, type MeasureContext, type MeasureResult,
-  type PlaceContext, type PlaceResult, type HeadingSlot,
+  type FlowPageArea, type PlaceContext, type PlaceResult, type HeadingSlot,
 } from './flowelement.js';
 import {
   lowerNotes, rebaseForMarks, NoteLinks, refsIn, keptRefs, normalizeNoteOptions, settleBudget, NoteNumberer, NoteColumn,
@@ -232,11 +232,11 @@ function withNotes(m: MeasureResult, text: FlowText, remainder: FlowText | null)
 
 function drawFlowText(
   doc: Document, page: Page, t: FlowText,
-  rect: [number, number, number, number], o: TextBlockOptions,
+  rect: [number, number, number, number], o: TextBlockOptions, pageArea?: FlowPageArea,
 ): { remainder: FlowText | null; remainderAtomics?: BlockAtomic[]; usedHeight: number } {
   return isTextRunList(t)
-    ? flowTextBlock(doc, page, t, rect, o)
-    : flowTextBlock(doc, page, t, rect, o);
+    ? flowTextBlock(doc, page, t, rect, o, pageArea)
+    : flowTextBlock(doc, page, t, rect, o, pageArea);
 }
 
 /** Typographic options for {@link Flow.AddParagraph} (a subset of the text-block
@@ -463,7 +463,7 @@ class TextElement implements FlowElement {
     const rect: [number, number, number, number] =
       [ctx.x, ctx.top - ctx.availHeight, ctx.width, ctx.availHeight];
     const { remainder, remainderAtomics, usedHeight } =
-      drawFlowText(ctx.doc, ctx.page, this.text, rect, opts);
+      drawFlowText(ctx.doc, ctx.page, this.text, rect, opts, ctx.pageArea);
     if (usedHeight === 0) {
       // Nothing drawn: null remainder = empty/undrawable (discard); else it did
       // not fit in the leftover space (retry this element in the next column).
@@ -1538,8 +1538,9 @@ function isBreak(item: FlowItem): item is ColumnBreak {
 function isFloat(item: FlowItem): item is FloatItem {
   return (item as FloatItem).kind === 'float';
 }
-function isContinuedOverlay(item: FlowItem): item is FlowElement & { readonly [pageOverlay]: 'continue' } {
-  return (item as FlowElement)[pageOverlay] === 'continue';
+function isContinuedOverlay(item: FlowItem): item is FlowElement & { readonly [pageOverlay]: 'continue' | 'after' } {
+  const kind = (item as FlowElement)[pageOverlay];
+  return kind === 'continue' || kind === 'after';
 }
 
 /** The float a queue item carries: an explicit FloatItem (AddFloatBox) or an
@@ -1895,9 +1896,10 @@ export class Flow {
     const queue: FlowItem[] = [];
     const repeatedOverlays: FlowElement[] = [];
     const overlays = new Map<number, FlowElement[]>();
-    const deferOverlay = (index: number, element: FlowElement): void => {
-      const pending = overlays.get(index);
-      if (pending === undefined) overlays.set(index, [element]);
+    const lateOverlays = new Map<number, FlowElement[]>();
+    const deferOverlay = (index: number, element: FlowElement, queue = overlays): void => {
+      const pending = queue.get(index);
+      if (pending === undefined) queue.set(index, [element]);
       else pending.push(element);
     };
     const printArea = {
@@ -2047,7 +2049,7 @@ export class Flow {
         // Anchor to the page reached by the queue, then paint after layout so
         // later in-flow anchors can supply a static position.
         queue.shift();
-        deferOverlay(pageIdx, item);
+        deferOverlay(pageIdx, item, item[pageOverlay] === 'after' ? lateOverlays : overlays);
         break operationUnit;
       }
 
@@ -2386,17 +2388,20 @@ export class Flow {
       pageArea: { ...printArea, index }, fragmentX: printArea.x,
       fragmentHeight: printArea.height, fragmentOverflow: true,
     });
-    for (let index = 0; overlays.size > 0; index++) {
-      const pending = overlays.get(index);
-      if (pending === undefined) continue;
-      overlays.delete(index);
-      const page = ensurePage(index);
-      const ctx = { ...overlayContext(page, index), deferOverlay: (element: FlowElement) => deferOverlay(index + 1, element) };
-      for (const element of pending) {
-        const { remainder } = element.place(ctx);
-        if (remainder !== null) deferOverlay(index + 1, remainder);
+    for (const queue of [overlays, lateOverlays]) {
+      for (let index = 0; queue.size > 0; index++) {
+        const pending = queue.get(index);
+        if (pending === undefined) continue;
+        queue.delete(index);
+        const page = ensurePage(index);
+        const defer = (element: FlowElement) => deferOverlay(index + 1, element, queue);
+        const ctx = { ...overlayContext(page, index), deferOverlay: defer };
+        for (const element of pending) {
+          const { remainder } = element.place(ctx);
+          if (remainder !== null) defer(remainder);
+        }
+        yield context.progress('layout', ++completedlayout, undefined, page.Number);
       }
-      yield context.progress('layout', ++completedlayout, undefined, page.Number);
     }
     if (repeatedOverlays.length > 0) {
       for (const [index, page] of pages.entries()) {

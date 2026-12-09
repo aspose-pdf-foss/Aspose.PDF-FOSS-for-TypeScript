@@ -30,6 +30,7 @@ import {
 } from './textdecor.js';
 import { placeRunLinks, hasRunLinkArea, isDeferredLink, type RunLinkBox, type RunLink, type LinkedRun } from './runlink.js';
 import { coverageOf, drawsNothing, type Undrawable } from './textcoverage.js';
+import type { FlowPageArea } from './flowelement.js';
 
 /** The 12 Latin Standard-14 fonts authoring supports (WinAnsi-encodable).
  *  Symbol/ZapfDingbats are excluded: their width tables exist but their
@@ -427,7 +428,7 @@ export type BlockAtomic = {
   | { built: BuiltImage }
   | {
     atStart?: boolean;
-    mark: (page: Page, x: number, top: number, lineLeft: number, lineBottom: number) => void;
+    mark: (page: Page, x: number, top: number, lineLeft: number, lineBottom: number, pageArea?: FlowPageArea) => void;
   }
   | {
     baseline: number;
@@ -765,7 +766,7 @@ type InlineMark = Extract<BlockAtomic, { mark: unknown }>;
 function placeInlineMarks(
   page: Page, atomics: BlockAtomic[], content: TextRun[], atomicOf: Map<number, BlockAtomic>,
   lines: LaidLine[], boxes: SegmentBox[], remainder: RunSlice[], x: number, top: number,
-  rest: { runs: TextRun[]; atomics: BlockAtomic[] },
+  rest: { runs: TextRun[]; atomics: BlockAtomic[] }, pageArea?: FlowPageArea,
 ): void {
   // Two marks at the same run index can sit on opposite sides of a box.
   // Locate each in woven order without introducing a layout run for it.
@@ -817,7 +818,7 @@ function placeInlineMarks(
     const edge = marker.atStart || afterBreak
       ? following ?? (offset > 0 ? preceding : preceding && { x, top: preceding.bottom, bottom: preceding.bottom })
       : preceding ?? following;
-    marker.mark(page, edge?.x ?? x, edge?.top ?? top, x, preceding && !afterBreak ? edge?.bottom ?? top : edge?.top ?? top);
+    marker.mark(page, edge?.x ?? x, edge?.top ?? top, x, preceding && !afterBreak ? edge?.bottom ?? top : edge?.top ?? top, pageArea);
   }
   if (restMarks.length > 0) {
     const restBoxes = remainder.filter(s => atomicOf.has(s.run))
@@ -1360,15 +1361,15 @@ export function stampFixedCellText(
  *  drawn). Existing content is preserved. */
 export function flowTextBlock(
   doc: Document, page: Page, text: string,
-  rect: [number, number, number, number], options?: TextBlockOptions,
+  rect: [number, number, number, number], options?: TextBlockOptions, pageArea?: FlowPageArea,
 ): { remainder: string | null; usedHeight: number };
 export function flowTextBlock(
   doc: Document, page: Page, runs: TextRun[],
-  rect: [number, number, number, number], options?: TextBlockOptions,
+  rect: [number, number, number, number], options?: TextBlockOptions, pageArea?: FlowPageArea,
 ): { remainder: TextRun[] | null; remainderAtomics?: BlockAtomic[]; usedHeight: number };
 export function flowTextBlock(
   doc: Document, page: Page, content: string | TextRun[],
-  rect: [number, number, number, number], options: TextBlockOptions = {},
+  rect: [number, number, number, number], options: TextBlockOptions = {}, pageArea?: FlowPageArea,
 ): { remainder: string | TextRun[] | null; remainderAtomics?: BlockAtomic[]; usedHeight: number } {
   validateMarking(options);
   validateRect(rect);
@@ -1387,7 +1388,7 @@ export function flowTextBlock(
     const { woven: resolved, atomicOf } = weaveAtomics(resolveRuns(content, o, options), options.atomics, o.font);
     const marks = options.atomics?.filter((a): a is InlineMark => 'mark' in a) ?? [];
     if (nothingDrawable(resolved)) {
-      for (const a of marks) a.mark(page, x, y + h, x, y + h);
+      for (const a of marks) a.mark(page, x, y + h, x, y + h, pageArea);
       return { remainder: null, usedHeight: 0 };
     }
     // Justification falls back to left when any run is embedded; `ro` is a local
@@ -1499,7 +1500,7 @@ export function flowTextBlock(
     }
     const rest = sliceContent(remainder, content, atomicOf, resolved);
     if (marks.length > 0 && options.atomics !== undefined)
-      placeInlineMarks(page, options.atomics, content, atomicOf, lines, boxes, remainder, x, blockTop, rest);
+      placeInlineMarks(page, options.atomics, content, atomicOf, lines, boxes, remainder, x, blockTop, rest, pageArea);
     return {
       remainder: remainder.length === 0 ? null : rest.runs,
       remainderAtomics: rest.atomics.length === 0 ? undefined : rest.atomics,

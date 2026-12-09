@@ -81,6 +81,7 @@ export function* placeElementsSteps(doc: Document, page: Page, elements: FlowEle
   const pageArea = options.pageArea ?? { x, top: rectTop, width: w, height: h, index: 0 };
   const fragmentX = options.fragmentX ?? x;
   const overlays = elements.filter(el => el[pageOverlay] !== undefined);
+  const orderedOverlays = [...overlays.filter(el => el[pageOverlay] !== 'after'), ...overlays.filter(el => el[pageOverlay] === 'after')];
   if (overlays.length > 0) elements = elements.filter(el => el[pageOverlay] === undefined);
   const continuation: FlowElement[] = [];
   const deferOverlay = options.deferOverlay ?? ((el: FlowElement) => { continuation.push(el); });
@@ -93,10 +94,10 @@ export function* placeElementsSteps(doc: Document, page: Page, elements: FlowEle
   // column to carry to, so a float that does not fit is simply not floated.
   let floats: ActiveFloat[] = [];
   const stop = (remainder: FlowElement[]): PlaceElementsResult => {
-    for (const overlay of overlays) {
+    for (const overlay of orderedOverlays) {
       const { remainder: tail } = overlay.place({
         doc, page, x, top: rectTop, width: w, availHeight: h, fragmentHeight: h, fragmentX, pageArea,
-        structParent: options.structParent, deferOverlay,
+        structParent: options.structParent, deferOverlay, hasFlowRemainder: remainder.length + continuation.length > 0,
       });
       if (tail !== null) deferOverlay(tail);
     }

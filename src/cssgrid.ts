@@ -83,6 +83,25 @@ function range(a: GridLine, b: GridLine, lines: string[][]): LineRange {
   return { span: span?.name === undefined ? bounded : 1 };
 }
 
+function absoluteLines(a: GridLine, b: GridLine, lines: string[][], offset: number, count: number) {
+  let start = lineIndex(a, lines, true);
+  let end = lineIndex(b, lines, false);
+  if (start !== undefined && end !== undefined) {
+    if (end < start) [start, end] = [end, start];
+    if (end === start) end++;
+  } else if (start !== undefined && b !== 'auto' && 'span' in b) {
+    end = start + range(a, b, lines).span;
+  } else if (end !== undefined && a !== 'auto' && 'span' in a) {
+    start = range(a, b, lines).start;
+  }
+  const existing = (line: number | undefined) => {
+    if (line === undefined) return undefined;
+    const index = line + offset;
+    return index >= 0 && index <= count ? index : undefined;
+  };
+  return [existing(start), existing(end)] as const;
+}
+
 function constrain(range: LineRange, limit: number): LineRange {
   if (range.start === undefined) return { span: Math.min(range.span, limit) };
   const start = Math.max(0, Math.min(limit - 1, range.start));
@@ -213,7 +232,12 @@ export function placeGrid<T>(
   input: T[], container: ComputedStyle, itemStyle: (value: T) => ComputedStyle,
   options: { rows?: GridAxisOptions; columns?: GridAxisOptions } = {},
 ): { areas: Area<T>[]; rows: GridTrack[]; columns: GridTrack[]; rowLines: string[][]; columnLines: string[][];
-  rowNamedAreas: GridNamedRange[]; columnNamedAreas: GridNamedRange[] } {
+  rowNamedAreas: GridNamedRange[]; columnNamedAreas: GridNamedRange[];
+  absoluteArea(style: ComputedStyle): {
+    rows: readonly [number | undefined, number | undefined];
+    columns: readonly [number | undefined, number | undefined];
+  };
+} {
   const {
     gridTemplateRows, gridTemplateColumns, gridTemplateAreas, gridAutoFlow: { column, dense },
   } = container;
@@ -330,6 +354,14 @@ export function placeGrid<T>(
     areas, rows: placedRows.tracks, columns: placedCols.tracks,
     rowLines: placedRows.lines, columnLines: placedCols.lines,
     rowNamedAreas: placedRows.namedAreas, columnNamedAreas: placedCols.namedAreas,
+    absoluteArea(style) {
+      return {
+        rows: absoluteLines(style.gridRowStart, style.gridRowEnd, rowAxis.lines,
+          column ? beforeMinor : beforeMajor, placedRows.tracks.length),
+        columns: absoluteLines(style.gridColumnStart, style.gridColumnEnd, colAxis.lines,
+          column ? beforeMajor : beforeMinor, placedCols.tracks.length),
+      };
+    },
   };
 }
 

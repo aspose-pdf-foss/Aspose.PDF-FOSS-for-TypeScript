@@ -1,10 +1,100 @@
+import { readFileSync } from 'node:fs';
 import { expect, it } from 'vitest';
+import { parseContentStream } from '../src/content.js';
 import { Document } from '../src/document.js';
+import { placeElements } from '../src/flowplace.js';
 import { PageFormat } from '../src/pageformat.js';
-import { visitContent, type GlyphEvent } from '../src/text.js';
+import { apply, IDENTITY, mul, visitContent, type GlyphEvent, type Matrix } from '../src/text.js';
 
 const format = PageFormat.custom(240, 195);
 const head = '<!doctype html><style>body{margin:0;font:16px/20px Arial}</style>';
+
+type Rect = [number, number, number, number];
+const staticOracle = JSON.parse(readFileSync(new URL('./fixtures/css-transform/static-goldens.json', import.meta.url), 'utf8')) as {
+  chrome: string;
+  cases: Record<string, {
+    html: string; pages: Rect[][]; paper?: [number, number]; color?: string; link?: boolean; verticalTolerance?: number;
+  }>;
+};
+
+function positionedFills(doc: Document, color: string) {
+  return doc.Pages.map(page => {
+    const stack: { matrix: Matrix; fill: string }[] = [];
+    let state = { matrix: IDENTITY, fill: '' };
+    let rect: Rect | undefined;
+    const fills: Rect[] = [];
+    for (const { operator, operands } of parseContentStream(page.Contents)) {
+      if (operator === 'q') stack.push(state);
+      if (operator === 'Q') state = stack.pop()!;
+      if (operator === 'cm') state = { ...state, matrix: mul(operands as Matrix, state.matrix) };
+      if (operator === 'rg') state = { ...state, fill: operands.join(',') };
+      if (operator === 're') {
+        const [x, y, width, height] = operands as number[];
+        const [left, bottom] = apply(state.matrix, x, y);
+        const [right, top] = apply(state.matrix, x + width, y + height);
+        rect = [left, page.CropBox[3] - top, right - left, top - bottom];
+      }
+      if ((operator === 'f' || operator === 'f*') && rect !== undefined && state.fill === color
+        && (color !== '1,0,1' || rect[2] >= 8.5)) fills.push(rect);
+      if (operator === 'f' || operator === 'f*' || operator === 'n') rect = undefined;
+    }
+    return fills;
+  });
+}
+
+it.each(Object.entries(staticOracle.cases))('matches Chrome print static geometry for %s', (_id, fixture) => {
+  expect(staticOracle.chrome).toBe('Chrome/152.0.7977.54');
+  const doc = Document.New();
+  const paper = fixture.paper ?? [240, 150];
+  const report = doc.AddHtml('<!doctype html><style>html,body{margin:0}body{font:12px/20px Arial}</style>' + fixture.html, {
+    format: PageFormat.custom(...paper), marginLeft: 0, marginRight: 0, marginTop: 0, marginBottom: 0,
+  });
+  expect(report.skipped).toEqual([]);
+  expect(report.unsupported).toEqual([]);
+  const pages = positionedFills(doc, fixture.color ?? '0,1,0');
+  expect(pages).toHaveLength(fixture.pages.length);
+  for (const [i, fills] of pages.entries()) {
+    expect(fills).toHaveLength(fixture.pages[i].length);
+    fills.forEach((rect, j) => rect.forEach((value, k) => {
+      const expected = fixture.pages[i][j][k];
+      if (k % 2 !== 0 && fixture.verticalTolerance !== undefined)
+        expect(Math.abs(value - expected)).toBeLessThan(fixture.verticalTolerance);
+      else expect(value).toBeCloseTo(expected, 1);
+    }));
+    if (fixture.link) expect(doc.Pages[i].Annotations.filter(a => a.Subtype === 'Link')).toHaveLength(fills.length);
+  }
+});
+
+it.each([false, true])('resolves an inline containing block into an earlier caller-owned rect with same page = %s', samePage => {
+  const { html, paper, pages, color } = staticOracle.cases['inline-static-px'];
+  const [width, height] = paper!;
+  const doc = Document.New();
+  const format = PageFormat.custom(width + 10, height * 2);
+  const first = doc.AddPage(format).page;
+  const placed = first.AddHtml(html, [0, height, width, height]);
+  expect(placed.remainder.length).toBeGreaterThan(0);
+  expect(first.Annotations).toHaveLength(0);
+  const second = samePage ? first : doc.AddPage(format).page;
+  const continued = placeElements(doc, second, placed.remainder, [10, 0, width, height]);
+  expect(continued.remainder).toEqual([]);
+  const [firstFills, secondFills] = positionedFills(doc, color!);
+  expect(firstFills).toHaveLength(1);
+  if (!samePage) expect(secondFills).toEqual([]);
+  expect(firstFills[0][0]).toBeCloseTo(pages[0][0][0]);
+  expect(Math.abs(firstFills[0][1] - pages[0][0][1])).toBeLessThan(2);
+  expect(first.Annotations.filter(a => a.Subtype === 'Link')).toHaveLength(1);
+});
+
+it('waits for a positioned inline ancestor before painting its nested absolute link', () => {
+  const doc = Document.New();
+  doc.AddHtml(head + '<div>FIRST</div><div style="break-before:page"><span style="position:relative">A'
+    + '<span style="position:absolute;left:8px;top:2px;width:80px;height:20px">'
+    + '<span style="position:relative">B<a href="https://ink.example/"'
+    + ' style="position:absolute;left:4px;top:0;width:10px;height:9px">X</a></span></span></span></div>', {
+    format: PageFormat.custom(150, 45), marginLeft: 0, marginRight: 0, marginTop: 0, marginBottom: 0,
+  });
+  expect(doc.Pages.map(page => page.Annotations.filter(a => a.Subtype === 'Link').length)).toEqual([0, 1]);
+});
 
 function render(markup: string) {
   const doc = Document.New();

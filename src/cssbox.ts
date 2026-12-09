@@ -132,6 +132,7 @@ export type BoxNode = (BlockBox | TableBox) & {
   positioned?: BoxNode[];
   hasStaticPosition?: boolean;
   inlineContaining?: HtmlElement;
+  layoutPositioned?: BoxNode[];
   detachedContext?: CssStackingContext;
 };
 
@@ -188,29 +189,32 @@ function isBlockLevel(
 function attachPositioned(
   box: BoxNode, containing: BoxNode, fixedContaining: BoxNode | undefined,
   detached: Map<HtmlElement, BoxNode[]>, fixed: Map<HtmlElement, BoxNode>,
-  enclosingContext: ReadonlyMap<HtmlElement, CssStackingContext>,
+  enclosingContext: ReadonlyMap<HtmlElement, CssStackingContext>, inlinePositioned: BoxNode[],
 ): void {
   if (box.el !== null && (box.style.position !== 'static' || box.style.transform.length > 0)) containing = box;
   if (box.el !== null && box.style.transform.length > 0) fixedContaining = box;
-  for (const child of (box.el === null ? undefined : detached.get(box.el)) ?? []) {
+  const positioned = box.el === null ? undefined : detached.get(box.el);
+  if (positioned !== undefined && isFlexOrGrid(box.style.display)) box.layoutPositioned = positioned;
+  for (const child of positioned ?? []) {
     const owner = child.style.position === 'fixed' ? fixedContaining : containing;
     const source = child.el?.parent;
     const paintContext = source?.kind === 'element' ? enclosingContext.get(source) : undefined;
     const layoutContext = owner?.el ? enclosingContext.get(owner.el) : undefined;
-    if (paintContext !== undefined && paintContext !== layoutContext) {
+    if (child.inlineContaining !== undefined) inlinePositioned.push(child);
+    if (paintContext !== undefined && (paintContext !== layoutContext || child.inlineContaining !== undefined)) {
       child.detachedContext = paintContext;
       for (let scope: CssStackingContext | undefined = paintContext; scope !== undefined && !scope.receivesDetached; scope = scope.parent)
         scope.receivesDetached = true;
     }
     if (owner !== undefined) (owner.positioned ??= []).push(child);
     else if (child.el !== null) fixed.set(child.el, child);
-    attachPositioned(child, containing, fixedContaining, detached, fixed, enclosingContext);
+    attachPositioned(child, containing, fixedContaining, detached, fixed, enclosingContext, inlinePositioned);
   }
   if (box.kind !== 'table' && box.content.kind === 'blocks')
-    for (const child of box.content.children) attachPositioned(child, containing, fixedContaining, detached, fixed, enclosingContext);
+    for (const child of box.content.children) attachPositioned(child, containing, fixedContaining, detached, fixed, enclosingContext, inlinePositioned);
   if (box.kind !== 'table' && box.content.kind === 'inline')
     for (const atomic of box.content.atomics)
-      if (atomic.kind === 'box') attachPositioned(atomic.box, containing, fixedContaining, detached, fixed, enclosingContext);
+      if (atomic.kind === 'box') attachPositioned(atomic.box, containing, fixedContaining, detached, fixed, enclosingContext, inlinePositioned);
 }
 
 /** Does this node contribute anything to an inline context?
@@ -230,7 +234,7 @@ export function buildBoxes(
   stylesheetFonts?: (faces: readonly CssFontFace[]) => StyleFontResolver,
   interactiveForms = false,
   fragmentLinks?: (styles: ReadonlyMap<HtmlElement, ComputedStyle>) => CssFragmentLinks,
-): { boxes: BoxNode[]; fixed: BoxNode[]; unsupported: UnsupportedDeclaration[]; report: NotRendered[];
+): { boxes: BoxNode[]; fixed: BoxNode[]; inlinePositioned: BoxNode[]; unsupported: UnsupportedDeclaration[]; report: NotRendered[];
   stackingOrder?: ReadonlyMap<HtmlElement, number>; stackingContexts: ReadonlyMap<HtmlElement, CssStackingContext> } {
   const { styles, unsupported, fontFaces } = computeStyles(root, limits);
   const fragments = fragmentLinks?.(styles);
@@ -254,12 +258,12 @@ export function buildBoxes(
     }
   }
   const detached = new Map<HtmlElement, BoxNode[]>();
-  const deferPositioned = (child: HtmlElement, owner: HtmlElement, track = true): BoxNode | null | undefined => {
+  const deferPositioned = (child: HtmlElement, owner: HtmlElement): BoxNode | null | undefined => {
     const style = styles.get(child);
     if (style === undefined || !isOutOfFlow(style)) return undefined;
     const box = boxFor(child);
     if (box !== null) {
-      if (track && ((style.left === 'auto' && style.right === 'auto') || (style.top === 'auto' && style.bottom === 'auto')))
+      if ((style.left === 'auto' && style.right === 'auto') || (style.top === 'auto' && style.bottom === 'auto'))
         box.hasStaticPosition = true;
       const boxes = detached.get(owner);
       if (boxes === undefined) detached.set(owner, [box]);
@@ -296,7 +300,7 @@ export function buildBoxes(
     for (const child of el.children) {
       if (child.kind === 'text') text.push(child);
       if (child.kind !== 'element') continue;
-      if (deferPositioned(child, el, false) !== undefined) continue;
+      if (deferPositioned(child, el) !== undefined) continue;
       const item = boxFor(child, true);
       if (item === null) continue;
       flush();
@@ -560,6 +564,7 @@ export function buildBoxes(
   const docEl = root.children.find((c): c is HtmlElement => c.kind === 'element');
   const boxes: BoxNode[] = [];
   const fixed = new Map<HtmlElement, BoxNode>();
+  const inlinePositioned: BoxNode[] = [];
   const stackingContexts = new Map<HtmlElement, CssStackingContext>();
   const enclosingContext = new Map<HtmlElement, CssStackingContext>();
   let stackingOrder: Map<HtmlElement, number> | undefined;
@@ -589,7 +594,7 @@ export function buildBoxes(
           if (scope !== undefined) enclosingContext.set(el, scope);
         }
       }
-      attachPositioned(b, b, undefined, detached, fixed, enclosingContext);
+      attachPositioned(b, b, undefined, detached, fixed, enclosingContext, inlinePositioned);
       boxes.push(b);
     }
   }
@@ -598,5 +603,5 @@ export function buildBoxes(
     const box = fixed.get(el);
     if (box !== undefined) fixedBoxes.push(box);
   }
-  return { boxes, fixed: fixedBoxes, unsupported, report, stackingOrder, stackingContexts };
+  return { boxes, fixed: fixedBoxes, inlinePositioned, unsupported, report, stackingOrder, stackingContexts };
 }

@@ -55,7 +55,7 @@ import { buildBoxes, establishesStackingContext } from './cssbox.js';
 import type { ResolvedBox } from './cssresolve.js';
 import { marginPx, resolveBoxes, resolveInsets } from './cssresolve.js';
 import { collapseMargins, outerMargins } from './cssmargin.js';
-import { flexAxes, layoutFlex, type FlexItem } from './cssflex.js';
+import { flexAxes, flexStaticAlignment, layoutFlex, type FlexItem } from './cssflex.js';
 import {
   gridOffset, inheritGridAxis as gridAxisSlice, placeGrid, sizeGridTracks,
   type GridContribution, type GridInheritedAxis as InheritedPlacementAxis,
@@ -92,7 +92,7 @@ import {
   type BoxFrame, type FloatBlockLayout, type FrameEdge, type PositionedBox,
 } from './cssframe.js';
 import { CssPaintOrder, paintCssLayer, paintCssStackingContext } from './csspaintorder.js';
-import { captureLinkGeometry, paintedPoint } from './csstransformpaint.js';
+import { captureLinkGeometry, currentPaintTransform, paintedPoint, paintWithTransform } from './csstransformpaint.js';
 import { buildTable } from './csstable.js';
 import { cssTable } from './flowtable.js';
 import { rethrowLimit } from './errors.js';
@@ -169,9 +169,33 @@ interface SourcePoint {
   x: number;
   top: number;
   pageArea?: FlowPageArea;
+  rectangle?: StaticRectangle;
 }
 
-interface InlineEdges { start?: SourcePoint; end?: SourcePoint }
+/** Size and alignment of a static-position rectangle, in CSS pixels. */
+interface StaticRectangle {
+  width: number;
+  height: number;
+  alignX: number;
+  alignY: number;
+}
+
+interface StaticPosition {
+  x: number;
+  y: number;
+  rectangle?: StaticRectangle;
+}
+
+interface LayoutPosition extends StaticPosition {
+  box: BoxNode;
+}
+
+function staticPositionOf(source: SourcePoint, x: number, top: number): StaticPosition {
+  return { x: (source.x - x) / PT_PER_PX, y: (top - source.top) / PT_PER_PX, rectangle: source.rectangle };
+}
+
+interface InlineEdge extends SourcePoint { matrix?: Matrix }
+interface InlineEdges { start?: InlineEdge; end?: InlineEdge }
 
 interface FragmentTarget {
   point?: SourcePoint;
@@ -268,7 +292,9 @@ interface Ctx {
   backgroundImages: WeakMap<HtmlElement, BuiltImage | undefined>;
   nextFieldName: ReturnType<typeof htmlFieldNames>;
   staticPositions: WeakMap<BoxNode, SourcePoint>;
+  gridAreas: WeakMap<BoxNode, SourcePoint>;
   inlineEdges: WeakMap<HtmlElement, InlineEdges>;
+  placedInline: WeakSet<BoxNode>;
   fragments: FragmentLinks;
   makeFloat?: (
     elements: FlowElement[], width: number, spacing: number,
@@ -359,9 +385,9 @@ function atomicsOf(
       const [dx, dy] = inlineTranslation(a.offsets, width, height);
       out.push({
         beforeRun: a.beforeRun, width: 0, height: 0, align: 'top',
-        mark(page, x, top, lineLeft, lineBottom) {
+        mark(page, x, top, lineLeft, lineBottom, pageArea) {
           c.staticPositions.set(a.box, { page, x: (a.block ? lineLeft : x) + pt(dx),
-            top: (a.block ? lineBottom : top) - pt(dy) });
+            top: (a.block ? lineBottom : top) - pt(dy), pageArea });
         },
       });
       continue;
@@ -370,10 +396,11 @@ function atomicsOf(
       const [dx, dy] = inlineTranslation(a.offsets, width, height);
       out.push({
         beforeRun: a.beforeRun, width: 0, height: 0, align: 'top', atStart: a.edge === 'start',
-        mark(page, x, top, _lineLeft, bottom) {
+        mark(page, x, top, _lineLeft, bottom, pageArea) {
           let edges = c.inlineEdges.get(a.el);
           if (edges === undefined) c.inlineEdges.set(a.el, edges = {});
-          edges[a.edge] = { page, x: x + pt(dx), top: (a.edge === 'start' ? top : bottom) - pt(dy) };
+          edges[a.edge] = { page, x: x + pt(dx), top: (a.edge === 'start' ? top : bottom) - pt(dy),
+            pageArea, matrix: currentPaintTransform(page) };
         },
       });
       continue;
@@ -772,23 +799,22 @@ function mapBoxElements(
     els = stickyBlock(els, r, offsetWidth, c, !grouped);
   }
   if (rootOverlay?.length) {
+    const rootPositioned = rootOverlay.filter(child => child.inlineContaining === undefined);
     let firstPage: Page | undefined;
-    els.unshift(firstPageOverlay((width, height, page, x, top) => {
+    if (rootPositioned.length) els.unshift(firstPageOverlay((width, height, page, x, top) => {
       firstPage ??= page;
       const boxes: PositionedBox[] = [];
       let pending = false;
-      for (const child of rootOverlay) {
+      for (const child of rootPositioned) {
         const source = c.staticPositions.get(child);
-        const inline = containingInlineOf(child, c);
-        const target = inline?.page ?? (child.style.top === 'auto' && child.style.bottom === 'auto'
-          ? source?.page ?? firstPage : firstPage);
+        const target = child.style.top === 'auto' && child.style.bottom === 'auto'
+          ? source?.page ?? firstPage : firstPage;
         if (target !== page) {
           if (target.Number > page.Number) pending = true;
           continue;
         }
-        if (inline !== undefined) boxes.push(absoluteAgainstInline(child, inline, source, x, top, c));
-        else boxes.push(absoluteItem(child, width / PT_PER_PX, height / PT_PER_PX, 0, 0, c,
-          source && [(source.x - x) / PT_PER_PX, (top - source.top) / PT_PER_PX]));
+        boxes.push(absoluteItem(child, width / PT_PER_PX, height / PT_PER_PX, 0, 0, c,
+          source && staticPositionOf(source, x, top)));
       }
       return { boxes, pending };
     }));
@@ -1338,7 +1364,25 @@ function flexGeometry(r: ResolvedBox, children: BoxNode[], c: Ctx, allocatedHeig
 
 function mapFlex(r: ResolvedBox, children: BoxNode[], c: Ctx, allocatedHeight?: number): FlowElement[] {
   const layout = flexGeometry(r, children, c, allocatedHeight);
-  return positionLayoutItems(layout.rects, r.contentWidth, layout.height, c, undefined, flexAxes(r.box.style).row);
+  const positions = (r.box.layoutPositioned ?? []).filter(box => box.hasStaticPosition).map((box): LayoutPosition => {
+    const [alignX, alignY] = flexStaticAlignment(r.box.style, box.style);
+    return { box, x: 0, y: 0, rectangle: { width: r.contentWidth, height: layout.height, alignX, alignY } };
+  });
+  return positionLayoutItems(layout.rects, r.contentWidth, layout.height, c, undefined, flexAxes(r.box.style).row,
+    markLayoutPositions(positions, c.staticPositions));
+}
+
+function markLayoutPositions(
+  positions: LayoutPosition[], points: WeakMap<BoxNode, SourcePoint>,
+): ((ctx: PlaceContext) => void) | undefined {
+  if (positions.length === 0) return undefined;
+  return ctx => {
+    for (const { box, x, y, rectangle } of positions) {
+      if (!points.has(box)) points.set(box, {
+        page: ctx.page, x: ctx.x + pt(x), top: ctx.top - pt(y), pageArea: ctx.pageArea, rectangle,
+      });
+    }
+  };
 }
 
 interface LayoutRect {
@@ -1354,7 +1398,7 @@ interface LayoutRect {
 
 function positionLayoutItems(
   rects: LayoutRect[], width: number, height: number, c: Ctx, rows?: { top: number; height: number }[],
-  fragmentRows: boolean | 'grid' = false,
+  fragmentRows: boolean | 'grid' = false, markStart?: (ctx: PlaceContext) => void,
 ): FlowElement[] {
   const items = rects.map((rect) => positionedItem(rect, rect.containingWidth ?? width, rect.row?.height ?? height, c, true));
   // Flex and grid items already arrive in order-modified document order.
@@ -1365,7 +1409,7 @@ function positionLayoutItems(
     if (layer.scope !== undefined) layer.scope.order = layer.order;
   }
   return positionedBoxes(items, pt(width), pt(height),
-    rows?.map((row) => ({ top: pt(row.top), height: pt(row.height) })), { fragmentRows });
+    rows?.map((row) => ({ top: pt(row.top), height: pt(row.height) })), { fragmentRows, markStart });
 }
 
 function insetOffset(value: ComputedStyle['left'], basis?: number): number | undefined {
@@ -1427,20 +1471,38 @@ function positionedItem(rect: LayoutRect, cw: number, ch: number | undefined, c:
   const pendingPositioned: NonNullable<PositionedBox['pendingPositioned']> = [];
   const positioned: PositionedBox[] = [];
   for (const child of box.positioned ?? []) {
-    if (!child.hasStaticPosition && child.inlineContaining === undefined) {
+    const gridContaining = child.style.position === 'absolute' && (style.display === 'grid' || style.display === 'inline-grid');
+    if (!gridContaining && !child.hasStaticPosition && child.inlineContaining === undefined) {
       positioned.push(absoluteItem(child, paddingWidth, paddingHeight, borderLeft, borderTop, c));
       continue;
     }
     pendingPositioned.push((page, x, top, done) => {
       const source = c.staticPositions.get(child);
-      const inline = containingInlineOf(child, c);
-      if (inline !== undefined)
-        return inline.page === page ? absoluteAgainstInline(child, inline, source, x, top, c) : undefined;
+      if (child.inlineContaining !== undefined) {
+        const { start, end } = c.inlineEdges.get(child.inlineContaining) ?? {};
+        if (start?.page === page && end?.page === page
+          && (start.pageArea === end.pageArea || start.pageArea?.pageAt !== undefined)) {
+          c.placedInline.add(child);
+          return absoluteItem(child, Math.max(0, end.x - start.x) / PT_PER_PX,
+            Math.max(0, start.top - end.top) / PT_PER_PX, (start.x - x) / PT_PER_PX, (top - start.top) / PT_PER_PX,
+            c, source && staticPositionOf(source, start.x, start.top));
+        }
+        if (start !== undefined || end !== undefined || !done) return undefined;
+      }
       if (source !== undefined && source.page !== page) return undefined;
-      if (source === undefined && content.height > 0 && !done) return undefined;
-      const staticPosition: [number, number] = source === undefined
-        ? [frame.insetLeft / PT_PER_PX - borderLeft, frame.insetTop / PT_PER_PX - borderTop]
-        : [(source.x - x) / PT_PER_PX - borderLeft, (top - source.top) / PT_PER_PX - borderTop];
+      if (source === undefined && child.hasStaticPosition && content.height > 0 && !done) return undefined;
+      if (child.inlineContaining !== undefined) c.placedInline.add(child);
+      const gridArea = gridContaining ? c.gridAreas.get(child) : undefined;
+      if (gridArea?.rectangle !== undefined) {
+        const areaTop = gridArea.top + (page.Number - gridArea.page.Number) * (gridArea.pageArea?.height ?? 0);
+        const { width, height } = gridArea.rectangle;
+        const position = staticPositionOf({ ...gridArea, top: areaTop }, x, top);
+        const anchor = source && staticPositionOf(source, gridArea.x, areaTop);
+        return absoluteItem(child, width, height, position.x, position.y, c, anchor);
+      }
+      const staticPosition = source === undefined
+        ? { x: frame.insetLeft / PT_PER_PX - borderLeft, y: frame.insetTop / PT_PER_PX - borderTop }
+        : staticPositionOf(source, x + pt(borderLeft), top - pt(borderTop));
       return absoluteItem(child, paddingWidth, paddingHeight, borderLeft, borderTop, c, staticPosition);
     });
   }
@@ -1468,25 +1530,109 @@ function positionedItem(rect: LayoutRect, cw: number, ch: number | undefined, c:
   };
 }
 
-function containingInlineOf(box: BoxNode, c: Ctx): (SourcePoint & { width: number; height: number }) | undefined {
-  const edges = box.inlineContaining === undefined ? undefined : c.inlineEdges.get(box.inlineContaining);
-  const start = edges?.start, end = edges?.end;
-  if (start === undefined || end?.page !== start.page) return undefined;
-  return { ...start, width: Math.max(0, end.x - start.x), height: Math.max(0, start.top - end.top) };
-}
-
-function absoluteAgainstInline(
-  box: BoxNode, inline: SourcePoint & { width: number; height: number }, source: SourcePoint | undefined,
-  parentX: number, parentTop: number, c: Ctx,
-): PositionedBox {
-  return absoluteItem(box, inline.width / PT_PER_PX, inline.height / PT_PER_PX,
-    (inline.x - parentX) / PT_PER_PX, (parentTop - inline.top) / PT_PER_PX, c,
-    source && [(source.x - inline.x) / PT_PER_PX, (inline.top - source.top) / PT_PER_PX]);
+/** Resolve the two inline edges before painting, even when the box starts on
+ *  a page that was already laid out when the second edge became available. */
+function inlineContainingOverlay(children: BoxNode[], c: Ctx): FlowElement {
+  type Job = { region: number; elements: FlowElement[]; start?: InlineEdge; end?: InlineEdge };
+  const pending = new Map<BoxNode, Job | undefined>(children.map(child => [child, undefined]));
+  const positioned = new Map(children.map(child => [child.el, child]));
+  const hasPendingAncestor = (child: BoxNode) => {
+    for (let parent = child.el?.parent; parent?.kind === 'element'; parent = parent.parent) {
+      const owner = positioned.get(parent);
+      if (owner !== undefined && pending.has(owner)) return true;
+    }
+    return false;
+  };
+  const regions: { ctx: PlaceContext; offset: number }[] = [];
+  const byPage = new Map<number, number>();
+  const byArea = new WeakMap<FlowPageArea, number>();
+  let offset = 0;
+  const regionOf = (point: SourcePoint) => {
+    const area = point.pageArea === undefined ? undefined : byArea.get(point.pageArea);
+    return area ?? byPage.get(point.page.Number);
+  };
+  const areaOf = (point: SourcePoint, fallback: PlaceContext) => point.pageArea ?? fallback.pageArea ?? {
+    x: fallback.x, top: fallback.top, height: fallback.availHeight,
+  };
+  const distance = (from: SourcePoint, to: SourcePoint, ctx: PlaceContext): number => {
+    const start = areaOf(from, ctx), end = areaOf(to, ctx);
+    const a = regionOf(from), b = regionOf(to);
+    const span = a === undefined || b === undefined ? (to.page.Number - from.page.Number) * start.height
+      : regions[b].offset - regions[a].offset;
+    return span + (end.top - to.top) - (start.top - from.top);
+  };
+  const overlay: FlowElement = {
+    [pageOverlay]: 'after',
+    place(ctx) {
+      const current = regions.length;
+      regions.push({ ctx, offset });
+      offset += ctx.availHeight;
+      byPage.set(ctx.page.Number, current);
+      if (ctx.pageArea !== undefined) byArea.set(ctx.pageArea, current);
+      for (const [child, job] of pending) {
+        if (c.placedInline.has(child)) { pending.delete(child); continue; }
+        let next = job;
+        if (next === undefined) {
+          const { start, end } = c.inlineEdges.get(child.inlineContaining!) ?? {};
+          const source = c.staticPositions.get(child);
+          if (start !== undefined && end !== undefined) {
+            const region = regionOf(start);
+            if (region === undefined) continue;
+            const at = regions[region].ctx;
+            const startArea = areaOf(start, at), endArea = areaOf(end, at);
+            const x = start.x - startArea.x, y = startArea.top - start.top;
+            const width = Math.max(0, end.x - endArea.x - x);
+            const height = Math.max(0, distance(start, end, at));
+            const staticPosition = source && {
+              x: (source.x - areaOf(source, at).x - x) / PT_PER_PX,
+              y: distance(start, source, at) / PT_PER_PX, rectangle: source.rectangle,
+            };
+            const box = absoluteItem(child, width / PT_PER_PX, height / PT_PER_PX, x / PT_PER_PX, y / PT_PER_PX,
+              c, staticPosition);
+            next = { region, elements: [firstPageOverlay(() => [box])], start, end };
+          } else {
+            if (ctx.hasFlowRemainder || hasPendingAncestor(child)) continue;
+            const region = source !== undefined && child.style.top === 'auto' && child.style.bottom === 'auto' ? regionOf(source) : 0;
+            if (region === undefined) continue;
+            const at = regions[region].ctx;
+            const box = absoluteItem(child, at.width / PT_PER_PX, at.availHeight / PT_PER_PX, 0, 0, c,
+              source && staticPositionOf(source, at.x, at.top));
+            next = { region, elements: [firstPageOverlay(() => [box])] };
+          }
+        }
+        // A caller-owned rect can discover the end after an earlier call.
+        // Replay the positioned fragments in those rects using their original geometry.
+        const endRegion = next.end && regionOf(next.end);
+        for (; next.region <= current && next.elements.length > 0; next.region++) {
+          const where = regions[next.region].ctx;
+          const batch = next.elements;
+          const elements: FlowElement[] = [];
+          const actual = { ...where, deferOverlay: (element: FlowElement) => { elements.push(element); } };
+          const matrix = next.region === endRegion ? next.end?.matrix : next.start?.matrix;
+          const paint = () => {
+            for (const element of batch) {
+              const { remainder } = element.place(actual);
+              if (remainder !== null) elements.push(remainder);
+            }
+          };
+          const draw = () => matrix === undefined ? paint() : paintWithTransform(actual, matrix, paint);
+          if (where.page !== ctx.page && c.stacking !== undefined) c.stacking.paint(actual, draw);
+          else draw();
+          next.elements = elements;
+        }
+        if (next.elements.length === 0) pending.delete(child);
+        else pending.set(child, next);
+      }
+      if (pending.size === 0) { regions.length = 0; byPage.clear(); }
+      return { usedHeight: 0, drew: false, remainder: pending.size === 0 ? null : overlay };
+    },
+  };
+  return overlay;
 }
 
 function absoluteItem(
   box: BoxNode, cw: number, ch: number, x: number, y: number, c: Ctx,
-  staticPosition: readonly [number, number] = [0, 0],
+  staticPosition: StaticPosition = { x: 0, y: 0 },
 ): PositionedBox {
   const s = box.style;
   const insets = resolveInsets(s, cw);
@@ -1496,7 +1642,12 @@ function absoluteItem(
   const top = insetOffset(s.top, ch), bottom = insetOffset(s.bottom, ch);
   const ml = marginPx(s.marginLeft, cw) ?? 0, mr = marginPx(s.marginRight, cw) ?? 0;
   const mt = marginPx(s.marginTop, cw) ?? 0, mb = marginPx(s.marginBottom, cw) ?? 0;
-  const available = cw - (left ?? (right === undefined ? staticPosition[0] : 0)) - (right ?? 0) - horizontal - ml - mr;
+  const { rectangle } = staticPosition;
+  const alignX = rectangle?.alignX ?? 0, alignY = rectangle?.alignY ?? 0;
+  const anchorX = staticPosition.x + (rectangle?.width ?? 0) * alignX;
+  const staticWidth = alignX === 0 ? cw - anchorX : alignX === 1 ? anchorX : 2 * Math.min(anchorX, cw - anchorX);
+  const available = (left === undefined && right === undefined ? staticWidth : cw - (left ?? 0) - (right ?? 0))
+    - horizontal - ml - mr;
   let width = layoutLength(s.width, cw);
   if (width === undefined) {
     if (left !== undefined && right !== undefined) width = available;
@@ -1515,8 +1666,10 @@ function absoluteItem(
   const w = width + horizontal, h = height + vertical;
   return positionedItem({
     value,
-    x: x + (left ?? (right === undefined ? staticPosition[0] : cw - right - w - ml - mr)) + ml,
-    y: y + (top ?? (bottom === undefined ? staticPosition[1] : ch - bottom - h - mt - mb)) + mt,
+    x: x + (left ?? (right === undefined ? anchorX - alignX * (w + ml + mr) : cw - right - w - ml - mr)) + ml,
+    y: y + (top ?? (bottom === undefined
+      ? staticPosition.y + alignY * ((rectangle?.height ?? 0) - h - mt - mb)
+      : ch - bottom - h - mt - mb)) + mt,
     width: w, height: h,
   }, cw, ch, c);
 }
@@ -1772,7 +1925,65 @@ function measureGrid(
       Math.min(layoutLength(s.maxHeight) ?? Infinity, layoutLength(s.height) ?? 0)) + edges;
     return [{ start: area.row, span: area.rows, min: size, max: size, constrainedMin }];
   });
-  return { grid, minHeight, maxHeight, height, items, rowContributions };
+  return { grid, minHeight, maxHeight, height, columns, items, rowContributions };
+}
+
+function gridAbsoluteInterval(
+  lines: readonly [number | undefined, number | undefined], count: number,
+  sizing: GridTrackSizing, paddingStart: number, paddingEnd: number,
+): [number, number] {
+  const [first, last] = lines;
+  const edge = (line: number, start: boolean) => {
+    if (line === 0) return sizing.interval(0, 1)[0];
+    if (start && line < count) return sizing.interval(line, 1)[0];
+    const [offset, size] = sizing.interval(line - 1, 1);
+    return offset + size;
+  };
+  const start = first === undefined || count === 0 ? paddingStart : edge(first, true);
+  const end = last === undefined || count === 0 ? paddingEnd : edge(last, false);
+  return [start, Math.max(0, end - start)];
+}
+
+function gridPositionMarker(
+  r: ResolvedBox, grid: GridPlacement, columns: GridTrackSizing, rows: GridTrackSizing, c: Ctx,
+): ((ctx: PlaceContext) => void) | undefined {
+  const children = r.box.layoutPositioned;
+  const positioned = r.box.positioned;
+  if (!children?.length && !positioned?.length) return undefined;
+  const style = r.box.style;
+  const border = (width: number, style: ComputedStyle['borderLeftStyle']) =>
+    style === 'none' || style === 'hidden' ? 0 : width;
+  const areas = new Map<BoxNode, LayoutPosition>();
+  for (const box of positioned ?? []) {
+    if (box.style.position !== 'absolute') continue;
+    const lines = grid.absoluteArea(box.style);
+    const [x, width] = gridAbsoluteInterval(lines.columns, grid.columns.length, columns,
+      border(style.borderLeftWidth, style.borderLeftStyle) - r.insetLeft,
+      r.contentWidth + r.insetRight - border(style.borderRightWidth, style.borderRightStyle));
+    const [y, height] = gridAbsoluteInterval(lines.rows, grid.rows.length, rows,
+      border(style.borderTopWidth, style.borderTopStyle) - r.insetTop,
+      rows.used + r.insetBottom - border(style.borderBottomWidth, style.borderBottomStyle));
+    areas.set(box, { box, x, y, rectangle: { width, height, alignX: 0, alignY: 0 } });
+  }
+  const positions = (children ?? []).filter(box => box.hasStaticPosition).map((box): LayoutPosition => {
+    const area = areas.get(box);
+    const align = box.style.alignSelf === 'auto' ? style.alignItems : box.style.alignSelf;
+    const justify = box.style.justifySelf === 'auto' ? style.justifyItems : box.style.justifySelf;
+    return {
+      box, x: area?.x ?? 0, y: area?.y ?? 0,
+      rectangle: {
+        width: area?.rectangle?.width ?? r.contentWidth,
+        height: area?.rectangle?.height ?? rows.used,
+        alignX: gridOffset(justify, 1),
+        alignY: gridOffset(align === 'baseline' ? 'start' : align === 'last baseline' ? 'end' : align, 1),
+      },
+    };
+  });
+  const markAreas = markLayoutPositions([...areas.values()], c.gridAreas);
+  const markStatic = markLayoutPositions(positions, c.staticPositions);
+  if (markAreas === undefined) return markStatic;
+  if (markStatic === undefined) return markAreas;
+  return ctx => { markAreas(ctx); markStatic(ctx); };
 }
 
 function mapGrid(
@@ -1780,7 +1991,7 @@ function mapGrid(
 ): FlowElement[] {
   const style = r.box.style;
   const width = r.contentWidth;
-  const { grid, minHeight, maxHeight, height, items, rowContributions } =
+  const { grid, minHeight, maxHeight, height, columns, items, rowContributions } =
     measureGrid(style, children, width, c, allocatedHeight, inherited);
   let rowGap = grid.rowGap;
   let rows = inherited?.rows?.sizing ?? sizeGridTracks(grid.rows, rowContributions, height, rowGap, style.alignContent);
@@ -1815,7 +2026,7 @@ function mapGrid(
     const [top, height] = rows.interval(i, 1);
     return { top, height };
   });
-  return positionLayoutItems(rects, width, rows.used, c, rowBounds, 'grid');
+  return positionLayoutItems(rects, width, rows.used, c, rowBounds, 'grid', gridPositionMarker(r, grid, columns, rows, c));
 }
 
 /** CSS list-style-type values that NUMBER rather than bullet. */
@@ -2037,7 +2248,7 @@ export function* lowerHtmlSteps(root: HtmlDocument, options: CssFlowOptions, con
   const limits = options.limits ?? LoadLimits.defaults;
   limits.enforce('maxNestingDepth', elementDepth(root), 'HTML element');
   let fragments!: FragmentLinks;
-  const { boxes, fixed, unsupported, report, stackingOrder, stackingContexts } = buildBoxes(root, options.resolveFamily, limits,
+  const { boxes, fixed, inlinePositioned, unsupported, report, stackingOrder, stackingContexts } = buildBoxes(root, options.resolveFamily, limits,
     options.stylesheetFonts, options.interactiveForms, styles => fragments = new FragmentLinks(styles));
   // The SAME array, so the flow phase appends to what the box phase produced
   // — one list rather than a merge step that could reorder or lose a record.
@@ -2050,23 +2261,23 @@ export function* lowerHtmlSteps(root: HtmlDocument, options: CssFlowOptions, con
     imageData: new WeakMap(),
     backgroundImages: new WeakMap(),
     staticPositions: new WeakMap(),
+    gridAreas: new WeakMap(),
     inlineEdges: new WeakMap(),
+    placedInline: new WeakSet(),
     fragments,
     nextFieldName: htmlFieldNames(),
     makeFloat: options.makeFloat, renderSvg: options.renderSvg,
     onNotRendered: options.onNotRendered, containingWidthPx,
   };
   const elements = yield* mapSiblingsSteps(boxes, containingWidthPx, c, context);
+  if (inlinePositioned.length > 0) elements.unshift(inlineContainingOverlay(inlinePositioned, c));
   for (const box of fixed) {
     elements.push(repeatedPageOverlay(ctx => {
       const source = c.staticPositions.get(box);
       const autoBlock = box.style.top === 'auto' && box.style.bottom === 'auto';
       if (autoBlock && source !== undefined && source.page.Number > ctx.page.Number) return undefined;
       const sourceArea = source?.pageArea ?? ctx.pageArea;
-      const staticPosition: [number, number] | undefined = source === undefined ? undefined : [
-        (source.x - (sourceArea?.x ?? ctx.x)) / PT_PER_PX,
-        ((sourceArea?.top ?? ctx.top) - source.top) / PT_PER_PX,
-      ];
+      const staticPosition = source && staticPositionOf(source, sourceArea?.x ?? ctx.x, sourceArea?.top ?? ctx.top);
       return absoluteItem(box, ctx.width / PT_PER_PX, ctx.availHeight / PT_PER_PX, 0, 0, c, staticPosition);
     }));
   }

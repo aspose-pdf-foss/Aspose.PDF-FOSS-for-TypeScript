@@ -3562,6 +3562,10 @@ Source (`src/`):
   When a transformed in-flow border box fits on the current page, its visible
   overflow can continue through the page queue. The remainder uses a
   zero-height transform fragment and leaves the next sibling at the box edge.
+  Flex and grid publish static-position rectangles after the first layout band
+  is placed. Fragmented inline containing blocks retain both edges and use the
+  print area to resolve their vertical span. Inline positioning can finish
+  after other continuations and paint into a previously laid-out rect.
 - **csspaintorder.ts** — assemble page content streams in CSS stacking order
   while Flow continues to measure and place boxes in layout order. A stacking
   context keeps its descendants in one parent layer. Each HTML placement
