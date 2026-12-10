@@ -28,7 +28,8 @@ import {
   type ActiveFloat,
 } from './floatstack.js';
 import {
-  forcedPageBreak, htmlPageBreakMargins, insetScale, nonNegative, normalizeClear, normalizeSpacing, pageOverlay, type Compromise,
+  forcedPageBreak, htmlPageBreakMargins, insetScale, nonNegative, normalizeClear, normalizeSpacing, pageOverlay,
+  wrapPlacementRemainder, type Compromise,
   type FlowClear, type FlowElement, type FloatContent, type MeasureContext, type MeasureResult,
   type FlowPageArea, type PlaceContext, type PlaceResult, type HeadingSlot,
 } from './flowelement.js';
@@ -1100,13 +1101,8 @@ class ListBlockElement implements FlowElement {
       drawMarkerOnce(ctx, this.marker, indent, this.opts, this.state, offset);
     }
     if (res.drew && indent < this.indent) this.onCompromise?.('squeezed');
-    return {
-      usedHeight: res.usedHeight,
-      drew: res.drew,
-      remainder: res.remainder === null ? null
-        : new ListBlockElement(res.remainder, this.marker, this.indent, this.opts,
-          this.holder, this.state, 0, this.spaceAfter, this.alignMarkerToBlock),
-    };
+    return wrapPlacementRemainder(res, tail => new ListBlockElement(tail, this.marker, this.indent, this.opts,
+      this.holder, this.state, 0, this.spaceAfter, this.alignMarkerToBlock));
   }
 }
 
@@ -2304,11 +2300,13 @@ export class Flow {
         paragraphSpacing: g.paragraphSpacing, structParent, besideFloat, floatInsets,
       });
 
-      if (res.drew) {
-        commitRefs(placedRefs);
+      if (res.drew || (res.breakAfter && res.remainder !== null)) {
+        if (res.drew) {
+          commitRefs(placedRefs);
+          colTop = top - res.usedHeight; // consume the gap and the used height
+          atColumnStart = false;
+        }
         queue.shift();
-        colTop = top - res.usedHeight; // consume the gap and the used height
-        atColumnStart = false;
         if (res.remainder) {
           queue.unshift(res.remainder);
           if (res.breakAfter) {

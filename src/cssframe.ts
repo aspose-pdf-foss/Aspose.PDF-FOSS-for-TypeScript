@@ -42,7 +42,8 @@
  *  probe can measure just one continuation, so placement still derives that
  *  padding from the running total. */
 
-import { forcedPageBreak, htmlPageBreakMargins, insetScale, pageOverlay, type Compromise, type MeasureResult } from './flowelement.js';
+import { forcedPageBreak, htmlPageBreakMargins, insetScale, pageOverlay, wrapPlacementRemainder,
+  type Compromise, type MeasureResult } from './flowelement.js';
 import type { NoteRef } from './flownotes.js';
 import type {
   FloatPaintContext, FlowClear, FlowElement, MeasureContext, PlaceContext, PlaceResult, HeadingSlot,
@@ -131,6 +132,11 @@ class BoxElement implements FlowElement {
   get keepWithNext(): boolean | undefined { return this.inner.keepWithNext; }
   get floatIndependent(): boolean | undefined { return this.inner.floatIndependent; }
   get placeWhenEmpty(): boolean | undefined { return this.inner.placeWhenEmpty; }
+
+  private wrapRemainder(result: PlaceResult, first = false): PlaceResult {
+    return wrapPlacementRemainder(result, tail => new BoxElement(tail, this.frame, first, this.last, 0,
+      this.spaceAfter, undefined, this.run, this.gapAfter));
+  }
 
   /** Forwarded to the element inside (`zch2.16`). The engine fires this on
    *  whatever it holds, which is always the OUTERMOST frame — so without the
@@ -231,6 +237,7 @@ class BoxElement implements FlowElement {
       fragmentOverflow: ctx.fragmentOverflow, floatInsets: ctx.floatInsets,
     })
       ?? { usedHeight: 0, fits: false };
+    if (m.startsWithPageBreak) return m;
     // A zero-height inner element with nothing left over is EMPTY, not unfitted:
     // pass its verdict through, so the discard survives a chain of nested boxes.
     if (m.usedHeight === 0) {
@@ -250,7 +257,7 @@ class BoxElement implements FlowElement {
     if (width <= 0 || avail <= 0 || this.defersBreak(ctx, width)) return { usedHeight: 0, remainder: this, drew: false };
 
     const fragmentHeight = this.innerFragmentHeight(ctx);
-    const measure = (h: number): { usedHeight: number; fits: boolean } => this.inner.measure?.({
+    const measure = (h: number): MeasureResult => this.inner.measure?.({
       width, availHeight: h, fragmentHeight, besideFloat: ctx.besideFloat, floatInsets: ctx.floatInsets,
       fragmentOverflow: ctx.fragmentOverflow,
     }) ?? { usedHeight: 0, fits: false };
@@ -258,6 +265,12 @@ class BoxElement implements FlowElement {
     // Measure first so the fill and the borders can be painted at the right
     // height BEFORE the inner element draws over them.
     let probe = measure(avail);
+    const x = ctx.x + (f.marginLeft + f.insetLeft) * k;
+    if (probe.startsWithPageBreak) {
+      return this.wrapRemainder(this.inner.place({
+        ...ctx, x, width, top: ctx.top - this.padTop, availHeight: avail, fragmentHeight,
+      }), this.first);
+    }
 
     // A box that does NOT end here owes no bottom inset, so the room reserved
     // for it goes back to the content. Charge it on both this slice and the
@@ -303,7 +316,6 @@ class BoxElement implements FlowElement {
     const extend = Math.max(0, Math.min(gap, ctx.availHeight - used));
     this.paint(ctx, used + extend, width, this.last && (probe.fits || !f.sliceBottomOnContinuation));
 
-    const x = ctx.x + (f.marginLeft + f.insetLeft) * k;
     const pageOffset = (ctx.pageArea?.height ?? 0) * (ctx.pageArea?.index ?? 0);
     const stickyTop = f.stickyChildren ? this.run.stickyTop ?? ctx.top - this.padTop - pageOffset : undefined;
     const containingBlock = stickyTop === undefined ? ctx.containingBlock : {
@@ -328,14 +340,7 @@ class BoxElement implements FlowElement {
     // stopped short of its final colour.
     this.run.used += this.padTop + res.usedHeight + pad + padBottom + gap;
 
-    return {
-      usedHeight: used,
-      drew: res.drew,
-      breakAfter: res.breakAfter,
-      remainder: res.remainder === null ? null
-        : new BoxElement(res.remainder, f, false, this.last, 0, this.spaceAfter,
-          undefined, this.run, this.gapAfter),
-    };
+    return this.wrapRemainder({ ...res, usedHeight: used });
   }
 
   /** The shortfall this slice owes the box's stated minimum. Only the LAST
@@ -1121,7 +1126,7 @@ type PaintPlacement = (ctx: PlaceContext, paint: (at?: PlaceContext) => PlaceRes
 class OffsetElement implements FlowElement {
   constructor(private readonly inner: FlowElement, private readonly dx: number, private readonly dy: number,
     private readonly paintPlacement?: PaintPlacement, private readonly carryPaint = true,
-    private readonly spaceBeforeOverride?: number) {}
+    private readonly spaceBeforeOverride?: number, private readonly leadingPageBreakMargin = 0) {}
 
   get spaceBefore() { return this.spaceBeforeOverride ?? this.inner.spaceBefore; }
   get spaceAfter() { return this.inner.spaceAfter; }
@@ -1181,7 +1186,8 @@ class OffsetElement implements FlowElement {
 
   shrinkToFit(width: number, height: number) {
     const item = this.inner.shrinkToFit?.(width, height);
-    return item && new OffsetElement(item, this.dx, this.dy, this.paintPlacement, this.carryPaint, this.spaceBeforeOverride);
+    return item && new OffsetElement(item, this.dx, this.dy, this.paintPlacement, this.carryPaint,
+      this.spaceBeforeOverride, this.leadingPageBreakMargin);
   }
 
   place(ctx: PlaceContext): PlaceResult {
@@ -1191,13 +1197,20 @@ class OffsetElement implements FlowElement {
       return this.inner.place(this.carryOverlays(next));
     };
     const result = paintPlacement ? paintPlacement(ctx, paint) : paint();
-    return { ...result, remainder: result.remainder && new OffsetElement(result.remainder, this.dx, this.dy,
-      paintPlacement, this.carryPaint) };
+    if (result.breakAfter && !result.drew && result.remainder !== null && this.leadingPageBreakMargin !== 0) {
+      const retained = htmlPageBreakMargins.get(result.remainder) ?? 0;
+      htmlPageBreakMargins.set(result.remainder, retained + this.leadingPageBreakMargin);
+    }
+    return wrapPlacementRemainder(result, tail => new OffsetElement(tail, this.dx, this.dy, paintPlacement, this.carryPaint));
   }
 }
 
 export function withSpaceBefore(element: FlowElement, spaceBefore: number): FlowElement {
   return new OffsetElement(element, 0, 0, undefined, true, spaceBefore);
+}
+
+export function withLeadingPageBreakMargin(element: FlowElement, margin: number): FlowElement {
+  return new OffsetElement(element, 0, 0, undefined, true, undefined, margin);
 }
 
 /** Relative offsets change painted coordinates and retain ordinary pagination. */
@@ -1252,6 +1265,8 @@ export function firstPageOverlay(
 export interface FloatBlockLayout {
   elements: FlowElement[];
   width: number;
+  /** Rebase the chosen layout when a forced break changes the float insets. */
+  continuationOffset?: (context: MeasureContext) => number;
   onPlaced?: () => void;
 }
 
@@ -1260,6 +1275,7 @@ export interface FloatBlockLayout {
 export function floatAvoidingBlock(
   resolve: (context: MeasureContext) => FloatBlockLayout | undefined,
   spacing: { spaceBefore?: number; clear?: FlowClear } = {},
+  offset?: FloatBlockLayout['continuationOffset'],
 ): FlowElement {
   const block: FlowElement = {
     ...spacing,
@@ -1274,6 +1290,11 @@ export function floatAvoidingBlock(
       let usedHeight = 0;
       let spaceAfter = 0;
       for (const element of layout.elements) {
+        if (element === forcedPageBreak) {
+          if (Number.isFinite(ctx.availHeight)) return { usedHeight, fits: false, startsWithPageBreak: usedHeight === 0 };
+          continue;
+        }
+        if (element[pageOverlay] !== undefined) continue;
         const gap = usedHeight > 0 ? spaceAfter + (element.spaceBefore ?? 0) : 0;
         const availHeight = ctx.availHeight - usedHeight - gap;
         if (availHeight <= 0) return { usedHeight, fits: false };
@@ -1286,7 +1307,8 @@ export function floatAvoidingBlock(
           usedHeight += gap + measured.usedHeight;
           spaceAfter = element.spaceAfter ?? 0;
         }
-        if (!measured.fits) return { usedHeight, fits: false };
+        if (!measured.fits) return { usedHeight, fits: false,
+          startsWithPageBreak: usedHeight === 0 && measured.startsWithPageBreak };
       }
       return { usedHeight, fits: true };
     },
@@ -1294,17 +1316,29 @@ export function floatAvoidingBlock(
       const layout = resolve(ctx);
       if (layout === undefined || ctx.availHeight <= 0) return { usedHeight: 0, drew: false, remainder: block };
       const { width, elements } = layout;
-      const placed = placeElements(ctx.doc, ctx.page, elements, [ctx.x, ctx.top - ctx.availHeight, width, ctx.availHeight], {
+      const x = ctx.x + (offset?.(ctx) ?? 0);
+      const placed = placeElements(ctx.doc, ctx.page, elements, [x, ctx.top - ctx.availHeight, width, ctx.availHeight], {
         structParent: ctx.structParent, fragmentHeight: ctx.fragmentHeight, fragmentOverflow: ctx.fragmentOverflow,
         deferOverlay: ctx.deferOverlay, fragmentX: ctx.fragmentX, pageArea: ctx.pageArea,
+        stopAtLeadingPageBreak: true,
       });
       const { remainder, usedHeight } = placed;
-      if (usedHeight === 0) return { usedHeight, drew: false, remainder: remainder.length === 0 ? null : block };
-      layout.onPlaced?.();
-      const tail = remainder.length === 0 ? null : floatAvoidingBlock((next) =>
-        next.besideFloat && next.width + 1e-8 < width ? undefined : { elements: remainder, width });
-      if (tail !== null) tail.onCompromise = block.onCompromise;
-      return { usedHeight, drew: true, remainder: tail };
+      const breakAfter = remainder[0] === forcedPageBreak;
+      const drew = usedHeight > 0;
+      if (!drew && !breakAfter) return { usedHeight, drew, remainder: remainder.length === 0 ? null : block };
+      if (drew) layout.onPlaced?.();
+      if (remainder.length === 0) return { usedHeight, drew, remainder: null };
+      const rest = breakAfter ? remainder.slice(1) : remainder;
+      const tail = floatAvoidingBlock((next) => next.besideFloat && next.width + 1e-8 < width ? undefined
+        : { ...layout, elements: rest, onPlaced: drew ? undefined : layout.onPlaced },
+      {}, offset ?? (breakAfter ? layout.continuationOffset : undefined));
+      tail.onCompromise = block.onCompromise;
+      if (breakAfter) {
+        const first = rest.find(element => element[pageOverlay] === undefined);
+        const margin = first && (htmlPageBreakMargins.get(first) ?? first.spaceBefore);
+        if (margin !== undefined) htmlPageBreakMargins.set(tail, margin);
+      }
+      return { usedHeight, drew, remainder: tail, breakAfter };
     },
   };
   return block;

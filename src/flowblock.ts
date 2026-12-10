@@ -7,7 +7,7 @@
  *  builders back closes no cycle. */
 
 import {
-  insetScale, nonNegative, normalizeClear, normalizeSpacing, type Compromise,
+  insetScale, nonNegative, normalizeClear, normalizeSpacing, wrapPlacementRemainder, type Compromise,
   type FlowClear, type FlowElement, type HeadingSlot, type MeasureContext, type MeasureResult, type PlaceContext, type PlaceResult,
 } from './flowelement.js';
 import type { StructElement } from './struct.js';
@@ -400,14 +400,9 @@ class QuotedElement implements FlowElement {
     if (res.drew && this.bar) this.paintBar(ctx, res.usedHeight, res.remainder !== null);
     // (kk3q) Reported once something drew, never from `measure`.
     if (res.drew && indent < this.indent) this.onCompromise?.('squeezed');
-    return {
-      usedHeight: res.usedHeight,
-      drew: res.drew,
-      remainder: res.remainder === null ? null
-        : new QuotedElement(res.remainder, this.indent, this.bar, this.continues,
-          this.barExtend, 0, this.spaceAfter, undefined, this.st),
-      // A continuation carries no `clear`: the quote already cleared once.
-    };
+    // A continuation carries no `clear`: the quote already cleared once.
+    return wrapPlacementRemainder(res, tail => new QuotedElement(tail, this.indent, this.bar, this.continues,
+      this.barExtend, 0, this.spaceAfter, undefined, this.st));
   }
 
   /** The bar covers this element's band plus the gap that follows it, so a quote

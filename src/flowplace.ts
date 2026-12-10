@@ -37,6 +37,8 @@ export interface PlaceElementsOptions {
   fragmentX?: number;
   /** Route a positioned continuation through the enclosing placement. @internal */
   deferOverlay?: (element: FlowElement) => void;
+  /** Return even a leading forced boundary to the enclosing placement. @internal */
+  stopAtLeadingPageBreak?: boolean;
 }
 
 /** Result of {@link placeElements}. */
@@ -114,7 +116,7 @@ export function* placeElementsSteps(doc: Document, page: Page, elements: FlowEle
     if (el === forcedPageBreak) {
       // Keep the boundary in the remainder so a trailing empty break still
       // asks for a fresh rect and consecutive breaks can leave a blank one.
-      if (started || startedAtBreak) stopped = stop(elements.slice(i));
+      if (started || startedAtBreak || options.stopAtLeadingPageBreak) stopped = stop(elements.slice(i));
       startedAtBreak = true;
       break operationUnit;
     }
@@ -195,11 +197,19 @@ export function* placeElementsSteps(doc: Document, page: Page, elements: FlowEle
     if (res.drew) {
       top = elTop - res.usedHeight;
       started = true;
+    }
+    if (res.breakAfter && res.remainder !== null) {
+      if (started || startedAtBreak || options.stopAtLeadingPageBreak) {
+        stopped = stop([forcedPageBreak, res.remainder, ...elements.slice(i + 1)]);
+      } else {
+        elements = [...elements.slice(0, i), res.remainder, ...elements.slice(i + 1)];
+        startedAtBreak = true;
+        i--;
+      }
+      break operationUnit;
+    }
+    if (res.drew) {
       if (res.remainder) {
-        if (res.breakAfter) {
-          stopped = stop([forcedPageBreak, res.remainder, ...elements.slice(i + 1)]);
-          break operationUnit;
-        }
         // Beside a float, the remainder resumes at full width below the band
         // rather than ending the rect.
         if (reflowAtBoundary && boundary > y) {

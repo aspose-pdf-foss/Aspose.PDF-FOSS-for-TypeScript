@@ -82,7 +82,8 @@ import { serializeSvg } from './svgserialize.js';
 import { svgFigure } from './cssframe.js';
 import { floatElement } from './flowfloat.js';
 import { textExtents } from './textextents.js';
-import { MIN_CONTENT_WIDTH, forcedPageBreak, htmlPageBreakMargins, pageOverlay, type FlowClear, type FlowElement, type FlowPageArea, type PlaceContext } from './flowelement.js';
+import { MIN_CONTENT_WIDTH, forcedPageBreak, htmlPageBreakMargins, pageOverlay, type FlowClear, type FlowElement,
+  type FlowPageArea, type MeasureContext, type PlaceContext } from './flowelement.js';
 import type { Page } from './page.js';
 import { placeRunGoTo, type DeferredLink } from './runlink.js';
 import {
@@ -91,7 +92,7 @@ import {
 } from './flow.js';
 import {
   firstPageOverlay, floatAvoidingBlock, frameBoxes, inlinePositionedBox, offsetBoxes, paintOrderedBoxes, positionedBoxes,
-  withSpaceBefore,
+  withLeadingPageBreakMargin, withSpaceBefore,
   repeatedPageOverlay,
   type BoxFrame, type FloatBlockLayout, type FrameEdge, type PositionedBox,
 } from './cssframe.js';
@@ -286,6 +287,7 @@ function decodeFragment(fragment: string): string {
 
 interface Ctx {
   ignorePageBreaks?: boolean;
+  preservePageBreakMarkers?: true | 'leading';
   gridItem?: boolean;
   resolveStyleFont: StyleFontResolver;
   skipped: NotRendered[];
@@ -978,9 +980,21 @@ function mapFloatAvoidingFlex(
   const lastFloat = c.lastFloat && { ...c.lastFloat };
   const normal = attribute(mapBoxElements(r, spaceBefore, c, containingHeight, ordinal), el, c);
   if (normal.length === 0) return [];
-  // Keep the boundaries in the outer Flow queue so a forced break skips
-  // the remaining columns of the current page.
-  if (normal.includes(forcedPageBreak)) return normal;
+  const firstInFlow = (elements: FlowElement[]) => elements.find(element => element[pageOverlay] === undefined);
+  // Keep the existing boundaries when no preceding HTML float can change
+  // them, or when an enclosing layout consumes literal markers.
+  if ((!lastFloat || c.preservePageBreakMarkers === true) && normal.includes(forcedPageBreak)) return normal;
+  if (firstInFlow(normal) === forcedPageBreak
+    && (!flexAxes(r.box.style).wrap || c.preservePageBreakMarkers === 'leading' || r.box.style.breakBefore === 'page')) return normal;
+  if (spaceBefore !== 0 && firstInFlow(normal) === forcedPageBreak) {
+    // The sibling mapper retains the margin of the enclosing box if this
+    // break survives channel selection. Keep the line's own spacing here.
+    const index = normal.findIndex(element => element !== forcedPageBreak && element[pageOverlay] === undefined);
+    if (index >= 0) {
+      const element = normal[index];
+      normal[index] = withSpaceBefore(element, (element.spaceBefore ?? 0) - spaceBefore);
+    }
+  }
   const reported = c.skipped.slice(reportStart);
   let last: { width: number; left: number; right: number; layout: FloatBlockLayout } | undefined;
   const block = floatAvoidingBlock(({ width, besideFloat, floatInsets }) => {
@@ -991,7 +1005,13 @@ function mapFloatAvoidingFlex(
     if (narrowed === undefined) return undefined;
     const next = { ...c, skipped: [] as NotRendered[], lastFloat: lastFloat && { ...lastFloat } };
     const elements = attribute(mapBoxElements(narrowed, 0, next, containingHeight, ordinal, r.containingWidth), el, next);
-    const layout: FloatBlockLayout = { elements, width, onPlaced: () => {
+    const continuationOffset = (context: MeasureContext) => {
+      const insets = context.floatInsets;
+      const channel = insets !== undefined && context.besideFloat
+        ? flexInChannel(r, context.width / PT_PER_PX, insets.left / PT_PER_PX, insets.right / PT_PER_PX) : r;
+      return channel === undefined ? 0 : pt(channel.marginLeft - narrowed.marginLeft);
+    };
+    const layout: FloatBlockLayout = { elements, width, continuationOffset, onPlaced: () => {
       for (const record of next.skipped) {
         if (reported.some((r) => r.el === record.el && r.kind === record.kind
           && r.construct === record.construct && r.detail === record.detail)) continue;
@@ -1154,8 +1174,11 @@ function mapBoxInner(
   }
 
   // A block container: its children flatten, each wrapped in THIS box's frame.
-  const kids = mapSiblings(box.content.children, r.contentWidth, c, allocatedHeight ?? layoutLength(style.height),
+  const childContext: Ctx = !c.ignorePageBreaks && c.preservePageBreakMarkers === undefined && style.breakBefore === 'page'
+    ? { ...c, preservePageBreakMarkers: 'leading' } : c;
+  const kids = mapSiblings(box.content.children, r.contentWidth, childContext, allocatedHeight ?? layoutLength(style.height),
     box.content.staticChildren, keepFirstBreakMargin, unframed && r.insetBottom > 0);
+  if (childContext !== c) c.lastFloat = childContext.lastFloat;
   return wrap(kids);
 }
 
@@ -1338,7 +1361,8 @@ function layoutItem(
     const needsHeight = (raster !== undefined || control || sizesChildren) && h !== undefined
       && (known === undefined || Math.abs(h - known.height) > 1e-8);
     if (known !== undefined && !needsHeight) return known;
-    const next = { ...c, ignorePageBreaks: inFlow === undefined || c.ignorePageBreaks, skipped: [] as NotRendered[] };
+    const next: Ctx = { ...c, ignorePageBreaks: inFlow === undefined || c.ignorePageBreaks,
+      preservePageBreakMarkers: true, skipped: [] as NotRendered[] };
     if (raster !== undefined && (w === 0 || needsHeight)) {
       const elements = w > 0 && (h ?? 0) > 0 ? imageElement(raster, w, 0, next, h) : [];
       if (w === 0 && imageDataOf(raster.el, c) === undefined) {
@@ -2216,7 +2240,9 @@ function mapList(
     // `blocks` ALONE — setting `text: ''` beside it emits an extra empty text
     // element which then owns the marker, so an item opening with a nested
     // list would draw its marker on a blank line.
-    const blocks = mapSiblings(box.content.children, r.contentWidth, c, undefined, box.content.staticChildren);
+    const itemContext: Ctx = { ...c, preservePageBreakMarkers: true };
+    const blocks = mapSiblings(box.content.children, r.contentWidth, itemContext, undefined, box.content.staticChildren);
+    c.lastFloat = itemContext.lastFloat;
     if (blocks.length === 0) item.text = '';
     else item.blocks = blocks;
     return item;
@@ -2309,23 +2335,28 @@ function* mapSiblingsSteps(
     const startsNewPage = !c.ignorePageBreaks && breaksBefore(box);
     if (startsNewPage) carry = 0;
     carry += i === 0 && keepFirstBreakMargin && startsNewPage ? outerMargins(resolved[i]).top : gaps[i];
+    const childContext: Ctx = c.preservePageBreakMarkers === 'leading'
+      && out.some(element => element !== forcedPageBreak && element[pageOverlay] === undefined)
+      ? { ...c, preservePageBreakMarkers: undefined } : c;
     let els: FlowElement[];
     if (resolved[i].box.kind === 'list-item') {
       ordinal ??= listStart(resolved[i].box);
       if (ordinaryListItem(resolved[i].box, c.fragments) && staticChildren === undefined) {
         const end = listRunEnd(resolved, i, c.fragments);
-        els = mapList(resolved.slice(i, end), gaps.slice(i, end), pt(carry), c, ordinal);
+        els = mapList(resolved.slice(i, end), gaps.slice(i, end), pt(carry), childContext, ordinal);
         ordinal += end - i;
         i = end;
       } else {
-        els = mapBox(resolved[i++], pt(carry), c, containingHeight, ordinal++);
+        els = mapBox(resolved[i++], pt(carry), childContext, containingHeight, ordinal++);
       }
     } else {
       ordinal = undefined;
-      els = mapBox(resolved[i], pt(carry), c, containingHeight);
+      els = mapBox(resolved[i], pt(carry), childContext, containingHeight);
       i += 1;
     }
-    const startsWithBreak = els.find(el => el[pageOverlay] === undefined) === forcedPageBreak;
+    if (childContext !== c) c.lastFloat = childContext.lastFloat;
+    const firstInFlow = els.findIndex(el => el[pageOverlay] === undefined);
+    const startsWithBreak = els[firstInFlow] === forcedPageBreak;
     if (!c.ignorePageBreaks && box.el !== null && box.style.breakBefore === 'page' && box.float === 'none'
       && !startsWithBreak) {
       out.push(forcedPageBreak);
@@ -2339,6 +2370,9 @@ function* mapSiblingsSteps(
         const element = els[first];
         els[first] = withSpaceBefore(element, (element.spaceBefore ?? 0) + pt(top - carry));
       }
+    } else if (!startsNewPage && boxIndex > 0 && els[firstInFlow]?.floatIndependent) {
+      const top = outerMargins(resolved[boxIndex]).top;
+      if (top !== 0) els[firstInFlow] = withLeadingPageBreakMargin(els[firstInFlow], pt(top));
     }
     if (els.length === 0) break operationUnit;
     const leading = staticChildren?.get(boxIndex);

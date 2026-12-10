@@ -1093,6 +1093,11 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ### Fixed
 
+- **Flex page breaks beside HTML floats.** The first flex fragment selects
+  the available float channel before deciding which line breaks. Later
+  fragments start on the next physical page with their retained margins and
+  the chosen flex line layout. (f2jz.29)
+
 - **Absolute children at the end of a forced print fragment.** A bottom
   inset that fits in the final fragment uses its padding box. An empty
   breaking block retains its margin before the ending padding and border,

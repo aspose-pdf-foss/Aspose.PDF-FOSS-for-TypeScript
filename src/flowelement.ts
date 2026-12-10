@@ -15,6 +15,8 @@ import type { NoteRef } from './flownotes.js';
 export interface MeasureResult {
   usedHeight: number;
   fits: boolean;
+  /** The element requests a page break before it consumes any height. @internal */
+  startsWithPageBreak?: boolean;
   /** Note references in the content that would be kept. Absent means none. */
   notes?: readonly NoteRef[];
 }
@@ -125,6 +127,17 @@ export interface PlaceResult {
   breakAfter?: boolean;
   /** Whether anything was painted. */
   drew: boolean;
+}
+
+/** Preserve an explicit break's retained margin when decorating its continuation. @internal */
+export function wrapPlacementRemainder(result: PlaceResult, wrap: (element: FlowElement) => FlowElement): PlaceResult {
+  if (result.remainder === null) return result;
+  const remainder = wrap(result.remainder);
+  if (result.breakAfter) {
+    const margin = htmlPageBreakMargins.get(result.remainder);
+    if (margin !== undefined) htmlPageBreakMargins.set(remainder, margin);
+  }
+  return { ...result, remainder };
 }
 
 /** A heading awaiting its number (v9j3.6): its level, and the one way to
