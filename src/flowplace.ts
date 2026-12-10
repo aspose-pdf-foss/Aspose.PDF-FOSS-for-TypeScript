@@ -11,7 +11,7 @@ import { runOperation, type OperationContext, type OperationSteps } from './oper
 import type { Document } from './document.js';
 import type { Page } from './page.js';
 import type { StructElement } from './struct.js';
-import { forcedPageBreak, pageOverlay, type BaselineOffsets, type FlowElement, type FlowPageArea } from './flowelement.js';
+import { forcedPageBreak, htmlPageBreakMargins, pageOverlay, type BaselineOffsets, type FlowElement, type FlowPageArea } from './flowelement.js';
 import { UnsupportedFeatureError } from './errors.js';
 import {
   clearTo, insetsAt, nextBoundary, pruneFloats, resolveFloatTop, type ActiveFloat,
@@ -127,7 +127,9 @@ export function* placeElementsSteps(doc: Document, page: Page, elements: FlowEle
       }
     }
     // A block retry already starts at the physical float boundary.
-    const gap = started && !retryingFloatBlock ? pendingAfter + ps + (el.spaceBefore ?? 0) : 0;
+    const gap = retryingFloatBlock ? 0
+      : started ? pendingAfter + ps + (el.spaceBefore ?? 0)
+        : startedAtBreak ? htmlPageBreakMargins.get(el) ?? 0 : 0;
     retryingFloatBlock = false;
     const elTop = top - gap;
 

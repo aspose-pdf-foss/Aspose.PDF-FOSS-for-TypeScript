@@ -136,6 +136,14 @@ export type BoxNode = (BlockBox | TableBox) & {
   detachedContext?: CssStackingContext;
 };
 
+/** A box laid out in its own positioned rectangle rather than the parent flow. */
+export function groupsPositionedBlock(box: BoxNode): boolean {
+  if (box.el === null) return false;
+  const { position, transform, zIndex } = box.style;
+  return transform.length > 0 || (position !== 'static' && zIndex !== 'auto')
+    || ((box.positioned?.length ?? 0) > 0 && (position !== 'static' || box.el.parent?.kind !== 'document'));
+}
+
 export interface CssStackingContext {
   parent?: CssStackingContext;
   rank: number;
@@ -217,14 +225,10 @@ function attachPositioned(
       if (atomic.kind === 'box') attachPositioned(atomic.box, containing, fixedContaining, detached, fixed, enclosingContext, inlinePositioned);
 }
 
-/** Does this node contribute anything to an inline context?
- *
- *  A text node of pure whitespace does NOT. `<div><p>a</p>\n<p>b</p></div>`
- *  has a text node between the two blocks and it collapses to nothing; an
- *  anonymous box holding one space would add a whole empty line to every
- *  prettily-indented document there is. */
+/** Ignore indentation between blocks, but keep nonbreaking spaces and other
+ *  characters that survive CSS whitespace collapsing. */
 function contributesInline(n: HtmlNode, styles: Map<HtmlElement, ComputedStyle>): boolean {
-  if (n.kind === 'text') return n.data.trim() !== '';
+  if (n.kind === 'text') return /[^\t\n\f\r ]/.test(n.data);
   if (n.kind !== 'element') return false;
   return styles.get(n)?.display !== 'none';
 }

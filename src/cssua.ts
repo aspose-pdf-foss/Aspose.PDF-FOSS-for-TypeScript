@@ -28,7 +28,7 @@ export const UA_CSS = `
 html { display: block; font-family: serif; font-size: medium; color: black;
        line-height: normal; text-align: start }
 
-address, article, aside, blockquote, body, dd, div, dl, dt, fieldset,
+address, article, aside, blockquote, body, center, dd, div, dl, dt, fieldset,
 figcaption, figure, footer, form, h1, h2, h3, h4, h5, h6, header, hgroup, hr,
 legend, main, nav, ol, p, pre, section, summary, ul { display: block }
 
@@ -44,6 +44,7 @@ td, th { display: table-cell }
 caption { display: table-caption }
 
 body { margin: 8px }
+center { text-align: center }
 
 h1 { font-size: 2em;    font-weight: bold; margin: 0.67em 0 }
 h2 { font-size: 1.5em;  font-weight: bold; margin: 0.83em 0 }

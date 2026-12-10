@@ -14,7 +14,8 @@ describe('HTML table geometry', () => {
       + '<td width="4%">&nbsp;</td><td width="4%">1.</td>'
       + '<td>Approve the agreement and plan at the next meeting, after reviewing the proposal '
       + 'and considering the resolutions outlined in the materials accompanying this notice. '
-      + 'A copy of the proposed agreement is attached for review before the vote.</td></tr></table>');
+      + 'A copy of the proposed agreement is attached for review before the vote.</td></tr></table>')
+      .filter(fragment => fragment.text.trim() !== '');
     expect(text[0].text).toMatch(/^1\. Approve/);
     expect(text[0].quad[0]).toBeCloseTo(32, 1);
     expect(text[1].quad[0]).toBeCloseTo(44, 1);

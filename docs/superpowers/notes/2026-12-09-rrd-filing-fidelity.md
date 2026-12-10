@@ -124,6 +124,35 @@ fewer page in 27, and the same page count in 143. The results support keeping
 the general importer for the measured filing features. The remaining
 within-section pagination differences are tracked in `f2jz.16`.
 
+## Within-section pagination after the first `f2jz.16` fixes
+
+Chrome 158.0.8127.108 reproduced the 340-page reference on the same input and
+print settings. The starting TypeScript checkout, `3a991c22`, reproduced all
+386 pages and the original section counts.
+
+| TypeScript changes applied | Total pages | Equal spans | Longer spans | Shorter spans |
+| --- | ---: | ---: | ---: | ---: |
+| Starting checkout | 386 | 143 | 73 | 27 |
+| Paragraph line spacing uses the computed block font size | 253 | 156 | 0 | 87 |
+| Preserve nonbreaking-space lines and legacy `<center>` blocks | 296 | 199 | 0 | 44 |
+| Preserve margins after forced page breaks | 340 | 221 | 11 | 11 |
+
+Both PDFs retain all 242 authored breaks and have a contents backlink near the
+top of each of the 243 section starts. TypeScript emits 356 clickable local link
+annotations and reports no missing fragment targets.
+
+The only extracted text on the extra page in each of the 22 unequal spans is
+the printed page number. In source section 46, many 10 pt lines match Chrome's
+12 pt baseline advance, and the first content baseline is within 0.47 pt.
+TypeScript moves the printed page number to the next page. In the cover,
+TypeScript still advances 8 pt text by 9.6 pt in several places, compared with
+Chrome's 8.25 pt. The registration row remains on TypeScript page 2 and Chrome
+page 1. A scratch run set the cover's 8 pt paragraphs and tables to the
+measured 11 px line height and moved the registration row to page 1 at
+735.84 pt from the top, compared with Chrome's 734.25 pt. Font-derived line
+spacing is tracked in `f2jz.16.1`. The comparison script records section spans
+in source order for further diagnosis.
+
 ## Reproduce
 
 Save the original HTML from the SEC or its mirror, then run the following in

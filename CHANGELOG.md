@@ -1093,6 +1093,12 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ### Fixed
 
+- **HTML print pagination for small text and legacy spacers.** Small paragraphs
+  use their computed font size for normal line spacing. Nonbreaking spaces and block
+  content inside `<center>` retain their height. A forced page break preserves
+  the margin on the new page. On the R.R. Donnelley filing, 221 of 243 section
+  page spans now match Chrome, up from 143. (f2jz.16)
+
 - **Absolute HTML boxes honor flex, grid, and fragmented inline geometry.**
   Automatic insets use flex alignment or the assigned grid area. Positioned
   inline containing blocks retain their first and last edges across pages.

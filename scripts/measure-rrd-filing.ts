@@ -147,6 +147,8 @@ function measure(pdf: string) {
   const startsByPage = pages.flatMap(page => page.starts.map(f => ({
     page: page.page, baselineFromTop: round(page.box[3] - f.quad[1]),
   })));
+  const sectionStarts = pages.filter(page => page.starts.length > 0).map(page => page.page);
+  const sectionPageSpans = sectionStarts.map((start, i) => (sectionStarts[i + 1] ?? pages.length + 1) - start);
   const tocPage = pages.find(page => /\bTABLE OF CONTENTS\b/.test(page.text));
 
   const tocLinks = tocSections.map(label => {
@@ -182,6 +184,7 @@ function measure(pdf: string) {
     pagesWithContentsBacklinks: pages.filter(page => page.starts.length > 0).length,
     contentsBacklinksWithin120ptOfTop: startsByPage.filter(f => f.baselineFromTop <= 120).length,
     firstContentsBacklinks: startsByPage.slice(0, 12),
+    sectionPageSpans,
     namedDestinations: names.size,
     clickableLinks: links.filter(clickable).length,
     clickableLocalJumps: jumps.length,
@@ -219,16 +222,32 @@ function measureTypescript() {
 }
 
 const fragmentHrefs = [...html.matchAll(/<a\s+href="(#[^"]+)"/gi)];
+const chromium = measure(chromePdf);
+const typescript = measureTypescript();
+const expectedSections = 1 + [...html.matchAll(explicitBreaks)].length;
+const hasSectionStarts = (pdf: ReturnType<typeof measure>) =>
+  pdf.sectionPageSpans.length === expectedSections
+  && pdf.contentsBacklinks === expectedSections
+  && pdf.contentsBacklinksWithin120ptOfTop === expectedSections;
+const sectionPageDifferences = 'sectionPageSpans' in typescript
+  && hasSectionStarts(chromium) && hasSectionStarts(typescript)
+  ? typescript.sectionPageSpans.map((pages, i) => pages - chromium.sectionPageSpans[i])
+  : undefined;
 const metrics = {
   sourceSha256: createHash('sha256').update(sourceBytes).digest('hex'),
   htmlSha256: createHash('sha256').update(html).digest('hex'),
   chromeVersion,
   sampleSections,
-  explicitBreaks: [...html.matchAll(explicitBreaks)].length,
+  explicitBreaks: expectedSections - 1,
   fragmentHrefCount: fragmentHrefs.length,
   contentsHrefCount: fragmentHrefs.filter(match => match[1] === '#toc').length,
-  chromium: measure(chromePdf),
-  typescript: measureTypescript(),
+  chromium,
+  typescript,
+  sectionPagination: sectionPageDifferences && {
+    equal: sectionPageDifferences.filter(difference => difference === 0).length,
+    typescriptMore: sectionPageDifferences.filter(difference => difference > 0).length,
+    typescriptFewer: sectionPageDifferences.filter(difference => difference < 0).length,
+  },
   references: references.map(pdf => ({ pdf, ...measure(pdf) })),
 };
 writeFileSync(filename('metrics.json'), JSON.stringify(metrics, null, 2) + '\n');

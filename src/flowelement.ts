@@ -33,6 +33,9 @@ export const forcedPageBreak = Object.freeze({
   place: () => ({ usedHeight: 0, remainder: null, drew: false }),
 } satisfies FlowElement);
 
+/** @internal The CSS top margin that can survive a forced page break. */
+export const htmlPageBreakMargins = new WeakMap<object, number>();
+
 /** @internal The usable print area and the page's zero-based flow index. */
 export interface FlowPageArea {
   x: number;

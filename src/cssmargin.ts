@@ -31,6 +31,7 @@
  *  Flow's additive rule then reproduces the collapsed result exactly, with no
  *  change to Flow. */
 
+import { groupsPositionedBlock, type BoxNode } from './cssbox.js';
 import type { ResolvedBox } from './cssresolve.js';
 import { resolveBoxes } from './cssresolve.js';
 
@@ -137,11 +138,23 @@ export function outerMargins(r: ResolvedBox): { top: number; bottom: number } {
   return { top: escapedTop(r), bottom: escapedBottom(r) };
 }
 
+/** A first in-flow child's page break can start the enclosing block. */
+export function breaksBefore(box: BoxNode): boolean {
+  if (box.float !== 'none') return false;
+  if (box.el !== null && box.style.breakBefore === 'page') return true;
+  if (box.kind === 'table' || box.content.kind !== 'blocks' || groupsPositionedBlock(box)) return false;
+  const { display } = box.style;
+  if (display === 'flex' || display === 'inline-flex' || display === 'grid' || display === 'inline-grid')
+    return false;
+  const first = box.content.children.find(child => child.float === 'none');
+  return first !== undefined && breaksBefore(first);
+}
+
 /** The gap BEFORE each box in a sibling list, after collapsing. The first
  *  entry is always 0: a first child's top margin escapes its parent under
  *  rule 2 and is not a gap between siblings, so counting it here would double
  *  the space above it. */
-export function collapseMargins(resolved: ResolvedBox[]): number[] {
+export function collapseMargins(resolved: ResolvedBox[], ignorePageBreaks = false): number[] {
   const out: number[] = [];
   /** The run of adjoining margins accumulated so far and not yet emitted, or
    *  null when the previous box ended one (or there was no previous box). */
@@ -149,6 +162,8 @@ export function collapseMargins(resolved: ResolvedBox[]): number[] {
 
   for (const r of resolved) {
     const { top, bottom } = outerMargins(r);
+    // At a forced break, only the margins on the new page survive.
+    if (!ignorePageBreaks && breaksBefore(r.box)) pending = null;
 
     if (!collapses(r)) {
       // A box that does not collapse contributes its OWN top margin and

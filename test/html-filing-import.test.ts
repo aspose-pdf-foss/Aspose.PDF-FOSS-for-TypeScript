@@ -60,3 +60,57 @@ it('continues a short table when repeating its header would leave no room for a 
   });
   expect(doc.Pages.map(page => page.GetText().trim())).toEqual(['Heading', 'Report']);
 });
+
+it('fits small filing paragraphs using their computed font size', () => {
+  const doc = Document.New();
+  doc.AddHtml('<style>body,p{margin:0}p{font-size:8pt}</style>'
+    + '<p>First line</p><p>Second line</p><p>Third line</p>', {
+    format: PageFormat.custom(180, 32), marginLeft: 0, marginRight: 0, marginTop: 0, marginBottom: 0,
+  });
+  expect(doc.Pages).toHaveLength(1);
+  expect(doc.Pages[0].GetTextFragments().map(fragment => fragment.text.trim())).toEqual([
+    'First line', 'Second line', 'Third line',
+  ]);
+});
+
+it('keeps an explicit line height when a paragraph has a larger inline run', () => {
+  const doc = Document.New();
+  doc.AddHtml('<style>body,p{margin:0;font:10pt/12pt serif}</style>'
+    + '<p>First line</p><p style="font:1pt/12pt serif">x<span style="font-size:10pt">Big</span></p>'
+    + '<p>Third line</p>', {
+    format: PageFormat.custom(180, 90), marginLeft: 0, marginRight: 0, marginTop: 0, marginBottom: 0,
+  });
+  expect(doc.Pages).toHaveLength(1);
+  const fragments = doc.Pages[0].GetTextFragments();
+  const first = fragments.find(fragment => fragment.text === 'First line')!;
+  const third = fragments.find(fragment => fragment.text === 'Third line')!;
+  expect(first.quad[1] - third.quad[1]).toBeCloseTo(24);
+});
+
+it.each([
+  ['inside a paragraph', '<p>&nbsp;</p>'],
+  ['between blocks', '&nbsp;'],
+])('keeps a nonbreaking-space line %s', (_description, spacer) => {
+  const doc = Document.New();
+  doc.AddHtml('<style>body,p{margin:0;font:8pt/9pt serif}</style>'
+    + '<p>Above</p>' + spacer + '<p>Below</p>', {
+    format: PageFormat.custom(180, 90), marginLeft: 0, marginRight: 0, marginTop: 0, marginBottom: 0,
+  });
+  const fragments = doc.Pages[0].GetTextFragments();
+  const above = fragments.find(fragment => fragment.text === 'Above')!;
+  const below = fragments.find(fragment => fragment.text === 'Below')!;
+  expect(above.quad[1] - below.quad[1]).toBeCloseTo(18);
+});
+
+it('preserves the height and border of a spacer inside a legacy center element', () => {
+  const doc = Document.New();
+  doc.AddHtml('<style>body,p{margin:0;font:8pt/9pt serif}</style>'
+    + '<p>Above</p><center><p style="font:12pt/3pt serif;border-bottom:1pt solid">&nbsp;</p></center>'
+    + '<p>Below</p>', {
+    format: PageFormat.custom(180, 90), marginLeft: 0, marginRight: 0, marginTop: 0, marginBottom: 0,
+  });
+  const fragments = doc.Pages[0].GetTextFragments();
+  const above = fragments.find(fragment => fragment.text === 'Above')!;
+  const below = fragments.find(fragment => fragment.text === 'Below')!;
+  expect(above.quad[1] - below.quad[1]).toBeCloseTo(13);
+});

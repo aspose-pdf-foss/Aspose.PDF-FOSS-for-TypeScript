@@ -51,10 +51,10 @@ import { elementDepth } from './htmldom.js';
 import type { HtmlDocument, HtmlElement } from './htmldom.js';
 import type { ComputedStyle, UnsupportedDeclaration } from './cssprop.js';
 import type { BoxNode, CssStackingContext } from './cssbox.js';
-import { buildBoxes, establishesStackingContext } from './cssbox.js';
+import { buildBoxes, establishesStackingContext, groupsPositionedBlock } from './cssbox.js';
 import type { ResolvedBox } from './cssresolve.js';
 import { marginPx, resolveBoxes, resolveInsets } from './cssresolve.js';
-import { collapseMargins, outerMargins } from './cssmargin.js';
+import { breaksBefore, collapseMargins, outerMargins } from './cssmargin.js';
 import { flexAxes, flexStaticAlignment, layoutFlex, type FlexItem } from './cssflex.js';
 import {
   gridOffset, inheritGridAxis as gridAxisSlice, placeGrid, sizeGridTracks,
@@ -79,7 +79,7 @@ import { serializeSvg } from './svgserialize.js';
 import { svgFigure } from './cssframe.js';
 import { floatElement } from './flowfloat.js';
 import { textExtents } from './textextents.js';
-import { MIN_CONTENT_WIDTH, forcedPageBreak, pageOverlay, type FlowClear, type FlowElement, type FlowPageArea, type PlaceContext } from './flowelement.js';
+import { MIN_CONTENT_WIDTH, forcedPageBreak, htmlPageBreakMargins, pageOverlay, type FlowClear, type FlowElement, type FlowPageArea, type PlaceContext } from './flowelement.js';
 import type { Page } from './page.js';
 import { placeRunGoTo, type DeferredLink } from './runlink.js';
 import {
@@ -282,6 +282,7 @@ function decodeFragment(fragment: string): string {
 }
 
 interface Ctx {
+  ignorePageBreaks?: boolean;
   skipped: NotRendered[];
   unsupported: UnsupportedDeclaration[];
   stackingOrder?: ReadonlyMap<HtmlElement, number>;
@@ -714,6 +715,9 @@ function textElement(
   };
   const opts: FlowParagraphOptions = {
     align: alignOf(style.textAlign),
+    // Normal leading uses the block's size even when the runs carry their own.
+    // Explicit leading keeps the shared builder's existing run scaling.
+    fontSize: style.lineHeight === 'normal' && style.fontSize > 0 ? pt(style.fontSize) : undefined,
     leading: leadingOf(style),
     onUndrawable,
   };
@@ -739,7 +743,7 @@ function mapBox(
     return mapFloatAvoidingFlex(r, spaceBefore, c, containingHeight, ordinal);
   }
   const side = box.float;
-  const mapped = mapBoxElements(r, spaceBefore, c, containingHeight, ordinal);
+  const mapped = mapBoxElements(r, spaceBefore, side === 'none' ? c : { ...c, ignorePageBreaks: true }, containingHeight, ordinal);
   const els = side === 'none' ? mapped : mapped.filter(el => el !== forcedPageBreak);
   if (side === 'none' || els.length === 0 || c.makeFloat === undefined)
     return attribute(els, box.el, c);
@@ -768,10 +772,9 @@ function mapBoxElements(
   offsetWidth = r.containingWidth ?? r.contentWidth,
 ): FlowElement[] {
   const box = r.box;
-  const rootOverlay = box.el?.parent?.kind === 'document' && box.style.position === 'static'
-    && box.style.transform.length === 0 ? box.positioned : undefined;
-  const grouped = box.el !== null && (box.style.transform.length > 0
-    || (box.style.position !== 'static' && box.style.zIndex !== 'auto') || (box.positioned?.length && !rootOverlay));
+  const grouped = groupsPositionedBlock(box);
+  const rootOverlay = !grouped && box.el?.parent?.kind === 'document' && box.style.position === 'static'
+    ? box.positioned : undefined;
   let els = grouped ? mapPositionedBlock(r, spaceBefore, c, containingHeight, ordinal)
     : ordinal !== undefined ? mapList([r], [0], spaceBefore, c, ordinal) : mapBoxInner(r, spaceBefore, c);
   if (!grouped && box.el !== null && c.fragments.target(box.el)) {
@@ -1255,7 +1258,7 @@ function layoutItem(
     const needsHeight = (raster !== undefined || control || sizesChildren) && h !== undefined
       && (known === undefined || Math.abs(h - known.height) > 1e-8);
     if (known !== undefined && !needsHeight) return known;
-    const next = { ...c, skipped: [] as NotRendered[] };
+    const next = { ...c, ignorePageBreaks: true, skipped: [] as NotRendered[] };
     if (raster !== undefined && (w === 0 || needsHeight)) {
       const elements = w > 0 && (h ?? 0) > 0 ? imageElement(raster, w, 0, next, h) : [];
       if (w === 0 && imageDataOf(raster.el, c) === undefined) {
@@ -2159,7 +2162,7 @@ function* mapSiblingsSteps(
     return display === 'grid' || display === 'inline-grid' || display === 'flex' || display === 'inline-flex'
       ? intrinsicWidth(box, widthPx, c) : measureBox(box);
   });
-  const gaps = collapseMargins(resolved);
+  const gaps = collapseMargins(resolved, c.ignorePageBreaks);
   const out: FlowElement[] = [];
 
   // A box may produce no element at all — a skipped table, an empty block.
@@ -2188,6 +2191,7 @@ function* mapSiblingsSteps(
     operationUnit: {
     const boxIndex = i;
     const box = resolved[i].box;
+    if (!c.ignorePageBreaks && breaksBefore(box)) carry = 0;
     carry += gaps[i];
     let els: FlowElement[];
     if (resolved[i].box.kind === 'list-item') {
@@ -2205,7 +2209,7 @@ function* mapSiblingsSteps(
       els = mapBox(resolved[i], pt(carry), c, containingHeight);
       i += 1;
     }
-    if (box.el !== null && box.style.breakBefore === 'page' && box.float === 'none'
+    if (!c.ignorePageBreaks && box.el !== null && box.style.breakBefore === 'page' && box.float === 'none'
       && els.find(el => el[pageOverlay] === undefined) !== forcedPageBreak) {
       out.push(forcedPageBreak);
     }
@@ -2281,8 +2285,10 @@ export function* lowerHtmlSteps(root: HtmlDocument, options: CssFlowOptions, con
       return absoluteItem(box, ctx.width / PT_PER_PX, ctx.availHeight / PT_PER_PX, 0, 0, c, staticPosition);
     }));
   }
-  if (stacking !== undefined) {
-    return { elements: paintOrderedBoxes(elements, (ctx, paint) => stacking.paint(ctx, paint)), skipped: c.skipped, unsupported };
+  const lowered = stacking === undefined ? elements
+    : paintOrderedBoxes(elements, (ctx, paint) => stacking.paint(ctx, paint));
+  for (const element of lowered) {
+    if (element.spaceBefore) htmlPageBreakMargins.set(element, element.spaceBefore);
   }
-  return { elements, skipped: c.skipped, unsupported };
+  return { elements: lowered, skipped: c.skipped, unsupported };
 }

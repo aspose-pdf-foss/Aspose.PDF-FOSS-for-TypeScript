@@ -42,6 +42,110 @@ describe('HTML print page breaks', () => {
     expect(result.unsupported).toEqual([]);
   });
 
+  it.each(['document', 'page rectangle'] as const)('keeps the following margin at a forced break in a %s', (entry) => {
+    const doc = Document.New();
+    const markup = '<style>body,p{margin:0;font:10pt/12pt serif}</style>'
+      + '<p style="margin-bottom:27pt">Before</p>'
+      + '<p style="break-before:page;margin-top:12pt">After</p>';
+    if (entry === 'document') {
+      doc.AddHtml(markup, { format, marginLeft: 90, marginRight: 90, marginTop: 72, marginBottom: 72 });
+    } else {
+      const { page: first } = doc.AddPage(format);
+      const { remainder } = first.AddHtml(markup, rect);
+      const { page: second } = doc.AddPage(format);
+      expect(placeElements(doc, second, remainder, rect).remainder).toEqual([]);
+    }
+
+    expect(doc.Pages.map(text)).toEqual(['Before', 'After']);
+    const [before, after] = doc.Pages.map(page => page.GetTextFragments()[0].quad[1]);
+    expect(before - after).toBeCloseTo(12);
+  });
+
+  it('uses the top margin of an HTML float after a forced break', () => {
+    const doc = Document.New();
+    doc.AddHtml('<style>body,p{margin:0;font:10pt/12pt serif}</style><p>Before</p>'
+      + '<p style="break-before:page"></p>'
+      + '<div style="float:left;margin-top:12pt;margin-right:20pt">After</div>', { format });
+    expect(doc.Pages.map(text)).toEqual(['Before', 'After']);
+    const [before, after] = doc.Pages.map(page => page.GetTextFragments()[0].quad[1]);
+    expect(before - after).toBeCloseTo(12);
+  });
+
+  it('moves a float to the next page when the retained margin leaves too little room', () => {
+    const doc = Document.New();
+    const { pages, skipped } = doc.AddHtml('<style>body,p{margin:0;font:10pt/12pt serif}</style>'
+      + '<p>Before</p><p style="break-before:page"></p>'
+      + '<div style="float:left;margin-top:85pt">After</div>', {
+      format: PageFormat.custom(180, 90), marginLeft: 0, marginRight: 0, marginTop: 0, marginBottom: 0,
+    });
+    expect(pages.map(text)).toEqual(['Before', '', 'After']);
+    expect(skipped.some(entry => entry.construct === 'float')).toBe(false);
+  });
+
+  it('drops native Flow spacing at a page start after an HTML break', () => {
+    const doc = Document.New();
+    const flow = doc.NewFlow({ format });
+    flow.AddParagraph('Before');
+    flow.AddHtml('<p style="break-before:page"></p>');
+    flow.AddParagraph('After', { spaceBefore: 12 });
+    const [before, after] = flow.Render().map(page => page.GetTextFragments()[0].quad[1]);
+    expect(before - after).toBeCloseTo(0);
+  });
+
+  it('discards the preceding margin when a first child forces the page break', () => {
+    const doc = Document.New();
+    doc.AddHtml('<style>body,p{margin:0;font:10pt/12pt serif}</style>'
+      + '<p style="margin-bottom:20pt">Before</p>'
+      + '<div><p style="break-before:page;margin-top:12pt">After</p></div>', { format });
+    expect(doc.Pages.map(text)).toEqual(['Before', 'After']);
+    const [before, after] = doc.Pages.map(page => page.GetTextFragments()[0].quad[1]);
+    expect(before - after).toBeCloseTo(12);
+  });
+
+  it('discards a skipped block’s margin when the following block forces a break', () => {
+    const doc = Document.New();
+    doc.AddHtml('<style>body,p{margin:0;font:10pt/12pt serif}</style><p>Before</p>'
+      + '<p style="margin-top:30pt"><img src="missing"></p>'
+      + '<p style="break-before:page;margin-top:12pt">After</p>', { format });
+    expect(doc.Pages.map(text)).toEqual(['Before', 'After']);
+    const [before, after] = doc.Pages.map(page => page.GetTextFragments()[0].quad[1]);
+    expect(before - after).toBeCloseTo(12);
+  });
+
+  it('keeps collapsed spacing when a positioned group suppresses the child break', () => {
+    const doc = Document.New();
+    doc.AddHtml('<style>body,p{margin:0;font:10pt/12pt serif}</style>'
+      + '<p style="margin-bottom:20pt">Before</p><div style="position:relative;z-index:1">'
+      + '<p style="break-before:page;margin-top:12pt">After</p></div>', { format });
+    expect(doc.Pages.map(text)).toEqual(['Before After']);
+    const [before, after] = doc.Pages[0].GetTextFragments().map(fragment => fragment.quad[1]);
+    expect(before - after).toBeCloseTo(32);
+  });
+
+  it('keeps collapsed spacing inside a fixed box whose child break is suppressed', () => {
+    const doc = Document.New();
+    doc.AddHtml('<style>body,p{margin:0;font:10pt/12pt serif}</style>'
+      + '<div style="position:fixed;top:10pt"><p style="margin-bottom:20pt">Before</p>'
+      + '<p style="break-before:page;margin-top:12pt">After</p></div><p>Flow text</p>', { format });
+    const fragments = doc.Pages[0].GetTextFragments();
+    const before = fragments.find(fragment => fragment.text === 'Before')!;
+    const after = fragments.find(fragment => fragment.text === 'After')!;
+    expect(before.quad[1] - after.quad[1]).toBeCloseTo(32);
+  });
+
+  it('advances when a retained margin takes up the whole new page', () => {
+    const doc = Document.New();
+    doc.AddHtml('<style>body,p{margin:0;font:10pt/12pt serif}</style><p>Before</p>'
+      + '<p style="break-before:page;margin-top:120pt">After</p>', {
+    format: PageFormat.custom(180, 90), marginLeft: 0, marginRight: 0, marginTop: 0, marginBottom: 0,
+    onPage: (_page, index) => {
+      if (index >= 3) throw new Error('The retained margin must not repeat on further pages');
+    },
+  });
+    expect(doc.Pages.map(text)).toEqual(['Before', '', 'After']);
+    expect(doc.Pages[2].GetTextFragments()[0].quad[1]).toBeGreaterThan(0);
+  });
+
   it('preserves empty break paragraphs without a leading blank page', () => {
     // The Chrome print has a blank page between First and Second and a blank
     // page at the end. The forced break before First adds no page.

@@ -86,10 +86,9 @@ function processText(data: string, ws: ComputedStyle['whiteSpace']): string {
     // Spaces and tabs collapse; newlines survive as hard breaks.
     return data.replace(/[ \t]+/g, ' ').replace(/ ?\n ?/g, '\n');
   }
-  // normal and nowrap: every run of whitespace becomes one space. `nowrap`
-  // differs only in whether a line may BREAK there, which is layoutRuns'
-  // question and not this module's.
-  return data.replace(/\s+/g, ' ');
+  // Normal and nowrap collapse CSS document whitespace. Nonbreaking spaces
+  // and other Unicode space characters retain their widths and break rules.
+  return data.replace(/[\t\n\f\r ]+/g, ' ');
 }
 
 /** The styling in force at a point in the inline tree. */
