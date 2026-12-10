@@ -89,7 +89,7 @@ export interface BoxFrame {
   sliceBottomOnContinuation?: boolean;
   /** The content box also constrains an in-flow sticky child. */
   stickyChildren?: boolean;
-  /** Paint a sticky slice's own frame below the layers in that slice. */
+  /** Paint a sticky slice's own frame below the context's descendants. */
   stackingBackground?: boolean;
   /** (v9j3.4) Per-corner radii — top-left, top-right, bottom-right,
    *  bottom-left — in POINTS plus a fraction of the border box. */
@@ -301,9 +301,7 @@ class BoxElement implements FlowElement {
     // owns the gap.
     const gap = !this.last && probe.fits ? this.gapAfter + (ctx.paragraphSpacing ?? 0) : 0;
     const extend = Math.max(0, Math.min(gap, ctx.availHeight - used));
-    const paint = () => this.paint(ctx, used + extend, width, this.last && (probe.fits || !this.frame.sliceBottomOnContinuation));
-    if (f.stackingBackground) paintCssLayer(ctx, -Infinity, paint);
-    else paint();
+    this.paint(ctx, used + extend, width, this.last && (probe.fits || !f.sliceBottomOnContinuation));
 
     const x = ctx.x + (f.marginLeft + f.insetLeft) * k;
     const pageOffset = (ctx.pageArea?.height ?? 0) * (ctx.pageArea?.index ?? 0);
@@ -374,7 +372,9 @@ class BoxElement implements FlowElement {
     // made a <div> of N paragraphs cost N² layouts (v9j3.4 final review).
     const decorated = f.radii !== undefined || f.layer !== undefined;
     const H = !decorated || (this.first && last) ? used : (this.run.natural?.(innerWidth).height ?? used);
-    paintFrame(ctx, f, bx, ctx.top, bw, used, this.first, last, this.run.used, H);
+    const draw = () => paintFrame(ctx, f, bx, ctx.top, bw, used, this.first, last, this.run.used, H);
+    if (f.stackingBackground) paintCssLayer(ctx, -Infinity, draw);
+    else draw();
   }
 }
 
@@ -551,7 +551,7 @@ export function paintPositionedBox(
     const innerCtx = positionedFragmentContext(bodyCtx, box, x, 0, area ? room : box.height, split);
     box.markAnchor?.(ctx.page, x, top, ctx.pageArea);
     const fragment = box.fragment;
-    paintFrame(ctx, frame, x, top, box.width, box.height,
+    const drawFrame = () => paintFrame(ctx, frame, x, top, box.width, box.height,
       fragment?.first, fragment?.last, fragment?.before, fragment?.height);
     paintPositionedContents(ctx, box, () => {
       const bodyX = x + frame.insetLeft, bodyTop = top - frame.insetTop;
@@ -571,7 +571,7 @@ export function paintPositionedBox(
       const pending = paintPendingPositioned(innerCtx, box.pendingPositioned, x, top,
         tail.length === 0 && (fragment?.last ?? true), overflow);
       if (tail.length > 0) deferPositionedOverflow(innerCtx, box, x, room, tail, pending, overflow);
-    });
+    }, drawFrame);
   }, box.fragment === undefined ? undefined : box.height);
 }
 
@@ -602,8 +602,16 @@ function deferPositionedOverflow(
   ctx.deferOverlay?.(carry(elements, pending, elapsed));
 }
 
-function paintPositionedContents(ctx: PlaceContext, box: PositionedBox, paint: () => void): void {
-  if (box.stacking?.context) paintCssStackingContext(ctx, paint, box.stacking.scope);
+function paintPositionedContents(ctx: PlaceContext, box: PositionedBox, paint: () => void, frame?: () => void): void {
+  const scope = box.stacking?.scope;
+  const captureFrame = box.stacking?.context === true && scope?.receivesRoutedInk === true;
+  if (!captureFrame) frame?.();
+  if (box.stacking?.context) paintCssStackingContext(ctx, () => {
+    // Keep every slice of the owner frame below its descendants, including
+    // ink that routes back after another column has been placed.
+    if (captureFrame && frame !== undefined) paintCssLayer(ctx, -Infinity, frame);
+    paint();
+  }, scope);
   else paint();
 }
 
@@ -987,7 +995,7 @@ function placeFragmentedItem(
   const fragmentCtx = positionedFragmentContext({ ...ctx, structParent }, box, x, before, used, item.fragmentTransform);
   withPositionedTransform(ctx, box, x, transformTop, () => {
     if (before === 0) box.markAnchor?.(ctx.page, x, transformTop, ctx.pageArea);
-    paintFrame(ctx, frame, x, top, box.width, frameHeight, first && (box.fragment?.first ?? true),
+    const drawFrame = () => paintFrame(ctx, frame, x, top, box.width, frameHeight, first && (box.fragment?.first ?? true),
       frameEnds && (box.fragment?.last ?? true), before + (box.fragment?.before ?? 0), box.fragment?.height ?? box.height);
     paintPositionedContents(ctx, box, () => {
       elements = placeFragmentContents(item, fragmentCtx, x + frame.insetLeft, top - topInset, budget, overflow);
@@ -997,7 +1005,7 @@ function placeFragmentedItem(
       }
       pendingPositioned = paintPendingPositioned(fragmentCtx, item.pendingPositioned,
         x, top + before, elements.length === 0 && (box.fragment?.last ?? true), overflow);
-    });
+    }, drawFrame);
   }, item.fragmentTransform ? frameUsed : undefined);
 
   if (frameEnds && elements.length === 0) return undefined;

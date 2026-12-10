@@ -3588,6 +3588,9 @@ Source (`src/`):
   The page compositor inserts their recorded ink at the destination context
   with its original placement matrix. A repeated fixed box can reconstruct
   its ancestor layers on a page where those ancestors have no painted fragment.
+  Routed stacking contexts compose their background, ranked layers, and
+  ordinary ink across all fragments on each page. Streams from other fragments
+  are rebased to the first fragment's matrix before the phases are emitted.
 - **widgettransform.ts** — retain an authored widget's original layout box
   and affine placement in its appearance form. The PDF appearance generator
   reuses that geometry when the field's value or style changes after reopening.

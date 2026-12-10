@@ -145,3 +145,71 @@ describe('detached CSS layers measured in Chrome print PDFs', () => {
     doc.Pages.forEach((page, i) => expectLayers(doc, page, pages[i]));
   });
 });
+
+const fixedNegative = (width: number) => '<div style="position:fixed;z-index:-3;left:25px;top:20px;'
+  + `width:${width}px;height:35px;background:lime"></div>`;
+const columnChildren = '<div style="width:25px;height:50px;background:magenta"></div>'
+  + '<div style="width:25px;height:100px;background:cyan"></div>';
+
+describe('CSS stacking contexts with several fragments on the same page', () => {
+  it('paints an empty sticky frame beneath its detached negative layer', () => {
+    const doc = Document.New();
+    doc.AddHtml(head + '<div style="position:sticky;width:100px;height:60px;background:red">'
+      + fixedNegative(60) + '</div>', {
+      format, marginLeft: 0, marginTop: 0, marginRight: 0, marginBottom: 0,
+    });
+    expect(doc.Pages).toHaveLength(1);
+    expectLayers(doc, doc.Pages[0], {
+      colors: ['red', 'lime'], rectangles: [[0, 0, 75, 45], [18.75, 15, 45, 26.25]],
+    });
+  });
+
+  it('paints all sticky background slices before a detached negative layer', () => {
+    const doc = Document.New();
+    const result = doc.AddHtml(head + '<div style="position:sticky;width:100px;height:60px;background:red">'
+      + fixedNegative(60)
+      + '<div style="width:25px;height:30px;background:magenta"></div>'
+      + '<div style="width:25px;height:30px;background:cyan"></div></div>'
+      + '<div style="position:absolute;z-index:2;left:45px;top:30px;width:80px;height:45px;background:blue"></div>', {
+      format, marginLeft: 0, marginTop: 0, marginRight: 0, marginBottom: 0,
+    });
+    expect(result.unsupported).toEqual([]);
+    expect(result.skipped).toEqual([]);
+    expect(doc.Pages).toHaveLength(1);
+    expectLayers(doc, doc.Pages[0], {
+      colors: ['red', 'red', 'lime', 'magenta', 'cyan', 'blue'],
+      rectangles: [[0, 0, 75, 22.5], [0, 22.5, 75, 22.5], [18.75, 15, 45, 26.25],
+        [0, 0, 18.75, 22.5], [0, 22.5, 18.75, 22.5], [33.75, 22.5, 60, 33.75]],
+    });
+  });
+
+  it('keeps a detached negative layer above the owner background in both print columns', () => {
+    const doc = Document.New();
+    const result = doc.AddHtml(head + '<div style="position:relative;z-index:1;width:90px;height:180px;background:red">'
+      + fixedNegative(175) + columnChildren + '</div>', {
+      format, columns: 2, columnGap: 5, marginLeft: 0, marginTop: 0, marginRight: 0, marginBottom: 0,
+    });
+    expect(result.unsupported).toEqual([]);
+    expect(result.skipped).toEqual([]);
+    expect(doc.Pages).toHaveLength(1);
+    const saved = Document.Open(doc.Save());
+    expectLayers(saved, saved.Pages[0], {
+      colors: ['red', 'red', 'lime', 'magenta', 'cyan'],
+      rectangles: [[0, 0, 67.5, 90], [77.5, 0, 67.5, 75], [18.75, 15, 131.25, 26.25],
+        [0, 0, 18.75, 37.5], [77.5, 0, 18.75, 75]],
+    });
+  });
+
+  it('keeps each column fragment’s transform when their paint phases are combined', () => {
+    const doc = Document.New();
+    doc.AddHtml(head + '<div style="position:relative;z-index:1;transform:translateX(10px) translateY(20%);'
+      + 'width:90px;height:180px;background:red">' + columnChildren + '</div>', {
+      format, columns: 2, columnGap: 5, marginLeft: 0, marginTop: 0, marginRight: 0, marginBottom: 0,
+    });
+    expect(doc.Pages).toHaveLength(1);
+    expectLayers(doc, doc.Pages[0], {
+      colors: ['red', 'red', 'magenta', 'cyan'],
+      rectangles: [[7.5, 18, 67.5, 90], [85, 15, 67.5, 75], [7.5, 18, 18.75, 37.5], [85, 15, 18.75, 75]],
+    });
+  });
+});

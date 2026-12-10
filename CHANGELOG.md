@@ -1093,6 +1093,11 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ### Fixed
 
+- **Stacking order across fragments of an HTML box.** Sticky slices and
+  print-column fragments paint all their backgrounds before the context's
+  negative layers. Detached content stays visible over those backgrounds,
+  and each fragment keeps its own geometry and transform. (f2jz.23)
+
 - **Transformed HTML overflow inside floats.** Text and links that extend past
   the print area continue on later pages in their stacking order. Text beside
   the float still wraps around its original layout dimensions. (f2jz.22)

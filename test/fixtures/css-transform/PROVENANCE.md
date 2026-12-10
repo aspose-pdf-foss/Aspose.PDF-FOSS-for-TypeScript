@@ -61,6 +61,16 @@ containing block, and absolute children of static grid and flex items.
 They include a negative layer inside a grid item and a fixed box repeated
 on a page where its stacking ancestor has no fragment.
 
+Chrome 158.0.8127.108 also printed the same-page stacking regression
+fixtures. The sticky box puts its red background under the fixed lime
+child, then paints the magenta and cyan children and the external blue
+layer. Chrome paints one red rectangle for that box. The importer retains
+its two adjacent red slices. In the two-column control, both red fragments
+precede lime. The test checks the importer's own fragment rectangles to
+isolate stacking from the column layout difference tracked in `f2jz.38`.
+The percentage translation control checks that the two column fragments
+keep their different transforms when their paint phases are combined.
+
 `static-goldens.json` records colored absolute-box rectangles from Chrome
 152.0.7977.54 with print backgrounds enabled, zero paper and body margins,
 and the paper size shown in each case. Coordinates are page-local points

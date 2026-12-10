@@ -10,17 +10,18 @@ import { IDENTITY, invert, mul, type Matrix } from './text.js';
 type PaintContext = Pick<PlaceContext, 'doc' | 'page'>;
 
 interface Layer { rank: number; order: number; streams: PdfRef[] }
-interface ContextSlot {
+interface StreamPlacement {
+  matrix?: Matrix;
+  corrections: Map<Matrix | undefined, PdfRef | undefined>;
+}
+interface ContextSlot extends StreamPlacement {
   scope: CssStackingContext;
   marker: PdfRef;
   ordinary: PdfRef[];
   layers: Layer[];
-  matrix?: Matrix;
 }
-interface RoutedLayer extends Layer {
+interface RoutedLayer extends Layer, StreamPlacement {
   destination: CssStackingContext;
-  matrix?: Matrix;
-  corrections: Map<Matrix | undefined, PdfRef | undefined>;
   ordinary?: 'before' | 'after';
 }
 const activeLayers = new WeakMap<PdfDict, {
@@ -128,8 +129,8 @@ export function paintCssLayer<T>(
   }
 }
 
-/** The owner's frame has already drawn. Negative descendants paint over it
- *  and behind the ordinary in-flow content of this stacking context. */
+/** Paint negative descendants over the owner frame and behind its ordinary
+ *  in-flow content, including when those phases span several fragments. */
 export function paintCssStackingContext<T>(ctx: PlaceContext, paint: () => T, scope?: CssStackingContext): T {
   const active = activeLayers.get(ctx.page.Dict);
   if (active === undefined) return paint();
@@ -137,7 +138,8 @@ export function paintCssStackingContext<T>(ctx: PlaceContext, paint: () => T, sc
   const { result, streams } = captureContext(ctx, layers, active.state, paint, scope);
   if (scope?.receivesRoutedInk) {
     const marker = contextMarker(ctx.doc);
-    active.state.slots.push({ scope, marker, ordinary: streams, layers, matrix: currentPaintTransform(ctx.page) });
+    active.state.slots.push({ scope, marker, ordinary: streams, layers,
+      matrix: currentPaintTransform(ctx.page), corrections: new Map() });
     const prior = normalizeContents(ctx.doc, ctx.page.Dict.get('Contents'));
     ctx.page.Dict.set('Contents', [...prior, marker]);
   } else if (streams.length || layers.some((layer) => layer.streams.length)) {
@@ -171,10 +173,20 @@ function layerCorrection(doc: PlaceContext['doc'], from?: Matrix, to?: Matrix): 
   return doc.allocObject(streamOf(enc(`${correction.map(serializeValue).join(' ')} cm`)));
 }
 
-function streamsInContext(doc: PlaceContext['doc'], layer: RoutedLayer, matrix?: Matrix): PdfRef[] {
-  if (!layer.corrections.has(matrix)) layer.corrections.set(matrix, layerCorrection(doc, layer.matrix, matrix));
-  const ref = layer.corrections.get(matrix);
-  return ref === undefined ? layer.streams : [ref, ...layer.streams];
+function streamsInContext(doc: PlaceContext['doc'], streams: PdfRef[], placement: StreamPlacement, matrix?: Matrix): PdfRef[] {
+  if (streams.length === 0 || placement.matrix === matrix) return streams;
+  const { corrections } = placement;
+  if (!corrections.has(matrix)) corrections.set(matrix, layerCorrection(doc, placement.matrix, matrix));
+  const ref = corrections.get(matrix);
+  return ref === undefined ? streams : [ref, ...streams];
+}
+
+interface ContextFragments {
+  matrix?: Matrix;
+  fragments: ContextSlot[];
+  layers: Layer[];
+  before: PdfRef[][];
+  after: PdfRef[][];
 }
 
 function composePage(doc: PlaceContext['doc'], state: PageLayers): PdfRef[] {
@@ -182,56 +194,60 @@ function composePage(doc: PlaceContext['doc'], state: PageLayers): PdfRef[] {
     return isolatedStreams(doc, [state.before, ...layerOrder(state.layers, state.ordinary)]);
 
   const rootLayers = [...state.layers];
-  const byMarker = new Map<PdfRef, ContextSlot>();
-  const byScope = new Map<CssStackingContext, { first: ContextSlot; last: ContextSlot }>();
-  const additions = new Map<ContextSlot, { layers: Layer[]; before: PdfRef[][]; after: PdfRef[][] }>();
+  const byMarker = new Map<PdfRef, ContextFragments | null>();
+  const byScope = new Map<CssStackingContext, ContextFragments>();
+
+  function register(scope: CssStackingContext, marker: PdfRef, matrix?: Matrix): ContextFragments {
+    const group: ContextFragments = { matrix, fragments: [], layers: [], before: [], after: [] };
+    byScope.set(scope, group);
+    byMarker.set(marker, group);
+    return group;
+  }
+
   for (const slot of state.slots) {
-    byMarker.set(slot.marker, slot);
-    const found = byScope.get(slot.scope);
-    if (found === undefined) byScope.set(slot.scope, { first: slot, last: slot });
-    else found.last = slot;
-  }
-
-  function addedTo(slot: ContextSlot) {
-    let added = additions.get(slot);
-    if (added === undefined) {
-      added = { layers: [], before: [], after: [] };
-      additions.set(slot, added);
+    const group = byScope.get(slot.scope);
+    if (group === undefined) register(slot.scope, slot.marker, slot.matrix).fragments.push(slot);
+    else {
+      group.fragments.push(slot);
+      // The first marker emits the complete page-local stacking context.
+      byMarker.set(slot.marker, null);
     }
-    return added;
   }
 
-  function slotFor(scope: CssStackingContext, rank: number): ContextSlot {
+  function groupFor(scope: CssStackingContext): ContextFragments {
     const found = byScope.get(scope);
-    if (found !== undefined) return rank < 0 ? found.first : found.last;
+    if (found !== undefined) return found;
     // A repeating or continued descendant can reach a page where its
     // stacking ancestor has no fragment of its own.
-    const parent = scope.parent === undefined ? undefined : slotFor(scope.parent, scope.rank);
+    const parent = scope.parent === undefined ? undefined : groupFor(scope.parent);
     const marker = contextMarker(doc);
-    const slot = { scope, marker, ordinary: [], layers: [], matrix: parent?.matrix };
-    byScope.set(scope, { first: slot, last: slot });
-    byMarker.set(marker, slot);
     const layer = { rank: scope.rank, order: scope.order, streams: [marker] };
     if (parent === undefined) rootLayers.push(layer);
-    else addedTo(parent).layers.push(layer);
-    return slot;
+    else parent.layers.push(layer);
+    return register(scope, marker, parent?.matrix);
   }
 
   for (const layer of state.routed) {
-    const slot = slotFor(layer.destination, layer.ordinary === 'before' ? -1 : layer.rank);
-    const streams = streamsInContext(doc, layer, slot.matrix);
-    const added = addedTo(slot);
-    if (layer.ordinary === undefined) added.layers.push({ ...layer, streams });
-    else added[layer.ordinary].push(streams);
+    const group = groupFor(layer.destination);
+    const streams = streamsInContext(doc, layer.streams, layer, group.matrix);
+    if (layer.ordinary === undefined) group.layers.push({ ...layer, streams });
+    else group[layer.ordinary].push(streams);
   }
 
   function expand(streams: PdfRef[]): PdfRef[] {
     return streams.flatMap(ref => {
-      const slot = byMarker.get(ref);
-      if (slot === undefined) return [ref];
-      const added = additions.get(slot);
-      const groups = layerOrder([...slot.layers, ...(added?.layers ?? [])],
-        [...(added?.before ?? []), slot.ordinary, ...(added?.after ?? [])]);
+      const group = byMarker.get(ref);
+      if (group === undefined) return [ref];
+      if (group === null) return [];
+      const layers: Layer[] = [];
+      const ordinary = [...group.before];
+      for (const fragment of group.fragments) {
+        ordinary.push(streamsInContext(doc, fragment.ordinary, fragment, group.matrix));
+        for (const layer of fragment.layers) {
+          layers.push({ ...layer, streams: streamsInContext(doc, layer.streams, fragment, group.matrix) });
+        }
+      }
+      const groups = layerOrder([...layers, ...group.layers], [...ordinary, ...group.after]);
       return isolatedStreams(doc, groups.map(expand));
     });
   }
