@@ -1447,12 +1447,21 @@ function flexGeometry(r: ResolvedBox, children: BoxNode[], c: Ctx, allocatedHeig
 
 function mapFlex(r: ResolvedBox, children: BoxNode[], c: Ctx, allocatedHeight?: number): FlowElement[] {
   const layout = flexGeometry(r, children, c, allocatedHeight);
+  const axes = flexAxes(r.box.style);
+  const height = allocatedHeight ?? layoutLength(r.box.style.height);
+  const rects = layout.rects.map(rect => {
+    const style = rect.value.box.style;
+    const align = style.alignSelf === 'auto' ? r.box.style.alignItems : style.alignSelf;
+    const stretches = height !== undefined && axes.row && !axes.wrap && (align === 'normal' || align === 'stretch')
+      && marginPx(style.marginTop, r.contentWidth) !== undefined && marginPx(style.marginBottom, r.contentWidth) !== undefined;
+    return { ...rect, fixedBlockSize: layoutLength(style.height, height) !== undefined || stretches };
+  });
   const positions = (r.box.layoutPositioned ?? []).filter(box => box.hasStaticPosition).map((box): LayoutPosition => {
     const [alignX, alignY] = flexStaticAlignment(r.box.style, box.style);
     return { box, x: 0, y: 0, rectangle: { width: r.contentWidth, height: layout.height, alignX, alignY } };
   });
-  return positionLayoutItems(layout.rects, r.contentWidth, layout.height, c, undefined, flexAxes(r.box.style).row,
-    markLayoutPositions(positions, c.staticPositions));
+  return positionLayoutItems(rects, r.contentWidth, layout.height, c, undefined, axes.row,
+    markLayoutPositions(positions, c.staticPositions), layoutLength(r.box.style.height, allocatedHeight) !== undefined);
 }
 
 function markLayoutPositions(
@@ -1474,6 +1483,7 @@ interface LayoutRect {
   y: number;
   width: number;
   height: number;
+  fixedBlockSize?: boolean;
   containingWidth?: number;
   row?: { top: number; height: number; column?: number };
   baselineGroup?: 0 | 1;
@@ -1481,7 +1491,7 @@ interface LayoutRect {
 
 function positionLayoutItems(
   rects: LayoutRect[], width: number, height: number, c: Ctx, rows?: { top: number; height: number }[],
-  fragmentRows: boolean | 'grid' = false, markStart?: (ctx: PlaceContext) => void,
+  fragmentRows: boolean | 'grid' = false, markStart?: (ctx: PlaceContext) => void, fixedContainer?: boolean,
 ): FlowElement[] {
   const items = rects.map((rect) => {
     const box = positionedItem(rect, rect.containingWidth ?? width, rect.row?.height ?? height, c, true);
@@ -1499,7 +1509,7 @@ function positionLayoutItems(
     if (layer.scope !== undefined) layer.scope.order = layer.order;
   }
   return positionedBoxes(items, pt(width), pt(height),
-    rows?.map((row) => ({ top: pt(row.top), height: pt(row.height) })), { fragmentRows, markStart });
+    rows?.map((row) => ({ top: pt(row.top), height: pt(row.height) })), { fragmentRows, markStart, fixedContainer });
 }
 
 function insetOffset(value: ComputedStyle['left'], basis?: number): number | undefined {
@@ -1601,6 +1611,7 @@ function positionedItem(rect: LayoutRect, cw: number, ch: number | undefined, c:
     row: rect.row && { top: pt(rect.row.top), height: pt(rect.row.height), column: rect.row.column },
     baselineGroup: rect.baselineGroup,
     frame, elements: content.elements, contentWidth: content.width, contentHeight: pt(content.height),
+    fixedBlockSize: rect.fixedBlockSize,
     transform: transformFor(box, rect.width, rect.height, cw, ch),
     markAnchor: box.el !== null && c.fragments.target(box.el)
       ? (page, x, top, area) => c.fragments.place(box.el!, page, x, top, area) : undefined,
@@ -1770,10 +1781,12 @@ function mapPositionedBlock(
   const value = layoutItem(r.box, r, c, ordinal, 'block');
   const { frame } = value;
   const width = r.contentWidth + (frame.insetLeft + frame.insetRight) / PT_PER_PX;
-  const contentHeight = layoutLength(r.box.style.height, containingHeight) ?? value.prepare(r.contentWidth).height;
+  const statedHeight = layoutLength(r.box.style.height, containingHeight);
+  const contentHeight = statedHeight ?? value.prepare(r.contentWidth).height;
   const height = contentHeight + (frame.insetTop + frame.insetBottom) / PT_PER_PX;
   const containingWidth = r.containingWidth ?? width;
-  const positioned = positionedItem({ value, x: r.marginLeft, y: 0, width, height }, containingWidth, containingHeight, c);
+  const positioned = positionedItem({ value, x: r.marginLeft, y: 0, width, height, fixedBlockSize: statedHeight !== undefined },
+    containingWidth, containingHeight, c);
   const expectedWidth = r.box.float === 'none' ? containingWidth : width;
   return positionedBoxes([positioned], pt(expectedWidth), pt(height), [], {
     spaceBefore, clear: clearOf(r.box.clear), fragmentRows: r.box.float === 'none' ? 'positioned' : undefined,
@@ -1923,7 +1936,7 @@ function gridItemAxis(
   area: number, inset: number, margins: [number | undefined, number | undefined],
   align: GridAlignment, replaced: boolean,
   sizes: { stated?: number; min?: number; max?: number; natural: number }, subgridded = false,
-): { offset: number; borderSize: number; contentSize: number } {
+): { offset: number; borderSize: number; contentSize: number; stretches?: boolean } {
   const [before, after] = margins;
   const available = area - inset - (before ?? 0) - (after ?? 0);
   if (subgridded) {
@@ -1939,7 +1952,7 @@ function gridItemAxis(
   const offset = (before ?? 0) + (automatic === 0
     ? gridOffset(align === 'baseline' ? 'start' : align === 'last baseline' ? 'end' : align, free)
     : before === undefined ? Math.max(0, free) / automatic : 0);
-  return { offset, borderSize, contentSize };
+  return { offset, borderSize, contentSize, stretches: stretch };
 }
 
 /** Grid columns settle before a row contribution can measure wrapping. A
@@ -2102,22 +2115,30 @@ function mapGrid(
     align, natural, subgrid, inheritedColumns }) => {
     const s = area.value.style;
     const [top, areaHeight] = rows.interval(area.row, area.rows);
+    const statedHeight = layoutLength(s.height, areaHeight);
     const block = gridItemAxis(areaHeight, vertical, [topMargin, bottomMargin], align, replaced, {
-      stated: layoutLength(s.height, areaHeight), min: layoutLength(s.minHeight, areaHeight),
+      stated: statedHeight, min: layoutLength(s.minHeight, areaHeight),
       max: layoutLength(s.maxHeight, areaHeight), natural,
     }, subgrid?.rows !== undefined);
+    const fixedBlockSize = statedHeight !== undefined || block.stretches && grid.rows.slice(area.row, area.row + area.rows)
+      .every(({ min, max }) => {
+        if (typeof min === 'string' || typeof max === 'string' || 'fr' in max) return false;
+        const minimum = layoutLength(min, height);
+        return minimum !== undefined && minimum === layoutLength(max, height);
+      });
     const inheritedRows = subgrid?.rows && alignSubgridAxis({ ...subgrid.rows, gap: rowGap }, rows, area.row,
       insets.insetTop + (topMargin ?? 0), insets.insetBottom + (bottomMargin ?? 0), s.rowGap);
     const positioned = subgrid ? { ...value, prepare: (w: number, h?: number) => value.prepare(w, h,
       { columns: inheritedColumns, rows: inheritedRows }) } : value;
     return { value: positioned, x, y: top + block.offset, width, height: block.borderSize, containingWidth: areaWidth,
-      row: { top, height: areaHeight, column: area.column } };
+      fixedBlockSize, row: { top, height: areaHeight, column: area.column } };
   });
   const rowBounds = grid.rows.map((_, i) => {
     const [top, height] = rows.interval(i, 1);
     return { top, height };
   });
-  return positionLayoutItems(rects, width, rows.used, c, rowBounds, 'grid', gridPositionMarker(r, grid, columns, rows, c));
+  return positionLayoutItems(rects, width, rows.used, c, rowBounds, 'grid', gridPositionMarker(r, grid, columns, rows, c),
+    layoutLength(style.height, allocatedHeight) !== undefined);
 }
 
 /** CSS list-style-type values that NUMBER rather than bullet. */

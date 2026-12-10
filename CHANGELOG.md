@@ -1093,6 +1093,12 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ### Fixed
 
+- **Forced page breaks inside fixed-height HTML layouts.** A nested break
+  carries later content to the next page while following blocks continue at
+  the box's resolved flow edge. Fixed grid tracks, flex and grid containers,
+  and translated boxes keep their distinct frame and content geometry.
+  (f2jz.27)
+
 - **Forced page breaks before spanned grid tracks.** A break on a later
   grid track keeps earlier items in place and carries unfinished spanning
   content alongside the deferred track. The deferred item retains its top

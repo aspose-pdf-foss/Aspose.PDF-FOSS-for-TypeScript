@@ -1,4 +1,5 @@
 import { describe, expect, it } from 'vitest';
+import { parseContentStream } from '../src/content.js';
 import { Document } from '../src/document.js';
 import { placeElements } from '../src/flowplace.js';
 import { PageFormat } from '../src/pageformat.js';
@@ -290,6 +291,76 @@ describe('HTML print page breaks', () => {
     );
     const { pages } = doc.AddHtml(html, { format: gridTrackPrint, ...noMargins });
     expect(pages.map(pageWords)).toEqual(['A B C D Lead', 'Break Tail']);
+  });
+
+  const fixedBreak = '<p>First</p><p style="break-before:page">Next</p>';
+  const placeFixedBreak = (group: string) => '<style>body,p{margin:0;font:10pt/12pt monospace}</style><p>Lead</p>'
+    + group + '<p>Tail</p>';
+
+  it.each([
+    ['positioned box', `<section style="position:relative;z-index:0;height:60pt">${fixedBreak}</section>`, 60, 0, 0],
+    ['translated box',
+      `<section style="width:180pt;height:60pt;transform:translate(15pt,10pt)">${fixedBreak}</section>`, 60, 15, 10],
+    ['flex item', `<section style="display:flex;align-items:start"><div style="height:90pt">${fixedBreak}</div></section>`,
+      90, 0, 0],
+    ['grid item', `<section style="display:grid;align-items:start"><div style="height:90pt">${fixedBreak}</div></section>`,
+      90, 0, 0],
+    ['fixed-height flex container',
+      `<section style="display:flex;align-items:start;height:90pt"><div>${fixedBreak}</div></section>`, 90, 0, 0],
+    ['fixed-height grid container',
+      `<section style="display:grid;align-items:start;height:90pt"><div>${fixedBreak}</div></section>`, 90, 0, 0],
+    ['stretched grid item',
+      `<section style="display:grid;grid-template-rows:60pt"><div>${fixedBreak}</div></section>`, 60, 0, 0],
+  ] as const)('keeps tail flow independent of a forced continuation inside a %s', (_name, group, height, dx, dy) => {
+    // Chrome 158.0.8127.108, 240 by 150 pt print area and zero margins.
+    const doc = Document.New();
+    const { pages } = doc.AddHtml(placeFixedBreak(group), { format: gridTrackPrint, ...noMargins });
+    expect(pages.map(pageWords)).toEqual(['First Lead Tail', 'Next']);
+    const first = pages[0].GetTextFragments();
+    const continuation = pages[1].GetTextFragments()[0];
+    const leadY = first.find(fragment => fragment.text === 'Lead')!.quad[1];
+    expect(leadY - first.find(fragment => fragment.text === 'Tail')!.quad[1]).toBeCloseTo(12 + height);
+    expect(continuation.quad[0]).toBeCloseTo(dx);
+    expect(leadY - continuation.quad[1]).toBeCloseTo(dy);
+  });
+
+  it('resumes a fixed frame across a natural page boundary while its content breaks', () => {
+    const doc = Document.New();
+    const { pages } = doc.AddHtml(placeFixedBreak(
+      `<p style="line-height:105pt">Spacer</p><section style="position:relative;z-index:0;height:60pt">${fixedBreak}</section>`,
+    ), { format: gridTrackPrint, ...noMargins });
+    expect(pages.map(pageWords)).toEqual(['First Lead Spacer', 'Next Tail']);
+    const continuation = pages[1].GetTextFragments();
+    expect(continuation.find(fragment => fragment.text === 'Next')!.quad[1]
+      - continuation.find(fragment => fragment.text === 'Tail')!.quad[1]).toBeCloseTo(27);
+  });
+
+  it.each(['start', 'stretch'])('paints an auto-height item aligned %s through the break in a fixed-height layout', (align) => {
+    const doc = Document.New();
+    const { pages } = doc.AddHtml(placeFixedBreak(
+      `<section style="display:grid;align-items:${align};height:90pt"><div style="width:90pt;background:red">`
+      + fixedBreak + '<p style="break-before:page">Last</p></div></section>',
+    ), { format: gridTrackPrint, ...noMargins });
+    const fills = pages.map(page => parseContentStream(page.Contents).flatMap(({ operator, operands }, i, ops) =>
+      operator === 're' && ops[i - 1]?.operator === 'rg' && ops[i - 1].operands.join(',') === '1,0,0' ? [operands] : []));
+    expect(pages.map(pageWords)).toEqual(['First Lead Tail', 'Next', 'Last']);
+    expect(fills).toEqual([[[0, 0, 90, 138]], [[0, 0, 90, 150]], [[0, 138, 90, 12]]]);
+  });
+
+  it('resumes a fixed box in caller-owned rectangles and keeps later forced margins', () => {
+    const doc = Document.New();
+    const printRect: [number, number, number, number] = [0, 0, 240, 150];
+    const { page: first } = doc.AddPage(gridTrackPrint);
+    const { remainder } = first.AddHtml(placeFixedBreak(
+      '<section style="position:relative;z-index:0;height:60pt">'
+      + '<p>First</p><p style="break-before:page;margin-top:8pt">Next</p><p style="break-before:page">Last</p></section>',
+    ), printRect);
+    const { page: second } = doc.AddPage(gridTrackPrint);
+    const next = placeElements(doc, second, remainder, printRect);
+    const { page: third } = doc.AddPage(gridTrackPrint);
+    expect(placeElements(doc, third, next.remainder, printRect).remainder).toEqual([]);
+    expect(doc.Pages.map(pageWords)).toEqual(['First Lead Tail', 'Next', 'Last']);
+    expect(third.GetTextFragments()[0].quad[1] - second.GetTextFragments()[0].quad[1]).toBeCloseTo(8);
   });
 
   it('keeps collapsed spacing inside a fixed box whose child break is suppressed', () => {
