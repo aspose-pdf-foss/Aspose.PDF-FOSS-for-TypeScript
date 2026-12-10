@@ -2,6 +2,8 @@ import { readFileSync } from 'node:fs';
 import { describe, expect, it } from 'vitest';
 import { Document, PageFormat } from '../src/index.js';
 import { parseSfnt } from '../src/sfnt.js';
+import { documentFamilyResolver } from '../src/cssfont.js';
+import { resolveFamily } from '../src/mdstyle.js';
 
 const faces = ['Serif', 'Sans'].map(face => {
   const bytes = readFileSync(new URL(`../fonts/Liberation${face}-Regular.ttf`, import.meta.url));
@@ -108,4 +110,28 @@ it('honors an authored line height in a paragraph or on an individual table cell
   const style = 'font:8pt/14pt MetricSerif';
   expect(advance(`<p style="${style}">${lines}</p>`)).toBeCloseTo(14);
   expect(advance(`<table><tr><td style="${style}">${lines}</td></tr></table>`)).toBeCloseTo(14);
+});
+
+it('fits a footer after an 8 pt spacer when generic serif uses the measured font', () => {
+  const markup = '<!doctype html><style>body,p{margin:0}</style>'
+    + '<p style="font:10pt/30pt serif">Start</p><p style="font-size:8pt">&nbsp;</p>'
+    + '<p style="font:10pt ProbeSerif">Footer</p>';
+  const font = readFileSync(new URL('../fonts/LiberationSerif-Regular.ttf', import.meta.url));
+  const render = (mapSerif: boolean) => {
+    const doc = Document.New();
+    const fallback = documentFamilyResolver(doc);
+    // Give each document fresh bytes while nv44 tracks saving a shared Buffer.
+    const serif = resolveFamily(doc.AddFont(Uint8Array.from(font)));
+    doc.AddHtml(markup, {
+      format: PageFormat.custom(120, 51), marginLeft: 0, marginRight: 0, marginTop: 0, marginBottom: 0,
+      resolveFamily: families => families[0] === 'ProbeSerif' || (mapSerif && families[0] === 'serif')
+        ? serif : fallback(families),
+    });
+    return Document.Open(doc.Save()).Pages.map(page => page.GetTextFragments()
+      .map(fragment => fragment.text.trim()).filter(Boolean));
+  };
+  // The bundled font provides the same 8.25 pt spacer and 12 pt footer
+  // advances observed with Times New Roman in the Windows Chrome probe.
+  expect(render(false)).toEqual([['Start'], ['Footer']]);
+  expect(render(true)).toEqual([['Start', 'Footer']]);
 });

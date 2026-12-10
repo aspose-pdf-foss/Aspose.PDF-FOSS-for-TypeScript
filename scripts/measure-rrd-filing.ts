@@ -5,24 +5,28 @@ import { mkdirSync, mkdtempSync, readFileSync, writeFileSync } from 'node:fs';
 import { join, resolve } from 'node:path';
 import type { Readable, Writable } from 'node:stream';
 import { LinkAnnotation } from '../src/annotation.js';
+import { documentFamilyResolver } from '../src/cssfont.js';
+import type { HtmlFlowOptions } from '../src/htmlflow.js';
 import { Document, PageFormat } from '../src/index.js';
+import { resolveFamily } from '../src/mdstyle.js';
 
 const [source, chrome, output, ...options] = process.argv.slice(2);
 if (!source || !chrome || !output)
-  throw new Error('Pass the filing HTML, Chrome executable, output directory, optional --sample and reference PDFs');
+  throw new Error('Pass the filing HTML, Chrome executable, output directory, optional --sample, --diagnose-layout, and reference PDFs');
 
 const sourceBytes = readFileSync(source);
 const filing = /<html\b[\s\S]*?<\/html>/i.exec(sourceBytes.toString('utf8'))?.[0];
 if (!filing || !/<head\b[^>]*>/i.test(filing)) throw new Error('Expected the original filing HTML');
 const explicitBreaks = /<p\s+style=.page-break-before:always/gi;
 const breaks = [...filing.matchAll(explicitBreaks)];
-const sampleSections = options[0] === '--sample' ? [1, 2, 3, 7, 11, 19] : undefined;
+const sampleSections = options.includes('--sample') ? [1, 2, 3, 7, 11, 19] : undefined;
+const diagnoseLayout = options.includes('--diagnose-layout');
 if (sampleSections && breaks.length < sampleSections.at(-1)!) throw new Error('Filing lacks the selected sections');
 const html = sampleSections
   ? sampleSections.map(n => filing.slice(n === 1 ? 0 : breaks[n - 2].index, breaks[n - 1].index)).join('')
     + '</BODY></HTML>'
   : filing;
-const references = sampleSections ? options.slice(1) : options;
+const references = options.filter(option => option !== '--sample' && option !== '--diagnose-layout');
 
 const directory = resolve(output);
 mkdirSync(directory, { recursive: true });
@@ -35,7 +39,9 @@ const printHtml = html.replace(/<head\b[^>]*>/i, head =>
 writeFileSync(filename('filing.html'), html);
 const chromePdf = filename('chrome.pdf');
 
-async function printWithChrome() {
+async function printWithChrome(markup: string, pdf: string, settings = {
+  format, marginX, marginY, measureParagraphs: false,
+}) {
   const profile = mkdtempSync(filename('chrome-profile-'));
   const browser = spawn(chrome, [
     '--headless', '--disable-gpu', '--no-first-run', '--disable-background-networking',
@@ -88,22 +94,31 @@ async function printWithChrome() {
     const { targetId } = await call<{ targetId: string }>('Target.createTarget', { url: 'about:blank' });
     const { sessionId } = await call<{ sessionId: string }>('Target.attachToTarget', { targetId, flatten: true });
     const { frameTree } = await call<{ frameTree: { frame: { id: string } } }>('Page.getFrameTree', {}, sessionId);
-    await call('Page.setDocumentContent', { frameId: frameTree.frame.id, html: printHtml }, sessionId);
+    await call('Page.setDocumentContent', { frameId: frameTree.frame.id, html: markup }, sessionId);
+    let paragraphHeights: number[] | undefined;
+    if (settings.measureParagraphs) {
+      await call('Emulation.setEmulatedMedia', { media: 'print' }, sessionId);
+      const { result } = await call<{ result: { value: number[] } }>('Runtime.evaluate', {
+        expression: "Array.from(document.querySelectorAll('p'), p => p.getBoundingClientRect().height * 0.75)",
+        returnByValue: true,
+      }, sessionId);
+      paragraphHeights = result.value;
+    }
     const { data } = await call<{ data: string }>('Page.printToPDF', {
-      paperWidth: format.width / 72, paperHeight: format.height / 72,
-      marginLeft: marginX / 72, marginRight: marginX / 72,
-      marginTop: marginY / 72, marginBottom: marginY / 72,
+      paperWidth: settings.format.width / 72, paperHeight: settings.format.height / 72,
+      marginLeft: settings.marginX / 72, marginRight: settings.marginX / 72,
+      marginTop: settings.marginY / 72, marginBottom: settings.marginY / 72,
       displayHeaderFooter: false, printBackground: true, generateTaggedPDF: false,
     }, sessionId);
-    writeFileSync(chromePdf, Buffer.from(data, 'base64'));
-    return product;
+    writeFileSync(pdf, Buffer.from(data, 'base64'));
+    return { product, paragraphHeights };
   } finally {
     browser.kill();
     await exited;
   }
 }
 
-const chromeVersion = await printWithChrome();
+const { product: chromeVersion } = await printWithChrome(printHtml, chromePdf);
 
 const countBy = <T>(items: T[], key: (item: T) => string) => {
   const counts = new Map<string, number>();
@@ -149,6 +164,18 @@ function measure(pdf: string) {
   })));
   const sectionStarts = pages.filter(page => page.starts.length > 0).map(page => page.page);
   const sectionPageSpans = sectionStarts.map((start, i) => (sectionStarts[i + 1] ?? pages.length + 1) - start);
+  const section46 = diagnoseLayout && !sampleSections && sectionStarts.length >= 46
+    ? measureSection46(sectionStarts[45], sectionStarts[46] ?? pages.length + 1) : undefined;
+
+  function measureSection46(start: number, end: number) {
+    const text = pages.slice(start - 1, end - 1).flatMap(page => page.fragments.flatMap(fragment => {
+      const label = clean(fragment.text);
+      return label ? [{ label, page: page.page, baselineFromTop: round(page.box[3] - fragment.quad[1]) }] : [];
+    }));
+    const footer = text.at(-1);
+    if (footer?.label !== '36') return undefined;
+    return { span: end - start, lastBody: text.at(-2), footer };
+  }
   const tocPage = pages.find(page => /\bTABLE OF CONTENTS\b/.test(page.text));
 
   const tocLinks = tocSections.map(label => {
@@ -185,6 +212,7 @@ function measure(pdf: string) {
     contentsBacklinksWithin120ptOfTop: startsByPage.filter(f => f.baselineFromTop <= 120).length,
     firstContentsBacklinks: startsByPage.slice(0, 12),
     sectionPageSpans,
+    section46,
     namedDestinations: names.size,
     clickableLinks: links.filter(clickable).length,
     clickableLocalJumps: jumps.length,
@@ -199,16 +227,29 @@ function measure(pdf: string) {
   };
 }
 
-function measureTypescript() {
+/** Use the existing HTML font callback for the filing's bare generic serif. */
+function serifOptions(doc: Document): HtmlFlowOptions {
+  const loaded = doc.LoadFontFamily('Times New Roman');
+  if (!loaded) throw new Error('The layout diagnostic requires Times New Roman in the system font folders');
+  const serif = resolveFamily(loaded);
+  const fallback = documentFamilyResolver(doc);
+  return {
+    resolveFamily: families => families.length === 1 && families[0].toLowerCase() === 'serif'
+      ? serif : fallback(families),
+  };
+}
+
+function measureTypescript(pdf = 'typescript.pdf', rightMargin = marginX, namedSerif = false) {
   const ts = Document.New();
   ts.RegisterSystemFonts();
-  const tsPdf = filename('typescript.pdf');
+  const tsPdf = filename(pdf);
   // A render exception is a measurement outcome. Never save the partially
   // allocated pages as though AddHtml had produced a complete filing.
   let result: ReturnType<Document['AddHtml']>;
   try {
     result = ts.AddHtml(html, {
-      format, marginLeft: marginX, marginRight: marginX, marginTop: marginY, marginBottom: marginY,
+      format, marginLeft: marginX, marginRight: rightMargin, marginTop: marginY, marginBottom: marginY,
+      ...(namedSerif ? serifOptions(ts) : {}),
     });
   } catch (error) {
     return { error: String(error), allocatedPages: ts.Pages.length };
@@ -229,10 +270,92 @@ const hasSectionStarts = (pdf: ReturnType<typeof measure>) =>
   pdf.sectionPageSpans.length === expectedSections
   && pdf.contentsBacklinks === expectedSections
   && pdf.contentsBacklinksWithin120ptOfTop === expectedSections;
-const sectionPageDifferences = 'sectionPageSpans' in typescript
-  && hasSectionStarts(chromium) && hasSectionStarts(typescript)
-  ? typescript.sectionPageSpans.map((pages, i) => pages - chromium.sectionPageSpans[i])
-  : undefined;
+function compareSections(rendered: ReturnType<typeof measureTypescript>) {
+  if (!('sectionPageSpans' in rendered) || !hasSectionStarts(chromium) || !hasSectionStarts(rendered)) return undefined;
+  const differences = rendered.sectionPageSpans.map((pages, i) => pages - chromium.sectionPageSpans[i]);
+  return {
+    equal: differences.filter(difference => difference === 0).length,
+    typescriptMore: differences.filter(difference => difference > 0).length,
+    typescriptFewer: differences.filter(difference => difference < 0).length,
+  };
+}
+
+async function measureLayoutDifferences() {
+  const areaPdf = filename('print-area-chrome.pdf');
+  await printWithChrome('<!doctype html><style>body{margin:0}a{display:block;width:100%;height:12pt}'
+    + 'div{margin:8px}#fixed{position:fixed;inset:0;width:auto;height:auto}</style>'
+    + '<a href="https://example.com/flow">Flow width</a>'
+    + '<div><a href="https://example.com/inset">Flow width with body inset</a></div>'
+    + '<a id="fixed" href="https://example.com/fixed">Fixed area</a>', areaPdf);
+  const [areaPage] = Document.Open(readFileSync(areaPdf)).Pages;
+  const chromeRect = (probe: string) => {
+    const rect = areaPage.Annotations.find(annotation => annotation instanceof LinkAnnotation
+      && annotation.Action?.type === 'uri' && annotation.Action.uri === `https://example.com/${probe}`)?.Rect;
+    if (!rect || rect[2] <= rect[0] || rect[3] <= rect[1]) throw new Error(`Missing the Chrome ${probe} rectangle`);
+    return { rect: rect.map(round), width: round(rect[2] - rect[0]), height: round(rect[3] - rect[1]) };
+  };
+  const flow = chromeRect('flow');
+  const flowWithBodyInset = chromeRect('inset');
+  const typescriptWidth = format.width - 2 * marginX;
+  const typescriptBodyWidth = typescriptWidth - 2 * (8 * 0.75);
+  // Match the filing's in-flow body box with its two 8 CSS px insets.
+  const rightMargin = marginX - (flowWithBodyInset.width - typescriptBodyWidth);
+
+  const footStyle = '<!doctype html><style>body,p{margin:0}</style>';
+  const footParagraphs = [
+    '<p style="font:10pt/30pt serif">Start</p>',
+    '<p style="font-size:8pt">&nbsp;</p>',
+    '<p style="font:10pt Times New Roman">Footer</p>',
+  ];
+  const footHtml = footStyle + footParagraphs.join('');
+  const footFormat = PageFormat.custom(120, 51);
+  const footPdf = filename('page-foot-chrome.pdf');
+  const { paragraphHeights } = await printWithChrome(footHtml, footPdf, {
+    format: footFormat, marginX: 0, marginY: 0, measureParagraphs: true,
+  });
+  const chromeFoot = Document.Open(readFileSync(footPdf));
+  const baselines = (doc: Document) => doc.Pages.flatMap((page, i) => page.GetTextFragments().flatMap(fragment => {
+    const label = clean(fragment.text);
+    return label ? [{ label, page: i + 1, font: fragment.fontName,
+      baselineFromTop: round(page.MediaBox[3] - fragment.quad[1]) }] : [];
+  }));
+  function typescriptFoot(namedSerif: boolean) {
+    const configure = () => {
+      const doc = Document.New();
+      doc.RegisterSystemFonts();
+      return { doc, options: namedSerif ? serifOptions(doc) : {} };
+    };
+    const { doc, options } = configure();
+    doc.AddHtml(footHtml, { ...options, format: footFormat,
+      marginLeft: 0, marginRight: 0, marginTop: 0, marginBottom: 0 });
+    const measuring = configure();
+    const heights = footParagraphs.map(markup => {
+      const { page } = measuring.doc.AddPage(PageFormat.custom(120, 100));
+      return round(page.AddHtml(footStyle + markup, [0, 0, 120, 100], measuring.options).usedHeight);
+    });
+    return { paragraphHeights: heights, baselines: baselines(Document.Open(doc.Save())) };
+  }
+  const variants = [
+    { name: 'times-new-roman-serif', namedSerif: true, rightMargin: marginX },
+    { name: 'chrome-body-width', namedSerif: false, rightMargin },
+    { name: 'times-new-roman-serif-and-chrome-body-width', namedSerif: true, rightMargin },
+  ];
+  return {
+    printArea: {
+      chrome: { mediaBox: areaPage.MediaBox, flow, flowWithBodyInset, fixed: chromeRect('fixed') },
+      typescript: { width: typescriptWidth, height: format.height - 2 * marginY, bodyWidth: typescriptBodyWidth },
+    },
+    pageFoot: {
+      chrome: { mediaBox: chromeFoot.Pages[0].MediaBox, paragraphHeights, baselines: baselines(chromeFoot) },
+      typescript: typescriptFoot(false),
+      typescriptTimesNewRoman: typescriptFoot(true),
+    },
+    typescriptVariants: variants.map(variant => {
+      const rendered = measureTypescript(`${variant.name}.pdf`, variant.rightMargin, variant.namedSerif);
+      return { ...variant, rendered, sectionPagination: compareSections(rendered) };
+    }),
+  };
+}
 const metrics = {
   sourceSha256: createHash('sha256').update(sourceBytes).digest('hex'),
   htmlSha256: createHash('sha256').update(html).digest('hex'),
@@ -243,11 +366,8 @@ const metrics = {
   contentsHrefCount: fragmentHrefs.filter(match => match[1] === '#toc').length,
   chromium,
   typescript,
-  sectionPagination: sectionPageDifferences && {
-    equal: sectionPageDifferences.filter(difference => difference === 0).length,
-    typescriptMore: sectionPageDifferences.filter(difference => difference > 0).length,
-    typescriptFewer: sectionPageDifferences.filter(difference => difference < 0).length,
-  },
+  sectionPagination: compareSections(typescript),
+  ...(diagnoseLayout ? { layoutDifferences: await measureLayoutDifferences() } : {}),
   references: references.map(pdf => ({ pdf, ...measure(pdf) })),
 };
 writeFileSync(filename('metrics.json'), JSON.stringify(metrics, null, 2) + '\n');

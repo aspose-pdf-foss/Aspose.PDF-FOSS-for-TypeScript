@@ -252,6 +252,54 @@ with 737.25 pt in Chrome. TypeScript still prints `II-3` on the section's
 second page. Chrome places it at 757.50 pt on the first page. The remaining
 section span differences are tracked in `f2jz.16`.
 
+## Generic serif and print-area dimensions after `f2jz.16.3`
+
+Chrome 158 and TypeScript both measure the full in-flow print area at 478 pt
+wide. With the filing's 8 CSS px body inset on each side, Chrome emits a
+466.50 pt link rectangle from x=96 to x=562.50 pt. The same insets leave
+466 pt in TypeScript. Chrome's fixed-position probe measures 477.75 × 697.50 pt
+inside a 658.08 × 841.92 pt PDF media box. TypeScript's requested page and
+margins give a 478 × 698 pt content area. The width experiment matches the
+inset in-flow box by changing only the TypeScript right margin to 89.5 pt.
+The original comparison uses 90 pt on both sides. [Chrome print parameters](https://chromedevtools.github.io/devtools-protocol/tot/Page/#method-printToPDF)
+
+The 51 pt page-foot probe has a 30 pt opening line, an 8 pt generic-serif
+nonbreaking-space paragraph, and a 10 pt Times New Roman footer. In Chrome
+the three paragraph boxes measure 30, 8.25, and 12 pt in the unfragmented
+print-media DOM. On the printed PDF, the page measures 50.88 pt high and the
+footer sits on page 1 at 47.25 pt from the top. TypeScript measures 30, 9.60,
+and 12 pt with its built-in serif and moves the footer to page 2. Resolving
+bare `serif` to Times New Roman
+gives 30, 8.25, and 12 pt in TypeScript and places the footer on page 1 at
+47.63 pt. In both TypeScript runs the opening baseline is 10 pt from the
+top. Chrome places it at 18 pt. The explicit line-height baseline difference
+is tracked separately in `f2jz.25`.
+
+In the original filing's section 46, the last body baselines are 746.09 pt
+from the top in TypeScript and 746.25 pt in Chrome. TypeScript puts footer
+`36` on page 71 and Chrome puts it on page 70. Mapping `serif` to Times New
+Roman keeps it on page 70 at 766.39 pt, compared with Chrome's 766.50 pt.
+The width-only adjustment leaves this footer on page 71.
+
+| TypeScript settings on the pinned filing | Pages | Equal spans | Longer spans | Shorter spans |
+| --- | ---: | ---: | ---: | ---: |
+| Original settings | 354 | 227 | 15 | 1 |
+| Bare `serif` resolved to Times New Roman | 345 | 236 | 6 | 1 |
+| Right margin adjusted to match Chrome's in-flow body width | 352 | 229 | 13 | 1 |
+| Both adjustments | 343 | 238 | 4 | 1 |
+
+Chrome prints 340 pages. All four TypeScript renders preserve the 242 authored
+breaks, 243 section starts, and 356 clickable local jumps. All four PDFs pass
+`qpdf --check`. Section 239 still uses two pages with both adjustments and one
+in Chrome. The remaining span differences stay with `f2jz.16`.
+
+The default importer uses built-in Times-Roman for generic `serif`. A caller
+matching this browser's font settings can explicitly configure `resolveFamily`
+as the diagnostic does. Generic family mappings vary by user agent, platform,
+and locale. The importer continues to use the page size and margins requested
+by the caller. The measured half-point difference is specific to the inset
+Chrome flow box under these print settings. [CSS font matching](https://www.w3.org/TR/css-fonts-4/#font-matching-algorithm)
+
 ## Reproduce
 
 Save the original HTML from the SEC or its mirror, then run the following in
@@ -263,7 +311,16 @@ text and generated PDFs are kept outside the repository.
 ```powershell
 npx tsx scripts/measure-rrd-filing.ts $filing $chrome $fullOutput
 npx tsx scripts/measure-rrd-filing.ts $filing $chrome $sampleOutput --sample
+npx tsx scripts/measure-rrd-filing.ts $filing $chrome $diagnosticOutput --diagnose-layout
 ```
+
+`--diagnose-layout` requires Times New Roman to be installed. It keeps the
+primary comparison and writes the two Chrome probes and three TypeScript
+variants alongside it. Every variant reads the same filing bytes. The font
+variants use the existing resolver callback to map bare `serif` and delegate
+other family lists to the default resolver. This filing has no stylesheet font
+faces, which a custom resolver overrides. The JSON records the probe geometry,
+section 46's baselines, and the variant page spans.
 
 For the .NET comparison, build the pinned checkout for `net9.0`. Use a console
 project that references that build and runs the following code with input and
