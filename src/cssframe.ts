@@ -669,7 +669,7 @@ const LAYOUT_EPSILON = 1e-8;
 interface RowItemFragment {
   box: PositionedBox;
   offset: number;
-  /** Visible grid overflow can outlive the item's border box. */
+  /** Visible overflow can outlive the item's border box. */
   visibleOverflow?: boolean;
   structParent?: PlaceContext['structParent'];
   /** Resolve the transform against this page's border-box fragment. */
@@ -697,8 +697,8 @@ function itemFragmentHeight(item: RowItemFragment): number {
   return Math.max(item.remaining, item.topInset + item.contentHeight + item.bottomInset);
 }
 
-function overflowsGridItem(box: PositionedBox): boolean {
-  return box.frame.insetTop + box.contentHeight + box.frame.insetBottom > box.height + LAYOUT_EPSILON;
+function boxContentExtent(box: PositionedBox): number {
+  return box.frame.insetTop + box.contentHeight + box.frame.insetBottom;
 }
 
 /** Each automatically generated page needs at least one PDF object. Check
@@ -792,6 +792,13 @@ class FragmentedRow implements FlowElement {
 
   private canProgress(item: RowItemFragment, ctx: MeasureContext): boolean {
     const height = ctx.availHeight - item.offset;
+    // A short transformed box can start here if it can place its first
+    // child. Otherwise it can keep that child and the frame together on a
+    // fresh page.
+    if (item.fragmentTransform && item.visibleOverflow && item.before === 0
+      && item.elements.length > 0 && this.flowHeight > ctx.availHeight + LAYOUT_EPSILON
+      && this.flowHeight <= (ctx.fragmentHeight ?? ctx.availHeight) + LAYOUT_EPSILON)
+      return this.firstContentFits(item, ctx, itemSlice(item, height).budget);
     if (height <= LAYOUT_EPSILON || item.offset > LAYOUT_EPSILON
       || item.topInset > LAYOUT_EPSILON || item.elements.length === 0
       || (item.visibleOverflow && item.remaining <= height + LAYOUT_EPSILON)) return true;
@@ -805,7 +812,12 @@ class FragmentedRow implements FlowElement {
   }
 
   place(ctx: PlaceContext): PlaceResult {
-    if (this.items.some(item => item.fragmentTransform || item.visibleOverflow)) checkPositionedExtent(ctx, this.height);
+    const transformed = this.items.find(item => item.fragmentTransform);
+    if (transformed !== undefined || this.items.some(item => item.visibleOverflow)) {
+      const paginates = ctx.fragmentOverflow || (transformed?.visibleOverflow === true
+        && ctx.pageArea?.local !== true && ctx.pageArea?.pageAt !== undefined);
+      checkPositionedExtent(ctx, this.height, paginates);
+    }
     const { usedHeight, fits, deferredRow, paintHeight } = this.slice(ctx);
     if (paintHeight === undefined) return { usedHeight: 0, drew: false, remainder: this };
     if (ctx.width + LAYOUT_EPSILON < this.width) this.onCompromise?.('squeezed');
@@ -986,7 +998,7 @@ function placeFragmentedItem(
       pendingPositioned = paintPendingPositioned(fragmentCtx, item.pendingPositioned,
         x, top + before, elements.length === 0 && (box.fragment?.last ?? true), overflow);
     });
-  }, item.fragmentTransform ? used : undefined);
+  }, item.fragmentTransform ? frameUsed : undefined);
 
   if (frameEnds && elements.length === 0) return undefined;
   // A fragment can consist entirely of padding. Consume that geometry even
@@ -1352,17 +1364,21 @@ export function positionedBoxes(
     const minimum = markStart !== undefined || items.some(({ box }) => box.contentHeight > 0 || box.positioned?.length
       || box.pendingPositioned?.length) ? LAYOUT_EPSILON : 0;
     const used = Math.max(minimum, band.bottom - band.top);
-    const needed = grid ? items.reduce((height, { box }) => overflowsGridItem(box) ? Math.max(height,
-      box.y - band.top + box.frame.insetTop + box.contentHeight + box.frame.insetBottom) : height, used) : used;
+    const separatesOverflow = grid || spacing.paginateOverflow === true;
+    const needed = separatesOverflow ? items.reduce((height, { box }) =>
+      Math.max(height, box.y - band.top + boxContentExtent(box)), used) : used;
+    const hasTracks = band.tracks.length > 0;
+    const overflowingBlock = spacing.paginateOverflow && needed > used + LAYOUT_EPSILON;
     const blockedByFloat = (ctx: MeasureContext) => ctx.besideFloat && ctx.width + 1e-8 < width;
-    // Let the grid fragmenter decide whether each item's content can start
-    // in the available space, even for a single track that fits a fresh page.
+    // Grid tracks split when their visible content needs more room. A
+    // transformed block whose frame fits uses the one-shot frame painter.
     const canSplit = (ctx: MeasureContext) => spacing.fragmentRows && ctx.fragmentHeight !== undefined
-      && (used > ctx.fragmentHeight + LAYOUT_EPSILON || band.tracks.length > 0)
+      && (used > ctx.fragmentHeight + LAYOUT_EPSILON || hasTracks || overflowingBlock)
+      && (hasTracks || used > ctx.availHeight + LAYOUT_EPSILON)
       && needed > ctx.availHeight + LAYOUT_EPSILON;
     const fragment = () => new FragmentedRow(items.map(({ box }) => ({
       ...firstItemFragment(box, box.y - band.top, spacing.fragmentRows === 'positioned'),
-      visibleOverflow: grid && overflowsGridItem(box),
+      visibleOverflow: separatesOverflow && boxContentExtent(box) > box.height + LAYOUT_EPSILON,
       rowOffset: grid && box.row !== undefined ? box.row.top - band.top : undefined,
     })), width, used, grid
       ? band.tracks.map(({ top, bottom }) => ({ top: top - band.top, bottom: bottom - band.top }))

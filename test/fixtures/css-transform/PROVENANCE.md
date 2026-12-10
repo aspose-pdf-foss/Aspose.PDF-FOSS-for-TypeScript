@@ -23,6 +23,15 @@ page one. The cases record the page-two link, a scaled fragment's origin,
 padding and borders, and an absolute descendant whose source position is
 established by continued text.
 
+Chrome 158.0.8127.108 also printed variants with the border box itself
+crossing a page cut. Nine 20 px lead paragraphs left 20 px for the first
+line of the 40 px box. The next paragraph began after the remaining 20 px
+of box geometry on page two. With a 240 px box and no lead paragraphs, the
+next paragraph began 40 px down page two even when the box's text continued
+onto page three. The tests derive these variants from the short overflow
+fixtures and check the page-local text, link, and box geometry. A separate
+percentage translation verifies the height used for each fragment.
+
 The stacking test records the fill order from Chrome 152 printed pages with
 200 × 120 CSS-pixel paper, backgrounds enabled, and zero margins.
 `detached-goldens.json` uses the same page settings and records both the

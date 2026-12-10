@@ -1093,6 +1093,12 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ### Fixed
 
+- **Overflowing transformed blocks that cross a page break.** Their borders
+  and backgrounds retain the declared height, while text and links can
+  continue after the border box ends. Following content starts at the box
+  edge, and each transformed fragment uses its own border-box height.
+  (f2jz.20)
+
 - **Visible overflow in printed grid rows.** Fixed-size rows retain their
   border-box height across pages while their text can continue past the row.
   Following content starts at the row's ending edge, including when a 5 px
