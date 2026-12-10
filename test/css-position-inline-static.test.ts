@@ -65,6 +65,35 @@ it.each(Object.entries(staticOracle.cases))('matches Chrome print static geometr
   }
 });
 
+const gridInsetOrigin = JSON.parse(readFileSync(new URL('./fixtures/css-transform/grid-inset-origin-goldens.json', import.meta.url), 'utf8')) as {
+  paperPx: [number, number];
+  baseCase: string;
+  leadHtml: string;
+  cases: Record<string, {
+    lead?: boolean; margin?: string; placement?: string; insets?: string; pageMargins?: Rect; dom: Rect;
+  }>;
+};
+
+it.each(Object.entries(gridInsetOrigin.cases))('resolves grid-area insets in the containing block with %s', (_id, fixture) => {
+  const { html } = staticOracle.cases[gridInsetOrigin.baseCase];
+  const body = (fixture.lead ? gridInsetOrigin.leadHtml : '') + html
+    .replace(';position:relative;margin:0', `;position:relative;margin:${fixture.margin ?? '0'}`)
+    .replace('grid-area:slot;left:50%;top:50%;', (fixture.placement ?? 'grid-area:slot;') + (fixture.insets ?? 'left:50%;top:50%;'));
+  const pt = (px: number) => 0.75 * px;
+  const [width, height] = gridInsetOrigin.paperPx;
+  const [top, right, bottom, left] = fixture.pageMargins ?? [0, 0, 0, 0];
+  const doc = Document.New();
+  const report = doc.AddHtml('<!doctype html><style>html,body{margin:0}body{font:12px/20px Arial}</style>' + body, {
+    format: PageFormat.custom(pt(width), pt(height)),
+    marginTop: pt(top), marginRight: pt(right), marginBottom: pt(bottom), marginLeft: pt(left),
+  });
+  expect(report.skipped).toEqual([]);
+  expect(report.unsupported).toEqual([]);
+  // The DOM measures from the content origin, so the PDF also adds the paper margins.
+  const [x, y, boxWidth, boxHeight] = fixture.dom;
+  expect(positionedFills(doc, '1,0,0')).toEqual([[[x + left, y + top, boxWidth, boxHeight].map(pt)]]);
+});
+
 it.each([false, true])('resolves an inline containing block into an earlier caller-owned rect with same page = %s', samePage => {
   const { html, paper, pages, color } = staticOracle.cases['inline-static-px'];
   const [width, height] = paper!;

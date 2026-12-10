@@ -1,0 +1,66 @@
+{
+  "chrome": "Chrome/158.0.8127.108",
+  "paperPx": [320, 260],
+  "baseCase": "grid-own-origin-fully-inset",
+  "leadHtml": "<div style=\"height:31px;background:blue\"></div>",
+  "cases": {
+    "page origin": { "dom": [99, 77, 20, 10], "print": [99, 77, 20, 10] },
+    "horizontal margin": { "margin": "0 0 0 19px", "dom": [118, 77, 20, 10], "print": [99, 77, 20, 10] },
+    "preceding flow": { "lead": true, "dom": [99, 108, 20, 10], "print": [99, 77, 20, 10] },
+    "preceding flow and margins": {
+      "lead": true, "margin": "23px 0 0 19px", "dom": [118, 131, 20, 10], "print": [99, 77, 20, 10]
+    },
+    "explicit left and automatic block insets": {
+      "lead": true, "margin": "23px 0 0 19px", "insets": "left:50%;align-self:end",
+      "dom": [118, 138, 20, 10], "print": [99, 138, 20, 10]
+    },
+    "explicit top and automatic inline insets": {
+      "lead": true, "margin": "23px 0 0 19px", "insets": "top:50%;justify-self:center",
+      "dom": [108, 131, 20, 10], "print": [108, 77, 20, 10]
+    },
+    "automatic insets": {
+      "lead": true, "margin": "23px 0 0 19px", "insets": "justify-self:center;align-self:end",
+      "dom": [108, 138, 20, 10], "print": [108, 138, 20, 10]
+    },
+    "explicit right and bottom": {
+      "lead": true, "margin": "23px 0 0 19px", "insets": "right:25%;bottom:25%",
+      "dom": [112.5, 129.5, 20, 10], "print": [94, 76, 20, 10]
+    },
+    "automatic grid lines": {
+      "lead": true, "margin": "23px 0 0 19px", "placement": "",
+      "dom": [115, 136, 20, 10], "print": [115, 136, 20, 10]
+    },
+    "definite column only": {
+      "lead": true, "margin": "23px 0 0 19px", "placement": "grid-column:2/3;",
+      "dom": [118, 136, 20, 10], "print": [99, 136, 20, 10]
+    },
+    "definite row only": {
+      "lead": true, "margin": "23px 0 0 19px", "placement": "grid-row:2/3;",
+      "dom": [115, 131, 20, 10], "print": [115, 77, 20, 10]
+    },
+    "relative grid displacement": {
+      "lead": true, "margin": "23px 0 0 19px;left:8px;top:11px",
+      "dom": [126, 142, 20, 10], "print": [107, 88, 20, 10]
+    },
+    "definite start lines and automatic end lines": {
+      "lead": true, "margin": "23px 0 0 19px", "placement": "grid-column:2/auto;grid-row:2/auto;",
+      "dom": [148, 162, 20, 10], "print": [139, 135, 20, 10]
+    },
+    "automatic start lines and definite end lines": {
+      "lead": true, "margin": "23px 0 0 19px", "placement": "grid-column:auto/3;grid-row:auto/3;",
+      "dom": [85, 105, 20, 10], "print": [76, 78, 20, 10]
+    },
+    "out-of-range grid lines": {
+      "lead": true, "margin": "23px 0 0 19px", "placement": "grid-column:99/100;grid-row:99/100;",
+      "dom": [115, 136, 20, 10], "print": [115, 136, 20, 10]
+    },
+    "explicit zero insets": {
+      "lead": true, "margin": "23px 0 0 19px", "insets": "left:0;top:0;",
+      "dom": [89, 114, 20, 10], "print": [70, 60, 20, 10]
+    },
+    "print-area margins": {
+      "lead": true, "margin": "23px 0 0 19px", "pageMargins": [7, 0, 0, 9],
+      "dom": [118, 131, 20, 10], "print": [108, 84, 20, 10]
+    }
+  }
+}

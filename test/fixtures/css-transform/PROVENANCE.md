@@ -80,3 +80,31 @@ individual automatic lines. The inline cases use fixed-width spacers and
 short pages to isolate the first and last fragment edges. Their vertical
 tolerance accounts for the differing inline font metrics. The PDF tests
 also count link annotations on each page in the inline cases.
+
+`grid-inset-origin-goldens.json` extends `grid-own-origin-fully-inset` away
+from the page origin for `f2jz.24`. Chrome 158.0.8127.108 measured the red box
+with `getBoundingClientRect()` in print-emulated media and with
+`Page.printToPDF` on 320 × 260 CSS-pixel paper. Print settings used
+`preferCSSPageSize`, `printBackground`, and disabled headers and footers.
+Both rectangles use top-left coordinates in CSS pixels. The PDF measurements
+include the paper margins where specified.
+
+With a 19 px left margin, 23 px top margin and 31 px of preceding flow, the
+red box is at `(118, 131)` in DOM layout. Chrome PDF paints at
+`(99, 77)` when each axis has an explicit inset and two definite grid lines.
+In a mixed inset case, the automatic axis retains the grid's normal-flow position.
+With one definite grid line and one automatic line per axis, the 50% inset
+loses half the displacement, to the nearest printed pixel. Explicit zero
+insets show the same origin loss as nonzero insets. Two automatic grid lines
+use the padding edges, and their origin survives printing. The control with
+relative positioning keeps its `left` and `top` displacement, and the paper
+margin control adds its paper margins independently.
+
+The TypeScript tests use the print-media DOM rect plus the paper margins as
+the expected PDF rect. CSS Grid defines absolute offsets from the selected
+grid-area edges. [CSS Grid Level 1, §9.1](https://www.w3.org/TR/css-grid-1/#abspos-items)
+
+A padding-box control isolates the importer's own top-margin difference.
+With the same margins, no preceding block, and automatic grid lines, both
+Chrome modes place the box at `(115, 105)` while the importer places it at
+`(115, 82)`. Leading CSS margins are tracked in `f2jz.39`.
