@@ -39,6 +39,7 @@ import type { LineFontMetrics } from './linebox.js';
 import type { EmbeddedFont } from './embeddedfont.js';
 import type { SfntFont } from './sfnt.js';
 import type { SoftWrapPolicy } from './layout.js';
+import { cssLatinKerning } from './textshape.js';
 
 export type FamilyResolver = (families: string[]) => ResolvedFamily;
 export type StyleFontResolver = (style: ComputedStyle) => AuthoringFont | undefined;
@@ -207,7 +208,7 @@ function boundaryWrap(left: State, right: State): boolean {
 function keyOf(r: CssTextRun): string {
   return JSON.stringify([
     r.fontSize, r.color, r.underline, r.strikethrough,
-    r.background, r[inlineNormalLeading], r[runSoftWrap]?.within,
+    r.background, r[inlineNormalLeading], r[runSoftWrap]?.within, r.shape,
   ]);
 }
 
@@ -217,11 +218,13 @@ function runFor(
   resolveStyleFont?: StyleFontResolver,
 ): CssTextRun {
   const st = s.style;
+  const font = resolveCssFont(st, resolveFamily, resolveStyleFont);
   const run: CssTextRun = {
     text,
-    font: resolveCssFont(st, resolveFamily, resolveStyleFont),
+    font,
     fontSize: st.fontSize,
     color: rgbOf(st.color),
+    ...cssLatinKerning(font, text),
   };
   if (st.lineHeight === 'normal' && typeof run.font === 'object') run[inlineNormalLeading] = true;
   if (s.offsets !== undefined) run[inlineOffsets] = s.offsets;

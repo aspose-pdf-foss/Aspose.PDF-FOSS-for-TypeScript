@@ -1,3 +1,4 @@
+import { readFileSync } from 'node:fs';
 import { expect, it } from 'vitest';
 import { LinkAnnotation } from '../src/annotation.js';
 import { Document } from '../src/document.js';
@@ -47,6 +48,25 @@ it('keeps filing-style table widths, explicit pagination, and two-way navigation
   const top = target && 'view' in target && target.view?.type === 'XYZ' ? target.view.top : undefined;
   expect(top).toBeGreaterThanOrEqual(heading.quad[1]);
   expect(top).toBeLessThan(heading.quad[1] + 16);
+});
+
+it.each([
+  '<p>AV AV</p>',
+  '<table><tr><td>AV AV</td></tr></table>',
+])('uses embedded-font kerning when deciding whether %s fits on one line', content => {
+  const font = readFileSync(new URL('../fonts/LiberationSerif-Regular.ttf', import.meta.url));
+  const doc = Document.New();
+  // 28.5 pt fits only when the pair adjustments across the space are counted.
+  doc.AddHtml('<style>@font-face{font-family:Probe;src:url(probe.ttf)}'
+    + 'body,p,td{margin:0;padding:0;font:10pt/12pt Probe}table{width:38px;border-spacing:0}</style>'
+    + content + '<p>End</p>', {
+    format: PageFormat.custom(28.5, 24), marginLeft: 0, marginRight: 0, marginTop: 0, marginBottom: 0,
+    resolveFont: () => font,
+  });
+  const pages = Document.Open(doc.Save()).Pages;
+  expect(pages.map(page => page.GetText().trim())).toEqual(['AV AV\nEnd']);
+  const [line] = pages[0].GetTextFragments();
+  expect(line.quad[2] - line.quad[0]).toBeCloseTo(28.08, 1);
 });
 
 it('wraps at the existing hyphen in a partly filled line and preserves the page continuation', () => {

@@ -15,6 +15,8 @@ export interface FontDriver {
   /** Whole spans must be measured together (OpenType contextual substitution
    *  or positioning); word advances are not necessarily additive. */
   contextual?: boolean;
+  /** Independent adjustment in points when two drawn characters become adjacent. */
+  pairAdjustment?(left: string, right: string, fontSize: number): number;
   /** Whether a line may end at this UTF-16 offset in the original run. */
   canBreak?(offset: number): boolean;
   /** Width of `text` in points at `fontSize` (unencodable chars dropped). */
@@ -374,7 +376,9 @@ export function layoutRuns(
     const k = boxWidth / r.atomic.width;
     return { ...r, atomic: { ...r.atomic, width: boxWidth, height: r.atomic.height * k } };
   });
-  const contextual = scaled.some((r) => !isAtomicRun(r) && r.driver.contextual === true);
+  const contextual = scaled.some(r => !isAtomicRun(r) && (r.driver.contextual === true
+    || ((tabs !== undefined || hyphenation !== undefined) && r.driver.pairAdjustment !== undefined)));
+  const hasPairs = !contextual && scaled.some(r => !isAtomicRun(r) && r.driver.pairAdjustment !== undefined);
   const cssWrap = scaled.some(r => r.softWrap !== undefined);
   const hasNoWrap = cssWrap && scaled.some(r => r.softWrap?.within === false || r.softWrap?.before === false);
 
@@ -481,6 +485,19 @@ export function layoutRuns(
     if (k < 0) return 0;
     const r = scaled[k] as TextLayoutRun;
     return r.driver.measure(' ', r.fontSize);
+  };
+
+  /** Match the run boundaries and separator ownership of piecesOf. */
+  const joinAdjustment = (previous: number, next: number, space: boolean): number => {
+    const left = owner(previous), right = owner(next);
+    const adjust = (index: number, a: string, b: string): number => {
+      const run = scaled[index];
+      return isAtomicRun(run) ? 0 : run.driver.pairAdjustment?.(a, b, run.fontSize) ?? 0;
+    };
+    if (!space) return left === right ? adjust(left, text[previous], text[next]) : 0;
+    const ownerOfSpace = separatorRun(previous, next);
+    return (ownerOfSpace === left ? adjust(left, text[previous], ' ') : 0)
+      + (ownerOfSpace === right ? adjust(right, ' ', text[next]) : 0);
   };
 
   /** The run a hyphen after character `at - 1` is drawn in — that character's
@@ -782,8 +799,10 @@ export function layoutRuns(
         && packedWidth([...cur, { start: i, end: j, spaceBefore }]) <= limit();
       // HTML can use a break inside a token even when it fits an empty line.
       // A token that already fits here needs no Unicode analysis.
-      const softRoom = limit() - curWidth - (cssWrap && spaceBefore && cur.length > 0
-        ? spaceWidth(cur[cur.length - 1].end - 1, i) : 0);
+      const preceding = cur.length > 0 ? cur[cur.length - 1].end - 1 : undefined;
+      const softRoom = limit() - curWidth - (cssWrap && preceding !== undefined
+        ? (spaceBefore ? spaceWidth(preceding, i) : 0) + (hasPairs ? joinAdjustment(preceding, i, spaceBefore) : 0)
+        : 0);
       // LAZY, so that `break para` below stops the split where it stands
       // (`lqs1`): an over-wide word may be longer than the page, and the
       // remainder is re-flowed, so materializing every piece re-splits the
@@ -855,7 +874,8 @@ export function layoutRuns(
           const next = tabs !== undefined && cur.some((x) => x.tab)
             ? tabbedLine([...cur, u], wrapped.length).width
             : contextual ? packedWidth([...cur, u])
-            : curWidth + sep + unitWidth(u);
+            : curWidth + sep + unitWidth(u) + (hasPairs
+              ? joinAdjustment(cur[cur.length - 1].end - 1, u.start, u.spaceBefore) : 0);
           if (next <= limit()) { cur.push(u); curWidth = next; continue; }
           const pts = hy ? wordPoints(u) : undefined;
           const at = pts ? hyphenHead(u, contextual ? limit() : limit() - curWidth - sep, pts,

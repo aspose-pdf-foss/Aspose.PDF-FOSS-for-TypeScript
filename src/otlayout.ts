@@ -379,12 +379,18 @@ export function applyGsub(t: OtTable, buf: ShapedGlyph[], gdef: Gdef | undefined
   }
 }
 
-// Extension (GSUB 7 / GPOS 9) unwrap; replaced/extended in later tasks.
+const extensions = new WeakMap<Uint8Array, { type: number; sub: Uint8Array }>();
+
+// Reuse the underlying subtable view on each glyph and line measurement.
 function resolveExtension(type: number, sub: Uint8Array): { type: number; sub: Uint8Array } {
   if (type !== 7 && type !== 9) return { type, sub };
+  const cached = extensions.get(sub);
+  if (cached !== undefined) return cached;
   const r = new OtReader(sub);
   if (r.u16(0) !== 1) return { type, sub };
-  return { type: r.u16(2), sub: sub.subarray(r.u32(4)) };
+  const extension = { type: r.u16(2), sub: sub.subarray(r.u32(4)) };
+  extensions.set(sub, extension);
+  return extension;
 }
 
 // Reverse chaining single (type 8); implemented in Task 6.
@@ -650,11 +656,18 @@ function gposSingle(r: OtReader, sub: Uint8Array, buf: ShapedGlyph[], i: number)
   return false;
 }
 
+const pairCoverage = new WeakMap<Uint8Array, Coverage>();
+const pairClasses = new WeakMap<Uint8Array, [ClassDef, ClassDef]>();
+
 function gposPair(r: OtReader, sub: Uint8Array, buf: ShapedGlyph[], i: number, filter: GlyphFilter): boolean {
   const j = nextInput(buf, i + 1, filter);
   if (j >= buf.length) return false;
   const format = r.u16(0);
-  const cov = parseCoverage(sub, r.u16(2));
+  let cov = pairCoverage.get(sub);
+  if (cov === undefined) {
+    cov = parseCoverage(sub, r.u16(2));
+    pairCoverage.set(sub, cov);
+  }
   const ci = cov.index(buf[i].gid);
   if (ci < 0) return false;
   const vf1 = r.u16(4), vf2 = r.u16(6);
@@ -673,8 +686,12 @@ function gposPair(r: OtReader, sub: Uint8Array, buf: ShapedGlyph[], i: number, f
     return false;
   }
   if (format === 2) {
-    const cd1 = parseClassDef(sub, r.u16(8));
-    const cd2 = parseClassDef(sub, r.u16(10));
+    let classes = pairClasses.get(sub);
+    if (classes === undefined) {
+      classes = [parseClassDef(sub, r.u16(8)), parseClassDef(sub, r.u16(10))];
+      pairClasses.set(sub, classes);
+    }
+    const [cd1, cd2] = classes;
     const c1Count = r.u16(12), c2Count = r.u16(14);
     const c1 = cd1.classOf(buf[i].gid), c2 = cd2.classOf(buf[j].gid);
     if (c1 >= c1Count || c2 >= c2Count) return false;
@@ -903,6 +920,39 @@ function gposChain(r: OtReader, sub: Uint8Array, buf: ShapedGlyph[], i: number, 
 // ─── Top-level: parse a font's layout tables + shape a gid run ───
 
 export interface OtLayout { gsub?: OtTable; gpos?: OtTable; gdef?: Gdef; }
+
+/** Latin GPOS that can be measured by adding independent pair advances. */
+export function latinPairAdvance(font: SfntFont): ((left: number, right: number) => number) | undefined {
+  const layout = font.otLayout();
+  const gpos = layout?.gpos;
+  if (gpos === undefined) return undefined;
+  try {
+    const lookups = resolveLookups(gpos, 'latn', undefined, ['kern']).map(i => gpos.lookups[i]);
+    if (lookups.length === 0 || !lookups.every(lookup => lookup !== undefined
+      && (lookup.flag & ~IGNORE_MARKS) === 0 && lookup.subtables.every(raw => {
+        const { type, sub } = resolveExtension(lookup.type, raw);
+        const r = new OtReader(sub);
+        return type === 2 && (r.u16(0) === 1 || r.u16(0) === 2) && r.u16(4) === 4 && r.u16(6) === 0;
+      }))) return undefined;
+    const cache = new Map<number, number>();
+    return (left, right) => {
+      const key = left * 65536 + right;
+      const cached = cache.get(key);
+      if (cached !== undefined) return cached;
+      const first: ShapedGlyph = { gid: left, cluster: 0, xAdvance: 0, xOffset: 0, yOffset: 0 };
+      const second: ShapedGlyph = { gid: right, cluster: 1, xAdvance: 0, xOffset: 0, yOffset: 0 };
+      try {
+        for (const lookup of lookups) applyGposLookup(lookup, [first, second], layout?.gdef, gpos, false);
+      } catch (caught) { rethrowLimit(caught); first.xAdvance = 0; }
+      // The line breaker can stop scanning an overwide token once the
+      // prefix exceeds the available width. Ignore a pair that would make
+      // adding its second glyph shrink the prefix.
+      const advance = first.xAdvance >= -font.advanceWidth(right) ? first.xAdvance : 0;
+      if (cache.size < 4096) cache.set(key, advance);
+      return advance;
+    };
+  } catch (caught) { rethrowLimit(caught); return undefined; }
+}
 
 /** Parse GSUB/GPOS/GDEF from a font. `undefined` when none present. Each table
  *  degrades independently (a malformed one becomes `undefined`). */

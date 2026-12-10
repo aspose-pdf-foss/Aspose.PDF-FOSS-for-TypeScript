@@ -1093,6 +1093,11 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ### Fixed
 
+- **Kerning in HTML print layout.** Paragraphs and table cells use horizontal
+  OpenType pair adjustments from supported embedded Latin fonts when wrapping
+  and drawing text. A word that fits with kerning stays on the line, which can
+  keep following content on the same page. (f2jz.16)
+
 - **HTML soft wrapping within words.** Paragraphs and table cells can wrap
   at existing hyphens and other Unicode break opportunities when the whole
   word would overflow the space left on the line. The continuation preserves

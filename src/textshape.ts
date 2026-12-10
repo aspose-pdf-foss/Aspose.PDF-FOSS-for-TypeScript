@@ -4,9 +4,35 @@
 import { EmbeddedFont } from './embeddedfont.js';
 import { winAnsiDriver, type FontDriver } from './layout.js';
 import { measureShaped, validateFeatures, type ShapedRun, type ShapeOpts } from './shape.js';
+import { latinPairAdvance, type ShapedGlyph } from './otlayout.js';
 import type { AuthoringFont } from './stamp.js';
 
 export interface TextShapeOptions extends ShapeOpts { shape?: boolean }
+
+const LATIN_KERNING: ShapeOpts = {
+  script: 'latn', features: {
+    ccmp: false, liga: false, rlig: false, calt: false, mark: false, mkmk: false,
+  },
+};
+const pairAdvances = new WeakMap<EmbeddedFont, ReturnType<typeof latinPairAdvance>>();
+
+/** Use the incremental kerning driver only for fully covered Latin text and
+ *  a font whose kerning changes horizontal advances alone. */
+export function cssLatinKerning(font: AuthoringFont, text: string): TextShapeOptions | undefined {
+  if (!(font instanceof EmbeddedFont) || font.shape || font.shaper !== undefined
+    || /[^\n\x20-\x7e\u00a0-\u00ff\u2010-\u201f]/.test(text)) return undefined;
+  if (!pairAdvances.has(font)) pairAdvances.set(font, latinPairAdvance(font.sfnt));
+  if (pairAdvances.get(font) === undefined) return undefined;
+  const glyphClass = font.sfnt.otLayout()?.gdef?.glyphClass;
+  const space = font.sfnt.cmapLookup(32);
+  if (space === undefined || glyphClass?.classOf(space) === 3) return undefined;
+  for (const ch of text) {
+    if (ch === '\n') continue;
+    const gid = font.sfnt.cmapLookup(ch.charCodeAt(0));
+    if (gid === undefined || glyphClass?.classOf(gid) === 3) return undefined;
+  }
+  return { ...LATIN_KERNING, shape: true };
+}
 
 /** The callback owns the full logical interval between consecutive cluster
  *  starts. Any .notdef in a shared cluster disqualifies the whole interval. */
@@ -35,6 +61,21 @@ export function withoutSoftHyphens(text: string) {
 /** Shape one block segment, preserving its logical offsets across layout
  *  controls. Used for sizing and painting alike. */
 export function shapeBlockText(font: EmbeddedFont, text: string, so: ShapeOpts): ShapedRun[] {
+  const pair = so.features === LATIN_KERNING.features ? pairAdvances.get(font) : undefined;
+  if (pair !== undefined) {
+    const glyphs: ShapedGlyph[] = [];
+    let cluster = 0;
+    for (const ch of text) {
+      const gid = font.sfnt.cmapLookup(ch.codePointAt(0)!);
+      if (gid !== undefined) {
+        const previous = glyphs.at(-1);
+        if (previous !== undefined) previous.xAdvance += pair(previous.gid, gid);
+        glyphs.push({ gid, cluster, xAdvance: font.sfnt.advanceWidth(gid), xOffset: 0, yOffset: 0 });
+      }
+      cluster++;
+    }
+    return glyphs.length ? [{ glyphs, rtl: false }] : [];
+  }
   return font.shapeText(text, so, undefined, { blockLayout: true });
 }
 
@@ -74,7 +115,7 @@ export function shapeOptionsFor(
     dir: own.dir ?? block.dir,
     script: own.script ?? block.script,
     language: own.language ?? block.language,
-    features: own.features === undefined ? block.features
+    features: block.features === undefined ? own.features : own.features === undefined ? block.features
       : { ...block.features, ...own.features },
   };
 }
@@ -85,6 +126,26 @@ export function textDriver(
   font: AuthoringFont, so?: ShapeOpts, measureOnly = false, sourceText?: string, softHyphens = false,
 ): FontDriver {
   if (font instanceof EmbeddedFont && so !== undefined) {
+    const pair = so.features === LATIN_KERNING.features ? pairAdvances.get(font) : undefined;
+    if (pair !== undefined && !softHyphens) {
+      const { sfnt } = font;
+      const { probe } = font.driver();
+      const scale = 1 / (sfnt.unitsPerEm || 1000);
+      const kern = (a: string, b: string): number => {
+        const left = sfnt.cmapLookup(a.charCodeAt(0)), right = sfnt.cmapLookup(b.charCodeAt(0));
+        return left === undefined || right === undefined ? 0 : pair(left, right);
+      };
+      return {
+        pairAdjustment: (a, b, size) => kern(a, b) * scale * size,
+        measure: (text, size) => {
+          let widths = 0;
+          for (let i = 1; i < text.length; i++) widths += kern(text[i - 1], text[i]);
+          return font.measure(text, size) + widths * scale * size;
+        },
+        encode: () => new Uint8Array(0),
+        probe,
+      };
+    }
     const source = font.shaper && sourceText !== undefined ? layoutSource(font, sourceText, so, softHyphens) : undefined;
     return {
       contextual: true, canBreak: source?.canBreak,

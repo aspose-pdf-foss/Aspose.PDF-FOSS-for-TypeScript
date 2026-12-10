@@ -300,6 +300,46 @@ and locale. The importer continues to use the page size and margins requested
 by the caller. The measured half-point difference is specific to the inset
 Chrome flow box under these print settings. [CSS font matching](https://www.w3.org/TR/css-fonts-4/#font-matching-algorithm)
 
+## Embedded-font kerning
+
+In section 153, the same Times New Roman text measured 467.35 pt with nominal
+advances and 463.76 pt with OpenType kerning. Chrome printed it in a 463.50 pt
+link rectangle. HTML now includes supported Latin pair adjustments in
+intrinsic sizing, line fitting, and PDF placement. The regression uses the
+bundled Liberation Serif at 10 pt in a 28.5 pt column. Two `AV` groups fit only
+when the adjustments across their separating space are included. Both a
+paragraph and a table cell keep the following line on the same page.
+
+The pair path measures units and their boundaries incrementally. In a local
+6,000-word, six-page probe, it took 0.31 seconds with kerning and 0.22 seconds
+with the pair path bypassed. The earlier prototype, which reshaped each
+growing line prefix, took 2.66 seconds even with cached positioning tables.
+
+| TypeScript settings on the pinned filing | Pages | Equal spans | Longer spans | Shorter spans |
+| --- | ---: | ---: | ---: | ---: |
+| Original settings | 352 | 229 | 13 | 1 |
+| Bare `serif` resolved to Times New Roman | 344 | 237 | 5 | 1 |
+| Right margin adjusted to match Chrome's in-flow body width | 348 | 233 | 9 | 1 |
+| Both adjustments | 340 | 241 | 1 | 1 |
+
+Chrome 158 still prints 340 pages. The original settings now match sections
+137 and 153. The combined diagnostic now matches sections 153, 169, and 239.
+All TypeScript runs retain 242 breaks, 243 section starts, 356 clickable local
+jumps and the registration row on page 1. All four pass `qpdf --check`.
+
+With both adjustments, section 224 uses one TypeScript page and two Chrome
+pages. Chrome prints the `LOGO` fallback for an unresolved image in the
+address table. In a scratch Chrome print removing that one tag, the filing
+uses 339 pages and `C-1` moves back onto the section's first page. The table
+fallback is tracked in `f2jz.16.4`.
+
+Section 230 uses two TypeScript pages and one Chrome page. Its first-line
+indent leaves 405.855 pt. The full line measures 405.898 pt with TypeScript's
+kerned Times New Roman advances and 405.797 pt in the unfragmented Chrome DOM.
+That difference moves the last word onto another line in TypeScript. In the
+reduced paragraph, widening the box from 466.50 to 466.55 pt keeps the word on
+the first line. The fractional advance comparison is tracked in `f2jz.16.5`.
+
 ## Reproduce
 
 Save the original HTML from the SEC or its mirror, then run the following in
