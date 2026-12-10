@@ -1093,6 +1093,11 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ### Fixed
 
+- **HTML normal line spacing uses embedded font metrics.** Paragraphs and
+  table cells use their resolved font and size when the font supplies usable
+  metrics. Table cells also honor their own computed `line-height`. The R.R.
+  Donnelley filing's registration row now prints on page 1. (f2jz.16.1)
+
 - **HTML print pagination for small text and legacy spacers.** Small paragraphs
   use their computed font size for normal line spacing. Nonbreaking spaces and block
   content inside `<center>` retain their height. A forced page break preserves

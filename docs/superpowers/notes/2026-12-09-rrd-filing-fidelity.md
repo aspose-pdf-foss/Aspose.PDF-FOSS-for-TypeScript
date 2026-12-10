@@ -153,6 +153,37 @@ measured 11 px line height and moved the registration row to page 1 at
 spacing is tracked in `f2jz.16.1`. The comparison script records section spans
 in source order for further diagnosis.
 
+## Font-derived normal line spacing
+
+The `f2jz.16.1` probe loaded the repository's Liberation Serif and Liberation
+Sans Regular files as data-URL `@font-face` rules in Chrome 158 on Windows.
+It measured the vertical distance between identical spans on either side of
+a `<br>`, in a paragraph and in a zero-padding table cell.
+
+| Font | 8 pt | 10 pt | 12 pt |
+| --- | ---: | ---: | ---: |
+| Liberation Serif | 8.25 pt | 12 pt | 13.5 pt |
+| Liberation Sans | 9 pt | 11.25 pt | 13.5 pt |
+
+`test/html-line-height.test.ts` checks those same advances in both HTML paths.
+It also checks an authored cell line height, mixed inline fonts, and placement
+at the top and foot of a page. The importer quantizes CSS font size to a 1/64 px grid
+and rounds ascent, descent and gap individually. It uses horizontal font
+metrics or the explicitly selected OpenType typographic metrics. The line band
+includes the block and inline extents. The glyph bounds of each packed line
+keep ink inside the available page space while preserving the measured line
+advances. Browser platforms can expose different metrics.
+
+The full filing now prints 339 TypeScript pages against Chrome's 340.
+TypeScript matches 220 of 243 section spans, uses one page more in 11 spans,
+and one page fewer in 12. Section 224 is the only span whose page count
+changed from the preceding TypeScript measurement. All 242 explicit page
+breaks, 243 section-start backlinks, and 112 distinct fragment targets remain.
+TypeScript emits 356 clickable local link annotations and reports no missing
+fragment targets. The registration row now prints on page 1 at 724.75 pt from
+the top, compared with Chrome's page 1 at 734.25 pt. `qpdf --check` passed on the
+TypeScript PDF.
+
 ## Reproduce
 
 Save the original HTML from the SEC or its mirror, then run the following in

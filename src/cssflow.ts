@@ -61,10 +61,12 @@ import {
   type GridContribution, type GridInheritedAxis as InheritedPlacementAxis,
 } from './cssgrid.js';
 import {
-  inlineOffsets, type AtomicInline, type CssFragmentLinks, type CssTextRun, type FamilyResolver, type StyleFontResolver,
+  cssGlyphInkBounds, cssLineHeight, cssNormalLineMetrics, inlineNormalLeading, inlineOffsets,
+  type AtomicInline, type CssFragmentLinks, type CssTextRun, type FamilyResolver, type StyleFontResolver,
 } from './cssinline.js';
 import type { CssFontFace } from './cssfontface.js';
-import { runOffsetX, type OffsetTextRun, type TextRun } from './textdecor.js';
+import { runLineMetrics, runOffsetX, type MeasuredTextRun, type OffsetTextRun, type TextRun } from './textdecor.js';
+import type { LineFontMetrics } from './linebox.js';
 import type { BlockAtomic } from './stamp.js';
 import { decodeDataUri } from './datauri.js';
 import { fixedPx, resolveLengthPct, type LengthPct } from './cssvalue.js';
@@ -283,6 +285,7 @@ function decodeFragment(fragment: string): string {
 
 interface Ctx {
   ignorePageBreaks?: boolean;
+  resolveStyleFont: StyleFontResolver;
   skipped: NotRendered[];
   unsupported: UnsupportedDeclaration[];
   stackingOrder?: ReadonlyMap<HtmlElement, number>;
@@ -649,15 +652,6 @@ function alignOf(a: ComputedStyle['textAlign']): FlowParagraphOptions['align'] {
   return a;
 }
 
-/** Baseline-to-baseline distance in POINTS, or undefined for the builder's
- *  own 1.2x default. A NUMBER line-height multiplies the element's own font
- *  size; a px one is already absolute. */
-function leadingOf(s: ComputedStyle): number | undefined {
-  if (s.lineHeight === 'normal') return undefined;
-  if ('number' in s.lineHeight) return pt(s.lineHeight.number * s.fontSize);
-  return pt(s.lineHeight.px);
-}
-
 /** Every run's fontSize crosses the px -> pt boundary here. cssinline.ts
  *  emits px because it reads ComputedStyle.fontSize directly. */
 function scaleRuns(runs: TextRun[], width?: number, height?: number): TextRun[] {
@@ -668,6 +662,43 @@ function scaleRuns(runs: TextRun[], width?: number, height?: number): TextRun[] 
     if (offsets === undefined || width === undefined) return scaled;
     const [dx, dy] = inlineTranslation(offsets, width, height);
     return { ...scaled, [runOffsetX]: pt(dx), rise: (scaled.rise ?? 0) - pt(dy) };
+  });
+}
+
+function lineMetricsInPoints(metrics: LineFontMetrics): LineFontMetrics {
+  return {
+    ascent: pt(metrics.ascent),
+    descent: pt(metrics.descent),
+    inkDescent: metrics.inkDescent === undefined ? undefined : pt(metrics.inkDescent),
+  };
+}
+
+function defaultLineMetrics(size: number): LineFontMetrics {
+  return { ascent: size, descent: 0.2 * size };
+}
+
+/** Lower normal line extents together with the text runs so a continuation
+ *  and a table's height calculation retain the same paragraph or cell strut. */
+function scaleTextRuns(runs: TextRun[], style: ComputedStyle, c: Ctx, width?: number, height?: number): TextRun[] {
+  const scaled = scaleRuns(runs, width, height);
+  if (style.lineHeight !== 'normal' || runs.length === 0) return scaled;
+  const blockSize = style.fontSize > 0 ? style.fontSize : 16;
+  const strut = cssNormalLineMetrics(c.resolveStyleFont(style), style.fontSize);
+  const spans = runs.map((run: CssTextRun) => run[inlineNormalLeading]
+    ? cssNormalLineMetrics(run.font, run.fontSize ?? blockSize) : undefined);
+  if (strut === undefined && spans.every(span => span === undefined)) return scaled;
+  const base = lineMetricsInPoints(strut ?? defaultLineMetrics(blockSize));
+  return scaled.map((run, i): MeasuredTextRun => {
+    const { font } = run;
+    return {
+      ...run,
+      [runLineMetrics]: {
+        strut: base,
+        span: lineMetricsInPoints(spans[i] ?? defaultLineMetrics(runs[i].fontSize ?? blockSize)),
+        inkBounds: spans[i] !== undefined && typeof font === 'object'
+          ? (text, size) => cssGlyphInkBounds(font, text, size) : undefined,
+      },
+    };
   });
 }
 
@@ -713,19 +744,20 @@ function textElement(
       el, kind: u.all ? 'dropped' : 'degraded', construct: 'text', detail: u.lost,
     });
   };
+  const leading = cssLineHeight(style);
   const opts: FlowParagraphOptions = {
     align: alignOf(style.textAlign),
     // Normal leading uses the block's size even when the runs carry their own.
     // Explicit leading keeps the shared builder's existing run scaling.
     fontSize: style.lineHeight === 'normal' && style.fontSize > 0 ? pt(style.fontSize) : undefined,
-    leading: leadingOf(style),
+    leading: leading === undefined ? undefined : pt(leading),
     onUndrawable,
   };
   const level = headingLevel(el);
   return htmlText(level, runs, level === 0 ? opts : {
     ...opts,
     font: runs[0]?.font,
-    fontSize: runs[0]?.fontSize,
+    fontSize: opts.fontSize ?? runs[0]?.fontSize,
   }, atomics?.length ? atomics : undefined);
 }
 
@@ -1002,7 +1034,7 @@ function mapBoxInner(
     }
     const spacing = box.style.borderCollapse === 'collapse' ? 0 : Math.max(0, box.style.borderSpacing);
     const built = buildTable(box, {
-      toPt: pt, scaleRuns, skipped: c.skipped,
+      toPt: pt, scaleRuns: (runs, style) => scaleTextRuns(runs, style, c), skipped: c.skipped,
       fragmentMark: (el, beforeRun) => el !== null && c.fragments.target(el)
         ? fragmentMark(el, beforeRun, undefined, r.contentWidth, c) : undefined,
       inlineBox: {
@@ -1078,7 +1110,7 @@ function mapBoxInner(
         el: lone.el, kind: 'dropped', construct: 'image',
         detail: lone.el.attrs.get('src') ?? '',
       });
-      const loneRuns = scaleRuns(box.content.runs, r.contentWidth, allocatedHeight ?? layoutLength(style.height));
+      const loneRuns = scaleTextRuns(box.content.runs, style, c, r.contentWidth, allocatedHeight ?? layoutLength(style.height));
       if (loneRuns.length === 0) return [];
       return wrap(textElement(loneRuns, box.el, style, undefined, c));
     }
@@ -1086,7 +1118,7 @@ function mapBoxInner(
     // inline box (zch2.11), and only the ones we cannot resolve are reported.
     const height = allocatedHeight ?? layoutLength(style.height);
     const atomics = atomicsOf(box.content, r.contentWidth, c, height);
-    const runs = scaleRuns(box.content.runs, r.contentWidth, height);
+    const runs = scaleTextRuns(box.content.runs, style, c, r.contentWidth, height);
     // (v9j3.4) Through frameBoxes, which keeps an empty box that still paints.
     if (runs.length === 0 && atomics.length === 0) return wrap([]);
     return wrap(textElement(runs, box.el, style, atomics, c));
@@ -2252,7 +2284,7 @@ export function* lowerHtmlSteps(root: HtmlDocument, options: CssFlowOptions, con
   const limits = options.limits ?? LoadLimits.defaults;
   limits.enforce('maxNestingDepth', elementDepth(root), 'HTML element');
   let fragments!: FragmentLinks;
-  const { boxes, fixed, inlinePositioned, unsupported, report, stackingOrder, stackingContexts } = buildBoxes(root, options.resolveFamily, limits,
+  const { boxes, fixed, inlinePositioned, unsupported, report, resolveStyleFont, stackingOrder, stackingContexts } = buildBoxes(root, options.resolveFamily, limits,
     options.stylesheetFonts, options.interactiveForms, styles => fragments = new FragmentLinks(styles));
   // The SAME array, so the flow phase appends to what the box phase produced
   // — one list rather than a merge step that could reorder or lose a record.
@@ -2261,7 +2293,7 @@ export function* lowerHtmlSteps(root: HtmlDocument, options: CssFlowOptions, con
   const containingWidthPx = options.width / PT_PER_PX;
   const stacking = stackingOrder === undefined ? undefined : new CssPaintOrder();
   const c: Ctx = {
-    skipped: report, unsupported, stackingOrder, stackingContexts, stacking, resolveImage: options.resolveImage,
+    resolveStyleFont, skipped: report, unsupported, stackingOrder, stackingContexts, stacking, resolveImage: options.resolveImage,
     imageData: new WeakMap(),
     backgroundImages: new WeakMap(),
     staticPositions: new WeakMap(),

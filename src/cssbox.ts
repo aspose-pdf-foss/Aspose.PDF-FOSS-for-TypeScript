@@ -38,7 +38,7 @@ import type { HtmlDocument, HtmlElement, HtmlNode } from './htmldom.js';
 import { INITIAL_STYLE, type ComputedStyle, type UnsupportedDeclaration } from './cssprop.js';
 import type { TextRun } from './textdecor.js';
 import { computeStyles } from './csscompute.js';
-import { inlineContentOf } from './cssinline.js';
+import { inlineContentOf, resolveCssFont } from './cssinline.js';
 import type { AtomicInline, CssFragmentLinks, FamilyResolver, StyleFontResolver } from './cssinline.js';
 import type { CssFontFace } from './cssfontface.js';
 import type { NotRendered } from './htmlreport.js';
@@ -239,11 +239,21 @@ export function buildBoxes(
   interactiveForms = false,
   fragmentLinks?: (styles: ReadonlyMap<HtmlElement, ComputedStyle>) => CssFragmentLinks,
 ): { boxes: BoxNode[]; fixed: BoxNode[]; inlinePositioned: BoxNode[]; unsupported: UnsupportedDeclaration[]; report: NotRendered[];
+  resolveStyleFont: StyleFontResolver;
   stackingOrder?: ReadonlyMap<HtmlElement, number>; stackingContexts: ReadonlyMap<HtmlElement, CssStackingContext> } {
   const { styles, unsupported, fontFaces } = computeStyles(root, limits);
   const fragments = fragmentLinks?.(styles);
   const report: NotRendered[] = [];
-  const resolveStyleFont = fontFaces.length ? stylesheetFonts?.(fontFaces) : undefined;
+  const resolveStylesheetFont = fontFaces.length ? stylesheetFonts?.(fontFaces) : undefined;
+  const resolvedFonts = new WeakMap<ComputedStyle, ReturnType<typeof resolveCssFont>>();
+  const resolveStyleFont = (style: ComputedStyle) => {
+    let font = resolvedFonts.get(style);
+    if (font === undefined) {
+      font = resolveCssFont(style, resolveFamily, resolveStylesheetFont);
+      resolvedFonts.set(style, font);
+    }
+    return font;
+  };
   const controls = new Map<HtmlElement, HtmlControl>();
   const controlBlocks = new Set<HtmlElement>();
   if (interactiveForms) {
@@ -293,7 +303,8 @@ export function buildBoxes(
         children.push({
           kind: 'anonymous', el: null, float: 'none', clear: 'none',
           style: {
-            ...INITIAL_STYLE, fontSize: style.fontSize, textAlign: style.textAlign,
+            ...INITIAL_STYLE, fontFamily: style.fontFamily, fontStyle: style.fontStyle, fontWeight: style.fontWeight,
+            fontSize: style.fontSize, textAlign: style.textAlign,
             lineHeight: style.lineHeight, whiteSpace: style.whiteSpace,
           },
           content: { kind: 'inline', ...inline(text, { ...style, backgroundColor: INITIAL_STYLE.backgroundColor }, el) },
@@ -607,5 +618,5 @@ export function buildBoxes(
     const box = fixed.get(el);
     if (box !== undefined) fixedBoxes.push(box);
   }
-  return { boxes, fixed: fixedBoxes, inlinePositioned, unsupported, report, stackingOrder, stackingContexts };
+  return { boxes, fixed: fixedBoxes, inlinePositioned, unsupported, report, resolveStyleFont, stackingOrder, stackingContexts };
 }

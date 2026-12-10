@@ -3,6 +3,7 @@ import { measure, StdFont } from './metrics.js';
 import { lineBreakPrefix, LBRK } from './linebreak.js';
 import type { Hyphenator } from './hyphenate.js';
 import { lineBox, type LineItem } from './linebox.js';
+import type { RunLineMetrics } from './textdecor.js';
 import { nextStop, type TabLayout, type TabLeader, type ResolvedTabStop } from './tabstops.js';
 
 /** A font abstraction the layout/stamping engine measures and encodes through,
@@ -68,6 +69,7 @@ export interface TextLayoutRun {
   text: string;
   driver: FontDriver;
   fontSize: number;
+  lineMetrics?: RunLineMetrics;
 }
 
 /** One atomic run — a box among the text. @internal */
@@ -150,18 +152,16 @@ export interface LaidLine {
   hardBreak: boolean;
   /** The line split at run boundaries, in order. Never empty for a non-empty line. */
   segments: LaidSegment[];
-  /** The line's ASCENT: how far below the band top its baseline sits, which is
-   *  what keeps an oversized run inside the box. The largest font size among
-   *  the runs with text, or a baseline-aligned atomic's height when that is
-   *  larger; the block's own size for a line with neither.
+  /** The line's ascent, measured from the band top to the baseline. For
+   *  ordinary Flow text this is the largest font size or atomic ascent,
+   *  with the block font size as the fallback. CSS can supply font extents.
    *
    *  Named `maxFontSize` from before zch2.11 gave it the second meaning. The
    *  name is KEPT because four modules read it and a rename is churn with no
    *  test behind it. */
   maxFontSize: number;
-  /** This line's band height, from linebox.ts. Collapses to
-   *  `max(leading, maxFontSize * leading / fontSize)` for every line with no
-   *  atomic, which is what makes every existing caller byte-identical. */
+  /** This line's band height, from linebox.ts. Ordinary Flow text without
+   *  atomics uses `max(leading, maxFontSize * leading / fontSize)`. */
   height: number;
   /** Points this line starts right of the box's left edge — set on line 0
    *  alone, by a first-line or (negative) hanging indent (`m2fp.5`), and ABSENT
@@ -529,6 +529,14 @@ export function layoutRuns(
             align: a.align,
             ...(a.baseline === undefined ? {} : { cssBox: true }),
           });
+        } else if (run.lineMetrics !== undefined) {
+          const { span, inkBounds } = run.lineMetrics;
+          const { ascent, descent, inkDescent } = span;
+          const ink = inkBounds?.(visible(text.slice(i, j)), run.fontSize);
+          items.push({
+            ascent, height: ascent + descent, align: 'baseline',
+            inkAscent: ink?.inkAscent, inkDescent: Math.max(inkDescent ?? descent, ink?.inkDescent ?? 0),
+          });
         } else {
           items.push({ ascent: run.fontSize, height: run.fontSize, align: 'baseline' });
         }
@@ -630,15 +638,22 @@ export function layoutRuns(
     return { width: pen, adv, stops };
   };
 
+  const strut = scaled.find((run): run is TextLayoutRun => !isAtomicRun(run) && run.lineMetrics !== undefined)
+    ?.lineMetrics?.strut;
   /** Take one packed line, or report that the budget is spent — in which case
    *  `restAt` names where that line, and so the remainder, begins. */
   const keep = (units: Unit[], endsParagraph: boolean, startChar: number): boolean => {
-    const b = lineBox(itemsOf(units), leading, blockFontSize);
-    if (used + b.height > boxHeight + EPS) { restAt = startChar; return false; }
-    used += b.height;
+    const b = lineBox(itemsOf(units), leading, blockFontSize, strut);
+    // Allow normal line ink to extend into an earlier band, but keep it
+    // below the top of the fragment. Extra room shifts the baseline and
+    // following lines together, leaving their usual advances intact.
+    const inset = b.inkAscent === undefined ? 0 : Math.max(0, b.inkAscent - used - b.ascent);
+    const height = inset === 0 ? b.height : b.height + inset;
+    if (used + height > boxHeight + EPS) { restAt = startChar; return false; }
+    used += height;
     wrapped.push({ units, endsParagraph });
-    heights.push(b.height);
-    ascents.push(b.ascent);
+    heights.push(height);
+    ascents.push(inset === 0 ? b.ascent : b.ascent + inset);
     return true;
   };
 

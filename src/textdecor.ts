@@ -2,6 +2,7 @@ import { EmbeddedFont } from './embeddedfont.js';
 import { num } from './pagecontent.js';
 import type { AuthoringFont } from './stamp.js';
 import type { SfntFont } from './sfnt.js';
+import type { LineFontMetrics } from './linebox.js';
 
 /** A font's vertical metrics as em fractions: baseline = 0, positive up.
  *  `descent` is negative. Scale by fontSize for points. */
@@ -164,6 +165,15 @@ export interface TextRun extends DecorationOptions {
 /** CSS relative placement translates the run's paint without changing its advance. @internal */
 export const runOffsetX = Symbol('runOffsetX');
 export type OffsetTextRun = TextRun & { [runOffsetX]?: number };
+
+/** CSS line extents in PDF points, shared by measurement and painting. @internal */
+export interface RunLineMetrics {
+  strut: LineFontMetrics;
+  span: LineFontMetrics;
+  inkBounds?: (text: string, fontSize: number) => { inkAscent: number; inkDescent: number };
+}
+export const runLineMetrics = Symbol('runLineMetrics');
+export type MeasuredTextRun = TextRun & { [runLineMetrics]?: RunLineMetrics };
 
 /** Whether a `string | TextRun[]` argument is the run form. */
 export function isTextRunList(v: string | TextRun[]): v is TextRun[] {

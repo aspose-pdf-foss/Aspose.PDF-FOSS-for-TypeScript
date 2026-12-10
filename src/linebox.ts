@@ -7,11 +7,10 @@
  *
  *  Invariant: it never throws.
  *
- *  Invariant, and it is zch2.11's acceptance criterion: with no atomic items
- *  this COLLAPSES to the arithmetic layout.ts had before — ascent is the
- *  largest font size and height is `max(leading, ascent * leading /
- *  blockFontSize)`. test/rich-runs-identity.test.ts's four hashes depend on
- *  that being a collapse rather than a tolerance. */
+ *  Invariant: callers without CSS font extents retain the original arithmetic.
+ *  With no atomics, ascent is the largest font size and height is
+ *  `max(leading, ascent * leading / blockFontSize)`. The byte-identity tests
+ *  depend on this remaining exact. */
 
 /** One thing occupying a line: a text piece, or a box.
  *
@@ -25,11 +24,44 @@ export interface LineItem {
   height: number;
   align: 'baseline' | 'top' | 'bottom';
   cssBox?: boolean;
+  inkAscent?: number;
+  inkDescent?: number;
+}
+
+/** A CSS font's normal line extents and its unrounded descent. */
+export interface LineFontMetrics {
+  ascent: number;
+  descent: number;
+  inkDescent?: number;
+}
+
+interface LineGeometry { ascent: number; height: number; inkAscent?: number }
+
+function fontLineBox(items: LineItem[], strut: LineFontMetrics): LineGeometry {
+  let ascent = strut.ascent;
+  let descent = strut.descent;
+  let inkAscent = 0;
+  let inkDescent = strut.inkDescent ?? descent;
+  let banded = 0;
+  for (const item of items) {
+    if (item.align === 'baseline') {
+      const depth = item.height - item.ascent;
+      ascent = Math.max(ascent, item.ascent);
+      descent = Math.max(descent, depth);
+      inkAscent = Math.max(inkAscent, item.inkAscent ?? item.ascent);
+      inkDescent = Math.max(inkDescent, item.inkDescent ?? depth);
+    } else {
+      banded = Math.max(banded, item.height);
+    }
+  }
+  const height = Math.max(ascent + descent, banded, inkDescent);
+  return { ascent: Math.min(ascent, height - inkDescent), height, inkAscent };
 }
 
 export function lineBox(
-  items: LineItem[], leading: number, blockFontSize: number,
-): { ascent: number; height: number } {
+  items: LineItem[], leading: number, blockFontSize: number, strut?: LineFontMetrics,
+): LineGeometry {
+  if (strut !== undefined) return fontLineBox(items, strut);
   let ascent = 0;
   let boxAscent = 0;
   let boxDescent = 0;

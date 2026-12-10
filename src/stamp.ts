@@ -25,8 +25,8 @@ import {
   prependContent, wrapMarkedContent, wrapArtifact,
 } from './pagecontent.js';
 import {
-  resolveDecor, decorRects, vmetricsFor, isTextRunList, runOffsetX,
-  type DecorationOptions, type ResolvedDecor, type LineBox, type TextRun, type OffsetTextRun,
+  resolveDecor, decorRects, vmetricsFor, isTextRunList, runLineMetrics, runOffsetX,
+  type DecorationOptions, type MeasuredTextRun, type ResolvedDecor, type LineBox, type TextRun, type OffsetTextRun,
 } from './textdecor.js';
 import { placeRunLinks, hasRunLinkArea, isDeferredLink, type RunLinkBox, type RunLink, type LinkedRun } from './runlink.js';
 import { coverageOf, drawsNothing, type Undrawable } from './textcoverage.js';
@@ -707,7 +707,7 @@ function resolveRuns(
       || r.background !== undefined;
     const decor = own ? resolveDecor(r, color, fontSize, vmetricsFor(font)) : o.decor;
     out.push({
-      layout: { text: r.text, driver, fontSize },
+      layout: { text: r.text, driver, fontSize, lineMetrics: (r as MeasuredTextRun)[runLineMetrics] },
       font, color, decor, link: r.link, rise, ownDecor: own, shaping,
       offsetX: (r as OffsetTextRun)[runOffsetX],
     });

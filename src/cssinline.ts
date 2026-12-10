@@ -35,12 +35,19 @@ import type { NotRendered } from './htmlreport.js';
 import { elementPolicy, selectedOptionText } from './htmlreport.js';
 import type { BlockBox, BoxNode } from './cssbox.js';
 import type { LinkedRun, RunLink } from './runlink.js';
+import type { LineFontMetrics } from './linebox.js';
+import type { EmbeddedFont } from './embeddedfont.js';
+import type { SfntFont } from './sfnt.js';
 
 export type FamilyResolver = (families: string[]) => ResolvedFamily;
 export type StyleFontResolver = (style: ComputedStyle) => AuthoringFont | undefined;
 
 export const inlineOffsets = Symbol('inlineOffsets');
-export type CssTextRun = TextRun & { [inlineOffsets]?: readonly ComputedStyle[] };
+export const inlineNormalLeading = Symbol('inlineNormalLeading');
+export type CssTextRun = TextRun & {
+  [inlineOffsets]?: readonly ComputedStyle[];
+  [inlineNormalLeading]?: boolean;
+};
 
 export interface CssFragmentLinks {
   target(el: HtmlElement): boolean;
@@ -75,6 +82,86 @@ const ATOMIC_ALIGNS: readonly string[] = ['baseline', 'top', 'bottom'];
  *  and no 700 still has a bold face. One rule, not two. */
 const BOLD_AT = 600;
 
+export function resolveCssFont(
+  style: ComputedStyle, resolveFamily: FamilyResolver, resolveStyleFont?: StyleFontResolver,
+): AuthoringFont {
+  return resolveStyleFont?.(style)
+    ?? faceFor(resolveFamily(style.fontFamily), style.fontWeight >= BOLD_AT, style.fontStyle !== 'normal');
+}
+
+/** Authored CSS line spacing in pixels. */
+export function cssLineHeight(style: ComputedStyle): number | undefined {
+  const { fontSize, lineHeight } = style;
+  if (lineHeight === 'normal') return undefined;
+  return 'number' in lineHeight ? lineHeight.number * fontSize : lineHeight.px;
+}
+
+/** TrueType glyph boxes carry ink bounds in their ten-byte headers. */
+function glyphInkBounds(sfnt: SfntFont, text: string): { top: number; bottom: number } {
+  let top = 0, bottom = 0;
+  for (const character of text) {
+    const gid = sfnt.cmapLookup(character.codePointAt(0)!);
+    if (gid === undefined) continue;
+    const glyph = sfnt.glyphData(gid);
+    if (glyph.byteLength < 10) continue;
+    const header = new DataView(glyph.buffer, glyph.byteOffset, glyph.byteLength);
+    bottom = Math.min(bottom, header.getInt16(4));
+    top = Math.max(top, header.getInt16(8));
+  }
+  return { top, bottom };
+}
+
+/** CSS normal metrics in pixels, when the resolved font provides them. */
+export function cssNormalLineMetrics(
+  font: AuthoringFont | undefined, fontSize: number,
+): LineFontMetrics | undefined {
+  if (fontSize <= 0) return undefined;
+  if (font === undefined || typeof font === 'string') return undefined;
+  const { sfnt } = font;
+  const hhea = sfnt.table('hhea', false);
+  if (!hhea || hhea.length < 10) return undefined;
+  const horizontal = new DataView(hhea.buffer, hhea.byteOffset, hhea.byteLength);
+  let ascent = horizontal.getInt16(4);
+  let descent = -horizontal.getInt16(6);
+  let gap = horizontal.getInt16(8);
+  const os2 = sfnt.table('OS/2', false);
+  if (os2 && os2.length >= 74) {
+    const metrics = new DataView(os2.buffer, os2.byteOffset, os2.byteLength);
+    // An explicit USE_TYPO_METRICS flag selects the OpenType text metrics.
+    if (metrics.getUint16(0) >= 4 && (metrics.getUint16(62) & 0x80) !== 0) {
+      ascent = metrics.getInt16(68);
+      descent = -metrics.getInt16(70);
+      gap = metrics.getInt16(72);
+    }
+  }
+  if (ascent <= 0 || descent < 0) return undefined;
+  // Match the measured Chrome advances by quantizing the CSS size first
+  // and rounding the three scaled components individually.
+  const scale = Math.floor(fontSize * 64) / (64 * sfnt.unitsPerEm);
+  const halfGap = Math.round(gap * scale) / 2;
+  const above = Math.round(ascent * scale) + halfGap;
+  const below = Math.round(descent * scale) + halfGap;
+  const inkScale = fontSize / sfnt.unitsPerEm;
+  const inkDescent = descent * inkScale;
+  if (!Number.isFinite(above + below) || above < 0 || below < 0 || above + below <= 0
+    || inkDescent > above + below) return undefined;
+  return { ascent: above, descent: below, inkDescent };
+}
+
+/** Ink extents for the portion of a run that fits on one line. */
+export function cssGlyphInkBounds(font: EmbeddedFont, text: string, fontSize: number): {
+  inkAscent: number; inkDescent: number;
+} {
+  const { sfnt } = font;
+  const ink = sfnt.outlines === 'glyf' && !font.shape
+    ? glyphInkBounds(sfnt, text) : { top: sfnt.bbox[3], bottom: sfnt.bbox[1] };
+  const scale = fontSize / sfnt.unitsPerEm;
+  return {
+    inkAscent: Math.max(0, ink.top) * scale,
+    inkDescent: Math.max(0, -ink.bottom) * scale,
+  };
+}
+
 function rgbOf(c: Color): [number, number, number] {
   return [c.rgb[0], c.rgb[1], c.rgb[2]];
 }
@@ -103,7 +190,7 @@ interface State {
 function keyOf(r: TextRun): string {
   return JSON.stringify([
     r.fontSize, r.color, r.underline, r.strikethrough,
-    r.background,
+    r.background, (r as CssTextRun)[inlineNormalLeading],
   ]);
 }
 
@@ -115,11 +202,11 @@ function runFor(
   const st = s.style;
   const run: CssTextRun = {
     text,
-    font: resolveStyleFont?.(st)
-      ?? faceFor(resolveFamily(st.fontFamily), st.fontWeight >= BOLD_AT, st.fontStyle !== 'normal'),
+    font: resolveCssFont(st, resolveFamily, resolveStyleFont),
     fontSize: st.fontSize,
     color: rgbOf(st.color),
   };
+  if (st.lineHeight === 'normal' && typeof run.font === 'object') run[inlineNormalLeading] = true;
   if (s.offsets !== undefined) run[inlineOffsets] = s.offsets;
   // TextRun.color has no alpha. Flatten and RECORD, rather than dropping the
   // colour or inventing a field every existing caller would have to ignore.

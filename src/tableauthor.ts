@@ -4,8 +4,8 @@ import {
   type AtomicSpec, type BlockAtomic,
 } from './stamp.js';
 import {
-  validateDecoration, validateBackground, isTextRunList,
-  type Decoration, type Background, type TextRun,
+  validateDecoration, validateBackground, isTextRunList, runLineMetrics,
+  type Decoration, type Background, type MeasuredTextRun, type TextRun,
 } from './textdecor.js';
 import { EmbeddedFont } from './embeddedfont.js';
 import { shapeOptionsFor, textDriver } from './textshape.js';
@@ -843,6 +843,7 @@ export class TableBuilder {
           text: run.text,
           driver: measuringDriverFor(run.font ?? st.font, run, hy !== undefined),
           fontSize: run.fontSize ?? st.fontSize,
+          lineMetrics: (run as MeasuredTextRun)[runLineMetrics],
         }));
         const res = layoutRuns(
           weaveByBeforeRun(pieces, cell.atomics?.filter(a => !('mark' in a)),

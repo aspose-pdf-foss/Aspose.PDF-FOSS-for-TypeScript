@@ -1,0 +1,111 @@
+import { readFileSync } from 'node:fs';
+import { describe, expect, it } from 'vitest';
+import { Document, PageFormat } from '../src/index.js';
+import { parseSfnt } from '../src/sfnt.js';
+
+const faces = ['Serif', 'Sans'].map(face => {
+  const bytes = readFileSync(new URL(`../fonts/Liberation${face}-Regular.ttf`, import.meta.url));
+  return `@font-face{font-family:Metric${face};src:url(data:font/ttf;base64,${bytes.toString('base64')})}`;
+}).join('');
+
+const lines = 'AAA<br>BBB';
+
+function advance(markup: string, extraStyle = ''): number {
+  const doc = Document.New();
+  doc.AddHtml(`<!doctype html><style>${faces}body,p,table,td{margin:0;padding:0;border-spacing:0}${extraStyle}</style>${markup}`, {
+    format: PageFormat.custom(260, 240), marginLeft: 0, marginRight: 0, marginTop: 0, marginBottom: 0,
+  });
+  const [page] = Document.Open(doc.Save()).Pages;
+  const fragments = page.GetTextFragments();
+  const first = fragments.find(fragment => fragment.text === 'AAA')!;
+  const second = fragments.find(fragment => fragment.text === 'BBB')!;
+  return first.quad[1] - second.quad[1];
+}
+
+describe('HTML normal line height', () => {
+  // Chrome 158 on Windows, with both repository fonts loaded through
+  // @font-face. These are the measured two-line advances in PDF points.
+  it.each([
+    ['Serif', 8, 8.25], ['Serif', 10, 12], ['Serif', 12, 13.5],
+    ['Sans', 8, 9], ['Sans', 10, 11.25], ['Sans', 12, 13.5],
+  ] as const)('uses the Metric%s font at %i pt in paragraphs and table cells', (face, size, expected) => {
+    const style = `font-family:Metric${face};font-size:${size}pt`;
+    expect(advance(`<p style="${style}">${lines}</p>`)).toBeCloseTo(expected);
+    expect(advance(`<table><tr><td style="${style}">${lines}</td></tr></table>`)).toBeCloseTo(expected);
+  });
+
+  it('uses the paragraph font when its inline runs all use a shorter font', () => {
+    const inline = `<span style="font-family:MetricSerif">${lines}</span>`;
+    expect(advance(`<p style="font:8pt MetricSans">${inline}</p>`)).toBeCloseTo(9);
+  });
+
+  it('lets a taller inline font enlarge lines in a paragraph or table cell', () => {
+    const inline = `<span style="font-family:MetricSans">${lines}</span>`;
+    const style = 'font:8pt MetricSerif';
+    expect(advance(`<p style="${style}">${inline}</p>`)).toBeCloseTo(9);
+    expect(advance(`<table><tr><td style="${style}">${inline}</td></tr></table>`)).toBeCloseTo(9);
+  });
+
+  it('retains the Flow default for a built-in font', () => {
+    expect(advance(`<p style="font:8pt serif">${lines}</p>`)).toBeCloseTo(9.6);
+  });
+
+  it('uses the typographic line metrics when the font explicitly selects them', () => {
+    const bytes = readFileSync(new URL('../fonts/LiberationSerif-Regular.ttf', import.meta.url));
+    const table = parseSfnt(bytes).table('OS/2')!;
+    const metrics = new DataView(table.buffer, table.byteOffset, table.byteLength);
+    metrics.setUint16(0, 4);
+    metrics.setUint16(62, metrics.getUint16(62) | 0x80);
+    metrics.setInt16(68, 1536);
+    metrics.setInt16(70, -512);
+    metrics.setInt16(72, 512);
+    const face = `@font-face{font-family:Typographic;src:url(data:font/ttf;base64,${bytes.toString('base64')})}`;
+    // At 8 pt the three font-unit metrics scale to 8, 3 and 3 CSS px.
+    expect(advance(`<p style="font:8pt Typographic">${lines}</p>`, face)).toBeCloseTo(10.5);
+  });
+});
+
+it.each([[1, 39.25, 0.21], [8, 31.75, 1.7]])(
+  'keeps the descenders of a %i pt line above the page bottom',
+  (fontSize, firstLeading, minBaseline) => {
+    const doc = Document.New();
+    doc.AddHtml(`<!doctype html><style>${faces}body,p{margin:0}</style>`
+      + `<p style="font:10pt/${firstLeading}pt serif">First</p><p style="font:${fontSize}pt MetricSerif">qqq</p>`, {
+      format: PageFormat.custom(80, 40), marginLeft: 0, marginRight: 0, marginTop: 0, marginBottom: 0,
+    });
+    const pages = Document.Open(doc.Save()).Pages;
+    const last = pages.flatMap(page => page.GetTextFragments()).find(fragment => fragment.text === 'qqq')!;
+    expect(last.quad[1]).toBeGreaterThanOrEqual(minBaseline);
+  },
+);
+
+it.each([[1, 'H', 0.65], [8, 'Ǻ', 7.85]] as const)(
+  'keeps the glyph ascent of a %i pt line below the page top',
+  (fontSize, text, inkAscent) => {
+    const doc = Document.New();
+    doc.AddHtml(`<!doctype html><style>${faces}body,p{margin:0}</style>`
+      + `<p style="font:${fontSize}pt MetricSerif">${text}</p>`, {
+      format: PageFormat.custom(80, 40), marginLeft: 0, marginRight: 0, marginTop: 0, marginBottom: 0,
+    });
+    const [page] = Document.Open(doc.Save()).Pages;
+    const [glyph] = page.GetTextFragments();
+    expect(40 - glyph.quad[1]).toBeGreaterThanOrEqual(inkAscent);
+  },
+);
+
+it('keeps a later glyph from changing the fit of an earlier line in the same run', () => {
+  const doc = Document.New();
+  doc.AddHtml(`<!doctype html><style>${faces}body,p{margin:0}</style>`
+    + '<p style="font:10pt/28pt serif">First</p><p style="font:10pt MetricSerif">AAA<br>&#506;</p>', {
+    format: PageFormat.custom(80, 40), marginLeft: 0, marginRight: 0, marginTop: 0, marginBottom: 0,
+  });
+  const [first, second] = Document.Open(doc.Save()).Pages;
+  expect(first.GetTextFragments().map(fragment => fragment.text)).toContain('AAA');
+  expect(second.GetTextFragments().map(fragment => fragment.text)).toContain('\u01fa');
+});
+
+it('honors an authored line height in a paragraph or on an individual table cell', () => {
+  const style = 'font:8pt/14pt MetricSerif';
+  expect(advance(`<p style="${style}">${lines}</p>`)).toBeCloseTo(14);
+  expect(advance(`<table><tr><td style="${style}">${lines}</td></tr></table>`)).toBeCloseTo(14);
+});

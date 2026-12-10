@@ -3380,6 +3380,14 @@ Source (`src/`):
   builder is how a cell comes to render bold where a paragraph renders code;
   `mdflow.ts` records the same rule for its own cells. `csstable.ts` maps the
   result to a `TableBuilder`.
+  **Invariant (`f2jz.16.1`):** normal HTML line spacing uses the resolved
+  paragraph or cell font, even when its first run uses a different face.
+  `cssinline.ts` reads horizontal metrics or explicitly selected OpenType
+  typographic metrics. The HTML adapter carries the block and inline extents
+  on the runs, so page continuations and table measurement use the same line
+  geometry. The layout also accounts for glyph ink at the edges of a page
+  fragment. The Flow fallback applies when metrics are unavailable. Authored
+  cell line heights are resolved per cell, including inherited unitless values.
   **Invariant:** CSS 2.1 §17.2.1's anonymous fixup earns its place on
   `display: table-*`, NOT on `<table>` markup. `htmltree.ts` already produces
   well-formed `table > tbody > tr > td`, so real HTML needs almost none of it

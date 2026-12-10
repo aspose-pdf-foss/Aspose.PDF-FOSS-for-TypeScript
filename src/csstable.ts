@@ -16,7 +16,7 @@
  *  is that damage is a value. */
 
 import type { BoxNode, TableBox, TableCellBox, TableRowBox } from './cssbox.js';
-import type { AtomicInline } from './cssinline.js';
+import { cssLineHeight, type AtomicInline } from './cssinline.js';
 import type { ComputedStyle } from './cssprop.js';
 import type { TextRun } from './textdecor.js';
 import { resolveLengthPct } from './cssvalue.js';
@@ -34,7 +34,7 @@ type CellAtomic = InlineMark | InlineBox;
 
 export interface TableMapCtx {
   toPt: (px: number) => number;
-  scaleRuns: (runs: TextRun[]) => TextRun[];
+  scaleRuns: (runs: TextRun[], style: ComputedStyle) => TextRun[];
   skipped: NotRendered[];
   fragmentMark?: (el: HtmlElement | null, beforeRun: number) => InlineMark | undefined;
   inlineBox?: {
@@ -235,16 +235,6 @@ function positive(n: number): number | undefined {
   return Number.isFinite(n) && n > 0 ? n : undefined;
 }
 
-/** Baseline-to-baseline distance in POINTS, or undefined for the builder's own
- *  1.2x default. A NUMBER line-height multiplies the element's own font size;
- *  a px one is already absolute. cssflow.ts's `leadingOf` reads the same two
- *  shapes — it cannot be shared, because that module imports this one. */
-function leadingOf(s: ComputedStyle, toPt: (px: number) => number): number | undefined {
-  if (s.lineHeight === 'normal') return undefined;
-  const px = 'number' in s.lineHeight ? s.lineHeight.number * s.fontSize : s.lineHeight.px;
-  return positive(toPt(px));
-}
-
 /** Build a TableBuilder, or null when there is nothing to build. */
 export function buildTable(box: TableBox, c: TableMapCtx, width?: number, spacing = 0): TableBuilder | null {
   if (box.rows.length === 0) return null;
@@ -255,7 +245,6 @@ export function buildTable(box: TableBox, c: TableMapCtx, width?: number, spacin
   // one frame — `table { border: 1px }` says nothing about `td`.
   const t = createTable({
     fontSize: positive(c.toPt(s.fontSize)),
-    leading: leadingOf(s, c.toPt),
     color: rgb(s.color),
     outerBorder: borderOf(s, c.toPt),
   });
@@ -305,12 +294,14 @@ export function buildTable(box: TableBox, c: TableMapCtx, width?: number, spacin
       };
       const fontSize = positive(c.toPt(cs.fontSize));
       if (fontSize !== undefined) opts.fontSize = fontSize;
+      const lineHeight = cssLineHeight(cs);
+      if (lineHeight !== undefined) opts.leading = positive(c.toPt(lineHeight));
       const cellBorder = borderOf(cs, c.toPt);
       if (cellBorder !== undefined) opts.border = cellBorder;
       if (cs.backgroundColor.a > 0) opts.background = rgb(cs.backgroundColor);
       // Only outside the repeating block, where the default cannot reach.
       if (cell.header && ri >= leadingHeaders) opts.header = 'column';
-      const built = r.addCell(c.scaleRuns(runs), opts);
+      const built = r.addCell(c.scaleRuns(runs, cs), opts);
       if (atomics.some(a => 'box' in a)) inlineCells.set(built, atomics);
       else if (atomics.length > 0) built.atomics = atomics.filter(a => 'mark' in a);
       const markAnchor = c.fragmentMark?.(cell.el, 0);
