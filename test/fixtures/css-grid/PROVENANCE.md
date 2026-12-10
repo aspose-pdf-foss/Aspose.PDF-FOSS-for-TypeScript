@@ -45,3 +45,14 @@ empty row to page two because its 8 px border cannot start in 5 px.
 
 `test/cssgrid-oracle.test.ts` checks the page-local rectangles and text
 placement against these measurements.
+
+## Break avoidance and line counts
+
+Chrome 158.0.8127.108 printed variants of `short-row-text.html` on the same
+125 × 70 CSS-pixel pages. `break-inside: avoid` on the blue item or on a
+wrapper inside it moves the entire second row. Two lines in a single block
+also move together with the default line counts. With `orphans` and `widows`
+both set to one, the first line and the pink cell start on page one. Leaving
+60 px for a block with four 20 px lines puts two lines on each page. The
+tests generate these variants from the original HTML and check the page-local
+text and the deferred row's rectangles.

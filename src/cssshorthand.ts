@@ -40,6 +40,7 @@ export const SHORTHANDS: ReadonlySet<string> = new Set([
   'font', 'background', 'list-style', 'text-decoration',
   'border-radius', 'background-position',
   'page-break-before',
+  'page-break-inside',
   'flex', 'flex-flow', 'gap',
   'grid-row', 'grid-column', 'grid-area', 'grid-template', 'place-content', 'place-items', 'place-self',
 ]);
@@ -406,6 +407,7 @@ export const GOVERNS: Record<string, string[]> = {
     'border-bottom-right-radius', 'border-bottom-left-radius'],
   'background-position': ['background-position-x', 'background-position-y'],
   'page-break-before': ['break-before'],
+  'page-break-inside': ['break-inside'],
   'list-style': ['list-style-type', 'list-style-position'],
   'text-decoration': ['text-decoration-line', 'text-decoration-style',
     'text-decoration-color'],
@@ -442,6 +444,10 @@ export function expandShorthand(
       const value = keywordOf(v);
       if (value !== 'always' && value !== 'auto') return undefined;
       return [['break-before', [{ kind: 'ident', value: value === 'always' ? 'page' : 'auto' }]]];
+    }
+    case 'page-break-inside': {
+      const value = keywordOf(v);
+      return value === 'avoid' || value === 'auto' ? [['break-inside', [{ kind: 'ident', value }]]] : undefined;
     }
     case 'grid-row':
     case 'grid-column':

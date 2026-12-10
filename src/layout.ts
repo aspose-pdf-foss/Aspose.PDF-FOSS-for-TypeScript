@@ -361,6 +361,7 @@ export function layoutRuns(
   leading: number, blockFontSize: number, firstLineIndent = 0,
   hyphenation?: Hyphenator, tabs?: TabLayout, breakAnywhere = false,
   measureWidth?: (width: number) => void,
+  lineKeep?: { orphans: number; widows: number; relax?: boolean },
 ): RunLayoutResult {
   // An atomic wider than the box scales BOTH dimensions down — the rule
   // flow.ts's image() already applies to a block image, so it is one rule
@@ -606,6 +607,9 @@ export function layoutRuns(
    *  A character index into `text`, which is what makes the remainder a slice
    *  rather than a rebuild. */
   let restAt = -1;
+  // Only keep line starts when an unforced break can back up to one of them.
+  const starts = lineKeep === undefined || !Number.isFinite(boxHeight) ? undefined : [] as number[];
+  let overflowLines = 0;
 
   // The FIRST line packs against its own width (m2fp.5): narrower for a
   // first-line indent, wider for a (negative) hanging one, whose extra room the
@@ -683,6 +687,9 @@ export function layoutRuns(
   /** Take one packed line, or report that the budget is spent — in which case
    *  `restAt` names where that line, and so the remainder, begins. */
   const keep = (units: Unit[], endsParagraph: boolean, startChar: number): boolean => {
+    // Look ahead only far enough to know whether the next fragment would
+    // have enough lines. Those lines stay in the original run remainder.
+    if (restAt >= 0) return ++overflowLines < lineKeep!.widows;
     if (measureWidth !== undefined) {
       measureWidth(packedWidth(units));
       return true;
@@ -693,7 +700,13 @@ export function layoutRuns(
     // following lines together, leaving their usual advances intact.
     const inset = b.inkAscent === undefined ? 0 : Math.max(0, b.inkAscent - used - b.ascent);
     const height = inset === 0 ? b.height : b.height + inset;
-    if (used + height > boxHeight + EPS) { restAt = startChar; return false; }
+    if (used + height > boxHeight + EPS) {
+      restAt = startChar;
+      overflowLines = 1;
+      return starts !== undefined && lineKeep !== undefined && wrapped.length >= lineKeep.orphans
+        && lineKeep.widows > 1 && lineKeep.widows <= text.length;
+    }
+    starts?.push(startChar);
     used += height;
     wrapped.push({ units, endsParagraph });
     heights.push(height);
@@ -906,7 +919,13 @@ export function layoutRuns(
     if (nl < 0) break;
     paraStart = nl + 1;
   }
-  const kept = wrapped.length;
+  let kept = wrapped.length;
+  if (restAt >= 0 && starts !== undefined && lineKeep !== undefined) {
+    const allowed = kept - Math.max(0, lineKeep.widows - overflowLines);
+    if (allowed >= lineKeep.orphans) kept = allowed;
+    else if (!lineKeep.relax) kept = 0;
+    if (kept < wrapped.length) restAt = kept === 0 ? 0 : starts[kept];
+  }
 
   /** Walk a line's units into run-tagged pieces, inserting one separator space
    *  before each unit that had one. Adjacent pieces from the same run merge, so a

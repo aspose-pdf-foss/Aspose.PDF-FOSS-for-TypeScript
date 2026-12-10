@@ -64,6 +64,9 @@ export interface ComputedStyle {
   float: 'none' | 'left' | 'right';
   clear: 'none' | 'left' | 'right' | 'both';
   breakBefore: 'auto' | 'page';
+  breakInside: 'auto' | 'avoid' | 'avoid-page' | 'avoid-column';
+  orphans: number;
+  widows: number;
   width: Auto<LengthPct>;
   height: Auto<LengthPct>;
   minWidth: Auto<LengthPct>;
@@ -419,6 +422,12 @@ function gridDef(key: keyof ComputedStyle, initial: unknown, compute: PropDef['c
 }
 
 const breakBefore = kw('auto', 'page');
+const breakInside = kw('auto', 'avoid', 'avoid-page', 'avoid-column');
+
+const lineCount: PropDef['compute'] = (v, c) => {
+  const n = numberOf(v, lc(c));
+  return n !== undefined && Number.isSafeInteger(n) && n > 0 ? n : undefined;
+};
 
 export const PROPERTIES: ReadonlyMap<string, PropDef> = new Map<string, PropDef>([
   ['font-family', def('fontFamily', true, ['serif'], computeFontFamily)],
@@ -449,6 +458,14 @@ export const PROPERTIES: ReadonlyMap<string, PropDef> = new Map<string, PropDef>
     ...def('breakBefore', false, 'auto', breakBefore),
     validate: (value) => breakBefore(value, PROPERTY_CHECK_CONTEXT) !== undefined,
   }],
+  ['break-inside', {
+    ...def('breakInside', false, 'auto', breakInside),
+    validate: (value) => breakInside(value, PROPERTY_CHECK_CONTEXT) !== undefined,
+  }],
+  ['orphans', { ...def('orphans', true, 2, lineCount),
+    validate: (value) => lineCount(value, PROPERTY_CHECK_CONTEXT) !== undefined }],
+  ['widows', { ...def('widows', true, 2, lineCount),
+    validate: (value) => lineCount(value, PROPERTY_CHECK_CONTEXT) !== undefined }],
   ['width', def('width', false, 'auto', lenAuto())],
   ['height', def('height', false, 'auto', lenAuto())],
   ['min-width', def('minWidth', false, 'auto', nonnegativeLength('auto'))],

@@ -27,7 +27,7 @@ const ex = (name: string, src: string): Record<string, string> | undefined => {
 };
 
 describe('the shorthand set', () => {
-  it('names exactly the twenty-eight shorthands in scope', () => {
+  it('names exactly the twenty-nine shorthands in scope', () => {
     expect([...SHORTHANDS].sort()).toEqual([
       'background', 'border', 'border-bottom', 'border-color', 'border-left',
       'border-right', 'border-style', 'border-top', 'border-width', 'font',
@@ -36,8 +36,15 @@ describe('the shorthand set', () => {
       'flex', 'flex-flow', 'gap',                         // f2jz.2
       'grid-row', 'grid-column', 'grid-area', 'grid-template',
       'place-content', 'place-items', 'place-self', 'inset',
-      'page-break-before',
+      'page-break-before', 'page-break-inside',
     ].sort());
+  });
+
+  it('maps legacy page-break-inside values to break-inside', () => {
+    expect(ex('page-break-inside', 'avoid')).toEqual({ 'break-inside': 'avoid' });
+    expect(ex('page-break-inside', 'auto')).toEqual({ 'break-inside': 'auto' });
+    expect(ex('page-break-inside', 'inherit')).toEqual({ 'break-inside': 'inherit' });
+    expect(ex('page-break-inside', 'always')).toBeUndefined();
   });
 });
 

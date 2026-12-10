@@ -429,11 +429,15 @@ class TextElement implements FlowElement {
 
   /** The options with the first-line indent scaled by an enclosing indent's
    *  squeeze (`MeasureContext.indentScale`), so a hanging line reaches back
-   *  only by the left room actually granted. Unchanged when nothing squeezed,
-   *  which keeps every caller byte-identical. */
-  private scaled(k: number | undefined): TextBlockOptions {
+   *  only by the left room actually granted. At the top of a fresh grid
+   *  region, the line count may relax if honoring it would prevent progress. */
+  private blockOptions(ctx: MeasureContext): TextBlockOptions {
+    const k = ctx.indentScale;
     const fi = this.opts.firstLineIndent;
-    return k === undefined || k === 1 || !fi ? this.opts : { ...this.opts, firstLineIndent: fi * k };
+    let opts = k === undefined || k === 1 || !fi ? this.opts : { ...this.opts, firstLineIndent: fi * k };
+    if (opts.lineKeep !== undefined && ctx.availHeight + 1e-8 >= (ctx.fragmentHeight ?? ctx.availHeight))
+      opts = { ...opts, lineKeep: { ...opts.lineKeep, relax: true } };
+    return withTabOrigin(opts, ctx.tabOrigin);
   }
 
   noteRefs(): NoteRef[] { return refsIn(this.text); }
@@ -444,7 +448,7 @@ class TextElement implements FlowElement {
 
   measure(ctx: MeasureContext): MeasureResult {
     if (ctx.availHeight <= 0) return { usedHeight: 0, fits: false };
-    const { usedHeight, remainder } = measureFlowText(this.text, ctx.width, ctx.availHeight, withTabOrigin(this.scaled(ctx.indentScale), ctx.tabOrigin));
+    const { usedHeight, remainder } = measureFlowText(this.text, ctx.width, ctx.availHeight, this.blockOptions(ctx));
     return withNotes({ usedHeight, fits: remainder === null }, this.text, remainder);
   }
 
@@ -460,7 +464,7 @@ class TextElement implements FlowElement {
       // Text painted within an inline formatting box belongs to its /Span.
       this.tag = ctx.structParent.Type === 'Span' ? ctx.structParent : ctx.structParent.Append(this.structType);
     }
-    const base = withTabOrigin(this.scaled(ctx.indentScale), ctx.tabOrigin);
+    const base = this.blockOptions(ctx);
     const opts = this.tag ? { ...base, tag: this.tag } : base;
     const rect: [number, number, number, number] =
       [ctx.x, ctx.top - ctx.availHeight, ctx.width, ctx.availHeight];
@@ -517,6 +521,7 @@ export function paragraph(text: FlowText, o: FlowParagraphOptions = {}): FlowEle
 
 function buildParagraph(
   text: FlowText, o: FlowParagraphOptions, preparedAtomics?: BlockAtomic[], firstLineIndent?: number,
+  lineKeep?: TextBlockOptions['lineKeep'],
 ): FlowElement[] {
   if (o.hyphenate !== undefined && o.hyphenate !== false) resolveHyphenation(o.hyphenate);
   checkTabs(o);
@@ -524,6 +529,7 @@ function buildParagraph(
   reportCoverage(text, o.font ?? 'Helvetica', !!o.hyphenate, o.onUndrawable);
   const { spaceBefore, spaceAfter } = normalizeSpacing(o);
   const opts = paragraphOptions({ ...o, atomics: rebaseForMarks(text, o.atomics) }, preparedAtomics, firstLineIndent);
+  if (lineKeep !== undefined) opts.lineKeep = lineKeep;
   return indented([new TextElement(forFirstLine(lowerNotes(text, o.fontSize ?? 12), ind.firstLine), opts, 'P', spaceBefore, spaceAfter,
     undefined, false, undefined, normalizeClear(o.clear))], ind.left, ind.right);
 }
@@ -538,6 +544,7 @@ export function heading(level: number, text: FlowText, o: FlowHeadingOptions = {
 
 function buildHeading(
   level: number, text: FlowText, o: FlowHeadingOptions, preparedAtomics?: BlockAtomic[], firstLineIndent?: number,
+  lineKeep?: TextBlockOptions['lineKeep'],
 ): FlowElement[] {
   if (!Number.isInteger(level) || level < 1 || level > 6)
     throw new TypeError('heading level must be an integer in 1..6');
@@ -556,6 +563,7 @@ function buildHeading(
   reportCoverage(text, withDefaults.font ?? 'Helvetica-Bold', !!o.hyphenate, o.onUndrawable);
   const { spaceBefore, spaceAfter } = normalizeSpacing(o);
   const opts = paragraphOptions({ ...withDefaults, atomics: rebaseForMarks(text, withDefaults.atomics) }, preparedAtomics, firstLineIndent);
+  if (lineKeep !== undefined) opts.lineKeep = lineKeep;
   return indented([new TextElement(forFirstLine(lowerNotes(text, withDefaults.fontSize!), ind.firstLine), opts, 'H' + String(level),
     spaceBefore, spaceAfter, undefined, true, o.keepWithNext, normalizeClear(o.clear),
     o.numbered === false ? undefined : level)], ind.left, ind.right);
@@ -565,9 +573,10 @@ function buildHeading(
  *  CSS allows the first line to hang outside the content box. */
 export function htmlText(
   level: number, runs: TextRun[], options: FlowParagraphOptions, atomics?: BlockAtomic[], firstLineIndent?: number,
+  lineKeep?: TextBlockOptions['lineKeep'],
 ): FlowElement[] {
-  return level === 0 ? buildParagraph(runs, options, atomics, firstLineIndent)
-    : buildHeading(level, runs, options, atomics, firstLineIndent);
+  return level === 0 ? buildParagraph(runs, options, atomics, firstLineIndent, lineKeep)
+    : buildHeading(level, runs, options, atomics, firstLineIndent, lineKeep);
 }
 
 // ---- heading numbering (v9j3.6) ----------------------------------------------

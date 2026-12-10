@@ -161,6 +161,66 @@ describe('short grid rows printed by Chrome', () => {
     expect(doc.Pages.map(page => [...painted(page, 70)])).toEqual(rects);
     expect(doc.Pages.map(page => page.GetTextFragments().map(f => [f.text, f.quad[0] / px]))).toEqual(text);
   });
+
+  const shortRow = readFileSync(new URL('./fixtures/css-grid/short-row-text.html', import.meta.url), 'utf8');
+  const original = '<div>Blue1</div><div>Blue2</div>';
+  const lineText = (count: number) => Array.from({ length: count }, (_, i) => `Blue${i + 1}`).join('<br>');
+  const grid = (style: string, content: string, rows = '45px 45px') => shortRow
+    .replace('grid-auto-rows:45px', `grid-template-rows:${rows}`)
+    .replace('background:blue;', `background:blue;${style}`)
+    .replace(original, content);
+  const print = (body: string, height = 70) => {
+    const { doc, report } = render('<style>body{font:12px/20px Arial}</style>' + body, 125, height);
+    expect(report.unsupported).toEqual([]);
+    expect(report.skipped).toEqual([]);
+    return doc;
+  };
+  const pageText = (doc: Document) => doc.Pages.map(page => page.GetTextFragments().map(f => f.text));
+
+  it.each([
+    ['break-inside:avoid;', 'Blue', ['Blue']],
+    ['break-inside:avoid-page;', 'Blue', ['Blue']],
+    ['page-break-inside:avoid;', 'Blue', ['Blue']],
+    ['', `<div style="break-inside:avoid">${original}</div>`, ['Blue1', 'Blue2']],
+    ['', lineText(2), ['Blue1', 'Blue2']],
+    ['', '<div style="font-family:monospace">Blue1 Blue2</div>', ['Blue1', 'Blue2']],
+  ])('moves a row with an avoided break or a two-line paragraph (%s)', (style, content, kept) => {
+    const doc = print(grid(style, content));
+    expect(doc.Pages.map(page => [...painted(page, 70)])).toEqual([
+      firstRow, [[2, [0, 0, 60, 45]], [3, [65, 0, 60, 45]]],
+    ]);
+    expect(pageText(doc)).toEqual([['First', 'Right'], [...kept, 'Pink']]);
+  });
+
+  it('uses inherited and authored line counts for grid items', () => {
+    const relaxed = print('<style>body{orphans:1;widows:1}</style>' + grid('', lineText(2)));
+    expect(pageText(relaxed)).toEqual([['First', 'Right', 'Blue1', 'Pink'], ['Blue2']]);
+    const starts = print(grid('orphans:3;widows:1;', lineText(3), '25px 60px'));
+    expect(pageText(starts)).toEqual([['First', 'Right'], ['Blue1', 'Blue2', 'Blue3', 'Pink']]);
+    const ends = print(grid('', lineText(4), '5px 80px'));
+    expect(pageText(ends)).toEqual([['First', 'Right', 'Blue1', 'Blue2', 'Pink'], ['Blue3', 'Blue4']]);
+  });
+
+  it('moves a paragraph after a sibling that already fits the row fragment', () => {
+    const doc = print(grid('', `<div>Intro</div><div>${lineText(2)}</div>`, '25px 65px'));
+    expect(pageText(doc)).toEqual([['First', 'Right', 'Intro', 'Pink'], ['Blue1', 'Blue2']]);
+  });
+
+  it('lets an explicit break override avoidance on its ancestor', () => {
+    const body = grid('', '<div style="break-inside:avoid"><div>Blue1</div>'
+      + '<div style="break-before:page">Blue2</div></div>');
+    const doc = print(body.replace('display:grid;', 'display:grid;align-items:start;'));
+    expect(pageText(doc)).toEqual([['First', 'Right', 'Blue1', 'Pink'], ['Blue2']]);
+  });
+
+  it('makes progress through oversized avoided rows and short pages', () => {
+    const tall = print(grid('break-inside:avoid;', lineText(5), '45px 100px'));
+    expect(pageText(tall)).toEqual([['First', 'Right'], ['Blue1', 'Blue2', 'Blue3', 'Pink'], ['Blue4', 'Blue5']]);
+    const short = print(grid('', lineText(4), '10px 80px'), 25);
+    expect(pageText(short).flat()).toEqual(['First', 'Right', 'Blue1', 'Pink', 'Blue2', 'Blue3', 'Blue4']);
+    const aligned = print(grid('margin-top:5px;', `<div style="break-inside:avoid">${lineText(4)}</div>`, '10px 80px'), 25);
+    expect(pageText(aligned)).toEqual([['First', 'Right'], ['Blue1', 'Pink'], ['Blue2'], ['Blue3'], ['Blue4']]);
+  });
 });
 
 it('splits rows crossed by a spanning item even when they fit a fresh page', () => {

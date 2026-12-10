@@ -286,6 +286,7 @@ function decodeFragment(fragment: string): string {
 
 interface Ctx {
   ignorePageBreaks?: boolean;
+  gridItem?: boolean;
   resolveStyleFont: StyleFontResolver;
   skipped: NotRendered[];
   unsupported: UnsupportedDeclaration[];
@@ -639,6 +640,7 @@ function frameOf(r: ResolvedBox, c: Ctx): BoxFrame {
     borderBottom: edgeOf(s.borderBottomWidth, s.borderBottomStyle, s.borderBottomColor),
     borderLeft: edgeOf(s.borderLeftWidth, s.borderLeftStyle, s.borderLeftColor),
     minHeight: pt(r.minHeight),
+    avoidPageBreak: c.gridItem && !c.ignorePageBreaks && (s.breakInside === 'avoid' || s.breakInside === 'avoid-page'),
     sliceBottomOnContinuation: s.display === 'grid' || (s.display === 'flex' && flexAxes(s).row),
     stickyChildren: r.box.kind !== 'table' && r.box.content.kind === 'blocks'
       && r.box.content.children.some(box => box.style.position === 'sticky'),
@@ -760,11 +762,13 @@ function textElement(
   };
   const level = headingLevel(el);
   const firstLineIndent = pt(resolveLengthPct(style.textIndent, widthPx));
+  const lineKeep = c.gridItem && !c.ignorePageBreaks && (style.orphans > 1 || style.widows > 1)
+    ? { orphans: style.orphans, widows: style.widows } : undefined;
   return htmlText(level, runs, level === 0 ? opts : {
     ...opts,
     font: runs[0]?.font,
     fontSize: opts.fontSize ?? runs[0]?.fontSize,
-  }, atomics?.length ? atomics : undefined, Number.isFinite(firstLineIndent) ? firstLineIndent : undefined);
+  }, atomics?.length ? atomics : undefined, Number.isFinite(firstLineIndent) ? firstLineIndent : undefined, lineKeep);
 }
 
 /** Map one box, floating it when it says so.
@@ -1947,6 +1951,7 @@ function measureGrid(
   const ordinal = new Map<BoxNode, number>();
   for (const box of children) if (box.kind === 'list-item') ordinal.set(box, listStart(box) + ordinal.size);
 
+  const itemContext = { ...c, gridItem: true };
   const items = regions.map(({ area, subgrid, intrinsic }) => {
     const box = area.value;
     const s = box.style;
@@ -1971,7 +1976,7 @@ function measureGrid(
     }, subgrid?.columns !== undefined);
     const inheritedColumns = alignSubgridAxis(subgrid?.columns, columns, area.column,
       insets.insetLeft + (leftMargin ?? 0), insets.insetRight + (rightMargin ?? 0), s.columnGap);
-    const value = layoutItem(box, insets, c, ordinal.get(box), 'item');
+    const value = layoutItem(box, insets, itemContext, ordinal.get(box), 'item');
     const natural = subgrid?.rows ? 0 : value.prepare(inline.contentSize, undefined,
       inheritedColumns ? { columns: inheritedColumns } : undefined).height;
     const fixedHeight = layoutLength(s.height);

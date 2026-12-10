@@ -539,6 +539,8 @@ export interface TextBlockOptions extends Omit<StampOptions, 'align' | 'rotate' 
   /** @internal Points the rect sits RIGHT of the tab origin — a Flow
    *  paragraph's left indent — so stops are measured from the column edge. */
   tabOrigin?: number;
+  /** @internal CSS line counts for a fragmented grid paragraph. */
+  lineKeep?: { orphans: number; widows: number; relax?: boolean };
 }
 
 interface NormalizedBlockOptions {
@@ -1400,7 +1402,8 @@ export function flowTextBlock(
     const ro: NormalizedBlockOptions =
       o.align === 'justify' && !justifiable(resolved) ? { ...o, align: 'left' } : o;
     const { lines, remainder } = layoutRuns(
-      resolved.map((r) => r.layout), w, h, ro.leading, ro.fontSize, options.firstLineIndent ?? 0, ro.hyphen, ro.tabs, options.breakAnywhere);
+      resolved.map((r) => r.layout), w, h, ro.leading, ro.fontSize, options.firstLineIndent ?? 0, ro.hyphen, ro.tabs,
+      options.breakAnywhere, undefined, options.lineKeep);
     const blockTop = blockTopOf(y, h, lines, ro);
     const boxes = segmentBoxes(lines, x, w, lineBaselines(lines, blockTop), ro, resolved);
     if (lines.length > 0) {
@@ -1584,7 +1587,8 @@ function measureBlock(
     const { woven: resolved, atomicOf } = weaveAtomics(resolveRuns(content, o, options, true), options.atomics, o.font);
     if (nothingDrawable(resolved)) return { usedHeight: 0, remainder: null };
     const { lines, remainder } = layoutRuns(
-      resolved.map((r) => r.layout), width, availHeight, o.leading, o.fontSize, options.firstLineIndent ?? 0, o.hyphen, o.tabs, options.breakAnywhere);
+      resolved.map((r) => r.layout), width, availHeight, o.leading, o.fontSize, options.firstLineIndent ?? 0, o.hyphen, o.tabs,
+      options.breakAnywhere, undefined, options.lineKeep);
     const rest = sliceContent(remainder, content, atomicOf, resolved);
     const usedHeight = linesHeight(lines);
     return {

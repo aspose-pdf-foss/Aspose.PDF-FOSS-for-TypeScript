@@ -1093,6 +1093,12 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ### Fixed
 
+- **Break avoidance and paragraph line counts in printed grids.** Grid rows
+  can move to a fresh page for `break-inside: avoid` or to keep the requested
+  `orphans` and `widows`. The line limits apply to wrapped lines and explicit
+  line breaks. Oversized content still continues when a fresh page cannot
+  satisfy the limits. (f2jz.18)
+
 - **HTML page breaks inside positioned blocks and layout items.** A nested
   `break-before: page` or `page-break-before: always` now starts a new physical
   page inside an in-flow positioned block, preserving its horizontal position,

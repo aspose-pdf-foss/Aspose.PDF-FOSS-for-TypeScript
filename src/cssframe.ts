@@ -83,6 +83,8 @@ export interface BoxFrame {
   borderLeft?: FrameEdge;
   /** From `height`, a MINIMUM. 0 when `auto`. */
   minHeight: number;
+  /** Avoid an unforced page break within this grid item or its descendants. */
+  avoidPageBreak?: boolean;
   /** Draw the ending border and corners on the last fragment of a row. */
   sliceBottomOnContinuation?: boolean;
   /** The content box also constrains an in-flow sticky child. */
@@ -214,10 +216,16 @@ class BoxElement implements FlowElement {
     return offsets && [this.padTop + offsets[0], this.padTop + offsets[1]] as const;
   }
 
+  private defersBreak(ctx: MeasureContext, width: number): boolean {
+    return this.first && this.frame.avoidPageBreak === true
+      && ctx.availHeight + LAYOUT_EPSILON < (ctx.fragmentHeight ?? ctx.availHeight)
+      && (this.run.natural?.(width).height ?? 0) > ctx.availHeight + LAYOUT_EPSILON;
+  }
+
   measure(ctx: MeasureContext): MeasureResult {
     const width = this.innerWidth(ctx.width);
     const avail = ctx.availHeight - this.padTop - this.padBottom;
-    if (width <= 0 || avail <= 0) return { usedHeight: 0, fits: false };
+    if (width <= 0 || avail <= 0 || this.defersBreak(ctx, width)) return { usedHeight: 0, fits: false };
     const m = this.inner.measure?.({
       width, availHeight: avail, fragmentHeight: this.innerFragmentHeight(ctx), besideFloat: ctx.besideFloat,
       fragmentOverflow: ctx.fragmentOverflow, floatInsets: ctx.floatInsets,
@@ -239,7 +247,7 @@ class BoxElement implements FlowElement {
     const f = this.frame;
     const { k, width } = this.geo(ctx.width);
     let avail = ctx.availHeight - this.padTop - this.padBottom;
-    if (width <= 0 || avail <= 0) return { usedHeight: 0, remainder: this, drew: false };
+    if (width <= 0 || avail <= 0 || this.defersBreak(ctx, width)) return { usedHeight: 0, remainder: this, drew: false };
 
     const fragmentHeight = this.innerFragmentHeight(ctx);
     const measure = (h: number): { usedHeight: number; fits: boolean } => this.inner.measure?.({
@@ -442,6 +450,8 @@ export function frameBoxes(
   frame: BoxFrame,
   spacing: { spaceBefore?: number; clear?: FlowClear } = {},
 ): FlowElement[] {
+  // A forced boundary already divides this frame into separate fragments.
+  if (frame.avoidPageBreak && inner.includes(forcedPageBreak)) frame = { ...frame, avoidPageBreak: false };
   // (v9j3.4, Fixed) A box whose subtree produced NOTHING still gets one
   // slice, around an element that draws nothing, when it has decoration of
   // its own to paint — see BoxElement.ownHeight. Without one, a sized empty
@@ -749,17 +759,17 @@ class FragmentedRow implements FlowElement {
       if (rowOffset === undefined || rowOffset < -LAYOUT_EPSILON || rowOffset >= first
         || (rowOffset <= LAYOUT_EPSILON && ctx.availHeight >= fresh - LAYOUT_EPSILON)) continue;
       const room = ctx.availHeight - item.offset;
+      const avoidsBreak = item.box.frame.avoidPageBreak && itemFragmentHeight(item) > room + LAYOUT_EPSILON;
       const insetFits = item.topInset <= LAYOUT_EPSILON || item.topInset <= room + LAYOUT_EPSILON;
-      const contentFits = item.elements.length === 0
-        || (room > LAYOUT_EPSILON && this.firstContentFits(item, ctx, itemSlice(item, room).budget));
-      if (!insetFits || !contentFits)
+      if (avoidsBreak || !insetFits || (item.elements.length > 0
+        && (room <= LAYOUT_EPSILON || !this.firstContentFits(item, ctx, itemSlice(item, room).budget))))
         first = rowOffset;
     }
     return first < ctx.availHeight - LAYOUT_EPSILON ? first : undefined;
   }
 
   private firstContentFits(item: RowItemFragment, ctx: MeasureContext, budget: number): boolean {
-    const fragmentHeight = itemContentFragmentHeight(item, ctx.fragmentHeight);
+    const fragmentHeight = itemContentFragmentHeight(item, ctx);
     const probe = item.elements[0]?.measure?.({
       width: item.box.contentWidth, availHeight: budget, fragmentHeight, fragmentOverflow: ctx.fragmentOverflow,
     });
@@ -832,10 +842,15 @@ function gridGapEnd(tracks: GridFragmentTrack[], height: number): number | undef
 }
 
 function itemContentFragmentHeight(
-  item: Pick<RowItemFragment, 'topInset' | 'bottomInset'>, fragmentHeight: number | undefined,
+  item: Pick<RowItemFragment, 'topInset' | 'bottomInset' | 'offset' | 'rowOffset'>, ctx: MeasureContext,
 ): number | undefined {
-  return fragmentHeight === undefined ? undefined
-    : Math.max(0, fragmentHeight - item.topInset - item.bottomInset);
+  const { fragmentHeight } = ctx;
+  if (fragmentHeight === undefined) return undefined;
+  // Alignment space in a track that starts on a fresh page reduces its
+  // content budget even when there is no earlier content on the page.
+  const leading = item.rowOffset !== undefined && item.rowOffset <= LAYOUT_EPSILON
+    && ctx.availHeight + LAYOUT_EPSILON >= fragmentHeight ? Math.max(0, item.offset) : 0;
+  return Math.max(0, fragmentHeight - leading - item.topInset - item.bottomInset);
 }
 
 function oversizedAtFreshStart(
@@ -875,7 +890,7 @@ function itemSlice(item: RowItemFragment, room: number) {
 }
 
 function placeFragmentContents(
-  item: Pick<RowItemFragment, 'box' | 'elements' | 'offset' | 'topInset' | 'bottomInset'>,
+  item: Pick<RowItemFragment, 'box' | 'elements' | 'offset' | 'topInset' | 'bottomInset' | 'rowOffset'>,
   ctx: PlaceContext, x: number, top: number, budget: number, overflow: () => void,
 ): FlowElement[] {
   const { contentWidth: width } = item.box;
@@ -886,7 +901,7 @@ function placeFragmentContents(
   };
   const placed = placeElements(ctx.doc, ctx.page, item.elements, [x, top - height, width, height], {
     ...options,
-    fragmentHeight: itemContentFragmentHeight(item, ctx.fragmentHeight),
+    fragmentHeight: itemContentFragmentHeight(item, ctx),
     fragmentOverflow: ctx.fragmentOverflow,
     canShrink: (el, available) => oversizedAtFreshStart(item, ctx, el, available),
   });

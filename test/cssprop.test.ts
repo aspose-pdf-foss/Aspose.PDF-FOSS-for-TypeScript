@@ -12,19 +12,19 @@ const run = (prop: string, src: string, ctx: PropContext = CTX): unknown =>
   PROPERTIES.get(prop)?.compute(V(src), ctx);
 
 describe('the property table', () => {
-  it('holds exactly 89 longhands', () => {
+  it('holds exactly 92 longhands', () => {
     // Asserted so a half-pasted table is a red build rather than a property
     // that silently falls through to unknown-property.
-    expect(PROPERTIES.size).toBe(89);
+    expect(PROPERTIES.size).toBe(92);
   });
 
-  it('marks exactly the 13 inherited properties as inherited', () => {
+  it('marks exactly the 15 inherited properties as inherited', () => {
     const inherited = [...PROPERTIES.entries()]
       .filter(([, d]) => d.inherited).map(([n]) => n).sort();
     expect(inherited).toEqual([
       'border-collapse', 'border-spacing', 'color', 'font-family', 'font-size',
       'font-style', 'font-weight', 'line-height', 'list-style-position',
-      'list-style-type', 'text-align', 'text-indent', 'white-space',
+      'list-style-type', 'orphans', 'text-align', 'text-indent', 'white-space', 'widows',
     ]);
   });
 
@@ -58,6 +58,16 @@ describe('the property table', () => {
 });
 
 describe('computing individual properties', () => {
+  it('accepts positive line counts and valid break avoidance values', () => {
+    expect(INITIAL_STYLE.orphans).toBe(2);
+    expect(INITIAL_STYLE.widows).toBe(2);
+    expect(run('orphans', '3')).toBe(3);
+    expect(run('widows', '1')).toBe(1);
+    expect(run('orphans', '0')).toBeUndefined();
+    expect(run('widows', '2.5')).toBeUndefined();
+    expect(run('break-inside', 'avoid-page')).toBe('avoid-page');
+    expect(run('break-inside', 'always')).toBeUndefined();
+  });
   it('reads font-size from a length, a percentage and a keyword', () => {
     expect(run('font-size', '20px')).toBe(20);
     expect(run('font-size', '150%')).toBe(24);        // of parentFontSize 16
