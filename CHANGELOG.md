@@ -1093,6 +1093,13 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ### Fixed
 
+- **HTML page breaks inside positioned blocks and layout items.** A nested
+  `break-before: page` or `page-break-before: always` now starts a new physical
+  page inside an in-flow positioned block, preserving its horizontal position,
+  frame edges, and static anchors. Direct breaks also move flex lines and
+  independent grid rows, and nested breaks can continue an individual item.
+  (f2jz.17)
+
 - **Fractional font widths in HTML print layout.** Embedded HTML text uses
   Blink's hundredth-pixel font size for measuring, wrapping, and
   drawing. This keeps words that fit by a fraction of a point on the

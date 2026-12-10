@@ -90,6 +90,7 @@ import {
 } from './flow.js';
 import {
   firstPageOverlay, floatAvoidingBlock, frameBoxes, inlinePositionedBox, offsetBoxes, paintOrderedBoxes, positionedBoxes,
+  withSpaceBefore,
   repeatedPageOverlay,
   type BoxFrame, type FloatBlockLayout, type FrameEdge, type PositionedBox,
 } from './cssframe.js';
@@ -957,8 +958,11 @@ function mapFloatAvoidingFlex(
   const el = r.box.el;
   const reportStart = c.skipped.length;
   const lastFloat = c.lastFloat && { ...c.lastFloat };
-  const normal = attribute(mapBoxElements(r, 0, c, containingHeight, ordinal), el, c);
+  const normal = attribute(mapBoxElements(r, spaceBefore, c, containingHeight, ordinal), el, c);
   if (normal.length === 0) return [];
+  // Keep the boundaries in the outer Flow queue so a forced break skips
+  // the remaining columns of the current page.
+  if (normal.includes(forcedPageBreak)) return normal;
   const reported = c.skipped.slice(reportStart);
   let last: { width: number; left: number; right: number; layout: FloatBlockLayout } | undefined;
   const block = floatAvoidingBlock(({ width, besideFloat, floatInsets }) => {
@@ -1023,6 +1027,7 @@ function once(c: Ctx, r: NotRendered): () => void {
 /** Map one box to the elements its subtree produces, already framed. */
 function mapBoxInner(
   r: ResolvedBox, spaceBefore: number, c: Ctx, unframed = false, allocatedHeight?: number, inherited?: GridInheritance,
+  keepFirstBreakMargin = false,
 ): FlowElement[] {
   const box = r.box;
 
@@ -1132,7 +1137,7 @@ function mapBoxInner(
 
   // A block container: its children flatten, each wrapped in THIS box's frame.
   const kids = mapSiblings(box.content.children, r.contentWidth, c, allocatedHeight ?? layoutLength(style.height),
-    box.content.staticChildren);
+    box.content.staticChildren, keepFirstBreakMargin);
   return wrap(kids);
 }
 
@@ -1296,7 +1301,7 @@ interface PreparedLayoutItem {
 }
 
 function layoutItem(
-  box: BoxNode, insets: ReturnType<typeof resolveInsets>, c: Ctx, start?: number,
+  box: BoxNode, insets: ReturnType<typeof resolveInsets>, c: Ctx, start?: number, inFlow?: 'block' | 'item',
 ): PreparedLayoutItem {
   const s = box.style;
   const control = box.kind !== 'table' && box.control !== undefined;
@@ -1315,7 +1320,7 @@ function layoutItem(
     const needsHeight = (raster !== undefined || control || sizesChildren) && h !== undefined
       && (known === undefined || Math.abs(h - known.height) > 1e-8);
     if (known !== undefined && !needsHeight) return known;
-    const next = { ...c, ignorePageBreaks: true, skipped: [] as NotRendered[] };
+    const next = { ...c, ignorePageBreaks: inFlow === undefined || c.ignorePageBreaks, skipped: [] as NotRendered[] };
     if (raster !== undefined && (w === 0 || needsHeight)) {
       const elements = w > 0 && (h ?? 0) > 0 ? imageElement(raster, w, 0, next, h) : [];
       if (w === 0 && imageDataOf(raster.el, c) === undefined) {
@@ -1328,11 +1333,11 @@ function layoutItem(
     // without changing the item's border box or its siblings' positions.
     const contentWidth = w > 0 ? w : MIN_CONTENT_WIDTH / PT_PER_PX;
     const resolved = { ...item, contentWidth };
+    const keepFirstBreakMargin = inFlow === 'item' || insets.insetTop > 0;
     const mapped = start !== undefined && s.listStyleType !== 'none'
-      ? mapList([resolved], [0], 0, next, start) : mapBoxInner(resolved, 0, next, true, h, inherited);
-    // Positioned items and flex/grid tracks own their fragmentation. Leaving
-    // a page-break marker in an item rect can stop painting the rest of it.
-    const elements = attribute(mapped.filter(el => el !== forcedPageBreak), box.el, next);
+      ? mapList([resolved], [0], 0, next, start)
+      : mapBoxInner(resolved, 0, next, true, h, inherited, keepFirstBreakMargin);
+    const elements = attribute(mapped, box.el, next);
     const prepared = {
       elements, width: pt(contentWidth), height: measureElements(elements, pt(contentWidth)) / PT_PER_PX,
       skipped: next.skipped,
@@ -1376,7 +1381,7 @@ function flexGeometry(r: ResolvedBox, children: BoxNode[], c: Ctx, allocatedHeig
     const maxHeight = layoutLength(s.maxHeight, height) ?? Infinity;
     const intrinsic = intrinsicWidth(box, width, c);
     const start = box.kind === 'list-item' ? listStart(box) + listIndex++ : undefined;
-    const item = layoutItem(box, insets, c, start);
+    const item = layoutItem(box, insets, c, start, 'item');
     const { prepare } = item;
 
     // A non-wrapping column has a definite cross size. Measure its items at
@@ -1460,7 +1465,14 @@ function positionLayoutItems(
   rects: LayoutRect[], width: number, height: number, c: Ctx, rows?: { top: number; height: number }[],
   fragmentRows: boolean | 'grid' = false, markStart?: (ctx: PlaceContext) => void,
 ): FlowElement[] {
-  const items = rects.map((rect) => positionedItem(rect, rect.containingWidth ?? width, rect.row?.height ?? height, c, true));
+  const items = rects.map((rect) => {
+    const box = positionedItem(rect, rect.containingWidth ?? width, rect.row?.height ?? height, c, true);
+    const style = rect.value.box.style;
+    if (!c.ignorePageBreaks && (style.breakBefore === 'page'
+      || box.elements.find(element => element[pageOverlay] === undefined) === forcedPageBreak))
+      box.breakBefore = rect.row === undefined ? pt(marginPx(style.marginTop, width) ?? 0) : 0;
+    return box;
+  });
   // Flex and grid items already arrive in order-modified document order.
   const orderedLayers = items.flatMap(({ stacking }) => stacking?.order === undefined ? [] : [stacking]);
   const positions = orderedLayers.map(layer => layer.order!).sort((a, b) => a - b);
@@ -1737,7 +1749,7 @@ function absoluteItem(
 function mapPositionedBlock(
   r: ResolvedBox, spaceBefore: number, c: Ctx, containingHeight?: number, ordinal?: number,
 ): FlowElement[] {
-  const value = layoutItem(r.box, r, c, ordinal);
+  const value = layoutItem(r.box, r, c, ordinal, 'block');
   const { frame } = value;
   const width = r.contentWidth + (frame.insetLeft + frame.insetRight) / PT_PER_PX;
   const contentHeight = layoutLength(r.box.style.height, containingHeight) ?? value.prepare(r.contentWidth).height;
@@ -1959,7 +1971,7 @@ function measureGrid(
     }, subgrid?.columns !== undefined);
     const inheritedColumns = alignSubgridAxis(subgrid?.columns, columns, area.column,
       insets.insetLeft + (leftMargin ?? 0), insets.insetRight + (rightMargin ?? 0), s.columnGap);
-    const value = layoutItem(box, insets, c, ordinal.get(box));
+    const value = layoutItem(box, insets, c, ordinal.get(box), 'item');
     const natural = subgrid?.rows ? 0 : value.prepare(inline.contentSize, undefined,
       inheritedColumns ? { columns: inheritedColumns } : undefined).height;
     const fixedHeight = layoutLength(s.height);
@@ -2204,14 +2216,15 @@ function measureBox(box: BoxNode): { min: number; max: number } {
  *  and with the collapsed gaps spent as spaceBefore. */
 function mapSiblings(
   boxes: BoxNode[], widthPx: number, c: Ctx, containingHeight?: number, staticChildren?: Map<number, BoxNode[]>,
+  keepFirstBreakMargin = false,
 ): FlowElement[] {
   return runOperation('mapSiblings', undefined, (context) =>
-    mapSiblingsSteps(boxes, widthPx, c, context, containingHeight, staticChildren));
+    mapSiblingsSteps(boxes, widthPx, c, context, containingHeight, staticChildren, keepFirstBreakMargin));
 }
 
 function* mapSiblingsSteps(
   boxes: BoxNode[], widthPx: number, c: Ctx, context: OperationContext, containingHeight?: number,
-  staticChildren?: Map<number, BoxNode[]>,
+  staticChildren?: Map<number, BoxNode[]>, keepFirstBreakMargin = false,
 ): OperationSteps<FlowElement[]> {
   if (boxes.length === 0) return [];
   const resolved = resolveBoxes(boxes, widthPx, (box) => {
@@ -2248,8 +2261,9 @@ function* mapSiblingsSteps(
     operationUnit: {
     const boxIndex = i;
     const box = resolved[i].box;
-    if (!c.ignorePageBreaks && breaksBefore(box)) carry = 0;
-    carry += gaps[i];
+    const startsNewPage = !c.ignorePageBreaks && breaksBefore(box);
+    if (startsNewPage) carry = 0;
+    carry += i === 0 && keepFirstBreakMargin && startsNewPage ? outerMargins(resolved[i]).top : gaps[i];
     let els: FlowElement[];
     if (resolved[i].box.kind === 'list-item') {
       ordinal ??= listStart(resolved[i].box);
@@ -2266,9 +2280,20 @@ function* mapSiblingsSteps(
       els = mapBox(resolved[i], pt(carry), c, containingHeight);
       i += 1;
     }
+    const startsWithBreak = els.find(el => el[pageOverlay] === undefined) === forcedPageBreak;
     if (!c.ignorePageBreaks && box.el !== null && box.style.breakBefore === 'page' && box.float === 'none'
-      && els.find(el => el[pageOverlay] === undefined) !== forcedPageBreak) {
+      && !startsWithBreak) {
       out.push(forcedPageBreak);
+    }
+    // A flex line or grid track can propagate a break discovered only after
+    // layout. If it starts the box, keep only the margin on the new page.
+    if (startsWithBreak && !startsNewPage && boxIndex > 0) {
+      const top = outerMargins(resolved[boxIndex]).top;
+      const first = els.findIndex(el => el !== forcedPageBreak && el[pageOverlay] === undefined);
+      if (first >= 0 && top !== carry) {
+        const element = els[first];
+        els[first] = withSpaceBefore(element, (element.spaceBefore ?? 0) + pt(top - carry));
+      }
     }
     if (els.length === 0) break operationUnit;
     const leading = staticChildren?.get(boxIndex);

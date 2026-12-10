@@ -31,7 +31,7 @@
  *  Flow's additive rule then reproduces the collapsed result exactly, with no
  *  change to Flow. */
 
-import { groupsPositionedBlock, type BoxNode } from './cssbox.js';
+import type { BoxNode } from './cssbox.js';
 import type { ResolvedBox } from './cssresolve.js';
 import { resolveBoxes } from './cssresolve.js';
 
@@ -142,7 +142,7 @@ export function outerMargins(r: ResolvedBox): { top: number; bottom: number } {
 export function breaksBefore(box: BoxNode): boolean {
   if (box.float !== 'none') return false;
   if (box.el !== null && box.style.breakBefore === 'page') return true;
-  if (box.kind === 'table' || box.content.kind !== 'blocks' || groupsPositionedBlock(box)) return false;
+  if (box.kind === 'table' || box.content.kind !== 'blocks') return false;
   const { display } = box.style;
   if (display === 'flex' || display === 'inline-flex' || display === 'grid' || display === 'inline-grid')
     return false;

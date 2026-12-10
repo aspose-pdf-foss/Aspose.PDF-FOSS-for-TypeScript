@@ -112,14 +112,120 @@ describe('HTML print page breaks', () => {
     expect(before - after).toBeCloseTo(12);
   });
 
-  it('keeps collapsed spacing when a positioned group suppresses the child break', () => {
+  it('moves a positioned group when its first child forces a break', () => {
     const doc = Document.New();
     doc.AddHtml('<style>body,p{margin:0;font:10pt/12pt serif}</style>'
       + '<p style="margin-bottom:20pt">Before</p><div style="position:relative;z-index:1">'
       + '<p style="break-before:page;margin-top:12pt">After</p></div>', { format });
-    expect(doc.Pages.map(text)).toEqual(['Before After']);
-    const [before, after] = doc.Pages[0].GetTextFragments().map(fragment => fragment.quad[1]);
-    expect(before - after).toBeCloseTo(32);
+    expect(doc.Pages.map(text)).toEqual(['Before', 'After']);
+    const [before, after] = doc.Pages.map(page => page.GetTextFragments()[0].quad[1]);
+    expect(before - after).toBeCloseTo(12);
+  });
+
+  it('keeps the first child margin inside a moved positioned frame', () => {
+    const doc = Document.New();
+    const { pages } = doc.AddHtml('<style>body,p{margin:0;font:10pt/12pt monospace}</style><p>Lead</p>'
+      + '<div style="position:relative;z-index:0;padding:8pt;border:2pt solid">'
+      + '<p style="break-before:page;margin-top:8pt">After</p></div>', { format });
+    expect(pages.map(text)).toEqual(['Lead', 'After']);
+    expect(pages[0].GetTextFragments()[0].quad[1] - pages[1].GetTextFragments()[0].quad[1]).toBeCloseTo(18);
+  });
+
+  it('keeps the in-flow position and static anchors of a split positioned group', () => {
+    const doc = Document.New();
+    const { pages } = doc.AddHtml('<style>body,p{margin:0;font:10pt/12pt monospace}</style><p>Lead</p>'
+      + '<div style="position:relative;z-index:0;left:15pt;top:3pt;width:140pt;padding:8pt 10pt 6pt;border:2pt solid">'
+      + '<p>Before</p><p style="position:absolute;top:0;right:0">TOP</p>'
+      + '<p style="break-before:page;margin-top:8pt">After</p>'
+      + '<p style="position:absolute;right:0">STATIC</p><p>Last</p></div><p>Tail</p>', {
+      format, marginLeft: 0, marginRight: 0, marginTop: 0, marginBottom: 0,
+    });
+    const first = pages[0].GetTextFragments();
+    expect(first.map(f => f.text).sort()).toEqual(['Before', 'Lead', 'TOP']);
+    const second = pages[1].GetTextFragments();
+    expect(second.map(f => f.text).sort()).toEqual(['After', 'Last', 'STATIC', 'Tail']);
+    const before = first.find(f => f.text === 'Before')!;
+    const after = second.find(f => f.text === 'After')!;
+    const last = second.find(f => f.text === 'Last')!;
+    const anchored = second.find(f => f.text === 'STATIC')!;
+    const tail = second.find(f => f.text === 'Tail')!;
+    expect(before.quad[0]).toBeCloseTo(27);
+    expect(after.quad[0]).toBeCloseTo(27);
+    expect(format.height - after.quad[1]).toBeCloseTo(21);
+    expect(last.quad[1]).toBeCloseTo(anchored.quad[1]);
+    expect(last.quad[1] - tail.quad[1]).toBeCloseTo(17);
+  });
+
+  it('continues a nested positioned group on the first column of the next page', () => {
+    const doc = Document.New();
+    const flow = doc.NewFlow({ format, columns: 2, columnGap: 12 });
+    flow.AddHtml('<style>body,p{margin:0;font:10pt/12pt monospace}</style>'
+      + '<div style="position:relative;z-index:1;left:10pt"><p>First</p>'
+      + '<div style="position:relative;z-index:1;left:5pt"><p>Inside</p>'
+      + '<p style="page-break-before:always">Second</p></div></div>');
+    const pages = flow.Render();
+    expect(pages.map(text)).toEqual(['First Inside', 'Second']);
+    expect(pages[1].GetTextFragments()[0].quad[0]).toBeCloseTo(pages[0].GetTextFragments()[1].quad[0]);
+  });
+
+  it('keeps a trailing break in an in-flow group in the rectangle remainder', () => {
+    const doc = Document.New();
+    const { page: first } = doc.AddPage(format);
+    const { remainder } = first.AddHtml('<div style="position:relative;z-index:0;border-bottom:3pt solid">'
+      + '<p>Before</p><div style="break-before:page"></div></div><p>After</p>', rect);
+    expect(text(first)).toBe('Before');
+    const { page: second } = doc.AddPage(format);
+    expect(placeElements(doc, second, remainder, rect).remainder).toEqual([]);
+    expect(text(second)).toBe('After');
+  });
+
+  it('can place a pending absolute child on an empty continuation', () => {
+    const doc = Document.New();
+    const { pages } = doc.AddHtml('<div style="position:relative;z-index:0">'
+      + '<p>Before</p><div style="break-before:page"></div>'
+      + '<p style="position:absolute;right:4pt;margin:0">Absolute</p></div><p>After</p>', { format });
+    expect(text(pages[0])).toBe('Before');
+    expect(pages[1].GetTextFragments().map(f => f.text).sort()).toEqual(['Absolute', 'After']);
+  });
+
+  it.each(['flex', 'grid'])('retains the new page margin when the first %s item breaks', (display) => {
+    const doc = Document.New();
+    const { pages } = doc.AddHtml('<style>body,p{margin:0;font:10pt/12pt monospace}</style>'
+      + '<p style="margin-bottom:20pt">Lead</p>'
+      + `<div style="display:${display};margin-top:4pt"><section><p style="break-before:page;margin-top:8pt">A</p>`
+      + '</section></div>', { format });
+    expect(pages.map(text)).toEqual(['Lead', 'A']);
+    expect(pages[0].GetTextFragments()[0].quad[1] - pages[1].GetTextFragments()[0].quad[1]).toBeCloseTo(12);
+  });
+
+  it('keeps the item margin and drops the flex gap at a nested leading break', () => {
+    const doc = Document.New();
+    const { pages } = doc.AddHtml('<style>body,p{margin:0;font:10pt/12pt monospace}</style>'
+      + '<div style="display:flex;flex-direction:column;gap:18pt"><p>A</p>'
+      + '<section style="margin-top:6pt"><p style="break-before:page">B</p></section></div>', { format });
+    expect(pages.map(text)).toEqual(['A', 'B']);
+    expect(pages[0].GetTextFragments()[0].quad[1] - pages[1].GetTextFragments()[0].quad[1]).toBeCloseTo(6);
+  });
+
+  it.each([
+    ['display:flex;gap:6pt', '<p>A</p><p style="break-before:page">B</p><p>C</p>', ['Lead', 'A B C Tail']],
+    ['display:flex;flex-direction:column;gap:6pt', '<p>A</p><p style="break-before:page">B</p><p>C</p>',
+      ['Lead A', 'B C Tail']],
+    ['display:flex;flex-wrap:wrap;width:200pt;gap:6pt', '<p style="width:93pt">A</p><p style="width:93pt">B</p>'
+      + '<p style="width:93pt">C</p><p style="width:93pt;page-break-before:always">D</p>', ['Lead A B', 'C D Tail']],
+    ['display:grid;grid-template-columns:repeat(2,90pt);gap:8pt',
+      '<p>A</p><p>B</p><p>C</p><p style="break-before:page">D</p>', ['Lead A B', 'C D Tail']],
+    ['display:flex;gap:7pt', '<section><p>A</p><p style="break-before:page">B</p><p>C</p></section>'
+      + '<section><p>D</p><p>E</p></section>', ['Lead A D E', 'B C Tail']],
+    ['display:grid;grid-template-columns:repeat(2,90pt);gap:8pt',
+      '<section><p>A</p><p style="break-before:page">B</p><p>C</p></section>'
+      + '<section><p>D</p><p>E</p></section><p>F</p>', ['Lead A D E', 'B C F Tail']],
+  ])('propagates CSS item breaks in %s', (layout, items, expected) => {
+    const doc = Document.New();
+    const { pages } = doc.AddHtml('<style>body,p{margin:0;font:10pt/12pt monospace}</style><p>Lead</p>'
+      + `<div style="${layout}">${items}</div><p>Tail</p>`, { format });
+    expect(pages.map(page => text(page).split(' ').sort().join(' ')))
+      .toEqual(expected.map(part => part.split(' ').sort().join(' ')));
   });
 
   it('keeps collapsed spacing inside a fixed box whose child break is suppressed', () => {

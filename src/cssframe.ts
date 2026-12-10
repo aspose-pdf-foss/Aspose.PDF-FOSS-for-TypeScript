@@ -504,6 +504,10 @@ export interface PositionedBox {
   width: number;
   height: number;
   row?: { top: number; height: number; column?: number };
+  /** Retained top margin when this item forces its row onto a new page. */
+  breakBefore?: number;
+  /** Border-box slice at an explicit page break. */
+  fragment?: { first: boolean; last: boolean; before: number; height: number };
   baselineGroup?: 0 | 1;
   frame: BoxFrame;
   elements: FlowElement[];
@@ -536,7 +540,9 @@ export function paintPositionedBox(
     const bodyCtx = split && ctx.structParent !== undefined ? { ...ctx, structParent: ctx.structParent.Append('Div') } : ctx;
     const innerCtx = positionedFragmentContext(bodyCtx, box, x, 0, area ? room : box.height, split);
     box.markAnchor?.(ctx.page, x, top);
-    paintFrame(ctx, frame, x, top, box.width, box.height);
+    const fragment = box.fragment;
+    paintFrame(ctx, frame, x, top, box.width, box.height,
+      fragment?.first, fragment?.last, fragment?.before, fragment?.height);
     paintPositionedContents(ctx, box, () => {
       const bodyX = x + frame.insetLeft, bodyTop = top - frame.insetTop;
       let tail: FlowElement[] = [];
@@ -552,10 +558,11 @@ export function paintPositionedBox(
       }
       for (const child of box.positioned ?? [])
         paintPositionedChild(innerCtx, child, x, top, overflow);
-      const pending = paintPendingPositioned(innerCtx, box.pendingPositioned, x, top, tail.length === 0, overflow);
+      const pending = paintPendingPositioned(innerCtx, box.pendingPositioned, x, top,
+        tail.length === 0 && (fragment?.last ?? true), overflow);
       if (tail.length > 0) deferPositionedOverflow(innerCtx, box, x, room, tail, pending, overflow);
     });
-  });
+  }, box.fragment === undefined ? undefined : box.height);
 }
 
 /** Only the contents carry past the box's ending edge. Flow places the next
@@ -914,7 +921,8 @@ function placeFragmentedItem(
   const { whole, used, last, topInset, budget } = itemSlice(item, room);
   const first = before === 0;
   // Keep the bottom border's area clear until the ending fragment paints it.
-  const frameHeight = last ? used : Math.min(used, Math.max(0, whole - (frame.borderBottom?.width ?? 0)));
+  const endingBorder = box.fragment?.last === false ? 0 : frame.borderBottom?.width ?? 0;
+  const frameHeight = last ? used : Math.min(used, Math.max(0, whole - endingBorder));
   let elements: FlowElement[] = [];
   let pendingPositioned: PositionedBox['pendingPositioned'];
 
@@ -922,7 +930,8 @@ function placeFragmentedItem(
   const fragmentCtx = positionedFragmentContext(ctx, box, x, before, used, item.fragmentTransform);
   withPositionedTransform(ctx, box, x, transformTop, () => {
     if (before === 0) box.markAnchor?.(ctx.page, x, transformTop);
-    paintFrame(ctx, frame, x, top, box.width, frameHeight, first, last, before, box.height);
+    paintFrame(ctx, frame, x, top, box.width, frameHeight, first && (box.fragment?.first ?? true),
+      last && (box.fragment?.last ?? true), before + (box.fragment?.before ?? 0), box.fragment?.height ?? box.height);
     paintPositionedContents(ctx, box, () => {
       elements = placeFragmentContents(item, fragmentCtx, x + frame.insetLeft, top - topInset, budget, overflow);
       if (first) {
@@ -930,7 +939,7 @@ function placeFragmentedItem(
           paintPositionedChild(fragmentCtx, child, x, top, overflow);
       }
       pendingPositioned = paintPendingPositioned(fragmentCtx, item.pendingPositioned,
-        x, top + before, elements.length === 0, overflow);
+        x, top + before, elements.length === 0 && (box.fragment?.last ?? true), overflow);
     });
   }, item.fragmentTransform ? used : undefined);
 
@@ -999,9 +1008,10 @@ type PaintPlacement = (ctx: PlaceContext, paint: (at?: PlaceContext) => PlaceRes
 
 class OffsetElement implements FlowElement {
   constructor(private readonly inner: FlowElement, private readonly dx: number, private readonly dy: number,
-    private readonly paintPlacement?: PaintPlacement, private readonly carryPaint = true) {}
+    private readonly paintPlacement?: PaintPlacement, private readonly carryPaint = true,
+    private readonly spaceBeforeOverride?: number) {}
 
-  get spaceBefore() { return this.inner.spaceBefore; }
+  get spaceBefore() { return this.spaceBeforeOverride ?? this.inner.spaceBefore; }
   get spaceAfter() { return this.inner.spaceAfter; }
   get clear() { return this.inner.clear; }
   get floatIndependent() { return this.inner.floatIndependent; }
@@ -1050,7 +1060,7 @@ class OffsetElement implements FlowElement {
 
   shrinkToFit(width: number, height: number) {
     const item = this.inner.shrinkToFit?.(width, height);
-    return item && new OffsetElement(item, this.dx, this.dy, this.paintPlacement, this.carryPaint);
+    return item && new OffsetElement(item, this.dx, this.dy, this.paintPlacement, this.carryPaint, this.spaceBeforeOverride);
   }
 
   place(ctx: PlaceContext): PlaceResult {
@@ -1066,6 +1076,10 @@ class OffsetElement implements FlowElement {
     return { ...result, remainder: result.remainder && new OffsetElement(result.remainder, this.dx, this.dy,
       paintPlacement, this.carryPaint) };
   }
+}
+
+export function withSpaceBefore(element: FlowElement, spaceBefore: number): FlowElement {
+  return new OffsetElement(element, 0, 0, undefined, true, spaceBefore);
 }
 
 /** Relative offsets change painted coordinates and retain ordinary pagination. */
@@ -1174,6 +1188,39 @@ export function floatAvoidingBlock(
   return block;
 }
 
+/** Use the original box's painting scope and continuous border geometry
+ *  across the content sections on either side of a forced page break. */
+function positionedPageSlices(box: PositionedBox): { leadingBreak: boolean; slices: PositionedBox[] } {
+  const sections: FlowElement[][] = [[]];
+  for (const element of box.elements) {
+    if (element === forcedPageBreak) sections.push([]);
+    else sections.at(-1)!.push(element);
+  }
+  if (sections.length === 1) return { leadingBreak: false, slices: [box] };
+  const leadingBreak = sections[0].length === 0;
+  if (leadingBreak) sections.shift();
+  const { frame } = box;
+  const extra = Math.max(0, box.height - box.contentHeight - frame.insetTop - frame.insetBottom);
+  let before = 0;
+  const slices = sections.map((elements, index): PositionedBox => {
+    const first = index === 0, last = index === sections.length - 1;
+    const margin = !first || leadingBreak ? elements[0]?.spaceBefore ?? 0 : 0;
+    const insetTop = (first ? frame.insetTop : 0) + margin;
+    const insetBottom = last ? frame.insetBottom : 0;
+    const contentHeight = measureElements(elements, box.contentWidth);
+    const height = Math.max(0, insetTop + contentHeight + insetBottom + (last ? extra : 0));
+    const fragment = { first, last, before, height: box.height };
+    before += height;
+    return {
+      ...box, elements, contentHeight, height, fragment,
+      y: first ? box.y : 0, row: undefined,
+      frame: { ...frame, insetTop, insetBottom },
+      markAnchor: first ? box.markAnchor : undefined, positioned: first ? box.positioned : undefined,
+    };
+  });
+  return { leadingBreak, slices };
+}
+
 /** Split at independent horizontal bands. The Flow engine can move a band as
  *  a unit. Contents use the ordinary rect placer, sharing its tag parent. */
 export function positionedBoxes(
@@ -1212,11 +1259,50 @@ export function positionedBoxes(
   bands[0].top = 0;
   const last = bands[bands.length - 1];
   last.bottom = Math.max(last.bottom, height);
-  return bands.map((band, i) => {
+  return bands.flatMap((band, i) => {
+    const gap = i === 0 ? spacing.spaceBefore ?? 0 : band.top - bands[i - 1].bottom;
     const items = band.items.sort((a, b) => a.index - b.index);
+    const trackStart = items.reduce((top, { box }) => Math.min(top, box.row?.top ?? box.y), band.tracks[0]?.top ?? Infinity);
+    const forced = items.find(({ box }) => box.breakBefore !== undefined
+      && (box.row === undefined || box.row.top <= trackStart + LAYOUT_EPSILON));
+    const breakMargin = forced?.box.breakBefore;
+    const markStart = i === 0 ? spacing.markStart : undefined;
+    const clear = i === 0 ? spacing.clear : undefined;
+    if (!items.some(({ box }) => box.elements.includes(forcedPageBreak))) {
+      const el = renderBand(band, breakMargin !== undefined && i > 0 ? breakMargin : gap, markStart, clear);
+      return breakMargin === undefined ? [el] : [forcedPageBreak, el];
+    }
+
+    const slices = items.map(({ box, index }) => ({ ...positionedPageSlices(box), index }));
+    const occupiedBottom = items.reduce((bottom, { box }) => Math.max(bottom, box.y + box.height), band.top);
+    const trailing = band.bottom - occupiedBottom;
+    let breakBefore = breakMargin !== undefined || slices.some(slice => slice.leadingBreak);
+    const fragments: FlowElement[] = [];
+    const count = slices.reduce((max, slice) => Math.max(max, slice.slices.length), 0);
+    for (let part = 0; part < count; part++) {
+      const first = part === 0;
+      const top = first ? band.top : 0;
+      const items = slices.flatMap(({ slices, index }) => slices[part] === undefined ? [] : [{ box: slices[part], index }]);
+      const bottom = items.reduce((max, { box }) => Math.max(max, box.y + box.height), top)
+        + (part === count - 1 ? trailing : 0);
+      if (breakBefore) fragments.push(forcedPageBreak);
+      // An empty final fragment can still carry the group's ending border.
+      if (bottom > top || items.some(({ box }) => box.elements.length > 0 || box.pendingPositioned?.length
+        || box.positioned?.length) || (first && markStart !== undefined)) {
+        fragments.push(renderBand({ top, bottom, items, tracks: [] }, first ? (i > 0 ? breakMargin ?? gap : gap) : 0,
+          first ? markStart : undefined, first ? clear : undefined));
+      }
+      breakBefore = true;
+    }
+    return fragments;
+  });
+
+  function renderBand(
+    band: Interval, gap: number, markStart: ((ctx: PlaceContext) => void) | undefined, clear: FlowClear | undefined,
+  ): FlowElement {
+    const { items } = band;
     // A zero-height item can still have visible overflow. A positive measure
     // lets the surrounding block frame reach the item’s placement method.
-    const markStart = i === 0 ? spacing.markStart : undefined;
     const minimum = markStart !== undefined || items.some(({ box }) => box.contentHeight > 0 || box.positioned?.length
       || box.pendingPositioned?.length) ? LAYOUT_EPSILON : 0;
     const used = Math.max(minimum, band.bottom - band.top);
@@ -1233,8 +1319,8 @@ export function positionedBoxes(
       ? band.tracks.map(({ top, bottom }) => ({ top: top - band.top, bottom: bottom - band.top }))
       : undefined);
     const el: FlowElement = {
-      spaceBefore: i === 0 ? spacing.spaceBefore ?? 0 : band.top - bands[i - 1].bottom,
-      clear: i === 0 ? spacing.clear : undefined,
+      spaceBefore: gap,
+      clear,
       baselines() {
         if (items.length === 0) return undefined;
         const baselineItem = (end: 0 | 1) => {
@@ -1286,7 +1372,7 @@ export function positionedBoxes(
       },
     };
     return el;
-  });
+  }
 }
 
 /** A built SVG form, drawn into the element's own box.
