@@ -69,6 +69,40 @@ it.each([
   expect(line.quad[2] - line.quad[0]).toBeCloseTo(28.08, 1);
 });
 
+it('matches the embedded-font size threshold at an indented HTML line', () => {
+  const font = readFileSync(new URL('../fonts/LiberationSerif-Regular.ttf', import.meta.url));
+  const line = '(E) is delivered to the responsible organization at its principal executive offices at the following time:';
+  const render = (size: string) => {
+    const doc = Document.New();
+    doc.AddHtml('<style>@font-face{font-family:Probe;src:url(probe.ttf)}body,p{margin:0}'
+      + `p{font:${size}/12pt Probe;text-indent:13%}</style><p><a href="https://example.test/">${line}</a></p>`, {
+      format: PageFormat.custom(500, 48), marginLeft: 21, marginRight: 12.5, marginTop: 6, marginBottom: 6,
+      resolveFont: () => font,
+    });
+    return Document.Open(doc.Save()).Pages[0];
+  };
+  const layoutWidth = (page: ReturnType<typeof render>) => {
+    const [link] = page.Annotations;
+    expect(link).toBeInstanceOf(LinkAnnotation);
+    const [left, , right] = link.Rect!;
+    return right - left;
+  };
+
+  // Chrome 158 measures the same Liberation Serif glyphs at 405.797 pt for
+  // 10 pt, but at 406.102 pt for 13.34 CSS px. The indent leaves 405.855 pt.
+  const page = render('10pt');
+  expect(page.MediaBox).toEqual([0, 0, 500, 48]);
+  expect(page.GetText().trim()).toBe(line);
+  const [fragment] = page.GetTextFragments();
+  expect(fragment.quad[0]).toBeCloseTo(81.645, 4);
+  expect(fragment.fontSize).toBeCloseTo(9.9975, 6);
+  expect(layoutWidth(page)).toBeCloseTo(405.797, 2);
+  expect(layoutWidth(render('13.329px'))).toBeCloseTo(405.492, 2);
+  expect(layoutWidth(render('8.03px'))).toBeCloseTo(244.453, 2);
+  expect(layoutWidth(render('8.11px'))).toBeCloseTo(246.586, 2);
+  expect(render('13.34px').GetText().trim()).toBe(line.replace(' time:', '\ntime:'));
+});
+
 it('keeps the fallback line of an unresolved table image in the row at a page break', () => {
   // Chrome 158 places LOGO at x=12 pt and the footer on the second 50 pt page.
   const font = readFileSync(new URL('../fonts/LiberationSerif-Regular.ttf', import.meta.url));

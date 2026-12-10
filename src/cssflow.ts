@@ -684,19 +684,23 @@ function scaleTextRuns(runs: TextRun[], style: ComputedStyle, c: Ctx, width?: nu
   if (style.lineHeight !== 'normal' || runs.length === 0) return scaled;
   const blockSize = style.fontSize > 0 ? style.fontSize : 16;
   const strut = cssNormalLineMetrics(c.resolveStyleFont(style), style.fontSize);
-  const spans = runs.map((run: CssTextRun) => run[inlineNormalLeading]
-    ? cssNormalLineMetrics(run.font, run.fontSize ?? blockSize) : undefined);
+  const spans = runs.map((run: CssTextRun) => {
+    const size = run[inlineNormalLeading];
+    return size === undefined ? undefined : cssNormalLineMetrics(run.font, size);
+  });
   if (strut === undefined && spans.every(span => span === undefined)) return scaled;
   const base = lineMetricsInPoints(strut ?? defaultLineMetrics(blockSize));
   return scaled.map((run, i): MeasuredTextRun => {
     const { font } = run;
+    const nominalSize = pt((runs[i] as CssTextRun)[inlineNormalLeading] ?? blockSize);
     return {
       ...run,
       [runLineMetrics]: {
         strut: base,
         span: lineMetricsInPoints(spans[i] ?? defaultLineMetrics(runs[i].fontSize ?? blockSize)),
+        // Keep the conservative bounds used for fitting at the page edges.
         inkBounds: spans[i] !== undefined && typeof font === 'object'
-          ? (text, size) => cssGlyphInkBounds(font, text, size) : undefined,
+          ? (text, size) => cssGlyphInkBounds(font, text, Math.max(size, nominalSize)) : undefined,
       },
     };
   });

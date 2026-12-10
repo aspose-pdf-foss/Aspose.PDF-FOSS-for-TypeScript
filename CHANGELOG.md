@@ -1093,6 +1093,11 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ### Fixed
 
+- **Fractional font widths in HTML print layout.** Embedded HTML text uses
+  Blink's hundredth-pixel font size for measuring, wrapping, and
+  drawing. This keeps words that fit by a fraction of a point on the
+  current line. (f2jz.16.5)
+
 - **Unavailable images in HTML table cells.** A nonblank `alt` label takes
   up space in its row and appears as selectable text. The import report
   identifies the unavailable image by its source. (f2jz.16.4)

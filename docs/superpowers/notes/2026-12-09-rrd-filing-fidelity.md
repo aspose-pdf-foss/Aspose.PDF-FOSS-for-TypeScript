@@ -357,6 +357,45 @@ and 230 of 243 matching spans. With Times New Roman and the measured
 Section 230 remains the sole difference in the adjusted comparison and is
 tracked in `f2jz.16.5`.
 
+## Fractional embedded font sizes
+
+In the pinned print geometry, Chrome 158 places an ordinary line at x = 96 pt
+and a line with `text-indent: 50%` at x = 329.25 pt. The difference confirms
+the 466.50 pt body width independently of link rectangles. The left edge of
+the 13% indented line is x = 156.645 pt to three decimals, leaving 405.855 pt
+of line width.
+
+The section 230 line measures 405.89844 pt at exactly 10 pt with Times New
+Roman or the bundled Liberation Serif. In Chrome, both faces measure
+405.79688 pt in the unfragmented print-media DOM. The PDF selects 13.33 CSS px
+for the authored 10 pt size. The same font advances at 13.33 px (9.9975 pt)
+give 405.79696 pt in TypeScript. Chrome uses single-precision arithmetic and
+truncates the effective glyph size to hundredths of a CSS pixel. [Blink font description](https://chromium.googlesource.com/chromium/src/+/500947f508e484696c809b5ea84568bfd51b320a/third_party/blink/renderer/platform/fonts/font_description.cc#272) [Blink font size precision](https://chromium.googlesource.com/chromium/src/+/11023945ec0c56553bf2e39c5d422b1bcdcb6aa2/third_party/blink/renderer/platform/fonts/font_cache_key.h#50)
+
+The portable regression uses the same Liberation Serif file in Chrome and
+TypeScript. At 10 pt it fits the last word. At 13.34 px the line grows to
+406.10156 pt in Chrome and the word wraps. Additional cases at 13.329 px,
+8.03 px, and 8.11 px distinguish truncation and the single-precision boundary.
+The test checks layout widths through link geometry and reads the emitted
+font size from the PDF. PDF font width arrays already round entries to a
+thousandth of an em, so extracted glyph bounds can differ from layout widths.
+
+| TypeScript settings on the pinned filing | Pages | Equal spans |
+| --- | ---: | ---: |
+| Original settings | 352 | 231 |
+| Bare `serif` resolved to Times New Roman | 344 | 239 |
+| Right margin adjusted to match Chrome's in-flow body width | 347 | 236 |
+| Both adjustments | 340 | 243 |
+
+With both adjustments, section 230 now prints `D-4` on the first page of the
+section at 760.39 pt from the top, compared with 760.50 pt in Chrome. Both
+print 340 pages and every section span agrees. The original settings give
+TypeScript the requested paper size and margins, with a 466 pt inset body
+and the importer's built-in serif fallback. The 12 extra pages contain only
+their printed page numbers. All variants retain the 242 breaks, 243 section
+starts, and 356 local jumps and pass `qpdf --check`.
+(f2jz.16.5)
+
 ## Reproduce
 
 Save the original HTML from the SEC or its mirror, then run the following in

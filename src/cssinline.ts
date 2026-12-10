@@ -48,7 +48,8 @@ export const inlineOffsets = Symbol('inlineOffsets');
 export const inlineNormalLeading = Symbol('inlineNormalLeading');
 export type CssTextRun = WrappingTextRun & {
   [inlineOffsets]?: readonly ComputedStyle[];
-  [inlineNormalLeading]?: boolean;
+  /** Computed CSS size before quantizing the glyph size. */
+  [inlineNormalLeading]?: number;
 };
 
 export interface CssFragmentLinks {
@@ -97,6 +98,13 @@ export function cssLineHeight(style: ComputedStyle): number | undefined {
   const { fontSize, lineHeight } = style;
   if (lineHeight === 'normal') return undefined;
   return 'number' in lineHeight ? lineHeight.number * fontSize : lineHeight.px;
+}
+
+/** Blink renders embedded glyphs at a size truncated to hundredths of a CSS
+ *  pixel. Use its float precision at the boundary between two hundredths. */
+function effectiveGlyphSize(fontSize: number): number {
+  const size = Math.floor(Math.fround(Math.fround(fontSize) * 100)) / 100;
+  return size > 0 && Number.isFinite(size) ? size : fontSize;
 }
 
 /** TrueType glyph boxes carry ink bounds in their ten-byte headers. */
@@ -220,11 +228,11 @@ function runFor(
   const run: CssTextRun = {
     text,
     font,
-    fontSize: st.fontSize,
+    fontSize: typeof font === 'object' ? effectiveGlyphSize(st.fontSize) : st.fontSize,
     color: rgbOf(st.color),
     ...cssLatinKerning(font, text),
   };
-  if (st.lineHeight === 'normal' && typeof run.font === 'object') run[inlineNormalLeading] = true;
+  if (st.lineHeight === 'normal' && typeof font === 'object') run[inlineNormalLeading] = st.fontSize;
   if (s.offsets !== undefined) run[inlineOffsets] = s.offsets;
   // TextRun.color has no alpha. Flatten and RECORD, rather than dropping the
   // colour or inventing a field every existing caller would have to ignore.
