@@ -25,8 +25,8 @@ export interface PlaceElementsOptions {
   paragraphSpacing?: number;
   /** Grouping element the placed content tags under. Omit for untagged output. */
   structParent?: StructElement;
-  /** Fresh column height, when this rect is a slice of a larger region. @internal */
-  fragmentHeight?: number;
+  /** Fresh column height. Use null to paint a box as a single piece. @internal */
+  fragmentHeight?: number | null;
   /** Inherit the enclosing Flow's fresh-column fallback. @internal */
   fragmentOverflow?: boolean;
   /** Whether an element at this slice's top may use the rect's shrink fallback. @internal */
@@ -187,7 +187,7 @@ export function* placeElementsSteps(doc: Document, page: Page, elements: FlowEle
     const res = el.place({
       doc, page, x: elemX, top: elTop, width: elemWidth, availHeight,
       pageArea, fragmentX, deferOverlay,
-      fragmentHeight: options.fragmentHeight ?? h,
+      fragmentHeight: options.fragmentHeight === null ? undefined : options.fragmentHeight ?? h,
       fragmentOverflow: options.fragmentOverflow && !started && !besideFloat,
       paragraphSpacing: ps, structParent: options.structParent, besideFloat, floatInsets,
     });
@@ -196,6 +196,10 @@ export function* placeElementsSteps(doc: Document, page: Page, elements: FlowEle
       top = elTop - res.usedHeight;
       started = true;
       if (res.remainder) {
+        if (res.breakAfter) {
+          stopped = stop([forcedPageBreak, res.remainder, ...elements.slice(i + 1)]);
+          break operationUnit;
+        }
         // Beside a float, the remainder resumes at full width below the band
         // rather than ending the rect.
         if (reflowAtBoundary && boundary > y) {

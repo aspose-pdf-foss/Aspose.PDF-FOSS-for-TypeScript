@@ -331,6 +331,7 @@ class BoxElement implements FlowElement {
     return {
       usedHeight: used,
       drew: res.drew,
+      breakAfter: res.breakAfter,
       remainder: res.remainder === null ? null
         : new BoxElement(res.remainder, f, false, this.last, 0, this.spaceAfter,
           undefined, this.run, this.gapAfter),
@@ -563,7 +564,8 @@ export function paintPositionedBox(
         const budget = contentHeight + LAYOUT_EPSILON;
         const { remainder } = placeElements(ctx.doc, ctx.page, box.elements,
           [bodyX, bodyTop - budget, contentWidth, budget],
-          { structParent: ctx.structParent, deferOverlay: innerCtx.deferOverlay, fragmentX: ctx.fragmentX, pageArea: ctx.pageArea });
+          { structParent: ctx.structParent, deferOverlay: innerCtx.deferOverlay, fragmentHeight: null,
+            fragmentX: ctx.fragmentX, pageArea: ctx.pageArea });
         if (remainder.length > 0) overflow();
       }
       for (const child of box.positioned ?? [])
@@ -724,7 +726,7 @@ function fragmentCanPlace(probe: MeasureResult | undefined, budget: number): boo
     && (probe.fits || probe.usedHeight > 0);
 }
 
-interface GridFragmentTrack { top: number; bottom: number }
+interface GridFragmentTrack { top: number; bottom: number; breakBefore?: boolean }
 
 /** A flex row or a continuous group of grid tracks can span fragmentainers.
  *  Each item maintains its own remainder and its horizontal position. */
@@ -751,12 +753,28 @@ class FragmentedRow implements FlowElement {
     return this.slice(ctx);
   }
 
-  private slice(ctx: MeasureContext): MeasureResult & { paintHeight?: number; deferredRow?: number } {
+  private slice(ctx: MeasureContext): MeasureResult & {
+    paintHeight?: number; deferredRow?: number; forcedTrack?: GridFragmentTrack;
+  } {
     if (ctx.besideFloat && ctx.width + LAYOUT_EPSILON < this.width)
       return { usedHeight: 0, fits: false };
-    if (this.height <= ctx.availHeight + LAYOUT_EPSILON)
+    const tracks = this.tracks;
+    const marked = ctx.fragmentHeight === undefined ? undefined : tracks?.find(track => track.breakBefore);
+    const forcedTrack = tracks !== undefined && marked !== undefined
+      && (marked.top <= ctx.availHeight + LAYOUT_EPSILON || marked.top === gridGapEnd(tracks, ctx.availHeight)) ? marked : undefined;
+    if (forcedTrack === undefined && this.height <= ctx.availHeight + LAYOUT_EPSILON)
       return { usedHeight: this.flowHeight, paintHeight: this.height, fits: true };
     const deferredRow = this.gridRowToDefer(ctx);
+    if (tracks !== undefined && forcedTrack !== undefined && (deferredRow === undefined || forcedTrack.top <= deferredRow)) {
+      // Items that started in earlier tracks can fill the page, including a
+      // span that crosses the break. Defer only items starting at or after it.
+      const trackEnd = tracks.reduce((end, track) =>
+        track.top < forcedTrack.top ? Math.max(end, track.bottom) : end, LAYOUT_EPSILON);
+      const height = this.items.reduce((end, item) => item.rowOffset === undefined || item.rowOffset < forcedTrack.top
+        ? Math.max(end, item.offset + (item.visibleOverflow ? item.remaining : itemFragmentHeight(item))) : end, trackEnd);
+      return { usedHeight: Math.min(height, ctx.availHeight), paintHeight: ctx.availHeight,
+        fits: false, deferredRow: forcedTrack.top, forcedTrack };
+    }
     if (deferredRow !== undefined && deferredRow <= LAYOUT_EPSILON && this.items.every((item) => item.before === 0))
       return { usedHeight: 0, fits: false };
     if (ctx.availHeight > LAYOUT_EPSILON
@@ -826,7 +844,7 @@ class FragmentedRow implements FlowElement {
         && ctx.pageArea?.local !== true && ctx.pageArea?.pageAt !== undefined);
       checkPositionedExtent(ctx, this.height, paginates);
     }
-    const { usedHeight, fits, deferredRow, paintHeight } = this.slice(ctx);
+    const { usedHeight, fits, deferredRow, forcedTrack, paintHeight } = this.slice(ctx);
     if (paintHeight === undefined) return { usedHeight: 0, drew: false, remainder: this };
     if (ctx.width + LAYOUT_EPSILON < this.width) this.onCompromise?.('squeezed');
     const tracks = this.tracks;
@@ -863,15 +881,18 @@ class FragmentedRow implements FlowElement {
       items.push(placed);
     }
 
-    const nextTracks = tracks?.flatMap(({ top, bottom }) => {
+    const nextTracks = tracks?.flatMap((track) => {
+      const { top, bottom } = track;
       const shift = deferredRow !== undefined && top >= deferredRow ? deferredRow : paintHeight;
-      return bottom - shift > LAYOUT_EPSILON ? [{ top: top === gapEnd ? 0 : top - shift, bottom: bottom - shift }] : [];
+      const breakBefore = track.breakBefore && track !== forcedTrack;
+      return bottom - shift > LAYOUT_EPSILON || breakBefore
+        ? [{ top: top === gapEnd ? 0 : top - shift, bottom: bottom - shift, breakBefore }] : [];
     });
-    const remaining = fits ? 0 : Math.max(this.remaining - paintHeight, nextTracks?.at(-1)?.bottom ?? 0);
-    const remainder = items.length > 0 || remaining > LAYOUT_EPSILON
+    const remaining = fits ? 0 : Math.max(this.remaining - (forcedTrack?.top ?? paintHeight), nextTracks?.at(-1)?.bottom ?? 0);
+    const remainder = items.length > 0 || remaining > LAYOUT_EPSILON || nextTracks?.some(track => track.breakBefore)
       ? new FragmentedRow(items, this.width, Math.max(0, remaining), nextTracks) : null;
     if (remainder !== null) remainder.onCompromise = this.onCompromise;
-    return { usedHeight, drew: true, remainder };
+    return { usedHeight, drew: true, remainder, breakAfter: forcedTrack !== undefined };
   }
 }
 
@@ -1344,8 +1365,19 @@ export function positionedBoxes(
     const breakMargin = forced?.box.breakBefore;
     const markStart = i === 0 ? spacing.markStart : undefined;
     const clear = i === 0 ? spacing.clear : undefined;
-    if (!items.some(({ box }) => box.elements.includes(forcedPageBreak))) {
-      const el = renderBand(band, breakMargin !== undefined && i > 0 ? breakMargin : gap, markStart, clear);
+    const forcedTracks = grid ? new Set(items.flatMap(({ box }) => box.breakBefore !== undefined && box.row !== undefined
+      && box.row.top > trackStart + LAYOUT_EPSILON ? [box.row.top] : [])) : undefined;
+    const adjusted = forcedTracks?.size ? items.map(item => {
+      const { box } = item;
+      if (box.row === undefined || !forcedTracks.has(box.row.top) || !box.elements.includes(forcedPageBreak)) return item;
+      const { leadingBreak, slices } = positionedPageSlices(box);
+      return leadingBreak && slices.length === 1 ? { ...item, box: { ...slices[0], row: box.row } } : item;
+    }) : items;
+    if (!adjusted.some(({ box }) => box.elements.includes(forcedPageBreak))) {
+      for (const track of band.tracks) {
+        if (forcedTracks?.has(track.top)) track.breakBefore = true;
+      }
+      const el = renderBand({ ...band, items: adjusted }, breakMargin !== undefined && i > 0 ? breakMargin : gap, markStart, clear);
       return breakMargin === undefined ? [el] : [forcedPageBreak, el];
     }
 
@@ -1386,6 +1418,7 @@ export function positionedBoxes(
     const needed = separatesOverflow ? items.reduce((height, { box }) =>
       Math.max(height, box.y - band.top + boxContentExtent(box)), used) : used;
     const hasTracks = band.tracks.length > 0;
+    const hasTrackBreak = band.tracks.some(track => track.breakBefore);
     const overflowingBlock = spacing.paginateOverflow && needed > used + LAYOUT_EPSILON;
     const blockedByFloat = (ctx: MeasureContext) => ctx.besideFloat && ctx.width + 1e-8 < width;
     // Grid tracks split when their visible content needs more room. A
@@ -1393,13 +1426,13 @@ export function positionedBoxes(
     const canSplit = (ctx: MeasureContext) => spacing.fragmentRows && ctx.fragmentHeight !== undefined
       && (used > ctx.fragmentHeight + LAYOUT_EPSILON || hasTracks || overflowingBlock)
       && (hasTracks || used > ctx.availHeight + LAYOUT_EPSILON)
-      && needed > ctx.availHeight + LAYOUT_EPSILON;
+      && (hasTrackBreak || needed > ctx.availHeight + LAYOUT_EPSILON);
     const fragment = () => new FragmentedRow(items.map(({ box }) => ({
       ...firstItemFragment(box, box.y - band.top, spacing.fragmentRows === 'positioned'),
       visibleOverflow: separatesOverflow && boxContentExtent(box) > box.height + LAYOUT_EPSILON,
       rowOffset: grid && box.row !== undefined ? box.row.top - band.top : undefined,
     })), width, used, grid
-      ? band.tracks.map(({ top, bottom }) => ({ top: top - band.top, bottom: bottom - band.top }))
+      ? band.tracks.map(({ top, bottom, breakBefore }) => ({ top: top - band.top, bottom: bottom - band.top, breakBefore }))
       : undefined);
     const el: FlowElement = {
       spaceBefore: gap,

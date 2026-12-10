@@ -8,6 +8,15 @@ const format = PageFormat.custom(658, 842);
 const rect: [number, number, number, number] = [90, 72, 478, 698];
 const text = (page: Page) => page.GetText().trim().replace(/\s+/g, ' ');
 
+const gridTrackPrint = PageFormat.custom(240, 150);
+const noMargins = { marginLeft: 0, marginRight: 0, marginTop: 0, marginBottom: 0 };
+const gridTrackHtml = (lines: string, right: string, rows = '') =>
+  '<style>body,p{margin:0;font:10pt/12pt monospace}</style><p>Lead</p>'
+  + `<div style="display:grid;grid-template-columns:repeat(2,90pt);gap:8pt;${rows}">`
+  + `<div style="grid-row:span 2">${Array.from(lines, line => `<p>${line}</p>`).join('')}</div>`
+  + `<p>${right}</p><p style="break-before:page;margin-top:8pt">Break</p></div><p>Tail</p>`;
+const pageWords = (page: Page) => text(page).split(' ').sort().join(' ');
+
 const filing = `<!doctype html><p>Cover</p>
 <p Style='page-break-before:always'>
 <hr size="3" style="color:#999" width="100%" align="center">
@@ -227,6 +236,60 @@ describe('HTML print page breaks', () => {
       + `<div style="${layout}">${items}</div><p>Tail</p>`, { format });
     expect(pages.map(page => text(page).split(' ').sort().join(' ')))
       .toEqual(expected.map(part => part.split(' ').sort().join(' ')));
+  });
+
+  it.each(['document', 'columns', 'page rectangle'])('breaks before a crossed grid track in a %s', (entry) => {
+    // Chrome 158.0.8127.108, 240 by 150 pt print area and zero margins.
+    const doc = Document.New();
+    const html = gridTrackHtml('ABC', 'D');
+    if (entry === 'document') {
+      doc.AddHtml(html, { format: gridTrackPrint, ...noMargins });
+    } else if (entry === 'columns') {
+      const flow = doc.NewFlow({ format: PageFormat.custom(500, 150), columns: 2, columnGap: 20, ...noMargins });
+      flow.AddHtml(html);
+      flow.Render();
+    } else {
+      const gridRect: [number, number, number, number] = [0, 0, 240, 150];
+      const { page: first } = doc.AddPage(gridTrackPrint);
+      const { remainder } = first.AddHtml(html, gridRect);
+      const { page: second } = doc.AddPage(gridTrackPrint);
+      expect(placeElements(doc, second, remainder, gridRect).remainder).toEqual([]);
+    }
+    const { Pages: pages } = doc;
+    expect(pages.map(pageWords)).toEqual(['A B C D Lead', 'Break Tail']);
+    const firstBaseline = pages[0].GetTextFragments().find(fragment => fragment.text === 'Lead')!.quad[1];
+    const next = pages[1].GetTextFragments();
+    const row = next.find(fragment => fragment.text === 'Break')!;
+    const tail = next.find(fragment => fragment.text === 'Tail')!;
+    expect(row.quad[0]).toBeCloseTo(98);
+    expect(firstBaseline - row.quad[1]).toBeCloseTo(8);
+    expect(row.quad[1] - tail.quad[1]).toBeCloseTo(12);
+  });
+
+  it('continues a tall grid span alongside the track with the forced break', () => {
+    const doc = Document.New();
+    const { pages } = doc.AddHtml(gridTrackHtml('ABCDEFGHIJKLMNO', 'First'), { format: gridTrackPrint, ...noMargins });
+    expect(pages.map(pageWords)).toEqual(['A B C D E F First G H I J K Lead', 'Break L M N O Tail']);
+    const continued = pages[1].GetTextFragments();
+    expect(continued.find(f => f.text === 'L')!.quad[1] - continued.find(f => f.text === 'Break')!.quad[1]).toBeCloseTo(8);
+  });
+
+  it('opens only one page when a forced grid track follows a gap at the page boundary', () => {
+    const doc = Document.New();
+    const { pages } = doc.AddHtml(gridTrackHtml('ABC', 'D', 'grid-template-rows:132pt 20pt'), {
+      format: gridTrackPrint, ...noMargins,
+    });
+    expect(pages.map(pageWords)).toEqual(['A B C D Lead', 'Break Tail']);
+  });
+
+  it('uses the crossed grid track for a break propagated from its first child', () => {
+    const doc = Document.New();
+    const html = gridTrackHtml('ABC', 'D').replace(
+      '<p style="break-before:page;margin-top:8pt">Break</p>',
+      '<section style="margin-top:8pt"><p style="break-before:page">Break</p></section>',
+    );
+    const { pages } = doc.AddHtml(html, { format: gridTrackPrint, ...noMargins });
+    expect(pages.map(pageWords)).toEqual(['A B C D Lead', 'Break Tail']);
   });
 
   it('keeps collapsed spacing inside a fixed box whose child break is suppressed', () => {

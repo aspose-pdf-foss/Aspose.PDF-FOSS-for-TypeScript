@@ -1093,6 +1093,11 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ### Fixed
 
+- **Forced page breaks before spanned grid tracks.** A break on a later
+  grid track keeps earlier items in place and carries unfinished spanning
+  content alongside the deferred track. The deferred item retains its top
+  margin. (f2jz.26)
+
 - **Baselines for explicit HTML line heights.** Paragraphs and table cells
   use the font's ascender and descender to split leading around the baseline
   within their existing line bands. HTML list markers align with the adjusted

@@ -2311,7 +2311,9 @@ export class Flow {
         atColumnStart = false;
         if (res.remainder) {
           queue.unshift(res.remainder);
-          if (reflowAtBoundary) {
+          if (res.breakAfter) {
+            queue.unshift(forcedPageBreak);
+          } else if (reflowAtBoundary) {
             // Reflowed where the channel widens: continue there — possibly still
             // beside a taller float on the other side.
             colTop = boundary;

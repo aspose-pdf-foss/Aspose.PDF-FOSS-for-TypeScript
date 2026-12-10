@@ -121,6 +121,8 @@ export interface PlaceResult {
   /** Overflow to continue in the next column/page, or `null` if fully placed
    *  (or discarded). */
   remainder: FlowElement | null;
+  /** The continuation starts on the next page, skipping unused columns. */
+  breakAfter?: boolean;
   /** Whether anything was painted. */
   drew: boolean;
 }
