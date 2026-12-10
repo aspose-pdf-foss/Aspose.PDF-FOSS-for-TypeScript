@@ -44,7 +44,7 @@ export interface FlowPageArea {
   height: number;
   index: number;
   pageAt?(index: number): Page;
-  /** A float's own paint rectangle inside the enclosing print area. */
+  /** Local float rectangle when the caller provides no automatic page routing. */
   local?: boolean;
 }
 
@@ -214,6 +214,9 @@ export interface FlowElement {
   onCompromise?: (how: Compromise) => void;
 }
 
+/** The enclosing page geometry and continuation queue for float ink. @internal */
+export type FloatPaintContext = Pick<PlaceContext, 'pageArea' | 'deferOverlay'>;
+
 /** What the flow engine needs of a floated thing: how wide a band it excludes,
  *  how tall it is, and how to paint it.
  *
@@ -230,7 +233,7 @@ export interface FloatContent {
   /** Height at `width`, non-destructively. */
   measure(): number;
   /** Draw at `x` with its TOP edge at `topY`; returns the height drawn. */
-  paintAt(page: Page, x: number, topY: number, structParent?: StructElement): number;
+  paintAt(page: Page, x: number, topY: number, structParent?: StructElement, context?: FloatPaintContext): number;
   /** Lay out in flow rather than throwing when it cannot fit an EMPTY column.
    *  Only a CSS float sets it: this epic's rule is degrade-and-report, while
    *  `FloatingBox`'s documented contract is to throw. */
@@ -248,7 +251,7 @@ export interface FloatContent {
    *  a `FlowElement` already carrying the float marker, ready to enqueue. */
   splitPaint?(
     page: Page, x: number, topY: number, maxHeight: number,
-    side: 'left' | 'right', structParent?: StructElement,
+    side: 'left' | 'right', structParent?: StructElement, context?: FloatPaintContext,
   ): { height: number; tail?: FlowElement };
   /** Called when the engine gives up on floating this and places it in flow
    *  instead (`zch2.16`). Only a degradable float can reach a degrade, and only

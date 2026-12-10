@@ -143,6 +143,7 @@ function checkedPageIndex(doc: Doc, index: number): number {
  *  Both the clip and the callback's link geometry are in layout coordinates. */
 export function translatedTextPages(
   page: PlaceContext['page'], area: FlowPageArea | undefined,
+  paintOnPage: (source: PlaceContext['page'], target: PlaceContext['page'], draw: () => void) => void,
 ): TextPageCuts | undefined {
   const matrix = currentPaintTransform(page);
   if (matrix === undefined || area === undefined) return undefined;
@@ -172,7 +173,10 @@ export function translatedTextPages(
         const dest = target === index ? page : pageAt(target);
         const clip: Rect = [x - dx, pageBottom - dy - shift, x + width - dx, area.top - dy - shift];
         const transform = target === index ? IDENTITY : mul(matrix, translate(0, shift));
-        paintWithTransform({ doc: page.Document, page: dest }, transform, () => draw(dest, clip, target === primary), clip);
+        const paint = () => paintWithTransform(
+          { doc: page.Document, page: dest }, transform, () => draw(dest, clip, target === primary), clip);
+        if (target === index) paint();
+        else paintOnPage(page, dest, paint);
       };
       paintSlice(primary);
       for (let target = first; target <= last; target++) if (target !== primary) paintSlice(target);

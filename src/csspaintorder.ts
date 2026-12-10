@@ -7,6 +7,8 @@ import type { PdfDict, PdfObject, PdfRef } from './types.js';
 import { enc, serializeValue } from './serialize.js';
 import { IDENTITY, invert, mul, type Matrix } from './text.js';
 
+type PaintContext = Pick<PlaceContext, 'doc' | 'page'>;
+
 interface Layer { rank: number; order: number; streams: PdfRef[] }
 interface ContextSlot {
   scope: CssStackingContext;
@@ -19,9 +21,10 @@ interface RoutedLayer extends Layer {
   destination: CssStackingContext;
   matrix?: Matrix;
   corrections: Map<Matrix | undefined, PdfRef | undefined>;
+  ordinary?: 'before' | 'after';
 }
 const activeLayers = new WeakMap<PdfDict, {
-  layers: Layer[]; state: PageLayers; matrix?: Matrix; destination?: CssStackingContext;
+  layers: Layer[]; state: PageLayers; matrix?: Matrix; destination?: CssStackingContext; scope?: CssStackingContext;
 }>();
 const isolation = new WeakMap<PlaceContext['doc'], { save: PdfRef; restore: PdfRef }>();
 const markers = new WeakMap<PlaceContext['doc'], PdfRef>();
@@ -37,7 +40,7 @@ function contextMarker(doc: PlaceContext['doc']): PdfRef {
   return { ...marker };
 }
 
-function capture<T>({ doc, page }: PlaceContext, paint: () => T): { result: T; streams: PdfRef[] } {
+function capture<T>({ doc, page }: PaintContext, paint: () => T): { result: T; streams: PdfRef[] } {
   const prior = page.Dict.get('Contents');
   page.Dict.delete('Contents');
   try {
@@ -74,10 +77,10 @@ function layerOrder(layers: Layer[], ordinary: PdfRef[][]): PdfRef[][] {
   ];
 }
 
-function captureContext<T>(ctx: PlaceContext, layers: Layer[], state: PageLayers, paint: () => T) {
+function captureContext<T>(ctx: PaintContext, layers: Layer[], state: PageLayers, paint: () => T, scope?: CssStackingContext) {
   const dict = ctx.page.Dict;
   const parent = activeLayers.get(dict);
-  activeLayers.set(dict, { layers, state, matrix: currentPaintTransform(ctx.page) });
+  activeLayers.set(dict, { layers, state, matrix: currentPaintTransform(ctx.page), scope: scope ?? parent?.scope });
   try {
     return capture(ctx, paint);
   } finally {
@@ -131,8 +134,8 @@ export function paintCssStackingContext<T>(ctx: PlaceContext, paint: () => T, sc
   const active = activeLayers.get(ctx.page.Dict);
   if (active === undefined) return paint();
   const layers: Layer[] = [];
-  const { result, streams } = captureContext(ctx, layers, active.state, paint);
-  if (scope?.receivesDetached) {
+  const { result, streams } = captureContext(ctx, layers, active.state, paint, scope);
+  if (scope?.receivesRoutedInk) {
     const marker = contextMarker(ctx.doc);
     active.state.slots.push({ scope, marker, ordinary: streams, layers, matrix: currentPaintTransform(ctx.page) });
     const prior = normalizeContents(ctx.doc, ctx.page.Dict.get('Contents'));
@@ -145,6 +148,7 @@ export function paintCssStackingContext<T>(ctx: PlaceContext, paint: () => T, sc
 }
 
 interface PageLayers {
+  owner: CssPaintOrder;
   before: PdfRef[];
   ordinary: PdfRef[][];
   layers: Layer[];
@@ -180,7 +184,7 @@ function composePage(doc: PlaceContext['doc'], state: PageLayers): PdfRef[] {
   const rootLayers = [...state.layers];
   const byMarker = new Map<PdfRef, ContextSlot>();
   const byScope = new Map<CssStackingContext, { first: ContextSlot; last: ContextSlot }>();
-  const additions = new Map<ContextSlot, Layer[]>();
+  const additions = new Map<ContextSlot, { layers: Layer[]; before: PdfRef[][]; after: PdfRef[][] }>();
   for (const slot of state.slots) {
     byMarker.set(slot.marker, slot);
     const found = byScope.get(slot.scope);
@@ -188,10 +192,13 @@ function composePage(doc: PlaceContext['doc'], state: PageLayers): PdfRef[] {
     else found.last = slot;
   }
 
-  function add(slot: ContextSlot, layer: Layer): void {
-    const list = additions.get(slot);
-    if (list === undefined) additions.set(slot, [layer]);
-    else list.push(layer);
+  function addedTo(slot: ContextSlot) {
+    let added = additions.get(slot);
+    if (added === undefined) {
+      added = { layers: [], before: [], after: [] };
+      additions.set(slot, added);
+    }
+    return added;
   }
 
   function slotFor(scope: CssStackingContext, rank: number): ContextSlot {
@@ -206,20 +213,25 @@ function composePage(doc: PlaceContext['doc'], state: PageLayers): PdfRef[] {
     byMarker.set(marker, slot);
     const layer = { rank: scope.rank, order: scope.order, streams: [marker] };
     if (parent === undefined) rootLayers.push(layer);
-    else add(parent, layer);
+    else addedTo(parent).layers.push(layer);
     return slot;
   }
 
   for (const layer of state.routed) {
-    const slot = slotFor(layer.destination, layer.rank);
-    add(slot, { ...layer, streams: streamsInContext(doc, layer, slot.matrix) });
+    const slot = slotFor(layer.destination, layer.ordinary === 'before' ? -1 : layer.rank);
+    const streams = streamsInContext(doc, layer, slot.matrix);
+    const added = addedTo(slot);
+    if (layer.ordinary === undefined) added.layers.push({ ...layer, streams });
+    else added[layer.ordinary].push(streams);
   }
 
   function expand(streams: PdfRef[]): PdfRef[] {
     return streams.flatMap(ref => {
       const slot = byMarker.get(ref);
       if (slot === undefined) return [ref];
-      const groups = layerOrder([...slot.layers, ...(additions.get(slot) ?? [])], [slot.ordinary]);
+      const added = additions.get(slot);
+      const groups = layerOrder([...slot.layers, ...(added?.layers ?? [])],
+        [...(added?.before ?? []), slot.ordinary, ...(added?.after ?? [])]);
       return isolatedStreams(doc, groups.map(expand));
     });
   }
@@ -233,12 +245,12 @@ function composePage(doc: PlaceContext['doc'], state: PageLayers): PdfRef[] {
 export class CssPaintOrder {
   private readonly pages = new WeakMap<PdfDict, PageLayers>();
 
-  paint<T>(ctx: PlaceContext, paint: () => T): T {
+  paint<T>(ctx: PaintContext, paint: () => T): T {
     const dict = ctx.page.Dict;
     const contents = dict.get('Contents');
     const saved = this.pages.get(dict);
     const state: PageLayers = saved !== undefined && saved.contents === contents ? saved : {
-      before: normalizeContents(ctx.doc, contents), ordinary: [], layers: [], slots: [], routed: [], contents,
+      owner: this, before: normalizeContents(ctx.doc, contents), ordinary: [], layers: [], slots: [], routed: [], contents,
     };
     const start = state.layers.length;
     const before = state.ordinary.length;
@@ -264,4 +276,35 @@ export class CssPaintOrder {
       }
     }
   }
+}
+
+/** A translated line keeps its source stacking context. Its stream already
+ *  carries the composed transform and clip in the destination page's space. */
+export function paintCssPageSlice(source: PaintContext['page'], page: PaintContext['page'], paint: () => void): void {
+  const active = activeLayers.get(source.Dict);
+  if (active?.scope === undefined) {
+    paint();
+    return;
+  }
+  const destination = active.scope;
+  const ctx = { doc: page.Document, page };
+  const { owner } = active.state;
+  const captureSlice = () => {
+    const target = activeLayers.get(page.Dict)!;
+    // Keep an inline box and its text inside the same translated clip.
+    activeLayers.delete(page.Dict);
+    try {
+      const { streams } = capture(ctx, paint);
+      if (streams.length > 0) {
+        target.state.routed.push({
+          destination, rank: 0, order: 0, streams, corrections: new Map(),
+          ordinary: source.Number < page.Number ? 'before' : 'after',
+        });
+      }
+    } finally {
+      activeLayers.set(page.Dict, target);
+    }
+  };
+  if (activeLayers.get(page.Dict)?.state.owner === owner) captureSlice();
+  else owner.paint(ctx, captureSlice);
 }

@@ -76,6 +76,9 @@ function renderPrintedCase(name: keyof typeof oracle.cases) {
 const overflowHtml = (boxHeight: number, precedingLines = 0, html = oracle.cases.shortOverflow.html) =>
   html.replace(printStyle, '').replace('height:40px', `height:${boxHeight}px`)
     .replace('</style>', '</style>' + '<p>Lead</p>'.repeat(precedingLines));
+const floatedOverflow = (side: 'left' | 'right' = 'left') => overflowHtml(40)
+  .replace('<div style="width:220px', `<div style="float:${side};width:260px"><div style="width:220px`)
+  .replace('</div><p>After</p>', '</div></div><p>After</p>');
 const overflowNames = (doc: Document) => doc.Pages.map(page => page.GetTextFragments()
   .map(f => f.text).filter(text => text !== 'Lead').sort());
 const lineNames = (first: number, last: number) => Array.from({ length: last - first + 1 },
@@ -323,17 +326,109 @@ describe('fragmented positioned HTML', () => {
   });
 
   it('paints transformed overflow inside a float whose local box ends before the page does', () => {
-    const { html } = oracle.cases.shortOverflow;
     const doc = Document.New();
-    doc.AddHtml(html.replace(printStyle, '')
-      .replace('<div style="width:220px', '<div style="float:left;width:260px"><div style="width:220px')
-      .replace('</div><p>After</p>', '</div></div><p>After</p>'), {
+    doc.AddHtml(floatedOverflow(), {
       format: PageFormat.custom(width, 2 * height), marginLeft: 0, marginRight: 0, marginTop: 0, marginBottom: 0,
     });
     expect(doc.Pages).toHaveLength(1);
     const words = doc.Pages[0].GetTextFragments().map(f => f.text.trim());
     const lines = Array.from({ length: 16 }, (_, i) => `Line${String(i + 1).padStart(2, '0')}`);
     expect(words.sort()).toEqual(['After', ...lines]);
+  });
+
+  it.each(['left', 'right', 'nested', 'transformed'] as const)('carries ink and links out of a %s float across pages', placement => {
+    const right = placement === 'right';
+    let html = placement === 'transformed' ? overflowHtml(40).replace('width:220px', 'float:left;width:260px')
+      : floatedOverflow(right ? 'right' : 'left');
+    if (placement === 'nested')
+      html = html.replace('</style>', '</style><section style="position:relative;z-index:0">') + '</section>';
+    const doc = renderOverflow(html);
+    const x = right ? 60 : 15;
+    expect(doc.Pages).toHaveLength(2);
+    assertPrintedPage(doc, doc.Pages[0], {
+      text: ['After', ...lineNames(1, 10)].join(' '),
+      words: { After: [right ? 0 : 195, 10.5], Line01: [x, 10.5], Line10: [x, 145.5] },
+      links: [],
+    });
+    assertPrintedPage(doc, doc.Pages[1], {
+      text: lineNames(11, 16).join(' '),
+      words: { Line11: [x, 10.5], Line16: [x, 85.5] },
+      links: [[x, 135.75, x + 43.5, 149.25]],
+    });
+  });
+
+  it('carries transformed ink alongside the continued layout content of a split float', () => {
+    const doc = renderOverflow(floatedOverflow()
+      .replace('</div></div><p>After</p>', `</div>${'<p>Tail00</p>'.repeat(9)}</div><p>After</p>`));
+    expect(doc.Pages).toHaveLength(2);
+    const words = doc.Pages.map(page => {
+      const glyphs: string[] = [];
+      visitContent(doc, page, { glyph: glyph => glyphs.push(glyph.text) });
+      return glyphs.join('').match(/Line\d\d|After|Tail00/g)?.sort();
+    });
+    expect(words).toEqual([
+      ['After', ...lineNames(1, 10), ...Array<string>(8).fill('Tail00')],
+      [...lineNames(11, 16), 'Tail00'],
+    ]);
+    expect(doc.Pages[0].Annotations).toHaveLength(0);
+    expect(doc.Pages[1].Annotations).toHaveLength(1);
+    expect(doc.Pages[1].Annotations[0].Rect?.[0]).toBe(15);
+  });
+
+  it('paints float overflow behind a later stacking layer on the destination page', () => {
+    const doc = renderOverflow(floatedOverflow()
+      .replace('width:220px;height:40px;', 'position:relative;z-index:-1;width:220px;height:40px;')
+      + '<p style="break-before:page;position:relative;z-index:0;background:#f00">Later</p>');
+    expect(doc.Pages).toHaveLength(2);
+    const glyphs: string[] = [];
+    visitContent(doc, doc.Pages[1], { glyph: glyph => glyphs.push(glyph.text) });
+    expect(glyphs.join('')).toBe([...lineNames(11, 16), 'Later'].join(''));
+    expect(doc.Pages[1].Annotations).toHaveLength(1);
+    expect(doc.Pages[0].Annotations).toHaveLength(0);
+  });
+
+  it.each(['direct', 'nested'] as const)('keeps translated ink in its %s stacking layer on the destination page', placement => {
+    const nested = placement === 'nested';
+    let html = floatedOverflow()
+      .replace('width:220px;height:40px;', `position:relative;z-index:${nested ? -1 : 5};width:220px;height:40px;`)
+      .replace('translateX(20px)', 'translate(20px,20px)');
+    if (nested) html = html.replace('</style>', '</style><section style="position:relative;z-index:5;transform:translateX(4px)">')
+      + '</section>';
+    const doc = renderOverflow(html + '<p style="break-before:page;position:relative;z-index:0;background:#f00">Later</p>');
+    expect(doc.Pages).toHaveLength(2);
+    const glyphs: GlyphEvent[] = [];
+    visitContent(doc, doc.Pages[1], { glyph: glyph => glyphs.push(glyph) });
+    expect(glyphs.map(glyph => glyph.text).join('')).toBe(['Later', ...lineNames(10, 16)].join(''));
+    const x = nested ? 18 : 15;
+    expect(glyphs[5].quad[0]).toBeCloseTo(x);
+    expect(doc.Pages[1].Annotations[0].Rect?.[0]).toBeCloseTo(x);
+  });
+
+  it('does not create new print pages for translated floats in a repeating fixed box', () => {
+    const doc = Document.New();
+    doc.AddHtml('<aside style="position:fixed;left:0;top:0;width:300px;height:40px">'
+      + '<div style="float:left;width:260px"><div style="width:220px;height:40px;transform:translate(20px,260px)">'
+      + '<p>Fixed</p></div></div></aside><p>Body</p>', {
+      format, marginLeft: 0, marginRight: 0, marginTop: 0, marginBottom: 0,
+      onProgress: ({ pageNumber }) => {
+        if (pageNumber !== undefined && pageNumber > 2) throw new Error('fixed float allocated extra pages');
+      },
+    });
+    expect(doc.Pages).toHaveLength(1);
+    expect(doc.Pages[0].GetText().match(/Body/g)).toEqual(['Body']);
+  });
+
+  it('keeps an inline box with the translated slice of its negative stacking layer', () => {
+    const doc = renderOverflow(floatedOverflow()
+      .replace('width:220px;height:40px;', 'position:relative;z-index:-5;width:220px;height:40px;')
+      .replace('translateX(20px)', 'translate(20px,20px)')
+      .replace('<p>Line10</p>', '<p>Line10 <span style="display:inline-grid;position:relative;z-index:9">Inline</span></p>')
+      + '<p style="break-before:page;position:relative;z-index:0;background:#f00">Later</p>');
+    const glyphs: string[] = [];
+    visitContent(doc, doc.Pages[1], { glyph: glyph => glyphs.push(glyph.text) });
+    const text = glyphs.join('');
+    expect(text.match(/Inline/g)).toEqual(['Inline']);
+    expect(text).toMatch(/Inline.*Later/);
   });
 
   it('continues a nested absolute box beyond its short containing block', () => {

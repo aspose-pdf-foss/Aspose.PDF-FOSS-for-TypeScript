@@ -40,6 +40,18 @@ with the unshifted link geometry, so the built-in font's metrics can differ
 from Chrome's. A save-and-reopen test checks the moved destination and the
 logical tag shared by both clickable slices.
 
+Chrome 158.0.8127.108 printed `shortOverflow` inside 260 px left and right
+floats, with `After` outside the float. Page one places `After` beside the
+float and prints Line01 through Line10. Page two keeps the float's horizontal
+position for Line11 through Line16 and the link. The tests also check a float
+inside a positioned section, a short float that carries the transform
+itself, and a negative stacking layer that continues behind page-two
+content. A taller float adds nine in-flow paragraphs after the transformed
+block. Its last paragraph and the transformed overflow both reach page two.
+The stacking regression tests also compare the order of line slices moved
+by a vertical translation, including inside a transformed ancestor. A
+progress bound checks that fixed boxes repeat only on existing pages.
+
 The stacking test records the fill order from Chrome 152 printed pages with
 200 × 120 CSS-pixel paper, backgrounds enabled, and zero margins.
 `detached-goldens.json` uses the same page settings and records both the

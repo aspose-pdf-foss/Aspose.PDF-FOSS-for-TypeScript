@@ -45,7 +45,7 @@
 import { forcedPageBreak, insetScale, pageOverlay, type Compromise, type MeasureResult } from './flowelement.js';
 import type { NoteRef } from './flownotes.js';
 import type {
-  FlowClear, FlowElement, MeasureContext, PlaceContext, PlaceResult, HeadingSlot,
+  FloatPaintContext, FlowClear, FlowElement, MeasureContext, PlaceContext, PlaceResult, HeadingSlot,
 } from './flowelement.js';
 import { fillRect, paintDecoration } from './flowblock.js';
 import { paintBox, type LayerSource } from './boxdraw.js';
@@ -1080,29 +1080,38 @@ class OffsetElement implements FlowElement {
   get onCompromise() { return this.inner.onCompromise; }
   set onCompromise(fn) { this.inner.onCompromise = fn; }
 
+  private carryOverlays(ctx: PlaceContext): PlaceContext {
+    const { deferOverlay } = ctx;
+    const { paintPlacement } = this;
+    if (deferOverlay === undefined || paintPlacement === undefined || !this.carryPaint) return ctx;
+    return { ...ctx, deferOverlay: element => deferOverlay(new OffsetElement(element, 0, 0, paintPlacement)) };
+  }
+
   get float(): FlowElement['float'] {
     const marker = this.inner.float;
     if (marker === undefined) return undefined;
     const f = marker.content;
     const paint = (page: PlaceContext['page'], x: number, top: number, height: number,
-      structParent: PlaceContext['structParent'], draw: (ctx: PlaceContext) => PlaceResult) => {
+      structParent: PlaceContext['structParent'], context: FloatPaintContext | undefined,
+      draw: (ctx: PlaceContext) => PlaceResult) => {
       const ctx: PlaceContext = {
         doc: page.Document, page, x: x + this.dx, top: top + this.dy, width: f.width,
-        availHeight: height, structParent,
+        availHeight: height, structParent, pageArea: context?.pageArea, deferOverlay: context?.deferOverlay,
       };
-      return this.paintPlacement ? this.paintPlacement(ctx, (at = ctx) => draw(at)) : draw(ctx);
+      const paintAt = (at = ctx) => draw(this.carryOverlays(at));
+      return this.paintPlacement ? this.paintPlacement(ctx, paintAt) : paintAt();
     };
     return { side: marker.side, content: {
       width: f.width, spacing: f.spacing, degradeOnOverflow: f.degradeOnOverflow,
       onDegraded: f.onDegraded,
       measure: () => f.measure(),
-      paintAt: (page, x, top, parent) => paint(page, x, top, Infinity, parent, (at) => {
-        const usedHeight = f.paintAt(at.page, at.x, at.top, at.structParent);
+      paintAt: (page, x, top, parent, context) => paint(page, x, top, Infinity, parent, context, (at) => {
+        const usedHeight = f.paintAt(at.page, at.x, at.top, at.structParent, at);
         return { usedHeight, drew: usedHeight > 0, remainder: null };
       }).usedHeight,
-      splitPaint: f.splitPaint === undefined ? undefined : (page, x, top, max, side, parent) => {
-        const { usedHeight, remainder } = paint(page, x, top, max, parent, (at) => {
-          const { height, tail } = f.splitPaint!(at.page, at.x, at.top, at.availHeight, side, at.structParent);
+      splitPaint: f.splitPaint === undefined ? undefined : (page, x, top, max, side, parent, context) => {
+        const { usedHeight, remainder } = paint(page, x, top, max, parent, context, (at) => {
+          const { height, tail } = f.splitPaint!(at.page, at.x, at.top, at.availHeight, side, at.structParent, at);
           return { usedHeight: height, drew: height > 0, remainder: tail ?? null };
         });
         return { height: usedHeight, tail: remainder === null ? undefined
@@ -1124,11 +1133,8 @@ class OffsetElement implements FlowElement {
   place(ctx: PlaceContext): PlaceResult {
     const { paintPlacement } = this;
     const paint = (at = ctx) => {
-      const { deferOverlay } = at;
       const next = { ...at, x: at.x + this.dx, top: at.top + this.dy };
-      if (deferOverlay && paintPlacement && this.carryPaint)
-        next.deferOverlay = overlay => deferOverlay(new OffsetElement(overlay, 0, 0, paintPlacement));
-      return this.inner.place(next);
+      return this.inner.place(this.carryOverlays(next));
     };
     const result = paintPlacement ? paintPlacement(ctx, paint) : paint();
     return { ...result, remainder: result.remainder && new OffsetElement(result.remainder, this.dx, this.dy,
@@ -1156,7 +1162,11 @@ export function repeatedPageOverlay(build: (ctx: PlaceContext) => PositionedBox 
     [pageOverlay]: 'repeat',
     place(ctx) {
       const box = build(ctx);
-      if (box !== undefined) paintPositionedBox({ ...ctx, deferOverlay: undefined }, box, ctx.x + box.x, ctx.top - box.y, () => {});
+      if (box !== undefined) {
+        // A fixed box repeats on pages established by the rest of the flow.
+        const pageArea = ctx.pageArea && { ...ctx.pageArea, pageAt: undefined };
+        paintPositionedBox({ ...ctx, pageArea, deferOverlay: undefined }, box, ctx.x + box.x, ctx.top - box.y, () => {});
+      }
       return { usedHeight: 0, drew: false, remainder: null };
     },
   };

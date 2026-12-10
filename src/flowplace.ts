@@ -142,7 +142,7 @@ export function* placeElementsSteps(doc: Document, page: Page, elements: FlowEle
         floats, fl.side, fl.content.width, fl.content.spacing, elTop, w);
       if (fTop - fh >= y - 1e-9) {
         const fx = fl.side === 'left' ? x : x + w - fl.content.width;
-        fl.content.paintAt(page, fx, fTop, options.structParent);
+        fl.content.paintAt(page, fx, fTop, options.structParent, { pageArea, deferOverlay });
         floats.push({
           side: fl.side, band: fl.content.width + fl.content.spacing, bottom: fTop - fh,
         });

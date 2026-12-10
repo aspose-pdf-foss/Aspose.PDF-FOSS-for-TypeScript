@@ -1093,6 +1093,10 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ### Fixed
 
+- **Transformed HTML overflow inside floats.** Text and links that extend past
+  the print area continue on later pages in their stacking order. Text beside
+  the float still wraps around its original layout dimensions. (f2jz.22)
+
 - **Vertically translated text and links at HTML page cuts.** Short and tall
   boxes keep their existing line layout while translated ink and clickable
   regions are clipped to each printed page. Local links reach the page where

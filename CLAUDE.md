@@ -1502,8 +1502,9 @@ Source (`src/`):
   write. `degradeOnOverflow` is what selects it; `FloatingBox` sets nothing and
   keeps throwing, which is its documented contract.
   When a degraded float paints part of its content, it returns only the
-  unplaced children. The float's paint rectangle is local to the page, so
-  reaching its edge alone does not schedule transformed overflow on a new page.
+  unplaced children. Float layout uses its own rectangle. With automatic
+  pagination, transformed ink uses the enclosing print area and page queue,
+  so the float's excluded band still comes from its original layout height.
   **Invariant:** `elementFloat` is INJECTED into `cssflow.ts` through
   `CssFlowOptions.makeFloat`, never constructed there. `placeElements` needs a
   `Document`; `FloatingBox` captures one at construction; `Page.doc` is PRIVATE

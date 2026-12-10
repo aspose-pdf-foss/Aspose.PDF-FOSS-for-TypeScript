@@ -1924,6 +1924,10 @@ export class Flow {
       width: g.columns * g.columnWidth + (g.columns - 1) * g.columnGap,
       height: g.columnHeight, pageAt: ensurePage,
     };
+    const printPlacement = (index: number) => ({
+      pageArea: { ...printArea, index },
+      deferOverlay: (element: FlowElement) => deferOverlay(index + 1, element),
+    });
     for (const item of this.items) {
       const element = item as FlowElement;
       const overlay = element[pageOverlay];
@@ -2125,7 +2129,7 @@ export class Flow {
               ? columnX(g, col)
               : columnX(g, col) + g.columnWidth - box.width;
             const s = box.splitPaint(
-              page, boxX, boxTop, boxTop - effBottom(), fl.side, structParent);
+              page, boxX, boxTop, boxTop - effBottom(), fl.side, structParent, printPlacement(pageIdx));
             splitHeight = s.height;
             splitTail = s.tail;
           }
@@ -2165,7 +2169,7 @@ export class Flow {
         const boxX = fl.side === 'left'
           ? columnX(g, col)
           : columnX(g, col) + g.columnWidth - box.width;
-        box.paintAt(page, boxX, floatPlan.top, structParent);
+        box.paintAt(page, boxX, floatPlan.top, structParent, printPlacement(pageIdx));
         floats.push({
           side: fl.side, band: box.width + box.spacing, bottom: floatPlan.top - floatPlan.height,
         });
@@ -2291,8 +2295,7 @@ export class Flow {
       const page = ensurePage(pageIdx); // create a page only when content needs it
       const res = item2.place({
         doc: this.doc, page, x: elemX, top, width: elemWidth, availHeight: budget,
-        pageArea: { ...printArea, index: pageIdx }, fragmentX: columnX(g, col),
-        deferOverlay: element => deferOverlay(pageIdx + 1, element),
+        ...printPlacement(pageIdx), fragmentX: columnX(g, col),
         fragmentHeight: g.columnHeight, fragmentOverflow,
         paragraphSpacing: g.paragraphSpacing, structParent, besideFloat, floatInsets,
       });

@@ -148,7 +148,12 @@ export interface CssStackingContext {
   parent?: CssStackingContext;
   rank: number;
   order: number;
-  receivesDetached?: boolean;
+  receivesRoutedInk?: boolean;
+}
+
+function retainStackingSlots(context: CssStackingContext): void {
+  for (let scope: CssStackingContext | undefined = context; scope !== undefined && !scope.receivesRoutedInk; scope = scope.parent)
+    scope.receivesRoutedInk = true;
 }
 
 function isFlexOrGrid(display: ComputedStyle['display']): boolean {
@@ -211,8 +216,7 @@ function attachPositioned(
     if (child.inlineContaining !== undefined) inlinePositioned.push(child);
     if (paintContext !== undefined && (paintContext !== layoutContext || child.inlineContaining !== undefined)) {
       child.detachedContext = paintContext;
-      for (let scope: CssStackingContext | undefined = paintContext; scope !== undefined && !scope.receivesDetached; scope = scope.parent)
-        scope.receivesDetached = true;
+      retainStackingSlots(paintContext);
     }
     if (owner !== undefined) (owner.positioned ??= []).push(child);
     else if (child.el !== null) fixed.set(child.el, child);
@@ -595,6 +599,7 @@ export function buildBoxes(
         }
       }
       if (stackingOrder !== undefined) {
+        const transformed = new Set<CssStackingContext>();
         for (const [el, style] of styles) {
           const order = stackingOrder.size;
           stackingOrder.set(el, order);
@@ -603,8 +608,13 @@ export function buildBoxes(
           const layoutItem = parentStyle !== undefined && isFlexOrGrid(parentStyle.display) && !isOutOfFlow(style);
           let scope = parent === undefined ? undefined : enclosingContext.get(parent);
           if (establishesStackingContext(style, layoutItem)) {
+            const canMoveInk = style.transform.length > 0 || (scope !== undefined && transformed.has(scope));
             scope = { parent: scope, rank: style.zIndex === 'auto' ? 0 : style.zIndex, order };
             stackingContexts.set(el, scope);
+            if (canMoveInk) {
+              transformed.add(scope);
+              retainStackingSlots(scope);
+            }
           }
           if (scope !== undefined) enclosingContext.set(el, scope);
         }

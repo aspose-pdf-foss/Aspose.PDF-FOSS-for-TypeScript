@@ -24,12 +24,18 @@ import type { Document } from './document.js';
 import type { Page } from './page.js';
 import type { StructElement } from './struct.js';
 import type {
-  FloatContent, FlowElement, FlowPageArea, MeasureContext, PlaceContext, PlaceResult,
+  FloatContent, FloatPaintContext, FlowElement, MeasureContext, PlaceContext, PlaceResult,
 } from './flowelement.js';
 import { placeElements, measureElements } from './flowplace.js';
 
-function floatArea(x: number, top: number, width: number, height: number): FlowPageArea {
-  return { x, top, width, height, index: 0, local: true };
+function floatPlacement(
+  x: number, top: number, width: number, height: number, context?: FloatPaintContext,
+): FloatPaintContext {
+  // The float rect controls layout. Its children can paint to the enclosing
+  // print area's physical page edge and send overflow to the page queue.
+  return context?.pageArea?.pageAt === undefined
+    ? { pageArea: { x, top, width, height, index: 0, local: true } }
+    : { pageArea: context.pageArea, deferOverlay: context.deferOverlay };
 }
 
 /** A {@link FloatContent} backed by flow elements, painted through
@@ -49,12 +55,12 @@ export function elementFloat(
     measure(): number {
       return measureElements(elements, width);
     },
-    paintAt(page: Page, x: number, topY: number, structParent?: StructElement): number {
+    paintAt(page: Page, x: number, topY: number, structParent?: StructElement, context?: FloatPaintContext): number {
       const h = measureElements(elements, width);
       // rect `y` is the BOTTOM edge, the convention placeElements takes.
       const { usedHeight } = placeElements(
         doc, page, elements, [x, topY - h, width, h],
-        { paragraphSpacing: 0, structParent, pageArea: floatArea(x, topY, width, h) });
+        { paragraphSpacing: 0, structParent, ...floatPlacement(x, topY, width, h, context) });
       return usedHeight;
     },
     // The SAME placeElements call paintAt makes, with a budget instead of the
@@ -63,11 +69,11 @@ export function elementFloat(
     // impossible by asking for a rect exactly as tall as measure().
     splitPaint(
       page: Page, x: number, topY: number, maxHeight: number,
-      side: 'left' | 'right', structParent?: StructElement,
+      side: 'left' | 'right', structParent?: StructElement, context?: FloatPaintContext,
     ): { height: number; tail?: FlowElement } {
       const { usedHeight, remainder } = placeElements(
         doc, page, elements, [x, topY - maxHeight, width, maxHeight],
-        { paragraphSpacing: 0, structParent, pageArea: floatArea(x, topY, width, maxHeight) });
+        { paragraphSpacing: 0, structParent, ...floatPlacement(x, topY, width, maxHeight, context) });
       return {
         height: usedHeight,
         // A full float element, not a bare FloatContent: the tail then has a
@@ -100,7 +106,7 @@ export function floatElement(
         ctx.doc, ctx.page, elements,
         [ctx.x, ctx.top - ctx.availHeight, ctx.width, ctx.availHeight],
         { paragraphSpacing: ctx.paragraphSpacing ?? 0, structParent: ctx.structParent,
-          pageArea: floatArea(ctx.x, ctx.top, ctx.width, ctx.availHeight) });
+          ...floatPlacement(ctx.x, ctx.top, ctx.width, ctx.availHeight, ctx) });
       if (remainder.length === 0) return { usedHeight, drew: usedHeight > 0, remainder: null };
       if (usedHeight === 0) return { usedHeight: 0, drew: false, remainder: el };
       // The rect already painted part of the degraded float. Retry only its

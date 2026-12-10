@@ -1762,7 +1762,7 @@ function mapPositionedBlock(
   const expectedWidth = r.box.float === 'none' ? containingWidth : width;
   return positionedBoxes([positioned], pt(expectedWidth), pt(height), [], {
     spaceBefore, clear: clearOf(r.box.clear), fragmentRows: r.box.float === 'none' ? 'positioned' : undefined,
-    paginateOverflow: r.box.float === 'none' && r.box.style.transform.length > 0,
+    paginateOverflow: r.box.style.transform.length > 0,
   });
 }
 

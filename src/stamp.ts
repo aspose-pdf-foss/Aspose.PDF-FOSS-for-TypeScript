@@ -34,6 +34,7 @@ import { placeRunLinks, hasRunLinkArea, isDeferredLink, type RunLinkBox, type Ru
 import { coverageOf, drawsNothing, type Undrawable } from './textcoverage.js';
 import type { FlowPageArea } from './flowelement.js';
 import { translatedTextPages } from './csstransformpaint.js';
+import { paintCssPageSlice } from './csspaintorder.js';
 import type { Rect } from './text.js';
 import { getStd14Sfnt } from './std14fonts.js';
 import { glyphInkBounds } from './sfnt.js';
@@ -1561,7 +1562,7 @@ export function flowTextBlock(
       flushLinks();
     };
     if (lines.length > 0) {
-      const slice = translatedTextPages(page, pageArea);
+      const slice = translatedTextPages(page, pageArea, paintCssPageSlice);
       if (slice === undefined) paintLines(page, lines, boxes, y, h);
       else {
         let segment = 0;
