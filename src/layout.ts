@@ -70,10 +70,14 @@ export interface TextLayoutRun {
   driver: FontDriver;
   fontSize: number;
   lineMetrics?: RunLineMetrics;
+  softWrap?: SoftWrapPolicy;
 }
 
+/** Within-run and preceding-boundary policies from HTML's computed white-space. @internal */
+export interface SoftWrapPolicy { within: boolean; before: boolean }
+
 /** One atomic run — a box among the text. @internal */
-export interface AtomicLayoutRun { atomic: AtomicBox }
+export interface AtomicLayoutRun { atomic: AtomicBox; softWrap?: SoftWrapPolicy }
 
 export type LayoutRun = TextLayoutRun | AtomicLayoutRun;
 
@@ -220,9 +224,10 @@ interface WrappedLine {
   endsParagraph: boolean;
 }
 
-/** Split `word` (already known to exceed `boxWidth`) into pieces at UAX #14 break
- *  opportunities, each as wide as fits. Pieces join with `''` (no space). A piece
- *  with no interior opportunity that still overflows is emitted whole.
+/** Split `word` at UAX #14 break opportunities. With a width, each piece is
+ *  as wide as fits. Without one, yield at every allowed break so the caller
+ *  can pack the pieces against the room left on the current line. Pieces
+ *  join with `''` (no space).
  *
  *  `measure` takes CODE UNIT offsets into `word` rather than a substring: an
  *  over-wide token may span several runs, and only its position says which font
@@ -244,8 +249,8 @@ interface WrappedLine {
  *  of the profile between them. All three are now grown ON DEMAND (`lt63`), so a
  *  page costs what it keeps and the word costs a small multiple of its own
  *  length across every page it spans. */
-function* breakOverwideWord(
-  word: string, measure: (fromUnit: number, toUnit: number) => number, boxWidth: number,
+function* breakWord(
+  word: string, measure: (fromUnit: number, toUnit: number) => number, boxWidth: number | undefined,
   anywhere = false, canBreak?: (at: number) => boolean,
 ): Generator<string> {
   // `codes[k]` is the k-th code point and `off[k]` is where it begins in `word`,
@@ -301,6 +306,13 @@ function* breakOverwideWord(
   let previous = 0;
   for (let i = start + 1; atLeast(i); i++) {
     if (canBreak && !canBreak(off[i])) continue;
+    if (boxWidth === undefined) {
+      if (atLeast(i + 1) && brkAt(i) !== LBRK.PROHIBITED) {
+        yield word.slice(off[start], off[i]);
+        start = i;
+      }
+      continue;
+    }
     if (anywhere) {
       if (canBreak) acc = measure(off[start], off[i]);
       else acc += measure(off[previous], off[i]);
@@ -346,6 +358,7 @@ export function layoutRuns(
   runs: readonly LayoutRun[], boxWidth: number, boxHeight: number,
   leading: number, blockFontSize: number, firstLineIndent = 0,
   hyphenation?: Hyphenator, tabs?: TabLayout, breakAnywhere = false,
+  measureWidth?: (width: number) => void,
 ): RunLayoutResult {
   // An atomic wider than the box scales BOTH dimensions down — the rule
   // flow.ts's image() already applies to a block image, so it is one rule
@@ -359,9 +372,11 @@ export function layoutRuns(
     if (!isAtomicRun(r) || r.atomic.baseline !== undefined || r.atomic.width <= boxWidth || r.atomic.width <= 0)
       return r;
     const k = boxWidth / r.atomic.width;
-    return { atomic: { ...r.atomic, width: boxWidth, height: r.atomic.height * k } };
+    return { ...r, atomic: { ...r.atomic, width: boxWidth, height: r.atomic.height * k } };
   });
   const contextual = scaled.some((r) => !isAtomicRun(r) && r.driver.contextual === true);
+  const cssWrap = scaled.some(r => r.softWrap !== undefined);
+  const hasNoWrap = cssWrap && scaled.some(r => r.softWrap?.within === false || r.softWrap?.before === false);
 
   // U+FFFC OBJECT REPLACEMENT CHARACTER, which is what Unicode defines it for.
   // One character per atomic is what lets the whole index-based walk below —
@@ -405,6 +420,14 @@ export function layoutRuns(
       const r = scaled[i];
       return isAtomicRun(r) || (r.driver.canBreak?.(at - runAt[i]) ?? true);
     } : undefined;
+  const noWrapSpace = (at: number): boolean => scaled[owner(at)].softWrap?.within === false;
+  const wrapBoundary = (at: number): boolean => {
+    // A space that disappears at a break uses its own run's policy.
+    if (text[at - 1] === ' ') return !noWrapSpace(at - 1);
+    const r = owner(at);
+    const wrap = scaled[r].softWrap;
+    return (at === runAt[r] ? wrap?.before : wrap?.within) ?? true;
+  };
 
   // **Invariant (v9j3.2):** with hyphenation ON a soft hyphen has no width and
   // draws nothing; it stays in `text`, so the remainder carries it on. OFF,
@@ -643,6 +666,10 @@ export function layoutRuns(
   /** Take one packed line, or report that the budget is spent — in which case
    *  `restAt` names where that line, and so the remainder, begins. */
   const keep = (units: Unit[], endsParagraph: boolean, startChar: number): boolean => {
+    if (measureWidth !== undefined) {
+      measureWidth(packedWidth(units));
+      return true;
+    }
     const b = lineBox(itemsOf(units), leading, blockFontSize, strut);
     // Allow normal line ink to extend into an earlier band, but keep it
     // below the top of the fragment. Extra room shifts the baseline and
@@ -678,22 +705,30 @@ export function layoutRuns(
     return spanWidth(from, to) > w;
   };
 
-  /** The over-wide word at `[i, j)` as a lazy sequence of one-line units. The
+  /** The word at `[i, j)` as a lazy sequence of breakable units. The
    *  measure is offset-based so each piece is measured at its real position, in
    *  whatever runs it actually spans.
    *
    *  The character-index table this used to build has gone (`lt63`): it walked
    *  `[...word]` in full before the first piece was yielded, on every page the
    *  word spanned, which is the cost the split was already lazy to avoid.
-   *  `breakOverwideWord` grows the same table on demand and hands out offsets,
+   *  `breakWord` grows the same table on demand and hands out offsets,
    *  so `text.slice` — O(1) in V8, a sliced string — is all that is left here. */
-  function* overwideUnits(i: number, j: number, spaceBefore: boolean): Generator<Unit> {
+  function* wordUnits(i: number, j: number, spaceBefore: boolean, soft = false): Generator<Unit> {
     const word = text.slice(i, j);
+    // UAX #14 keeps adjacent ASCII letters and digits together.
+    if (soft && /^[A-Za-z0-9]+$/.test(word)) {
+      yield { start: i, end: j, spaceBefore };
+      return;
+    }
     let at = i;
     let firstPiece = true;
-    for (const pc of breakOverwideWord(word,
-      (a, b) => spanWidth(i + a, i + b), boxWidth, breakAnywhere,
-      clusterBoundary && (offset => clusterBoundary(i + offset)))) {
+    const canBreak = clusterBoundary || (soft && hasNoWrap)
+      ? (offset: number) => (clusterBoundary?.(i + offset) ?? true)
+        && (!soft || !hasNoWrap || wrapBoundary(i + offset))
+      : undefined;
+    for (const pc of breakWord(word,
+      (a, b) => spanWidth(i + a, i + b), soft ? undefined : boxWidth, breakAnywhere, canBreak)) {
       yield { start: at, end: at + pc.length, spaceBefore: firstPiece ? spaceBefore : false };
       at += pc.length;
       firstPiece = false;
@@ -701,11 +736,14 @@ export function layoutRuns(
   }
 
   let paraStart = 0;
-  const isSeparator = (i: number): boolean => text[i] === ' '
+  const isSpace = (i: number): boolean => text[i] === ' '
     && (!clusterBoundary || ((i === 0 || clusterBoundary(i)) && clusterBoundary(i + 1)));
+  const isSeparator = (i: number): boolean => isSpace(i) && !(hasNoWrap && noWrapSpace(i));
   para: for (;;) {
     const nl = text.indexOf('\n', paraStart);
-    const paraEnd = nl < 0 ? text.length : nl;
+    let paraEnd = nl < 0 ? text.length : nl;
+    // Collapsible spaces at a hard line ending disappear even in nowrap.
+    if (hasNoWrap) while (paraEnd > paraStart && isSpace(paraEnd - 1)) paraEnd--;
 
     // Words are maximal non-space spans of the joined text, so a word may cross
     // any number of run boundaries. Runs of spaces collapse to one separator,
@@ -723,7 +761,7 @@ export function layoutRuns(
     let afterTab = false;
     while (i < paraEnd) {
       const gapFrom = i;
-      while (i < paraEnd && isSeparator(i)) i++;
+      while (i < paraEnd && (first ? isSpace(i) : isSeparator(i))) i++;
       if (i >= paraEnd) break;
       let j = i;
       // (v9j3.1) With tabs a tab ends a word and is a unit of its own; without,
@@ -742,6 +780,10 @@ export function layoutRuns(
       // with the preceding units. Offer that whole candidate before splitting.
       const wholeFits = contextual && !isTab
         && packedWidth([...cur, { start: i, end: j, spaceBefore }]) <= limit();
+      // HTML can use a break inside a token even when it fits an empty line.
+      // A token that already fits here needs no Unicode analysis.
+      const softRoom = limit() - curWidth - (cssWrap && spaceBefore && cur.length > 0
+        ? spaceWidth(cur[cur.length - 1].end - 1, i) : 0);
       // LAZY, so that `break para` below stops the split where it stands
       // (`lqs1`): an over-wide word may be longer than the page, and the
       // remainder is re-flowed, so materializing every piece re-splits the
@@ -753,8 +795,9 @@ export function layoutRuns(
       // two cut pieces on one line with a hyphen between them.
       const units: Iterable<Unit> = isTab
         ? [{ start: i, end: j, spaceBefore, tab: true }]
-        : hyphenation === undefined && !wholeFits && spanWiderThan(i, j, boxWidth)
-          ? overwideUnits(i, j, spaceBefore)
+        : hyphenation === undefined && !wholeFits
+          && ((cssWrap && contextual) || spanWiderThan(i, j, cssWrap ? softRoom : boxWidth))
+          ? wordUnits(i, j, spaceBefore, cssWrap)
           : [{ start: i, end: j, spaceBefore }];
       for (const u0 of units) {
         // A head that ends at a hyphenation point leaves a TAIL, which goes
@@ -798,7 +841,7 @@ export function layoutRuns(
                 pending = { start: at, end: u.end, spaceBefore: false, word: pts };
                 continue;
               }
-              plain = overwideUnits(u.start, u.end, u.spaceBefore);
+              plain = wordUnits(u.start, u.end, u.spaceBefore);
               continue;
             }
             cur = [u];
@@ -965,6 +1008,16 @@ export function layoutRuns(
   }
 
   return { lines, remainder };
+}
+
+/** At zero available width, each line holds one unbreakable segment.
+ *  Measure the widest without storing line bands or encoding runs. @internal */
+export function minimumContentWidth(runs: readonly LayoutRun[], fontSize: number): number {
+  let widest = 0;
+  layoutRuns(runs, 0, Infinity, 1, fontSize, 0, undefined, undefined, false, width => {
+    widest = Math.max(widest, width);
+  });
+  return widest;
 }
 
 /** The index of the line's last tab segment, -1 when it has none (v9j3.1).

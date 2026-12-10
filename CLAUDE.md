@@ -4491,10 +4491,14 @@ Source (`src/`):
   text and `mdruns.ts` maps a hard break to `'\n'`, so measuring across one
   would demand a box wide enough for every line at once.
   **Invariant:** words are found on the CONCATENATED run text, because a word
-  may span a run boundary (`**bold**text` is one word) — the rule `layoutRuns`
-  already uses for break opportunities — while each piece is still measured at
-  its own run's font. Only U+0020 and `'\n'` break, so the U+00A0 a code block
-  paints for indentation keeps its line intact.
+  may span a run boundary (`**bold**text` is one word). Each piece uses its own
+  run's font. Direct authoring and Markdown split intrinsic words at U+0020
+  and `'\n'`. HTML's minimum uses `layoutRuns` at zero available width, so it
+  uses the same Unicode opportunities and `white-space` policy as the painter.
+  `cssinline.ts` carries the policy within a run and at its preceding boundary
+  separately. A collapsible space uses its own run's policy, and a boundary
+  between characters or boxes uses their nearest common ancestor (`f2jz.16.2`).
+  [CSS Text Level 3](https://www.w3.org/TR/css-text-3/#line-breaking)
   **Invariant:** its measuring driver records NO glyph usage (`encode` returns
   empty bytes, which measurement ignores), so asking how wide an embedded font
   wants to be does not retain glyphs for text that may never be drawn.

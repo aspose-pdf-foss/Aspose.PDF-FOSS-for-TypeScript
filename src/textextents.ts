@@ -8,21 +8,18 @@
  *  across one would demand a box wide enough for every line at once.
  *
  *  Invariant: words are found on the CONCATENATED run text, because a word may
- *  span a run boundary (`**bold**text` is one word) — which is what layoutRuns
- *  does for break opportunities — while each piece is still measured at its own
- *  run's font. Only U+0020 and '\n' break, so the U+00A0 a code block paints
- *  for indentation keeps its line intact.
+ *  span a run boundary (`**bold**text` is one word), while each piece is measured
+ *  at its own run's font. HTML measures its minimum with layoutRuns so a cell's
+ *  intrinsic width follows the same soft break policy as its painted text.
  *
  *  Shaping settings and non-recording drivers come from textshape.ts, shared
  *  with table row measurement and rich-text painting. */
 
 import type { AuthoringFont } from './stamp.js';
-import { isTextRunList, type TextRun } from './textdecor.js';
-import type { FontDriver } from './layout.js';
+import { isTextRunList, runSoftWrap, type TextRun, type WrappingTextRun } from './textdecor.js';
+import { minimumContentWidth, weaveByBeforeRun, type FontDriver, type LayoutRun,
+  type SoftWrapPolicy, type TextLayoutRun } from './layout.js';
 import { shapeOptionsFor, textDriver } from './textshape.js';
-
-/** One piece of content with the font it measures at. */
-interface Piece { text: string; driver: FontDriver; fontSize: number }
 
 /** A driver that measures like the real font but records no glyph usage —
  *  `encode` returns empty bytes, which measurement ignores. Keeps measuring
@@ -35,7 +32,7 @@ function measuringDriverFor(font: AuthoringFont, run: TextRun = { text: '' }): F
  *  so each keeps its own font. Summing per piece agrees exactly with measuring
  *  the whole string for the WinAnsi and Identity-H drivers — a string's width
  *  is the sum of its glyph advances — which is the rule layoutRuns uses. */
-function sliceWidth(pieces: Piece[], from: number, to: number): number {
+function sliceWidth(pieces: TextLayoutRun[], from: number, to: number): number {
   let w = 0;
   let at = 0;
   for (const p of pieces) {
@@ -47,53 +44,62 @@ function sliceWidth(pieces: Piece[], from: number, to: number): number {
   return w;
 }
 
+interface IntrinsicAtomic {
+  beforeRun: number;
+  width: number;
+  minWidth?: number;
+  softWrap?: SoftWrapPolicy;
+}
+
 /**
  * The widest single LINE (max-content) and widest single WORD (min-content) of
  * `text`, in points. A run's own `font`/`fontSize` win over the block's.
  *
- * `atomics` are boxes placed among the runs, such as a table cell's inline
- * image or flex box. They widen both answers, and the rule is approximate in
- * the direction that is safe:
- *
- * - **max-content** adds every atomic's width, because a line holding all the
- *   text also holds all the boxes. Exact whenever the cell is one line, which
- *   is what max-content means.
- * - **min-content** uses each atomic's minimum width (its width for images)
- *   as a floor. The wrapping engine treats an atomic as a non-space
- *   character, so text directly beside a box can require more room than
- *   this estimate. `layoutRuns` can shrink an image to its column width.
- *   Inline formatting boxes resolve their own widths during layout.
+ * `atomics` are inline boxes such as images or flex containers. Max-content
+ * adds every atomic's width, which is exact when everything fits on one line.
+ * HTML min-content places the atomic's minimum width in reading order and
+ * includes it with any text that shares its unbreakable segment.
  */
 export function textExtents(
   text: string | TextRun[], font: AuthoringFont, fontSize: number,
-  atomics?: readonly { width: number; minWidth?: number }[],
+  atomics?: readonly IntrinsicAtomic[],
 ): { longestLine: number; longestWord: number } {
-  const pieces: Piece[] = isTextRunList(text)
+  const pieces: TextLayoutRun[] = isTextRunList(text)
     ? text.map((r) => ({
       text: r.text,
       driver: measuringDriverFor(r.font ?? font, r),
       fontSize: r.fontSize ?? fontSize,
+      softWrap: (r as WrappingTextRun)[runSoftWrap],
     }))
     : [{ text, driver: measuringDriverFor(font), fontSize }];
   const all = pieces.map((p) => p.text).join('');
+  const cssWrap = pieces.some(p => p.softWrap !== undefined) || atomics?.some(a => a.softWrap !== undefined);
   let longestLine = 0;
   let longestWord = 0;
   let lineStart = 0;
   let wordStart = 0;
   for (let i = 0; i <= all.length; i++) {
     const ch = i < all.length ? all[i] : '\n';
-    if (ch !== '\n' && ch !== ' ') continue;
-    if (i > wordStart) longestWord = Math.max(longestWord, sliceWidth(pieces, wordStart, i));
+    if (ch !== '\n' && (cssWrap || ch !== ' ')) continue;
+    if (!cssWrap && i > wordStart) longestWord = Math.max(longestWord, sliceWidth(pieces, wordStart, i));
     wordStart = i + 1;
     if (ch === '\n') {
       longestLine = Math.max(longestLine, sliceWidth(pieces, lineStart, i));
       lineStart = i + 1;
     }
   }
+  if (cssWrap) {
+    // The baseline keeps each box at its supplied intrinsic width.
+    const runs = weaveByBeforeRun<LayoutRun, IntrinsicAtomic>(pieces, atomics, a => ({
+      softWrap: a.softWrap,
+      atomic: { width: a.minWidth ?? a.width, height: 0, baseline: 0, align: 'baseline' },
+    }));
+    longestWord = minimumContentWidth(runs, fontSize);
+  }
   if (atomics !== undefined && atomics.length > 0) {
     for (const a of atomics) {
       longestLine += a.width;
-      longestWord = Math.max(longestWord, a.minWidth ?? a.width);
+      if (!cssWrap) longestWord = Math.max(longestWord, a.minWidth ?? a.width);
     }
   }
   return { longestLine, longestWord };

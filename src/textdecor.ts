@@ -3,6 +3,7 @@ import { num } from './pagecontent.js';
 import type { AuthoringFont } from './stamp.js';
 import type { SfntFont } from './sfnt.js';
 import type { LineFontMetrics } from './linebox.js';
+import type { SoftWrapPolicy } from './layout.js';
 
 /** A font's vertical metrics as em fractions: baseline = 0, positive up.
  *  `descent` is negative. Scale by fontSize for points. */
@@ -174,6 +175,10 @@ export interface RunLineMetrics {
 }
 export const runLineMetrics = Symbol('runLineMetrics');
 export type MeasuredTextRun = TextRun & { [runLineMetrics]?: RunLineMetrics };
+
+/** HTML's computed soft wrapping policy, carried through block and table layout. @internal */
+export const runSoftWrap = Symbol('runSoftWrap');
+export type WrappingTextRun = TextRun & { [runSoftWrap]?: SoftWrapPolicy };
 
 /** Whether a `string | TextRun[]` argument is the run form. */
 export function isTextRunList(v: string | TextRun[]): v is TextRun[] {

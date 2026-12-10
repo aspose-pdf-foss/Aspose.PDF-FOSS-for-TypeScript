@@ -26,7 +26,7 @@ import type { HtmlElement, HtmlNode } from './htmldom.js';
 import type { ComputedStyle, UnsupportedDeclaration } from './cssprop.js';
 import type { Color } from './cssvalue.js';
 import { fixedPx } from './cssvalue.js';
-import type { TextRun } from './textdecor.js';
+import { runSoftWrap, type TextRun, type WrappingTextRun } from './textdecor.js';
 import type { ResolvedFamily } from './mdstyle.js';
 import type { AuthoringFont } from './stamp.js';
 import { faceFor } from './mdstyle.js';
@@ -38,13 +38,14 @@ import type { LinkedRun, RunLink } from './runlink.js';
 import type { LineFontMetrics } from './linebox.js';
 import type { EmbeddedFont } from './embeddedfont.js';
 import type { SfntFont } from './sfnt.js';
+import type { SoftWrapPolicy } from './layout.js';
 
 export type FamilyResolver = (families: string[]) => ResolvedFamily;
 export type StyleFontResolver = (style: ComputedStyle) => AuthoringFont | undefined;
 
 export const inlineOffsets = Symbol('inlineOffsets');
 export const inlineNormalLeading = Symbol('inlineNormalLeading');
-export type CssTextRun = TextRun & {
+export type CssTextRun = WrappingTextRun & {
   [inlineOffsets]?: readonly ComputedStyle[];
   [inlineNormalLeading]?: boolean;
 };
@@ -60,6 +61,7 @@ export type AtomicInline = {
   /** The index of the run this sits BEFORE; `runs.length` means at the end. */
   beforeRun: number;
   offsets?: readonly ComputedStyle[];
+  softWrap?: SoftWrapPolicy;
 } & (
   | { kind: 'image' | 'svg' }
   | { kind: 'box'; box: BlockBox }
@@ -184,13 +186,28 @@ interface State {
   link: RunLink | undefined;
   offsets?: readonly ComputedStyle[];
   containing?: HtmlElement;
+  parent?: State;
+  depth: number;
+}
+
+function allowsSoftWrap(style: ComputedStyle): boolean {
+  return style.whiteSpace !== 'nowrap' && style.whiteSpace !== 'pre';
+}
+
+/** A break between characters uses the white-space of their common ancestor. */
+function boundaryWrap(left: State, right: State): boolean {
+  while (left !== right) {
+    if (left.depth >= right.depth) left = left.parent!;
+    else right = right.parent!;
+  }
+  return allowsSoftWrap(left.style);
 }
 
 /** A run's paint and link identity. Font handles are compared separately. */
-function keyOf(r: TextRun): string {
+function keyOf(r: CssTextRun): string {
   return JSON.stringify([
     r.fontSize, r.color, r.underline, r.strikethrough,
-    r.background, (r as CssTextRun)[inlineNormalLeading],
+    r.background, r[inlineNormalLeading], r[runSoftWrap]?.within,
   ]);
 }
 
@@ -280,15 +297,37 @@ export function inlineContentOf(
    *  image then claims to precede, and the picture moves to the front of the
    *  line. The two texts are identically styled precisely when this bites. */
   let barrier = false;
+  let previous: State | undefined;
+  let previousWasBox = false;
+
+  const wrapFor = (s: State): SoftWrapPolicy => ({
+    within: allowsSoftWrap(s.style), before: previous === undefined || boundaryWrap(previous, s),
+  });
+  const pushBox = (box: AtomicInline, parent: State): void => {
+    atomics.push({ ...box, softWrap: wrapFor(parent) });
+    previous = parent;
+    previousWasBox = true;
+    barrier = true;
+  };
 
   const push = (text: string, s: State, el: HtmlElement | null): void => {
     if (text === '') return;
     const run = runFor(text, s, resolveFamily, el, unsupported, resolveStyleFont);
     const last = runs[runs.length - 1];
-    if (!barrier && last !== undefined && last.font === run.font
+    const wrap = wrapFor(s);
+    run[runSoftWrap] = wrap;
+    // No-wrap spaces travel inside layout units, so collapse adjacent
+    // spaces across DOM nodes and zero-size source marks before layout.
+    if (!previousWasBox && last?.text.endsWith(' ') && (!last[runSoftWrap]?.within || !wrap.within)) {
+      run.text = run.text.replace(/^ +/, '');
+      if (run.text === '') return;
+    }
+    previous = s;
+    previousWasBox = false;
+    if (!barrier && wrap.before === wrap.within && last !== undefined && last.font === run.font
       && (last as LinkedRun).link === (run as LinkedRun).link
       && last[inlineOffsets] === run[inlineOffsets] && keyOf(last) === keyOf(run)) {
-      last.text += text;
+      last.text += run.text;
       return;
     }
     barrier = false;
@@ -334,14 +373,14 @@ export function inlineContentOf(
         construct: 'input', detail: type,
       });
       if (secret) return;
-      push(n.attrs.get('value') ?? '', { style: st, link: s.link, offsets }, n);
+      push(n.attrs.get('value') ?? '', { style: st, link: s.link, offsets, parent: s, depth: s.depth + 1 }, n);
       return;
     }
     if (n.ns === 'html' && n.name === 'select') {
       // Its children are never visited, which is how the unselected options
       // are suppressed without a policy entry saying so a second time.
       report.push({ el: n, kind: 'degraded', construct: 'select' });
-      push(selectedOptionText(n) ?? '', { style: st, link: s.link, offsets }, n);
+      push(selectedOptionText(n) ?? '', { style: st, link: s.link, offsets, parent: s, depth: s.depth + 1 }, n);
       return;
     }
 
@@ -353,8 +392,7 @@ export function inlineContentOf(
     // importer, never walked as content — which is what keeps its <text> out
     // of the paragraph flow, the leak zch2.7 closed by suppressing it.
     if (n.ns === 'svg' && n.name === 'svg') {
-      atomics.push({ kind: 'svg', el: n, style: st, beforeRun: runs.length });
-      barrier = true;
+      pushBox({ kind: 'svg', el: n, style: st, beforeRun: runs.length }, s);
       return;
     }
 
@@ -382,8 +420,7 @@ export function inlineContentOf(
           detail: st.verticalAlign,
         });
       }
-      atomics.push({ kind: 'image', el: n, style: st, beforeRun: runs.length });
-      barrier = true;
+      pushBox({ kind: 'image', el: n, style: st, beforeRun: runs.length }, s);
       return;
     }
 
@@ -393,8 +430,7 @@ export function inlineContentOf(
         if (!ATOMIC_ALIGNS.includes(st.verticalAlign)) {
           report.push({ el: n, kind: 'degraded', construct: 'vertical-align', detail: st.verticalAlign });
         }
-        atomics.push({ kind: 'box', el: n, style: st, beforeRun: runs.length, box });
-        barrier = true;
+      pushBox({ kind: 'box', el: n, style: st, beforeRun: runs.length, box }, s);
         return;
       }
     }
@@ -420,7 +456,8 @@ export function inlineContentOf(
 
     const start = runs.length;
     const containing = st.position === 'relative' ? n : s.containing;
-    const next: State = { style: st, link: inlineLink(n, report, fragments, s.link), offsets, containing };
+    const next: State = { style: st, link: inlineLink(n, report, fragments, s.link), offsets, containing,
+      parent: s, depth: s.depth + 1 };
     for (const c of n.children) visit(c, next);
     if (inlineContaining.has(n)) {
       atomics.push({ kind: 'containing-edge', el: n, style: st, beforeRun: start, offsets, edge: 'start' });
@@ -435,7 +472,8 @@ export function inlineContentOf(
       break;
     }
   }
-  for (const n of nodes) visit(n, { style: parentStyle, link });
+  const root: State = { style: parentStyle, link, depth: 0 };
+  for (const n of nodes) visit(n, root);
 
   // CSS strips whitespace at the start and end of a line. Only the ends of the
   // whole context are knowable here; the interior ones are layoutRuns'.

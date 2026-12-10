@@ -49,6 +49,118 @@ it('keeps filing-style table widths, explicit pagination, and two-way navigation
   expect(top).toBeLessThan(heading.quad[1] + 16);
 });
 
+it('wraps at the existing hyphen in a partly filled line and preserves the page continuation', () => {
+  // Chrome 158 prints "alpha post-" then "effective". At 10 pt in a
+  // monospace font, the compound alone already fits the 120 CSS px box.
+  const doc = Document.New();
+  doc.AddHtml('<style>body,p{margin:0}p{width:120px;font:10pt/12pt monospace}</style>'
+    + '<p>alpha post-effective</p>', {
+    format: PageFormat.custom(120, 24), marginLeft: 0, marginRight: 0, marginTop: 6, marginBottom: 6,
+  });
+  expect(Document.Open(doc.Save()).Pages.map(page => page.GetText().trim())).toEqual([
+    'alpha post-', 'effective',
+  ]);
+});
+
+it.each([
+  ['nowrap', 'alpha <span> post-effective</span><br>next'],
+  ['pre', 'alpha post-effective\nnext'],
+])('keeps soft breaks disabled in white-space:%s while honoring a hard break', (whiteSpace, content) => {
+  const doc = Document.New();
+  doc.AddHtml('<style>body,p{margin:0}p{width:120px;font:10pt/12pt monospace}</style>'
+    + `<p style="white-space:${whiteSpace}">${content}</p>`, {
+    format: PageFormat.custom(200, 80), marginLeft: 0, marginRight: 0, marginTop: 0, marginBottom: 0,
+  });
+  expect(doc.Pages[0].GetTextFragments().map(fragment => fragment.text)).toEqual([
+    'alpha post-effective', 'next',
+  ]);
+});
+
+it('honors inline nowrap while wrapping a compound across normally styled runs', () => {
+  const doc = Document.New();
+  doc.AddHtml('<style>body,p{margin:0}p{width:120px;font:10pt/12pt monospace}</style>'
+    + '<p>alpha <span style="white-space:nowrap">post-effective</span></p>'
+    + '<p>alpha post-<span style="color:red">effective</span></p>', {
+    format: PageFormat.custom(120, 80), marginLeft: 0, marginRight: 0, marginTop: 0, marginBottom: 0,
+  });
+  expect(doc.Pages[0].GetTextFragments().map(fragment => fragment.text)).toEqual([
+    'alpha', 'post-effective', 'alpha post-', 'effective',
+  ]);
+});
+
+it.each([
+  ['', '<span style="white-space:nowrap">post-</span><span style="white-space:nowrap">effective</span>',
+    ['alpha post-', 'effective']],
+  ['white-space:nowrap', '<span style="white-space:normal">post-</span>effective', ['alpha post-effective']],
+])('uses the containing element’s white-space at a compound’s inline boundary (%s)', (style, compound, lines) => {
+  const doc = Document.New();
+  doc.AddHtml('<style>body,p{margin:0}p{width:120px;font:10pt/12pt monospace}</style>'
+    + `<p style="${style}">alpha ${compound}</p>`, {
+    format: PageFormat.custom(160, 80), marginLeft: 0, marginRight: 0, marginTop: 0, marginBottom: 0,
+  });
+  expect(doc.Pages[0].GetText().trim().split('\n')).toEqual(lines);
+});
+
+it('keeps nowrap text beside an inline image and collapses spaces across a fragment anchor', () => {
+  const png = 'data:image/png;base64,'
+    + 'iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mP8z8BQDwAEhQGAhKmMIQAAAABJRU5ErkJggg==';
+  const doc = Document.New();
+  const result = doc.AddHtml('<style>body,p{margin:0}p{width:80px;font:10pt/12pt monospace;white-space:nowrap}</style>'
+    + `<p>alpha <a id="target"></a> beta<img src="${png}" style="width:20px;height:10px">effective</p>`
+    + '<p><a href="#target">Jump</a></p>', {
+    format: PageFormat.custom(160, 80), marginLeft: 0, marginRight: 0, marginTop: 0, marginBottom: 0,
+  });
+  expect(result.skipped).toEqual([]);
+  const fragments = doc.Pages[0].GetTextFragments();
+  expect(fragments.map(fragment => fragment.text)).toEqual(['alpha beta', 'effective', 'Jump']);
+  const [before, after] = fragments;
+  expect(after.quad[0] - before.quad[2]).toBeCloseTo(15);
+  expect(after.quad[1]).toBeCloseTo(before.quad[1]);
+});
+
+it('measures and paints table cells with the same soft wrapping', () => {
+  const doc = Document.New();
+  doc.AddHtml('<style>body,p{margin:0}table{width:120px;border-spacing:0}'
+    + 'td,p{padding:0;font:10pt/12pt monospace}</style>'
+    + '<table><tr><td>alpha post-effective end</td></tr></table><p>After</p>', {
+    format: PageFormat.custom(120, 36), marginLeft: 0, marginRight: 0, marginTop: 0, marginBottom: 0,
+  });
+  expect(doc.Pages).toHaveLength(1);
+  expect(doc.Pages[0].GetTextFragments().map(fragment => fragment.text)).toEqual([
+    'alpha post-', 'effective end', 'After',
+  ]);
+});
+
+it('accounts for nowrap and hyphen breaks when fitting columns to a requested table width', () => {
+  const doc = Document.New();
+  doc.AddHtml('<style>body{margin:0}table{width:100px;border-spacing:0}'
+    + 'td{padding:0;font:10pt/12pt monospace}</style>'
+    + '<table><tr><td style="white-space:nowrap">alpha post-effective</td><td>R</td></tr></table>'
+    + '<table><tr><td>post-effective</td><td>S</td></tr></table>', {
+    format: PageFormat.custom(160, 100), marginLeft: 0, marginRight: 0, marginTop: 0, marginBottom: 0,
+  });
+  const fragments = doc.Pages[0].GetTextFragments();
+  const [nowrap, head, tail, neighbor] = fragments;
+  expect(fragments.map(fragment => fragment.text)).toEqual(['alpha post-effectiveR', 'post-', 'effective', 'S']);
+  expect(nowrap.quad[2] - nowrap.quad[0]).toBeCloseTo(126);
+  expect(neighbor.quad[2] - head.quad[0]).toBeCloseTo(75);
+  expect(head.quad[1] - tail.quad[1]).toBeCloseTo(12);
+});
+
+it('reserves an inline flex box and neighboring nowrap text in the same column', () => {
+  const doc = Document.New();
+  doc.AddHtml('<style>body{margin:0}table{width:100px;border-spacing:0}'
+    + 'td{padding:0;font:10pt/12pt monospace}</style><table><tr>'
+    + '<td style="white-space:nowrap">alpha <span style="display:inline-flex;width:30px"><b>I</b></span> effective</td>'
+    + '<td>R</td></tr></table>', {
+    format: PageFormat.custom(160, 80), marginLeft: 0, marginRight: 0, marginTop: 0, marginBottom: 0,
+  });
+  const fragments = doc.Pages[0].GetTextFragments();
+  const rightEdge = Math.max(...fragments.map(fragment => fragment.quad[2]));
+  expect(doc.Pages[0].GetText()).toContain('R');
+  expect(rightEdge).toBeCloseTo(124.5);
+});
+
 it('continues a short table when repeating its header would leave no room for a body row', () => {
   const doc = Document.New();
   doc.AddHtml('<style>body{margin:0}</style><table><thead><tr><th>Heading</th></tr></thead>'

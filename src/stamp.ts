@@ -5,6 +5,7 @@ import { PdfObject, PdfDict, isDict, isName, isRef, name, ref } from './types.js
 import { StdFont } from './metrics.js';
 import {
   layoutText, layoutRuns, LaidLine, LaidSegment, FontDriver, winAnsiDriver,
+  type SoftWrapPolicy,
   type LayoutRun, type RunSlice, type TextLayoutRun, isAtomicRun,
   weaveByBeforeRun, lastTabIndex,
 } from './layout.js';
@@ -25,8 +26,9 @@ import {
   prependContent, wrapMarkedContent, wrapArtifact,
 } from './pagecontent.js';
 import {
-  resolveDecor, decorRects, vmetricsFor, isTextRunList, runLineMetrics, runOffsetX,
+  resolveDecor, decorRects, vmetricsFor, isTextRunList, runLineMetrics, runOffsetX, runSoftWrap,
   type DecorationOptions, type MeasuredTextRun, type ResolvedDecor, type LineBox, type TextRun, type OffsetTextRun,
+  type WrappingTextRun,
 } from './textdecor.js';
 import { placeRunLinks, hasRunLinkArea, isDeferredLink, type RunLinkBox, type RunLink, type LinkedRun } from './runlink.js';
 import { coverageOf, drawsNothing, type Undrawable } from './textcoverage.js';
@@ -424,6 +426,7 @@ export type BlockAtomic = {
   width: number;
   height: number;
   align: 'baseline' | 'top' | 'bottom';
+  softWrap?: SoftWrapPolicy;
 } & (
   | { built: BuiltImage }
   | {
@@ -707,7 +710,8 @@ function resolveRuns(
       || r.background !== undefined;
     const decor = own ? resolveDecor(r, color, fontSize, vmetricsFor(font)) : o.decor;
     out.push({
-      layout: { text: r.text, driver, fontSize, lineMetrics: (r as MeasuredTextRun)[runLineMetrics] },
+      layout: { text: r.text, driver, fontSize, lineMetrics: (r as MeasuredTextRun)[runLineMetrics],
+        softWrap: (r as WrappingTextRun)[runSoftWrap] },
       font, color, decor, link: r.link, rise, ownDecor: own, shaping,
       offsetX: (r as OffsetTextRun)[runOffsetX],
     });
@@ -743,7 +747,7 @@ function weaveAtomics(
   const woven = weaveByBeforeRun(resolved, atomics?.filter((a) => !('mark' in a)), (a, i): ResolvedRun => {
     atomicOf.set(i, a);
     return {
-      layout: { atomic: { width: a.width, height: a.height, align: a.align,
+      layout: { softWrap: a.softWrap, atomic: { width: a.width, height: a.height, align: a.align,
         ...('paint' in a ? { baseline: a.baseline } : {}) } },
       // An atomic has no font, colour, decoration or link of its own. These
       // are inert and exist only so the array stays homogeneous; the painter

@@ -228,7 +228,29 @@ Times New Roman footer. Chrome fits the footer on the first page. TypeScript
 fits it on the first page when the spacer also uses Times New Roman. With the
 default generic serif face, the spacer advances 9.6 pt and the footer moves
 to the next page. `f2jz.16.3` tracks the font and print-area differences.
-`f2jz.16.2` tracks soft wrapping after an existing hyphen, seen in section 239.
+
+## Soft wrapping inside words after `f2jz.16.2`
+
+A Chrome 158 print probe used a 120 CSS px paragraph, 10 pt Courier New,
+and a 12 pt line height. Both engines now print `alpha post-` on the first
+line and `effective` on the next. Before the fix, TypeScript moved the whole
+compound to line two. The regression test carries `effective` across a page
+break. Paragraphs and table cells use the same Unicode break opportunities.
+
+The pinned full filing now prints 354 TypeScript pages against Chrome's 340.
+Sections 25 and 43 each go from two pages to one, bringing the totals to
+227 matching spans, 15 longer and one shorter. TypeScript preserves all 242
+authored breaks and 243 section starts, with 356 clickable local jumps and
+zero missing fragment targets. The registration row stays on page 1.
+`qpdf --check` passes on the TypeScript PDF.
+
+Section 239 now wraps the compound in `each such post-effective amendment`
+after `post-`. This changes where the two lines end and keeps their total
+height. On the pinned settings Chrome fits `post-effective` on that line.
+TypeScript's final body baseline remains at 754.49 pt from the top, compared
+with 737.25 pt in Chrome. TypeScript still prints `II-3` on the section's
+second page. Chrome places it at 757.50 pt on the first page. The remaining
+section span differences are tracked in `f2jz.16`.
 
 ## Reproduce
 

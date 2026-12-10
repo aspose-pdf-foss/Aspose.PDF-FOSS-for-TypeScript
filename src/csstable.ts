@@ -185,7 +185,8 @@ function fitColumns(
   const { max, min, padding } = t.intrinsicColumnWidths(undefined, grid,
     inlineBox !== undefined && inlineCells.size > 0 ? {
       gap,
-      measure: cell => inlineCells.get(cell)?.flatMap(a => 'box' in a ? [inlineBox.intrinsic(a.box, width)] : []),
+      measure: cell => inlineCells.get(cell)?.flatMap(a => 'box' in a
+        ? [{ ...inlineBox.intrinsic(a.box, width), beforeRun: a.beforeRun, softWrap: a.softWrap }] : []),
     } : undefined);
   // Keep the text box positive even for columns made exclusively from empty
   // spacer cells or cells spanning several columns. If the requested width

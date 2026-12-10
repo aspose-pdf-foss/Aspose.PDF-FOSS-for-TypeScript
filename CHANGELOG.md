@@ -1093,6 +1093,12 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ### Fixed
 
+- **HTML soft wrapping within words.** Paragraphs and table cells can wrap
+  at existing hyphens and other Unicode break opportunities when the whole
+  word would overflow the space left on the line. The continuation preserves
+  the original text. CSS `white-space: nowrap` and `pre` suppress soft breaks
+  while preserving explicit line breaks. (f2jz.16.2)
+
 - **HTML table heights and first-line indents affect pagination.** Fixed row
   and cell heights reserve space even in empty spacer rows. Block text wraps
   with its CSS first-line indent and resumes at the normal edge on the next

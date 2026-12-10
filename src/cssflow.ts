@@ -422,7 +422,7 @@ function atomicsOf(
     }
     out.push({
       beforeRun: a.beforeRun, built: buildImageXObject(data), width: box.width, height: box.height,
-      align: ALIGN_OF[a.style.verticalAlign] ?? 'baseline',
+      align: ALIGN_OF[a.style.verticalAlign] ?? 'baseline', softWrap: a.softWrap,
     });
   }
   return out;
@@ -1145,19 +1145,19 @@ function intrinsicWidth(box: BoxNode, width: number, c: Ctx, inherited?: GridInh
   if (box.kind === 'table') return { min: 0, max: width };
   if (box.content.kind === 'inline') {
     const runs = box.content.runs;
-    const atomics = box.content.atomics.map((atomic) => {
-      if (atomic.kind === 'fragment-anchor') return { width: 0 };
-      if (atomic.kind === 'box') return { width: inlineBoxWidth(atomic.box, width, c).outerWidth };
+    const atomics = box.content.atomics.flatMap((atomic) => {
+      if (atomic.kind === 'fragment-anchor' || atomic.kind === 'static-position' || atomic.kind === 'containing-edge') return [];
+      const { beforeRun, softWrap } = atomic;
+      if (atomic.kind === 'box') return [{ beforeRun, softWrap, width: inlineBoxWidth(atomic.box, width, c).outerWidth }];
       const stated = layoutLength(atomic.style.width, width);
-      if (stated !== undefined) return { width: stated };
-      if (atomic.kind === 'svg') return { width: svgBox(atomic, width).width };
+      if (stated !== undefined) return [{ beforeRun, softWrap, width: stated }];
+      if (atomic.kind === 'svg') return [{ beforeRun, softWrap, width: svgBox(atomic, width).width }];
       const bytes = imageDataOf(atomic.el, c);
       const measured = bytes === undefined ? undefined : atomicBox(atomic, bytes);
-      return { width: measured === undefined ? 0 : measured.width / PT_PER_PX };
+      return measured === undefined ? [] : [{ beforeRun, softWrap, width: measured.width / PT_PER_PX }];
     });
     const { longestWord, longestLine } = textExtents(runs, runs[0]?.font ?? 'Helvetica', box.style.fontSize, atomics);
-    const unwrapped = box.style.whiteSpace === 'nowrap' || box.style.whiteSpace === 'pre';
-    return { min: unwrapped ? longestLine : longestWord, max: longestLine };
+    return { min: longestWord, max: longestLine };
   }
   if (box.style.display === 'grid' || box.style.display === 'inline-grid') {
     // Independent columns can still pack their items into inherited rows.
@@ -1246,7 +1246,7 @@ function inlineBox(a: Extract<AtomicInline, { kind: 'box' }>, width: number, c: 
   let painted = false;
   return {
     beforeRun: a.beforeRun, width: pt(outerWidth), height: Math.max(0, placed.y + placed.height + pt(bottom)),
-    align: ALIGN_OF[style.verticalAlign] ?? 'baseline', baseline,
+    align: ALIGN_OF[style.verticalAlign] ?? 'baseline', baseline, softWrap: a.softWrap,
     paint: (doc, page, rect, parent) => {
       // Repeated table headers need fresh Flow elements to own their tags.
       // Reuse the measured geometry and report any layout damage only once.
