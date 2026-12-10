@@ -570,7 +570,7 @@ export function layoutRuns(
             align: a.align,
             ...(a.baseline === undefined ? {} : { cssBox: true }),
           });
-        } else if (run.lineMetrics !== undefined) {
+        } else if (run.lineMetrics !== undefined && 'span' in run.lineMetrics) {
           const { span, inkBounds } = run.lineMetrics;
           const { ascent, descent, inkDescent } = span;
           const ink = inkBounds?.(visible(text.slice(i, j)), run.fontSize);
@@ -579,7 +579,8 @@ export function layoutRuns(
             inkAscent: ink?.inkAscent, inkDescent: Math.max(inkDescent ?? descent, ink?.inkDescent ?? 0),
           });
         } else {
-          items.push({ ascent: run.fontSize, height: run.fontSize, align: 'baseline' });
+          items.push({ ascent: run.fontSize, height: run.fontSize, align: 'baseline',
+            baselineOffset: run.lineMetrics?.spanOffset });
         }
         i = j;
       }
@@ -682,8 +683,8 @@ export function layoutRuns(
     return { width: pen, adv, stops };
   };
 
-  const strut = scaled.find((run): run is TextLayoutRun => !isAtomicRun(run) && run.lineMetrics !== undefined)
-    ?.lineMetrics?.strut;
+  const metrics = scaled.find((run): run is TextLayoutRun => !isAtomicRun(run) && run.lineMetrics !== undefined)?.lineMetrics;
+  const strut = metrics === undefined ? undefined : 'strut' in metrics ? metrics.strut : metrics.blockOffset;
   /** Take one packed line, or report that the budget is spent — in which case
    *  `restAt` names where that line, and so the remainder, begins. */
   const keep = (units: Unit[], endsParagraph: boolean, startChar: number): boolean => {

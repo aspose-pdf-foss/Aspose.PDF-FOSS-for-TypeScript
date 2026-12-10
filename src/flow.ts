@@ -880,11 +880,11 @@ function ensureItemStruct(
  *  on the period, at the first line's baseline. Once per item. @internal */
 function drawMarkerOnce(
   ctx: PlaceContext, marker: ListMarker, indent: number,
-  o: NormalizedListOptions, state: ItemState,
+  o: NormalizedListOptions, state: ItemState, firstBaseline = o.fontSize,
 ): void {
   if (state.markerDrawn) return;
   const rightEdge = ctx.x + indent - o.markerGap;
-  const baseline = ctx.top - o.fontSize; // = the body's first-line baseline
+  const baseline = ctx.top - firstBaseline;
   if (marker.kind === 'shape') {
     drawShapeMarker(ctx.doc, ctx.page, marker.shape, rightEdge, baseline, o, state.lbl);
   } else if (marker.text !== '') {
@@ -1049,6 +1049,7 @@ class ListBlockElement implements FlowElement {
     private readonly state: ItemState,
     public spaceBefore: number,
     public spaceAfter: number,
+    private readonly alignMarkerToBlock: boolean,
   ) {}
 
   /** Forwarded to the element inside, as `cssframe.ts`'s `BoxElement` does
@@ -1094,14 +1095,17 @@ class ListBlockElement implements FlowElement {
       // reads as LI > LBody > P, P rather than as loose content.
       structParent: this.state.lbody ?? ctx.structParent,
     });
-    if (res.drew) drawMarkerOnce(ctx, this.marker, indent, this.opts, this.state);
+    if (res.drew && !this.state.markerDrawn) {
+      const offset = this.alignMarkerToBlock ? this.inner.baselines?.(ctx.width - indent)?.[0] : undefined;
+      drawMarkerOnce(ctx, this.marker, indent, this.opts, this.state, offset);
+    }
     if (res.drew && indent < this.indent) this.onCompromise?.('squeezed');
     return {
       usedHeight: res.usedHeight,
       drew: res.drew,
       remainder: res.remainder === null ? null
         : new ListBlockElement(res.remainder, this.marker, this.indent, this.opts,
-          this.holder, this.state, 0, this.spaceAfter),
+          this.holder, this.state, 0, this.spaceAfter, this.alignMarkerToBlock),
     };
   }
 }
@@ -1338,7 +1342,7 @@ function buildListElements(
     for (const b of p.item.blocks ?? []) {
       p.elements.push(b === forcedPageBreak ? forcedPageBreak
         : new ListBlockElement(b, p.marker, indent, p.opts, p.holder, p.state,
-          b.spaceBefore ?? 0, b.spaceAfter ?? 0));
+          b.spaceBefore ?? 0, b.spaceAfter ?? 0, preparedAtomics !== undefined));
     }
   }
   // The item-level gaps land on the item's first and last element; anything

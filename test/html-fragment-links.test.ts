@@ -111,7 +111,7 @@ it('bases the link and destination on independently transformed blocks', () => {
   expect(target.text).toBe('Target');
   expect(link.Rect?.[0]).toBeCloseTo(source.quad[0], 5);
   expect(xyz(link).left).toBeCloseTo(target.quad[0], 5);
-  expect(xyz(link).top! - target.quad[1]).toBeCloseTo(12, 5);
+  expect(xyz(link).top).toBeCloseTo(147 - 16 - 7, 5);
 });
 
 it('places an inline target with its first line when a paragraph is split', () => {

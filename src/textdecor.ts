@@ -167,12 +167,12 @@ export interface TextRun extends DecorationOptions {
 export const runOffsetX = Symbol('runOffsetX');
 export type OffsetTextRun = TextRun & { [runOffsetX]?: number };
 
-/** CSS line extents in PDF points, shared by measurement and painting. @internal */
-export interface RunLineMetrics {
+/** CSS line extents or baseline offsets in PDF points, shared by measurement and painting. @internal */
+export type RunLineMetrics = {
   strut: LineFontMetrics;
   span: LineFontMetrics;
   inkBounds?: (text: string, fontSize: number) => { inkAscent: number; inkDescent: number };
-}
+} | { blockOffset: number; spanOffset: number };
 export const runLineMetrics = Symbol('runLineMetrics');
 export type MeasuredTextRun = TextRun & { [runLineMetrics]?: RunLineMetrics };
 

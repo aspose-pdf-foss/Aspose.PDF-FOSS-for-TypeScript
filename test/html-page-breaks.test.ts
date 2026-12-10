@@ -145,13 +145,14 @@ describe('HTML print page breaks', () => {
     const second = pages[1].GetTextFragments();
     expect(second.map(f => f.text).sort()).toEqual(['After', 'Last', 'STATIC', 'Tail']);
     const before = first.find(f => f.text === 'Before')!;
+    const lead = first.find(f => f.text === 'Lead')!;
     const after = second.find(f => f.text === 'After')!;
     const last = second.find(f => f.text === 'Last')!;
     const anchored = second.find(f => f.text === 'STATIC')!;
     const tail = second.find(f => f.text === 'Tail')!;
     expect(before.quad[0]).toBeCloseTo(27);
     expect(after.quad[0]).toBeCloseTo(27);
-    expect(format.height - after.quad[1]).toBeCloseTo(21);
+    expect(lead.quad[1] - after.quad[1]).toBeCloseTo(11);
     expect(last.quad[1]).toBeCloseTo(anchored.quad[1]);
     expect(last.quad[1] - tail.quad[1]).toBeCloseTo(17);
   });

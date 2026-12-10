@@ -1259,10 +1259,10 @@ Source (`src/`):
   byte-identical. Note a fixture for the floor needs EVERY run on the line to be
   small — a line mixing a 10pt and a 4pt run has `maxFontSize` 10 and yields
   `leading` either way.
-  **Invariant:** a line's baseline sits `maxFontSize` below its band top, NOT
-  the block's `fontSize`. With the block size, an oversized run on line 0 leaves
-  the box entirely rather than merely crowding a neighbour — measured at 2pt
-  above the previous line's top for a 24pt run in a 10pt block. A test for this
+  **Invariant:** `maxFontSize` is the distance from the band top to the
+  baseline. Direct text uses the largest run size for a text-only line.
+  Using the block size put a 24pt run in a 10pt block 2pt above the previous
+  line's top. A test for this
   must assert the top edge EXACTLY: dropping the baseline by the line's height
   instead pushes the whole block down, which still satisfies an upper bound.
   **Invariant:** `usedHeight` is the SUM of the line bands, and the flow engine
@@ -3220,6 +3220,10 @@ Source (`src/`):
   **Invariant:** a line with no baseline-aligned item falls back to
   `blockFontSize`, so a blank line keeps ordinary leading rather than
   collapsing to nothing.
+  Explicit HTML line heights keep the existing band calculation. Their
+  baseline is resolved independently from the font extents and half-leading,
+  and that baseline also serves links, decorations, and inline boxes. An
+  HTML list marker beside a block uses its first text baseline.
   **Note, measured:** all four mutations aimed at this module redden
   something, and three of them redden `layout.ts`'s tests too.
 - **hyphenate.ts**, **hyphdata.ts** — opt-in hyphenation (`v9j3.2`). `hyphdata.ts`

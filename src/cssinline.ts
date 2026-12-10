@@ -37,7 +37,7 @@ import type { BlockBox, BoxNode } from './cssbox.js';
 import type { LinkedRun, RunLink } from './runlink.js';
 import type { LineFontMetrics } from './linebox.js';
 import type { EmbeddedFont } from './embeddedfont.js';
-import { glyphInkBounds } from './sfnt.js';
+import { glyphInkBounds, type SfntFont } from './sfnt.js';
 import type { SoftWrapPolicy } from './layout.js';
 import { cssLatinKerning } from './textshape.js';
 
@@ -111,9 +111,12 @@ function effectiveGlyphSize(fontSize: number): number {
 export function cssNormalLineMetrics(
   font: AuthoringFont | undefined, fontSize: number,
 ): LineFontMetrics | undefined {
+  return typeof font === 'object' ? cssFontLineMetrics(font.sfnt, fontSize) : undefined;
+}
+
+/** Font extents in CSS pixels, using the same measurements for both kinds of leading. */
+export function cssFontLineMetrics(sfnt: SfntFont, fontSize: number): LineFontMetrics | undefined {
   if (fontSize <= 0) return undefined;
-  if (font === undefined || typeof font === 'string') return undefined;
-  const { sfnt } = font;
   const hhea = sfnt.table('hhea', false);
   if (!hhea || hhea.length < 10) return undefined;
   const horizontal = new DataView(hhea.buffer, hhea.byteOffset, hhea.byteLength);

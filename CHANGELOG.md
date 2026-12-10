@@ -1093,6 +1093,11 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ### Fixed
 
+- **Baselines for explicit HTML line heights.** Paragraphs and table cells
+  use the font's ascender and descender to split leading around the baseline
+  within their existing line bands. HTML list markers align with the adjusted
+  baseline of their first paragraph. (f2jz.25)
+
 - **Stacking order across fragments of an HTML box.** Sticky slices and
   print-column fragments paint all their backgrounds before the context's
   negative layers. Detached content stays visible over those backgrounds,

@@ -121,25 +121,27 @@ describe('fragmented positioned HTML', () => {
   it('carries upward translated line ink and both parts of its link across the cut', () => {
     const doc = renderOverflow(overflowHtml(40).replace('translateX(20px)', 'translate(20px,-15px)'));
     expect(overflowNames(doc)).toEqual([
-      ['After', ...lineNames(1, 11)], ['Line11', ...lineNames(12, 16)],
+      ['After', ...lineNames(2, 11)], ['Line11', ...lineNames(12, 16)],
     ]);
-    expect(height - baseline(doc.Pages[0], 'After')).toBeCloseTo(42);
+    const unshifted = renderOverflow(overflowHtml(40));
+    expect(baseline(doc.Pages[0], 'After')).toBeCloseTo(baseline(unshifted.Pages[0], 'After'));
     const links = doc.Pages.map(page => page.Annotations.filter(a => a.Subtype === 'Link'));
     expect(links.map(page => page.length)).toEqual([1, 1]);
     const [before, after] = links.map(([link]) => link.Rect!);
     expect(before[1]).toBe(0);
     expect(after[3]).toBe(height);
-    const original = renderOverflow(overflowHtml(40)).Pages[1].Annotations[0].Rect!;
+    const original = unshifted.Pages[1].Annotations[0].Rect!;
     expect((before[3] - before[1]) + (after[3] - after[1])).toBeCloseTo(original[3] - original[1]);
     expect([before[0], before[2], after[0], after[2]]).toEqual([original[0], original[2], original[0], original[2]]);
   });
 
-  it.each([[6, 1], [15, 0]])('carries ink and links translated down by %dpx', (offset, sourceLinks) => {
+  it.each([[6, 1], [15, 1], [18, 0]])('carries ink and links translated down by %dpx', (offset, sourceLinks) => {
     const html = overflowHtml(40).replace('translateX(20px)', `translate(20px,${offset}px)`)
       .replace('<p>Line10</p>', '<p><a href="https://example.test/ten">Line10</a></p>');
     const doc = renderOverflow(html);
     expect(doc.Pages[1].GetTextFragments().some(f => f.text === 'Line10')).toBe(true);
-    expect(height - baseline(doc.Pages[1], 'Line10')).toBeCloseTo(offset * 0.75 - 3);
+    const unshifted = renderOverflow(overflowHtml(40));
+    expect(height - baseline(doc.Pages[1], 'Line10')).toBeCloseTo(offset * 0.75 - baseline(unshifted.Pages[0], 'Line10'));
     const links = doc.Pages.map(page => page.Annotations.filter(a => a.Subtype === 'Link').map(a => a.Rect!));
     expect(links.map(page => page.length)).toEqual([sourceLinks, 2]);
     if (sourceLinks > 0) {
@@ -158,7 +160,7 @@ describe('fragmented positioned HTML', () => {
     doc.AddHtml(html, { format, tagged: true, marginLeft: 0, marginRight: 0, marginTop: 0, marginBottom: 0 });
     const saved = Document.Open(doc.Save());
     const tree = saved.GetStructTree()!;
-    expect(tree.GetText().trim().split(/\s+/)).toEqual([...lineNames(1, 16), 'After']);
+    expect(tree.GetText().trim().split(/\s+/)).toEqual([...lineNames(2, 16), 'After']);
     const linkTags = (element: StructElement): StructElement[] => element.Type === 'Link'
       ? [element] : element.Children.flatMap(linkTags);
     expect(tree.Children.flatMap(linkTags).map(tag => tag.GetText().trim())).toEqual(['Line11', 'After']);
@@ -231,12 +233,13 @@ describe('fragmented positioned HTML', () => {
   });
 
   it('resolves percentage translations against the frame height of each segment', () => {
-    const html = overflowHtml(80, 8).replace('translateX(20px)', 'translate(20px,8%)');
-    const doc = renderOverflow(html);
+    const html = overflowHtml(80, 8);
+    const unshifted = renderOverflow(html);
+    const doc = renderOverflow(html.replace('translateX(20px)', 'translate(20px,8%)'));
     expect(overflowNames(doc)).toEqual([lineNames(1, 2), ['After', ...lineNames(3, 12)], lineNames(13, 16)]);
-    expect(height - baseline(doc.Pages[0], 'Line01')).toBeCloseTo(134.4);
-    expect(height - baseline(doc.Pages[1], 'Line03')).toBeCloseTo(14.4);
-    expect(height - baseline(doc.Pages[2], 'Line13')).toBeCloseTo(12);
+    for (const [i, name] of ['Line01', 'Line03', 'Line13'].entries()) {
+      expect(baseline(unshifted.Pages[i], name) - baseline(doc.Pages[i], name)).toBeCloseTo(i === 2 ? 0 : 2.4);
+    }
   });
 
   it('continues a scaled split box through caller-owned rectangles', () => {
@@ -249,7 +252,7 @@ describe('fragmented positioned HTML', () => {
     for (const [i, name] of ['Line01', 'Line02', 'Line12'].entries()) {
       const line = doc.Pages[i].GetTextFragments().find(f => f.text === name)!;
       expect(line.quad[0]).toBeCloseTo(41.25);
-      expect(height - line.quad[1]).toBeCloseTo([144.75, 9.75, 6][i]);
+      expect(height - line.quad[1]).toBeCloseTo([144, 9, 5.25][i]);
     }
   });
 

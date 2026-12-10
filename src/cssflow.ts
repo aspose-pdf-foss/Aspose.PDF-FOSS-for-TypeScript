@@ -61,13 +61,14 @@ import {
   type GridContribution, type GridInheritedAxis as InheritedPlacementAxis,
 } from './cssgrid.js';
 import {
-  cssGlyphInkBounds, cssLineHeight, cssNormalLineMetrics, imageFallbackRun, inlineNormalLeading, inlineOffsets,
+  cssFontLineMetrics, cssGlyphInkBounds, cssLineHeight, cssNormalLineMetrics, imageFallbackRun, inlineNormalLeading, inlineOffsets,
   type AtomicInline, type CssFragmentLinks, type CssTextRun, type FamilyResolver, type StyleFontResolver,
 } from './cssinline.js';
 import type { CssFontFace } from './cssfontface.js';
 import { runLineMetrics, runOffsetX, type MeasuredTextRun, type OffsetTextRun, type TextRun } from './textdecor.js';
 import type { LineFontMetrics } from './linebox.js';
-import type { BlockAtomic } from './stamp.js';
+import type { AuthoringFont, BlockAtomic } from './stamp.js';
+import { getStd14Sfnt } from './std14fonts.js';
 import { decodeDataUri } from './datauri.js';
 import { fixedPx, resolveLengthPct, type LengthPct } from './cssvalue.js';
 import { buildImageXObject, imageSize, type BuiltImage } from './imageembed.js';
@@ -679,13 +680,27 @@ function defaultLineMetrics(size: number): LineFontMetrics {
   return { ascent: size, descent: 0.2 * size };
 }
 
-/** Lower normal line extents together with the text runs so a continuation
- *  and a table's height calculation retain the same paragraph or cell strut. */
+function explicitBaselineOffset(font: AuthoringFont | undefined, size: number): number {
+  const sfnt = typeof font === 'string' ? getStd14Sfnt(font) : font?.sfnt;
+  const metrics = (sfnt && cssFontLineMetrics(sfnt, size)) ?? defaultLineMetrics(size);
+  return pt((metrics.ascent - metrics.descent) / 2);
+}
+
+/** Keep CSS font metrics with the runs so measurement, painting and
+ *  continuations use the same paragraph or table cell strut. */
 function scaleTextRuns(runs: TextRun[], style: ComputedStyle, c: Ctx, width?: number, height?: number): TextRun[] {
   const scaled = scaleRuns(runs, width, height);
-  if (style.lineHeight !== 'normal' || runs.length === 0) return scaled;
+  if (runs.length === 0) return scaled;
   const blockSize = style.fontSize > 0 ? style.fontSize : 16;
-  const strut = cssNormalLineMetrics(c.resolveStyleFont(style), style.fontSize);
+  const blockFont = c.resolveStyleFont(style);
+  if (style.lineHeight !== 'normal') {
+    const blockOffset = explicitBaselineOffset(blockFont, blockSize);
+    return scaled.map((run, i): MeasuredTextRun => ({
+      ...run,
+      [runLineMetrics]: { blockOffset, spanOffset: explicitBaselineOffset(run.font, runs[i].fontSize ?? blockSize) },
+    }));
+  }
+  const strut = cssNormalLineMetrics(blockFont, style.fontSize);
   const spans = runs.map((run: CssTextRun) => {
     const size = run[inlineNormalLeading];
     return size === undefined ? undefined : cssNormalLineMetrics(run.font, size);

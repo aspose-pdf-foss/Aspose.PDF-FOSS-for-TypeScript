@@ -26,6 +26,8 @@ export interface LineItem {
   cssBox?: boolean;
   inkAscent?: number;
   inkDescent?: number;
+  /** Baseline offset from the middle of a text run's explicit CSS line height. */
+  baselineOffset?: number;
 }
 
 /** A CSS font's normal line extents and its unrounded descent. */
@@ -59,9 +61,9 @@ function fontLineBox(items: LineItem[], strut: LineFontMetrics): LineGeometry {
 }
 
 export function lineBox(
-  items: LineItem[], leading: number, blockFontSize: number, strut?: LineFontMetrics,
+  items: LineItem[], leading: number, blockFontSize: number, strut?: LineFontMetrics | number,
 ): LineGeometry {
-  if (strut !== undefined) return fontLineBox(items, strut);
+  if (typeof strut === 'object') return fontLineBox(items, strut);
   let ascent = 0;
   let boxAscent = 0;
   let boxDescent = 0;
@@ -79,7 +81,25 @@ export function lineBox(
   // `blockFontSize` is validated positive by every entry point, so the ratio
   // is finite; a caller who asked for `leading: 0` still gets 0.
   const normal = Math.max(leading, (ascent * leading) / blockFontSize);
-  if (boxAscent === 0 && boxDescent === 0) return { ascent, height: Math.max(normal, banded) };
   const aligned = Math.max(ascent, boxAscent);
-  return { ascent: aligned, height: Math.max(normal + aligned - ascent, aligned + boxDescent, banded) };
+  const height = boxAscent === 0 && boxDescent === 0 ? Math.max(normal, banded)
+    : Math.max(normal + aligned - ascent, aligned + boxDescent, banded);
+  return { ascent: strut === undefined ? aligned : explicitBaseline(items, leading, blockFontSize, strut, height), height };
+}
+
+/** Use half-leading for text and leave room for baseline-aligned boxes in
+ *  the existing band. Tight text line heights can place ink outside it. */
+function explicitBaseline(items: LineItem[], leading: number, blockFontSize: number, offset: number, height: number): number {
+  let baseline = leading / 2 + offset;
+  let min = -Infinity, max = Infinity;
+  for (const item of items) {
+    if (item.align !== 'baseline') continue;
+    if (item.baselineOffset !== undefined) {
+      baseline = Math.max(baseline, (item.ascent * leading) / (2 * blockFontSize) + item.baselineOffset);
+    } else {
+      min = Math.max(min, item.ascent);
+      max = Math.min(max, height - (item.height - item.ascent));
+    }
+  }
+  return Math.max(min, Math.min(max, baseline));
 }

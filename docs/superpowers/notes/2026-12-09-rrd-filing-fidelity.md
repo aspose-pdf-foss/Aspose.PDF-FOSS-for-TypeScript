@@ -300,6 +300,21 @@ and locale. The importer continues to use the page size and margins requested
 by the caller. The measured half-point difference is specific to the inset
 Chrome flow box under these print settings. [CSS font matching](https://www.w3.org/TR/css-fonts-4/#font-matching-algorithm)
 
+## Explicit CSS line-height baselines
+
+For `f2jz.25`, Chrome 158.0.8127.108 printed two Times New Roman lines using
+10 pt text and 30 pt CSS line height. Their baselines were at 18 and 48 pt
+from the top of the paragraph. TypeScript previously placed them at 10 and
+40 pt. With half-leading, TypeScript places them at 18.375 and 48.375 pt and
+consumes the same 60 pt total band. The two fonts used in the regression
+measurements, Times New Roman and the bundled Liberation Serif, have the
+same `hhea` ascender and descender. Chrome snaps the printed baseline to a
+CSS pixel. [CSS leading and half-leading](https://www.w3.org/TR/CSS22/visudet.html#leading)
+
+The paired tests cover paragraphs, cells, a Standard-14 substitute, a tight
+line height, and an initial blank line. The separate 8 pt spacer probe still
+uses the chosen serif font to determine whether the footer fits on page one.
+
 ## Embedded-font kerning
 
 In section 153, the same Times New Roman text measured 467.35 pt with nominal

@@ -150,7 +150,7 @@ it('preserves a row fragment when a nested table flattens into the outer cell', 
   const link = page.Annotations.find(a => a instanceof LinkAnnotation);
   const target = page.GetTextFragments().find(f => f.text === 'Target')!;
   expect(link?.Dest).toMatchObject({
-    page: 1, view: { type: 'XYZ', left: target.quad[0], top: target.quad[1] + 12 },
+    page: 1, view: { type: 'XYZ', left: target.quad[0], top: 99 },
   });
 });
 

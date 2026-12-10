@@ -4,8 +4,9 @@ import { Document, PageFormat } from '../src/index.js';
 import { parseSfnt } from '../src/sfnt.js';
 import { documentFamilyResolver } from '../src/cssfont.js';
 import { resolveFamily } from '../src/mdstyle.js';
+import { visitContent } from '../src/text.js';
 
-const faces = ['Serif', 'Sans'].map(face => {
+const faces = ['Serif', 'Sans', 'Mono'].map(face => {
   const bytes = readFileSync(new URL(`../fonts/Liberation${face}-Regular.ttf`, import.meta.url));
   return `@font-face{font-family:Metric${face};src:url(data:font/ttf;base64,${bytes.toString('base64')})}`;
 }).join('');
@@ -110,6 +111,46 @@ it('honors an authored line height in a paragraph or on an individual table cell
   const style = 'font:8pt/14pt MetricSerif';
   expect(advance(`<p style="${style}">${lines}</p>`)).toBeCloseTo(14);
   expect(advance(`<table><tr><td style="${style}">${lines}</td></tr></table>`)).toBeCloseTo(14);
+});
+
+describe('HTML explicit line-height baseline placement', () => {
+  // Chrome 158 print uses the bundled faces for MetricSerif/MetricMono and
+  // Courier New for monospace. Its printed baselines snap to CSS pixels.
+  it.each([
+    ['a paragraph', `<p style="font:10pt/30pt MetricSerif">${lines}</p>`, 60, [18, 48]],
+    ['a cell', `<table><tr><td style="font:8pt/14pt MetricSerif">${lines}</td></tr></table>`, 28, [9, 23.25]],
+    ['a built-in font', `<p style="font:10pt/30pt monospace">${lines}</p>`, 60, [17.25, 47.25]],
+    ['a tight line', `<p style="font:10pt/6pt MetricMono">${lines}</p>`, 12, [5.25, 11.25]],
+    ['a leading blank line', `<p style="font:10pt/30pt MetricSerif"><br>${lines}</p>`, 90, [48, 78]],
+  ] as const)('distributes leading around the baseline in %s', (_name, markup, height, expected) => {
+    const doc = Document.New();
+    const { page } = doc.AddPage(PageFormat.custom(260, 240));
+    const result = page.AddHtml(`<!doctype html><style>${faces}body,p,table,td{margin:0;padding:0;border-spacing:0}</style>${markup}`,
+      [0, 0, 260, 240]);
+    expect(result.usedHeight).toBeCloseTo(height, 6);
+    expect(result.remainder).toEqual([]);
+    const [saved] = Document.Open(doc.Save()).Pages;
+    const fragments = saved.GetTextFragments();
+    for (const [i, text] of ['AAA', 'BBB'].entries()) {
+      const line = fragments.find(fragment => fragment.text.includes(text));
+      expect(line, text).toBeDefined();
+      expect(Math.abs(240 - line!.quad[1] - expected[i]), text).toBeLessThan(0.75);
+    }
+  });
+
+  it('aligns a list marker with the adjusted baseline of its first paragraph', () => {
+    const doc = Document.New();
+    const { page } = doc.AddPage(PageFormat.custom(260, 240));
+    const result = page.AddHtml(`<!doctype html><style>${faces}body,ol,li,p{margin:0}</style>`
+      + '<ol><li><p style="font:10pt/30pt MetricSerif">AAA</p></li></ol>', [0, 0, 260, 240]);
+    expect(result.usedHeight).toBeCloseTo(30, 6);
+    const saved = Document.Open(doc.Save());
+    const offsets = new Map<string, number>();
+    visitContent(saved, saved.Pages[0], { glyph: glyph => offsets.set(glyph.text, glyph.quad[1]) });
+    expect(offsets.get('1')).toBeDefined();
+    expect(offsets.get('A')).toBeDefined();
+    expect(offsets.get('1')).toBeCloseTo(offsets.get('A')!, 6);
+  });
 });
 
 it('fits a footer after an 8 pt spacer when generic serif uses the measured font', () => {
