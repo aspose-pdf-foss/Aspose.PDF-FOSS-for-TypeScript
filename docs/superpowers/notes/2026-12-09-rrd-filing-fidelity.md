@@ -396,6 +396,35 @@ their printed page numbers. All variants retain the 242 breaks, 243 section
 starts, and 356 local jumps and pass `qpdf --check`.
 (f2jz.16.5)
 
+## Reproducing the original-settings differences in Chrome
+
+The original TypeScript print uses a 466 pt inset body and the built-in
+Times-Roman serif fallback. Seven section footers (46, 49, 107, 136, 167,
+175, and 213) move back to the first page when the generic serif alone is
+matched. Their last body baselines are already within 0.16 pt of Chrome.
+Sections 169, 181, 230, and 239 match when the body width alone is matched.
+Either adjustment is sufficient for section 70, where both affect the fit.
+
+Reverse controls use the pinned filing with Chrome's body width set to
+466 pt. One control reduces Chrome's bottom margin by 0.5 pt to account for
+the measured difference in its fixed print area. A separate control retains
+Chrome's original bottom margin and gives its 254 blank 8 pt inherited
+serif paragraphs the same 1.2 line height as the built-in TypeScript serif.
+
+| Chrome control | Pages | TypeScript reference | Matching spans |
+| --- | ---: | --- | ---: |
+| 466 pt body | 345 | Times New Roman serif, original geometry | 242/243 |
+| 466 pt body and bottom-margin control | 344 | Times New Roman serif, original geometry | 243/243 |
+| 466 pt body and blank 8 pt spacer leading | 352 | Original settings | 243/243 |
+
+Section 70 is the sole difference in the width-only control. The combined
+width and spacer control reproduces the same 12 extra pages as the original
+TypeScript run and the same page number on each. Conversely, the TypeScript
+run with Chrome's measured body width and Times New Roman matches the
+unmodified Chrome print across all 243 sections. The two comparisons isolate
+the original-settings difference to the print box and default serif metrics.
+All ten PDFs passed `qpdf --check`. (f2jz.16)
+
 ## Reproduce
 
 Save the original HTML from the SEC or its mirror, then run the following in
@@ -410,13 +439,15 @@ npx tsx scripts/measure-rrd-filing.ts $filing $chrome $sampleOutput --sample
 npx tsx scripts/measure-rrd-filing.ts $filing $chrome $diagnosticOutput --diagnose-layout
 ```
 
-`--diagnose-layout` requires Times New Roman to be installed. It keeps the
-primary comparison and writes the two Chrome probes and three TypeScript
-variants alongside it. Every variant reads the same filing bytes. The font
-variants use the existing resolver callback to map bare `serif` and delegate
-other family lists to the default resolver. This filing has no stylesheet font
-faces, which a custom resolver overrides. The JSON records the probe geometry,
-section 46's baselines, and the variant page spans.
+`--diagnose-layout` requires Times New Roman to be installed. It writes the
+primary comparison, two reduced Chrome probes, three TypeScript variants,
+and three Chrome controls. The font variants use the existing resolver
+callback to map bare `serif` and delegate other family lists to the default
+resolver. This filing has no stylesheet font faces, which a custom resolver
+overrides. The Chrome controls adjust layout in scratch renders and leave the
+saved filing intact. The JSON records probe geometry, section 46's baselines,
+and the Chrome control differences against both the original Chrome print
+and the corresponding TypeScript render.
 
 For the .NET comparison, build the pinned checkout for `net9.0`. Use a console
 project that references that build and runs the following code with input and
