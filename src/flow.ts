@@ -369,14 +369,16 @@ export interface HeadingNumbering {
 /** Default font size (points) for heading levels 1..6 when `fontSize` is unset. */
 const HEADING_SIZES = [24, 18, 14, 12, 10, 8];
 
-function paragraphOptions(o: FlowParagraphOptions, preparedAtomics?: BlockAtomic[]): TextBlockOptions {
+function paragraphOptions(
+  o: FlowParagraphOptions, preparedAtomics?: BlockAtomic[], firstLineIndent = o.indent?.firstLine,
+): TextBlockOptions {
   return {
     font: o.font, fontSize: o.fontSize, color: o.color, align: o.align, leading: o.leading,
     underline: o.underline, strikethrough: o.strikethrough, background: o.background,
     atomics: preparedAtomics ?? resolveAtomics(o.atomics),
     // Only when stated, so a paragraph with no first-line indent hands the
     // block exactly the options it always did (m2fp.5).
-    ...(o.indent?.firstLine ? { firstLineIndent: o.indent.firstLine } : {}),
+    ...(firstLineIndent ? { firstLineIndent } : {}),
     ...(o.hyphenate ? { hyphenate: o.hyphenate } : {}),
     ...tabOptions(o),
   };
@@ -513,13 +515,15 @@ export function paragraph(text: FlowText, o: FlowParagraphOptions = {}): FlowEle
   return buildParagraph(text, o);
 }
 
-function buildParagraph(text: FlowText, o: FlowParagraphOptions, preparedAtomics?: BlockAtomic[]): FlowElement[] {
+function buildParagraph(
+  text: FlowText, o: FlowParagraphOptions, preparedAtomics?: BlockAtomic[], firstLineIndent?: number,
+): FlowElement[] {
   if (o.hyphenate !== undefined && o.hyphenate !== false) resolveHyphenation(o.hyphenate);
   checkTabs(o);
   const ind = normalizeIndent(o);
   reportCoverage(text, o.font ?? 'Helvetica', !!o.hyphenate, o.onUndrawable);
   const { spaceBefore, spaceAfter } = normalizeSpacing(o);
-  const opts = paragraphOptions({ ...o, atomics: rebaseForMarks(text, o.atomics) }, preparedAtomics);
+  const opts = paragraphOptions({ ...o, atomics: rebaseForMarks(text, o.atomics) }, preparedAtomics, firstLineIndent);
   return indented([new TextElement(forFirstLine(lowerNotes(text, o.fontSize ?? 12), ind.firstLine), opts, 'P', spaceBefore, spaceAfter,
     undefined, false, undefined, normalizeClear(o.clear))], ind.left, ind.right);
 }
@@ -532,7 +536,9 @@ export function heading(level: number, text: FlowText, o: FlowHeadingOptions = {
   return buildHeading(level, text, o);
 }
 
-function buildHeading(level: number, text: FlowText, o: FlowHeadingOptions, preparedAtomics?: BlockAtomic[]): FlowElement[] {
+function buildHeading(
+  level: number, text: FlowText, o: FlowHeadingOptions, preparedAtomics?: BlockAtomic[], firstLineIndent?: number,
+): FlowElement[] {
   if (!Number.isInteger(level) || level < 1 || level > 6)
     throw new TypeError('heading level must be an integer in 1..6');
   if (o.keepWithNext !== undefined && typeof o.keepWithNext !== 'boolean')
@@ -549,17 +555,19 @@ function buildHeading(level: number, text: FlowText, o: FlowHeadingOptions, prep
   // AFTER withDefaults, so the reported face is the one the painter will use.
   reportCoverage(text, withDefaults.font ?? 'Helvetica-Bold', !!o.hyphenate, o.onUndrawable);
   const { spaceBefore, spaceAfter } = normalizeSpacing(o);
-  const opts = paragraphOptions({ ...withDefaults, atomics: rebaseForMarks(text, withDefaults.atomics) }, preparedAtomics);
+  const opts = paragraphOptions({ ...withDefaults, atomics: rebaseForMarks(text, withDefaults.atomics) }, preparedAtomics, firstLineIndent);
   return indented([new TextElement(forFirstLine(lowerNotes(text, withDefaults.fontSize!), ind.firstLine), opts, 'H' + String(level),
     spaceBefore, spaceAfter, undefined, true, o.keepWithNext, normalizeClear(o.clear),
     o.numbered === false ? undefined : level)], ind.left, ind.right);
 }
 
-/** @internal HTML's atomics have already been resolved to images or CSS boxes. */
+/** @internal HTML's atomics and first-line indent are already resolved.
+ *  CSS allows the first line to hang outside the content box. */
 export function htmlText(
-  level: number, runs: TextRun[], options: FlowParagraphOptions, atomics?: BlockAtomic[],
+  level: number, runs: TextRun[], options: FlowParagraphOptions, atomics?: BlockAtomic[], firstLineIndent?: number,
 ): FlowElement[] {
-  return level === 0 ? buildParagraph(runs, options, atomics) : buildHeading(level, runs, options, atomics);
+  return level === 0 ? buildParagraph(runs, options, atomics, firstLineIndent)
+    : buildHeading(level, runs, options, atomics, firstLineIndent);
 }
 
 // ---- heading numbering (v9j3.6) ----------------------------------------------

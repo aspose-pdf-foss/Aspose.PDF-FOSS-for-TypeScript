@@ -74,6 +74,37 @@ describe('HTML table geometry', () => {
     expect((centered.quad[0] + centered.quad[2]) / 2).toBeCloseTo(245, 1);
   });
 
+  it.each([
+    ['<td height="8" colspan="2"></td>', 6],
+    ['<td height="20" style="padding:3px"></td>', 19.5],
+    ['<td height="20" style="height:3px"></td>', 2.25],
+    ['<td height="20%"></td>', 0],
+  ])('keeps the height of an empty table row with %s', (cell, height) => {
+    const table = '<table cellpadding="0" cellspacing="0" style="font:10px/12px serif">'
+      + '<tr><td>First</td><td></td></tr>';
+    const after = '<tr><td>Next</td><td></td></tr></table>';
+    const baseline = (markup: string) => render(markup).find(f => f.text === 'Next')!.quad[1];
+    expect(baseline(table + after) - baseline(`${table}<tr>${cell}</tr>${after}`)).toBeCloseTo(height, 4);
+  });
+
+  it('uses the row height as a minimum and lets taller cell content win', () => {
+    const fragments = render('<table cellpadding="0" cellspacing="0" style="font:10px/12px serif">'
+      + '<tr height="24"><td valign="top">First</td></tr>'
+      + '<tr style="height:6px"><td valign="top">Next<br>More</td></tr>'
+      + '<tr><td valign="top">Last</td></tr></table>');
+    const baseline = (word: string) => fragments.find(f => f.text === word)!.quad[1];
+    expect(baseline('First') - baseline('Next')).toBeCloseTo(18, 4);
+    expect(baseline('Next') - baseline('Last')).toBeCloseTo(18, 4);
+  });
+
+  it('applies a spanning cell height to the full span', () => {
+    const markup = (height: number) => '<table cellpadding="0" cellspacing="0" style="font:10px/12px serif">'
+      + `<tr><td rowspan="2" height="${height}"></td><td>First</td></tr>`
+      + '<tr><td>Next</td></tr><tr><td colspan="2">Last</td></tr></table>';
+    const baseline = (height: number) => render(markup(height)).find(f => f.text === 'Last')!.quad[1];
+    expect(baseline(0) - baseline(40)).toBeCloseTo(12, 4);
+  });
+
   it('preserves legacy cell spacing around and between equal-width cells', () => {
     const text = render('<table width="100%" cellpadding="0" cellspacing="8"><tr>'
       + '<td width="50%">First</td><td width="50%">Second</td></tr>'

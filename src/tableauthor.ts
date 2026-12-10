@@ -438,6 +438,8 @@ function validateHeader(h: unknown): void {
 export class CellBuilder {
   /** @internal Position of a local HTML destination on the cell's border box. */
   markAnchor?: Extract<BlockAtomic, { mark: unknown }>['mark'];
+  /** @internal HTML cell height floor in points, before vertical padding. */
+  minContentHeight = 0;
   /** A cached cell image (from {@link setImage}) with intrinsic pixel size, or
    *  undefined. Painted aspect-fit into the cell box, under any cell text. */
   image?: { built: BuiltImage; width: number; height: number; opts: CellImageOptions };
@@ -726,6 +728,7 @@ export class TableBuilder {
         if (m === undefined) { nr.cells.push(c); continue; }
         const nc = new CellBuilder(m.text, c.options, c.colSpan, c.rowSpan, c.header, m.atomics);
         nc.markAnchor = c.markAnchor;
+        nc.minContentHeight = c.minContentHeight;
         if (c.image !== undefined) nc.image = c.image;
         nr.cells.push(nc);
       }
@@ -863,7 +866,7 @@ export class TableBuilder {
         const imageHeight = cell.image
           ? (cell.image.opts.height ?? cell.image.height * innerWidth / cell.image.width)
           : 0;
-        const need = Math.max(textHeight, imageHeight) + st.padding.top + st.padding.bottom;
+        const need = Math.max(textHeight, imageHeight, cell.minContentHeight) + st.padding.top + st.padding.bottom;
         // Only a 1x1 cell sizes its row here. A spanning cell's shortfall is
         // settled in pass 2, against the rows it actually covers — sizing its
         // top row by its whole height is what makes the row above a tall span

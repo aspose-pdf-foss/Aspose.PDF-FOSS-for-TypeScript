@@ -3388,6 +3388,11 @@ Source (`src/`):
   geometry. The layout also accounts for glyph ink at the edges of a page
   fragment. The Flow fallback applies when metrics are unavailable. Authored
   cell line heights are resolved per cell, including inherited unitless values.
+  **Invariant (`f2jz.16`):** the CSS table adapter sends fixed row heights to
+  the row floor and fixed cell heights to the cell's natural height demand.
+  Spanning cells use the existing span deficit calculation. The block text
+  adapter resolves `text-indent` against the content width and uses Flow's
+  original first-line offset, which is cleared on continuation.
   **Invariant:** CSS 2.1 §17.2.1's anonymous fixup earns its place on
   `display: table-*`, NOT on `<table>` markup. `htmltree.ts` already produces
   well-formed `table > tbody > tr > td`, so real HTML needs almost none of it

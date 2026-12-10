@@ -184,6 +184,52 @@ fragment targets. The registration row now prints on page 1 at 724.75 pt from
 the top, compared with Chrome's page 1 at 734.25 pt. `qpdf --check` passed on the
 TypeScript PDF.
 
+## Table spacer rows and first-line indentation
+
+Chrome 158 measured an empty `height="8"` table cell at 6 pt and a
+`height="20"` cell with 3 CSS px of padding on each side at 19.5 pt.
+The TypeScript importer had reduced the first row to zero and the second
+to the padding alone. The table adapter now treats absolute row and cell
+heights as minimums. Author CSS can override the legacy attributes, and a
+spanning cell contributes to the total height of the rows it covers.
+
+The importer also parsed `text-indent` without passing it to line layout.
+In section 59, Chrome starts the first line of the September 4 paragraph at
+114.66 pt from the left edge. TypeScript previously started it at 96 pt and
+laid out the paragraph in five lines against Chrome's six. Block text now
+uses the resolved indent when wrapping its first line. The continuation
+starts at the ordinary content edge.
+
+| TypeScript changes applied | Total pages | Equal spans | Longer spans | Shorter spans |
+| --- | ---: | ---: | ---: | ---: |
+| Starting checkout | 339 | 220 | 11 | 12 |
+| Preserve fixed table row and cell heights | 343 | 224 | 11 | 8 |
+| Also apply block text indentation | 356 | 225 | 17 | 1 |
+
+The spacer rows bring sections 119, 120, 134, and 142 into agreement with
+Chrome. The 18 remaining differences concern which page holds the printed
+page number. The default run keeps the registration row on page 1 at
+724.75 pt from the top, all 242 authored breaks, all 243 section starts, and
+356 clickable local links with zero reported missing fragment targets.
+`qpdf --check` passes on the TypeScript PDF.
+
+Scratch runs isolated differences in print settings and font fallback.
+Chrome emitted a 466.5 pt link rectangle for a block link spanning the
+filing's content area. TypeScript calculates 466 pt from the requested page
+width and margins. Giving TypeScript 0.5 pt more horizontal space produced
+354 pages and 227 matching spans. Applying Times New Roman as the default
+family produced 345 pages and 234 matches. Combining both changes produced
+343 pages and 236 matches. These runs modified the TypeScript inputs only.
+The pinned comparison uses the original settings.
+
+A 51 pt tall page with zero margins reproduces the font difference. Print
+a 30 pt line, then a paragraph containing only `&nbsp;` at 8 pt, then a 10 pt
+Times New Roman footer. Chrome fits the footer on the first page. TypeScript
+fits it on the first page when the spacer also uses Times New Roman. With the
+default generic serif face, the spacer advances 9.6 pt and the footer moves
+to the next page. `f2jz.16.3` tracks the font and print-area differences.
+`f2jz.16.2` tracks soft wrapping after an existing hyphen, seen in section 239.
+
 ## Reproduce
 
 Save the original HTML from the SEC or its mirror, then run the following in

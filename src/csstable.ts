@@ -19,7 +19,7 @@ import type { BoxNode, TableBox, TableCellBox, TableRowBox } from './cssbox.js';
 import { cssLineHeight, type AtomicInline } from './cssinline.js';
 import type { ComputedStyle } from './cssprop.js';
 import type { TextRun } from './textdecor.js';
-import { resolveLengthPct } from './cssvalue.js';
+import { fixedPx, resolveLengthPct } from './cssvalue.js';
 import { autoFitWidths, createTable, resolveCellStyle } from './tableauthor.js';
 import type { BorderInfo, CellBuilder, CellOptions, TableBuilder } from './tableauthor.js';
 import { buildSpanGrid, type SpanGrid } from './tablespan.js';
@@ -235,6 +235,13 @@ function positive(n: number): number | undefined {
   return Number.isFinite(n) && n > 0 ? n : undefined;
 }
 
+/** A percentage needs a definite table height. Only absolute heights can
+ *  contribute to the natural height measured here. */
+function fixedHeight(style: ComputedStyle, c: TableMapCtx): number {
+  if (style.height === 'auto') return 0;
+  return positive(c.toPt(fixedPx(style.height) ?? 0)) ?? 0;
+}
+
 /** Build a TableBuilder, or null when there is nothing to build. */
 export function buildTable(box: TableBox, c: TableMapCtx, width?: number, spacing = 0): TableBuilder | null {
   if (box.rows.length === 0) return null;
@@ -263,7 +270,10 @@ export function buildTable(box: TableBox, c: TableMapCtx, width?: number, spacin
   const inlineCells = new Map<CellBuilder, CellAtomic[]>();
   box.rows.forEach((row, ri) => {
     const bg = row.style.backgroundColor;
-    const r = t.addRow(undefined, bg.a > 0 ? { background: rgb(bg) } : {});
+    const r = t.addRow(undefined, {
+      minHeight: row.el === null ? 0 : fixedHeight(row.style, c),
+      ...(bg.a > 0 ? { background: rgb(bg) } : {}),
+    });
     const targets = rowMarks(row, 0, c);
     if (targets.length > 0) {
       r.markAnchor = (...args) => { for (const { mark } of targets) mark(...args); };
@@ -302,6 +312,7 @@ export function buildTable(box: TableBox, c: TableMapCtx, width?: number, spacin
       // Only outside the repeating block, where the default cannot reach.
       if (cell.header && ri >= leadingHeaders) opts.header = 'column';
       const built = r.addCell(c.scaleRuns(runs, cs), opts);
+      if (cell.el !== null) built.minContentHeight = fixedHeight(cs, c);
       if (atomics.some(a => 'box' in a)) inlineCells.set(built, atomics);
       else if (atomics.length > 0) built.atomics = atomics.filter(a => 'mark' in a);
       const markAnchor = c.fragmentMark?.(cell.el, 0);

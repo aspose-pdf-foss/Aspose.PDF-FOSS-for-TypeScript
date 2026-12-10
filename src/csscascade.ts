@@ -381,8 +381,8 @@ function bySortKey(a: Candidate, b: Candidate): number {
 
 const NO_SPEC: Specificity = [0, 0, 0];
 
-/** A legacy HTML dimension starts with a non-negative number. Only width
- *  attributes on tables and cells accept percentages. */
+/** A legacy HTML dimension starts with a non-negative number. Size hints
+ *  can also retain a percentage for the layout to resolve. */
 function htmlDimension(raw: string | undefined, percent = false): string | undefined {
   const m = raw?.match(/^[\t\n\f\r ]*(\d+(?:\.\d*)?|\.\d+)(%)?/);
   if (m === undefined || m === null || !Number.isFinite(Number(m[1]))) return undefined;
@@ -400,6 +400,7 @@ function tableHints(n: HtmlElement, padding: string | undefined): Candidate | un
     if (value !== undefined) decls.push([name, parseComponentValueList(value)]);
   };
   if (cell || tbl) hint('width', htmlDimension(n.attrs.get('width'), true));
+  if (cell || n.name === 'tr') hint('height', htmlDimension(n.attrs.get('height'), true));
   if (tbl) hint('border-spacing', htmlDimension(n.attrs.get('cellspacing')));
   if (cell) {
     for (const side of ['top', 'right', 'bottom', 'left']) hint(`padding-${side}`, padding);

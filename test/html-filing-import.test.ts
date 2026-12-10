@@ -73,6 +73,29 @@ it('fits small filing paragraphs using their computed font size', () => {
   ]);
 });
 
+it('resolves percentage text-indent against the paragraph width before wrapping', () => {
+  const doc = Document.New();
+  const { page } = doc.AddPage(PageFormat.custom(160, 100));
+  page.AddHtml('<style>body,p{margin:0}p{width:80px;text-indent:20%;font:10pt/12pt monospace}</style>'
+    + '<p>alpha beta</p>', [20, 20, 120, 60]);
+  const fragments = page.GetTextFragments();
+  expect(fragments.map(fragment => fragment.text)).toEqual(['alpha', 'beta']);
+  expect(fragments[0].quad[0]).toBeCloseTo(32);
+  expect(fragments[1].quad[0]).toBeCloseTo(20);
+});
+
+it('hangs text past the paragraph edge and indents only the original first line', () => {
+  const doc = Document.New();
+  doc.AddHtml('<style>body,p{margin:0}p{width:80px;text-indent:-8px;font:10pt/12pt monospace}</style>'
+    + '<p>alpha betas<br>gamma</p>', {
+    format: PageFormat.custom(100, 24), marginLeft: 20, marginRight: 0, marginTop: 6, marginBottom: 6,
+  });
+  const fragments = doc.Pages.map(page => page.GetTextFragments());
+  expect(fragments.map(lines => lines.map(fragment => fragment.text))).toEqual([['alpha betas'], ['gamma']]);
+  expect(fragments[0][0].quad[0]).toBeCloseTo(14);
+  expect(fragments[1][0].quad[0]).toBeCloseTo(20);
+});
+
 it('keeps an explicit line height when a paragraph has a larger inline run', () => {
   const doc = Document.New();
   doc.AddHtml('<style>body,p{margin:0;font:10pt/12pt serif}</style>'

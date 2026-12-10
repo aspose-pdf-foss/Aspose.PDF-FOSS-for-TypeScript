@@ -734,7 +734,7 @@ function headingLevel(el: HtmlElement | null): number {
  *  foot of a column. Both are SILENT losses — the rendering is identical. */
 function textElement(
   runs: TextRun[], el: HtmlElement | null, style: ComputedStyle,
-  atomics: BlockAtomic[] | undefined, c: Ctx,
+  atomics: BlockAtomic[] | undefined, c: Ctx, widthPx: number,
 ): FlowElement[] {
   // Blame is at BLOCK granularity: the builder sees the <p>, not a <span>
   // inside it. That is the accepted cost of one detection site, and `detail`
@@ -754,11 +754,12 @@ function textElement(
     onUndrawable,
   };
   const level = headingLevel(el);
+  const firstLineIndent = pt(resolveLengthPct(style.textIndent, widthPx));
   return htmlText(level, runs, level === 0 ? opts : {
     ...opts,
     font: runs[0]?.font,
     fontSize: opts.fontSize ?? runs[0]?.fontSize,
-  }, atomics?.length ? atomics : undefined);
+  }, atomics?.length ? atomics : undefined, Number.isFinite(firstLineIndent) ? firstLineIndent : undefined);
 }
 
 /** Map one box, floating it when it says so.
@@ -1112,7 +1113,7 @@ function mapBoxInner(
       });
       const loneRuns = scaleTextRuns(box.content.runs, style, c, r.contentWidth, allocatedHeight ?? layoutLength(style.height));
       if (loneRuns.length === 0) return [];
-      return wrap(textElement(loneRuns, box.el, style, undefined, c));
+      return wrap(textElement(loneRuns, box.el, style, undefined, c, r.contentWidth));
     }
     // Not a lone image: each atomic that resolves rides the paragraph as an
     // inline box (zch2.11), and only the ones we cannot resolve are reported.
@@ -1121,7 +1122,7 @@ function mapBoxInner(
     const runs = scaleTextRuns(box.content.runs, style, c, r.contentWidth, height);
     // (v9j3.4) Through frameBoxes, which keeps an empty box that still paints.
     if (runs.length === 0 && atomics.length === 0) return wrap([]);
-    return wrap(textElement(runs, box.el, style, atomics, c));
+    return wrap(textElement(runs, box.el, style, atomics, c, r.contentWidth));
   }
 
   // A block container: its children flatten, each wrapped in THIS box's frame.

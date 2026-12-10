@@ -1093,6 +1093,12 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ### Fixed
 
+- **HTML table heights and first-line indents affect pagination.** Fixed row
+  and cell heights reserve space even in empty spacer rows. Block text wraps
+  with its CSS first-line indent and resumes at the normal edge on the next
+  page. On the R.R. Donnelley filing, 225 of 243 section spans match Chrome.
+  (f2jz.16)
+
 - **HTML normal line spacing uses embedded font metrics.** Paragraphs and
   table cells use their resolved font and size when the font supplies usable
   metrics. Table cells also honor their own computed `line-height`. The R.R.
