@@ -1155,7 +1155,7 @@ function mapBoxInner(
 
   // A block container: its children flatten, each wrapped in THIS box's frame.
   const kids = mapSiblings(box.content.children, r.contentWidth, c, allocatedHeight ?? layoutLength(style.height),
-    box.content.staticChildren, keepFirstBreakMargin);
+    box.content.staticChildren, keepFirstBreakMargin, unframed && r.insetBottom > 0);
   return wrap(kids);
 }
 
@@ -1573,7 +1573,12 @@ function positionedItem(rect: LayoutRect, cw: number, ch: number | undefined, c:
   for (const child of box.positioned ?? []) {
     const gridContaining = child.style.position === 'absolute' && (style.display === 'grid' || style.display === 'inline-grid');
     if (!gridContaining && !child.hasStaticPosition && child.inlineContaining === undefined) {
-      positioned.push(absoluteItem(child, paddingWidth, paddingHeight, borderLeft, borderTop, c));
+      const placed = absoluteItem(child, paddingWidth, paddingHeight, borderLeft, borderTop, c);
+      const { top, bottom } = child.style;
+      if (top === 'auto' && bottom !== 'auto' && fixedPx(bottom) !== undefined) {
+        placed.parentEndOffset = pt(rect.height) - placed.y;
+      }
+      positioned.push(placed);
       continue;
     }
     pendingPositioned.push((page, x, top, done) => {
@@ -2256,15 +2261,15 @@ function measureBox(box: BoxNode): { min: number; max: number } {
  *  and with the collapsed gaps spent as spaceBefore. */
 function mapSiblings(
   boxes: BoxNode[], widthPx: number, c: Ctx, containingHeight?: number, staticChildren?: Map<number, BoxNode[]>,
-  keepFirstBreakMargin = false,
+  keepFirstBreakMargin = false, keepLastBreakMargin = false,
 ): FlowElement[] {
   return runOperation('mapSiblings', undefined, (context) =>
-    mapSiblingsSteps(boxes, widthPx, c, context, containingHeight, staticChildren, keepFirstBreakMargin));
+    mapSiblingsSteps(boxes, widthPx, c, context, containingHeight, staticChildren, keepFirstBreakMargin, keepLastBreakMargin));
 }
 
 function* mapSiblingsSteps(
   boxes: BoxNode[], widthPx: number, c: Ctx, context: OperationContext, containingHeight?: number,
-  staticChildren?: Map<number, BoxNode[]>, keepFirstBreakMargin = false,
+  staticChildren?: Map<number, BoxNode[]>, keepFirstBreakMargin = false, keepLastBreakMargin = false,
 ): OperationSteps<FlowElement[]> {
   if (boxes.length === 0) return [];
   const resolved = resolveBoxes(boxes, widthPx, (box) => {
@@ -2272,7 +2277,7 @@ function* mapSiblingsSteps(
     return display === 'grid' || display === 'inline-grid' || display === 'flex' || display === 'inline-flex'
       ? intrinsicWidth(box, widthPx, c) : measureBox(box);
   });
-  const gaps = collapseMargins(resolved, c.ignorePageBreaks);
+  const gaps = collapseMargins(resolved, c.ignorePageBreaks, keepLastBreakMargin);
   const out: FlowElement[] = [];
 
   // A box may produce no element at all — a skipped table, an empty block.
@@ -2346,6 +2351,18 @@ function* mapSiblingsSteps(
 
     }
     yield context.progress('lower', ++completedlower, undefined, undefined);
+  }
+  if (keepLastBreakMargin && out.at(-1) === forcedPageBreak) {
+    // The final positioned slice uses this spacing before its ending inset.
+    // The empty block can also be the static-position anchor of a child.
+    const margin = out.length === 1 && !keepFirstBreakMargin ? carry : gaps[resolved.length];
+    const trailing: FlowElement[] = [{
+      spaceBefore: pt(margin), placeWhenEmpty: true,
+      place: () => ({ usedHeight: 0, drew: false, remainder: null }),
+    }];
+    const following = staticChildren?.get(resolved.length);
+    if (following !== undefined) observe(trailing, following, true, 0);
+    out.push(...trailing);
   }
   return out;
 }

@@ -1093,6 +1093,12 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ### Fixed
 
+- **Absolute children at the end of a forced print fragment.** A bottom
+  inset that fits in the final fragment uses its padding box. An empty
+  breaking block retains its margin before the ending padding and border,
+  and that margin also determines the static position of following absolute
+  children. (f2jz.28)
+
 - **Forced page breaks inside fixed-height HTML layouts.** A nested break
   carries later content to the next page while following blocks continue at
   the box's resolved flow edge. Fixed grid tracks, flex and grid containers,

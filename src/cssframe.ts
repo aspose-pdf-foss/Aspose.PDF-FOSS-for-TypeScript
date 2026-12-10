@@ -517,6 +517,8 @@ export interface PositionedBox {
   row?: { top: number; height: number; column?: number };
   /** Retained top margin when this item forces its row onto a new page. */
   breakBefore?: number;
+  /** Distance from this child's top to its containing box's bottom. */
+  parentEndOffset?: number;
   /** Border-box slice at an explicit page break. */
   fragment?: { first: boolean; last: boolean; before: number; height: number };
   /** The item's height is independent of its contents. */
@@ -1335,9 +1337,19 @@ function positionedPageSlices(box: PositionedBox): { leadingBreak: boolean; slic
       ...box, elements, contentHeight, height, fragment,
       y: first ? box.y : 0, row: undefined,
       frame: { ...frame, insetTop, insetBottom },
-      markAnchor: first ? box.markAnchor : undefined, positioned: first ? box.positioned : undefined,
+      markAnchor: first ? box.markAnchor : undefined, positioned: undefined,
     };
   });
+  const first = slices[0];
+  const last = slices.at(-1)!;
+  for (const child of box.positioned ?? []) {
+    const { parentEndOffset } = child;
+    if (parentEndOffset !== undefined && parentEndOffset <= last.height + LAYOUT_EPSILON) {
+      (last.positioned ??= []).push({ ...child, y: last.height - parentEndOffset });
+    } else {
+      (first.positioned ??= []).push(child);
+    }
+  }
   return { leadingBreak, slices };
 }
 
@@ -1359,7 +1371,7 @@ function detachFixedBoxBreak(box: PositionedBox, fixedContainer: boolean | undef
         stacking: undefined, pendingPositioned: undefined, fillToBreak: slice.fragment?.last === false,
       }], box.contentWidth, slice.height, [], { fragmentRows: true }),
     ]);
-    return { ...box, elements: first.elements, contentHeight: first.contentHeight,
+    return { ...box, elements: first.elements, contentHeight: first.contentHeight, positioned: first.positioned,
       fragment: first.fragment, forcedContinuation, fillToBreak: true };
   }
   const forcedContinuation = box.elements.slice(index);

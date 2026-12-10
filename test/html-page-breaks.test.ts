@@ -199,6 +199,48 @@ describe('HTML print page breaks', () => {
     expect(pages[1].GetTextFragments().map(f => f.text).sort()).toEqual(['Absolute', 'After']);
   });
 
+  it.each([0, 5])('anchors a bottom inset of %ipt to the last forced fragment', (bottom) => {
+    // Chrome 158.0.8127.108, on 240 by 150 pt paper with zero margins.
+    const doc = Document.New();
+    const { pages } = doc.AddHtml('<style>body,p{margin:0;font:10pt/12pt monospace}</style><p>Lead</p>'
+      + '<section style="position:relative;z-index:0;width:180pt;padding:6pt 8pt 10pt 12pt;border:2pt solid">'
+      + `<span style="position:absolute;bottom:${bottom}pt;right:4pt;width:24pt">End</span>`
+      + '<p>A</p><p style="break-before:page">B</p>'
+      + '<span style="position:absolute;top:0;right:4pt;width:24pt">Top</span>'
+      + '<p style="break-before:page">C</p>'
+      + '<span style="position:absolute;right:56pt;width:24pt">Auto</span></section><p>Tail</p>',
+    { format: gridTrackPrint, ...noMargins });
+    expect(pages.map(pageWords)).toEqual(['A Lead Top', 'B', 'Auto C End Tail']);
+    const last = pages[2].GetTextFragments();
+    const end = last.find(fragment => fragment.text === 'End')!;
+    const auto = last.find(fragment => fragment.text === 'Auto')!;
+    const line = last.find(fragment => fragment.text === 'C')!;
+    const tail = last.find(fragment => fragment.text === 'Tail')!;
+    expect(end.quad[0]).toBeCloseTo(174);
+    expect(end.quad[1] - tail.quad[1]).toBeCloseTo(14 + bottom);
+    expect(line.quad[1] - auto.quad[1]).toBeCloseTo(12);
+  });
+
+  it('keeps the trailing empty break margin before the ending padding and border', () => {
+    const doc = Document.New();
+    const { pages } = doc.AddHtml('<style>body,p{margin:0;font:10pt/12pt monospace}</style><p>Lead</p>'
+      + '<section style="position:relative;z-index:0;width:180pt;padding:6pt 8pt 10pt 12pt;border:2pt solid">'
+      + '<p>A</p><div style="break-before:page;margin-top:14pt"></div>'
+      + '<span style="position:absolute;bottom:0;right:4pt;width:24pt">End</span>'
+      + '<span style="position:absolute;right:56pt;width:24pt">Auto</span></section><p>Tail</p>',
+    { format: gridTrackPrint, ...noMargins });
+    expect(pages.map(pageWords)).toEqual(['A Lead', 'Auto End Tail']);
+    const first = pages[0].GetTextFragments();
+    const last = pages[1].GetTextFragments();
+    const lead = first.find(fragment => fragment.text === 'Lead')!;
+    const end = last.find(fragment => fragment.text === 'End')!;
+    const auto = last.find(fragment => fragment.text === 'Auto')!;
+    const tail = last.find(fragment => fragment.text === 'Tail')!;
+    expect(lead.quad[1] - tail.quad[1]).toBeCloseTo(26);
+    expect(end.quad[1] - tail.quad[1]).toBeCloseTo(14);
+    expect(lead.quad[1] - auto.quad[1]).toBeCloseTo(14);
+  });
+
   it.each(['flex', 'grid'])('retains the new page margin when the first %s item breaks', (display) => {
     const doc = Document.New();
     const { pages } = doc.AddHtml('<style>body,p{margin:0;font:10pt/12pt monospace}</style>'

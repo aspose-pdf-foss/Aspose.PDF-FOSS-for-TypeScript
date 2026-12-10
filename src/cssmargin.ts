@@ -153,8 +153,9 @@ export function breaksBefore(box: BoxNode): boolean {
 /** The gap BEFORE each box in a sibling list, after collapsing. The first
  *  entry is always 0: a first child's top margin escapes its parent under
  *  rule 2 and is not a gap between siblings, so counting it here would double
- *  the space above it. */
-export function collapseMargins(resolved: ResolvedBox[], ignorePageBreaks = false): number[] {
+ *  the space above it. A caller with a closed bottom edge can also retain
+ *  the final collapsed margin as the last entry. */
+export function collapseMargins(resolved: ResolvedBox[], ignorePageBreaks = false, retainTrailing = false): number[] {
   const out: number[] = [];
   /** The run of adjoining margins accumulated so far and not yet emitted, or
    *  null when the previous box ended one (or there was no previous box). */
@@ -192,5 +193,6 @@ export function collapseMargins(resolved: ResolvedBox[], ignorePageBreaks = fals
     out.push(before);
     pending = bottom;
   }
+  if (retainTrailing) out.push(pending ?? 0);
   return out;
 }
