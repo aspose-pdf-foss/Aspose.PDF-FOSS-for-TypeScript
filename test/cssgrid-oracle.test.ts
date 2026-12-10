@@ -3,6 +3,7 @@ import { readFileSync } from 'node:fs';
 import { Document } from '../src/document.js';
 import { PageFormat } from '../src/pageformat.js';
 import { parseContentStream } from '../src/content.js';
+import { placeElements } from '../src/flowplace.js';
 import type { Page } from '../src/page.js';
 
 type Rect = [number, number, number, number];
@@ -220,6 +221,71 @@ describe('short grid rows printed by Chrome', () => {
     expect(pageText(short).flat()).toEqual(['First', 'Right', 'Blue1', 'Pink', 'Blue2', 'Blue3', 'Blue4']);
     const aligned = print(grid('margin-top:5px;', `<div style="break-inside:avoid">${lineText(4)}</div>`, '10px 80px'), 25);
     expect(pageText(aligned)).toEqual([['First', 'Right'], ['Blue1', 'Pink'], ['Blue2'], ['Blue3'], ['Blue4']]);
+  });
+});
+
+describe('visible content overflow in fixed grid tracks', () => {
+  const lines = (count: number) => Array.from({ length: count }, (_, i) => `<div>Blue${i + 1}</div>`).join('');
+  const markup = (lead: number, row: number, count: number, style = '', tracks = `${row}px`) =>
+    '<style>body{font:12px/20px Arial}</style>'
+    + (lead > 0 ? `<div style="line-height:${lead}px">Lead</div>` : '')
+    + `<div style="display:grid;grid-template-columns:60px 1fr;grid-template-rows:${tracks};gap:5px">`
+    + `<div style="background:blue;${style}">${lines(count)}</div><div style="background:magenta">Pink</div></div>`
+    + '<div style="background:lime"><div>After</div></div>';
+  const names = (doc: Document) => doc.Pages.map(page => page.GetTextFragments().map(f => f.text).sort());
+
+  it('uses the 5px row continuation before the next block', () => {
+    const { doc, report } = render(markup(30, 45, 4), 125, 70);
+    expect(report.skipped).toEqual([]);
+    expect(doc.Pages.map(page => [...painted(page, 70)].sort(([a], [b]) => a - b))).toEqual([
+      [[2, [0, 30, 60, 40]], [3, [65, 30, 60, 40]]],
+      [[1, [0, 5, 125, 20]], [2, [0, 0, 60, 5]], [3, [65, 0, 60, 5]]],
+    ]);
+    expect(names(doc)).toEqual([['Blue1', 'Blue2', 'Lead', 'Pink'], ['After', 'Blue3', 'Blue4']]);
+  });
+
+  it('continues ink on later pages when the row and its next sibling fit on page one', () => {
+    const { doc, report } = render(markup(20, 25, 5), 125, 70);
+    expect(report.skipped).toEqual([]);
+    expect(painted(doc.Pages[0], 70).get(1)).toEqual([0, 45, 125, 20]);
+    expect(names(doc)).toEqual([['After', 'Blue1', 'Blue2', 'Lead', 'Pink'], ['Blue3', 'Blue4', 'Blue5']]);
+    expect([...painted(doc.Pages[1], 70)]).toEqual([]);
+  });
+
+  it('finishes the row border before the remaining text', () => {
+    const { doc } = render(markup(30, 45, 8, 'border-top:2px solid red;border-bottom:3px solid lime;'), 125, 70);
+    expect(doc.Pages[1].GetTextFragments().some(f => f.text === 'After')).toBe(true);
+    const ops = parseContentStream(doc.Pages[1].Contents);
+    const bottomBorder = ops.find(({ operator, operands }, i) => operator === 're'
+      && ops[i - 1]?.operands.join(',') === '0,1,0' && operands[2] === 45);
+    expect(bottomBorder?.operands).toEqual([0, 48.75, 45, 2.25]);
+    expect([...painted(doc.Pages[2], 70)]).toEqual([]);
+  });
+
+  it('lets a tiny aligned track overflow into following pages', () => {
+    const { doc, report } = render(markup(0, 10, 4, 'margin-top:5px;', '10px 80px'), 125, 25);
+    expect(report.skipped).toEqual([]);
+    expect(names(doc)).toEqual([['Blue1', 'Pink'], ['Blue2'], ['Blue3'], ['Blue4'], ['After']]);
+    expect(painted(doc.Pages[0], 25).get(2)).toEqual([0, 5, 60, 5]);
+    expect(painted(doc.Pages[4], 25).get(1)).toEqual([0, 0, 125, 20]);
+  });
+
+  it('lets a zero-height track paint its text without advancing the next block', () => {
+    const { doc } = render(markup(30, 0, 4), 125, 70);
+    expect(names(doc)).toEqual([['After', 'Blue1', 'Blue2', 'Lead', 'Pink'], ['Blue3', 'Blue4']]);
+    expect([...painted(doc.Pages[0], 70)]).toEqual([[1, [0, 30, 125, 20]]]);
+  });
+
+  it('returns just the extra ink when the row fits a caller-owned rectangle', () => {
+    const doc = Document.New();
+    const format = PageFormat.custom(200, 150);
+    const { page: first } = doc.AddPage(format);
+    const { remainder, skipped } = first.AddHtml(head + markup(20, 25, 5), [10, 30, 125 * px, 70 * px]);
+    expect(skipped).toEqual([]);
+    const { page: second } = doc.AddPage(format);
+    expect(placeElements(doc, second, remainder, [30, 50, 125 * px, 70 * px]).remainder).toEqual([]);
+    expect(names(doc)).toEqual([['After', 'Blue1', 'Blue2', 'Lead', 'Pink'], ['Blue3', 'Blue4', 'Blue5']]);
+    expect(second.GetTextFragments()[0].quad[0]).toBeCloseTo(30);
   });
 });
 

@@ -56,3 +56,13 @@ both set to one, the first line and the pink cell start on page one. Leaving
 60 px for a block with four 20 px lines puts two lines on each page. The
 tests generate these variants from the original HTML and check the page-local
 text and the deferred row's rectangles.
+
+## Visible overflow from fixed rows
+
+Chrome 158.0.8127.108 printed a 30 px Lead, a 45 px row with four 20 px lines
+in one cell, and a following block on 125 × 70 CSS-pixel pages. Two lines
+printed on each page. The row used 40 px on page one and 5 px on page two,
+where the following block started at y = 5 px. When the row fit entirely on
+page one, the following block started at its ending edge on that page and
+the remaining lines printed on page two. The tests also check ending borders,
+zero-height tracks, and an aligned 10 px track on 25 px pages.

@@ -669,6 +669,9 @@ const LAYOUT_EPSILON = 1e-8;
 interface RowItemFragment {
   box: PositionedBox;
   offset: number;
+  /** Visible grid overflow can outlive the item's border box. */
+  visibleOverflow?: boolean;
+  structParent?: PlaceContext['structParent'];
   /** Resolve the transform against this page's border-box fragment. */
   fragmentTransform?: boolean;
   pendingPositioned?: PositionedBox['pendingPositioned'];
@@ -694,6 +697,10 @@ function itemFragmentHeight(item: RowItemFragment): number {
   return Math.max(item.remaining, item.topInset + item.contentHeight + item.bottomInset);
 }
 
+function overflowsGridItem(box: PositionedBox): boolean {
+  return box.frame.insetTop + box.contentHeight + box.frame.insetBottom > box.height + LAYOUT_EPSILON;
+}
+
 /** Each automatically generated page needs at least one PDF object. Check
  *  that lower bound before walking a long CSS offset or stated height. */
 function checkPositionedExtent(ctx: PlaceContext, height: number, paginates = ctx.fragmentOverflow): void {
@@ -716,6 +723,7 @@ interface GridFragmentTrack { top: number; bottom: number }
 class FragmentedRow implements FlowElement {
   onCompromise?: (how: Compromise) => void;
   private readonly height: number;
+  private readonly flowHeight: number;
 
   constructor(
     private readonly items: RowItemFragment[],
@@ -725,23 +733,28 @@ class FragmentedRow implements FlowElement {
   ) {
     this.height = items.reduce((height, item) =>
       Math.max(height, item.offset + itemFragmentHeight(item)), remaining);
+    // Let an ink-only continuation reach placement through its outer frame.
+    this.flowHeight = items.reduce((height, item) =>
+      Math.max(height, item.offset + (item.visibleOverflow ? item.remaining : itemFragmentHeight(item))),
+      Math.max(remaining, Math.min(this.height, LAYOUT_EPSILON)));
   }
 
   measure(ctx: MeasureContext): MeasureResult {
     return this.slice(ctx);
   }
 
-  private slice(ctx: MeasureContext): MeasureResult & { deferredRow?: number } {
+  private slice(ctx: MeasureContext): MeasureResult & { paintHeight?: number; deferredRow?: number } {
     if (ctx.besideFloat && ctx.width + LAYOUT_EPSILON < this.width)
       return { usedHeight: 0, fits: false };
     if (this.height <= ctx.availHeight + LAYOUT_EPSILON)
-      return { usedHeight: this.height, fits: true };
+      return { usedHeight: this.flowHeight, paintHeight: this.height, fits: true };
     const deferredRow = this.gridRowToDefer(ctx);
     if (deferredRow !== undefined && deferredRow <= LAYOUT_EPSILON && this.items.every((item) => item.before === 0))
       return { usedHeight: 0, fits: false };
     if (ctx.availHeight > LAYOUT_EPSILON
       && (this.items.length === 0 || this.items.some((item) => this.canProgress(item, ctx))))
-      return { usedHeight: ctx.availHeight, fits: false, deferredRow };
+      return { usedHeight: Math.min(this.flowHeight, ctx.availHeight), paintHeight: ctx.availHeight,
+        fits: this.flowHeight <= ctx.availHeight + LAYOUT_EPSILON && deferredRow === undefined, deferredRow };
     // Let Flow's ordinary empty-column fallback handle a genuinely
     // unsplittable child, or let a rect return it to its caller.
     return { usedHeight: 0, fits: false };
@@ -761,7 +774,8 @@ class FragmentedRow implements FlowElement {
       const room = ctx.availHeight - item.offset;
       const avoidsBreak = item.box.frame.avoidPageBreak && itemFragmentHeight(item) > room + LAYOUT_EPSILON;
       const insetFits = item.topInset <= LAYOUT_EPSILON || item.topInset <= room + LAYOUT_EPSILON;
-      if (avoidsBreak || !insetFits || (item.elements.length > 0
+      const boxFits = item.visibleOverflow && item.remaining <= room + LAYOUT_EPSILON;
+      if (avoidsBreak || !insetFits || (!boxFits && item.elements.length > 0
         && (room <= LAYOUT_EPSILON || !this.firstContentFits(item, ctx, itemSlice(item, room).budget))))
         first = rowOffset;
     }
@@ -779,7 +793,8 @@ class FragmentedRow implements FlowElement {
   private canProgress(item: RowItemFragment, ctx: MeasureContext): boolean {
     const height = ctx.availHeight - item.offset;
     if (height <= LAYOUT_EPSILON || item.offset > LAYOUT_EPSILON
-      || item.topInset > LAYOUT_EPSILON || item.elements.length === 0) return true;
+      || item.topInset > LAYOUT_EPSILON || item.elements.length === 0
+      || (item.visibleOverflow && item.remaining <= height + LAYOUT_EPSILON)) return true;
     const { budget } = itemSlice(item, height);
     const head = item.elements[0];
     const width = item.box.contentWidth;
@@ -790,14 +805,15 @@ class FragmentedRow implements FlowElement {
   }
 
   place(ctx: PlaceContext): PlaceResult {
-    if (this.items.some(item => item.fragmentTransform)) checkPositionedExtent(ctx, this.height);
-    const { usedHeight, fits, deferredRow } = this.slice(ctx);
-    if (usedHeight === 0) return { usedHeight: 0, drew: false, remainder: this };
+    if (this.items.some(item => item.fragmentTransform || item.visibleOverflow)) checkPositionedExtent(ctx, this.height);
+    const { usedHeight, fits, deferredRow, paintHeight } = this.slice(ctx);
+    if (paintHeight === undefined) return { usedHeight: 0, drew: false, remainder: this };
     if (ctx.width + LAYOUT_EPSILON < this.width) this.onCompromise?.('squeezed');
     const tracks = this.tracks;
     const gapEnd = !fits && deferredRow === undefined && tracks !== undefined
-      ? gridGapEnd(tracks, usedHeight) : undefined;
+      ? gridGapEnd(tracks, paintHeight) : undefined;
     const items: RowItemFragment[] = [];
+    const overflow = () => this.onCompromise?.('overflow');
     for (const item of this.items) {
       const { rowOffset } = item;
       if (rowOffset !== undefined && deferredRow !== undefined && rowOffset >= deferredRow) {
@@ -807,22 +823,31 @@ class FragmentedRow implements FlowElement {
       if (gapEnd !== undefined && rowOffset === gapEnd) {
         const { box } = item;
         const fillsTrack = box.row !== undefined && box.y === box.row.top && box.height === box.row.height;
-        const extra = fillsTrack ? gapEnd - usedHeight : 0;
+        const extra = fillsTrack ? gapEnd - paintHeight : 0;
         items.push({
           ...item, rowOffset: 0, offset: item.offset - gapEnd, remaining: item.remaining + extra,
           box: extra > 0 ? { ...box, height: box.height + extra } : box,
         });
         continue;
       }
-      const placed = placeFragmentedItem(item, ctx, usedHeight, () => this.onCompromise?.('overflow'));
-      if (placed !== undefined) items.push(placed);
+      const placed = placeFragmentedItem(item, ctx, paintHeight, overflow);
+      if (placed === undefined) continue;
+      // Only ink is left once normal flow can reach the next band or box.
+      if (fits && placed.visibleOverflow && placed.remaining <= LAYOUT_EPSILON && ctx.deferOverlay !== undefined) {
+        const { box, before, structParent } = placed;
+        const x = ctx.x + box.x;
+        const area = positionedFragmentContext({ ...ctx, structParent }, box, x, before, 0, placed.fragmentTransform);
+        deferPositionedOverflow(area, box, x, before, placed.elements, placed.pendingPositioned ?? [], overflow);
+        continue;
+      }
+      items.push(placed);
     }
 
     const nextTracks = tracks?.flatMap(({ top, bottom }) => {
-      const shift = deferredRow !== undefined && top >= deferredRow ? deferredRow : usedHeight;
+      const shift = deferredRow !== undefined && top >= deferredRow ? deferredRow : paintHeight;
       return bottom - shift > LAYOUT_EPSILON ? [{ top: top === gapEnd ? 0 : top - shift, bottom: bottom - shift }] : [];
     });
-    const remaining = fits ? 0 : Math.max(this.remaining - usedHeight, nextTracks?.at(-1)?.bottom ?? 0);
+    const remaining = fits ? 0 : Math.max(this.remaining - paintHeight, nextTracks?.at(-1)?.bottom ?? 0);
     const remainder = items.length > 0 || remaining > LAYOUT_EPSILON
       ? new FragmentedRow(items, this.width, Math.max(0, remaining), nextTracks) : null;
     if (remainder !== null) remainder.onCompromise = this.onCompromise;
@@ -883,8 +908,9 @@ function itemSlice(item: RowItemFragment, room: number) {
   const bottomFollowsContent = item.remaining <= item.topInset + item.contentHeight + bottomInset + LAYOUT_EPSILON
     && item.contentHeight <= used - topInset + LAYOUT_EPSILON;
   const afterBottom = Math.max(0, used - topInset - bottomInset);
-  const reserveBottom = last || (bottomInset > 0 && bottomFollowsContent && afterBottom > LAYOUT_EPSILON
-    && fragmentCanPlace(item.elements[0]?.measure?.({ width: item.box.contentWidth, availHeight: afterBottom }), afterBottom));
+  const reserveBottom = !item.visibleOverflow && (last || (bottomInset > 0 && bottomFollowsContent
+    && afterBottom > LAYOUT_EPSILON
+    && fragmentCanPlace(item.elements[0]?.measure?.({ width: item.box.contentWidth, availHeight: afterBottom }), afterBottom)));
   const budget = reserveBottom ? afterBottom : used - topInset;
   return { whole, used, last, topInset, budget };
 }
@@ -935,18 +961,22 @@ function placeFragmentedItem(
   const x = ctx.x + box.x, top = ctx.top - item.offset;
   const { whole, used, last, topInset, budget } = itemSlice(item, room);
   const first = before === 0;
+  const frameExtent = item.visibleOverflow ? item.remaining : whole;
+  const frameEnds = frameExtent <= room + LAYOUT_EPSILON;
+  const frameUsed = Math.min(used, frameExtent);
   // Keep the bottom border's area clear until the ending fragment paints it.
   const endingBorder = box.fragment?.last === false ? 0 : frame.borderBottom?.width ?? 0;
-  const frameHeight = last ? used : Math.min(used, Math.max(0, whole - endingBorder));
+  const frameHeight = frameEnds ? frameUsed : Math.min(frameUsed, Math.max(0, frameExtent - endingBorder));
   let elements: FlowElement[] = [];
   let pendingPositioned: PositionedBox['pendingPositioned'];
 
   const transformTop = item.fragmentTransform ? top : top + before;
-  const fragmentCtx = positionedFragmentContext(ctx, box, x, before, used, item.fragmentTransform);
+  const structParent = item.structParent ?? (item.visibleOverflow && !last ? ctx.structParent?.Append('Div') : ctx.structParent);
+  const fragmentCtx = positionedFragmentContext({ ...ctx, structParent }, box, x, before, used, item.fragmentTransform);
   withPositionedTransform(ctx, box, x, transformTop, () => {
     if (before === 0) box.markAnchor?.(ctx.page, x, transformTop);
     paintFrame(ctx, frame, x, top, box.width, frameHeight, first && (box.fragment?.first ?? true),
-      last && (box.fragment?.last ?? true), before + (box.fragment?.before ?? 0), box.fragment?.height ?? box.height);
+      frameEnds && (box.fragment?.last ?? true), before + (box.fragment?.before ?? 0), box.fragment?.height ?? box.height);
     paintPositionedContents(ctx, box, () => {
       elements = placeFragmentContents(item, fragmentCtx, x + frame.insetLeft, top - topInset, budget, overflow);
       if (first) {
@@ -958,13 +988,14 @@ function placeFragmentedItem(
     });
   }, item.fragmentTransform ? used : undefined);
 
-  if (last && elements.length === 0) return undefined;
+  if (frameEnds && elements.length === 0) return undefined;
   // A fragment can consist entirely of padding. Consume that geometry even
   // when there is no Flow child whose remainder can mark progress.
-  const bottomUsed = elements.length === 0 ? Math.max(0, used - (whole - item.bottomInset)) : 0;
+  const bottomUsed = item.visibleOverflow && frameEnds ? item.bottomInset
+    : elements.length === 0 ? Math.max(0, used - (whole - item.bottomInset)) : 0;
   return {
     box, offset: 0, before: before + used, remaining: Math.max(0, item.remaining - used),
-    fragmentTransform: item.fragmentTransform, pendingPositioned,
+    visibleOverflow: item.visibleOverflow, structParent, fragmentTransform: item.fragmentTransform, pendingPositioned,
     topInset: item.topInset - topInset, bottomInset: item.bottomInset - bottomUsed, elements,
     contentHeight: elements === item.elements ? item.contentHeight : measureElements(elements, contentWidth),
   };
@@ -1321,14 +1352,17 @@ export function positionedBoxes(
     const minimum = markStart !== undefined || items.some(({ box }) => box.contentHeight > 0 || box.positioned?.length
       || box.pendingPositioned?.length) ? LAYOUT_EPSILON : 0;
     const used = Math.max(minimum, band.bottom - band.top);
+    const needed = grid ? items.reduce((height, { box }) => overflowsGridItem(box) ? Math.max(height,
+      box.y - band.top + box.frame.insetTop + box.contentHeight + box.frame.insetBottom) : height, used) : used;
     const blockedByFloat = (ctx: MeasureContext) => ctx.besideFloat && ctx.width + 1e-8 < width;
     // Let the grid fragmenter decide whether each item's content can start
     // in the available space, even for a single track that fits a fresh page.
     const canSplit = (ctx: MeasureContext) => spacing.fragmentRows && ctx.fragmentHeight !== undefined
       && (used > ctx.fragmentHeight + LAYOUT_EPSILON || band.tracks.length > 0)
-      && used > ctx.availHeight + LAYOUT_EPSILON;
+      && needed > ctx.availHeight + LAYOUT_EPSILON;
     const fragment = () => new FragmentedRow(items.map(({ box }) => ({
       ...firstItemFragment(box, box.y - band.top, spacing.fragmentRows === 'positioned'),
+      visibleOverflow: grid && overflowsGridItem(box),
       rowOffset: grid && box.row !== undefined ? box.row.top - band.top : undefined,
     })), width, used, grid
       ? band.tracks.map(({ top, bottom }) => ({ top: top - band.top, bottom: bottom - band.top }))

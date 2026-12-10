@@ -1093,6 +1093,11 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ### Fixed
 
+- **Visible overflow in printed grid rows.** Fixed-size rows retain their
+  border-box height across pages while their text can continue past the row.
+  Following content starts at the row's ending edge, including when a 5 px
+  row continuation carries 40 px of text. (f2jz.19)
+
 - **Break avoidance and paragraph line counts in printed grids.** Grid rows
   can move to a fresh page for `break-inside: avoid` or to keep the requested
   `orphans` and `widows`. The line limits apply to wrapped lines and explicit
