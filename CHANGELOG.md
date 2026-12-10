@@ -1093,6 +1093,11 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ### Fixed
 
+- **Vertically translated text and links at HTML page cuts.** Short and tall
+  boxes keep their existing line layout while translated ink and clickable
+  regions are clipped to each printed page. Local links reach the page where
+  the target lands, and split text keeps one logical tag. (f2jz.21)
+
 - **Overflowing transformed blocks that cross a page break.** Their borders
   and backgrounds retain the declared height, while text and links can
   continue after the border box ends. Following content starts at the box

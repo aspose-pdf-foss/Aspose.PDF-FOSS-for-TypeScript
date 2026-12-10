@@ -1,6 +1,8 @@
 import { readFileSync } from 'node:fs';
 import { describe, expect, it } from 'vitest';
 import { parseContentStream } from '../src/content.js';
+import { LinkAnnotation } from '../src/annotation.js';
+import type { StructElement } from '../src/struct.js';
 import { Document } from '../src/document.js';
 import { ResourceLimitError } from '../src/errors.js';
 import { placeElements } from '../src/flowplace.js';
@@ -113,6 +115,100 @@ describe('fragmented positioned HTML', () => {
     expect(doc.Pages.map(grayFills)).toEqual([[[0, 120, 165, 30]], []]);
   });
 
+  it('carries upward translated line ink and both parts of its link across the cut', () => {
+    const doc = renderOverflow(overflowHtml(40).replace('translateX(20px)', 'translate(20px,-15px)'));
+    expect(overflowNames(doc)).toEqual([
+      ['After', ...lineNames(1, 11)], ['Line11', ...lineNames(12, 16)],
+    ]);
+    expect(height - baseline(doc.Pages[0], 'After')).toBeCloseTo(42);
+    const links = doc.Pages.map(page => page.Annotations.filter(a => a.Subtype === 'Link'));
+    expect(links.map(page => page.length)).toEqual([1, 1]);
+    const [before, after] = links.map(([link]) => link.Rect!);
+    expect(before[1]).toBe(0);
+    expect(after[3]).toBe(height);
+    const original = renderOverflow(overflowHtml(40)).Pages[1].Annotations[0].Rect!;
+    expect((before[3] - before[1]) + (after[3] - after[1])).toBeCloseTo(original[3] - original[1]);
+    expect([before[0], before[2], after[0], after[2]]).toEqual([original[0], original[2], original[0], original[2]]);
+  });
+
+  it.each([[6, 1], [15, 0]])('carries ink and links translated down by %dpx', (offset, sourceLinks) => {
+    const html = overflowHtml(40).replace('translateX(20px)', `translate(20px,${offset}px)`)
+      .replace('<p>Line10</p>', '<p><a href="https://example.test/ten">Line10</a></p>');
+    const doc = renderOverflow(html);
+    expect(doc.Pages[1].GetTextFragments().some(f => f.text === 'Line10')).toBe(true);
+    expect(height - baseline(doc.Pages[1], 'Line10')).toBeCloseTo(offset * 0.75 - 3);
+    const links = doc.Pages.map(page => page.Annotations.filter(a => a.Subtype === 'Link').map(a => a.Rect!));
+    expect(links.map(page => page.length)).toEqual([sourceLinks, 2]);
+    if (sourceLinks > 0) {
+      expect(links[0][0][1]).toBe(0);
+      expect(links[1].some(rect => rect[3] === height)).toBe(true);
+    }
+    expect(links.flat().every(rect => rect[1] >= 0 && rect[3] <= height && rect[3] > rect[1])).toBe(true);
+  });
+
+  it('retains the translated fragment target and tags the split link text once', () => {
+    const html = overflowHtml(40).replace('translateX(20px)', 'translate(20px,-15px)')
+      .replace('<a href="https://example.test/overflow">', '<a id="cut" href="#tail">')
+      .replace('<p>Line16</p>', '<p id="tail">Line16</p>')
+      .replace('<p>After</p>', '<p><a href="#cut">After</a></p>');
+    const doc = Document.New();
+    doc.AddHtml(html, { format, tagged: true, marginLeft: 0, marginRight: 0, marginTop: 0, marginBottom: 0 });
+    const saved = Document.Open(doc.Save());
+    const tree = saved.GetStructTree()!;
+    expect(tree.GetText().trim().split(/\s+/)).toEqual([...lineNames(1, 16), 'After']);
+    const linkTags = (element: StructElement): StructElement[] => element.Type === 'Link'
+      ? [element] : element.Children.flatMap(linkTags);
+    expect(tree.Children.flatMap(linkTags).map(tag => tag.GetText().trim())).toEqual(['Line11', 'After']);
+    const links = saved.Pages.map(page => page.Annotations.filter(a => a instanceof LinkAnnotation));
+    expect(links[0]).toHaveLength(2);
+    expect(links[1]).toHaveLength(1);
+    expect(links[0].find(link => link.Rect![0] === 0)?.Dest).toMatchObject({
+      page: 1, view: { type: 'XYZ', left: 15, top: 11.25 },
+    });
+    expect(links[0].find(link => link.Rect![0] === 15)?.Dest).toEqual(links[1][0].Dest);
+    expect(links.flat().every(link => link.Dict.has('StructParent'))).toBe(true);
+  });
+
+  it('moves an ordinary line even if an earlier line has an inline grid', () => {
+    const body = lineNames(1, 16).map(name => name === 'Line01'
+      ? `${name} <span style="display:inline-grid">Box</span>`
+      : name === 'Line10' ? '<a href="https://example.test/ten">Line10</a>' : name).join('<br>');
+    const html = overflowHtml(40).replace('translateX(20px)', 'translate(20px,15px)')
+      .replace(/<p>Line01<\/p>.*<p>Line16<\/p>/, `<p>${body}</p>`);
+    const doc = renderOverflow(html);
+    expect(doc.Pages[0].GetText()).toContain('Box');
+    expect(doc.Pages[1].GetText()).toContain('Line10');
+    expect(doc.Pages[1].Annotations.some(a => a instanceof LinkAnnotation
+      && a.Action?.type === 'uri' && a.Action.uri === 'https://example.test/ten')).toBe(true);
+  });
+
+  it('places an inline grid only once when its line crosses the cut', () => {
+    const doc = renderOverflow(overflowHtml(40).replace('translateX(20px)', 'translate(20px,-15px)')
+      .replace('>Line11</a></p>', '>Line11</a> <span style="display:inline-grid">Box</span></p>'));
+    expect(doc.Pages[0].GetText()).toContain('Box');
+    expect(doc.Pages[1].GetText()).not.toContain('Box');
+    expect(doc.Pages.map(page => page.Annotations.filter(a => a instanceof LinkAnnotation).length)).toEqual([1, 1]);
+  });
+
+  it('keeps whole lines together in the paint stream when one line crosses the cut', () => {
+    const lines = Array.from({ length: 150 }, (_, i) => `Line${String(i + 1).padStart(3, '0')}`).join('<br>');
+    const doc = renderOverflow('<style>body,p{margin:0;font:1pt/1pt monospace}</style>'
+      + `<div style="height:10pt;transform:translateY(0.75pt)"><p>${lines}</p></div>`);
+    expect(doc.Pages).toHaveLength(2);
+    expect(doc.Pages[1].GetText()).toContain('Line150');
+    const blocks = doc.Pages.flatMap(page => parseContentStream(page.Contents).filter(op => op.operator === 'BT'));
+    expect(blocks.length).toBeLessThan(6);
+  });
+
+  it('checks the page budget before allocating pages for translated ink', () => {
+    const doc = Document.New();
+    doc.loadLimits = doc.loadLimits.with({ maxObjects: 3 });
+    expect(() => doc.AddHtml('<div style="transform:translateY(10000px)">Far</div>', {
+      format, marginLeft: 0, marginRight: 0, marginTop: 0, marginBottom: 0,
+    })).toThrow(expect.objectContaining({ name: ResourceLimitError.name, message: expect.stringContaining('translated HTML pages') }));
+    expect(doc.Pages).toHaveLength(1);
+  });
+
   it('starts a 40px overflowing box in the final 20px of the first page', () => {
     const doc = renderOverflow(overflowHtml(40, 9));
     expect(overflowNames(doc)).toEqual([['Line01'], ['After', ...lineNames(2, 11)], lineNames(12, 16)]);
@@ -132,11 +228,11 @@ describe('fragmented positioned HTML', () => {
   });
 
   it('resolves percentage translations against the frame height of each segment', () => {
-    const html = overflowHtml(80, 8).replace('translateX(20px)', 'translate(20px,10%)');
+    const html = overflowHtml(80, 8).replace('translateX(20px)', 'translate(20px,8%)');
     const doc = renderOverflow(html);
     expect(overflowNames(doc)).toEqual([lineNames(1, 2), ['After', ...lineNames(3, 12)], lineNames(13, 16)]);
-    expect(height - baseline(doc.Pages[0], 'Line01')).toBeCloseTo(135);
-    expect(height - baseline(doc.Pages[1], 'Line03')).toBeCloseTo(15);
+    expect(height - baseline(doc.Pages[0], 'Line01')).toBeCloseTo(134.4);
+    expect(height - baseline(doc.Pages[1], 'Line03')).toBeCloseTo(14.4);
     expect(height - baseline(doc.Pages[2], 'Line13')).toBeCloseTo(12);
   });
 

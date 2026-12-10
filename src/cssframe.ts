@@ -508,7 +508,7 @@ export function frameBoxes(
 
 /** A CSS box whose border box and content were measured in points. */
 export interface PositionedBox {
-  markAnchor?(page: PlaceContext['page'], x: number, top: number): void;
+  markAnchor?(page: PlaceContext['page'], x: number, top: number, area?: PlaceContext['pageArea']): void;
   x: number;
   y: number;
   width: number;
@@ -549,7 +549,7 @@ export function paintPositionedBox(
     // Reserve the box's place in reading order before normal flow tags its sibling.
     const bodyCtx = split && ctx.structParent !== undefined ? { ...ctx, structParent: ctx.structParent.Append('Div') } : ctx;
     const innerCtx = positionedFragmentContext(bodyCtx, box, x, 0, area ? room : box.height, split);
-    box.markAnchor?.(ctx.page, x, top);
+    box.markAnchor?.(ctx.page, x, top, ctx.pageArea);
     const fragment = box.fragment;
     paintFrame(ctx, frame, x, top, box.width, box.height,
       fragment?.first, fragment?.last, fragment?.before, fragment?.height);
@@ -986,7 +986,7 @@ function placeFragmentedItem(
   const structParent = item.structParent ?? (item.visibleOverflow && !last ? ctx.structParent?.Append('Div') : ctx.structParent);
   const fragmentCtx = positionedFragmentContext({ ...ctx, structParent }, box, x, before, used, item.fragmentTransform);
   withPositionedTransform(ctx, box, x, transformTop, () => {
-    if (before === 0) box.markAnchor?.(ctx.page, x, transformTop);
+    if (before === 0) box.markAnchor?.(ctx.page, x, transformTop, ctx.pageArea);
     paintFrame(ctx, frame, x, top, box.width, frameHeight, first && (box.fragment?.first ?? true),
       frameEnds && (box.fragment?.last ?? true), before + (box.fragment?.before ?? 0), box.fragment?.height ?? box.height);
     paintPositionedContents(ctx, box, () => {

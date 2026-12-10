@@ -95,7 +95,7 @@ import {
   type BoxFrame, type FloatBlockLayout, type FrameEdge, type PositionedBox,
 } from './cssframe.js';
 import { CssPaintOrder, paintCssLayer, paintCssStackingContext } from './csspaintorder.js';
-import { captureLinkGeometry, currentPaintTransform, paintedPoint, paintWithTransform } from './csstransformpaint.js';
+import { captureLinkGeometry, currentPaintTransform, paintedFragmentTarget, paintWithTransform } from './csstransformpaint.js';
 import { buildTable } from './csstable.js';
 import { cssTable } from './flowtable.js';
 import { rethrowLimit } from './errors.js';
@@ -265,11 +265,10 @@ class FragmentLinks implements CssFragmentLinks {
     return link;
   }
 
-  place(el: HtmlElement, page: Page, x: number, top: number): void {
+  place(el: HtmlElement, page: Page, x: number, top: number, area?: FlowPageArea): void {
     const target = this.targets.get(el);
     if (target === undefined || target.point !== undefined) return;
-    [x, top] = paintedPoint(page, x, top);
-    target.point = { page, x, top };
+    target.point = paintedFragmentTarget(page, x, top, area);
     for (const annotate of target.incoming) annotate(target.point);
     target.incoming = [];
   }
@@ -452,7 +451,7 @@ function fragmentMark(
   const [dx, dy] = inlineTranslation(offsets, width, height);
   return {
     beforeRun, width: 0, height: 0, align: 'top', atStart: true,
-    mark(page, x, top) { c.fragments.place(el, page, x + pt(dx), top - pt(dy)); },
+    mark(page, x, top, _left, _bottom, area) { c.fragments.place(el, page, x + pt(dx), top - pt(dy), area); },
   };
 }
 
@@ -830,7 +829,7 @@ function mapBoxElements(
     [els[first]] = paintOrderedBoxes([els[first]], (where, paint) => {
       const result = paint();
       if (result.drew || result.remainder === null)
-        c.fragments.place(el, where.page, where.x + pt(r.marginLeft), where.top);
+        c.fragments.place(el, where.page, where.x + pt(r.marginLeft), where.top, where.pageArea);
       return result;
     }, false);
   }
@@ -1589,7 +1588,7 @@ function positionedItem(rect: LayoutRect, cw: number, ch: number | undefined, c:
     frame, elements: content.elements, contentWidth: content.width, contentHeight: pt(content.height),
     transform: transformFor(box, rect.width, rect.height, cw, ch),
     markAnchor: box.el !== null && c.fragments.target(box.el)
-      ? (page, x, top) => c.fragments.place(box.el!, page, x, top) : undefined,
+      ? (page, x, top, area) => c.fragments.place(box.el!, page, x, top, area) : undefined,
     sticky: layoutItem && style.position === 'sticky' ? (ctx, x, top) => {
       if (sticky !== undefined) return sticky;
       const [dx, dy] = stickyDisplacement(ctx, style, x, top, pt(rect.width), pt(rect.height));

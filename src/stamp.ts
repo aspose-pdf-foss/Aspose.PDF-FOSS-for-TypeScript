@@ -30,9 +30,13 @@ import {
   type DecorationOptions, type MeasuredTextRun, type ResolvedDecor, type LineBox, type TextRun, type OffsetTextRun,
   type WrappingTextRun,
 } from './textdecor.js';
-import { placeRunLinks, hasRunLinkArea, isDeferredLink, type RunLinkBox, type RunLink, type LinkedRun } from './runlink.js';
+import { placeRunLinks, hasRunLinkArea, isDeferredLink, type RunLinkBox, type RunLink, type LinkedRun, type RunLinkGroup } from './runlink.js';
 import { coverageOf, drawsNothing, type Undrawable } from './textcoverage.js';
 import type { FlowPageArea } from './flowelement.js';
+import { translatedTextPages } from './csstransformpaint.js';
+import type { Rect } from './text.js';
+import { getStd14Sfnt } from './std14fonts.js';
+import { glyphInkBounds } from './sfnt.js';
 
 /** The 12 Latin Standard-14 fonts authoring supports (WinAnsi-encodable).
  *  Symbol/ZapfDingbats are excluded: their width tables exist but their
@@ -1126,6 +1130,46 @@ function runLinkBox(b: SegmentBox, r: ResolvedRun): RunLinkBox | undefined {
   };
 }
 
+/** A page slice follows the occupied part of a line, including its clickable area. */
+function linePaintExtent(line: LaidLine, boxes: SegmentBox[], runs: ResolvedRun[], top: number): [number, number] {
+  let bottom = Infinity, highest = -Infinity;
+  const include = (low: number, high: number): void => {
+    if (high <= low) return;
+    bottom = Math.min(bottom, low);
+    highest = Math.max(highest, high);
+  };
+  for (const [i, { text }] of line.segments.entries()) {
+    const box = boxes[i];
+    const run = runs[box.run];
+    const layout = run.layout;
+    if (isAtomicRun(layout)) {
+      include(top - line.height, top);
+      continue;
+    }
+    if (box.tab || text.length === 0) continue;
+    const font = run.font instanceof EmbeddedFont ? run.font.sfnt : getStd14Sfnt(run.font);
+    const y = box.baseline + box.rise;
+    if (font?.outlines === 'glyf' && run.shaping === undefined && !layout.driver.contextual) {
+      const ink = glyphInkBounds(font, text);
+      const scale = layout.fontSize / font.unitsPerEm;
+      include(y + ink.bottom * scale, y + ink.top * scale);
+    } else {
+      include(top - line.height, top);
+    }
+    const link = runLinkBox(box, run);
+    if (link !== undefined) include(link.rect[1], link.rect[3]);
+    const decoration = run.decor;
+    if (decoration === undefined) continue;
+    const base = run.ownDecor ? y : box.baseline;
+    const bg = decoration.background;
+    if (bg !== undefined) include(base + bg.bottom - bg.padding, base + bg.top + bg.padding);
+    for (const rule of [decoration.underline, decoration.strikethrough]) {
+      if (rule !== undefined) include(base + rule.offset - rule.thickness / 2, base + rule.offset + rule.thickness / 2);
+    }
+  }
+  return [bottom, highest];
+}
+
 /** The laid segment at flat index `i` across all lines, with the line it is
  *  on — `boxes[i]`'s segment.
  *
@@ -1405,14 +1449,20 @@ export function flowTextBlock(
       resolved.map((r) => r.layout), w, h, ro.leading, ro.fontSize, options.firstLineIndent ?? 0, ro.hyphen, ro.tabs,
       options.breakAnywhere, undefined, options.lineKeep);
     const blockTop = blockTopOf(y, h, lines, ro);
-    const boxes = segmentBoxes(lines, x, w, lineBaselines(lines, blockTop), ro, resolved);
-    if (lines.length > 0) {
+    const baselines = lineBaselines(lines, blockTop);
+    const boxes = segmentBoxes(lines, x, w, baselines, ro, resolved);
+    const paintLines = (
+      page: Page, lines: LaidLine[], boxes: SegmentBox[], y: number, h: number, clip?: Rect, primary = true,
+      linkGroups?: (RunLinkGroup | undefined)[],
+    ): void => {
+      const ink = primary || options.tag === undefined ? options : { ...options, tag: undefined, artifact: true };
       const fontKeys = resolved.map((r) => registerFont(doc, page, r.font));
       const gsKey = ro.opacity < 1 ? registerExtGState(doc, page, ro.opacity) : undefined;
       // An artifacted block declares itself decorative, so its glyphs get no
       // MCID of any kind; an untagged one allocates nothing and emits no BDC,
       // leaving its bytes exactly what they were before links existed.
-      const tag = options.artifact ? undefined : options.tag;
+      const tag = ink.artifact ? undefined : ink.tag;
+      const linkParent = primary || options.artifact ? tag : options.tag;
       // The block's own MCID first, so a dump reads in drawing order: the /P is
       // 0 and the links that follow are 1, 2, … MCIDs are identifiers rather
       // than an ordering, but a reversed one reads like a bug.
@@ -1423,9 +1473,13 @@ export function flowTextBlock(
         const atomic = atomicOf.get(b.run);
         return atomic !== undefined && 'paint' in atomic;
       }) ? tag : undefined;
-      const linkBoxes = boxes.map((b) => {
+      const linkBoxes = boxes.map((b, i) => {
         const link = runLinkBox(b, resolved[b.run]);
-        return link && (orderedTag === undefined || hasRunLinkArea(link)) ? link : undefined;
+        if (link === undefined) return undefined;
+        if (clip !== undefined) link.rect = [Math.max(clip[0], link.rect[0]), Math.max(clip[1], link.rect[1]),
+          Math.min(clip[2], link.rect[2]), Math.min(clip[3], link.rect[3])];
+        if (linkGroups?.[i] !== undefined) link.group = linkGroups[i];
+        return (clip === undefined && orderedTag === undefined) || hasRunLinkArea(link) ? link : undefined;
       });
       let textMcid: number | undefined;
       const segmentMcids = boxes.map((b, i) => {
@@ -1447,7 +1501,7 @@ export function flowTextBlock(
       const bodyBytes = buildRunBlockBody(
         lines, resolved, fontKeys, x, y, w, h, ro, gsKey, boxes, segmentMcids, f => registerFont(doc, page, f));
       put(doc, page,
-        markContent(doc, page, options, rotateBody(bodyBytes, ro.rotate, x, y), blockMcid));
+        markContent(doc, page, ink, rotateBody(bodyBytes, ro.rotate, x, y), blockMcid));
       if (lines.some((l) => lastTabIndex(l) >= 0)) {
         const lead = leaderBody(lines, boxes, resolved, fontKeys, f => registerFont(doc, page, f));
         if (lead !== '') {
@@ -1461,7 +1515,7 @@ export function flowTextBlock(
       // After the ink, so the annotation lands on content that exists.
       // measureTextBlock, the dry run, never reaches here — which is what keeps
       // measurement free of side effects.
-      if (orderedTag === undefined) placeRunLinks(doc, page, linkBoxes.filter(link => link !== undefined), tag);
+      if (orderedTag === undefined) placeRunLinks(doc, page, linkBoxes.filter(link => link !== undefined), linkParent);
       const pendingLinks: RunLinkBox[] = [];
       const flushLinks = (): void => {
         if (pendingLinks.length === 0) return;
@@ -1498,12 +1552,64 @@ export function flowTextBlock(
         const rect: [number, number, number, number] = [b.x, y, drawn.width, drawn.height];
         if ('paint' in a) {
           flushLinks();
-          a.paint(doc, page, rect, tag?.Append('Span'));
+          // A CSS inline box can own widgets and destinations. Place it once.
+          if (primary) a.paint(doc, page, rect, tag?.Append('Span'));
         }
         else if ('built' in a && drawn.width > 0 && drawn.height > 0)
-          drawBuiltImage(doc, page, a.built, rect, { artifact: options.artifact });
+          drawBuiltImage(doc, page, a.built, rect, { artifact: ink.artifact });
       });
       flushLinks();
+    };
+    if (lines.length > 0) {
+      const slice = translatedTextPages(page, pageArea);
+      if (slice === undefined) paintLines(page, lines, boxes, y, h);
+      else {
+        let segment = 0;
+        const ink = lines.map((line, i) => {
+          const first = segment;
+          segment += line.segments.length;
+          const lineBoxes = boxes.slice(first, segment);
+          const top = baselines[i] + line.maxFontSize;
+          const bottom = top - line.height;
+          const [low, high] = linePaintExtent(line, lineBoxes, resolved, top);
+          const target = high > low ? slice.wholePage(low, high) : slice.source;
+          return { first, top, bottom, low, high, target };
+        });
+        if (ink.some(({ target }) => target !== slice.source)) {
+          let previous: RunLink | undefined;
+          let group: RunLinkGroup | undefined;
+          const groups = options.tag === undefined ? undefined : boxes.map((box) => {
+            const target = resolved[box.run].link;
+            if (target === undefined || box.tab) return undefined;
+            if (target !== previous) group = {};
+            previous = target;
+            return group;
+          });
+          for (let i = 0; i < ink.length;) {
+            const { first, top, target } = ink[i];
+            let { low, high } = ink[i];
+            let end = i + 1;
+            // A whole-page stretch retains one text block. Only lines cut by
+            // a page edge require the per-line drawing path.
+            while (target !== undefined && ink[end]?.target === target) {
+              low = Math.min(low, ink[end].low);
+              high = Math.max(high, ink[end].high);
+              end++;
+            }
+            const last = ink[end]?.first ?? boxes.length;
+            const bottom = ink[end - 1].bottom;
+            const part = lines.slice(i, end);
+            const lineBoxes = boxes.slice(first, last);
+            const linkGroups = groups?.slice(first, last);
+            if (target === slice.source) paintLines(page, part, lineBoxes, bottom, top - bottom, undefined, true, linkGroups);
+            else slice.paint(low, high, (dest, clip, primary) =>
+              paintLines(dest, part, lineBoxes, bottom, top - bottom, clip, primary, linkGroups));
+            i = end;
+          }
+        } else {
+          paintLines(page, lines, boxes, y, h);
+        }
+      }
     }
     const rest = sliceContent(remainder, content, atomicOf, resolved);
     if (marks.length > 0 && options.atomics !== undefined)

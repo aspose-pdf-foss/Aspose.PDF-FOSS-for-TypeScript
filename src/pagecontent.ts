@@ -462,7 +462,7 @@ export function transformContent(doc: Document, page: Page, cm: Matrix, format =
 
 /** Paint a new group with an isolated CTM. Keep both groups of streams by
  *  reference and restore the old Contents if drawing throws. */
-export function appendTransformedDrawing(doc: Document, page: Page, matrix: Matrix, paint: () => void): void {
+export function appendTransformedDrawing(doc: Document, page: Page, matrix: Matrix, paint: () => void, clip?: Rect): void {
   const prior = page.Dict.get('Contents');
   const before = normalizeContents(doc, prior);
   page.Dict.delete('Contents');
@@ -472,9 +472,11 @@ export function appendTransformedDrawing(doc: Document, page: Page, matrix: Matr
     const drawing = normalizeContents(doc, page.Dict.get('Contents'));
     if (drawing.length === 0) return;
     const push = (operators: string) => doc.allocObject(streamOf(enc(operators)));
+    const clipping = clip === undefined ? ''
+      : `\n${[clip[0], clip[1], clip[2] - clip[0], clip[3] - clip[1]].map(serializeValue).join(' ')} re W n`;
     page.Dict.set('Contents', [
       ...(before.length ? [push('q'), ...before, push('Q')] : []),
-      push(`q\n${matrix.map(serializeValue).join(' ')} cm`), ...drawing, push('Q'),
+      push(`q\n${matrix.map(serializeValue).join(' ')} cm${clipping}`), ...drawing, push('Q'),
     ]);
     committed = true;
   } finally {

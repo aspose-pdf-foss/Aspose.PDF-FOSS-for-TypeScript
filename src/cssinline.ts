@@ -37,7 +37,7 @@ import type { BlockBox, BoxNode } from './cssbox.js';
 import type { LinkedRun, RunLink } from './runlink.js';
 import type { LineFontMetrics } from './linebox.js';
 import type { EmbeddedFont } from './embeddedfont.js';
-import type { SfntFont } from './sfnt.js';
+import { glyphInkBounds } from './sfnt.js';
 import type { SoftWrapPolicy } from './layout.js';
 import { cssLatinKerning } from './textshape.js';
 
@@ -105,21 +105,6 @@ export function cssLineHeight(style: ComputedStyle): number | undefined {
 function effectiveGlyphSize(fontSize: number): number {
   const size = Math.floor(Math.fround(Math.fround(fontSize) * 100)) / 100;
   return size > 0 && Number.isFinite(size) ? size : fontSize;
-}
-
-/** TrueType glyph boxes carry ink bounds in their ten-byte headers. */
-function glyphInkBounds(sfnt: SfntFont, text: string): { top: number; bottom: number } {
-  let top = 0, bottom = 0;
-  for (const character of text) {
-    const gid = sfnt.cmapLookup(character.codePointAt(0)!);
-    if (gid === undefined) continue;
-    const glyph = sfnt.glyphData(gid);
-    if (glyph.byteLength < 10) continue;
-    const header = new DataView(glyph.buffer, glyph.byteOffset, glyph.byteLength);
-    bottom = Math.min(bottom, header.getInt16(4));
-    top = Math.max(top, header.getInt16(8));
-  }
-  return { top, bottom };
 }
 
 /** CSS normal metrics in pixels, when the resolved font provides them. */

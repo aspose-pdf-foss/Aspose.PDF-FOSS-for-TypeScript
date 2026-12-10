@@ -1,6 +1,6 @@
 /** Apply one CSS painting transform to PDF content and its new annotations. */
-import type { PlaceContext } from './flowelement.js';
-import { apply, mul, translate, type Matrix, type Rect } from './text.js';
+import type { FlowPageArea, PlaceContext } from './flowelement.js';
+import { apply, IDENTITY, mul, translate, type Matrix, type Rect } from './text.js';
 import { bounds, boxCorners } from './tableorient.js';
 import { appendTransformedDrawing } from './pagecontent.js';
 import { isArray, isDict, isName, type PdfDict } from './types.js';
@@ -72,14 +72,24 @@ export function captureLinkGeometry(page: PlaceContext['page']): (dict: PdfDict)
   };
 }
 
-export function paintedPoint(page: PlaceContext['page'], x: number, y: number): [number, number] {
+export function paintedFragmentTarget(page: PlaceContext['page'], x: number, top: number, area?: FlowPageArea) {
   const matrix = scopes.get(page.Dict)?.matrix;
-  return matrix === undefined ? [x, y] : apply(matrix, x, y);
+  if (matrix === undefined) return { page, x, top };
+  [x, top] = apply(matrix, x, top);
+  const pageAt = translatedPageLookup(matrix, area);
+  if (pageAt === undefined || area === undefined || (top >= area.top - area.height && top <= area.top))
+    return { page, x, top };
+  const index = Math.max(0, area.index + Math.floor((area.top - top) / area.height));
+  return {
+    page: index === area.index ? page : pageAt(checkedPageIndex(page.Document, index)),
+    x,
+    top: Math.min(area.top, top + (index - area.index) * area.height),
+  };
 }
 
 /** CSS matrices are applied per drawing scope. Annotation geometry receives
  *  the composed matrix once so nested rotations do not inflate widget boxes. */
-export function paintWithTransform(ctx: PlaceContext, matrix: Matrix, paint: () => void): void {
+export function paintWithTransform(ctx: Pick<PlaceContext, 'doc' | 'page'>, matrix: Matrix, paint: () => void, clip?: Rect): void {
   const { doc, page } = ctx;
   const before = doc.resolve(page.Dict.get('Annots'));
   const first = isArray(before) ? before.length : 0;
@@ -90,7 +100,7 @@ export function paintWithTransform(ctx: PlaceContext, matrix: Matrix, paint: () 
   };
   scopes.set(page.Dict, scope);
   try {
-    appendTransformedDrawing(doc, page, matrix, paint);
+    appendTransformedDrawing(doc, page, matrix, paint, clip);
     const entries = doc.resolve(page.Dict.get('Annots'));
     if (isArray(entries)) {
       for (let i = first; i < entries.length; i++) {
@@ -107,4 +117,65 @@ export function paintWithTransform(ctx: PlaceContext, matrix: Matrix, paint: () 
     if (parent === undefined) scopes.delete(page.Dict);
     else scopes.set(page.Dict, parent);
   }
+}
+
+type TextPaint = (page: PlaceContext['page'], clip: Rect, primary: boolean) => void;
+
+interface TextPageCuts {
+  source: number;
+  wholePage(bottom: number, top: number): number | undefined;
+  paint(bottom: number, top: number, draw: TextPaint): void;
+}
+
+function translatedPageLookup(matrix: Matrix, area: FlowPageArea | undefined): FlowPageArea['pageAt'] {
+  if (area === undefined || area.local || area.height <= 0 || matrix[0] !== 1 || matrix[1] !== 0
+    || matrix[2] !== 0 || matrix[3] !== 1 || matrix[5] === 0) return undefined;
+  return area.pageAt;
+}
+
+function checkedPageIndex(doc: Doc, index: number): number {
+  doc.loadLimits.enforce('maxObjects', index + 1, 'translated HTML pages');
+  if (!Number.isSafeInteger(index)) throw new RangeError('Translated HTML exceeds the representable page range');
+  return index;
+}
+
+/** Use a physical print-area slice for each visible part of a translated line.
+ *  Both the clip and the callback's link geometry are in layout coordinates. */
+export function translatedTextPages(
+  page: PlaceContext['page'], area: FlowPageArea | undefined,
+): TextPageCuts | undefined {
+  const matrix = currentPaintTransform(page);
+  if (matrix === undefined || area === undefined) return undefined;
+  const pageAt = translatedPageLookup(matrix, area);
+  if (pageAt === undefined) return undefined;
+  const { x, width, height, index } = area;
+  const pageBottom = area.top - height;
+  const [, , , , dx, dy] = matrix;
+  const epsilon = 1e-8;
+  const firstPage = (top: number) => index + Math.floor((area.top - top - dy + epsilon) / height);
+  const lastPage = (bottom: number) => index + Math.ceil((area.top - bottom - dy - epsilon) / height) - 1;
+  return {
+    source: index,
+    wholePage(bottom, top) {
+      const first = firstPage(top);
+      return first >= 0 && first === lastPage(bottom) ? first : undefined;
+    },
+    paint(bottom, top, draw) {
+      const first = Math.max(0, firstPage(top));
+      const last = lastPage(bottom);
+      if (last < first) return;
+      checkedPageIndex(page.Document, last);
+      const middle = index + Math.floor((area.top - (bottom + top) / 2 - dy) / height);
+      const primary = Math.min(last, Math.max(first, middle));
+      const paintSlice = (target: number): void => {
+        const shift = (target - index) * height;
+        const dest = target === index ? page : pageAt(target);
+        const clip: Rect = [x - dx, pageBottom - dy - shift, x + width - dx, area.top - dy - shift];
+        const transform = target === index ? IDENTITY : mul(matrix, translate(0, shift));
+        paintWithTransform({ doc: page.Document, page: dest }, transform, () => draw(dest, clip, target === primary), clip);
+      };
+      paintSlice(primary);
+      for (let target = first; target <= last; target++) if (target !== primary) paintSlice(target);
+    },
+  };
 }

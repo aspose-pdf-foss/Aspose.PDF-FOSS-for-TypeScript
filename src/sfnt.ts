@@ -14,6 +14,21 @@ export type OutlineKind = 'glyf' | 'cff';
 /** One on/off-curve point of a glyph contour, in font design units (y-up). */
 export interface GlyphPoint { x: number; y: number; on: boolean; }
 
+/** Vertical ink bounds from TrueType glyph headers in font units. */
+export function glyphInkBounds(font: SfntFont, text: string): { top: number; bottom: number } {
+  let top = 0, bottom = 0;
+  for (const character of text) {
+    const gid = font.cmapLookup(character.codePointAt(0)!);
+    if (gid === undefined) continue;
+    const glyph = font.glyphData(gid);
+    if (glyph.byteLength < 10) continue;
+    const header = new DataView(glyph.buffer, glyph.byteOffset, glyph.byteLength);
+    bottom = Math.min(bottom, header.getInt16(4));
+    top = Math.max(top, header.getInt16(8));
+  }
+  return { top, bottom };
+}
+
 interface TableRec { offset: number; length: number; }
 
 const f2dot14 = (n: number): number => n / 16384;

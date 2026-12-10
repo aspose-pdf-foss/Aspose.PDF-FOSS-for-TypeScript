@@ -32,6 +32,14 @@ onto page three. The tests derive these variants from the short overflow
 fixtures and check the page-local text, link, and box geometry. A separate
 percentage translation verifies the height used for each fragment.
 
+For vertical page cuts, Chrome 158.0.8127.108 printed the short overflow
+fixture with `translate(20px,-15px)` and `translate(20px,15px)`. The upward
+case paints part of Line11 and its link on page one. The downward case
+carries Line10 into page two. The tests compare the clipped link slices
+with the unshifted link geometry, so the built-in font's metrics can differ
+from Chrome's. A save-and-reopen test checks the moved destination and the
+logical tag shared by both clickable slices.
+
 The stacking test records the fill order from Chrome 152 printed pages with
 200 × 120 CSS-pixel paper, backgrounds enabled, and zero margins.
 `detached-goldens.json` uses the same page settings and records both the

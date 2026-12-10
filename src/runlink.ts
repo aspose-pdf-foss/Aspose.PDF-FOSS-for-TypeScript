@@ -27,6 +27,9 @@ export interface DeferredLink {
  *  deferred note link. @internal */
 export type RunLink = string | DeferredLink;
 
+/** A logical link can have clickable pieces painted on different pages. */
+export interface RunLinkGroup { element?: StructElement }
+
 /** `TextRun` as the authoring layer READS it (mba3). The public type says
  *  `link?: string`, and a note mark's `DeferredLink` rides in the same field,
  *  so every module that reads a run's link goes through this type — which
@@ -52,6 +55,7 @@ export interface RunLinkBox {
   /** The marked-content id of this box's glyphs, when the block is tagged.
    *  The /Link element's /K hangs on it. */
   mcid?: number;
+  group?: RunLinkGroup;
 }
 
 /** Whether a laid link has a positive clickable area. */
@@ -107,9 +111,12 @@ export function placeRunLinks(
     if (annot !== undefined) out.push(annot);
     let elem: StructElement | undefined;
     if (parent !== undefined) {
-      if (group === undefined || group.target !== b.target)
-        group = { target: b.target, elem: parent.Append('Link') };
-      elem = group.elem;
+      if (b.group !== undefined) elem = b.group.element ??= parent.Append('Link');
+      else {
+        if (group === undefined || group.target !== b.target)
+          group = { target: b.target, elem: parent.Append('Link') };
+        elem = group.elem;
+      }
       // The glyphs first, then the annotation: /K is reading order, and the words
       // are what a reader meets before the link target.
       if (b.mcid !== undefined) {
