@@ -340,6 +340,23 @@ That difference moves the last word onto another line in TypeScript. In the
 reduced paragraph, widening the box from 466.50 to 466.55 pt keeps the word on
 the first line. The fractional advance comparison is tracked in `f2jz.16.5`.
 
+## Unavailable images inside table cells
+
+On a 50 pt page with zero margins, Chrome 158 places a nonblank fallback
+label 12 pt from the left of its table cell. The 8 pt label's fallback box
+is 12 pt high, compared with 8.25 pt for the same label as ordinary text.
+The row grows from 37.00 pt with the plain label to 40.75 pt with the
+unavailable image. This moves the footer onto page 2. HTML import measures
+and places the label as an inline box and reports the unavailable image.
+
+Section 224 now spans two pages in TypeScript and Chrome with the pinned
+input. TypeScript prints `LOGO` in the address row and `C-1` on the second
+page. No other section span changes. The standard settings give 353 pages
+and 230 of 243 matching spans. With Times New Roman and the measured
+466.50 pt body width, TypeScript prints 341 pages with 242 matching spans.
+Section 230 remains the sole difference in the adjusted comparison and is
+tracked in `f2jz.16.5`.
+
 ## Reproduce
 
 Save the original HTML from the SEC or its mirror, then run the following in

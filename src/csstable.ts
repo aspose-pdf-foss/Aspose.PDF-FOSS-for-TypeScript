@@ -40,6 +40,7 @@ export interface TableMapCtx {
   inlineBox?: {
     intrinsic: (box: InlineBox['box'], tableWidthPx: number) => { width: number; minWidth: number };
     place: (atomic: InlineBox, cellWidthPt: number) => BlockAtomic;
+    imageFallback?: (image: AtomicInline) => InlineBox | undefined;
   };
 }
 
@@ -72,7 +73,9 @@ function flattenRuns(
 ): void {
   if (content.kind === 'inline') {
     let start = 0;
-    for (const atomic of content.atomics) {
+    for (const source of content.atomics) {
+      const atomic = source.kind === 'image' ? c.inlineBox?.imageFallback?.(source) : source;
+      if (atomic === undefined) continue;
       if (atomic.kind !== 'box' && atomic.kind !== 'fragment-anchor') continue;
       out.push(...content.runs.slice(start, atomic.beforeRun));
       if (atomic.kind === 'fragment-anchor') {

@@ -60,7 +60,9 @@ export interface HtmlFlowOptions extends OperationControlOptions {
    *  this; anything else is the caller's, which is how this library renders
    *  pictures while touching neither `fs` nor the network. Return `undefined`
    *  for a src you cannot resolve: the image is reported in `skipped` and the
-   *  rest of the document still renders. Mirrors mdflow.ts's `resolveImage` in
+   *  rest of the document still renders. A table cell can show its nonblank
+   *  alternative text in the row and report the image as degraded.
+   *  Mirrors mdflow.ts's `resolveImage` in
    *  pattern rather than arity — that one takes Markdown's
    *  (destination, title), this one HTML's (src, alt). */
   resolveImage?: (src: string, alt: string) => Uint8Array | undefined;

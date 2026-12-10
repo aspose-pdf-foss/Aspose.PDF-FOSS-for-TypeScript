@@ -69,6 +69,41 @@ it.each([
   expect(line.quad[2] - line.quad[0]).toBeCloseTo(28.08, 1);
 });
 
+it('keeps the fallback line of an unresolved table image in the row at a page break', () => {
+  // Chrome 158 places LOGO at x=12 pt and the footer on the second 50 pt page.
+  const font = readFileSync(new URL('../fonts/LiberationSerif-Regular.ttf', import.meta.url));
+  const doc = Document.New();
+  const requests: string[][] = [];
+  const result = doc.AddHtml('<!doctype html><style>@font-face{font-family:Probe;src:url(probe.ttf)}'
+    + 'body,table,p,td{margin:0;padding:0;border-spacing:0}body{font:10pt Probe}'
+    + 'table{width:100%;border-collapse:collapse;font:8pt Probe}td{vertical-align:bottom}'
+    + 'td:first-child{width:51%;vertical-align:top}.spacer{font-size:24pt;margin-bottom:1pt}</style>'
+    + '<table><tr><td><p><img src="missing.png" alt="LOGO"></p><p class="spacer">&nbsp;</p></td>'
+    + '<td><p>First line</p><p>Second line</p><p>Third line</p><p>Fourth line</p></td></tr></table>'
+    + '<p>Footer</p>', {
+    format: PageFormat.custom(240, 50), marginLeft: 0, marginRight: 0, marginTop: 0, marginBottom: 0,
+    resolveFont: () => font,
+    resolveImage: (src, alt) => { requests.push([src, alt]); return undefined; },
+  });
+  expect(requests).toEqual([['missing.png', 'LOGO']]);
+  expect(result.skipped.filter(r => r.construct === 'image').map(r => [r.kind, r.detail]))
+    .toEqual([['degraded', 'missing.png']]);
+  const pages = Document.Open(doc.Save()).Pages;
+  expect(pages).toHaveLength(2);
+  const logo = pages[0].GetTextFragments().find(f => f.text === 'LOGO');
+  expect(logo?.quad[0]).toBeCloseTo(12, 1);
+  expect(pages[1].GetText().trim()).toBe('Footer');
+});
+
+it('reports an unresolved table image with zero-size alternative text', () => {
+  const doc = Document.New();
+  const result = doc.AddHtml('<style>body,table,td,p{margin:0;padding:0;border-spacing:0}</style>'
+    + '<table><tr><td><img style="font-size:0" src="missing.png" alt="LOGO"></td></tr></table><p>After</p>');
+  expect(result.skipped.filter(r => r.construct === 'image').map(r => [r.kind, r.detail]))
+    .toEqual([['dropped', 'missing.png']]);
+  expect(doc.Pages[0].GetText().trim()).toBe('After');
+});
+
 it('wraps at the existing hyphen in a partly filled line and preserves the page continuation', () => {
   // Chrome 158 prints "alpha post-" then "effective". At 10 pt in a
   // monospace font, the compound alone already fits the 120 CSS px box.

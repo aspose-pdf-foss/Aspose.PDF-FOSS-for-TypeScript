@@ -6911,7 +6911,7 @@ implementation-defined and we decline to guess.
 | `DocxFlowResult` | What every DOCX entry point reports: `skipped`. |
 | `DocxSkipped` | One construct `AddDocx` did not render as written: `name`, `count`, and `kind` — `'dropped'` or `'degraded'`. |
 | `AddHtmlResult` | What `Page.AddHtml` reports. |
-| `HtmlFlowOptions` | Options shared by the three `AddHtml` entry points, including `resolveFont` for stylesheet font URLs and `interactiveForms` for named text inputs, textareas and checkboxes. |
+| `HtmlFlowOptions` | Options shared by the three `AddHtml` entry points, including `resolveFont` for stylesheet font URLs, `resolveImage` for image sources, and `interactiveForms` for named text inputs, textareas and checkboxes. An unavailable inline image in a table cell can show its nonblank `alt` text in the row. |
 | `HtmlFlowResult` | What every HTML entry point reports. |
 | `HtmlElements` | What `htmlElements` produced. |
 | `htmlElements` | Lower an HTML document to flow elements — the one implementation the three `AddHtml` entry points share. |

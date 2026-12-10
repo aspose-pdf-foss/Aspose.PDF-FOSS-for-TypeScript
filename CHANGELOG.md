@@ -1093,6 +1093,10 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ### Fixed
 
+- **Unavailable images in HTML table cells.** A nonblank `alt` label takes
+  up space in its row and appears as selectable text. The import report
+  identifies the unavailable image by its source. (f2jz.16.4)
+
 - **Kerning in HTML print layout.** Paragraphs and table cells use horizontal
   OpenType pair adjustments from supported embedded Latin fonts when wrapping
   and drawing text. A word that fits with kerning stays on the line, which can

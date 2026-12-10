@@ -61,7 +61,7 @@ import {
   type GridContribution, type GridInheritedAxis as InheritedPlacementAxis,
 } from './cssgrid.js';
 import {
-  cssGlyphInkBounds, cssLineHeight, cssNormalLineMetrics, inlineNormalLeading, inlineOffsets,
+  cssGlyphInkBounds, cssLineHeight, cssNormalLineMetrics, imageFallbackRun, inlineNormalLeading, inlineOffsets,
   type AtomicInline, type CssFragmentLinks, type CssTextRun, type FamilyResolver, type StyleFontResolver,
 } from './cssinline.js';
 import type { CssFontFace } from './cssfontface.js';
@@ -1041,6 +1041,7 @@ function mapBoxInner(
       inlineBox: {
         intrinsic: (inline, width) => inlineBoxIntrinsicWidths(inline, width, c),
         place: (atomic, width) => inlineBox(atomic, width / PT_PER_PX, c),
+        imageFallback: atomic => tableImageFallback(atomic, c),
       },
     }, r.contentWidth, spacing);
     // A table with no rows builds nothing, and the caller carries its gap
@@ -1221,6 +1222,25 @@ function inlineBoxWidth(box: BoxNode, width: number, c: Ctx) {
   const natural = Math.max(intrinsic.min, Math.min(available, intrinsic.max));
   const contentWidth = boundInlineWidth(s, natural, width);
   return { insets, left, contentWidth, outerWidth: Math.max(0, left + contentWidth + horizontal + right) };
+}
+
+function tableImageFallback(a: AtomicInline, c: Ctx): Extract<AtomicInline, { kind: 'box' }> | undefined {
+  const alt = a.el.attrs.get('alt')?.trim();
+  if (!alt) return undefined;
+  const bytes = imageDataOf(a.el, c);
+  if (bytes !== undefined && imageSize(bytes) !== undefined) return undefined;
+  const visible = a.style.fontSize > 0;
+  c.skipped.push({ el: a.el, kind: visible ? 'degraded' : 'dropped', construct: 'image', detail: a.el.attrs.get('src') ?? '' });
+  // Chrome's broken-image icon reserves 16 CSS px before the alt text and
+  // gives the fallback a minimum height, even when the text line is shorter.
+  const icon = { px: 16, pct: 0 };
+  const style: ComputedStyle = { ...a.style, width: 'auto', height: 'auto',
+    maxWidth: 'none', maxHeight: 'none', minHeight: icon, paddingLeft: icon };
+  const runs = visible ? [imageFallbackRun(alt, a.el, style, c.resolveStyleFont(a.style) ?? 'Times-Roman', c.unsupported)] : [];
+  return { ...a, kind: 'box', style, box: {
+    kind: 'block', el: a.el, style, float: 'none', clear: 'none',
+    content: { kind: 'inline', runs, atomics: [] },
+  } };
 }
 
 function inlineBox(a: Extract<AtomicInline, { kind: 'box' }>, width: number, c: Ctx): BlockAtomic {

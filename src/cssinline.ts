@@ -213,12 +213,10 @@ function keyOf(r: CssTextRun): string {
 }
 
 function runFor(
-  text: string, s: State, resolveFamily: FamilyResolver,
+  text: string, s: State, font: AuthoringFont,
   el: HtmlElement | null, unsupported: UnsupportedDeclaration[],
-  resolveStyleFont?: StyleFontResolver,
 ): CssTextRun {
   const st = s.style;
-  const font = resolveCssFont(st, resolveFamily, resolveStyleFont);
   const run: CssTextRun = {
     text,
     font,
@@ -246,6 +244,15 @@ function runFor(
   }
   if (st.backgroundColor.a > 0) run.background = { color: rgbOf(st.backgroundColor) };
   if (s.link !== undefined) (run as LinkedRun).link = s.link;
+  return run;
+}
+
+/** Use ordinary CSS text styling for an unavailable image's alternative text. */
+export function imageFallbackRun(text: string, el: HtmlElement, style: ComputedStyle,
+  font: AuthoringFont, unsupported: UnsupportedDeclaration[]): CssTextRun {
+  const run = runFor(processText(text, style.whiteSpace), { style, link: undefined, depth: 0 }, font, el, unsupported);
+  const wrap = allowsSoftWrap(style);
+  run[runSoftWrap] = { before: wrap, within: wrap };
   return run;
 }
 
@@ -315,7 +322,8 @@ export function inlineContentOf(
 
   const push = (text: string, s: State, el: HtmlElement | null): void => {
     if (text === '') return;
-    const run = runFor(text, s, resolveFamily, el, unsupported, resolveStyleFont);
+    const font = resolveCssFont(s.style, resolveFamily, resolveStyleFont);
+    const run = runFor(text, s, font, el, unsupported);
     const last = runs[runs.length - 1];
     const wrap = wrapFor(s);
     run[runSoftWrap] = wrap;
