@@ -1093,6 +1093,16 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ### Fixed
 
+- **Visible overflow over following HTML block backgrounds.** Text that
+  extends below a fixed grid row paints over later in-flow block backgrounds,
+  including on continuation pages. Row and text placement retain their original
+  geometry. (f2jz.33)
+
+- **List item line counts in fragmented HTML grid rows.** HTML import honors
+  CSS `orphans` and `widows` for list item text, so a short row can move when
+  too few lines fit. A split item keeps one marker and one tagged list body
+  across pages. (f2jz.30)
+
 - **Flex page breaks beside HTML floats.** The first flex fragment selects
   the available float channel before deciding which line breaks. Later
   fragments start on the next physical page with their retained margins and

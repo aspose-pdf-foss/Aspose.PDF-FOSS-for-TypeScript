@@ -9,7 +9,7 @@ import { IDENTITY, invert, mul, type Matrix } from './text.js';
 
 type PaintContext = Pick<PlaceContext, 'doc' | 'page'>;
 
-interface Layer { rank: number; order: number; streams: PdfRef[] }
+interface Layer { rank: number; order: number; streams: PdfRef[]; flowBackground?: boolean }
 interface StreamPlacement {
   matrix?: Matrix;
   corrections: Map<Matrix | undefined, PdfRef | undefined>;
@@ -24,8 +24,13 @@ interface RoutedLayer extends Layer, StreamPlacement {
   destination: CssStackingContext;
   ordinary?: 'before' | 'after';
 }
+interface FlowBackgrounds {
+  layers: Layer[];
+  matrix?: Matrix;
+}
 const activeLayers = new WeakMap<PdfDict, {
   layers: Layer[]; state: PageLayers; matrix?: Matrix; destination?: CssStackingContext; scope?: CssStackingContext;
+  backgrounds: FlowBackgrounds;
 }>();
 const isolation = new WeakMap<PlaceContext['doc'], { save: PdfRef; restore: PdfRef }>();
 const markers = new WeakMap<PlaceContext['doc'], PdfRef>();
@@ -70,7 +75,8 @@ function isolatedStreams(doc: PlaceContext['doc'], groups: PdfRef[][]): PdfRef[]
 }
 
 function layerOrder(layers: Layer[], ordinary: PdfRef[][]): PdfRef[][] {
-  const sorted = [...layers].sort((a, b) => a.rank - b.rank || a.order - b.order);
+  const sorted = [...layers].sort((a, b) => a.rank - b.rank || a.order - b.order
+    || Number(b.flowBackground === true) - Number(a.flowBackground === true));
   return [
     ...sorted.filter(({ rank }) => rank < 0).map(({ streams }) => streams),
     ...ordinary,
@@ -81,13 +87,54 @@ function layerOrder(layers: Layer[], ordinary: PdfRef[][]): PdfRef[][] {
 function captureContext<T>(ctx: PaintContext, layers: Layer[], state: PageLayers, paint: () => T, scope?: CssStackingContext) {
   const dict = ctx.page.Dict;
   const parent = activeLayers.get(dict);
-  activeLayers.set(dict, { layers, state, matrix: currentPaintTransform(ctx.page), scope: scope ?? parent?.scope });
+  const matrix = currentPaintTransform(ctx.page);
+  activeLayers.set(dict, { layers, state, matrix, scope: scope ?? parent?.scope, backgrounds: { layers, matrix } });
   try {
     return capture(ctx, paint);
   } finally {
     if (parent) activeLayers.set(dict, parent);
     else activeLayers.delete(dict);
   }
+}
+
+/** Ordinary block frames paint after negative z-index layers and before in-flow ink. */
+export function paintCssFlowBackground(ctx: PaintContext, paint: () => void): void {
+  const active = activeLayers.get(ctx.page.Dict);
+  if (!active?.state.owner.separateFlowBackgrounds) { paint(); return; }
+  const phase = active.backgrounds;
+  const matrix = currentPaintTransform(ctx.page);
+  const { streams } = capture(ctx, paint);
+  if (streams.length === 0) return;
+  const correction = layerCorrection(ctx.doc, matrix, phase.matrix);
+  // Authored z-index is integral. Preserve the order of the block frames within this phase.
+  phase.layers.push({ rank: -0.5, order: Infinity, streams: correction === undefined ? streams : [correction, ...streams] });
+}
+
+function captureFlowGroup<T>(ctx: PaintContext, paint: () => T): { result: T; streams: PdfRef[]; frames: PdfRef[][] } {
+  const dict = ctx.page.Dict;
+  const active = activeLayers.get(dict);
+  if (active === undefined) return { ...capture(ctx, paint), frames: [] };
+  const layers: Layer[] = [];
+  activeLayers.set(dict, { ...active, backgrounds: { layers, matrix: currentPaintTransform(ctx.page) } });
+  try {
+    const { result, streams } = capture(ctx, paint);
+    return { result, streams, frames: layers.map(layer => layer.streams) };
+  } finally {
+    activeLayers.set(dict, active);
+  }
+}
+
+/** Keep an item's block frames inside its own paint group. Positioned descendants
+ *  still use the enclosing stacking context for their z-index. */
+export function paintCssFlowGroup<T>(ctx: PaintContext, paint: () => T): T {
+  if (!activeLayers.get(ctx.page.Dict)?.state.owner.separateFlowBackgrounds) return paint();
+  const { result, streams, frames } = captureFlowGroup(ctx, paint);
+  if (streams.length > 0 || frames.length > 0) {
+    const prior = normalizeContents(ctx.doc, ctx.page.Dict.get('Contents'));
+    const group = frames.length === 0 ? streams : isolatedStreams(ctx.doc, [...frames, streams]);
+    ctx.page.Dict.set('Contents', [...prior, ...group]);
+  }
+  return result;
 }
 
 /** Record a layer before drawing its children so equal ranks retain paint
@@ -108,13 +155,25 @@ export function paintCssLayer<T>(
   else activeLayers.set(ctx.page.Dict, { ...active, destination });
   let finished = false;
   try {
-    const { result, streams } = capture(ctx, paint);
-    if (streams.length > 0) {
-      if (destination === undefined) {
-        const correction = layerCorrection(ctx.doc, matrix, active.matrix);
-        layer.streams = correction === undefined ? streams : [correction, ...streams];
-      } else {
-        state.routed.push({ ...layer, streams, destination, matrix, corrections: new Map() });
+    const { result, streams, frames } = captureFlowGroup(ctx, paint);
+    if (streams.length > 0 || frames.length > 0) {
+      const correction = destination === undefined ? layerCorrection(ctx.doc, matrix, active.matrix) : undefined;
+      const record = (part: PdfRef[], flowBackground = false): void => {
+        if (part.length === 0) return;
+        if (destination !== undefined) {
+          state.routed.push({ ...layer, streams: part, flowBackground, destination, matrix, corrections: new Map() });
+        } else {
+          const placed = correction === undefined ? part : [correction, ...part];
+          if (flowBackground) layers.push({ ...layer, streams: placed, flowBackground });
+          else layer.streams = placed;
+        }
+      };
+      // Fragments with the same DOM paint order share one background phase.
+      // Unordered layers keep their decorations with their own content.
+      if (frames.length > 0 && order === Infinity) record(isolatedStreams(ctx.doc, [...frames, streams]));
+      else {
+        for (const frame of frames) record(frame, true);
+        record(streams);
       }
     }
     finished = true;
@@ -259,6 +318,7 @@ function composePage(doc: PlaceContext['doc'], state: PageLayers): PdfRef[] {
 /** One scope per HTML placement. Existing page content stays below that
  *  placement. A different writer can append to the page between placements. */
 export class CssPaintOrder {
+  separateFlowBackgrounds = false;
   private readonly pages = new WeakMap<PdfDict, PageLayers>();
 
   paint<T>(ctx: PaintContext, paint: () => T): T {

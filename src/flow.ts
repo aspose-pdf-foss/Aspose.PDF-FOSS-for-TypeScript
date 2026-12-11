@@ -326,6 +326,14 @@ function withTabOrigin(o: TextBlockOptions, origin: number | undefined): TextBlo
   return o.tabStops !== undefined && origin ? { ...o, tabOrigin: origin } : o;
 }
 
+/** At the top of a fresh grid region, relax the requested line counts when
+ *  honoring them would prevent progress. */
+function withFragmentLineKeep(opts: TextBlockOptions, ctx: MeasureContext): TextBlockOptions {
+  if (opts.lineKeep !== undefined && ctx.availHeight + 1e-8 >= (ctx.fragmentHeight ?? ctx.availHeight))
+    return { ...opts, lineKeep: { ...opts.lineKeep, relax: true } };
+  return opts;
+}
+
 /** A paragraph's indent, validated and resolved to numbers. @internal */
 function normalizeIndent(o: FlowParagraphOptions): { left: number; right: number; firstLine: number } {
   const i = o.indent;
@@ -430,15 +438,12 @@ class TextElement implements FlowElement {
 
   /** The options with the first-line indent scaled by an enclosing indent's
    *  squeeze (`MeasureContext.indentScale`), so a hanging line reaches back
-   *  only by the left room actually granted. At the top of a fresh grid
-   *  region, the line count may relax if honoring it would prevent progress. */
+   *  only by the left room actually granted. */
   private blockOptions(ctx: MeasureContext): TextBlockOptions {
     const k = ctx.indentScale;
     const fi = this.opts.firstLineIndent;
-    let opts = k === undefined || k === 1 || !fi ? this.opts : { ...this.opts, firstLineIndent: fi * k };
-    if (opts.lineKeep !== undefined && ctx.availHeight + 1e-8 >= (ctx.fragmentHeight ?? ctx.availHeight))
-      opts = { ...opts, lineKeep: { ...opts.lineKeep, relax: true } };
-    return withTabOrigin(opts, ctx.tabOrigin);
+    const opts = k === undefined || k === 1 || !fi ? this.opts : { ...this.opts, firstLineIndent: fi * k };
+    return withTabOrigin(withFragmentLineKeep(opts, ctx), ctx.tabOrigin);
   }
 
   noteRefs(): NoteRef[] { return refsIn(this.text); }
@@ -914,6 +919,9 @@ function bodyOptions(o: NormalizedListOptions): TextBlockOptions {
   };
 }
 
+/** Prepared inline boxes and fragmentation constraints for a single HTML list item. @internal */
+export type HtmlListItemLayout = Pick<TextBlockOptions, 'atomics' | 'lineKeep'>;
+
 /** One list item: a right-aligned marker (drawn once) plus a word-wrapped body
  *  flowed through {@link flowTextBlock} at an indented x. The marker is either a
  *  text glyph (ordinal / explicit bullet) or a vector shape (default cycle).
@@ -934,17 +942,13 @@ class ListItemElement implements FlowElement {
     public spaceAfter: number,
     private readonly holder: ListStructHolder,
     private readonly state: ItemState,
-    private readonly atomics?: BlockAtomic[],
+    private readonly layout: HtmlListItemLayout,
   ) {}
 
-  /** The list's body options plus THIS item's atomics.
-   *
-   *  Atomics cannot live in `bodyOptions`, which is keyed on the LIST — so this
-   *  is the single definition that keeps `measure` and `place` from drifting,
-   *  for the same reason `bodyOptions` itself is one. */
-  private bodyOpts(): TextBlockOptions {
-    const o = bodyOptions(this.opts);
-    return this.atomics === undefined ? o : { ...o, atomics: this.atomics };
+  /** Resolve the same per-item layout options for measurement and placement. */
+  private bodyOpts(ctx?: MeasureContext): TextBlockOptions {
+    const opts = { ...bodyOptions(this.opts), ...this.layout };
+    return ctx === undefined ? opts : withFragmentLineKeep(opts, ctx);
   }
 
   /** Whether this item would paint nothing at all. An item holding an IMAGE
@@ -953,7 +957,7 @@ class ListItemElement implements FlowElement {
    *  and its picture lands in no structure element. */
   private drawsNothing(): boolean {
     return isEmptyFlowText(this.text)
-      && (this.atomics === undefined || this.atomics.length === 0);
+      && !this.layout.atomics?.length;
   }
 
   /** The indent this width can afford (`e1bp`), read through `insetScale` so a
@@ -977,7 +981,7 @@ class ListItemElement implements FlowElement {
     const indent = this.indentFor(ctx.width);
     const { usedHeight, remainder } =
       measureFlowText(this.text, ctx.width - indent, ctx.availHeight,
-        withTabOrigin(this.bodyOpts(), (ctx.tabOrigin ?? 0) + indent));
+        withTabOrigin(this.bodyOpts(ctx), (ctx.tabOrigin ?? 0) + indent));
     return withNotes({ usedHeight, fits: remainder === null }, this.text, remainder);
   }
 
@@ -994,7 +998,7 @@ class ListItemElement implements FlowElement {
 
     const indent = this.indentFor(ctx.width);
     const bodyOpts: TextBlockOptions = {
-      ...withTabOrigin(this.bodyOpts(), (ctx.tabOrigin ?? 0) + indent),
+      ...withTabOrigin(this.bodyOpts(ctx), (ctx.tabOrigin ?? 0) + indent),
       ...(this.state.lbody ? { tag: this.state.lbody } : {}),
     };
     const rect: [number, number, number, number] = [
@@ -1021,13 +1025,13 @@ class ListItemElement implements FlowElement {
     // started), same spaceAfter.
     return {
       usedHeight,
-      // `remainderAtomics` and NOT `this.atomics`: the originals index the
+      // `remainderAtomics` replaces the original atomics, which index the
       // ORIGINAL run list, and sliceContent has re-based these onto the sliced
       // one. Carrying the originals forward puts an image at the wrong place,
       // or off the end where it vanishes at the column break — `TextElement`
       // records the same trap.
       remainder: new ListItemElement(remainder, this.marker, this.indent, this.opts,
-        0, this.spaceAfter, this.holder, this.state, remainderAtomics),
+        0, this.spaceAfter, this.holder, this.state, { ...this.layout, atomics: remainderAtomics }),
       drew: true,
     };
   }
@@ -1079,7 +1083,7 @@ class ListBlockElement implements FlowElement {
   measure(ctx: MeasureContext): MeasureResult {
     const indent = this.indentFor(ctx.width);
     return this.inner.measure?.({ width: ctx.width - indent, availHeight: ctx.availHeight,
-      tabOrigin: (ctx.tabOrigin ?? 0) + indent })
+      fragmentHeight: ctx.fragmentHeight, tabOrigin: (ctx.tabOrigin ?? 0) + indent })
       ?? { usedHeight: 0, fits: false };
   }
 
@@ -1269,7 +1273,7 @@ function resolveItemOptions(list: NormalizedListOptions, item: FlowListItem): No
 }
 
 function buildListElements(
-  items: FlowListNode[], options: FlowListOptions, preparedAtomics?: ReadonlyMap<FlowListItem, BlockAtomic[]>,
+  items: FlowListNode[], options: FlowListOptions, htmlLayout?: ReadonlyMap<FlowListItem, HtmlListItemLayout>,
 ): FlowElement[] {
   if (!Array.isArray(items)) throw new TypeError('items must be an array');
   const o = normalizeListOptions(options);
@@ -1332,13 +1336,18 @@ function buildListElements(
   // sharing the item's indent, marker and struct nodes.
   for (const p of planned) {
     const indent = p.item.indent ?? cumulative[p.depth];
-    if (p.item.text !== undefined)
+    if (p.item.text !== undefined) {
+      const layout = htmlLayout?.get(p.item);
       p.elements.push(new ListItemElement(lowerNotes(p.item.text, p.opts.fontSize), p.marker, indent, p.opts, 0, 0,
-        p.holder, p.state, preparedAtomics?.get(p.item) ?? resolveAtomics(rebaseForMarks(p.item.text, p.item.atomics))));
+        p.holder, p.state, {
+          ...layout,
+          atomics: layout?.atomics ?? resolveAtomics(rebaseForMarks(p.item.text, p.item.atomics)),
+        }));
+    }
     for (const b of p.item.blocks ?? []) {
       p.elements.push(b === forcedPageBreak ? forcedPageBreak
         : new ListBlockElement(b, p.marker, indent, p.opts, p.holder, p.state,
-          b.spaceBefore ?? 0, b.spaceAfter ?? 0, preparedAtomics !== undefined));
+          b.spaceBefore ?? 0, b.spaceAfter ?? 0, htmlLayout !== undefined));
     }
   }
   // The item-level gaps land on the item's first and last element; anything
@@ -1363,11 +1372,11 @@ export function list(items: FlowListNode[], options: FlowListOptions = {}): Flow
   return buildListElements(items, options);
 }
 
-/** @internal List items with inline boxes already prepared by the HTML mapper. */
+/** @internal List items with layout options prepared by the HTML mapper. */
 export function htmlList(
-  items: FlowListItem[], options: FlowListOptions, atomics: ReadonlyMap<FlowListItem, BlockAtomic[]>,
+  items: FlowListItem[], options: FlowListOptions, layout: ReadonlyMap<FlowListItem, HtmlListItemLayout>,
 ): FlowElement[] {
-  return buildListElements(items, options, atomics);
+  return buildListElements(items, options, layout);
 }
 
 /** Options for {@link Flow.AddImage}. All lengths are in points. */

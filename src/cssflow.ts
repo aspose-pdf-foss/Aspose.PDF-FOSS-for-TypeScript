@@ -88,7 +88,7 @@ import type { Page } from './page.js';
 import { placeRunGoTo, type DeferredLink } from './runlink.js';
 import {
   htmlList, htmlText, image,
-  type FlowListItem, type FlowParagraphOptions,
+  type FlowListItem, type FlowParagraphOptions, type HtmlListItemLayout,
 } from './flow.js';
 import {
   firstPageOverlay, floatAvoidingBlock, frameBoxes, inlinePositionedBox, offsetBoxes, paintOrderedBoxes, positionedBoxes,
@@ -96,7 +96,7 @@ import {
   repeatedPageOverlay,
   type BoxFrame, type FloatBlockLayout, type FrameEdge, type PositionedBox,
 } from './cssframe.js';
-import { CssPaintOrder, paintCssLayer, paintCssStackingContext } from './csspaintorder.js';
+import { CssPaintOrder, paintCssFlowGroup, paintCssLayer, paintCssStackingContext } from './csspaintorder.js';
 import { captureLinkGeometry, currentPaintTransform, paintedFragmentTarget, paintWithTransform } from './csstransformpaint.js';
 import { buildTable } from './csstable.js';
 import { cssTable } from './flowtable.js';
@@ -294,7 +294,7 @@ interface Ctx {
   unsupported: UnsupportedDeclaration[];
   stackingOrder?: ReadonlyMap<HtmlElement, number>;
   stackingContexts: ReadonlyMap<HtmlElement, CssStackingContext>;
-  stacking?: CssPaintOrder;
+  stacking: CssPaintOrder;
   resolveImage?: (src: string, alt: string) => Uint8Array | undefined;
   imageData: WeakMap<HtmlElement, Uint8Array | undefined>;
   backgroundImages: WeakMap<HtmlElement, BuiltImage | undefined>;
@@ -747,6 +747,11 @@ function headingLevel(el: HtmlElement | null): number {
   return m === null ? 0 : Number(m[1]);
 }
 
+function gridLineKeep(style: ComputedStyle, c: Ctx) {
+  return c.gridItem && !c.ignorePageBreaks && (style.orphans > 1 || style.widows > 1)
+    ? { orphans: style.orphans, widows: style.widows } : undefined;
+}
+
 /** The word-wrapped element for one inline formatting context.
  *
  *  A heading goes through `heading()` with the cascade's font and size passed
@@ -778,13 +783,11 @@ function textElement(
   };
   const level = headingLevel(el);
   const firstLineIndent = pt(resolveLengthPct(style.textIndent, widthPx));
-  const lineKeep = c.gridItem && !c.ignorePageBreaks && (style.orphans > 1 || style.widows > 1)
-    ? { orphans: style.orphans, widows: style.widows } : undefined;
   return htmlText(level, runs, level === 0 ? opts : {
     ...opts,
     font: runs[0]?.font,
     fontSize: opts.fontSize ?? runs[0]?.fontSize,
-  }, atomics?.length ? atomics : undefined, Number.isFinite(firstLineIndent) ? firstLineIndent : undefined, lineKeep);
+  }, atomics?.length ? atomics : undefined, Number.isFinite(firstLineIndent) ? firstLineIndent : undefined, gridLineKeep(style, c));
 }
 
 /** Map one box, floating it when it says so.
@@ -822,7 +825,8 @@ function mapBox(
   const spacing = pt(side === 'left' ? r.marginRight : r.marginLeft);
   const content = c.makeFloat(els, Math.max(pt(borderBoxWidth), 1e-8), spacing,
     once(c, { el: box.el, kind: 'degraded', construct: 'float', detail: side }));
-  return attribute([floatElement(els, side, content, spaceBefore, 0)], box.el, c);
+  const floating = floatElement(els, side, content, spaceBefore, 0);
+  return attribute(paintOrderedBoxes([floating], paintCssFlowGroup), box.el, c);
 }
 
 function mapBoxElements(
@@ -943,7 +947,7 @@ function stickyBlock(elements: FlowElement[], r: ResolvedBox, containingWidth: n
       visual.pageArea = { ...area, index: visualIndex };
     }
     const draw = () => ungrouped ? paintContext(visual, () => paint(visual)) : paint(visual);
-    const result = visual.page !== ctx.page && c.stacking !== undefined ? c.stacking.paint(visual, draw) : draw();
+    const result = visual.page !== ctx.page ? c.stacking.paint(visual, draw) : draw();
     if (result.drew) displacement = [dx, dy];
     return result;
   }, false);
@@ -1525,6 +1529,9 @@ function positionLayoutItems(
       box.breakBefore = rect.row === undefined ? pt(marginPx(style.marginTop, width) ?? 0) : 0;
     return box;
   });
+  if (fragmentRows === 'grid' && items.some(({ frame, contentHeight, height }) =>
+    frame.insetTop + contentHeight + frame.insetBottom > height + 1e-8))
+    c.stacking.separateFlowBackgrounds = true;
   // Flex and grid items already arrive in order-modified document order.
   const orderedLayers = items.flatMap(({ stacking }) => stacking?.order === undefined ? [] : [stacking]);
   const positions = orderedLayers.map(layer => layer.order!).sort((a, b) => a - b);
@@ -1746,7 +1753,7 @@ function inlineContainingOverlay(children: BoxNode[], c: Ctx): FlowElement {
             }
           };
           const draw = () => matrix === undefined ? paint() : paintWithTransform(actual, matrix, paint);
-          if (where.page !== ctx.page && c.stacking !== undefined) c.stacking.paint(actual, draw);
+          if (where.page !== ctx.page) c.stacking.paint(actual, draw);
           else draw();
           next.elements = elements;
         }
@@ -2211,7 +2218,7 @@ function mapList(
 ): FlowElement[] {
   const first = run[0];
   const style = first.box.style;
-  const atomics = new Map<FlowListItem, BlockAtomic[]>();
+  const layout = new Map<FlowListItem, HtmlListItemLayout>();
   const items: FlowListItem[] = run.map((r, i) => {
     // gaps[0] belongs to the whole list; the later ones space the items.
     const item: FlowListItem = { spaceBefore: i === 0 ? 0 : pt(gaps[i]) };
@@ -2220,9 +2227,12 @@ function mapList(
     // only; the guard narrows the type rather than claiming anything.
     if (box.kind === 'table') { item.text = ''; return item; }
     if (box.content.kind === 'inline') {
+      const lineKeep = gridLineKeep(box.style, c);
       if (box.content.atomics.some(a => a.kind === 'box' || a.kind === 'static-position' || a.kind === 'containing-edge'
         || a.kind === 'fragment-anchor')) {
-        atomics.set(item, atomicsOf(box.content, r.contentWidth, c, layoutLength(box.style.height)));
+        layout.set(item, {
+          atomics: atomicsOf(box.content, r.contentWidth, c, layoutLength(box.style.height)), lineKeep,
+        });
         item.text = scaleRuns(box.content.runs, r.contentWidth, layoutLength(box.style.height));
         return item;
       }
@@ -2235,6 +2245,7 @@ function mapList(
       const runs = scaleRuns(box.content.runs, r.contentWidth, layoutLength(box.style.height));
       // An item must carry `text` or `blocks`; '' is the empty-item spelling.
       item.text = runs.length > 0 ? runs : '';
+      if (lineKeep !== undefined) layout.set(item, { lineKeep });
       return item;
     }
     // `blocks` ALONE — setting `text: ''` beside it emits an extra empty text
@@ -2253,7 +2264,7 @@ function mapList(
     fontSize: pt(style.fontSize),
     align: alignOf(style.textAlign),
     spaceBefore,
-  }, atomics);
+  }, layout);
 }
 
 /** Intrinsic widths of a box's own content, in CSS px, for a float's
@@ -2432,7 +2443,7 @@ export function* lowerHtmlSteps(root: HtmlDocument, options: CssFlowOptions, con
   // It is `report` in the two pure leaves and `skipped` here, because that is
   // the public field's name; this line is where the two meet.
   const containingWidthPx = options.width / PT_PER_PX;
-  const stacking = stackingOrder === undefined ? undefined : new CssPaintOrder();
+  const stacking = new CssPaintOrder();
   const c: Ctx = {
     resolveStyleFont, skipped: report, unsupported, stackingOrder, stackingContexts, stacking, resolveImage: options.resolveImage,
     imageData: new WeakMap(),
@@ -2458,7 +2469,7 @@ export function* lowerHtmlSteps(root: HtmlDocument, options: CssFlowOptions, con
       return absoluteItem(box, ctx.width / PT_PER_PX, ctx.availHeight / PT_PER_PX, 0, 0, c, staticPosition);
     }));
   }
-  const lowered = stacking === undefined ? elements
+  const lowered = stackingOrder === undefined && !stacking.separateFlowBackgrounds ? elements
     : paintOrderedBoxes(elements, (ctx, paint) => stacking.paint(ctx, paint));
   for (const element of lowered) {
     if (element.spaceBefore) htmlPageBreakMargins.set(element, element.spaceBefore);

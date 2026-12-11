@@ -17,10 +17,10 @@ const rgb = ['1,0,0', '0,1,0', '0,0,1', '1,0,1'];
 const head = '<!doctype html><style>html,body{margin:0}</style>';
 const px = 0.75;
 
-function render(html: string, width: number, height: number) {
+function render(html: string, width: number, height: number, tagged = false) {
   const doc = Document.New();
   const report = doc.AddHtml(head + html, {
-    format: PageFormat.custom(width * px, height * px),
+    format: PageFormat.custom(width * px, height * px), tagged,
     marginLeft: 0, marginRight: 0, marginTop: 0, marginBottom: 0,
   });
   return { doc, report };
@@ -170,8 +170,8 @@ describe('short grid rows printed by Chrome', () => {
     .replace('grid-auto-rows:45px', `grid-template-rows:${rows}`)
     .replace('background:blue;', `background:blue;${style}`)
     .replace(original, content);
-  const print = (body: string, height = 70) => {
-    const { doc, report } = render('<style>body{font:12px/20px Arial}</style>' + body, 125, height);
+  const print = (body: string, height = 70, tagged = false) => {
+    const { doc, report } = render('<style>body{font:12px/20px Arial}</style>' + body, 125, height, tagged);
     expect(report.unsupported).toEqual([]);
     expect(report.skipped).toEqual([]);
     return doc;
@@ -202,9 +202,50 @@ describe('short grid rows printed by Chrome', () => {
     expect(pageText(ends)).toEqual([['First', 'Right', 'Blue1', 'Blue2', 'Pink'], ['Blue3', 'Blue4']]);
   });
 
+  const listText = (content: string, style = '') =>
+    `<ul style="margin:0;padding-left:13px"><li style="${style}">${content}</li></ul>`;
+
+  it('moves a two-line list item and its grid peer with default line counts', () => {
+    const doc = print(grid('', listText(lineText(2))));
+    expect(doc.Pages.map(page => [...painted(page, 70)])).toEqual([
+      firstRow, [[2, [0, 0, 60, 45]], [3, [65, 0, 60, 45]]],
+    ]);
+    expect(pageText(doc)).toEqual([['First', 'Right'], ['Blue1', 'Blue2', 'Pink']]);
+  });
+
+  it('uses an authored orphan count on a list item', () => {
+    const doc = print('<style>body{orphans:1;widows:1}</style>'
+      + grid('', listText(lineText(3), 'orphans:3'), '25px 60px'));
+    expect(pageText(doc)).toEqual([['First', 'Right'], ['Blue1', 'Blue2', 'Blue3', 'Pink']]);
+  });
+
+  it('honors inherited widows and keeps one marker and body across the list item split', () => {
+    const doc = print('<style>body{orphans:1;widows:2}</style>'
+      + grid('', listText(lineText(3)), '25px 60px'), 70, true);
+    expect(pageText(doc)).toEqual([['First', 'Right', 'Blue1', 'Pink'], ['Blue2', 'Blue3']]);
+
+    const lists = doc.GetStructTree()!.Children[0].Children.filter(child => child.Type === 'L');
+    expect(lists).toHaveLength(1);
+    expect(lists[0].Children.map(child => child.Type)).toEqual(['LI']);
+    const [label, body] = lists[0].Children[0].Children;
+    expect([label.Type, body.Type]).toEqual(['Lbl', 'LBody']);
+    expect(label.ActualText).toBe('•');
+    expect(label.ContentItems.map(item => item.page?.Number)).toEqual([1]);
+    expect(body.GetText().split(/\s+/)).toEqual(['Blue1', 'Blue2', 'Blue3']);
+    expect([...new Set(body.ContentItems.map(item => item.page?.Number))]).toEqual([1, 2]);
+  });
+
   it('moves a paragraph after a sibling that already fits the row fragment', () => {
     const doc = print(grid('', `<div>Intro</div><div>${lineText(2)}</div>`, '25px 65px'));
     expect(pageText(doc)).toEqual([['First', 'Right', 'Intro', 'Pink'], ['Blue1', 'Blue2']]);
+  });
+
+  it('starts a grid row beside a stretched peer before an inner forced break', () => {
+    const target = '<div>Blue2</div>';
+    expect(shortRow).toContain(target);
+    const doc = print(shortRow.replace(target, '<div style="break-before:page">Blue2</div>'));
+    expect(doc.Pages.map(page => [...painted(page, 70)])).toEqual(splitRows);
+    expect(pageText(doc)).toEqual([['First', 'Right', 'Blue1', 'Pink'], ['Blue2']]);
   });
 
   it('lets an explicit break override avoidance on its ancestor', () => {
@@ -234,14 +275,47 @@ describe('visible content overflow in fixed grid tracks', () => {
     + '<div style="background:lime"><div>After</div></div>';
   const names = (doc: Document) => doc.Pages.map(page => page.GetTextFragments().map(f => f.text).sort());
 
-  it('uses the 5px row continuation before the next block', () => {
+  function expectBackgroundBeforeText(page: Page, precedingText = 0) {
+    const ops = parseContentStream(page.Contents);
+    const greenFill = ops.findIndex((op, i) => op.operator === 'f' && ops[i - 1]?.operator === 're'
+      && ops[i - 2]?.operator === 'rg' && ops[i - 2].operands.join(',') === '0,1,0');
+    expect(greenFill).toBeGreaterThanOrEqual(0);
+    const text = ops.flatMap((op, i) => op.operator === 'BT' ? [i] : []);
+    if (precedingText > 0) expect(greenFill).toBeGreaterThan(text[precedingText - 1]);
+    expect(text[precedingText]).toBeGreaterThan(greenFill);
+  }
+
+  it('paints overflow above the next block background after a 5px row continuation', () => {
     const { doc, report } = render(markup(30, 45, 4), 125, 70);
     expect(report.skipped).toEqual([]);
     expect(doc.Pages.map(page => [...painted(page, 70)].sort(([a], [b]) => a - b))).toEqual([
       [[2, [0, 30, 60, 40]], [3, [65, 30, 60, 40]]],
       [[1, [0, 5, 125, 20]], [2, [0, 0, 60, 5]], [3, [65, 0, 60, 5]]],
     ]);
-    expect(names(doc)).toEqual([['Blue1', 'Blue2', 'Lead', 'Pink'], ['After', 'Blue3', 'Blue4']]);
+    expect(doc.Pages[1].GetTextFragments().map(f => f.text)).toEqual(['Blue3', 'Blue4', 'After']);
+    expectBackgroundBeforeText(doc.Pages[1]);
+    expect(names(doc)[0]).toEqual(['Blue1', 'Blue2', 'Lead', 'Pink']);
+  });
+
+  it('keeps a child background above its continued grid item frame', () => {
+    const html = markup(30, 45, 4).replace('<div>Blue3</div>', '<div style="background:red">Blue3</div>');
+    const { doc } = render(html, 125, 70);
+    const ops = parseContentStream(doc.Pages[1].Contents);
+    // The full-width fills are the block and item frames.
+    const frames = ops.flatMap((op, i) => op.operator === 're' && Number(op.operands[2]) >= 60 * px
+      && ops[i - 1]?.operator === 'rg' ? [ops[i - 1].operands.join(',')] : []);
+    expect(frames).toEqual(['0,1,0', '0,0,1', '1,0,0', '1,0,1']);
+    expect(doc.Pages[1].GetTextFragments().map(f => f.text)).toEqual(['Blue3', 'Blue4', 'After']);
+  });
+
+  it.each(['relative', 'absolute'])('composes overflow within a container with position:%s', position => {
+    const html = `<div style="position:${position};top:0;left:0;width:125px">`
+      + markup(0, 20, 4) + '</div><div>Visible</div>';
+    const { doc } = render(html, 125, 100);
+    expect(doc.Pages[0].GetTextFragments().map(f => f.text)).toEqual([
+      'Visible', 'Blue1', 'Blue2', 'Blue3', 'Blue4', 'Pink', 'After',
+    ]);
+    expectBackgroundBeforeText(doc.Pages[0], 1);
   });
 
   it('continues ink on later pages when the row and its next sibling fit on page one', () => {
@@ -274,6 +348,7 @@ describe('visible content overflow in fixed grid tracks', () => {
     const { doc } = render(markup(30, 0, 4), 125, 70);
     expect(names(doc)).toEqual([['After', 'Blue1', 'Blue2', 'Lead', 'Pink'], ['Blue3', 'Blue4']]);
     expect([...painted(doc.Pages[0], 70)]).toEqual([[1, [0, 30, 125, 20]]]);
+    expectBackgroundBeforeText(doc.Pages[0]);
   });
 
   it('returns just the extra ink when the row fits a caller-owned rectangle', () => {

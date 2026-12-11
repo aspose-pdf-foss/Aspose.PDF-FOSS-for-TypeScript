@@ -58,7 +58,7 @@ import type { CssStackingContext } from './cssbox.js';
 import { measureElements, measureElementBaselines, placeElements } from './flowplace.js';
 import type { BlockAtomic } from './stamp.js';
 import { paintWithTransform } from './csstransformpaint.js';
-import { paintCssLayer, paintCssStackingContext } from './csspaintorder.js';
+import { paintCssFlowBackground, paintCssFlowGroup, paintCssLayer, paintCssStackingContext } from './csspaintorder.js';
 import { mul, type Matrix } from './text.js';
 import { enc } from './serialize.js';
 import {
@@ -380,7 +380,7 @@ class BoxElement implements FlowElement {
     const H = !decorated || (this.first && last) ? used : (this.run.natural?.(innerWidth).height ?? used);
     const draw = () => paintFrame(ctx, f, bx, ctx.top, bw, used, this.first, last, this.run.used, H);
     if (f.stackingBackground) paintCssLayer(ctx, -Infinity, draw);
-    else draw();
+    else paintCssFlowBackground(ctx, draw);
   }
 }
 
@@ -606,7 +606,7 @@ function deferPositionedOverflow(
     elements: FlowElement[], pending: NonNullable<PositionedBox['pendingPositioned']>, elapsed: number,
   ): FlowElement => ({
     [pageOverlay]: 'continue',
-    place(next) {
+    place: next => paintCssFlowGroup(next, () => {
       const at = { ...next, structParent };
       const x = next.x + left;
       const item = { box, elements, offset: 0, topInset: 0, bottomInset: 0 };
@@ -616,7 +616,7 @@ function deferPositionedOverflow(
         usedHeight: 0, drew: false,
         remainder: tail.length === 0 ? null : carry(tail, rest, elapsed + next.availHeight),
       };
-    },
+    }),
   });
   deferOverlay(carry(elements, pending, elapsed));
 }
@@ -631,7 +631,7 @@ function paintPositionedContents(ctx: PlaceContext, box: PositionedBox, paint: (
     if (captureFrame && frame !== undefined) paintCssLayer(ctx, -Infinity, frame);
     paint();
   }, scope);
-  else paint();
+  else paintCssFlowGroup(ctx, paint);
 }
 
 function withPositionedTransform(
