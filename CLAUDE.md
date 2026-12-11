@@ -3570,6 +3570,10 @@ Source (`src/`):
   inline box placement path.
   A short grid row uses the same continuation path when it reaches the page
   edge. If any item cannot start its content, the row moves as a unit.
+  When flex or grid bands extend below a definite container, Flow reserves
+  the container's height while the bands paint and continue at page cuts.
+  An auto-height item's pre-break decoration ends when its remaining
+  contents move to the page queue (f2jz.45).
 - **csstransform.ts**, **csstransformpaint.ts**, **csscontrol.ts** — parse CSS
   two-dimensional transforms, paint a positioned box, and author opt-in HTML
   controls. The mapper resolves the transform against the untransformed
@@ -3671,10 +3675,10 @@ Source (`src/`):
   **Invariant:** the background and borders are painted BEFORE the inner
   element draws, which is why `place()` measures first — `CodeBlockElement`'s
   route, and for the same reason: paint after and the fill covers the text.
-  **Invariant:** `minHeight` is a MINIMUM and content taller than a stated
-  height makes the box taller. `zch2.3` reports the number and provably cannot
-  test the rule, so it lands here. A fixture whose content FITS measures
-  nothing — a clipping build and a growing build agree there.
+  **Invariant:** a `BoxElement` uses `minHeight` as a lower bound. For an
+  ordinary block with a stated height and visible overflow, `cssflow.ts`
+  uses the positioned fragment painter to hold the stated frame extent
+  while text and links continue through the shared page queue (f2jz.37).
   **Invariant:** the shortfall is computed against a holder SHARED by every
   decorator of one box, a continuation included. Per-element state pads each
   slice to the full minimum, so a three-child 100pt box comes out 300. Third
@@ -3770,9 +3774,11 @@ Source (`src/`):
   `table()` and dropping it reddens nothing. Clearance only shows against a
   float, and float PLACEMENT is `zch2.10`'s, so there is nothing to clear
   past yet.
-  **Note:** the root box's escaped top margin is DROPPED. `body { margin: 8px }`
-  collapses up and out under rule 2, and both engines drop `spaceBefore` above
-  the first element anyway. Consistent with Flow, a divergence from a browser.
+  At the initial print area, a nonzero author margin in the leading
+  collapsing run preserves the root's collapsed margin. The HTML
+  metadata is carried outside `spaceBefore` so natural breaks and native
+  Flow spacing keep their own rules. The print root collects the leading
+  margin during its existing margin-collapse walk (f2jz.39).
   **Note on the oracle, and it is thinner than every CSS issue before it:**
   there is NONE. `zch2.3`'s headless-Chrome corpus measures used widths and
   collapsed gaps and stops short of anything positional; which builder a box
@@ -3824,9 +3830,11 @@ Source (`src/`):
   ON over the gap that follows it — `QuotedElement.paintBar`'s rule — or a
   box's background and side borders leave a white hole between every pair of
   children. The returned `usedHeight` is UNCHANGED: the engine still owns the
-  gap, so pagination did not move. An empty box that paints (a background,
-  layer or border) now occupies `minHeight` plus its insets; one with nothing
-  to paint still takes no space. CSS `height` sizes the CONTENT box.
+  gap, so pagination did not move. An empty box occupies `minHeight` plus its
+  vertical insets, even without decoration. A stated content height can
+  span columns and pages, with its background on each fragment and the
+  top and bottom borders at the ends (f2jz.35, f2jz.38). CSS `height` sizes
+  the CONTENT box.
   **Invariant:** when edge colours differ, the ring is clipped per edge by
   `edgeWedges`, whose joins run from the outer corner along its diagonal to
   where that diagonal meets the INNER ROUNDED PATH. That is exact rather than

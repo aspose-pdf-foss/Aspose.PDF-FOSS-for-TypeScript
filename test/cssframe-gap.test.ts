@@ -1,6 +1,7 @@
 // test/cssframe-gap.test.ts
 import { describe, it, expect } from 'vitest';
 import { Document } from '../src/document.js';
+import { PageFormat } from '../src/pageformat.js';
 import { decodePng } from './helpers/decode-png.js';
 
 const column = (html: string, x = 100) => {
@@ -65,4 +66,22 @@ describe('CSS height sizes the CONTENT box (v9j3.4 Fixed)', () => {
   it('an empty box: height plus borders', () => {
     expect(tall('<div style="height:100px;border:10px solid #ff0000"></div>')).toBe(90);   // 120px
   });
+});
+
+it.each([
+  ['height:auto', 1, 15],
+  ['height:220px', 2, 30],
+  ['height:440px', 3, 45],
+  ['height:440px;background:red', 3, 45],
+] as const)('reserves the used height of an empty block with %s', (style, pageCount, baselineOffset) => {
+  // Chrome 159 on 320 by 200 CSS-pixel pages, with 20px lines.
+  const doc = Document.New();
+  doc.AddHtml('<style>body,p{margin:0;font:16px/20px monospace}</style>'
+    + `<p>Before</p><div style="${style}"></div><p>After</p>`, {
+    format: PageFormat.custom(240, 150), marginLeft: 0, marginRight: 0, marginTop: 0, marginBottom: 0,
+  });
+  expect(doc.Pages).toHaveLength(pageCount);
+  const first = doc.Pages[0].GetTextFragments().find(fragment => fragment.text === 'Before')!;
+  const last = doc.Pages.at(-1)!.GetTextFragments().find(fragment => fragment.text === 'After')!;
+  expect(first.quad[1] - last.quad[1]).toBeCloseTo(baselineOffset);
 });

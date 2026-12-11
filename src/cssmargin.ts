@@ -138,6 +138,34 @@ export function outerMargins(r: ResolvedBox): { top: number; bottom: number } {
   return { top: escapedTop(r), bottom: escapedBottom(r) };
 }
 
+/** Collect the margins that collapse to the top of the initial print area.
+ *  A nonzero author margin makes the collapsed result relevant to placement. */
+function printStartMargin(root: ResolvedBox): number {
+  let positive = 0, negative = 0, authored = false;
+  const add = (value: number, fromAuthor: boolean | undefined): void => {
+    positive = Math.max(positive, value);
+    negative = Math.min(negative, value);
+    if (value !== 0 && fromAuthor) authored = true;
+  };
+  const collect = (box: ResolvedBox): boolean => {
+    const style = box.box.style;
+    add(box.marginTop, style.marginTopAuthored);
+    if (!collapses(box)) return false;
+    if (isEmpty(box)) {
+      add(box.marginBottom, style.marginBottomAuthored);
+      return true;
+    }
+    if (openTop(box)) {
+      for (const child of childrenOf(box)) {
+        if (!collapses(child) || !collect(child)) break;
+      }
+    }
+    return false;
+  };
+  collect(root);
+  return authored ? positive + negative : 0;
+}
+
 /** A first in-flow child's page break can start the enclosing block. */
 export function breaksBefore(box: BoxNode): boolean {
   if (box.float !== 'none') return false;
@@ -155,14 +183,22 @@ export function breaksBefore(box: BoxNode): boolean {
  *  rule 2 and is not a gap between siblings, so counting it here would double
  *  the space above it. A caller with a closed bottom edge can also retain
  *  the final collapsed margin as the last entry. */
-export function collapseMargins(resolved: ResolvedBox[], ignorePageBreaks = false, retainTrailing = false): number[] {
+export function collapseMargins(
+  resolved: ResolvedBox[], ignorePageBreaks = false, retainTrailing = false,
+  onPrintStart?: (margin: number) => void,
+): number[] {
   const out: number[] = [];
   /** The run of adjoining margins accumulated so far and not yet emitted, or
    *  null when the previous box ended one (or there was no previous box). */
   let pending: number | null = null;
 
   for (const r of resolved) {
-    const { top, bottom } = outerMargins(r);
+    // At the print root the first gap is passed separately. Reuse its
+    // leading-edge walk since the first sibling gap does not use it.
+    const printStart = out.length === 0 ? onPrintStart : undefined;
+    const top = printStart === undefined ? escapedTop(r) : printStartMargin(r);
+    const bottom = escapedBottom(r);
+    printStart?.(top);
     // At a forced break, only the margins on the new page survive.
     if (!ignorePageBreaks && breaksBefore(r.box)) pending = null;
 

@@ -43,6 +43,11 @@ function initialOf(def: PropDef, color: Color): unknown {
   return def.initial === 'currentcolor' ? color : def.initial;
 }
 
+function authorMargin(decls: ElementDeclarations | undefined, name: 'margin-top' | 'margin-bottom'): boolean {
+  const raw = decls?.all.get(name);
+  return raw !== undefined && raw !== decls?.ua.get(name) && (!Array.isArray(raw) || cssWideOf(raw) !== 'revert');
+}
+
 /** Resolve ONE property for one element.
  *
  *  `color` is passed through `ctx` rather than read from a half-built style,
@@ -179,6 +184,8 @@ export function computeStyles(root: HtmlDocument, limits?: LoadLimits): ComputeR
         if (name === 'font-size' || name === 'color') continue;
         s[def.key] = resolveProp(name, def, d, p, ctx, n, unsupported, env);
       }
+      if (authorMargin(d, 'margin-top')) s.marginTopAuthored = true;
+      if (authorMargin(d, 'margin-bottom')) s.marginBottomAuthored = true;
 
       mine = s as unknown as ComputedStyle;
       styles.set(n, mine);

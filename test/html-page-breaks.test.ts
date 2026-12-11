@@ -28,6 +28,56 @@ const filing = `<!doctype html><p>Cover</p>
 <p id="toc">Section</p>`;
 
 describe('HTML print page breaks', () => {
+  it.each(['document', 'flow', 'page rectangle'] as const)('keeps the collapsed author margin at the start of a %s', entry => {
+    const markup = '<style>html,body,p{margin:0;font:10pt/12pt monospace}'
+      + '.outer{margin-top:8pt}.inner{margin-top:var(--top,12pt)}</style>'
+      + '<div class="outer"><p class="inner">First</p></div>';
+    const baseline = (html: string) => {
+      const doc = Document.New();
+      if (entry === 'document') doc.AddHtml(html, { format: gridTrackPrint, ...noMargins });
+      else if (entry === 'flow') {
+        const flow = doc.NewFlow({ format: gridTrackPrint, ...noMargins });
+        flow.AddHtml(html);
+        flow.Render();
+      } else {
+        doc.AddPage(gridTrackPrint).page.AddHtml(html, [0, 0, 240, 150]);
+      }
+      expect(doc.Pages.map(text)).toEqual(['First']);
+      return doc.Pages[0].GetTextFragments()[0].quad[1];
+    };
+    expect(baseline(markup.replace('8pt', '0').replace('12pt)', '0)')) - baseline(markup)).toBeCloseTo(12);
+  });
+
+  it.each([
+    ['natural break', 'line-height:132pt', '', 0],
+    ['forced break', 'line-height:12pt', 'break-before:page;', 12],
+  ] as const)('places the top margin after a %s', (_kind, spacer, breakBefore, margin) => {
+    const doc = Document.New();
+    doc.AddHtml('<style>html,body,p{margin:0;font:10pt/12pt monospace}</style><p>Before</p>'
+      + `<div style="${spacer}">Spacer</div><p style="${breakBefore}margin-top:12pt">After</p>`,
+    { format: gridTrackPrint, ...noMargins });
+    expect(doc.Pages.map(text)).toEqual(['Before Spacer', 'After']);
+    const before = doc.Pages[0].GetTextFragments().find(fragment => fragment.text === 'Before')!;
+    const after = doc.Pages[1].GetTextFragments()[0];
+    expect(before.quad[1] - after.quad[1]).toBeCloseTo(margin);
+  });
+
+  it.each(['document', 'page rectangle'] as const)('spends an oversized initial margin only once in a %s', entry => {
+    const doc = Document.New();
+    const html = '<style>html,body,p{margin:0;font:10pt/12pt monospace}</style><p style="margin-top:225pt">After</p>';
+    if (entry === 'document') {
+      doc.AddHtml(html, { format: gridTrackPrint, ...noMargins, onPage: (_page, index) => {
+        if (index >= 2) throw new Error('The initial margin repeated after a page advance');
+      } });
+    } else {
+      const printRect: [number, number, number, number] = [0, 0, 240, 150];
+      const first = doc.AddPage(gridTrackPrint).page.AddHtml(html, printRect);
+      const second = doc.AddPage(gridTrackPrint).page;
+      expect(placeElements(doc, second, first.remainder, printRect).remainder).toEqual([]);
+    }
+    expect(doc.Pages.map(text)).toEqual(['', 'After']);
+  });
+
   it('starts the filing backlink on a new page after an implicitly closed paragraph', () => {
     // Chrome 152.0.7977.54 at 658 × 842pt, 90pt side and 72pt top/bottom
     // margins, prints Cover on page one and the backlink at 111.75pt on page two.
@@ -401,6 +451,41 @@ describe('HTML print page breaks', () => {
   const fixedBreak = '<p>First</p><p style="break-before:page">Next</p>';
   const placeFixedBreak = (group: string) => '<style>body,p{margin:0;font:10pt/12pt monospace}</style><p>Lead</p>'
     + group + '<p>Tail</p>';
+  const fillsOf = (pages: Page[], color: string) => pages.map(page =>
+    parseContentStream(page.Contents).flatMap(({ operator, operands }, i, ops) =>
+      operator === 're' && ops[i - 1]?.operator === 'rg' && ops[i - 1].operands.join(',') === color ? [operands] : []));
+
+  it.each([
+    ['flex', false], ['grid', false], ['flex', true], ['grid', true],
+  ] as const)('keeps an undersized %s at its declared height with an inner page break set to %s', (display, breaks) => {
+    const doc = Document.New();
+    const content = breaks ? fixedBreak : '<p>First</p><p>Next</p>';
+    const { pages } = doc.AddHtml(placeFixedBreak(
+      `<section style="display:${display};align-items:start;height:6pt;background:blue">`
+      + `<div style="width:90pt;background:red">${content}</div></section>`,
+    ), { format: gridTrackPrint, ...noMargins });
+    const fragments = pages.map(page => page.GetTextFragments());
+    expect(fragments.map(items => items.map(fragment => fragment.text).sort())).toEqual(
+      breaks ? [['First', 'Lead', 'Tail'], ['Next']] : [['First', 'Lead', 'Next', 'Tail']],
+    );
+    const first = fragments[0];
+    const leadY = first.find(fragment => fragment.text === 'Lead')!.quad[1];
+    expect(leadY - first.find(fragment => fragment.text === 'First')!.quad[1]).toBeCloseTo(12);
+    expect(leadY - first.find(fragment => fragment.text === 'Tail')!.quad[1]).toBeCloseTo(18);
+    expect(leadY - fragments.at(-1)!.find(fragment => fragment.text === 'Next')!.quad[1]).toBeCloseTo(breaks ? 0 : 24);
+    expect(fillsOf(pages, '0,0,1')).toEqual(breaks ? [[[0, 132, 240, 6]], []] : [[[0, 132, 240, 6]]]);
+    expect(fillsOf(pages, '1,0,0')).toEqual(breaks ? [[[0, 0, 90, 138]], [[0, 138, 90, 12]]] : [[[0, 114, 90, 24]]]);
+  });
+
+  it.each(['flex', 'grid'])('ends the pre-break fragment of an undersized %s at the page edge', display => {
+    const doc = Document.New();
+    const { pages } = doc.AddHtml(placeFixedBreak('<p style="line-height:120pt">Space</p>'
+      + `<section style="display:${display};align-items:start;height:6pt;background:blue">`
+      + `<div style="width:90pt;background:red">${fixedBreak}</div></section>`), { format: gridTrackPrint, ...noMargins });
+    expect(pages.map(pageWords)).toEqual(['First Lead Space Tail', 'Next']);
+    expect(fillsOf(pages, '0,0,1')).toEqual([[[0, 12, 240, 6]], []]);
+    expect(fillsOf(pages, '1,0,0')).toEqual([[[0, 0, 90, 18]], [[0, 138, 90, 12]]]);
+  });
 
   it.each([
     ['positioned box', `<section style="position:relative;z-index:0;height:60pt">${fixedBreak}</section>`, 60, 0, 0],

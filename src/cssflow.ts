@@ -41,10 +41,8 @@ import { runOperation, type OperationContext, type OperationSteps } from './oper
  *  content. TableBuilder has no caption vocabulary, so the alternative is
  *  losing its text.
  *
- *  Note: the root box's escaped top margin is DROPPED. `body { margin: 8px }`
- *  collapses up and out under rule 2, and both engines drop spaceBefore above
- *  the first element anyway. Consistent with Flow, a divergence from a
- *  browser. */
+ *  Initial author margins collapse through the root box. The placement
+ *  engines receive that gap through HTML margin metadata. */
 
 import { LoadLimits } from './loadlimits.js';
 import { elementDepth } from './htmldom.js';
@@ -82,7 +80,7 @@ import { serializeSvg } from './svgserialize.js';
 import { svgFigure } from './cssframe.js';
 import { floatElement } from './flowfloat.js';
 import { textExtents } from './textextents.js';
-import { MIN_CONTENT_WIDTH, forcedPageBreak, htmlPageBreakMargins, pageOverlay, type FlowClear, type FlowElement,
+import { MIN_CONTENT_WIDTH, forcedPageBreak, htmlPageBreakMargins, htmlStartMargins, pageOverlay, type FlowClear, type FlowElement,
   type FlowPageArea, type MeasureContext, type PlaceContext } from './flowelement.js';
 import type { Page } from './page.js';
 import { placeRunGoTo, type DeferredLink } from './runlink.js';
@@ -314,6 +312,7 @@ interface Ctx {
   onNotRendered?: (r: NotRendered) => void;
   /** The containing width in px, for the same-side stacking report. */
   containingWidthPx: number;
+  printStartMargin?: number;
   /** Widest float so far on each side, in px — see the same-side rule. */
   lastFloat?: { left?: number; right?: number };
 }
@@ -1118,8 +1117,27 @@ function mapBoxInner(
 
   const style = box.style;
   const spacing = { spaceBefore, clear: clearOf(box.clear) };
-  const wrap = (elements: FlowElement[], framed = r): FlowElement[] =>
-    unframed ? elements : frameBoxes(elements, frameOf(framed, c), spacing);
+  const wrap = (elements: FlowElement[], framed = r): FlowElement[] => {
+    if (unframed) return elements;
+    const frame = frameOf(framed, c);
+    const statedHeight = framed === r && box.kind === 'block' && style.display === 'block' && box.float === 'none'
+      ? layoutLength(style.height) : undefined;
+    if (statedHeight !== undefined && r.contentWidth > 0 && elements.length > 0
+      && !elements.some(element => element === forcedPageBreak || element.mayForcePageBreak || element.float !== undefined)) {
+      const contentWidth = pt(r.contentWidth);
+      const contentHeight = measureElements(elements, contentWidth);
+      if (contentHeight > pt(statedHeight) + 1e-8) {
+        const width = contentWidth + frame.insetLeft + frame.insetRight;
+        const height = pt(statedHeight) + frame.insetTop + frame.insetBottom;
+        const block: PositionedBox = { x: pt(r.marginLeft), y: 0, width, height, frame, elements, contentWidth, contentHeight,
+          fixedBlockSize: true };
+        return positionedBoxes([block], pt(r.containingWidth ?? r.contentWidth), height, [], {
+          ...spacing, fragmentRows: 'positioned', paginateOverflow: true,
+        });
+      }
+    }
+    return frameBoxes(elements, frame, spacing);
+  };
 
   if (box.control !== undefined) {
     const height = allocatedHeight ?? layoutLength(style.height) ?? style.fontSize;
@@ -1824,9 +1842,10 @@ function mapPositionedBlock(
   const positioned = positionedItem({ value, x: r.marginLeft, y: 0, width, height, fixedBlockSize: statedHeight !== undefined },
     containingWidth, containingHeight, c);
   const expectedWidth = r.box.float === 'none' ? containingWidth : width;
+  const fixedFlowBlock = r.box.float === 'none' && statedHeight !== undefined && r.box.style.display === 'block';
   return positionedBoxes([positioned], pt(expectedWidth), pt(height), [], {
     spaceBefore, clear: clearOf(r.box.clear), fragmentRows: r.box.float === 'none' ? 'positioned' : undefined,
-    paginateOverflow: r.box.style.transform.length > 0,
+    paginateOverflow: r.box.style.transform.length > 0 || fixedFlowBlock,
   });
 }
 
@@ -2315,7 +2334,9 @@ function* mapSiblingsSteps(
     return display === 'grid' || display === 'inline-grid' || display === 'flex' || display === 'inline-flex'
       ? intrinsicWidth(box, widthPx, c) : measureBox(box);
   });
-  const gaps = collapseMargins(resolved, c.ignorePageBreaks, keepLastBreakMargin);
+  const capturePrintStart = boxes[0].el?.parent?.kind === 'document'
+    ? (margin: number) => { c.printStartMargin = pt(margin); } : undefined;
+  const gaps = collapseMargins(resolved, c.ignorePageBreaks, keepLastBreakMargin, capturePrintStart);
   const out: FlowElement[] = [];
 
   // A box may produce no element at all — a skipped table, an empty block.
@@ -2474,6 +2495,12 @@ export function* lowerHtmlSteps(root: HtmlDocument, options: CssFlowOptions, con
     : paintOrderedBoxes(elements, (ctx, paint) => stacking.paint(ctx, paint));
   for (const element of lowered) {
     if (element.spaceBefore) htmlPageBreakMargins.set(element, element.spaceBefore);
+  }
+  const first = lowered.find(element => element !== forcedPageBreak && element[pageOverlay] === undefined);
+  const margin = c.printStartMargin ?? 0;
+  if (first !== undefined && margin !== 0) {
+    htmlStartMargins.set(first, margin);
+    htmlStartMargins.set(lowered, margin);
   }
   return { elements: lowered, skipped: c.skipped, unsupported };
 }

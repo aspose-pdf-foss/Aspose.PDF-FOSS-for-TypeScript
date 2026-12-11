@@ -1093,6 +1093,29 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ### Fixed
 
+- **Visible overflow from short HTML flex and grid containers.** Following
+  content starts at the container's stated height. Items can paint beyond
+  that edge and continue after a page break. (f2jz.45)
+
+- **Author top margins at the start of HTML print layout.** The first block
+  receives its collapsed author margin in a document, Flow, or caller-owned
+  rectangle. Natural page breaks discard the margin, and forced breaks
+  retain it. (f2jz.39)
+
+- **Painted empty HTML boxes across print breaks.** A sized empty box can
+  continue across columns and pages. Each fragment keeps its width, the
+  containing frame keeps its declared extent, and end borders paint at the
+  ends of the box. (f2jz.38)
+
+- **Visible overflow from HTML blocks with a stated height.** Following
+  content starts at the declared box edge. Text and links continue through
+  print page breaks while the background and border stay within the box.
+  This also works inside a transformed float. (f2jz.37)
+
+- **Empty HTML spacers in print layout.** An empty block reserves its stated
+  height and vertical padding without requiring a background or border.
+  An unpainted spacer with a stated height can span page breaks. (f2jz.35)
+
 - **Forced page breaks inside unstretched HTML grid items.** In an auto-height
   grid with one fixed row, a break inside an auto-height item consumes the row
   up to the page boundary. On the final page, only the remaining row height

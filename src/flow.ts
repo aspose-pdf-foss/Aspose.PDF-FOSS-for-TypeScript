@@ -28,7 +28,7 @@ import {
   type ActiveFloat,
 } from './floatstack.js';
 import {
-  forcedPageBreak, htmlPageBreakMargins, insetScale, nonNegative, normalizeClear, normalizeSpacing, pageOverlay,
+  forcedPageBreak, htmlPageBreakMargins, htmlStartMargins, insetScale, nonNegative, normalizeClear, normalizeSpacing, pageOverlay,
   wrapPlacementRemainder, type Compromise,
   type FlowClear, type FlowElement, type FloatContent, type MeasureContext, type MeasureResult,
   type FlowPageArea, type PlaceContext, type PlaceResult, type HeadingSlot,
@@ -1950,6 +1950,7 @@ export class Flow {
     }
     let pageIdx = 0;
     let lastPageBreak = -1;
+    const seenHtmlStarts = new WeakSet<object>();
     let col = 0;
     let colTop = g.contentTop;
     let atColumnStart = true;
@@ -2094,11 +2095,14 @@ export class Flow {
       // The plan is computed BEFORE the branch is entered, so a degradable
       // float that cannot fit an empty column falls through to ordinary
       // placement below instead of continuing down the float path.
-      const breakMargin = atColumnStart && col === 0 && lastPageBreak === pageIdx
-        ? htmlPageBreakMargins.get(item) ?? 0 : 0;
-      // Spend the margin at this break only. An automatic advance then
-      // offers the box a full column, including when the margin fills a page.
-      if (breakMargin > 0 && colTop - breakMargin <= effBottom()) {
+      const startMargin = seenHtmlStarts.has(item) ? undefined : htmlStartMargins.get(item);
+      if (startMargin !== undefined) seenHtmlStarts.add(item);
+      const forcedMargin = atColumnStart && col === 0 && lastPageBreak === pageIdx
+        ? htmlPageBreakMargins.get(item) : undefined;
+      const leadingMargin = atColumnStart ? forcedMargin ?? startMargin ?? 0 : 0;
+      // Apply the leading margin to this fragment only. An automatic
+      // advance offers a full column when the margin takes up the room.
+      if (leadingMargin > 0 && colTop - leadingMargin <= effBottom()) {
         ensurePage(pageIdx);
         advanceColumn();
         break operationUnit;
@@ -2109,7 +2113,7 @@ export class Flow {
       if (fl !== undefined) {
         const box = fl.content;
         const h = box.measure();
-        const gap = atColumnStart ? breakMargin
+        const gap = atColumnStart ? leadingMargin
           : pendingSpaceAfter + g.paragraphSpacing + box.spacing;
         const naturalTop = colTop - gap;
         // Never share a side; sit beside an opposing float only when the box
@@ -2118,7 +2122,7 @@ export class Flow {
           floats, fl.side, box.width, box.spacing, naturalTop, g.columnWidth);
         if (boxTop - h >= effBottom() - 1e-9) {
           floatPlan = { top: boxTop, height: h, natural: naturalTop };
-        } else if (breakMargin > 0) {
+        } else if (leadingMargin > 0) {
           advanceColumn();
           break operationUnit;
         } else if (!atColumnStart) {
@@ -2222,7 +2226,7 @@ export class Flow {
       // A retry starts at the physical float boundary. The first attempt has
       // already applied the leading gap, which may be a negative margin.
       const gap = retryingFloatBlock ? 0
-        : atColumnStart ? breakMargin
+        : atColumnStart ? leadingMargin
           : pendingSpaceAfter + g.paragraphSpacing + (item2.spaceBefore ?? 0);
       retryingFloatBlock = false;
       const top = colTop - gap;
@@ -2349,7 +2353,7 @@ export class Flow {
       }
       // A retained margin or carried note can take space from the first
       // element. Advance before trying the empty-column shrink or overflow.
-      if (breakMargin > 0 || (atColumnStart && notes !== undefined && notes.hasCarry)) {
+      if (leadingMargin > 0 || (atColumnStart && notes !== undefined && notes.hasCarry)) {
         advanceColumn();
         break operationUnit;
       }

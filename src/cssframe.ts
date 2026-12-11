@@ -169,18 +169,9 @@ class BoxElement implements FlowElement {
       this.spaceBefore, this.spaceAfter, this.clear, this.run, this.gapAfter);
   }
 
-  /** (v9j3.4, Fixed) An EMPTY box that still paints — its content draws
-   *  nothing (no element, or only undrawable text) but it has a background, a
-   *  layer or a border, and a height of its own: minHeight plus its insets.
-   *  0 otherwise. Single-slice only; an empty box has nothing to split.
-   *  Narrow on purpose: an empty box with nothing to PAINT keeps occupying no
-   *  space, so layout elsewhere does not move. */
+  /** Height of a single-slice box whose child uses no space. */
   private ownHeight(): number {
-    const f = this.frame;
-    if (!this.first || !this.last) return 0;
-    const paints = f.background !== undefined || f.layer !== undefined
-      || [f.borderTop, f.borderRight, f.borderBottom, f.borderLeft].some((e) => e !== undefined && e.width > 0);
-    return paints ? f.minHeight + f.insetTop + f.insetBottom : 0;
+    return this.first && this.last ? emptyFrameHeight(this.frame) : 0;
   }
 
   private get padTop(): number { return this.first ? this.frame.insetTop : 0; }
@@ -243,7 +234,7 @@ class BoxElement implements FlowElement {
   measure(ctx: MeasureContext): MeasureResult {
     const width = this.innerWidth(ctx.width);
     const avail = ctx.availHeight - this.padTop - this.padBottom;
-    if (width <= 0 || avail <= 0 || this.defersBreak(ctx, width)) return { usedHeight: 0, fits: false };
+    if (width <= 0 || avail < 0 || this.defersBreak(ctx, width)) return { usedHeight: 0, fits: false };
     const m = this.inner.measure?.({
       width, availHeight: avail, fragmentHeight: this.innerFragmentHeight(ctx), besideFloat: ctx.besideFloat,
       fragmentOverflow: ctx.fragmentOverflow, floatInsets: ctx.floatInsets,
@@ -265,7 +256,7 @@ class BoxElement implements FlowElement {
     const f = this.frame;
     const { k, width } = this.geo(ctx.width);
     let avail = ctx.availHeight - this.padTop - this.padBottom;
-    if (width <= 0 || avail <= 0 || this.defersBreak(ctx, width)) return { usedHeight: 0, remainder: this, drew: false };
+    if (width <= 0 || avail < 0 || this.defersBreak(ctx, width)) return { usedHeight: 0, remainder: this, drew: false };
 
     const fragmentHeight = this.innerFragmentHeight(ctx);
     const measure = (h: number): MeasureResult => this.inner.measure?.({
@@ -443,25 +434,32 @@ export function paintFrame(
   edge(bottomEdge, bx, bottom, bw, bottomEdge?.width ?? 0);
 }
 
-/** Wrap each element a box's subtree produced in that box's frame. One
- *  BoxElement per inner element, all sharing one {@link BoxRun}; the first
- *  carries this box's collapsed gap and its `clear`, the last owns the bottom
- *  inset and the minimum-height padding.
- *
- *  **Invariant:** a wrapper ADDS this box's gap to the inner element's own
- *  spacing rather than REPLACING it — `quote()`'s rule, and load-bearing in
- *  both directions here. The gaps between a container's children are computed
- *  on those children and carried on their own decorators, so a wrapper that
- *  reported only its own would report 0 for every one of them and collapse a
- *  whole document's vertical rhythm; and `list()` expresses item spacing the
- *  same way, so swallowing it flattens every list. */
-/** An element that draws nothing and fits anywhere: the content of an empty
- *  box that still paints its own decoration (v9j3.4). */
+function emptyFrameHeight(frame: BoxFrame): number {
+  return frame.minHeight + frame.insetTop + frame.insetBottom;
+}
+
+/** Empty content leaves the frame to place its own insets and decoration. */
 const NOTHING: FlowElement = {
   place: () => ({ usedHeight: 0, remainder: null, drew: false }),
   measure: () => ({ usedHeight: 0, fits: true }),
 };
 
+/** A stated content height can span pages even when the box contains no ink. */
+function emptyBoxContent(height: number): FlowElement {
+  return {
+    measure: ({ availHeight }) => ({ usedHeight: Math.min(height, availHeight), fits: height <= availHeight }),
+    place(ctx) {
+      checkBoxExtent(ctx, height, ctx.fragmentOverflow, 'empty HTML box pages');
+      const usedHeight = Math.min(height, ctx.availHeight);
+      return { usedHeight, drew: usedHeight > 0, remainder: usedHeight < height ? emptyBoxContent(height - usedHeight) : null };
+    },
+  };
+}
+
+/** Give each in-flow child its own frame slice. The first carries the
+ *  container's collapsed gap and clear, and the last owns the bottom inset
+ *  and minimum-height padding. The frame adds its spacing to the child's
+ *  existing spacing so nested boxes preserve their interior gaps. */
 export function frameBoxes(
   inner: FlowElement[],
   frame: BoxFrame,
@@ -469,15 +467,18 @@ export function frameBoxes(
 ): FlowElement[] {
   // A forced boundary already divides this frame into separate fragments.
   if (frame.avoidPageBreak && inner.includes(forcedPageBreak)) frame = { ...frame, avoidPageBreak: false };
-  // (v9j3.4, Fixed) A box whose subtree produced NOTHING still gets one
-  // slice, around an element that draws nothing, when it has decoration of
-  // its own to paint — see BoxElement.ownHeight. Without one, a sized empty
-  // <div> with a background rendered nothing.
+  // An empty subtree still needs a slice for a stated height, vertical
+  // insets, or decoration. A zero-height unpainted box collapses through.
   if (inner.every(el => el === forcedPageBreak)) {
     const paints = frame.background !== undefined || frame.layer !== undefined
       || [frame.borderTop, frame.borderRight, frame.borderBottom, frame.borderLeft].some((e) => e !== undefined && e.width > 0);
-    if (!paints) return inner;
-    inner = [...inner, NOTHING];
+    if (emptyFrameHeight(frame) === 0 && !paints) return inner;
+    if (frame.minHeight > 0) {
+      inner = [...inner, emptyBoxContent(frame.minHeight)];
+      frame = { ...frame, sliceBottomOnContinuation: true };
+    } else {
+      inner = [...inner, NOTHING];
+    }
   }
   // A FLOAT passes through UNWRAPPED (zch2.10). A float is out of flow, so the
   // container's per-child frame slicing does not apply to it: its own frame is
@@ -569,7 +570,7 @@ export function paintPositionedBox(
     && contentWidth > 0 && contentHeight > 0
     && contentHeight + frame.insetTop > room + LAYOUT_EPSILON;
   withPositionedTransform(ctx, box, x, top, () => {
-    if (split) checkPositionedExtent(ctx, contentHeight + frame.insetTop + (area?.top ?? ctx.top) - top,
+    if (split) checkBoxExtent(ctx, contentHeight + frame.insetTop + (area?.top ?? ctx.top) - top,
       area?.pageAt !== undefined || ctx.fragmentOverflow);
     // Reserve the box's place in reading order before normal flow tags its sibling.
     const continues = split || box.forcedContinuation !== undefined;
@@ -748,12 +749,14 @@ function boxContentExtent(box: PositionedBox): number {
 
 /** Each automatically generated page needs at least one PDF object. Check
  *  that lower bound before walking a long CSS offset or stated height. */
-function checkPositionedExtent(ctx: PlaceContext, height: number, paginates = ctx.fragmentOverflow): void {
+function checkBoxExtent(
+  ctx: PlaceContext, height: number, paginates = ctx.fragmentOverflow, subject = 'positioned HTML pages',
+): void {
   const fragment = ctx.fragmentHeight ?? ctx.availHeight;
   if (!paginates || fragment <= 0) return;
   const pages = Math.ceil(Math.max(0, height) / fragment);
-  ctx.doc.loadLimits.enforce('maxObjects', pages, 'positioned HTML pages');
-  if (!Number.isSafeInteger(pages)) throw new RangeError('Positioned HTML exceeds the representable page range');
+  ctx.doc.loadLimits.enforce('maxObjects', pages, subject);
+  if (!Number.isSafeInteger(pages)) throw new RangeError('HTML box exceeds the representable page range');
 }
 
 function fragmentCanPlace(probe: MeasureResult | undefined, budget: number): boolean {
@@ -921,7 +924,7 @@ class FragmentedRow implements FlowElement {
     if (transformed !== undefined || this.items.some(item => item.visibleOverflow)) {
       const paginates = ctx.fragmentOverflow || (transformed?.visibleOverflow === true
         && ctx.pageArea?.local !== true && ctx.pageArea?.pageAt !== undefined);
-      checkPositionedExtent(ctx, this.height, paginates);
+      checkBoxExtent(ctx, this.height, paginates);
     }
     const { usedHeight, fits, deferredRow, forcedTrack, paintHeight, childBreak } = this.slice(ctx);
     if (paintHeight === undefined) return { usedHeight: 0, drew: false, remainder: this };
@@ -1152,7 +1155,10 @@ function placeFragmentedItem(
   }, item.fragmentTransform ? frameUsed : undefined);
 
   const childBreak = breakHeight !== undefined;
-  if (frameEnds && elements.length === 0 && !childBreak) return {};
+  // A pre-break auto-height frame ends when its remaining contents move to
+  // the page queue. The band's remaining height still accounts for layout.
+  const filledToBreak = box.fillToBreak && item.forcedContinuation !== undefined;
+  if ((frameEnds || filledToBreak) && elements.length === 0 && !childBreak) return {};
   // A fragment can consist entirely of padding. Consume that geometry even
   // when there is no Flow child whose remainder can mark progress.
   const bottomUsed = item.visibleOverflow && frameEnds ? item.bottomInset
@@ -1178,7 +1184,7 @@ function placeAbsoluteItems(items: RowItemFragment[], ctx: PlaceContext, overflo
   const rest: RowItemFragment[] = [];
   for (const item of items) {
     const { box, offset, before } = item;
-    checkPositionedExtent(ctx, offset + itemFragmentHeight(item));
+    checkBoxExtent(ctx, offset + itemFragmentHeight(item));
     const room = ctx.availHeight - offset;
     if (before === 0 && room > 0 && itemFragmentHeight(item) <= room + LAYOUT_EPSILON) {
       paintPositionedBox(ctx, box, ctx.x + box.x, ctx.top - offset, overflow);
@@ -1551,7 +1557,7 @@ function fixedGridTrackSlices(parts: FlowElement[], height: number): FlowElement
           fits: probe.fits && !breakAfter && remaining <= ctx.availHeight + LAYOUT_EPSILON, breakAfter };
       },
       place(ctx) {
-        checkPositionedExtent(ctx, remaining);
+        checkBoxExtent(ctx, remaining);
         if (part !== null) part.onCompromise = fragment.onCompromise;
         const placed = part?.place(ctx) ?? { usedHeight: 0, drew: false, remainder: null };
         if (!placed.drew && placed.remainder !== null) return { ...placed, remainder: fragment };
@@ -1611,7 +1617,7 @@ export function positionedBoxes(
   bands[0].top = 0;
   const last = bands[bands.length - 1];
   last.bottom = Math.max(last.bottom, height);
-  return bands.flatMap((band, i) => {
+  const elements = bands.flatMap<FlowElement>((band, i) => {
     const gap = i === 0 ? spacing.spaceBefore ?? 0 : band.top - bands[i - 1].bottom;
     const items = band.items.sort((a, b) => a.index - b.index);
     const trackStart = items.reduce((top, { box }) => Math.min(top, box.row?.top ?? box.y), band.tracks[0]?.top ?? Infinity);
@@ -1666,6 +1672,21 @@ export function positionedBoxes(
     const trackFlow = fixedGridTrackSlices(fragments, fixedTrack.bottom - band.top);
     return leadingBreak ? [forcedPageBreak, trackFlow] : [trackFlow];
   });
+
+  // The bands retain their laid-out geometry for painting. A definite
+  // container advances normal flow by its own height while overflow
+  // continues through the print area.
+  if (spacing.fixedContainer && last.bottom > height + LAYOUT_EPSILON
+    && !elements.some(element => element === forcedPageBreak || element.mayForcePageBreak)) {
+    const frame: BoxFrame = { marginLeft: 0, marginRight: 0, insetLeft: 0, insetRight: 0, insetTop: 0, insetBottom: 0,
+      minHeight: 0 };
+    const container: PositionedBox = { x: 0, y: 0, width, height, frame, elements,
+      contentWidth: Math.max(width, LAYOUT_EPSILON), contentHeight: last.bottom, fixedBlockSize: true };
+    return positionedBoxes([container], width, height, [], {
+      spaceBefore: spacing.spaceBefore, clear: spacing.clear, fragmentRows: 'positioned', paginateOverflow: true,
+    });
+  }
+  return elements;
 
   function renderBand(
     band: Interval, gap: number, markStart: ((ctx: PlaceContext) => void) | undefined, clear: FlowClear | undefined,

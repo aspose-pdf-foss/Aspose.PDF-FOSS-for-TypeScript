@@ -194,9 +194,9 @@ describe('CSS stacking contexts with several fragments on the same page', () => 
     expect(doc.Pages).toHaveLength(1);
     const saved = Document.Open(doc.Save());
     expectLayers(saved, saved.Pages[0], {
-      colors: ['red', 'red', 'lime', 'magenta', 'cyan'],
-      rectangles: [[0, 0, 67.5, 90], [77.5, 0, 67.5, 75], [18.75, 15, 131.25, 26.25],
-        [0, 0, 18.75, 37.5], [77.5, 0, 18.75, 75]],
+      colors: ['red', 'red', 'lime', 'magenta', 'cyan', 'cyan'],
+      rectangles: [[0, 0, 67.5, 90], [77.5, 0, 67.5, 45], [18.75, 15, 131.25, 26.25],
+        [0, 0, 18.75, 37.5], [0, 37.5, 18.75, 52.5], [77.5, 0, 18.75, 22.5]],
     });
   });
 
@@ -208,8 +208,24 @@ describe('CSS stacking contexts with several fragments on the same page', () => 
     });
     expect(doc.Pages).toHaveLength(1);
     expectLayers(doc, doc.Pages[0], {
-      colors: ['red', 'red', 'magenta', 'cyan'],
-      rectangles: [[7.5, 18, 67.5, 90], [85, 15, 67.5, 75], [7.5, 18, 18.75, 37.5], [85, 15, 18.75, 75]],
+      colors: ['red', 'red', 'magenta', 'cyan', 'cyan'],
+      rectangles: [[7.5, 18, 67.5, 90], [85, 9, 67.5, 45], [7.5, 18, 18.75, 37.5],
+        [7.5, 55.5, 18.75, 52.5], [85, 9, 18.75, 22.5]],
     });
+  });
+});
+
+it('paints an empty box’s top and bottom borders at the ends of its page fragments', () => {
+  const doc = Document.New();
+  doc.AddHtml(head + '<div style="width:80px;height:176px;background:red;'
+    + 'border-top:4px solid magenta;border-bottom:4px solid blue"></div>', {
+    format, marginLeft: 0, marginTop: 0, marginRight: 0, marginBottom: 0,
+  });
+  expect(doc.Pages).toHaveLength(2);
+  expectLayers(doc, doc.Pages[0], {
+    colors: ['red', 'magenta'], rectangles: [[0, 0, 60, 90], [0, 0, 60, 3]],
+  });
+  expectLayers(doc, doc.Pages[1], {
+    colors: ['red', 'blue'], rectangles: [[0, 0, 60, 48], [0, 45, 60, 3]],
   });
 });

@@ -11,7 +11,8 @@ import { runOperation, type OperationContext, type OperationSteps } from './oper
 import type { Document } from './document.js';
 import type { Page } from './page.js';
 import type { StructElement } from './struct.js';
-import { forcedPageBreak, htmlPageBreakMargins, pageOverlay, type BaselineOffsets, type FlowElement, type FlowPageArea } from './flowelement.js';
+import { forcedPageBreak, htmlPageBreakMargins, htmlStartMargins, pageOverlay,
+  type BaselineOffsets, type FlowElement, type FlowPageArea } from './flowelement.js';
 import { UnsupportedFeatureError } from './errors.js';
 import {
   clearTo, insetsAt, nextBoundary, pruneFloats, resolveFloatTop, type ActiveFloat,
@@ -67,6 +68,7 @@ export function* placeElementsSteps(doc: Document, page: Page, elements: FlowEle
   if (!(w > 0)) throw new TypeError('rect width must be positive');
   if (!(h >= 0)) throw new TypeError('rect height must be non-negative');
   const ps = options.paragraphSpacing ?? 0;
+  const startMargin = htmlStartMargins.get(elements) ?? 0;
   if (!Number.isFinite(ps) || ps < 0)
     throw new TypeError('paragraphSpacing must be a non-negative finite number');
   // A single rect has no column foot and no next column: a footnote placed
@@ -131,7 +133,7 @@ export function* placeElementsSteps(doc: Document, page: Page, elements: FlowEle
     // A block retry already starts at the physical float boundary.
     const gap = retryingFloatBlock ? 0
       : started ? pendingAfter + ps + (el.spaceBefore ?? 0)
-        : startedAtBreak ? htmlPageBreakMargins.get(el) ?? 0 : 0;
+        : (startedAtBreak ? htmlPageBreakMargins.get(el) : undefined) ?? startMargin;
     retryingFloatBlock = false;
     const elTop = top - gap;
 

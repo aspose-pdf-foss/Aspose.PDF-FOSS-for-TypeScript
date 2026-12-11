@@ -1,8 +1,7 @@
 /** v9j3.4's Chrome pixel oracle: TEXT-FREE boxes, so font substitution cannot
- *  intrude. Each page is `width` x `height` CSS px with the body padded 20px
- *  (padding, not margin: a root's escaped top margin is dropped here, by
- *  design, where Chrome keeps it). scripts/gen-box-paint-goldens.ts renders
- *  them in headless Chrome; test/box-paint-oracle.test.ts renders them here. */
+ *  intrude. Each page is `width` x `height` CSS px with the body padded 20px.
+ *  scripts/gen-box-paint-goldens.ts renders them in headless Chrome.
+ *  test/box-paint-oracle.test.ts renders them here. */
 import { solidPng } from './solid-png.js';
 
 export interface BoxPaintFixture { id: string; html: string; width: number; height: number }

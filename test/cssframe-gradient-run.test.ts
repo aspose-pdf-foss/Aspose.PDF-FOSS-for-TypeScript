@@ -14,7 +14,7 @@ describe('a multi-child box ramps its gradient once, top to bottom', () => {
     const d = Document.New();
     d.AddHtml(
       '<div style="background:linear-gradient(#f00,#00f);font-family:Helvetica">'
-      + '<p style="margin:30px 0">a</p><p style="margin:30px 0">b</p><p style="margin:30px 0">c</p></div>',
+      + '<p style="margin:32px 0 30px">a</p><p style="margin:30px 0">b</p><p style="margin:30px 0">c</p></div>',
       { format: PageFormat.custom(300, 400), marginLeft: 0, marginRight: 0, marginTop: 0, marginBottom: 0 },
     );
     const png = decodePng(d.Pages[0].ToImage({ scale: 1 }));
@@ -27,6 +27,8 @@ describe('a multi-child box ramps its gradient once, top to bottom', () => {
     const painted = (y: number): boolean => { const [r, g, b] = at(y); return !(r > 245 && g > 245 && b > 245); };
     let top = 0; while (top < png.height && !painted(top)) top++;
     let bottom = top; while (bottom < png.height && painted(bottom)) bottom++;
+    // The 32px leading margin puts the sample on the same pixel phase.
+    expect(top).toBe(24);
     expect(bottom - top).toBeGreaterThan(60);
     let worst = 0;
     for (let y = top + 2; y < bottom - 2; y += 3) {

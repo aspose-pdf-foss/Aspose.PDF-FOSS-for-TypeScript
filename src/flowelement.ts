@@ -40,6 +40,10 @@ export const forcedPageBreak = Object.freeze({
 /** @internal The CSS top margin that can survive a forced page break. */
 export const htmlPageBreakMargins = new WeakMap<object, number>();
 
+/** @internal The collapsed leading HTML margin for the first element in Flow
+ *  and the original element list in a caller-owned rectangle. */
+export const htmlStartMargins = new WeakMap<object, number>();
+
 /** @internal The usable print area and the page's zero-based flow index. */
 export interface FlowPageArea {
   x: number;

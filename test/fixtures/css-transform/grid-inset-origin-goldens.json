@@ -5,6 +5,10 @@
   "leadHtml": "<div style=\"height:31px;background:blue\"></div>",
   "cases": {
     "page origin": { "dom": [99, 77, 20, 10], "print": [99, 77, 20, 10] },
+    "first grid with a top margin and automatic grid lines": {
+      "margin": "23px 0 0 19px", "placement": "",
+      "dom": [115, 105, 20, 10], "print": [115, 105, 20, 10]
+    },
     "horizontal margin": { "margin": "0 0 0 19px", "dom": [118, 77, 20, 10], "print": [99, 77, 20, 10] },
     "preceding flow": { "lead": true, "dom": [99, 108, 20, 10], "print": [99, 77, 20, 10] },
     "preceding flow and margins": {

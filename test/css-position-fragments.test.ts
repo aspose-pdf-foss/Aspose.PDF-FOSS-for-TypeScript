@@ -84,7 +84,8 @@ const overflowNames = (doc: Document) => doc.Pages.map(page => page.GetTextFragm
 const lineNames = (first: number, last: number) => Array.from({ length: last - first + 1 },
   (_, i) => `Line${String(i + first).padStart(2, '0')}`);
 const grayFills = (page: Page) => parseContentStream(page.Contents).flatMap(({ operator, operands }, i, ops) =>
-  operator === 're' && ops[i - 1]?.operator === 'rg' && Number(ops[i - 1].operands[0]) > 0.9 ? [operands] : []);
+  operator === 're' && ops[i - 1]?.operator === 'rg' && ops[i - 1].operands.every(channel => Number(channel) > 0.9)
+    ? [operands] : []);
 const baseline = (page: Page, name: string) => page.GetTextFragments().find(f => f.text === name)!.quad[1];
 
 function renderOverflow(html: string) {
@@ -116,6 +117,46 @@ describe('fragmented positioned HTML', () => {
     const first = doc.Pages[0].GetTextFragments();
     expect(first.find(f => f.text === 'After')?.quad[1]).toBe(first.find(f => f.text === 'Line03')?.quad[1]);
     expect(doc.Pages.map(grayFills)).toEqual([[[0, 120, 165, 30]], []]);
+  });
+
+  it.each(['normal flow', 'a transformed float', 'a positioned stacking context'] as const)(
+    'carries visible overflow from an untransformed block in %s',
+    placement => {
+      const floated = placement === 'a transformed float';
+      const position = placement === 'a positioned stacking context' ? 'position:relative;z-index:0;' : '';
+      const html = (floated ? floatedOverflow() : overflowHtml(40)).replace('transform:translateX(20px);', position)
+        .replace('float:left;width:260px', 'float:left;width:260px;transform:translateX(20px)');
+      const doc = renderOverflow(html);
+      const x = floated ? 15 : 0;
+      expect(doc.Pages).toHaveLength(2);
+      assertPrintedPage(doc, doc.Pages[0], {
+        text: ['After', ...lineNames(1, 10)].join(' '),
+        words: { After: floated ? [195, 10.5] : [0, 40.5], Line01: [x, 10.5], Line10: [x, 145.5] },
+        links: [],
+      });
+      assertPrintedPage(doc, doc.Pages[1], {
+        text: lineNames(11, 16).join(' '),
+        words: { Line11: [x, 10.5], Line16: [x, 85.5] },
+        links: [[x, 135.75, x + 43.5, 149.25]],
+      });
+      expect(doc.Pages.map(grayFills)).toEqual([[[0, 120, 165, 30]], []]);
+    },
+  );
+
+  it('keeps the ending border at the declared block edge in caller-owned rectangles', () => {
+    const doc = Document.New();
+    const html = overflowHtml(40).replace('transform:translateX(20px);', 'border-bottom:2px solid red;');
+    const first = doc.AddPage(format).page;
+    const { remainder } = first.AddHtml(html, rect);
+    const second = doc.AddPage(format).page;
+    expect(placeElements(doc, second, remainder, rect).remainder).toEqual([]);
+    expect(overflowNames(doc)).toEqual([['After', ...lineNames(1, 10)], lineNames(11, 16)]);
+    expect(baseline(first, 'Line01') - baseline(first, 'After')).toBeCloseTo(31.5);
+    expect(doc.Pages.map(grayFills)).toEqual([[[0, 118.5, 165, 31.5]], []]);
+    const borderFills = (page: Page) => parseContentStream(page.Contents).flatMap(({ operator, operands }, i, ops) =>
+      operator === 're' && ops[i - 1]?.operator === 'rg' && ops[i - 1].operands.join(',') === '1,0,0' ? [operands] : []);
+    expect(doc.Pages.map(borderFills)).toEqual([[[0, 118.5, 165, 1.5]], []]);
+    expect(second.Annotations).toHaveLength(1);
   });
 
   it('carries upward translated line ink and both parts of its link across the cut', () => {
@@ -220,6 +261,15 @@ describe('fragmented positioned HTML', () => {
     expect(doc.Pages.map(grayFills)).toEqual([[[0, 0, 165, 15]], [[0, 135, 165, 15]], []]);
     expect(baseline(doc.Pages[1], 'Line02') - baseline(doc.Pages[1], 'After')).toBeCloseTo(15);
     expect(doc.Pages.map(page => page.Annotations.filter(a => a.Subtype === 'Link').length)).toEqual([0, 1, 0]);
+  });
+
+  it.each(['height:10px', 'padding-top:10px'])('counts an unpainted spacer with %s at the page edge', (style) => {
+    const html = overflowHtml(12, 9).replace('<div style="width:220px',
+      `<div style="${style}"></div><div style="width:220px`);
+    const doc = renderOverflow(html);
+    expect(overflowNames(doc)).toEqual([[], ['After', ...lineNames(1, 10)], lineNames(11, 16)]);
+    expect(baseline(doc.Pages[1], 'Line01') - baseline(doc.Pages[1], 'After')).toBeCloseTo(9);
+    expect(grayFills(doc.Pages[0])).toEqual([]);
   });
 
   it('uses the 40px continuation of a 240px box for normal flow', () => {

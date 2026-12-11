@@ -106,8 +106,10 @@ export interface ComputedStyle {
   bottom: Auto<LengthPct>;
   left: Auto<LengthPct>;
   marginTop: Auto<LengthPct>;
+  marginTopAuthored?: true;
   marginRight: Auto<LengthPct>;
   marginBottom: Auto<LengthPct>;
+  marginBottomAuthored?: true;
   marginLeft: Auto<LengthPct>;
   paddingTop: LengthPct;
   paddingRight: LengthPct;
