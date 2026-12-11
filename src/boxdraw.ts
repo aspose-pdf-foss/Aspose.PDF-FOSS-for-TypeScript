@@ -18,11 +18,13 @@ import { PageGraphics, type VectorGraphics } from './graphics.js';
 import type { BuiltImage } from './imageembed.js';
 import {
   roundedRect, innerRadii, edgeWedges, hasRadius, tileSize, tileOrigin, cornerAngle, linearLine,
-  radialRadii, placeStops, fitStops, premultiplyTransparent, clipStopsAtZero, lenOf,
+  radialRadii, placeStops, fitStops, premultiplyTransparent, clipStopsAtZero, lenOf, pathOps,
   type Radii, type Seg, type BgLayer, type RadialExtent, type StopSpec, type Len,
 } from './boxpaint.js';
 import type { Gradient } from './gradient.js';
-import type { Matrix } from './text.js';
+import { IDENTITY, type Matrix } from './text.js';
+import { appendTransformedDrawing, normalizeContents, num, scopedContent, streamOf, wrapArtifact } from './pagecontent.js';
+import { enc } from './serialize.js';
 
 export interface EdgePaint { width: number; color: [number, number, number] }
 export type GradientSpec =
@@ -32,8 +34,10 @@ export type LayerSource =
   | { kind: 'image'; built: BuiltImage; width: number; height: number }
   | { kind: 'gradient'; g: GradientSpec };
 export interface LayerPaint { source: LayerSource; layer: BgLayer; area: { x: number; top: number; w: number; h: number } }
-export interface BoxPaintSpec {
+export interface BoxPaintShape {
   x: number; y: number; w: number; h: number; radii: Radii;
+}
+export interface BoxPaintSpec extends BoxPaintShape {
   color?: [number, number, number];
   edges: { top?: EdgePaint; right?: EdgePaint; bottom?: EdgePaint; left?: EdgePaint };
   layer?: LayerPaint;
@@ -121,6 +125,31 @@ export function paintBox(doc: Document, page: Page, s: BoxPaintSpec, artifact: b
   }
   if (artifact) g.EndMarkedContent();
   g.apply();
+}
+
+/** Paint the layer once in its original drawing scope. An adjoining slice can
+ *  extend the clip and base colour without registering the gradient again. */
+export function reserveBoxBackground(
+  doc: Document, page: Page, s: BoxPaintSpec, layer: LayerPaint, artifact: boolean,
+): (shape: BoxPaintShape) => void {
+  const { color } = s;
+  const opening = ({ x, y, w, h, radii }: BoxPaintShape) => {
+    const clip = pathOps(roundedRect(x, y, w, h, radii), num) + 'W n\n';
+    const fill = color === undefined ? ''
+      : `q\n${color.map(num).join(' ')} rg\n${[x, y, w, h].map(num).join(' ')} re f\nQ`;
+    const body = enc(clip + fill);
+    return streamOf(scopedContent(doc, artifact ? wrapArtifact(body) : body));
+  };
+  const head = doc.allocObject(opening(s));
+  appendTransformedDrawing(doc, page, IDENTITY, () => {
+    const g = new PageGraphics(doc, page);
+    if (artifact) g.BeginArtifact();
+    paintLayer(doc, g, layer);
+    if (artifact) g.EndMarkedContent();
+    g.apply();
+    page.Dict.set('Contents', [head, ...normalizeContents(doc, page.Dict.get('Contents'))]);
+  });
+  return shape => doc.replaceObject(head.num, opening(shape));
 }
 
 function paintLayer(doc: Document, g: PageGraphics, lp: LayerPaint): void {

@@ -3246,6 +3246,10 @@ Source (`src/`):
   Measurement reports a placed zero-height slice explicitly so its box
   reaches the painter. The first painted baseline confirms text progress
   even at zero advance. Direct PDF text authoring validates positive leading.
+  When only the zero-height prefix fits in the remaining fragment, the prefix
+  follows the first advancing line to the next fragment. Automatic flow can
+  use its oversized-content fallback on a fresh page. A fresh caller-owned
+  rectangle can place the prefix and return the unplaced line (f2jz.55).
   **Note, measured:** all four mutations aimed at this module redden
   something, and three of them redden `layout.ts`'s tests too.
 - **hyphenate.ts**, **hyphdata.ts** — opt-in hyphenation (`v9j3.2`). `hyphdata.ts`
@@ -3824,6 +3828,11 @@ Source (`src/`):
   metadata is carried outside `spaceBefore` so natural breaks and native
   Flow spacing keep their own rules. The print root collects the leading
   margin during its existing margin-collapse walk (f2jz.39).
+  An authored break on the first in-flow child propagates in front of the
+  enclosing block's leading floats. At a fresh page or rectangle this lets
+  the floats and text start together. An in-flow sibling, including an empty
+  block, establishes its own break opportunity. Authored markers retain
+  their source separately from flex and grid breaks (f2jz.57).
   **Note on the oracle, and it is thinner than every CSS issue before it:**
   there is NONE. `zch2.3`'s headless-Chrome corpus measures used widths and
   collapsed gaps and stops short of anything positional; which builder a box
@@ -3865,6 +3874,11 @@ Source (`src/`):
   gaps from either reddened NOTHING until
   `test/cssframe-gradient-run.test.ts` sampled a multi-child box's ramp for
   linearity — every earlier gradient fixture held one child.
+  Adjacent gradient slices with the same page, transform and ramp share a
+  background clip. The first slice reserves the drawing's position in paint
+  order, and later slices extend its clip and base colour. The gradient draws
+  once, so a fractional boundary cannot expose the page through two partial
+  coverages (f2jz.54).
   **Invariant:** percentage radii resolve against the BORDER box, and corners
   that would overlap scale TOGETHER by the smallest side's factor (CSS
   Backgrounds 3 §5.5, `fitRadii`), so `9999px` is a pill rather than a
@@ -3882,6 +3896,11 @@ Source (`src/`):
   the CONTENT box. An empty auto-height box whose insets exceed the available
   room starts on a fresh fragment. Its spacer carries the remaining inset
   height through later fragments, and its frame paints each slice (f2jz.52).
+  An ordinary auto-height frame paints to the print boundary before an inner
+  forced break. An empty section between breaks offers its frame a paint
+  opportunity. Layered slices reserve their place in paint order and resolve
+  against the full painted span when the frame ends. The extra paint consumes
+  no flow height (f2jz.56).
   **Invariant:** when edge colours differ, the ring is clipped per edge by
   `edgeWedges`, whose joins run from the outer corner along its diagonal to
   where that diagonal meets the INNER ROUNDED PATH. That is exact rather than

@@ -167,15 +167,15 @@ function printStartMargin(root: ResolvedBox): number {
 }
 
 /** A first in-flow child's page break can start the enclosing block. */
-export function breaksBefore(box: BoxNode): boolean {
-  if (box.float !== 'none') return false;
+export function breaksBefore(box: BoxNode, stopAtClear = false): boolean {
+  if (box.float !== 'none' || (stopAtClear && box.clear !== 'none')) return false;
   if (box.el !== null && box.style.breakBefore === 'page') return true;
   if (box.kind === 'table' || box.content.kind !== 'blocks') return false;
   const { display } = box.style;
   if (display === 'flex' || display === 'inline-flex' || display === 'grid' || display === 'inline-grid')
     return false;
   const first = box.content.children.find(child => child.float === 'none');
-  return first !== undefined && breaksBefore(first);
+  return first !== undefined && breaksBefore(first, stopAtClear);
 }
 
 /** The gap BEFORE each box in a sibling list, after collapsing. The first

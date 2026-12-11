@@ -3,6 +3,7 @@ import { describe, expect, it } from 'vitest';
 import { Document, PageFormat } from '../src/index.js';
 import { parseSfnt } from '../src/sfnt.js';
 import { documentFamilyResolver } from '../src/cssfont.js';
+import { placeElements } from '../src/flowplace.js';
 import { resolveFamily } from '../src/mdstyle.js';
 import { visitContent } from '../src/text.js';
 
@@ -260,14 +261,74 @@ describe('HTML zero line height', () => {
     if (name === 'an ordered list item') expect(baselines.get('1')).toBeCloseTo(baselines.get('A')!, 6);
   });
 
-  it('carries only the unplaced text after a zero-height line paints', () => {
+  it.each(['document', 'flow', 'page rectangle'] as const)('moves a zero-height prefix with its next line in a %s', entry => {
+    const doc = Document.New();
+    const markup = '<!doctype html><style>body,p{margin:0;font:10pt/12pt serif}</style><p>Lead</p>'
+      + '<div><p style="line-height:0;orphans:1;widows:1">AAA<br><span style="line-height:30pt">BBB</span></p></div>';
+    const format = PageFormat.custom(260, 36);
+    const options = { format, marginLeft: 0, marginRight: 0, marginTop: 0, marginBottom: 0,
+      onPage: (_page, index) => { if (index >= 2) throw new Error('Expected the paragraph to complete on two pages'); },
+    } satisfies Parameters<Document['NewFlow']>[0];
+    if (entry === 'document') doc.AddHtml(markup, options);
+    else if (entry === 'flow') {
+      const flow = doc.NewFlow(options);
+      flow.AddHtml(markup);
+      flow.Render();
+    } else {
+      const rect: [number, number, number, number] = [0, 0, 260, 36];
+      const first = doc.AddPage(format).page.AddHtml(markup, rect);
+      expect(placeElements(doc, doc.AddPage(format).page, first.remainder, rect).remainder).toEqual([]);
+    }
+    expect(doc.Pages.map(page => page.GetTextFragments().map(fragment => fragment.text))).toEqual([['Lead'], ['AAA', 'BBB']]);
+  });
+
+  it.each([
+    ['the next line fits', 42, 'AAA<br><span style="line-height:30pt">BBB</span>', [['Lead', 'AAA', 'BBB']]],
+    ['the slice already has an advancing line', 36, '<span style="line-height:12pt">AAA</span><br>BBB<br>'
+      + '<span style="line-height:30pt">CCC</span>', [['Lead', 'AAA', 'BBB'], ['CCC']]],
+    ['two zero-height lines would be stranded', 36, 'AAA<br>BBB<br><span style="line-height:30pt">CCC</span>',
+      [['Lead'], ['AAA', 'BBB', 'CCC']]],
+  ] as const)('places a mixed-height paragraph when %s', (_case, height, body, expected) => {
     const doc = Document.New();
     doc.AddHtml('<!doctype html><style>body,p{margin:0;font:10pt/12pt serif}</style><p>Lead</p>'
-      + '<div><p style="line-height:0;orphans:1;widows:1">AAA<br><span style="line-height:30pt">BBB</span></p></div>', {
-      format: PageFormat.custom(260, 36), marginLeft: 0, marginRight: 0, marginTop: 0, marginBottom: 0,
-      onPage: (_page, index) => { if (index >= 2) throw new Error('Expected the paragraph to complete on two pages'); },
+      + `<p style="line-height:0;orphans:1;widows:1">${body}</p>`, {
+      format: PageFormat.custom(260, height), marginLeft: 0, marginRight: 0, marginTop: 0, marginBottom: 0,
+      onPage: (_page, index) => { if (index >= 2) throw new Error('Expected at most two pages'); },
     });
-    expect(doc.Pages.map(page => page.GetTextFragments().map(fragment => fragment.text))).toEqual([['Lead', 'AAA'], ['BBB']]);
+    expect(doc.Pages.map(page => page.GetTextFragments().map(fragment => fragment.text))).toEqual(expected);
+  });
+
+  it('uses the fresh-page overflow fallback for a zero-height prefix and an oversized line', () => {
+    const doc = Document.New();
+    doc.AddHtml('<!doctype html><style>body,p{margin:0;font:10pt/12pt serif}</style>'
+      + '<p style="line-height:0">AAA<br><span style="line-height:50pt">BBB</span></p>', {
+      format: PageFormat.custom(260, 36), marginLeft: 0, marginRight: 0, marginTop: 0, marginBottom: 0,
+      onPage: (_page, index) => { if (index >= 2) throw new Error('Expected the oversized line to paint'); },
+    });
+    expect(doc.Pages.map(page => page.GetTextFragments().map(fragment => fragment.text))).toEqual([['AAA', 'BBB']]);
+  });
+
+  it('keeps placement moving when a fresh caller rectangle cannot fit the advancing line', () => {
+    const doc = Document.New();
+    const first = doc.AddPage(PageFormat.custom(260, 36)).page;
+    const { remainder } = first.AddHtml('<p style="margin:0;font:10pt/0 serif">AAA<br>'
+      + '<span style="line-height:50pt">BBB</span></p>', [0, 0, 260, 36]);
+    const second = doc.AddPage(PageFormat.custom(260, 60)).page;
+    expect(placeElements(doc, second, remainder, [0, 0, 260, 60]).remainder).toEqual([]);
+    expect(doc.Pages.map(page => page.GetTextFragments().map(fragment => fragment.text))).toEqual([['AAA'], ['BBB']]);
+  });
+
+  it.each(['flex', 'grid'] as const)('paginates a mixed-height %s item and its sibling', display => {
+    const doc = Document.New();
+    doc.AddHtml('<!doctype html><style>body,p{margin:0;font:10pt/12pt serif}'
+      + 'section{align-items:start;grid-template-columns:100pt 100pt}section>p{width:100pt;orphans:1;widows:1}</style>'
+      + `<p>Lead</p><section style="display:${display}"><p style="line-height:0">AAA<br>`
+      + '<span style="line-height:30pt">BBB</span></p><p>CCC<br>DDD<br>EEE</p></section><p>Tail</p>', {
+      format: PageFormat.custom(260, 36), marginLeft: 0, marginRight: 0, marginTop: 0, marginBottom: 0,
+      onPage: (_page, index) => { if (index >= 3) throw new Error('Expected the layout to complete on three pages'); },
+    });
+    expect(doc.Pages.map(page => page.GetTextFragments().map(fragment => fragment.text)))
+      .toEqual([['Lead'], ['AAA', 'BBB', 'CCC', 'DDD', 'EEE'], ['Tail']]);
   });
 
   it('counts zero-height text as content before a forced page break', () => {

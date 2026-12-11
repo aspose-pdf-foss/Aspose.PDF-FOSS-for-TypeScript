@@ -39,6 +39,17 @@ export const forcedPageBreak = Object.freeze({
   place: () => ({ usedHeight: 0, remainder: null, drew: false }),
 } satisfies FlowElement);
 
+/** @internal A literal break authored on a block, with its source preserved. */
+export const authoredPageBreak = Object.freeze({ ...forcedPageBreak });
+
+/** @internal An authored break propagated ahead of its container's leading floats. */
+export const leadingFloatPageBreak = Object.freeze({ ...forcedPageBreak });
+
+/** @internal Each marker participates in the same forced-break layout. */
+export function isForcedPageBreak(element: unknown): element is typeof forcedPageBreak {
+  return element === forcedPageBreak || element === authoredPageBreak || element === leadingFloatPageBreak;
+}
+
 /** @internal CSS top spacing for forced page breaks and initial floats. */
 export const htmlPageBreakMargins = new WeakMap<object, number>();
 

@@ -383,6 +383,7 @@ export function layoutRuns(
   measureWidth?: (width: number) => void,
   lineKeep?: { orphans: number; widows: number; relax?: boolean },
   lookahead?: WidowLookahead,
+  deferZeroHeightPrefix = false,
 ): RunLayoutResult {
   // An atomic wider than the box scales BOTH dimensions down — the rule
   // flow.ts's image() already applies to a block image, so it is one rule
@@ -1008,6 +1009,13 @@ export function layoutRuns(
     if (allowed >= lineKeep.orphans) kept = allowed;
     else if (!lineKeep.relax) kept = 0;
     if (kept < wrapped.length) restAt = kept === 0 ? 0 : starts[kept];
+  }
+  // A break can keep an all-zero paragraph, or zero-height lines after an
+  // advancing line. A prefix with no advance of its own follows the next line.
+  if (deferZeroHeightPrefix && restAt >= 0 && kept > 0 && heights[0] === 0
+    && heights.slice(0, kept).every(height => height === 0)) {
+    kept = 0;
+    restAt = 0;
   }
 
   /** Walk a line's units into run-tagged pieces, inserting one separator space

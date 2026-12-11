@@ -551,6 +551,73 @@ describe('HTML print page breaks', () => {
     expect(fillsOf(pages, '1,0,0')).toEqual([[[0, 0, 180, 150]], [[0, 138, 180, 12]]]);
   });
 
+  it.each(['static', 'relative'] as const)('paints an ordinary %s frame through an inner forced break', position => {
+    const doc = Document.New();
+    const { pages } = doc.AddHtml('<style>html,body,p{margin:0;font:10pt/12pt monospace}</style>'
+      + `<section style="position:${position};width:180pt;background:red">`
+      + '<p>A</p><p style="break-before:page">B</p></section><p>Tail</p>', { format: gridTrackPrint, ...noMargins });
+    expect(pages.map(pageWords)).toEqual(['A', 'B Tail']);
+    const [a] = pages[0].GetTextFragments();
+    const next = pages[1].GetTextFragments();
+    const b = next.find(fragment => fragment.text === 'B')!;
+    const tail = next.find(fragment => fragment.text === 'Tail')!;
+    expect(b.quad[1]).toBeCloseTo(a.quad[1]);
+    expect(b.quad[1] - tail.quad[1]).toBeCloseTo(12);
+    expect(fillsOf(pages, '1,0,0')).toEqual([[[0, 0, 180, 150]], [[0, 138, 180, 12]]]);
+  });
+
+  it('paints the ordinary side borders on an intermediate page with no text', () => {
+    const doc = Document.New();
+    const { pages } = doc.AddHtml('<style>html,body,p{margin:0;font:10pt/12pt monospace}</style>'
+      + '<section style="width:180pt;background:red;border:3pt solid lime;border-top-color:blue;border-bottom-color:cyan">'
+      + '<p>A</p><div style="break-before:page"></div><p style="break-before:page">B</p></section><p>Tail</p>',
+    { format: gridTrackPrint, ...noMargins });
+    expect(pages.map(pageWords)).toEqual(['A', '', 'B Tail']);
+    expect(fillsOf(pages, '1,0,0')).toEqual([[[0, 0, 186, 150]], [[0, 0, 186, 150]], [[0, 135, 186, 15]]]);
+    expect(fillsOf(pages, '0,1,0')).toEqual([
+      [[0, 0, 3, 150], [183, 0, 3, 150]], [[0, 0, 3, 150], [183, 0, 3, 150]], [[0, 135, 3, 15], [183, 135, 3, 15]],
+    ]);
+    expect(fillsOf(pages, '0,0,1')).toEqual([[[0, 147, 186, 3]], [], []]);
+    expect(fillsOf(pages, '0,1,1')).toEqual([[], [], [[0, 135, 186, 3]]]);
+    const [b, tail] = pages[2].GetTextFragments();
+    expect(b.quad[1] - tail.quad[1]).toBeCloseTo(15);
+  });
+
+  it('draws one gradient across ordinary fragments through the forced break', () => {
+    const doc = Document.New();
+    const first = doc.AddPage(gridTrackPrint).page;
+    const second = doc.AddPage(gridTrackPrint).page;
+    const { remainder } = first.AddHtml('<style>html,body,p{margin:0;font:10pt/12pt monospace}</style>'
+      + '<section style="width:180pt;background:linear-gradient(red,blue) no-repeat">'
+      + '<p>A</p><p>A2</p><p style="break-before:page">B</p></section><p>Tail</p>', [12, 15, 212, 105]);
+    expect(placeElements(doc, second, remainder, [20, 10, 200, 120]).remainder).toEqual([]);
+    expect(doc.Pages.map(pageWords)).toEqual(['A A2', 'B Tail']);
+    const [before, after] = doc.Pages.map(page => decodePng(page.ToImage({ scale: 1 })));
+    // The full ramp spans 105 + 12 pt. The first rectangle begins 30 pt down.
+    const [r1, g1, b1] = before.at(150, 80);
+    expect([r1, g1, b1]).toEqual([145, 0, 110]);
+    expect(before.at(150, 134)[1]).toBe(0);
+    expect(before.at(150, 135).slice(0, 3)).toEqual([255, 255, 255]);
+    const [r2, g2, b2] = after.at(150, 24);
+    expect([r2, g2, b2]).toEqual([16, 0, 239]);
+    expect(after.at(150, 33).slice(0, 3)).toEqual([255, 255, 255]);
+  });
+
+  it('carries a tagged ordinary gradient through a break requested by a nested grid', () => {
+    const doc = Document.New();
+    const markup = wrapGridTrack(gridTrackHtml('ABC', 'D'),
+      '<section style="width:180pt;background:linear-gradient(red,blue) no-repeat">', '<p>After</p></section>');
+    doc.AddHtml(markup, { format: gridTrackPrint, ...noMargins, tagged: true, title: 'Grid break', lang: 'en' });
+    const saved = Document.Open(doc.Save());
+    expect(saved.Pages.map(pageWords)).toEqual(['A B C D Lead', 'After Break Tail']);
+    const [before, after] = saved.Pages.map(page => decodePng(page.ToImage({ scale: 1 })));
+    expect(before.at(150, 80)[0]).toBeCloseTo(152, -1);
+    expect(before.at(150, 149)[1]).toBe(0);
+    expect(after.at(150, 4)[0]).toBeCloseTo(42, -1);
+    expect(after.at(150, 35).slice(0, 3)).toEqual([255, 255, 255]);
+    expect(saved.ValidatePdfUa().Issues.filter(issue => issue.rule === 'UntaggedContent')).toEqual([]);
+  });
+
   it('repeats side borders to both forced breaks and keeps the ending frame and flow height', () => {
     const doc = Document.New();
     const { pages } = doc.AddHtml(placeFixedBreak(
@@ -792,6 +859,87 @@ describe('HTML print page breaks', () => {
   const breakingFlex = besideFloat + '<section style="display:flex;flex-direction:column;gap:7pt"><p>A</p>'
     + '<p style="page-break-before:always;margin-top:8pt">B</p><p>C</p></section><p>Tail</p>';
   const framedFloatFlex = breakingFlex.replace('>Float</div>', '><p>Float</p></div>');
+
+  const breakingBlock = '<p style="break-before:page">A</p><p>Tail</p>';
+
+  it.each(['document', 'two-column flow', 'page rectangle'] as const)('places an authored block break beside leading floats in a %s', entry => {
+    const doc = Document.New();
+    const html = besideFloat + breakingBlock;
+    if (entry === 'document') doc.AddHtml(html, { format: gridTrackPrint, ...noMargins });
+    else if (entry === 'two-column flow') {
+      const flow = doc.NewFlow({ format: PageFormat.custom(500, 150), columns: 2, columnGap: 20, ...noMargins });
+      flow.AddHtml(html);
+      flow.Render();
+    } else {
+      const page = doc.AddPage(gridTrackPrint).page;
+      expect(page.AddHtml(html, [0, 0, 240, 150]).remainder).toHaveLength(0);
+    }
+    expect(doc.Pages.map(pageWords)).toEqual(['A Float Tail']);
+    const fragments = doc.Pages[0].GetTextFragments();
+    const find = (label: string) => fragments.find(fragment => fragment.text === label)!.quad;
+    expect(find('A')[0]).toBeCloseTo(68);
+    expect(find('Tail')[0]).toBeCloseTo(68);
+    expect(find('A')[1]).toBeCloseTo(find('Float')[1]);
+    expect(find('A')[1] - find('Tail')[1]).toBeCloseTo(12);
+  });
+
+  it.each([
+    ['preceding text', besideFloat.replace('</style>', '</style><p>Lead</p>'), breakingBlock, 'Float Lead'],
+    ['preceding zero-height text', besideFloat + '<p style="line-height:0">Lead</p>', breakingBlock, 'Float Lead'],
+    ['an empty intervening block', besideFloat + '<div></div>', breakingBlock, 'Float'],
+    ['a container around the float', besideFloat.replace('<div style=', '<section><div style=') + '</section>', breakingBlock, 'Float'],
+    ['clearance on the breaking paragraph', besideFloat, breakingBlock.replace('break-before:page', 'break-before:page;clear:left'), 'Float'],
+  ] as const)('keeps the authored break with %s', (_case, before, after, firstPage) => {
+    const doc = Document.New();
+    const { pages } = doc.AddHtml(before + after, { format: gridTrackPrint, ...noMargins });
+    expect(pages.map(pageWords)).toEqual([firstPage, 'A Tail']);
+    expect(pages[1].GetTextFragments().find(fragment => fragment.text === 'A')!.quad[0]).toBeCloseTo(0);
+  });
+
+  it.each(['document', 'page rectangle'] as const)('moves a wrapper and its leading float together in a %s', entry => {
+    const doc = Document.New();
+    const html = besideFloat.replace('</style>', '</style><p>Lead</p><section>') + breakingBlock + '</section>';
+    if (entry === 'document') doc.AddHtml(html, { format: gridTrackPrint, ...noMargins });
+    else {
+      const area: [number, number, number, number] = [0, 0, 240, 150];
+      const { remainder } = doc.AddPage(gridTrackPrint).page.AddHtml(html, area);
+      const { page: second } = doc.AddPage(gridTrackPrint);
+      expect(placeElements(doc, second, remainder, area).remainder).toHaveLength(0);
+    }
+    const pages = doc.Pages;
+    expect(pages.map(pageWords)).toEqual(['Lead', 'A Float Tail']);
+    expect(pages[1].GetTextFragments().find(fragment => fragment.text === 'A')!.quad[0]).toBeCloseTo(68);
+  });
+
+  it.each(['', 'position:relative;z-index:0;'] as const)('keeps the first float’s margin with style %s', style => {
+    const doc = Document.New();
+    const html = besideFloat.replace('height:37pt;', `height:37pt;margin-top:12px;${style}`) + breakingBlock;
+    const { pages } = doc.AddHtml(html, { format: gridTrackPrint, ...noMargins });
+    expect(pages.map(pageWords)).toEqual(['A Float Tail']);
+    const fragments = pages[0].GetTextFragments();
+    const baseline = (label: string) => fragments.find(fragment => fragment.text === label)!.quad[1];
+    expect(baseline('A') - baseline('Float')).toBeCloseTo(9);
+    expect(baseline('A') - baseline('Tail')).toBeCloseTo(12);
+  });
+
+  it('keeps the first child of a padded wrapper beside an external leading float', () => {
+    const doc = Document.New();
+    const html = besideFloat + `<section style="padding-top:2pt">${breakingBlock}</section>`;
+    const { pages } = doc.AddHtml(html, { format: gridTrackPrint, ...noMargins });
+    expect(pages.map(pageWords)).toEqual(['A Float Tail']);
+    const fragments = pages[0].GetTextFragments();
+    const a = fragments.find(fragment => fragment.text === 'A')!.quad;
+    const float = fragments.find(fragment => fragment.text === 'Float')!.quad;
+    expect(a[0]).toBeCloseTo(68);
+    expect(float[1] - a[1]).toBeCloseTo(2);
+  });
+
+  it('keeps the later break after an empty in-flow box with a leading break', () => {
+    const doc = Document.New();
+    const html = besideFloat + '<div style="break-before:page"></div>' + breakingBlock;
+    const { pages } = doc.AddHtml(html, { format: gridTrackPrint, ...noMargins });
+    expect(pages.map(pageWords)).toEqual(['Float', 'A Tail']);
+  });
 
   it.each([
     ['left', '0 8pt 0 5pt', 5, 73],

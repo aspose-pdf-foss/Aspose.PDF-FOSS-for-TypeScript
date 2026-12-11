@@ -1093,6 +1093,25 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ### Fixed
 
+- **Authored HTML page breaks beside leading floats.** A first in-flow block
+  can share the page with leading floats. A break that moves the enclosing
+  block carries those floats with it. An intervening in-flow box still
+  provides a break opportunity. (f2jz.57)
+
+- **Ordinary HTML block frames across forced page breaks.** Auto-height
+  frames paint their backgrounds and side borders to the print boundary,
+  including on empty intermediate pages. Background layers span the painted
+  fragments, and following content starts after the final fragment. (f2jz.56)
+
+- **HTML paragraphs that start with zero-height lines.** When the first line
+  with positive advance needs a fresh print fragment, the zero-height prefix
+  follows it. Fully zero-height paragraphs still paint at their original
+  position. (f2jz.55)
+
+- **Fractional seams in HTML gradient backgrounds.** Adjacent slices with
+  matching gradient geometry share one clip. Raster output keeps the ramp
+  and its opacity continuous at subpixel boundaries. (f2jz.54)
+
 - **Leading HTML float margins.** The top margin of an initial float shifts
   its paint and the bottom of its exclusion band. The first line beside it
   keeps its normal baseline. (f2jz.53)

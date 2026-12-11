@@ -28,7 +28,8 @@ import {
   type ActiveFloat,
 } from './floatstack.js';
 import {
-  forcedPageBreak, htmlPageBreakMargins, htmlStartMargins, insetScale, nonNegative, normalizeClear, normalizeSpacing, pageOverlay,
+  forcedPageBreak, htmlPageBreakMargins, htmlStartMargins, insetScale, isForcedPageBreak, leadingFloatPageBreak,
+  nonNegative, normalizeClear, normalizeSpacing, pageOverlay,
   wrapPlacementRemainder, type Compromise,
   type FlowClear, type FlowElement, type FloatContent, type MeasureContext, type MeasureResult,
   type FlowPageArea, type PlaceContext, type PlaceResult, type HeadingSlot,
@@ -326,12 +327,14 @@ function withTabOrigin(o: TextBlockOptions, origin: number | undefined): TextBlo
   return o.tabStops !== undefined && origin ? { ...o, tabOrigin: origin } : o;
 }
 
-/** At the top of a fresh grid region, relax the requested line counts when
- *  honoring them would prevent progress. */
-function withFragmentLineKeep(opts: TextBlockOptions, ctx: MeasureContext): TextBlockOptions {
-  if (opts.lineKeep !== undefined && ctx.availHeight + 1e-8 >= (ctx.fragmentHeight ?? ctx.availHeight))
-    return { ...opts, lineKeep: { ...opts.lineKeep, relax: true } };
-  return opts;
+/** A shortened fragment can defer the whole prefix. On a fresh fragment,
+ *  defer it only when the caller can place oversized content. Grid line
+ *  counts relax on fresh fragments to keep placement moving. */
+function withFragmentRules(opts: TextBlockOptions, ctx: MeasureContext): TextBlockOptions {
+  const fresh = ctx.availHeight + 1e-8 >= (ctx.fragmentHeight ?? ctx.availHeight);
+  const deferZeroHeightPrefix = !fresh || ctx.fragmentOverflow === true;
+  const lineKeep = fresh && opts.lineKeep !== undefined ? { ...opts.lineKeep, relax: true } : opts.lineKeep;
+  return deferZeroHeightPrefix || lineKeep !== opts.lineKeep ? { ...opts, lineKeep, deferZeroHeightPrefix } : opts;
 }
 
 /** A paragraph's indent, validated and resolved to numbers. @internal */
@@ -443,7 +446,7 @@ class TextElement implements FlowElement {
     const k = ctx.indentScale;
     const fi = this.opts.firstLineIndent;
     const opts = k === undefined || k === 1 || !fi ? this.opts : { ...this.opts, firstLineIndent: fi * k };
-    return withTabOrigin(withFragmentLineKeep(opts, ctx), ctx.tabOrigin);
+    return withTabOrigin(withFragmentRules(opts, ctx), ctx.tabOrigin);
   }
 
   noteRefs(): NoteRef[] { return refsIn(this.text); }
@@ -955,7 +958,7 @@ class ListItemElement implements FlowElement {
   /** Resolve the same per-item layout options for measurement and placement. */
   private bodyOpts(ctx?: MeasureContext): TextBlockOptions {
     const opts = { ...bodyOptions(this.opts), ...this.layout };
-    return ctx === undefined ? opts : withFragmentLineKeep(opts, ctx);
+    return ctx === undefined ? opts : withFragmentRules(opts, ctx);
   }
 
   /** Whether this item would paint nothing at all. An item holding an IMAGE
@@ -1353,7 +1356,7 @@ function buildListElements(
         }, htmlLayout !== undefined));
     }
     for (const b of p.item.blocks ?? []) {
-      p.elements.push(b === forcedPageBreak ? forcedPageBreak
+      p.elements.push(isForcedPageBreak(b) ? b
         : new ListBlockElement(b, p.marker, indent, p.opts, p.holder, p.state,
           b.spaceBefore ?? 0, b.spaceAfter ?? 0, htmlLayout !== undefined));
     }
@@ -2075,8 +2078,10 @@ export class Flow {
       if (queue.length === 0) { advanceColumn(); break operationUnit; }
       const item = queue[0];
       if (isBreak(item)) { queue.shift(); advanceColumn(); break operationUnit; }
-      if (item === forcedPageBreak) {
+      if (isForcedPageBreak(item)) {
         queue.shift();
+        if (item === leadingFloatPageBreak && col === 0 && atColumnStart && lastPageBreak !== pageIdx)
+          break operationUnit;
         if (col !== 0 || !atColumnStart || lastPageBreak === pageIdx) {
           forcePage = true;
           advanceColumn();

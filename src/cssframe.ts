@@ -42,14 +42,14 @@
  *  probe can measure just one continuation, so placement still derives that
  *  padding from the running total. */
 
-import { forcedPageBreak, htmlPageBreakMargins, insetScale, pageOverlay, wrapPlacementRemainder,
+import { forcedPageBreak, htmlPageBreakMargins, insetScale, isForcedPageBreak, pageOverlay, wrapPlacementRemainder,
   type Compromise, type MeasureResult } from './flowelement.js';
 import type { NoteRef } from './flownotes.js';
 import type {
   FloatPaintContext, FlowClear, FlowElement, MeasureContext, PlaceContext, PlaceResult, HeadingSlot,
 } from './flowelement.js';
 import { fillRect, paintDecoration } from './flowblock.js';
-import { paintBox, type LayerSource } from './boxdraw.js';
+import { paintBox, reserveBoxBackground, type BoxPaintShape, type BoxPaintSpec, type LayerPaint, type LayerSource } from './boxdraw.js';
 import {
   resolveRadii, sliceRadii, hasRadius, type CornerSpec, type BgLayer,
 } from './boxpaint.js';
@@ -108,11 +108,36 @@ export interface BoxFrame {
 export interface BoxRun {
   used: number;
   stickyTop?: number;
+  fragmentPaint?: { height: number; pending: BoxFragmentPaint[] };
+  gradient?: {
+    page: PlaceContext['page']['Dict'];
+    transform?: Matrix;
+    area: LayerPaint['area'];
+    shape: BoxPaintShape;
+    extend: (shape: BoxPaintShape) => void;
+  };
   /** (v9j3.4) The box's whole natural height at a given inner width — every
    *  slice measured unconstrained plus the gaps between them and the insets,
    *  and never less than `minHeight`. A background is laid out against the
    *  WHOLE box (`box-decoration-break: slice`), which a slice cannot know. */
   natural?: (innerWidth: number) => { height: number; extra: number };
+}
+
+interface BoxFragmentPaint {
+  page: PlaceContext['page']['Dict'];
+  transform?: Matrix;
+  x: number;
+  width: number;
+  bottom: number;
+  last: boolean;
+  render: (height: number) => void;
+}
+
+interface BoxSlicePaint {
+  advance: number;
+  last: boolean;
+  endsAtBreak: boolean;
+  finishes: boolean;
 }
 
 /** One slice of a framed box: an inner element, this box's insets, and its
@@ -131,6 +156,8 @@ class BoxElement implements FlowElement {
      *  next one — this slice's spaceAfter plus the next one's spaceBefore. 0 on
      *  the last slice. */
     private readonly gapAfter: number = 0,
+    private readonly startsAfterBreak = false,
+    private readonly endsAtBreak = false,
   ) {}
 
   get keepWithNextEligible(): boolean | undefined { return this.inner.keepWithNextEligible; }
@@ -141,7 +168,8 @@ class BoxElement implements FlowElement {
 
   private wrapRemainder(result: PlaceResult, first = false): PlaceResult {
     return wrapPlacementRemainder(result, tail => new BoxElement(tail, this.frame, first, this.last, 0,
-      this.spaceAfter, undefined, this.run, this.gapAfter));
+      this.spaceAfter, undefined, this.run, this.gapAfter,
+      this.frame.minHeight === 0 && result.breakAfter === true && !first, this.endsAtBreak));
   }
 
   /** Forwarded to the element inside (`zch2.16`). The engine fires this on
@@ -169,12 +197,13 @@ class BoxElement implements FlowElement {
     const shrunk = this.inner.shrinkToFit?.(w, avail);
     if (shrunk === undefined) return undefined;
     return new BoxElement(shrunk, this.frame, this.first, this.last,
-      this.spaceBefore, this.spaceAfter, this.clear, this.run, this.gapAfter);
+      this.spaceBefore, this.spaceAfter, this.clear, this.run, this.gapAfter, this.startsAfterBreak, this.endsAtBreak);
   }
 
-  /** Height of a single-slice box whose child uses no space. */
+  /** Height the frame reserves when its child uses no space. */
   private ownHeight(): number {
-    return this.first && this.last ? emptyFrameHeight(this.frame) : 0;
+    if (this.first && this.last) return emptyFrameHeight(this.frame);
+    return this.startsAfterBreak ? this.padBottom : 0;
   }
 
   private get padTop(): number { return this.first ? this.frame.insetTop : 0; }
@@ -292,10 +321,9 @@ class BoxElement implements FlowElement {
       if (!probe.fits) return { usedHeight: 0, remainder: this, drew: false };
       const own = this.ownHeight();
       if (own > ctx.availHeight) return { usedHeight: 0, remainder: this, drew: false };
-      if (own > 0) {
-        this.paint(ctx, own, width);
-        this.run.used += own;
-      }
+      if (own > 0 || this.endsAtBreak || (this.last && this.run.fragmentPaint !== undefined))
+        this.paint(ctx, own, width, { advance: own, last: this.last, endsAtBreak: this.endsAtBreak, finishes: this.last });
+      this.run.used += own;
       if (this.inner.placeWhenEmpty) this.inner.place({
         ...ctx, x: ctx.x + (f.marginLeft + f.insetLeft) * k, top: ctx.top - this.padTop,
         width, availHeight: avail, fragmentHeight, leadingFloats,
@@ -326,7 +354,10 @@ class BoxElement implements FlowElement {
     // owns the gap.
     const gap = !this.last && probe.fits ? this.gapAfter + (ctx.paragraphSpacing ?? 0) : 0;
     const extend = Math.max(0, Math.min(gap, ctx.availHeight - used));
-    this.paint(ctx, used + extend, width, this.last && !carriesMinimum && (probe.fits || !f.sliceBottomOnContinuation));
+    const endsAtBreak = (this.endsAtBreak && probe.fits) || (f.minHeight === 0 && probe.breakAfter === true);
+    const finishes = this.last && probe.fits && !carriesMinimum && !endsAtBreak;
+    const last = this.last && !carriesMinimum && !endsAtBreak && (probe.fits || !f.sliceBottomOnContinuation);
+    this.paint(ctx, used + extend, width, { advance: used + gap, last, endsAtBreak, finishes });
 
     const pageOffset = (ctx.pageArea?.height ?? 0) * (ctx.pageArea?.index ?? 0);
     const stickyTop = f.stickyChildren ? this.run.stickyTop ?? ctx.top - this.padTop - pageOffset : undefined;
@@ -381,12 +412,16 @@ class BoxElement implements FlowElement {
    *  around the box it asked for. The edge WIDTHS are not scaled — a border is
    *  ink rather than reserved space — and `edge` already declines a
    *  non-positive one. */
-  private paint(ctx: PlaceContext, used: number, innerWidth: number, last = this.last): void {
+  private paint(ctx: PlaceContext, used: number, innerWidth: number,
+    { advance, last, endsAtBreak, finishes }: BoxSlicePaint): void {
     const f = this.frame;
     const { k } = this.geo(ctx.width);
     const bx = ctx.x + f.marginLeft * k;
     const bw = ctx.width - (f.marginLeft + f.marginRight) * k;
-    if (!(bw > 0) || !(used > 0)) return;
+    if (!(bw > 0)) return;
+    const leading = this.startsAfterBreak ? Math.max(0, (ctx.pageArea?.top ?? ctx.top) - ctx.top) : 0;
+    const top = ctx.top + leading;
+    const height = leading + (endsAtBreak ? Math.max(used, printRoom(ctx, ctx.top)) : used);
 
     // (v9j3.4) A radius or a layer goes through the one painter. Without
     // either, today's code below runs unchanged, which is what keeps a plain
@@ -395,10 +430,82 @@ class BoxElement implements FlowElement {
     // measures every child, and asked by every slice of every plain box it
     // made a <div> of N paragraphs cost N² layouts (v9j3.4 final review).
     const decorated = f.radii !== undefined || f.layer !== undefined;
-    const H = !decorated || (this.first && last) ? used : (this.run.natural?.(innerWidth).height ?? used);
-    const draw = () => paintFrame(ctx, f, bx, ctx.top, bw, used, this.first, last, this.run.used, H);
+    const joinGradient = f.layer?.source.kind === 'gradient' && (!this.first || !last);
+    const draw = () => {
+      if (this.run.fragmentPaint !== undefined) {
+        this.paintThroughBreaks(ctx, bx, top, bw, height, last, endsAtBreak ? height : leading + advance, finishes, innerWidth);
+      } else if (height > 0) {
+        const extent = !decorated || (this.first && last) ? height : (this.run.natural?.(innerWidth).height ?? height);
+        paintFrame(ctx, f, bx, top, bw, height, this.first, last, this.run.used, extent,
+          joinGradient ? spec => this.paintGradientSlice(ctx, spec) : undefined);
+      }
+    };
     if (f.stackingBackground) paintCssLayer(ctx, -Infinity, draw);
     else paintCssFlowBackground(ctx, draw);
+  }
+
+  /** Reserve the background's paint order, then resolve the layer against the
+   *  full painted extent. Touching slices on one page share one clip. */
+  private paintThroughBreaks(ctx: PlaceContext, x: number, top: number, width: number, height: number,
+    last: boolean, advance: number, finishes: boolean, innerWidth: number): void {
+    const state = this.run.fragmentPaint!;
+    const before = state.height;
+    state.height += advance;
+    if (height > 0) {
+      const page = ctx.page.Dict;
+      const transform = currentPaintTransform(ctx.page);
+      const previous = state.pending.at(-1);
+      const bottom = top - height;
+      let fragment: BoxFragmentPaint;
+      if (previous?.page === page && previous.transform === transform && previous.x === x && previous.width === width
+        && Math.abs(previous.bottom - top) <= LAYOUT_EPSILON) {
+        previous.bottom = bottom;
+        previous.last = last;
+        fragment = previous;
+      } else {
+        const write = reservePageDrawing(ctx.doc, ctx.page);
+        fragment = { page, transform, x, width, bottom, last,
+          render: extent => write(() => paintFrame(ctx, this.frame, x, top, width, top - fragment.bottom,
+            this.first, fragment.last, before, extent)),
+        };
+        state.pending.push(fragment);
+      }
+      if (!finishes && ctx.pageArea?.pageAt === undefined) {
+        const natural = this.run.natural?.(innerWidth).height ?? state.height;
+        fragment.render(Math.max(natural, state.height));
+      }
+    }
+    if (finishes) {
+      for (const fragment of state.pending.splice(0)) fragment.render(state.height);
+    }
+  }
+
+  private paintGradientSlice(ctx: PlaceContext, s: BoxPaintSpec): void {
+    const artifact = ctx.structParent !== undefined;
+    const layer = s.layer!;
+    const { area } = layer;
+    const previous = this.run.gradient;
+    const page = ctx.page.Dict;
+    const transform = currentPaintTransform(ctx.page);
+    // Two touching clips give fractional coverage to the same pixel. Joining
+    // the clips keeps the seam inside one paint without moving either box edge.
+    if (previous?.page === page && previous.transform === transform
+      && previous.shape.x === s.x && previous.shape.w === s.w
+      && Math.abs(previous.shape.y - (s.y + s.h)) <= LAYOUT_EPSILON
+      && previous.area.h === area.h && Math.abs(previous.area.top - area.top) <= LAYOUT_EPSILON) {
+      const { y, h, radii } = previous.shape;
+      previous.shape = { x: s.x, y: s.y, w: s.w, h: y + h - s.y,
+        radii: [radii[0], radii[1], s.radii[2], s.radii[3]] };
+      previous.extend(previous.shape);
+    } else {
+      this.run.gradient = {
+        page, transform, area, shape: s,
+        extend: reserveBoxBackground(ctx.doc, ctx.page, s, layer, artifact),
+      };
+    }
+    if (Object.values(s.edges).some(edge => edge !== undefined)) {
+      paintBox(ctx.doc, ctx.page, { ...s, color: undefined, layer: undefined }, artifact);
+    }
   }
 }
 
@@ -407,6 +514,7 @@ class BoxElement implements FlowElement {
 export function paintFrame(
   ctx: PlaceContext, f: BoxFrame, bx: number, top: number, bw: number, used: number,
   first = true, last = true, before = 0, H = used,
+  paintDecorated?: (spec: BoxPaintSpec) => void,
 ): void {
   if (!(bw > 0) || !(used > 0)) return;
   const bottom = top - used;
@@ -418,7 +526,7 @@ export function paintFrame(
   if (whole !== undefined && (hasRadius(whole) || f.layer !== undefined)) {
     const bl = f.borderLeft?.width ?? 0, br = f.borderRight?.width ?? 0;
     const bt = f.borderTop?.width ?? 0, bb = f.borderBottom?.width ?? 0;
-    paintBox(ctx.doc, ctx.page, {
+    const spec: BoxPaintSpec = {
       x: bx, y: bottom, w: bw, h: used,
       radii: sliceRadii(whole, first, last),
       ...(f.background !== undefined ? { color: f.background } : {}),
@@ -430,7 +538,9 @@ export function paintFrame(
         ...f.layer,
         area: { x: bx + bl, top: top + before - bt, w: bw - bl - br, h: H - bt - bb },
       } } : {}),
-    }, ctx.structParent !== undefined);
+    };
+    if (paintDecorated === undefined) paintBox(ctx.doc, ctx.page, spec, ctx.structParent !== undefined);
+    else paintDecorated(spec);
     return;
   }
 
@@ -490,13 +600,13 @@ export function frameBoxes(
   frame: BoxFrame,
   spacing: { spaceBefore?: number; clear?: FlowClear } = {},
 ): FlowElement[] {
+  const paints = frame.background !== undefined || frame.layer !== undefined
+    || [frame.borderTop, frame.borderRight, frame.borderBottom, frame.borderLeft].some(edge => edge !== undefined && edge.width > 0);
   // A forced boundary already divides this frame into separate fragments.
-  if (frame.avoidPageBreak && inner.includes(forcedPageBreak)) frame = { ...frame, avoidPageBreak: false };
+  if (frame.avoidPageBreak && inner.some(isForcedPageBreak)) frame = { ...frame, avoidPageBreak: false };
   // An empty subtree still needs a slice for a stated height, vertical
   // insets, or decoration. A zero-height unpainted box collapses through.
-  if (inner.every(el => el === forcedPageBreak)) {
-    const paints = frame.background !== undefined || frame.layer !== undefined
-      || [frame.borderTop, frame.borderRight, frame.borderBottom, frame.borderLeft].some((e) => e !== undefined && e.width > 0);
+  if (inner.every(isForcedPageBreak)) {
     const height = emptyFrameHeight(frame);
     if (height === 0 && !paints) return inner;
     if (frame.minHeight > 0) {
@@ -510,6 +620,29 @@ export function frameBoxes(
       inner = [...inner, NOTHING];
     }
   }
+  const fragmentable = frame.minHeight === 0 && paints;
+  const breaks = fragmentable && inner.some(isForcedPageBreak) ? new Set<number>() : undefined;
+  if (breaks !== undefined) {
+    const expanded: FlowElement[] = [];
+    let slice = 0;
+    let emptyFragment = false;
+    for (const element of inner) {
+      if (isForcedPageBreak(element) && slice > 0) {
+        if (emptyFragment) {
+          expanded.push({ ...NOTHING, placeWhenEmpty: true });
+          slice++;
+        }
+        breaks.add(slice);
+        emptyFragment = true;
+      } else if (!isForcedPageBreak(element) && element.float === undefined) {
+        slice++;
+        emptyFragment = false;
+      }
+      expanded.push(element);
+    }
+    if (emptyFragment) expanded.push({ ...NOTHING, placeWhenEmpty: true });
+    inner = expanded;
+  }
   // A FLOAT passes through UNWRAPPED (zch2.10). A float is out of flow, so the
   // container's per-child frame slicing does not apply to it: its own frame is
   // already on the elements inside its marker, and wrapping it here would both
@@ -518,8 +651,12 @@ export function frameBoxes(
   // Excluding it from the run also keeps the first/last flags — and so the
   // container's top and bottom insets — on the elements that are actually in
   // flow. The forced page break also passes through without taking a slice.
-  const flow = inner.filter((el) => el.float === undefined && el !== forcedPageBreak);
+  const flow = inner.filter((el) => el.float === undefined && !isForcedPageBreak(el));
   const run: BoxRun = { used: 0 };
+  if (fragmentable && (frame.radii !== undefined || frame.layer !== undefined)
+    && ((breaks?.size ?? 0) > 0 || flow.some(element => element.mayForcePageBreak))) {
+    run.fragmentPaint = { height: 0, pending: [] };
+  }
   // Memoized per inner width: one decorated box asks it once per slice, and
   // the answer depends on nothing else, so N slices must not cost N² layouts.
   const naturalAt = new Map<number, { height: number; extra: number }>();
@@ -538,7 +675,7 @@ export function frameBoxes(
   };
   let n = 0;
   return inner.map((el) => {
-    if (el.float !== undefined || el === forcedPageBreak) return el;
+    if (el.float !== undefined || isForcedPageBreak(el)) return el;
     const i = n++;
     const frameClear = i === 0 ? spacing.clear : undefined;
     const blockClear = el.floatIndependent ? el.clear : undefined;
@@ -550,6 +687,8 @@ export function frameBoxes(
       clear,
       run,
       i < flow.length - 1 ? (el.spaceAfter ?? 0) + (flow[i + 1].spaceBefore ?? 0) : 0,
+      breaks?.has(i),
+      breaks?.has(i + 1),
     );
   });
 }
@@ -1246,7 +1385,7 @@ function placeFragmentedItem(
       } else {
         const placed = placeFragmentContents(item, fragmentCtx, bodyX, bodyTop, expectsBreak ? room - topInset : budget, overflow);
         elements = placed.remainder;
-        if (item.promotePageBreak && elements[0] === forcedPageBreak) {
+        if (item.promotePageBreak && isForcedPageBreak(elements[0])) {
           breakHeight = topInset + placed.usedHeight;
           elements = elements.slice(1);
         }
@@ -1509,12 +1648,12 @@ export function withLeadingPageBreakMargin(element: FlowElement, margin: number)
 
 /** Relative offsets change painted coordinates and retain ordinary pagination. */
 export function offsetBoxes(boxes: FlowElement[], dx: number, dy: number): FlowElement[] {
-  return dx || dy ? boxes.map((box) => box === forcedPageBreak ? box : new OffsetElement(box, dx, dy)) : boxes;
+  return dx || dy ? boxes.map((box) => isForcedPageBreak(box) ? box : new OffsetElement(box, dx, dy)) : boxes;
 }
 
 /** Apply one HTML drawing scope to an ordinary Flow element and its remainders. */
 export function paintOrderedBoxes(boxes: FlowElement[], paint: PaintPlacement, carryPaint = true): FlowElement[] {
-  return boxes.map(box => box === forcedPageBreak ? box : new OffsetElement(box, 0, 0, paint, carryPaint));
+  return boxes.map(box => isForcedPageBreak(box) ? box : new OffsetElement(box, 0, 0, paint, carryPaint));
 }
 
 /** Fixed boxes use each page's print area as their containing block. */
@@ -1571,7 +1710,7 @@ function measureFlowFragment(elements: FlowElement[], ctx: MeasureContext): Meas
   let started = false;
   const zeroHeightSlice = () => started && usedHeight === 0 ? { hasZeroHeightContent: true as const } : {};
   for (const element of elements) {
-    if (element === forcedPageBreak) {
+    if (isForcedPageBreak(element)) {
       if (Number.isFinite(ctx.availHeight)) return { usedHeight, fits: false, breakAfter: true,
         startsWithPageBreak: !started, ...zeroHeightSlice() };
       continue;
@@ -1627,7 +1766,7 @@ export function floatAvoidingBlock(
         stopAtLeadingPageBreak: true,
       });
       const { remainder, usedHeight } = placed;
-      const breakAfter = remainder[0] === forcedPageBreak;
+      const breakAfter = isForcedPageBreak(remainder[0]);
       const drew = usedHeight > 0 || measureFlowFragment(elements, { ...ctx, width }).hasZeroHeightContent === true;
       if (!drew && !breakAfter) return { usedHeight, drew, remainder: remainder.length === 0 ? null : block };
       if (drew) layout.onPlaced?.();
@@ -1653,7 +1792,7 @@ export function floatAvoidingBlock(
 function positionedPageSlices(box: PositionedBox): { leadingBreak: boolean; slices: PositionedBox[] } {
   const sections: FlowElement[][] = [[]];
   for (const element of box.elements) {
-    if (element === forcedPageBreak) sections.push([]);
+    if (isForcedPageBreak(element)) sections.push([]);
     else sections.at(-1)!.push(element);
   }
   if (sections.length === 1) return { leadingBreak: false, slices: [box] };
@@ -1687,7 +1826,7 @@ function positionedPageSlices(box: PositionedBox): { leadingBreak: boolean; slic
 /** A forced break moves the contents while a definite height stays in normal flow. */
 function detachFixedBoxBreak(box: PositionedBox, fixedContainer: boolean | undefined): PositionedBox {
   if (!box.fixedBlockSize && !fixedContainer) return box;
-  const index = box.elements.indexOf(forcedPageBreak);
+  const index = box.elements.findIndex(isForcedPageBreak);
   if (index < 1) return box;
   const elements = box.elements.slice(0, index);
   if (elements.every(element => element[pageOverlay] !== undefined)) return box;
@@ -1707,7 +1846,7 @@ function detachFixedBoxBreak(box: PositionedBox, fixedContainer: boolean | undef
   }
   const forcedContinuation = box.elements.slice(index);
   for (const [i, element] of forcedContinuation.entries()) {
-    if (forcedContinuation[i - 1] === forcedPageBreak && element.spaceBefore) {
+    if (isForcedPageBreak(forcedContinuation[i - 1]) && element.spaceBefore) {
       htmlPageBreakMargins.set(element, element.spaceBefore);
     }
   }
@@ -1779,7 +1918,7 @@ export function positionedBoxes(
     const split = items.map((item): Item => {
       const { box } = item;
       const { row } = box;
-      const at = box.elements.indexOf(forcedPageBreak);
+      const at = box.elements.findIndex(isForcedPageBreak);
       const trackHeight = row && fixedRows.get(row.top);
       if (row === undefined || trackHeight === undefined || Math.abs(trackHeight - row.height) > LAYOUT_EPSILON
         || at <= 0 || box.elements.slice(0, at).every(element => element[pageOverlay] !== undefined)) return item;
@@ -1788,7 +1927,7 @@ export function positionedBoxes(
     });
     // Breaks inside auto tracks still use the ordinary in-flow split.
     if (split.some(item => item.gridSlices !== undefined)
-      && !split.some(({ box }) => box.elements.lastIndexOf(forcedPageBreak) > 0)) items = split;
+      && !split.some(({ box }) => box.elements.some((element, index) => index > 0 && isForcedPageBreak(element)))) items = split;
   }
   const intervals: Interval[] = items.map(item => {
     const { box } = item;
@@ -1840,11 +1979,11 @@ export function positionedBoxes(
       if (growth > LAYOUT_EPSILON) {
         const resumed = items.map(({ box, index }) => {
           const next = box.flexContinuation?.resume() ?? box;
-          if (next.elements[0] !== forcedPageBreak) return { box: next, index };
+          if (!isForcedPageBreak(next.elements[0])) return { box: next, index };
           const { slices } = positionedPageSlices(next);
           return { box: slices.length === 1 ? slices[0] : next, index };
         });
-        if (resumed.every(({ box }) => !box.elements.includes(forcedPageBreak))) {
+        if (resumed.every(({ box }) => !box.elements.some(isForcedPageBreak))) {
           // A stretched first item can extend past its row. Later rows
           // advance by the new line size, and the final one contains its
           // items' bottom edges before normal flow resumes.
@@ -1863,11 +2002,11 @@ export function positionedBoxes(
     const adjusted = parallelBreaks || forcedTracks?.size ? items.map(item => {
       const { box } = item;
       if (box.row === undefined || !(forcedTracks?.has(box.row.top) || (parallelBreaks && box.breakBefore !== undefined))
-        || !box.elements.includes(forcedPageBreak)) return item;
+        || !box.elements.some(isForcedPageBreak)) return item;
       const { leadingBreak, slices } = positionedPageSlices(box);
       return leadingBreak && slices.length === 1 ? { ...item, box: { ...slices[0], row: box.row } } : item;
     }) : items;
-    if (!adjusted.some(({ box }) => box.elements.includes(forcedPageBreak))) {
+    if (!adjusted.some(({ box }) => box.elements.some(isForcedPageBreak))) {
       for (const track of band.tracks) {
         if (forcedTracks?.has(track.top)) track.breakBefore = true;
       }
@@ -1911,7 +2050,7 @@ export function positionedBoxes(
   // container advances normal flow by its own height while overflow
   // continues through the print area.
   if (spacing.fixedContainer && last.bottom > height + LAYOUT_EPSILON
-    && !elements.some(element => element === forcedPageBreak || element.mayForcePageBreak)) {
+    && !elements.some(element => isForcedPageBreak(element) || element.mayForcePageBreak)) {
     const frame: BoxFrame = { marginLeft: 0, marginRight: 0, insetLeft: 0, insetRight: 0, insetTop: 0, insetBottom: 0,
       minHeight: 0 };
     const container: PositionedBox = { x: 0, y: 0, width, height, frame, elements,

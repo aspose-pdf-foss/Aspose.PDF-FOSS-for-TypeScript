@@ -80,7 +80,8 @@ import { serializeSvg } from './svgserialize.js';
 import { svgFigure } from './cssframe.js';
 import { floatElement } from './flowfloat.js';
 import { textExtents } from './textextents.js';
-import { MIN_CONTENT_WIDTH, forcedPageBreak, htmlPageBreakMargins, htmlStartMargins, pageOverlay, type FlowClear, type FlowElement,
+import { MIN_CONTENT_WIDTH, authoredPageBreak, isForcedPageBreak, leadingFloatPageBreak,
+  htmlPageBreakMargins, htmlStartMargins, pageOverlay, type FlowClear, type FlowElement,
   type FlowPageArea, type MeasureContext, type PlaceContext } from './flowelement.js';
 import type { Page } from './page.js';
 import { placeRunGoTo, type DeferredLink } from './runlink.js';
@@ -796,7 +797,7 @@ function mapBox(
   }
   const side = box.float;
   const mapped = mapBoxElements(r, spaceBefore, side === 'none' ? c : { ...c, ignorePageBreaks: true }, containingHeight, ordinal);
-  const els = side === 'none' ? mapped : mapped.filter(el => el !== forcedPageBreak);
+  const els = side === 'none' ? mapped : mapped.filter(el => !isForcedPageBreak(el));
   if (side === 'none' || els.length === 0 || c.makeFloat === undefined)
     return attribute(els, box.el, c);
   // The frame takes its margins out of this rectangle. That same outer
@@ -830,7 +831,7 @@ function mapBoxElements(
     : ordinal !== undefined ? mapList([r], [0], spaceBefore, c, ordinal) : mapBoxInner(r, spaceBefore, c);
   if (!grouped && box.el !== null && c.fragments.target(box.el)) {
     const el = box.el;
-    let first = els.findIndex(element => element !== forcedPageBreak && element[pageOverlay] === undefined);
+    let first = els.findIndex(element => !isForcedPageBreak(element) && element[pageOverlay] === undefined);
     if (first < 0) {
       first = els.length;
       els.push({ spaceBefore, placeWhenEmpty: true, place: () => ({ usedHeight: 0, drew: false, remainder: null }),
@@ -978,14 +979,14 @@ function mapFloatAvoidingFlex(
   const canSkipFirstLineBreak = axes.row && c.preservePageBreakMarkers === undefined && r.box.style.breakBefore !== 'page';
   // Keep the existing boundaries when no preceding HTML float can change
   // them, or when an enclosing layout consumes literal markers.
-  if ((!lastFloat || c.preservePageBreakMarkers === true) && normal.includes(forcedPageBreak)) return normal;
-  const leadsWithBreak = normal[firstInFlow(normal)] === forcedPageBreak;
+  if ((!lastFloat || c.preservePageBreakMarkers === true) && normal.some(isForcedPageBreak)) return normal;
+  const leadsWithBreak = isForcedPageBreak(normal[firstInFlow(normal)]);
   if (leadsWithBreak && !canSkipFirstLineBreak
     && (!axes.wrap || c.preservePageBreakMarkers === 'leading' || r.box.style.breakBefore === 'page')) return normal;
   if (spaceBefore !== 0 && leadsWithBreak) {
     // The sibling mapper retains the margin of the enclosing box if this
     // break survives channel selection. Keep the line's own spacing here.
-    const index = normal.findIndex(element => element !== forcedPageBreak && element[pageOverlay] === undefined);
+    const index = normal.findIndex(element => !isForcedPageBreak(element) && element[pageOverlay] === undefined);
     if (index >= 0) {
       const element = normal[index];
       normal[index] = withSpaceBefore(element, (element.spaceBefore ?? 0) - spaceBefore);
@@ -998,7 +999,7 @@ function mapFloatAvoidingFlex(
       if (!leadingFloats || !canSkipFirstLineBreak) return layout;
       const { elements } = layout;
       const first = firstInFlow(elements);
-      if (elements[first] !== forcedPageBreak) return layout;
+      if (!isForcedPageBreak(elements[first])) return layout;
       return { ...layout, elements: [...elements.slice(0, first), ...elements.slice(first + 1)] };
     };
     if (!besideFloat || floatInsets === undefined) return select({ elements: normal, width });
@@ -1047,7 +1048,7 @@ function attribute(
   const overflowed = once(c, { el, kind: 'degraded', construct: 'overflow' });
   const squeezed = once(c, { el, kind: 'degraded', construct: 'squeezed' });
   for (const el of els) {
-    if (el === forcedPageBreak || el.onCompromise !== undefined) continue;
+    if (isForcedPageBreak(el) || el.onCompromise !== undefined) continue;
     el.onCompromise = (how) => {
       (how === 'scaled' ? scaled : how === 'squeezed' ? squeezed : overflowed)();
     };
@@ -1124,7 +1125,7 @@ function mapBoxInner(
     const statedHeight = framed === r && box.kind === 'block' && style.display === 'block' && box.float === 'none'
       ? layoutLength(style.height) : undefined;
     if (statedHeight !== undefined && r.contentWidth > 0 && elements.length > 0
-      && !elements.some(element => element === forcedPageBreak || element.mayForcePageBreak || element.float !== undefined)) {
+      && !elements.some(element => isForcedPageBreak(element) || element.mayForcePageBreak || element.float !== undefined)) {
       const contentWidth = pt(r.contentWidth);
       const contentHeight = measureElements(elements, contentWidth);
       if (contentHeight > pt(statedHeight) + 1e-8) {
@@ -1547,7 +1548,7 @@ function positionLayoutItems(
     const box = positionedItem(rect, cw, ch, c, true);
     const style = rect.value.box.style;
     if (!c.ignorePageBreaks && (style.breakBefore === 'page'
-      || box.elements.find(element => element[pageOverlay] === undefined) === forcedPageBreak))
+      || isForcedPageBreak(box.elements.find(element => element[pageOverlay] === undefined))))
       box.breakBefore = rect.row === undefined ? pt(marginPx(style.marginTop, width) ?? 0) : 0;
     const { continuedRow } = rect;
     if (!c.ignorePageBreaks && continuedRow !== undefined) {
@@ -1642,7 +1643,7 @@ function positionedItem(rect: LayoutRect, cw: number, ch: number | undefined, c:
   const resolveFragmentInsets: NonNullable<PositionedBox['resolveFragmentInsets']> = [];
   const positioned: PositionedBox[] = [];
   const mayFragment = !rect.fixedBlockSize
-    && content.elements.some(element => element === forcedPageBreak || element.mayForcePageBreak);
+    && content.elements.some(element => isForcedPageBreak(element) || element.mayForcePageBreak);
   for (const child of box.positioned ?? []) {
     const gridContaining = child.style.position === 'absolute' && (style.display === 'grid' || style.display === 'inline-grid');
     const { top, bottom } = child.style;
@@ -2387,7 +2388,7 @@ function* mapSiblingsSteps(
   let completedlower = 0;
   const observe = (elements: FlowElement[], boxes: BoxNode[], after: boolean, offset: number): void => {
     let i = after ? elements.length - 1 : 0;
-    while (elements[i] === forcedPageBreak) i += after ? -1 : 1;
+    while (isForcedPageBreak(elements[i])) i += after ? -1 : 1;
     if (elements[i] === undefined) return;
     [elements[i]] = paintOrderedBoxes([elements[i]], (where, paint) => {
       const result = paint();
@@ -2412,7 +2413,7 @@ function* mapSiblingsSteps(
     const gap = i === 0 && box.float !== 'none' && c.makeFloat !== undefined ? resolved[i].marginTop : gaps[i];
     carry += i === 0 && keepFirstBreakMargin && startsNewPage ? outerMargins(resolved[i]).top : gap;
     const childContext: Ctx = c.preservePageBreakMarkers === 'leading'
-      && out.some(element => element !== forcedPageBreak && element[pageOverlay] === undefined)
+      && out.some(element => !isForcedPageBreak(element) && element[pageOverlay] === undefined)
       ? { ...c, preservePageBreakMarkers: undefined } : c;
     let els: FlowElement[];
     if (resolved[i].box.kind === 'list-item') {
@@ -2432,16 +2433,26 @@ function* mapSiblingsSteps(
     }
     if (childContext !== c) c.lastFloat = childContext.lastFloat;
     const firstInFlow = els.findIndex(el => el[pageOverlay] === undefined);
-    const startsWithBreak = els[firstInFlow] === forcedPageBreak;
+    // The first in-flow child's authored break belongs at the start of the
+    // containing block, before any leading floats belonging to that block.
+    const first = els[firstInFlow];
+    if (startsNewPage && box.style.breakBefore !== 'page' && first?.float !== undefined && breaksBefore(box, true)) {
+      const boundary = els.findIndex(element => element.float === undefined && element[pageOverlay] === undefined);
+      if (els[boundary] === authoredPageBreak) {
+        els.splice(boundary, 1);
+        els.splice(firstInFlow, 0, leadingFloatPageBreak);
+      }
+    }
+    const startsWithBreak = isForcedPageBreak(els[firstInFlow]);
     if (!c.ignorePageBreaks && box.el !== null && box.style.breakBefore === 'page' && box.float === 'none'
       && !startsWithBreak) {
-      out.push(forcedPageBreak);
+      out.push(authoredPageBreak);
     }
     // A flex line or grid track can propagate a break discovered only after
     // layout. If it starts the box, keep only the margin on the new page.
     if (startsWithBreak && !startsNewPage && boxIndex > 0) {
       const top = outerMargins(resolved[boxIndex]).top;
-      const first = els.findIndex(el => el !== forcedPageBreak && el[pageOverlay] === undefined);
+      const first = els.findIndex(el => !isForcedPageBreak(el) && el[pageOverlay] === undefined);
       if (first >= 0 && top !== carry) {
         const element = els[first];
         els[first] = withSpaceBefore(element, (element.spaceBefore ?? 0) + pt(top - carry));
@@ -2452,7 +2463,7 @@ function* mapSiblingsSteps(
     }
     if (els.length === 0) break operationUnit;
     const leading = staticChildren?.get(boxIndex);
-    if (leading !== undefined && out.every(element => element === forcedPageBreak))
+    if (leading !== undefined && !out.some(element => !isForcedPageBreak(element)))
       observe(els, leading, false, 0);
     const following = staticChildren?.get(i);
     if (following !== undefined) observe(els, following, true, pt(outerMargins(resolved[i - 1]).bottom));
@@ -2462,7 +2473,7 @@ function* mapSiblingsSteps(
     }
     yield context.progress('lower', ++completedlower, undefined, undefined);
   }
-  if (keepLastBreakMargin && out.at(-1) === forcedPageBreak) {
+  if (keepLastBreakMargin && isForcedPageBreak(out.at(-1))) {
     // The final positioned slice uses this spacing before its ending inset.
     // The empty block can also be the static-position anchor of a child.
     const margin = out.length === 1 && !keepFirstBreakMargin ? carry : gaps[resolved.length];
@@ -2539,7 +2550,7 @@ export function* lowerHtmlSteps(root: HtmlDocument, options: CssFlowOptions, con
   for (const element of lowered) {
     if (element.spaceBefore) htmlPageBreakMargins.set(element, element.spaceBefore);
   }
-  const first = lowered.find(element => element !== forcedPageBreak && element[pageOverlay] === undefined);
+  const first = lowered.find(element => !isForcedPageBreak(element) && element[pageOverlay] === undefined);
   const margin = c.printStartMargin ?? 0;
   if (first !== undefined && (margin !== 0 || (first.float !== undefined && first.spaceBefore))) {
     htmlStartMargins.set(first, margin);

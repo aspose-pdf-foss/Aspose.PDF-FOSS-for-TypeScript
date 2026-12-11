@@ -546,6 +546,8 @@ export interface TextBlockOptions extends Omit<StampOptions, 'align' | 'rotate' 
   tabOrigin?: number;
   /** @internal CSS line counts for a fragmented grid paragraph. */
   lineKeep?: { orphans: number; widows: number; relax?: boolean; lookahead?: WeakMap<TextRun[], WidowLookahead> };
+  /** @internal Keep a zero-height prefix with the first line that advances. */
+  deferZeroHeightPrefix?: boolean;
 }
 
 interface NormalizedBlockOptions {
@@ -891,7 +893,7 @@ function layoutBlockRuns(
     cache.set(source, lookahead);
   }
   return layoutRuns(resolved.map(r => r.layout), width, height, o.leading, o.fontSize, options.firstLineIndent ?? 0,
-    o.hyphen, o.tabs, options.breakAnywhere, undefined, options.lineKeep, lookahead);
+    o.hyphen, o.tabs, options.breakAnywhere, undefined, options.lineKeep, lookahead, options.deferZeroHeightPrefix);
 }
 
 function validateRect(rect: [number, number, number, number], allowZeroHeight = false): void {

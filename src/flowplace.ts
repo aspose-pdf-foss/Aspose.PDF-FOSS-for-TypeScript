@@ -11,7 +11,7 @@ import { runOperation, type OperationContext, type OperationSteps } from './oper
 import type { Document } from './document.js';
 import type { Page } from './page.js';
 import type { StructElement } from './struct.js';
-import { forcedPageBreak, htmlPageBreakMargins, htmlStartMargins, pageOverlay,
+import { forcedPageBreak, htmlPageBreakMargins, htmlStartMargins, isForcedPageBreak, leadingFloatPageBreak, pageOverlay,
   type BaselineOffsets, type FlowElement, type FlowPageArea } from './flowelement.js';
 import { UnsupportedFeatureError } from './errors.js';
 import {
@@ -116,10 +116,14 @@ export function* placeElementsSteps(doc: Document, page: Page, elements: FlowEle
     let stopped: PlaceElementsResult | undefined;
     operationUnit: {
     const el = elements[i];
-    if (el === forcedPageBreak) {
+    if (isForcedPageBreak(el)) {
       // Keep the boundary in the remainder so a trailing empty break still
       // asks for a fresh rect and consecutive breaks can leave a blank one.
-      if (started || startedAtBreak || options.stopAtLeadingPageBreak) stopped = stop(elements.slice(i));
+      if (started || startedAtBreak || options.stopAtLeadingPageBreak) {
+        const remainder = elements.slice(i);
+        remainder[0] = forcedPageBreak;
+        stopped = stop(remainder);
+      } else if (el === leadingFloatPageBreak) break operationUnit;
       startedAtBreak = true;
       break operationUnit;
     }
