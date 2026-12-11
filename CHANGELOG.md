@@ -1093,6 +1093,21 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ### Fixed
 
+- **HTML frame decoration across forced page breaks.** Auto-height positioned
+  frames paint their backgrounds and side borders to the print boundary on
+  intermediate pages. Gradients continue across the combined frame, and the
+  last fragment keeps its own height and ending border. (f2jz.47)
+
+- **Absolute HTML insets across forced page breaks.** Block-axis insets,
+  including percentages, use the full fragmented padding box. An absolute
+  child can paint in an earlier fragment or keep its static horizontal
+  position when it moves to a later page. (f2jz.46)
+
+- **Affine transforms at HTML print page cuts.** Rotated, skewed, and scaled
+  text can paint across a physical page boundary. Each page clips the paint
+  and its link polygons to the print area and retains the laid-out size and
+  position of the text. (f2jz.36)
+
 - **Zero-height lines in HTML print.** Text with `line-height:0` paints with
   zero vertical advance. Paragraphs, lists, table cells, and CSS layout items
   can place that text, and pagination consumes the painted lines once. (f2jz.42)

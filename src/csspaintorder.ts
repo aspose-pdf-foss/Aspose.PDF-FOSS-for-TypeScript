@@ -1,6 +1,6 @@
 /** Compose CSS layers while Flow retains the original layout sequence. */
 import { retainStackingSlots, type CssStackingContext } from './cssbox.js';
-import { currentPaintTransform } from './csstransformpaint.js';
+import { currentPaintTransform, paintWithTransform } from './csstransformpaint.js';
 import type { PlaceContext } from './flowelement.js';
 import { normalizeContents, streamOf } from './pagecontent.js';
 import type { PdfDict, PdfObject, PdfRef } from './types.js';
@@ -354,6 +354,26 @@ export class CssPaintOrder {
       }
     }
   }
+}
+
+/** Reenter the placement's page and transform after normal flow has left it. */
+export function captureCssPlacement(ctx: PaintContext) {
+  const active = activeLayers.get(ctx.page.Dict);
+  const matrix = currentPaintTransform(ctx.page);
+  if (active?.scope !== undefined) retainStackingSlots(active.scope);
+  return {
+    scope: active?.scope,
+    paint(paint: () => void): void {
+      const draw = () => {
+        const current = currentPaintTransform(ctx.page);
+        if (matrix === current) paint();
+        else paintWithTransform(ctx, mul(matrix ?? IDENTITY, current === undefined ? IDENTITY : invert(current)), paint);
+      };
+      if (active !== undefined && activeLayers.get(ctx.page.Dict)?.state.owner !== active.state.owner)
+        active.state.owner.paint(ctx, draw);
+      else draw();
+    },
+  };
 }
 
 // Grid ink continued from an earlier page paints after ordinary block frames

@@ -40,6 +40,12 @@ with the unshifted link geometry, so the built-in font's metrics can differ
 from Chrome's. A save-and-reopen test checks the moved destination and the
 logical tag shared by both clickable slices.
 
+Chrome 159.0.8154.59 also printed skewed, rotated, and scaled versions of
+the short overflow fixture. The tests check that transformed paint clips to
+the physical print margins. Across a cut, the link quads meet at the seam
+and cover the original transformed area from the caller-owned rect control.
+The rotated corner also verifies a deferred target and one logical link tag.
+
 Chrome 158.0.8127.108 printed `shortOverflow` inside 260 px left and right
 floats, with `After` outside the float. Page one places `After` beside the
 float and prints Line01 through Line10. Page two keeps the float's horizontal

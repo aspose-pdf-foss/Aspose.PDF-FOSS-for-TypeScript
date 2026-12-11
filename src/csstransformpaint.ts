@@ -1,12 +1,21 @@
 /** Apply one CSS painting transform to PDF content and its new annotations. */
 import type { FlowPageArea, PlaceContext } from './flowelement.js';
-import { apply, IDENTITY, mul, translate, type Matrix, type Rect } from './text.js';
+import { apply, IDENTITY, invert, mul, translate, type Matrix, type Rect } from './text.js';
 import { bounds, boxCorners } from './tableorient.js';
-import { appendTransformedDrawing } from './pagecontent.js';
+import { appendTransformedDrawing, type DrawingClip } from './pagecontent.js';
 import { isArray, isDict, isName, type PdfDict } from './types.js';
 import { finiteArray, wrapWidgetAppearance, type WidgetTransform } from './widgettransform.js';
+import type { RunLinkGeometry } from './runlink.js';
 
 type Doc = PlaceContext['doc'];
+
+function determinant([a, b, c, d]: Matrix): number {
+  return a * d - b * c;
+}
+
+function isTranslation([a, b, c, d]: Matrix): boolean {
+  return a === 1 && b === 0 && c === 0 && d === 1;
+}
 
 function widgetAppearance(doc: Doc, dict: PdfDict, from: Rect, to: Rect, matrix: Matrix): void {
   const ap = doc.resolve(dict.get('AP'));
@@ -37,7 +46,7 @@ function placeAnnotation(doc: Doc, dict: PdfDict, matrix: Matrix): void {
       ? finiteArray(doc, existing, existing.length) : undefined;
     const points = raw === undefined ? boxCorners(from, matrix)
       : raw.flatMap((x, i) => i % 2 === 0 ? [apply(matrix, x, raw[i + 1])] : []);
-    if (matrix[0] * matrix[3] - matrix[1] * matrix[2] < 0) {
+    if (determinant(matrix) < 0) {
       // Link quads are counterclockwise in PDF's upward coordinate space.
       for (let i = 0; i < points.length; i += 4) [points[i + 1], points[i + 3]] = [points[i + 3], points[i + 1]];
     }
@@ -64,8 +73,8 @@ export function currentPaintTransform(page: PlaceContext['page']): Matrix | unde
 
 /** Snapshot the source scope now so a link can be created on another page's
  * turn. Its annotation must not inherit whatever scope its target is in. */
-export function captureLinkGeometry(page: PlaceContext['page']): (dict: PdfDict) => void {
-  const matrix = scopes.get(page.Dict)?.matrix;
+export function captureLinkGeometry(page: PlaceContext['page'], pageCoordinates = false): (dict: PdfDict) => void {
+  const matrix = pageCoordinates ? undefined : scopes.get(page.Dict)?.matrix;
   return dict => {
     scopes.get(page.Dict)?.added.set(dict, null);
     if (matrix !== undefined) placeAnnotation(page.Document, dict, matrix);
@@ -76,7 +85,7 @@ export function paintedFragmentTarget(page: PlaceContext['page'], x: number, top
   const matrix = scopes.get(page.Dict)?.matrix;
   if (matrix === undefined) return { page, x, top };
   [x, top] = apply(matrix, x, top);
-  const pageAt = translatedPageLookup(matrix, area);
+  const pageAt = printPageLookup(matrix, area);
   if (pageAt === undefined || area === undefined || (top >= area.top - area.height && top <= area.top))
     return { page, x, top };
   const index = Math.max(0, area.index + Math.floor((area.top - top) / area.height));
@@ -89,7 +98,7 @@ export function paintedFragmentTarget(page: PlaceContext['page'], x: number, top
 
 /** CSS matrices are applied per drawing scope. Annotation geometry receives
  *  the composed matrix once so nested rotations do not inflate widget boxes. */
-export function paintWithTransform(ctx: Pick<PlaceContext, 'doc' | 'page'>, matrix: Matrix, paint: () => void, clip?: Rect): void {
+export function paintWithTransform(ctx: Pick<PlaceContext, 'doc' | 'page'>, matrix: Matrix, paint: () => void, clip?: DrawingClip): void {
   const { doc, page } = ctx;
   const before = doc.resolve(page.Dict.get('Annots'));
   const first = isArray(before) ? before.length : 0;
@@ -119,17 +128,20 @@ export function paintWithTransform(ctx: Pick<PlaceContext, 'doc' | 'page'>, matr
   }
 }
 
-type TextPaint = (page: PlaceContext['page'], clip: Rect, primary: boolean) => void;
+export type LinkPageClip = (rect: Rect) => RunLinkGeometry | undefined;
+type TextPaint = (page: PlaceContext['page'], clipLink: LinkPageClip, primary: boolean) => void;
 
 interface TextPageCuts {
   source: number;
+  verticalExtent(rect: Rect): [number, number];
   wholePage(bottom: number, top: number): number | undefined;
   paint(bottom: number, top: number, draw: TextPaint): void;
 }
 
-function translatedPageLookup(matrix: Matrix, area: FlowPageArea | undefined, clipText = false): FlowPageArea['pageAt'] {
-  if (area === undefined || area.local || area.height <= 0 || matrix[0] !== 1 || matrix[1] !== 0
-    || matrix[2] !== 0 || matrix[3] !== 1 || (!clipText && matrix[5] === 0)) return undefined;
+function printPageLookup(matrix: Matrix, area: FlowPageArea | undefined, clipText = false): FlowPageArea['pageAt'] {
+  const det = determinant(matrix);
+  if (area === undefined || area.local || area.height <= 0 || !Number.isFinite(det) || det === 0
+    || (!clipText && matrix[5] === 0 && isTranslation(matrix))) return undefined;
   return area.pageAt;
 }
 
@@ -139,24 +151,92 @@ function checkedPageIndex(doc: Doc, index: number): number {
   return index;
 }
 
-/** Use a physical print-area slice for each visible part of a translated or
- *  clipped grid line. The clip and link geometry use layout coordinates. */
-export function translatedTextPages(
+type Point = [number, number];
+const cutEpsilon = 1e-8;
+
+/** Clip in physical page coordinates, pinning intersection coordinates to
+ *  the edge so the two pages share precisely the same cut. */
+function clipPolygon(points: Point[], [left, bottom, right, top]: Rect): Point[] {
+  const edges = [[0, left, 1], [1, bottom, 1], [0, right, -1], [1, top, -1]] as const;
+  for (const [axis, edge, sign] of edges) {
+    const clipped: Point[] = [];
+    let prev = points.at(-1);
+    if (prev === undefined) return [];
+    for (const point of points) {
+      const inside = (point[axis] - edge) * sign >= 0;
+      if (inside !== ((prev[axis] - edge) * sign >= 0)) {
+        const ratio = (edge - prev[axis]) / (point[axis] - prev[axis]);
+        const other = axis === 0 ? 1 : 0;
+        const across = prev[other] + (point[other] - prev[other]) * ratio;
+        clipped.push(axis === 0 ? [edge, across] : [across, edge]);
+      }
+      if (inside) clipped.push(point);
+      prev = point;
+    }
+    points = clipped;
+  }
+  // A cut through a corner can leave coincident or collinear vertices.
+  const distinct = points.filter((p, i) => {
+    const q = points[(i + 1) % points.length];
+    return Math.hypot(p[0] - q[0], p[1] - q[1]) > cutEpsilon;
+  });
+  return distinct.filter((p, i) => {
+    const a = distinct[(i + distinct.length - 1) % distinct.length], b = distinct[(i + 1) % distinct.length];
+    return Math.abs((p[0] - a[0]) * (b[1] - p[1]) - (p[1] - a[1]) * (b[0] - p[0])) > cutEpsilon ** 2;
+  });
+}
+
+/** PDF links require quadrilaterals. Subdivide a non-quad convex cut by
+ *  joining its interior center to the edge midpoints. */
+function cutLinkGeometry(rect: Rect, cut: Rect, matrix: Matrix): RunLinkGeometry | undefined {
+  const polygon = clipPolygon(boxCorners(rect, matrix), cut);
+  const n = polygon.length;
+  if (n < 3) return undefined;
+  if (determinant(matrix) < 0) polygon.reverse();
+  let quads = polygon;
+  if (n !== 4) {
+    const center: Point = [polygon.reduce((sum, p) => sum + p[0], 0) / n,
+      polygon.reduce((sum, p) => sum + p[1], 0) / n];
+    const midpoints: Point[] = polygon.map(([x, y], i) => {
+      const [u, v] = polygon[(i + 1) % n];
+      return [(x + u) / 2, (y + v) / 2];
+    });
+    quads = polygon.flatMap((p, i) => [p, midpoints[i], center, midpoints[(i + n - 1) % n]]);
+  }
+  return { rect: bounds(polygon), quadPoints: quads.flat() };
+}
+
+/** Route transformed lines to their physical print slices. The paint clip
+ *  maps the page back to layout space. Link polygons clip in page space. */
+export function transformedTextPages(
   page: PlaceContext['page'], area: FlowPageArea | undefined,
   paintOnPage: (source: PlaceContext['page'], target: PlaceContext['page'], draw: () => void) => void,
 ): TextPageCuts | undefined {
   const matrix = currentPaintTransform(page) ?? (area?.clipText ? IDENTITY : undefined);
   if (matrix === undefined || area === undefined) return undefined;
-  const pageAt = translatedPageLookup(matrix, area, area.clipText);
+  const pageAt = printPageLookup(matrix, area, area.clipText);
   if (pageAt === undefined) return undefined;
+  const inverse = invert(matrix);
+  if (!inverse.every(Number.isFinite)) return undefined;
   const { x, width, height, index } = area;
   const pageBottom = area.top - height;
-  const [, , , , dx, dy] = matrix;
-  const epsilon = 1e-8;
-  const firstPage = (top: number) => index + Math.floor((area.top - top - dy + epsilon) / height);
-  const lastPage = (bottom: number) => index + Math.ceil((area.top - bottom - dy - epsilon) / height) - 1;
+  const pageRect: Rect = [x, pageBottom, x + width, area.top];
+  const [, b, c, , , dy] = matrix;
+  const translation = isTranslation(matrix);
+  const firstPage = (top: number) => index + Math.floor((area.top - top + cutEpsilon) / height);
+  const lastPage = (bottom: number) => index + Math.ceil((area.top - bottom - cutEpsilon) / height) - 1;
   return {
     source: index,
+    verticalExtent(rect) {
+      if (translation) return [rect[1] + dy, rect[3] + dy];
+      const polygon = boxCorners(rect, matrix);
+      const [left, bottom, right, top] = bounds(polygon);
+      if (right <= x || left >= x + width) return [Infinity, -Infinity];
+      if (left >= x && right <= x + width) return [bottom, top];
+      // Only the part inside the print width can intersect another page.
+      const visible = bounds(clipPolygon(polygon, [x, bottom, x + width, top]));
+      return [visible[1], visible[3]];
+    },
     wholePage(bottom, top) {
       const first = firstPage(top);
       return first >= 0 && first === lastPage(bottom) ? first : undefined;
@@ -166,15 +246,21 @@ export function translatedTextPages(
       const last = lastPage(bottom);
       if (last < first) return;
       checkedPageIndex(page.Document, last);
-      const middle = index + Math.floor((area.top - (bottom + top) / 2 - dy) / height);
+      const middle = index + Math.floor((area.top - (bottom + top) / 2) / height);
       const primary = Math.min(last, Math.max(first, middle));
       const paintSlice = (target: number): void => {
         const shift = (target - index) * height;
         const dest = target === index ? page : pageAt(target);
-        const clip: Rect = [x - dx, pageBottom - dy - shift, x + width - dx, area.top - dy - shift];
-        const transform = target === index ? IDENTITY : mul(matrix, translate(0, shift));
+        const cut: Rect = [x, pageBottom - shift, x + width, area.top - shift];
+        const polygon = boxCorners(cut, inverse);
+        const clip = b === 0 && c === 0 ? bounds(polygon) : { polygon };
+        const pageMatrix = target === index ? matrix : mul(matrix, translate(0, shift));
+        const clipLink: LinkPageClip = 'polygon' in clip ? rect => cutLinkGeometry(rect, pageRect, pageMatrix)
+          : ([l, bottom, r, top]) => ({ rect: [Math.max(clip[0], l), Math.max(clip[1], bottom),
+            Math.min(clip[2], r), Math.min(clip[3], top)] });
+        const transform = target === index ? IDENTITY : pageMatrix;
         const paint = () => paintWithTransform(
-          { doc: page.Document, page: dest }, transform, () => draw(dest, clip, target === primary), clip);
+          { doc: page.Document, page: dest }, transform, () => draw(dest, clipLink, target === primary), clip);
         if (target === index) paint();
         else paintOnPage(page, dest, paint);
       };

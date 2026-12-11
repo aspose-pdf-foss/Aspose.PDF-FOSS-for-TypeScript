@@ -33,7 +33,7 @@ import {
 import { placeRunLinks, hasRunLinkArea, isDeferredLink, type RunLinkBox, type RunLink, type LinkedRun, type RunLinkGroup } from './runlink.js';
 import { coverageOf, drawsNothing, type Undrawable } from './textcoverage.js';
 import type { FlowPageArea } from './flowelement.js';
-import { translatedTextPages } from './csstransformpaint.js';
+import { transformedTextPages, type LinkPageClip } from './csstransformpaint.js';
 import { paintCssPageSlice } from './csspaintorder.js';
 import type { Rect } from './text.js';
 import { getStd14Sfnt } from './std14fonts.js';
@@ -1148,9 +1148,13 @@ function runLinkBox(b: SegmentBox, r: ResolvedRun): RunLinkBox | undefined {
 }
 
 /** A page slice follows the occupied part of a line, including its clickable area. */
-function linePaintExtent(line: LaidLine, boxes: SegmentBox[], runs: ResolvedRun[], top: number): [number, number] {
+function linePaintExtent(
+  line: LaidLine, boxes: SegmentBox[], runs: ResolvedRun[], top: number, project: (rect: Rect) => [number, number],
+): [number, number] {
   let bottom = Infinity, highest = -Infinity;
-  const include = (low: number, high: number): void => {
+  const include = (rect: Rect): void => {
+    if (rect[3] <= rect[1]) return;
+    const [low, high] = project(rect);
     if (high <= low) return;
     bottom = Math.min(bottom, low);
     highest = Math.max(highest, high);
@@ -1159,8 +1163,9 @@ function linePaintExtent(line: LaidLine, boxes: SegmentBox[], runs: ResolvedRun[
     const box = boxes[i];
     const run = runs[box.run];
     const layout = run.layout;
+    const left = box.x, right = left + box.width;
     if (isAtomicRun(layout)) {
-      include(top - line.height, top);
+      include([left, top - line.height, right, top]);
       continue;
     }
     if (box.tab || text.length === 0) continue;
@@ -1169,19 +1174,21 @@ function linePaintExtent(line: LaidLine, boxes: SegmentBox[], runs: ResolvedRun[
     if (font?.outlines === 'glyf' && run.shaping === undefined && !layout.driver.contextual) {
       const ink = glyphInkBounds(font, text);
       const scale = layout.fontSize / font.unitsPerEm;
-      include(y + ink.bottom * scale, y + ink.top * scale);
+      include([left, y + ink.bottom * scale, right, y + ink.top * scale]);
     } else {
-      include(top - line.height, top);
+      include([left, top - line.height, right, top]);
     }
     const link = runLinkBox(box, run);
-    if (link !== undefined) include(link.rect[1], link.rect[3]);
+    if (link !== undefined) include(link.rect);
     const decoration = run.decor;
     if (decoration === undefined) continue;
     const base = run.ownDecor ? y : box.baseline;
     const bg = decoration.background;
-    if (bg !== undefined) include(base + bg.bottom - bg.padding, base + bg.top + bg.padding);
+    if (bg !== undefined) include([left - bg.padding, base + bg.bottom - bg.padding,
+      right + bg.padding, base + bg.top + bg.padding]);
     for (const rule of [decoration.underline, decoration.strikethrough]) {
-      if (rule !== undefined) include(base + rule.offset - rule.thickness / 2, base + rule.offset + rule.thickness / 2);
+      if (rule !== undefined) include([left, base + rule.offset - rule.thickness / 2,
+        right, base + rule.offset + rule.thickness / 2]);
     }
   }
   return [bottom, highest];
@@ -1468,7 +1475,7 @@ export function flowTextBlock(
     const baselines = lineBaselines(lines, blockTop);
     const boxes = segmentBoxes(lines, x, w, baselines, ro, resolved);
     const paintLines = (
-      page: Page, lines: LaidLine[], boxes: SegmentBox[], y: number, h: number, clip?: Rect, primary = true,
+      page: Page, lines: LaidLine[], boxes: SegmentBox[], y: number, h: number, clipLink?: LinkPageClip, primary = true,
       linkGroups?: (RunLinkGroup | undefined)[],
     ): void => {
       const ink = primary || options.tag === undefined ? options : { ...options, tag: undefined, artifact: true };
@@ -1492,10 +1499,14 @@ export function flowTextBlock(
       const linkBoxes = boxes.map((b, i) => {
         const link = runLinkBox(b, resolved[b.run]);
         if (link === undefined) return undefined;
-        if (clip !== undefined) link.rect = [Math.max(clip[0], link.rect[0]), Math.max(clip[1], link.rect[1]),
-          Math.min(clip[2], link.rect[2]), Math.min(clip[3], link.rect[3])];
+        if (clipLink !== undefined) {
+          const geometry = clipLink(link.rect);
+          if (geometry === undefined) return undefined;
+          link.rect = geometry.rect;
+          link.quadPoints = geometry.quadPoints;
+        }
         if (linkGroups?.[i] !== undefined) link.group = linkGroups[i];
-        return (clip === undefined && orderedTag === undefined) || hasRunLinkArea(link) ? link : undefined;
+        return (clipLink === undefined && orderedTag === undefined) || hasRunLinkArea(link) ? link : undefined;
       });
       let textMcid: number | undefined;
       const segmentMcids = boxes.map((b, i) => {
@@ -1577,7 +1588,7 @@ export function flowTextBlock(
       flushLinks();
     };
     if (lines.length > 0) {
-      const slice = translatedTextPages(page, pageArea, (source, target, paint) =>
+      const slice = transformedTextPages(page, pageArea, (source, target, paint) =>
         paintCssPageSlice(source, target, paint, pageArea?.clipText));
       if (slice === undefined) paintLines(page, lines, boxes, y, h);
       else {
@@ -1588,7 +1599,7 @@ export function flowTextBlock(
           const lineBoxes = boxes.slice(first, segment);
           const top = baselines[i] + line.maxFontSize;
           const bottom = top - line.height;
-          const [low, high] = linePaintExtent(line, lineBoxes, resolved, top);
+          const [low, high] = linePaintExtent(line, lineBoxes, resolved, top, slice.verticalExtent);
           const target = high > low ? slice.wholePage(low, high) : slice.source;
           return { first, top, bottom, low, high, target };
         });
@@ -1619,8 +1630,8 @@ export function flowTextBlock(
             const lineBoxes = boxes.slice(first, last);
             const linkGroups = groups?.slice(first, last);
             if (target === slice.source) paintLines(page, part, lineBoxes, bottom, top - bottom, undefined, true, linkGroups);
-            else slice.paint(low, high, (dest, clip, primary) =>
-              paintLines(dest, part, lineBoxes, bottom, top - bottom, clip, primary, linkGroups));
+            else slice.paint(low, high, (dest, clipLink, primary) =>
+              paintLines(dest, part, lineBoxes, bottom, top - bottom, clipLink, primary, linkGroups));
             i = end;
           }
         } else {

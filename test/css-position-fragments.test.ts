@@ -8,7 +8,7 @@ import { ResourceLimitError } from '../src/errors.js';
 import { placeElements } from '../src/flowplace.js';
 import type { Page } from '../src/page.js';
 import { PageFormat } from '../src/pageformat.js';
-import { visitContent, type GlyphEvent } from '../src/text.js';
+import { apply, IDENTITY, mul, visitContent, type GlyphEvent, type Matrix } from '../src/text.js';
 
 interface PrintedPage {
   text: string;
@@ -87,6 +87,7 @@ const grayFills = (page: Page) => parseContentStream(page.Contents).flatMap(({ o
   operator === 're' && ops[i - 1]?.operator === 'rg' && ops[i - 1].operands.every(channel => Number(channel) > 0.9)
     ? [operands] : []);
 const baseline = (page: Page, name: string) => page.GetTextFragments().find(f => f.text === name)!.quad[1];
+const linkQuads = (link: LinkAnnotation) => link.Dict.get('QuadPoints') as number[];
 
 function renderOverflow(html: string) {
   const doc = Document.New();
@@ -174,6 +175,117 @@ describe('fragmented positioned HTML', () => {
     const original = unshifted.Pages[1].Annotations[0].Rect!;
     expect((before[3] - before[1]) + (after[3] - after[1])).toBeCloseTo(original[3] - original[1]);
     expect([before[0], before[2], after[0], after[2]]).toEqual([original[0], original[2], original[0], original[2]]);
+  });
+
+  it('carries skewed line ink and slanted link edges across the print cut', () => {
+    const doc = renderOverflow(overflowHtml(40).replace('translateX(20px)', 'translate(20px,-15px) skewX(5deg)'));
+    expect(overflowNames(doc)).toEqual([
+      ['After', ...lineNames(2, 11)], ['Line11', ...lineNames(12, 16)],
+    ]);
+    const unshifted = renderOverflow(overflowHtml(40));
+    expect(baseline(doc.Pages[0], 'After')).toBeCloseTo(baseline(unshifted.Pages[0], 'After'), 6);
+    const pages = Document.Open(doc.Save()).Pages;
+    const links = pages.map(page => page.Annotations.filter(a => a instanceof LinkAnnotation));
+    expect(links.map(annotations => annotations.length)).toEqual([1, 1]);
+    const [[before], [after]] = links;
+    expect(before.Rect?.[1]).toBeCloseTo(0, 6);
+    expect(after.Rect?.[3]).toBeCloseTo(height, 6);
+    const seam = (link: LinkAnnotation, y: number) => linkQuads(link).filter((_, i, points) =>
+      i % 2 === 0 && Math.abs(points[i + 1] - y) < 1e-6).sort((a, b) => a - b);
+    const sourceSeam = seam(before, 0), targetSeam = seam(after, height);
+    expect(sourceSeam).toHaveLength(2);
+    expect(targetSeam).toHaveLength(2);
+    sourceSeam.forEach((value, i) => expect(value).toBeCloseTo(targetSeam[i], 6));
+    for (const link of [before, after]) {
+      const points = linkQuads(link);
+      expect(points).toHaveLength(8);
+      const sloped = Array.from({ length: 4 }, (_, i) => {
+        const j = (i + 1) % 4;
+        return [points[2 * j] - points[2 * i], points[2 * j + 1] - points[2 * i + 1]];
+      }).filter(([, dy]) => Math.abs(dy) > 1e-6);
+      expect(sloped).toHaveLength(2);
+      for (const [dx, dy] of sloped) expect(dx / dy).toBeCloseTo(-Math.tan(5 * Math.PI / 180), 5);
+    }
+  });
+
+  it.each([
+    ['rotated', 'transform-origin:0 0;transform:translate(20px,-8px) rotate(12deg)'],
+    ['scaled', 'transform:translate(20px,-12px) scale(.8)'],
+  ])('preserves the area and target of a %s link across the cut', (kind, transform) => {
+    const html = overflowHtml(40).replace('transform:translateX(20px)', transform)
+      .replace('href="https://example.test/overflow"', 'href="#tail"')
+      .replace('<p>Line16</p>', '<p id="tail">Line16</p>');
+    const control = Document.New();
+    const pending = control.AddPage(format).page.AddHtml(html, rect).remainder;
+    expect(placeElements(control, control.AddPage(format).page, pending, rect).remainder).toEqual([]);
+    const original = control.Pages[1].Annotations.find(a => a instanceof LinkAnnotation)!;
+    expect(original.Rect?.[1]).toBeLessThan(height);
+    expect(original.Rect?.[3]).toBeGreaterThan(height);
+
+    const doc = Document.New();
+    doc.AddHtml(html, { format, tagged: true, marginLeft: 0, marginRight: 0, marginTop: 0, marginBottom: 0 });
+    const saved = Document.Open(doc.Save());
+    const links = saved.Pages.map(page => page.Annotations.filter(a => a instanceof LinkAnnotation));
+    expect(links.map(annotations => annotations.length)).toEqual([1, 1]);
+    const [[before], [after]] = links;
+    expect(before.Dest).toEqual(after.Dest);
+    expect(before.Dest).toMatchObject({ page: 2 });
+    expect(before.Rect?.[1]).toBeCloseTo(0, 6);
+    expect(after.Rect?.[3]).toBeCloseTo(height, 6);
+    if (kind === 'rotated') expect(linkQuads(before).length).toBeGreaterThan(8);
+    const area = (link: LinkAnnotation) => {
+      const points = linkQuads(link);
+      expect(points.length).toBeGreaterThan(0);
+      expect(points.length % 8).toBe(0);
+      let total = 0;
+      for (let i = 0; i < points.length; i += 8) {
+        let twice = 0;
+        for (let j = 0; j < 8; j += 2) {
+          const a = i + j, b = i + (j + 2) % 8;
+          twice += points[a] * points[b + 1] - points[b] * points[a + 1];
+        }
+        expect(twice).toBeGreaterThan(0);
+        total += twice / 2;
+      }
+      return total;
+    };
+    expect(area(before) + area(after)).toBeCloseTo(area(original), 4);
+    expect(saved.GetStructTree()!.GetText().match(/Line11/g)).toEqual(['Line11']);
+    expect([before, after].every(link => link.Dict.has('StructParent'))).toBe(true);
+  });
+
+  it('clips skewed ink to the print margins in physical coordinates', () => {
+    const doc = Document.New();
+    doc.AddHtml('<style>body,p{margin:0;font:10pt/12pt serif}</style>'
+      + '<p style="transform-origin:0 0;transform:translate(12pt,36pt) skewX(5deg)">Across</p>', {
+      format: PageFormat.custom(120, 60), marginLeft: 10, marginRight: 10, marginTop: 10, marginBottom: 10,
+    });
+    expect(doc.Pages).toHaveLength(2);
+    for (const page of doc.Pages) {
+      let matrix = IDENTITY;
+      const stack: Matrix[] = [];
+      let path: [number, number][] = [];
+      const clips: [number, number][][] = [];
+      for (const { operator, operands } of parseContentStream(page.Contents)) {
+        if (operator === 'q') stack.push(matrix);
+        else if (operator === 'Q') matrix = stack.pop()!;
+        else if (operator === 'cm') matrix = mul(operands as Matrix, matrix);
+        else if (operator === 'm') path = [apply(matrix, ...(operands as [number, number]))];
+        else if (operator === 'l') path.push(apply(matrix, ...(operands as [number, number])));
+        else if (operator === 'W') clips.push(path);
+      }
+      expect(clips.some(clip => clip.length === 4 && [[10, 10], [110, 10], [110, 50], [10, 50]].every(([x, y]) =>
+        clip.some(([px, py]) => Math.abs(x - px) < 1e-5 && Math.abs(y - py) < 1e-5)))).toBe(true);
+    }
+  });
+
+  it('creates no destination page for skewed ink outside the print width', () => {
+    const doc = Document.New();
+    doc.loadLimits = doc.loadLimits.with({ maxObjects: 3 });
+    doc.AddHtml('<div style="transform:translate(1000pt,1000pt) skewX(5deg)">Far</div>', {
+      format, marginLeft: 0, marginRight: 0, marginTop: 0, marginBottom: 0,
+    });
+    expect(doc.Pages).toHaveLength(1);
   });
 
   it.each([[6, 1], [15, 1], [18, 0]])('carries ink and links translated down by %dpx', (offset, sourceLinks) => {

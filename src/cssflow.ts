@@ -49,7 +49,7 @@ import { elementDepth } from './htmldom.js';
 import type { HtmlDocument, HtmlElement } from './htmldom.js';
 import type { ComputedStyle, UnsupportedDeclaration } from './cssprop.js';
 import type { BoxNode, CssStackingContext } from './cssbox.js';
-import { buildBoxes, establishesStackingContext, groupsPositionedBlock } from './cssbox.js';
+import { buildBoxes, establishesStackingContext, groupsPositionedBlock, retainStackingSlots } from './cssbox.js';
 import type { ResolvedBox } from './cssresolve.js';
 import { marginPx, resolveBoxes, resolveInsets } from './cssresolve.js';
 import { breaksBefore, collapseMargins, outerMargins } from './cssmargin.js';
@@ -254,9 +254,9 @@ class FragmentLinks implements CssFragmentLinks {
     }
     const link: DeferredLink = {
       deferred: true,
-      onBox(page, rect, elem) {
-        const geometry = captureLinkGeometry(page);
-        const annotate = (point: SourcePoint): void => { geometry(placeRunGoTo(page, rect, elem, point).Dict); };
+      onBox(page, rect, elem, quadPoints) {
+        const geometry = captureLinkGeometry(page, quadPoints !== undefined);
+        const annotate = (point: SourcePoint): void => { geometry(placeRunGoTo(page, rect, elem, point, quadPoints).Dict); };
         if (target.point === undefined) target.incoming.push(annotate);
         else annotate(target.point);
       },
@@ -1606,18 +1606,33 @@ function positionedItem(rect: LayoutRect, cw: number, ch: number | undefined, c:
   const paddingHeight = Math.max(0, rect.height - borderTop - borderBottom);
   const zIndex = style.position !== 'static' || layoutItem ? style.zIndex : 'auto';
   const context = establishesStackingContext(style, layoutItem);
+  const scope = box.el === null ? undefined : c.stackingContexts.get(box.el);
   let sticky: Matrix | undefined;
   const pendingPositioned: NonNullable<PositionedBox['pendingPositioned']> = [];
+  const resolveFragmentInsets: NonNullable<PositionedBox['resolveFragmentInsets']> = [];
   const positioned: PositionedBox[] = [];
+  const mayFragment = !rect.fixedBlockSize
+    && content.elements.some(element => element === forcedPageBreak || element.mayForcePageBreak);
   for (const child of box.positioned ?? []) {
     const gridContaining = child.style.position === 'absolute' && (style.display === 'grid' || style.display === 'inline-grid');
+    const { top, bottom } = child.style;
+    if (mayFragment && child.style.position === 'absolute' && !gridContaining && child.inlineContaining === undefined
+      && (top !== 'auto' || bottom !== 'auto')) {
+      if (scope !== undefined) retainStackingSlots(scope);
+      resolveFragmentInsets.push((height, fragments) => {
+        const source = c.staticPositions.get(child);
+        const anchor = source && (fragments.find(({ ctx }) => ctx.page === source.page && ctx.pageArea === source.pageArea)
+          ?? fragments.find(({ ctx }) => ctx.page === source.page));
+        const staticX = anchor === undefined || source === undefined
+          ? frame.insetLeft / PT_PER_PX - borderLeft : (source.x - anchor.x) / PT_PER_PX - borderLeft;
+        const blockSize = Math.max(0, height / PT_PER_PX - borderTop - borderBottom);
+        return absoluteItem(child, paddingWidth, blockSize, borderLeft, borderTop, c,
+          { x: staticX, y: 0, rectangle: source?.rectangle });
+      });
+      continue;
+    }
     if (!gridContaining && !child.hasStaticPosition && child.inlineContaining === undefined) {
-      const placed = absoluteItem(child, paddingWidth, paddingHeight, borderLeft, borderTop, c);
-      const { top, bottom } = child.style;
-      if (top === 'auto' && bottom !== 'auto' && fixedPx(bottom) !== undefined) {
-        placed.parentEndOffset = pt(rect.height) - placed.y;
-      }
-      positioned.push(placed);
+      positioned.push(absoluteItem(child, paddingWidth, paddingHeight, borderLeft, borderTop, c));
       continue;
     }
     pendingPositioned.push((page, x, top, done) => {
@@ -1667,11 +1682,12 @@ function positionedItem(rect: LayoutRect, cw: number, ch: number | undefined, c:
     stacking: context || style.position !== 'static' ? {
       rank: zIndex === 'auto' ? 0 : zIndex, context,
       order: box.el === null ? undefined : c.stackingOrder?.get(box.el),
-      scope: box.el === null ? undefined : c.stackingContexts.get(box.el),
+      scope,
       destination: box.detachedContext,
     } : undefined,
     positioned: positioned.length > 0 ? positioned : undefined,
     pendingPositioned: pendingPositioned.length > 0 ? pendingPositioned : undefined,
+    resolveFragmentInsets: resolveFragmentInsets.length > 0 ? resolveFragmentInsets : undefined,
   };
 }
 

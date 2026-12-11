@@ -460,9 +460,11 @@ export function transformContent(doc: Document, page: Page, cm: Matrix, format =
   page.Dict.set('Contents', [head, ...existing, tail]);
 }
 
+export type DrawingClip = Rect | { polygon: readonly [number, number][] };
+
 /** Paint a new group with an isolated CTM. Keep both groups of streams by
  *  reference and restore the old Contents if drawing throws. */
-export function appendTransformedDrawing(doc: Document, page: Page, matrix: Matrix, paint: () => void, clip?: Rect): void {
+export function appendTransformedDrawing(doc: Document, page: Page, matrix: Matrix, paint: () => void, clip?: DrawingClip): void {
   const prior = page.Dict.get('Contents');
   const before = normalizeContents(doc, prior);
   page.Dict.delete('Contents');
@@ -472,8 +474,13 @@ export function appendTransformedDrawing(doc: Document, page: Page, matrix: Matr
     const drawing = normalizeContents(doc, page.Dict.get('Contents'));
     if (drawing.length === 0) return;
     const push = (operators: string) => doc.allocObject(streamOf(enc(operators)));
-    const clipping = clip === undefined ? ''
-      : `\n${[clip[0], clip[1], clip[2] - clip[0], clip[3] - clip[1]].map(serializeValue).join(' ')} re W n`;
+    let clipping = '';
+    if (clip !== undefined) {
+      const path = 'polygon' in clip
+        ? clip.polygon.map((point, i) => `${point.map(serializeValue).join(' ')} ${i === 0 ? 'm' : 'l'}`).join('\n') + ' h'
+        : `${[clip[0], clip[1], clip[2] - clip[0], clip[3] - clip[1]].map(serializeValue).join(' ')} re`;
+      clipping = `\n${path} W n`;
+    }
     page.Dict.set('Contents', [
       ...(before.length ? [push('q'), ...before, push('Q')] : []),
       push(`q\n${matrix.map(serializeValue).join(' ')} cm${clipping}`), ...drawing, push('Q'),
@@ -485,6 +492,28 @@ export function appendTransformedDrawing(doc: Document, page: Page, matrix: Matr
       else page.Dict.set('Contents', prior);
     }
   }
+}
+
+/** Keep a drawing at its original place in the paint order while the layout
+ *  determines its final bounds. Each revision draws fresh content streams. */
+export function reservePageDrawing(doc: Document, page: Page): (paint: () => void) => void {
+  const slot = doc.allocObject(streamOf(enc('')));
+  const pagination = artifactScopes.has(doc);
+  appendTransformedDrawing(doc, page, [1, 0, 0, 1, 0, 0], () => { page.Dict.set('Contents', [slot]); });
+  return paint => {
+    const prior = page.Dict.get('Contents');
+    page.Dict.delete('Contents');
+    try {
+      if (pagination) withPaginationArtifacts(doc, paint);
+      else paint();
+      const newline = enc('\n');
+      const parts = decodePageContentStreams(pageContentStreams(doc, page)).flatMap(bytes => [bytes, newline]);
+      doc.replaceObject(slot.num, streamOf(concat(parts)));
+    } finally {
+      if (prior === undefined) page.Dict.delete('Contents');
+      else page.Dict.set('Contents', prior);
+    }
+  };
 }
 
 /** Splice `body` into /Contents BEFORE existing content, so it draws behind it

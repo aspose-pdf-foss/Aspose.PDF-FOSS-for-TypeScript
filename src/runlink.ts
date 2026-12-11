@@ -12,6 +12,7 @@ import type { StructElement } from './struct.js';
 import type { TextRun } from './textdecor.js';
 import { addLink, type LinkAnnotation } from './annotation.js';
 import { appendContentKid, retargetMcid } from './structwrite.js';
+import { captureLinkGeometry } from './csstransformpaint.js';
 
 /** A link whose target is not known when its run is laid out (v9j3.3.4): a
  *  note mark, whose note is placed later. The run is laid out and tagged like
@@ -20,7 +21,7 @@ import { appendContentKid, retargetMcid } from './structwrite.js';
  *  the link writes the annotation once the target exists. @internal */
 export interface DeferredLink {
   readonly deferred: true;
-  onBox(page: Page, rect: [number, number, number, number], elem?: StructElement): void;
+  onBox(page: Page, rect: RunLinkGeometry['rect'], elem?: StructElement, quadPoints?: number[]): void;
 }
 
 /** What a run's `link` may hold inside the authoring layer: a /URI, or a
@@ -46,12 +47,18 @@ export function isDeferredLink(v: unknown): v is DeferredLink {
 /** One clickable box: a linked run's extent on ONE line. A run broken across a
  *  line break yields one of these per line, which is why the destination is
  *  repeated rather than shared. */
-export interface RunLinkBox {
-  /** The /URI this box links to, or a deferred target (v9j3.3.4). */
-  target: RunLink;
+export interface RunLinkGeometry {
   /** Annotation rect [llx, lly, urx, ury] — the /Rect convention, NOT the
    *  [x, y, w, h] the stamping layer passes around. */
   rect: [number, number, number, number];
+  /** Convex quadrilaterals covering the cut link. When supplied, both they
+   *  and the enclosing rect are already in destination page coordinates. */
+  quadPoints?: number[];
+}
+
+export interface RunLinkBox extends RunLinkGeometry {
+  /** The /URI this box links to, or a deferred target (v9j3.3.4). */
+  target: RunLink;
   /** The marked-content id of this box's glyphs, when the block is tagged.
    *  The /Link element's /K hangs on it. */
   mcid?: number;
@@ -66,7 +73,7 @@ export function hasRunLinkArea({ rect }: RunLinkBox): boolean {
 /** Place the annotation of a linked run after its local target was laid out. */
 export function placeRunGoTo(
   from: Page, rect: RunLinkBox['rect'], elem: StructElement | undefined,
-  target: { page: Page; x: number; top: number },
+  target: { page: Page; x: number; top: number }, quadPoints?: number[],
 ): LinkAnnotation {
   const annot = addLink(from.Document, from, {
     rect,
@@ -76,6 +83,7 @@ export function placeRunGoTo(
     },
     border: 0,
   });
+  if (quadPoints !== undefined) annot.Dict.set('QuadPoints', quadPoints);
   elem?.AddAnnotation(annot);
   return annot;
 }
@@ -108,7 +116,13 @@ export function placeRunLinks(
       action: { type: 'uri', uri: b.target as string },
       border: 0,
     });
-    if (annot !== undefined) out.push(annot);
+    if (annot !== undefined) {
+      if (b.quadPoints !== undefined) {
+        annot.Dict.set('QuadPoints', b.quadPoints);
+        captureLinkGeometry(page, true)(annot.Dict);
+      }
+      out.push(annot);
+    }
     let elem: StructElement | undefined;
     if (parent !== undefined) {
       if (b.group !== undefined) elem = b.group.element ??= parent.Append('Link');
@@ -128,7 +142,7 @@ export function placeRunLinks(
       if (annot !== undefined) elem.AddAnnotation(annot);
     }
     // A deferred target's annotation is written by its owner, later.
-    if (deferred) (b.target as DeferredLink).onBox(page, b.rect, elem);
+    if (deferred) (b.target as DeferredLink).onBox(page, b.rect, elem, b.quadPoints);
   }
   return out;
 }
