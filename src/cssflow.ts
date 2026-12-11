@@ -1518,7 +1518,7 @@ interface LayoutRect {
 }
 
 function positionLayoutItems(
-  rects: LayoutRect[], width: number, height: number, c: Ctx, rows?: { top: number; height: number }[],
+  rects: LayoutRect[], width: number, height: number, c: Ctx, rows?: { top: number; height: number; fixed: boolean }[],
   fragmentRows: boolean | 'grid' = false, markStart?: (ctx: PlaceContext) => void, fixedContainer?: boolean,
 ): FlowElement[] {
   const items = rects.map((rect) => {
@@ -1540,7 +1540,7 @@ function positionLayoutItems(
     if (layer.scope !== undefined) layer.scope.order = layer.order;
   }
   return positionedBoxes(items, pt(width), pt(height),
-    rows?.map((row) => ({ top: pt(row.top), height: pt(row.height) })), { fragmentRows, markStart, fixedContainer });
+    rows?.map(({ top, height, fixed }) => ({ top: pt(top), height: pt(height), fixed })), { fragmentRows, markStart, fixedContainer });
 }
 
 function insetOffset(value: ComputedStyle['left'], basis?: number): number | undefined {
@@ -2147,6 +2147,11 @@ function mapGrid(
       rowGap = finalGap;
     }
   }
+  const fixedRows = grid.rows.map(({ min, max }) => {
+    if (typeof min === 'string' || typeof max === 'string' || 'fr' in max) return false;
+    const minimum = layoutLength(min, height);
+    return minimum !== undefined && minimum === layoutLength(max, height);
+  });
   const rects = items.map(({ area, value, x, width, areaWidth, insets, vertical, replaced, topMargin, bottomMargin,
     align, natural, subgrid, inheritedColumns }) => {
     const s = area.value.style;
@@ -2156,12 +2161,8 @@ function mapGrid(
       stated: statedHeight, min: layoutLength(s.minHeight, areaHeight),
       max: layoutLength(s.maxHeight, areaHeight), natural,
     }, subgrid?.rows !== undefined);
-    const fixedBlockSize = statedHeight !== undefined || block.stretches && grid.rows.slice(area.row, area.row + area.rows)
-      .every(({ min, max }) => {
-        if (typeof min === 'string' || typeof max === 'string' || 'fr' in max) return false;
-        const minimum = layoutLength(min, height);
-        return minimum !== undefined && minimum === layoutLength(max, height);
-      });
+    const fixedBlockSize = statedHeight !== undefined
+      || block.stretches && fixedRows.slice(area.row, area.row + area.rows).every(fixed => fixed);
     const inheritedRows = subgrid?.rows && alignSubgridAxis({ ...subgrid.rows, gap: rowGap }, rows, area.row,
       insets.insetTop + (topMargin ?? 0), insets.insetBottom + (bottomMargin ?? 0), s.rowGap);
     const positioned = subgrid ? { ...value, prepare: (w: number, h?: number) => value.prepare(w, h,
@@ -2169,9 +2170,9 @@ function mapGrid(
     return { value: positioned, x, y: top + block.offset, width, height: block.borderSize, containingWidth: areaWidth,
       fixedBlockSize, row: { top, height: areaHeight, column: area.column } };
   });
-  const rowBounds = grid.rows.map((_, i) => {
+  const rowBounds = fixedRows.map((fixed, i) => {
     const [top, height] = rows.interval(i, 1);
-    return { top, height };
+    return { top, height, fixed };
   });
   return positionLayoutItems(rects, width, rows.used, c, rowBounds, 'grid', gridPositionMarker(r, grid, columns, rows, c),
     layoutLength(style.height, allocatedHeight) !== undefined);

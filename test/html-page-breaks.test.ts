@@ -16,6 +16,9 @@ const gridTrackHtml = (lines: string, right: string, rows = '') =>
   + `<div style="display:grid;grid-template-columns:repeat(2,90pt);gap:8pt;${rows}">`
   + `<div style="grid-row:span 2">${Array.from(lines, line => `<p>${line}</p>`).join('')}</div>`
   + `<p>${right}</p><p style="break-before:page;margin-top:8pt">Break</p></div><p>Tail</p>`;
+const wrapGridTrack = (html: string, start: string, end: string) => html
+  .replace('<div style="display:grid', `${start}<div style="display:grid`)
+  .replace('</div><p>Tail', `</div>${end}<p>Tail`);
 const pageWords = (page: Page) => text(page).split(' ').sort().join(' ');
 
 const filing = `<!doctype html><p>Cover</p>
@@ -335,6 +338,66 @@ describe('HTML print page breaks', () => {
     expect(pages.map(pageWords)).toEqual(['A B C D Lead', 'Break Tail']);
   });
 
+  it.each(['document', 'columns', 'page rectangle'])('continues a crossed grid track through a positioned group in a %s', (entry) => {
+    const doc = Document.New();
+    const html = wrapGridTrack(gridTrackHtml('ABC', 'D'), '<section style="position:relative;z-index:0">', '</section>');
+    if (entry === 'document') {
+      doc.AddHtml(html, { format: gridTrackPrint, ...noMargins });
+    } else if (entry === 'columns') {
+      const flow = doc.NewFlow({ format: PageFormat.custom(500, 150), columns: 2, columnGap: 20, ...noMargins });
+      flow.AddHtml(html);
+      flow.Render();
+    } else {
+      const gridRect: [number, number, number, number] = [0, 0, 240, 150];
+      const { page: first } = doc.AddPage(gridTrackPrint);
+      const { remainder } = first.AddHtml(html, gridRect);
+      const { page: second } = doc.AddPage(gridTrackPrint);
+      expect(placeElements(doc, second, remainder, gridRect).remainder).toEqual([]);
+    }
+    expect(doc.Pages.map(pageWords)).toEqual(['A B C D Lead', 'Break Tail']);
+    const [first, second] = doc.Pages.map(page => page.GetTextFragments());
+    const row = second.find(fragment => fragment.text === 'Break')!;
+    expect(row.quad[0]).toBeCloseTo(98);
+    expect(first.find(fragment => fragment.text === 'Lead')!.quad[1] - row.quad[1]).toBeCloseTo(8);
+    expect(row.quad[1] - second.find(fragment => fragment.text === 'Tail')!.quad[1]).toBeCloseTo(12);
+  });
+
+  it('keeps the positioned frame and child layers on their grid fragments', () => {
+    const doc = Document.New();
+    const html = wrapGridTrack(gridTrackHtml('ABC', 'D'),
+      '<section style="position:relative;z-index:0;left:10pt;padding:4pt;background:red;'
+      + 'border-top:2pt solid blue;border-bottom:3pt solid magenta">'
+      + '<p style="position:absolute;top:0;right:4pt;z-index:-1;background:lime">Top</p>',
+      '<p style="position:absolute;bottom:0;right:4pt;background:cyan">Bottom</p>'
+      + '<p style="position:absolute;right:50pt">Static</p><p>After</p></section>');
+    const { pages } = doc.AddHtml(html, { format: gridTrackPrint, ...noMargins });
+    expect(pages.map(pageWords)).toEqual(['A B C D Lead Top', 'After Bottom Break Static Tail']);
+    const colors = (page: Page) => parseContentStream(page.Contents)
+      .flatMap(({ operator, operands }, i, ops) => operator === 're' && ops[i - 1]?.operator === 'rg'
+        ? [ops[i - 1].operands.join(',')] : [])
+      .filter((color, i, fills) => color !== fills[i - 1]);
+    expect(pages.map(colors)).toEqual([['1,0,0', '0,0,1', '0,1,0'], ['1,0,0', '1,0,1', '0,1,1']]);
+    const next = pages[1].GetTextFragments();
+    const find = (label: string) => next.find(fragment => fragment.text === label)!.quad;
+    expect(find('Break')[0]).toBeCloseTo(112);
+    expect(find('After')[1]).toBeCloseTo(find('Static')[1]);
+    expect(find('After')[1] - find('Bottom')[1]).toBeCloseTo(4);
+    expect(find('After')[1] - find('Tail')[1]).toBeCloseTo(19);
+  });
+
+  it('carries a tall grid span through nested positioned groups', () => {
+    const doc = Document.New();
+    const html = wrapGridTrack(gridTrackHtml('ABCDEFGHIJKLMNO', 'First'),
+      '<section style="position:relative;z-index:0;left:10pt"><section style="position:relative;z-index:0;left:5pt">',
+      '</section></section>');
+    const { pages } = doc.AddHtml(html, { format: gridTrackPrint, ...noMargins });
+    expect(pages.map(pageWords)).toEqual(['A B C D E F First G H I J K Lead', 'Break L M N O Tail']);
+    const continued = pages[1].GetTextFragments();
+    const row = continued.find(fragment => fragment.text === 'Break')!;
+    expect(row.quad[0]).toBeCloseTo(113);
+    expect(continued.find(fragment => fragment.text === 'L')!.quad[1] - row.quad[1]).toBeCloseTo(8);
+  });
+
   const fixedBreak = '<p>First</p><p style="break-before:page">Next</p>';
   const placeFixedBreak = (group: string) => '<style>body,p{margin:0;font:10pt/12pt monospace}</style><p>Lead</p>'
     + group + '<p>Tail</p>';
@@ -387,6 +450,32 @@ describe('HTML print page breaks', () => {
       operator === 're' && ops[i - 1]?.operator === 'rg' && ops[i - 1].operands.join(',') === '1,0,0' ? [operands] : []));
     expect(pages.map(pageWords)).toEqual(['First Lead Tail', 'Next', 'Last']);
     expect(fills).toEqual([[[0, 0, 90, 138]], [[0, 0, 90, 150]], [[0, 138, 90, 12]]]);
+  });
+
+  it.each([
+    [60, 12, 0],
+    [210, 12, 72],
+    [60, 132, 42],
+  ])('consumes a %ipt fixed grid track at an inner break after a %ipt lead', (track, leadHeight, remaining) => {
+    // Chrome 159 consumes the track up to the page boundary. Only its
+    // remainder advances Tail on the page where the item's content ends.
+    const doc = Document.New();
+    const html = placeFixedBreak(
+      `<section style="display:grid;grid-template-columns:90pt 90pt;grid-template-rows:${track}pt;align-items:start">`
+      + `<div style="background:red">${fixedBreak}</div></section>`,
+    ).replace('<p>Lead', `<p style="line-height:${leadHeight}pt">Lead`);
+    const { pages } = doc.AddHtml(html, { format: gridTrackPrint, ...noMargins });
+    expect(pages).toHaveLength(2);
+    const [first, second] = pages.map(page => page.GetTextFragments());
+    expect(first.map(fragment => fragment.text).sort()).toEqual(['First', 'Lead']);
+    expect(second.map(fragment => fragment.text).sort()).toEqual(['Next', 'Tail']);
+    const next = second.find(fragment => fragment.text === 'Next')!;
+    const tail = second.find(fragment => fragment.text === 'Tail')!;
+    expect(150 - next.quad[1]).toBeCloseTo(9, 0);
+    expect(next.quad[1] - tail.quad[1]).toBeCloseTo(remaining);
+    const fills = pages.map(page => parseContentStream(page.Contents).flatMap(({ operator, operands }, i, ops) =>
+      operator === 're' && ops[i - 1]?.operator === 'rg' && ops[i - 1].operands.join(',') === '1,0,0' ? [operands] : []));
+    expect(fills).toEqual([[[0, 0, 90, 150 - leadHeight]], [[0, 138, 90, 12]]]);
   });
 
   it('resumes a fixed box in caller-owned rectangles and keeps later forced margins', () => {

@@ -1,5 +1,5 @@
 /** Compose CSS layers while Flow retains the original layout sequence. */
-import type { CssStackingContext } from './cssbox.js';
+import { retainStackingSlots, type CssStackingContext } from './cssbox.js';
 import { currentPaintTransform } from './csstransformpaint.js';
 import type { PlaceContext } from './flowelement.js';
 import { normalizeContents, streamOf } from './pagecontent.js';
@@ -9,7 +9,7 @@ import { IDENTITY, invert, mul, type Matrix } from './text.js';
 
 type PaintContext = Pick<PlaceContext, 'doc' | 'page'>;
 
-interface Layer { rank: number; order: number; streams: PdfRef[]; flowBackground?: boolean }
+interface Layer { rank: number; order: number; streams: PdfRef[]; flowBackground?: boolean; edgeInk?: boolean }
 interface StreamPlacement {
   matrix?: Matrix;
   corrections: Map<Matrix | undefined, PdfRef | undefined>;
@@ -31,6 +31,7 @@ interface FlowBackgrounds {
 const activeLayers = new WeakMap<PdfDict, {
   layers: Layer[]; state: PageLayers; matrix?: Matrix; destination?: CssStackingContext; scope?: CssStackingContext;
   backgrounds: FlowBackgrounds;
+  layer?: Pick<Layer, 'rank' | 'order'>;
 }>();
 const isolation = new WeakMap<PlaceContext['doc'], { save: PdfRef; restore: PdfRef }>();
 const markers = new WeakMap<PlaceContext['doc'], PdfRef>();
@@ -76,7 +77,8 @@ function isolatedStreams(doc: PlaceContext['doc'], groups: PdfRef[][]): PdfRef[]
 
 function layerOrder(layers: Layer[], ordinary: PdfRef[][]): PdfRef[][] {
   const sorted = [...layers].sort((a, b) => a.rank - b.rank || a.order - b.order
-    || Number(b.flowBackground === true) - Number(a.flowBackground === true));
+    || Number(b.flowBackground === true) - Number(a.flowBackground === true)
+    || Number(b.edgeInk === true) - Number(a.edgeInk === true));
   return [
     ...sorted.filter(({ rank }) => rank < 0).map(({ streams }) => streams),
     ...ordinary,
@@ -140,7 +142,7 @@ export function paintCssFlowGroup<T>(ctx: PaintContext, paint: () => T): T {
 /** Record a layer before drawing its children so equal ranks retain paint
  *  order even when a positioned ancestor leaves descendants in this scope. */
 export function paintCssLayer<T>(
-  ctx: PlaceContext, rank: number, paint: () => T, order = Infinity, destination?: CssStackingContext,
+  ctx: PaintContext, rank: number, paint: () => T, order = Infinity, destination?: CssStackingContext, edgeInk?: boolean,
 ): T {
   const active = activeLayers.get(ctx.page.Dict);
   if (active === undefined) return paint();
@@ -149,10 +151,10 @@ export function paintCssLayer<T>(
   const start = layers.length;
   const slots = state.slots.length;
   const routed = state.routed.length;
-  const layer: Layer = { rank, order, streams: [] };
+  const layer: Layer = { rank, order, streams: [], edgeInk };
   const matrix = currentPaintTransform(ctx.page);
   if (destination === undefined) layers.push(layer);
-  else activeLayers.set(ctx.page.Dict, { ...active, destination });
+  activeLayers.set(ctx.page.Dict, { ...active, destination, layer });
   let finished = false;
   try {
     const { result, streams, frames } = captureFlowGroup(ctx, paint);
@@ -179,7 +181,7 @@ export function paintCssLayer<T>(
     finished = true;
     return result;
   } finally {
-    if (destination !== undefined) activeLayers.set(ctx.page.Dict, active);
+    activeLayers.set(ctx.page.Dict, active);
     if (!finished) {
       layers.length = start;
       state.slots.length = slots;
@@ -354,18 +356,36 @@ export class CssPaintOrder {
   }
 }
 
+// Grid ink continued from an earlier page paints after ordinary block frames
+// and before ordinary text placed on the destination page.
+const gridContinuationRank = -0.25;
+
+export function paintCssGridContinuation<T>(ctx: PaintContext, paint: () => T): T {
+  if (activeLayers.get(ctx.page.Dict)?.layer !== undefined) return paintCssFlowGroup(ctx, paint);
+  return paintCssLayer(ctx, gridContinuationRank, paint);
+}
+
 /** A translated line keeps its source stacking context. Its stream already
  *  carries the composed transform and clip in the destination page's space. */
-export function paintCssPageSlice(source: PaintContext['page'], page: PaintContext['page'], paint: () => void): void {
+export function paintCssPageSlice(
+  source: PaintContext['page'], page: PaintContext['page'], paint: () => void, clipText = false,
+): void {
   const active = activeLayers.get(source.Dict);
-  if (active?.scope === undefined) {
+  if (active === undefined || (active.scope === undefined && !clipText)) {
     paint();
     return;
   }
-  const destination = active.scope;
+  const destination = clipText ? active.destination ?? active.scope : active.scope;
   const ctx = { doc: page.Document, page };
   const { owner } = active.state;
   const captureSlice = () => {
+    if (clipText) {
+      if (destination !== undefined) retainStackingSlots(destination);
+      // A positioned box's clipped ink stays at its own rank and DOM order.
+      paintCssLayer(ctx, active.layer?.rank ?? gridContinuationRank, paint, active.layer?.order, destination, true);
+      return;
+    }
+    if (destination === undefined) return;
     const target = activeLayers.get(page.Dict)!;
     // Keep an inline box and its text inside the same translated clip.
     activeLayers.delete(page.Dict);

@@ -1093,6 +1093,22 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ### Fixed
 
+- **Forced page breaks inside unstretched HTML grid items.** In an auto-height
+  grid with one fixed row, a break inside an auto-height item consumes the row
+  up to the page boundary. On the final page, only the remaining row height
+  advances following content. The item's decoration follows its fragments.
+  (f2jz.44)
+
+- **Grid track breaks inside positioned HTML sections.** An auto-height
+  positioned section now carries a forced break before a crossed grid track
+  into the next page. The section keeps its drawing scope and positioned
+  children, and following content resumes after the continued grid. (f2jz.43)
+
+- **Clipped text at the end of a fixed HTML grid row.** When a short row
+  fits at the page edge, a single-line block can paint on both sides of the
+  break at its original position. Subsequent lines begin on the next page,
+  and the tagged reading order includes the clipped line once. (f2jz.34)
+
 - **Visible overflow over following HTML block backgrounds.** Text that
   extends below a fixed grid row paints over later in-flow block backgrounds,
   including on continuation pages. Row and text placement retain their original

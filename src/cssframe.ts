@@ -55,10 +55,12 @@ import {
 } from './boxpaint.js';
 import type { BuiltSvg } from './svgembed.js';
 import type { CssStackingContext } from './cssbox.js';
-import { measureElements, measureElementBaselines, placeElements } from './flowplace.js';
+import { measureElements, measureElementBaselines, placeElements, type PlaceElementsResult } from './flowplace.js';
 import type { BlockAtomic } from './stamp.js';
-import { paintWithTransform } from './csstransformpaint.js';
-import { paintCssFlowBackground, paintCssFlowGroup, paintCssLayer, paintCssStackingContext } from './csspaintorder.js';
+import { currentPaintTransform, paintWithTransform } from './csstransformpaint.js';
+import {
+  paintCssFlowBackground, paintCssFlowGroup, paintCssGridContinuation, paintCssLayer, paintCssStackingContext,
+} from './csspaintorder.js';
 import { mul, type Matrix } from './text.js';
 import { enc } from './serialize.js';
 import {
@@ -132,6 +134,7 @@ class BoxElement implements FlowElement {
   get keepWithNext(): boolean | undefined { return this.inner.keepWithNext; }
   get floatIndependent(): boolean | undefined { return this.inner.floatIndependent; }
   get placeWhenEmpty(): boolean | undefined { return this.inner.placeWhenEmpty; }
+  get mayForcePageBreak(): boolean | undefined { return this.inner.mayForcePageBreak; }
 
   private wrapRemainder(result: PlaceResult, first = false): PlaceResult {
     return wrapPlacementRemainder(result, tail => new BoxElement(tail, this.frame, first, this.last, 0,
@@ -222,6 +225,15 @@ class BoxElement implements FlowElement {
     return offsets && [this.padTop + offsets[0], this.padTop + offsets[1]] as const;
   }
 
+  singleLineHeight(ctx: MeasureContext): number | undefined {
+    const f = this.frame;
+    if (!this.first || !this.last || f.avoidPageBreak || this.padTop !== 0 || this.padBottom !== 0 || f.minHeight > 0
+      || f.background !== undefined || f.layer !== undefined
+      || f.borderTop !== undefined || f.borderBottom !== undefined || f.borderLeft !== undefined || f.borderRight !== undefined)
+      return undefined;
+    return this.inner.singleLineHeight?.({ ...ctx, width: this.innerWidth(ctx.width) });
+  }
+
   private defersBreak(ctx: MeasureContext, width: number): boolean {
     return this.first && this.frame.avoidPageBreak === true
       && ctx.availHeight + LAYOUT_EPSILON < (ctx.fragmentHeight ?? ctx.availHeight)
@@ -242,12 +254,11 @@ class BoxElement implements FlowElement {
     // pass its verdict through, so the discard survives a chain of nested boxes.
     if (m.usedHeight === 0) {
       const own = m.fits ? this.ownHeight() : 0;
-      return own > 0 ? { usedHeight: own, fits: own <= ctx.availHeight } : { usedHeight: 0, fits: m.fits };
+      return own > 0 ? { usedHeight: own, fits: own <= ctx.availHeight } : { usedHeight: 0, fits: m.fits, breakAfter: m.breakAfter };
     }
     const extra = this.last && m.fits && this.frame.minHeight > 0 && ctx.availHeight === Infinity
       ? this.run.natural?.(width).extra ?? 0 : 0;
-    const used = { usedHeight: this.padTop + m.usedHeight + this.padBottom + extra, fits: m.fits };
-    return m.notes === undefined ? used : { ...used, notes: m.notes };
+    return { ...m, usedHeight: this.padTop + m.usedHeight + (m.breakAfter ? 0 : this.padBottom) + extra };
   }
 
   place(ctx: PlaceContext): PlaceResult {
@@ -573,7 +584,7 @@ export function paintPositionedBox(
       let tail: FlowElement[] = [];
       if (split) {
         const item = { box, elements: box.elements, offset: ctx.top - top, topInset: frame.insetTop, bottomInset: 0 };
-        tail = placeFragmentContents(item, innerCtx, bodyX, bodyTop, room - frame.insetTop, overflow);
+        ({ remainder: tail } = placeFragmentContents(item, innerCtx, bodyX, bodyTop, room - frame.insetTop, overflow));
       } else if (contentWidth > 0 && (contentHeight > 0 || box.elements.some(element => element.placeWhenEmpty))) {
         const budget = contentHeight + LAYOUT_EPSILON;
         const { remainder } = placeElements(ctx.doc, ctx.page, box.elements,
@@ -596,7 +607,7 @@ export function paintPositionedBox(
  *  sibling at that edge, while the page queue paints the remaining contents. */
 function deferPositionedOverflow(
   ctx: PlaceContext, box: PositionedBox, x: number, elapsed: number, elements: FlowElement[],
-  pending: NonNullable<PositionedBox['pendingPositioned']>, overflow: () => void,
+  pending: NonNullable<PositionedBox['pendingPositioned']>, overflow: () => void, clippedLine = false,
 ): void {
   const { deferOverlay } = ctx;
   if (deferOverlay === undefined) { overflow(); return; }
@@ -606,11 +617,11 @@ function deferPositionedOverflow(
     elements: FlowElement[], pending: NonNullable<PositionedBox['pendingPositioned']>, elapsed: number,
   ): FlowElement => ({
     [pageOverlay]: 'continue',
-    place: next => paintCssFlowGroup(next, () => {
+    place: next => (clippedLine ? paintCssGridContinuation : paintCssFlowGroup)(next, () => {
       const at = { ...next, structParent };
       const x = next.x + left;
       const item = { box, elements, offset: 0, topInset: 0, bottomInset: 0 };
-      const tail = placeFragmentContents(item, at, x + box.frame.insetLeft, next.top, next.availHeight, overflow);
+      const { remainder: tail } = placeFragmentContents(item, at, x + box.frame.insetLeft, next.top, next.availHeight, overflow);
       const rest = paintPendingPositioned(at, pending, x, next.top + elapsed, tail.length === 0, overflow);
       return {
         usedHeight: 0, drew: false,
@@ -649,13 +660,14 @@ function withPositionedTransform(
   else paintCssLayer(ctx, box.stacking.rank, draw, box.stacking.order, box.stacking.destination);
 }
 
-/** A descendant that extends past this page still belongs to this transform. */
+/** A descendant that extends past this page keeps its transform or paint layer. */
 function positionedFragmentContext(
   ctx: PlaceContext, box: PositionedBox, x: number, before: number, used: number,
-  fragmentTransform: boolean | undefined,
+  fragmentTransform: boolean | undefined, retainLayer = false,
 ): PlaceContext {
   const { deferOverlay } = ctx;
-  if (deferOverlay === undefined || (box.transform === undefined && !box.stacking?.context)) return ctx;
+  const carriesInk = box.transform !== undefined || box.stacking?.context || (retainLayer && box.stacking !== undefined);
+  if (deferOverlay === undefined || !carriesInk) return ctx;
   const left = x - (ctx.pageArea?.x ?? ctx.fragmentX ?? ctx.x);
   const carry = (inner: FlowElement, elapsed: number): FlowElement => ({
     [pageOverlay]: 'continue',
@@ -703,6 +715,10 @@ interface RowItemFragment {
   fragmentTransform?: boolean;
   pendingPositioned?: PositionedBox['pendingPositioned'];
   forcedContinuation?: FlowElement[];
+  /** An auto-height positioned group carries its children's forced breaks in flow. */
+  promotePageBreak?: boolean;
+  /** Children whose bottom inset will be resolved against the ending fragment. */
+  endingPositioned?: PositionedBox[];
   /** Start of an unplaced grid item's track, including its alignment space. */
   rowOffset?: number;
   before: number;
@@ -745,7 +761,7 @@ function fragmentCanPlace(probe: MeasureResult | undefined, budget: number): boo
     && (probe.fits || probe.usedHeight > 0);
 }
 
-interface GridFragmentTrack { top: number; bottom: number; breakBefore?: boolean }
+interface GridFragmentTrack { top: number; bottom: number; breakBefore?: boolean; fixed?: boolean }
 
 /** A flex row or a continuous group of grid tracks can span fragmentainers.
  *  Each item maintains its own remainder and its horizontal position. */
@@ -768,15 +784,33 @@ class FragmentedRow implements FlowElement {
       Math.max(remaining, Math.min(this.height, LAYOUT_EPSILON)));
   }
 
+  get mayForcePageBreak(): boolean {
+    return this.items.some(item => item.promotePageBreak) || this.tracks?.some(track => track.breakBefore) === true;
+  }
+
   measure(ctx: MeasureContext): MeasureResult {
     return this.slice(ctx);
   }
 
   private slice(ctx: MeasureContext): MeasureResult & {
-    paintHeight?: number; deferredRow?: number; forcedTrack?: GridFragmentTrack;
+    paintHeight?: number; deferredRow?: number; forcedTrack?: GridFragmentTrack; childBreak?: boolean;
   } {
     if (ctx.besideFloat && ctx.width + LAYOUT_EPSILON < this.width)
       return { usedHeight: 0, fits: false };
+    const group = this.items[0];
+    if (group?.promotePageBreak && ctx.fragmentHeight !== undefined) {
+      // The grid may fit unbroken while a track still forces the enclosing
+      // section to split. Probe the full page slice before sizing its frame.
+      const { offset, topInset, box, elements } = group;
+      const probe = measureFlowFragment(elements, {
+        width: box.contentWidth, availHeight: ctx.availHeight - offset - topInset,
+        fragmentHeight: itemContentFragmentHeight(group, ctx), fragmentOverflow: ctx.fragmentOverflow,
+      });
+      if (probe.breakAfter) return {
+        usedHeight: offset + topInset + probe.usedHeight, fits: false,
+        breakAfter: true, childBreak: true, paintHeight: ctx.availHeight,
+      };
+    }
     const tracks = this.tracks;
     const marked = ctx.fragmentHeight === undefined ? undefined : tracks?.find(track => track.breakBefore);
     const forcedTrack = tracks !== undefined && marked !== undefined
@@ -792,7 +826,7 @@ class FragmentedRow implements FlowElement {
       const height = this.items.reduce((end, item) => item.rowOffset === undefined || item.rowOffset < forcedTrack.top
         ? Math.max(end, item.offset + (item.visibleOverflow ? item.remaining : itemFragmentHeight(item))) : end, trackEnd);
       return { usedHeight: Math.min(height, ctx.availHeight), paintHeight: ctx.availHeight,
-        fits: false, deferredRow: forcedTrack.top, forcedTrack };
+        fits: false, breakAfter: true, deferredRow: forcedTrack.top, forcedTrack };
     }
     if (deferredRow !== undefined && deferredRow <= LAYOUT_EPSILON && this.items.every((item) => item.before === 0))
       return { usedHeight: 0, fits: false };
@@ -856,6 +890,32 @@ class FragmentedRow implements FlowElement {
       || (ctx.fragmentOverflow === true && overflowHeight(head, width, budget) > 0);
   }
 
+  /** A fixed track that fits at the physical page edge can start each simple
+   *  line at its own position. A paragraph or an indivisible peer retains the
+   *  row's ordinary continuation rule. */
+  private clippedLines(ctx: PlaceContext, height: number): Map<RowItemFragment, number> | undefined {
+    const area = ctx.pageArea;
+    if (this.tracks?.length !== 1 || area?.pageAt === undefined || area.local || area.columns !== 1 || ctx.besideFloat
+      || currentPaintTransform(ctx.page) !== undefined || Math.abs(ctx.top - height - area.top + area.height) > LAYOUT_EPSILON
+      || !this.items.some(item => item.visibleOverflow))
+      return undefined;
+    const clipped = new Map<RowItemFragment, number>();
+    for (const item of this.items) {
+      const first = item.elements[0];
+      if (first === undefined) continue;
+      const room = height - item.offset;
+      const { budget } = itemSlice(item, room);
+      if (this.firstContentFits(item, ctx, budget)) continue;
+      if (!item.visibleOverflow || item.before !== 0 || item.rowOffset === undefined || !item.box.fixedBlockSize
+        || item.box.frame.avoidPageBreak || item.box.transform !== undefined || item.box.sticky !== undefined
+        || item.remaining > room + LAYOUT_EPSILON || budget <= LAYOUT_EPSILON) return undefined;
+      const line = first.singleLineHeight?.({ width: item.box.contentWidth, availHeight: budget, fragmentHeight: area.height });
+      if (line === undefined || line <= budget + LAYOUT_EPSILON) return undefined;
+      clipped.set(item, line);
+    }
+    return clipped;
+  }
+
   place(ctx: PlaceContext): PlaceResult {
     const transformed = this.items.find(item => item.fragmentTransform);
     if (transformed !== undefined || this.items.some(item => item.visibleOverflow)) {
@@ -863,13 +923,15 @@ class FragmentedRow implements FlowElement {
         && ctx.pageArea?.local !== true && ctx.pageArea?.pageAt !== undefined);
       checkPositionedExtent(ctx, this.height, paginates);
     }
-    const { usedHeight, fits, deferredRow, forcedTrack, paintHeight } = this.slice(ctx);
+    const { usedHeight, fits, deferredRow, forcedTrack, paintHeight, childBreak } = this.slice(ctx);
     if (paintHeight === undefined) return { usedHeight: 0, drew: false, remainder: this };
     if (ctx.width + LAYOUT_EPSILON < this.width) this.onCompromise?.('squeezed');
     const tracks = this.tracks;
+    const clipped = fits ? this.clippedLines(ctx, paintHeight) : undefined;
     const gapEnd = !fits && deferredRow === undefined && tracks !== undefined
       ? gridGapEnd(tracks, paintHeight) : undefined;
     const items: RowItemFragment[] = [];
+    let childBreakHeight: number | undefined;
     const overflow = () => this.onCompromise?.('overflow');
     for (const item of this.items) {
       const { rowOffset } = item;
@@ -887,16 +949,18 @@ class FragmentedRow implements FlowElement {
         });
         continue;
       }
-      const placed = placeFragmentedItem(item, ctx, paintHeight, overflow);
+      const clippedHeight = clipped?.get(item);
+      const { remainder: placed, breakHeight } = placeFragmentedItem(item, ctx, paintHeight, overflow, clippedHeight, childBreak);
+      if (breakHeight !== undefined) childBreakHeight = item.offset + breakHeight;
       if (placed === undefined) continue;
       // Only ink is left once normal flow can reach the next band or box.
       if (fits && placed.visibleOverflow && placed.remaining <= LAYOUT_EPSILON && ctx.deferOverlay !== undefined) {
         const { box, before, structParent, forcedContinuation } = placed;
         const x = ctx.x + box.x;
         const area = positionedFragmentContext({ ...ctx, structParent }, box, x, before, 0,
-          placed.fragmentTransform || forcedContinuation !== undefined);
+          placed.fragmentTransform || forcedContinuation !== undefined, clippedHeight !== undefined);
         const tail = forcedContinuation === undefined ? placed.elements : [...placed.elements, ...forcedContinuation];
-        deferPositionedOverflow(area, box, x, before, tail, placed.pendingPositioned ?? [], overflow);
+        deferPositionedOverflow(area, box, x, before, tail, placed.pendingPositioned ?? [], overflow, clippedHeight !== undefined);
         continue;
       }
       items.push(placed);
@@ -909,11 +973,13 @@ class FragmentedRow implements FlowElement {
       return bottom - shift > LAYOUT_EPSILON || breakBefore
         ? [{ top: top === gapEnd ? 0 : top - shift, bottom: bottom - shift, breakBefore }] : [];
     });
-    const remaining = fits ? 0 : Math.max(this.remaining - (forcedTrack?.top ?? paintHeight), nextTracks?.at(-1)?.bottom ?? 0);
+    const remaining = fits || childBreakHeight !== undefined ? 0
+      : Math.max(this.remaining - (forcedTrack?.top ?? paintHeight), nextTracks?.at(-1)?.bottom ?? 0);
     const remainder = items.length > 0 || remaining > LAYOUT_EPSILON || nextTracks?.some(track => track.breakBefore)
       ? new FragmentedRow(items, this.width, Math.max(0, remaining), nextTracks) : null;
     if (remainder !== null) remainder.onCompromise = this.onCompromise;
-    return { usedHeight, drew: true, remainder, breakAfter: forcedTrack !== undefined };
+    return { usedHeight: childBreakHeight ?? usedHeight, drew: true, remainder,
+      breakAfter: forcedTrack !== undefined || childBreakHeight !== undefined };
   }
 }
 
@@ -980,9 +1046,9 @@ function itemSlice(item: RowItemFragment, room: number) {
 function placeFragmentContents(
   item: Pick<RowItemFragment, 'box' | 'elements' | 'offset' | 'topInset' | 'bottomInset' | 'rowOffset'>,
   ctx: PlaceContext, x: number, top: number, budget: number, overflow: () => void,
-): FlowElement[] {
+): PlaceElementsResult {
   const { contentWidth: width } = item.box;
-  if (budget <= 0 || width <= 0) return item.elements;
+  if (budget <= 0 || width <= 0) return { usedHeight: 0, remainder: item.elements };
   const height = budget + LAYOUT_EPSILON;
   const options = {
     structParent: ctx.structParent, deferOverlay: ctx.deferOverlay, fragmentX: ctx.fragmentX, pageArea: ctx.pageArea,
@@ -998,25 +1064,26 @@ function placeFragmentContents(
   // The rect path already tried to shrink the child. If it still blocks a
   // fresh Flow fragment, overflow only that child and resume its siblings.
   if (head === undefined || head !== item.elements[0] || placed.usedHeight !== 0
-    || !ctx.fragmentOverflow || !oversizedAtFreshStart(item, ctx, head, width)) return remainder;
+    || !ctx.fragmentOverflow || !oversizedAtFreshStart(item, ctx, head, width)) return placed;
   const natural = overflowHeight(head, width, budget);
-  if (natural <= 0) return remainder;
+  if (natural <= 0) return placed;
   if (head.onCompromise !== undefined) head.onCompromise('overflow');
   else overflow();
   const tall = natural + LAYOUT_EPSILON;
   const oversize = placeElements(ctx.doc, ctx.page, [head], [x, top - tall, width, tall], options);
   const tail = remainder.slice(1);
-  return oversize.remainder[0] === head ? tail : [...oversize.remainder, ...tail];
+  return { usedHeight: oversize.usedHeight, remainder: oversize.remainder[0] === head ? tail : [...oversize.remainder, ...tail] };
 }
 
 function placeFragmentedItem(
-  item: RowItemFragment, ctx: PlaceContext, bandHeight: number, overflow: () => void,
-): RowItemFragment | undefined {
+  item: RowItemFragment, ctx: PlaceContext, bandHeight: number, overflow: () => void, clippedHeight?: number,
+  expectsBreak = false,
+): { remainder?: RowItemFragment; breakHeight?: number } {
   const room = bandHeight - item.offset;
-  if (room <= LAYOUT_EPSILON) return {
+  if (room <= LAYOUT_EPSILON) return { remainder: {
     ...item, offset: item.offset - bandHeight,
     rowOffset: item.rowOffset === undefined ? undefined : item.rowOffset - bandHeight,
-  };
+  } };
 
   const { box, before } = item;
   const { frame, contentWidth } = box;
@@ -1024,17 +1091,19 @@ function placeFragmentedItem(
   const { whole, used, last, topInset, budget } = itemSlice(item, room);
   const first = before === 0;
   const frameExtent = item.visibleOverflow ? item.remaining : whole;
-  const frameEnds = frameExtent <= room + LAYOUT_EPSILON;
-  const frameUsed = Math.min(used, frameExtent);
+  const frameEnds = !expectsBreak && frameExtent <= room + LAYOUT_EPSILON;
+  const frameUsed = expectsBreak ? room : Math.min(used, frameExtent);
   // Keep the bottom border's area clear until the ending fragment paints it.
   const endingBorder = box.fragment?.last === false ? 0 : frame.borderBottom?.width ?? 0;
-  const frameHeight = frameEnds ? frameUsed : Math.min(frameUsed, Math.max(0, frameExtent - endingBorder));
+  const frameHeight = frameEnds || expectsBreak ? frameUsed : Math.min(frameUsed, Math.max(0, frameExtent - endingBorder));
   let elements: FlowElement[] = [];
   let pendingPositioned: PositionedBox['pendingPositioned'];
   let { forcedContinuation } = item;
+  let { endingPositioned } = item;
+  let breakHeight: number | undefined;
 
   const transformTop = item.fragmentTransform ? top : top + before;
-  const continues = forcedContinuation !== undefined || (item.visibleOverflow && !last);
+  const continues = expectsBreak || forcedContinuation !== undefined || (item.visibleOverflow && !last);
   const structParent = item.structParent ?? (continues ? ctx.structParent?.Append('Div') : ctx.structParent);
   const fragmentCtx = positionedFragmentContext({ ...ctx, structParent }, box, x, before, used,
     item.fragmentTransform || forcedContinuation !== undefined);
@@ -1044,13 +1113,36 @@ function placeFragmentedItem(
     const drawFrame = () => paintFrame(ctx, frame, x, top, box.width, height, first && (box.fragment?.first ?? true),
       frameEnds && (box.fragment?.last ?? true), before + (box.fragment?.before ?? 0), box.fragment?.height ?? box.height);
     paintPositionedContents(ctx, box, () => {
-      elements = placeFragmentContents(item, fragmentCtx, x + frame.insetLeft, top - topInset, budget, overflow);
+      const bodyX = x + frame.insetLeft, bodyTop = top - topInset;
+      if (clippedHeight !== undefined && fragmentCtx.pageArea !== undefined) {
+        const [head, ...tail] = item.elements;
+        const placed = head.place({
+          ...fragmentCtx, x: bodyX, top: bodyTop, width: contentWidth,
+          availHeight: clippedHeight + LAYOUT_EPSILON, pageArea: { ...fragmentCtx.pageArea, clipText: true },
+        });
+        elements = placed.remainder === null ? tail : [placed.remainder, ...tail];
+      } else {
+        const placed = placeFragmentContents(item, fragmentCtx, bodyX, bodyTop, expectsBreak ? room - topInset : budget, overflow);
+        elements = placed.remainder;
+        if (item.promotePageBreak && elements[0] === forcedPageBreak) {
+          breakHeight = topInset + placed.usedHeight;
+          elements = elements.slice(1);
+        }
+      }
       if (first) {
-        for (const child of box.positioned ?? [])
-          paintPositionedChild(fragmentCtx, child, x, top, overflow);
+        for (const child of box.positioned ?? []) {
+          if (item.promotePageBreak && child.parentEndOffset !== undefined) (endingPositioned ??= []).push(child);
+          else paintPositionedChild(fragmentCtx, child, x, top, overflow);
+        }
+      }
+      if (frameEnds && elements.length === 0 && breakHeight === undefined) {
+        for (const child of endingPositioned ?? []) {
+          paintPositionedChild(fragmentCtx, { ...child, y: frameUsed - child.parentEndOffset! }, x, top, overflow);
+        }
       }
       pendingPositioned = paintPendingPositioned(fragmentCtx, item.pendingPositioned,
-        x, top + before, elements.length === 0 && forcedContinuation === undefined && (box.fragment?.last ?? true), overflow);
+        x, top + before, breakHeight === undefined && elements.length === 0 && forcedContinuation === undefined
+          && (box.fragment?.last ?? true), overflow);
       if (elements.length === 0 && forcedContinuation !== undefined) {
         deferPositionedOverflow(fragmentCtx, box, x, before + used, forcedContinuation, pendingPositioned ?? [], overflow);
         pendingPositioned = undefined;
@@ -1059,16 +1151,25 @@ function placeFragmentedItem(
     }, drawFrame);
   }, item.fragmentTransform ? frameUsed : undefined);
 
-  if (frameEnds && elements.length === 0) return undefined;
+  const childBreak = breakHeight !== undefined;
+  if (frameEnds && elements.length === 0 && !childBreak) return {};
   // A fragment can consist entirely of padding. Consume that geometry even
   // when there is no Flow child whose remainder can mark progress.
   const bottomUsed = item.visibleOverflow && frameEnds ? item.bottomInset
     : elements.length === 0 ? Math.max(0, used - (whole - item.bottomInset)) : 0;
+  const contentHeight = elements === item.elements ? item.contentHeight : measureElements(elements, contentWidth);
+  // The grid has rebased its tracks and may have dropped a gap. Size the
+  // new auto-height fragment from that remainder and its ending inset.
+  const nextTopInset = childBreak ? htmlPageBreakMargins.get(elements[0]) ?? 0 : item.topInset - topInset;
+  const nextBottomInset = childBreak ? item.bottomInset : item.bottomInset - bottomUsed;
   return {
-    box, offset: 0, before: before + used, remaining: Math.max(0, item.remaining - used),
-    visibleOverflow: item.visibleOverflow, structParent, fragmentTransform: item.fragmentTransform, pendingPositioned, forcedContinuation,
-    topInset: item.topInset - topInset, bottomInset: item.bottomInset - bottomUsed, elements,
-    contentHeight: elements === item.elements ? item.contentHeight : measureElements(elements, contentWidth),
+    breakHeight,
+    remainder: {
+      ...item, offset: 0, rowOffset: undefined, before: before + (breakHeight ?? used),
+      remaining: childBreak ? nextTopInset + contentHeight + nextBottomInset : Math.max(0, item.remaining - used),
+      structParent, pendingPositioned, forcedContinuation, endingPositioned,
+      topInset: nextTopInset, bottomInset: nextBottomInset, elements, contentHeight,
+    },
   };
 }
 
@@ -1082,7 +1183,7 @@ function placeAbsoluteItems(items: RowItemFragment[], ctx: PlaceContext, overflo
     if (before === 0 && room > 0 && itemFragmentHeight(item) <= room + LAYOUT_EPSILON) {
       paintPositionedBox(ctx, box, ctx.x + box.x, ctx.top - offset, overflow);
     } else {
-      const placed = placeFragmentedItem(item, ctx, ctx.availHeight, overflow);
+      const { remainder: placed } = placeFragmentedItem(item, ctx, ctx.availHeight, overflow);
       if (placed !== undefined) rest.push(placed);
     }
   }
@@ -1133,6 +1234,7 @@ class OffsetElement implements FlowElement {
   get clear() { return this.inner.clear; }
   get floatIndependent() { return this.inner.floatIndependent; }
   get placeWhenEmpty() { return this.inner.placeWhenEmpty; }
+  get mayForcePageBreak() { return this.inner.mayForcePageBreak; }
   get keepWithNext() { return this.inner.keepWithNext; }
   get keepWithNextEligible() { return this.inner.keepWithNextEligible; }
   get [pageOverlay]() { return this.inner[pageOverlay]; }
@@ -1270,6 +1372,34 @@ export interface FloatBlockLayout {
   onPlaced?: () => void;
 }
 
+/** Probe an in-flow stack up to its first break, using the rect placer's gaps. */
+function measureFlowFragment(elements: FlowElement[], ctx: MeasureContext): MeasureResult {
+  let usedHeight = 0;
+  let spaceAfter = 0;
+  for (const element of elements) {
+    if (element === forcedPageBreak) {
+      if (Number.isFinite(ctx.availHeight)) return { usedHeight, fits: false, breakAfter: true, startsWithPageBreak: usedHeight === 0 };
+      continue;
+    }
+    if (element[pageOverlay] !== undefined) continue;
+    const gap = usedHeight > 0 ? spaceAfter + (element.spaceBefore ?? 0) : 0;
+    const availHeight = ctx.availHeight - usedHeight - gap;
+    if (availHeight <= 0) return { usedHeight, fits: false };
+    const measured = element.measure?.({
+      width: ctx.width, availHeight, fragmentHeight: ctx.fragmentHeight,
+      fragmentOverflow: ctx.fragmentOverflow && usedHeight === 0,
+    });
+    if (measured === undefined || measured.usedHeight > availHeight + LAYOUT_EPSILON) return { usedHeight, fits: false };
+    if (measured.usedHeight > 0) {
+      usedHeight += gap + measured.usedHeight;
+      spaceAfter = element.spaceAfter ?? 0;
+    }
+    if (!measured.fits) return { usedHeight, fits: false, breakAfter: measured.breakAfter,
+      startsWithPageBreak: usedHeight === 0 && measured.startsWithPageBreak };
+  }
+  return { usedHeight, fits: true };
+}
+
 /** An independent formatting context chooses its channel before any band
  *  draws, then continues with those same bands in the next fragmentainer. */
 export function floatAvoidingBlock(
@@ -1287,30 +1417,7 @@ export function floatAvoidingBlock(
     measure(ctx) {
       const layout = resolve(ctx);
       if (layout === undefined) return { usedHeight: 0, fits: false };
-      let usedHeight = 0;
-      let spaceAfter = 0;
-      for (const element of layout.elements) {
-        if (element === forcedPageBreak) {
-          if (Number.isFinite(ctx.availHeight)) return { usedHeight, fits: false, startsWithPageBreak: usedHeight === 0 };
-          continue;
-        }
-        if (element[pageOverlay] !== undefined) continue;
-        const gap = usedHeight > 0 ? spaceAfter + (element.spaceBefore ?? 0) : 0;
-        const availHeight = ctx.availHeight - usedHeight - gap;
-        if (availHeight <= 0) return { usedHeight, fits: false };
-        const measured = element.measure?.({
-          width: layout.width, availHeight, fragmentHeight: ctx.fragmentHeight,
-          fragmentOverflow: ctx.fragmentOverflow && usedHeight === 0,
-        });
-        if (measured === undefined || measured.usedHeight > availHeight + 1e-8) return { usedHeight, fits: false };
-        if (measured.usedHeight > 0) {
-          usedHeight += gap + measured.usedHeight;
-          spaceAfter = element.spaceAfter ?? 0;
-        }
-        if (!measured.fits) return { usedHeight, fits: false,
-          startsWithPageBreak: usedHeight === 0 && measured.startsWithPageBreak };
-      }
-      return { usedHeight, fits: true };
+      return measureFlowFragment(layout.elements, { ...ctx, width: layout.width });
     },
     place(ctx) {
       const layout = resolve(ctx);
@@ -1417,11 +1524,57 @@ function detachFixedBoxBreak(box: PositionedBox, fixedContainer: boolean | undef
   return { ...box, elements, contentHeight: measureElements(elements, box.contentWidth), forcedContinuation };
 }
 
+/** An inner forced break consumes the fixed track through the page boundary.
+ *  Keep painting the item's slices while the remaining track sizes the flow. */
+function fixedGridTrackSlices(parts: FlowElement[], height: number): FlowElement {
+  function resume(index: number, part: FlowElement | null, remaining: number): FlowElement {
+    const hasNext = index + 1 < parts.length;
+    // Let an ink-only continuation place through its outer frame, even when
+    // the track has no space left to reserve.
+    const flowHeight = (room: number, ink: number, breakAfter: boolean) => breakAfter ? room
+      : Math.max(Math.min(remaining, room), index === 0 ? ink : Math.min(ink, LAYOUT_EPSILON));
+    const fragment: FlowElement = {
+      spaceBefore: part?.spaceBefore,
+      clear: part?.clear,
+      baselines: part?.baselines,
+      mayForcePageBreak: hasNext,
+      measure(ctx) {
+        if (ctx.availHeight === Infinity) {
+          const ink = parts.slice(index + 1).reduce((sum, next) => sum + (next.measure?.(ctx).usedHeight ?? 0),
+            part?.measure?.(ctx).usedHeight ?? 0);
+          return { usedHeight: Math.max(remaining, ink), fits: true };
+        }
+        const probe = part?.measure?.(ctx) ?? { usedHeight: 0, fits: true };
+        if (!probe.fits && (probe.usedHeight <= 0 || probe.usedHeight > ctx.availHeight)) return probe;
+        const breakAfter = probe.fits && hasNext;
+        return { usedHeight: flowHeight(ctx.availHeight, probe.usedHeight, breakAfter),
+          fits: probe.fits && !breakAfter && remaining <= ctx.availHeight + LAYOUT_EPSILON, breakAfter };
+      },
+      place(ctx) {
+        checkPositionedExtent(ctx, remaining);
+        if (part !== null) part.onCompromise = fragment.onCompromise;
+        const placed = part?.place(ctx) ?? { usedHeight: 0, drew: false, remainder: null };
+        if (!placed.drew && placed.remainder !== null) return { ...placed, remainder: fragment };
+        const breakAfter = placed.remainder === null && hasNext;
+        const usedHeight = flowHeight(ctx.availHeight, placed.usedHeight, breakAfter);
+        const left = Math.max(0, remaining - ctx.availHeight);
+        let tail: FlowElement | null = null;
+        if (breakAfter) tail = resume(index + 1, parts[index + 1], left);
+        else if (placed.remainder !== null || left > LAYOUT_EPSILON) tail = resume(index, placed.remainder, left);
+        if (tail !== null) tail.onCompromise = fragment.onCompromise;
+        return { usedHeight, drew: placed.drew || usedHeight > 0, remainder: tail, breakAfter };
+      },
+    };
+    return fragment;
+  }
+  return resume(0, parts[0], height);
+}
+
 /** Split at independent horizontal bands. The Flow engine can move a band as
  *  a unit. Contents use the ordinary rect placer, sharing its tag parent. */
 export function positionedBoxes(
   boxes: PositionedBox[], width: number, height: number,
-  rows: { top: number; height: number }[] = [],
+  rows: { top: number; height: number; fixed?: boolean }[] = [],
   spacing: {
     spaceBefore?: number; clear?: FlowClear; fragmentRows?: boolean | 'grid' | 'positioned'; paginateOverflow?: boolean;
     markStart?: (ctx: PlaceContext) => void; fixedContainer?: boolean;
@@ -1441,7 +1594,7 @@ export function positionedBoxes(
   });
   // An unoccupied grid row still takes up space and supplies a break point.
   for (const row of rows) {
-    const track = { top: row.top, bottom: row.top + row.height };
+    const track = { top: row.top, bottom: row.top + row.height, fixed: row.fixed };
     intervals.push({ ...track, items: [], tracks: grid ? [track] : [] });
   }
   intervals.sort((a, b) => a.top - b.top);
@@ -1486,25 +1639,32 @@ export function positionedBoxes(
     const slices = items.map(({ box, index }) => ({ ...positionedPageSlices(box), index }));
     const occupiedBottom = items.reduce((bottom, { box }) => Math.max(bottom, box.y + box.height), band.top);
     const trailing = band.bottom - occupiedBottom;
-    let breakBefore = breakMargin !== undefined || slices.some(slice => slice.leadingBreak);
+    const leadingBreak = breakMargin !== undefined || slices.some(slice => slice.leadingBreak);
     const fragments: FlowElement[] = [];
     const count = slices.reduce((max, slice) => Math.max(max, slice.slices.length), 0);
+    const track = band.tracks[0];
+    const fixedTrack = rows.length === 1 && track?.fixed && !spacing.fixedContainer && count > 1 ? track : undefined;
     for (let part = 0; part < count; part++) {
       const first = part === 0;
       const top = first ? band.top : 0;
-      const items = slices.flatMap(({ slices, index }) => slices[part] === undefined ? [] : [{ box: slices[part], index }]);
+      const items = slices.flatMap(({ slices, index }) => {
+        const box = slices[part];
+        if (box === undefined) return [];
+        return [{ box: fixedTrack !== undefined && box.fragment?.last === false ? { ...box, fillToBreak: true } : box, index }];
+      });
       const bottom = items.reduce((max, { box }) => Math.max(max, box.y + box.height), top)
-        + (part === count - 1 ? trailing : 0);
-      if (breakBefore) fragments.push(forcedPageBreak);
+        + (fixedTrack === undefined && part === count - 1 ? trailing : 0);
+      if (fixedTrack === undefined && (!first || leadingBreak)) fragments.push(forcedPageBreak);
       // An empty final fragment can still carry the group's ending border.
-      if (bottom > top || items.some(({ box }) => box.elements.length > 0 || box.pendingPositioned?.length
+      if (fixedTrack !== undefined || bottom > top || items.some(({ box }) => box.elements.length > 0 || box.pendingPositioned?.length
         || box.positioned?.length) || (first && markStart !== undefined)) {
         fragments.push(renderBand({ top, bottom, items, tracks: [] }, first ? (i > 0 ? breakMargin ?? gap : gap) : 0,
           first ? markStart : undefined, first ? clear : undefined));
       }
-      breakBefore = true;
     }
-    return fragments;
+    if (fixedTrack === undefined) return fragments;
+    const trackFlow = fixedGridTrackSlices(fragments, fixedTrack.bottom - band.top);
+    return leadingBreak ? [forcedPageBreak, trackFlow] : [trackFlow];
   });
 
   function renderBand(
@@ -1522,17 +1682,23 @@ export function positionedBoxes(
       Math.max(height, box.y - band.top + boxContentExtent(box)), used) : used;
     const hasTracks = band.tracks.length > 0;
     const hasTrackBreak = band.tracks.some(track => track.breakBefore);
+    const promotesChildBreak = spacing.fragmentRows === 'positioned' && items.length === 1
+      && !items[0].box.fixedBlockSize && items[0].box.elements.some(element => element.mayForcePageBreak);
     const overflowingBlock = spacing.paginateOverflow && needed > used + LAYOUT_EPSILON;
     const blockedByFloat = (ctx: MeasureContext) => ctx.besideFloat && ctx.width + 1e-8 < width;
     // Grid tracks split when their visible content needs more room. A
     // transformed block whose frame fits uses the one-shot frame painter.
-    const canSplit = (ctx: MeasureContext) => ctx.fragmentHeight !== undefined
-      && (hasFixedBreak || (spacing.fragmentRows
+    const canSplit = (ctx: MeasureContext) => {
+      if (ctx.fragmentHeight === undefined) return false;
+      if (promotesChildBreak) return true;
+      const fragments = hasFixedBreak || (spacing.fragmentRows
         && (used > ctx.fragmentHeight + LAYOUT_EPSILON || hasTracks || overflowingBlock)
-        && (hasTracks || used > ctx.availHeight + LAYOUT_EPSILON)))
-      && (hasTrackBreak || needed > ctx.availHeight + LAYOUT_EPSILON);
+        && (hasTracks || used > ctx.availHeight + LAYOUT_EPSILON));
+      return fragments && (hasTrackBreak || needed > ctx.availHeight + LAYOUT_EPSILON);
+    };
     const fragment = () => new FragmentedRow(items.map(({ box }) => ({
       ...firstItemFragment(box, box.y - band.top, spacing.fragmentRows === 'positioned'),
+      promotePageBreak: promotesChildBreak,
       visibleOverflow: separatesOverflow && boxContentExtent(box) > box.height + LAYOUT_EPSILON,
       rowOffset: grid && box.row !== undefined ? box.row.top - band.top : undefined,
     })), width, used, grid
@@ -1541,6 +1707,7 @@ export function positionedBoxes(
     const el: FlowElement = {
       spaceBefore: gap,
       clear,
+      mayForcePageBreak: hasTrackBreak || promotesChildBreak,
       baselines() {
         if (items.length === 0) return undefined;
         const baselineItem = (end: 0 | 1) => {

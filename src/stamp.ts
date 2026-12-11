@@ -1562,7 +1562,8 @@ export function flowTextBlock(
       flushLinks();
     };
     if (lines.length > 0) {
-      const slice = translatedTextPages(page, pageArea, paintCssPageSlice);
+      const slice = translatedTextPages(page, pageArea, (source, target, paint) =>
+        paintCssPageSlice(source, target, paint, pageArea?.clipText));
       if (slice === undefined) paintLines(page, lines, boxes, y, h);
       else {
         let segment = 0;
@@ -1672,11 +1673,20 @@ export function textBlockBaselines(content: string | TextRun[], width: number, o
   return measureBlock(content, width, Infinity, options, true).baselines;
 }
 
+/** @internal The natural height of a plain single-line run block. */
+export function singleTextLineHeight(
+  content: TextRun[], width: number, fragmentHeight: number, options: TextBlockOptions,
+): number | undefined {
+  const measured = measureBlock(content, width, fragmentHeight, { ...options, lineKeep: undefined }, true);
+  return measured.lineCount === 1 && measured.remainder === null ? measured.usedHeight : undefined;
+}
+
 function measureBlock(
   content: string | TextRun[], width: number, availHeight: number, options: TextBlockOptions, baselines: boolean,
 ): {
   usedHeight: number; remainder: string | TextRun[] | null; remainderAtomics?: BlockAtomic[];
   baselines?: readonly [first: number, last: number];
+  lineCount?: number;
 } {
   const offsets = (lines: LaidLine[], height: number) => {
     const last = lines.at(-1);
@@ -1702,7 +1712,7 @@ function measureBlock(
       usedHeight,
       remainder: remainder.length === 0 ? null : rest.runs,
       remainderAtomics: rest.atomics.length === 0 ? undefined : rest.atomics,
-      ...(baselines ? { baselines: offsets(lines, usedHeight) } : {}),
+      ...(baselines ? { baselines: offsets(lines, usedHeight), lineCount: lines.length } : {}),
     };
   }
   let driver: FontDriver;

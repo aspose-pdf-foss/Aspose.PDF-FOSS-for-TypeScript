@@ -336,6 +336,61 @@ describe('visible content overflow in fixed grid tracks', () => {
     expect([...painted(doc.Pages[2], 70)]).toEqual([]);
   });
 
+  function edgeInk(page: Page, row: number) {
+    const { data, stride } = page.ToPixels({ width: 125, height: 70 });
+    return [0, 65].map(x =>
+      Array.from({ length: 5 }, (_, i) => row + i).some(y =>
+        Array.from({ length: 30 }, (_, i) => y * stride + 4 * (x + i))
+          .some(i => data[i] < 60 && data[i + 1] < 60 && data[i + 2] < 60)));
+  }
+
+  it.each([60, 65])('paints the first line at the page edge after a %ipx lead', lead => {
+    const { doc, report } = render(markup(lead, 5, 4), 125, 70, true);
+    expect(report.skipped).toEqual([]);
+    expect(doc.Pages.map(page => [...painted(page, 70)].sort(([a], [b]) => a - b))).toEqual([
+      [[2, [0, lead, 60, 5]], [3, [65, lead, 60, 5]]],
+      [[1, [0, 0, 125, 20]]],
+    ]);
+    const [first, second] = doc.Pages;
+    expect(first.GetTextFragments().map(f => f.text)).toEqual(lead === 60 ? ['Lead', 'Blue1', 'Pink'] : ['Lead']);
+    const fragments = second.GetTextFragments();
+    expect(fragments.map(f => f.text)).toEqual(['Blue1', 'Pink', 'Blue2', 'Blue3', 'Blue4', 'After']);
+    for (const [word, y] of [
+      ['Blue1', lead - 56], ['Pink', lead - 56], ['Blue2', 14], ['Blue3', 34], ['Blue4', 54], ['After', 14],
+    ] as const) {
+      const text = fragments.find(f => f.text === word)!;
+      expect(70 - text.quad[1] / px, word).toBeCloseTo(y, 4);
+    }
+    expect(edgeInk(first, 65)).toEqual([lead === 60, lead === 60]);
+    expect(edgeInk(second, 0)).toEqual([true, true]);
+    expect(Document.Open(doc.Save()).GetStructTree()!.GetText().split('\n')).toEqual([
+      'Lead', 'Blue1', 'Blue2', 'Blue3', 'Blue4', 'Pink', 'After',
+    ]);
+  });
+
+  it.each(['position:relative;', 'z-index:5;'])('keeps clipped grid ink in its paint layer with %s', style => {
+    const cover = '<svg width="60" height="20"><rect width="60" height="20" fill="#ffff00"/></svg>';
+    const { doc } = render(markup(65, 5, 4, style).replace('After', cover), 125, 70);
+    const second = doc.Pages[1];
+    expect(edgeInk(second, 0)[0]).toBe(true);
+    expect(edgeInk(second, 10)[0]).toBe(true);
+    expect(second.GetTextFragments().map(f => f.text).filter(text => text.startsWith('Blue'))).toEqual([
+      'Blue1', 'Blue2', 'Blue3', 'Blue4',
+    ]);
+  });
+
+  it('keeps multiline grid paragraphs and their peer on the full-line continuation path', () => {
+    const html = markup(60, 5, 4).replace(lines(4), '<div>Blue1<br>Blue2<br>Blue3<br>Blue4</div>');
+    const { doc } = render(html, 125, 70);
+    expect(names(doc)).toEqual([['Lead'], ['After', 'Blue1', 'Blue2', 'Pink'], ['Blue3', 'Blue4']]);
+  });
+
+  it('honors explicit break avoidance on a single-line block at the grid edge', () => {
+    const html = markup(60, 5, 4).replace('<div>Blue1</div>', '<div style="break-inside:avoid">Blue1</div>');
+    const { doc } = render(html, 125, 70);
+    expect(names(doc)).toEqual([['Lead'], ['After', 'Blue1', 'Blue2', 'Blue3', 'Pink'], ['Blue4']]);
+  });
+
   it('lets a tiny aligned track overflow into following pages', () => {
     const { doc, report } = render(markup(0, 10, 4, 'margin-top:5px;', '10px 80px'), 125, 25);
     expect(report.skipped).toEqual([]);

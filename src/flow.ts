@@ -7,7 +7,7 @@ import type { Page } from './page.js';
 import type { StructElement } from './struct.js';
 import { FloatingBox } from './floatbox.js';
 import {
-  flowTextBlock, stampText, measureText, measureTextBlock, resolveAtomics, textBlockBaselines,
+  flowTextBlock, stampText, measureText, measureTextBlock, singleTextLineHeight, resolveAtomics, textBlockBaselines,
   type TextBlockOptions, type StampOptions, type AuthoringFont, type BlockAtomic,
   type AtomicSpec,
 } from './stamp.js';
@@ -451,6 +451,11 @@ class TextElement implements FlowElement {
   get placeWhenEmpty(): boolean { return this.opts.atomics?.some(a => 'mark' in a) ?? false; }
 
   baselines(width: number) { return textBlockBaselines(this.text, width, this.opts); }
+
+  singleLineHeight(ctx: MeasureContext): number | undefined {
+    if (!isTextRunList(this.text) || this.opts.atomics?.length) return undefined;
+    return singleTextLineHeight(this.text, ctx.width, ctx.fragmentHeight ?? ctx.availHeight, this.blockOptions(ctx));
+  }
 
   measure(ctx: MeasureContext): MeasureResult {
     if (ctx.availHeight <= 0) return { usedHeight: 0, fits: false };
@@ -1931,7 +1936,7 @@ export class Flow {
     const printArea = {
       x: g.contentLeft, top: g.contentTop,
       width: g.columns * g.columnWidth + (g.columns - 1) * g.columnGap,
-      height: g.columnHeight, pageAt: ensurePage,
+      height: g.columnHeight, columns: g.columns, pageAt: ensurePage,
     };
     const printPlacement = (index: number) => ({
       pageArea: { ...printArea, index },

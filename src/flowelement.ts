@@ -17,6 +17,8 @@ export interface MeasureResult {
   fits: boolean;
   /** The element requests a page break before it consumes any height. @internal */
   startsWithPageBreak?: boolean;
+  /** The measured slice ends at a forced page break. @internal */
+  breakAfter?: boolean;
   /** Note references in the content that would be kept. Absent means none. */
   notes?: readonly NoteRef[];
 }
@@ -46,6 +48,10 @@ export interface FlowPageArea {
   height: number;
   index: number;
   pageAt?(index: number): Page;
+  /** Column count when Flow owns the physical pages. */
+  columns?: number;
+  /** Paint a single grid line at its original position across physical pages. */
+  clipText?: boolean;
   /** Local float rectangle when the caller provides no automatic page routing. */
   local?: boolean;
 }
@@ -156,6 +162,8 @@ export interface FlowElement {
   place(ctx: PlaceContext): PlaceResult;
   /** @internal Repeat on every page, follow a remainder, or wait for other continued ink. */
   readonly [pageOverlay]?: 'repeat' | 'continue' | 'after';
+  /** @internal Placement can discover a forced page break within this element. */
+  readonly mayForcePageBreak?: boolean;
   /** Non-destructive dry-run of {@link place}: predict the vertical space the
    *  element would consume and whether it fully fits, without drawing.
    *
@@ -173,6 +181,8 @@ export interface FlowElement {
    *  before it places. Absent means none. */
   measure?(ctx: MeasureContext): MeasureResult;
   baselines?(width: number): BaselineOffsets | undefined;
+  /** @internal Height of a single text line that can be painted across a page edge. */
+  singleLineHeight?(ctx: MeasureContext): number | undefined;
   /** Every note reference this element — and anything it wraps — carries, in
    *  reading order, whatever the budget (v9j3.3). Containers forward their
    *  child's; only text elements originate one. Absent means none. */

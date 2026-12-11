@@ -127,9 +127,9 @@ interface TextPageCuts {
   paint(bottom: number, top: number, draw: TextPaint): void;
 }
 
-function translatedPageLookup(matrix: Matrix, area: FlowPageArea | undefined): FlowPageArea['pageAt'] {
+function translatedPageLookup(matrix: Matrix, area: FlowPageArea | undefined, clipText = false): FlowPageArea['pageAt'] {
   if (area === undefined || area.local || area.height <= 0 || matrix[0] !== 1 || matrix[1] !== 0
-    || matrix[2] !== 0 || matrix[3] !== 1 || matrix[5] === 0) return undefined;
+    || matrix[2] !== 0 || matrix[3] !== 1 || (!clipText && matrix[5] === 0)) return undefined;
   return area.pageAt;
 }
 
@@ -139,15 +139,15 @@ function checkedPageIndex(doc: Doc, index: number): number {
   return index;
 }
 
-/** Use a physical print-area slice for each visible part of a translated line.
- *  Both the clip and the callback's link geometry are in layout coordinates. */
+/** Use a physical print-area slice for each visible part of a translated or
+ *  clipped grid line. The clip and link geometry use layout coordinates. */
 export function translatedTextPages(
   page: PlaceContext['page'], area: FlowPageArea | undefined,
   paintOnPage: (source: PlaceContext['page'], target: PlaceContext['page'], draw: () => void) => void,
 ): TextPageCuts | undefined {
-  const matrix = currentPaintTransform(page);
+  const matrix = currentPaintTransform(page) ?? (area?.clipText ? IDENTITY : undefined);
   if (matrix === undefined || area === undefined) return undefined;
-  const pageAt = translatedPageLookup(matrix, area);
+  const pageAt = translatedPageLookup(matrix, area, area.clipText);
   if (pageAt === undefined) return undefined;
   const { x, width, height, index } = area;
   const pageBottom = area.top - height;

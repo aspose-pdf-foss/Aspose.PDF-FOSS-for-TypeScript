@@ -151,7 +151,8 @@ export interface CssStackingContext {
   receivesRoutedInk?: boolean;
 }
 
-function retainStackingSlots(context: CssStackingContext): void {
+/** @internal Retain page-local slots for any ink routed into this context. */
+export function retainStackingSlots(context: CssStackingContext): void {
   for (let scope: CssStackingContext | undefined = context; scope !== undefined && !scope.receivesRoutedInk; scope = scope.parent)
     scope.receivesRoutedInk = true;
 }
