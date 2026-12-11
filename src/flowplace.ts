@@ -68,7 +68,7 @@ export function* placeElementsSteps(doc: Document, page: Page, elements: FlowEle
   if (!(w > 0)) throw new TypeError('rect width must be positive');
   if (!(h >= 0)) throw new TypeError('rect height must be non-negative');
   const ps = options.paragraphSpacing ?? 0;
-  const startMargin = htmlStartMargins.get(elements) ?? 0;
+  const startMargin = htmlStartMargins.get(elements);
   if (!Number.isFinite(ps) || ps < 0)
     throw new TypeError('paragraphSpacing must be a non-negative finite number');
   // A single rect has no column foot and no next column: a footnote placed
@@ -133,7 +133,7 @@ export function* placeElementsSteps(doc: Document, page: Page, elements: FlowEle
     }
     // A block retry already starts at the physical float boundary.
     const forcedMargin = startedAtBreak && !inFlowStarted ? htmlPageBreakMargins.get(el) : undefined;
-    const gap = retryingFloatBlock ? 0 : forcedMargin ?? (started ? pendingAfter + ps + (el.spaceBefore ?? 0) : startMargin);
+    const gap = retryingFloatBlock ? 0 : forcedMargin ?? (started ? pendingAfter + ps + (el.spaceBefore ?? 0) : startMargin ?? 0);
     retryingFloatBlock = false;
     const elTop = top - gap;
 
@@ -144,11 +144,14 @@ export function* placeElementsSteps(doc: Document, page: Page, elements: FlowEle
       const fh = fl.content.measure();
       const fTop = resolveFloatTop(
         floats, fl.side, fl.content.width, fl.content.spacing, elTop, w);
-      if (fTop - fh >= y - 1e-9) {
+      const floatMargin = !started && !startedAtBreak && startMargin !== undefined
+        ? htmlPageBreakMargins.get(el) ?? 0 : 0;
+      const paintTop = fTop - floatMargin;
+      if (paintTop - fh >= y - 1e-9) {
         const fx = fl.side === 'left' ? x : x + w - fl.content.width;
-        fl.content.paintAt(page, fx, fTop, options.structParent, { pageArea, deferOverlay });
+        fl.content.paintAt(page, fx, paintTop, options.structParent, { pageArea, deferOverlay });
         floats.push({
-          side: fl.side, band: fl.content.width + fl.content.spacing, bottom: fTop - fh,
+          side: fl.side, band: fl.content.width + fl.content.spacing, bottom: paintTop - fh,
         });
         if (fTop === elTop) top = fTop;
         started = true;

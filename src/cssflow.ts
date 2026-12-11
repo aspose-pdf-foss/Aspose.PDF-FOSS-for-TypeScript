@@ -2407,7 +2407,10 @@ function* mapSiblingsSteps(
     const box = resolved[i].box;
     const startsNewPage = !c.ignorePageBreaks && breaksBefore(box);
     if (startsNewPage) carry = 0;
-    carry += i === 0 && keepFirstBreakMargin && startsNewPage ? outerMargins(resolved[i]).top : gaps[i];
+    // The first float's independent margin stays on the float even though
+    // the sibling gap starts at zero.
+    const gap = i === 0 && box.float !== 'none' && c.makeFloat !== undefined ? resolved[i].marginTop : gaps[i];
+    carry += i === 0 && keepFirstBreakMargin && startsNewPage ? outerMargins(resolved[i]).top : gap;
     const childContext: Ctx = c.preservePageBreakMarkers === 'leading'
       && out.some(element => element !== forcedPageBreak && element[pageOverlay] === undefined)
       ? { ...c, preservePageBreakMarkers: undefined } : c;
@@ -2538,7 +2541,7 @@ export function* lowerHtmlSteps(root: HtmlDocument, options: CssFlowOptions, con
   }
   const first = lowered.find(element => element !== forcedPageBreak && element[pageOverlay] === undefined);
   const margin = c.printStartMargin ?? 0;
-  if (first !== undefined && margin !== 0) {
+  if (first !== undefined && (margin !== 0 || (first.float !== undefined && first.spaceBefore))) {
     htmlStartMargins.set(first, margin);
     htmlStartMargins.set(lowered, margin);
   }

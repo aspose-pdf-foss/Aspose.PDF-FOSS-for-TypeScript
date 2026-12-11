@@ -379,16 +379,43 @@ describe('visible content overflow in fixed grid tracks', () => {
     ]);
   });
 
-  it('keeps multiline grid paragraphs and their peer on the full-line continuation path', () => {
-    const html = markup(60, 5, 4).replace(lines(4), '<div>Blue1<br>Blue2<br>Blue3<br>Blue4</div>');
+  function expectDeferredShortRow(doc: Document, pageTwo: string[], pageThree: string[]) {
+    // Chrome 159 puts both frames at the top of page two. The following
+    // block starts after the 5px track while the grid text can keep overflowing.
+    expect(names(doc)).toEqual([['Lead'], pageTwo, pageThree]);
+    expect(doc.Pages.map(page => [...painted(page, 70)].sort(([a], [b]) => a - b))).toEqual([
+      [],
+      [[1, [0, 5, 125, 20]], [2, [0, 0, 60, 5]], [3, [65, 0, 60, 5]]],
+      [],
+    ]);
+    const text = doc.Pages[1].GetTextFragments();
+    for (const [label, baseline] of [['Blue1', 14], ['Pink', 14], ['After', 19]] as const) {
+      expect(70 - text.find(f => f.text === label)!.quad[1] / px, label).toBeCloseTo(baseline, 4);
+    }
+  }
+
+  it.each([45, 60, 65])('defers a short grid row with a multiline paragraph after a %ipx lead', lead => {
+    const html = markup(lead, 5, 4).replace(lines(4), '<div>Blue1<br>Blue2<br>Blue3<br>Blue4</div>');
     const { doc } = render(html, 125, 70);
-    expect(names(doc)).toEqual([['Lead'], ['After', 'Blue1', 'Blue2', 'Pink'], ['Blue3', 'Blue4']]);
+    expectDeferredShortRow(doc, ['After', 'Blue1', 'Blue2', 'Pink'], ['Blue3', 'Blue4']);
   });
 
-  it('honors explicit break avoidance on a single-line block at the grid edge', () => {
-    const html = markup(60, 5, 4).replace('<div>Blue1</div>', '<div style="break-inside:avoid">Blue1</div>');
+  it.each(['Blue1', 'Pink'])('defers both frames when %s avoids a break at the grid edge', label => {
+    const grid = markup(60, 5, 4);
+    const html = label === 'Blue1'
+      ? grid.replace('<div>Blue1</div>', '<div style="break-inside:avoid">Blue1</div>')
+      : grid.replace('>Pink</div>', '><div style="break-inside:avoid">Pink</div></div>');
     const { doc } = render(html, 125, 70);
-    expect(names(doc)).toEqual([['Lead'], ['After', 'Blue1', 'Blue2', 'Blue3', 'Pink'], ['Blue4']]);
+    expectDeferredShortRow(doc, ['After', 'Blue1', 'Blue2', 'Blue3', 'Pink'], ['Blue4']);
+  });
+
+  it('keeps the short row when the child that avoids a break can fit', () => {
+    const html = markup(45, 5, 4).replace('<div>Blue1</div>', '<div style="break-inside:avoid">Blue1</div>');
+    const { doc } = render(html, 125, 70);
+    expect(names(doc)).toEqual([['After', 'Blue1', 'Lead', 'Pink'], ['Blue2', 'Blue3', 'Blue4']]);
+    expect([...painted(doc.Pages[0], 70)].sort(([a], [b]) => a - b)).toEqual([
+      [1, [0, 50, 125, 20]], [2, [0, 45, 60, 5]], [3, [65, 45, 60, 5]],
+    ]);
   });
 
   it('lets a tiny aligned track overflow into following pages', () => {

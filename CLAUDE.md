@@ -1512,6 +1512,9 @@ Source (`src/`):
   pagination, transformed ink uses the enclosing print area and page queue,
   so the float's excluded band still comes from its original layout height.
   An HTML float's placement rectangle includes both horizontal margins.
+  The top margin of an initial HTML float belongs to its exclusion band.
+  Its paint starts below that margin while the in-flow pen stays at the
+  margin-box top (f2jz.53).
   Its frame can carry the rest of its minimum height after its content ends.
   A carried float establishes its exclusion band before in-flow placement
   resumes with the preserved forced-break margin.
@@ -3593,6 +3596,13 @@ Source (`src/`):
   inline box placement path.
   A short grid row uses the same continuation path when it reaches the page
   edge. If any item cannot start its content, the row moves as a unit.
+  Even a short fixed track whose frames fit must be able to start its
+  children. Independent single lines can qualify for clipped page-edge
+  paint. Measurement and placement share the check on all items in the row.
+  An inner break in an auto-height item in a fixed track carries its frame
+  and content into the next page. Later tracks in the same grid follow the
+  original track geometry across the page cut. The continued item's slices
+  paint over that geometry without adding to its flow extent.
   When flex or grid bands extend below a definite container, Flow reserves
   the container's height while the bands paint and continue at page cuts.
   An auto-height item's pre-break decoration ends when its remaining
@@ -3869,7 +3879,9 @@ Source (`src/`):
   vertical insets, even without decoration. A stated content height can
   span columns and pages, with its background on each fragment and the
   top and bottom borders at the ends (f2jz.35, f2jz.38). CSS `height` sizes
-  the CONTENT box.
+  the CONTENT box. An empty auto-height box whose insets exceed the available
+  room starts on a fresh fragment. Its spacer carries the remaining inset
+  height through later fragments, and its frame paints each slice (f2jz.52).
   **Invariant:** when edge colours differ, the ring is clipped per edge by
   `edgeWedges`, whose joins run from the outer corner along its diagonal to
   where that diagonal meets the INNER ROUNDED PATH. That is exact rather than

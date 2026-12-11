@@ -85,3 +85,15 @@ it.each([
   const last = doc.Pages.at(-1)!.GetTextFragments().find(fragment => fragment.text === 'After')!;
   expect(first.quad[1] - last.quad[1]).toBeCloseTo(baselineOffset);
 });
+
+it('carries oversized top padding from an empty block onto the next print page', () => {
+  const doc = Document.New();
+  doc.AddHtml('<style>body,p{margin:0;font:16px/20px Courier New}</style>'
+    + '<p>Before</p><div style="padding-top:220px"></div><p>After</p>', {
+    format: PageFormat.custom(240, 150), marginLeft: 0, marginRight: 0, marginTop: 0, marginBottom: 0,
+  });
+  const fragments = doc.Pages.map(page => page.GetTextFragments());
+  expect(fragments.map(page => page.map(fragment => fragment.text))).toEqual([['Before'], [], ['After']]);
+  // Chrome 159 lowers the baseline by the 20px of padding carried across the break.
+  expect(fragments[0][0].quad[1] - fragments[2][0].quad[1]).toBeCloseTo(15);
+});

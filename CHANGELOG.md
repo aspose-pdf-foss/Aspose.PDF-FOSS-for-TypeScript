@@ -1093,6 +1093,24 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ### Fixed
 
+- **Leading HTML float margins.** The top margin of an initial float shifts
+  its paint and the bottom of its exclusion band. The first line beside it
+  keeps its normal baseline. (f2jz.53)
+
+- **Oversized padding on empty HTML blocks.** An empty block that moves to a
+  fresh print page carries any padding that exceeds that page into the next
+  fragment. Following content starts below the remaining padding. (f2jz.52)
+
+- **Inner page breaks in fixed HTML grid tracks.** Later rows retain their
+  grid positions while the breaking item's frame and content continue on
+  the next page. The remaining track height determines where normal flow
+  resumes on that page. (f2jz.51)
+
+- **Short fixed HTML grid rows at print boundaries.** The row and its
+  frames move together when a multiline or break-avoiding child cannot
+  start in the available room. Independent single lines can still clip
+  across the page edge. (f2jz.50)
+
 - **HTML float frames across print pages.** Horizontal margins contribute
   to the excluded band while the frame paints at its resolved width. A tall
   float carries its remaining frame height and borders to the next page,

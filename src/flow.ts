@@ -2116,7 +2116,7 @@ export class Flow {
       }
 
       const fl = floatOf(item);
-      let floatPlan: { top: number; height: number; natural: number } | undefined;
+      let floatPlan: { top: number; paintTop: number; height: number; natural: number } | undefined;
       if (fl !== undefined) {
         const box = fl.content;
         const h = box.measure();
@@ -2127,10 +2127,16 @@ export class Flow {
         // still fits the channel it leaves.
         const boxTop = resolveFloatTop(
           floats, fl.side, box.width, box.spacing, naturalTop, g.columnWidth);
+        // The initial HTML float starts with its margin box at the pen. Its
+        // own top margin lowers the paint and band bottom together.
+        const floatMargin = atColumnStart && startMargin !== undefined && forcedMargin === undefined
+          ? htmlPageBreakMargins.get(item) ?? 0 : 0;
+        const paintTop = boxTop - floatMargin;
         const tallerThanColumn = h > g.columnHeight + 1e-9 && box.splitPaint !== undefined;
-        if (boxTop - h >= effBottom() - 1e-9) {
-          floatPlan = { top: boxTop, height: h, natural: naturalTop };
-        } else if (leadingMargin > 0 && !tallerThanColumn) {
+        if (paintTop - h >= effBottom() - 1e-9) {
+          floatPlan = { top: boxTop, paintTop, height: h, natural: naturalTop };
+        } else if ((leadingMargin > 0 || floatMargin > 0) && (!tallerThanColumn || paintTop <= effBottom())) {
+          ensurePage(pageIdx);
           advanceColumn();
           break operationUnit;
         } else {
@@ -2138,13 +2144,13 @@ export class Flow {
           // space here. A shorter one waits for a fresh column.
           let splitHeight = 0;
           let splitTail: FlowElement | undefined;
-          if (box.splitPaint !== undefined && (atColumnStart || tallerThanColumn) && boxTop > effBottom()) {
+          if (box.splitPaint !== undefined && (atColumnStart || tallerThanColumn) && paintTop > effBottom()) {
             const page = ensurePage(pageIdx);
             const boxX = fl.side === 'left'
               ? columnX(g, col)
               : columnX(g, col) + g.columnWidth - box.width;
             const s = box.splitPaint(
-              page, boxX, boxTop, boxTop - effBottom(), fl.side, structParent, printPlacement(pageIdx));
+              page, boxX, paintTop, paintTop - effBottom(), fl.side, structParent, printPlacement(pageIdx));
             splitHeight = s.height;
             splitTail = s.tail;
           }
@@ -2153,7 +2159,7 @@ export class Flow {
             // from `h`, and reading `h` narrows the channel past the column
             // bottom for every element below.
             floats.push({
-              side: fl.side, band: box.width + box.spacing, bottom: boxTop - splitHeight,
+              side: fl.side, band: box.width + box.spacing, bottom: paintTop - splitHeight,
             });
             if (boxTop === naturalTop) colTop = boxTop;
             atColumnStart = false;
@@ -2189,9 +2195,9 @@ export class Flow {
         const boxX = fl.side === 'left'
           ? columnX(g, col)
           : columnX(g, col) + g.columnWidth - box.width;
-        box.paintAt(page, boxX, floatPlan.top, structParent, printPlacement(pageIdx));
+        box.paintAt(page, boxX, floatPlan.paintTop, structParent, printPlacement(pageIdx));
         floats.push({
-          side: fl.side, band: box.width + box.spacing, bottom: floatPlan.top - floatPlan.height,
+          side: fl.side, band: box.width + box.spacing, bottom: floatPlan.paintTop - floatPlan.height,
         });
         // A float never advances the pen past itself: one placed at the pen
         // consumes its leading gap, a pushed one leaves the pen alone. The

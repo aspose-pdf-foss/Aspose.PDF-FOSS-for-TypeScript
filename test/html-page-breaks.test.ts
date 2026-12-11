@@ -135,6 +135,33 @@ describe('HTML print page breaks', () => {
     expect(before - after).toBeCloseTo(12);
   });
 
+  it.each(['document', 'flow', 'page rectangle'] as const)('reserves an initial float’s top margin in a %s', entry => {
+    const print = PageFormat.custom(240, 195);
+    const render = (marginTop: number) => {
+      const doc = Document.New();
+      const html = '<style>html,body,p{margin:0;font:10px/12px monospace}</style>'
+        + `<div style="float:left;margin-top:${marginTop}px">Float</div><p>After</p><p>Side</p><p>Below</p>`;
+      if (entry === 'document') doc.AddHtml(html, { format: print, ...noMargins });
+      else if (entry === 'flow') {
+        const flow = doc.NewFlow({ format: print, ...noMargins });
+        flow.AddHtml(html);
+        flow.Render();
+      } else doc.AddPage(print).page.AddHtml(html, [0, 0, print.width, print.height]);
+      expect(doc.Pages).toHaveLength(1);
+      const fragments = doc.Pages[0].GetTextFragments();
+      return (word: string) => fragments.find(fragment => fragment.text === word)!.quad;
+    };
+    const normal = render(0);
+    const spaced = render(12);
+    // Chrome keeps the first in-flow baseline beside the float's margin box.
+    expect(normal('Float')[1] - spaced('Float')[1]).toBeCloseTo(9);
+    expect(spaced('After')[1]).toBeCloseTo(normal('After')[1]);
+    expect(spaced('After')[0]).toBeCloseTo(normal('After')[0]);
+    expect(normal('Side')[0]).toBeCloseTo(0);
+    expect(spaced('Side')[0]).toBeGreaterThan(0);
+    expect(spaced('Below')[0]).toBeCloseTo(0);
+  });
+
   it('moves a float to the next page when the retained margin leaves too little room', () => {
     const doc = Document.New();
     const { pages, skipped } = doc.AddHtml('<style>body,p{margin:0;font:10pt/12pt serif}</style>'
@@ -703,6 +730,34 @@ describe('HTML print page breaks', () => {
     const fills = pages.map(page => parseContentStream(page.Contents).flatMap(({ operator, operands }, i, ops) =>
       operator === 're' && ops[i - 1]?.operator === 'rg' && ops[i - 1].operands.join(',') === '1,0,0' ? [operands] : []));
     expect(fills).toEqual([[[0, 0, 90, 150 - leadHeight]], [[0, 138, 90, 12]]]);
+  });
+
+  it.each([
+    [12, 0, true, 0, 60],
+    [12, 15, true, 0, 75],
+    [90, 0, false, 30, 0],
+    [108, 0, false, 48, 18],
+  ])('keeps later grid tracks in place after an inner break with a %ipt lead and %ipt gap',
+    (lead, gap, peerOnFirstPage, tailOffset, peerOffset) => {
+    const doc = Document.New();
+    const html = placeFixedBreak(
+      '<section style="display:grid;grid-template-columns:90pt 90pt;grid-template-rows:60pt 30pt;'
+      + `row-gap:${gap}pt;align-items:start"><div style="background:red">${fixedBreak}</div>`
+      + '<p style="grid-row:2">Peer</p></section>',
+    ).replace('<p>Lead', `<p style="line-height:${lead}pt">Lead`);
+    const { pages } = doc.AddHtml(html, { format: gridTrackPrint, ...noMargins });
+    const fragments = pages.map(page => page.GetTextFragments());
+    expect(fragments.map(items => items.map(item => item.text).sort().join(' ')))
+      .toEqual(peerOnFirstPage ? ['First Lead Peer', 'Next Tail'] : ['First Lead', 'Next Peer Tail']);
+    const [first, second] = fragments;
+    const next = second.find(fragment => fragment.text === 'Next')!;
+    const tail = second.find(fragment => fragment.text === 'Tail')!;
+    const peer = (peerOnFirstPage ? first : second).find(fragment => fragment.text === 'Peer')!;
+    const rowStart = peerOnFirstPage ? first.find(fragment => fragment.text === 'First')! : next;
+    expect(rowStart.quad[1] - peer.quad[1]).toBeCloseTo(peerOffset);
+    expect(150 - next.quad[1]).toBeCloseTo(9, 0);
+    expect(next.quad[1] - tail.quad[1]).toBeCloseTo(tailOffset);
+    expect(fillsOf(pages, '1,0,0')).toEqual([[[0, 0, 90, 150 - lead]], [[0, 138, 90, 12]]]);
   });
 
   it('resumes a fixed box in caller-owned rectangles and keeps later forced margins', () => {
