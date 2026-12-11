@@ -87,6 +87,8 @@ export interface BoxFrame {
   borderLeft?: FrameEdge;
   /** From `height`, a MINIMUM. 0 when `auto`. */
   minHeight: number;
+  /** A float can carry the rest of its minimum height after its content ends. */
+  fragmentMinHeight?: boolean;
   /** Avoid an unforced page break within this grid item or its descendants. */
   avoidPageBreak?: boolean;
   /** Draw the ending border and corners on the last fragment of a row. */
@@ -239,6 +241,7 @@ class BoxElement implements FlowElement {
     const m = this.inner.measure?.({
       width, availHeight: avail, fragmentHeight: this.innerFragmentHeight(ctx), besideFloat: ctx.besideFloat,
       fragmentOverflow: ctx.fragmentOverflow, floatInsets: ctx.floatInsets,
+      leadingFloats: ctx.leadingFloats && this.padTop === 0,
     })
       ?? { usedHeight: 0, fits: false };
     if (m.startsWithPageBreak) return m;
@@ -259,9 +262,10 @@ class BoxElement implements FlowElement {
     if (width <= 0 || avail < 0 || this.defersBreak(ctx, width)) return { usedHeight: 0, remainder: this, drew: false };
 
     const fragmentHeight = this.innerFragmentHeight(ctx);
+    const leadingFloats = ctx.leadingFloats && this.padTop === 0;
     const measure = (h: number): MeasureResult => this.inner.measure?.({
       width, availHeight: h, fragmentHeight, besideFloat: ctx.besideFloat, floatInsets: ctx.floatInsets,
-      fragmentOverflow: ctx.fragmentOverflow,
+      fragmentOverflow: ctx.fragmentOverflow, leadingFloats,
     }) ?? { usedHeight: 0, fits: false };
 
     // Measure first so the fill and the borders can be painted at the right
@@ -270,7 +274,7 @@ class BoxElement implements FlowElement {
     const x = ctx.x + (f.marginLeft + f.insetLeft) * k;
     if (probe.startsWithPageBreak) {
       return this.wrapRemainder(this.inner.place({
-        ...ctx, x, width, top: ctx.top - this.padTop, availHeight: avail, fragmentHeight,
+        ...ctx, x, width, top: ctx.top - this.padTop, availHeight: avail, fragmentHeight, leadingFloats,
       }), this.first);
     }
 
@@ -294,7 +298,7 @@ class BoxElement implements FlowElement {
       }
       if (this.inner.placeWhenEmpty) this.inner.place({
         ...ctx, x: ctx.x + (f.marginLeft + f.insetLeft) * k, top: ctx.top - this.padTop,
-        width, availHeight: avail, fragmentHeight,
+        width, availHeight: avail, fragmentHeight, leadingFloats,
       });
       return { usedHeight: own, remainder: null, drew: own > 0 };
     }
@@ -305,9 +309,15 @@ class BoxElement implements FlowElement {
     // speculatively. `onCompromise` reads through to the inner element, so
     // every squeezed level of a nest fires the same one-shot callback.
     if (k < 1) this.onCompromise?.('squeezed');
-    const padBottom = probe.fits ? this.padBottom : 0;
-    const pad = this.padFor(probe.usedHeight, probe.fits, avail);
+    const needed = this.requiredPadding(probe.usedHeight, probe.fits);
+    const available = Math.max(0, avail - probe.usedHeight);
+    const carriesMinimum = f.fragmentMinHeight === true && needed > available + LAYOUT_EPSILON;
+    const padBottom = probe.fits && !carriesMinimum ? this.padBottom : 0;
+    const pad = carriesMinimum ? ctx.availHeight - this.padTop - probe.usedHeight : Math.min(available, needed);
     const used = this.padTop + probe.usedHeight + pad + padBottom;
+    const remaining = carriesMinimum ? needed + this.padBottom - pad : 0;
+    if (carriesMinimum) checkBoxExtent({ ...ctx, fragmentHeight: ctx.pageArea?.height ?? ctx.fragmentHeight },
+      used + remaining, ctx.pageArea?.pageAt !== undefined, 'HTML float frame pages');
     // (v9j3.4, Fixed) A non-last slice that fits paints on over the gap that
     // follows it — QuotedElement.paintBar's rule — or a box's background and
     // side borders leave a hole between every pair of children. Bounded by the
@@ -316,7 +326,7 @@ class BoxElement implements FlowElement {
     // owns the gap.
     const gap = !this.last && probe.fits ? this.gapAfter + (ctx.paragraphSpacing ?? 0) : 0;
     const extend = Math.max(0, Math.min(gap, ctx.availHeight - used));
-    this.paint(ctx, used + extend, width, this.last && (probe.fits || !f.sliceBottomOnContinuation));
+    this.paint(ctx, used + extend, width, this.last && !carriesMinimum && (probe.fits || !f.sliceBottomOnContinuation));
 
     const pageOffset = (ctx.pageArea?.height ?? 0) * (ctx.pageArea?.index ?? 0);
     const stickyTop = f.stickyChildren ? this.run.stickyTop ?? ctx.top - this.padTop - pageOffset : undefined;
@@ -330,7 +340,7 @@ class BoxElement implements FlowElement {
       width,
       top: ctx.top - this.padTop,
       availHeight: avail,
-      fragmentHeight, containingBlock,
+      fragmentHeight, containingBlock, leadingFloats,
     });
     if (res.drew && stickyTop !== undefined) this.run.stickyTop = stickyTop;
     // (v9j3.8, Fixed) `run.used` is where the next slice starts in the
@@ -342,20 +352,26 @@ class BoxElement implements FlowElement {
     // stopped short of its final colour.
     this.run.used += this.padTop + res.usedHeight + pad + padBottom + gap;
 
+    if (carriesMinimum && res.remainder === null) {
+      // The remaining geometry includes the ending inset. Its own spacer
+      // fragments to the page edge and paints the bottom border when it ends.
+      const frame = { ...f, minHeight: 0, insetBottom: 0, fragmentMinHeight: false };
+      return { usedHeight: used, drew: true,
+        remainder: new BoxElement(emptyBoxContent(remaining), frame, false, true, 0,
+          this.spaceAfter, undefined, this.run) };
+    }
     return this.wrapRemainder({ ...res, usedHeight: used });
   }
 
-  /** The shortfall this slice owes the box's stated minimum. Only the LAST
-   *  slice of a box that fully placed owes anything, and never more than the
-   *  room actually left. */
-  private padFor(innerUsed: number, fits: boolean, avail: number): number {
+  /** The shortfall this slice owes after placing the box's last child. */
+  private requiredPadding(innerUsed: number, fits: boolean): number {
     if (!this.last || !fits || this.frame.minHeight <= 0) return 0;
     const total = this.run.used + this.padTop + innerUsed + this.padBottom;
     // (v9j3.4, Fixed) CSS `height` sizes the CONTENT box, so the border-box
     // target is minHeight plus the insets. Compared against minHeight alone, a
     // box with padding or borders came out short by exactly those.
     const target = this.frame.minHeight + this.frame.insetTop + this.frame.insetBottom;
-    return Math.max(0, Math.min(target - total, avail - innerUsed));
+    return Math.max(0, target - total);
   }
 
   /** Background first, then the four edges, all as artifacted decoration.
@@ -534,6 +550,8 @@ export interface PositionedBox {
   row?: { top: number; height: number; column?: number };
   /** Retained top margin when this item forces its row onto a new page. */
   breakBefore?: number;
+  /** Resolved cross-axis geometry for a later flex row resuming after a break. */
+  flexContinuation?: { growth: number; marginBottom: number; resume(): PositionedBox };
   /** Border-box slice at an explicit page break. */
   fragment?: { first: boolean; last: boolean; before: number; height: number; decoration?: FragmentedFramePaint };
   /** The item's height is independent of its contents. */
@@ -1750,6 +1768,28 @@ export function positionedBoxes(
     const breakMargin = forced?.box.breakBefore;
     const markStart = i === 0 ? spacing.markStart : undefined;
     const clear = i === 0 ? spacing.clear : undefined;
+    if (breakMargin !== undefined && i > 0 && !spacing.fixedContainer) {
+      const growth = items.reduce((extra, { box }) => Math.max(extra, box.flexContinuation?.growth ?? 0), 0);
+      if (growth > LAYOUT_EPSILON) {
+        const resumed = items.map(({ box, index }) => {
+          const next = box.flexContinuation?.resume() ?? box;
+          if (next.elements[0] !== forcedPageBreak) return { box: next, index };
+          const { slices } = positionedPageSlices(next);
+          return { box: slices.length === 1 ? slices[0] : next, index };
+        });
+        if (resumed.every(({ box }) => !box.elements.includes(forcedPageBreak))) {
+          // A stretched first item can extend past its row. Later rows
+          // advance by the new line size, and the final one contains its
+          // items' bottom edges before normal flow resumes.
+          let bottom = band.bottom + growth;
+          if (i === bands.length - 1) {
+            bottom = resumed.reduce((end, { box }, index) =>
+              Math.max(end, box.y + box.height + (items[index].box.flexContinuation?.marginBottom ?? 0)), bottom);
+          }
+          return [forcedPageBreak, renderBand({ ...band, items: resumed, bottom }, breakMargin, markStart, clear)];
+        }
+      }
+    }
     const forcedTracks = grid ? new Set(items.flatMap(({ box }) => box.breakBefore !== undefined && box.row !== undefined
       && box.row.top > trackStart + LAYOUT_EPSILON ? [box.row.top] : [])) : undefined;
     const adjusted = forcedTracks?.size ? items.map(item => {

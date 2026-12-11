@@ -74,6 +74,8 @@ export interface MeasureContext {
   fragmentOverflow?: boolean;
   /** The current channel is narrowed by an active float. */
   besideFloat?: boolean;
+  /** Floats are the only content preceding this element at the head of the fragment. */
+  leadingFloats?: boolean;
   /** Points excluded at each edge of the current channel. */
   floatInsets?: { left: number; right: number };
   /** The factor an enclosing paragraph indent was squeezed by (`insetScale`),
@@ -112,6 +114,8 @@ export interface PlaceContext {
   fragmentOverflow?: boolean;
   /** See {@link MeasureContext.besideFloat}. */
   besideFloat?: boolean;
+  /** See {@link MeasureContext.leadingFloats}. */
+  leadingFloats?: boolean;
   /** See {@link MeasureContext.floatInsets}. */
   floatInsets?: MeasureContext['floatInsets'];
   /** The gap the engine inserts between two consecutive elements, over and above
@@ -257,7 +261,7 @@ export type FloatPaintContext = Pick<PlaceContext, 'pageArea' | 'deferOverlay'>;
  *  seam is wrong. `splitPaint` is the one OPTIONAL member: `FloatingBox`
  *  declines it and keeps its documented refusal to split. */
 export interface FloatContent {
-  /** Drawn width; the excluded band is `width + spacing`. */
+  /** Width of the placement rectangle. The excluded band is `width + spacing`. */
   readonly width: number;
   /** Gap between the box and the text beside it. */
   readonly spacing: number;

@@ -1957,6 +1957,7 @@ export class Flow {
     let col = 0;
     let colTop = g.contentTop;
     let atColumnStart = true;
+    let inFlowStarted = false;
     let retryingFloatBlock = false;
     let pendingSpaceAfter = 0; // spaceAfter of the last fully-placed element in this column
     // Floats active in the current column: left and right concurrently, stacked
@@ -2052,6 +2053,7 @@ export class Flow {
       if (col >= g.columns) { col = 0; pageIdx++; }
       colTop = g.contentTop;
       atColumnStart = true;
+      inFlowStarted = false;
       retryingFloatBlock = false;
       pendingSpaceAfter = 0;
       floats = [];
@@ -2100,9 +2102,11 @@ export class Flow {
       // placement below instead of continuing down the float path.
       const startMargin = seenHtmlStarts.has(item) ? undefined : htmlStartMargins.get(item);
       if (startMargin !== undefined) seenHtmlStarts.add(item);
-      const forcedMargin = atColumnStart && col === 0 && lastPageBreak === pageIdx
+      // Carried floats can occupy the new page before its first in-flow box.
+      const forcedMargin = !inFlowStarted && col === 0 && lastPageBreak === pageIdx
         ? htmlPageBreakMargins.get(item) : undefined;
-      const leadingMargin = atColumnStart ? forcedMargin ?? startMargin ?? 0 : 0;
+      const atLeadingMargin = atColumnStart || forcedMargin !== undefined;
+      const leadingMargin = forcedMargin ?? (atColumnStart ? startMargin ?? 0 : 0);
       // Apply the leading margin to this fragment only. An automatic
       // advance offers a full column when the margin takes up the room.
       if (leadingMargin > 0 && colTop - leadingMargin <= effBottom()) {
@@ -2116,35 +2120,25 @@ export class Flow {
       if (fl !== undefined) {
         const box = fl.content;
         const h = box.measure();
-        const gap = atColumnStart ? leadingMargin
+        const gap = atLeadingMargin ? leadingMargin
           : pendingSpaceAfter + g.paragraphSpacing + box.spacing;
         const naturalTop = colTop - gap;
         // Never share a side; sit beside an opposing float only when the box
         // still fits the channel it leaves.
         const boxTop = resolveFloatTop(
           floats, fl.side, box.width, box.spacing, naturalTop, g.columnWidth);
+        const tallerThanColumn = h > g.columnHeight + 1e-9 && box.splitPaint !== undefined;
         if (boxTop - h >= effBottom() - 1e-9) {
           floatPlan = { top: boxTop, height: h, natural: naturalTop };
-        } else if (leadingMargin > 0) {
+        } else if (leadingMargin > 0 && !tallerThanColumn) {
           advanceColumn();
           break operationUnit;
-        } else if (!atColumnStart) {
-          // Defer rather than advancing: taking the column with us would abandon
-          // the rest of it. Following content keeps filling this column and the
-          // box leads the next one. A column start has no active floats, so a
-          // carried float there either fits, degrades, or throws — this
-          // terminates.
-          pending.push(item);
-          queue.shift();
-          break operationUnit;
         } else {
-          // Too tall even for an EMPTY column. Split if the content can
-          // fragment (zch2.15); otherwise degrade, or throw. This is the ONLY
-          // caller of splitPaint, and it runs at a column start, so the budget
-          // is the whole column.
+          // A float too tall for a full column can start in the available
+          // space here. A shorter one waits for a fresh column.
           let splitHeight = 0;
           let splitTail: FlowElement | undefined;
-          if (box.splitPaint !== undefined) {
+          if (box.splitPaint !== undefined && (atColumnStart || tallerThanColumn) && boxTop > effBottom()) {
             const page = ensurePage(pageIdx);
             const boxX = fl.side === 'left'
               ? columnX(g, col)
@@ -2170,6 +2164,11 @@ export class Flow {
             // when something was painted, so it is strictly shorter than what
             // produced it and the split terminates.
             if (splitTail !== undefined) pending.push(splitTail);
+            break operationUnit;
+          }
+          if (!atColumnStart) {
+            pending.push(item);
+            queue.shift();
             break operationUnit;
           }
           // splitPaint absent, or it painted nothing because the content
@@ -2229,7 +2228,7 @@ export class Flow {
       // A retry starts at the physical float boundary. The first attempt has
       // already applied the leading gap, which may be a negative margin.
       const gap = retryingFloatBlock ? 0
-        : atColumnStart ? leadingMargin
+        : atLeadingMargin ? leadingMargin
           : pendingSpaceAfter + g.paragraphSpacing + (item2.spaceBefore ?? 0);
       retryingFloatBlock = false;
       const top = colTop - gap;
@@ -2300,10 +2299,12 @@ export class Flow {
       let budget = availHeight;
       let placedRefs: NoteRef[] = [];
       const fragmentOverflow = atColumnStart && !besideFloat && !notes?.hasCarry;
+      const leadingFloats = col === 0 && !atColumnStart && !inFlowStarted && lastPageBreak !== pageIdx;
       if (notes !== undefined && item2.measure !== undefined) {
         const settled = settleBudget(
           (b) => item2.measure!({
             width: elemWidth, availHeight: b, fragmentHeight: g.columnHeight, fragmentOverflow, besideFloat, floatInsets,
+            leadingFloats,
           }),
           availHeight, top - g.contentBottom, footFor,
           // The split fallback is for a column empty of content AND carry: one
@@ -2319,7 +2320,7 @@ export class Flow {
         doc: this.doc, page, x: elemX, top, width: elemWidth, availHeight: budget,
         ...printPlacement(pageIdx), fragmentX: columnX(g, col),
         fragmentHeight: g.columnHeight, fragmentOverflow,
-        paragraphSpacing: g.paragraphSpacing, structParent, besideFloat, floatInsets,
+        paragraphSpacing: g.paragraphSpacing, structParent, besideFloat, floatInsets, leadingFloats,
       });
 
       if (res.drew || (res.breakAfter && res.remainder !== null)) {
@@ -2327,6 +2328,7 @@ export class Flow {
           commitRefs(placedRefs);
           colTop = top - res.usedHeight; // consume the gap and the used height
           atColumnStart = false;
+          inFlowStarted = true;
         }
         queue.shift();
         if (res.remainder) {
@@ -2399,6 +2401,7 @@ export class Flow {
           if (notes !== undefined) commitRefs(probe?.notes ?? []);
           colTop = top - over.usedHeight;
           atColumnStart = false;
+          inFlowStarted = true;
           pendingSpaceAfter = item2.spaceAfter ?? 0;
         }
         break operationUnit;

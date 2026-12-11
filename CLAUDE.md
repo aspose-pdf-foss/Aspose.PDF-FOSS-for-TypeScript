@@ -1511,6 +1511,10 @@ Source (`src/`):
   unplaced children. Float layout uses its own rectangle. With automatic
   pagination, transformed ink uses the enclosing print area and page queue,
   so the float's excluded band still comes from its original layout height.
+  An HTML float's placement rectangle includes both horizontal margins.
+  Its frame can carry the rest of its minimum height after its content ends.
+  A carried float establishes its exclusion band before in-flow placement
+  resumes with the preserved forced-break margin.
   **Invariant:** `elementFloat` is INJECTED into `cssflow.ts` through
   `CssFlowOptions.makeFloat`, never constructed there. `placeElements` needs a
   `Document`; `FloatingBox` captures one at construction; `Page.doc` is PRIVATE
@@ -1529,11 +1533,9 @@ Source (`src/`):
   second loop but the shared one, extracted in `zch2.5` so a caller can lay
   elements into ONE rect and get the overflow back, so a container that
   delegates to it is not what the rule forbids. The wrapper is unchanged.
-  **Invariant (`zch2.15`):** a float splits ONLY when it cannot fit an EMPTY
-  column. One that fits a column on its own still defers whole, which is what
-  browsers do in paged media — push to the next fragmentainer, fragment only if
-  it cannot. So splitting replaced the degrade path and moved nothing `zch2.10`
-  shipped.
+  **Invariant (`zch2.15`):** a float that fits a fresh column defers whole
+  when the current room is too short. A taller HTML float can begin in the
+  current column's available space and carry its remainder to the next column.
   **Invariant (`zch2.15`):** the excluded band comes from the height PAINTED,
   never from `measure()`. The engine discarded `paintAt`'s return value and
   after a split the two differ, so reading the measure narrows the channel past
@@ -3577,6 +3579,10 @@ Source (`src/`):
   can redistribute space to its peers. The mapper measures item content
   at its resolved width before cross-axis alignment. `cssframe.ts` places
   the resulting bands through the standard Flow protocol.
+  At a leading float, the flex formatter suppresses a propagated first-line
+  break while the page has only floats. A later forced line sizes its
+  continued cross axis from the first item's retained offset and stretch
+  constraints. Its painted extent can reach beyond the line's flow height.
 - **cssgridvalue.ts**, **cssgrid.ts** — parse grid sizing and placement
   declarations and compute grid areas and track geometry in CSS pixels.
   Explicit areas reserve their cells before auto-placement. The mapper

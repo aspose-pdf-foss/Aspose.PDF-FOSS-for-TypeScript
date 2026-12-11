@@ -63,6 +63,8 @@ export interface FlexRect<T> {
   height: number;
   /** Row bounds include cross-axis space left by item alignment. */
   row?: { top: number; height: number };
+  /** Stretched geometry when a later row resumes at a forced break. */
+  continuedRow?: { y: number; height: number; growth: number; marginBottom: number };
   baselineGroup?: 0 | 1;
 }
 
@@ -255,22 +257,45 @@ export function layoutFlex<T>(
     const [mainOffset, mainExtra] = distribution(justify, mainFree - auto * autoCount, items.length, reverse);
     let main = mainOffset;
     const lineCross = lineSizes[i];
-    for (const it of items) {
-      const start = main + (it.item.mainMargins[0] ?? auto);
-      const itemMain = it.main + it.item.mainInsets;
-      let [crossOffset, itemCross] = alignCross(it, lineCross, wrapReverse);
+    const rowTop = wrapReverse ? usedCross - cross - lineCross : cross;
+    const crossPlacement = (it: Item<T>, line: number): [number, number] => {
+      let [offset, size] = alignCross(it, line, wrapReverse);
       const group = baselineGroup(it, row);
       if (group !== undefined) {
         const groupLine = lineBaselines[i];
-        const target = group === 0 ? groupLine.above[0] : lineCross - groupLine.below[1];
+        const target = group === 0 ? groupLine.above[0] : line - groupLine.below[1];
         const fromTop = target - baselineOf(it, group);
-        crossOffset = wrapReverse ? lineCross - fromTop - itemCross : fromTop;
+        offset = wrapReverse ? line - fromTop - size : fromTop;
+      }
+      return [wrapReverse ? line - offset - size : offset, size];
+    };
+    const first = items[0];
+    const [firstOffset, firstSize] = crossPlacement(first, lineCross);
+    const retainedOffset = Math.max(0, firstOffset);
+    const [, resumedSize] = alignCross(first, lineCross + retainedOffset, wrapReverse);
+    const marginBottom = (it: Item<T>) => it.item.crossMargins[wrapReverse ? 0 : 1] ?? 0;
+    // The first item resumes with its original offset inside the line. An
+    // auto-stretched item can grow by that offset, subject to its size limits.
+    const growth = row && wrap && resumedSize > firstSize
+      ? Math.max(0, firstOffset + resumedSize + marginBottom(first) - lineCross) : 0;
+    for (const it of items) {
+      const start = main + (it.item.mainMargins[0] ?? auto);
+      const itemMain = it.main + it.item.mainInsets;
+      const [crossOffset, itemCross] = crossPlacement(it, lineCross);
+      const group = baselineGroup(it, row);
+      let continuedRow: FlexRect<T>['continuedRow'];
+      if (growth > 0) {
+        const line = lineCross + growth;
+        const [offset, size] = it === first
+          ? [firstOffset, alignCross(it, line + retainedOffset, wrapReverse)[1]]
+          : crossPlacement(it, line);
+        continuedRow = { y: rowTop + offset, height: size, growth, marginBottom: marginBottom(it) };
       }
       const mainPos = reverse ? usedMain - start - itemMain : start;
-      const crossPos = wrapReverse ? usedCross - cross - crossOffset - itemCross : cross + crossOffset;
+      const crossPos = rowTop + crossOffset;
       rects.push(row
         ? { value: it.item.value, x: mainPos, y: crossPos, width: itemMain, height: itemCross, baselineGroup: group,
-          row: { top: wrapReverse ? usedCross - cross - lineCross : cross, height: lineCross } }
+          row: { top: rowTop, height: lineCross }, continuedRow }
         : { value: it.item.value, x: crossPos, y: mainPos, width: itemCross, height: itemMain });
       main += itemMain + (it.item.mainMargins[0] ?? auto) + (it.item.mainMargins[1] ?? auto) + mainGap + mainExtra;
     }

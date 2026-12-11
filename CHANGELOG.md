@@ -1093,6 +1093,16 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ### Fixed
 
+- **HTML float frames across print pages.** Horizontal margins contribute
+  to the excluded band while the frame paints at its resolved width. A tall
+  float carries its remaining frame height and borders to the next page,
+  where text still wraps beside it and retains any forced-break margin. (f2jz.49)
+
+- **HTML flex line breaks beside leading floats.** A first flex line can
+  use the available float channel when no earlier in-flow content starts the
+  page. A later forced line retains its top margin and recalculates stretch
+  before the next row or following block. (f2jz.48)
+
 - **HTML frame decoration across forced page breaks.** Auto-height positioned
   frames paint their backgrounds and side borders to the print boundary on
   intermediate pages. Gradients continue across the combined frame, and the

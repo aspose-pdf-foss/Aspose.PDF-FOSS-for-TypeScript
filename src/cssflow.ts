@@ -53,7 +53,7 @@ import { buildBoxes, establishesStackingContext, groupsPositionedBlock, retainSt
 import type { ResolvedBox } from './cssresolve.js';
 import { marginPx, resolveBoxes, resolveInsets } from './cssresolve.js';
 import { breaksBefore, collapseMargins, outerMargins } from './cssmargin.js';
-import { flexAxes, flexStaticAlignment, layoutFlex, type FlexItem } from './cssflex.js';
+import { flexAxes, flexStaticAlignment, layoutFlex, type FlexItem, type FlexRect } from './cssflex.js';
 import {
   gridOffset, inheritGridAxis as gridAxisSlice, placeGrid, sizeGridTracks,
   type GridContribution, type GridInheritedAxis as InheritedPlacementAxis,
@@ -626,6 +626,7 @@ function frameOf(r: ResolvedBox, c: Ctx): BoxFrame {
   const s = r.box.style;
   const radii = radiiOf(s);
   const layer = layerOf(s, r.box.el, c);
+  const floated = r.box.float !== 'none' && c.makeFloat !== undefined;
   return {
     ...(radii !== undefined ? { radii } : {}),
     ...(layer !== undefined ? { layer } : {}),
@@ -641,8 +642,9 @@ function frameOf(r: ResolvedBox, c: Ctx): BoxFrame {
     borderBottom: edgeOf(s.borderBottomWidth, s.borderBottomStyle, s.borderBottomColor),
     borderLeft: edgeOf(s.borderLeftWidth, s.borderLeftStyle, s.borderLeftColor),
     minHeight: pt(r.minHeight),
+    fragmentMinHeight: floated,
     avoidPageBreak: c.gridItem && !c.ignorePageBreaks && (s.breakInside === 'avoid' || s.breakInside === 'avoid-page'),
-    sliceBottomOnContinuation: s.display === 'grid' || (s.display === 'flex' && flexAxes(s).row),
+    sliceBottomOnContinuation: floated || s.display === 'grid' || (s.display === 'flex' && flexAxes(s).row),
     stickyChildren: r.box.kind !== 'table' && r.box.content.kind === 'blocks'
       && r.box.content.children.some(box => box.style.position === 'sticky'),
     stackingBackground: s.position === 'sticky',
@@ -797,22 +799,20 @@ function mapBox(
   const els = side === 'none' ? mapped : mapped.filter(el => el !== forcedPageBreak);
   if (side === 'none' || els.length === 0 || c.makeFloat === undefined)
     return attribute(els, box.el, c);
-  // What the float physically occupies: border and padding exclude space too.
-  const borderBoxWidth = r.contentWidth + r.insetLeft + r.insetRight;
+  // The frame takes its margins out of this rectangle. That same outer
+  // width defines the exclusion band, including the margin on each side.
+  const floatWidth = r.marginLeft + r.insetLeft + r.contentWidth + r.insetRight + r.marginRight;
   // CSS puts two same-side floats side by side when there is room; Flow stacks
   // them, because ActiveFloat.band is one width from the column edge and
   // insetsAt takes the MAX per side — side-by-side needs a SUM, a change to the
   // band model that AddFloatBox shares. Widths resolve at BUILD time, so the
   // divergence is knowable right here.
   const prev = c.lastFloat?.[side];
-  if (prev !== undefined && prev + borderBoxWidth <= c.containingWidthPx) {
+  if (prev !== undefined && prev + floatWidth <= c.containingWidthPx) {
     c.skipped.push({ el: box.el, kind: 'degraded', construct: 'float', detail: side });
   }
-  (c.lastFloat ??= {})[side] = borderBoxWidth;
-  // spacing is the float's own margin on the CHANNEL side: the engine excludes
-  // width + spacing, so a float with no margin sits flush against the text.
-  const spacing = pt(side === 'left' ? r.marginRight : r.marginLeft);
-  const content = c.makeFloat(els, Math.max(pt(borderBoxWidth), 1e-8), spacing,
+  (c.lastFloat ??= {})[side] = floatWidth;
+  const content = c.makeFloat(els, Math.max(pt(floatWidth), 1e-8), 0,
     once(c, { el: box.el, kind: 'degraded', construct: 'float', detail: side }));
   const floating = floatElement(els, side, content, spaceBefore, 0);
   return attribute(paintOrderedBoxes([floating], paintCssFlowGroup), box.el, c);
@@ -973,13 +973,16 @@ function mapFloatAvoidingFlex(
   const lastFloat = c.lastFloat && { ...c.lastFloat };
   const normal = attribute(mapBoxElements(r, spaceBefore, c, containingHeight, ordinal), el, c);
   if (normal.length === 0) return [];
-  const firstInFlow = (elements: FlowElement[]) => elements.find(element => element[pageOverlay] === undefined);
+  const firstInFlow = (elements: FlowElement[]) => elements.findIndex(element => element[pageOverlay] === undefined);
+  const axes = flexAxes(r.box.style);
+  const canSkipFirstLineBreak = axes.row && c.preservePageBreakMarkers === undefined && r.box.style.breakBefore !== 'page';
   // Keep the existing boundaries when no preceding HTML float can change
   // them, or when an enclosing layout consumes literal markers.
   if ((!lastFloat || c.preservePageBreakMarkers === true) && normal.includes(forcedPageBreak)) return normal;
-  if (firstInFlow(normal) === forcedPageBreak
-    && (!flexAxes(r.box.style).wrap || c.preservePageBreakMarkers === 'leading' || r.box.style.breakBefore === 'page')) return normal;
-  if (spaceBefore !== 0 && firstInFlow(normal) === forcedPageBreak) {
+  const leadsWithBreak = normal[firstInFlow(normal)] === forcedPageBreak;
+  if (leadsWithBreak && !canSkipFirstLineBreak
+    && (!axes.wrap || c.preservePageBreakMarkers === 'leading' || r.box.style.breakBefore === 'page')) return normal;
+  if (spaceBefore !== 0 && leadsWithBreak) {
     // The sibling mapper retains the margin of the enclosing box if this
     // break survives channel selection. Keep the line's own spacing here.
     const index = normal.findIndex(element => element !== forcedPageBreak && element[pageOverlay] === undefined);
@@ -990,10 +993,18 @@ function mapFloatAvoidingFlex(
   }
   const reported = c.skipped.slice(reportStart);
   let last: { width: number; left: number; right: number; layout: FloatBlockLayout } | undefined;
-  const block = floatAvoidingBlock(({ width, besideFloat, floatInsets }) => {
-    if (!besideFloat || floatInsets === undefined) return { elements: normal, width };
+  const block = floatAvoidingBlock(({ width, besideFloat, floatInsets, leadingFloats }) => {
+    const select = (layout: FloatBlockLayout): FloatBlockLayout => {
+      if (!leadingFloats || !canSkipFirstLineBreak) return layout;
+      const { elements } = layout;
+      const first = firstInFlow(elements);
+      if (elements[first] !== forcedPageBreak) return layout;
+      return { ...layout, elements: [...elements.slice(0, first), ...elements.slice(first + 1)] };
+    };
+    if (!besideFloat || floatInsets === undefined) return select({ elements: normal, width });
     const { left, right } = floatInsets;
-    if (last?.width === width && last.left === left && last.right === right) return last.layout;
+    if (!axes.wrap && leadsWithBreak && !leadingFloats) return { elements: normal, width: width + left + right };
+    if (last?.width === width && last.left === left && last.right === right) return select(last.layout);
     const narrowed = flexInChannel(r, width / PT_PER_PX, left / PT_PER_PX, right / PT_PER_PX);
     if (narrowed === undefined) return undefined;
     const next = { ...c, skipped: [] as NotRendered[], lastFloat: lastFloat && { ...lastFloat } };
@@ -1013,7 +1024,7 @@ function mapFloatAvoidingFlex(
       }
     } };
     last = { width, left, right, layout };
-    return layout;
+    return select(layout);
   }, { spaceBefore, clear: clearOf(r.box.clear) });
   return attribute([block], el, c);
 }
@@ -1522,6 +1533,7 @@ interface LayoutRect {
   fixedBlockSize?: boolean;
   containingWidth?: number;
   row?: { top: number; height: number; column?: number };
+  continuedRow?: FlexRect<PreparedLayoutItem>['continuedRow'];
   baselineGroup?: 0 | 1;
 }
 
@@ -1530,11 +1542,29 @@ function positionLayoutItems(
   fragmentRows: boolean | 'grid' = false, markStart?: (ctx: PlaceContext) => void, fixedContainer?: boolean,
 ): FlowElement[] {
   const items = rects.map((rect) => {
-    const box = positionedItem(rect, rect.containingWidth ?? width, rect.row?.height ?? height, c, true);
+    const cw = rect.containingWidth ?? width;
+    const ch = rect.row?.height ?? height;
+    const box = positionedItem(rect, cw, ch, c, true);
     const style = rect.value.box.style;
     if (!c.ignorePageBreaks && (style.breakBefore === 'page'
       || box.elements.find(element => element[pageOverlay] === undefined) === forcedPageBreak))
       box.breakBefore = rect.row === undefined ? pt(marginPx(style.marginTop, width) ?? 0) : 0;
+    const { continuedRow } = rect;
+    if (!c.ignorePageBreaks && continuedRow !== undefined) {
+      const { growth, marginBottom, y, height } = continuedRow;
+      box.flexContinuation = {
+        growth: pt(growth), marginBottom: pt(marginBottom),
+        resume: () => {
+          const skipped: NotRendered[] = [];
+          const resumed = positionedItem({ ...rect, y, height }, cw, ch + growth, { ...c, skipped }, true);
+          for (const miss of skipped) {
+            if (!c.skipped.some(s => s.el === miss.el && s.kind === miss.kind
+              && s.construct === miss.construct && s.detail === miss.detail)) c.skipped.push(miss);
+          }
+          return { ...resumed, stacking: box.stacking };
+        },
+      };
+    }
     return box;
   });
   if (fragmentRows === 'grid' && items.some(({ frame, contentHeight, height }) =>
@@ -1847,10 +1877,11 @@ function mapPositionedBlock(
   const containingWidth = r.containingWidth ?? width;
   const positioned = positionedItem({ value, x: r.marginLeft, y: 0, width, height, fixedBlockSize: statedHeight !== undefined },
     containingWidth, containingHeight, c);
-  const expectedWidth = r.box.float === 'none' ? containingWidth : width;
+  const expectedWidth = r.box.float === 'none' ? containingWidth : width + r.marginLeft + r.marginRight;
   const fixedFlowBlock = r.box.float === 'none' && statedHeight !== undefined && r.box.style.display === 'block';
   return positionedBoxes([positioned], pt(expectedWidth), pt(height), [], {
-    spaceBefore, clear: clearOf(r.box.clear), fragmentRows: r.box.float === 'none' ? 'positioned' : undefined,
+    spaceBefore, clear: clearOf(r.box.clear),
+    fragmentRows: r.box.float === 'none' || statedHeight !== undefined ? 'positioned' : undefined,
     paginateOverflow: r.box.style.transform.length > 0 || fixedFlowBlock,
   });
 }

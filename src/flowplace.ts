@@ -91,6 +91,7 @@ export function* placeElementsSteps(doc: Document, page: Page, elements: FlowEle
   const deferOverlay = options.deferOverlay ?? ((el: FlowElement) => { continuation.push(el); });
   let top = rectTop;
   let started = false;
+  let inFlowStarted = false;
   let startedAtBreak = false;
   let retryingFloatBlock = false;
   let pendingAfter = 0;
@@ -131,9 +132,8 @@ export function* placeElementsSteps(doc: Document, page: Page, elements: FlowEle
       }
     }
     // A block retry already starts at the physical float boundary.
-    const gap = retryingFloatBlock ? 0
-      : started ? pendingAfter + ps + (el.spaceBefore ?? 0)
-        : (startedAtBreak ? htmlPageBreakMargins.get(el) : undefined) ?? startMargin;
+    const forcedMargin = startedAtBreak && !inFlowStarted ? htmlPageBreakMargins.get(el) : undefined;
+    const gap = retryingFloatBlock ? 0 : forcedMargin ?? (started ? pendingAfter + ps + (el.spaceBefore ?? 0) : startMargin);
     retryingFloatBlock = false;
     const elTop = top - gap;
 
@@ -194,11 +194,13 @@ export function* placeElementsSteps(doc: Document, page: Page, elements: FlowEle
       fragmentHeight: options.fragmentHeight === null ? undefined : options.fragmentHeight ?? h,
       fragmentOverflow: options.fragmentOverflow && !started && !besideFloat,
       paragraphSpacing: ps, structParent: options.structParent, besideFloat, floatInsets,
+      leadingFloats: started && !inFlowStarted && !startedAtBreak,
     });
 
     if (res.drew) {
       top = elTop - res.usedHeight;
       started = true;
+      inFlowStarted = true;
     }
     if (res.breakAfter && res.remainder !== null) {
       if (started || startedAtBreak || options.stopAtLeadingPageBreak) {
