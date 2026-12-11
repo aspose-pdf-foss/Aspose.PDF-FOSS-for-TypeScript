@@ -383,8 +383,9 @@ export function layoutRuns(
   measureWidth?: (width: number) => void,
   lineKeep?: { orphans: number; widows: number; relax?: boolean },
   lookahead?: WidowLookahead,
-  deferZeroHeightPrefix = false,
+  fragment: { deferZeroHeightPrefix?: boolean; lineStartLimit?: number } = {},
 ): RunLayoutResult {
+  const { deferZeroHeightPrefix, lineStartLimit = Infinity } = fragment;
   // An atomic wider than the box scales BOTH dimensions down — the rule
   // flow.ts's image() already applies to a block image, so it is one rule
   // rather than two. It happens here because this is the only place that
@@ -761,7 +762,8 @@ export function layoutRuns(
     // following lines together, leaving their usual advances intact.
     const inset = b.inkAscent === undefined ? 0 : Math.max(0, b.inkAscent - used - b.ascent);
     const height = inset === 0 ? b.height : b.height + inset;
-    if (used + height > boxHeight + EPS) {
+    // A float limits where a line can start. The page limits its entire advance.
+    if (used >= lineStartLimit - EPS || used + height > boxHeight + EPS) {
       restAt = startChar;
       // The unplaced lines stay in the raw run remainder. Count only as far
       // as needed to decide the widow constraint.

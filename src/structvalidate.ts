@@ -206,7 +206,7 @@ const untaggedContentRule: Rule = (ctx) => {
     visitContent(ctx.doc, page, {
       glyph: (e) => { if (!tagged(e.mcid) && !e.artifact) untagged = true; },
       image: (e) => { if (!tagged(e.mcid) && !e.artifact) untagged = true; },
-      path: (e) => { if (!tagged(e.mcid) && !e.artifact) untagged = true; },
+      path: (e) => { if ((e.stroke || e.fill) && !tagged(e.mcid) && !e.artifact) untagged = true; },
     });
     if (untagged) {
       issues.push({

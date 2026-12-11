@@ -334,7 +334,9 @@ function withFragmentRules(opts: TextBlockOptions, ctx: MeasureContext): TextBlo
   const fresh = ctx.availHeight + 1e-8 >= (ctx.fragmentHeight ?? ctx.availHeight);
   const deferZeroHeightPrefix = !fresh || ctx.fragmentOverflow === true;
   const lineKeep = fresh && opts.lineKeep !== undefined ? { ...opts.lineKeep, relax: true } : opts.lineKeep;
-  return deferZeroHeightPrefix || lineKeep !== opts.lineKeep ? { ...opts, lineKeep, deferZeroHeightPrefix } : opts;
+  const lineStartLimit = ctx.floatLineStartLimit;
+  return deferZeroHeightPrefix || lineKeep !== opts.lineKeep || lineStartLimit !== undefined
+    ? { ...opts, lineKeep, deferZeroHeightPrefix, lineStartLimit } : opts;
 }
 
 /** A paragraph's indent, validated and resolved to numbers. @internal */
@@ -408,7 +410,7 @@ function forFirstLine(text: FlowText, firstLine: number): FlowText {
 class TextElement implements FlowElement {
   constructor(
     private text: FlowText,
-    private opts: TextBlockOptions,
+    private opts: TextBlockOptions & Pick<FlowElement, 'wrapThroughFloat'>,
     private readonly structType: string,
     readonly spaceBefore: number,
     readonly spaceAfter: number,
@@ -451,6 +453,7 @@ class TextElement implements FlowElement {
 
   noteRefs(): NoteRef[] { return refsIn(this.text); }
 
+  get wrapThroughFloat(): boolean | undefined { return this.opts.wrapThroughFloat; }
   get placeWhenEmpty(): boolean { return this.opts.atomics?.some(a => 'mark' in a) ?? false; }
 
   baselines(width: number) { return textBlockBaselines(this.text, width, this.opts); }
@@ -536,15 +539,17 @@ export function paragraph(text: FlowText, o: FlowParagraphOptions = {}): FlowEle
 
 function buildParagraph(
   text: FlowText, o: FlowParagraphOptions, preparedAtomics?: BlockAtomic[], firstLineIndent?: number,
-  lineKeep?: TextBlockOptions['lineKeep'],
+  lineKeep?: TextBlockOptions['lineKeep'], wrapThroughFloat?: boolean,
 ): FlowElement[] {
   if (o.hyphenate !== undefined && o.hyphenate !== false) resolveHyphenation(o.hyphenate);
   checkTabs(o);
   const ind = normalizeIndent(o);
   reportCoverage(text, o.font ?? 'Helvetica', !!o.hyphenate, o.onUndrawable);
   const { spaceBefore, spaceAfter } = normalizeSpacing(o);
-  const opts = paragraphOptions({ ...o, atomics: rebaseForMarks(text, o.atomics) }, preparedAtomics, firstLineIndent);
-  if (lineKeep !== undefined) opts.lineKeep = lineKeep;
+  const opts = {
+    ...paragraphOptions({ ...o, atomics: rebaseForMarks(text, o.atomics) }, preparedAtomics, firstLineIndent),
+    lineKeep, wrapThroughFloat,
+  };
   return indented([new TextElement(forFirstLine(lowerNotes(text, o.fontSize ?? 12), ind.firstLine), opts, 'P', spaceBefore, spaceAfter,
     undefined, false, undefined, normalizeClear(o.clear))], ind.left, ind.right);
 }
@@ -559,7 +564,7 @@ export function heading(level: number, text: FlowText, o: FlowHeadingOptions = {
 
 function buildHeading(
   level: number, text: FlowText, o: FlowHeadingOptions, preparedAtomics?: BlockAtomic[], firstLineIndent?: number,
-  lineKeep?: TextBlockOptions['lineKeep'],
+  lineKeep?: TextBlockOptions['lineKeep'], wrapThroughFloat?: boolean,
 ): FlowElement[] {
   if (!Number.isInteger(level) || level < 1 || level > 6)
     throw new TypeError('heading level must be an integer in 1..6');
@@ -577,8 +582,10 @@ function buildHeading(
   // AFTER withDefaults, so the reported face is the one the painter will use.
   reportCoverage(text, withDefaults.font ?? 'Helvetica-Bold', !!o.hyphenate, o.onUndrawable);
   const { spaceBefore, spaceAfter } = normalizeSpacing(o);
-  const opts = paragraphOptions({ ...withDefaults, atomics: rebaseForMarks(text, withDefaults.atomics) }, preparedAtomics, firstLineIndent);
-  if (lineKeep !== undefined) opts.lineKeep = lineKeep;
+  const opts = {
+    ...paragraphOptions({ ...withDefaults, atomics: rebaseForMarks(text, withDefaults.atomics) }, preparedAtomics, firstLineIndent),
+    lineKeep, wrapThroughFloat,
+  };
   return indented([new TextElement(forFirstLine(lowerNotes(text, withDefaults.fontSize!), ind.firstLine), opts, 'H' + String(level),
     spaceBefore, spaceAfter, undefined, true, o.keepWithNext, normalizeClear(o.clear),
     o.numbered === false ? undefined : level)], ind.left, ind.right);
@@ -590,8 +597,8 @@ export function htmlText(
   level: number, runs: TextRun[], options: FlowParagraphOptions, atomics?: BlockAtomic[], firstLineIndent?: number,
   lineKeep?: TextBlockOptions['lineKeep'],
 ): FlowElement[] {
-  return level === 0 ? buildParagraph(runs, options, atomics, firstLineIndent, lineKeep)
-    : buildHeading(level, runs, options, atomics, firstLineIndent, lineKeep);
+  return level === 0 ? buildParagraph(runs, options, atomics, firstLineIndent, lineKeep, true)
+    : buildHeading(level, runs, options, atomics, firstLineIndent, lineKeep, true);
 }
 
 // ---- heading numbering (v9j3.6) ----------------------------------------------
@@ -1944,8 +1951,12 @@ export class Flow {
       width: g.columns * g.columnWidth + (g.columns - 1) * g.columnGap,
       height: g.columnHeight, columns: g.columns, pageAt: ensurePage,
     };
+    let breakDestination = -1;
     const printPlacement = (index: number) => ({
-      pageArea: { ...printArea, index },
+      pageArea: {
+        ...printArea, index, previous: breakDestination === index
+          ? { ...printArea, page: ensurePage(index - 1) } : undefined,
+      },
       deferOverlay: (element: FlowElement) => deferOverlay(index + 1, element),
     });
     for (const item of this.items) {
@@ -1961,7 +1972,7 @@ export class Flow {
     let colTop = g.contentTop;
     let atColumnStart = true;
     let inFlowStarted = false;
-    let retryingFloatBlock = false;
+    let skipFloatRetryGap = false;
     let pendingSpaceAfter = 0; // spaceAfter of the last fully-placed element in this column
     // Floats active in the current column: left and right concurrently, stacked
     // vertically per side. `band` is the horizontal space to avoid; `bottom` the
@@ -2057,7 +2068,7 @@ export class Flow {
       colTop = g.contentTop;
       atColumnStart = true;
       inFlowStarted = false;
-      retryingFloatBlock = false;
+      skipFloatRetryGap = false;
       pendingSpaceAfter = 0;
       floats = [];
       // Carried floats lead the new column — ahead of any remainder a caller
@@ -2086,6 +2097,7 @@ export class Flow {
           forcePage = true;
           advanceColumn();
           ensurePage(pageIdx);
+          breakDestination = pageIdx;
         }
         lastPageBreak = pageIdx;
         break operationUnit;
@@ -2222,39 +2234,40 @@ export class Flow {
       const item2: FlowElement = item as FlowElement;
       if (pageRestart) renumberForPage(item2);
 
-      // Clear: drop the pen below the floats on the requested side(s). Idempotent
-      // — the cleared floats are pruned, so re-entering with the same element
-      // (a boundary skip, a retry) changes nothing further. Side-selective: a
-      // deeper float on the other side stays in force and still narrows the
-      // region. Moves the pen only — the gap below is computed as usual, and
-      // atColumnStart is untouched.
-      if (item2.clear) {
-        const target = clearTo(floats, item2.clear);
-        if (target !== undefined) {
-          colTop = target;
-          floats = pruneFloats(floats, colTop);
-        }
+      // Programmatic Flow elements clear the pen before applying their spacing.
+      const clearTop = item2.clear === undefined ? undefined : clearTo(floats, item2.clear);
+      if (clearTop !== undefined && !item2.clearAfterSpacing) {
+        colTop = clearTop;
+        floats = pruneFloats(floats, colTop);
       }
 
-      // A retry starts at the physical float boundary. The first attempt has
-      // already applied the leading gap, which may be a negative margin.
-      const gap = retryingFloatBlock ? 0
+      // The first attempt in a float channel has already applied the leading
+      // gap, which may be a negative margin.
+      const gap: number = skipFloatRetryGap ? 0
         : atLeadingMargin ? leadingMargin
           : pendingSpaceAfter + g.paragraphSpacing + (item2.spaceBefore ?? 0);
-      retryingFloatBlock = false;
-      const top = colTop - gap;
+      skipFloatRetryGap = false;
+      const naturalTop = colTop - gap;
+      const top = clearTop !== undefined && item2.clearAfterSpacing ? Math.min(naturalTop, clearTop) : naturalTop;
+      if (top < naturalTop) {
+        // Clearance advances the pen even when the box itself is empty.
+        colTop = top;
+        floats = pruneFloats(floats, colTop);
+      }
 
-      // Region: narrowed by the floats in force at `top`, and capped at the y
-      // where the channel next widens so the element re-flows there.
+      // Narrow the region at the element's top. For CSS text the float caps
+      // line starts, while the column still caps the full line height.
       const floatInsets = insetsAt(floats, top);
       const { left: insetL, right: insetR } = floatInsets;
       const besideFloat = insetL > 0 || insetR > 0;
       const reflowAtBoundary = besideFloat && !item2.floatIndependent;
       // Defined whenever besideFloat: a non-zero inset means a float is in force.
       const boundary = besideFloat ? nextBoundary(floats, top)! : 0;
+      const floatLineStartLimit = reflowAtBoundary && item2.wrapThroughFloat ? top - boundary : undefined;
       const elemX = columnX(g, col) + insetL;
       const elemWidth = g.columnWidth - insetL - insetR;
-      const availHeight = reflowAtBoundary ? Math.min(top - boundary, top - effBottom()) : top - effBottom();
+      const bottom = reflowAtBoundary && floatLineStartLimit === undefined ? Math.max(boundary, effBottom()) : effBottom();
+      const availHeight = top - bottom;
 
       // Footnotes (or carry) fill what is left of this column: content waits.
       if (notes !== undefined && top - effBottom() <= 0) { advanceColumn(); break operationUnit; }
@@ -2263,7 +2276,7 @@ export class Flow {
       // to where it reopens rather than placing into a negative-width region.
       if (elemWidth <= 0) {
         colTop = boundary;
-        retryingFloatBlock = item2.floatIndependent === true;
+        skipFloatRetryGap = item2.floatIndependent === true || item2.wrapThroughFloat === true;
         floats = pruneFloats(floats, colTop);
         break operationUnit;
       }
@@ -2278,13 +2291,21 @@ export class Flow {
         // `fits` alone now admits an element with nothing to draw; such a heading
         // has no ink to keep with anything, so it must not push the column.
         if (self.fits && self.usedHeight > 0) {
-          // Restart markers and page overlays consume no room.
-          const after = queue.slice(1).find((q) => !isNoteRestart(q) && !isContinuedOverlay(q));
+          // An empty CSS clearance contributes its gap without becoming the
+          // content that the heading has to keep with.
+          let clearanceGap = 0;
+          const after = queue.slice(1).find((q) => {
+            if (isNoteRestart(q) || isContinuedOverlay(q)) return false;
+            const element = q as FlowElement;
+            if (!element.clearanceOnly) return true;
+            clearanceGap += element.spaceBefore ?? 0;
+            return false;
+          });
           const next = after !== undefined && !isBreak(after) && !isFloat(after)
             ? (after as FlowElement) : undefined;
           if (pageRestart && next !== undefined) renumberForPage(next);
           if (next?.measure) {
-            const gapNext = (item2.spaceAfter ?? 0) + g.paragraphSpacing + (next.spaceBefore ?? 0);
+            const gapNext = (item2.spaceAfter ?? 0) + g.paragraphSpacing + clearanceGap + (next.spaceBefore ?? 0);
             const remaining = (top - self.usedHeight) - gapNext - effBottom();
             // With notes, the next element's first line must fit WITH its own
             // footnotes — the same settling its placement will do — or the
@@ -2315,7 +2336,7 @@ export class Flow {
         const settled = settleBudget(
           (b) => item2.measure!({
             width: elemWidth, availHeight: b, fragmentHeight: g.columnHeight, fragmentOverflow, besideFloat, floatInsets,
-            leadingFloats,
+            leadingFloats, floatLineStartLimit,
           }),
           availHeight, top - g.contentBottom, footFor,
           // The split fallback is for a column empty of content AND carry: one
@@ -2331,7 +2352,7 @@ export class Flow {
         doc: this.doc, page, x: elemX, top, width: elemWidth, availHeight: budget,
         ...printPlacement(pageIdx), fragmentX: columnX(g, col),
         fragmentHeight: g.columnHeight, fragmentOverflow,
-        paragraphSpacing: g.paragraphSpacing, structParent, besideFloat, floatInsets, leadingFloats,
+        paragraphSpacing: g.paragraphSpacing, structParent, besideFloat, floatInsets, leadingFloats, floatLineStartLimit,
       });
 
       if (res.drew || (res.breakAfter && res.remainder !== null)) {
@@ -2348,8 +2369,10 @@ export class Flow {
             queue.unshift(forcedPageBreak);
           } else if (reflowAtBoundary) {
             // Reflowed where the channel widens: continue there — possibly still
-            // beside a taller float on the other side.
-            colTop = boundary;
+            // beside a taller float on the other side. A crossing line may
+            // already have advanced the pen farther than the float bottom.
+            colTop = floatLineStartLimit === undefined ? boundary : Math.min(colTop, boundary);
+            skipFloatRetryGap = item2.wrapThroughFloat === true;
             floats = pruneFloats(floats, colTop);
           } else {
             advanceColumn();
@@ -2360,11 +2383,19 @@ export class Flow {
         break operationUnit;
       }
       // Nothing painted.
-      if (res.remainder === null) { queue.shift(); break operationUnit; } // empty element
+      if (res.remainder === null) {
+        if (item2.clearanceOnly) {
+          if (top < naturalTop) pendingSpaceAfter = 0;
+          else if (atColumnStart && startMargin !== undefined) colTop = top;
+          else pendingSpaceAfter += item2.spaceBefore ?? 0;
+        }
+        queue.shift();
+        break operationUnit;
+      }
       if (besideFloat) {
         // Nothing fits in this channel, so continue where it widens.
         colTop = boundary;
-        retryingFloatBlock = item2.floatIndependent === true;
+        skipFloatRetryGap = item2.floatIndependent === true || item2.wrapThroughFloat === true;
         floats = pruneFloats(floats, colTop);
         break operationUnit;
       }

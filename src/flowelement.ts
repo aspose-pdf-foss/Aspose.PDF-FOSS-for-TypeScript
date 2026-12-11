@@ -57,18 +57,24 @@ export const htmlPageBreakMargins = new WeakMap<object, number>();
  *  in a caller-owned rectangle. The value is their collapsed leading margin. */
 export const htmlStartMargins = new WeakMap<object, number>();
 
-/** @internal The usable print area and the page's zero-based flow index. */
-export interface FlowPageArea {
+/** @internal Geometry of a usable print fragment. */
+export interface FlowFragmentArea {
   x: number;
   top: number;
   width: number;
   height: number;
+}
+
+/** @internal The usable print area and the page's zero-based flow index. */
+export interface FlowPageArea extends FlowFragmentArea {
   index: number;
   pageAt?(index: number): Page;
+  /** Fragment immediately preceding an honored forced break. */
+  previous?: FlowFragmentArea & { page: Page };
   /** Column count when Flow owns the physical pages. */
   columns?: number;
-  /** Paint a single grid line at its original position across physical pages. */
-  clipText?: boolean;
+  /** Clip a grid line across pages or a flex item across a forced break. */
+  clipText?: true | 'forced-break';
   /** Local float rectangle when the caller provides no automatic page routing. */
   local?: boolean;
 }
@@ -89,6 +95,8 @@ export interface MeasureContext {
   leadingFloats?: boolean;
   /** Points excluded at each edge of the current channel. */
   floatInsets?: { left: number; right: number };
+  /** Distance from the top of the element to the end of the current float band. */
+  floatLineStartLimit?: number;
   /** The factor an enclosing paragraph indent was squeezed by (`insetScale`),
    *  which the text's first-line indent must scale by too — a hanging line
    *  reaches back by the left room actually GRANTED, not the room stated.
@@ -129,6 +137,8 @@ export interface PlaceContext {
   leadingFloats?: boolean;
   /** See {@link MeasureContext.floatInsets}. */
   floatInsets?: MeasureContext['floatInsets'];
+  /** See {@link MeasureContext.floatLineStartLimit}. */
+  floatLineStartLimit?: number;
   /** The gap the engine inserts between two consecutive elements, over and above
    *  their own `spaceAfter`/`spaceBefore`. A decorating element that must paint
    *  across that gap (a quote bar) cannot otherwise know it. Optional: a caller
@@ -225,8 +235,14 @@ export interface FlowElement {
   /** Side(s) whose floats this element clears before placing; treated as none
    *  when absent. Continuations never carry it. */
   readonly clear?: FlowClear;
+  /** CSS clearance constrains the border edge after resolving the leading gap. */
+  readonly clearAfterSpacing?: boolean;
+  /** An empty CSS slice that contributes clearance and spacing. */
+  readonly clearanceOnly?: boolean;
   /** Uses one channel width for the whole block, even past the float's end. */
   readonly floatIndependent?: boolean;
+  /** CSS inline formatting uses the float channel for lines that start in it. */
+  readonly wrapThroughFloat?: boolean;
   /** Float this element instead of placing it in flow. The engine paints
    *  `content` and narrows the channel; `place()` is then reached ONLY on the
    *  degrade path, when the float cannot fit an empty column. */

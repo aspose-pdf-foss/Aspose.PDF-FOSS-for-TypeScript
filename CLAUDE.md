@@ -1857,13 +1857,13 @@ Source (`src/`):
   opening with a code block draws none at all.
   **Invariant (`zch2.10`):** `flowplace.ts` does band bookkeeping too, from the
   same pure `floatstack.ts` — `insetsAt` to narrow the channel, `nextBoundary`
-  to cap an element beside a float, `pruneFloats`, `resolveFloatTop`. One rect
+  to find where it widens, `pruneFloats`, `resolveFloatTop`. One rect
   makes it the SIMPLER half: there is no next column to carry to, so a float
   that does not fit is simply not floated and falls through to ordinary
-  placement. Text beside a float RESUMES AT FULL WIDTH below the band — the
-  remainder is re-queued at the boundary rather than ending the rect — which is
-  what `page.AddHtml` needed to place floats at all, and `zch2.5`'s rule that
-  the three entry points are one implementation is why it has them.
+  placement. Ordinary HTML lines use the channel at their start and fit their
+  full height inside the physical fragment. A line crossing a float bottom
+  preserves its advance. The remainder is re-queued at the new pen position,
+  where it can take a wider channel without ending the rect or inserting a gap.
   **Invariant:** `measureElements` shares the place loop's gap rule
   (`spaceAfter + paragraphSpacing + spaceBefore`, dropped above the first), so
   a float cannot measure one way and paint another. It skips an element that
@@ -3554,7 +3554,10 @@ Source (`src/`):
   zero would collapse in a browser; this module has no float positions, takes
   the conservative reading that a cleared box never collapses, and leaves the
   actual clearing to `floatstack.ts` through the `clear` `zch2.4` passes to
-  Flow.
+  Flow. HTML frames forward a child's clearance through their slices. Both
+  placers constrain the CSS border edge after resolving the leading gap.
+  An empty clearing slice can move the pen and carry spacing without
+  becoming the content a heading keeps with.
   **Note, measured, and it covers NOTHING here:** treating `height` as an
   exact height rather than a MINIMUM cannot be expressed in this module at
   all — `minHeight` is a number reported by `zch2.3` and CONSUMED by
@@ -3590,6 +3593,9 @@ Source (`src/`):
   break while the page has only floats. A later forced line sizes its
   continued cross axis from the first item's retained offset and stretch
   constraints. Its painted extent can reach beyond the line's flow height.
+  Negative cross-axis offsets retain the forced row's layout edge. Frame and
+  text painting clip at that boundary, including the preceding caller-owned
+  rectangle when placement resumes from a forced-break remainder.
 - **cssgridvalue.ts**, **cssgrid.ts** — parse grid sizing and placement
   declarations and compute grid areas and track geometry in CSS pixels.
   Explicit areas reserve their cells before auto-placement. The mapper
@@ -3728,6 +3734,10 @@ Source (`src/`):
   ordinary block with a stated height and visible overflow, `cssflow.ts`
   uses the positioned fragment painter to hold the stated frame extent
   while text and links continue through the shared page queue (f2jz.37).
+  If a child forces a page break, that same painter retains the frame in
+  normal flow and queues the post-break contents separately. A propagated
+  leading break moves the frame before any inner break detaches content
+  (f2jz.61).
   **Invariant:** the shortfall is computed against a holder SHARED by every
   decorator of one box, a continuation included. Per-element state pads each
   slice to the full minimum, so a three-child 100pt box comes out 300. Third

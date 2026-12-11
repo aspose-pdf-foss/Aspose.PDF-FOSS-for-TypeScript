@@ -1093,6 +1093,26 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ### Fixed
 
+- **Forced breaks inside definite-height HTML blocks.** An ordinary frame
+  keeps its stated height in normal flow. The post-break contents continue
+  at the next print fragment while following blocks keep their normal positions.
+  (f2jz.61)
+
+- **CSS clearance on ordinary HTML blocks.** `clear: left`, `right`, and
+  `both` survive the surrounding block wrappers and apply in document flow
+  and caller-owned rectangles. Empty clearing blocks move the following
+  content, and an opposing float can continue to narrow the channel. (f2jz.60)
+
+- **HTML text at the bottom of a float.** A line that starts beside an
+  active float keeps that width even when it extends below the float.
+  Following lines use the wider channel without extra vertical space.
+  This also works beside floats carried across a forced page break. (f2jz.59)
+
+- **Negative HTML flex margins at forced page breaks.** A wrapped flex row
+  resumes at its original layout edge. Text and frame ink that extends above
+  that edge is clipped across the two print fragments, and the next row keeps
+  its original spacing. (f2jz.58)
+
 - **Authored HTML page breaks beside leading floats.** A first in-flow block
   can share the page with leading floats. A break that moves the enclosing
   block carries those floats with it. An intervening in-flow box still

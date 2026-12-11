@@ -1125,17 +1125,38 @@ function mapBoxInner(
     const statedHeight = framed === r && box.kind === 'block' && style.display === 'block' && box.float === 'none'
       ? layoutLength(style.height) : undefined;
     if (statedHeight !== undefined && r.contentWidth > 0 && elements.length > 0
-      && !elements.some(element => isForcedPageBreak(element) || element.mayForcePageBreak || element.float !== undefined)) {
+      && !elements.some(element => element.mayForcePageBreak || element.float !== undefined)) {
+      const firstBreak = elements.findIndex(isForcedPageBreak);
+      const firstContent = firstBreak < 0 ? 0
+        : elements.findIndex(element => !isForcedPageBreak(element) && element[pageOverlay] === undefined);
+      // Positioned frames use a single width. Retain the ordinary line layout
+      // where a preceding HTML float can still narrow the channel.
+      const handlesBreak = firstBreak >= 0 && firstContent >= 0 && c.lastFloat === undefined;
       const contentWidth = pt(r.contentWidth);
-      const contentHeight = measureElements(elements, contentWidth);
-      if (contentHeight > pt(statedHeight) + 1e-8) {
+      const unbrokenHeight = firstBreak < 0 ? measureElements(elements, contentWidth) : 0;
+      if (handlesBreak || unbrokenHeight > pt(statedHeight) + 1e-8) {
+        const startsWithBreak = handlesBreak && firstBreak < firstContent;
+        const firstChild = startsWithBreak && box.content.kind === 'blocks'
+          ? box.content.children.find(child => child.float === 'none') : undefined;
+        // A preceding empty child can leave an inner break at the head of
+        // the lowered elements while still establishing a break opportunity.
+        const detachLeadingBreak = elements[firstBreak] === authoredPageBreak
+          && firstChild !== undefined && !breaksBefore(firstChild);
+        // A propagated leading break moves the frame. Later breaks move only
+        // the contents through the existing fixed-box continuation path.
+        const leading = startsWithBreak && !detachLeadingBreak
+          ? elements.slice(0, firstContent).filter(isForcedPageBreak) : [];
+        const contents = leading.length > 0
+          ? elements.filter((element, index) => index >= firstContent || !isForcedPageBreak(element)) : elements;
+        const contentHeight = handlesBreak ? measureElements(contents, contentWidth) : unbrokenHeight;
         const width = contentWidth + frame.insetLeft + frame.insetRight;
         const height = pt(statedHeight) + frame.insetTop + frame.insetBottom;
-        const block: PositionedBox = { x: pt(r.marginLeft), y: 0, width, height, frame, elements, contentWidth, contentHeight,
-          fixedBlockSize: true };
-        return positionedBoxes([block], pt(r.containingWidth ?? r.contentWidth), height, [], {
+        const block: PositionedBox = { x: pt(r.marginLeft), y: 0, width, height, frame, elements: contents,
+          contentWidth, contentHeight, fixedBlockSize: true, detachLeadingBreak };
+        const bands = positionedBoxes([block], pt(r.containingWidth ?? r.contentWidth), height, [], {
           ...spacing, fragmentRows: 'positioned', paginateOverflow: true,
         });
+        return [...leading, ...bands];
       }
     }
     return frameBoxes(elements, frame, spacing);

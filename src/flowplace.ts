@@ -18,6 +18,10 @@ import {
   clearTo, insetsAt, nextBoundary, pruneFloats, resolveFloatTop, type ActiveFloat,
 } from './floatstack.js';
 
+// Reusing the returned array lets a caller supply the next rectangle before
+// text and frames are clipped at their shared forced break.
+const fragmentsBeforeBreak = new WeakMap<FlowElement[], NonNullable<FlowPageArea['previous']>>();
+
 /** Options for {@link placeElements}. */
 export interface PlaceElementsOptions {
   /** Gap inserted between consecutive elements, on top of their own
@@ -82,7 +86,9 @@ export function* placeElementsSteps(doc: Document, page: Page, elements: FlowEle
     throw new UnsupportedFeatureError(
       'footnotes and endnotes are supported only by Flow.Render, not by a single-rect placement');
   const rectTop = y + h;
-  const pageArea = options.pageArea ?? { x, top: rectTop, width: w, height: h, index: 0 };
+  const pageArea = options.pageArea ?? {
+    x, top: rectTop, width: w, height: h, index: 0, previous: fragmentsBeforeBreak.get(elements),
+  };
   const fragmentX = options.fragmentX ?? x;
   const overlays = elements.filter(el => el[pageOverlay] !== undefined);
   const orderedOverlays = [...overlays.filter(el => el[pageOverlay] !== 'after'), ...overlays.filter(el => el[pageOverlay] === 'after')];
@@ -93,7 +99,7 @@ export function* placeElementsSteps(doc: Document, page: Page, elements: FlowEle
   let started = false;
   let inFlowStarted = false;
   let startedAtBreak = false;
-  let retryingFloatBlock = false;
+  let skipFloatRetryGap = false;
   let pendingAfter = 0;
   // Floats in force. The same bookkeeping Render does, over ONE rect: no next
   // column to carry to, so a float that does not fit is simply not floated.
@@ -108,7 +114,11 @@ export function* placeElementsSteps(doc: Document, page: Page, elements: FlowEle
     }
     if (remainder.length > 0 || continuation.length > 0)
       continuation.push(...overlays.filter(el => el[pageOverlay] === 'repeat'));
-    return { usedHeight: rectTop - top, remainder: [...remainder, ...continuation] };
+    const tail = [...remainder, ...continuation];
+    if (options.pageArea === undefined && isForcedPageBreak(tail[0])) {
+      fragmentsBeforeBreak.set(tail, { page, x, top: rectTop, width: w, height: h });
+    }
+    return { usedHeight: rectTop - top, remainder: tail };
   };
 
   let completedlayout = 0;
@@ -128,18 +138,21 @@ export function* placeElementsSteps(doc: Document, page: Page, elements: FlowEle
       break operationUnit;
     }
     floats = pruneFloats(floats, top);
-    if (el.floatIndependent && el.clear !== undefined) {
-      const target = clearTo(floats, el.clear);
-      if (target !== undefined) {
-        top = target;
-        floats = pruneFloats(floats, top);
-      }
+    const clearTop = el.clear === undefined ? undefined : clearTo(floats, el.clear);
+    if (clearTop !== undefined && !el.clearAfterSpacing) {
+      top = clearTop;
+      floats = pruneFloats(floats, top);
     }
-    // A block retry already starts at the physical float boundary.
+    // A retry in a wider float channel has already applied the leading gap.
     const forcedMargin = startedAtBreak && !inFlowStarted ? htmlPageBreakMargins.get(el) : undefined;
-    const gap = retryingFloatBlock ? 0 : forcedMargin ?? (started ? pendingAfter + ps + (el.spaceBefore ?? 0) : startMargin ?? 0);
-    retryingFloatBlock = false;
-    const elTop = top - gap;
+    const gap: number = skipFloatRetryGap ? 0 : forcedMargin ?? (started ? pendingAfter + ps + (el.spaceBefore ?? 0) : startMargin ?? 0);
+    skipFloatRetryGap = false;
+    const naturalTop = top - gap;
+    const elTop = clearTop !== undefined && el.clearAfterSpacing ? Math.min(naturalTop, clearTop) : naturalTop;
+    if (elTop < naturalTop) {
+      top = elTop;
+      floats = pruneFloats(floats, top);
+    }
 
     // A float: paint it at the channel edge and record its band. It never
     // advances the pen past itself, exactly as in Render.
@@ -167,25 +180,25 @@ export function* placeElementsSteps(doc: Document, page: Page, elements: FlowEle
       fl.content.onDegraded?.();
     }
 
-    // Region: narrowed by the floats in force, and capped at the y where the
-    // channel next widens so the element re-flows there. Render's rule, over a
-    // rect whose bottom is `y`.
-    const channelTop = el.floatIndependent ? elTop : top;
+    // Narrow the region by the floats in force. Like Render, CSS text can
+    // cross the float bottom while its full line still fits in the rect.
+    const channelTop = el.floatIndependent || el.wrapThroughFloat || el.clearAfterSpacing ? elTop : top;
     const floatInsets = insetsAt(floats, channelTop);
     const { left: insetL, right: insetR } = floatInsets;
     const besideFloat = insetL > 0 || insetR > 0;
     const reflowAtBoundary = besideFloat && !el.floatIndependent;
     const boundary = besideFloat ? nextBoundary(floats, channelTop)! : 0;
+    const floatLineStartLimit = reflowAtBoundary && el.wrapThroughFloat ? elTop - boundary : undefined;
     const elemX = x + insetL;
     const elemWidth = w - insetL - insetR;
-    const availHeight = reflowAtBoundary ? elTop - boundary : elTop - y;
+    const availHeight = reflowAtBoundary && floatLineStartLimit === undefined ? elTop - boundary : elTop - y;
     // A left and a right band can swallow the rect between them: drop the pen
     // to where it reopens. Render skips to the next column here; a rect has
     // none, so the pen simply moves down.
     if (elemWidth <= 0) {
       if (boundary <= y) { stopped = stop(elements.slice(i)); break operationUnit; }
       top = boundary;
-      retryingFloatBlock = el.floatIndependent === true;
+      skipFloatRetryGap = el.floatIndependent === true || el.wrapThroughFloat === true;
       i--;
       break operationUnit;
     }
@@ -200,7 +213,7 @@ export function* placeElementsSteps(doc: Document, page: Page, elements: FlowEle
       pageArea, fragmentX, deferOverlay,
       fragmentHeight: options.fragmentHeight === null ? undefined : options.fragmentHeight ?? h,
       fragmentOverflow: options.fragmentOverflow && !started && !besideFloat,
-      paragraphSpacing: ps, structParent: options.structParent, besideFloat, floatInsets,
+      paragraphSpacing: ps, structParent: options.structParent, besideFloat, floatInsets, floatLineStartLimit,
       leadingFloats: started && !inFlowStarted && !startedAtBreak,
     });
 
@@ -225,7 +238,8 @@ export function* placeElementsSteps(doc: Document, page: Page, elements: FlowEle
         // rather than ending the rect.
         if (reflowAtBoundary && boundary > y) {
           elements = [...elements.slice(0, i), res.remainder, ...elements.slice(i + 1)];
-          top = boundary;
+          top = floatLineStartLimit === undefined ? boundary : Math.min(top, boundary);
+          skipFloatRetryGap = el.wrapThroughFloat === true;
           i--;
           break operationUnit;
         }
@@ -236,10 +250,16 @@ export function* placeElementsSteps(doc: Document, page: Page, elements: FlowEle
     }
     // Nothing painted: a null remainder means the element was empty (discard);
     // anything else means it did not fit what is left, and the rect is done.
-    if (res.remainder === null) break operationUnit;
+    if (res.remainder === null) {
+      if (el.clearanceOnly) {
+        if (elTop < naturalTop) pendingAfter = 0;
+        else pendingAfter += el.spaceBefore ?? 0;
+      }
+      break operationUnit;
+    }
     if (besideFloat && boundary > y) {
       top = boundary;
-      retryingFloatBlock = el.floatIndependent === true;
+      skipFloatRetryGap = el.floatIndependent === true || el.wrapThroughFloat === true;
       i--;
       break operationUnit;
     }

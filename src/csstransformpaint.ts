@@ -1,5 +1,5 @@
 /** Apply one CSS painting transform to PDF content and its new annotations. */
-import type { FlowPageArea, PlaceContext } from './flowelement.js';
+import type { FlowFragmentArea, FlowPageArea, PlaceContext } from './flowelement.js';
 import { apply, IDENTITY, invert, mul, translate, type Matrix, type Rect } from './text.js';
 import { bounds, boxCorners } from './tableorient.js';
 import { appendTransformedDrawing, type DrawingClip } from './pagecontent.js';
@@ -154,6 +154,24 @@ function checkedPageIndex(doc: Doc, index: number): number {
 type Point = [number, number];
 const cutEpsilon = 1e-8;
 
+function fragmentBounds({ x, top, width, height }: FlowFragmentArea): Rect {
+  return [x, top - height, x + width, top];
+}
+
+function relativePaintMatrix(page: PlaceContext['page'], matrix: Matrix): Matrix {
+  const active = currentPaintTransform(page);
+  return active === undefined ? matrix : active === matrix ? IDENTITY : mul(matrix, invert(active));
+}
+
+/** Paint frame ink with the fragment's physical clip and the item's full geometry. */
+export function paintClippedFragment(
+  ctx: Pick<PlaceContext, 'doc' | 'page'>, area: FlowFragmentArea, matrix: Matrix, paint: () => void,
+): void {
+  const polygon = boxCorners(fragmentBounds(area), invert(matrix));
+  const clip = matrix[1] === 0 && matrix[2] === 0 ? bounds(polygon) : { polygon };
+  paintWithTransform(ctx, relativePaintMatrix(ctx.page, matrix), paint, clip);
+}
+
 /** Clip in physical page coordinates, pinning intersection coordinates to
  *  the edge so the two pages share precisely the same cut. */
 function clipPolygon(points: Point[], [left, bottom, right, top]: Rect): Point[] {
@@ -214,27 +232,32 @@ export function transformedTextPages(
 ): TextPageCuts | undefined {
   const matrix = currentPaintTransform(page) ?? (area?.clipText ? IDENTITY : undefined);
   if (matrix === undefined || area === undefined) return undefined;
-  const pageAt = printPageLookup(matrix, area, area.clipText);
-  if (pageAt === undefined) return undefined;
+  const atBreak = area.clipText === 'forced-break' && !area.local && area.height > 0;
+  const previous = atBreak ? area.previous : undefined;
+  const pageAt = atBreak ? undefined : printPageLookup(matrix, area, area.clipText === true);
+  if (!atBreak && pageAt === undefined) return undefined;
   const inverse = invert(matrix);
   if (!inverse.every(Number.isFinite)) return undefined;
-  const { x, width, height, index } = area;
-  const pageBottom = area.top - height;
-  const pageRect: Rect = [x, pageBottom, x + width, area.top];
+  const { height, index } = area;
+  const pageRect = fragmentBounds(area);
+  const [x, , rightEdge, pageTop] = pageRect;
+  const rightBound = previous === undefined ? rightEdge : Math.max(rightEdge, x + previous.width);
   const [, b, c, , , dy] = matrix;
   const translation = isTranslation(matrix);
-  const firstPage = (top: number) => index + Math.floor((area.top - top + cutEpsilon) / height);
-  const lastPage = (bottom: number) => index + Math.ceil((area.top - bottom - cutEpsilon) / height) - 1;
+  const firstPage = (top: number) => atBreak && top > pageTop + cutEpsilon ? index - 1
+    : index + Math.floor((pageTop - top + cutEpsilon) / height);
+  const lastPage = (bottom: number) => atBreak && bottom >= pageTop - cutEpsilon ? index - 1
+    : index + Math.ceil((pageTop - bottom - cutEpsilon) / height) - 1;
   return {
     source: index,
     verticalExtent(rect) {
       if (translation) return [rect[1] + dy, rect[3] + dy];
       const polygon = boxCorners(rect, matrix);
       const [left, bottom, right, top] = bounds(polygon);
-      if (right <= x || left >= x + width) return [Infinity, -Infinity];
-      if (left >= x && right <= x + width) return [bottom, top];
+      if (right <= x || left >= rightBound) return [Infinity, -Infinity];
+      if (left >= x && right <= rightBound) return [bottom, top];
       // Only the part inside the print width can intersect another page.
-      const visible = bounds(clipPolygon(polygon, [x, bottom, x + width, top]));
+      const visible = bounds(clipPolygon(polygon, [x, bottom, rightBound, top]));
       return [visible[1], visible[3]];
     },
     wholePage(bottom, top) {
@@ -242,23 +265,28 @@ export function transformedTextPages(
       return first >= 0 && first === lastPage(bottom) ? first : undefined;
     },
     paint(bottom, top, draw) {
-      const first = Math.max(0, firstPage(top));
-      const last = lastPage(bottom);
+      const previousHasInk = previous !== undefined && bottom < pageTop + previous.height - cutEpsilon;
+      const lowest = atBreak ? index - Number(previousHasInk) : 0;
+      const first = Math.max(lowest, firstPage(top));
+      const last = atBreak ? Math.min(index, lastPage(bottom)) : lastPage(bottom);
       if (last < first) return;
-      checkedPageIndex(page.Document, last);
-      const middle = index + Math.floor((area.top - (bottom + top) / 2) / height);
-      const primary = Math.min(last, Math.max(first, middle));
+      if (!atBreak) checkedPageIndex(page.Document, last);
+      const middle = (bottom + top) / 2;
+      const primary = Math.min(last, Math.max(first, index + Math.floor((pageTop - middle) / height)));
       const paintSlice = (target: number): void => {
-        const shift = (target - index) * height;
-        const dest = target === index ? page : pageAt(target);
-        const cut: Rect = [x, pageBottom - shift, x + width, area.top - shift];
+        const earlier = target === index - 1 ? previous : undefined;
+        const targetRect = earlier === undefined ? pageRect : fragmentBounds(earlier);
+        const dx = targetRect[0] - x;
+        const dy = earlier === undefined ? (target - index) * height : targetRect[1] - pageTop;
+        const dest = target === index ? page : earlier?.page ?? pageAt!(target);
+        const cut: Rect = [targetRect[0] - dx, targetRect[1] - dy, targetRect[2] - dx, targetRect[3] - dy];
         const polygon = boxCorners(cut, inverse);
         const clip = b === 0 && c === 0 ? bounds(polygon) : { polygon };
-        const pageMatrix = target === index ? matrix : mul(matrix, translate(0, shift));
-        const clipLink: LinkPageClip = 'polygon' in clip ? rect => cutLinkGeometry(rect, pageRect, pageMatrix)
+        const pageMatrix = target === index ? matrix : mul(matrix, translate(dx, dy));
+        const clipLink: LinkPageClip = 'polygon' in clip ? rect => cutLinkGeometry(rect, targetRect, pageMatrix)
           : ([l, bottom, r, top]) => ({ rect: [Math.max(clip[0], l), Math.max(clip[1], bottom),
             Math.min(clip[2], r), Math.min(clip[3], top)] });
-        const transform = target === index ? IDENTITY : pageMatrix;
+        const transform = target === index ? IDENTITY : earlier === undefined ? pageMatrix : relativePaintMatrix(dest, pageMatrix);
         const paint = () => paintWithTransform(
           { doc: page.Document, page: dest }, transform, () => draw(dest, clipLink, target === primary), clip);
         if (target === index) paint();

@@ -440,6 +440,7 @@ class IndentElement implements FlowElement {
   get clear(): FlowClear | undefined { return this.inner.clear; }
   get keepWithNextEligible(): boolean | undefined { return this.inner.keepWithNextEligible; }
   get keepWithNext(): boolean | undefined { return this.inner.keepWithNext; }
+  get wrapThroughFloat(): boolean | undefined { return this.inner.wrapThroughFloat; }
   get onCompromise(): ((how: Compromise) => void) | undefined { return this.inner.onCompromise; }
   set onCompromise(fn: ((how: Compromise) => void) | undefined) { this.inner.onCompromise = fn; }
 
@@ -452,7 +453,7 @@ class IndentElement implements FlowElement {
   measure(ctx: MeasureContext): MeasureResult {
     const k = this.scale(ctx.width);
     return this.inner.measure?.({ width: ctx.width - (this.left + this.right) * k, availHeight: ctx.availHeight, indentScale: k,
-      tabOrigin: (ctx.tabOrigin ?? 0) + this.left * k })
+      tabOrigin: (ctx.tabOrigin ?? 0) + this.left * k, floatLineStartLimit: ctx.floatLineStartLimit })
       ?? { usedHeight: 0, fits: false };
   }
 

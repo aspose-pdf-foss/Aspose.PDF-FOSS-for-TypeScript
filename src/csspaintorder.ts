@@ -1,7 +1,7 @@
 /** Compose CSS layers while Flow retains the original layout sequence. */
 import { retainStackingSlots, type CssStackingContext } from './cssbox.js';
 import { currentPaintTransform, paintWithTransform } from './csstransformpaint.js';
-import type { PlaceContext } from './flowelement.js';
+import type { FlowPageArea, PlaceContext } from './flowelement.js';
 import { normalizeContents, streamOf } from './pagecontent.js';
 import type { PdfDict, PdfObject, PdfRef } from './types.js';
 import { enc, serializeValue } from './serialize.js';
@@ -388,7 +388,7 @@ export function paintCssGridContinuation<T>(ctx: PaintContext, paint: () => T): 
 /** A translated line keeps its source stacking context. Its stream already
  *  carries the composed transform and clip in the destination page's space. */
 export function paintCssPageSlice(
-  source: PaintContext['page'], page: PaintContext['page'], paint: () => void, clipText = false,
+  source: PaintContext['page'], page: PaintContext['page'], paint: () => void, clipText?: FlowPageArea['clipText'],
 ): void {
   const active = activeLayers.get(source.Dict);
   if (active === undefined || (active.scope === undefined && !clipText)) {
@@ -402,7 +402,8 @@ export function paintCssPageSlice(
     if (clipText) {
       if (destination !== undefined) retainStackingSlots(destination);
       // A positioned box's clipped ink stays at its own rank and DOM order.
-      paintCssLayer(ctx, active.layer?.rank ?? gridContinuationRank, paint, active.layer?.order, destination, true);
+      const rank = active.layer?.rank ?? (clipText === true ? gridContinuationRank : 0);
+      paintCssLayer(ctx, rank, paint, active.layer?.order, destination, true);
       return;
     }
     if (destination === undefined) return;

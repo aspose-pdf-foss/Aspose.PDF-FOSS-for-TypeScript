@@ -84,6 +84,91 @@ describe('AddHtml places a float', () => {
   });
 });
 
+describe('CSS clearance on ordinary blocks', () => {
+  const styles = '<style>html,body,p{margin:0;font:10px/12px monospace}</style>';
+  const format = PageFormat.custom(240, 195);
+  const options = { format, marginLeft: 0, marginRight: 0, marginTop: 0, marginBottom: 0 };
+  const left = '<div style="float:left;width:60px;height:48px">Float</div>';
+  const right = '<div style="float:right;width:60px;height:80px">Right</div>';
+
+  it.each(['document', 'flow', 'page rectangle'] as const)('clears a left float from a %s', entry => {
+    const doc = Document.New();
+    const markup = styles + left + '<p style="clear:left">Clear</p>';
+    if (entry === 'document') doc.AddHtml(markup, options);
+    else if (entry === 'flow') {
+      const flow = doc.NewFlow(options);
+      flow.AddHtml(markup);
+      flow.Render();
+    } else expect(doc.AddPage(format).page.AddHtml(markup, [0, 0, 240, 195]).remainder).toEqual([]);
+    expect(doc.Pages).toHaveLength(1);
+    const fragments = doc.Pages[0].GetTextFragments();
+    const float = fragments.find(fragment => fragment.text === 'Float')!;
+    const clear = fragments.find(fragment => fragment.text === 'Clear')!;
+    expect(clear.quad[0]).toBeCloseTo(0);
+    expect(195 - clear.quad[1]).toBeCloseTo(42.375);
+    expect(float.quad[1] - clear.quad[1]).toBeCloseTo(36);
+  });
+
+  it.each([
+    ['left', left + right, 'right', 172.5, 36],
+    ['right', left.replace('48px', '80px') + right.replace('80px', '48px'), 'left', 45, 36],
+    ['both', left + right, 'left', 0, 60],
+    ['right', left, 'left', 45, 0],
+  ] as const)('honors clear:%s with the available float sides', (side, floats, align, x, clearance) => {
+    const doc = Document.New();
+    const page = doc.AddPage(format).page;
+    expect(page.AddHtml(styles + floats + `<p style="clear:${side};text-align:${align}">Clear</p>`,
+      [0, 0, 240, 195]).remainder).toEqual([]);
+    const fragments = page.GetTextFragments();
+    const clear = fragments.find(fragment => fragment.text === 'Clear')!;
+    expect(clear.quad[0]).toBeCloseTo(x);
+    expect(fragments.find(fragment => fragment.text === 'Float')!.quad[1] - clear.quad[1]).toBeCloseTo(clearance);
+  });
+
+  it('carries clearance through a later slice of a surrounding block', () => {
+    const { pages } = Document.New().AddHtml(styles + left
+      + '<section><p>First</p><p style="clear:left">Clear</p></section>', options);
+    const fragments = pages[0].GetTextFragments();
+    const first = fragments.find(fragment => fragment.text === 'First')!;
+    const clear = fragments.find(fragment => fragment.text === 'Clear')!;
+    expect(first.quad[0]).toBeCloseTo(45);
+    expect(clear.quad[0]).toBeCloseTo(0);
+    expect(first.quad[1] - clear.quad[1]).toBeCloseTo(36);
+  });
+
+  it('moves content after an empty clearing block below the float', () => {
+    const page = Document.New().AddPage(format).page;
+    const { usedHeight, remainder } = page.AddHtml(styles + left + '<div style="clear:left"></div><p>After</p>',
+      [0, 0, 240, 195]);
+    expect(remainder).toEqual([]);
+    const after = page.GetTextFragments().find(fragment => fragment.text === 'After')!;
+    expect(after.quad[0]).toBeCloseTo(0);
+    expect(195 - after.quad[1]).toBeCloseTo(42.375);
+    expect(usedHeight).toBeCloseTo(45);
+  });
+
+  it('keeps a heading and its text together across an empty clearance with no float', () => {
+    const markup = styles + '<p>Lead</p><h2 style="margin:0">Heading</h2>'
+      + '<div style="clear:left"></div><p>After</p>';
+    const { pages } = Document.New().AddHtml(markup, options);
+    expect(pages.map(page => page.GetTextFragments().map(fragment => fragment.text))).toEqual([['Lead', 'Heading', 'After']]);
+  });
+
+  it('retains the gap of an empty clearing block with no active float', () => {
+    const markup = styles + '<p>Lead</p><div style="clear:left;margin-top:8pt"></div><p>After</p>';
+    const { pages } = Document.New().AddHtml(markup, options);
+    const [lead, after] = pages[0].GetTextFragments();
+    expect(lead.quad[1] - after.quad[1]).toBeCloseTo(17);
+  });
+
+  it.each([8, -8])('clears the border edge with a %ipt top margin', margin => {
+    const { pages } = Document.New().AddHtml(styles + left + `<p style="clear:left;margin-top:${margin}pt">Clear</p>`, options);
+    const clear = pages[0].GetTextFragments().find(fragment => fragment.text === 'Clear')!;
+    expect(clear.quad[0]).toBeCloseTo(0);
+    expect(195 - clear.quad[1]).toBeCloseTo(42.375);
+  });
+});
+
 describe('an over-tall CSS float (zch2.15)', () => {
   // 150px is 112.5pt, at which each LINEnn word is most of a line, so 200 of
   // them run well past the 698pt column and the float must span two pages.
