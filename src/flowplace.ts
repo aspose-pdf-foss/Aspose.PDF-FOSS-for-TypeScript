@@ -264,9 +264,8 @@ export function* placeElementsSteps(doc: Document, page: Page, elements: FlowEle
  *  `spaceAfter + paragraphSpacing + spaceBefore`, dropped above the first — so
  *  the two cannot disagree about the same list. Draws nothing.
  *
- *  An element that measures 0 is SKIPPED rather than spaced around: that is
- *  what "nothing to draw" means since zch2.13, and charging a gap for it would
- *  leave a hole where an unencodable paragraph used to be. */
+ *  An empty element is skipped so an unencodable paragraph leaves no gap.
+ *  A zero-height slice with content participates in the spacing rule. */
 export function measureElements(
   elements: FlowElement[], width: number, paragraphSpacing = 0,
   onMeasure?: (element: FlowElement, top: number) => void,
@@ -276,7 +275,7 @@ export function measureElements(
   let pendingAfter = 0;
   for (const el of elements) {
     const m = el.measure?.({ width, availHeight: Infinity });
-    if (m === undefined || m.usedHeight <= 0) continue;
+    if (m === undefined || (m.usedHeight <= 0 && !m.hasZeroHeightContent)) continue;
     const gap = started ? pendingAfter + paragraphSpacing + (el.spaceBefore ?? 0) : 0;
     onMeasure?.(el, total + gap);
     total += gap + m.usedHeight;

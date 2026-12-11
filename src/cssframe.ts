@@ -241,9 +241,8 @@ class BoxElement implements FlowElement {
     })
       ?? { usedHeight: 0, fits: false };
     if (m.startsWithPageBreak) return m;
-    // A zero-height inner element with nothing left over is EMPTY, not unfitted:
-    // pass its verdict through, so the discard survives a chain of nested boxes.
-    if (m.usedHeight === 0) {
+    // An empty inner element leaves its frame to measure the insets.
+    if (m.usedHeight === 0 && !m.hasZeroHeightContent) {
       const own = m.fits ? this.ownHeight() : 0;
       return own > 0 ? { usedHeight: own, fits: own <= ctx.availHeight } : { usedHeight: 0, fits: m.fits, breakAfter: m.breakAfter };
     }
@@ -284,7 +283,7 @@ class BoxElement implements FlowElement {
       // the box must still split and the narrower probe is the right one.
       if (!wider.fits) { avail = ctx.availHeight - this.padTop; probe = wider; }
     }
-    if (probe.usedHeight === 0) {
+    if (probe.usedHeight === 0 && !probe.hasZeroHeightContent) {
       if (!probe.fits) return { usedHeight: 0, remainder: this, drew: false };
       const own = this.ownHeight();
       if (own > ctx.availHeight) return { usedHeight: 0, remainder: this, drew: false };
@@ -560,6 +559,11 @@ export interface PositionedBox {
   sticky?(ctx: PlaceContext, x: number, top: number): Matrix | undefined;
 }
 
+function boxHasZeroHeightContent(box: PositionedBox): boolean {
+  return box.contentWidth > 0 && box.elements.some(element =>
+    element.measure?.({ width: box.contentWidth, availHeight: Infinity })?.hasZeroHeightContent);
+}
+
 export function paintPositionedBox(
   ctx: PlaceContext, box: PositionedBox, x: number, top: number, overflow: () => void, paginateOverflow = false,
 ): void {
@@ -586,7 +590,8 @@ export function paintPositionedBox(
       if (split) {
         const item = { box, elements: box.elements, offset: ctx.top - top, topInset: frame.insetTop, bottomInset: 0 };
         ({ remainder: tail } = placeFragmentContents(item, innerCtx, bodyX, bodyTop, room - frame.insetTop, overflow));
-      } else if (contentWidth > 0 && (contentHeight > 0 || box.elements.some(element => element.placeWhenEmpty))) {
+      } else if (contentWidth > 0 && (contentHeight > 0 || box.elements.some(element => element.placeWhenEmpty)
+        || boxHasZeroHeightContent(box))) {
         const budget = contentHeight + LAYOUT_EPSILON;
         const { remainder } = placeElements(ctx.doc, ctx.page, box.elements,
           [bodyX, bodyTop - budget, contentWidth, budget],
@@ -761,7 +766,7 @@ function checkBoxExtent(
 
 function fragmentCanPlace(probe: MeasureResult | undefined, budget: number): boolean {
   return probe !== undefined && probe.usedHeight <= budget + LAYOUT_EPSILON
-    && (probe.fits || probe.usedHeight > 0);
+    && (probe.fits || probe.usedHeight > 0 || probe.hasZeroHeightContent === true);
 }
 
 interface GridFragmentTrack { top: number; bottom: number; breakBefore?: boolean; fixed?: boolean }
@@ -867,9 +872,10 @@ class FragmentedRow implements FlowElement {
   private firstContentFits(item: RowItemFragment, ctx: MeasureContext, budget: number): boolean {
     const fragmentHeight = itemContentFragmentHeight(item, ctx);
     const probe = item.elements[0]?.measure?.({
-      width: item.box.contentWidth, availHeight: budget, fragmentHeight, fragmentOverflow: ctx.fragmentOverflow,
+      width: item.box.contentWidth, availHeight: budget === 0 ? LAYOUT_EPSILON : budget,
+      fragmentHeight, fragmentOverflow: ctx.fragmentOverflow,
     });
-    return fragmentCanPlace(probe, budget);
+    return budget === 0 ? probe?.hasZeroHeightContent === true : fragmentCanPlace(probe, budget);
   }
 
   private canProgress(item: RowItemFragment, ctx: MeasureContext): boolean {
@@ -1051,8 +1057,10 @@ function placeFragmentContents(
   ctx: PlaceContext, x: number, top: number, budget: number, overflow: () => void,
 ): PlaceElementsResult {
   const { contentWidth: width } = item.box;
-  if (budget <= 0 || width <= 0) return { usedHeight: 0, remainder: item.elements };
   const height = budget + LAYOUT_EPSILON;
+  if (budget < 0 || width <= 0 || (budget === 0
+    && !measureFlowFragment(item.elements, { ...ctx, width, availHeight: height }).hasZeroHeightContent))
+    return { usedHeight: 0, remainder: item.elements };
   const options = {
     structParent: ctx.structParent, deferOverlay: ctx.deferOverlay, fragmentX: ctx.fragmentX, pageArea: ctx.pageArea,
   };
@@ -1382,28 +1390,33 @@ export interface FloatBlockLayout {
 function measureFlowFragment(elements: FlowElement[], ctx: MeasureContext): MeasureResult {
   let usedHeight = 0;
   let spaceAfter = 0;
+  let started = false;
+  const zeroHeightSlice = () => started && usedHeight === 0 ? { hasZeroHeightContent: true as const } : {};
   for (const element of elements) {
     if (element === forcedPageBreak) {
-      if (Number.isFinite(ctx.availHeight)) return { usedHeight, fits: false, breakAfter: true, startsWithPageBreak: usedHeight === 0 };
+      if (Number.isFinite(ctx.availHeight)) return { usedHeight, fits: false, breakAfter: true,
+        startsWithPageBreak: !started, ...zeroHeightSlice() };
       continue;
     }
     if (element[pageOverlay] !== undefined) continue;
-    const gap = usedHeight > 0 ? spaceAfter + (element.spaceBefore ?? 0) : 0;
+    const gap = started ? spaceAfter + (element.spaceBefore ?? 0) : 0;
     const availHeight = ctx.availHeight - usedHeight - gap;
-    if (availHeight <= 0) return { usedHeight, fits: false };
+    if (availHeight <= 0) return { usedHeight, fits: false, ...zeroHeightSlice() };
     const measured = element.measure?.({
       width: ctx.width, availHeight, fragmentHeight: ctx.fragmentHeight,
-      fragmentOverflow: ctx.fragmentOverflow && usedHeight === 0,
+      fragmentOverflow: ctx.fragmentOverflow && !started,
     });
-    if (measured === undefined || measured.usedHeight > availHeight + LAYOUT_EPSILON) return { usedHeight, fits: false };
-    if (measured.usedHeight > 0) {
+    if (measured === undefined || measured.usedHeight > availHeight + LAYOUT_EPSILON)
+      return { usedHeight, fits: false, ...zeroHeightSlice() };
+    if (measured.usedHeight > 0 || measured.hasZeroHeightContent) {
       usedHeight += gap + measured.usedHeight;
       spaceAfter = element.spaceAfter ?? 0;
+      started = true;
     }
     if (!measured.fits) return { usedHeight, fits: false, breakAfter: measured.breakAfter,
-      startsWithPageBreak: usedHeight === 0 && measured.startsWithPageBreak };
+      startsWithPageBreak: !started && measured.startsWithPageBreak, ...zeroHeightSlice() };
   }
-  return { usedHeight, fits: true };
+  return { usedHeight, fits: true, ...zeroHeightSlice() };
 }
 
 /** An independent formatting context chooses its channel before any band
@@ -1437,7 +1450,7 @@ export function floatAvoidingBlock(
       });
       const { remainder, usedHeight } = placed;
       const breakAfter = remainder[0] === forcedPageBreak;
-      const drew = usedHeight > 0;
+      const drew = usedHeight > 0 || measureFlowFragment(elements, { ...ctx, width }).hasZeroHeightContent === true;
       if (!drew && !breakAfter) return { usedHeight, drew, remainder: remainder.length === 0 ? null : block };
       if (drew) layout.onPlaced?.();
       if (remainder.length === 0) return { usedHeight, drew, remainder: null };
@@ -1697,6 +1710,7 @@ export function positionedBoxes(
     const minimum = markStart !== undefined || items.some(({ box }) => box.contentHeight > 0 || box.positioned?.length
       || box.pendingPositioned?.length) ? LAYOUT_EPSILON : 0;
     const used = Math.max(minimum, band.bottom - band.top);
+    const hasZeroHeightContent = used === 0 && items.some(({ box }) => boxHasZeroHeightContent(box));
     const hasFixedBreak = items.some(({ box }) => box.forcedContinuation !== undefined);
     const separatesOverflow = grid || spacing.paginateOverflow === true || hasFixedBreak;
     const needed = separatesOverflow ? items.reduce((height, { box }) =>
@@ -1757,7 +1771,8 @@ export function positionedBoxes(
         if (canSplit(ctx)) return fragment().measure(ctx);
         const fits = used <= ctx.availHeight + LAYOUT_EPSILON;
         const wholeRowMoves = spacing.fragmentRows && ctx.fragmentHeight !== undefined && !fits;
-        return { usedHeight: wholeRowMoves ? 0 : used, fits };
+        return { usedHeight: wholeRowMoves ? 0 : used, fits,
+          ...(fits && hasZeroHeightContent ? { hasZeroHeightContent: true } : {}) };
       },
       place(ctx) {
         if (canSplit(ctx)) {
@@ -1776,7 +1791,7 @@ export function positionedBoxes(
           paintPositionedBox(ctx, box, x, top, () => el.onCompromise?.('overflow'), spacing.paginateOverflow);
         }
         markStart?.(ctx);
-        return { usedHeight: used, drew: used > 0, remainder: null };
+        return { usedHeight: used, drew: used > 0 || hasZeroHeightContent, remainder: null };
       },
     };
     return el;

@@ -191,6 +191,26 @@ export interface RunLayoutResult {
   lines: LaidLine[];
   /** Unconsumed text as run slices (`[]` if everything fit). */
   remainder: RunSlice[];
+  lookahead?: WidowLookahead;
+}
+
+interface WidowCheckpoint { at: number; line: number }
+
+interface WidowWindow {
+  width: number;
+  cssWrap: boolean;
+  hasNoWrap: boolean;
+  breakAnywhere: boolean;
+  starts: Map<number, number>;
+  end: WidowCheckpoint;
+  complete: boolean;
+}
+
+/** Count-only lookahead shared by the private run lists of one grid paragraph.
+ *  Offsets include the replacement character of each inline box. @internal */
+export interface WidowLookahead {
+  offset: number;
+  shared: { window?: WidowWindow };
 }
 
 // Tolerance so an exact n*leading box height fits n lines despite float drift.
@@ -362,6 +382,7 @@ export function layoutRuns(
   hyphenation?: Hyphenator, tabs?: TabLayout, breakAnywhere = false,
   measureWidth?: (width: number) => void,
   lineKeep?: { orphans: number; widows: number; relax?: boolean },
+  lookahead?: WidowLookahead,
 ): RunLayoutResult {
   // An atomic wider than the box scales BOTH dimensions down — the rule
   // flow.ts's image() already applies to a block image, so it is one rule
@@ -570,17 +591,17 @@ export function layoutRuns(
             align: a.align,
             ...(a.baseline === undefined ? {} : { cssBox: true }),
           });
-        } else if (run.lineMetrics !== undefined && 'span' in run.lineMetrics) {
+        } else if (run.lineMetrics !== undefined) {
           const { span, inkBounds } = run.lineMetrics;
           const { ascent, descent, inkDescent } = span;
           const ink = inkBounds?.(visible(text.slice(i, j)), run.fontSize);
           items.push({
             ascent, height: ascent + descent, align: 'baseline',
-            inkAscent: ink?.inkAscent, inkDescent: Math.max(inkDescent ?? descent, ink?.inkDescent ?? 0),
+            inkAscent: ink?.inkAscent,
+            inkDescent: ink === undefined ? inkDescent : Math.max(inkDescent ?? descent, ink.inkDescent),
           });
         } else {
-          items.push({ ascent: run.fontSize, height: run.fontSize, align: 'baseline',
-            baselineOffset: run.lineMetrics?.spanOffset });
+          items.push({ ascent: run.fontSize, height: run.fontSize, align: 'baseline' });
         }
         i = j;
       }
@@ -611,6 +632,21 @@ export function layoutRuns(
   // Only keep line starts when an unforced break can back up to one of them.
   const starts = lineKeep === undefined || !Number.isFinite(boxHeight) ? undefined : [] as number[];
   let overflowLines = 0;
+  // Slicing can change shaping and the font used for spaces beside inline
+  // boxes. Tabs and hyphenation have their own packing state. These cases
+  // use the ordinary lookahead.
+  const reusable = lookahead !== undefined && starts !== undefined && !contextual && !clusterBoundary && !hasPairs
+    && !tabs && !hyphenation && !scaled.some(isAtomicRun)
+    ? lookahead : undefined;
+  const previous = reusable?.shared.window;
+  const window = previous?.width === boxWidth && previous.cssWrap === cssWrap && previous.hasNoWrap === hasNoWrap
+    && previous.breakAnywhere === breakAnywhere ? previous : undefined;
+  const checkpoints: WidowCheckpoint[] = [];
+  let lineOffset: number | undefined;
+  let paraStart = 0;
+  let resumeAt = -1;
+  let complete = false;
+  let countedFromCache = false;
 
   // The FIRST line packs against its own width (m2fp.5): narrower for a
   // first-line indent, wider for a (negative) hanging one, whose extra room the
@@ -683,14 +719,37 @@ export function layoutRuns(
     return { width: pen, adv, stops };
   };
 
-  const metrics = scaled.find((run): run is TextLayoutRun => !isAtomicRun(run) && run.lineMetrics !== undefined)?.lineMetrics;
-  const strut = metrics === undefined ? undefined : 'strut' in metrics ? metrics.strut : metrics.blockOffset;
+  const strut = scaled.find((run): run is TextLayoutRun => !isAtomicRun(run) && run.lineMetrics !== undefined)?.lineMetrics?.strut;
+
+  /** Reuse a run of verified lines only at a hard line start or at a soft
+   *  line starting with a whole word. Starting inside a split word can change
+   *  its Unicode break opportunities, so the packer must reach a safe start
+   *  on its own. From a whole word the next line has the same empty-line
+   *  state and width, including when resuming the cached scan. */
+  const countAhead = (units: Unit[], startChar: number): boolean => {
+    const first = units[0];
+    if (reusable !== undefined && (startChar === paraStart || (first !== undefined && isSeparator(startChar - 1)
+      && (first.end === text.length || text[first.end] === '\n' || isSeparator(first.end))))) {
+      const at = reusable.offset + startChar;
+      const known = window?.starts.get(at);
+      if (window !== undefined && known !== undefined && (window.complete || known < window.end.line)) {
+        lineOffset = known - overflowLines;
+        for (const point of checkpoints) window.starts.set(point.at, point.line + lineOffset);
+        checkpoints.length = 0;
+        overflowLines += window.end.line - known;
+        countedFromCache = window.complete || overflowLines >= lineKeep!.widows;
+        if (!countedFromCache) resumeAt = window.end.at - reusable.offset;
+        return false;
+      }
+      checkpoints.push({ at, line: overflowLines });
+    }
+    return ++overflowLines < lineKeep!.widows;
+  };
+
   /** Take one packed line, or report that the budget is spent — in which case
    *  `restAt` names where that line, and so the remainder, begins. */
   const keep = (units: Unit[], endsParagraph: boolean, startChar: number): boolean => {
-    // Look ahead only far enough to know whether the next fragment would
-    // have enough lines. Those lines stay in the original run remainder.
-    if (restAt >= 0) return ++overflowLines < lineKeep!.widows;
+    if (restAt >= 0) return countAhead(units, startChar);
     if (measureWidth !== undefined) {
       measureWidth(packedWidth(units));
       return true;
@@ -703,9 +762,12 @@ export function layoutRuns(
     const height = inset === 0 ? b.height : b.height + inset;
     if (used + height > boxHeight + EPS) {
       restAt = startChar;
+      // The unplaced lines stay in the raw run remainder. Count only as far
+      // as needed to decide the widow constraint.
+      if (starts !== undefined && lineKeep !== undefined && wrapped.length >= lineKeep.orphans
+        && lineKeep.widows > 1 && lineKeep.widows <= text.length) return countAhead(units, startChar);
       overflowLines = 1;
-      return starts !== undefined && lineKeep !== undefined && wrapped.length >= lineKeep.orphans
-        && lineKeep.widows > 1 && lineKeep.widows <= text.length;
+      return false;
     }
     starts?.push(startChar);
     used += height;
@@ -766,160 +828,180 @@ export function layoutRuns(
     }
   }
 
-  let paraStart = 0;
   const isSpace = (i: number): boolean => text[i] === ' '
     && (!clusterBoundary || ((i === 0 || clusterBoundary(i)) && clusterBoundary(i + 1)));
   const isSeparator = (i: number): boolean => isSpace(i) && !(hasNoWrap && noWrapSpace(i));
-  para: for (;;) {
-    const nl = text.indexOf('\n', paraStart);
-    let paraEnd = nl < 0 ? text.length : nl;
-    // Collapsible spaces at a hard line ending disappear even in nowrap.
-    if (hasNoWrap) while (paraEnd > paraStart && isSpace(paraEnd - 1)) paraEnd--;
+  do {
+    resumeAt = -1;
+    para: for (;;) {
+      const nl = text.indexOf('\n', paraStart);
+      let paraEnd = nl < 0 ? text.length : nl;
+      // Collapsible spaces at a hard line ending disappear even in nowrap.
+      if (hasNoWrap) while (paraEnd > paraStart && isSpace(paraEnd - 1)) paraEnd--;
 
-    // Words are maximal non-space spans of the joined text, so a word may cross
-    // any number of run boundaries. Runs of spaces collapse to one separator,
-    // exactly as the string engine did. An over-wide token (a space-less CJK run
-    // is one token) expands into UAX #14 sub-pieces joined with ''.
-    //
-    // Greedy pack, interleaved with that scan so neither runs past the budget.
-    // Widths accumulate per unit rather than by re-measuring the whole line:
-    // for the WinAnsi and Identity-H drivers a string's width is the sum of its
-    // glyph advances, so the two agree exactly.
-    let cur: Unit[] = [];
-    let curWidth = 0;
-    let i = paraStart;
-    let first = true;
-    let afterTab = false;
-    while (i < paraEnd) {
-      const gapFrom = i;
-      while (i < paraEnd && (first ? isSpace(i) : isSeparator(i))) i++;
-      if (i >= paraEnd) break;
-      let j = i;
-      // (v9j3.1) With tabs a tab ends a word and is a unit of its own; without,
-      // it stays inside the word exactly as before.
-      const isTab = tabs !== undefined && text[i] === '\t';
-      if (isTab) j = i + 1;
-      else while (j < paraEnd && !isSeparator(j) && !(tabs !== undefined && text[j] === '\t')) j++;
-      // Without tabs every unit after the first follows a space, which is the
-      // rule this always used. With tabs a unit may follow a tab directly, so
-      // the separator is whether a space REALLY preceded it, and the word after
-      // a tab takes none: the tab IS the gap.
-      const spaceBefore = !first && (tabs === undefined || (i > gapFrom && !afterTab));
-      first = false;
-      afterTab = isTab;
-      // A token that is wide alone can disappear into a contextual ligature
-      // with the preceding units. Offer that whole candidate before splitting.
-      const wholeFits = contextual && !isTab
-        && packedWidth([...cur, { start: i, end: j, spaceBefore }]) <= limit();
-      // HTML can use a break inside a token even when it fits an empty line.
-      // A token that already fits here needs no Unicode analysis.
-      const preceding = cur.length > 0 ? cur[cur.length - 1].end - 1 : undefined;
-      const softRoom = limit() - curWidth - (cssWrap && preceding !== undefined
-        ? (spaceBefore ? spaceWidth(preceding, i) : 0) + (hasPairs ? joinAdjustment(preceding, i, spaceBefore) : 0)
-        : 0);
-      // LAZY, so that `break para` below stops the split where it stands
-      // (`lqs1`): an over-wide word may be longer than the page, and the
-      // remainder is re-flowed, so materializing every piece re-splits the
-      // whole word once per page.
-      // With hyphenation the word stays ONE unit: the loop below splits it at
-      // hyphenation points against the room actually left, and only what no
-      // point can split goes through the plain split (v9j3.2). Pre-cutting it
-      // here, against the whole box, strands the line before it and can put
-      // two cut pieces on one line with a hyphen between them.
-      const units: Iterable<Unit> = isTab
-        ? [{ start: i, end: j, spaceBefore, tab: true }]
-        : hyphenation === undefined && !wholeFits
-          && ((cssWrap && contextual) || spanWiderThan(i, j, cssWrap ? softRoom : boxWidth))
-          ? wordUnits(i, j, spaceBefore, cssWrap)
-          : [{ start: i, end: j, spaceBefore }];
-      for (const u0 of units) {
-        // A head that ends at a hyphenation point leaves a TAIL, which goes
-        // through the same test on the next line (v9j3.2). Off, no unit
-        // carries `hyphen`, `unitWidth` is `spanWidth` and `at` stays
-        // undefined, so this is the loop it always was.
-        let pending: Unit | undefined = u0;
-        // The plain UAX #14 pieces of a word no hyphenation point could split,
-        // pulled lazily so `break para` stops the split where it stands (`lqs1`).
-        let plain: Iterator<Unit> | undefined;
-        for (;;) {
-          let u: Unit;
-          let fromPlain = false;
-          if (pending !== undefined) { u = pending; pending = undefined; }
-          else if (plain !== undefined) {
-            const n = plain.next();
-            if (n.done) break;
-            u = n.value;
-            fromPlain = true;
-          } else break;
-          const hy = hyphenation !== undefined && !fromPlain;
-          if (u.tab) {
-            const lineIdx = wrapped.length;
-            const sepT = u.spaceBefore && cur.length > 0 ? spaceWidth(cur[cur.length - 1].end - 1, u.start) : 0;
-            const pen = lineBase(lineIdx) + (cur.length ? tabbedLine(cur, lineIdx).width + sepT : 0);
-            if (nextStop(tabs!, pen, lineRight()) === undefined) {
-              // No stop on this line: the tab ends it and draws nothing (v9j3.1).
-              if (cur.length > 0) { if (!keep(cur, false, cur[0].start)) break para; cur = []; curWidth = 0; }
-              continue;
-            }
-            cur.push(u);
-            curWidth = tabbedLine(cur, lineIdx).width;
-            continue;
-          }
-          if (cur.length === 0) {
-            if (hy && spanWiderThan(u.start, u.end, limit())) {
-              const pts = wordPoints(u);
-              const at = hyphenHead(u, limit(), pts);
-              if (at !== undefined) {
-                if (!keep([{ start: u.start, end: at, spaceBefore: u.spaceBefore, hyphen: true }], false, u.start)) break para;
-                pending = { start: at, end: u.end, spaceBefore: false, word: pts };
+      // Words are maximal non-space spans of the joined text, so a word may cross
+      // any number of run boundaries. Runs of spaces collapse to one separator,
+      // exactly as the string engine did. An over-wide token (a space-less CJK run
+      // is one token) expands into UAX #14 sub-pieces joined with ''.
+      //
+      // Greedy pack, interleaved with that scan so neither runs past the budget.
+      // Widths accumulate per unit rather than by re-measuring the whole line:
+      // for the WinAnsi and Identity-H drivers a string's width is the sum of its
+      // glyph advances, so the two agree exactly.
+      let cur: Unit[] = [];
+      let curWidth = 0;
+      let i = paraStart;
+      let first = true;
+      let afterTab = false;
+      while (i < paraEnd) {
+        const gapFrom = i;
+        while (i < paraEnd && (first ? isSpace(i) : isSeparator(i))) i++;
+        if (i >= paraEnd) break;
+        let j = i;
+        // (v9j3.1) With tabs a tab ends a word and is a unit of its own; without,
+        // it stays inside the word exactly as before.
+        const isTab = tabs !== undefined && text[i] === '\t';
+        if (isTab) j = i + 1;
+        else while (j < paraEnd && !isSeparator(j) && !(tabs !== undefined && text[j] === '\t')) j++;
+        // Without tabs every unit after the first follows a space, which is the
+        // rule this always used. With tabs a unit may follow a tab directly, so
+        // the separator is whether a space REALLY preceded it, and the word after
+        // a tab takes none: the tab IS the gap.
+        const spaceBefore = !first && (tabs === undefined || (i > gapFrom && !afterTab));
+        first = false;
+        afterTab = isTab;
+        // A token that is wide alone can disappear into a contextual ligature
+        // with the preceding units. Offer that whole candidate before splitting.
+        const wholeFits = contextual && !isTab
+          && packedWidth([...cur, { start: i, end: j, spaceBefore }]) <= limit();
+        // HTML can use a break inside a token even when it fits an empty line.
+        // A token that already fits here needs no Unicode analysis.
+        const preceding = cur.length > 0 ? cur[cur.length - 1].end - 1 : undefined;
+        const softRoom = limit() - curWidth - (cssWrap && preceding !== undefined
+          ? (spaceBefore ? spaceWidth(preceding, i) : 0) + (hasPairs ? joinAdjustment(preceding, i, spaceBefore) : 0)
+          : 0);
+        // LAZY, so that `break para` below stops the split where it stands
+        // (`lqs1`): an over-wide word may be longer than the page, and the
+        // remainder is re-flowed, so materializing every piece re-splits the
+        // whole word once per page.
+        // With hyphenation the word stays ONE unit: the loop below splits it at
+        // hyphenation points against the room actually left, and only what no
+        // point can split goes through the plain split (v9j3.2). Pre-cutting it
+        // here, against the whole box, strands the line before it and can put
+        // two cut pieces on one line with a hyphen between them.
+        const units: Iterable<Unit> = isTab
+          ? [{ start: i, end: j, spaceBefore, tab: true }]
+          : hyphenation === undefined && !wholeFits
+            && ((cssWrap && contextual) || spanWiderThan(i, j, cssWrap ? softRoom : boxWidth))
+            ? wordUnits(i, j, spaceBefore, cssWrap)
+            : [{ start: i, end: j, spaceBefore }];
+        for (const u0 of units) {
+          // A head that ends at a hyphenation point leaves a TAIL, which goes
+          // through the same test on the next line (v9j3.2). Off, no unit
+          // carries `hyphen`, `unitWidth` is `spanWidth` and `at` stays
+          // undefined, so this is the loop it always was.
+          let pending: Unit | undefined = u0;
+          // The plain UAX #14 pieces of a word no hyphenation point could split,
+          // pulled lazily so `break para` stops the split where it stands (`lqs1`).
+          let plain: Iterator<Unit> | undefined;
+          for (;;) {
+            let u: Unit;
+            let fromPlain = false;
+            if (pending !== undefined) { u = pending; pending = undefined; }
+            else if (plain !== undefined) {
+              const n = plain.next();
+              if (n.done) break;
+              u = n.value;
+              fromPlain = true;
+            } else break;
+            const hy = hyphenation !== undefined && !fromPlain;
+            if (u.tab) {
+              const lineIdx = wrapped.length;
+              const sepT = u.spaceBefore && cur.length > 0 ? spaceWidth(cur[cur.length - 1].end - 1, u.start) : 0;
+              const pen = lineBase(lineIdx) + (cur.length ? tabbedLine(cur, lineIdx).width + sepT : 0);
+              if (nextStop(tabs!, pen, lineRight()) === undefined) {
+                // No stop on this line: the tab ends it and draws nothing (v9j3.1).
+                if (cur.length > 0) { if (!keep(cur, false, cur[0].start)) break para; cur = []; curWidth = 0; }
                 continue;
               }
-              plain = wordUnits(u.start, u.end, u.spaceBefore);
+              cur.push(u);
+              curWidth = tabbedLine(cur, lineIdx).width;
               continue;
             }
-            cur = [u];
-            curWidth = unitWidth(u);
-            continue;
-          }
-          const sep = u.spaceBefore ? spaceWidth(cur[cur.length - 1].end - 1, u.start) : 0;
-          // (v9j3.1) With a tab on the line the width is position-aware, so it
-          // is re-derived from the units; otherwise it is the incremental sum
-          // it always was.
-          const next = tabs !== undefined && cur.some((x) => x.tab)
-            ? tabbedLine([...cur, u], wrapped.length).width
-            : contextual ? packedWidth([...cur, u])
-            : curWidth + sep + unitWidth(u) + (hasPairs
-              ? joinAdjustment(cur[cur.length - 1].end - 1, u.start, u.spaceBefore) : 0);
-          if (next <= limit()) { cur.push(u); curWidth = next; continue; }
-          const pts = hy ? wordPoints(u) : undefined;
-          const at = pts ? hyphenHead(u, contextual ? limit() : limit() - curWidth - sep, pts,
-            contextual ? cur : []) : undefined;
-          if (at !== undefined) {
-            cur.push({ start: u.start, end: at, spaceBefore: u.spaceBefore, hyphen: true });
+            if (cur.length === 0) {
+              if (hy && spanWiderThan(u.start, u.end, limit())) {
+                const pts = wordPoints(u);
+                const at = hyphenHead(u, limit(), pts);
+                if (at !== undefined) {
+                  if (!keep([{ start: u.start, end: at, spaceBefore: u.spaceBefore, hyphen: true }], false, u.start)) break para;
+                  pending = { start: at, end: u.end, spaceBefore: false, word: pts };
+                  continue;
+                }
+                plain = wordUnits(u.start, u.end, u.spaceBefore);
+                continue;
+              }
+              cur = [u];
+              curWidth = unitWidth(u);
+              continue;
+            }
+            const sep = u.spaceBefore ? spaceWidth(cur[cur.length - 1].end - 1, u.start) : 0;
+            // (v9j3.1) With a tab on the line the width is position-aware, so it
+            // is re-derived from the units; otherwise it is the incremental sum
+            // it always was.
+            const next = tabs !== undefined && cur.some((x) => x.tab)
+              ? tabbedLine([...cur, u], wrapped.length).width
+              : contextual ? packedWidth([...cur, u])
+              : curWidth + sep + unitWidth(u) + (hasPairs
+                ? joinAdjustment(cur[cur.length - 1].end - 1, u.start, u.spaceBefore) : 0);
+            if (next <= limit()) { cur.push(u); curWidth = next; continue; }
+            const pts = hy ? wordPoints(u) : undefined;
+            const at = pts ? hyphenHead(u, contextual ? limit() : limit() - curWidth - sep, pts,
+              contextual ? cur : []) : undefined;
+            if (at !== undefined) {
+              cur.push({ start: u.start, end: at, spaceBefore: u.spaceBefore, hyphen: true });
+              if (!keep(cur, false, cur[0].start)) break para;
+              cur = [];
+              curWidth = 0;
+              pending = { start: at, end: u.end, spaceBefore: false, word: pts };
+              continue;
+            }
             if (!keep(cur, false, cur[0].start)) break para;
+            // Off — and for a plain piece — the unit opens the next line, as it
+            // always did. On, it is offered to the empty line, which may split it.
+            if (!hy) { cur = [u]; curWidth = unitWidth(u); continue; }
             cur = [];
             curWidth = 0;
-            pending = { start: at, end: u.end, spaceBefore: false, word: pts };
-            continue;
+            pending = pts ? { ...u, word: pts } : u;
           }
-          if (!keep(cur, false, cur[0].start)) break para;
-          // Off — and for a plain piece — the unit opens the next line, as it
-          // always did. On, it is offered to the empty line, which may split it.
-          if (!hy) { cur = [u]; curWidth = unitWidth(u); continue; }
-          cur = [];
-          curWidth = 0;
-          pending = pts ? { ...u, word: pts } : u;
         }
+        i = j;
       }
-      i = j;
-    }
-    // The paragraph's final line, or the empty paragraph itself — which has no
-    // unit to take a start from, so the remainder would begin at the paragraph.
-    if (!keep(cur, true, cur.length > 0 ? cur[0].start : paraStart)) break para;
+      // The paragraph's final line, or the empty paragraph itself — which has no
+      // unit to take a start from, so the remainder would begin at the paragraph.
+      if (!keep(cur, true, cur.length > 0 ? cur[0].start : paraStart)) break para;
 
-    if (nl < 0) break;
-    paraStart = nl + 1;
+      if (nl < 0) { complete = true; break; }
+      paraStart = nl + 1;
+    }
+    paraStart = resumeAt;
+  } while (paraStart >= 0);
+
+  if (reusable !== undefined && !countedFromCache && checkpoints.length > 0) {
+    const end = complete ? { at: reusable.offset + text.length, line: overflowLines } : checkpoints.at(-1)!;
+    if (end.line > checkpoints[0].line || lineOffset !== undefined) {
+      // Extend the window in its existing line coordinates after a match.
+      // Otherwise start a window at the first newly verified checkpoint.
+      const saved = lineOffset === undefined
+        ? { width: boxWidth, cssWrap, hasNoWrap, breakAnywhere, starts: new Map<number, number>(), end, complete }
+        : window!;
+      const shift = lineOffset ?? -checkpoints[0].line;
+      for (const point of checkpoints) saved.starts.set(point.at, point.line + shift);
+      saved.end = { at: end.at, line: end.line + shift };
+      saved.complete = complete;
+      reusable.shared.window = saved;
+    }
   }
+
   let kept = wrapped.length;
   if (restAt >= 0 && starts !== undefined && lineKeep !== undefined) {
     const allowed = kept - Math.max(0, lineKeep.widows - overflowLines);
@@ -1047,7 +1129,8 @@ export function layoutRuns(
     }
   }
 
-  return { lines, remainder };
+  return { lines, remainder, ...(reusable !== undefined && restAt >= 0
+    ? { lookahead: { ...reusable, offset: reusable.offset + restAt } } : {}) };
 }
 
 /** At zero available width, each line holds one unbreakable segment.

@@ -6,7 +6,7 @@ import { StdFont } from './metrics.js';
 import {
   layoutText, layoutRuns, LaidLine, LaidSegment, FontDriver, winAnsiDriver,
   type SoftWrapPolicy,
-  type LayoutRun, type RunSlice, type TextLayoutRun, isAtomicRun,
+  type LayoutRun, type RunSlice, type TextLayoutRun, type WidowLookahead, isAtomicRun,
   weaveByBeforeRun, lastTabIndex,
 } from './layout.js';
 import { resolveTabStops, leaderGlyph, leaderFill, type TabStop, type TabLayout } from './tabstops.js';
@@ -26,7 +26,7 @@ import {
   prependContent, wrapMarkedContent, wrapArtifact,
 } from './pagecontent.js';
 import {
-  resolveDecor, decorRects, vmetricsFor, isTextRunList, runLineMetrics, runOffsetX, runSoftWrap,
+  resolveDecor, decorRects, vmetricsFor, hasZeroLineStrut, isTextRunList, runLineMetrics, runOffsetX, runSoftWrap,
   type DecorationOptions, type MeasuredTextRun, type ResolvedDecor, type LineBox, type TextRun, type OffsetTextRun,
   type WrappingTextRun,
 } from './textdecor.js';
@@ -545,7 +545,7 @@ export interface TextBlockOptions extends Omit<StampOptions, 'align' | 'rotate' 
    *  paragraph's left indent — so stops are measured from the column edge. */
   tabOrigin?: number;
   /** @internal CSS line counts for a fragmented grid paragraph. */
-  lineKeep?: { orphans: number; widows: number; relax?: boolean };
+  lineKeep?: { orphans: number; widows: number; relax?: boolean; lookahead?: WeakMap<TextRun[], WidowLookahead> };
 }
 
 interface NormalizedBlockOptions {
@@ -878,10 +878,26 @@ function sliceContent(
   return { runs, atomics };
 }
 
-function validateRect(rect: [number, number, number, number]): void {
+/** Share count-only widow probes between measurement, painting, and the raw
+ *  run lists they hand to the next grid fragment. */
+function layoutBlockRuns(
+  source: TextRun[], resolved: ResolvedRun[], width: number, height: number,
+  o: NormalizedBlockOptions, options: TextBlockOptions,
+) {
+  const cache = Number.isFinite(height) ? options.lineKeep?.lookahead : undefined;
+  let lookahead = cache?.get(source);
+  if (cache !== undefined && lookahead === undefined) {
+    lookahead = { offset: 0, shared: {} };
+    cache.set(source, lookahead);
+  }
+  return layoutRuns(resolved.map(r => r.layout), width, height, o.leading, o.fontSize, options.firstLineIndent ?? 0,
+    o.hyphen, o.tabs, options.breakAnywhere, undefined, options.lineKeep, lookahead);
+}
+
+function validateRect(rect: [number, number, number, number], allowZeroHeight = false): void {
   if (!Array.isArray(rect) || rect.length !== 4 || !rect.every((n) => Number.isFinite(n)))
     throw new TypeError('rect must be [x, y, w, h] of finite numbers');
-  if (rect[2] <= 0 || rect[3] <= 0)
+  if (rect[2] <= 0 || rect[3] < 0 || (rect[3] === 0 && !allowZeroHeight))
     throw new TypeError('rect width and height must be positive');
 }
 
@@ -1408,8 +1424,9 @@ export function stampFixedCellText(
 /** Flow `text` into the rectangle [x, y, w, h] on `page`, wrapping to the box
  *  width and clipping to its height. Returns the unconsumed `remainder` (`null`
  *  when everything fit or nothing was drawable) and `usedHeight`, the vertical
- *  space the drawn lines consumed (`linesDrawn * leading`, 0 when nothing was
- *  drawn). Existing content is preserved. */
+ *  space consumed by the drawn line bands. The run path also reports the
+ *  first baseline's depth below the laid-out text's top when a line fits.
+ *  Existing content is preserved. */
 export function flowTextBlock(
   doc: Document, page: Page, text: string,
   rect: [number, number, number, number], options?: TextBlockOptions, pageArea?: FlowPageArea,
@@ -1417,13 +1434,13 @@ export function flowTextBlock(
 export function flowTextBlock(
   doc: Document, page: Page, runs: TextRun[],
   rect: [number, number, number, number], options?: TextBlockOptions, pageArea?: FlowPageArea,
-): { remainder: TextRun[] | null; remainderAtomics?: BlockAtomic[]; usedHeight: number };
+): { remainder: TextRun[] | null; remainderAtomics?: BlockAtomic[]; usedHeight: number; firstBaseline?: number };
 export function flowTextBlock(
   doc: Document, page: Page, content: string | TextRun[],
   rect: [number, number, number, number], options: TextBlockOptions = {}, pageArea?: FlowPageArea,
-): { remainder: string | TextRun[] | null; remainderAtomics?: BlockAtomic[]; usedHeight: number } {
+): { remainder: string | TextRun[] | null; remainderAtomics?: BlockAtomic[]; usedHeight: number; firstBaseline?: number } {
   validateMarking(options);
-  validateRect(rect);
+  validateRect(rect, isTextRunList(content) && hasZeroLineStrut(content));
   const o = normalizeBlockOptions(options, isTextRunList(content));
   const put = o.behind ? prependContent : appendContent;
   const [x, y, w, h] = rect;
@@ -1446,9 +1463,7 @@ export function flowTextBlock(
     // copy so the block's own options are not mutated.
     const ro: NormalizedBlockOptions =
       o.align === 'justify' && !justifiable(resolved) ? { ...o, align: 'left' } : o;
-    const { lines, remainder } = layoutRuns(
-      resolved.map((r) => r.layout), w, h, ro.leading, ro.fontSize, options.firstLineIndent ?? 0, ro.hyphen, ro.tabs,
-      options.breakAnywhere, undefined, options.lineKeep);
+    const { lines, remainder, lookahead } = layoutBlockRuns(content, resolved, w, h, ro, options);
     const blockTop = blockTopOf(y, h, lines, ro);
     const baselines = lineBaselines(lines, blockTop);
     const boxes = segmentBoxes(lines, x, w, baselines, ro, resolved);
@@ -1614,12 +1629,14 @@ export function flowTextBlock(
       }
     }
     const rest = sliceContent(remainder, content, atomicOf, resolved);
+    if (lookahead !== undefined) options.lineKeep?.lookahead?.set(rest.runs, lookahead);
     if (marks.length > 0 && options.atomics !== undefined)
       placeInlineMarks(page, options.atomics, content, atomicOf, lines, boxes, remainder, x, blockTop, rest, pageArea);
     return {
       remainder: remainder.length === 0 ? null : rest.runs,
       remainderAtomics: rest.atomics.length === 0 ? undefined : rest.atomics,
       usedHeight: linesHeight(lines),
+      firstBaseline: lines[0]?.maxFontSize,
     };
   }
 
@@ -1661,10 +1678,10 @@ export function measureTextBlock(
 ): { usedHeight: number; remainder: string | null };
 export function measureTextBlock(
   runs: TextRun[], width: number, availHeight: number, options?: TextBlockOptions,
-): { usedHeight: number; remainder: TextRun[] | null; remainderAtomics?: BlockAtomic[] };
+): { usedHeight: number; remainder: TextRun[] | null; remainderAtomics?: BlockAtomic[]; hasZeroHeightContent?: true };
 export function measureTextBlock(
   content: string | TextRun[], width: number, availHeight: number, options: TextBlockOptions = {},
-): { usedHeight: number; remainder: string | TextRun[] | null; remainderAtomics?: BlockAtomic[] } {
+): { usedHeight: number; remainder: string | TextRun[] | null; remainderAtomics?: BlockAtomic[]; hasZeroHeightContent?: true } {
   return measureBlock(content, width, availHeight, options, false);
 }
 
@@ -1687,6 +1704,7 @@ function measureBlock(
   usedHeight: number; remainder: string | TextRun[] | null; remainderAtomics?: BlockAtomic[];
   baselines?: readonly [first: number, last: number];
   lineCount?: number;
+  hasZeroHeightContent?: true;
 } {
   const offsets = (lines: LaidLine[], height: number) => {
     const last = lines.at(-1);
@@ -1703,15 +1721,15 @@ function measureBlock(
   if (isTextRunList(content)) {
     const { woven: resolved, atomicOf } = weaveAtomics(resolveRuns(content, o, options, true), options.atomics, o.font);
     if (nothingDrawable(resolved)) return { usedHeight: 0, remainder: null };
-    const { lines, remainder } = layoutRuns(
-      resolved.map((r) => r.layout), width, availHeight, o.leading, o.fontSize, options.firstLineIndent ?? 0, o.hyphen, o.tabs,
-      options.breakAnywhere, undefined, options.lineKeep);
+    const { lines, remainder, lookahead } = layoutBlockRuns(content, resolved, width, availHeight, o, options);
     const rest = sliceContent(remainder, content, atomicOf, resolved);
+    if (lookahead !== undefined) options.lineKeep?.lookahead?.set(rest.runs, lookahead);
     const usedHeight = linesHeight(lines);
     return {
       usedHeight,
       remainder: remainder.length === 0 ? null : rest.runs,
       remainderAtomics: rest.atomics.length === 0 ? undefined : rest.atomics,
+      ...(usedHeight === 0 && lines.length > 0 ? { hasZeroHeightContent: true } : {}),
       ...(baselines ? { baselines: offsets(lines, usedHeight), lineCount: lines.length } : {}),
     };
   }

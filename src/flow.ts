@@ -218,7 +218,7 @@ function isEmptyFlowText(t: FlowText): boolean {
  *  them here keeps that shape in one place rather than at four call sites. */
 function measureFlowText(
   t: FlowText, width: number, availHeight: number, o: TextBlockOptions,
-): { usedHeight: number; remainder: FlowText | null } {
+): { usedHeight: number; remainder: FlowText | null; hasZeroHeightContent?: true } {
   return isTextRunList(t)
     ? measureTextBlock(t, width, availHeight, o)
     : measureTextBlock(t, width, availHeight, o);
@@ -234,7 +234,7 @@ function withNotes(m: MeasureResult, text: FlowText, remainder: FlowText | null)
 function drawFlowText(
   doc: Document, page: Page, t: FlowText,
   rect: [number, number, number, number], o: TextBlockOptions, pageArea?: FlowPageArea,
-): { remainder: FlowText | null; remainderAtomics?: BlockAtomic[]; usedHeight: number } {
+): { remainder: FlowText | null; remainderAtomics?: BlockAtomic[]; usedHeight: number; firstBaseline?: number } {
   return isTextRunList(t)
     ? flowTextBlock(doc, page, t, rect, o, pageArea)
     : flowTextBlock(doc, page, t, rect, o, pageArea);
@@ -459,8 +459,9 @@ class TextElement implements FlowElement {
 
   measure(ctx: MeasureContext): MeasureResult {
     if (ctx.availHeight <= 0) return { usedHeight: 0, fits: false };
-    const { usedHeight, remainder } = measureFlowText(this.text, ctx.width, ctx.availHeight, this.blockOptions(ctx));
-    return withNotes({ usedHeight, fits: remainder === null }, this.text, remainder);
+    const { usedHeight, remainder, hasZeroHeightContent } = measureFlowText(this.text, ctx.width, ctx.availHeight, this.blockOptions(ctx));
+    return withNotes({ usedHeight, fits: remainder === null,
+      ...(hasZeroHeightContent ? { hasZeroHeightContent } : {}) }, this.text, remainder);
   }
 
   place(ctx: PlaceContext): PlaceResult {
@@ -479,9 +480,9 @@ class TextElement implements FlowElement {
     const opts = this.tag ? { ...base, tag: this.tag } : base;
     const rect: [number, number, number, number] =
       [ctx.x, ctx.top - ctx.availHeight, ctx.width, ctx.availHeight];
-    const { remainder, remainderAtomics, usedHeight } =
+    const { remainder, remainderAtomics, usedHeight, firstBaseline } =
       drawFlowText(ctx.doc, ctx.page, this.text, rect, opts, ctx.pageArea);
-    if (usedHeight === 0) {
+    if (usedHeight === 0 && firstBaseline === undefined) {
       // Nothing drawn: null remainder = empty/undrawable (discard); else it did
       // not fit in the leftover space (retry this element in the next column).
       return { usedHeight: 0, remainder: remainder === null ? null : this, drew: false };
@@ -948,6 +949,7 @@ class ListItemElement implements FlowElement {
     private readonly holder: ListStructHolder,
     private readonly state: ItemState,
     private readonly layout: HtmlListItemLayout,
+    private readonly alignMarkerToText: boolean,
   ) {}
 
   /** Resolve the same per-item layout options for measurement and placement. */
@@ -984,10 +986,11 @@ class ListItemElement implements FlowElement {
   measure(ctx: MeasureContext): MeasureResult {
     if (ctx.availHeight <= 0) return { usedHeight: 0, fits: false };
     const indent = this.indentFor(ctx.width);
-    const { usedHeight, remainder } =
+    const { usedHeight, remainder, hasZeroHeightContent } =
       measureFlowText(this.text, ctx.width - indent, ctx.availHeight,
         withTabOrigin(this.bodyOpts(ctx), (ctx.tabOrigin ?? 0) + indent));
-    return withNotes({ usedHeight, fits: remainder === null }, this.text, remainder);
+    return withNotes({ usedHeight, fits: remainder === null,
+      ...(hasZeroHeightContent ? { hasZeroHeightContent } : {}) }, this.text, remainder);
   }
 
   place(ctx: PlaceContext): PlaceResult {
@@ -1010,16 +1013,16 @@ class ListItemElement implements FlowElement {
       ctx.x + indent, ctx.top - ctx.availHeight,
       ctx.width - indent, ctx.availHeight,
     ];
-    const { remainder, remainderAtomics, usedHeight } =
+    const { remainder, remainderAtomics, usedHeight, firstBaseline } =
       drawFlowText(ctx.doc, ctx.page, this.text, rect, bodyOpts);
 
-    if (usedHeight === 0) {
+    if (usedHeight === 0 && firstBaseline === undefined) {
       // Nothing drawn: null remainder = empty (discard); else it did not fit the
       // leftover space (retry this element in the next column).
       return { usedHeight: 0, remainder: remainder === null ? null : this, drew: false };
     }
 
-    drawMarkerOnce(ctx, this.marker, indent, this.opts, this.state);
+    drawMarkerOnce(ctx, this.marker, indent, this.opts, this.state, this.alignMarkerToText ? firstBaseline : undefined);
     for (const r of keptRefs(this.text, remainder)) r.owner = this.state.lbody;
     // (kk3q) The item body drew narrower than its indent asked for.
     if (indent < this.indent) this.onCompromise?.('squeezed');
@@ -1036,7 +1039,7 @@ class ListItemElement implements FlowElement {
       // or off the end where it vanishes at the column break — `TextElement`
       // records the same trap.
       remainder: new ListItemElement(remainder, this.marker, this.indent, this.opts,
-        0, this.spaceAfter, this.holder, this.state, { ...this.layout, atomics: remainderAtomics }),
+        0, this.spaceAfter, this.holder, this.state, { ...this.layout, atomics: remainderAtomics }, this.alignMarkerToText),
       drew: true,
     };
   }
@@ -1347,7 +1350,7 @@ function buildListElements(
         p.holder, p.state, {
           ...layout,
           atomics: layout?.atomics ?? resolveAtomics(rebaseForMarks(p.item.text, p.item.atomics)),
-        }));
+        }, htmlLayout !== undefined));
     }
     for (const b of p.item.blocks ?? []) {
       p.elements.push(b === forcedPageBreak ? forcedPageBreak
@@ -2282,8 +2285,9 @@ export class Flow {
                 remaining, nextTop - g.contentBottom, footFor, false);
             const nextBudget = settledNext === undefined ? remaining
               : settledNext === 'advance' ? 0 : settledNext.budget;
-            if (nextBudget <= 0
-              || next.measure({ width: g.columnWidth, availHeight: nextBudget, fragmentHeight: g.columnHeight }).usedHeight <= 0) {
+            const measuredNext = nextBudget > 0
+              ? next.measure({ width: g.columnWidth, availHeight: nextBudget, fragmentHeight: g.columnHeight }) : undefined;
+            if (measuredNext === undefined || (measuredNext.usedHeight <= 0 && !measuredNext.hasZeroHeightContent)) {
               advanceColumn();
               break operationUnit;
             }

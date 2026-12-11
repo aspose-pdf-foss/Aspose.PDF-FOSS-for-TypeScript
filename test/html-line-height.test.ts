@@ -153,6 +153,160 @@ describe('HTML explicit line-height baseline placement', () => {
   });
 });
 
+describe('HTML line-height on mixed inline runs', () => {
+  // Chrome 159 measured with the same Liberation Serif font. The fixed
+  // and percentage declarations pass a length down to the larger span.
+  it.each([
+    ['a fixed height', '30pt', 'font-size:15pt', 'AAA', 62.25, [20.25, 50.25]],
+    ['a fractional baseline depth', '31pt', 'font-size:15pt', 'AAA', 63.5, [20.25, 51.25]],
+    ['a unitless height', '3', 'font-size:15pt', 'AAA', 75, [27.75, 63]],
+    ['a percentage height', '300%', 'font-size:15pt', 'AAA', 62.25, [20.25, 50.25]],
+    ['an inline override', '30pt', 'font-size:15pt;line-height:50pt', 'AAA', 80, [30, 68]],
+    ['an override inside normal leading', 'normal', 'line-height:50pt', 'AAA', 62, [28, 59]],
+    ['a nested inline override', '30pt', 'font-size:15pt;line-height:50pt',
+      '<span style="font-size:10pt;line-height:10pt">AAA</span>', 80, [30, 68]],
+  ] as const)('uses the computed inline and block extents for %s', (_name, height, style, text, used, baselines) => {
+    const body = `<span style="${style}">${text}</span><br>BBB`;
+    for (const [before, after] of [['<p', '</p>'], ['<table><tr><td', '</td></tr></table>']]) {
+      const doc = Document.New();
+      const { page } = doc.AddPage(PageFormat.custom(260, 240));
+      const result = page.AddHtml(`<!doctype html><style>${faces}body,p,table,td{margin:0;padding:0;border-spacing:0}</style>`
+        + `${before} style="font:10pt/${height} MetricSerif">${body}${after}`, [0, 0, 260, 240]);
+      expect(result.usedHeight).toBeCloseTo(used, 1);
+      expect(result.remainder).toEqual([]);
+      const fragments = Document.Open(doc.Save()).Pages[0].GetTextFragments();
+      for (const [i, label] of ['AAA', 'BBB'].entries()) {
+        const line = fragments.find(fragment => fragment.text.includes(label));
+        expect(line, label).toBeDefined();
+        expect(Math.abs(240 - line!.quad[1] - baselines[i]), label).toBeLessThan(0.75);
+      }
+    }
+  });
+
+  it('fits a fixed line height on a page that splits the unitless equivalent', () => {
+    const print = (height: string) => {
+      const doc = Document.New();
+      doc.AddHtml(`<!doctype html><style>${faces}body,p{margin:0}</style>`
+        + `<p style="font:10pt/${height} MetricSerif"><span style="font-size:15pt">AAA</span><br>BBB</p>`, {
+        format: PageFormat.custom(260, 64), marginLeft: 0, marginRight: 0, marginTop: 0, marginBottom: 0,
+      });
+      return Document.Open(doc.Save()).Pages.map(page => page.GetTextFragments().map(fragment => fragment.text));
+    };
+    expect(print('30pt')).toEqual([['AAA', 'BBB']]);
+    expect(print('3')).toEqual([['AAA'], ['BBB']]);
+  });
+});
+
+describe('HTML inline list item line height', () => {
+  it('uses the authored line band and fits the marker to the first text baseline', () => {
+    const doc = Document.New();
+    const { page } = doc.AddPage(PageFormat.custom(260, 240));
+    const result = page.AddHtml('<!doctype html><style>body,ol,li{margin:0}</style>'
+      + '<ol><li style="font:10pt/30pt serif">AAA</li></ol>', [0, 0, 260, 240]);
+    expect(result.usedHeight).toBeCloseTo(30, 6);
+    expect(result.remainder).toEqual([]);
+    const baselines = new Map<string, number>();
+    visitContent(doc, page, { glyph: glyph => baselines.set(glyph.text, glyph.quad[1]) });
+    expect(Math.abs(240 - baselines.get('A')! - 18)).toBeLessThan(0.75);
+    expect(baselines.get('1')).toBeCloseTo(baselines.get('A')!, 6);
+  });
+
+  it('resolves inherited unitless leading and overrides for individual items', () => {
+    const doc = Document.New();
+    const { page } = doc.AddPage(PageFormat.custom(260, 240));
+    const result = page.AddHtml(`<!doctype html><style>${faces}body,ol,li{margin:0}</style>`
+      + '<ol style="font:10pt/2 MetricSerif"><li>AAA<br>BBB</li><li style="font-size:15pt">CCC<br>DDD</li>'
+      + '<li style="line-height:30pt">EEE</li></ol>', [0, 0, 260, 240]);
+    expect(result.usedHeight).toBeCloseTo(130, 6);
+    const saved = Document.Open(doc.Save());
+    const baselines = new Map<string, number>();
+    visitContent(saved, saved.Pages[0], { glyph: glyph => baselines.set(glyph.text, glyph.quad[1]) });
+    expect(baselines.get('A')! - baselines.get('B')!).toBeCloseTo(20, 6);
+    expect(baselines.get('C')! - baselines.get('D')!).toBeCloseTo(30, 6);
+    for (const [ordinal, body] of [['1', 'A'], ['2', 'C'], ['3', 'E']])
+      expect(baselines.get(ordinal)).toBeCloseTo(baselines.get(body)!, 6);
+  });
+
+  it('uses the same line bands for page fit and paints one marker across a split', () => {
+    const doc = Document.New();
+    doc.AddHtml('<!doctype html><style>body,ol,li{margin:0}</style>'
+      + '<ol><li style="font:10pt/30pt serif">AAA<br>BBB</li></ol>', {
+      format: PageFormat.custom(260, 45), marginLeft: 0, marginRight: 0, marginTop: 0, marginBottom: 0,
+    });
+    expect(doc.Pages.map(page => page.GetText().trim().split(/\s+/))).toEqual([['1.', 'AAA'], ['BBB']]);
+  });
+});
+
+describe('HTML zero line height', () => {
+  it.each([
+    ['a paragraph', '<p style="font:10pt/0 serif">AAA<br>BBB</p>'],
+    ['a nested paragraph', '<div><p style="font:10pt/0 serif">AAA<br>BBB</p></div>'],
+    ['an ordered list item', '<ol><li style="font:10pt/0px serif">AAA<br>BBB</li></ol>'],
+    ['a table cell', '<table><tr><td style="font:10pt/0 serif">AAA<br>BBB</td></tr></table>'],
+    ['a grid item', '<div style="display:grid"><div style="font:10pt/0 serif">AAA<br>BBB</div></div>'],
+  ] as const)('paints both lines in %s without advancing the flow', (name, body) => {
+    const doc = Document.New();
+    const { page } = doc.AddPage(PageFormat.custom(260, 240));
+    const result = page.AddHtml('<!doctype html><style>body,p,ol,li,table,td{margin:0;padding:0;border-spacing:0}</style>'
+      + body, [0, 0, 260, 240]);
+    expect(result.usedHeight).toBe(0);
+    expect(result.remainder).toEqual([]);
+    const text: string[] = [];
+    const baselines = new Map<string, number>();
+    visitContent(doc, page, { glyph: glyph => { text.push(glyph.text); baselines.set(glyph.text, glyph.quad[1]); } });
+    expect(text.filter(letter => letter === 'A' || letter === 'B')).toEqual(['A', 'A', 'A', 'B', 'B', 'B']);
+    expect(Math.abs(240 - baselines.get('A')! - 3)).toBeLessThan(0.75);
+    expect(baselines.get('A')).toBeCloseTo(baselines.get('B')!, 6);
+    if (name === 'an ordered list item') expect(baselines.get('1')).toBeCloseTo(baselines.get('A')!, 6);
+  });
+
+  it('carries only the unplaced text after a zero-height line paints', () => {
+    const doc = Document.New();
+    doc.AddHtml('<!doctype html><style>body,p{margin:0;font:10pt/12pt serif}</style><p>Lead</p>'
+      + '<div><p style="line-height:0;orphans:1;widows:1">AAA<br><span style="line-height:30pt">BBB</span></p></div>', {
+      format: PageFormat.custom(260, 36), marginLeft: 0, marginRight: 0, marginTop: 0, marginBottom: 0,
+      onPage: (_page, index) => { if (index >= 2) throw new Error('Expected the paragraph to complete on two pages'); },
+    });
+    expect(doc.Pages.map(page => page.GetTextFragments().map(fragment => fragment.text))).toEqual([['Lead', 'AAA'], ['BBB']]);
+  });
+
+  it('counts zero-height text as content before a forced page break', () => {
+    const doc = Document.New();
+    doc.AddHtml('<!doctype html><style>body,p{margin:0;font:10pt/12pt serif}</style>'
+      + '<p style="line-height:0">AAA<br>BBB</p><p style="break-before:page">Next</p>', {
+      format: PageFormat.custom(260, 45), marginLeft: 0, marginRight: 0, marginTop: 0, marginBottom: 0,
+    });
+    expect(doc.Pages.map(page => {
+      const glyphs: string[] = [];
+      visitContent(doc, page, { glyph: glyph => glyphs.push(glyph.text) });
+      return glyphs.join('');
+    })).toEqual(['AAABBB', 'Next']);
+  });
+
+  it('paints a zero-height flex item once while its neighbor continues', () => {
+    const doc = Document.New();
+    doc.AddHtml('<!doctype html><style>body{margin:0;font:10pt/12pt serif}section{display:flex;align-items:start}'
+      + 'section>div{width:100pt;orphans:1;widows:1}</style>'
+      + '<section><div style="line-height:0">AAA<br>BBB</div><div>CCC<br>DDD<br>EEE<br>FFF</div></section>', {
+      format: PageFormat.custom(260, 30), marginLeft: 0, marginRight: 0, marginTop: 0, marginBottom: 0,
+      onPage: (_page, index) => { if (index >= 2) throw new Error('Expected the flex items to complete on two pages'); },
+    });
+    expect(doc.Pages.map(page => {
+      const glyphs: string[] = [];
+      visitContent(doc, page, { glyph: glyph => glyphs.push(glyph.text) });
+      return glyphs.join('');
+    })).toEqual(['AAABBBCCCDDD', 'EEEFFF']);
+  });
+
+  it('keeps the positive leading requirement for direct text authoring', () => {
+    const doc = Document.New();
+    const { page } = doc.AddPage(PageFormat.custom(260, 240));
+    expect(() => page.AddTextBlock('AAA', [0, 0, 260, 240], { leading: 0 })).toThrow(/positive finite/);
+    expect(() => page.AddTextBlock([{ text: 'AAA' }], [0, 0, 260, 240], { leading: 0 })).toThrow(/positive finite/);
+    expect(() => page.AddTextBlock([{ text: 'AAA' }], [0, 0, 260, 0])).toThrow(/positive/);
+  });
+});
+
 it('fits a footer after an 8 pt spacer when generic serif uses the measured font', () => {
   const markup = '<!doctype html><style>body,p{margin:0}</style>'
     + '<p style="font:10pt/30pt serif">Start</p><p style="font-size:8pt">&nbsp;</p>'

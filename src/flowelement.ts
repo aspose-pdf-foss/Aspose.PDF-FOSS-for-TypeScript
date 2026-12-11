@@ -15,6 +15,8 @@ import type { NoteRef } from './flownotes.js';
 export interface MeasureResult {
   usedHeight: number;
   fits: boolean;
+  /** The measured slice places content while consuming zero height. @internal */
+  hasZeroHeightContent?: true;
   /** The element requests a page break before it consumes any height. @internal */
   startsWithPageBreak?: boolean;
   /** The measured slice ends at a forced page break. @internal */
@@ -177,8 +179,8 @@ export interface FlowElement {
    *  `{ usedHeight: 0, fits: true }`, which the engine reads as "discard".
    *  Conflating that with "did not fit here" makes it ask for another column,
    *  and at a column start there is none, so the whole render throws
-   *  (zch2.13). A caller that needs "drew something" must test `usedHeight`
-   *  itself, as the keep-with-next lookahead does.
+   *  (zch2.13). A measured slice with `hasZeroHeightContent` can paint or
+   *  consume lines at zero height, so placement must still reach it.
    *
    *  `notes` (v9j3.3) lists the note references in the content that would be
    *  KEPT at this budget — what `Flow.Render` reserves column-foot room for

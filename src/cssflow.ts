@@ -59,14 +59,14 @@ import {
   type GridContribution, type GridInheritedAxis as InheritedPlacementAxis,
 } from './cssgrid.js';
 import {
-  cssFontLineMetrics, cssGlyphInkBounds, cssLineHeight, cssNormalLineMetrics, imageFallbackRun, inlineNormalLeading, inlineOffsets,
+  cssExplicitLineMetrics, cssFallbackLineMetrics, cssGlyphInkBounds, cssLineHeight, cssNormalLineMetrics, imageFallbackRun,
+  inlineLineExtents, inlineNormalLeading, inlineOffsets, unionLineExtents,
   type AtomicInline, type CssFragmentLinks, type CssTextRun, type FamilyResolver, type StyleFontResolver,
 } from './cssinline.js';
 import type { CssFontFace } from './cssfontface.js';
 import { runLineMetrics, runOffsetX, type MeasuredTextRun, type OffsetTextRun, type TextRun } from './textdecor.js';
 import type { LineFontMetrics } from './linebox.js';
-import type { AuthoringFont, BlockAtomic } from './stamp.js';
-import { getStd14Sfnt } from './std14fonts.js';
+import type { AuthoringFont, BlockAtomic, TextBlockOptions } from './stamp.js';
 import { decodeDataUri } from './datauri.js';
 import { fixedPx, resolveLengthPct, type LengthPct } from './cssvalue.js';
 import { buildImageXObject, imageSize, type BuiltImage } from './imageembed.js';
@@ -677,16 +677,6 @@ function lineMetricsInPoints(metrics: LineFontMetrics): LineFontMetrics {
   };
 }
 
-function defaultLineMetrics(size: number): LineFontMetrics {
-  return { ascent: size, descent: 0.2 * size };
-}
-
-function explicitBaselineOffset(font: AuthoringFont | undefined, size: number): number {
-  const sfnt = typeof font === 'string' ? getStd14Sfnt(font) : font?.sfnt;
-  const metrics = (sfnt && cssFontLineMetrics(sfnt, size)) ?? defaultLineMetrics(size);
-  return pt((metrics.ascent - metrics.descent) / 2);
-}
-
 /** Keep CSS font metrics with the runs so measurement, painting and
  *  continuations use the same paragraph or table cell strut. */
 function scaleTextRuns(runs: TextRun[], style: ComputedStyle, c: Ctx, width?: number, height?: number): TextRun[] {
@@ -694,31 +684,30 @@ function scaleTextRuns(runs: TextRun[], style: ComputedStyle, c: Ctx, width?: nu
   if (runs.length === 0) return scaled;
   const blockSize = style.fontSize > 0 ? style.fontSize : 16;
   const blockFont = c.resolveStyleFont(style);
-  if (style.lineHeight !== 'normal') {
-    const blockOffset = explicitBaselineOffset(blockFont, blockSize);
-    return scaled.map((run, i): MeasuredTextRun => ({
-      ...run,
-      [runLineMetrics]: { blockOffset, spanOffset: explicitBaselineOffset(run.font, runs[i].fontSize ?? blockSize) },
-    }));
-  }
-  const strut = cssNormalLineMetrics(blockFont, style.fontSize);
+  const heightPx = cssLineHeight(style);
+  const strut = heightPx === undefined ? cssNormalLineMetrics(blockFont, style.fontSize)
+    : cssExplicitLineMetrics(blockFont, blockSize, heightPx);
   const spans = runs.map((run: CssTextRun) => {
     const size = run[inlineNormalLeading];
-    return size === undefined ? undefined : cssNormalLineMetrics(run.font, size);
+    return { normal: size === undefined ? undefined : cssNormalLineMetrics(run.font, size), inline: run[inlineLineExtents] };
   });
-  if (strut === undefined && spans.every(span => span === undefined)) return scaled;
-  const base = lineMetricsInPoints(strut ?? defaultLineMetrics(blockSize));
+  if (strut === undefined && spans.every(span => span.normal === undefined && span.inline === undefined)) return scaled;
+  const base = lineMetricsInPoints(strut ?? cssFallbackLineMetrics(blockSize));
   return scaled.map((run, i): MeasuredTextRun => {
     const { font } = run;
-    const nominalSize = pt((runs[i] as CssTextRun)[inlineNormalLeading] ?? blockSize);
+    const nominal = (runs[i] as CssTextRun)[inlineNormalLeading];
+    const { normal, inline } = spans[i];
+    const own = normal ?? cssFallbackLineMetrics(runs[i].fontSize ?? blockSize);
+    const span = inline === undefined ? own : nominal === undefined ? inline
+      : { ...unionLineExtents(own, inline), inkDescent: own.inkDescent };
     return {
       ...run,
       [runLineMetrics]: {
         strut: base,
-        span: lineMetricsInPoints(spans[i] ?? defaultLineMetrics(runs[i].fontSize ?? blockSize)),
+        span: lineMetricsInPoints(span),
         // Keep the conservative bounds used for fitting at the page edges.
-        inkBounds: spans[i] !== undefined && typeof font === 'object'
-          ? (text, size) => cssGlyphInkBounds(font, text, Math.max(size, nominalSize)) : undefined,
+        inkBounds: normal !== undefined && typeof font === 'object'
+          ? (text, size) => cssGlyphInkBounds(font, text, Math.max(size, pt(nominal ?? blockSize))) : undefined,
       },
     };
   });
@@ -746,9 +735,10 @@ function headingLevel(el: HtmlElement | null): number {
   return m === null ? 0 : Number(m[1]);
 }
 
-function gridLineKeep(style: ComputedStyle, c: Ctx) {
+function gridLineKeep(style: ComputedStyle, c: Ctx): TextBlockOptions['lineKeep'] {
   return c.gridItem && !c.ignorePageBreaks && (style.orphans > 1 || style.widows > 1)
-    ? { orphans: style.orphans, widows: style.widows } : undefined;
+    ? { orphans: style.orphans, widows: style.widows, lookahead: style.widows > 2 ? new WeakMap() : undefined }
+    : undefined;
 }
 
 /** The word-wrapped element for one inline formatting context.
@@ -774,10 +764,10 @@ function textElement(
   const leading = cssLineHeight(style);
   const opts: FlowParagraphOptions = {
     align: alignOf(style.textAlign),
-    // Normal leading uses the block's size even when the runs carry their own.
-    // Explicit leading keeps the shared builder's existing run scaling.
-    fontSize: style.lineHeight === 'normal' && style.fontSize > 0 ? pt(style.fontSize) : undefined,
-    leading: leading === undefined ? undefined : pt(leading),
+    fontSize: style.fontSize > 0 ? pt(style.fontSize) : undefined,
+    // The CSS strut carries zero advance through the runs. The fallback
+    // leading is only used by text without CSS extents.
+    leading: leading === undefined || leading === 0 ? undefined : pt(leading),
     onUndrawable,
   };
   const level = headingLevel(el);
@@ -2248,12 +2238,16 @@ function mapList(
     if (box.kind === 'table') { item.text = ''; return item; }
     if (box.content.kind === 'inline') {
       const lineKeep = gridLineKeep(box.style, c);
+      const height = layoutLength(box.style.height);
+      const leading = cssLineHeight(box.style);
+      if (leading !== undefined && leading > 0) item.leading = pt(leading);
+      const runs = scaleTextRuns(box.content.runs, box.style, c, r.contentWidth, height);
       if (box.content.atomics.some(a => a.kind === 'box' || a.kind === 'static-position' || a.kind === 'containing-edge'
         || a.kind === 'fragment-anchor')) {
         layout.set(item, {
-          atomics: atomicsOf(box.content, r.contentWidth, c, layoutLength(box.style.height)), lineKeep,
+          atomics: atomicsOf(box.content, r.contentWidth, c, height), lineKeep,
         });
-        item.text = scaleRuns(box.content.runs, r.contentWidth, layoutLength(box.style.height));
+        item.text = runs;
         return item;
       }
       for (const a of box.content.atomics) {
@@ -2262,7 +2256,6 @@ function mapList(
           detail: a.el.attrs.get('src') ?? '',
         });
       }
-      const runs = scaleRuns(box.content.runs, r.contentWidth, layoutLength(box.style.height));
       // An item must carry `text` or `blocks`; '' is the empty-item spelling.
       item.text = runs.length > 0 ? runs : '';
       if (lineKeep !== undefined) layout.set(item, { lineKeep });

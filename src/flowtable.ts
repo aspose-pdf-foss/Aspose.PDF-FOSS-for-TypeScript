@@ -11,12 +11,13 @@
 import { reportTableCoverage, resolveCellStyle, type TableBuilder, type BorderInfo } from './tableauthor.js';
 import { lowerNotes, refsIn, citesNote, rebaseForMarks, type NoteRef, type FlowTextRun } from './flownotes.js';
 import type { Undrawable } from './textcoverage.js';
+import { hasZeroLineStrut, isTextRunList } from './textdecor.js';
 import { paintRowSlice } from './tablerender.js';
 import type { SpanGrid } from './tablespan.js';
 import { TableTagger } from './tabletag.js';
 import {
   nonNegative, normalizeClear, normalizeSpacing,
-  type FlowClear, type FlowElement, type MeasureContext, type PlaceContext, type PlaceResult,
+  type FlowClear, type FlowElement, type MeasureContext, type MeasureResult, type PlaceContext, type PlaceResult,
 } from './flowelement.js';
 
 /** Options for {@link table} / `Flow.AddTable`. Lengths in points. */
@@ -134,11 +135,14 @@ class TableElement implements FlowElement {
     return { widths, rowHeights: m.rowHeights, grid: m.grid };
   }
 
-  measure(ctx: MeasureContext): { usedHeight: number; fits: boolean; notes: NoteRef[] } {
+  measure(ctx: MeasureContext): MeasureResult {
     if (ctx.availHeight <= 0) return { usedHeight: 0, fits: false, notes: [] };
     const { rowHeights, grid } = this.metrics(ctx.width);
-    const { rows, height } = this.slice(rowHeights, ctx, grid.safeBreak);
-    return { usedHeight: height, fits: rows === this.t.rows.length && rows > 0, notes: this.refsTo(rows) };
+    const { rows, height, start } = this.slice(rowHeights, ctx, grid.safeBreak);
+    const hasZeroHeightContent = height === 0 && this.t.rows.slice(start, rows).some(row =>
+      row.cells.some(cell => isTextRunList(cell.text) && hasZeroLineStrut(cell.text)));
+    return { usedHeight: height, fits: rows === this.t.rows.length && rows > 0, notes: this.refsTo(rows),
+      ...(hasZeroHeightContent ? { hasZeroHeightContent: true } : {}) };
   }
 
   place(ctx: PlaceContext): PlaceResult {

@@ -3,6 +3,7 @@ import { layoutRuns, layoutText, winAnsiDriver } from '../src/layout.js';
 import type { FontDriver } from '../src/layout.js';
 import { drawsNothing } from '../src/textcoverage.js';
 import { Document } from '../src/document.js';
+import { PageFormat } from '../src/pageformat.js';
 
 /** Count real encoding work across AddMarkdown's measurement, probe and paint
  *  paths. Its drivers are created internally, so wrap the shared ESM import,
@@ -135,6 +136,54 @@ describe('a long paragraph paginates with linear encoding work (pl2h, 92qb)', ()
     // coverage and painting.
     expect(a.characters).toBeLessThan(a.length * 12);
     expect(b.characters).toBeLessThan(b.length * 12);
+  });
+});
+
+describe('grid paragraph widow lookahead (f2jz.31)', () => {
+  it.each(['hard', 'soft'])('reuses verified lines across %s-wrapped continuations', wrap => {
+    const text = words(wrap === 'hard' ? 801 : 1602);
+    const source = wrap === 'hard' ? text.replaceAll(' ', '<br>') : text;
+    const print = (widows: number) => {
+      const doc = Document.New();
+      encoded.characters = 0;
+      doc.AddHtml('<style>body,p{margin:0;font:10pt/12pt monospace}</style><div style="display:grid">'
+        + `<p style="widows:${widows}">${source}</p></div>`, {
+        format: PageFormat.custom(60, 120), marginLeft: 0, marginRight: 0, marginTop: 0, marginBottom: 0,
+      });
+      const characters = encoded.characters;
+      const pages = doc.Pages.map(page => page.GetText().trim().split(/\s+/));
+      expect(pages.flat()).toEqual(text.split(' '));
+      expect(pages).toHaveLength(81);
+      return { pages, characters };
+    };
+
+    const normal = print(2);
+    const bounded = print(199);
+    const large = print(799);
+    const shortPageWords = wrap === 'hard' ? 2 : 4;
+    const expected = text.split(' ');
+    expect(large.pages[0]).toEqual(expected.slice(0, shortPageWords));
+    const tailStart = wrap === 'hard' ? 600 : 1200;
+    expect(bounded.pages[60]).toEqual(expected.slice(tailStart, tailStart + shortPageWords));
+    expect(large.characters).toBeLessThan(normal.characters * 1.3);
+    expect(bounded.characters).toBeLessThan(normal.characters * 1.3);
+  });
+
+  it('counts wrapped lines again when a continuation gets a narrower width', () => {
+    const original = [
+      { text: 'w000 w001 w002 w003 w004 ', driver: CR, fontSize: 10 },
+      { text: 'w005 w006 w007 w008 w009 w010', driver: CR, fontSize: 10 },
+    ];
+    const keep = { orphans: 1, widows: 5 };
+    const wide = layoutRuns(original, 60, 24, 12, 10, 0, undefined, undefined, false, undefined, keep,
+      { offset: 0, shared: {} });
+    expect(wide.lines.map(line => line.text)).toEqual(['w000 w001']);
+    const runs = wide.remainder.map(({ run, text }) => ({ ...original[run], text }));
+    const narrow = layoutRuns(runs, 30, 24, 12, 10, 0, undefined, undefined, false, undefined, keep, wide.lookahead);
+    expect(narrow.lines.map(line => line.text)).toEqual(['w002', 'w003']);
+    expect(narrow.remainder).toEqual([
+      { run: 0, text: 'w004 ' }, { run: 1, text: 'w005 w006 w007 w008 w009 w010' },
+    ]);
   });
 });
 

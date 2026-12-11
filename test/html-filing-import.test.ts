@@ -297,7 +297,7 @@ it('hangs text past the paragraph edge and indents only the original first line'
   expect(fragments[1][0].quad[0]).toBeCloseTo(20);
 });
 
-it('keeps an explicit line height when a paragraph has a larger inline run', () => {
+it('combines the baseline extents of differently sized text with the same explicit line height', () => {
   const doc = Document.New();
   doc.AddHtml('<style>body,p{margin:0;font:10pt/12pt serif}</style>'
     + '<p>First line</p><p style="font:1pt/12pt serif">x<span style="font-size:10pt">Big</span></p>'
@@ -308,7 +308,8 @@ it('keeps an explicit line height when a paragraph has a larger inline run', () 
   const fragments = doc.Pages[0].GetTextFragments();
   const first = fragments.find(fragment => fragment.text === 'First line')!;
   const third = fragments.find(fragment => fragment.text === 'Third line')!;
-  expect(first.quad[1] - third.quad[1]).toBeCloseTo(24);
+  // Chrome 159 prints the first and third baselines at depths 9pt and 36pt.
+  expect(first.quad[1] - third.quad[1]).toBeCloseTo(27);
 });
 
 it.each([

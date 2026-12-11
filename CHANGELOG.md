@@ -1093,6 +1093,25 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ### Fixed
 
+- **Zero-height lines in HTML print.** Text with `line-height:0` paints with
+  zero vertical advance. Paragraphs, lists, table cells, and CSS layout items
+  can place that text, and pagination consumes the painted lines once. (f2jz.42)
+
+- **Authored line heights in HTML list items.** Each inline list item's
+  computed `line-height` determines its measured and painted line heights.
+  The marker aligns with the first rendered text baseline and appears once
+  when the item spans pages. (f2jz.41)
+
+- **Mixed inline line heights in HTML print.** Paragraphs and table cells use
+  the computed line heights of their inline text boxes. Fixed lengths and
+  percentages inherit as lengths, unitless values scale with each inline font,
+  and inline overrides contribute to the shared baseline and page fit. (f2jz.40)
+
+- **Faster widow lookahead in printed grids.** Large CSS `widows` values
+  repeatedly measured the same paragraph tail as it flowed onto new pages.
+  Equal-width fragments now reuse verified line counts while keeping the
+  original run remainders and page breaks. (f2jz.31)
+
 - **Visible overflow from short HTML flex and grid containers.** Following
   content starts at the container's stated height. Items can paint beyond
   that edge and continue after a page break. (f2jz.45)

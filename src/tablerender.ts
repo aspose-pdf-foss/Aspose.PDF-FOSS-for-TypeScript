@@ -1,7 +1,7 @@
 import type { Document } from './document.js';
 import type { Page } from './page.js';
 import { stampFixedCellText, stampTextBlock, type BlockAtomic } from './stamp.js';
-import { isTextRunList, type TextRun } from './textdecor.js';
+import { hasZeroLineStrut, isTextRunList, type TextRun } from './textdecor.js';
 import { PageGraphics } from './graphics.js';
 import { drawBuiltImage } from './imageembed.js';
 import type { BuiltImage } from './imageembed.js';
@@ -240,7 +240,7 @@ function paintPlaced(
       p.w - p.style.padding.left - p.style.padding.right,
       p.h - p.style.padding.top - p.style.padding.bottom,
     ];
-    if (rect[3] <= 0) continue; // An empty CSS cell has no line box to stamp.
+    if (rect[3] <= 0 && (rect[3] !== 0 || rect[2] <= 0 || !isTextRunList(p.text) || !hasZeroLineStrut(p.text))) continue;
     // The cell's `textBackground` becomes the stamp's `background`: inside a
     // cell, `background` already means the box fill.
     const opts = {

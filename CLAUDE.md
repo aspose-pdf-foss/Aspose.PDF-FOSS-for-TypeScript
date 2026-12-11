@@ -1084,6 +1084,12 @@ Source (`src/`):
   139,135 lines wrapped to keep 5,470 — each doubling of the text cost 4x, so
   `AddHtml` took 26.4 s at 100,000 words and did not finish 400,000 in two
   minutes.
+  **Invariant (`f2jz.31`):** grid widow lookahead carries verified line counts
+  through the raw run remainder. A count can be reused at the same width
+  once the packer reaches a hard line start or a line starting with a whole
+  word. An incomplete count resumes at its last verified start. On a
+  4,001-line paragraph with `widows:4000`, the count fell from 1,589,883
+  driver measurements to 20,783 across 401 pages.
   **Invariant (`pl2h`):** the remainder is the RAW TAIL from where the first
   unkept line begins, cut at run boundaries, never rebuilt line by line. A cut
   is `String.prototype.slice`, so a single-run block's remainder costs nothing
@@ -3220,10 +3226,21 @@ Source (`src/`):
   **Invariant:** a line with no baseline-aligned item falls back to
   `blockFontSize`, so a blank line keeps ordinary leading rather than
   collapsing to nothing.
-  Explicit HTML line heights keep the existing band calculation. Their
-  baseline is resolved independently from the font extents and half-leading,
-  and that baseline also serves links, decorations, and inline boxes. An
-  HTML list marker beside a block uses its first text baseline.
+  **Invariant (`f2jz.40`):** for explicit HTML leading, `cssinline.ts` resolves
+  each contributing inline extent from its font metrics and computed height.
+  Half-leading determines the baseline, rounded down in CSS pixels for an
+  embedded face. The block strut and inline boxes each contribute an ascent
+  and descent.
+  The maximum on each side of the shared baseline determines the line height.
+  Measurement, painting, links, decorations and inline boxes use that geometry.
+  **Invariant (`f2jz.41`):** an HTML inline list item uses the same CSS line
+  metrics in `measure` and `place`. The marker uses the first baseline
+  returned by the placed runs. A marker beside a block uses the block's first
+  text baseline.
+  **Invariant (`f2jz.42`):** a zero CSS line height lives in the run's strut.
+  Measurement reports a placed zero-height slice explicitly so its box
+  reaches the painter. The first painted baseline confirms text progress
+  even at zero advance. Direct PDF text authoring validates positive leading.
   **Note, measured:** all four mutations aimed at this module redden
   something, and three of them redden `layout.ts`'s tests too.
 - **hyphenate.ts**, **hyphdata.ts** — opt-in hyphenation (`v9j3.2`). `hyphdata.ts`

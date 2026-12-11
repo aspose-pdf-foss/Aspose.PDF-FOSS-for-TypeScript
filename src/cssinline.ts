@@ -38,6 +38,7 @@ import type { LinkedRun, RunLink } from './runlink.js';
 import type { LineFontMetrics } from './linebox.js';
 import type { EmbeddedFont } from './embeddedfont.js';
 import { glyphInkBounds, type SfntFont } from './sfnt.js';
+import { getStd14Sfnt } from './std14fonts.js';
 import type { SoftWrapPolicy } from './layout.js';
 import { cssLatinKerning } from './textshape.js';
 
@@ -46,10 +47,13 @@ export type StyleFontResolver = (style: ComputedStyle) => AuthoringFont | undefi
 
 export const inlineOffsets = Symbol('inlineOffsets');
 export const inlineNormalLeading = Symbol('inlineNormalLeading');
+export const inlineLineExtents = Symbol('inlineLineExtents');
 export type CssTextRun = WrappingTextRun & {
   [inlineOffsets]?: readonly ComputedStyle[];
   /** Computed CSS size before quantizing the glyph size. */
   [inlineNormalLeading]?: number;
+  /** Baseline-relative extents of the run and its contributing inline boxes, in CSS pixels. */
+  [inlineLineExtents]?: LineFontMetrics;
 };
 
 export interface CssFragmentLinks {
@@ -112,6 +116,27 @@ export function cssNormalLineMetrics(
   font: AuthoringFont | undefined, fontSize: number,
 ): LineFontMetrics | undefined {
   return typeof font === 'object' ? cssFontLineMetrics(font.sfnt, fontSize) : undefined;
+}
+
+export function cssFallbackLineMetrics(size: number): LineFontMetrics {
+  return { ascent: size, descent: 0.2 * size };
+}
+
+/** Distribute the difference between the authored height and the font's
+ *  extents as half-leading above and below the text. */
+export function cssExplicitLineMetrics(font: AuthoringFont | undefined, size: number, height: number): LineFontMetrics {
+  const sfnt = typeof font === 'string' ? getStd14Sfnt(font) : font?.sfnt;
+  const { ascent, descent } = (sfnt && cssFontLineMetrics(sfnt, size)) ?? cssFallbackLineMetrics(size);
+  const baselinePx = (height + ascent - descent) / 2;
+  // Match Blink's pixel rounding for the embedded face. Keep the fractional
+  // baseline when using a substitute to estimate a built-in font's metrics.
+  const baseline = typeof font === 'object' ? Math.floor(Math.fround(baselinePx)) : baselinePx;
+  return { ascent: baseline, descent: height - baseline };
+}
+
+/** Union of two line extents that use the same baseline. */
+export function unionLineExtents(a: LineFontMetrics, b: LineFontMetrics): LineFontMetrics {
+  return { ascent: Math.max(a.ascent, b.ascent), descent: Math.max(a.descent, b.descent) };
 }
 
 /** Font extents in CSS pixels, using the same measurements for both kinds of leading. */
@@ -185,6 +210,7 @@ interface State {
   containing?: HtmlElement;
   parent?: State;
   depth: number;
+  hasExplicitLeading?: boolean;
 }
 
 function allowsSoftWrap(style: ComputedStyle): boolean {
@@ -204,7 +230,7 @@ function boundaryWrap(left: State, right: State): boolean {
 function keyOf(r: CssTextRun): string {
   return JSON.stringify([
     r.fontSize, r.color, r.underline, r.strikethrough,
-    r.background, r[inlineNormalLeading], r[runSoftWrap]?.within, r.shape,
+    r.background, r[inlineNormalLeading], r[inlineLineExtents], r[runSoftWrap]?.within, r.shape,
   ]);
 }
 
@@ -220,7 +246,9 @@ function runFor(
     color: rgbOf(st.color),
     ...cssLatinKerning(font, text),
   };
-  if (st.lineHeight === 'normal' && typeof font === 'object') run[inlineNormalLeading] = st.fontSize;
+  const height = cssLineHeight(st);
+  if (height === undefined) run[inlineNormalLeading] = st.fontSize;
+  else run[inlineLineExtents] = cssExplicitLineMetrics(font, st.fontSize, height);
   if (s.offsets !== undefined) run[inlineOffsets] = s.offsets;
   // TextRun.color has no alpha. Flatten and RECORD, rather than dropping the
   // colour or inventing a field every existing caller would have to ignore.
@@ -296,6 +324,23 @@ export function inlineContentOf(
   const runs: CssTextRun[] = [];
   const atomics: AtomicInline[] = [];
   const inlineContaining = new Set<HtmlElement>();
+  let ancestorExtents: WeakMap<State, LineFontMetrics> | undefined;
+
+  // Nested inline boxes contribute even when their text all belongs to a
+  // descendant with different leading. The block's strut is added in cssflow.
+  function inlineExtents(s: State): LineFontMetrics {
+    ancestorExtents ??= new WeakMap();
+    const found = ancestorExtents.get(s);
+    if (found !== undefined) return found;
+    const font = resolveCssFont(s.style, resolveFamily, resolveStyleFont);
+    const size = s.style.fontSize;
+    const height = cssLineHeight(s.style);
+    const own = height === undefined ? cssNormalLineMetrics(font, size) ?? cssFallbackLineMetrics(size)
+      : cssExplicitLineMetrics(font, size, height);
+    const merged = s.parent?.depth ? unionLineExtents(own, inlineExtents(s.parent)) : own;
+    ancestorExtents.set(s, merged);
+    return merged;
+  }
 
   /** An atomic is a MERGE BARRIER, and that is not cosmetic. An atomic records
    *  `beforeRun: runs.length`, so the text after it must land in a NEW run —
@@ -320,6 +365,11 @@ export function inlineContentOf(
     if (text === '') return;
     const font = resolveCssFont(s.style, resolveFamily, resolveStyleFont);
     const run = runFor(text, s, font, el, unsupported);
+    if ((s.hasExplicitLeading || s.style.lineHeight !== 'normal') && s.parent?.depth) {
+      const ancestors = inlineExtents(s.parent);
+      const own = run[inlineLineExtents];
+      run[inlineLineExtents] = own === undefined ? ancestors : unionLineExtents(own, ancestors);
+    }
     const last = runs[runs.length - 1];
     const wrap = wrapFor(s);
     run[runSoftWrap] = wrap;
@@ -464,7 +514,7 @@ export function inlineContentOf(
     const start = runs.length;
     const containing = st.position === 'relative' ? n : s.containing;
     const next: State = { style: st, link: inlineLink(n, report, fragments, s.link), offsets, containing,
-      parent: s, depth: s.depth + 1 };
+      parent: s, depth: s.depth + 1, hasExplicitLeading: s.hasExplicitLeading || st.lineHeight !== 'normal' };
     for (const c of n.children) visit(c, next);
     if (inlineContaining.has(n)) {
       atomics.push({ kind: 'containing-edge', el: n, style: st, beforeRun: start, offsets, edge: 'start' });
@@ -479,7 +529,7 @@ export function inlineContentOf(
       break;
     }
   }
-  const root: State = { style: parentStyle, link, depth: 0 };
+  const root: State = { style: parentStyle, link, depth: 0, hasExplicitLeading: parentStyle.lineHeight !== 'normal' };
   for (const n of nodes) visit(n, root);
 
   // CSS strips whitespace at the start and end of a line. Only the ends of the
