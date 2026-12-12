@@ -1,5 +1,6 @@
 /** CSS floats place, and `float` has left the skipped report (zch2.10). */
 import { describe, it, expect } from 'vitest';
+import { parseContentStream } from '../src/content.js';
 import { Document } from '../src/document.js';
 import { PageFormat } from '../src/pageformat.js';
 
@@ -91,6 +92,112 @@ describe('CSS clearance on ordinary blocks', () => {
   const left = '<div style="float:left;width:60px;height:48px">Float</div>';
   const right = '<div style="float:right;width:60px;height:80px">Right</div>';
 
+  function horizontalBorders(page: Document['Pages'][number]) {
+    return parseContentStream(page.Contents).flatMap(({ operator, operands }, i, ops) =>
+      operator === 're' && operands[3] === 1 && ops[i + 1]?.operator === 'f' ? [operands] : []);
+  }
+
+  it.each(['document', 'flow', 'page rectangle'] as const)('clears inside a padded wrapper from a %s', entry => {
+    const doc = Document.New();
+    const markup = styles + left + '<section style="padding-top:8pt;border-top:1pt solid red">'
+      + '<p style="clear:left">Clear</p><p>Inside</p></section><p>Tail</p>';
+    if (entry === 'document') doc.AddHtml(markup, options);
+    else if (entry === 'flow') {
+      const flow = doc.NewFlow(options);
+      flow.AddHtml(markup);
+      flow.Render();
+    } else expect(doc.AddPage(format).page.AddHtml(markup, [0, 0, 240, 195]).remainder).toEqual([]);
+    expect(doc.Pages).toHaveLength(1);
+    const page = doc.Pages[0];
+    const [floating, clear, inside, tail] = page.GetTextFragments();
+    expect(floating.quad[1] - clear.quad[1]).toBeCloseTo(36);
+    expect(clear.quad[0]).toBeCloseTo(0);
+    expect(clear.quad[1] - inside.quad[1]).toBeCloseTo(9);
+    expect(inside.quad[1] - tail.quad[1]).toBeCloseTo(9);
+    expect(horizontalBorders(page)).toEqual([[0, 194, 240, 1]]);
+  });
+
+  it.each([
+    ['8pt', '-12pt', 36], ['8pt', '40pt', 49], ['42pt', '0', 43],
+  ] as const)('keeps %s of padding and %s of child margin at the clearing edge', (padding, margin, depth) => {
+    const { pages } = Document.New().AddHtml(styles + left
+      + `<section style="padding-top:${padding};border-top:1pt solid red">`
+      + `<p style="clear:left;margin-top:${margin}">Clear</p></section>`, options);
+    const [floating, clear] = pages[0].GetTextFragments();
+    expect(floating.quad[1] - clear.quad[1]).toBeCloseTo(depth);
+    expect(horizontalBorders(pages[0])).toEqual([[0, 194, 240, 1]]);
+  });
+
+  it('applies the cleared ancestor and descendant edges separately', () => {
+    const { pages } = Document.New().AddHtml(styles + left + right
+      + '<section style="clear:left;padding-top:8pt;border-top:1pt solid red">'
+      + '<p style="clear:right">Clear</p><p>Inside</p></section>', options);
+    const [floating, , clear] = pages[0].GetTextFragments();
+    expect(floating.quad[1] - clear.quad[1]).toBeCloseTo(60);
+    expect(horizontalBorders(pages[0])).toEqual([[0, 158, 240, 1]]);
+  });
+
+  it('keeps the first clearing child margin inside the frame without a float', () => {
+    const { pages } = Document.New().AddHtml(styles + '<section style="padding-top:8pt;border-top:1pt solid red">'
+      + '<p style="clear:left;margin-top:12pt">Clear</p></section>', options);
+    const [clear] = pages[0].GetTextFragments();
+    expect(195 - clear.quad[1]).toBeCloseTo(27.375);
+    expect(horizontalBorders(pages[0])).toEqual([[0, 194, 240, 1]]);
+  });
+
+  it('keeps both nested borders above a clearing descendant', () => {
+    const { pages } = Document.New().AddHtml(styles + left
+      + '<section style="padding-top:8pt;border-top:1pt solid red">'
+      + '<div style="padding-top:5pt;border-top:1pt solid blue"><p style="clear:left">Clear</p></div></section>', options);
+    const [floating, clear] = pages[0].GetTextFragments();
+    expect(floating.quad[1] - clear.quad[1]).toBeCloseTo(36);
+    expect(horizontalBorders(pages[0])).toEqual([[0, 194, 240, 1], [0, 185, 240, 1]]);
+  });
+
+  it('keeps the wrapper full width while an opposing float narrows the clearing line', () => {
+    const { pages } = Document.New().AddHtml(styles + left + right
+      + '<section style="padding:8pt 10pt 4pt;border-top:1pt solid red">'
+      + '<p style="clear:left;text-align:right">Clear</p></section><p>Tail</p>', options);
+    const [floating, , clear, tail] = pages[0].GetTextFragments();
+    expect(floating.quad[1] - clear.quad[1]).toBeCloseTo(36);
+    expect(clear.quad[0]).toBeCloseTo(172.5);
+    expect(clear.quad[1] - tail.quad[1]).toBeCloseTo(13);
+    expect(horizontalBorders(pages[0])).toEqual([[0, 194, 240, 1]]);
+  });
+
+  it('includes clearance from an empty child in its painted wrapper height', () => {
+    const page = Document.New().AddPage(format).page;
+    const { usedHeight, remainder } = page.AddHtml(styles + left
+      + '<section style="padding-top:8pt;border-top:1pt solid red"><div style="clear:left"></div></section>'
+      + '<p>Tail</p>', [0, 0, 240, 195]);
+    expect(remainder).toEqual([]);
+    expect(usedHeight).toBeCloseTo(45);
+    expect(horizontalBorders(page)).toEqual([[0, 194, 240, 1]]);
+  });
+
+  it.each(['document', 'page rectangle'] as const)('keeps the wrapper start when the clearing line needs a wider channel in a %s', entry => {
+    const doc = Document.New();
+    const markup = styles + left + right.replace('60px', '236pt')
+      + '<section style="padding:8pt 10pt 4pt;border-top:1pt solid red">'
+      + '<p style="clear:left">Clear</p></section>';
+    if (entry === 'document') doc.AddHtml(markup, options);
+    else expect(doc.AddPage(format).page.AddHtml(markup, [0, 0, 240, 195]).remainder).toEqual([]);
+    const page = doc.Pages[0];
+    const [, opposing, clear] = page.GetTextFragments();
+    expect(clear.quad[0]).toBeCloseTo(10);
+    expect(opposing.quad[1] - clear.quad[1]).toBeCloseTo(60);
+    expect(horizontalBorders(page)).toEqual([[0, 194, 240, 1]]);
+  });
+
+  it('keeps the clearing child on the page when clearance leaves exactly enough room', () => {
+    const { pages } = Document.New().AddHtml(styles + left.replace('48px', '244px')
+      + '<section style="padding-top:8pt;border-top:1pt solid red">'
+      + '<p style="clear:left">Clear</p><p>Inside</p></section><p>Tail</p>', options);
+    expect(pages.map(page => page.GetTextFragments().map(fragment => fragment.text)))
+      .toEqual([['Float', 'Clear'], ['Inside', 'Tail']]);
+    expect(horizontalBorders(pages[0])).toEqual([[0, 194, 240, 1]]);
+  });
+
   it.each(['document', 'flow', 'page rectangle'] as const)('clears a left float from a %s', entry => {
     const doc = Document.New();
     const markup = styles + left + '<p style="clear:left">Clear</p>';
@@ -107,6 +214,53 @@ describe('CSS clearance on ordinary blocks', () => {
     expect(clear.quad[0]).toBeCloseTo(0);
     expect(195 - clear.quad[1]).toBeCloseTo(42.375);
     expect(float.quad[1] - clear.quad[1]).toBeCloseTo(36);
+  });
+
+  it.each([
+    ['document', false, 0, 36],
+    ['flow', false, 0, 36],
+    ['page rectangle', false, 0, 36],
+    ['document', true, 9, 45],
+  ] as const)('places a clearing 45pt margin in a %s (preceding paragraph: %s)', (entry, hasLead, floatDepth, gap) => {
+    const doc = Document.New();
+    const markup = styles + (hasLead ? '<p>Lead</p>' : '') + left + '<p style="clear:left;margin-top:45pt">Clear</p>';
+    if (entry === 'document') doc.AddHtml(markup, options);
+    else if (entry === 'flow') {
+      const flow = doc.NewFlow(options);
+      flow.AddHtml(markup);
+      flow.Render();
+    } else expect(doc.AddPage(format).page.AddHtml(markup, [0, 0, 240, 195]).remainder).toEqual([]);
+    expect(doc.Pages).toHaveLength(1);
+    const fragments = doc.Pages[0].GetTextFragments();
+    const floating = fragments.find(fragment => fragment.text === 'Float')!;
+    const clear = fragments.find(fragment => fragment.text === 'Clear')!;
+    expect(195 - floating.quad[1]).toBeCloseTo(floatDepth + 6.375);
+    expect(floating.quad[1] - clear.quad[1]).toBeCloseTo(gap);
+  });
+
+  it('shares the first block margin when clearance only names the opposite side', () => {
+    const { pages } = Document.New().AddHtml(styles + left + '<p style="clear:right;margin-top:45pt">Clear</p>', options);
+    const [floating, clear] = pages[0].GetTextFragments();
+    expect(195 - floating.quad[1]).toBeCloseTo(51.375);
+    expect(clear.quad[1]).toBeCloseTo(floating.quad[1]);
+    expect(clear.quad[0]).toBeCloseTo(45);
+  });
+
+  it('clears both leading floats below the authored body margin', () => {
+    const { pages } = Document.New().AddHtml(styles + '<style>body{margin-top:12pt}</style>' + left + right
+      + '<p style="clear:both;margin-top:70pt">Clear</p>', options);
+    const [floating, opposing, clear] = pages[0].GetTextFragments();
+    expect(195 - floating.quad[1]).toBeCloseTo(18.375);
+    expect(opposing.quad[1]).toBeCloseTo(floating.quad[1]);
+    expect(floating.quad[1] - clear.quad[1]).toBeCloseTo(60);
+  });
+
+  it('keeps an adjoining wrapper margin above a first clearing child', () => {
+    const { pages } = Document.New().AddHtml(styles + left + '<section style="margin-top:60pt">'
+      + '<p style="clear:left;margin-top:45pt">Clear</p></section>', options);
+    const [floating, clear] = pages[0].GetTextFragments();
+    expect(195 - floating.quad[1]).toBeCloseTo(66.375);
+    expect(floating.quad[1] - clear.quad[1]).toBeCloseTo(36);
   });
 
   it.each([

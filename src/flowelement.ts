@@ -8,7 +8,7 @@
 import type { Document } from './document.js';
 import type { Page } from './page.js';
 import type { StructElement } from './struct.js';
-import type { ClearSide } from './floatstack.js';
+import type { ClearSide, FloatArea, InnerClearance } from './floatstack.js';
 import type { NoteRef } from './flownotes.js';
 
 /** What {@link FlowElement.measure} reports. */
@@ -54,8 +54,9 @@ export function isForcedPageBreak(element: unknown): element is typeof forcedPag
 export const htmlPageBreakMargins = new WeakMap<object, number>();
 
 /** @internal Identifies the first HTML element in Flow and the original list
- *  in a caller-owned rectangle. The value is their collapsed leading margin. */
-export const htmlStartMargins = new WeakMap<object, number>();
+ *  in a caller-owned rectangle. A leading float can spend the collapsed
+ *  margin on behalf of the first in-flow block. */
+export const htmlStartMargins = new WeakMap<object, { margin: number; sharedWithFloats: boolean }>();
 
 /** @internal Geometry of a usable print fragment. */
 export interface FlowFragmentArea {
@@ -97,6 +98,8 @@ export interface MeasureContext {
   floatInsets?: { left: number; right: number };
   /** Distance from the top of the element to the end of the current float band. */
   floatLineStartLimit?: number;
+  /** Space gained inside each HTML frame by clearing its child. */
+  clearanceGaps?: ReadonlyMap<object, number>;
   /** The factor an enclosing paragraph indent was squeezed by (`insetScale`),
    *  which the text's first-line indent must scale by too — a hanging line
    *  reaches back by the left room actually GRANTED, not the room stated.
@@ -137,8 +140,12 @@ export interface PlaceContext {
   leadingFloats?: boolean;
   /** See {@link MeasureContext.floatInsets}. */
   floatInsets?: MeasureContext['floatInsets'];
+  /** Active bands available to a nested ordinary block's line placement. */
+  floatArea?: FloatArea;
   /** See {@link MeasureContext.floatLineStartLimit}. */
   floatLineStartLimit?: number;
+  /** See {@link MeasureContext.clearanceGaps}. */
+  clearanceGaps?: MeasureContext['clearanceGaps'];
   /** The gap the engine inserts between two consecutive elements, over and above
    *  their own `spaceAfter`/`spaceBefore`. A decorating element that must paint
    *  across that gap (a quote bar) cannot otherwise know it. Optional: a caller
@@ -237,12 +244,16 @@ export interface FlowElement {
   readonly clear?: FlowClear;
   /** CSS clearance constrains the border edge after resolving the leading gap. */
   readonly clearAfterSpacing?: boolean;
+  /** Descendant clearance to resolve inside the element's outer frame. */
+  readonly innerClearances?: readonly InnerClearance[];
   /** An empty CSS slice that contributes clearance and spacing. */
   readonly clearanceOnly?: boolean;
   /** Uses one channel width for the whole block, even past the float's end. */
   readonly floatIndependent?: boolean;
   /** CSS inline formatting uses the float channel for lines that start in it. */
   readonly wrapThroughFloat?: boolean;
+  /** Receives the full rectangle and uses the active float bands for its contents. */
+  readonly usesFloatArea?: boolean;
   /** Float this element instead of placing it in flow. The engine paints
    *  `content` and narrows the channel; `place()` is then reached ONLY on the
    *  degrade path, when the float cannot fit an empty column. */

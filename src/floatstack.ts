@@ -15,6 +15,25 @@ export interface ActiveFloat {
   bottom: number;
 }
 
+/** Floats with bands measured from the edges of an enclosing rectangle. */
+export interface FloatArea {
+  x: number;
+  width: number;
+  floats: readonly ActiveFloat[];
+}
+
+/** Project the enclosing bands onto a nested content rectangle. */
+export function floatsWithin(area: FloatArea | undefined, x: number, width: number): ActiveFloat[] | undefined {
+  if (area === undefined) return undefined;
+  const left = x - area.x;
+  const right = area.x + area.width - x - width;
+  // An outside float still contributes its bottom edge to CSS clearance.
+  return area.floats.map(float => ({
+    ...float,
+    band: Math.max(0, Math.min(width, float.band - (float.side === 'left' ? left : right))),
+  }));
+}
+
 /** True while `f` still excludes space at pen y `top`. */
 function inForce(f: ActiveFloat, top: number): boolean {
   return top > f.bottom + EPS;
@@ -42,7 +61,7 @@ export function nextBoundary(
 ): number | undefined {
   let best: number | undefined;
   for (const f of floats) {
-    if (!inForce(f, top)) continue;
+    if (f.band === 0 || !inForce(f, top)) continue;
     if (best === undefined || f.bottom > best) best = f.bottom;
   }
   return best;
@@ -84,6 +103,34 @@ export function clearTo(
     if (best === undefined || f.bottom < best) best = f.bottom;
   }
   return best;
+}
+
+/** A descendant border edge, measured from the unshifted outer slice. */
+export interface InnerClearance {
+  side: ClearSide;
+  offset: number;
+  frame: object;
+}
+
+/** Leave each ancestor at its own edge while extending the frame immediately
+ *  above a descendant that must move down. The last edge starts its line
+ *  layout in the resulting float channel. */
+export function resolveInnerClearance(
+  floats: readonly ActiveFloat[], edges: readonly InnerClearance[], top: number, limit = Infinity,
+): { top: number; gaps: ReadonlyMap<object, number> | undefined } {
+  let added = 0;
+  let childTop = top;
+  let gaps: Map<object, number> | undefined;
+  for (const [i, edge] of edges.entries()) {
+    const natural = top - edge.offset - added;
+    childTop = Math.min(natural, clearTo(floats, edge.side) ?? Infinity, i === edges.length - 1 ? limit : Infinity);
+    if (childTop < natural) {
+      const gap = natural - childTop;
+      (gaps ??= new Map()).set(edge.frame, gap);
+      added += gap;
+    }
+  }
+  return { top: childTop, gaps };
 }
 
 /** Resolve the top edge of a new float of `width` on `side`, starting from

@@ -24,7 +24,7 @@ import { enc } from './serialize.js';
 import type { PdfRef } from './types.js';
 import { PageFormat } from './pageformat.js';
 import {
-  clearTo, insetsAt, nextBoundary, pruneFloats, resolveFloatTop,
+  clearTo, insetsAt, nextBoundary, pruneFloats, resolveFloatTop, resolveInnerClearance,
   type ActiveFloat,
 } from './floatstack.js';
 import {
@@ -1972,7 +1972,9 @@ export class Flow {
     let colTop = g.contentTop;
     let atColumnStart = true;
     let inFlowStarted = false;
+    let sharedFloatStart = false;
     let skipFloatRetryGap = false;
+    let innerClearanceRetry: { top: number; limit: number } | undefined;
     let pendingSpaceAfter = 0; // spaceAfter of the last fully-placed element in this column
     // Floats active in the current column: left and right concurrently, stacked
     // vertically per side. `band` is the horizontal space to avoid; `bottom` the
@@ -2068,7 +2070,9 @@ export class Flow {
       colTop = g.contentTop;
       atColumnStart = true;
       inFlowStarted = false;
+      sharedFloatStart = false;
       skipFloatRetryGap = false;
+      innerClearanceRetry = undefined;
       pendingSpaceAfter = 0;
       floats = [];
       // Carried floats lead the new column — ahead of any remainder a caller
@@ -2123,7 +2127,8 @@ export class Flow {
       const forcedMargin = !inFlowStarted && col === 0 && lastPageBreak === pageIdx
         ? htmlPageBreakMargins.get(item) : undefined;
       const atLeadingMargin = atColumnStart || forcedMargin !== undefined;
-      const leadingMargin = forcedMargin ?? (atColumnStart ? startMargin ?? 0 : 0);
+      const leadingMargin = forcedMargin ?? (atColumnStart ? startMargin?.margin ?? 0 : 0);
+      const usesSharedStart = atColumnStart && forcedMargin === undefined && startMargin?.sharedWithFloats === true;
       // Apply the leading margin to this fragment only. An automatic
       // advance offers a full column when the margin takes up the room.
       if (leadingMargin > 0 && colTop - leadingMargin <= effBottom()) {
@@ -2179,6 +2184,7 @@ export class Flow {
               side: fl.side, band: box.width + box.spacing, bottom: paintTop - splitHeight,
             });
             if (boxTop === naturalTop) colTop = boxTop;
+            sharedFloatStart ||= usesSharedStart;
             atColumnStart = false;
             pendingSpaceAfter = 0;
             queue.shift();
@@ -2221,6 +2227,7 @@ export class Flow {
         // comparison is exact — resolveFloatTop returns the very naturalTop it
         // was given when nothing pushes the box.
         if (floatPlan.top === floatPlan.natural) colTop = floatPlan.top;
+        sharedFloatStart ||= usesSharedStart;
         atColumnStart = false;
         pendingSpaceAfter = 0;
         queue.shift();
@@ -2243,11 +2250,14 @@ export class Flow {
 
       // The first attempt in a float channel has already applied the leading
       // gap, which may be a negative margin.
+      const spaceBefore = sharedFloatStart && !inFlowStarted ? 0 : item2.spaceBefore ?? 0;
       const gap: number = skipFloatRetryGap ? 0
         : atLeadingMargin ? leadingMargin
-          : pendingSpaceAfter + g.paragraphSpacing + (item2.spaceBefore ?? 0);
+          : pendingSpaceAfter + g.paragraphSpacing + spaceBefore;
       skipFloatRetryGap = false;
-      const naturalTop = colTop - gap;
+      const retry = innerClearanceRetry;
+      innerClearanceRetry = undefined;
+      const naturalTop = retry?.top ?? colTop - gap;
       const top = clearTop !== undefined && item2.clearAfterSpacing ? Math.min(naturalTop, clearTop) : naturalTop;
       if (top < naturalTop) {
         // Clearance advances the pen even when the box itself is empty.
@@ -2257,15 +2267,20 @@ export class Flow {
 
       // Narrow the region at the element's top. For CSS text the float caps
       // line starts, while the column still caps the full line height.
-      const floatInsets = insetsAt(floats, top);
-      const { left: insetL, right: insetR } = floatInsets;
+      const inside = item2.innerClearances && resolveInnerClearance(floats, item2.innerClearances, top, retry?.limit);
+      const channelTop = inside?.top ?? top;
+      const insets = insetsAt(floats, channelTop);
+      const { left: insetL, right: insetR } = insets;
       const besideFloat = insetL > 0 || insetR > 0;
-      const reflowAtBoundary = besideFloat && !item2.floatIndependent;
+      const usesFloatArea = item2.usesFloatArea === true;
+      const floatInsets = usesFloatArea ? undefined : insets;
+      const reflowAtBoundary = besideFloat && !item2.floatIndependent && !usesFloatArea;
       // Defined whenever besideFloat: a non-zero inset means a float is in force.
-      const boundary = besideFloat ? nextBoundary(floats, top)! : 0;
+      const boundary = besideFloat ? nextBoundary(floats, channelTop)! : 0;
       const floatLineStartLimit = reflowAtBoundary && item2.wrapThroughFloat ? top - boundary : undefined;
-      const elemX = columnX(g, col) + insetL;
-      const elemWidth = g.columnWidth - insetL - insetR;
+      const columnLeft = columnX(g, col);
+      const elemX = columnLeft + (floatInsets?.left ?? 0);
+      const elemWidth = g.columnWidth - (floatInsets?.left ?? 0) - (floatInsets?.right ?? 0);
       const bottom = reflowAtBoundary && floatLineStartLimit === undefined ? Math.max(boundary, effBottom()) : effBottom();
       const availHeight = top - bottom;
 
@@ -2275,6 +2290,10 @@ export class Flow {
       // A left and a right band can swallow the column between them: skip the pen
       // to where it reopens rather than placing into a negative-width region.
       if (elemWidth <= 0) {
+        if (inside !== undefined) {
+          innerClearanceRetry = { top, limit: boundary };
+          break operationUnit;
+        }
         colTop = boundary;
         skipFloatRetryGap = item2.floatIndependent === true || item2.wrapThroughFloat === true;
         floats = pruneFloats(floats, colTop);
@@ -2337,6 +2356,7 @@ export class Flow {
           (b) => item2.measure!({
             width: elemWidth, availHeight: b, fragmentHeight: g.columnHeight, fragmentOverflow, besideFloat, floatInsets,
             leadingFloats, floatLineStartLimit,
+            clearanceGaps: inside?.gaps,
           }),
           availHeight, top - g.contentBottom, footFor,
           // The split fallback is for a column empty of content AND carry: one
@@ -2350,9 +2370,11 @@ export class Flow {
       const page = ensurePage(pageIdx); // create a page only when content needs it
       const res = item2.place({
         doc: this.doc, page, x: elemX, top, width: elemWidth, availHeight: budget,
-        ...printPlacement(pageIdx), fragmentX: columnX(g, col),
+        ...printPlacement(pageIdx), fragmentX: columnLeft,
         fragmentHeight: g.columnHeight, fragmentOverflow,
         paragraphSpacing: g.paragraphSpacing, structParent, besideFloat, floatInsets, leadingFloats, floatLineStartLimit,
+        floatArea: usesFloatArea && floats.length > 0 ? { x: columnLeft, width: g.columnWidth, floats } : undefined,
+        clearanceGaps: inside?.gaps,
       });
 
       if (res.drew || (res.breakAfter && res.remainder !== null)) {
@@ -2392,8 +2414,12 @@ export class Flow {
         queue.shift();
         break operationUnit;
       }
-      if (besideFloat) {
+      if (besideFloat && !usesFloatArea) {
         // Nothing fits in this channel, so continue where it widens.
+        if (inside !== undefined) {
+          innerClearanceRetry = { top, limit: boundary };
+          break operationUnit;
+        }
         colTop = boundary;
         skipFloatRetryGap = item2.floatIndependent === true || item2.wrapThroughFloat === true;
         floats = pruneFloats(floats, colTop);

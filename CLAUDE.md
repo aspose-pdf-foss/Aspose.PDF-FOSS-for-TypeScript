@@ -3549,13 +3549,16 @@ Source (`src/`):
   counting it here as well would double the space above it. A box that does
   NOT collapse (a float, a cleared box) contributes its own top margin and
   combines with nothing on either side.
-  **Note:** clearance is a deliberate SIMPLIFICATION. Real clearance depends
-  on where the floats are, and a cleared box whose clearance turns out to be
-  zero would collapse in a browser; this module has no float positions, takes
-  the conservative reading that a cleared box never collapses, and leaves the
-  actual clearing to `floatstack.ts` through the `clear` `zch2.4` passes to
-  Flow. HTML frames forward a child's clearance through their slices. Both
-  placers constrain the CSS border edge after resolving the leading gap.
+  Sibling gaps treat `clear` as a break in margin collapse. At the print
+  start the margin walk also collects the hypothetical margin with
+  `clear: none`. The lowerer selects the shared margin when leading floats
+  occupy only the opposite side. With a matching float it preserves the
+  adjoining ancestor margins and Flow places the block at the float's bottom
+  (f2jz.64).
+  HTML frames forward clearance from the border edge that owns it.
+  A padded or painted wrapper keeps its start while a clearing child extends
+  the frame from inside. Both placers resolve these edges after their leading
+  gaps and choose the text channel at the child's resulting edge (f2jz.63).
   An empty clearing slice can move the pen and carry spacing without
   becoming the content a heading keeps with.
   **Note, measured, and it covers NOTHING here:** treating `height` as an
@@ -3737,7 +3740,11 @@ Source (`src/`):
   If a child forces a page break, that same painter retains the frame in
   normal flow and queues the post-break contents separately. A propagated
   leading break moves the frame before any inner break detaches content
-  (f2jz.61).
+  (f2jz.61). Beside floats the frame uses the full block geometry. The
+  shared rectangle placer receives the active bands projected onto the
+  content box, so each line can use the channel at its own height. The
+  frame paints in the ordinary background phase beneath the floats. The
+  detached continuation starts in the next page's content box (f2jz.65).
   **Invariant:** the shortfall is computed against a holder SHARED by every
   decorator of one box, a continuation included. Per-element state pads each
   slice to the full minimum, so a three-child 100pt box comes out 300. Third
@@ -3838,6 +3845,11 @@ Source (`src/`):
   metadata is carried outside `spaceBefore` so natural breaks and native
   Flow spacing keep their own rules. The print root collects the leading
   margin during its existing margin-collapse walk (f2jz.39).
+  When HTML opens the print area with leading floats, the top margin can
+  also include the first in-flow block. Flow and rectangle placement apply
+  that shared margin once, then apply each float's own offset separately.
+  An independent block that needs a wider channel keeps its own gap
+  (f2jz.62).
   An authored break on the first in-flow child propagates in front of the
   enclosing block's leading floats. At a fresh page or rectangle this lets
   the floats and text start together. An in-flow sibling, including an empty

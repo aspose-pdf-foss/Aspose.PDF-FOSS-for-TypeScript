@@ -1093,6 +1093,26 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ### Fixed
 
+- **Fixed-height HTML frames beside floats.** A frame with an inner page
+  break keeps its full dimensions in flow. Its first lines wrap within the
+  float channels, the following block starts at the frame's bottom edge,
+  and the post-break content resumes separately. (f2jz.65)
+
+- **HTML clearance beside leading floats.** The first in-flow block clears
+  a matching float at its bottom edge even when the block's own top margin
+  is larger than the float. If clearance names only the opposite side, the
+  float and the block share the collapsed top margin. (f2jz.64)
+
+- **HTML clearance inside padded wrappers.** A clearing first child moves
+  below the matching float while the enclosing border and padding keep their
+  established positions. The wrapper includes the clearance in its height,
+  even when the child is empty. (f2jz.63)
+
+- **Collapsed top margins beside initial HTML floats.** The first in-flow
+  block and the leading floats share the collapsed top margin, including
+  when the block's authored page break is suppressed. A float's own margin
+  still offsets its box independently. (f2jz.62)
+
 - **Forced breaks inside definite-height HTML blocks.** An ordinary frame
   keeps its stated height in normal flow. The post-break contents continue
   at the next print fragment while following blocks keep their normal positions.

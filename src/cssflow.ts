@@ -52,7 +52,7 @@ import type { BoxNode, CssStackingContext } from './cssbox.js';
 import { buildBoxes, establishesStackingContext, groupsPositionedBlock, retainStackingSlots } from './cssbox.js';
 import type { ResolvedBox } from './cssresolve.js';
 import { marginPx, resolveBoxes, resolveInsets } from './cssresolve.js';
-import { breaksBefore, collapseMargins, outerMargins } from './cssmargin.js';
+import { breaksBefore, collapseMargins, outerMargins, type PrintStartMargins } from './cssmargin.js';
 import { flexAxes, flexStaticAlignment, layoutFlex, type FlexItem, type FlexRect } from './cssflex.js';
 import {
   gridOffset, inheritGridAxis as gridAxisSlice, placeGrid, sizeGridTracks,
@@ -313,7 +313,7 @@ interface Ctx {
   onNotRendered?: (r: NotRendered) => void;
   /** The containing width in px, for the same-side stacking report. */
   containingWidthPx: number;
-  printStartMargin?: number;
+  printStartMargins?: PrintStartMargins;
   /** Widest float so far on each side, in px — see the same-side rule. */
   lastFloat?: { left?: number; right?: number };
 }
@@ -1129,12 +1129,13 @@ function mapBoxInner(
       const firstBreak = elements.findIndex(isForcedPageBreak);
       const firstContent = firstBreak < 0 ? 0
         : elements.findIndex(element => !isForcedPageBreak(element) && element[pageOverlay] === undefined);
-      // Positioned frames use a single width. Retain the ordinary line layout
-      // where a preceding HTML float can still narrow the channel.
-      const handlesBreak = firstBreak >= 0 && firstContent >= 0 && c.lastFloat === undefined;
+      const handlesBreak = firstBreak >= 0 && firstContent >= 0;
       const contentWidth = pt(r.contentWidth);
       const unbrokenHeight = firstBreak < 0 ? measureElements(elements, contentWidth) : 0;
       if (handlesBreak || unbrokenHeight > pt(statedHeight) + 1e-8) {
+        if (handlesBreak && c.lastFloat !== undefined
+          && (frame.background || frame.layer || frame.borderTop || frame.borderRight || frame.borderBottom || frame.borderLeft))
+          c.stacking.separateFlowBackgrounds = true;
         const startsWithBreak = handlesBreak && firstBreak < firstContent;
         const firstChild = startsWithBreak && box.content.kind === 'blocks'
           ? box.content.children.find(child => child.float === 'none') : undefined;
@@ -1152,7 +1153,7 @@ function mapBoxInner(
         const width = contentWidth + frame.insetLeft + frame.insetRight;
         const height = pt(statedHeight) + frame.insetTop + frame.insetBottom;
         const block: PositionedBox = { x: pt(r.marginLeft), y: 0, width, height, frame, elements: contents,
-          contentWidth, contentHeight, fixedBlockSize: true, detachLeadingBreak };
+          contentWidth, contentHeight, fixedBlockSize: true, detachLeadingBreak, wrapAroundFloats: handlesBreak };
         const bands = positionedBoxes([block], pt(r.containingWidth ?? r.contentWidth), height, [], {
           ...spacing, fragmentRows: 'positioned', paginateOverflow: true,
         });
@@ -1222,7 +1223,7 @@ function mapBoxInner(
   const childContext: Ctx = !c.ignorePageBreaks && c.preservePageBreakMarkers === undefined && style.breakBefore === 'page'
     ? { ...c, preservePageBreakMarkers: 'leading' } : c;
   const kids = mapSiblings(box.content.children, r.contentWidth, childContext, allocatedHeight ?? layoutLength(style.height),
-    box.content.staticChildren, keepFirstBreakMargin, unframed && r.insetBottom > 0);
+    box.content.staticChildren, keepFirstBreakMargin, unframed && r.insetBottom > 0, !unframed && r.insetTop > 0);
   if (childContext !== c) c.lastFloat = childContext.lastFloat;
   return wrap(kids);
 }
@@ -2380,15 +2381,17 @@ function measureBox(box: BoxNode): { min: number; max: number } {
  *  and with the collapsed gaps spent as spaceBefore. */
 function mapSiblings(
   boxes: BoxNode[], widthPx: number, c: Ctx, containingHeight?: number, staticChildren?: Map<number, BoxNode[]>,
-  keepFirstBreakMargin = false, keepLastBreakMargin = false,
+  keepFirstBreakMargin = false, keepLastBreakMargin = false, keepFirstClearanceMargin = false,
 ): FlowElement[] {
   return runOperation('mapSiblings', undefined, (context) =>
-    mapSiblingsSteps(boxes, widthPx, c, context, containingHeight, staticChildren, keepFirstBreakMargin, keepLastBreakMargin));
+    mapSiblingsSteps(boxes, widthPx, c, context, containingHeight, staticChildren,
+      keepFirstBreakMargin, keepLastBreakMargin, keepFirstClearanceMargin));
 }
 
 function* mapSiblingsSteps(
   boxes: BoxNode[], widthPx: number, c: Ctx, context: OperationContext, containingHeight?: number,
   staticChildren?: Map<number, BoxNode[]>, keepFirstBreakMargin = false, keepLastBreakMargin = false,
+  keepFirstClearanceMargin = false,
 ): OperationSteps<FlowElement[]> {
   if (boxes.length === 0) return [];
   const resolved = resolveBoxes(boxes, widthPx, (box) => {
@@ -2397,7 +2400,7 @@ function* mapSiblingsSteps(
       ? intrinsicWidth(box, widthPx, c) : measureBox(box);
   });
   const capturePrintStart = boxes[0].el?.parent?.kind === 'document'
-    ? (margin: number) => { c.printStartMargin = pt(margin); } : undefined;
+    ? (margins: PrintStartMargins) => { c.printStartMargins = margins; } : undefined;
   const gaps = collapseMargins(resolved, c.ignorePageBreaks, keepLastBreakMargin, capturePrintStart);
   const out: FlowElement[] = [];
 
@@ -2465,6 +2468,13 @@ function* mapSiblingsSteps(
       }
     }
     const startsWithBreak = isForcedPageBreak(els[firstInFlow]);
+    // At a closed top edge the first clearing child's margin belongs inside
+    // the parent's frame. The sibling gap walk normally drops the first gap.
+    if (boxIndex === 0 && keepFirstClearanceMargin && first?.float === undefined
+      && (first?.clear !== undefined || first?.innerClearances !== undefined)) {
+      const top = outerMargins(resolved[boxIndex]).top;
+      if (top !== 0) els[firstInFlow] = withSpaceBefore(first, (first.spaceBefore ?? 0) + pt(top));
+    }
     if (!c.ignorePageBreaks && box.el !== null && box.style.breakBefore === 'page' && box.float === 'none'
       && !startsWithBreak) {
       out.push(authoredPageBreak);
@@ -2507,6 +2517,45 @@ function* mapSiblingsSteps(
     out.push(...trailing);
   }
   return out;
+}
+
+/** Resolve the first in-flow block's adjoining margin with leading floats. */
+function sharedLeadingFloatMargin(
+  margins: PrintStartMargins | undefined, elements: FlowElement[], first: number, width: number,
+): number | undefined {
+  const shared = margins?.withLeadingFloats;
+  if (shared === undefined) return undefined;
+  const { clearance } = shared;
+  if (clearance === undefined && !shared.needsFloatChannel) return shared.margin;
+
+  const floatInsets = { left: 0, right: 0 };
+  let clearanceMargin: number | undefined;
+  for (let i = first; i < elements.length; i++) {
+    const element = elements[i];
+    if (isForcedPageBreak(element)) {
+      if (clearance !== undefined) return undefined;
+      continue;
+    }
+    if (element[pageOverlay] !== undefined) continue;
+    const fl = element.float;
+    if (fl !== undefined) {
+      floatInsets[fl.side] = Math.max(floatInsets[fl.side], fl.content.width + fl.content.spacing);
+      if (clearance !== undefined && (clearance.side === 'both' || clearance.side === fl.side))
+        clearanceMargin = clearance.margin;
+      continue;
+    }
+    // Clearance separates the adjoining margins. The placers use the
+    // margin above the clearing box and put its border edge at the float bottom.
+    if (clearanceMargin !== undefined) return clearanceMargin;
+    if (!shared.needsFloatChannel) return shared.margin;
+    // An independent block starts after any floats that leave too little room.
+    const available = width - floatInsets.left - floatInsets.right;
+    const fits = available > 0 && element.floatIndependent === true && element.measure?.({
+      width: available, availHeight: Infinity, besideFloat: true, floatInsets, leadingFloats: true,
+    })?.fits === true;
+    return fits ? shared.margin : undefined;
+  }
+  return undefined;
 }
 
 /** Lower a parsed HTML document to a flat list of Flow elements.
@@ -2571,11 +2620,16 @@ export function* lowerHtmlSteps(root: HtmlDocument, options: CssFlowOptions, con
   for (const element of lowered) {
     if (element.spaceBefore) htmlPageBreakMargins.set(element, element.spaceBefore);
   }
-  const first = lowered.find(element => !isForcedPageBreak(element) && element[pageOverlay] === undefined);
-  const margin = c.printStartMargin ?? 0;
-  if (first !== undefined && (margin !== 0 || (first.float !== undefined && first.spaceBefore))) {
-    htmlStartMargins.set(first, margin);
-    htmlStartMargins.set(lowered, margin);
+  const firstIndex = lowered.findIndex(element => !isForcedPageBreak(element) && element[pageOverlay] === undefined);
+  const first = lowered[firstIndex];
+  const shared = first?.float === undefined ? undefined
+    : sharedLeadingFloatMargin(c.printStartMargins, lowered, firstIndex, options.width);
+  const sharedWithFloats = shared !== undefined;
+  const margin = pt(shared ?? c.printStartMargins?.margin ?? 0);
+  if (first !== undefined && (margin !== 0 || sharedWithFloats || (first.float !== undefined && first.spaceBefore))) {
+    const start = { margin, sharedWithFloats };
+    htmlStartMargins.set(first, start);
+    htmlStartMargins.set(lowered, start);
   }
   return { elements: lowered, skipped: c.skipped, unsupported };
 }

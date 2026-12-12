@@ -162,6 +162,86 @@ describe('HTML print page breaks', () => {
     expect(spaced('Below')[0]).toBeCloseTo(0);
   });
 
+  describe('the collapsed margin beside initial floats', () => {
+    const styles = '<style>html,body,p{margin:0;font:10pt/12pt monospace}</style>';
+    const float = '<div style="float:left;width:60pt;height:37pt;margin-right:8pt">Float</div>';
+    const paragraphs = '<p style="margin-top:8pt">A</p><p>Tail</p>';
+    const options = { format: gridTrackPrint, ...noMargins };
+
+    it.each([
+      ['document', false], ['document', true], ['flow', true], ['page rectangle', false], ['page rectangle', true],
+    ] as const)('shares the paragraph margin in a %s with author break %s', (entry, breaks) => {
+      const doc = Document.New();
+      const html = styles + float + (breaks ? paragraphs.replace('margin-top:', 'break-before:page;margin-top:') : paragraphs);
+      if (entry === 'document') doc.AddHtml(html, options);
+      else if (entry === 'flow') {
+        const flow = doc.NewFlow({ ...options, format: PageFormat.custom(500, 150), columns: 2, columnGap: 20 });
+        flow.AddHtml(html);
+        flow.Render();
+      } else expect(doc.AddPage(gridTrackPrint).page.AddHtml(html, [0, 0, 240, 150]).remainder).toEqual([]);
+      expect(doc.Pages.map(pageWords)).toEqual(['A Float Tail']);
+      const [floating, a, tail] = doc.Pages[0].GetTextFragments();
+      expect(150 - a.quad[1]).toBeCloseTo(16.625);
+      expect(floating.quad[1]).toBeCloseTo(a.quad[1]);
+      expect(a.quad[0]).toBeCloseTo(68);
+      expect(a.quad[1] - tail.quad[1]).toBeCloseTo(12);
+    });
+
+    it.each([
+      [8, 5], [-8, 0], [8, -5],
+    ])('applies the %ipt shared margin and %ipt independent float margin', (margin, floatMargin) => {
+      const { pages } = Document.New().AddHtml(styles + float.replace('height:37pt', `height:37pt;margin-top:${floatMargin}pt`)
+        + paragraphs.replace('8pt', `${margin}pt`), options);
+      expect(pages.map(pageWords)).toEqual(['A Float Tail']);
+      const [floating, a, tail] = pages[0].GetTextFragments();
+      expect(150 - a.quad[1]).toBeCloseTo(8.625 + margin);
+      expect(a.quad[1] - floating.quad[1]).toBeCloseTo(floatMargin);
+      expect(a.quad[1] - tail.quad[1]).toBeCloseTo(12);
+    });
+
+    it.each([
+      ['leading floats on both sides', float + '<div style="float:right;width:60pt;height:42pt">Right</div>' + paragraphs, 8],
+      ['an ancestor with a larger margin', '<style>body{margin-top:12pt}</style>' + float + paragraphs, 12],
+      ['a wrapper around the float alone', '<section>' + float + '</section>' + paragraphs, 8],
+      ['an empty block between float and paragraph', float + '<div style="margin-top:5pt"></div>' + paragraphs, 8],
+    ] as const)('resolves the shared position with %s', (_case, markup, margin) => {
+      const { pages } = Document.New().AddHtml(styles + markup, options);
+      expect(pages).toHaveLength(1);
+      const fragments = pages[0].GetTextFragments().filter(fragment => fragment.text !== 'Tail');
+      expect(fragments.length).toBeGreaterThanOrEqual(2);
+      for (const fragment of fragments) expect(150 - fragment.quad[1]).toBeCloseTo(8.625 + margin);
+    });
+
+    it('retains the top margin on each page when an intervening empty block keeps the break', () => {
+      const { pages } = Document.New().AddHtml(styles + float + '<div></div>'
+        + paragraphs.replace('margin-top:', 'break-before:page;margin-top:'), options);
+      expect(pages.map(pageWords)).toEqual(['Float', 'A Tail']);
+      expect(150 - pages[0].GetTextFragments()[0].quad[1]).toBeCloseTo(16.625);
+      expect(150 - pages[1].GetTextFragments()[0].quad[1]).toBeCloseTo(16.625);
+    });
+
+    it('shares the margin when the first flex block fits in the initial float channel', () => {
+      const { pages } = Document.New().AddHtml(styles + float
+        + '<section style="display:flex;margin-top:8pt"><p>A</p></section><p>Tail</p>', options);
+      expect(pages.map(pageWords)).toEqual(['A Float Tail']);
+      const [floating, a] = pages[0].GetTextFragments();
+      expect(150 - a.quad[1]).toBeCloseTo(16.625);
+      expect(floating.quad[1]).toBeCloseTo(a.quad[1]);
+      expect(a.quad[0]).toBeCloseTo(68);
+    });
+
+    it('keeps the paragraph gap when HTML is added after in-flow content', () => {
+      const doc = Document.New();
+      const flow = doc.NewFlow(options);
+      flow.AddParagraph('Lead', { font: 'Courier', fontSize: 10, leading: 12 });
+      flow.AddHtml(styles + float + paragraphs);
+      const [page] = flow.Render();
+      const floating = page.GetTextFragments().find(fragment => fragment.text === 'Float')!;
+      const a = page.GetTextFragments().find(fragment => fragment.text === 'A')!;
+      expect(floating.quad[1] - a.quad[1]).toBeCloseTo(8);
+    });
+  });
+
   it('moves a float to the next page when the retained margin leaves too little room', () => {
     const doc = Document.New();
     const { pages, skipped } = doc.AddHtml('<style>body,p{margin:0;font:10pt/12pt serif}</style>'
@@ -774,6 +854,118 @@ describe('HTML print page breaks', () => {
     const [b] = doc.Pages[1].GetTextFragments();
     expect(a.quad[1] - tail.quad[1]).toBeCloseTo(30);
     expect(b.quad[1]).toBeCloseTo(a.quad[1]);
+  });
+
+  it.each(['document', 'two-column flow', 'page rectangle'] as const)('keeps a fixed frame beside a float in a %s', entry => {
+    const markup = '<style>html,body,p{margin:0;font:10pt/12pt monospace}</style>'
+      + '<div style="float:left;width:60pt;height:37pt;margin-right:8pt;background:blue">Float</div>'
+      + '<section style="width:180pt;height:30pt;background:red"><p>A</p>'
+      + '<p style="break-before:page">B</p></section><p>Tail</p>';
+    const doc = Document.New();
+    if (entry === 'document') doc.AddHtml(markup, { format: gridTrackPrint, ...noMargins });
+    else if (entry === 'two-column flow') {
+      const flow = doc.NewFlow({ format: PageFormat.custom(500, 150), columns: 2, columnGap: 20, ...noMargins });
+      flow.AddHtml(markup);
+      flow.Render();
+    } else {
+      const area: [number, number, number, number] = [0, 0, 240, 150];
+      const first = doc.AddPage(gridTrackPrint).page;
+      const { remainder, usedHeight } = first.AddHtml(markup, area);
+      expect(usedHeight).toBeCloseTo(42);
+      const second = doc.AddPage(gridTrackPrint).page;
+      expect(placeElements(doc, second, remainder, area).remainder).toEqual([]);
+    }
+    expect(doc.Pages.map(pageWords)).toEqual(['A Float Tail', 'B']);
+    expect(fillsOf(doc.Pages, '1,0,0')).toEqual([[[0, 120, 180, 30]], []]);
+    expect(decodePng(doc.Pages[0].ToImage({ scale: 1 })).at(50, 20).slice(0, 3)).toEqual([0, 0, 255]);
+    const first = doc.Pages[0].GetTextFragments();
+    const a = first.find(fragment => fragment.text === 'A')!;
+    const tail = first.find(fragment => fragment.text === 'Tail')!;
+    const [b] = doc.Pages[1].GetTextFragments();
+    expect(a.quad[0]).toBeCloseTo(68);
+    expect(tail.quad[0]).toBeCloseTo(68);
+    expect(a.quad[1] - tail.quad[1]).toBeCloseTo(30);
+    expect(b.quad[0]).toBeCloseTo(0);
+    expect(b.quad[1]).toBeCloseTo(a.quad[1]);
+  });
+
+  it('uses the fixed frame content width when a line wraps beside a float', () => {
+    const markup = '<style>html,body,p{margin:0;font:10pt/12pt monospace}</style>'
+      + '<div style="float:left;width:60pt;height:37pt;margin-right:8pt">Float</div>'
+      + '<section style="width:180pt;height:30pt;background:red">'
+      + '<p>ABCDEFGHIJKLMNO PQRSTUVWXYZABCD EFGHIJ</p><p style="break-before:page">B</p></section><p>Tail</p>';
+    const { pages } = Document.New().AddHtml(markup, { format: gridTrackPrint, ...noMargins });
+    expect(pages.map(pageWords)).toEqual(['ABCDEFGHIJKLMNO EFGHIJ Float PQRSTUVWXYZABCD Tail', 'B']);
+    const first = pages[0].GetTextFragments();
+    const lines = ['ABCDEFGHIJKLMNO', 'PQRSTUVWXYZABCD', 'EFGHIJ', 'Tail']
+      .map(label => first.find(fragment => fragment.text === label)!.quad);
+    expect(lines.map(quad => quad[0])).toEqual([68, 68, 68, 68]);
+    expect(lines.map(quad => lines[0][1] - quad[1])).toEqual([0, 12, 24, 30]);
+  });
+
+  it('updates the line channel at each float boundary inside a fixed frame', () => {
+    const markup = '<style>html,body,p{margin:0;font:10pt/12pt monospace}</style>'
+      + '<div style="float:left;width:60pt;height:18pt;margin-right:8pt">Float</div>'
+      + '<div style="float:right;width:60pt;height:37pt;margin-left:8pt">Right</div>'
+      + '<section style="width:180pt;height:54pt;background:red">'
+      + '<p style="text-align:right">One<br>Two<br>Tri<br>For<br>Fiv</p>'
+      + '<p style="break-before:page">B</p></section><p>Tail</p>';
+    const { pages } = Document.New().AddHtml(markup, { format: gridTrackPrint, ...noMargins });
+    expect(pages.map(pageWords)).toEqual(['Fiv Float For One Right Tail Tri Two', 'B']);
+    const first = pages[0].GetTextFragments();
+    const lines = ['One', 'Two', 'Tri', 'For', 'Fiv'].map(label => first.find(fragment => fragment.text === label)!.quad);
+    expect(lines.map(quad => quad[0])).toEqual([154, 154, 154, 154, 162]);
+    expect(lines.map(quad => lines[0][1] - quad[1])).toEqual([0, 12, 24, 36, 48]);
+  });
+
+  it('keeps the fixed frame in place when a float fills the line channel', () => {
+    const markup = '<style>html,body,p{margin:0;font:10pt/12pt monospace}</style>'
+      + '<div style="float:left;width:232pt;height:37pt;margin-right:8pt">Float</div>'
+      + '<section style="width:180pt;height:30pt;background:red"><p>A</p>'
+      + '<p style="break-before:page">B</p></section><p>Tail</p>';
+    const { pages } = Document.New().AddHtml(markup, { format: gridTrackPrint, ...noMargins });
+    expect(pages.map(page => page.GetTextFragments().map(fragment => fragment.text).sort()))
+      .toEqual([['A', 'Float', 'Tail'], ['B']]);
+    expect(fillsOf(pages, '1,0,0')).toEqual([[[0, 120, 180, 30]], []]);
+    const fragments = pages[0].GetTextFragments();
+    const a = fragments.find(item => item.text === 'A')!;
+    const tail = fragments.find(item => item.text === 'Tail')!;
+    const floating = fragments.find(item => item.text === 'Float')!;
+    expect([a.quad[0], tail.quad[0]]).toEqual([0, 0]);
+    expect(floating.quad[1] - a.quad[1]).toBeCloseTo(37);
+    expect(tail.quad[1]).toBeCloseTo(a.quad[1]);
+  });
+
+  it('clears a float outside the fixed frame content width', () => {
+    const markup = '<style>html,body,p{margin:0;font:10pt/12pt monospace}</style>'
+      + '<div style="float:right;width:60pt;height:37pt;margin-left:8pt">Right</div>'
+      + '<section style="width:100pt;height:30pt;background:red"><p style="clear:right">A</p>'
+      + '<p style="break-before:page">B</p></section><p>Tail</p>';
+    const { pages } = Document.New().AddHtml(markup, { format: gridTrackPrint, ...noMargins });
+    expect(pages.map(pageWords)).toEqual(['A Right Tail', 'B']);
+    expect(fillsOf(pages, '1,0,0')).toEqual([[[0, 120, 100, 30]], []]);
+    const fragments = pages[0].GetTextFragments();
+    const a = fragments.find(item => item.text === 'A')!;
+    const tail = fragments.find(item => item.text === 'Tail')!;
+    const right = fragments.find(item => item.text === 'Right')!;
+    expect(right.quad[1] - a.quad[1]).toBeCloseTo(37);
+    expect(right.quad[1] - tail.quad[1]).toBeCloseTo(30);
+  });
+
+  it('carries a fixed frame taller than the page after starting beside a float', () => {
+    const markup = '<style>html,body,p{margin:0;font:10pt/12pt monospace}</style>'
+      + '<div style="float:left;width:60pt;height:37pt;margin-right:8pt">Float</div>'
+      + '<section style="width:180pt;height:170pt;background:red"><p>A</p>'
+      + '<p style="break-before:page">B</p></section><p>Tail</p>';
+    const { pages } = Document.New().AddHtml(markup, { format: gridTrackPrint, ...noMargins });
+    expect(pages.map(pageWords)).toEqual(['A Float', 'B Tail']);
+    expect(fillsOf(pages, '1,0,0')).toEqual([[[0, 0, 180, 150]], [[0, 130, 180, 20]]]);
+    const a = pages[0].GetTextFragments().find(fragment => fragment.text === 'A')!;
+    const b = pages[1].GetTextFragments().find(fragment => fragment.text === 'B')!;
+    const tail = pages[1].GetTextFragments().find(fragment => fragment.text === 'Tail')!;
+    expect(a.quad[0]).toBeCloseTo(68);
+    expect(b.quad[0]).toBeCloseTo(0);
+    expect(b.quad[1] - tail.quad[1]).toBeCloseTo(20);
   });
 
   it.each([

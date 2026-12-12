@@ -15,14 +15,10 @@
  *  A non-collapsing box contributes its OWN top margin as its gap and
  *  combines with nothing on either side.
  *
- *  Note, and it is a SIMPLIFICATION recorded rather than discovered: real
- *  clearance depends on where the floats actually are, and a cleared box
- *  whose clearance turns out to be zero WOULD collapse with its predecessor
- *  in a browser. This module positions nothing and has no float positions, so
- *  it takes the conservative reading — a cleared box never collapses — and
- *  the actual clearing is floatstack.ts's, through the `clear` zch2.4 passes
- *  to Flow. The divergence is at most a few points of extra space above an
- *  element the author already asked to be pushed down.
+ *  Sibling gaps treat `clear` as a break in margin collapse. At the print
+ *  start, also collect the hypothetical margin with `clear: none`. The
+ *  HTML lowerer uses the leading float sides to choose the starting margin,
+ *  and Flow resolves clearance from the placed floats' bottom edges.
  *
  *  Note for zch2.4, and it is the whole point of returning GAPS: flow.ts adds
  *  `spaceAfter + paragraphSpacing + spaceBefore` between consecutive elements
@@ -57,11 +53,15 @@ function collapses(r: ResolvedBox): boolean {
   return r.box.float === 'none' && r.box.clear === 'none';
 }
 
+function independentDisplay(display: BoxNode['style']['display']): boolean {
+  return display === 'flex' || display === 'inline-flex'
+    || display === 'grid' || display === 'inline-grid';
+}
+
 /** A box's in-flow block children, resolved against its own content width —
  *  which is exactly what a child's containing block is. */
 function childrenOf(r: ResolvedBox): ResolvedBox[] {
-  if (r.box.kind === 'table' || r.box.style.display === 'flex' || r.box.style.display === 'inline-flex'
-    || r.box.style.display === 'grid' || r.box.style.display === 'inline-grid') return [];
+  if (r.box.kind === 'table' || independentDisplay(r.box.style.display)) return [];
   const c = r.box.content;
   if (c.kind !== 'blocks') return [];
   return resolveBoxes(c.children, r.contentWidth);
@@ -138,32 +138,70 @@ export function outerMargins(r: ResolvedBox): { top: number; bottom: number } {
   return { top: escapedTop(r), bottom: escapedBottom(r) };
 }
 
+export interface PrintStartMargins {
+  margin: number;
+  /** Shared start assuming the first in-flow block needs no clearance. */
+  withLeadingFloats?: {
+    margin: number;
+    needsFloatChannel: boolean;
+    clearance?: { side: Exclude<BoxNode['clear'], 'none'>; margin: number };
+  };
+}
+
 /** Collect the margins that collapse to the top of the initial print area.
  *  A nonzero author margin makes the collapsed result relevant to placement. */
-function printStartMargin(root: ResolvedBox): number {
+function printStartMargins(root: ResolvedBox): PrintStartMargins {
   let positive = 0, negative = 0, authored = false;
+  let beforeFloats: number | undefined;
+  let shared: PrintStartMargins['withLeadingFloats'];
+  const value = () => authored ? positive + negative : 0;
   const add = (value: number, fromAuthor: boolean | undefined): void => {
     positive = Math.max(positive, value);
     negative = Math.min(negative, value);
     if (value !== 0 && fromAuthor) authored = true;
   };
   const collect = (box: ResolvedBox): boolean => {
-    const style = box.box.style;
+    const followsFloat = beforeFloats !== undefined;
+    const { style, clear } = box.box;
+    const adjoiningMargin = value();
     add(box.marginTop, style.marginTopAuthored);
-    if (!collapses(box)) return false;
-    if (isEmpty(box)) {
-      add(box.marginBottom, style.marginBottomAuthored);
-      return true;
-    }
-    if (openTop(box)) {
-      for (const child of childrenOf(box)) {
-        if (!collapses(child) || !collect(child)) break;
+    if (collapses(box)) {
+      if (isEmpty(box)) {
+        add(box.marginBottom, style.marginBottomAuthored);
+        return true;
       }
+      if (openTop(box)) {
+        const children = childrenOf(box);
+        let onlyFloats = children.length > 0;
+        for (const child of children) {
+          if (child.box.float !== 'none') {
+            beforeFloats ??= value();
+            continue;
+          }
+          onlyFloats = false;
+          if ((beforeFloats === undefined && child.box.clear !== 'none') || !collect(child)) break;
+        }
+        // Floats leave an ordinary wrapper with no in-flow height.
+        if (onlyFloats && openBottom(box)) {
+          add(box.marginBottom, style.marginBottomAuthored);
+          return true;
+        }
+      }
+    }
+    if (followsFloat) {
+      shared ??= {
+        margin: value(),
+        needsFloatChannel: box.box.kind === 'table' || independentDisplay(style.display),
+        clearance: clear === 'none' ? undefined : { side: clear, margin: adjoiningMargin },
+      };
     }
     return false;
   };
   collect(root);
-  return authored ? positive + negative : 0;
+  return {
+    margin: beforeFloats ?? value(),
+    withLeadingFloats: authored ? shared : undefined,
+  };
 }
 
 /** A first in-flow child's page break can start the enclosing block. */
@@ -185,7 +223,7 @@ export function breaksBefore(box: BoxNode, stopAtClear = false): boolean {
  *  the final collapsed margin as the last entry. */
 export function collapseMargins(
   resolved: ResolvedBox[], ignorePageBreaks = false, retainTrailing = false,
-  onPrintStart?: (margin: number) => void,
+  onPrintStart?: (margins: PrintStartMargins) => void,
 ): number[] {
   const out: number[] = [];
   /** The run of adjoining margins accumulated so far and not yet emitted, or
@@ -195,10 +233,10 @@ export function collapseMargins(
   for (const r of resolved) {
     // At the print root the first gap is passed separately. Reuse its
     // leading-edge walk since the first sibling gap does not use it.
-    const printStart = out.length === 0 ? onPrintStart : undefined;
-    const top = printStart === undefined ? escapedTop(r) : printStartMargin(r);
+    const printStart = out.length === 0 && onPrintStart !== undefined ? printStartMargins(r) : undefined;
+    const top = printStart?.margin ?? escapedTop(r);
     const bottom = escapedBottom(r);
-    printStart?.(top);
+    if (printStart !== undefined) onPrintStart?.(printStart);
     // At a forced break, only the margins on the new page survive.
     if (!ignorePageBreaks && breaksBefore(r.box)) pending = null;
 
