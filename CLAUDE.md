@@ -3583,10 +3583,9 @@ Source (`src/`):
   computed-style corpus could not have tested this rule set. The suite
   compares CUMULATIVE offsets rather than per-sibling gaps, because a
   zero-height box is not placed within the collapsed margin it sits in.
-  **Note on the ceiling, and it is the part a reader will get wrong:**
-  ABSOLUTE POSITIONS ARE OUTSIDE THE CORPUS, because we produce none. So are
-  floats, line breaking, inline geometry and clearance.
-  `test/fixtures/css-box/PROVENANCE.md` says so at the top.
+  The box goldens cover normal-flow geometry. Separate print fixtures cover
+  positioning, float channels, inline geometry and page fragmentation.
+  [HTML print verification](docs/superpowers/notes/2026-12-12-html-print-fidelity.md)
 - **cssflex.ts** — resolve flex lines, item sizes, and alignment in CSS
   pixels. Each line distributes its own free space. A bound on one item
   can redistribute space to its peers. The mapper measures item content
@@ -3923,6 +3922,14 @@ Source (`src/`):
   opportunity. Layered slices reserve their place in paint order and resolve
   against the full painted span when the frame ends. The extra paint consumes
   no flow height (f2jz.56).
+  **Invariant (`f2jz.69`, `f2jz.70`):** a padded or painted frame preserves
+  its full width across all slices in a run containing a clearing child.
+  The child still receives the float channel available at its own border
+  edge. Clearance advances the child inside the owning slice, so the
+  background and side edges cover the gap. If the child cannot start on the
+  current page, the frame can paint before forwarding the child remainder.
+  `test/css-float.test.ts` checks the full-width border, continuous paint and
+  the margin of an empty child when no matching float is active.
   **Invariant:** when edge colours differ, the ring is clipped per edge by
   `edgeWedges`, whose joins run from the outer corner along its diagonal to
   where that diagonal meets the INNER ROUNDED PATH. That is exact rather than
@@ -15032,15 +15039,16 @@ Source (`src/`):
   declared fields is not comparable to `Record<string, …>` and `tsc` rejects
   the direct cast (TS2352) — vitest strips types and stays green, which is how
   it reached a commit with `npm run typecheck` red.
-- **node.ts** — file-based convenience wrappers, and the only module that
-  reaches `node:fs` on behalf of a caller. `mergePdfFiles` owns its inputs until
+- **node.ts** — file-based convenience wrappers for PDF operations and imports.
+  `mergePdfFiles` owns its inputs until
   all borrowed stream ranges have been written. It uses positional reads for
   ordinary merges of two or more regular inputs totaling at least 64 MiB with
   a distinct destination. Smaller and specialized saves use the buffered route.
   Public `Document.Merge` results own their streams independently of the inputs.
-  Every wrapper but one is PDF-in;
-  `htmlFileToPdf` (`zch2.8`) is the exception and the only entry point in the
-  library that reads HTML from a file.
+  `htmlFileToPdf` (`zch2.8`) decodes an HTML file, uses the shared paginated
+  importer, and returns both diagnostic arrays. Stylesheet font URLs still
+  use the caller's `resolveFont` callback. `textFileToPdf` and `docxFileToPdf`
+  provide the corresponding file import paths for text and DOCX.
   **Invariant:** it resolves a relative `<img src>` from the input's own
   directory and CONFINES it there — a URL scheme, an absolute path, and
   anything that climbs out with `..` are refused, and a refused src lands in

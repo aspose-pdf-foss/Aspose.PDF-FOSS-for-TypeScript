@@ -178,8 +178,7 @@ class BoxElement implements FlowElement {
   get keepWithNext(): boolean | undefined { return this.inner.keepWithNext; }
   get clearAfterSpacing(): boolean { return this.clear !== undefined; }
   get clearanceOnly(): boolean | undefined {
-    return this.inner.clearanceOnly && this.innerClearances === undefined
-      && this.padTop === 0 && this.padBottom === 0 && this.frame.minHeight === 0;
+    return this.inner.clearanceOnly && this.padTop === 0 && this.padBottom === 0 && this.frame.minHeight === 0;
   }
   get floatIndependent(): boolean | undefined { return this.inner.floatIndependent; }
   get wrapThroughFloat(): boolean | undefined { return this.inner.wrapThroughFloat; }
@@ -734,7 +733,10 @@ export function frameBoxes(
   const flow = inner.filter((el) => el.float === undefined && !isForcedPageBreak(el));
   const firstChild = flow[0];
   const firstClears = firstChild?.clear !== undefined || firstChild?.innerClearances !== undefined;
-  const preserveFloatWidth = firstClears && (frame.insetTop !== 0 || paints);
+  // Every slice of an enclosing frame keeps the same width, including slices
+  // that precede a clearing descendant. The descendant still uses the float channel.
+  const preserveFloatWidth = (frame.insetTop !== 0 || paints)
+    && flow.some(el => el.clear !== undefined || el.innerClearances !== undefined);
   // A closed top edge keeps the child's own leading margin inside the frame.
   const childGap = firstClears && frame.insetTop !== 0 ? firstChild.spaceBefore ?? 0 : 0;
   const run: BoxRun = { used: 0, preserveFloatWidth };
@@ -763,13 +765,14 @@ export function frameBoxes(
     if (el.float !== undefined || isForcedPageBreak(el)) return el;
     const i = n++;
     const frameClear = i === 0 ? spacing.clear : undefined;
-    const childClear = i === 0 && preserveFloatWidth ? el.clear : undefined;
-    const childStart = i === 0 && (childClear !== undefined || childGap !== 0) ? { gap: childGap, clear: childClear } : undefined;
+    const childClear = preserveFloatWidth ? el.clear : undefined;
+    const gap = i === 0 ? childGap : 0;
+    const childStart = childClear !== undefined || gap !== 0 ? { gap, clear: childClear } : undefined;
     const blockClear = childClear === undefined ? el.clear : undefined;
     const clear = frameClear && blockClear && frameClear !== blockClear ? 'both' : frameClear ?? blockClear;
     return new BoxElement(
       el, frame, i === 0, i === flow.length - 1,
-      (i === 0 ? (spacing.spaceBefore ?? 0) - childGap : 0) + (el.spaceBefore ?? 0),
+      (i === 0 ? (spacing.spaceBefore ?? 0) - gap : 0) + (el.spaceBefore ?? 0),
       el.spaceAfter ?? 0,
       clear,
       run,

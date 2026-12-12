@@ -5,6 +5,9 @@ rights-aware export when a documented legacy consumer needs it. The sources
 checked did not identify a consumer of TypeScript PDF-to-HTML output with an EOT
 requirement. [Parity roadmap](https://chatgpt.com/space/page_4c5f78062b0481919e8111a6a72b7e8b)
 
+`f2jz.6` is closed with that deferral decision. The fixed-layout HTML exporter
+can inline WOFF with `fonts: 'embed'` and has no EOT sidecar option.
+
 ## Evidence
 
 | Source | Finding |

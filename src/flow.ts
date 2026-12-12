@@ -1798,10 +1798,10 @@ export class Flow {
    *  wraps where a one-column flow does not: an HTML box resolves against a
    *  containing width when it is BUILT, not when it places.
    *
-   *  Unlike the other `Add*` methods this returns a report rather than `this`:
-   *  `skipped` names every construct that did not render (a table, an image, a
-   *  float), and without it a caller cannot tell a dropped table from an empty
-   *  document. */
+   *  The result contains `skipped` for constructs dropped or degraded during
+   *  import and `unsupported` for CSS declarations the cascade could not use.
+   *  Set `options.onNotRendered` to collect additional placement reports
+   *  during `Render`. */
   AddHtml(src: string | HtmlDocument, options: HtmlFlowOptions = {}): HtmlFlowResult {
     return runOperation('AddHtml', options, (context) => this.addHtmlSteps(src, options, context));
   }

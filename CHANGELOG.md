@@ -31,6 +31,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   percentage columns and legacy cell padding and spacing, including zero
   padding in narrow cells. The full R.R. Donnelley filing and an excerpt
   were remeasured against Chrome print. (f2jz.10)
+  [Filing measurements](docs/superpowers/notes/2026-12-09-rrd-filing-fidelity.md)
 
 - **Positioned HTML print continuation.** Oversized transformed and absolute
   boxes can split across pages with their links and widgets. Inline text
@@ -1092,6 +1093,11 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   pixels and content streams are not bounded yet. (ibzo.2)
 
 ### Fixed
+
+- **HTML wrapper backgrounds across float clearance.** When a later child
+  clears a float, the enclosing wrapper keeps its full width and paints its
+  background and side borders through the clearance. Text still follows
+  the available float channel. (f2jz.70)
 
 - **HTML wrappers around a clearing child at a page break.** When clearance
   leaves too little room for the first child, the wrapper still paints its

@@ -4901,9 +4901,11 @@ export class Document {
   }
 
   /** Render a whole HTML document, appending freshly sized pages to the end of
-   *  this document. The one-call form of `NewFlow` + `AddHtml` + `Render`;
-   *  `options` carries both the HTML options (`resolveFamily`) and the flow's
-   *  page geometry (`format`, `columns`, `margin*`, `tagged`, `lang`).
+   *  this document. This combines `NewFlow`, `AddHtml` and `Render`. Pass
+   *  `HtmlFlowOptions` for font and image resolution or interactive controls,
+   *  and `FlowOptions` for page geometry and tagging. The result includes
+   *  the new pages, rendering diagnostics in `skipped`, and CSS declarations
+   *  the cascade could not use in `unsupported`.
    *
    *  The document's own `<title>` becomes the PDF title when no explicit
    *  `title` is given — an explicit one always wins. Unlike Markdown, which

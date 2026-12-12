@@ -1,5 +1,12 @@
 # RRD filing fidelity
 
+The final pinned comparison matched Chrome's 340 pages and all 243 section
+spans when TypeScript used Times New Roman for generic serif and the measured
+466.50 pt body width. With the original TypeScript settings it printed 352
+pages. Chrome controls reproduced the 12 extra pages by matching the original
+TypeScript body width and blank spacer leading. The sections below preserve
+the baseline and the successive measurements.
+
 The initial TypeScript `Document.AddHtml` run aborted in a table on the fourth
 source section. A six-section excerpt exposed gaps in page breaks, internal
 links, and table sizing. The `f2jz.10` remeasurement follows the baseline.

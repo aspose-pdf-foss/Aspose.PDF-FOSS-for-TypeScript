@@ -365,6 +365,36 @@ describe('CSS clearance on ordinary blocks', () => {
     expect(first.quad[1] - clear.quad[1]).toBeCloseTo(36);
   });
 
+  it('paints the full wrapper through a later child’s clearance', () => {
+    const { pages } = Document.New().AddHtml(styles + left
+      + '<section style="padding-top:8pt;border-top:1pt solid red;background:lime">'
+      + '<p>First</p><p style="clear:left">Clear</p><p>Inside</p></section>', options);
+    expect(pages).toHaveLength(1);
+    const page = pages[0];
+    const [floating, first, clear, inside] = page.GetTextFragments();
+    expect(first.quad[0]).toBeCloseTo(45);
+    expect(floating.quad[1] - first.quad[1]).toBeCloseTo(9);
+    expect(clear.quad[0]).toBeCloseTo(0);
+    expect(floating.quad[1] - clear.quad[1]).toBeCloseTo(36);
+    expect(clear.quad[1] - inside.quad[1]).toBeCloseTo(9);
+    expect(horizontalBorders(page)).toEqual([[0, 194, 240, 1]]);
+
+    const rendered = decodePng(page.ToImage({ scale: 1 }));
+    for (const x of [30, 120]) {
+      for (let y = 1; y < 54; y++) {
+        expect(rendered.at(x, y).slice(0, 3), `wrapper background at (${x}, ${y})`).toEqual([0, 255, 0]);
+      }
+      expect(rendered.at(x, 54).slice(0, 3)).toEqual([255, 255, 255]);
+    }
+  });
+
+  it('retains the margin of a later empty clearing child without a matching float', () => {
+    const { pages } = Document.New().AddHtml(styles + right + '<section style="background:lime">'
+      + '<p>First</p><div style="clear:left;margin-top:8pt"></div><p>After</p></section>', options);
+    const [, first, after] = pages[0].GetTextFragments();
+    expect(first.quad[1] - after.quad[1]).toBeCloseTo(17);
+  });
+
   it('moves content after an empty clearing block below the float', () => {
     const page = Document.New().AddPage(format).page;
     const { usedHeight, remainder } = page.AddHtml(styles + left + '<div style="clear:left"></div><p>After</p>',

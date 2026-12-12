@@ -27,11 +27,9 @@ import { runOperation, type OperationContext, type OperationSteps } from './oper
  *  and notes the collision is a compile error only because both are exported
  *  from index.ts.
  *
- *  Invariant: THE CALLER MUST PLACE WITH `paragraphSpacing: 0`. zch2.4 puts
- *  the whole collapsed margin in spaceBefore, and flow.ts ADDS
- *  `spaceAfter + paragraphSpacing + spaceBefore`. Measured: both
- *  normalizeFlowOptions and page.AddMarkdown's own option already default it
- *  to 0, so the contract holds for every caller who says nothing. */
+ *  CSS collapsed margins are already carried in `spaceBefore`. Place with
+ *  the default `paragraphSpacing: 0` to reproduce them. An explicit
+ *  `paragraphSpacing` adds a gap between elements. */
 
 import type { Document } from './document.js';
 import type { HtmlDocument, HtmlElement, HtmlNode } from './htmldom.js';
@@ -77,10 +75,9 @@ export interface HtmlFlowOptions extends OperationControlOptions {
 
 /** What every HTML entry point reports. */
 export interface HtmlFlowResult {
-  /** Every construct that did not render as the source specified, in report
-   *  order. `kind` separates `dropped` (nothing drawn) from `degraded`
-   *  (drawn, but not as specified); `describeNotRendered` gives the flat
-   *  string form for a caller that only logs.
+  /** Rendering diagnostics in report order. `kind` identifies a `dropped`
+   *  construct or a `degraded` rendering. Use `describeNotRendered` for
+   *  a string suitable for logs.
    *
    *  ORDER is by PHASE, then document order within a phase: everything found
    *  while BUILDING boxes precedes everything found while LOWERING them,

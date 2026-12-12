@@ -832,15 +832,13 @@ export class Page {
     };
   }
 
-  /** Lay an HTML document into the rectangle [x, y, w, h] (PDF user space,
-   *  `y` the bottom edge) on this page. Existing content is preserved.
-   *
-   *  Returns `usedHeight`, the `skipped` and `unsupported` reports, and a
-   *  `remainder` of the elements that did not fit — pass it to `placeElements`
-   *  to continue into another rect or another page. For a document that should
-   *  paginate itself, use `Document.AddHtml` or a `Flow`.
-   *
-   *  `rect[2]` is the containing width the CSS boxes resolve against. */
+  /** Lay out HTML in `[x, y, width, height]` on this page. The rectangle uses
+   *  PDF user space, with `y` at the bottom edge and `width` as the CSS
+   *  containing width. Returns `usedHeight`, `skipped`, `unsupported` and
+   *  the unplaced `remainder`. A forced page break can return a remainder
+   *  even with room left in the rectangle. Pass it to `placeElements` to
+   *  continue on another page. For automatic pagination, use `Document.AddHtml`
+   *  or a `Flow`. */
   AddHtml(src: string | HtmlDocument, rect: [number, number, number, number], options: HtmlFlowOptions & {
       /** Gap between consecutive blocks, on top of the CSS margins. Default 0,
        *  and leaving it there is what lets a collapsed margin reproduce

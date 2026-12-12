@@ -497,8 +497,9 @@ export interface HtmlFileOptions extends HtmlFlowOptions, FlowOptions, FileOutpu
  *  reported in `skipped` like any other construct that did not render. The
  *  library still touches no network — `https:` is declined, not fetched.
  *
- *  Returns what did not render, exactly as the three in-memory entry points
- *  do. */
+ *  Supply non-data stylesheet fonts through `resolveFont`. The result
+ *  contains `skipped` for dropped or degraded constructs and `unsupported`
+ *  for CSS declarations the importer could not use. */
 export async function htmlFileToPdf(
   inputPath: string,
   outPath: string,
