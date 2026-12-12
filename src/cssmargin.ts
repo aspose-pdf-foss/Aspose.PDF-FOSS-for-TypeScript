@@ -116,8 +116,13 @@ function escapedTop(r: ResolvedBox): number {
   // resolved — which is what makes the guard cheaper here than at the join.
   if (!openTop(r)) return r.marginTop;
   // Rule 2: the first in-flow child's top margin joins ours.
+  return combineMargins(r.marginTop, adjoiningChildTopMargin(r));
+}
+
+/** The margin contributed by the first in-flow child at an open top edge. */
+export function adjoiningChildTopMargin(r: ResolvedBox): number {
   const first = childrenOf(r).find(collapses);
-  return first === undefined ? r.marginTop : combineMargins(r.marginTop, escapedTop(first));
+  return first === undefined ? 0 : escapedTop(first);
 }
 
 /** The margin escaping a box's BOTTOM edge, after rules 3 and 4 have run down

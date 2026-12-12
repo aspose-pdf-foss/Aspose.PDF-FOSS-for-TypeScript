@@ -53,6 +53,9 @@ export function isForcedPageBreak(element: unknown): element is typeof forcedPag
 /** @internal CSS top spacing for forced page breaks and initial floats. */
 export const htmlPageBreakMargins = new WeakMap<object, number>();
 
+/** @internal The wrapper's top inset and its shared collapsed margin after a forced break. */
+export const htmlLeadingFloatPlacement = new WeakMap<object, { topInset?: number; breakMargin?: number }>();
+
 /** @internal Identifies the first HTML element in Flow and the original list
  *  in a caller-owned rectangle. A leading float can spend the collapsed
  *  margin on behalf of the first in-flow block. */

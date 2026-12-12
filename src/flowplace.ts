@@ -11,7 +11,7 @@ import { runOperation, type OperationContext, type OperationSteps } from './oper
 import type { Document } from './document.js';
 import type { Page } from './page.js';
 import type { StructElement } from './struct.js';
-import { forcedPageBreak, htmlPageBreakMargins, htmlStartMargins, isForcedPageBreak, leadingFloatPageBreak, pageOverlay,
+import { forcedPageBreak, htmlLeadingFloatPlacement, htmlPageBreakMargins, htmlStartMargins, isForcedPageBreak, leadingFloatPageBreak, pageOverlay,
   type BaselineOffsets, type FlowElement, type FlowPageArea } from './flowelement.js';
 import { UnsupportedFeatureError } from './errors.js';
 import {
@@ -148,7 +148,9 @@ export function* placeElementsSteps(doc: Document, page: Page, elements: FlowEle
       floats = pruneFloats(floats, top);
     }
     // A retry in a wider float channel has already applied the leading gap.
-    const forcedMargin = startedAtBreak && !inFlowStarted ? htmlPageBreakMargins.get(el) : undefined;
+    const leadingFloat = htmlLeadingFloatPlacement.get(el);
+    const sharedBreakMargin = startedAtBreak && !started ? leadingFloat?.breakMargin : undefined;
+    const forcedMargin = startedAtBreak && !inFlowStarted ? sharedBreakMargin ?? htmlPageBreakMargins.get(el) : undefined;
     const fl = el.float;
     const spaceBefore = sharedFloatStart && !inFlowStarted && fl === undefined ? 0 : el.spaceBefore ?? 0;
     const gap: number = skipFloatRetryGap ? 0 : forcedMargin ?? (started ? pendingAfter + ps + spaceBefore : startMargin?.margin ?? 0);
@@ -166,10 +168,11 @@ export function* placeElementsSteps(doc: Document, page: Page, elements: FlowEle
     // advances the pen past itself, exactly as in Render.
     if (fl !== undefined) {
       const fh = fl.content.measure();
+      const floatTop = elTop - (leadingFloat?.topInset ?? 0);
       const fTop = resolveFloatTop(
-        floats, fl.side, fl.content.width, fl.content.spacing, elTop, w);
-      const floatMargin = !started && !startedAtBreak && startMargin !== undefined
-        ? htmlPageBreakMargins.get(el) ?? 0 : 0;
+        floats, fl.side, fl.content.width, fl.content.spacing, floatTop, w);
+      const floatMargin = sharedBreakMargin !== undefined || (!started && !startedAtBreak && startMargin !== undefined)
+        ? el.spaceBefore ?? 0 : 0;
       const paintTop = fTop - floatMargin;
       if (paintTop - fh >= y - 1e-9) {
         const fx = fl.side === 'left' ? x : x + w - fl.content.width;
@@ -177,7 +180,7 @@ export function* placeElementsSteps(doc: Document, page: Page, elements: FlowEle
         floats.push({
           side: fl.side, band: fl.content.width + fl.content.spacing, bottom: paintTop - fh,
         });
-        if (fTop === elTop) top = fTop;
+        if (fTop === floatTop) top = elTop;
         if (!started && !startedAtBreak && startMargin?.sharedWithFloats) sharedFloatStart = true;
         started = true;
         pendingAfter = 0;

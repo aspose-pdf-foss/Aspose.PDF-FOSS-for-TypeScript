@@ -220,14 +220,47 @@ describe('HTML print page breaks', () => {
       expect(150 - pages[1].GetTextFragments()[0].quad[1]).toBeCloseTo(16.625);
     });
 
-    it('shares the margin when the first flex block fits in the initial float channel', () => {
-      const { pages } = Document.New().AddHtml(styles + float
-        + '<section style="display:flex;margin-top:8pt"><p>A</p></section><p>Tail</p>', options);
+    it.each([
+      ['flex', 'document'], ['grid', 'document'], ['grid', 'flow'], ['grid', 'page rectangle'],
+    ] as const)('shares the margin when a %s fits in the initial float channel in a %s', (display, entry) => {
+      const doc = Document.New();
+      const html = styles + float + `<section style="display:${display};margin-top:8pt"><p>A</p></section><p>Tail</p>`;
+      if (entry === 'document') doc.AddHtml(html, options);
+      else if (entry === 'flow') {
+        const flow = doc.NewFlow(options);
+        flow.AddHtml(html);
+        flow.Render();
+      } else expect(doc.AddPage(gridTrackPrint).page.AddHtml(html, [0, 0, 240, 150]).remainder).toEqual([]);
+      const pages = doc.Pages;
       expect(pages.map(pageWords)).toEqual(['A Float Tail']);
-      const [floating, a] = pages[0].GetTextFragments();
+      const [floating, a, tail] = pages[0].GetTextFragments();
       expect(150 - a.quad[1]).toBeCloseTo(16.625);
       expect(floating.quad[1]).toBeCloseTo(a.quad[1]);
       expect(a.quad[0]).toBeCloseTo(68);
+      expect(tail.quad[0]).toBeCloseTo(68);
+      expect(a.quad[1] - tail.quad[1]).toBeCloseTo(12);
+    });
+
+    it('sizes flexible grid tracks to the available float channel', () => {
+      const { pages } = Document.New().AddHtml(styles + float
+        + '<section style="display:grid;grid-template-columns:1fr 1fr;margin-top:8pt"><p>A</p><p>B</p></section>', options);
+      expect(pages.map(pageWords)).toEqual(['A B Float']);
+      const [floating, a, b] = pages[0].GetTextFragments();
+      expect(a.quad[0]).toBeCloseTo(68);
+      expect(b.quad[0]).toBeCloseTo(154);
+      expect(a.quad[1]).toBeCloseTo(floating.quad[1]);
+      expect(b.quad[1]).toBeCloseTo(a.quad[1]);
+    });
+
+    it('places a grid with a wider declared width below the float', () => {
+      const { pages } = Document.New().AddHtml(styles + float
+        + '<section style="display:grid;width:200pt;margin-top:8pt"><p>A</p></section><p>Tail</p>', options);
+      expect(pages.map(pageWords)).toEqual(['A Float Tail']);
+      const [floating, a, tail] = pages[0].GetTextFragments();
+      expect(150 - floating.quad[1]).toBeCloseTo(8.625);
+      expect(floating.quad[1] - a.quad[1]).toBeCloseTo(37);
+      expect(a.quad[0]).toBeCloseTo(0);
+      expect(tail.quad[0]).toBeCloseTo(0);
     });
 
     it('keeps the paragraph gap when HTML is added after in-flow content', () => {
@@ -1168,9 +1201,12 @@ describe('HTML print page breaks', () => {
     expect(pages[1].GetTextFragments().find(fragment => fragment.text === 'A')!.quad[0]).toBeCloseTo(0);
   });
 
-  it.each(['document', 'page rectangle'] as const)('moves a wrapper and its leading float together in a %s', entry => {
+  it.each([
+    ['document', 0], ['page rectangle', 0], ['document', 8], ['page rectangle', 8],
+  ] as const)('moves a wrapper and its leading float together in a %s with a %ipt child margin', (entry, margin) => {
     const doc = Document.New();
-    const html = besideFloat.replace('</style>', '</style><p>Lead</p><section>') + breakingBlock + '</section>';
+    const html = besideFloat.replace('</style>', '</style><p>Lead</p><section>')
+      + breakingBlock.replace('break-before:page', `break-before:page;margin-top:${margin}pt`) + '</section>';
     if (entry === 'document') doc.AddHtml(html, { format: gridTrackPrint, ...noMargins });
     else {
       const area: [number, number, number, number] = [0, 0, 240, 150];
@@ -1180,7 +1216,27 @@ describe('HTML print page breaks', () => {
     }
     const pages = doc.Pages;
     expect(pages.map(pageWords)).toEqual(['Lead', 'A Float Tail']);
-    expect(pages[1].GetTextFragments().find(fragment => fragment.text === 'A')!.quad[0]).toBeCloseTo(68);
+    const fragments = pages[1].GetTextFragments();
+    const float = fragments.find(fragment => fragment.text === 'Float')!.quad;
+    const a = fragments.find(fragment => fragment.text === 'A')!.quad;
+    expect(a[0]).toBeCloseTo(68);
+    expect(150 - float[1]).toBeCloseTo(8.625 + margin);
+    expect(a[1]).toBeCloseTo(float[1]);
+  });
+
+  it('collapses an outer wrapper margin while retaining the leading float’s own margin after a break', () => {
+    const doc = Document.New();
+    const html = besideFloat.replace('</style>', '</style><p>Lead</p><div style="margin-top:12pt"><section>')
+      .replace('height:37pt;', 'height:37pt;margin-top:5pt;')
+      + breakingBlock.replace('break-before:page', 'break-before:page;margin-top:8pt') + '</section></div>';
+    const { pages } = doc.AddHtml(html, { format: gridTrackPrint, ...noMargins });
+    expect(pages.map(pageWords)).toEqual(['Lead', 'A Float Tail']);
+    const fragments = pages[1].GetTextFragments();
+    const float = fragments.find(fragment => fragment.text === 'Float')!.quad;
+    const a = fragments.find(fragment => fragment.text === 'A')!.quad;
+    expect(a[0]).toBeCloseTo(68);
+    expect(150 - a[1]).toBeCloseTo(20.625);
+    expect(a[1] - float[1]).toBeCloseTo(5);
   });
 
   it.each(['', 'position:relative;z-index:0;'] as const)('keeps the first float’s margin with style %s', style => {

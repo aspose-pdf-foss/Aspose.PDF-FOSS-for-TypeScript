@@ -1093,6 +1093,22 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ### Fixed
 
+- **HTML wrappers around a clearing child at a page break.** When clearance
+  leaves too little room for the first child, the wrapper still paints its
+  first fragment. The child resumes at the top of the next page. (f2jz.69)
+
+- **HTML grids beside leading floats.** A grid that fits is sized in the
+  available float channel and can share its collapsed top margin with the
+  float. A wider grid starts below the float. (f2jz.68)
+
+- **Leading HTML floats inside padded wrappers.** A leading float starts
+  at the wrapper's content edge. Text wraps and clears at the float's padded
+  position, and the first in-flow block keeps its own top margin. (f2jz.67)
+
+- **HTML wrapper margins after a forced page break.** When the first in-flow
+  child moves a wrapper and its leading float to the next page, both start
+  from the same collapsed top margin. The float retains its own offset. (f2jz.66)
+
 - **Fixed-height HTML frames beside floats.** A frame with an inner page
   break keeps its full dimensions in flow. Its first lines wrap within the
   float channels, the following block starts at the frame's bottom edge,

@@ -52,7 +52,7 @@ import type { BoxNode, CssStackingContext } from './cssbox.js';
 import { buildBoxes, establishesStackingContext, groupsPositionedBlock, retainStackingSlots } from './cssbox.js';
 import type { ResolvedBox } from './cssresolve.js';
 import { marginPx, resolveBoxes, resolveInsets } from './cssresolve.js';
-import { breaksBefore, collapseMargins, outerMargins, type PrintStartMargins } from './cssmargin.js';
+import { adjoiningChildTopMargin, breaksBefore, collapseMargins, outerMargins, type PrintStartMargins } from './cssmargin.js';
 import { flexAxes, flexStaticAlignment, layoutFlex, type FlexItem, type FlexRect } from './cssflex.js';
 import {
   gridOffset, inheritGridAxis as gridAxisSlice, placeGrid, sizeGridTracks,
@@ -81,7 +81,7 @@ import { svgFigure } from './cssframe.js';
 import { floatElement } from './flowfloat.js';
 import { textExtents } from './textextents.js';
 import { MIN_CONTENT_WIDTH, authoredPageBreak, isForcedPageBreak, leadingFloatPageBreak,
-  htmlPageBreakMargins, htmlStartMargins, pageOverlay, type FlowClear, type FlowElement,
+  htmlLeadingFloatPlacement, htmlPageBreakMargins, htmlStartMargins, pageOverlay, type FlowClear, type FlowElement,
   type FlowPageArea, type MeasureContext, type PlaceContext } from './flowelement.js';
 import type { Page } from './page.js';
 import { placeRunGoTo, type DeferredLink } from './runlink.js';
@@ -792,8 +792,10 @@ function mapBox(
   r: ResolvedBox, spaceBefore: number, c: Ctx, containingHeight?: number, ordinal?: number,
 ): FlowElement[] {
   const { box } = r;
-  if (box.float === 'none' && box.kind !== 'table' && box.style.display === 'flex' && box.content.kind === 'blocks') {
-    return mapFloatAvoidingFlex(r, spaceBefore, c, containingHeight, ordinal);
+  const { display } = box.style;
+  if (box.float === 'none' && box.kind !== 'table' && box.content.kind === 'blocks'
+    && (display === 'flex' || (display === 'grid' && c.lastFloat !== undefined))) {
+    return mapFloatAvoidingLayout(r, spaceBefore, c, containingHeight, ordinal);
   }
   const side = box.float;
   const mapped = mapBoxElements(r, spaceBefore, side === 'none' ? c : { ...c, ignorePageBreaks: true }, containingHeight, ordinal);
@@ -946,7 +948,7 @@ function stickyBlock(elements: FlowElement[], r: ResolvedBox, containingWidth: n
 /** Use the containing block for percentages and the float channel for the
  *  space remaining after its edges. A fixed width (or a container minimum)
  *  can require the next, wider channel. */
-function flexInChannel(r: ResolvedBox, width: number, left: number, right: number): ResolvedBox | undefined {
+function boxInFloatChannel(r: ResolvedBox, width: number, left: number, right: number): ResolvedBox | undefined {
   const basis = r.containingWidth ?? width + left + right;
   const style = r.box.style;
   const declaredLeft = marginPx(style.marginLeft, basis);
@@ -966,7 +968,7 @@ function flexInChannel(r: ResolvedBox, width: number, left: number, right: numbe
   return { ...r, containingWidth: width, contentWidth, marginLeft, marginRight: free - marginLeft };
 }
 
-function mapFloatAvoidingFlex(
+function mapFloatAvoidingLayout(
   r: ResolvedBox, spaceBefore: number, c: Ctx, containingHeight?: number, ordinal?: number,
 ): FlowElement[] {
   const el = r.box.el;
@@ -975,14 +977,15 @@ function mapFloatAvoidingFlex(
   const normal = attribute(mapBoxElements(r, spaceBefore, c, containingHeight, ordinal), el, c);
   if (normal.length === 0) return [];
   const firstInFlow = (elements: FlowElement[]) => elements.findIndex(element => element[pageOverlay] === undefined);
-  const axes = flexAxes(r.box.style);
-  const canSkipFirstLineBreak = axes.row && c.preservePageBreakMarkers === undefined && r.box.style.breakBefore !== 'page';
+  const style = r.box.style;
+  const flex = style.display === 'flex' ? flexAxes(style) : undefined;
+  const canSkipFirstLineBreak = flex?.row === true && c.preservePageBreakMarkers === undefined && style.breakBefore !== 'page';
   // Keep the existing boundaries when no preceding HTML float can change
   // them, or when an enclosing layout consumes literal markers.
   if ((!lastFloat || c.preservePageBreakMarkers === true) && normal.some(isForcedPageBreak)) return normal;
   const leadsWithBreak = isForcedPageBreak(normal[firstInFlow(normal)]);
   if (leadsWithBreak && !canSkipFirstLineBreak
-    && (!axes.wrap || c.preservePageBreakMarkers === 'leading' || r.box.style.breakBefore === 'page')) return normal;
+    && (!flex?.wrap || c.preservePageBreakMarkers === 'leading' || style.breakBefore === 'page')) return normal;
   if (spaceBefore !== 0 && leadsWithBreak) {
     // The sibling mapper retains the margin of the enclosing box if this
     // break survives channel selection. Keep the line's own spacing here.
@@ -1004,16 +1007,16 @@ function mapFloatAvoidingFlex(
     };
     if (!besideFloat || floatInsets === undefined) return select({ elements: normal, width });
     const { left, right } = floatInsets;
-    if (!axes.wrap && leadsWithBreak && !leadingFloats) return { elements: normal, width: width + left + right };
+    if (flex?.wrap === false && leadsWithBreak && !leadingFloats) return { elements: normal, width: width + left + right };
     if (last?.width === width && last.left === left && last.right === right) return select(last.layout);
-    const narrowed = flexInChannel(r, width / PT_PER_PX, left / PT_PER_PX, right / PT_PER_PX);
+    const narrowed = boxInFloatChannel(r, width / PT_PER_PX, left / PT_PER_PX, right / PT_PER_PX);
     if (narrowed === undefined) return undefined;
     const next = { ...c, skipped: [] as NotRendered[], lastFloat: lastFloat && { ...lastFloat } };
     const elements = attribute(mapBoxElements(narrowed, 0, next, containingHeight, ordinal, r.containingWidth), el, next);
     const continuationOffset = (context: MeasureContext) => {
       const insets = context.floatInsets;
       const channel = insets !== undefined && context.besideFloat
-        ? flexInChannel(r, context.width / PT_PER_PX, insets.left / PT_PER_PX, insets.right / PT_PER_PX) : r;
+        ? boxInFloatChannel(r, context.width / PT_PER_PX, insets.left / PT_PER_PX, insets.right / PT_PER_PX) : r;
       return channel === undefined ? 0 : pt(channel.marginLeft - narrowed.marginLeft);
     };
     const layout: FloatBlockLayout = { elements, width, continuationOffset, onPlaced: () => {
@@ -2429,7 +2432,8 @@ function* mapSiblingsSteps(
   while (i < resolved.length) {
     operationUnit: {
     const boxIndex = i;
-    const box = resolved[i].box;
+    const r = resolved[i];
+    const box = r.box;
     const startsNewPage = !c.ignorePageBreaks && breaksBefore(box);
     if (startsNewPage) carry = 0;
     // The first float's independent margin stays on the float even though
@@ -2460,11 +2464,28 @@ function* mapSiblingsSteps(
     // The first in-flow child's authored break belongs at the start of the
     // containing block, before any leading floats belonging to that block.
     const first = els[firstInFlow];
+    let childMargin: number | undefined;
     if (startsNewPage && box.style.breakBefore !== 'page' && first?.float !== undefined && breaksBefore(box, true)) {
       const boundary = els.findIndex(element => element.float === undefined && element[pageOverlay] === undefined);
       if (els[boundary] === authoredPageBreak) {
         els.splice(boundary, 1);
         els.splice(firstInFlow, 0, leadingFloatPageBreak);
+        if (r.insetTop === 0) childMargin = adjoiningChildTopMargin(r);
+      }
+    }
+    if (startsNewPage && els[firstInFlow] === leadingFloatPageBreak && r.insetTop === 0) {
+      const float = els.find((el, index) => index > firstInFlow && el[pageOverlay] === undefined);
+      const placement = float && htmlLeadingFloatPlacement.get(float);
+      if (float?.float !== undefined && (childMargin !== undefined || placement?.breakMargin !== undefined)) {
+        // The wrapper and its first block share one adjoining margin. The
+        // float advances the pen by that amount and keeps its own paint offset.
+        htmlLeadingFloatPlacement.set(float, { ...placement, breakMargin: pt(outerMargins(r).top) });
+        const sharedGap = carry + (childMargin ?? 0);
+        const index = els.findIndex((el, index) => index > firstInFlow && el.float === undefined && el[pageOverlay] === undefined);
+        if (index >= 0 && sharedGap !== 0) {
+          const element = els[index];
+          els[index] = withSpaceBefore(element, (element.spaceBefore ?? 0) - pt(sharedGap));
+        }
       }
     }
     const startsWithBreak = isForcedPageBreak(els[firstInFlow]);

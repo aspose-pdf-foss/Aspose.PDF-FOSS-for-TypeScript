@@ -42,7 +42,7 @@
  *  probe can measure just one continuation, so placement still derives that
  *  padding from the running total. */
 
-import { forcedPageBreak, htmlPageBreakMargins, insetScale, isForcedPageBreak, pageOverlay, wrapPlacementRemainder,
+import { forcedPageBreak, htmlLeadingFloatPlacement, htmlPageBreakMargins, insetScale, isForcedPageBreak, pageOverlay, wrapPlacementRemainder,
   type Compromise, type MeasureResult } from './flowelement.js';
 import type { NoteRef } from './flownotes.js';
 import type {
@@ -310,11 +310,29 @@ class BoxElement implements FlowElement {
       && (this.run.natural?.(width).height ?? 0) > ctx.availHeight + LAYOUT_EPSILON;
   }
 
+  private clearanceFragmentHeight(ctx: MeasureContext): number {
+    const height = ctx.availHeight;
+    if (!ctx.clearanceGaps?.has(this) || !Number.isFinite(height) || height <= 0 || this.padTop > height) return 0;
+    // Let placement retry in a wider channel if another float ends within
+    // this fragment. Otherwise only the clearing child's content must move.
+    if (ctx.besideFloat && (ctx.floatLineStartLimit === undefined || ctx.floatLineStartLimit < height - LAYOUT_EPSILON)) return 0;
+    return height;
+  }
+
+  private placeUnfittedChild(ctx: PlaceContext, width: number): PlaceResult {
+    const usedHeight = this.clearanceFragmentHeight(ctx);
+    if (usedHeight === 0) return { usedHeight: 0, remainder: this, drew: false };
+    this.paint(ctx, usedHeight, width, { advance: usedHeight, last: false, endsAtBreak: false, finishes: false });
+    this.run.used += usedHeight;
+    return this.wrapRemainder({ usedHeight, remainder: this.inner, drew: true });
+  }
+
   measure(ctx: MeasureContext): MeasureResult {
     const { width, floatInsets } = this.childGeometry(ctx);
     const padTop = this.usedTopInset(ctx);
     const avail = ctx.availHeight - padTop - this.padBottom;
-    if (width <= 0 || avail < 0 || this.defersBreak(ctx, width)) return { usedHeight: 0, fits: false };
+    if (width <= 0 || this.defersBreak(ctx, width)) return { usedHeight: 0, fits: false };
+    if (avail < 0) return { usedHeight: this.clearanceFragmentHeight(ctx), fits: false };
     const m = this.inner.measure?.({
       width, availHeight: avail, fragmentHeight: this.innerFragmentHeight(ctx), besideFloat: ctx.besideFloat,
       fragmentOverflow: ctx.fragmentOverflow, floatInsets, clearanceGaps: ctx.clearanceGaps,
@@ -324,7 +342,8 @@ class BoxElement implements FlowElement {
     if (m.startsWithPageBreak) return m;
     // An empty inner element leaves its frame to measure the insets.
     if (m.usedHeight === 0 && !m.hasZeroHeightContent) {
-      const own = m.fits ? this.ownHeight(padTop) : 0;
+      if (!m.fits) return { usedHeight: this.clearanceFragmentHeight(ctx), fits: false, breakAfter: m.breakAfter };
+      const own = this.ownHeight(padTop);
       return own > 0 ? { usedHeight: own, fits: own <= ctx.availHeight } : { usedHeight: 0, fits: m.fits, breakAfter: m.breakAfter };
     }
     const extra = this.last && m.fits && this.frame.minHeight > 0 && ctx.availHeight === Infinity
@@ -339,7 +358,8 @@ class BoxElement implements FlowElement {
     const x = ctx.x + offset;
     const padTop = this.usedTopInset(ctx);
     let avail = ctx.availHeight - padTop - this.padBottom;
-    if (width <= 0 || avail < 0 || this.defersBreak(ctx, width)) return { usedHeight: 0, remainder: this, drew: false };
+    if (width <= 0 || this.defersBreak(ctx, width)) return { usedHeight: 0, remainder: this, drew: false };
+    if (avail < 0) return this.placeUnfittedChild(frameCtx, width);
 
     const fragmentHeight = this.innerFragmentHeight(ctx);
     const leadingFloats = ctx.leadingFloats && padTop === 0;
@@ -369,7 +389,7 @@ class BoxElement implements FlowElement {
       if (!wider.fits) { avail = ctx.availHeight - padTop; probe = wider; }
     }
     if (probe.usedHeight === 0 && !probe.hasZeroHeightContent) {
-      if (!probe.fits) return { usedHeight: 0, remainder: this, drew: false };
+      if (!probe.fits) return this.placeUnfittedChild(frameCtx, width);
       const own = this.ownHeight(padTop);
       if (own > ctx.availHeight) return { usedHeight: 0, remainder: this, drew: false };
       if (own > 0 || this.endsAtBreak || (this.last && this.run.fragmentPaint !== undefined))
@@ -692,6 +712,16 @@ export function frameBoxes(
     }
     if (emptyFragment) expanded.push({ ...NOTHING, placeWhenEmpty: true });
     inner = expanded;
+  }
+  if (frame.insetTop > 0) {
+    // Leading floats share the wrapper's content edge. Later floats already
+    // follow a flow slice that spent the inset.
+    for (const element of inner) {
+      if (isForcedPageBreak(element) || element[pageOverlay] !== undefined) continue;
+      if (element.float === undefined) break;
+      const placement = htmlLeadingFloatPlacement.get(element);
+      htmlLeadingFloatPlacement.set(element, { ...placement, topInset: (placement?.topInset ?? 0) + frame.insetTop });
+    }
   }
   // A FLOAT passes through UNWRAPPED (zch2.10). A float is out of flow, so the
   // container's per-child frame slicing does not apply to it: its own frame is
@@ -1665,7 +1695,10 @@ type PaintPlacement = (ctx: PlaceContext, paint: (at?: PlaceContext) => PlaceRes
 class OffsetElement implements FlowElement {
   constructor(private readonly inner: FlowElement, private readonly dx: number, private readonly dy: number,
     private readonly paintPlacement?: PaintPlacement, private readonly carryPaint = true,
-    private readonly spaceBeforeOverride?: number, private readonly leadingPageBreakMargin = 0) {}
+    private readonly spaceBeforeOverride?: number, private readonly leadingPageBreakMargin = 0) {
+    const placement = htmlLeadingFloatPlacement.get(inner);
+    if (placement !== undefined) htmlLeadingFloatPlacement.set(this, placement);
+  }
 
   get spaceBefore() { return this.spaceBeforeOverride ?? this.inner.spaceBefore; }
   get spaceAfter() { return this.inner.spaceAfter; }

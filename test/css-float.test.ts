@@ -2,7 +2,9 @@
 import { describe, it, expect } from 'vitest';
 import { parseContentStream } from '../src/content.js';
 import { Document } from '../src/document.js';
+import { placeElements } from '../src/flowplace.js';
 import { PageFormat } from '../src/pageformat.js';
+import { decodePng } from './helpers/decode-png.js';
 
 /** The float has to be TALLER THAN ONE LINE and the paragraph has to state
  *  `margin:0`, both learned the hard way. A one-line float leaves only a
@@ -82,6 +84,51 @@ describe('AddHtml places a float', () => {
     const viaPage = page.GetText();
     expect(norm(viaFlow)).toBe(norm(viaDoc));
     expect(norm(viaPage)).toBe(norm(viaDoc));
+  });
+
+  it.each([
+    ['section', 'document'], ['body', 'flow'], ['section', 'page rectangle'],
+  ] as const)('starts a leading float inside a padded %s in a %s', (parent, entry) => {
+    const doc = Document.New();
+    const format = PageFormat.custom(240, 150);
+    const options = { format, marginLeft: 0, marginRight: 0, marginTop: 0, marginBottom: 0 };
+    const markup = '<style>html,body,p{margin:0;font:10pt/12pt monospace}</style>'
+      + `<${parent} style="padding-top:2pt">`
+      + '<div style="float:left;width:60pt;height:37pt;margin-right:8pt">Float</div>'
+      + '<p style="margin-top:8pt">A</p><p style="clear:left">Below</p>'
+      + `</${parent}>`;
+    if (entry === 'document') doc.AddHtml(markup, options);
+    else if (entry === 'flow') {
+      const flow = doc.NewFlow(options);
+      flow.AddHtml(markup);
+      flow.Render();
+    } else expect(doc.AddPage(format).page.AddHtml(markup, [0, 0, 240, 150]).remainder).toEqual([]);
+    expect(doc.Pages).toHaveLength(1);
+    const fragments = doc.Pages[0].GetTextFragments();
+    expect(fragments.map(fragment => fragment.text)).toEqual(['Float', 'A', 'Below']);
+    const [floating, a, below] = fragments;
+    expect(150 - floating.quad[1]).toBeCloseTo(10.625);
+    expect(a.quad[0]).toBeCloseTo(68);
+    expect(floating.quad[1] - a.quad[1]).toBeCloseTo(8);
+    expect(floating.quad[1] - below.quad[1]).toBeCloseTo(37);
+    expect(below.quad[0]).toBeCloseTo(0);
+  });
+
+  it('applies nested top padding once when leading floats stack', () => {
+    const format = PageFormat.custom(240, 150);
+    const { pages } = Document.New().AddHtml('<style>html,body,p{margin:0;font:10pt/12pt monospace} '
+      + '.float{float:left;width:150pt;height:18pt}</style>'
+      + '<body style="padding-top:3pt"><section style="padding-top:2pt">'
+      + '<div class="float">First</div><div class="float">Second</div><p>A</p></section></body>',
+    { format, marginLeft: 0, marginRight: 0, marginTop: 0, marginBottom: 0 });
+    expect(pages).toHaveLength(1);
+    const fragments = pages[0].GetTextFragments();
+    expect(fragments.map(fragment => fragment.text)).toEqual(['First', 'Second', 'A']);
+    const [first, second, a] = fragments;
+    expect(150 - first.quad[1]).toBeCloseTo(13.625);
+    expect(first.quad[1] - second.quad[1]).toBeCloseTo(18);
+    expect(a.quad[1]).toBeCloseTo(first.quad[1]);
+    expect(a.quad[0]).toBeCloseTo(150);
   });
 });
 
@@ -196,6 +243,34 @@ describe('CSS clearance on ordinary blocks', () => {
     expect(pages.map(page => page.GetTextFragments().map(fragment => fragment.text)))
       .toEqual([['Float', 'Clear'], ['Inside', 'Tail']]);
     expect(horizontalBorders(pages[0])).toEqual([[0, 194, 240, 1]]);
+  });
+
+  it.each(['document', 'page rectangle'] as const)('leaves the wrapper on the first page when its clearing child cannot fit in a %s', entry => {
+    const doc = Document.New();
+    const markup = styles + left.replace('48px', '252px')
+      + '<section style="padding-top:8pt;border-top:1pt solid red;background:lime">'
+      + '<p style="clear:left">Clear</p><p>Inside</p></section><p>Tail</p>';
+    if (entry === 'document') doc.AddHtml(markup, options);
+    else {
+      const rect: [number, number, number, number] = [0, 0, 240, 195];
+      const { remainder } = doc.AddPage(format).page.AddHtml(markup, rect);
+      const { page: next } = doc.AddPage(format);
+      expect(placeElements(doc, next, remainder, rect).remainder).toEqual([]);
+    }
+    const [first, next] = doc.Pages;
+    expect(doc.Pages.map(page => page.GetTextFragments().map(fragment => fragment.text)))
+      .toEqual([['Float'], ['Clear', 'Inside', 'Tail']]);
+    expect(horizontalBorders(first)).toEqual([[0, 194, 240, 1]]);
+    expect(horizontalBorders(next)).toEqual([]);
+    const [clear, inside, tail] = next.GetTextFragments();
+    expect(195 - clear.quad[1]).toBeCloseTo(6.375);
+    expect(clear.quad[1] - inside.quad[1]).toBeCloseTo(9);
+    expect(inside.quad[1] - tail.quad[1]).toBeCloseTo(9);
+    const before = decodePng(first.ToImage({ scale: 1 }));
+    const after = decodePng(next.ToImage({ scale: 1 }));
+    expect(before.at(120, 194).slice(0, 3)).toEqual([0, 255, 0]);
+    expect(after.at(120, 0).slice(0, 3)).toEqual([0, 255, 0]);
+    expect(after.at(120, 19).slice(0, 3)).toEqual([255, 255, 255]);
   });
 
   it.each(['document', 'flow', 'page rectangle'] as const)('clears a left float from a %s', entry => {

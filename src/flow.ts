@@ -28,7 +28,7 @@ import {
   type ActiveFloat,
 } from './floatstack.js';
 import {
-  forcedPageBreak, htmlPageBreakMargins, htmlStartMargins, insetScale, isForcedPageBreak, leadingFloatPageBreak,
+  forcedPageBreak, htmlLeadingFloatPlacement, htmlPageBreakMargins, htmlStartMargins, insetScale, isForcedPageBreak, leadingFloatPageBreak,
   nonNegative, normalizeClear, normalizeSpacing, pageOverlay,
   wrapPlacementRemainder, type Compromise,
   type FlowClear, type FlowElement, type FloatContent, type MeasureContext, type MeasureResult,
@@ -2124,8 +2124,10 @@ export class Flow {
       const startMargin = seenHtmlStarts.has(item) ? undefined : htmlStartMargins.get(item);
       if (startMargin !== undefined) seenHtmlStarts.add(item);
       // Carried floats can occupy the new page before its first in-flow box.
-      const forcedMargin = !inFlowStarted && col === 0 && lastPageBreak === pageIdx
-        ? htmlPageBreakMargins.get(item) : undefined;
+      const afterBreak = !inFlowStarted && col === 0 && lastPageBreak === pageIdx;
+      const leadingFloat = htmlLeadingFloatPlacement.get(item);
+      const sharedBreakMargin = afterBreak && atColumnStart ? leadingFloat?.breakMargin : undefined;
+      const forcedMargin = afterBreak ? sharedBreakMargin ?? htmlPageBreakMargins.get(item) : undefined;
       const atLeadingMargin = atColumnStart || forcedMargin !== undefined;
       const leadingMargin = forcedMargin ?? (atColumnStart ? startMargin?.margin ?? 0 : 0);
       const usesSharedStart = atColumnStart && forcedMargin === undefined && startMargin?.sharedWithFloats === true;
@@ -2138,25 +2140,29 @@ export class Flow {
       }
 
       const fl = floatOf(item);
-      let floatPlan: { top: number; paintTop: number; height: number; natural: number } | undefined;
+      let floatPlan: { penTop: number; paintTop: number; height: number } | undefined;
       if (fl !== undefined) {
         const box = fl.content;
         const h = box.measure();
         const gap = atLeadingMargin ? leadingMargin
           : pendingSpaceAfter + g.paragraphSpacing + box.spacing;
         const naturalTop = colTop - gap;
+        const floatTop = naturalTop - (leadingFloat?.topInset ?? 0);
         // Never share a side; sit beside an opposing float only when the box
         // still fits the channel it leaves.
         const boxTop = resolveFloatTop(
-          floats, fl.side, box.width, box.spacing, naturalTop, g.columnWidth);
+          floats, fl.side, box.width, box.spacing, floatTop, g.columnWidth);
+        // A float placed at its starting edge spends the leading gap. The
+        // in-flow frame still spends its own inset when the first child places.
+        const penTop = boxTop === floatTop ? naturalTop : colTop;
         // The initial HTML float starts with its margin box at the pen. Its
         // own top margin lowers the paint and band bottom together.
-        const floatMargin = atColumnStart && startMargin !== undefined && forcedMargin === undefined
+        const floatMargin = sharedBreakMargin !== undefined || (atColumnStart && startMargin !== undefined && forcedMargin === undefined)
           ? htmlPageBreakMargins.get(item) ?? 0 : 0;
         const paintTop = boxTop - floatMargin;
         const tallerThanColumn = h > g.columnHeight + 1e-9 && box.splitPaint !== undefined;
         if (paintTop - h >= effBottom() - 1e-9) {
-          floatPlan = { top: boxTop, paintTop, height: h, natural: naturalTop };
+          floatPlan = { penTop, paintTop, height: h };
         } else if ((leadingMargin > 0 || floatMargin > 0) && (!tallerThanColumn || paintTop <= effBottom())) {
           ensurePage(pageIdx);
           advanceColumn();
@@ -2183,7 +2189,7 @@ export class Flow {
             floats.push({
               side: fl.side, band: box.width + box.spacing, bottom: paintTop - splitHeight,
             });
-            if (boxTop === naturalTop) colTop = boxTop;
+            colTop = penTop;
             sharedFloatStart ||= usesSharedStart;
             atColumnStart = false;
             pendingSpaceAfter = 0;
@@ -2222,11 +2228,7 @@ export class Flow {
         floats.push({
           side: fl.side, band: box.width + box.spacing, bottom: floatPlan.paintTop - floatPlan.height,
         });
-        // A float never advances the pen past itself: one placed at the pen
-        // consumes its leading gap, a pushed one leaves the pen alone. The
-        // comparison is exact — resolveFloatTop returns the very naturalTop it
-        // was given when nothing pushes the box.
-        if (floatPlan.top === floatPlan.natural) colTop = floatPlan.top;
+        colTop = floatPlan.penTop;
         sharedFloatStart ||= usesSharedStart;
         atColumnStart = false;
         pendingSpaceAfter = 0;
