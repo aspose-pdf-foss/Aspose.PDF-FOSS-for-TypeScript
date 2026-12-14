@@ -336,8 +336,8 @@ function assembleGlyfFont(glyph1: Uint8Array): Uint8Array {
 
 /** A 2-glyph TrueType font whose glyph 1 is a solid box filling most of the em
  *  (100,0)-(900,700); unitsPerEm 1000. For rasterization tests via Identity GIDs. */
-export function buildInkTtf(): Uint8Array {
-  return assembleGlyfFont(buildSimpleGlyph([[100, 0, 900, 0, 900, 700, 100, 700]]));
+export function buildInkTtf(contour = [100, 0, 900, 0, 900, 700, 100, 700]): Uint8Array {
+  return assembleGlyfFont(buildSimpleGlyph([contour]));
 }
 
 /** Like {@link buildInkTtf} but glyph 1 has a hole: a CCW outer box (0,0)-(1000,700)

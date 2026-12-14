@@ -184,6 +184,7 @@ flowchart TD
   `Attachment.SetField(name, value)`), and manage optional-content (OCG) layers including
   authoring, visibility resolution, layer deletion and flattening to one configuration.
 - Export the structure of a tagged PDF as [logical XML](#export-tagged-pdf-structure-as-xml) with `doc.ToXml()`. Nested tables and inline links keep their place in reading order.
+- [Recover unmapped text from glyph outlines](#recover-unmapped-text-from-glyph-outlines) in `GetText()` and `Search()` using reference fonts and candidate characters you supply.
 - Read and author tagged-PDF structure — `doc.GetStructTree()`/`doc.IsTagged`/`doc.Lang` read it
   back, `AutoTag` infers structure from layout for an untagged document, and
   `doc.CreateStructTree()`/`element.Append(...)`/`element.NextMcid(page)`/
@@ -2430,6 +2431,41 @@ for (const block of doc.Pages[0].GetStructuredText()) {
   for (const line of block.lines) console.log(' ', line.text);
 }
 ```
+
+### Recover Unmapped Text from Glyph Outlines
+
+Some symbolic TrueType subsets display legible text but use arbitrary byte
+codes. If you have the original face, supply its bytes and the characters
+that might occur in the document. Include spaces, punctuation and digits
+when relevant.
+
+```ts
+import { readFileSync } from 'node:fs';
+import { Document, type GlyphRecoveryOptions } from '@asposefoss/pdf';
+
+const doc = Document.OpenFile('unmapped.pdf');
+const glyphRecovery: GlyphRecoveryOptions = {
+  references: [{
+    bytes: readFileSync('reference.ttf'),
+    characters: 'ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyzé0123456789 .,',
+  }],
+  onDecision({ fontName, code, status, candidates }) {
+    console.log(fontName, code, status, candidates);
+  },
+};
+const page = doc.Pages[0];
+const text = page.GetText({ glyphRecovery });
+for (const match of page.Search('Café', { glyphRecovery })) {
+  console.log(match.quads, match.hits.some(g => g.inferred));
+}
+doc.Close();
+```
+
+Use the expected alphabet for each face. For example, Hebrew and Russian
+letters can be supplied in `characters`. If both Latin A and Cyrillic А match
+the same outline, the result is `ambiguous` and contributes no character.
+A unique match is still an inference. Omitting a plausible candidate can
+make an ambiguous glyph look unique.
 
 ### Export Word and Search Records
 
@@ -5825,7 +5861,7 @@ processed units that were skipped; they are not a global percentage.
 
 The public entry points are organized around `Document` and `Page` (the core object model),
 `StdFont`/`EmbeddedFont` (text authoring), `Annotation` and `Field` (interactive content), and
-per-capability builders such as `PageGraphics`, `Flow` and `Table` — 639 public types plus 178
+per-capability builders such as `PageGraphics`, `Flow` and `Table` — 641 public types plus 178
 functions, classes and constants, grouped below by capability. Every name `index.ts` exports appears in one
 of these tables.
 
@@ -6267,8 +6303,10 @@ for work-unit boundaries and mutation/lifetime rules.
 | `PagesToImagesOptions` | How `Sanitize({ pagesToImages })` renders: `dpi` (default 150), `format` (`'flate'` or `'jpeg'`), `quality`. |
 | `SanitizeOptions` | Which categories `Sanitize` removes; each defaults to `true` except the lossy `pagesToImages`. |
 | `SanitizeReport` | What each `Sanitize` category removed; `undefined` for a category that was kept. |
-| `SearchOptions` | Text search options include `region`, `includeHidden`, `ignoreCase`, `wholeWord`, and opt-in `actualText` for page content. A region must contain the centroids of all visible glyphs in a replacement span for that span to match. |
-| `TextReadOptions` | Select `mode` (`reading`, `raw`, or `grid`) and clip to a page-space `rectangle`, the CropBox (`limitToPageBounds`), or their intersection. `actualText` reads the outermost replacement once, including empty replacements. `includeHidden` includes glyphs on hidden layers. |
+| `SearchOptions` | Text search options include `region`, `includeHidden`, `ignoreCase`, `wholeWord`, and opt-in `actualText` and `glyphRecovery` for page content. A region must contain the centroids of all visible glyphs in a replacement span for that span to match. |
+| `TextReadOptions` | Select `mode` (`reading`, `raw`, or `grid`) and clip to a page-space `rectangle`, the CropBox (`limitToPageBounds`), or their intersection. `actualText` reads the outermost replacement once, including empty replacements. `includeHidden` includes glyphs on hidden layers. `glyphRecovery` enables outline matching. |
+| `GlyphRecoveryOptions` | Supply 1–16 `references`, each with `bytes`, `characters` and optional zero-based `faceIndex`. The combined alphabet can contain up to 4,096 UTF-16 units. `maxComparisons` defaults to 65,536 per call. Optional `onDecision` receives one result per distinct mapped code per eligible font. |
+| `GlyphRecoveryDecision` | Source `fontName` when available, `code`, `glyphId`, matching `candidates` and `status` (`inferred`, `ambiguous`, `unmatched` or `limit`). Only an inferred match supplies text. |
 | `SeedCertRequirement` | A certificate seed-value entry that has a `/Cert /Ff` bit: `subject`, `issuer`, `subjectDN`, `keyUsage`, `url`. |
 | `SeedCertValue` | A certificate seed value (`/Cert`): allowed signer and issuer certificates, subject DN attributes, key-usage profiles and an enrolment URL. |
 | `SeedDigestMethod` | A `/DigestMethod` a seed value may name: `SHA1`, `SHA256`, `SHA384`, `SHA512`, `RIPEMD160`. |
@@ -6765,7 +6803,7 @@ it. An unsuccessful attempt with no other conclusive evidence yields
 
 | Class | Description |
 |---|---|
-| `GlyphEvent` | A positioned glyph with provenance back to the operator that drew it. |
+| `GlyphEvent` | A positioned glyph with provenance back to the operator that drew it. Search hits carry `inferred: true` when the character came from outline matching. |
 
 #### Detailed Member Reference
 
@@ -7338,6 +7376,17 @@ still carries GitHub's number.
 - Found a bug or have a feature request? [Open an issue](https://github.com/aspose-pdf-foss/Aspose.PDF-FOSS-for-TypeScript/issues) on GitHub.
 
 ## Scope and Limitations
+
+- **Glyph recovery** is off by default. It requires an embedded symbolic
+  TrueType font with only Windows Symbol or Macintosh byte maps, no glyph
+  names, no `/Encoding` or `/ToUnicode`, and a mapped code below 32 in the
+  selection. With `actualText: true`, replacement spans take precedence.
+  Recovery compares normalized outline points against the supplied faces.
+  Different designs or curve representations can remain unmatched. A blank
+  glyph can match an explicitly supplied space by advance width. Ambiguous
+  or unmatched shapes and incomplete comparisons contribute no text.
+  Recovery affects only the current page read or search. It leaves the PDF,
+  rendering, replacement and redaction unchanged.
 
 - **Logical XML** — `ToXml()` exports authored roles and merges the direct
   `/A` dictionaries in order. Later entries win. Attribute names are sorted,

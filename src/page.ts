@@ -651,7 +651,7 @@ export class Page {
    *  could act on. To redact what this finds, pass the quads to `Redact` —
    *  which removes any annotation whose /Rect they intersect, the whole
    *  annotation being the only granularity available. */
-  SearchAnnotations(find: string | RegExp, options?: Omit<SearchOptions, 'actualText'>): AnnotationMatch[] {
+  SearchAnnotations(find: string | RegExp, options?: Omit<SearchOptions, 'actualText' | 'glyphRecovery'>): AnnotationMatch[] {
     return searchAnnotations(this.doc, this, find, options);
   }
 

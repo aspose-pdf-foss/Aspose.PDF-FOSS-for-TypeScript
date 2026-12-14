@@ -5,7 +5,7 @@ import type { Document } from './document.js';
 import type { Page } from './page.js';
 import type { StructElement } from './struct.js';
 import type { GlyphEvent, Rect, RefRun, TextReadOptions, TextSource } from './text.js';
-import { actualTextLayout, visitContent, layoutLines, runFromGlyph, walkOpts, contentStreamBytes } from './text.js';
+import { actualTextLayout, readGlyphs, visitContent, layoutLines, runFromGlyph, walkOpts, contentStreamBytes } from './text.js';
 import { inflateStream } from './flate.js';
 import { planAdjustment, runsAdvance, runUnits, splitRuns, glyphAdvance, type AdjustEdit, type ShowInsert, type ChainGap } from './replaceadjust.js';
 import { EditableContent } from './editcontent.js';
@@ -98,13 +98,15 @@ type GlyphBox = (glyph: GlyphEvent) => Rect;
 export function pageSearchLayout(
   doc: Document, page: Page, opts: SearchOptions, glyphBox?: GlyphBox,
 ): { text: string; match: (start: number, end: number) => TextMatch } {
+  const region = opts.region;
+  const accepts = region && ((g: GlyphEvent) => centroidIn(region, glyphBox ? glyphBox(g) : g.quad));
   if (opts.actualText) {
-    const region = opts.region;
-    const { text, refs } = actualTextLayout(doc, page, opts,
-      region && (g => centroidIn(region, glyphBox ? glyphBox(g) : g.quad)));
+    const { text, refs } = actualTextLayout(doc, page, opts, accepts);
     return { text, match: (start, end) => semanticMatch(text, refs, start, end, glyphBox) };
   }
-  const { text, refs } = pageLayout(doc, page, opts, glyphBox);
+  const { text, refs } = opts.glyphRecovery
+    ? layoutLines(readGlyphs(doc, page, opts, false, accepts).map(g => runFromGlyph(g, g)))
+    : pageLayout(doc, page, opts, glyphBox);
   return { text, match: (start, end) => buildMatch(text, refs, start, end, glyphBox) };
 }
 

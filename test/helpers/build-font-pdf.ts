@@ -66,6 +66,8 @@ export interface Type0Spec {
 }
 
 export interface FontPdfSpec {
+  /** Supply a custom TrueType program for the embedded FontFile2. */
+  trueTypeProgram?: Uint8Array;
   /** Embed a font program (/FontFile2) on a SIMPLE font. */
   embed?: boolean;
   /** /Subtype of the simple font; default TrueType. */
@@ -203,7 +205,7 @@ export function buildFontPdf(spec: FontPdfSpec): Uint8Array {
   const codes = [...new Set([...text].map((ch) => ch.charCodeAt(0)))];
 
   // ---- the font program ---------------------------------------------------
-  const program = programFor(spec.cmaps ?? DEFAULT_CMAPS);
+  const program = spec.trueTypeProgram ?? programFor(spec.cmaps ?? DEFAULT_CMAPS);
   const fontFile = (): PdfObject => doc.allocObject(stream(
     new Map<string, PdfObject>([['Length1', program.length]]), program,
   ));

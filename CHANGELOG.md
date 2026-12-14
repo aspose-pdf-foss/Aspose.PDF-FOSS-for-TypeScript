@@ -21,6 +21,12 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ### Added
 
+- **Recover unmapped text from symbolic TrueType fonts.** Pass
+  `glyphRecovery` to `page.GetText()` or `page.Search()` with reference
+  faces and candidate characters. Reopened Latin, Hebrew and Russian
+  fixtures now yield searchable text. Search hits flag inferred characters,
+  and a shared Latin and Cyrillic outline stays unresolved. (jlcc.1)
+
 - **Export a tagged PDF as logical XML.** `doc.ToXml()` returns a string
   with the authored roles, direct attributes and marked text in reading
   order. Tests cover three levels of tables and a link whose Form XObject

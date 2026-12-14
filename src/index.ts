@@ -99,6 +99,7 @@ export { EditableContent } from './editcontent.js';
 export type { ContentAddr } from './editcontent.js';
 export { visitContent, mapRegions } from './text.js';
 export type { GlyphEvent, ImageEvent, PathEvent, ArtifactEvent, ContentVisitor, ContentWalkOptions, ExtractOptions, TextReadOptions, Rect, RegionHits, TextFragment, TextLine, TextBlock } from './text.js';
+export type { GlyphRecoveryOptions, GlyphRecoveryDecision } from './glyphrecovery.js';
 export type { ExtractedParagraph, ParagraphContinuation, ParagraphReadOptions } from './paragraphread.js';
 export type { EditableTextFragment, EditableParagraph } from './texttarget.js';
 export { extractTables, Table } from './table.js';

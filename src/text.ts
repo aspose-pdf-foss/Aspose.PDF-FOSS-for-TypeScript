@@ -8,6 +8,7 @@ import { PdfDict, PdfObject, PdfStream, isDict, isName, isArray, isString, isStr
 import { parseContentStream, type ContentOp, type ContentTokenBudget } from './content.js';
 import { inflateStream } from './flate.js';
 import { TextFont, glyphDisplacement, tjShift } from './font.js';
+import { recoverGlyphs, type GlyphRecoveryOptions } from './glyphrecovery.js';
 import {
   Rgb, ColorConverter, deviceGray, cmykToRgb, resolveColorSpace,
 } from './colorspace.js';
@@ -309,6 +310,8 @@ export function assembleLines(runs: Run[]): string {
 
 /** A positioned glyph with provenance back to the operator that drew it. */
 export interface GlyphEvent {
+  /** True only for a search hit decoded by opt-in outline matching. */
+  inferred?: true;
   addr: ContentAddr;
   /** The font active when this glyph was shown (for re-encoding on replace). */
   font: TextFont;
@@ -628,6 +631,8 @@ export interface ContentWalkOptions { skipHidden?: boolean }
 export interface ExtractOptions { includeHidden?: boolean }
 
 export interface TextReadOptions extends ExtractOptions {
+  /** Infer unmapped symbolic TrueType text using explicit reference faces. Off by default. */
+  glyphRecovery?: GlyphRecoveryOptions;
   /** Layout in reading order (default), content-stream order, or on a fixed-pitch grid. */
   mode?: 'reading' | 'raw' | 'grid';
   /** Include glyphs whose entire baseline advance lies in this PDF page-space rectangle. */
@@ -1589,7 +1594,7 @@ export type TextSource = { glyph: GlyphEvent; line: number; offset: number }[];
  *  spaces and line breaks, but its search geometry still covers every line.
  *  All UTF-16 units of a replacement share one source. */
 export function actualTextLayout(
-  doc: Document, page: Page, opts: ExtractOptions, accepts?: (g: GlyphEvent) => boolean,
+  doc: Document, page: Page, opts: TextReadOptions, accepts?: (g: GlyphEvent) => boolean,
 ): { text: string; refs: (TextSource | undefined)[] } {
   const runs = readGlyphs(doc, page, opts, true, accepts).map(g => {
     const run = runFromGlyph(g, g);
@@ -1650,6 +1655,8 @@ export function extractText(doc: Document, page: Page, opts?: TextReadOptions): 
     return spatialText(glyphs, opts.mode, !!opts.actualText);
   }
   if (opts?.actualText) return actualTextLayout(doc, page, opts, clip).text;
+  if (opts?.glyphRecovery)
+    return assembleLines(readGlyphs(doc, page, opts, false, clip).map(g => runFromGlyph(g)));
   const runs: Run[] = [];
   visitContent(doc, page, { glyph(g) {
     if (g.text && (!clip || clip(g))) runs.push(runFromGlyph(g));
@@ -1678,7 +1685,8 @@ function textClip(page: Page, opts?: TextReadOptions): ((g: GlyphEvent) => boole
   };
 }
 
-function readGlyphs(doc: Document, page: Page, opts: ExtractOptions, semantic: boolean,
+/** @internal Page-local read events. Edits and rendering use the unmodified content walk. */
+export function readGlyphs(doc: Document, page: Page, opts: TextReadOptions, semantic: boolean,
   accepts?: (g: GlyphEvent) => boolean): GlyphEvent[] {
   const glyphs: GlyphEvent[] = [];
   const excluded = new Set<NonNullable<GlyphEvent['actualTextSpan']>>();
@@ -1686,8 +1694,12 @@ function readGlyphs(doc: Document, page: Page, opts: ExtractOptions, semantic: b
     const span = semantic && g.actualTextSpan;
     if (accepts && !accepts(g)) {
       if (span) excluded.add(span);
-    } else if (span || g.text) glyphs.push(g);
+    } else if (span || g.text || opts.glyphRecovery) glyphs.push(g);
   } }, walkOpts(opts));
+  if (opts.glyphRecovery) {
+    recoverGlyphs(doc, glyphs, opts.glyphRecovery, semantic);
+    return glyphs.filter(g => semantic && g.actualTextSpan ? !excluded.has(g.actualTextSpan) : !!g.text);
+  }
   return excluded.size ? glyphs.filter(g => !g.actualTextSpan || !excluded.has(g.actualTextSpan)) : glyphs;
 }
 

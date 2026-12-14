@@ -6057,6 +6057,12 @@ Source (`src/`):
   Type0/Identity-H) plus glyph-advance widths. **encoding.ts** — base text
   encodings (WinAnsi/MacRoman/Standard/PDFDoc) and the Adobe-glyph-name→Unicode
   resolver. **cmap.ts** — `/ToUnicode` and embedded `CMap` parsing.
+  **glyphrecovery.ts** optionally matches symbolic TrueType outlines for
+  `GetText` and `Search` only. Cache decisions by font dictionary and GID
+  within a single read. Never install inferred mappings on TextFont or the
+  shared walker. Explicit mappings and requested ActualText take precedence.
+  An incomplete comparison cannot establish uniqueness. Search hits retain
+  the original code and position and mark recovered text as inferred.
   **glyphprogram.ts** — the embedded font program itself: which of
   `/FontFile`/`/FontFile2`/`/FontFile3` a descriptor carries, which glyph a code
   selects in it, and how wide that glyph is.
