@@ -3,12 +3,13 @@ import type { Page } from './page.js';
 import { PdfDict, PdfObject, PdfRef, PdfStream, isArray, isDict, isStream, isRef } from './types.js';
 import {
   ContentOp, parseContentStream, readContentForSplice, serializeContentStream,
-  type ContentOpSource, type ContentSplice, type ContentTokenBudget,
+  type ContentOpSource, type ContentTokenBudget,
 } from './content.js';
 import { streamOf, ensureUnsharedResources, ensureOwnSubdict, pageContentStreams } from './pagecontent.js';
 import { inflateStream } from './flate.js';
 import { budgetFor } from './decodebudget.js';
-import { planFormEdit } from './formedit.js';
+import { planFormEdit, type FormEdit } from './formedit.js';
+import { copyStampIdentity } from './contentstamps.js';
 
 /** Address of an operator within a page's content. */
 export interface ContentAddr {
@@ -72,9 +73,13 @@ export class EditableContent {
   /** Immediately edit one Form occurrence in a verified chain of `Do` ops.
    *  Prepare copies of every scope before publishing any stream or resource.
    *  @internal */
-  editFormOccurrence(invocations: readonly ContentAddr[], edit: (source: ContentOpSource) => ContentSplice | ContentSplice[]): void {
+  editFormOccurrence(invocations: readonly ContentAddr[], edit: FormEdit): void {
     if (invocations.length === 0) throw new RangeError('missing Form invocation');
-    const top = invocations[0].streamIndex;
+    this.editOccurrence(invocations[0].streamIndex, invocations, edit);
+  }
+
+  /** Stage a byte-local edit in page content or a selected Form call. @internal */
+  editOccurrence(top: number, invocations: readonly ContentAddr[], edit: FormEdit): void {
     const { bytes, resources, additions } = planFormEdit(this.doc, this.page, this.topSource(top), invocations, edit, this.tokens);
     const refs = new Map<PdfStream | PdfDict, PdfRef>();
     for (const { owner, key, object } of additions) {
@@ -82,8 +87,8 @@ export class EditableContent {
       if (!ref) { ref = this.doc.allocObject(object); refs.set(object, ref); }
       owner.set(key, ref);
     }
-    this.writeTopStreams(new Map([[top, bytes]]));
-    this.page.Dict.set('Resources', resources);
+    this.writeTopStreams(new Map([[top, bytes]]), copyStampIdentity);
+    if (resources) this.page.Dict.set('Resources', resources);
   }
 
   xobjectOps(path: readonly string[]): readonly ContentOp[] {
@@ -205,7 +210,7 @@ export class EditableContent {
 
   /** Replace resolved stream slots in a page-owned array. Contents may itself
    *  reference an array. Non-stream entries occupy no ContentAddr index. @internal */
-  writeTopStreams(bytes: ReadonlyMap<number, Uint8Array>): void {
+  writeTopStreams(bytes: ReadonlyMap<number, Uint8Array>, inherit?: (source: PdfStream, target: PdfStream) => void): void {
     const original = this.page.Dict.get('Contents');
     const contents = this.doc.resolve(original);
     const entries: PdfObject[] = isArray(contents) ? contents : original === undefined ? [] : [original];
@@ -214,7 +219,11 @@ export class EditableContent {
       const stream = this.doc.resolve(entry);
       if (!isStream(stream)) return entry;
       const raw = bytes.get(index++);
-      if (raw !== undefined) return this.doc.allocObject(streamOf(raw));
+      if (raw !== undefined) {
+        const replacement = streamOf(raw);
+        inherit?.(stream, replacement);
+        return this.doc.allocObject(replacement);
+      }
       return isRef(entry) ? entry : this.doc.allocObject(stream);
     });
     this.page.Dict.set('Contents', copy);

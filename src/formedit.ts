@@ -180,6 +180,11 @@ interface GlyphSite {
 
 interface Addition { owner: PdfDict; key: string; object: PdfStream | PdfDict; }
 
+/** Stage a replacement in the same resource scope as the selected operator.
+ * The stream and optional mask stay detached until the whole plan succeeds. */
+export type FormEdit = (source: ContentOpSource,
+  addImage: (stream: PdfStream, smask?: PdfStream) => string) => ContentSplice | ContentSplice[];
+
 interface Occurrence {
   stream: PdfStream;
   source: ContentOpSource;
@@ -200,8 +205,8 @@ interface Occurrence {
  * No changes reach the document until the caller publishes the staged result. */
 export function planFormEdit(
   doc: Document, page: Page, top: ContentOpSource, invocations: readonly ContentAddr[],
-  edit: (source: ContentOpSource) => ContentSplice | ContentSplice[], tokens: ContentTokenBudget,
-): { bytes: Uint8Array; resources: PdfDict; additions: Addition[] } {
+  edit: FormEdit, tokens: ContentTokenBudget,
+): { bytes: Uint8Array; resources?: PdfDict; additions: Addition[] } {
   const pageScope: ResourceScope = { original: page.Resources };
   const calledForm = (scope: ResourceScope, op: ContentOp | undefined): PdfStream | undefined => {
     const key = drawName(op);
@@ -209,15 +214,12 @@ export function planFormEdit(
     const target = doc.resolve(dictOf(doc, scope.original?.get('XObject'))?.get(key));
     return isStream(target) && !isImage(doc, target) ? target : undefined;
   };
-  const topIndex = invocations[0].opIndex;
-  const selected = calledForm(pageScope, top.ops[topIndex]);
-  if (!selected) throw new RangeError('missing Form draw');
-
-  const reserved = reserveAliasNames(doc, page, pageScope.original);
+  let reserved: Set<string> | undefined;
   const aliases: { owner: PdfDict; key: string; target: Occurrence }[] = [];
   const additions: Addition[] = [];
   let aliasIndex = 0;
   const newAlias = (scope: ResourceScope, category: ResourceCategory) => {
+    reserved ??= reserveAliasNames(doc, page, pageScope.original);
     const copy = scope.copy ??= new Map(scope.original);
     const subdicts = scope.subdicts ??= {};
     const owner = subdicts[category] ??= ensureOwnSubdict(doc, copy, category);
@@ -225,6 +227,23 @@ export function planFormEdit(
     do { key = `${ALIAS_PREFIX}${aliasIndex++}`; } while (owner.has(key) || reserved.has(key));
     return { owner, key };
   };
+  const editScope = (source: ContentOpSource, scope: ResourceScope) => {
+    const batch = edit(source, (stream, smask) => {
+      const { owner, key } = newAlias(scope, 'XObject');
+      if (smask) additions.push({ owner: stream.dict, key: 'SMask', object: smask });
+      additions.push({ owner, key, object: stream });
+      return key;
+    });
+    return Array.isArray(batch) ? batch : [batch];
+  };
+  if (!invocations.length) {
+    const bytes = top.replaceAll(editScope(top, pageScope));
+    return { bytes, resources: pageScope.copy, additions };
+  }
+  const topIndex = invocations[0].opIndex;
+  const selected = calledForm(pageScope, top.ops[topIndex]);
+  if (!selected) throw new RangeError('missing Form draw');
+
   const aliasCopy = (scope: ResourceScope, category: 'XObject' | 'Pattern', target: Occurrence): string => {
     const { owner, key } = newAlias(scope, category);
     aliases.push({ owner, key, target });
@@ -342,8 +361,7 @@ export function planFormEdit(
     const scope: ResourceScope = invocation.kind === 'glyph' ? invocation.site.scope
       : own ? { original: own } : parent?.scope ?? pageScope;
     const next = selection === undefined ? undefined : invocations[selection + 1];
-    const batch = selection !== undefined && !next ? edit(source) : [];
-    const splices = Array.isArray(batch) ? batch : [batch];
+    const splices = selection !== undefined && !next ? editScope(source, scope) : [];
     const edits = new Map(splices.map(s => [s.first, s]));
     const occurrence: Occurrence = {
       stream, source, scope, ownsResources: own !== undefined, parent, invocations: [invocation], edits,

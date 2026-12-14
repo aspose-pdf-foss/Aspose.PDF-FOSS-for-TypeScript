@@ -21,6 +21,15 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ### Added
 
+- **Edit a single image placement.** Call `Hide()` or `Replace(data, options?)`
+  on a result of `page.GetImagePlacements()` to change one draw, even when
+  the page calls the same Form twice. Replacing an inline image creates an
+  image XObject in its original footprint. Edits preserve the enclosing
+  stamp ID and reject stale handles if a Form's decoded instructions change.
+  Save and reopen tests verify that
+  the neighboring draws and a second page sharing the content keep their
+  pixels. Enumerate again after editing to avoid stale handles. (8v1q.1)
+
 - **Render TrueType glyphs assembled by instructions.** Some fonts store
   strokes away from their final positions. The renderer now runs a bounded
   subset of their placement instructions and keeps the stored outline for

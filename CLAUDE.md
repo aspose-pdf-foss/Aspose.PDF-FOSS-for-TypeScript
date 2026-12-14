@@ -808,6 +808,16 @@ Source (`src/`):
   consumers that must not reach each other through a third — and like those it
   keeps the ORIGINAL import path working, since `ImageInfo` still answers
   `.Decode()`.
+- **imageplacement.ts** — binds `GetImagePlacements()` results to individual
+  draws for `Hide` and `Replace` (`8v1q.1`). The content visitor's `enterForm`
+  supplies each enclosing invocation. The resource path and bounds alone
+  cannot distinguish repeated calls. Verify the page streams, Form calls,
+  transform and image binding before editing. Fingerprint the decoded bytes
+  supplied by the walker because changing a filter can shift operators
+  without altering the raw bytes. Preserve the enclosing stamp's ID, kind
+  and MCID on the new page stream. The Form editor stages a fresh
+  image and optional mask in the draw's effective resource scope. Hide removes
+  only the selected paint operator and leaves resource entries intact.
 - **imageedit.ts** — editing an embedded image in place, behind
   `ImageInfo.Replace` and `ImageInfo.Remove`. Object-graph and content-stream
   work only; no decoding.

@@ -3,7 +3,7 @@ import type { Document } from './document.js';
 import { getContentStamps, removeContentStamps, type ContentStamp } from './contentstamps.js';
 import { PdfDict, PdfObject, PdfStream, isArray, isDict, isName, isStream, type PdfRef } from './types.js';
 import { inflateStream } from './flate.js';
-import { ImageInfo, collectImages, collectImagePlacements, type ImagePlacement } from './image.js';
+import { ImageInfo, collectImages, collectImagePlacements, type EditableImagePlacement } from './image.js';
 import { InlineImageInfo, collectInlineImages } from './inlineimage.js';
 import { extractText, extractStructured, walkOpts, TextBlock, type ExtractOptions, type TextReadOptions } from './text.js';
 import { readParagraphs, type ParagraphReadOptions } from './paragraphread.js';
@@ -499,9 +499,9 @@ export class Page {
     return collectImages(this.doc, this.Resources, this);
   }
 
-  /** Measure the effective DPI of every image draw, including inline images
-   *  and draws inside Form XObjects. Pass a positive minimum to flag low DPI. */
-  GetImagePlacements(options: { minDpi?: number } = {}): ImagePlacement[] {
+  /** Measure and edit individual image draws, including inline images and
+   *  draws inside Forms. Re-enumerate after editing. */
+  GetImagePlacements(options: { minDpi?: number } = {}): EditableImagePlacement[] {
     return collectImagePlacements(this.doc, this, options.minDpi);
   }
 

@@ -3,7 +3,10 @@ import type { Page } from './page.js';
 import { PdfDict, PdfStream, PdfObject, isDict, isStream, isName, isArray } from './types.js';
 import { decodeImageStream, filterName, numOf } from './imagedecode.js';
 import { inlineImageToStream } from './inlinedict.js';
-import { contentStreamBytes, visitPageBytes, type Rect } from './text.js';
+import { visitPageBytes, type Rect } from './text.js';
+import { decodePageContentStreams, pageContentStreams } from './pagecontent.js';
+import { placementBinder, type EditableImagePlacement } from './imageplacement.js';
+export type { EditableImagePlacement } from './imageplacement.js';
 import {
   encodeImage, type EncodedImage, type SaveImageOptions,
 } from './imagehref.js';
@@ -32,15 +35,19 @@ function axisDpi(pixels: number, x: number, y: number, unit: number): number | n
   return Number.isSafeInteger(pixels) && pixels > 0 && Number.isFinite(dpi) && dpi > 0 ? dpi : null;
 }
 
-export function collectImagePlacements(doc: Document, page: Page, minDpi?: number): ImagePlacement[] {
+export function collectImagePlacements(doc: Document, page: Page, minDpi?: number): EditableImagePlacement[] {
   if (minDpi !== undefined && (!Number.isFinite(minDpi) || minDpi <= 0))
     throw new RangeError('GetImagePlacements: minDpi must be positive and finite');
   const unit = doc.resolve(page.Dict.get('UserUnit')) ?? 1;
   if (typeof unit !== 'number' || !Number.isFinite(unit) || unit <= 0)
     throw new RangeError('GetImagePlacements: invalid page UserUnit');
 
-  const placements: ImagePlacement[] = [];
+  const placements: EditableImagePlacement[] = [];
+  const streams = pageContentStreams(doc, page);
+  const bytes = decodePageContentStreams(streams);
+  const binder = placementBinder(doc, page, streams, bytes);
   visitPageBytes(doc, page, {
+    enterForm: binder.enterForm,
     image(event, inline) {
       const dict = inline ? inlineImageToStream(inline).dict : event.stream?.dict;
       if (!dict) return;
@@ -49,9 +56,9 @@ export function collectImagePlacements(doc: Document, page: Page, minDpi?: numbe
       const dpiY = axisDpi(numOf(doc, dict, 'Height', 0), c, d, unit);
       const belowMinDpi = minDpi !== undefined &&
         ((dpiX !== null && dpiX < minDpi) || (dpiY !== null && dpiY < minDpi));
-      placements.push({ page: page.Number, kind: event.kind, bounds: event.quad, dpiX, dpiY, belowMinDpi });
+      placements.push(binder.bind(event, { page: page.Number, kind: event.kind, bounds: event.quad, dpiX, dpiY, belowMinDpi }));
     },
-  }, { auditFormDepth: true }, contentStreamBytes(doc, page));
+  }, { auditFormDepth: true }, bytes);
   return placements;
 }
 

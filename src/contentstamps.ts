@@ -55,6 +55,14 @@ function readStamp(stream: PdfStream): ContentStamp | undefined {
   if (validId(id)) return { id, kind: kind.name };
 }
 
+/** Rewriting an operator keeps its enclosing placement and tag removable. */
+export function copyStampIdentity(source: PdfStream, target: PdfStream): void {
+  for (const key of ['AsposeStampID', 'AsposeStampKind', 'AsposeStampMCID']) {
+    const value = source.dict.get(key);
+    if (value !== undefined) target.dict.set(key, value);
+  }
+}
+
 export function getContentStamps(doc: Document, page: Page): ContentStamp[] {
   const stamps: ContentStamp[] = [];
   for (const stream of pageContentStreams(doc, page)) {

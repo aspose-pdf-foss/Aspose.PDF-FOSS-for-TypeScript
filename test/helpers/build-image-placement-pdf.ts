@@ -1,4 +1,32 @@
 import { emitObjs, type Obj } from './build-image-pdf.js';
+import { buildRawPdf } from './build-page-tree-pdf.js';
+
+/** Both pages share one indirect contents array and inherited resources.
+ * Each pair paints blue via /Im and green inline. */
+export function buildPlacementEditPdf(scope: 'page' | 'inherited' | 'own' | 'tagged' = 'page'): Uint8Array {
+  const stream = (body: string, entries = '') =>
+    `<< /Length ${body.length} ${entries} >>\nstream\n${body}\nendstream`;
+  const form = '/Type /XObject /Subtype /Form /BBox [0 0 40 20]';
+  const pair = 'q 20 0 0 20 0 0 cm /Im Do Q\n'
+    + 'q 20 0 0 20 20 0 cm BI /W 1 /H 1 /CS /RGB /BPC 8 /F /AHx ID 00ff00> EI Q';
+  const draw = scope === 'page' ? pair : '/Outer Do';
+  const nested = scope === 'own' ? '/Resources << /XObject << /Inner 10 0 R >> >>' : '';
+  const images = scope === 'own' ? '/Resources << /XObject << /Im 8 0 R >> >>'
+    : scope === 'tagged' ? '/StructParents 3' : '';
+  return buildRawPdf([
+    '<< /Type /Catalog /Pages 2 0 R >>',
+    '<< /Type /Pages /Count 2 /Kids [3 0 R 4 0 R] /MediaBox [0 0 80 20] '
+      + '/Resources << /XObject << /Im 8 0 R /Outer 9 0 R /Inner 10 0 R >> >> >>',
+    '<< /Type /Page /Parent 2 0 R /Contents 5 0 R >>',
+    '<< /Type /Page /Parent 2 0 R /Contents 5 0 R >>',
+    '[6 0 R 7 0 R]',
+    stream('q 1 0 0 1 0 0 cm'),
+    stream(`${draw} Q\n% preserve this comment\nq 1 0 0 1 40 0 cm ${draw} Q`),
+    stream('0000ff>', '/Type /XObject /Subtype /Image /Width 1 /Height 1 /ColorSpace /DeviceRGB /BitsPerComponent 8 /Filter /ASCIIHexDecode'),
+    stream('/Inner Do', `${form} ${nested}`),
+    stream(pair, `${form} ${images}`),
+  ]);
+}
 
 /** Page two calls the same pair of nested forms twice. The innermost matrix
  * gives the image axes lengths 5 and 2, although its bounding box is 3 by 6. */

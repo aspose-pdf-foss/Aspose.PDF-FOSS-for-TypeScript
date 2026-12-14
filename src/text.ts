@@ -579,9 +579,15 @@ function newState(): TextState {
   return { tm: IDENTITY, tlm: IDENTITY, fontSize: 0, charSp: 0, wordSp: 0, hscale: 1, leading: 0, rise: 0, renderMode: 0 };
 }
 
+/** Source-bound editors fingerprint the decoded bytes used for each Form
+ * invocation. Ordinary ContentVisitor implementations ignore the extra argument. */
+type SourceVisitor = Omit<ContentVisitor, 'enterForm'> & {
+  enterForm?(name: string, stream: PdfStream, addr: ContentAddr, bytes: Uint8Array): () => void;
+};
+
 interface Ctx {
   doc: Document;
-  visitor: ContentVisitor;
+  visitor: SourceVisitor;
   observeOperator?: OperatorObserver;
   /** An audit must fail at the configured form limit instead of silently truncating. */
   auditFormDepth?: boolean;
@@ -659,7 +665,7 @@ export function visitContent(
 
 /** Walk the same decoded bytes captured for a source-bound read. @internal */
 type OperatorObserver = (op: ContentOp, addr: ContentAddr, ctm: Matrix, resources: PdfDict | undefined) => void;
-export function visitPageBytes(doc: Document, page: Page, visitor: ContentVisitor,
+export function visitPageBytes(doc: Document, page: Page, visitor: SourceVisitor,
   opts: ContentWalkOptions & { auditFormDepth?: boolean; pageMcidsOnly?: boolean; pathControlHull?: boolean; observeOperator?: OperatorObserver }, bytes: Uint8Array[]): void {
   const ctx: Ctx = {
     doc, visitor, fontCache: new Map(), tokens: { tokens: 0 },
@@ -1065,8 +1071,9 @@ function walkScope(
             const childRes = resolveDict(ctx.doc, xo.dict.get('Resources')) ?? resources;
             const outer = ctx.drawnBy;
             ctx.drawnBy = [...(outer ?? []), addr];
-            const leave = ctx.visitor.enterForm?.(xn.name, xo, addr);
-            walkScope(ctx, [{ bytes: inflateStream(xo), streamIndex: 0 }],
+            const formBytes = inflateStream(xo);
+            const leave = ctx.visitor.enterForm?.(xn.name, xo, addr, formBytes);
+            walkScope(ctx, [{ bytes: formBytes, streamIndex: 0 }],
               childRes, [...path, xn.name], childCtm, depth + 1, seen, xo.dict,
               activeMcid, artScope, fill, mcProps, saveTextState(st), fillSet, strokeSet);
             leave?.();
