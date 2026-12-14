@@ -21,6 +21,12 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ### Added
 
+- **Auto-tag tables across page breaks.** A three-page table with a
+  headerless middle page now reopens as one ordered table with one header
+  and five data rows. Reprinted labels stay visible. A header with a link
+  keeps its accessible text. `GetTables()` and XLSX export read the tagged
+  rows once. Use `AutoTag({ stitch: false })` for separate tables. (blmd.2)
+
 - **Auto-tag contents entries, footnotes and display formulas.** `AutoTag`
   now keeps a contents entry together across separate text draws and groups
   wrapped footnotes under `Note` or PDF 2.0 `FENote`. The report adds `tocs`,

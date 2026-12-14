@@ -69,7 +69,7 @@ function streamSpans(ops: readonly ContentOp[], draws: Map<number, Draw>): Span[
  * receives at most one owner. An interleaved artifact or unrelated draw is never
  * pulled into a paragraph merely because its operator is between two text runs. */
 export function markPagePaint(doc: Document, page: Page, text: TextRegion[], images: Owner[],
-  rules: Map<number, StructElement>): void {
+  rules: Map<number, StructElement>, repeatedHeader?: Rect): void {
   const streams = new Map<number, Map<number, Draw>>();
   function assign(addr: ContentAddr, owner: Owner, order: number, rule = false) {
     let ops = streams.get(addr.streamIndex);
@@ -100,6 +100,7 @@ export function markPagePaint(doc: Document, page: Page, text: TextRegion[], ima
     if (!g || streams.get(g.addr.streamIndex)?.has(g.addr.opIndex)) continue;
     const region = text.find(r => centerInside(g.quad, r.quad));
     if (region) assign(g.addr, region.owner, order++);
+    else if (repeatedHeader && centerInside(g.quad, repeatedHeader)) assign(g.addr, 'artifact', order++);
   }
   if (!streams.size) return;
 

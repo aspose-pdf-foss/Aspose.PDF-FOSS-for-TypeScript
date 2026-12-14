@@ -73,7 +73,8 @@ import { resolvePages } from './pagerange.js';
 import { planReplace } from './textedit.js';
 import { checkReplaceOptions, type ReplaceTextOptions } from './replacefont.js';
 import { restyleDocument, type TextRestyle, type RestyleTextOptions } from './textrestyle.js';
-import { stitchTables, type TableStitchOptions } from './tablestitch.js';
+import { emitChain, groupTables, type TableStitchOptions } from './tablestitch.js';
+import { tableFromStruct, taggedTableSlices } from './tablestruct.js';
 import type { Table, TableExtractOptions } from './tablemodel.js';
 import { readParagraphs, type ParagraphReadOptions } from './paragraphread.js';
 import type { EditableParagraph } from './texttarget.js';
@@ -676,7 +677,30 @@ export class Document {
    *  boundaries into single logical tables. Pass `{ stitch: false }` for the
    *  flat per-page list. See `Page.GetTables` for per-page extraction. */
   GetTables(options?: TableExtractOptions & TableStitchOptions): Table[] {
-    return stitchTables(this.Pages.map((p) => p.GetTables(options)), options);
+    // Page.GetTables reports a complete tagged table on its first page.
+    // Use page projections here so the next page cannot reintroduce the
+    // same rows through geometry detection.
+    const pages = this.Pages;
+    const tagged = pages.length > 1 && options?.structure !== 'off' && this.GetStructTree()
+      ? taggedTableSlices(this) : undefined;
+    const perPage = pages.map(page => {
+      const slices = tagged?.onPage(page, options?.region);
+      return slices?.length ? slices : page.GetTables(tagged ? { ...options, structure: 'off' } : options);
+    });
+    return groupTables(perPage, options, t => tagged?.identities.get(t)).map(parts => {
+      const owner = tagged?.identities.get(parts[0].table);
+      // Reconstruct a complete tagged grid once, including cells that span
+      // pages. Partial selections must retain only their projected rows.
+      if (owner && parts.length > 1 && parts.length === tagged?.pagesOf(owner).size) {
+        const table = tableFromStruct(owner);
+        if (table) {
+          table.quad = parts[0].table.quad;
+          table.pageSpans = parts.map(p => ({ page: p.page, quad: p.table.quad }));
+          return table;
+        }
+      }
+      return emitChain(parts);
+    });
   }
 
   /** @internal Revision captured by tagged table handles, including structure-only edits. */

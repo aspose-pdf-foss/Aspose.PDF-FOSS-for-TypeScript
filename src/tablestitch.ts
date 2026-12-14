@@ -6,7 +6,7 @@ export interface TableStitchOptions {
   stitch?: boolean;
 }
 
-const STITCH_TOL = 3;   // column-boundary alignment tolerance, in points
+export const STITCH_TOL = 3;   // column-boundary alignment tolerance, in points
 
 /** Sorted, tolerance-deduplicated vertical cell boundaries of a table. */
 function columnBoundaries(t: Table): number[] {
@@ -20,7 +20,7 @@ function columnBoundaries(t: Table): number[] {
 
 /** Two consecutive-page tables continue each other when they have the same
  *  column count and pairwise-aligned column boundaries. */
-function signatureMatch(a: Table, b: Table): boolean {
+export function signatureMatch(a: Table, b: Table): boolean {
   if (a.colCount !== b.colCount) return false;
   const ba = columnBoundaries(a), bb = columnBoundaries(b);
   if (ba.length !== bb.length) return false;
@@ -46,8 +46,9 @@ export function repeatsHeader(leaderRow0: TableRow | undefined, followerRow0: Ta
 /** Concatenate a chain's rows into one Table: rows renumbered contiguously,
  *  cell quads left page-local, quad/summary from the leader, pageSpans per page.
  *  A follower whose row 0 repeats the leader's header row has that row dropped. */
-function emitChain(members: TablePart[]): Table {
+export function emitChain(members: TablePart[]): Table {
   const lead = members[0].table;
+  if (members.length === 1) return lead;
   const headerRow0 = lead.rows[0];
   const rows: TableRow[] = [];
   let idx = 0;
@@ -83,7 +84,7 @@ export function groupTables(perPage: Table[][], options: TableStitchOptions = {}
         const previousOwner = identity?.(previous);
         // The same structure tree table may have different text-tight cell
         // bounds on each page. Distinct tagged tables retain their identity.
-        if (owner && previousOwner) return owner === previousOwner;
+        if (owner || previousOwner) return owner === previousOwner;
         return signatureMatch(previous, table);
       });
       const part = { page, index, table };
@@ -96,6 +97,5 @@ export function groupTables(perPage: Table[][], options: TableStitchOptions = {}
 }
 
 export function stitchTables(perPage: Table[][], options: TableStitchOptions = {}): Table[] {
-  return groupTables(perPage, options).map(members =>
-    members.length === 1 ? members[0].table : emitChain(members));
+  return groupTables(perPage, options).map(emitChain);
 }

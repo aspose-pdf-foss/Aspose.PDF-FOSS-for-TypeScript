@@ -169,7 +169,7 @@ export function* xlsxSteps(doc: Document, opts: XlsxExportOptions, context: Oper
   // must never be presented to the continuation matcher as adjacent.
   const perPage = pages.map((): Table[] => []);
   const sources = opts.presentation ? new WeakMap<TableCell, StructElement>() : undefined;
-  const tagged = sources && opts.structure !== 'off' ? taggedTableSlices(doc, sources) : undefined;
+  const tagged = opts.structure !== 'off' && doc.GetStructTree() ? taggedTableSlices(doc, sources) : undefined;
   for (const [index, number] of selected.entries()) {
     const page = pages[number - 1];
     const slices = tagged?.onPage(page, opts.region);

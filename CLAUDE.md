@@ -8601,6 +8601,11 @@ Source (`src/`):
   the IDTree in one batch. Only a unique heading on the printed page supplies
   a PDF 2.0 TOCI target. Formula strokes are matched by ordinal because list
   edits can change operator addresses before the final painting pass.
+  **autotagtable.ts** checks the last and first layout items across adjacent
+  upright pages. A continuation reuses the original Table and header while
+  each page owns its cell MCIDs. Reprinted labels become artifacts unless
+  an annotation needs their text. Document extraction and XLSX export group
+  tagged page slices by structure owner before considering grid geometry.
   AutoTag reuses existing annotation owners on forced runs. A Link OBJR goes
   under its covered paragraph, heading or cell. Other newly tagged annotations
   follow in page-array order. Page tab order and OBJR ownership use the page

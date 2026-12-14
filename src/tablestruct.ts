@@ -117,7 +117,7 @@ function buildTable(table: StructElement, page: Page, only?: Page,
       const cell: TableCell = {
         row: first, col: column, rowSpan, colSpan,
         quad: slice && cellPages!.size > 1
-          ? slice.content.extentsOf(cellElem).get(page) ?? ZERO : cellQuad(cellElem, page),
+          ? slice.content.extentsOf(cellElem).get(page) ?? ZERO : cellQuad(cellElem, only ?? cellElem.Page ?? page),
         text: cellElem.textForPage(only, e => {
           const type = e.StandardType;
           // Reading-order records carry the caption on its figure.
@@ -194,12 +194,12 @@ export function extractTaggedTables(doc: Document, page: Page, options: TableExt
   return out;
 }
 
-/** Project each logical tagged table onto its source pages for workbook
- * presentation. A structure item may explicitly name a page even when its
+/** Project each logical tagged table onto its source pages for extraction
+ * and workbook export. A structure item may explicitly name a page even when its
  * cell and row have no /Pg. Image-only MCIDs also establish ownership. */
-export function taggedTableSlices(doc: Document, cells: WeakMap<TableCell, StructElement>) {
+export function taggedTableSlices(doc: Document, cells?: WeakMap<TableCell, StructElement>) {
   const tables: StructElement[] = [];
-  const identities = new WeakMap<Table, PdfDict>();
+  const identities = new WeakMap<Table, StructElement>();
   const spans: SpanSources = new WeakMap();
   findTables(doc.GetStructTree()?.Children ?? [], tables);
   const membership = new WeakMap<PdfDict, Set<Page>>();
@@ -226,10 +226,11 @@ export function taggedTableSlices(doc: Document, cells: WeakMap<TableCell, Struc
       if (!pagesOf(element).has(page)) continue;
       const t = buildTable(element, page, page, cells, slice);
       if (!t || (region && !contains(region, ...centroid(t.quad)))) continue;
-      identities.set(t, element.Dict);
+      identities.set(t, element);
+      if (!cells && pagesOf(element).size === 1) bindTaggedTable(t, page, element);
       out.push(t);
     }
     return out;
   }
-  return { onPage, identities, spans };
+  return { onPage, identities, spans, pagesOf };
 }

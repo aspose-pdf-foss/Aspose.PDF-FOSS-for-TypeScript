@@ -1,8 +1,9 @@
 import type { Document } from './document.js';
 import type { Page } from './page.js';
-import type { StructElement, StructTreeRoot } from './struct.js';
+import type { StructElement } from './struct.js';
 import { blockFromLines, extractStructured, visitContent, type ImageEvent, type Rect, type TextBlock } from './text.js';
 import type { Table } from './tablemodel.js';
+import { continuation, tableTail, type Continuation, type TableTail } from './autotagtable.js';
 import type { TableAttributes } from './structattr.js';
 import { prepareHeadings } from './autotagheading.js';
 import { prepareFurniture } from './autotagfurniture.js';
@@ -31,6 +32,8 @@ export interface AutoTagOptions {
   alt?: (image: ImageEvent) => string | undefined;
   /** Detect and tag tables (via GetTables). Default true. */
   tables?: boolean;
+  /** Join likely table continuations across adjacent pages. Default true. */
+  stitch?: boolean;
   /** Heading source. Defaults to document-wide font size ranking. */
   headingStrategy?: 'fontSize' | 'outline' | 'thresholds';
   /** One to six strictly descending minimum sizes in points for H1 through H6. */
@@ -49,6 +52,7 @@ export interface AutoTagReport {
   paragraphs: number;
   figures: number;
   artifacts: number;
+  /** Logical tables, counting a continuation only once. */
   tables: number;
   /** List containers, including nested lists. */
   lists: number;
@@ -64,15 +68,14 @@ export interface AutoTagReport {
 
 const SCOPES = new Set(['Row', 'Column', 'Both']);
 
-/** The first row of a multi-row table supplies column headers by default. */
-function tagTable(root: StructTreeRoot, table: Table, regions: TextRegion[]): void {
-  const tEl = root.Append('Table');
-  if (table.summary) tEl.SetTableAttributes({ summary: table.summary });
-  const multiRow = table.rowCount >= 2;
+/** A continuation can begin with data, even when it contains many rows. */
+function tagRows(tEl: StructElement, table: Table, regions: TextRegion[], join?: Continuation): void {
+  if (!join && table.summary) tEl.SetTableAttributes({ summary: table.summary });
   table.rows.forEach((row, ri) => {
+    if (ri === 0 && join === 'repeat') return;
     const trEl = tEl.Append('TR');
     for (const cell of row.cells) {
-      const heuristicHeader = multiRow && ri === 0;
+      const heuristicHeader = join !== 'data' && table.rowCount >= 2 && ri === 0;
       const isHeader = cell.isHeader === true || heuristicHeader;
       const cellEl = trEl.Append(isHeader ? 'TH' : 'TD');
       const attrs: Partial<TableAttributes> = {};
@@ -132,6 +135,7 @@ export function autoTag(doc: Document, opts: AutoTagOptions = {}): AutoTagReport
     throw new UnsupportedFeatureError('document is already tagged; pass { force: true } to re-tag');
 
   const headingLevel = prepareHeadings(doc, opts);
+  if (opts.stitch !== undefined && typeof opts.stitch !== 'boolean') throw new TypeError('stitch must be a boolean');
   if (opts.lists !== undefined && typeof opts.lists !== 'boolean') throw new TypeError('lists must be a boolean');
   if (opts.furniture !== undefined && typeof opts.furniture !== 'boolean') throw new TypeError('furniture must be a boolean');
   if (opts.watermark !== undefined && typeof opts.watermark !== 'function') throw new TypeError('watermark must be a function');
@@ -156,14 +160,22 @@ export function autoTag(doc: Document, opts: AutoTagOptions = {}): AutoTagReport
   const targets = doc.Version === '2.0' ? new ContentsTargets() : undefined;
   const noteIds: [string, PdfRef][] = [];
   let usedIds: Set<string> | undefined;
+  let tail: TableTail | undefined;
 
   for (const page of doc.Pages) {
     const annotations = page.Annotations;
     const detected = (opts.tables ?? true) ? page.GetTables() : [];
-    const tables = detected.filter(t => !isContentsTable(t) && (opts.lists === false || !isListTable(t)));
-    report.artifacts += markFurniture(page, tables.map(t => t.quad));
-    const blocks = extractStructured(doc, page, undefined, g =>
-      !g.addr.path.length && !g.artifact && g.mcid === undefined && !tables.some(t => centerInside(g.quad, t.quad)));
+    const candidates = detected.filter(t => !isContentsTable(t) && (opts.lists === false || !isListTable(t)));
+    report.artifacts += markFurniture(page, candidates.map(t => t.quad));
+    // A forced pass must not append empty grids for already-owned text.
+    const uncovered = opts.force ? new Set<Table>() : undefined;
+    const blocks = extractStructured(doc, page, undefined, g => {
+      if (g.addr.path.length || g.artifact || g.mcid !== undefined) return false;
+      const table = candidates.find(t => centerInside(g.quad, t.quad));
+      if (table) uncovered?.add(table);
+      return !table;
+    });
+    const tables = uncovered ? candidates.filter(t => uncovered.has(t)) : candidates;
     const regions: TextRegion[] = [], images: (StructElement | 'artifact')[] = [];
     const rules = new Map<number, StructElement>();
     const tagProse = (block: TextBlock) => {
@@ -174,10 +186,23 @@ export function autoTag(doc: Document, opts: AutoTagOptions = {}): AutoTagReport
       for (const line of block.lines) regions.push({ owner, quad: line.quad });
       if (level === undefined) report.paragraphs++; else report.headings++;
     };
-    for (const item of pageLayout(doc, page, tables, blocks, opts.lists !== false, footers.get(page.Number))) {
+    const layout = pageLayout(doc, page, tables, blocks, opts.lists !== false, footers.get(page.Number));
+    const previous = tail;
+    tail = undefined;
+    let repeatedHeader: Rect | undefined;
+    for (const item of layout) {
       if (item.kind === 'table') {
-        tagTable(root, item.value, regions);
-        report.tables++;
+        const table = item.value;
+        const join = previous && item === layout[0] ? continuation(page, table, previous, annotations) : undefined;
+        const owner = join && previous ? previous.owner : root.Append('Table');
+        if (!join) report.tables++;
+        if (join === 'repeat') {
+          repeatedHeader = table.rows[0].quad;
+          report.artifacts++;
+        }
+        tagRows(owner, table, regions, join);
+        if (opts.stitch !== false && item === layout.at(-1))
+          tail = tableTail(page, table, owner, join ? previous : undefined);
       } else if (item.kind === 'toc') {
         const toc = root.Append('TOC');
         for (const line of item.value.lines) {
@@ -213,7 +238,7 @@ export function autoTag(doc: Document, opts: AutoTagOptions = {}): AutoTagReport
         else tagProse(item.value);
       }
     }
-    markPagePaint(doc, page, regions, images, rules);
+    markPagePaint(doc, page, regions, images, rules, repeatedHeader);
     report.annotations += tagPageAnnotations(doc, root, page, annotations, regions, owners, seenAnnotations);
   }
   registerStructIds(doc, root.Dict, noteIds);
