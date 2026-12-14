@@ -8,10 +8,14 @@ import { prepareHeadings } from './autotagheading.js';
 import { prepareFurniture } from './autotagfurniture.js';
 import { listCandidateBlocks, tagListBlock } from './autotaglist.js';
 import { isListTable } from './autotaglisttable.js';
+import { calculationRule, ContentsTargets, formulaText, isContentsTable, roleBlocks } from './autotagroles.js';
 import { stripOrphanPageMcids } from './autotagmcid.js';
 import { centerInside, markPagePaint } from './autotagpaint.js';
 import { existingAnnotationOwners, tagPageAnnotations, type TextRegion } from './autotagannot.js';
-import type { PdfDict } from './types.js';
+import { name, type PdfDict, type PdfRef } from './types.js';
+import { nextNoteId, takenIds } from './flownotes.js';
+import { registerStructIds } from './structwrite.js';
+import { PDF20_NS } from './structns.js';
 import { UnsupportedFeatureError } from './errors.js';
 
 /** Options for {@link Document.AutoTag}. */
@@ -48,6 +52,12 @@ export interface AutoTagReport {
   tables: number;
   /** List containers, including nested lists. */
   lists: number;
+  /** Tables of contents, regardless of entry count. */
+  tocs: number;
+  /** Footnotes, including PDF 2.0 FENote elements. */
+  notes: number;
+  /** Display formulas. */
+  formulas: number;
   /** Annotations newly attached to the structure tree. */
   annotations: number;
 }
@@ -79,17 +89,25 @@ function tagTable(root: StructTreeRoot, table: Table, regions: TextRegion[]): vo
 }
 
 type LayoutItem = { kind: 'table'; value: Table; quad: Rect }
-  | { kind: 'text'; value: TextBlock; quad: Rect }
+  | { kind: 'text' | 'toc' | 'note' | 'formula'; value: TextBlock; quad: Rect; rule?: number }
   | { kind: 'image'; value: ImageEvent; quad: Rect; index: number };
 
-function pageLayout(doc: Document, page: Page, tables: Table[], blocks: TextBlock[], lists: boolean): LayoutItem[] {
+function pageLayout(doc: Document, page: Page, tables: Table[], blocks: TextBlock[], lists: boolean,
+  footers?: Set<string>): LayoutItem[] {
   const items: LayoutItem[] = tables.map(value => ({ kind: 'table', value, quad: value.quad }));
-  for (const value of blocks) items.push({ kind: 'text', value, quad: value.quad });
-  let index = 0;
-  visitContent(doc, page, { image: value => {
-    if (!value.addr.path.length && !value.artifact && value.mcid === undefined)
-      items.push({ kind: 'image', value, quad: value.quad, index: index++ });
-  } }, { skipHidden: true });
+  const rules: Rect[] = [];
+  const images: ImageEvent[] = [];
+  visitContent(doc, page, {
+    path: p => {
+      const rule = calculationRule(p);
+      if (rule) rules.push(rule);
+    },
+    image: value => {
+      if (!value.addr.path.length && !value.artifact && value.mcid === undefined) images.push(value);
+    },
+  }, { skipHidden: true });
+  for (const item of roleBlocks(page, blocks, rules, footers)) items.push({ ...item, quad: item.value.quad });
+  images.forEach((value, index) => items.push({ kind: 'image', value, quad: value.quad, index }));
   items.sort((a, b) => b.quad[3] - a.quad[3] || a.quad[0] - b.quad[0]);
   if (!lists) return items;
   const layout: LayoutItem[] = [];
@@ -118,7 +136,8 @@ export function autoTag(doc: Document, opts: AutoTagOptions = {}): AutoTagReport
   if (opts.furniture !== undefined && typeof opts.furniture !== 'boolean') throw new TypeError('furniture must be a boolean');
   if (opts.watermark !== undefined && typeof opts.watermark !== 'function') throw new TypeError('watermark must be a function');
   stripOrphanPageMcids(doc);
-  const markFurniture = prepareFurniture(doc, opts.furniture ?? false, opts.watermark);
+  const footers = new Map<number, Set<string>>();
+  const markFurniture = prepareFurniture(doc, opts.furniture ?? false, opts.watermark, footers);
   const root = doc.CreateStructTree(); // marks the document Tagged
   if (opts.lang !== undefined) doc.Lang = opts.lang;
   if (opts.title !== undefined) {
@@ -129,30 +148,60 @@ export function autoTag(doc: Document, opts: AutoTagOptions = {}): AutoTagReport
     doc.DisplayDocTitle = true;
   }
 
-  const report: AutoTagReport = { headings: 0, paragraphs: 0, figures: 0, artifacts: 0, tables: 0, lists: 0, annotations: 0 };
+  const report: AutoTagReport = { headings: 0, paragraphs: 0, figures: 0, artifacts: 0,
+    tables: 0, lists: 0, tocs: 0, notes: 0, formulas: 0, annotations: 0 };
   const owners = doc.Pages.some(p => p.Dict.has('Annots'))
     ? existingAnnotationOwners(doc, root) : new Map<PdfDict, StructElement>();
   const seenAnnotations = new Set<PdfDict>();
+  const targets = doc.Version === '2.0' ? new ContentsTargets() : undefined;
+  const noteIds: [string, PdfRef][] = [];
+  let usedIds: Set<string> | undefined;
 
   for (const page of doc.Pages) {
     const annotations = page.Annotations;
     const detected = (opts.tables ?? true) ? page.GetTables() : [];
-    const tables = opts.lists === false ? detected : detected.filter(t => !isListTable(t));
+    const tables = detected.filter(t => !isContentsTable(t) && (opts.lists === false || !isListTable(t)));
     report.artifacts += markFurniture(page, tables.map(t => t.quad));
     const blocks = extractStructured(doc, page, undefined, g =>
-      !g.artifact && g.mcid === undefined && !tables.some(t => centerInside(g.quad, t.quad)));
+      !g.addr.path.length && !g.artifact && g.mcid === undefined && !tables.some(t => centerInside(g.quad, t.quad)));
     const regions: TextRegion[] = [], images: (StructElement | 'artifact')[] = [];
+    const rules = new Map<number, StructElement>();
     const tagProse = (block: TextBlock) => {
       if (!block.text.trim()) return;
       const level = headingLevel(page, block, blocks);
       const owner = root.Append(level === undefined ? 'P' : `H${level}`);
+      if (level !== undefined) targets?.heading(page.Number, block.text, owner);
       for (const line of block.lines) regions.push({ owner, quad: line.quad });
       if (level === undefined) report.paragraphs++; else report.headings++;
     };
-    for (const item of pageLayout(doc, page, tables, blocks, opts.lists !== false)) {
+    for (const item of pageLayout(doc, page, tables, blocks, opts.lists !== false, footers.get(page.Number))) {
       if (item.kind === 'table') {
         tagTable(root, item.value, regions);
         report.tables++;
+      } else if (item.kind === 'toc') {
+        const toc = root.Append('TOC');
+        for (const line of item.value.lines) {
+          const owner = toc.Append('TOCI');
+          targets?.entry(line.text, owner);
+          const startIndent = line.quad[0] - item.quad[0];
+          if (startIndent > 0) owner.SetLayoutAttributes({ startIndent });
+          regions.push({ owner, quad: line.quad });
+        }
+        report.tocs++;
+      } else if (item.kind === 'note') {
+        const id = nextNoteId('footnote', usedIds ??= takenIds(doc, root.Dict));
+        const owner = doc.Version === '2.0' ? root.Append('FENote', { ns: PDF20_NS, id }) : root.Append('Note', { id });
+        noteIds.push([id, owner.Ref!]);
+        if (owner.Type === 'FENote') owner.Dict.set('A', new Map([['O', name('FENote')], ['NoteType', name('Footnote')]]));
+        for (const line of item.value.lines) regions.push({ owner, quad: line.quad });
+        report.notes++;
+      } else if (item.kind === 'formula') {
+        const owner = root.Append('Formula', { actualText: formulaText(item.value) });
+        owner.SetLayoutAttributes({ bbox: item.quad, placement: 'Block',
+          ...(item.rule !== undefined ? { textAlign: 'Center' } : {}) });
+        if (item.rule !== undefined) rules.set(item.rule, owner);
+        for (const line of item.value.lines) regions.push({ owner, quad: line.quad });
+        report.formulas++;
       } else if (item.kind === 'image') {
         const alt = opts.alt?.(item.value);
         images[item.index] = alt === undefined ? 'artifact' : root.Append('Figure', { alt });
@@ -164,8 +213,10 @@ export function autoTag(doc: Document, opts: AutoTagOptions = {}): AutoTagReport
         else tagProse(item.value);
       }
     }
-    markPagePaint(doc, page, regions, images);
+    markPagePaint(doc, page, regions, images, rules);
     report.annotations += tagPageAnnotations(doc, root, page, annotations, regions, owners, seenAnnotations);
   }
+  registerStructIds(doc, root.Dict, noteIds);
+  targets?.connect();
   return report;
 }

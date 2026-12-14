@@ -109,7 +109,9 @@ const suspectsRule: Rule = (ctx) => {
 const structureRule: Rule = (ctx) => {
   const issues: ValidationIssue[] = [];
   for (const { element, parentType } of ctx.nodes) {
-    if (!element.IsStandardType) {
+    // IsStandardType deliberately answers the PDF 1.7 question. A standard
+    // PDF 2.0 role such as FENote must pass in its own namespace at part 2.
+    if (!element.IsStandardType && !(ctx.part === 2 && isStandardTypeIn(element.StandardType, element.Namespace))) {
       issues.push({
         rule: 'StandardType', severity: 'error', clause: 'Matterhorn 02-001', element,
         message: `Structure type '${element.Type}' is not a standard type and is not mapped via /RoleMap.`,

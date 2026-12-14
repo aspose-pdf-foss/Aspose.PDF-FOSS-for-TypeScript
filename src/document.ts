@@ -2224,10 +2224,10 @@ export class Document {
     return new StructTreeRoot(this, dict, rootRef);
   }
 
-  /** Infer and author a `/StructTreeRoot` from page layout (headings by
-   *  font-size clustering, paragraphs, and — with `opts.alt` — figures). Marks
-   *  the document Tagged and returns per-type counts. Heuristic; see the README
-   *  limitations. Throws if the document is already tagged unless `opts.force`. */
+  /** Infer and author a `/StructTreeRoot` from page layout, including contents
+   *  entries, footnotes and display formulas. Marks the document Tagged and
+   *  returns per-type counts. See the README for heuristic limitations.
+   *  Throws if the document is already tagged unless `opts.force`. */
   AutoTag(opts?: AutoTagOptions): AutoTagReport {
     return autoTag(this, opts);
   }

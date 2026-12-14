@@ -1,5 +1,6 @@
 import { runOperation, type OperationContext, type OperationSteps } from './operation.js';
 import type { Document } from './document.js';
+import type { Page } from './page.js';
 import type { TextBlock, TextFragment } from './text.js';
 
 /** Round a font size to the nearest half point so near-identical sizes bucket together. */
@@ -25,16 +26,17 @@ export function dominantSize(block: TextBlock, bucket = roundSize): number {
 /** Heading-size → level map (largest = H1, capped at H6), from every fragment
  *  across the document: the size with the most characters is body text; larger
  *  distinct sizes become headings. */
-export function headingRanks(doc: Document): Map<number, number> {
-  return runOperation('headingRanks', undefined, (context) => headingRanksSteps(doc, context));
+export function headingRanks(doc: Document, blocks?: (page: Page) => TextBlock[]): Map<number, number> {
+  return runOperation('headingRanks', undefined, (context) => headingRanksSteps(doc, context, doc.Pages, blocks));
 }
 
 /** @internal Shared resumable algorithm; delegate within the parent context. */
-export function* headingRanksSteps(doc: Document, context: OperationContext, pages = doc.Pages): OperationSteps<Map<number, number>> {
+export function* headingRanksSteps(doc: Document, context: OperationContext, pages = doc.Pages,
+  blocks = (page: Page) => page.GetStructuredText()): OperationSteps<Map<number, number>> {
   const chars = new Map<number, number>();
   let completed = 0;
   for (const page of pages) {
-    for (const block of page.GetStructuredText()) {
+    for (const block of blocks(page)) {
       for (const line of block.lines) for (const f of line.fragments) {
         const sz = roundSize(f.fontSize);
         chars.set(sz, (chars.get(sz) ?? 0) + f.text.length);

@@ -21,6 +21,12 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ### Added
 
+- **Auto-tag contents entries, footnotes and display formulas.** `AutoTag`
+  now keeps a contents entry together across separate text draws and groups
+  wrapped footnotes under `Note` or PDF 2.0 `FENote`. The report adds `tocs`,
+  `notes` and `formulas`. A four-entry fixture previously read as one table
+  now reopens with four `TOCI` elements and the same rendered page. (blmd.1)
+
 - **Linear barcodes on dynamic XFA pages.** Projected and converted pages
   now paint Code 128, Code 39, EAN-13, EAN-8 and UPC-A fields as vector bars.
   A barcode can supply the entire body of a page. `makeCode39` and
@@ -1125,6 +1131,10 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   pixels and content streams are not bounded yet. (ibzo.2)
 
 ### Fixed
+
+- **PDF/UA-2 structure validation.** The PDF 1.7 role check incorrectly
+  reported `StandardType` for standard PDF 2.0 roles such as `FENote` in
+  their own namespace. PDF/UA-1 checks still use the older vocabulary. (blmd.1)
 
 - **Unreadable EAN-13 barcodes.** A nonzero leading digit selects even-parity
   patterns on the left. The encoder reversed the wrong patterns, so scanners

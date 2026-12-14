@@ -8595,6 +8595,12 @@ Source (`src/`):
   — tagged-PDF logical structure: read (`GetStructTree`), author
   (`CreateStructTree`, `tag`, `MarkContent`), typed `/A`+`/C` attribute views,
   structure preservation across split/merge/extract, and heuristic `AutoTag`.
+  **autotagroles.ts** splits text blocks around contents entries, footnotes
+  and display formulas before list inference. Repeated leaders can override
+  whitespace grids. Ruled cells keep their table ownership. Note IDs enter
+  the IDTree in one batch. Only a unique heading on the printed page supplies
+  a PDF 2.0 TOCI target. Formula strokes are matched by ordinal because list
+  edits can change operator addresses before the final painting pass.
   AutoTag reuses existing annotation owners on forced runs. A Link OBJR goes
   under its covered paragraph, heading or cell. Other newly tagged annotations
   follow in page-array order. Page tab order and OBJR ownership use the page

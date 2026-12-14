@@ -49,14 +49,23 @@ function samePlace(a: Candidate, b: Candidate): boolean {
 
 /** Identify recurring text before AutoTag changes any page. Apply to a page
  *  before adding its first MCID, while all original show addresses are valid. */
-export function prepareFurniture(doc: Document, furniture: boolean, watermark?: (text: string) => boolean):
+export function prepareFurniture(doc: Document, furniture: boolean, watermark?: (text: string) => boolean,
+  footers?: Map<number, Set<string>>):
   (page: Page, tableQuads?: readonly Rect[]) => number {
   const candidates: Candidate[] = [];
-  if ((!furniture && !watermark) || doc.Pages.length < 2) return () => 0;
+  if ((!furniture && !watermark && !footers) || doc.Pages.length < 2) return () => 0;
+  const running: Candidate[] = [];
   for (const page of doc.Pages) {
     for (const line of textLines(doc, page, page.Number, true)) {
       if (!line.ops) continue;
-      const band = furniture ? marginal(page, line.bbox) : undefined;
+      const edge = marginal(page, line.bbox);
+      if (footers && edge === 'Footer') {
+        // A folio beside a running title resembles a footnote marker. Use
+        // recurrence to veto that inference even when artifacting is off.
+        const key = line.text.replace(/^(\d+)\s+/, (prefix, n) => Number(n) === page.Number ? '# ' : prefix);
+        running.push({ ...line, key, folio: key !== line.text, subtype: edge, ops: line.ops });
+      }
+      const band = furniture ? edge : undefined;
       if (!band && !watermark) continue;
       const subtype = band ?? 'Watermark';
       const folio = band && folioKey(line.text, page.Number);
@@ -65,6 +74,13 @@ export function prepareFurniture(doc: Document, furniture: boolean, watermark?: 
     }
   }
   const byPage = new Map<number, Candidate[]>();
+  if (footers) for (const group of repeatedTextGroups(running, 2, 2, samePlace)) {
+    for (const { page, text } of group) {
+      let set = footers.get(page);
+      if (!set) footers.set(page, set = new Set());
+      set.add(text);
+    }
+  }
   const minPages = Math.max(2, Math.ceil(doc.Pages.length / 2));
   for (const group of repeatedTextGroups(candidates, minPages, 2, samePlace)) {
     if (group[0].subtype === 'Watermark' && !watermark?.(group[0].text)) continue;

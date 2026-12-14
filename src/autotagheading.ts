@@ -5,6 +5,7 @@ import { resolvePageDest } from './outline.js';
 import type { Page } from './page.js';
 import type { TextBlock } from './text.js';
 import { dominantSize, headingRanks } from './textrank.js';
+import { headingBlocks } from './autotagroles.js';
 import { isDict, isString, type PdfDict, type PdfObject } from './types.js';
 
 type HeadingLevel = (page: Page, block: TextBlock, pageBlocks?: readonly TextBlock[]) => number | undefined;
@@ -97,6 +98,6 @@ export function prepareHeadings(doc: Document, opts: AutoTagOptions): HeadingLev
   if (headingStrategy === 'outline') return outlineHeadings(doc);
   if (headingStrategy !== 'fontSize')
     throw new TypeError("headingStrategy must be 'fontSize', 'outline' or 'thresholds'");
-  const ranks = headingRanks(doc);
+  const ranks = headingRanks(doc, headingBlocks);
   return (_page, block) => block.lines.length <= 2 ? ranks.get(dominantSize(block)) : undefined;
 }

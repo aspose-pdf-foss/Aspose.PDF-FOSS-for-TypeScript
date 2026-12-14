@@ -2,6 +2,7 @@ import type { Document } from './document.js';
 import type { Page } from './page.js';
 import type { StructElement } from './struct.js';
 import type { TextRegion } from './autotagannot.js';
+import { calculationRule } from './autotagroles.js';
 import { EditableContent, type ContentAddr } from './editcontent.js';
 import { layoutLines, runFromGlyph, visitContent, type GlyphEvent, type Rect } from './text.js';
 import { name, type PdfObject } from './types.js';
@@ -18,7 +19,7 @@ export function centerInside(box: Rect, region: Rect): boolean {
 export const TEXT_STATE = new Set(['Tf', 'Tc', 'Tw', 'Tz', 'TL', 'Tr', 'Ts', 'Td', 'TD', 'Tm', 'T*']);
 
 type Owner = StructElement | 'artifact';
-interface Draw { owner: Owner; order: number }
+interface Draw { owner: Owner; order: number; rule?: boolean }
 interface Span { draw: Draw; lastOrder: number; wrap: ContentWrap }
 
 /** Include BT/ET only if the span covers a whole text object. Two complete,
@@ -38,6 +39,9 @@ function streamSpans(ops: readonly ContentOp[], draws: Map<number, Draw>): Span[
   for (let i = 0; i < ops.length; i++) {
     const draw = draws.get(i);
     if (!draw) continue;
+    // Keep path construction and painting in the same scope. Do not wrap
+    // a more complex path just because its measured segment looks simple.
+    if (draw.rule && (ops[i - 2]?.operator !== 'm' || ops[i - 1]?.operator !== 'l' || ops[i].operator !== 'S')) continue;
     let end = i + 1, lastOrder = draw.order;
     if (draw.owner !== 'artifact') {
       for (let next = end; next < ops.length; next++) {
@@ -49,7 +53,8 @@ function streamSpans(ops: readonly ContentOp[], draws: Map<number, Draw>): Span[
       }
     }
     const wrap: ContentWrap = { first: i, end, before: [], after: [{ operator: 'EMC', operands: [] }] };
-    if (draw.owner !== 'artifact') wholeTextObject(ops, wrap);
+    if (draw.rule) wrap.first -= 2;
+    else if (draw.owner !== 'artifact') wholeTextObject(ops, wrap);
     const prev = spans.at(-1);
     if (prev && prev.draw.owner === draw.owner && prev.lastOrder + 1 === draw.order && prev.wrap.end === wrap.first) {
       prev.wrap.end = wrap.end;
@@ -63,16 +68,24 @@ function streamSpans(ops: readonly ContentOp[], draws: Map<number, Draw>): Span[
 /** Resolve addresses after list/furniture edits. Each original show or image draw
  * receives at most one owner. An interleaved artifact or unrelated draw is never
  * pulled into a paragraph merely because its operator is between two text runs. */
-export function markPagePaint(doc: Document, page: Page, text: TextRegion[], images: Owner[]): void {
+export function markPagePaint(doc: Document, page: Page, text: TextRegion[], images: Owner[],
+  rules: Map<number, StructElement>): void {
   const streams = new Map<number, Map<number, Draw>>();
-  function assign(addr: ContentAddr, owner: Owner, order: number) {
+  function assign(addr: ContentAddr, owner: Owner, order: number, rule = false) {
     let ops = streams.get(addr.streamIndex);
     if (!ops) streams.set(addr.streamIndex, ops = new Map());
-    if (!ops.has(addr.opIndex)) ops.set(addr.opIndex, { owner, order });
+    if (!ops.has(addr.opIndex)) ops.set(addr.opIndex, { owner, order, rule });
   }
   const glyphs: GlyphEvent[] = [];
-  let imageIndex = 0;
+  let imageIndex = 0, ruleIndex = 0;
   visitContent(doc, page, {
+    path: p => {
+      if (!rules.size || !calculationRule(p)) return;
+      const owner = rules.get(ruleIndex++);
+      // The rule contributes no text. Give it its own scope after the
+      // formula's text, without coalescing it with an adjacent text object.
+      if (owner) assign(p.addr, owner, Number.MAX_SAFE_INTEGER, true);
+    },
     glyph: g => {
       if (!g.addr.path.length && !g.artifact && g.mcid === undefined) glyphs.push(g);
     },
