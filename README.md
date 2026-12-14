@@ -5122,7 +5122,7 @@ the smaller document.
 | `dedup` | Merge duplicate streams: byte-identical ones (font programs, JPEGs), and images whose decoded samples match even when one is stored raw and another Flate/LZW/RunLength/ASCII-coded |
 | `compress` | Flate unfiltered streams; re-deflate Flate streams at max level |
 | `dr` | Remove `/AcroForm /DR` resources nothing in the document names |
-| `unembedStandard14` | Remove the embedded program of a font naming a Latin Standard-14 face exactly. **Off by default**: viewers then draw their own face. Declined per font, into `unembedSkipped`, where the swap could change which glyph a code draws, and for a document declaring PDF/A |
+| `unembedStandard14` | **Off by default.** Remove the font program from eligible simple Type 1 fonts naming a Latin Standard-14 face. Viewers supply the outlines, so visible text can shift even with identical PDF widths. The optimizer reports encoding risks and declared PDF/A in `unembedSkipped`. Leave this option off for PDF/X and PDF/UA, whose declarations do not prevent removal. [Viewer measurements](docs/superpowers/notes/2026-12-14-font-unembedding.md) |
 | `jbig2` | **Lossless, off by default.** Encode raw or byte-filtered 1-bit DeviceGray image XObjects and stencils as JBIG2 generic regions, only when the complete payload is smaller; report rewrites and declines in `report.jbig2` |
 | `images` | **Lossy.** Downsample images to `dpi` and recompress them as JPEG at `quality`; `progressive: true` writes spectral-selection progressive JPEG (no successive approximation) — the same pixels as baseline, measured 1.5–2.2% smaller for a photograph at the default 4:2:0 |
 
