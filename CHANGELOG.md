@@ -21,6 +21,12 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ### Added
 
+- **Linear barcodes on dynamic XFA pages.** Projected and converted pages
+  now paint Code 128, Code 39, EAN-13, EAN-8 and UPC-A fields as vector bars.
+  A barcode can supply the entire body of a page. `makeCode39` and
+  `page.AddBarcode({ type: 'code39', data }, rect)` also support basic Code 39.
+  ZXing decoded all 16 scanlines from projection and reopened PDFs. (1ygw.5)
+
 - **Resolve local XFA prototypes.** Projection, AcroForm conversion and
   dataset inspection now read defaults from `use` and local `usehref`
   references. Repeated rows keep their own bindings and overrides. Dynamic
@@ -1119,6 +1125,11 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   pixels and content streams are not bounded yet. (ibzo.2)
 
 ### Fixed
+
+- **Unreadable EAN-13 barcodes.** A nonzero leading digit selects even-parity
+  patterns on the left. The encoder reversed the wrong patterns, so scanners
+  could reject a valid number even with a correct check digit. ZXing now
+  reads `5901234123457` from the generated bars. (1ygw.5)
 
 - **HTML wrapper backgrounds across float clearance.** When a later child
   clears a float, the enclosing wrapper keeps its full width and paints its

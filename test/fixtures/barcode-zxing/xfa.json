@@ -1,0 +1,98 @@
+[
+  {
+    "name": "projected-code128",
+    "format": "CODE_128",
+    "text": "Lot-123456",
+    "sha256": "a0823045aedafe17fea5d153168c76f1fc9d8c1d12ed91425ba212bcbd954346"
+  },
+  {
+    "name": "projected-code128A",
+    "format": "CODE_128",
+    "text": "ABC123",
+    "sha256": "08994de056e10f1bcf81594c588e673cea52dc79e06be2fdc21b57cb92b11300"
+  },
+  {
+    "name": "projected-code128B",
+    "format": "CODE_128",
+    "text": "ab123456",
+    "sha256": "3d17c62cf793af54d7cf1ff2eb9e1049fc0837950acb8cc0d372c921c156ac02"
+  },
+  {
+    "name": "projected-code128C",
+    "format": "CODE_128",
+    "text": "00123456",
+    "sha256": "8ce2fc0b7206227ff9af5038a091499d6e4d33bfadcc2560adff219d08ad0eb8"
+  },
+  {
+    "name": "projected-code3Of9",
+    "format": "CODE_39",
+    "text": "BATCH-19",
+    "sha256": "190a35dfca9faff94319c41c2fc29fcdbaa82a23784affc6e1bedad91d6fb396"
+  },
+  {
+    "name": "projected-ean13",
+    "format": "EAN_13",
+    "text": "5901234123457",
+    "sha256": "c263b6736fc8134e850cdb5d5d142f79247b17a350193a8fff21f576b9888482"
+  },
+  {
+    "name": "projected-ean8",
+    "format": "EAN_8",
+    "text": "96385074",
+    "sha256": "7c1b34cb94bcba3d8bb952dc46e89abac89a8fd6d07c5678ab0e99765cd9830d"
+  },
+  {
+    "name": "projected-upcA",
+    "format": "UPC_A",
+    "text": "036000291452",
+    "sha256": "b465e6a05d8e3be98c2df107e1313bf61312835e033683aa7f0f74a074896044"
+  },
+  {
+    "name": "converted-code128",
+    "format": "CODE_128",
+    "text": "Lot-123456",
+    "sha256": "a0823045aedafe17fea5d153168c76f1fc9d8c1d12ed91425ba212bcbd954346"
+  },
+  {
+    "name": "converted-code128A",
+    "format": "CODE_128",
+    "text": "ABC123",
+    "sha256": "08994de056e10f1bcf81594c588e673cea52dc79e06be2fdc21b57cb92b11300"
+  },
+  {
+    "name": "converted-code128B",
+    "format": "CODE_128",
+    "text": "ab123456",
+    "sha256": "3d17c62cf793af54d7cf1ff2eb9e1049fc0837950acb8cc0d372c921c156ac02"
+  },
+  {
+    "name": "converted-code128C",
+    "format": "CODE_128",
+    "text": "00123456",
+    "sha256": "8ce2fc0b7206227ff9af5038a091499d6e4d33bfadcc2560adff219d08ad0eb8"
+  },
+  {
+    "name": "converted-code3Of9",
+    "format": "CODE_39",
+    "text": "BATCH-19",
+    "sha256": "190a35dfca9faff94319c41c2fc29fcdbaa82a23784affc6e1bedad91d6fb396"
+  },
+  {
+    "name": "converted-ean13",
+    "format": "EAN_13",
+    "text": "5901234123457",
+    "sha256": "c263b6736fc8134e850cdb5d5d142f79247b17a350193a8fff21f576b9888482"
+  },
+  {
+    "name": "converted-ean8",
+    "format": "EAN_8",
+    "text": "96385074",
+    "sha256": "7c1b34cb94bcba3d8bb952dc46e89abac89a8fd6d07c5678ab0e99765cd9830d"
+  },
+  {
+    "name": "converted-upcA",
+    "format": "UPC_A",
+    "text": "036000291452",
+    "sha256": "b465e6a05d8e3be98c2df107e1313bf61312835e033683aa7f0f74a074896044"
+  }
+]

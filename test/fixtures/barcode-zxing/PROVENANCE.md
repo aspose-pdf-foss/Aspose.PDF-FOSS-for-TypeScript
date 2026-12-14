@@ -1,4 +1,19 @@
-# PDF417 and Data Matrix — provenance
+# PDF417, Data Matrix and XFA linear barcodes
+
+`xfa.json` records 16 scanlines decoded by ZXing core 3.5.3 using the same
+verified jar and generator described below. `test/helpers/xfa-barcode-cases.ts`
+lays out eight XFA fields, including each explicit Code 128 set. The generator
+renders the projection, converts the source, saves and reopens it, then
+renders the converted page. Each row covers the full page width at 144 dpi,
+through the middle of a field. Red values below 128 become black.
+
+ZXing's `MultiFormatOneDReader.decodeRow` gets those exact bits and the
+requested format. It receives no module widths or extra quiet zones.
+The generator checks the returned format and payload before recording a
+SHA-256 of the ASCII bit string. `test/xfa-barcode.test.ts` renders both
+outputs again and compares every row to the corresponding decoded sample.
+This tests horizontal bar geometry at one resolution. It does not measure
+printer or camera performance.
 
 What a decoder we did not write said about the symbols `src/pdf417.ts` and
 `src/datamatrix.ts` draw. Tests in `test/barcode-zxing.test.ts`; the cases are

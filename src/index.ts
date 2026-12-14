@@ -276,7 +276,7 @@ export type { Quantized } from './quantize.js';
 export { IMAGE_FORMATS, IMAGE_MODES } from './raster.js';
 export type { AddImageOptions } from './imageembed.js';
 export type { ReplaceImageOptions, RemoveImageOptions } from './imageedit.js';
-export { makeCode128, makeEan13, makeUpcA, makeEan8, makeQr } from './barcode.js';
+export { makeCode128, makeCode39, makeEan13, makeUpcA, makeEan8, makeQr } from './barcode.js';
 export type { LinearBarcode, MatrixBarcode, BarcodeModel } from './barcode.js';
 export type { QrEcc, QrOptions } from './qr.js';
 export { makePdf417 } from './pdf417.js';

@@ -88,6 +88,13 @@ export function chromeContent(
   let s = '';
   const h = pageHeight;
   for (const op of ops) {
+    if (op.kind === 'barcode') {
+      s += 'q 0 g\n';
+      for (const bar of op.bars)
+        s += `${num(bar.x)} ${num(h - bar.y - bar.h)} ${num(bar.w)} ${num(bar.h)} re\n`;
+      s += 'f Q\n';
+      continue;
+    }
     if (op.kind === 'fill') {
       s += `q ${rgb(op.color)} rg ${pathOps(op.path, h)} f Q\n`;
       continue;

@@ -129,7 +129,7 @@ function removedRow(name: string, family: string, firstRemoved: number, end: num
  * field. An empty choice means no selection, including on an empty list. */
 function validateValue(field: XfaField, value: string, budget: EventBudget): void {
   switch (field.ui) {
-    case 'text': case 'numeric': case 'dateTime': case 'password': return;
+    case 'text': case 'numeric': case 'dateTime': case 'password': case 'barcode': return;
     case 'choiceList':
       if (value === '' || field.open === 'userControl') return;
       budget.spend(field.items?.length ?? 0);

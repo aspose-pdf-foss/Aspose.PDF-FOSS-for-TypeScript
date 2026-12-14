@@ -28,6 +28,21 @@ public final class BarcodeOracle {
       if (line.isEmpty()) continue;
       String[] f = line.split("\t");
       String name = f[0], kind = f[1];
+      if (kind.equals("row")) {
+        // Full rendered scanline, no added quiet zones or module resampling.
+        try {
+          BitArray row = new BitArray(f[3].length());
+          for (int i = 0; i < row.getSize(); i++) if (f[3].charAt(i) == '1') row.set(i);
+          BarcodeFormat format = BarcodeFormat.valueOf(f[2]);
+          Map<DecodeHintType, Object> hints = new EnumMap<>(DecodeHintType.class);
+          hints.put(DecodeHintType.POSSIBLE_FORMATS, Collections.singletonList(format));
+          Result r = new com.google.zxing.oned.MultiFormatOneDReader(hints).decodeRow(0, row, hints);
+          out.println(name + "\tOK\t" + r.getBarcodeFormat() + "\t" + r.getText());
+        } catch (Exception e) {
+          out.println(name + "\tFAIL\t" + e.getClass().getSimpleName());
+        }
+        continue;
+      }
       if (kind.equals("dmwrite")) {
         // ZXing's OWN encoder, for comparing modules rather than decoded text:
         //   name TAB dmwrite TAB base64(text)  ->  name TAB OK TAB width TAB height TAB bits

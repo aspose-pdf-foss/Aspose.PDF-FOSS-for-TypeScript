@@ -10,19 +10,20 @@ import {
 } from './pagecontent.js';
 import { validateMarkOptions, markDrawing } from './structwrite.js';
 import {
-  makeCode128, makeEan13, makeUpcA, makeEan8,
-  type LinearBarcode, type MatrixBarcode, type BarcodeModel,
+  makeCode128, makeCode39, makeEan13, makeUpcA, makeEan8,
+  type BarcodeModel,
 } from './barcode.js';
 import { makeQr, type QrEcc } from './qr.js';
 import { makePdf417, type Pdf417Options } from './pdf417.js';
 import { makeDataMatrix, type DataMatrixOptions } from './datamatrix.js';
-import { matrixLayout, matrixRects, type Rect } from './barcodemodel.js';
+import { linearRects, matrixLayout, matrixRects, type Rect } from './barcodemodel.js';
 
 export { matrixLayout, matrixRects, type Rect };
 
 /** Which barcode to draw. */
 export type BarcodeSpec =
   | { type: 'code128'; data: string }
+  | { type: 'code39'; data: string }
   | { type: 'ean13' | 'upca' | 'ean8'; data: string }
   | { type: 'qr'; data: string; ecc?: QrEcc; version?: number }
   | ({ type: 'pdf417'; data: string } & Pdf417Options)
@@ -36,7 +37,7 @@ export interface AddBarcodeOptions {
   /** Include the symbology's recommended quiet-zone margins. Default true. */
   quietZone?: boolean;
   /** Draw the human-readable payload under a 1D barcode. Default: on for
-   *  EAN/UPC, off for Code128; ignored for 2D symbols. */
+   *  EAN/UPC, off for Code 128 and Code 39. Ignored for 2D symbols. */
   text?: boolean;
   /** Attach the drawing to an optional-content layer. */
   layer?: Layer;
@@ -60,6 +61,7 @@ function checkColor(rgb: [number, number, number]): [number, number, number] {
 function toModel(spec: BarcodeSpec): BarcodeModel {
   switch (spec.type) {
     case 'code128': return makeCode128(spec.data);
+    case 'code39': return makeCode39(spec.data);
     case 'ean13': return makeEan13(spec.data);
     case 'upca': return makeUpcA(spec.data);
     case 'ean8': return makeEan8(spec.data);
@@ -68,21 +70,6 @@ function toModel(spec: BarcodeSpec): BarcodeModel {
     case 'datamatrix': return makeDataMatrix(spec.data, { shape: spec.shape });
     default: throw new TypeError(`AddBarcode: unknown barcode type '${(spec as { type: string }).type}'`);
   }
-}
-
-function linearRects(m: LinearBarcode, x: number, yBars: number, w: number, barsH: number, quiet: boolean): Rect[] {
-  const qL = quiet ? m.quietLeft : 0;
-  const qR = quiet ? m.quietRight : 0;
-  const total = qL + m.modules.reduce((a, b) => a + b, 0) + qR;
-  const u = w / total;
-  const rects: Rect[] = [];
-  let cursor = x + qL * u;
-  for (let i = 0; i < m.modules.length; i++) {
-    const runW = m.modules[i] * u;
-    if (i % 2 === 0) rects.push({ x: cursor, y: yBars, w: runW, h: barsH }); // bar
-    cursor += runW;
-  }
-  return rects;
 }
 
 /** Pack a 1-bit MSB-first raster (rows byte-aligned). */

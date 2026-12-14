@@ -15,6 +15,8 @@ import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { makeDataMatrix } from '../src/datamatrix.js';
 import { BARCODE_CASES, DM_WRITER_CASES, bitsHash, matrixOf, matrixHash } from '../test/helpers/barcode-cases.js';
+import { Document } from '../src/index.js';
+import { sampleForm, scanlines } from '../test/helpers/xfa-barcode-cases.js';
 
 const JAR_URL = 'https://repo1.maven.org/maven2/com/google/zxing/core/3.5.3/core-3.5.3.jar';
 const JAR_SHA256 = '8d8064c1636fdaef7189dd9055c7d59950a8940a12f2293956446ec3c109fd82';
@@ -79,3 +81,23 @@ writeFileSync('test/fixtures/barcode-zxing/goldens.json', JSON.stringify({
   writerGoldens,
 }, null, 1) + '\n');
 console.log(`${goldens.length} goldens decoded with zero errors corrected; ${writerGoldens.length} writer goldens`);
+
+// Read the pixels from each public output independently, including a PDF
+// serialization round trip for the converted pages.
+const doc = sampleForm();
+const projected = scanlines(doc.GetXfaPages()[0]);
+doc.ConvertXfaToAcroForm();
+const converted = scanlines(Document.Open(doc.Save()).Pages[0]);
+const rows = [projected, converted].flatMap((samples, i) => samples.map(sample => ({
+  ...sample, name: (i ? 'converted-' : 'projected-') + sample.type,
+})));
+const answers = execFileSync('java', ['-cp', `${jar}${sep}${cls}`, 'BarcodeOracle'], {
+  input: rows.map(r => [r.name, 'row', r.format, r.bits].join('\t')).join('\n') + '\n', encoding: 'utf8',
+}).trimEnd().split(/\r?\n/);
+const linear = rows.map(({ name, format, expected, bits }, i) => {
+  if (answers[i] !== [name, 'OK', format, expected].join('\t'))
+    throw new Error(`${name}: expected ${format} ${expected}, received ${answers[i]}`);
+  return { name, format, text: expected, sha256: createHash('sha256').update(bits).digest('hex') };
+});
+writeFileSync('test/fixtures/barcode-zxing/xfa.json', JSON.stringify(linear, null, 2) + '\n');
+console.log(`${linear.length} rendered XFA barcodes decoded with ZXing`);

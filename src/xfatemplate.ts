@@ -13,6 +13,7 @@
  * elements.
  */
 import type { XmlNode } from './xml.js';
+import type { XfaBarcode } from './xfabarcode.js';
 import { FLOWED } from './xfakeep.js';
 import { captionText, leafText, type LeafText } from './xfarich.js';
 import { parseBorder, parseGeometry, type NodeChrome, type XfaBorder } from './xfaborder.js';
@@ -55,6 +56,7 @@ export interface XfaField {
    *  has no element for it. Equal to `name` when every container is named. */
   dataPath: string;
   ui: XfaUiKind;
+  barcode?: XfaBarcode;
   /** The enclosing `<exclGroup>`'s SOM path, for a radio member. */
   group?: string;
   /** The enclosing `<exclGroup>`'s data path, which its selection binds by. */
@@ -275,11 +277,6 @@ function positiveInt(s: string | undefined): number | undefined {
   return Number.isInteger(n) && n > 0 ? n : undefined;
 }
 
-/** One `<field>` to the model, or `undefined` when it has no name -- an
- *  unnamed field has no SOM path, so there is nothing to call it in an
- *  AcroForm and inventing one would break the hybrid name equality. The one
- *  exception is a radio MEMBER (164g.33), whose AcroForm name is its group's:
- *  the walk hands it a `#field[k]` path, which is internal only. */
 /** An element's OWN `<margin>` insets, absent ones omitted. `child` searches
  *  DIRECT children only, which is what keeps the `<ui><textEdit><margin>` a
  *  real LiveCycle field also carries out of it -- reading that one instead
@@ -334,14 +331,15 @@ function chromeOf(el: XmlNode, kind: LayoutKind): NodeChrome | undefined {
   return Object.keys(c).length > 0 ? c : undefined;
 }
 
+/** Unnamed radio members and painted barcodes use internal class paths.
+ *  Inventing an AcroForm name would break hybrid name equality. */
 function fieldOf(
   el: XmlNode, path: readonly string[], dpath: readonly string[], group: GroupPaths | undefined,
 ): XfaField | undefined {
   const partial = el.attrs.get('name');
-  if ((partial === undefined || partial === '') && group === undefined) return undefined;
-
   const uiEl = child(el, 'ui');
   const uiChild = uiEl?.children[0];
+  if (!partial && !group && uiChild?.name !== 'barcode') return undefined;
   const ui = (uiChild && UI_KIND[uiChild.name]) ?? 'unknown';
 
   const access = el.attrs.get('access');
@@ -356,7 +354,10 @@ function fieldOf(
   const tooltip = assist ? child(assist, 'toolTip')?.text : undefined;
   const bind = child(el, 'bind');
   const bindRef = bind?.attrs.get('ref');
-  const bindMatch = bind?.attrs.get('match');
+  // An unnamed barcode has no implicit leaf. Its parent's data path may
+  // itself carry an empty value, which must not erase the template symbol.
+  const match = bind?.attrs.get('match');
+  const bindMatch = !partial && ui === 'barcode' && match !== 'dataRef' ? 'none' : match;
   const caption = captionAttrs(el);
   const buttonCaption = uiChild?.name === 'button' ? buttonCaptionOf(el) : undefined;
   const margin = marginOf(el);
@@ -377,6 +378,9 @@ function fieldOf(
     name: somName(path),
     dataPath: somName(dpath),
     ui,
+    ...(uiChild?.name === 'barcode' ? {
+      barcode: { attrs: uiChild.attrs, fontSize: child(el, 'font')?.attrs.get('size'), defaultValue },
+    } : {}),
     ...(group !== undefined ? { group: group.som, groupDataPath: group.data } : {}),
     ...(items ? { items } : {}),
     ...(open !== undefined ? { open } : {}),
@@ -1050,10 +1054,9 @@ function walk(
       // 164g.33: an unnamed MEMBER of an <exclGroup> is kept, addressed by its
       // SOM class reference. Adobe writes the group and leaves its widgets
       // unnamed, so this address reaches no AcroForm name; dropped, it took the
-      // whole group with it (DD 3183, 2023). Outside a group an unnamed field
-      // still has nothing to be called.
-      const sub = !unnamed ? [...path, indexed(partial)]
-        : group !== undefined ? [...path, `#field[${String(nth)}]`] : path;
+      // whole group with it (DD 3183, 2023). A barcode also needs an internal
+      // placement key even when it has no data name or AcroForm widget.
+      const sub = [...path, unnamed ? `#field[${nth}]` : indexed(partial)];
       const dsub = unnamed ? dpath : [...dpath, sub[sub.length - 1]];
       const f = fieldOf(c, sub, dsub, group);
       if (f) {
@@ -1063,8 +1066,8 @@ function walk(
       // An unnamed field still takes up its space in a flow, so it joins the
       // tree with no SOM name.
       if (parent) {
-        const node = nodeOf(c, 'field', sub === path ? '<field>' : sub[sub.length - 1], f?.name);
-        if (events) recordEventOwner(events, f?.name ?? somName([...path, `#field[${nth}]`]), c, node);
+        const node = nodeOf(c, 'field', f ? sub[sub.length - 1] : '<field>', f?.name);
+        if (events) recordEventOwner(events, f?.name ?? somName(sub), c, node);
         parent.children.push(node);
       }
       continue;

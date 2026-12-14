@@ -3,7 +3,7 @@
 // by barcodeplace.ts (page.AddBarcode) and appearance.ts (a barcode field's
 // /AP), so the two draw one symbol one way.
 import { deflateSync } from 'node:zlib';
-import type { MatrixBarcode } from './barcode.js';
+import type { LinearBarcode, MatrixBarcode } from './barcode.js';
 import { makePdf417Bytes, pdf417Bytes } from './pdf417.js';
 import { makeDataMatrixBytes, dataMatrixBytes } from './datamatrix.js';
 import { makeQrBytes, type QrEcc } from './qr.js';
@@ -12,6 +12,22 @@ import type { PaperMetadata } from './pmd.js';
 
 /** A dark rectangle in PDF user space. */
 export interface Rect { x: number; y: number; w: number; h: number; }
+
+/** Shared by page barcodes and XFA. The caller supplies the bar band. */
+export function linearRects(m: LinearBarcode, x: number, y: number, w: number, h: number, quiet: boolean): Rect[] {
+  const qL = quiet ? m.quietLeft : 0;
+  const qR = quiet ? m.quietRight : 0;
+  const total = qL + m.modules.reduce((a, b) => a + b, 0) + qR;
+  const u = w / total;
+  const rects: Rect[] = [];
+  let cursor = x + qL * u;
+  for (let i = 0; i < m.modules.length; i++) {
+    const runW = m.modules[i] * u;
+    if (i % 2 === 0) rects.push({ x: cursor, y, w: runW, h });
+    cursor += runW;
+  }
+  return rects;
+}
 
 /** Geometry of a matrix barcode centered in `rect`: the largest module size
  *  `u` at which the symbol, its quiet zone and its row height all fit. A row

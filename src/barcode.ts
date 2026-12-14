@@ -186,7 +186,27 @@ export function makeCode128(data: string): LinearBarcode {
   if (typeof data !== 'string' || data.length === 0)
     throw new TypeError('makeCode128: data must be a non-empty string');
   const { values, start } = code128Values(data);
+  return frame128(data, start, values);
+}
 
+/** XFA can request a particular start set even for an all-numeric value. */
+export function fixedCode128(data: string, set: CodeSet): LinearBarcode {
+  if (set === 'C') {
+    if (/^(?:\d\d)+$/.test(data)) return makeCode128(data);
+    set = 'B';
+  }
+  const values: number[] = [];
+  for (const ch of data) {
+    const code = ch.charCodeAt(0);
+    const only = exclusiveSet(code);
+    if (code > 127 || (only && only !== set))
+      throw new PdfParseError(`Code128${set}: character outside the requested code set`);
+    values.push(charValue(code, set));
+  }
+  return frame128(data, set === 'A' ? START_A : START_B, values);
+}
+
+function frame128(data: string, start: number, values: number[]): LinearBarcode {
   let checksum = start;
   values.forEach((v, idx) => { checksum += (idx + 1) * v; });
   checksum %= 103;
@@ -195,6 +215,31 @@ export function makeCode128(data: string): LinearBarcode {
   const modules: number[] = [];
   for (const s of symbols) {
     for (const w of CODE128_PATTERNS[s]) modules.push(w);
+  }
+  return { kind: 'linear', modules, quietLeft: 10, quietRight: 10, text: data };
+}
+
+// Code 39 (ISO/IEC 16388). Each mask selects the three wide elements
+// among five bars and four spaces, most significant bit first.
+const CODE39 = '0123456789ABCDEFGHIJKLMNOPQRSTUVWXYZ-. $/+%*';
+const WIDE39 = [
+  0x034, 0x121, 0x061, 0x160, 0x031, 0x130, 0x070, 0x025, 0x124, 0x064,
+  0x109, 0x049, 0x148, 0x019, 0x118, 0x058, 0x00d, 0x10c, 0x04c, 0x01c,
+  0x103, 0x043, 0x142, 0x013, 0x112, 0x052, 0x007, 0x106, 0x046, 0x016,
+  0x181, 0x0c1, 0x1c0, 0x091, 0x190, 0x0d0, 0x085, 0x184, 0x0c4,
+  0x0a8, 0x0a2, 0x08a, 0x02a, 0x094,
+];
+
+/** Basic Code 39 with a 3:1 ratio and no optional check character. */
+export function makeCode39(data: string): LinearBarcode {
+  if (typeof data !== 'string' || !data.length)
+    throw new TypeError('makeCode39: data must be a non-empty string');
+  if (/[^A-Z0-9. $/+%\-]/.test(data)) throw new PdfParseError('Code39: character outside the basic alphabet');
+  const modules: number[] = [];
+  for (const ch of '*' + data + '*') {
+    if (modules.length) modules.push(1);
+    const mask = WIDE39[CODE39.indexOf(ch)];
+    for (let bit = 256; bit; bit >>= 1) modules.push(mask & bit ? 3 : 1);
   }
   return { kind: 'linear', modules, quietLeft: 10, quietRight: 10, text: data };
 }
@@ -208,11 +253,11 @@ export const EAN_L: readonly string[] = [
   '0001101', '0011001', '0010011', '0111101', '0100011',
   '0110001', '0101111', '0111011', '0110111', '0001011',
 ];
-/** Left-hand "even" (G) patterns: L reversed bit order. */
-export const EAN_G: readonly string[] = EAN_L.map((s) => s.split('').reverse().join(''));
 /** Right-hand (R) patterns: bitwise complement of L. */
 export const EAN_R: readonly string[] =
   EAN_L.map((s) => s.replace(/[01]/g, (c) => (c === '0' ? '1' : '0')));
+/** Left-hand even (G) digits reverse R, so they start with a space like L. */
+export const EAN_G: readonly string[] = EAN_R.map((s) => s.split('').reverse().join(''));
 /** Left-half L/G parity selection by the first (implicit) digit, 0..9. */
 export const EAN_PARITY: readonly string[] = [
   'LLLLLL', 'LLGLGG', 'LLGGLG', 'LLGGGL', 'LGLLGG',

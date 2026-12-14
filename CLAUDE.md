@@ -4810,7 +4810,7 @@ Source (`src/`):
   `defaultScope` are load-bearing too (1, 6, 2 and 2).
 - **barcode.ts**, **qr.ts**, **barcodeplace.ts** — barcode generation and
   placement (`page.AddBarcode`): the pure geometry models in `barcode.ts`
-  (Code 128, EAN-13/8, UPC-A) and `qr.ts` (QR: GF(256)/Reed–Solomon, mode/version
+  (Code 128, Code 39, EAN-13/8, UPC-A) and `qr.ts` (QR: GF(256)/Reed–Solomon, mode/version
   selection, masking) produce a `LinearBarcode`/`MatrixBarcode`, which
   `barcodeplace.ts` paints as vector modules into a rect (optional `/Alt` tag and
   OCG layer).
@@ -12371,6 +12371,12 @@ Source (`src/`):
   `<proto>` may supply a page set but never participates in pagination itself.
   Dynamic text-only bodies can replace a placeholder when there are no
   fields and the body text can be painted. A master alone never qualifies.
+  **xfabarcode.ts** fits linear symbols inside dynamic fields' edit regions
+  (1ygw.5). Use the current scalar, falling back to the template only when
+  absent. Body bars can replace a placeholder. Master bars are per instance
+  because saved values can differ between pages. Keep the rendered-row
+  checks in `test/xfa-barcode.test.ts` independent of the encoders. The
+  in-house EAN decoder shares the parity tables and missed a reversed G digit.
   **The finding the whole feature rests on, because the issue was filed without
   it:** XFA geometry is not all-or-nothing. `6t2v.3` proposed "read plus
   flatten, minus the dynamic layout engine", which is close to an empty set —

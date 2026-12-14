@@ -141,7 +141,7 @@ export interface LayoutNode {
  *  lines [from, to) fall inside it on its line grid (`FieldGrid`). */
 export interface XfaPiece { offset: number; lines: [number, number] }
 
-export type Placed = { box: XfaBox; piece?: XfaPiece } | { reason: string };
+export type Placed = { box: XfaBox; piece?: XfaPiece; invisible?: true } | { reason: string };
 
 /** One node the layout placed, or why it has no box (164g.4): chrome is
  *  painted from these. Document order, a container before its children; a
@@ -803,7 +803,8 @@ class Engine {
       }
       const box = { x, y, w: size.w, h: size.h };
       nodes?.push({ node: n, box, invisible: inv });
-      if (n.field !== undefined) this.put(out, n.field, n.piece ? { box, piece: n.piece } : { box });
+      if (n.field !== undefined) this.put(out, n.field, { box, ...(n.piece ? { piece: n.piece } : {}),
+        ...(inv ? { invisible: true } : {}) });
       return;
     }
     // A container whose OWN extent failed -- content past maxH, an unreadable

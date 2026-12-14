@@ -15,6 +15,7 @@
  * Sources: XFA 3.3 (SHA-256 a3344e7e...ca01e), cited at each rule.
  */
 import type { PlacedNode } from './xfaflow.js';
+import type { Rect } from './barcodemodel.js';
 import { fieldRegions, type XfaBox } from './xfageom.js';
 import type { LeafText, RunSpec, RunStyle } from './xfarich.js';
 import { layoutLeaf, resolveCaption, type FaceLookup, type LeafLine } from './xfatext.js';
@@ -24,6 +25,7 @@ export type PathCmd =
   | ['M', number, number] | ['L', number, number]
   | ['C', number, number, number, number, number, number] | ['Z'];
 export type ChromeOp =
+  | { kind: 'barcode'; bars: Rect[] }
   | { kind: 'fill'; path: PathCmd[]; color: Rgb }
   | { kind: 'stroke'; path: PathCmd[]; color: Rgb; width: number; dash?: number[];
       cap: 'butt' | 'round' | 'square'; join: 'miter' | 'round' }
@@ -276,7 +278,8 @@ function textOps(
  * Every placed node's chrome, in document order. `faces` measures text; when
  * it is absent no text is painted (border-only callers).
  */
-export function chromeOps(nodes: readonly PlacedNode[], faces?: FaceLookup): ChromeResult {
+export function chromeOps(nodes: readonly PlacedNode[], faces?: FaceLookup,
+  barcodes?: ReadonlyMap<string, ChromeOp[]>): ChromeResult {
   const ops: ChromeOp[] = [];
   const skipped: ChromeResult['skipped'] = [];
   const warnings: string[] = [];
@@ -296,8 +299,9 @@ export function chromeOps(nodes: readonly PlacedNode[], faces?: FaceLookup): Chr
     }
     if (c?.geometry) geometryOps(p.box, c.geometry, ops, skip);
     if (!faces) continue;
-    // A draw paints its value; a field paints its CAPTION and never its value,
-    // which is the widget's appearance -- a password must not reach the page.
+    // Widget values stay in their appearances. Only barcode fields have
+    // explicit page operations for the value, at their own paint order.
+    if (n.ui === 'barcode' && n.field) ops.push(...(barcodes?.get(n.field) ?? []));
     if (n.kind === 'draw' && n.text) {
       for (const note of n.text.notes ?? []) warnings.push(`${name}: ${note}`);
       textOps(p.box, n.text, faces, ops, skip);

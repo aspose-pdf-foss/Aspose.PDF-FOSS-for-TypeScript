@@ -1,5 +1,5 @@
 import { describe, it, expect } from 'vitest';
-import { makeCode128, makeEan13, makeUpcA, makeEan8 } from '../src/barcode.js';
+import { makeCode128, makeCode39, makeEan13, makeUpcA, makeEan8 } from '../src/barcode.js';
 import { decode128, decodeEan } from './helpers/decode-barcode.js';
 import { gfExp, gfMul, rsGeneratorPoly, rsEncode } from '../src/qr.js';
 import { encodeQrData, qrMode, chooseQrVersion } from '../src/qr.js';
@@ -53,6 +53,34 @@ describe('Code128', () => {
     let s = '';
     for (let c = 0; c < 128; c++) s += String.fromCharCode(c);
     expect(decode128(makeCode128(s).modules)).toBe(s);
+  });
+});
+
+describe('Code 39', () => {
+  it('frames the basic alphabet with one narrow gap between characters', () => {
+    const text = '0123456789ABCDEFGHIJKLMNOPQRSTUVWXYZ-. $/+%';
+    const m = makeCode39(text);
+    expect(m.modules).toHaveLength(449);
+    expect(m.modules.slice(0, 10)).toEqual([1, 3, 1, 1, 3, 1, 3, 1, 1, 1]);
+    expect(m.modules.slice(-9)).toEqual(m.modules.slice(0, 9));
+    for (let i = 0; i < m.modules.length; i += 10)
+      expect(m.modules.slice(i, i + 9).filter(w => w === 3)).toHaveLength(3);
+    for (const bad of ['', '*', 'lower', 'A@B']) expect(() => makeCode39(bad)).toThrow();
+  });
+
+  it('places the same bars on a page as a vector or stencil', () => {
+    const draw = (render: 'vector' | 'raster') => {
+      const doc = Document.New();
+      const { page } = doc.AddPage();
+      page.AddBarcode({ type: 'code39', data: 'ABC' }, [20, 20, 198, 40], { render });
+      const { width, height, data } = page.ToPixels();
+      // The image sampler antialiases edges. Compare dark/light transitions.
+      const start = (height - 40) * width * 4;
+      return Array.from({ length: width }, (_, x) => data[start + x * 4] < 128);
+    };
+    const vector = draw('vector');
+    expect(vector.indexOf(true)).toBe(40);
+    expect(draw('raster')).toEqual(vector);
   });
 });
 

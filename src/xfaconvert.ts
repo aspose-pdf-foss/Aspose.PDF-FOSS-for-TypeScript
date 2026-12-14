@@ -43,6 +43,7 @@ import { UnsupportedFeatureError, rethrowLimit } from './errors.js';
 import { decodeXfaPackets } from './xfapacket.js';
 import { evaluateXfaEvents } from './xfaevents.js';
 import { resolveXfaPrototypes } from './xfaprototype.js';
+import { barcodeOps, type XfaBarcode } from './xfabarcode.js';
 import type { XmlNode } from './xml.js';
 import type { EventPhase } from './xfaexpression.js';
 import { parseXfaTemplate, savedFormValues, type XfaField, type XfaTemplate } from './xfatemplate.js';
@@ -173,13 +174,13 @@ export interface XfaPlan {
   newPages?: Array<{ w: number; h: number }>;
   /** For a dynamic document: what to paint on those pages (164g.4). */
   chrome?: XfaChromePlan;
-  /** A fieldless body whose text draws can replace the placeholder. */
-  drawsOnly?: boolean;
+  /** Body text draws or linear symbols that justify pages without widgets. */
+  paintedBody?: boolean;
 }
 
 /** A dynamic form replaces its placeholder only when its body can be placed. */
 export function placesXfaBody(plan: XfaPlan): boolean {
-  return plan.drawsOnly === true || plan.entries.some(e => !e.reconcile && e.rect !== undefined && !e.master)
+  return plan.paintedBody === true || plan.entries.some(e => !e.reconcile && e.rect !== undefined && !e.master)
     || plan.groups.some(g => !g.reconcile);
 }
 
@@ -205,9 +206,7 @@ function typeOf(f: XfaField): { ft: string; ff: number } | undefined {
       if (f.open === 'multiSelect') return { ft: 'Ch', ff: FF_MULTISELECT };
       return { ft: 'Ch', ff: 0 };
     default:
-      // signature / imageEdit / barcode / unknown: refused and reported, never
-      // synthesized. The signature refusal matches formfield.ts's existing rule
-      // that a signature field is not creatable.
+      // Linear barcodes are page content. None of these kinds creates a widget.
       return undefined;
   }
 }
@@ -402,7 +401,32 @@ export function buildXfaPlan(doc: Document, opts: XfaConvertOptions,
   const groupMembers = new Map<string, Array<{ f: XfaField; entry: PlanEntry }>>();
   // 164g.36: a reserve-less caption is measured from its text in the widget box.
   const capFaces = faceLookup(doc);
+  const barcodes = new Map<string, ChromeOp[]>();
+  const masterBars = new Map<number, ChromeOp[]>();
+  let runs = 0;
+  const charge = (n: number) => doc.loadLimits.enforce('maxContainerItems', runs += n, 'XFA barcode runs');
+  function planBarcode(spec: XfaBarcode, name: string, value: string | string[] | undefined,
+    box: XfaBox | { reason: string }, masterPage?: number): void {
+    const result = 'reason' in box ? box : barcodeOps(spec, value, box, capFaces, charge);
+    if ('reason' in result) report.skipped.push({ what: 'field', name, reason: result.reason });
+    else if (masterPage === undefined) barcodes.set(name, result);
+    else {
+      const ops = masterBars.get(masterPage) ?? [];
+      ops.push(...result);
+      masterBars.set(masterPage, ops);
+    }
+  }
   for (const f of [...tpl.fields, ...laid.copies.flatMap((n) => tpl.copyFields.get(n) ?? [])]) {
+    if (newPages && f.barcode) {
+      const positions = where.get(f.name);
+      const p = positions?.length === 1 ? positions[0].p : undefined;
+      if (p && 'box' in p && p.invisible) continue;
+      const reason = laid.refused.get(f.name);
+      const box = reason ? { reason } : !p ? { reason: 'no unique placement for <barcode>' }
+        : 'reason' in p ? p : widgetBox(f, p.box, capFaces);
+      planBarcode(f.barcode, f.name, currentValue(f, values, globals, saved), box);
+      continue;
+    }
     const t = typeOf(f);
     if (!t) {
       report.skipped.push({
@@ -434,7 +458,8 @@ export function buildXfaPlan(doc: Document, opts: XfaConvertOptions,
   // 5b. Fields on a MASTER page (d3mq): one instance per page. Each page area
   //     is laid out once, shared with the chrome below.
   const masters = layoutMasters(pageSet, measure, report.warnings);
-  planMasterFields(tpl, laid, pageSet, noGeometry, badPages, crops, values, globals, saved, report, entries, masters, capFaces);
+  planMasterFields(tpl, laid, pageSet, noGeometry, badPages, crops, values, globals, saved, report, entries, masters, capFaces,
+    newPages ? planBarcode : undefined);
 
   // 5c. Chrome (164g.4): only for the pages a DYNAMIC document will get. A
   //     hybrid's pages already carry Designer's rendering of it, and painting
@@ -453,9 +478,10 @@ export function buildXfaPlan(doc: Document, opts: XfaConvertOptions,
         add(r);
         masterOps.set(pg.pageArea, { ops: r.ops, w: newPages![i].w, h: newPages![i].h });
       }
-      const r = chromeOps(pg.nodes, faces);
+      const r = chromeOps(pg.nodes, faces, barcodes);
       add(r);
-      return { pageArea: pg.pageArea, ops: r.ops };
+      // Saved master values may differ on each instance of the same area.
+      return { pageArea: pg.pageArea, ops: masterBars.get(i)?.concat(r.ops) ?? r.ops };
     });
     chrome = { pages, masters: masterOps };
   }
@@ -534,7 +560,7 @@ export function buildXfaPlan(doc: Document, opts: XfaConvertOptions,
       ...(!g.reconcile ? { page: g.options[0].page } : {}),
     });
   }
-  report.dataOnly = report.fields.length > 0
+  report.dataOnly = !barcodes.size && report.fields.length > 0
     && report.fields.every((f) => f.route !== 'positioned');
 
   // A text-only template has no widgets to place. Never use master chrome or
@@ -543,7 +569,7 @@ export function buildXfaPlan(doc: Document, opts: XfaConvertOptions,
     && !report.skipped.some(s => s.what !== 'packet')
     && chrome?.pages.some(p => p.ops.some(op => op.kind === 'text' && op.text.trim()));
   return { report, entries, groups, ...(newPages ? { newPages } : {}), ...(chrome ? { chrome } : {}),
-    ...(drawsOnly ? { drawsOnly } : {}) };
+    ...(drawsOnly || barcodes.size ? { paintedBody: true } : {}) };
 }
 
 /**
@@ -585,6 +611,7 @@ function planMasterFields(
   noGeometry: boolean, badPages: ReadonlySet<number>, crops: readonly number[][],
   values: XfaValues, globals: XfaGlobals, saved: ReadonlyMap<string, string>, report: XfaConvertReport, entries: PlanEntry[],
   masters: (k: number) => { placed: Map<string, Placed>; nodes: PlacedNode[] }, faces: FaceLookup,
+  paintBarcode?: (spec: XfaBarcode, name: string, value: string | string[] | undefined, box: XfaBox, page: number) => void,
 ): void {
   if (!tpl.masterPageFields.length) return;
   const placedIn = (k: number): Map<string, Placed> => masters(k).placed;
@@ -626,7 +653,9 @@ function planMasterFields(
       skip(f.name, t ? `${p?.reason ?? "the field is not in its page area's layout"}, so no instance is created` : kind);
       continue;
     }
-    const wb = t ? widgetBox(f, p.box, faces) : undefined;
+    const barcode = paintBarcode && f.barcode;
+    if (barcode && p.invisible) continue;
+    const wb = t || barcode ? widgetBox(f, p.box, faces) : undefined;
     if (wb !== undefined && 'reason' in wb) {
       skip(f.name, `${wb.reason}, so no instance is created`);
       continue;
@@ -635,11 +664,15 @@ function planMasterFields(
     // reference -- and, by p. 301, to global data (yy09). Anything else stays
     // unbound; every instance shares what binds.
     const binds = (f.bindMatch === 'dataRef' && (f.bindRef ?? '') !== '') || f.bindMatch === 'global';
-    const bound = t && binds ? bindFieldValue(f, values, globals) : undefined;
+    const bound = (t || barcode) && binds ? bindFieldValue(f, values, globals) : undefined;
     const style = t && wb !== undefined ? styleFor(f, report) : undefined;
     const pages = pagesByArea.get(m.pageArea) ?? [];
     for (const [n, i] of pages.entries()) {
       const name = `${m.base}[${String(n)}].${m.rest}`;
+      if (barcode && wb && paintBarcode) {
+        paintBarcode(barcode, name, bound ?? saved.get(name), wb, i);
+        continue;
+      }
       if (!t || wb === undefined) { skip(name, kind); continue; }
       // A page whose medium disagrees was reported once, as a page.
       if (badPages.has(i)) continue;
@@ -1015,7 +1048,7 @@ export function projectXfa(source: Document, target: Document): void {
 
 function* applyXfaPlan(doc: Document, plan: XfaPlan, opts: XfaConvertOptions,
   context: OperationContext, fontSource: Document): OperationSteps<XfaConvertReport> {
-  if (!plan.drawsOnly && plan.entries.length === 0 && plan.groups.length === 0) return plan.report;
+  if (!plan.paintedBody && plan.entries.length === 0 && plan.groups.length === 0) return plan.report;
 
   // A dynamic document's placeholder pages give way to the laid-out ones, but
   // only when something will actually be PLACED on them: this is one-way, like
@@ -1132,7 +1165,7 @@ function* applyXfaPlan(doc: Document, plan: XfaPlan, opts: XfaConvertOptions,
   // so it happens only when something actually converted. It destroys nothing
   // immediately -- it orphans the packet streams, and Save()'s mark-sweep is
   // what drops them, so a caller who dislikes the report can simply not save.
-  const paintedBody = plan.drawsOnly && plan.report.chromePages > 0 && !plan.report.skipped.some(s => s.what === 'chrome');
+  const paintedBody = plan.paintedBody && plan.report.chromePages > 0 && !plan.report.skipped.some(s => s.what === 'chrome');
   if (opts.removeXfa !== false && (created > 0 || paintedBody)) {
     acro.delete('XFA');
     doc.catalog().delete('NeedsRendering');
@@ -1141,7 +1174,7 @@ function* applyXfaPlan(doc: Document, plan: XfaPlan, opts: XfaConvertOptions,
 
   // Recomputed AFTER the apply loop: a field that fell back to bare here would
   // otherwise leave the flag saying the document renders when it does not.
-  plan.report.dataOnly = plan.report.fields.length > 0
+  plan.report.dataOnly = !plan.paintedBody && plan.report.fields.length > 0
     && plan.report.fields.every((f) => f.route !== 'positioned');
 
   doc.markModified();
