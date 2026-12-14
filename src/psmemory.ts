@@ -323,6 +323,7 @@ export class PsMemory {
       target.body.entries.push([normalized, value]);
       target.body.capacity = Math.max(target.body.capacity, target.body.entries.length);
     } else target.body.entries[index] = [target.body.entries[index]![0], value];
+    if (target.body.revision !== undefined) target.body.revision++;
   }
   /** Implements undef; absence is harmless, access and journaling still apply. */
   remove(target: PsDictionary, key: PsValue): void {
@@ -333,6 +334,7 @@ export class PsMemory {
     if (index < 0) return;
     this.budget.work(target.body.entries.length - index, 'dictionary removal');
     this.journal(target); target.body.entries.splice(index, 1);
+    if (target.body.revision !== undefined) target.body.revision++;
   }
   interval<T extends PsArray | PsString>(value: T, start: number, length: number): T {
     this.read(value);
@@ -422,6 +424,7 @@ export class PsMemory {
       else {
         const dictionary = body as PsDictionary['body'];
         dictionary.entries = snapshot.entries; dictionary.access = snapshot.access; dictionary.capacity = snapshot.capacity;
+        if (dictionary.revision !== undefined) dictionary.revision++;
       }
     }
     for (const body of this.bodies) if (!body.global && body.epoch > level.epoch) {

@@ -21,6 +21,12 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ### Added
 
+- **Import downloaded CID-keyed TrueType fonts from PostScript.**
+  `doc.AddPostScript()` now reads two-byte `Identity-H` jobs that previously
+  failed at `/CIDFont`. It assembles the printer's downloaded outlines and
+  embeds a TrueType subset. A two-glyph test at 20 points measures and
+  advances 26 points, with the expected ink and text after reopening. (jlcc.2)
+
 - **Recover unmapped text from symbolic TrueType fonts.** Pass
   `glyphRecovery` to `page.GetText()` or `page.Search()` with reference
   faces and candidate characters. Reopened Latin, Hebrew and Russian

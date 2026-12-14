@@ -5,7 +5,7 @@ export type PsAccess = 'unlimited' | 'readonly' | 'executeonly' | 'noaccess';
 export interface PsBody { global: boolean; valid: boolean; epoch: number }
 export interface PsArrayBody extends PsBody { values: PsValue[]; packed: boolean }
 export interface PsStringBody extends PsBody { bytes: Uint8Array }
-export interface PsDictionaryBody extends PsBody { entries: [PsValue, PsValue][]; access: PsAccess; capacity: number }
+export interface PsDictionaryBody extends PsBody { entries: [PsValue, PsValue][]; access: PsAccess; capacity: number; revision?: number }
 export interface PsGStateBody extends PsBody { state: PsState }
 export interface PsFileBody extends PsBody { reader: PsReader; owner: object; roots: readonly PsValue[] }
 interface Ref { executable: boolean }

@@ -7,6 +7,7 @@ export type PsVector = [number, number];
 export interface PsProgramGlyph {
   name: string; advance: PsVector; sidebearing: PsVector;
   path: PsPathData; box: PsBox; unicode?: string;
+  cid?: { gid: number; embed(): import('./types.js').PdfDict };
 }
 export interface PsFontProgram {
   readonly names: readonly string[];
@@ -19,6 +20,7 @@ export interface PsFontDefinition {
   readonly encoding: readonly (string | number)[];
   readonly paintType: 0 | 2; readonly strokeWidth: number;
   readonly standard?: StdFont; readonly program?: PsFontProgram;
+  readonly cid?: { glyph(code: number): PsProgramGlyph };
   readonly builder?: { procedure: PsArray; byName: boolean };
   readonly composite?: { mapType: 2 | 3; escape: number; descendants: readonly PsDictionary[] };
 }

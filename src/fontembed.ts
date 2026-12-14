@@ -113,9 +113,11 @@ export function buildFontEncoding(entries: ReadonlyMap<number, number>, vertical
  * /W stays keyed by original GID (= CID). Character codes normally equal CIDs;
  * source-text collisions use an Encoding CMap with aliases and a distinct
  * /ToUnicode entry for each code, without duplicating outlines.
+ * The allocator normally returns a PdfRef. Detached PostScript jobs retain
+ * direct objects until the completed pages are installed in the document.
  */
 export function buildEmbeddedFont(
-  font: SfntFont, usedGids: Set<number>, alloc: Alloc,
+  font: SfntFont, usedGids: Set<number>, alloc: (object: PdfObject) => PdfObject,
   toUnicode?: Map<number, string>,
   codeToGid?: ReadonlyMap<number, number>,
 ): PdfDict {

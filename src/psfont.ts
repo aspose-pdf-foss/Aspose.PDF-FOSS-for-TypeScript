@@ -3,6 +3,7 @@ import type { PsGraphics } from './psgraphics.js';
 import { name, integer, real, boolean, canRead, canWrite, PsFault, type PsValue, type PsName, type PsString, type PsDictionary, type PsArray } from './psvalue.js';
 import type { PsCharacter, PsFontDefinition, PsFontProgram } from './psfonttypes.js';
 import { standardPsEncoding, standardPsProgram, compilePsProgram, suppliedPsProgram, metricsPsProgram } from './psfontprogram.js';
+import { composeCidFont } from './pscidfont.js';
 import { standardEncodingNames, winAnsiEncodingNames } from './encoding.js';
 import type { StdFont } from './metrics.js';
 import { mul, IDENTITY, type Matrix } from './text.js';
@@ -23,12 +24,20 @@ export class PsFonts {
   private readonly local: Registry;
   private readonly globalEnc: Registry;
   private readonly localEnc: Registry;
+  private readonly globalCid: Registry;
+  private readonly localCid: Registry;
+  private readonly identityH: PsDictionary;
   private context?: { character: PsCharacter; selected: PsDictionary; parent?: PsFonts['context'] };
   constructor(readonly vm: PsInterpreter, readonly graphics: PsGraphics, options: PsFontOptions) {
     const memory = vm.memory, allocation = memory.currentGlobal;
     memory.currentGlobal = true;
     try {
       this.global = memory.readonlyRegistry(); this.globalEnc = memory.readonlyRegistry();
+      this.globalCid = memory.readonlyRegistry();
+      this.identityH = memory.dictionary();
+      memory.put(this.identityH, name('CMapName'), name('Identity-H'));
+      memory.put(this.identityH, name('WMode'), integer(0));
+      memory.restrictAccess(this.identityH, 'readonly');
       const latin = winAnsiEncodingNames.slice();
       for (let i = 0; i < 144; i++) latin[i] = i < 128 ? standardEncodingNames[i] : undefined;
       latin[45] = 'minus';
@@ -56,13 +65,16 @@ export class PsFonts {
     } finally { memory.currentGlobal = allocation; }
     // Local overlays are fixed roots of the dynamic system bindings.
     memory.currentGlobal = false;
-    try { this.local = memory.readonlyRegistry(this.global.dictionary); this.localEnc = memory.readonlyRegistry(this.globalEnc.dictionary); }
+    try {
+      this.local = memory.readonlyRegistry(this.global.dictionary); this.localEnc = memory.readonlyRegistry(this.globalEnc.dictionary);
+      this.localCid = memory.readonlyRegistry(this.globalCid.dictionary);
+    }
     finally { memory.currentGlobal = allocation; }
     vm.registerStandardBinding('FontDirectory', () => this.fontRegistry().dictionary, [this.local.dictionary, this.global.dictionary]);
     vm.registerStandardValue('GlobalFontDirectory', this.global.dictionary);
     vm.addSaveParticipant({ prepareSave: () => {
       const context = this.context;
-      return { visitRoots: visit => { visit(this.localEnc.dictionary); this.visitContext(context, visit); }, restore: () => { this.context = context; } };
+      return { visitRoots: visit => { visit(this.localEnc.dictionary); visit(this.localCid.dictionary); this.visitContext(context, visit); }, restore: () => { this.context = context; } };
     } });
     this.install();
     graphics.state.font = this.derive(this.find(name('Courier')), [12, 0, 0, 12, 0, 0]);
@@ -146,8 +158,13 @@ export class PsFonts {
         derivedVector = m.restrictAccess(m.arrayFrom(composite.descendants), 'readonly');
       }
     }
+    return this.publish(normalized, dict, { type, matrix, box, encoding, paintType: paintType as 0 | 2,
+      strokeWidth: sw && (sw.kind === 'integer' || sw.kind === 'real') ? sw.value : 0, standard, program, builder, composite }, derivedVector);
+  }
+  private publish(normalized: PsName, dict: PsDictionary, fields: Omit<PsFontDefinition, 'identity' | 'dictionary'>, derivedVector?: PsArray): PsDictionary {
+    const vm = this.vm, m = vm.memory;
     vm.budget.allocate(384, 'compiled font'); const identity = m.fontId();
-    const definition: PsFontDefinition = { dictionary: dict, identity, type, matrix, box, encoding, paintType: paintType as 0 | 2, strokeWidth: sw && (sw.kind === 'integer' || sw.kind === 'real') ? sw.value : 0, standard, program, builder, composite };
+    const definition: PsFontDefinition = { dictionary: dict, identity, ...fields };
     vm.budget.allocate(dict.body.entries.length * 64, 'font publication rollback');
     const before = dict.body.entries.slice(), capacity = dict.body.capacity, access = dict.body.access; let published = false;
     try {
@@ -184,7 +201,10 @@ export class PsFonts {
   private visitContext(context: PsFonts['context'], visit: (value: PsValue) => void): void {
     for (let c = context; c; c = c.parent) { this.vm.budget.work(); visit(c.character.root); visit(c.character.font.dictionary); }
   }
-  visitRoots(visit: (value: PsValue) => void): void { visit(this.local.dictionary); visit(this.global.dictionary); visit(this.localEnc.dictionary); visit(this.globalEnc.dictionary); this.visitContext(this.context, visit); }
+  visitRoots(visit: (value: PsValue) => void): void {
+    visit(this.local.dictionary); visit(this.global.dictionary); visit(this.localEnc.dictionary); visit(this.globalEnc.dictionary);
+    visit(this.localCid.dictionary); visit(this.globalCid.dictionary); this.visitContext(this.context, visit);
+  }
   withCharacter(character: PsCharacter, scope: PsInvocation): PsInvocation {
     const parent = this.context, selected = this.graphics.state.font; this.vm.budget.allocate(96 + scope.roots.length * 16, 'character font scope');
     // Composite callbacks see the effective, fully derived leaf font.
@@ -205,7 +225,26 @@ export class PsFonts {
   private resource(category: PsValue): Registry {
     if (category.kind !== 'name') throw new PsFault('typecheck');
     if (category.text === 'Font') return this.fontRegistry(); if (category.text === 'Encoding') return this.encRegistry();
+    if (category.text === 'CIDFont') return this.vm.memory.currentGlobal ? this.globalCid : this.localCid;
     throw new UnsupportedFeatureError(`PostScript resource ${category.text} is unsupported`);
+  }
+  private findResource(key: PsName, category: PsValue): PsValue | undefined {
+    if (category.kind === 'name' && category.text === 'CMap' && key.text === 'Identity-H') return this.identityH;
+    return this.vm.memory.lookup(this.resource(category).dictionary, key);
+  }
+  private compose(key: PsName, cmap: PsValue, descendants: PsArray): PsDictionary {
+    const m = this.vm.memory;
+    if (descendants.length !== 1 || !(cmap.kind === 'dictionary' ? cmap.body === this.identityH.body : this.key(cmap).text === 'Identity-H'))
+      throw new UnsupportedFeatureError('PostScript composefont requires Identity-H and one CIDFont');
+    const child = m.get(descendants, 0);
+    const source = child.kind === 'dictionary' ? child : this.findResource(this.key(child), name('CIDFont'));
+    if (source?.kind !== 'dictionary') throw new PsFault('undefinedresource');
+    const cid = composeCidFont(this.vm, source), dict = m.dictionary();
+    m.put(dict, name('FontName'), key); m.put(dict, name('FontType'), integer(0));
+    m.put(dict, name('FontMatrix'), m.arrayFrom(IDENTITY.map(real)));
+    m.put(dict, name('CMap'), this.identityH); m.put(dict, name('FMapType'), integer(9));
+    m.put(dict, name('FDepVector'), m.restrictAccess(m.arrayFrom([source]), 'readonly'));
+    return this.publish(key, dict, { type: 0, matrix: IDENTITY, box: [0, 0, 1, 1], encoding: [], paintType: 0, strokeWidth: 0, cid });
   }
   private install(): void {
     const vm = this.vm, m = vm.memory, op = (key: string, fn: () => void): void => vm.registerStandardOperator(key, fn);
@@ -218,10 +257,15 @@ export class PsFonts {
     op('makefont', () => vm.replace(2, this.derive(vm.typed('dictionary', 1), readPsMatrix(vm, vm.peek()))));
     op('selectfont', () => { const by = vm.peek().kind === 'array' ? readPsMatrix(vm, vm.peek()) : (() => { const s = vm.number().value; return [s, 0, 0, s, 0, 0] as Matrix; })(); const f = this.derive(this.find(this.key(vm.peek(1))), by); vm.replace(2); this.graphics.state.font = f; });
     op('findencoding', () => { const e = m.lookup(this.encRegistry().dictionary, this.key(vm.peek())); if (!e) throw new PsFault('undefinedresource'); vm.replace(1, e); });
-    op('findresource', () => { const r = this.resource(vm.peek()), key = this.key(vm.peek(1)), value = m.lookup(r.dictionary, key); if (!value) throw new PsFault('undefinedresource'); vm.replace(2, value); });
-    op('resourcestatus', () => { const r = this.resource(vm.peek()), value = m.lookup(r.dictionary, this.key(vm.peek(1))); vm.replace(2, ...(value ? [integer(0), integer(0), boolean(true)] : [boolean(false)])); });
+    op('composefont', () => vm.replace(3, this.compose(this.key(vm.peek(2)), vm.peek(1), vm.typed('array'))));
+    op('findresource', () => { const value = this.findResource(this.key(vm.peek(1)), vm.peek()); if (!value) throw new PsFault('undefinedresource'); vm.replace(2, value); });
+    op('resourcestatus', () => { const value = this.findResource(this.key(vm.peek(1)), vm.peek()); vm.replace(2, ...(value ? [integer(0), integer(0), boolean(true)] : [boolean(false)])); });
     op('defineresource', () => { const category = vm.peek(), r = this.resource(category), key = this.key(vm.peek(2)), value = vm.peek(1);
       if (category.kind === 'name' && category.text === 'Font') { if (value.kind !== 'dictionary') throw new PsFault('typecheck'); vm.replace(3, this.define(key, value)); }
+      else if (category.kind === 'name' && category.text === 'CIDFont') {
+        if (value.kind !== 'dictionary') throw new PsFault('typecheck');
+        r.put(key, value); vm.replace(3, value);
+      }
       else { if (value.kind !== 'array') throw new PsFault('typecheck'); for (let i = 0; i < value.length; i++) if (m.get(value, i).kind !== 'name') throw new PsFault('typecheck'); r.put(key, value); vm.replace(3, value); }
     });
     op('undefineresource', () => { this.resource(vm.peek()).remove(this.key(vm.peek(1))); vm.replace(2); });
@@ -238,7 +282,7 @@ export class PsFonts {
         } return false;
       }, [scratch, template, proc, ...keys]);
     });
-    for (const key of ['composefont', 'cachestatus', 'setcachelimit', 'setcacheparams', 'setucacheparams', 'ucachestatus']) op(key, () => { throw new UnsupportedFeatureError(`PostScript ${key} is unsupported`); });
+    for (const key of ['cachestatus', 'setcachelimit', 'setcacheparams', 'setucacheparams', 'ucachestatus']) op(key, () => { throw new UnsupportedFeatureError(`PostScript ${key} is unsupported`); });
   }
 }
 function glob(pattern: string, value: string, vm: PsInterpreter): boolean {

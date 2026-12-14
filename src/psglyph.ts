@@ -26,6 +26,7 @@ export class PsGlyphRunner {
   }
   run(character: PsCharacter, mode: 'show' | 'measure' | 'path', complete: (result: PsGlyphResult) => void): void {
     const { vm, graphics, fonts } = this, font = character.font;
+    if (font.cid) { complete({ glyph: font.cid.glyph(character.code) }); return; }
     if (font.program) { complete({ glyph: font.program.glyph(character.name) }); return; }
     if (!font.builder) throw new PsFault('invalidfont');
     vm.budget.depth(this.depth + 1, 'glyph recursion'); vm.budget.allocate(256, 'glyph invocation'); vm.budget.work();

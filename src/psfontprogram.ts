@@ -16,7 +16,7 @@ import type { DecodeBudget } from './decodebudget.js';
 import { PdfParseError, rethrowLimit, UnsupportedFeatureError } from './errors.js';
 import { psPathFromSegments } from './pspath.js';
 
-function guarded<T>(action: () => T): T {
+export function guarded<T>(action: () => T): T {
   try { return action(); }
   catch (caught) { rethrowLimit(caught); if (caught instanceof PdfParseError || caught instanceof RangeError) throw new PsFault('invalidfont'); throw caught; }
 }
@@ -97,12 +97,29 @@ function sfntProgram(vm: PsInterpreter, font: SfntFont, names: Map<string, numbe
     const unicode = unicodeNames ? glyphToUnicode(requested) : undefined;
     const selected = names.get(requested) ?? (unicode ? font.cmap.get(unicode.codePointAt(0)!) : undefined);
     const name = selected === undefined ? '.notdef' : requested, gid = selected ?? names.get('.notdef') ?? 0;
-    font.glyphData(gid); // validates even when the glyph has no contour
-    const path = quadraticPsPath(font.glyphOutline(gid), [scale, 0, 0, scale, 0, 0], vm.budget);
-    return glyphResult(vm, name, [font.advanceWidth(gid) * scale, 0], [0, 0], path.segments);
+    return sfntGlyph(vm, font, gid, name, scale);
   }) };
 }
-function trueType(vm: PsInterpreter, bytes: Uint8Array): SfntFont {
+export function sfntGlyph(vm: PsInterpreter, font: SfntFont, gid: number, name: string, scale: number): PsProgramGlyph {
+  font.glyphData(gid); // validates even when the glyph has no contour
+  const path = quadraticPsPath(font.glyphOutline(gid), [scale, 0, 0, scale, 0, 0], vm.budget);
+  return glyphResult(vm, name, [font.advanceWidth(gid) * scale, 0], [0, 0], path.segments);
+}
+export function readSfnts(vm: PsInterpreter, dict: PsDictionary): Uint8Array {
+  const sfnts = get(vm, dict, 'sfnts');
+  if (sfnts?.kind !== 'array') throw new PsFault('invalidfont'); valid(sfnts);
+  vm.budget.items(sfnts.length); vm.budget.allocate(64 + sfnts.length * 16, 'sfnts chunks');
+  const chunks: Uint8Array[] = []; let size = 0;
+  for (let i = 0; i < sfnts.length; i++) {
+    const chunk = string(vm, sfnts.body.values[sfnts.offset + i]!);
+    const length = chunk.length - (chunk.length % 2);
+    size += length; chunks.push(chunk.subarray(0, length));
+  }
+  vm.budget.limits.enforce('maxObjectBytes', size, 'sfnts'); vm.budget.allocate(size, 'sfnts assembly'); vm.budget.work(size);
+  const bytes = new Uint8Array(size); let at = 0; for (const chunk of chunks) { bytes.set(chunk, at); at += chunk.length; }
+  return bytes;
+}
+export function trueType(vm: PsInterpreter, bytes: Uint8Array): SfntFont {
   if (!(bytes[0] === 0 && bytes[1] === 1 && bytes[2] === 0 && bytes[3] === 0)
     && !(bytes[0] === 116 && bytes[1] === 114 && bytes[2] === 117 && bytes[3] === 101))
     throw new UnsupportedFeatureError('PostScript requires a TrueType sfnt font');
@@ -125,14 +142,7 @@ export function compilePsProgram(vm: PsInterpreter, dict: PsDictionary, decode: 
     const type = get(vm, dict, 'FontType'), chars = dictionary(get(vm, dict, 'CharStrings'));
     let program: PsFontProgram;
     if (type?.kind === 'integer' && type.value === 42) {
-      const sfnts = get(vm, dict, 'sfnts');
-      if (sfnts?.kind !== 'array') throw new PsFault('invalidfont'); valid(sfnts);
-      vm.budget.items(sfnts.length); vm.budget.allocate(64 + sfnts.length * 16, 'sfnts chunks');
-      const chunks: Uint8Array[] = []; let size = 0;
-      for (let i = 0; i < sfnts.length; i++) { const chunk = string(vm, sfnts.body.values[sfnts.offset + i]!); const length = chunk.length - (chunk.length % 2); size += length; chunks.push(chunk.subarray(0, length)); }
-      vm.budget.limits.enforce('maxObjectBytes', size, 'sfnts'); vm.budget.allocate(size, 'sfnts assembly'); vm.budget.work(size);
-      const bytes = new Uint8Array(size); let at = 0; for (const chunk of chunks) { bytes.set(chunk, at); at += chunk.length; }
-      const font = trueType(vm, bytes), names = new Map<string, number>();
+      const font = trueType(vm, readSfnts(vm, dict)), names = new Map<string, number>();
       for (const [k, v] of entries(vm, chars)) {
         if (v.kind === 'array') throw new UnsupportedFeatureError('Type 42 procedure CharStrings are unsupported');
         if (k.kind !== 'name' || v.kind !== 'integer' || v.value < 0 || v.value >= font.numGlyphs) throw new PsFault('invalidfont');

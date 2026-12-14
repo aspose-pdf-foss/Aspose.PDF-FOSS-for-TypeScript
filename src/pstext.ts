@@ -28,7 +28,7 @@ export class PsTextSession {
     vm.registerStandardOperator('show', () => { this.show(vm.typed('string')); vm.replace(1); });
     vm.registerStandardOperator('stringwidth', () => { this.measure(vm.typed('string'), advance => { vm.push(real(advance[0])); vm.push(real(advance[1])); }); vm.replace(1); });
     vm.registerStandardOperator('glyphshow', () => {
-      const value = vm.typed('name'), font = this.fonts.current(); if (font.composite) throw new PsFault('invalidfont');
+      const value = vm.typed('name'), font = this.fonts.current(); if (font.type === 0) throw new PsFault('invalidfont');
       currentPsPoint(graphics); let code = 0;
       if (font.builder && !font.builder.byName) {
         vm.budget.work(font.encoding.length * 2, 'glyphshow encoding lookup');
@@ -65,7 +65,7 @@ export class PsTextSession {
       let index = 0, boundary = -1;
       const cursor: PsCharacterCursor = { visitRoots: visit => { visit(root); visit(text); visit(proc); }, next: () => {
         if (index === text.length) return undefined;
-        const font = this.fonts.current(); if (font.composite) throw new PsFault('invalidfont');
+        const font = this.fonts.current(); if (font.type === 0) throw new PsFault('invalidfont');
         const slice = vm.memory.interval(text, index, 1); const character = psCharacters(this.fonts, font.dictionary, slice).next(); index++; return character;
       } };
       this.iterate(cursor, 'show', undefined, false, { beforeNext: () => {

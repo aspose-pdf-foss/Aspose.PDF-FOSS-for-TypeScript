@@ -6,7 +6,7 @@ import { IDENTITY, type Matrix } from './text.js';
 import type { PsBudget } from './psbudget.js';
 import type { PsBox } from './psstate.js';
 
-export interface PsPdfGlyph { font: PdfDict; code: number; fontMatrix: Matrix; path?: import('./psstate.js').PsPathData; box?: PsBox }
+export interface PsPdfGlyph { font: PdfDict; code: number; twoByte?: boolean; fontMatrix: Matrix; path?: import('./psstate.js').PsPathData; box?: PsBox }
 export interface PsGlyphPaint { content: Uint8Array; resources: PdfDict; colored: boolean }
 interface Entry { glyph: PsProgramGlyph; paint?: PsGlyphPaint; result: PsPdfGlyph }
 interface Bank { font: PdfDict; chars: PdfDict; entries: Entry[]; widths: number[]; differences: PdfObject[]; box: PsBox }
@@ -60,6 +60,8 @@ export class PsFontPdfBank {
   private readonly banks = new WeakMap<object, Bank[]>();
   constructor(private readonly vm: PsInterpreter, private readonly graphics: PsGraphics) {}
   glyph(font: PsFontDefinition, glyph: PsProgramGlyph, paint?: PsGlyphPaint): PsPdfGlyph {
+    if (glyph.cid) return { font: glyph.cid.embed(), code: glyph.cid.gid, twoByte: true,
+      fontMatrix: IDENTITY, path: glyph.path, box: glyph.box };
     const budget = this.vm.budget, groups = this.banks.get(font.identity.body) ?? [];
     for (const bank of groups) for (const entry of bank.entries) {
       budget.work(); if (!sameGlyph(entry.glyph, glyph, budget) || !!entry.paint !== !!paint) continue;

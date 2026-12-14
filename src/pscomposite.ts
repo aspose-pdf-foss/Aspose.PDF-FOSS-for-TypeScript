@@ -53,6 +53,7 @@ export function psCharacters(fonts: PsFonts, root: PsDictionary, text: PsString)
         if (font.composite.mapType !== 2) throw new PsFault('invalidfont');
         const selector = code; font = descendant(font, selector); code = read(); matchCode = selector * 256 + code; push(font);
       }
+      if (font.cid) code = matchCode = code * 256 + read();
       const mapped = font.encoding[code]; vm.budget.work(1, 'font encoding lookup');
       const parent = chain.length > 1 ? chain[chain.length - 2] : undefined;
       return { font, root, code, matchCode, name: typeof mapped === 'string' ? mapped : '.notdef', matrix: parent ? mul(font.matrix, parent.matrix) : font.matrix };

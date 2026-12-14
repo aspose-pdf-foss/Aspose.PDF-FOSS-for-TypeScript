@@ -92,7 +92,7 @@ flowchart TD
 - **Unequal horizontal slices** — cut selected pages at distances measured from the displayed top edge, with the other pages kept in source order.
 - **Document segmentation** — split at bookmark destinations, text matches or blank sheets with `doc.SplitBy(options)`. Each segment carries its source page numbers and an editable document.
 
-- **PostScript/EPS import** — `doc.AddPostScript(bytes, options?)` appends vector, image and extractable-text pages synchronously. Plain PS may emit multiple pages; EPS always emits one cropped page using outer DSC BoundingBox/HiResBoundingBox, including deferred trailer bounds and DOS TIFF/WMF preview wrappers. Supply fonts explicitly with `fonts: [{ name, bytes }]`; definitions and resource budgets are job-local. Failed jobs leave existing pages and objects unchanged. This is a bounded language subset, not a full printer interpreter or a claim of independent visual parity.
+- **PostScript/EPS import** — `doc.AddPostScript(bytes, options?)` appends vector, image and extractable-text pages synchronously. Plain PS may emit multiple pages. EPS always emits one cropped page using outer DSC BoundingBox/HiResBoundingBox, including deferred trailer bounds and DOS TIFF/WMF preview wrappers. Jobs can download horizontal CID-keyed TrueType fonts, including outlines supplied incrementally through `GlyphDirectory`. Supply additional fonts explicitly with `fonts: [{ name, bytes }]`. Definitions and resource budgets are job-local. Failed jobs leave existing pages and objects unchanged. The interpreter supports a bounded language subset.
 
 - Render document previews with `doc.ToThumbnails({ maxSize: 256 })`: one image
   per page, fitted to a pixel bound with rotation and aspect ratio preserved.
@@ -598,8 +598,12 @@ graphics installer supports vector paths/clipping, device/Indexed/tint colors,
 sampled images, forms and tiling patterns. The optional internal text session
 supports Standard-14, supplied/source Type 1 and Type 42, procedure-built Type 3,
 horizontal FMapType 2/3 composites, positioned shows, callbacks and character
-paths. Program glyph output uses Type 3 outlines and loses original hinting.
-CID/CMap fonts, vertical writing and unsupported font mechanisms fail explicitly.
+paths. Ordinary program glyphs use Type 3 outlines and lose original hinting.
+For downloaded TrueType, `composefont` accepts `Identity-H` with one
+`CIDFontType 2` descendant. Each two-byte code selects a glyph through
+`CIDMap` or directly when the map is absent. The importer embeds a TrueType
+subset and uses the font's Unicode cmap for extraction when available.
+Other CMaps, vertical writing and unsupported font mechanisms fail explicitly.
 CIE color spaces, shading and arbitrary
 printer policies fail explicitly. One interpreter shares its
 work and allocation totals across repeated runs. Discarding objects or restoring

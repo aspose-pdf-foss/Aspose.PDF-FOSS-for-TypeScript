@@ -10880,7 +10880,13 @@ Source (`src/`):
   comparisons decide reuse. Dynamic glyph paint keeps its resource namespace in
   a Form referenced by the font. Text is placed explicitly with the PDF intrinsic
   FontMatrix and output-owner basis removed; PS advances remain independent.
-- **psfont.ts** — VM-owned font definitions, selection/derivation and Font/Encoding
+- **pscidfont.ts** — horizontal Identity-H composition over one CIDFontType 2.
+  Snapshot sfnts at composition. Read the CIDMap for each two-byte code and
+  rebuild long loca and glyf from the sparse GlyphDirectory on first use and
+  after dictionary writes or restore. Charge the expanded size before assembly.
+  Each revision owns a separate CIDFontType2 subset. The shared embedder uses
+  direct objects until preparePsPages installs streams in the destination.
+- **psfont.ts** — VM-owned font definitions, selection/derivation and Font/Encoding/CIDFont
   resources. A private dictionary/FID cache retains compiled snapshots, while
   trusted CharStrings lineage supports copied/re-encoded builtin faces. Local
   registries are journaled overlays over global dictionaries; definition compiles

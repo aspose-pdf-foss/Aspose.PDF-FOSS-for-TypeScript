@@ -272,7 +272,8 @@ export class PsPdfWriter {
     this.transaction(() => {
       this.emit('q'); this.writeClips(state); this.paintState(state, false);
       this.emit('BT'); this.emit('Tf', [name(this.resource('Font', glyph.font)), 1]);
-      this.emit('Tm', matrix); this.emit('Tj', [{ kind: 'string', bytes: Uint8Array.of(glyph.code) }]);
+      const bytes = glyph.twoByte ? Uint8Array.of(glyph.code >> 8, glyph.code) : Uint8Array.of(glyph.code);
+      this.emit('Tm', matrix); this.emit('Tj', [{ kind: 'string', bytes }]);
       this.emit('ET'); this.emit('Q'); this.hasMarks = true;
     });
   }
