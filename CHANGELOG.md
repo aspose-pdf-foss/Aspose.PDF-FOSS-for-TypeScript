@@ -21,6 +21,12 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ### Added
 
+- **Fill one AcroForm template from an iterable.** `Document.FillFormRecords`
+  yields independent documents or combines the rows into one PDF. A missing
+  value keeps the template's original and an explicit null clears it.
+  `keepFields` leaves only the named fields interactive. Combined copies use
+  the merge naming rules so editing one row leaves the others alone. (1ygw.3)
+
 - **Opt-in custom AcroForm calculations and formats.** Pass
   `{ customScripts: true }` to `Form.Recalculate` to compute dependent totals
   before their readers, including fields missing from the PDF's calculation

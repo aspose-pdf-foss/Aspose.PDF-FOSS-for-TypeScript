@@ -925,6 +925,10 @@ Source (`src/`):
   JSON Schema Draft 2020-12. Its choice and radio rules share the live setters'
   option handling. `test/answer-schema.test.ts` checks the exported schema with
   the development-only Ajv validator alongside actual assignments.
+- **formrecords.ts** fills an iterable of records from a private snapshot
+  taken before the first row is requested. Missing values keep the snapshot
+  value and null clears it. Bake the selected widgets in `flatten.ts` before
+  unwiring any fields. Combined output reuses the merge field-name policy.
 - **fieldinventory.ts** projects the live terminal field handles into versioned
   template metadata. Choice labels come from `choiceopt.ts`; button exports
   come from `Field.Options`. The form walk carries inherited text length limits

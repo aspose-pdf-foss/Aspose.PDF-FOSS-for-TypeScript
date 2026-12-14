@@ -3828,6 +3828,64 @@ Text length hints remain available through `ExportFieldInventory()`.
 The schema checks structural assignments. Enabled AForm validation rules
 and paper barcode capacity are checked when the PDF is filled.
 
+### Fill a PDF Template from Records
+
+`doc.FillFormRecords(records, options?)` snapshots an unsigned AcroForm
+template once. Each record starts from that snapshot, including the
+template's current values and `Form.EnforceRules` setting. The default
+output is a lazy iterator of independent documents. A generator can feed
+one row at a time.
+
+```ts
+import { Document } from '@asposefoss/pdf';
+import { readFileSync, writeFileSync } from 'node:fs';
+
+const template = Document.Open(readFileSync('receipt.pdf'));
+const rows = [
+  { 'client.name': 'Ada', paid: true, 'client.note': 'Pickup' },
+  { 'client.name': 'Ben', paid: false, 'client.note': null },
+];
+let n = 0;
+for (const receipt of template.FillFormRecords(rows)) {
+  writeFileSync(`receipt-${++n}.pdf`, receipt.Save());
+}
+
+const combined = template.FillFormRecords(rows, {
+  output: 'combined',
+  keepFields: ['client.note'],
+});
+writeFileSync('receipts.pdf', combined.Save());
+```
+
+By default all fields are flattened. `keepFields` retains only the listed
+terminal fields with their original flags. Use exact full names, including
+dots. An unknown keep name raises `RangeError`. In the combined example
+the two notes are independent fields named `client.note` and
+`client.note_2`. The usual `Document.Merge` rules apply, including skipping
+occupied suffixes and preserving custom scripts verbatim. Check references
+in those scripts if fields are renamed. A retained field needs a widget on
+a template page for the merge to copy. Combined output consumes the whole
+iterable in order and creates a new document with the usual merge defaults,
+including no inherited encryption. An empty input yields no separate
+documents or a combined document with zero pages.
+
+| Record value | Effect on a matching field |
+| --- | --- |
+| Missing property or `undefined` | Keep the value from the template. |
+| `null` | Clear text or choice selection, uncheck a checkbox, or turn a radio group off. |
+| String | Set text or select a choice or radio export. |
+| Finite number | Write its decimal string to a text field. |
+| Boolean | Set a checkbox. |
+| Array of strings | Select exports in a multi-select list. |
+
+Only own properties matching a field are read. Extra columns are ignored.
+Replacing text also removes old rich text. If a field rejects a value,
+processing stops with the one-based record number and field name.
+Previously yielded documents remain usable. Duplicate full field names,
+signed templates and templates without AcroForm fields are unsupported.
+For XFA, [convert the template to an AcroForm](#convert-an-xfa-form-to-an-acroform)
+before filling records.
+
 ### Import and Export Form Data as JSON
 
 JSON has types, so each field travels with its type and its value as
@@ -5706,7 +5764,7 @@ processed units that were skipped; they are not a global percentage.
 
 The public entry points are organized around `Document` and `Page` (the core object model),
 `StdFont`/`EmbeddedFont` (text authoring), `Annotation` and `Field` (interactive content), and
-per-capability builders such as `PageGraphics`, `Flow` and `Table` — 637 public types plus 177
+per-capability builders such as `PageGraphics`, `Flow` and `Table` — 639 public types plus 177
 functions, classes and constants, grouped below by capability. Every name `index.ts` exports appears in one
 of these tables.
 
@@ -6017,6 +6075,8 @@ for work-unit boundaries and mutation/lifetime rules.
 | `FontSubstitutionRule` | One rule of `doc.AddFontSubstitution`: `{ original, substitute }`. |
 | `FormData` | Field values and optional source identifiers, annotations, and format-specific import details. |
 | `FormDataField` | One field's data, format-neutral. |
+| `FillFormOptions` | Choose `output` (`'separate'` by default or `'combined'`) and the full names in `keepFields` to retain. |
+| `FormRecord` | A row keyed by full AcroForm field names. Missing or undefined values preserve the template, and null clears a value. |
 | `FormScriptOptions` | `customScripts?: boolean` enables the bounded subset for one call. Optional `maxOperations` and `maxDepth` lower its work and nesting limits. |
 | `FieldInventory` | Version 1 AcroForm template containing detached terminal fields in tree order. |
 | `AnswerSchema` | Draft 2020-12 schema for an object of editable AcroForm answers. |
@@ -6916,6 +6976,7 @@ method and property grouped by the object it belongs to, each with a one-line de
 | `doc.ExportJson(opts?)` / `doc.ImportJson(src)` | Form-field values as JSON — type, typed value and options per field — and back → `ImportReport` |
 | `doc.ExportFieldInventory()` | Snapshot the AcroForm template as a `FieldInventory` with effective settings and selectable options. |
 | `doc.ExportAnswerSchema()` | Return an `AnswerSchema` for validating an object keyed by fully qualified field names. |
+| `doc.FillFormRecords(records, options?)` | Fill an `Iterable<FormRecord>` with `FillFormOptions`. Returns an `IterableIterator<Document>` for separate output or one `Document` for combined output. |
 | `doc.ImportFdf(bytes, opts?)` / `doc.ImportXfdf(bytes, opts?)` | Import field values, regenerating appearances → `ImportReport` (`imported`, `skipped`, `importedAnnots`, `skippedAnnots`); `{ annotations }` to apply annotations |
 | `doc.Optimize(opts?)` | Shrink in place: fonts/dedup/compress (lossless, each opt-out), opt-in lossless `jbig2`, and opt-in lossy `images` → `OptimizeReport` |
 | `doc.ConvertToGrayscale(opts?)` | The named shorthand for `{ to: 'gray' }` → `ColorConvertReport` |

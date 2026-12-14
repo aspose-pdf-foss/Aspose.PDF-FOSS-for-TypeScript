@@ -184,20 +184,26 @@ function isWidget(doc: Document, annot: PdfDict): boolean {
 }
 
 /**
- * Flatten the interactive form: generate every field's appearance, bake each
- * widget annotation into its page's content via the L1 mechanism, then drop the
- * widget annotations and the document /AcroForm. After this the form is static
- * content — fields are no longer editable. Returns the number of widgets baked.
+ * Generate appearances and bake widgets into page content. A nonempty keep
+ * list retains those fields and their widgets. Otherwise drop the entire
+ * /AcroForm. Returns the number of widgets baked.
  */
-export function flattenForm(doc: Document, opts: FieldAppearanceOptions = {}): number {
+export function flattenForm(doc: Document, opts: FieldAppearanceOptions = {}, keep?: ReadonlySet<string>): number {
   // Paper barcodes first (2srz.4): once baked, a barcode is page content and
   // the Save-time refresh can no longer bring it current.
   refreshBarcodeFields(doc);
-  doc.Form.GenerateAppearances(opts); // ensure every widget has an /AP to bake
+  const form = doc.Form;
+  form.GenerateAppearances(opts); // ensure every widget has an /AP to bake
+  // Bake while the entire tree is still present. Refreshing a dependent
+  // barcode after unwiring one of its inputs would encode the wrong record.
+  const selected = keep?.size ? form.Fields.filter(f => !keep.has(f.FullName)) : undefined;
+  const widgets = selected && new Set(selected.flatMap(f => f.Widgets));
   let count = 0;
   for (const page of doc.Pages) {
-    count += flattenPageAnnots(doc, page, (a) => isWidget(doc, a));
+    count += flattenPageAnnots(doc, page, (a) => widgets ? widgets.has(a) : isWidget(doc, a));
   }
-  doc.catalog().delete('AcroForm');
+  if (selected) {
+    for (const field of selected) removeField(doc, field.Dict);
+  } else doc.catalog().delete('AcroForm');
   return count;
 }

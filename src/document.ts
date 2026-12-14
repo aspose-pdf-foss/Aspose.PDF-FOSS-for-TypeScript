@@ -108,6 +108,7 @@ import { composeXfa } from './xfamerge.js';
 import { verifyMergedXfaLayout } from './xfamergelayout.js';
 import { collectFieldInventory, type FieldInventory } from './fieldinventory.js';
 import { collectAnswerSchema, type AnswerSchema } from './answerschema.js';
+import { fillFormRecords, type FillFormOptions, type FormRecord } from './formrecords.js';
 import { appendField, attachWidget, ensureAcroForm } from './formcreate.js';
 import {
   collectFormData, applyFormData,
@@ -1613,6 +1614,20 @@ export class Document {
   /** Export a Draft 2020-12 schema for collecting typed answers to editable fields. */
   ExportAnswerSchema(): AnswerSchema {
     return collectAnswerSchema(this.Form.Fields);
+  }
+
+  /** Fill independent copies of this template. Missing or undefined values
+   *  keep the original, null clears it. Only keepFields stay interactive.
+   *  Combined output uses Document.Merge's field collision policy. */
+  FillFormRecords(records: Iterable<FormRecord>, options?: FillFormOptions & { output?: 'separate' }): IterableIterator<Document>;
+  FillFormRecords(records: Iterable<FormRecord>, options: FillFormOptions & { output: 'combined' }): Document;
+  FillFormRecords(records: Iterable<FormRecord>, options: FillFormOptions): IterableIterator<Document> | Document;
+  FillFormRecords(records: Iterable<FormRecord>, options: FillFormOptions = {}): IterableIterator<Document> | Document {
+    if (this.signedInSession || this.signatureFields().some(t => t.isSigned))
+      throw new UnsupportedFeatureError('FillFormRecords: a filled copy would invalidate the template signature');
+    const snapshot = this.copyForExport();
+    const rows = fillFormRecords(snapshot, records, options, () => snapshot.copyForExport());
+    return options.output === 'combined' ? Document.mergeFileInputs([...rows], snapshot.loadLimits, false) : rows;
   }
 
   /** Export the current form-field values as an FDF data file. Pass

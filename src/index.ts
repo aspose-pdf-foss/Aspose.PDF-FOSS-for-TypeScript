@@ -38,6 +38,7 @@ export {
 export type { FieldType } from './formfield.js';
 export type { FieldInventory, FieldInventoryEntry } from './fieldinventory.js';
 export type { AnswerSchema } from './answerschema.js';
+export type { FillFormOptions, FormRecord } from './formrecords.js';
 export type { FieldAppearanceOptions } from './formfield.js';
 export type {
   FormScriptOptions, RecalculateReport, RecalculatedValue, UnrecognisedScript, ValueCheckReport, ValueRejection,
