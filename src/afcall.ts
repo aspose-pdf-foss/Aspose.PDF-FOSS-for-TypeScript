@@ -45,7 +45,8 @@ const NUMBER = /[+-]?(?:\d+(?:\.\d*)?|\.\d+)(?:[eE][+-]?\d+)?/y;
 const ESCAPES: Record<string, string> = { '\\': '\\', "'": "'", '"': '"', n: '\n', r: '\r', t: '\t' };
 const SPACE = new Set([' ', '\t', '\n', '\r', '\f', '\v', ' ', '﻿']);
 
-class Scanner {
+/** Shared literal and comment scanner for both AcroForm grammars. */
+export class AfScanner {
   pos = 0;
   bad = false;
   constructor(private readonly s: string) {}
@@ -56,8 +57,7 @@ class Scanner {
       const c = this.s[this.pos];
       if (c !== undefined && SPACE.has(c)) { this.pos++; continue; }
       if (c === '/' && this.s[this.pos + 1] === '/') {
-        const nl = this.s.indexOf('\n', this.pos);
-        this.pos = nl < 0 ? this.s.length : nl + 1;
+        this.sticky(/\/\/[^\r\n\u2028\u2029]*/y);
         continue;
       }
       if (c === '/' && this.s[this.pos + 1] === '*') {
@@ -148,7 +148,7 @@ class Scanner {
 /** One recognised AForm call, or undefined. Never throws. */
 export function parseAfCall(script: string): AfCall | undefined {
   if (typeof script !== 'string') return undefined;
-  const sc = new Scanner(script);
+  const sc = new AfScanner(script);
   sc.ws();
   const name = sc.sticky(IDENT);
   if (name === undefined || !Object.hasOwn(AF_SIGNATURES, name)) return undefined;

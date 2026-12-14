@@ -5383,6 +5383,14 @@ Source (`src/`):
   not conformance. `real/dates.pdf` is Acrobat-authored, from pdf.js's own
   test corpus; its `PROVENANCE.md` records why that one file may be vendored
   and the twelve report-derived ones may not.
+- **afsyntax.ts** parses the opt-in AcroForm statement subset (1ygw.2)
+  with the literal scanner from `afcall.ts`. **afscript.ts** interprets
+  only those nodes, using scalar field reads and isolated local scopes.
+  Each action owns its helper call stack. The entire operation shares a
+  work budget. `afform.ts` tracks dependencies across native and custom
+  calculations, commits only completed values, and shares the formatter
+  across a bulk appearance pass. Keep the default single-pass /CO behavior
+  and the prohibition on host JavaScript evaluation.
 - **appearance.ts**, **da.ts**, **metrics.ts** — appearance-stream generation
   for form fields and annotations: Form XObject assembly, `/DA` parsing, and
   Standard-14 (AFM) glyph metrics.

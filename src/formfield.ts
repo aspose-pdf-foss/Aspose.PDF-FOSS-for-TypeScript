@@ -11,7 +11,9 @@ import { resolveDA } from './da.js';
 import { readPmd } from './pmd.js';
 import { barcodeModel } from './barcodemodel.js';
 import { readRichTextMarkup, richTextToPlain } from './richtext.js';
-import { formatValue, evaluateRules } from './afrules.js';
+import { evaluateRules, type FormScriptOptions } from './afrules.js';
+import { formFormatter } from './afform.js';
+import { checkScriptOptions } from './afscript.js';
 import {
   applyWidgetStyle, checkColor, checkFieldStyle, ensureDRFont, fieldDA, pdfLatin,
   type FieldStyle,
@@ -30,7 +32,7 @@ import {
 } from './fieldflags.js';
 
 /** Options for regenerating field appearances (jzn8). */
-export interface FieldAppearanceOptions {
+export interface FieldAppearanceOptions extends FormScriptOptions {
   /** Draw the value as the field's recognised AForm format script displays it
    *  (`FormattedValue`). The stored /V is never changed. Default false. */
   format?: boolean;
@@ -40,6 +42,7 @@ export interface FieldAppearanceOptions {
 export function checkAppearanceOptions(opts: FieldAppearanceOptions): void {
   if (opts === null || typeof opts !== 'object') throw new TypeError('appearance options must be an object');
   if (opts.format !== undefined && typeof opts.format !== 'boolean') throw new TypeError('format must be a boolean');
+  checkScriptOptions(opts);
 }
 
 export type FieldType =
@@ -276,10 +279,12 @@ export class Field {
    *  `AFSpecial_Format`), or undefined when there is none. Read-only; /V is
    *  unchanged. No JavaScript is executed: see README's scope. */
   get FormattedValue(): string | undefined {
-    if (this.Type !== 'text') return undefined;
-    const f = this.Actions.format;
-    if (f === undefined || f.type !== 'javascript') return undefined;
-    return formatValue(f.script, this.Value as string);
+    return this.GetFormattedValue();
+  }
+
+  /** Read the display value without writing /V. Unsupported formats return undefined. */
+  GetFormattedValue(options: FormScriptOptions = {}): string | undefined {
+    return formFormatter(this.doc, options)(this);
   }
 
   /** Set or clear /AA triggers. An absent key is left as it is and `null`
@@ -309,11 +314,12 @@ export class Field {
    *  generation, after this substitution. */
   GenerateAppearance(opts: FieldAppearanceOptions = {}): void {
     checkAppearanceOptions(opts);
-    let value: PdfObject = this.rawValue();
-    if (opts.format === true) {
-      const fv = this.FormattedValue;
-      if (fv !== undefined) value = { kind: 'string', bytes: encodePdfText(fv) };
-    }
+    this.drawAppearance(opts.format ? this.GetFormattedValue(opts) : undefined);
+  }
+
+  /** @internal Use an already formatted value from the shared form operation. */
+  drawAppearance(formatted?: string): void {
+    const value: PdfObject = formatted === undefined ? this.rawValue() : { kind: 'string', bytes: encodePdfText(formatted) };
     generateFieldAppearance(this.doc, this.acroForm, this.Dict, this.Type, this.ff, value);
   }
 

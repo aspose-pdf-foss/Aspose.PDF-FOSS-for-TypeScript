@@ -12,8 +12,8 @@ import {
 } from './formcreate.js';
 import { removeField } from './formremove.js';
 import { addBarcodeField, refreshBarcodeFields, type BarcodeFieldInit, type BarcodeRefreshReport } from './paperbarcode.js';
-import { recalculate, checkValues } from './afform.js';
-import type { RecalculateReport, ValueCheckReport } from './afrules.js';
+import { recalculate, checkValues, formFormatter } from './afform.js';
+import type { FormScriptOptions, RecalculateReport, ValueCheckReport } from './afrules.js';
 
 // Re-exported so existing import sites (appearance.ts, formdata.ts, index.ts)
 // and downstream consumers keep working after the split.
@@ -234,7 +234,8 @@ export class Form {
    *  `{ format: true }` draws each field's `FormattedValue` where it has one. */
   GenerateAppearances(opts: FieldAppearanceOptions = {}): void {
     checkAppearanceOptions(opts);
-    for (const f of this.Fields) f.GenerateAppearance(opts);
+    const format = opts.format ? formFormatter(this.doc, opts) : undefined;
+    for (const f of this.Fields) f.drawAppearance(format?.(f));
     const acro = this.doc.resolve(this.doc.catalog().get('AcroForm'));
     if (isDict(acro)) acro.delete('NeedAppearances');
     this.doc.markModified();
@@ -261,13 +262,11 @@ export class Form {
     this.doc.formEnforceRules = v;
   }
 
-  /** Recompute calculated fields whose calculate script is a recognised
-   *  `AFSimple_Calculate`, once, in /AcroForm /CO order, as Acrobat does. No
-   *  JavaScript is executed; any other script is reported, never run. A value
-   *  that does not change is not written, so a no-op call marks nothing
-   *  modified. */
-  Recalculate(): RecalculateReport {
-    return recalculate(this.doc, this.Fields);
+  /** Recompute recognised AFSimple_Calculate calls once in /CO order.
+   *  With customScripts, interpret the bounded subset in dependency order
+   *  and include unlisted calculations. Only changed values are written. */
+  Recalculate(options: FormScriptOptions = {}): RecalculateReport {
+    return recalculate(this.doc, this.Fields, options);
   }
 
   /** Report each field value its own recognised keystroke or validate rule

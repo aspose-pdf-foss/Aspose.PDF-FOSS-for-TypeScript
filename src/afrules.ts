@@ -13,11 +13,22 @@ import { specialFormat, specialKeystroke, specialKeystrokeEx } from './afspecial
 import { rangeValidate } from './afcalc.js';
 import type { FieldActions } from './actions.js';
 
-/** A field script that is not one recognised AForm call in its slot. */
+/** Opt in to the bounded AcroForm statement subset for this call only. */
+export interface FormScriptOptions {
+  customScripts?: boolean;
+  /** Shared work allowance, including source and string lengths. Default and maximum 100,000. */
+  maxOperations?: number;
+  /** Combined syntax, function and field nesting. Default and maximum 64. */
+  maxDepth?: number;
+}
+
+/** A field script that could not be applied. */
 export interface UnrecognisedScript {
   readonly field: string;
   readonly trigger: 'keystroke' | 'validate' | 'calculate';
   readonly script: string;
+  /** Present for failures in the opt-in interpreter. */
+  readonly reason?: 'unsupported' | 'cycle' | 'work-limit' | 'depth-limit' | 'dependency';
 }
 
 /** A field value its own recognised keystroke or validate rule rejects. */
@@ -42,8 +53,7 @@ export interface RecalculatedValue { readonly field: string; readonly from: stri
 export interface RecalculateReport {
   readonly changed: readonly RecalculatedValue[];
   readonly unrecognised: readonly UnrecognisedScript[];
-  /** Fields with a calculate script that /AcroForm /CO does not list. Acrobat
-   *  never runs those, so neither does Recalculate. */
+  /** Calculated fields outside /CO. Only customScripts mode visits these. */
   readonly notInOrder: readonly string[];
 }
 

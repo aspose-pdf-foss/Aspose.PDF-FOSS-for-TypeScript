@@ -21,6 +21,14 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ### Added
 
+- **Opt-in custom AcroForm calculations and formats.** Pass
+  `{ customScripts: true }` to `Form.Recalculate` to compute dependent totals
+  before their readers, including fields missing from the PDF's calculation
+  order. The bounded interpreter handles branches and document helpers.
+  Failed calculations keep their values and report a reason. The same option
+  enables custom display text through `Field.GetFormattedValue` and formatted
+  appearances without changing raw values. (1ygw.2)
+
 - **Read dynamic XFA pages without converting the PDF.** `doc.GetXfaPages()`
   shares the form converter's layout for text extraction and raster output.
   Dataset edits refresh the next snapshot. OPM Form 1644 yields two readable

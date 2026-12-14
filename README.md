@@ -3476,7 +3476,7 @@ the 50×200 edges a reader actually sees. It applies to every field type.
 ### Recalculate and Format a Filled Form
 
 A form's totals, number formats and input rules are field scripts, and the
-library never runs JavaScript. It does recognise the calls Acrobat writes for its
+library never runs a JavaScript engine. By default it recognises Acrobat's
 17 standard AForm functions (`AFSimple_Calculate`, `AFNumber_Format`,
 `AFPercent_Format`, `AFDate_FormatEx`, `AFSpecial_Format`, `AFRange_Validate`
 and their keystroke checks) when a script is exactly one such call with literal
@@ -3494,8 +3494,69 @@ doc.FlattenForm({ format: true });          // draw "$1,234.50", not "1234.5"
 `Recalculate` runs `/AcroForm /CO` once, in order, as Acrobat does, and reports
 what it changed, any calculate script it could not recognise, and any
 calculated field `/CO` does not list. `field.FormattedValue` reads a formatted
-value without drawing anything; `/V` always stays raw. A script that is
-anything other than one recognised call is reported, never run.
+value without drawing anything. The stored `/V` stays raw.
+
+#### Enable custom calculations and formats
+
+Set `customScripts: true` on each call that should interpret custom form
+expressions. For example, an invoice might have a document helper
+`function price(q, p) { return q > 10 ? q * p * 0.9 : q * p; }` and a
+calculation `event.value = price(getField('Qty').value, getField('Price').value);`.
+
+```ts
+const doc = Document.Open(bytes);
+const form = doc.Form;
+form.Get('Qty')!.Value = '12';
+form.Get('Price')!.Value = '10';
+const options = { customScripts: true };
+const report = form.Recalculate(options);
+for (const failure of report.unrecognised) {
+  console.warn(failure.field, failure.reason);
+}
+const total = form.Get('Total')!;
+console.log(total.Value, total.GetFormattedValue(options));
+form.GenerateAppearances({ format: true, ...options });
+```
+
+In this mode, reading a calculated field first computes its dependencies,
+including native `AFSimple_Calculate` calls. Each field is attempted once.
+Independent calculations start in `/CO` order, followed by unlisted fields
+in form order. `notInOrder` still identifies those fields. A failed
+calculation keeps its old value and appears in `unrecognised` with its script
+and reason. Independent successes are retained. A failed format returns
+`undefined` and appearance generation falls back to the stored value.
+Pass both options to `FlattenForm`, `Field.Flatten` or `Field.GenerateAppearance`
+to include custom formatting there too.
+
+The interpreter accepts the following syntax.
+
+- Use `var x = expression`, assignments (`=`, `+=`, `-=`), `if` and `else`,
+  blocks, and `event.value` for the action's input and output. Separate
+  statements with semicolons. Only the final assignment to the event is
+  published. Scripts cannot write other fields.
+- Expressions support finite numbers, booleans, quoted strings, parentheses,
+  arithmetic (`+ - * / %`), comparisons, equality, `!`, `&&`, `||` and
+  `condition ? yes : no`. The `+` operator joins strings if either operand
+  is a string. `getField(name)` and `this.getField(name)` require an exact,
+  unique field name. Use `.value` for a scalar (numeric text becomes a number)
+  or `.valueAsString` to preserve text such as `"007"`.
+- Use `Number`, `String`, `AFMakeNumber` (zero on invalid input),
+  `toUpperCase()`, `toLowerCase()`, first literal `replace(old, replacement)`
+  without dollar substitutions, and numeric `toFixed(digits)`. A single
+  fixed-point conversion such as `util.printf('%,0.2f kg', event.value)`
+  supports separator styles 0–4 and 0–100 decimal places.
+- A document script can supply named `function` declarations with parameters,
+  local variables and a scalar `return`. An entry containing other top-level
+  statements supplies no helpers. Duplicate helper names are ambiguous.
+  String arrays support indexing and the specific loop
+  `for (var i = 0; i < names.length; i++)`. General loops, recursion, dynamic
+  property access and host APIs are unavailable.
+
+The default and maximum `maxOperations` is 100,000 per call, shared by all
+fields. Source length, syntax, evaluation steps and string processing count
+toward that limit. The default and maximum `maxDepth` is 64 for nesting,
+including helper calls and field dependencies. Both accept smaller positive
+integers. PDF load limits still apply separately.
 
 ### Read Saved XFA Dataset Fields
 
@@ -4078,8 +4139,9 @@ doc.RemoveJavaScript('init');   // true
 ```
 
 An entry that is not a JavaScript action is skipped rather than reported, since
-there is no script to give back. The library stores script text and never
-interprets it. Note `ConvertToPdfA` and `ConvertToPdfX` remove both constructs
+there is no script to give back. Opening a document never runs these scripts.
+The [opt-in form interpreter](#enable-custom-calculations-and-formats) can
+read helper declarations. `ConvertToPdfA` and `ConvertToPdfX` remove both constructs
 unless you preserve them — they are prohibited in those profiles.
 
 ### Set Viewer Preferences
@@ -5644,7 +5706,7 @@ processed units that were skipped; they are not a global percentage.
 
 The public entry points are organized around `Document` and `Page` (the core object model),
 `StdFont`/`EmbeddedFont` (text authoring), `Annotation` and `Field` (interactive content), and
-per-capability builders such as `PageGraphics`, `Flow` and `Table` — 636 public types plus 177
+per-capability builders such as `PageGraphics`, `Flow` and `Table` — 637 public types plus 177
 functions, classes and constants, grouped below by capability. Every name `index.ts` exports appears in one
 of these tables.
 
@@ -5913,7 +5975,7 @@ for work-unit boundaries and mutation/lifetime rules.
 | `PageArchiveEntry` | A member's path, format, source pages, size and digest. |
 | `PageArchive` | Verified manifest and member bytes keyed by path in manifest order. |
 | `FieldActions` | A field's additional-actions (/AA), PDF 32000-1 table 197. |
-| `FieldAppearanceOptions` | Options for regenerating field appearances: `{ format: true }` draws each field's `FormattedValue`, the value as its recognised AForm format script displays it. `/V` is never changed. |
+| `FieldAppearanceOptions` | `{ format: true }` draws formatted values without changing `/V`. Also accepts `FormScriptOptions` for custom formats. |
 | `FieldInit` | Options common to every field-creation entry point. |
 | `FieldLock` | The fields a signature in a field freezes (`/Lock`): `{ action: 'all' }` or `{ action: 'include' \| 'exclude', fields }`, plus an optional `permissions` level (`/Lock /P`, PDF 2.0) an approval signature imposes on the whole document. |
 | `FieldStyle` | WidgetStyle plus the /DA text half. |
@@ -5955,6 +6017,7 @@ for work-unit boundaries and mutation/lifetime rules.
 | `FontSubstitutionRule` | One rule of `doc.AddFontSubstitution`: `{ original, substitute }`. |
 | `FormData` | Field values and optional source identifiers, annotations, and format-specific import details. |
 | `FormDataField` | One field's data, format-neutral. |
+| `FormScriptOptions` | `customScripts?: boolean` enables the bounded subset for one call. Optional `maxOperations` and `maxDepth` lower its work and nesting limits. |
 | `FieldInventory` | Version 1 AcroForm template containing detached terminal fields in tree order. |
 | `AnswerSchema` | Draft 2020-12 schema for an object of editable AcroForm answers. |
 | `FieldInventoryEntry` | One field's local and full names, effective flags, and settings by field type. |
@@ -6058,7 +6121,7 @@ for work-unit boundaries and mutation/lifetime rules.
 | `RadialGradient` | A radial gradient: the ramp runs from the focal point out to the circle (cx, cy, r). |
 | `RadioGroupInit` | Options for Form.AddRadioGroup. |
 | `RadioOption` | One button of a radio group. |
-| `RecalculateReport` | What `Form.Recalculate()` did: the values it `changed`, the calculate scripts it could not recognise (`unrecognised`), and the calculated fields `/CO` does not list (`notInOrder`), which Acrobat never runs either. |
+| `RecalculateReport` | Lists `changed` values, failed calculations (`unrecognised`) and calculated fields outside `/CO` (`notInOrder`). Only custom mode visits unlisted fields. |
 | `RecalculatedValue` | One value `Form.Recalculate()` changed: `{ field, from, to }`. |
 | `RecoveryReport` | How Open obtained its cross-reference data. |
 | `SourcePreflightFinding` | Source inspection stage, category, message and available byte offset or object number. A limit finding includes the enforced bound and measurements. |
@@ -6137,7 +6200,7 @@ for work-unit boundaries and mutation/lifetime rules.
 | `UnembedSkip` | A Standard-14 font `Optimize({ unembedStandard14 })` declined to unembed, and why. |
 | `UnreflowableReason` | Why `ReplaceText({ adjust: 'reflow' })` declined a paragraph: `'vertical'`, `'rotated'`, `'scopes'`, `'interleaved'`, `'foreign-ink'`, `'annotation'`, `'pitch'`, `'no-room'` or `'not-found'`. |
 | `UnreflowableText` | A paragraph reflow declined: `page` (1-based), the first `match`, and the `reason`. |
-| `UnrecognisedScript` | A field script that is not one recognised AForm call for its trigger (`keystroke`, `validate` or `calculate`): reported, never run. |
+| `UnrecognisedScript` | Field, trigger and script text. Custom calculations also report a `reason` of `unsupported`, `cycle`, `dependency`, `work-limit` or `depth-limit`. |
 | `UsageContext` | What a caller knows about the viewer — a magnification and a BCP 47 language tag — for the two /Usage categories that describe one. |
 | `UsageEvent` | The event an /AS usage application dictionary fires on: View, Print or Export. |
 | `ValidationDataOptions` | Options for AddValidationData: callbacks that fetch the OCSP response / CRL for each signer, plus any extra certificates to embed (e.g. a trust-anchor root not carried in the CMS). |
@@ -6690,7 +6753,8 @@ method and property grouped by the object it belongs to, each with a one-line de
 | `field.Value` | Typed value; settable for text/checkbox/radio/choice (regenerates `/AP`) |
 | `field.GenerateAppearance(opts?)` | Rebuild this field's appearance stream from its value; `{ format: true }` draws `FormattedValue` |
 | `field.FormattedValue` | The value as the field's recognised AForm format script displays it (`AFNumber_Format`, `AFDate_FormatEx`, …), or `undefined`; `/V` is unchanged |
-| `doc.Form.Recalculate()` | Recompute recognised `AFSimple_Calculate` fields once, in `/CO` order → `RecalculateReport` |
+| `field.GetFormattedValue(options?)` | Read a display string or `undefined`. Pass `FormScriptOptions` to enable custom formatting. |
+| `doc.Form.Recalculate(options?)` | Recompute recognised `AFSimple_Calculate` fields in `/CO` order. Pass `{ customScripts: true }` to include custom calculations in dependency order → `RecalculateReport`. |
 | `doc.Form.CheckValues()` | Report values the fields' own recognised keystroke and validate rules reject → `ValueCheckReport` |
 | `doc.Form.EnforceRules` | When `true`, setting a text field's `Value` throws `RangeError` for a value its rules reject (default `false`) |
 | `field.Options` | Choice `/Opt` exports or button on-states |
@@ -7202,7 +7266,14 @@ still carries GitHub's number.
   - **Not checked against Acrobat Pro.** None of it could be checked against Acrobat Pro, which was not available. That covers how Acrobat turns the content into symbol bytes (character encoding, ECI, `/DataPrep` compression) and which `/PMD` keys it needs, so an Acrobat Pro that redraws a field we created may size its symbol differently.
   - **Reader.** Reader neither recomputes nor draws these barcodes: Acrobat's script needs an object Reader lacks, so the value becomes a single space there. A paper barcode therefore stays current only in Acrobat Pro or through this library.
   - **`json` encoding.** It has no script, so only this library keeps it current.
-- **Document JavaScript is stored, never executed, by decision** — scripts are written and read (`SetJavaScript`, `GetJavaScripts`, JavaScript actions, and a field's `format`, `keystroke`, `validate` and `calculate` actions through `SetActions`), but the library runs none of them. XFA conversion can separately evaluate a bounded subset of FormCalc and JavaScript expressions when the caller enables `evaluateEvents`. Running script a document supplies is a security decision before it is an engineering one, and Node's `vm` module is not a sandbox. Calculations and formats are therefore **not run as JavaScript**. Instead, Acrobat's 17 standard AForm calls are **recognised by shape** — a script that is exactly one such call with literal arguments — and implemented natively when you opt in: `form.Recalculate()` for `AFSimple_Calculate` in `/CO` order, `{ format: true }` on `GenerateAppearances` and `FlattenForm` (and `field.FormattedValue`) for the format functions, `form.CheckValues()` and `form.EnforceRules` for the keystroke and validate rules. Without those calls nothing changes: a total keeps whatever value you write and appearances draw the stored value (`1234.5`, not `$1,234.50`). Any other script is reported, never run. The semantics are pdf.js's, checked against goldens generated from it, with three stated divergences: a date that does not match its picture exactly is left unformatted and rejected (pdf.js then guesses, defaulting to the current year), negative styles 1 and 3 get their parentheses but not their red colour, and `EnforceRules` accepts or rejects a value but never rewrites it. `Recalculate()` is not refused on a signed or certified document: changing `/V` is form filling, which DocMDP permits, so the caller decides.
+- **Document JavaScript and form actions.** The library stores scripts and
+  never passes them to a JavaScript engine. Only explicit calls interpret
+  the [AcroForm subset](#enable-custom-calculations-and-formats) or XFA's
+  separate `evaluateEvents` subset. Standard AForm recognition remains
+  available without custom scripts. Its pdf.js-based rules require dates
+  to match the picture exactly, omit red coloring for negative styles 1
+  and 3, and let `EnforceRules` accept or reject a value without rewriting
+  it. Recalculation can change field values in a signed or certified file.
 - **No lazy or streaming open, by decision** — `Document.Open` parses every object in the file (about 670 bytes each) and keeps the input bytes alive, because an encoded stream payload is a view into them rather than a copy. Stream payloads are *not* decoded on open: page content, images and fonts are decompressed only when something reads them, and the decoded bytes are not retained by the object model. So what separates this from a streaming opener (such as Aspose.PDF for Python's `open_streaming`) is the number of objects, not the size of the content. Lazy object parsing is declined because the whole-document operations depend on a fully materialized model: `Save()`'s mark-sweep and compact renumbering, the incremental-update delta that compares every object against the document as opened, and the all-objects validation scans. A partly parsed model would have to report objects nobody had looked at as unchanged, and that is exactly the assumption the incremental writer refuses to make for the objects it can see. To bound memory on large or untrusted input, lower `LoadLimits`' `maxObjects` and `maxFileBytes` (see *Open Untrusted PDFs Under Resource Limits*).
 - **No facade layer, by decision** — there is no Aspose-shaped facade (`PdfFileEditor`, `PdfExtractor`, `PdfFileSignature`, `FormEditor`, … as in Aspose.PDF for Java) and no plugin layer (`Merger`, `Splitter`, `Optimizer`, `TextExtractor` over file/byte/stream data sources, as in Aspose.PDF for Python), and neither is planned. Both would compose operations this library already has, so they add migration convenience and no capability — at the price of a second, permanent public surface for every operation, whose two spellings would have to be kept in agreement forever. `Document` and `Page` are the API; the file-based helpers (`splitPdfFile`, `saveImagesFile`, `htmlFileToPdf`, …) are the low-code tier; and a data source is simply `Document.Open(bytes)` or `Document.OpenFile(path)`, a result `doc.Save()` (bytes) or `doc.WriteTo(path)`. The table below maps the common facade and plugin operations to their equivalents here.
 

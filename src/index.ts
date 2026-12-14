@@ -40,7 +40,7 @@ export type { FieldInventory, FieldInventoryEntry } from './fieldinventory.js';
 export type { AnswerSchema } from './answerschema.js';
 export type { FieldAppearanceOptions } from './formfield.js';
 export type {
-  RecalculateReport, RecalculatedValue, UnrecognisedScript, ValueCheckReport, ValueRejection,
+  FormScriptOptions, RecalculateReport, RecalculatedValue, UnrecognisedScript, ValueCheckReport, ValueRejection,
 } from './afrules.js';
 export type {
   FieldInit, TextFieldInit, CheckboxInit, RadioOption, RadioGroupInit,
