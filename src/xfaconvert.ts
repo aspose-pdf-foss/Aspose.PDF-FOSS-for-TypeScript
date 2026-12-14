@@ -218,13 +218,18 @@ function acroOf(doc: Document): PdfDict | undefined {
  * held.
  */
 export function buildXfaPlan(doc: Document, opts: XfaConvertOptions,
-  inspectPages?: (layout: XfaLayoutResult, masters: XfaPageSet | undefined) => void): XfaPlan {
+  inspectPages?: 'projection' | ((layout: XfaLayoutResult, masters: XfaPageSet | undefined) => void)): XfaPlan {
   const report: XfaConvertReport = {
     packets: [], fields: [], skipped: [], warnings: [], xfaRemoved: false, dataOnly: false, pagesCreated: 0, chromePages: 0,
   };
   const entries: PlanEntry[] = [];
   const groups: GroupPlan[] = [];
   const empty: XfaPlan = { report, entries, groups };
+  const needsRendering = doc.resolve(doc.catalog().get('NeedsRendering')) === true;
+  if (inspectPages === 'projection' && !needsRendering) return empty;
+  // A hybrid already has its own pages. Its packets may be unreadable.
+  const fields = inspectPages === 'projection' ? doc.Form.Fields : undefined;
+  if (fields?.length) return empty;
 
   // 1. Packets.
   const decoded = decodeXfaPackets(
@@ -260,7 +265,7 @@ export function buildXfaPlan(doc: Document, opts: XfaConvertOptions,
   const saved = savedFormValues(decoded.packets.get('form'));
   const existing = new Map<string, Field>();
   const hybridValues = new Map<string, string | string[] | boolean | undefined>();
-  for (const field of doc.Form.Fields) {
+  for (const field of fields ?? doc.Form.Fields) {
     existing.set(field.FullName, field);
     // Keep an existing (possibly inherited) hybrid value when only the older
     // snapshot could replace it. A bound dataset value still takes priority.
@@ -289,7 +294,7 @@ export function buildXfaPlan(doc: Document, opts: XfaConvertOptions,
   let instances = 0;
   const spend = inspectPages ? (n: number): void => {
     instances += n;
-    doc.loadLimits.enforce('maxContainerItems', instances, 'XFA merge layout instances');
+    doc.loadLimits.enforce('maxContainerItems', instances, 'XFA layout instances');
   } : undefined;
   const tpl = evaluated?.template ?? parseXfaTemplate(templateNode, dataGroups, undefined, spend);
   if (evaluated) for (const [name, value] of evaluated.computed) saved.set(name, value);
@@ -311,7 +316,7 @@ export function buildXfaPlan(doc: Document, opts: XfaConvertOptions,
   const laid = tpl.body ? layoutPages(tpl.body, measure, report.warnings, fieldLines.grid, chargePage)
     : { pages: [], refused: new Map<string, string>(), copies: [] };
   const pageSet = tpl.body?.pageSet;
-  inspectPages?.(laid, pageSet);
+  if (typeof inspectPages === 'function') inspectPages(laid, pageSet);
 
   // 4. Page identity. A layout whose page count disagrees with the document's
   //    degrades the WHOLE document's geometry rather than aligning the two by
@@ -321,8 +326,7 @@ export function buildXfaPlan(doc: Document, opts: XfaConvertOptions,
   // the layout's pages replace them, each sized from its page area's <medium>.
   // A page with no readable medium gets no invented size, and a missing page
   // would shift every later one, so the whole document is refused.
-  const isDynamic = doc.resolve(doc.catalog().get('NeedsRendering')) === true
-    && existing.size === 0;
+  const isDynamic = needsRendering && existing.size === 0;
   let newPages: Array<{ w: number; h: number }> | undefined;
   let noGeometry = false;
   if (!pageSet) {
@@ -978,6 +982,23 @@ export function* convertXfaToAcroFormSteps(doc: Document, opts: XfaConvertOption
 
   const plan = buildXfaPlan(doc, opts);
   yield context.progress('plan', 1, 1);
+  return yield* applyXfaPlan(doc, plan, opts, context, doc);
+}
+
+/** Materialize only eligible dynamic layouts into an empty private document.
+ * The source owns the faces used for measurement, including embedded subsets. */
+export function projectXfa(source: Document, target: Document): void {
+  const plan = buildXfaPlan(source, {}, 'projection');
+  if (!plan.newPages || !placesXfaBody(plan)) return;
+  runOperation('GetXfaPages', undefined, context =>
+    applyXfaPlan(target, plan, { removeXfa: false }, context, source));
+  // Preserve the per-piece appearances of split fields. Regenerating them
+  // from the whole field value would repeat the text on every sheet.
+  target.FlattenAnnotations();
+}
+
+function* applyXfaPlan(doc: Document, plan: XfaPlan, opts: XfaConvertOptions,
+  context: OperationContext, fontSource: Document): OperationSteps<XfaConvertReport> {
   if (plan.entries.length === 0 && plan.groups.length === 0) return plan.report;
 
   // A dynamic document's placeholder pages give way to the laid-out ones, but
@@ -995,7 +1016,7 @@ export function* convertXfaToAcroFormSteps(doc: Document, opts: XfaConvertOption
     // 164g.4: the created pages get the template's chrome, under the widgets.
     if (plan.chrome)
       plan.report.chromePages = paintChrome(doc, plan.chrome,
-        (reason) => plan.report.skipped.push({ what: 'chrome', reason }));
+        (reason) => plan.report.skipped.push({ what: 'chrome', reason }), fontSource);
     plan.report.warnings.push(`the document's ${String(old)} placeholder page(s) were replaced by the `
       + `${String(plan.newPages.length)} page(s) the layout produced`);
   }

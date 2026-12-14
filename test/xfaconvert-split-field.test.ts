@@ -55,6 +55,15 @@ describe('ConvertXfaToAcroForm: a field Adobe splits (164g.13)', () => {
   });
 
   // t45: ten lines, 5 on page 1 (60pt) and 5 on page 2 (70pt).
+  it('projects only the lines visible on each sheet of a split field', () => {
+    const pages = Document.Open(variant('t45', { datum: TEN })).GetXfaPages();
+    const [first, second] = pages.map(page => page.GetText());
+    expect(first).toContain('line 05');
+    expect(first).not.toContain('line 06');
+    expect(second).toContain('line 06');
+    expect(second).not.toContain('line 05');
+  });
+
   it('creates one field with a widget per piece, each on its own page', () => {
     const { doc, fld, kids } = converted(probe('t45'));
     expect(kids.length).toBe(2);

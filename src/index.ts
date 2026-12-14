@@ -17,7 +17,7 @@ export type { DocumentId, Pdf20MigrationChange, Pdf20MigrationReport } from './p
 export type { OperationProgress, OperationControlOptions } from './checkpoint.js';
 export type {
   SplitOptions, ExtractPagesOptions, InsertPagesOptions, OpenOptions, OpenAsyncOptions, SaveOptions,
-  PubSecRecipient, RecoveryReport, TrailerChoice,
+  PubSecRecipient, RecoveryReport, TrailerChoice, XfaProjectedPage,
 } from './document.js';
 export type { LoadFontOptions, FontMatch, FontFamily } from './fontmatch.js';
 export type { FontShaper, FontShapingRequest, FontShapingGlyph } from './shape.js';

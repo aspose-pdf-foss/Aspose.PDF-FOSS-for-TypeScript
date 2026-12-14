@@ -12347,6 +12347,11 @@ Source (`src/`):
   `/AcroForm /XFA`, `xfatemplate.ts` models the `template` packet's field set,
   `xfadata.ts` binds values out of `datasets`, `xfageom.ts` is the arithmetic,
   and `xfaconvert.ts` alone allocates.
+  `Document.GetXfaPages()` (1ygw.1) applies the dynamic plan to an empty
+  private document. Resolve faces against the source, bake existing widget
+  appearances to retain split-field text, and finalize embedded fonts before
+  exposing the read-only sheets. Dataset writes reach `markModified()`,
+  invalidating the cached snapshot.
   **The finding the whole feature rests on, because the issue was filed without
   it:** XFA geometry is not all-or-nothing. `6t2v.3` proposed "read plus
   flatten, minus the dynamic layout engine", which is close to an empty set —

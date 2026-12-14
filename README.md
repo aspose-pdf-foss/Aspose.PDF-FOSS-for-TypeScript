@@ -3544,6 +3544,36 @@ In a hybrid PDF these methods edit the native XFA dataset only. The matching
 AcroForm field keeps its own value and widget appearance, so an AcroForm-only
 viewer continues to show the previous contents.
 
+### Read Dynamic XFA Pages
+
+When a PDF shows a single “Please wait…” page, `doc.GetXfaPages()` can
+lay out the dynamic form for text extraction and rendering. The source
+packets, `doc.Pages` and the saved PDF keep their original contents.
+
+```ts
+import { Document } from '@asposefoss/pdf';
+import { readFileSync, writeFileSync } from 'node:fs';
+
+const doc = Document.Open(readFileSync('dynamic.pdf'));
+const projected = doc.GetXfaPages();
+for (const page of projected.length ? projected : doc.Pages) {
+  console.log(page.Number, page.GetText());
+  writeFileSync(`page-${page.Number}.png`, page.ToImage());
+}
+```
+
+The array starts at index `0`. Each sheet's `Number` starts at `1` in layout
+order, independently of the source PDF page numbers. The read-only sheets
+also support `ToPixels()`. Visible field appearances are part of the projected
+page content, including each part of a field split across pages.
+
+The result is a cached snapshot. Call `GetXfaPages()` again after
+`SetXfaDatasetValue()` or `SetXfaDatasetImage()` to see the updated layout.
+Previously returned sheets keep their old contents. Projection uses the
+converter's default layout rules without running form events. It returns an
+empty array for ordinary PDFs, hybrid forms, and dynamic forms where the
+planner cannot place the body. Unsupported fields may be absent.
+
 ### Convert an XFA Form to an AcroForm
 
 `doc.ConvertXfaToAcroForm()` turns an XFA form's `template` and `datasets`
@@ -5614,7 +5644,7 @@ processed units that were skipped; they are not a global percentage.
 
 The public entry points are organized around `Document` and `Page` (the core object model),
 `StdFont`/`EmbeddedFont` (text authoring), `Annotation` and `Field` (interactive content), and
-per-capability builders such as `PageGraphics`, `Flow` and `Table` — 635 public types plus 177
+per-capability builders such as `PageGraphics`, `Flow` and `Table` — 636 public types plus 177
 functions, classes and constants, grouped below by capability. Every name `index.ts` exports appears in one
 of these tables.
 
@@ -6172,6 +6202,7 @@ for work-unit boundaries and mutation/lifetime rules.
 | `XfaConvertOptions` | Conversion options include `removeXfa` (default true), `evaluateEvents` (default false), and the evaluator ceilings `maxEventOperations` (100,000) and `maxEventDepth` (64). |
 | `XfaConvertReport` | What an XFA conversion produced and what it refused. |
 | `XfaDatasetField` | Saved XFA value with its indexed data path and bound template names. |
+| `XfaProjectedPage` | Read-only dynamic XFA sheet with a one-based `Number` and the same `GetText`, `ToImage` and `ToPixels` signatures as `Page`. |
 | `XfaFieldResult` | One converted field: its SOM name, type, route and page. |
 | `XfaSkipped` | One thing the XFA conversion did not do, and why. |
 
@@ -6639,6 +6670,7 @@ method and property grouped by the object it belongs to, each with a one-line de
 | `verifyLinearization(bytes)` | Re-check linearized output offsets + hint tables (`{ linearized, errors }`) |
 | `doc.Form` | Interactive form: `Fields: Field[]`, `Get(fullName)`, `AddTextField(init)`, `GenerateAppearances()` |
 | `doc.GetXfaDatasetFields()` | Read saved XFA values with indexed data paths and bound template names → `XfaDatasetField[]`. |
+| `doc.GetXfaPages()` | Read a cached dynamic form layout in page order → `readonly XfaProjectedPage[]`. Empty when no projection is available. |
 | `doc.SetXfaDatasetValue(dataPath, value)` | Write a string to an existing indexed XFA dataset field. |
 | `doc.SetXfaDatasetImage(dataPath, bytes, contentType)` | Embed image bytes and their MIME type in an existing indexed XFA dataset field. |
 | `page.AddTextField(init)` | Create a text field whose widget lands on this page → `TextField` |

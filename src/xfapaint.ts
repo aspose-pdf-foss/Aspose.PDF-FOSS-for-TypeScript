@@ -126,8 +126,9 @@ export function chromeContent(
  * Paint a converted dynamic document's chrome. Returns the number of pages
  * that received any. `skip` reports what was not painted.
  */
-export function paintChrome(doc: Document, chrome: XfaChromePlan, skip: (reason: string) => void): number {
-  const cache = new ChromeFonts(doc, facePicker(doc));
+export function paintChrome(doc: Document, chrome: XfaChromePlan, skip: (reason: string) => void,
+  fontSource: Document = doc): number {
+  const cache = new ChromeFonts(doc, facePicker(fontSource));
   const forms = new Map<number, PdfRef>();
   for (const [k, m] of chrome.masters) {
     if (m.ops.length === 0) continue;

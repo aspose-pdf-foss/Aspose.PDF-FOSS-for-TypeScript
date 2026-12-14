@@ -99,7 +99,7 @@ import {
 import { flattenLayers, type FlattenLayersReport } from './ocflatten.js';
 import { sanitizeDocument, type SanitizeOptions, type SanitizeReport } from './sanitize.js';
 import {
-  convertXfaToAcroForm, convertXfaToAcroFormAsync,
+  convertXfaToAcroForm, convertXfaToAcroFormAsync, projectXfa,
   type XfaConvertOptions, type XfaConvertReport,
 } from './xfaconvert.js';
 import { Form } from './form.js';
@@ -260,6 +260,9 @@ import {
   matchChain, deriveStyle, clampWeight,
   type LoadFontOptions, type FontMatch, type FontFamily,
 } from './fontmatch.js';
+
+/** One read-only sheet of a dynamic XFA layout, with a one-based Number. */
+export type XfaProjectedPage = Readonly<Pick<Page, 'Number' | 'GetText' | 'ToImage' | 'ToPixels'>>;
 
 export interface SplitOptions {
   /** Pruning policy applied while extracting each page's object graph. */
@@ -561,6 +564,7 @@ export class Document {
   #openCredentials?: OpenCredentials;
   /** Tracked edits and sealed writes invalidate a write preflight that is awaiting a credential. */
   #writeVersion = 0;
+  #xfaPages?: readonly XfaProjectedPage[];
   /** An Encryptor over the key and `/Encrypt` dict this document was opened
    *  with, so `Save` writes it encrypted again rather than silently in the
    *  clear. Absent for a plaintext document, which is what keeps an
@@ -1502,6 +1506,7 @@ export class Document {
    *  edit live dicts/arrays without allocating a new object. */
   markModified(): void {
     this.#writeVersion++;
+    this.#xfaPages = undefined;
     this.modified = true;
     this.pendingSignedBytes = undefined;
     this.pendingLayoutNeedsReopen = false;
@@ -2851,6 +2856,24 @@ export class Document {
     else this.#writeVersion++;
   }
 
+  /** Read a cached snapshot of the dynamic XFA layout. Array indices start
+   *  at zero and Number starts at one, independent of the original Pages.
+   *  Returns an empty array when the planner cannot replace the placeholder.
+   *  Call again after editing the dataset to read the new layout. */
+  GetXfaPages(): readonly XfaProjectedPage[] {
+    if (this.#xfaPages) return this.#xfaPages;
+    const target = Document.createEmptyDocument(undefined, this.loadLimits);
+    projectXfa(this, target);
+    // Install the subset widths and ToUnicode maps before either reader runs.
+    target.finalizeEmbeddedFonts();
+    return this.#xfaPages = Object.freeze(target.Pages.map(page => Object.freeze({
+      Number: page.Number,
+      GetText: page.GetText.bind(page),
+      ToImage: page.ToImage.bind(page),
+      ToPixels: page.ToPixels.bind(page),
+    })));
+  }
+
   /** Read saved XFA data and indexed template bindings in dataset order. */
   GetXfaDatasetFields(): XfaDatasetField[] {
     return readXfaDatasetFields(this);
@@ -3098,6 +3121,7 @@ export class Document {
    * getting it.
    */
   RegisterFontFolder(dir: string, opts: { sniff?: boolean } = {}): void {
+    this.#xfaPages = undefined;
     const sniff = opts.sniff ?? false;
     const already = this.fontFolders.find((f) => f.dir === dir);
     if (already) { already.sniff ||= sniff; return; }

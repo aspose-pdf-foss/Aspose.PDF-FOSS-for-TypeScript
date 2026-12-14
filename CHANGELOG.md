@@ -21,6 +21,11 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ### Added
 
+- **Read dynamic XFA pages without converting the PDF.** `doc.GetXfaPages()`
+  shares the form converter's layout for text extraction and raster output.
+  Dataset edits refresh the next snapshot. OPM Form 1644 yields two readable
+  pages while its original placeholder and XFA packets stay intact. (1ygw.1)
+
 - **Inline flex and grid in HTML table cells.** Inline boxes contribute to
   column fitting and use the resolved cell content width. The boxes retain
   their geometry, text, and links on continuation pages. (f2jz.11)
