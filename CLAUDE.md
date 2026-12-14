@@ -7888,6 +7888,10 @@ Source (`src/`):
   parse, **cffsubset.ts** CID-keyed `CIDFontType0C` subset build with a
   whole-embed fallback, **cffstrings.ts** the 391 predefined SIDs behind
   SID→glyph-name resolution), and emit Type0/Identity-H at `Save`.
+  **Invariant (`nv44`):** `SfntFont.table()` and `glyphData()` return views
+  into the original font. Copy with `new Uint8Array(view)` before rewriting
+  composite glyph IDs or the head, maxp and hhea tables. Node's
+  `Buffer.slice()` aliases the caller's bytes.
   **Invariant (`nh1t.3`):** one outline may represent DIFFERENT source strings
   under selected features. `EmbeddedFont` assigns a stable character code per
   (original GID, source text) pair. Codes normally equal GIDs; collisions use

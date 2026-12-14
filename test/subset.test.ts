@@ -35,6 +35,18 @@ describe('remapCompositeGlyph', () => {
 });
 
 describe('subsetGlyf', () => {
+  it('remaps a composite and updates the subset headers without writing through a Buffer view', () => {
+    const original = buildClosureTtf();
+    const storage = Buffer.alloc(original.length + 10, 0x55);
+    const view = storage.subarray(5, -5);
+    view.set(original);
+    const font = parseSfnt(view);
+    const subset = parseSfnt(subsetGlyf(font, [3]).bytes);
+    expect(subset.componentGids(2)).toEqual([1]);
+    expect(font.componentGids(3)).toEqual([2]);
+    expect(view.equals(original)).toBe(true);
+  });
+
   it('produces a re-parseable subset preserving advances and remapped components', () => {
     const f = parseSfnt(buildClosureTtf());
     const { bytes, gidMap } = subsetGlyf(f, [3]); // closure {0,2,3} -> map 0:0, 2:1, 3:2

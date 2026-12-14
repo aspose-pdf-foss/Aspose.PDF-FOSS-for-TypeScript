@@ -21,7 +21,9 @@ export function glyphClosure(font: SfntFont, used: Iterable<number>): Set<number
 
 /** Copy a glyph's bytes, rewriting any composite component gids via `gidMap`. */
 export function remapCompositeGlyph(bytes: Uint8Array, gidMap: Map<number, number>): Uint8Array {
-  const out = bytes.slice();
+  // Glyphs and tables can be views into a caller's Node Buffer. Its slice()
+  // shares storage, so explicitly copy each region before writing to it.
+  const out = new Uint8Array(bytes);
   if (out.length < 2) return out;
   const v = new DataView(out.buffer, out.byteOffset, out.byteLength);
   if (v.getInt16(0) >= 0) return out; // simple/empty glyph
@@ -98,15 +100,15 @@ export function subsetGlyf(font: SfntFont, used: Iterable<number>): SubsetResult
   const longLoca = off > 0x1fffe;
   const loca = cat(offsets.map((o) => (longLoca ? u32b(o) : u16b(o / 2))));
 
-  const head = font.table('head')!.slice();
+  const head = new Uint8Array(font.table('head')!);
   const hv = new DataView(head.buffer, head.byteOffset, head.byteLength);
   hv.setUint32(8, 0);                  // checkSumAdjustment recomputed at assembly
   hv.setInt16(50, longLoca ? 1 : 0);   // indexToLocFormat
 
-  const maxp = font.table('maxp')!.slice();
+  const maxp = new Uint8Array(font.table('maxp')!);
   new DataView(maxp.buffer, maxp.byteOffset, maxp.byteLength).setUint16(4, n);
 
-  const hhea = font.table('hhea')!.slice();
+  const hhea = new Uint8Array(font.table('hhea')!);
   new DataView(hhea.buffer, hhea.byteOffset, hhea.byteLength).setUint16(34, n);
 
   const hmtx = new Uint8Array(n * 4); const mv = new DataView(hmtx.buffer);

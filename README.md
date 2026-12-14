@@ -1212,8 +1212,11 @@ face actually plays that role, leaving them absent otherwise — an absent slot
 falls back to `regular`, which is what `AddMarkdown` already does with a family
 that states fewer than four faces.
 
-`AddFont(bytes)` parses the sfnt and returns an opaque `EmbeddedFont` handle;
-`AddFontFile(path)` reads it from disk. Raw sfnt (`.ttf`, `.otf`) as well as
+`AddFont(bytes)` parses the sfnt and returns an opaque `EmbeddedFont` handle.
+You can reuse the same TrueType `Buffer` or `Uint8Array` across documents.
+Keep the bytes unchanged while a document uses them, as `Save()` reads the
+font to build its subset. `AddFontFile(path)` reads it from disk.
+Raw sfnt (`.ttf`, `.otf`) as well as
 **WOFF** and **WOFF2** web fonts are accepted — WOFF's per-table zlib and WOFF2's
 Brotli stream plus glyf/loca (and optional hmtx) transforms are reconstructed to
 sfnt in memory, then fed through the same subset/embed pipeline. So are **Type 1**

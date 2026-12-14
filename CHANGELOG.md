@@ -1144,6 +1144,12 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ### Fixed
 
+- **Reusing a TrueType font across documents.** Saving a PDF could overwrite
+  parts of the Node `Buffer` passed to `AddFont()`, leaving text blank in a
+  second document. The subsetter now copies glyphs and headers before editing
+  them. The original font keeps its SHA-256 hash across both saves, and the
+  second document renders identically to one made with a fresh font. (nv44)
+
 - **PDF/UA-2 structure validation.** The PDF 1.7 role check incorrectly
   reported `StandardType` for standard PDF 2.0 roles such as `FENote` in
   their own namespace. PDF/UA-1 checks still use the older vocabulary. (blmd.1)
