@@ -183,6 +183,7 @@ flowchart TD
   portfolios (`SetCollection`/`GetCollection`, with per-file custom values via
   `Attachment.SetField(name, value)`), and manage optional-content (OCG) layers including
   authoring, visibility resolution, layer deletion and flattening to one configuration.
+- Export the structure of a tagged PDF as [logical XML](#export-tagged-pdf-structure-as-xml) with `doc.ToXml()`. Nested tables and inline links keep their place in reading order.
 - Read and author tagged-PDF structure — `doc.GetStructTree()`/`doc.IsTagged`/`doc.Lang` read it
   back, `AutoTag` infers structure from layout for an untagged document, and
   `doc.CreateStructTree()`/`element.Append(...)`/`element.NextMcid(page)`/
@@ -419,6 +420,9 @@ doc.Pages[0].AddText('Hello', 72, 720, { fontSize: 14 });
 doc.AddPage(PageFormat.A4.landscape());           // append more as you go
 doc.WriteTo('scratch.pdf');
 ```
+
+For a tagged PDF, `doc.ToXml()` returns the [logical structure as an XML string](#export-tagged-pdf-structure-as-xml).
+Use `doc.ExportXml()` for AcroForm field values.
 
 To save detected tables as an Excel workbook, write the bytes returned by `doc.ToXlsx()`.
 Use `doc.ToXlsx({ mode: 'pages' })` for one sheet per PDF page. The [table export example](#export-pdf-tables-to-excel) shows page and table selection.
@@ -2471,6 +2475,30 @@ on several pages. A known page with unavailable bounds has a null box.
 `includeAssets: true` adds deduplicated base64 image files to `assets`. Figures
 reference them by `assetIds`. The exporter uses embedded images when available
 and can crop the rendered page for image-less figures with a visible extent.
+
+### Export Tagged PDF Structure as XML
+
+```ts
+import { writeFileSync } from 'node:fs';
+import { Document } from '@asposefoss/pdf';
+
+const doc = Document.OpenFile('tagged.pdf');
+try {
+  writeFileSync('structure.xml', doc.ToXml(), 'utf8');
+} finally {
+  doc.Close();
+}
+```
+
+The root is `<StructTreeRoot>`. Each element keeps its PDF role, including
+custom roles. A tagged table header can appear as
+`<TH O="Table" Scope="Column">Item</TH>`. Text comes from marked content
+on pages and in Form XObjects. A link inside a paragraph stays between the
+surrounding text runs.
+
+Without a structure tree, `ToXml()` throws `UnsupportedFeatureError`.
+If you want to infer tags first, call `doc.AutoTag()` on the untagged
+document and review the resulting structure before export.
 
 ### Extract Vector Paths
 
@@ -6777,6 +6805,7 @@ method and property grouped by the object it belongs to, each with a one-line de
 | `doc.loadLimits` | The `LoadLimits` the document was opened under — the caller's, else `LoadLimits.defaults` |
 | `doc.Pages` | `Page[]` in document order |
 | `doc.GetStructTree()` / `doc.CreateStructTree()` / `doc.IsTagged` | Read the structure root (or `null`), create or reuse it and mark the document tagged, or inspect the catalog's tagged flag. |
+| `doc.ToXml()` | Return the existing tagged structure, direct attributes and marked text in reading order as an XML string. Throws `UnsupportedFeatureError` when the structure tree is absent. |
 | `doc.ValidatePdfA(level, options?)` / `doc.ValidatePdfX(level, options?)` / `doc.ValidatePdfUa(part?, options?)` | Read-only checks for the requested standard. Inspect `Errors`, `Warnings` and `Passed` on the returned `ValidationReport`. PDF/UA defaults to part 1. |
 | `doc.ConvertToPdfA(level, options?)` / `doc.ConvertToPdfX(level, options?)` / `doc.ConvertToPdfUa(options?)` | Apply repairs in place and revalidate. The `ConversionReport` lists applied repairs and unresolved errors. Call `Save()` to serialize the result. |
 | `doc.FlattenTransparency(options?)` | Rasterize eligible selected pages at the requested DPI and return affected page numbers and skip reasons. Searchable text is retained by default. |
@@ -7306,6 +7335,14 @@ still carries GitHub's number.
 - Found a bug or have a feature request? [Open an issue](https://github.com/aspose-pdf-foss/Aspose.PDF-FOSS-for-TypeScript/issues) on GitHub.
 
 ## Scope and Limitations
+
+- **Logical XML** — `ToXml()` exports authored roles and merges the direct
+  `/A` dictionaries in order. Later entries win. Attribute names are sorted,
+  arrays are comma-separated and numbers use up to four decimal places.
+  XML names use `_xHHHH_` escapes for unsupported characters. Invalid XML
+  text characters become U+FFFD. The export omits unmarked text, annotation
+  targets, class-map expansion and separate metadata such as `/Alt` and
+  `/ActualText`. Use `GetStructTree()` to inspect those properties.
 
 - **Column stacking** requires horizontal text, clear gutters, aligned line starts, and room for every column inside the page body. Spanning headings, unsupported drawing or tagging, and highlights that cannot be assigned to a column cause the entire edit to skip. The report explains the skip and the page retains its original layout.
 

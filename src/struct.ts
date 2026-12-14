@@ -296,6 +296,14 @@ export class StructElement {
     return this.nodesWithBounds();
   }
 
+  /** @internal Logical XML needs the marked characters, including whitespace-only
+   * runs, without layout or styling. Keep explicit /K order unless a mark
+   * actually wraps another mark and needs splitting around inline children. */
+  markedNodes(): (StructElement | string)[] {
+    return this.readingItems('nested').map(item =>
+      item.kind === 'elem' ? item.el : item.glyphs.map(g => g.text).join(''));
+  }
+
   /** Resolve each content reference in the page or Form that owns its MCID. */
   private *nodeItems(ownPage = this.Page, pages?: ReadonlySet<Page>): Generator<NodeItem> {
     for (const k of kids(this.doc, this.Dict)) {
@@ -325,9 +333,11 @@ export class StructElement {
   /** A page mark around Do and a mark in the Form can refer to the same ink.
    * When both occur in one subtree the child emits that ink. A standalone
    * wrapper still reads the complete draw. */
-  private readingItems(interleave: boolean, only?: Page): NodeItem[] {
+  private readingItems(interleave: boolean | 'nested', only?: Page): NodeItem[] {
     const items = [...this.nodeItems(this.Page, only ? new Set([only]) : undefined)];
     if (items.length < 2) return items;
+    if (interleave === 'nested') interleave = items.some(item =>
+      item.kind === 'text' && mcidIndex(this.doc, item.page).wrappers.has(item.glyphs));
     const shared = (item: NodeItem): item is TextItem =>
       item.kind === 'text' && mcidIndex(this.doc, item.page).sharedGroups.has(item.glyphs);
     const groups = items.filter(shared);
@@ -720,6 +730,8 @@ interface McidIndex {
   revision: number;
   byOwner: Map<PdfDict, Map<number, GlyphEvent[]>>;
   sharedGroups: Set<GlyphEvent[]>;
+  /** Marks that enclosed a second MCID in the same stream. */
+  wrappers: Set<GlyphEvent[]>;
   order: Map<GlyphEvent, number>;
   /** Each glyph's sub/superscript, for the glyphs that read as one.
    *
@@ -738,6 +750,7 @@ function mcidIndex(doc: Document, page: Page): McidIndex {
   const byOwner: McidIndex['byOwner'] = new Map();
   const inherited: McidIndex['byOwner'] = new Map();
   const sharedGroups = new Set<GlyphEvent[]>();
+  const wrappers = new Set<GlyphEvent[]>();
   const order = new Map<GlyphEvent, number>();
   const active = new Map<PdfDict, GlyphEvent[][]>();
   let namespace = page.Dict;
@@ -769,6 +782,7 @@ function mcidIndex(doc: Document, page: Page): McidIndex {
       // The innermost mark in each stream owns its ink. A mark around a Do
       // remains active in the caller while the Form establishes its own marks.
       const outer = active.get(owner);
+      if (outer) for (const group of outer) wrappers.add(group);
       active.set(owner, groups);
       return () => {
         if (outer) active.set(owner, outer);
@@ -803,7 +817,7 @@ function mcidIndex(doc: Document, page: Page): McidIndex {
     if (!direct) byOwner.set(owner, groups);
     else for (const [id, glyphs] of groups) if (!direct.has(id)) direct.set(id, glyphs);
   }
-  const idx: McidIndex = { revision, byOwner, sharedGroups, order, script: scriptByGlyph(all) };
+  const idx: McidIndex = { revision, byOwner, sharedGroups, wrappers, order, script: scriptByGlyph(all) };
   mcidCache.set(page, idx);
   return idx;
 }

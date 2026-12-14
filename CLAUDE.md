@@ -8595,6 +8595,12 @@ Source (`src/`):
   — tagged-PDF logical structure: read (`GetStructTree`), author
   (`CreateStructTree`, `tag`, `MarkContent`), typed `/A`+`/C` attribute views,
   structure preservation across split/merge/extract, and heuristic `AutoTag`.
+  **taggedxml.ts** writes `Document.ToXml()` from authored /S roles and
+  direct /A dictionaries. `StructElement.markedNodes()` keeps the declared
+  /K order and whitespace-only marks. The page MCID index records enclosing
+  marks so nested inline links can split a parent run without sorting separate
+  marks by paint order. Form /Stm resolution and tree depth checks stay in
+  struct.ts. `ExportXml()` remains the AcroForm data API.
   **autotagroles.ts** splits text blocks around contents entries, footnotes
   and display formulas before list inference. Repeated leaders can override
   whitespace grids. Ruled cells keep their table ownership. Note IDs enter

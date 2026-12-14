@@ -31,6 +31,7 @@ import type { AiModel } from './aimodel.js';
 import type { OcrEngine } from './ocr.js';
 import { Metadata, MetadataUpdate, readMetadata, applyUpdate, decodePdfText, encodePdfText } from './metadata.js';
 import { StructTreeRoot } from './struct.js';
+import { taggedXml } from './taggedxml.js';
 import { renderDocumentToHtml, renderDocumentToHtmlAsync, HtmlOptions } from './html.js';
 import { htmlBundle, svgBundle, type ExportBundle, type HtmlBundleOptions, type SvgBundleOptions } from './exportbundle.js';
 import { renderDocumentToDocx, renderDocumentToDocxAsync, type DocxOptions } from './docxexport.js';
@@ -1843,6 +1844,13 @@ export class Document {
   /** Export one SVG per selected page with shared image and shading assets. */
   ToSvgBundle(options: SvgBundleOptions = {}): ExportBundle {
     return svgBundle(this, options);
+  }
+
+  /** Export the existing logical structure and its marked text in reading
+   *  order. Throws UnsupportedFeatureError without a structure tree.
+   *  For form field values use ExportXml. */
+  ToXml(): string {
+    return taggedXml(this);
   }
 
   /** Render every page to one standalone HTML document. See `Page.ToHtml`. */

@@ -22,7 +22,7 @@ const depth = (n: number) => ({ limits: LoadLimits.defaults.with({ maxNestingDep
 describe('the structure tree', () => {
   it('bounds every consumer at the one place they all descend', () => {
     // Children, Nodes, GetText and GetBBox all build child elements through one
-    // helper, so validation, table extraction and the three exports are bounded
+    // helper, so validation, table extraction and the exports are bounded
     // by it rather than each keeping a counter.
     const buf = deepStructPdf(11);
     for (const [name, f] of [
@@ -31,6 +31,7 @@ describe('the structure tree', () => {
       ['GetTables', (d: Document) => d.GetTables()],
       ['ToMarkdown', (d: Document) => d.ToMarkdown()],
       ['ToHtml', (d: Document) => d.ToHtml()],
+      ['ToXml', (d: Document) => d.ToXml()],
       ['ToDocx', (d: Document) => d.ToDocx()],
       ['StructTreeRoot.GetText', (d: Document) => d.GetStructTree()!.GetText()],
     ] as const) {
@@ -45,6 +46,7 @@ describe('the structure tree', () => {
     // prove the content is actually there, not merely that nothing threw.
     const doc = Document.Open(deepStructPdf(10), depth(10));
     expect(doc.ToMarkdown()).toContain('Hello');
+    expect(doc.ToXml()).toContain('Hello');
     expect(doc.ValidatePdfUa()).toBeDefined();
   });
 
@@ -57,6 +59,7 @@ describe('the structure tree', () => {
     // until the stack gave out. Reported as a depth limit it would misdescribe the file.
     const doc = Document.Open(deepStructPdf(3, true));
     expect(doc.GetStructTree()!.GetText()).toContain('Hello');
+    expect(doc.ToXml()).toContain('Hello');
     expect(() => doc.ToMarkdown()).not.toThrow();
     expect(() => doc.ValidatePdfUa()).not.toThrow();
   });

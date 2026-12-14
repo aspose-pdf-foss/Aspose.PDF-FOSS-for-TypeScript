@@ -21,6 +21,12 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ### Added
 
+- **Export a tagged PDF as logical XML.** `doc.ToXml()` returns a string
+  with the authored roles, direct attributes and marked text in reading
+  order. Tests cover three levels of tables and a link whose Form XObject
+  shares a marked-content ID with its page. A missing structure tree raises
+  `UnsupportedFeatureError`. (blmd.3)
+
 - **Auto-tag tables across page breaks.** A three-page table with a
   headerless middle page now reopens as one ordered table with one header
   and five data rows. Reprinted labels stay visible. A header with a link
