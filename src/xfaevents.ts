@@ -47,9 +47,9 @@ function operation(handler: XmlNode, phase: EventPhase, budget: EventBudget) {
 }
 
 function makeState(root: XmlNode, groups: XfaDataGroups, counts: ReadonlyMap<string, number>,
-  presence: ReadonlyMap<string, Presence>, spend?: (n?: number) => void) {
+  presence: ReadonlyMap<string, Presence>, spend?: (n?: number) => void, spendLayout?: (n: number) => void) {
   const instances: XfaEventInstances = { owners: new Map(), families: new Map(), counts, presence, spend };
-  const template = parseXfaTemplate(root, groups, instances);
+  const template = parseXfaTemplate(root, groups, instances, spendLayout);
   const fields = new Map(template.fields.map(f => [f.name, f]));
   return { ...instances, template, fields, occurrences: undefined as Map<string, string[]> | undefined };
 }
@@ -148,12 +148,13 @@ export function evaluateXfaEvents(
   options: { maxEventOperations?: number; maxEventDepth?: number },
   diagnose: (name: string, phase: EventPhase, reason: string) => void,
   validateHybrid?: (field: XfaField, value: string, budget: EventBudget) => void,
+  spendLayout?: (n: number) => void,
 ): { template: XfaTemplate; computed: Map<string, string> } {
   const budget = new EventBudget(options.maxEventOperations, options.maxEventDepth);
   const spend = (n?: number) => budget.spend(n);
   // The initial template is also the ordinary converter's fallback when the
-  // caller allows zero event operations. Only event-driven rebuilds spend.
-  let state = makeState(root, groups, new Map(), new Map());
+  // caller allows zero event operations. Only rebuilds spend event operations.
+  let state = makeState(root, groups, new Map(), new Map(), undefined, spendLayout);
   const computed = new Map<string, Scalar>();
   const declarations = new WeakMap<XmlNode, Handlers>();
   function events(node: XmlNode): Handlers {

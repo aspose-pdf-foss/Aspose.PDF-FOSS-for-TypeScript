@@ -7,6 +7,7 @@ import { checkSerializedObject } from './serialize.js';
 import { refCounts } from './serializer.js';
 import { isDict, isRef, ref, type PdfObject, type PdfStream } from './types.js';
 import { xfaBoundNames } from './xfabindings.js';
+import { resolveXfaPrototypes } from './xfaprototype.js';
 import { parseXfaDatasets } from './xfadata.js';
 import { decodeXfaPackets, editableDatasetPacket } from './xfapacket.js';
 import { editXfaDatasetXml } from './xfadatawrite.js';
@@ -36,6 +37,7 @@ export function readXfaDatasetFields(doc: Document): XfaDatasetField[] {
   if (!datasets) return [];
   const values = parseXfaDatasets(datasets);
   const template = decoded.packets.get('template');
+  if (template && values.size) resolveXfaPrototypes(template, doc.loadLimits);
   const bindings = template && values.size ? xfaBoundNames(template, datasets, values, doc.loadLimits) : undefined;
   return Array.from(values, ([dataPath, value]) => ({
     dataPath, value, boundNames: bindings?.get(dataPath) ?? [],

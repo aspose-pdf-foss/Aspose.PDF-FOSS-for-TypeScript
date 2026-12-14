@@ -3635,6 +3635,15 @@ converter's default layout rules without running form events. It returns an
 empty array for ordinary PDFs, hybrid forms, and dynamic forms where the
 planner cannot place the body. Unsupported fields may be absent.
 
+Projection, conversion and dataset binding resolve local XFA prototypes
+before expanding repeated rows. A field with `use="#priceStyle"` takes
+missing attributes and child properties from the matching field in the
+template. Its own name, values and overrides stay local. Paths can select
+children by name or tag and zero-based index, as in
+`usehref=".#som($template.#subform.styles.price[1])"`. External documents
+are never loaded. An unresolved reference or a cycle stops inheritance at
+that link.
+
 ### Convert an XFA Form to an AcroForm
 
 `doc.ConvertXfaToAcroForm()` turns an XFA form's `template` and `datasets`
@@ -3716,6 +3725,10 @@ images, text the engine refuses to measure) is listed in `report.skipped` as
 caption its `/MK /CA`, on every form. A hybrid form's pages already carry
 Designer's rendering and are left untouched. `report.dataOnly` means a
 document converted to data and renders nothing at all.
+
+Dynamic templates containing only text draws can also produce pages without
+widgets. This requires paintable body text. Master-page labels alone and
+labels beside refused fields leave the placeholder in place.
 
 **A hybrid form reconciles instead of duplicating.** The synthesized name is the
 SOM expression, occurrence indices included — exactly what LiveCycle writes into

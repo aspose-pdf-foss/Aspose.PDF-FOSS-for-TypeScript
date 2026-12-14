@@ -21,6 +21,13 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ### Added
 
+- **Resolve local XFA prototypes.** Projection, AcroForm conversion and
+  dataset inspection now read defaults from `use` and local `usehref`
+  references. Repeated rows keep their own bindings and overrides. Dynamic
+  text-only forms can replace the placeholder even without widgets. In a
+  300 pt content area, three draws inheriting a height of 200 pt now produce
+  three pages with their own text. (1ygw.4)
+
 - **Fill one AcroForm template from an iterable.** `Document.FillFormRecords`
   yields independent documents or combines the rows into one PDF. A missing
   value keeps the template's original and an explicit null clears it.

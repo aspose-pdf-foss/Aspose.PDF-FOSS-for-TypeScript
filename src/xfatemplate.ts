@@ -1127,9 +1127,10 @@ function walk(
   if (parent) for (const n of autos) addAutoBreakCopies(n, parent, layoutOf(el), out, top);
 }
 
-/** Every `<pageSet>` in the template, with the element holding it. */
+/** Live page sets only. A prototype declaration supplies no pages of its own. */
 function pageSets(el: XmlNode, out: Array<{ ps: XmlNode; parent: XmlNode }>): void {
   for (const c of el.children) {
+    if (c.name === 'proto') continue;
     if (c.name === 'pageSet') out.push({ ps: c, parent: el });
     pageSets(c, out);
   }

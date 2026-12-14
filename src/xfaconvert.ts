@@ -42,6 +42,8 @@ import { hasSignatureField } from './signature.js';
 import { UnsupportedFeatureError, rethrowLimit } from './errors.js';
 import { decodeXfaPackets } from './xfapacket.js';
 import { evaluateXfaEvents } from './xfaevents.js';
+import { resolveXfaPrototypes } from './xfaprototype.js';
+import type { XmlNode } from './xml.js';
 import type { EventPhase } from './xfaexpression.js';
 import { parseXfaTemplate, savedFormValues, type XfaField, type XfaTemplate } from './xfatemplate.js';
 import { parseXfaDatasets, parseXfaDataGroups, parseXfaGlobals, bindFieldValue, type XfaValues, type XfaGlobals } from './xfadata.js';
@@ -171,12 +173,19 @@ export interface XfaPlan {
   newPages?: Array<{ w: number; h: number }>;
   /** For a dynamic document: what to paint on those pages (164g.4). */
   chrome?: XfaChromePlan;
+  /** A fieldless body whose text draws can replace the placeholder. */
+  drawsOnly?: boolean;
 }
 
 /** A dynamic form replaces its placeholder only when its body can be placed. */
 export function placesXfaBody(plan: XfaPlan): boolean {
-  return plan.entries.some(e => !e.reconcile && e.rect !== undefined && !e.master)
+  return plan.drawsOnly === true || plan.entries.some(e => !e.reconcile && e.rect !== undefined && !e.master)
     || plan.groups.some(g => !g.reconcile);
+}
+
+/** Unnamed fields occupy space but have no entry in the SOM field list. */
+function containsField(node: XmlNode): boolean {
+  return node.name === 'field' || (node.name !== 'proto' && node.children.some(containsField));
 }
 
 /** The `<ui>` kind to its `/FT` plus the type-specific `/Ff` bits. `undefined`
@@ -253,6 +262,7 @@ export function buildXfaPlan(doc: Document, opts: XfaConvertOptions,
     });
     return empty;
   }
+  const inherited = resolveXfaPrototypes(templateNode, doc.loadLimits);
   const datasetsNode = decoded.packets.get('datasets');
   // 164g.2: a repeating subform is instantiated once per same-named data group,
   // so the template is read WITH the data's groups.
@@ -273,6 +283,11 @@ export function buildXfaPlan(doc: Document, opts: XfaConvertOptions,
     if (hasValue) saved.delete(field.FullName);
     if (opts.evaluateEvents) hybridValues.set(field.FullName, hasValue ? field.Value : undefined);
   }
+  let instances = 0;
+  const spend = inspectPages || inherited ? (n: number): void => {
+    instances += n;
+    doc.loadLimits.enforce('maxContainerItems', instances, 'XFA layout instances');
+  } : undefined;
   const evaluated = opts.evaluateEvents ? evaluateXfaEvents(
     templateNode, dataGroups, values, globals, saved, hybridValues, opts,
     (name, event, reason) => report.skipped.push({ what: 'event', name, event, reason }),
@@ -289,13 +304,8 @@ export function buildXfaPlan(doc: Document, opts: XfaConvertOptions,
         if (options && !options.includes(value))
           throw new UnsupportedFeatureError('The existing AcroForm choice does not offer the calculated value');
       }
-    },
+    }, spend,
   ) : undefined;
-  let instances = 0;
-  const spend = inspectPages ? (n: number): void => {
-    instances += n;
-    doc.loadLimits.enforce('maxContainerItems', instances, 'XFA layout instances');
-  } : undefined;
   const tpl = evaluated?.template ?? parseXfaTemplate(templateNode, dataGroups, undefined, spend);
   if (evaluated) for (const [name, value] of evaluated.computed) saved.set(name, value);
   report.warnings.push(...tpl.warnings);
@@ -527,7 +537,13 @@ export function buildXfaPlan(doc: Document, opts: XfaConvertOptions,
   report.dataOnly = report.fields.length > 0
     && report.fields.every((f) => f.route !== 'positioned');
 
-  return { report, entries, groups, ...(newPages ? { newPages } : {}), ...(chrome ? { chrome } : {}) };
+  // A text-only template has no widgets to place. Never use master chrome or
+  // a label beside a refused field to justify dropping a placeholder.
+  const drawsOnly = !entries.length && !groups.length && !laid.refused.size && !containsField(templateNode)
+    && !report.skipped.some(s => s.what !== 'packet')
+    && chrome?.pages.some(p => p.ops.some(op => op.kind === 'text' && op.text.trim()));
+  return { report, entries, groups, ...(newPages ? { newPages } : {}), ...(chrome ? { chrome } : {}),
+    ...(drawsOnly ? { drawsOnly } : {}) };
 }
 
 /**
@@ -999,7 +1015,7 @@ export function projectXfa(source: Document, target: Document): void {
 
 function* applyXfaPlan(doc: Document, plan: XfaPlan, opts: XfaConvertOptions,
   context: OperationContext, fontSource: Document): OperationSteps<XfaConvertReport> {
-  if (plan.entries.length === 0 && plan.groups.length === 0) return plan.report;
+  if (!plan.drawsOnly && plan.entries.length === 0 && plan.groups.length === 0) return plan.report;
 
   // A dynamic document's placeholder pages give way to the laid-out ones, but
   // only when something will actually be PLACED on them: this is one-way, like
@@ -1116,7 +1132,8 @@ function* applyXfaPlan(doc: Document, plan: XfaPlan, opts: XfaConvertOptions,
   // so it happens only when something actually converted. It destroys nothing
   // immediately -- it orphans the packet streams, and Save()'s mark-sweep is
   // what drops them, so a caller who dislikes the report can simply not save.
-  if (opts.removeXfa !== false && created > 0) {
+  const paintedBody = plan.drawsOnly && plan.report.chromePages > 0 && !plan.report.skipped.some(s => s.what === 'chrome');
+  if (opts.removeXfa !== false && (created > 0 || paintedBody)) {
     acro.delete('XFA');
     doc.catalog().delete('NeedsRendering');
     plan.report.xfaRemoved = true;

@@ -12364,6 +12364,13 @@ Source (`src/`):
   appearances to retain split-field text, and finalize embedded fonts before
   exposing the read-only sheets. Dataset writes reach `markModified()`,
   invalidating the cached snapshot.
+  **xfaprototype.ts** resolves local `use` and `usehref` on a freshly decoded
+  template before dataset inspection, event evaluation or layout (1ygw.4).
+  Resolve names and indices against the original declarations. Copy inherited
+  descendants in order so the parent index has one owner per node. A
+  `<proto>` may supply a page set but never participates in pagination itself.
+  Dynamic text-only bodies can replace a placeholder when there are no
+  fields and the body text can be painted. A master alone never qualifies.
   **The finding the whole feature rests on, because the issue was filed without
   it:** XFA geometry is not all-or-nothing. `6t2v.3` proposed "read plus
   flatten, minus the dynamic layout engine", which is close to an empty set —
