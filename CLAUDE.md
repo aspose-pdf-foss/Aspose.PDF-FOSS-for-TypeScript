@@ -7886,6 +7886,13 @@ Source (`src/`):
   **Note:** a tiled TIFF is the only shape that separates the BLOCK width
   `decodeCcitt` is told from the IMAGE width; `test/tiff.test.ts` leaves that
   mutation green and `test/fixtures/tiff/`'s tiled-G4 file is what catches it.
+- **ttinstructions.ts** — bounded TrueType outline assembly for top-level
+  simple glyphs and flat, translated composites in fonts with fpgm. Run
+  fpgm and prep once per face and charge their cost on every glyph attempt.
+  Keep glyph storage writes and the point zone private. Commit only after
+  success and a movement over 1/20 em on a real point. Unsupported programs
+  retain stored contours. Resource limits propagate. Preserve fpgm, prep
+  and cvt with the glyph instructions during TrueType subsetting.
 - **embeddedfont.ts**, **subset.ts**, **fontembed.ts**, **sfnt.ts**, **woff.ts**,
   **cff.ts**, **cffsubset.ts**, **cffstrings.ts** — authoring-font embedding:
   `AddFont`/`AddFontFile` parse the sfnt (**sfnt.ts**), accepting raw
@@ -14949,7 +14956,8 @@ Source (`src/`):
   subroutine calls and `return` included — a leaf that draws nothing still
   costs its call, and a bound on path SEGMENTS (`maxContainerItems`, the
   alternative considered) would let a fan-out of empty subroutines spin — and
-  COMPONENTS visited in `SfntFont.glyphOutline`, reset per top-level call.
+  COMPONENTS visited in `SfntFont.glyphOutline`, plus TrueType instruction
+  work including pushes, call iterations and point loops, reset per top-level call.
   **Invariant:** the count is per GLYPH, never per font: a font asked for many
   glyphs must not run out, and a glyph asked twice is two runs.
   **Note, measured, and it is where the default came from:** every glyph of 283

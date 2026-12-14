@@ -8,6 +8,7 @@ import { isType1 } from './type1header.js';
 import { sfntFromType1 } from './type1cff.js';
 import { isDfont, extractDfontFace } from './dfont.js';
 import type { FontWork } from './fontwork.js';
+import { instructedOutline } from './ttinstructions.js';
 
 export type OutlineKind = 'glyf' | 'cff';
 
@@ -65,7 +66,7 @@ export class SfntFont {
   limits: LoadLimits = LoadLimits.defaults;
   work?: FontWork;
   strict = false;
-  /** @internal components visited by the {@link glyphOutline} call in flight. */
+  /** @internal Components and program work of the glyphOutline call in flight. */
   private outlineOps = 0;
   /** @internal numGlyphs+1 byte offsets into the glyf table (glyf fonts only). */
   loca: number[] = [];
@@ -123,7 +124,9 @@ export class SfntFont {
     const v = new DataView(g.buffer, g.byteOffset, g.byteLength);
     const numContours = v.getInt16(0);
     try {
-      return numContours < 0 ? this.decodeComposite(g, v, depth) : this.decodeSimple(g, v, numContours);
+      if (numContours < 0) return this.decodeComposite(g, v, depth, gid);
+      const contours = this.decodeSimple(g, v, numContours);
+      return depth === 0 ? this.assemble(gid, g, 10 + 2 * numContours, contours) : contours;
     } catch (caught) { rethrowLimit(caught); if (this.strict) throw caught instanceof PdfParseError || caught instanceof UnsupportedFeatureError
       ? caught : new PdfParseError('malformed TrueType glyph'); return []; }
   }
@@ -138,7 +141,7 @@ export class SfntFont {
     this.work?.items(numPoints, 'TrueType points'); this.work?.allocate(numPoints * 80 + 192, 'TrueType point scratch');
     this.work?.work(numPoints * 4, 'TrueType point decode');
     if (this.strict && ends.some((end, i) => i > 0 && end <= ends[i - 1]!)) throw new PdfParseError('invalid TrueType contour ends');
-    p += 2 + v.getUint16(p);                       // skip instructions
+    p += 2 + v.getUint16(p); // decode stored points before running the root program
     if (this.strict && p > g.length) throw new PdfParseError('truncated TrueType instructions');
 
     const flags: number[] = [];
@@ -172,14 +175,32 @@ export class SfntFont {
     return contours;
   }
 
-  private decodeComposite(g: Uint8Array, v: DataView, depth: number): GlyphPoint[][] {
+  private assemble(gid: number, g: Uint8Array, offset: number, contours: GlyphPoint[][]): GlyphPoint[][] {
+    if (!contours.length || !this.tables.has('fpgm') || offset + 2 > g.length) return contours;
+    const length = g[offset] * 256 + g[offset + 1];
+    if (!length || offset + 2 + length > g.length) return contours;
+    return instructedOutline(this, gid, contours, g.subarray(offset + 2, offset + 2 + length), count => {
+      this.outlineOps += count;
+      this.limits.enforce('maxGlyphOperations', this.outlineOps, 'TrueType instructions');
+      this.work?.work(count, 'TrueType instructions');
+    });
+  }
+
+  private decodeComposite(g: Uint8Array, v: DataView, depth: number, gid: number): GlyphPoint[][] {
     const ARG_WORDS = 0x0001, ARGS_XY = 0x0002, WE_HAVE_A_SCALE = 0x0008,
       MORE = 0x0020, X_AND_Y_SCALE = 0x0040, TWO_BY_TWO = 0x0080;
     const out: GlyphPoint[][] = [];
-    let p = 10;
+    let p = 10, eligible = depth === 0 && this.tables.has('fpgm');
     for (;;) {
       this.work?.work(1, 'TrueType composite component'); this.work?.allocate(32, 'TrueType composite component');
       const flags = v.getUint16(p); const gi = v.getUint16(p + 2); p += 4;
+      // Only a flat list of offset-positioned simple components has a point
+      // order and coordinates this instruction subset can safely address.
+      if (eligible) {
+        const child = this.glyphData(gi);
+        eligible = !!(flags & ARGS_XY) && !(flags & (WE_HAVE_A_SCALE | X_AND_Y_SCALE | TWO_BY_TWO))
+          && child.length >= 10 && child[0] < 128;
+      }
       let arg1: number, arg2: number;
       if (flags & ARG_WORDS) { arg1 = v.getInt16(p); arg2 = v.getInt16(p + 2); p += 4; }
       else { arg1 = (g[p] << 24) >> 24; arg2 = (g[p + 1] << 24) >> 24; p += 2; }
@@ -196,7 +217,10 @@ export class SfntFont {
         this.work?.work(contour.length, 'TrueType composite transform');
         out.push(contour.map((pt) => ({ x: a * pt.x + c * pt.y + dx, y: b * pt.x + d * pt.y + dy, on: pt.on })));
       }
-      if (!(flags & MORE)) break;
+      if (!(flags & MORE)) {
+        if (eligible && flags & 0x0100) return this.assemble(gid, g, p, out);
+        break;
+      }
     }
     return out;
   }

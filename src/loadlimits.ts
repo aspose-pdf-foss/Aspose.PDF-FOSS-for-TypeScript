@@ -97,8 +97,9 @@ export interface LoadLimitValues {
 
   // ---- ibzo.12, embedded and added font programs ----
   /** Work to produce ONE glyph: charstring operators executed (subroutine calls
-   *  included) in a CFF or Type 1 program, or components visited expanding a
-   *  TrueType composite. Depth alone does not bound either — ten calls a level
+   *  included) in a CFF or Type 1 program, or TrueType composite components
+   *  and outline assembly instructions, operands and point visits.
+   *  Depth alone does not bound either — ten calls a level
    *  across the ten levels a charstring may nest is 10^10. */
   readonly maxGlyphOperations: number | null;
   /** Cumulative PostScript execution, scanning and proportional bulk work. */

@@ -587,9 +587,17 @@ through to saving.
 | `maxContentBytes` | 256 MiB | A page's decoded content, `/Contents` arrays combined |
 | `maxContentTokens` | 10,000,000 | Tokens in one page walk: the page and every form, pattern and appearance it draws; one stream in the document-wide rewrites; the content one `AddSVGObject` emits |
 | `maxCanvasPixels` | 2^26 | A render canvas sized from the page box; an explicit `ToImage` width and height are exempt |
-| `maxGlyphOperations` | 100,000 | Work to produce one glyph from a font program: CFF and Type 1 charstring operators, subroutine calls included, or TrueType composite components |
+| `maxGlyphOperations` | 100,000 | Work per glyph, including CFF and Type 1 charstring operators and calls, TrueType composite components, and instruction, operand and point processing during outline assembly |
 | `maxPostScriptOperations` | 10,000,000 | Cumulative framing, DSC, execution and PDF installation work in one `AddPostScript` job |
 | `maxPostScriptVmBytes` | 128 MiB | Cumulative accounted allocation in one `AddPostScript` job, including stacks, frames, metadata, fonts and installation scratch |
+
+Some TrueType fonts use instructions to place strokes. For fonts with a
+`fpgm` table, the renderer can assemble simple glyphs and composites made
+of translated simple glyphs. It uses the result only when a visible point
+moves by more than 5% of the em along either axis. Ordinary grid fitting,
+malformed programs and unsupported instructions keep the stored outline.
+The interpreter supports a subset of axis-aligned point operations.
+Exceeding `maxGlyphOperations` raises `ResourceLimitError`.
 
 The PostScript fields bound each synchronous `doc.AddPostScript(bytes, options?)`
 job, using the destination's current `loadLimits`. Each call has a fresh
@@ -7501,7 +7509,7 @@ still carries GitHub's number.
   `AddHtml` and `AddMarkdown` are not bounded in TIME: deeply nested HTML blocks, a very long
   paragraph and long runs of Markdown delimiters are known to be slow, and Markdown nesting relies
   on its parser's own 1,000-level cap; and **font parsing beyond one glyph** — each glyph's
-  charstring or composite expansion is bounded by `maxGlyphOperations` and each character map by
+  charstring, composite expansion or outline program is bounded by `maxGlyphOperations` and each character map by
   `maxContainerItems`, but a font with tens of thousands of glyphs each just under the bound is
   bounded only per glyph, so drawing all of them multiplies. `mergePdfFiles` accepts
   caller-supplied `limits`. File helpers such as `splitPdfFile` and `savePageImageFile` apply the

@@ -21,6 +21,13 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ### Added
 
+- **Render TrueType glyphs assembled by instructions.** Some fonts store
+  strokes away from their final positions. The renderer now runs a bounded
+  subset of their placement instructions and keeps the stored outline for
+  ordinary hinting or unsupported programs. A test glyph previously painted
+  40 pixels too far left now matches the direct reference pixel for pixel
+  at 100 pixels per em. (jlcc.3)
+
 - **Import downloaded CID-keyed TrueType fonts from PostScript.**
   `doc.AddPostScript()` now reads two-byte `Identity-H` jobs that previously
   failed at `/CIDFont`. It assembles the printer's downloaded outlines and

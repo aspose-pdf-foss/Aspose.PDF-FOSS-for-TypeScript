@@ -114,9 +114,16 @@ export function subsetGlyf(font: SfntFont, used: Iterable<number>): SubsetResult
   const hmtx = new Uint8Array(n * 4); const mv = new DataView(hmtx.buffer);
   order.forEach((origGid, i) => { mv.setUint16(i * 4, font.advanceWidth(origGid) & 0xffff); mv.setInt16(i * 4 + 2, 0); });
 
-  const bytes = assembleSfnt([
+  const tables = [
     { tag: 'glyf', data: glyf }, { tag: 'head', data: head }, { tag: 'hhea', data: hhea },
     { tag: 'hmtx', data: hmtx }, { tag: 'loca', data: loca }, { tag: 'maxp', data: maxp },
-  ]);
+  ];
+  // The retained glyph programs can call font functions and read control
+  // values. None of these tables depends on the subset's glyph numbering.
+  if (font.tables.has('fpgm')) for (const tag of ['fpgm', 'prep', 'cvt ']) {
+    const rec = font.tables.get(tag);
+    if (rec && rec.offset + rec.length <= font.raw.length) tables.push({ tag, data: font.table(tag)! });
+  }
+  const bytes = assembleSfnt(tables);
   return { bytes, gidMap };
 }
