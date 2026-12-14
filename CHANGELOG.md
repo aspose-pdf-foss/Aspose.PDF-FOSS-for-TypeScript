@@ -958,7 +958,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   program defines, a `/Differences` with no `/BaseEncoding` (relative to that
   program) or naming a glyph outside the Latin sets, a descriptor shared with
   a non-Standard-14 font, and Symbol and ZapfDingbats. It also declines on a
-  document that declares PDF/A, whose conformance it would break. Run before
+  document that declares PDF/A, PDF/X or PDF/UA. Run before
   `ConvertToPdfA`, conversion embeds the bundled substitute again (29z6.6).
   Measured: unembedding NimbusSans-Regular under `/BaseFont /Helvetica` saves
   its 104 KB program (29z6.4).
@@ -1162,6 +1162,13 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   pixels and content streams are not bounded yet. (ibzo.2)
 
 ### Fixed
+
+- **Standard-14 fonts in PDF/X and PDF/UA documents.**
+  `Optimize({ unembedStandard14: true })` could remove the font program
+  from visible text even when the document declared either profile. The
+  optimizer now keeps the font embedded and names the declaration in
+  `unembedSkipped`. This includes older PDF/X files that identify themselves
+  only in `/Info`, including the two-key PDF/X-1a:2001 form. (ktka)
 
 - **Reusing a TrueType font across documents.** Saving a PDF could overwrite
   parts of the Node `Buffer` passed to `AddFont()`, leaving text blank in a

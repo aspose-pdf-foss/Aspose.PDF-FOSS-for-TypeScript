@@ -1,7 +1,7 @@
 import { describe, it, expect } from 'vitest';
 import { readFileSync } from 'node:fs';
 import { Document } from '../src/document.js';
-import { PdfDict, isDict, name, ref } from '../src/types.js';
+import { PdfDict, isDict, isStream, name, ref } from '../src/types.js';
 import { buildType1, t1cs, t1num } from './helpers/build-type1.js';
 import { buildType1Pdf, Type1PdfOptions } from './helpers/build-type1-pdf.js';
 
@@ -112,6 +112,77 @@ describe('Optimize({ unembedStandard14 })', () => {
     expect(report.unembedSkipped[0].reason).toBe('its font descriptor is shared with a font that is not Standard-14');
     expect(embedded(doc)).toBe(true);
     void ref;
+  });
+
+  // Identification alone must protect the program, even on a document that
+  // would fail validation. Save both before and after the optimization.
+  function expectProtected(source: Document, declaration: string): void {
+    const doc = Document.Open(source.Save());
+    const report = doc.Optimize({ unembedStandard14: true });
+    const out = Document.Open(doc.Save());
+    expect(isStream(out.resolve(fontAndDescriptor(out).fd.get('FontFile')))).toBe(true);
+    expect(report.unembedded).toEqual([]);
+    expect(report.unembedSkipped).toEqual([{
+      baseFont: 'ABCDEF+Helvetica', reason: expect.stringContaining(declaration),
+    }]);
+  }
+
+  it.each([
+    ['PDF/X-4', { pdfxVersion: 'PDF/X-4' }],
+    ['PDF/UA-1', { pdfuaPart: 1 }],
+    ['PDF/UA-2', { pdfuaPart: 2, pdfuaRev: 2024 }],
+  ] as const)('retains the program for %s declared in XMP', (declaration, xmp) => {
+    const doc = Document.Open(pdfOf({}));
+    doc.SetXmp(xmp);
+    expectProtected(doc, declaration);
+  });
+
+  it.each([
+    ['PDF/X-1a:2001', { GTS_PDFXVersion: 'PDF/X-1:2001', GTS_PDFXConformance: 'PDF/X-1a:2001' }],
+    ['PDF/X-1a:2001', { GTS_PDFXConformance: 'PDF/X-1a:2001' }],
+    ['PDF/X-1a:2001', { GTS_PDFXVersion: 'PDF/X-1a:2001' }],
+    ['PDF/X-1a:2003', { GTS_PDFXVersion: 'PDF/X-1a:2003' }],
+    ['PDF/X-3:2002', { GTS_PDFXVersion: 'PDF/X-3:2002' }],
+    ['PDF/X-3:2003', { GTS_PDFXVersion: 'PDF/X-3:2003' }],
+  ] as const)('retains the program for %s declared in /Info %j', (declaration, custom) => {
+    const doc = Document.Open(pdfOf({}));
+    doc.SetMetadata({ custom });
+    expect(doc.GetXmpRaw()).toBeUndefined();
+    expectProtected(doc, declaration);
+  });
+
+  it.each([
+    ['PDF/X-4', 'http://www.npes.org/pdfx/ns/id/', 'GTS_PDFXVersion', 'PDF/X-4'],
+    ['PDF/UA-2', 'http://www.aiim.org/pdfua/ns/id/', 'part', '2'],
+  ])('recognizes %s under another XMP prefix', (declaration, ns, key, value) => {
+    const doc = Document.Open(pdfOf({}));
+    doc.installXmpText(`<rdf:RDF xmlns:rdf="http://www.w3.org/1999/02/22-rdf-syntax-ns#">
+      <rdf:Description xmlns:id="${ns}" id:${key}="${value}"/>
+    </rdf:RDF>`);
+    expectProtected(doc, declaration);
+  });
+
+  it('still unembeds when ordinary metadata mentions a profile', () => {
+    const source = Document.Open(pdfOf({}));
+    source.SetMetadata({ title: 'PDF/X-3:2002', custom: { Note: 'PDF/X-4' } });
+    source.SetXmp({ description: 'PDF/UA-2', pdfuaRev: 2024 });
+    const doc = Document.Open(source.Save());
+    const report = doc.Optimize({ unembedStandard14: true });
+    expect(report.unembedded).toHaveLength(1);
+    expect(report.unembedSkipped).toEqual([]);
+    expect(embedded(Document.Open(doc.Save()))).toBe(false);
+  });
+
+  it('does not treat placeholder values as profile declarations', () => {
+    const source = Document.Open(pdfOf({}));
+    source.SetMetadata({ custom: { GTS_PDFXVersion: 'None' } });
+    source.installXmpText(`<rdf:RDF xmlns:rdf="http://www.w3.org/1999/02/22-rdf-syntax-ns#">
+      <rdf:Description xmlns:pdfxid="http://www.npes.org/pdfx/ns/id/" pdfxid:GTS_PDFXVersion="None"
+        xmlns:pdfuaid="http://www.aiim.org/pdfua/ns/id/" pdfuaid:part="unknown"/>
+    </rdf:RDF>`);
+    const doc = Document.Open(source.Save());
+    expect(doc.Optimize({ unembedStandard14: true }).unembedded).toHaveLength(1);
+    expect(embedded(Document.Open(doc.Save()))).toBe(false);
   });
 
   it('declines on a document that declares PDF/A, and ConvertToPdfA still converts after it', () => {

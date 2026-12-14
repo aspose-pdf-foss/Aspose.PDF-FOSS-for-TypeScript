@@ -5,7 +5,7 @@ seven TrueType cases preserved the PDF widths and extracted text, yet each
 exceeded the visual tolerance in at least one renderer. The Helvetica control
 also exceeded it. The largest displacement of a glyph edge was 10 pt on
 24 pt Consolas. The largest line-end shift was 1.6 pt on 18 pt Segoe UI
-Bold Italic. The public optimizer remains unchanged.
+Bold Italic. The study left the public optimizer unchanged.
 
 The [.NET reference](https://github.com/aspose-pdf-foss/Aspose.PDF-FOSS-for-.NET/blob/f2031d86385754816d35804717d2e02a6e1ecbd6/src/Optimization/FontSubsetter.cs#L594-L625)
 can use an installed family to decide whether to detach a program.
@@ -100,9 +100,13 @@ No embedded baseline triggered the selected embedding checks.
 Silence from a curated validator does not establish conformance. A separate
 test set XMP identification on four fresh control copies and verified the
 declarations after reopening. The Standard-14 option retained the program
-for PDF/A-2 and removed it for PDF/X-4, PDF/UA-1 and PDF/UA-2. Beads issue
-`ktka` tracks that existing behavior. The test only changed identification
-metadata and made no claim that those four PDFs passed full validation.
+for PDF/A-2 and removed it for PDF/X-4, PDF/UA-1 and PDF/UA-2. The test
+only changed identification metadata and made no claim that those four
+PDFs passed full validation.
+
+**2026-12-14 follow-up (`ktka`).** The optimizer now keeps the program for
+all four declarations. The [save and reopen tests](../../../test/optimize-unembed.test.ts)
+also cover PDF/X-1a and PDF/X-3 files with identification only in `/Info`.
 
 ## Reproduce
 

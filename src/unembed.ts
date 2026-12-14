@@ -9,6 +9,8 @@ import { CffFont } from './cff.js';
 import { rethrowLimit } from './errors.js';
 import { budgetFor } from './decodebudget.js';
 import { refCounts } from './serializer.js';
+import { decodeXmpText } from './xmp.js';
+import { identificationReader } from './xmpid.js';
 
 export interface UnembeddedFont {
   baseFont: string;
@@ -104,6 +106,26 @@ function encodingSurvives(doc: Document, font: PdfDict, program: PdfStream, key:
   return 'no /Encoding, and the embedded program\'s built-in encoding is not StandardEncoding';
 }
 
+/** A declaration suffices. Running a validator here would miss incomplete
+ *  conversions and documents with unrelated conformance errors. */
+function embeddingProfile(doc: Document): string | undefined {
+  const packet = doc.GetXmpRaw();
+  const isPdfX = (v: string | undefined): boolean => /^PDF\/X-\d/i.test(v ?? '');
+  if (packet) {
+    const value = identificationReader(decodeXmpText(packet), doc.loadLimits);
+    const pdfa = value('pdfaid', 'part');
+    if (pdfa !== undefined) return `PDF/A-${pdfa}`;
+    const ua = Number(value('pdfuaid', 'part'));
+    if (Number.isSafeInteger(ua) && ua > 0) return `PDF/UA-${ua}`;
+    const pdfx = value('pdfxid', 'GTS_PDFXVersion');
+    if (isPdfX(pdfx)) return pdfx;
+  }
+  // X-1a and X-3 can have no XMP. In the 2001 split form the conformance
+  // key names X-1a while the version key names only X-1.
+  const info = doc.GetMetadata().custom;
+  return [info.GTS_PDFXConformance?.trim(), info.GTS_PDFXVersion?.trim()].find(isPdfX);
+}
+
 /**
  * Remove the embedded program of every simple `/Type1` font whose `/BaseFont`
  * names one of the twelve Latin Standard-14 faces exactly (a subset prefix
@@ -115,8 +137,7 @@ function encodingSurvives(doc: Document, font: PdfDict, program: PdfStream, key:
  * an encoding the embedded program defines, a `/Differences` name outside the
  * Latin sets, a descriptor shared with a font dict that does not qualify, the
  * symbolic faces (Symbol, ZapfDingbats — their built-in encodings are not
- * checkable here), and a document that declares PDF/A, where unembedding breaks
- * the conformance `ConvertToPdfA` established.
+ * checkable here), and a document that declares PDF/A, PDF/X or PDF/UA.
  */
 export function unembedStandard14(doc: Document): UnembedResult {
   return runOperation('unembedStandard14', undefined, (context) => unembedStandard14Steps(doc, context));
@@ -141,7 +162,7 @@ export function* unembedStandard14Steps(doc: Document, context: OperationContext
     g.std.push(font);
   }
 
-  const pdfa = doc.GetXmp().pdfaPart;
+  const profile = embeddingProfile(doc);
   let counts: Map<number, number> | undefined;
 
   let completedfonts = 0;
@@ -150,7 +171,7 @@ export function* unembedStandard14Steps(doc: Document, context: OperationContext
     if (g.std.length === 0) break operationUnit;                    // a custom face: silently untouched
     const baseFont = nameOf(doc, g.std[0].get('BaseFont')) ?? '(unnamed)';
     const skip = (reason: string): void => { result.skipped.push({ baseFont, reason }); };
-    if (pdfa !== undefined) { skip(`document declares PDF/A-${pdfa}, which requires embedded fonts`); break operationUnit; }
+    if (profile !== undefined) { skip(`document declares ${profile}, which requires embedded fonts`); break operationUnit; }
     if (g.veto) { skip(g.veto); break operationUnit; }
 
     const key = PROGRAM_KEYS.find((k) => isStream(doc.resolve(fd.get(k))))!;

@@ -30,7 +30,7 @@ export interface OptimizeOptions extends OperationControlOptions {
    *  which every viewer draws from built-in outlines. OFF by default: the page
    *  then renders in the VIEWER's face, not the one the author embedded.
    *  Declined per font, with a reason, wherever the swap could change which
-   *  glyph a code draws, and for a document declaring PDF/A. */
+   *  glyph a code draws, and for a document declaring PDF/A, PDF/X or PDF/UA. */
   unembedStandard14?: boolean;
   /** LOSSY: recompress images to JPEG. Off unless set. There is deliberately no
    *  `true` shorthand — it would mean "degrade my images at settings I did not

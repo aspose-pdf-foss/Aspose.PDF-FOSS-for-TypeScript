@@ -4,7 +4,7 @@ import { parseXml, type XmlNode } from './xml.js';
 import { rethrowLimit } from './errors.js';
 import { LoadLimits } from './loadlimits.js';
 import { pdfDateToIso, isoToPdfDate } from './pdfdate.js';
-import { readPdfaIdentification } from './xmpid.js';
+import { ID_NS, idValue, readPdfaIdentification } from './xmpid.js';
 
 /** Structured view of a document's XMP packet (read side). */
 export interface XmpMetadata {
@@ -68,7 +68,7 @@ function validateCustom(props: XmpProperty[]): void {
 }
 
 /** Decode packet bytes to text, honoring a UTF-8 or UTF-16 BOM (default UTF-8). */
-function decodeText(bytes: Uint8Array): string {
+export function decodeXmpText(bytes: Uint8Array): string {
   if (bytes.length >= 3 && bytes[0] === 0xef && bytes[1] === 0xbb && bytes[2] === 0xbf)
     return new TextDecoder('utf-8').decode(bytes.subarray(3));
   if (bytes.length >= 2 && bytes[0] === 0xfe && bytes[1] === 0xff) {
@@ -145,22 +145,6 @@ function scalar(xml: string, prop: string): string | undefined {
   return undefined;
 }
 
-/** An identification property's value: the attribute form, else the element
- *  form. `prop` is a controlled schema literal (e.g. 'pdfaid:part'), so no
- *  regex-escaping — the rule `matchBlock` already follows.
- *
- *  Note the `*` rather than `+`, and it is the whole of `ugxr`: an EMPTY value
- *  is a present property with an invalid value, not a missing one, and a `+`
- *  made the two indistinguishable. `scalar` has always matched `([^"]*)` for
- *  every other property, so the five identification fields were the outliers
- *  in their own module — which is how a packet declaring pdfaid:conformance=""
- *  read back as conformant. */
-function idValue(xml: string, prop: string): string | undefined {
-  const m = new RegExp(`${prop}\\s*=\\s*["']([^"']*)["']`).exec(xml)
-    ?? new RegExp(`<${prop}>\\s*([^<]*?)\\s*</${prop}>`).exec(xml);
-  return m ? m[1].trim() : undefined;
-}
-
 /** An identification property typed as a number. An empty or blank value is
  *  NaN, never `Number('')`'s 0 — a 0 reads as a document CLAIMING part 0,
  *  where NaN says "present, not a number" and is what junk (part="x") already
@@ -180,7 +164,7 @@ function parseXmpDate(s: string): Date | string {
  *  or malformed fields are skipped; resource-limit refusals propagate.
  *  `raw` holds the packet text. */
 export function readXmp(bytes: Uint8Array, limits: LoadLimits = LoadLimits.defaults): XmpMetadata {
-  const raw = decodeText(bytes);
+  const raw = decodeXmpText(bytes);
   const meta: XmpMetadata = { raw };
 
   const title = altText(raw, 'dc:title'); if (title !== undefined) meta.title = title;
@@ -315,9 +299,7 @@ export const NS = {
   dc: 'http://purl.org/dc/elements/1.1/',
   xmp: 'http://ns.adobe.com/xap/1.0/',
   pdf: 'http://ns.adobe.com/pdf/1.3/',
-  pdfaid: 'http://www.aiim.org/pdfa/ns/id/',
-  pdfuaid: 'http://www.aiim.org/pdfua/ns/id/',
-  pdfxid: 'http://www.npes.org/pdfx/ns/id/',
+  ...ID_NS,
 } as const;
 
 const BUILTIN_NAMESPACES = new Set<string>([

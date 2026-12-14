@@ -5599,11 +5599,12 @@ Source (`src/`):
   **Invariant (`ugxr`):** a numeric identification field reads an empty value as
   **NaN**, never `Number('')`'s 0 — a 0 reads as a document CLAIMING part 0.
   Junk (`part="x"`) already yielded NaN, so empty and junk get ONE rule.
-- **xmpid.ts** — shared PDF/A identification reader for `GetXmp` and
-  `ValidatePdfA`. It resolves `part`, `conformance` and `rev` by namespace URI
-  and name, and returns scalar text so validation can distinguish empty values,
-  absent values, and alternate number spellings. Unreadable RDF falls back to
-  the legacy `pdfaid:` scan. Resource-limit errors propagate in either caller.
+- **xmpid.ts** — reads PDF/A identification for `GetXmp` and `ValidatePdfA`,
+  and PDF/A, PDF/X and PDF/UA identification for `unembed.ts`. It resolves
+  properties by namespace URI and name, and returns scalar text so validation
+  can distinguish empty values, absent values, and alternate number spellings.
+  Unreadable RDF falls back to the legacy prefix scan. Resource-limit errors
+  propagate to the caller.
 - **xmprdf.ts** — the XMP data model (`o6uu.1`): `parseRdfPacket` turns a
   packet into namespace-resolved `RdfProperty[]` (simple values, Bag/Seq/Alt
   arrays, `xml:lang`, structs in all three RDF spellings, general qualifiers
@@ -14396,7 +14397,9 @@ Source (`src/`):
   **Invariant:** the key is removed from the DESCRIPTOR, so every font dict
   reaching that descriptor must qualify. Those dicts are found by a DEEP walk,
   since a direct font dict shares a descriptor as surely as an indirect one.
-  A document declaring PDF/A is declined outright.
+  A PDF/A, PDF/X or PDF/UA declaration protects every descriptor (`ktka`).
+  Check XMP and both PDF/X keys in `/Info`. PDF/X-1a:2001 can identify
+  itself with `/GTS_PDFXVersion` and `/GTS_PDFXConformance` alone.
   **pdfastd14.ts** (`29z6.6`) is the opposite operation, `ConvertToPdfA`'s
   `std14EmbedPass`. It is the ONE place the converter adds an asset, which is
   why it has its own `preserve` category. The Standard-14 `/Type1` becomes a
