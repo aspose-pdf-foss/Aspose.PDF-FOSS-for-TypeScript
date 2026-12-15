@@ -11156,6 +11156,11 @@ Source (`src/`):
   `buildMatch`. So a changed word's quads EQUAL what `Search` reports for that
   word, which the suite asserts; a second placement rule is how a comparison
   and a search come to highlight one word in two places.
+  **Invariant:** `oldRegion` and `newRegion` override `region` on their own
+  side. Side exclusions add to `exclude`. For `excludeTables`, use
+  `tablesByPage` on each whole document to project tagged continuations,
+  then `tableMask` in each table's axes before grouping glyphs. Prose can
+  share a baseline with a cell or lie beside a rotated grid.
   **Invariant:** a token is a [start, end) range of ONE page's text, and a run
   is split into one span per page, placed over the range from its first token
   to its last — `buildMatch` skips the separators layout inserted and yields

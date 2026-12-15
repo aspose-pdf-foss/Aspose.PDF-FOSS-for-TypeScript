@@ -75,7 +75,7 @@ import { planReplace } from './textedit.js';
 import { checkReplaceOptions, type ReplaceTextOptions } from './replacefont.js';
 import { restyleDocument, type TextRestyle, type RestyleTextOptions } from './textrestyle.js';
 import { emitChain, groupTables, type TableStitchOptions } from './tablestitch.js';
-import { tableFromStruct, taggedTableSlices } from './tablestruct.js';
+import { tableFromStruct, tablesByPage } from './tablestruct.js';
 import type { Table, TableExtractOptions } from './tablemodel.js';
 import { readParagraphs, type ParagraphReadOptions } from './paragraphread.js';
 import type { EditableParagraph } from './texttarget.js';
@@ -682,16 +682,8 @@ export class Document {
    *  boundaries into single logical tables. Pass `{ stitch: false }` for the
    *  flat per-page list. See `Page.GetTables` for per-page extraction. */
   GetTables(options?: TableExtractOptions & TableStitchOptions): Table[] {
-    // Page.GetTables reports a complete tagged table on its first page.
-    // Use page projections here so the next page cannot reintroduce the
-    // same rows through geometry detection.
-    const pages = this.Pages;
-    const tagged = pages.length > 1 && options?.structure !== 'off' && this.GetStructTree()
-      ? taggedTableSlices(this) : undefined;
-    const perPage = pages.map(page => {
-      const slices = tagged?.onPage(page, options?.region);
-      return slices?.length ? slices : page.GetTables(tagged ? { ...options, structure: 'off' } : options);
-    });
+    const { tagged, onPage } = tablesByPage(this, options);
+    const perPage = this.Pages.map(onPage);
     return groupTables(perPage, options, t => tagged?.identities.get(t)).map(parts => {
       const owner = tagged?.identities.get(parts[0].table);
       // Reconstruct a complete tagged grid once, including cells that span
@@ -5506,7 +5498,7 @@ export class Document {
   /** Compare this document's text with `other`'s: what was deleted, what was
    *  inserted and what stayed, each placed on its pages the way `Search` places
    *  a match. See `CompareTextOptions` for page-by-page mode, character
-   *  granularity, case, regions and exclusion areas. */
+   *  granularity, case, per-document regions and table exclusion. */
   CompareText(other: Document, options?: CompareTextOptions): TextComparison {
     return compareText(this, other, options);
   }

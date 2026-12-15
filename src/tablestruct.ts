@@ -194,6 +194,19 @@ export function extractTaggedTables(doc: Document, page: Page, options: TableExt
   return out;
 }
 
+/** Page-local table geometry for document extraction and comparison.
+ * Page.GetTables alone reports a complete tagged table on its first page.
+ * Project it onto each participating page before falling back to detection. */
+export function tablesByPage(doc: Document, options?: TableExtractOptions) {
+  const tagged = doc.Pages.length > 1 && options?.structure !== 'off' && doc.GetStructTree()
+    ? taggedTableSlices(doc) : undefined;
+  function onPage(page: Page): Table[] {
+    const slices = tagged?.onPage(page, options?.region);
+    return slices?.length ? slices : page.GetTables(tagged ? { ...options, structure: 'off' } : options);
+  }
+  return { tagged, onPage };
+}
+
 /** Project each logical tagged table onto its source pages for extraction
  * and workbook export. A structure item may explicitly name a page even when its
  * cell and row have no /Pg. Image-only MCIDs also establish ownership. */

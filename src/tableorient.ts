@@ -1,3 +1,5 @@
+import { centroid, contains } from './tablegrid.js';
+import type { Table } from './tablemodel.js';
 import { apply, IDENTITY, mul, type GlyphEvent, type Matrix, type Rect } from './text.js';
 
 /** ~0.29°: below this, a page is treated as axis-aligned. */
@@ -9,6 +11,15 @@ export interface Seg { x0: number; y0: number; x1: number; y1: number; }
 export function rot(theta: number): Matrix {
   const c = Math.cos(theta), s = Math.sin(theta);
   return [c, s, -s, c, 0, 0];
+}
+
+/** Test a page-space glyph box against each table in its own upright frame. */
+export function tableMask(tables: readonly Table[]): (box: Rect) => boolean {
+  const frames = tables.map(table => rot(-table.angle));
+  return box => {
+    const center = centroid(box);
+    return tables.some((table, i) => contains(table.quad, ...apply(frames[i], ...center)));
+  };
 }
 
 type Point = [number, number];

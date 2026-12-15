@@ -14,6 +14,8 @@ import type { Page } from './page.js';
 import type { GlyphEvent, Rect, RefRun } from './text.js';
 import { visitContent, layoutLines, runFromGlyph, walkOpts } from './text.js';
 import { buildMatch, centroidIn } from './textedit.js';
+import { glyphBounds, tableMask } from './tableorient.js';
+import { tablesByPage } from './tablestruct.js';
 import { diffSequences, diffStats, type DiffStats, type DiffRun } from './textdiff.js';
 
 export interface CompareTextOptions {
@@ -38,8 +40,19 @@ export interface CompareTextOptions {
    *  documents. A glyph is in by its quad's centroid — `SearchOptions.region`'s
    *  rule. */
   region?: Rect;
+  /** Override `region` on the first document only. */
+  oldRegion?: Rect;
+  /** Override `region` on the second document only. */
+  newRegion?: Rect;
   /** Skip text inside any of these page-space rectangles, by the same rule. */
   exclude?: Rect[];
+  /** Additional exclusions on the first document only. */
+  oldExclude?: Rect[];
+  /** Additional exclusions on the second document only. */
+  newExclude?: Rect[];
+  /** Skip glyphs inside tables detected independently on each page of each
+   *  document, using the same table geometry as `Document.GetTables`. Default false. */
+  excludeTables?: boolean;
   /** Also compare text the default optional-content configuration hides.
    *  Default false: a comparison is of what the pages show. */
   includeHidden?: boolean;
@@ -121,8 +134,12 @@ interface PageText { page: number; text: string; refs: (GlyphEvent | undefined)[
  *  in character-collapse mode is a token with an EMPTY range. */
 interface Tok { page: number; start: number; end: number; text: string }
 
-type Resolved = Required<Pick<CompareTextOptions, 'mode' | 'granularity' | 'whitespace' | 'order' | 'ignoreCase' | 'includeHidden' | 'cleanup'>>
-  & Pick<CompareTextOptions, 'region' | 'exclude' | 'maxCost'>;
+type Resolved = ReturnType<typeof resolve>;
+interface Filter {
+  region?: Rect;
+  exclude: Rect[];
+  tables?: ReturnType<typeof tablesByPage>['onPage'];
+}
 
 /** Compare the text of `a` against `b`. */
 export function compareText(a: Document, b: Document, options: CompareTextOptions = {}): TextComparison {
@@ -130,13 +147,18 @@ export function compareText(a: Document, b: Document, options: CompareTextOption
     throw new TypeError('CompareText: other must be a Document');
   }
   const o = resolve(options);
+  if (options.excludeTables) {
+    // Detect on the whole page even when the comparison region clips a table.
+    o.old.tables = tablesByPage(a, { includeHidden: o.includeHidden }).onPage;
+    o.new.tables = tablesByPage(b, { includeHidden: o.includeHidden }).onPage;
+  }
   const key = (t: Tok): string => {
     const s = t.text.normalize('NFC');
     return o.ignoreCase ? s.toLowerCase() : s;
   };
 
   if (o.mode === 'document') {
-    const ta = documentTokens(a, o), tb = documentTokens(b, o);
+    const ta = documentTokens(a, o, o.old), tb = documentTokens(b, o, o.new);
     return { granularity: o.granularity, ...finish(ta.tokens, tb.tokens, ta.pages, tb.pages, key, o) };
   }
 
@@ -144,8 +166,8 @@ export function compareText(a: Document, b: Document, options: CompareTextOption
   const n = Math.max(a.Pages.length, b.Pages.length);
   for (let i = 0; i < n; i++) {
     const pa = a.Pages[i], pb = b.Pages[i];
-    const ta = pa ? pageTokens(a, pa, i + 1, o) : { tokens: [], pages: new Map<number, PageText>() };
-    const tb = pb ? pageTokens(b, pb, i + 1, o) : { tokens: [], pages: new Map<number, PageText>() };
+    const ta = pa ? pageTokens(a, pa, i + 1, o, o.old) : { tokens: [], pages: new Map<number, PageText>() };
+    const tb = pb ? pageTokens(b, pb, i + 1, o, o.new) : { tokens: [], pages: new Map<number, PageText>() };
     pages.push({ oldPage: pa ? i + 1 : undefined, newPage: pb ? i + 1 : undefined, ...finish(ta.tokens, tb.tokens, ta.pages, tb.pages, key, o) });
   }
   const changes = pages.flatMap((p) => p.changes);
@@ -200,11 +222,11 @@ function spans(toks: Tok[], pages: Map<number, PageText>): TextSpan[] {
   return out;
 }
 
-function documentTokens(doc: Document, o: Resolved): { tokens: Tok[]; pages: Map<number, PageText> } {
+function documentTokens(doc: Document, o: Resolved, filter: Filter): { tokens: Tok[]; pages: Map<number, PageText> } {
   const tokens: Tok[] = [];
   const pages = new Map<number, PageText>();
   doc.Pages.forEach((page, i) => {
-    const t = pageTokens(doc, page, i + 1, o);
+    const t = pageTokens(doc, page, i + 1, o, filter);
     for (const [k, v] of t.pages) pages.set(k, v);
     if (t.tokens.length === 0) return;
     // In character-collapse mode a page break is whitespace, which a word or
@@ -219,13 +241,16 @@ function documentTokens(doc: Document, o: Resolved): { tokens: Tok[]; pages: Map
   return { tokens, pages };
 }
 
-function pageTokens(doc: Document, page: Page, num: number, o: Resolved): { tokens: Tok[]; pages: Map<number, PageText> } {
+function pageTokens(doc: Document, page: Page, num: number, o: Resolved, filter: Filter): { tokens: Tok[]; pages: Map<number, PageText> } {
+  const tables = filter.tables?.(page);
+  const insideTable = tables?.length ? tableMask(tables) : undefined;
   const runs: RefRun<GlyphEvent>[] = [];
   visitContent(doc, page, {
     glyph: (e) => {
       if (!e.text) return;
-      if (o.region && !centroidIn(o.region, e.quad)) return;
-      if (o.exclude && o.exclude.some((r) => centroidIn(r, e.quad))) return;
+      if (filter.region && !centroidIn(filter.region, e.quad)) return;
+      if (filter.exclude.some((r) => centroidIn(r, e.quad))) return;
+      if (insideTable?.(e.angle || e.vertical ? glyphBounds(e) : e.quad)) return;
       runs.push(runFromGlyph(e, e));
     },
   }, walkOpts({ includeHidden: o.includeHidden }));
@@ -246,14 +271,14 @@ function pageTokens(doc: Document, page: Page, num: number, o: Resolved): { toke
   return { tokens, pages: new Map([[num, pt]]) };
 }
 
-function resolve(o: CompareTextOptions): Resolved {
+function resolve(o: CompareTextOptions) {
   const oneOf = <T extends string>(name: string, v: unknown, allowed: readonly T[], dflt: T): T => {
     if (v === undefined) return dflt;
     if (!allowed.includes(v as T)) throw new RangeError(`CompareText: ${name} must be one of ${allowed.join(', ')}`);
     return v as T;
   };
   const rect = (name: string, v: unknown): Rect => {
-    if (!Array.isArray(v) || v.length !== 4 || !v.every((n) => typeof n === 'number' && Number.isFinite(n))) {
+    if (!Array.isArray(v) || v.length !== 4 || !Array.from(v).every(Number.isFinite)) {
       throw new TypeError(`CompareText: ${name} must be [x0, y0, x1, y1] of finite numbers`);
     }
     return v as Rect;
@@ -263,7 +288,19 @@ function resolve(o: CompareTextOptions): Resolved {
     throw new RangeError('CompareText: whitespace applies to character granularity only');
   }
   const whitespace = oneOf('whitespace', o.whitespace, ['collapse', 'ignore'] as const, 'collapse');
-  if (o.exclude !== undefined && !Array.isArray(o.exclude)) throw new TypeError('CompareText: exclude must be an array of rectangles');
+  const rectangles = (name: string, value: Rect[] = []): Rect[] => {
+    if (!Array.isArray(value)) throw new TypeError(`CompareText: ${name} must be an array of rectangles`);
+    return Array.from(value, (r, i) => rect(`${name}[${i}]`, r));
+  };
+  const region = o.region === undefined ? undefined : rect('region', o.region);
+  const exclude = rectangles('exclude', o.exclude);
+  const filter = (side: 'old' | 'new', area?: Rect, skip?: Rect[]): Filter => ({
+    region: area === undefined ? region : rect(`${side}Region`, area),
+    exclude: exclude.concat(rectangles(`${side}Exclude`, skip)),
+  });
+  if (o.excludeTables !== undefined && typeof o.excludeTables !== 'boolean') {
+    throw new TypeError('CompareText: excludeTables must be a boolean');
+  }
   if (o.maxCost !== undefined && !(Number.isInteger(o.maxCost) && o.maxCost > 0)) {
     throw new RangeError('CompareText: maxCost must be a positive integer');
   }
@@ -275,8 +312,8 @@ function resolve(o: CompareTextOptions): Resolved {
     cleanup: oneOf('cleanup', o.cleanup, ['semantic', 'none'] as const, 'semantic'),
     ignoreCase: o.ignoreCase === true,
     includeHidden: o.includeHidden === true,
-    region: o.region === undefined ? undefined : rect('region', o.region),
-    exclude: o.exclude?.map((r, i) => rect(`exclude[${i}]`, r)),
+    old: filter('old', o.oldRegion, o.oldExclude),
+    new: filter('new', o.newRegion, o.newExclude),
     maxCost: o.maxCost,
   };
 }

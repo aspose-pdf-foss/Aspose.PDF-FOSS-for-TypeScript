@@ -2,7 +2,7 @@ import { runOperation, type OperationContext, type OperationSteps } from './oper
 import type { Document } from './document.js';
 import type { Page } from './page.js';
 import {
-  apply, blocksFromFragments, buildFragments, mapRegions, visitContent,
+  blocksFromFragments, buildFragments, mapRegions, visitContent,
   type GlyphEvent, type Rect, type TextBlock, type TextLine,
 } from './text.js';
 
@@ -21,8 +21,7 @@ import { tableFromStruct } from './tablestruct.js';
 import { FigureContent, type PlacedImage } from './figurecontent.js';
 import { insideFigure, figureCropSteps, type FigureCrop, type FigureCrops } from './figurecrops.js';
 import { baseMatrix } from './pagerender.js';
-import { bounds, boxCorners, glyphBounds, rot } from './tableorient.js';
-import { centroid, contains } from './tablegrid.js';
+import { bounds, boxCorners, glyphBounds, rot, tableMask } from './tableorient.js';
 import {
   classifyBlock, pageMetrics, parseMarkerText, splitLineLinks,
   type ClassifyContext, type LineClass, type LineSegment, type LinkSpan, type Marker,
@@ -551,15 +550,14 @@ function growBox(current: Rect | undefined, next: Rect): Rect {
 }
 
 function positionedTextBlocks(doc: Document, page: Page, tables: Table[], crops: FigureCrop[]): TextBlock[] {
-  const frames = tables.map(table => rot(-table.angle));
+  const insideTable = tableMask(tables);
   const glyphs: GlyphEvent[] = [];
   visitContent(doc, page, {
     glyph: (glyph) => {
       // Remove cell text before grouping. Prose can share a cell's baseline.
       const box = glyph.angle || glyph.vertical ? glyphBounds(glyph) : glyph.quad;
       if (crops.length && insideFigure(box, crops)) return;
-      const center = centroid(box);
-      if (!tables.some((table, i) => contains(table.quad, ...apply(frames[i], ...center)))) glyphs.push(glyph);
+      if (!insideTable(box)) glyphs.push(glyph);
     },
   }, SHOWN);
   const spans = glyphs.some(glyph => glyph.angle || glyph.vertical) ? [] as [number, number][] : undefined;

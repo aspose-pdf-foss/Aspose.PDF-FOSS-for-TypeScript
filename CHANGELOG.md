@@ -21,6 +21,12 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ### Added
 
+- **Compare different areas of two documents.** `CompareText` accepts
+  `oldRegion`, `newRegion`, `oldExclude` and `newExclude` to account for
+  moved headers or margins. Set `excludeTables: true` to skip detected
+  tables. In a test with a shifted grid, the report and review marks
+  retained only the changed word beside it on each side. (sxh9.4)
+
 - **Import hOCR words from a caller's OCR service.** `parseHocr` reads
   word text and pixel boxes. `hocrEngine` scales them to each rendered
   page for `RecognizeText` and `MakeSearchable`. Tests on an offset crop
