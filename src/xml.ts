@@ -259,17 +259,20 @@ export function parseXml(bytes: Uint8Array, limits: LoadLimits = LoadLimits.defa
 }
 
 /** Serialize an element tree, with an XML declaration and two-space indent. */
-export function writeXml(root: XmlNode): string {
+export function writeXml(root: XmlNode, opts: { preserveWhitespace?: boolean } = {}): string {
+  // Character references survive XML newline and attribute normalization.
+  const text = (s: string) => opts.preserveWhitespace ? escapeXml(s).replace(/\r/g, '&#xD;') : escapeXml(s);
+  const attr = (s: string) => opts.preserveWhitespace ? text(s).replace(/\t/g, '&#x9;').replace(/\n/g, '&#xA;') : escapeXml(s);
   const out: string[] = ['<?xml version="1.0" encoding="UTF-8"?>\n'];
   const emit = (n: XmlNode, depth: number): void => {
     const pad = '  '.repeat(depth);
     let open = `${pad}<${n.name}`;
-    for (const [k, v] of n.attrs) open += ` ${k}="${escapeXml(v)}"`;
+    for (const [k, v] of n.attrs) open += ` ${k}="${attr(v)}"`;
     if (n.raw !== undefined) { out.push(`${open}>${n.raw}</${n.name}>\n`); return; }
     if (n.children.length === 0 && n.text === '') { out.push(`${open}/>\n`); return; }
-    if (n.children.length === 0) { out.push(`${open}>${escapeXml(n.text)}</${n.name}>\n`); return; }
+    if (n.children.length === 0) { out.push(`${open}>${text(n.text)}</${n.name}>\n`); return; }
     out.push(`${open}>\n`);
-    if (n.text.trim() !== '') out.push(`${'  '.repeat(depth + 1)}${escapeXml(n.text.trim())}\n`);
+    if (n.text.trim() !== '') out.push(`${'  '.repeat(depth + 1)}${text(n.text.trim())}\n`);
     for (const c of n.children) emit(c, depth + 1);
     out.push(`${pad}</${n.name}>\n`);
   };

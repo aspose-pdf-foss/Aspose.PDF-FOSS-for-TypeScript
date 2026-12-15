@@ -163,7 +163,11 @@ Source (`src/`):
 - **layoutxml.ts** binds Aspose.Pdf generator XML to one Flow per source
   page. Charge expanded table spans before grid construction. Resolve files
   only through caller callbacks. Render into a draft and finalize its embedded
-  fonts before copying pages into the destination.
+  fonts before copying pages into the destination. Check both the source
+  and the caller's transform result under the same XML limits. Retain the
+  normalized generator pages only after append succeeds. SaveXml needs the
+  original page boundaries, effective table defaults and one TextState per
+  segment for .NET. Never reconstruct templates from PDF content streams.
 
 - **bytesource.ts** provides bounded positional reads for large regular files
   and deferred stream ranges for the lexer and object parser. Offsets stay

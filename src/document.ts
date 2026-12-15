@@ -120,7 +120,8 @@ import { readFdf, writeFdf } from './fdf.js';
 import { readXfdf, writeXfdf } from './xfdf.js';
 import { readFormJson, writeFormJson } from './formjson.js';
 import { readFormXml, writeFormXml } from './formxml.js';
-import { drawLayoutXml, type BindXmlOptions } from './layoutxml.js';
+import { drawLayoutXml, saveLayoutXml, type BindXmlOptions } from './layoutxml.js';
+import type { XmlNode } from './xml.js';
 import { OptionalContent, registerCopiedLayers } from './ocg.js';
 import { navigationAuditSteps } from './navigationaudit.js';
 import { textLinks, type TextLinkOptions, type TextLinkReport } from './textlinks.js';
@@ -524,6 +525,8 @@ export class Document {
   private pageGenerations = new Map<number, number>();
   /** Object number of the root /Pages node, or undefined when /Pages is inline. */
   private rootPagesNum: number | undefined;
+  /** Source pages from successful bindings, independent of the live PDF page tree. */
+  private readonly layoutBindings: XmlNode[][] = [];
   /** Fonts registered via AddFont, subset and embedded by the Save finalize pass. */
   private readonly embeddedFonts: EmbeddedFont[] = [];
   /** Folders to search for LoadFontByName, in registration order. */
@@ -4899,9 +4902,18 @@ export class Document {
   BindXml(xml: string | Uint8Array, options: BindXmlOptions = {}): Page[] {
     const draft = Document.New();
     draft.loadLimits = options.limits ?? this.loadLimits;
-    drawLayoutXml(draft, xml, options);
+    const template = drawLayoutXml(draft, xml, options);
     draft.finalizeEmbeddedFonts();
-    return this.Append(draft, { preserveStructure: false }).map(n => this.Pages[n - 1]);
+    const added = this.Append(draft, { preserveStructure: false });
+    this.layoutBindings.push(template);
+    return added.map(n => this.Pages[n - 1]);
+  }
+
+  /** Serialize successful BindXml templates in binding order as UTF-8 generator
+   *  XML. The snapshot excludes other PDF content and later edits. Throws
+   *  UnsupportedFeatureError if this document has no retained template. */
+  SaveXml(): Uint8Array {
+    return saveLayoutXml(this.layoutBindings);
   }
 
   /** Append visible XLSX worksheets in workbook order, with optional interactive fields. */

@@ -86,7 +86,7 @@ flowchart TD
 
 ## Key Capabilities
 
-- **Generator XML** — [bind an Aspose.Pdf template](#bind-an-asposepdf-xml-template) to new PDF pages with styled paragraphs, spanning table cells, vector shapes and images.
+- **Generator XML** — [bind and save Aspose.Pdf templates](#bind-an-asposepdf-xml-template) with styled paragraphs, spanning table cells, vector shapes and images. Supply a transform to generate a layout from your own XML.
 - **Text-page layout** — preview and [close excess vertical gaps](#preview-and-close-gaps-on-a-page), [compact two adjacent pages](#compact-two-adjacent-pages) when the second page’s text fits, or [stack two or three columns](#stack-columns-on-a-page) with highlights following the marked lines.
 - **Scan inspection** — find ink bounds, blank-page candidates and groups of pages that render identically with `doc.InspectScans()`.
 - **Scan cleanup and cell extraction** — preview crop boxes, choose which duplicate sheets to remove, trim margins, or extract a spread as two clipped pages.
@@ -1655,6 +1655,7 @@ const pages = doc.BindXml(`<Document xmlns="Aspose.Pdf">
   resolveImage: file => file === 'images/logo.png' ? logo : undefined,
 });
 console.log(pages.length);
+writeFileSync('report.xml', doc.SaveXml());
 writeFileSync('report.pdf', doc.Save());
 ```
 
@@ -1663,6 +1664,27 @@ the original `File` value. Treat it as untrusted input. A base64 `Data` child
 embeds the image directly. Use `resolveFont(name, { bold, italic })` to supply
 font bytes for a named face outside the Standard 14. For form field values,
 use `ImportXml`.
+
+For an application stylesheet, pass a synchronous `transform` callback. The
+library checks the source XML and calls the callback once with its decoded
+text. Return generator XML as a string or UTF-8 bytes. The same XML limits
+apply to both documents. Your application chooses the XSLT processor,
+stylesheet and rules for external access.
+
+```ts
+function makeReport(source: Uint8Array, applyStylesheet: (xml: string) => string) {
+  const report = Document.New();
+  report.BindXml(source, { transform: applyStylesheet });
+  return { pdf: report.Save(), layout: report.SaveXml() };
+}
+```
+
+`SaveXml()` combines successful bindings in call order. It retains the
+transformed layout, with one `Page` per source page even if the PDF spans
+more sheets. Each page carries its dimensions and margins. Automatic
+heading numbers become text so a second binding can restart at 1.
+Inline images stay inline. File references and font names still need
+their resources when you bind the saved layout again.
 
 ### Build Multi-Column Flow Layouts
 
@@ -6687,7 +6709,7 @@ for work-unit boundaries and mutation/lifetime rules.
 | `DocxExtras` | Parts and relationships a caller adds beside the minimal set — styles, numbering, images. |
 | `DocxOptions` | Selects flow or positioned text for DOCX export, with page-box and raster-backdrop options in textbox mode. |
 | `XlsxExportOptions` | Table or page mode, selection, stitching, cell type inference, table presentation and stacking, image budgets, omission reporting and operation controls. |
-| `BindXmlOptions` | Optional `resolveImage(file)` and `resolveFont(name, style)` callbacks return bytes or `undefined`. `limits` defaults to the document's `LoadLimits`. |
+| `BindXmlOptions` | Optional `transform(xml)` receives a string and returns generator XML as a string or UTF-8 bytes. `resolveImage(file)` and `resolveFont(name, style)` callbacks return bytes or `undefined`. `limits` defaults to the document's `LoadLimits`. |
 | `XlsxImportOptions` | Output page format, margin in points, load limits, and `interactiveForms` for editable numeric inputs and live formulas in supporting PDF viewers. |
 | `XlsxImportResult` | Appended pages and import diagnostics in `skipped`. |
 | `XlsxImportIssue` | Worksheet name, optional cell address, and reason for an import diagnostic. |
@@ -7237,6 +7259,7 @@ method and property grouped by the object it belongs to, each with a one-line de
 | `page.GetTables(options?)` | Reconstruct tables as `Table[]` (`rowCount`, `colCount`, `rows` → `TableCell[]` with `row`/`col`/`rowSpan`/`colSpan`/`quad`/`text`/`tables`), each with `toHtml()` / `toMarkdown()`. Tagged PDFs are read from the `/Table` structure tree automatically (adding `isHeader`/`scope`/`id`/`headers` per cell, section per row, table `summary`, and `tables` for nested tables inside a cell, with `toHtml()` emitting `<thead>`/`<tbody>`/`<th scope>`/`<caption>` and nested `<table>`s); untagged pages fall back to geometry. `options.region` limits extraction, `options.structure = 'off'` forces geometry-only, `options.includeHidden` detects from content a hidden optional-content layer covers; `[]` if none. Rotated/skewed tables (ruled and borderless) are detected too: the geometry runs in the table's upright frame and `Table.angle` (radians, 0 for axis-aligned) records the rotation |
 | `doc.ToXlsx(options?)` | Export selected logical tables or full-page worksheets as XLSX bytes. |
 | `doc.BindXml(xml, options?)` | Append an Aspose.Pdf generator template from a string or UTF-8 bytes. Accepts `BindXmlOptions` and returns the appended `Page[]` including overflow pages. |
+| `doc.SaveXml()` | Return retained generator templates as UTF-8 `Uint8Array`. Throws `UnsupportedFeatureError` without a successful `BindXml` call on this document. |
 | `doc.AddXlsx(bytes, options?)` | Append visible worksheets as PDF pages and return `XlsxImportResult`. Set `interactiveForms: true` to add fields. |
 | `doc.GetTables(options?)` | Return a `Table[]` with one entry per logical table and the contributing page rectangles in `pageSpans`. Accepts `page.GetTables` options plus `{ stitch: false }` for a flat list of per-page rows. |
 | `page.Search(find, options?)` | Find a string or regular expression and return its text, per-line quads, and glyph hits. With `{ actualText: true }`, a match on any part of a replacement returns every glyph it covers. See `SearchOptions` for region, case, word, and visibility options. |
@@ -7587,8 +7610,11 @@ still carries GitHub's number.
   units use 28.7 points per cm and one point per px. Layout uses the
   TypeScript Flow engine, so line and page breaks can differ from .NET.
   Unsupported elements such as floating boxes, missing resources and
-  invalid layouts fail before pages are appended. There is no XSLT or
-  generator XML serialization in this API.
+  invalid layouts fail before pages are appended. XSLT execution belongs to
+  the caller. `SaveXml` exports the templates held in memory. It excludes
+  existing PDF graphics, independently authored content and later PDF edits,
+  including page removal and redaction. Saving and reopening a PDF does
+  not restore these templates.
 - **Glyph recovery** is off by default. It requires an embedded symbolic
   TrueType font with only Windows Symbol or Macintosh byte maps, no glyph
   names, no `/Encoding` or `/ToUnicode`, and a mapped code below 32 in the

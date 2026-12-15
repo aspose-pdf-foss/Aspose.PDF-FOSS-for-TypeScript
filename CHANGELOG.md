@@ -21,6 +21,13 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ### Added
 
+- **Save and reuse generator templates.** `Document.SaveXml()` writes the
+  source pages from successful `BindXml` calls, keeping overflow sheets
+  and subsequent PDF edits out of the template. A synchronous `transform`
+  callback lets applications use their own XSLT processor. The .NET reader
+  verified two TypeScript-authored pages including a 432.5-point landscape
+  sheet, merged cells, styled text and transformed order data. (sxh9.2)
+
 - **Build PDF pages from Aspose.Pdf generator XML.** `Document.BindXml`
   appends styled text, tables, vector shapes and images. Callers supply
   external assets, so a template cannot open files on its own. A .NET

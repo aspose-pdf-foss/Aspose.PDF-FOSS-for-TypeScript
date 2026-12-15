@@ -1,6 +1,7 @@
 /** Bind the page-oriented subset of Aspose.Pdf generator XML. Each Page
  *  starts its own Flow so that overflow has the same geometry as its source.
- *  All state, including resource caches, belongs to one draft document. */
+ *  Resource caches stay in the draft. Only normalized generator pages are
+ *  retained by the destination after the PDF pages have been appended. */
 import type { Document } from './document.js';
 import { PdfParseError, UnsupportedFeatureError } from './errors.js';
 import { ImageElement, PageFormat, type Flow, type FlowTextRun } from './flow.js';
@@ -13,9 +14,12 @@ import type { AuthoringFont } from './stamp.js';
 import { parseColor, type Rgb } from './svgstyle.js';
 import { createTable, type BorderInfo } from './tableauthor.js';
 import { buildSpanGrid } from './tablespan.js';
-import { parseXml, type XmlNode } from './xml.js';
+import { parseXml, writeXml, type XmlNode } from './xml.js';
 
 export interface BindXmlOptions {
+  /** Synchronously transform a checked XML document into generator XML.
+   *  The caller supplies and configures the processor (for example XSLT). */
+  transform?: (xml: string) => string | Uint8Array;
   /** Resolve Image File against the caller's template location or asset map.
    *  The attribute is untrusted and passed verbatim. */
   resolveImage?: (file: string) => Uint8Array | undefined;
@@ -123,6 +127,39 @@ function style(n: XmlNode | undefined, base: Style): Style {
   };
 }
 
+function element(name: string, attrs: Record<string, string> = {}, children: XmlNode[] = [], text = ''): XmlNode {
+  return { name, attrs: new Map(Object.entries(attrs)), children, text, nodes: [] };
+}
+
+function hex(rgb: Rgb): string {
+  return '#' + rgb.map(c => Math.round(c * 255).toString(16).padStart(2, '0')).join('');
+}
+
+// The .NET RoundTrip reader takes exactly one segment per wrapping state.
+// Make the effective style explicit since the document defaults of different
+// bindings can differ and the reader ignores page-level DefaultTextState.
+function styleAttributes(s: Style): Record<string, string> {
+  const attrs: Record<string, string> = { Font: s.name, FontSize: String(s.fontSize) };
+  if (s.bold || s.italic) attrs.FontStyle = String(Number(s.bold) + 2 * Number(s.italic));
+  if (s.underline) attrs.Underline = 'true';
+  if (s.color) attrs.ForegroundColor = hex(s.color);
+  if (s.spacing !== undefined) attrs.LineSpacing = String(s.spacing);
+  return attrs;
+}
+
+// Drop parser-only state, including raw markup (which writeXml would replay
+// ahead of the normalized children), comments and unused namespace bindings.
+function retain(n: XmlNode): void {
+  delete n.raw;
+  n.nodes = [];
+  for (const key of n.attrs.keys()) {
+    if (key === 'xmlns' || key.startsWith('xmlns:')) n.attrs.delete(key);
+    else if (key.endsWith('Color')) n.attrs.set(key, hex(color(n, key)!));
+  }
+  if (n.name !== 'TextSegment' && n.name !== 'Data') n.text = '';
+  for (const c of n.children) retain(c);
+}
+
 class Binding {
   private readonly images = new Map<string, BuiltImage>();
   private readonly fonts = new Map<string, AuthoringFont>();
@@ -167,10 +204,24 @@ class Binding {
     let block = base;
     for (const c of n.children) if (c.name === 'TextState' && !c.children.length) block = style(c, block);
     const runs: FlowTextRun[] = [];
-    const add = (text: string, s: Style) => runs.push({
-      text: this.roundTrip ? text : text.replaceAll('#$NL', '\n'),
-      font: this.face(s), fontSize: s.fontSize, color: s.color, underline: s.underline,
-    });
+    const states = [element('TextState', styleAttributes(block))];
+    const level = n.name === 'Heading' ? count(n, 'Level', 1) : undefined;
+    if (level && level > 6) unsupported('heading levels above 6');
+    let prefix = '';
+    if (level && flag(n, 'IsAutoSequence')) {
+      // Counters restart per bind. Freeze the number so combining templates
+      // does not continue an earlier binding's sequence or number it twice.
+      this.headings.length = level;
+      this.headings[level - 1] = (this.headings[level - 1] ?? 0) + 1;
+      prefix = this.headings.filter(Boolean).join('.') + '   ';
+      n.attrs.delete('IsAutoSequence');
+    }
+    const add = (value: string, s: Style) => {
+      const text = prefix + (this.roundTrip ? value : value.replaceAll('#$NL', '\n'));
+      prefix = '';
+      runs.push({ text, font: this.face(s), fontSize: s.fontSize, color: s.color, underline: s.underline });
+      states.push(element('TextState', styleAttributes(s), [element('TextSegment', {}, [], text)]));
+    };
     const segment = (c: XmlNode, parent: Style) => {
       check(c, '', 'TextState', true);
       const state = child(c, 'TextState');
@@ -187,27 +238,21 @@ class Binding {
     // SaveXml records the original constructor argument alongside its segments.
     if (!runs.length) add(n.attrs.get('Text') ?? n.text.trim(), block);
     else if (n.text.trim()) invalid('mixed fragment text and segments');
-    return { runs, block };
+    const margin = insets(n);
+    n.attrs.delete('Text');
+    n.children = [...n.children.filter(c => c.name === 'Margin'), ...states];
+    return { runs, block, margin, level };
   }
 
   private text(flow: Flow, n: XmlNode, base: Style): void {
-    const { runs, block } = this.fragment(n, base);
-    const margin = insets(n);
+    const { runs, block, margin, level } = this.fragment(n, base);
     const opts = {
       fontSize: block.fontSize, align: alignment(n), indent: { left: margin.left, right: margin.right },
       leading: block.spacing === undefined ? undefined : block.fontSize + block.spacing,
       spaceBefore: margin.top, spaceAfter: margin.bottom,
     };
-    if (n.name === 'Heading') {
-      const level = count(n, 'Level', 1);
-      if (level > 6) unsupported('heading levels above 6');
-      if (flag(n, 'IsAutoSequence')) {
-        this.headings.length = level;
-        this.headings[level - 1] = (this.headings[level - 1] ?? 0) + 1;
-        runs[0].text = this.headings.filter(Boolean).join('.') + '   ' + runs[0].text;
-      }
-      flow.AddHeading(level, runs, opts);
-    } else flow.AddParagraph(runs, opts);
+    if (level) flow.AddHeading(level, runs, opts);
+    else flow.AddParagraph(runs, opts);
   }
 
   private image(n: XmlNode): FlowElement {
@@ -283,8 +328,14 @@ class Binding {
     if (widths !== undefined) {
       const parts = widths.trim().split(/\s+/);
       if (parts.length !== grid.columnCount) invalid('ColumnWidths does not match the table grid');
-      table.setColumnWidths(parts.map(v => ({ fixed: length(v, 'ColumnWidths') })));
+      const points = parts.map(v => length(v, 'ColumnWidths'));
+      table.setColumnWidths(points.map(fixed => ({ fixed })));
+      n.attrs.set('ColumnWidths', points.join(' '));
     }
+    // Cell leading, even in an empty cell, depends on the inherited size.
+    // The exported pages have no shared document-wide text defaults.
+    const state = element('DefaultCellTextState', styleAttributes(defaults));
+    n.children = [state, ...n.children.filter(c => c.name !== 'DefaultCellTextState')];
     flow.AddTable(table);
   }
 
@@ -307,6 +358,12 @@ class Binding {
       }
     }
     flow.Render();
+    const margin = element('Margin', {
+      Left: String(s.left), Right: String(s.right), Top: String(s.top), Bottom: String(s.bottom),
+    });
+    const info = element('PageInfo', { Width: String(sheet.width), Height: String(sheet.height) }, [margin]);
+    page.children = [info, ...page.children.filter(c => c.name !== 'PageInfo')];
+    retain(page);
   }
 }
 
@@ -332,6 +389,7 @@ function shape(n: XmlNode): Paint {
     const points: [number, number][] = [];
     for (let i = 0; i < coords.length; i += 2)
       points.push([length(coords[i], 'x', 'any'), length(coords[i + 1], 'y', 'any')]);
+    n.attrs.set('PositionArray', points.flat().join(' '));
     path = g => g.polyline(points);
   } else if (n.name === 'Circle') {
     check(n, 'PosX PosY Radius', 'GraphInfo');
@@ -395,11 +453,22 @@ function settings(n: XmlNode | undefined, base: PageSettings): PageSettings {
   };
 }
 
-export function drawLayoutXml(doc: Document, xml: string | Uint8Array, options: BindXmlOptions): void {
+function xmlBytes(xml: string | Uint8Array, limits: LoadLimits): Uint8Array {
+  if (xml instanceof Uint8Array) return xml;
+  if (typeof xml !== 'string') throw new TypeError('BindXml: expected a string or UTF-8 bytes');
+  limits.enforce('maxDecodedStreamBytes', Buffer.byteLength(xml), 'BindXml XML');
+  return new TextEncoder().encode(xml);
+}
+
+export function drawLayoutXml(doc: Document, xml: string | Uint8Array, options: BindXmlOptions): XmlNode[] {
   const limits = doc.loadLimits;
   if (!(limits instanceof LoadLimits)) throw new TypeError('BindXml: limits must be LoadLimits');
-  if (typeof xml === 'string') limits.enforce('maxDecodedStreamBytes', Buffer.byteLength(xml), 'BindXml XML');
-  const bytes = typeof xml === 'string' ? new TextEncoder().encode(xml) : xml;
+  let bytes = xmlBytes(xml, limits);
+  if (options.transform) {
+    // Check source size, UTF-8, declarations and structure before caller code.
+    parseXml(bytes, limits, { completeDocument: true });
+    bytes = xmlBytes(options.transform(new TextDecoder().decode(bytes)), limits);
+  }
   const root = parseXml(bytes, limits, { completeDocument: true, normalize: true, qnames: true });
   if (root.name !== 'Document') invalid('expected Document root');
   check(root, 'RoundTrip', 'PageInfo DocumentPageInfo Page');
@@ -410,6 +479,14 @@ export function drawLayoutXml(doc: Document, xml: string | Uint8Array, options: 
     left: 90, right: 90, top: 72, bottom: 72, text: initial,
   });
   const binding = new Binding(doc, options, flag(root, 'RoundTrip'));
-  for (const page of root.children) if (page.name === 'Page') binding.page(page, defaults);
-  if (!doc.Pages.length) invalid('expected at least one Page');
+  const pages = root.children.filter(c => c.name === 'Page');
+  if (!pages.length) invalid('expected at least one Page');
+  for (const page of pages) binding.page(page, defaults);
+  return pages;
+}
+
+export function saveLayoutXml(bindings: XmlNode[][]): Uint8Array {
+  if (!bindings.length) throw new UnsupportedFeatureError('SaveXml: no retained BindXml template');
+  const root = element('Document', { RoundTrip: 'true' }, bindings.flat());
+  return new TextEncoder().encode(writeXml(root, { preserveWhitespace: true }));
 }

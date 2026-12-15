@@ -42,3 +42,36 @@ doc.SaveXml("layout.xml");
 The expected sizes and spans come from this program. This checks the
 writer's vocabulary and the resulting PDF geometry, without assuming
 identical pagination or font metrics across the two engines.
+
+## Read the TypeScript output in .NET
+
+`order.xml` and `order.xsl` are test inputs. To regenerate `transformed.xml`
+with .NET's XslCompiledTransform, run this in Windows PowerShell from the
+repository root.
+
+```powershell
+$dir = (Resolve-Path test/fixtures/layout-xml).Path
+$xsl = [System.Xml.Xsl.XslCompiledTransform]::new()
+$xsl.Load("$dir/order.xsl")
+$out = [System.IO.StringWriter]::new()
+$xsl.Transform("$dir/order.xml", $null, $out)
+[System.IO.File]::WriteAllText("$dir/transformed.xml", $out.ToString() + "`n")
+```
+
+The Vitest helper binds a TypeScript-authored sheet and then supplies this
+XSLT result through the application callback. To check the combined layout
+with the same .NET assembly as above, put `CrossRead.cs` in a net9.0 console
+project as its only source file, reference the assembly and run the following
+from the repository root. Set `$project` to that project's path.
+
+```powershell
+New-Item -ItemType Directory -Force .tmp | Out-Null
+node --import tsx --input-type=module -e "import {buildLayoutXml} from './test/helpers/build-layout-xml.ts'; import {writeFileSync} from 'node:fs'; writeFileSync('.tmp/retained.xml', buildLayoutXml().SaveXml());"
+dotnet run --project $project -- .tmp/retained.xml
+```
+
+The cross-read passed with version 26.12.0 at the commit above under
+`fr-FR`. It checks the two sheet sizes, inherited margins, styled segments,
+table defaults and spans, line coordinates, relative image name and size,
+and transformed text. It inspects the bound .NET objects before PDF output,
+so the relative file need not exist. Vitest runs without .NET.
