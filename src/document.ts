@@ -120,6 +120,7 @@ import { readFdf, writeFdf } from './fdf.js';
 import { readXfdf, writeXfdf } from './xfdf.js';
 import { readFormJson, writeFormJson } from './formjson.js';
 import { readFormXml, writeFormXml } from './formxml.js';
+import { drawLayoutXml, type BindXmlOptions } from './layoutxml.js';
 import { OptionalContent, registerCopiedLayers } from './ocg.js';
 import { navigationAuditSteps } from './navigationaudit.js';
 import { textLinks, type TextLinkOptions, type TextLinkReport } from './textlinks.js';
@@ -4891,6 +4892,16 @@ export class Document {
    *  laid-out pages to the end of this document. */
   NewFlow(options?: FlowOptions): Flow {
     return new Flow(this, options);
+  }
+
+  /** Append pages authored in the Aspose.Pdf generator XML subset. File names
+   *  are passed to the caller's resolver. No filesystem or network access. */
+  BindXml(xml: string | Uint8Array, options: BindXmlOptions = {}): Page[] {
+    const draft = Document.New();
+    draft.loadLimits = options.limits ?? this.loadLimits;
+    drawLayoutXml(draft, xml, options);
+    draft.finalizeEmbeddedFonts();
+    return this.Append(draft, { preserveStructure: false }).map(n => this.Pages[n - 1]);
   }
 
   /** Append visible XLSX worksheets in workbook order, with optional interactive fields. */

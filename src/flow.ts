@@ -1433,7 +1433,7 @@ export interface FlowBoxOptions {
 
 /** An atomic raster image flow block (JPEG/PNG). Sized lazily from the region
  *  width so `place` and `measure` agree; never splits across a column. @internal */
-class ImageElement implements FlowElement {
+export class ImageElement implements FlowElement {
   private readonly iw: number;
   private readonly ih: number;
 

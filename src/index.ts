@@ -259,6 +259,7 @@ export type { DocxOptions } from './docxexport.js';
 export type { EpubOptions } from './epubexport.js';
 export type { XlsxExportOptions, XlsxSkipped } from './xlsxexport.js';
 export type { XlsxImportOptions, XlsxImportResult } from './xlsximport.js';
+export type { BindXmlOptions } from './layoutxml.js';
 export type { XlsxImportIssue } from './xlsxread.js';
 export type {
   ImageOptions, ImageFormat, ImageMode, PixelOptions, RasterBackground, RasterPixels, RasterBackend, RasterRequest,

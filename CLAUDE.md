@@ -160,6 +160,11 @@ also append revisions to preserve the earlier signed bytes.
 
 Source (`src/`):
 
+- **layoutxml.ts** binds Aspose.Pdf generator XML to one Flow per source
+  page. Charge expanded table spans before grid construction. Resolve files
+  only through caller callbacks. Render into a draft and finalize its embedded
+  fonts before copying pages into the destination.
+
 - **bytesource.ts** provides bounded positional reads for large regular files
   and deferred stream ranges for the lexer and object parser. Offsets stay
   absolute across the xref chain and object windows. The document owns the

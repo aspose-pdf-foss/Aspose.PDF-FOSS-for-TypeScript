@@ -86,6 +86,7 @@ flowchart TD
 
 ## Key Capabilities
 
+- **Generator XML** — [bind an Aspose.Pdf template](#bind-an-asposepdf-xml-template) to new PDF pages with styled paragraphs, spanning table cells, vector shapes and images.
 - **Text-page layout** — preview and [close excess vertical gaps](#preview-and-close-gaps-on-a-page), [compact two adjacent pages](#compact-two-adjacent-pages) when the second page’s text fits, or [stack two or three columns](#stack-columns-on-a-page) with highlights following the marked lines.
 - **Scan inspection** — find ink bounds, blank-page candidates and groups of pages that render identically with `doc.InspectScans()`.
 - **Scan cleanup and cell extraction** — preview crop boxes, choose which duplicate sheets to remove, trim margins, or extract a spread as two clipped pages.
@@ -1629,6 +1630,39 @@ for (const r of data) t.addRow([r.name, String(r.amount)]);
 t.setRepeatingRowsCount(1);          // repeat the header on every page
 doc.Pages[0].AddTable(t, 72, 720, { width: 400, autoPaginate: true, bottomMargin: 72 });
 ```
+
+### Bind an Aspose.Pdf XML Template
+
+Use `BindXml` for generator layouts. Each `Page` starts a new flow, so a long
+table can continue onto another sheet of the same size. Supply the assets
+you trust by name. The library never opens the file named in the XML.
+
+```ts
+import { Document } from '@asposefoss/pdf';
+import { readFileSync, writeFileSync } from 'node:fs';
+
+const doc = Document.New();
+const logo = readFileSync('images/logo.png');
+const pages = doc.BindXml(`<Document xmlns="Aspose.Pdf">
+  <PageInfo Width="612" Height="792"><Margin Left="36" Right="36"/></PageInfo>
+  <Page>
+    <TextFragment><TextState FontSize="16" FontStyle="1"/>
+      <TextSegment>Quarterly report</TextSegment>
+    </TextFragment>
+    <Image File="images/logo.png" FixWidth="80"/>
+  </Page>
+</Document>`, {
+  resolveImage: file => file === 'images/logo.png' ? logo : undefined,
+});
+console.log(pages.length);
+writeFileSync('report.pdf', doc.Save());
+```
+
+The input can also be UTF-8 bytes from a template file. `resolveImage` receives
+the original `File` value. Treat it as untrusted input. A base64 `Data` child
+embeds the image directly. Use `resolveFont(name, { bold, italic })` to supply
+font bytes for a named face outside the Standard 14. For form field values,
+use `ImportXml`.
 
 ### Build Multi-Column Flow Layouts
 
@@ -5979,7 +6013,7 @@ processed units that were skipped; they are not a global percentage.
 
 The public entry points are organized around `Document` and `Page` (the core object model),
 `StdFont`/`EmbeddedFont` (text authoring), `Annotation` and `Field` (interactive content), and
-per-capability builders such as `PageGraphics`, `Flow` and `Table` — 646 public types plus 181
+per-capability builders such as `PageGraphics`, `Flow` and `Table` — 647 public types plus 181
 functions, classes and constants, grouped below by capability. Every name `index.ts` exports appears in one
 of these tables.
 
@@ -6653,6 +6687,7 @@ for work-unit boundaries and mutation/lifetime rules.
 | `DocxExtras` | Parts and relationships a caller adds beside the minimal set — styles, numbering, images. |
 | `DocxOptions` | Selects flow or positioned text for DOCX export, with page-box and raster-backdrop options in textbox mode. |
 | `XlsxExportOptions` | Table or page mode, selection, stitching, cell type inference, table presentation and stacking, image budgets, omission reporting and operation controls. |
+| `BindXmlOptions` | Optional `resolveImage(file)` and `resolveFont(name, style)` callbacks return bytes or `undefined`. `limits` defaults to the document's `LoadLimits`. |
 | `XlsxImportOptions` | Output page format, margin in points, load limits, and `interactiveForms` for editable numeric inputs and live formulas in supporting PDF viewers. |
 | `XlsxImportResult` | Appended pages and import diagnostics in `skipped`. |
 | `XlsxImportIssue` | Worksheet name, optional cell address, and reason for an import diagnostic. |
@@ -7201,6 +7236,7 @@ method and property grouped by the object it belongs to, each with a one-line de
 | `page.RemoveArtifacts(filter)` | Delete every artifact a predicate or `{ type, subtype }` selects — the span, its contents, and any resource only it used; a filter is required. Returns how many were selected |
 | `page.GetTables(options?)` | Reconstruct tables as `Table[]` (`rowCount`, `colCount`, `rows` → `TableCell[]` with `row`/`col`/`rowSpan`/`colSpan`/`quad`/`text`/`tables`), each with `toHtml()` / `toMarkdown()`. Tagged PDFs are read from the `/Table` structure tree automatically (adding `isHeader`/`scope`/`id`/`headers` per cell, section per row, table `summary`, and `tables` for nested tables inside a cell, with `toHtml()` emitting `<thead>`/`<tbody>`/`<th scope>`/`<caption>` and nested `<table>`s); untagged pages fall back to geometry. `options.region` limits extraction, `options.structure = 'off'` forces geometry-only, `options.includeHidden` detects from content a hidden optional-content layer covers; `[]` if none. Rotated/skewed tables (ruled and borderless) are detected too: the geometry runs in the table's upright frame and `Table.angle` (radians, 0 for axis-aligned) records the rotation |
 | `doc.ToXlsx(options?)` | Export selected logical tables or full-page worksheets as XLSX bytes. |
+| `doc.BindXml(xml, options?)` | Append an Aspose.Pdf generator template from a string or UTF-8 bytes. Accepts `BindXmlOptions` and returns the appended `Page[]` including overflow pages. |
 | `doc.AddXlsx(bytes, options?)` | Append visible worksheets as PDF pages and return `XlsxImportResult`. Set `interactiveForms: true` to add fields. |
 | `doc.GetTables(options?)` | Return a `Table[]` with one entry per logical table and the contributing page rectangles in `pageSpans`. Accepts `page.GetTables` options plus `{ stitch: false }` for a flat list of per-page rows. |
 | `page.Search(find, options?)` | Find a string or regular expression and return its text, per-line quads, and glyph hits. With `{ actualText: true }`, a match on any part of a replacement returns every glyph it covers. See `SearchOptions` for region, case, word, and visibility options. |
@@ -7543,6 +7579,16 @@ still carries GitHub's number.
 
 ## Scope and Limitations
 
+- **Generator XML** supports document and page sizes, landscape orientation,
+  margins, text states, numbered headings (levels 1–6), text cells with row
+  and column spans, fixed or equal column widths, repeated header rows,
+  uniform borders, raster images and in-flow graphs containing lines,
+  rectangles, circles and ellipses. Lengths default to points. Generator
+  units use 28.7 points per cm and one point per px. Layout uses the
+  TypeScript Flow engine, so line and page breaks can differ from .NET.
+  Unsupported elements such as floating boxes, missing resources and
+  invalid layouts fail before pages are appended. There is no XSLT or
+  generator XML serialization in this API.
 - **Glyph recovery** is off by default. It requires an embedded symbolic
   TrueType font with only Windows Symbol or Macintosh byte maps, no glyph
   names, no `/Encoding` or `/ToUnicode`, and a mapped code below 32 in the

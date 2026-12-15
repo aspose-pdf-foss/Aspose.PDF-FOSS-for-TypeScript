@@ -21,6 +21,12 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ### Added
 
+- **Build PDF pages from Aspose.Pdf generator XML.** `Document.BindXml`
+  appends styled text, tables, vector shapes and images. Callers supply
+  external assets, so a template cannot open files on its own. A .NET
+  `SaveXml` fixture checks two page sizes, merged cells and a relative
+  logo drawn at 42 × 17 points. (sxh9.1)
+
 - **Use host CA certificates and a Node transport for signature verification.**
   `VerifySignatures` accepts `hostTrust: nodeSystemTrust` or a custom store
   provider. Trusted reports identify the anchor source in `trustSource`.
