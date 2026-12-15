@@ -217,7 +217,7 @@ export function streamRawLength(stream: PdfStream): number {
   return range ? range.transform?.length ?? range.end - range.start : stream.raw.length;
 }
 
-function* byteChunks(buf: ByteInput, start: number, end: number): Generator<Uint8Array> {
+export function* byteChunks(buf: ByteInput, start: number, end: number): Generator<Uint8Array> {
   do {
     const next = Math.min(start + MAX_READ_BYTES, end);
     yield buf.subarray(start, next);

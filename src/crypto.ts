@@ -1,7 +1,7 @@
 import { createCipheriv, createDecipheriv, createHash, randomBytes as nodeRandomBytes } from 'node:crypto';
 import { PdfObject, PdfDict, type PdfStream, isDict, isStream, isString, isArray, isName } from './types.js';
-import { InvalidPasswordError, UnsupportedFeatureError } from './errors.js';
-import { byteAt, copyForSerialization, FileByteSource, streamByteRange, streamRange } from './bytesource.js';
+import { InvalidPasswordError, PdfAuthenticationError, UnsupportedFeatureError, rethrowLimit } from './errors.js';
+import { byteAt, byteChunks, type ByteInput, copyForSerialization, FileByteSource, streamByteRange, streamRange } from './bytesource.js';
 
 export const md5 = (b: Uint8Array) => new Uint8Array(createHash('md5').update(b).digest());
 export const sha1 = (b: Uint8Array) => new Uint8Array(createHash('sha1').update(b).digest());
@@ -110,7 +110,38 @@ export function objectKeyV4(fileKey: Uint8Array, num: number, gen: number, isAes
   return md5(ext).subarray(0, Math.min(fileKey.length + 5, 16));
 }
 
-export type Cipher = 'rc4' | 'aes128' | 'aes256' | 'identity';
+const GCM_IV = 12;
+const GCM_TAG = 16;
+
+/** ISO/TS 32003 §5.2. File-backed streams are checked in bounded chunks at
+ * open, then authenticated again when the range is materialized. Never hand
+ * update() output to a consumer before final() verifies the tag. */
+function aesGcmDecrypt(key: Uint8Array, buf: Uint8Array, start: number, end: number): Uint8Array;
+function aesGcmDecrypt(key: Uint8Array, buf: FileByteSource, start: number, end: number): number;
+function aesGcmDecrypt(key: Uint8Array, buf: ByteInput, start: number, end: number): Uint8Array | number {
+  const body = start + GCM_IV;
+  const tag = end - GCM_TAG;
+  if (tag < body) throw new PdfAuthenticationError('AESV4 authentication failed: truncated IV or tag');
+  const d = createDecipheriv('aes-256-gcm', key, buf.subarray(start, body), { authTagLength: GCM_TAG });
+  d.setAuthTag(buf.subarray(tag, end));
+  let plain: Uint8Array | number;
+  if (buf instanceof FileByteSource) {
+    for (const chunk of byteChunks(buf, body, tag)) d.update(chunk);
+    plain = tag - body;
+  } else {
+    const bytes = d.update(buf.subarray(body, tag));
+    plain = new Uint8Array(bytes.buffer, bytes.byteOffset, bytes.length);
+  }
+  try {
+    d.final();
+  } catch (e) {
+    rethrowLimit(e);
+    throw new PdfAuthenticationError('AESV4 authentication failed');
+  }
+  return plain;
+}
+
+export type Cipher = 'rc4' | 'aes128' | 'aes256' | 'identity' | 'aes256gcm';
 
 export function decryptObjectBytes(
   cipher: Cipher, fileKey: Uint8Array, data: Uint8Array, num: number, gen: number,
@@ -120,6 +151,7 @@ export function decryptObjectBytes(
     case 'rc4': return rc4(objectKeyV4(fileKey, num, gen, false), data);
     case 'aes128': return aesCbcDecrypt(objectKeyV4(fileKey, num, gen, true), data);
     case 'aes256': return aesCbcDecrypt(fileKey, data);
+    case 'aes256gcm': return aesGcmDecrypt(fileKey, data, 0, data.length);
   }
 }
 
@@ -132,7 +164,9 @@ export function decryptStream(stream: PdfStream, cipher: Cipher, fileKey: Uint8A
   const { buf, start, end } = streamByteRange(stream);
   if (!(buf instanceof FileByteSource)) return { kind: 'stream', dict: stream.dict, raw: apply(buf) };
   let length = end - start;
-  if (cipher !== 'rc4') {
+  if (cipher === 'aes256gcm') {
+    length = aesGcmDecrypt(fileKey, buf, start, end);
+  } else if (cipher !== 'rc4') {
     if (length < 32) length = 0; // aesCbcDecrypt's legacy sub-block behavior
     else {
       // Include a trailing partial block too: the same decipher rejects it.
@@ -150,6 +184,8 @@ export interface CryptKeys {
   readonly fileKey: Uint8Array;
   readonly streamCipher: Cipher;
   readonly stringCipher: Cipher;
+  /** Includes V6 documents whose AESV4 filter is selected only by a stream. */
+  readonly readOnly?: boolean;
 }
 type Resolve = (o: PdfObject | undefined) => PdfObject;
 
@@ -218,6 +254,33 @@ function filterCipher(cf: PdfObject, filterName: string | undefined, resolve: Re
   const entry = resolve(cfDict.get(filterName));
   if (!isDict(entry)) return 'identity';
   return cfmToCipher(asName(entry.get('CFM')));
+}
+
+/** V6 must declare AESV4, even if only an explicit stream /Crypt uses it.
+ * Keep legacy handlers' permissive missing-filter fallback out of this path. */
+function v6Filters(cf: PdfObject, resolve: Resolve): (name?: string) => Cipher {
+  const filters = resolve(cf);
+  const methods = new Map<string, Cipher>();
+  if (isDict(filters)) for (const [name, value] of filters) {
+    const entry = resolve(value);
+    if (!isDict(entry) || name === 'Identity') throw new UnsupportedFeatureError('invalid V6 crypt filter');
+    const method = asName(resolve(entry.get('CFM')));
+    if (method === 'AESV4') {
+      if (entry.has('Length') && resolve(entry.get('Length')) !== 32)
+        throw new UnsupportedFeatureError('AESV4 requires a 32-byte key');
+      methods.set(name, 'aes256gcm');
+    } else if (method === 'AESV3') methods.set(name, 'aes256');
+    else if (method === 'None' || method === 'Identity') methods.set(name, 'identity');
+    else throw new UnsupportedFeatureError(`unsupported V6 crypt filter /CFM ${method}`);
+  }
+  if (![...methods.values()].includes('aes256gcm'))
+    throw new UnsupportedFeatureError('V6 requires an AESV4 crypt filter');
+  return (name) => {
+    if (name === undefined || name === 'Identity') return 'identity';
+    const cipher = methods.get(name);
+    if (!cipher) throw new UnsupportedFeatureError(`unknown V6 crypt filter /${name}`);
+    return cipher;
+  };
 }
 
 /**
@@ -307,7 +370,12 @@ export function buildDecryptor(
 
   const V = asNum(resolve(encrypt.get('V'))) ?? 0;
   const R = asNum(resolve(encrypt.get('R'))) ?? 0;
-  const length = asNum(resolve(encrypt.get('Length'))) ?? (V === 4 ? 128 : 40);
+  if ((V >= 6 || R >= 7) && !(V === 6 && R === 7))
+    throw new UnsupportedFeatureError(`unsupported Standard security handler V${V}/R${R}`);
+  const statedLength = asNum(resolve(encrypt.get('Length')));
+  if (V === 6 && encrypt.has('Length') && statedLength !== 256)
+    throw new UnsupportedFeatureError('V6 requires a 256-bit file key');
+  const length = statedLength ?? (V === 4 ? 128 : 40);
   const P = asNum(resolve(encrypt.get('P'))) ?? 0;
   const O = asBytes(resolve(encrypt.get('O'))) ?? new Uint8Array(0);
   const U = asBytes(resolve(encrypt.get('U'))) ?? new Uint8Array(0);
@@ -315,20 +383,21 @@ export function buildDecryptor(
   const pw = new TextEncoder().encode(password);
   const id = id0 ?? new Uint8Array(0);
 
-  // crypt-filter selection
-  let streamCipher: Cipher;
-  let stringCipher: Cipher;
   // Crypt filters exist only from V 4; below it a stream's own /Crypt can name
   // nothing, and filterCipher answers 'identity' for a missing /CF.
   const cf = V >= 4 ? encrypt.get('CF') ?? null : null;
-  if (V >= 4) {
-    streamCipher = filterCipher(cf, asName(resolve(encrypt.get('StmF'))), resolve);
-    stringCipher = filterCipher(cf, asName(resolve(encrypt.get('StrF'))), resolve);
-  } else {
-    streamCipher = 'rc4';
-    stringCipher = 'rc4';
-  }
-  if (streamCipher === 'identity' && stringCipher === 'identity') return undefined;
+  const cipherFor = V === 6 ? v6Filters(cf, resolve) : (name?: string) => filterCipher(cf, name, resolve);
+  const defaultCipher = (key: string): Cipher => {
+    if (V < 4) return 'rc4';
+    const name = asName(resolve(encrypt.get(key)));
+    if (V === 6 && encrypt.has(key) && name === undefined)
+      throw new UnsupportedFeatureError(`invalid V6 /${key} crypt filter name`);
+    return cipherFor(name);
+  };
+  const streamCipher = defaultCipher('StmF');
+  const stringCipher = defaultCipher('StrF');
+  const embeddedCipher = V === 6 && encrypt.has('EFF') ? defaultCipher('EFF') : streamCipher;
+  if (V !== 6 && streamCipher === 'identity' && stringCipher === 'identity') return undefined;
 
   // file key + password validation
   let fileKey: Uint8Array;
@@ -359,7 +428,18 @@ export function buildDecryptor(
       fileKey = authenticatedKey;
     }
   } else {
-    fileKey = fileKeyR56(pw, encrypt, resolve, R);
+    fileKey = fileKeyAes256(pw, encrypt, resolve, R);
+    if (R === 7) {
+      const perms = asBytes(resolve(encrypt.get('Perms')));
+      if (!perms || perms.length !== 16) throw new PdfAuthenticationError('invalid R7 /Perms');
+      // Algorithm 13: verify the flags before trusting a metadata exemption.
+      const d = createDecipheriv('aes-256-ecb', fileKey, null);
+      d.setAutoPadding(false);
+      const block = Buffer.concat([d.update(perms), d.final()]);
+      if (block.readInt32LE() !== P || block.readInt32LE(4) !== -1 ||
+          block.toString('latin1', 8, 12) !== (encryptMetadata ? 'Tadb' : 'Fadb'))
+        throw new PdfAuthenticationError('R7 /Perms verification failed');
+    }
   }
 
   const decryptObject = (obj: PdfObject, num: number, gen: number): PdfObject => {
@@ -374,18 +454,18 @@ export function buildDecryptor(
     if (isStream(obj)) {
       for (const [k, v] of obj.dict) obj.dict.set(k, decryptObject(v, num, gen));
       const own = streamCryptFilter(obj.dict, resolve);
-      let cipher = own === undefined ? streamCipher : filterCipher(cf, own, resolve);
-      // hch6: an unmarked metadata stream under /EncryptMetadata false (V >= 4,
-      // the only versions the flag means anything in) is plaintext when it
-      // reads as one.
+      const fallback = asName(obj.dict.get('Type')) === 'EmbeddedFile' ? embeddedCipher : streamCipher;
+      let cipher = own === undefined ? fallback : cipherFor(own);
+      // V6 verifies the exemption against /Perms. Older files may contain
+      // encrypted unmarked XMP despite the flag (hch6).
       if (own === undefined && V >= 4 && !encryptMetadata && isMetadataStream(obj.dict)
-        && readsAsXmp(obj)) cipher = 'identity';
+        && (V === 6 || readsAsXmp(obj))) cipher = 'identity';
       return decryptStream(obj, cipher, fileKey, num, gen);
     }
     return obj;
   };
 
-  return { decryptObject, keys: { fileKey, streamCipher, stringCipher } };
+  return { decryptObject, keys: { fileKey, streamCipher, stringCipher, readOnly: V === 6 } };
 }
 
 /** Algorithm 2.B: the R6 hardened hash. `udata` is empty for the user-key path
@@ -435,27 +515,34 @@ export function aes256EcbEncrypt(key: Uint8Array, data: Uint8Array): Uint8Array 
   return new Uint8Array(Buffer.concat([c.update(Buffer.from(data)), c.final()]));
 }
 
-/** Algorithm 2.A (R5/R6): recover the file key from /U,/UE (user) or /O,/OE
- *  (owner). R6 uses the hardened hash; R5 uses plain SHA-256. */
-function fileKeyR56(pw: Uint8Array, encrypt: PdfDict, resolve: Resolve, R: number): Uint8Array {
+/** Algorithm 2.A: R7 uses R6's hardened hash for both validation and key
+ * recovery. Only R5 uses plain SHA-256. */
+function fileKeyAes256(pw: Uint8Array, encrypt: PdfDict, resolve: Resolve, R: number): Uint8Array {
   const U = asBytes(resolve(encrypt.get('U'))) ?? new Uint8Array(0);
   const UE = asBytes(resolve(encrypt.get('UE'))) ?? new Uint8Array(0);
   const O = asBytes(resolve(encrypt.get('O'))) ?? new Uint8Array(0);
   const OE = asBytes(resolve(encrypt.get('OE'))) ?? new Uint8Array(0);
+  if (R === 7) {
+    if (U.length !== 48 || O.length !== 48 || UE.length !== 32 || OE.length !== 32)
+      throw new PdfAuthenticationError('invalid R7 credential lengths');
+    pw = pw.subarray(0, 127);
+  }
+  const hash = (salt: Uint8Array, extra: Uint8Array) =>
+    R === 5 ? sha256(concat(pw, salt, extra)) : hash2B(pw, salt, extra);
   const empty = new Uint8Array(0);
   const eq = (a: Uint8Array, b: Uint8Array, n: number) => { for (let i = 0; i < n; i++) if (a[i] !== b[i]) return false; return true; };
 
   // user path: salts in U[32..40] (validation), U[40..48] (key)
-  const hashU = R === 6 ? hash2B(pw, U.subarray(32, 40), empty) : sha256(concat(pw, U.subarray(32, 40)));
+  const hashU = hash(U.subarray(32, 40), empty);
   if (eq(hashU, U, 32)) {
-    const ik = R === 6 ? hash2B(pw, U.subarray(40, 48), empty) : sha256(concat(pw, U.subarray(40, 48)));
+    const ik = hash(U.subarray(40, 48), empty);
     return aesCbcDecryptNoPad(ik, new Uint8Array(16), UE);
   }
   // owner path: salts in O, udata = U[0..48]
   const u48 = U.subarray(0, 48);
-  const hashO = R === 6 ? hash2B(pw, O.subarray(32, 40), u48) : sha256(concat(pw, O.subarray(32, 40), u48));
+  const hashO = hash(O.subarray(32, 40), u48);
   if (eq(hashO, O, 32)) {
-    const ik = R === 6 ? hash2B(pw, O.subarray(40, 48), u48) : sha256(concat(pw, O.subarray(40, 48), u48));
+    const ik = hash(O.subarray(40, 48), u48);
     return aesCbcDecryptNoPad(ik, new Uint8Array(16), OE);
   }
   throw new InvalidPasswordError();

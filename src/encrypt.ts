@@ -1,4 +1,5 @@
 import { PdfDict, PdfObject, name, isString, isArray, isDict, isStream, isName } from './types.js';
+import { UnsupportedFeatureError } from './errors.js';
 import {
   aesCbcEncrypt, aesCbcEncryptNoPad, aes256EcbEncrypt, randomBytes, hash2B,
   md5, rc4, padPassword, PASSWORD_PADDING, fileKeyR234, ownerKeyR234, objectKeyV4, Cipher, CryptKeys, isSignatureDict,
@@ -26,6 +27,8 @@ export interface EncryptOptions {
 
 export interface Encryptor {
   readonly encryptDict: PdfDict;
+  /** Reject preservation before modifying the graph or appending even an empty revision. */
+  readonly assertWritable?: () => void;
   /** Encrypt a serialization value without modifying the input object graph. */
   encryptObject(obj: PdfObject, num: number, gen: number): PdfObject;
   encryptStreamRaw(raw: Uint8Array, num: number, gen: number): Uint8Array;
@@ -266,7 +269,15 @@ export interface PubSecEncryptOptions {
  *  equate them. The dict is carried VERBATIM for the same reason: `/O /U /P`
  *  are statements about credentials we do not hold. */
 export function buildEncryptorFromKeys(keys: CryptKeys, encryptDict: PdfDict): Encryptor {
-  const apply = (cipher: Cipher): CipherFn => {
+  // Keep the protected-input marker for every write path, including signing
+  // and incremental updates. Only an explicit full rewrite may change it.
+  if (keys.readOnly || keys.stringCipher === 'aes256gcm' || keys.streamCipher === 'aes256gcm') {
+    const refuse = (): never => {
+      throw new UnsupportedFeatureError('AESV4 is read-only. Choose new encryption or encrypt: false for a full rewrite.');
+    };
+    return { encryptDict, assertWritable: refuse, encryptObject: refuse, encryptStreamRaw: refuse };
+  }
+  const apply = (cipher: Exclude<Cipher, 'aes256gcm'>): CipherFn => {
     switch (cipher) {
       case 'identity': return (data) => data;
       case 'rc4': return (data, num, gen) => rc4(objectKeyV4(keys.fileKey, num, gen, false), data);

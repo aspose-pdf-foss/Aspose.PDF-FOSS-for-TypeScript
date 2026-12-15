@@ -433,7 +433,7 @@ Source (`src/`):
   are MSB first and 16-bit PDF samples are big-endian; row padding and incomplete
   final rows are preserved. Invalid TIFF predictor geometry throws PdfParseError.
 - **crypto.ts** — standard security handler decryption on open (RC4, `AESV2`,
-  `AESV3`) via `node:crypto`.
+  `AESV3`, read-only `AESV4`) via `node:crypto`.
   **Invariant (`chp0.3`):** for R2–R4, authentication tries the supplied
   password as the user credential first. The owner path decodes `/O` into
   padded bytes and validates those directly against `/U`. Both paths return
@@ -5465,6 +5465,16 @@ Source (`src/`):
   appearance and to which `v0tz.5` added the one body naming several faces.
 - **crypto.ts** additionally owns `CryptKeys` and `isSignatureDict`, the two
   things preserving a document's encryption needs (`0cr3`).
+  **Invariant (`9w91.2`).** Standard V6/R7 uses the R6 hardened password
+  hash and verifies `/Perms` before trusting `/EncryptMetadata false`. Each
+  AESV4 string or stream has a 12-byte IV and a 16-byte tag. Verify the
+  whole value before publishing any plaintext. File-backed ranges authenticate
+  in bounded chunks during open and again on materialization. A failed
+  check raises `PdfAuthenticationError`, a `PdfParseError` that
+  `rethrowLimit` propagates through every recovery catch. Retain the
+  protected-input marker even with Identity defaults. The read-only
+  encryptor refuses preservation and appends. Independent iText inputs
+  live under `test/fixtures/itext-aesv4/`.
   **Invariant (`e8y8`):** `isEncryptDict` is the ONE shape test for an
   encryption dictionary, asked by `rebuild.ts`'s `findEncryptDict` and by
   `Document.build`'s decrypt step, which skips any object it matches, not only

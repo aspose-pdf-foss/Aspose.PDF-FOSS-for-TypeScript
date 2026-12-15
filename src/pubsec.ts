@@ -145,6 +145,7 @@ function readPubSecSettings(encrypt: PdfDict, resolve: (o: PdfObject | undefined
   const cfDict = isDict(cf) ? resolve(cf.get(stmf)) : null;
   if (!isDict(cfDict)) throw new UnsupportedFeatureError('PubSec: missing crypt filter');
   const cfm = asName(resolve(cfDict.get('CFM')));
+  if (V >= 6 || cfm === 'AESV4') throw new UnsupportedFeatureError('PubSec: AESV4 is unsupported');
   const isAes = cfm === 'AESV2' || cfm === 'AESV3';
   const encryptMetadata = resolve(cfDict.get('EncryptMetadata')) !== false
     && resolve(encrypt.get('EncryptMetadata')) !== false;

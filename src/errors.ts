@@ -7,6 +7,8 @@ export class PdfParseError extends Error {
     this.name = 'PdfParseError';
   }
 }
+/** A failed authentication check must unwind even a recovery pass. @internal */
+export class PdfAuthenticationError extends PdfParseError {}
 export class UnsupportedFeatureError extends Error {
   constructor(message: string) { super(message); this.name = 'UnsupportedFeatureError'; }
 }
@@ -32,7 +34,7 @@ export class ResourceLimitError extends Error {
     this.name = 'ResourceLimitError';
   }
 }
-/** Rethrow `e` when it is a {@link ResourceLimitError}; return otherwise.
+/** Propagate resource limits, authentication failures and caller errors through recovery.
  *
  *  For every `catch` on a path that treats a failure as DAMAGE — the recovery
  *  ladder, a per-object parse, a salvage attempt. Those catches exist to keep
@@ -41,10 +43,11 @@ export class ResourceLimitError extends Error {
  *  the limit refuses nothing. One helper rather than an `instanceof` at each
  *  site, so a new catch has one thing to remember.
  *
- *  A {@link markCallerError | caller error} is rethrown too: it is not damage
- *  either, and swallowing it would hide the caller's own bug. */
+ *  Skipping a failed authentication check could expose a partially verified
+ *  document. Swallowing a {@link markCallerError | caller error} would hide
+ *  the caller's own bug. */
 export function rethrowLimit(e: unknown): void {
-  if (e instanceof ResourceLimitError) throw e;
+  if (e instanceof ResourceLimitError || e instanceof PdfAuthenticationError) throw e;
   if (typeof e === 'object' && e !== null && callerErrors.has(e)) throw e;
 }
 

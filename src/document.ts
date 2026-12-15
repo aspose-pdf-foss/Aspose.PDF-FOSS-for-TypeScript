@@ -2965,6 +2965,7 @@ export class Document {
 
   /** Serialize the live document. Reopened signed or AppendOnly inputs preserve
    *  their revisions by default. Use `incremental: false` for a standalone rewrite.
+   *  AESV4 inputs require a full rewrite with new encryption or `encrypt: false`.
    *  Pass `{ compressed: true }` for cross-reference-stream + ObjStm output.
    *  When returning sealed signed bytes, an explicit `encrypt` option throws
    *  {@link UnsupportedFeatureError}. */
@@ -3030,6 +3031,7 @@ export class Document {
     if (options.linearized && options.compressed &&
         (this.GetXmpValue('http://www.aiim.org/pdfa/ns/id/', 'part')?.asInt() === 1 || this.GetXmp().pdfaPart === 1))
       throw new UnsupportedFeatureError('Save: PDF/A-1 does not permit compressed linearization');
+    if (options.encrypt === undefined) this.preservedEncryptor?.assertWritable?.();
     // Paper barcodes first: a refresh draws appearances, which may need fonts.
     refreshBarcodeFields(this);
     yield context.progress('prepare', 1, 2);
@@ -4460,6 +4462,7 @@ export class Document {
 
   private checkedAppendBase({ bytes, xref }: AppendBase, stored: Document, operation: AppendOperation): CheckedAppendBase {
     stored.assertNotRecovered(operation === 'add validation data' ? 'add validation data to' : operation);
+    stored.preservedEncryptor?.assertWritable?.();
     if (xref.trailer.has('Encrypt') !== (stored.preservedEncryptor !== undefined))
       throw new UnsupportedFeatureError(`cannot ${operation} incrementally: unable to preserve the stored encryption`);
     return { bytes, xref, stored };

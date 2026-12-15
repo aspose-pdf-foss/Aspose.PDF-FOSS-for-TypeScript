@@ -24,7 +24,8 @@ describe('PubSec file-key derivation', () => {
 
 import { buildPubSecEncryptor, buildPubSecDecryptor } from '../src/pubsec.js';
 import { buildRsaSigner, buildSigner } from './helpers/build-signer.js';
-import { isString } from '../src/types.js';
+import { isDict, isString, name } from '../src/types.js';
+import { UnsupportedFeatureError } from '../src/errors.js';
 
 describe('PubSec encryptor/decryptor round-trip', () => {
   const id = (o: any) => o; // resolve: our /Encrypt dict holds direct objects
@@ -45,6 +46,19 @@ describe('PubSec encryptor/decryptor round-trip', () => {
       expect(dec.permissions.copying).toBe(false);
     });
   }
+
+  it('never dispatches a PubSec AESV4 filter to the V5 CBC reader', () => {
+    const r = buildRsaSigner('Recipient');
+    const { encryptDict } = buildPubSecEncryptor({ recipients: [{ certificate: r.certificate }] });
+    const cf = encryptDict.get('CF');
+    const entry = isDict(cf) && cf.get('DefaultCryptFilter');
+    if (!isDict(entry)) throw new Error('missing DefaultCryptFilter');
+    entry.set('CFM', name('AESV4'));
+    for (const version of [5, 6]) {
+      encryptDict.set('V', version);
+      expect(() => buildPubSecDecryptor(encryptDict, r, id)).toThrow(UnsupportedFeatureError);
+    }
+  });
 
   it('rejects a non-matching recipient (InvalidPasswordError)', () => {
     const r = buildRsaSigner('Recipient');

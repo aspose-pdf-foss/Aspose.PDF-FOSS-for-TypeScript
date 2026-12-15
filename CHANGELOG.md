@@ -21,6 +21,12 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ### Added
 
+- **Open password-protected AES-256-GCM PDFs.** The reader accepts Standard
+  V6/R7 files with AESV4 strings and streams. Both iText fixtures open with
+  either password and yield the expected page text and XMP title. Changing
+  one tag byte stops the open operation, even during recovery. Saving requires
+  a full rewrite with new encryption settings or `encrypt: false`. (9w91.2)
+
 - **Combine Fast Web View with object compression.** Pass
   `{ linearized: true, compressed: true }` to `Save` or `SaveAsync`. Each
   page keeps its own resources available in the same byte range. On a

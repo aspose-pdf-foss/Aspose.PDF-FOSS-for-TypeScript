@@ -32,6 +32,7 @@ const pubSecOptions: OpenOptions = { recipient: {
   privateKey: createPrivateKey(readFileSync(join(pubSecFixture, 'recipient-key.pem'))),
 } };
 const fixtureOptions = new Map<string, OpenOptions>([
+  [join('test/fixtures/itext-aesv4', 'encrypted-xmp.pdf'), { password: 'reader' }],
   [join('test/fixtures/go-encrypted-signature', 'aes256.pdf'), { password: 'go-signature-user' }],
   [join(protectedFixtures, 'r2-rc4.pdf'), { password: 'fixture-user' }],
   [join(protectedFixtures, 'r3-rc4.pdf'), { password: 'fixture-user' }],
