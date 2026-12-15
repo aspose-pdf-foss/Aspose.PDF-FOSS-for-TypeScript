@@ -175,8 +175,10 @@ Source (`src/`):
   source until `Close()` or whole-file recovery. A write plan can read a
   deferred payload without retaining it in the source document.
 
-- **embeddedgoto.ts** reads and writes GoToE action dictionaries and resolves
-  attachment paths on explicit request. Byte-string keys retain their wire
+- **embeddedgoto.ts** shares external file specifications and destination
+  operands across GoToR, Launch and GoToE. Remote pages use 1-based public
+  numbers and zero-based PDF indices. Only GoToE traverses attachments, on
+  explicit request. Remote files are never opened. Byte-string keys retain their wire
   identity. Child documents inherit the load policy and share a decode budget
   for the traversal. Their known parent remains available to a later inspection.
   An unresolved result identifies the zero-based target step, or the path length

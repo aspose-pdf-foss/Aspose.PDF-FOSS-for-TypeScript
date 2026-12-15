@@ -279,7 +279,7 @@ flowchart TD
 - **Page transitions** — `page.Transition` reads and writes the `/Trans` dictionary, 32000-1 Table 165 in full (the twelve styles, the effect duration, dimension, motion, direction, and Fly's scale and opacity), and `page.Duration` the `/Dur` beside it — how long the page is shown before advancing. Assigning replaces the dictionary wholly and validates before writing, refusing a value the stated style does not admit.
 - **Embedded files / attachments** — embed files at the document level (`AddAttachment` / `GetAttachments` / `RemoveAttachment`, surfaced in a viewer's attachments panel via the `/Names /EmbeddedFiles` tree) or as on-page `FileAttachment` annotations (`page.AddFileAttachment`). Bytes are `FlateDecode`-compressed by default (`compress: false` to store raw); `/Params` carries `/Size`, an MD5 `/CheckSum`, and creation/modification dates.
 - **Portfolios (collections)** — `SetCollection` / `GetCollection` / `RemoveCollection` author the `/Root /Collection` presentation layer over the attachments: a column schema (built-in `filename` / `size` / dates plus custom `string` / `date` / `number` fields), view mode (`details` / `tile` / `hidden`), sort field, and initial document. Per-file custom values are set on the attachment handle via `Attachment.SetField(name, value)`.
-- **Annotations** — `page.Annotations` returns a typed `Annotation` model (subclasses chosen by `/Subtype`, with a `.Dict` raw escape hatch) and live accessors. Create and edit with `AddTextNote` (sticky notes), `AddStamp` (standard-name, custom-text, or image rubber stamps), the text-markup family `AddHighlight`/`AddUnderline`/`AddStrikeOut`/`AddSquiggly` (over `/QuadPoints`), and `AddLink` (a typed `PdfAction`, including local, embedded-PDF, and URI destinations); `RemoveAnnotation` deletes. Stamp and markup annotations get generated `/AP` appearance streams. A sticky note (`/Text`) or file attachment that carries **no** `/AP` — a producer may leave that appearance to the viewer, and many do — is drawn with the icon its `/Name` asks for (Comment, Key, Note, Help, NewParagraph, Paragraph, Insert; PushPin, Graph, Paperclip, Tag) by `ToImage`, `ToSvg` and `FlattenAnnotations`, filled with its `/C` colour, squared and centred in its `/Rect`; an unknown name draws the default, Note or PushPin, as a viewer does. The artwork is the library's own, recognisable rather than a copy of any viewer's, and it is drawn on the fly rather than written into the file — so `AddTextNote` still writes no `/AP`, and a viewer that draws its own icons keeps doing so. A rubber stamp (`/Stamp`) with no `/AP` is drawn the same way, as a caption box in its `/C` colour (red by default): its `/Name` — the 14 standard names spelled as a stamp reads, so `NotApproved` shows NOT APPROVED — else the first line of its `/Contents`, else DRAFT, the specification's default name. It is a legible caption, not the standard rubber-stamp artwork, which is not the library's to bundle; `AddStamp({ name })` draws the same caption. A FreeText comment's rich text (`/RC`) is drawn with its styling — `<b>`, `<i>`, `<span style="…">` and `<br>` over the `/DS` default style and the `/DA` font: size, weight, style, family (Helvetica, Times or Courier — the first name in a list it recognises; an unrecognised list keeps the inherited family), colour, per-paragraph alignment including justify, underline and line-through — both when XFDF/FDF import regenerates its appearance and when a FreeText has no `/AP` at all; markup that will not parse falls back to plain `/Contents`. Backgrounds, margins, super/subscript and nested block layout are not rendered; rich-text form fields (`/RV`) are drawn too — see [Forms](#forms). A `/Square` or `/Polygon` carrying a **cloudy border** (`/BE /S /C`) — what Acrobat's cloud tool writes, and what review markup looks like — draws its edges as outward scallops sized by the intensity `/I` rather than as a plain rectangle or straight-sided polygon: a square's scallops reach exactly where its straight border would have been, and a polygon's bulge outward from its own `/Vertices`. An absent `/BE`, a solid `/BE /S /S` and `/I 0` each draw the straight border exactly as before. A /Square, /Circle, /Line, /Polygon, /PolyLine, /Ink, /Caret and the four text-markup subtypes with no /AP are drawn the same way, from their own dictionaries — the same builder the FDF/XFDF import path uses, so a document that arrives with appearances and one that does not are drawn identically. Cloud borders come with them. An `/AP` that is present, even an unusable one, is always respected.
+- **Annotations** — `page.Annotations` returns a typed `Annotation` model (subclasses chosen by `/Subtype`, with a `.Dict` raw escape hatch) and live accessors. Create and edit with `AddTextNote` (sticky notes), `AddStamp` (standard-name, custom-text, or image rubber stamps), the text-markup family `AddHighlight`/`AddUnderline`/`AddStrikeOut`/`AddSquiggly` (over `/QuadPoints`), and `AddLink` (a typed `PdfAction`, including local, remote PDF, embedded PDF, URI and file launch actions); `RemoveAnnotation` deletes. Stamp and markup annotations get generated `/AP` appearance streams. A sticky note (`/Text`) or file attachment that carries **no** `/AP` — a producer may leave that appearance to the viewer, and many do — is drawn with the icon its `/Name` asks for (Comment, Key, Note, Help, NewParagraph, Paragraph, Insert; PushPin, Graph, Paperclip, Tag) by `ToImage`, `ToSvg` and `FlattenAnnotations`, filled with its `/C` colour, squared and centred in its `/Rect`; an unknown name draws the default, Note or PushPin, as a viewer does. The artwork is the library's own, recognisable rather than a copy of any viewer's, and it is drawn on the fly rather than written into the file — so `AddTextNote` still writes no `/AP`, and a viewer that draws its own icons keeps doing so. A rubber stamp (`/Stamp`) with no `/AP` is drawn the same way, as a caption box in its `/C` colour (red by default): its `/Name` — the 14 standard names spelled as a stamp reads, so `NotApproved` shows NOT APPROVED — else the first line of its `/Contents`, else DRAFT, the specification's default name. It is a legible caption, not the standard rubber-stamp artwork, which is not the library's to bundle; `AddStamp({ name })` draws the same caption. A FreeText comment's rich text (`/RC`) is drawn with its styling — `<b>`, `<i>`, `<span style="…">` and `<br>` over the `/DS` default style and the `/DA` font: size, weight, style, family (Helvetica, Times or Courier — the first name in a list it recognises; an unrecognised list keeps the inherited family), colour, per-paragraph alignment including justify, underline and line-through — both when XFDF/FDF import regenerates its appearance and when a FreeText has no `/AP` at all; markup that will not parse falls back to plain `/Contents`. Backgrounds, margins, super/subscript and nested block layout are not rendered; rich-text form fields (`/RV`) are drawn too — see [Forms](#forms). A `/Square` or `/Polygon` carrying a **cloudy border** (`/BE /S /C`) — what Acrobat's cloud tool writes, and what review markup looks like — draws its edges as outward scallops sized by the intensity `/I` rather than as a plain rectangle or straight-sided polygon: a square's scallops reach exactly where its straight border would have been, and a polygon's bulge outward from its own `/Vertices`. An absent `/BE`, a solid `/BE /S /S` and `/I 0` each draw the straight border exactly as before. A /Square, /Circle, /Line, /Polygon, /PolyLine, /Ink, /Caret and the four text-markup subtypes with no /AP are drawn the same way, from their own dictionaries — the same builder the FDF/XFDF import path uses, so a document that arrives with appearances and one that does not are drawn identically. Cloud borders come with them. An `/AP` that is present, even an unusable one, is always respected.
 - **Metadata** — Read and edit `/Info` and structured XMP with shared-field mirroring. `GetXmpRaw` and `SetXmpRaw` copy exact XMP packet bytes. Clear either store with `ClearInfo` or `ClearXmp`, or both with `ClearMetadata`.
 - **Hybrid e-invoices** — Extract the original XML and declared profile from a Factur-X or ZUGFeRD PDF. To assemble or replace an invoice, supply its XML and inspect the PDF/A-3 validation report for the exported bytes. [Invoice examples](#read-a-factur-x-or-zugferd-invoice)
 - **Tagged-PDF structure reading** — `doc.GetStructTree()` returns a navigable logical structure tree (`StructTreeRoot` → `StructElement`): structure types resolved through `/RoleMap` (`StandardType` / `IsStandardType`), `/Lang` (own + inherited `EffectiveLang`), `/Alt`, `/ActualText`, `/T`, marked-content items, `/ParentTree` lookups (`ElementFor` / `ElementForObject`), and per-element reading-order text (`GetText()`) via MCID→content correlation. `doc.IsTagged` / `doc.Lang` report document-level accessibility flags.
@@ -3588,7 +3588,8 @@ a viewer that regenerates the face draws the same thing.
 
 Links, push buttons, field triggers, bookmarks and the document open action share
 `PdfAction`. Destinations include local pages (`goto`), external URIs (`uri`),
-and [embedded PDF destinations](#inspect-an-embedded-pdf-destination) (`gotoEmbedded`).
+remote PDFs (`gotoRemote`) and [embedded PDF destinations](#inspect-an-embedded-pdf-destination) (`gotoEmbedded`).
+A `launch` action asks the viewer to open a file.
 Other actions submit or reset forms, carry JavaScript, invoke a named viewer
 command, change annotation visibility, or switch layers.
 
@@ -3600,7 +3601,28 @@ page.AddLink({ rect: [10, 40, 110, 60], action: {
 } });
 page.AddLink({ rect: [10, 70, 110, 90], action: { type: 'named', name: 'NextPage' } });
 page.AddLink({ rect: [10, 100, 110, 120], action: { type: 'hide', targets: ['address.city'], hide: false } });
+
+const file = { F: 'report.pdf', UF: '報告 №2.pdf' };
+page.AddLink({ rect: [10, 130, 110, 150], action: {
+  type: 'gotoRemote', file, dest: { page: 42, view: { type: 'Fit' } }, newWindow: true,
+} });
+page.AddLink({ rect: [10, 160, 110, 180], action: {
+  type: 'gotoRemote', file, dest: { key: '資料' },
+} });
+page.AddLink({ rect: [10, 190, 110, 210], action: { type: 'launch', file: 'notes.pdf', newWindow: false } });
 ```
+
+Remote page numbers start at 1 in the target PDF. Page 42 is stored as index 41
+even when this document has only one page. A destination can instead use
+`{ key: '資料' }` for a PDF string or `{ name: 'Chapter' }` for a PDF name.
+The viewer resolves both in the other document. Omit `view` for `Fit`.
+
+Both `gotoRemote` and `launch` accept a path string, exact bytes (`Uint8Array`)
+or an `EmbeddedFileSpecification`. Use `UF` for the Unicode path and `F` for a fallback.
+Set `newWindow` to `true` for a new window, `false` for the current one, or omit
+it for the viewer's preference. This library never opens the file or executes
+the action. Viewers may ignore the request. Platform-specific launch parameters
+remain available through the raw dictionary.
 
 `state` keeps operations and layers in order, including repeated layers.
 `preserveRB` defaults to true so a viewer respects the document’s layer
@@ -6077,7 +6099,7 @@ processed units that were skipped; they are not a global percentage.
 
 The public entry points are organized around `Document` and `Page` (the core object model),
 `StdFont`/`EmbeddedFont` (text authoring), `Annotation` and `Field` (interactive content), and
-per-capability builders such as `PageGraphics`, `Flow` and `Table` — 647 public types plus 183
+per-capability builders such as `PageGraphics`, `Flow` and `Table` — 649 public types plus 183
 functions, classes and constants, grouped below by capability. Every name `index.ts` exports appears in one
 of these tables.
 
@@ -6176,9 +6198,11 @@ for work-unit boundaries and mutation/lifetime rules.
 | `FlowListNode` | A list node: a bare string leaf or a FlowListItem that may nest. |
 | `Form` | The document's interactive form: terminal fields of the /AcroForm tree. |
 | `GoToAction` | A GoTo action: jump to a page in this document. |
+| `GoToRemoteAction` | `gotoRemote` targets a page, string key or PDF name in another PDF. Supply `file`, `dest` and optionally `newWindow`. |
+| `LaunchAction` | `launch` describes a viewer request to open `file`, with optional `newWindow`. |
 | `GoToEmbeddedAction` | A passive embedded go-to action with a target path, destination, optional external root and optional new-window preference. |
 | `EmbeddedTargetStep` | A parent hop, an embedded-files key, or a page and file-attachment annotation selector. |
-| `EmbeddedFileSpecification` | External root file paths and their PDF file system. Supports `F`, `UF`, `FS`, `DOS`, `Mac`, `Unix`, `Type` and `Desc`. Other file-specification dictionaries remain opaque. |
+| `EmbeddedFileSpecification` | File paths and PDF file system for remote, launch and embedded actions. Supports `F`, `UF`, `FS`, `DOS`, `Mac`, `Unix`, `Type` and `Desc`. Other file-specification dictionaries remain opaque. |
 | `EmbeddedDestinationResult` | The resolved document and page destination, or the failing path step and reason. |
 | `Gradient` | A linear or radial gradient used by the graphics authoring API. |
 | `ImageInfo` | A single embedded image XObject: a live, read-only handle over its stream. |

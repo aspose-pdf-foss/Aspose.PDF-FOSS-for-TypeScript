@@ -55,7 +55,7 @@ export type {
   ImportedAnnot, SkippedAnnot,
 } from './formdata.js';
 export type {
-  PdfAction, GoToAction, UriAction, SubmitAction, ResetAction, JavaScriptAction,
+  PdfAction, GoToAction, GoToRemoteAction, LaunchAction, UriAction, SubmitAction, ResetAction, JavaScriptAction,
   NamedAction, HideAction, SetOCGStateAction,
   FieldActions, FieldActionsUpdate,
 } from './actions.js';

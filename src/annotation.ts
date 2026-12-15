@@ -1099,7 +1099,7 @@ export class PopupAnnotation extends Annotation {
 
 /** Action types accepted by links. */
 export type {
-  GoToAction, UriAction, SubmitAction, ResetAction, JavaScriptAction, NamedAction, HideAction, SetOCGStateAction, PdfAction,
+  GoToAction, GoToRemoteAction, LaunchAction, UriAction, SubmitAction, ResetAction, JavaScriptAction, NamedAction, HideAction, SetOCGStateAction, PdfAction,
 } from './actions.js';
 /** @deprecated Use PdfAction. Retained so existing imports keep working. */
 export type LinkAction = PdfAction;

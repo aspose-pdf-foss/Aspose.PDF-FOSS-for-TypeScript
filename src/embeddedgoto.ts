@@ -21,6 +21,27 @@ export interface EmbeddedFileSpecification {
   Desc?: string;
 }
 
+type ExternalFile = Key | EmbeddedFileSpecification;
+type ExternalDestination = PageDest | { key: Key } | { name: string };
+
+/** A passive jump into another PDF. Page numbers start at 1 in the target
+ * document. A key is a PDF string and a name is a PDF name object. */
+export interface GoToRemoteAction {
+  type: 'gotoRemote';
+  file: ExternalFile;
+  dest: ExternalDestination;
+  /** Omit to use the viewer preference. */
+  newWindow?: boolean;
+}
+
+/** A file launch request for the viewer. The library never follows it. */
+export interface LaunchAction {
+  type: 'launch';
+  file: ExternalFile;
+  /** Omit to use the viewer preference. */
+  newWindow?: boolean;
+}
+
 /** One hop in a GoToE target path. Numeric page and annotation positions are one-based. */
 export type EmbeddedTargetStep =
   | { kind: 'parent' }
@@ -31,8 +52,8 @@ export type EmbeddedTargetStep =
 export interface GoToEmbeddedAction {
   type: 'gotoEmbedded';
   target: EmbeddedTargetStep[];
-  dest: PageDest | { key: Key } | { name: string };
-  file?: Key | EmbeddedFileSpecification;
+  dest: ExternalDestination;
+  file?: ExternalFile;
   newWindow?: boolean;
 }
 
@@ -52,14 +73,14 @@ function readKey(value: PdfString): Key {
 function keyBytes(key: Key): Uint8Array {
   if (typeof key === 'string') return encodePdfByteString(key);
   if (key instanceof Uint8Array) return key;
-  throw new TypeError('embedded destination key must be a string or Uint8Array');
+  throw new TypeError('destination key must be a string or Uint8Array');
 }
 
 function pdfKey(key: Key): PdfString {
   return { kind: 'string', bytes: new Uint8Array(keyBytes(key)) };
 }
 
-function readFile(doc: Document, value: PdfObject): GoToEmbeddedAction['file'] {
+function readFile(doc: Document, value: PdfObject): ExternalFile | undefined {
   if (isString(value)) return readKey(value);
   if (!isDict(value)) return undefined;
   const file: EmbeddedFileSpecification = {};
@@ -71,16 +92,18 @@ function readFile(doc: Document, value: PdfObject): GoToEmbeddedAction['file'] {
     else if ((k === 'F' || k === 'DOS' || k === 'Mac' || k === 'Unix') && isString(v)) file[k] = readKey(v);
     else return undefined; // Other filespecs stay opaque rather than losing their operands on reauthoring.
   }
-  return hasFilePath(file) ? file : undefined;
+  return hasFilePath(file, true) ? file : undefined;
 }
 
-function hasFilePath(file: EmbeddedFileSpecification): boolean {
-  return [file.F, file.UF, file.DOS, file.Mac, file.Unix].some(path => path !== undefined);
+function hasFilePath(file: ExternalFile, allowEmpty = false): boolean {
+  if (typeof file === 'string' || file instanceof Uint8Array) return allowEmpty || file.length > 0;
+  return !!file && [file.F, file.UF, file.DOS, file.Mac, file.Unix]
+    .some(path => path !== undefined && (allowEmpty || !!path?.length));
 }
 
-function encodeFile(file: NonNullable<GoToEmbeddedAction['file']>): PdfObject {
+function encodeFile(file: ExternalFile): PdfObject {
   if (typeof file === 'string' || file instanceof Uint8Array) return pdfKey(file);
-  if (!file || !hasFilePath(file)) throw new TypeError('embedded root file requires a path');
+  if (!hasFilePath(file, true)) throw new TypeError('external file requires a path');
   const dict: PdfDict = new Map();
   for (const [k, v] of Object.entries(file)) {
     if (k === 'Type' && v === 'Filespec') dict.set(k, name(v));
@@ -93,7 +116,7 @@ function encodeFile(file: NonNullable<GoToEmbeddedAction['file']>): PdfObject {
 }
 
 function indexOf(position: number): number {
-  if (!Number.isSafeInteger(position) || position < 1) throw new RangeError('embedded target positions start at 1');
+  if (!Number.isSafeInteger(position) || position < 1) throw new RangeError('target positions start at 1');
   return position - 1;
 }
 
@@ -123,13 +146,46 @@ function validView(parts: PdfObject[]): boolean {
     n => (n === null && op.name !== 'FitR') || (typeof n === 'number' && Number.isFinite(n)));
 }
 
-function readDestination(doc: Document, value: PdfObject): GoToEmbeddedAction['dest'] | undefined {
+function readDestination(doc: Document, value: PdfObject): ExternalDestination | undefined {
   if (isString(value)) return { key: readKey(value) };
   if (isName(value)) return { name: value.name };
   if (!isArray(value)) return undefined;
   const first = doc.resolve(value[0]);
   const view = value.slice(1).map(o => doc.resolve(o));
   return isIndex(first) && validView(view) ? { page: first + 1, view: decodeView(view) } : undefined;
+}
+
+function hasRemoteDestination(dest: ExternalDestination | undefined): dest is ExternalDestination {
+  if (!dest || typeof dest !== 'object' || ['page', 'key', 'name'].filter(k => k in dest).length !== 1) return false;
+  if ('key' in dest) return !!dest.key?.length;
+  if ('name' in dest) return !!dest.name;
+  return true;
+}
+
+/** Keep remote names and page indices in the target document's namespace.
+ * A file-only /Win dictionary is also used by some Launch producers. */
+export function readRemoteAction(doc: Document, dict: PdfDict, kind: 'GoToR' | 'Launch'): GoToRemoteAction | LaunchAction | undefined {
+  let raw = doc.resolve(dict.get('F'));
+  if (kind === 'Launch') {
+    if (dict.has('Mac') || dict.has('Unix')) return undefined;
+    // Accept a file-only /Win at action level or nested under /F. Other
+    // platform instructions cannot be represented by a single file path.
+    const nested = isDict(raw) && raw.size === 1 && raw.has('Win') ? raw : undefined;
+    if (nested || dict.has('Win')) {
+      if (dict.has('Win') && raw !== null) return undefined;
+      const windows = doc.resolve((nested ?? dict).get('Win'));
+      if (!isDict(windows) || windows.size !== 1) return undefined;
+      raw = doc.resolve(windows.get('F'));
+      if (!isString(raw)) return undefined;
+    }
+  }
+  const file = readFile(doc, raw);
+  const win = doc.resolve(dict.get('NewWindow'));
+  if (file === undefined || !hasFilePath(file) || (win !== null && typeof win !== 'boolean')) return undefined;
+  const target = typeof win === 'boolean' ? { file, newWindow: win } : { file };
+  if (kind === 'Launch') return { type: 'launch', ...target };
+  const dest = readDestination(doc, doc.resolve(dict.get('D')));
+  return hasRemoteDestination(dest) ? { type: 'gotoRemote', ...target, dest } : undefined;
 }
 
 export function readEmbeddedAction(doc: Document, dict: PdfDict): GoToEmbeddedAction | undefined {
@@ -226,17 +282,42 @@ function encodeStep(step: EmbeddedTargetStep): PdfDict {
   return node;
 }
 
-function encodeDestination(dest: GoToEmbeddedAction['dest']): PdfObject {
+function encodeDestination(dest: ExternalDestination): PdfObject {
   if ('key' in dest) return pdfKey(dest.key);
   if ('name' in dest) {
     if (typeof dest.name !== 'string' || /[^\x01-\xff]/u.test(dest.name))
-      throw new TypeError('embedded destination name must be a PDF byte name');
+      throw new TypeError('destination name must be a PDF byte name');
     return name(dest.name);
   }
   const view = dest.view ?? { type: 'Fit' };
   const array = encodeDest(indexOf(dest.page), view);
-  if (!viewArity.has(view.type) || !validView(array.slice(1))) throw new TypeError('invalid embedded destination view');
+  if (!viewArity.has(view.type) || !validView(array.slice(1))) throw new TypeError('invalid destination view');
   return array;
+}
+
+function setFileAndWindow(dict: PdfDict, action: GoToEmbeddedAction | GoToRemoteAction | LaunchAction): void {
+  if (action.file !== undefined) dict.set('F', encodeFile(action.file));
+  if (action.newWindow !== undefined) {
+    if (typeof action.newWindow !== 'boolean') throw new TypeError('newWindow must be boolean');
+    dict.set('NewWindow', action.newWindow);
+  }
+}
+
+export function encodeRemoteAction(action: GoToRemoteAction | LaunchAction): PdfDict {
+  if (!hasFilePath(action.file)) throw new TypeError('action.file requires a non-empty path');
+  const dict: PdfDict = new Map([['S', name(action.type === 'gotoRemote' ? 'GoToR' : 'Launch')]]);
+  setFileAndWindow(dict, action);
+  if (action.type === 'gotoRemote') {
+    const { dest } = action;
+    if (!hasRemoteDestination(dest)) throw new TypeError('remote destination requires one page, non-empty key or name');
+    // encodeDest normalizes omitted coordinates to null. Reject wrong types
+    // before that conversion can turn a malformed view into a valid one.
+    if ('page' in dest && dest.view && Object.entries(dest.view).some(
+      ([k, v]) => k !== 'type' && v != null && !Number.isFinite(v)))
+      throw new TypeError('remote view coordinates must be finite numbers or null');
+    dict.set('D', encodeDestination(dest));
+  }
+  return dict;
 }
 
 export function encodeEmbeddedAction(doc: Document, action: GoToEmbeddedAction): PdfDict {
@@ -244,11 +325,7 @@ export function encodeEmbeddedAction(doc: Document, action: GoToEmbeddedAction):
     throw new TypeError('embedded action requires a target path or file');
   doc.loadLimits.enforce('maxNestingDepth', action.target.length, 'embedded target path');
   const dict: PdfDict = new Map<string, PdfObject>([['S', name('GoToE')], ['D', encodeDestination(action.dest)]]);
-  if (action.file !== undefined) dict.set('F', encodeFile(action.file));
-  if (action.newWindow !== undefined) {
-    if (typeof action.newWindow !== 'boolean') throw new TypeError('newWindow must be boolean');
-    dict.set('NewWindow', action.newWindow);
-  }
+  setFileAndWindow(dict, action);
   let previous = dict;
   for (const step of action.target) {
     const node = encodeStep(step);

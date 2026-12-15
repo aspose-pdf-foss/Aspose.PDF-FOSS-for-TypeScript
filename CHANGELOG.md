@@ -21,6 +21,12 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ### Added
 
+- **Link to another PDF or request that a viewer open a file.** The new
+  `gotoRemote` and `launch` actions preserve Unicode paths and the viewer
+  window preference. The .NET reader reopened a TypeScript-authored PDF
+  and verified remote page 42, both forms of named destination and all
+  three window settings. The library never follows these paths. (sxh9.5)
+
 - **Compare different areas of two documents.** `CompareText` accepts
   `oldRegion`, `newRegion`, `oldExclude` and `newExclude` to account for
   moved headers or margins. Set `excludeTables: true` to skip detected

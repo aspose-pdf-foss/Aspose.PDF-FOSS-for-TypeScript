@@ -51,7 +51,7 @@ describe('GetOpenAction (read)', () => {
 
   it('is undefined for an action type the library does not model', () => {
     const doc = docWith(1);
-    doc.catalog().set('OpenAction', new Map<string, PdfObject>([['S', name('Launch')]]));
+    doc.catalog().set('OpenAction', new Map<string, PdfObject>([['S', name('UnknownAction')]]));
     expect(doc.GetOpenAction()).toBeUndefined();
   });
 });

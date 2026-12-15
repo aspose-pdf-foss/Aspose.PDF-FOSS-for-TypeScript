@@ -5,7 +5,11 @@ import { encodeDest, resolvePageDest, type OutlineView } from './outline.js';
 import { decodeStream } from './filters.js';
 import type { StructElement } from './struct.js';
 import { rethrowLimit } from './errors.js';
-import { encodeEmbeddedAction, readEmbeddedAction, type GoToEmbeddedAction } from './embeddedgoto.js';
+import {
+  encodeEmbeddedAction, readEmbeddedAction, encodeRemoteAction, readRemoteAction,
+  type GoToEmbeddedAction, type GoToRemoteAction, type LaunchAction,
+} from './embeddedgoto.js';
+export type { GoToRemoteAction, LaunchAction } from './embeddedgoto.js';
 import { encodeHide, encodeLayerAction, readHide, readLayerAction, type HideAction, type SetOCGStateAction } from './visibilityactions.js';
 export type { HideAction, SetOCGStateAction } from './visibilityactions.js';
 
@@ -34,18 +38,25 @@ export type NamedAction = { type: 'named'; name: string };
 /** Structured action data for links, bookmarks, buttons and field triggers.
  *  Reading an action describes the viewer operation without executing it. */
 export type PdfAction =
-  GoToAction | GoToEmbeddedAction | UriAction | SubmitAction | ResetAction | JavaScriptAction | NamedAction | HideAction | SetOCGStateAction;
+  GoToAction | GoToEmbeddedAction | GoToRemoteAction | LaunchAction | UriAction | SubmitAction | ResetAction |
+  JavaScriptAction | NamedAction | HideAction | SetOCGStateAction;
 
 /** Call after committing validated actions. An incremental save can only raise
  * the effective version via the catalog, since the original header is signed or retained. */
 export function recordActionVersion(doc: Document, action?: PdfObject, triggers?: PdfDict): void {
-  const embedded = (raw: PdfObject | undefined): boolean => {
+  let minimum = 0;
+  for (const raw of [action, ...(triggers?.values() ?? [])]) {
     const dict = doc.resolve(raw);
-    const kind = isDict(dict) ? doc.resolve(dict.get('S')) : null;
-    return isName(kind) && kind.name === 'GoToE';
-  };
-  if ((embedded(action) || (triggers && Array.from(triggers.values()).some(embedded))) && Number(doc.Version) < 1.6)
-    doc.catalog().set('Version', name('1.6'));
+    if (!isDict(dict)) continue;
+    const kind = doc.resolve(dict.get('S'));
+    if (!isName(kind) || !['GoToE', 'GoToR', 'Launch'].includes(kind.name)) continue;
+    if (kind.name === 'GoToE') minimum = Math.max(minimum, 1.6);
+    if (dict.has('NewWindow')) minimum = Math.max(minimum, 1.2);
+    const file = doc.resolve(dict.get('F'));
+    if (isDict(file) && file.has('Desc')) minimum = Math.max(minimum, 1.6);
+    if (isDict(file) && file.has('UF')) minimum = Math.max(minimum, 1.7);
+  }
+  if (minimum && Number(doc.Version) < minimum) doc.catalog().set('Version', name(String(minimum)));
 }
 
 // SubmitForm /Flags, PDF 32000-1 table 237, commented with the 1-based
@@ -113,6 +124,8 @@ function hasContentOnPage(el: StructElement, page: number, depth: number): boole
  *  otherwise the page's first element is used, as before. */
 export function encodeAction(doc: Document, a: PdfAction, structTarget?: StructElement): PdfDict {
   switch (a?.type) {
+    case 'gotoRemote':
+    case 'launch': return encodeRemoteAction(a);
     case 'gotoEmbedded': return encodeEmbeddedAction(doc, a);
     case 'named':
       if (typeof a.name !== 'string' || !a.name.length || /[^\x01-\xff]/u.test(a.name))
@@ -233,6 +246,8 @@ function parseActionDict(
   const s = doc.resolve((a as PdfDict).get('S'));
   if (!isName(s)) return undefined;
   switch (s.name) {
+    case 'GoToR':
+    case 'Launch': return readRemoteAction(doc, a, s.name);
     case 'GoToE': return readEmbeddedAction(doc, a);
     case 'Named': {
       const command = doc.resolve(a.get('N'));
