@@ -5490,6 +5490,13 @@ export class Document {
     return { document, comparison };
   }
 
+  /** @internal A trusted raster backend needs a standalone, readable PDF of
+   *  the current pages. Keep save-time font and appearance edits private. */
+  rasterSnapshot(): { source: Document; pdf: Uint8Array } {
+    const source = this.copyForExport();
+    return { source, pdf: source.Save({ incremental: false, encrypt: false }) };
+  }
+
   private copyForExport(): Document {
     const { objects, trailer } = structuredClone({ objects: this.objects, trailer: this.trailer });
     const copy = new Document(objects, trailer, this.loadLimits);

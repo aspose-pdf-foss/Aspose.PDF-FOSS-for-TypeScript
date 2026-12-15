@@ -194,6 +194,7 @@ flowchart TD
   validate against PDF/UA, and validate or convert to PDF/A and PDF/X with a detailed, honest
   report of what was and wasn't fixed.
 - Render a page to SVG or a raster image (PNG/JPEG/TIFF/BMP/GIF or optional WebP) with a TypeScript renderer.
+  Supply a trusted raster backend per call to use your own renderer with the same image encoders.
   Save multiple pages in one TIFF, including bilevel Group 3 (1D) or Group 4 for fax workflows.
   Export a document to HTML, Markdown, DOCX, or EPUB. Semantic HTML, Markdown, and flow DOCX
   can carry detected vector plots as cropped images. HTML and DOCX also offer positioned layouts.
@@ -586,7 +587,7 @@ through to saving.
 | `maxSalvageProbes` | 64 | Attempts to salvage a damaged Flate stream |
 | `maxContentBytes` | 256 MiB | A page's decoded content, `/Contents` arrays combined |
 | `maxContentTokens` | 10,000,000 | Tokens in one page walk: the page and every form, pattern and appearance it draws; one stream in the document-wide rewrites; the content one `AddSVGObject` emits |
-| `maxCanvasPixels` | 2^26 | A render canvas sized from the page box; an explicit `ToImage` width and height are exempt |
+| `maxCanvasPixels` | 2^26 | A render canvas sized from the page box. Explicit width and height are exempt for built-in page rendering. The limit always applies to custom backends and page archives. |
 | `maxGlyphOperations` | 100,000 | Work per glyph, including CFF and Type 1 charstring operators and calls, TrueType composite components, and instruction, operand and point processing during outline assembly |
 | `maxPostScriptOperations` | 10,000,000 | Cumulative framing, DSC, execution and PDF installation work in one `AddPostScript` job |
 | `maxPostScriptVmBytes` | 128 MiB | Cumulative accounted allocation in one `AddPostScript` job, including stacks, frames, metadata, fonts and installation scratch |
@@ -5660,6 +5661,37 @@ finite components from 0 to 1. The renderer paints and blends against this
 color. PNG, TIFF, and lossless WebP in RGB mode can preserve backdrop alpha below 1.
 JPEG, BMP, GIF and reduced-color modes require an opaque backdrop.
 
+#### Use a Custom Raster Backend
+
+Pass a synchronous `backend` to `ToPixels`, `ToImage`, `ToThumbnails`,
+`ToTiff`, their async variants, or the `image` options of a render archive.
+Only that operation uses the callback. **Use a trusted renderer.** It receives
+an unencrypted PDF of the entire document, including unsaved edits, even
+when you request one page of a password-protected file. Multi-page exports
+take one snapshot and give each call its own copy of the bytes.
+
+This example shows the adapter contract by reopening the snapshot with the
+built-in renderer. Replace the callback body with your renderer's page call.
+
+```ts
+import { Document, type RasterBackend } from '@asposefoss/pdf';
+
+const backend: RasterBackend = ({ pdf, pageNumber, width, height, box, background, annotations }) => {
+  const copy = Document.Open(pdf);
+  return copy.Pages[pageNumber - 1].ToPixels({ width, height, box, background, annotations });
+};
+const png = doc.Pages[0].ToImage({ backend, scale: 2 });
+```
+
+`pageNumber` starts at 1. `dpiX` and `dpiY` give the physical resolution
+along the displayed axes before rounding, accounting for `/UserUnit`.
+Use the requested integer `width` and `height` for the rotated box. Paint
+against the supplied RGBA backdrop (components 0 to 1) and honor `annotations`.
+Return `RasterPixels` with exactly `width * height * 4` bytes of top-down
+straight RGBA and no row padding. An opaque backdrop requires alpha 255
+throughout. Invalid results and callback errors stop the operation. Async
+methods yield between stages and still require a synchronous callback.
+
 Set `dither: 'floyd-steinberg'` with `mode: 'bilevel'` to represent gray
 tones with a deterministic pattern of black and white pixels. PNG and TIFF
 keep their native 1-bit encoding, including TIFF with Group 3 or Group 4 compression. Error
@@ -5894,7 +5926,7 @@ processed units that were skipped; they are not a global percentage.
 
 The public entry points are organized around `Document` and `Page` (the core object model),
 `StdFont`/`EmbeddedFont` (text authoring), `Annotation` and `Field` (interactive content), and
-per-capability builders such as `PageGraphics`, `Flow` and `Table` — 642 public types plus 178
+per-capability builders such as `PageGraphics`, `Flow` and `Table` — 644 public types plus 178
 functions, classes and constants, grouped below by capability. Every name `index.ts` exports appears in one
 of these tables.
 
@@ -6575,7 +6607,9 @@ for work-unit boundaries and mutation/lifetime rules.
 | `ImageOptions` | Raster format, dimensions, scale, page box, background, annotations and encoder options, including `dither: 'floyd-steinberg'` for bilevel PNG or TIFF and `webpExecutable` for WebP. |
 | `ImagePlacement` | One draw's one-based `page`, `kind` (inline or XObject), page-space `bounds`, effective `dpiX` and `dpiY`, and `belowMinDpi` flag. |
 | `EditableImagePlacement` | An `ImagePlacement` with methods to hide or replace the selected draw. |
-| `PixelOptions` | Page dimensions, scale, box, backdrop, annotations, progress and cancellation for pixel rendering. |
+| `PixelOptions` | Page dimensions, scale, box, backdrop, annotations, optional backend, progress and cancellation for pixel rendering. |
+| `RasterBackend` | Synchronous callback that takes a `RasterRequest` and returns packed `RasterPixels` at the requested size. |
+| `RasterRequest` | Private unencrypted PDF bytes, one-based page number, pixel dimensions, DPI on each axis, page box, RGBA backdrop and annotation switch. |
 | `RasterBackground` | White, transparent, or an RGB or straight RGBA tuple with components in 0..1. |
 | `RasterPixels` | Width, height, byte stride and caller-owned top-down RGBA bytes. |
 | `MarkdownAsset` | One image file an external-image export expects to be written. |

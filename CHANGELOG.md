@@ -21,6 +21,12 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ### Added
 
+- **Choose a raster renderer per call.** Pass a trusted `backend` to pixel,
+  image, thumbnail, TIFF or render archive exports. It receives a private
+  unencrypted snapshot with unsaved edits and returns straight RGBA samples
+  for the existing encoders. The library checks the pixel limit before calling
+  the renderer and rejects mismatched sizes and padded rows. (8v1q.2)
+
 - **Edit a single image placement.** Call `Hide()` or `Replace(data, options?)`
   on a result of `page.GetImagePlacements()` to change one draw, even when
   the page calls the same Form twice. Replacing an inline image creates an

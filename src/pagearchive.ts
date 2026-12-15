@@ -135,7 +135,9 @@ export function writePageArchive(
   let manifestBytes = Buffer.byteLength(JSON.stringify(manifest), 'utf8');
   let memberBytes = 0;
   checkArchiveBytes(manifestBytes, memberBytes);
-  const renderPages = image && files.map(file => doc.Pages[file.sourcePages[0] - 1]);
+  const batch = image?.backend && files.length ? doc.rasterSnapshot() : undefined;
+  const source = batch?.source ?? doc;
+  const renderPages = image && files.map(file => source.Pages[file.sourcePages[0] - 1]);
 
   const parts: ZipEntry[] = [];
   for (const [index, member] of files.entries()) {
@@ -144,7 +146,7 @@ export function writePageArchive(
       checkArchiveBytes(manifestBytes + String(length).length - 1, memberBytes + length);
     };
     const page = renderPages?.[index];
-    const bytes = page ? renderPageToPng(doc, page, image, { limits, checkBytes })
+    const bytes = page ? renderPageToPng(source, page, image, { limits, checkBytes }, batch?.pdf)
       : savePdf(doc.ExtractPages(member.sourcePages, extract), checkBytes);
     checkBytes(bytes.length);
     memberBytes += bytes.length;

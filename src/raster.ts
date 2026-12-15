@@ -95,6 +95,9 @@ function resolveBackground(background: RasterBackground = 'white'): Rgba {
 
 /** Page geometry, paint and operation controls shared by raw and encoded output. */
 export interface PixelOptions extends OperationControlOptions {
+  /** Trusted synchronous renderer for this operation. Receives the entire
+   *  unencrypted PDF, including unsaved edits. Defaults to built-in rendering. */
+  backend?: RasterBackend;
   /** Multiplier on the 72-DPI point size. Default 1. Ignored if width/height set. */
   scale?: number;
   /** Target pixel width. Height preserves aspect ratio unless also supplied. */
@@ -117,6 +120,27 @@ export interface RasterPixels {
   stride: number;
   data: Uint8Array;
 }
+
+/** One displayed page. Pixel dimensions include rotation and rounding. */
+export interface RasterRequest {
+  /** Private unencrypted snapshot of the entire current document. */
+  readonly pdf: Uint8Array;
+  /** One-based position in the snapshot. */
+  readonly pageNumber: number;
+  readonly width: number;
+  readonly height: number;
+  /** Horizontal and vertical pixels per physical inch before pixel rounding. */
+  readonly dpiX: number;
+  readonly dpiY: number;
+  readonly box: 'crop' | 'media';
+  /** Paint against this straight RGBA backdrop, components 0..1. */
+  readonly background: Rgba;
+  readonly annotations: boolean;
+}
+
+/** Return the finished image synchronously, with the exact requested dimensions.
+ *  For an opaque backdrop every pixel must have alpha 255. */
+export type RasterBackend = (request: RasterRequest) => RasterPixels;
 
 export interface ImageOptions extends PixelOptions {
   /** Output encoding. Default 'png'.
@@ -1725,6 +1749,8 @@ export function renderShadingPatch(
 /** What the HTML backdrop needs and `ImageOptions` deliberately does not carry,
  *  since `page.ToImage` exposes neither. */
 export interface BackdropOptions {
+  /** Shared privately across pages of one export. */
+  snapshot?: Uint8Array;
   /** Suppress every glyph run (see `renderPageGraphicsToPng`). */
   skipGlyphs: boolean;
   /** Widget appearances to leave undrawn (see `InterpretOptions.hideWidgets`). */
@@ -1902,14 +1928,31 @@ function resolveFormat(opts: ImageOptions, background: Rgba): ImageFormat {
   return format;
 }
 
-/** Rasterize one page and stop, before any encoder sees it. Split out of
- *  `renderPage` for the multi-page TIFF path, which needs each page's SAMPLES
- *  rather than a finished single-page file — encoded TIFFs cannot be
- *  concatenated, so every frame has to reach one `encodeTiff` call. */
-function renderCanvas(
+function backendPixels(backend: RasterBackend, request: RasterRequest): RasterPixels {
+  const { width, height } = request;
+  const opaque = request.background[3] === 1;
+  const stride = 4 * width;
+  const result = backend(request);
+  if (!result || result.width !== width || result.height !== height || result.stride !== stride)
+    throw new TypeError(`raster backend must return ${width} by ${height} pixels with stride ${stride}`);
+  const { data } = result;
+  if (!(data instanceof Uint8Array) || data.length !== stride * height)
+    throw new TypeError('raster backend must return exactly four Uint8Array bytes per pixel');
+  // A backend may reuse its buffer as soon as the next progress callback runs.
+  const owned = new Uint8Array(data);
+  if (opaque) {
+    for (let i = 3; i < owned.length; i += 4)
+      if (owned[i] !== 255) throw new RangeError('raster backend returned transparency over an opaque background');
+  }
+  return { width, height, stride, data: owned };
+}
+
+/** Resolve the same viewport and limits before either renderer runs. */
+function renderSurface(
   doc: Document, page: Page, opts: PixelOptions, o: BackdropOptions & AppearanceOptions,
   background = resolveBackground(opts.background), checkDimensions?: (width: number, height: number) => void,
-): Canvas {
+): Canvas | RasterPixels {
+  const backend = opts.backend;
   const box = opts.box ?? 'crop';
   const { matrix, width: w0, height: h0 } = baseMatrix(page, box);
 
@@ -1918,20 +1961,42 @@ function renderCanvas(
   else if (opts.width != null) { sx = sy = opts.width / w0; }
   else if (opts.height != null) { sx = sy = opts.height / h0; }
   else { const s = opts.scale ?? 1; sx = s; sy = s; }
+  if (backend !== undefined) {
+    if (typeof backend !== 'function') throw new TypeError('raster backend must be a function');
+    for (const size of [opts.width, opts.height])
+      if (size !== undefined && (!Number.isSafeInteger(size) || size <= 0))
+        throw new RangeError('raster backend dimensions must be positive safe integers');
+    if (![w0, h0, sx, sy].every(v => Number.isFinite(v) && v > 0))
+      throw new RangeError('raster backend requires a positive finite viewport and scale');
+  }
   if (!Number.isFinite(sx) || sx <= 0) sx = 1;
   if (!Number.isFinite(sy) || sy <= 0) sy = 1;
 
   const devW = Math.max(1, Math.round(w0 * sx));
   const devH = Math.max(1, Math.round(h0 * sy));
-  // (ibzo.4) Only a canvas whose size the DOCUMENT decided: a width and height
-  // the caller states outright are theirs to get wrong, while a page box times a
-  // scale is the file declaring an allocation. Checked before the Float32Array.
+  // Only built-in renders outside archives exempt explicit dimensions.
   const archiveLimits = o.archiveBounds?.limits;
-  if (archiveLimits || opts.width == null || opts.height == null)
+  if (backend || archiveLimits || opts.width == null || opts.height == null)
     doc.loadLimits.enforce('maxCanvasPixels', devW * devH, 'page canvas');
   if (archiveLimits !== doc.loadLimits)
     archiveLimits?.enforce('maxCanvasPixels', devW * devH, 'page archive canvas');
   checkDimensions?.(devW, devH);
+  if (backend) {
+    const unit = doc.resolve(page.Dict.get('UserUnit')) ?? 1;
+    if (typeof unit !== 'number' || !Number.isFinite(unit) || unit <= 0)
+      throw new RangeError('raster backend requires a positive finite UserUnit');
+    const dpiX = sx * 72 / unit, dpiY = sy * 72 / unit;
+    if (!Number.isSafeInteger(devW * devH * 4) || ![dpiX, dpiY].every(v => Number.isFinite(v) && v > 0))
+      throw new RangeError('raster backend dimensions or DPI out of range');
+    // A caller can retain a Page across Reorder, which replaces its wrapper.
+    const pageNumber = doc.Pages[page.Number - 1]?.Dict === page.Dict ? page.Number
+      : doc.Pages.findIndex(p => p.Dict === page.Dict) + 1;
+    if (!pageNumber) throw new RangeError('raster backend page is no longer in the document');
+    return backendPixels(backend, {
+      pdf: o.snapshot?.slice() ?? doc.rasterSnapshot().pdf, pageNumber, dpiX, dpiY,
+      width: devW, height: devH, box, background: [...background], annotations: opts.annotations ?? true,
+    });
+  }
   const device = mul(matrix, [sx, 0, 0, sy, 0, 0]);
 
   const canvas = new Canvas(devW, devH, background);
@@ -1946,15 +2011,30 @@ function renderCanvas(
   return canvas;
 }
 
+/** Retain the float canvas for built-in rendering. Only encoded backend
+ *  output needs conversion to the encoders' shared working representation. */
+function renderCanvas(
+  doc: Document, page: Page, opts: PixelOptions, o: BackdropOptions & AppearanceOptions,
+  background = resolveBackground(opts.background), checkDimensions?: (width: number, height: number) => void,
+): Canvas {
+  const surface = renderSurface(doc, page, opts, o, background, checkDimensions);
+  if (surface instanceof Canvas) return surface;
+  const canvas = new Canvas(surface.width, surface.height, background[3] === 1 ? WHITE : TRANSPARENT);
+  for (let i = 0; i < surface.data.length; i++) canvas.data[i] = surface.data[i] / 255;
+  return canvas;
+}
+
 /** @internal Render and convert at the same checkpoints for both page APIs. */
 export function* renderPageToPixelsSteps(
   doc: Document, page: Page, opts: PixelOptions, context: OperationContext,
 ): OperationSteps<RasterPixels> {
-  const canvas = renderCanvas(doc, page, opts, { skipGlyphs: false });
+  const surface = renderSurface(doc, page, opts, { skipGlyphs: false });
   yield context.progress('render', 1, 1, page.Number);
-  const data = canvas.toRgba();
+  const pixels = surface instanceof Canvas
+    ? { width: surface.w, height: surface.h, stride: surface.w * 4, data: surface.toRgba() }
+    : surface;
   yield context.progress('pixels', 1, 1, page.Number);
-  return { width: canvas.w, height: canvas.h, stride: canvas.w * 4, data };
+  return pixels;
 }
 
 function renderPage(
@@ -2020,11 +2100,14 @@ function* renderDocumentToThumbnailsSteps(
   if (format === 'tiff' && (opts.compression === 'g3' || opts.compression === 'g4') && opts.mode !== 'bilevel')
     throw new TypeError(`ToThumbnails: compression '${opts.compression}' requires mode: 'bilevel'`);
 
-  const fitted = doc.Pages.map(page => fitThumbnail(page, maxSize, opts.box ?? 'crop', 'ToThumbnails'));
+  const batch = opts.backend && doc.Pages.length ? doc.rasterSnapshot() : undefined;
+  const source = batch?.source ?? doc;
+  const fitted = source.Pages.map(page => fitThumbnail(page, maxSize, opts.box ?? 'crop', 'ToThumbnails'));
 
   const images: Uint8Array[] = [];
+  const render = { skipGlyphs: false, snapshot: batch?.pdf };
   for (const { page, width, height } of fitted) {
-    images.push(yield* renderPageSteps(doc, page, { ...opts, width, height }, { skipGlyphs: false }, context, background));
+    images.push(yield* renderPageSteps(source, page, { ...opts, width, height }, render, context, background));
   }
   return images;
 }
@@ -2056,9 +2139,9 @@ export function renderThumbnailRgb(doc: Document, fitted: ReturnType<typeof fitT
  *  each page rather than a finished single-page file — there is no way to
  *  concatenate encoded TIFFs, so the frames must reach one `encodeTiff` call. */
 function renderPageToTiffFrame(
-  doc: Document, page: Page, opts: ImageOptions, background: Rgba,
+  doc: Document, page: Page, opts: ImageOptions, background: Rgba, snapshot?: Uint8Array,
 ): TiffFrame {
-  const canvas = renderCanvas(doc, page, opts, { skipGlyphs: false }, background);
+  const canvas = renderCanvas(doc, page, opts, { skipGlyphs: false, snapshot }, background);
   // Through the SAME frame builder `encodeCanvas` uses, so the single-page and
   // multi-page TIFF paths cannot disagree about what a mode means. This is the
   // path multi-page G4 goes through, which is the archival and fax interchange
@@ -2094,8 +2177,10 @@ export function* renderDocumentToTiffSteps(
   const frameOptions: ImageOptions = { ...opts, format: 'tiff' };
   resolveFormat(frameOptions, background);
   const frames: TiffFrame[] = [];
+  const batch = frameOptions.backend ? doc.rasterSnapshot() : undefined;
+  const source = batch?.source ?? doc;
   for (const n of pages) {
-    frames.push(renderPageToTiffFrame(doc, doc.Pages[n - 1], frameOptions, background));
+    frames.push(renderPageToTiffFrame(source, source.Pages[n - 1], frameOptions, background, batch?.pdf));
     yield context.progress('render', frames.length, pages.length, n);
   }
   const result = encodeTiff(frames, frameOptions.compression != null ? { compression: frameOptions.compression } : {});
@@ -2106,8 +2191,9 @@ export function* renderDocumentToTiffSteps(
 /** Render one page to a PNG. */
 export function renderPageToPng(
   doc: Document, page: Page, opts: ImageOptions = {}, archiveBounds?: BackdropOptions['archiveBounds'],
+  snapshot?: Uint8Array,
 ): Uint8Array {
-  return renderPage(doc, page, opts, { skipGlyphs: false, archiveBounds });
+  return renderPage(doc, page, opts, { skipGlyphs: false, archiveBounds, snapshot });
 }
 
 export function renderPageToPngAsync(doc: Document, page: Page, opts: ImageOptions = {}): Promise<Uint8Array> {

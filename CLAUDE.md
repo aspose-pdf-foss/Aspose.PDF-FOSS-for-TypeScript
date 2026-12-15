@@ -9989,6 +9989,10 @@ Source (`src/`):
   rasterizer, and glyph-outline drawing. Raw pixels use the same straight RGBA
   conversion as transparent PNG. The page canvas starts at the requested backdrop.
   Offscreen groups and masks retain their own PDF compositing rules.
+  **Invariant (`8v1q.2`):** A per-call raster backend sees a private plaintext
+  snapshot of the live document. Its exact packed RGBA dimensions are bounded
+  even for explicit sizes. Keep dispatch outside interpreter recovery so
+  caller errors propagate. Keep built-in samples in float until conversion.
   **Invariant (`s2i2.3`):** `PathsToSvg` serializes the supplied path snapshots
   in order, using the same CropBox matrix and SVG writer as `ToSvg`. A path's
   CTM runs before that matrix. Its recorded stroke width is already in page
