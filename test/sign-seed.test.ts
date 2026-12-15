@@ -70,6 +70,21 @@ describe('Sign honours a required /DigestMethod (puep.3 acceptance)', () => {
   });
 });
 
+describe.each(['adbe.x509.rsa_sha1', 'adbe.pkcs7.sha1'])('legacy signature seed %s', (subFilter) => {
+  it('refuses a required legacy subfilter without modifying the prepared document', async () => {
+    await expectRefusal({ subFilter: [subFilter], required: ['subFilter'] },
+      (d) => d.Sign(signerOf(buildSigner()), { fieldName: 'S' }), 'subFilter');
+  });
+
+  it.each(['Sign', 'Certify'] as const)('%s keeps detached CMS and SHA-256 for optional legacy hints', async (method) => {
+    const doc = Document.Open(prepared({ subFilter: [subFilter], digestMethod: ['SHA1'] }));
+    await doc[method](signerOf(buildSigner()), { fieldName: 'S' });
+    const out = doc.Save();
+    expect(Document.Open(out).Signatures[0].subFilter).toBe('adbe.pkcs7.detached');
+    expect(cmsOf(out).digestAlgorithm).toBe('sha256');
+  });
+});
+
 describe('Sign follows and checks the other entries (puep.3)', () => {
   it('takes the seed value\'s subfilter when the caller states none', async () => {
     const doc = Document.Open(prepared({ subFilter: ['ETSI.CAdES.detached'] }));
