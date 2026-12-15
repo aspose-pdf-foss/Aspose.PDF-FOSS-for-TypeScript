@@ -14242,6 +14242,15 @@ Source (`src/`):
   transport enforces the connection policy. A shared deadline and worker
   budget bound discovery. A pending transport promise or body read cannot
   hold the verification open after cancellation.
+  **Invariant (`9w91.3`).** **host-trust.ts** reads Node's system CAs only
+  when the caller selects `nodeSystemTrust`. Snapshot configured roots and
+  allowed origins before consulting a host provider. Only a successful path
+  sets `trustSource`, with configured anchors taking priority. Host
+  intermediates and roots never count as embedded DSS evidence.
+  **node-revocation.ts** provides the opt-in direct HTTP(S) transport.
+  Recheck exact origins before DNS, reject non-public answers, connect to a
+  checked address and retain the original TLS name. Discovery continues to
+  own deadlines, byte limits and evidence verification.
 - **encrypt.ts** / **crypto.ts** (standard handler) plus **pubsec.ts**
   (certificate-based `/Adobe.PubSec` encrypt/decrypt).
   **Invariant (`chp0.10`):** CMS validates the addressed recipient's issuer and

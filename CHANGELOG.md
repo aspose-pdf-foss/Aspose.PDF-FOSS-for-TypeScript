@@ -21,6 +21,14 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ### Added
 
+- **Use host CA certificates and a Node transport for signature verification.**
+  `VerifySignatures` accepts `hostTrust: nodeSystemTrust` or a custom store
+  provider. Trusted reports identify the anchor source in `trustSource`.
+  The same OpenSSL signature verifies as untrusted without its root and
+  trusted when the provider supplies it. `nodeRevocationDiscovery` enables
+  bounded OCSP and CRL requests to explicitly allowed origins. Both features
+  are opt-in. (9w91.3)
+
 - **Open password-protected AES-256-GCM PDFs.** The reader accepts Standard
   V6/R7 files with AESV4 strings and streams. Both iText fixtures open with
   either password and yield the expected page text and XMP title. Changing

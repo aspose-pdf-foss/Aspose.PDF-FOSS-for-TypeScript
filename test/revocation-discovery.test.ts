@@ -125,6 +125,19 @@ describe('VerifySignatures opt-in revocation discovery', () => {
     expect(transport).toHaveBeenCalledTimes(1);
   });
 
+  it('snapshots allowed origins before consulting a host trust source', async () => {
+    const transport = vi.fn((request: RevocationTransportRequest) => reply(request, bytes('goodOcsp')));
+    const allowedOrigins = [origin];
+    await Document.Open(signed).VerifySignatures({
+      at, revocationDiscovery: discovery(transport, { allowedOrigins }),
+      hostTrust() {
+        allowedOrigins.push('https://denied.test');
+        return { roots: [issuer] };
+      },
+    });
+    expect(transport.mock.calls.map(([r]) => r.url)).toEqual([origin + '/ocsp']);
+  });
+
   it('uses the origins authorized before existing callbacks run', async () => {
     const transport = vi.fn((request: RevocationTransportRequest) => reply(request, bytes('goodOcsp')));
     const allowedOrigins = [origin];

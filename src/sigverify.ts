@@ -6,6 +6,7 @@ import { verifyTimestampToken, type TimestampInfo } from './rfc3161.js';
 import { checkRevocation, matchRevocationIssuer, type RevocationMaterial } from './revocation.js';
 import type { RevocationDiscoveryOptions, RevocationTarget } from './revocation-discovery.js';
 import { verifyCertChain } from './chain.js';
+import type { HostTrustStore } from './host-trust.js';
 import { readXref } from './xref.js';
 import { digestByteRange, byteRangeContent, signatureRevisionEnd } from './signature.js';
 import type { SignatureField } from './signature.js';
@@ -35,10 +36,12 @@ export interface VerifyOptions {
   offline?: Map<string, RevocationMaterial>;
   /** Discover signer OCSP and CRL endpoints through an explicit transport and allowlist. */
   revocationDiscovery?: RevocationDiscoveryOptions;
-  /** Trusted root/intermediate certificates (DER). When supplied, each signer's
-   *  certificate path is built and validated to one of these anchors and the
-   *  result reported as `trusted`/`untrusted` (else `unchecked`). */
+  /** Configured root/intermediate certificates (DER). Paths to these anchors
+   *  take precedence over paths to host roots. Without anchors or a host
+   *  provider the chain stays unchecked. */
   trustAnchors?: Uint8Array[];
+  /** Opt in to host roots and untrusted intermediates, loaded once per verification. */
+  hostTrust?: () => HostTrustStore | Promise<HostTrustStore>;
   /** Evaluation time for revocation evidence and for certificate validity when
    *  the signature has no verified timestamp. Defaults to the current time. */
   at?: Date;
@@ -47,6 +50,7 @@ export interface VerifyOptions {
 /** Chain-validation inputs threaded into {@link verifySignature}. */
 export interface ChainCheckOptions {
   trustAnchors?: Uint8Array[];
+  hostRoots?: Uint8Array[];
   at?: Date;
   /** Extra intermediate certificates (e.g. read back from `/DSS`). */
   extraCerts?: Uint8Array[];
@@ -92,6 +96,8 @@ export interface SignatureReport {
   shadowAnalysis?: ShadowAnalysis;
   /** Certificate-chain trust against the supplied anchors. */
   chain: 'trusted' | 'untrusted' | 'unchecked';
+  /** The source of a successful path's anchor. Configured anchors take priority. */
+  trustSource?: 'configured' | 'host';
   /** Revocation status from caller-supplied or embedded validation material. */
   revocation: 'good' | 'revoked' | 'unknown' | 'unchecked';
   /** `/DocMDP` permitted-changes verdict for a certification signature or an
@@ -192,10 +198,17 @@ export function verifySignature(
     const signer = evidence.signerCertificate;
     if (signer && (sig.byteRange || isLegacyAdobeSignature(sig.subFilter))) {
       base.signerCert = certInfo(signer);
-      if (chain.trustAnchors?.length) {
+      if (chain.trustAnchors?.length || chain.hostRoots) {
         const at = base.timestamp?.valid ? base.timestamp.time : chain.at;
-        base.chain = verifyCertChain(signer, [...evidence.certificates, ...(chain.extraCerts ?? [])],
-          { trustAnchors: chain.trustAnchors, at }).status;
+        const pool = [...evidence.certificates, ...(chain.extraCerts ?? [])];
+        base.chain = 'untrusted';
+        for (const [source, trustAnchors] of [['configured', chain.trustAnchors], ['host', chain.hostRoots]] as const) {
+          if (trustAnchors?.length && verifyCertChain(signer, pool, { trustAnchors, at }).status === 'trusted') {
+            base.chain = 'trusted';
+            base.trustSource = source;
+            break;
+          }
+        }
       }
     }
   } catch (caught) { rethrowLimit(caught);

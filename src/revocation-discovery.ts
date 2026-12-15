@@ -80,6 +80,17 @@ function networkUrl(value: string): URL | undefined {
   return undefined;
 }
 
+/** Compile the same exact-origin check for discovery and its Node transport. @internal */
+export function revocationUrlPolicy(allowedOrigins: readonly string[], allowHttp = false): (value: string) => URL | undefined {
+  const origins = new Set(allowedOrigins.map((origin) => {
+    const url = networkUrl(origin);
+    if (!url || url.port === '0' || !/^https?:\/\/[^/?#]+\/?$/i.test(origin))
+      throw new RangeError('expected an exact HTTP(S) origin');
+    return url.origin;
+  }));
+  return value => approvedUrl(value, origins, allowHttp === true);
+}
+
 function approvedUrl(value: string, origins: ReadonlySet<string>, allowHttp: boolean): URL | undefined {
   const url = networkUrl(value);
   if (!url || (url.protocol !== 'https:' && !allowHttp) || !origins.has(url.origin)) return undefined;
@@ -163,13 +174,8 @@ export async function discoverRevocations(
     ocsp: boundedLimit(options.maxOcspBytes, MAX_OCSP_BYTES, 'maxOcspBytes'),
     crl: boundedLimit(options.maxCrlBytes, MAX_CRL_BYTES, 'maxCrlBytes'),
   };
-  const origins = new Set(options.allowedOrigins.map((origin) => {
-    const url = networkUrl(origin);
-    if (!url || !/^https?:\/\/[^/?#]+\/?$/i.test(origin)) throw new RangeError('expected an exact HTTP(S) origin');
-    return url.origin;
-  }));
-  if (origins.size === 0) return results;
-  const allowHttp = options.allowHttp === true;
+  if (!options.allowedOrigins.length) return results;
+  const approve = revocationUrlPolicy(options.allowedOrigins, options.allowHttp);
   const controller = new AbortController();
   const signal = externalSignal ? AbortSignal.any([externalSignal, controller.signal]) : controller.signal;
   const deadline = performance.now() + timeoutMs;
@@ -198,7 +204,7 @@ export async function discoverRevocations(
         const seen = new Set<string>();
         for (const endpoint of endpoints[kind]) {
           if (!hasBudget()) break;
-          const url = approvedUrl(endpoint, origins, allowHttp);
+          const url = approve(endpoint);
           if (!url || seen.has(url.href)) continue;
           seen.add(url.href);
           attempts++;

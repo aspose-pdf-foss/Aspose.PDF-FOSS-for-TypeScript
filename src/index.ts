@@ -337,6 +337,7 @@ export type {
   DocumentTimestampReport,
 } from './sigverify.js';
 export type { SignatureStructureFinding } from './sigstructure.js';
+export { nodeRevocationDiscovery } from './node-revocation.js';
 export type {
   RevocationDiscoveryOptions, RevocationTransport, RevocationTransportRequest, RevocationTransportResponse,
 } from './revocation-discovery.js';
@@ -353,6 +354,7 @@ export type {
 export { vriKey, readDssMaterial, readDssCerts } from './dss.js';
 export type { ValidationDataOptions, DssEntry } from './dss.js';
 export { verifyCertChain } from './chain.js';
+export { nodeSystemTrust, type HostTrustStore } from './host-trust.js';
 export type { ChainOptions, ChainResult } from './chain.js';
 export {
   buildTimeStampRequest, buildTimeStampToken, extractTimeStampToken,

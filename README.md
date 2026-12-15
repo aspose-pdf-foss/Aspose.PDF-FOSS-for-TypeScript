@@ -124,6 +124,8 @@ flowchart TD
   option on sealed signed bytes raises `UnsupportedFeatureError`.
   For signed encrypted PDFs, `AddValidationData` encrypts the appended data with the
   existing file key and preserves the signed byte prefix.
+  Signature verification uses configured trust anchors. You can also opt into
+  [host CA certificates](#use-host-trust) and [revocation discovery](#discover-revocation-endpoints).
   Revocation verification authenticates the issuer and OCSP responder and requires
   current evidence. A conclusive CRL must cover the full direct issuer scope.
   `VerifySignatures({ at })` sets the evidence evaluation time. OCSP responses without
@@ -5977,7 +5979,7 @@ processed units that were skipped; they are not a global percentage.
 
 The public entry points are organized around `Document` and `Page` (the core object model),
 `StdFont`/`EmbeddedFont` (text authoring), `Annotation` and `Field` (interactive content), and
-per-capability builders such as `PageGraphics`, `Flow` and `Table` — 645 public types plus 179
+per-capability builders such as `PageGraphics`, `Flow` and `Table` — 646 public types plus 181
 functions, classes and constants, grouped below by capability. Every name `index.ts` exports appears in one
 of these tables.
 
@@ -6132,7 +6134,7 @@ for work-unit boundaries and mutation/lifetime rules.
 | `ResetAction` | A ResetForm action: clear the named fields, or every field. |
 | `ResourceLimitError` | A document exceeded a `LoadLimits` bound; `limit`, `allowed` and `reached` say which and by how much. Not a `PdfParseError`. |
 | `RevocationFetcher` | A fetcher for revocation material: given the target and its issuer (DER), return the OCSP response / CRL bytes, or undefined when none is available. |
-| `RevocationDiscoveryOptions` | Exact allowed origins, caller transport, cancellation signal, and discovery limits. |
+| `RevocationDiscoveryOptions` | Exact allowed origins, transport, cancellation signal, and discovery limits. |
 | `RevocationStatus` | A revocation verdict for one certificate. |
 | `RevocationTransport` | Caller adapter that enforces destination policy and streams an OCSP or CRL response. |
 | `RevocationTransportRequest` | Authorized URL, method, headers, optional DER request, redirect policy, signal, and decoded response cap. |
@@ -6484,7 +6486,7 @@ for work-unit boundaries and mutation/lifetime rules.
 | `ValidationIssue` | A single validation finding. |
 | `ValueCheckReport` | What `Form.CheckValues()` found: the `rejected` values and the `unrecognised` scripts. |
 | `ValueRejection` | A field value its own recognised keystroke or validate rule rejects: `{ field, trigger, rule, value, message }`. |
-| `VerifyOptions` | Options for `VerifySignatures`, including page appearance analysis and opt-in revocation endpoint discovery. |
+| `VerifyOptions` | Options for `VerifySignatures`, including `trustAnchors`, `hostTrust`, page appearance analysis and opt-in revocation discovery. |
 | `WatermarkCandidate` | What `doc.FindWatermarks` returns: an `XObjectWatermark` or a `TextWatermark`, each with `pages`, `bbox` and `occurrences`. |
 | `WatermarkOccurrence` | One place a watermark candidate was found: `page`, `bbox`, and its own `text` or its `Do`'s `addr`. |
 | `WatermarkOptions` | Options for AddWatermark. |
@@ -6707,7 +6709,7 @@ the opened file or in the bytes created by signing in the current session.
 `integrity` checks the PDF byte-range digest. `signature` checks the digital
 signature using the algorithm for the field’s `subFilter`, including the two
 [historical Adobe formats](#verify-historical-adobe-signatures). `chain`
-reports trust against the supplied DER `trustAnchors`. The report
+reports trust against configured DER `trustAnchors` or optional host roots. The report
 also includes byte coverage, revocation status, and any applicable DocMDP and
 FieldMDP verdicts. The signature with the latest usable signed byte range
 carries `unsignedContent` when both its digest and signature verify.
@@ -6802,7 +6804,10 @@ appends apply the document's `LoadLimits` when reading the stored layout.
 | `SignatureAppearance` | A visible signature appearance request. |
 | `SignatureField` | Signature field name, format, byte range and contents. A historical `adbe.x509.rsa_sha1` field can include its signer-first DER `certificates` from `/Cert`. |
 | `SignatureFieldInit` | Options for Form.AddSignatureField / Page.AddSignatureField, including an optional `seedValue`. |
-| `SignatureReport` | Signature format (`subFilter`), PDF byte-range digest (`digestAlgorithm`), integrity, signature validity, trust, coverage, modifications, permissions and structural findings, plus optional `unsignedContent` and `shadowAnalysis`. |
+| `SignatureReport` | Signature format (`subFilter`), PDF byte-range digest (`digestAlgorithm`), integrity, signature validity, chain trust and optional `trustSource`, coverage, modifications, permissions and structural findings, plus optional `unsignedContent` and `shadowAnalysis`. |
+| `HostTrustStore` | DER `roots` and optional DER `intermediates` returned by a synchronous or asynchronous `hostTrust` provider. |
+| `nodeSystemTrust()` | Read system CA certificates through Node's TLS API and return a `HostTrustStore`. |
+| `nodeRevocationDiscovery(options)` | Build `RevocationDiscoveryOptions` with the Node HTTP(S) transport. Supply `allowedOrigins` and optional discovery limits. |
 | `SignatureStructureFinding` | Finding kind, with a zero-based byte offset for unsigned data after the last verified PDF footer. |
 | `ShadowAnalysis` | Signed-to-current page appearance findings and signed page numbers that could not be compared. |
 | `ShadowFinding` | Signed page number, appearance change kind, and overlay evidence for one finding. |
@@ -6828,10 +6833,41 @@ appends apply the document's `LoadLimits` when reading the stored layout.
 | `findIssuer` | Match an issuer cryptographically. This helper returns the target itself when no match is available. |
 | `vriKey` | The `/VRI` key for a signature: the uppercase base-16 SHA-1 of its `/Contents` value (the whole signature byte string, padding included). |
 
+#### Use host trust
+
+By default, verification leaves `chain` unchecked and reads no host store.
+Pass `trustAnchors` for configured DER certificates, `hostTrust` for host
+certificates, or both. A trusted report identifies the successful anchor
+in `trustSource`. A `'configured'` path takes precedence over a `'host'` path.
+An empty host store without a matching configured anchor gives an
+`'untrusted'` verdict for a resolved signer.
+
+```ts
+import { Document, nodeSystemTrust } from '@asposefoss/pdf';
+
+const doc = Document.OpenFile('signed.pdf');
+const reports = await doc.VerifySignatures({ hostTrust: nodeSystemTrust });
+for (const report of reports) console.log(report.chain, report.trustSource);
+```
+
+`nodeSystemTrust` reads CA certificates from
+[`tls.getCACertificates('system')`](https://nodejs.org/api/tls.html#tlsgetcacertificatestype)
+on Node 22.15+, 23.10+ and later releases. It leaves TLS defaults unchanged
+and throws `UnsupportedFeatureError` when the API is unavailable. System
+CA selection varies by platform. Choose this provider only if those CAs
+are appropriate for PDF signing in your application.
+
+For a deployment-specific store, supply a function returning
+`{ roots, intermediates }` or a promise for that object. Verification reads
+it once per signed document per call. Provider errors propagate to the caller.
+Intermediates help build paths and identify revocation issuers. Only the
+roots can establish host trust. Host material never counts as embedded
+validation evidence. Selecting a trust source enables no network requests.
+
 #### Discover revocation endpoints
 
 `VerifySignatures` makes zero discovery requests by default. Set
-`revocationDiscovery` with exact allowed origins and a caller-supplied
+`revocationDiscovery` with exact allowed origins and a Node or custom
 `RevocationTransport` to enable discovery for signers with valid signatures,
 intact PDF digests, and cryptographically matched issuers. Discovery starts
 after the existing offline, embedded DSS, and callback evidence has been
@@ -6839,17 +6875,24 @@ evaluated. It tries allowed OCSP endpoints with a DER POST, followed by CRL GET
 requests for direct, unrestricted distribution points. [OCSP HTTP profile](https://www.rfc-editor.org/rfc/rfc6960.html#appendix-A) · [CRL distribution points](https://www.rfc-editor.org/rfc/rfc5280.html#section-4.2.1.13)
 
 ```ts
+import { nodeRevocationDiscovery } from '@asposefoss/pdf';
+
 const reports = await doc.VerifySignatures({
   trustAnchors,
-  revocationDiscovery: {
+  revocationDiscovery: nodeRevocationDiscovery({
     allowedOrigins: ['https://status.example.test'],
-    transport: policyTransport,
-    signal: controller.signal,
-  },
+    timeoutMs: 3000,
+  }),
 });
 ```
 
-`policyTransport` implements the connection policy. It must enforce public
+The Node adapter requires public DNS answers and connects directly to the
+first approved address, retaining the hostname for TLS and HTTP. It rejects
+redirects and compressed responses. Requests can disclose certificate
+identifiers to allowed responders. List only origins you intend to contact.
+
+For a custom connection policy, pass `{ allowedOrigins, transport }` directly
+as `revocationDiscovery`. Your transport must enforce public
 destinations on the actual connection after DNS resolution, disable redirects,
 honor the supplied `AbortSignal`, and stream decoded bytes in bounded chunks.
 Return the HTTP `status`, effective response `url`, and a decoded

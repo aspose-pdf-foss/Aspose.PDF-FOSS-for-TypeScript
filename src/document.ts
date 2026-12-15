@@ -4126,13 +4126,22 @@ export class Document {
   async VerifySignatures(opts: VerifyOptions = {}): Promise<SignatureReport[]> {
     const stored = this.storedByteImage();
     if (!stored) return [];
+    // Capture authorization before any asynchronous work or provider callback.
+    const { hostTrust, revocationDiscovery: policy } = opts;
+    const trustAnchors = opts.trustAnchors?.map(cert => Uint8Array.from(cert));
+    const discovery = policy && { ...policy, allowedOrigins: [...policy.allowedOrigins] };
+    const discoveryAt = discovery && opts.at ? new Date(opts.at) : undefined;
     const bytes = this.snapshotForAuthentication(stored);
     // Re-parse the stored bytes for the /ByteRange and /Contents as written.
     const src = await this.reopenForOperation(bytes);
     const signed = src.Signatures.filter(hasSignatureData);
-    // Chain validation (V2) is synchronous; feed it any /DSS-embedded certs as
-    // extra intermediates and validate against the caller's trust anchors.
-    const chain = { trustAnchors: opts.trustAnchors, at: opts.at, extraCerts: readDssCerts(src) };
+    // Keep host material separate from embedded evidence when determining
+    // whether the document contains long-term validation data.
+    const dssCerts = readDssCerts(src);
+    const host = signed.length && hostTrust ? await hostTrust() : undefined;
+    const hostRoots = host?.roots.map(cert => Uint8Array.from(cert));
+    const extraCerts = [...dssCerts, ...(host?.intermediates ?? []).map(cert => Uint8Array.from(cert))];
+    const chain = { trustAnchors, hostRoots, at: opts.at, extraCerts };
     const checkStructure = src.signatureStructure(bytes);
     const verified: ReturnType<typeof verifySignature>[] = [];
     for (const field of signed) {
@@ -4177,13 +4186,11 @@ export class Document {
     // any LTV validation data embedded in the document's /DSS (PAdES-B-LT).
     const dssMaterial = readDssMaterial(src);
     const offline = opts.offline ?? dssMaterial;
-    const policy = opts.revocationDiscovery;
-    const discovery = policy && { ...policy, allowedOrigins: [...policy.allowedOrigins] };
-    const discoveryAt = discovery && opts.at ? new Date(opts.at) : undefined;
     if (opts.getOCSP || opts.getCRL || offline.size > 0 || discovery) {
-      const revOpts: VerifyOptions = { ...opts, offline };
+      const revOpts: VerifyOptions = { ...opts, trustAnchors, offline };
+      const issuers = [...extraCerts, ...(hostRoots ?? [])];
       const checks = await Promise.all(verified.map(({ report, evidence }) =>
-        checkSignatureRevocation(report.name, evidence, revOpts, chain.extraCerts)));
+        checkSignatureRevocation(report.name, evidence, revOpts, issuers)));
       const eligible: { report: SignatureReport; target: RevocationTarget }[] = [];
       checks.forEach(({ status, target }, i) => {
         const report = reports[i];
@@ -4203,7 +4210,7 @@ export class Document {
     reports.forEach((report) => {
       if (isLegacyAdobeSignature(report.subFilter)) return;
       const hasT = report.timestamp?.valid === true || docTsValid;
-      const hasLT = dssMaterial.has(report.name) || chain.extraCerts.length > 0;
+      const hasLT = dssMaterial.has(report.name) || dssCerts.length > 0;
       const hasA = docTsValid;
       report.padesLevel = hasLT && hasA ? 'B-LTA' : hasLT ? 'B-LT' : hasT ? 'B-T' : 'B-B';
     });
