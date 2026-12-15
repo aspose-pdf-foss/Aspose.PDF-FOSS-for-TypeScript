@@ -325,6 +325,7 @@ export type { OcrEngine, OcrImage, OcrSpan } from './ocr.js';
 export type { PositionedOcrSpan } from './ocrlayer.js';
 export type { RecognizeTextOptions, RecognizeTextPage, RecognizeTextReport } from './recognizetext.js';
 export type { MakeSearchableOptions, MakeSearchablePage, MakeSearchableReport } from './makesearchable.js';
+export { hocrEngine, parseHocr } from './hocr.js';
 export { aiOcrEngine } from './aiocr.js';
 export type { AiOcrOptions } from './aiocr.js';
 export type { AiUsage } from './aimodel.js';

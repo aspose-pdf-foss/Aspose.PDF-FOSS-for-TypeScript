@@ -88,6 +88,7 @@ flowchart TD
 
 - **Generator XML** — [bind and save Aspose.Pdf templates](#bind-an-asposepdf-xml-template) with styled paragraphs, spanning table cells, vector shapes and images. Supply a transform to generate a layout from your own XML.
 - **Text-page layout** — preview and [close excess vertical gaps](#preview-and-close-gaps-on-a-page), [compact two adjacent pages](#compact-two-adjacent-pages) when the second page’s text fits, or [stack two or three columns](#stack-columns-on-a-page) with highlights following the marked lines.
+- **hOCR import** — [make scanned pages searchable](#import-hocr-words) with word boxes from an hOCR provider, or read the words and their PDF coordinates without editing the document.
 - **Scan inspection** — find ink bounds, blank-page candidates and groups of pages that render identically with `doc.InspectScans()`.
 - **Scan cleanup and cell extraction** — preview crop boxes, choose which duplicate sheets to remove, trim margins, or extract a spread as two clipped pages.
 - **Unequal horizontal slices** — cut selected pages at distances measured from the displayed top edge, with the other pages kept in source order.
@@ -5905,6 +5906,35 @@ const tesseract: OcrEngine = {
 
 Pages that already have text are skipped and reported unless `force: true` (which adds a layer and removes none). A page the engine fails on is reported and the run continues. The layer uses a built-in glyphless font, so every script extracts with no font files, and PDF/A and PDF/UA validation are unaffected; in a tagged document the layer is marked as an artifact. A document with signature fields is refused, since a new layer on every page would invalidate them.
 
+### Import hOCR Words
+
+Use `hocrEngine` when your OCR service returns hOCR markup for each image.
+The callback receives the rendered page and an optional abort signal. It can
+return a string or UTF-8 bytes directly or through a promise.
+
+```ts
+import { Document, hocrEngine, parseHocr } from '@asposefoss/pdf';
+
+async function addSearchLayer(
+  pdf: Uint8Array,
+  recognize: (png: Uint8Array, signal?: AbortSignal) => Promise<string>,
+) {
+  const doc = Document.Open(pdf);
+  const engine = hocrEngine((image, { signal }) => recognize(image.bytes, signal));
+  const report = await doc.MakeSearchable(engine, { dpi: 200 });
+  return { pdf: doc.Save(), report };
+}
+
+const words = parseHocr('<span class="ocrx_word" title="bbox 10 5 35 25">Scan</span>');
+// [{ text: 'Scan', box: [10, 5, 35, 25] }]
+```
+
+For read-only results, pass the same engine to `doc.RecognizeText`. The
+adapter scales the full `ocr_page` box to the rendered image, including any
+blank margins. Without a page box it assumes the provider used the input
+pixels. The OCR pipeline clips the words and maps them through the page's
+crop and rotation. An empty result leaves the page unchanged.
+
 ### Summarize, Ask and Describe Images
 
 Three more features take any `AiModel`. `Summarize` handles a document of any length — one request when it fits, otherwise the parts are summarized and the summaries combined. `Ask` ranks the document's passages against the question locally (no extra model calls), sends the best few, and returns the answer with the pages it cites; `found` is false when those passages do not contain it. `GenerateAltText` writes `/Alt` for every figure that lacks one — in an untagged document it describes each picture and then auto-tags the document:
@@ -6035,7 +6065,7 @@ processed units that were skipped; they are not a global percentage.
 
 The public entry points are organized around `Document` and `Page` (the core object model),
 `StdFont`/`EmbeddedFont` (text authoring), `Annotation` and `Field` (interactive content), and
-per-capability builders such as `PageGraphics`, `Flow` and `Table` — 647 public types plus 181
+per-capability builders such as `PageGraphics`, `Flow` and `Table` — 647 public types plus 183
 functions, classes and constants, grouped below by capability. Every name `index.ts` exports appears in one
 of these tables.
 
@@ -6981,6 +7011,8 @@ it. An unsuccessful attempt with no other conclusive evidence yields
 | `MakeSearchableOptions` | Options for `MakeSearchable`: `pages`, `force` (OCR pages that already have text), `dpi` (default 200), `signal`, `onPage`. |
 | `MakeSearchablePage` | One page's outcome: `status` `ocr`, `skipped` (`reason: 'has-text'`) or `failed` (`reason` the error), with `spans` written and `dropped`. |
 | `MakeSearchableReport` | What `MakeSearchable` did: one `MakeSearchablePage` per selected page. |
+| `parseHocr(source, image?, limits?)` | Read one hOCR string or UTF-8 byte array into `OcrSpan[]` in document order. Supply `{ width, height }` to scale the page box to image pixels. Defaults to source coordinates and `LoadLimits.defaults`. |
+| `hocrEngine(recognize, limits?)` | Adapt a synchronous or asynchronous `recognize(image, { signal })` callback returning one page of hOCR to an `OcrEngine`. Optional `LoadLimits` apply to each result. |
 | `aiOcrEngine(model, opts?)` | An `OcrEngine` over any `AiModel`: one request per page asking for lines and boxes on a 0–1000 grid, scaled to pixels; a reply wrapped in one markdown code fence is accepted, a malformed one throws `AiServiceError`. |
 | `AiOcrOptions` | Options for `aiOcrEngine`: a `language` hint for the prompt, and `maxTokens` (default 4096). |
 | `AiUsage` | Token counts summed across the requests one AI feature made: `inputTokens`, `outputTokens`. |
@@ -7602,6 +7634,12 @@ still carries GitHub's number.
 
 ## Scope and Limitations
 
+- **hOCR import** reads `ocrx_word` and `ocr_word` elements with integer
+  `bbox` coordinates. It skips blank words and invalid word boxes before
+  the OCR pipeline counts dropped spans. Multiple `ocr_page` elements or
+  an invalid page box raise `PdfParseError`, reported as a failed page
+  through the engine. Supply your own recognizer. The importer does not
+  run scripts, load referenced images or infer words from line boxes.
 - **Generator XML** supports document and page sizes, landscape orientation,
   margins, text states, numbered headings (levels 1–6), text cells with row
   and column spans, fixed or equal column widths, repeated header rows,

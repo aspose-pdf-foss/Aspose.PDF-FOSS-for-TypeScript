@@ -21,6 +21,12 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ### Added
 
+- **Import hOCR words from a caller's OCR service.** `parseHocr` reads
+  word text and pixel boxes. `hocrEngine` scales them to each rendered
+  page for `RecognizeText` and `MakeSearchable`. Tests on an offset crop
+  at 144 DPI found both words after saving and reopening at all four
+  rotations, with byte-identical page renders. (sxh9.3)
+
 - **Save and reuse generator templates.** `Document.SaveXml()` writes the
   source pages from successful `BindXml` calls, keeping overflow sheets
   and subsequent PDF edits out of the template. A synchronous `transform`

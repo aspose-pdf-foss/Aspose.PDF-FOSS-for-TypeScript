@@ -14085,7 +14085,10 @@ Source (`src/`):
   and the read-only report for `doc.RecognizeText` (`1t5g.5`). Both workflows
   consume the same clipped boxes and PDF-space corners from `ocrlayer.ts`.
   `makesearchable.ts` writes the overlay and guards signature fields. `aiocr.ts` is the
-  `AiModel` adapter.
+  `AiModel` adapter. **hocr.ts** reads one HTML page per callback, extracts
+  word boxes and scales the provider's page rectangle to the input image.
+  Keep whitespace around the text by using the whole page box for scaling.
+  Leave clipping and PDF coordinates to `ocrlayer.ts`.
   **Invariant:** the page→pixel matrix is `ocrDeviceMatrix`, which is
   `renderCanvas`'s composition (`baseMatrix` × scale) — one owner, so the
   rendered image and the layer cannot disagree about where a pixel is. The
