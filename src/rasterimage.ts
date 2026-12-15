@@ -1,11 +1,8 @@
 /**
  * A decoded raster, ready to become a PDF image XObject.
  *
- * Produced by every image-input decoder in this repo (`bmp.ts`, `tiff.ts`) and
- * consumed in exactly one place, `imageembed.ts`'s `buildRasterXObject`. It is
- * a type-only leaf and imports nothing, which is what lets both decoders
- * depend on it without a cycle and what keeps either of them free of PDF
- * knowledge.
+ * The BMP, TIFF, GIF and WebP decoders share this type-only leaf with
+ * image embedding and composition. It keeps PDF knowledge out of the decoders.
  *
  * Rows are TOP-DOWN and padded to a byte boundary only -- never a format's own
  * row stride -- so `samples` can be handed to a PDF image stream unchanged.

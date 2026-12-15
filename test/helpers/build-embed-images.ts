@@ -39,13 +39,13 @@ function chunk(type: string, data: number[]): number[] {
   return [...u32(data.length), ...t, ...data, 0, 0, 0, 0];
 }
 
-/** Build an 8-bit PNG. colorType: 0 gray, 2 RGB, 3 palette, 6 RGBA.
+/** Build an 8-bit PNG. colorType: 0 gray, 2 RGB, 3 palette, 4 gray+alpha, 6 RGBA.
  *  `rows` is the unfiltered sample data, one number per byte, row-major. */
 export function buildPng(
-  width: number, height: number, colorType: 0 | 2 | 3 | 6,
+  width: number, height: number, colorType: 0 | 2 | 3 | 4 | 6,
   rows: number[], opts: { palette?: number[]; trns?: number[] } = {},
 ): Uint8Array {
-  const channels = colorType === 0 ? 1 : colorType === 2 ? 3 : colorType === 3 ? 1 : 4;
+  const channels = colorType === 0 ? 1 : colorType === 2 ? 3 : colorType === 3 ? 1 : colorType === 4 ? 2 : 4;
   const rowLen = width * channels;
   // prefix each scanline with filter byte 0 (None)
   const filtered: number[] = [];
@@ -58,7 +58,7 @@ export function buildPng(
   const ihdr = [...u32(width), ...u32(height), 8, colorType, 0, 0, 0];
   const out = [...sig, ...chunk('IHDR', ihdr)];
   if (colorType === 3 && opts.palette) out.push(...chunk('PLTE', opts.palette));
-  if (colorType === 3 && opts.trns) out.push(...chunk('tRNS', opts.trns)); // after PLTE, before IDAT
+  if (opts.trns) out.push(...chunk('tRNS', opts.trns)); // after PLTE, before IDAT
   out.push(...chunk('IDAT', idat));
   out.push(...chunk('IEND', []));
   return new Uint8Array(out);

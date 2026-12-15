@@ -265,6 +265,7 @@ export type {
 } from './raster.js';
 export type { TiffFrame, TiffEncodeOptions } from './tiffencode.js';
 export { encodeTiff } from './tiffencode.js';
+export { composeImages, type ComposeImagesOptions } from './composeimages.js';
 export { encodeG4 } from './ccittencode.js';
 export type { G4EncodeOptions } from './ccittencode.js';
 export type { TiffExportOptions, ThumbnailOptions } from './raster.js';

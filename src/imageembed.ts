@@ -68,8 +68,8 @@ export function sniffImageFormat(data: Uint8Array, error = 'AddImage: unrecogniz
   throw new UnsupportedFeatureError(error);
 }
 
-/** Parse a baseline/progressive JPEG SOF marker into an Image XObject. */
-export function buildJpegXObject(data: Uint8Array): BuiltImage {
+/** Read the SOF dimensions without allocating JPEG coefficient buffers. */
+export function jpegHeader(data: Uint8Array) {
   let i = 2; // skip SOI (FF D8)
   let adobe = false; // Adobe APP14 marker present (CMYK is stored inverted)
   while (i + 1 < data.length) {
@@ -97,22 +97,28 @@ export function buildJpegXObject(data: Uint8Array): BuiltImage {
       const cs = nc === 1 ? 'DeviceGray' : nc === 3 ? 'DeviceRGB' : nc === 4 ? 'DeviceCMYK' : undefined;
       if (cs === undefined)
         throw new UnsupportedFeatureError(`AddImage: unsupported JPEG with ${nc} components`);
-      const dict: PdfDict = new Map<string, PdfObject>([
-        ['Type', name('XObject')],
-        ['Subtype', name('Image')],
-        ['Width', width],
-        ['Height', height],
-        ['BitsPerComponent', precision],
-        ['ColorSpace', name(cs)],
-        ['Filter', name('DCTDecode')],
-      ]);
-      // Adobe-tagged CMYK JPEGs store inverted samples; flip them back via /Decode.
-      if (nc === 4 && adobe) dict.set('Decode', [1, 0, 1, 0, 1, 0, 1, 0]);
-      return { stream: { kind: 'stream', dict, raw: data } };
+      return { width, height, precision, cs, adobe };
     }
     i += segLen; // skip this segment
   }
   throw new PdfParseError('AddImage: no SOF marker found in JPEG');
+}
+
+/** Parse a baseline/progressive JPEG SOF marker into an Image XObject. */
+export function buildJpegXObject(data: Uint8Array): BuiltImage {
+  const { width, height, precision, cs, adobe } = jpegHeader(data);
+  const dict: PdfDict = new Map<string, PdfObject>([
+    ['Type', name('XObject')],
+    ['Subtype', name('Image')],
+    ['Width', width],
+    ['Height', height],
+    ['BitsPerComponent', precision],
+    ['ColorSpace', name(cs)],
+    ['Filter', name('DCTDecode')],
+  ]);
+  // Adobe-tagged CMYK JPEGs store inverted samples; flip them back via /Decode.
+  if (cs === 'DeviceCMYK' && adobe) dict.set('Decode', [1, 0, 1, 0, 1, 0, 1, 0]);
+  return { stream: { kind: 'stream', dict, raw: data } };
 }
 
 /** Map a decoded raster onto an Image XObject, reusing the PNG path's parts.
@@ -311,6 +317,7 @@ const ADAM7_PASSES: [number, number, number, number][] = [
  *  Supported at bit depth >= 8 (byte-aligned pixels). */
 function deinterlaceAdam7(
   inflated: Uint8Array, width: number, height: number, channels: number, bitDepth: number,
+  requireComplete: boolean,
 ): Uint8Array {
   if (bitDepth < 8)
     throw new UnsupportedFeatureError('AddImage: interlaced PNG below 8-bit is not supported');
@@ -322,6 +329,8 @@ function deinterlaceAdam7(
     const ph = ys >= height ? 0 : Math.ceil((height - ys) / ystep);
     if (pw === 0 || ph === 0) continue;
     const passBytes = (pw * pxBytes + 1) * ph;
+    if (requireComplete && off + passBytes > inflated.length)
+      throw new PdfParseError('PNG: truncated Adam7 pass');
     const passSamples = applyPredictor(inflated.subarray(off, off + passBytes), {
       predictor: 15, colors: channels, bpc: bitDepth, columns: pw,
     });
@@ -339,7 +348,8 @@ function deinterlaceAdam7(
   return full;
 }
 
-function buildPngXObject(data: Uint8Array, limits: LoadLimits): BuiltImage {
+/** Keep header inspection separate from inflation for multi-image layouts. */
+export function openPng(data: Uint8Array, limits: LoadLimits) {
   let width = 0, height = 0, bitDepth = 0, colorType = -1, interlace = 0;
   let palette: Uint8Array | undefined;
   let trns: Uint8Array | undefined;
@@ -375,6 +385,13 @@ function buildPngXObject(data: Uint8Array, limits: LoadLimits): BuiltImage {
   if (hasAlpha && bitDepth !== 8)
     throw new UnsupportedFeatureError('AddImage: PNG with alpha is only supported at 8-bit depth');
 
+  return { width, height, bitDepth, colorType, channels, hasAlpha, palette, trns, interlace, idatParts };
+}
+
+export function pngSamples(
+  png: ReturnType<typeof openPng>, limits: LoadLimits, requireComplete = false,
+): Uint8Array {
+  const { idatParts, width, height, channels, bitDepth, interlace } = png;
   // Concatenate and inflate IDAT, then reverse PNG row filters via predictor 15
   // (per-pass for an interlaced image, whole-raster otherwise).
   const idatLen = idatParts.reduce((n, p) => n + p.length, 0);
@@ -384,9 +401,17 @@ function buildPngXObject(data: Uint8Array, limits: LoadLimits): BuiltImage {
   // data past the rows the header needs is tolerated, as it was, up to the
   // bounds — a bomb stops there instead of after inflating.
   const inflated = new InputDecoder(limits, 'PNG image data').inflate(idat);
-  const samples = interlace === 1
-    ? deinterlaceAdam7(inflated, width, height, channels, bitDepth)
-    : applyPredictor(inflated, { predictor: 15, colors: channels, bpc: bitDepth, columns: width });
+  if (interlace === 1)
+    return deinterlaceAdam7(inflated, width, height, channels, bitDepth, requireComplete);
+  if (requireComplete && inflated.length !== (Math.ceil(width * channels * bitDepth / 8) + 1) * height)
+    throw new PdfParseError('PNG: incorrect scanline length');
+  return applyPredictor(inflated, { predictor: 15, colors: channels, bpc: bitDepth, columns: width });
+}
+
+function buildPngXObject(data: Uint8Array, limits: LoadLimits): BuiltImage {
+  const png = openPng(data, limits);
+  const { width, height, bitDepth, colorType, channels, hasAlpha, palette, trns } = png;
+  const samples = pngSamples(png, limits);
 
   if (hasAlpha) {
     // Split interleaved color+alpha (8-bit) into separate color and alpha planes.

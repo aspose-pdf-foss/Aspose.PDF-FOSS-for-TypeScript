@@ -7868,14 +7868,16 @@ Source (`src/`):
   **Note:** a JPEG is not decoded at embed, so nothing here bounds it — its
   header is read, the bytes are passed through, and decoding it later runs
   under the PDF-side bounds `ibzo.3` put on `DCTDecode`.
+- **composeimages.ts** — measure encoded stills before decoding. Charge the
+  padded PNG strip or the total area of the TIFF frames to `maxCanvasPixels`.
+  Convert the first frame of each file to straight RGBA in input order.
 - **rasterimage.ts**, **bmp.ts**, **tiff.ts** — raster image INPUT, the decoders
   behind embedding a `.bmp` or `.tif`. Note the direction: `jpeg.ts`, `jpx.ts`
   and `jbig2.ts` decode streams already inside a PDF, and these turn a file on
   disk into one.
   **Invariant:** `rasterimage.ts` is a TYPE-ONLY leaf importing nothing. Both
-  decoders produce a `RasterImage` and exactly one place consumes it —
-  `imageembed.ts`'s `buildRasterXObject` — which is what lets the two depend on
-  it without a cycle and keeps either of them free of PDF knowledge.
+  decoders produce a `RasterImage` for `buildRasterXObject` or `composeImages`.
+  Neither decoder needs PDF knowledge.
   **Invariant:** its rows are TOP-DOWN and padded to a BYTE boundary only, never
   a format's own row stride, so `samples` can be handed to a PDF image stream
   unchanged. Both formats store rows their own way, so both convert on the way

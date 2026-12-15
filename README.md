@@ -166,6 +166,7 @@ flowchart TD
   rectangle), and vector paths (`GetPaths`) from any page. Edit individual paths or
   export a selection to SVG. Search or replace text with `Search`/`ReplaceText`,
   including annotation-carried and annotation-drawn text.
+- Combine encoded images at their original pixel sizes with `composeImages` to make a PNG strip or a multipage TIFF.
 - Audit print resolution with `page.GetImagePlacements({ minDpi })`. Each draw reports its bounds and effective DPI along both axes. Call `Hide()` or `Replace(data)` on a placement to change that draw alone.
 - Enumerate and edit embedded images through `page.Images`/`page.InlineImages` — `RawData`
   returns the encoded stream bytes, `img.Replace(data)` swaps the picture in place, and
@@ -2201,6 +2202,28 @@ file.
 Logical structure *inside* a template is not supported — `MarkContent` and a
 `tag:` on the template's own page would reference a page that is never written.
 Tag the placement instead.
+
+### Combine Image Files
+
+Use `composeImages` directly on file bytes. A horizontal strip aligns images
+at the top. A vertical strip aligns them on the left. Both return a PNG with
+transparent padding around shorter or narrower images. TIFF output keeps
+each image in its own frame.
+
+```ts
+import { readFileSync, writeFileSync } from 'node:fs';
+import { composeImages, LoadLimits } from '@asposefoss/pdf';
+
+const scans = [readFileSync('front.jpg'), readFileSync('back.png')];
+const limits = LoadLimits.defaults.with({ maxCanvasPixels: 20_000_000 });
+writeFileSync('strip.png', composeImages(scans, { mode: 'vertical', limits }));
+writeFileSync('scans.tif', composeImages(scans, { mode: 'tiff', limits }));
+```
+
+The inputs keep their order and stored pixel dimensions, including repeats.
+`maxImagePixels` bounds each input. `maxCanvasPixels` counts the entire
+strip including padding, or the sum of all frame areas for TIFF. The library
+checks both limits before decoding pixels.
 
 ### Insert Images
 
@@ -5926,7 +5949,7 @@ processed units that were skipped; they are not a global percentage.
 
 The public entry points are organized around `Document` and `Page` (the core object model),
 `StdFont`/`EmbeddedFont` (text authoring), `Annotation` and `Field` (interactive content), and
-per-capability builders such as `PageGraphics`, `Flow` and `Table` — 644 public types plus 178
+per-capability builders such as `PageGraphics`, `Flow` and `Table` — 645 public types plus 179
 functions, classes and constants, grouped below by capability. Every name `index.ts` exports appears in one
 of these tables.
 
@@ -6007,6 +6030,7 @@ for work-unit boundaries and mutation/lifetime rules.
 | `ComparisonMarkupOptions` | Select the source or destination copy and set text comparison options. |
 | `ComparisonMarkupResult` | An independently editable marked document and the text comparison used to annotate it. |
 | `ComparisonPdfOptions` | Optional report title, unchanged context length, and font bytes for the PDF writer. |
+| `ComposeImagesOptions` | Required `mode` (`'horizontal'`, `'vertical'` or `'tiff'`) and optional `limits` (defaults to `LoadLimits.defaults`). |
 | `ContactSheetOptions` | Optional ordered 1-based `pages` (default all), maximum `columns` (3), thumbnail `maxSize` (160 px), `margin` (8 px) and `annotations` (true). |
 | `ContentItem` | A marked-content reference owned by a structure element. |
 | `ConvertCategory` | A category of document changes that a standards conversion can report or preserve. |
@@ -6477,6 +6501,7 @@ for work-unit boundaries and mutation/lifetime rules.
 | `encodeBmp` | Encode interleaved top-down 8-bit RGB as an uncompressed 24-bit BMP. @param width pixels, ≥ 1 @param height pixels, ≥ 1 @param samples `width * height * 3` bytes, RGB order, TOP-DOWN |
 | `encodeGif` | Encode interleaved top-down 8-bit RGB as a GIF89a. |
 | `encodeTiff(frames, opts?)` | Encode an ordered, nonempty array of `TiffFrame` values as one TIFF and return its bytes. |
+| `composeImages(inputs, options)` | Combine a nonempty `readonly Uint8Array[]` of PNG, JPEG, BMP, GIF or TIFF files. Returns PNG strip or multipage TIFF bytes as a `Uint8Array`. See `ComposeImagesOptions`. |
 | `encodeStream(bytes, filter, extraDict?)` | Build a `PdfStream` whose payload is `bytes` encoded with `filter`; `decodeStream` returns the input exactly |
 | `ascii85Encode(input)` | ASCII85 encode, terminated by `~>` |
 | `asciiHexEncode(input)` | ASCIIHex encode, terminated by `>` |
@@ -7596,6 +7621,7 @@ still carries GitHub's number.
 - **Text authoring: Standard-14 or embedded sfnt fonts** — `AddText`/`AddTextBlock` accept the 12 Latin Standard-14 fonts (Helvetica/Times/Courier families, WinAnsiEncoding) or a font embedded via `doc.AddFont`/`AddFontFile`. Embedding supports TrueType (`glyf`, subset as `FontFile2`) and CFF OpenType (`.otf`, subset as `FontFile3` `/CIDFontType0C`, whole-embed fallback for malformed CFF), fed from raw sfnt (`.ttf`/`.otf`) or **WOFF/WOFF2** web fonts; **bare CFF, Type1/PFB, and bitmap fonts are not supported**, nor is hinting preservation or vertical writing. Complex-text shaping is **opt-in** for embedded fonts (`{ shape: true }`); with shaping off, text maps one code point → one glyph via the font cmap. `'justify'` spreads each line's slack across its inter-word gaps for Standard-14 text (the final line and single-word lines stay left-aligned), and falls back to left alignment for embedded fonts. `Symbol`/`ZapfDingbats` remain unavailable for authoring.
 - **Markdown rendering covers the block and inline vocabulary** — `AddMarkdown` renders headings, paragraphs with inline styling (emphasis, strong, code spans, strikethrough), lists (tight/loose, nested, task items), code blocks, block quotes, thematic breaks, figures, GFM tables and links. What it does **not** do: raw HTML (`html_block`/`html_inline`) and syntax highlighting are out of scope and reported in `skipped`; an inline image is drawn everywhere inline text can go — a paragraph, a heading, a list item and a GFM table cell — and falls back to its alt text, reported, only when its bytes cannot be had or decoded; a link with an empty destination (`[text]()`) is styled but not linked. A table's columns are sized from their content (proportional to each column's widest unwrapped line, floored at its widest word), since GFM declares no widths — use `flow.AddTable` with `setColumnWidths` for exact control. Emphasis selects from a four-face family, so an embedded face with no bold/italic sibling falls back to its regular face rather than being synthetically slanted or emboldened. **Nesting deeper than the column can hold squeezes rather than failing**: an indent is scaled to whatever room is left above a 12pt floor, so quotes or lists nested past that point (26 and 49 levels on a default A4 flow) render in a narrow, very tall column instead of throwing — a quote whose indent has run out draws its gutter bar over its own text. The squeeze is reported, as `squeezed` in `skipped`, once per block however many levels did the squeezing; a block drawn past the column bottom is reported as `overflow` and an over-tall image scaled to fit as `image:scaled-to-fit`. Those three are decided while placing, so `doc.AddMarkdown` and `page.AddMarkdown` fold them into `skipped` while a `Flow`, whose `AddMarkdown` returns before `Render`, takes an `onSkipped: (s) => void` callback instead.
 - **Complex-text shaping caveats** — the built-in engine applies generic OpenType GSUB/GPOS and Arabic joining. Indic and Southeast Asian reordering require a caller-supplied `shaper`. Built-in GPOS cursive and mark-to-ligature attachment are best-effort. `justify` alignment falls back to left for shaped/embedded text. Standard-14 fonts use WinAnsi encoding. The library passes text to the shaper as supplied. NFC input helps the built-in engine position decomposed marks.
+- **Image composition** — `composeImages` takes the first frame of each GIF or TIFF and uses stored pixel axes regardless of EXIF orientation or DPI. It writes 8-bit straight RGBA. PNG inputs support 8-bit channels and non-interlaced 1-, 2- or 4-bit grayscale and palette samples.
 - **Image insertion is JPEG, PNG, BMP and TIFF** — `AddImage` accepts JPEG (`DCTDecode`, including CMYK), PNG (`FlateDecode`, including interlaced/Adam7 and palette `tRNS`), BMP and TIFF (both decoded to samples and stored as `FlateDecode`; the saved file carries no trace of the original container). Still unsupported in PNG: 16-bit-with-alpha, grayscale/RGB `tRNS` color-key masks, interlaced below 8-bit, and palette `tRNS` below 8-bit. For BMP, an embedded ICC profile in a `BITMAPV5HEADER` is ignored and the image read as sRGB; and a V4/V5 file that *declares* an alpha mask and then writes zeros everywhere renders fully transparent — that is the producer contradicting itself, and honouring the declaration is the reading the format supports, but it will look like a defect here. For TIFF, declined with a named reason: BigTIFF, `PlanarConfiguration` 2, photometric YCbCr/CIELab/transparency-mask outside the JPEG route, old-style JPEG (compression 6), 16- and 32-bit samples, and floating-point `Predictor` 3. Other raster formats remain out of scope.
 - **Redaction is rectangle-driven and removes whole glyphs/images** — `Redact` takes explicit regions; `RedactText` derives them from a text search (still rectangle-based underneath — a neighboring glyph whose box overlaps a match's union quad may be removed too, and device-space quads assume unrotated pages); any glyph whose box touches a region is dropped entirely. A fully-covered image is deleted; a partially-covered image is decoded, its covered pixels destroyed, and the image re-encoded — sample-preservingly (keeping the original colorspace and bit-depth) for `FlateDecode`/`LZWDecode`/`CCITTFaxDecode`, or as DeviceRGB for baseline/progressive/arithmetic/lossless/hierarchical JPEG (`DCTDecode`) and any image carrying an `/SMask`/`/Mask`. This covers both image XObjects and inline images, and rotated/skewed placements. For partial image redaction, `JPXDecode`, `JBIG2Decode`, and non-mask inline images that decode with an alpha channel throw `UnsupportedFeatureError` (transparency can't be represented inline). Rasterized text inside images is not detected (no OCR).
 - **Vertical writing reaches extraction, `ToImage`, `ToSvg` and HTML fixed mode** — `/WMode 1` (the `-V` CMaps) advances glyphs down the page by `/W2`/`/DW2`, places each at its vertical origin, and extracts columns top-to-bottom ordered right-to-left. `page.ToHtml({ mode: 'fixed' })` emits one absolutely positioned `<span>` per glyph for a vertical run (one per *run* horizontally), so a column stacks by the font's own vertical metrics rather than by whatever advance a browser would choose. That makes a vertical page markedly more markup than a horizontal one.

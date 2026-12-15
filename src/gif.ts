@@ -244,5 +244,5 @@ export function openGifFrames(data: Uint8Array, limits: LoadLimits) {
       yield undefined;
     }
   }
-  return { count: frames.length, decodeSteps, decode: (index: number) => finishSteps(decodeSteps(index)) };
+  return { width, height, count: frames.length, decodeSteps, decode: (index: number) => finishSteps(decodeSteps(index)) };
 }

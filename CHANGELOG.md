@@ -21,6 +21,12 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ### Added
 
+- **Combine encoded image files without creating PDF pages.** `composeImages`
+  keeps each input at its original pixel size in a horizontal or vertical
+  PNG strip or as a separate TIFF frame. Shorter and narrower images leave
+  transparent margins. The pixel limit includes those margins or, for TIFF,
+  the sum of the frame areas. (8v1q.3)
+
 - **Choose a raster renderer per call.** Pass a trusted `backend` to pixel,
   image, thumbnail, TIFF or render archive exports. It receives a private
   unencrypted snapshot with unsaved edits and returns straight RGBA samples

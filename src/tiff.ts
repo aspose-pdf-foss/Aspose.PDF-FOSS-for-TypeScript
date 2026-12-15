@@ -176,6 +176,7 @@ export function tiffGeometry(data: Uint8Array): ImageGeometry {
 
 interface TiffFrames {
   readonly count: number;
+  size(page: number): { width: number; height: number };
   decode(page: number, limits: LoadLimits): RasterImage;
   geometry(page: number): ImageGeometry;
 }
@@ -192,6 +193,7 @@ export function openTiffFrames(data: Uint8Array): TiffFrames {
   }
   return {
     count: offsets.length,
+    size: page => frameSize(readIfd(r, offsetOf(page))),
     decode: (page, limits) => decodeIfd(r, readIfd(r, offsetOf(page)), limits),
     geometry: page => readGeometry(r, offsetOf(page)),
   };
@@ -410,11 +412,16 @@ function decodeBlock(src: Uint8Array, p: TiffPlan, b: Block, srcStride: number):
   return out;
 }
 
-function decodeIfd(r: TiffReader, ifd: Ifd, limits: LoadLimits): RasterImage {
+function frameSize(ifd: Ifd) {
   const width = tag1(ifd, T_WIDTH, 0);
   const height = tag1(ifd, T_HEIGHT, 0);
   if (width <= 0 || height <= 0)
     throw new PdfParseError(`TIFF: bad dimensions ${width}x${height}`);
+  return { width, height };
+}
+
+function decodeIfd(r: TiffReader, ifd: Ifd, limits: LoadLimits): RasterImage {
+  const { width, height } = frameSize(ifd);
   limits.enforce('maxImagePixels', width * height, 'TIFF image');
   if (!ifd.has(T_PHOTOMETRIC))
     throw new PdfParseError('TIFF: no PhotometricInterpretation');
