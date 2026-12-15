@@ -12,6 +12,7 @@ import {
   buildSigDictPlaceholder, finalizePlaceholder,
 } from './sigplaceholder.js';
 import { serializeLinearizedSteps } from './linearize.js';
+import { objectStreamSteps } from './objectstreamwrite.js';
 import { applyStreamFilterSteps, StreamFilterName } from './streamfilter.js';
 import { registerStreamCopy } from './decodebudget.js';
 import { copyForSerialization, streamPayloadChunks, streamRawLength } from './bytesource.js';
@@ -35,8 +36,9 @@ export interface SerializeOptions extends OperationControlOptions {
   /** Encrypt the output: password-based standard handler ({@link EncryptOptions})
    *  or certificate-based PubSec ({@link PubSecEncryptOptions}). Default: plaintext. */
   encrypt?: EncryptOptions | PubSecEncryptOptions | false;
-  /** Emit a linearized ("Fast Web View") layout (classic xref, plaintext only).
-   *  Throws if combined with `compressed` or `encrypt`. Default: false. */
+  /** Emit a plaintext linearized ("Fast Web View") layout. With `compressed`,
+   *  pack eligible objects within sections (PDF 1.5+, outside PDF/A-1).
+   *  Incompatible with encryption and stream re-filtering. Default: false. */
   linearized?: boolean;
   /** Re-encode eligible data streams with this byte-filter on Save. ASCII
    *  targets armor over existing compression (7-bit-clean output); LZW /
@@ -194,11 +196,11 @@ export function* serializeDocumentSteps(
     throw new UnsupportedFeatureError('streamFilter is not supported with linearized output');
   if (options.balancePageTree) objects = yield* balancePageTreeSteps(objects, trailer, context);
   if (options.linearized) {
-    if (options.compressed) throw new UnsupportedFeatureError('compressed linearization is not supported');
-    if (options.encrypt) throw new UnsupportedFeatureError('encrypted linearization is not supported');
-    const ver = laterPdfVersion(preferredVersion, '1.2');
+    if (options.encrypt || (preserved && options.encrypt !== false))
+      throw new UnsupportedFeatureError('encrypted linearization is not supported; use encrypt: false for plaintext');
+    const ver = laterPdfVersion(preferredVersion, options.compressed ? '1.5' : '1.2');
     return yield* serializeLinearizedSteps(objects, trailer, ver, context,
-      raisedVersionCatalog(objects, trailer, preferredVersion, ver));
+      raisedVersionCatalog(objects, trailer, preferredVersion, ver), options.compressed);
   }
   // Precedence: an explicit `encrypt` wins; else the document's own retained
   // encryption; else plaintext. `encrypt: false` is how a caller asks for
@@ -582,34 +584,8 @@ export function* serializeCompressedEncryptedSteps(plan: Plan, _trailer: PdfDict
   const directNums: number[] = [];
   for (let i = 0; i < n; i++) (isStream(objs[i]) ? directNums : compressedNums).push(i + 1);
 
-  // Build the plaintext ObjStm payload from the packed objects.
-  let header = '';
-  const bodies: string[] = [];
-  let bodyLen = 0;
-  for (let idx = 0; idx < compressedNums.length; idx++) {
-    const num = compressedNums[idx];
-    header += `${num} ${bodyLen} `;
-    const body = serializeValue(objs[num - 1]) + (idx === compressedNums.length - 1 ? '' : '\n');
-    bodies.push(body);
-    bodyLen += enc(body).length;
-    yield context.progress('groups', idx + 1, compressedNums.length);
-  }
-  const headerBytes = enc(header);
-  const objStmPlain = concat([headerBytes, enc(bodies.join(''))]);
-  // Deflate THEN encrypt the whole ObjStm stream by its own object number.
-  const objStmRaw = encryptor.encryptStreamRaw(
-    new Uint8Array(deflateSync(Buffer.from(objStmPlain))), objStmNum, 0,
-  );
-  const objStm: PdfStream = {
-    kind: 'stream',
-    dict: new Map<string, PdfObject>([
-      ['Type', name('ObjStm')],
-      ['N', compressedNums.length],
-      ['First', headerBytes.length],
-      ['Filter', name('FlateDecode')],
-    ]),
-    raw: objStmRaw,
-  };
+  const plain = yield* objectStreamSteps(compressedNums, num => objs[num - 1], context);
+  const objStm = { ...plain, raw: encryptor.encryptStreamRaw(plain.raw, objStmNum, 0) };
 
   const chunks: Uint8Array[] = [];
   let length = 0;
@@ -719,32 +695,7 @@ export function* serializeCompressedSteps(plan: Plan, trailer: PdfDict, ver: str
   const directNums: number[] = [];
   for (let i = 0; i < n; i++) (isStream(objs[i]) ? directNums : compressedNums).push(i + 1);
 
-  // Build the ObjStm payload: "num off num off ... <bodies>". Offsets are
-  // relative to /First (start of the body section).
-  let header = '';
-  const bodies: string[] = [];
-  let bodyLen = 0;
-  for (let idx = 0; idx < compressedNums.length; idx++) {
-    const num = compressedNums[idx];
-    header += `${num} ${bodyLen} `;
-    const body = serializeValue(objs[num - 1]) + (idx === compressedNums.length - 1 ? '' : '\n');
-    bodies.push(body);
-    bodyLen += enc(body).length;
-    yield context.progress('groups', idx + 1, compressedNums.length);
-  }
-  const headerBytes = enc(header);
-  const objStmPlain = concat([headerBytes, enc(bodies.join(''))]);
-  const objStmRaw = new Uint8Array(deflateSync(Buffer.from(objStmPlain)));
-  const objStm: PdfStream = {
-    kind: 'stream',
-    dict: new Map<string, PdfObject>([
-      ['Type', name('ObjStm')],
-      ['N', compressedNums.length],
-      ['First', headerBytes.length],
-      ['Filter', name('FlateDecode')],
-    ]),
-    raw: objStmRaw,
-  };
+  const objStm = yield* objectStreamSteps(compressedNums, num => objs[num - 1], context);
 
   // Lay out the file: header, direct (stream) objects, the ObjStm, then the XRef
   // stream. Record byte offsets as we go.

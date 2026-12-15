@@ -7,6 +7,7 @@ import { buildSigner } from './helpers/build-signer.js';
 
 const modes: Array<[string, SaveOptions]> = [
   ['classic', {}], ['compressed', { compressed: true }],
+  ['compressed linearized', { linearized: true, compressed: true }],
   ['encrypted', { encrypt: { userPassword: 'pw', algorithm: 'rc4' } }],
   ['compressed encrypted', { compressed: true, encrypt: { userPassword: 'pw', algorithm: 'rc4' } }],
   ['filter', { streamFilter: 'ASCII85Decode' }], ['linearized', { linearized: true }],
@@ -76,6 +77,7 @@ describe('cooperative Save', () => {
   it('preserves incompatible mode refusals', async () => {
     const doc = Document.Open(controlDocument().Save());
     await expect(doc.SaveAsync({ incremental: true, compressed: true })).rejects.toThrow(/compressed/);
-    await expect(doc.SaveAsync({ linearized: true, compressed: true })).rejects.toThrow(/compressed/);
+    await expect(doc.SaveAsync({ linearized: true, compressed: true, streamFilter: 'LZWDecode' }))
+      .rejects.toThrow(/streamFilter/);
   });
 });

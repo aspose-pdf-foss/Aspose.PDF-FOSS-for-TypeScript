@@ -36,9 +36,19 @@ describe('Document.IsLinearized', () => {
 
 describe('Save linearized — guards', () => {
   const onePage = () => Document.Open(linearizedLikeBytes());
-  it('throws when combined with compressed', () => {
-    expect(() => onePage().Save({ linearized: true, compressed: true }))
-      .toThrow(UnsupportedFeatureError);
+  it('rejects compressed linearization for a PDF/A-1 declaration', () => {
+    const doc = onePage();
+    doc.SetXmp({ pdfaPart: 1, pdfaConformance: 'B' });
+    expect(() => doc.Save({ linearized: true, compressed: true })).toThrow(/PDF\/A-1/);
+    expect(Document.Open(doc.Save({ linearized: true })).GetXmp().pdfaPart).toBe(1);
+  });
+  it.each([false, true])('requires explicit plaintext output on encrypted input (compressed %s)', compressed => {
+    const encrypted = onePage().Save({ encrypt: { userPassword: 'pw', algorithm: 'rc4' } });
+    const doc = Document.Open(encrypted, { password: 'pw' });
+    const options = { linearized: true, compressed };
+    expect(() => doc.Save(options)).toThrow(/encrypt/);
+    expect(() => doc.Save({ ...options, encrypt: { userPassword: 'new' } })).toThrow(/encrypt/);
+    expect(Document.Open(doc.Save({ ...options, encrypt: false })).Pages).toHaveLength(1);
   });
   it('throws when combined with encrypt', () => {
     expect(() => onePage().Save({ linearized: true, encrypt: { userPassword: 'x' } as any }))

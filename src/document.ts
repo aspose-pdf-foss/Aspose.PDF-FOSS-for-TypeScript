@@ -3027,6 +3027,9 @@ export class Document {
     if (this.migratedToPdf20 && this.Version === '2.0' && options.encrypt
       && options.encrypt.algorithm !== undefined && options.encrypt.algorithm !== 'aes256')
       throw new UnsupportedFeatureError('Save: PDF 2.0 migration requires AES-256 when encrypting the output');
+    if (options.linearized && options.compressed &&
+        (this.GetXmpValue('http://www.aiim.org/pdfa/ns/id/', 'part')?.asInt() === 1 || this.GetXmp().pdfaPart === 1))
+      throw new UnsupportedFeatureError('Save: PDF/A-1 does not permit compressed linearization');
     // Paper barcodes first: a refresh draws appearances, which may need fonts.
     refreshBarcodeFields(this);
     yield context.progress('prepare', 1, 2);

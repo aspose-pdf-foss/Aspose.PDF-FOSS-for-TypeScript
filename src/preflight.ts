@@ -6,7 +6,7 @@ import { ObjectParser } from './object-parser.js';
 import { sourceObjectStream } from './objstm.js';
 import { isDict, isName, isRef, isStream, type PdfObject, type PdfRef } from './types.js';
 import type { LimitField, LoadLimits } from './loadlimits.js';
-import { readXref, revisionFooterEnd } from './xref.js';
+import { readXref, revisionFooterEnd, type XrefResult } from './xref.js';
 
 type Stage = 'input' | 'header' | 'xref' | 'trailer' | 'object';
 interface Location { stage: Stage; objectNumber?: number; offset?: number }
@@ -31,7 +31,11 @@ function sourceFailure(error: unknown): 'malformed' | 'unsupported' {
   throw error;
 }
 
-export function inspectSource(bytes: Uint8Array, limits: LoadLimits): SourcePreflightReport {
+/** Allow the linearization verifier to reuse the strictly parsed offsets and
+ * section chain while preflight checks object-stream member indexes. */
+export function inspectSource(
+  bytes: Uint8Array, limits: LoadLimits, onXref?: (xref: XrefResult) => void,
+): SourcePreflightReport {
   const findings: SourcePreflightFinding[] = [];
   let location: Location = { stage: 'input' };
   // Keep the innermost location if a limit unwinds the inspection.
@@ -62,6 +66,7 @@ export function inspectSource(bytes: Uint8Array, limits: LoadLimits): SourcePref
     const budget = new DecodeBudget(limits);
     const xref = check({ stage: 'xref' }, () => readXref(bytes, limits, budget, true));
     if (!xref) return;
+    onXref?.(xref);
     for (const revision of xref.revisions) {
       if (revisionFooterEnd(revision) === undefined)
         findings.push({ stage: 'xref', offset: revision.xrefOffset, category: 'malformed', message: 'Missing or inconsistent revision footer' });

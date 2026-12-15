@@ -21,6 +21,13 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ### Added
 
+- **Combine Fast Web View with object compression.** Pass
+  `{ linearized: true, compressed: true }` to `Save` or `SaveAsync`. Each
+  page keeps its own resources available in the same byte range. On a
+  three-page test with 1,005 extra font dictionaries, packing reduced the
+  file from 112,721 to 32,475 bytes. Small sections can grow. This mode
+  writes plaintext PDF 1.5 or later and rejects PDF/A-1. (9w91.1)
+
 - **Combine encoded image files without creating PDF pages.** `composeImages`
   keeps each input at its original pixel size in a horizontal or vertical
   PNG strip or as a separate TIFF frame. Shorter and narrower images leave
@@ -1183,6 +1190,11 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   pixels and content streams are not bounded yet. (ibzo.2)
 
 ### Fixed
+
+- **Linearized saves preserve the catalog and document information** even
+  when the source uses high object numbers. A linearized save of an encrypted
+  input now requires explicit `encrypt: false` to prevent an unintended
+  plaintext copy. (9w91.1)
 
 - **Standard-14 fonts in PDF/X and PDF/UA documents.**
   `Optimize({ unembedStandard14: true })` could remove the font program

@@ -1,12 +1,15 @@
 import { runOperation, type OperationContext, type OperationSteps } from './operation.js';
 import { deflateSync, inflateSync } from 'node:zlib';
 import {
-  PdfObject, PdfDict, PdfRef, PdfStream, isRef, isDict, isArray, isStream, isName, ref, name,
+  PdfObject, PdfDict, PdfRef, isRef, isDict, isArray, isStream, isName, name,
 } from './types.js';
 import { UnsupportedFeatureError, PdfParseError, rethrowLimit } from './errors.js';
 import { INHERITABLE_PAGE_KEYS } from './extractor.js';
 import { enc, remapReference, serializeObject, serializeValue } from './serialize.js';
 import type { Plan } from './serializer.js';
+import { objectStreamSteps } from './objectstreamwrite.js';
+import { inspectSource } from './preflight.js';
+import { LoadLimits } from './loadlimits.js';
 
 /** MSB-first bit writer for the linearization hint tables (ISO 32000-1 Annex F.3).
  *  `write(value, bits)` appends the low `bits` bits of `value`, most-significant
@@ -510,6 +513,49 @@ function computeLinearLayout(plan: Plan): LinearLayout {
   };
 }
 
+/** Replace eligible members by their physical containers before measuring any
+ * hints. A container must never cross a page or a shared-object boundary.
+ * The synthetic plan numbers are private to the output layout. */
+function packSections(plan: Plan, layout: LinearLayout) {
+  const containers = new Map<number, number[]>();
+  const owner = new Map<number, number>();
+  const info = isRef(plan.infoRef) ? plan.oldToNew.get(plan.infoRef.num) : undefined;
+  const pack = (section: number[], page = false): number[] => {
+    const direct: number[] = [], members: number[] = [];
+    for (const num of section) {
+      const value = plan.objs[num - 1];
+      const type = isDict(value) ? value.get('Type') : undefined;
+      if ((page && num === section[0]) || num === info || isStream(value) || isRef(value)
+          || (isName(type) && (type.name === 'Page' || type.name === 'Pages' || type.name === 'Catalog'))
+          || serializeValue(value).length > 16384) direct.push(num);
+      else members.push(num);
+    }
+    // Keep member indexes bounded even for a large resource dictionary.
+    for (let i = 0; i < members.length; i += 1000) {
+      const num = plan.objs.length + containers.size + 1;
+      const group = members.slice(i, i + 1000);
+      containers.set(num, group);
+      for (const member of group) owner.set(member, num);
+      direct.push(num);
+    }
+    return direct;
+  };
+  layout.blocks = layout.blocks.map(block => pack(block, true));
+  layout.part8 = pack(layout.part8);
+  layout.part9 = pack(layout.part9);
+
+  // A later page may reference several members of the same stream. A reader
+  // needs just one range for that stream and one shared-table identifier.
+  const prior = layout.sharedTable;
+  layout.sharedTable = [...layout.blocks[0], ...layout.part8];
+  const index = new Map(layout.sharedTable.map((n, i) => [n, i]));
+  layout.sharedRefs = layout.sharedRefs.map(ids => {
+    const physical = ids.map(id => index.get(owner.get(prior[id]) ?? prior[id])!);
+    return [...new Set(physical)].sort((a, b) => a - b);
+  });
+  return containers;
+}
+
 /** The byte values backfilled into the layout once offsets are known. */
 interface Resolved {
   objOffset: number[];       // indexed by lin number; [0] unused
@@ -522,7 +568,7 @@ interface Resolved {
 }
 
 /** Serialize the live object map as a linearized ("Fast Web View") PDF.
- *  Classic xref, plaintext, two cross-reference sections, fixed-width
+ *  Plaintext, two cross-reference sections, fixed-width
  *  placeholder backfill per ISO 32000-1 Annex F. */
 export function serializeLinearized(objects: Map<number, PdfObject>, trailer: PdfDict, ver = '1.7'): Uint8Array {
   return runOperation('serializeLinearized', undefined, (context) => serializeLinearizedSteps(objects, trailer, ver, context));
@@ -531,9 +577,11 @@ export function serializeLinearized(objects: Map<number, PdfObject>, trailer: Pd
 /** @internal Shared resumable algorithm; delegate within the parent context. */
 export function* serializeLinearizedSteps(
   objects: Map<number, PdfObject>, trailer: PdfDict, ver: string, context: OperationContext, outputCatalog?: PdfDict,
+  compressed = false,
 ): OperationSteps<Uint8Array> {
   const plan = yield* planLocalSteps(objects, trailer, context, outputCatalog);
   const layout = computeLinearLayout(plan);
+  const containers = compressed ? packSections(plan, layout) : new Map<number, number[]>();
 
   // Linearized layout order:
   //   part4 (document-level) then part6 (first page) -> first-page section;
@@ -543,31 +591,49 @@ export function* serializeLinearizedSteps(
     ...layout.blocks.slice(1).flat(), ...layout.part8, ...layout.part9,
   ];
 
-  // Lin numbering: first-page section -> 1..K, hint stream -> K+1, lin dict ->
-  // K+2, remainder -> K+3..M. Object 0 is the free head; Size = M+1.
+  // Classic numbering stays unchanged. With xref streams, the main section
+  // owns the low numbers, then the front section owns the high numbers.
+  // Number members AFTER physical objects so the hint ranges stay contiguous.
   const k = firstPage.length;
-  const hintNum = k + 1;
-  const linDictNum = k + 2;
   const r = remainder.length;
-  const m = k + 2 + r;
+  const firstMembers = firstPage.flatMap(n => containers.get(n) ?? []);
+  const restMembers = remainder.flatMap(n => containers.get(n) ?? []);
+  // The main xref's own direct row also has to precede every type-2 row.
+  const mainXrefNum = r + 1;
+  const linDictNum = compressed ? mainXrefNum + restMembers.length + 1 : k + 2;
+  const firstXrefNum = linDictNum + 1;
+  const hintNum = compressed ? firstXrefNum + 1 : k + 1;
+  const firstStart = compressed ? hintNum + 1 : 1;
+  const restStart = compressed ? 1 : k + 3;
+  const m = compressed ? hintNum + k + firstMembers.length : k + 2 + r;
   const size = m + 1;
 
   const planToLin = new Map<number, number>();
-  firstPage.forEach((planNum, i) => planToLin.set(planNum, i + 1));
-  remainder.forEach((planNum, j) => planToLin.set(planNum, k + 3 + j));
+  [...firstPage, ...firstMembers].forEach((n, i) => planToLin.set(n, firstStart + i));
+  remainder.forEach((n, i) => planToLin.set(n, restStart + i));
+  restMembers.forEach((n, i) => planToLin.set(n, mainXrefNum + 1 + i));
 
   // Lin-numbered object bodies (no headers), indexed by lin number. The hint
   // stream (hintNum) is built per-pass inside `emit`, since it embeds offsets.
   const body: Uint8Array[] = new Array(m + 1);
-  for (let lin = 1; lin <= k; lin++) {
-    body[lin] = serializeObject(remap(plan.objs[firstPage[lin - 1] - 1], planToLin));
-  }
-  for (let j = 0; j < r; j++) {
-    body[k + 3 + j] = serializeObject(remap(plan.objs[remainder[j] - 1], planToLin));
+  const packed = new Map<number, { container: number; index: number }>();
+  for (const num of [...firstPage, ...remainder]) {
+    const lin = planToLin.get(num)!;
+    const members = containers.get(num);
+    if (!members) {
+      body[lin] = serializeObject(remap(plan.objs[num - 1], planToLin));
+      continue;
+    }
+    const numbers = members.map(n => planToLin.get(n)!);
+    numbers.forEach((n, index) => packed.set(n, { container: lin, index }));
+    const stream = yield* objectStreamSteps(numbers, (_, i) =>
+      remap(plan.objs[members[i] - 1], planToLin), context);
+    body[lin] = serializeObject(stream);
   }
 
-  const rootLin = planToLin.get(plan.rootRef.num)!;            // catalog -> 1
-  const infoLin = isRef(plan.infoRef) ? planToLin.get(plan.infoRef.num) : undefined;
+  // Root and Info retain source numbers, unlike references inside plan.objs.
+  const rootLin = planToLin.get(plan.oldToNew.get(plan.rootRef.num)!)!;
+  const infoLin = isRef(plan.infoRef) ? planToLin.get(plan.oldToNew.get(plan.infoRef.num)!) : undefined;
   const oLin = planToLin.get(layout.firstPageObjNum)!;          // /O first page object
   const idValue = trailer.get('ID');
   const idStr = idValue !== undefined ? ` /ID ${serializeValue(idValue)}` : '';
@@ -581,12 +647,10 @@ export function* serializeLinearizedSteps(
   // Per-page block metadata (block 0 = first page). nobjects/length are intrinsic
   // (independent of absolute position); only first_page_offset varies per pass.
   const P = layout.blocks.length;
-  const pageFirstLin: number[] = [];
   const pageNobjects: number[] = [];
   const pageLength: number[] = [];
   for (let p = 0; p < P; p++) {
     const lins = layout.blocks[p].map((n) => planToLin.get(n)!);
-    pageFirstLin.push(lins[0]);
     pageNobjects.push(lins.length);
     pageLength.push(lins.reduce((s, l) => s + span(l), 0));
   }
@@ -712,10 +776,8 @@ export function* serializeLinearizedSteps(
     return serializeObject({ kind: 'stream', dict, raw: data });
   };
 
-  // /T is the offset of the first entry of the main cross-reference table — i.e.
-  // just past its "xref\n0 1\n" preamble — not the offset of the xref keyword
-  // (which is what the first-page trailer's /Prev points to).
-  const T_PREAMBLE = enc('xref\n0 1\n').length;
+  // /T locates the first classic row or the main xref stream object.
+  const T_PREAMBLE = compressed ? 0 : enc('xref\n0 1\n').length;
 
   // Linearization parameter dictionary body (placeholders for backfilled fields).
   const linDictBody = (res: Resolved): string =>
@@ -726,6 +788,29 @@ export function* serializeLinearizedSteps(
   // A classic xref entry (used / free).
   const used = (off: number): string => `${fw(off)} 00000 n \n`;
   const FREE = '0000000000 65535 f \n';
+
+  // Leave xref rows unfiltered: /Prev and offsets can change between passes
+  // without moving the first page or changing /L. Each stream indexes itself.
+  const xrefStream = (res: Resolved, front: boolean): Uint8Array => {
+    const start = front ? linDictNum : 0;
+    const count = front ? size - start : linDictNum;
+    const num = front ? firstXrefNum : mainXrefNum;
+    const rows = new Uint8Array(count * 7);
+    const view = new DataView(rows.buffer);
+    for (let i = 0; i < count; i++) {
+      const n = start + i, member = packed.get(n), at = i * 7;
+      const offset = member?.container ?? res.objOffset[n];
+      if (offset > 0xffffffff) throw new UnsupportedFeatureError('linearized xref offset exceeds 32 bits');
+      rows[at] = n === 0 ? 0 : member ? 2 : 1;
+      view.setUint32(at + 1, offset);
+      view.setUint16(at + 5, n === 0 ? 65535 : member?.index ?? 0);
+    }
+    const trailerFields = front ? ` /Root ${rootLin} 0 R${infoStr} /Prev ${fw(res.mainXrefOffset)}` : '';
+    const header = `${num} 0 obj\n<< /Type /XRef /Size ${start + count} /Index [${start} ${count}]` +
+      ` /W [1 4 2]${trailerFields}${idStr} /Length ${rows.length} >>\nstream\n`;
+    const footer = `\nendstream\nendobj\nstartxref\n${front ? '0' : fw(res.firstPageXrefOffset)}\n%%EOF\n`;
+    return concat([enc(header), rows, enc(footer)]);
+  };
 
   // First-page xref: one subsection covering lin objects 1..(K+2) = first-page
   // objects, hint stream, and the linearization dict.
@@ -774,16 +859,18 @@ export function* serializeLinearizedSteps(
     push(enc(linDictBody(res)));
     push(enc('\nendobj\n'));
     measured.firstPageXrefOffset = pos;
-    push(enc(firstPageXref(res)));
+    if (compressed) measured.objOffset[firstXrefNum] = pos;
+    push(compressed ? xrefStream(res, true) : enc(firstPageXref(res)));
     body[hintNum] = buildHint(res);            // primary hint stream (embeds offsets)
     pushObj(hintNum);
     measured.hintOffset = measured.objOffset[hintNum];
     measured.hintLength = pos - measured.hintOffset;
-    for (let lin = 1; lin <= k; lin++) pushObj(lin);  // first-page objects
+    for (let i = 0; i < k; i++) pushObj(firstStart + i);
     measured.firstPageEnd = pos;               // /E: end of the first page
-    for (let lin = k + 3; lin <= m; lin++) pushObj(lin);  // remainder
+    for (let i = 0; i < r; i++) pushObj(restStart + i);
     measured.mainXrefOffset = pos;
-    push(enc(mainXref(res)));
+    if (compressed) measured.objOffset[mainXrefNum] = pos;
+    push(compressed ? xrefStream(res, false) : enc(mainXref(res)));
     measured.total = pos;
     return { bytes: concat(chunks), measured };
   };
@@ -877,6 +964,14 @@ export function verifyLinearization(bytes: Uint8Array): LinearizationCheck {
   const offsets = new Map<number, number>();
   if (lastSx === null) {
     errors.push('no trailing startxref/%%EOF');
+  } else if (objHeaderAt(Number(lastSx[1])) !== undefined) {
+    const report = inspectSource(bytes, LoadLimits.defaults, ({ entries, revisions, trailer }) => {
+      if (revisions.length !== 2 || trailer.get('Prev') !== revisions[0].xrefOffset)
+        errors.push('expected two linked linearized xref streams');
+      if (T !== trailer.get('Prev')) errors.push('/T does not locate the main xref stream');
+      for (const [num, row] of entries) if (row.type === 'offset') offsets.set(num, row.offset);
+    });
+    for (const finding of report.findings) errors.push(finding.message);
   } else {
     const firstPageXref = Number(lastSx[1]);
     const prev = parseXref(firstPageXref, offsets);

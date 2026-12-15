@@ -127,6 +127,29 @@ export function inheritedAttributesDoc(): LiveDoc {
   return live;
 }
 
+/** F1 is shared with page one, F2 and F3 only between the later pages.
+ * Each page has a private font dictionary. The catalog and Info deliberately
+ * have source numbers outside the compact plan. */
+export function packedSectionsDoc(): LiveDoc {
+  const live = sharedResourceDoc(3);
+  const { objects, trailer } = live;
+  objects.set(40, objects.get(1)!);
+  objects.delete(1);
+  trailer.set('Root', ref(40));
+  objects.set(41, dict([['Title', { kind: 'string', bytes: enc('Sections') }]]));
+  trailer.set('Info', ref(41));
+  trailer.set('ID', [1, 2].map(n => ({ kind: 'string', bytes: new Uint8Array(16).fill(n) })));
+  objects.set(10, helvetica().set('BaseFont', name('Courier')));
+  objects.set(11, helvetica().set('BaseFont', name('Times-Roman')));
+  for (const [i, num] of [4, 6, 8].entries()) {
+    const fonts = dict([['F1', ref(3)]]);
+    if (i > 0) fonts.set('F2', ref(10)).set('F3', ref(11));
+    objects.set(12 + i, fonts);
+    (objects.get(num) as PdfDict).set('Resources', dict([['Font', ref(12 + i)]]));
+  }
+  return live;
+}
+
 /** A document with no pages (empty page tree) — linearization must reject it. */
 export function noPageDoc(): LiveDoc {
   const objects = new Map<number, PdfObject>();

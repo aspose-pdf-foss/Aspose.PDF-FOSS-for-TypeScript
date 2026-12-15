@@ -14930,6 +14930,11 @@ Source (`src/`):
   three nearest it in order of distance, but of a magnitude the affine
   fixture's Lab agreement does not account for.
 - **linearize.ts** — linearized (Fast Web View) output + `verifyLinearization`.
+  With compression, replace eligible members with containers inside each
+  section before measuring hints. Shared identifiers refer to physical
+  containers once per page. In each xref stream all direct rows, including
+  its own, precede the compressed rows. **objectstreamwrite.ts** writes the
+  member table and deflated payload for all three compressed save paths.
   Before mark-and-sweep, an output-only page-tree overlay copies inheritable
   attributes to their leaves and removes them from internal `/Pages` nodes.
   This keeps inherited resource dependencies in the per-page hint groups
