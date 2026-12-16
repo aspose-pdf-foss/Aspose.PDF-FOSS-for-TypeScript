@@ -1,5 +1,9 @@
 # JPXDecode (JPEG 2000) decode Implementation Plan
 
+> **Historical plan from July 2026.** For current support and limitations,
+> see the [JPEG 2000 guide](../../../README.md#jpeg-2000-decoding) and the
+> [December acceptance results](../notes/2026-12-16-jpx-acceptance.md).
+
 > **For agentic workers:** REQUIRED SUB-SKILL: Use superpowers:subagent-driven-development (recommended) or superpowers:executing-plans to implement this plan task-by-task. Steps use checkbox (`- [ ]`) syntax for tracking.
 
 **Goal:** Decode baseline JPEG 2000 (`JPXDecode`) codestreams embedded in PDF image XObjects to 8-bit interleaved samples, so `ImageInfo.Decode()` returns pixels (today it throws) and `ToImage`/`ToSvg` render JPX images.

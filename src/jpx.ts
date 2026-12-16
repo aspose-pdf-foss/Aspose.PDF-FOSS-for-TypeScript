@@ -230,33 +230,44 @@ export function parseCodestream(buf: Uint8Array, limits: LoadLimits = LoadLimits
 
 // ---------- Decode pipeline ----------
 
+/** Options for a single call to `ImageInfo.DecodeJpx()`. */
 export interface JpxDecodeOptions {
-  /** Use complete packets from a truncated tile. Defaults to strict decoding. */
+  /** Keep completed packets when the last tile-part ends inside a packet.
+   *  Defaults to false. Invalid structure and resource limits still apply. */
   recover?: boolean;
 }
 
 /** Where decoding stopped in a truncated JPEG 2000 tile. */
 export interface JpxRecovery {
+  /** Part of the discarded packet that ran out of bytes. */
   reason: 'truncated-header' | 'truncated-body';
-  /** Includes empty packets that preceded the cut. */
+  /** Complete packets in the affected tile, including empty packets. */
   completePackets: number;
+  /** Expected packet count for the entire affected tile. */
   totalPackets: number;
-  /** Bytes before the discarded packet across this tile's SOD payloads. */
+  /** Bytes before the discarded packet across this tile's SOD payloads.
+   *  Excludes tile-part headers and separately packed packet headers. */
   packetOffset: number;
 }
 
+/** JPEG 2000 samples before PDF colour conversion and mask composition.
+ *  Dimensions come from the codestream. A partial result keeps the full grid. */
 export interface JpxImage {
   width: number;
   height: number;
   /** Number of interleaved colour channels, excluding any opacity. */
   comps: number;
-  /** Interleaved 8-bit colour samples in mapped channel order. */
+  /** Interleaved 8-bit colour samples in mapped channel order, starting at
+   *  the top left. Length is `width * height * comps`. Associated samples
+   *  remain premultiplied. */
   data: Uint8Array;
-  /** One 8-bit opacity sample per pixel when JP2 declares an opacity channel. */
+  /** One byte per pixel when JP2 declares opacity, even if the PDF ignores
+   *  it. Zero is transparent and 255 is opaque. */
   alpha?: Uint8Array;
-  /** True for associated colour samples (cdef type 2), false for straight alpha. */
+  /** True for associated colour (cdef type 2), false for straight alpha,
+   *  absent when there is no declared opacity channel. */
   premultiplied?: boolean;
-  /** Source precision of the first component. */
+  /** Source precision of the first component in bits. Output samples are 8-bit. */
   bitDepth: number;
   /** Present only when incomplete packet data was discarded. */
   recovery?: JpxRecovery;

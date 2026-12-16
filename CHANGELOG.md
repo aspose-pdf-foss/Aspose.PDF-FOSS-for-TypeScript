@@ -21,6 +21,14 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ### Added
 
+- **Render and save JPEG 2000 images with embedded opacity.** Page images,
+  SVG and image exports honour `/SMaskInData`, including premultiplied colour.
+  Explicit PDF soft masks, stencils and colour keys take precedence over
+  embedded opacity. JPX images can omit the PDF colour space and sample
+  precision. See the [JPEG 2000 guide](README.md#jpeg-2000-decoding) and
+  [results for all 28 reference images](docs/superpowers/notes/2026-12-16-jpx-acceptance.md).
+  (u2lw.10)
+
 - **Decode tiled JPEG 2000 images with custom precincts and nonzero origins.**
   Tiles are clipped to the image and placed by their index. Packet order
   follows precinct positions across resolutions and components. The nine-tile

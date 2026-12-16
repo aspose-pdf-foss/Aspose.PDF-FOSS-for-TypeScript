@@ -1,0 +1,65 @@
+# JPEG 2000 acceptance verification (u2lw)
+
+On 16 December 2026 the public PDF image APIs at `b4be2265` passed all
+28 cases from the [C++ extension suite](https://github.com/aspose-pdf-foss/Aspose.PDF-FOSS-for-Cpp/blob/db3c09f3f4226369d2d5bf5f355a50a4e17b4402/tests/jpx_ext_smoke_test.cpp).
+The local streams matched the pinned upstream inputs byte for byte.
+The comparison used each upstream OpenJPEG reference independently.
+The [fixture notes](../../../test/fixtures/jpx/PROVENANCE.md) document
+which identical references share a file in this repository.
+
+The final run on `main` at `7771c707` repeated all 28 comparisons with
+the same results. All ten child issues and epic `u2lw` closed on
+16 December 2026. See the [JPEG 2000 guide](../../../README.md#jpeg-2000-decoding)
+for extraction, rendering and recovery examples.
+
+## Pixel results
+
+| Cases | Required | Observed |
+|---|---|---|
+| 23 exact cases | Every RGBA byte | All matched |
+| `ext_offsets_97` | ≥60 dB | 75.72 dB |
+| `ext_cblk_all_97` | ≥60 dB | 81.46 dB |
+| `ext_comp_overrides` | ≥60 dB | 77.06 dB |
+| `ext_roi_97` | ≥60 dB | Exact |
+| `ext_truncated` with recovery | ≥22 dB | 25.27 dB |
+
+Each image was embedded in a PDF as a 61×47 `JPXDecode` XObject.
+The comparison repeated gray samples across RGB, checked the opaque
+fourth byte in the colour reference, and calculated PSNR over 8,601 RGB
+samples. All 2,867 separate `ext_rgba_cdef.alpha` values matched.
+
+On all 27 complete streams, strict `DecodeJpx()` and
+`DecodeJpx({ recover: true })` returned identical results without a
+recovery marker. `Decode()` matched their colour bytes. Saved PNGs
+matched the decoded samples and enabled opacity. All 28 original streams
+remained unchanged.
+
+For the cut stream, `Decode()`, `DecodeJpx()` and explicit
+`recover: false` raised `PdfParseError`. The [documented recovery
+option](../../../README.md#recover-a-truncated-jpeg-2000-image) retained
+23 of 27 packets and reported `truncated-body`. The isolated prefix
+sweep passed its five-second deadline.
+
+## Page checks
+
+[The page composition tests](../../../test/jpx-composition.test.ts) cover embedded opacity, premultiplied
+colour, explicit soft masks, stencil masks and colour keys. The transform
+test checks a 90° rotation, translation and twofold scaling along one axis
+against independently weighted colour and alpha samples on a blue page.
+It checks the margins too, with a tolerance of one channel level.
+
+## Reproduce the local checks
+
+From the repository root with development dependencies installed, run
+
+```sh
+npm test -- test/jpx test/mask-render.test.ts test/limits-codecs.test.ts
+npm run typecheck
+npm test
+```
+
+The focused run passed 204 tests in 19 files. On `main` at `7771c707`,
+typechecking passed and the full suite passed 29,673 tests across 1,292
+files with 17 skipped. The local tests use committed fixtures. The separate
+upstream comparison used each original `.pixels` file from the pinned
+checkout, including duplicates omitted from the local fixture directory.

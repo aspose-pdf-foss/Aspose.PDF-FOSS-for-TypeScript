@@ -1,5 +1,9 @@
 # JPXDecode (JPEG 2000) image decoding — design
 
+> **Historical design from July 2026.** For current support and limitations,
+> see the [JPEG 2000 guide](../../../README.md#jpeg-2000-decoding) and the
+> [December acceptance results](../notes/2026-12-16-jpx-acceptance.md).
+
 **Issue:** `aspose-pdf-foss-for-ts-kec` — Image decode: JPXDecode (JPEG 2000)
 **Date:** 2026-07-14
 **Status:** Approved design, pending implementation plan

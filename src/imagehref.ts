@@ -64,7 +64,8 @@ function maskPng(bits: Uint8Array, width: number, height: number, fill: Rgb): Ui
 }
 
 /**
- * Does this image carry transparency of any kind?
+ * Does the PDF dictionary supply an external mask or colour key?
+ * JPX bypasses this check because opacity can be declared inside JP2.
  *
  * A cheap dict test rather than a decode, because it gates the JPEG
  * passthrough: an unmasked image must take exactly the path it took before
@@ -93,8 +94,9 @@ const MEDIA_TYPE: Record<SaveImageFormat, string> = {
 
 /** How an image is to be saved. */
 export interface SaveImageOptions {
-  /** Force an encoding. Omitted, the image is encoded FAITHFULLY: an unmasked
-   *  JPEG hands back its embedded bytes verbatim and anything else becomes PNG.
+  /** Force an encoding. By default an unmasked JPEG passes through unchanged
+   *  and other images become PNGs. PNG preserves PDF masks and enabled JPX
+   *  opacity. Requesting JPEG composites transparency onto white.
    *
    *  **Invariant:** an unrecognised value THROWS rather than falling back —
    *  TypeScript stops it at the call site, but this ships as JavaScript too, and
@@ -103,7 +105,7 @@ export interface SaveImageOptions {
   format?: SaveImageFormat;
   /** Encoder quality, 1..100 on the IJG scale. Default 75.
    *
-   *  Read only when JPEG bytes are actually PRODUCED. An already-JPEG image
+   *  Read only when JPEG bytes are actually PRODUCED. An unmasked JPEG image
    *  asked for `'jpeg'` passes through untouched, so it has no quality to
    *  re-choose; documented rather than rejected, as `ImageOptions.quality`
    *  already is for the lossless formats. */
@@ -144,20 +146,16 @@ function overWhite(rgba: Uint8Array, w: number, h: number): Uint8Array {
   return rgb;
 }
 
-/** Re-encode an image to a NAMED format, decoding it through the shared RGBA
- *  decoder — the one owner of "/SMask, then a stencil /Mask, then a colour-key
- *  /Mask", so a saved file masks exactly as the renderers paint it. */
+/** Use the shared RGBA decoder so a saved file applies PDF masks and
+ *  embedded JPX opacity exactly as the renderers paint them. */
 function reencode(
   doc: Document, stream: PdfStream, fill: Rgb, format: SaveImageFormat, quality?: number,
 ): EncodedImage | undefined {
   const rgba = decodeImageRgba(doc, stream, fill);
   if (!rgba) return undefined;
   if (format === 'png') {
-    // An opaque picture is written WITHOUT an alpha channel, a third of the
-    // bytes. That is not a corner: this branch is reached only when the
-    // faithful encoding was a JPEG — every transparent image having been
-    // handled there already — so extracting a photo as PNG is precisely the
-    // case, and it is the common one.
+    // Omit the alpha channel for opaque pictures, including JPX images
+    // whose embedded opacity is disabled by the PDF.
     const opaque = allOpaque(rgba.data);
     const bytes = opaque
       ? encodePng(rgba.w, rgba.h, dropAlpha(rgba.data), 'rgb')
@@ -172,7 +170,7 @@ function reencode(
 /** An image XObject as encoded bytes: an image carrying transparency becomes an
  *  RGBA PNG, an unmasked DCTDecode passes through as JPEG, an /ImageMask is
  *  painted with `fill`, and anything else decodable is re-encoded to PNG.
- *  Returns undefined when the image cannot be decoded. Never throws.
+ *  Returns undefined when the image cannot be decoded. Resource limits propagate.
  *
  *  The bytes rather than a `data:` URI, because a caller writing images
  *  alongside a document needs the file — and because a media type is what tells
@@ -181,6 +179,10 @@ function reencode(
 export function encodeImage(
   doc: Document, stream: PdfStream, fill: Rgb, opts: SaveImageOptions = {},
 ): EncodedImage | undefined {
+  // JPX dimensions, colour channels and opacity can live only in the
+  // codestream. Use the same strict composition as the raster renderer.
+  if (filterName(doc, stream.dict) === 'JPXDecode')
+    return reencode(doc, stream, fill, opts.format ?? 'png', opts.quality);
   const faithful = encodeFaithfully(doc, stream, fill);
   const want = opts.format;
   if (!want) return faithful;

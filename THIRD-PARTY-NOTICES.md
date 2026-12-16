@@ -90,3 +90,12 @@ Upstream includes the examples under AGPL-3.0-or-later. The applicable
 `LICENSE.ghostpdl` and `COPYING.ghostpdl` are retained beside the corpus.
 These test inputs are excluded from the published package.
 
+## JPEG 2000 test inputs
+
+The `ext_*` files in `test/fixtures/jpx/` come from
+[Aspose.PDF-FOSS-for-Cpp](https://github.com/aspose-pdf-foss/Aspose.PDF-FOSS-for-Cpp/tree/db3c09f3f4226369d2d5bf5f355a50a4e17b4402/tests/fixtures/jpx),
+copyright 2026 Aspose Pty Ltd, under the [MIT license](LICENSE).
+OpenJPEG generated the reference samples. The test corpus is excluded
+from the published package. The TypeScript decoder has no OpenJPEG
+runtime dependency.
+

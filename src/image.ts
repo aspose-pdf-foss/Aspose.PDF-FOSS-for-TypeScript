@@ -63,7 +63,8 @@ export function collectImagePlacements(doc: Document, page: Page, minDpi?: numbe
   return placements;
 }
 
-/** A single embedded image XObject: a live, read-only handle over its stream. */
+/** A live handle to an embedded image XObject. Handles from `page.Images`
+ *  also support page-scoped replacement and removal. */
 export class ImageInfo {
   constructor(
     private readonly doc: Document,
@@ -89,13 +90,15 @@ export class ImageInfo {
   /** /Height (0 when absent/invalid). */
   get Height(): number { return numOf(this.doc, this.Dict, 'Height', 0); }
 
-  /** /BitsPerComponent; defaults to 1 for an image mask, else 8. */
+  /** PDF /BitsPerComponent. Defaults to 1 for an image mask, otherwise 8.
+   *  For JPEG 2000, {@link DecodeJpx} reports the actual source precision. */
   get Bits(): number {
     const im = this.doc.resolve(this.Dict.get('ImageMask'));
     return numOf(this.doc, this.Dict, 'BitsPerComponent', im === true ? 1 : 8);
   }
 
-  /** Colorspace label: a name as-is, an array's first element name, or ''. */
+  /** PDF colour space name or the first name in a colour space array.
+   *  Returns an empty string when omitted, as allowed for JPEG 2000. */
   get ColorSpace(): string {
     const cs = this.doc.resolve(this.Dict.get('ColorSpace'));
     if (isName(cs)) return cs.name;
@@ -109,44 +112,40 @@ export class ImageInfo {
   /** Effective codec filter name (last in a filter chain), or undefined. */
   get Filter(): string | undefined { return filterName(this.doc, this.Dict); }
 
-  /** Raw encoded stream bytes (still Flate/DCT-encoded). Never throws. */
+  /** Original encoded stream bytes, including any filters preceding the
+   *  image codec. A JPX stream can still be wrapped in Flate. */
   get RawData(): Uint8Array { return this.stream.raw; }
 
-  /** Decoded bytes. JPEG passthrough for DCTDecode; decoded 8-bit samples for
-   *  Flate/LZW/ASCII chains, CCITTFaxDecode, and JPXDecode (JPEG 2000); decoded
-   *  1-bpp samples for JBIG2Decode (arithmetic generic/symbol/text + MMR). */
+  /** Decode the filter chain. DCTDecode passes JPEG bytes through.
+   *  CCITTFaxDecode and JBIG2Decode return packed 1-bit samples.
+   *  JPXDecode returns interleaved 8-bit colour samples without opacity.
+   *  Use {@link DecodeJpx} for the separate alpha plane and source metadata. */
   Decode(): Uint8Array {
     return decodeImageStream(this.doc, this.stream);
   }
 
-  /** Decode a JPEG 2000 image. Declared JP2 opacity is returned in `result.alpha`
-   *  separately from the colour samples. With `recover: true`, inspect `result.recovery`
-   *  for a partial result. Ordinary Decode(), export and rendering stay strict. */
+  /** Decode a JPEG 2000 image using its codestream dimensions. The result
+   *  keeps declared JP2 opacity separate from colour samples, regardless of
+   *  PDF masks or `/SMaskInData`. Use {@link Save} for the composed image.
+   *
+   *  With `{ recover: true }`, inspect `result.recovery` before using the
+   *  samples. Recovery applies only to this call. Strict decoding rejects
+   *  truncated packets. Other terminal filters raise `UnsupportedFeatureError`. */
   DecodeJpx(options: JpxDecodeOptions = {}): JpxImage {
     return decodeJpxStream(this.doc, this.stream, options);
   }
 
-  /** This image as a FILE: its encoded bytes and their media type.
+  /** Return encoded image bytes and their media type. Use {@link imageExtension}
+   *  with the returned media type to choose a file extension.
    *
-   *  With no `format`, the encoding is FAITHFUL — an unmasked `DCTDecode` hands
-   *  back the embedded JPEG bytes verbatim, with no re-encode and no generation
-   *  loss, and anything else becomes a PNG (carrying alpha where the image has
-   *  an `/SMask` or `/Mask`). Name a `format` to force one; a forced format the
-   *  faithful encoding already satisfies changes nothing.
+   *  By default an unmasked JPEG passes through unchanged. Other images
+   *  become PNGs with transparency from a PDF mask or enabled JPX opacity.
+   *  Request `{ format: 'jpeg' }` to composite transparency onto white.
+   *  JPEG 2000 decoding stays strict even after a call to {@link DecodeJpx}
+   *  with recovery enabled.
    *
-   *  JPEG has no alpha channel, so `format: 'jpeg'` composites any transparency
-   *  onto white — naming an opaque format is the request to flatten.
-   *
-   *  Pair it with {@link imageExtension} for the file name: the media type is
-   *  what says whether the bytes are a `.jpg` or a `.png`, and writing JPEG
-   *  bytes under `.png` gives a file no viewer opens.
-   *
-   *  Throws {@link UnsupportedFeatureError} for a format it cannot encode
-   *  (checked before any decoding, so a rejected call costs nothing) and for an
-   *  image it cannot decode. Note `encodeImage` returns `undefined` there
-   *  instead: its other callers are rendering a whole document, where skipping
-   *  one damaged picture is right, while a caller asking for THIS image wants
-   *  to be told. */
+   *  Throws {@link UnsupportedFeatureError} for an unsupported format or
+   *  an undecodable image. Resource limit errors propagate. */
   Save(opts: SaveImageOptions = {}): EncodedImage {
     const format = opts.format;
     if (format !== undefined && format !== 'png' && format !== 'jpeg') {

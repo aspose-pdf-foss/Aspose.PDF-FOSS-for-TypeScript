@@ -1,5 +1,9 @@
 # JPX Multi-Layer Quality-Layer Fixture — Design
 
+> **Historical design from July 2026.** For current support and limitations,
+> see the [JPEG 2000 guide](../../../README.md#jpeg-2000-decoding) and the
+> [December acceptance results](../notes/2026-12-16-jpx-acceptance.md).
+
 **Issue:** aspose-pdf-foss-for-ts-pol · JPX: add multi-layer quality-layer test fixture
 **Date:** 2026-07-20
 **Parent:** kec (Image decode: JPXDecode) — closed

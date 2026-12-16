@@ -50,16 +50,17 @@ function imagePayload(doc: Document, stream: PdfStream) {
   return applyDecodeFilters(stream, names, parms, { budget: budgetFor(stream), stream });
 }
 
-/** Decode a JPX XObject with the same limits and filter chain as Decode(). */
-export function decodeJpxStream(doc: Document, stream: PdfStream, options: JpxDecodeOptions): JpxImage {
+/** Preserve JPX geometry and opacity for composition. Renderers always
+ * use the strict default with the same limits and filter chain as Decode(). */
+export function decodeJpxStream(doc: Document, stream: PdfStream, options: JpxDecodeOptions = {}): JpxImage {
   const { bytes, terminal } = imagePayload(doc, stream);
   if (terminal?.name !== 'JPXDecode') throw new UnsupportedFeatureError('ImageInfo.DecodeJpx requires JPXDecode');
   return decodeJpx(bytes, doc.loadLimits, options);
 }
 
-/** Decoded bytes. JPEG passthrough for DCTDecode; decoded 8-bit samples for
- *  Flate/LZW/ASCII chains, CCITTFaxDecode, and JPXDecode (JPEG 2000); decoded
- *  1-bpp samples for JBIG2Decode (arithmetic generic/symbol/text + MMR).
+/** Decode the filter chain. JPEG passes through, CCITT and JBIG2 return
+ *  packed bits, and JPX returns only the mapped 8-bit colour samples.
+ *  Call decodeJpxStream when dimensions or opacity are needed too.
  *
  *  The body of `ImageInfo.Decode`, which delegates here. */
 export function decodeImageStream(doc: Document, stream: PdfStream): Uint8Array {

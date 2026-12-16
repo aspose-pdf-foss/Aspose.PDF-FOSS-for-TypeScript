@@ -1,5 +1,17 @@
 # JPEG 2000 decoder regressions
 
+The 28 `ext_*` streams and their reference data come from
+[Aspose.PDF-FOSS-for-Cpp at db3c09f3](https://github.com/aspose-pdf-foss/Aspose.PDF-FOSS-for-Cpp/tree/db3c09f3f4226369d2d5bf5f355a50a4e17b4402/tests/fixtures/jpx).
+The repository keeps one copy of each distinct `.pixels` reference.
+These are 61×47 RGBA images with opaque fourth bytes. For
+`ext_rgba_cdef.jp2`, compare opacity separately with `ext_rgba_cdef.alpha`.
+See the [acceptance report](../../../docs/superpowers/notes/2026-12-16-jpx-acceptance.md)
+for the thresholds and the command to run the local checks.
+
+The original fixtures in [jpx-fixtures.ts](../../helpers/jpx-fixtures.ts)
+have their own [generator](../../../scripts/gen-jpx-fixtures.mjs).
+Running it does not refresh this directory.
+
 ## Truncated input (u2lw.1)
 
 [`ext_truncated.j2k`](https://github.com/aspose-pdf-foss/Aspose.PDF-FOSS-for-Cpp/blob/db3c09f3f4226369d2d5bf5f355a50a4e17b4402/tests/fixtures/jpx/ext_truncated.j2k)
@@ -135,3 +147,17 @@ so the tests share that reference. Both images must match all 8,601
 colour samples. The test compares opacity independently with all 2,867
 bytes of the alpha file (SHA-256
 `95228a3ad4b03869c4c2f47ea0202a9989e94d80411d23394c415b0040147ef6`).
+
+## PDF composition (u2lw.10)
+
+`test/jpx-composition.test.ts` uses the colour and opacity references above
+to calculate composited pixels on black and white. For premultiplied colour
+it keeps the index codestream from `ext_palette.jp2` and rewrites the palette
+and channel boxes in memory. The new entries encode orange with alpha 0,
+64, 128 or 255. The original palette reference supplies the expected indices.
+
+The transform test uses the unchanged `ext_rgba_cdef.jp2` on a blue page.
+A 90° rotation maps columns to rows, and scaling doubles their extent.
+Each output pixel centre falls one quarter of a sample from the source
+centre. The expected colour and alpha each use weights of ¾ and ¼ before
+compositing. The test also checks the margins after translation.

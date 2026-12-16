@@ -129,6 +129,14 @@ WCS ICC goldens, `gen:dfont`'s FontForge-written Macintosh suitcase,
 (headless Chrome), and `gen:zip`'s libarchive, .NET and git ZIP archives).
 Some require headless Chrome, `mscms.dll`, FontForge, Windows `tar.exe` and
 PowerShell, or network access to fetch pinned pdf.js sources.
+
+`scripts/gen-jpx-fixtures.mjs` generates the original JPX test streams
+in `test/helpers/jpx-fixtures.ts`. The 28 `ext_*` streams come from a
+separate pinned OpenJPEG corpus. See the [fixture provenance](test/fixtures/jpx/PROVENANCE.md)
+and [acceptance results](docs/superpowers/notes/2026-12-16-jpx-acceptance.md).
+Run `npm test -- test/jpx test/mask-render.test.ts test/limits-codecs.test.ts`
+to check decoding, recovery, resource limits and page composition locally.
+
 `gen:barcode-goldens` uses a JDK and pinned ZXing sources.
 `npm run gen:postscript-oracles -- --gs <executable>` uses Ghostscript 10.07.1
 as described in [the PostScript fixture provenance](test/fixtures/postscript-oracle/PROVENANCE.md).
@@ -772,10 +780,13 @@ Source (`src/`):
   **Note, measured:** widening this moved NO existing test. No fixture in the
   suite wrapped an image draw in a `gs` or a clip, which is why the bug
   survived — do not read the green suite as having covered redaction here.
-- **imagedecode.ts** — stream-level image decoding: which codec an image
-  XObject uses (`filterName`) and its decoded samples (`decodeImageStream`),
-  moved VERBATIM out of `image.ts` by `72nc.5`. `ImageInfo.Filter` and
-  `.Decode()` delegate here and are otherwise unchanged.
+- **imagedecode.ts** resolves the last filter of an image XObject
+  (`filterName`) and implements `ImageInfo.Decode()` (`decodeImageStream`).
+  For JPX, that API returns colour bytes. `decodeJpxStream` also retains
+  geometry, precision, opacity and recovery metadata for `ImageInfo.DecodeJpx()`
+  and composition. Both paths use `imagePayload` to enforce declared pixel
+  limits and the preceding filter budget. The codec also checks the actual
+  grid in SIZ. Keep both checks even when the dimensions disagree.
   **Invariant, and it is the whole reason the module exists:** it is a LEAF and
   must NOT import `image.js`. `ImageInfo.Save` delegates to `imagehref.ts`,
   while `imagehref.ts` and `imagergba.ts` each used to construct a throwaway
@@ -10396,8 +10407,18 @@ Source (`src/`):
   `raster.ts` re-exports it so `redact.ts` and the tests keep their import path.
   **Note:** that shared decoder is also what closed `2pgr`, where `ToSvg` and
   the four document exports rendered every masked image opaque while `ToImage`
-  masked it correctly — two decoders disagreeing about one document. An
-  UNMASKED image still takes `imagehref.ts`'s own path (a DCT passes straight
+  masked it correctly — two decoders disagreeing about one document.
+  JPX images always use the shared RGBA path for rendering and export.
+  A single strict `decodeJpxStream` call preserves the decoded grid and
+  opacity. The decoded samples are already 8-bit. Use the mapped colour
+  count as the stride, excluding opacity. Honour embedded alpha only for
+  `/SMaskInData` 1 or 2. Mode 2 or an enabled `cdef` type 2 requires
+  unassociating colour once with the original alpha before colour conversion.
+  A usable `/SMask` wins over a stencil or colour-key `/Mask`, which in
+  turn wins over embedded opacity. Keep extraction independent of these
+  choices. `test/jpx-composition.test.ts` checks masks, transforms and
+  PNG, JPEG and SVG output (u2lw.10).
+  Other unmasked images take `imagehref.ts`'s own path (a DCT passes straight
   through as JPEG bytes), which is what keeps every export byte-identical;
   measured, and `test/html-identity.test.ts` is the ONLY downstream fence that
   catches a regression there. After the page content, `interpret` composites each
@@ -10579,6 +10600,18 @@ Source (`src/`):
   The inverse lift and interleaving both use the absolute resolution origin
   to locate low-pass samples. A clipped tile may begin with a high-pass
   sample or have no samples at a lower resolution.
+  **Invariant (`u2lw.1`, `u2lw.2`):** Only an explicit
+  `ImageInfo.DecodeJpx({ recover: true })` requests partial samples.
+  Tier-2 validates packet bounds before committing any code-block segments
+  from that packet. Recovery requires a short final tile-part and a prior
+  complete packet with coded data in the affected tile. Report counts and
+  the payload offset for that tile. Keep malformed lengths, unsupported
+  coding modes and resource limits fatal. The truncation test uses a
+  separate process so its deadline can interrupt a synchronous parser.
+  **Invariant (`u2lw.8`, `u2lw.9`):** Reconstruct subsampled components
+  on the reference grid. Convert sYCC at source precision before rounding
+  to 8 bits. JP2 channel mapping separates opacity from colour even when
+  the opacity channel appears first. Four colour channels can be CMYK.
   **Invariant (`ka3t.1`):** hierarchical DCT DC coefficients are direct values,
   in both entropy coders and progressive first scans. Composition retains four
   fractional bits and unclipped samples until final output; EXP expands actual
@@ -14733,9 +14766,9 @@ Source (`src/`):
   **Note:** `raster.ts` honours both forms of `/Mask` since `10u9.12`, so
   `test/mask-render.test.ts` verifies the conversion end to end — it renders a
   keyed image, greys it, and asserts the SAME pixels stay masked, which the
-  luma collision above makes sharp. `ToSvg` still cannot: it goes through
-  `imagehref.ts`, a separate path that drops `/SMask` and `/Mask` alike
-  (tracked separately). Do not read a green `ToSvg` as covering any of this.
+  luma collision above makes sharp. `ToSvg` reaches the same mask decoder
+  through `imagehref.ts`. `test/image-export-alpha.test.ts` checks that
+  exported PNGs retain the transparency seen in raster output.
   **Invariant:** what cannot convert is reported in `skipped` with a reason
   rather than silently left in colour, and a skip is different from a route
   DECLINE — a decline still converts, by the other route. Skips: a colour-key
