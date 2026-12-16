@@ -55,3 +55,14 @@ PTERM alone matched the reference exactly. The component override returned
 7.72 dB. The tile override already stopped at the multi-tile check, so the
 test also inserts individual markers into a single-tile grayscale stream
 to exercise tile-part scope and QCC independently of COC.
+
+## Codeword segments (u2lw.4)
+
+The seven lossless streams use one grayscale input. Their upstream
+`.pixels` files all have SHA-256
+`690a6cc2dd8749c7bb4b8e22304323d006f10fd36d446db11f3396423e177246`.
+The tests use the PTERM copy for all seven and require exact samples.
+The three-layer `ext_cblk_all_97` has 240 segments, 33 of them raw.
+Four RGB samples differ by one from OpenJPEG, giving 81.46 dB.
+Disabling bit unstuffing in the raw reader breaks BYPASS and both
+combined cases.

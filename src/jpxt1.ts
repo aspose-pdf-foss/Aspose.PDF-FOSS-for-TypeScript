@@ -1,20 +1,19 @@
 // EBCOT Tier-1 code-block decoder — ISO/IEC 15444-1 Annex D.
-// Decodes one code-block's MQ-coded byte segment into signed subband coefficients
+// Decodes one code-block's MQ and raw segments into signed subband coefficients
 // via three bit-plane coding passes: significance propagation (SP), magnitude
 // refinement (MR), and cleanup (CU). The first coding pass of a code-block is a
 // cleanup pass; each subsequent bit-plane runs SP, MR, CU in order.
 
 import { MqDecoder } from './jpxmq.js';
+import { PdfParseError } from './errors.js';
 import type { JpxWork } from './jpx.js';
+import type { CodewordSegment } from './jpxt2.js';
 
 export interface CodeBlockDecode {
   width: number;
   height: number;
-  data: Uint8Array;
-  /** Total coding passes across all quality layers (concatenated segment). */
-  passes: number;
-  /** Leading all-zero magnitude bit-planes signalled in Tier-2. */
-  zeroBitPlanes: number;
+  segments: CodewordSegment[];
+  style: number;
   /** Magnitude bit-planes coded for this code-block: Mb(subband) − zeroBitPlanes. */
   numBitPlanes: number;
   sbType: 'LL' | 'HL' | 'LH' | 'HH';
@@ -22,6 +21,26 @@ export interface CodeBlockDecode {
 
 const RUNLENGTH_CTX = 17;
 const UNIFORM_CTX = 18;
+const RESET = 0x02, VSC = 0x08, SEGSYM = 0x20;
+
+// Annex D.6. A raw segment has its own stuffing state. Termination can
+// omit trailing one bits, which must never come from the next segment.
+class RawDecoder {
+  private pos = 0;
+  private byte = 0;
+  private bits = 0;
+  constructor(private data: Uint8Array) {}
+
+  decode(): number {
+    if (!this.bits) {
+      if (this.pos === this.data.length) return 1;
+      this.bits = this.byte === 0xff ? 7 : 8;
+      this.byte = this.data[this.pos++];
+    }
+    this.bits--;
+    return (this.byte >> this.bits) & 1;
+  }
+}
 
 // Sign-coding context (Table D.2) + XOR bit (Table D.3), indexed by (h+1, v+1),
 // h,v ∈ {−1,0,1}.
@@ -54,15 +73,9 @@ function zcContext(sbType: string, h: number, v: number, d: number): number {
 
 /** Decode one code-block to signed reconstructed magnitudes (row-major). */
 export function decodeCodeBlock(cb: CodeBlockDecode, work?: JpxWork): Int32Array {
-  const { width: w, height: h, data, passes, numBitPlanes, sbType } = cb;
+  const { width: w, height: h, segments, style, numBitPlanes, sbType } = cb;
   const out = new Int32Array(w * h);
-  if (passes === 0 || data.length === 0) return out;
-  // Blocks partition the SIZ pixel budget once per component. Tier-2
-  // bounds cumulative passes, including those with zero new bytes.
-  if (work) {
-    work.tier1Bytes += data.length;
-    work.coefficientVisits += w * h * passes;
-  }
+  if (!segments.length) return out;
 
   const mag = new Uint32Array(w * h);      // magnitude (0 ⇒ insignificant)
   const sign = new Uint8Array(w * h);      // 0 = +, 1 = −
@@ -70,45 +83,52 @@ export function decodeCodeBlock(cb: CodeBlockDecode, work?: JpxWork): Int32Array
   const firstRef = new Uint8Array(w * h);  // pending first magnitude refinement
   const bitsDecoded = new Uint8Array(w * h);
   const cx = new Int8Array(19);
-  cx[0] = (4 << 1) | 0;             // ZC context 0 initial state (Table D.7)
-  cx[RUNLENGTH_CTX] = (3 << 1) | 0; // run-length context
-  cx[UNIFORM_CTX] = (46 << 1) | 0;  // uniform context
-  const mq = new MqDecoder(data, 0, data.length);
+  const resetContexts = () => {
+    cx.fill(0);
+    cx[0] = 4 << 1; // ZC context 0 initial state (Table D.7)
+    cx[RUNLENGTH_CTX] = 3 << 1;
+    cx[UNIFORM_CTX] = 46 << 1;
+  };
+  resetContexts();
+  let reader: MqDecoder | RawDecoder;
   const idx = (i: number, j: number) => i * w + j;
+  // Vertical causality hides the next stripe from the current stripe.
+  const below = (i: number) => i + 1 < h && (!(style & VSC) || i % 4 !== 3);
 
   // Significant-neighbour counts (h, v, d) around (i, j).
   const counts = (i: number, j: number) => {
     const L = j > 0 && mag[idx(i, j - 1)] ? 1 : 0;
     const R = j + 1 < w && mag[idx(i, j + 1)] ? 1 : 0;
     const U = i > 0 && mag[idx(i - 1, j)] ? 1 : 0;
-    const D = i + 1 < h && mag[idx(i + 1, j)] ? 1 : 0;
+    const down = below(i);
+    const D = down && mag[idx(i + 1, j)] ? 1 : 0;
     let dg = 0;
     if (i > 0 && j > 0 && mag[idx(i - 1, j - 1)]) dg++;
     if (i > 0 && j + 1 < w && mag[idx(i - 1, j + 1)]) dg++;
-    if (i + 1 < h && j > 0 && mag[idx(i + 1, j - 1)]) dg++;
-    if (i + 1 < h && j + 1 < w && mag[idx(i + 1, j + 1)]) dg++;
+    if (down && j > 0 && mag[idx(i + 1, j - 1)]) dg++;
+    if (down && j + 1 < w && mag[idx(i + 1, j + 1)]) dg++;
     return { hc: L + R, vc: U + D, dc: dg };
   };
   const anyNeighbor = (i: number, j: number) => { const c = counts(i, j); return c.hc || c.vc || c.dc; };
 
-  const decodeSign = (i: number, j: number, index: number): number => {
+  const decodeSign = (i: number, j: number): number => {
+    if (reader instanceof RawDecoder) return reader.decode(); // no sign prediction in bypass mode
     let sh = 0, sv = 0;
     if (j > 0 && mag[idx(i, j - 1)]) sh += sign[idx(i, j - 1)] ? -1 : 1;
     if (j + 1 < w && mag[idx(i, j + 1)]) sh += sign[idx(i, j + 1)] ? -1 : 1;
     if (i > 0 && mag[idx(i - 1, j)]) sv += sign[idx(i - 1, j)] ? -1 : 1;
-    if (i + 1 < h && mag[idx(i + 1, j)]) sv += sign[idx(i + 1, j)] ? -1 : 1;
+    if (below(i) && mag[idx(i + 1, j)]) sv += sign[idx(i + 1, j)] ? -1 : 1;
     sh = sh < -1 ? -1 : sh > 1 ? 1 : sh;
     sv = sv < -1 ? -1 : sv > 1 ? 1 : sv;
     const s = SIGN[sh + 1][sv + 1];
-    void index;
-    return mq.decode(cx, s.ctx) ^ s.xor;
+    return reader.decode(cx, s.ctx) ^ s.xor;
   };
 
   const sigPropOrCleanupBit = (i: number, j: number, index: number) => {
     const c = counts(i, j);
     const ctx = zcContext(sbType, c.hc, c.vc, c.dc);
-    if (mq.decode(cx, ctx)) {
-      sign[index] = decodeSign(i, j, index);
+    if (reader.decode(cx, ctx)) {
+      sign[index] = decodeSign(i, j);
       mag[index] = 1;
       firstRef[index] = 1;
     }
@@ -135,7 +155,7 @@ export function decodeCodeBlock(cb: CodeBlockDecode, work?: JpxWork): Int32Array
         if (!mag[index] || processed[index]) continue;
         let ctx = 16;
         if (firstRef[index]) { firstRef[index] = 0; ctx = anyNeighbor(i, j) ? 15 : 14; }
-        mag[index] = (mag[index] << 1) | mq.decode(cx, ctx);
+        mag[index] = (mag[index] << 1) | reader.decode(cx, ctx);
         bitsDecoded[index]++;
         processed[index] = 1;
       }
@@ -150,13 +170,13 @@ export function decodeCodeBlock(cb: CodeBlockDecode, work?: JpxWork): Int32Array
         let allZero = true;
         for (let m = 0; m < 4; m++) { const ix = idx(i0 + m, j); if (mag[ix] || processed[ix] || anyNeighbor(i0 + m, j)) { allZero = false; break; } }
         if (allZero) {
-          if (mq.decode(cx, RUNLENGTH_CTX) === 0) {
+          if (reader.decode(cx, RUNLENGTH_CTX) === 0) {
             for (let m = 0; m < 4; m++) bitsDecoded[idx(i0 + m, j)]++;
             continue;
           }
-          k = (mq.decode(cx, UNIFORM_CTX) << 1) | mq.decode(cx, UNIFORM_CTX);
+          k = (reader.decode(cx, UNIFORM_CTX) << 1) | reader.decode(cx, UNIFORM_CTX);
           const i = i0 + k, index = idx(i, j);
-          sign[index] = decodeSign(i, j, index);
+          sign[index] = decodeSign(i, j);
           mag[index] = 1;
           firstRef[index] = 1;
           for (let m = 0; m <= k; m++) bitsDecoded[idx(i0 + m, j)]++;
@@ -172,11 +192,29 @@ export function decodeCodeBlock(cb: CodeBlockDecode, work?: JpxWork): Int32Array
     }
   };
 
-  for (let p = 0; p < passes; p++) {
-    const kind = p === 0 ? 2 : (p - 1) % 3; // 0=SP, 1=MR, 2=CU
-    if (kind === 0) runSigProp();
-    else if (kind === 1) runMagRef();
-    else runCleanup();
+  // Termination restarts the reader. Only RESET restarts probability
+  // contexts, and it does so after each pass even within a single segment.
+  let pass = 0;
+  for (const segment of segments) {
+    const { data, passes } = segment;
+    if (work) {
+      work.tier1Bytes += data.length;
+      work.coefficientVisits += w * h * passes;
+    }
+    reader = segment.raw ? new RawDecoder(data) : new MqDecoder(data, 0, data.length);
+    for (let n = 0; n < passes; n++, pass++) {
+      if (pass % 3 === 1) runSigProp();
+      else if (pass % 3 === 2) runMagRef();
+      else {
+        runCleanup();
+        if (style & SEGSYM) {
+          let symbol = 0;
+          for (let i = 0; i < 4; i++) symbol = (symbol << 1) | reader.decode(cx, UNIFORM_CTX);
+          if (symbol !== 0b1010) throw new PdfParseError('JPX: invalid cleanup segmentation symbol');
+        }
+      }
+      if (style & RESET) resetContexts();
+    }
   }
 
   // Reconstruct signed magnitudes: shift decoded prefix to the LSB, add a

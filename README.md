@@ -5277,11 +5277,13 @@ a single tile, multiple quality layers, all five progression orders
 (lossy) wavelet transforms with the full MQ arithmetic coder and EBCOT
 Tier-1/Tier-2 entropy path, and 1-component (grayscale) or 3-component (RGB) with
 the RCT/ICT multiple-component transforms. Component precision above 8 bits is
-downshifted to 8-bit output. Code-blocks can use the default style or predictable
-termination (`PTERM`) alone.
+downshifted to 8-bit output. Code-blocks can combine selective arithmetic coding
+bypass (`BYPASS`), context reset (`RESET`), termination after each pass
+(`TERMALL`), vertical stripe causality (`VSC`), predictable termination
+(`PTERM`) and segmentation symbols (`SEGSYM`). An invalid cleanup symbol
+raises `PdfParseError`.
 
-`Decode()` and `DecodeJpx()` throw `UnsupportedFeatureError` for other code-block
-styles (`BYPASS`, `RESET`, `TERMALL`, `VSC`, `SEGSYM`), component or tile-part
+`Decode()` and `DecodeJpx()` throw `UnsupportedFeatureError` for component or tile-part
 coding and quantization overrides, derived quantization, region of interest
 (`RGN`), progression changes (`POC`), packed packet headers (`PPM`/`PPT`) and
 packet markers (`SOP`/`EPH`). Recovery leaves those checks in place. Multiple

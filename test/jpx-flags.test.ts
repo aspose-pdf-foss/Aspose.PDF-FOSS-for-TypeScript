@@ -1,6 +1,6 @@
 import { readFileSync } from 'node:fs';
 import { expect, it } from 'vitest';
-import { PdfParseError, UnsupportedFeatureError } from '../src/errors.js';
+import { PdfParseError } from '../src/errors.js';
 import { decodeJpx, JpxWork } from '../src/jpx.js';
 import { lossless_gray_j2k } from './helpers/jpx-fixtures.js';
 
@@ -19,12 +19,6 @@ function unsupported(bytes: Uint8Array, reason: RegExp) {
 }
 
 it.each([
-  ['cblk_bypass_53', /COD.*BYPASS/],
-  ['cblk_reset_53', /COD.*RESET/],
-  ['cblk_termall_53', /COD.*TERMALL/],
-  ['cblk_vsc_53', /COD.*VSC/],
-  ['cblk_segsym_53', /COD.*SEGSYM/],
-  ['cblk_all_53', /COD.*0x3f.*BYPASS.*RESET.*TERMALL.*VSC.*SEGSYM/i],
   ['comp_overrides', /main.*COC.*component 0/],
   ['tile_overrides', /multiple tiles/],
   ['roi_53', /RGN.*component 0.*Maxshift 5/],
@@ -33,21 +27,19 @@ it.each([
   unsupported(fixture(`${name}.j2k`), reason);
 });
 
-it('requires explicit refusal or at least 60 dB for the combined 9/7 styles', () => {
-  const bytes = fixture('cblk_all_97.j2k');
-  let data: Uint8Array;
-  try {
-    data = decodeJpx(bytes).data;
-  } catch (error) {
-    expect(error).toBeInstanceOf(UnsupportedFeatureError);
-    unsupported(bytes, /COD.*0x3f/i);
-    return;
-  }
+it('reaches at least 60 dB for all six styles together across three 9/7 layers', () => {
+  const { data } = decodeJpx(fixture('cblk_all_97.j2k'));
   const rgba = fixture('cblk_all_97.pixels');
   expect(data).toHaveLength(61 * 47 * 3);
   let sum = 0;
   for (let i = 0; i < data.length; i++) sum += (data[i] - rgba[i + Math.floor(i / 3)]) ** 2;
   expect(10 * Math.log10(255 ** 2 * data.length / sum)).toBeGreaterThanOrEqual(60);
+});
+
+it('rejects a missing cleanup segmentation symbol even during recovery', () => {
+  const bytes = Buffer.from(lossless_gray_j2k);
+  bytes[bytes.indexOf(Buffer.from([0xff, 0x52])) + 12] = 0x20;
+  expect(() => decodeJpx(bytes, undefined, { recover: true })).toThrow(/segmentation symbol/);
 });
 
 // Insert a single marker into an otherwise decodable one-tile file. The real
@@ -98,10 +90,13 @@ it.each([
   unsupported(bytes, reason);
 });
 
-it('decodes PTERM alone exactly against the OpenJPEG grayscale reference', () => {
-  const image = decodeJpx(fixture('cblk_pterm_53.j2k'));
-  const rgba = fixture('cblk_pterm_53.pixels');
-  expect(image).toMatchObject({ width: 61, height: 47, comps: 1 });
-  expect(rgba).toHaveLength(61 * 47 * 4);
-  expect(image.data).toEqual(new Uint8Array(rgba.filter((_, i) => i % 4 === 0)));
-});
+it.each(['bypass', 'reset', 'termall', 'vsc', 'pterm', 'segsym', 'all'])(
+  'decodes ext_cblk_%s_53 exactly', style => {
+    const image = decodeJpx(fixture(`cblk_${style}_53.j2k`));
+    // All seven OpenJPEG fixtures have byte-identical reference pixels.
+    const rgba = fixture('cblk_pterm_53.pixels');
+    expect(image).toMatchObject({ width: 61, height: 47, comps: 1 });
+    expect(rgba).toHaveLength(61 * 47 * 4);
+    expect(image.data).toEqual(new Uint8Array(rgba.filter((_, i) => i % 4 === 0)));
+  },
+);

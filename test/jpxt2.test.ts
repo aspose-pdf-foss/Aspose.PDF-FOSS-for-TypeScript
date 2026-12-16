@@ -5,6 +5,41 @@ import { JpxWork, parseCodestream } from '../src/jpx.js';
 import { lossless_gray_j2k } from './helpers/jpx-fixtures.js';
 
 describe('Tier-2 packet bounds', () => {
+  it('joins a raw BYPASS pair split across layers and keeps the following cleanup separate', () => {
+    const cs = parseCodestream(lossless_gray_j2k);
+    Object.assign(cs.cod, { levels: 0, layers: 2, codeBlockStyle: 1 });
+    // Layer one has 11 passes, with 6 bits for the MQ length and 3 for SP.
+    // The second adds MR, cleanup and SP, each with a 3-bit length.
+    cs.tileData = Uint8Array.of(
+      0xfe, 0x50, 0x28, 1, 2, 3,
+      0xf0, 0xca, 4, 5, 6, 7, 8, 9,
+    );
+    const block = decodeTier2(cs).components[0][0].subbands[0].blocks[0];
+    expect(block.segments).toEqual([
+      { passes: 10, raw: false, data: Uint8Array.of(1) },
+      { passes: 2, raw: true, data: Uint8Array.of(2, 3, 4, 5, 6) },
+      { passes: 1, raw: false, data: Uint8Array.of(7) },
+      { passes: 1, raw: true, data: Uint8Array.of(8, 9) },
+    ]);
+  });
+
+  it('checks every TERMALL length before committing any part of a packet', () => {
+    const cs = parseCodestream(lossless_gray_j2k);
+    Object.assign(cs.cod, { levels: 0, layers: 2, codeBlockStyle: 4 });
+    // Layer two announces two terminated passes of 1 and 3 bytes. Only
+    // the first fits. A single 4-bit length would read 2 and accept both.
+    cs.tileData = Uint8Array.of(0xe1, 1, 0xe1, 0x60, 2, 3);
+    cs.tileByteLimit = 8;
+    expect(() => decodeTier2(cs)).toThrow(/truncated packet body/);
+    const partial = decodeTier2(cs, undefined, true);
+    expect(partial.recovery).toMatchObject({ completePackets: 1, packetOffset: 2 });
+    expect(partial.components[0][0].subbands[0].blocks[0].segments).toEqual([
+      { passes: 1, raw: false, data: Uint8Array.of(1) },
+    ]);
+    cs.tileByteLimit = 7;
+    expect(() => decodeTier2(cs, undefined, true)).toThrow(/exceeds tile length/);
+  });
+
   it('keeps an invalid length width fatal after a useful packet in a short tile', () => {
     const cs = parseCodestream(lossless_gray_j2k);
     cs.cod.levels = 0;

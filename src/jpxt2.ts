@@ -1,6 +1,6 @@
 // EBCOT Tier-2 — ISO/IEC 15444-1 Annex B. Parses packet headers (bit-stuffed),
 // iterates packets in the signalled progression order across layers/resolutions/
-// components, and assembles each code-block's coded byte segment for Tier-1.
+// components, and assembles each code-block's codeword segments for Tier-1.
 // Baseline scope: a single tile with a single (maximal) precinct per resolution.
 
 import type { Codestream, JpxRecovery, JpxWork } from './jpx.js';
@@ -70,10 +70,31 @@ export class TagTree {
   }
 }
 
+export interface CodewordSegment {
+  data: Uint8Array;
+  passes: number;
+  raw: boolean;
+}
+
+const BYPASS = 0x01, TERMALL = 0x04;
+
+// Annex D.4.1. Pass numbers are absolute within the block, across layers.
+// BYPASS starts with ten MQ passes, then alternates raw SP+MR and MQ cleanup.
+// TERMALL splits even the raw pair, without changing how either pass is read.
+function segmentAt(style: number, pass: number) {
+  const bypass = (style & BYPASS) !== 0;
+  const raw = bypass && pass >= 10 && pass % 3 !== 0;
+  if (style & TERMALL) return { raw, start: pass, remaining: 1 };
+  if (!bypass) return { raw, start: 0, remaining: Infinity };
+  if (pass < 10) return { raw, start: 0, remaining: 10 - pass };
+  if (!raw) return { raw, start: pass, remaining: 1 };
+  return { raw, start: pass % 3 === 1 ? pass : pass - 1, remaining: 3 - pass % 3 };
+}
+
 export interface CodeBlockCoded {
   x0: number; y0: number; x1: number; y1: number;
   sbType: 'LL' | 'HL' | 'LH' | 'HH';
-  segment: Uint8Array;
+  segments: CodewordSegment[];
   passes: number;
   zeroBitPlanes: number;
   lblock: number;
@@ -89,7 +110,7 @@ function partition(sb: SubbandCoded, cbW: number, cbH: number): void {
   sb.inclTree = new TagTree(cols, rows);
   sb.zbpTree = new TagTree(cols, rows);
   for (let by = sb.y0; by < sb.y1; by += cbH) for (let bx = sb.x0; bx < sb.x1; bx += cbW) {
-    sb.blocks.push({ x0: bx, y0: by, x1: Math.min(bx + cbW, sb.x1), y1: Math.min(by + cbH, sb.y1), sbType: sb.type, segment: new Uint8Array(0), passes: 0, zeroBitPlanes: 0, lblock: 3, included: false });
+    sb.blocks.push({ x0: bx, y0: by, x1: Math.min(bx + cbW, sb.x1), y1: Math.min(by + cbH, sb.y1), sbType: sb.type, segments: [], passes: 0, zeroBitPlanes: 0, lblock: 3, included: false });
   }
 }
 
@@ -128,7 +149,7 @@ function readPassCount(bio: Bio): number {
 }
 
 /** Decode all packets of the tile into per-component resolution geometry with
- *  each code-block's coded segment, total pass count, and zero-bit-planes filled. */
+ *  each code-block's segments, total pass count, and zero-bit-planes filled. */
 export function decodeTier2(cs: Codestream, work?: JpxWork, recover = false): {
   components: ResolutionCoded[][];
   recovery?: JpxRecovery;
@@ -150,7 +171,10 @@ export function decodeTier2(cs: Codestream, work?: JpxWork, recover = false): {
     const bio = new Bio(tile, bytePos, tile.length, work);
     // Tag trees are only used to read headers. We never resume after a cut.
     // Keep every change visible to Tier-1 pending until the entire body fits.
-    const contrib: { cb: CodeBlockCoded; len: number; passes: number; lblock: number; zeroBitPlanes: number }[] = [];
+    const contrib: {
+      cb: CodeBlockCoded; len: number; passes: number; lblock: number; zeroBitPlanes: number;
+      raw: boolean; append: boolean;
+    }[] = [];
     let bodyLength = 0;
     if (bio.getbit() === 1) { // non-empty packet
       for (const sb of res.subbands) {
@@ -173,11 +197,19 @@ export function decodeTier2(cs: Codestream, work?: JpxWork, recover = false): {
           while (bio.getbit() === 1) {
             if (++lblock > 32) throw new PdfParseError('JPX: excessive packet length width');
           }
-          const lenBits = lblock + Math.floor(Math.log2(passes));
-          if (lenBits > 32) throw new PdfParseError('JPX: excessive packet length width');
-          const len = bio.read(lenBits);
-          bodyLength += len;
-          contrib.push({ cb, len, passes, lblock, zeroBitPlanes });
+          // One length per segment touched, sized by just the passes added
+          // to that segment in this packet (B.10.7.2).
+          const end = cb.passes + passes;
+          for (let pass = cb.passes; pass < end;) {
+            const { raw, start, remaining } = segmentAt(cs.cod.codeBlockStyle, pass);
+            const take = Math.min(remaining, end - pass);
+            const lenBits = lblock + Math.floor(Math.log2(take));
+            if (lenBits > 32) throw new PdfParseError('JPX: excessive packet length width');
+            const len = bio.read(lenBits);
+            bodyLength += len;
+            contrib.push({ cb, len, passes: take, lblock, zeroBitPlanes, raw, append: pass > start });
+            pass += take;
+          }
         });
       }
     }
@@ -185,11 +217,18 @@ export function decodeTier2(cs: Codestream, work?: JpxWork, recover = false): {
     let body = bio.bp;
     if (bodyLength > cs.tileByteLimit - body) throw new PdfParseError('JPX: packet exceeds tile length');
     if (bodyLength > tile.length - body) throw new ShortPacket('body');
-    for (const { cb, len, passes, lblock, zeroBitPlanes } of contrib) {
+    for (const { cb, len, passes, lblock, zeroBitPlanes, raw, append } of contrib) {
       const chunk = tile.subarray(body, body + len);
-      const merged = new Uint8Array(cb.segment.length + chunk.length);
-      merged.set(cb.segment, 0); merged.set(chunk, cb.segment.length);
-      cb.segment = merged;
+      if (append) {
+        const last = cb.segments[cb.segments.length - 1];
+        const merged = new Uint8Array(last.data.length + len);
+        merged.set(last.data);
+        merged.set(chunk, last.data.length);
+        last.data = merged;
+        last.passes += passes;
+      } else {
+        cb.segments.push({ data: chunk, passes, raw });
+      }
       cb.passes += passes;
       cb.included = true;
       cb.lblock = lblock;

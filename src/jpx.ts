@@ -9,7 +9,7 @@ import { decodeCodeBlock } from './jpxt1.js';
 import { inverseDwt, ResolutionSpec, Subband } from './jpxwavelet.js';
 
 /** Per-decode progress, available even when a short packet throws. Byte counts
- * start at SOC and Tier-1 counts the segment bytes handed to MQ. @internal */
+ * start at SOC and Tier-1 counts both MQ and raw segment bytes. @internal */
 export class JpxWork {
   markers = 0;
   markerBytes = 0;
@@ -44,18 +44,6 @@ export interface Codestream {
 
 const u32 = (b: Uint8Array, p: number) => ((b[p] << 24) | (b[p + 1] << 16) | (b[p + 2] << 8) | b[p + 3]) >>> 0;
 const u16 = (b: Uint8Array, p: number) => (b[p] << 8) | b[p + 1];
-
-// Tier-2 assembles one MQ segment and Tier-1 keeps its contexts throughout.
-// Predictable termination alone changes neither the passes nor their symbols.
-const PTERM = 0x10;
-const blockFlags = ['BYPASS', 'RESET', 'TERMALL', 'VSC', 'PTERM', 'SEGSYM'];
-function checkCodeBlockStyle(style: number): void {
-  if ((style & ~PTERM) === 0) return;
-  const flags = blockFlags.filter((_, bit) => style & (1 << bit));
-  if (style & 0xc0) flags.push('unknown high bits');
-  throw new UnsupportedFeatureError(
-    `JPX: main header COD code-block style 0x${style.toString(16)} (${flags.join(', ')}) unsupported`);
-}
 
 /** Unwrap a JP2 box container to its jp2c codestream; pass a bare codestream through. */
 export function extractCodestream(buf: Uint8Array): Uint8Array {
@@ -162,7 +150,10 @@ export function parseCodestream(buf: Uint8Array, limits: LoadLimits = LoadLimits
           throw new PdfParseError('JPX: invalid coding dimensions', markerPos);
         const cbW = 1 << (seg[6] + 2), cbH = 1 << (seg[7] + 2);
         const codeBlockStyle = seg[8];
-        checkCodeBlockStyle(codeBlockStyle);
+        // All six Part 1 switches are supported. PTERM affects termination
+        // bytes only and needs no change to the decoded decisions.
+        if (codeBlockStyle & 0xc0)
+          throw new UnsupportedFeatureError(`JPX: COD code-block style 0x${codeBlockStyle.toString(16)} unsupported`);
         const transform = seg[9]; // 0 = 9/7 irreversible, 1 = 5/3 reversible
         if (transform > 1) throw new UnsupportedFeatureError(`JPX: COD wavelet transform ${transform} unsupported`);
         cod = { progression: progression as CodingStyle['progression'], layers, levels, cbW, cbH,
@@ -279,8 +270,8 @@ export function decodeJpx(
           const bw = cb.x1 - cb.x0, bh = cb.y1 - cb.y0;
           const numBitPlanes = Math.max(0, mb - cb.zeroBitPlanes);
           const dec = decodeCodeBlock({
-            width: bw, height: bh, data: cb.segment, passes: cb.passes,
-            zeroBitPlanes: cb.zeroBitPlanes, numBitPlanes, sbType: cb.sbType,
+            width: bw, height: bh, segments: cb.segments, style: cs.cod.codeBlockStyle,
+            numBitPlanes, sbType: cb.sbType,
           }, work);
           for (let yy = 0; yy < bh; yy++) for (let xx = 0; xx < bw; xx++) {
             coeffs[(cb.y0 - sb.y0 + yy) * sw + (cb.x0 - sb.x0 + xx)] = dec[yy * bw + xx] * delta;
