@@ -678,9 +678,13 @@ Source (`src/`):
 - **textlinks.ts** previews and applies links to visible page text.
   **textlinkgeometry.ts** builds oriented clickable regions from transformed
   glyph cells and compares existing link coverage across quad partitions.
-- **bookmarkxml.ts** projects PDF outlines into Java PdfBookmarkEditor XML,
-  and **bookmarkxmlimport.ts** appends Java XML trees to existing outlines.
-  Both report conversion losses with one-based sibling indexes relative to the
+- **bookmarkxml.ts** projects PDF outlines and writes Java PdfBookmarkEditor
+  XML. **bookmarkxmlimport.ts** reads Java XML and stages outline appends
+  for both formats. **csharpbookmarkxml.ts** reads and writes the C# dialect
+  (sxh9.8). Take direct title text only, preserve nested Open and Page views,
+  and treat non-GoTo labels as losses because they carry no payload. Accept
+  declared Latin-1 from .NET and emit UTF-8. Both dialects report conversion
+  losses with one-based sibling indexes relative to the
   exchanged tree. Losses withhold the XML or leave the outline untouched
   unless the caller sets `allowLoss: true`. Import stages the new objects
   before linking the first imported sibling to the existing tail.

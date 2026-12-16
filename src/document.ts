@@ -136,6 +136,8 @@ import {
 import { removeNameTreeEntries, upsertNameTreeEntry } from './nametree.js';
 import { exportJavaBookmarkXml, type JavaBookmarkXmlOptions, type JavaBookmarkXmlExportResult, type JavaBookmarkXmlImportResult } from './bookmarkxml.js';
 import { importJavaBookmarkXml } from './bookmarkxmlimport.js';
+import type { CSharpBookmarkXmlOptions, CSharpBookmarkXmlExportResult, CSharpBookmarkXmlImportResult } from './bookmarkxml.js';
+import { exportCSharpBookmarkXml, importCSharpBookmarkXml } from './csharpbookmarkxml.js';
 import { encodeAction, parseStandaloneAction, recordActionVersion, type PdfAction } from './actions.js';
 import { resolveEmbeddedDestination, type EmbeddedDestinationResult, type GoToEmbeddedAction } from './embeddedgoto.js';
 import {
@@ -2430,6 +2432,18 @@ export class Document {
    *  and lists the affected bookmarks. Pass `allowLoss: true` to append them. */
   ImportJavaBookmarkXml(xml: string | Uint8Array, options?: JavaBookmarkXmlOptions): JavaBookmarkXmlImportResult {
     return importJavaBookmarkXml(this, xml, options);
+  }
+
+  /** Export nested C# PdfBookmarkEditor titles with local page views and
+   * expansion states. Losses withhold the XML unless allowLoss is true. */
+  ExportCSharpBookmarkXml(options?: CSharpBookmarkXmlOptions): CSharpBookmarkXmlExportResult {
+    return exportCSharpBookmarkXml(this, options);
+  }
+
+  /** Append C# PdfBookmarkEditor XML from text, UTF-8 or declared Latin-1
+   * bytes. Unsupported nodes and actions require allowLoss to proceed. */
+  ImportCSharpBookmarkXml(xml: string | Uint8Array, options?: CSharpBookmarkXmlOptions): CSharpBookmarkXmlImportResult {
+    return importCSharpBookmarkXml(this, xml, options);
   }
 
   /** Follow a GoToE action through in-memory attachments under this document's

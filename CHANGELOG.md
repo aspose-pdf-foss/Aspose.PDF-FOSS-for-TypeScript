@@ -21,6 +21,12 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ### Added
 
+- **Exchange bookmarks with C# PdfBookmarkEditor.** `ExportCSharpBookmarkXml`
+  and `ImportCSharpBookmarkXml` preserve nested titles, expansion states and
+  all eight page views in a ten-bookmark .NET fixture. Review conversion
+  losses before accepting unsupported nodes or actions whose payloads the
+  XML omits. (sxh9.8)
+
 - **Export a layer from one page.** `page.SaveLayer(layer)` returns a
   one-page PDF even for a hidden layer. It preserves nested drawings,
   clipping, text positions and shared resources while leaving the source

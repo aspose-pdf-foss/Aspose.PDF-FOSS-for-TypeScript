@@ -1,6 +1,6 @@
 import type { Document } from './document.js';
 import { firstBookmarkPages, localDestArray, walkOutlineItems, type OutlineItem } from './outline.js';
-import { isDict, isName, isString, type PdfDict } from './types.js';
+import { isDict, isName, isString, type PdfDict, type PdfObject } from './types.js';
 import { escapeXml, INVALID_XML_CHAR } from './xml.js';
 
 export interface JavaBookmarkXmlOptions {
@@ -27,9 +27,22 @@ export interface JavaBookmarkXmlImportResult {
   losses: JavaBookmarkXmlLoss[];
 }
 
+// Both PdfBookmarkEditor formats use the same loss and consent contract.
+export type CSharpBookmarkXmlOptions = JavaBookmarkXmlOptions;
+export type CSharpBookmarkXmlLoss = JavaBookmarkXmlLoss;
+export type CSharpBookmarkXmlExportResult = JavaBookmarkXmlExportResult;
+export type CSharpBookmarkXmlImportResult = JavaBookmarkXmlImportResult;
+
+export interface BookmarkTarget {
+  page: number;
+  view?: PdfObject[];
+  named?: boolean;
+  action?: string;
+}
+
 /** Project a raw target so unmodelled actions, successor actions and named
  * destinations are still visible to the loss report. No action is executed. */
-function bookmarkPage(doc: Document, node: PdfDict, pages: Map<PdfDict, number>, lose: (reason: string) => void): number {
+function bookmarkTarget(doc: Document, node: PdfDict, pages: Map<PdfDict, number>, lose: (reason: string) => void): BookmarkTarget {
   const action = doc.resolve(node.get('A'));
   const subtype = isDict(action) ? doc.resolve(action.get('S')) : null;
   const local = isName(subtype) && subtype.name === 'GoTo';
@@ -37,6 +50,7 @@ function bookmarkPage(doc: Document, node: PdfDict, pages: Map<PdfDict, number>,
   if (node.get('A') != null) {
     if (!local || dest !== null) {
       lose(`Action ${isName(subtype) ? '/' + subtype.name : '(unknown)'} is omitted.`);
+      if (dest === null) return { page: 0, action: isName(subtype) ? subtype.name : 'Unknown' };
     } else if (isDict(action)) {
       dest = doc.resolve(action.get('D'));
       for (const [key, value] of action) {
@@ -44,29 +58,45 @@ function bookmarkPage(doc: Document, node: PdfDict, pages: Map<PdfDict, number>,
       }
     }
   }
-  if (dest === null && !local && node.get('Dest') == null) return 0;
-  if (isString(dest) || isName(dest)) lose('Named destination is reduced to its local page.');
+  if (dest === null && !local && node.get('Dest') == null) return { page: 0 };
+  const named = isString(dest) || isName(dest);
+  if (named) lose('Named destination is reduced to its local page.');
   const array = localDestArray(doc, node);
   const target = array && doc.resolve(array[0]);
   const page = isDict(target) ? pages.get(target) : undefined;
   if (page === undefined || !array) {
     lose('Unresolved local destination becomes a bookmark without a target.');
-    return 0;
+    return { page: 0 };
   }
-  const view = doc.resolve(array[1]);
-  const zoom = doc.resolve(array[4]);
-  // In PDF an XYZ zoom of zero has the same meaning as null (retain zoom).
-  if (!(array.length === 5 && isName(view) && view.name === 'XYZ' &&
-      doc.resolve(array[2]) === null && doc.resolve(array[3]) === null && (zoom === null || zoom === 0))) {
-    lose(`Destination view ${isName(view) ? '/' + view.name : '(unknown)'} becomes Java's default XYZ view.`);
-  }
-  return page;
+  return { page, named, view: array.slice(1).map(p => doc.resolve(p)) };
 }
 
-export function exportJavaBookmarkXml(doc: Document, options: JavaBookmarkXmlOptions = {}): JavaBookmarkXmlExportResult {
+function javaPage({ page, view: parts }: BookmarkTarget, lose: (reason: string) => void): string {
+  if (!parts) return String(page);
+  const [view, left, top, zoom] = parts;
+  // In PDF an XYZ zoom of zero has the same meaning as null (retain zoom).
+  if (!(parts.length === 4 && isName(view) && view.name === 'XYZ' &&
+      left === null && top === null && (zoom === null || zoom === 0))) {
+    lose(`Destination view ${isName(view) ? '/' + view.name : '(unknown)'} becomes Java's default XYZ view.`);
+  }
+  return String(page);
+}
+
+export interface BookmarkXmlNode {
+  title: string;
+  page: string;
+  action?: string;
+  open?: boolean;
+  children: BookmarkXmlNode[];
+}
+
+/** Apply destination rules during traversal so every loss for a parent
+ * precedes those for its children, in both dialects. */
+export function bookmarkXmlTree(doc: Document, dialect: 'Java' | 'C#',
+  formatPage: (target: BookmarkTarget, lose: (reason: string) => void) => string) {
   const losses: JavaBookmarkXmlLoss[] = [];
-  const lines = ['<?xml version="1.0" encoding="UTF-8"?>', '<Bookmarks>'];
   const root = doc.resolve(doc.catalog().get('Outlines'));
+  let tree: BookmarkXmlNode[] = [];
   if (isDict(root)) {
     const nodes = new WeakMap<OutlineItem, PdfDict>();
     const items = walkOutlineItems(doc, root, (item, node) => {
@@ -74,14 +104,15 @@ export function exportJavaBookmarkXml(doc: Document, options: JavaBookmarkXmlOpt
       return true;
     });
     const pages = firstBookmarkPages(doc);
-    const write = (siblings: OutlineItem[], parent: number[], indent: string) => {
-      for (const [i, item] of siblings.entries()) {
+    const project = (siblings: OutlineItem[], parent: number[]): BookmarkXmlNode[] =>
+      siblings.map((item, i) => {
         const path = [...parent, i + 1];
         const lose = (reason: string) => { losses.push({ path, title: item.Title, reason }); };
         const node = nodes.get(item)!;
-        const page = bookmarkPage(doc, node, pages, lose);
+        const target = bookmarkTarget(doc, node, pages, lose);
+        const page = formatPage(target, lose);
         const style = [item.Bold && 'bold', item.Italic && 'italic',
-          item.Color?.some(channel => channel !== 0) && 'color', item.Open === false && 'collapsed'];
+          item.Color?.some(channel => channel !== 0) && 'color', dialect === 'Java' && item.Open === false && 'collapsed'];
         if (style.some(Boolean)) lose(`Bookmark presentation is omitted (${style.filter(Boolean).join(', ')}).`);
         if (node.get('SE') != null) lose('Structure element reference /SE is omitted.');
         let title = item.Title;
@@ -89,20 +120,31 @@ export function exportJavaBookmarkXml(doc: Document, options: JavaBookmarkXmlOpt
           lose('Title contains a character XML cannot represent. It is replaced with U+FFFD.');
           title = Array.from(title, ch => INVALID_XML_CHAR.test(ch) ? '\uFFFD' : ch).join('');
         }
-        const escaped = escapeXml(title).replace(/'/g, '&apos;').replace(/\r/g, '&#xD;');
-        lines.push(`${indent}<Bookmark>`, `${indent}  <Title>${escaped}</Title>`,
-          `${indent}  <PageNumber>${page}</PageNumber>`);
-        if (item.Children?.length) {
-          lines.push(`${indent}  <Children>`);
-          write(item.Children, path, indent + '    ');
-          lines.push(`${indent}  </Children>`);
-        }
-        lines.push(`${indent}</Bookmark>`);
-      }
-    };
-    write(items, [], '  ');
+        return { title, page, action: target.action, open: item.Open, children: project(item.Children ?? [], path) };
+      });
+    tree = project(items, []);
   }
+  return { tree, losses };
+}
+
+export function exportJavaBookmarkXml(doc: Document, options: JavaBookmarkXmlOptions = {}): JavaBookmarkXmlExportResult {
+  const { tree, losses } = bookmarkXmlTree(doc, 'Java', javaPage);
   if (losses.length && options.allowLoss !== true) return { losses };
+  const lines = ['<?xml version="1.0" encoding="UTF-8"?>', '<Bookmarks>'];
+  const write = (siblings: BookmarkXmlNode[], indent: string) => {
+    for (const item of siblings) {
+      const escaped = escapeXml(item.title).replace(/'/g, '&apos;').replace(/\r/g, '&#xD;');
+      lines.push(`${indent}<Bookmark>`, `${indent}  <Title>${escaped}</Title>`,
+        `${indent}  <PageNumber>${item.page}</PageNumber>`);
+      if (item.children.length) {
+        lines.push(`${indent}  <Children>`);
+        write(item.children, indent + '    ');
+        lines.push(`${indent}  </Children>`);
+      }
+      lines.push(`${indent}</Bookmark>`);
+    }
+  };
+  write(tree, '  ');
   lines.push('</Bookmarks>', '');
   return { xml: lines.join('\n'), losses };
 }

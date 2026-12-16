@@ -7,7 +7,7 @@ import { isDict, isRef, name, ref, sameRef, type PdfDict, type PdfObject, type P
 import { INVALID_XML_CHAR, parseXml, type XmlNode } from './xml.js';
 
 function invalid(message: string): never {
-  throw new PdfParseError(`Java bookmark XML: ${message}`);
+  throw new PdfParseError(`Bookmark XML: ${message}`);
 }
 
 /** Java's facade writes Object.toString() as the Action, including the identity hash. */
@@ -84,15 +84,31 @@ function existingTail(doc: Document, root: PdfDict) {
   return { last, tail, visible };
 }
 
-export function importJavaBookmarkXml(doc: Document, xml: string | Uint8Array,
-  options: JavaBookmarkXmlOptions = {}): JavaBookmarkXmlImportResult {
+export function parseBookmarkXml(doc: Document, xml: string | Uint8Array, dialect: 'Java' | 'C#'): XmlNode {
   if (typeof xml === 'string') {
     doc.loadLimits.enforce('maxDecodedStreamBytes', Buffer.byteLength(xml), 'XML document');
     if (INVALID_XML_CHAR.test(xml)) invalid('invalid XML character');
   } else if (!(xml instanceof Uint8Array)) throw new TypeError('bookmark XML must be a string or Uint8Array');
-  const tree = parseXml(typeof xml === 'string' ? new TextEncoder().encode(xml) : xml, doc.loadLimits,
+  else if (dialect === 'C#') {
+    // XmlWriter in PdfBookmarkEditor declares Latin-1 and escapes characters
+    // above U+00FF. Do not reinterpret UTF-8 input or already decoded strings.
+    doc.loadLimits.enforce('maxDecodedStreamBytes', xml.byteLength, 'XML document');
+    const header = Buffer.from(xml.subarray(0, 256)).toString('latin1');
+    const encoding = /^<\?xml\s[^?]*?\bencoding\s*=\s*["']([^"']+)["']/i.exec(header)?.[1];
+    if (encoding && /^(?:iso-8859-1|latin1)$/i.test(encoding)) xml = Buffer.from(xml).toString('latin1');
+    else if (encoding && !/^utf-8$/i.test(encoding)) invalid('unsupported encoding ' + encoding);
+  }
+  return parseXml(typeof xml === 'string' ? new TextEncoder().encode(xml) : xml, doc.loadLimits,
     { completeDocument: true, normalize: true, qnames: true });
-  const { items, count, targets, losses } = readBookmarks(doc, tree);
+}
+
+export function importJavaBookmarkXml(doc: Document, xml: string | Uint8Array,
+  options: JavaBookmarkXmlOptions = {}): JavaBookmarkXmlImportResult {
+  return appendBookmarks(doc, readBookmarks(doc, parseBookmarkXml(doc, xml, 'Java')), options);
+}
+
+export function appendBookmarks(doc: Document, { items, count, targets, losses }: ReturnType<typeof readBookmarks>,
+  options: JavaBookmarkXmlOptions): JavaBookmarkXmlImportResult {
   if (count === 0 || (losses.length && options.allowLoss !== true)) return { imported: 0, losses };
 
   const catalog = doc.catalog();
