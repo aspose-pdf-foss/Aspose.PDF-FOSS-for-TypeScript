@@ -26,6 +26,7 @@ export interface CodingStyle {
   levels: number;
   cbW: number;
   cbH: number;
+  codeBlockStyle: number;
   reversible: boolean; // true = 5/3, false = 9/7
   mct: boolean;
 }
@@ -43,6 +44,18 @@ export interface Codestream {
 
 const u32 = (b: Uint8Array, p: number) => ((b[p] << 24) | (b[p + 1] << 16) | (b[p + 2] << 8) | b[p + 3]) >>> 0;
 const u16 = (b: Uint8Array, p: number) => (b[p] << 8) | b[p + 1];
+
+// Tier-2 assembles one MQ segment and Tier-1 keeps its contexts throughout.
+// Predictable termination alone changes neither the passes nor their symbols.
+const PTERM = 0x10;
+const blockFlags = ['BYPASS', 'RESET', 'TERMALL', 'VSC', 'PTERM', 'SEGSYM'];
+function checkCodeBlockStyle(style: number): void {
+  if ((style & ~PTERM) === 0) return;
+  const flags = blockFlags.filter((_, bit) => style & (1 << bit));
+  if (style & 0xc0) flags.push('unknown high bits');
+  throw new UnsupportedFeatureError(
+    `JPX: main header COD code-block style 0x${style.toString(16)} (${flags.join(', ')}) unsupported`);
+}
 
 /** Unwrap a JP2 box container to its jp2c codestream; pass a bare codestream through. */
 export function extractCodestream(buf: Uint8Array): Uint8Array {
@@ -105,6 +118,7 @@ export function parseCodestream(buf: Uint8Array, limits: LoadLimits = LoadLimits
     p += len;
     if (work) work.markerBytes = p;
 
+    const scope = sotStart < 0 ? 'main header' : 'tile-part header';
     switch (m) {
       case 0xff51: { // SIZ
         if (siz || seg.length < 36) throw new PdfParseError('JPX: invalid SIZ', markerPos);
@@ -131,23 +145,38 @@ export function parseCodestream(buf: Uint8Array, limits: LoadLimits = LoadLimits
       }
       case 0xff52: { // COD
         if (seg.length < 10) throw new PdfParseError('JPX: short COD', markerPos);
+        if (sotStart >= 0) throw new UnsupportedFeatureError('JPX: tile-part header COD override unsupported');
         const scod = seg[0];
         if (scod & 0x01) throw new UnsupportedFeatureError('JPX: custom precinct partitions unsupported');
-        const progression = seg[1] as CodingStyle['progression'];
+        if (scod & 0x02) throw new UnsupportedFeatureError('JPX: COD SOP packet markers unsupported');
+        if (scod & 0x04) throw new UnsupportedFeatureError('JPX: COD EPH packet markers unsupported');
+        if (scod) throw new UnsupportedFeatureError(`JPX: COD Scod flags 0x${scod.toString(16)} unsupported`);
+        const progression = seg[1];
+        if (progression > 4) throw new UnsupportedFeatureError(`JPX: COD progression order ${progression} unsupported`);
         const layers = u16(seg, 2);
+        if (seg[4] > 1) throw new UnsupportedFeatureError(`JPX: COD MCT ${seg[4]} unsupported`);
         const mct = seg[4] === 1;
         const levels = seg[5];
         // Bound the resolution grid and keep both partition strides positive.
         if (!layers || levels > 32 || seg[6] + seg[7] > 8)
           throw new PdfParseError('JPX: invalid coding dimensions', markerPos);
         const cbW = 1 << (seg[6] + 2), cbH = 1 << (seg[7] + 2);
+        const codeBlockStyle = seg[8];
+        checkCodeBlockStyle(codeBlockStyle);
         const transform = seg[9]; // 0 = 9/7 irreversible, 1 = 5/3 reversible
-        cod = { progression, layers, levels, cbW, cbH, reversible: transform === 1, mct };
+        if (transform > 1) throw new UnsupportedFeatureError(`JPX: COD wavelet transform ${transform} unsupported`);
+        cod = { progression: progression as CodingStyle['progression'], layers, levels, cbW, cbH,
+          codeBlockStyle, reversible: transform === 1, mct };
         break;
       }
       case 0xff5c: { // QCD
+        if (seg.length < 2) throw new PdfParseError('JPX: short QCD', markerPos);
+        if (sotStart >= 0) throw new UnsupportedFeatureError('JPX: tile-part header QCD override unsupported');
         const sqcd = seg[0];
         const style = sqcd & 0x1f, guardBits = sqcd >> 5;
+        // A single derived step (style 1) cannot be repeated verbatim across levels.
+        if (style !== 0 && style !== 2)
+          throw new UnsupportedFeatureError(`JPX: QCD quantization style ${style} unsupported`);
         const steps: { mantissa: number; exponent: number }[] = [];
         if (style === 0) { // reversible: one exponent per subband
           for (let i = 1; i < seg.length; i++) steps.push({ mantissa: 0, exponent: seg[i] >> 3 });
@@ -157,15 +186,27 @@ export function parseCodestream(buf: Uint8Array, limits: LoadLimits = LoadLimits
         qcd = { style, guardBits, steps };
         break;
       }
-      case 0xff5e: // RGN
-        throw new UnsupportedFeatureError('JPX: region of interest (RGN) unsupported');
+      case 0xff53: // COC
+      case 0xff5d: // QCC
+      case 0xff5e: { // RGN
+        // SIZ limits us to three components, so the component index is one byte.
+        const marker = m === 0xff53 ? 'COC' : m === 0xff5d ? 'QCC' : 'RGN';
+        const component = seg[0];
+        if (seg.length < (marker === 'COC' ? 7 : 3) || component >= comps.length)
+          throw new PdfParseError(`JPX: invalid ${scope} ${marker}`, markerPos);
+        const mode = marker !== 'RGN' ? 'override' : seg[1] === 0 ? `Maxshift ${seg[2]}` : `ROI style ${seg[1]}`;
+        throw new UnsupportedFeatureError(`JPX: ${scope} ${marker} component ${component} ${mode} unsupported`);
+      }
+      case 0xff5f: throw new UnsupportedFeatureError(`JPX: ${scope} POC progression changes unsupported`);
+      case 0xff60: throw new UnsupportedFeatureError(`JPX: ${scope} PPM packed packet headers unsupported`);
+      case 0xff61: throw new UnsupportedFeatureError(`JPX: ${scope} PPT packed packet headers unsupported`);
       case 0xff90: { // SOT
         if (seg.length < 8) throw new PdfParseError('JPX: short SOT', markerPos);
         sotStart = markerPos;
         psot = u32(seg, 2);
         break;
       }
-      default: break; // COM/CRG/TLM/PLM/PLT/PPM/PPT/COC/QCC ... ignored at baseline
+      default: break; // COM/CRG/TLM/PLM/PLT ...
     }
   }
 

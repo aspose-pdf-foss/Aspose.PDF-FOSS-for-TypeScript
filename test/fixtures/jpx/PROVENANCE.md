@@ -1,4 +1,6 @@
-# Truncated JPEG 2000 regression (u2lw.1)
+# JPEG 2000 decoder regressions
+
+## Truncated input (u2lw.1)
 
 [`ext_truncated.j2k`](https://github.com/aspose-pdf-foss/Aspose.PDF-FOSS-for-Cpp/blob/db3c09f3f4226369d2d5bf5f355a50a4e17b4402/tests/fixtures/jpx/ext_truncated.j2k)
 is an unchanged fixture from Aspose.PDF-FOSS-for-Cpp, copyright 2026 Aspose
@@ -37,3 +39,19 @@ sum of 1,663,014 across all 8,601 colour samples, or 25.27 dB. The isolated
 test moves the cut from the beginning of packet 24 to the last available
 byte. Each cut must preserve the same pixels, 769 Tier-1 input bytes and
 25,860 coefficient visits.
+
+## Coding flags and overrides (u2lw.3)
+
+The eight `ext_cblk_*` streams, `ext_comp_overrides`, `ext_tile_overrides`,
+`ext_roi_53`, `ext_roi_97` and the two RGBA references are unchanged from the
+[same C++ fixture directory](https://github.com/aspose-pdf-foss/Aspose.PDF-FOSS-for-Cpp/tree/db3c09f3f4226369d2d5bf5f355a50a4e17b4402/tests/fixtures/jpx)
+under the same MIT license. The [generator](https://github.com/aspose-pdf-foss/Aspose.PDF-FOSS-for-Cpp/blob/db3c09f3f4226369d2d5bf5f355a50a4e17b4402/tests/fixtures/jpx/generate_fixtures_ext.py#L367-L405)
+uses OpenJPEG and rewrites headers for the two override cases.
+
+On TypeScript commit `07251d67`, seven code-block cases returned wrong
+samples. For `ext_cblk_all_97`, 8,592 of 8,601 RGB samples differed from
+OpenJPEG, yielding 5.904 dB against the [60 dB requirement](https://github.com/aspose-pdf-foss/Aspose.PDF-FOSS-for-Cpp/blob/db3c09f3f4226369d2d5bf5f355a50a4e17b4402/tests/jpx_ext_smoke_test.cpp#L89-L104).
+PTERM alone matched the reference exactly. The component override returned
+7.72 dB. The tile override already stopped at the multi-tile check, so the
+test also inserts individual markers into a single-tile grayscale stream
+to exercise tile-part scope and QCC independently of COC.

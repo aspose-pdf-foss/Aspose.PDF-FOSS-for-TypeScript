@@ -5277,9 +5277,16 @@ a single tile, multiple quality layers, all five progression orders
 (lossy) wavelet transforms with the full MQ arithmetic coder and EBCOT
 Tier-1/Tier-2 entropy path, and 1-component (grayscale) or 3-component (RGB) with
 the RCT/ICT multiple-component transforms. Component precision above 8 bits is
-downshifted to 8-bit output. Not yet supported (throws `UnsupportedFeatureError`):
-multiple tiles, custom precinct partitions, region of interest (`RGN`), more than
-three components, and component sub-sampling.
+downshifted to 8-bit output. Code-blocks can use the default style or predictable
+termination (`PTERM`) alone.
+
+`Decode()` and `DecodeJpx()` throw `UnsupportedFeatureError` for other code-block
+styles (`BYPASS`, `RESET`, `TERMALL`, `VSC`, `SEGSYM`), component or tile-part
+coding and quantization overrides, derived quantization, region of interest
+(`RGN`), progression changes (`POC`), packed packet headers (`PPM`/`PPT`) and
+packet markers (`SOP`/`EPH`). Recovery leaves those checks in place. Multiple
+tiles, custom precinct partitions, more than three components and component
+sub-sampling are also unsupported.
 
 #### Recover a Truncated JPEG 2000 Image
 

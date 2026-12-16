@@ -1259,6 +1259,13 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ### Fixed
 
+- **Reject unsupported JPEG 2000 coding modes before returning incorrect pixels.**
+  Seven code-block style fixtures and a component override produced incorrect
+  samples. The combined 9/7 case scored 5.90 dB against a 60 dB target.
+  `Decode()` and `DecodeJpx()` now identify unsupported flags and overrides
+  with `UnsupportedFeatureError`, even during recovery. Predictable termination
+  alone still matches all 2,867 grayscale samples. (u2lw.3)
+
 - **Stop a truncated JPEG 2000 image from stalling a PDF job.** A short
   packet body could move the decoder past the tile, where it kept reading
   one bits forever. The decoder now rejects incomplete headers and bodies
