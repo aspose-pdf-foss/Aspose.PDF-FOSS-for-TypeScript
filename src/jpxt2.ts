@@ -1,7 +1,7 @@
 // EBCOT Tier-2 — ISO/IEC 15444-1 Annex B. Parses packet headers (bit-stuffed),
 // iterates packets in the signalled progression order across layers/resolutions/
 // components, and assembles each code-block's codeword segments for Tier-1.
-// Each call handles one tile with inline packet headers.
+// Each call handles one tile, preserving block state across tile-parts.
 
 import type { Codestream, CodingStyle, JpxRecovery, JpxWork, Tile } from './jpx.js';
 import { resolutionGrid, subbandBounds, visitPackets, type Bounds, type ResolutionGrid } from './jpxgrid.js';
@@ -18,11 +18,15 @@ export class Bio {
   bp: number;
   private buf = 0;
   private ct = 0;
-  constructor(private data: Uint8Array, start: number, private end: number, private work?: JpxWork) { this.bp = start; }
+  constructor(private data: Uint8Array, start: number, private end: number,
+    private work?: JpxWork, private packed = false) { this.bp = start; }
   private bytein(): void {
     // Unlike the MQ decoder, packet headers have no virtual 0xff padding.
     // In particular, padding would never terminate the unary Lblock code.
-    if (this.bp >= this.end) throw new ShortPacket('header');
+    if (this.bp >= this.end) {
+      if (this.packed) throw new PdfParseError('JPX: truncated packed packet header');
+      throw new ShortPacket('header');
+    }
     this.buf = (this.buf << 8) & 0xffff;
     this.ct = this.buf === 0xff00 ? 7 : 8;
     this.buf += this.data[this.bp++];
@@ -176,6 +180,14 @@ function readPassCount(bio: Bio): number {
   return 37 + bio.read(7);
 }
 
+// Packet header bit stuffing and codeword byte stuffing both reserve
+// these marker sequences. Only check at a known start of a nonempty field.
+function rejectPacketMarker(data: Uint8Array, start: number): void {
+  if (data[start] !== 0xff) return;
+  if (data[start + 1] === 0x91) throw new PdfParseError('JPX: unexpected SOP marker');
+  if (data[start + 1] === 0x92) throw new PdfParseError('JPX: unexpected EPH marker');
+}
+
 /** Decode all packets of the tile into per-component resolution geometry with
  *  each code-block's segments, total pass count, and zero-bit-planes filled. */
 export function decodeTier2(cs: Codestream, tile: Tile, work?: JpxWork, recover = false): {
@@ -183,16 +195,45 @@ export function decodeTier2(cs: Codestream, tile: Tile, work?: JpxWork, recover 
   recovery?: JpxRecovery;
 } {
   const comps = cs.comps.map((_, c) => buildComponent(cs, tile, c));
-  // Even an empty inline packet has a byte-aligned header. Check this
+  // Even an empty packet has a byte-aligned header. Check this
   // lower bound before allocating the block grid and tag trees.
   let totalPackets = 0;
   for (const component of comps) for (const res of component) totalPackets += res.count * cs.cod.layers;
-  if (totalPackets > tile.data.length) throw new PdfParseError('JPX: short tile for declared packets');
+  const capacity = tile.parts.reduce((n, p) => n + (p.headers ?? p.data).length, 0);
+  if (totalPackets > capacity) throw new PdfParseError(tile.parts.some(p => p.headers)
+    ? 'JPX: short packed packet headers' : 'JPX: short tile for declared packets');
 
+  let partIndex = 0, part = tile.parts[0], priorBytes = 0, headerPos = 0;
   let bytePos = 0, completePackets = 0, hasData = false;
+  // A packed empty packet can still have a header when no body bytes
+  // remain. Change parts only between packets, after draining both streams.
+  function advancePart(): boolean {
+    while (part.headers ? headerPos === part.headers.length : bytePos === part.data.length) {
+      if (bytePos !== part.data.length) throw new PdfParseError('JPX: missing packed packet header');
+      if (partIndex + 1 === tile.parts.length) return false;
+      priorBytes += bytePos;
+      bytePos = headerPos = 0;
+      part = tile.parts[++partIndex];
+    }
+    return true;
+  }
   const readPacket = (res: ResolutionCoded, precinct: number, layer: number): void => {
+    advancePart();
     if (work) work.packets++;
-    const bio = new Bio(tile.data, bytePos, tile.data.length, work);
+    // SOP stays with the body even when EPH and the bits move to PPM/PPT.
+    const { data, headers } = part;
+    let body = bytePos;
+    if (cs.cod.sop) {
+      if (data[body] !== 0xff || data[body + 1] !== 0x91 || data[body + 2] !== 0 || data[body + 3] !== 4 ||
+          data[body + 4] * 256 + data[body + 5] !== (completePackets & 0xffff))
+        throw new PdfParseError('JPX: missing or invalid SOP marker or sequence');
+      body += 6;
+      if (work) work.packetBytes += 6;
+    }
+    rejectPacketMarker(headers ?? data, headers ? headerPos : body);
+    // Packed bytes have already been counted in markerBytes.
+    const bio = headers ? new Bio(headers, headerPos, headers.length, undefined, true)
+      : new Bio(data, body, data.length, work);
     // Tag trees are only used to read headers. We never resume after a cut.
     // Keep every change visible to Tier-1 pending until the entire body fits.
     const contrib: {
@@ -245,11 +286,20 @@ export function decodeTier2(cs: Codestream, tile: Tile, work?: JpxWork, recover 
     // Only the subband's contributing blocks are needed for synthesis.
     if (layer + 1 === cs.cod.layers) res.precincts.delete(precinct);
     bio.inalign();
-    let body = bio.bp;
-    if (bodyLength > tile.byteLimit - body) throw new PdfParseError('JPX: packet exceeds tile length');
-    if (bodyLength > tile.data.length - body) throw new ShortPacket('body');
+    let headerEnd = bio.bp;
+    if (cs.cod.eph) {
+      const source = headers ?? data;
+      if (source[headerEnd] !== 0xff || source[headerEnd + 1] !== 0x92)
+        throw new PdfParseError('JPX: missing EPH marker');
+      headerEnd += 2;
+      if (work && !headers) work.packetBytes += 2;
+    }
+    if (!headers) body = headerEnd;
+    if (bodyLength > part.byteLimit - body) throw new PdfParseError('JPX: packet exceeds tile length');
+    if (bodyLength > data.length - body) throw new ShortPacket('body');
+    if (bodyLength) rejectPacketMarker(data, body);
     for (const { cb, len, passes, lblock, zeroBitPlanes, raw, append } of contrib) {
-      const chunk = tile.data.subarray(body, body + len);
+      const chunk = data.subarray(body, body + len);
       if (append) {
         const last = cb.segments[cb.segments.length - 1];
         const merged = new Uint8Array(last.data.length + len);
@@ -267,18 +317,22 @@ export function decodeTier2(cs: Codestream, tile: Tile, work?: JpxWork, recover 
       if (work) work.packetBytes += len;
     }
     bytePos = body;
+    headerPos = headerEnd;
     completePackets++;
     if (bodyLength) hasData = true;
   };
 
   try {
     visitPackets(tile, cs.cod, comps, readPacket);
+    if (advancePart()) throw new PdfParseError(part.headers
+      ? 'JPX: extra packed packet headers' : 'JPX: extra tile-part data');
   } catch (e) {
     rethrowLimit(e);
-    if (!recover || tile.data.length >= tile.byteLimit || !hasData || !(e instanceof ShortPacket)) throw e;
+    if (!recover || partIndex !== tile.parts.length - 1 || part.data.length >= part.byteLimit ||
+        !hasData || !(e instanceof ShortPacket)) throw e;
     return { components: comps, recovery: {
       reason: e.part === 'header' ? 'truncated-header' : 'truncated-body',
-      completePackets, totalPackets, packetOffset: bytePos,
+      completePackets, totalPackets, packetOffset: priorBytes + bytePos,
     } };
   }
   return { components: comps };

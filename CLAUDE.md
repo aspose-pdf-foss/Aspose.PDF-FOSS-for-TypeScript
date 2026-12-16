@@ -10556,6 +10556,7 @@ Source (`src/`):
   **jpeglossless.ts** lossless, and **jpeghier.ts** hierarchical JPEG modes),
   **jpx.ts** (`JPXDecode` / JPEG 2000, ISO 15444-1: JP2 box + codestream over the
   **jpxgrid.ts** component and precinct geometry and packet order,
+  **jpxheaders.ts** progression changes and packed PPM/PPT headers,
   **jpxmq.ts** MQ arithmetic decoder, **jpxt1.ts** / **jpxt2.ts** EBCOT
   Tier-1/Tier-2, and **jpxwavelet.ts** inverse 5/3+9/7 DWT), **jbig2.ts**
   (`JBIG2Decode` / ITU-T T.88, embedded organization: segment parse + page

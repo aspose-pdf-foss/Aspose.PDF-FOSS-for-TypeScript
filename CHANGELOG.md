@@ -25,8 +25,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   Tiles are clipped to the image and placed by their index. Packet order
   follows precinct positions across resolutions and components. The nine-tile
   lossless image and all three position-based progression samples matched
-  exactly. The lossy tiled image reached 75.72 dB against OpenJPEG. Each
-  tile must currently fit in one tile-part. (u2lw.5)
+  exactly. The lossy tiled image reached 75.72 dB against OpenJPEG. (u2lw.5)
 
 - **Recover complete JPEG 2000 packets from a truncated image.**
   `image.DecodeJpx({ recover: true })` reports where decoding stopped and
@@ -1265,6 +1264,11 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   pixels and content streams are not bounded yet. (ibzo.2)
 
 ### Fixed
+
+- **Follow JPEG 2000 packet order across tile-parts.** The decoder now
+  handles progression changes, packed packet headers and SOP/EPH markers.
+  All five lossless samples match OpenJPEG exactly. Missing or duplicate
+  packed header fragments raise `PdfParseError` even in recovery mode. (u2lw.6)
 
 - **Decode JPEG 2000 code-block styles across quality layers.** Reading every
   block as one arithmetic-coded segment corrupted seven test images. The

@@ -41,18 +41,48 @@ export function visitPackets<R extends ResolutionGrid>(
   tile: Tile, cod: CodingStyle, components: R[][],
   visit: (res: R, precinct: number, layer: number) => void,
 ): void {
-  const { layers, levels, progression } = cod;
+  // Every POC range covers all precincts in its component/resolution
+  // pairs. A single next-layer counter per pair avoids duplicate packets
+  // when volumes overlap, including the final COD fallback.
+  const next = components.map(component => component.map(() => 0));
+  const grids = components.flat().filter(res => res.count);
+  const remaining = new Set(grids);
+  for (const volume of tile.progressions) {
+    if (!remaining.size) return;
+    const active = grids.filter(r => r.level >= volume.firstRes && r.level < volume.endRes &&
+      r.component >= volume.firstComp && r.component < volume.endComp &&
+      next[r.component][r.level] < volume.endLayer);
+    visitVolume(tile, active, next, volume.order, volume.endLayer, visit);
+    for (const r of active) {
+      next[r.component][r.level] = volume.endLayer;
+      if (volume.endLayer === cod.layers) remaining.delete(r);
+    }
+  }
+  visitVolume(tile, [...remaining], next, cod.progression, cod.layers, visit);
+}
+
+function visitVolume<R extends ResolutionGrid>(
+  tile: Tile, grids: R[], next: number[][], progression: CodingStyle['progression'], layers: number,
+  visit: (res: R, precinct: number, layer: number) => void,
+): void {
+  if (!grids.length) return;
+  const start = (r: R) => next[r.component][r.level];
   if (progression < 2) {
-    const emit = (r: number, l: number) => {
-      for (const component of components) {
-        const res = component[r];
-        for (let p = 0; p < res.count; p++) visit(res, p, l);
+    grids.sort((a, b) => a.level - b.level || a.component - b.component);
+    const emit = (group: R[]) => {
+      const first = Math.min(...group.map(start));
+      for (let l = first; l < layers; l++) for (const res of group) {
+        if (l >= start(res)) for (let p = 0; p < res.count; p++) visit(res, p, l);
       }
     };
-    if (progression === 0) { // LRCP
-      for (let l = 0; l < layers; l++) for (let r = 0; r <= levels; r++) emit(r, l);
-    } else { // RLCP
-      for (let r = 0; r <= levels; r++) for (let l = 0; l < layers; l++) emit(r, l);
+    if (progression === 0) emit(grids); // LRCP
+    else { // RLCP
+      for (let i = 0; i < grids.length;) {
+        let end = i + 1;
+        while (end < grids.length && grids[end].level === grids[i].level) end++;
+        emit(grids.slice(i, end));
+        i = end;
+      }
     }
     return;
   }
@@ -73,8 +103,7 @@ export function visitPackets<R extends ResolutionGrid>(
     return c || p || r; // CPRL
   }
   const cursors: Cursor[] = [];
-  for (const component of components) for (const res of component) {
-    if (!res.count) continue;
+  for (const res of grids) {
     const cursor = { res, p: 0, x: 0, y: 0 };
     position(cursor);
     cursors.push(cursor);
@@ -83,7 +112,7 @@ export function visitPackets<R extends ResolutionGrid>(
     let first = 0;
     for (let i = 1; i < cursors.length; i++) if (compare(cursors[i], cursors[first]) < 0) first = i;
     const cursor = cursors[first];
-    for (let l = 0; l < layers; l++) visit(cursor.res, cursor.p, l);
+    for (let l = start(cursor.res); l < layers; l++) visit(cursor.res, cursor.p, l);
     if (++cursor.p === cursor.res.count) cursors.splice(first, 1);
     else position(cursor);
   }

@@ -10,7 +10,7 @@ describe('Tier-2 packet bounds', () => {
     Object.assign(cs.cod, { levels: 0, layers: 2, codeBlockStyle: 1 });
     // Layer one has 11 passes, with 6 bits for the MQ length and 3 for SP.
     // The second adds MR, cleanup and SP, each with a 3-bit length.
-    cs.tiles[0].data = Uint8Array.of(
+    cs.tiles[0].parts[0].data = Uint8Array.of(
       0xfe, 0x50, 0x28, 1, 2, 3,
       0xf0, 0xca, 4, 5, 6, 7, 8, 9,
     );
@@ -28,15 +28,15 @@ describe('Tier-2 packet bounds', () => {
     Object.assign(cs.cod, { levels: 0, layers: 2, codeBlockStyle: 4 });
     // Layer two announces two terminated passes of 1 and 3 bytes. Only
     // the first fits. A single 4-bit length would read 2 and accept both.
-    cs.tiles[0].data = Uint8Array.of(0xe1, 1, 0xe1, 0x60, 2, 3);
-    cs.tiles[0].byteLimit = 8;
+    cs.tiles[0].parts[0].data = Uint8Array.of(0xe1, 1, 0xe1, 0x60, 2, 3);
+    cs.tiles[0].parts[0].byteLimit = 8;
     expect(() => decodeTier2(cs, cs.tiles[0])).toThrow(/truncated packet body/);
     const partial = decodeTier2(cs, cs.tiles[0], undefined, true);
     expect(partial.recovery).toMatchObject({ completePackets: 1, packetOffset: 2 });
     expect(partial.components[0][0].subbands[0].blocks[0].segments).toEqual([
       { passes: 1, raw: false, data: Uint8Array.of(1) },
     ]);
-    cs.tiles[0].byteLimit = 7;
+    cs.tiles[0].parts[0].byteLimit = 7;
     expect(() => decodeTier2(cs, cs.tiles[0], undefined, true)).toThrow(/exceeds tile length/);
   });
 
@@ -45,17 +45,17 @@ describe('Tier-2 packet bounds', () => {
     cs.cod.levels = 0;
     cs.cod.layers = 2;
     // Packet 1 contributes one byte. Packet 2 requests over 32 length bits.
-    cs.tiles[0].data = Uint8Array.of(0xe1, 0x42, 0xdf, 0xff, 0x7f, 0xff, 0x7f);
+    cs.tiles[0].parts[0].data = Uint8Array.of(0xe1, 0x42, 0xdf, 0xff, 0x7f, 0xff, 0x7f);
     expect(() => decodeTier2(cs, cs.tiles[0], undefined, true)).toThrow(/length width/);
   });
 
   it('requires space for at least one header byte per packet before iteration', () => {
     const cs = parseCodestream(lossless_gray_j2k);
     const work = new JpxWork();
-    cs.tiles[0].data = new Uint8Array(3); // four resolutions, one component and layer
+    cs.tiles[0].parts[0].data = new Uint8Array(3); // four resolutions, one component and layer
     expect(() => decodeTier2(cs, cs.tiles[0], work)).toThrow(PdfParseError);
     expect(work.packets).toBe(0);
-    cs.tiles[0].data = new Uint8Array(4);
+    cs.tiles[0].parts[0].data = new Uint8Array(4);
     expect(decodeTier2(cs, cs.tiles[0]).components[0]).toHaveLength(4);
   });
 
@@ -63,7 +63,7 @@ describe('Tier-2 packet bounds', () => {
     const cs = parseCodestream(lossless_gray_j2k);
     cs.cod.levels = 0;
     // Include LL, zero skipped planes, one pass, then 30 unary increments.
-    cs.tiles[0].data = Uint8Array.of(0xef, 0xff, 0x7f, 0xff, 0x70, 0, 0, 0, 0, 0);
+    cs.tiles[0].parts[0].data = Uint8Array.of(0xef, 0xff, 0x7f, 0xff, 0x70, 0, 0, 0, 0, 0);
     expect(() => decodeTier2(cs, cs.tiles[0])).toThrow(PdfParseError);
     // A legal 32-bit field must still be read as unsigned.
     expect(new Bio(Uint8Array.of(0x80, 0, 0, 1), 0, 4).read(32)).toBe(0x80000001);
@@ -74,7 +74,7 @@ describe('Tier-2 packet bounds', () => {
     cs.cod.levels = 0;
     cs.cod.layers = 2;
     // Two contributions of 100 passes (1111 11111 0111111), one byte each.
-    cs.tiles[0].data = Uint8Array.of(0xff, 0x7b, 0xf0, 0x04, 1, 0xff, 0x77, 0xe0, 0x08, 2);
+    cs.tiles[0].parts[0].data = Uint8Array.of(0xff, 0x7b, 0xf0, 0x04, 1, 0xff, 0x77, 0xe0, 0x08, 2);
     expect(() => decodeTier2(cs, cs.tiles[0])).toThrow(/passes/);
   });
 });

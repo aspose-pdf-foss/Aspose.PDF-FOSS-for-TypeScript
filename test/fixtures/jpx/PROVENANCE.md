@@ -81,5 +81,14 @@ The three position progressions have 63 packets apiece. Their lossless
 RGBA references and `ext_offsets_53.pixels` all have SHA-256
 `97b27cad936a91a6065a4456fe85fdf5119a87e27b8da1e231d9b7b54d11c725`.
 All four stream decodes must match those RGB samples exactly. The 4:2:2
-case checks packet geometry only. Progression changes, packed headers,
-packet markers and split tile-parts remain explicit refusals.
+case checks packet geometry only.
+
+## Tile-parts and packet headers (u2lw.6)
+
+The upstream RGBA references for `ext_poc`, `ext_ppm`, `ext_ppt`,
+`ext_sop_eph` and `ext_tileparts` share the SHA-256 above. Each test
+compares all 8,601 RGB samples with `ext_offsets_53.pixels`. The POC stream
+has 24 packets across two tile-parts. The three packet header variants
+each have 72 packets. The last stream has 36 packets across 12 tile-parts.
+The tests also split and reorder packed marker segments in memory and move
+a body byte across a tile-part boundary to check length enforcement.

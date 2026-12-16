@@ -32,7 +32,7 @@ describe('JPEG 2000 codestream parse', () => {
     expect(c.comps[0].signed).toBe(false);
     expect(c.cod.reversible).toBe(true);
     expect(c.cod.levels).toBeGreaterThanOrEqual(1);
-    expect(c.tiles[0].data.length).toBeGreaterThan(0);
+    expect(c.tiles[0].parts[0].data.length).toBeGreaterThan(0);
   });
 
   it('rejects a multi-tile SIZ with no tile data', () => {

@@ -20,7 +20,7 @@ function unsupported(bytes: Uint8Array, reason: RegExp) {
 
 it.each([
   ['comp_overrides', /main.*COC.*component 0/],
-  ['tile_overrides', /SOP/],
+  ['tile_overrides', /tile.*COD/],
   ['roi_53', /RGN.*component 0.*Maxshift 5/],
   ['roi_97', /RGN.*component 0.*Maxshift 6/],
 ] as const)('rejects ext_%s before reading any packets', (name, reason) => {
@@ -43,7 +43,7 @@ it('rejects a missing cleanup segmentation symbol even during recovery', () => {
 });
 
 // Insert a single marker into an otherwise decodable one-tile file. The real
-// override fixtures hit SOP or COC before reaching the other cases.
+// override fixtures hit COD or COC before reaching the other cases.
 function insert(marker: number, payload: readonly number[], tile: boolean) {
   const gray = Buffer.from(lossless_gray_j2k);
   const sot = gray.indexOf(Buffer.from([0xff, 0x90]));
@@ -60,11 +60,13 @@ it.each([
   [0x52, [0, 0, 0, 1, 0, 2, 4, 4, 0, 1], true, /tile.*COD/],
   [0x5c, [0x40, 64, 72, 72, 80, 72, 72, 80, 72, 72, 80], true, /tile.*QCD/],
   [0x5e, [0, 0, 3], true, /tile.*RGN.*component 0.*Maxshift 3/],
-  [0x5f, [0, 0, 0, 1, 4, 1, 1], false, /main.*POC/],
-  [0x60, [0, 0, 0, 0, 1, 0], false, /main.*PPM/],
-  [0x61, [0, 0], true, /tile.*PPT/],
 ] as const)('identifies the marker and scope of %s (%s, tile=%s)', (marker, payload, tile, reason) => {
   unsupported(insert(marker, payload, tile), reason);
+});
+
+it('rejects packed markers in the wrong header', () => {
+  expect(() => decodeJpx(insert(0x60, [0], true))).toThrow(/PPM outside main/);
+  expect(() => decodeJpx(insert(0x61, [0], false))).toThrow(/PPT outside tile/);
 });
 
 it.each([1, 3])('refuses unsupported QCD style %i', style => {
@@ -80,7 +82,7 @@ it('distinguishes malformed component markers from unsupported features', () => 
 });
 
 it.each([
-  [4, 2, /SOP/], [4, 4, /EPH/], [4, 8, /Scod/i],
+  [4, 8, /Scod/i],
   [5, 5, /progression/i], [8, 2, /MCT/],
   [12, 0x40, /code-block.*0x40/], [12, 0x80, /code-block.*0x80/],
   [13, 2, /transform/],

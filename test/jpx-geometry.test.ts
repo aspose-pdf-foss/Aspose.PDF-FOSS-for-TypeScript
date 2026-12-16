@@ -58,7 +58,7 @@ it('reads precincts on the sampled component grids before color reconstruction',
     [[8, 12], [16, 24], [31, 47]],
   ]);
   expect(work.packets).toBe(35);
-  expect(work.packetBytes).toBe(cs.tiles[0].data.length);
+  expect(work.packetBytes).toBe(cs.tiles[0].parts[0].data.length);
   expect(() => decodeJpx(bytes)).toThrow(UnsupportedFeatureError);
 });
 
@@ -107,7 +107,8 @@ it('interleaves resolutions within a component for CPRL', () => {
 
 it('keeps unreferenced blocks out of the coefficient pass for a sparse precinct', () => {
   const cs = parseCodestream(lossless_gray_j2k);
-  const tile = { ...cs.tiles[0], x1: 1024, y1: 1024, data: Uint8Array.of(0x80) };
+  const tile = { ...cs.tiles[0], x1: 1024, y1: 1024,
+    parts: [{ ...cs.tiles[0].parts[0], data: Uint8Array.of(0x80) }] };
   // A single zero at the inclusion tree root excludes every leaf.
   Object.assign(cs.cod, { levels: 0, cbW: 4, cbH: 4 });
   const [res] = decodeTier2(cs, tile).components;
@@ -136,8 +137,12 @@ it('validates precinct exponents and counts packets before allocating precincts'
 });
 
 it.each([
-  ['poc', /POC/], ['ppm', /PPM/], ['ppt', /PPT/], ['sop_eph', /SOP/], ['tileparts', /tile.parts/],
-] as const)('keeps ext_%s explicit until its packet format is supported', (name, reason) => {
+  ['poc', 24], ['ppm', 72], ['ppt', 72], ['sop_eph', 72], ['tileparts', 36],
+] as const)('decodes every packet and RGB sample of ext_%s', (name, count) => {
   const bytes = fixture(`${name}.j2k`);
-  expect(() => decodeJpx(bytes, undefined, { recover: true })).toThrow(reason);
+  const work = new JpxWork();
+  const image = decodeJpx(bytes, undefined, {}, work);
+  expect(Buffer.compare(image.data, exact)).toBe(0);
+  expect(work.packets).toBe(count);
+  expect(work.markerBytes + work.packetBytes).toBe(bytes.length - 2);
 });

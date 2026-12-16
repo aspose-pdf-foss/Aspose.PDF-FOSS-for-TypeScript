@@ -5272,7 +5272,7 @@ through. `RawData` and enumeration never throw.
 **JPEG 2000 decoding** — `JPXDecode` images decode to 8-bit interleaved samples
 (`Image.Decode()`) and render through `ToImage`/`ToSvg`. The decoder has no third-party library behind it — it is a from-scratch implementation of the
 codestream: JP2 box container and bare J2K,
-multiple tiles with one tile-part each, nonzero image and tile origins,
+multiple tiles and tile-parts, nonzero image and tile origins,
 custom precincts, multiple quality layers, all five progression orders
 (LRCP/RLCP/RPCL/PCRL/CPRL), the 5/3 reversible (lossless) and 9/7 irreversible
 (lossy) wavelet transforms with the full MQ arithmetic coder and EBCOT
@@ -5284,12 +5284,16 @@ bypass (`BYPASS`), context reset (`RESET`), termination after each pass
 (`PTERM`) and segmentation symbols (`SEGSYM`). An invalid cleanup symbol
 raises `PdfParseError`.
 
+The decoder follows progression changes (`POC`) and reads packet headers
+inline or from the main header (`PPM`) or tile-part header (`PPT`). It checks
+packet sequence numbers (`SOP`) and header boundaries (`EPH`) when signalled.
+Missing or duplicate packed header fragments raise `PdfParseError`, even
+when recovery is enabled.
+
 `Decode()` and `DecodeJpx()` throw `UnsupportedFeatureError` for component or tile-part
 coding and quantization overrides, derived quantization, region of interest
-(`RGN`), progression changes (`POC`), packed packet headers (`PPM`/`PPT`) and
-packet markers (`SOP`/`EPH`). Recovery leaves those checks in place. Multiple
-tile-parts per tile, more than three components and component
-sub-sampling are also unsupported.
+(`RGN`), more than three components and component sub-sampling.
+Recovery leaves those checks in place.
 
 #### Recover a Truncated JPEG 2000 Image
 
@@ -5310,9 +5314,10 @@ for (const image of page.Images) {
 ```
 
 The decoder stops at the first incomplete packet and discards all of its
-contributions. It still requires a valid main header, at least one tile
-byte per declared packet and a complete packet with coded data before the
-cut. Invalid length fields and resource limit failures still throw.
+contributions. It still requires valid tile-part indices, enough inline or
+packed header space for at least one byte per declared packet and a complete
+packet with coded data in the affected tile before the cut.
+Invalid length fields and resource limit failures still throw.
 `DecodeJpx()`, `Decode()`, rendering and export never opt into recovery
 automatically. The original PDF stream stays unchanged.
 
@@ -6342,7 +6347,7 @@ for work-unit boundaries and mutation/lifetime rules.
 | `JavaScriptAction` | A JavaScript action. |
 | `JpxDecodeOptions` | Set `recover: true` to keep complete packets when a JPEG 2000 tile is truncated. Defaults to strict decoding. |
 | `JpxImage` | Codestream `width`, `height`, component count `comps`, first component source `bitDepth`, interleaved 8-bit `data` and optional `recovery`. |
-| `JpxRecovery` | `reason` is `truncated-header` or `truncated-body`. `completePackets` includes empty packets. `totalPackets` is the expected count and `packetOffset` is the discarded packet's byte offset from the start of tile data. |
+| `JpxRecovery` | `reason` is `truncated-header` or `truncated-body`. `completePackets` includes empty packets. `totalPackets` is the expected count for that tile. `packetOffset` counts bytes before the discarded packet across that tile's payloads, excluding tile-part headers and packed headers. |
 | `Layer` | A single optional-content group (layer): a live handle over its /OCG dict. |
 | `LayerConfig` | A viewing configuration (/D or a /Configs entry). |
 | `LoadLimits` | An immutable resource policy for opening untrusted files: `LoadLimits.defaults`, `LoadLimits.unlimited()`, `.with(patch)`. |
