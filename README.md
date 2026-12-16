@@ -5277,8 +5277,17 @@ custom precincts, multiple quality layers, all five progression orders
 (LRCP/RLCP/RPCL/PCRL/CPRL), the 5/3 reversible (lossless) and 9/7 irreversible
 (lossy) wavelet transforms with the full MQ arithmetic coder and EBCOT
 Tier-1/Tier-2 entropy path, and 1-component (grayscale) or 3-component (RGB) with
-the RCT/ICT multiple-component transforms. Component precision above 8 bits is
-downshifted to 8-bit output. Code-blocks can combine selective arithmetic coding
+the RCT/ICT multiple-component transforms.
+
+Signed and unsigned components from 1 to 16 bits are scaled over their
+full range to 8 bits, rounding to the nearest value. `DecodeJpx().bitDepth`
+reports the first component's original precision. The decoder expands
+subsampled components on the image grid, including at odd tile edges.
+For JP2 images tagged as sYCC (`colr` value 18), it converts to RGB at
+source precision before scaling. Bare J2K streams with three components
+are treated as RGB after any codestream transform.
+
+Code-blocks can combine selective arithmetic coding
 bypass (`BYPASS`), context reset (`RESET`), termination after each pass
 (`TERMALL`), vertical stripe causality (`VSC`), predictable termination
 (`PTERM`) and segmentation symbols (`SEGSYM`). An invalid cleanup symbol
@@ -5297,9 +5306,9 @@ defaults. A tile's Maxshift region of interest (`RGN`) replaces the main
 header's shift for that component. A shift of zero clears it.
 
 `Decode()` and `DecodeJpx()` throw `UnsupportedFeatureError` for derived
-quantization, ROI styles other than Maxshift, mixed wavelet transforms
-with a multiple-component transform, more than three components and
-component sub-sampling. Recovery leaves those checks in place.
+quantization, ROI styles other than Maxshift, components above 16 bits and
+more than three components. A multiple-component transform requires matching
+sample grids and wavelet transforms. Recovery leaves those checks in place.
 
 #### Recover a Truncated JPEG 2000 Image
 

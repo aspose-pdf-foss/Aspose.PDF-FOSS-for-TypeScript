@@ -1,9 +1,10 @@
 // JPEG 2000 (JPXDecode) decoder — ISO/IEC 15444-1.
-// This file parses the JP2 box container and the codestream main-header markers,
-// and (below) orchestrates the full decode pipeline in decodeJpx.
+// Parse the codestream markers and orchestrate the decode pipeline.
 
 import { PdfParseError, UnsupportedFeatureError } from './errors.js';
 import { LoadLimits } from './loadlimits.js';
+import { readJp2 } from './jp2.js';
+import { JpxSamples } from './jpxsamples.js';
 import { HeaderFragments, PpmReader, readProgressions, type ProgressionVolume } from './jpxheaders.js';
 import { HeaderParams, type CodingStyle, type ComponentParams, type QuantSpec } from './jpxparams.js';
 import { decodeTier2, type ResolutionCoded } from './jpxt2.js';
@@ -57,23 +58,7 @@ const u16 = (b: Uint8Array, p: number) => (b[p] << 8) | b[p + 1];
 
 /** Unwrap a JP2 box container to its jp2c codestream; pass a bare codestream through. */
 export function extractCodestream(buf: Uint8Array): Uint8Array {
-  if (buf.length >= 2 && buf[0] === 0xff && buf[1] === 0x4f) return buf; // SOC → already bare
-  let p = 0;
-  while (p + 8 <= buf.length) {
-    let len = u32(buf, p);
-    const type = u32(buf, p + 4);
-    let hdr = 8;
-    if (len === 1) { // 64-bit XL length
-      const hi = u32(buf, p + 8), lo = u32(buf, p + 12);
-      len = hi * 2 ** 32 + lo; hdr = 16;
-    } else if (len === 0) {
-      len = buf.length - p;
-    }
-    if (type === 0x6a703263) return buf.subarray(p + hdr, p + len); // 'jp2c'
-    if (len <= 0) break;
-    p += len;
-  }
-  throw new PdfParseError('JPX: no jp2c codestream box found');
+  return readJp2(buf).codestream;
 }
 
 /** Parse the main header and index tile-parts by Isot and TPsot. */
@@ -147,7 +132,11 @@ export function parseCodestream(buf: Uint8Array, limits: LoadLimits = LoadLimits
         for (let i = 0; i < csiz; i++) {
           const ssiz = seg[36 + i * 3], xr = seg[37 + i * 3], yr = seg[38 + i * 3];
           if (!xr || !yr) throw new PdfParseError('JPX: invalid component sampling', markerPos);
-          comps.push({ precision: (ssiz & 0x7f) + 1, signed: (ssiz & 0x80) !== 0, xrSiz: xr, yrSiz: yr });
+          const precision = (ssiz & 0x7f) + 1;
+          if (precision > 16) throw new UnsupportedFeatureError(`JPX: ${precision}-bit components unsupported`);
+          if (Math.ceil(xsiz / xr) <= Math.ceil(xosiz / xr) || Math.ceil(ysiz / yr) <= Math.ceil(yosiz / yr))
+            throw new PdfParseError('JPX: empty component grid', markerPos);
+          comps.push({ precision, signed: (ssiz & 0x80) !== 0, xrSiz: xr, yrSiz: yr });
         }
         const columns = Math.ceil((xsiz - xtosiz) / xtsiz), rows = Math.ceil((ysiz - ytosiz) / ytsiz);
         if (columns * rows > 65535) throw new PdfParseError('JPX: too many tiles', markerPos);
@@ -221,6 +210,8 @@ export function parseCodestream(buf: Uint8Array, limits: LoadLimits = LoadLimits
   const tiles: Tile[] = [];
   for (const { header, ...tile } of index) {
     const { cod, params } = header.resolve(main, comps.length);
+    if (cod.mct && comps.some(c => c.xrSiz !== comps[0].xrSiz || c.yrSiz !== comps[0].yrSiz))
+      throw new UnsupportedFeatureError('JPX: MCT with unequal component grids unsupported');
     let progressions: ProgressionVolume[] = [];
     tile.partCount ||= tile.parts.length;
     for (let i = 0; i < tile.partCount; i++) {
@@ -278,26 +269,25 @@ function subbandQcdIndex(level: number, type: string): number {
 export function decodeJpx(
   bytes: Uint8Array, limits: LoadLimits = LoadLimits.defaults, options: JpxDecodeOptions = {}, work?: JpxWork,
 ): JpxImage {
-  const cs = parseCodestream(extractCodestream(bytes), limits, work);
-  if (cs.comps.some(c => c.xrSiz !== 1 || c.yrSiz !== 1))
-    throw new UnsupportedFeatureError('JPX: component sub-sampling unsupported');
+  const { codestream, sycc } = readJp2(bytes, options.recover);
+  const cs = parseCodestream(codestream, limits, work);
   const width = cs.xsiz - cs.xosiz, height = cs.ysiz - cs.yosiz;
   const nc = cs.comps.length;
-  let data: Uint8Array | undefined;
+  if (sycc && nc !== 3) throw new PdfParseError('JPX: sYCC requires three components');
+  let samples: JpxSamples | undefined;
   let recovery: JpxRecovery | undefined;
   for (const tile of cs.tiles) {
     const result = decodeTier2(cs, tile, work, options.recover === true);
     if (result.recovery) recovery = result.recovery;
-    data ??= new Uint8Array(width * height * nc);
-    reconstructTile(cs, tile, result.components, data, work);
+    samples ??= new JpxSamples(cs, sycc);
+    reconstructTile(cs, tile, result.components, samples, work);
   }
-  const image: JpxImage = { width, height, comps: nc, data: data!, bitDepth: cs.comps[0].precision };
+  const image: JpxImage = { width, height, comps: nc, data: samples!.finish(), bitDepth: cs.comps[0].precision };
   if (recovery) image.recovery = recovery;
   return image;
 }
 
-function reconstructTile(cs: Codestream, tile: Tile, coded: ResolutionCoded[][], data: Uint8Array, work?: JpxWork): void {
-  const width = tile.x1 - tile.x0, height = tile.y1 - tile.y0;
+function reconstructTile(cs: Codestream, tile: Tile, coded: ResolutionCoded[][], samples: JpxSamples, work?: JpxWork): void {
   const nc = cs.comps.length;
   const planes: Float32Array[] = [];
 
@@ -337,7 +327,7 @@ function reconstructTile(cs: Codestream, tile: Tile, coded: ResolutionCoded[][],
   if (nc === 3 && tile.cod.mct) {
     const reversible = tile.params[0].coding.reversible;
     const [p0, p1, p2] = planes;
-    for (let i = 0; i < width * height; i++) {
+    for (let i = 0; i < p0.length; i++) {
       if (reversible) { // RCT (Annex G.2)
         const y = p0[i], u = p1[i], v = p2[i];
         const g = y - Math.floor((u + v) / 4);
@@ -351,19 +341,7 @@ function reconstructTile(cs: Codestream, tile: Tile, coded: ResolutionCoded[][],
     }
   }
 
-  // DC level shift (+2^(prec-1) for unsigned) + clamp + downshift to 8-bit, interleave.
-  const stride = cs.xsiz - cs.xosiz;
-  const start = (tile.y0 - cs.yosiz) * stride + tile.x0 - cs.xosiz;
   for (let c = 0; c < nc; c++) {
-    const prec = cs.comps[c].precision;
-    const shift = cs.comps[c].signed ? 0 : 1 << (prec - 1);
-    const down = prec > 8 ? prec - 8 : 0;
-    const max = (1 << prec) - 1;
-    const pl = planes[c];
-    for (let y = 0; y < height; y++) for (let x = 0; x < width; x++) {
-      let v = Math.round(pl[y * width + x]) + shift;
-      v = v < 0 ? 0 : v > max ? max : v;
-      data[(start + y * stride + x) * nc + c] = down ? v >> down : v;
-    }
+    samples.write(c, coded[c][coded[c].length - 1], planes[c]);
   }
 }

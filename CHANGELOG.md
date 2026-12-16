@@ -1265,6 +1265,12 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ### Fixed
 
+- **Scale JPEG 2000 samples and decode subsampled colour.** Signed samples
+  lost their negative range and 12-bit gray values were truncated. The
+  decoder now rounds across the full sample range, expands subsampled
+  channels and converts JP2 sYCC to RGB. The 12-bit gray, 4:2:2 RGB and
+  4:2:0 sYCC images all match OpenJPEG exactly. (u2lw.8)
+
 - **Apply JPEG 2000 coding, quantization and Maxshift settings to each
   tile component.** Tile defaults take precedence over main-header component
   settings. The tile override and both region-of-interest images match

@@ -81,7 +81,7 @@ The three position progressions have 63 packets apiece. Their lossless
 RGBA references and `ext_offsets_53.pixels` all have SHA-256
 `97b27cad936a91a6065a4456fe85fdf5119a87e27b8da1e231d9b7b54d11c725`.
 All four stream decodes must match those RGB samples exactly. The 4:2:2
-case checks packet geometry only.
+case originally checked packet geometry only. See the sample checks below.
 
 ## Tile-parts and packet headers (u2lw.6)
 
@@ -108,3 +108,17 @@ The lossless Maxshift image shares `ext_cblk_pterm_53.pixels`. Their
 respective upstream SHA-256 values match those recorded above. The tests
 require exact samples and check that a tile's QCC changes only the
 selected channel within that tile when the colour transform is disabled.
+
+## Precision and subsampled colour (u2lw.8)
+
+`ext_gray12.j2k`, `ext_sycc420.jp2` and the three RGBA references for
+these images and `ext_sub422_cprl.j2k` come unchanged from the same
+MIT-licensed commit. The [OpenJPEG oracle](https://github.com/aspose-pdf-foss/Aspose.PDF-FOSS-for-Cpp/blob/db3c09f3f4226369d2d5bf5f355a50a4e17b4402/tests/fixtures/jpx/generate_fixtures_ext.py#L76-L128)
+samples each component at absolute coordinates and rounds to 8 bits.
+It treats raw 4:2:2 as RGB and converts the JP2 4:2:0 image from sYCC.
+The tests compare 2,867 gray samples and 8,601 RGB samples per colour
+image exactly. Truncation previously changed 447 gray values.
+
+A separate 5×5 test stream starts at (1, 1) and has 25 one-pixel tiles.
+Only four tiles carry chroma. Its 8-bit values exercise clipping, while
+its 12-bit version checks that RGB conversion precedes scaling.

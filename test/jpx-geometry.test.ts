@@ -1,6 +1,6 @@
 import { readFileSync } from 'node:fs';
 import { expect, it } from 'vitest';
-import { PdfParseError, UnsupportedFeatureError } from '../src/errors.js';
+import { PdfParseError } from '../src/errors.js';
 import { decodeJpx, JpxWork, parseCodestream } from '../src/jpx.js';
 import { decodeTier2 } from '../src/jpxt2.js';
 import { resolutionGrid, visitPackets } from '../src/jpxgrid.js';
@@ -59,7 +59,6 @@ it('reads precincts on the sampled component grids before color reconstruction',
   ]);
   expect(work.packets).toBe(35);
   expect(work.packetBytes).toBe(cs.tiles[0].parts[0].data.length);
-  expect(() => decodeJpx(bytes)).toThrow(UnsupportedFeatureError);
 });
 
 it('skips empty resolutions and bands on a one-pixel odd edge', () => {
