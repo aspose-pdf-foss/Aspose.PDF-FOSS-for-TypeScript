@@ -67,9 +67,12 @@ export type { FlattenLayersReport } from './ocflatten.js';
 export type { PagesToImagesOptions, SanitizeOptions, SanitizeReport } from './sanitize.js';
 export {
   Annotation, TextAnnotation, StampAnnotation, MarkupAnnotation, LinkAnnotation, FileAttachmentAnnotation,
+  SoundAnnotation, MovieAnnotation, ScreenAnnotation, RichMediaAnnotation,
   RedactAnnotation, CaretAnnotation, LineAnnotation, PolyAnnotation, SquareCircleAnnotation, InkAnnotation, FreeTextAnnotation,
   PrinterMarkAnnotation, TrimMarkAnnotation, BleedMarkAnnotation, RegistrationMarkAnnotation, ColorBarAnnotation, PageInformationAnnotation,
 } from './annotation.js';
+export { MediaAsset } from './media.js';
+export type { MediaFile, MediaRendition, SoundOptions, MovieOptions, ScreenOptions, RichMediaOptions } from './media.js';
 export type {
   TextNoteOptions, AnnotationReplyOptions, ReplyType, StampAnnotationOptions, MarkupOptions, MarkupType,
   AnnotationState, AnnotationStateModel, AnnotationStateReplyOptions,

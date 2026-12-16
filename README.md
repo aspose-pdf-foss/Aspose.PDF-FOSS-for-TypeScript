@@ -277,6 +277,7 @@ flowchart TD
 - **Viewer preferences** — `doc.GetViewerPreferences()` / `SetViewerPreferences(update)` read and merge the catalog `/ViewerPreferences`, 32000-1 Table 150 in full: the window and chrome flags, `NonFullScreenPageMode`, `Direction`, the view/print area and clip boxes, `PrintScaling`, `Duplex`, `PickTrayByPDFSize`, `NumCopies` and `PrintPageRange` (as inclusive 1-based pairs). The getter reports only what the document states, so a stated `false` stays distinguishable from silence.
 - **Page mode and page layout** — `doc.PageMode` and `doc.PageLayout` are the two catalog entries (32000-1 Table 28) that say how a document asks to be opened: which of a viewer’s panels is showing (`UseNone`/`UseOutlines`/`UseThumbs`/`FullScreen`/`UseOC`/`UseAttachments`) and how pages are arranged (`SinglePage`/`OneColumn`/`TwoColumnLeft`/`TwoColumnRight`/`TwoPageLeft`/`TwoPageRight`). `FullScreen` is what makes a viewer *present* a document, so it is what `page.Transition` and `page.Duration` need to add up to a slide deck. Both report only what the document states (`undefined`, never the default), read leniently, validate before writing, and take `null` to remove the entry.
 - **Page transitions** — `page.Transition` reads and writes the `/Trans` dictionary, 32000-1 Table 165 in full (the twelve styles, the effect duration, dimension, motion, direction, and Fly's scale and opacity), and `page.Duration` the `/Dur` beside it — how long the page is shown before advancing. Assigning replaces the dictionary wholly and validates before writing, refusing a value the stated style does not admit.
+- **[Media annotations](#store-and-inspect-media)** store sound samples, movie references, screen renditions and named rich-media assets. Inspect their settings and extract the embedded bytes on demand.
 - **Embedded files / attachments** — embed files at the document level (`AddAttachment` / `GetAttachments` / `RemoveAttachment`, surfaced in a viewer's attachments panel via the `/Names /EmbeddedFiles` tree) or as on-page `FileAttachment` annotations (`page.AddFileAttachment`). Bytes are `FlateDecode`-compressed by default (`compress: false` to store raw); `/Params` carries `/Size`, an MD5 `/CheckSum`, and creation/modification dates.
 - **Portfolios (collections)** — `SetCollection` / `GetCollection` / `RemoveCollection` author the `/Root /Collection` presentation layer over the attachments: a column schema (built-in `filename` / `size` / dates plus custom `string` / `date` / `number` fields), view mode (`details` / `tile` / `hidden`), sort field, and initial document. Per-file custom values are set on the attachment handle via `Attachment.SetField(name, value)`.
 - **Annotations** — `page.Annotations` returns a typed `Annotation` model (subclasses chosen by `/Subtype`, with a `.Dict` raw escape hatch) and live accessors. Create and edit with `AddTextNote` (sticky notes), `AddStamp` (standard-name, custom-text, or image rubber stamps), the text-markup family `AddHighlight`/`AddUnderline`/`AddStrikeOut`/`AddSquiggly` (over `/QuadPoints`), and `AddLink` (a typed `PdfAction`, including local, remote PDF, embedded PDF, URI and file launch actions); `RemoveAnnotation` deletes. Stamp and markup annotations get generated `/AP` appearance streams. A sticky note (`/Text`) or file attachment that carries **no** `/AP` — a producer may leave that appearance to the viewer, and many do — is drawn with the icon its `/Name` asks for (Comment, Key, Note, Help, NewParagraph, Paragraph, Insert; PushPin, Graph, Paperclip, Tag) by `ToImage`, `ToSvg` and `FlattenAnnotations`, filled with its `/C` colour, squared and centred in its `/Rect`; an unknown name draws the default, Note or PushPin, as a viewer does. The artwork is the library's own, recognisable rather than a copy of any viewer's, and it is drawn on the fly rather than written into the file — so `AddTextNote` still writes no `/AP`, and a viewer that draws its own icons keeps doing so. A rubber stamp (`/Stamp`) with no `/AP` is drawn the same way, as a caption box in its `/C` colour (red by default): its `/Name` — the 14 standard names spelled as a stamp reads, so `NotApproved` shows NOT APPROVED — else the first line of its `/Contents`, else DRAFT, the specification's default name. It is a legible caption, not the standard rubber-stamp artwork, which is not the library's to bundle; `AddStamp({ name })` draws the same caption. A FreeText comment's rich text (`/RC`) is drawn with its styling — `<b>`, `<i>`, `<span style="…">` and `<br>` over the `/DS` default style and the `/DA` font: size, weight, style, family (Helvetica, Times or Courier — the first name in a list it recognises; an unrecognised list keeps the inherited family), colour, per-paragraph alignment including justify, underline and line-through — both when XFDF/FDF import regenerates its appearance and when a FreeText has no `/AP` at all; markup that will not parse falls back to plain `/Contents`. Backgrounds, margins, super/subscript and nested block layout are not rendered; rich-text form fields (`/RV`) are drawn too — see [Forms](#forms). A `/Square` or `/Polygon` carrying a **cloudy border** (`/BE /S /C`) — what Acrobat's cloud tool writes, and what review markup looks like — draws its edges as outward scallops sized by the intensity `/I` rather than as a plain rectangle or straight-sided polygon: a square's scallops reach exactly where its straight border would have been, and a polygon's bulge outward from its own `/Vertices`. An absent `/BE`, a solid `/BE /S /S` and `/I 0` each draw the straight border exactly as before. A /Square, /Circle, /Line, /Polygon, /PolyLine, /Ink, /Caret and the four text-markup subtypes with no /AP are drawn the same way, from their own dictionaries — the same builder the FDF/XFDF import path uses, so a document that arrives with appearances and one that does not are drawn identically. Cloud borders come with them. An `/AP` that is present, even an unusable one, is always respected.
@@ -4657,6 +4658,49 @@ Every handle shares the base accessors
 text notes and zero-border links render natively. Coordinates are PDF user space
 (origin bottom-left, points).
 
+### Store and Inspect Media
+
+```ts
+import { Document, RichMediaAnnotation } from '@asposefoss/pdf';
+
+const doc = Document.New();
+const { page } = doc.AddPage();
+const rect: [number, number, number, number] = [72, 400, 392, 580];
+// clipBytes and posterBytes are caller-supplied Uint8Arrays.
+page.AddRichMedia({
+  rect, name: 'tour.mp4', bytes: clipBytes, mimeType: 'video/mp4',
+  type: 'Video', contents: 'Museum tour', activateOn: 'XA',
+  assets: [{ name: 'poster.png', bytes: posterBytes, mimeType: 'image/png' }],
+});
+
+for (const item of Document.Open(doc.Save()).Pages[0].Annotations) {
+  if (item instanceof RichMediaAnnotation) {
+    console.log(item.Assets.map(file => file.Key));
+    const file = item.Content;
+    if (file?.Embedded) console.log(file.FileName, file.GetBytes().length);
+  }
+}
+```
+
+`AddSound` takes sample bytes and a rate in Hz. `AddMovie` stores a path
+when you omit `bytes`. `AddScreen` embeds a clip in a rendition action and
+requires its MIME type. Read the file through `movie.File`, `screen.Rendition?.asset`
+or `rich.Content`. The library never follows paths, plays media or executes
+actions. `GetBytes()` decodes PDF filters on demand and throws `PdfParseError`
+for external files. These files stay local to the annotation.
+
+Rich media uses PDF 2.0. Its primary asset comes from the selected configuration's
+first instance, falling back to the first named asset. The activation codes
+`XA`, `PO` and `PV` mean explicit activation, page open and page visible.
+Deactivation uses `XD`, `PC` and `PI` for explicit deactivation, page close and
+page invisible. Defaults are `XA` and `XD`. Settings describe viewer behavior.
+No media appearance is generated.
+
+`Sanitize()` counts these four types under `annotations`. With
+`annotations: false`, the default action sweep still removes a screen's
+rendition action, including its link to the clip. Set `actions: false` too
+to retain the action. Movie activation settings stay with the movie.
+
 ### Set Annotation Measurements
 
 ```ts
@@ -6099,7 +6143,7 @@ processed units that were skipped; they are not a global percentage.
 
 The public entry points are organized around `Document` and `Page` (the core object model),
 `StdFont`/`EmbeddedFont` (text authoring), `Annotation` and `Field` (interactive content), and
-per-capability builders such as `PageGraphics`, `Flow` and `Table` — 649 public types plus 183
+per-capability builders such as `PageGraphics`, `Flow` and `Table` — 655 public types plus 188
 functions, classes and constants, grouped below by capability. Every name `index.ts` exports appears in one
 of these tables.
 
@@ -6687,6 +6731,13 @@ for work-unit boundaries and mutation/lifetime rules.
 | `ColorBarAnnotation(page, rect, colorOfCMYK?)` | Attach a CMYK tint bar outside the protected print area. |
 | `ColorsOfCMYK` | The `Cyan`, `Magenta`, `Yellow`, and `Black` process channels. |
 | `FileAttachmentAnnotation` | A /FileAttachment annotation: an icon on the page whose /FS embeds a file. |
+| `SoundAnnotation` | Read `Rate`, `Channels`, `Bits`, `Encoding` and `GetBytes()`. Set `Icon` to `Speaker` or `Mic`. |
+| `MovieAnnotation` | Inspect `File` and edit `Title`, `Aspect`, `Rotate` and `Poster`. A saved poster can also be an image stream. |
+| `ScreenAnnotation` | Edit `Title` and inspect the `Rendition` of a screen's primary action. |
+| `RichMediaAnnotation` | Read `Assets`, `Content`, `Type` and `FlashVars`. Edit `ActivateOn` and `DeactivateOn`. |
+| `MediaAsset` | A file with `Key` (when listed in the asset tree), `FileName`, `MimeType`, `Embedded`, `Dict` and `GetBytes()`. |
+| `MediaFile` | A caller-supplied `name`, `bytes` and optional `mimeType`. |
+| `MediaRendition` | A media rendition with a data clip. Includes the live `dict` and optional `name`, `operation`, `contentType` and `asset`. |
 | `LineAnnotation` | A `/Line` annotation with endpoints, endings, and optional measurement metadata. |
 | `LinkAction` | @deprecated Use PdfAction. |
 | `LinkAnnotation` | A /Link annotation. |
@@ -6715,6 +6766,10 @@ for work-unit boundaries and mutation/lifetime rules.
 | `AnnotationTextMatch` | A match in the text an annotation CARRIES, rather than the text it draws. |
 | `CaretOptions` | Options for Page.AddCaret. |
 | `FileAttachmentOptions` | Options for AddFileAttachment. |
+| `SoundOptions` | `rect`, `bytes`, `rate` and optional `contents`, `channels` (1), `bits` (8), `encoding` (Raw) and `icon` (Speaker). |
+| `MovieOptions` | `rect`, `name` and optional `bytes`, `mimeType`, `title`, `contents`, `aspect`, `rotate` (multiples of 90) and `poster`. |
+| `ScreenOptions` | `rect`, `name`, `bytes`, `mimeType` and optional `title`, `contents`, `renditionName` and `operation` (0–4). |
+| `RichMediaOptions` | A `MediaFile` with `rect`, `type` (Video, Sound, Flash or 3D) and optional `contents`, `assets`, `activateOn`, `deactivateOn` and `flashVars`. |
 | `ImportedAnnot` | An annotation that was applied to the document. |
 | `LinkOptions` | Link rectangle and `PdfAction`, with optional border width and activation highlight. |
 | `LinkHighlightMode` | Link activation feedback. Choose `invert` (default), `none`, `outline` or `push`. |
@@ -7253,6 +7308,10 @@ method and property grouped by the object it belongs to, each with a one-line de
 | `page.AddPopup(opts)` | Add a `/Popup` window bound to an existing markup annotation on the page |
 | `page.AddLink(opts)` | Add a `/Link` annotation carrying a `PdfAction`. |
 | `page.AddFileAttachment(opts)` | Embed a file and place a `/FileAttachment` icon annotation (`addToCatalog` to also list it) |
+| `page.AddSound(opts)` | Store samples with `SoundOptions` and return a `SoundAnnotation`. |
+| `page.AddMovie(opts)` | Store a file or path with `MovieOptions` and return a `MovieAnnotation`. |
+| `page.AddScreen(opts)` | Embed a clip with `ScreenOptions` and return a `ScreenAnnotation`. |
+| `page.AddRichMedia(opts)` | Store named assets with `RichMediaOptions` and return a `RichMediaAnnotation`. |
 | `page.Graphics()` | Buffered `PageGraphics` builder for vector drawing (solid, axial- or radial-gradient, and tiling-pattern fills) |
 | `doc.NewTilingPattern(w, h, draw, opts?)` | Create a reusable `PatternType 1` tiling pattern; `draw` paints one tile into a `VectorGraphics`. `opts`: `xStep`/`yStep` (default the tile size), `x`/`y`/`rotation` (degrees CCW) to place the lattice, `uncolored` for a `PaintType 2` tile whose colour is given at use time |
 | `doc.NewTemplate(w, h)` | A reusable Form XObject template: draw into `tpl.page` with any authoring API, then `tpl.PlaceOn(page, [x, y, w, h], opts?)` (`fit`, `opacity`, `rotation`, `tag`/`alt`/`artifact`). One allocated object however many placements; the first placement freezes it |
@@ -7852,7 +7911,7 @@ still carries GitHub's number.
   Certificate trust uses the anchors you supply and revocation uses caller-supplied or embedded
   evidence. See [Security](#security) for permission verdicts, structural findings, and the
   limits of rendered appearance comparison.
-- **Annotation subtypes are a curated set** — create/edit covers `/Text`, `/Stamp`, the text-markup family (`/Highlight`, `/Underline`, `/StrikeOut`, `/Squiggly`), `/Link` (any `PdfAction`), the geometric shapes (`/Line`, `/Square`, `/Circle`), the path shapes (`/Polygon`, `/PolyLine`, `/Ink`), `/FreeText` (with callout leaders), `/Popup`, `/Redact` (see [Redaction](#redaction) — `/RO` is read but never authored), and `/Caret` (`/Sy` symbol; `/RD` is read but never authored). Remaining subtypes (`/Sound`, `/Movie`, `/Screen`, `/Widget`, ...) still read back as a base `Annotation` (use `.Dict`) but have no typed setters. **Multimedia is out of scope as a decision, not an oversight**: `/Screen` annotations and `/Rendition` actions embed audio and video, almost no viewer honours them, and Node has nothing to play them with — so this library will not grow typed constructors for them. They survive a round trip like any other annotation, and `.Dict` is there if you must author one by hand. Path shapes stroke straight segments through their points (no Bézier smoothing). Authored borders are a solid width only (no dashed `/BS /D`, and no API writes a `/BE`), but a **cloudy `/BE /S /C` border is drawn** on a `/Square` or `/Polygon` whose appearance is regenerated — see [Annotations](#annotations). It is a uniform scallop approximation rather than a viewer-exact screen, since 32000-1 12.5.4 names the effect and prescribes no drawing; `/Circle` keeps its straight ellipse, and a polygon whose `/Rect` was not padded for the effect has its outermost scallops clipped. Highlights use a plain fill at `/CA` opacity (no blend modes), `/QuadPoints` are supplied by the caller (not derived from a text search), and `/D` (down) appearances are not rendered (`page.ToImage`/`ToSvg` composite `/N` only, as a static render has no mouse state).
+- **Annotation subtypes are a curated set** — create/edit covers `/Text`, `/Stamp`, the text-markup family (`/Highlight`, `/Underline`, `/StrikeOut`, `/Squiggly`), `/Link` (any `PdfAction`), the geometric shapes (`/Line`, `/Square`, `/Circle`), the path shapes (`/Polygon`, `/PolyLine`, `/Ink`), `/FreeText` (with callout leaders), `/Popup`, `/Redact` (see [Redaction](#redaction) — `/RO` is read but never authored), and `/Caret` (`/Sy` symbol; `/RD` is read but never authored). Media annotations support [storage and inspection](#store-and-inspect-media). Playback, external file access, and authoring selector renditions or clip sections are outside this API. Other subtypes such as `/Widget` still use the base `Annotation` handle. Path shapes stroke straight segments through their points (no Bézier smoothing). Authored borders are a solid width only (no dashed `/BS /D`, and no API writes a `/BE`), but a **cloudy `/BE /S /C` border is drawn** on a `/Square` or `/Polygon` whose appearance is regenerated — see [Annotations](#annotations). It is a uniform scallop approximation rather than a viewer-exact screen, since 32000-1 12.5.4 names the effect and prescribes no drawing; `/Circle` keeps its straight ellipse, and a polygon whose `/Rect` was not padded for the effect has its outermost scallops clipped. Highlights use a plain fill at `/CA` opacity (no blend modes), `/QuadPoints` are supplied by the caller (not derived from a text search), and `/D` (down) appearances are not rendered (`page.ToImage`/`ToSvg` composite `/N` only, as a static render has no mouse state).
 - **SVG rendering is preview-grade** — `page.ToSvg()` emits text as positioned `<text>` styled by font family/weight (glyph-outline embedding is future work), so exact glyph shapes depend on the viewer's fonts. Annotation and form-field `/AP` appearances composite by default (`annotations: false` to opt out), sharing the interpreter with `page.ToImage()`. Images decode at 8-bit (other bit depths become a gray placeholder); `JPXDecode` (JPEG 2000) decodes to samples, while `JBIG2Decode` (1-bit) decodes but renders as a gray placeholder here since the SVG image path only rasterizes 8-bit samples (`page.ToImage()` renders JBIG2 fully). Axial/radial shadings render via the `sh` operator and as `scn` shading-pattern fills, clipped to the path — or, for pattern-filled text, to a `<clipPath>` holding the run's own `<text>` element (SVG 1.1 §14.3.5), which means the gradient shows through the *viewer's* glyph shapes rather than the PDF's outlines. Transparency constructs emit their SVG equivalents — tiling patterns become `<pattern>`, soft masks `<mask>`, constant alpha `fill-opacity`/`stroke-opacity`, blend modes `mix-blend-mode`, and isolated transparency groups an `<g opacity isolation="isolate">`. That output is verified against **browser-rendered goldens**: `scripts/gen-svg-goldens.ts` rasterizes it under headless Chrome and resvg, requires the two engines to agree with each other and with the hand-computed ISO 32000-1 §11.3.5.2 values, and commits the result to `test/fixtures/svg/` — so the suite checks real rendering with no test-time dependency (see that directory's `PROVENANCE.md` for exactly what is and is not covered). Constant alpha, luminosity soft masks, tiling-pattern fills, group compositing, and the separable blend modes plus `Luminosity` are covered. Stroke patterns (`SCN`) do render: an SVG `clipPath` uses only its children's *fill* geometry, so clipping to a stroked path directly would yield an empty clip — the stroke is therefore outlined (joins, caps, dashes, flattened Béziers) into device-space polygons and the clip is taken against those.
 - **Transparency groups** — `page.ToImage()` buffers any `/Group` that composites as a unit (group alpha, a blend mode, or an active soft mask) regardless of `/I`, so overlapping content inside a group does not double-darken. For a non-isolated group whose contents also blend, the buffer is seeded with the page backdrop and the backdrop is subtracted back out at composite time (ISO 32000-1 §11.4.6), so inner blend modes see the page. `page.ToSvg()` is exact for every case except a non-isolated group that *both* composites as a unit *and* blends internally: SVG group `opacity` forces a stacking context, which isolates, so that one combination has no SVG expression. Knockout groups (`/K true`) — where each element composites against the group's initial backdrop rather than the accumulated result (§11.4.6.2) — render correctly in `page.ToImage()` (isolated and non-isolated); `page.ToSvg()` has no expression for per-element backdrop reset and renders a knockout group as an ordinary group. Offscreen nesting is capped at 8 deep and a single buffer at 16M pixels; past either, the construct draws inline instead of allocating further.
 - **SVG `<image>` needs the bytes handed to it** — `page.AddSVGObject` decodes an `<image>` (or an `feImage`) href itself only when it is a `data:` URI. A relative path or an `http:` href is never fetched: the library never fetches an href itself and takes no dependency. Supply those bytes synchronously through `opts.resolveImage` — `(href) => Uint8Array | undefined`, called for any href the library cannot decode itself, with `undefined` declining — or the element is skipped and named in `result.skipped`. Resolved bytes may be a PNG, a JPEG, or an `image/svg+xml` payload, which is drawn as a nested Form XObject (a separate document: its ids, stylesheet and markers are not shared with the enclosing file) up to 4 levels of nesting.

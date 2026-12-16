@@ -16,6 +16,31 @@ function assemble(objects: string[], maxObj: number, rootNum: number): Uint8Arra
   return enc(body + xref + trailer);
 }
 
+/** Imported media with indirect settings, a nested name tree and a non-first
+ *  active configuration. Objects 14 and 15 have different display and tree names. */
+export function buildMediaTarget(): Uint8Array {
+  const objects: string[] = [];
+  objects[1] = '<< /Type /Catalog /Pages 2 0 R >>';
+  objects[2] = '<< /Type /Pages /Count 1 /Kids [3 0 R] /MediaBox [0 0 300 200] >>';
+  objects[3] = '<< /Type /Page /Parent 2 0 R /Annots [4 0 R 6 0 R 8 0 R 10 0 R] >>';
+  objects[4] = '<< /Subtype /Sound /Rect [1 1 11 11] /Sound 5 0 R /Private 21 >>';
+  objects[5] = '<< /R 22050 /Vendor 22 /Filter /ASCIIHexDecode /Length 7 >>\nstream\n00ff80>\nendstream';
+  objects[6] = '<< /Subtype /Movie /Rect [1 1 11 11] /Movie 7 0 R /A << /Mode /Repeat >> >>';
+  objects[7] = '<< /F (../clip.mov) /Rotate 90 /Poster true /Vendor 23 >>';
+  objects[8] = '<< /Subtype /Screen /Rect [1 1 11 11] /A 9 0 R >>';
+  objects[9] = '<< /S /Rendition /OP 4 /AN 8 0 R /R << /S /MR /N (Short) /Vendor 24 /C << /S /MCD /CT (audio/aac) /D 15 0 R >> >> >>';
+  objects[10] = '<< /Subtype /RichMedia /Rect [1 1 11 11] /RichMediaSettings 11 0 R /RichMediaContent 12 0 R >>';
+  objects[11] = '<< /Activation 18 0 R /Deactivation << /Condition /PI >> /Vendor 25 >>';
+  objects[12] = '<< /Assets << /Kids [13 0 R] >> /Configurations [<< /Subtype /Video >> 17 0 R] >>';
+  objects[13] = '<< /Names [(a) 14 0 R (b) 15 0 R] /Limits [(a) (b)] >>';
+  objects[14] = '<< /F (poster.png) >>';
+  objects[15] = '<< /F (audio.aac) /EF << /UF 16 0 R >> /Private 26 >>';
+  objects[16] = '<< /Length 5 >>\nstream\nAUDIO\nendstream';
+  objects[17] = '<< /Subtype /Sound /Instances [<< /Asset 15 0 R /Params << /FlashVars (foo=bar) >> >>] >>';
+  objects[18] = '<< /Condition /PO /Configuration 17 0 R /Vendor 27 >>';
+  return assemble(objects, 18, 1);
+}
+
 /** A measured line with a default /RL subtype and indirect calibration entries. */
 export function buildMeasureReadTarget(): Uint8Array {
   const objects: string[] = [];

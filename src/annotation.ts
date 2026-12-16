@@ -43,6 +43,13 @@ import {
   type PrinterMarkCornerPosition, type PrinterMarkSidePosition, type PrinterMarksOptions,
 } from './printermarks.js';
 import type { Rect } from './text.js';
+import { decodeStream } from './filters.js';
+import {
+  asDict, checkChoice, checkMediaFile, checkRichMedia, installRichMedia, mediaAsset, mediaFileRef,
+  mediaName, mediaNumber, readRendition, renditionAction, richAssets, richConfiguration, richInstance,
+  richSetting, setRichCondition, type MediaAsset, type MediaRendition, type MovieOptions,
+  type RichMediaOptions, type ScreenOptions, type SoundOptions,
+} from './media.js';
 
 // Annotation flag bits (/F), PDF 32000-1 §12.5.3.
 const FLAG_HIDDEN = 1 << 1; // bit 2, value 2
@@ -1163,6 +1170,106 @@ export class LinkAnnotation extends Annotation {
   }
 }
 
+/** A sound stream holds sample bytes, independent of any audio container. */
+export class SoundAnnotation extends Annotation {
+  private get stream(): PdfStream | undefined {
+    const stream = this.doc.resolve(this.Dict.get('Sound'));
+    return isStream(stream) ? stream : undefined;
+  }
+  get Icon(): string { return mediaName(this.doc, this.Dict, 'Name') ?? 'Speaker'; }
+  set Icon(icon: 'Mic' | 'Speaker') {
+    this.Dict.set('Name', name(checkChoice('icon', icon, ['Mic', 'Speaker'])));
+    this.touch();
+  }
+  get Rate(): number | undefined { return mediaNumber(this.doc, this.stream?.dict, 'R'); }
+  get Channels(): number { return mediaNumber(this.doc, this.stream?.dict, 'C') ?? 1; }
+  get Bits(): number { return mediaNumber(this.doc, this.stream?.dict, 'B') ?? 8; }
+  get Encoding(): string { return mediaName(this.doc, this.stream?.dict, 'E') ?? 'Raw'; }
+  GetBytes(): Uint8Array {
+    const stream = this.stream;
+    if (!stream) throw new PdfParseError('missing /Sound stream');
+    return new Uint8Array(decodeStream(stream, { resolve: o => this.doc.resolve(o) }));
+  }
+}
+
+abstract class TitledMediaAnnotation extends Annotation {
+  get Title(): string | undefined { return readTextString(this.doc, this.Dict, 'T'); }
+  set Title(value: string | undefined) {
+    writeTextString(this.Dict, 'T', value, 'title');
+    this.touch();
+  }
+}
+
+function movieAspect(value: [number, number]): number[] {
+  const aspect = checkNums('aspect', value, 2);
+  if (aspect.some(n => n <= 0)) throw new RangeError('aspect dimensions must be positive');
+  return aspect;
+}
+
+function movieRotate(value: number): number {
+  if (!Number.isSafeInteger(value) || value % 90 !== 0) throw new RangeError('rotate must be a multiple of 90');
+  return value;
+}
+
+export class MovieAnnotation extends TitledMediaAnnotation {
+  private get movie(): PdfDict | undefined { return asDict(this.doc, this.Dict.get('Movie')); }
+  private edit(key: string, value: PdfObject | undefined): void {
+    const movie = new Map(this.movie);
+    if (value === undefined) movie.delete(key);
+    else movie.set(key, value);
+    this.Dict.set('Movie', movie);
+    this.touch();
+  }
+  get File(): MediaAsset | undefined { return mediaAsset(this.doc, this.movie?.get('F')); }
+  get Aspect(): [number, number] | undefined {
+    return numArray(this.doc, this.movie?.get('Aspect'), 2) as [number, number] | undefined;
+  }
+  set Aspect(value: [number, number] | undefined) {
+    this.edit('Aspect', value === undefined ? undefined : movieAspect(value));
+  }
+  get Rotate(): number { return mediaNumber(this.doc, this.movie, 'Rotate') ?? 0; }
+  set Rotate(value: number) { this.edit('Rotate', movieRotate(value)); }
+  /** /Poster may also be an image XObject in an imported file. */
+  get Poster(): boolean | PdfStream {
+    const value = this.doc.resolve(this.movie?.get('Poster'));
+    return isStream(value) ? value : value === true;
+  }
+  set Poster(value: boolean) {
+    if (typeof value !== 'boolean') throw new TypeError('poster must be a boolean');
+    this.edit('Poster', value);
+  }
+}
+
+export class ScreenAnnotation extends TitledMediaAnnotation {
+  get Rendition(): MediaRendition | undefined { return readRendition(this.doc, this.Dict); }
+}
+
+export class RichMediaAnnotation extends Annotation {
+  get Assets(): MediaAsset[] { return richAssets(this.doc, this.Dict); }
+  get Content(): MediaAsset | undefined {
+    const instance = richInstance(this.doc, this.Dict);
+    return mediaAsset(this.doc, instance?.get('Asset')) ?? this.Assets[0];
+  }
+  get Type(): string | undefined { return mediaName(this.doc, richConfiguration(this.doc, this.Dict), 'Subtype'); }
+  get FlashVars(): string | undefined {
+    const params = asDict(this.doc, richInstance(this.doc, this.Dict)?.get('Params'));
+    const value = this.doc.resolve(params?.get('FlashVars'));
+    return isString(value) ? decodePdfByteString(value.bytes) : undefined;
+  }
+  get ActivateOn(): string {
+    return mediaName(this.doc, richSetting(this.doc, this.Dict, 'Activation'), 'Condition') ?? 'XA';
+  }
+  set ActivateOn(value: 'XA' | 'PO' | 'PV') {
+    setRichCondition(this.doc, this.Dict, 'Activation', checkChoice('activateOn', value, ['XA', 'PO', 'PV']));
+  }
+  get DeactivateOn(): string {
+    return mediaName(this.doc, richSetting(this.doc, this.Dict, 'Deactivation'), 'Condition') ?? 'XD';
+  }
+  set DeactivateOn(value: 'XD' | 'PC' | 'PI') {
+    setRichCondition(this.doc, this.Dict, 'Deactivation', checkChoice('deactivateOn', value, ['XD', 'PC', 'PI']));
+  }
+}
+
 /** A /FileAttachment annotation: an icon on the page whose /FS embeds a file. */
 export class FileAttachmentAnnotation extends Annotation {
   /** The /Name icon key (PushPin, Paperclip, Graph, Tag). */
@@ -1334,6 +1441,10 @@ export function wrapAnnotation(doc: Document, dict: PdfDict): Annotation {
     case 'Squiggly': return new MarkupAnnotation(doc, dict);
     case 'Link': return new LinkAnnotation(doc, dict);
     case 'FileAttachment': return new FileAttachmentAnnotation(doc, dict);
+    case 'Sound': return new SoundAnnotation(doc, dict);
+    case 'Movie': return new MovieAnnotation(doc, dict);
+    case 'Screen': return new ScreenAnnotation(doc, dict);
+    case 'RichMedia': return new RichMediaAnnotation(doc, dict);
     case 'Square':
     case 'Circle': return new SquareCircleAnnotation(doc, dict);
     case 'Line': return new LineAnnotation(doc, dict);
@@ -1514,6 +1625,62 @@ export function addStamp(doc: Document, page: Page, opts: StampAnnotationOptions
     if (g) installAP(doc, dict, buildImageAppearance(doc, g, built!));
   }
   return stamp;
+}
+
+export function addSound(doc: Document, page: Page, opts: SoundOptions): SoundAnnotation {
+  if (!(opts.bytes instanceof Uint8Array)) throw new TypeError('sound bytes must be a Uint8Array');
+  if (!Number.isFinite(opts.rate) || opts.rate <= 0) throw new RangeError('rate must be positive');
+  const stream = new Map<string, PdfObject>([['Type', name('Sound')], ['R', opts.rate]]);
+  for (const [field, key] of [['channels', 'C'], ['bits', 'B']] as const) {
+    const value = opts[field];
+    if (value === undefined) continue;
+    if (!Number.isSafeInteger(value) || value <= 0) throw new RangeError(`${field} must be a positive integer`);
+    stream.set(key, value);
+  }
+  if (opts.encoding !== undefined)
+    stream.set('E', name(checkChoice('encoding', opts.encoding, ['Raw', 'Signed', 'muLaw', 'ALaw'])));
+  if (opts.icon !== undefined) checkChoice('icon', opts.icon, ['Speaker', 'Mic']);
+  const dict = createAnnotation(doc, page, { subtype: 'Sound', rect: opts.rect, contents: opts.contents });
+  if (opts.icon !== undefined) dict.set('Name', name(opts.icon));
+  dict.set('Sound', doc.allocObject({ kind: 'stream', dict: stream, raw: new Uint8Array(opts.bytes) }));
+  return new SoundAnnotation(doc, dict);
+}
+
+export function addMovie(doc: Document, page: Page, opts: MovieOptions): MovieAnnotation {
+  checkMediaFile(opts, true);
+  const movie: PdfDict = new Map();
+  if (opts.aspect !== undefined) movie.set('Aspect', movieAspect(opts.aspect));
+  if (opts.rotate !== undefined) movie.set('Rotate', movieRotate(opts.rotate));
+  if (opts.poster !== undefined) {
+    if (typeof opts.poster !== 'boolean') throw new TypeError('poster must be a boolean');
+    movie.set('Poster', opts.poster);
+  }
+  if (opts.title !== undefined && typeof opts.title !== 'string') throw new TypeError('invalid title');
+  const dict = createAnnotation(doc, page, { subtype: 'Movie', rect: opts.rect, contents: opts.contents });
+  writeTextString(dict, 'T', opts.title, 'title');
+  movie.set('F', mediaFileRef(doc, opts));
+  dict.set('Movie', movie);
+  return new MovieAnnotation(doc, dict);
+}
+
+export function addScreen(doc: Document, page: Page, opts: ScreenOptions): ScreenAnnotation {
+  checkMediaFile(opts);
+  if (!opts.mimeType) throw new TypeError('screen requires a mimeType');
+  if (opts.title !== undefined && typeof opts.title !== 'string') throw new TypeError('invalid title');
+  if (opts.renditionName !== undefined && typeof opts.renditionName !== 'string') throw new TypeError('invalid renditionName');
+  if (opts.operation !== undefined && ![0, 1, 2, 3, 4].includes(opts.operation))
+    throw new RangeError('invalid rendition operation');
+  const dict = createAnnotation(doc, page, { subtype: 'Screen', rect: opts.rect, contents: opts.contents });
+  writeTextString(dict, 'T', opts.title, 'title');
+  dict.set('A', renditionAction(doc, annotationRefOnPage(doc, page, dict)!, opts));
+  return new ScreenAnnotation(doc, dict);
+}
+
+export function addRichMedia(doc: Document, page: Page, opts: RichMediaOptions): RichMediaAnnotation {
+  checkRichMedia(opts);
+  const dict = createAnnotation(doc, page, { subtype: 'RichMedia', rect: opts.rect, contents: opts.contents });
+  installRichMedia(doc, dict, opts);
+  return new RichMediaAnnotation(doc, dict);
 }
 
 /** Options for {@link Page.AddFileAttachment}. */

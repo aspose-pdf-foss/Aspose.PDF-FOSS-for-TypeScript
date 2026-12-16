@@ -46,6 +46,7 @@ import { extractTables, type Table, type TableExtractOptions } from './table.js'
 import { extractPaths, type EditablePagePath, type PagePath } from './paths.js';
 import { extractArtifacts, removeArtifacts, type PageArtifact, type ArtifactFilter } from './artifact.js';
 import type { PrinterMarksOptions } from './printermarks.js';
+import type { MovieOptions, RichMediaOptions, ScreenOptions, SoundOptions } from './media.js';
 import {
   Annotation, wrapAnnotation, addTextNote, TextAnnotation, TextNoteOptions,
   addPrinterMarks, type PrinterMarkAnnotation,
@@ -53,6 +54,8 @@ import {
   addHighlight, addUnderline, addStrikeOut, addSquiggly, MarkupAnnotation, MarkupOptions,
   addLink, LinkAnnotation, LinkOptions,
   addFileAttachment, FileAttachmentAnnotation, FileAttachmentOptions,
+  addSound, SoundAnnotation, addMovie, MovieAnnotation,
+  addScreen, ScreenAnnotation, addRichMedia, RichMediaAnnotation,
   addSquare, addCircle, SquareCircleAnnotation, SquareCircleOptions,
   addLine, LineAnnotation, LineOptions,
   addPolygon, addPolyline, PolyAnnotation, PolygonOptions, PolylineOptions,
@@ -431,6 +434,18 @@ export class Page {
   AddFileAttachment(opts: FileAttachmentOptions): FileAttachmentAnnotation {
     return addFileAttachment(this.doc, this, opts);
   }
+
+  /** Store sound samples and their format. */
+  AddSound(opts: SoundOptions): SoundAnnotation { return addSound(this.doc, this, opts); }
+
+  /** Store a movie file or an external file reference. */
+  AddMovie(opts: MovieOptions): MovieAnnotation { return addMovie(this.doc, this, opts); }
+
+  /** Embed a media clip in this screen's rendition action. */
+  AddScreen(opts: ScreenOptions): ScreenAnnotation { return addScreen(this.doc, this, opts); }
+
+  /** Store named assets and a primary rich-media configuration. */
+  AddRichMedia(opts: RichMediaOptions): RichMediaAnnotation { return addRichMedia(this.doc, this, opts); }
 
   /** Add a /Square rectangle annotation (border + optional interior fill). */
   AddSquare(opts: SquareCircleOptions): SquareCircleAnnotation {

@@ -21,6 +21,11 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ### Added
 
+- **Store and inspect media annotations.** `AddSound`, `AddMovie`, `AddScreen`
+  and `AddRichMedia` keep media in the PDF without playing it or opening
+  paths. The .NET reader recovered identical bytes for all four types,
+  including a rich-media clip whose poster sorted before it. (sxh9.6)
+
 - **Link to another PDF or request that a viewer open a file.** The new
   `gotoRemote` and `launch` actions preserve Unicode paths and the viewer
   window preference. The .NET reader reopened a TypeScript-authored PDF
@@ -1235,6 +1240,11 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   pixels and content streams are not bounded yet. (ibzo.2)
 
 ### Fixed
+
+- **Keep movie settings when sanitizing actions.** With `annotations: false`,
+  `Sanitize()` used to delete a movie's activation settings and count them
+  as an extra action. A movie and a screen with one rendition now report
+  one removed action and retain the movie's repeat mode. (sxh9.6)
 
 - **Linearized saves preserve the catalog and document information** even
   when the source uses high object numbers. A linearized save of an encrypted

@@ -5156,12 +5156,11 @@ Source (`src/`):
   mark rectangles against the finished boundary,
   so the strokes' inward edges align with the cut. Page content output paints
   each form inside an artifact scope using the page's own resource dictionary.
-  **Note (`6t2v.5`), a SCOPE DECISION rather than a gap — do not "finish" it:**
-  MULTIMEDIA is out of scope. `/Screen` annotations and `/Rendition` actions
-  embed audio and video; almost no viewer honours them and Node has nothing to
-  play them with, so no typed constructor will be added. They read back as a
-  base `Annotation` and round-trip like any other, which is the whole contract.
-  README's Limitations says so, so the absence is stated rather than inferred.
+  **media.ts** supports storage and inspection only (`sxh9.6`). Never play
+  media or open paths. Keep files local to their annotation. A screen's
+  rendition targets that screen by indirect reference. A rich-media instance
+  selects its asset independently of the name tree's sort order. Decode
+  streams only on request and preserve unknown settings on edits.
   **Invariant (`kapw`), and it is the seam the whole no-`/AP` family rests
   on:** `annotdraw.ts`'s `shapeParts` produces everything an appearance needs
   EXCEPT installing it — box, body, opacity, faces — and has TWO callers.
@@ -7637,7 +7636,8 @@ Source (`src/`):
   every order except layers-first irrelevant. Layers-first is REASONED, not
   measured: no fixture hides a widget.
   **Invariant:** a GoTo `/A` on a link or outline item becomes `/Dest` (the
-  destination is not an action and holds no script), and every other `/A` goes.
+  destination is not an action and holds no script), and every other action
+  goes. Movie `/A` holds activation settings. Keep those with the annotation.
   The field-tree `/AA` walk is NOT redundant with the annotation walk: a
   non-terminal field node is in no `/Annots`.
   **Note, measured:** the signed-document refusal is masked by

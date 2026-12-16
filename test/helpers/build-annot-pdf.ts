@@ -59,10 +59,8 @@ export const str = (s: string): PdfObject =>
 
 /** A tagged, titled document whose single page carries `spec.annots`.
  *
- *  Annotations are written as RAW DICTS rather than through `page.AddLink` and
- *  friends, because most of these subtypes (/Sound, /Movie, /TrapNet, /3D,
- *  /RichMedia, /PrinterMark) have no authoring API here and never will — they
- *  are prohibited or out of scope. */
+ *  Raw dictionaries let the fixture omit required entries and cover subtypes
+ *  without an authoring API, such as /TrapNet and /3D. */
 export function buildAnnotPdf(spec: AnnotPdfSpec): Uint8Array {
   const doc = Document.Open(buildStampTarget());
   doc.Lang = 'en-US';

@@ -20,8 +20,7 @@ function assemble(objects: string[], maxObj: number, rootNum: number): Uint8Arra
  *
  *  Page 0 carries a /Text note with a /Popup, a /Highlight that replies to the
  *  note (/IRT), a /Square, and a /Widget that must never be exported as an
- *  annotation. Page 1 carries a /Sound, which has no typed class in
- *  annotation.ts and no appearance generator. */
+ *  annotation. Page 1 carries a /Sound with no stream or appearance. */
 export function buildAnnotRoundtrip(): Uint8Array {
   const objects: string[] = [];
   objects[1] = `<< /Type /Catalog /Pages 2 0 R /AcroForm << /Fields [8 0 R] >> >>`;

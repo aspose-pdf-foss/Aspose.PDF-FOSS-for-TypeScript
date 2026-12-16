@@ -29,8 +29,9 @@ export interface SanitizeOptions {
    *  object-level `/Metadata` (a page's, an image's, a font's). */
   metadata?: boolean;
   /** Every action: document-level JavaScript, `/OpenAction`, the catalog's,
-   *  pages', annotations' and fields' `/AA`, and the `/A` of every annotation
-   *  and outline item. A GoTo action on a link or bookmark becomes a plain
+   *  pages', annotations' and fields' `/AA`, and annotation and outline
+   *  `/A` actions. Movie activation settings are preserved when keeping
+   *  annotations. A GoTo action on a link or bookmark becomes a plain
    *  `/Dest`, so navigation survives and the action does not. */
   actions?: boolean;
   /** Embedded files: the `/EmbeddedFiles` name tree, the catalog `/AF`, every
@@ -328,9 +329,13 @@ function sanitizeActions(doc: Document): NonNullable<SanitizeReport['actions']> 
   // which is not an action and can carry no script — keep THAT as `/Dest`, so
   // navigation survives, and drop the rest of the action (its `/Next` chain
   // included). Anything else goes outright.
-  const dropA = (d: PdfDict): void => {
+  const dropA = (d: PdfDict, annotation = false): void => {
     if (!d.has('A')) return;
     const a = doc.resolve(d.get('A'));
+    // Movie /A is a boolean or a movie activation dictionary. An action
+    // masquerading as settings must still be stripped.
+    if (annotation && subtypeOf(doc, d) === 'Movie' && (typeof a === 'boolean'
+      || (isDict(a) && !a.has('S') && !a.has('Next') && !a.has('JS')))) return;
     d.delete('A');
     const s = isDict(a) ? doc.resolve(a.get('S')) : undefined;
     const dest = isDict(a) ? a.get('D') : undefined;
@@ -355,7 +360,7 @@ function sanitizeActions(doc: Document): NonNullable<SanitizeReport['actions']> 
 
   for (const page of doc.Pages) {
     dropAA(page.Dict);
-    for (const a of annotDicts(doc, page)) { dropA(a); dropAA(a); }
+    for (const a of annotDicts(doc, page)) { dropA(a, true); dropAA(a); }
   }
 
   // Fields: a non-terminal node or a field whose widgets are separate dicts

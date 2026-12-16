@@ -81,7 +81,7 @@ for (const format of ['fdf', 'xfdf'] as const) {
       expect(note.Dict.has('T')).toBe(true);
     });
 
-    it('carries a subtype with no typed class (Sound) through unchanged', () => {
+    it('carries a Sound annotation without a sample stream through unchanged', () => {
       const { dst } = roundTrip();
       const snd = dst.Pages[1].Annotations.find((a) => a.Subtype === 'Sound')!;
       expect(snd.Rect).toEqual([5, 5, 25, 25]);
