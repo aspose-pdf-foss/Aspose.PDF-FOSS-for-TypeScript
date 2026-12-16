@@ -5290,10 +5290,16 @@ packet sequence numbers (`SOP`) and header boundaries (`EPH`) when signalled.
 Missing or duplicate packed header fragments raise `PdfParseError`, even
 when recovery is enabled.
 
-`Decode()` and `DecodeJpx()` throw `UnsupportedFeatureError` for component or tile-part
-coding and quantization overrides, derived quantization, region of interest
-(`RGN`), more than three components and component sub-sampling.
-Recovery leaves those checks in place.
+Coding and quantization settings are resolved separately for each component.
+The decoder checks the tile's component settings (`COC`/`QCC`) first, then
+its defaults (`COD`/`QCD`), then the main header's component settings and
+defaults. A tile's Maxshift region of interest (`RGN`) replaces the main
+header's shift for that component. A shift of zero clears it.
+
+`Decode()` and `DecodeJpx()` throw `UnsupportedFeatureError` for derived
+quantization, ROI styles other than Maxshift, mixed wavelet transforms
+with a multiple-component transform, more than three components and
+component sub-sampling. Recovery leaves those checks in place.
 
 #### Recover a Truncated JPEG 2000 Image
 

@@ -19,12 +19,18 @@ function unsupported(bytes: Uint8Array, reason: RegExp) {
 }
 
 it.each([
-  ['comp_overrides', /main.*COC.*component 0/],
-  ['tile_overrides', /tile.*COD/],
-  ['roi_53', /RGN.*component 0.*Maxshift 5/],
-  ['roi_97', /RGN.*component 0.*Maxshift 6/],
-] as const)('rejects ext_%s before reading any packets', (name, reason) => {
-  unsupported(fixture(`${name}.j2k`), reason);
+  ['comp_overrides', 'comp_overrides', 3, 60],
+  ['tile_overrides', 'offsets_53', 3, Infinity],
+  ['roi_53', 'cblk_pterm_53', 1, Infinity],
+  ['roi_97', 'roi_97', 1, 60],
+] as const)('decodes ext_%s against OpenJPEG', (name, reference, comps, minPsnr) => {
+  const image = decodeJpx(fixture(`${name}.j2k`));
+  expect(image).toMatchObject({ width: 61, height: 47, comps });
+  const expected = fixture(`${reference}.pixels`).filter((_, i) => i % 4 < comps);
+  expect(image.data).toHaveLength(expected.length);
+  const sum = image.data.reduce((s, value, i) => s + (value - expected[i]) ** 2, 0);
+  if (minPsnr === Infinity) expect(sum).toBe(0);
+  else expect(10 * Math.log10(255 ** 2 * expected.length / sum)).toBeGreaterThanOrEqual(minPsnr);
 });
 
 it('reaches at least 60 dB for all six styles together across three 9/7 layers', () => {
@@ -42,8 +48,7 @@ it('rejects a missing cleanup segmentation symbol even during recovery', () => {
   expect(() => decodeJpx(bytes, undefined, { recover: true })).toThrow(/segmentation symbol/);
 });
 
-// Insert a single marker into an otherwise decodable one-tile file. The real
-// override fixtures hit COD or COC before reaching the other cases.
+// Insert a single marker into an otherwise decodable one-tile file.
 function insert(marker: number, payload: readonly number[], tile: boolean) {
   const gray = Buffer.from(lossless_gray_j2k);
   const sot = gray.indexOf(Buffer.from([0xff, 0x90]));
@@ -54,14 +59,23 @@ function insert(marker: number, payload: readonly number[], tile: boolean) {
 }
 
 it.each([
-  [0x5d, [0, 0x40, 64, 72, 72, 80, 72, 72, 80, 72, 72, 80], false, /main.*QCC.*component 0/],
-  [0x53, [0, 0, 3, 4, 4, 2, 1], true, /tile.*COC.*component 0/],
-  [0x5d, [0, 0x40, 64, 72, 72, 80, 72, 72, 80, 72, 72, 80], true, /tile.*QCC.*component 0/],
-  [0x52, [0, 0, 0, 1, 0, 2, 4, 4, 0, 1], true, /tile.*COD/],
-  [0x5c, [0x40, 64, 72, 72, 80, 72, 72, 80, 72, 72, 80], true, /tile.*QCD/],
-  [0x5e, [0, 0, 3], true, /tile.*RGN.*component 0.*Maxshift 3/],
-] as const)('identifies the marker and scope of %s (%s, tile=%s)', (marker, payload, tile, reason) => {
+  [0x5d, [0, 0x41, 64, 72], false, /QCC.*style 1/],
+  [0x53, [0, 2, 3, 4, 4, 2, 1], true, /COC.*flags/],
+  [0x53, [0, 0, 3, 4, 4, 0x40, 1], true, /COC.*code-block/],
+  [0x5e, [0, 1, 3], true, /RGN.*style 1/],
+] as const)('checks unsupported component marker %i before reading packets', (marker, payload, tile, reason) => {
   unsupported(insert(marker, payload, tile), reason);
+});
+
+it('checks override dimensions, precincts, quantization step counts and ROI lengths', () => {
+  for (const bytes of [
+    insert(0x53, [0, 0, 1, 5, 5, 0, 1], false),
+    insert(0x53, [0, 1, 2, 4, 4, 0, 1, 0xff], true),
+    insert(0x5d, [0, 0x40, 64], true),
+    insert(0x5d, [0, 0x40, ...new Array(98).fill(64)], true),
+    insert(0x5d, [0, 0x42, 64, 72, 1], false),
+    insert(0x5e, [0, 0, 3, 0], true),
+  ]) expect(() => decodeJpx(bytes, undefined, { recover: true })).toThrow(PdfParseError);
 });
 
 it('rejects packed markers in the wrong header', () => {

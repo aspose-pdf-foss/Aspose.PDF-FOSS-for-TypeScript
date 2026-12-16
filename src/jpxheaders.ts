@@ -1,6 +1,6 @@
 // JPEG 2000 progression volumes and packed packet headers (Annex A.6–7).
 import { PdfParseError } from './errors.js';
-import type { CodingStyle } from './jpx.js';
+import type { CodingStyle } from './jpxparams.js';
 
 export interface ProgressionVolume {
   firstRes: number; endRes: number;
@@ -9,15 +9,15 @@ export interface ProgressionVolume {
   order: CodingStyle['progression'];
 }
 
-export function readProgressions(seg: Uint8Array, cod: CodingStyle, components: number): ProgressionVolume[] {
+export function readProgressions(seg: Uint8Array, components: number): ProgressionVolume[] {
   // SIZ limits this decoder to one-byte component indices.
   if (!seg.length || seg.length % 7) throw new PdfParseError('JPX: invalid POC length');
   const volumes: ProgressionVolume[] = [];
   for (let i = 0; i < seg.length; i += 7) {
     const firstRes = seg[i], firstComp = seg[i + 1], endLayer = seg[i + 2] * 256 + seg[i + 3];
     const endRes = seg[i + 4], endComp = seg[i + 5], order = seg[i + 6];
-    if (firstRes >= endRes || endRes > cod.levels + 1 || firstComp >= endComp || endComp > components ||
-        !endLayer || endLayer > cod.layers || order > 4)
+    // Validate layer and resolution bounds after resolving tile overrides.
+    if (firstRes >= endRes || firstComp >= endComp || endComp > components || !endLayer || order > 4)
       throw new PdfParseError('JPX: invalid POC range or progression order');
     volumes.push({ firstRes, endRes, firstComp, endComp, endLayer, order: order as CodingStyle['progression'] });
   }

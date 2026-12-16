@@ -1265,6 +1265,11 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ### Fixed
 
+- **Apply JPEG 2000 coding, quantization and Maxshift settings to each
+  tile component.** Tile defaults take precedence over main-header component
+  settings. The tile override and both region-of-interest images match
+  OpenJPEG exactly. The component override reached 77.06 dB. (u2lw.7)
+
 - **Follow JPEG 2000 packet order across tile-parts.** The decoder now
   handles progression changes, packed packet headers and SOP/EPH markers.
   All five lossless samples match OpenJPEG exactly. Missing or duplicate

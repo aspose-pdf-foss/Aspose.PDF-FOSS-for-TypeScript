@@ -92,3 +92,19 @@ has 24 packets across two tile-parts. The three packet header variants
 each have 72 packets. The last stream has 36 packets across 12 tile-parts.
 The tests also split and reorder packed marker segments in memory and move
 a body byte across a tile-part boundary to check length enforcement.
+
+## Component overrides and Maxshift (u2lw.7)
+
+The [fixture generator](https://github.com/aspose-pdf-foss/Aspose.PDF-FOSS-for-Cpp/blob/db3c09f3f4226369d2d5bf5f355a50a4e17b4402/tests/fixtures/jpx/generate_fixtures_ext.py#L393-L405)
+puts misleading defaults in the main header of both override streams.
+The new `ext_comp_overrides.pixels` and `ext_roi_97.pixels` references are
+the unchanged OpenJPEG RGBA files from that same MIT-licensed commit.
+The component override differs by one in 11 of 8,601 RGB samples, giving
+77.06 dB. The 9/7 Maxshift image matches all 2,867 grayscale samples.
+Both lossy cases require at least 60 dB.
+
+The lossless tile override shares the `ext_offsets_53.pixels` reference.
+The lossless Maxshift image shares `ext_cblk_pterm_53.pixels`. Their
+respective upstream SHA-256 values match those recorded above. The tests
+require exact samples and check that a tile's QCC changes only the
+selected channel within that tile when the colour transform is disabled.

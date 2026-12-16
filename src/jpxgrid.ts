@@ -1,5 +1,6 @@
 // JPEG 2000 reference-grid geometry and packet order (Annex B).
-import type { CodingStyle, ComponentSpec, Tile } from './jpx.js';
+import type { ComponentSpec, Tile } from './jpx.js';
+import type { CodingStyle, ComponentCoding } from './jpxparams.js';
 
 export interface Bounds { x0: number; y0: number; x1: number; y1: number }
 export interface ResolutionGrid extends Bounds {
@@ -15,7 +16,7 @@ export interface ResolutionGrid extends Bounds {
 /** Project both edges separately. Rounding just the width loses the phase
  * of clipped tiles and creates samples in empty edge intersections. */
 export function resolutionGrid(tile: Tile, comp: ComponentSpec, component: number,
-  cod: CodingStyle, level: number): ResolutionGrid {
+  cod: ComponentCoding, level: number): ResolutionGrid {
   const scale = 2 ** (cod.levels - level);
   const dx = comp.xrSiz * scale, dy = comp.yrSiz * scale;
   const x0 = Math.ceil(tile.x0 / dx), y0 = Math.ceil(tile.y0 / dy);

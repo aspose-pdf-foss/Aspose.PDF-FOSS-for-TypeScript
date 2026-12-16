@@ -14,8 +14,9 @@ export interface CodeBlockDecode {
   height: number;
   segments: CodewordSegment[];
   style: number;
-  /** Magnitude bit-planes coded for this code-block: Mb(subband) − zeroBitPlanes. */
+  /** Coded magnitude planes including Maxshift, excluding leading zero planes. */
   numBitPlanes: number;
+  roiShift?: number;
   sbType: 'LL' | 'HL' | 'LH' | 'HH';
 }
 
@@ -72,16 +73,17 @@ function zcContext(sbType: string, h: number, v: number, d: number): number {
 }
 
 /** Decode one code-block to signed reconstructed magnitudes (row-major). */
-export function decodeCodeBlock(cb: CodeBlockDecode, work?: JpxWork): Int32Array {
-  const { width: w, height: h, segments, style, numBitPlanes, sbType } = cb;
-  const out = new Int32Array(w * h);
+export function decodeCodeBlock(cb: CodeBlockDecode, work?: JpxWork): Float32Array {
+  const { width: w, height: h, segments, style, numBitPlanes, roiShift = 0, sbType } = cb;
+  const out = new Float32Array(w * h);
   if (!segments.length) return out;
 
-  const mag = new Uint32Array(w * h);      // magnitude (0 ⇒ insignificant)
+  // Maxshift can move significant bits beyond the 32-bit shift range.
+  const mag = new Float64Array(w * h);     // magnitude (0 ⇒ insignificant)
   const sign = new Uint8Array(w * h);      // 0 = +, 1 = −
   const processed = new Uint8Array(w * h); // visited in SP/MR this bit-plane
   const firstRef = new Uint8Array(w * h);  // pending first magnitude refinement
-  const bitsDecoded = new Uint8Array(w * h);
+  const bitsDecoded = new Uint16Array(w * h);
   const cx = new Int8Array(19);
   const resetContexts = () => {
     cx.fill(0);
@@ -155,7 +157,7 @@ export function decodeCodeBlock(cb: CodeBlockDecode, work?: JpxWork): Int32Array
         if (!mag[index] || processed[index]) continue;
         let ctx = 16;
         if (firstRef[index]) { firstRef[index] = 0; ctx = anyNeighbor(i, j) ? 15 : 14; }
-        mag[index] = (mag[index] << 1) | reader.decode(cx, ctx);
+        mag[index] = mag[index] * 2 + reader.decode(cx, ctx);
         bitsDecoded[index]++;
         processed[index] = 1;
       }
@@ -217,13 +219,18 @@ export function decodeCodeBlock(cb: CodeBlockDecode, work?: JpxWork): Int32Array
     }
   }
 
-  // Reconstruct signed magnitudes: shift decoded prefix to the LSB, add a
-  // mid-point offset for truncated (partially decoded) coefficients.
+  // Annex H.1: only magnitudes reaching 2^S belong to the ROI. Undo
+  // Maxshift before centering a partially decoded coefficient's interval.
+  const threshold = 2 ** roiShift;
   for (let i = 0; i < w * h; i++) {
     if (!mag[i]) { out[i] = 0; continue; }
-    const shift = numBitPlanes - bitsDecoded[i];
-    let m = mag[i];
-    if (shift > 0) m = (m << shift) | (1 << (shift - 1));
+    let shift = Math.max(0, numBitPlanes - bitsDecoded[i]);
+    let m = mag[i] * 2 ** shift;
+    if (roiShift && m >= threshold) {
+      m = Math.floor(m / threshold);
+      shift -= roiShift;
+    }
+    if (shift > 0) m += 2 ** (shift - 1);
     out[i] = sign[i] ? -m : m;
   }
   return out;

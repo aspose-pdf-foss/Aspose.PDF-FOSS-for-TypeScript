@@ -3,7 +3,8 @@
 // components, and assembles each code-block's codeword segments for Tier-1.
 // Each call handles one tile, preserving block state across tile-parts.
 
-import type { Codestream, CodingStyle, JpxRecovery, JpxWork, Tile } from './jpx.js';
+import type { Codestream, JpxRecovery, JpxWork, Tile } from './jpx.js';
+import type { ComponentCoding } from './jpxparams.js';
 import { resolutionGrid, subbandBounds, visitPackets, type Bounds, type ResolutionGrid } from './jpxgrid.js';
 import { PdfParseError, rethrowLimit } from './errors.js';
 
@@ -123,8 +124,9 @@ export interface ResolutionCoded extends ResolutionGrid {
 
 function buildComponent(cs: Codestream, tile: Tile, component: number): ResolutionCoded[] {
   const resolutions: ResolutionCoded[] = [];
-  for (let r = 0; r <= cs.cod.levels; r++) {
-    const grid = resolutionGrid(tile, cs.comps[component], component, cs.cod, r);
+  const { coding } = tile.params[component];
+  for (let r = 0; r <= coding.levels; r++) {
+    const grid = resolutionGrid(tile, cs.comps[component], component, coding, r);
     const types: SubbandCoded['type'][] = r === 0 ? ['LL'] : ['HL', 'LH', 'HH'];
     const subbands = types.map(type => ({ type, ...subbandBounds(grid, type), blocks: [] }));
     resolutions.push({ ...grid, subbands, precincts: new Map() });
@@ -134,7 +136,7 @@ function buildComponent(cs: Codestream, tile: Tile, component: number): Resoluti
 
 // Tag trees belong to the intersection of one precinct with one band.
 // Empty packets need no tree. A later layer can still be its first use.
-function precinctBands(res: ResolutionCoded, index: number, cod: CodingStyle): PrecinctBand[] {
+function precinctBands(res: ResolutionCoded, index: number, cod: ComponentCoding): PrecinctBand[] {
   const prior = res.precincts.get(index);
   if (prior) return prior;
   const bands: PrecinctBand[] = [];
@@ -198,7 +200,7 @@ export function decodeTier2(cs: Codestream, tile: Tile, work?: JpxWork, recover 
   // Even an empty packet has a byte-aligned header. Check this
   // lower bound before allocating the block grid and tag trees.
   let totalPackets = 0;
-  for (const component of comps) for (const res of component) totalPackets += res.count * cs.cod.layers;
+  for (const component of comps) for (const res of component) totalPackets += res.count * tile.cod.layers;
   const capacity = tile.parts.reduce((n, p) => n + (p.headers ?? p.data).length, 0);
   if (totalPackets > capacity) throw new PdfParseError(tile.parts.some(p => p.headers)
     ? 'JPX: short packed packet headers' : 'JPX: short tile for declared packets');
@@ -222,8 +224,11 @@ export function decodeTier2(cs: Codestream, tile: Tile, work?: JpxWork, recover 
     if (work) work.packets++;
     // SOP stays with the body even when EPH and the bits move to PPM/PPT.
     const { data, headers } = part;
+    const { coding, roiShift } = tile.params[res.component];
+    // At most 31 exponent + 7 guard - 1 planes before Maxshift.
+    const maxPlanes = 31 + 7 - 1 + roiShift;
     let body = bytePos;
-    if (cs.cod.sop) {
+    if (tile.cod.sop) {
       if (data[body] !== 0xff || data[body + 1] !== 0x91 || data[body + 2] !== 0 || data[body + 3] !== 4 ||
           data[body + 4] * 256 + data[body + 5] !== (completePackets & 0xffff))
         throw new PdfParseError('JPX: missing or invalid SOP marker or sequence');
@@ -242,7 +247,7 @@ export function decodeTier2(cs: Codestream, tile: Tile, work?: JpxWork, recover 
     }[] = [];
     let bodyLength = 0;
     if (bio.getbit() === 1) { // non-empty packet
-      for (const sb of precinctBands(res, precinct, cs.cod)) {
+      for (const sb of precinctBands(res, precinct, coding)) {
         for (let row = 0; row < sb.rows; row++) for (let col = 0; col < sb.cols; col++) {
           let cb = sb.blocks.get(row * sb.cols + col);
           if (cb) {
@@ -253,16 +258,16 @@ export function decodeTier2(cs: Codestream, tile: Tile, work?: JpxWork, recover 
           }
           let { zeroBitPlanes, lblock } = cb;
           if (!cb.passes) {
-            for (let t = 1; t <= 64; t++) {
+            for (let t = 1; t <= maxPlanes; t++) {
               zeroBitPlanes = sb.zbpTree.decode(bio, row, col, t);
               if (zeroBitPlanes < t) break;
             }
+            if (zeroBitPlanes >= maxPlanes) throw new PdfParseError('JPX: excessive leading zero planes');
           }
           const passes = readPassCount(bio);
-          // QCD has at most 31 exponent + 7 guard - 1 magnitude planes.
           // One cleanup then three passes per subsequent plane. Bound the
           // total across layers BEFORE repeated merges or Tier-1 scans.
-          if (cb.passes + passes > 3 * (31 + 7 - 1) - 2)
+          if (cb.passes + passes > 3 * maxPlanes - 2)
             throw new PdfParseError('JPX: too many code-block passes');
           while (bio.getbit() === 1) {
             if (++lblock > 32) throw new PdfParseError('JPX: excessive packet length width');
@@ -271,7 +276,7 @@ export function decodeTier2(cs: Codestream, tile: Tile, work?: JpxWork, recover 
           // to that segment in this packet (B.10.7.2).
           const end = cb.passes + passes;
           for (let pass = cb.passes; pass < end;) {
-            const { raw, start, remaining } = segmentAt(cs.cod.codeBlockStyle, pass);
+            const { raw, start, remaining } = segmentAt(coding.codeBlockStyle, pass);
             const take = Math.min(remaining, end - pass);
             const lenBits = lblock + Math.floor(Math.log2(take));
             if (lenBits > 32) throw new PdfParseError('JPX: excessive packet length width');
@@ -284,10 +289,10 @@ export function decodeTier2(cs: Codestream, tile: Tile, work?: JpxWork, recover 
       }
     }
     // Only the subband's contributing blocks are needed for synthesis.
-    if (layer + 1 === cs.cod.layers) res.precincts.delete(precinct);
+    if (layer + 1 === tile.cod.layers) res.precincts.delete(precinct);
     bio.inalign();
     let headerEnd = bio.bp;
-    if (cs.cod.eph) {
+    if (tile.cod.eph) {
       const source = headers ?? data;
       if (source[headerEnd] !== 0xff || source[headerEnd + 1] !== 0x92)
         throw new PdfParseError('JPX: missing EPH marker');
@@ -323,7 +328,7 @@ export function decodeTier2(cs: Codestream, tile: Tile, work?: JpxWork, recover 
   };
 
   try {
-    visitPackets(tile, cs.cod, comps, readPacket);
+    visitPackets(tile, tile.cod, comps, readPacket);
     if (advancePart()) throw new PdfParseError(part.headers
       ? 'JPX: extra packed packet headers' : 'JPX: extra tile-part data');
   } catch (e) {

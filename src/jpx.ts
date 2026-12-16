@@ -5,6 +5,7 @@
 import { PdfParseError, UnsupportedFeatureError } from './errors.js';
 import { LoadLimits } from './loadlimits.js';
 import { HeaderFragments, PpmReader, readProgressions, type ProgressionVolume } from './jpxheaders.js';
+import { HeaderParams, type CodingStyle, type ComponentParams, type QuantSpec } from './jpxparams.js';
 import { decodeTier2, type ResolutionCoded } from './jpxt2.js';
 import { decodeCodeBlock } from './jpxt1.js';
 import { inverseDwt, ResolutionSpec, Subband } from './jpxwavelet.js';
@@ -21,29 +22,20 @@ export class JpxWork {
 }
 
 export interface ComponentSpec { precision: number; signed: boolean; xrSiz: number; yrSiz: number }
-export interface CodingStyle {
-  progression: 0 | 1 | 2 | 3 | 4; // 0=LRCP 1=RLCP 2=RPCL 3=PCRL 4=CPRL
-  layers: number;
-  sop: boolean;
-  eph: boolean;
-  levels: number;
-  cbW: number;
-  cbH: number;
-  precincts: { width: number; height: number }[];
-  codeBlockStyle: number;
-  reversible: boolean; // true = 5/3, false = 9/7
-  mct: boolean;
-}
-export interface QuantSpec { style: number; guardBits: number; steps: { mantissa: number; exponent: number }[] }
+export type { CodingStyle, QuantSpec } from './jpxparams.js';
 interface ImageGrid {
   xsiz: number; ysiz: number; xosiz: number; yosiz: number;
   xtsiz: number; ytsiz: number; xtosiz: number; ytosiz: number;
   columns: number; rows: number;
 }
-export interface Tile {
+interface TileIndex {
   x0: number; y0: number; x1: number; y1: number;
   parts: TilePart[];
   partCount: number;
+}
+export interface Tile extends TileIndex {
+  cod: CodingStyle;
+  params: ComponentParams[];
   progressions: ProgressionVolume[];
 }
 export interface TilePart {
@@ -91,9 +83,8 @@ export function parseCodestream(buf: Uint8Array, limits: LoadLimits = LoadLimits
   if (work) { work.markers++; work.markerBytes = p; }
   let siz: ImageGrid | undefined;
   const comps: ComponentSpec[] = [];
-  let cod: CodingStyle | undefined;
-  let qcd: QuantSpec | undefined;
-  const tiles: Tile[] = [];
+  const main = new HeaderParams();
+  const index: (TileIndex & { header: HeaderParams })[] = [];
   let tileCount = 0, payloadBytes = 0;
   let sotStart = -1, psot = 0, tileIndex = 0, partIndex = 0;
   const mainProgressions: ProgressionVolume[] = [];
@@ -121,7 +112,7 @@ export function parseCodestream(buf: Uint8Array, limits: LoadLimits = LoadLimits
         // Psot=0 extends to EOC. Only a missing EOC leaves the end unknown.
         byteLimit = end === buf.length ? Infinity : end - p;
       }
-      tiles[tileIndex].parts[partIndex] = {
+      index[tileIndex].parts[partIndex] = {
         data: buf.subarray(p, end), byteLimit, progressions: partProgressions,
         headers: packed?.next() ?? ppt?.join(),
       };
@@ -138,7 +129,6 @@ export function parseCodestream(buf: Uint8Array, limits: LoadLimits = LoadLimits
     p += len;
     if (work) work.markerBytes = p - payloadBytes;
 
-    const scope = sotStart < 0 ? 'main header' : 'tile-part header';
     switch (m) {
       case 0xff51: { // SIZ
         if (siz || seg.length < 36) throw new PdfParseError('JPX: invalid SIZ', markerPos);
@@ -164,73 +154,21 @@ export function parseCodestream(buf: Uint8Array, limits: LoadLimits = LoadLimits
         siz = { xsiz, ysiz, xosiz, yosiz, xtsiz, ytsiz, xtosiz, ytosiz, columns, rows };
         break;
       }
-      case 0xff52: { // COD
-        if (seg.length < 10) throw new PdfParseError('JPX: short COD', markerPos);
-        if (sotStart >= 0) throw new UnsupportedFeatureError('JPX: tile-part header COD override unsupported');
-        const scod = seg[0];
-        if (scod & ~7) throw new UnsupportedFeatureError(`JPX: COD Scod flags 0x${scod.toString(16)} unsupported`);
-        const progression = seg[1];
-        if (progression > 4) throw new UnsupportedFeatureError(`JPX: COD progression order ${progression} unsupported`);
-        const layers = u16(seg, 2);
-        if (seg[4] > 1) throw new UnsupportedFeatureError(`JPX: COD MCT ${seg[4]} unsupported`);
-        const mct = seg[4] === 1;
-        const levels = seg[5];
-        // Bound the resolution grid and keep both partition strides positive.
-        if (!layers || levels > 32 || seg[6] + seg[7] > 8)
-          throw new PdfParseError('JPX: invalid coding dimensions', markerPos);
-        const cbW = 1 << (seg[6] + 2), cbH = 1 << (seg[7] + 2);
-        if ((scod & 1) && seg.length < 11 + levels) throw new PdfParseError('JPX: short precinct list', markerPos);
-        const precincts: CodingStyle['precincts'] = [];
-        for (let r = 0; r <= levels; r++) {
-          const pp = scod & 1 ? seg[10 + r] : 0xff;
-          const width = 1 << (pp & 15), height = 1 << (pp >> 4);
-          if (r && (width < 2 || height < 2)) throw new PdfParseError('JPX: invalid detail precinct', markerPos);
-          precincts.push({ width, height });
-        }
-        const codeBlockStyle = seg[8];
-        // All six Part 1 switches are supported. PTERM affects termination
-        // bytes only and needs no change to the decoded decisions.
-        if (codeBlockStyle & 0xc0)
-          throw new UnsupportedFeatureError(`JPX: COD code-block style 0x${codeBlockStyle.toString(16)} unsupported`);
-        const transform = seg[9]; // 0 = 9/7 irreversible, 1 = 5/3 reversible
-        if (transform > 1) throw new UnsupportedFeatureError(`JPX: COD wavelet transform ${transform} unsupported`);
-        cod = { progression: progression as CodingStyle['progression'], layers, levels, cbW, cbH,
-          sop: (scod & 2) !== 0, eph: (scod & 4) !== 0,
-          precincts, codeBlockStyle, reversible: transform === 1, mct };
-        break;
-      }
-      case 0xff5c: { // QCD
-        if (seg.length < 2) throw new PdfParseError('JPX: short QCD', markerPos);
-        if (sotStart >= 0) throw new UnsupportedFeatureError('JPX: tile-part header QCD override unsupported');
-        const sqcd = seg[0];
-        const style = sqcd & 0x1f, guardBits = sqcd >> 5;
-        // A single derived step (style 1) cannot be repeated verbatim across levels.
-        if (style !== 0 && style !== 2)
-          throw new UnsupportedFeatureError(`JPX: QCD quantization style ${style} unsupported`);
-        const steps: { mantissa: number; exponent: number }[] = [];
-        if (style === 0) { // reversible: one exponent per subband
-          for (let i = 1; i < seg.length; i++) steps.push({ mantissa: 0, exponent: seg[i] >> 3 });
-        } else { // scalar quantization: 16-bit (exponent<<11 | mantissa) per subband
-          for (let i = 1; i + 1 < seg.length; i += 2) { const v = u16(seg, i); steps.push({ exponent: v >> 11, mantissa: v & 0x7ff }); }
-        }
-        qcd = { style, guardBits, steps };
-        break;
-      }
+      case 0xff52: // COD
       case 0xff53: // COC
+      case 0xff5c: // QCD
       case 0xff5d: // QCC
       case 0xff5e: { // RGN
-        // SIZ limits us to three components, so the component index is one byte.
-        const marker = m === 0xff53 ? 'COC' : m === 0xff5d ? 'QCC' : 'RGN';
-        const component = seg[0];
-        if (seg.length < (marker === 'COC' ? 7 : 3) || component >= comps.length)
-          throw new PdfParseError(`JPX: invalid ${scope} ${marker}`, markerPos);
-        const mode = marker !== 'RGN' ? 'override' : seg[1] === 0 ? `Maxshift ${seg[2]}` : `ROI style ${seg[1]}`;
-        throw new UnsupportedFeatureError(`JPX: ${scope} ${marker} component ${component} ${mode} unsupported`);
+        if (sotStart >= 0 && partIndex !== 0)
+          throw new PdfParseError('JPX: coding parameters outside first tile-part', markerPos);
+        const header = sotStart < 0 ? main : index[tileIndex].header;
+        header.read(m, seg, comps.length, markerPos);
+        break;
       }
       case 0xff5f: { // POC
-        if (!cod) throw new PdfParseError('JPX: POC before COD', markerPos);
+        if (!main.cod) throw new PdfParseError('JPX: POC before COD', markerPos);
         const volumes = sotStart < 0 ? mainProgressions : partProgressions;
-        volumes.push(...readProgressions(seg, cod, comps.length));
+        volumes.push(...readProgressions(seg, comps.length));
         break;
       }
       case 0xff60: // PPM
@@ -243,7 +181,7 @@ export function parseCodestream(buf: Uint8Array, limits: LoadLimits = LoadLimits
         (ppt ??= new HeaderFragments('PPT')).add(seg);
         break;
       case 0xff90: { // SOT
-        if (!siz || !cod || !qcd || sotStart >= 0 || seg.length !== 8)
+        if (!siz || !main.cod || !main.qcd || sotStart >= 0 || seg.length !== 8)
           throw new PdfParseError('JPX: invalid SOT', markerPos);
         tileIndex = u16(seg, 0);
         if (tileIndex >= siz.columns * siz.rows) throw new PdfParseError('JPX: invalid tile index', markerPos);
@@ -252,14 +190,14 @@ export function parseCodestream(buf: Uint8Array, limits: LoadLimits = LoadLimits
         partProgressions = [];
         partIndex = seg[6];
         const count = seg[7];
-        let tile = tiles[tileIndex];
+        let tile = index[tileIndex];
         if (!tile) {
           const tx = siz.xtosiz + (tileIndex % siz.columns) * siz.xtsiz;
           const ty = siz.ytosiz + Math.floor(tileIndex / siz.columns) * siz.ytsiz;
-          tile = tiles[tileIndex] = {
+          tile = index[tileIndex] = {
             x0: Math.max(siz.xosiz, tx), y0: Math.max(siz.yosiz, ty),
             x1: Math.min(siz.xsiz, tx + siz.xtsiz), y1: Math.min(siz.ysiz, ty + siz.ytsiz),
-            parts: [], partCount: 0, progressions: [],
+            parts: [], partCount: 0, header: new HeaderParams(),
           };
           tileCount++;
         }
@@ -277,19 +215,26 @@ export function parseCodestream(buf: Uint8Array, limits: LoadLimits = LoadLimits
     }
   }
 
-  if (!siz || !cod || !qcd || sotStart >= 0 || tileCount !== siz.columns * siz.rows)
+  if (!siz || !main.cod || !main.qcd || sotStart >= 0 || tileCount !== siz.columns * siz.rows)
     throw new PdfParseError('JPX: missing SIZ/COD/QCD/tile data');
   packed?.finish();
-  for (const tile of tiles) {
+  const tiles: Tile[] = [];
+  for (const { header, ...tile } of index) {
+    const { cod, params } = header.resolve(main, comps.length);
+    let progressions: ProgressionVolume[] = [];
     tile.partCount ||= tile.parts.length;
     for (let i = 0; i < tile.partCount; i++) {
       const part = tile.parts[i];
       if (!part) throw new PdfParseError(`JPX: missing tile-part ${i}`);
-      for (const volume of part.progressions) tile.progressions.push(volume);
+      for (const volume of part.progressions) progressions.push(volume);
     }
-    if (!tile.progressions.length) tile.progressions = mainProgressions;
+    if (!progressions.length) progressions = mainProgressions;
+    const levels = Math.max(...params.map(p => p.coding.levels));
+    if (progressions.some(v => v.endLayer > cod.layers || v.endRes > levels + 1))
+      throw new PdfParseError('JPX: invalid POC range for tile');
+    tiles.push({ ...tile, cod, params, progressions });
   }
-  return { ...siz, comps, cod, qcd, tiles };
+  return { ...siz, comps, cod: main.cod, qcd: main.qcd, tiles };
 }
 
 // ---------- Decode pipeline ----------
@@ -354,28 +299,28 @@ export function decodeJpx(
 function reconstructTile(cs: Codestream, tile: Tile, coded: ResolutionCoded[][], data: Uint8Array, work?: JpxWork): void {
   const width = tile.x1 - tile.x0, height = tile.y1 - tile.y0;
   const nc = cs.comps.length;
-  const reversible = cs.cod.reversible;
-  const guardBits = cs.qcd.guardBits;
   const planes: Float32Array[] = [];
 
   for (let c = 0; c < nc; c++) {
     const prec = cs.comps[c].precision;
+    const { coding, quant, roiShift } = tile.params[c];
+    const { reversible, codeBlockStyle } = coding;
     const resolutions: ResolutionSpec[] = coded[c].map((rr) => {
       const subbands: Subband[] = rr.subbands.map((sb) => {
         const sw = sb.x1 - sb.x0, sh = sb.y1 - sb.y0;
         const coeffs = new Float32Array(sw * sh);
         const qi = subbandQcdIndex(rr.level, sb.type);
-        const step = cs.qcd.steps[qi] ?? cs.qcd.steps[cs.qcd.steps.length - 1] ?? { exponent: 0, mantissa: 0 };
+        const step = quant.steps[qi];
         const eps = step.exponent;
-        const mb = guardBits + eps - 1;
+        const mb = quant.guardBits + eps - 1;
         let delta = 1;
         if (!reversible) delta = 2 ** (prec + GAIN_LOG2[sb.type] - eps) * (1 + step.mantissa / 2048);
         for (const cb of sb.blocks) {
           const bw = cb.x1 - cb.x0, bh = cb.y1 - cb.y0;
-          const numBitPlanes = Math.max(0, mb - cb.zeroBitPlanes);
+          const numBitPlanes = Math.max(0, mb + roiShift - cb.zeroBitPlanes);
           const dec = decodeCodeBlock({
-            width: bw, height: bh, segments: cb.segments, style: cs.cod.codeBlockStyle,
-            numBitPlanes, sbType: cb.sbType,
+            width: bw, height: bh, segments: cb.segments, style: codeBlockStyle,
+            numBitPlanes, roiShift, sbType: cb.sbType,
           }, work);
           for (let yy = 0; yy < bh; yy++) for (let xx = 0; xx < bw; xx++) {
             coeffs[(cb.y0 - sb.y0 + yy) * sw + (cb.x0 - sb.x0 + xx)] = dec[yy * bw + xx] * delta;
@@ -389,7 +334,8 @@ function reconstructTile(cs: Codestream, tile: Tile, coded: ResolutionCoded[][],
   }
 
   // Inverse multiple-component transform (RCT reversible / ICT irreversible).
-  if (nc === 3 && cs.cod.mct) {
+  if (nc === 3 && tile.cod.mct) {
+    const reversible = tile.params[0].coding.reversible;
     const [p0, p1, p2] = planes;
     for (let i = 0; i < width * height; i++) {
       if (reversible) { // RCT (Annex G.2)
