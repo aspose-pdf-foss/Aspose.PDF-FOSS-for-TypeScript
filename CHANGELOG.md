@@ -21,6 +21,12 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ### Added
 
+- **Export a layer from one page.** `page.SaveLayer(layer)` returns a
+  one-page PDF even for a hidden layer. It preserves nested drawings,
+  clipping, text positions and shared resources while leaving the source
+  unchanged. In a repeat-draw test, four draws shared one image and one
+  Form. The export omits annotations. (sxh9.7)
+
 - **Store and inspect media annotations.** `AddSound`, `AddMovie`, `AddScreen`
   and `AddRichMedia` keep media in the PDF without playing it or opening
   paths. The .NET reader recovered identical bytes for all four types,

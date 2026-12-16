@@ -7687,6 +7687,13 @@ Source (`src/`):
   one by one and then deleting the branch each clear the tree alone. Breaking
   either reddens nothing; breaking both reddens 7. The branch delete is there
   for entries a by-name removal cannot address, and no fixture has one.
+- **ocexport.ts** — `Page.SaveLayer(layer)` (sxh9.7) selects page marks by
+  OCG identity through nested marked content and Form or image /OC entries.
+  The text walker supplies advances for omitted glyphs (numeric TJ) and
+  visits Forms with their local resources. Bind each retained Do in its
+  own scope. The same Form can need full and filtered copies on one page.
+  `Document.savePageLayer` finalizes pending fonts in a private object map
+  and writes one unencrypted page without annotations or /OCProperties.
 - **ocflatten.ts** — `doc.FlattenLayers()` (`q1g2.6`): keep only what the
   configuration SHOWS, then take the vocabulary away. Hidden marked-content
   spans are DELETED from the streams they sit in, hidden XObject draws and

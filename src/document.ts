@@ -99,6 +99,7 @@ import {
   ColorConvertOptions, ColorConvertReport, ConvertColorsOptions,
 } from './colorconvert.js';
 import { flattenLayers, type FlattenLayersReport } from './ocflatten.js';
+import { layerPage } from './ocexport.js';
 import { sanitizeDocument, type SanitizeOptions, type SanitizeReport } from './sanitize.js';
 import {
   convertXfaToAcroForm, convertXfaToAcroFormAsync, projectXfa,
@@ -122,7 +123,7 @@ import { readFormJson, writeFormJson } from './formjson.js';
 import { readFormXml, writeFormXml } from './formxml.js';
 import { drawLayoutXml, saveLayoutXml, type BindXmlOptions } from './layoutxml.js';
 import type { XmlNode } from './xml.js';
-import { OptionalContent, registerCopiedLayers } from './ocg.js';
+import { OptionalContent, registerCopiedLayers, type Layer } from './ocg.js';
 import { navigationAuditSteps } from './navigationaudit.js';
 import { textLinks, type TextLinkOptions, type TextLinkReport } from './textlinks.js';
 import { buildPages, PageTree } from './pagetree.js';
@@ -2868,6 +2869,33 @@ export class Document {
    *  deleting content would invalidate. */
   FlattenLayers(): FlattenLayersReport {
     return flattenLayers(this);
+  }
+
+  /** @internal Serialize Page.SaveLayer against a private object map. Source
+   * references stay valid until the ordinary writer sweeps and renumbers. */
+  savePageLayer(page: Page, layer: Layer): Uint8Array {
+    if (this.Pages[page.Number - 1]?.Dict !== page.Dict)
+      throw new TypeError('SaveLayer: page must belong to this document');
+    const target = this.OptionalContent.Layers.find(l => l.Dict === layer?.Dict);
+    if (!target) throw new TypeError('SaveLayer: layer must belong to this document');
+    const objects = new Map(this.objects);
+    let source: Document = this;
+    if (this.embeddedFonts.length) {
+      // Fill reserved font slots in the private map without saving the input.
+      source = new Document(objects, this.trailer, this.loadLimits, this.decodeBudget);
+      source.embeddedFonts.push(...this.embeddedFonts);
+      source.finalizeEmbeddedFonts();
+    }
+    let next = source.maxObjNum();
+    const allocate = (value: PdfObject): PdfRef => {
+      objects.set(++next, value);
+      return ref(next);
+    };
+    const leaf = layerPage(source, source.Pages[page.Number - 1], target.Ref, allocate);
+    const { objects: full, rootNum } = assembleSinglePageDoc(objects, allocate(leaf).num);
+    const trailer: PdfDict = new Map([['Root', ref(rootNum)]]);
+    return runOperation('Save', undefined, context =>
+      serializeDocumentSteps(full, trailer, {}, undefined, context, this.headerVersion()));
   }
 
   /** Remove what this document carries beyond what it shows, in place, and

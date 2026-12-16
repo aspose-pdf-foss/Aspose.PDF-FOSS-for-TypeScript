@@ -1,5 +1,6 @@
 import { runOperation, runOperationAsync, type OperationContext, type OperationSteps } from './operation.js';
 import type { Document } from './document.js';
+import type { Layer } from './ocg.js';
 import { getContentStamps, removeContentStamps, type ContentStamp } from './contentstamps.js';
 import { PdfDict, PdfObject, PdfStream, isArray, isDict, isName, isStream, type PdfRef } from './types.js';
 import { inflateStream } from './flate.js';
@@ -304,6 +305,13 @@ export class Page {
       off += parts[i].length;
     }
     return out;
+  }
+
+  /** Export one layer's page content as a standalone, unencrypted, one-page
+   * PDF. Includes nested content even when the layer is hidden. Annotations
+   * are omitted. An unused layer produces a blank page of the same size. */
+  SaveLayer(layer: Layer): Uint8Array {
+    return this.doc.savePageLayer(this, layer);
   }
 
   /** This page's annotations as typed handles; [] when absent. Each handle's
