@@ -162,6 +162,15 @@ function ruleBbox(horiz: Rule[], vert: Rule[]): Rect {
 
 interface NestedRegion { horiz: Rule[]; vert: Rule[]; bbox: Rect; }
 
+/** A column divider runs the full height of the body, but a row separator
+ * ends on that divider, leaving the cell on the other side undivided. */
+function hasRowSpanJunction([x0, y0, x1, y1]: Rect, horiz: Rule[], vert: Rule[]): boolean {
+  return vert.some(v => v.pos > x0 + SNAP && v.pos < x1 - SNAP &&
+    v.lo <= y0 + SNAP && v.hi >= y1 - SNAP &&
+    horiz.some(h => h.pos > y0 + SNAP && h.pos < y1 - SNAP &&
+      (Math.abs(h.lo - v.pos) <= SNAP || Math.abs(h.hi - v.pos) <= SNAP)));
+}
+
 /** Build a ruled table for `bbox`, detecting tables nested inside cells
  *  (arbitrary depth) by classifying rules as structural (span >= SPAN_FRAC of
  *  the table extent) or confined, then qualifying each container cell's confined
@@ -194,6 +203,9 @@ function buildRuledRegion(horiz: Rule[], vert: Rule[], frags: TextFragment[], bb
       let usedH = inH, usedV = inV;
       // Tier 2: bound by the container-cell edges (nested table sharing borders).
       if (!cand || cand.rowCount < 2 || cand.colCount < 2) {
+        // Below a full-width header, prefer spans in the outer grid (3b8f).
+        // A neighboring outer column still bounds a shared-border child.
+        if (coarse.colCount === 1 && cell.row > 0 && hasRowSpanJunction(cell.quad, inH, inV)) continue;
         usedH = [...inH, { pos: y1, lo: x0, hi: x1 }, { pos: y0, lo: x0, hi: x1 }];
         usedV = [...inV, { pos: x0, lo: y0, hi: y1 }, { pos: x1, lo: y0, hi: y1 }];
         cand = assembleTable(usedH, usedV, fragsC);

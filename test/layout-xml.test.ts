@@ -19,8 +19,7 @@ it('appends the C# SaveXml pages with their sizes, merged cells, vector fill and
   expect(title).toMatchObject({ fontSize: 16, fontName: 'Helvetica-Bold' });
   expect(title.quad[0]).toBeCloseTo(25);
   expect(title.quad[3]).toBeCloseTo(385);
-  // Measure the actual borders. Inferring a grid from them is ambiguous
-  // because the lower cells can also look like a nested table (3b8f).
+  // Check the authored borders independently of table detection.
   const cells = page.GetPaths().filter(p => p.stroke && !p.fill).map(p => p.bbox);
   expect(cells).toHaveLength(4);
   const box = (text: string) => {
@@ -32,6 +31,18 @@ it('appends the C# SaveXml pages with their sizes, merged cells, vector fill and
   expect(tall).toEqual([25, below[1], 145, wide[1]]);
   expect(rightCell).toEqual([145, below[3], 295, wide[1]]);
   expect([below[0], below[2]]).toEqual([145, 295]);
+  // 3b8f: the body belongs to the same grid as the full-width header.
+  const tables = page.GetTables();
+  expect(tables).toHaveLength(1);
+  expect(tables[0]).toMatchObject({
+    rowCount: 3, colCount: 2,
+    rows: [
+      { cells: [{ text: 'Wide', col: 0, colSpan: 2, rowSpan: 1 }] },
+      { cells: [{ text: 'Tall', col: 0, colSpan: 1, rowSpan: 2 }, { text: 'Right', col: 1, rowSpan: 1, colSpan: 1 }] },
+      { cells: [{ text: 'Below', col: 1, rowSpan: 1, colSpan: 1 }] },
+    ],
+  });
+  for (const row of tables[0].rows) for (const cell of row.cells) expect(cell.tables).toBeUndefined();
   const red = page.GetPaths().find(p => p.fill?.rgb.join() === '255,0,0')!;
   expect(red.bbox[0]).toBeCloseTo(30);
   expect(red.bbox[2]).toBeCloseTo(100);

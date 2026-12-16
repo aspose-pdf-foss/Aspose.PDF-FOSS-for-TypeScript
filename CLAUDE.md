@@ -8586,6 +8586,11 @@ Source (`src/`):
   already required 2x2.
   **Invariant:** this rule is for *geometry* only. `extractTaggedTables` reports
   a 1x1 `/Table` as authored — a tag is a statement, detection is a guess.
+  **Shared borders (`3b8f`)** — try an inset grid first. Before borrowing a
+  full-width cell's edges below a header, check for a row divider ending
+  on a full-height body column divider. Keep these rules for outer spans.
+  A neighboring structural column still permits a shared-border child
+  with its own row spans.
   **tableink.ts** is the ink index behind per-cell borders and shading: it reads
   `page.GetPaths()`, whose `PagePath` carries `fill`/`stroke` COLOUR and a
   CTM-scaled `lineWidth` — none of which `text.ts`'s `PathEvent` has, which is
@@ -13766,6 +13771,9 @@ Source (`src/`):
   (`PrintArea`, `PrintClip`, `PrintScaling`, `Duplex`, `PickTrayByPDFSize`,
   `NumCopies`, `PrintPageRange`). Expect "add printing" to be proposed; the
   answer is that it already ships, spelled as intent. README says so too.
+  The [Windows proof](docs/superpowers/specs/2026-12-16-host-print-adapter-design.md)
+  (`sxh9.9`) exercises a virtual queue from a separate host script. Keep
+  spooler access outside core and the default test suite.
   **Invariant:** it is the ONE owner of the dictionary. `/DisplayDocTitle` was
   reachable before this module and its ensure-the-dict dance had been
   hand-rolled in THREE places (`document.ts`, `autotag.ts`, and through the

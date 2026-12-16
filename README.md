@@ -4543,6 +4543,11 @@ than the flat array on the wire; writing range-checks each pair against the page
 count, while reading reports whatever the producer wrote. `doc.DisplayDocTitle`
 remains as a named shorthand for the one flag PDF/UA requires.
 
+For portable output, select pages with `ExtractPages`, arrange sheets with
+`NUp` if needed and pass the result of `Save()` to a viewer. The host
+application handles printer selection and cancellation. See the
+[PDF handoff example and Windows printing proof](docs/superpowers/specs/2026-12-16-host-print-adapter-design.md).
+
 ### Set Page Mode and Page Layout
 
 Two catalog entries beside that dictionary — 32000-1 Table 28 — say how the

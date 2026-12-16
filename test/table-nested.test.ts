@@ -70,6 +70,21 @@ const sharedStream =
 describe('geometry nested tables — shared border', () => {
   const outer = () => Document.Open(buildTablePdf(sharedStream)).Pages[0].GetTables()[0];
 
+  it('keeps a row span inside a shared-border child when the outer grid has a neighboring column', () => {
+    const stream = hline(50, 250, 250) + hline(50, 250, 150) + hline(50, 250, 50) +
+      vline(50, 50, 250) + vline(150, 50, 250) + vline(250, 50, 250) +
+      vline(200, 50, 150) + hline(200, 250, 100) +
+      text(160, 100, 'Tall') + text(210, 120, 'A') + text(210, 70, 'B');
+    const [table] = Document.Open(buildTablePdf(stream)).Pages[0].GetTables();
+    expect([table.rowCount, table.colCount]).toEqual([2, 2]);
+    expect(table.rows[1].cells[1].tables).toMatchObject([{
+      rowCount: 2, colCount: 2, rows: [
+        { cells: [{ text: 'Tall', rowSpan: 2 }, { text: 'A' }] },
+        { cells: [{ text: 'B', col: 1 }] },
+      ],
+    }]);
+  });
+
   it('keeps a 2×2 outer grid and detects the shared-border nested table', () => {
     const t = outer();
     expect(t.rowCount).toBe(2);
@@ -122,6 +137,19 @@ const spanStream =
   text(120, 200, 'Header') + text(70, 100, 'a') + text(170, 100, 'b');
 
 describe('geometry nested tables — spanning-cell control', () => {
+  it('keeps a tall right cell under a spanning header without relying on cell text', () => {
+    const stream = hline(50, 250, 250) + hline(50, 250, 200) + hline(50, 250, 50) +
+      vline(50, 50, 250) + vline(250, 50, 250) + vline(150, 51, 199) +
+      hline(50, 149, 150) + hline(50, 151, 100); // endpoints drift by one point
+    const [table] = Document.Open(buildTablePdf(stream)).Pages[0].GetTables();
+    expect(table).toMatchObject({ rowCount: 4, colCount: 2, rows: [
+      { cells: [{ colSpan: 2 }] },
+      { cells: [{ col: 0, rowSpan: 1 }, { col: 1, rowSpan: 3 }] },
+      { cells: [{ col: 0, rowSpan: 1 }] },
+      { cells: [{ col: 0, rowSpan: 1 }] },
+    ] });
+  });
+
   it('preserves a spanning header when outside strokes overhang the grid', () => {
     const stream = hline(50, 270, 250) + hline(50, 250, 50) +
       vline(50, 50, 250) + vline(250, 50, 270) +

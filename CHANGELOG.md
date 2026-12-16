@@ -1253,6 +1253,11 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ### Fixed
 
+- **Keep merged headers and tall cells in one table.** `GetTables()` used
+  to turn the rows below a full-width header into a nested table when a
+  divider stopped at a tall cell. The layout XML fixture now yields three
+  rows and two columns, with both spans preserved. (3b8f)
+
 - **Keep movie settings when sanitizing actions.** With `annotations: false`,
   `Sanitize()` used to delete a movie's activation settings and count them
   as an extra action. A movie and a screen with one rendition now report
