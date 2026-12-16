@@ -183,7 +183,9 @@ function worksheetXml(sheet: XlsxSheet, styles: WorkbookStyles): string {
   return `${DECL}<worksheet xmlns="${MAIN_NS}">${columns}<sheetData>${rows.join('')}</sheetData>${ranges}${drawing}</worksheet>`;
 }
 
-/** Package already-typed table data as XLSX. Each string is literal cell text. */
+/** Package ordered table or page sheets as SpreadsheetML. Strings, including
+ *  formula-like text, are inline strings. The caller chooses native types.
+ *  Coordinates are zero-based. Only the merge anchor may contain a value. */
 export function writeXlsx(sheets: readonly XlsxSheet[]): Uint8Array {
   if (!sheets.length) throw new RangeError('A workbook needs at least one worksheet');
   const parts: OoxmlPart[] = [];

@@ -1,5 +1,10 @@
 # Phase 4 — Redaction & Editing (design)
 
+> The [current redaction API](../../../README.md#redact-content) also cuts
+> supported vector paths and clears accessibility text on affected content.
+> A partial image edit can preserve uncovered pixels.
+> See the [cid0 regression checks](../notes/2026-12-16-redaction-coverage.md).
+
 Content-authoring roadmap **Phase 4**, the most complex and security-sensitive
 phase. Beads epic `aspose-pdf-foss-for-ts-638`; this spec is child `638.1` and
 blocks every other child. Roadmap source:

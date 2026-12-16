@@ -16,9 +16,11 @@ import { createTable, type BorderInfo } from './tableauthor.js';
 import { buildSpanGrid } from './tablespan.js';
 import { parseXml, writeXml, type XmlNode } from './xml.js';
 
+/** Synchronous callbacks and load limits for a single Document.BindXml call. */
 export interface BindXmlOptions {
   /** Synchronously transform a checked XML document into generator XML.
-   *  The caller supplies and configures the processor (for example XSLT). */
+   *  The same XML limits apply before and after this callback. The caller
+   *  controls the processor, stylesheet and any external access. */
   transform?: (xml: string) => string | Uint8Array;
   /** Resolve Image File against the caller's template location or asset map.
    *  The attribute is untrusted and passed verbatim. */

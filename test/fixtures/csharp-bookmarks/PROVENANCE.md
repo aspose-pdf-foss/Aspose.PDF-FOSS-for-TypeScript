@@ -1,5 +1,12 @@
 # C# bookmark XML fixtures
 
+See the [C# bookmark exchange guide](../../../README.md#exchange-bookmarks-with-csharp)
+for the loss policy. Run `npm test -- test/csharp-bookmark-xml.test.ts`
+to check the [TypeScript reader and writer](../../csharp-bookmark-xml.test.ts)
+against both files. Preserve the byte encoding when copying the fixtures.
+The [Java fixtures](../java-bookmarks/PROVENANCE.md) exercise a different
+XML dialect.
+
 The XML files are unedited Windows exports from
 [Aspose.PDF-FOSS-for-.NET at f2031d86](https://github.com/aspose-pdf-foss/Aspose.PDF-FOSS-for-.NET/blob/f2031d86385754816d35804717d2e02a6e1ecbd6/src/Facades/PdfBookmarkEditor.cs#L269-L320)
 on .NET 9. Both use ISO-8859-1 with CRLF line endings. The test suite reads

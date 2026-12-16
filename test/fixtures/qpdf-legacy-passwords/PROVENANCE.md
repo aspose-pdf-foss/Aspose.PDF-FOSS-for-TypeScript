@@ -1,5 +1,8 @@
 # qpdf legacy password fixtures
 
+See the [Legacy owner passwords tests](../../legacy-owner-password.test.ts)
+and the [public API guide](../../../README.md#open-encrypted-pdfs).
+
 qpdf 12.3.2 encrypted a one-page PDF produced by
 `test/helpers/build-pdf.ts` with the metadata title `Legacy password fixture`.
 The files use distinct synthetic user and owner passwords and restrict copying

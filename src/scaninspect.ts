@@ -5,10 +5,12 @@ import type { RgbImage, PixelRegion } from './pixeldiff.js';
 import { renderPageRgb } from './raster.js';
 import { invert, type Rect } from './text.js';
 
+/** Rendering settings for InspectScans and blank-sheet splitting. */
 export interface ScanInspectionOptions {
   /** Render resolution in dots per inch. Default 72. */
   dpi?: number;
-  /** Maximum distance from white in each RGB channel to count as background (0..255). Default 8. */
+  /** A pixel is ink if any RGB channel is below `255 - inkTolerance`.
+   *  Integer 0..255, default 8. Duplicate comparisons always use exact pixels. */
   inkTolerance?: number;
   /** Include visible annotation and field appearances. Default true. */
   annotations?: boolean;
@@ -17,17 +19,22 @@ export interface ScanInspectionOptions {
 export interface PageScanInspection {
   /** 1-based page number. */
   page: number;
-  /** Dimensions of the rendered CropBox in pixels. */
+  /** Displayed CropBox width in pixels after rotation. */
   width: number;
+  /** Displayed CropBox height in pixels after rotation. */
   height: number;
-  /** Bounds of ink pixels in PDF page coordinates, or null for a blank candidate. */
+  /** Ink bounds in source PDF coordinates, clamped to the CropBox.
+   *  Null for a blank candidate at the chosen resolution and tolerance. */
   inkBounds: Rect | null;
 }
 
 export interface ScanInspection {
+  /** One report per page in physical page order. */
   pages: PageScanInspection[];
+  /** 1-based numbers of pages with null ink bounds. */
   blankPages: number[];
-  /** Groups of at least two pixel-identical pages, ordered by first occurrence. */
+  /** Groups of at least two 1-based page numbers in first-occurrence order.
+   *  Dimensions and RGB bytes match. Invisible OCR and field data may differ. */
   duplicateGroups: number[][];
 }
 

@@ -1,9 +1,8 @@
 // The annotation-driven half of redaction: consume /Redact marks and apply them.
 //
-// redact.ts owns the destructive content surgery (glyph rewriting, image
-// re-encoding, resource pruning) and imports no annotation code. This module
-// reads annotation dicts and paints overlays — a different job with a different
-// dependency set, so it lives beside redact.ts rather than inside it.
+// redactRegions in redact.ts handles glyphs, images, paths, accessibility
+// text and overlapping annotations. This module reads the marks, supplies
+// their rectangles and paints the overlays before consuming the marks.
 import type { Document } from './document.js';
 import type { Page } from './page.js';
 import { RedactAnnotation, addRedact, rectToQuad, type RedactAnnotationOptions } from './annotation.js';
@@ -24,10 +23,10 @@ import type { Matrix, Rect } from './text.js';
 
 /** Options for `Page.ApplyRedactions` / `Document.ApplyRedactions`. */
 export interface ApplyRedactionsOptions {
-  /** Also clear document metadata (/Info + XMP) when true. */
+  /** Clear document Info and catalog XMP when marks are applied. Default false. */
   scrubMetadata?: boolean;
-  /** Keep annotations overlapping a redacted region instead of removing them.
-   *  Default false. Setting it preserves their text in the saved file. */
+  /** Keep overlapping annotations and their text. Default false. Applied
+   *  redaction marks are removed regardless of this setting. */
   keepAnnotations?: boolean;
 }
 
@@ -203,8 +202,8 @@ export function applyRedactions(
   return marks.length;
 }
 
-/** Options for `Page.MarkRedactText` — everything `AddRedact` takes except the
- *  geometry, which comes from the search hit, plus the search scope. */
+/** Review mark appearance and search scope. Geometry comes from matched
+ *  lines. Hidden optional content is always included in this search. */
 export type MarkRedactTextOptions =
   Omit<RedactAnnotationOptions, 'quads' | 'rect'> & Omit<SearchOptions, 'actualText' | 'glyphRecovery'>;
 

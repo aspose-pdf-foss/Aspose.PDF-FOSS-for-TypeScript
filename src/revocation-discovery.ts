@@ -31,6 +31,9 @@ export interface RevocationTransportResponse {
 export type RevocationTransport =
   (request: RevocationTransportRequest) => RevocationTransportResponse | Promise<RevocationTransportResponse>;
 
+/** Optional signer endpoint discovery for one VerifySignatures call.
+ *  Time, attempt and concurrency budgets are shared across signers. Byte
+ *  limits apply to each decoded response. Limits may only be lowered. */
 export interface RevocationDiscoveryOptions {
   /** Exact HTTP(S) origins, including any non-default port. */
   allowedOrigins: readonly string[];

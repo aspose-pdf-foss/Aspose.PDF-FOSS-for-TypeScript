@@ -27,10 +27,15 @@ export interface JavaBookmarkXmlImportResult {
   losses: JavaBookmarkXmlLoss[];
 }
 
-// Both PdfBookmarkEditor formats use the same loss and consent contract.
+/** C# PdfBookmarkEditor exchange options. Accept reported losses with
+ *  `allowLoss: true` separately on each export or import. */
 export type CSharpBookmarkXmlOptions = JavaBookmarkXmlOptions;
+/** A lost detail identified by title, reason and 1-based sibling path.
+ *  An empty path refers to the document root. */
 export type CSharpBookmarkXmlLoss = JavaBookmarkXmlLoss;
+/** Conversion losses and optional XML text with a singular Bookmark root. */
 export type CSharpBookmarkXmlExportResult = JavaBookmarkXmlExportResult;
+/** Conversion losses and the number of appended titles, including descendants. */
 export type CSharpBookmarkXmlImportResult = JavaBookmarkXmlImportResult;
 
 export interface BookmarkTarget {

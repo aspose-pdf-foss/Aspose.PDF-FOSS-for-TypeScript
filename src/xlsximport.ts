@@ -14,19 +14,31 @@ import { readXlsx, type XlsxImportIssue } from './xlsxread.js';
 import { layoutSheet, type PictureRect, type WorksheetField } from './xlsxlayout.js';
 import { installWorksheetCalculations, type WorkbookField } from './xlsxcalculations.js';
 
+/** Worksheet layout and input limits for {@link Document.AddXlsx}. */
 export interface XlsxImportOptions {
-  /** Size of the appended pages. Default A4. */
+  /** Page size, default A4. Each visible sheet starts on a fresh page.
+   *  Width and the tallest indivisible row group determine its scale. */
   format?: PageFormat;
-  /** Uniform page margin in PDF points. Default 36. */
+  /** Uniform margin in PDF points, default 36. Must be finite, nonnegative
+   *  and leave a positive drawing area on both axes. */
   margin?: number;
-  /** Create editable numeric inputs and calculate supported formulas in PDF viewers. Default false. */
+  /** Create editable numeric inputs and read-only formula fields. Default false.
+   *  Initial appearances use workbook display values. Supported calculations
+   *  run in a PDF viewer that handles field JavaScript. An input name such as
+   *  S0_B2 uses the zero-based sheet index and original address. Collisions
+   *  can add a suffix such as _2. */
   interactiveForms?: boolean;
-  /** Input and layout limits. Defaults to the destination document's limits. */
+  /** Defaults to the destination document's limits. `maxContainerItems`
+   *  bounds the layout grid across sheets, including sparse gaps. */
   limits?: LoadLimits;
 }
 
+/** Result of one workbook import. */
 export interface XlsxImportResult {
+  /** Newly appended pages in workbook and pagination order. */
   pages: Page[];
+  /** Cell, drawing and formula diagnostics. A formula can retain a cached
+   *  appearance without a calculation action, or start blank with an action. */
   skipped: XlsxImportIssue[];
 }
 

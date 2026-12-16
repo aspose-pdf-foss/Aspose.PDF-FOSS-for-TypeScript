@@ -1,5 +1,8 @@
 # OpenSSL RSAES-OAEP recipient envelopes
 
+See the [OpenSSL OAEP envelopes tests](../../pubsec-oaep-external.test.ts)
+and the [public API guide](../../../README.md#open-a-pubsec-pdf-with-an-external-key).
+
 OpenSSL 3.5.9 generated both DER files with `cms -encrypt -binary -outform DER`
 using `-aes-128-cbc` and the synthetic `recipient-cert.pem` from `../pubsec-go`.
 The input is 24 bytes with successive values from 1 through 24. The key

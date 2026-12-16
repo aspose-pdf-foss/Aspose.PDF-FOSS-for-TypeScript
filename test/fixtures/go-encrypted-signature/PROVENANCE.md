@@ -1,5 +1,8 @@
 # Go-produced AES-256 signed PDF
 
+See the [Go encrypted signatures tests](../../go-encrypted-signature.test.ts)
+and the [public API guide](../../../README.md#verify-a-protected-pdf).
+
 `aes256.pdf` is the direct output of `Document.WriteTo` from
 [Aspose PDF FOSS for Go at `dfa75dbfb300e6eb5a8e5d2199f81d07ed602916`](https://github.com/aspose-pdf-foss/Aspose-PDF-FOSS-for-Go/tree/dfa75dbfb300e6eb5a8e5d2199f81d07ed602916),
 built with Go 1.27.4 in a scratch module with a local `replace` pointing to

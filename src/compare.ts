@@ -50,8 +50,9 @@ export interface CompareTextOptions {
   oldExclude?: Rect[];
   /** Additional exclusions on the second document only. */
   newExclude?: Rect[];
-  /** Skip glyphs inside tables detected independently on each page of each
-   *  document, using the same table geometry as `Document.GetTables`. Default false. */
+  /** Skip glyphs in detected tables. Detection uses the full page on each
+   *  side, even when a region includes only part of a table. It follows
+   *  `includeHidden` and uses the geometry of Document.GetTables. Default false. */
   excludeTables?: boolean;
   /** Also compare text the default optional-content configuration hides.
    *  Default false: a comparison is of what the pages show. */

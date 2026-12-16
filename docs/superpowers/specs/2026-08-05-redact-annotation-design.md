@@ -1,5 +1,10 @@
 # Redact annotation: mark mode, overlay text and style
 
+> [Applying a mark](../../../README.md#mark-then-apply) uses each quad's
+> bounding rectangle for glyphs, images and supported paths. Saving a
+> pending mark leaves the underlying content intact.
+> See the [cid0 regression checks](../notes/2026-12-16-redaction-coverage.md).
+
 Closes `0pvw.1` (epic `0pvw`, annotation coverage completion). Parity target:
 `Aspose-PDF-FOSS-for-Go` `_examples/feature_showcase/main.go`.
 

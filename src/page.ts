@@ -307,9 +307,11 @@ export class Page {
     return out;
   }
 
-  /** Export one layer's page content as a standalone, unencrypted, one-page
-   * PDF. Includes nested content even when the layer is hidden. Annotations
-   * are omitted. An unused layer produces a blank page of the same size. */
+  /** Export this page's marks for a layer in the same document as an
+   *  unencrypted one-page PDF. Includes nested content even when hidden.
+   *  Omits annotations and preserves page boxes and rotation. An unused
+   *  layer produces a blank page. Removed or foreign layers raise TypeError.
+   *  Shared resources may remain, so use redaction for sensitive content. */
   SaveLayer(layer: Layer): Uint8Array {
     return this.doc.savePageLayer(this, layer);
   }
@@ -443,16 +445,19 @@ export class Page {
     return addFileAttachment(this.doc, this, opts);
   }
 
-  /** Store sound samples and their format. */
+  /** Store sound samples and their format without playback. Supply the rate in Hz. */
   AddSound(opts: SoundOptions): SoundAnnotation { return addSound(this.doc, this, opts); }
 
-  /** Store a movie file or an external file reference. */
+  /** Embed a movie when bytes are supplied. Otherwise store the name as
+   *  an external path without opening it. */
   AddMovie(opts: MovieOptions): MovieAnnotation { return addMovie(this.doc, this, opts); }
 
-  /** Embed a media clip in this screen's rendition action. */
+  /** Embed a media clip with its MIME type in a screen rendition action.
+   *  Inspect the stored file through `Rendition?.asset`. */
   AddScreen(opts: ScreenOptions): ScreenAnnotation { return addScreen(this.doc, this, opts); }
 
-  /** Store named assets and a primary rich-media configuration. */
+  /** Store named assets and a primary rich-media configuration in PDF 2.0.
+   *  Read the primary file through `Content`. Playback belongs to the viewer. */
   AddRichMedia(opts: RichMediaOptions): RichMediaAnnotation { return addRichMedia(this.doc, this, opts); }
 
   /** Add a /Square rectangle annotation (border + optional interior fill). */
@@ -472,10 +477,10 @@ export class Page {
     return addRedact(this.doc, this, opts);
   }
 
-  /** Mark every occurrence of `find` (a literal string or RegExp) for redaction
-   *  with a /Redact annotation, via the same search as `Search`. Returns the
-   *  number of occurrences marked. Nothing is removed until `ApplyRedactions` —
-   *  the marked text is still extractable until then. */
+  /** Mark each match of a string or RegExp, including hidden optional
+   *  content. Return the number of marks. A multiline match adds one
+   *  annotation with several quads. Text remains extractable until
+   *  {@link ApplyRedactions} runs. */
   MarkRedactText(find: string | RegExp, opts?: MarkRedactTextOptions): number {
     return markRedactText(this.doc, this, find, opts ?? {});
   }
@@ -1125,26 +1130,30 @@ export class Page {
    * Scope and limitations are described under "Remove page text" in the README. */
   RemoveAllText(): void { removeAllText(this.doc, this); }
 
-  /** Redact every region in `rects` (each `[x0, y0, x1, y1]` in PDF user space):
-   *  remove covered text, image pixels and supported vector artwork, prune their
-   *  orphaned resources, then paint an opaque marker box. Unsupported intersecting
-   *  geometry throws `UnsupportedFeatureError` before the page is changed. */
+  /** Immediately redact rectangles `[x0, y0, x1, y1]` in PDF user space.
+   *  Remove intersecting glyphs, covered image pixels and supported painted
+   *  paths, then paint an opaque marker. Affected marked content and its
+   *  structure owners lose /ActualText, /Alt and /E. Other placements of a
+   *  repeated tagged Form can retain their own text and appearance.
+   *  Unsupported intersections or ambiguous structure bindings can throw
+   *  `UnsupportedFeatureError`. Ordinary saves discard prior revisions. */
   Redact(rects: Rect[], opts?: RedactOptions): void {
     redactPage(this.doc, this, rects, opts ?? {});
   }
 
-  /** Redact by content: find every occurrence of `find` (a literal string or
-   *  RegExp) via the same search as `Search`, then remove and mark each matched
-   *  region through the `Redact` pipeline. Returns the number of occurrences
-   *  redacted (0 leaves the page untouched). */
+  /** Immediately redact matches of a string or RegExp, including hidden
+   *  optional content. Each matched line supplies a box to {@link Redact},
+   *  so nearby glyphs and artwork can also be affected. Returns the match
+   *  count. Zero leaves the page and metadata untouched. */
   RedactText(find: string | RegExp, opts?: RedactOptions): number {
     return redactText(this.doc, this, find, opts ?? {});
   }
 
-  /** Apply every /Redact mark on this page: truly remove the marked content,
-   *  paint each mark's overlay (/RO, else its /IC fill and /OverlayText), then
-   *  remove the marks. Returns the number applied; a page with no marks is
-   *  untouched and returns 0. */
+  /** Apply marks with usable geometry through the same removal process
+   *  as {@link Redact}. Paint each overlay (/RO takes precedence over /IC
+   *  and /OverlayText), then remove applied marks and return the count.
+   *  Zero leaves the page untouched. After application, ordinary saves
+   *  discard earlier revisions and an explicit incremental save throws. */
   ApplyRedactions(opts?: ApplyRedactionsOptions): number {
     return applyRedactions(this.doc, this, opts ?? {});
   }

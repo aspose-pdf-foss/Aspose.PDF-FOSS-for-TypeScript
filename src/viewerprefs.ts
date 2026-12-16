@@ -82,9 +82,11 @@ export interface ViewerPreferences {
   printScaling?: PrintScaling;
   /** How to drive a duplex-capable printer. No default. */
   duplex?: Duplex;
-  /** The number of copies to print. A positive integer; default 1. */
+  /** Suggested copy count for the viewer. A positive integer, default 1.
+   *  Saving the PDF does not duplicate pages or submit a print job. */
   numCopies?: number;
-  /** Inclusive, 1-based page sub-ranges to offer in the print dialog. */
+  /** Inclusive, 1-based page ranges to offer in the print dialog. After
+   *  extraction or imposition use the page numbers of the resulting PDF. */
   printPageRange?: readonly PrintPageRange[];
 }
 

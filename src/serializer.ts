@@ -34,7 +34,8 @@ export interface SerializeOptions extends OperationControlOptions {
    *  of a classic xref table. Smaller for multi-object docs. Default: false. */
   compressed?: boolean;
   /** Encrypt the output: password-based standard handler ({@link EncryptOptions})
-   *  or certificate-based PubSec ({@link PubSecEncryptOptions}). Default: plaintext. */
+   *  or certificate-based PubSec ({@link PubSecEncryptOptions}). Omission
+   *  retains supported input encryption. Use false for a plaintext rewrite. */
   encrypt?: EncryptOptions | PubSecEncryptOptions | false;
   /** Emit a plaintext linearized ("Fast Web View") layout. With `compressed`,
    *  pack eligible objects within sections (PDF 1.5+, outside PDF/A-1).
@@ -47,15 +48,15 @@ export interface SerializeOptions extends OperationControlOptions {
    *  XMP-metadata, and structural streams are left untouched.
    *  Not supported with `linearized`. */
   streamFilter?: StreamFilterName;
-  /** Append an incremental update to the bytes the document was opened from,
-   *  rather than rewriting it. An untouched reopened input with a bound signature
-   *  or the AcroForm AppendOnly flag is returned byte-for-byte. An appended
-   *  revision writes only changed objects and preserves the original prefix.
-   *  Object numbers are retained. Requires a document opened from bytes; throws if combined
-   *  with `compressed`, `encrypt`, `linearized`, `streamFilter` or `balancePageTree`.
-   *  When omitted, reopened signed or AppendOnly inputs use incremental output.
-   *  Applied redaction and sanitization require a full rewrite. Explicit false
-   *  requests a standalone rewrite of a reopened input and can invalidate signatures. */
+  /** Append changes to a PDF opened from bytes or a file. An append preserves
+   *  earlier bytes and object numbers. A recovered input cannot be appended to.
+   *  Omit for automatic selection. A bound signature byte range or the AcroForm
+   *  AppendOnly bit at open selects preservation, even for nested fields.
+   *  Untouched protected revisions are returned byte-for-byte.
+   *  Use false for a standalone rewrite, which can invalidate signatures.
+   *  Changing encryption, enabling compression, linearization or page-tree
+   *  balancing, and setting a stream filter require a rewrite. Redaction and
+   *  sanitization discard history automatically and reject explicit true. */
   incremental?: boolean;
 }
 

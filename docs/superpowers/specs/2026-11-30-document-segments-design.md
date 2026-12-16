@@ -1,5 +1,9 @@
 # Document segments (q13b.2)
 
+> Implemented in `d0726429`. See the [split examples](../../../README.md#split-documents-into-segments)
+> and [reopened segment checks](../notes/2026-12-16-scan-workflows.md#segmentation).
+> Split archives reuse the same source groups through `splitPageGroups`.
+
 `Document.SplitBy(options)` discovers boundaries in source order and returns a `DocumentSegment[]`. Each segment holds a new document and its 1-based physical source page numbers.
 
 ## Section starts

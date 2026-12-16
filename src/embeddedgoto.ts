@@ -25,20 +25,22 @@ type ExternalFile = Key | EmbeddedFileSpecification;
 type ExternalDestination = PageDest | { key: Key } | { name: string };
 
 /** A passive jump into another PDF. Page numbers start at 1 in the target
- * document. A key is a PDF string and a name is a PDF name object. */
+ *  document, independently of the source page count. A key is a PDF string
+ *  and a name is a PDF name object. The viewer resolves the destination. */
 export interface GoToRemoteAction {
   type: 'gotoRemote';
   file: ExternalFile;
   dest: ExternalDestination;
-  /** Omit to use the viewer preference. */
+  /** True requests a new window, false the current one. Omit for viewer choice. */
   newWindow?: boolean;
 }
 
-/** A file launch request for the viewer. The library never follows it. */
+/** A file launch request for the viewer. The library stores the path
+ *  without opening it. Platform-specific commands are outside this type. */
 export interface LaunchAction {
   type: 'launch';
   file: ExternalFile;
-  /** Omit to use the viewer preference. */
+  /** True requests a new window, false the current one. Omit for viewer choice. */
   newWindow?: boolean;
 }
 

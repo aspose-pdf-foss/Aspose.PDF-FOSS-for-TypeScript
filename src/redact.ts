@@ -1,6 +1,6 @@
-// Redaction track (Phase 4). R1: glyph-level text removal under a region —
-// rewrite show ops to drop covered glyphs while preserving the positioning of
-// the survivors. Operates on F1's editable op-lists using F2's provenance walk.
+// Rectangle and text redaction share one rewrite of glyphs, images,
+// painted paths and enclosing property lists. Keep the original operation
+// addresses until all replacements for a stream have been collected.
 import type { Document } from './document.js';
 import type { Page } from './page.js';
 import { deflateSync } from 'node:zlib';
@@ -26,7 +26,8 @@ import { sanitizeResources } from './resprune.js';
 import { UnsupportedFeatureError, rethrowLimit } from './errors.js';
 import { registerStream } from './decodebudget.js';
 
-/** Options for {@link redactPage} / `page.Redact` / `doc.Redact`. */
+/** Options for immediate rectangle and text redaction. Clearing affected
+ *  accessibility text is automatic and independent of `scrubMetadata`. */
 export interface RedactOptions {
   /** Restrict the *search* to this page-space rectangle (`redactText` only —
    *  `redactPage` takes explicit rects and never sees this). Same centroid rule
@@ -40,7 +41,8 @@ export interface RedactOptions {
   wholeWord?: boolean;
   /** Fill colour of the redaction marker box as [r, g, b] in 0..1 (default black). */
   color?: [number, number, number];
-  /** Also clear document metadata (/Info + XMP) when true. */
+  /** Clear document Info and catalog XMP. Default false. A text search
+   *  that finds no matches leaves both unchanged. */
   scrubMetadata?: boolean;
   /** Keep annotations overlapping a redacted region instead of removing them.
    *  Default false. Setting it preserves their text in the saved file — and, for
@@ -94,8 +96,8 @@ export function redactRegions(
 
 /** Redact every `rects` region on `page`: remove covered text, images and supported paths,
  *  prune resources they leave orphaned, then paint an opaque marker box over
- *  each region. Text/image removal and resource pruning go through a single F1
- *  write-back; the marker is painted on top afterwards. */
+ *  each region. The writer stages content edits and resource pruning together
+ *  before painting the marker. */
 export function redactPage(doc: Document, page: Page, rects: Rect[], opts: RedactOptions = {}): void {
   redactRegions(doc, page, rects, (rs) => paintRedactionBoxes(doc, page, rs, opts.color),
     opts.keepAnnotations);
@@ -105,9 +107,9 @@ export function redactPage(doc: Document, page: Page, rects: Rect[], opts: Redac
   }
 }
 
-/** Remove covered text glyphs and images from a page in a single per-stream
- *  rebuild, so glyph rewrites and image removals on the same stream can't drift
- *  each other's op indices. Edits go to `ec`; the caller commits. A
+/** Rebuild each changed stream once. Glyph, image and path edits all
+ *  count as hits for the enclosing marked-content sequences.
+ *  Edits go to `ec` and the caller commits. A
  *  partially-covered image is re-encoded with its covered pixels blanked; an
  *  undecodable one throws (each re-encode validates before it mutates). */
 function removeRegionContent(doc: Document, page: Page, rects: Rect[], ec: EditableContent, semantics: RedactionSemantics): void {
@@ -596,7 +598,7 @@ function appendStringElement(out: PdfObject[], strObj: PdfObject, glyphs: GlyphR
 }
 
 /** Redact every occurrence of `find` (a literal string or RegExp) on `page`:
- *  search the page's assembled text, then remove and mark every matched region
+ *  search assembled text including hidden layers, then redact the matched boxes
  *  in a single {@link redactPage} pass (honoring `opts.color` /
  *  `opts.scrubMetadata`). Returns the number of occurrences redacted; a run with
  *  no matches is a no-op that returns 0 (no content rewrite, no metadata scrub). */

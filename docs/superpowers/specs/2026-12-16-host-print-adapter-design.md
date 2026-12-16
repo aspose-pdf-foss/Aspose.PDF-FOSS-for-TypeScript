@@ -1,5 +1,10 @@
 # Windows host printing decision and proof
 
+**Status on 16 December 2026.** The [portable PDF workflow](../../../README.md#prepare-a-pdf-for-printing)
+is available in the library. Native queue submission remains deferred.
+The [interoperability checks](../notes/2026-12-16-xml-workflow-interoperability.md)
+cover the portable API separately from the manual Windows experiment.
+
 ## Decision for sxh9.9
 
 Keep native printing in the host application. Defer a separately shipped
@@ -38,8 +43,10 @@ sheets.SetViewerPreferences({ numCopies: 2, printPageRange: [[1, 2]] });
 const pdf = sheets.Save();
 ```
 
-The range addresses the new document. [Viewer preferences](../../../README.md#set-viewer-preferences)
-are hints. Neither saving nor rendering submits a job. Pass the PDF to a
+The range addresses the two resulting sheets. Reopen `pdf` and inspect
+`GetViewerPreferences()` to verify `numCopies: 2` and `printPageRange: [[1, 2]]`.
+[Viewer preferences](../../../README.md#set-viewer-preferences) are hints.
+Neither saving nor rendering submits a job. Pass the PDF to a
 viewer or the host's existing print path. This preserves PDF drawing commands
 and avoids a Windows dependency.
 

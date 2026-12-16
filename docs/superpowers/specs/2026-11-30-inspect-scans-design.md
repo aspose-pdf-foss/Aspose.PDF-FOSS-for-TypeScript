@@ -1,5 +1,10 @@
 # Inspect scanned pages
 
+> Implemented in `e2506c40`. See the [inspection guide](../../../README.md#inspect-scanned-pages)
+> and [inspection checks](../notes/2026-12-16-scan-workflows.md#inspection).
+> Rendered dimensions are in pixels. Ink bounds use the original PDF
+> coordinates, clamped to the CropBox even at a fractional edge.
+
 Issue `q13b.1` adds read-only discovery for a caller preparing to split or clean a PDF. `Document.InspectScans(options?)` inspects every displayed CropBox and returns per-page ink bounds in PDF page coordinates, 1-based blank-page candidates and groups of visually identical pages.
 
 ## Ink and equality

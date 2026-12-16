@@ -14,36 +14,61 @@ import type { XlsxPicture } from './xlsxdrawing.js';
 import { tableGrid } from './xlsxtablegrid.js';
 import { tablePresentation } from './xlsxtablepresentation.js';
 
-/** PDF table structure or page picture omitted from the workbook. Locations are one-based.
+/** Omitted table structure, formatting or picture, or an empty table selection.
+ * Source locations are one-based, before header removal or stacking.
  * Table numbers here are local to the source page; row and column are local
  * to the original table, including a nested table's own grid. */
 export interface XlsxSkipped {
   kind: 'summary' | 'row-section' | 'header-metadata' | 'cell-style' | 'repeated-header' | 'no-tables'
     | 'unsupported-image' | 'image-limit';
+  /** Destination worksheet when available. */
   sheetName?: string;
+  /** Physical source page, starting at 1. */
   pageNumber?: number;
+  /** Top-level table on that page, independent of logical table selection. */
   tableNumber?: number;
+  /** Row in the original table before stitching and stacking. */
   row?: number;
+  /** Column in the original table, local to the nested grid when applicable. */
   column?: number;
 }
 
+/** Options shared by {@link Document.ToXlsx} and {@link Document.ToXlsxAsync}.
+ *  Select pages first. In table mode, adjacent continuations are stitched by
+ *  default before logical tables are numbered. */
 export interface XlsxExportOptions extends TableExtractOptions, TableStitchOptions, OperationControlOptions {
-  /** Tables by default; pages lays positioned content onto one sheet per selected page. */
+  /** Default 'tables' exports logical tables. 'pages' places literal text and
+   *  supported pictures on one sheet per selected page. Page mode rejects
+   *  table selection, stitching, region and structure options. Leave
+   *  inferTypes, presentation and stackTables disabled in page mode. */
   mode?: 'tables' | 'pages';
-  /** Table mode: infer plain numbers, Booleans, percentages and ISO calendar dates. Default false. */
+  /** Table mode only, default false. Infer plain numbers, Booleans, percentages
+   *  and real YYYY-MM-DD dates from 1900 onward. Leading-zero identifiers,
+   *  ambiguous dates and formula-like text remain literal. */
   inferTypes?: boolean;
-  /** Table mode: carry recovered cell appearance and pictures. Default false. */
+  /** Table mode only, default false. Recover fills, alignment, emphasis,
+   *  dimensions and cell pictures where possible. Independent of value inference. */
   presentation?: boolean;
-  /** Table mode: place all selected tables on one sheet with a blank row between them. */
+  /** Table mode only, default false. Place selected tables and nested tables
+   *  on one Tables worksheet with a blank row between them. Merged ranges
+   *  and picture anchors follow the offset of each table. */
   stackTables?: boolean;
-  /** Page mode or table presentation: maximum pixels per image or mask. Default 8 MiPixels. */
+  /** Pixel ceiling per image or mask in page mode or table presentation.
+   *  Default 8 MiPixels. Zero omits pictures. Document load limits still apply. */
   maxImagePixels?: number;
-  /** Page mode or table presentation: total bytes of unique workbook media. Default 32 MiB. */
+  /** Total bytes of distinct encoded pictures for the workbook. Default
+   *  32 MiB. Repeated placements share media. Zero omits pictures. */
   maxImageBytes?: number;
-  /** One-based page numbers or a range such as "1-3,5". */
+  /** One-based page numbers or a range such as "1-3,5". Both modes
+   *  use unique pages in document order. Gaps break table continuations. */
   pages?: number[] | string;
-  /** One-based logical table numbers after page filtering and stitching. */
+  /** One-based top-level groups after page filtering and stitching. Each
+   *  includes its nested tables. Selection retains document order, ignores
+   *  duplicates and throws RangeError for an out-of-range number. */
   tables?: readonly number[];
+  /** Report omissions at source locations. An empty table selection produces
+   *  a blank Tables sheet and one `no-tables` diagnostic. An empty page
+   *  selection in page mode produces a blank Pages sheet without that event. */
   onSkipped?: (item: XlsxSkipped) => void;
 }
 

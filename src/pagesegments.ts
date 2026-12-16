@@ -4,6 +4,13 @@ import { firstBookmarkPages, localDestArray, walkOutlineItems } from './outline.
 import { blankPageNumbers, type ScanInspectionOptions } from './scaninspect.js';
 import { isDict } from './types.js';
 
+/** Bookmark depth is exact and defaults to 1. Text matches Page.GetText()
+ *  using a nonempty case-sensitive substring or a RegExp reset per page.
+ *  With no matching starts, a nonempty input stays in one segment.
+ *
+ *  Blank runs default to `'omit'`. With `'previous'` or `'next'`, leading
+ *  and trailing blanks stay with their only neighbor and an all-blank input
+ *  produces one segment. Empty input always yields an empty array. */
 export type SplitByOptions =
   | { by: 'bookmarks'; depth?: number }
   | { by: 'text'; match: string | RegExp }
@@ -12,6 +19,7 @@ export type SplitByOptions =
 export interface DocumentSegment {
   /** 1-based physical page numbers in the source, in output order. */
   sourcePages: number[];
+  /** Editable copy made with Document.ExtractPages. Its page numbers start at 1. */
   document: Document;
 }
 

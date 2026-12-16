@@ -11,6 +11,8 @@ test/fixtures/jpeg/*.jpg binary
 test/fixtures/jpeg/*.ppm binary
 test/fixtures/jpeg/*.pgm binary
 test/fixtures/jpx/*.j2k binary
+test/fixtures/jpx/*.jp2 binary
+test/fixtures/jpx/*.alpha binary
 test/fixtures/jpx/*.pixels binary
 
 # Incremental-save outputs qpdf approved: byte-exact or worthless, since the

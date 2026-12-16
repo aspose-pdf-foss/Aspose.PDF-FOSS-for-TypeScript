@@ -45,7 +45,9 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   and `ImportCSharpBookmarkXml` preserve nested titles, expansion states and
   all eight page views in a ten-bookmark .NET fixture. Review conversion
   losses before accepting unsupported nodes or actions whose payloads the
-  XML omits. (sxh9.8)
+  XML omits. See the [interoperability guide](README.md#xml-and-workflow-interoperability)
+  and [cross-reader results](docs/superpowers/notes/2026-12-16-xml-workflow-interoperability.md).
+  (sxh9.8)
 
 - **Export a layer from one page.** `page.SaveLayer(layer)` returns a
   one-page PDF even for a hidden layer. It preserves nested drawings,
@@ -277,7 +279,9 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 - **Placement-specific redaction for tagged Forms.** A repeated Form can now
   retain its accessible text on one draw while another draw is partially
   redacted. The edited draw gets its own structure-parent key. Marked-content
-  references identify the correct page and stream after a full save. (cid0.3)
+  references identify the correct page and stream after a full save.
+  See [repeated Forms](README.md#accessibility-text-and-repeated-forms)
+  and the [saved PDF checks](docs/superpowers/notes/2026-12-16-redaction-coverage.md). (cid0.3)
 
 - **Group 3 bilevel TIFF export.** Set `mode: 'bilevel'` and `compression: 'g3'`
   on page or document exports for importers that require one-dimensional CCITT
@@ -322,13 +326,15 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   `interactiveForms: true`, PDF viewers that support calculation actions
   update arithmetic, `SUM` and `IF` formulas in dependency order, including
   cross-sheet references. Unsupported and circular formulas keep their cached
-  values and appear in the import diagnostics. (bd9s.2)
+  values and appear in the [import diagnostics](README.md#review-worksheet-formula-diagnostics).
+  See the [PDF.js edit results](docs/superpowers/notes/2026-12-04-live-worksheet-formulas-verification.md). (bd9s.2)
 
 - **Import worksheets as interactive PDF forms.** `AddXlsx(bytes, { interactiveForms: true })`
   places editable numeric inputs and read-only formula results on their worksheet
   pages. Saved appearances show the initial values with scripting disabled.
   Field names use the sheet index and cell address and remain unique across
-  repeated imports. (bd9s.1)
+  repeated imports. See the [worksheet guide](README.md#import-worksheets-as-interactive-forms)
+  and [saved field checks](docs/superpowers/notes/2026-12-16-interactive-worksheet-forms.md). (bd9s.1)
 
 - **Save large PDFs with a balanced page tree.** Pass `balancePageTree: true`
   to `Save`, `SaveAsync` or `WriteTo` to group pages by subtree. Readers can
@@ -388,18 +394,23 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   carries recovered fills, header emphasis, alignment, and cell pictures into
   table exports. `stackTables: true` stacks the selected tables with a blank
   row between them and shifts merged ranges and pictures to their destination
-  cells. Both options work with native value inference (`zn6r.4`).
+  cells. Both options work with native value inference. See the
+  [stacked table example](README.md#style-and-stack-tables) and
+  [independent workbook checks](docs/superpowers/notes/2026-12-16-static-spreadsheet-conversion.md) (`zn6r.4`).
 
 - **Export native Excel values from PDF tables.** Pass `inferTypes: true` to
   `ToXlsx` or `ToXlsxAsync` to export plain numbers, Booleans, percentages and
   ISO dates for calculations and sorting. Decimal and percentage formats keep
   their displayed precision. Leading-zero IDs, ambiguous dates and formula-like
-  strings stay literal (`zn6r.3`).
+  strings stay literal. See the [value and format examples](README.md#infer-native-excel-values)
+  (`zn6r.3`).
 
 - **Import Excel worksheets as static PDF pages.** `Document.AddXlsx` appends
   visible sheets in workbook order, paginates rows and merged cells, and places
   supported PNG and JPEG pictures at their worksheet anchors. It preserves
-  basic cell formatting and returns the new pages and import diagnostics (`zn6r.2`).
+  basic cell formatting and returns the new pages and [import diagnostics](README.md#review-import-diagnostics).
+  The reader resolves worksheet relationships, shared and inline strings,
+  sparse cells and cached formula results (`zn6r.1`, `zn6r.2`).
 
 - **Target PDF/X-1a:2001 or PDF/X-3:2002 for press delivery.** Pass
   `'1a:2001'` or `'3:2002'` to `ConvertToPdfX` and `ValidatePdfX`.
@@ -478,19 +489,23 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   source-space box for each output page, remove explicitly selected visual
   duplicates, and trim to ink with padding. Grid extraction follows the
   displayed rotation and clips visible stamp and field appearances to each
-  cell. Ordinary cleanup keeps fields editable. (q13b.3)
+  cell. Ordinary cleanup keeps fields editable. See the [preview and grid
+  examples](README.md#clean-scans-and-extract-grid-cells) and the
+  [saved PDF checks](docs/superpowers/notes/2026-12-16-scan-workflows.md). (q13b.3)
 
 - **Split a document into chapters or batches.** `Document.SplitBy` accepts
   bookmark destinations at a chosen depth, literal or regex text matches and
   blank separator sheets. Blank sheets are omitted by default and can be
   retained with either neighbor. Each result includes its original page
-  numbers and an editable document copied with `ExtractPages`. (q13b.2)
+  numbers and an editable document copied with `ExtractPages`. See the
+  [separator policies](README.md#split-documents-into-segments). (q13b.2)
 
 - **Inspect scanned pages before splitting or cropping.** `Document.InspectScans`
   reports ink bounds, blank-page candidates and groups of pages with identical
   rendered pixels. Near-white noise is ignored for blank detection by default.
-  Duplicate groups still require a byte-for-byte match, including when pages
-  have different hidden OCR text. (q13b.1)
+  [Duplicate groups](README.md#inspect-scanned-pages) require equal pixel
+  dimensions and identical RGB bytes at the chosen resolution. Hidden OCR
+  text can differ between copies. (q13b.1)
 
 - **Add links to existing PDF text.** Preview URL, email and phrase matches,
   then apply links over the matched glyphs, including rotated text. Exact
@@ -519,7 +534,12 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 - **Choose fallback fonts for complete text clusters.** Pass `fallbackFonts` when measuring, stamping or wrapping page text to keep a base letter and its marks in one face. If every face lacks part of a cluster, the call raises `UnsupportedFeatureError` before drawing (hq72.1).
 
-- **Node file helpers can create outputs exclusively.** Pass `{ overwrite: false }` to reject an occupied name with `EEXIST`, even when writers race. All 18 output helpers now flush a temporary sibling before publishing each file. Earlier files in a split or multi-file export remain available if a later output fails (cqzf.4).
+- **Node file helpers can create outputs exclusively.** Pass
+  `{ overwrite: false }` to reject an occupied name with `EEXIST`, even when
+  writers race. The original 18 output helpers flush a temporary sibling
+  before publishing each file. [Exclusive creation](README.md#create-a-file-only-if-the-name-is-free)
+  requires hard links. [Earlier files in a batch](README.md#handle-partial-batches)
+  remain available if a later output fails. (cqzf.4)
 
 - **Copy exact XMP packets and clear metadata independently.** `GetXmpRaw()` and `SetXmpRaw(bytes)` preserve packet encoding and padding. `ClearInfo()` and `ClearXmp()` remove one metadata store at a time. Raw writes leave synchronization to `SyncMetadata`, and a cleared Info entry stays absent in the latest revision after an incremental save (6x6h.6).
 
@@ -550,9 +570,19 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   Callers can distinguish malformed input, unsupported checks and the exact resource
   limit that stopped inspection. (1t5g.1)
 
-- **Export PDF pages as editable Excel worksheets.** Pass `mode: 'pages'` to `ToXlsx` or `ToXlsxAsync` for positioned text and anchored pictures on one sheet per selected page. Numeric-looking text keeps its spelling, and repeated pictures share a single budgeted media part. (cfgh.3)
+- **Export PDF pages as editable Excel worksheets.** Pass `mode: 'pages'`
+  to `ToXlsx` or `ToXlsxAsync` for positioned text and anchored pictures
+  on one sheet per selected page, including blank pages. Numeric-looking
+  text keeps its spelling. Repeated pictures share encoded media. See
+  [page worksheets](README.md#export-pdf-pages-to-excel) and
+  [picture limits](README.md#xlsx-picture-limits). (cfgh.3)
 
-- **Export detected PDF tables to XLSX.** `ToXlsx` and `ToXlsxAsync` preserve extracted text and merged cells, stitch continuations across selected pages, and put each nested table on a sheet that names its parent cell. The optional omission callback identifies repeated headers and PDF-specific metadata at their source. (cfgh.2)
+- **Export detected PDF tables to XLSX.** `ToXlsx` and `ToXlsxAsync`
+  preserve literal text and merged cells by default, join continuations on
+  adjacent selected pages and name nested sheets after the parent cell.
+  [Omission reports](README.md#interpret-export-diagnostics) identify
+  repeated headers and PDF-specific metadata at their source. See the
+  [workbook checks](docs/superpowers/notes/2026-12-16-pdf-to-xlsx.md). (cfgh.2)
 
 - **Edit tagged tables in reading order.** `Table.Remove()` releases the table's marked-content IDs, and `Table.Replace(builder)` writes the new cells and header scopes at the original structure-tree position. Both operations preserve unrelated tagged content and reject edits that would leave a surviving reference to a removed cell. Replacement cells record their layout bounds for subsequent edits. (kprh.7)
 
@@ -618,7 +648,9 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 - **Open PubSec PDFs with external RSAES-OAEP keys.** Synchronous and
   promise-based providers can opt into `rsa-oaep` and receive the validated
   hash, MGF1 hash, and label. OpenSSL envelopes cover SHA-1 and SHA-256 with
-  matching MGF1 and an empty label. (chp0.16)
+  matching MGF1 and an empty label. See the [provider options](README.md#open-a-pubsec-pdf-with-an-external-key)
+  and [interoperability checks](docs/superpowers/notes/2026-12-16-protected-document-interoperability.md).
+  (chp0.16)
 
 - **Open PubSec PDFs with promise-based RSA key providers.** Supply
   `keyTransportAsync` to `Document.OpenAsync`. Incremental `SaveAsync`, signing,
@@ -1684,19 +1716,23 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   original path beneath the marker. Redaction now cuts convex polygon fills
   and supported solid butt-capped strokes to the surviving geometry, including
   individual placements of a reused Form. Unsupported intersections raise
-  `UnsupportedFeatureError` before the page changes. (cid0.2)
+  `UnsupportedFeatureError` before the page changes. See the
+  [supported path shapes](README.md#vector-artwork). (cid0.2)
 
 - **Redaction removes accessibility text that restates edited content.** When
-  redaction removes a glyph or edits an image, enclosing marks and their
-  parent-tree structure elements lose their replacement text, descriptions and
-  abbreviation expansions. Unaffected uses of a shared property list keep
-  their text. (cid0.1)
+  redaction removes a glyph or edits an image or painted path, enclosing
+  marks, their structure owners and the owners' ancestors lose their
+  replacement text, descriptions and abbreviation expansions. Unaffected
+  uses of a shared property list keep their text. See
+  [accessibility cleanup](README.md#accessibility-text-and-repeated-forms). (cid0.1)
 
 - Text fields on scaled-down pages keep their values visible. Multiline field
   appearances preserve explicit line breaks, repeated spaces and per-line
-  alignment when the field is saved or edited. (`bd9s.1`)
+  alignment when the field is saved or edited. See the [paginated field
+  checks](docs/superpowers/notes/2026-12-16-interactive-worksheet-forms.md#field-placement-and-ownership). (`bd9s.1`)
 - Appending pages checks the combined page-tree limit before copying fields
-  into the destination form. (`bd9s.1`)
+  into the destination form. A failed workbook append leaves existing
+  pages and fields intact when that limit is exceeded. (`bd9s.1`)
 
 - **Preserve missing references during a full rewrite.** Renumbering could
   bind a missing reference to an unrelated output object. Linearized saves
@@ -1727,7 +1763,12 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   pages. Previously, a trigger targeting an omitted page could keep that
   page and its contents in the saved PDF. (8jau)
 
-- **A failed `Document.WriteTo()` preserves the previous PDF.** The writer flushes a temporary file in the destination directory before replacing the requested file. Partial writes, flush errors and failed renames leave the previous bytes available. Saving through a symbolic link updates its target, and other hard links keep their previous contents (cqzf.3).
+- **A failed `Document.WriteTo()` preserves the previous PDF.** The writer
+  flushes a temporary file in the destination directory before replacing
+  the requested file. Partial writes, flush errors and failed renames leave
+  the previous bytes available. Saving through a symbolic link updates its
+  target, and other hard links keep their previous contents. See the
+  [file replacement rules](README.md#write-a-pdf-to-disk). (cqzf.3)
 
 - **Ruled table extraction preserves cells when a candidate spans the whole
   table.** `GetTables()` and default `AutoTag()` could exhaust the call stack
@@ -2774,13 +2815,16 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   `SaveAsync()` and file output now retain the signed bytes and append edits.
   Choose `incremental: false` to rewrite a reopened signed file, including
   when changing its encryption or layout. Applied redactions require a
-  standalone save so removed content stays out of the file’s history. (cqzf.2)
+  standalone save so removed content stays out of the file’s history.
+  See [save selection and certification checks](README.md#save-a-reopened-signed-pdf).
+  (cqzf.2)
 
 - **Explicit incremental saves preserve an untouched signed revision byte-for-byte.**
   Reopening and incrementally saving a signed or append-only PDF used to add an
   empty revision. A signature that covered the whole file now keeps that coverage,
   including when a nested signature field supplies the byte range without
-  `/SigFlags`. (cqzf.1)
+  `/SigFlags`. See the [regression tests](docs/superpowers/notes/2026-12-16-signed-saves-and-file-output.md).
+  (cqzf.1)
 
 - **BREAKING: `ReplaceFontRefusal`'s `'pattern'` narrows, and a `refused` entry gains `part`.** A tiling pattern is now rewritten rather than reported, so `'pattern'` no longer means "a pattern draws in the old font": it now means only a pattern that states no `/Resources` and is painted under several resource dictionaries, which may give its font names different meanings, so no single rewrite is right for all of them. `'type3-glyph'` now means only a Type 3 font with no `/Resources` of its own. A refusal reached through a pattern or a Type 3 font carries `part: 'pattern'` or `part: 'type3-glyph'` beside its `reason`, which may be `'vertical'` or `'shared-form'` like any other. (aspose-pdf-foss-for-ts-g0ky.8)
 - **BREAKING: `EmbedFontsReport` records: `object` is optional, `pages` is new, and the `'composite'` skip reason is gone.** A font dictionary written directly in a resource dictionary has no object number, so its `EmbeddedFontRecord`/`EmbedFontSkip` carries `pages` — the 1-based pages declaring it — and no `object`; TypeScript code reading `object` as a `number` must now allow `undefined`. A composite font is embedded or declined with the ordinary reasons, so `EmbedFontSkipReason` no longer includes `'composite'`, and an exhaustive `switch` over it must drop that case; it gains `'shared'`, for a composite font whose descendant another `Type0` font also names. (aspose-pdf-foss-for-ts-g0ky.7)

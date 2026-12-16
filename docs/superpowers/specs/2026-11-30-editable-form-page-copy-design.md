@@ -1,5 +1,10 @@
 # Editable AcroForms in extracted and merged pages
 
+> For [interactive worksheet imports](../../../README.md#import-worksheets-as-interactive-forms),
+> the copier also rebinds intact generated actions to renamed fields.
+> Copying a total without its inputs preserves its display. See the
+> [calculation checks](../notes/2026-12-16-interactive-worksheet-forms.md#calculation-order-and-fallbacks).
+
 Beads `wfgf.2` covers `Document.ExtractPages` and the shared page importer used by `InsertPages`, `Append` and `Document.Merge`. In the baseline probe, each source exposed a text field named `customer.email`. After saving and reopening the extract, the page still had its widget but `Form.Fields` was empty. The merged output had a widget on each page and the same empty field list.
 
 ## Field identity

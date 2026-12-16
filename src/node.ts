@@ -21,9 +21,13 @@ import { decodePlainText, type PlainTextOptions } from './plaintext.js';
 import type { StdFont } from './metrics.js';
 import { writeFileAtomicallyAsync } from './fileoutput.js';
 
-/** Destination policy for Node file helpers. */
+/** Destination policy for Node file helpers. Each output is flushed and
+ *  published independently. Earlier files remain if a later write fails. */
 export interface FileOutputOptions {
-  /** Replace existing files atomically (default true). False rejects an occupied name with EEXIST. */
+  /** Default true replaces the resolved destination by rename. False uses
+   *  a hard link to publish only at an unused name. An occupied name, even
+   *  a dangling symbolic link, rejects with EEXIST. Requires hard-link
+   *  support for exclusive creation. */
   overwrite?: boolean;
 }
 
@@ -167,7 +171,8 @@ export async function mergePdfFiles(inputPaths: readonly string[], outputPath: s
   } finally { closeInputs(); }
 }
 
-/** Read a PDF from disk, split it, and write `page-N.pdf` files into `outDir`. */
+/** Write `page-N.pdf` files into `outDir` in order. A publication failure
+ *  stops the split and leaves completed pages in place. */
 export async function splitPdfFile(inputPath: string, outDir: string,
   options?: SplitOptions & FileOutputOptions): Promise<string[]> {
   const overwrite = options?.overwrite;
@@ -231,10 +236,9 @@ export interface SkippedImage {
  *  or a merged document holding forty copies of it — is written once. This is
  *  the rule the Markdown and `.docx` exports already use for the same reason.
  *
- *  A picture that will not encode costs ITSELF and not the run: it lands in
- *  `skipped` and its neighbours are still written, which is `encodeImage`'s
- *  posture rather than `ImageInfo.Save`'s — a caller asking about ONE image
- *  wants to be told, and a caller asking for all of them wants the other 199.
+ *  A file write failure rejects the call and leaves earlier outputs in place.
+ *  Ordinary encoding failures go into `skipped` and extraction continues.
+ *  Resource-limit errors propagate.
  *  A document with no images is not a failure: it returns two empty arrays and
  *  an empty directory, which is a true answer.
  *
@@ -281,7 +285,8 @@ export async function saveImagesFile(
  *  With `images: 'external'` each distinct image is written beside the Markdown
  *  at the path the document references — `images/img-1.png` relative to
  *  `outPath`'s own directory, so the file is portable as a folder. Returns every
- *  path written, the Markdown first. */
+ *  path written, the Markdown first. A failed sidecar write leaves the
+ *  published Markdown and any earlier images in place. */
 export async function saveMarkdownFile(
   inputPath: string,
   outPath: string,
@@ -347,7 +352,8 @@ export async function updateMetadataFile(
   await writeFileAtomicallyAsync(outputPath, doc.Save(), overwrite);
 }
 
-/** Read a PDF, remove all document metadata, and write the result to `outputPath`. */
+/** Clear the current Info dictionary and catalog XMP, then save to `outputPath`.
+ *  An automatic append preserves earlier revisions and their metadata. */
 export async function clearMetadataFile(
   inputPath: string,
   outputPath: string,
@@ -398,7 +404,8 @@ export async function exportJsonFile(
 }
 
 /** Import JSON field values into a PDF on disk. Writes to `outPath`, which
- *  defaults to `pdfPath` (in-place rewrite). See `Document.ImportJson`. */
+ *  defaults to `pdfPath`. For `overwrite: false` supply an unused output path.
+ *  The PDF follows the revision policy of `Document.Save`. See `Document.ImportJson`. */
 export async function importJsonFile(
   pdfPath: string,
   jsonPath: string,
@@ -424,7 +431,8 @@ export async function exportXmlFile(
 }
 
 /** Import XML field values into a PDF on disk. Writes to `outPath`, which
- *  defaults to `pdfPath` (in-place rewrite). See `Document.ImportXml`. */
+ *  defaults to `pdfPath`. For `overwrite: false` supply an unused output path.
+ *  The PDF follows the revision policy of `Document.Save`. See `Document.ImportXml`. */
 export async function importXmlFile(
   pdfPath: string,
   xmlPath: string,
@@ -438,7 +446,8 @@ export async function importXmlFile(
 }
 
 /** Import FDF field values into a PDF on disk. Writes to `outPath`, which
- *  defaults to `pdfPath` (in-place rewrite). */
+ *  defaults to `pdfPath`. For `overwrite: false` supply an unused output path.
+ *  The PDF follows the revision policy of `Document.Save`. See `Document.ImportFdf`. */
 export async function importFdfFile(
   pdfPath: string,
   fdfPath: string,
@@ -452,7 +461,8 @@ export async function importFdfFile(
   return report;
 }
 
-/** Import XFDF field values into a PDF on disk. See importFdfFile. */
+/** Import XFDF field values into a PDF on disk. The destination defaults
+ *  to `pdfPath`. See {@link importFdfFile} for exclusive creation. */
 export async function importXfdfFile(
   pdfPath: string,
   xfdfPath: string,

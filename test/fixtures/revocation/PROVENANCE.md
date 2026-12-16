@@ -1,5 +1,8 @@
 # Revocation evidence fixtures
 
+See the [OCSP and CRL authentication tests](../../revocation.test.ts)
+and the [public API guide](../../../README.md#evaluate-revocation-evidence).
+
 `evidence.json` contains base64 DER for synthetic certificates, OCSP responses,
 and CRLs. The evaluation instant is stored in `at`. Go's `crypto/x509` and
 `golang.org/x/crypto/ocsp` v0.41.0 generated the DER independently of the

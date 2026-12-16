@@ -42,9 +42,16 @@ export interface Worksheet {
   hidden: boolean;
 }
 
+/** A workbook import diagnostic. Structural and resource errors can throw
+ *  before any pages are appended. */
 export interface XlsxImportIssue {
+  /** Source worksheet name. */
   sheet: string;
+  /** Original A1-style cell address when available. */
   address?: string;
+  /** `uncached-formula` indicates a missing saved result. Interactive
+   *  imports report `unsupported-formula`, `unsupported-formula-dependency`
+   *  or `cyclic-formula-dependency` when translation cannot supply an action. */
   reason: string;
 }
 

@@ -1,5 +1,9 @@
 # Minimal SpreadsheetML writer implementation plan
 
+> Completed in `87dcb529` for `cfgh.1`. See the [public guide](../../../README.md#export-pdf-tables-to-excel),
+> [regression tests](../../../test/xlsxpackage.test.ts) and
+> [independent workbook checks](../notes/2026-12-16-pdf-to-xlsx.md#spreadsheetml-package).
+
 Implement [the approved design](../specs/2026-11-25-spreadsheetml-writer-design.md) inline using TypeScript, Vitest and the existing OPC package builder. Track work in Beads under cfgh.1.
 
 1. Add an ordered two-sheet fixture under `test/helpers/` with strings, numbers, booleans, blanks and a merge crossing column Z. Write tests in `test/xlsxpackage.test.ts` for package parts, relative relationships, literal text and coordinates. Run the focused suite and confirm the missing writer causes failure.

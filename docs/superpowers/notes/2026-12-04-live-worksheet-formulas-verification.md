@@ -1,5 +1,9 @@
 # Live worksheet formulas in PDF.js
 
+> This is the viewer record for `bd9s.2`. The [worksheet guide](../../../README.md#worksheet-calculations-in-a-viewer)
+> explains the supported formulas. The [later verification](2026-12-16-interactive-worksheet-forms.md)
+> checks saved PDF objects and simulates calculation events separately.
+
 On December 4, 2026, PDF.js 6.4.299 (build `d0991a0d5`) ran the saved worksheet's field calculation actions in its QuickJS engine. The viewer ran in Chrome 158.0.8127.108 on Windows, with a fresh browser profile.
 
 The workbook came from `buildXlsxImport` in `test/helpers/build-xlsx-import.ts`, using the forward-reference row in `test/xlsx-live-formulas.test.ts`. After `Document.AddXlsx(bytes, { interactiveForms: true })` and `Save()`, the PDF.js viewer opened the PDF and displayed the End worksheet. The check focused the editable A2 widget, selected and replaced its text, and moved focus to commit each edit. The values below came from the rendered input and read-only result widgets.

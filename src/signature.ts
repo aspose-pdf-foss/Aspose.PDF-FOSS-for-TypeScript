@@ -39,8 +39,9 @@ export interface SignatureAppearance {
 }
 
 export interface SignOptions {
-  /** Password encryption for the first write of an authored document.
-   * Signing appends to an encrypted base created in memory. */
+  /** Password encryption for a new unsigned document. Signing appends to
+   *  an encrypted base created in memory. Omit this on an opened PDF.
+   *  Read the finished bytes with Save() without passing encryption again. */
   encrypt?: EncryptOptions;
   /** Human-readable reason for signing (`/Reason`). */
   reason?: string;

@@ -1,5 +1,10 @@
 # Search-driven Redaction: `RedactText`
 
+> [Text redaction](../../../README.md#redact-by-rectangle-or-text) searches
+> hidden layers and applies the same path and accessibility edits as a
+> rectangle. A match can intersect unsupported artwork.
+> See the [cid0 regression checks](../notes/2026-12-16-redaction-coverage.md).
+
 **Issue:** aspose-pdf-foss-for-ts-vcc
 **Date:** 2026-07-03
 

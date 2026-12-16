@@ -312,14 +312,18 @@ export interface AddFontOptions {
   faceIndex?: number;
 }
 
+/** A PKCS#12 bundle or a certificate with a local key or synchronous RSA
+ *  transport. For a promise-based transport use {@link Document.OpenAsync}. */
 export type PubSecRecipient =
   | { pkcs12: Uint8Array; passphrase?: string }
   | NormalizedRecipient;
 
 export interface OpenOptions {
-  /** Password for a standard-handler document; defaults to the empty user password. */
+  /** User or owner password for the standard security handler, including
+   *  revisions 2–4. Omission tries the empty password. */
   password?: string;
-  /** Recipient credential for a public-key (PubSec) document. */
+  /** Credential for a public-key (PubSec) document. An external provider
+   *  may be called again when reading stored revisions. */
   recipient?: PubSecRecipient;
   /** Bounds on what this document may cost to open (`ibzo`). Defaults to
    *  {@link LoadLimits.defaults}; pass `LoadLimits.unlimited()` for input you
@@ -443,7 +447,10 @@ function normalizeRecipientTransport<T extends NormalizedAsyncRecipient['keyTran
   return { algorithm: provider.algorithm, unwrapKey: provider.unwrapKey.bind(provider) } as T;
 }
 
-/** Options for Save/WriteTo. */
+/** Options for Save, SaveAsync and WriteTo. Omit `encrypt` to retain
+ *  supported input encryption. Use a full rewrite to change it.
+ *  The `incremental` option selects PDF revisions. Node helper destination
+ *  options such as `overwrite` are separate. */
 export type SaveOptions = SerializeOptions;
 
 /** Wrap a renumbered single-page object set in a /Pages node + /Catalog.
@@ -792,7 +799,10 @@ export class Document {
     return Document.fromObjects(objects, 1, version, limits);
   }
 
-  /** Split at local bookmarks, matching pages, or runs of blank separator sheets. */
+  /** Split into editable documents with 1-based physical source page numbers.
+   *  Bookmark and text matches start sections. A preamble forms its own
+   *  segment. Blank runs are omitted by default. See {@link SplitByOptions}
+   *  for retention rules. The source stays unchanged. */
   SplitBy(options: SplitByOptions): DocumentSegment[] {
     return splitBy(this, options);
   }
@@ -908,7 +918,9 @@ export class Document {
     return Document.openBytes(buf, opts);
   }
 
-  /** Open bytes with the usual credentials or a promise-based PubSec key provider. */
+  /** Open bytes with the usual credentials or a promise-based PubSec key
+   *  provider. Keep the provider available for authenticated revision reads.
+   *  Use {@link SaveAsync} for incremental writes with `keyTransportAsync`. */
   static async OpenAsync(buf: Uint8Array, opts: OpenAsyncOptions = {}): Promise<Document> {
     if (!opts.recipient || !('keyTransportAsync' in opts.recipient)) return Document.openBytes(buf, opts);
     const limits = opts.limits ?? LoadLimits.defaults;
@@ -1889,12 +1901,20 @@ export class Document {
     return renderDocumentToDocxAsync(this, options);
   }
 
-  /** Export detected tables or full-page worksheets, in document order. */
+  /** Return XLSX bytes in document order. By default, select pages, join
+   *  adjacent continuations and write each logical table with literal text
+   *  and merged spans. Nested tables follow their parent in depth-first
+   *  order. Set `inferTypes`, `presentation` and `stackTables` independently.
+   *  Use `mode: 'pages'` for positioned text and pictures, including a
+   *  worksheet for each selected blank page. See {@link XlsxExportOptions}. */
   ToXlsx(options: XlsxExportOptions = {}): Uint8Array {
     return runOperation('ToXlsx', options, context => xlsxSteps(this, options, context));
   }
 
-  /** Export the same workbook with cooperative progress and cancellation. */
+  /** Export the same workbook as {@link ToXlsx} with cooperative progress
+   *  and cancellation. Reports `pages` for source pages, then `sheets`
+   *  for table sheets or `tables` for stacked tables. Yields between work
+   *  units. ZIP packaging is synchronous and the result is held in memory. */
   ToXlsxAsync(options: XlsxExportOptions = {}): Promise<Uint8Array> {
     return runOperationAsync('ToXlsx', options, context => xlsxSteps(this, options, context));
   }
@@ -2199,12 +2219,16 @@ export class Document {
     this.markModified();
   }
 
-  /** The effective PDF version before any feature minimum imposed by Save. */
+  /** Effective PDF version before save-time feature minimums. A catalog
+   *  /Version takes precedence over the source or inherited version.
+   *  A new document defaults to 1.7. */
   get Version(): string {
     return this.headerVersion() ?? DEFAULT_PDF_VERSION;
   }
 
-  /** The trailer's two file identifier byte strings as upper-case hexadecimal. */
+  /** The trailer's two file identifier strings as uppercase hexadecimal.
+   *  A missing or malformed pair gives undefined. Reopen saved bytes to
+   *  inspect the identifiers emitted by the writer. */
   get ID(): DocumentId | undefined {
     const id = this.resolve(this.trailer.get('ID'));
     if (!isArray(id) || id.length !== 2) return undefined;
@@ -2219,7 +2243,8 @@ export class Document {
 
   /** Migrate a document in place for a full PDF 2.0 save. Moves legacy Info
    *  into XMP and reports the deprecated entries removed. Refuses signed
-   *  revisions, legacy encryption, and incompatible profile identification. */
+   *  revisions, legacy encryption, and incompatible profile identification.
+   *  Save the standalone output and reopen it before appending revisions. */
   ConvertToPdf20(): Pdf20MigrationReport {
     if (this.signedInSession || this.hasExistingSignature() || this.DocumentTimestamps.some((t) => t.isSigned))
       throw new UnsupportedFeatureError('ConvertToPdf20: rewriting a signed or timestamped document invalidates its signature');
@@ -2435,13 +2460,17 @@ export class Document {
   }
 
   /** Export nested C# PdfBookmarkEditor titles with local page views and
-   * expansion states. Losses withhold the XML unless allowLoss is true. */
+   *  parent expansion states. Inspect `losses` before using `xml`. Losses
+   *  withhold the XML unless `allowLoss` is true. External action labels
+   *  in this dialect cannot carry their original payloads. */
   ExportCSharpBookmarkXml(options?: CSharpBookmarkXmlOptions): CSharpBookmarkXmlExportResult {
     return exportCSharpBookmarkXml(this, options);
   }
 
   /** Append C# PdfBookmarkEditor XML from text, UTF-8 or declared Latin-1
-   * bytes. Unsupported nodes and actions require allowLoss to proceed. */
+   *  bytes. Page numbers refer to existing pages in this document. By
+   *  default a conversion loss leaves the outline unchanged and returns
+   *  `imported: 0`. Malformed XML still fails with `allowLoss: true`. */
   ImportCSharpBookmarkXml(xml: string | Uint8Array, options?: CSharpBookmarkXmlOptions): CSharpBookmarkXmlImportResult {
     return importCSharpBookmarkXml(this, xml, options);
   }
@@ -2795,7 +2824,8 @@ export class Document {
 
   /** Remove all document metadata: drop the /Info dictionary and the catalog's
    *  /Root /Metadata XMP packet, so /Info and XMP stay consistent (the mirror
-   *  counterpart of SetMetadata <-> SetXmp). */
+   *  counterpart of SetMetadata <-> SetXmp). An incremental save retains
+   *  earlier revisions, including their metadata. */
   ClearMetadata(): void {
     this.ClearInfo();
     this.ClearXmp();
@@ -2926,8 +2956,9 @@ export class Document {
    *  stops claiming conformance.
    *
    *  Throws TypeError for an unknown option or a non-boolean value, and
-   *  {@link UnsupportedFeatureError} for a signed document, both before
-   *  anything changes. */
+   *  {@link UnsupportedFeatureError} for any signature field, even an empty
+   *  one, before changes. After success, ordinary saves discard prior
+   *  revisions and an explicit incremental save throws. */
   Sanitize(opts: SanitizeOptions = {}): SanitizeReport {
     return sanitizeDocument(this, opts);
   }
@@ -3002,7 +3033,11 @@ export class Document {
   }
 
   /** Serialize the live document. Reopened signed or AppendOnly inputs preserve
-   *  their revisions by default. Use `incremental: false` for a standalone rewrite.
+   *  their revisions by default. An untouched input keeps its exact bytes.
+   *  Appended edits preserve the original prefix. Reopen the output and use
+   *  {@link VerifySignatures} to check digest and permissions separately.
+   *  Set `incremental: false` for a standalone rewrite, which can invalidate
+   *  signatures. Applied redactions and sanitization require this layout.
    *  AESV4 inputs require a full rewrite with new encryption or `encrypt: false`.
    *  Pass `{ compressed: true }` for cross-reference-stream + ObjStm output.
    *  When returning sealed signed bytes, an explicit `encrypt` option throws
@@ -3011,7 +3046,9 @@ export class Document {
     return runOperation('Save', options, (context) => this.saveSteps(options, context));
   }
 
-  /** Cooperatively yield between work units of {@link Save}.
+  /** Cooperatively yield between work units of {@link Save}. Use this
+   *  method for incremental saves with a promise-based PubSec recipient,
+   *  including default saves that preserve reopened signed revisions.
    *  Cancellation leaves completed edits; do not mutate the document while pending. */
   async SaveAsync(options: SaveOptions = {}): Promise<Uint8Array> {
     if (this.hasAsyncRecipient() && this.useIncrementalSave(options)) return this.saveWithAsyncBaseline({ ...options });
@@ -3706,18 +3743,16 @@ export class Document {
 
   // --- Digital signatures (sign side) ------------------------------------
 
-  /** Add an (invisible) digital signature. Builds a `/Sig` AcroForm field with a
-   *  zero-rect widget and a signature value dictionary, chooses the write path
-   *  from document state (incremental append for an opened/already-signed file,
-   *  full rewrite for a new/authored/mutated one), serializes with a `/Contents`
-   *  placeholder, digests the `/ByteRange`, builds the detached CMS, and fills the
-   *  placeholder. The finished bytes are returned by the next {@link Save}/
-   *  {@link WriteTo}. Async because credential/timestamp callbacks may be (K1/T1).
+  /** Add an approval signature. Signing can append to a clean opened file
+   *  or an existing signed revision. New or edited unsigned plaintext files
+   *  can use a full rewrite. The next {@link Save} or {@link WriteTo}
+   *  returns the finished bytes. Leave `encrypt` unset on that save.
    *
    *  Protected PDFs require an encrypted incremental append. If signing would
    *  require a rewrite, save and reopen the PDF with its credential first.
-   *  For an authored document, `opts.encrypt` creates a password-encrypted base
-   *  and appends the signature before the first write.
+   *  For a new unsigned document, `opts.encrypt` creates a password-encrypted
+   *  base and appends the signature before the first write. For certificate
+   *  encryption, save with recipients and reopen before signing.
    *
    *  `subFilter` selects `adbe.pkcs7.detached` (CMS, default) or
    *  `ETSI.CAdES.detached` (PAdES — adds the ESS signing-certificate-v2 attr). */
@@ -4022,9 +4057,10 @@ export class Document {
    *  and document encryption preserved). The result is returned by the next
    *  {@link Save}.
    *
-   *  The document must already be signed. Async because the fetch callbacks may
-   *  be. Read the data back with {@link VerifySignatures} (it consults `/DSS`
-   *  automatically) or `dss.readDssMaterial`. */
+   *  The document must already be signed. The stored layout is checked under
+   *  the document's load limits before appending. After a full signing rewrite,
+   *  save and reopen first. {@link VerifySignatures} uses embedded revocation
+   *  data by default. An explicit `offline` map replaces that source. */
   async AddValidationData(opts: ValidationDataOptions = {}): Promise<void> {
     this.assertNotRecovered('add validation data to');
     this.requireSavedPdf20Migration('AddValidationData');
@@ -4157,7 +4193,9 @@ export class Document {
    *  bytes. Returns one {@link SignatureReport} per field with signature data.
    *  Historical Adobe RSA/SHA-1 and encapsulated PKCS#7/SHA-1 signatures
    *  are verified against the signed revision. Each report identifies byte-range
-   *  integrity, signature validity and certificate trust separately.
+   *  integrity, signature validity, certificate trust and revocation separately.
+   *  Encrypted revision reads reuse the opening credential and load limits.
+   *  Unsaved edits are outside the stored bytes checked here.
    *  Reports include structural findings and later revisions. Supply trust
    *  anchors or revocation material to evaluate the signer's certificate, and
    *  enable `shadowAnalysis` to compare signed and current page appearances. */
@@ -4769,7 +4807,12 @@ export class Document {
     };
   }
 
-  /** Serialize, flush and atomically replace a regular file, following symbolic links. */
+  /** Synchronously publish a PDF using the revision policy of {@link Save}.
+   *  Flush and close a temporary sibling before renaming it over the resolved
+   *  destination. Write, flush and rename failures leave existing bytes intact.
+   *  The directory and any existing regular file must be writable. A symbolic
+   *  link keeps pointing to the updated target. Other hard links retain the
+   *  previous bytes. Use Node file helpers for exclusive creation. */
   WriteTo(fileName: string, options: SaveOptions = {}): void {
     if (this.useIncrementalSave(options) || this.pendingSignedBytes || options.compressed || options.linearized
       || options.streamFilter || options.encrypt || (this.preservedEncryptor && options.encrypt !== false)) {
@@ -4931,8 +4974,12 @@ export class Document {
     return new Flow(this, options);
   }
 
-  /** Append pages authored in the Aspose.Pdf generator XML subset. File names
-   *  are passed to the caller's resolver. No filesystem or network access. */
+  /** Append an Aspose.Pdf generator layout from text or UTF-8 bytes.
+   *  Returns every appended page, including overflow pages. The optional
+   *  transform and asset resolvers run synchronously. The library never
+   *  opens paths in the XML. A failed binding appends no pages.
+   *  Use {@link SaveXml} to retrieve successful templates and
+   *  {@link ImportXml} to fill form fields. */
   BindXml(xml: string | Uint8Array, options: BindXmlOptions = {}): Page[] {
     const draft = Document.New();
     draft.loadLimits = options.limits ?? this.loadLimits;
@@ -4943,14 +4990,24 @@ export class Document {
     return added.map(n => this.Pages[n - 1]);
   }
 
-  /** Serialize successful BindXml templates in binding order as UTF-8 generator
-   *  XML. The snapshot excludes other PDF content and later edits. Throws
+  /** Serialize successful {@link BindXml} templates in binding order as UTF-8
+   *  generator XML. Retains the transformed source pages, excluding overflow
+   *  sheets and later PDF edits, including redactions. Save the XML separately.
+   *  Opening a saved PDF does not restore templates. Throws
    *  UnsupportedFeatureError if this document has no retained template. */
   SaveXml(): Uint8Array {
     return saveLayoutXml(this.layoutBindings);
   }
 
-  /** Append visible XLSX worksheets in workbook order, with optional interactive fields. */
+  /** Append visible XLSX worksheets in workbook order. Static pages use
+   *  cached formula values and create no fields. An empty visible sheet
+   *  adds one blank page. Parsing and layout finish before pages are appended.
+   *  Inspect the returned `skipped` diagnostics for missing results and
+   *  unsupported content. With `interactiveForms: true`, visible numeric
+   *  constants become editable text fields and formula results use read-only
+   *  fields. A supporting PDF viewer recalculates translated formulas after
+   *  edits. Assigning Field.Value leaves the saved totals unchanged.
+   *  Check Form.Fields for final names after repeated imports. */
   AddXlsx(bytes: Uint8Array, options: XlsxImportOptions = {}): XlsxImportResult {
     const draft = Document.New();
     draft.loadLimits = options.limits ?? this.loadLimits;
@@ -5468,9 +5525,9 @@ export class Document {
     return out;
   }
 
-  /** Remove a page by 1-based number or by Page handle. Throws RangeError when
-   *  the number is out of range or the page does not belong to this document. */
-  /** Redact regions on a single page (1-based `page` number); see `Page.Redact`. */
+  /** Immediately redact page-space rectangles on a one-based page number.
+   *  Use a rectangle to target one placement of repeated artwork. See
+   *  {@link Page.Redact} for content, accessibility and save behavior. */
   Redact(page: number, rects: Rect[], opts?: RedactOptions): void {
     const n = this.Pages.length;
     if (!Number.isInteger(page) || page < 1 || page > n)
@@ -5478,8 +5535,10 @@ export class Document {
     this.Pages[page - 1].Redact(rects, opts);
   }
 
-  /** Redact every occurrence of `find` across all pages; see `Page.RedactText`.
-   *  Returns the total number of occurrences redacted. */
+  /** Redact matching page text, including hidden optional content, and
+   *  return the total match count. A zero count leaves metadata unchanged.
+   *  Multiple target pages are checked for unsupported paths and conflicting
+   *  tagged Form bindings before edits begin. See {@link Page.RedactText}. */
   RedactText(find: string | RegExp, opts?: RedactOptions): number {
     const targets = this.Pages.map(page => ({ page, ...textRedactionRegions(this, page, find, opts) }))
       .filter(target => target.count > 0);
@@ -5489,16 +5548,19 @@ export class Document {
     return targets.reduce((total, target) => total + target.count, 0);
   }
 
-  /** Mark every occurrence of `find` across all pages; see `Page.MarkRedactText`.
-   *  Returns the total number of occurrences marked. */
+  /** Add a review annotation per match across pages and return the count.
+   *  Content remains extractable until {@link ApplyRedactions} runs. */
   MarkRedactText(find: string | RegExp, opts?: MarkRedactTextOptions): number {
     let total = 0;
     for (const page of this.Pages) total += page.MarkRedactText(find, opts);
     return total;
   }
 
-  /** Apply every /Redact mark across all pages; see `Page.ApplyRedactions`.
-   *  Returns the total number applied. */
+  /** Apply all /Redact marks with usable geometry and return the count.
+   *  This includes marks present in the input. Multiple target pages are
+   *  checked for unsupported paths and conflicting Form bindings first.
+   *  Applied redactions force standalone output. An incremental save would
+   *  retain the earlier content and is refused. See `Page.ApplyRedactions`. */
   ApplyRedactions(opts?: ApplyRedactionsOptions): number {
     const targets = this.Pages.map(page => ({ page, marks: pageRedactionMarks(page) }))
       .filter(target => target.marks.length > 0);
@@ -5545,7 +5607,9 @@ export class Document {
     return compareText(this, other, options);
   }
 
-  /** Mark changes on an independent copy of the selected document. */
+  /** Mark changes on an independent copy of the destination by default.
+   *  Set `side: 'source'` to mark the original layout. Pass the same
+   *  `compare` filters as {@link CompareText} to align marks and reports. */
   CompareMarkup(other: Document, options: ComparisonMarkupOptions = {}): ComparisonMarkupResult {
     const side = options.side === undefined ? 'destination' : options.side;
     if (side !== 'source' && side !== 'destination')
@@ -5606,17 +5670,25 @@ export class Document {
     return copy;
   }
 
-  /** Inspect visible ink, blank-page candidates and pixel-identical groups in page order. */
+  /** Inspect displayed CropBoxes without editing the document. Bounds are
+   *  in PDF coordinates. Duplicate groups compare exact RGB pixels at the
+   *  requested resolution and may contain different hidden text. Rendering
+   *  limits and image decoding errors propagate to the caller. */
   InspectScans(options?: ScanInspectionOptions): ScanInspection {
     return inspectScans(this.scanSource(), options);
   }
 
-  /** Preview the ordered source-space crop boxes for scan cleanup or grid extraction. */
+  /** Preview one entry per output page in order. Each box uses the source
+   *  PDF coordinates, even when grid cells follow the rotated display.
+   *  Every requested duplicate removal needs a retained visual match. */
   PreviewScanCleanup(options: ScanCleanupOptions = {}): ScanCleanupPage[] {
     return previewScanCleanup(this.scanSource(), options);
   }
 
-  /** Create a cleaned copy. Grid cells contain clipped, flattened appearances. */
+  /** Recompute the {@link PreviewScanCleanup} plan and return a new document.
+   *  Ordinary cleanup keeps fields editable. Even a single grid cell flattens
+   *  visible appearances and has no live annotations or fields. Clipped
+   *  content can still be present outside the visible box. */
   ApplyScanCleanup(options: ScanCleanupOptions = {}): Document {
     const source = this.scanSource(options.grid !== undefined);
     const plan = previewScanCleanup(source, options);
@@ -5959,6 +6031,8 @@ export class Document {
     return pagePair(this, firstPage, this.pageObjNums, true);
   }
 
+  /** Remove a page by 1-based number or by Page handle. Throws RangeError when
+   *  the number is out of range or the page does not belong to this document. */
   RemovePage(target: number | Page): void {
     this.requireIndirectPagesRoot();
     const n = this.Pages.length;

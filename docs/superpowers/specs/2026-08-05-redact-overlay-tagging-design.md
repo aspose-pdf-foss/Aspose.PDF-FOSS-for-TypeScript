@@ -1,5 +1,10 @@
 # Redaction overlay content is tagged
 
+> The [accessibility cleanup](../../../README.md#accessibility-text-and-repeated-forms)
+> removes descriptions of the edited source content before the writer tags
+> any replacement overlay. A repeated Form can retain its other description.
+> See the [cid0 regression checks](../notes/2026-12-16-redaction-coverage.md).
+
 Closes `nmjf`. The marker box and overlay text a redaction paints are untagged
 content, which a tagged document should not carry.
 

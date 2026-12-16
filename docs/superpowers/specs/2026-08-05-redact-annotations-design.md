@@ -1,5 +1,10 @@
 # Redaction removes annotations covering the region
 
+> The [annotation sweep](../../../README.md#overlapping-annotations-and-fields)
+> runs after the page rewrite and overlay. Keeping annotations does not
+> disable cleanup of accessibility text in the edited page content.
+> See the [cid0 regression checks](../notes/2026-12-16-redaction-coverage.md).
+
 Closes `mssf`. Redaction removes the text and images under a region, but
 annotations over that region survive untouched, so their text stays in the file
 and, in the `/AP`-bearing cases, stays on the page.

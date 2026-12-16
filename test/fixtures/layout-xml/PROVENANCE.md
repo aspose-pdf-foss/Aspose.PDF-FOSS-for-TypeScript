@@ -1,5 +1,13 @@
 # Aspose.PDF layout XML
 
+The [generator XML guide](../../../README.md#bind-an-asposepdf-xml-template)
+describes the public contract. [Binding tests](../../layout-xml.test.ts)
+read the .NET layout and [retention tests](../../layout-xml-save.test.ts)
+exercise `SaveXml`, rebinding and a caller-supplied transform. Run both
+with `npm test -- test/layout-xml.test.ts test/layout-xml-save.test.ts`.
+The tests use the committed transform result. Running the stylesheet and
+reading TypeScript output in .NET are separate checks described below.
+
 `layout.xml` was generated with Aspose.PDF FOSS for .NET 26.12.0, commit
 `f2031d86385754816d35804717d2e02a6e1ecbd6`, on .NET 9. To reproduce it,
 reference the net9.0 assembly from a console project and run this program.

@@ -1,5 +1,9 @@
 # Page worksheet implementation plan
 
+> Completed in `5856c0fe` for `cfgh.3`. See the [public guide](../../../README.md#export-pdf-pages-to-excel),
+> [regression tests](../../../test/xlsxpages.test.ts) and
+> [independent workbook checks](../notes/2026-12-16-pdf-to-xlsx.md#positioned-page-worksheets).
+
 Implement the [page worksheet design](../specs/2026-11-25-xlsx-page-sheets-design.md) inline under cfgh.3.
 
 1. Exercise the public methods with the Go report layout, blank and selected pages, repeated image placements, explicit limits and literal text. Observe the missing page mode in Vitest.

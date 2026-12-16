@@ -1,5 +1,13 @@
 # Opt-in verification and key integrations
 
+> **Implementation status.** This document records the original design.
+> All 18 items in `chp0` closed on 24 November 2026. The shipped APIs include
+> [first-write password signing](../../../README.md#sign-a-newly-authored-pdf-with-password-encryption),
+> [revocation discovery](../../../README.md#discover-revocation-endpoints)
+> and [external RSA providers](../../../README.md#open-a-pubsec-pdf-with-an-external-key).
+> Follow-up work added async providers, OAEP and AES-256-CBC CMS envelopes.
+> See the [test and fixture matrix](../notes/2026-12-16-protected-document-interoperability.md).
+
 This scope records the design for `chp0.5` against TypeScript `3ccf6e85` and the Go snapshot `dfa75dbf`. It builds on the authenticated revision reopens delivered in `chp0.1`. The three integration features have separate API boundaries and fixture tests.
 
 ## Priority and sequencing

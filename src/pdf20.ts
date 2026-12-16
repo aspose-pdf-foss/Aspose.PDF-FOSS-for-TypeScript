@@ -8,16 +8,19 @@ import { isArray, isDict, isName, isRef, isStream, isString, type PdfDict, type 
 import { applyXmpUpdate, claimPrefix, NS, writeXmpPacket, type XmpUpdate } from './xmp.js';
 import { isXmlNcName, parseRdfPacket, stripNonXmlChars, type RdfPacket } from './xmprdf.js';
 
+/** Trailer identifiers in uppercase hexadecimal, in PDF /ID array order. */
 export interface DocumentId {
   readonly original: string;
   readonly modified: string;
 }
 
+/** One effective version change, metadata decision or removed dictionary entry. */
 export type Pdf20MigrationChange =
   | { kind: 'version'; from: string; to: '2.0' }
   | { kind: 'metadata'; key: string; namespace: string; property: string; action: 'copied' | 'kept-existing' }
   | { kind: 'remove'; key: string; path: string };
 
+/** Result of in-place migration. Write the updated PDF with a full save. */
 export interface Pdf20MigrationReport {
   previousVersion: string;
   version: '2.0';

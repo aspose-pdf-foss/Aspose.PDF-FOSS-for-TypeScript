@@ -11,14 +11,21 @@ import { inspectScans, type ScanInspectionOptions } from './scaninspect.js';
 import { preserveStructure, type PageOrigin } from './structpreserve.js';
 import { invert, type Rect } from './text.js';
 
+/** Cleanup includes visible annotation and field appearances when measuring
+ *  ink or comparing duplicates. A plain selection or grid needs no scan. */
 export interface ScanCleanupOptions extends Pick<ScanInspectionOptions, 'dpi' | 'inkTolerance'> {
-  /** 1-based source pages to include. Default all, in source order. */
+  /** 1-based list or range string. Select unique pages in ascending order.
+   *  Default all pages. An empty list selects none. */
   pages?: number[] | string;
-  /** Explicit copies to omit. Each needs a surviving visual duplicate in the selection. */
+  /** Explicit 1-based source numbers to omit. Each requires a pixel-identical
+   *  survivor in the selection at the chosen dpi or the call throws RangeError. */
   dropDuplicates?: number[];
-  /** Trim to rendered ink with this much padding in page units. Blank sheets keep their CropBox. */
+  /** Nonnegative padding in page units around ink, limited to the CropBox.
+   *  Zero trims to ink. Omit to keep the box. Blank sheets keep it either way. */
   cropMargin?: number;
-  /** Split each retained page in displayed orientation. A two-column row extracts a spread. */
+  /** Divide the cropped sheet from the displayed top left. Order defaults
+   *  to `'row'` (across then down). The full gap between cells is `gutter`
+   *  in page units, default zero. Each cell has flattened appearances. */
   grid?: { columns: number; rows: number; gutter?: number; order?: 'row' | 'column' };
 }
 

@@ -1,5 +1,8 @@
 # Go PubSec fixtures
 
+See the [Go PubSec envelopes tests](../../pubsec-external.test.ts) and [async tests](../../pubsec-async.test.ts)
+and the [public API guide](../../../README.md#open-a-pubsec-pdf-with-an-external-key).
+
 ## AES-128
 
 `aes128.pdf` was written by [Aspose PDF FOSS for Go at dfa75dbf](https://github.com/aspose-pdf-foss/Aspose-PDF-FOSS-for-Go/tree/dfa75dbfb300e6eb5a8e5d2199f81d07ed602916)

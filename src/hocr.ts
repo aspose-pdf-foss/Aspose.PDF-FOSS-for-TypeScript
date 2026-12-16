@@ -30,9 +30,11 @@ interface Frame {
   word?: OcrSpan;
 }
 
-/** Read one hOCR page in document order. With an image, scale the declared
- *  ocr_page bounds to that image. Otherwise return the original pixel boxes.
- *  Empty or unpositioned words are ignored. */
+/** Read one hOCR page in document order. Word boxes are pixels measured
+ *  from the top left. With image dimensions and an `ocr_page` box, scale
+ *  that entire box to the image. Otherwise keep the original coordinates.
+ *  Skip blank words and invalid word boxes. Multiple pages or a malformed
+ *  page box raise PdfParseError. */
 export function parseHocr(
   source: HocrSource, image?: Pick<OcrImage, 'width' | 'height'>, limits = LoadLimits.defaults,
 ): OcrSpan[] {
@@ -92,8 +94,10 @@ export function parseHocr(
   return spans;
 }
 
-/** Adapt a synchronous or asynchronous per-image hOCR provider for
- *  Document.RecognizeText and Document.MakeSearchable. */
+/** Adapt a synchronous or asynchronous provider returning hOCR text or UTF-8
+ *  bytes per image. Document.RecognizeText returns positioned spans and
+ *  Document.MakeSearchable writes invisible text. Parsing limits apply
+ *  separately to each provider result. */
 export function hocrEngine(
   recognize: (image: OcrImage, options: { signal?: AbortSignal }) => HocrSource | Promise<HocrSource>,
   limits = LoadLimits.defaults,

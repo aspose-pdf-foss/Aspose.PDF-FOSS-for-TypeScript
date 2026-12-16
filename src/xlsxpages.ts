@@ -9,8 +9,9 @@ import { writeXlsx, type XlsxSheet } from './xlsxpackage.js';
 import type { XlsxPicture } from './xlsxdrawing.js';
 import type { XlsxExportOptions, XlsxSkipped } from './xlsxexport.js';
 
-/** Positions in whole 96-dpi pixels. Coalesce near-identical starts, and split
- * long blank intervals at Excel's per-track size limit before allocating. */
+/** Convert displayed point positions to whole 96-dpi pixels. Coalesce
+ *  starts within four pixels horizontally or two vertically. Split long
+ *  blank intervals at the track size limit before allocating. */
 function gridAxis(starts: number[], extent: number, tolerance: number, maxSize: number, maxTracks: number) {
   const end = Math.max(1, Math.ceil(extent / 0.75));
   if (!Number.isFinite(end) || end > maxSize * maxTracks) throw new RangeError('Page exceeds XLSX grid dimensions');

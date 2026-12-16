@@ -264,7 +264,9 @@ export class Form {
 
   /** Recompute recognised AFSimple_Calculate calls once in /CO order.
    *  With customScripts, interpret the bounded subset in dependency order
-   *  and include unlisted calculations. Only changed values are written. */
+   *  and include unlisted calculations. Only changed values are written.
+   *  Generated AddXlsx calculations require a supporting viewer and appear
+   *  in `unrecognised` in both modes. */
   Recalculate(options: FormScriptOptions = {}): RecalculateReport {
     return recalculate(this.doc, this.Fields, options);
   }

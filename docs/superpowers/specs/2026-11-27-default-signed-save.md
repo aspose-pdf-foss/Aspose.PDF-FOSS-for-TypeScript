@@ -1,5 +1,10 @@
 # Default saves of reopened signed PDFs
 
+> Implemented in `23166d68` and `7ea2de1d` for `cqzf.2`. [Ordinary saves and form edits](../../../README.md#check-a-form-edit-after-saving)
+> · [Regression tests](../notes/2026-12-16-signed-saves-and-file-output.md)
+>
+> The default applies to `Save`, `SaveAsync` and `WriteTo`. Read the output again to check the latest revision. Authorization and digest coverage are separate results.
+
 For cqzf.2, ordinary synchronous and asynchronous saves preserve the signed
 source revision. Use the source AcroForm, including the AppendOnly flag and
 bound nested fields, to select the writer even if a caller edits the live form.

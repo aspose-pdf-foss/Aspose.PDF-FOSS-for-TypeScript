@@ -547,7 +547,8 @@ export interface PubSecKeyTransport {
   unwrapKey: (wrappedKey: Uint8Array, algorithm: 'rsa-pkcs1-v1_5') => Uint8Array;
 }
 
-/** Promise-based provider for an external RSA recipient key. */
+/** Promise-based recipient provider for Document.OpenAsync. Verification
+ *  and incremental saves can call it again to authenticate stored bytes. */
 export interface AsyncPubSecKeyTransport {
   /** Explicit opt-in to RSAES-PKCS1-v1_5 key transport. */
   algorithm: PubSecKeyTransport['algorithm'];
@@ -563,7 +564,8 @@ export interface PubSecOaepParameters {
   readonly label: Uint8Array;
 }
 
-/** Synchronous provider for an external RSA recipient using RSAES-OAEP. */
+/** Synchronous provider for an external RSA recipient using RSAES-OAEP.
+ *  The recipient and OAEP parameters are checked before the callback runs. */
 export interface PubSecOaepKeyTransport {
   algorithm: 'rsa-oaep';
   /** Unwrap a copy of the CMS encrypted key using the validated OAEP parameters.
@@ -571,7 +573,8 @@ export interface PubSecOaepKeyTransport {
   unwrapKey: (wrappedKey: Uint8Array, algorithm: 'rsa-oaep', parameters: PubSecOaepParameters) => Uint8Array;
 }
 
-/** Promise-based provider for an external RSA recipient using RSAES-OAEP. */
+/** Promise-based RSAES-OAEP recipient provider for Document.OpenAsync.
+ *  The callback can run again for earlier revisions and incremental saves. */
 export interface AsyncPubSecOaepKeyTransport {
   algorithm: 'rsa-oaep';
   /** Asynchronous counterpart to {@link PubSecOaepKeyTransport.unwrapKey}. */

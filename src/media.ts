@@ -9,6 +9,7 @@ import {
   isArray, isDict, isName, isString, name, type PdfDict, type PdfObject, type PdfRef, type PdfString,
 } from './types.js';
 
+/** A named embedded asset supplied by the caller. The name is never opened. */
 export interface MediaFile {
   name: string;
   bytes: Uint8Array;
@@ -20,6 +21,7 @@ interface MediaOptions {
   contents?: string;
 }
 
+/** Sample data and format for a sound annotation. Defaults to mono, 8-bit Raw. */
 export interface SoundOptions extends MediaOptions {
   bytes: Uint8Array;
   /** Samples per second. */
@@ -30,6 +32,7 @@ export interface SoundOptions extends MediaOptions {
   icon?: 'Speaker' | 'Mic';
 }
 
+/** A movie annotation can refer to an external path or embed the supplied bytes. */
 export interface MovieOptions extends MediaOptions {
   /** External path when bytes are omitted. Never opened. */
   name: string;
@@ -41,6 +44,7 @@ export interface MovieOptions extends MediaOptions {
   poster?: boolean;
 }
 
+/** An embedded clip and MIME type for the screen's primary rendition action. */
 export interface ScreenOptions extends MediaOptions, MediaFile {
   mimeType: string;
   title?: string;
@@ -49,6 +53,8 @@ export interface ScreenOptions extends MediaOptions, MediaFile {
   operation?: 0 | 1 | 2 | 3 | 4;
 }
 
+/** Primary media file and optional supporting assets. Activation settings
+ *  describe viewer behaviour. The library never plays the content. */
 export interface RichMediaOptions extends MediaOptions, MediaFile {
   type: 'Video' | 'Sound' | 'Flash' | '3D';
   /** Additional named files, for example a poster or custom player. */
@@ -115,6 +121,8 @@ export class MediaAsset {
   get Embedded(): boolean { return !!asDict(this.doc, this.Dict?.get('EF')); }
   get MimeType(): string | undefined { return this.Dict && new Attachment(this.doc, this.Dict).MimeType; }
 
+  /** Decode embedded bytes on demand under the document's limits.
+   *  An external file raises PdfParseError without accessing the path. */
   GetBytes(): Uint8Array {
     if (!this.Dict || !this.Embedded) throw new PdfParseError('media file is not embedded');
     return new Uint8Array(readFilespecBytes(this.doc, this.Dict));

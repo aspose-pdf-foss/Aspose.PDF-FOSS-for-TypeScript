@@ -31,10 +31,13 @@ export interface VerifyOptions {
   getOCSP?: RevocationFetcher;
   /** Online CRL fetch for the signer certificate (e.g. from its CRL DP). */
   getCRL?: RevocationFetcher;
-  /** Pre-collected offline material per signature, keyed by signature field
-   *  name — e.g. the certs/OCSPs/CRLs read back from an embedded `/DSS`. */
+  /** OCSP or CRL bytes keyed by signature field name. Supplying this map
+   *  replaces the embedded /DSS revocation map. Callbacks can supply a
+   *  missing type of evidence when the issuer is known. */
   offline?: Map<string, RevocationMaterial>;
-  /** Discover signer OCSP and CRL endpoints through an explicit transport and allowlist. */
+  /** Opt into bounded discovery after existing evidence is inconclusive.
+   *  Requires valid integrity and signature, a matched issuer, an explicit
+   *  transport and exact allowed origins. */
   revocationDiscovery?: RevocationDiscoveryOptions;
   /** Configured root/intermediate certificates (DER). Paths to these anchors
    *  take precedence over paths to host roots. Without anchors or a host
@@ -94,11 +97,12 @@ export interface SignatureReport {
   unsignedContent?: UnsignedContentSummary;
   /** Appearance comparison when requested and the signed revision is available. */
   shadowAnalysis?: ShadowAnalysis;
-  /** Certificate-chain trust against the supplied anchors. */
+  /** Certificate-chain trust against configured anchors or opt-in host roots. */
   chain: 'trusted' | 'untrusted' | 'unchecked';
   /** The source of a successful path's anchor. Configured anchors take priority. */
   trustSource?: 'configured' | 'host';
-  /** Revocation status from caller-supplied or embedded validation material. */
+  /** Status from embedded, caller-supplied or explicitly discovered evidence.
+   *  An unknown or unchecked status does not establish a good result. */
   revocation: 'good' | 'revoked' | 'unknown' | 'unchecked';
   /** `/DocMDP` permitted-changes verdict for a certification signature or an
    *  approval signature with a document lock level. `ok` means the subsequent

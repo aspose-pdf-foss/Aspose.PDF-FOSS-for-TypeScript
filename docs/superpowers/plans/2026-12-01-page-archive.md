@@ -2,7 +2,8 @@
 
 `Document.ExportPageArchive` writes a stored ZIP with a version 1 `pages`
 manifest. PDF mode copies one file per selected page or one file for the
-whole selection. Split mode uses `SplitBy` boundaries. Raster mode uses the
+whole selection. Split mode uses the same [source page groups](../specs/2026-11-30-document-segments-design.md)
+as `SplitBy`, including the blank separator policy. Raster mode uses the
 existing `ToImage` encoders. File paths are based on output position, and
 the manifest retains the original 1-based page numbers and SHA-256 digests.
 

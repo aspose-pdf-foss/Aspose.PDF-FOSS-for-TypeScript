@@ -157,13 +157,193 @@ error and removed again.
 Always run `npm run typecheck` and `npm test` before closing an issue — both
 must be green. Target a single test file with `npx vitest run test/<name>.test.ts`.
 
+### PDF-to-XLSX export (cfgh)
+
+The [table guide](README.md#export-pdf-tables-to-excel) and
+[page guide](README.md#export-pdf-pages-to-excel) describe the public
+options. The [workbook checks](docs/superpowers/notes/2026-12-16-pdf-to-xlsx.md)
+cover each child issue and the pinned Go fixture expectations.
+
+- Keep type inference in the table mapper. The SpreadsheetML writer receives
+  typed values and encodes strings literally. Reopen with formulas visible
+  to distinguish `=1+2` as text from a formula with no cached result.
+- Preserve slots for unselected pages during continuation discovery.
+  Tagged slices join by structure identity. Untagged tables use the column
+  signature. Filter top-level groups before assigning output sheet IDs.
+  For a nested table use its parent's destination cell in the sheet name,
+  but keep the original page and local grid for `onSkipped`.
+- For page sheets, group positioned text in the displayed frame. Keep
+  picture geometry independent of text cell widths. Account for candidate
+  pixels before encoding, charge distinct media bytes once and count each
+  placement. The option limits and the document's load limits both apply.
+- Check empty selections in both modes. Table mode emits `Tables` and
+  `no-tables`. Page mode emits `Pages`. A selected blank page still gets
+  its own numbered worksheet. Both entry points share `xlsxSteps` and
+  complete ZIP assembly synchronously.
+
+### Interactive worksheet forms (bd9s)
+
+The [import guide](README.md#import-worksheets-as-interactive-forms) covers
+field selection, calculation support and diagnostics. The [saved PDF checks](docs/superpowers/notes/2026-12-16-interactive-worksheet-forms.md)
+include a pypdf probe and link to the [PDF.js edit record](docs/superpowers/notes/2026-12-04-live-worksheet-formulas-verification.md).
+
+- Keep field identity separate from layout. Use the zero-based workbook
+  index and original A1 address for names. Use visible rows, columns, spans,
+  page offsets and sheet scale for widget rectangles. Clear the static
+  cell text once a field owns the value. Preserve the background and border.
+- Keep the cached display separate from the typed value. For example, an
+  untouched `1.20` can contribute `1.204` to arithmetic. Cached text `003`
+  must remain text when another formula sums referenced cells. Missing
+  caches and unsupported translation are independent diagnostics.
+- Build actions only after all fields exist on the private draft. Keep
+  untranslatable results, cycles and their dependents out of the calculation
+  order. Charge range expansion and generated scripts before append.
+- Verify widget ownership and `/AP /N` after reopening. Check the generated
+  actions separately in dependency order. `Form.Recalculate` reports these
+  scripts as unrecognised even with `customScripts: true`. A saved display
+  alone does not demonstrate a viewer recalculation.
+
+### Scan inspection, segmentation and cleanup (q13b)
+
+Start with the [inspection report](README.md#inspect-scanned-pages),
+[split rules](README.md#split-documents-into-segments) and
+[cleanup preview](README.md#clean-scans-and-extract-grid-cells).
+The [verification note](docs/superpowers/notes/2026-12-16-scan-workflows.md)
+links each issue to its regressions and shows how to verify the clip
+after expanding the saved page boxes.
+
+- Use the strict RGB render path for scan decisions. Propagate decoding
+  failures and canvas limits. A failed render could otherwise remove a
+  sheet during a blank split. Keep tolerance out of duplicate matching.
+- Discover complete source groups before copying a segment. Preserve
+  physical page numbers through `SplitBy` and split archive manifests.
+  Blank discovery only needs the threshold test. Skip duplicate hashing.
+- Normalize cleanup selections before checking the drop list. Require a
+  survivor in the selection for every duplicate removed. Scan only when
+  measuring ink or verifying requested removals. Check the grid output
+  count against `maxObjects` before allocating cells.
+- Keep the full field tree until dependent appearances have been refreshed
+  on a private copy. A retained barcode can read fields on omitted pages.
+  Only grid output flattens every retained sheet. Keep ordinary cleanup
+  editable and preserve structure through `ExtractPages`.
+
+### Redaction coverage (cid0)
+
+The [redaction guide](README.md#redact-content) explains immediate edits,
+review marks and save behavior. The [saved PDF checks](docs/superpowers/notes/2026-12-16-redaction-coverage.md)
+cover each child issue and include a separate PDFium rendering check.
+
+- Record a hit for an image or path edit as well as a removed glyph.
+  Scrub `/ActualText`, `/Alt` and `/E` on enclosing property lists, the
+  affected structure owners and their ancestors. Preserve unrelated uses
+  of a named property list. This cleanup is independent of `scrubMetadata`.
+- Measure path ink in page space. A path can begin in one content stream
+  and finish in the next. Test the surviving geometry with the marker
+  removed from a test copy so that the marker cannot hide residual paint.
+- Isolate repeated Form invocations before editing. Two resource names can
+  select the same stream. A private `/StructParents` key lets the copied
+  stream reuse its MCIDs. Resolve each marked-content reference by stream
+  and page, and preserve the order of the draws. Test the untouched draw
+  as well as the edited one after saving and reopening.
+- Preflight paths and Form bindings across the target pages of
+  `Document.RedactText` and `Document.ApplyRedactions`. Later failures can
+  still leave earlier pages edited. A successful redaction must discard
+  prior revisions on save.
+
+### Static spreadsheet conversion (zn6r)
+
+The [workflow guide](README.md#choose-a-spreadsheet-workflow) covers static
+import, interactive fields and both export modes. The [verification note](docs/superpowers/notes/2026-12-16-static-spreadsheet-conversion.md)
+maps the four static conversion issues to local regressions and independent
+PDF and workbook readers.
+
+- Resolve workbook relationships in display order. Preserve addresses from
+  the sparse source when reporting issues. A missing formula cache is blank.
+  Preserve a saved zero or empty string. Static layout uses the stored
+  result even if the formula cannot be evaluated by the interactive path.
+- Keep layout and drawing on the private draft until every visible sheet
+  succeeds. Charge the cumulative grid before allocating it. A distant cell
+  on the last sheet must be able to fail without adding earlier pages.
+  Use the same scale for text, merges and pictures on continuation pages.
+- Infer types only in the table mapper when requested. Preserve literal
+  strings through the package writer, including formula-like input. Check
+  XML cell types and number formats as well as what openpyxl reads.
+- Filter pages before stitching and number the resulting logical tables
+  before selection. Keep source locations for `onSkipped`. Use destination
+  rows for values, merges, heights and picture anchors. Exercise repeated
+  headers, nested tables and the spacer between stacked tables.
+
+### Signed revisions and file output (cqzf)
+
+[Save selection](README.md#save-a-reopened-signed-pdf) determines the bytes.
+[File publication](README.md#write-a-pdf-to-disk) determines when those bytes
+replace a destination. The [verification note](docs/superpowers/notes/2026-12-16-signed-saves-and-file-output.md)
+links the four designs to failure tests and the current Node helpers.
+
+- `rememberSaveSource` records the original AcroForm evidence at open.
+  Walk inherited `/FT` and `/V` without constructing the form model. A
+  plausible `/ByteRange` or `/SigFlags & 2` suffices for preservation.
+  Only verification can establish digest integrity and permissions.
+- Keep `useIncrementalSave` shared by `Save`, `SaveAsync` and `WriteTo`.
+  Before refreshing barcodes or embedding fonts, compare both trailer and
+  objects against the authenticated input. Live dictionary edits can bypass
+  `markModified`. Check signed prefix equality and the reopened field value,
+  then test DocMDP separately for permitted and forbidden edits.
+- The sealed output of a signing session takes precedence over ordinary
+  serialization. Save and reopen before editing. A history-removing operation
+  forces standalone output and disallows an explicit append.
+- Inject failures before publication and compare both the destination bytes
+  and directory entries. For exclusive creation, race two writers for the
+  same name. Check cleanup failures separately after a successful link.
+
+### Protected documents and version fidelity (chp0)
+
+The [public guide](README.md#protected-pdfs-and-version-handling) covers
+credential selection, signed revisions and PDF 2.0 migration. The
+[verification matrix](docs/superpowers/notes/2026-12-16-protected-document-interoperability.md)
+maps all 18 items to tests and independent fixture sources.
+
+- Use the stored bytes, original credentials and load policy when reopening
+  revisions. Test both a signed base and a later append. Keep protected
+  signing on an encrypted append path and validate the layout before writes.
+- Distinguish the PDF object cipher from the CMS envelope cipher. Both the
+  Go and TypeScript writers can emit AES-256 PDFs with different envelope
+  key sizes. Match the recipient and inspect the CMS algorithm first.
+- Keep signer identification separate from path building. Skip a malformed
+  intermediate without relaxing the unique signer match. Test digest,
+  signature, trust, permissions and revocation as independent results.
+- Use local evidence and injected transports in regression tests. An
+  explicit offline map replaces the DSS revocation map. Discovery is opt-in.
+- Check the version and trailer IDs on reopened output. An ordinary save
+  respects the effective version. PDF 2.0 migration changes the live model
+  and needs a standalone write.
+
+### XML and workflow interoperability (sxh9)
+
+The [public workflow guide](README.md#xml-and-workflow-interoperability)
+maps each operation to its API. The [verification matrix](docs/superpowers/notes/2026-12-16-xml-workflow-interoperability.md)
+links all nine decisions to tests, fixtures and the external checks.
+Keep the XML formats separate when changing parsing or documentation.
+
+- `BindXml` and `SaveXml` handle retained generator layouts. A PDF save does
+  not persist this model. Never use a retained template as a redacted export.
+- `ImportXml` and `ExportXml` exchange form data. `ToXml` reads the structure
+  tree. C# and Java bookmark XML have separate dialects and a shared
+  loss-reporting contract.
+- hOCR supplies word boxes in image pixels. The OCR pipeline owns the
+  conversion to PDF coordinates. Text comparison filters work in PDF space.
+- Remote actions and media describe viewer operations. Do not follow file
+  paths or play content while inspecting them. Layer export selects page
+  marks and may retain shared resources. Printing stops at PDF handoff.
+
 ## Architecture Overview
 
 The library parses an entire PDF into an in-memory object model on `Open`, lets
 callers mutate that live model, and serializes a fresh, compactly-renumbered
-document on a full `Save` (mark-sweep from `/Root` + `/Info`). It works in
-memory. `Save({ incremental: true })` appends the changed objects to the opened
-byte image. Digital signing, DSS validation data, and document timestamps can
+document on a full `Save` (mark-sweep from `/Root` + `/Info`). Reopened
+signed and AppendOnly inputs normally preserve their source revisions.
+`Save({ incremental: true })` explicitly selects the incremental writer.
+Digital signing, DSS validation data, and document timestamps can
 also append revisions to preserve the earlier signed bytes.
 
 Source (`src/`):
@@ -473,8 +653,10 @@ Source (`src/`):
   asynchronous Node file helpers. Default replacement follows symbolic links
   and renames a flushed sibling. Ordinary classic full writes batch small
   fragments and copy unchanged file-backed payloads directly to the staging
-  descriptor. The sink position includes its pending bytes. Node helpers with `overwrite: false` publish
-  with a hard link at the requested name so competing writers receive `EEXIST`.
+  descriptor. The sink position includes its pending bytes. Node helpers with
+  `overwrite: false` publish by hard link so competing writers receive `EEXIST`.
+  Never fall back to rename on a failed exclusive link. The destination can
+  already be complete if unlinking the temporary name fails after publication.
 - **balancedpagetree.ts** — rebuild the standalone writer’s page tree in an output-only object map when `balancePageTree` is requested. Preserve leaf identities, logical order and effective inheritable attributes. Subtree counts describe descendant pages.
 - **page.ts**, **pagetree.ts** — `Page` wrapper plus page-tree flattening and
   attribute inheritance.
@@ -561,7 +743,10 @@ Source (`src/`):
   during extraction and merge. **formcopyresources.ts** merges default
   resources and rewrites the corresponding default-appearance operands.
   **formcopyactions.ts** maps structured field references and recognized
-  calculations to the output field names.
+  calculations to the output field names. Rebind the name array of intact
+  worksheet actions only. If an input was omitted, keep the current display
+  and mark that result unresolved for later actions. Leave user edits to
+  generated scripts intact.
   **selectednavigation.ts** remaps navigation for `ExtractPages` and
   `Document.Merge`. A merge collects the source bookmark trees in input order
   and assigns collision suffixes before copying references to named targets. Each copied
@@ -4911,7 +5096,9 @@ Source (`src/`):
   `paperbarcode.ts` would close a 2-cycle.
   **Invariant:** the refresh runs where `finalizeEmbeddedFonts` runs — `Save`,
   the incremental save, and `Sign`/`Certify` before `choosePath` — but not in
-  `AddDocumentTimestamp`, which never serializes the model. It touches NOTHING
+  `AddDocumentTimestamp`, which never serializes the model. An untouched signed
+  or AppendOnly input returns before refresh on an incremental save.
+  Refresh touches NOTHING
   (no write, no `markModified()`) when the content matches `/V` and every
   widget is drawn, whoever drew it, so an untouched Acrobat form keeps
   Acrobat's appearance and a later `Sign` still appends. It returns at once
@@ -7410,7 +7597,7 @@ Source (`src/`):
   (indistinguishable below six pages).
 - **editcontent.ts** (`EditableContent` — per-stream op model with Form-XObject
   copy-on-write), **redact.ts** + **imageredact.ts** (`Redact`/`RedactText`:
-  drop covered glyphs, delete/partially re-encode images, prune orphans),
+  remove glyphs, edit images and painted paths, prune orphaned resources),
   **redactsemantics.ts** (scrub text restatements from enclosing marked
   content, its parent-tree owners and their ancestors),
   **redactformplacements.ts** (isolate repeated Form draws before region edits),
@@ -7472,10 +7659,12 @@ Source (`src/`):
   unartifacted marker box fires it. The wrapping is *also* asserted on the
   content stream, because the rule reports only that *something* on the page is
   unmarked and cannot distinguish a missed marker box from a missed overlay.
-  **Invariant:** the removal → sanitize → commit ordering lives in
-  `redactRegions` and nowhere else. Text removal rebuilds the op list, so a
-  caller that splits the passes lets glyph rewrites and image removals drift
-  each other's op indices — silently, because the page still looks redacted.
+  **Invariant:** `redactRegions` uses original operator addresses for glyphs,
+  images, paths and enclosing marks. Rebuild each changed stream once,
+  sanitize resources and commit to the draft. Plan Form bindings before
+  scrubbing structure text so only the edited draw's owners are changed.
+  Apply the plans, publish the draft's contents and resources, paint the
+  marker or overlay, then handle overlapping annotations.
   **Invariant:** an unapplied `/Redact` mark must not render like an applied
   redaction. Its `/AP` outlines each quad and fills nothing, because both the
   renderers and `FlattenAnnotations` composite `/AP /N` — a filled preview would
@@ -7692,8 +7881,8 @@ Source (`src/`):
   reports no FAILED tests. The harness now calls that LOAD-ERROR and carries a
   syntax probe.
   **Invariant (`74mf.4`):** after `Sanitize`, `Save({ incremental: true })`
-  REFUSES (`sanitizedInSession`, never cleared, set even when nothing was
-  found). An append keeps the opened bytes, which hold everything removed.
+  throws. `requireHistoryRemoval` sets `historyRemoval` even when the pass
+  finds nothing to remove. An append would keep all the original bytes.
   `test/sanitize-saved-bytes.test.ts` judges removal by the SAVED file, never
   the live model. It searches the raw bytes, every object re-serialized and
   every stream DECODED, with hex and UTF-16 spellings. A raw search alone cannot
@@ -11311,14 +11500,25 @@ Source (`src/`):
   property list, a nested form and an inherited `/Pg` are three routes an
   MCID takes that nothing this library authors produces, so `AddMarkdown`
   fixtures left all three renumbering paths unmeasured.
-- **scancleanup.ts** — plan duplicate removals, margin crops and grid extraction for preview and application. Compute grid order and gutters in displayed space, then map the rectangles to the original PDF page coordinates. Flatten visible appearances once per retained sheet before copying its cells, and wrap the cell content in a PDF clipping path.
-- **pagesegments.ts** — `Document.SplitBy` discovers 1-based source page ranges before extracting each output through `ExtractPages`. Resolve bookmarks from raw local destinations at the requested depth, match text page by page, and treat consecutive blank sheets as one separator. Blank discovery shares scan settings and skips duplicate hashing.
+- **scancleanup.ts** — share one plan between preview and application.
+  Clamp padded ink to the CropBox before dividing the displayed rectangle.
+  Transform each cell back to source coordinates. Bake the retained sheets
+  once before copying cells. `clipOutputPage` sets both page boxes and adds
+  an explicit content clip, also used by horizontal slices.
+- **pagesegments.ts** — `splitPageGroups` resolves local bookmark targets
+  at the exact depth, tests `GetText()` one page at a time or separates
+  content runs at blank sheets. Keep preambles, attach retained edge blanks
+  to their only neighbor and reuse `ExtractPages` for editable results.
 - **pagearchive.ts** — `ExportPageArchive` writes selected PDFs, split segments or
   rasters in a versioned ZIP. PDF members use `ExtractPages` and split discovery
   shares `pagesegments.ts` with `SplitBy`. Apply byte and entry limits during
   assembly and raster limits before canvas allocation. `ReadPageArchive`
   checks the manifest, exact ZIP membership and SHA-256 digests before returning.
-- **scaninspect.ts** — read-only scan inspection behind `Document.InspectScans`. Map the bounds of ink pixels through the inverse render transform. Use the ink tolerance only for blank detection and bounds. Group duplicates by dimensions and SHA-256, then re-render a representative and compare RGB bytes. Retain page numbers across the scan so raster memory stays independent of document length.
+- **scaninspect.ts** — map the outer edges of ink pixels through the
+  inverse device transform and clamp to the source CropBox. Index page
+  numbers by dimensions and SHA-256. Re-render a representative and verify
+  all RGB bytes for each candidate group, including on hash collisions.
+  This bounds the number of rasters held during inspection.
 - **pixeldiff.ts**, **comparerendering.ts** — graphical comparison
   (`aq4a.5`), behind `Document.CompareRendering`. `pixeldiff.ts` is a LEAF
   importing nothing (images in, numbers out); `comparerendering.ts` renders
@@ -11545,14 +11745,23 @@ Source (`src/`):
   at the left edge (`test/helpers/build-untagged-list-pdf.ts`), the shape a
   third-party producer emits. Building them with `AddMarkdown` measures our
   renderer, not the inference.
-- **xlsxpages.ts** maps the displayed CropBox to worksheet tracks. **xlsxmedia.ts** checks
-  image and mask dimensions and workbook budgets, and interns identical encoded bytes.
+- **xlsxpages.ts** maps the displayed CropBox, rotation and UserUnit to a
+  96-dpi grid. Group horizontal runs by baseline and gap. **xlsxmedia.ts**
+  checks image and mask dimensions and workbook budgets, and shares
+  identical encoded bytes across sheets.
   **xlsxdrawing.ts** writes picture anchors in EMUs and the worksheet-to-drawing-to-media
   relationships. `scripts/check-xlsx-package.py` reads both Go fixture layouts using
   openpyxl, including the deliberate literal text treatment of quantities (`cfgh.3`).
-- **xlsxexport.ts** maps selected original page tables to worksheets. It shares the continuation groups in `tablestitch.ts` while retaining source row numbers for omission reporting. Nested worksheets name the parent sheet ID and its destination cell after stitching. Both public methods drive the same generator (cfgh.2).
+- **xlsxexport.ts** maps selected page tables to sheets (`cfgh.2`) and
+  shares continuation groups with `tablestitch.ts`. Keep a repeated first
+  row if dropping it would lose a nested table, a vertical span or a picture.
+  Both public methods drive the same generator.
+  By default a nested sheet names the parent sheet ID and destination cell
+  after stitching. With `stackTables` (`zn6r.4`) the depth-first walk writes
+  to one sheet. Keep page mode literal and reject enabled table-only features.
 - **xlsxtablegrid.ts** derives row heights and column widths from detected cell
-  bounds for XLSX table presentation. Stacked tables share worksheet columns.
+  bounds for XLSX table presentation. Stacked tables share worksheet columns
+  and use the widest recovered width in each column.
 - **xlsxtablematch.ts** matches a tagged table to a uniquely located ruled grid
   with the same cells and spans so that XLSX can recover undeclared cell bounds.
 - **xlsxtablepresentation.ts** recovers cell appearance and anchored pictures
@@ -11566,7 +11775,7 @@ Source (`src/`):
   It follows package relationships in workbook order through the bounded OPC
   reader. Cells use sparse, zero-based coordinates and merges use spans.
   Formula text and cached values are kept separately. Conversion issues name
-  the worksheet and cell address. It also reads row and column dimensions,
+  the worksheet and, when available, the cell address. It also reads row and column dimensions,
   cell style references, visibility and the workbook date system.
 - **xlsxparts.ts** resolves internal OPC parts and parses worksheet and drawing
   XML using the strict and transitional namespaces and the caller's load limits.
@@ -11576,27 +11785,28 @@ Source (`src/`):
   and JPEG pictures at absolute, one-cell and two-cell anchors.
 - **xlsxlayout.ts** maps the bounded visible worksheet grid to a table with fixed
   row heights, projecting spans and picture anchors onto the same row and column edges.
-- **xlsxformula.ts** parses the supported Excel expressions and gathers their
-  resolved field references. **xlsxcalculations.ts** orders the live formulas
-  and reports unsupported or circular dependencies. It sets `/AA /C` on
-  supported result fields and lists them in the AcroForm's `/CO` array
-  in dependency order, including references across sheets. Unsupported formulas
-  and their dependents keep their cached results. **xlsxformulaaction.ts**
-  writes the viewer calculation scripts and rebinds their field names on copy.
+- **xlsxformula.ts** parses the bounded Excel subset and resolves A1
+  references, expanding rectangles only inside `SUM`. **xlsxcalculations.ts**
+  builds the dependency graph across all sheets (`bd9s.2`). It installs
+  `/AA /C` on supported result fields and lists them in the AcroForm's
+  `/CO` array in dependency order. **xlsxformulaaction.ts** serializes
+  field names and values as data. It preserves typed results between
+  actions and tracks failed calculations so downstream actions retain
+  their last valid displays.
 - **xlsximport.ts** implements the page layout for `Document.AddXlsx`
   (`zn6r.2`). It scales a sheet uniformly, paginates at safe row breaks, and
   paints the table and clipped pictures into a private document before appending.
-  With `interactiveForms` it places editable numeric inputs and read-only
+  With `interactiveForms` (`bd9s.1`) it places editable numeric inputs and read-only
   formula results at those coordinates. Their initial appearances work in
   viewers with scripting disabled.
   The ordinary form-copy path reconnects page and field references and resolves
   naming collisions when that draft is appended to the destination.
-- **xlsxpackage.ts** writes ordered worksheets for the tables-first exporter
+- **xlsxpackage.ts** writes ordered worksheets for table and page modes
   (`cfgh.1`). It passes workbook and worksheet parts to `buildOoxmlPackage`.
   Cell types come from the input values, so identifiers and formula-like text
   keep their spelling. Merge coordinates are zero-based, and only the anchor
-  can hold a value. `scripts/check-xlsx-package.py` opens the generated test
-  workbook in openpyxl and checks the cell types, ordering and merge.
+  can hold a value. `scripts/check-xlsx-package.py` opens generated workbooks
+  with openpyxl and checks ordering, types, formats, merges, styles and anchors.
 - **zip.ts**, **ooxml.ts**, **docxpackage.ts**, **crc32.ts** — the OOXML package
   writer behind DOCX export (`8yt9`). Three layers, each ignorant of the one
   above: `zip.ts` turns entries into archive bytes over `node:zlib`'s
@@ -15237,6 +15447,9 @@ Source (`src/`):
   the direct cast (TS2352) — vitest strips types and stays green, which is how
   it reached a commit with `npm run typecheck` red.
 - **node.ts** — file-based convenience wrappers for PDF operations and imports.
+  Capture `overwrite` at entry and route each output through `fileoutput.ts`.
+  Split pages, extracted images and Markdown assets publish sequentially.
+  A write error stops the batch without rolling back earlier files.
   `mergePdfFiles` owns its inputs until
   all borrowed stream ranges have been written. It uses positional reads for
   ordinary merges of two or more regular inputs totaling at least 64 MiB with

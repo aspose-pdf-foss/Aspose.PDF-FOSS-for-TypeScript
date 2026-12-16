@@ -1,5 +1,8 @@
 # OpenSSL CMS SignerIdentifier fixtures
 
+See the [OpenSSL signer identification tests](../../cms-signer-id.test.ts)
+and the [public API guide](../../../README.md#read-a-signature-report).
+
 OpenSSL 3.5.9 created detached CMS signatures over the same two byte ranges of
 a minimal one-page PDF. The generator assembled the PDF directly and placed
 each DER signature in its reserved `/Contents` string. It used `openssl cms

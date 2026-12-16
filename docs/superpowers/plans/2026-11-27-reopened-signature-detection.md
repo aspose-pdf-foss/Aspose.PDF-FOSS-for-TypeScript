@@ -1,5 +1,9 @@
 # Preserve untouched signed inputs on explicit incremental save
 
+> Implemented in `5916ebf5` for `cqzf.1`. See the
+> [implementation checks](../notes/2026-12-16-signed-saves-and-file-output.md)
+> and [preservation on reopen](../../../README.md#save-a-reopened-signed-pdf).
+
 1. Extend `test/sign-incremental-survival.test.ts` with byte comparisons for a
    valid signed input, a nested signature without flags and a flag-only input.
    Check unsigned empty fields and trailer-only edits as controls. Run the

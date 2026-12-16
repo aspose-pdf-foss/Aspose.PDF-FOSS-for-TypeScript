@@ -2244,9 +2244,9 @@ export function addFreeText(doc: Document, page: Page, opts: FreeTextOptions): F
   return annot;
 }
 
-/** Options for Page.AddRedact. Exactly one of `quads` or `rect`.
- *  (Named distinctly from `RedactOptions` in redact.ts, which configures the
- *  unrelated destructive `Redact`.) */
+/** Supply exactly one of `quads` or `rect` to Page.AddRedact. The mark
+ *  leaves content intact until ApplyRedactions edits the bounding rectangle
+ *  of each quad. Use `color` for the outline and `fill` for the applied box. */
 export interface RedactAnnotationOptions {
   /** /QuadPoints: 8·n finite numbers (4 corner points per marked quad). */
   quads?: number[];
