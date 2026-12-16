@@ -8,6 +8,17 @@ import { decodeTier2 } from './jpxt2.js';
 import { decodeCodeBlock } from './jpxt1.js';
 import { inverseDwt, ResolutionSpec, Subband } from './jpxwavelet.js';
 
+/** Per-decode progress, available even when a short packet throws. Byte counts
+ * start at SOC and Tier-1 counts the segment bytes handed to MQ. @internal */
+export class JpxWork {
+  markers = 0;
+  markerBytes = 0;
+  packets = 0;
+  packetBytes = 0;
+  tier1Bytes = 0;
+  coefficientVisits = 0;
+}
+
 export interface ComponentSpec { precision: number; signed: boolean; xrSiz: number; yrSiz: number }
 export interface CodingStyle {
   progression: 0 | 1 | 2 | 3 | 4; // 0=LRCP 1=RLCP 2=RPCL 3=PCRL 4=CPRL
@@ -53,9 +64,10 @@ export function extractCodestream(buf: Uint8Array): Uint8Array {
 }
 
 /** Parse the codestream main header + single tile into a Codestream model. */
-export function parseCodestream(buf: Uint8Array, limits: LoadLimits = LoadLimits.defaults): Codestream {
+export function parseCodestream(buf: Uint8Array, limits: LoadLimits = LoadLimits.defaults, work?: JpxWork): Codestream {
   if (!(buf.length >= 2 && buf[0] === 0xff && buf[1] === 0x4f)) throw new PdfParseError('JPX: missing SOC marker');
   let p = 2;
+  if (work) { work.markers++; work.markerBytes = p; }
   let siz: Partial<Codestream> | undefined;
   const comps: ComponentSpec[] = [];
   let cod: CodingStyle | undefined;
@@ -66,6 +78,7 @@ export function parseCodestream(buf: Uint8Array, limits: LoadLimits = LoadLimits
   while (p + 2 <= buf.length) {
     const markerPos = p;
     const m = u16(buf, p); p += 2;
+    if (work) { work.markers++; work.markerBytes = p; }
     if (m === 0xffd9) break; // EOC
     if (m === 0xff93) { // SOD — start of tile data (single tile)
       let end = buf.length;
@@ -76,11 +89,14 @@ export function parseCodestream(buf: Uint8Array, limits: LoadLimits = LoadLimits
     }
     if (p + 2 > buf.length) break;
     const len = u16(buf, p);
+    if (len < 2 || len > buf.length - p) throw new PdfParseError('JPX: invalid marker length', markerPos);
     const seg = buf.subarray(p + 2, p + len);
     p += len;
+    if (work) work.markerBytes = p;
 
     switch (m) {
       case 0xff51: { // SIZ
+        if (siz || seg.length < 36) throw new PdfParseError('JPX: invalid SIZ', markerPos);
         const xsiz = u32(seg, 2), ysiz = u32(seg, 6), xosiz = u32(seg, 10), yosiz = u32(seg, 14);
         const xtsiz = u32(seg, 18), ytsiz = u32(seg, 22), xtosiz = u32(seg, 26), ytosiz = u32(seg, 30);
         const csiz = u16(seg, 34);
@@ -89,6 +105,8 @@ export function parseCodestream(buf: Uint8Array, limits: LoadLimits = LoadLimits
         // it must run BEFORE the tile count, or an absurd grid is reported as
         // "multiple tiles unsupported", which names no limit at all.
         limits.enforce('maxImagePixels', Math.max(0, xsiz - xosiz) * Math.max(0, ysiz - yosiz), 'JPX image');
+        if (xsiz <= xosiz || ysiz <= yosiz || !csiz || seg.length < 36 + 3 * csiz)
+          throw new PdfParseError('JPX: invalid component geometry', markerPos);
         if (csiz > 3) throw new UnsupportedFeatureError(`JPX: ${csiz} components (>3) unsupported`);
         for (let i = 0; i < csiz; i++) {
           const ssiz = seg[36 + i * 3], xr = seg[37 + i * 3], yr = seg[38 + i * 3];
@@ -101,12 +119,16 @@ export function parseCodestream(buf: Uint8Array, limits: LoadLimits = LoadLimits
         break;
       }
       case 0xff52: { // COD
+        if (seg.length < 10) throw new PdfParseError('JPX: short COD', markerPos);
         const scod = seg[0];
         if (scod & 0x01) throw new UnsupportedFeatureError('JPX: custom precinct partitions unsupported');
         const progression = seg[1] as CodingStyle['progression'];
         const layers = u16(seg, 2);
         const mct = seg[4] === 1;
         const levels = seg[5];
+        // Bound the resolution grid and keep both partition strides positive.
+        if (!layers || levels > 32 || seg[6] + seg[7] > 8)
+          throw new PdfParseError('JPX: invalid coding dimensions', markerPos);
         const cbW = 1 << (seg[6] + 2), cbH = 1 << (seg[7] + 2);
         const transform = seg[9]; // 0 = 9/7 irreversible, 1 = 5/3 reversible
         cod = { progression, layers, levels, cbW, cbH, reversible: transform === 1, mct };
@@ -127,6 +149,7 @@ export function parseCodestream(buf: Uint8Array, limits: LoadLimits = LoadLimits
       case 0xff5e: // RGN
         throw new UnsupportedFeatureError('JPX: region of interest (RGN) unsupported');
       case 0xff90: { // SOT
+        if (seg.length < 8) throw new PdfParseError('JPX: short SOT', markerPos);
         sotStart = markerPos;
         psot = u32(seg, 2);
         break;
@@ -152,14 +175,13 @@ function subbandQcdIndex(level: number, type: string): number {
 }
 
 /** Decode a JPEG 2000 codestream (bare J2K or JP2 box) to interleaved 8-bit samples. */
-export function decodeJpx(bytes: Uint8Array, limits: LoadLimits = LoadLimits.defaults): JpxImage {
-  const cs = parseCodestream(extractCodestream(bytes), limits);
+export function decodeJpx(bytes: Uint8Array, limits: LoadLimits = LoadLimits.defaults, work?: JpxWork): JpxImage {
+  const cs = parseCodestream(extractCodestream(bytes), limits, work);
   const width = cs.xsiz - cs.xosiz, height = cs.ysiz - cs.yosiz;
   const nc = cs.comps.length;
-  const N = cs.cod.levels;
   const reversible = cs.cod.reversible;
   const guardBits = cs.qcd.guardBits;
-  const coded = decodeTier2(cs);
+  const coded = decodeTier2(cs, work);
   const planes: Float32Array[] = [];
 
   for (let c = 0; c < nc; c++) {
@@ -177,7 +199,10 @@ export function decodeJpx(bytes: Uint8Array, limits: LoadLimits = LoadLimits.def
         for (const cb of sb.blocks) {
           const bw = cb.x1 - cb.x0, bh = cb.y1 - cb.y0;
           const numBitPlanes = Math.max(0, mb - cb.zeroBitPlanes);
-          const dec = decodeCodeBlock({ width: bw, height: bh, data: cb.segment, passes: cb.passes, zeroBitPlanes: cb.zeroBitPlanes, numBitPlanes, sbType: cb.sbType });
+          const dec = decodeCodeBlock({
+            width: bw, height: bh, data: cb.segment, passes: cb.passes,
+            zeroBitPlanes: cb.zeroBitPlanes, numBitPlanes, sbType: cb.sbType,
+          }, work);
           for (let yy = 0; yy < bh; yy++) for (let xx = 0; xx < bw; xx++) {
             coeffs[(cb.y0 - sb.y0 + yy) * sw + (cb.x0 - sb.x0 + xx)] = dec[yy * bw + xx] * delta;
           }

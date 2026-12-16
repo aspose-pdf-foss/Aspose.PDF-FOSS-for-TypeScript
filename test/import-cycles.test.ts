@@ -82,7 +82,7 @@ function twoCycles(g = graph()): string[] {
 
 // Every one of these is the same shape: a facade owning the primitive that the
 // modules it delegates to build back — jbig2.ts's `newBitmap`/`combine`,
-// jpeg.ts's `ZIGZAG`/`forEachBlockInScan`, jpx.ts's `Codestream`,
+// jpeg.ts's `ZIGZAG`/`forEachBlockInScan`,
 // svgfilterfx.ts's `makeSurface`, html.ts's `escapeHtml`, flow.ts's element
 // builders, page.ts's `Page` class. They are recorded rather than endorsed:
 // CLAUDE.md documents the opposite extraction for colornames.ts, preformat.ts,
@@ -101,13 +101,12 @@ const KNOWN = [
   'jpeg.ts <-> jpegarith.ts',
   'jpeg.ts <-> jpeghier.ts',
   'jpeg.ts <-> jpeglossless.ts',
-  'jpx.ts <-> jpxt2.ts',
   'page.ts <-> raster.ts',
   'svgfilterfx.ts <-> svgfilterlight.ts',
 ].sort();
 
 describe('the import graph of src/', () => {
-  // The whole point of the baseline: a 16th pair means the edge you just added
+  // The whole point of the baseline: an extra pair means the edge you just added
   // closed a cycle, and a missing one means an extraction landed and this list
   // should shrink. Either way it is a red build rather than a discovery years
   // later — which is what the prose one-liner could never be.

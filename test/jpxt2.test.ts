@@ -1,10 +1,48 @@
 import { describe, it, expect } from 'vitest';
-import { Bio, TagTree } from '../src/jpxt2.js';
+import { Bio, TagTree, decodeTier2 } from '../src/jpxt2.js';
+import { PdfParseError } from '../src/errors.js';
+import { JpxWork, parseCodestream } from '../src/jpx.js';
+import { lossless_gray_j2k } from './helpers/jpx-fixtures.js';
 
-// Tier-2 packet iteration is validated end-to-end in test/jpx.test.ts. These unit
-// tests pin the two primitives: the bit-stuffed reader and the quad tag-tree.
+describe('Tier-2 packet bounds', () => {
+  it('requires space for at least one header byte per packet before iteration', () => {
+    const cs = parseCodestream(lossless_gray_j2k);
+    const work = new JpxWork();
+    cs.tileData = new Uint8Array(3); // four resolutions, one component and layer
+    expect(() => decodeTier2(cs, work)).toThrow(PdfParseError);
+    expect(work.packets).toBe(0);
+    cs.tileData = new Uint8Array(4);
+    expect(decodeTier2(cs)[0]).toHaveLength(4);
+  });
+
+  it('rejects lengths that would wrap or reverse the body cursor', () => {
+    const cs = parseCodestream(lossless_gray_j2k);
+    cs.cod.levels = 0;
+    // Include LL, zero skipped planes, one pass, then 30 unary increments.
+    cs.tileData = Uint8Array.of(0xef, 0xff, 0x7f, 0xff, 0x70, 0, 0, 0, 0, 0);
+    expect(() => decodeTier2(cs)).toThrow(PdfParseError);
+    // A legal 32-bit field must still be read as unsigned.
+    expect(new Bio(Uint8Array.of(0x80, 0, 0, 1), 0, 4).read(32)).toBe(0x80000001);
+  });
+
+  it('bounds accumulated passes before merging more layers', () => {
+    const cs = parseCodestream(lossless_gray_j2k);
+    cs.cod.levels = 0;
+    cs.cod.layers = 2;
+    // Two contributions of 100 passes (1111 11111 0111111), one byte each.
+    cs.tileData = Uint8Array.of(0xff, 0x7b, 0xf0, 0x04, 1, 0xff, 0x77, 0xe0, 0x08, 2);
+    expect(() => decodeTier2(cs)).toThrow(/passes/);
+  });
+});
 
 describe('Tier-2 primitives', () => {
+  it('refuses to synthesize header bits or a stuffed byte past the tile boundary', () => {
+    const bio = new Bio(Uint8Array.of(0xff, 0), 0, 1);
+    expect(bio.read(8)).toBe(255);
+    expect(() => bio.inalign()).toThrow(PdfParseError);
+    expect(() => new Bio(new Uint8Array(), 0, 0).getbit()).toThrow(PdfParseError);
+  });
+
   it('Bio reads MSB-first with 0xFF bit-unstuffing', () => {
     // 0xFF then 0x7F: after 0xFF only 7 bits of the next byte are valid (MSB stuffed).
     const bio = new Bio(Uint8Array.from([0xff, 0x7f]), 0, 2);

@@ -1,8 +1,18 @@
 import { describe, it, expect } from 'vitest';
 import { parseCodestream, extractCodestream } from '../src/jpx.js';
+import { PdfParseError } from '../src/errors.js';
 import { lossless_gray_j2k, jp2box_j2k } from './helpers/jpx-fixtures.js';
 
 describe('JPEG 2000 codestream parse', () => {
+  it('rejects a COD segment too short for the block dimensions or with a wrapping shift', () => {
+    const bytes = Buffer.from(lossless_gray_j2k);
+    const cod = bytes.indexOf(Buffer.from([0xff, 0x52]));
+    bytes[cod + 10] = 29; // shifting 1 by 31 would give partition a negative stride
+    expect(() => parseCodestream(bytes)).toThrow(PdfParseError);
+    bytes[cod + 3] = 8;
+    expect(() => parseCodestream(bytes)).toThrow(PdfParseError);
+  });
+
   it('unwraps a JP2 box container to a bare codestream (SOC)', () => {
     const cs = extractCodestream(jp2box_j2k);
     expect(cs[0]).toBe(0xff);

@@ -3,7 +3,8 @@
 // components, and assembles each code-block's coded byte segment for Tier-1.
 // Baseline scope: a single tile with a single (maximal) precinct per resolution.
 
-import { Codestream } from './jpx.js';
+import type { Codestream, JpxWork } from './jpx.js';
+import { PdfParseError } from './errors.js';
 
 /** Packet-header bit reader — the OpenJPEG `bio` model. MSB-first with the
  *  JPEG-2000 bit-stuffing rule: after a 0xFF byte the next byte carries 7 bits. */
@@ -11,19 +12,22 @@ export class Bio {
   bp: number;
   private buf = 0;
   private ct = 0;
-  constructor(private data: Uint8Array, start: number, private end: number) { this.bp = start; }
+  constructor(private data: Uint8Array, start: number, private end: number, private work?: JpxWork) { this.bp = start; }
   private bytein(): void {
+    // Unlike the MQ decoder, packet headers have no virtual 0xff padding.
+    // In particular, padding would never terminate the unary Lblock code.
+    if (this.bp >= this.end) throw new PdfParseError('JPX: truncated packet header');
     this.buf = (this.buf << 8) & 0xffff;
     this.ct = this.buf === 0xff00 ? 7 : 8;
-    if (this.bp >= this.end) this.buf += 0xff;
-    else this.buf += this.data[this.bp++];
+    this.buf += this.data[this.bp++];
+    if (this.work) this.work.packetBytes++;
   }
   getbit(): number {
     if (this.ct === 0) this.bytein();
     this.ct--;
     return (this.buf >> this.ct) & 1;
   }
-  read(n: number): number { let v = 0; for (let i = n - 1; i >= 0; i--) v += this.getbit() << i; return v; }
+  read(n: number): number { let v = 0; for (let i = 0; i < n; i++) v = v * 2 + this.getbit(); return v; }
   /** Byte-align at the end of a packet header; `bp` then points at the body. */
   inalign(): void { if ((this.buf & 0xff) === 0xff) this.bytein(); this.ct = 0; }
 }
@@ -92,7 +96,8 @@ function buildComponent(cs: Codestream): ResolutionCoded[] {
   const N = cs.cod.levels;
   const res: ResolutionCoded[] = [];
   for (let r = 0; r <= N; r++) {
-    const rw = Math.ceil(cw / (1 << (N - r))), rh = Math.ceil(ch / (1 << (N - r)));
+    const scale = 2 ** (N - r);
+    const rw = Math.ceil(cw / scale), rh = Math.ceil(ch / scale);
     const mk = (type: SubbandCoded['type'], x1: number, y1: number): SubbandCoded =>
       ({ type, x0: 0, y0: 0, x1, y1, blocks: [], cols: 1, inclTree: new TagTree(1, 1), zbpTree: new TagTree(1, 1) });
     let subbands: SubbandCoded[];
@@ -121,18 +126,21 @@ function readPassCount(bio: Bio): number {
 
 /** Decode all packets of the tile into per-component resolution geometry with
  *  each code-block's coded segment, total pass count, and zero-bit-planes filled. */
-export function decodeTier2(cs: Codestream): ResolutionCoded[][] {
+export function decodeTier2(cs: Codestream, work?: JpxWork): ResolutionCoded[][] {
   const nc = cs.comps.length;
+  const tile = cs.tileData;
+  const nl = cs.cod.layers;
+  const nr = cs.cod.levels + 1;
+  // Even an empty inline packet has a byte-aligned header. Check this
+  // lower bound before allocating the block grid and tag trees.
+  if (nc * nl * nr > tile.length) throw new PdfParseError('JPX: short tile for declared packets');
   const comps: ResolutionCoded[][] = [];
   for (let c = 0; c < nc; c++) comps.push(buildComponent(cs));
 
-  const tile = cs.tileData;
   let bytePos = 0;
-  const nl = cs.cod.layers;
-  const nr = cs.cod.levels + 1;
-
   const readPacket = (res: ResolutionCoded, layer: number): void => {
-    const bio = new Bio(tile, bytePos, tile.length);
+    if (work) work.packets++;
+    const bio = new Bio(tile, bytePos, tile.length, work);
     const contrib: { cb: CodeBlockCoded; len: number }[] = [];
     if (bio.getbit() === 1) { // non-empty packet
       for (const sb of res.subbands) {
@@ -152,8 +160,16 @@ export function decodeTier2(cs: Codestream): ResolutionCoded[][] {
           }
           if (!include) return;
           const passes = readPassCount(bio);
-          while (bio.getbit() === 1) cb.lblock++;
+          // QCD has at most 31 exponent + 7 guard - 1 magnitude planes.
+          // One cleanup then three passes per subsequent plane. Bound the
+          // total across layers BEFORE repeated merges or Tier-1 scans.
+          if (cb.passes + passes > 3 * (31 + 7 - 1) - 2)
+            throw new PdfParseError('JPX: too many code-block passes');
+          while (bio.getbit() === 1) {
+            if (++cb.lblock > 32) throw new PdfParseError('JPX: excessive packet length width');
+          }
           const lenBits = cb.lblock + Math.floor(Math.log2(passes));
+          if (lenBits > 32) throw new PdfParseError('JPX: excessive packet length width');
           const len = bio.read(lenBits);
           cb.passes += passes;
           contrib.push({ cb, len });
@@ -163,11 +179,13 @@ export function decodeTier2(cs: Codestream): ResolutionCoded[][] {
     bio.inalign();
     let body = bio.bp;
     for (const { cb, len } of contrib) {
+      if (len > tile.length - body) throw new PdfParseError('JPX: truncated packet body');
       const chunk = tile.subarray(body, body + len);
       const merged = new Uint8Array(cb.segment.length + chunk.length);
       merged.set(cb.segment, 0); merged.set(chunk, cb.segment.length);
       cb.segment = merged;
       body += len;
+      if (work) work.packetBytes += len;
     }
     bytePos = body;
   };

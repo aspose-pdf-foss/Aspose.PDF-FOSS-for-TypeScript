@@ -800,7 +800,7 @@ Source (`src/`):
   `[\s\S]*?` crossed STATEMENT boundaries, letting a `node:` import anchor
   `^import` and reach the NEXT statement's `from`, which counted type-only
   imports as value edges. That third one is why `k738` itself reported 18
-  cycles where there are 15.
+  cycles where the compiler-based check found 15 at the time.
   **Measured 2026-09-10:** 353 modules, ~1,266 value edges, **15**
   value-import 2-cycles, confirmed against the TypeScript compiler API rather
   than a fourth regex. Every one is the same shape — a facade owning the
@@ -808,7 +808,8 @@ Source (`src/`):
   `newBitmap`/`combine` (5 pairs), `jpeg.ts`'s `ZIGZAG`/`forEachBlockInScan`
   (3), `jpx.ts`'s `Codestream`, `svgfilterfx.ts`'s `makeSurface`, `cms.ts` and
   `rfc3161.ts`, `html.ts`'s `escapeHtml` (2), `flow.ts`'s element builders,
-  `page.ts`'s `Page`.
+  `page.ts`'s `Page`. Since `u2lw.1`, both JPX tiers explicitly import
+  types only from `jpx.ts`, leaving 14 pairs in the source-level check.
   **So the premise here was wrong TWICE:** there was no zero to be first past,
   and `imagedecode.ts` ↔ `image.ts` would have been EXACTLY the `jbig2.ts`
   shape — a facade and the decoder it extracted — so not even novel in kind.

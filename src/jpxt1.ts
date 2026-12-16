@@ -5,6 +5,7 @@
 // cleanup pass; each subsequent bit-plane runs SP, MR, CU in order.
 
 import { MqDecoder } from './jpxmq.js';
+import type { JpxWork } from './jpx.js';
 
 export interface CodeBlockDecode {
   width: number;
@@ -52,10 +53,16 @@ function zcContext(sbType: string, h: number, v: number, d: number): number {
 }
 
 /** Decode one code-block to signed reconstructed magnitudes (row-major). */
-export function decodeCodeBlock(cb: CodeBlockDecode): Int32Array {
+export function decodeCodeBlock(cb: CodeBlockDecode, work?: JpxWork): Int32Array {
   const { width: w, height: h, data, passes, numBitPlanes, sbType } = cb;
   const out = new Int32Array(w * h);
   if (passes === 0 || data.length === 0) return out;
+  // Blocks partition the SIZ pixel budget once per component. Tier-2
+  // bounds cumulative passes, including those with zero new bytes.
+  if (work) {
+    work.tier1Bytes += data.length;
+    work.coefficientVisits += w * h * passes;
+  }
 
   const mag = new Uint32Array(w * h);      // magnitude (0 ⇒ insignificant)
   const sign = new Uint8Array(w * h);      // 0 = +, 1 = −
