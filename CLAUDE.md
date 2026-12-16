@@ -10555,8 +10555,9 @@ Source (`src/`):
   progressive DCT decode, extended by **jpegarith.ts** arithmetic,
   **jpeglossless.ts** lossless, and **jpeghier.ts** hierarchical JPEG modes),
   **jpx.ts** (`JPXDecode` / JPEG 2000, ISO 15444-1: codestream decoder over
-  **jp2.ts** box framing and enumerated colour space,
-  **jpxsamples.ts** component sample placement, precision scaling and sYCC conversion,
+  **jp2.ts** box framing, colour models, palettes and channel definitions,
+  **jpxsamples.ts** component placement, palette lookup, separate opacity,
+  precision scaling and sYCC conversion,
   **jpxgrid.ts** component and precinct geometry and packet order,
   **jpxheaders.ts** progression changes and packed PPM/PPT headers,
   **jpxparams.ts** tile and component coding, quantization and Maxshift inheritance,

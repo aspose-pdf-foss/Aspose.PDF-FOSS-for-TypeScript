@@ -1265,6 +1265,12 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ### Fixed
 
+- **Decode JP2 palettes and channel definitions.** Palette images returned
+  indices and four-component images failed to decode. `DecodeJpx()` now
+  returns mapped colour samples with optional `alpha` and `premultiplied`
+  fields. `Decode()` returns colour samples alone. Both RGB test images
+  and the separate opacity plane match the references exactly. (u2lw.9)
+
 - **Scale JPEG 2000 samples and decode subsampled colour.** Signed samples
   lost their negative range and 12-bit gray values were truncated. The
   decoder now rounds across the full sample range, expands subsampled

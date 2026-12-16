@@ -122,3 +122,16 @@ image exactly. Truncation previously changed 447 gray values.
 A separate 5×5 test stream starts at (1, 1) and has 25 one-pixel tiles.
 Only four tiles carry chroma. Its 8-bit values exercise clipping, while
 its 12-bit version checks that RGB conversion precedes scaling.
+
+## Palette, colour and opacity channels (u2lw.9)
+
+`ext_palette.jp2`, `ext_palette.pixels`, `ext_rgba_cdef.jp2` and
+`ext_rgba_cdef.alpha` come unchanged from the same MIT-licensed commit.
+The [generator](https://github.com/aspose-pdf-foss/Aspose.PDF-FOSS-for-Cpp/blob/db3c09f3f4226369d2d5bf5f355a50a4e17b4402/tests/fixtures/jpx/generate_fixtures_ext.py#L410-L433)
+maps one component through a 16-entry RGB palette. Its second image
+stores opacity, blue, green and red in that order. The upstream
+`ext_rgba_cdef.pixels` has the same SHA-256 as `ext_offsets_53.pixels`,
+so the tests share that reference. Both images must match all 8,601
+colour samples. The test compares opacity independently with all 2,867
+bytes of the alpha file (SHA-256
+`95228a3ad4b03869c4c2f47ea0202a9989e94d80411d23394c415b0040147ef6`).

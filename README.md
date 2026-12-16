@@ -5276,8 +5276,8 @@ multiple tiles and tile-parts, nonzero image and tile origins,
 custom precincts, multiple quality layers, all five progression orders
 (LRCP/RLCP/RPCL/PCRL/CPRL), the 5/3 reversible (lossless) and 9/7 irreversible
 (lossy) wavelet transforms with the full MQ arithmetic coder and EBCOT
-Tier-1/Tier-2 entropy path, and 1-component (grayscale) or 3-component (RGB) with
-the RCT/ICT multiple-component transforms.
+Tier-1/Tier-2 entropy path, grayscale, RGB and CMYK samples, and the RCT/ICT
+multiple-component transforms.
 
 Signed and unsigned components from 1 to 16 bits are scaled over their
 full range to 8 bits, rounding to the nearest value. `DecodeJpx().bitDepth`
@@ -5286,6 +5286,16 @@ subsampled components on the image grid, including at odd tile edges.
 For JP2 images tagged as sYCC (`colr` value 18), it converts to RGB at
 source precision before scaling. Bare J2K streams with three components
 are treated as RGB after any codestream transform.
+
+For JP2 files, the decoder expands palette entries (`pclr`) through the
+component map (`cmap`) and orders the resulting channels by their definitions
+(`cdef`). `Decode()` returns the colour samples. `DecodeJpx()` also exposes
+declared opacity as a separate `alpha` array with one byte per pixel
+(0 transparent, 255 opaque). When present, `premultiplied` is `true` for
+associated colour samples and `false` for straight alpha. The decoder leaves
+associated samples premultiplied. Four CMYK channels remain four colour
+samples per pixel. An embedded ICC header identifies gray, RGB or CMYK
+samples without applying a profile transform.
 
 Code-blocks can combine selective arithmetic coding
 bypass (`BYPASS`), context reset (`RESET`), termination after each pass
@@ -5307,8 +5317,10 @@ header's shift for that component. A shift of zero clears it.
 
 `Decode()` and `DecodeJpx()` throw `UnsupportedFeatureError` for derived
 quantization, ROI styles other than Maxshift, components above 16 bits and
-more than three components. A multiple-component transform requires matching
-sample grids and wavelet transforms. Recovery leaves those checks in place.
+more than four codestream components. Unsupported JP2 colour models and
+per-colour opacity also raise `UnsupportedFeatureError`. A multiple-component
+transform requires matching sample grids and wavelet transforms for its
+first three components. Recovery leaves those checks in place.
 
 #### Recover a Truncated JPEG 2000 Image
 
@@ -6361,7 +6373,7 @@ for work-unit boundaries and mutation/lifetime rules.
 | `HideAction` | Hide or show the annotations and field names listed in `targets`. |
 | `JavaScriptAction` | A JavaScript action. |
 | `JpxDecodeOptions` | Set `recover: true` to keep complete packets when a JPEG 2000 tile is truncated. Defaults to strict decoding. |
-| `JpxImage` | Codestream `width`, `height`, component count `comps`, first component source `bitDepth`, interleaved 8-bit `data` and optional `recovery`. |
+| `JpxImage` | Codestream `width`, `height` and first component source `bitDepth`. `comps` counts the interleaved 8-bit colour channels in `data`. Declared opacity adds `alpha` (one byte per pixel) and `premultiplied` (boolean). A partial result includes `recovery`. |
 | `JpxRecovery` | `reason` is `truncated-header` or `truncated-body`. `completePackets` includes empty packets. `totalPackets` is the expected count for that tile. `packetOffset` counts bytes before the discarded packet across that tile's payloads, excluding tile-part headers and packed headers. |
 | `Layer` | A single optional-content group (layer): a live handle over its /OCG dict. |
 | `LayerConfig` | A viewing configuration (/D or a /Configs entry). |

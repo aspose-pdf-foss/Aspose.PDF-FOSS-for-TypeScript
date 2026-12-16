@@ -129,7 +129,7 @@ export class HeaderParams {
       const roiShift = this.rgn[c] ?? main.rgn[c] ?? 0;
       if (quant.steps.length < 1 + 3 * coding.levels)
         throw new PdfParseError(`JPX: missing quantization steps for component ${c}`);
-      if (cod.mct && c && coding.reversible !== params[0].coding.reversible)
+      if (cod.mct && c > 0 && c < 3 && coding.reversible !== params[0].coding.reversible)
         throw new UnsupportedFeatureError('JPX: mixed wavelet transforms with MCT unsupported');
       params.push({ coding, quant, roiShift });
     }

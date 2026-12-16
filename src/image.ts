@@ -119,7 +119,8 @@ export class ImageInfo {
     return decodeImageStream(this.doc, this.stream);
   }
 
-  /** Decode a JPEG 2000 image. With `recover: true`, inspect `result.recovery`
+  /** Decode a JPEG 2000 image. Declared JP2 opacity is returned in `result.alpha`
+   *  separately from the colour samples. With `recover: true`, inspect `result.recovery`
    *  for a partial result. Ordinary Decode(), export and rendering stay strict. */
   DecodeJpx(options: JpxDecodeOptions = {}): JpxImage {
     return decodeJpxStream(this.doc, this.stream, options);

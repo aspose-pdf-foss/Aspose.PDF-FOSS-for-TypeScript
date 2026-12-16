@@ -3,7 +3,7 @@
 
 import { PdfParseError, UnsupportedFeatureError } from './errors.js';
 import { LoadLimits } from './loadlimits.js';
-import { readJp2 } from './jp2.js';
+import { readJp2, resolveChannels } from './jp2.js';
 import { JpxSamples } from './jpxsamples.js';
 import { HeaderFragments, PpmReader, readProgressions, type ProgressionVolume } from './jpxheaders.js';
 import { HeaderParams, type CodingStyle, type ComponentParams, type QuantSpec } from './jpxparams.js';
@@ -128,7 +128,7 @@ export function parseCodestream(buf: Uint8Array, limits: LoadLimits = LoadLimits
           throw new PdfParseError('JPX: invalid component geometry', markerPos);
         if (xtosiz > xosiz || ytosiz > yosiz || xtosiz + xtsiz <= xosiz || ytosiz + ytsiz <= yosiz)
           throw new PdfParseError('JPX: invalid tile grid', markerPos);
-        if (csiz > 3) throw new UnsupportedFeatureError(`JPX: ${csiz} components (>3) unsupported`);
+        if (csiz > 4) throw new UnsupportedFeatureError(`JPX: ${csiz} components (>4) unsupported`);
         for (let i = 0; i < csiz; i++) {
           const ssiz = seg[36 + i * 3], xr = seg[37 + i * 3], yr = seg[38 + i * 3];
           if (!xr || !yr) throw new PdfParseError('JPX: invalid component sampling', markerPos);
@@ -210,7 +210,7 @@ export function parseCodestream(buf: Uint8Array, limits: LoadLimits = LoadLimits
   const tiles: Tile[] = [];
   for (const { header, ...tile } of index) {
     const { cod, params } = header.resolve(main, comps.length);
-    if (cod.mct && comps.some(c => c.xrSiz !== comps[0].xrSiz || c.yrSiz !== comps[0].yrSiz))
+    if (cod.mct && comps.slice(0, 3).some(c => c.xrSiz !== comps[0].xrSiz || c.yrSiz !== comps[0].yrSiz))
       throw new UnsupportedFeatureError('JPX: MCT with unequal component grids unsupported');
     let progressions: ProgressionVolume[] = [];
     tile.partCount ||= tile.parts.length;
@@ -248,9 +248,14 @@ export interface JpxRecovery {
 export interface JpxImage {
   width: number;
   height: number;
+  /** Number of interleaved colour channels, excluding any opacity. */
   comps: number;
-  /** Interleaved 8-bit samples. */
+  /** Interleaved 8-bit colour samples in mapped channel order. */
   data: Uint8Array;
+  /** One 8-bit opacity sample per pixel when JP2 declares an opacity channel. */
+  alpha?: Uint8Array;
+  /** True for associated colour samples (cdef type 2), false for straight alpha. */
+  premultiplied?: boolean;
   /** Source precision of the first component. */
   bitDepth: number;
   /** Present only when incomplete packet data was discarded. */
@@ -269,20 +274,24 @@ function subbandQcdIndex(level: number, type: string): number {
 export function decodeJpx(
   bytes: Uint8Array, limits: LoadLimits = LoadLimits.defaults, options: JpxDecodeOptions = {}, work?: JpxWork,
 ): JpxImage {
-  const { codestream, sycc } = readJp2(bytes, options.recover);
+  const { codestream, header } = readJp2(bytes, options.recover);
   const cs = parseCodestream(codestream, limits, work);
   const width = cs.xsiz - cs.xosiz, height = cs.ysiz - cs.yosiz;
-  const nc = cs.comps.length;
-  if (sycc && nc !== 3) throw new PdfParseError('JPX: sYCC requires three components');
+  const layout = resolveChannels(header, cs.comps);
   let samples: JpxSamples | undefined;
   let recovery: JpxRecovery | undefined;
   for (const tile of cs.tiles) {
     const result = decodeTier2(cs, tile, work, options.recover === true);
     if (result.recovery) recovery = result.recovery;
-    samples ??= new JpxSamples(cs, sycc);
+    samples ??= new JpxSamples(cs, layout);
     reconstructTile(cs, tile, result.components, samples, work);
   }
-  const image: JpxImage = { width, height, comps: nc, data: samples!.finish(), bitDepth: cs.comps[0].precision };
+  if (!samples) throw new PdfParseError('JPX: missing image tiles');
+  const image: JpxImage = { width, height, comps: layout.color.length, data: samples.finish(), bitDepth: cs.comps[0].precision };
+  if (samples.alpha) {
+    image.alpha = samples.alpha;
+    image.premultiplied = layout.premultiplied;
+  }
   if (recovery) image.recovery = recovery;
   return image;
 }
@@ -324,7 +333,7 @@ function reconstructTile(cs: Codestream, tile: Tile, coded: ResolutionCoded[][],
   }
 
   // Inverse multiple-component transform (RCT reversible / ICT irreversible).
-  if (nc === 3 && tile.cod.mct) {
+  if (nc >= 3 && tile.cod.mct) {
     const reversible = tile.params[0].coding.reversible;
     const [p0, p1, p2] = planes;
     for (let i = 0; i < p0.length; i++) {
