@@ -32,17 +32,17 @@ describe('JPEG 2000 codestream parse', () => {
     expect(c.comps[0].signed).toBe(false);
     expect(c.cod.reversible).toBe(true);
     expect(c.cod.levels).toBeGreaterThanOrEqual(1);
-    expect(c.tileData.length).toBeGreaterThan(0);
+    expect(c.tiles[0].data.length).toBeGreaterThan(0);
   });
 
-  it('throws UnsupportedFeatureError on a multi-tile SIZ', () => {
+  it('rejects a multi-tile SIZ with no tile data', () => {
     const siz = buildSiz({ xsiz: 32, ysiz: 32, xtsiz: 16, ytsiz: 16, comps: 1 });
     expect(() => parseCodestream(siz)).toThrow(/tile/i);
   });
 
-  it('throws on component sub-sampling', () => {
-    const siz = buildSiz({ xsiz: 16, ysiz: 16, xtsiz: 16, ytsiz: 16, comps: 1, xr: 2 });
-    expect(() => parseCodestream(siz)).toThrow(/sub-sampl/i);
+  it('rejects a zero sampling interval', () => {
+    const siz = buildSiz({ xsiz: 16, ysiz: 16, xtsiz: 16, ytsiz: 16, comps: 1, xr: 0 });
+    expect(() => parseCodestream(siz)).toThrow(/sampling/i);
   });
 });
 

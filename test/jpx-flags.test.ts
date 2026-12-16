@@ -20,7 +20,7 @@ function unsupported(bytes: Uint8Array, reason: RegExp) {
 
 it.each([
   ['comp_overrides', /main.*COC.*component 0/],
-  ['tile_overrides', /multiple tiles/],
+  ['tile_overrides', /SOP/],
   ['roi_53', /RGN.*component 0.*Maxshift 5/],
   ['roi_97', /RGN.*component 0.*Maxshift 6/],
 ] as const)('rejects ext_%s before reading any packets', (name, reason) => {
@@ -43,7 +43,7 @@ it('rejects a missing cleanup segmentation symbol even during recovery', () => {
 });
 
 // Insert a single marker into an otherwise decodable one-tile file. The real
-// override fixtures hit multiple tiles or COC before reaching the other cases.
+// override fixtures hit SOP or COC before reaching the other cases.
 function insert(marker: number, payload: readonly number[], tile: boolean) {
   const gray = Buffer.from(lossless_gray_j2k);
   const sot = gray.indexOf(Buffer.from([0xff, 0x90]));

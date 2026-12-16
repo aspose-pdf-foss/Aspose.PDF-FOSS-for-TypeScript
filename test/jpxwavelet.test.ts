@@ -6,6 +6,13 @@ import { idwt1d53, idwt1d97, fdwt1d53, fdwt1d97, inverseDwt, ResolutionSpec } fr
 // Full 2D subband-assembly conformance is proven end-to-end in test/jpx.test.ts.
 
 describe('inverse DWT — 1D lifting', () => {
+  it('halves a lone high-pass sample when the first absolute index is odd', () => {
+    const a = Float32Array.of(12, -6);
+    idwt1d53(a, 0, 1, 1, 1);
+    idwt1d97(a, 1, 1, 1, 1);
+    expect([...a]).toEqual([6, -3]);
+  });
+
   it('5/3 inverse exactly inverts 5/3 forward (integer, lossless)', () => {
     for (const sig of [[10, 3, 47, 5, 9, 200, 13, 6], [1, 2, 3, 4, 5], [100], [7, 7], [0, 255, 0, 255, 0, 255]]) {
       const a = Float32Array.from(sig);

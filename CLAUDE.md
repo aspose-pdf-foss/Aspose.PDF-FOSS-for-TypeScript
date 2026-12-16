@@ -10555,6 +10555,7 @@ Source (`src/`):
   progressive DCT decode, extended by **jpegarith.ts** arithmetic,
   **jpeglossless.ts** lossless, and **jpeghier.ts** hierarchical JPEG modes),
   **jpx.ts** (`JPXDecode` / JPEG 2000, ISO 15444-1: JP2 box + codestream over the
+  **jpxgrid.ts** component and precinct geometry and packet order,
   **jpxmq.ts** MQ arithmetic decoder, **jpxt1.ts** / **jpxt2.ts** EBCOT
   Tier-1/Tier-2, and **jpxwavelet.ts** inverse 5/3+9/7 DWT), **jbig2.ts**
   (`JBIG2Decode` / ITU-T T.88, embedded organization: segment parse + page
@@ -10568,6 +10569,11 @@ Source (`src/`):
   integer decoding — reusing jpxmq.ts, since JBIG2's arithmetic coder is the
   same MQ coder as JPEG 2000's), and the
   bundled Standard-14 substitute faces (**std14data.ts**, **std14fonts.ts**).
+  **Invariant (`u2lw.5`):** Round both edges of a JPEG 2000 tile-component
+  separately. Position progressions compare precincts on the reference grid.
+  The inverse lift and interleaving both use the absolute resolution origin
+  to locate low-pass samples. A clipped tile may begin with a high-pass
+  sample or have no samples at a lower resolution.
   **Invariant (`ka3t.1`):** hierarchical DCT DC coefficients are direct values,
   in both entropy coders and progressive first scans. Composition retains four
   fractional bits and unclipped samples until final output; EXP expands actual

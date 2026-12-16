@@ -21,6 +21,13 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ### Added
 
+- **Decode tiled JPEG 2000 images with custom precincts and nonzero origins.**
+  Tiles are clipped to the image and placed by their index. Packet order
+  follows precinct positions across resolutions and components. The nine-tile
+  lossless image and all three position-based progression samples matched
+  exactly. The lossy tiled image reached 75.72 dB against OpenJPEG. Each
+  tile must currently fit in one tile-part. (u2lw.5)
+
 - **Recover complete JPEG 2000 packets from a truncated image.**
   `image.DecodeJpx({ recover: true })` reports where decoding stopped and
   discards the entire unfinished packet. The 61×47 test image retained

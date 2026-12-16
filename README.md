@@ -5272,7 +5272,8 @@ through. `RawData` and enumeration never throw.
 **JPEG 2000 decoding** — `JPXDecode` images decode to 8-bit interleaved samples
 (`Image.Decode()`) and render through `ToImage`/`ToSvg`. The decoder has no third-party library behind it — it is a from-scratch implementation of the
 codestream: JP2 box container and bare J2K,
-a single tile, multiple quality layers, all five progression orders
+multiple tiles with one tile-part each, nonzero image and tile origins,
+custom precincts, multiple quality layers, all five progression orders
 (LRCP/RLCP/RPCL/PCRL/CPRL), the 5/3 reversible (lossless) and 9/7 irreversible
 (lossy) wavelet transforms with the full MQ arithmetic coder and EBCOT
 Tier-1/Tier-2 entropy path, and 1-component (grayscale) or 3-component (RGB) with
@@ -5287,7 +5288,7 @@ raises `PdfParseError`.
 coding and quantization overrides, derived quantization, region of interest
 (`RGN`), progression changes (`POC`), packed packet headers (`PPM`/`PPT`) and
 packet markers (`SOP`/`EPH`). Recovery leaves those checks in place. Multiple
-tiles, custom precinct partitions, more than three components and component
+tile-parts per tile, more than three components and component
 sub-sampling are also unsupported.
 
 #### Recover a Truncated JPEG 2000 Image

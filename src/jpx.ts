@@ -4,7 +4,7 @@
 
 import { PdfParseError, UnsupportedFeatureError } from './errors.js';
 import { LoadLimits } from './loadlimits.js';
-import { decodeTier2 } from './jpxt2.js';
+import { decodeTier2, type ResolutionCoded } from './jpxt2.js';
 import { decodeCodeBlock } from './jpxt1.js';
 import { inverseDwt, ResolutionSpec, Subband } from './jpxwavelet.js';
 
@@ -26,20 +26,28 @@ export interface CodingStyle {
   levels: number;
   cbW: number;
   cbH: number;
+  precincts: { width: number; height: number }[];
   codeBlockStyle: number;
   reversible: boolean; // true = 5/3, false = 9/7
   mct: boolean;
 }
 export interface QuantSpec { style: number; guardBits: number; steps: { mantissa: number; exponent: number }[] }
-export interface Codestream {
+interface ImageGrid {
   xsiz: number; ysiz: number; xosiz: number; yosiz: number;
   xtsiz: number; ytsiz: number; xtosiz: number; ytosiz: number;
+  columns: number; rows: number;
+}
+export interface Tile {
+  x0: number; y0: number; x1: number; y1: number;
+  data: Uint8Array;
+  /** Tile payload capacity from Psot or EOC. Never used for allocation. */
+  byteLimit: number;
+}
+export interface Codestream extends ImageGrid {
   comps: ComponentSpec[];
   cod: CodingStyle;
   qcd: QuantSpec;
-  tileData: Uint8Array;
-  /** Tile payload capacity from Psot or EOC. Never used for allocation. */
-  tileByteLimit: number;
+  tiles: Tile[];
 }
 
 const u32 = (b: Uint8Array, p: number) => ((b[p] << 24) | (b[p + 1] << 16) | (b[p + 2] << 8) | b[p + 3]) >>> 0;
@@ -66,45 +74,60 @@ export function extractCodestream(buf: Uint8Array): Uint8Array {
   throw new PdfParseError('JPX: no jp2c codestream box found');
 }
 
-/** Parse the codestream main header + single tile into a Codestream model. */
+/** Parse the main header and index one tile-part per tile by Isot. */
 export function parseCodestream(buf: Uint8Array, limits: LoadLimits = LoadLimits.defaults, work?: JpxWork): Codestream {
   if (!(buf.length >= 2 && buf[0] === 0xff && buf[1] === 0x4f)) throw new PdfParseError('JPX: missing SOC marker');
   let p = 2;
   if (work) { work.markers++; work.markerBytes = p; }
-  let siz: Partial<Codestream> | undefined;
+  let siz: ImageGrid | undefined;
   const comps: ComponentSpec[] = [];
   let cod: CodingStyle | undefined;
   let qcd: QuantSpec | undefined;
-  let tileData: Uint8Array | undefined;
-  let tileByteLimit = 0;
-  let sotStart = -1, psot = 0;
+  const tiles: Tile[] = [];
+  let tileCount = 0, payloadBytes = 0;
+  let sotStart = -1, psot = 0, tileIndex = 0, split = false;
 
   while (p + 2 <= buf.length) {
     const markerPos = p;
     const m = u16(buf, p); p += 2;
-    if (work) { work.markers++; work.markerBytes = p; }
+    if (work) { work.markers++; work.markerBytes = p - payloadBytes; }
     if (m === 0xffd9) break; // EOC
-    if (m === 0xff93) { // SOD — start of tile data (single tile)
+    if (m === 0xff93) { // SOD
+      if (!siz || sotStart < 0) throw new PdfParseError('JPX: SOD without SOT', markerPos);
+      if (split) throw new UnsupportedFeatureError('JPX: multiple tile-parts per tile unsupported');
       let end = buf.length;
-      if (psot > 0 && sotStart >= 0) {
-        tileByteLimit = sotStart + psot - p;
+      let byteLimit: number;
+      if (psot > 0) {
+        byteLimit = sotStart + psot - p;
+        if (byteLimit < 0) throw new PdfParseError('JPX: short tile-part length', sotStart);
         end = Math.min(buf.length, sotStart + psot);
       } else {
         for (let i = p; i + 1 < buf.length; i++) {
           if (buf[i] === 0xff && buf[i + 1] === 0xd9) { end = i; break; }
         }
         // Psot=0 extends to EOC. Only a missing EOC leaves the end unknown.
-        tileByteLimit = sotStart >= 0 && end === buf.length ? Infinity : end - p;
+        byteLimit = end === buf.length ? Infinity : end - p;
       }
-      tileData = buf.subarray(p, end);
-      break;
+      const tx = siz.xtosiz + (tileIndex % siz.columns) * siz.xtsiz;
+      const ty = siz.ytosiz + Math.floor(tileIndex / siz.columns) * siz.ytsiz;
+      tiles[tileIndex] = {
+        x0: Math.max(siz.xosiz, tx), y0: Math.max(siz.yosiz, ty),
+        x1: Math.min(siz.xsiz, tx + siz.xtsiz), y1: Math.min(siz.ysiz, ty + siz.ytsiz),
+        data: buf.subarray(p, end), byteLimit,
+      };
+      tileCount++;
+      payloadBytes += end - p;
+      p = end;
+      sotStart = -1;
+      if (p + 2 > buf.length || u16(buf, p) !== 0xff90) break;
+      continue;
     }
     if (p + 2 > buf.length) break;
     const len = u16(buf, p);
     if (len < 2 || len > buf.length - p) throw new PdfParseError('JPX: invalid marker length', markerPos);
     const seg = buf.subarray(p + 2, p + len);
     p += len;
-    if (work) work.markerBytes = p;
+    if (work) work.markerBytes = p - payloadBytes;
 
     const scope = sotStart < 0 ? 'main header' : 'tile-part header';
     switch (m) {
@@ -114,31 +137,31 @@ export function parseCodestream(buf: Uint8Array, limits: LoadLimits = LoadLimits
         const xtsiz = u32(seg, 18), ytsiz = u32(seg, 22), xtosiz = u32(seg, 26), ytosiz = u32(seg, 30);
         const csiz = u16(seg, 34);
         // (ibzo.3) The image area, from SIZ, before anything else is read. It
-        // bounds the tile grid too — every tile holds at least one pixel — and
-        // it must run BEFORE the tile count, or an absurd grid is reported as
-        // "multiple tiles unsupported", which names no limit at all.
+        // bounds the tile grid too. Validate that the first tile contains
+        // the image origin so every tile holds at least one pixel.
         limits.enforce('maxImagePixels', Math.max(0, xsiz - xosiz) * Math.max(0, ysiz - yosiz), 'JPX image');
         if (xsiz <= xosiz || ysiz <= yosiz || !csiz || seg.length < 36 + 3 * csiz)
           throw new PdfParseError('JPX: invalid component geometry', markerPos);
+        if (xtosiz > xosiz || ytosiz > yosiz || xtosiz + xtsiz <= xosiz || ytosiz + ytsiz <= yosiz)
+          throw new PdfParseError('JPX: invalid tile grid', markerPos);
         if (csiz > 3) throw new UnsupportedFeatureError(`JPX: ${csiz} components (>3) unsupported`);
         for (let i = 0; i < csiz; i++) {
           const ssiz = seg[36 + i * 3], xr = seg[37 + i * 3], yr = seg[38 + i * 3];
-          if (xr !== 1 || yr !== 1) throw new UnsupportedFeatureError('JPX: component sub-sampling unsupported');
+          if (!xr || !yr) throw new PdfParseError('JPX: invalid component sampling', markerPos);
           comps.push({ precision: (ssiz & 0x7f) + 1, signed: (ssiz & 0x80) !== 0, xrSiz: xr, yrSiz: yr });
         }
-        const nTiles = Math.ceil((xsiz - xtosiz) / xtsiz) * Math.ceil((ysiz - ytosiz) / ytsiz);
-        if (nTiles !== 1) throw new UnsupportedFeatureError('JPX: multiple tiles unsupported');
-        siz = { xsiz, ysiz, xosiz, yosiz, xtsiz, ytsiz, xtosiz, ytosiz };
+        const columns = Math.ceil((xsiz - xtosiz) / xtsiz), rows = Math.ceil((ysiz - ytosiz) / ytsiz);
+        if (columns * rows > 65535) throw new PdfParseError('JPX: too many tiles', markerPos);
+        siz = { xsiz, ysiz, xosiz, yosiz, xtsiz, ytsiz, xtosiz, ytosiz, columns, rows };
         break;
       }
       case 0xff52: { // COD
         if (seg.length < 10) throw new PdfParseError('JPX: short COD', markerPos);
         if (sotStart >= 0) throw new UnsupportedFeatureError('JPX: tile-part header COD override unsupported');
         const scod = seg[0];
-        if (scod & 0x01) throw new UnsupportedFeatureError('JPX: custom precinct partitions unsupported');
         if (scod & 0x02) throw new UnsupportedFeatureError('JPX: COD SOP packet markers unsupported');
         if (scod & 0x04) throw new UnsupportedFeatureError('JPX: COD EPH packet markers unsupported');
-        if (scod) throw new UnsupportedFeatureError(`JPX: COD Scod flags 0x${scod.toString(16)} unsupported`);
+        if (scod & ~1) throw new UnsupportedFeatureError(`JPX: COD Scod flags 0x${scod.toString(16)} unsupported`);
         const progression = seg[1];
         if (progression > 4) throw new UnsupportedFeatureError(`JPX: COD progression order ${progression} unsupported`);
         const layers = u16(seg, 2);
@@ -149,6 +172,14 @@ export function parseCodestream(buf: Uint8Array, limits: LoadLimits = LoadLimits
         if (!layers || levels > 32 || seg[6] + seg[7] > 8)
           throw new PdfParseError('JPX: invalid coding dimensions', markerPos);
         const cbW = 1 << (seg[6] + 2), cbH = 1 << (seg[7] + 2);
+        if ((scod & 1) && seg.length < 11 + levels) throw new PdfParseError('JPX: short precinct list', markerPos);
+        const precincts: CodingStyle['precincts'] = [];
+        for (let r = 0; r <= levels; r++) {
+          const pp = scod & 1 ? seg[10 + r] : 0xff;
+          const width = 1 << (pp & 15), height = 1 << (pp >> 4);
+          if (r && (width < 2 || height < 2)) throw new PdfParseError('JPX: invalid detail precinct', markerPos);
+          precincts.push({ width, height });
+        }
         const codeBlockStyle = seg[8];
         // All six Part 1 switches are supported. PTERM affects termination
         // bytes only and needs no change to the decoded decisions.
@@ -157,7 +188,7 @@ export function parseCodestream(buf: Uint8Array, limits: LoadLimits = LoadLimits
         const transform = seg[9]; // 0 = 9/7 irreversible, 1 = 5/3 reversible
         if (transform > 1) throw new UnsupportedFeatureError(`JPX: COD wavelet transform ${transform} unsupported`);
         cod = { progression: progression as CodingStyle['progression'], layers, levels, cbW, cbH,
-          codeBlockStyle, reversible: transform === 1, mct };
+          precincts, codeBlockStyle, reversible: transform === 1, mct };
         break;
       }
       case 0xff5c: { // QCD
@@ -192,7 +223,12 @@ export function parseCodestream(buf: Uint8Array, limits: LoadLimits = LoadLimits
       case 0xff60: throw new UnsupportedFeatureError(`JPX: ${scope} PPM packed packet headers unsupported`);
       case 0xff61: throw new UnsupportedFeatureError(`JPX: ${scope} PPT packed packet headers unsupported`);
       case 0xff90: { // SOT
-        if (seg.length < 8) throw new PdfParseError('JPX: short SOT', markerPos);
+        if (!siz || !cod || !qcd || sotStart >= 0 || seg.length !== 8)
+          throw new PdfParseError('JPX: invalid SOT', markerPos);
+        tileIndex = u16(seg, 0);
+        if (tileIndex >= siz.columns * siz.rows) throw new PdfParseError('JPX: invalid tile index', markerPos);
+        split = seg[6] !== 0 || seg[7] > 1;
+        if (tiles[tileIndex] && !split) throw new PdfParseError('JPX: duplicate tile', markerPos);
         sotStart = markerPos;
         psot = u32(seg, 2);
         break;
@@ -201,8 +237,9 @@ export function parseCodestream(buf: Uint8Array, limits: LoadLimits = LoadLimits
     }
   }
 
-  if (!siz || !cod || !qcd || !tileData) throw new PdfParseError('JPX: missing SIZ/COD/QCD/tile data');
-  return { ...(siz as Codestream), comps, cod, qcd, tileData, tileByteLimit };
+  if (!siz || !cod || !qcd || sotStart >= 0 || tileCount !== siz.columns * siz.rows)
+    throw new PdfParseError('JPX: missing SIZ/COD/QCD/tile data');
+  return { ...siz, comps, cod, qcd, tiles };
 }
 
 // ---------- Decode pipeline ----------
@@ -247,11 +284,28 @@ export function decodeJpx(
   bytes: Uint8Array, limits: LoadLimits = LoadLimits.defaults, options: JpxDecodeOptions = {}, work?: JpxWork,
 ): JpxImage {
   const cs = parseCodestream(extractCodestream(bytes), limits, work);
+  if (cs.comps.some(c => c.xrSiz !== 1 || c.yrSiz !== 1))
+    throw new UnsupportedFeatureError('JPX: component sub-sampling unsupported');
   const width = cs.xsiz - cs.xosiz, height = cs.ysiz - cs.yosiz;
+  const nc = cs.comps.length;
+  let data: Uint8Array | undefined;
+  let recovery: JpxRecovery | undefined;
+  for (const tile of cs.tiles) {
+    const result = decodeTier2(cs, tile, work, options.recover === true);
+    if (result.recovery) recovery = result.recovery;
+    data ??= new Uint8Array(width * height * nc);
+    reconstructTile(cs, tile, result.components, data, work);
+  }
+  const image: JpxImage = { width, height, comps: nc, data: data!, bitDepth: cs.comps[0].precision };
+  if (recovery) image.recovery = recovery;
+  return image;
+}
+
+function reconstructTile(cs: Codestream, tile: Tile, coded: ResolutionCoded[][], data: Uint8Array, work?: JpxWork): void {
+  const width = tile.x1 - tile.x0, height = tile.y1 - tile.y0;
   const nc = cs.comps.length;
   const reversible = cs.cod.reversible;
   const guardBits = cs.qcd.guardBits;
-  const { components: coded, recovery } = decodeTier2(cs, work, options.recover === true);
   const planes: Float32Array[] = [];
 
   for (let c = 0; c < nc; c++) {
@@ -302,20 +356,18 @@ export function decodeJpx(
   }
 
   // DC level shift (+2^(prec-1) for unsigned) + clamp + downshift to 8-bit, interleave.
-  const data = new Uint8Array(width * height * nc);
+  const stride = cs.xsiz - cs.xosiz;
+  const start = (tile.y0 - cs.yosiz) * stride + tile.x0 - cs.xosiz;
   for (let c = 0; c < nc; c++) {
     const prec = cs.comps[c].precision;
     const shift = cs.comps[c].signed ? 0 : 1 << (prec - 1);
     const down = prec > 8 ? prec - 8 : 0;
     const max = (1 << prec) - 1;
     const pl = planes[c];
-    for (let i = 0; i < width * height; i++) {
-      let v = Math.round(pl[i]) + shift;
+    for (let y = 0; y < height; y++) for (let x = 0; x < width; x++) {
+      let v = Math.round(pl[y * width + x]) + shift;
       v = v < 0 ? 0 : v > max ? max : v;
-      data[i * nc + c] = down ? v >> down : v;
+      data[(start + y * stride + x) * nc + c] = down ? v >> down : v;
     }
   }
-  const image: JpxImage = { width, height, comps: nc, data, bitDepth: cs.comps[0].precision };
-  if (recovery) image.recovery = recovery;
-  return image;
 }

@@ -66,3 +66,20 @@ The three-layer `ext_cblk_all_97` has 240 segments, 33 of them raw.
 Four RGB samples differ by one from OpenJPEG, giving 81.46 dB.
 Disabling bit unstuffing in the raw reader breaks BYPASS and both
 combined cases.
+
+## Tile and precinct geometry (u2lw.5)
+
+The `ext_offsets_*`, `ext_prog_*`, `ext_sub422_cprl`, `ext_poc`, `ext_ppm`,
+`ext_ppt`, `ext_sop_eph` and `ext_tileparts` streams and both offset references
+come from the same commit and MIT license above. The
+[OpenJPEG generator](https://github.com/aspose-pdf-foss/Aspose.PDF-FOSS-for-Cpp/blob/db3c09f3f4226369d2d5bf5f355a50a4e17b4402/tests/fixtures/jpx/generate_fixtures_ext.py#L325-L365)
+places a 61×47 image at (5, 3) on a 24×20 tile grid starting at (2, 1).
+Both offset cases have 108 packets across nine tiles. The 9/7 image differs
+from OpenJPEG by one in 15 of 8,601 RGB samples, giving 75.72 dB.
+
+The three position progressions have 63 packets apiece. Their lossless
+RGBA references and `ext_offsets_53.pixels` all have SHA-256
+`97b27cad936a91a6065a4456fe85fdf5119a87e27b8da1e231d9b7b54d11c725`.
+All four stream decodes must match those RGB samples exactly. The 4:2:2
+case checks packet geometry only. Progression changes, packed headers,
+packet markers and split tile-parts remain explicit refusals.

@@ -1,9 +1,10 @@
 // EBCOT Tier-2 — ISO/IEC 15444-1 Annex B. Parses packet headers (bit-stuffed),
 // iterates packets in the signalled progression order across layers/resolutions/
 // components, and assembles each code-block's codeword segments for Tier-1.
-// Baseline scope: a single tile with a single (maximal) precinct per resolution.
+// Each call handles one tile with inline packet headers.
 
-import type { Codestream, JpxRecovery, JpxWork } from './jpx.js';
+import type { Codestream, CodingStyle, JpxRecovery, JpxWork, Tile } from './jpx.js';
+import { resolutionGrid, subbandBounds, visitPackets, type Bounds, type ResolutionGrid } from './jpxgrid.js';
 import { PdfParseError, rethrowLimit } from './errors.js';
 
 /** Only physical packet exhaustion can end a best-effort decode early. */
@@ -98,44 +99,71 @@ export interface CodeBlockCoded {
   passes: number;
   zeroBitPlanes: number;
   lblock: number;
-  included: boolean;
 }
-export interface SubbandCoded { type: 'LL' | 'HL' | 'LH' | 'HH'; x0: number; y0: number; x1: number; y1: number; blocks: CodeBlockCoded[]; cols: number; inclTree: TagTree; zbpTree: TagTree }
-export interface ResolutionCoded { level: number; x0: number; y0: number; x1: number; y1: number; subbands: SubbandCoded[] }
-
-function partition(sb: SubbandCoded, cbW: number, cbH: number): void {
-  const cols = Math.max(1, Math.ceil((sb.x1 - sb.x0) / cbW));
-  const rows = Math.max(1, Math.ceil((sb.y1 - sb.y0) / cbH));
-  sb.cols = cols;
-  sb.inclTree = new TagTree(cols, rows);
-  sb.zbpTree = new TagTree(cols, rows);
-  for (let by = sb.y0; by < sb.y1; by += cbH) for (let bx = sb.x0; bx < sb.x1; bx += cbW) {
-    sb.blocks.push({ x0: bx, y0: by, x1: Math.min(bx + cbW, sb.x1), y1: Math.min(by + cbH, sb.y1), sbType: sb.type, segments: [], passes: 0, zeroBitPlanes: 0, lblock: 3, included: false });
-  }
+export interface SubbandCoded extends Bounds {
+  type: CodeBlockCoded['sbType'];
+  blocks: CodeBlockCoded[];
+}
+interface PrecinctBand {
+  cols: number;
+  rows: number;
+  inclTree: TagTree;
+  zbpTree: TagTree;
+  blocks: Map<number, CodeBlockCoded>;
+  createBlock(col: number, row: number): CodeBlockCoded;
+}
+export interface ResolutionCoded extends ResolutionGrid {
+  subbands: SubbandCoded[];
+  precincts: Map<number, PrecinctBand[]>;
 }
 
-/** Build the resolution/subband/code-block geometry for one component. */
-function buildComponent(cs: Codestream): ResolutionCoded[] {
-  const cw = cs.xsiz - cs.xosiz, ch = cs.ysiz - cs.yosiz;
-  const N = cs.cod.levels;
-  const res: ResolutionCoded[] = [];
-  for (let r = 0; r <= N; r++) {
-    const scale = 2 ** (N - r);
-    const rw = Math.ceil(cw / scale), rh = Math.ceil(ch / scale);
-    const mk = (type: SubbandCoded['type'], x1: number, y1: number): SubbandCoded =>
-      ({ type, x0: 0, y0: 0, x1, y1, blocks: [], cols: 1, inclTree: new TagTree(1, 1), zbpTree: new TagTree(1, 1) });
-    let subbands: SubbandCoded[];
-    if (r === 0) {
-      subbands = [mk('LL', rw, rh)];
-    } else {
-      const lw = Math.ceil(rw / 2), hw = Math.floor(rw / 2);
-      const lh = Math.ceil(rh / 2), hh = Math.floor(rh / 2);
-      subbands = [mk('HL', hw, lh), mk('LH', lw, hh), mk('HH', hw, hh)];
-    }
-    for (const sb of subbands) partition(sb, cs.cod.cbW, cs.cod.cbH);
-    res.push({ level: r, x0: 0, y0: 0, x1: rw, y1: rh, subbands });
+function buildComponent(cs: Codestream, tile: Tile, component: number): ResolutionCoded[] {
+  const resolutions: ResolutionCoded[] = [];
+  for (let r = 0; r <= cs.cod.levels; r++) {
+    const grid = resolutionGrid(tile, cs.comps[component], component, cs.cod, r);
+    const types: SubbandCoded['type'][] = r === 0 ? ['LL'] : ['HL', 'LH', 'HH'];
+    const subbands = types.map(type => ({ type, ...subbandBounds(grid, type), blocks: [] }));
+    resolutions.push({ ...grid, subbands, precincts: new Map() });
   }
-  return res;
+  return resolutions;
+}
+
+// Tag trees belong to the intersection of one precinct with one band.
+// Empty packets need no tree. A later layer can still be its first use.
+function precinctBands(res: ResolutionCoded, index: number, cod: CodingStyle): PrecinctBand[] {
+  const prior = res.precincts.get(index);
+  if (prior) return prior;
+  const bands: PrecinctBand[] = [];
+  const divisor = res.level === 0 ? 1 : 2;
+  const pw = res.pw / divisor, ph = res.ph / divisor;
+  const px = res.px0 / divisor + (index % res.cols) * pw;
+  const py = res.py0 / divisor + Math.floor(index / res.cols) * ph;
+  const cw = Math.min(cod.cbW, pw), ch = Math.min(cod.cbH, ph);
+  for (const sb of res.subbands) {
+    const x0 = Math.max(px, sb.x0), y0 = Math.max(py, sb.y0);
+    const x1 = Math.min(px + pw, sb.x1), y1 = Math.min(py + ph, sb.y1);
+    if (x1 <= x0 || y1 <= y0) continue;
+    // Blocks align to the subband grid even when the tile starts mid-block.
+    const bx0 = Math.floor(x0 / cw) * cw, by0 = Math.floor(y0 / ch) * ch;
+    const cols = Math.ceil((x1 - bx0) / cw), rows = Math.ceil((y1 - by0) / ch);
+    bands.push({
+      cols, rows, blocks: new Map(), inclTree: new TagTree(cols, rows), zbpTree: new TagTree(cols, rows),
+      // One inclusion bit can exclude an entire grid. Only materialize
+      // code-blocks whose first contributing layer has arrived.
+      createBlock(col, row) {
+        const bx = bx0 + col * cw, by = by0 + row * ch;
+        const block: CodeBlockCoded = {
+          x0: Math.max(bx, x0), y0: Math.max(by, y0), x1: Math.min(bx + cw, x1), y1: Math.min(by + ch, y1),
+          sbType: sb.type, segments: [], passes: 0, zeroBitPlanes: 0, lblock: 3,
+        };
+        this.blocks.set(row * cols + col, block);
+        sb.blocks.push(block);
+        return block;
+      },
+    });
+  }
+  res.precincts.set(index, bands);
+  return bands;
 }
 
 function readPassCount(bio: Bio): number {
@@ -150,25 +178,21 @@ function readPassCount(bio: Bio): number {
 
 /** Decode all packets of the tile into per-component resolution geometry with
  *  each code-block's segments, total pass count, and zero-bit-planes filled. */
-export function decodeTier2(cs: Codestream, work?: JpxWork, recover = false): {
+export function decodeTier2(cs: Codestream, tile: Tile, work?: JpxWork, recover = false): {
   components: ResolutionCoded[][];
   recovery?: JpxRecovery;
 } {
-  const nc = cs.comps.length;
-  const tile = cs.tileData;
-  const nl = cs.cod.layers;
-  const nr = cs.cod.levels + 1;
+  const comps = cs.comps.map((_, c) => buildComponent(cs, tile, c));
   // Even an empty inline packet has a byte-aligned header. Check this
   // lower bound before allocating the block grid and tag trees.
-  const totalPackets = nc * nl * nr;
-  if (totalPackets > tile.length) throw new PdfParseError('JPX: short tile for declared packets');
-  const comps: ResolutionCoded[][] = [];
-  for (let c = 0; c < nc; c++) comps.push(buildComponent(cs));
+  let totalPackets = 0;
+  for (const component of comps) for (const res of component) totalPackets += res.count * cs.cod.layers;
+  if (totalPackets > tile.data.length) throw new PdfParseError('JPX: short tile for declared packets');
 
   let bytePos = 0, completePackets = 0, hasData = false;
-  const readPacket = (res: ResolutionCoded, layer: number): void => {
+  const readPacket = (res: ResolutionCoded, precinct: number, layer: number): void => {
     if (work) work.packets++;
-    const bio = new Bio(tile, bytePos, tile.length, work);
+    const bio = new Bio(tile.data, bytePos, tile.data.length, work);
     // Tag trees are only used to read headers. We never resume after a cut.
     // Keep every change visible to Tier-1 pending until the entire body fits.
     const contrib: {
@@ -177,17 +201,22 @@ export function decodeTier2(cs: Codestream, work?: JpxWork, recover = false): {
     }[] = [];
     let bodyLength = 0;
     if (bio.getbit() === 1) { // non-empty packet
-      for (const sb of res.subbands) {
-        sb.blocks.forEach((cb, bi) => {
-          const col = bi % sb.cols, row = (bi / sb.cols) | 0;
+      for (const sb of precinctBands(res, precinct, cs.cod)) {
+        for (let row = 0; row < sb.rows; row++) for (let col = 0; col < sb.cols; col++) {
+          let cb = sb.blocks.get(row * sb.cols + col);
+          if (cb) {
+            if (!bio.getbit()) continue;
+          } else {
+            if (sb.inclTree.decode(bio, row, col, layer + 1) > layer) continue;
+            cb = sb.createBlock(col, row);
+          }
           let { zeroBitPlanes, lblock } = cb;
-          if (!cb.included) {
-            if (sb.inclTree.decode(bio, row, col, layer + 1) > layer) return;
+          if (!cb.passes) {
             for (let t = 1; t <= 64; t++) {
               zeroBitPlanes = sb.zbpTree.decode(bio, row, col, t);
               if (zeroBitPlanes < t) break;
             }
-          } else if (!bio.getbit()) return;
+          }
           const passes = readPassCount(bio);
           // QCD has at most 31 exponent + 7 guard - 1 magnitude planes.
           // One cleanup then three passes per subsequent plane. Bound the
@@ -210,15 +239,17 @@ export function decodeTier2(cs: Codestream, work?: JpxWork, recover = false): {
             contrib.push({ cb, len, passes: take, lblock, zeroBitPlanes, raw, append: pass > start });
             pass += take;
           }
-        });
+        }
       }
     }
+    // Only the subband's contributing blocks are needed for synthesis.
+    if (layer + 1 === cs.cod.layers) res.precincts.delete(precinct);
     bio.inalign();
     let body = bio.bp;
-    if (bodyLength > cs.tileByteLimit - body) throw new PdfParseError('JPX: packet exceeds tile length');
-    if (bodyLength > tile.length - body) throw new ShortPacket('body');
+    if (bodyLength > tile.byteLimit - body) throw new PdfParseError('JPX: packet exceeds tile length');
+    if (bodyLength > tile.data.length - body) throw new ShortPacket('body');
     for (const { cb, len, passes, lblock, zeroBitPlanes, raw, append } of contrib) {
-      const chunk = tile.subarray(body, body + len);
+      const chunk = tile.data.subarray(body, body + len);
       if (append) {
         const last = cb.segments[cb.segments.length - 1];
         const merged = new Uint8Array(last.data.length + len);
@@ -230,7 +261,6 @@ export function decodeTier2(cs: Codestream, work?: JpxWork, recover = false): {
         cb.segments.push({ data: chunk, passes, raw });
       }
       cb.passes += passes;
-      cb.included = true;
       cb.lblock = lblock;
       cb.zeroBitPlanes = zeroBitPlanes;
       body += len;
@@ -241,19 +271,11 @@ export function decodeTier2(cs: Codestream, work?: JpxWork, recover = false): {
     if (bodyLength) hasData = true;
   };
 
-  const emit = (c: number, r: number, l: number) => readPacket(comps[c][r], l);
-
   try {
-    switch (cs.cod.progression) {
-      case 0: for (let l = 0; l < nl; l++) for (let r = 0; r < nr; r++) for (let c = 0; c < nc; c++) emit(c, r, l); break; // LRCP
-      case 1: for (let r = 0; r < nr; r++) for (let l = 0; l < nl; l++) for (let c = 0; c < nc; c++) emit(c, r, l); break; // RLCP
-      case 2: for (let r = 0; r < nr; r++) for (let c = 0; c < nc; c++) for (let l = 0; l < nl; l++) emit(c, r, l); break; // RPCL (1 precinct)
-      case 3: for (let c = 0; c < nc; c++) for (let r = 0; r < nr; r++) for (let l = 0; l < nl; l++) emit(c, r, l); break; // PCRL (1 precinct)
-      case 4: for (let c = 0; c < nc; c++) for (let r = 0; r < nr; r++) for (let l = 0; l < nl; l++) emit(c, r, l); break; // CPRL
-    }
+    visitPackets(tile, cs.cod, comps, readPacket);
   } catch (e) {
     rethrowLimit(e);
-    if (!recover || tile.length >= cs.tileByteLimit || !hasData || !(e instanceof ShortPacket)) throw e;
+    if (!recover || tile.data.length >= tile.byteLimit || !hasData || !(e instanceof ShortPacket)) throw e;
     return { components: comps, recovery: {
       reason: e.part === 'header' ? 'truncated-header' : 'truncated-body',
       completePackets, totalPackets, packetOffset: bytePos,

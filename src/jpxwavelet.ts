@@ -15,13 +15,16 @@ function reflect(i: number, len: number): number {
 // ---- 5/3 reversible (integer) ----
 
 /** Inverse 5/3 lifting over `a[off + k*stride]`, k in [0, len). */
-export function idwt1d53(a: Float32Array, off: number, len: number, stride: number): void {
-  if (len < 2) return;
+export function idwt1d53(a: Float32Array, off: number, len: number, stride: number, low = 0): void {
+  if (len < 2) {
+    if (len && low) a[off] = Math.trunc(a[off] / 2);
+    return;
+  }
   const at = (i: number) => a[off + reflect(i, len) * stride];
   // Even (low) update: s(2n) -= floor((d(2n-1) + d(2n+1) + 2) / 4)
-  for (let i = 0; i < len; i += 2) a[off + i * stride] = at(i) - Math.floor((at(i - 1) + at(i + 1) + 2) / 4);
+  for (let i = low; i < len; i += 2) a[off + i * stride] = at(i) - Math.floor((at(i - 1) + at(i + 1) + 2) / 4);
   // Odd (high) update: d(2n+1) += floor((s(2n) + s(2n+2)) / 2)
-  for (let i = 1; i < len; i += 2) a[off + i * stride] = at(i) + Math.floor((at(i - 1) + at(i + 1)) / 2);
+  for (let i = 1 - low; i < len; i += 2) a[off + i * stride] = at(i) + Math.floor((at(i - 1) + at(i + 1)) / 2);
 }
 
 /** Forward 5/3 lifting (exact inverse of {@link idwt1d53}). For tests. */
@@ -41,18 +44,22 @@ const A97 = -1.586134342059924, B97 = -0.052980118572961,
       K97 = 1.230174104914001;
 
 /** Inverse 9/7 lifting over `a[off + k*stride]`, k in [0, len). */
-export function idwt1d97(a: Float32Array, off: number, len: number, stride: number): void {
-  if (len < 2) return;
+export function idwt1d97(a: Float32Array, off: number, len: number, stride: number, low = 0): void {
+  if (len < 2) {
+    if (len && low) a[off] /= 2;
+    return;
+  }
+  const high = 1 - low;
   const at = (i: number) => a[off + reflect(i, len) * stride];
   const set = (i: number, v: number) => { a[off + i * stride] = v; };
   // Undo scaling: even *= K, odd *= 1/K.
-  for (let i = 0; i < len; i += 2) set(i, at(i) * K97);
-  for (let i = 1; i < len; i += 2) set(i, at(i) / K97);
+  for (let i = low; i < len; i += 2) set(i, at(i) * K97);
+  for (let i = high; i < len; i += 2) set(i, at(i) / K97);
   // Undo delta (even), gamma (odd), beta (even), alpha (odd).
-  for (let i = 0; i < len; i += 2) set(i, at(i) - D97 * (at(i - 1) + at(i + 1)));
-  for (let i = 1; i < len; i += 2) set(i, at(i) - G97 * (at(i - 1) + at(i + 1)));
-  for (let i = 0; i < len; i += 2) set(i, at(i) - B97 * (at(i - 1) + at(i + 1)));
-  for (let i = 1; i < len; i += 2) set(i, at(i) - A97 * (at(i - 1) + at(i + 1)));
+  for (let i = low; i < len; i += 2) set(i, at(i) - D97 * (at(i - 1) + at(i + 1)));
+  for (let i = high; i < len; i += 2) set(i, at(i) - G97 * (at(i - 1) + at(i + 1)));
+  for (let i = low; i < len; i += 2) set(i, at(i) - B97 * (at(i - 1) + at(i + 1)));
+  for (let i = high; i < len; i += 2) set(i, at(i) - A97 * (at(i - 1) + at(i + 1)));
 }
 
 /** Forward 9/7 lifting (exact inverse of {@link idwt1d97}). For tests. */
@@ -88,17 +95,19 @@ export function inverseDwt(resolutions: ResolutionSpec[], reversible: boolean): 
     const w = res.x1 - res.x0, h = res.y1 - res.y0;
     const buf = new Float32Array(w * h);
     const byType = (t: Subband['type']) => res.subbands.find((s) => s.type === t)!;
-    // LL (previous resolution) → even/even lattice.
-    for (let y = 0; y < curH; y++) for (let x = 0; x < curW; x++) buf[(2 * y) * w + 2 * x] = cur[y * curW + x];
+    // LL occupies even absolute coordinates. At an odd origin the first
+    // local sample is high-pass, in both interleaving and lifting.
+    const lx = res.x0 % 2, ly = res.y0 % 2;
+    for (let y = 0; y < curH; y++) for (let x = 0; x < curW; x++) buf[(2 * y + ly) * w + 2 * x + lx] = cur[y * curW + x];
     const place = (sb: Subband, ox: number, oy: number) => {
       const sw = sb.x1 - sb.x0, sh = sb.y1 - sb.y0;
       for (let y = 0; y < sh; y++) for (let x = 0; x < sw; x++) buf[(2 * y + oy) * w + (2 * x + ox)] = sb.coeffs[y * sw + x];
     };
-    place(byType('HL'), 1, 0);
-    place(byType('LH'), 0, 1);
-    place(byType('HH'), 1, 1);
-    for (let y = 0; y < h; y++) idwt1d(buf, y * w, w, 1);
-    for (let x = 0; x < w; x++) idwt1d(buf, x, h, w);
+    place(byType('HL'), 1 - lx, ly);
+    place(byType('LH'), lx, 1 - ly);
+    place(byType('HH'), 1 - lx, 1 - ly);
+    for (let y = 0; y < h; y++) idwt1d(buf, y * w, w, 1, lx);
+    for (let x = 0; x < w; x++) idwt1d(buf, x, h, w, ly);
     cur = buf; curW = w; curH = h;
   }
   return cur;
