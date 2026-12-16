@@ -1,4 +1,6 @@
 * text=auto eol=lf
+# Preserve the Latin-1 bytes and line endings written by PdfBookmarkEditor.
+test/fixtures/csharp-bookmarks/*.xml -text whitespace=cr-at-eol
 test/fixtures/postscript-oracle/inputs/** -text
 
 # Frozen third-party regression fixtures: byte-exact or worthless. A .ppm has an
@@ -8,6 +10,8 @@ test/fixtures/postscript-oracle/inputs/** -text
 test/fixtures/jpeg/*.jpg binary
 test/fixtures/jpeg/*.ppm binary
 test/fixtures/jpeg/*.pgm binary
+test/fixtures/jpx/*.j2k binary
+test/fixtures/jpx/*.pixels binary
 
 # Incremental-save outputs qpdf approved: byte-exact or worthless, since the
 # whole point is that bytes an external implementation vouched for cannot drift.

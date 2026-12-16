@@ -5,6 +5,15 @@ import { JpxWork, parseCodestream } from '../src/jpx.js';
 import { lossless_gray_j2k } from './helpers/jpx-fixtures.js';
 
 describe('Tier-2 packet bounds', () => {
+  it('keeps an invalid length width fatal after a useful packet in a short tile', () => {
+    const cs = parseCodestream(lossless_gray_j2k);
+    cs.cod.levels = 0;
+    cs.cod.layers = 2;
+    // Packet 1 contributes one byte. Packet 2 requests over 32 length bits.
+    cs.tileData = Uint8Array.of(0xe1, 0x42, 0xdf, 0xff, 0x7f, 0xff, 0x7f);
+    expect(() => decodeTier2(cs, undefined, true)).toThrow(/length width/);
+  });
+
   it('requires space for at least one header byte per packet before iteration', () => {
     const cs = parseCodestream(lossless_gray_j2k);
     const work = new JpxWork();
@@ -12,7 +21,7 @@ describe('Tier-2 packet bounds', () => {
     expect(() => decodeTier2(cs, work)).toThrow(PdfParseError);
     expect(work.packets).toBe(0);
     cs.tileData = new Uint8Array(4);
-    expect(decodeTier2(cs)[0]).toHaveLength(4);
+    expect(decodeTier2(cs).components[0]).toHaveLength(4);
   });
 
   it('rejects lengths that would wrap or reverse the body cursor', () => {

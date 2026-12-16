@@ -21,6 +21,12 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ### Added
 
+- **Recover complete JPEG 2000 packets from a truncated image.**
+  `image.DecodeJpx({ recover: true })` reports where decoding stopped and
+  discards the entire unfinished packet. The 61×47 test image retained
+  23 of 27 packets and reached 25.27 dB against the full OpenJPEG decode.
+  Ordinary extraction and rendering remain strict. (u2lw.2)
+
 - **Exchange bookmarks with C# PdfBookmarkEditor.** `ExportCSharpBookmarkXml`
   and `ImportCSharpBookmarkXml` preserve nested titles, expansion states and
   all eight page views in a ten-bookmark .NET fixture. Review conversion

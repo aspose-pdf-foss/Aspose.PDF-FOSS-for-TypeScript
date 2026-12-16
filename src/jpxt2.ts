@@ -3,8 +3,13 @@
 // components, and assembles each code-block's coded byte segment for Tier-1.
 // Baseline scope: a single tile with a single (maximal) precinct per resolution.
 
-import type { Codestream, JpxWork } from './jpx.js';
-import { PdfParseError } from './errors.js';
+import type { Codestream, JpxRecovery, JpxWork } from './jpx.js';
+import { PdfParseError, rethrowLimit } from './errors.js';
+
+/** Only physical packet exhaustion can end a best-effort decode early. */
+class ShortPacket extends PdfParseError {
+  constructor(readonly part: 'header' | 'body') { super(`JPX: truncated packet ${part}`); }
+}
 
 /** Packet-header bit reader — the OpenJPEG `bio` model. MSB-first with the
  *  JPEG-2000 bit-stuffing rule: after a 0xFF byte the next byte carries 7 bits. */
@@ -16,7 +21,7 @@ export class Bio {
   private bytein(): void {
     // Unlike the MQ decoder, packet headers have no virtual 0xff padding.
     // In particular, padding would never terminate the unary Lblock code.
-    if (this.bp >= this.end) throw new PdfParseError('JPX: truncated packet header');
+    if (this.bp >= this.end) throw new ShortPacket('header');
     this.buf = (this.buf << 8) & 0xffff;
     this.ct = this.buf === 0xff00 ? 7 : 8;
     this.buf += this.data[this.bp++];
@@ -73,8 +78,6 @@ export interface CodeBlockCoded {
   zeroBitPlanes: number;
   lblock: number;
   included: boolean;
-  // per-packet scratch:
-  _len: number;
 }
 export interface SubbandCoded { type: 'LL' | 'HL' | 'LH' | 'HH'; x0: number; y0: number; x1: number; y1: number; blocks: CodeBlockCoded[]; cols: number; inclTree: TagTree; zbpTree: TagTree }
 export interface ResolutionCoded { level: number; x0: number; y0: number; x1: number; y1: number; subbands: SubbandCoded[] }
@@ -86,7 +89,7 @@ function partition(sb: SubbandCoded, cbW: number, cbH: number): void {
   sb.inclTree = new TagTree(cols, rows);
   sb.zbpTree = new TagTree(cols, rows);
   for (let by = sb.y0; by < sb.y1; by += cbH) for (let bx = sb.x0; bx < sb.x1; bx += cbW) {
-    sb.blocks.push({ x0: bx, y0: by, x1: Math.min(bx + cbW, sb.x1), y1: Math.min(by + cbH, sb.y1), sbType: sb.type, segment: new Uint8Array(0), passes: 0, zeroBitPlanes: 0, lblock: 3, included: false, _len: 0 });
+    sb.blocks.push({ x0: bx, y0: by, x1: Math.min(bx + cbW, sb.x1), y1: Math.min(by + cbH, sb.y1), sbType: sb.type, segment: new Uint8Array(0), passes: 0, zeroBitPlanes: 0, lblock: 3, included: false });
   }
 }
 
@@ -126,39 +129,41 @@ function readPassCount(bio: Bio): number {
 
 /** Decode all packets of the tile into per-component resolution geometry with
  *  each code-block's coded segment, total pass count, and zero-bit-planes filled. */
-export function decodeTier2(cs: Codestream, work?: JpxWork): ResolutionCoded[][] {
+export function decodeTier2(cs: Codestream, work?: JpxWork, recover = false): {
+  components: ResolutionCoded[][];
+  recovery?: JpxRecovery;
+} {
   const nc = cs.comps.length;
   const tile = cs.tileData;
   const nl = cs.cod.layers;
   const nr = cs.cod.levels + 1;
   // Even an empty inline packet has a byte-aligned header. Check this
   // lower bound before allocating the block grid and tag trees.
-  if (nc * nl * nr > tile.length) throw new PdfParseError('JPX: short tile for declared packets');
+  const totalPackets = nc * nl * nr;
+  if (totalPackets > tile.length) throw new PdfParseError('JPX: short tile for declared packets');
   const comps: ResolutionCoded[][] = [];
   for (let c = 0; c < nc; c++) comps.push(buildComponent(cs));
 
-  let bytePos = 0;
+  let bytePos = 0, completePackets = 0, hasData = false;
   const readPacket = (res: ResolutionCoded, layer: number): void => {
     if (work) work.packets++;
     const bio = new Bio(tile, bytePos, tile.length, work);
-    const contrib: { cb: CodeBlockCoded; len: number }[] = [];
+    // Tag trees are only used to read headers. We never resume after a cut.
+    // Keep every change visible to Tier-1 pending until the entire body fits.
+    const contrib: { cb: CodeBlockCoded; len: number; passes: number; lblock: number; zeroBitPlanes: number }[] = [];
+    let bodyLength = 0;
     if (bio.getbit() === 1) { // non-empty packet
       for (const sb of res.subbands) {
         sb.blocks.forEach((cb, bi) => {
           const col = bi % sb.cols, row = (bi / sb.cols) | 0;
-          let include: boolean;
+          let { zeroBitPlanes, lblock } = cb;
           if (!cb.included) {
-            include = sb.inclTree.decode(bio, row, col, layer + 1) <= layer;
-            if (include) {
-              cb.included = true;
-              let t = 1, zbp = 0;
-              for (;;) { const v = sb.zbpTree.decode(bio, row, col, t); if (v < t) { zbp = v; break; } t++; if (t > 64) { zbp = v; break; } }
-              cb.zeroBitPlanes = zbp;
+            if (sb.inclTree.decode(bio, row, col, layer + 1) > layer) return;
+            for (let t = 1; t <= 64; t++) {
+              zeroBitPlanes = sb.zbpTree.decode(bio, row, col, t);
+              if (zeroBitPlanes < t) break;
             }
-          } else {
-            include = bio.getbit() === 1;
-          }
-          if (!include) return;
+          } else if (!bio.getbit()) return;
           const passes = readPassCount(bio);
           // QCD has at most 31 exponent + 7 guard - 1 magnitude planes.
           // One cleanup then three passes per subsequent plane. Bound the
@@ -166,38 +171,54 @@ export function decodeTier2(cs: Codestream, work?: JpxWork): ResolutionCoded[][]
           if (cb.passes + passes > 3 * (31 + 7 - 1) - 2)
             throw new PdfParseError('JPX: too many code-block passes');
           while (bio.getbit() === 1) {
-            if (++cb.lblock > 32) throw new PdfParseError('JPX: excessive packet length width');
+            if (++lblock > 32) throw new PdfParseError('JPX: excessive packet length width');
           }
-          const lenBits = cb.lblock + Math.floor(Math.log2(passes));
+          const lenBits = lblock + Math.floor(Math.log2(passes));
           if (lenBits > 32) throw new PdfParseError('JPX: excessive packet length width');
           const len = bio.read(lenBits);
-          cb.passes += passes;
-          contrib.push({ cb, len });
+          bodyLength += len;
+          contrib.push({ cb, len, passes, lblock, zeroBitPlanes });
         });
       }
     }
     bio.inalign();
     let body = bio.bp;
-    for (const { cb, len } of contrib) {
-      if (len > tile.length - body) throw new PdfParseError('JPX: truncated packet body');
+    if (bodyLength > cs.tileByteLimit - body) throw new PdfParseError('JPX: packet exceeds tile length');
+    if (bodyLength > tile.length - body) throw new ShortPacket('body');
+    for (const { cb, len, passes, lblock, zeroBitPlanes } of contrib) {
       const chunk = tile.subarray(body, body + len);
       const merged = new Uint8Array(cb.segment.length + chunk.length);
       merged.set(cb.segment, 0); merged.set(chunk, cb.segment.length);
       cb.segment = merged;
+      cb.passes += passes;
+      cb.included = true;
+      cb.lblock = lblock;
+      cb.zeroBitPlanes = zeroBitPlanes;
       body += len;
       if (work) work.packetBytes += len;
     }
     bytePos = body;
+    completePackets++;
+    if (bodyLength) hasData = true;
   };
 
   const emit = (c: number, r: number, l: number) => readPacket(comps[c][r], l);
 
-  switch (cs.cod.progression) {
-    case 0: for (let l = 0; l < nl; l++) for (let r = 0; r < nr; r++) for (let c = 0; c < nc; c++) emit(c, r, l); break; // LRCP
-    case 1: for (let r = 0; r < nr; r++) for (let l = 0; l < nl; l++) for (let c = 0; c < nc; c++) emit(c, r, l); break; // RLCP
-    case 2: for (let r = 0; r < nr; r++) for (let c = 0; c < nc; c++) for (let l = 0; l < nl; l++) emit(c, r, l); break; // RPCL (1 precinct)
-    case 3: for (let c = 0; c < nc; c++) for (let r = 0; r < nr; r++) for (let l = 0; l < nl; l++) emit(c, r, l); break; // PCRL (1 precinct)
-    case 4: for (let c = 0; c < nc; c++) for (let r = 0; r < nr; r++) for (let l = 0; l < nl; l++) emit(c, r, l); break; // CPRL
+  try {
+    switch (cs.cod.progression) {
+      case 0: for (let l = 0; l < nl; l++) for (let r = 0; r < nr; r++) for (let c = 0; c < nc; c++) emit(c, r, l); break; // LRCP
+      case 1: for (let r = 0; r < nr; r++) for (let l = 0; l < nl; l++) for (let c = 0; c < nc; c++) emit(c, r, l); break; // RLCP
+      case 2: for (let r = 0; r < nr; r++) for (let c = 0; c < nc; c++) for (let l = 0; l < nl; l++) emit(c, r, l); break; // RPCL (1 precinct)
+      case 3: for (let c = 0; c < nc; c++) for (let r = 0; r < nr; r++) for (let l = 0; l < nl; l++) emit(c, r, l); break; // PCRL (1 precinct)
+      case 4: for (let c = 0; c < nc; c++) for (let r = 0; r < nr; r++) for (let l = 0; l < nl; l++) emit(c, r, l); break; // CPRL
+    }
+  } catch (e) {
+    rethrowLimit(e);
+    if (!recover || tile.length >= cs.tileByteLimit || !hasData || !(e instanceof ShortPacket)) throw e;
+    return { components: comps, recovery: {
+      reason: e.part === 'header' ? 'truncated-header' : 'truncated-body',
+      completePackets, totalPackets, packetOffset: bytePos,
+    } };
   }
-  return comps;
+  return { components: comps };
 }

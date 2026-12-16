@@ -37,6 +37,8 @@ export interface Codestream {
   cod: CodingStyle;
   qcd: QuantSpec;
   tileData: Uint8Array;
+  /** Tile payload capacity from Psot or EOC. Never used for allocation. */
+  tileByteLimit: number;
 }
 
 const u32 = (b: Uint8Array, p: number) => ((b[p] << 24) | (b[p + 1] << 16) | (b[p + 2] << 8) | b[p + 3]) >>> 0;
@@ -73,6 +75,7 @@ export function parseCodestream(buf: Uint8Array, limits: LoadLimits = LoadLimits
   let cod: CodingStyle | undefined;
   let qcd: QuantSpec | undefined;
   let tileData: Uint8Array | undefined;
+  let tileByteLimit = 0;
   let sotStart = -1, psot = 0;
 
   while (p + 2 <= buf.length) {
@@ -82,8 +85,16 @@ export function parseCodestream(buf: Uint8Array, limits: LoadLimits = LoadLimits
     if (m === 0xffd9) break; // EOC
     if (m === 0xff93) { // SOD — start of tile data (single tile)
       let end = buf.length;
-      if (psot > 0 && sotStart >= 0) end = Math.min(buf.length, sotStart + psot);
-      else { for (let i = p; i + 1 < buf.length; i++) if (buf[i] === 0xff && buf[i + 1] === 0xd9) { end = i; break; } }
+      if (psot > 0 && sotStart >= 0) {
+        tileByteLimit = sotStart + psot - p;
+        end = Math.min(buf.length, sotStart + psot);
+      } else {
+        for (let i = p; i + 1 < buf.length; i++) {
+          if (buf[i] === 0xff && buf[i + 1] === 0xd9) { end = i; break; }
+        }
+        // Psot=0 extends to EOC. Only a missing EOC leaves the end unknown.
+        tileByteLimit = sotStart >= 0 && end === buf.length ? Infinity : end - p;
+      }
       tileData = buf.subarray(p, end);
       break;
     }
@@ -159,12 +170,37 @@ export function parseCodestream(buf: Uint8Array, limits: LoadLimits = LoadLimits
   }
 
   if (!siz || !cod || !qcd || !tileData) throw new PdfParseError('JPX: missing SIZ/COD/QCD/tile data');
-  return { ...(siz as Codestream), comps, cod, qcd, tileData };
+  return { ...(siz as Codestream), comps, cod, qcd, tileData, tileByteLimit };
 }
 
 // ---------- Decode pipeline ----------
 
-export interface JpxImage { width: number; height: number; comps: number; data: Uint8Array; bitDepth: number }
+export interface JpxDecodeOptions {
+  /** Use complete packets from a truncated tile. Defaults to strict decoding. */
+  recover?: boolean;
+}
+
+/** Where decoding stopped in a truncated JPEG 2000 tile. */
+export interface JpxRecovery {
+  reason: 'truncated-header' | 'truncated-body';
+  /** Includes empty packets that preceded the cut. */
+  completePackets: number;
+  totalPackets: number;
+  /** Start of the discarded packet in bytes from the first byte after SOD. */
+  packetOffset: number;
+}
+
+export interface JpxImage {
+  width: number;
+  height: number;
+  comps: number;
+  /** Interleaved 8-bit samples. */
+  data: Uint8Array;
+  /** Source precision of the first component. */
+  bitDepth: number;
+  /** Present only when incomplete packet data was discarded. */
+  recovery?: JpxRecovery;
+}
 
 const GAIN_LOG2: Record<string, number> = { LL: 0, HL: 1, LH: 1, HH: 2 };
 
@@ -175,13 +211,15 @@ function subbandQcdIndex(level: number, type: string): number {
 }
 
 /** Decode a JPEG 2000 codestream (bare J2K or JP2 box) to interleaved 8-bit samples. */
-export function decodeJpx(bytes: Uint8Array, limits: LoadLimits = LoadLimits.defaults, work?: JpxWork): JpxImage {
+export function decodeJpx(
+  bytes: Uint8Array, limits: LoadLimits = LoadLimits.defaults, options: JpxDecodeOptions = {}, work?: JpxWork,
+): JpxImage {
   const cs = parseCodestream(extractCodestream(bytes), limits, work);
   const width = cs.xsiz - cs.xosiz, height = cs.ysiz - cs.yosiz;
   const nc = cs.comps.length;
   const reversible = cs.cod.reversible;
   const guardBits = cs.qcd.guardBits;
-  const coded = decodeTier2(cs, work);
+  const { components: coded, recovery } = decodeTier2(cs, work, options.recover === true);
   const planes: Float32Array[] = [];
 
   for (let c = 0; c < nc; c++) {
@@ -245,5 +283,7 @@ export function decodeJpx(bytes: Uint8Array, limits: LoadLimits = LoadLimits.def
       data[i * nc + c] = down ? v >> down : v;
     }
   }
-  return { width, height, comps: nc, data, bitDepth: cs.comps[0].precision };
+  const image: JpxImage = { width, height, comps: nc, data, bitDepth: cs.comps[0].precision };
+  if (recovery) image.recovery = recovery;
+  return image;
 }

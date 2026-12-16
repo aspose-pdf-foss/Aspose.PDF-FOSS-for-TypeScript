@@ -1,7 +1,8 @@
 import type { Document } from './document.js';
 import type { Page } from './page.js';
 import { PdfDict, PdfStream, PdfObject, isDict, isStream, isName, isArray } from './types.js';
-import { decodeImageStream, filterName, numOf } from './imagedecode.js';
+import { decodeImageStream, decodeJpxStream, filterName, numOf } from './imagedecode.js';
+import type { JpxDecodeOptions, JpxImage } from './jpx.js';
 import { inlineImageToStream } from './inlinedict.js';
 import { visitPageBytes, type Rect } from './text.js';
 import { decodePageContentStreams, pageContentStreams } from './pagecontent.js';
@@ -116,6 +117,12 @@ export class ImageInfo {
    *  1-bpp samples for JBIG2Decode (arithmetic generic/symbol/text + MMR). */
   Decode(): Uint8Array {
     return decodeImageStream(this.doc, this.stream);
+  }
+
+  /** Decode a JPEG 2000 image. With `recover: true`, inspect `result.recovery`
+   *  for a partial result. Ordinary Decode(), export and rendering stay strict. */
+  DecodeJpx(options: JpxDecodeOptions = {}): JpxImage {
+    return decodeJpxStream(this.doc, this.stream, options);
   }
 
   /** This image as a FILE: its encoded bytes and their media type.

@@ -16,7 +16,7 @@ import { PdfDict, PdfStream, isStream, isName, isArray } from './types.js';
 import { applyDecodeFilters, filterList } from './filters.js';
 import { budgetFor } from './decodebudget.js';
 import { decodeCcitt } from './ccitt.js';
-import { decodeJpx } from './jpx.js';
+import { decodeJpx, type JpxDecodeOptions, type JpxImage } from './jpx.js';
 import { decodeJbig2 } from './jbig2.js';
 import { UnsupportedFeatureError } from './errors.js';
 
@@ -37,12 +37,7 @@ export function filterName(doc: Document, dict: PdfDict): string | undefined {
   return undefined;
 }
 
-/** Decoded bytes. JPEG passthrough for DCTDecode; decoded 8-bit samples for
- *  Flate/LZW/ASCII chains, CCITTFaxDecode, and JPXDecode (JPEG 2000); decoded
- *  1-bpp samples for JBIG2Decode (arithmetic generic/symbol/text + MMR).
- *
- *  The body of `ImageInfo.Decode`, which delegates here. */
-export function decodeImageStream(doc: Document, stream: PdfStream): Uint8Array {
+function imagePayload(doc: Document, stream: PdfStream) {
   const dict = stream.dict;
   // (ibzo.4) The DECLARED size, before a single filter runs. Every image path —
   // rendering, SVG and HTML export, extraction, colour conversion — decodes
@@ -52,7 +47,24 @@ export function decodeImageStream(doc: Document, stream: PdfStream): Uint8Array 
   doc.loadLimits.enforce('maxImagePixels',
     numOf(doc, dict, 'Width', 0) * numOf(doc, dict, 'Height', 0), 'image');
   const { names, parms } = filterList(stream, value => doc.resolve(value));
-  const { bytes, terminal } = applyDecodeFilters(stream, names, parms, { budget: budgetFor(stream), stream });
+  return applyDecodeFilters(stream, names, parms, { budget: budgetFor(stream), stream });
+}
+
+/** Decode a JPX XObject with the same limits and filter chain as Decode(). */
+export function decodeJpxStream(doc: Document, stream: PdfStream, options: JpxDecodeOptions): JpxImage {
+  const { bytes, terminal } = imagePayload(doc, stream);
+  if (terminal?.name !== 'JPXDecode') throw new UnsupportedFeatureError('ImageInfo.DecodeJpx requires JPXDecode');
+  return decodeJpx(bytes, doc.loadLimits, options);
+}
+
+/** Decoded bytes. JPEG passthrough for DCTDecode; decoded 8-bit samples for
+ *  Flate/LZW/ASCII chains, CCITTFaxDecode, and JPXDecode (JPEG 2000); decoded
+ *  1-bpp samples for JBIG2Decode (arithmetic generic/symbol/text + MMR).
+ *
+ *  The body of `ImageInfo.Decode`, which delegates here. */
+export function decodeImageStream(doc: Document, stream: PdfStream): Uint8Array {
+  const dict = stream.dict;
+  const { bytes, terminal } = imagePayload(doc, stream);
   if (!terminal) return bytes;
   if (terminal.name === 'DCTDecode' || terminal.name === 'DCT') return bytes;
   if (terminal.name === 'CCITTFaxDecode' || terminal.name === 'CCF') {

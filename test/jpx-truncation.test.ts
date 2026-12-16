@@ -2,7 +2,7 @@ import { spawnSync } from 'node:child_process';
 import { fileURLToPath } from 'node:url';
 import { expect, it } from 'vitest';
 
-it('terminates on every prefix of the truncated JPX and a complete control', () => {
+it('bounds strict JPX prefix decoding and discards the unfinished packet in recovery', () => {
   // A Vitest timer alone cannot interrupt a synchronous packet parser.
   const probe = fileURLToPath(new URL('./helpers/jpx-truncation.ts', import.meta.url));
   const child = spawnSync(process.execPath, ['--import', 'tsx', probe], {

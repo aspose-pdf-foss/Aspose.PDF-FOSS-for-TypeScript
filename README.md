@@ -5281,6 +5281,31 @@ downshifted to 8-bit output. Not yet supported (throws `UnsupportedFeatureError`
 multiple tiles, custom precinct partitions, region of interest (`RGN`), more than
 three components, and component sub-sampling.
 
+#### Recover a Truncated JPEG 2000 Image
+
+Use `DecodeJpx({ recover: true })` on an image XObject to extract samples
+from complete packets when the input ends inside a tile. Check `recovery`
+before treating the image as complete. Missing detail or colour can affect
+the whole image even though the dimensions are unchanged.
+
+```ts
+for (const image of page.Images) {
+  if (image.Filter !== 'JPXDecode') continue;
+  const { width, height, comps, data, recovery } = image.DecodeJpx({ recover: true });
+  if (recovery) {
+    console.warn(image.Name, recovery.reason, recovery.completePackets, 'of', recovery.totalPackets);
+  }
+  console.log(width, height, comps, data.length);
+}
+```
+
+The decoder stops at the first incomplete packet and discards all of its
+contributions. It still requires a valid main header, at least one tile
+byte per declared packet and a complete packet with coded data before the
+cut. Invalid length fields and resource limit failures still throw.
+`DecodeJpx()`, `Decode()`, rendering and export never opt into recovery
+automatically. The original PDF stream stays unchanged.
+
 ### Use File-Based Helper Methods
 
 Each Node helper that writes files accepts `overwrite` in its final options object. By default, the helper flushes a temporary sibling and atomically replaces the destination. Saving through a symbolic link updates its target. Other hard links keep the previous contents. The target directory must be writable.
@@ -6194,7 +6219,7 @@ processed units that were skipped; they are not a global percentage.
 
 The public entry points are organized around `Document` and `Page` (the core object model),
 `StdFont`/`EmbeddedFont` (text authoring), `Annotation` and `Field` (interactive content), and
-per-capability builders such as `PageGraphics`, `Flow` and `Table` — 659 public types plus 188
+per-capability builders such as `PageGraphics`, `Flow` and `Table` — 662 public types plus 188
 functions, classes and constants, grouped below by capability. Every name `index.ts` exports appears in one
 of these tables.
 
@@ -6305,6 +6330,9 @@ for work-unit boundaries and mutation/lifetime rules.
 | `InvalidPasswordError` | Class with 1 method. |
 | `HideAction` | Hide or show the annotations and field names listed in `targets`. |
 | `JavaScriptAction` | A JavaScript action. |
+| `JpxDecodeOptions` | Set `recover: true` to keep complete packets when a JPEG 2000 tile is truncated. Defaults to strict decoding. |
+| `JpxImage` | Codestream `width`, `height`, component count `comps`, first component source `bitDepth`, interleaved 8-bit `data` and optional `recovery`. |
+| `JpxRecovery` | `reason` is `truncated-header` or `truncated-body`. `completePackets` includes empty packets. `totalPackets` is the expected count and `packetOffset` is the discarded packet's byte offset from the start of tile data. |
 | `Layer` | A single optional-content group (layer): a live handle over its /OCG dict. |
 | `LayerConfig` | A viewing configuration (/D or a /Configs entry). |
 | `LoadLimits` | An immutable resource policy for opening untrusted files: `LoadLimits.defaults`, `LoadLimits.unlimited()`, `.with(patch)`. |
@@ -7519,6 +7547,7 @@ method and property grouped by the object it belongs to, each with a one-line de
 | `placement.Replace(data, options?)` | Replace one draw with JPEG, PNG, BMP or TIFF bytes using `ReplaceImageOptions`. Keeps the original transform and promotes inline images to XObjects. |
 | `image.Width` / `image.Height` / `image.Bits` / `image.ColorSpace` / `image.Filter` | Image properties |
 | `image.RawData` / `image.Decode()` | Encoded bytes / decoded samples (JPEG passthrough) |
+| `image.DecodeJpx(options?)` | Decode a `JPXDecode` XObject to a `JpxImage` using `JpxDecodeOptions`. Other terminal codecs raise `UnsupportedFeatureError`. |
 | `image.Save(options?)` | The image as a file: `{ bytes, mediaType }`. Faithful by default (an unmasked JPEG passes through verbatim, anything else becomes PNG with alpha); `{ format: 'png' \| 'jpeg' }` forces one, `{ quality }` applies where JPEG bytes are produced. `'jpeg'` composites alpha onto white. Throws for an undecodable image or an unknown format |
 | `imageExtension(mediaType)` | `'jpg'` or `'png'` for a `Save` result — take the extension from the media type, never from the source |
 | `image.Replace(data, options?)` | Swap the picture for JPEG/PNG/BMP/TIFF bytes, keeping its placement. Copy-on-write and scoped to the page the handle came from. `{ format }` overrides detection, `{ page }` picks a TIFF image |
