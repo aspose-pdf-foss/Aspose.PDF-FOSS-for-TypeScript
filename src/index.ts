@@ -321,7 +321,7 @@ export type {
   SeedCertValue, SeedCertRequirement, KeyUsageName,
 } from './sigseed.js';
 export type { FieldLock } from './siglock.js';
-export type { SignatureEditOptions, SignatureEditReport } from './sigedit.js';
+export type { SignatureEditOptions, SignatureEditReport, UsageRightsReport } from './sigedit.js';
 export { httpTimestampProvider } from './tsahttp.js';
 export type { HttpTimestampOptions } from './tsahttp.js';
 export type { AiContentPart, AiMessage, AiRequest, AiResponse, AiModel } from './aimodel.js';

@@ -196,7 +196,8 @@ import {
 } from './serializer.js';
 import { appendSignatureUpdate, appendIncrementalUpdate, appendIncrementalUpdateSteps, type AppendBase } from './incremental.js';
 import { diffObjects, diffObjectsSteps } from './incrementaldelta.js';
-import { detachSignature, previewSignatureEdit, type SignatureEditOptions, type SignatureEditReport } from './sigedit.js';
+import { detachSignature, previewSignatureEdit, type SignatureEditOptions, type SignatureEditReport, type UsageRightsReport } from './sigedit.js';
+import { applyUsageRights, planUsageRights } from './usagerights.js';
 import { readSeedValue, planSeedValue, type SeedValue } from './sigseed.js';
 import { httpTimestampProvider } from './tsahttp.js';
 import {
@@ -4191,6 +4192,42 @@ export class Document {
     return isDict(perms) && (perms as PdfDict).has('DocMDP');
   }
 
+  /** Inspect /Perms and simulate the incremental update on signed input. */
+  async PreviewUsageRightsRemoval(): Promise<UsageRightsReport> {
+    return this.usageRightsRemoval(false, false);
+  }
+
+  /** Remove only /UR and /UR3. Explicit consent cannot override a failed
+   *  signature preflight. Save signed input incrementally to retain history. */
+  async RemoveUsageRights(options: { allowSignedChanges?: boolean } = {}): Promise<UsageRightsReport> {
+    return this.usageRightsRemoval(true, options.allowSignedChanges === true);
+  }
+
+  private async usageRightsRemoval(apply: boolean, approved: boolean): Promise<UsageRightsReport> {
+    const plan = planUsageRights(this);
+    const report: UsageRightsReport = {
+      keys: plan.keys, removed: false, requiresApproval: false, allowed: true,
+      revisions: this.Revisions.map(r => ({ ...r })), before: [], timestampsBefore: [], invalidatedSignatures: [],
+    };
+    if (!plan.keys.length) return report;
+    if (this.signedInSession || this.sourceBindsSignature || this.signatureFields().some(hasSignatureData)) {
+      report.requiresApproval = true;
+      report.allowed = false;
+      return this.checkedSignatureEdit(report, apply, approved);
+    }
+    // A certification may still be reachable after its field was removed.
+    const mdp = this.resolve(plan.remaining?.get('DocMDP'));
+    if (isDict(mdp) && (mdp.has('ByteRange') || mdp.has('Contents'))) {
+      report.allowed = false;
+      report.reason = 'DocMDP certification prevents usage rights removal';
+      if (apply) throw new UnsupportedFeatureError(report.reason);
+    } else if (apply) {
+      applyUsageRights(this, plan);
+      report.removed = true;
+    }
+    return report;
+  }
+
   /** Simulate a signature clear on a private incremental revision. */
   async PreviewSignatureEdit(options: SignatureEditOptions): Promise<SignatureEditReport> {
     return this.signatureEdit(options, false);
@@ -4210,6 +4247,12 @@ export class Document {
       fieldName, keepField, allowed: false, historyRetained: true, revisions: this.Revisions.map(r => ({ ...r })),
       before: [], timestampsBefore: [], invalidatedSignatures: [],
     };
+    return this.checkedSignatureEdit(report, apply, true);
+  }
+
+  private async checkedSignatureEdit<T extends SignatureEditReport | UsageRightsReport>(
+    report: T, apply: boolean, approved: boolean,
+  ): Promise<T> {
     const version = this.#writeVersion;
     const source = this.storedByteImage();
     if (!source || this.signedInSession || this.modified || this.recovery || this.historyRemoval) {
@@ -4235,7 +4278,12 @@ export class Document {
     }
     if (apply) {
       if (!report.allowed) throw new UnsupportedFeatureError(report.reason!);
-      detachSignature(this, report);
+      if ('fieldName' in report) detachSignature(this, report);
+      else {
+        if (!approved) throw new UnsupportedFeatureError('Removing usage rights on signed input requires allowSignedChanges: true');
+        applyUsageRights(this);
+        report.removed = true;
+      }
     }
     return report;
   }

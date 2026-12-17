@@ -852,6 +852,12 @@ Source (`src/`):
   entry removal before mutating live dictionaries. The facade selects header
   2.0, requires a full save, and prevents timestamp and validation-data appends
   against the original byte image. Existing signed revisions are refused.
+  **usagerights.ts** plans the `/UR` and `/UR3` edit shared by migration
+  and [selective removal](README.md#remove-reader-usage-rights) (`lpfg.6`).
+  Replace only the catalog's `/Perms` entry. Walk the planned dictionary
+  during migration and check other references to the original independently.
+  [Regression tests](test/usage-rights.test.ts) cover shared dictionaries,
+  repeat calls, approvals, timestamps, certification and document locks.
   **Invariant:** the header is inside the SIGNED byte range, so the version is
   chosen where the placeholder is laid out and never patched afterwards —
   patching it would move the digest out from under `/ByteRange`.
@@ -14502,6 +14508,9 @@ Source (`src/`):
   removal. Earlier revisions still contain the signature. [Regression
   tests](test/signature-edit.test.ts) cover reuse, retention, refusals,
   separate widgets, encrypted documents and timestamps.
+  Signed usage rights removal runs the same preflight with no target
+  field. Check every signature and timestamp. Explicit approval permits
+  a change in coverage only after the incremental simulation succeeds.
   For `adbe.x509.rsa_sha1`, the first `/Cert` verifies the RSA signature
   directly over the signed byte ranges. For `adbe.pkcs7.sha1`, compare the
   SHA-1 of those ranges to the encapsulated 20-byte content, then verify the

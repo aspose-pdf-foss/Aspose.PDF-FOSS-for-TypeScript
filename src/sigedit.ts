@@ -7,6 +7,7 @@ import { findSignedRevision } from './shadowanalysis.js';
 import { isLocked, readFieldLock } from './siglock.js';
 import { isArray, isDict, isName, type PdfObject } from './types.js';
 import { UnsupportedFeatureError } from './errors.js';
+import { applyUsageRights, planUsageRights, type UsageRight } from './usagerights.js';
 
 /** Select a signed approval by its exact full field name. */
 export interface SignatureEditOptions {
@@ -16,15 +17,11 @@ export interface SignatureEditOptions {
 }
 
 /** Effects of one incremental edit, verified on a private copy. */
-export interface SignatureEditReport extends SignatureEditOptions {
+interface SignatureImpact {
   allowed: boolean;
   reason?: string;
   /** Original revision boundaries, oldest first. */
   revisions: PdfRevision[];
-  /** Zero-based index of the revision signed by the selected field, when known. */
-  signedRevision?: number;
-  /** The original signed bytes remain recoverable in the incremental output. */
-  historyRetained: true;
   before: SignatureReport[];
   /** Reports from reopening the simulated update, absent on early refusal. */
   after?: SignatureReport[];
@@ -34,9 +31,26 @@ export interface SignatureEditReport extends SignatureEditOptions {
   invalidatedSignatures: string[];
 }
 
+export interface SignatureEditReport extends SignatureEditOptions, SignatureImpact {
+  /** Zero-based index of the revision signed by the selected field, when known. */
+  signedRevision?: number;
+  /** The original signed bytes remain recoverable in the incremental output. */
+  historyRetained: true;
+}
+
+/** Result of previewing or applying a selective permissions edit. */
+export interface UsageRightsReport extends SignatureImpact {
+  /** Present entries in removal order, without the leading slash. */
+  keys: UsageRight[];
+  /** True only when this call changed the catalog. */
+  removed: boolean;
+  /** Applying an allowed edit to a signed source requires explicit consent. */
+  requiresApproval: boolean;
+}
+
 /** Check the lock as written, including every transform and the field's own
  * /Lock. A later replacement of an indirect parameter cannot lift a lock. */
-function lockReason(doc: Document, field: Field, target: string): string | undefined {
+function lockReason(doc: Document, field: Field, target?: string): string | undefined {
   const resolve = (o: PdfObject | undefined) => doc.resolve(o);
   const value = field.signatureValue();
   if (!isDict(value)) return 'Cannot resolve the signed value';
@@ -59,6 +73,7 @@ function lockReason(doc: Document, field: Field, target: string): string | undef
     const lock = readFieldLock(resolve, raw);
     if (!isDict(dict) || !lock) return 'Cannot interpret the signature lock';
     if (dict.has('P')) return `Document lock on '${field.FullName}' prevents signature edits`;
+    if (target === undefined) continue; // A catalog edit leaves all fields intact.
     if (isLocked(lock, target)) return `Field '${target}' is locked by '${field.FullName}'`;
     if (field.FullName === target) return 'Clearing this signature would release its field lock';
   }
@@ -79,12 +94,7 @@ export function detachSignature(doc: Document, options: SignatureEditOptions): v
   doc.markModified();
 }
 
-/** Operate on a fresh view of the exact source bytes. Never edit a value
- * dictionary, appearance stream or other object that might be shared. */
-export async function previewSignatureEdit(
-  draft: Document, bytes: Uint8Array, report: SignatureEditReport,
-  reopen: (data: Uint8Array) => Document | Promise<Document>,
-): Promise<void> {
+function checkTarget(draft: Document, report: SignatureEditReport): void {
   const { fieldName, keepField } = report;
   const refuse = (reason: string) => { report.reason = reason; };
   const fields = draft.Form.Fields;
@@ -100,9 +110,23 @@ export async function previewSignatureEdit(
     return refuse('A reusable signature field needs exactly one widget on a page');
   if (fields.some(f => f !== field && (f.signatureValue() === selected.valueDict || f.Widgets.some(w => widgets.includes(w)))))
     return refuse('Cannot edit a shared signature value or widget');
+}
 
+/** Operate on a fresh view of the exact source bytes. Never edit a value
+ * dictionary, appearance stream or other object that might be shared. */
+export async function previewSignatureEdit(
+  draft: Document, bytes: Uint8Array, report: SignatureEditReport | UsageRightsReport,
+  reopen: (data: Uint8Array) => Document | Promise<Document>,
+): Promise<void> {
+  const refuse = (reason: string) => { report.reason = reason; };
+  const target = 'fieldName' in report ? report : undefined;
+  if (target) checkTarget(draft, target);
+  if (report.reason) return;
+  const fields = draft.Form.Fields;
   report.before = await draft.VerifySignatures();
   report.timestampsBefore = await draft.VerifyDocumentTimestamps();
+  const permissions = draft.resolve(draft.catalog().get('Perms'));
+  if (isDict(permissions) && permissions.has('DocMDP')) return refuse('DocMDP certification prevents signature edits');
   const signatures = draft.Signatures;
   for (const sig of report.before) {
     const current = fields.filter(f => f.FullName === sig.name);
@@ -111,28 +135,34 @@ export async function previewSignatureEdit(
     const end = signatureRevisionEnd(signatures.find(s => s.name === sig.name)?.byteRange, bytes.length);
     const revision = end === undefined ? undefined : findSignedRevision(draft.Revisions, bytes, end);
     if (!revision || end === undefined) return refuse('Cannot identify the signed revision');
-    if (sig.name === fieldName) report.signedRevision = draft.Revisions.indexOf(revision);
+    if (target && sig.name === target.fieldName) target.signedRevision = draft.Revisions.indexOf(revision);
     const prior = end === bytes.length ? draft : await reopen(bytes.subarray(0, end));
     for (const doc of new Set([prior, draft])) {
-      const perms = doc.resolve(doc.catalog().get('Perms'));
-      if (isDict(perms) && perms.has('DocMDP')) return refuse('DocMDP certification prevents signature edits');
+      if (doc !== draft) {
+        const perms = doc.resolve(doc.catalog().get('Perms'));
+        if (isDict(perms) && perms.has('DocMDP')) return refuse('DocMDP certification prevents signature edits');
+      }
       const signed = doc.Form.Get(sig.name);
       if (!signed || signed.Type !== 'signature') return refuse('Cannot establish the original signature field');
-      const reason = lockReason(doc, signed, fieldName);
+      const reason = lockReason(doc, signed, target?.fieldName);
       if (reason) return refuse(reason);
     }
   }
-  if (report.signedRevision === undefined) return refuse('Cannot identify the selected signature revision');
-  detachSignature(draft, report);
+  if (target) {
+    if (target.signedRevision === undefined) return refuse('Cannot identify the selected signature revision');
+    detachSignature(draft, target);
+  } else applyUsageRights(draft);
   const output = await draft.SaveAsync({ incremental: true });
   const saved = await reopen(output);
-  const retained = saved.Form.Get(fieldName);
-  if (keepField ? !retained || retained.signatureValue() != null : retained !== undefined)
-    return refuse('The requested field state could not be preserved');
+  if (target) {
+    const retained = saved.Form.Get(target.fieldName);
+    if (target.keepField ? !retained || retained.signatureValue() != null : retained !== undefined)
+      return refuse('The requested field state could not be preserved');
+  } else if (planUsageRights(saved).keys.length) return refuse('Usage rights would remain after saving');
   const after = report.after = await saved.VerifySignatures();
   const stamps = report.timestampsAfter = await saved.VerifyDocumentTimestamps();
   for (const old of report.before) {
-    if (old.name === fieldName) continue;
+    if (old.name === target?.fieldName) continue;
     const next = after.find(s => s.name === old.name);
     if (!next || (old.integrity === 'valid' && next.integrity !== 'valid')
       || (old.signature === 'valid' && next.signature !== 'valid')

@@ -21,6 +21,12 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ### Added
 
+- **Remove reader usage rights selectively.** [PreviewUsageRightsRemoval](README.md#remove-reader-usage-rights)
+  reports the affected keys and the projected effects on signatures and
+  timestamps. `RemoveUsageRights` preserves other permissions and shared
+  dictionaries. Signed edits require explicit approval and a successful
+  preflight. (lpfg.6)
+
 - **Preview and clear an approval signature.** [PreviewSignatureEdit](README.md#clear-an-approval-signature)
   verifies a private incremental update and reports the effects on other
   signatures and timestamps. `ClearSignature` repeats the checks and

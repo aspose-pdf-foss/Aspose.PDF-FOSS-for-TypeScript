@@ -4,6 +4,7 @@ import { PdfParseError, UnsupportedFeatureError } from './errors.js';
 import { inflateStream } from './flate.js';
 import { decodePdfText } from './metadata.js';
 import { INFO_XMP_FIELDS, infoSide, planSync } from './metasync.js';
+import { applyUsageRights, planUsageRights } from './usagerights.js';
 import { isArray, isDict, isName, isRef, isStream, isString, type PdfDict, type PdfObject } from './types.js';
 import { applyXmpUpdate, claimPrefix, NS, writeXmpPacket, type XmpUpdate } from './xmp.js';
 import { isXmlNcName, parseRdfPacket, stripNonXmlChars, type RdfPacket } from './xmprdf.js';
@@ -30,7 +31,6 @@ export interface Pdf20MigrationReport {
 const PDFX_CUSTOM = 'http://ns.adobe.com/pdfx/1.3/';
 const DATE_KEYS = new Set(['CreationDate', 'ModDate']);
 const SHARED_KEYS = new Set(INFO_XMP_FIELDS.map(([, key]) => key));
-const RIGHTS_KEYS = new Set(['UR', 'UR3']);
 
 function readPacket(doc: Document, catalog: PdfDict): RdfPacket {
   if (!catalog.has('Metadata')) return { properties: [], prefixes: new Map() };
@@ -160,7 +160,8 @@ interface Removal { dict: PdfDict; key: string; path: string }
 
 /** Plan removals anywhere the full writer would retain, including resources
  *  inside forms and font dictionaries. Track resolved objects once on cycles. */
-function planRemovals(doc: Document, catalog: PdfDict, encryption: RetainedEncryption | undefined): Removal[] {
+function planRemovals(doc: Document, catalog: PdfDict, encryption: RetainedEncryption | undefined,
+  rights: ReturnType<typeof planUsageRights>): Removal[] {
   const removals: Removal[] = [];
   const planned = new Map<PdfDict, Set<string>>();
   const remove = (obj: PdfObject, key: string, parent: string): void => {
@@ -171,12 +172,9 @@ function planRemovals(doc: Document, catalog: PdfDict, encryption: RetainedEncry
     keys.add(key);
     removals.push({ dict: obj, key, path: `${parent}/${key}` });
   };
-  const perms = doc.resolve(catalog.get('Perms'));
-  if (isDict(perms)) {
-    if (perms.has('DocMDP')) throw new UnsupportedFeatureError('ConvertToPdf20: rewriting a certified document invalidates its signature');
-    for (const key of RIGHTS_KEYS) remove(perms, key, '/Root/Perms');
-    if ([...perms.keys()].every((key) => RIGHTS_KEYS.has(key))) remove(catalog, 'Perms', '/Root');
-  }
+  if (rights.remaining?.has('DocMDP'))
+    throw new UnsupportedFeatureError('ConvertToPdf20: rewriting a certified document invalidates its signature');
+  if (rights.remaining?.size === 0) remove(catalog, 'Perms', '/Root');
   remove(doc.resolve(catalog.get('MarkInfo')), 'Suspects', '/Root/MarkInfo');
   const form = doc.resolve(catalog.get('AcroForm'));
   if (isDict(form)) remove(doc.resolve(form.get('DR')), 'ProcSet', '/Root/AcroForm/DR');
@@ -219,7 +217,9 @@ function planRemovals(doc: Document, catalog: PdfDict, encryption: RetainedEncry
       remove(dict, 'CIDSet', at);
     }
     for (const [key, item] of dict) {
-      if (!planned.get(dict)?.has(key)) pending.push({ object: item, path: `${at}/${key}` });
+      if (planned.get(dict)?.has(key)) continue;
+      const retained = dict === catalog && key === 'Perms' && rights.keys.length ? rights.remaining! : item;
+      pending.push({ object: retained, path: `${at}/${key}` });
     }
   }
   return removals;
@@ -236,7 +236,8 @@ export function migratePdf20(doc: Document, encrypt: PdfDict | undefined): Pdf20
   const info = isDict(originalInfo) ? originalInfo : undefined;
   const packet = readPacket(doc, catalog);
   const pdfa4 = checkClaims(doc, packet, info);
-  const removals = planRemovals(doc, catalog, encryption);
+  const rights = planUsageRights(doc);
+  const removals = planRemovals(doc, catalog, encryption, rights);
   const changes: Pdf20MigrationChange[] = [];
   const keep = pdfa4 ? new Set(catalog.has('PieceInfo') ? ['ModDate'] : []) : DATE_KEYS;
   const text = info ? planMetadata(doc, info, packet, keep, changes) : undefined;
@@ -247,6 +248,8 @@ export function migratePdf20(doc: Document, encrypt: PdfDict | undefined): Pdf20
   }
 
   if (text !== undefined) doc.installXmpText(text);
+  if (rights.remaining?.size) applyUsageRights(doc, rights);
+  for (const key of rights.keys) changes.push({ kind: 'remove', key, path: `/Root/Perms/${key}` });
   for (const { dict, key, path } of removals) {
     if (dict.delete(key)) changes.push({ kind: 'remove', key, path });
   }

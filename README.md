@@ -6186,7 +6186,8 @@ doc.WriteTo('contract-clean.pdf');
 catalog, pages and form XObjects, page thumbnails, web-capture data and the `/Perms` dictionary
 that grants Reader usage rights. Acrobat's embedded search index, a word index of the document's
 text, lives in the catalog's `/PieceInfo` as `/SearchIndex`, so it goes too, and the report's
-`privateData.searchIndex` says when one was there.
+`privateData.searchIndex` says when one was there. To retain other permissions,
+use [selective usage rights removal](#remove-reader-usage-rights).
 
 `pagesToImages` is the one category off by default, because it is lossy. It replaces every
 page's content with its rendering, which removes what a page hides in its own content: white text
@@ -6323,6 +6324,8 @@ document's profile permits them. Custom text fields use Adobe's `pdfx`
 namespace. The report identifies each metadata decision, version change, and
 removed dictionary entry, including obsolete resource, font, and usage-rights
 entries. Read the migrated metadata with `GetXmp()` or `GetXmpValue()`.
+To remove only reader rights while keeping the PDF version and metadata,
+use [RemoveUsageRights](#remove-reader-usage-rights).
 
 The migration refuses signed or timestamped documents, incompatible PDF/A,
 PDF/UA, and PDF/X identification, and retained legacy encryption. With a
@@ -7504,7 +7507,7 @@ processed units that were skipped; they are not a global percentage.
 
 The public entry points are organized around `Document` and `Page` (the core object model),
 `StdFont`/`EmbeddedFont` (text authoring), `Annotation` and `Field` (interactive content), and
-per-capability builders such as `PageGraphics`, `Flow` and `Table` — 669 public types plus 188
+per-capability builders such as `PageGraphics`, `Flow` and `Table` — 670 public types plus 188
 functions, classes and constants, grouped below by capability. Every name `index.ts` exports appears in one
 of these tables.
 
@@ -8350,6 +8353,8 @@ appends apply the document's `LoadLimits` when reading the stored layout.
 | `doc.VerifySignatures(opts?)` | Returns `Promise<SignatureReport[]>` for approval and certification signatures. Reuses the opening credential to inspect [protected revisions](#verify-a-protected-pdf). |
 | `doc.PreviewSignatureEdit(options)` | [Preview an approval signature edit](#clear-an-approval-signature) on a private copy. Returns `Promise<SignatureEditReport>`. |
 | `doc.ClearSignature(options)` | Repeat the checks, clear the selected approval in the live form and return `Promise<SignatureEditReport>`. Save incrementally to retain earlier revisions. |
+| `doc.PreviewUsageRightsRemoval()` | [Inspect reader rights](#remove-reader-usage-rights) and preview the signature impact. Returns `Promise<UsageRightsReport>`. |
+| `doc.RemoveUsageRights(options?)` | Recheck and remove only `/UR` and `/UR3` from catalog permissions. Signed edits require `allowSignedChanges: true`. Returns `Promise<UsageRightsReport>`. |
 | `doc.AddValidationData(opts?)` / `doc.AddDocumentTimestamp(tsa, opts?)` | Await an incremental append of validation data or a standalone RFC 3161 timestamp. The stored layout must pass the document's load limits. |
 | `doc.VerifyDocumentTimestamps()` | Verify standalone document timestamp imprints and TSA signatures, and report byte coverage and structure. |
 | `doc.Signatures` / `doc.DocumentTimestamps` | Read signature fields and standalone document timestamps. |
@@ -8370,6 +8375,7 @@ appends apply the document's `LoadLimits` when reading the stored layout.
 | `SignatureAppearance` | A visible signature appearance request. |
 | `SignatureEditOptions` | Exact full `fieldName` and required `keepField` boolean. Set it to `true` for a reusable blank field or `false` to remove the field and widgets. |
 | `SignatureEditReport` | Whether the edit is allowed, any refusal reason, revision history, before and projected after reports, and any other signatures the edit would invalidate. |
+| `UsageRightsReport` | Present `keys`, whether the call `removed` them, `requiresApproval`, `allowed`, any refusal `reason`, revisions and signature and timestamp results. |
 | `SignatureField` | Signature field name, format, byte range and contents. A historical `adbe.x509.rsa_sha1` field can include its signer-first DER `certificates` from `/Cert`. |
 | `SignatureFieldInit` | Options for Form.AddSignatureField / Page.AddSignatureField, including an optional `seedValue`. |
 | `SignatureReport` | [Separate verdicts](#read-a-signature-report) for integrity, signature validity, chain trust and revocation. Includes format, digest algorithm, coverage, modifications, permissions and structural findings, plus optional `trustSource`, `unsignedContent` and `shadowAnalysis`. |
@@ -8400,6 +8406,43 @@ appends apply the document's `LoadLimits` when reading the stored layout.
 | `verifyOcspSignature` | Verify the signature and ResponderID for the issuer or an OCSP responder it directly authorized. |
 | `findIssuer` | Match an issuer cryptographically. This helper returns the target itself when no match is available. |
 | `vriKey` | The `/VRI` key for a signature: the uppercase base-16 SHA-1 of its `/Contents` value (the whole signature byte string, padding included). |
+
+#### Remove Reader Usage Rights
+
+Use `RemoveUsageRights` to remove the catalog's `/Perms/UR` and `/Perms/UR3`
+without migrating the file or sanitizing other data. Other permission entries,
+including `/DocMDP` and private keys, stay intact. If another object shares
+the dictionary, it keeps its original entries. Removing the last key drops
+`/Perms`. A second call returns `keys: []` and `removed: false`.
+
+For signed input, open the saved bytes and review the projected changes
+before approving an incremental update. In this example, `approve` is your
+application's decision function.
+
+```ts
+import { Document } from '@asposefoss/pdf';
+
+const doc = Document.Open(input);
+const preview = await doc.PreviewUsageRightsRemoval();
+if (!preview.allowed) throw new Error(preview.reason);
+
+let output = input;
+if (preview.keys.length) {
+  const allowSignedChanges = preview.requiresApproval && await approve(preview);
+  if (!preview.requiresApproval || allowSignedChanges) {
+    await doc.RemoveUsageRights({ allowSignedChanges });
+    output = await doc.SaveAsync({ incremental: preview.requiresApproval });
+  }
+}
+```
+
+`keys` lists `UR` and `UR3` when present. Preview leaves `removed` false.
+For a signed edit, compare `before` with `after` and `timestampsBefore`
+with `timestampsAfter`. An early refusal can omit the projected reports.
+An incremental save keeps the earlier bytes, including the old rights.
+A valid signature can stop covering the whole file. Approval cannot
+override certification, a document lock or a failed verification of the
+edit. Applying a refused edit throws `UnsupportedFeatureError`.
 
 #### Clear an Approval Signature
 
