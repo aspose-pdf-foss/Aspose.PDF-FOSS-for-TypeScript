@@ -317,9 +317,8 @@ export const refine_text_shrink = {
   // keeps its own — in refagg_one and refagg_many the other path never runs, so
   // the contexts it would have touched are in their initial state either way.
   //
-  // What this vector pins is that our encoder and our decoder agree about the
-  // sharing. It does NOT pin that the sharing matches T.88: both halves are
-  // written from the same reading, and no independent reference is available.
+  // This vector omits the last IADS strip terminator. The independent
+  // ext_symdict_refagg fixture covers a mixed dictionary that includes it.
   {
     const solid = { w: 4, h: 4, data: new Uint8Array(16).fill(1) };
     // Symbol A: refines input symbol 0 into a solid block (NINST == 1).

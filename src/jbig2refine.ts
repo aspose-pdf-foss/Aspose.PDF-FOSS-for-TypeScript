@@ -42,13 +42,11 @@ const REFERENCE: number[][][] = [
   [[0, -1], [-1, 0], [0, 0], [1, 0], [0, 1], [1, 1]],
 ];
 
-/** SLTP contexts for TPGRON (T.88 §6.3.5.6), per template — and the only
- *  outside evidence of the context bit order. Each is the label for "every
- *  template pixel 0 except the reference pixel at (0,0)", so asserting that
- *  equality pins the template lengths, the coding-before-reference order, and
- *  the fact that the AT pixels are appended rather than sorted in. A round trip
- *  through our own encoder agrees with itself whatever order we pick. */
-export const REFINE_REUSED_CONTEXTS = [0x0020, 0x0008];
+/** In this packing, template 0 shares the SLTP probability state with a
+ *  lone set reference pixel at (0,0), template 1 with one at (+1,0).
+ *  The C++ reference orders the same bits differently (0x100 and 0x40).
+ *  A wrong choice changes both the row decision and later pixel decisions. */
+export const REFINE_REUSED_CONTEXTS = [0x0020, 0x0004];
 
 /** Template 0 appends its two adaptive pixels to the coding and reference
  *  lists respectively. Their positions determine the context bits. */

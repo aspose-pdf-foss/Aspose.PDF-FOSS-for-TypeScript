@@ -9,11 +9,13 @@ import { encodeG4 } from './helpers/ccitt-encode.js';
 
 const fixture = (name: string) => readFileSync(new URL('./fixtures/jbig2/' + name, import.meta.url));
 
-describe('JBIG2 embedded pages (fdcy.1, fdcy.2)', () => {
+describe('JBIG2 embedded pages (fdcy.1, fdcy.2, fdcy.3)', () => {
   for (const name of [
     'ext_two_pages', 'ext_striped_unknown_height', 'ext_text_arith',
     'ext_generic_t0', 'ext_generic_t1', 'ext_generic_t2', 'ext_generic_t3',
     'ext_generic_combops', 'ext_generic_mmr',
+    'ext_refinement', 'ext_symdict_refagg', 'ext_huffman', 'ext_huffman_refine',
+    'ext_halftone', 'ext_halftone_mmr',
   ]) {
     const jb2 = fixture(name + '.jb2');
     const globals = name === 'ext_text_arith' ? fixture(name + '.glob') : undefined;

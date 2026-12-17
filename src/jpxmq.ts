@@ -54,6 +54,14 @@ export class MqDecoder {
     this.a = 0x8000;
   }
 
+  /** Read ahead without consuming arithmetic decisions. Callers must
+   *  provide private copies of any mutable probability contexts. */
+  peek<T>(read: () => T): T {
+    const { bp, a, c, ct } = this;
+    try { return read(); }
+    finally { this.bp = bp; this.a = a; this.c = c; this.ct = ct; }
+  }
+
   // BYTEIN (C.3.4)
   private byteIn(): void {
     const cur = this.bp < this.end ? this.data[this.bp] : 0xff;

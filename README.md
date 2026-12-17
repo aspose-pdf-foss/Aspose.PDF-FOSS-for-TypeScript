@@ -6258,6 +6258,12 @@ background. Regions can combine with existing pixels using OR, AND, XOR,
 XNOR or REPLACE. If a region crosses the page boundary, only its visible
 portion draws.
 
+Refinement regions can use an intermediate bitmap or pixels already
+drawn on the page. A symbol dictionary can refine one symbol or combine
+several into a new one. `Decode()` raises `PdfParseError` if the dictionary
+defines more symbols than declared or an export run exceeds the available
+symbols.
+
 A striped page can leave its height unknown. The PDF image dimensions
 bound the output. Immediate generic regions (types 38 and 39) can use
 `0xffffffff` for their data length. The decoder reads the row count after

@@ -20,19 +20,25 @@ function fromRows(r: readonly string[]): Bitmap {
 const NOMINAL_AT = [{ x: -1, y: -1 }, { x: -1, y: -1 }];
 
 describe('jbig2 generic refinement', () => {
-  // The outside anchor. T.88 §6.3.5.6 publishes the SLTP context as 0x0020 for
-  // template 0 and 0x0008 for template 1, and each is the label for "every
-  // template pixel 0 except the reference pixel at (0,0)". Asserting that
-  // equality pins the template lengths, the coding-before-reference bit order,
-  // the position of (0,0) in the reference list, and the fact that the AT
-  // pixels end their respective lists. A round trip through our own
-  // encoder can agree with itself under a different bit ordering.
-  it.each([[0], [1]])('assembles a template-%i context to T.88\'s published SLTP value', (template) => {
+  // Context labels depend on the ordering of the template pixels.
+  // Template 0 shares the centre, template 1 shares its right neighbour.
+  it.each([[0, 0], [1, 1]])('shares the template-%i prediction state with the correct reference pixel', (template, dx) => {
     const bm = newBitmap(5, 5);
     const ref = newBitmap(5, 5);
-    ref.data[2 * 5 + 2] = 1; // the co-located reference pixel, and nothing else
+    ref.data[2 * 5 + 2 + dx] = 1;
     const tpl = refineTemplate(template, NOMINAL_AT);
     expect(refineContext(bm, ref, tpl, 2, 2, 0, 0)).toBe(REFINE_REUSED_CONTEXTS[template]);
+  });
+
+  it('uses the row decision history at the first pixel of a template 1 refinement', () => {
+    // SLTP=0 and pixel 0 share one context. Pixel 1 uses the centre.
+    // Using the centre for SLTP swaps the two decoded pixels to 10.
+    const bytes = Uint8Array.of(0x3f);
+    const out = decodeRefinement(bytes, 0, bytes.length, {
+      width: 2, height: 1, reference: fromRows(['01']), dx: 0, dy: 0,
+      template: 1, at: [], tpgron: true,
+    });
+    expect(rows(out)).toEqual(['01']);
   });
 
   it('gives template 0 a 13-bit context and template 1 a 10-bit one', () => {

@@ -232,7 +232,7 @@ export const REFINE_REFERENCE = [
   [[0, -1], [1, -1], [-1, 0], [0, 0], [1, 0], [-1, 1], [0, 1], [1, 1]],
   [[0, -1], [-1, 0], [0, 0], [1, 0], [0, 1], [1, 1]],
 ];
-export const REFINE_REUSED_CONTEXTS = [0x0020, 0x0008];
+export const REFINE_REUSED_CONTEXTS = [0x0020, 0x0004];
 
 export function refineTemplate(template, at) {
   const t = template === 0 ? 0 : 1;
@@ -449,6 +449,8 @@ export function encodeTextRegion(enc, strips, symCodeLen, sbStrips, initialDt, r
         }
       }
       inst++;
+      // Keep the original markerless final strip for the legacy vectors.
+      // ext_symdict_refagg covers the explicit IADS OOB form (fdcy.3).
       if (inst >= numInstances) return;
     }
     encodeInt(enc, ctx.IADS, null);

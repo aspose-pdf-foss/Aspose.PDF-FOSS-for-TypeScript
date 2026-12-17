@@ -1,4 +1,5 @@
 import { describe, it, expect } from 'vitest';
+import { PdfParseError } from '../src/errors.js';
 import { decodeTextRegion } from '../src/jbig2text.js';
 import { decodeSymbolDict } from '../src/jbig2symbol.js';
 import type { Bitmap } from '../src/jbig2.js';
@@ -84,6 +85,40 @@ describe('jbig2 symbol dictionary with REFAGG', () => {
     expect(out.map((s) => Array.from(s.data))).toEqual(v.syms);
   });
 
+  it('consumes both the strip and height-class terminators before reading exports', () => {
+    // Same 4x4 box and solid inputs and placements as refagg_many. This
+    // stream explicitly ends the final strip with IADS OOB before IADW
+    // OOB, then skips both inputs and exports one new symbol.
+    const bytes = Uint8Array.of(0x55, 0x3e, 0xd1, 0x19, 0xfd, 0x84, 0xa0, 0x5f);
+    const out = run({ ...F.refagg_many, bytes });
+    expect(out.map(rows)).toEqual([['11111111', '10011111', '10011111', '11111111']]);
+  });
+
+  it('resumes at the next width and keeps arithmetic history across two aggregates', () => {
+    // Two 8x4 symbols in one height class. The second swaps the two inputs.
+    const bytes = Uint8Array.of(0x55, 0x3e, 0xd1, 0x19, 0xfd, 0x85, 0x33, 0x1b, 0x93, 0xb7);
+    const out = run({ ...F.refagg_many, bytes, numNewSyms: 2, numExSyms: 2 });
+    expect(out.map(rows)).toEqual([
+      ['11111111', '10011111', '10011111', '11111111'],
+      ['11111111', '11111001', '11111001', '11111111'],
+    ]);
+  });
+
+  it('still rejects a width beyond the declared symbol count', () => {
+    // One 8x4 aggregate followed directly by another width delta (+1).
+    const bytes = Uint8Array.of(0x55, 0x3e, 0xd1, 0x19, 0xfd, 0x8e, 0xf0, 0x7f);
+    expect(() => run({ ...F.refagg_many, bytes })).toThrow(/too many symbols/);
+  });
+
+  it.each([
+    ['negative', [0xc3, 0x7f]],                    // skip -1, export 2
+    ['overflowing', [0xa1]],                      // skip 0, export 2
+    ['non-progressing', [0xac, 1, 255, 127, 235, 199]], // 1001 empty runs, then 1
+  ] as const)('rejects %s export runs over one input symbol', (_name, encoded) => {
+    const bytes = Uint8Array.from(encoded);
+    expect(() => run({ ...F.refagg_one, bytes, numNewSyms: 0 })).toThrow(PdfParseError);
+  });
+
   // MIXED paths in one dictionary: a REFAGGNINST == 1 symbol followed by an
   // aggregate. This is the ONLY shape that can observe whether the aggregate
   // text region shares the dictionary's IAID/IARDX/IARDY (T.88 §6.5.8.2.1) or
@@ -91,11 +126,9 @@ describe('jbig2 symbol dictionary with REFAGG', () => {
   // contexts it would have touched are in their initial state either way, and
   // both readings decode them identically.
   //
-  // What this pins is that our encoder and our decoder agree about the sharing.
-  // It does NOT pin that the sharing matches T.88: both halves are written from
-  // the same reading of §6.5.8.2.1 and no independent reference is available.
-  // Recorded as unanchored, in the shape utax.5 already uses for its three
-  // offset rules.
+  // This vector omits the final strip marker. The independent
+  // ext_symdict_refagg fixture in jbig2-pages.test.ts exercises a mixed
+  // dictionary with the marker present.
   it('shares one context set between a single-instance refinement and an aggregate', () => {
     const v = F.refagg_mixed;
     const out = run(v);

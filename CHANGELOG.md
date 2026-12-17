@@ -1357,6 +1357,11 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ### Fixed
 
+- **Preserve refined pixels and combined symbols in JBIG2 scans.**
+  Template 1 row prediction could corrupt parts of a scan. A strip
+  terminator in an arithmetic symbol dictionary could also trigger a
+  false “too many symbols” error. All 15 reference scans now match
+  every visible pixel in both decoding and rendering. (fdcy.3)
 - **Decode JBIG2 scans with moved adaptive pixels and clipped regions.**
   Sorting the pixels by position could change a template's arithmetic
   context and corrupt the rest of the scan. Negative origins could also

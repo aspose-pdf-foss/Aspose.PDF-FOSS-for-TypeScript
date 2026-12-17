@@ -83,14 +83,15 @@ function arithDriver(
       // parameters are fixed by the spec, not read from anywhere: one strip,
       // TOPLEFT, OR, no transpose, no offset. The symCodeLen is the
       // DICTIONARY's, not the region's own derivation.
-      void index;
-      return decodeTextRegion(data, start, end, {
+      const bitmap = decodeTextRegion(data, start, end, {
         width: symWidth, height: hcHeight, numInstances: nInst,
         symbols: [...p.inputSymbols, ...newSyms],
         logStrips: 0, refCorner: 1 /* TOPLEFT */, transposed: false, combOp: 0,
         defPixel: 0, dsOffset: 0,
         refine: true, rTemplate: p.rTemplate, rAt: p.rAt, symCodeLen,
       }, mq, int, cxGR);
+      int.finishAggregate(index + 1 === p.numNewSyms);
+      return bitmap;
     },
   };
   return { int, producer };
@@ -301,11 +302,20 @@ export function heightClassWalk(
 /** Export flags (T.88 §6.5.10): alternating skip/export runs over input+new. */
 function exportSymbols(int: IntSource, all: Bitmap[]): Bitmap[] {
   const exported: Bitmap[] = [];
-  let exFlag = false, i = 0;
+  let exFlag = false, i = 0, emptyRuns = 0;
   while (i < all.length) {
     const run = int.ex();
     if (run === null) throw new PdfParseError('JBIG2: symbol dictionary export-run OOB');
-    if (exFlag) for (let k = 0; k < run && i + k < all.length; k++) exported.push(all[i + k]);
+    if (run < 0 || run > all.length - i)
+      throw new PdfParseError('JBIG2: export run outside symbol dictionary');
+    // A leading zero exports the first symbol. Bound consecutive empty
+    // runs because an exhausted entropy reader can keep supplying zeros.
+    if (run === 0) {
+      if (++emptyRuns > 1000) throw new PdfParseError('JBIG2: too many empty export runs');
+    } else {
+      emptyRuns = 0;
+    }
+    if (exFlag) for (let k = 0; k < run; k++) exported.push(all[i + k]);
     i += run; exFlag = !exFlag;
   }
   return exported;

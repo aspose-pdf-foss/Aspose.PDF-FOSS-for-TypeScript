@@ -74,6 +74,19 @@ export class ArithIntSource implements IntSource {
     this.IAID = new IaidCtx(symCodeLen);
   }
 
+  /** An inline aggregate can carry a final strip terminator after the
+   *  last instance. Some encoders omit it and resume directly at IADW.
+   *  For the dictionary's last symbol, IADW must itself be OOB. Check
+   *  both fields because reading that lone IADW through IADS can also
+   *  produce OOB. Commit only the strip marker, leaving the width and
+   *  symbol count checks to the height-class walk. */
+  finishAggregate(lastSymbol: boolean): void {
+    const hasMarker = this.mq.peek(() =>
+      decodeInt(this.mq, { cx: this.IADS.cx.slice() }) === null &&
+      (!lastSymbol || decodeInt(this.mq, { cx: this.IADW.cx.slice() }) === null));
+    if (hasMarker) this.ds();
+  }
+
   dh(): number | null { return decodeInt(this.mq, this.IADH); }
   dw(): number | null { return decodeInt(this.mq, this.IADW); }
   ex(): number | null { return decodeInt(this.mq, this.IAEX); }

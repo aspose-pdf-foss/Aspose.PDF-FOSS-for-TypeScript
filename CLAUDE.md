@@ -11008,17 +11008,12 @@ Source (`src/`):
   rather than refining in its own coding.
   **Invariant:** `jbig2refine.ts` appends adaptive pixels to its coding
   and reference lists. Preserve their positions when coordinates move.
-  A round trip can hide a change in context bit order. When that change
-  simply relabels context bins, bin `g(S)` in the decoder sees
-  exactly the bit sequence bin `f(S)` produced in the encoder, the MQ state
-  machine is identical, and the output is byte-for-byte the same. Measured —
-  sorting the AT pixels, and swapping the coding and reference halves outright,
-  each leave BOTH round-trip vectors green. What pins the order is T.88's
-  published SLTP constants (`0x0020`, `0x0008`), each of which is the context
-  label for "every template pixel 0 except the reference pixel at `(0,0)`"; only
-  a non-injective change — dropping a template pixel, which merges bins — reaches
-  the round trip at all. This is the sharpest instance in the repo of the rule
-  that a differential test cannot validate the parser it runs through.
+  The SLTP decision must share the correct pixel probability state. With
+  this packing, template 0 uses `0x0020` (only reference (0,0) set) and
+  template 1 uses `0x0004` (only reference (+1,0) set). The C++ decoder
+  packs these as `0x100` and `0x40`. An encoder and decoder that agree on
+  the wrong state can still round-trip. Check `ext_refinement` and the
+  two-pixel example in `test/jbig2-refine.test.ts`.
   **Invariant:** TPGRON's typicality is a property of the REFERENCE, not of the
   row — unlike TPGDON in `jbig2generic.ts`, which copies the row above. Where LTP
   is set, a pixel whose 3×3 reference neighbourhood is uniform takes that value
@@ -11060,20 +11055,16 @@ Source (`src/`):
   width once the dictionary crosses a power of two. The `refagg_many` fixture's
   counts are chosen to straddle that boundary (declared 3 → 2 bits, decoded so
   far 2 → 1 bit); with any other counts the override is unfalsifiable.
-  **Invariant:** `TextIntCtx` bundles the eleven integer contexts a text region
-  uses, because a symbol dictionary's aggregate region shares every one of them
-  with its enclosing decode (§6.5.8.2.1). `jbig2symbol.ts` therefore imports
-  `jbig2text.ts`; that edge closes no cycle, since `jbig2text.ts` reaches only
-  `jbig2.js`, `jbig2arith.js` and `jbig2refine.js`.
-  **Note, recorded as unanchored:** none of the four rules above has a published
-  constant to check against the way §6.3's SLTP constants pin the refinement
-  context order, and our encoder shares our reading of all of them. Each is
-  implemented to the letter of T.88 and fenced by a fixture chosen to straddle
-  the boundary it turns on; do not read the green suite as independent
-  confirmation. What the REFAGG vectors *do* give is a cross-check between two
-  separately written implementations — `scripts/jbig2-codec.mjs`'s encoder and
-  `src/`'s decoder — against a KNOWN target bitmap, rather than one file agreeing
-  with itself: there is deliberately no reference `decodeSymbolDictRefagg`.
+  **Invariant:** the arithmetic dictionary and its inline text regions
+  share an `ArithIntSource` and refinement contexts. `ext_symdict_refagg`
+  refines a single symbol, combines two inputs, then exports both new
+  symbols. Its last strip ends with IADS OOB before IADW OOB ends the
+  height class. The local `refagg_many` and `refagg_mixed` streams omit
+  the final IADS OOB. A lone IADW can also decode as OOB under IADS.
+  For the last declared symbol, `finishAggregate` therefore checks for
+  both terminators using saved MQ registers and copied contexts. Only
+  the strip terminator belongs to the aggregate. The height-class walk
+  still reads IADW and rejects extra widths.
   **Invariant:** a halftone region decodes a GRAYSCALE image, not a bitmap
   (T.88 §6.6, Annex C.5): `ceil(log2(HNUMPATS))` bitplanes, each an ordinary
   generic region of HGW × HGH, all sharing one arithmetic decoder and one

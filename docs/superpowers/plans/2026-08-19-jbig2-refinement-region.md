@@ -1,5 +1,9 @@
 # JBIG2 generic refinement region (GRRD) — Implementation Plan
 
+> **Correction (fdcy.3)** The template 1 SLTP label below was superseded
+> by `0x0004` in our packing. The reference pixel is (+1,0). See the
+> [external fixtures](../../../test/fixtures/jbig2/PROVENANCE.md).
+
 > **For agentic workers:** REQUIRED SUB-SKILL: Use superpowers:subagent-driven-development (recommended) or superpowers:executing-plans to implement this plan task-by-task. Steps use checkbox (`- [ ]`) syntax for tracking.
 
 **Goal:** Decode the generic refinement region procedure (T.88 §6.3) in a new leaf module and wire it to segment types 40/42/43, so a refinement region stops throwing `UnsupportedFeatureError`.
