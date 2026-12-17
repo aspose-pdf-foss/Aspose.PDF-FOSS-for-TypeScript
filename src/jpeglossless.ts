@@ -50,18 +50,29 @@ export function decodeLosslessScan(
   }
   const psv = data[p], Pt = data[p + 2] & 15; p += 3;
   const P = frame.precision;
+  if (frame.differential ? psv !== 0 : !(psv >= 1 && psv <= 7))
+    throw new PdfParseError('JPEG: invalid lossless predictor');
+  if (Pt >= P) throw new PdfParseError('JPEG: invalid lossless point transform');
   const def = 1 << (P - Pt - 1);
-  const reset = new Array(ns).fill(true); // start-of-scan default for first sample
+  // A component may span several rows within an interleaved MCU. Record
+  // its first actual sample row after each restart, including mid-row starts.
+  const firstRow = new Int32Array(ns).fill(-1);
 
   // Per-component difference readers (Huffman table or arithmetic stats+context).
   let readDiff: (si: number) => number;
   let onRestart: () => void;
   let endPos: () => number;
   if (!frame.arithmetic) {
-    const r = new BitReader(data, p);
+    const r = new BitReader(data, p, true);
     const tables = scan.map((s) => { const t = huffDC[s.td]; if (!t) throw new PdfParseError('JPEG: missing lossless Huffman table'); return t; });
-    readDiff = (si) => { const s = decodeHuff(r, tables[si]); return s === 0 ? 0 : s === 16 ? 32768 : extend(r.receive(s), s); };
-    onRestart = () => { r.restart(); reset.fill(true); };
+    readDiff = (si) => {
+      const s = decodeHuff(r, tables[si]);
+      if (s > 16) throw new PdfParseError('JPEG: invalid lossless difference category');
+      // Category 16 represents the half-range difference without any
+      // appended bits. Addition below wraps modulo 65536.
+      return s === 16 ? 32768 : extend(r.receive(s), s);
+    };
+    onRestart = () => { r.restart(); firstRow.fill(-1); };
     endPos = () => r.pos;
   } else {
     const dec = new ArithDecoder(data, p);
@@ -71,7 +82,7 @@ export function decodeLosslessScan(
     const stats = scan.map((s) => dcStats(s.td));
     const bounds = scan.map((s) => dcCond[s.td] ?? { L: 0, U: 1 });
     readDiff = (si) => decodeArithDiff(dec, stats[si], ctx, si, bounds[si].L, bounds[si].U);
-    onRestart = () => { dec.restart(); for (const s of statsByTd.values()) s.fill(0); ctx.fill(0); reset.fill(true); };
+    onRestart = () => { dec.restart(); for (const s of statsByTd.values()) s.fill(0); ctx.fill(0); firstRow.fill(-1); };
     endPos = () => dec.endPos();
   }
 
@@ -80,8 +91,8 @@ export function decodeLosslessScan(
     const c = scan[si].c; const S = c.samples!; const bpl = c.bpl;
     let px: number;
     if (psv === 0) px = 0;                       // differential frame: reference supplies prediction
-    else if (reset[si]) { px = def; reset[si] = false; }
-    else if (y === 0) px = S[x - 1];
+    else if (firstRow[si] < 0) { px = def; firstRow[si] = y; }
+    else if (y === firstRow[si]) px = S[y * bpl + x - 1];
     else if (x === 0) px = S[(y - 1) * bpl];
     else px = losslessPredict(psv, S[y * bpl + x - 1], S[(y - 1) * bpl + x], S[(y - 1) * bpl + x - 1]);
     S[y * bpl + x] = (px + readDiff(si)) & 0xffff;
@@ -108,14 +119,16 @@ export function decodeLosslessScan(
   return endPos();
 }
 
-// Emit per-component planes (precision-downshifted to 8-bit) and interleave/colour
-// via the shared combinePlanes.
+// Restore the full sample range before colour conversion. A point transform
+// has already put the samples back in the frame's declared precision.
 export function assembleLossless(frame: Frame, adobeTransform: number | undefined): JpegImage {
-  const down = frame.precision - 8;
-  const clamp = (v: number) => (v < 0 ? 0 : v > 255 ? 255 : v);
+  const max = (1 << frame.precision) - 1;
   const planes: Plane[] = frame.comps.map((c) => {
     const S = c.samples!; const plane = new Uint8Array(S.length);
-    for (let i = 0; i < S.length; i++) plane[i] = clamp(S[i] >> down);
+    for (let i = 0; i < S.length; i++) {
+      const value = Math.max(0, Math.min(max, S[i]));
+      plane[i] = max === 255 ? value : Math.round(value * 255 / max);
+    }
     return { plane, pw: c.bpl, ph: c.bpc, h: c.h, v: c.v };
   });
   return combinePlanes(frame, planes, adobeTransform);

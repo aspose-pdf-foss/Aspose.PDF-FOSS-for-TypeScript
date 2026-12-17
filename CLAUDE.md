@@ -10953,6 +10953,16 @@ Source (`src/`):
   on the reference grid. Convert sYCC at source precision before rounding
   to 8 bits. JP2 channel mapping separates opacity from colour even when
   the opacity channel appears first. Four colour channels can be CMYK.
+  **Invariant (`fdcy.5`):** Accept 2–16 bits for standalone Huffman SOF3.
+  Keep DCT, SOF11 and hierarchical frames at 8 or 12 bits. In a lossless
+  scan, each component starts each interval at `2 ** (P - Pt - 1)` and
+  predicts from the left for the rest of that component row. Subsequent
+  rows resume the selected predictor after the first column. Use modulo
+  65536 for differences, including category 16 without extra bits. Undo
+  Pt after the scan, then scale standalone samples over the full declared
+  range. Preserve zero prediction for hierarchical differential frames.
+  Verify raw RGB planes and exact rendered bytes with the
+  [SOF3 fixtures](test/fixtures/dctdecode/PROVENANCE.md).
   **Invariant (`fdcy.4`):** In `jpeg.ts`, `combinePlanes` maps output
   pixel centres to component coordinates with `(x + 0.5) * h / maxH - 0.5`
   and the corresponding vertical formula. Clamp to active component
@@ -15740,7 +15750,7 @@ output, and what the fixture does and does **not** cover:
 | `fixtures/postscript-oracle/` | `PROVENANCE.md` | Ghostscript 10.07.1 PDF and direct-source RGB PNG references for thirteen PS/EPS inputs, including untouched Illustrator tiger and upstream colorcir. Exact supplied fonts/encoding, 144 dpi unhinted raster, literal geometry, foreground regions and mutations. A documented RGB interpolation exception does not claim matching kernels. |
 | `fixtures/acrobat-index/` | `PROVENANCE.md` | Original Acrobat Pro DC 18 three-page PDF from pdfbox.cfc's MIT-licensed corpus. Confirms the real PieceInfo/SearchIndex dictionary and three index streams, their removal from saved bytes and preservation when privateData is disabled. Upstream blob and payload hashes are pinned; qpdf independently confirms the decoded payloads. |
 | `fixtures/fonts/` | `PROVENANCE.md` | WOFF2 from wawoff2 and fontTools — `glyf`, `hmtx`, and CFF-flavoured (`OTTO`) input — plus `LiberationSans.dfont`, a Macintosh suitcase written by FontForge, since Apple`s own cannot be vendored. Two of its five container rules stay unanchored and PROVENANCE says which |
-| `fixtures/dctdecode/` | `PROVENANCE.md` | Five JPEGs and RGBA references from Aspose.PDF-FOSS-for-Cpp cover odd-sized progressive and extended sequential images, 12-bit colour and grayscale, and Adobe RGB. `jpeg-chroma.test.ts` checks RGB PSNR at the decoder and native page renderer. |
+| `fixtures/dctdecode/` | `PROVENANCE.md` | Fourteen JPEGs and RGBA references from Aspose.PDF-FOSS-for-Cpp cover progressive and extended sequential images, Adobe RGB and all seven lossless predictors. `jpeg-chroma.test.ts` checks RGB PSNR. `jpeg-lossless.test.ts` checks exact samples and rendered pixels, including 16-bit point transforms and RGB restarts. |
 | `fixtures/jpeg/` | `PROVENANCE.md` | libjpeg-turbo's own images, plus external-encoder synthetics (incl. CMYK/YCCK). Since `ka3t`, ten streams from Thomas Richter libjpeg 1.70 at `c719010a`: exact SOF3 gray/RGB sources, independent DHP/EXP hierarchies with SOF5/6/7/13/14 residuals, odd and partial-MCU edge geometry, and an all-predictive EXP stream whose external decode is matched exactly. DCT goldens allow one sample level for IDCT variance. Found direct differential DC coding, premature clipping/wrapping, fractional expansion and padded-edge defects (`ka3t.1`); seven measured mutations fail. Source samples, decodes, command lines and SHA-256 hashes are frozen beside the streams. |
 | `fixtures/svg-input/` | `PROVENANCE.md` | SVG→PDF **input**: an SVGO-optimized pair, a bootstrap-icons file, a d3-shape chart — path-grammar lexis our builders never write. Distinct from `fixtures/svg/`, which is PDF→SVG **output** goldens |
 | `fixtures/svg-filter/` | `PROVENANCE.md` | Browser-rendered goldens for feTurbulence and the lighting primitives — ports of published reference implementations, which cannot validate themselves |

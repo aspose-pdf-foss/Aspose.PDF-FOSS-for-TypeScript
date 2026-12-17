@@ -4144,15 +4144,15 @@ placement is supported (the covered device region is mapped into the image and i
 pixel polygon filled). Images whose samples decode in their own colorspace
 (`FlateDecode`/`LZWDecode`/`CCITTFaxDecode` — DeviceGray/RGB/CMYK, ICC, Indexed,
 or DeviceN, at 1/2/4/8/16 bpc) are blanked at sample level and keep their original
-colorspace and bit-depth, leaving uncovered pixels byte-identical. Baseline,
-progressive, arithmetic-coded, lossless, and hierarchical JPEG (`DCTDecode`)
-images — Huffman DCT (SOF0/1/2), QM arithmetic DCT (SOF9/10), predictive lossless
-(SOF3 Huffman / SOF11 arithmetic), and multi-frame differential/hierarchical
-(SOF5-7/13-15 + DHP/EXP), at 8- or 12-bit sample precision — and any
-image carrying an `/SMask` or
-`/Mask`, are decoded to RGBA, blanked, and re-encoded as DeviceRGB instead (a
-DCT-encoded `/SMask` soft mask is decoded so its alpha is
-preserved). A JPEG 2000 (`JPXDecode`) or JBIG2 (`JBIG2Decode`) image can't be
+colorspace and bit-depth, leaving uncovered pixels byte-identical.
+
+JPEG (`DCTDecode`) images and images carrying an `/SMask` or `/Mask` are
+decoded to RGBA, blanked, and re-encoded as DeviceRGB. JPEG support
+includes standalone Huffman lossless (SOF3) at 2–16 bits. Huffman DCT
+(SOF0/1/2), QM arithmetic DCT (SOF9/10), arithmetic lossless (SOF11)
+and hierarchical JPEG (SOF5–7/13–15 with DHP/EXP) support 8 or 12 bits.
+A DCT-encoded `/SMask` soft mask is decoded so its alpha is preserved.
+A JPEG 2000 (`JPXDecode`) or JBIG2 (`JBIG2Decode`) image can't be
 re-encoded by this operation. Partial coverage raises `UnsupportedFeatureError`.
 Inline images (`BI…ID…EI`) are redacted the same way, re-encoded in place within
 the content stream with the same codec and colorspace support as image XObjects.
@@ -6246,6 +6246,13 @@ When rendering with `page.ToPixels()` or `page.ToImage()`, the decoder
 uses centred bilinear interpolation to reconstruct subsampled colour
 components before converting to RGB. It extends the outermost samples
 at image edges, including when the width or height is odd.
+
+Standalone Huffman lossless JPEGs (SOF3) support 2–16 bits per sample
+and all seven predictors. Rendering restores the point transform, then
+scales the declared sample range to 0–255 with rounding. For example,
+a 16-bit sample of 32768 renders as 128. Each restart resets prediction
+for every component, including when the interval ends partway through
+a row. An explicit Adobe transform takes precedence over RGB channel IDs.
 
 #### JBIG2 Decoding
 

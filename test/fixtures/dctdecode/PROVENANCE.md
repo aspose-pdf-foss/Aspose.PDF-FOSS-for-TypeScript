@@ -1,9 +1,13 @@
-# JPEG colour reconstruction
+# JPEG colour reconstruction and lossless decoding
 
 The JPEGs and RGBA8 `.pixels` files are unmodified copies from
 [Aspose.PDF-FOSS-for-Cpp at db3c09f3](https://github.com/aspose-pdf-foss/Aspose.PDF-FOSS-for-Cpp/tree/db3c09f3f4226369d2d5bf5f355a50a4e17b4402/tests/fixtures/dctdecode)
 under the included [MIT license](LICENSE). Upstream `generate_fixtures_ext.py`
-creates all five 37 × 29 images. The 8-bit SOF1 file is a baseline JPEG
+creates all fourteen 37 × 29 images.
+
+## DCT colour reconstruction
+
+The 8-bit SOF1 file is a baseline JPEG
 with its frame marker changed to SOF1. The 12-bit colour image has smooth
 gradients and 4:2:0 chroma.
 
@@ -34,3 +38,27 @@ the last column above. Carrying fractions through RGB conversion scored
 The small plane tests use a 2 × 2 component with 255 in the unused
 block padding. They expose the interleaved samples with colour transform
 zero, checking alignment, edge extension and rounding independently.
+
+## Lossless Huffman JPEG
+
+Run `npm test -- test/jpeg-lossless.test.ts`. Upstream `encode_sof3`
+writes the streams and `rgba_from_planes` converts the source samples
+to the expected opaque RGBA8 bytes. These nine cases require an exact
+match for decoded samples and native page rendering.
+
+| File stem | Input and expected result |
+| --- | --- |
+| `ext_sof3_psv1` through `ext_sof3_psv7` | One 8-bit grayscale image coded with each predictor. All seven reproduce the same samples. |
+| `ext_sof3_16bit_pt3` | Predictor 6 on 16-bit gray. Clear the low three bits of each original sample, then round the restored value times 255 divided by 65535. |
+| `ext_sof3_rgb_restart` | Predictor 4 on 8-bit RGB. The frame uses R, G and B component IDs and has no Adobe marker. Restart every 185 MCUs (five rows). |
+
+Before fdcy.5, the first RGB mismatch was at (1, 5) in all three
+component planes. The decoder reset only the first sample, so it used
+the preceding row too soon. The exact comparison found 2,573 different
+channel bytes. After the fix all three planes match before conversion.
+
+The independent four-column test uses six MCUs per interval. Its first
+restart is at (2, 1) and the next at (0, 3). The packed differences
+exercise left prediction on a partial row and the return to predictor 2
+on the following row. The generated RGB tests also cross the RST7 to
+RST0 boundary.

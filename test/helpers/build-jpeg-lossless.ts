@@ -91,12 +91,12 @@ export function encodeLosslessJpeg(o: LosslessEncodeOptions): Uint8Array {
   const { planes, adobe } = buildPlanes(o);
   const def = 1 << (precision - Pt - 1);
 
-  // Prediction at (x,y) in component plane; `reset` forces the default (start of
-  // scan / restart interval).
-  const predAt = (plane: number[], x: number, y: number, reset: boolean): number => {
-    if (o.differential) return 0;               // Psv=0: residual coded directly
-    if (reset) return def;
-    if (y === 0) return plane[x - 1];          // first row (x>0): Ra
+  // This encoder uses 1x1 sampling, so the interval start is a pixel index.
+  const predAt = (plane: number[], x: number, y: number): number => {
+    if (o.differential) return 0;
+    const i = y * w + x, first = ri ? i - i % ri : 0;
+    if (i === first) return def;
+    if (first >= y * w) return plane[i - 1];
     if (x === 0) return plane[(y - 1) * w];     // first col of later rows: Rb
     return predict(psv, plane[y * w + x - 1], plane[(y - 1) * w + x], plane[(y - 1) * w + x - 1]);
   };
@@ -108,21 +108,19 @@ export function encodeLosslessJpeg(o: LosslessEncodeOptions): Uint8Array {
   if (!arith) {
     // Pass 1: collect DC-difference categories actually used.
     const dcSyms = new Set<number>([0]);
-    { const reset = new Array(nc).fill(true); let mcu = 0;
-      for (let y = 0; y < h; y++) for (let x = 0; x < w; x++) {
-        for (let ci = 0; ci < nc; ci++) { const diff = planes[ci][y * w + x] - predAt(planes[ci], x, y, reset[ci]); reset[ci] = false; dcSyms.add(category(diff)); }
-        mcu++; if (ri && mcu % ri === 0 && mcu < total) reset.fill(true);
-      } }
+    for (let y = 0; y < h; y++) for (let x = 0; x < w; x++) {
+      for (const plane of planes) dcSyms.add(category(plane[y * w + x] - predAt(plane, x, y)));
+    }
     const dcH = fixedHuff(dcSyms);
     // Pass 2: emit, splicing RSTn at restart boundaries.
     const bw = new BitWriter(); const marks: { at: number; marker: number }[] = [];
-    { const reset = new Array(nc).fill(true); let mcu = 0, rstIdx = 0;
+    { let mcu = 0, rstIdx = 0;
       for (let y = 0; y < h; y++) for (let x = 0; x < w; x++) {
         for (let ci = 0; ci < nc; ci++) {
-          const diff = planes[ci][y * w + x] - predAt(planes[ci], x, y, reset[ci]); reset[ci] = false;
+          const diff = planes[ci][y * w + x] - predAt(planes[ci], x, y);
           const cat = category(diff); const c = dcH.enc.get(cat)!; bw.put(c.code, c.len); if (cat) bw.put(valueBits(diff, cat), cat);
         }
-        mcu++; if (ri && mcu % ri === 0 && mcu < total) { bw.flush(); marks.push({ at: bw.bytes.length, marker: 0xd0 + (rstIdx++ & 7) }); reset.fill(true); }
+        mcu++; if (ri && mcu % ri === 0 && mcu < total) { bw.flush(); marks.push({ at: bw.bytes.length, marker: 0xd0 + (rstIdx++ & 7) }); }
       } }
     bw.flush();
     // Splice markers.
@@ -135,11 +133,11 @@ export function encodeLosslessJpeg(o: LosslessEncodeOptions): Uint8Array {
   const L = o.dac?.L ?? 0, U = o.dac?.U ?? 1;
   const dcS = new Uint8Array(64); const ctx = new Int32Array(nc);
   let enc = new ArithEncoder();
-  { const reset = new Array(nc).fill(true); let mcu = 0, rstIdx = 0;
+  { let mcu = 0, rstIdx = 0;
     for (let y = 0; y < h; y++) for (let x = 0; x < w; x++) {
-      for (let ci = 0; ci < nc; ci++) { const diff = planes[ci][y * w + x] - predAt(planes[ci], x, y, reset[ci]); reset[ci] = false; encodeArithDiff(enc, dcS, ctx, ci, diff, L, U); }
+      for (let ci = 0; ci < nc; ci++) { const diff = planes[ci][y * w + x] - predAt(planes[ci], x, y); encodeArithDiff(enc, dcS, ctx, ci, diff, L, U); }
       mcu++;
-      if (ri && mcu % ri === 0 && mcu < total) { for (const b of enc.finish()) entropy.push(b); entropy.push(0xff, 0xd0 + (rstIdx++ & 7)); enc = new ArithEncoder(); dcS.fill(0); ctx.fill(0); reset.fill(true); }
+      if (ri && mcu % ri === 0 && mcu < total) { for (const b of enc.finish()) entropy.push(b); entropy.push(0xff, 0xd0 + (rstIdx++ & 7)); enc = new ArithEncoder(); dcS.fill(0); ctx.fill(0); }
     } }
   for (const b of enc.finish()) entropy.push(b);
   return assembleFile(o, planes, adobe, null, entropy, precision, psv, Pt, ri, true, o.dac);

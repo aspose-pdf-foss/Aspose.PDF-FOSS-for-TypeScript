@@ -52,16 +52,37 @@ export function buildHuff(bits: number[], vals: number[]): Huff {
 
 export class BitReader {
   private buf = 0; private cnt = 0;
-  constructor(private d: Uint8Array, public pos: number) {}
+  private rst = 0;
+  constructor(private d: Uint8Array, public pos: number, private readonly lossless = false) {}
   private next(): number { // one entropy byte, or -1 at a marker (byte-stuffing removed)
     const b = this.d[this.pos++];
     if (b === 0xff) { const n = this.d[this.pos]; if (n === 0) { this.pos++; } else { this.pos--; return -1; } }
     return b === undefined ? -1 : b;
   }
-  readBit(): number { if (this.cnt === 0) { const b = this.next(); if (b < 0) return 0; this.buf = b; this.cnt = 8; } this.cnt--; return (this.buf >> this.cnt) & 1; }
+  readBit(): number {
+    if (this.cnt === 0) {
+      const b = this.next();
+      if (b < 0) {
+        // Zero fill would invent differences up to the restart boundary.
+        if (this.lossless) throw new PdfParseError('JPEG: premature end of lossless entropy data');
+        return 0;
+      }
+      this.buf = b; this.cnt = 8;
+    }
+    return (this.buf >> --this.cnt) & 1;
+  }
   receive(n: number): number { let v = 0; while (n-- > 0) v = (v << 1) | this.readBit(); return v; }
-  restart(): void { // align to and consume the next RSTn marker
+  restart(): void {
     this.cnt = 0;
+    if (this.lossless) {
+      // Lossless scans count exact MCUs. Only marker fill bytes can
+      // intervene here. Skipping entropy would shift the next predictor.
+      if (this.d[this.pos] !== 0xff) throw new PdfParseError('JPEG: missing restart marker');
+      while (this.d[this.pos] === 0xff) this.pos++;
+      if (this.d[this.pos++] !== 0xd0 + (this.rst++ & 7)) throw new PdfParseError('JPEG: unexpected restart marker');
+      return;
+    }
+    // Preserve the DCT reader's search for the next RSTn.
     while (this.pos < this.d.length) {
       if (this.d[this.pos] === 0xff) { const n = this.d[this.pos + 1]; if (n >= 0xd0 && n <= 0xd7) { this.pos += 2; return; } if (n !== 0) return; }
       this.pos++;
@@ -118,10 +139,15 @@ export function parseDAC(data: Uint8Array, seg: number, segEnd: number, dcCond: 
 // per-component quant-table snapshot (immune to later DQT redefinition).
 export function parseSof(
   data: Uint8Array, seg: number, marker: number, qt: (Int32Array | undefined)[],
-  limits: LoadLimits = LoadLimits.defaults,
+  limits: LoadLimits = LoadLimits.defaults, hierarchical = false,
 ): Frame {
   const u16 = (p: number) => (data[p] << 8) | data[p + 1];
-  const precision = data[seg]; if (precision !== 8 && precision !== 12) throw new UnsupportedFeatureError('JPEG: only 8-bit and 12-bit precision are supported');
+  const precision = data[seg];
+  if (marker === 0xc3 && !hierarchical) {
+    if (!(precision >= 2 && precision <= 16)) throw new UnsupportedFeatureError('JPEG: SOF3 precision must be 2 to 16 bits');
+  } else if (precision !== 8 && precision !== 12) {
+    throw new UnsupportedFeatureError('JPEG: only 8-bit and 12-bit precision are supported for this process');
+  }
   const height = u16(seg + 1), width = u16(seg + 3), nc = data[seg + 5];
   // (ibzo.3) From the SOF, before setupGeometry sizes every component's
   // coefficient buffer from it. A u16 frame is up to 4.3 billion pixels.

@@ -1357,6 +1357,12 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ### Fixed
 
+- **Render lossless JPEGs with restart markers and 2–16-bit samples.**
+  A restart could corrupt the rest of an RGB image because only the
+  first pixel used the new prediction boundary. Standalone Huffman
+  lossless JPEGs (SOF3) now render across the full precision range,
+  including 16-bit scans with a point transform. The decoder rejects
+  missing, early and out-of-order SOF3 restart markers. (fdcy.5)
 - **Render smoother colour edges in subsampled JPEG images.** Repeating
   chroma samples across neighbouring pixels could leave blocks of colour
   around fine details. Centred bilinear interpolation raised RGB PSNR

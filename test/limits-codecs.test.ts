@@ -37,6 +37,13 @@ describe('DCT (JPEG)', () => {
     1, 0x11, 0, 2, 0x11, 0, 3, 0x11, 0,
   ]);
 
+  it('checks a 16-bit lossless frame before allocating its sample planes', () => {
+    const bytes = sof(65535, 65535);
+    bytes[3] = 0xc3;
+    bytes[6] = 16;
+    expectLimit(refusal(() => decodeJpeg(bytes)), 'maxImagePixels');
+  });
+
   it('refuses the frame from its SOF under the DEFAULTS', () => {
     expectLimit(refusal(() => decodeJpeg(sof(65535, 65535))), 'maxImagePixels');
   });
