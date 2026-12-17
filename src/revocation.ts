@@ -28,8 +28,14 @@ export interface RevocationPolicyResult extends Required<RevocationPolicy> {
 /** One evaluated input or discovery attempt, in evaluation order. */
 export interface RevocationEvidence {
   method: 'ocsp' | 'crl';
-  source: 'offline' | 'dss' | 'callback' | 'discovery';
+  source: 'offline' | 'dss' | 'callback' | 'discovery' | 'signedData' | 'adobe';
   status: RevocationStatus;
+  /** Lowercase SHA-256 of the DER input in merged mode. */
+  sha256?: string;
+  /** Additional locations of the same proof, in encounter order. */
+  alsoFrom?: RevocationEvidence['source'][];
+  /** Set on the single proof that established the merged pair verdict. */
+  accepted?: true;
 }
 
 /** Revocation evidence for one certificate on the selected path. */
@@ -54,6 +60,34 @@ export interface RevocationResult {
 export interface RevocationMaterial {
   ocsp?: Uint8Array;
   crl?: Uint8Array;
+}
+
+/** Evaluate a distinct proof once for this issuer pair. A conclusive
+ * revocation wins over a good result, with first-seen order breaking ties.
+ * The discovery deadline still applies after signature verification. @internal */
+export function mergeRevocationProof(
+  check: CertificateRevocation, method: RevocationEvidence['method'], source: RevocationEvidence['source'],
+  bytes: Uint8Array, active?: () => boolean,
+): void {
+  const sha256 = createHash('sha256').update(bytes).digest('hex');
+  const existing = check.evidence.find(e => e.method === method && e.sha256 === sha256);
+  if (existing) {
+    if (source !== existing.source && !existing.alsoFrom?.includes(source)) (existing.alsoFrom ??= []).push(source);
+    return;
+  }
+  const proof: RevocationEvidence = { method, source, sha256, status: 'unknown' };
+  check.evidence.push(proof);
+  const status = check.issuer
+    ? checkRevocation(check.certificate, check.issuer, { [method]: bytes }, check.at).status : 'unknown';
+  if (active && !active()) return;
+  proof.status = status;
+  if (check.status === 'unchecked') check.status = 'unknown';
+  if (status !== 'good' && status !== 'revoked') return;
+  if (check.status === 'revoked' || check.status === status) return;
+  const previous = check.evidence.find(e => e.accepted);
+  if (previous) delete previous.accepted;
+  proof.accepted = true;
+  check.status = status;
 }
 
 /** @internal Keep parsing and streamed discovery caps aligned. */

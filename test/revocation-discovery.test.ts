@@ -3,6 +3,8 @@ import { createPrivateKey } from 'node:crypto';
 import { readFileSync } from 'node:fs';
 import { Document, type RevocationDiscoveryOptions, type RevocationTransportRequest } from '../src/index.js';
 import { parseSignedData } from '../src/cms.js';
+import { der } from '../src/asn1.js';
+import { archive, signedArchive } from './helpers/build-cms-revocation.js';
 import { buildClassicPdf } from './helpers/build-pdf.js';
 
 const vectors: Record<string, string> = JSON.parse(
@@ -42,6 +44,34 @@ afterEach(() => {
 describe('VerifySignatures opt-in revocation discovery', () => {
   let signed: Uint8Array;
   beforeAll(async () => { signed = await sign(buildClassicPdf(1), 'Signer'); });
+
+  it('makes no discovery request when CMS already covers a signer with allowed endpoints', async () => {
+    const { bytes: pdf } = await signedArchive(signer, {
+      signed: [archive(der.explicit(1, der.sequence(bytes('goodOcsp'))))],
+    });
+    const transport = vi.fn(() => { throw new Error('unexpected request'); });
+    const [report] = await Document.Open(pdf).VerifySignatures({
+      at, trustAnchors: [issuer], mergeRevocationEvidence: true, revocationDiscovery: discovery(transport),
+    });
+    expect(report).toMatchObject({ integrity: 'valid', signature: 'valid', revocation: 'good' });
+    expect(report.revocationChecks?.[0].evidence).toMatchObject([{ source: 'adobe', accepted: true }]);
+    expect(transport).not.toHaveBeenCalled();
+  });
+
+  it('deduplicates stale discovery results and identifies the accepted response after fallback', async () => {
+    const transport = vi.fn((request: RevocationTransportRequest) =>
+      reply(request, bytes(request.url.endsWith('/ocsp') ? 'staleOcsp' : 'goodOcsp')));
+    const [report] = await Document.Open(signed).VerifySignatures({
+      at, trustAnchors: [issuer], mergeRevocationEvidence: true, revocationPolicy: { coverage: 'complete' },
+      offline: new Map([['Signer', { ocsp: bytes('staleOcsp') }]]), revocationDiscovery: discovery(transport),
+    });
+    expect(report.revocationChecks?.[0].evidence).toMatchObject([
+      { source: 'offline', status: 'unknown', alsoFrom: ['discovery'] },
+      { source: 'discovery', method: 'ocsp', status: 'good', accepted: true, sha256: expect.stringMatching(/^[0-9a-f]{64}$/) },
+    ]);
+    expect(report.revocationPolicy?.satisfied).toBe(true);
+    expect(transport).toHaveBeenCalledTimes(2);
+  });
 
   it('applies CRL-only selection to supplied material, callbacks and discovery before deciding coverage', async () => {
     const transport = vi.fn((request: RevocationTransportRequest) => reply(request, bytes('crl')));

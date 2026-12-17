@@ -341,7 +341,8 @@ maps all 18 items to tests and independent fixture sources.
   intermediate without relaxing the unique signer match. Test digest,
   signature, trust, permissions and revocation as independent results.
 - Use local evidence and injected transports in regression tests. An
-  explicit offline map replaces the DSS revocation map. Discovery is opt-in.
+  explicit offline map replaces the DSS revocation map by default.
+  Merged mode evaluates both. Discovery is opt-in.
 - Check the version and trailer IDs on reopened output. An ordinary save
   respects the effective version. PDF 2.0 migration changes the live model
   and needs a standalone write.
@@ -14555,6 +14556,15 @@ Source (`src/`):
   signing authority and freshness. CRLs require a current complete direct list.
   Bounded DER failures produce inconclusive revocation evidence and keep the
   PDF integrity, signature, and chain verdicts independent.
+  **Merged evidence (`lpfg.4`).** [Merged verification](README.md#combine-revocation-evidence)
+  opts into evaluating CMS, VRI and top-level DSS streams, field material
+  and configured callbacks for each checked pair. Cache DSS stream decodes
+  within a verification. Keep PAdES presence independent of method filters.
+  Deduplicate by method and SHA-256 within a pair. Reuse `checkRevocation`
+  at the evaluation time. Only one conclusive proof is accepted, with
+  revocation winning conflicts. Keep discovery signer-only and last.
+  See [local fixtures](test/merged-revocation.test.ts) and the [allowed
+  endpoint cases](test/revocation-discovery.test.ts).
   **Complete revocation coverage (`lpfg.3`).** Snapshot the requested
   [policy](README.md#require-complete-revocation-coverage) before any
   provider runs. Use the same method list for supplied evidence, callbacks

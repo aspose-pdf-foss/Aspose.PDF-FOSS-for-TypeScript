@@ -12,9 +12,10 @@ import {
   PdfObject, PdfDict, PdfStream, PdfRef, isDict, isArray, isStream, name,
 } from './types.js';
 import { inflateStream } from './flate.js';
-import { rethrowLimit } from './errors.js';
-import type { RevocationMaterial } from './revocation.js';
+import { PdfParseError, rethrowLimit } from './errors.js';
+import type { RevocationEvidence, RevocationMaterial } from './revocation.js';
 import type { RevocationFetcher } from './sigverify.js';
+import type { SignatureField } from './signature.js';
 
 /** Options for {@link Document.AddValidationData}: callbacks that fetch the
  *  OCSP response / CRL for each signer, plus any extra certificates to embed
@@ -108,6 +109,51 @@ function* streamsOf(doc: Document, arr: PdfObject | undefined, unreadable?: Uint
 }
 
 const UNREADABLE_EVIDENCE = new Uint8Array();
+
+/** Collect all allowed VRI and document-wide status streams in merged mode.
+ * Decode each shared stream once. Keep structural presence independent of
+ * the caller's method selection and any externally supplied data. @internal */
+export function readDssEvidence(
+  doc: Document, fields: readonly SignatureField[], methods: readonly RevocationEvidence['method'][],
+): { inputs: RevocationMaterial[]; present: boolean }[] {
+  const dss = doc.resolve(doc.catalog().get('DSS'));
+  if (!isDict(dss)) return fields.map(() => ({ inputs: [], present: false }));
+  const vri = doc.resolve(dss.get('VRI'));
+  const decoded = new Map<PdfStream, Uint8Array>();
+  return fields.map(field => {
+    const inputs: RevocationMaterial[] = [];
+    if (!field.isSigned || !field.contents) return { inputs, present: false };
+    const entry = isDict(vri) ? doc.resolve(vri.get(vriKey(field.contents))) : undefined;
+    let total = 0, present = false;
+    for (const method of ['ocsp', 'crl'] as const) {
+      const key = method === 'ocsp' ? 'OCSP' : 'CRL';
+      const seen = new Set<PdfStream>();
+      const local = isDict(entry) ? entry.get(key) : undefined;
+      for (const [index, value] of [local, dss.get(key + 's')].entries()) {
+        const list = doc.resolve(value);
+        if (!isArray(list)) continue;
+        for (const ref of list) {
+          const stream = doc.resolve(ref);
+          if (!isStream(stream) || seen.has(stream)) continue;
+          if (index === 0 || !isDict(entry)) present = true;
+          if (!methods.includes(method)) break;
+          if (inputs.length >= 64) throw new PdfParseError('Too many DSS revocation streams');
+          seen.add(stream);
+          let bytes = decoded.get(stream);
+          if (!bytes) {
+            try { bytes = inflateStream(stream); }
+            catch (caught) { rethrowLimit(caught); bytes = UNREADABLE_EVIDENCE; }
+            decoded.set(stream, bytes);
+          }
+          total += bytes.length;
+          if (total > 8 * 1024 * 1024) throw new PdfParseError('DSS revocation evidence exceeds 8 MiB');
+          inputs.push({ [method]: bytes });
+        }
+      }
+    }
+    return { inputs, present };
+  });
+}
 
 function firstEvidence(doc: Document, arr: PdfObject | undefined): Uint8Array | undefined {
   const first = streamsOf(doc, arr, UNREADABLE_EVIDENCE).next();

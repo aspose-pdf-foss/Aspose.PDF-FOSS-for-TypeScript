@@ -12,7 +12,7 @@ export function archive(...groups: Uint8Array[]): Uint8Array {
 
 /** Insert complete DER fields in a detached PDF signature. Re-sign the
  *  attributes as a sorted SET, keeping the original PDF digest intact. */
-export async function signedArchive(signer: TestSigner, options: {
+export async function signedArchive(signer: Pick<TestSigner, 'privateKey' | 'certificate'>, options: {
   crls?: readonly Uint8Array[];
   signed?: readonly Uint8Array[];
   unsigned?: readonly Uint8Array[];

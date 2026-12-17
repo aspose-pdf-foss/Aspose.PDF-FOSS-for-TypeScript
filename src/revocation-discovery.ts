@@ -1,7 +1,7 @@
 import { isIP } from 'node:net';
 import { rethrowLimit } from './errors.js';
 import {
-  buildOcspRequest, checkRevocation, MAX_CRL_BYTES, MAX_OCSP_BYTES, revocationEndpoints,
+  buildOcspRequest, checkRevocation, mergeRevocationProof, MAX_CRL_BYTES, MAX_OCSP_BYTES, revocationEndpoints,
   type CertificateRevocation, type RevocationEvidence,
 } from './revocation.js';
 
@@ -56,6 +56,9 @@ export interface RevocationDiscoveryOptions {
 }
 
 type Kind = RevocationEvidence['method'];
+function conclusive(target: CertificateRevocation): boolean {
+  return target.status === 'good' || target.status === 'revoked';
+}
 const OCSP_HEADERS = Object.freeze({ 'Content-Type': 'application/ocsp-request', Accept: 'application/ocsp-response' });
 const CRL_HEADERS = Object.freeze({ Accept: 'application/pkix-crl' });
 
@@ -160,7 +163,7 @@ async function fetchEvidence(
  *  An untouched entry leaves the signer's existing verdict in place. @internal */
 export async function discoverRevocations(
   targets: readonly CertificateRevocation[], options: RevocationDiscoveryOptions, at: Date | undefined,
-  methods: readonly Kind[],
+  methods: readonly Kind[], mergeEvidence: boolean,
 ): Promise<void> {
   if (targets.length === 0 || options.signal?.aborted) return;
   const { transport, signal: externalSignal } = options;
@@ -199,7 +202,7 @@ export async function discoverRevocations(
       } catch (caught) { rethrowLimit(caught); continue; }
 
       for (const kind of methods) {
-        if (target.status === 'good' || target.status === 'revoked') break;
+        if (conclusive(target)) break;
         const seen = new Set<string>();
         for (const endpoint of endpoints[kind]) {
           if (!hasBudget()) break;
@@ -223,6 +226,12 @@ export async function discoverRevocations(
           target.at = at ? new Date(at) : new Date();
           if (!body) requestController.abort();
           if (!body || !active()) continue;
+          if (mergeEvidence) {
+            target.evidence.pop(); // Replace the pending attempt with its deduplicated proof.
+            mergeRevocationProof(target, kind, 'discovery', body, active);
+            if (conclusive(target)) break;
+            continue;
+          }
           const { status } = checkRevocation(certificate, issuer, { [kind]: body }, target.at);
           if ((status === 'good' || status === 'revoked') && active()) {
             attempt.status = status;

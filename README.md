@@ -7665,7 +7665,7 @@ for work-unit boundaries and mutation/lifetime rules.
 | `ResourceLimitError` | A document exceeded a `LoadLimits` bound; `limit`, `allowed` and `reached` say which and by how much. Not a `PdfParseError`. |
 | `RevocationFetcher` | A fetcher for revocation material: given the target and its issuer (DER), return the OCSP response / CRL bytes, or undefined when none is available. |
 | `RevocationDiscoveryOptions` | Exact allowed origins, transport, cancellation signal, and discovery limits. |
-| `RevocationEvidence` | One OCSP or CRL input or discovery attempt, with its source and status. |
+| `RevocationEvidence` | One OCSP or CRL input or discovery attempt with its source and status. [Merged evidence](#combine-revocation-evidence) can also include `sha256`, `alsoFrom` and `accepted`. |
 | `RevocationStatus` | [Evidence result](#evaluate-revocation-evidence) for one certificate. Values are `good`, `revoked`, `unknown` and `unchecked`. |
 | `RevocationTransport` | Caller adapter that enforces destination policy and streams an OCSP or CRL response. |
 | `RevocationTransportRequest` | Authorized URL, method, headers, optional DER request, redirect policy, signal, and decoded response cap. |
@@ -8021,7 +8021,7 @@ for work-unit boundaries and mutation/lifetime rules.
 | `ValidationIssue` | A single validation finding. |
 | `ValueCheckReport` | What `Form.CheckValues()` found: the `rejected` values and the `unrecognised` scripts. |
 | `ValueRejection` | A field value its own recognised keystroke or validate rule rejects: `{ field, trigger, rule, value, message }`. |
-| `VerifyOptions` | Configure `trustAnchors`, `hostTrust`, `at`, `shadowAnalysis`, `offline`, `getOCSP`, `getCRL`, `checkIntermediates`, [`revocationPolicy`](#require-complete-revocation-coverage) or opt-in [`revocationDiscovery`](#discover-revocation-endpoints). |
+| `VerifyOptions` | Configure `trustAnchors`, `hostTrust`, `at`, `shadowAnalysis`, `offline`, `getOCSP`, `getCRL`, `checkIntermediates`, [`mergeRevocationEvidence`](#combine-revocation-evidence), [`revocationPolicy`](#require-complete-revocation-coverage) or opt-in [`revocationDiscovery`](#discover-revocation-endpoints). |
 | `WatermarkCandidate` | What `doc.FindWatermarks` returns: an `XObjectWatermark` or a `TextWatermark`, each with `pages`, `bbox` and `occurrences`. |
 | `WatermarkOccurrence` | One place a watermark candidate was found: `page`, `bbox`, and its own `text` or its `Do`'s `addr`. |
 | `WatermarkOptions` | Options for AddWatermark. |
@@ -8435,8 +8435,9 @@ validation evidence. Selecting a trust source enables no network requests.
 #### Evaluate Revocation Evidence
 
 Verification reads the document's embedded validation store (`/DSS`) by
-default. Supplying `offline` selects that map as the source of revocation
-material instead. Keys are signature field names. Values contain DER
+default. Unless you [combine sources](#combine-revocation-evidence),
+supplying `offline` selects that map in place of the DSS revocation
+material. Keys are signature field names. Values contain DER
 `ocsp` or `crl` bytes, or both. Once an issuer is matched, `getOCSP` and
 `getCRL` callbacks can fill missing material of the corresponding type.
 
@@ -8455,8 +8456,8 @@ provide a separate time for certificate validity checks.
 
 To check intermediates on a trusted path, pass `checkIntermediates: true`
 and supply a callback that can return evidence for each certificate and
-issuer. The field-name map, embedded `/DSS` material and endpoint discovery
-still apply only to the signer.
+issuer. By default, the field-name map and embedded `/DSS` material only
+apply to the signer. Endpoint discovery is always signer-only.
 
 ```ts
 const reports = await doc.VerifySignatures({
@@ -8476,17 +8477,60 @@ intermediate is `revoked` or `unchecked`. By default, intermediate rows
 remain `unchecked`. Without path validation, only the signer has a row.
 A directly trusted signer has an empty list and keeps its signer verdict.
 An unresolved issuer is `undefined`. Each evidence entry records the method
-(`ocsp` or `crl`), source (`offline`, `dss`, `callback` or `discovery`) and
-status. An empty evidence list means no material or discovery attempt was
+(`ocsp` or `crl`), source (`offline`, `dss`, `callback`, `discovery` or
+a [CMS location](#inspect-revocation-material-inside-cms)) and status.
+An empty evidence list means no material or discovery attempt was
 evaluated for that certificate.
 
 An authenticated, applicable response can establish `'good'` or `'revoked'`.
 Stale, damaged or inapplicable evidence can leave the result `'unknown'`.
 `'unchecked'` means no status check was established. Neither inconclusive
-value establishes a good status. A conclusive OCSP response takes priority
+value establishes a good status. By default a conclusive OCSP response takes priority
 over a CRL. The raw `ocspStatus` and `crlStatus` helpers look up entries.
 Use `checkRevocation` to authenticate evidence for a specific certificate
 and issuer.
+
+#### Combine Revocation Evidence
+
+Set `mergeRevocationEvidence: true` to check the signature's CMS archives,
+its DSS validation entry, document-wide DSS streams and the caller's
+`offline` entry together. This example uses only local evidence. It
+reports which proof established each certificate's status.
+
+```ts
+const reports = await doc.VerifySignatures({
+  trustAnchors: [rootDer],
+  at: evaluationDate,
+  mergeRevocationEvidence: true,
+  revocationPolicy: { coverage: 'complete' },
+});
+for (const report of reports) {
+  for (const pair of report.revocationChecks ?? []) {
+    const proof = pair.evidence.find(entry => entry.accepted);
+    console.log(report.name, pair.status, proof?.source, proof?.method, proof?.sha256);
+  }
+}
+```
+
+Each checked certificate uses its own issuer and evaluation time. A
+claimed signing time cannot establish freshness. The verifier checks
+each distinct DER input once per method and pair. `sha256` identifies
+the bytes in lowercase hex. Identical copies share one entry, with
+additional sources listed in `alsoFrom`.
+
+An authenticated `revoked` result wins over `good`, including across
+methods. Stale, forged or unrelated inputs cannot override a conclusive
+proof. For equal results, the first proof wins. The verifier considers
+OCSP before CRLs, then within each method checks `offline`, `dss`,
+`signedData`, `adobe` and `callback` in order. Only the winning proof
+has `accepted: true`. Inconclusive checks have no accepted proof.
+
+Merged mode calls each supplied, allowed fetcher for each checked pair
+with a matched issuer, even if embedded evidence exists. Omit network
+callbacks and `revocationDiscovery` for offline verification. Opt-in
+discovery runs only for eligible signers still missing a conclusive result.
+Method restrictions apply throughout. A merged DSS collection exceeding
+64 streams or 8 MiB of decoded evidence per signature raises `PdfParseError`.
 
 #### Require Complete Revocation Coverage
 
@@ -8494,8 +8538,8 @@ Set `revocationPolicy.coverage` to `'complete'` to require a good result
 for every certificate below the selected trust anchor. This enables
 intermediate checks even if `checkIntermediates` is false. Use callbacks
 that can supply evidence for each issuer pair. They can read a local cache.
-The field-name map, embedded DSS evidence and opt-in endpoint discovery
-still apply only to the signer.
+With [merged evidence](#combine-revocation-evidence), intermediates can
+also use CMS, DSS and field-keyed inputs. Discovery remains signer-only.
 
 ```ts
 const reports = await doc.VerifySignatures({
@@ -8555,8 +8599,10 @@ and identifies where the parser found it.
 | `signedData` | [CMS SignedData](https://www.rfc-editor.org/rfc/rfc5652.html#section-10.2.1) revocation choices | `crl` |
 | `adobe` | [RevocationInfoArchival](https://opensource.adobe.com/dc-acrobat-sdk-docs/standards/pdfstandards/pdf/PDF32000_2008.pdf#page=484) signed attribute, OID `1.2.840.113583.1.1.8` | `crl` or a complete `ocsp` response |
 
-These are unverified inputs. Reading them leaves `revocation`,
-`revocationChecks` and the PAdES classification unchanged. To check a
+These are unverified inputs. By default, extraction leaves `revocation`
+and `revocationChecks` unchanged. [Merge them](#combine-revocation-evidence)
+to include them in verification. CMS evidence alone never establishes
+the presence of a DSS for PAdES classification. To check a
 candidate against a certificate and issuer, pass it to `checkRevocation`
 at the intended evaluation time. For example, to inspect a trusted path
 on a signature with valid integrity and signature bytes, use the following.

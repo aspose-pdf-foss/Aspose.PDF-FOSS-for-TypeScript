@@ -21,6 +21,13 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ### Added
 
+- **Combine CMS, DSS and caller revocation evidence.** Opt into
+  [merged verification](README.md#combine-revocation-evidence) with
+  `mergeRevocationEvidence: true`. Each checked issuer pair reports
+  the accepted proof, its SHA-256 digest and duplicate sources.
+  Authenticated revocation takes priority over a conflicting good result.
+  Existing source selection stays unchanged by default. (lpfg.4)
+
 - **Require revocation checks across a trusted certificate path.**
   `VerifySignatures` accepts a [revocation policy](README.md#require-complete-revocation-coverage)
   for the signer or every certificate below the trust anchor. Select OCSP,

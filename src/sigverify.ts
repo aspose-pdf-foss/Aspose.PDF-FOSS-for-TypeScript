@@ -5,7 +5,7 @@ import { verifyLegacyCms } from './legacycms.js';
 import { verifyLegacyX509 } from './legacyx509.js';
 import { verifyTimestampToken, type TimestampInfo } from './rfc3161.js';
 import {
-  checkRevocation, matchRevocationIssuer, type CertificateRevocation, type RevocationMaterial,
+  checkRevocation, matchRevocationIssuer, mergeRevocationProof, type CertificateRevocation, type RevocationMaterial,
   type RevocationEvidence, type RevocationPolicy, type RevocationPolicyResult, type RevocationStatus,
 } from './revocation.js';
 import type { RevocationDiscoveryOptions } from './revocation-discovery.js';
@@ -35,13 +35,16 @@ export interface VerifyOptions {
   getOCSP?: RevocationFetcher;
   /** Online CRL fetch for the signer and any opted-in intermediates. */
   getCRL?: RevocationFetcher;
-  /** Also invoke the supplied fetchers for intermediates on a trusted path.
-   *  Field-keyed material and endpoint discovery remain signer-only. */
+  /** Also check intermediates on a trusted path. Endpoint discovery remains
+   *  signer-only. Merged mode makes all local inputs available to each pair. */
   checkIntermediates?: boolean;
   /** Request a separate policy verdict. Complete coverage implies checkIntermediates. */
   revocationPolicy?: RevocationPolicy;
+  /** Evaluate CMS, DSS, field-keyed material and supplied callbacks together for
+   *  each checked pair. Authenticated revocation takes priority over good evidence. */
+  mergeRevocationEvidence?: boolean;
   /** OCSP or CRL bytes keyed by signature field name. Supplying this map
-   *  replaces the embedded /DSS revocation map. Callbacks can supply a
+   *  replaces the embedded /DSS revocation map by default. Callbacks can supply a
    *  missing type of evidence when the issuer is known. */
   offline?: Map<string, RevocationMaterial>;
   /** Opt into bounded discovery after existing evidence is inconclusive.
@@ -356,13 +359,16 @@ export function evaluateRevocationPolicy(
   return { ...policy, status, satisfied: status === 'good' };
 }
 
+type RevocationInput = RevocationMaterial & { source: RevocationEvidence['source'] };
+
 async function checkPair(
   check: CertificateRevocation, opts: VerifyOptions, supplied: RevocationMaterial, source: 'offline' | 'dss',
   at: Date | undefined, methods: readonly RevocationEvidence['method'][],
+  merged?: readonly RevocationInput[],
 ): Promise<void> {
   const { certificate, issuer } = check;
-  const material = { ...supplied };
-  // Fetch missing allowed inputs in order before evaluating either one.
+  const material: RevocationMaterial = merged ? {} : { ...supplied };
+  // Merged mode includes all configured callbacks. Otherwise fetch only missing inputs.
   // Never hand a callback the retained path bytes.
   if (issuer) for (const method of methods) {
     if (material[method]) continue;
@@ -371,6 +377,15 @@ async function checkPair(
   }
   if (!at) check.at = new Date();
   for (const method of methods) {
+    if (merged) {
+      for (const input of merged) {
+        const bytes = input[method];
+        if (bytes) mergeRevocationProof(check, method, input.source, bytes);
+      }
+      const fetched = material[method];
+      if (fetched) mergeRevocationProof(check, method, 'callback', fetched);
+      continue;
+    }
     if (!material[method]) continue;
     const status = issuer ? checkRevocation(certificate, issuer, { [method]: material[method] }, check.at).status : 'unknown';
     check.evidence.push({ method, source: supplied[method] ? source : 'callback', status });
@@ -384,6 +399,7 @@ async function checkPair(
 export async function checkSignatureRevocation(
   report: SignatureReport, evidence: SignerEvidence, opts: VerifyOptions, extraCerts: readonly Uint8Array[],
   at: Date | undefined, source: 'offline' | 'dss', methods: readonly RevocationEvidence['method'][],
+  dss?: readonly RevocationMaterial[],
 ): Promise<CertificateRevocation | undefined> {
   const signer = evidence.signerCertificate;
   if (!signer) return undefined;
@@ -403,10 +419,16 @@ export async function checkSignatureRevocation(
     if (issuer) leaf.issuer = new Uint8Array(issuer);
   }
   const checkIntermediates = report.chain === 'trusted' && opts.checkIntermediates === true;
-  await checkPair(leaf, opts, { ...opts.offline?.get(report.name) }, source, at, methods);
+  const supplied = opts.offline?.get(report.name);
+  const merged: RevocationInput[] | undefined = dss && [
+    { ...supplied, source: 'offline' },
+    ...dss.map(input => ({ ...input, source: 'dss' as const })),
+    ...(evidence.cmsRevocation ?? []),
+  ];
+  await checkPair(leaf, opts, supplied ?? {}, source, at, methods, merged);
   report.revocation = leaf.status;
   if (checkIntermediates) {
-    for (const check of report.revocationChecks.slice(1)) await checkPair(check, opts, {}, source, at, methods);
+    for (const check of report.revocationChecks.slice(1)) await checkPair(check, opts, {}, source, at, methods, merged);
   }
   return leaf;
 }

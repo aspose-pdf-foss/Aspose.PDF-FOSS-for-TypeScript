@@ -247,7 +247,7 @@ import {
   docMdpVerdict, equalPdfObjects, readDocMdpLevel, type DocMdpDoc, type DocMdpEnv,
 } from './docmdp.js';
 import {
-  buildDss, readDssMaterial, readDssCerts, vriKey, dedupBlobs,
+  buildDss, readDssMaterial, readDssEvidence, readDssCerts, vriKey, dedupBlobs,
   type DssEntry, type ValidationDataOptions,
 } from './dss.js';
 import { buildDecryptor, Decryptor, CryptKeys, isEncryptDict } from './crypto.js';
@@ -4207,6 +4207,7 @@ export class Document {
     // Capture authorization before any asynchronous work or provider callback.
     const { hostTrust, revocationDiscovery: policy, checkIntermediates } = opts;
     const revocationPolicy = resolveRevocationPolicy(opts.revocationPolicy);
+    const mergeEvidence = opts.mergeRevocationEvidence === true;
     const trustAnchors = opts.trustAnchors?.map(cert => Uint8Array.from(cert));
     const discovery = policy && { ...policy, allowedOrigins: [...policy.allowedOrigins] };
     const evaluationTime = opts.at ? new Date(opts.at) : undefined;
@@ -4261,21 +4262,23 @@ export class Document {
           report.shadowAnalysis = compareShadowPages(revision, src);
       }
     }
-    // Revocation: use explicit offline material or callbacks, else fall back to
-    // any LTV validation data embedded in the document's /DSS (PAdES-B-LT).
-    const dssMaterial = readDssMaterial(src);
-    const offline = opts.offline ?? dssMaterial;
     // Fetchers receive revOpts as their receiver. Keep the captured policy
     // and method order private across callbacks and concurrent signatures.
     const methods: RevocationEvidence['method'][] = revocationPolicy && revocationPolicy.method !== 'either'
       ? [revocationPolicy.method] : ['ocsp', 'crl'];
+    // The default field map keeps its original VRI precedence. Merged mode
+    // collects all streams before starting asynchronous evidence callbacks.
+    const dssMaterial = mergeEvidence ? undefined : readDssMaterial(src);
+    const mergedDss = mergeEvidence ? readDssEvidence(src, signed, methods) : undefined;
+    const offline = opts.offline ?? dssMaterial;
     const revOpts: VerifyOptions = {
       ...opts, trustAnchors, offline, revocationPolicy: revocationPolicy && { ...revocationPolicy },
       checkIntermediates: revocationPolicy?.coverage === 'complete' || checkIntermediates,
     };
     const issuers = [...extraCerts, ...(hostRoots ?? [])];
-    const checks = await Promise.all(verified.map(({ report, evidence }) =>
-      checkSignatureRevocation(report, evidence, { ...revOpts }, issuers, evaluationTime, opts.offline ? 'offline' : 'dss', methods)));
+    const checks = await Promise.all(verified.map(({ report, evidence }, i) =>
+      checkSignatureRevocation(report, evidence, { ...revOpts }, issuers, evaluationTime,
+        opts.offline ? 'offline' : 'dss', methods, mergedDss?.[i].inputs)));
     if (discovery) {
       const eligible = checks.flatMap((check, i) => {
         const report = reports[i];
@@ -4283,7 +4286,7 @@ export class Document {
           || check.status === 'good' || check.status === 'revoked') return [];
         return [{ report, check }];
       });
-      await discoverRevocations(eligible.map(({ check }) => check), discovery, evaluationTime, methods);
+      await discoverRevocations(eligible.map(({ check }) => check), discovery, evaluationTime, methods, mergeEvidence);
       for (const { report, check } of eligible) report.revocation = check.status;
     }
     if (revocationPolicy) {
@@ -4293,10 +4296,10 @@ export class Document {
     const docTsValid = src.DocumentTimestamps
       .filter((t) => t.isSigned)
       .some((t) => verifyDocumentTimestamp(bytes, t, src.loadLimits).timestamp.valid);
-    reports.forEach((report) => {
+    reports.forEach((report, i) => {
       if (isLegacyAdobeSignature(report.subFilter)) return;
       const hasT = report.timestamp?.valid === true || docTsValid;
-      const hasLT = dssMaterial.has(report.name) || dssCerts.length > 0;
+      const hasLT = mergedDss?.[i].present || dssMaterial?.has(report.name) || dssCerts.length > 0;
       const hasA = docTsValid;
       report.padesLevel = hasLT && hasA ? 'B-LTA' : hasLT ? 'B-LT' : hasT ? 'B-T' : 'B-B';
     });
