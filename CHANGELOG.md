@@ -1357,6 +1357,11 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ### Fixed
 
+- **Decode uncompressed runs in Group 3 and Group 4 fax scans.**
+  A valid `CCITTFaxDecode` image could fail with a bad run or mode
+  code when a row switched to literal pixels. The decoder now resumes
+  with the colour specified by the exit code and preserves the row for
+  subsequent two-dimensional decoding. (fdcy.6)
 - **Render lossless JPEGs with restart markers and 2–16-bit samples.**
   A restart could corrupt the rest of an RGB image because only the
   first pixel used the new prediction boundary. Standalone Huffman

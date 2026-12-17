@@ -12786,6 +12786,13 @@ Source (`src/`):
   **Invariant:** a page-filtered export (`page.ToHtml()`) skips content items on
   other pages, so a figure split across a break cannot pull in the other half.
 - **ccitt.ts**, **ccitt-tables.ts** — `CCITTFaxDecode` (Group 3 1D/2D, Group 4).
+  **Invariant (`fdcy.6`):** Recognise the 1D extension at a run boundary
+  and the 2D extension at a mode boundary. Both use selector `111`.
+  `readUncompressed` must read the exit colour even when literals fill
+  the row. Bound each word to ten leading zeros and each span to the
+  remaining columns. `toggleAt` cancels two changes at the same column
+  so the next 2D row sees only real transitions. Keep the 1D run count
+  independent of cancellation. See the [fax fixtures](test/fixtures/ccitt/PROVENANCE.md).
 - **ccittencode.ts** — Group 4 (T.6) and one-dimensional Group 3 (T.4)
   encoders. Group 3 TIFF strips prefix every row with an unaligned EOL and
   declare T4Options 0. Both encoders start each row with white, including a
@@ -15750,6 +15757,7 @@ output, and what the fixture does and does **not** cover:
 | `fixtures/postscript-oracle/` | `PROVENANCE.md` | Ghostscript 10.07.1 PDF and direct-source RGB PNG references for thirteen PS/EPS inputs, including untouched Illustrator tiger and upstream colorcir. Exact supplied fonts/encoding, 144 dpi unhinted raster, literal geometry, foreground regions and mutations. A documented RGB interpolation exception does not claim matching kernels. |
 | `fixtures/acrobat-index/` | `PROVENANCE.md` | Original Acrobat Pro DC 18 three-page PDF from pdfbox.cfc's MIT-licensed corpus. Confirms the real PieceInfo/SearchIndex dictionary and three index streams, their removal from saved bytes and preservation when privateData is disabled. Upstream blob and payload hashes are pinned; qpdf independently confirms the decoded payloads. |
 | `fixtures/fonts/` | `PROVENANCE.md` | WOFF2 from wawoff2 and fontTools — `glyf`, `hmtx`, and CFF-flavoured (`OTTO`) input — plus `LiberationSans.dfont`, a Macintosh suitcase written by FontForge, since Apple`s own cannot be vendored. Two of its five container rules stay unanchored and PROVENANCE says which |
+| `fixtures/ccitt/` | `PROVENANCE.md` | Three fax streams and packed PBMs from Aspose.PDF-FOSS-for-Cpp cover mixed Group 3 and uncompressed Group 3 and Group 4 rows. `ccitt-uncompressed.test.ts` checks all five reference configurations, clipping and both polarities. |
 | `fixtures/dctdecode/` | `PROVENANCE.md` | Fourteen JPEGs and RGBA references from Aspose.PDF-FOSS-for-Cpp cover progressive and extended sequential images, Adobe RGB and all seven lossless predictors. `jpeg-chroma.test.ts` checks RGB PSNR. `jpeg-lossless.test.ts` checks exact samples and rendered pixels, including 16-bit point transforms and RGB restarts. |
 | `fixtures/jpeg/` | `PROVENANCE.md` | libjpeg-turbo's own images, plus external-encoder synthetics (incl. CMYK/YCCK). Since `ka3t`, ten streams from Thomas Richter libjpeg 1.70 at `c719010a`: exact SOF3 gray/RGB sources, independent DHP/EXP hierarchies with SOF5/6/7/13/14 residuals, odd and partial-MCU edge geometry, and an all-predictive EXP stream whose external decode is matched exactly. DCT goldens allow one sample level for IDCT variance. Found direct differential DC coding, premature clipping/wrapping, fractional expansion and padded-edge defects (`ka3t.1`); seven measured mutations fail. Source samples, decodes, command lines and SHA-256 hashes are frozen beside the streams. |
 | `fixtures/svg-input/` | `PROVENANCE.md` | SVG→PDF **input**: an SVGO-optimized pair, a bootstrap-icons file, a d3-shape chart — path-grammar lexis our builders never write. Distinct from `fixtures/svg/`, which is PDF→SVG **output** goldens |

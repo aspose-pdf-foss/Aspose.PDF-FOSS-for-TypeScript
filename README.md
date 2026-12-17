@@ -6239,6 +6239,20 @@ and `RunLengthDecode` (singly or chained), returns 1-bpp samples for
 for `JBIG2Decode` ([JBIG2](#jbig2-decoding)), and passes `DCTDecode` (JPEG)
 bytes through. `RawData` and enumeration never throw.
 
+#### CCITT Fax Decoding
+
+For `CCITTFaxDecode` images, `image.Decode()` returns packed 1-bit rows,
+most significant bit first. Rows start on byte boundaries. A set bit
+represents black by default. `/BlackIs1 true` inverts the returned bytes.
+`page.ToPixels()` and `page.ToImage()` apply the PDF sample polarity and
+the image's `/Decode` mapping when rendering.
+
+Group 3 (one-dimensional or mixed) and Group 4 rows can switch to
+uncompressed pixels and resume ordinary coding within the same row.
+The decoder recognises the extension directly in the stream. Reserved
+selectors, truncated literal codes and uncompressed runs that cross the
+declared `/Columns` boundary raise `PdfParseError` in `image.Decode()`.
+
 #### JPEG Decoding
 
 For a `DCTDecode` image, `image.Decode()` returns the encoded JPEG bytes.

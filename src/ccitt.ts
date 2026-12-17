@@ -1,6 +1,6 @@
 import { PdfParseError } from './errors.js';
 import { LoadLimits } from './loadlimits.js';
-import { WHITE_CODES, BLACK_CODES, EXT_MAKEUP, MODE_CODES, RunCode } from './ccitt-tables.js';
+import { WHITE_CODES, BLACK_CODES, EXT_MAKEUP, EXTENSION_1D, MODE_CODES, RunCode } from './ccitt-tables.js';
 
 export interface CcittParams {
   /** < 0: pure 2D (G4); 0: pure 1D (G3); > 0: mixed 1D/2D (G3 2D). */
@@ -35,6 +35,14 @@ class BitReader {
     this.pos++;
     return b;
   }
+  /** Consume a prefix only if every bit matches. */
+  take(bits: string): boolean {
+    const start = this.pos;
+    for (let i = 0; i < bits.length; i++) {
+      if (this.bit() !== Number(bits[i])) { this.pos = start; return false; }
+    }
+    return true;
+  }
   alignToByte(): void { if (this.pos & 7) this.pos = (this.pos & ~7) + 8; }
   eof(): boolean { return (this.pos >> 3) >= this.data.length; }
   tell(): number { return this.pos; }
@@ -60,8 +68,49 @@ function readRun(br: BitReader, map: Map<string, number>): number {
   }
 }
 
-/** Read one 2D mode code; returns 'P', 'H', or a signed vertical offset (-3..3). */
-function readMode(br: BitReader): 'P' | 'H' | number {
+/** Two changes at one column enclose no pixels. Cancel them so a
+ *  subsequent 2D reference lookup sees only visible transitions. */
+function toggleAt(cur: number[], pos: number): void {
+  if (cur[cur.length - 1] === pos) cur.pop();
+  else cur.push(pos);
+}
+
+/** T.4 Table 5 / T.6 uncompressed mode. Both row types have consumed
+ *  their extension prefix. Only selector 111 introduces literal pixels. */
+function readUncompressed(br: BitReader, cur: number[], pos: number, columns: number) {
+  if (!br.take('111')) throw new PdfParseError('CCITT: invalid or truncated extension selector');
+
+  // Change-list parity gives the colour at the cursor.
+  function setColor(color: number): void {
+    if (pos < columns && (cur.length & 1) !== color) toggleAt(cur, pos);
+  }
+
+  for (;;) {
+    let zeros = 0;
+    for (;;) {
+      const bit = br.bit();
+      if (bit < 0) throw new PdfParseError('CCITT: truncated uncompressed code');
+      if (bit === 1) break;
+      if (++zeros > 10) throw new PdfParseError('CCITT: invalid uncompressed code');
+    }
+    // 0..4 whites precede one black. Five whites stand alone. Longer
+    // codes end the span with 0..4 whites and a mandatory next-colour bit.
+    const whites = zeros < 6 ? zeros : zeros - 6;
+    if (pos + whites + (zeros < 5 ? 1 : 0) > columns)
+      throw new PdfParseError('CCITT: uncompressed run overruns row');
+    if (whites) { setColor(0); pos += whites; }
+    if (zeros < 5) { setColor(1); pos++; }
+    else if (zeros >= 6) {
+      const color = br.bit();
+      if (color < 0) throw new PdfParseError('CCITT: missing uncompressed exit colour');
+      setColor(color);
+      return { pos, color };
+    }
+  }
+}
+
+/** Read one 2D mode code or a signed vertical offset (-3..3). */
+function readMode(br: BitReader): 'P' | 'H' | 'EXT' | number {
   let bits = '';
   while (bits.length <= 7) {
     const b = br.bit();
@@ -76,6 +125,7 @@ function readMode(br: BitReader): 'P' | 'H' | number {
     if (bits === MODE_CODES.VL2) return -2;
     if (bits === MODE_CODES.VR3) return 3;
     if (bits === MODE_CODES.VL3) return -3;
+    if (bits === MODE_CODES.EXT) return 'EXT';
   }
   throw new PdfParseError(`CCITT: bad mode code "${bits}"`);
 }
@@ -119,7 +169,9 @@ function decode2DRow(br: BitReader, ref: number[], columns: number): number[] {
     const b1 = ref[i] ?? columns;
     const b2 = ref[i + 1] ?? columns;
     const mode = readMode(br);
-    if (mode === 'P') {
+    if (mode === 'EXT') {
+      ({ pos: a0, color } = readUncompressed(br, cur, Math.max(0, a0), columns));
+    } else if (mode === 'P') {
       a0 = b2;
     } else if (mode === 'H') {
       const start = a0 < 0 ? 0 : a0;
@@ -127,11 +179,12 @@ function decode2DRow(br: BitReader, ref: number[], columns: number): number[] {
       const r2 = readRun(br, color === 0 ? BLACK : WHITE);
       const a1 = Math.min(start + r1, columns);
       const a2 = Math.min(a1 + r2, columns);
-      cur.push(a1, a2);
+      toggleAt(cur, a1);
+      toggleAt(cur, a2);
       a0 = a2;
     } else {
       const a1 = Math.max(0, Math.min(b1 + mode, columns));
-      cur.push(a1);
+      toggleAt(cur, a1);
       a0 = a1;
       color ^= 1;
     }
@@ -143,14 +196,19 @@ function decode2DRow(br: BitReader, ref: number[], columns: number): number[] {
  *  Runs alternate white, black, ... starting white, until the row fills `columns`. */
 function decode1DRow(br: BitReader, columns: number): number[] {
   const cur: number[] = [];
-  let pos = 0;
+  let pos = 0, runs = 0;
   let color = 0; // 0 = white
   while (pos < columns) {
+    if (br.take(EXTENSION_1D)) {
+      ({ pos, color } = readUncompressed(br, cur, pos, columns));
+      continue;
+    }
     const run = readRun(br, color === 0 ? WHITE : BLACK);
     pos = Math.min(pos + run, columns);
-    cur.push(pos);
+    toggleAt(cur, pos);
     color ^= 1;
-    if (cur.length > columns + 2) throw new PdfParseError('CCITT: 1D row overrun');
+    // Count codes independently of cancelled zero-length transitions.
+    if (++runs > columns + 2) throw new PdfParseError('CCITT: 1D row overrun');
   }
   return cur;
 }

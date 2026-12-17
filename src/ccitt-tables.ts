@@ -86,8 +86,12 @@ export const EXT_MAKEUP: RunCode[] = [
   { run: 2560, bits: '000000011111' },
 ];
 
+/** T.4 one-dimensional extension prefix, followed by a three-bit selector. */
+export const EXTENSION_1D = '000000001';
+
 /** T.6 two-dimensional mode codes (MSB-first). */
 export const MODE_CODES = {
+  EXT: '0000001',
   P: '0001',   // pass
   H: '001',    // horizontal
   V0: '1',
