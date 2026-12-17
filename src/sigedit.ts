@@ -11,26 +11,35 @@ import { applyUsageRights, planUsageRights, type UsageRight } from './usageright
 
 /** Select a signed approval by its exact full field name. */
 export interface SignatureEditOptions {
+  /** Exact full field name, including any parent names. */
   fieldName: string;
   /** Keep a blank field and its widget, or remove the whole field and its widgets. */
   keepField: boolean;
 }
 
-/** Effects of one incremental edit, verified on a private copy. */
+/** Projected effects from default verification on a private copy.
+ *  Reopen saved output to apply caller-specific trust and revocation options. */
 interface SignatureImpact {
+  /** Whether the edit passed preflight. Check any separate approval requirement. */
   allowed: boolean;
+  /** Explanation when preflight refused the edit. */
   reason?: string;
   /** Original revision boundaries, oldest first. */
   revisions: PdfRevision[];
+  /** Signatures examined before simulation. Empty if no checks ran. */
   before: SignatureReport[];
   /** Reports from reopening the simulated update, absent on early refusal. */
   after?: SignatureReport[];
+  /** Document timestamps examined before simulation. */
   timestampsBefore: DocumentTimestampReport[];
+  /** Document timestamps after simulation, absent on early refusal. */
   timestampsAfter?: DocumentTimestampReport[];
-  /** Other signatures or timestamps lost or invalidated by the proposed edit. */
+  /** Lost or invalidated signatures and timestamps, excluding an approval
+   *  selected for clearing. A change in whole-file coverage alone is allowed. */
   invalidatedSignatures: string[];
 }
 
+/** Preview or result of clearing one approval in the current revision. */
 export interface SignatureEditReport extends SignatureEditOptions, SignatureImpact {
   /** Zero-based index of the revision signed by the selected field, when known. */
   signedRevision?: number;
@@ -44,7 +53,8 @@ export interface UsageRightsReport extends SignatureImpact {
   keys: UsageRight[];
   /** True only when this call changed the catalog. */
   removed: boolean;
-  /** Applying an allowed edit to a signed source requires explicit consent. */
+  /** When true, application requires `allowSignedChanges: true`.
+   *  Consent cannot override a refusal. */
   requiresApproval: boolean;
 }
 

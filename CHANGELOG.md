@@ -21,23 +21,32 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ### Added
 
+- **Inspect how a PDF opened.** [Document.Authentication](README.md#open-encrypted-pdfs)
+  reports the user, owner, recipient or unauthenticated role independently
+  of permission flags. Equal passwords select the user role. Password
+  opens report whether the user password is empty, even for an owner login.
+  The frozen result contains no credentials or file keys. (lpfg.7)
+
 - **Remove reader usage rights selectively.** [PreviewUsageRightsRemoval](README.md#remove-reader-usage-rights)
   reports the affected keys and the projected effects on signatures and
   timestamps. `RemoveUsageRights` preserves other permissions and shared
-  dictionaries. Signed edits require explicit approval and a successful
-  preflight. (lpfg.6)
+  dictionaries. Removing the last right drops an otherwise empty `/Perms`.
+  Signed edits require `allowSignedChanges: true` and a successful preflight.
+  Incremental output retains the original rights in earlier revisions. (lpfg.6)
 
 - **Preview and clear an approval signature.** [PreviewSignatureEdit](README.md#clear-an-approval-signature)
   verifies a private incremental update and reports the effects on other
   signatures and timestamps. `ClearSignature` repeats the checks and
   either keeps a blank field at its signing location or removes the field
   and widgets. Certification and applicable locks block the edit.
-  The original signature remains in earlier revisions. (lpfg.5)
+  The original signature remains in earlier revisions.
+  [Verify the saved output](README.md#review-signature-evidence-before-editing)
+  with your own trust anchors and revocation policy. (lpfg.5)
 
 - **Combine CMS, DSS and caller revocation evidence.** Opt into
   [merged verification](README.md#combine-revocation-evidence) with
   `mergeRevocationEvidence: true`. Each checked issuer pair reports
-  the accepted proof, its SHA-256 digest and duplicate sources.
+  any accepted proof, its SHA-256 digest and duplicate sources.
   Authenticated revocation takes priority over a conflicting good result.
   Existing source selection stays unchanged by default. (lpfg.4)
 
@@ -46,20 +55,23 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   for the signer or every certificate below the trust anchor. Select OCSP,
   CRLs or either method. A revoked intermediate fails complete coverage
   even when the signer is good. Missing, stale or unrelated evidence also
-  leaves the requirement unsatisfied. The signer verdict and default
-  callback scope stay unchanged. (lpfg.3)
+  leaves `revocationPolicy.satisfied` false. Complete coverage requires
+  at least one certificate below a trusted anchor. The signer verdict
+  and default callback scope stay unchanged. (lpfg.3)
 
 - **Inspect revocation material embedded in CMS signatures.**
   `VerifySignatures` now returns [archival inputs](README.md#inspect-revocation-material-inside-cms)
   in `cmsRevocation`, including SignedData CRLs and Adobe signed-attribute
   CRLs and OCSP responses. Each input retains its source and can be passed
-  to `checkRevocation`. Tests recover the original bytes from signed PDFs
-  without a DSS and show that stale, forged and unrelated evidence stays
-  inconclusive. The default signer verdict is unchanged. (lpfg.2)
+  to `checkRevocation` or evaluated in merged mode. Tests recover the
+  original bytes from signed PDFs without a DSS and show that stale,
+  forged and unrelated evidence stays inconclusive. The default signer
+  verdict is unchanged. (lpfg.2)
 
 - **Inspect signature revocation by issuer pair.** `VerifySignatures` reports
-  the selected certificate path and each non-anchor certificate's evaluation
-  time, status and evidence sources. Set `checkIntermediates: true` to run
+  the [selected path and checks](README.md#evaluate-revocation-evidence)
+  in `certificatePath` and `revocationChecks`. Each non-anchor row records
+  evaluation time, status and evidence sources. Set `checkIntermediates: true` to run
   the supplied callbacks for intermediates on a trusted path. A test with a
   good signer and a revoked intermediate verifies that both results remain
   visible and the existing `revocation` field still describes the signer.

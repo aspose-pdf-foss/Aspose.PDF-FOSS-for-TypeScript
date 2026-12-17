@@ -12,29 +12,35 @@ export type RevocationStatus = 'good' | 'revoked' | 'unknown' | 'unchecked';
 
 /** Optional revocation requirement for VerifySignatures. */
 export interface RevocationPolicy {
-  /** Complete coverage also checks intermediates on the selected trusted path. */
+  /** Signer coverage uses the signer verdict. Complete coverage requires
+   *  a trusted path with at least one certificate below the anchor and a
+   *  good result for each such certificate. */
   coverage: 'signer' | 'complete';
-  /** Restrict evidence, fetchers and discovery. Defaults to OCSP with CRL fallback. */
+  /** Restrict evidence, fetchers and discovery. The default `either` uses
+   *  OCSP with CRL fallback, or compares both methods in merged mode. */
   method?: 'either' | 'ocsp' | 'crl';
 }
 
 /** Result of the requested revocation policy, separate from signature and trust verdicts. */
 export interface RevocationPolicyResult extends Required<RevocationPolicy> {
   status: RevocationStatus;
-  /** True only when the required coverage established a good status. */
+  /** True only for a good aggregate status. Check signature integrity,
+   *  cryptographic validity and chain trust separately. */
   satisfied: boolean;
 }
 
 /** One evaluated input or discovery attempt, in evaluation order. */
 export interface RevocationEvidence {
   method: 'ocsp' | 'crl';
+  /** Origin of the evidence. `signedData` and `adobe` are CMS locations. */
   source: 'offline' | 'dss' | 'callback' | 'discovery' | 'signedData' | 'adobe';
   status: RevocationStatus;
   /** Lowercase SHA-256 of the DER input in merged mode. */
   sha256?: string;
   /** Additional locations of the same proof, in encounter order. */
   alsoFrom?: RevocationEvidence['source'][];
-  /** Set on the single proof that established the merged pair verdict. */
+  /** Set only on the proof that established a conclusive merged pair
+   *  verdict. Authenticated revocation wins, then encounter order breaks ties. */
   accepted?: true;
 }
 
@@ -52,7 +58,8 @@ export interface CertificateRevocation {
 
 export interface RevocationResult {
   status: RevocationStatus;
-  /** Which source produced a conclusive verdict, when one did. */
+  /** Which method established the verdict. For the origin of the bytes
+   *  see {@link RevocationEvidence.source}. */
   source?: 'ocsp' | 'crl';
 }
 

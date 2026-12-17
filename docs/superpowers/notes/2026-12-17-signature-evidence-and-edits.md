@@ -1,0 +1,75 @@
+# Signature evidence and controlled security edits
+
+Epic `lpfg` closed on 17 December 2026 at `b91b7978`. The
+[review workflow](../../../README.md#review-signature-evidence-before-editing)
+shows how to inspect a signed file, preview an edit and compare the saved
+result with the original. The examples use local evidence. No live
+revocation endpoint or external signing service is required for these tests.
+
+## What the regression tests establish
+
+| Issue | Commit | Check | Evidence |
+|---|---|---|---|
+| lpfg.1 | `cfa33382` | [Issuer pairs](../../../README.md#evaluate-revocation-evidence) | [Path tests](../../../test/sign-revocation.test.ts) preserve signer-first ordering, omit the selected anchor and leave an unresolved issuer absent. The default checks the signer only. |
+| lpfg.2 | `78e6ce17` | [CMS archives](../../../README.md#inspect-revocation-material-inside-cms) | [Archive tests](../../../test/cms-revocation.test.ts) recover SignedData CRLs and Adobe signed-attribute CRLs and OCSP responses. They cover malformed and ambiguous inputs, duplicates and collection limits. Extraction alone leaves the verdict unchanged. |
+| lpfg.3 | `a7383f6b` | [Complete coverage](../../../README.md#require-complete-revocation-coverage) | [Policy tests](../../../test/sign-revocation.test.ts) exercise multiple intermediates, missing evidence, direct trust and method filters. [Discovery tests](../../../test/revocation-discovery.test.ts) check that endpoint requests remain signer-only. |
+| lpfg.4 | `b5526bdb` | [Combined sources](../../../README.md#combine-revocation-evidence) | [Merge tests](../../../test/merged-revocation.test.ts) check conflicts, duplicates, freshness, method restrictions and per-pair proof attribution. A forged CRL cannot displace authenticated evidence. |
+| lpfg.5 | `8bfd6e23` | [Approval clearing](../../../README.md#clear-an-approval-signature) | [Edit tests](../../../test/signature-edit.test.ts) compare simulated and reopened results, retained and removed widgets, signing again, historical revisions, encryption, timestamps and refusal paths. |
+| lpfg.6 | `bb4f0ccf` | [Reader rights](../../../README.md#remove-reader-usage-rights) | [Rights tests](../../../test/usage-rights.test.ts) check each key alone, shared dictionaries, retained permissions, repeat calls, explicit approval and locks. [Migration tests](../../../test/pdf20-migration.test.ts) exercise the shared edit inside a full conversion. |
+| lpfg.7 | `b91b7978` | [Authentication](../../../README.md#open-encrypted-pdfs) | [Open tests](../../../test/authentication.test.ts) check R2–R7, PubSec, plaintext, recovery and encrypted signing. Equal passwords select the user branch. The frozen result exposes no credentials or file keys. |
+
+## Reproduce a disagreement between signer and policy
+
+The [combined evidence fixture](../../../test/merged-revocation.test.ts)
+creates a root, an intermediate and a signer. The PDF carries a CRL
+issued by the root in CMS and a CRL issued by the intermediate in the DSS.
+The evaluation time is fixed at `2027-01-02T12:00:00Z`.
+
+1. Use the root as the configured trust anchor. Request
+   `mergeRevocationEvidence: true` and `revocationPolicy: { coverage: 'complete' }`.
+2. Read the accepted proof in each `revocationChecks` row. The signer's
+   row is `good` from `dss`. The intermediate's row is `revoked` from
+   `signedData`. The SHA-256 values match the respective DER inputs.
+3. Expect `revocation` to stay `good` and `revocationPolicy.status` to
+   be `revoked` with `satisfied: false`. Evaluate `integrity`, `signature`,
+   `chain` and later changes separately.
+
+For comparison, the default verifier reads the field's DSS entry, ignores
+CMS candidates for status and leaves intermediate rows unchecked. An
+explicit empty `offline` map replaces the default DSS status inputs.
+The merge tests also check that the same map keeps DSS evidence available
+when merging is enabled.
+
+## Compare a preview with saved bytes
+
+Use the [signed save checks](2026-12-16-signed-saves-and-file-output.md)
+and [protected input fixtures](2026-12-16-protected-document-interoperability.md)
+when investigating a difference.
+
+1. Open a clean saved file. Record authentication, revision boundaries,
+   signature reports and document timestamps. An owner login gives no
+   exemption from certification or lock checks.
+2. Preview the intended change. On refusal, check the reason and compare
+   the original bytes and live fields. For rights removal, an allowed
+   preview can still require explicit approval.
+3. After applying an allowed edit, save incrementally. Compare the output
+   prefix byte for byte with the input. Reopen it with the same credential
+   and compare default verification results with the preview. Revocation
+   evaluation times can differ between calls.
+4. Inspect the edited field or catalog in the new revision. A retained
+   earlier signature can still verify with `coversWholeFile: false`.
+   Repeat any application-specific verification with the original anchors,
+   evidence, evaluation time and policy. Earlier bytes remain recoverable.
+
+## Run the checks
+
+From the repository root, run the seven focused files and the README
+export checks. Use `npm test` for the full suite.
+
+```sh
+npm run typecheck
+npm test -- test/sign-revocation.test.ts test/cms-revocation.test.ts test/merged-revocation.test.ts test/revocation-discovery.test.ts test/signature-edit.test.ts test/usage-rights.test.ts test/authentication.test.ts test/readme-api.test.ts
+```
+
+At epic closure the seven feature files passed 112 tests. The full
+Windows run passed 29,759 tests with 17 skipped.

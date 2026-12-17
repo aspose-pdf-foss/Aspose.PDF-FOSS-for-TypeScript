@@ -166,9 +166,10 @@ export function readDssCerts(doc: Document): Uint8Array[] {
   return isDict(dss) ? [...streamsOf(doc, dss.get('Certs'))] : [];
 }
 
-/** Read `/DSS` validation data into per-signature {@link RevocationMaterial},
- *  keyed by signature field name. Prefers each signature's `/VRI` entry, falling
- *  back to the top-level `/OCSPs`/`/CRLs`. Empty when there is no `/DSS`. */
+/** Read the default `/DSS` map by full signature field name. Take the first
+ *  stream of each method from the signature's `/VRI` entry, using top-level
+ *  arrays only when that entry is absent. For all eligible streams pass
+ *  `mergeRevocationEvidence: true` to {@link Document.VerifySignatures}. */
 export function readDssMaterial(doc: Document): Map<string, RevocationMaterial> {
   const out = new Map<string, RevocationMaterial>();
   const dss = doc.resolve(doc.catalog().get('DSS'));

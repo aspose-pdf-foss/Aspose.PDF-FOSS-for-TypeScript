@@ -252,7 +252,7 @@ import {
   buildDss, readDssMaterial, readDssEvidence, readDssCerts, vriKey, dedupBlobs,
   type DssEntry, type ValidationDataOptions,
 } from './dss.js';
-import { buildDecryptor, Decryptor, CryptKeys, isEncryptDict } from './crypto.js';
+import { buildDecryptor, Decryptor, CryptKeys, isEncryptDict, type DocumentAuthentication } from './crypto.js';
 import {
   buildPubSecDecryptor, buildPubSecDecryptorAsync, type NormalizedRecipient, type NormalizedAsyncRecipient,
 } from './pubsec.js';
@@ -322,8 +322,9 @@ export type PubSecRecipient =
   | NormalizedRecipient;
 
 export interface OpenOptions {
-  /** User or owner password for the standard security handler, including
-   *  revisions 2–4. Omission tries the empty password. */
+  /** Standard handler password (R2–R7). Omission tries the empty password.
+   *  User authentication takes precedence when both credentials match.
+   *  Read {@link Document.Authentication} for the successful role. */
   password?: string;
   /** Credential for a public-key (PubSec) document. An external provider
    *  may be called again when reading stored revisions. */
@@ -344,6 +345,7 @@ export interface OpenAsyncOptions extends Omit<OpenOptions, 'recipient'> {
 }
 
 type OpenCredentials = Pick<OpenAsyncOptions, 'password' | 'recipient'>;
+const NO_AUTHENTICATION: DocumentAuthentication = Object.freeze({ role: 'none' });
 type PubSecDecryption = ReturnType<typeof buildPubSecDecryptor>;
 type OpenSteps<T> = Generator<() => Promise<PubSecDecryption>, T, PubSecDecryption>;
 /** Layout already parsed under the policy used for this authenticated reopen. */
@@ -408,6 +410,7 @@ interface BuildResult {
   objects: Map<number, PdfObject>;
   /** Credentials that authenticated this build, if it decrypted the file. */
   credentials?: OpenCredentials;
+  authentication: DocumentAuthentication;
   /** The key and `/Encrypt` dict this document was decrypted with, so a save
    *  can write it encrypted again. Absent for a plaintext document. */
   preserved?: { keys: CryptKeys; encryptDict: PdfDict };
@@ -620,10 +623,17 @@ export class Document {
    *  keeps its revisions, because there the xref chain was read fine and it is
    *  individual objects that were damaged. */
   private revisions: PdfRevision[] = [];
-  /** Access permissions recovered from an encrypted document (undefined when the
-   *  document is not encrypted). Surfaced for the caller; not enforced. */
   private permissions?: Permissions;
+  /** Stored access flags, undefined for plaintext. The library reports these
+   *  flags without enforcing them. See {@link Document.Authentication} for the role. */
   get Permissions(): Permissions | undefined { return this.permissions; }
+
+  #authentication: DocumentAuthentication = NO_AUTHENTICATION;
+  /** Frozen result of the successful open, independent of {@link Document.Permissions}.
+   *  Password roles include `emptyUserPassword` even for an owner login.
+   *  PubSec reports `recipient`. New or unauthenticated documents report
+   *  `none`. An ordinary save leaves this record unchanged. */
+  get Authentication(): DocumentAuthentication { return this.#authentication; }
 
   /** Every revision this file carries, OLDEST FIRST, so the index is the
    *  revision number and `[0]` is the document as originally written.
@@ -1036,6 +1046,7 @@ export class Document {
       doc.rememberSaveSource(buf);
       doc.sourceVersion = sourceVersion;
       doc.#openCredentials = pass.credentials;
+      doc.#authentication = pass.authentication;
       doc.revisions = revisions;
       if (pass.preserved)
         doc.preservedEncryptor = buildEncryptorFromKeys(pass.preserved.keys, pass.preserved.encryptDict);
@@ -1134,6 +1145,7 @@ export class Document {
     doc.rememberSaveSource(buf);
     doc.sourceVersion = sourceVersion;
     doc.#openCredentials = pass.credentials;
+    doc.#authentication = pass.authentication;
     doc.revisions = revisions;
     if (pass.preserved)
       doc.preservedEncryptor = buildEncryptorFromKeys(pass.preserved.keys, pass.preserved.encryptDict);
@@ -1222,7 +1234,7 @@ export class Document {
         const result = 'keyTransportAsync' in recipient
           ? yield () => buildPubSecDecryptorAsync(encDict, recipient, resolveRaw)
           : buildPubSecDecryptor(encDict, recipient, resolveRaw);
-        decryptor = { decryptObject: result.decryptObject, keys: result.keys };
+        decryptor = { decryptObject: result.decryptObject, keys: result.keys, authentication: { role: 'recipient' } };
         credentials = { recipient };
         permissions = result.permissions;
         preserved = { keys: result.keys, encryptDict: encDict };
@@ -1394,6 +1406,7 @@ export class Document {
 
     return {
       objects, failed, lostInObjStm, preserved, credentials,
+      authentication: decryptor ? Object.freeze(decryptor.authentication) : NO_AUTHENTICATION,
       objStmDamage: [...damagedStreams.values()],
       repaired, permissions,
     };
@@ -4043,6 +4056,7 @@ export class Document {
       font.verticalObjNum = undefined;
     }
     this.#openCredentials = sealed.#openCredentials;
+    this.#authentication = sealed.#authentication;
     this.preservedEncryptor = sealed.preservedEncryptor;
     this.sourceVersion = sealed.sourceVersion;
     this.permissions = sealed.permissions;
@@ -4192,13 +4206,18 @@ export class Document {
     return isDict(perms) && (perms as PdfDict).has('DocMDP');
   }
 
-  /** Inspect /Perms and simulate the incremental update on signed input. */
+  /** Inspect catalog /Perms without changing it. For signed input, open
+   *  the saved bytes first. Review both `allowed` and `requiresApproval`
+   *  before calling {@link RemoveUsageRights}. */
   async PreviewUsageRightsRemoval(): Promise<UsageRightsReport> {
     return this.usageRightsRemoval(false, false);
   }
 
-  /** Remove only /UR and /UR3. Explicit consent cannot override a failed
-   *  signature preflight. Save signed input incrementally to retain history. */
+  /** Remove only /UR and /UR3. Preserve other entries and aliases of /Perms.
+   *  No matching keys gives `removed: false`. Signed edits require
+   *  `allowSignedChanges: true` and a successful preflight, otherwise
+   *  {@link UnsupportedFeatureError} is thrown. Save incrementally and
+   *  reopen to verify the result. Earlier revisions retain the old rights. */
   async RemoveUsageRights(options: { allowSignedChanges?: boolean } = {}): Promise<UsageRightsReport> {
     return this.usageRightsRemoval(true, options.allowSignedChanges === true);
   }
@@ -4228,12 +4247,16 @@ export class Document {
     return report;
   }
 
-  /** Simulate a signature clear on a private incremental revision. */
+  /** Simulate {@link ClearSignature} on a private incremental revision of
+   *  a freshly opened PDF. A policy refusal returns `allowed: false` and
+   *  a reason. The preview uses default signature and timestamp checks. */
   async PreviewSignatureEdit(options: SignatureEditOptions): Promise<SignatureEditReport> {
     return this.signatureEdit(options, false);
   }
 
-  /** Recheck and clear a signed approval in the current form. Save incrementally
+  /** Recheck and clear a signed approval in the current form. Set `keepField`
+   *  explicitly to retain a reusable widget or remove the field and widgets.
+   *  A refused edit throws {@link UnsupportedFeatureError}. Save incrementally
    *  and reopen before signing again. Earlier revisions retain the signature. */
   async ClearSignature(options: SignatureEditOptions): Promise<SignatureEditReport> {
     return this.signatureEdit(options, true);
@@ -4296,8 +4319,11 @@ export class Document {
    *  Encrypted revision reads reuse the opening credential and load limits.
    *  Unsaved edits are outside the stored bytes checked here.
    *  Reports include structural findings and later revisions. Supply trust
-   *  anchors or revocation material to evaluate the signer's certificate, and
-   *  use `revocationPolicy` for explicit method and path coverage requirements.
+   *  anchors for path validation. `revocation` describes the signer even
+   *  when `revocationChecks` includes intermediates. Use `revocationPolicy`
+   *  for a separate coverage verdict and `mergeRevocationEvidence` to
+   *  evaluate CMS archives alongside DSS, offline and callback evidence.
+   *  Endpoint discovery requires explicit opt-in and covers only signers.
    *  Enable `shadowAnalysis` to compare signed and current page appearances. */
   async VerifySignatures(opts: VerifyOptions = {}): Promise<SignatureReport[]> {
     const stored = this.storedByteImage();
@@ -5749,6 +5775,7 @@ export class Document {
     copy.migratedToPdf20 = this.migratedToPdf20;
     copy.formEnforceRules = this.formEnforceRules;
     copy.permissions = this.permissions && { ...this.permissions };
+    copy.#authentication = this.#authentication;
     if (this.preservedEncryptor) copy.preservedEncryptor = {
       ...this.preservedEncryptor, encryptDict: structuredClone(this.preservedEncryptor.encryptDict),
     };

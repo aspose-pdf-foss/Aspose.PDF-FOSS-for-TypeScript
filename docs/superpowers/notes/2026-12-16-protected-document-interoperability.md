@@ -5,6 +5,12 @@ covers the public API. This note maps the 18 children of epic `chp0` to
 their implementation and regression tests. At closure on 24 November 2026,
 type checking passed and Vitest reported 26,940 passing tests and one skip.
 
+The later [signature evidence and edit checks](2026-12-17-signature-evidence-and-edits.md)
+cover the authenticated role, issuer-pair reporting, CMS archives,
+revocation policy and changes to approvals or reader rights. The
+[review example](../../../README.md#review-signature-evidence-before-editing)
+uses a caller-supplied root and local evidence.
+
 ## What the regression tests cover
 
 | Issue | Commit | Evidence | Expected result |

@@ -2,8 +2,10 @@ import { der, type Asn1Node } from './asn1.js';
 import { parseCrl, parseOcspResponse } from './revocation.js';
 import { rethrowLimit } from './errors.js';
 
-/** One unverified DER input for checkRevocation. The source identifies the
- *  containing CMS field, independently of any signature or trust verdict. */
+/** A copied, unverified DER input. `signedData` identifies a CRL in the
+ *  SignedData revocation set. `adobe` identifies a CRL or full OCSP response
+ *  in the signed RevocationInfoArchival attribute. Use checkRevocation for
+ *  one issuer pair or enable `mergeRevocationEvidence` during verification. */
 export type CmsRevocationMaterial =
   | { source: 'signedData' | 'adobe'; crl: Uint8Array; ocsp?: never }
   | { source: 'adobe'; ocsp: Uint8Array; crl?: never };

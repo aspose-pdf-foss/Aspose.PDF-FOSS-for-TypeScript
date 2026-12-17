@@ -3,6 +3,12 @@
 Issue: `aspose-pdf-foss-for-ts-u91`
 Date: 2026-06-10
 
+> **Implementation update, 17 December 2026.** This design records the
+> original reader. [Document.Authentication](../../../README.md#open-encrypted-pdfs)
+> now reports the successful branch for R2–R7, PubSec recipients and
+> unauthenticated opens. The [authentication tests](../../../test/authentication.test.ts)
+> cover equal passwords, empty user passwords and owner logins.
+
 ## Goal
 
 `Document.Open` currently throws `UnsupportedFeatureError` when the trailer

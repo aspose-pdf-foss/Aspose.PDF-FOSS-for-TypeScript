@@ -347,6 +347,31 @@ maps all 18 items to tests and independent fixture sources.
   respects the effective version. PDF 2.0 migration changes the live model
   and needs a standalone write.
 
+### Signature evidence and controlled security edits (lpfg)
+
+The [review workflow](README.md#review-signature-evidence-before-editing)
+connects authentication, verification, edit preview and reopening. The
+[verification matrix](docs/superpowers/notes/2026-12-17-signature-evidence-and-edits.md)
+maps all seven changes to their tests and implementation commits.
+
+- **Open.** Carry the authenticated role through both successful build
+  paths. Equal passwords select the user branch. Keep `Authentication`
+  separate from `Permissions`, signature trust and edit approval.
+- **Verify.** Preserve signer-only defaults. `certificatePath` includes the
+  selected trust anchor and `revocationChecks` excludes it. A directly
+  trusted signer can have a signer verdict and zero rows. Never infer
+  complete coverage from an empty list. Keep the requested policy verdict
+  separate from the signer's `revocation`.
+- **Evaluate evidence.** CMS extraction alone supplies candidates. Test
+  the default DSS selection, an empty `offline` override and opt-in
+  merging independently. Pair each input with the matched issuer at
+  the evaluation time. Discovery remains opt-in and signer-only.
+- **Edit.** Use a private incremental save to project a signed edit.
+  Check both current and signed locks. Compare the live graph with the
+  baseline again after asynchronous work. Verify the saved prefix and
+  reopened signature and timestamp reports. Retained history can still
+  expose cleared values and reader rights.
+
 ### XML and workflow interoperability (sxh9)
 
 The [public workflow guide](README.md#xml-and-workflow-interoperability)
@@ -672,6 +697,13 @@ Source (`src/`):
   `test/fixtures/qpdf-legacy-passwords/` cover RC4-40, RC4-128, and AES-128.
   Shorter R3/R4 keys try both the full MD5 digest and the key-length prefix
   during owner key derivation. V4 defaults to 128 bits if `/Length` is absent.
+  **Invariant (`lpfg.7`):** [Authentication](README.md#open-encrypted-pdfs)
+  records the successful branch independently of `/P`. R2–R7 try the user
+  password first. For owner opens, check the recovered padded user bytes
+  in R2–R4 and the empty user validation hash in R5–R7. Keep credentials
+  and keys out of the frozen result. PubSec reports `recipient`. Opens
+  without authentication report `none`. Carry the result through recovery
+  and first-write encrypted signing. See [tests](test/authentication.test.ts).
 - **document.ts** — the `Document` facade: `Open`/`Save`, page-tree edits,
   metadata (`/Info` + XMP), outlines, forms, annotations, split/merge/extract.
   **Invariant (`daqd`):** object and page counts never become function-argument
@@ -14575,6 +14607,11 @@ Source (`src/`):
   signing authority and freshness. CRLs require a current complete direct list.
   Bounded DER failures produce inconclusive revocation evidence and keep the
   PDF integrity, signature, and chain verdicts independent.
+  **Issuer pairs (`lpfg.1`).** [Path rows](README.md#evaluate-revocation-evidence)
+  follow the selected certificate path. Preserve unchecked intermediates
+  and unresolved issuers. Without a validation path, use the identified
+  signer and independently match its issuer. Only a trusted path can
+  enable intermediate callbacks. See [pair tests](test/sign-revocation.test.ts).
   **Merged evidence (`lpfg.4`).** [Merged verification](README.md#combine-revocation-evidence)
   opts into evaluating CMS, VRI and top-level DSS streams, field material
   and configured callbacks for each checked pair. Cache DSS stream decodes

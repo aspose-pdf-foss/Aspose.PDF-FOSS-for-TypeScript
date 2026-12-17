@@ -1,8 +1,15 @@
 # Phase 8 — Digital Signatures (design)
 
-Status: approved (brainstorm) — pending implementation plan
+Status: historical design
 Date: 2026-06-23
 Epic: Phase 8 — Digital signatures (sign + verify)
+
+> **Implementation update, 17 December 2026.** Reopened signed documents
+> now [preserve revisions by default](../../../README.md#save-a-reopened-signed-pdf).
+> Follow the [current review workflow](../../../README.md#review-signature-evidence-before-editing)
+> for issuer-pair evidence, coverage policy, approval clearing and reader
+> rights removal. The [verification matrix](../notes/2026-12-17-signature-evidence-and-edits.md)
+> links each behavior to regression tests.
 
 ## 1. Goal & scope
 

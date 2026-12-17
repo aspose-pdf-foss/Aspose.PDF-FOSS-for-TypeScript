@@ -7,6 +7,10 @@
 > and [external RSA providers](../../../README.md#open-a-pubsec-pdf-with-an-external-key).
 > Follow-up work added async providers, OAEP and AES-256-CBC CMS envelopes.
 > See the [test and fixture matrix](../notes/2026-12-16-protected-document-interoperability.md).
+> Later [signature evidence work](../notes/2026-12-17-signature-evidence-and-edits.md)
+> added optional intermediate checks, complete coverage and merged inputs.
+> [Endpoint discovery](../../../README.md#discover-revocation-endpoints)
+> remains opt-in and only checks the signer, even under complete coverage.
 
 This scope records the design for `chp0.5` against TypeScript `3ccf6e85` and the Go snapshot `dfa75dbf`. It builds on the authenticated revision reopens delivered in `chp0.1`. The three integration features have separate API boundaries and fixture tests.
 

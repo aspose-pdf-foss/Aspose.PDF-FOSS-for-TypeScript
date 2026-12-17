@@ -212,7 +212,9 @@ export class Form {
 
   /** Remove a terminal field: unwire it from /AcroForm /Fields (or its parent's
    *  /Kids) and drop its widgets from every page's /Annots. Accepts a FullName
-   *  or a Field handle.
+   *  or a Field handle. For a signed approval use {@link Document.PreviewSignatureEdit}
+   *  and {@link Document.ClearSignature} to check locks and signature impact.
+   *  Direct field removal skips those checks.
    *
    *  Returns false, changing nothing, when the field is not in this document —
    *  an unknown name, or a handle whose field is already gone — so removal is

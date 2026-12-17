@@ -6,6 +6,12 @@ The [revision guide](../../../README.md#save-a-reopened-signed-pdf) describes
 what goes into the PDF. The [file output guide](../../../README.md#write-a-pdf-to-disk)
 describes what happens to the destination.
 
+For [approval clearing](../../../README.md#clear-an-approval-signature)
+and [selective rights removal](../../../README.md#remove-reader-usage-rights),
+compare the preview with the saved revision. Both edits can preserve a
+valid signature while changing its whole-file coverage. Earlier revisions
+retain the removed data. See the [edit regressions](2026-12-17-signature-evidence-and-edits.md).
+
 ## Implementation and regression tests
 
 | Issue and change | Implementation | Evidence |

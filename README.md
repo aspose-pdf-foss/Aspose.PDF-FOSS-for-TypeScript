@@ -140,8 +140,11 @@ flowchart TD
   `VerifySignatures({ at })` sets the evidence evaluation time. OCSP responses without
   `nextUpdate` are accepted for up to 24 hours after `thisUpdate`.
   The DER size limits are 512 KiB for OCSP and 4 MiB for CRLs.
-  Inspect [archival evidence inside CMS](#inspect-revocation-material-inside-cms)
-  separately, including CRLs and OCSP responses in Adobe's signed attribute.
+  [Review signature evidence](#review-signature-evidence-before-editing) by certificate
+  and issuer. You can [combine CMS, DSS and caller evidence](#combine-revocation-evidence)
+  and [require complete path coverage](#require-complete-revocation-coverage).
+  Preview the effects of [clearing an approval](#clear-an-approval-signature)
+  or [removing reader usage rights](#remove-reader-usage-rights) before editing.
   Reports include signed byte coverage and structural findings. Signature reports can
   also attribute later changes to content and compare signed and current page appearances.
 - Access and edit every page through `doc.Pages` — all five boundary boxes, rotation, resources,
@@ -229,7 +232,7 @@ flowchart TD
 #### Detailed Capability Reference
 
 - **Parsing** — classic cross-reference tables and cross-reference streams, object streams (`/ObjStm`); stream decoding for `FlateDecode` (with PNG/TIFF predictors), `LZWDecode`, `ASCII85Decode`, `ASCIIHexDecode`, `RunLengthDecode`, and `BrotliDecode`, including multi-filter chains. Matching stream **encoders** — `ascii85Encode`, `asciiHexEncode`, `lzwEncode`, `runLengthEncode`, plus `encodeStream(bytes, filter)` — build streams in any of these filters (`FlateDecode` too).
-- **Encrypted documents** — `Document.Open(buf, { password })` accepts a user or owner password for RC4 (R2–R4), AES-128 (R4 `AESV2`), AES-256-CBC (`AESV3`) and AES-256-GCM (V6/R7 `AESV4`). Invalid credentials throw `InvalidPasswordError`. `doc.Permissions` reports the stored permission flags for either credential. AESV4 is read-only.
+- **Encrypted documents** — `Document.Open(buf, { password })` accepts a user or owner password for RC4 (R2–R4), AES-128 (R4 `AESV2`), AES-256-CBC (R5–R6 `AESV3`) and AES-256-GCM (V6/R7 `AESV4`). Invalid credentials throw `InvalidPasswordError`. [`doc.Authentication`](#open-encrypted-pdfs) identifies the successful role and whether the user password is empty. `doc.Permissions` reports the stored flags for either credential. AESV4 is read-only.
 - **Page access** — `doc.Pages` exposes one `Page` per page with all five boundary boxes (`MediaBox`, `CropBox`, `BleedBox`, `TrimBox`, `ArtBox` — read/write), `Rect`, `Rotate` (read/write), `Resources`, `Contents` (decoded), and `Annotations`.
 - **Page manipulation** — `AddPage`, `InsertPage`, `RemovePage`, `Reorder`. A blank page defaults to A4; pass a `PageFormat` (`.A4`/`.Letter`/`.Legal`, `PageFormat.custom(w, h)`, `.landscape()`/`.portrait()`) to size it. Pages can be copied between documents: pass a `Page` from any document as the argument instead (the copy keeps that page's own size).
 - **Split & merge** — `Split()` produces one single-page `Document` per page; `ExtractPages([...])` copies any subset of pages into a new document; `Append`, `InsertPages`, and `Document.Merge(...docs)` combine documents.
@@ -370,7 +373,17 @@ const fixed = doc.ToDocx({ mode: 'textbox' });  // .docx keeping each page's own
 - **Encrypted output** — `Save({ encrypt })` writes a PDF protected with the standard security handler: AES-256 (default), AES-128, or RC4. Set user/owner passwords, restrict permissions with named flags, and toggle metadata encryption. Works with classic and compressed output.
 - **Public-key encryption (PubSec)** — encrypt for one or more RSA or EC recipients with shared or individual permissions. Open with a private key and certificate, a PKCS#12 bundle, or a certificate and an [external RSA provider](#open-a-pubsec-pdf-with-an-external-key). Use `Document.OpenAsync` for promise-based providers. Read the stored permission flags from `doc.Permissions`.
 - **Stream re-filtering** — `Save({ streamFilter })` re-encodes eligible data streams with a chosen byte-filter (`'ASCII85Decode' | 'ASCIIHexDecode' | 'LZWDecode' | 'RunLengthDecode' | 'BrotliDecode'`). ASCII targets *armor* over any existing compression (e.g. `FlateDecode` becomes `[/ASCII85Decode /FlateDecode]`), producing 7-bit-clean stream contents while keeping compression; `LZWDecode`/`RunLengthDecode`/`BrotliDecode` fully re-encode. Brotli is opt-in: `Save({ streamFilter: 'BrotliDecode' })` emits PDF 2.0 with the PDF Association Brotli extension declaration, preserving other extensions; readers must support that extension. Decoding uses the document's `LoadLimits`, including in chained filters. PDF/A and PDF/X validation reports Brotli streams as unsupported; conversion leaves them unresolved. Image-codec streams (`DCTDecode`/`CCITTFaxDecode`/`JPXDecode`/`JBIG2Decode`), XMP `/Metadata`, and structural streams are left untouched. Full 7-bit output is a classic (non-`compressed`) property, since compressed output keeps a binary XRef stream. Not supported with `linearized`. Runs before the encrypt pass, so armored bytes are then encrypted.
-- **Digital signatures** — `await doc.Sign(signer, opts?)` adds a signature: it builds a `/Sig` AcroForm field — or, when `opts.fieldName` names an empty signature field prepared earlier with `doc.Form.AddSignatureField` / `page.AddSignatureField`, fills that one instead, so one party can lay out where a document is to be signed and another sign it later; a `seedValue` states what that signature should look like — filter, subfilters, digest methods, reasons, legal attestations, a named appearance, `/AddRevInfo`, `/LockDocument`, the signature type (`mdp: 'approval'` or a certification level) and a timestamp authority — with `required` naming the entries that bind, and `doc.Signatures[i].seedValue` reads it back typed. Filling such a field HONOURS its seed value: a required entry the call cannot meet raises `SeedValueError` (naming the entry) before anything is written — a digest, subfilter or reason outside the required list, a named appearance, Adobe-style revocation info, a `Sign` on a field meant for a certification or the reverse, or a required `/LockDocument` the field's own `/Lock /P` contradicts — while the seed value supplies the digest, subfilter and DocMDP level the caller left unstated. SHA-1 is never substituted. A timestamp the field REQUIRES is fetched from its `/TimeStamp` URL with `httpTimestampProvider` when the caller brought no TSA (http(s) only, never for a merely suggested URL, with a timeout and a response-size cap, since the URL comes from the document). The certificate seed value (`seedValue.cert`, `/Cert`) — allowed signer and issuer certificates, subject DN attributes, key-usage profiles and an enrolment URL, with its own `required` set — is written and read back typed but **not** evaluated: the caller supplies the credentials, so a certificate the field would reject is theirs to notice. Its `/OID` entry is not modelled. A `lock` — `{ action: 'all' }`, or `'include'`/`'exclude'` with a list of field names, where a name also covers its subtree — names the fields a signature in the field FREEZES: signing carries it into the signature as a FieldMDP transform, and `VerifySignatures` reports `fieldMDP: 'violated'` with `lockedFieldsChanged` when a locked field was changed, added or removed after that signature, beside the existing `docMDP` verdict. Signing a still-unsigned signature field is exempt, so a lock never forbids the signatures that follow it. A lock may also carry `permissions` (PDF 2.0's `/Lock /P`): an APPROVAL signature in that field then locks the whole document at that DocMDP level, and `VerifySignatures` gives it a real `docMDP` verdict — read from the level the signature carries, else from the field's `/Lock /P` as it was when signed. A seed value that REQUIRES `/LockDocument true` is honoured on `Sign` this way, writing `/Lock /P 1` into the field when it has none, and `Certify` on a field whose lock sets a level takes the stricter of the two (a field that is already signed, or is not a signature field, is refused, as is an `opts.appearance` placed anywhere but the prepared widget) — chooses the write path from document state (an append for a clean opened file or existing signed revision, a possible full rewrite for a new or edited unsigned plaintext file, and an [encrypted append for protected inputs](#sign-an-existing-protected-pdf)), reserves a fixed-size `/Contents` placeholder with a computed `/ByteRange`, and embeds a detached PKCS#7/CMS signature (`adbe.pkcs7.detached`, or PAdES `ETSI.CAdES.detached` with the ESS `signing-certificate-v2` attribute via `opts.subFilter: 'PAdES'`) built from `node:crypto` primitives — RSA PKCS#1 v1.5 / RSA-PSS, ECDSA (P-256/384/521), or Ed25519, with SHA-256/384/512. Signatures are invisible by default; pass `opts.appearance = { page, rect, text?, image? }` for a **visible** widget — a generated Form XObject with a name/date/reason/location text block (auto-built from `opts`, or your own `text`) and an optional JPEG/PNG `image` drawn beside it. The `signer` is a credential source — a PEM key + certificate chain (`{ pem: { key, certificates } }`), a PKCS#12 `.pfx`/`.p12` blob (`{ pkcs12, passphrase }`, parsed natively: PKCS#12 KDF + PBES1/PBES2), an external callback that signs without exposing the key (`{ certificates, sign(data, alg) }` for HSM/KMS/smartcard), or a pre-resolved certificate + `KeyObject`. `await doc.Certify(signer, opts?)` instead adds a **certification** (author) signature: the same machinery plus a DocMDP transform (`/Reference`) and a catalog `/Perms /DocMDP` entry declaring which later changes are permitted — `opts.permissions` of `'no-changes'` (default), `'form-fill'`, or `'form-fill-and-annotate'` (`/P` 1/2/3). A document can be certified only once and only before any approval signature. Pass `opts.timestamp` — a callback receiving a DER `TimeStampReq` and returning the TSA's token/response — to embed an **RFC 3161 signature timestamp** as an unsigned `id-aa-timeStampToken` attribute (PAdES-B-T); the `rfc3161` helpers (`buildTimeStampRequest`, `extractTimeStampToken`, `buildTimeStampToken`, `parseTstInfo`, `verifyTimestampToken`) build/parse those tokens and can even stand up a TSA. Pass `opts.cades` (requires `subFilter: 'PAdES'`) to embed CAdES signed attributes — a `commitmentType` (one of `'proof-of-origin' | 'proof-of-receipt' | 'proof-of-delivery' | 'proof-of-sender' | 'proof-of-approval' | 'proof-of-creation'`, or a custom OID string) and a structured `signerLocation` (`country` / `locality` / `postalAddress`), both covered by the signature; `VerifySignatures` reads them back on each `SignatureReport` (`commitmentType`, `signerLocation`). The signed bytes are returned by the following `Save()`/`WriteTo()`. `doc.Signatures` enumerates signature fields (name, subfilter, `/ByteRange`, whether it covers the whole file), and `await doc.VerifySignatures(opts?)` returns a `SignatureReport` per signature — recomputing the `/ByteRange` digest (integrity), verifying the detached CMS (signature), validating any embedded timestamp (imprint binding + TSA signature, with the asserted `genTime`), validating the signer's **certificate path** to caller-supplied `opts.trustAnchors` (building the chain through the CMS/`/DSS` certificates, checking each link's signature, name chaining, validity period, CA basic-constraints, and a basic key-usage check — `trusted`/`untrusted`), checking certificate **revocation** — from `opts.getOCSP`/`opts.getCRL` callbacks, from `opts.offline` material, or automatically from validation data embedded in the document's `/DSS` — by parsing the OCSP response / CRL, verifying its responder/issuer signature, and reporting `good`/`revoked`/`unknown` — reporting whole-file coverage, and diffing which objects changed in revisions appended after each signature. `await doc.AddValidationData({ getOCSP?, getCRL?, extraCerts? })` embeds **LTV** validation data (PAdES-B-LT): for every signature it stores the certificate chain plus the fetched OCSP/CRL bytes as a catalog `/DSS` with a per-signature `/VRI` entry, appended as an incremental update so existing signatures stay valid; `VerifySignatures` then reads it back with no callbacks needed. `await doc.AddDocumentTimestamp(tsa, opts?)` appends a standalone **document timestamp** (`/DocTimeStamp`, `ETSI.RFC3161`) as an incremental update — into a prepared empty signature field when `opts.fieldName` names one (refusing a field prepared with a seed value or a lock, which constrain a signature a timestamp cannot be), else into a new invisible field — an RFC 3161 token (from the `tsa` callback) over the whole document image — enabling **PAdES-B-LTA** archival on top of B-LT; `doc.DocumentTimestamps` enumerates them and `await doc.VerifyDocumentTimestamps()` returns a `DocumentTimestampReport` per timestamp (imprint binding + TSA signature, asserted `time`, TSA `signerCert`, and post-timestamp modifications). `VerifySignatures` now also reports each signature's `padesLevel` (`'B-B' | 'B-T' | 'B-LT' | 'B-LTA'`), climbing the ladder from verified timestamp tokens and embedded `/DSS` validation data. This classification reflects structural presence independently of certificate trust.
+- **Digital signatures** — `await doc.Sign(signer, opts?)` adds a signature: it builds a `/Sig` AcroForm field — or, when `opts.fieldName` names an empty signature field prepared earlier with `doc.Form.AddSignatureField` / `page.AddSignatureField`, fills that one instead, so one party can lay out where a document is to be signed and another sign it later; a `seedValue` states what that signature should look like — filter, subfilters, digest methods, reasons, legal attestations, a named appearance, `/AddRevInfo`, `/LockDocument`, the signature type (`mdp: 'approval'` or a certification level) and a timestamp authority — with `required` naming the entries that bind, and `doc.Signatures[i].seedValue` reads it back typed. Filling such a field HONOURS its seed value: a required entry the call cannot meet raises `SeedValueError` (naming the entry) before anything is written — a digest, subfilter or reason outside the required list, a named appearance, Adobe-style revocation info, a `Sign` on a field meant for a certification or the reverse, or a required `/LockDocument` the field's own `/Lock /P` contradicts — while the seed value supplies the digest, subfilter and DocMDP level the caller left unstated. SHA-1 is never substituted. A timestamp the field REQUIRES is fetched from its `/TimeStamp` URL with `httpTimestampProvider` when the caller brought no TSA (http(s) only, never for a merely suggested URL, with a timeout and a response-size cap, since the URL comes from the document). The certificate seed value (`seedValue.cert`, `/Cert`) — allowed signer and issuer certificates, subject DN attributes, key-usage profiles and an enrolment URL, with its own `required` set — is written and read back typed but **not** evaluated: the caller supplies the credentials, so a certificate the field would reject is theirs to notice. Its `/OID` entry is not modelled. A `lock` — `{ action: 'all' }`, or `'include'`/`'exclude'` with a list of field names, where a name also covers its subtree — names the fields a signature in the field FREEZES: signing carries it into the signature as a FieldMDP transform, and `VerifySignatures` reports `fieldMDP: 'violated'` with `lockedFieldsChanged` when a locked field was changed, added or removed after that signature, beside the existing `docMDP` verdict. Signing a still-unsigned signature field is exempt, so a lock never forbids the signatures that follow it. A lock may also carry `permissions` (PDF 2.0's `/Lock /P`): an APPROVAL signature in that field then locks the whole document at that DocMDP level, and `VerifySignatures` gives it a real `docMDP` verdict — read from the level the signature carries, else from the field's `/Lock /P` as it was when signed. A seed value that REQUIRES `/LockDocument true` is honoured on `Sign` this way, writing `/Lock /P 1` into the field when it has none, and `Certify` on a field whose lock sets a level takes the stricter of the two (a field that is already signed, or is not a signature field, is refused, as is an `opts.appearance` placed anywhere but the prepared widget) — chooses the write path from document state (an append for a clean opened file or existing signed revision, a possible full rewrite for a new or edited unsigned plaintext file, and an [encrypted append for protected inputs](#sign-an-existing-protected-pdf)), reserves a fixed-size `/Contents` placeholder with a computed `/ByteRange`, and embeds a detached PKCS#7/CMS signature (`adbe.pkcs7.detached`, or PAdES `ETSI.CAdES.detached` with the ESS `signing-certificate-v2` attribute via `opts.subFilter: 'PAdES'`) built from `node:crypto` primitives — RSA PKCS#1 v1.5 / RSA-PSS, ECDSA (P-256/384/521), or Ed25519, with SHA-256/384/512. Signatures are invisible by default; pass `opts.appearance = { page, rect, text?, image? }` for a **visible** widget — a generated Form XObject with a name/date/reason/location text block (auto-built from `opts`, or your own `text`) and an optional JPEG/PNG `image` drawn beside it. The `signer` is a credential source — a PEM key + certificate chain (`{ pem: { key, certificates } }`), a PKCS#12 `.pfx`/`.p12` blob (`{ pkcs12, passphrase }`, parsed natively: PKCS#12 KDF + PBES1/PBES2), an external callback that signs without exposing the key (`{ certificates, sign(data, alg) }` for HSM/KMS/smartcard), or a pre-resolved certificate + `KeyObject`. `await doc.Certify(signer, opts?)` instead adds a **certification** (author) signature: the same machinery plus a DocMDP transform (`/Reference`) and a catalog `/Perms /DocMDP` entry declaring which later changes are permitted — `opts.permissions` of `'no-changes'` (default), `'form-fill'`, or `'form-fill-and-annotate'` (`/P` 1/2/3). A document can be certified only once and only before any approval signature. Pass `opts.timestamp` — a callback receiving a DER `TimeStampReq` and returning the TSA's token/response — to embed an **RFC 3161 signature timestamp** as an unsigned `id-aa-timeStampToken` attribute (PAdES-B-T); the `rfc3161` helpers (`buildTimeStampRequest`, `extractTimeStampToken`, `buildTimeStampToken`, `parseTstInfo`, `verifyTimestampToken`) build/parse those tokens and can even stand up a TSA. Pass `opts.cades` (requires `subFilter: 'PAdES'`) to embed CAdES signed attributes — a `commitmentType` (one of `'proof-of-origin' | 'proof-of-receipt' | 'proof-of-delivery' | 'proof-of-sender' | 'proof-of-approval' | 'proof-of-creation'`, or a custom OID string) and a structured `signerLocation` (`country` / `locality` / `postalAddress`), both covered by the signature; `VerifySignatures` reads them back on each `SignatureReport` (`commitmentType`, `signerLocation`). The signed bytes are returned by the following `Save()`/`WriteTo()`.
+- **Signature verification** — `doc.Signatures` lists approval and certification fields.
+  [`VerifySignatures`](#read-a-signature-report) checks the stored signed bytes, reports
+  later revisions and distinguishes digest integrity, signature validity, chain trust
+  and signer revocation. A signer can be `good` while an intermediate is `revoked`.
+  [Inspect the path and its evidence](#review-signature-evidence-before-editing)
+  to see which certificates were checked and whether a policy was satisfied.
+- **Editing a signed PDF** — [clear one approval](#clear-an-approval-signature)
+  or [remove reader usage rights](#remove-reader-usage-rights). Preview the changes
+  first, then [save and reopen](#save-a-reopened-signed-pdf) to verify the new revision.
+- **Validation data and document timestamps** — `await doc.AddValidationData({ getOCSP?, getCRL?, extraCerts? })` embeds **LTV** validation data (PAdES-B-LT): for every signature it stores the certificate chain plus the fetched OCSP/CRL bytes as a catalog `/DSS` with a per-signature `/VRI` entry, appended as an incremental update so existing signatures stay valid; `VerifySignatures` then reads it back with no callbacks needed. `await doc.AddDocumentTimestamp(tsa, opts?)` appends a standalone **document timestamp** (`/DocTimeStamp`, `ETSI.RFC3161`) as an incremental update — into a prepared empty signature field when `opts.fieldName` names one (refusing a field prepared with a seed value or a lock, which constrain a signature a timestamp cannot be), else into a new invisible field — an RFC 3161 token (from the `tsa` callback) over the whole document image — enabling **PAdES-B-LTA** archival on top of B-LT; `doc.DocumentTimestamps` enumerates them and `await doc.VerifyDocumentTimestamps()` returns a `DocumentTimestampReport` per timestamp (imprint binding + TSA signature, asserted `time`, TSA `signerCert`, and post-timestamp modifications). `VerifySignatures` now also reports each signature's `padesLevel` (`'B-B' | 'B-T' | 'B-LT' | 'B-LTA'`), climbing the ladder from verified timestamp tokens and embedded `/DSS` validation data. This classification reflects structural presence independently of certificate trust.
 
 - **Optimization** — `doc.Optimize()` losslessly shrinks a document in place, and the next `Save()` writes the smaller file: it subsets already-embedded fonts to the glyphs actually shown (scanning page content, annotation `/AP` streams, tiling patterns, and Type3 charprocs to find them), merges duplicate streams such as repeated font programs and images (an image is compared by its decoded samples, so one picture stored raw and again Flate-coded counts as one), and recompresses stream payloads. Those three concerns are opt-out (`{ fonts, dedup, compress }`) and each is lossless — content and visual output are preserved exactly. Opting in to `{ images: { dpi, quality } }` adds a **lossy** pass that downsamples images to a target DPI (measured from where each is actually drawn) and recompresses them as JPEG. Returns an `OptimizeReport` with per-font glyph counts, per-image savings, `skipped`/`skippedImages` lists explaining anything it declined to touch, and a `lossy` flag.
 
@@ -538,9 +551,12 @@ signature and trusting the signer answer different questions.
 
 | Task | API | What to check |
 |---|---|---|
-| [Open a password-protected PDF](#open-encrypted-pdfs) | `Document.Open(bytes, { password })` | Use the same option for a user or owner password. |
+| [Open a password-protected PDF](#open-encrypted-pdfs) | `Document.Open(bytes, { password })` | Read `doc.Authentication.role` to see which credential succeeded. |
 | [Open with a recipient key](#open-a-pubsec-pdf-with-an-external-key) | `Document.Open` or `Document.OpenAsync` | Match the provider to the recipient's key transport. Later reads can call it again. |
 | [Verify protected revisions](#verify-a-protected-pdf) | `await doc.VerifySignatures()` | Inspect integrity, signature, chain, revocation and later changes separately. |
+| [Review a certificate path](#review-signature-evidence-before-editing) | `await doc.VerifySignatures(options)` | Compare the signer's status with the policy result and trace each accepted proof. |
+| [Clear an approval](#clear-an-approval-signature) | `PreviewSignatureEdit` and `ClearSignature` | Select one signed field by full name. Choose whether to keep its widget for reuse. |
+| [Remove reader rights](#remove-reader-usage-rights) | `PreviewUsageRightsRemoval` and `RemoveUsageRights` | Review the affected keys and any change to signature coverage. Other permissions stay in place. |
 | [Sign a new document](#sign-a-newly-authored-pdf-with-password-encryption) | `Sign` or `Certify` with `encrypt` | Supply password encryption at signing time. Save the finished bytes without new encryption options. |
 | [Sign an existing protected file](#sign-an-existing-protected-pdf) | `await doc.Sign(signer)` | An encrypted incremental append must be possible. Save and reopen pending edits first if a rewrite is required. |
 | [Preserve earlier signatures](#save-a-reopened-signed-pdf) | `Save` or `SaveAsync` | A reopened signed file normally keeps prior revisions. A full rewrite can invalidate them. |
@@ -554,6 +570,20 @@ the option tries an empty password. A failed authentication raises
 `InvalidPasswordError`. Both credentials expose the permissions stored
 in the file through `doc.Permissions`. The library reports these flags
 without enforcing them.
+
+`doc.Authentication` is a frozen record of how the document opened.
+It contains no credentials or file keys. An ordinary save leaves this
+record unchanged. Reopen the output to inspect its authentication.
+
+| `role` | What succeeded | `emptyUserPassword` |
+|---|---|---|
+| `user` | The user password matched. The opener checks it first, so equal user and owner passwords give this role. | `true` for an empty user password |
+| `owner` | The owner password matched after the user check failed. | `true` if an empty user password also opens the file |
+| `recipient` | A [PubSec recipient](#open-a-pubsec-pdf-with-an-external-key) authenticated. | Absent |
+| `none` | No authentication took place, as with a new document, plaintext or an identity-only open that skipped password validation. | Absent |
+
+The flag describes the **user** password even when you opened the document
+as owner. An empty owner password alone leaves the flag `false`.
 
 For AES-256-GCM (Standard V6/R7), opening verifies the authentication tag
 on each AESV4 string and stream, including streams read from disk. A missing
@@ -571,6 +601,9 @@ import { Document, InvalidPasswordError } from '@asposefoss/pdf';
 try {
   const doc = Document.OpenFile('secret.pdf', { password });
   try {
+    const auth = doc.Authentication;
+    console.log(auth.role);
+    if (auth.emptyUserPassword === true) console.log('An empty user password opens this PDF.');
     console.log(doc.Permissions);
   } finally {
     doc.Close();
@@ -592,14 +625,14 @@ import { Document } from '@asposefoss/pdf';
 
 async function inspectSignatures(bytes: Uint8Array, password: string) {
   const doc = Document.Open(bytes, { password });
-  const approvals = await doc.VerifySignatures();
+  const signatures = await doc.VerifySignatures();
   const timestamps = await doc.VerifyDocumentTimestamps();
-  for (const report of approvals) {
+  for (const report of signatures) {
     const { name, integrity, signature, chain, revocation, coversWholeFile } = report;
     console.log(name, integrity, signature, chain, revocation, coversWholeFile);
     console.log(report.docMDP, report.modifications, report.structureFindings);
   }
-  return { approvals, timestamps };
+  return { authentication: doc.Authentication, signatures, timestamps };
 }
 ```
 
@@ -607,6 +640,61 @@ In this example, `chain` stays `'unchecked'` because no trust source was
 supplied. An earlier signature can have valid integrity while
 `coversWholeFile` is false after an append. See [the report fields](#security),
 [trust sources](#use-host-trust) and [revocation evidence](#evaluate-revocation-evidence).
+
+#### Review Signature Evidence Before Editing
+
+Suppose an approval still verifies after another revision was appended.
+The password that opened the PDF, the signer's certificate status and the
+changes permitted by the signature answer three separate questions.
+
+| Question | Where to look |
+|---|---|
+| How did I open this PDF? | [`Authentication.role`](#open-encrypted-pdfs) records the successful credential. `Permissions` contains the PDF's stored access flags. Neither identifies the signer. |
+| What did the signer cover? | Check [`integrity`, `signature`, `coversWholeFile` and `modifications`](#read-a-signature-report). Review `structureFindings`, `docMDP` and `fieldMDP` for problems with the revision or its changes. |
+| Which certificates did verification check? | Inspect `chain`, `trustSource` and `certificatePath`. Compare the signer's `revocation` with [each issuer pair](#evaluate-revocation-evidence) and the [requested policy](#require-complete-revocation-coverage). |
+| What would the edit change? | Compare the preview's signature and timestamp reports. An allowed edit can leave a valid signature covering only an earlier revision. |
+
+This example checks local evidence against a root certificate your application
+already trusts. Supply the certificate in DER form and choose the evaluation
+time. It makes no network requests. A missing proof leaves complete coverage
+unsatisfied even when the signer has a good result.
+
+```ts
+import { Document } from '@asposefoss/pdf';
+
+async function reviewSignedPdf(input: Uint8Array, rootDer: Uint8Array, at: Date, password?: string) {
+  const doc = Document.Open(input, { password });
+  const signatures = await doc.VerifySignatures({
+    trustAnchors: [rootDer],
+    at,
+    mergeRevocationEvidence: true,
+    revocationPolicy: { coverage: 'complete' },
+  });
+  for (const report of signatures) {
+    console.log(report.name, report.integrity, report.signature, report.chain);
+    console.log(report.revocation, report.revocationPolicy?.status, report.revocationPolicy?.satisfied);
+    for (const [index, pair] of (report.revocationChecks ?? []).entries()) {
+      const proof = pair.evidence.find(entry => entry.accepted);
+      console.log(index, pair.status, pair.at, proof?.source, proof?.method, proof?.sha256, proof?.alsoFrom);
+    }
+  }
+  const timestamps = await doc.VerifyDocumentTimestamps();
+  return { authentication: doc.Authentication, signatures, timestamps };
+}
+```
+
+In the example, index zero is the signer when a row exists. A
+[CMS archive](#inspect-revocation-material-inside-cms) can contain several
+candidates. Only a conclusive [merged proof](#combine-revocation-evidence)
+gets `accepted: true`. Review the other entries for conflicts or stale data.
+
+After review, preview [approval clearing](#clear-an-approval-signature) or
+[rights removal](#remove-reader-usage-rights) on a freshly opened copy.
+The preview uses default verification settings. It does not inherit your
+trust anchors, evaluation time or policy. After applying the edit, save
+incrementally and run `reviewSignedPdf` on the output with the same inputs
+to compare results. An [incremental save](#save-a-reopened-signed-pdf)
+retains the original bytes, including the removed value.
 
 ### Inspect PDF Structure Before Recovery
 
@@ -924,6 +1012,7 @@ const opened = Document.Open(bytes, {
   recipient: { privateKey, certificate: recipientCertPem },
   // or: recipient: { pkcs12: p12Bytes, passphrase: '…' },
 });
+console.log(opened.Authentication.role); // 'recipient'
 console.log(opened.Permissions);         // recovered permission flags (not enforced)
 ```
 
@@ -1060,6 +1149,7 @@ does not trigger preservation. Use `VerifySignatures()` for verification.
 | Ordinary unsigned PDF opened from bytes or a file | Write a standalone PDF. | `incremental: true` keeps the original as a prefix. |
 | New document or recovered input | New documents need a full save. Recovered files cannot append. | Use `incremental: false` for a recovered file that would otherwise append. |
 | Just signed in this session | `Save()` returns the finished signed bytes. | Save and reopen before editing or requesting an incremental save. |
+| Cleared approval or reader rights removed on a signed source | An append keeps earlier signatures and rights in the file history. | Use `await doc.SaveAsync({ incremental: true })` and [review the reopened result](#review-signature-evidence-before-editing). |
 | Applied redactions or successful `Sanitize()` | Write a standalone file to remove prior revisions. | `incremental: true` throws `UnsupportedFeatureError`. |
 
 #### Check a form edit after saving
@@ -4292,8 +4382,12 @@ Removal unwires the field from `/AcroForm /Fields` (or its parent's `/Kids`),
 drops its widgets from every page they sit on, and prunes intermediate nodes it
 leaves empty — removing the last child of `address` removes `address` as well.
 It returns `false` and changes nothing for a name that is not there or a handle
-whose field is already gone, so it is safe to call twice. The objects themselves
-go at the next `Save()`, which writes only what is still reachable.
+whose field is already gone, so it is safe to call twice. A standalone save
+omits unreachable objects. An incremental save retains earlier revisions.
+
+For a signed approval, use [`PreviewSignatureEdit` and `ClearSignature`](#clear-an-approval-signature)
+to check locks and the effect on other signatures and timestamps. The
+general `RemoveField` operation skips that signature preflight.
 
 In a tagged document, removal also unwires the widget from the logical structure
 tree — the `/OBJR` kid that names it, its `/ParentTree` slot, and any structure
@@ -7507,7 +7601,7 @@ processed units that were skipped; they are not a global percentage.
 
 The public entry points are organized around `Document` and `Page` (the core object model),
 `StdFont`/`EmbeddedFont` (text authoring), `Annotation` and `Field` (interactive content), and
-per-capability builders such as `PageGraphics`, `Flow` and `Table` — 670 public types plus 188
+per-capability builders such as `PageGraphics`, `Flow` and `Table` — 671 public types plus 188
 functions, classes and constants, grouped below by capability. Every name `index.ts` exports appears in one
 of these tables.
 
@@ -7666,7 +7760,7 @@ for work-unit boundaries and mutation/lifetime rules.
 | `Rect` | A page-space rectangle [x0,y0,x1,y1] (corners in any order). |
 | `ResetAction` | A ResetForm action: clear the named fields, or every field. |
 | `ResourceLimitError` | A document exceeded a `LoadLimits` bound; `limit`, `allowed` and `reached` say which and by how much. Not a `PdfParseError`. |
-| `RevocationFetcher` | A fetcher for revocation material: given the target and its issuer (DER), return the OCSP response / CRL bytes, or undefined when none is available. |
+| `RevocationFetcher` | Receives the certificate and matched issuer in DER. Return OCSP or CRL bytes, or `undefined`, directly or through a promise. [Merged mode](#combine-revocation-evidence) can call it even when local evidence exists. |
 | `RevocationDiscoveryOptions` | Exact allowed origins, transport, cancellation signal, and discovery limits. |
 | `RevocationEvidence` | One OCSP or CRL input or discovery attempt with its source and status. [Merged evidence](#combine-revocation-evidence) can also include `sha256`, `alsoFrom` and `accepted`. |
 | `RevocationStatus` | [Evidence result](#evaluate-revocation-evidence) for one certificate. Values are `good`, `revoked`, `unknown` and `unchecked`. |
@@ -7735,7 +7829,7 @@ for work-unit boundaries and mutation/lifetime rules.
 | `CellOptions` | `addCell` options: the per-cell text style plus an optional horizontal span. A cell's runs may cite a `footnote` or `endnote` only when the table goes into a Flow (`flow.AddTable`); `page.AddTable` refuses such a cell. |
 | `CellTextOptions` | Per-cell/row text + visual style; each field falls back through the cascade (cell ??. |
 | `CertInfo` | Summary of the signer's X.509 certificate. |
-| `CertificateRevocation` | [Revocation check](#evaluate-revocation-evidence) for a DER certificate and its issuer, with evaluation time, status and evidence in order. |
+| `CertificateRevocation` | [One path row](#evaluate-revocation-evidence) with DER `certificate`, optional matched `issuer`, evaluation time `at`, `status` and ordered `evidence`. |
 | `ChainOptions` | Trust anchors and evaluation time for certificate path validation. |
 | `ChainResult` | Certificate path validation status, path, and optional failure reason. |
 | `Change` | One object that changed in a revision added after a signature. |
@@ -7898,7 +7992,7 @@ for work-unit boundaries and mutation/lifetime rules.
 | `OcspSingleResponse` | Reported status and update times for one certificate, with its OCSP certificate identifier. |
 | `OoxmlPart` | One part of an OPC package. |
 | `OoxmlRelationship` | One entry of a `.rels` file. |
-| `OpenOptions` | Supply a user or owner `password` for standard encryption or a `recipient` for PubSec. Optional `limits` takes a `LoadLimits` instance. |
+| `OpenOptions` | Supply a user or owner `password` for standard encryption or a `recipient` for PubSec. Optional `limits` takes a `LoadLimits` instance. Read the [authenticated role](#open-encrypted-pdfs) on the returned document. |
 | `OpenAsyncOptions` | Accepts the usual open options and also a certificate with [`keyTransportAsync`](#open-a-pubsec-pdf-with-an-external-key). |
 | `OptimizeImageOptions` | Target for the lossy image pass. |
 | `OperationControlOptions` | Optional `signal` and synchronous `onProgress` callback for cooperative operations. |
@@ -7955,7 +8049,7 @@ for work-unit boundaries and mutation/lifetime rules.
 | `ReplaceFontUndrawable` | A code `doc.ReplaceFont` kept in the old font: `page`, `code`, its `text`, and how many glyphs drew it. |
 | `ReplaceTextOptions` | `ReplaceText` options: `region`, `ignoreCase`, `wholeWord`, `fallbackFonts`, `matchRegisteredFonts`, `onUndrawable`, the replacement's `font`, `fontSize` and `color`, `adjust`, `onUnreflowable`, and `hyphenate` (with `adjust: 'reflow'`). |
 | `RestyleTextOptions` | `RestyleText` options: `region`, `ignoreCase`, `wholeWord`, `fallbackFonts`, `matchRegisteredFonts`, `onUndrawable`, `adjust`, `onUnreflowable` and `hyphenate` (with `adjust: 'reflow'`). |
-| `RevocationResult` | Revocation status and the source that established it. |
+| `RevocationResult` | Result of `checkRevocation`. Its optional `source` names the method (`ocsp` or `crl`). See `RevocationEvidence.source` for where the bytes came from. |
 | `RowOptions` | `addRow` options: the row-level text style plus row-only geometry. |
 | `PagesToImagesOptions` | How `Sanitize({ pagesToImages })` renders: `dpi` (default 150), `format` (`'flate'` or `'jpeg'`), `quality`. |
 | `SanitizeOptions` | Which categories `Sanitize` removes; each defaults to `true` except the lossy `pagesToImages`. |
@@ -8350,7 +8444,7 @@ appends apply the document's `LoadLimits` when reading the stored layout.
 | Class | Description |
 |---|---|
 | `doc.Sign(signer, opts?)` / `doc.Certify(signer, opts?)` | Await an approval or DocMDP certification signature. [Protected files](#sign-an-existing-protected-pdf) require an encrypted append. Read the signed bytes with `Save()` or `WriteTo()`. |
-| `doc.VerifySignatures(opts?)` | Returns `Promise<SignatureReport[]>` for approval and certification signatures. Reuses the opening credential to inspect [protected revisions](#verify-a-protected-pdf). |
+| `doc.VerifySignatures(opts?)` | Returns `Promise<SignatureReport[]>` for approval and certification signatures. Reuses the opening credential for [protected revisions](#verify-a-protected-pdf). See [evidence and policy options](#review-signature-evidence-before-editing). |
 | `doc.PreviewSignatureEdit(options)` | [Preview an approval signature edit](#clear-an-approval-signature) on a private copy. Returns `Promise<SignatureEditReport>`. |
 | `doc.ClearSignature(options)` | Repeat the checks, clear the selected approval in the live form and return `Promise<SignatureEditReport>`. Save incrementally to retain earlier revisions. |
 | `doc.PreviewUsageRightsRemoval()` | [Inspect reader rights](#remove-reader-usage-rights) and preview the signature impact. Returns `Promise<UsageRightsReport>`. |
@@ -8363,6 +8457,8 @@ appends apply the document's `LoadLimits` when reading the stored layout.
 | `CertifyOptions` | Options for Certify: a SignOptions plus the DocMDP permitted-changes level (default `no-changes`). |
 | `DocumentTimestampOptions` | Options for AddDocumentTimestamp. |
 | `EncryptOptions` | Password encryption options for credentials, algorithm, permissions, and metadata encryption. |
+| `doc.Authentication` | Read the [authentication result](#open-encrypted-pdfs) for the opened document. Returns a frozen `DocumentAuthentication`. |
+| `DocumentAuthentication` | Read-only `role` of `user`, `owner`, `recipient` or `none`. Only password roles include the boolean `emptyUserPassword`. |
 | `Permissions` | PDF permission flags for printing, editing, copying, annotation, forms, accessibility, and assembly. |
 | `PubSecEncryptOptions` | Certificate encryption options for recipients, algorithm, permissions, key wrapping, and metadata encryption. |
 | `PubSecKeyTransport` | Synchronous RSAES-PKCS1-v1_5 provider that unwraps an AES-128-CBC or AES-256-CBC CMS content key for an addressed recipient. |
@@ -8374,11 +8470,11 @@ appends apply the document's `LoadLimits` when reading the stored layout.
 | `SignOptions` | Signature metadata, subfilter, target field, appearance, timestamp provider, CAdES attributes, placeholder size, and first-write password encryption. |
 | `SignatureAppearance` | A visible signature appearance request. |
 | `SignatureEditOptions` | Exact full `fieldName` and required `keepField` boolean. Set it to `true` for a reusable blank field or `false` to remove the field and widgets. |
-| `SignatureEditReport` | Whether the edit is allowed, any refusal reason, revision history, before and projected after reports, and any other signatures the edit would invalidate. |
-| `UsageRightsReport` | Present `keys`, whether the call `removed` them, `requiresApproval`, `allowed`, any refusal `reason`, revisions and signature and timestamp results. |
+| `SignatureEditReport` | Selected field and retention choice, `allowed`, optional `reason` and `signedRevision`, `historyRetained`, `revisions`, signature and timestamp comparisons and `invalidatedSignatures`. |
+| `UsageRightsReport` | Present `keys`, whether the call `removed` them, `requiresApproval`, `allowed`, any refusal `reason`, `revisions`, signature and timestamp comparisons and `invalidatedSignatures`. |
 | `SignatureField` | Signature field name, format, byte range and contents. A historical `adbe.x509.rsa_sha1` field can include its signer-first DER `certificates` from `/Cert`. |
 | `SignatureFieldInit` | Options for Form.AddSignatureField / Page.AddSignatureField, including an optional `seedValue`. |
-| `SignatureReport` | [Separate verdicts](#read-a-signature-report) for integrity, signature validity, chain trust and revocation. Includes format, digest algorithm, coverage, modifications, permissions and structural findings, plus optional `trustSource`, `unsignedContent` and `shadowAnalysis`. |
+| `SignatureReport` | [Separate verdicts](#read-a-signature-report) for integrity, signature validity, chain trust and signer revocation. Includes coverage, changes, permissions and structural findings. Optional evidence fields include `certificatePath`, `revocationChecks`, `cmsRevocation` and `revocationPolicy`. |
 | `HostTrustStore` | DER `roots` and optional DER `intermediates` returned by a synchronous or asynchronous `hostTrust` provider. |
 | `nodeSystemTrust()` | Read system CA certificates into a `HostTrustStore`. Throws `UnsupportedFeatureError` if [the required Node.js TLS API](#use-host-trust) is unavailable. |
 | `nodeRevocationDiscovery(options)` | Build `RevocationDiscoveryOptions` with the Node HTTP(S) transport. Supply `allowedOrigins` and optional discovery limits. |
@@ -8400,7 +8496,7 @@ appends apply the document's `LoadLimits` when reading the stored layout.
 | `verifyTimestampToken(token, signedValue)` | Check a token's imprint binding and the TSA's own signature |
 | `httpTimestampProvider(url, opts?)` | A `TimestampProvider` that POSTs to an RFC 3161 authority over HTTP(S), bounded by a timeout and a response size |
 | `readDssCerts` | All certificates embedded in the document's `/DSS` (top-level `/Certs`), DER. |
-| `readDssMaterial` | Read `/DSS` validation data into per-signature `RevocationMaterial`, keyed by signature field name. |
+| `readDssMaterial` | Read the default `/DSS` map by full signature field name, with at most one OCSP response and one CRL per field. For all eligible streams use [merged verification](#combine-revocation-evidence). |
 | `verifyCertChain` | Build and validate a path from `leaf` to a trust anchor through `pool` (intermediates from the CMS / `/DSS`). |
 | `verifyCrlSignature` | Authenticate the CRL signature, issuer name, and the issuer's CRL signing usage. |
 | `verifyOcspSignature` | Verify the signature and ResponderID for the issuer or an OCSP responder it directly authorized. |
@@ -8416,27 +8512,33 @@ the dictionary, it keeps its original entries. Removing the last key drops
 `/Perms`. A second call returns `keys: []` and `removed: false`.
 
 For signed input, open the saved bytes and review the projected changes
-before approving an incremental update. In this example, `approve` is your
-application's decision function.
+before approving an incremental update. The caller supplies `approve`.
+Declining the change or finding no rights returns the original input.
 
 ```ts
-import { Document } from '@asposefoss/pdf';
+import { Document, type UsageRightsReport } from '@asposefoss/pdf';
 
-const doc = Document.Open(input);
-const preview = await doc.PreviewUsageRightsRemoval();
-if (!preview.allowed) throw new Error(preview.reason);
+async function removeReaderRights(
+  input: Uint8Array,
+  approve: (preview: UsageRightsReport) => Promise<boolean>,
+  password?: string,
+) {
+  const doc = Document.Open(input, { password });
+  const preview = await doc.PreviewUsageRightsRemoval();
+  if (!preview.allowed) throw new Error(preview.reason);
+  if (!preview.keys.length) return input;
+  if (preview.requiresApproval && !(await approve(preview))) return input;
 
-let output = input;
-if (preview.keys.length) {
-  const allowSignedChanges = preview.requiresApproval && await approve(preview);
-  if (!preview.requiresApproval || allowSignedChanges) {
-    await doc.RemoveUsageRights({ allowSignedChanges });
-    output = await doc.SaveAsync({ incremental: preview.requiresApproval });
-  }
+  await doc.RemoveUsageRights({ allowSignedChanges: preview.requiresApproval });
+  return doc.SaveAsync({ incremental: preview.requiresApproval });
 }
 ```
 
 `keys` lists `UR` and `UR3` when present. Preview leaves `removed` false.
+An unsigned edit needs no approval. For a signed or append-only source
+with rights, `allowed` describes the preflight and `requiresApproval`
+describes the separate consent step. Passing `allowSignedChanges: true`
+permits the append only after the method repeats the checks.
 For a signed edit, compare `before` with `after` and `timestampsBefore`
 with `timestampsAfter`. An early refusal can omit the projected reports.
 An incremental save keeps the earlier bytes, including the old rights.
@@ -8446,7 +8548,9 @@ edit. Applying a refused edit throws `UnsupportedFeatureError`.
 
 #### Clear an Approval Signature
 
-Open the saved PDF and select the field by its exact full name. Preview
+Open the saved PDF and select the field by its exact full name. The
+example uses an unencrypted input with a signed `Order.Approval` field
+and a `signer` credential for the replacement approval. Preview
 performs an incremental save on a private copy and reopens it to check
 the other signatures and document timestamps. An approval can remain
 valid while its `coversWholeFile` changes to `false` because the new
@@ -8541,12 +8645,27 @@ validation evidence. Selecting a trust source enables no network requests.
 
 #### Evaluate Revocation Evidence
 
-Verification reads the document's embedded validation store (`/DSS`) by
-default. Unless you [combine sources](#combine-revocation-evidence),
-supplying `offline` selects that map in place of the DSS revocation
-material. Keys are signature field names. Values contain DER
-`ocsp` or `crl` bytes, or both. Once an issuer is matched, `getOCSP` and
-`getCRL` callbacks can fill missing material of the corresponding type.
+Choose which certificates to check independently of where the evidence
+comes from. These options can be combined.
+
+| Goal | Option | Effect |
+|---|---|---|
+| Inspect signer status | Default | `revocation` describes the signer. Intermediate rows stay `unchecked`. |
+| Inspect intermediate results too | `checkIntermediates: true` | Evaluate intermediates on a trusted path without requesting an aggregate verdict. |
+| Require every non-anchor certificate to pass | [`revocationPolicy: { coverage: 'complete' }`](#require-complete-revocation-coverage) | Enable intermediate checks and read `revocationPolicy.satisfied`. |
+| Evaluate several sources for each checked pair | [`mergeRevocationEvidence: true`](#combine-revocation-evidence) | Include CMS archives and all eligible DSS streams. This option alone keeps signer-only checks. |
+
+By default the verifier uses the first OCSP response and first CRL from
+the signature's `/DSS/VRI` entry. If the entry is absent, it uses the
+document-wide arrays. Supplying `offline`, even an empty map, replaces
+that selection unless you enable merging. The keys are full field names.
+Values contain DER `ocsp` or `crl` bytes, or both. DSS certificates remain
+available for path building.
+
+With a matched issuer, `getOCSP` and `getCRL` can supply missing methods.
+Both callbacks can run before the first verdict is known. To keep the
+operation offline, use local callbacks or omit them and leave
+[`revocationDiscovery`](#discover-revocation-endpoints) unset.
 
 ```ts
 const reports = await doc.VerifySignatures({
@@ -8590,6 +8709,7 @@ An empty evidence list means no material or discovery attempt was
 evaluated for that certificate.
 
 An authenticated, applicable response can establish `'good'` or `'revoked'`.
+Individual inputs are limited to 512 KiB per OCSP response and 4 MiB per CRL.
 Stale, damaged or inapplicable evidence can leave the result `'unknown'`.
 `'unchecked'` means no status check was established. Neither inconclusive
 value establishes a good status. By default a conclusive OCSP response takes priority
@@ -8601,23 +8721,8 @@ and issuer.
 
 Set `mergeRevocationEvidence: true` to check the signature's CMS archives,
 its DSS validation entry, document-wide DSS streams and the caller's
-`offline` entry together. This example uses only local evidence. It
-reports which proof established each certificate's status.
-
-```ts
-const reports = await doc.VerifySignatures({
-  trustAnchors: [rootDer],
-  at: evaluationDate,
-  mergeRevocationEvidence: true,
-  revocationPolicy: { coverage: 'complete' },
-});
-for (const report of reports) {
-  for (const pair of report.revocationChecks ?? []) {
-    const proof = pair.evidence.find(entry => entry.accepted);
-    console.log(report.name, pair.status, proof?.source, proof?.method, proof?.sha256);
-  }
-}
-```
+`offline` entry together. The [local review example](#review-signature-evidence-before-editing)
+shows how to find the accepted proof for each pair.
 
 Each checked certificate uses its own issuer and evaluation time. A
 claimed signing time cannot establish freshness. The verifier checks
@@ -8686,7 +8791,9 @@ complete status.
 
 Choose `method: 'ocsp'` or `'crl'` to restrict the evidence evaluated,
 the callbacks invoked and the endpoints contacted. The default `'either'`
-keeps the existing OCSP-first evaluation and CRL fallback. The policy
+allows both methods. Ordinary verification stops on a conclusive OCSP
+result. Merged verification compares both methods, so an authenticated
+CRL reporting revocation can outweigh a good OCSP response. The policy
 alone never enables network discovery.
 
 Use `coverage: 'signer'` to apply the policy only to the signer. Omitting
@@ -9573,7 +9680,9 @@ still carries GitHub's number.
 | `PdfFileStamp` | `doc.AddWatermark(opts)`, `page.StampWith(src, opts?)`, `doc.Overlay(src, opts?)` |
 | `PdfPageEditor` | `page.Rotate`, `page.Resize(box, opts?)`, `doc.NUp(cols, rows, opts?)` |
 | `FormEditor` | `doc.Form` |
-| `PdfFileSignature` | `doc.Sign(signer, opts?)`, `doc.Certify(signer, opts?)`, `doc.VerifySignatures(opts?)`, [`doc.PreviewSignatureEdit(options)` and `doc.ClearSignature(options)`](#clear-an-approval-signature) |
+| `PdfFileInfo` password role | [`doc.Authentication.role` and `doc.Authentication.emptyUserPassword`](#open-encrypted-pdfs) |
+| `PdfFileSignature` | `doc.Sign(signer, opts?)`, `doc.Certify(signer, opts?)`, [`doc.VerifySignatures(opts?)`](#review-signature-evidence-before-editing), [`doc.PreviewSignatureEdit(options)` and `doc.ClearSignature(options)`](#clear-an-approval-signature) |
+| `PdfFileSignature` reader rights removal | [`doc.PreviewUsageRightsRemoval()` and `doc.RemoveUsageRights(options?)`](#remove-reader-usage-rights) |
 | `PdfConverter` | `page.ToImage(opts?)` |
 
 <details>
@@ -9693,10 +9802,17 @@ still carries GitHub's number.
   rewrite, save and reopen the signed bytes before adding another signature or document timestamp.
   For recovered PDFs, save a fresh file and reopen it before signing. To append edits after signing
   in the same session, save and reopen before calling `Save({ incremental: true })`.
-  Certificate trust uses configured anchors or opt-in host roots. Revocation checks can use
-  embedded evidence, caller-supplied material or opt-in discovery. See [Security](#security)
-  for permission verdicts, structural findings, and the
-  limits of rendered appearance comparison.
+  Certificate trust uses configured anchors or opt-in host roots. See [Security](#security)
+  for permission verdicts, structural findings and the limits of rendered appearance comparison.
+- **Revocation defaults to the signer.** [Complete coverage](#require-complete-revocation-coverage)
+  requires a trusted path with at least one certificate below the anchor.
+  Discovery checks only the signer. Use callbacks or [merged evidence](#combine-revocation-evidence)
+  for intermediates. An extracted CMS response alone proves no certificate status.
+- **Signed edits retain history.** [Approval clearing](#clear-an-approval-signature)
+  and [reader rights removal](#remove-reader-usage-rights) change the current revision.
+  Their previews use default verification options. Reopen the output to
+  apply your own policy. A signed edit needs a clean source that supports
+  an incremental save. An owner password cannot override a blocked edit.
 - **Annotation subtypes are a curated set** — create/edit covers `/Text`, `/Stamp`, the text-markup family (`/Highlight`, `/Underline`, `/StrikeOut`, `/Squiggly`), `/Link` (any `PdfAction`), the geometric shapes (`/Line`, `/Square`, `/Circle`), the path shapes (`/Polygon`, `/PolyLine`, `/Ink`), `/FreeText` (with callout leaders), `/Popup`, `/Redact` (see [Redaction](#redaction) — `/RO` is read but never authored), and `/Caret` (`/Sy` symbol; `/RD` is read but never authored). Media annotations support [storage and inspection](#store-and-inspect-media). Playback, external file access, and authoring selector renditions or clip sections are outside this API. Other subtypes such as `/Widget` still use the base `Annotation` handle. Path shapes stroke straight segments through their points (no Bézier smoothing). Authored borders are a solid width only (no dashed `/BS /D`, and no API writes a `/BE`), but a **cloudy `/BE /S /C` border is drawn** on a `/Square` or `/Polygon` whose appearance is regenerated — see [Annotations](#annotations). It is a uniform scallop approximation rather than a viewer-exact screen, since 32000-1 12.5.4 names the effect and prescribes no drawing; `/Circle` keeps its straight ellipse, and a polygon whose `/Rect` was not padded for the effect has its outermost scallops clipped. Highlights use a plain fill at `/CA` opacity (no blend modes), `/QuadPoints` are supplied by the caller (not derived from a text search), and `/D` (down) appearances are not rendered (`page.ToImage`/`ToSvg` composite `/N` only, as a static render has no mouse state).
 - **SVG rendering is preview-grade** — `page.ToSvg()` emits text as positioned `<text>` styled by font family/weight (glyph-outline embedding is future work), so exact glyph shapes depend on the viewer's fonts. Annotation and form-field `/AP` appearances composite by default (`annotations: false` to opt out), sharing the interpreter with `page.ToImage()`. SVG embeds `JPXDecode` images as PNGs after scaling 1–16 bit samples to 8 bits and applying the [same opacity rules as raster rendering](#jpeg-2000-decoding). Unsupported sample layouts can produce a gray placeholder, including ordinary 1-bit `JBIG2Decode` images (`page.ToImage()` renders JBIG2). Axial/radial shadings render via the `sh` operator and as `scn` shading-pattern fills, clipped to the path — or, for pattern-filled text, to a `<clipPath>` holding the run's own `<text>` element (SVG 1.1 §14.3.5), which means the gradient shows through the *viewer's* glyph shapes rather than the PDF's outlines. Transparency constructs emit their SVG equivalents — tiling patterns become `<pattern>`, soft masks `<mask>`, constant alpha `fill-opacity`/`stroke-opacity`, blend modes `mix-blend-mode`, and isolated transparency groups an `<g opacity isolation="isolate">`. That output is verified against **browser-rendered goldens**: `scripts/gen-svg-goldens.ts` rasterizes it under headless Chrome and resvg, requires the two engines to agree with each other and with the hand-computed ISO 32000-1 §11.3.5.2 values, and commits the result to `test/fixtures/svg/` — so the suite checks real rendering with no test-time dependency (see that directory's `PROVENANCE.md` for exactly what is and is not covered). Constant alpha, luminosity soft masks, tiling-pattern fills, group compositing, and the separable blend modes plus `Luminosity` are covered. Stroke patterns (`SCN`) do render: an SVG `clipPath` uses only its children's *fill* geometry, so clipping to a stroked path directly would yield an empty clip — the stroke is therefore outlined (joins, caps, dashes, flattened Béziers) into device-space polygons and the clip is taken against those.
 - **Transparency groups** — `page.ToImage()` buffers any `/Group` that composites as a unit (group alpha, a blend mode, or an active soft mask) regardless of `/I`, so overlapping content inside a group does not double-darken. For a non-isolated group whose contents also blend, the buffer is seeded with the page backdrop and the backdrop is subtracted back out at composite time (ISO 32000-1 §11.4.6), so inner blend modes see the page. `page.ToSvg()` is exact for every case except a non-isolated group that *both* composites as a unit *and* blends internally: SVG group `opacity` forces a stacking context, which isolates, so that one combination has no SVG expression. Knockout groups (`/K true`) — where each element composites against the group's initial backdrop rather than the accumulated result (§11.4.6.2) — render correctly in `page.ToImage()` (isolated and non-isolated); `page.ToSvg()` has no expression for per-element backdrop reset and renders a knockout group as an ordinary group. Offscreen nesting is capped at 8 deep and a single buffer at 16M pixels; past either, the construct draws inline instead of allocating further.

@@ -4,6 +4,11 @@
 > · [Regression tests](../notes/2026-12-16-signed-saves-and-file-output.md)
 >
 > The default applies to `Save`, `SaveAsync` and `WriteTo`. Read the output again to check the latest revision. Authorization and digest coverage are separate results.
+>
+> The later [signed edit workflow](../../../README.md#review-signature-evidence-before-editing)
+> previews approval clearing and reader rights removal on a private append.
+> Applying either edit changes the current document. Save and reopen to
+> check the actual revision. Appended output retains the earlier bytes.
 
 For cqzf.2, ordinary synchronous and asynchronous saves preserve the signed
 source revision. Use the source AcroForm, including the AppendOnly flag and

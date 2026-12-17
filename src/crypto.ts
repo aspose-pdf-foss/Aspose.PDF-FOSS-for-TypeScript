@@ -1,4 +1,4 @@
-import { createCipheriv, createDecipheriv, createHash, randomBytes as nodeRandomBytes } from 'node:crypto';
+import { createCipheriv, createDecipheriv, createHash, randomBytes as nodeRandomBytes, timingSafeEqual } from 'node:crypto';
 import { PdfObject, PdfDict, type PdfStream, isDict, isStream, isString, isArray, isName } from './types.js';
 import { InvalidPasswordError, PdfAuthenticationError, UnsupportedFeatureError, rethrowLimit } from './errors.js';
 import { byteAt, byteChunks, type ByteInput, copyForSerialization, FileByteSource, streamByteRange, streamRange } from './bytesource.js';
@@ -224,7 +224,22 @@ export function isEncryptDict(d: PdfDict): boolean {
   return false;
 }
 
+interface PasswordAuthentication {
+  /** The user branch is tried first, including when both passwords match. */
+  readonly role: 'user' | 'owner';
+  /** Whether the Standard handler accepts the empty user password. */
+  readonly emptyUserPassword: boolean;
+}
+
+/** Frozen outcome exposed by `Document.Authentication`. Standard password
+ * opens report `user` or `owner` and whether the user password is empty.
+ * PubSec reports `recipient`. New documents and opens without authentication
+ * report `none`. Only the password roles include `emptyUserPassword`. */
+export type DocumentAuthentication = PasswordAuthentication
+  | { readonly role: 'none' | 'recipient'; readonly emptyUserPassword?: never };
+
 export interface Decryptor {
+  readonly authentication: DocumentAuthentication;
   decryptObject(obj: PdfObject, num: number, gen: number): PdfObject;
   /** The same key and ciphers, so a save can encrypt what it writes with them
    *  instead of re-deriving from a password it does not have. */
@@ -401,15 +416,18 @@ export function buildDecryptor(
 
   // file key + password validation
   let fileKey: Uint8Array;
+  let authentication: PasswordAuthentication;
   if (R <= 4) {
     const deriveFileKey = (user: Uint8Array) => fileKeyR234(user, O, P, id, R, length, encryptMetadata);
     fileKey = deriveFileKey(pw);
-    if (!validateUserR234(fileKey, U, id, R)) {
+    if (validateUserR234(fileKey, U, id, R)) {
+      authentication = { role: 'user', emptyUserPassword: pw.length === 0 };
+    } else {
       if (R < 2 || O.length !== 32) throw new InvalidPasswordError();
       // Algorithm 3 rehashes the full digest. qpdf and other implementations
       // rehash only the key-length prefix, which differs for short R3/R4 keys.
       const digestWidths = R >= 3 && length < 128 ? [16, length / 8] : [16];
-      let authenticatedKey: Uint8Array | undefined;
+      let authenticated: { key: Uint8Array; emptyUserPassword: boolean } | undefined;
       for (const digestBytes of digestWidths) {
         // Algorithm 7: undo /O's RC4 passes and validate the recovered padded
         // user credential as raw bytes against /U.
@@ -420,15 +438,16 @@ export function buildDecryptor(
         }
         const candidate = deriveFileKey(paddedUser);
         if (validateUserR234(candidate, U, id, R)) {
-          authenticatedKey = candidate;
+          authenticated = { key: candidate, emptyUserPassword: timingSafeEqual(paddedUser, PASSWORD_PADDING) };
           break;
         }
       }
-      if (!authenticatedKey) throw new InvalidPasswordError();
-      fileKey = authenticatedKey;
+      if (!authenticated) throw new InvalidPasswordError();
+      fileKey = authenticated.key;
+      authentication = { role: 'owner', emptyUserPassword: authenticated.emptyUserPassword };
     }
   } else {
-    fileKey = fileKeyAes256(pw, encrypt, resolve, R);
+    ({ fileKey, authentication } = fileKeyAes256(pw, encrypt, resolve, R));
     if (R === 7) {
       const perms = asBytes(resolve(encrypt.get('Perms')));
       if (!perms || perms.length !== 16) throw new PdfAuthenticationError('invalid R7 /Perms');
@@ -465,7 +484,7 @@ export function buildDecryptor(
     return obj;
   };
 
-  return { decryptObject, keys: { fileKey, streamCipher, stringCipher, readOnly: V === 6 } };
+  return { authentication, decryptObject, keys: { fileKey, streamCipher, stringCipher, readOnly: V === 6 } };
 }
 
 /** Algorithm 2.B: the R6 hardened hash. `udata` is empty for the user-key path
@@ -517,7 +536,9 @@ export function aes256EcbEncrypt(key: Uint8Array, data: Uint8Array): Uint8Array 
 
 /** Algorithm 2.A: R7 uses R6's hardened hash for both validation and key
  * recovery. Only R5 uses plain SHA-256. */
-function fileKeyAes256(pw: Uint8Array, encrypt: PdfDict, resolve: Resolve, R: number): Uint8Array {
+function fileKeyAes256(pw: Uint8Array, encrypt: PdfDict, resolve: Resolve, R: number): {
+  fileKey: Uint8Array; authentication: PasswordAuthentication;
+} {
   const U = asBytes(resolve(encrypt.get('U'))) ?? new Uint8Array(0);
   const UE = asBytes(resolve(encrypt.get('UE'))) ?? new Uint8Array(0);
   const O = asBytes(resolve(encrypt.get('O'))) ?? new Uint8Array(0);
@@ -527,8 +548,8 @@ function fileKeyAes256(pw: Uint8Array, encrypt: PdfDict, resolve: Resolve, R: nu
       throw new PdfAuthenticationError('invalid R7 credential lengths');
     pw = pw.subarray(0, 127);
   }
-  const hash = (salt: Uint8Array, extra: Uint8Array) =>
-    R === 5 ? sha256(concat(pw, salt, extra)) : hash2B(pw, salt, extra);
+  const hash = (salt: Uint8Array, extra: Uint8Array, password = pw) =>
+    R === 5 ? sha256(concat(password, salt, extra)) : hash2B(password, salt, extra);
   const empty = new Uint8Array(0);
   const eq = (a: Uint8Array, b: Uint8Array, n: number) => { for (let i = 0; i < n; i++) if (a[i] !== b[i]) return false; return true; };
 
@@ -536,14 +557,19 @@ function fileKeyAes256(pw: Uint8Array, encrypt: PdfDict, resolve: Resolve, R: nu
   const hashU = hash(U.subarray(32, 40), empty);
   if (eq(hashU, U, 32)) {
     const ik = hash(U.subarray(40, 48), empty);
-    return aesCbcDecryptNoPad(ik, new Uint8Array(16), UE);
+    return { fileKey: aesCbcDecryptNoPad(ik, new Uint8Array(16), UE),
+      authentication: { role: 'user', emptyUserPassword: pw.length === 0 } };
   }
   // owner path: salts in O, udata = U[0..48]
   const u48 = U.subarray(0, 48);
   const hashO = hash(O.subarray(32, 40), u48);
   if (eq(hashO, O, 32)) {
     const ik = hash(O.subarray(40, 48), u48);
-    return aesCbcDecryptNoPad(ik, new Uint8Array(16), OE);
+    const fileKey = aesCbcDecryptNoPad(ik, new Uint8Array(16), OE);
+    // Unlike R2–R4, the owner path recovers only the file key. Check the
+    // empty user validation hash after success, unless it already failed above.
+    const emptyUserPassword = pw.length !== 0 && eq(hash(U.subarray(32, 40), empty, empty), U, 32);
+    return { fileKey, authentication: { role: 'owner', emptyUserPassword } };
   }
   throw new InvalidPasswordError();
 }

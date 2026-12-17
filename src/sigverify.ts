@@ -20,9 +20,10 @@ import type { ShadowAnalysis } from './shadowanalysis.js';
 import type { SignatureStructureFinding } from './sigstructure.js';
 import type { LoadLimits } from './loadlimits.js';
 
-/** A fetcher for revocation material: given the target and its issuer (DER),
- *  return the OCSP response / CRL bytes, or undefined when none is available.
- *  Verification calls fetchers only when it can match the issuer. */
+/** Given the target and its matched issuer (DER), return an OCSP response
+ *  or CRL, or undefined when unavailable. A fetcher can read a local cache.
+ *  By default it fills a missing method. Merged verification calls each
+ *  permitted fetcher even when embedded evidence exists. */
 export type RevocationFetcher =
   (cert: Uint8Array, issuer: Uint8Array) => Uint8Array | undefined | Promise<Uint8Array | undefined>;
 
@@ -30,22 +31,23 @@ export type RevocationFetcher =
 export interface VerifyOptions {
   /** Compare each verified signed revision's appearance with the current file. */
   shadowAnalysis?: boolean;
-  /** Online OCSP fetch for the signer and any opted-in intermediates (e.g. an HTTP call to the
-   *  responder named in the cert's AIA extension). */
+  /** Supply a DER OCSP response for the signer and any opted-in intermediates. */
   getOCSP?: RevocationFetcher;
-  /** Online CRL fetch for the signer and any opted-in intermediates. */
+  /** Supply a DER CRL for the signer and any opted-in intermediates. */
   getCRL?: RevocationFetcher;
-  /** Also check intermediates on a trusted path. Endpoint discovery remains
-   *  signer-only. Merged mode makes all local inputs available to each pair. */
+  /** Evaluate intermediate rows on a trusted path. By default they stay
+   *  unchecked. Use callbacks or merged inputs to supply their evidence.
+   *  Endpoint discovery remains signer-only. */
   checkIntermediates?: boolean;
   /** Request a separate policy verdict. Complete coverage implies checkIntermediates. */
   revocationPolicy?: RevocationPolicy;
   /** Evaluate CMS, DSS, field-keyed material and supplied callbacks together for
-   *  each checked pair. Authenticated revocation takes priority over good evidence. */
+   *  each checked pair. This alone leaves intermediate checks off. Authenticated
+   *  revocation takes priority over good evidence, even across methods. */
   mergeRevocationEvidence?: boolean;
-  /** OCSP or CRL bytes keyed by signature field name. Supplying this map
-   *  replaces the embedded /DSS revocation map by default. Callbacks can supply a
-   *  missing type of evidence when the issuer is known. */
+  /** OCSP or CRL bytes keyed by full signature field name. Even an empty
+   *  map replaces the default /DSS revocation map unless merging is enabled.
+   *  DSS certificates remain available for path building. */
   offline?: Map<string, RevocationMaterial>;
   /** Opt into bounded discovery after existing evidence is inconclusive.
    *  Requires valid integrity and signature, a matched issuer, an explicit
@@ -116,16 +118,18 @@ export interface SignatureReport {
   /** Selected DER path, signer first. When untrusted this can be a partial
    *  path. Absent when path validation was not performed. */
   certificatePath?: Uint8Array[];
-  /** Results in path order, excluding the trust anchor. Without a path
-   *  validation request, only the signer is reported. */
+  /** Results in path order, excluding the trust anchor. A directly trusted
+   *  signer has an empty list. Without path validation only the signer has
+   *  a row. Absent when the signer could not be identified. */
   revocationChecks?: CertificateRevocation[];
   /** Present only when requested. A good signer alone cannot establish complete path coverage. */
   revocationPolicy?: RevocationPolicyResult;
   /** Unverified CRLs and OCSP responses extracted from CMS, when present.
-   *  Pass each to checkRevocation with a certificate, issuer and evaluation time. */
+   *  Use `mergeRevocationEvidence` to include them in verification or pass
+   *  each to checkRevocation with a certificate, issuer and evaluation time. */
   cmsRevocation?: CmsRevocationMaterial[];
-  /** Status from embedded, caller-supplied or explicitly discovered evidence.
-   *  An unknown or unchecked status does not establish a good result. */
+  /** Signer status only. A good signer can coexist with a revoked intermediate.
+   *  See `revocationPolicy.satisfied` for a requested coverage verdict. */
   revocation: RevocationStatus;
   /** `/DocMDP` permitted-changes verdict for a certification signature or an
    *  approval signature with a document lock level. `ok` means the subsequent

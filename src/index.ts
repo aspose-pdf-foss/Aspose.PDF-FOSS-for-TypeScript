@@ -301,6 +301,7 @@ export type {
   StampPosition, WatermarkOptions, HeaderFooterOptions, HeaderFooterBand, BatesOptions,
 } from './decorate.js';
 export type { EncryptOptions, Permissions, PubSecEncryptOptions, PubSecRecipientCert } from './encrypt.js';
+export type { DocumentAuthentication } from './crypto.js';
 export type {
   PubSecKeyTransport, AsyncPubSecKeyTransport, PubSecOaepKeyTransport, AsyncPubSecOaepKeyTransport, PubSecOaepParameters,
 } from './cms.js';
