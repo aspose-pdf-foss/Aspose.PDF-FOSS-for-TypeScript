@@ -1357,6 +1357,13 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ### Fixed
 
+- **Decode JBIG2 scans with moved adaptive pixels and clipped regions.**
+  Sorting the pixels by position could change a template's arithmetic
+  context and corrupt the rest of the scan. Negative origins could also
+  hide a partly visible region. Both image decoding and page rendering
+  now match every active pixel in the template 2 reference, which
+  previously differed at 1,068 pixels. (fdcy.2)
+
 - **Keep embedded JBIG2 scans on the first page.** Later pages could
   overwrite pixels or shared symbols, and striped scans with unknown
   segment lengths failed to decode. The decoder now uses the page's

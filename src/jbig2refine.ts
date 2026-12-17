@@ -50,9 +50,8 @@ const REFERENCE: number[][][] = [
  *  through our own encoder agrees with itself whatever order we pick. */
 export const REFINE_REUSED_CONTEXTS = [0x0020, 0x0008];
 
-/** Build a template's pixel lists, AT pixels APPENDED — never sorted in, unlike
- *  jbig2generic.ts's buildTemplate, which sorts the whole set by (y, x).
- *  Copying that habit here is the likeliest way to get §6.3 wrong. */
+/** Template 0 appends its two adaptive pixels to the coding and reference
+ *  lists respectively. Their positions determine the context bits. */
 export function refineTemplate(template: number, at: Array<{ x: number; y: number }>): RefineTemplate {
   const t = template === 0 ? 0 : 1;
   const coding = CODING[t].map((p) => [p[0], p[1]]);

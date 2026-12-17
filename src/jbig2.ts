@@ -130,7 +130,9 @@ export function parseRegionInfo(
   limits.enforce('maxImagePixels', width * height, 'JBIG2 region');
   if (rows !== undefined && rows > (1 << 24))
     throw new PdfParseError('JBIG2: generic region too tall', start);
-  return { width, height, x: u32(start + 8), y: u32(start + 12), combOp: data[start + 16] & 7, bodyStart: start + 17 };
+  // Width and height are unsigned. A negative origin clips the source
+  // at the top or left of the page, preserving the visible portion.
+  return { width, height, x: s32(data, start + 8), y: s32(data, start + 12), combOp: data[start + 16] & 7, bodyStart: start + 17 };
 }
 
 /** An intermediate region segment's decoded result (T.88 §7.4): the bitmap plus
@@ -285,7 +287,7 @@ export function decodeJbig2(
     if (h.dataLength < 17) throw new PdfParseError('JBIG2: truncated region information', h.dataStart);
     const ri = parseRegionInfo(src, h.dataStart, limits, h.rows);
     if (stripe && ![4, 20, 36, 40].includes(h.type)) {
-      if (ri.y < stripe.start)
+      if (stripe.start > 0 && ri.y < stripe.start)
         throw new PdfParseError('JBIG2: region overlaps completed stripe', h.dataStart);
       const end = ri.y + ri.height;
       checkRows(end, h.dataStart);
@@ -490,8 +492,9 @@ export function decodeJbig2(
           const ref = newBitmap(ri.width, ri.height);
           for (let y = 0; y < ri.height; y++) {
             for (let x = 0; x < ri.width; x++) {
-              ref.data[y * ri.width + x] = (ri.y + y < page.height && ri.x + x < page.width)
-                ? page.data[(ri.y + y) * page.width + (ri.x + x)] : 0;
+              const px = ri.x + x, py = ri.y + y;
+              if (px >= 0 && py >= 0 && px < page.width && py < page.height)
+                ref.data[y * ri.width + x] = page.data[py * page.width + px];
             }
           }
           reference = ref;

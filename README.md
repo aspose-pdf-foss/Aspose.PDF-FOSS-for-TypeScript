@@ -6252,6 +6252,12 @@ regions, symbol and pattern dictionaries, arithmetic and MMR data, and
 standard and custom Huffman tables. A later page cannot paint over the
 first, even if both use the same segment numbers.
 
+Generic regions support arithmetic templates 0–3 with adaptive pixels
+and typical row prediction, plus MMR. The page starts with its declared
+background. Regions can combine with existing pixels using OR, AND, XOR,
+XNOR or REPLACE. If a region crosses the page boundary, only its visible
+portion draws.
+
 A striped page can leave its height unknown. The PDF image dimensions
 bound the output. Immediate generic regions (types 38 and 39) can use
 `0xffffffff` for their data length. The decoder reads the row count after

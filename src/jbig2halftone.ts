@@ -16,9 +16,8 @@ import { decodeGeneric, decodeMmrBitmap } from './jbig2generic.js';
 import { newBitmap, combine, type Bitmap } from './jbig2.js';
 
 /** An adaptive-pixel list for `decodeGeneric`. Templates 1-3 take ONE adaptive
- *  pixel and template 0 takes four (T.88 §6.2.5.3) — `buildTemplate` appends
- *  every entry it is given, so handing a template-1 decode four of them widens
- *  the context from 13 bits to 15 and decodes noise. */
+ *  pixel and template 0 takes four (T.88 §6.2.5.3). Keep the coordinates
+ *  in AT order so each one reaches its designated context bit. */
 function atFor(template: number, at1: { x: number; y: number }): Array<{ x: number; y: number }> {
   const at = [at1, { x: -3, y: -1 }, { x: 2, y: -2 }, { x: -2, y: -2 }];
   return template === 0 ? at : at.slice(0, 1);

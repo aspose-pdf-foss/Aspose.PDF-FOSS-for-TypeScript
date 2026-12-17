@@ -88,9 +88,8 @@ describe('jbig2 halftone adaptive-template pixels', () => {
     expect(patternDictAt(7, 0)[0]).toEqual({ x: -7, y: 0 });
   });
 
-  // T.88 §6.2.5.3: templates 1-3 have ONE adaptive pixel, not four. Handing
-  // decodeGeneric four of them widens the context from 13 bits to 15 and
-  // decodes noise, so the length is part of the answer.
+  // T.88 §6.2.5.3 assigns one adaptive slot to templates 1–3 and four
+  // to template 0. Check the list length separately from the coordinates.
   it('gives templates 1-3 a single adaptive pixel', () => {
     expect(patternDictAt(4, 1).length).toBe(1);
     expect(grayscaleAt(0).length).toBe(4);

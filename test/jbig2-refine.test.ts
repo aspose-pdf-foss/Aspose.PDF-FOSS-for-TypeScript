@@ -25,9 +25,8 @@ describe('jbig2 generic refinement', () => {
   // template pixel 0 except the reference pixel at (0,0)". Asserting that
   // equality pins the template lengths, the coding-before-reference bit order,
   // the position of (0,0) in the reference list, and the fact that the AT
-  // pixels are APPENDED rather than sorted in the way jbig2generic.ts sorts
-  // them. A round trip through our own encoder cannot see any of that — it
-  // agrees with itself whatever order we pick.
+  // pixels end their respective lists. A round trip through our own
+  // encoder can agree with itself under a different bit ordering.
   it.each([[0], [1]])('assembles a template-%i context to T.88\'s published SLTP value', (template) => {
     const bm = newBitmap(5, 5);
     const ref = newBitmap(5, 5);

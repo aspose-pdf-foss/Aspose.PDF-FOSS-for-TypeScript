@@ -17,21 +17,22 @@ export interface GenericParams {
   skip?: Bitmap;
 }
 
-// Fixed template pixels (T.88 §6.2.5.3, Figures 4-7). The AT pixels are appended
-// and the whole set is sorted by (y, x); the first pixel is the context MSB.
-const CODING_TEMPLATES: number[][][] = [
-  [[-1,-2],[0,-2],[1,-2],[-2,-1],[-1,-1],[0,-1],[1,-1],[2,-1],[-4,0],[-3,0],[-2,0],[-1,0]],
-  [[-1,-2],[0,-2],[1,-2],[2,-2],[-2,-1],[-1,-1],[0,-1],[1,-1],[2,-1],[-3,0],[-2,0],[-1,0]],
-  [[-1,-2],[0,-2],[1,-2],[-2,-1],[-1,-1],[0,-1],[1,-1],[-2,0],[-1,0]],
-  [[-3,-1],[-2,-1],[-1,-1],[0,-1],[1,-1],[-4,0],[-3,0],[-2,0],[-1,0]],
+// T.88 §6.2.5.3, Figures 4–7, most significant bit first. Numbers
+// index the adaptive pixels in stream order. Moving an adaptive pixel
+// changes its coordinates only. Sorting would also change which pixel
+// contexts share the fixed SLTP probability state below.
+const CODING_TEMPLATES: ([number, number] | number)[][] = [
+  [3, [-1,-2],[0,-2],[1,-2], 2, 1, [-2,-1],[-1,-1],[0,-1],[1,-1],[2,-1], 0, [-4,0],[-3,0],[-2,0],[-1,0]],
+  [[-1,-2],[0,-2],[1,-2],[2,-2],[-2,-1],[-1,-1],[0,-1],[1,-1],[2,-1], 0, [-3,0],[-2,0],[-1,0]],
+  [[-1,-2],[0,-2],[1,-2],[-2,-1],[-1,-1],[0,-1],[1,-1], 0, [-2,0],[-1,0]],
+  [[-3,-1],[-2,-1],[-1,-1],[0,-1],[1,-1], 0, [-4,0],[-3,0],[-2,0],[-1,0]],
 ];
 // SLTP contexts for TPGDON (T.88 §6.2.5.7), per template.
 const REUSED_CONTEXTS = [0x9b25, 0x0795, 0x00e5, 0x0195];
 
 function buildTemplate(template: number, at: Array<{ x: number; y: number }>): number[][] {
-  const t = CODING_TEMPLATES[template].map((p) => [p[0], p[1]]).concat(at.map((a) => [a.x, a.y]));
-  t.sort((p, q) => (p[1] - q[1]) || (p[0] - q[0]));
-  return t;
+  return CODING_TEMPLATES[template].map(slot =>
+    typeof slot === 'number' ? [at[slot].x, at[slot].y] : slot);
 }
 
 function px(bm: Bitmap, x: number, y: number): number {

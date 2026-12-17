@@ -10969,6 +10969,17 @@ Source (`src/`):
   Enforce the pixel limit on the actual rows before allocation. Compare
   active bits against the [PBM fixtures](test/fixtures/jbig2/PROVENANCE.md)
   with inverted PDF sample polarity, then verify `ToPixels()`.
+  **Invariant (`fdcy.2`):** Resolve adaptive coordinates in fixed context
+  slots. With template 2, AT1 occupies bit 2 even when it samples the
+  same pixel as bit 7. The context `0x00e5` also codes the row prediction
+  flag, so sorting the coordinates can change arithmetic history. The
+  4 × 3 test in `test/jbig2-generic.test.ts` catches this directly.
+  Keep region dimensions unsigned and read origins as signed. Clip
+  against the page before reading a reference pixel or writing the result.
+  The page default pixel sets the initial bitmap. Follow the region's
+  explicit operator, as in the C++ decoder. The `ext_generic_combops`
+  reference uses all five operators on a black page with the override
+  flag clear. The single-operator tests also exercise overrides enabled.
   **Invariant:** a JBIG2 **intermediate** region segment (4, 20, 36, 40) is
   decoded and stored under its segment number for a later segment to consume,
   and is **invisible to the page** until something consumes it. Only the
@@ -10995,11 +11006,10 @@ Source (`src/`):
   **Invariant:** GRRD is arithmetic-only. T.88 defines no MMR refinement, which
   is why a Huffman text region has to alternate entropy coders within one stream
   rather than refining in its own coding.
-  **Invariant:** `jbig2refine.ts` APPENDS its AT pixels to the coding and
-  reference lists and never sorts them, unlike `jbig2generic.ts`'s
-  `buildTemplate`, which sorts the whole set by `(y, x)`. Context bit order is
-  invisible to a round trip, and not merely by oversight: a reordering is a
-  *bijective relabelling* of context bins, so bin `g(S)` in the decoder sees
+  **Invariant:** `jbig2refine.ts` appends adaptive pixels to its coding
+  and reference lists. Preserve their positions when coordinates move.
+  A round trip can hide a change in context bit order. When that change
+  simply relabels context bins, bin `g(S)` in the decoder sees
   exactly the bit sequence bin `f(S)` produced in the encoder, the MQ state
   machine is identical, and the output is byte-for-byte the same. Measured —
   sorting the AT pixels, and swapping the coding and reference halves outright,
@@ -11098,10 +11108,8 @@ Source (`src/`):
   wide with AT1 pinned at `(-HDPW, 0)` — the same column of the previous
   pattern — sliced into patterns afterwards. The AT set is a published constant,
   so its test is a transcription check and NOT an independent decode: our own
-  encoder reads the same line of T.88. The LENGTH of that set is part of the
-  answer, since `buildTemplate` appends every entry it is given and templates
-  1–3 take one adaptive pixel where template 0 takes four (§6.2.5.3) — four on a
-  template-1 decode widens the context from 13 bits to 15. It is also the one
+  encoder reads the same line of T.88. Template 0 has four adaptive
+  slots. Templates 1–3 have one each (§6.2.5.3). This is also the one
   place in JBIG2 where a PRODUCT of three header fields sizes an allocation,
   which is why it carries an explicit pixel bound where a single u32 region
   dimension is left to fail as it does everywhere else.

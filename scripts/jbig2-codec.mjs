@@ -168,8 +168,14 @@ export const CODING_TEMPLATES = [
 ];
 export const REUSED_CONTEXTS = [0x9b25, 0x0795, 0x00e5, 0x0195];
 export function buildTemplate(template, at) {
-  const t = CODING_TEMPLATES[template].map((p) => [p[0], p[1]]).concat(at.map((a) => [a.x, a.y]));
-  t.sort((p, q) => (p[1] - q[1]) || (p[0] - q[0]));
+  // Insert the adaptive pixels in their assigned context slots, even
+  // when their coordinates duplicate a fixed pixel (fdcy.2).
+  const t = CODING_TEMPLATES[template].map(p => [...p]);
+  const slots = [[8, 3, 3, 0], [9], [7], [5]][template];
+  // Each position below is relative to the original fixed pixels.
+  for (let i = 0; i < slots.length; i++) {
+    t.splice(slots[i], 0, [at[i].x, at[i].y]);
+  }
   return t;
 }
 const gpx = (bm, w, h, x, y) => (x < 0 || x >= w || y < 0 || y >= h) ? 0 : bm[y * w + x];

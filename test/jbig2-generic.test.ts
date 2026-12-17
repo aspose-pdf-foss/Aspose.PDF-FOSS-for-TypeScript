@@ -18,6 +18,17 @@ describe('jbig2 generic region', () => {
     expect(rows(bm)).toEqual(F.arith_gb0.rows);
   });
 
+  it('keeps template 2 AT1 in bit 2 when it coincides with the pixel in bit 7', () => {
+    // At (2,2) both bits sample (3,0). The context is 0x0e5, also used
+    // for the three row prediction decisions. Sorting by position breaks
+    // that shared history. MQ payload encodes 0001 / 1100 / 0100.
+    const bytes = Uint8Array.of(0x78, 0x4b);
+    const bm = decodeGeneric(bytes, 0, bytes.length, {
+      width: 4, height: 3, template: 2, at: [{ x: 1, y: -2 }], tpgdon: true, mmr: false,
+    });
+    expect(rows(bm)).toEqual(['0001', '1100', '0100']);
+  });
+
   it('decodes an MMR (Group-4) generic region via the shared CCITT engine', () => {
     // A known 12x6 bitmap (0=white,1=black), G4-encoded with the repo helper.
     const pixels = [
