@@ -1,6 +1,6 @@
-// Baseline (SOF0/SOF1) and progressive (SOF2) DCT JPEG decoder at 8- or 12-bit
-// sample precision. Zero deps beyond ./errors.js. Arithmetic and lossless coding
-// are unsupported. 12-bit samples are downscaled to 8-bit in the output.
+// JPEG parsing, sequential and progressive DCT decoding, and shared
+// component reconstruction. Lossless and hierarchical processes delegate
+// to jpeglossless.ts and jpeghier.ts. Output samples are 8-bit.
 import { PdfParseError, UnsupportedFeatureError } from './errors.js';
 import { LoadLimits } from './loadlimits.js';
 import { decodeArithScan } from './jpegarith.js';
@@ -364,9 +364,6 @@ function assemble(frame: Frame, adobeTransform: number | undefined, qt: (Int32Ar
 
 export interface Plane { plane: Uint8Array; pw: number; ph: number; h: number; v: number }
 
-// Upsample each component plane to full resolution, interleave, and apply the
-// JPEG→output colour transform (YCbCr→RGB / CMYK). Shared by the DCT `assemble`
-// and the lossless assembler.
 /**
  * The JPEG→output colour transform in force: 0 = none, 1 = YCbCr, 2 = YCCK.
  *
@@ -395,13 +392,32 @@ export function combinePlanes(frame: Frame, planes: Plane[], adobeTransform: num
   const { width, height, maxH, maxV } = frame;
   const nc = planes.length;
   const data = new Uint8Array(width * height * nc);
-  for (let y = 0; y < height; y++) for (let x = 0; x < width; x++) {
-    const di = (y * width + x) * nc;
-    for (let ci = 0; ci < nc; ci++) {
-      const pl = planes[ci];
-      const sx = Math.min(pl.pw - 1, ((x * pl.h) / maxH) | 0);
-      const sy = Math.min(pl.ph - 1, ((y * pl.v) / maxV) | 0);
-      data[di + ci] = pl.plane[sy * pl.pw + sx];
+  for (let ci = 0; ci < nc; ci++) {
+    const { plane, pw, ph, h, v } = planes[ci];
+    let di = ci;
+    if (h === maxH && v === maxV) {
+      for (let y = 0; y < height; y++) {
+        const row = y * pw;
+        for (let x = 0; x < width; x++, di += nc) data[di] = plane[row + x];
+      }
+      continue;
+    }
+
+    // Map pixel centres to component centres. The stride includes MCU
+    // padding, so extend only the last *active* sample at each edge.
+    const lastX = Math.min(pw, Math.ceil(width * h / maxH)) - 1;
+    const lastY = Math.min(ph, Math.ceil(height * v / maxV)) - 1;
+    for (let y = 0; y < height; y++) {
+      const sy = Math.max(0, Math.min(lastY, (y + 0.5) * v / maxV - 0.5));
+      const y0 = Math.floor(sy), fy = sy - y0;
+      const row0 = y0 * pw, row1 = Math.min(y0 + 1, lastY) * pw;
+      for (let x = 0; x < width; x++, di += nc) {
+        const sx = Math.max(0, Math.min(lastX, (x + 0.5) * h / maxH - 0.5));
+        const x0 = Math.floor(sx), x1 = Math.min(x0 + 1, lastX), fx = sx - x0;
+        const top = (1 - fx) * plane[row0 + x0] + fx * plane[row0 + x1];
+        const bottom = (1 - fx) * plane[row1 + x0] + fx * plane[row1 + x1];
+        data[di] = Math.round((1 - fy) * top + fy * bottom);
+      }
     }
   }
 

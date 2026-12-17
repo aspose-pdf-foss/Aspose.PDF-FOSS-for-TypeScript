@@ -14,16 +14,11 @@ import { readPnm } from './helpers/read-pnm.js';
 // can assert (see PROVENANCE.md):
 //
 //   testorig/testimgint/testimgari -- a third-party IMAGE encoded by a
-//   third-party encoder. Ground truth (testorig.ppm) is the uncompressed source
-//   libjpeg compressed, not a reference decode, so the deltas are real
-//   lossy-compression loss on content nobody chose: mean ~1.4, max ~34. Only a
-//   statistical bound works; the near(a,b,3) style used in jpeg.test.ts against
-//   synthetic fixtures would fail here on legitimate loss.
+//   third-party encoder. Compare the variants with the same testorig.ppm
+//   using statistical bounds to allow for their different encoder settings.
 //
-//   synth-* -- OUR source image encoded by a third-party encoder. That still
-//   catches the same bug class (the bytes are not ours), but because we chose
-//   low-frequency source content the loss is tiny (max 3 and 6), so these assert
-//   an order of magnitude tighter than the vendored set can.
+//   synth-* -- OUR source image encoded by a third-party encoder. The
+//   low-frequency content lets us check individual channels and corners.
 //
 // Provenance, licence, pinned commit, encoder command lines:
 //   test/fixtures/jpeg/PROVENANCE.md
@@ -90,9 +85,9 @@ describe('decodeJpeg — real libjpeg fixtures (227x149 RGB 4:2:0)', () => {
 
       it('reproduces the uncompressed original within lossy tolerance', () => {
         const e = errorVsRef(dec.data);
-        expect(e.mean).toBeLessThan(2.0);      // measured: 1.365 / 1.428
-        expect(e.max).toBeLessThanOrEqual(40); // measured: 34 / 30
-        expect(e.within8).toBeGreaterThanOrEqual(0.97); // measured: 98.21% / 98.14%
+        expect(e.mean).toBeLessThan(2.0);      // measured: 0.217 / 0.492
+        expect(e.max).toBeLessThanOrEqual(40); // measured: 3 / 17
+        expect(e.within8).toBeGreaterThanOrEqual(0.97); // measured: 100% / 99.92%
       });
 
       it('reproduces the flat top-left corner exactly', () => {

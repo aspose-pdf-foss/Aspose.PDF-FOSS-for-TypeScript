@@ -31,17 +31,13 @@ image differs.
 | `testimgari.jpg` | `4672c7f0…e8c89b38` | same image, SOF9 arithmetic + DAC (T.81 default conditioning) |
 | `testorig.ppm` | `4afe49cb…3691a002` | the **uncompressed original**: P6, 227×149, maxval 255 |
 
-### testorig.ppm is the source, not a reference decode
+### Comparing the libjpeg images
 
-`testorig.ppm` is the image libjpeg *compressed to produce* the JPEGs above — it
-is not libjpeg's decode of them. Verified empirically: our decode of
-`testorig.jpg` differs from it by mean absolute error 1.365 with a max of 34. A
-reference decode would agree within ~1 LSB (IDCT variance); a max of 34 is lossy
-loss on high-detail edges.
-
-Consequence: assertions against it must be statistical. Per-pixel tolerance
-(`near(a, b, 3)`, as `test/jpeg.test.ts` uses against synthetic fixtures) is the
-wrong instrument and will fail.
+Use `testorig.ppm` as the common RGB comparison image. With centred
+chroma interpolation (`fdcy.4`), `testorig.jpg` has mean absolute error
+0.217 and maximum error 3. Repeating chroma samples gave 1.365 and 34.
+`testimgint.jpg` has mean error 0.492 and maximum error 17. The different
+encoder settings warrant separate statistical checks.
 
 ---
 
@@ -99,11 +95,8 @@ MCU.
 
 **Low-frequency content** (flat regions, an edge, a smooth ramp, 8px bars): we
 chose it, so we chose the loss. Decoded error lands at mean 0.2503 / max **3**
-(gray) and 0.7734 / max **6** (RGB), against the vendored set's 1.365 / max 34 on
-content nobody picked. That is what lets these assert an order of magnitude
-tighter. Fidelity content is not what real fixtures are for: every realistic
-breakage in this class — swapped component order, wrong upsampling, a bad quant
-table — is gross, not subtle.
+(gray) and 0.7734 / max **6** (RGB). The per-channel checks below help
+isolate component order and colour transform errors.
 
 **Distinct per-channel content** in `synth-rgb.ppm`: R ramps on x, G ramps on y,
 B is bars, and the flat top-left corner is `32,96,160` — three different values.

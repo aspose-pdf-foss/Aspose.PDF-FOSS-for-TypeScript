@@ -6239,6 +6239,14 @@ and `RunLengthDecode` (singly or chained), returns 1-bpp samples for
 for `JBIG2Decode` ([JBIG2](#jbig2-decoding)), and passes `DCTDecode` (JPEG)
 bytes through. `RawData` and enumeration never throw.
 
+#### JPEG Decoding
+
+For a `DCTDecode` image, `image.Decode()` returns the encoded JPEG bytes.
+When rendering with `page.ToPixels()` or `page.ToImage()`, the decoder
+uses centred bilinear interpolation to reconstruct subsampled colour
+components before converting to RGB. It extends the outermost samples
+at image edges, including when the width or height is odd.
+
 #### JBIG2 Decoding
 
 `image.Decode()` returns the first embedded page as packed 1-bit samples.

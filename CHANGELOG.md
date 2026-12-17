@@ -1357,6 +1357,11 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ### Fixed
 
+- **Render smoother colour edges in subsampled JPEG images.** Repeating
+  chroma samples across neighbouring pixels could leave blocks of colour
+  around fine details. Centred bilinear interpolation raised RGB PSNR
+  from 23.83 to 57.39 dB on both the progressive and extended sequential
+  8-bit reference images. (fdcy.4)
 - **Preserve refined pixels and combined symbols in JBIG2 scans.**
   Template 1 row prediction could corrupt parts of a scan. A strip
   terminator in an arithmetic symbol dictionary could also trigger a
