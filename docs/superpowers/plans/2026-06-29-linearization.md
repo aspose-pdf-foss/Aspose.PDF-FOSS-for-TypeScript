@@ -1,5 +1,8 @@
 # Linearization (Fast Web View) Implementation Plan
 
+> `9w91.1` adds compressed sections and cross-reference streams to this layout.
+> See the [verification guide](../notes/2026-12-17-secure-input-trust-and-output.md).
+
 > **For agentic workers:** REQUIRED SUB-SKILL: Use superpowers:subagent-driven-development (recommended) or superpowers:executing-plans to implement this plan task-by-task. Steps use checkbox (`- [ ]`) syntax for tracking.
 
 **Goal:** `Save({ linearized: true })` emits a conformant classic-xref, plaintext linearized PDF (ISO 32000-1 Annex F) that `qpdf --check` reports as linearized with no errors.

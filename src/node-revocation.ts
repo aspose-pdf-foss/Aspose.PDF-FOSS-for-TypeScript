@@ -66,7 +66,9 @@ async function download(url: URL, request: RevocationTransportRequest): Promise<
 }
 
 /** Opt in to direct, origin-restricted OCSP and CRL requests in Node.
- * Discovery supplies the shared deadline, concurrency and response limits. */
+ * List exact origins. The transport checks DNS answers, connects to a checked
+ * address and rejects redirects. Discovery supplies the shared deadline,
+ * concurrency and response limits. Configure trust anchors separately. */
 export function nodeRevocationDiscovery(
   options: Omit<RevocationDiscoveryOptions, 'transport'>,
 ): RevocationDiscoveryOptions {

@@ -134,6 +134,18 @@ Upstream includes the examples under AGPL-3.0-or-later. The applicable
 `LICENSE.ghostpdl` and `COPYING.ghostpdl` are retained beside the corpus.
 These test inputs are excluded from the published package.
 
+## Scanned images and CFF charsets
+
+The Expert and ExpertSubset string ID tables in `src/cff.ts` come from
+[Aspose.PDF-FOSS-for-Cpp](https://github.com/aspose-pdf-foss/Aspose.PDF-FOSS-for-Cpp/blob/db3c09f3f4226369d2d5bf5f355a50a4e17b4402/src/internal/cff.cpp#L602),
+copyright 2026 Aspose Pty Ltd, under the [MIT license](LICENSE).
+The same revision supplies the [CFF](test/fixtures/cff/PROVENANCE.md),
+[CCITT](test/fixtures/ccitt/PROVENANCE.md),
+[JPEG](test/fixtures/dctdecode/PROVENANCE.md) and
+[JBIG2](test/fixtures/jbig2/PROVENANCE.md) test inputs and references
+described in the linked provenance files. Each directory includes its
+license. The test data is excluded from the published package.
+
 ## JPEG 2000 test inputs
 
 The `ext_*` files in `test/fixtures/jpx/` come from

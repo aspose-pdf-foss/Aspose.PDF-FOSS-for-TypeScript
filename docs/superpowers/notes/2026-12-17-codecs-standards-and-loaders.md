@@ -21,6 +21,7 @@ One 513 × 128 image changed. The pass reported 8,200 fewer stream bytes.
 The first page rendered to identical PNG bytes before optimization and
 after reopening. Compare the sample bits separately because padding at
 the end of a packed row is outside the visible image.
+For externally generated streams see the [JBIG2 decoder checks](2026-12-17-scanned-images-and-embedded-fonts.md#jbig2).
 
 [Design](../specs/2026-11-11-jbig2-lossless-design.md) · [Encoder](../../../src/jbig2encode.ts) · [Eligibility](../../../src/bilevelopt.ts) · [Packed rows](../../../test/jbig2-encode.test.ts) · [Optimization](../../../test/optimize-jbig2.test.ts)
 

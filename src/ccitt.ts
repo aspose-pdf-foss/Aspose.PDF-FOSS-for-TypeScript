@@ -298,7 +298,8 @@ export function decodeCcittConsumed(
   return { data: merged, consumed: Math.min(data.length, (br.tell() + 7) >> 3) };
 }
 
-/** Decode CCITT Group 4 (k<0) fax data into packed 1-bpp rows (MSB-first).
+/** Decode Group 3 1D (k=0), mixed Group 3 (k>0) or Group 4 (k<0),
+ *  including uncompressed runs, into byte-aligned 1-bpp rows (MSB first).
  *  Output bit 0 = white unless `blackIs1`. */
 export function decodeCcitt(data: Uint8Array, p: CcittParams, limits: LoadLimits = LoadLimits.defaults): Uint8Array {
   return decodeCcittConsumed(data, p, limits).data;

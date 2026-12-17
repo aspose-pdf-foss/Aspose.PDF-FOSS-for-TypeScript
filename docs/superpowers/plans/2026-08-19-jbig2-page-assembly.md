@@ -1,5 +1,8 @@
 # JBIG2 page assembly and intermediate regions — Implementation Plan
 
+> For current page isolation, composition and aggregate handling, follow `fdcy.1–3`.
+> See the [verification guide](../notes/2026-12-17-scanned-images-and-embedded-fonts.md).
+
 > **For agentic workers:** REQUIRED SUB-SKILL: Use superpowers:subagent-driven-development (recommended) or superpowers:executing-plans to implement this plan task-by-task. Steps use checkbox (`- [ ]`) syntax for tracking.
 
 **Goal:** Make `decodeJbig2` hold an intermediate region segment for a later segment to consume instead of compositing it onto the page, and stop refusing the profiles segment — the prerequisite every other child of the `utax` epic builds on.

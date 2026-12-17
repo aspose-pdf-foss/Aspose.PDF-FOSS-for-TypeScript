@@ -1,5 +1,8 @@
 # Real-World JPEG Regression Fixtures Implementation Plan
 
+> `fdcy.4–5` cover centred chroma sampling and standalone SOF3 at 2–16 bits.
+> See the [verification guide](../notes/2026-12-17-scanned-images-and-embedded-fonts.md).
+
 > **For agentic workers:** REQUIRED SUB-SKILL: Use superpowers:subagent-driven-development (recommended) or superpowers:executing-plans to implement this plan task-by-task. Steps use checkbox (`- [ ]`) syntax for tracking.
 
 **Goal:** Vendor real libjpeg-encoded JPEGs and assert `decodeJpeg` reproduces them, closing the shared-convention blind spot where our decoder and our fixture builder could be wrong in the same direction.

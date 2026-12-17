@@ -1,5 +1,8 @@
 # JBIG2 completeness (utax)
 
+> For current page isolation, composition and aggregate handling, follow `fdcy.1–3`.
+> See the [verification guide](../notes/2026-12-17-scanned-images-and-embedded-fonts.md).
+
 `JBIG2Decode` today decodes the mainstream of a scanned document: generic
 regions (arithmetic templates 0–3, TPGDON, and MMR through `ccitt.ts`), symbol
 dictionaries, text regions, and the MQ arithmetic coder shared with JPEG 2000.

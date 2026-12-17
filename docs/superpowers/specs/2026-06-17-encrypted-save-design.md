@@ -1,5 +1,8 @@
 # Encrypted Save — Design Spec (Phase 2a)
 
+> `9w91.2` requires an explicit rewrite for AESV4. `9w91.5` records legacy writer limits.
+> See the [verification guide](../notes/2026-12-17-secure-input-trust-and-output.md).
+
 Date: 2026-06-17
 
 ## Context

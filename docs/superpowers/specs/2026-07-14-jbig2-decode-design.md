@@ -1,5 +1,8 @@
 # JBIG2Decode image decode — Design
 
+> For current page isolation, composition and aggregate handling, follow `fdcy.1–3`.
+> See the [verification guide](../notes/2026-12-17-scanned-images-and-embedded-fonts.md).
+
 **Issue:** `aspose-pdf-foss-for-ts-8t9`
 **Date:** 2026-07-14
 **Status:** Approved

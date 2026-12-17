@@ -63,7 +63,7 @@ function decodeSMaskAlpha(doc: Document, dict: PdfDict, w: number, h: number): U
   const filt = filterName(doc, sm.dict) ?? '';
   if (filt === 'DCTDecode' || filt === 'DCT') {
     let dec: JpegImage;
-    try { dec = decodeJpeg(decodeImageStream(doc, sm), doc.loadLimits); } catch (caught) { rethrowLimit(caught); return undefined; } // progressive/arith/malformed → degrade
+    try { dec = decodeJpeg(decodeImageStream(doc, sm), doc.loadLimits); } catch (caught) { rethrowLimit(caught); return undefined; }
     gw = dec.width; gh = dec.height;
     const nc = dec.comps;
     if (nc === 1) src = dec.data;
@@ -110,7 +110,7 @@ function decodeStencilMaskAlpha(
   const mw = numOf(doc, mk.dict, 'Width', 0), mh = numOf(doc, mk.dict, 'Height', 0);
   if (!mw || !mh) return undefined;
   let bits: Uint8Array;
-  try { bits = decodeImageStream(doc, mk); } catch (caught) { rethrowLimit(caught); return undefined; } // JBIG2/CCITT/malformed → degrade
+  try { bits = decodeImageStream(doc, mk); } catch (caught) { rethrowLimit(caught); return undefined; } // Unreadable explicit mask.
   const rowBytes = (mw + 7) >> 3;
   if (bits.length < rowBytes * mh) return undefined;
 
@@ -177,10 +177,10 @@ function decodePackedGray(
   return { w, h, data };
 }
 
-/** Decode an image XObject (or inline image) to RGBA. Handles Flate/LZW/CCITT
- *  sample data, 8-bit Device/Indexed/ICC colorspaces, 1-bit DeviceGray and /ImageMask stencils
- *  (painted in `fill`), and /SMask or embedded JPX alpha. Returns undefined when undecodable
- *  (JPEG has a dedicated branch above, or unusual bit depths). */
+/** Decode an image XObject or inline image to RGBA. Decode JPEG and JPX
+ *  separately and normalise packed CCITT and JBIG2 samples before painting.
+ *  Use `fill` for stencils. Unsupported or malformed data can return
+ *  undefined. Resource limits still propagate. */
 export function decodeImageRgba(doc: Document, stream: PdfStream, fill: Rgb): ImageRgba | undefined {
   const filt = filterName(doc, stream.dict);
   let w = numOf(doc, stream.dict, 'Width', 0), h = numOf(doc, stream.dict, 'Height', 0);
@@ -192,7 +192,7 @@ export function decodeImageRgba(doc: Document, stream: PdfStream, fill: Rgb): Im
 
   if (filt === 'DCTDecode' || filt === 'DCT') {
     let dec: JpegImage;
-    try { dec = decodeJpeg(decodeImageStream(doc, stream), doc.loadLimits); } catch (caught) { rethrowLimit(caught); return undefined; } // progressive/arith/malformed → degrade
+    try { dec = decodeJpeg(decodeImageStream(doc, stream), doc.loadLimits); } catch (caught) { rethrowLimit(caught); return undefined; }
     const { width: jw, height: jh, comps, data: s } = dec;
     // /SMask, then either form of /Mask. The two /Mask forms are one entry so
     // only one can be present; /SMask outranks both, being the richer mask and

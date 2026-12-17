@@ -1,5 +1,8 @@
 # Linearization (Fast Web View) — design
 
+> `9w91.1` adds compressed sections and cross-reference streams to this layout.
+> See the [verification guide](../notes/2026-12-17-secure-input-trust-and-output.md).
+
 **Date:** 2026-06-29
 **Status:** Approved (design); plan pending
 **Scope:** Add linearized ("Fast Web View") output as a `Save` option, per

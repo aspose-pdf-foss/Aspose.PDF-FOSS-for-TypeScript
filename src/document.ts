@@ -324,7 +324,9 @@ export type PubSecRecipient =
 export interface OpenOptions {
   /** Standard handler password (R2–R7). Omission tries the empty password.
    *  User authentication takes precedence when both credentials match.
-   *  Read {@link Document.Authentication} for the successful role. */
+   *  Read {@link Document.Authentication} for the successful role.
+   *  Standard V6/R7 authenticates AESV4 values on open. Saving requires
+   *  an explicit full rewrite with new encryption or plaintext. */
   password?: string;
   /** Credential for a public-key (PubSec) document. An external provider
    *  may be called again when reading stored revisions. */
@@ -3059,7 +3061,9 @@ export class Document {
    *  Set `incremental: false` for a standalone rewrite, which can invalidate
    *  signatures. Applied redactions and sanitization require this layout.
    *  AESV4 inputs require a full rewrite with new encryption or `encrypt: false`.
-   *  Pass `{ compressed: true }` for cross-reference-stream + ObjStm output.
+   *  Pass `{ compressed: true }` for cross-reference streams and object streams.
+   *  Add `linearized: true` to pack within Fast Web View sections on a
+   *  plaintext rewrite. Check the returned bytes with `verifyLinearization`.
    *  When returning sealed signed bytes, an explicit `encrypt` option throws
    *  {@link UnsupportedFeatureError}. */
   Save(options: SaveOptions = {}): Uint8Array {
@@ -4323,8 +4327,10 @@ export class Document {
    *  integrity, signature validity, certificate trust and revocation separately.
    *  Encrypted revision reads reuse the opening credential and load limits.
    *  Unsaved edits are outside the stored bytes checked here.
-   *  Reports include structural findings and later revisions. Supply trust
-   *  anchors for path validation. `revocation` describes the signer even
+   *  Reports include structural findings and later revisions. Supply
+   *  `trustAnchors` or `hostTrust` for path validation. A trusted path
+   *  identifies the anchor source in `trustSource`. Neither option enables
+   *  network discovery. `revocation` describes the signer even
    *  when `revocationChecks` includes intermediates. Use `revocationPolicy`
    *  for a separate coverage verdict and `mergeRevocationEvidence` to
    *  evaluate CMS archives alongside DSS, offline and callback evidence.

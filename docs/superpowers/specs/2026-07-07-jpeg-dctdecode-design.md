@@ -1,5 +1,8 @@
 # JPEG (DCTDecode) decode — design
 
+> `fdcy.4–5` cover centred chroma sampling and standalone SOF3 at 2–16 bits.
+> See the [verification guide](../notes/2026-12-17-scanned-images-and-embedded-fonts.md).
+
 **Issue:** aspose-pdf-foss-for-ts-b3b
 **Date:** 2026-07-07
 **Status:** approved (brainstorming)

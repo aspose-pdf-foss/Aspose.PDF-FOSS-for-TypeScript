@@ -243,7 +243,7 @@ flowchart TD
 #### Detailed Capability Reference
 
 - **Parsing** — classic cross-reference tables and cross-reference streams, object streams (`/ObjStm`); stream decoding for `FlateDecode` (with PNG/TIFF predictors), `LZWDecode`, `ASCII85Decode`, `ASCIIHexDecode`, `RunLengthDecode`, and `BrotliDecode`, including multi-filter chains. Matching stream **encoders** — `ascii85Encode`, `asciiHexEncode`, `lzwEncode`, `runLengthEncode`, plus `encodeStream(bytes, filter)` — build streams in any of these filters (`FlateDecode` too).
-- **Encrypted documents** — `Document.Open(buf, { password })` accepts a user or owner password for RC4 (R2–R4), AES-128 (R4 `AESV2`), AES-256-CBC (R5–R6 `AESV3`) and AES-256-GCM (V6/R7 `AESV4`). Invalid credentials throw `InvalidPasswordError`. [`doc.Authentication`](#open-encrypted-pdfs) identifies the successful role and whether the user password is empty. `doc.Permissions` reports the stored flags for either credential. AESV4 is read-only.
+- **Encrypted documents** — `Document.Open(buf, { password })` accepts a user or owner password for RC4 (R2–R4), AES-128 (R4 `AESV2`), AES-256-CBC (R5–R6 `AESV3`) and AES-256-GCM (V6/R7 `AESV4`). Invalid credentials throw `InvalidPasswordError`. [`doc.Authentication`](#open-encrypted-pdfs) identifies the successful role and whether the user password is empty. `doc.Permissions` reports the stored flags for either credential. AESV4 is [read-only](#rewrite-an-aesv4-input).
 - **Page access** — `doc.Pages` exposes one `Page` per page with all five boundary boxes (`MediaBox`, `CropBox`, `BleedBox`, `TrimBox`, `ArtBox` — read/write), `Rect`, `Rotate` (read/write), `Resources`, `Contents` (decoded), and `Annotations`.
 - **Page manipulation** — `AddPage`, `InsertPage`, `RemovePage`, `Reorder`. A blank page defaults to A4; pass a `PageFormat` (`.A4`/`.Letter`/`.Legal`, `PageFormat.custom(w, h)`, `.landscape()`/`.portrait()`) to size it. Pages can be copied between documents: pass a `Page` from any document as the argument instead (the copy keeps that page's own size).
 - **Split & merge** — `Split()` produces one single-page `Document` per page; `ExtractPages([...])` copies any subset of pages into a new document; `Append`, `InsertPages`, and `Document.Merge(...docs)` combine documents.
@@ -304,7 +304,7 @@ flowchart TD
 - **Text replace** — `page.ReplaceText(find, replacement)` (or `doc.ReplaceText(...)` across all pages) substitutes matched text in place, re-encoding the replacement in the matched glyphs' own font and editing the content stream directly. A match may start or end inside a glyph that draws several characters — a `fi` ligature — and only the matched characters change: the rest of that glyph is re-encoded beside the replacement. A match spanning several show operators puts its replacement where it starts; the others lose only the matched text, with a `Tj` left empty removed and the kerning between replaced glyphs dropped. By default there is **no layout reflow** (positioning is preserved, so a wider replacement may overlap and a narrower one may leave a gap; see `adjust` below), and it writes each character in the first font that can draw it — the matched glyph's own (verified against its embedded program, and through `/ToUnicode` for an `/Identity-H` or `/Identity-V` Type0 font), then with `matchRegisteredFonts` the same face from registered folders, then `options.fallbackFonts` — switching font with `Tf` around each foreign run and back straight after; where word spacing (`Tw`) is in force, a fallback written as two-byte codes gets a kern after each space so it is spaced like the text it replaced. A character no font can draw throws `UnsupportedFeatureError`, or with `options.onUndrawable` is left out and reported. `options.adjust` keeps the rest of the line in step when the replacement's width differs: `'shiftRest'` moves everything after it on its line, and `'spaceWidth'` takes the difference out of the word gaps after it (each giving at most half its width) so the line keeps its end; both insert `TJ` kerns, measured with the matched text's own `Tc`, `Tw` and `Tz`. `adjust: 'reflow'` re-wraps every paragraph a match touches — words move between lines through the same engine `AddTextBlock` uses, each replacement staying one unbreakable unit, the paragraph's alignment (left, right, centred or justified) and first-line indent are kept, and it may grow only into free space below it. The glyphs themselves are not re-encoded: each moved word gets a `Tm` or a `TJ` kern, so fonts, colours and marked content survive, and links and text-markup annotations over the paragraph move with their words. With `hyphenate` (the same options `AddTextBlock` takes), a word that no longer fits breaks at the rightmost hyphenation point that fits and a hyphen is drawn — in the word's own font, else the registered same face or `fallbackFonts`; a point no face can draw is skipped. A replacement hyphenates like any word. Without `lang`, each paragraph uses its own language — its structure element's `/Lang`, then the document's — and a paragraph whose language has no bundled patterns reflows whole words. A soft hyphen (U+00AD) ending a line is removed when the reflow joins its halves; a drawn `-` is always kept, since it may be a compound's own hyphen (`well-known`) and the patterns cannot tell the two apart. The drawn hyphen is written as the font's own soft-hyphen code where it has one drawing the same glyph at the same width — WinAnsi `0xAD`, or an `/Identity-H` font's code that `/ToUnicode` maps to U+00AD — and so extracts as U+00AD, as `AddTextBlock`'s do; elsewhere it is `-`. A link, a highlight or a `RestyleText` decoration over a split word covers each line it sits on, the head through its hyphen. `hyphenate` requires `adjust: 'reflow'`. A paragraph is the block-level structure element in a tagged document and the extracted text block otherwise. Where reflow could overprint — rotated or vertical text, a paragraph spanning a form, other ink inside it, an annotation it cannot move, uneven line spacing, or no room below (other text, graphics or an annotation in the way) — the call throws `UnsupportedFeatureError`, or with `onUnreflowable` replaces that paragraph without reflow and reports it. `options.font`, `options.fontSize` (points as rendered) and `options.color` style the replacement alone: the font and size switch with `Tf` and back, and the colour is set with `rg` and the previous fill put back afterwards in its own colour space — and for text whose render mode strokes, with `RG` and the previous stroke too. A fill or stroke set through a named colour space or pattern on the page, outside the Form XObject the text is in, is put back by copying that entry into the form's own `/Resources` (under the key that already names it there, else a fresh one). A font or size change where no font can be named, or a colour to restore in a form with no `/Resources` of its own where the name would mean something else, is refused before anything changes. `doc.ReplaceText` takes the same options and changes nothing unless every page succeeds. Returns the number of occurrences replaced — a match made only of the spaces line assembly inserts between words draws nothing, edits nothing and is not counted. Removing a `Tj` the edit emptied shifts every later operator in that content stream, so a `ContentAddr`, a `TextMatch.hits` entry or an `InlineImageInfo` taken before the call may be stale afterwards — `InlineImageInfo.Remove` detects that and throws `RangeError`; search again after editing.
 - **Text restyle** — `page.RestyleText(find, style)` (or `doc.RestyleText(...)` across all pages) changes how matched text looks without changing what it says: `style.color`, `fontSize` and `font` rewrite each match where its glyphs are — colour alone keeps the original glyph bytes, a font change re-encodes with `ReplaceText`'s fallbacks — and `underline`, `strikethrough` and `background` decorate it with exactly the geometry `AddText` uses, painted in the text's own content stream: the background under the glyphs, the rules over them. A size or font change can keep the line or paragraph in step through `adjust`, and a decoration follows a reflowed word. In a tagged document decorations are artifacts, placed outside the structure content they decorate. Returns the number of matches.
 - **Text comparison** — `doc.CompareText(other, options?)` reports what changed between two documents as a list of equal, deleted and inserted runs, in reading order, with statistics and a `similarity` score. Each run is placed on its pages the way `Search` places a match — a deleted word in the first document and an inserted one in the second carry the same page-space quads `Search` would report for them — so a caller can highlight them. By default each document is read as one text, so a paragraph that reflows onto the next page is no change; `mode: 'pages'` compares page with page instead and reports a page only one document has as wholly inserted or deleted. Words are compared by default; `granularity: 'character'` finds the letters that changed inside a word, with whitespace collapsed (a moved line break is no change) or ignored. Use `ignoreCase` to ignore case. Regions and exclusions can be shared or set separately for each document. They use `Search`'s glyph centroid rule. Set `excludeTables: true` to skip detected tables while comparing nearby prose. The search finds the fewest words deleted and inserted, and then — by default — folds a word two rewritten passages merely happen to share into the change around it, so a replaced sentence reads as one deletion and one insertion rather than being split around a lone `of`; `cleanup: 'none'` keeps the smallest diff. Past a search budget a stretch is reported as one deletion plus one insertion and `minimal` is false.
-- **Image extraction** — `page.Images` enumerates embedded image XObjects (descending into Form XObjects), exposing `Width`, `Height`, `Bits`, `ColorSpace`, and `Filter`. `img.Save()` hands the picture back as a file — bytes plus a media type, faithfully by default, so an unmasked JPEG is returned verbatim rather than re-encoded — and `{ format: 'png' | 'jpeg' }` forces an encoding. `RawData` returns the encoded stream bytes; `Decode()` returns decoded samples for `FlateDecode`/`LZWDecode`/ASCII-filter images (with predictors and filter chains), 1-bpp samples for `CCITTFaxDecode` (Group 3 1D/2D and Group 4), 8-bit colour samples for `JPXDecode` ([JPEG 2000](#jpeg-2000-decoding)), and passes JPEG (`DCTDecode`) bytes through. `img.DecodeJpx()` also exposes the decoded dimensions, source precision and separate opacity plane. [Truncated image recovery](#recover-a-truncated-jpeg-2000-image) is opt-in. Images can also be edited in place: `img.Replace(data)` swaps the picture for JPEG, PNG, BMP or TIFF bytes while keeping the placement, and `img.Remove()` drops the image from the page — every draw of it in the page's content and in the Form XObjects the page descends into, plus its `/XObject` resource entry. Both are scoped to the page the handle came from: an image shared with another page is copied rather than mutated on replace, and survives removal from one page while another still draws it, so a handle from `page.Images` never silently edits a page the caller was not looking at. The new image is stretched into the existing footprint, since the `cm` that sizes it lives in the content stream. `Remove({ sanitize: true })` additionally prunes every other resource name the page no longer references. Inline (`BI…EI`) images live in no object and so are absent from `page.Images`; `page.InlineImages` enumerates them separately and each handle can `Remove()` itself. That removes exactly one draw, because an inline image *is* one draw — and because a removal shifts the op indices of every later one, a handle taken before a removal is invalidated and throws rather than cutting the wrong picture. Remove one, enumerate again. To replace one inline image, call `Replace(data)` on its `GetImagePlacements()` result.
+- **Image extraction** — `page.Images` enumerates embedded image XObjects (descending into Form XObjects), exposing `Width`, `Height`, `Bits`, `ColorSpace`, and `Filter`. `img.Save()` hands the picture back as a file — bytes plus a media type, faithfully by default, so an unmasked JPEG is returned verbatim rather than re-encoded — and `{ format: 'png' | 'jpeg' }` forces an encoding. `RawData` returns the encoded stream bytes; `Decode()` returns decoded samples for `FlateDecode`/`LZWDecode`/ASCII-filter images (with predictors and filter chains), packed [1-bit rows](#inspect-a-scanned-page) for `CCITTFaxDecode` and `JBIG2Decode`, 8-bit colour samples for `JPXDecode` ([JPEG 2000](#jpeg-2000-decoding)), and passes JPEG (`DCTDecode`) bytes through. `img.DecodeJpx()` also exposes the decoded dimensions, source precision and separate opacity plane. [Truncated image recovery](#recover-a-truncated-jpeg-2000-image) is opt-in. Images can also be edited in place: `img.Replace(data)` swaps the picture for JPEG, PNG, BMP or TIFF bytes while keeping the placement, and `img.Remove()` drops the image from the page — every draw of it in the page's content and in the Form XObjects the page descends into, plus its `/XObject` resource entry. Both are scoped to the page the handle came from: an image shared with another page is copied rather than mutated on replace, and survives removal from one page while another still draws it, so a handle from `page.Images` never silently edits a page the caller was not looking at. The new image is stretched into the existing footprint, since the `cm` that sizes it lives in the content stream. `Remove({ sanitize: true })` additionally prunes every other resource name the page no longer references. Inline (`BI…EI`) images live in no object and so are absent from `page.Images`; `page.InlineImages` enumerates them separately and each handle can `Remove()` itself. That removes exactly one draw, because an inline image *is* one draw — and because a removal shifts the op indices of every later one, a handle taken before a removal is invalidated and throws rather than cutting the wrong picture. Remove one, enumerate again. To replace one inline image, call `Replace(data)` on its `GetImagePlacements()` result.
 - **[Redaction](#redact-content)** — `Redact` and `RedactText` edit the page
   immediately. [Mark, then apply](#mark-then-apply) lets you review regions
   first. The same removal rules cover [painted paths](#vector-artwork) and
@@ -398,8 +398,8 @@ const fixed = doc.ToDocx({ mode: 'textbox' });  // .docx keeping each page's own
   cross-reference table by default. Set `compressed: true` for a cross-reference
   stream and compressed object streams.
 - **Balanced page trees** — Use `doc.Save({ balancePageTree: true })` on a large authored or merged PDF to group pages under intermediate nodes. Readers can use subtree counts to skip groups when locating a page. Page order, effective page attributes and links are preserved. Balancing applies to that standalone save. Incremental revisions and sealed signatures require their existing layout.
-- **Linearization (Fast Web View)** — `doc.Save({ linearized: true })` puts the first page and its resources near the front so a viewer can display it before the download finishes. Add `compressed: true` to pack eligible objects within each section. `doc.IsLinearized` reports the layout of an opened file. `verifyLinearization(bytes)` checks the offsets and hint tables.
-- **Encrypted output** — `Save({ encrypt })` writes a PDF protected with the standard security handler: AES-256 (default), AES-128, or RC4. Set user/owner passwords, restrict permissions with named flags, and toggle metadata encryption. Works with classic and compressed output.
+- **[Linearization (Fast Web View)](#save-a-compressed-pdf-for-fast-web-view)** — `doc.Save({ linearized: true })` puts the first page and its resources near the front so a viewer can display it before the download finishes. Add `compressed: true` to pack eligible objects within each section. `doc.IsLinearized` reports the layout of an opened file. `verifyLinearization(bytes)` checks the offsets and hint tables.
+- **Encrypted output** — `Save({ encrypt })` writes a PDF protected with the standard security handler using [AES-256-CBC (default), AES-128-CBC or RC4-128](#write-encrypted-output). Set user/owner passwords, restrict permissions with named flags, and toggle metadata encryption. Works with classic and compressed output.
 - **Public-key encryption (PubSec)** — encrypt for one or more RSA or EC recipients with shared or individual permissions. Open with a private key and certificate, a PKCS#12 bundle, or a certificate and an [external RSA provider](#open-a-pubsec-pdf-with-an-external-key). Use `Document.OpenAsync` for promise-based providers. Read the stored permission flags from `doc.Permissions`.
 - **Stream re-filtering** — `Save({ streamFilter })` re-encodes eligible data streams with a chosen byte-filter (`'ASCII85Decode' | 'ASCIIHexDecode' | 'LZWDecode' | 'RunLengthDecode' | 'BrotliDecode'`). ASCII targets *armor* over any existing compression (e.g. `FlateDecode` becomes `[/ASCII85Decode /FlateDecode]`), producing 7-bit-clean stream contents while keeping compression; `LZWDecode`/`RunLengthDecode`/`BrotliDecode` fully re-encode. [Brotli output](#save-streams-with-brotli) is opt-in. `Save({ streamFilter: 'BrotliDecode' })` emits PDF 2.0 with the PDF Association Brotli extension declaration, preserving other extensions; readers must support that extension. Decoding uses the document's `LoadLimits`, including in chained filters. PDF/A and PDF/X validation reports Brotli streams as unsupported; conversion leaves them unresolved. Image-codec streams (`DCTDecode`/`CCITTFaxDecode`/`JPXDecode`/`JBIG2Decode`), XMP `/Metadata`, and structural streams are left untouched. Full 7-bit output is a classic (non-`compressed`) property, since compressed output keeps a binary XRef stream. Not supported with `linearized`. Runs before the encrypt pass, so armored bytes are then encrypted.
 - **Digital signatures** — `await doc.Sign(signer, opts?)` adds a signature: it builds a `/Sig` AcroForm field — or, when `opts.fieldName` names an empty signature field prepared earlier with `doc.Form.AddSignatureField` / `page.AddSignatureField`, fills that one instead, so one party can lay out where a document is to be signed and another sign it later; a `seedValue` states what that signature should look like — filter, subfilters, digest methods, reasons, legal attestations, a named appearance, `/AddRevInfo`, `/LockDocument`, the signature type (`mdp: 'approval'` or a certification level) and a timestamp authority — with `required` naming the entries that bind, and `doc.Signatures[i].seedValue` reads it back typed. Filling such a field HONOURS its seed value: a required entry the call cannot meet raises `SeedValueError` (naming the entry) before anything is written — a digest, subfilter or reason outside the required list, a named appearance, Adobe-style revocation info, a `Sign` on a field meant for a certification or the reverse, or a required `/LockDocument` the field's own `/Lock /P` contradicts — while the seed value supplies the digest, subfilter and DocMDP level the caller left unstated. SHA-1 is never substituted. A timestamp the field REQUIRES is fetched from its `/TimeStamp` URL with `httpTimestampProvider` when the caller brought no TSA (http(s) only, never for a merely suggested URL, with a timeout and a response-size cap, since the URL comes from the document). The certificate seed value (`seedValue.cert`, `/Cert`) — allowed signer and issuer certificates, subject DN attributes, key-usage profiles and an enrolment URL, with its own `required` set — is written and read back typed but **not** evaluated: the caller supplies the credentials, so a certificate the field would reject is theirs to notice. Its `/OID` entry is not modelled. A `lock` — `{ action: 'all' }`, or `'include'`/`'exclude'` with a list of field names, where a name also covers its subtree — names the fields a signature in the field FREEZES: signing carries it into the signature as a FieldMDP transform, and `VerifySignatures` reports `fieldMDP: 'violated'` with `lockedFieldsChanged` when a locked field was changed, added or removed after that signature, beside the existing `docMDP` verdict. Signing a still-unsigned signature field is exempt, so a lock never forbids the signatures that follow it. A lock may also carry `permissions` (PDF 2.0's `/Lock /P`): an APPROVAL signature in that field then locks the whole document at that DocMDP level, and `VerifySignatures` gives it a real `docMDP` verdict — read from the level the signature carries, else from the field's `/Lock /P` as it was when signed. A seed value that REQUIRES `/LockDocument true` is honoured on `Sign` this way, writing `/Lock /P 1` into the field when it has none, and `Certify` on a field whose lock sets a level takes the stricter of the two (a field that is already signed, or is not a signature field, is refused, as is an `opts.appearance` placed anywhere but the prepared widget) — chooses the write path from document state (an append for a clean opened file or existing signed revision, a possible full rewrite for a new or edited unsigned plaintext file, and an [encrypted append for protected inputs](#sign-an-existing-protected-pdf)), reserves a fixed-size `/Contents` placeholder with a computed `/ByteRange`, and embeds a detached PKCS#7/CMS signature (`adbe.pkcs7.detached`, or PAdES `ETSI.CAdES.detached` with the ESS `signing-certificate-v2` attribute via `opts.subFilter: 'PAdES'`) built from `node:crypto` primitives — RSA PKCS#1 v1.5 / RSA-PSS, ECDSA (P-256/384/521), or Ed25519, with SHA-256/384/512. Signatures are invisible by default; pass `opts.appearance = { page, rect, text?, image? }` for a **visible** widget — a generated Form XObject with a name/date/reason/location text block (auto-built from `opts`, or your own `text`) and an optional JPEG/PNG `image` drawn beside it. The `signer` is a credential source — a PEM key + certificate chain (`{ pem: { key, certificates } }`), a PKCS#12 `.pfx`/`.p12` blob (`{ pkcs12, passphrase }`, parsed natively: PKCS#12 KDF + PBES1/PBES2), an external callback that signs without exposing the key (`{ certificates, sign(data, alg) }` for HSM/KMS/smartcard), or a pre-resolved certificate + `KeyObject`. `await doc.Certify(signer, opts?)` instead adds a **certification** (author) signature: the same machinery plus a DocMDP transform (`/Reference`) and a catalog `/Perms /DocMDP` entry declaring which later changes are permitted — `opts.permissions` of `'no-changes'` (default), `'form-fill'`, or `'form-fill-and-annotate'` (`/P` 1/2/3). A document can be certified only once and only before any approval signature. Pass `opts.timestamp` — a callback receiving a DER `TimeStampReq` and returning the TSA's token/response — to embed an **RFC 3161 signature timestamp** as an unsigned `id-aa-timeStampToken` attribute (PAdES-B-T); the `rfc3161` helpers (`buildTimeStampRequest`, `extractTimeStampToken`, `buildTimeStampToken`, `parseTstInfo`, `verifyTimestampToken`) build/parse those tokens and can even stand up a TSA. Pass `opts.cades` (requires `subFilter: 'PAdES'`) to embed CAdES signed attributes — a `commitmentType` (one of `'proof-of-origin' | 'proof-of-receipt' | 'proof-of-delivery' | 'proof-of-sender' | 'proof-of-approval' | 'proof-of-creation'`, or a custom OID string) and a structured `signerLocation` (`country` / `locality` / `postalAddress`), both covered by the signature; `VerifySignatures` reads them back on each `SignatureReport` (`commitmentType`, `signerLocation`). The signed bytes are returned by the following `Save()`/`WriteTo()`.
@@ -624,9 +624,10 @@ or incorrect tag throws `PdfParseError` even during damaged-file recovery.
 These checks cover individual encrypted values. They do not verify a
 document-wide MAC or authenticate clear metadata.
 
-To save an AESV4 input, choose a full rewrite with `encrypt: false` for
-plaintext or supply new `encrypt` options. Preserving AESV4 encryption,
-including by incremental update, throws `UnsupportedFeatureError`.
+A PDF with an unknown security handler raises `UnsupportedFeatureError`.
+The [PubSec key provider](#open-a-pubsec-pdf-with-an-external-key)
+can unwrap a recipient key for a supported handler. It cannot register
+a new handler.
 
 ```ts
 import { Document, InvalidPasswordError } from '@asposefoss/pdf';
@@ -921,6 +922,31 @@ if (!report.Passed) {
 }
 ```
 
+### Rewrite an AESV4 Input
+
+Standard V6/R7 (`AESV4`) is [read-only](#open-encrypted-pdfs). Saving
+with the original encryption or appending a revision raises
+`UnsupportedFeatureError`. This example replaces the password on an
+unsigned PDF and writes AES-256-CBC (R6).
+
+```ts
+import { Document } from '@asposefoss/pdf';
+
+export function changePassword(bytes: Uint8Array, current: string, next: string) {
+  const doc = Document.Open(bytes, { password: current });
+  return doc.Save({
+    incremental: false,
+    encrypt: { userPassword: next, algorithm: 'aes256' },
+  });
+}
+```
+
+This creates new encryption settings. Supply `ownerPassword` and
+`permissions` in `encrypt` if needed. For a plaintext copy, use
+`{ incremental: false, encrypt: false }`. Only the plaintext option
+can be combined with [Fast Web View](#save-a-compressed-pdf-for-fast-web-view).
+A full rewrite can invalidate existing signatures.
+
 ### Save a Compressed PDF for Fast Web View
 
 Use an unsigned plaintext PDF here. A signed input would require an explicit
@@ -933,7 +959,7 @@ import { Document, verifyLinearization } from '@asposefoss/pdf';
 const doc = Document.Open(readFileSync('report.pdf'));
 const bytes = doc.Save({ linearized: true, compressed: true });
 const check = verifyLinearization(bytes);
-if (check.errors.length) throw new Error(check.errors.join('\n'));
+if (!check.linearized || check.errors.length) throw new Error(check.errors.join('\n'));
 writeFileSync('report-web.pdf', bytes);
 ```
 
@@ -942,6 +968,16 @@ with the page or shared section that uses them. This can save space when many
 objects share a section. For pages with very few objects, the extra stream
 headers can increase file size. Omit `compressed` to use classic cross-reference
 tables. Both layouts require a plaintext full rewrite.
+
+`SaveAsync` accepts the same options. Compressed linearization raises the
+output version to at least PDF 1.5 and rejects a PDF/A-1 declaration.
+Both layouts reject `incremental: true` and `streamFilter`. For an
+encrypted source, include `encrypt: false` to authorize plaintext output.
+
+`doc.IsLinearized` detects a header in the opened file. To check the
+saved bytes, look for `linearized: true` **and** an empty `errors` array
+from `verifyLinearization`. A damaged reference to an object inside a
+compressed stream can leave the header intact.
 
 ### Write Encrypted Output
 
@@ -966,6 +1002,11 @@ The output re-opens with either password via `Document.Open(bytes, { password })
 Permission flags (`printing`, `modifying`, `copying`, `annotating`,
 `fillingForms`, `accessibility`, `assembling`, `highQualityPrinting`) each
 default to allowed. An `algorithm` other than the three names throws `TypeError`.
+
+For new password encryption, `'aes256'` selects AES-256-CBC (R6),
+`'aes128'` selects AES-128-CBC (R4) and `'rc4'` selects RC4-128 (R3).
+Omitting `encrypt` can preserve an existing RC4-40 (R2) file's encryption.
+There is no RC4-40 option for new encryption.
 
 To intentionally produce an unencrypted copy, use
 `doc.WriteTo('decrypted.pdf', { incremental: false, encrypt: false })` on
@@ -1163,8 +1204,11 @@ inside those ranges fails both `integrity` and `signature`. For
 `adbe.pkcs7.sha1`, CMS signs an embedded 20-byte digest. An edit to the
 signed page content fails `integrity` even when the signature over that
 embedded digest still verifies. In both formats, `chain` is `unchecked`
-until trust anchors are supplied. Historical reports omit `padesLevel`.
-SHA-1 support is for verification only.
+until you supply anchors or a [host trust provider](#use-host-trust).
+Historical reports omit `padesLevel`. SHA-1 support is for verification
+only. Optional legacy seed hints leave `Sign` and `Certify` on the default
+`adbe.pkcs7.detached` with SHA-256. A field that requires only SHA-1 or
+one of these historical subfilters causes `Sign` to throw `SeedValueError`.
 
 ### Save a reopened signed PDF
 
@@ -3252,6 +3296,17 @@ tries the program first, then Standard-14 metrics or an estimate.
 Program advances can come from Type 1 or CFF charstrings or an sfnt
 `hmtx` table. [Composite fonts](#read-cjk-text-and-vertical-columns)
 use CID widths.
+
+For a simple font with an embedded `/Type1C` program, the reader
+resolves glyph names against the CFF charset, including ISOAdobe,
+Expert and ExpertSubset. For example, `/Differences [65 /dollaroldstyle]`
+selects glyph 4 in Expert and glyph 2 in ExpertSubset. The PDF encoding
+selects the name, and the charset determines which outline to draw.
+The predefined `/charset` values are 0 (ISOAdobe, also the default),
+1 (Expert) and 2 (ExpertSubset). When a character draws the wrong
+shape, check the PDF encoding and the embedded charset separately.
+For a subset, compare the rendered glyph before and after saving.
+CID-keyed CFF fonts use their CID mapping.
 
 **Flat gradients or wrong spot colours.** A shading or a `Separation`
 or `DeviceN` tint transform can use a `/FunctionType 4` calculator.
@@ -6231,13 +6286,40 @@ page leaves the other page still drawing it; the object itself is swept by
 `Save()` once nothing points at it. Use `page.GetImagePlacements()` to
 replace or hide an individual draw, including an inline (`BI…EI`) image.
 
-`Decode()` decodes `FlateDecode`, `LZWDecode`, `ASCII85Decode`, `ASCIIHexDecode`,
-and `RunLengthDecode` (singly or chained), returns 1-bpp samples for
-`CCITTFaxDecode` (Group 3 1D and 2D, and Group 4 — honoring `BlackIs1`,
-`EncodedByteAlign`, `EndOfLine`, and `EndOfBlock`), returns 8-bit samples for
-`JPXDecode` ([JPEG 2000](#jpeg-2000-decoding)), returns 1-bpp samples
-for `JBIG2Decode` ([JBIG2](#jbig2-decoding)), and passes `DCTDecode` (JPEG)
-bytes through. `RawData` and enumeration never throw.
+#### Inspect a Scanned Page
+
+Use `image.RawData` to inspect the stored stream, including any outer
+filters. Use `image.Decode()` to remove those filters and get the data
+listed below. Use `image.Save()` for a standalone image file or
+`page.ToPixels()` to see the image as placed on the page.
+
+```ts
+import { Document } from '@asposefoss/pdf';
+
+export function inspectScan(bytes: Uint8Array) {
+  const page = Document.Open(bytes).Pages[0];
+  const image = page?.Images[0];
+  if (!image) return undefined;
+  const data = image.Decode();
+  const rendered = page.ToPixels({ scale: 1 });
+  return { filter: image.Filter, data, rendered };
+}
+```
+
+| Last filter | What `image.Decode()` returns |
+| --- | --- |
+| [CCITTFaxDecode](#ccitt-fax-decoding) | Packed rows of `Math.ceil(columns / 8)` bytes. With default parameters a set bit means black. |
+| [JBIG2Decode](#jbig2-decoding) | Packed rows of `Math.ceil(width / 8)` bytes. With default DeviceGray mapping a set bit means white. |
+| [DCTDecode](#jpeg-decoding) | Encoded JPEG bytes, even for lossless JPEG. |
+| [JPXDecode](#jpeg-2000-decoding) | Interleaved 8-bit colour samples. `DecodeJpx()` also exposes opacity and dimensions. |
+| Byte filters only | Decoded bytes after the filter chain and any predictors. |
+
+Read packed rows most significant bit first and skip padding at the end
+of each row. A 53-column fax row occupies seven bytes, with three unused
+bits in the last byte. The rendered page applies image masks, `/Decode`
+and placement transforms. At scale 1, each page point spans one pixel.
+An image scaled on the page can therefore have different dimensions in
+the render. For inline images, use `page.InlineImages`.
 
 #### CCITT Fax Decoding
 
@@ -9021,8 +9103,12 @@ An empty host store without a matching configured anchor gives an
 import { Document, nodeSystemTrust } from '@asposefoss/pdf';
 
 const doc = Document.OpenFile('signed.pdf');
-const reports = await doc.VerifySignatures({ hostTrust: nodeSystemTrust });
-for (const report of reports) console.log(report.chain, report.trustSource);
+try {
+  const reports = await doc.VerifySignatures({ hostTrust: nodeSystemTrust });
+  for (const report of reports) console.log(report.chain, report.trustSource);
+} finally {
+  doc.Close();
+}
 ```
 
 `nodeSystemTrust` reads CA certificates through
@@ -9032,16 +9118,20 @@ in Node.js 24 and later. On earlier releases within the supported range,
 `nodeSystemTrust` throws `UnsupportedFeatureError`. You can still supply
 `trustAnchors` or a custom `hostTrust` provider.
 
-The provider leaves TLS defaults unchanged. System CA selection varies by
-platform. Choose this provider only if those CAs are appropriate for PDF
-signing in your application.
+`nodeSystemTrust` leaves TLS defaults unchanged. System CA selection
+varies by platform. Choose this provider only if those CAs are
+appropriate for PDF signing in your application.
 
-For a deployment-specific store, supply a function returning
-`{ roots, intermediates }` or a promise for that object. Verification reads
-it once per signed document per call. Provider errors propagate to the caller.
-Intermediates help build paths and identify revocation issuers. Only the
-roots can establish host trust. Host material never counts as embedded
-validation evidence. Selecting a trust source enables no network requests.
+A custom `hostTrust` function may return `{ roots, intermediates }`
+synchronously or as a promise. Supply DER certificates. Only `roots`
+are trust anchors. Optional `intermediates` help build paths and identify
+revocation issuers. Host certificates never count as embedded validation
+evidence. Verification reads the provider once per call with signed
+fields and propagates provider errors.
+
+`trustSource` is absent unless the path is trusted. A successful path
+can still have `revocation: 'unchecked'`. Selecting a host store leaves
+[endpoint discovery](#discover-revocation-endpoints) disabled by default.
 
 #### Evaluate Revocation Evidence
 
@@ -9270,6 +9360,11 @@ const reports = await doc.VerifySignatures({
 });
 ```
 
+Each entry in `allowedOrigins` specifies a scheme, host and optional port.
+A subdomain or a different port needs its own entry. This list controls
+where requests can go. Configure [certificate trust](#use-host-trust)
+separately.
+
 The Node adapter requires public DNS answers and connects directly to the
 first approved address, retaining the hostname for TLS and HTTP. It rejects
 redirects and compressed responses. Requests can disclose certificate
@@ -9453,10 +9548,10 @@ method and property grouped by the object it belongs to, each with a one-line de
 | `doc.Save(opts?)` | Return a `Uint8Array`. [Signed and AppendOnly inputs](#save-a-reopened-signed-pdf) normally preserve prior revisions. Use `incremental: false` for a standalone rewrite. |
 | `doc.WriteTo(fileName, opts?)` | Synchronously [publish a PDF](#write-a-pdf-to-disk) with the revision policy of `Save`. Takes `SaveOptions` and returns `void`. |
 | `doc.Revisions` / `doc.hasIncrementalUpdates` | The revisions this file carries, oldest first — each with its xref offset and the file's byte length as of that revision, so `bytes.subarray(0, rev.length)` is that revision's document. Empty when the chain could not be read |
-| `doc.Save({ encrypt })` / `doc.WriteTo(name, { encrypt })` | Choose password or certificate encryption for a full write, or `false` for plaintext. An explicit `encrypt` option is rejected on sealed signed bytes. |
+| `doc.Save({ encrypt })` / `doc.WriteTo(name, { encrypt })` | Choose password or certificate encryption for a full write, or `false` for plaintext. [AESV4 input](#rewrite-an-aesv4-input) requires an explicit choice. Sealed signed bytes reject an explicit `encrypt` option. |
 | `doc.Save({ streamFilter })` | Re-encode eligible data streams during a full save. [Brotli](#save-streams-with-brotli) requires an extension-aware reader. |
-| `doc.Save({ linearized: true })` | Write a plaintext Fast Web View PDF. Add `compressed: true` to pack objects within sections and raise the output version to at least 1.5. `doc.IsLinearized` reads the flag. |
-| `verifyLinearization(bytes)` | Re-check linearized output offsets + hint tables (`{ linearized, errors }`) |
+| `doc.Save({ linearized: true })` | Write a plaintext Fast Web View PDF. Add `compressed: true` to pack objects within sections and raise the output version to at least 1.5. `doc.IsLinearized` detects the header in the opened file. |
+| `verifyLinearization(bytes)` | [Check offsets, compressed references and hints](#save-a-compressed-pdf-for-fast-web-view). Returns `{ linearized, errors }`. |
 | `doc.Form` | Interactive form: `Fields: Field[]`, `Get(fullName)`, `AddTextField(init)`, `GenerateAppearances()` |
 | `doc.GetXfaDatasetFields()` | Read saved XFA values with indexed data paths and bound template names → `XfaDatasetField[]`. |
 | `doc.GetXfaPages()` | Read a cached dynamic form layout in page order → `readonly XfaProjectedPage[]`. Empty when no projection is available. |
@@ -10242,7 +10337,7 @@ still carries GitHub's number.
 - **DOCX textbox mode is positional, not a renderer** — `ToDocx({ mode: 'textbox' })` places each run of text as a `w:framePr` text frame anchored to the page at its PDF position, one section per page carrying that page's own size, so a mixed-size document survives. It is a *reconstruction*, not a rasterization, and the differences are deliberate. Word re-measures the text with a substituted face, so a frame errs wide by design and the spacing **inside** a frame is Word's rather than the PDF's; the adaptive merge decides where one frame ends and the next begins, splitting at a gap wide enough to be a layout decision (a leader row, a two-column gutter) and joining everything closer, so a run of prose stays one editable box. Rotated and vertical runs are placed **unrotated** at their top-left, since a `w:framePr` frame has no rotation. `/Link` hyperlinks are not recovered. Vector ink — rules, fills, shadings — reaches the output only through `backdrop: 'raster'`, so a ruled table exports as positioned text with no rules by default. That backdrop is deliberately glyph-less: the frames are visible, so a full-page raster under them would draw every glyph twice, once baked in and once re-rendered by Word. HTML offers a second value, `'page'`, that rasterizes everything and makes the text transparent; WordprocessingML has no transparent run colour, so DOCX offers only the glyph-less backdrop. Annotation and form-field text is therefore absent, since it is drawn from `/AP` streams rather than as page text. Text drawn in a stroke-only render mode (`Tr 1`/`5`) reports its fill colour. The construct is `w:framePr` rather than a VML or DrawingML shape because it is ECMA-376 Part 1 and needs no extension namespace.
 - **Sub/superscript is inferred too, and only on `TextFragment`** — a PDF states no such thing, so `TextFragment.script` is derived from two pieces of evidence that must both hold: the run is materially smaller than its line's dominant size *and* its baseline is materially shifted from that size's baseline. Requiring both is what keeps OpenType mark positioning (a raised glyph at an unchanged size) from being labelled a script. It is producer-agnostic — it reads size and position, not `Ts` — so it catches the many producers that write a superscript by moving the text matrix. Three things it deliberately does not do: a raised run with no larger text on its line is not marked, since there is nothing to be a script *of*; a run whose baseline shift exceeds the line-grouping tolerance reads as its own line rather than a script; and all three exports consume it — DOCX as `w:vertAlign`, HTML as `<sub>`/`<sup>`, and Markdown as raw `<sub>`/`<sup>`, since CommonMark has no syntax for it and dropping it would lose the information (the same rule that makes `Table.toMarkdown` emit `<br>` for a cell newline) — so `H₂O` survives a round trip through any of them. It reaches DOCX from a tagged PDF too: the structure tree carries no line context of its own, so the classification runs once per **page** and each glyph looks its answer up — which is what makes the tagged answer identical to the untagged one rather than an approximation of it.
 - **DOCX and HTML tables recover their ruling** — per-cell borders and shading are read from the page's vector ink, so a table ruled only between rows exports that way rather than as a full grid, and a shaded header row survives. Three limits: a **dashed** rule becomes solid, since the path model records no dash array; a **rotated** table is skipped and falls back to a uniform frame; and a **tagged** table has no geometry at all, so `AddTable({ tagged: true })` output round-trips less faithfully here than an untagged one — the structure tree records what a cell *is*, never what it looked like.
-- **Stream decoding covers the byte filters; `Save({ streamFilter })` re-filters** — decoding supports `FlateDecode`, `LZWDecode`, `ASCII85Decode`, `ASCIIHexDecode`, `RunLengthDecode`, and `BrotliDecode` (with predictors and multi-filter chains), plus `DCTDecode` (baseline/progressive/arithmetic/lossless/hierarchical JPEG), `CCITTFaxDecode` (Group 3 1D/2D and Group 4), `JPXDecode` (JPEG 2000, to 8-bit samples), and `JBIG2Decode` (arithmetic generic/symbol/text + MMR, to 1-bit samples) at the image layer. Matching **encoders** (`ascii85Encode`, `asciiHexEncode`, `lzwEncode`, `runLengthEncode`) and an `encodeStream(bytes, filter)` helper build streams in those filters. `Save({ streamFilter })` now applies a document-wide re-encode pass over eligible data streams (ASCII targets armor over existing compression; `LZWDecode`/`RunLengthDecode`/`BrotliDecode` replace it); image-codec streams (`DCTDecode`/`CCITTFaxDecode`/`JPXDecode`/`JBIG2Decode`), XMP `/Metadata`, and structural streams are left as-is.
+- **Stream decoding covers the byte filters; `Save({ streamFilter })` re-filters** — decoding supports `FlateDecode`, `LZWDecode`, `ASCII85Decode`, `ASCIIHexDecode`, `RunLengthDecode`, and `BrotliDecode` (with predictors and multi-filter chains), plus `DCTDecode` (baseline/progressive/arithmetic/lossless/hierarchical JPEG), `CCITTFaxDecode` (Group 3 1D/2D and Group 4), `JPXDecode` (JPEG 2000, to 8-bit samples), and `JBIG2Decode` ([first embedded page](#jbig2-decoding), including arithmetic, Huffman and MMR data, to 1-bit samples) at the image layer. Matching **encoders** (`ascii85Encode`, `asciiHexEncode`, `lzwEncode`, `runLengthEncode`) and an `encodeStream(bytes, filter)` helper build streams in those filters. `Save({ streamFilter })` now applies a document-wide re-encode pass over eligible data streams (ASCII targets armor over existing compression; `LZWDecode`/`RunLengthDecode`/`BrotliDecode` replace it); image-codec streams (`DCTDecode`/`CCITTFaxDecode`/`JPXDecode`/`JBIG2Decode`), XMP `/Metadata`, and structural streams are left as-is.
 - **HTML export** — `ToHtml` ships both `mode: 'semantic'` (reflowable) and `mode: 'fixed'` (visual reproduction with absolutely positioned text over a vector or raster backdrop). A raster backdrop is a second pass through the rasterizer, so a raster-backed page costs one extra interpretation of its content and produces a much larger file than the vector default; `backdropScale` is the only lever on its size, since exposing width/height would let the raster's aspect ratio diverge from the page's. With `forms: true`, field values are exported as control values, so a **password field's value is present in the markup** — export it only from documents whose field data may be published. Field-level JavaScript (`/AA`) is not translated, so a form with calculated or validated fields keeps its values and loses that behaviour, and a `<form>` is emitted only when a SubmitForm button exists, so a form with no submit button cannot post anywhere. Fixed mode defaults to mapped CSS family stacks (Times New Roman / Arial / Courier New), so a viewer lacking a named font sees a small baseline drift (bounded by the ascent-ratio gap, well under a pixel at body sizes). `fonts: 'embed'` inlines each embeddable font program as a base64 WOFF `@font-face` (`'embed-all'` also embeds `fsType`-restricted fonts) so glyphs and metrics match the source. Embedding limits: non-embedded Standard-14 fonts fall back to the mapped stacks; a Type 1 (`/FontFile`) program IS embedded, converted to OpenType-CFF on the way out, which drops its hinting exactly as `AddFont` does for a `.pfb`; programs are embedded as-is (no re-subsetting to page-used glyphs); ligature and encoding-collision glyphs render from Private-Use codepoints (correct shape, but they copy/paste and search as PUA characters). Semantic mode ignores `fonts`. Semantic output carries no font styling by design. It does inline every image it emits as a `data:` URI, in both the tagged and untagged paths, so a picture-heavy document produces a large single file (the bundled showcase goes from ~24 KB to ~3.4 MB); there is no option to link images out. A `/Figure` whose content is an *inline* image (`BI`) keeps its `/Alt` but gets no `src` — the samples live in the content stream and in no object. Untagged list reconstruction (`<ul>`/`<ol>`) is not implemented — untagged bullets stay paragraph text, while tagged `/L`/`/LI` become real lists. Untagged heading levels come from font-size ranks, so a document whose headings are not larger than its body text yields `<p>` throughout. In tagged output, `/Lbl` and `/LBody` render as `<div>` inside their `<li>`, and structure types outside the mapped set fall back to `<div>`.
 - **Markdown export covers headings, paragraphs, lists, code blocks, quotes, tables and images** — `ToMarkdown` reuses the same document reconstruction as semantic `ToHtml`, so it inherits that path's strengths and limits: tagged documents drive off the `/StructTree`, untagged ones off font-size ranks (a document whose headings are not larger than its body text yields paragraphs throughout). A tagged `/L` becomes a nested bullet, ordered (`start` preserved) or task list, a `/P` > `/Code` becomes a fenced block with its indentation intact, and a `/BlockQuote` becomes `>`-prefixed lines. **Untagged documents recover lists and code blocks from page geometry too**, provided the marker is text on the page: a line opening with `•`, `-`, `1.`, `(3)`, `iv.` or `☐` starts an item, nesting comes from the marker's indent, and a run of lines set in a monospaced face becomes a code block. Two limits there, both deliberate. A marked line needs corroboration — a neighbouring item or a continuation indented to its body — so a genuinely single-item list is missed rather than reading `1990. It was a good year` as a list; and a block quote has no untagged form at all, since indentation alone is not evidence of quoting. One consequence is worth stating plainly: documents *this library* renders draw their bullets and task boxes as vector geometry (WinAnsi has no ballot-box glyph), so an untagged rendering of a **bullet** list carries no marker to recognise — round-tripping one needs `{ tagged: true }`, while an ordered list round-trips either way. Links are recovered as `[text](uri)` on both paths: tagged from the `/Link` element's annotation, untagged by resolving each `/Link` annotation's rectangle to the glyphs it covers. Only external URIs become links — an internal `GoTo` names a page object rather than an address, so it renders as its text — and a linked phrase that appears twice on one line is left unlinked rather than guessed at. Images are emitted inline as `data:` URIs by default; `ToMarkdownAssets({ images: 'external' })` instead references one file per distinct image and returns the bytes to write (`saveMarkdownFile` does both from disk). Identical images are deduplicated by content in either mode, so a picture repeated across pages is encoded once and, externally, written once. `ToMarkdown` throws on `images: 'external'`, since a string has nowhere to return the bytes and the links would point at files nobody wrote. Table cells go through `Table.toMarkdown()`, which escapes the full inline set, so a cell containing `*`, `_`, `` ` `` or `[…](…)` reads back as its own text. What GFM's table grammar cannot express is reported rather than dropped: a nested table follows its parent as a separate table, a `/Summary` becomes a paragraph above it, and a cell's line breaks become `<br>`. Column alignment is not emitted, because extraction records none. A table that reports its structure and names no header row gets an empty header row (GFM requires one); a geometry-detected table, which reports no header information either way, keeps its first row as the header.
 - **[Static worksheet import](#import-excel-worksheets-as-pdf-pages)** relies on cached

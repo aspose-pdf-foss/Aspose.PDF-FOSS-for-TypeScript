@@ -17,6 +17,9 @@ export interface Permissions {
   highQualityPrinting?: boolean;
 }
 
+/** New password encryption. The default `aes256` writes AES-256-CBC (R6).
+ *  `aes128` writes AES-128-CBC (R4) and `rc4` writes RC4-128 (R3).
+ *  Preserving existing encryption is a separate save mode. */
 export interface EncryptOptions {
   userPassword?: string;
   ownerPassword?: string;

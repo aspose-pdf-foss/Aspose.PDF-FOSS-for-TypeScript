@@ -1,5 +1,8 @@
 # JBIG2 GRRD consumers — symbol-dict REFAGG and text-region SBREFINE — Implementation Plan
 
+> For current page isolation, composition and aggregate handling, follow `fdcy.1–3`.
+> See the [verification guide](../notes/2026-12-17-scanned-images-and-embedded-fonts.md).
+
 > **For agentic workers:** REQUIRED SUB-SKILL: Use superpowers:subagent-driven-development (recommended) or superpowers:executing-plans to implement this plan task-by-task. Steps use checkbox (`- [ ]`) syntax for tracking.
 
 **Goal:** Wire `decodeRefinement` into the two callers that live *inside* segment types we already handle — a text region with SBREFINE, and a symbol dictionary with REFAGG — so both stop throwing `UnsupportedFeatureError`.

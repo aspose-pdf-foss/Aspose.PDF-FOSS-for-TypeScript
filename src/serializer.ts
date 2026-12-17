@@ -31,11 +31,13 @@ export interface SerializeOptions extends OperationControlOptions {
    *  standalone save. Omit to keep the current layout. */
   balancePageTree?: boolean;
   /** Emit a cross-reference stream + compressed object streams (ObjStm) instead
-   *  of a classic xref table. Smaller for multi-object docs. Default: false. */
+   *  of a classic xref table. Linearized output packs each section separately,
+   *  so stream overhead can outweigh savings in small sections. Default: false. */
   compressed?: boolean;
   /** Encrypt the output: password-based standard handler ({@link EncryptOptions})
    *  or certificate-based PubSec ({@link PubSecEncryptOptions}). Omission
-   *  retains supported input encryption. Use false for a plaintext rewrite. */
+   *  retains supported input encryption. AESV4 requires new encryption
+   *  settings or false for a plaintext rewrite. */
   encrypt?: EncryptOptions | PubSecEncryptOptions | false;
   /** Emit a plaintext linearized ("Fast Web View") layout. With `compressed`,
    *  pack eligible objects within sections (PDF 1.5+, outside PDF/A-1).

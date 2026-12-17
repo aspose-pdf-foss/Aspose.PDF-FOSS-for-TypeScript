@@ -1,5 +1,8 @@
 # Encryption support on Open (standard security handler) — Design
 
+> `9w91.2` extends Standard input through V6/R7 with authenticated AESV4 values.
+> See the [verification guide](../notes/2026-12-17-secure-input-trust-and-output.md).
+
 Issue: `aspose-pdf-foss-for-ts-u91`
 Date: 2026-06-10
 

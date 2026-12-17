@@ -1,5 +1,8 @@
 # Encryption support on Open Implementation Plan
 
+> `9w91.2` extends Standard input through V6/R7 with authenticated AESV4 values.
+> See the [verification guide](../notes/2026-12-17-secure-input-trust-and-output.md).
+
 > **For agentic workers:** REQUIRED SUB-SKILL: Use superpowers:subagent-driven-development (recommended) or superpowers:executing-plans to implement this plan task-by-task. Steps use checkbox (`- [ ]`) syntax for tracking.
 
 **Goal:** Open RC4, AES-128, and AES-256 encrypted PDFs (empty or correct password) so strings/streams decrypt transparently and `Save()` round-trips to plaintext.

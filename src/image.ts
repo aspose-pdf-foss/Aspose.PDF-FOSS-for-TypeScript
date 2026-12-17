@@ -117,7 +117,10 @@ export class ImageInfo {
   get RawData(): Uint8Array { return this.stream.raw; }
 
   /** Decode the filter chain. DCTDecode passes JPEG bytes through.
-   *  CCITTFaxDecode and JBIG2Decode return packed 1-bit samples.
+   *  CCITTFaxDecode and JBIG2Decode return byte-aligned rows, MSB first.
+   *  A set bit means black for default CCITT and white for default
+   *  DeviceGray JBIG2. Skip row padding. Use `Page.ToPixels` for the
+   *  rendered result including masks, `/Decode` and page transforms.
    *  JPXDecode returns interleaved 8-bit colour samples without opacity.
    *  Use {@link DecodeJpx} for the separate alpha plane and source metadata. */
   Decode(): Uint8Array {

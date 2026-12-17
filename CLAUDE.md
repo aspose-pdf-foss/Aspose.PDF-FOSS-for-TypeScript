@@ -139,6 +139,20 @@ WCS ICC goldens, `gen:dfont`'s FontForge-written Macintosh suitcase,
 Some require headless Chrome, `mscms.dll`, FontForge, Windows `tar.exe` and
 PowerShell, or network access to fetch pinned pdf.js sources.
 
+For compressed Fast Web View, AESV4 input and opt-in trust or network
+adapters, use the [9w91 verification guide](docs/superpowers/notes/2026-12-17-secure-input-trust-and-output.md).
+With qpdf on PATH the compressed layout suite also checks the output
+independently. The trust and transport tests use local certificates and
+simulated network I/O. See the [custom handler](docs/superpowers/notes/2026-12-15-custom-security-handler-qualification.md)
+and [legacy writer](docs/superpowers/notes/2026-12-15-legacy-write-requirements.md)
+decisions before extending either API.
+
+For scanned images and Type1C glyph lookup, follow the
+[fdcy verification guide](docs/superpowers/notes/2026-12-17-scanned-images-and-embedded-fonts.md).
+The 34 image cases and three CFF name lists use committed references.
+Check both decoder results and a PDF render. In particular, JPEG
+`ImageInfo.Decode()` returns the original JPEG payload.
+
 `scripts/gen-jpx-fixtures.mjs` generates the original JPX test streams
 in `test/helpers/jpx-fixtures.ts`. The 28 `ext_*` streams come from a
 separate pinned OpenJPEG corpus. See the [fixture provenance](test/fixtures/jpx/PROVENANCE.md)
@@ -8295,6 +8309,14 @@ Source (`src/`):
   parse, **cffsubset.ts** CID-keyed `CIDFontType0C` subset build with a
   whole-embed fallback, **cffstrings.ts** the 391 predefined SIDs behind
   SID→glyph-name resolution), and emit Type0/Identity-H at `Save`.
+  **Invariant (`fdcy.7`):** A name-keyed CFF charset maps glyph IDs to
+  string IDs. Top DICT operator 15 selects ISOAdobe (0, 229 entries),
+  Expert (1, 166) or ExpertSubset (2, 87), or points to a custom table.
+  Short fonts use a prefix. Extra glyphs map to SID 0 (`.notdef`).
+  Keep these selectors separate from CID assignments and from operator
+  16 (Encoding). `shrinkNameKeyedCff` preserves predefined operands
+  and relocates only explicit tables. The [CFF fixtures](test/fixtures/cff/PROVENANCE.md)
+  exercise `/Differences` with the same name at two different glyph IDs.
   **Invariant (`nv44`):** `SfntFont.table()` and `glyphData()` return views
   into the original font. Copy with `new Uint8Array(view)` before rewriting
   composite glyph IDs or the head, maxp and hhea tables. Node's
@@ -11071,7 +11093,7 @@ Source (`src/`):
   width once the dictionary crosses a power of two. The `refagg_many` fixture's
   counts are chosen to straddle that boundary (declared 3 → 2 bits, decoded so
   far 2 → 1 bit); with any other counts the override is unfalsifiable.
-  **Invariant:** the arithmetic dictionary and its inline text regions
+  **Invariant (`fdcy.3`):** the arithmetic dictionary and its inline text regions
   share an `ArithIntSource` and refinement contexts. `ext_symdict_refagg`
   refines a single symbol, combines two inputs, then exports both new
   symbols. Its last strip ends with IADS OOB before IADW OOB ends the
@@ -15472,9 +15494,10 @@ Source (`src/`):
   three nearest it in order of distance, but of a magnitude the affine
   fixture's Lab agreement does not account for.
 - **linearize.ts** — linearized (Fast Web View) output + `verifyLinearization`.
-  With compression, replace eligible members with containers inside each
-  section before measuring hints. Shared identifiers refer to physical
-  containers once per page. In each xref stream all direct rows, including
+  **Invariant (`9w91.1`).** With compression, replace eligible members
+  with containers inside each section before measuring hints.
+  Shared identifiers refer to physical containers once per page.
+  In each xref stream all direct rows, including
   its own, precede the compressed rows. **objectstreamwrite.ts** writes the
   member table and deflated payload for all three compressed save paths.
   Before mark-and-sweep, an output-only page-tree overlay copies inheritable
@@ -15753,11 +15776,14 @@ output, and what the fixture does and does **not** cover:
 | Directory | Provenance | Covers |
 |---|---|---|
 | `fixtures/java-bookmarks/` | `PROVENANCE.md` | Java PdfBookmarkEditor XML for nested outlines, page-less headings and action strings. The Java import report records the resulting titles, destinations and expansion state for a tree appended to an existing outline. |
+| `fixtures/itext-aesv4/` | [PROVENANCE.md](test/fixtures/itext-aesv4/PROVENANCE.md) | Two iText Core 9.3.0 V6/R7 inputs cover encrypted and clear XMP, object streams and password roles. `test/aesv4.test.ts` also corrupts authenticated values and checks rewrite choices. |
 | `fixtures/legacy-adobe-signatures/` | `PROVENANCE.md` | Four OpenSSL-signed PDFs cover both historical Adobe subfilters, single and array `/Cert` entries, and encapsulated CMS with and without signed attributes. A supplied root and fixed verification time exercise certificate trust. |
 | `fixtures/postscript-oracle/` | `PROVENANCE.md` | Ghostscript 10.07.1 PDF and direct-source RGB PNG references for thirteen PS/EPS inputs, including untouched Illustrator tiger and upstream colorcir. Exact supplied fonts/encoding, 144 dpi unhinted raster, literal geometry, foreground regions and mutations. A documented RGB interpolation exception does not claim matching kernels. |
 | `fixtures/acrobat-index/` | `PROVENANCE.md` | Original Acrobat Pro DC 18 three-page PDF from pdfbox.cfc's MIT-licensed corpus. Confirms the real PieceInfo/SearchIndex dictionary and three index streams, their removal from saved bytes and preservation when privateData is disabled. Upstream blob and payload hashes are pinned; qpdf independently confirms the decoded payloads. |
 | `fixtures/fonts/` | `PROVENANCE.md` | WOFF2 from wawoff2 and fontTools — `glyf`, `hmtx`, and CFF-flavoured (`OTTO`) input — plus `LiberationSans.dfont`, a Macintosh suitcase written by FontForge, since Apple`s own cannot be vendored. Two of its five container rules stay unanchored and PROVENANCE says which |
+| `fixtures/cff/` | `PROVENANCE.md` | Three five-glyph CFF programs from Aspose.PDF-FOSS-for-Cpp cover ISOAdobe, Expert and ExpertSubset. `cff-predefined.test.ts` checks names, selected outlines, rendered PDF pixels and preservation of predefined selectors during shrinking. |
 | `fixtures/ccitt/` | `PROVENANCE.md` | Three fax streams and packed PBMs from Aspose.PDF-FOSS-for-Cpp cover mixed Group 3 and uncompressed Group 3 and Group 4 rows. `ccitt-uncompressed.test.ts` checks all five reference configurations, clipping and both polarities. |
+| `fixtures/jbig2/` | [PROVENANCE.md](test/fixtures/jbig2/PROVENANCE.md) | Fifteen embedded streams from Aspose.PDF-FOSS-for-Cpp. Compare active bits against 13 jbig2dec PBMs and two generator reference pages, then verify RGBA in `test/jbig2-pages.test.ts`. |
 | `fixtures/dctdecode/` | `PROVENANCE.md` | Fourteen JPEGs and RGBA references from Aspose.PDF-FOSS-for-Cpp cover progressive and extended sequential images, Adobe RGB and all seven lossless predictors. `jpeg-chroma.test.ts` checks RGB PSNR. `jpeg-lossless.test.ts` checks exact samples and rendered pixels, including 16-bit point transforms and RGB restarts. |
 | `fixtures/jpeg/` | `PROVENANCE.md` | libjpeg-turbo's own images, plus external-encoder synthetics (incl. CMYK/YCCK). Since `ka3t`, ten streams from Thomas Richter libjpeg 1.70 at `c719010a`: exact SOF3 gray/RGB sources, independent DHP/EXP hierarchies with SOF5/6/7/13/14 residuals, odd and partial-MCU edge geometry, and an all-predictive EXP stream whose external decode is matched exactly. DCT goldens allow one sample level for IDCT variance. Found direct differential DC coding, premature clipping/wrapping, fractional expansion and padded-edge defects (`ka3t.1`); seven measured mutations fail. Source samples, decodes, command lines and SHA-256 hashes are frozen beside the streams. |
 | `fixtures/svg-input/` | `PROVENANCE.md` | SVG→PDF **input**: an SVGO-optimized pair, a bootstrap-icons file, a d3-shape chart — path-grammar lexis our builders never write. Distinct from `fixtures/svg/`, which is PDF→SVG **output** goldens |

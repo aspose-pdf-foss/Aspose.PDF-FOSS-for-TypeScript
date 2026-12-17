@@ -901,9 +901,9 @@ export interface LinearizationCheck {
   errors: string[];
 }
 
-/** Re-parse linearized output and check that every offset/length the
- *  linearization dictionary and the two cross-reference sections claim is
- *  byte-accurate. The in-suite stand-in for `qpdf --check`. */
+/** Check the linearization header, offsets, lengths, hints and cross-reference
+ *  sections, including compressed object references. A header can survive
+ *  damage to a section. Check both `linearized` and `errors`. */
 export function verifyLinearization(bytes: Uint8Array): LinearizationCheck {
   const errors: string[] = [];
   const text = new TextDecoder('latin1').decode(bytes);

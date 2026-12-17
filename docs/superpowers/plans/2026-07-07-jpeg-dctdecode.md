@@ -1,5 +1,8 @@
 # JPEG (DCTDecode) Baseline Decode Implementation Plan
 
+> `fdcy.4–5` cover centred chroma sampling and standalone SOF3 at 2–16 bits.
+> See the [verification guide](../notes/2026-12-17-scanned-images-and-embedded-fonts.md).
+
 > **For agentic workers:** REQUIRED SUB-SKILL: Use superpowers:subagent-driven-development (recommended) or superpowers:executing-plans to implement this plan task-by-task. Steps use checkbox (`- [ ]`) syntax for tracking.
 
 **Goal:** Add a from-scratch baseline JPEG decoder so partially-covered `DCTDecode` images can be decoded, blanked, and re-encoded by the existing redaction path (issue `aspose-pdf-foss-for-ts-b3b`).

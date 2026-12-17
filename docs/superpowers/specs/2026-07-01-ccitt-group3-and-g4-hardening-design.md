@@ -1,5 +1,8 @@
 # CCITT: Group 3 support + Group 4 hardening
 
+> `fdcy.6` adds uncompressed runs and transitions back to coded fax rows.
+> See the [verification guide](../notes/2026-12-17-scanned-images-and-embedded-fonts.md).
+
 **Issue:** aspose-pdf-foss-for-ts-2qx
 **Date:** 2026-07-01
 **Status:** Approved

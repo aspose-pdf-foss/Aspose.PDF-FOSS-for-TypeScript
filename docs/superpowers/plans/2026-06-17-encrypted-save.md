@@ -1,5 +1,8 @@
 # Encrypted Save (Phase 2a) Implementation Plan
 
+> `9w91.2` requires an explicit rewrite for AESV4. `9w91.5` records legacy writer limits.
+> See the [verification guide](../notes/2026-12-17-secure-input-trust-and-output.md).
+
 > **For agentic workers:** REQUIRED SUB-SKILL: Use superpowers:subagent-driven-development (recommended) or superpowers:executing-plans to implement this plan task-by-task. Steps use checkbox (`- [ ]`) syntax for tracking.
 
 **Goal:** Add `Save({ encrypt })` producing standard-security-handler PDFs (AES-256, AES-128, RC4) that re-open through the existing reader.

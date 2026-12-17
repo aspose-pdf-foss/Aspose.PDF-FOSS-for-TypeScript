@@ -1357,6 +1357,10 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ### Fixed
 
+- **Render named glyphs in embedded CFF Expert and ExpertSubset fonts.**
+  A PDF that selected a glyph by name through `/Differences` could show
+  a blank space. The reader now resolves both predefined charsets and
+  preserves the charset and encoding when shrinking the font. (fdcy.7)
 - **Decode uncompressed runs in Group 3 and Group 4 fax scans.**
   A valid `CCITTFaxDecode` image could fail with a bad run or mode
   code when a row switched to literal pixels. The decoder now resumes

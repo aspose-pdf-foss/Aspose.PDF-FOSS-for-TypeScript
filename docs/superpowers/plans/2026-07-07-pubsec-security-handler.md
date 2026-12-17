@@ -1,5 +1,8 @@
 # Public-key (PubSec) Security Handler Implementation Plan
 
+> `9w91.4` distinguishes recipient key callbacks from custom handler registration.
+> See the [verification guide](../notes/2026-12-17-secure-input-trust-and-output.md).
+
 > **For agentic workers:** REQUIRED SUB-SKILL: Use superpowers:subagent-driven-development (recommended) or superpowers:executing-plans to implement this plan task-by-task. Steps use checkbox (`- [ ]`) syntax for tracking.
 
 **Goal:** Add certificate-based (public-key / PubSec) PDF encryption on Save and decryption on Open, alongside the existing password-based standard handler.

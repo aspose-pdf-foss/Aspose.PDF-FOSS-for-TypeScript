@@ -79,7 +79,7 @@ export class CffFont {
       for (const fdDictBytes of fdArray) this.loadPrivate(bytes, v, parseDict(fdDictBytes));
       if (this.fdLocalSubrs.length === 0) this.pushEmptyFd();
       this.fdSelect = fdSelectOff !== undefined ? parseFDSelect(bytes, v, fdSelectOff, this.numGlyphs) : () => 0;
-      this.cidToGidMap = parseCharsetCid(bytes, v, this.charsetOff, this.numGlyphs);
+      this.cidToGidMap = parseCharsetCid(v, this.charsetOff, this.numGlyphs);
     } else {
       this.loadPrivate(bytes, v, top);
       if (this.fdLocalSubrs.length === 0) this.pushEmptyFd();
@@ -289,22 +289,45 @@ export const bias = (n: number): number => (n < 1240 ? 107 : n < 33900 ? 1131 : 
 
 // ---------- charset / Encoding / FDSelect ----------
 
-/**
- * The charset's 16-bit field per gid, `gid -> value`, with gid 0 implicitly 0.
- *
- * A charset's byte layout is identical whether the font is CID-keyed or
- * name-keyed — only the meaning of that field differs (a CID vs a string SID) —
- * so both readers share this walk.
- *
- * `off === 0` is the predefined ISOAdobe charset, where the value equals the gid
- * for the whole range. Offsets 1 and 2 (Expert, ExpertSubset) are predefined
- * tables this does not carry: it returns an empty array rather than guess, and
- * callers must treat that as unresolvable.
- */
+// Predefined CFF charsets (Adobe TN 5176, Appendix C). These map glyph
+// indices to standard string IDs, independently of the font's Encoding.
+// Tables from Aspose.PDF-FOSS-for-Cpp db3c09f3 (see test/fixtures/cff).
+const EXPERT_SIDS: readonly number[] = [
+  0, 1, 229, 230, 231, 232, 233, 234, 235, 236, 237, 238, 13, 14, 15, 99,
+  239, 240, 241, 242, 243, 244, 245, 246, 247, 248, 27, 28, 249, 250, 251, 252,
+  253, 254, 255, 256, 257, 258, 259, 260, 261, 262, 263, 264, 265, 266, 109, 110,
+  267, 268, 269, 270, 271, 272, 273, 274, 275, 276, 277, 278, 279, 280, 281, 282,
+  283, 284, 285, 286, 287, 288, 289, 290, 291, 292, 293, 294, 295, 296, 297, 298,
+  299, 300, 301, 302, 303, 304, 305, 306, 307, 308, 309, 310, 311, 312, 313, 314,
+  315, 316, 317, 318, 158, 155, 163, 319, 320, 321, 322, 323, 324, 325, 326, 150,
+  164, 169, 327, 328, 329, 330, 331, 332, 333, 334, 335, 336, 337, 338, 339, 340,
+  341, 342, 343, 344, 345, 346, 347, 348, 349, 350, 351, 352, 353, 354, 355, 356,
+  357, 358, 359, 360, 361, 362, 363, 364, 365, 366, 367, 368, 369, 370, 371, 372,
+  373, 374, 375, 376, 377, 378,
+];
+const EXPERT_SUBSET_SIDS: readonly number[] = [
+  0, 1, 231, 232, 235, 236, 237, 238, 13, 14, 15, 99, 239, 240, 241, 242,
+  243, 244, 245, 246, 247, 248, 27, 28, 249, 250, 251, 253, 254, 255, 256, 257,
+  258, 259, 260, 261, 262, 263, 264, 265, 266, 109, 110, 267, 268, 269, 270, 272,
+  300, 301, 302, 305, 314, 315, 158, 155, 163, 320, 321, 322, 323, 324, 325, 326,
+  150, 164, 169, 327, 328, 329, 330, 331, 332, 333, 334, 335, 336, 337, 338, 339,
+  340, 341, 342, 343, 344, 345, 346,
+];
+
+/** Short fonts use a prefix. A glyph beyond a predefined table maps
+ *  to SID 0 (.notdef), including beyond the 229 ISOAdobe entries. */
 function parseCharsetSids(v: DataView, off: number, numGlyphs: number): number[] {
+  if (off === 0) return Array.from({ length: numGlyphs }, (_, gid) => gid < 229 ? gid : 0);
+  if (off === 1 || off === 2) {
+    const table = off === 1 ? EXPERT_SIDS : EXPERT_SUBSET_SIDS;
+    return Array.from({ length: numGlyphs }, (_, gid) => table[gid] ?? 0);
+  }
+  return parseCustomCharset(v, off, numGlyphs);
+}
+
+/** Only explicit charset data shares a layout between SIDs and CIDs. */
+function parseCustomCharset(v: DataView, off: number, numGlyphs: number): number[] {
   const sids: number[] = [0];                                    // gid 0 -> .notdef / CID 0
-  if (off === 0) { for (let g = 1; g < numGlyphs; g++) sids.push(g); return sids; }
-  if (off === 1 || off === 2) return [];                         // Expert / ExpertSubset: not carried
   const format = v.getUint8(off);
   let p = off + 1;
   if (format === 0) {
@@ -320,11 +343,15 @@ function parseCharsetSids(v: DataView, off: number, numGlyphs: number): number[]
 }
 
 /** For a CID-keyed font, map CID→GID from the charset (gid→CID). */
-function parseCharsetCid(bytes: Uint8Array, v: DataView, off: number, numGlyphs: number): Map<number, number> {
-  const map = new Map<number, number>();
-  map.set(0, 0);                                                 // gid 0 = CID 0 (.notdef)
-  const sids = parseCharsetSids(v, off, numGlyphs);
-  for (let gid = 1; gid < sids.length; gid++) map.set(sids[gid], gid);
+function parseCharsetCid(v: DataView, off: number, numGlyphs: number): Map<number, number> {
+  const map = new Map<number, number>([[0, 0]]);
+  if (off === 0) {
+    // Preserve identity mapping for a missing CID charset at any font size.
+    for (let gid = 1; gid < numGlyphs; gid++) map.set(gid, gid);
+  } else if (off > 2) {
+    const cids = parseCustomCharset(v, off, numGlyphs);
+    for (let gid = 1; gid < cids.length; gid++) map.set(cids[gid], gid);
+  }
   return map;
 }
 

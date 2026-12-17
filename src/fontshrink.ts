@@ -286,8 +286,11 @@ export function shrinkNameKeyedCff(cff: Uint8Array, keep: Set<number>): ShrinkRe
   const gsubr = writeIndex([]);
   const cs = writeIndex(charStrings);
 
-  // Rewrite only the offset-bearing operators; copy every other span verbatim.
-  const rewritten = new Set([15, 16, 17, 18]);
+  // Predefined charset and Encoding operands are selectors, with no
+  // data to relocate. Keep their original spans or they default to 0.
+  const rewritten = new Set([17, 18]);
+  if (charset) rewritten.add(15);
+  if (encoding) rewritten.add(16);
   const carried: DictSpan[] = parseDictSpans(topIdx.items[0]).filter((s) => !rewritten.has(s.op));
   const carriedBytes = cat(carried.map((s) => emitSpan(s.op, s.operands)));
 

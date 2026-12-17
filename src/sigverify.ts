@@ -57,7 +57,9 @@ export interface VerifyOptions {
    *  take precedence over paths to host roots. Without anchors or a host
    *  provider the chain stays unchecked. */
   trustAnchors?: Uint8Array[];
-  /** Opt in to host roots and untrusted intermediates, loaded once per verification. */
+  /** Load host roots and untrusted intermediates once when signed fields
+   *  are present. Provider failures reject verification. Revocation endpoint
+   *  discovery requires a separate opt-in. */
   hostTrust?: () => HostTrustStore | Promise<HostTrustStore>;
   /** Evaluation time for revocation evidence and for certificate validity when
    *  the signature has no verified timestamp. Defaults to the current time. */

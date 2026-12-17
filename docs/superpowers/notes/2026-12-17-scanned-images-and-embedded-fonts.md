@@ -1,0 +1,69 @@
+# Scanned images and embedded CFF fonts
+
+Epic `fdcy` covers 34 image cases and three predefined CFF charsets.
+Start with [Inspect a scanned page](../../../README.md#inspect-a-scanned-page)
+or [Inspect legacy fonts](../../../README.md#inspect-legacy-fonts-and-calculator-functions).
+The tests use the files in the linked fixture directories. Each directory
+records the upstream revision, reference generator and license.
+
+## Reproduce the checks
+
+```sh
+npm test -- test/jbig2-pages.test.ts test/jpeg-chroma.test.ts test/jpeg-lossless.test.ts test/ccitt-uncompressed.test.ts test/cff-predefined.test.ts test/readme-api.test.ts test/package-metadata.test.ts
+```
+
+On 17 December 2026, 161 tests in seven files passed on Node.js 24.16.0.
+The fixture counts below exclude synthetic boundary and error tests.
+[JPEG 2000](2026-12-16-jpx-acceptance.md) has its own acceptance suite.
+
+## Compare decoded data and rendered pixels
+
+Each image suite embeds the stream in a PDF and checks `Page.ToPixels`
+at the image's native dimensions. If the decoder matches but the page
+differs, check the PDF dictionary, sample polarity, masks and placement.
+
+| Issues | Reference | What the tests compare |
+| --- | --- | --- |
+| `fdcy.1–3` | [15 JBIG2 streams](../../../test/fixtures/jbig2/PROVENANCE.md) | [Page tests](../../../test/jbig2-pages.test.ts) compare active bits after inverting PBM polarity, then RGBA. Thirteen pages come from jbig2dec. The generator supplies the other two. |
+| `fdcy.4` | [Five DCT images](../../../test/fixtures/dctdecode/PROVENANCE.md#dct-colour-reconstruction) | [Chroma tests](../../../test/jpeg-chroma.test.ts) compare RGB PSNR excluding alpha. The threshold is 35 dB for 12-bit YCbCr and 40 dB for the other four. |
+| `fdcy.5` | [Nine SOF3 images](../../../test/fixtures/dctdecode/PROVENANCE.md) | [Lossless tests](../../../test/jpeg-lossless.test.ts) require exact bytes after scaling to 8 bits. They cover predictors 1–7, a 16-bit point transform and RGB restart intervals. |
+| `fdcy.6` | [Three fax streams in five configurations](../../../test/fixtures/ccitt/PROVENANCE.md) | [Fax tests](../../../test/ccitt-uncompressed.test.ts) compare whole packed rows including padding. Check both `BlackIs1` settings and the rendered pixels separately. |
+
+### JBIG2
+
+1. **Page selection.** Keep shared dictionaries available and filter by
+   page association before indexing segments. Compare the first page of
+   `ext_two_pages` and all three stripes of `ext_striped_unknown_height`.
+2. **Composition.** Move adaptive pixels without changing their context
+   positions. Clip signed region coordinates before applying OR, AND, XOR,
+   XNOR or REPLACE against the declared background.
+3. **Refinement.** Template 1 uses the reference pixel at (+1, 0) for
+   typical prediction. In `ext_symdict_refagg` the last strip has an
+   explicit IADS out-of-band marker. The older aggregate fixtures omit
+   it. In either form the dictionary must still read the IADW marker
+   that closes the height class.
+
+### JPEG and fax
+
+For JPEG, compare decoder samples directly. `ImageInfo.Decode()` returns
+the JPEG stream. Centred interpolation before colour conversion raised
+the odd progressive and 8-bit SOF1 results from 23.83 to 57.39 dB.
+Extend the active component edges, excluding block padding. For SOF3,
+restart prediction per component even mid-row, restore the point
+transform and round once when scaling to 8 bits.
+
+For fax, the mixed Group 3 stream exercises both row termination and
+end-of-line handling. In Group 4, a vertical copy after a literal run
+depends on the reconstructed reference row. A correct literal row
+followed by a wrong copy points to the transition back to coded runs.
+
+## Check the selected glyph
+
+[Predefined charset tests](../../../test/cff-predefined.test.ts) (`fdcy.7`)
+compare all five names in each [reference font](../../../test/fixtures/cff/PROVENANCE.md).
+The ISOAdobe, Expert and ExpertSubset tables contain 229, 166 and 87
+entries respectively. The PDF assigns code 65 to `/dollaroldstyle`.
+At 100 points the Expert triangle is 16 pixels wide (glyph 4) and the
+ExpertSubset triangle is eight pixels wide (glyph 2). A name match alone
+cannot prove the renderer used that outline. Keep predefined selectors
+when shrinking a name-keyed font and check CID-keyed fonts separately.

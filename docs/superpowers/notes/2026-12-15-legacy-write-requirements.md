@@ -7,6 +7,8 @@ fixtures, but no interoperability test for such a consumer. This completes
 the [roadmap](https://chatgpt.com/space/page_4c5f78062b0481919e8111a6a72b7e8b)
 H5/G27 qualification. The public API and defaults stay unchanged.
 
+See the [9w91 verification guide](2026-12-17-secure-input-trust-and-output.md) for the related reader, writer and trust checks.
+
 ## Evidence reviewed
 
 The pinned .NET [encryption code](https://github.com/aspose-pdf-foss/Aspose.PDF-FOSS-for-.NET/blob/f2031d86385754816d35804717d2e02a6e1ecbd6/src/Security/PdfEncryptor.cs#L152-L167)

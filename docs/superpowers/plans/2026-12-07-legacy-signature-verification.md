@@ -1,5 +1,8 @@
 # Historical Adobe signature verification implementation plan
 
+> `9w91.3` adds opt-in host roots. `9w91.5` retains verification-only support.
+> See the [verification guide](../notes/2026-12-17-secure-input-trust-and-output.md).
+
 Implement the [approved design](../specs/2026-12-07-legacy-signature-verification-design.md) for m8ye.1 using Node crypto and the repository's PDF and CMS readers.
 
 1. Produce independent signed PDFs and verify their provenance. Add failing public API tests for both subfilters, byte-range changes and separate trust verdicts.

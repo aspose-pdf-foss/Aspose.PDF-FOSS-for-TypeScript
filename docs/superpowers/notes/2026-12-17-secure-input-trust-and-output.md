@@ -1,0 +1,94 @@
+# Secure input, trust and optimized output
+
+Epic `9w91` delivered three capabilities. Two further tasks recorded
+decisions to defer new APIs. The tests below cover both the shipped
+behaviour and the limits of existing writers.
+
+## Reproduce the checks
+
+```sh
+npm test -- test/linearize.test.ts test/linearize-compressed.test.ts test/control-save.test.ts test/aesv4.test.ts test/pubsec.test.ts test/host-trust.test.ts test/node-revocation.test.ts test/revocation-discovery.test.ts test/security-handler-qualification.test.ts test/encrypt-save.test.ts test/sign-seed.test.ts test/legacy-adobe-signatures.test.ts test/readme-api.test.ts test/package-metadata.test.ts
+```
+
+On 17 December 2026, 202 tests in 14 files passed on Node.js 24.16.0
+with qpdf 12.3.2 on PATH. The independent qpdf test skips when the
+executable is unavailable. The transport tests simulate network I/O.
+
+## H1 · Compressed Fast Web View
+
+Run the [save example](../../../README.md#save-a-compressed-pdf-for-fast-web-view)
+on an unsigned plaintext PDF. Check the resulting file before reopening it.
+
+```sh
+qpdf --check report-web.pdf
+qpdf --check-linearization report-web.pdf
+```
+
+Both commands passed on the three-page `packedSectionsDoc` example.
+The [section tests](../../../test/linearize-compressed.test.ts) also read
+page one and its font using only the prefix through `/E`. Page dictionaries
+stay directly addressable. Page-private and shared objects are packed
+within their sections, so shared hints count each physical container once.
+Corrupting a type-2 cross-reference row exercises the difference between
+header detection and [structural verification](../../../src/linearize.ts).
+
+[Save controls](../../../test/control-save.test.ts) and
+[layout tests](../../../test/linearize.test.ts) cover incompatible options.
+Compressed output requires at least PDF 1.5 and rejects PDF/A-1. A
+linearized rewrite of an encrypted input requires `encrypt: false`.
+To keep password protection, omit `linearized` and choose a supported cipher.
+
+## H2 · Authenticated input
+
+The two [iText fixtures](../../../test/fixtures/itext-aesv4/PROVENANCE.md)
+isolate Standard V6/R7 string and stream authentication. One encrypts
+XMP. The other has clear XMP, an empty user password and an encrypted
+object stream. The [reader tests](../../../test/aesv4.test.ts) exercise
+both credentials, explicit crypt filters and file-backed reads.
+
+| Operation | Expected result |
+| --- | --- |
+| Open with the wrong password | `InvalidPasswordError` |
+| Change an authenticated string or stream tag | `PdfParseError`, including during recovery |
+| Preserve AESV4 or append a revision | `UnsupportedFeatureError` |
+| [Replace the password](../../../README.md#rewrite-an-aesv4-input) | Reopen with the new password and verify page text and XMP. The former password fails. |
+
+The password example preserved `GCM page` and `GCM title` after re-encryption.
+Per-value checks do not establish a document-wide MAC or authenticate
+plaintext XMP.
+
+## H3 Trust and discovery
+
+The [host tests](../../../test/host-trust.test.ts) use the same
+[OpenSSL-signed PDF](../../../test/fixtures/legacy-adobe-signatures/PROVENANCE.md)
+at a fixed evaluation time. Compare the results for a resolved signer.
+
+| Roots supplied | `chain` | `trustSource` |
+| --- | --- | --- |
+| No provider or anchors | `unchecked` | absent |
+| Empty host store | `untrusted` | absent |
+| Fixture root from the host | `trusted` | `host` |
+| Matching configured root, with or without the host root | `trusted` | `configured` |
+
+[Host trust](../../../README.md#use-host-trust) alone leaves revocation
+discovery off. The [Node adapter tests](../../../test/node-revocation.test.ts)
+check origin restrictions, DNS answers and the connection address.
+[Discovery tests](../../../test/revocation-discovery.test.ts) exercise
+request limits and evidence verification. For a live deployment, the
+[discovery options](../../../README.md#discover-revocation-endpoints)
+control which responders may receive requests. The example origin is
+a placeholder.
+
+## H4 and H5 · Deferred work
+
+- [Custom handler qualification](2026-12-15-custom-security-handler-qualification.md)
+  requires a partner format, a per-operation handler and an interoperability
+  fixture. [Dispatch tests](../../../test/security-handler-qualification.test.ts)
+  check that an unknown handler cannot fall through to a PubSec callback.
+- [Legacy writer requirements](2026-12-15-legacy-write-requirements.md)
+  require a named consumer, a pinned format and an interoperability test.
+  [Encryption tests](../../../test/encrypt-save.test.ts) distinguish
+  preservation of RC4-40 from new RC4-128 output. [Seed tests](../../../test/sign-seed.test.ts)
+  protect the default detached SHA-256 signature. The two
+  [historical Adobe forms](../../../README.md#verify-historical-adobe-signatures)
+  remain verification-only.

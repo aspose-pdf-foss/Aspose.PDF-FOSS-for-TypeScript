@@ -1,5 +1,8 @@
 # Public-key (PubSec) security handler — design
 
+> `9w91.4` distinguishes recipient key callbacks from custom handler registration.
+> See the [verification guide](../notes/2026-12-17-secure-input-trust-and-output.md).
+
 **Issue:** aspose-pdf-foss-for-ts-5av
 **Date:** 2026-07-07
 **Status:** approved (brainstorming)

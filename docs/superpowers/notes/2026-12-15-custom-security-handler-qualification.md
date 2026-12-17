@@ -7,6 +7,8 @@ that can be supplied for one operation, and an interoperability fixture.
 The evidence reviewed supplied no such combination. This closes the
 qualification task. Partner-format compatibility remains unverified.
 
+See the [9w91 verification guide](2026-12-17-secure-input-trust-and-output.md) for the related reader, writer and trust checks.
+
 ## Evidence reviewed
 
 - The pinned .NET [interface](https://github.com/aspose-pdf-foss/Aspose.PDF-FOSS-for-.NET/blob/f2031d86385754816d35804717d2e02a6e1ecbd6/src/Security/ICustomSecurityHandler.cs#L69-L123)

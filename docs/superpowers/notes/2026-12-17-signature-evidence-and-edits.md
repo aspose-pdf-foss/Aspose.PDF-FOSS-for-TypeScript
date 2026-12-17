@@ -5,6 +5,7 @@ Epic `lpfg` closed on 17 December 2026 at `b91b7978`. The
 shows how to inspect a signed file, preview an edit and compare the saved
 result with the original. The examples use local evidence. No live
 revocation endpoint or external signing service is required for these tests.
+For host roots and network controls, see the [trust and discovery checks](2026-12-17-secure-input-trust-and-output.md#h3-trust-and-discovery).
 
 ## What the regression tests establish
 

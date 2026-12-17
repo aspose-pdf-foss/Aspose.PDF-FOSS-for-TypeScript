@@ -179,7 +179,7 @@ function simpleCffMapper(doc: Document, font: PdfDict): { mapper?: CodeMapper; r
   if (cff.isCID) return { reason: 'simple font dict points at a CID-keyed CFF' };
 
   const names = cff.charsetNames();
-  if (!names.length) return { reason: 'CFF charset is predefined or unreadable' };
+  if (!names.length) return { reason: 'CFF charset is empty or unreadable' };
 
   const byName = new Map<string, number>();
   names.forEach((n, gid) => { if (n !== undefined && !byName.has(n)) byName.set(n, gid); });

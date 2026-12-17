@@ -1,5 +1,8 @@
 # Historical Adobe signature verification
 
+> `9w91.3` adds opt-in host roots. `9w91.5` retains verification-only support.
+> See the [verification guide](../notes/2026-12-17-secure-input-trust-and-output.md).
+
 Extend `Document.VerifySignatures()` with verification-only dispatch for `adbe.x509.rsa_sha1` and `adbe.pkcs7.sha1`. The first obtains the RSA signer from the signature dictionary's `/Cert`. The second verifies a CMS signature over an encapsulated SHA-1 digest and compares that digest with the signed PDF byte ranges.
 
 Expose the legacy subfilter and byte-range digest algorithm in the report alongside integrity, signature validity and the existing certificate-chain trust verdict. A successful historical verification does not assign a PAdES baseline level. Keep SHA-1 outside the signing API. DSA support requires a representative archive fixture.

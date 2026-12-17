@@ -1,5 +1,8 @@
 # Preserving encryption on save — implementation plan
 
+> `9w91.2` requires an explicit rewrite for AESV4. `9w91.5` records legacy writer limits.
+> See the [verification guide](../notes/2026-12-17-secure-input-trust-and-output.md).
+
 > **For agentic workers:** REQUIRED SUB-SKILL: Use superpowers:subagent-driven-development (recommended) or superpowers:executing-plans to implement this plan task-by-task. Steps use checkbox (`- [ ]`) syntax for tracking.
 
 **Goal:** a document opened encrypted is written encrypted again, on both the full rewrite and the incremental append, reusing the original `/Encrypt` dict and file key.

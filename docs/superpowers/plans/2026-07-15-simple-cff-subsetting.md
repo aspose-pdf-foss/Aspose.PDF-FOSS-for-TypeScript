@@ -1,5 +1,8 @@
 # Simple CFF Subsetting Implementation Plan (`4by`, remaining half)
 
+> `fdcy.7` preserves predefined charset selectors when shrinking fonts.
+> See the [verification guide](../notes/2026-12-17-scanned-images-and-embedded-fonts.md).
+
 > **For agentic workers:** REQUIRED SUB-SKILL: Use superpowers:subagent-driven-development (recommended) or superpowers:executing-plans to implement this plan task-by-task. Steps use checkbox (`- [ ]`) syntax for tracking.
 
 **Goal:** Let `Optimize` subset simple CFF fonts (`FontFile3` `/Subtype /Type1C`, plus `Type1`/`MMType1` dicts pointing at one) instead of skipping them, via a name-keyed shrink path that preserves the code→name→GID chain.

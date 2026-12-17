@@ -61,7 +61,7 @@ export function buildMinimalCff(): Uint8Array {
 /** A minimal CID-keyed CFF (ROS + charset + FDSelect + FDArray) with 2 glyphs and
  *  an identity charset (CID = GID); glyph 1 is the box charstring. All Top DICT
  *  offsets use the fixed 5-byte form so the layout can be computed in one pass. */
-export function buildCidCff(): Uint8Array {
+export function buildCidCff(invalidCharset?: 1 | 2): Uint8Array {
   const header = Uint8Array.from([1, 0, 4, 1]);
   const nameIndex = index([new TextEncoder().encode('CID')]);
   const stringIndex = index([new TextEncoder().encode('Adobe'), new TextEncoder().encode('Identity')]);  // SID 391, 392
@@ -86,7 +86,7 @@ export function buildCidCff(): Uint8Array {
   const topDict = concat([
     dictInt5(391), dictInt5(392), dictInt5(0), [12, 30],   // ROS
     dictInt5(csOff), [17],                                  // CharStrings
-    dictInt5(charsetOff), [15],                             // charset
+    dictInt5(invalidCharset ?? charsetOff), [15],           // charset
     dictInt5(fdArrayOff), [12, 36],                         // FDArray
     dictInt5(fdSelectOff), [12, 37],                        // FDSelect
   ]);
@@ -248,7 +248,7 @@ export function buildNameKeyedCff(n = 8): Uint8Array {
 
 /** A non-CID CFF with `n` glyphs (gid0 .notdef, the rest a 14-byte box), no
  *  subrs — sized so subsetting to a few glyphs is demonstrably smaller. */
-export function buildManyGlyphCff(n: number): Uint8Array {
+export function buildManyGlyphCff(n: number, charset?: 0 | 1 | 2, encoding?: 0 | 1): Uint8Array {
   const header = Uint8Array.from([1, 0, 4, 1]);
   const nameIndex = index([new TextEncoder().encode('MANY')]);
   const stringIndex = index([]);
@@ -259,11 +259,13 @@ export function buildManyGlyphCff(n: number): Uint8Array {
   for (let g = 1; g < n; g++) glyphs.push(box);
   const charStrings = index(glyphs);
 
-  const topBodyLen = 5 + 1;                            // CharStrings offset(17)
+  const selector = charset === undefined ? [] : [139 + charset, 15];
+  if (encoding !== undefined) selector.push(139 + encoding, 16);
+  const topBodyLen = selector.length + 5 + 1;            // optional selectors, CharStrings offset
   const topIndexLen = 2 + 1 + 2 + topBodyLen;
   const csOff = header.length + nameIndex.length + topIndexLen + stringIndex.length + gsubrIndex.length;
 
-  const topDict = concat([dictInt5(csOff), [17]]);
+  const topDict = concat([selector, dictInt5(csOff), [17]]);
   const topIndex = index([topDict]);
   return concat([header, nameIndex, topIndex, stringIndex, gsubrIndex, charStrings]);
 }

@@ -1,5 +1,8 @@
 # CCITT Group 3 Support + Group 4 Hardening Implementation Plan
 
+> `fdcy.6` adds uncompressed runs and transitions back to coded fax rows.
+> See the [verification guide](../notes/2026-12-17-scanned-images-and-embedded-fonts.md).
+
 > **For agentic workers:** REQUIRED SUB-SKILL: Use superpowers:subagent-driven-development (recommended) or superpowers:executing-plans to implement this plan task-by-task. Steps use checkbox (`- [ ]`) syntax for tracking.
 
 **Goal:** Extend `src/ccitt.ts` to decode PDF CCITTFaxDecode Group 3 1D (`K==0`) and 2D (`K>0`) in addition to the existing Group 4 (`K<0`), and harden all paths against EOL/EOFB framing and malformed data.

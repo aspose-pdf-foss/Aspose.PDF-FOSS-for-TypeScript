@@ -1,5 +1,8 @@
 # JPEG lossless decode (SOF3 Huffman / SOF11 arithmetic)
 
+> `fdcy.4–5` cover centred chroma sampling and standalone SOF3 at 2–16 bits.
+> See the [verification guide](../notes/2026-12-17-scanned-images-and-embedded-fonts.md).
+
 **Date:** 2026-07-13
 **Issue:** aspose-pdf-foss-for-ts-ac6.2 (Sub-project B of the arithmetic / lossless /
 differential / hierarchical bundle, ac6)
