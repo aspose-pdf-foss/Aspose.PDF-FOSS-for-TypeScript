@@ -1,5 +1,9 @@
 # Type 4 PostScript Calculator Functions Implementation Plan
 
+> **Implemented.** An evaluation fault uses range midpoints for the affected input.
+> See the [reader guide](../../../README.md#inspect-legacy-fonts-and-calculator-functions)
+> and [verification record](../notes/2026-12-17-legacy-fonts-and-functions.md).
+
 > **For agentic workers:** REQUIRED SUB-SKILL: Use superpowers:subagent-driven-development (recommended) or superpowers:executing-plans to implement this plan task-by-task. Steps use checkbox (`- [ ]`) syntax for tracking.
 
 **Goal:** Evaluate FunctionType 4 (PostScript calculator) functions, so shadings, Separation/DeviceN tint transforms and soft masks stop painting a flat wrong colour.

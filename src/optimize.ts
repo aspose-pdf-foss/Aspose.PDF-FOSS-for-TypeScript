@@ -36,8 +36,10 @@ export interface OptimizeOptions extends OperationControlOptions {
    *  `true` shorthand — it would mean "degrade my images at settings I did not
    *  choose". */
   images?: OptimizeImageOptions;
-  /** Losslessly encode 1-bit DeviceGray images and stencils as JBIG2 when
-   *  smaller. Off by default. Existing image codecs and PDF/A-1 are declined. */
+  /** Opt into lossless JBIG2 generic regions for indirect 1-bit DeviceGray
+   *  images and stencils. Replace only smaller payloads. Existing image
+   *  codecs, Brotli and documents declaring PDF/A-1 produce skips in
+   *  `report.jbig2`. Inline images are outside the scan. */
   jbig2?: boolean;
 }
 
@@ -73,7 +75,8 @@ export interface OptimizeReport {
   /** Lossless bilevel image rewrites and declines. Empty unless jbig2 is set;
    *  independent of the lossy JPEG images/skippedImages lists. */
   jbig2: BilevelOptimizationResult;
-  /** True when the images concern ran: output is no longer visually identical. */
+  /** True when the lossy JPEG pass ran, even if it replaced no image.
+   *  Lossless JBIG2 replacements alone leave this false. */
   lossy: boolean;
   dedup: { merged: number; bytesSaved: number };
   compress: { streams: number; bytesSaved: number };

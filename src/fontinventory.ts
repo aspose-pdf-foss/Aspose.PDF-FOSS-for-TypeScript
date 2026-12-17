@@ -36,7 +36,9 @@ export interface DocumentFont {
   /** Whether the document carries the glyphs: an embedded program, or a Type 3
    *  font's glyph procedures. */
   embedded: boolean;
-  /** The embedded program's kind; undefined when nothing is embedded, or when
+  /** `Type1` identifies `/FontFile`, `Type1C` a CFF program in `/FontFile3`
+   *  and `Type3` the font's own glyph procedures. This field is independent
+   *  of the declared `subtype`. Undefined when nothing is embedded, or when
    *  a `/FontFile3` names a `/Subtype` outside the three the format defines. */
   program?: FontProgramKind;
   /** The encoding as named: a predefined name (`WinAnsiEncoding`,

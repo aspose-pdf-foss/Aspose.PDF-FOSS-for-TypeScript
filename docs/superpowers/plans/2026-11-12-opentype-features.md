@@ -1,5 +1,8 @@
 # Selectable OpenType Features Implementation Plan
 
+> See the [current public guide](../../../README.md#choose-opentype-features)
+> and [verification record](../notes/2026-12-17-codecs-standards-and-loaders.md).
+
 Goal: enable boolean OpenType feature selections on existing shaped calls and
 individual rich-text runs, with matching widths and emitted glyphs.
 

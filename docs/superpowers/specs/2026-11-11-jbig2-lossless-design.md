@@ -1,5 +1,8 @@
 # Lossless JBIG2 optimization
 
+> See the [current public guide](../../../README.md#compress-bilevel-scans-with-jbig2)
+> and [verification record](../notes/2026-12-17-codecs-standards-and-loaders.md).
+
 Issue: `aspose-pdf-foss-for-ts-nh1t.1`. The user delegated design and implementation.
 
 ## Intent and approach

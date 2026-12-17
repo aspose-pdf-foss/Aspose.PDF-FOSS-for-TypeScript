@@ -1,5 +1,8 @@
 # Document thumbnails
 
+> See the [current public guide](../../../README.md#render-page-thumbnails)
+> and [verification record](../notes/2026-12-17-codecs-standards-and-loaders.md).
+
 Issue: `aspose-pdf-foss-for-ts-nh1t.6`.
 
 ## Intent and API

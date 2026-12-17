@@ -9,7 +9,10 @@ import { coverageOf } from './textcoverage.js';
 import { measureTextBlock, type AuthoringFont } from './stamp.js';
 import { PdfParseError, UnsupportedFeatureError, rethrowLimit } from './errors.js';
 
-/** Plain-text layout. Lengths are points; text is literal, never markup. */
+/** Literal text on A4 by default with 72 pt margins. Each form feed
+ *  starts a new section, including empty ones. Progress covers preparation
+ *  of every section before layout, then scoped phases such as `section1.layout`,
+ *  completed sections and metadata. */
 export interface PlainTextOptions extends Pick<FlowOptions,
   'format' | 'marginLeft' | 'marginRight' | 'marginTop' | 'marginBottom'>, OperationControlOptions {
   /** Default Courier. Use a document-owned embedded font for Unicode. */

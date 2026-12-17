@@ -1,5 +1,8 @@
 # Plain-text to PDF loader
 
+> See the [current public guide](../../../README.md#render-plain-text)
+> and [verification record](../notes/2026-12-17-codecs-standards-and-loaders.md).
+
 Issue: `aspose-pdf-foss-for-ts-nh1t.5`.
 
 Provide `Document.AddPlainText(text, options?)`, its cooperative async counterpart,

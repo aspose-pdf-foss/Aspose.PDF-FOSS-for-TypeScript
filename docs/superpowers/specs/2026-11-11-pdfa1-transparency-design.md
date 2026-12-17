@@ -1,5 +1,9 @@
 # Opt-in PDF/A-1 transparency flattening
 
+> See the [current public guide](../../../README.md#flatten-transparency-for-pdfa-1)
+> and [verification record](../notes/2026-12-17-codecs-standards-and-loaders.md).
+> Since `izia`, the invisible layer also retains vertical writing with `Identity-V`.
+
 Issue: `aspose-pdf-foss-for-ts-nh1t.2`. Continue the user's delegated design and
 inline implementation workflow without further design questions.
 
@@ -27,12 +31,11 @@ Signed documents and tagged pages (StructParents or marked-content IDs) are
 left unchanged by flattening: preserving signatures and structure associations
 takes priority over claiming a conversion succeeded.
 
-Final review also pins vertical-writing refusal: the existing glyphless font
-is Identity-H, which cannot preserve Identity-V selection geometry. Likewise,
-preserved optional-content layers and reachable PostScript resources prevent
-flattening that would discard them. Three regressions failed before these
-guards were added. This is a conservative scope ruling, not a successful
-remediation of those pages; transparency remains unresolved.
+The original implementation declined vertical text because its glyphless
+font used only Identity-H. The later `izia` change adds Identity-V for
+vertical selection geometry. Preserved optional-content layers and
+reachable PostScript resources still prevent flattening that would
+discard them. The conversion reports any remaining transparency.
 
 Resumed review also found annotation appearances that inherit page resources.
 Decline those pages (including indirect appearance states) instead of replacing

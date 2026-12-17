@@ -1,5 +1,8 @@
 # Plain-text Loader Implementation Plan
 
+> See the [current public guide](../../../README.md#render-plain-text)
+> and [verification record](../notes/2026-12-17-codecs-standards-and-loaders.md).
+
 Execution: inline; Beads `nh1t.5` owns task status.
 
 **Goal:** add monospace plain-text import with form-feed page breaks and a file wrapper.

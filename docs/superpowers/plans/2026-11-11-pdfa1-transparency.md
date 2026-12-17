@@ -1,5 +1,9 @@
 # PDF/A-1 Transparency Flattening Implementation Plan
 
+> See the [current public guide](../../../README.md#flatten-transparency-for-pdfa-1)
+> and [verification record](../notes/2026-12-17-codecs-standards-and-loaders.md).
+> Since `izia`, the invisible layer also retains vertical writing with `Identity-V`.
+
 Use superpowers:executing-plans inline and test-driven-development. Track work
 in bd, not markdown task lists.
 

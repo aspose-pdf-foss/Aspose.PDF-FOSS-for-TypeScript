@@ -1,5 +1,8 @@
 # Brotli Stream Filter Implementation Plan
 
+> See the [current public guide](../../../README.md#save-streams-with-brotli)
+> and [verification record](../notes/2026-12-17-codecs-standards-and-loaders.md).
+
 **Goal:** Decode Brotli streams within load limits and add opt-in save encoding.
 **Architecture:** Extend filters.ts and streamfilter.ts; serializer.ts declares
 the PDF 2.0 extension on copied output objects.

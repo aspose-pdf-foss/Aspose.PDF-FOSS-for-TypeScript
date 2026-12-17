@@ -32,6 +32,7 @@ PDF 2.0 migration.
 - [Dependencies](#dependencies)
 - [Quick Start](#quick-start)
 - [Additional Examples](#additional-examples)
+  - [Cancel operations and report progress](#cancel-operations-and-report-progress)
   - [Connect an AI model and choose a workflow](#connect-an-ai-model)
   - [Read scanned pages or add searchable text](#recognize-text-on-scanned-pages)
   - [Summarize, ask and describe images](#summarize-ask-and-describe-images)
@@ -41,7 +42,15 @@ PDF 2.0 migration.
   - [Assemble or replace a hybrid invoice](#assemble-or-replace-a-hybrid-invoice)
   - [Read and write XMP metadata](#read-and-write-xmp-metadata)
   - [Embed registered fonts during standards conversion](#embed-registered-fonts-during-standards-conversion)
+  - [Read CJK text and vertical columns](#read-cjk-text-and-vertical-columns)
+  - [Inspect legacy fonts and calculator functions](#inspect-legacy-fonts-and-calculator-functions)
+  - [Choose OpenType features](#choose-opentype-features)
+  - [Render plain text](#render-plain-text)
+  - [Compress bilevel scans with JBIG2](#compress-bilevel-scans-with-jbig2)
+  - [Save streams with Brotli](#save-streams-with-brotli)
   - [Flatten transparency on selected pages](#flatten-transparency-on-selected-pages)
+  - [Flatten transparency for PDF/A-1](#flatten-transparency-for-pdfa-1)
+  - [Render page thumbnails](#render-page-thumbnails)
 - [API Reference](#api-reference)
 - [Documentation & Resources](#documentation--resources)
 - [Scope and Limitations](#scope-and-limitations)
@@ -103,11 +112,12 @@ flowchart TD
 
 - **PostScript/EPS import** — `doc.AddPostScript(bytes, options?)` appends vector, image and extractable-text pages synchronously. Plain PS may emit multiple pages. EPS always emits one cropped page using outer DSC BoundingBox/HiResBoundingBox, including deferred trailer bounds and DOS TIFF/WMF preview wrappers. Jobs can download horizontal CID-keyed TrueType fonts, including outlines supplied incrementally through `GlyphDirectory`. Supply additional fonts explicitly with `fonts: [{ name, bytes }]`. Definitions and resource budgets are job-local. Failed jobs leave existing pages and objects unchanged. The interpreter supports a bounded language subset.
 
-- Render document previews with `doc.ToThumbnails({ maxSize: 256 })`: one image
+- Render [page thumbnails](#render-page-thumbnails) with `doc.ToThumbnails({ maxSize: 256 })`: one image
   per page, fitted to a pixel bound with rotation and aspect ratio preserved.
 - Parse both classic cross-reference tables and cross-reference streams, including object
   streams (`/ObjStm`); every filter (`FlateDecode` with PNG/TIFF predictors, `LZWDecode`,
-  `ASCII85Decode`, `ASCIIHexDecode`, `RunLengthDecode`) has a matching encoder. When the
+  `ASCII85Decode`, `ASCIIHexDecode`, `RunLengthDecode` and
+  [`BrotliDecode`](#save-streams-with-brotli)) has a matching encoder. When the
   cross-reference structure is damaged, `Document.Open` falls back to scanning the file and
   reports exactly what it repaired and lost through `doc.recovery`. `doc.Validate()` checks the
   page tree of any document, healthy or salvaged, and `doc.Repair()` fixes what it reports.
@@ -154,7 +164,7 @@ flowchart TD
 - Stamp and flow text with `AddText`/`AddTextBlock` and `doc.NewFlow`, using the 12 Standard-14
   Latin fonts or an embedded TrueType/OpenType/WOFF/WOFF2 font, with optional complex-text
   shaping for bidi, Arabic and OpenType GSUB/GPOS scripts.
-- Import literal plain text with `doc.AddPlainText` or `textFileToPdf`: Courier layout,
+- Import [literal plain text](#render-plain-text) with `doc.AddPlainText` or `textFileToPdf`: Courier layout,
   indentation and tab stops, wrapped lines, automatic pagination and form-feed page breaks.
   Missing glyphs are rejected; supply an embedded font for Unicode text.
 - Draw vector graphics with `page.Graphics()` (lines, shapes, gradients, tiling patterns) and
@@ -176,8 +186,9 @@ flowchart TD
 - Generate Code 128, Code 39, EAN-13, UPC-A, EAN-8, QR, PDF417, and Data Matrix barcodes as vector shapes
   or a 1-bit image mask. Impose pages into N-up sheets or a saddle-stitch booklet with
   `doc.NUp` or `doc.Booklet`.
-- Extract text (`GetText`, `GetTextFragments`, `GetStructuredText` — composite fonts resolved
-  through their `/CIDSystemInfo` and CID-to-Unicode tables), tables (`GetTables`, including
+- Read [CJK text and vertical columns](#read-cjk-text-and-vertical-columns)
+  using built-in Adobe mappings. Extract text with `GetText`,
+  `GetTextFragments` or `GetStructuredText`, tables (`GetTables`, including
   cross-page stitching and a `{ region }` option to constrain extraction to a page-space
   rectangle), and vector paths (`GetPaths`) from any page. Edit individual paths or
   export a selection to SVG. Search or replace text with `Search`/`ReplaceText`,
@@ -221,10 +232,10 @@ flowchart TD
   [editable worksheet fields and viewer calculations](#import-worksheets-as-interactive-forms).
   Export detected tables with optional native values, styles and pictures, or
   turn each PDF page into a positioned worksheet.
-- Optimize a document in place with `doc.Optimize({ fonts, dedup, compress })` — it subsets
-  embedded fonts, recompresses photographic images, and prunes unused `/AcroForm` resources
-  losslessly, returning an `OptimizeReport` naming anything it skipped — and convert pages or
-  images to grayscale.
+- Optimize fonts, duplicate streams, compression and form resources in place.
+  Opt into [lossless JBIG2](#compress-bilevel-scans-with-jbig2) for 1-bit scans
+  or lossy JPEG downsampling for photographs. Inspect `OptimizeReport` for
+  savings and skipped objects. Colour conversion is a separate operation.
 
 <details>
 <summary>View Full Capability Details</summary>
@@ -241,7 +252,7 @@ flowchart TD
 - **Text stamping** — `page.AddText(text, x, y, options)` stamps text (watermarks, page numbers) using any of the 12 Latin Standard-14 fonts (Helvetica/Times/Courier × regular/bold/italic) or a font embedded via `doc.AddFont`/`AddFontFile` (TrueType subset / OpenType, arbitrary Unicode), preserving existing content; supports font selection, font size, RGB color, rotation, opacity, and left/center/right alignment. `page.AddTextBlock(text, [x, y, w, h], options)` flows multi-line text into a rectangle with word-wrap, `align`/`valign`, custom `leading`, `rotate` (the whole block turns about the rect origin, without reflowing), and overflow remainder. Both accept **text decoration** — `underline`, `strikethrough` and a text-tight `background` fill (metrics-driven by default, or overridden per call), plus `behind` to sink the stamp beneath existing page content — forwarded through flow paragraphs, table cells, TOC rows and watermarks/headers/footers. `page.MeasureText(text, fontSize, font?)` returns the rendered width in points.
 - **Hyphenation** — opt-in `hyphenate: { lang }` on `AddTextBlock`, Flow paragraphs and lists (or once on the flow), table cells and `AddMarkdown`: a word that does not fit breaks at the rightmost Liang-pattern point that fits, with a drawn hyphen, and a word wider than the whole column hyphenates before falling back to the plain split. Patterns for en-US, en-GB, de, fr, es, it, nl, pt and pl come from TeX's hyph-utf8 (`hyphenationLanguages()` lists them); a tag matches by RFC 4647, so `en` and `de-AT` work, and an unlisted region falls back to its language (`en-AU` → en-US). French and Italian elisions (`l’organisation`) hyphenate too. `mode: 'manual'` uses only the soft hyphens (U+00AD) already in the text, which are then invisible except at a break. In a Standard-14 face the hyphen drawn at a break is written as WinAnsi code `0xAD` — the same glyph at the same width as `-` — so it extracts as a soft hyphen (U+00AD) rather than `-`, a later `ReplaceText({ adjust: 'reflow' })` knows it for a break and rejoins the word, and the Markdown, HTML, DOCX and EPUB exports join the two halves into one word; an embedded font draws `-`, since one of its glyphs has one Unicode meaning. Off by default, and then output is unchanged.
 - **Tab stops** — `tabStops` on `AddTextBlock`, Flow paragraphs, headings and list items (or once on the flow) moves the text after a tab to a stop: left, right, centre or decimal-aligned, with an optional leader — dots, middle dots, hyphens, underscores or a solid line. Past the last stop come default stops every `defaultTabInterval` (36pt). Stops are measured from the left text edge, before any indent, as Word measures them; a tab that finds no stop on its line ends the line. Leaders are artifacts in tagged output. `AddDocx` renders Word's own tab stops, resolved down the style chain. Off by default, and then a tab draws nothing, as before.
-- **Complex-text shaping (i18n)** — with an embedded OpenType font, `AddText` and `AddTextBlock` support Unicode bidi ordering, Arabic joining, GSUB substitution, and GPOS kerning and mark placement. Enable built-in shaping with `{ shape: true }`, or register a per-font callback with `doc.AddFont(bytes, { shaper })` for scripts such as Devanagari and Khmer. Use `GetText({ actualText: true })` to read caller-shaped text in logical order.
+- **Complex-text shaping (i18n)** — with an embedded OpenType font, `AddText` and `AddTextBlock` support Unicode bidi ordering, Arabic joining, GSUB substitution, and GPOS kerning and mark placement. [Choose OpenType features](#choose-opentype-features) for individual runs. Enable built-in shaping with `{ shape: true }`, or register a per-font callback with `doc.AddFont(bytes, { shaper })` for scripts such as Devanagari and Khmer. Use `GetText({ actualText: true })` to read caller-shaped text in logical order.
 - **Vector drawing** — `page.Graphics()` returns a buffered `PageGraphics` builder for lines, rectangles (square or rounded), circles/ellipses, arcs, polylines/polygons, and arbitrary paths with stroke/fill state (color, axial and radial gradient fills, tiling-pattern fills via `doc.NewTilingPattern`, line width/cap/join/miter-limit/dash, constant opacity); `apply()` splices the drawing into the page, preserving existing content. It draws *unmarked* content: in a tagged document that is reported by `ValidatePdfUa` as `UntaggedContent`, which is correct — wrap decoration in `BeginArtifact()` … `EndMarkedContent()`, and meaningful content in `BeginMarkedContent(type, element.NextMcid(page))`.
 - **Reusable templates** — `doc.NewTemplate(w, h)` returns a Form XObject template whose `page` accepts every authoring API (`AddText`, `AddImage`, `AddTable`, `Graphics()`, `AddSVGObject`); `PlaceOn(page, rect, opts?)` draws it on any number of pages from one allocated object, with `fit`/`opacity`/`rotation` and `/Figure`/`/Artifact` marking. The first placement freezes the template.
 - **Image insertion** — `page.AddImage(data, [x, y, w, h], opts?)` embeds a JPEG (`DCTDecode` passthrough — DeviceRGB/Gray/CMYK, with Adobe-APP14 CMYK inversion handled) or PNG (`FlateDecode`; palette, interlaced/Adam7, alpha→`/SMask`, and palette `tRNS`→`/SMask` handled) or BMP (decoded to samples and stored as `FlateDecode`; `BITMAPCOREHEADER` through `BITMAPV5HEADER`, 1/2/4/8-bit palettes kept as `/Indexed`, 16-bit RGB555 and `BI_BITFIELDS`, 24-bit, 32-bit BGRX and BGRA→`/SMask`, RLE4/RLE8, both row orders, and a `BI_JPEG`/`BI_PNG` payload unwrapped to its own route) or a TIFF (`FlateDecode`; both byte orders, strips and tiles, 1/2/4/8-bit gray and palette, 8-bit RGB and CMYK, CCITT G3/G4 through the same decoder the `CCITTFaxDecode` filter uses, LZW, Deflate, PackBits, horizontal differencing, associated and unassociated alpha, and multi-image files through `opts.page`) as an Image XObject and paints it at the given rectangle.
@@ -259,7 +270,18 @@ flowchart TD
 - **Barcodes** — `page.AddBarcode(spec, [x, y, w, h], opts?)` generates and places 1D (Code128, Code 39, EAN-13, UPC-A, EAN-8) and 2D (QR, PDF417, Data Matrix) barcodes as vector rectangles or a 1-bit `/ImageMask` stencil (`render: 'raster'`), with `color`, `quietZone`, human-readable `text` for 1D codes, `layer`, and structure marking (`tag`/`alt`/`artifact` — see below). QR auto-selects mode (numeric/alphanumeric/byte), version (1–40), and mask, at any of the four ECC levels; PDF417 takes an error-correction level and a column count, and Data Matrix ECC 200 a square or rectangular shape, both encoding non-Latin-1 text as UTF-8 under ECI 26. The pure generators (`makeCode128`/`makeCode39`/`makeEan13`/`makeUpcA`/`makeEan8`/`makeQr`/`makePdf417`/`makeDataMatrix`) return a module model for custom placement. Generation only — decoding is out of scope.
 - **Page composition** — `page.StampWith(src, opts?)` places another page's content (from this or another document) onto the page as a shared Form XObject — letterheads, watermarks, backgrounds. The source is imported once and left untouched; by default it is fitted to the page's CropBox and drawn on top (`mode: 'underlay'` draws behind), with `rect`, `opacity`, and an extra clockwise `rotate` (0/90/180/270) options. `doc.Overlay(src, opts?)` is the multi-page convenience: `src` may be a `Page` or a `Document` (first page used), imported **once** and placed on every page (or just `pages: [...]`) — the same `underlay` / `rect` / `opacity` / `rotate` options apply. `doc.NUp(cols, rows, opts?)` imposes the document's pages `cols`×`rows` per sheet into a **new** `Document` (this one untouched), each page scaled-to-fit and centered in its grid cell (`pageSize`, `margin`, `gutter`, row/column `order`, and `drawBorder` to frame each imposed cell for a readable proof sheet). `doc.Booklet(opts?)` imposes the pages as a saddle-stitch booklet into a **new** `Document` — padded to a multiple of 4 and reordered so printing duplex and folding down the middle reads in sequence, two pages per printed side (`binding` for an RTL book, `pageSize`, `margin`, `gutter`, and `creep` to compensate for the fore-edge push-out of nested sheets). By default the whole book is one signature; `sheetsPerSignature` splits it into several separately-folded signatures (40 nested sheets is not physically foldable), the last one short unless `padSignatures` pads every signature full. `page.Resize(box, opts?)` sets the MediaBox/CropBox (optionally scaling content to fill it) and `page.Scale(factor)` uniformly scales a page's content and boundary boxes.
 - **Page decoration** — `doc.AddWatermark(opts)` stamps a repeating text or image watermark across a page range (exactly one of `text`/`image`), `doc.AddHeaderFooter(opts)` fills up to three cells per band (`header`/`footer` × `left`/`center`/`right`), and `doc.AddBatesNumbering(opts?)` stamps a Bates sequence, returning the next unused number so a run chains across a document set. Text carries `{page}`/`{total}`/`{label}`/`{date}`/`{time}` tokens (and `{bates}`), resolved per page; an unknown token throws rather than stamping literal text. Pages are selected with a 1-based array or a range string (`'1-5,8,12-'`). Positioning presets (`diagonal`, `center`, the four corners and edge centers) anchor to the page **as displayed**, so stamps land correctly and upright regardless of `/Rotate` or a non-zero CropBox origin, with `opacity`, `rotate`, `margin`, and overlay/underlay options. A diagonal watermark auto-fits to the page diagonal; an image watermark is embedded once and shared across every stamped page. Pass `artifact: true` to any of the three to write each stamp as a typed pagination artifact — `/Artifact <</Type /Pagination /Subtype /Watermark>>`, or `/Header` or `/Footer` with its `/Attached` edge — which `page.Artifacts` then reports and which a tagged document does not count as untagged content. A Bates number takes Header or Footer from its band, and no subtype at `center` or `diagonal`. Off by default, so existing output is unchanged.
-- **Text extraction** — `page.GetText()` returns the page's visible text with reasonable word/line ordering. It walks the content stream coordinate-by-coordinate and decodes through simple-font encodings (WinAnsi/MacRoman/Standard/PDFDoc + `/Differences`), `/ToUnicode` CMaps, and composite (Type0) fonts, recursing into Form XObjects. A composite font's `/Encoding` resolves through its CMap — an embedded CMap stream or any of the 195 bundled predefined Adobe CMaps (Adobe-Japan1, GB1, CNS1, Korea1, KR, Identity), following `usecmap` chains — so codes of mixed byte-width (Shift-JIS, EUC, Big5, UHC) split correctly and each code maps to the CID that selects its glyph and its `/W` advance; a name outside the bundled set degrades to Identity. A font with no `/ToUnicode` — or a partial one — still extracts: the CID resolves to a character through Adobe's published table for the collection its `/CIDSystemInfo` names (Adobe-Japan1, GB1, CNS1, Korea1, KR, all bundled), with `/ToUnicode` taking precedence wherever it has an answer. A CID neither source can map contributes no text rather than a replacement character, and an unrecognised registry or ordering (including `Identity`, whose CIDs are glyph indices with no character meaning) is left unmapped rather than guessed at. Vertical writing (`/WMode 1`, the `-V` CMaps) is honoured: glyphs advance down the page by `/W2`/`/DW2` and are placed at their per-glyph vertical origins, and extraction reads each column top-to-bottom with columns ordered right-to-left, reporting `vertical: true` on the fragment. A page mixing directions lays each out under its own rule, vertical text first. Returns `""` for pages with no text. `page.GetTextFragments()` returns the same text as positioned `TextFragment[]` — runs of consecutive glyphs sharing one font, size, and baseline, each with a page-space `quad`, `fontSize`, and `fontName`. `page.GetStructuredText()` assembles those fragments into a `TextBlock[]` tree (blocks → lines → fragments) grouped by baseline, vertical gap, and left-edge alignment. All three answer **what the page shows**: text the document's default optional-content configuration hides — a switched-off watermark, a "do not print" overlay, a disabled CAD layer — is absent, exactly as it is from `ToImage`. Pass `{ includeHidden: true }` to ask instead what the file *contains*, which is what a forensic read or a redaction audit wants. The content-editing entries never need it: `ReplaceText`, `RedactText` and `MarkRedactText` always act on everything the file holds, because removing only the occurrences a viewer happens to show would leave the rest in the bytes while reporting success. A hidden run still advances the pen, so the visible text after it keeps its true position.
+- **Text extraction** — `page.GetText()` reads visible text in reading
+  order, including text in Form XObjects. Use `GetTextFragments()` for
+  positioned runs in content order and `GetStructuredText()` for a tree
+  of blocks, lines and fragments. All three exclude switched-off layers by
+  default. Pass `{ includeHidden: true }` to include them. Hidden glyphs
+  still advance the pen. Text replacement and redaction also inspect hidden
+  occurrences.
+- **[Composite fonts and vertical writing](#read-cjk-text-and-vertical-columns)** —
+  The library resolves embedded encoding maps and 195 predefined Adobe
+  CMaps. Five character collections supply Unicode when `/ToUnicode` is
+  missing or incomplete. Search, raster rendering, SVG and fixed-layout
+  HTML use the writing direction and metrics in the PDF.
 - **Table extraction** — `page.GetTables()` reads tagged tables or reconstructs
   grids from ruling lines and positioned text. [Read merged cells and nested tables](#read-merged-cells-and-nested-tables)
   using each cell's position, spans and optional child tables. Use `toHtml()`
@@ -270,6 +292,9 @@ flowchart TD
 - **Vector path extraction** — `page.GetPaths()` returns the page's painted vector graphics as positioned `PagePath[]`: each carries its subpaths (lines + cubic beziers, `re` normalized to a closed rectangle, `v`/`y` normalized to full cubics) in the drawing stream's user space, the CTM in effect at paint time, a device-space bounding box (including bezier control points), resolved fill/stroke color (sRGB `[r,g,b]` 0–255) with its colorspace family (`DeviceRGB`/`DeviceCMYK`/`ICCBased`/`Separation`/`Indexed`/`Pattern`/…), the fill rule (`nonzero`/`evenodd`), stroke line width (device units), clip usage (`W`/`W*`), and marked-content `mcid`/`artifact`. One `PagePath` is emitted per paint op (`S`/`f`/`B`/…; a clip-only `W n` too). Descends into nested Form XObjects. Shadings/gradients are reported as `space:'Pattern'` (not evaluated); dash arrays, line caps, and joins are out of scope. A path painted inside a hidden optional-content section — or by a form XObject the configuration hides — is absent, `{ includeHidden: true }` reports it, and the same applies to the ruling lines `GetTables` detects from.
 - **Image extraction to disk** — `saveImagesFile(inputPath, outDir, options?)` writes every embedded image as a file: `img-1.jpg`, `img-2.png`, … in document order, **with the extension always taken from the encoder's media type rather than from the source image**, since JPEG bytes under a `.png` give a file no viewer opens. Encoding is `ImageInfo.Save`’s, so the default is faithful and an unmasked `DCTDecode` is extracted byte for byte; pass `format: 'png'` or `'jpeg'` to force one. One file per *distinct* picture — identity is a hash of the encoded bytes, so a logo drawn on forty pages is written once. Returns `{ written, skipped }`: a picture that will not encode names itself, its page and its reason in `skipped` while its neighbours are still written.
 - **Artifact enumeration** — `page.Artifacts` lists the `/Artifact` marked-content scopes a page declares: decoration (running heads, rules, page backgrounds) that carries no meaning and that a screen reader skips. Each `PageArtifact` reports what the artifact says about itself — `type` (`Pagination`/`Layout`/`Page`/`Background`), `subtype` (`Header`/`Footer`/`Watermark`), `attached` edges, and the raw `properties` dict for keys the model does not name — plus `addr`, the `ContentAddr` naming the opening `BMC`/`BDC` (with the XObject chain for one inside a form) and `parent` for a nested scope. `bbox` is the declared `/BBox` where there is one and the measured extent of the enclosed ink where there is not, `bboxSource` saying which; an artifact that draws nothing reports no `bbox` at all. Descends into Form XObjects. Removal: `artifact.Remove()` deletes one, and `page.RemoveArtifacts(filter)` deletes every one a predicate or `{ type, subtype }` selects — `page.RemoveArtifacts({ subtype: 'Watermark' })` undoes `AddWatermark({ artifact: true })`. The whole span goes (marker, contents and `EMC`, even when it opens in one `/Contents` stream and closes in the next), and so does any resource only it used — the watermark's image or form, a font, an `/ExtGState` — so `Save` drops it from the file. A name other content on the page still uses, including a form that inherits the page's resources, is kept, and a `/Resources` dictionary the page shares with others is copied first, so no other page changes. An artifact inside a Form XObject is removed from this page's copy of the form. A handle taken before another removal is checked and refused with `RangeError` rather than cutting the wrong artifact. For furniture that was never marked as an artifact, `doc.FindWatermarks(opts?)` looks for untagged content repeated across pages: the same Form or image XObject drawn at the same place, or the same text at the same place, with digit runs matching any digits so `Page 3 of 10` and `Page 4 of 10` are one candidate. By default something must appear on at least half the pages in scope, and never fewer than two. It is a heuristic and reports candidates, not verdicts — a letterhead logo or a repeated table header qualifies too. An XObject candidate's `Remove()` deletes every occurrence (its `q … cm … Q` wrapper included) and prunes what only it used; a text candidate is reported only.
+- [Inspect legacy fonts and calculator functions](#inspect-legacy-fonts-and-calculator-functions) in an existing PDF.
+  Render Type 3 glyph procedures, embedded Type 1 outlines and Type 4
+  gradients and tints. Compare `doc.Fonts` with text positions and pixels.
 - **Font inventory** — `doc.Fonts` lists every font the pages' resources reach (forms included), once each, as `DocumentFont[]`: the `/BaseFont` name with its subset tag split off, the subtype (and a composite font's descendant subtype), whether it is `embedded` and which `program` kind (`Type1`, `TrueType`, `Type1C`, `CIDFontType0C`, `OpenType`, or `Type3`), the encoding as named and whether it is customised, and the live font dictionary. Two page lists are kept apart: `declaredOn`, the pages whose resources name the font, and `usedOn`, the pages that actually draw a glyph in it — so a font every page declares through one shared resource dictionary but only one page uses says so, and a font declared and never drawn reads `usedOn: []`. Fonts used only by annotation appearances or the form's default resources are not listed.
 - **Font embedding** — `doc.EmbedFonts()` embeds the fonts a document names and does not embed — simple (`/Type1`, `/MMType1`, `/TrueType`) and composite (`/Type0`), written as indirect objects or directly in a page's resources, an annotation appearance, a tiling pattern, a Type 3 font's resources or `/AcroForm /DR` — from a face in a folder registered with `RegisterFontFolder` or `RegisterSystemFonts` — a TrueType face, or an OpenType-CFF (`.otf`) face whose CFF is name-keyed, embedded as `/FontFile3 /Type1C` under a `/Type1` font. A symbolic font (Wingdings, Symbol) that states no encoding is embedded from a face with a (3,0) symbol cmap and stays a symbolic `/TrueType`, its codes reaching glyphs through that cmap. The face is found by **name** — its PostScript name, or its family in the font's own weight and slant, so Word's `TimesNewRoman,Bold` finds Times New Roman Bold — never by which characters it covers, since embedding a face states that it *is* the font named. Each font is kept only when every code the document shows in it has a glyph in the face and a `/Widths` entry within 1/1000 em of the face's advance, so no text moves; otherwise it is put back exactly as it was and reported with the reason and the code that disagreed. The program is shrunk to the glyphs shown (`subset: false` keeps it whole), and `bundledStandard14: true` gives a Standard-14 font with no registered face the bundled metric-compatible Liberation substitute. A Type 1 (`.pfb`/`.pfa`) face is embedded as itself in `/FontFile`, re-emitted with binary eexec and its three lengths, checked against each shown code's glyph name and charstring width, and subset by erasing the glyphs not shown while every name stays defined. A composite font whose encoding is `Identity-H` gets a TrueType face as a `CIDFontType2` with a `/CIDToGIDMap` built from what each CID means — the font's `/ToUnicode`, else Adobe's published table for its character collection — and is kept only when every shown CID has a glyph and a `/W` width matching the face; another encoding is reported. A font written directly in a resource dictionary has no object number, so its report record names the pages that declare it. A run that embeds nothing leaves the document unmodified.
 - **Font replacement** — `doc.ReplaceFont(from, to)` draws every glyph a document shows in one font in another: a Standard-14 face, or a font from `AddFont` or `LoadFontByName`. Every `Tf` that selects the old font — in page content, in each Form XObject on the way to its text (including forms that inherit the font from the content drawing them), and in every annotation appearance stream — selects the new one, an ExtGState whose `/Font` selects it is repointed, and every show string is re-encoded from its Unicode text. A form drawn once under the old font and once under another is given its own copy for the old-font drawing, and so is one drawn twice under word spacings that need different corrections. Glyphs stay exactly where they were, a kern after each one making up the difference in width (`Tc`, `Tw` and `Tz` included, with word spacing carried across when a space moves between a one-byte and a two-byte encoding); `positions: 'natural'` lets the new font's advances stand instead. No character is ever dropped: a glyph the new font cannot draw is written in the first of `fallbackFonts` that can, else in the old font again, and reported in `undrawable` by code. Form fields' `/DA` strings are pointed at the new font in `/AcroForm /DR` when it is a Standard-14 face — an embedded font is a subset that would lack whatever is typed into the field later, so `/DA` keeps the old font then. Once nothing on a page, in an appearance or in a `/DA` names the old font, it leaves those resources and `/DR`, so a fully replaced font leaves the file. Vertical text is written in a vertical form of the new font — the same embedded program under `Identity-V`, each glyph the face's own vertical form (`vrt2`, else `vert`) placed by its own `vmtx` metrics, with the kern keeping every glyph where it was — so an embedded `to` (or fallback) is needed: a Standard-14 face has no vertical form, and vertical text given one is left untouched and reported in `refused` as `vertical`. Text a tiling pattern's cell or a Type 3 font's glyph procedure draws is rewritten the same way, counted in `patterns` and `glyphProcedures`; a Type 3 font that states no `/Resources` of its own reads those of whatever shows it, so there is no one place to name the new font and it is reported in `refused` with reason `type3-glyph`, and a pattern with none is reported as `pattern` when it is painted under several resource dictionaries. Where no glyph of a page can be drawn in the new font or a fallback, the page is left as it was.
@@ -323,13 +348,13 @@ flowchart TD
 - **Tagged-PDF attribute semantics** — `StructElement.TableAttributes` / `ListAttributes` / `LayoutAttributes` interpret the `/A` + `/C` attribute dictionaries (resolving `/ClassMap` classes, `/A`-over-`/C` precedence) into typed views: table (`rowSpan`/`colSpan`/`headers`/`scope`/`summary`), list (`listNumbering`), and the full Layout owner (placement, writing mode, colors, borders, padding, indents, alignment, BBox, columns, ruby, …). `SetTableAttributes` / `SetListAttributes` / `SetLayoutAttributes` author them with typed partials (merged into `/A`; a field set to `undefined` deletes it).
 - **PDF/UA validation** — `doc.ValidatePdfUa(part?)` checks a curated, machine-checkable subset of PDF/UA-1 (ISO 14289-1): tagging present, document title and `/ViewerPreferences /DisplayDocTitle`, illustration alt text (`Figure`/`Formula`/`Form`), standard or `/RoleMap`-mapped structure types, heading-level nesting, table/list structure nesting, natural-language specification, and (heuristic, warning-only) untagged page content. It also reports missing or wrong PDF/UA identification (`pdfuaid:part`) at BOTH parts, as a WARNING rather than an error — the reference profile tags every identification rule `minor`, so a document whose only defect is a missing claim still reports `Passed`. Note part 1 wants `pdfuaid:part 1` and states no `rev` requirement, unlike part 2. Authoring writes no `pdfuaid`: making a conformance claim on your behalf is not the library's business, so call `ConvertToPdfUa()` or `SetXmp({ pdfuaPart: 1 })` when you want one. Returns a `ValidationReport` with `Issues` / `Errors` / `Warnings` (each a `ValidationIssue` carrying a stable `rule` id, `severity`, ISO/Matterhorn `clause`, and the offending `element`/`page`) and a `Passed` flag (true when there are no errors). Pass `2` for ISO 14289-2:2024, which adds `pdfuaid:part`/`pdfuaid:rev` identification, `/P` on every structure element, a catalog `/Metadata` stream, the structure-namespace rules, a single `Document` element in the PDF 2.0 standard structure namespace as the tree root’s only child, and the whole of clause 8.2.5 — the per-type structure requirements: a `TOCI` that identifies no target, the prohibited `H` and `Note` types, a footnote whose `/Ref` graph does not close in both directions, a link annotation outside a `Link`/`Reference` element or sharing one with a link that targets elsewhere, malformed `Ruby`/`Warichu` sequences, a labelled list with no numbering, an `LI` owning content directly, a misplaced `Caption`, MathML outside a `Formula`, and table regularity plus header connectivity (ISO 32000-2 14.8.5.7, an absent `/Scope` being filled in from the cell's position). It also answers clauses 8.9 and 8.10 — annotations and forms: an Invisible or NoView annotation that is not an artifact, a markup annotation not enclosed by an `Annot` element or whose `/RC` disagrees with its `/Contents`, `/Ink`, `/Screen`, `/3D` and `/RichMedia` annotations with no `/Contents` and a rubber stamp with neither `/Name` nor `/Contents`, a `/Popup` that is tagged, a file attachment whose `/FS` states no `/AFRelationship`, the prohibited `/Sound`, `/Movie` and `/TrapNet` subtypes, a zero-size widget or a printer's mark that is not an artifact, a watermark outside an `Annot`, a page carrying annotations with no `/Tabs` (a warning), an annotation whose `/Contents` and enclosing `/Alt` differ, a field widget outside a `Form` element or sharing one with another widget, an `/XFA` packet, a widget with neither a label nor `/Contents`, a text field whose `/RV` has no matching `/V`, and a signature whose appearance paints a graphic with no `/Alt` to describe it (asked per annotation rather than per content item, which the source records as an approximation). And it answers clause 8.4.5 — fonts and CMaps: every rendered font embedded and defining every glyph it shows, glyph widths that agree between the font dictionary and the font program (within one unit of 1/1000 em), the four TrueType encoding rules (a non-symbolic face needs a `(3,1)` or `(1,0)` cmap subtable and a `MacRomanEncoding` or `WinAnsiEncoding` base with Unicode-resolvable `/Differences`; a symbolic one needs a `(3,0)` or `(1,0)` subtable and must state no `/Encoding`), a composite font whose `/CIDSystemInfo` disagrees with its encoding CMap, an embedded `CIDFontType2` with no `/CIDToGIDMap`, a CMap outside ISO 32000-2 Table 116 that is not embedded or that references one, an embedded CMap whose `/WMode` disagrees with its stream dictionary, a code that maps to no Unicode value or to one containing U+0000/U+FEFF/U+FFFE, and any `.notdef` a text-showing operator references. Note **PDF 2.0 grants the Standard 14 no embedding exemption**, so a document drawing unembedded Helvetica reports at part 2; that the glyph rules report once per distinct (font, code, render mode) rather than once per character drawn; and that all but the `.notdef` rule exempt render mode 3, the invisible OCR layer of a scanned page. It also answers clauses 8.4.3, 8.4.4, 8.6, 8.7, 8.8 and 8.14.1: real content mapping to a Unicode private-use code point with no `/ActualText` or `/Alt` to say what it means, and those strings themselves containing one; a catalog that states no `/Lang`, and any `/Lang` — catalog, structure element or marked-content property list — that is not a valid language identifier; a human-readable text string using the private-use area; an optional-content configuration dictionary with a missing or empty `/Name` (only when a `/Configs` array is present) or carrying the prohibited `/AS`; a destination inside this document that is not a structure destination, both standalone and inside a GoTo action; and a file specification in `/EmbeddedFiles` with no `/Desc`. Part 1 is the default and is unchanged. Note an element that states no `/NS` is in the PDF 1.7 namespace by default and conformant at part 2, so a PDF/UA-1 tree needs no per-element change.
 - **PDF/A validation** — `doc.ValidatePdfA(level)` checks a curated, machine-decidable subset of PDF/A (ISO 19005) for parts 1–3 at every conformance level (`'1b'`/`'1a'`/`'2b'`/`'2u'`/`'2a'`/`'3b'`/`'3u'`/`'3a'`): no encryption, file `/ID` present, version ceiling, no external streams or prohibited filters (LZW everywhere; JPX/JBIG2 in part 1), no PostScript/reference XObjects, conformant identification XMP (`pdfaid:part`/`conformance`) and `/Info`↔XMP consistency, a PDF/A `/OutputIntent` whose ICC `/DestOutputProfile` is a profile of the device space the content actually uses (DeviceCMYK only under a CMYK profile, DeviceRGB only under an RGB one, DeviceGray under either), all fonts embedded with valid encodings (and `/ToUnicode` at level `u`/`a`), part-1 transparency limits (`/Group`, `/SMask`, blend modes, `/CA`/`/ca`), annotation appearance/flag/subtype constraints, no JavaScript/prohibited actions, `/NeedAppearances`/XFA form constraints, and (content-scan) device-color-without-intent, inline-image filters, and rendering intents. Device colour is detected from colour operators, inline images and image XObjects alike — an image's `/ColorSpace` counts whether it is a direct device name, a name into `/Resources /ColorSpace`, or an `/Indexed` array over a device base; `/ICCBased` and the other device-independent families do not. The structural checks shared with PDF/A-4 — ExtGState `/TR`/`/TR2`, image `/Alternates`/`/OPI`/`BitsPerComponent`, Form XObject `/OPI`, `/N`-only appearance dictionaries, Widget actions, halftones, `/NeedsRendering`, transparency blending spaces and `/DestOutputProfileRef` — apply at exactly the parts the standards carry them, each citing its own part's clause. Three differ by part rather than uniformly: a 16-bit image is legal at parts 2/3/4 and illegal at part 1, `/DestOutputProfileRef` is exempt on a `GTS_PDFX` output intent at parts 2/3 only, and a Widget's `/AA` is prohibited at parts 1–3 while PDF/A-4 exempts it. Level `a` additionally folds in the PDF/UA tagging checks (prefixed `UA:`). Returns the same `ValidationReport` (`Issues` / `Errors` / `Warnings` / `Passed`) as `ValidatePdfUa`, each `ValidationIssue` carrying a stable `rule` id, `severity`, ISO `clause`, and the offending `object`/`page`/`element`. At parts 1–3 it also checks the XMP packets — the catalog's and every object-level one — for properties that are neither predefined by the XMP 2004 (part 1) or 2005 (parts 2–3) schemas nor described in `pdfaExtension:schemas`, and checks each description's structure (`XmpPropertyNotDescribed`, `XmpExtensionContainer`, `XmpExtensionUndefinedField`, `XmpExtensionField`, `XmpExtensionValueType`). The predefined tables are generated from veraPDF's. Property VALUES are type-checked too (`XmpValueType`): each top-level property must match its type — from the packet's own extension schemas, then (parts 2–3) the catalog packet's, then the predefined XMP 2004/2005 set — covering the simple types (Integer, Real, Boolean, MIMEType, Date, GPSCoordinate, …), Bag/Seq/Alt arrays of any type, Lang Alt, and the structured types (Dimensions, Thumbnail, ResourceEvent, …) as well as a schema's own `pdfaSchema:valueType`s. A property with no known type is reported once, as undescribed, not again here. PDF/A-4 has no such rule.
-- **PDF/A conversion** — `doc.ConvertToPdfA(level, opts?)` runs repair passes for the requested `PdfALevel` (parts 1–4) and returns a `ConversionReport` (`applied` / `unresolved` / `passed`). It writes identification XMP (`pdfaid`) mirrored with `/Info`, adds an sRGB `/OutputIntent` (override via `opts.iccProfile`), normalizes annotation flags/opacity and generates field appearances (clearing `/NeedAppearances`), resets non-standard blend modes / `/Interpolate` / image rendering intents, drops `/Encoding` from symbolic TrueType, embeds the bundled substitute for a non-embedded font naming one of the 12 Latin Standard-14 faces (the Liberation face, as `/FontFile2`, shrunk to the glyphs shown — declined and left unresolved when a shown code's `/Widths` entry disagrees with the substitute's advance, when a shown code has no glyph in it, and for Symbol/ZapfDingbats; `preserve: ['fontEmbedding']` opts out), and (level `u`) synthesizes `/ToUnicode` for simple fonts. It also normalizes device colour to the output intent: a document using DeviceCMYK under an RGB intent is converted to DeviceRGB across content streams, form XObjects, Type 3 glyph procedures, tiling patterns, inline images, image XObjects, shadings and annotation colour arrays. A CMYK `DCTDecode` image takes the decode-and-re-encode route (both APP14 transforms, plain CMYK and YCCK) and comes out 8-bit DeviceRGB with the stale `/Decode` dropped; the report names the route each picture took. An `/ICCBased` image does not trigger conversion — it is device-independent and already conformant, so re-encoding it would lose quality for nothing. A Separation or DeviceN spot colour SURVIVES: rather than being flattened to process colour, the space is rebuilt over DeviceRGB — same kind, same colorant names, same component count, so every content stream that selects it is untouched — with its tint transform resampled into a type 0 function (`ConvertColorsOptions.preserveSpotColors`, off by default elsewhere so `ConvertToGrayscale` still greys spot colours). That conversion is the one the renderer itself applies, so the page renders identically. It runs **only toward an RGB intent** — under a caller-supplied CMYK or GRAY profile the content is left alone and reported unresolved, since naive maximum-black ink and colour-to-grey are real appearance changes (the same reason `ConvertToPdfX` makes its RGB→CMYK rewrite opt-in). DeviceGray needs no conversion under any intent, a document already matching its intent is untouched, and `preserve: ['deviceColor']` declines the pass. For PDF/A-1 the default pass removes inert page transparency groups. A page whose resources can use transparency remains unresolved by default. Set `flattenTransparency: true` to rasterize eligible pages at 150 DPI and retain searchable text, or pass `{ dpi }` to choose a resolution. Prohibited constructs that can only be removed — JavaScript/actions, multimedia annotations, `/XFA`, optional content (part 1), embedded files (part 1; parts 2/3 get `/AFRelationship`), PostScript XObjects — are removed by default and listed in `applied`; pass `opts.preserve` to keep specific categories (they then surface in `unresolved`) — including `'formActions'`, which keeps a Widget annotation's `/A` and `/AA` rather than deleting a push button's action and a field's keystroke scripts. After the passes, conversion re-runs `ValidatePdfA(level)`, so `unresolved`/`passed` exactly mirror the validator. **PDF/A-4 (`'4'`/`'4e'`/`'4f'`) is remediated too**, and its rule set is not a superset of parts 1–3, so conversion runs in both directions: identification writes `pdfaid:rev="2020"` with the conformance *absent* at the base level (`E`/`F` at 4e/4f), the catalog `/Version` is raised to `2.0` rather than lowered to a ceiling, JavaScript actions are **kept** rather than removed, and embedded files are never removed — instead a file spec gains `/UF` and `/AFRelationship` and the embedded stream a `/Subtype` MIME type. Part 4 additionally clears the ToggleNoView annotation flag and removes `/NeedsRendering`, `/Requirements`, `/AlternatePresentations`, page `/PresSteps`, non-`/DocMDP` `/Perms` keys, ExtGState `/TR` and `/HTO` (forcing `/TR2` to `/Default`), `/HalftoneName`, image `/Alternates` and `/OPI`, Form XObject `/OPI`, `/DestOutputProfileRef`, surplus PDF/A output intents, appearance-dictionary keys other than `/N`, and a Widget's `/A`; an unnamed optional-content configuration is given a name. The casualty is the document information dictionary: ISO 19005-4 permits `/Info` only alongside a catalog `/PieceInfo` and then only holding `/ModDate`, so conversion mirrors its fields into XMP first and then reduces it to `/ModDate` (with a `/PieceInfo`) or removes it (without one) — pass `opts.preserve: ['info']` to keep the dictionary and take an unresolved `InfoRestriction` instead. A PDF/A-4f document with no attachment reports `EmbeddedFilesRequired` unresolved, since conversion cannot synthesize one. At parts 1–3 it writes, in every metadata packet the document reaches (the catalog’s and any page- or object-level one), the missing `pdfaExtension:schemas` descriptions it can state truthfully — `pdfuaid` and `pdfxid` with their standard types, and any other simple text property as `Text` — and leaves an array, struct or URI in an unknown namespace unresolved; `preserve: ['extensionSchemas']` declines. It also repairs XMP values whose shape is wrong for their type — plain text where a Lang Alt or an array is expected (a plain `dc:title` or `dc:rights` becomes its `x-default` item, or an item in its own `xml:lang` when it states one, and a qualified value keeps its qualifiers on the item), a Bag where a Seq is expected and vice versa, a one-item Bag or Seq where an Alt is expected — keeping every value; anything wrong in content is left as written and reported unresolved, and `preserve: ['xmpValueTypes']` declines. `ConvertToPdfUa` and `ConvertToPdfX` do the same when the document already claims PDF/A part 1–3, so a PDF/A + PDF/UA or PDF/A + PDF/X document stays PDF/A. They write the `pdfuaid` or `pdfxid` description they need, and like `ConvertToPdfA` they also describe every other property still undescribed, not only their own.
+- **PDF/A conversion** — `doc.ConvertToPdfA(level, opts?)` runs repair passes for the requested `PdfALevel` (parts 1–4) and returns a `ConversionReport` (`applied` / `unresolved` / `passed`). It writes identification XMP (`pdfaid`) mirrored with `/Info`, adds an sRGB `/OutputIntent` (override via `opts.iccProfile`), normalizes annotation flags/opacity and generates field appearances (clearing `/NeedAppearances`), resets non-standard blend modes / `/Interpolate` / image rendering intents, drops `/Encoding` from symbolic TrueType, embeds the bundled substitute for a non-embedded font naming one of the 12 Latin Standard-14 faces (the Liberation face, as `/FontFile2`, shrunk to the glyphs shown — declined and left unresolved when a shown code's `/Widths` entry disagrees with the substitute's advance, when a shown code has no glyph in it, and for Symbol/ZapfDingbats; `preserve: ['fontEmbedding']` opts out), and (level `u`) synthesizes `/ToUnicode` for simple fonts. It also normalizes device colour to the output intent: a document using DeviceCMYK under an RGB intent is converted to DeviceRGB across content streams, form XObjects, Type 3 glyph procedures, tiling patterns, inline images, image XObjects, shadings and annotation colour arrays. A CMYK `DCTDecode` image takes the decode-and-re-encode route (both APP14 transforms, plain CMYK and YCCK) and comes out 8-bit DeviceRGB with the stale `/Decode` dropped; the report names the route each picture took. An `/ICCBased` image does not trigger conversion — it is device-independent and already conformant, so re-encoding it would lose quality for nothing. A Separation or DeviceN spot colour SURVIVES: rather than being flattened to process colour, the space is rebuilt over DeviceRGB — same kind, same colorant names, same component count, so every content stream that selects it is untouched — with its tint transform resampled into a type 0 function (`ConvertColorsOptions.preserveSpotColors`, off by default elsewhere so `ConvertToGrayscale` still greys spot colours). That conversion is the one the renderer itself applies, so the page renders identically. It runs **only toward an RGB intent** — under a caller-supplied CMYK or GRAY profile the content is left alone and reported unresolved, since naive maximum-black ink and colour-to-grey are real appearance changes (the same reason `ConvertToPdfX` makes its RGB→CMYK rewrite opt-in). DeviceGray needs no conversion under any intent, a document already matching its intent is untouched, and `preserve: ['deviceColor']` declines the pass. For PDF/A-1 the default pass removes inert page transparency groups. A page whose resources can use transparency remains unresolved by default. Set [`flattenTransparency: true`](#flatten-transparency-for-pdfa-1) to rasterize eligible pages at 150 DPI and retain searchable text, or pass `{ dpi }` to choose a resolution. Prohibited constructs that can only be removed — JavaScript/actions, multimedia annotations, `/XFA`, optional content (part 1), embedded files (part 1; parts 2/3 get `/AFRelationship`), PostScript XObjects — are removed by default and listed in `applied`; pass `opts.preserve` to keep specific categories (they then surface in `unresolved`) — including `'formActions'`, which keeps a Widget annotation's `/A` and `/AA` rather than deleting a push button's action and a field's keystroke scripts. After the passes, conversion re-runs `ValidatePdfA(level)`, so `unresolved`/`passed` exactly mirror the validator. **PDF/A-4 (`'4'`/`'4e'`/`'4f'`) is remediated too**, and its rule set is not a superset of parts 1–3, so conversion runs in both directions: identification writes `pdfaid:rev="2020"` with the conformance *absent* at the base level (`E`/`F` at 4e/4f), the catalog `/Version` is raised to `2.0` rather than lowered to a ceiling, JavaScript actions are **kept** rather than removed, and embedded files are never removed — instead a file spec gains `/UF` and `/AFRelationship` and the embedded stream a `/Subtype` MIME type. Part 4 additionally clears the ToggleNoView annotation flag and removes `/NeedsRendering`, `/Requirements`, `/AlternatePresentations`, page `/PresSteps`, non-`/DocMDP` `/Perms` keys, ExtGState `/TR` and `/HTO` (forcing `/TR2` to `/Default`), `/HalftoneName`, image `/Alternates` and `/OPI`, Form XObject `/OPI`, `/DestOutputProfileRef`, surplus PDF/A output intents, appearance-dictionary keys other than `/N`, and a Widget's `/A`; an unnamed optional-content configuration is given a name. The casualty is the document information dictionary: ISO 19005-4 permits `/Info` only alongside a catalog `/PieceInfo` and then only holding `/ModDate`, so conversion mirrors its fields into XMP first and then reduces it to `/ModDate` (with a `/PieceInfo`) or removes it (without one) — pass `opts.preserve: ['info']` to keep the dictionary and take an unresolved `InfoRestriction` instead. A PDF/A-4f document with no attachment reports `EmbeddedFilesRequired` unresolved, since conversion cannot synthesize one. At parts 1–3 it writes, in every metadata packet the document reaches (the catalog’s and any page- or object-level one), the missing `pdfaExtension:schemas` descriptions it can state truthfully — `pdfuaid` and `pdfxid` with their standard types, and any other simple text property as `Text` — and leaves an array, struct or URI in an unknown namespace unresolved; `preserve: ['extensionSchemas']` declines. It also repairs XMP values whose shape is wrong for their type — plain text where a Lang Alt or an array is expected (a plain `dc:title` or `dc:rights` becomes its `x-default` item, or an item in its own `xml:lang` when it states one, and a qualified value keeps its qualifiers on the item), a Bag where a Seq is expected and vice versa, a one-item Bag or Seq where an Alt is expected — keeping every value; anything wrong in content is left as written and reported unresolved, and `preserve: ['xmpValueTypes']` declines. `ConvertToPdfUa` and `ConvertToPdfX` do the same when the document already claims PDF/A part 1–3, so a PDF/A + PDF/UA or PDF/A + PDF/X document stays PDF/A. They write the `pdfuaid` or `pdfxid` description they need, and like `ConvertToPdfA` they also describe every other property still undescribed, not only their own.
 - **PDF/X validation** — `doc.ValidatePdfX(level)` checks a curated subset of ISO 15930. Use `'1a:2001'` or `'3:2002'` for edition-specific checks. The family targets `'1a'` and `'3'` accept historic and 2003 identification. `'4'` and `'4p'` use XMP identification. Checks cover output intents, print boxes, trapping, embedded fonts, color, transparency, filters, annotations and actions. The method returns a `ValidationReport`.
 - **PDF/X conversion** — `doc.ConvertToPdfX(level, opts?)` repairs the document in place. Select `'1a:2001'` or `'3:2002'` for historic output, or `'1a'` or `'3'` for the 2003 editions. The converter sets identification, trapping and page boxes, and repairs the output intent. Supply a press ICC profile through `opts.iccProfile`, a registered print condition through `opts.outputCondition` (default `'CGATS TR 001'`), or an external profile reference through `opts.outputProfileRef` for X-4p. `opts.convertColor` enables approximate RGB-to-CMYK conversion. Inspect `unresolved` on the returned `ConversionReport` before saving.
 - **Structural integrity** — `doc.Validate()` checks the page tree a document actually carries and returns the same `ValidationReport` as `ValidatePdfA`: `CatalogInvalid` (`/Root` is not a `/Type /Catalog`, or its `/Pages` is not a `/Type /Pages` dictionary), `PageTreeShared` (a node reached twice through `/Kids`, including a genuine `/Kids` cycle, which the walk survives), `PageCountMismatch` (an intermediate node whose `/Count` disagrees with the pages under it), `PageParentMismatch` (a kid whose `/Parent` is not the node listing it) and `PageMediaBoxMissing` (a page with no `/MediaBox` on itself or above it). It reads the raw object graph rather than `doc.Pages`, so damage made through a page's live `Dict` is visible, and it recovers from broken structures; cancellation and caller errors propagate. Two things are deliberately not failures: back-references (`/Parent`, an annotation's `/P`, an outline's `/Prev`) are required by the format, not cycles; and a reference to an object the file does not have is null (ISO 32000-1 7.3.10) — a `/Kids` entry naming nothing contributes no page, and only a `/Count` that then disagrees is reported. `doc.Repair()` fixes what `Validate()` reports in place and keeps the tree's shape: a shared node is copied, a cycle loses its back edge, a wrong `/Count` is recounted (and only on that node are dead `/Kids` entries dropped), a stale `/Parent` is repointed, and a page with no `/MediaBox` anywhere gets US Letter, the size the library already reported for it. It returns the issues it fixed; `CatalogInvalid` is not repairable. On a sound document it returns `[]` and touches nothing — not even the modified flag, so a following signature still appends to the original bytes. A page tree `Open` can build around is opened rather than refused: a page listed twice becomes two entries in `doc.Pages` over the same dictionary (editing one edits both, as the file says) until `Repair()` splits them, and a `/Kids` entry naming one of its own ancestors is skipped. Because a shared node is walked again, every node visited counts against `LoadLimits.maxObjects`, so a tree that fans out to billions of pages from a handful of objects raises `ResourceLimitError` instead. Page edits keep the tree sound themselves: `RemovePage`, `InsertPage`, `InsertPages` and `Reorder` re-list the document's pages directly under the root, and now first copy any `/MediaBox`, `/CropBox`, `/Resources` or `/Rotate` a page inherited from an intermediate node onto the page itself.
 - **PDF/UA remediation** — `doc.ConvertToPdfUa(opts?)` mechanically fixes the deterministic PDF/UA-1 defects and returns a `ConversionReport` (`applied` / `unresolved` / `passed`). It sets `/MarkInfo /Marked` on a tagged document, `/ViewerPreferences /DisplayDocTitle`, a document title (from `opts.title` when none is present), the catalog `/Lang` (from `opts.lang`), `/RoleMap` entries for used custom roles (from `opts.roleMap`, only when the target is a standard type), clears `/MarkInfo /Suspects`, and writes `pdfuaid` identification XMP. Defects that require human authoring — alt text, reading order, heading/table/list structure, and tagging of untagged content — are never fabricated; they surface in `unresolved`. After the passes, conversion re-runs `ValidatePdfUa()`, so `unresolved`/`passed` exactly mirror the validator. `opts.part: 2` targets PDF/UA-2 instead, additionally setting catalog `/Version 2.0`, writing `pdfuaid:rev 2024`, filling in any missing `/P`, and ensuring the single `Document` element in the PDF 2.0 namespace — wrapping existing top-level elements in one where the tree has several, which preserves their order; the re-validation then runs at that same part.
 - **Rendering (page → SVG)** — `page.ToSvg(options?)` interprets the content stream through a graphics-state machine and returns a standalone `<svg>` string: paths (fill nonzero/even-odd, stroke, dash/cap/join), positioned `<text>`, images as data URIs (JPEG passthrough + PNG re-encode, image masks), clipping, axial/radial gradients (the `sh` operator and PatternType 2 shading-pattern fills via `scn`, on paths and on text alike), and Form-XObject recursion, honoring the page `/Rotate` and `CropBox` (`{ box: 'media' }` selects the MediaBox). Color goes through the full Device/Indexed/ICC/Separation/DeviceN/Lab resolver. Unsupported content degrades (gray fallback / placeholder) rather than throwing. Zero runtime dependencies — the PNG encoder and PDF-function evaluator are pure-TS over `node:zlib`.
-- **Rendering (page → PNG/JPEG/TIFF/BMP/GIF/WebP)** — `page.ToImage(options?)` rasterizes the page with a pure-TypeScript software rasterizer and encodes it as PNG (default), JPEG (`{ format: 'jpeg', quality }`) or a baseline strip TIFF (`{ format: 'tiff', compression }`, Deflate by default; `doc.ToTiff({ pages })` writes a page range as ONE multi-page TIFF, which is what archival and fax pipelines interchange), sharing the same content-stream interpreter as `ToSvg`. It composites anti-aliased vector fills (nonzero/even-odd) and strokes onto an RGBA canvas using a signed-area coverage-accumulation scanline rasterizer, at device resolution set by `scale` (default 1 → 72 DPI) or a target `width`/`height` (aspect-preserving if only one is given), honoring `/Rotate` and the crop/media box. Strokes are outlined in user space (butt/round/square caps, miter/round/bevel joins, dash pattern + phase) and filled after the CTM, so line width stays correct under anisotropic/skewed transforms; zero-width lines render as ~1-device-pixel hairlines. Clipping paths (`W`/`W*`, incl. Form-XObject `/BBox`) build an anti-aliased coverage mask that fills/strokes/images multiply through, with a save/restore stack so nested clips compose to their intersection. Images are decoded to RGBA (Flate/LZW/CCITT samples, 8-bit Device/Indexed/ICC colorspaces, packed 1-bit DeviceGray scans with `/Decode` polarity, 1-bit `/ImageMask` stencils painted in the fill color, `/SMask` alpha) and drawn by inverse-mapping each device pixel to image UV with bilinear sampling and the local Y-flip; `/JPXDecode` (JPEG 2000) uses the decoded image grid and honours `/SMaskInData`, including premultiplied samples; `/DCTDecode` (JPEG — baseline, progressive, and the extended arithmetic/lossless/hierarchical modes) decodes through the built-in JPEG decoder and renders, honoring a grayscale Flate/LZW, DCT or JPX `/SMask`; `/JBIG2Decode` (the whole of ITU-T T.88's coding: generic, symbol-dictionary, text, refinement and halftone regions, arithmetic and MMR and Huffman alike) decodes to 1-bit samples and renders. Text is rasterized from embedded outlines — TrueType (`glyf`, simple + composite), CFF/OpenType-CFF (Type2 charstrings, incl. CID-keyed FDArray/FDSelect), and Type 1 (`/FontFile`: eexec decryption, `/Subrs`, flex through `callothersubr`, and `seac` composites) — filled nonzero, scaled by `fontSize/unitsPerEm` and placed per glyph by the text matrix × CTM (GID for Type0 via the `/Encoding` CMap's CID, then `/CIDToGIDMap` or the CFF charset, or the font `cmap` for simple fonts; a name-keyed program — Type 1, or CFF with no `cmap` — resolves through the glyph name that `/Differences`, the named base encoding, or the program's own `/Encoding` gives the code); non-embedded fonts render real glyph outlines from bundled substitute faces (Liberation for the 12 Latin faces, URW Standard Symbols/Dingbats for Symbol/ZapfDingbats), resolved by Unicode through each substitute's cmap while advances still follow the PDF's own widths; any glyph the substitute cannot resolve falls back to a low-coverage placeholder box. A font we cannot IDENTIFY gets no substitute at all and draws those boxes throughout, rather than Latin letters for symbols: that fires only when the descriptor is symbolic and not nonsymbolic, the name is no recognised Standard-14 one, no installed face matched, and the font states neither /Encoding nor /Differences — the last clause because the symbolic flag is widely wrong in the wild, so a mis-flagged text font must not become a page of boxes. Symbol, ZapfDingbats and a non-embedded Arial are recognised names and unaffected. You can also say which face stands in: `doc.AddFontSubstitution('Arial', 'Liberation Sans')` adds a rule, tried in the order added, matching the font's name or its family part (`Arial` catches `Arial-BoldMT` and `Arial,Bold`, not `ArialNarrow`); the substitute is looked up among the faces registered for rendering, keeping the font's bold and italic, or names a bundled `Helvetica`, `Times` or `Courier`. `doc.SetFontSubstitutionHandler(fn)` decides per font instead: it is asked first, once per font, with the font's name, style and a sample of up to 256 of its characters, and answers with a face name, font bytes, or `undefined` to leave the font to the rules; an error it throws reaches the caller of the render (a thrown non-`Error` value arrives wrapped in an `Error` whose `cause` is that value). Rules and handler change how pages RENDER text — `ToImage`, `ToTiff`, the HTML `backdrop: 'page'` image, `MakeSearchable`, `CompareRendering` — and nothing else: saved files, `EmbedFonts`, `ReplaceFont`, `ToSvg`, embedded-font HTML and the glyph-less `backdrop: 'raster'` images (which draw no text) are unaffected, and folders registered for authoring are not searched. That covers a **composite** (Type0) font as well as a simple one — the character a CID stands for comes from `/ToUnicode` first and the bundled Adobe collection table second, and a substituted composite font selects strictly by that character rather than by the CID, since a CID is not a character code. Only the Standard-14 faces are BUNDLED, so out of the box the substitute covers Latin and a non-embedded CJK font still shows placeholder boxes — unless you hand the renderer somewhere to look: `doc.RegisterRenderFontFolder(dir)` (or `RegisterRenderSystemFonts()`) makes it resolve an INSTALLED face instead, by `/BaseFont` — the PostScript name ahead of the family — and then by how much of what the font can emit the face actually covers, `ulUnicodeRange` narrowing the candidates and the real `cmap` deciding. It is opt-in, so with nothing registered a page renders identically on every machine; it affects rendering only, and no substituted program is written into the document. When a simple font's `/Widths` cannot answer — absent entirely, or short of the codes actually shown with no `/MissingWidth` — advances come from the embedded program itself (Type 1 `hsbw`, the CFF charstring width, or TrueType `hmtx`, each normalised out of its own units-per-em) rather than from a Standard-14 face the font is not. Type 3 fonts, whose glyphs are content streams rather than outlines, render by interpreting each code's `/CharProcs` procedure under the font's `/FontMatrix` and its own `/Resources` — so a glyph that draws an image, invokes a form XObject, or shows text in another font renders too — with `/Widths` scaled through that same matrix rather than the usual 1/1000; a procedure that shows its own font is skipped rather than recursed into. Optional content is honoured: a `BDC` section whose `/OC` the document's default configuration hides paints nothing, so a switched-off layer does not render — while the content inside it still runs, so a clip or transform set there applies to what follows exactly as in a viewer. An `/OC` operand that is an inline dictionary rather than a name in `/Properties` is left visible rather than guessed at. The text rendering mode (`Tr`, Table 106) governs how a run is painted: 0 fills, 1 strokes the glyph outlines through the same join/cap geometry a stroked path uses (at a half-width scaled by the CTM, since a line width is user-space and does not follow the font size), 2 does both, 3 paints nothing — which is what an OCR layer over a scan uses, and what keeps that transcription from printing over the image — and 4–6 paint as 0–2 do. Modes 4–7 also **clip**: the glyphs shown in a clipping mode accumulate across every show operator in the text object, and their union becomes the clipping path at `ET`, restored by `Q` like any other clip — so an image or gradient drawn through display type is visible only inside the letters. Where the glyphs cannot be outlined (a font that will not parse, or one drawn as placeholder boxes) the clip is left unchanged rather than emptied, so what follows shows unclipped rather than vanishing. The mode is graphics state, so it follows `q`/`Q` and is not reset by `BT`. Extraction is unaffected: `GetText` still returns an invisible run. Axial (type 2) and radial (type 3) shadings — painted via the `sh` operator or as PatternType 2 shading-pattern fills (`scn`, clipped in pattern space to the filled path — or, for text, to the glyph outlines, so a gradient runs across a line of type rather than flooding its box) — are sampled per device pixel through the PDF-function evaluator and colorspace resolver (sampled, exponential, stitching and PostScript-calculator functions — types 0, 2, 3 and 4; with `/Extend` and a 257-entry color LUT), composited under the active clip. **Gouraud meshes** (free-form type 4 and lattice-form type 5) paint their triangles with the vertex colours interpolated barycentrically — free-form topology from the per-vertex edge flag, lattice from `/VerticesPerRow` — and a mesh carrying a `/Function` interpolates the parametric value and evaluates it after, so a non-linear function is honoured rather than approximated by interpolating its results. Triangles are walked over their own bounding boxes, so the cost follows the mesh rather than the page. **Function-based** shadings (type 1) map each device pixel back through the CTM and the inverse of the shading's own `/Matrix` into the function's domain and evaluate it there, so a two-dimensional colour field paints as stated; a point outside `/Domain` paints nothing. There is no lookup table for these — a 2-D domain has no single parameter to index — so the function runs per pixel and a full-page type 1 costs proportionally more than a gradient. The two common shading entries are honoured for every type: `/BBox` confines the paint to its rectangle in the shading's target space, and `/Background` fills what the shading itself does not cover, but only where the shading is a pattern fill, since ISO 32000-1 §8.7.4.3 ignores it under `sh`. **Coons and tensor patch meshes** (types 6 and 7) tessellate against the device scale and paint the same way. A patch states its boundary as twelve control points walking a 4×4 tensor net's border, and an edge flag lets it share four of them — plus two of its four corner colours — with its predecessor, so a strip of patches joins exactly; a Coons patch derives the four interior control points a tensor patch states outright, so both are one surface. How finely a patch subdivides follows from its control net in device space and from its corner-colour spread, capped by the patch's own device size, so a mesh of many small patches costs its pixels rather than its patch count. A continuation patch with nothing to continue is dropped rather than guessed at. With that, every shading type ISO 32000-1 defines renders; a mesh that cannot be read, and a malformed type 1 — one with no `/Function`, or a singular `/Matrix` — degrade to a mid-gray fill. `ToSvg` draws axial and radial shadings only, degrading every mesh type and function-based shadings too: no SVG gradient element can express a two-dimensional function field or a patch surface. Tiling patterns (PatternType 1, colored and uncolored) render by interpreting the pattern cell **once** into an offscreen buffer and replicating it across the `/XStep`/`/YStep` lattice — as `scn` fills and as `SCN` stroke patterns, the latter clipped to the stroke outline; degenerate steps fall back to the `/BBox` extent, and past 65,536 tiles a fill degrades to the cell's mean color. `/ExtGState` is honored (`gs`): constant alpha (`ca`/`CA`) multiplies into coverage, all sixteen blend modes apply (`/BM`, ISO 32000-1 §11.3.5, including the four non-separable ones, and the array form of the key), and `/SMask` soft masks (`/Luminosity` and `/Alpha`, honoring `/BC` and `/TR`) render their `/G` group to an offscreen and composite as a per-pixel mask held separately from the clip, so `/SMask /None` clears the mask without discarding the clip. Transparency groups (`/Group`) that carry group alpha, a blend mode, or an active soft mask render to their own buffer and composite as a unit — regardless of `/I` — so overlapping content inside a group does not double-darken; a non-isolated group whose contents blend seeds its buffer from the page backdrop and subtracts it back out (§11.4.6) so inner blends see the page. Offscreen buffers are allocated over the active region rather than the full page, and nest up to 8 deep. OVERPRINT is previewed: with `/OP` or `/op` set, a paint in a device subtractive space darkens the backdrop per channel rather than replacing it, so an overprinted spot or plate over CMYK reads as it will print. `/OPM 1` is what makes a zero-valued DeviceCMYK component leave its plate alone; a Separation or DeviceN space needs no mode, naming a subset of the colorants already. DeviceRGB and the CIE-based spaces are unaffected, and an explicit `/BM` wins over overprint. This is a PREVIEW rather than a plate-accurate separation model — the canvas is RGB, so it is exact where a paint darkens a plate and wrong where one would lighten a plate already inked, which RGB cannot represent. Fills, strokes, text and image masks overprint; a colour image in a subtractive space does not. `mode` selects the output colour mode: `'rgb'` (default), `'gray'` (Rec. 601 luminance, the same rule `ConvertColors` uses) or `'bilevel'` (a cut at `threshold`, an integer 0..255 defaulting to 128, with optional Floyd–Steinberg dithering for PNG and TIFF). What the mode states is the *pixels*; how compactly a container encodes them is per-format. PNG and TIFF encode grayscale and bilevel pixels natively. Bilevel TIFF uses one bit per pixel and accepts CCITT Group 3 (1D) or Group 4 compression. For example, `ToImage({ format: 'tiff', compression: 'g4', mode: 'bilevel' })` writes one page, and `doc.ToTiff` writes selected pages in one file. JPEG carries grey natively as one component and **refuses** bilevel, since thresholded pixels through a DCT come back ringing round every edge. GIF reaches both exactly through its palette. BMP has no grey form here and writes 24-bit with equal channels — the right picture in a fatter file. A non-rgb mode with `background: 'transparent'` is refused rather than silently composited. `background: 'transparent'` yields an RGBA PNG with the unpainted area transparent; the default is an opaque white RGB PNG. JPEG output (`{ format: 'jpeg' }`, `{ quality }` 1..100 on the IJG scale, default 75) encodes the same render as baseline JPEG; because JPEG has no alpha channel it **refuses** `background: 'transparent'` rather than compositing onto white, so a transparency request cannot go missing without a signal. Annotation and form-field appearances composite over the page content: each visible annotation's `/AP /N` stream (with `/AS` selecting the sub-state for checkbox/radio widgets) is drawn as a Form XObject mapped from its `/BBox`+`/Matrix` onto its `/Rect`, so stamps, filled fields, and signature appearances render — pass `annotations: false` to draw page content only. Hidden (`/F` bit 2), NoView (`/F` bit 6), and `/Popup` annotations are skipped, as are those without a usable appearance; a malformed appearance degrades on its own without affecting the rest of the page. Unsupported content degrades rather than throwing.
+- **Rendering (page → PNG/JPEG/TIFF/BMP/GIF/WebP)** — `page.ToImage(options?)` rasterizes the page with a pure-TypeScript software rasterizer and encodes it as PNG (default), JPEG (`{ format: 'jpeg', quality }`) or a baseline strip TIFF (`{ format: 'tiff', compression }`, Deflate by default; `doc.ToTiff({ pages })` writes a page range as ONE multi-page TIFF, which is what archival and fax pipelines interchange), sharing the same content-stream interpreter as `ToSvg`. It composites anti-aliased vector fills (nonzero/even-odd) and strokes onto an RGBA canvas using a signed-area coverage-accumulation scanline rasterizer, at device resolution set by `scale` (default 1 → 72 DPI) or a target `width`/`height` (aspect-preserving if only one is given), honoring `/Rotate` and the crop/media box. Strokes are outlined in user space (butt/round/square caps, miter/round/bevel joins, dash pattern + phase) and filled after the CTM, so line width stays correct under anisotropic/skewed transforms; zero-width lines render as ~1-device-pixel hairlines. Clipping paths (`W`/`W*`, incl. Form-XObject `/BBox`) build an anti-aliased coverage mask that fills/strokes/images multiply through, with a save/restore stack so nested clips compose to their intersection. Images are decoded to RGBA (Flate/LZW/CCITT samples, 8-bit Device/Indexed/ICC colorspaces, packed 1-bit DeviceGray scans with `/Decode` polarity, 1-bit `/ImageMask` stencils painted in the fill color, `/SMask` alpha) and drawn by inverse-mapping each device pixel to image UV with bilinear sampling and the local Y-flip; `/JPXDecode` (JPEG 2000) uses the decoded image grid and honours `/SMaskInData`, including premultiplied samples; `/DCTDecode` (JPEG — baseline, progressive, and the extended arithmetic/lossless/hierarchical modes) decodes through the built-in JPEG decoder and renders, honoring a grayscale Flate/LZW, DCT or JPX `/SMask`; `/JBIG2Decode` decodes the [first embedded page](#jbig2-decoding) to 1-bit samples and renders it. Text is rasterized from embedded outlines — TrueType (`glyf`, simple + composite), CFF/OpenType-CFF (Type2 charstrings, incl. CID-keyed FDArray/FDSelect), and Type 1 (`/FontFile`: eexec decryption, `/Subrs`, flex through `callothersubr`, and `seac` composites) — filled nonzero, scaled by `fontSize/unitsPerEm` and placed per glyph by the text matrix × CTM (GID for Type0 via the `/Encoding` CMap's CID, then `/CIDToGIDMap` or the CFF charset, or the font `cmap` for simple fonts; a name-keyed program — Type 1, or CFF with no `cmap` — resolves through the glyph name that `/Differences`, the named base encoding, or the program's own `/Encoding` gives the code); non-embedded fonts render real glyph outlines from bundled substitute faces (Liberation for the 12 Latin faces, URW Standard Symbols/Dingbats for Symbol/ZapfDingbats), resolved by Unicode through each substitute's cmap while advances still follow the PDF's own widths; any glyph the substitute cannot resolve falls back to a low-coverage placeholder box. A font we cannot IDENTIFY gets no substitute at all and draws those boxes throughout, rather than Latin letters for symbols: that fires only when the descriptor is symbolic and not nonsymbolic, the name is no recognised Standard-14 one, no installed face matched, and the font states neither /Encoding nor /Differences — the last clause because the symbolic flag is widely wrong in the wild, so a mis-flagged text font must not become a page of boxes. Symbol, ZapfDingbats and a non-embedded Arial are recognised names and unaffected. You can also say which face stands in: `doc.AddFontSubstitution('Arial', 'Liberation Sans')` adds a rule, tried in the order added, matching the font's name or its family part (`Arial` catches `Arial-BoldMT` and `Arial,Bold`, not `ArialNarrow`); the substitute is looked up among the faces registered for rendering, keeping the font's bold and italic, or names a bundled `Helvetica`, `Times` or `Courier`. `doc.SetFontSubstitutionHandler(fn)` decides per font instead: it is asked first, once per font, with the font's name, style and a sample of up to 256 of its characters, and answers with a face name, font bytes, or `undefined` to leave the font to the rules; an error it throws reaches the caller of the render (a thrown non-`Error` value arrives wrapped in an `Error` whose `cause` is that value). Rules and handler change how pages RENDER text — `ToImage`, `ToTiff`, the HTML `backdrop: 'page'` image, `MakeSearchable`, `CompareRendering` — and nothing else: saved files, `EmbedFonts`, `ReplaceFont`, `ToSvg`, embedded-font HTML and the glyph-less `backdrop: 'raster'` images (which draw no text) are unaffected, and folders registered for authoring are not searched. That covers a **composite** (Type0) font as well as a simple one — the character a CID stands for comes from `/ToUnicode` first and the bundled Adobe collection table second, and a substituted composite font selects strictly by that character rather than by the CID, since a CID is not a character code. Only the Standard-14 faces are BUNDLED, so out of the box the substitute covers Latin and a non-embedded CJK font still shows placeholder boxes — unless you hand the renderer somewhere to look: `doc.RegisterRenderFontFolder(dir)` (or `RegisterRenderSystemFonts()`) makes it resolve an INSTALLED face instead, by `/BaseFont` — the PostScript name ahead of the family — and then by how much of what the font can emit the face actually covers, `ulUnicodeRange` narrowing the candidates and the real `cmap` deciding. It is opt-in, so with nothing registered a page renders identically on every machine; it affects rendering only, and no substituted program is written into the document. When a simple font's `/Widths` cannot answer — absent entirely, or short of the codes actually shown with no `/MissingWidth` — advances come from the embedded program itself (Type 1 `hsbw`, the CFF charstring width, or TrueType `hmtx`, each normalised out of its own units-per-em) rather than from a Standard-14 face the font is not. Type 3 fonts, whose glyphs are content streams rather than outlines, render by interpreting each code's `/CharProcs` procedure under the font's `/FontMatrix` and its own `/Resources` — so a glyph that draws an image, invokes a form XObject, or shows text in another font renders too — with `/Widths` scaled through that same matrix rather than the usual 1/1000; a procedure that shows its own font is skipped rather than recursed into. Optional content is honoured: a `BDC` section whose `/OC` the document's default configuration hides paints nothing, so a switched-off layer does not render — while the content inside it still runs, so a clip or transform set there applies to what follows exactly as in a viewer. An `/OC` operand that is an inline dictionary rather than a name in `/Properties` is left visible rather than guessed at. The text rendering mode (`Tr`, Table 106) governs how a run is painted: 0 fills, 1 strokes the glyph outlines through the same join/cap geometry a stroked path uses (at a half-width scaled by the CTM, since a line width is user-space and does not follow the font size), 2 does both, 3 paints nothing — which is what an OCR layer over a scan uses, and what keeps that transcription from printing over the image — and 4–6 paint as 0–2 do. Modes 4–7 also **clip**: the glyphs shown in a clipping mode accumulate across every show operator in the text object, and their union becomes the clipping path at `ET`, restored by `Q` like any other clip — so an image or gradient drawn through display type is visible only inside the letters. Where the glyphs cannot be outlined (a font that will not parse, or one drawn as placeholder boxes) the clip is left unchanged rather than emptied, so what follows shows unclipped rather than vanishing. The mode is graphics state, so it follows `q`/`Q` and is not reset by `BT`. Extraction is unaffected: `GetText` still returns an invisible run. Axial (type 2) and radial (type 3) shadings — painted via the `sh` operator or as PatternType 2 shading-pattern fills (`scn`, clipped in pattern space to the filled path — or, for text, to the glyph outlines, so a gradient runs across a line of type rather than flooding its box) — are sampled per device pixel through the PDF-function evaluator and colorspace resolver (sampled, exponential, stitching and PostScript-calculator functions — types 0, 2, 3 and 4; with `/Extend` and a 257-entry color LUT), composited under the active clip. **Gouraud meshes** (free-form type 4 and lattice-form type 5) paint their triangles with the vertex colours interpolated barycentrically — free-form topology from the per-vertex edge flag, lattice from `/VerticesPerRow` — and a mesh carrying a `/Function` interpolates the parametric value and evaluates it after, so a non-linear function is honoured rather than approximated by interpolating its results. Triangles are walked over their own bounding boxes, so the cost follows the mesh rather than the page. **Function-based** shadings (type 1) map each device pixel back through the CTM and the inverse of the shading's own `/Matrix` into the function's domain and evaluate it there, so a two-dimensional colour field paints as stated; a point outside `/Domain` paints nothing. There is no lookup table for these — a 2-D domain has no single parameter to index — so the function runs per pixel and a full-page type 1 costs proportionally more than a gradient. The two common shading entries are honoured for every type: `/BBox` confines the paint to its rectangle in the shading's target space, and `/Background` fills what the shading itself does not cover, but only where the shading is a pattern fill, since ISO 32000-1 §8.7.4.3 ignores it under `sh`. **Coons and tensor patch meshes** (types 6 and 7) tessellate against the device scale and paint the same way. A patch states its boundary as twelve control points walking a 4×4 tensor net's border, and an edge flag lets it share four of them — plus two of its four corner colours — with its predecessor, so a strip of patches joins exactly; a Coons patch derives the four interior control points a tensor patch states outright, so both are one surface. How finely a patch subdivides follows from its control net in device space and from its corner-colour spread, capped by the patch's own device size, so a mesh of many small patches costs its pixels rather than its patch count. A continuation patch with nothing to continue is dropped rather than guessed at. With that, every shading type ISO 32000-1 defines renders; a mesh that cannot be read, and a malformed type 1 — one with no `/Function`, or a singular `/Matrix` — degrade to a mid-gray fill. `ToSvg` draws axial and radial shadings only, degrading every mesh type and function-based shadings too: no SVG gradient element can express a two-dimensional function field or a patch surface. Tiling patterns (PatternType 1, colored and uncolored) render by interpreting the pattern cell **once** into an offscreen buffer and replicating it across the `/XStep`/`/YStep` lattice — as `scn` fills and as `SCN` stroke patterns, the latter clipped to the stroke outline; degenerate steps fall back to the `/BBox` extent, and past 65,536 tiles a fill degrades to the cell's mean color. `/ExtGState` is honored (`gs`): constant alpha (`ca`/`CA`) multiplies into coverage, all sixteen blend modes apply (`/BM`, ISO 32000-1 §11.3.5, including the four non-separable ones, and the array form of the key), and `/SMask` soft masks (`/Luminosity` and `/Alpha`, honoring `/BC` and `/TR`) render their `/G` group to an offscreen and composite as a per-pixel mask held separately from the clip, so `/SMask /None` clears the mask without discarding the clip. Transparency groups (`/Group`) that carry group alpha, a blend mode, or an active soft mask render to their own buffer and composite as a unit — regardless of `/I` — so overlapping content inside a group does not double-darken; a non-isolated group whose contents blend seeds its buffer from the page backdrop and subtracts it back out (§11.4.6) so inner blends see the page. Offscreen buffers are allocated over the active region rather than the full page, and nest up to 8 deep. OVERPRINT is previewed: with `/OP` or `/op` set, a paint in a device subtractive space darkens the backdrop per channel rather than replacing it, so an overprinted spot or plate over CMYK reads as it will print. `/OPM 1` is what makes a zero-valued DeviceCMYK component leave its plate alone; a Separation or DeviceN space needs no mode, naming a subset of the colorants already. DeviceRGB and the CIE-based spaces are unaffected, and an explicit `/BM` wins over overprint. This is a PREVIEW rather than a plate-accurate separation model — the canvas is RGB, so it is exact where a paint darkens a plate and wrong where one would lighten a plate already inked, which RGB cannot represent. Fills, strokes, text and image masks overprint; a colour image in a subtractive space does not. `mode` selects the output colour mode: `'rgb'` (default), `'gray'` (Rec. 601 luminance, the same rule `ConvertColors` uses) or `'bilevel'` (a cut at `threshold`, an integer 0..255 defaulting to 128, with optional Floyd–Steinberg dithering for PNG and TIFF). What the mode states is the *pixels*; how compactly a container encodes them is per-format. PNG and TIFF encode grayscale and bilevel pixels natively. Bilevel TIFF uses one bit per pixel and accepts CCITT Group 3 (1D) or Group 4 compression. For example, `ToImage({ format: 'tiff', compression: 'g4', mode: 'bilevel' })` writes one page, and `doc.ToTiff` writes selected pages in one file. JPEG carries grey natively as one component and **refuses** bilevel, since thresholded pixels through a DCT come back ringing round every edge. GIF reaches both exactly through its palette. BMP has no grey form here and writes 24-bit with equal channels — the right picture in a fatter file. A non-rgb mode with `background: 'transparent'` is refused rather than silently composited. `background: 'transparent'` yields an RGBA PNG with the unpainted area transparent; the default is an opaque white RGB PNG. JPEG output (`{ format: 'jpeg' }`, `{ quality }` 1..100 on the IJG scale, default 75) encodes the same render as baseline JPEG; because JPEG has no alpha channel it **refuses** `background: 'transparent'` rather than compositing onto white, so a transparency request cannot go missing without a signal. Annotation and form-field appearances composite over the page content: each visible annotation's `/AP /N` stream (with `/AS` selecting the sub-state for checkbox/radio widgets) is drawn as a Form XObject mapped from its `/BBox`+`/Matrix` onto its `/Rect`, so stamps, filled fields, and signature appearances render — pass `annotations: false` to draw page content only. Hidden (`/F` bit 2), NoView (`/F` bit 6), and `/Popup` annotations are skipped, as are those without a usable appearance; a malformed appearance degrades on its own without affecting the rest of the page. Unsupported content degrades rather than throwing.
 
 - **Word (DOCX) to PDF** — render a `.docx` into a flow, into a rect on a page, or a whole document in one call: `flow.AddDocx`, `page.AddDocx`, `doc.AddDocx`, plus the file helper `docxFileToPdf`. It is a **documented subset** lowered onto the same flow engine Markdown and HTML use, so it paginates, tags and mixes with hand-built content: paragraphs with their resolved styles (alignment, spacing, line spacing, left/right/first-line/hanging indents), headings by outline level (`/H1`..`/H6` under a tagged flow), character formatting (bold, italic, underline, strike, size, colour, highlight), lists drawn with **Word's own labels** (`1.a)`, continued numbering across an interruption) and tagged `/L` > `/LI`, tables with column spans, vertical merges, shading and repeating header rows (`/Table` > `/TR` > `/TH`/`/TD`), images both inline among words and as block figures, external hyperlinks as clickable `/URI` annotations, and — for `doc.AddDocx` — the page size and margins of the document's last section and its core-properties title. Adjacent paragraph spacing collapses to the larger value, as Word lays it out. Fonts resolve through the document's registered font folders (`RegisterFontFolder`); a face that is not found falls back to Times, Helvetica or Courier by the class the DOCX's own font table states for it, and is reported. So with no font folder registered, even everyday faces — Calibri, Times New Roman — appear in `skipped` as `font:<Name>` (`degraded`): that is the fallback being announced, not a fault; call `doc.RegisterSystemFonts()` or `RegisterFontFolder` to draw the real faces. A table does not collapse spacing the way two paragraphs do: the space after the paragraph above it and the space before the one below are each applied in full, as Word lays it out. Footnotes and endnotes render as Flow notes — the mark in the citing run's style, the note at the column foot (or, for endnotes, after the content), Word's own number format and start honoured, and numbering restarted each section or each page as the document asks; `page.AddDocx` places them after the content inside its rect. **Everything else is counted in `skipped`** as `{ name, count, kind }`, `kind` being `dropped` (nothing drawn: headers, footers, comment references, a note reference inside another note, an unreadable image) or `degraded` (drawn, but not as Word would: tab stops, internal links, fields, tracked changes shown as final text, floating drawings, a nested table flattened into its cell). Legacy binary `.doc` is not read. See [Limitations](#scope-and-limitations).
 - **Export HTML and SVG bundles** — Select pages in reading order and distribute the entry points alongside their shared images, fonts and shading patches. Split HTML rewrites local links and can include the document bookmarks.
@@ -361,6 +386,10 @@ const fixed = doc.ToDocx({ mode: 'textbox' });  // .docx keeping each page's own
 // fs.writeFileSync('fixed.docx', fixed);
 ```
 
+- **[Progress and cancellation](#cancel-operations-and-report-progress)** — Track
+  pages, placements and other completed work with `onProgress`. Pass an
+  `AbortSignal` to stop at a checkpoint. Choose a [yielding method](#cooperative-async-methods)
+  when a timer or I/O needs to interrupt the operation.
 - **Saving** — `Save()` returns bytes and `SaveAsync()` returns a promise of bytes.
   [`WriteTo(path)`](#write-a-pdf-to-disk) publishes a complete PDF on disk.
   All three [preserve reopened signed and AppendOnly inputs](#save-a-reopened-signed-pdf)
@@ -372,7 +401,7 @@ const fixed = doc.ToDocx({ mode: 'textbox' });  // .docx keeping each page's own
 - **Linearization (Fast Web View)** — `doc.Save({ linearized: true })` puts the first page and its resources near the front so a viewer can display it before the download finishes. Add `compressed: true` to pack eligible objects within each section. `doc.IsLinearized` reports the layout of an opened file. `verifyLinearization(bytes)` checks the offsets and hint tables.
 - **Encrypted output** — `Save({ encrypt })` writes a PDF protected with the standard security handler: AES-256 (default), AES-128, or RC4. Set user/owner passwords, restrict permissions with named flags, and toggle metadata encryption. Works with classic and compressed output.
 - **Public-key encryption (PubSec)** — encrypt for one or more RSA or EC recipients with shared or individual permissions. Open with a private key and certificate, a PKCS#12 bundle, or a certificate and an [external RSA provider](#open-a-pubsec-pdf-with-an-external-key). Use `Document.OpenAsync` for promise-based providers. Read the stored permission flags from `doc.Permissions`.
-- **Stream re-filtering** — `Save({ streamFilter })` re-encodes eligible data streams with a chosen byte-filter (`'ASCII85Decode' | 'ASCIIHexDecode' | 'LZWDecode' | 'RunLengthDecode' | 'BrotliDecode'`). ASCII targets *armor* over any existing compression (e.g. `FlateDecode` becomes `[/ASCII85Decode /FlateDecode]`), producing 7-bit-clean stream contents while keeping compression; `LZWDecode`/`RunLengthDecode`/`BrotliDecode` fully re-encode. Brotli is opt-in: `Save({ streamFilter: 'BrotliDecode' })` emits PDF 2.0 with the PDF Association Brotli extension declaration, preserving other extensions; readers must support that extension. Decoding uses the document's `LoadLimits`, including in chained filters. PDF/A and PDF/X validation reports Brotli streams as unsupported; conversion leaves them unresolved. Image-codec streams (`DCTDecode`/`CCITTFaxDecode`/`JPXDecode`/`JBIG2Decode`), XMP `/Metadata`, and structural streams are left untouched. Full 7-bit output is a classic (non-`compressed`) property, since compressed output keeps a binary XRef stream. Not supported with `linearized`. Runs before the encrypt pass, so armored bytes are then encrypted.
+- **Stream re-filtering** — `Save({ streamFilter })` re-encodes eligible data streams with a chosen byte-filter (`'ASCII85Decode' | 'ASCIIHexDecode' | 'LZWDecode' | 'RunLengthDecode' | 'BrotliDecode'`). ASCII targets *armor* over any existing compression (e.g. `FlateDecode` becomes `[/ASCII85Decode /FlateDecode]`), producing 7-bit-clean stream contents while keeping compression; `LZWDecode`/`RunLengthDecode`/`BrotliDecode` fully re-encode. [Brotli output](#save-streams-with-brotli) is opt-in. `Save({ streamFilter: 'BrotliDecode' })` emits PDF 2.0 with the PDF Association Brotli extension declaration, preserving other extensions; readers must support that extension. Decoding uses the document's `LoadLimits`, including in chained filters. PDF/A and PDF/X validation reports Brotli streams as unsupported; conversion leaves them unresolved. Image-codec streams (`DCTDecode`/`CCITTFaxDecode`/`JPXDecode`/`JBIG2Decode`), XMP `/Metadata`, and structural streams are left untouched. Full 7-bit output is a classic (non-`compressed`) property, since compressed output keeps a binary XRef stream. Not supported with `linearized`. Runs before the encrypt pass, so armored bytes are then encrypted.
 - **Digital signatures** — `await doc.Sign(signer, opts?)` adds a signature: it builds a `/Sig` AcroForm field — or, when `opts.fieldName` names an empty signature field prepared earlier with `doc.Form.AddSignatureField` / `page.AddSignatureField`, fills that one instead, so one party can lay out where a document is to be signed and another sign it later; a `seedValue` states what that signature should look like — filter, subfilters, digest methods, reasons, legal attestations, a named appearance, `/AddRevInfo`, `/LockDocument`, the signature type (`mdp: 'approval'` or a certification level) and a timestamp authority — with `required` naming the entries that bind, and `doc.Signatures[i].seedValue` reads it back typed. Filling such a field HONOURS its seed value: a required entry the call cannot meet raises `SeedValueError` (naming the entry) before anything is written — a digest, subfilter or reason outside the required list, a named appearance, Adobe-style revocation info, a `Sign` on a field meant for a certification or the reverse, or a required `/LockDocument` the field's own `/Lock /P` contradicts — while the seed value supplies the digest, subfilter and DocMDP level the caller left unstated. SHA-1 is never substituted. A timestamp the field REQUIRES is fetched from its `/TimeStamp` URL with `httpTimestampProvider` when the caller brought no TSA (http(s) only, never for a merely suggested URL, with a timeout and a response-size cap, since the URL comes from the document). The certificate seed value (`seedValue.cert`, `/Cert`) — allowed signer and issuer certificates, subject DN attributes, key-usage profiles and an enrolment URL, with its own `required` set — is written and read back typed but **not** evaluated: the caller supplies the credentials, so a certificate the field would reject is theirs to notice. Its `/OID` entry is not modelled. A `lock` — `{ action: 'all' }`, or `'include'`/`'exclude'` with a list of field names, where a name also covers its subtree — names the fields a signature in the field FREEZES: signing carries it into the signature as a FieldMDP transform, and `VerifySignatures` reports `fieldMDP: 'violated'` with `lockedFieldsChanged` when a locked field was changed, added or removed after that signature, beside the existing `docMDP` verdict. Signing a still-unsigned signature field is exempt, so a lock never forbids the signatures that follow it. A lock may also carry `permissions` (PDF 2.0's `/Lock /P`): an APPROVAL signature in that field then locks the whole document at that DocMDP level, and `VerifySignatures` gives it a real `docMDP` verdict — read from the level the signature carries, else from the field's `/Lock /P` as it was when signed. A seed value that REQUIRES `/LockDocument true` is honoured on `Sign` this way, writing `/Lock /P 1` into the field when it has none, and `Certify` on a field whose lock sets a level takes the stricter of the two (a field that is already signed, or is not a signature field, is refused, as is an `opts.appearance` placed anywhere but the prepared widget) — chooses the write path from document state (an append for a clean opened file or existing signed revision, a possible full rewrite for a new or edited unsigned plaintext file, and an [encrypted append for protected inputs](#sign-an-existing-protected-pdf)), reserves a fixed-size `/Contents` placeholder with a computed `/ByteRange`, and embeds a detached PKCS#7/CMS signature (`adbe.pkcs7.detached`, or PAdES `ETSI.CAdES.detached` with the ESS `signing-certificate-v2` attribute via `opts.subFilter: 'PAdES'`) built from `node:crypto` primitives — RSA PKCS#1 v1.5 / RSA-PSS, ECDSA (P-256/384/521), or Ed25519, with SHA-256/384/512. Signatures are invisible by default; pass `opts.appearance = { page, rect, text?, image? }` for a **visible** widget — a generated Form XObject with a name/date/reason/location text block (auto-built from `opts`, or your own `text`) and an optional JPEG/PNG `image` drawn beside it. The `signer` is a credential source — a PEM key + certificate chain (`{ pem: { key, certificates } }`), a PKCS#12 `.pfx`/`.p12` blob (`{ pkcs12, passphrase }`, parsed natively: PKCS#12 KDF + PBES1/PBES2), an external callback that signs without exposing the key (`{ certificates, sign(data, alg) }` for HSM/KMS/smartcard), or a pre-resolved certificate + `KeyObject`. `await doc.Certify(signer, opts?)` instead adds a **certification** (author) signature: the same machinery plus a DocMDP transform (`/Reference`) and a catalog `/Perms /DocMDP` entry declaring which later changes are permitted — `opts.permissions` of `'no-changes'` (default), `'form-fill'`, or `'form-fill-and-annotate'` (`/P` 1/2/3). A document can be certified only once and only before any approval signature. Pass `opts.timestamp` — a callback receiving a DER `TimeStampReq` and returning the TSA's token/response — to embed an **RFC 3161 signature timestamp** as an unsigned `id-aa-timeStampToken` attribute (PAdES-B-T); the `rfc3161` helpers (`buildTimeStampRequest`, `extractTimeStampToken`, `buildTimeStampToken`, `parseTstInfo`, `verifyTimestampToken`) build/parse those tokens and can even stand up a TSA. Pass `opts.cades` (requires `subFilter: 'PAdES'`) to embed CAdES signed attributes — a `commitmentType` (one of `'proof-of-origin' | 'proof-of-receipt' | 'proof-of-delivery' | 'proof-of-sender' | 'proof-of-approval' | 'proof-of-creation'`, or a custom OID string) and a structured `signerLocation` (`country` / `locality` / `postalAddress`), both covered by the signature; `VerifySignatures` reads them back on each `SignatureReport` (`commitmentType`, `signerLocation`). The signed bytes are returned by the following `Save()`/`WriteTo()`.
 - **Signature verification** — `doc.Signatures` lists approval and certification fields.
   [`VerifySignatures`](#read-a-signature-report) checks the stored signed bytes, reports
@@ -385,7 +414,11 @@ const fixed = doc.ToDocx({ mode: 'textbox' });  // .docx keeping each page's own
   first, then [save and reopen](#save-a-reopened-signed-pdf) to verify the new revision.
 - **Validation data and document timestamps** — `await doc.AddValidationData({ getOCSP?, getCRL?, extraCerts? })` embeds **LTV** validation data (PAdES-B-LT): for every signature it stores the certificate chain plus the fetched OCSP/CRL bytes as a catalog `/DSS` with a per-signature `/VRI` entry, appended as an incremental update so existing signatures stay valid; `VerifySignatures` then reads it back with no callbacks needed. `await doc.AddDocumentTimestamp(tsa, opts?)` appends a standalone **document timestamp** (`/DocTimeStamp`, `ETSI.RFC3161`) as an incremental update — into a prepared empty signature field when `opts.fieldName` names one (refusing a field prepared with a seed value or a lock, which constrain a signature a timestamp cannot be), else into a new invisible field — an RFC 3161 token (from the `tsa` callback) over the whole document image — enabling **PAdES-B-LTA** archival on top of B-LT; `doc.DocumentTimestamps` enumerates them and `await doc.VerifyDocumentTimestamps()` returns a `DocumentTimestampReport` per timestamp (imprint binding + TSA signature, asserted `time`, TSA `signerCert`, and post-timestamp modifications). `VerifySignatures` now also reports each signature's `padesLevel` (`'B-B' | 'B-T' | 'B-LT' | 'B-LTA'`), climbing the ladder from verified timestamp tokens and embedded `/DSS` validation data. This classification reflects structural presence independently of certificate trust.
 
-- **Optimization** — `doc.Optimize()` losslessly shrinks a document in place, and the next `Save()` writes the smaller file: it subsets already-embedded fonts to the glyphs actually shown (scanning page content, annotation `/AP` streams, tiling patterns, and Type3 charprocs to find them), merges duplicate streams such as repeated font programs and images (an image is compared by its decoded samples, so one picture stored raw and again Flate-coded counts as one), and recompresses stream payloads. Those three concerns are opt-out (`{ fonts, dedup, compress }`) and each is lossless — content and visual output are preserved exactly. Opting in to `{ images: { dpi, quality } }` adds a **lossy** pass that downsamples images to a target DPI (measured from where each is actually drawn) and recompresses them as JPEG. Returns an `OptimizeReport` with per-font glyph counts, per-image savings, `skipped`/`skippedImages` lists explaining anything it declined to touch, and a `lossy` flag.
+- **[Optimization](#optimize-fonts-images-and-structure)** — `doc.Optimize()`
+  subsets embedded fonts, merges duplicate streams, recompresses data and
+  prunes unused form resources. `jbig2: true` losslessly replaces eligible
+  1-bit images when smaller. `images: { dpi, quality }` enables lossy JPEG
+  downsampling. Compare saved file sizes separately from estimated stream savings.
 
 - **Colour conversion** — `doc.ConvertColors({ to })` converts a document to one device space in place — `'gray'`, `'rgb'` or `'cmyk'`, with `doc.ConvertToGrayscale(opts?)` as the named shorthand for the first — across page content, form XObjects, tiling patterns, Type 3 glyph procedures, image XObjects, inline images, shadings and annotations. Colour operators are *neutralized* rather than colour spaces retargeted: every `rg`/`k`/`sc`/`scn` becomes the target's operator carrying the converted colour — Rec. 601 luma for `'gray'`, a naive maximum-black `rgbToCmyk` for `'cmyk'` — resolved through the same colour-space machinery the renderer uses — so ICCBased, Indexed, Separation, DeviceN, CalRGB and Lab need no special cases. Images take the cheapest faithful route: an Indexed image converts by palette rewrite alone (lossless, and the only route that works below 8 bits per component), a YCbCr JPEG greys in the coefficient domain when the target is `'gray'` (that route is gray-only, since a YCbCr Y channel IS Rec. 601 luma and no such identity exists for the other targets) — component 0's quantized coefficients and its quantization table are kept verbatim and the chroma dropped, which is exact, smaller and does not set `lossy` — while a JPEG that route declines (CMYK, 12-bit, lossless, or an `'R','G','B'`-id file whose component 0 is red rather than luma) re-encodes as a JPEG in the target space (`quality`, default 90) and sets `lossy`, and other decodable samples become Flate in the target space. Shading functions convert exactly where that is free (type 2 through `/C0`/`/C1`, type 3 by recursion) and are resampled otherwise; a mesh shading (types 4–7) with no `/Function` carries its colour per vertex in its stream data, so that data is re-spliced to the target's components with the coordinate bits copied through untouched. Every colour ends up in the target space, DeviceGray content included (a grey becomes pure K under `'cmyk'`). RGB→CMYK has no colour management by default, so its output is structurally CMYK but not colorimetrically correct; a colour-managed caller passes its own transform through the `transform` option. Returns a `ColorConvertReport` with per-image routes and byte deltas, counts per concern, and a `skipped` list naming what could not convert and why — a filtered inline image, an annotation colour array whose width is not 1, 3 or 4, a `cs` whose `/ColorSpace` resource cannot be resolved, a mesh whose data ends mid-record, an image carrying both a colour-key `/Mask` and an `/SMask` — rather than silently leaving it in colour. Throws `UnsupportedFeatureError` on a signed document.
 
@@ -828,7 +861,8 @@ For downloaded TrueType, `composefont` accepts `Identity-H` with one
 `CIDFontType 2` descendant. Each two-byte code selects a glyph through
 `CIDMap` or directly when the map is absent. The importer embeds a TrueType
 subset and uses the font's Unicode cmap for extraction when available.
-Other CMaps, vertical writing and unsupported font mechanisms fail explicitly.
+The PostScript importer rejects other CMaps and vertical writing.
+For an existing PDF, see [CJK text and vertical columns](#read-cjk-text-and-vertical-columns).
 CIE color spaces, shading and arbitrary
 printer policies fail explicitly. One interpreter shares its
 work and allocation totals across repeated runs. Discarding objects or restoring
@@ -1658,9 +1692,10 @@ Raw sfnt (`.ttf`, `.otf`) as well as
 Brotli stream plus glyf/loca (and optional hmtx) transforms are reconstructed to
 sfnt in memory, then fed through the same subset/embed pipeline. So are **Type 1**
 programs (`.pfb`, `.pfa`), which are converted to OpenType-CFF on the way in.
-That conversion drops the font's hinting — outlines carry none — which costs a
-little stem regularity at small sizes in some viewers; everything else about the
-face is preserved. A `.pfb` in a registered folder is also findable by family
+For a Type 1 font already embedded in a PDF, see
+[legacy font rendering](#inspect-legacy-fonts-and-calculator-functions).
+Conversion for authoring drops the font's hinting — outlines carry none — which costs a
+little stem regularity at small sizes in some viewers. A `.pfb` in a registered folder is also findable by family
 name, with its `/Weight` and `/ItalicAngle` driving style matching.
 Macintosh **`.dfont`** suitcases are accepted too. A suitcase holding several
 faces — the usual Mac packaging for a family — exposes each of them, so
@@ -1732,29 +1767,46 @@ doc.Pages[0].AddText('السلام عليكم', 72, 700, { font, fontSize: 18, d
 - **GPOS** kerning and mark positioning.
 - Optional `script` (OpenType tag) and `language` (OpenType language-system tag)
   overrides.
-- Optional `features: { onum: true, smcp: true, ss01: true, liga: false }`
-  selects font-provided OpenType features or disables defaults. Keys are four
-  printable ASCII characters and values are booleans; missing features are
-  ignored. `ss01` through `ss20` select stylistic sets when the font provides
-  them. The same map works in `MeasureText` options and controls both measured
-  advances and drawn glyphs. A map alone does not enable shaping.
 
-Mix feature choices in a rich block, Flow paragraph, or table cell by stating
-the map on each run:
+#### Choose OpenType Features
+
+Enable shaping for an embedded font, then use the same `features` map to
+measure and draw. This example requests old-style digits and disables
+standard ligatures. The second line adds small capitals to one span.
 
 ```ts
-page.AddTextBlock([
-  { text: 'Small capitals ', features: { smcp: true } },
-  { text: '123', features: { onum: true, ss01: true, liga: false } },
-], [72, 500, 400, 100], { font, fontSize: 12 }); // font was added with shape: true
+import { Document } from '@asposefoss/pdf';
+
+function typesetInvoice(doc: Document, fontBytes: Uint8Array) {
+  const font = doc.AddFont(fontBytes, { shape: true });
+  const { page } = doc.AddPage();
+  const features = { onum: true, liga: false };
+  const width = page.MeasureText('Invoice 123', 12, font, { features });
+  page.AddText('Invoice 123', 72, 720, { font, fontSize: 12, features });
+  page.AddTextBlock([
+    { text: 'Invoice ', features: { smcp: true } },
+    { text: '123', features: { ss01: true } },
+  ], [72, 600, 400, 80], { font, fontSize: 12, features });
+  return width;
+}
 ```
 
-Runs inherit shaping settings from the block and resolved font; feature maps
-merge by tag. Wrapped overflow keeps those choices, and table auto-fit and row
-sizing use their selected advances. Measurement does not record unused glyphs.
-When different source strings select the same outline, distinct character codes
-preserve both strings through a custom font CMap. `ReplaceText` retains its
-existing Type0 re-encoding restriction to `Identity-H` / `Identity-V` fonts.
+- A tag is exactly four printable ASCII characters. A boolean enables or
+  disables it. For example, `kern: false` disables kerning and `ss01`
+  through `ss20` request stylistic sets. Invalid maps raise `TypeError`.
+  The built-in shaper ignores unavailable features and applies lookups in
+  font order. The map alone leaves shaping disabled on an unshaped font.
+- A `TextRun` inherits the block map by tag. An empty map inherits every
+  selection. Use an explicit `false` to turn one off. Each span shapes
+  independently, including bidirectional reordering. A ligature cannot
+  cross the span boundary. Blocks using `tabStops` require shaping off
+  for every run.
+- Flow continuations keep the run settings. Wrapping, links, decorations,
+  table row heights and auto-fit use the selected advances. Measuring
+  alone records no glyph usage.
+- When different strings select one outline, separate character codes in a
+  custom font CMap preserve the original strings. `ReplaceText` can re-encode
+  Type 0 text only with `Identity-H` or `Identity-V`.
 
 Text shaped by the built-in engine round-trips via `/ToUnicode` with `GetText()`.
 For caller-shaped text, use `GetText({ actualText: true })` to recover the logical
@@ -2530,23 +2582,33 @@ or give it an explicit `mark` such as `'*'`.
 
 ### Render Plain Text
 
+Use `AddPlainText` to append to an open document or `textFileToPdf` to
+create a new PDF from an encoded file. Both treat markup as literal text.
+The string below produces two pages. With `'first\f\flast'` the middle
+page would be blank.
+
 ```ts
 import { Document, textFileToPdf } from '@asposefoss/pdf';
 
 const doc = Document.New();
 const pages = doc.AddPlainText('  indented\ttext\nnext line\fsecond page');
-await doc.WriteTo('notes.pdf');
+doc.WriteTo('notes.pdf');
 
 // File import creates its own document and output directories.
 await textFileToPdf('notes.txt', 'output/notes.pdf', { title: 'Notes' });
 ```
 
-Defaults are A4, 72pt margins, Courier 10pt, 12pt line advance and tab stops
-every four characters. `PlainTextOptions` accepts `format`, the four `margin*`
-values, `font`, `fontSize`, `leading`, RGB `color`, `tabWidth`, `title`, `signal`
-and `onProgress`. `AddPlainTextAsync` yields between preparation and layout
-units; cancellation leaves completed edits. Both methods return the appended
-`Page[]`. Existing pages are kept.
+Defaults are A4, 72 pt margins, Courier 10 pt, black text and tab stops
+every four characters. `leading` defaults to 1.2 times `fontSize`, or 12 pt
+at the default size. The body must fit at least one line. Set `format`,
+`marginLeft`, `marginRight`, `marginTop`, `marginBottom`, `color` and
+`tabWidth` to change layout. A nonempty `title` updates Info, XMP and the
+viewer title preference after layout.
+
+`AddPlainText` returns only the newly appended pages. `AddPlainTextAsync`
+resolves to the same `Page[]`. Both accept [operation controls](#cancel-operations-and-report-progress).
+The `prepare` events cover all sections before layout begins. Cancellation
+during `section1.layout` or later can leave completed edits.
 
 CRLF and CR become LF. Markup stays literal, blank lines and indentation are
 preserved, and wide tokens wrap at character boundaries when needed. Each form
@@ -2561,6 +2623,19 @@ font cannot draw raises `UnsupportedFeatureError`; use a font returned by
 `fontData: Uint8Array`, exclusive with `font`, and registers it in its own
 document. Font overrides may be proportional; use a monospace face to retain
 fixed character widths.
+
+For example, to read a Unicode file using a supplied monospace font and
+protect an existing destination, pass the font bytes to the file helper.
+
+```ts
+import { textFileToPdf } from '@asposefoss/pdf';
+
+async function convertNotes(input: string, output: string, fontData: Uint8Array) {
+  await textFileToPdf(input, output, {
+    fontData, tabWidth: 8, encoding: 'utf-8', overwrite: false,
+  });
+}
+```
 
 File input defaults to strict UTF-8. UTF-8, UTF-16LE and UTF-16BE byte order
 marks override an explicit `encoding` (a `TextDecoder` label). Invalid bytes
@@ -2990,21 +3065,16 @@ for (const paragraph of doc.GetParagraphs({ joinContinuations: true })) {
 }
 ```
 
-Decodes simple-font encodings (WinAnsi/MacRoman/Standard/PDFDoc + `/Differences`),
-`/ToUnicode` CMaps, and composite (Type0) fonts, whose `/Encoding` resolves through
-an embedded CMap stream or one of the 195 bundled predefined Adobe CMaps (including
-`usecmap` chains); with no `/ToUnicode`, CIDs resolve to characters through Adobe's
-table for the collection `/CIDSystemInfo` names. Spacing and line breaks are
-heuristic: glyph advances come from embedded width tables (`/Widths`, CID
-`/W`/`/DW`) when present, and from the Adobe AFM metrics for a Standard-14 font
-that omits `/Widths` (as the spec allows and this library's own stamping does),
-falling back to a per-em estimate only for a glyph neither source covers;
-vertical writing modes are out of scope. Image-only pages return `""`.
+Simple fonts use `/ToUnicode` and font encodings such as WinAnsi,
+MacRoman, Standard and PDFDoc with `/Differences`. Composite fonts use
+[encoding CMaps and character collections](#read-cjk-text-and-vertical-columns).
+Spacing and line breaks are inferred from glyph positions and advances.
+A page containing only a scanned image returns `""` without a text layer.
 
-For positioned output, `GetTextFragments()` returns the page's text as
-`TextFragment[]` instead of a flat string — each fragment is a run of consecutive
-glyphs sharing one font, size, and baseline, carrying its page-space `quad`
-(`[x0, y0, x1, y1]`), `fontSize`, and `fontName` (the `/BaseFont`):
+`GetTextFragments()` returns `EditableTextFragment[]` in content order.
+Each fragment groups consecutive glyphs sharing a font, size and baseline
+or vertical column. Its `quad` is a page-space box `[x0, y0, x1, y1]`.
+`fontName` comes from `/BaseFont` when present.
 
 ```ts
 for (const f of doc.Pages[0].GetTextFragments()) {
@@ -3053,6 +3123,145 @@ for (const block of doc.Pages[0].GetStructuredText()) {
   for (const line of block.lines) console.log(' ', line.text);
 }
 ```
+
+### Read CJK Text and Vertical Columns
+
+Open a Chinese, Japanese or Korean PDF with `Document.Open`. The encoding
+tables ship with the library. You can read and search a page without
+installing fonts or specifying its source encoding.
+
+```ts
+import { Document } from '@asposefoss/pdf';
+
+function inspectCjk(input: Uint8Array, query: string) {
+  const page = Document.Open(input).Pages[0];
+  if (!page) return undefined;
+  return {
+    reading: page.GetText(),
+    raw: page.GetText({ mode: 'raw' }),
+    verticalRuns: page.GetTextFragments().filter(f => f.vertical).map(f => ({
+      text: f.text, box: f.quad, font: f.fontName,
+    })),
+    matches: page.Search(query).map(match => ({
+      text: match.text, boxes: match.quads,
+      glyphs: match.hits.map(g => ({
+        code: g.code, bytes: g.byteLen, cid: g.cid, writingMode: g.font.wmode,
+      })),
+    })),
+  };
+}
+```
+
+For example, the Japanese encoding `90ms-RKSJ-H` can store `あ` as
+the two bytes `82 A0`. The search hit reports `code: 0x82a0` and `cid: 843`.
+Another PDF using `UniJIS-UCS2-H` can store `30 42` for the same character
+and select the same CID. A CID identifies a glyph within a particular
+collection. Its numeric value alone has no universal Unicode meaning.
+
+#### Follow a character from bytes to text
+
+1. The Type 0 font's `/Encoding` CMap divides the string into codes and
+   maps each code to a character identifier (CID). One string can mix
+   one- through four-byte codes. The library follows `usecmap` parents for
+   code lengths and mappings. An embedded stream's `/UseCMap` entry takes
+   precedence over a parent named inside the program.
+2. For extraction, a `/ToUnicode` entry for the original code wins. If that
+   entry is missing, the descendant font's `/CIDSystemInfo` identifies the
+   collection. When the descendant supplies no usable ordering, the CMap's
+   ordering can supply it. Built-in Unicode tables cover Adobe-Japan1,
+   Adobe-GB1, Adobe-CNS1, Adobe-Korea1 and Adobe-KR.
+3. For drawing, the CID selects the glyph through the font's `/CIDToGIDMap`,
+   a CID-keyed CFF charset or an identity mapping. A horizontal advance
+   comes from `/W`, then an explicit `/DW`. With neither, a usable embedded
+   advance takes precedence over the default of 1000 glyph units.
+
+The library also bundles Identity and legacy Japan2 CMaps. These two
+orderings have no Unicode fallback table. `Identity-H` and `Identity-V`
+equate codes with CIDs. An Identity encoding can still yield text through
+`/ToUnicode` or a descendant that names a supported collection. An unknown
+encoding name falls back to Identity, using the vertical form for a `-V`
+suffix. A glyph without a Unicode mapping can still draw and advance while
+contributing no characters to the extracted string.
+
+#### Compare reading order and appearance
+
+Vertical fonts (`/WMode 1`) use `/W2` and `/DW2` for glyph placement and
+advance. In reading mode, `GetText()` reads down each column, starting with
+the rightmost column. On mixed pages it lays out vertical text before
+horizontal text. For example, if the PDF draws `ああ` on the left before
+`いい` on the right, reading order is `いい\nああ`. Use `mode: 'raw'` to
+follow the drawing sequence. A fragment's `vertical: true` describes the
+font's writing mode. Rotating a horizontal page does not set this flag.
+
+| What you see | What to check |
+| --- | --- |
+| Correct text but boxes in `ToImage()` | The CMaps supply character mappings. For missing outlines, register a directory containing a suitable face with `doc.RegisterRenderFontFolder(dir)` before rendering. |
+| Visible glyphs but missing characters in `GetText()` | Check `/ToUnicode` and the collection. Try `actualText: true` if the PDF supplies marked-content replacements. For an image-only page, use [OCR](#recognize-text-on-scanned-pages). |
+| Vertical columns need to keep their positions | `page.ToSvg()` positions each vertical glyph in a `tspan`. `page.ToHtml({ mode: 'fixed' })` uses a positioned span per glyph. Both outputs depend on the displayed face. |
+| A search succeeds but replacement fails | [Text replacement](#replace-text) can re-encode composite text in its original font only under `Identity-H` or `Identity-V` and with suitable character mappings. |
+
+### Inspect Legacy Fonts and Calculator Functions
+
+If an older PDF shows blank letters, overlapping text or a solid colour
+where you expect a gradient, compare the font inventory, text positions
+and a PNG of the same page. This example inspects the first page.
+`usedOn` contains one-based page numbers.
+
+```ts
+import { Document } from '@asposefoss/pdf';
+
+function inspectLegacy(input: Uint8Array) {
+  const doc = Document.Open(input);
+  const page = doc.Pages[0];
+  if (!page) return undefined;
+  return {
+    fonts: doc.Fonts.filter(f => f.usedOn.includes(1)).map(f => ({
+      name: f.name, subtype: f.subtype, embedded: f.embedded, program: f.program,
+    })),
+    runs: page.GetTextFragments().map(f => ({ text: f.text, box: f.quad })),
+    png: page.ToImage(),
+  };
+}
+```
+
+**Blank or unexpected glyphs.** Check `program` alongside `subtype`.
+A PDF can declare a `Type1` font without embedding its outlines.
+
+| `program` | Where the page gets its glyphs |
+| --- | --- |
+| `Type3` | The font carries PDF drawing instructions in `/CharProcs`. It counts as embedded even if it has no name. |
+| `Type1` | The descriptor carries a Type 1 program in `/FontFile`. The reader decrypts `eexec` and interprets the named charstrings and subroutines. |
+| `Type1C` | The descriptor carries compact CFF data in `/FontFile3`. |
+
+For Type 3, the encoded byte selects a glyph name through the font's
+encoding, including `/Differences`. The renderer runs the matching
+procedure under `/FontMatrix`. It uses the font's `/Resources` when
+present and otherwise uses the resources of the stream showing the text.
+A missing procedure leaves a blank even if the character has a width.
+A glyph can also paint correctly without a usable Unicode mapping.
+
+**Overlapping characters.** The renderer and text extractor use the
+same horizontal advances. For a Type 3 glyph with width 100, a horizontal
+matrix scale of 0.01 and font size 50, the next origin is 50 units away
+at normal spacing and scale. The full matrix transforms the drawing.
+
+For a simple font with a `/Widths` array, each numeric entry wins.
+For a gap, the reader uses an explicit `/MissingWidth` (including zero),
+then the embedded program's advance, then zero. Without the array, it
+tries the program first, then Standard-14 metrics or an estimate.
+Program advances can come from Type 1 or CFF charstrings or an sfnt
+`hmtx` table. [Composite fonts](#read-cjk-text-and-vertical-columns)
+use CID widths.
+
+**Flat gradients or wrong spot colours.** A shading or a `Separation`
+or `DeviceN` tint transform can use a `/FunctionType 4` calculator.
+For example, `{ dup 0 exch 1 exch sub }` maps a single input `t` to
+RGB `(t, 0, 1 − t)`. With unit ranges, compare blue at 0, purple at
+0.5 and red at 1. The evaluator clips inputs to `/Domain` and each
+output to its `/Range` pair. An unreadable program uses the midpoint
+of each output range. An evaluation fault uses those midpoints for
+that input. A PDF calculator is separate from `/ShadingType 4` mesh
+geometry and from opening a PostScript file.
 
 ### Recover Unmapped Text from Glyph Outlines
 
@@ -6027,16 +6236,28 @@ and `RunLengthDecode` (singly or chained), returns 1-bpp samples for
 `CCITTFaxDecode` (Group 3 1D and 2D, and Group 4 — honoring `BlackIs1`,
 `EncodedByteAlign`, `EndOfLine`, and `EndOfBlock`), returns 8-bit samples for
 `JPXDecode` ([JPEG 2000](#jpeg-2000-decoding)), returns 1-bpp samples
-for `JBIG2Decode` (arithmetic generic, symbol-dictionary, and text regions, plus
-MMR/Group-4 generic, generic refinement regions, refinement within symbol
-dictionaries and text regions (REFAGG/SBREFINE), and pattern dictionaries and
-halftone regions (arithmetic and MMR grayscale bitplanes, HENABLESKIP), and
-custom Huffman table segments, and Huffman-coded symbol dictionaries and text
-regions — so every JBIG2 *coding* feature decodes; what remains is a segment
-type T.88 does not assign, which throws `UnsupportedFeatureError`, and the
-`0xffffffff` unknown segment data length, which throws `PdfParseError`), and
-passes `DCTDecode` (JPEG) bytes
-through. `RawData` and enumeration never throw.
+for `JBIG2Decode` ([JBIG2](#jbig2-decoding)), and passes `DCTDecode` (JPEG)
+bytes through. `RawData` and enumeration never throw.
+
+#### JBIG2 Decoding
+
+`image.Decode()` returns the first embedded page as packed 1-bit samples.
+Rows start on byte boundaries, most significant bit first. For the default
+DeviceGray decode, 0 is black and 1 is white. `page.ToPixels()` and
+`page.ToImage()` use the same decoder.
+
+The decoder reads shared `/JBIG2Globals` resources and the selected page's
+dictionaries and regions. It supports generic, text, refinement and halftone
+regions, symbol and pattern dictionaries, arithmetic and MMR data, and
+standard and custom Huffman tables. A later page cannot paint over the
+first, even if both use the same segment numbers.
+
+A striped page can leave its height unknown. The PDF image dimensions
+bound the output. Immediate generic regions (types 38 and 39) can use
+`0xffffffff` for their data length. The decoder reads the row count after
+the arithmetic or MMR end marker. Missing markers, incomplete counts and
+invalid stripe extents raise `PdfParseError` in `Decode()`. Exceeding
+`maxImagePixels` raises `ResourceLimitError`.
 
 #### JPEG 2000 Decoding
 
@@ -6309,8 +6530,9 @@ no signature field can be sanitized. Its next save drops earlier revisions.
 
 ### Optimize Fonts, Images and Structure
 
-`doc.Optimize(opts?)` shrinks the live model in place; the next `Save()` writes
-the smaller document.
+`doc.Optimize(opts?)` edits the live document. Save the result to measure
+the actual size change. Run this before adding signature fields. Even a
+blank signature field causes `UnsupportedFeatureError`.
 
 | Option | Effect |
 |---|---|
@@ -6319,7 +6541,7 @@ the smaller document.
 | `compress` | Flate unfiltered streams; re-deflate Flate streams at max level |
 | `dr` | Remove `/AcroForm /DR` resources nothing in the document names |
 | `unembedStandard14` | **Off by default.** Remove the font program from eligible simple Type 1 fonts naming a Latin Standard-14 face. Viewers supply the outlines, so visible text can shift even with identical PDF widths. The optimizer keeps fonts embedded when XMP declares PDF/A, PDF/X or PDF/UA, or when `/Info` declares PDF/X. It reports the declaration or any encoding risk in `unembedSkipped`. A declaration alone does not establish conformance. [Viewer measurements](docs/superpowers/notes/2026-12-14-font-unembedding.md) |
-| `jbig2` | **Lossless, off by default.** Encode raw or byte-filtered 1-bit DeviceGray image XObjects and stencils as JBIG2 generic regions, only when the complete payload is smaller; report rewrites and declines in `report.jbig2` |
+| `jbig2` | **[Lossless, off by default](#compress-bilevel-scans-with-jbig2).** Encode eligible 1-bit DeviceGray image XObjects and stencils as JBIG2 generic regions, only when the complete payload is smaller; report rewrites and declines in `report.jbig2` |
 | `images` | **Lossy.** Downsample images to `dpi` and recompress them as JPEG at `quality`; `progressive: true` writes spectral-selection progressive JPEG (no successive approximation) — the same pixels as baseline, measured 1.5–2.2% smaller for a photograph at the default 4:2:0 |
 
 `fonts`, `dedup`, `compress`, and `dr` are lossless and default **on**. `images` is
@@ -6330,15 +6552,11 @@ whether it ran.
 ```ts
 const report = doc.Optimize({ compress: false });
 console.log(report.bytesSaved, report.skipped);
-doc.WriteTo('smaller.pdf');
+doc.WriteTo('optimized.pdf');
 
 // Opt in to the lossy image pass.
 const r = doc.Optimize({ images: { dpi: 150, quality: 75 } });
 console.log(r.lossy, r.images, r.skippedImages);
-
-// Losslessly compress bilevel images without downsampling or symbol substitution.
-const bilevel = doc.Optimize({ jbig2: true });
-console.log(bilevel.jbig2.images, bilevel.jbig2.skippedImages, bilevel.jbig2.bytesSaved);
 ```
 
 Returns an `OptimizeReport`: per-font glyph counts (one entry per font *program*
@@ -6347,18 +6565,46 @@ show), a `skipped` list explaining any font left untouched, per-image dimensions
 and savings, a `skippedImages` list, and an **estimated** `bytesSaved` (a
 raw-delta sum, not a file-size delta — only `Save()` produces bytes).
 
-The independent `jbig2` concern leaves `report.lossy` false when used alone.
-Its report has `images` (object numbers, unchanged dimensions and savings),
-`skippedImages` (object numbers and reasons), and `bytesSaved`, also included in
-the overall savings estimate. It preserves `/Decode`, transparency and other
-image dictionary entries and retains shared object references. It examines
-indirect image XObjects without measuring their placements because it never
-resizes them. Existing CCITT/JBIG2/JPEG/JPX codecs, other color spaces, external
-streams, malformed sample planes and PDF/A-1 documents are declined. TIFF
-Predictor 2 sources are reconstructed per component before re-encoding,
-including images with indirect predictor parameters. Inline
-images are not rewritten. Both `Optimize` and `OptimizeAsync` support the option;
-progress uses phase `jbig2`, with cancellation between complete images.
+#### Compress Bilevel Scans with JBIG2
+
+To change only eligible 1-bit images, turn off the four default optimization
+passes. This example leaves photographic images alone and returns both the
+saved file and the statistics for the bilevel pass.
+
+```ts
+import { Document } from '@asposefoss/pdf';
+
+async function compressScans(input: Uint8Array) {
+  const doc = Document.Open(input);
+  const { jbig2 } = await doc.OptimizeAsync({
+    jbig2: true, fonts: false, dedup: false, compress: false, dr: false,
+  });
+  for (const { objNum, reason } of jbig2.skippedImages) console.log(objNum, reason);
+  return { bytes: doc.Save(), jbig2 };
+}
+```
+
+The encoder preserves sample values and dimensions. It uses a generic
+region without symbol substitution, so a repeated letter cannot be replaced
+by a similar one. A replacement must beat the original stream's byte length
+including the JBIG2 headers. It keeps `/Decode`, masks, metadata and shared
+references. The PDF version rises to at least 1.4 when needed.
+
+| Input | Result of the JBIG2 pass |
+| --- | --- |
+| Indirect 1-bit DeviceGray image or stencil | Try raw samples or a chain of Flate, LZW, ASCII85, ASCIIHex and RunLength filters. Reconstruct predictors before encoding. |
+| Existing image codecs, Brotli, external streams, unsupported colour spaces or invalid sample lengths on candidates | Keep the image and record a reason. A resource limit still throws `ResourceLimitError`. |
+| Document declaring PDF/A-1 | Skip candidates because the target prohibits JBIG2. For a planned [PDF/A-1 conversion](#flatten-transparency-for-pdfa-1), leave `jbig2` off from the start. |
+| Inline image | Outside this pass. It has no separate image object to replace. |
+
+`report.jbig2.images` records each rewritten object's number, dimensions and
+savings. `report.jbig2.bytesSaved` contributes to `report.bytesSaved`.
+The top-level `images` and `skippedImages` arrays belong to the separate
+JPEG pass. Only that pass sets `lossy`. Both optimization methods report
+`jbig2` after each candidate, including skips. Cancellation can leave earlier
+replacements in place.
+
+#### Prune Unused Form Resources
 
 The `dr` pass removes `/AcroForm /DR` entries — in every category, not only
 `/Font` — that nothing in the document can name. A reference is a name in any
@@ -6375,13 +6621,55 @@ library never reads, or one whose appearance streams cannot all be decoded and
 parsed. A scan that cannot prove itself complete does not get to call a resource
 unused.
 
-The image pass measures each image's *effective* DPI from the CTM at every place
-it is drawn and downsamples to the most demanding one, so no placement degrades;
-it never upsamples, and it replaces a stream only when the re-encode is strictly
-smaller. Images are skipped — and reported in `skippedImages` with a reason —
+#### Downsample Photographs
+
+The lossy `images` pass measures effective DPI at every placement and uses
+the largest required dimensions. It never upsamples. It replaces a stream
+only when the new JPEG is strictly smaller. Images are skipped — and reported in `skippedImages` with a reason —
 when they are image masks, non-8-bit, indexed, bilevel (JBIG2/CCITT), carry a
 `/Mask` or `/Decode`, use a colorspace with no JPEG equivalent, or are never
 drawn by the content scan (which is what leaves an `/SMask` untouched).
+
+### Save Streams with Brotli
+
+Choose `streamFilter: 'BrotliDecode'` for a **full save** when every reader
+supports the PDF Association's Brotli extension. Opening a file with Brotli
+streams needs no special option. Use an unsigned input for this example.
+
+```ts
+import { Document } from '@asposefoss/pdf';
+
+async function saveWithBrotli(input: Uint8Array) {
+  const doc = Document.Open(input);
+  const bytes = await doc.SaveAsync({ streamFilter: 'BrotliDecode' });
+  const reopened = Document.Open(bytes);
+  console.log(reopened.Version, reopened.Pages.length);
+  return bytes;
+}
+```
+
+`Save` accepts the same option. The writer sets the output version to at
+least 2.0 and adds or updates level 1 under `/Extensions /PDFa` on the
+output catalog. It preserves unrelated extensions. The live document and
+the default filter choice for subsequent saves stay unchanged.
+
+- The writer replaces eligible byte-filter chains, even if the new payload
+  is larger. It skips image codecs such as JBIG2 and JPEG, unknown filters,
+  XMP metadata, object streams and cross-reference streams. The `filter`
+  progress count includes objects examined and skipped.
+- `compressed: true` controls object packing separately. Brotli can be
+  combined with that option and with encryption. Re-filtering runs before
+  encryption. It is incompatible with incremental and linearized output.
+  Review [signed-save rules](#save-a-reopened-signed-pdf) before rewriting
+  a signed document.
+- Reading uses Node's Brotli decoder with [document limits](#open-untrusted-pdfs-under-resource-limits)
+  on decoded data, expansion and page content. Chained byte filters and
+  TIFF and PNG predictors are supported. `encodeStream` creates one stream.
+  Only the document writer can add the catalog declaration.
+- The `/PDFa` extension key identifies the PDF Association. PDF/A and PDF/X
+  validators report Brotli streams as unsupported. The corresponding
+  conversions leave those findings unresolved. Omit the option when
+  creating a file for those standards.
 
 ### Migrate a PDF to 2.0
 
@@ -6473,37 +6761,52 @@ when the field is empty. Both lists use ascending page order.
 
 ### Flatten Transparency for PDF/A-1
 
-Real transparency stays unresolved by default. Opt in when rasterizing affected
-pages is acceptable:
+Use [`FlattenTransparency`](#flatten-transparency-on-selected-pages) for
+specific pages or image-only output. For PDF/A-1 conversion, the default
+pass removes inert transparency groups. It leaves real transparency
+unresolved. Opt in to rasterizing eligible pages if the loss of scalable
+artwork is acceptable.
 
 ```ts
-const report = doc.ConvertToPdfA('1b', { flattenTransparency: { dpi: 150 } });
-console.log(report.applied, report.unresolved, report.passed);
+import { Document } from '@asposefoss/pdf';
+
+async function prepareArchiveCopy(input: Uint8Array) {
+  const doc = Document.Open(input);
+  const report = await doc.ConvertToPdfAAsync('1b', {
+    flattenTransparency: { dpi: 150 },
+  });
+  for (const change of report.applied) {
+    if (change.rule === 'Transparency') console.log(change.page?.Number, change.action);
+  }
+  if (!report.passed) return { issues: report.unresolved };
+  const bytes = doc.Save();
+  return { bytes, validation: Document.Open(bytes).ValidatePdfA('1b') };
+}
 ```
 
-`flattenTransparency: true` uses 150 DPI; `{ dpi }` accepts a positive resolution
-up to 1200. The flattening region is the complete affected page, so blend modes
-and soft masks retain their backdrop. This reduces vector editability and fixes
-the visible resolution. Other pages stay intact. The page's decoded text is
-retained at its positions in an invisible, embedded glyphless-font layer;
-copy/paste and search need no OCR. Annotations remain live and are not baked
-into the image. Rotation, crop boxes and page references survive.
+`ConvertToPdfA` uses the same options. `true` selects 150 DPI. A custom
+`dpi` must be finite, positive and at most 1200. Both `'1a'` and `'1b'`
+support this pass. Other PDF/A parts skip it. The pass renders the entire
+affected page against its backdrop so overlapping shapes, blend modes and
+soft masks composite together. It preserves page references, rotation and
+crop boxes. Annotations stay interactive and separate from the page image.
 
-The invisible layer supports vertical writing through an embedded `Identity-V`
-font, retaining source font sizes, per-glyph advances and Unicode sequences.
-Mixed horizontal and vertical text keeps its reading order and selection geometry.
+An invisible embedded layer keeps decoded text searchable, including
+vertical writing, mixed directions and Unicode sequences. This depends on
+the existing text mappings. To recognize text in a scan, use [OCR](#recognize-text-on-scanned-pages).
 
-The option applies only to PDF/A-1. `preserve: ['transparency']` skips this pass.
-Any signature field, including an empty one, skips rasterization for the whole
-document. Pages with structure associations also stay unresolved. Preserved
-optional-content layers and PostScript resources also prevent destructive
-flattening. Pages with annotation appearances that lack their own resource
-dictionary stay unresolved, preserving their use of the original page resources.
-It uses this library's software renderer and existing
-text decoder, with their fidelity limits. Successful pages appear under rule
-`Transparency` in `applied`; `passed` still comes from final validation. The
-same option works with `ConvertToPdfAAsync`, yielding progress phase
-`transparency-pages` between complete pages.
+| Condition | Effect on PDF/A-1 rasterization |
+| --- | --- |
+| `preserve: ['transparency']` or any signature field, even empty | Skip this pass for the document. Other conversion passes can still edit it. |
+| Preserved `optionalContent` with catalog layers or preserved `postScript` with page resources using it | Keep the content that rasterization would discard. |
+| Page structure associations or an annotation appearance relying on page resources | Leave that page intact during this pass. |
+
+The `transparency-pages` progress phase counts examined pages. Inspect
+`applied` for actual repairs. Cancellation can leave earlier pages converted.
+The final validation errors determine `unresolved` and `passed`. Check the
+saved file against the intended profile before distributing it. Avoid adding
+[JBIG2](#compress-bilevel-scans-with-jbig2) or [Brotli](#save-streams-with-brotli)
+when producing PDF/A-1.
 
 ### Convert Colours to Gray, RGB or CMYK
 
@@ -6626,9 +6929,10 @@ a JPX image takes that route too, since the library has a JPEG 2000 decoder and
 no encoder, and will usually grow — `bytesDelta` says so rather than surprising
 you.
 
-Shading functions convert exactly where that is free (type 2 through `/C0` and
-`/C1`, type 3 by recursion) and are resampled into a one-output sampled function
-otherwise, with one output per target component. A mesh shading (types 4–7)
+Type 2 shading functions convert through `/C0` and `/C1`. Type 3
+functions convert recursively. Other functions, including
+[Type 4 calculators](#inspect-legacy-fonts-and-calculator-functions), are resampled
+with one output per target component. A mesh shading (types 4–7)
 with no `/Function` states its colour per
 vertex in its own stream data rather than in a function, so it is converted by
 re-splicing that data: each colour tuple is replaced by the target's components,
@@ -7171,6 +7475,8 @@ straight RGBA and no row padding. An opaque backdrop requires alpha 255
 throughout. Invalid results and callback errors stop the operation. Async
 methods yield between stages and still require a synchronous callback.
 
+#### Dither Bilevel Images
+
 Set `dither: 'floyd-steinberg'` with `mode: 'bilevel'` to represent gray
 tones with a deterministic pattern of black and white pixels. PNG and TIFF
 keep their native 1-bit encoding, including TIFF with Group 3 or Group 4 compression. Error
@@ -7184,17 +7490,44 @@ const tiff = doc.ToTiff({ mode: 'bilevel', dither: 'floyd-steinberg', compressio
 const group3 = doc.ToTiff({ mode: 'bilevel', compression: 'g3' }); // One-dimensional T.4
 ```
 
-`ToThumbnails` fits each rotated page inside a square pixel bound without padding;
-the longest edge equals `maxSize`, so small pages are enlarged. Dimensions round
-to whole pixels with a one-pixel minimum. It uses the crop box by default; pass
-`box: 'media'` for the media box. Encoding, background, colour mode and annotation
-options follow `ToImage`. `ToThumbnailsAsync` yields between page rendering and
-encoding units and accepts the same cancellation and progress controls. All
-encoded images remain in the returned array, so output memory grows with page
-count. As with explicit `ToImage` dimensions, the caller chooses the canvas
-bound; decode and content limits still apply.
-Zero/non-finite viewports and viewports requiring an infinite render scale are
-refused with `TypeError` before any page renders.
+#### Render Page Thumbnails
+
+`ToThumbnails` returns one encoded image per page in document order.
+It leaves the PDF unchanged. The default format is PNG. Use `ToImage` for
+one page or [a contact sheet](#make-a-contact-sheet) for a single labelled grid.
+
+```ts
+import { Document } from '@asposefoss/pdf';
+
+async function renderPreviews(doc: Document, signal?: AbortSignal) {
+  return doc.ToThumbnailsAsync({
+    maxSize: 256, format: 'png', annotations: false, signal,
+    onProgress({ phase, pageNumber }) {
+      if (phase === 'encode') console.log('Finished page', pageNumber);
+    },
+  });
+}
+```
+
+`maxSize` is a required positive safe integer in pixels. The longest edge
+equals that size, even on a small page. The other edge rounds to the nearest
+pixel with a minimum of one. A displayed viewport measuring 400 by 600 points
+produces a 171 by 256 image at the size above. The default viewport is the
+displayed CropBox. Use `box: 'media'` to fit the MediaBox. There is no padding.
+`maxSize` replaces `scale`, `width` and `height`. Other options follow `ToImage`.
+
+Both forms check the viewports before rendering. Zero or non-finite sizes
+and infinite render scales raise `TypeError`. A valid request on an empty
+document returns `[]`. Progress repeats `render` and `encode` for each page.
+The async method yields between stages. Cancelling rejects the promise
+without returning a partial array.
+
+Choose a bound appropriate for your memory budget. The built-in renderer
+uses explicit canvas dimensions, so `maxCanvasPixels` does not cap that
+canvas. Image and content limits still apply. A [custom backend](#use-a-custom-raster-backend)
+also checks `maxCanvasPixels`. The result holds all encoded images in memory.
+
+#### Make a Contact Sheet
 
 ```ts
 const sheet = doc.ToContactSheet({ pages: [3, 1, 3], columns: 2, maxSize: 160, margin: 8 });
@@ -7494,108 +7827,132 @@ in a tagged PDF. An untagged run checks for cancellation before `AutoTag`.
 
 ### Cancel Operations and Report Progress
 
-Page exports (`ToImage`, `ToSvg`, `ToHtml`, `ToMarkdown`, `ToMarkdownAssets`,
-`ToDocx`) and document exports (`ToTiff`, `ToHtml`, `ToMarkdown`,
-`ToMarkdownAssets`, `ToDocx`, `ToXlsx`, `ToEpub`) accept `signal` and `onProgress`.
-Their `Async` counterparts return promises and yield between work units so
-timers and I/O can request cancellation. Existing methods keep synchronous
-return values; they observe pre-abort and cancellation requested by a callback.
+Pass `signal` and `onProgress` in the options of any
+[method pair below](#cooperative-async-methods). Use the synchronous method
+when the callback itself can decide to stop. Use the `Async` method for a
+timeout or a Cancel button. It gives Node.js an event-loop turn before work
+and between units, even without a progress listener. The work still runs on
+the calling thread. A timeout can expire during a page render and take effect
+only when the renderer gives control back.
+
+#### Stop an export after a timeout
 
 ```ts
-const controller = new AbortController();
-const timer = setTimeout(() => controller.abort(new Error('Export timed out')), 5_000);
-try {
-  const tiff = await doc.ToTiffAsync({
-    signal: controller.signal,
-    onProgress: ({ phase, completed, total, pageNumber }) => {
-      console.log(phase, completed, total, pageNumber);
-    },
-  });
-  // Use tiff here. An aborted export rejects instead of returning bytes.
-} finally {
-  clearTimeout(timer);
+import { Document, type OperationProgress } from '@asposefoss/pdf';
+
+async function exportTiff(doc: Document, timeoutMs = 5_000) {
+  const controller = new AbortController();
+  const timeout = new Error('TIFF export timed out');
+  const timer = setTimeout(() => controller.abort(timeout), timeoutMs);
+  try {
+    return await doc.ToTiffAsync({
+      signal: controller.signal,
+      onProgress({ phase, completed, total, pageNumber }: OperationProgress) {
+        if (phase === 'render') console.log('Page', pageNumber, completed, 'of', total);
+      },
+    });
+  } catch (error) {
+    if (error === timeout) return undefined;
+    throw error;
+  } finally {
+    clearTimeout(timer);
+  }
 }
 ```
 
-Callbacks are synchronous. Records are snapshots; counts describe completed
-units within a phase, totals may be absent, and page numbers are one-based
-document numbers. Rendering reports `render` and `encode` (`assemble` for SVG);
-TIFF reports each selected page, then one final encoding. A page render or codec
-call is indivisible. Cancellation rejects/throws its reason; primitive reasons
-are wrapped in an `Error` with `cause`. Callback failures also propagate.
-Semantic exports report `headings` (pages), `model` (pages or tagged elements),
-`blocks`, `chapters` (EPUB), and `assemble`. Tagged elements that span pages stay
-one element; fixed HTML and textbox DOCX report `render` per page. Archive
-assembly is indivisible. Avoid mutating the document while an async export runs.
+Await the export inside `try` so the timer stays armed until the promise
+settles. The example returns `undefined` only for its own timeout. Other
+failures reach the caller. A cancelled export delivers no partial TIFF.
 
-Validators use the same controls: `doc.Validate(options?)`, `doc.ValidateNavigation(options?)`,
-`doc.ValidatePdfA(level, options?)`, `doc.ValidatePdfUa(part, options?)`, and
-`doc.ValidatePdfX(level, options?)`, with corresponding `Async` methods.
-Conformance validation yields between `rules` (each rule's internal scan is
-atomic); structural validation yields between page-tree `nodes`. Reports retain
-their existing issue order, and validation does not modify the document.
+#### Read a progress snapshot
 
-`Optimize` and transformations use the same option vocabulary. `OptimizeAsync`
-yields between enabled passes, `glyph-pages`/`image-pages` scans, images, font
-programs, streams, and atomic dedup iterations. Disabled passes report no work.
-Colour and PDF/A,
-PDF/UA, and PDF/X transformations have `Async` forms; colour conversion yields
-between image/content/shading/annotation work, and conformance conversion yields
-between remediation `passes` and `validate.rules`. Completed edits remain after
-cancellation and can be saved; no rollback is promised. Pre-aborted calls leave
-the document untouched. Avoid any concurrent mutation of a document while an
-async operation is pending, and wait for it to settle before starting another
-operation on that document.
+| Field | How to use it |
+| --- | --- |
+| `operation` | Identify the outer method. For example, `ConvertToPdfAAsync` reports `ConvertToPdfA` even during validation. |
+| `phase?` | Identify the current stage. Nested steps can add prefixes such as `validate.rules`. A phase can recur. |
+| `completed` | Count units processed in this phase, including candidates examined and skipped. |
+| `total?` | Show a fraction only when the phase has a known total. Use a count alone for open-ended work such as pagination. |
+| `pageNumber?` | Identify the one-based document page when the unit belongs to a page. |
 
-`doc.Save(options?)` and `await doc.SaveAsync(options?)` support controls across
-classic, compressed, encrypted, filtered, linearized, incremental, and signed
-verbatim output. Phases include `prepare`, `fonts`, `plan`, `remap`, `filter`,
-`objects`, `groups` (objects packed into the object stream), `encrypt`,
-`linearize` (iterations), `diff`, `xref`, and `assemble`. Each codec, encryption
-key setup, or linearization emission pass is atomic. Cancellation returns no
-bytes; font/barcode preparation already completed remains in the live model,
-and Save can be retried. Existing signing/incremental restrictions still apply.
+For a TIFF selection of `[1, 3]`, the second `render` event has
+`completed: 2`, `total: 2` and `pageNumber: 3`. Encoding then reports
+`1` of `1` with no page number. Thumbnails repeat `render` and `encode`
+for each page. Use the returned value or settled promise to detect completion.
+A phase reaching its total can still be followed by more work or an error.
 
-`balancePageTree: true` also reports `balanceObjects`, `balanceWalk` and
-`balanceBranches` as it prepares the output tree. Balancing expects an indirect
-page tree with unambiguous parents. It reports an error for shared or cyclic
-nodes, or when replacing an intermediate node would discard extension data.
-The [page-tree measurements](docs/superpowers/notes/2026-12-04-balanced-page-tree-verification.md)
-compare output size and random page access at four branching factors.
+The operation captures the signal and callback at entry. Each callback gets
+a fresh snapshot and runs synchronously. A returned promise is ignored.
+Throw to report a callback failure or call `controller.abort(reason)` to
+stop immediately after the callback returns. The synchronous method throws
+and its async partner rejects. Error objects retain their identity. A
+primitive reason or thrown value is wrapped in an `Error` with that `cause`.
 
-Source conversion has the same controls and `Async` forms on Document/Page/Flow
-`AddHtml`, `AddMarkdown`, and `AddDocx`, plus `Document.AddImagePages` and
-`Flow.Render(options?)`. Phases are `parse`, `lower` (source blocks/list groups),
-`layout` (completed placement decisions; total unknown), `finalize`, `metadata`,
-and `frames`. Source parsing, CSS box construction, and a placement itself are
-atomic. Completed edits remain after cancellation. A pre-aborted Flow can still
-render; once layout starts, a cancelled Flow is consumed and must be replaced.
-Note links/IDs are finalized for completed work, while `onRendered` runs only
-after successful layout. Document titles are applied after successful layout.
+#### Choose a checkpoint
 
-`ConvertXfaToAcroForm`/`ConvertXfaToAcroFormAsync` report `plan`, `pages`,
-`reconcile`, `fields`, `groups`, and `finalize`. Placeholder-page replacement is
-one atomic group. Completed fields/values remain on cancellation; the XFA source
-is retained until the finalization that removes it.
+Only the stages used by a particular call report progress. The examples below
+show where a stop request can take effect.
 
-Existing async file helpers (`savePageImageFile`, `saveMarkdownFile`,
-`saveDocxFile`, `htmlFileToPdf`, `docxFileToPdf`) forward these controls and use
-yielding conversion. They check cancellation before reads/parsing and output
-writes; in-flight filesystem I/O and `Document.Open` remain indivisible.
-
-| Operation family | Progress phases and completed units | Atomic work |
+| Operation | Progress phases and units | Work that finishes as a unit |
 | --- | --- | --- |
-| Raster/SVG/TIFF | `render`: pages; `encode`/`assemble`: output stages | One page render or codec call |
-| HTML/Markdown/DOCX/EPUB | `headings`: pages; `model`: pages/elements; `blocks`; `chapters`; `assemble` | A block, page backdrop, or archive assembly |
-| Validation | `nodes`: page-tree nodes; `rules`: conformance rules | One rule's scan |
-| Optimization | Enabled passes; page scans; images, font programs, streams, dedup iterations | One codec/font operation or dedup iteration |
-| Colour/conformance conversion | Image/content/shading/annotation work; `passes`; `validate.rules` | One conversion unit or validation rule |
-| Save | Preparation, planning, object/group emission, encryption, linearization, diff/xref/assembly | One codec, key setup, or linearization emission pass |
-| Source imports/Flow | `parse`; `lower`: source blocks/groups; `layout`: placements; `frames`; finalization/metadata | Source parsing, CSS box construction, one placement |
-| XFA conversion | Planning, page groups, reconciliation, fields/groups, finalization | Placeholder-page replacement group |
+| `ToImage`, `ToPixels`, `ToSvg`, `ToThumbnails`, `ToTiff` | `render` per page, then `encode`, `pixels` or `assemble` | A page render, pixel conversion or codec call |
+| HTML, Markdown and assets, DOCX, EPUB | `headings` by page, `model` by page or tagged element, `blocks`, `chapters`, `assemble`. Fixed HTML and textbox DOCX use `render` by page. | A block, page backdrop or final archive |
+| [Excel](#xlsx-progress-and-cancellation) | `pages`, then `sheets` or `tables` in table mode | Final ZIP packaging |
+| Validation | `nodes` for the page tree, `navigation` for local references, `rules` for conformance and `tagging.rules` for nested PDF/UA checks | One rule's scan |
+| `Optimize` | Enabled `passes`, `glyph-pages`, `image-pages`, `images`, `jbig2`, `fonts`, `streams` and `dedup` | One image, font program, stream or deduplication iteration |
+| Colour and standards conversion | `scopes`, `images`, `content`, `shadings`, `annotations` or remediation `passes`, `transparency-pages` and `validate.rules` | One conversion step or validation rule |
+| HTML, Markdown and DOCX input, `Flow.Render` | `parse`, `lower` by block or group, `layout` by placement, `finalize` and document `metadata` | Parsing, CSS box construction or one placement decision |
+| Image and plain-text input | `frames` for images. Text reports `prepare`, scoped layout such as `section1.layout`, `sections` and `metadata`. | One frame or placement |
+| `ConvertXfaToAcroForm` | `plan`, `pages`, `reconcile`, `fields`, `groups`, `finalize` | Replacement of the placeholder pages together |
+| `Save` | `prepare`, `fonts`, `plan`, `remap`, `filter`, `objects`, `groups`, `encrypt`, `linearize`, `diff`, `xref` and `assemble` depend on the output mode. | A codec call, key setup or linearization pass |
 
-Phases can recur and nested stages can prefix a phase name. Counts include
-processed units that were skipped; they are not a global percentage.
+For example, to cancel a synchronous validation at a rule boundary, call
+`abort` from `onProgress`. The first argument selects the PDF/UA part.
+Passing `undefined` keeps the default part 1. Use a tagged PDF to see
+rule progress. Without a structure tree the validator returns a `Tagged`
+issue before the rule loop starts.
+
+```ts
+import { Document } from '@asposefoss/pdf';
+
+function validateWhileAllowed(doc: Document, shouldStop: () => boolean) {
+  const controller = new AbortController();
+  return doc.ValidatePdfUa(undefined, {
+    signal: controller.signal,
+    onProgress({ phase }) {
+      if (phase === 'rules' && shouldStop()) controller.abort();
+    },
+  });
+}
+```
+
+#### Recover after cancellation
+
+Wait for the operation to settle before editing the document or starting
+another operation on it. A signal already aborted at entry prevents work.
+Use a fresh signal for a retry.
+
+- **Read-only operations** leave the input available for another export or
+  validation. Validation reports keep their issue order on success.
+- **In-place edits** can survive an abort, even one requested by the last
+  progress event. Use a separate document opened from the original bytes
+  if you need to discard every edit. XFA conversion can leave completed
+  fields and values. It retains the XFA source until the removal step.
+- **Layout** can leave pages or a partially filled rectangle. A pre-aborted
+  `Flow.Render` leaves the flow reusable. Once rendering starts, create a
+  new flow for a retry. Cleanup resolves note links and IDs for placed
+  content. The `onRendered` hook runs only after successful layout.
+- **Saving** returns no bytes on cancellation. Completed font and barcode
+  preparation stays in the document. Retry with the usual
+  [signed-save rules](#save-a-reopened-signed-pdf). With `balancePageTree: true`,
+  follow `balanceObjects`, `balanceWalk` and `balanceBranches`. Shared or
+  cyclic nodes and unsafe loss of intermediate data prevent balancing.
+  See the [page-tree measurements](docs/superpowers/notes/2026-12-04-balanced-page-tree-verification.md).
+- **File output** checks cancellation around conversion and publication.
+  `savePageImageFile`, `saveMarkdownFile`, `saveDocxFile`, `htmlFileToPdf`,
+  `docxFileToPdf` and `textFileToPdf` use yielding conversions. A read in
+  progress or a synchronous `Document.Open` must finish first. Markdown and
+  each image are [published separately](#write-a-pdf-to-disk). An abort
+  can leave files already written.
 
 ## API Reference
 
@@ -7624,6 +7981,7 @@ for work-unit boundaries and mutation/lifetime rules.
 | `doc.ToTiffAsync(options?)` | `Promise<Uint8Array>` |
 | `doc.ToThumbnailsAsync(options)` | `Promise<Uint8Array[]>` |
 | `page.ToImageAsync(options?)` | `Promise<Uint8Array>` |
+| `page.ToPixelsAsync(options?)` | `Promise<RasterPixels>` |
 | `page.ToSvgAsync(options?)` | `Promise<string>` |
 | `page.ToHtmlAsync(options?)` | `Promise<string>` |
 | `page.ToMarkdownAsync(options?)` | `Promise<string>` |
@@ -7642,15 +8000,16 @@ for work-unit boundaries and mutation/lifetime rules.
 | `doc.ValidatePdfXAsync(level, options?)` | `Promise<ValidationReport>` |
 | `doc.ValidatePdfUaAsync(part?, options?)` | `Promise<ValidationReport>` |
 | `doc.SaveAsync(options?)` | `Promise<Uint8Array>`. Required for incremental saves with a promise-based PubSec provider, including default appends to reopened signed files. |
-| `doc.AddHtmlAsync(src, options?)` | Promise of the existing import result. |
-| `doc.AddMarkdownAsync(src, options?)` | Promise of the existing import result. |
-| `doc.AddDocxAsync(bytes, options?)` | Promise of the existing import result. |
-| `page.AddHtmlAsync(src, rect, options?)` | Promise of the existing import result. |
-| `page.AddMarkdownAsync(src, rect, options?)` | Promise of the existing import result. |
-| `page.AddDocxAsync(bytes, rect, options?)` | Promise of the existing import result. |
-| `flow.AddHtmlAsync(src, options?)` | Promise of the existing import result. |
-| `flow.AddMarkdownAsync(src, options?)` | Promise of the existing import result. |
-| `flow.AddDocxAsync(bytes, options?)` | Promise of the existing import result. |
+| `doc.AddHtmlAsync(src, options?)` | `Promise<{ pages: Page[], skipped: NotRendered[], unsupported: UnsupportedDeclaration[] }>` |
+| `doc.AddMarkdownAsync(src, options?)` | `Promise<{ pages: Page[], skipped: string[] }>` |
+| `doc.AddDocxAsync(bytes, options?)` | `Promise<{ pages: Page[], skipped: DocxSkipped[] }>` |
+| `page.AddHtmlAsync(src, rect, options?)` | `Promise<AddHtmlResult>` |
+| `page.AddMarkdownAsync(src, rect, options?)` | `Promise<AddMarkdownResult>` |
+| `page.AddDocxAsync(bytes, rect, options?)` | `Promise<AddDocxResult>` |
+| `flow.AddHtmlAsync(src, options?)` | `Promise<HtmlFlowResult>` |
+| `flow.AddMarkdownAsync(src, options?)` | `Promise<MarkdownResult>` |
+| `flow.AddDocxAsync(src, options?)` | `Promise<DocxFlowResult>` |
+| `doc.AddPlainTextAsync(text, options?)` | `Promise<Page[]>` |
 | `doc.AddImagePagesAsync(data, options?)` | `Promise<AddImagePagesResult>` |
 | `flow.RenderAsync(options?)` | `Promise<Page[]>` |
 
@@ -7688,7 +8047,7 @@ for work-unit boundaries and mutation/lifetime rules.
 | `ConvertCategory` | A category of document changes that a standards conversion can report or preserve. |
 | `Decoration` | `true` uses the font's metrics and the text's own colour; `false` is off. |
 | `DigestAlgorithm` | Digest used for signing or timestamping (`sha256`, `sha384`, or `sha512`). |
-| `Document` | A live PDF document; cooperative synchronous/async methods are listed below. |
+| `Document` | A live PDF document. See the [cooperative method pairs](#cooperative-async-methods). |
 | `Edged` | A single value, or one-per-edge [top, right, bottom, left]. |
 | `EditableContent` | Editable per-stream view of a page's content (Phase 4 foundation, F1). |
 | `EmbeddedFont` | An opaque handle to a font program registered with AddFont. |
@@ -7774,7 +8133,7 @@ for work-unit boundaries and mutation/lifetime rules.
 | `SideBySideResult` | The result of `Document.CompareSideBySide`: the new side-by-side `document` and the `comparison` its marks came from. |
 | `Signer` | Any accepted signer: a credential source, or a pre-resolved CmsSigner (certificate DER + `KeyObject`) for callers that already hold a key. |
 | `StdFont` | Name of a PDF Standard-14 font, including `Symbol` and `ZapfDingbats`. |
-| `StreamFilterName` | Save targets: ASCII85, ASCIIHex, LZW, RunLength, or opt-in `BrotliDecode` (PDF 2.0 extension). |
+| `StreamFilterName` | `ASCII85Decode`, `ASCIIHexDecode`, `LZWDecode`, `RunLengthDecode` or [`BrotliDecode`](#save-streams-with-brotli) for a full save. |
 | `StructElement` | A node in the structure tree: a live handle over its real /StructElem dict. |
 | `StructContainer` | Anything that can hold structure elements: an element, or the tree root. |
 | `StructRemoveResult` | What removing a structure element released: elements, marked-content slots, annotations, and what could not be reached. |
@@ -7788,7 +8147,7 @@ for work-unit boundaries and mutation/lifetime rules.
 | `TextChange` | One run of a text comparison: `op` (`equal`, `delete`, `insert`), `oldText`/`newText`, and `old`/`new` `TextSpan`s placing it on each document's pages. |
 | `TextComparison` | The result of `Document.CompareText`: its `granularity`, every run in reading order, `stats`, `minimal`, and `pages` in page-by-page mode. |
 | `TextComparisonStats` | Token totals of a comparison: `equal`, `deleted`, `inserted`, `changes` (change regions), `oldTokens`, `newTokens`, `similarity` (0..1). |
-| `TextFont` | Class with 6 methods and 10 properties. |
+| `TextFont` | Font on a `GlyphEvent`. `wmode` is 0 for horizontal or 1 for vertical text. `codeWidth` gives the narrowest code size. Use the event’s `byteLen` for the actual length. |
 | `TextSpan` | Where a compared run lies on one page: 1-based `page`, its `text`, and one page-space quad per line, as `Search` reports the same text. |
 | `TilingPattern` | A handle returned by `Document.NewTilingPattern`. |
 | `TimestampProvider` | A timestamp provider: given a DER `TimeStampReq`, return either the bare `TimeStampToken` (a CMS ContentInfo) or a full `TimeStampResp`. |
@@ -7850,7 +8209,7 @@ for work-unit boundaries and mutation/lifetime rules.
 | `ContentOp` | A content-stream operator and its operands, with the dictionary and bytes for inline images. |
 | `ContentVisitor` | Optional callbacks for glyphs, images, paths, artifacts, and marked content encountered during a content walk. |
 | `ConvertColorsOptions` | Options for `doc.ConvertColors`, including `to` and `transform`. |
-| `ConvertOptions` | PDF/A conversion options, including ICC intent, preserved categories, `flattenTransparency`, and `embedFonts`. Set `embedFonts: true` to embed compatible faces from registered folders. The pass supplies missing PDF/A-1 subset CIDSets when it can verify usage and omits optional CIDSets for PDF/A-2 and PDF/A-3. `preserve: ['fontEmbedding']` skips the pass and bundled substitutes. |
+| `ConvertOptions` | PDF/A conversion options, including ICC intent, preserved categories, [PDF/A-1 `flattenTransparency`](#flatten-transparency-for-pdfa-1) and `embedFonts`. Set `embedFonts: true` to embed compatible faces from registered folders. The pass supplies missing PDF/A-1 subset CIDSets when it can verify usage and omits optional CIDSets for PDF/A-2 and PDF/A-3. `preserve: ['fontEmbedding']` skips the pass and bundled substitutes. |
 | `Crl` | Parsed certificate revocation list with issuer, validity times, revoked entries, and signature data. |
 | `CrlEntry` | Serial number and revocation time of a certificate listed in a CRL. |
 | `DataMatrixOptions` | What `makeDataMatrix` takes: `{ shape }`, `'square'` by default. |
@@ -7913,7 +8272,7 @@ for work-unit boundaries and mutation/lifetime rules.
 | `FontFamily` | The four faces emphasis selects between, loaded from disk. |
 | `FontMatch` | What a name resolves to -- reported without loading or embedding anything. |
 | `FontOptimization` | Font name, retained and dropped glyph counts, and bytes saved by subsetting. |
-| `FontProgramKind` | The kind of program a font embeds: `Type1`, `TrueType`, `Type1C`, `CIDFontType0C`, `OpenType`, or `Type3` for a Type 3 font. |
+| `FontProgramKind` | The [embedded format](#inspect-legacy-fonts-and-calculator-functions) can be `Type1` (`/FontFile`), `TrueType`, `Type1C`, `CIDFontType0C`, `OpenType` or `Type3` (`/CharProcs`). |
 | `FontSubstitutionHandler` | What `doc.SetFontSubstitutionHandler` takes: `(request) => string \| Uint8Array \| undefined` — a face name, font bytes, or nothing. |
 | `FontShaper` | Synchronous per-font callback. Return positioned glyphs in visual order or `undefined` to use built-in shaping for this run. |
 | `FontShapingRequest` | Logical run text, resolved direction, script, language, feature overrides and units per em. |
@@ -7995,9 +8354,9 @@ for work-unit boundaries and mutation/lifetime rules.
 | `OpenOptions` | Supply a user or owner `password` for standard encryption or a `recipient` for PubSec. Optional `limits` takes a `LoadLimits` instance. Read the [authenticated role](#open-encrypted-pdfs) on the returned document. |
 | `OpenAsyncOptions` | Accepts the usual open options and also a certificate with [`keyTransportAsync`](#open-a-pubsec-pdf-with-an-external-key). |
 | `OptimizeImageOptions` | Target for the lossy image pass. |
-| `OperationControlOptions` | Optional `signal` and synchronous `onProgress` callback for cooperative operations. |
-| `OperationProgress` | Phase-local completed counts, optional total, and one-based page number. |
-| `OptimizeOptions` | Which concerns to run. |
+| `OperationControlOptions` | Optional `signal` and synchronous `onProgress` captured at entry. See [cancellation and retries](#cancel-operations-and-report-progress). |
+| `OperationProgress` | [Snapshot](#read-a-progress-snapshot) with `operation`, `completed` and optional `phase`, `total` and one-based `pageNumber`. |
+| `OptimizeOptions` | Four default lossless passes plus opt-in [`jbig2`](#compress-bilevel-scans-with-jbig2), lossy `images` and `unembedStandard14`. |
 | `OptimizeReport` | Per-concern savings and skips, including lossless `jbig2` results and the JPEG pass's `lossy` flag. |
 | `OverlayOptions` | Target pages, placement, opacity, rotation, and whether to draw beneath the existing page. |
 | `PageLabel` | A logical page-label range in the /Root /PageLabels number tree. |
@@ -8088,7 +8447,7 @@ for work-unit boundaries and mutation/lifetime rules.
 | `ParagraphContinuation` | A joined paragraph segment with its 1-based page number, page-space bounds (`quad`), and lines. |
 | `ParagraphReadOptions` | Set `joinContinuations` to follow prose across column or page breaks. Set `includeHidden` to include switched-off layers. |
 | `TextFieldInit` | Options for Form.AddTextField / Page.AddTextField. |
-| `TextFragment` | A positioned text run sharing one font, size, and baseline — the public unit of structured extraction (`Page.GetTextFragments`). |
+| `TextFragment` | Positioned text with a page-space `quad`, font information and optional `vertical: true` for a run in a [vertical column](#read-cjk-text-and-vertical-columns). |
 | `TextLine` | Extracted text and fragments with line bounds and optional inferred styles. |
 | `TextMatch` | A positioned text match. |
 | `TextRecord` | A word or match with a source page, UTF-16 range, surrounding context and page-space line rectangles. |
@@ -8099,7 +8458,7 @@ for work-unit boundaries and mutation/lifetime rules.
 | `TextLinkMatch` | One matched substring, its page, target, bounds, decision and any diagnostic reason. |
 | `TextLinkReport` | Per-match details and counts for create, update, alreadyLinked, ambiguous, conflict and skipped decisions. |
 | `TextRestyle` | What `RestyleText` changes: `font`, `fontSize`, `color`, `underline`, `strikethrough` and `background`. |
-| `TextRun` | One styled span of a rich text block; optional shaping and OpenType `features` override the block by tag. `rise` shifts its baseline (a superscript) without changing the line height. |
+| `TextRun` | One styled span of a rich text block; optional shaping and [OpenType `features`](#choose-opentype-features) override the block by tag. `rise` shifts its baseline (a superscript) without changing the line height. |
 | `TextWatermark` | A `FindWatermarks` candidate: the same text at the same place on several pages, digit runs matching any digits; reported only. |
 | `TilingPatternOptions` | Placement and repetition for a tiling pattern. |
 | `TimestampInfo` | Verdict on a signature timestamp: the asserted time plus whether the token binds to the signature (imprint) and whether the TSA's signature is valid. |
@@ -8252,7 +8611,7 @@ for work-unit boundaries and mutation/lifetime rules.
 | `RedactAnnotationOptions` | Supply exactly one of `rect` or `quads` to `page.AddRedact`. `color` sets the outline and `fill` sets the applied box. |
 | `SkippedAnnot` | An annotation that was present in the data file but not applied. |
 | `StampAnnotationOptions` | Options for Page.AddStamp. |
-| `StampOptions` | Options for stamping text onto a page, including ordered, strict cluster coverage with `fallbackFonts`. |
+| `StampOptions` | Stamp text with optional [shaping and features](#choose-opentype-features) and ordered, strict cluster coverage with `fallbackFonts`. |
 | `ContentStamp` | A placement listed by `page.GetContentStamps()`, with its `id` and its `kind` (`'text'`, `'image'`, or `'page'`). |
 | `StampWithOptions` | Stamp placement, opacity, rotation, and overlay or underlay mode. |
 | `TextBlockOptions` | Options for flowing wrapped text into a rectangle. With `fallbackFonts`, each run tries its own primary face first. |
@@ -8322,7 +8681,7 @@ for work-unit boundaries and mutation/lifetime rules.
 | `MarkdownStyle` | How Markdown renders. |
 | `TiffEncodeOptions` | `compression` accepts `deflate` (default), `none`, `lzw`, or `packbits` for any frame kind. Use `g3` (1D) or `g4` for bilevel frames. |
 | `TiffExportOptions` | Render settings for `doc.ToTiff` and `doc.ToTiffAsync`, including a 1-based `pages` list or range string. |
-| `ThumbnailOptions` | Required positive safe-integer `maxSize` in pixels, plus `ImageOptions` except `scale`, `width` and `height`. |
+| `ThumbnailOptions` | [Preview settings](#render-page-thumbnails) require a positive safe-integer `maxSize` in pixels. Accepts `ImageOptions` except `scale`, `width` and `height`. |
 | `TiffFrame` | Frame width, height, pixel `kind`, and `samples`. Bilevel rows are byte-padded, most-significant bit first, with one denoting black. |
 | `IccTransformOptions` | Options for `iccCmykTransform`: `intent` selects `B2A0` (perceptual, default), `B2A1` (media-relative) or `B2A2` (saturation). |
 
@@ -8965,7 +9324,7 @@ it. An unsuccessful attempt with no other conclusive evidence yields
 
 | Class | Description |
 |---|---|
-| `GlyphEvent` | A positioned glyph with provenance back to the operator that drew it. Search hits carry `inferred: true` when the character came from outline matching. |
+| `GlyphEvent` | Positioned glyph with source operator, original `code`, `byteStart`, `byteLen`, composite `cid` (0 for simple fonts), `advance` and optional `vertical`. Search hits carry `inferred: true` when the character came from outline matching. |
 
 #### Detailed Member Reference
 
@@ -8996,14 +9355,14 @@ method and property grouped by the object it belongs to, each with a one-line de
 | `exportXmlFile(pdfPath, xmlPath, opts?)` / `importXmlFile(pdfPath, xmlPath, outPath?, opts?)` | Export or import AcroForm XML. The import destination defaults to `pdfPath`. |
 | `exportJsonFile(pdfPath, jsonPath, opts?)` / `importJsonFile(pdfPath, jsonPath, outPath?, opts?)` | Export or import JSON form values. The import destination defaults to `pdfPath`. |
 | `htmlFileToPdf(inputPath, outPath, opts?)` | Decode an HTML file and write the paginated PDF. By default, resolves relative `<img src>` paths within the input directory. Returns `{ skipped, unsupported }` asynchronously. |
-| `textFileToPdf(inputPath, outPath, opts?)` | Decode a plain-text file, append Courier pages with form-feed breaks, and write a PDF; rejects malformed bytes and missing glyphs |
+| `textFileToPdf(inputPath, outPath, opts?)` | [Import literal text](#render-plain-text) into a new PDF. Returns `Promise<void>`. Rejects malformed bytes and missing glyphs. |
 | `docxFileToPdf(inputPath, outPath, opts?)` | Render a Word document (.docx) to a PDF → `{ skipped }` |
 | `SaveImagesOptions` | Image encoding options and the `overwrite` destination policy for `saveImagesFile` |
 | `SaveImagesSkipped` | One image `saveImagesFile` could not write: its `page`, resource `name` and `reason` |
 | `HtmlFileOptions` | HTML and Flow options, file output options, a title override and an input encoding override. |
 | `DocxFileOptions` | What `docxFileToPdf` takes: `doc.AddDocx`'s options and `title` |
 | `PlainTextOptions` | Page format/margins, font, size, leading, RGB color, tab width, title and operation controls for `doc.AddPlainText` |
-| `TextFileOptions` | Plain-text layout plus `encoding` and embedded `fontData` bytes; `font` and `fontData` are exclusive |
+| `TextFileOptions` | Plain-text layout, `encoding` and `overwrite`. Supply a Standard-14 `font` or embedded `fontData` bytes, never both. |
 | `Document.Merge(...docs)` | Combine documents in order, preserving bookmarks, named destinations, attachments and independently editable fields. Compose compatible XFA templates and datasets. Duplicate destination names, attachment keys and field names receive available suffixes such as `_2`. The first input supplies XMP and opening settings. |
 | `doc.loadLimits` | The `LoadLimits` the document was opened under — the caller's, else `LoadLimits.defaults` |
 | `doc.Pages` | `Page[]` in document order |
@@ -9012,7 +9371,7 @@ method and property grouped by the object it belongs to, each with a one-line de
 | `doc.ValidatePdfA(level, options?)` / `doc.ValidatePdfX(level, options?)` / `doc.ValidatePdfUa(part?, options?)` | Read-only checks for the requested standard. Inspect `Errors`, `Warnings` and `Passed` on the returned `ValidationReport`. PDF/UA defaults to part 1. |
 | `doc.ConvertToPdfA(level, options?)` / `doc.ConvertToPdfX(level, options?)` / `doc.ConvertToPdfUa(options?)` | Apply repairs in place and revalidate. The `ConversionReport` lists applied repairs and unresolved errors. Call `Save()` to serialize the result. |
 | `doc.FlattenTransparency(options?)` | Rasterize eligible selected pages at the requested DPI and return affected page numbers and skip reasons. Searchable text is retained by default. |
-| `doc.Validate()` / `doc.Repair()` | Check the page tree's structural integrity → `ValidationReport`; fix what it reports in place → the `ValidationIssue[]` it fixed (`[]`, touching nothing, on a sound document) |
+| `doc.Validate(options?)` / `doc.Repair()` | Check the page tree's structural integrity → `ValidationReport`; fix what it reports in place → the `ValidationIssue[]` it fixed (`[]`, touching nothing, on a sound document) |
 | `doc.ValidateNavigation(options?)` | Audit local links, bookmarks, named destinations and action chains. Returns a `ValidationReport` with a stable `rule` and source `path` for each finding. |
 | `doc.PreviewTextLinks(options?)` / `doc.ApplyTextLinks(options?)` | Preview or apply link annotations over existing text. Both return a `TextLinkReport`. |
 | `doc.AddPage(source?)` / `doc.InsertPage(at, source?)` | Append/insert a blank page (A4, or a `PageFormat` size), or a copy of a `Page` source |
@@ -9054,6 +9413,7 @@ method and property grouped by the object it belongs to, each with a one-line de
 | `doc.WriteTo(fileName, opts?)` | Synchronously [publish a PDF](#write-a-pdf-to-disk) with the revision policy of `Save`. Takes `SaveOptions` and returns `void`. |
 | `doc.Revisions` / `doc.hasIncrementalUpdates` | The revisions this file carries, oldest first — each with its xref offset and the file's byte length as of that revision, so `bytes.subarray(0, rev.length)` is that revision's document. Empty when the chain could not be read |
 | `doc.Save({ encrypt })` / `doc.WriteTo(name, { encrypt })` | Choose password or certificate encryption for a full write, or `false` for plaintext. An explicit `encrypt` option is rejected on sealed signed bytes. |
+| `doc.Save({ streamFilter })` | Re-encode eligible data streams during a full save. [Brotli](#save-streams-with-brotli) requires an extension-aware reader. |
 | `doc.Save({ linearized: true })` | Write a plaintext Fast Web View PDF. Add `compressed: true` to pack objects within sections and raise the output version to at least 1.5. `doc.IsLinearized` reads the flag. |
 | `verifyLinearization(bytes)` | Re-check linearized output offsets + hint tables (`{ linearized, errors }`) |
 | `doc.Form` | Interactive form: `Fields: Field[]`, `Get(fullName)`, `AddTextField(init)`, `GenerateAppearances()` |
@@ -9170,10 +9530,10 @@ method and property grouped by the object it belongs to, each with a one-line de
 | `flow.AddColumnBreak()` / `flow.AddFloatBox(box, side)` | Force the next column, or float a `FloatingBox` left/right so text wraps beside it |
 | `flow.RestartNotes(kind?)` | Restart footnote and/or endnote numbering at this point (Word's "restart each section"); `FlowNoteOptions.restart: 'page'` restarts footnotes on every page |
 | `flow.AddFloatingBox(box, opts?)` | Place a `FloatingBox` in the flow itself (pull-quote/callout); atomic, nothing wraps beside it |
-| `flow.Render()` | Single-shot: append freshly sized pages, paginate across columns → the `Page[]` it created |
+| `flow.Render(options?)` | Lay out queued content once and return the appended `Page[]`. Accepts [progress and cancellation](#recover-after-cancellation). |
 | `doc.NewFloatingBox(opts)` | Build a box (`width`, `padding`, `border` incl. per-side `sides`, `background` — a colour or a `BoxGradient` —, `radius`, `backgroundImage`, `spacing`, `alt`) to fill with `AddParagraph`/`AddImage` → `FloatingBox` |
-| `page.MeasureText(text, fontSize?, font?, opts?)` | Rendered width in points, with the same shaping and ordered `opts.fallbackFonts` choices as drawing |
-| `doc.AddFont(bytes, opts?)` / `doc.AddFontFile(path, opts?)` | Register a TrueType/OpenType/WOFF/WOFF2 font or collection face for authoring. Options include `faceIndex`, `shape` and a per-font `shaper` callback. Returns an `EmbeddedFont` handle. |
+| `page.MeasureText(text, fontSize?, font?, opts?)` | Width in points using the same shaping, `features` and ordered `fallbackFonts` choices as drawing. |
+| `doc.AddFont(bytes, opts?)` / `doc.AddFontFile(path, opts?)` | Register a TrueType, OpenType, WOFF, WOFF2 or Type 1 (PFA/PFB) font or a collection face for authoring. Type 1 converts to OpenType-CFF without hints. Options include `faceIndex`, `shape` and a per-font `shaper` callback. Returns an `EmbeddedFont` handle. |
 | `doc.RegisterFontFolder(dir, opts?)` | Search `dir` recursively when resolving a font by name (lazy; no I/O until a lookup). `{ sniff: true }` opens files under any extension |
 | `doc.RegisterSystemFonts()` | Also search the platform's font directories (opt-in) |
 | `doc.LoadFontByName(family, opts?)` | The face matching `family` (a name or a preference chain) at `{ weight, italic }`, ready to draw with — `undefined` when no registered folder holds it |
@@ -9197,9 +9557,9 @@ method and property grouped by the object it belongs to, each with a one-line de
 | `doc.Fonts` | Every font the pages' resources reach, once each, as `DocumentFont[]`: name and subset tag, subtype, `embedded` and `program` kind, encoding, and the pages that declare it (`declaredOn`) beside the pages that draw a glyph in it (`usedOn`) |
 | `doc.EmbedFonts(opts?)` | Embed the fonts the document names and does not embed — simple or `Identity-H` composite, indirect or direct — from a TrueType, OpenType-CFF or Type 1 face in a registered font folder found by name and style (a symbolic font through the face's symbol cmap), keeping each only when every shown code has a glyph and a matching width; returns `EmbedFontsReport` (`subset`, `bundledStandard14`) |
 | `doc.ReplaceFont(from, to, opts?)` | Draw every glyph shown in `from` (a font name, with or without its subset tag, or an entry of `doc.Fonts`) in `to` (a Standard-14 face or a font from `AddFont`/`LoadFontByName`): each `Tf` and ExtGState selecting `from` selects `to` in page content, forms, annotation appearances, tiling patterns and Type 3 glyph procedures, each show string is re-encoded from its Unicode text, and form `/DA` strings follow for a Standard-14 `to`; glyphs keep their positions unless `positions: 'natural'`; a glyph `to` cannot draw goes to the first of `fallbackFonts` that can, else stays in `from` and is reported; returns `ReplaceFontReport` |
-| `page.GetText(options?)` | Extract visible text in reading order (default), raw drawing order, or a fixed-pitch grid. Use `rectangle` and `limitToPageBounds` for glyph clipping, `actualText` for marked-content replacements, and `includeHidden` for switched-off layers. |
+| `page.GetText(options?)` | Extract visible text, including [CJK and vertical columns](#read-cjk-text-and-vertical-columns), in reading order (default), raw drawing order, or a fixed-pitch grid. Use `rectangle` and `limitToPageBounds` for glyph clipping, `actualText` for marked-content replacements, and `includeHidden` for switched-off layers. |
 | `page.GetParagraphs(options?)` / `doc.GetParagraphs(options?)` | Read `EditableParagraph[]` in column order. Call `Align` on a single-part paragraph. Joining is opt-in with `{ joinContinuations: true }`. The page method joins within one page and the document method also follows continuations onto later pages. |
-| `page.GetTextFragments(options?)` | Extract positioned text as `EditableTextFragment[]` with `text`, page-space `quad`, `fontSize`, `fontName`, `bold`/`italic`, and optional subscript or superscript information. Call `ReplaceText`, `Restyle`, or `MoveBy` on a selected fragment. Pass `{ includeHidden: true }` to include switched-off optional-content layers. Returns `[]` on an empty page. |
+| `page.GetTextFragments(options?)` | Return `EditableTextFragment[]` in content order with optional `vertical`, `text`, page-space `quad`, `fontSize`, `fontName`, `bold`/`italic`, and optional subscript or superscript information. Call `ReplaceText`, `Restyle`, or `MoveBy` on a selected fragment. Pass `{ includeHidden: true }` to include switched-off optional-content layers. Returns `[]` on an empty page. |
 | `page.GetStructuredText(options?)` | Extract text as a `TextBlock[]` tree (blocks → lines → fragments, each with `text` + page-space `quad`; `[]` if none). Pass `{ includeHidden: true }` to read what the file **contains** rather than what it shows — content on a switched-off optional-content layer is otherwise absent, as it is from a render. |
 | `page.GetPaths(options?)` | Extract painted vector paths as `EditablePagePath[]` (user-space `subpaths` of line/cubic segments + `ctm`, device `bbox`, resolved `fill`/`stroke` `{rgb, space}`, `fillRule`, `lineWidth`, `clip`, `mcid`/`artifact`; descends into Form XObjects; `[]` if none). Pass `{ includeHidden: true }` to include paths on switched-off optional-content layers. |
 | `page.Artifacts` | The `/Artifact` marked-content scopes the page declares as `PageArtifact[]` (`type`/`subtype`/`attached`/`properties` from the property list, `bbox` + `bboxSource` declared or measured, `addr`, `parent`; descends into Form XObjects; `[]` if none); each entry's `Remove()` deletes it |
@@ -9560,6 +9920,19 @@ still carries GitHub's number.
 
 ## Scope and Limitations
 
+- **[Brotli output](#save-streams-with-brotli)** requires an extension-aware
+  reader. Avoid this filter for PDF/A or PDF/X. [PDF/A-1 flattening](#flatten-transparency-for-pdfa-1)
+  fixes the visible resolution of affected pages. Retained text depends on
+  what the existing font mappings can decode.
+- **[Plain-text import](#render-plain-text)** refuses missing glyphs.
+  [Feature selection](#choose-opentype-features) depends on the embedded
+  face and the shaping engine. Supplying a feature tag cannot add a missing glyph.
+- **[Thumbnails](#render-page-thumbnails)** retain every encoded result.
+  For large documents, use `page.ToImage` in a loop to consume one page at a time.
+- **[Cancellation](#cancel-operations-and-report-progress)** takes effect at
+  checkpoints. Allow time for the current unit to finish and keep the original
+  bytes if you need to discard partial edits. A synchronous method blocks
+  timers until it returns or throws.
 - **[AI and OCR](#connect-an-ai-model)** use a model or engine you supply.
   Review answers against the returned excerpts, compare OCR boxes with the
   page and check figure descriptions for meaning. Generated descriptions
@@ -9733,16 +10106,19 @@ still carries GitHub's number.
 - **One backend does not stroke text** — fixed-mode `ToHtml` (and the DOCX textbox backdrop built on it) suppresses a non-painting run like the other backends but paints a *stroking* run filled, CSS having no portable glyph stroke; `ToImage` and `ToSvg` stroke for real.
 - **PDF/UA validation is a curated subset** — `doc.ValidatePdfUa()` checks machine-verifiable rules for PDF/UA-1 by default. Pass `2` to select PDF/UA-2. It does not validate reading-order correctness, table header / `/Headers` association, or link-text adequacy, and performs no rendering-based checks. The untagged-content check covers text, images *and* vector paths, but it is heuristic and reported at `warning` severity (one per page) — it tells you something on the page is unmarked, not what. A passing report is necessary but not sufficient for full PDF/UA conformance. At part 2, two scopes are deliberately narrower than the standard: the private-use check on human-readable strings covers a curated set of entries this library models as text (document metadata, outline titles, annotation and field text, structure `/Alt`, `/ActualText`, `/E` and `/T`, and attachment descriptions) rather than every string in the file, which would report on binary values such as `/ID` and encryption or signature data; and a `/Lang` on a marked-content sequence is examined only when that sequence encloses at least one glyph.
 - **PDF/A validation is a curated, decidable subset** — `doc.ValidatePdfA(level)` checks supported ISO 19005 rules for parts 1–4 against the catalog, metadata, resources and content streams. Parts 1–3 include XMP extension-schema and property-value checks. It reads an output-intent profile’s ICC header far enough to learn the data colour space it declares, but does **not** otherwise parse ICC profiles for validity, verify glyph presence inside embedded font programs, perform any rendering-based or visual-fidelity check, or recursively validate *embedded* PDFs as PDF/A. Some checks are heuristic (device-color detection from content operators; standalone ICC-stream `/N`). A passing report is therefore **necessary but not sufficient** for certified PDF/A conformance.
-- **PDF/A conversion is best-effort** — `doc.ConvertToPdfA` fixes what is deterministically fixable and reports the rest as `unresolved`. By default it tries bundled substitutes for the twelve Latin Standard-14 faces. With `embedFonts: true` it also tries compatible registered fonts and records refusals in `fontEmbedding.skipped`. A missing face, incompatible advance or restricted embedding permission can leave a `FontEmbedded` finding. Part-1 transparency remains unresolved unless the caller enables page rasterization with `flattenTransparency`. It cannot transcode LZW/JPX/JBIG2 streams, resolve external streams or reference XObjects, or rewrite a non-standard rendering-intent `ri` operator inside a content stream. Level `a` (auto-tagging) is out of scope. Because conversion re-validates, `passed` is true only when the validator agrees. At part 4 it additionally cannot fix a `/BitsPerComponent` outside {1,2,4,8,16} (`ImageKeys`) or a halftone type outside {1,5} (`Halftone`) without re-encoding the image or changing how the page prints; it does **not** delete a `/ToUnicode` CMap carrying prohibited code points (`ToUnicodeContent`) — legal at part 4, but it would destroy text extraction to fix a handful of code points — does not remove a `/Named` action outside the four page-navigation names, and cannot supply the embedded file a PDF/A-4f document must carry (`EmbeddedFilesRequired`). Part-4 remediation is verified against this library's own PDF/A-4 validator, itself a transcription of veraPDF's published profiles: the two halves now agree with each other by construction, so a passing conversion is **not** evidence that a certified validator would agree.
+- **PDF/A conversion is best-effort** — `doc.ConvertToPdfA` fixes what is deterministically fixable and reports the rest as `unresolved`. By default it tries bundled substitutes for the twelve Latin Standard-14 faces. With `embedFonts: true` it also tries compatible registered fonts and records refusals in `fontEmbedding.skipped`. A missing face, incompatible advance or restricted embedding permission can leave a `FontEmbedded` finding. [PDF/A-1 flattening](#flatten-transparency-for-pdfa-1) can resolve transparency on eligible pages. It cannot transcode LZW/JPX/JBIG2 streams, resolve external streams or reference XObjects, or rewrite a non-standard rendering-intent `ri` operator inside a content stream. Level `a` (auto-tagging) is out of scope. Because conversion re-validates, `passed` is true only when the validator agrees. At part 4 it additionally cannot fix a `/BitsPerComponent` outside {1,2,4,8,16} (`ImageKeys`) or a halftone type outside {1,5} (`Halftone`) without re-encoding the image or changing how the page prints; it does **not** delete a `/ToUnicode` CMap carrying prohibited code points (`ToUnicodeContent`) — legal at part 4, but it would destroy text extraction to fix a handful of code points — does not remove a `/Named` action outside the four page-navigation names, and cannot supply the embedded file a PDF/A-4f document must carry (`EmbeddedFilesRequired`). Part-4 remediation is verified against this library's own PDF/A-4 validator, itself a transcription of veraPDF's published profiles: the two halves now agree with each other by construction, so a passing conversion is **not** evidence that a certified validator would agree.
 - **PDF/X validation covers a curated subset of ISO 15930.** The historic targets check the embedded output profile’s ICC header, device class and component count. Spot-color matching, ink coverage, overprint appearance and rendering-based checks require a production preflight workflow. The library recognizes a subset of the ICC characterization registry and can report an unlisted condition. For edition-specific evidence, see the [saved-output preflight checks](test/fixtures/pdfx/HISTORIC-OUTPUT.md).
 - **PDF/X conversion never silently changes printed appearance** — `doc.ConvertToPdfX` fixes structural defects and reports the rest as `unresolved`: it cannot flatten live transparency for X-1a/X-3 (target X-4 instead), embed a font whose program is absent, re-encode RGB raster images, or move an annotation that overlaps the trim area (moving it would change the printed page). `passed: false` with a populated `unresolved` list is an expected outcome, not a failed call. The opt-in `convertColor` RGB → CMYK rewrite is a naive maximum-black-removal formula applied to content-stream operators only (not images, not Form XObjects); without the destination profile the resulting ink values are **not** colorimetrically correct, so it is unsuitable for colour-critical work.
 - **PDF/UA conversion is mechanical only** — `doc.ConvertToPdfUa` fixes the deterministic catalog/metadata defects (`/Lang`, `DisplayDocTitle`, `/Marked`, document title, `/RoleMap`, `/Suspects`, `pdfuaid`) and reports the rest. It never synthesizes accessibility content: alt text, reading order, heading/table/list structure, and the tagging of untagged content require human authoring and surface in `ConversionReport.unresolved`. It does not fabricate a structure tree for an untagged document. Because conversion re-validates, `passed` is true only when the validator agrees — necessary but not sufficient for full PDF/UA conformance.
 - **Optimize subsets embedded TrueType, CFF and Type 1 fonts** — `doc.Optimize({ fonts: true })` shrinks Type0 programs (CIDFontType2 via `FontFile2`, CIDFontType0 via `CIDFontType0C`), simple TrueType (`FontFile2`), simple CFF (`FontFile3` `/Subtype /Type1C`, including `Type1`/`MMType1` dicts pointing at one), OpenType whole-embeds (`FontFile3` `/Subtype /OpenType`, TrueType- or CFF-outlined — the CFF table is shrunk by the CID-keyed or name-keyed rule that matches its keying, every other table copied through), and simple Type 1 (`FontFile`, PFA or PFB). A Type 1 program is subset by glyph *erasure*: each unused glyph's charstring becomes an empty `0 0 hsbw endchar` while its name stays defined, and `/Subrs` is kept whole. A code that resolves to no glyph name, or to a name the program does not define, leaves the font untouched with that reason. Type3 fonts are skipped and listed in `report.skipped`, along with any font whose usage the scan cannot prove complete (an unparseable content stream in scope, a font no scan reached, a CFF with a predefined charset). Where a simple font admits several defensible code→GID chains — a symbolic cmap alongside `/Differences`, or a CFF with both a PDF `/Encoding` and a built-in one — the scan keeps the **union** of what every chain resolves rather than picking one: a wrong guess silently blanks a glyph that is actually shown, so Optimize never guesses. The same rule governs a font program shared by several font dicts (a `FontFile2`/`FontFile3` two dicts both point at): the program is shrunk **once**, against the union of the glyphs every dict reaching it shows, and an incomplete scan on any one of those dicts vetoes the whole program — so `report.fonts` carries one entry per *program*, not per font dict. Shrinking preserves GID numbering, `cmap`, `/Widths`/`/W`, and `CIDToGIDMap` — nothing is renumbered — so a font program is left alone when the rewrite would not be strictly smaller. A `post` v2.0 glyph-name table is rewritten to v3.0 (names dropped) only for programs reachable exclusively from Type0 dicts, which resolve code→CID→GID and never consult a name; a program any simple font dict can reach keeps its names, since a nonsymbolic simple TrueType resolves `/Differences` names outside the Adobe Glyph List through `post`. `Optimize` throws `UnsupportedFeatureError` on a signed document, which optimizing would invalidate. `/AcroForm /DR` pruning (`dr`, default on) removes only entries no `/DA` names and no appearance stream leaves unresolved against its own `/Resources`; it does not read `/XFA` (a document carrying one is skipped outright), does not prune the `/AcroForm /DA` default itself, and leaves `/ProcSet` alone. A `/DR` entry the AcroForm-level `/DA` names therefore survives the removal of every field — that `/DA` is the live default for the next field created.
-- **Optimize's image pass recompresses photographic XObjects only** — `doc.Optimize({ images })` re-encodes 8-bit Gray/RGB/CMYK images (already-JPEG, or Flate/LZW-coded) as JPEG. It skips image masks, indexed palettes, bilevel (JBIG2/CCITT), anything carrying a `/Mask` or `/Decode`, colorspaces with no JPEG equivalent, and any image the content scan never saw drawn — including `/SMask` soft masks, which are referenced rather than drawn and so are left at full resolution. Inline images (`BI`) are not recompressed: replacing one means rewriting its content stream. Images drawn from a Type3 glyph procedure are skipped, since their effective DPI depends on text state the scan does not model.
+- **[Lossless JBIG2](#compress-bilevel-scans-with-jbig2)** targets indirect
+  1-bit DeviceGray images and stencils. It leaves inline images and existing
+  image codecs alone. Declaring PDF/A-1 disables these replacements.
+- **Optimize's `images` pass recompresses photographic XObjects only** — `doc.Optimize({ images })` re-encodes 8-bit Gray/RGB/CMYK images (already-JPEG, or Flate/LZW-coded) as JPEG. It skips image masks, indexed palettes, bilevel (JBIG2/CCITT), anything carrying a `/Mask` or `/Decode`, colorspaces with no JPEG equivalent, and any image the content scan never saw drawn — including `/SMask` soft masks, which are referenced rather than drawn and so are left at full resolution. Inline images (`BI`) are not recompressed: replacing one means rewriting its content stream. Images drawn from a Type3 glyph procedure are skipped, since their effective DPI depends on text state the scan does not model.
 - **XFA converts to AcroForm, with limited content splitting** — `doc.ConvertXfaToAcroForm()` reads an `/AcroForm /XFA` packet (single-stream XDP or the alternating name/stream array), models the `template` packet's field set, binds values out of `datasets`, and emits a real `/AcroForm` field tree; `/XFA` and the catalog's `/NeedsRendering` are then removed by default. Fields are laid out under `position`, `tb`, `lr-tb`, `table` and `row` containers following the XFA 3.3 specification's rules, from the sizes the template states — each field's and draw's `w`/`h`, a table's `columnWidths`, and the extent a container takes from its children — and, where it leaves a size to the content, from the text measured with the face it names: one embedded in the document, one in a registered font folder, or for Arial, Times New Roman and Courier New only the bundled Liberation face. A face found nowhere else is never substituted, so a form naming a commercial face that is neither embedded nor registered is not measured. A repeating subform (`<occur>`) is instantiated once per data group of its name (between `min` and `max`, or `initial` times with no data); pages are laid out as XFA's ordered, simplex or duplex pagination produces them (Adobe Reader settling where the specification is silent or contradicts itself), and content splits across them where Adobe Reader splits it, keeping adhering siblings (`keep next`/`previous`) together and splitting a flowed `keep intact="pageArea"` subform as Reader does, and laying down overflow and break leaders and trailers where Reader does -- a table's repeated header row among them, each copy a new form instance with its own fields -- a `tb` subform between its children, an `lr-tb` between its items, a table between its rows, a positioned subform stating `keep intact="none"`, and a text field between its lines, written as one field with a widget per page whose appearances an editor regenerates by drawing the whole value in every widget (captions, insets, vertical alignment, a line height, orphan and widow counts and mixed font sizes included; a field that is not a text entry moves whole, as Reader moves it, and an anchored child refuses its split) -- so a repeating subform bound by `ref`, more than one instance in a positioned container, content too tall for an empty content area whose ink lies past it, a nested page set or sibling page sets chosen by printer type, a `pageEven` break outside duplex (which Adobe Reader cannot lay out either), a break with a script, a break leader or trailer inside a subform being split or on a break that does not move, an overflow trailer on a split positioned subform, an `<overflow target>`, `rl-tb`/`rl-row`, a non-left `hAlign` in a flow, a one-line `lr-tb` wider than its table column, an `lr-tb` that would wrap after a line of mixed heights, and text that cannot be measured faithfully (an unresolvable face or glyph, letter spacing, a list, a display picture over a value) each leave the affected fields — and, in a flow, every field after them — as **geometry-less field dicts**: `doc.Form` finds them, fills them and exports them, and nothing draws them. A field with `presence="hidden"` or `"inactive"` takes no space and converts the same way. No rect is ever approximated — a field drawn in the wrong place looks right and is wrong — so every geometry refusal is reported rather than guessed at, including `px`/`pc`/`em` measurements (whose readings are not transcribed from the XFA specification here), a field carrying `rotate`, a `<pageArea>` whose declared `<medium>` disagrees with its page's CropBox by more than 1pt, and a laid-out page count that disagrees with a hybrid document's page count. A **dynamic** XFA form, whose PDF pages are only a placeholder, gets the pages its layout produces, each sized from its `<medium>` (`report.pagesCreated`), with its fields on them; the form's static text and boxes are not drawn yet. A field on a **master page** (`<pageArea>`) is created once per page that page area lays out, placed from the page origin and named as Adobe names each instance (`form1[0].#pageSet[0].Page1[n]…`); it binds data only through an explicit `<bind match="dataRef">`, as XFA requires, so one bound `match="global"` carries no value yet, and a master-page radio group is not converted. Conversion is **one-way** — nothing is written back into the XFA packets, so `Field.Value` edits still do not reach a hybrid's XFA half — and `<signature>` and `<imageEdit>` fields are refused and reported. Supported linear `<barcode>` fields paint directly onto dynamic pages. It throws `UnsupportedFeatureError` on a signed document, which adding fields would invalidate. `ConvertToPdfA` still drops `/XFA` because PDF/A prohibits it, so the useful order is `ConvertXfaToAcroForm` **then** `ConvertToPdfA`: the fields survive as a real AcroForm and the prohibition is satisfied for free, where the other order deletes them. Conversion is validated against **hybrid LiveCycle forms** (IRS f1040 and fw9, USCIS I-130 and I-765): a static XFA document carries two independent descriptions of one field set, so the suite converts from the template alone and compares against the `/AcroForm` Adobe wrote — all 199 of f1040's field names reproduce exactly, and so do **all 199 of its rects**, the 40 table-laid ones included — worst 0.0006pt, which is floating-point residue from the mm-to-pt conversions and nothing else. fw9, I-130 and I-765 declare one page area for 6, 12 and 7 pages, and all 23, 438 and 154 of their body fields land on Adobe's page and rect. DoD DD 1391 and DD 1155 carry fillable master-page fields, and every one lands on Adobe's name and rect. That comparison found three rules the design had missed: the `<caption>` reserve, the field's own `<margin>` insets, and a `<checkButton size>` stating the button's own box rather than the field's. **One producer is evidence for the forms it covers, not conformance** — no second XFA implementation arbitrates this output.
 - **Annotation appearances across XFDF** — FDF carries `/AP` as a real stream, so it is exact. XFDF has no normative encoding for its `<appearance>` element, so producers disagree. Two are **read**: this library's own (base64 of the `/AP` `/N` form XObject as a one-object PDF fragment), which is also the only one **written**; and Acrobat's, which is base64 of an XML serialization of the COS objects rooted at `<DICT KEY="AP">` (`STREAM`/`DICT`/`ARRAY`/`INT`/`FIXED`/`NAME`/`BOOL` elements keyed by `KEY`, stream bytes in a `DATA` child with `ENCODING="HEX"` or `"ASCII"`). An `<appearance>` this library cannot read — a third producer's encoding, or a corrupt payload — is treated as absent and the appearance is **regenerated from the annotation's properties** instead, which is lower fidelity but never fails the import. Subtypes with no generator (`Sound`, `Text`, `Stamp`, `Link`, `FileAttachment`, `Popup`) import without an appearance in that case.
 - **Annotation coordinates are untransformed** — `rect`, `coords`, `vertices`, `inklist`, `start`/`end` are exchanged in unrotated PDF user space, exactly as the annotation dictionary holds them. `/Rotate` and `/UserUnit` are not applied in either direction. Rich text (`/RV`) is transported verbatim, and is also **rendered** into the generated appearance when the field sets the RichText flag; a field without it, or whose markup will not parse, has its appearance built from the plain `/V`. The FDF writer emits no cross-reference table (permitted for FDF); the reader scans objects sequentially and ignores an xref if one is present. Imported values are validated exactly as `Field.Value` validates them, so a value the field rejects is reported in `skipped`, not applied.
-- **Text authoring: Standard-14 or embedded sfnt fonts** — `AddText`/`AddTextBlock` accept the 12 Latin Standard-14 fonts (Helvetica/Times/Courier families, WinAnsiEncoding) or a font embedded via `doc.AddFont`/`AddFontFile`. Embedding supports TrueType (`glyf`, subset as `FontFile2`) and CFF OpenType (`.otf`, subset as `FontFile3` `/CIDFontType0C`, whole-embed fallback for malformed CFF), fed from raw sfnt (`.ttf`/`.otf`) or **WOFF/WOFF2** web fonts; **bare CFF, Type1/PFB, and bitmap fonts are not supported**, nor is hinting preservation or vertical writing. Complex-text shaping is **opt-in** for embedded fonts (`{ shape: true }`); with shaping off, text maps one code point → one glyph via the font cmap. `'justify'` spreads each line's slack across its inter-word gaps for Standard-14 text (the final line and single-word lines stay left-aligned), and falls back to left alignment for embedded fonts. `Symbol`/`ZapfDingbats` remain unavailable for authoring.
+- **Text authoring: Standard-14 or embedded sfnt fonts** — `AddText`/`AddTextBlock` accept the 12 Latin Standard-14 fonts (Helvetica/Times/Courier families, WinAnsiEncoding) or a font embedded via `doc.AddFont`/`AddFontFile`. Embedding supports TrueType (`glyf`, subset as `FontFile2`) and CFF OpenType (`.otf`, subset as `FontFile3` `/CIDFontType0C`, whole-embed fallback for malformed CFF), fed from raw sfnt (`.ttf`/`.otf`) or **WOFF/WOFF2** web fonts. `AddFont` also converts Type 1 (`.pfa` or `.pfb`) to OpenType-CFF. Bare CFF, bitmap fonts, hint preservation and vertical text authoring remain unsupported. Complex-text shaping is **opt-in** for embedded fonts (`{ shape: true }`); with shaping off, text maps one code point → one glyph via the font cmap. `'justify'` spreads each line's slack across its inter-word gaps for Standard-14 text (the final line and single-word lines stay left-aligned), and falls back to left alignment for embedded fonts. `Symbol`/`ZapfDingbats` remain unavailable for authoring.
 - **Markdown rendering covers the block and inline vocabulary** — `AddMarkdown` renders headings, paragraphs with inline styling (emphasis, strong, code spans, strikethrough), lists (tight/loose, nested, task items), code blocks, block quotes, thematic breaks, figures, GFM tables and links. What it does **not** do: raw HTML (`html_block`/`html_inline`) and syntax highlighting are out of scope and reported in `skipped`; an inline image is drawn everywhere inline text can go — a paragraph, a heading, a list item and a GFM table cell — and falls back to its alt text, reported, only when its bytes cannot be had or decoded; a link with an empty destination (`[text]()`) is styled but not linked. A table's columns are sized from their content (proportional to each column's widest unwrapped line, floored at its widest word), since GFM declares no widths — use `flow.AddTable` with `setColumnWidths` for exact control. Emphasis selects from a four-face family, so an embedded face with no bold/italic sibling falls back to its regular face rather than being synthetically slanted or emboldened. **Nesting deeper than the column can hold squeezes rather than failing**: an indent is scaled to whatever room is left above a 12pt floor, so quotes or lists nested past that point (26 and 49 levels on a default A4 flow) render in a narrow, very tall column instead of throwing — a quote whose indent has run out draws its gutter bar over its own text. The squeeze is reported, as `squeezed` in `skipped`, once per block however many levels did the squeezing; a block drawn past the column bottom is reported as `overflow` and an over-tall image scaled to fit as `image:scaled-to-fit`. Those three are decided while placing, so `doc.AddMarkdown` and `page.AddMarkdown` fold them into `skipped` while a `Flow`, whose `AddMarkdown` returns before `Render`, takes an `onSkipped: (s) => void` callback instead.
 - **Complex-text shaping caveats** — the built-in engine applies generic OpenType GSUB/GPOS and Arabic joining. Indic and Southeast Asian reordering require a caller-supplied `shaper`. Built-in GPOS cursive and mark-to-ligature attachment are best-effort. `justify` alignment falls back to left for shaped/embedded text. Standard-14 fonts use WinAnsi encoding. The library passes text to the shaper as supplied. NFC input helps the built-in engine position decomposed marks.
 - **Image composition** — `composeImages` takes the first frame of each GIF or TIFF and uses stored pixel axes regardless of EXIF orientation or DPI. It writes 8-bit straight RGBA. PNG inputs support 8-bit channels and non-interlaced 1-, 2- or 4-bit grayscale and palette samples.
@@ -9760,7 +10136,12 @@ still carries GitHub's number.
   can stop an edit. Other placements of the same content may remain by design.
   [Inspect the standalone output](#check-the-saved-redaction) and review any
   separate copies, including saved mark previews.
-- **Vertical writing reaches extraction, `ToImage`, `ToSvg` and HTML fixed mode** — `/WMode 1` (the `-V` CMaps) advances glyphs down the page by `/W2`/`/DW2`, places each at its vertical origin, and extracts columns top-to-bottom ordered right-to-left. `page.ToHtml({ mode: 'fixed' })` emits one absolutely positioned `<span>` per glyph for a vertical run (one per *run* horizontally), so a column stacks by the font's own vertical metrics rather than by whatever advance a browser would choose. That makes a vertical page markedly more markup than a horizontal one.
+- **[CJK and vertical text](#read-cjk-text-and-vertical-columns)** can be
+  read from existing PDFs. The bundled tables supply mappings. Rendering
+  still needs a suitable face. Extraction can have gaps when both `/ToUnicode`
+  and the collection lack an answer. Fixed-layout HTML uses a span for each
+  vertical glyph, which can increase file size. `AddText` and `AddTextBlock`
+  create horizontal text.
 - **Table extraction** — `GetTables()` uses the tagged `/Table` structure
   when it finds tables there. Pass `{ structure: 'off' }` to force geometry.
   Tags can describe a single cell, identify headers and specify spans
@@ -9941,6 +10322,11 @@ npm run gen:xmpschemas # predefined XMP schema tables
 npm run gen:hyph       # Liang hyphenation patterns
 npm run gen:barcodes   # PDF417 and Data Matrix tables from pinned ZXing sources
 ```
+
+The [CMap verification record](docs/superpowers/notes/2026-12-17-cjk-text.md)
+lists the source versions, collection counts and checks for decoding,
+search and rendered glyphs. [Third-party notices](THIRD-PARTY-NOTICES.md)
+cover both Adobe data sets.
 
 The suite reads the committed fixture data. See [Build & Test](CLAUDE.md#build--test)
 for regeneration commands that need an external program.

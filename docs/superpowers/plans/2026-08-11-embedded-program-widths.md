@@ -1,5 +1,9 @@
 # Embedded-Program Glyph Widths Implementation Plan
 
+> **Implemented.** The current reader also resolves composite widths by CID.
+> See the [reader guide](../../../README.md#inspect-legacy-fonts-and-calculator-functions)
+> and [verification record](../notes/2026-12-17-legacy-fonts-and-functions.md).
+
 > **For agentic workers:** REQUIRED SUB-SKILL: Use superpowers:subagent-driven-development (recommended) or superpowers:executing-plans to implement this plan task-by-task. Steps use checkbox (`- [ ]`) syntax for tracking.
 
 **Goal:** When `/Widths` cannot answer, take a simple font's advances from its embedded program (Type 1, TrueType or CFF) instead of guessing a Standard-14 face or advancing by zero.

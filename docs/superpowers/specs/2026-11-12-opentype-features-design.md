@@ -1,5 +1,8 @@
 # Selectable OpenType features on text runs
 
+> See the [current public guide](../../../README.md#choose-opentype-features)
+> and [verification record](../notes/2026-12-17-codecs-standards-and-loaders.md).
+
 Design for `aspose-pdf-foss-for-ts-nh1t.3`.
 
 Status: approved by the user on 2026-11-12, including independent styled-span

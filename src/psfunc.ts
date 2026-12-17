@@ -84,9 +84,9 @@ type Val = number | boolean | PsProgram;
  * Run `prog` with `input` already on the stack, returning the topmost `nOut`
  * values — the last output on top, anything below them discarded.
  *
- * Returns `undefined` on any fault, which the caller turns into its constant
- * fallback. Nothing here throws: a broken tint transform must not take down a
- * page render.
+ * A calculator fault or invalid output returns `undefined`. The PDF function
+ * uses range midpoints for this input and can evaluate other inputs normally.
+ * Load-limit errors propagate.
  */
 export function evalPostScript(
   prog: PsProgram, input: number[], nOut: number,

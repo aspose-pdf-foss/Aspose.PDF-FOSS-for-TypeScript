@@ -2070,7 +2070,10 @@ export interface TiffExportOptions
   pages?: number[] | string;
 }
 
-/** Every page fitted to a square pixel bound, with the normal image encodings. */
+/** Render every page to an individual image in document order. The
+ *  built-in renderer uses explicit canvas dimensions derived from `maxSize`.
+ *  A custom backend also enforces `maxCanvasPixels`. Budget memory for the
+ *  full array of encoded results. */
 export interface ThumbnailOptions extends Omit<ImageOptions, 'scale' | 'width' | 'height'> {
   /** Positive safe integer in pixels. The longest edge equals this bound,
    *  including enlargement; the other rounds to at least one pixel. */

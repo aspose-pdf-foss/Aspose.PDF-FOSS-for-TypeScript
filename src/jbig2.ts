@@ -37,11 +37,19 @@ export function combine(dst: Bitmap, src: Bitmap, x: number, y: number, op: numb
 export interface SegmentHeader {
   number: number; type: number; referredTo: number[]; pageAssociation: number;
   dataStart: number; dataLength: number;
+  /** Actual height from the six-byte trailer of an unknown-length generic region. */
+  rows?: number;
 }
 
 /** Parse the embedded-organization segment headers (T.88 §7.2). */
 export function parseSegments(data: Uint8Array): SegmentHeader[] {
-  const segs: SegmentHeader[] = []; let p = 0;
+  return Array.from(segmentHeaders(data));
+}
+
+// Stream headers so the selected end-of-page also ends parsing. A damaged
+// second page must not invalidate an already complete first image.
+function* segmentHeaders(data: Uint8Array): Generator<SegmentHeader> {
+  let p = 0;
   const u8 = () => { if (p >= data.length) throw new PdfParseError('JBIG2: truncated segment header', p); return data[p++]; };
   const u32 = () => ((u8() << 24) | (u8() << 16) | (u8() << 8) | u8()) >>> 0;
   while (p < data.length) {
@@ -63,11 +71,32 @@ export function parseSegments(data: Uint8Array): SegmentHeader[] {
     }
     const pageAssociation = pageAssocLarge ? u32() : u8();
     const dataLength = u32();
-    if (dataLength === 0xffffffff) throw new PdfParseError('JBIG2: unknown segment data length (0xffffffff) unsupported', p);
-    segs.push({ number, type, referredTo, pageAssociation, dataStart: p, dataLength });
-    p += dataLength;
+    const h: SegmentHeader = { number, type, referredTo, pageAssociation, dataStart: p, dataLength };
+    if (h.dataLength === 0xffffffff) {
+      if (type !== 38 && type !== 39)
+        throw new PdfParseError('JBIG2: unknown data length outside immediate generic region', p);
+      const end = genericEnd(data, p);
+      h.rows = s32(data, end - 4) >>> 0;
+      h.dataLength = end - p;
+    }
+    if (h.dataLength > data.length - p) throw new PdfParseError('JBIG2: truncated segment data', p);
+    yield h;
+    p += h.dataLength;
   }
-  return segs;
+}
+
+/** T.88 §7.2.7 and §7.4.6.4. The marker follows the coded bytes, never
+ *  the region header or the adaptive-template coordinates. Require room
+ *  for the complete unsigned row count and consume it with the marker. */
+function genericEnd(data: Uint8Array, start: number): number {
+  if (data.length - start < 18) throw new PdfParseError('JBIG2: truncated generic region', start);
+  const flags = data[start + 17], mmr = flags & 1;
+  const atBytes = mmr ? 0 : (flags & 6) === 0 ? 8 : 2;
+  const first = mmr ? 0 : 0xff, second = mmr ? 0 : 0xac;
+  for (let i = start + 18 + atBytes; i + 6 <= data.length; i++) {
+    if (data[i] === first && data[i + 1] === second) return i + 6;
+  }
+  throw new PdfParseError('JBIG2: missing generic region terminator or row count', start);
 }
 
 /** Pack a page bitmap into PDF 1-bpp samples (MSB-first, each row padded to a
@@ -89,14 +118,18 @@ export function packBitmap(bm: Bitmap): Uint8Array {
  *  every region segment. `bodyStart` is the offset just past it. */
 export interface RegionInfo { width: number; height: number; x: number; y: number; combOp: number; bodyStart: number }
 export function parseRegionInfo(
-  data: Uint8Array, start: number, limits: LoadLimits = LoadLimits.defaults,
+  data: Uint8Array, start: number, limits: LoadLimits = LoadLimits.defaults, rows?: number,
 ): RegionInfo {
   const u32 = (o: number) => ((data[o] << 24) | (data[o + 1] << 16) | (data[o + 2] << 8) | data[o + 3]) >>> 0;
-  const width = u32(start), height = u32(start + 4);
+  const width = u32(start), declared = u32(start + 4), height = rows ?? declared;
+  if (rows !== undefined && (rows > declared || !width || !rows))
+    throw new PdfParseError('JBIG2: invalid generic region row count or width', start);
   // (ibzo.3) EVERY region kind reads its size here, and every one then sizes a
   // bitmap from it — generic, text, refinement and halftone alike — so this is
   // the one place the declared region is refused.
   limits.enforce('maxImagePixels', width * height, 'JBIG2 region');
+  if (rows !== undefined && rows > (1 << 24))
+    throw new PdfParseError('JBIG2: generic region too tall', start);
   return { width, height, x: u32(start + 8), y: u32(start + 12), combOp: data[start + 16] & 7, bodyStart: start + 17 };
 }
 
@@ -118,6 +151,38 @@ function s32(data: Uint8Array, o: number): number {
 }
 
 interface Located { h: SegmentHeader; src: Uint8Array }
+
+/** Pick the first page before populating any of the four segment maps.
+ *  Embedded streams can omit page information, in which case the first
+ *  nonzero association identifies the page. A separate /JBIG2Globals
+ *  stream sometimes tags its dictionaries with that same page number. */
+function* firstPage(data: Uint8Array, globals?: Uint8Array): Generator<Located> {
+  const headers: SegmentHeader[] = [];
+  let page: number | undefined, fallback: number | undefined;
+  for (const h of segmentHeaders(data)) {
+    if (h.pageAssociation !== 0) {
+      fallback ??= h.pageAssociation;
+      if (h.type === 48) page ??= h.pageAssociation;
+      if (h.type === 49 && h.pageAssociation === (page ?? fallback)) break;
+    }
+    if (h.type === 51) break;
+    headers.push(h);
+  }
+  page ??= fallback;
+  function shared(h: SegmentHeader): boolean {
+    // Dictionaries, intermediate bitmaps and custom Huffman tables can
+    // be referenced by number. Global segments never paint on the page.
+    return [0, 4, 16, 20, 36, 40, 53].includes(h.type);
+  }
+  if (globals) {
+    for (const h of segmentHeaders(globals)) {
+      if ((h.pageAssociation === 0 || h.pageAssociation === page) && shared(h)) yield { h, src: globals };
+    }
+  }
+  for (const h of headers) {
+    if (h.pageAssociation === page || (h.pageAssociation === 0 && shared(h))) yield { h, src: data };
+  }
+}
 
 /** The custom Huffman tables a segment refers to, in REFERRED-TO order — which
  *  is the order its selectors consume them in (T.88 §7.4.3.1.6). */
@@ -207,10 +272,27 @@ export function decodeJbig2(
 ): Uint8Array {
   limits.enforce('maxImagePixels', width * height, 'JBIG2 page');
   const page = newBitmap(width, height);
-  const located: Located[] = [
-    ...(globals ? parseSegments(globals).map((h) => ({ h, src: globals })) : []),
-    ...parseSegments(data).map((h) => ({ h, src: data })),
-  ];
+  // The PDF image supplies the final dimensions even when the JBIG2
+  // height is unknown. Grow the logical stripe extent inside this one
+  // allocation. End-of-stripe names the last row, inclusive.
+  let stripe: { start: number; end: number; max: number } | undefined;
+  let haveInfo = false;
+  function checkRows(end: number, offset: number): void {
+    if (stripe && (end > height || end > stripe.start + stripe.max))
+      throw new PdfParseError('JBIG2: stripe exceeds page or maximum stripe height', offset);
+  }
+  function region(h: SegmentHeader, src: Uint8Array): RegionInfo {
+    if (h.dataLength < 17) throw new PdfParseError('JBIG2: truncated region information', h.dataStart);
+    const ri = parseRegionInfo(src, h.dataStart, limits, h.rows);
+    if (stripe && ![4, 20, 36, 40].includes(h.type)) {
+      if (ri.y < stripe.start)
+        throw new PdfParseError('JBIG2: region overlaps completed stripe', h.dataStart);
+      const end = ri.y + ri.height;
+      checkRows(end, h.dataStart);
+      stripe.end = Math.max(stripe.end, end);
+    }
+    return ri;
+  }
   const symbolsBySeg = new Map<number, Bitmap[]>();
   // Intermediate regions (types 4, 20, 36, 40), keyed by segment number. A
   // referred-to segment resolves by KIND — a refinement region wants a buffer,
@@ -224,15 +306,37 @@ export function decodeJbig2(
   // Custom Huffman tables (type 53), the fourth and last of the design's lookup
   // maps. A table is stored the moment it is met, because a symbol dictionary
   // or a text region refers to it by segment number and may come later in the
-  // stream. Nothing READS this yet — the two Huffman consumers are separate
-  // children — but parsing and discarding would make the segment arm a no-op
-  // that looks like support.
+  // stream.
   const tablesBySeg = new Map<number, HuffmanTable>();
-  for (const { h, src } of located) {
+  for (const { h, src } of firstPage(data, globals)) {
     switch (h.type) {
-      // page info / end-of-* / profiles / extension: carry no bitmap and
-      // contribute nothing to the page.
-      case 48: case 49: case 50: case 51: case 52: case 62: break;
+      case 48: { // page information (T.88 §7.4.8)
+        const b = h.dataStart;
+        if (haveInfo || h.dataLength < 19)
+          throw new PdfParseError('JBIG2: duplicate or truncated page information', b);
+        haveInfo = true;
+        const declaredWidth = s32(src, b) >>> 0, declared = s32(src, b + 4) >>> 0;
+        if (!declaredWidth || !declared) throw new PdfParseError('JBIG2: invalid page dimensions', b);
+        if (declared !== 0xffffffff)
+          limits.enforce('maxImagePixels', declaredWidth * declared, 'JBIG2 page information');
+        const striping = (src[b + 17] << 8) | src[b + 18];
+        if (striping & 0x8000) stripe = { start: 0, end: 0, max: striping & 0x7fff };
+        if (declared === 0xffffffff && !stripe)
+          throw new PdfParseError('JBIG2: unknown page height requires striping', b);
+        if (src[b + 16] & 4) page.data.fill(1);
+        break;
+      }
+      case 50: { // end of stripe (T.88 §7.4.10)
+        if (!stripe || h.dataLength !== 4)
+          throw new PdfParseError('JBIG2: invalid end of stripe', h.dataStart);
+        const end = (s32(src, h.dataStart) >>> 0) + 1;
+        checkRows(end, h.dataStart);
+        if (end <= stripe.start || end < stripe.end)
+          throw new PdfParseError('JBIG2: stripe ends before its rows', h.dataStart);
+        stripe.start = stripe.end = end;
+        break;
+      }
+      case 49: case 52: case 62: break;
       case 0: { // symbol dictionary
         const b = h.dataStart;
         const u32 = (o: number) => ((src[o] << 24) | (src[o + 1] << 16) | (src[o + 2] << 8) | src[o + 3]) >>> 0;
@@ -261,7 +365,7 @@ export function decodeJbig2(
         break;
       }
       case 36: case 38: case 39: { // generic region: 36 intermediate, 38/39 immediate (lossless)
-        const ri = parseRegionInfo(src, h.dataStart, limits);
+        const ri = region(h, src);
         const flags = src[ri.bodyStart];
         const mmr = (flags & 1) !== 0;
         const template = (flags >> 1) & 3;
@@ -272,14 +376,15 @@ export function decodeJbig2(
           const n = template === 0 ? 4 : 1;
           for (let i = 0; i < n; i++) { at.push({ x: s8(src[o]), y: s8(src[o + 1]) }); o += 2; }
         }
-        const bm = decodeGeneric(src, o, h.dataStart + h.dataLength, { width: ri.width, height: ri.height, template, at, tpgdon, mmr });
+        const end = h.dataStart + h.dataLength - (h.rows === undefined ? 0 : 6);
+        const bm = decodeGeneric(src, o, end, { width: ri.width, height: ri.height, template, at, tpgdon, mmr });
         // 36 is the intermediate form: stored, not drawn. Only 38/39 composite.
         if (h.type === 36) buffersBySeg.set(h.number, { bitmap: bm, info: ri });
         else combine(page, bm, ri.x, ri.y, ri.combOp);
         break;
       }
       case 4: case 6: case 7: { // text region: 4 intermediate, 6/7 immediate (lossless)
-        const ri = parseRegionInfo(src, h.dataStart, limits);
+        const ri = region(h, src);
         const f = (src[ri.bodyStart] << 8) | src[ri.bodyStart + 1];
         const huffman = (f & 1) !== 0;
         const refine = (f & 2) !== 0;
@@ -332,7 +437,7 @@ export function decodeJbig2(
         // 17-byte region info + 1 flags byte + HGW/HGH/HGX/HGY (4 each) +
         // HRX/HRY (2 each) is 38 bytes before any coded data.
         if (h.dataLength < 38) throw new PdfParseError('JBIG2: truncated halftone region segment', h.dataStart);
-        const ri = parseRegionInfo(src, h.dataStart, limits);
+        const ri = region(h, src);
         const u32 = (o: number) => ((src[o] << 24) | (src[o + 1] << 16) | (src[o + 2] << 8) | src[o + 3]) >>> 0;
         const flags = src[ri.bodyStart];
         const mmr = (flags & 1) !== 0;
@@ -364,7 +469,7 @@ export function decodeJbig2(
         // 17-byte region info + 1 flags byte is the minimum; anything shorter is
         // a damaged file, and parsing on would build a bitmap out of undefined.
         if (h.dataLength < 18) throw new PdfParseError('JBIG2: truncated refinement region segment', h.dataStart);
-        const ri = parseRegionInfo(src, h.dataStart, limits);
+        const ri = region(h, src);
         const flags = src[ri.bodyStart];
         const template = flags & 1;
         const tpgron = ((flags >> 1) & 1) !== 0;

@@ -507,7 +507,8 @@ function readPostNames(data: Uint8Array | undefined, work?: FontWork): (string |
 }
 
 /**
- * Parse an sfnt, a WOFF/WOFF2 wrapper, or one face of a `.ttc`/`.otc`.
+ * Read sfnt or WOFF/WOFF2 data, convert Type 1 (PFA/PFB) to OpenType-CFF,
+ * or select one face from a `.ttc`, `.otc` or `.dfont` collection.
  *
  * `faceIndex` selects the face of a COLLECTION and is ignored for anything
  * else — a caller may not know which kind of file it was handed, so naming a

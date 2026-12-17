@@ -41,12 +41,12 @@ export interface SerializeOptions extends OperationControlOptions {
    *  pack eligible objects within sections (PDF 1.5+, outside PDF/A-1).
    *  Incompatible with encryption and stream re-filtering. Default: false. */
   linearized?: boolean;
-  /** Re-encode eligible data streams with this byte-filter on Save. ASCII
-   *  targets armor over existing compression (7-bit-clean output); LZW /
-   *  RunLength / Brotli replace it. Brotli opts into PDF 2.0 and the PDFa
-   *  Brotli extension; readers need extension support. Image-codec,
-   *  XMP-metadata, and structural streams are left untouched.
-   *  Not supported with `linearized`. */
+  /** Re-filter eligible data streams on a full save. ASCII targets wrap
+   *  existing compression. LZW, RunLength and Brotli replace the chain.
+   *  `BrotliDecode` declares the PDF Association extension on the output
+   *  catalog and requires a compatible PDF 2.0 reader. PDF/A and PDF/X
+   *  validation flag Brotli streams. Image codecs, XMP and structural
+   *  streams are exempt. Incompatible with incremental or linearized output. */
   streamFilter?: StreamFilterName;
   /** Append changes to a PDF opened from bytes or a file. An append preserves
    *  earlier bytes and object numbers. A recovered input cannot be appended to.

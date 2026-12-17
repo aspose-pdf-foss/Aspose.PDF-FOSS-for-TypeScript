@@ -1,5 +1,8 @@
 # Brotli stream filter
 
+> See the [current public guide](../../../README.md#save-streams-with-brotli)
+> and [verification record](../notes/2026-12-17-codecs-standards-and-loaders.md).
+
 **Issue:** nh1t.4. **Approved approach:** extend the existing `streamFilter`
 option, with automatic bounded decoding and PDF 2.0 extension metadata.
 

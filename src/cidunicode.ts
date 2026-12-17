@@ -114,7 +114,7 @@ function binarySearch(arr: Uint32Array, value: number): number {
  * parallel typed arrays, and the rest — surrogate pairs and the handful of
  * genuine multi-character expansions — as strings alongside their CIDs.
  *
- * Splitting them is what makes the encoding small: 95% of the 113,496 entries
+ * After dropping unmapped entries, 107,603 of the 113,292 destinations
  * are a single unit, and as two sorted columns of deltas they compress to a
  * fraction of what a uniform `(cid, length, units...)` record costs.
  */

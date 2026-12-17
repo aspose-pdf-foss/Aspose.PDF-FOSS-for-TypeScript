@@ -24,7 +24,9 @@ function interp(x: number, x0: number, x1: number, y0: number, y1: number): numb
 }
 
 /** Parse a PDF function (dict or stream) into a numeric map. Arrays of functions
- *  are each single-output and concatenated. */
+ *  are each single-output and concatenated. Type 4 calculators clamp inputs
+ *  to /Domain and outputs to /Range. A failed evaluation uses each output
+ *  midpoint for that input tuple. Load-limit errors propagate. */
 export function parseFunction(
   obj: PdfObject, resolve: Resolve, inflate: Inflate, limits: LoadLimits = LoadLimits.defaults,
 ): PdfFunction {
@@ -173,10 +175,7 @@ function parseOne(
     }
   }
 
-  // Anything left — an unsupported function type, or a type 4 program we could
-  // not read — is a constant midpoint of /Range. This is the only remaining
-  // caller of that fallback; before type 4 was implemented it also answered for
-  // every PostScript function in every file, which is how a PostScript-driven
-  // shading came to paint one flat colour with no error raised anywhere.
+  // Unsupported types and unreadable Type 4 programs use the same midpoint
+  // for every input. An evaluation fault above affects only its input tuple.
   return () => midpoint;
 }

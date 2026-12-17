@@ -92,8 +92,10 @@ export interface StampOptions extends DecorationOptions {
   script?: string;
   /** OpenType language-system tag (default: 'dflt'). */
   language?: string;
-  /** Boolean OpenType feature overrides, e.g. `{ onum: true, liga: false }`.
-   *  Applied only when shaping is enabled for an embedded font. */
+  /** Four printable ASCII characters per OpenType tag, for example
+   *  `{ onum: true, liga: false }`. Enable shaping on an embedded font
+   *  and pass the same map to MeasureText. The built-in shaper ignores
+   *  unavailable features. */
   features?: ShapeOpts['features'];
   /** Draw this stamp beneath existing page content instead of on top of it.
    *  Default false. On a page with nothing to sink beneath this is a plain draw. */

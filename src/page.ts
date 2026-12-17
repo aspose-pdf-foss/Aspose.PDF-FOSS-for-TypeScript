@@ -575,7 +575,9 @@ export class Page {
 
   /** Extract visible text in reading order (default), raw drawing order, or a fixed-pitch grid.
    *  A rectangle or the CropBox can limit extraction to fully contained glyph advances.
-   *  Decodes through simple-font encodings, /ToUnicode CMaps, and Type0 fonts.
+   *  For Type 0 fonts, `/ToUnicode` takes precedence by code. Adobe collection
+   *  tables fill gaps by CID when available. Reading order follows vertical
+   *  columns top to bottom and right to left. Use raw mode for drawing order.
    *  Pass `{ actualText: true }` to use marked-content replacement strings.
    *  Returns "" for pages with no text-showing operators.
    *
@@ -586,13 +588,12 @@ export class Page {
     return extractText(this.doc, this, options);
   }
 
-  /** Extract positioned text fragments: consecutive glyphs sharing a font, size,
-   *  and baseline grouped into runs (in content order), each carrying its
-   *  page-space `quad`, `fontSize`, and `fontName`. Returns [] for pages with no
-   *  text-showing operators.   *
-   *  Content the document's default optional-content configuration HIDES is
-   *  absent; pass `{ includeHidden: true }` to read what the file contains
-   *  rather than what it shows. */
+  /** Return editable fragments in content order. Each carries its page-space
+   *  `quad`, font size and optional font name. Vertical runs have `vertical: true`.
+   *  Horizontal positions account for Type 3 font matrices and advances
+   *  recovered from embedded programs when the PDF omits widths.
+   *  Use {@link GetText} for column reading order. An empty page returns [].
+   *  Pass `{ includeHidden: true }` to include text on switched-off layers. */
   GetTextFragments(options?: ExtractOptions): EditableTextFragment[] {
     return editableFragments(this.doc, this, options);
   }
@@ -956,7 +957,7 @@ export class Page {
 
   /** Render this page to a standalone SVG document string. Interprets the
    *  content stream (paths, text, images, clipping, gradients) under the page's
-   *  /Rotate and CropBox. Text is emitted as positioned <text>. Unsupported
+   *  /Rotate and CropBox. Vertical runs use a positioned tspan per glyph. Unsupported
    *  content degrades (gray fallback / placeholder) rather than throwing. */
   ToSvg(options?: SvgOptions): string {
     return renderPageToSvg(this.doc, this, options);
@@ -975,6 +976,7 @@ export class Page {
   /** Render this page to a standalone HTML document. In the default 'semantic'
    *  mode the output is reflowable markup driven by the tagged structure tree
    *  when the document has one, and by font-size heuristics when it does not.
+   *  Fixed mode positions vertical glyphs individually using the PDF's metrics.
    *  Pass `fragment: true` for body markup only. */
   ToHtml(options?: HtmlOptions): string {
     return renderPageToHtml(this.doc, this, options);
@@ -1019,6 +1021,8 @@ export class Page {
   }
 
   /** Render this page to encoded image bytes (PNG by default).
+   *  This includes Type 3 glyph procedures, embedded Type 1 outlines and
+   *  Type 4 calculator functions in shadings and tint transforms.
    *  Anti-aliased vector fills (nonzero/even-odd) composite onto an RGBA canvas
    *  at device resolution (`scale`, or `width`/`height`), honoring `/Rotate` and
    *  the crop/media box. The page backdrop defaults to white and accepts

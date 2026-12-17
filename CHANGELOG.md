@@ -838,96 +838,69 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   metrics and spacing, transformed forms, rotated crop boxes, saved-file
   validation and cancellation after a complete page. (izia)
 
-- **Document thumbnails.** `Document.ToThumbnails({ maxSize })` and its cooperative
-  async counterpart render every page directly to a bounded canvas, preserving
-  page order, crop boxes, rotation and aspect ratio. The longest edge reaches
-  the pixel bound, including for small pages; image format, background, colour
-  mode and annotation options follow `ToImage`. Tests check fitted geometry and
-  actual pixels, option validation, unchanged document bytes, cancellation and
-  resource-limit propagation. (nh1t.6)
+- **[Document thumbnails](README.md#render-page-thumbnails).** `doc.ToThumbnails({ maxSize })`
+  and `ToThumbnailsAsync` return one encoded image per page in order.
+  The longer side of the rotated viewport reaches the requested pixel size,
+  even on small pages. The other side rounds to at least one pixel.
+  Tests decode the images and check ink, crop boxes, rotation, invalid
+  viewports, cancellation and resource limits. (nh1t.6)
 
-- **Plain-text to PDF import.** `Document.AddPlainText` and its cooperative
-  async counterpart append Courier pages, preserving indentation, blank lines
-  and tab stops, wrapping overwide tokens and paginating automatically. Form
-  feeds preserve empty leading, trailing and repeated pages. Unsupported
-  characters are refused before page allocation; an embedded font provides
-  Unicode coverage. `textFileToPdf` adds bounded file reads, strict UTF-8 or
-  explicit decoding with Unicode BOM precedence, and embedded font bytes.
-  Tests pin page geometry, pagination, font refusal without mutation, decoding
-  failures without overwriting output, and cooperative cancellation. (nh1t.5)
+- **[Plain-text import](README.md#render-plain-text).** `AddPlainText` and
+  `AddPlainTextAsync` append pages using Courier by default. Indentation,
+  tab stops, blank lines and empty form-feed sections survive pagination.
+  Missing glyphs in a later section fail before any pages are allocated.
+  `textFileToPdf` accepts embedded font bytes and decodes strict UTF-8 by
+  default. A Unicode BOM takes precedence over a supplied encoding.
+  File tests verify that rejected input leaves the destination intact. (nh1t.5)
 
-- **Brotli stream filters.** `/BrotliDecode` streams decode through Node's
-  Brotli implementation with TIFF/PNG predictors and chained byte filters,
-  under the document's decoded-byte, expansion, total and page-content limits.
-  `Save({ streamFilter: 'BrotliDecode' })` explicitly re-encodes eligible streams
-  and declares the PDF Association's PDF 2.0 extension on output; existing
-  extension entries and the live document stay intact. Default compression
-  is unchanged, since readers need Brotli extension support. Tests check
-  byte-identical decoding, early refusal of an 8 MiB expansion, and classic,
-  compressed and encrypted save/reopen paths.
+- **[Brotli stream filters](README.md#save-streams-with-brotli).** The reader
+  decodes `/BrotliDecode` chains and TIFF or PNG predictors under the
+  document's resource limits. `Save({ streamFilter: 'BrotliDecode' })`
+  re-encodes eligible streams and declares the PDF Association extension
+  on the PDF 2.0 output catalog. Readers need extension support. PDF/A and
+  PDF/X conversions leave unsupported Brotli streams unresolved. Tests
+  check early refusal of an 8 MiB expansion and reopen classic, compressed
+  and encrypted output with the other extension entries intact. (nh1t.4)
 
-  PDF/A and PDF/X validation reports Brotli streams as unsupported, so
-  conversion leaves them unresolved instead of claiming conformance with
-  the extension still required. (nh1t.4)
+- **[Selectable OpenType features](README.md#choose-opentype-features).**
+  Shaped embedded text accepts boolean feature tags for old-style figures,
+  small capitals, stylistic sets, ligatures and kerning. Rich spans
+  inherit block selections by tag and shape independently. Measurement,
+  wrapping, table sizing, links and decorations follow the selected glyphs.
+  Tests check glyph IDs and advances, then extract distinct source strings
+  sharing one outline through separate character codes. (nh1t.3)
 
-- **Selectable OpenType features.** Shaped text accepts a boolean `features`
-  map to request font-provided old-style figures, small capitals and stylistic
-  sets, or disable default ligatures and kerning. Measurement and drawing use
-  the same selections; absent features leave glyphs unchanged, and shaping
-  remains opt-in. Synthetic font tests pin selected glyph IDs, advances and
-  Unicode extraction after saving. Rich `TextRun`s can override feature maps
-  and shaping settings independently, inheriting block selections by tag;
-  contextual wrapping, decoration and link widths follow the selected glyphs.
-  Each styled span shapes independently, with bidi confined to that span.
-  Table row sizing and auto-fit use the same feature-selected advances as
-  painting, and speculative measuring does not record glyph usage.
-  Distinct source strings that select one outline receive separate character
-  codes, preserving both strings during extraction without duplicating glyphs.
-  (nh1t.3)
+- **[PDF/A-1 transparency flattening](README.md#flatten-transparency-for-pdfa-1).**
+  `ConvertToPdfA('1b', { flattenTransparency: true })` rasterizes eligible
+  pages at 150 DPI. Supply `{ dpi }` to change resolution. Rendering a whole
+  page preserves the backdrop for blending. An invisible embedded layer
+  retains decoded text and annotations stay interactive. Signature fields,
+  structure associations, conflicting preservation requests and annotation
+  appearances relying on page resources can prevent rasterization. Tests
+  compare alpha composites, rotated crop boxes and text after saving.
+  The later `izia` change above adds vertical text retention. (nh1t.2)
 
-- **Opt-in PDF/A-1 transparency flattening with searchable text.**
-  `ConvertToPdfA('1b', { flattenTransparency: true })` rasterizes complete affected
-  pages at 150 DPI (or `{ dpi }`) while retaining decoded text as an invisible
-  embedded-font layer. The full page supplies the backdrop for blending;
-  unaffected pages and live annotations remain intact. Default unresolved
-  reporting stays unchanged; conflicting preservation requests, signed documents,
-  and tagged or vertical-writing pages remain unresolved, as do annotations
-  whose appearances depend on page resources. Tests compare known alpha
-  composites, rotated crop boxes and text before and after saving. (nh1t.2)
+- **[Lossless JBIG2 optimization](README.md#compress-bilevel-scans-with-jbig2).**
+  `Optimize({ jbig2: true })` and `OptimizeAsync` encode eligible 1-bit
+  DeviceGray images and stencils as generic regions without resizing or
+  substituting symbols. Only smaller complete payloads replace the originals.
+  Tests check shared references, masks, sample polarity and declared PDF/A-1
+  skips. `report.jbig2` tracks the results independently of JPEG. (nh1t.1)
 
-- **Lossless JBIG2 image optimization.** `Optimize({ jbig2: true })` and
-  `OptimizeAsync` encode raw and byte-filtered 1-bit DeviceGray image XObjects
-  and stencils using generic-region arithmetic coding, without resizing or
-  substituting symbols. A stream is replaced only when its complete JBIG2
-  payload is smaller; Decode, masks and shared references survive. The separate
-  `report.jbig2` lists savings and declines without setting `lossy`. Existing
-  image codecs and PDF/A-1 documents are left alone. (nh1t.1)
-
-- **Cooperative cancellation and progress for long operations.** Raster, SVG, TIFF,
-  HTML, Markdown/assets, DOCX, and EPUB exports accept `signal` and `onProgress`, and gain
-  yielding `Async` counterparts. Synchronous return values stay unchanged;
-  async rendering yields between pages and encoding stages while individual
-  renders/codecs remain atomic. `OperationControlOptions` and `OperationProgress`
-  provide a shared vocabulary with phase-local counts and one-based page numbers.
-  Structural and PDF/A, PDF/UA, and PDF/X validators use the same controls and
-  async forms, yielding between nodes/rules without changing report ordering.
-  Colour and PDF/A, PDF/UA, and PDF/X transformations also support both forms;
-  completed in-place edits remain on cancellation, while pre-aborted calls leave
-  the document untouched. Nested validation retains the outer operation identity.
-  Optimization yields between scan/page/image/font/stream units and atomic
-  dedup iterations, keeping completed partial edits serializable.
-  Save supports the same controls in every output mode and gains `SaveAsync`;
-  it yields during planning, remapping, packing, object emission, and incremental
-  diffing, plus linearization iterations. Cancellation returns no bytes and
-  preserves retryable preparation work and signed-byte invariants.
-  HTML/Markdown/DOCX input on documents, pages, and flows, image-page imports,
-  and Flow rendering also have controlled async forms. Layout cancellation
-  preserves completed pages and finalizes note links/IDs without invoking
-  success callbacks; an untouched pre-aborted Flow remains reusable.
-  XFA conversion yields between plan/apply units while keeping placeholder-page
-  replacement atomic. The five conversion file helpers forward controls and
-  await yielding conversion before writing outputs.
-  (aspose-pdf-foss-for-ts-u34c.2)
+- **[Cancel long operations and track progress](README.md#cancel-operations-and-report-progress).**
+  Pass `signal` and `onProgress` to synchronous operations or use their
+  `Async` partners so timers and I/O can run between work units. The original
+  35 pairs cover page and document exports, imports and Flow layout, validation,
+  optimization, colour and standards conversion, XFA conversion and saving.
+  The five original conversion file helpers also forward the controls.
+  `OperationControlOptions` and `OperationProgress` describe the callback
+  and its snapshots. Counts are local to a phase. A TIFF export of pages 1
+  and 3 reports page 3 as the second render, then encodes the file in one step.
+  Nested validation retains the outer operation name.
+  A pre-aborted call leaves the document untouched. Later cancellation can
+  leave edits, including placed content and completed font preparation.
+  A started flow is consumed. Cancelled saves return no bytes and can be
+  retried. (u34c.1, u34c.2)
 
 - **`doc.ReplaceFont` draws vertical text in the new face's vertical forms and metrics.** Vertical text replaced into an embedded font was re-encoded through the face's ordinary character map, so the vertical alternates a `-V` CMap selects came out in their horizontal shapes — a long-vowel mark `ー` as a horizontal bar down a column, brackets and the ideographic comma unrotated — and every glyph was placed by a stated default rather than by the face. Each glyph now goes through the face's `vrt2` feature, or its `vert` feature when it has no `vrt2`, from whichever script lists it, since a CJK face commonly lists it under `hani` or `kana` and not under the default script; the substituted glyph keeps the character it stands for in the text layer. Where the face has vertical metrics (`vhea`/`vmtx`), the vertical font dictionary states them as `/W2` — each glyph's advance height and its vertical origin at the top of the glyph plus its top side bearing — and the kern keeping pen positions uses those advances, so the ink sits where the face designs it. A face without vertical metrics keeps the 1 em default. (aspose-pdf-foss-for-ts-g0ky.10)
 - **`doc.ReplaceFont` replaces vertical text.** A font writing vertically (`/WMode 1`, the `-V` CMaps) was refused outright, page and all, because the new font had no vertical form. An embedded `to` — or fallback — now gets one: the same subset program under the `Identity-V` encoding, stating the standard default of a 1 em downward advance, so a document using one face both ways ends up with a horizontal and a vertical font dictionary over a single embedded program. Every `Tf`, ExtGState font and fallback run picks the form matching the text it replaces, and by default a kern after each glyph makes up the difference from the old font's vertical advance, so every glyph's pen position stays exactly where it was; `positions: 'natural'` lets the 1 em advances stand. A Standard-14 face has no vertical form, so vertical text given one is still left untouched and reported as `vertical`. (aspose-pdf-foss-for-ts-g0ky.8)
@@ -1383,6 +1356,13 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   pixels and content streams are not bounded yet. (ibzo.2)
 
 ### Fixed
+
+- **Keep embedded JBIG2 scans on the first page.** Later pages could
+  overwrite pixels or shared symbols, and striped scans with unknown
+  segment lengths failed to decode. The decoder now uses the page's
+  background, reads arithmetic and MMR row counts and checks stripe bounds.
+  The two-page and striped samples match all 10,043 reference pixels in
+  both `Decode()` and page rendering. (fdcy.1)
 
 - **Decode JP2 palettes and channel definitions.** Palette images returned
   indices and four-component images failed to decode. `DecodeJpx()` now
@@ -4573,9 +4553,18 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 - **Markdown to PDF authoring** — `parseMarkdown(src)` implements CommonMark **0.31.2** by the spec's own two-phase algorithm, verified against all **652** cases of the official suite with no allowlist, and `{ gfm: true }` adds the five GitHub extensions (tables, strikethrough, task lists, extended autolinks, the tag filter). Rules the GFM prose does not settle are transcribed from `cmark-gfm`'s own sources rather than guessed, since its 24 published examples are far too thin to pin the grammar; `gfm` off leaves output byte-identical, which the conformance run pins. `flow.AddMarkdown` / `page.AddMarkdown` / `doc.AddMarkdown` then render it, lowering the AST to a flat list of flow elements through three pure layers that know nothing of columns, rects or pagination — which is what makes three entry points one implementation. Emphasis selects from a four-face family with no synthetic slant, and a construct that cannot render names itself in `skipped` while still contributing its text. `{ tagged: true }` emits `/H1`–`/H6`, `/P`, `/L`, `/Code` and `/BlockQuote` for PDF/UA. The parser never throws: every string is a valid CommonMark document, so damage shows up as literal text. (`gl6o`)
 
-- **CJK text through the predefined CMaps** — a composite font's `/Encoding` may now name any of the **195** predefined Adobe CMaps (Japan1, GB1, CNS1, Korea1, KR, Identity, and the deprecated Japan2), bundled as 385,860 ranges in ~1.0 MB of base64 and inflated only when a document first names one, so a document with no CJK in it costs nothing. The shape these need and `/ToUnicode` never does is the *codespace*: codes are not a fixed width — `UniJIS-UTF8-H` mixes 1- to 4-byte codes in one show string — so a caller asks for one code at a time rather than slicing up front. Codespace ranges compare **byte by byte**, not as integers, because a Shift-JIS lead byte with an out-of-range trail is what mislabelled CJK text is made of. A `usecmap` parent supplies the codespace as well as the mappings, without which nearly every vertical CMap matches no code at all. Vertical writing (`/WMode 1`) reaches extraction, `ToImage` and `ToSvg`, with one owner for the direction arithmetic. When `/ToUnicode` is absent, CID→Unicode comes from Adobe's published tables for the collection `/CIDSystemInfo` names — not from inverting the bundled CMaps, which was measured to agree on only 39% of Adobe-Japan1's CIDs. (`z6wd`)
+- **[Read CJK text and vertical columns](README.md#read-cjk-text-and-vertical-columns).**
+  Composite fonts can use 195 bundled Adobe encoding CMaps. The reader
+  loads each map and its parents on demand, splits mixed-width codes and
+  uses the resulting CID for glyph selection and advances. A partial
+  `/ToUnicode` map wins where it has an entry. Five Adobe collection tables
+  supply missing characters. Vertical text uses `/W2` and `/DW2` for
+  placement in raster and SVG output. Extraction reads down the rightmost
+  column first. Six PDFs without `/ToUnicode` exercise both the recovered
+  text and the rendered glyph, including Shift-JIS and Big5 inputs.
+  (z6wd.1–z6wd.4)
 
-- **Interpreter coverage for legacy font and function types** — three formats a real corpus contains and the interpreter could not draw. **Type 3** fonts execute their `/CharProcs` under the font's own `/FontMatrix`, which fixes both how big the glyphs draw and — since `/Widths` are in the same space — how far the pen advances; fix only the drawing and a page renders at the right size with the glyphs piled on top of one another. **Type 1** (`/FontFile`) gets a container reader (PFA/PFB framing, eexec decryption, `/Subrs`, `/CharStrings`) and its own charstring interpreter, because the Type 1 and CFF grammars differ in every operator that clears the stack and a mode flag would fork inside nearly every branch. **Type 4** (PostScript calculator) functions are interpreted by a module that touches no PDF objects; before it, every type 4 function returned the constant `/Range` midpoint, so a PostScript-driven shading painted one flat colour with no error raised anywhere. Widths and metrics for all of these reach the extraction path too. (`imxw`)
+- **[Legacy fonts and calculator functions](README.md#inspect-legacy-fonts-and-calculator-functions)** — Type 3 glyphs draw from `/CharProcs` under `/FontMatrix`, with the same horizontal scale applied to `/Widths`. Embedded Type 1 (`/FontFile`) programs supply outlines and advances. Text measurement can use Type 1, CFF and TrueType advances when simple font dictionaries omit widths. Type 4 calculators now evaluate shading colours and tint transforms for each input. (`imxw`)
 
 - **Robust parsing of damaged files** — `Document.Open` falls back to scanning for `N G obj` headers when the cross-reference structure cannot be read, when an object will not parse at the offset the xref gave, or when `/Root` does not resolve to a `/Type /Catalog`; `doc.recovery` then reports what was `repaired` and what was `lost`, and is `undefined` after a clean parse. Objects inside an `/ObjStm` carry no header of their own, but the container does, so everything it declares is registered — without that step `/Root` is unreachable in every file `Save({ compressed: true })` ever produced. A container whose payload is damaged decodes as far as it goes rather than being dropped whole. When no trailer survives, one is rebuilt: `/Root` is the catalog with a walkable `/Pages` at the highest offset, and `/Info` is found by *reachability* — a valid document never reaches `/Info` from the catalog graph — which is what stops an outline item carrying `/Title` from winning. Real damaged files from Ghostscript and qpdf back the suite, with the damage recorded byte for byte. (`dxfk`)
 

@@ -315,7 +315,8 @@ export interface GlyphEvent {
   addr: ContentAddr;
   /** The font active when this glyph was shown (for re-encoding on replace). */
   font: TextFont;
-  /** Device-space axis box [x0,y0,x1,y1]: x from the pen span, y from baseline..baseline+size. */
+  /** Device-space box [x0,y0,x1,y1]. Horizontal glyphs use the pen span
+   *  and baseline height. Vertical cells span the pen's two y positions. */
   quad: [number, number, number, number];
   /** Effective font size in device units (quad height: fontSize * CTM vscale). */
   fontSize: number;
@@ -377,21 +378,12 @@ export interface GlyphEvent {
    *  content. `addr.path` names WHICH form; this says which DRAWING of it, so a
    *  form drawn twice can be told apart (g0ky.5). */
   drawnBy?: readonly ContentAddr[];
-  /** The character CODE this glyph was selected by — the bytes the show string
-   *  actually held, before any CMap.
-   *
-   *  **Invariant: carried here rather than re-derived from `byteStart`/
-   *  `byteLen`.** CLAUDE.md records that every consumer which re-derived it
-   *  that way "drew the right glyph for `/Identity-H` and the wrong one for
-   *  every other CMap, silently" — a code is not a CID except under Identity,
-   *  and both numbers are valid glyph ids, so the mistake throws nothing.
-   *  Present on every glyph rather than absent-by-default, unlike `renderMode`:
-   *  there is no initial value to mean "unset", and nothing in the suite
-   *  compares a whole glyph event, so it moves no fixture. */
+  /** Original character code before encoding CMap lookup. Its encoded
+   *  length is `byteLen`, which can vary within a single show string. */
   code: number;
-  /** The CID this glyph selects, which is what indexes a composite font's `/W`
-   *  and its glyph program. Equal to `code` for a simple font and for
-   *  `/Identity-H`; different for every other CMap. */
+  /** Character identifier used for composite widths and glyph selection.
+   *  Equals the code under either Identity encoding. Simple fonts set
+   *  this field to zero and select by `code`. */
   cid: number;
   /** The resource name `Tf` selected this glyph's font under, `''` when no
    *  `Tf` did, and the size it stated (u3l5.2). REQUIRED, like `code`: a
@@ -639,7 +631,8 @@ export interface ExtractOptions { includeHidden?: boolean }
 export interface TextReadOptions extends ExtractOptions {
   /** Infer unmapped symbolic TrueType text using explicit reference faces. Off by default. */
   glyphRecovery?: GlyphRecoveryOptions;
-  /** Layout in reading order (default), content-stream order, or on a fixed-pitch grid. */
+  /** Reading order (default) visits vertical columns from right to left,
+   *  then horizontal text. Raw follows drawing order. Grid uses fixed pitch. */
   mode?: 'reading' | 'raw' | 'grid';
   /** Include glyphs whose entire baseline advance lies in this PDF page-space rectangle. */
   rectangle?: Rect;

@@ -36,11 +36,9 @@ export interface Glyph {
   /**
    * The CID this code selects, for a composite font; 0 for a simple font.
    *
-   * **Invariant:** this, not the code, is what selects the glyph. They are
-   * equal only under Identity encoding, so a consumer that re-derives the code
-   * from `byteStart`/`byteLen` and looks a glyph up with it draws the right
-   * glyph for `/Identity-H` and the wrong one for every other CMap — silently,
-   * since both are valid glyph ids.
+   * Use the CID for composite glyph selection and width lookup. Both
+   * Identity encodings make code and CID equal. Other CMaps can map
+   * several different codes to one CID.
    */
   cid: number;
   /** Vertical-writing metrics, present only under `/WMode 1`. See
@@ -218,6 +216,9 @@ export function fontStyleOf(dict: PdfDict, resolve: Resolve): FontStyle {
   return { bold, italic };
 }
 
+/** A PDF font as resolved for text extraction and rendering. For Type 0
+ *  fonts the encoding CMap splits the bytes and selects CIDs. Unicode is
+ *  resolved separately for each code, so a glyph can advance with empty text. */
 export class TextFont {
   /**
    * The narrowest character code this font admits, in bytes: 1 for a simple
@@ -601,7 +602,9 @@ export class TextFont {
     return this.presenceFn === null || this.presenceFn(code, cid, text);
   }
 
-  /** Decode bytes into one record per character code (positions, em-widths). */
+  /** Decode one record per character code. Use `byteLen` to step through mixed
+   *  encodings. `width` stays horizontal and `vertical` carries the position
+   *  vector and advance for writing mode 1. */
   decodeGlyphs(bytes: Uint8Array): Glyph[] {
     const out: Glyph[] = [];
     let i = 0;
@@ -660,25 +663,10 @@ function parseType3(dict: PdfDict, resolve: Resolve): Type3Data {
 }
 
 /**
- * The `/CIDSystemInfo /Ordering` of a composite font's descendant CIDFont —
- * `Japan1`, `GB1`, `CNS1`, `Korea1`, `KR` — or undefined when the font names
- * no usable collection.
- *
- * **Invariant:** the ordering only means anything under registry `Adobe`. The
- * name is a bare string chosen by the producer, and a private collection is
- * free to call its ordering `Japan1` while numbering its CIDs however it likes;
- * mapping those through Adobe's table would emit confident Japanese for a font
- * that contains none. A missing `/Registry` is read as Adobe's, since that is
- * the only registry with published collections and producers omit it.
- */
-/**
- * The `/CIDSystemInfo /Ordering` of a composite font's DESCENDANT, or undefined
- * when it states none or names a registry other than Adobe.
- *
- * Exported for `fontsubst.ts`, which needs the same answer to find the
- * collection a non-embedded composite font belongs to. The registry test is
- * load-bearing and must not be re-derived: a private collection may call its
- * ordering `Japan1` and number its CIDs however it likes.
+ * Read the descendant's ordering for extraction and font substitution.
+ * A missing registry is accepted. An explicit non-Adobe registry cannot
+ * identify an Adobe collection by ordering alone. The TextFont constructor
+ * can still use the encoding CMap's own ordering when this returns undefined.
  */
 export function cidSystemOrdering(dict: PdfDict, resolve: Resolve): string | undefined {
   const desc = resolve(dict.get('DescendantFonts'));
@@ -777,11 +765,9 @@ function parseType0VerticalWidths(dict: PdfDict, resolve: Resolve): VerticalWidt
  * also name its parent with a `/UseCMap` entry in the stream dict — the two
  * mechanisms are separate and a file may use either, so both are followed.
  *
- * **Invariant:** an `/Encoding` this function cannot make sense of degrades to
- * Identity rather than throwing or returning nothing. A name outside the
- * bundled set is a CMap we do not have, not a broken document, and Identity is
- * what viewers fall back to; returning undefined instead would drop the whole
- * font's text. `-V` picks Identity-V so a vertical font stays vertical.
+ * An unknown name selects Identity-H or Identity-V according to its suffix.
+ * A missing encoding, unreadable stream or excessive parent depth can return
+ * undefined. The caller can still split fixed-width codes.
  */
 function resolveEncodingCMap(
   enc: PdfObject, resolve: Resolve, inflate: Inflate, depth: number,
@@ -939,7 +925,7 @@ function asNum(o: PdfObject): number | undefined {
 }
 
 /** Parse /FirstChar + /Widths (+ /FontDescriptor /MissingWidth) for a simple font.
- *  Returns undefined when the font carries no /Widths (estimate path). */
+ *  Without a /Widths array, advance tries the program before AFM or estimation. */
 function parseSimpleWidths(
   dict: PdfDict, resolve: Resolve,
 ): { widths: Map<number, number>; missing: number; hasMissing: boolean } | undefined {
@@ -956,19 +942,10 @@ function parseSimpleWidths(
   return { widths, missing: mw ?? 0, hasMissing: mw !== undefined };
 }
 
-/**
- * Per-code advances from the embedded font program, in glyph space, or
- * `undefined` when the descriptor embeds none we can read.
- *
- * Consulted only where `/Widths` and an explicit `/MissingWidth` are both
- * silent. The name route is the one built for Type 1 outlines —
- * {@link glyphNameResolver} over the font's `/Encoding`, with the program's own
- * encoding beneath it.
- */
 /** A simple font's embedded program and its code -> glyph-name route, or
- *  `undefined` when it embeds none we can read. One loader for widths and for
- *  glyph presence (u3l5.2), so the two cannot disagree about which glyph a
- *  code is. */
+ *  undefined if no readable program is present. For Type 1, the PDF encoding
+ *  takes precedence over the program's built-in encoding.
+ *  Width and glyph presence checks (u3l5.2) share this mapping. */
 function loadSimpleProgram(
   dict: PdfDict, resolve: Resolve, inflate: Inflate,
 ): { prog: EmbeddedProgram; nameForCode: (code: number) => string | undefined } | undefined {
@@ -980,6 +957,8 @@ function loadSimpleProgram(
   return { prog, nameForCode };
 }
 
+/** Resolve and cache a simple font's advance in thousandths of an em.
+ *  Called lazily when the dictionary provides no applicable width. */
 function buildProgramWidths(
   dict: PdfDict, resolve: Resolve, inflate: Inflate, simple: (string | undefined)[] | undefined,
 ): ((code: number) => number | undefined) | undefined {

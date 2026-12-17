@@ -1,21 +1,28 @@
 import { setImmediate } from 'node:timers/promises';
 import { markCallerError, rethrowLimit } from './errors.js';
 
-/** A caller-supplied progress snapshot. Counts describe completed units in the
- *  current phase; omit total when unknown. Page numbers, when used, are one-based.
- *  The calling loop owns counter validity and operation/phase names. */
+/** A fresh snapshot delivered to {@link OperationControlOptions.onProgress}.
+ *  A phase may recur. Only the return value or settled promise signals completion. */
 export interface OperationProgress {
+  /** Outer method name without the Async suffix, including during nested work. */
   readonly operation: string;
+  /** Stage name, possibly qualified, for example `validate.rules`. */
   readonly phase?: string;
+  /** Units processed in this phase, including skipped candidates. */
   readonly completed: number;
+  /** Number of units in this phase when known. */
   readonly total?: number;
+  /** One-based source document page, independent of selection order. */
   readonly pageNumber?: number;
 }
 
-/** Shared controls for a cooperative loop. Progress callbacks are synchronous;
- *  a returned promise is not awaited. */
+/** Controls captured at entry. A synchronous method observes a pre-aborted
+ *  signal and aborts requested in callbacks. Choose its Async partner to
+ *  allow timers and I/O to run between units. */
 export interface OperationControlOptions {
+  /** Checked around notifications and after yielding. Completed edits can remain. */
   readonly signal?: AbortSignal;
+  /** Runs synchronously. A throw stops the operation. Returned promises are ignored. */
   readonly onProgress?: (progress: OperationProgress) => void;
 }
 

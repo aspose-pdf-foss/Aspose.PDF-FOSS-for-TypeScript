@@ -13,7 +13,7 @@ import { CMapGeometry, CidRange, CodespaceRange } from './cidcmap.js';
  * assertion because both halves are here to be exercised together.
  *
  * Two choices earn most of the compression, measured over the 195 bundled
- * CMaps (385,860 ranges):
+ * CMaps (385,860 CID ranges plus 60 .notdef ranges):
  *
  * - **Delta, not absolute.** Ranges are grouped by code width and sorted, so a
  *   `lo` becomes a small gap and a CID becomes a small step from where the

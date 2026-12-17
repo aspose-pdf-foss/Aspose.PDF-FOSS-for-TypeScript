@@ -1,5 +1,8 @@
 # Lossless JBIG2 Implementation Plan
 
+> See the [current public guide](../../../README.md#compress-bilevel-scans-with-jbig2)
+> and [verification record](../notes/2026-12-17-codecs-standards-and-loaders.md).
+
 Use superpowers:executing-plans inline, with test-driven-development.
 
 **Goal:** Add opt-in, sample-preserving JBIG2 optimization for bilevel images.

@@ -146,8 +146,9 @@ export interface TextRun extends DecorationOptions {
   dir?: 'auto' | 'ltr' | 'rtl';
   script?: string;
   language?: string;
-  /** Per-tag OpenType overrides, merged over the block's feature map.
-   *  Effective only with shaping enabled for an embedded font. */
+  /** Per-tag OpenType overrides for this independently shaped span.
+   *  An empty map inherits all block selections. Use `false` to disable
+   *  one tag. Requires shaping on an embedded font. */
   features?: Readonly<Record<string, boolean>>;
   /** Make this run a hyperlink to this absolute URI. A `/Link` annotation is
    *  placed over the run's laid-out glyphs — one per line it occupies, so a

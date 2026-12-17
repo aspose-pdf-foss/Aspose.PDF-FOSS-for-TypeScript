@@ -1,5 +1,8 @@
 # Long-operation Controls Implementation Plan
 
+> For the shipped API and later additions, see the [cancellation guide](../../../README.md#cancel-operations-and-report-progress)
+> and [verification record](../notes/2026-12-17-long-operation-control.md).
+
 > **For agentic workers:** Use `superpowers:executing-plans` inline. The recorded
 > user preference excludes subagents. Beads issue `u34c.2` is the execution
 > record; numbered steps describe work and are not a second task tracker.

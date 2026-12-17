@@ -1,5 +1,8 @@
 # Cooperative Checkpoints Implementation Plan
 
+> For the shipped API and later additions, see the [cancellation guide](../../../README.md#cancel-operations-and-report-progress)
+> and [verification record](../notes/2026-12-17-long-operation-control.md).
+
 > **For agentic workers:** Use `superpowers:executing-plans` inline, as requested
 > by the project's recorded workflow preference. Beads tracks task status; the
 > numbered steps here describe implementation, not a second task tracker.

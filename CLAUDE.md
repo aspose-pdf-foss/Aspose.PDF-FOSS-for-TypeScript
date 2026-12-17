@@ -166,6 +166,92 @@ error and removed again.
 Always run `npm run typecheck` and `npm test` before closing an issue — both
 must be green. Target a single test file with `npx vitest run test/<name>.test.ts`.
 
+### CJK text and vertical writing (z6wd)
+
+The [reader guide](README.md#read-cjk-text-and-vertical-columns) shows
+the public search hit fields. The [verification record](docs/superpowers/notes/2026-12-17-cjk-text.md)
+covers the four child issues, data pins, fixture bytes and the later
+fixed HTML integration.
+
+- Use the actual code length from `CidCMap.next`. Try a mixed-width
+  Shift-JIS string and an invalid trailing byte. Inherit the parent's
+  codespace as well as its mappings. Test a vertical child with no local
+  codespace and a stream with conflicting parent declarations.
+- Test text and pixels independently. Use a CID distinct from the original
+  code and a glyph ID distinct from both. Check a mapped code, a hole in a
+  partial `/ToUnicode` and an unmapped CID that still moves the pen.
+- Draw the left column first. Assert right-to-left reading order, raw
+  drawing order and the physical bounds of a search hit. Check the
+  vertical origin separately from displacement, including non-default `Tz`.
+- When changing either Adobe pin, verify the cache under `cmaps/` matches
+  that release. Both generators reuse existing downloads. Check the
+  generated headers, mapping totals and [notices](THIRD-PARTY-NOTICES.md).
+
+### Legacy fonts and calculator functions (imxw)
+
+The [reader example](README.md#inspect-legacy-fonts-and-calculator-functions)
+compares font inventory, fragment bounds and rendered pixels. The
+[verification record](docs/superpowers/notes/2026-12-17-legacy-fonts-and-functions.md)
+links the four issues to fixtures and implementation notes.
+
+- For Type 3, assert the position of a second glyph as well as the ink
+  of the first. Cover a non-default matrix, a missing procedure and
+  a glyph using its own image or font resources. Preserve the active
+  stream guard and depth bound shared with nested forms.
+- For Type 1, check named outlines and advances independently. Compare
+  the Nimbus Sans fixture against its AFM. Use synthetic charstrings to
+  exercise `seac`, flex and subroutine calls.
+- For Type 4, test each end of the ramp and the centre. Also check a
+  tint transform, domain and range clipping, an unreadable procedure
+  and a program that fails only on particular inputs.
+
+### Codecs, standards and small loaders (nh1t)
+
+The [verification record](docs/superpowers/notes/2026-12-17-codecs-standards-and-loaders.md)
+links each public example to its original design and regressions.
+
+- For [JBIG2](README.md#compress-bilevel-scans-with-jbig2), compare
+  unpadded samples and reopened rendering. Retain the same image object
+  during optimization. Keep skips and savings separate from JPEG. A
+  declared PDF/A-1 file skips candidates. A signature field stops Optimize.
+- For [PDF/A-1](README.md#flatten-transparency-for-pdfa-1), check the
+  visible composite, extracted text and selection coordinates separately.
+  Vertical writing is supported since `izia`. A signature field skips
+  rasterization but does not prevent other conversion passes.
+- For [OpenType](README.md#choose-opentype-features), verify a specific
+  glyph or advance using a synthetic lookup. Check the same run in a
+  continuation. Measuring and auto-fit must leave the glyph subset alone.
+- For [Brotli](README.md#save-streams-with-brotli), reopen the output
+  before inspecting extensions. Check the source catalog separately. Use
+  a non-first catalog object and an existing unrelated extension level.
+- For [plain text](README.md#render-plain-text), test missing glyphs in the
+  last section and cancellation during layout separately. Check an empty
+  section between two form feeds and a BOM conflicting with the input label.
+- For [thumbnails](README.md#render-page-thumbnails), decode the output
+  to check dimensions and ink. Preflight every rotated viewport. The
+  built-in renderer receives explicit sizes. A custom backend checks the
+  canvas limit and receives a fresh copy of the shared document snapshot.
+
+### Long-operation control (u34c)
+
+The [cancellation guide](README.md#cancel-operations-and-report-progress)
+covers timeouts and recovery. The [method table](README.md#cooperative-async-methods)
+lists today's pairs. The [verification note](docs/superpowers/notes/2026-12-17-long-operation-control.md)
+distinguishes the original 35 pairs from later additions.
+
+- Keep both entry points on one generator. Capture controls before the
+  factory runs and pass the same context to delegates. Scope a nested
+  phase to preserve the outer operation name. Yield even without a listener.
+- Put the checkpoint after a unit finishes, including a final placement
+  that returns a remainder. A count can include skipped work. Test with
+  nonconsecutive pages to distinguish the count from the page number.
+- Close suspended delegates on failure. Keep cleanup synchronous and
+  success hooks outside `finally`. Check retained edits by saving and
+  reopening. Test pre-abort separately from cancellation during layout.
+- For a new pair, update the README table and exercise both return types,
+  pre-abort, callback failure and a timer or `setImmediate` during the run.
+  The README export check alone cannot detect missing class methods.
+
 ### AI copilots (3ywf)
 
 The [model and workflow guide](README.md#connect-an-ai-model) lists what
@@ -6452,13 +6538,10 @@ Source (`src/`):
   per dict, so the dict reached through it is the very object `enumerateFonts`
   yielded; matching on `/BaseFont` instead folds two distinct dicts that name
   one face, the everyday shape for a subset embedded twice.
-  **Invariant:** `/Widths` always wins, and an explicit `/MissingWidth` wins over
-  the embedded program; both are statements the producer made, including a
-  deliberate `/MissingWidth 0` for codes that should not advance. The program
-  answers only where the font is silent. `parseSimpleWidths` therefore reports
-  whether `/MissingWidth` was *present*, which it used to collapse into `?? 0` —
-  losing the difference between "the font says zero" and "the font says
-  nothing", which want opposite treatment.
+  **Invariant:** With a `/Widths` array, numeric entries win, followed
+  by an explicit `/MissingWidth` (even zero), a program advance and finally
+  zero. Without the array, `parseSimpleWidths` returns `undefined` and
+  `advance` tries the program, then Standard-14 metrics or an estimate.
   **Invariant:** the SAME present-versus-absent rule governs a composite font's
   `/DW`, and `parseType0Widths` reports `hasDw` for exactly the reason
   `parseSimpleWidths` reports `hasMissing`. A stated `/DW` outranks the program,
@@ -6526,7 +6609,8 @@ Source (`src/`):
   `scripts/gen-cmaps.ts` at build time, so the bundled data and a document's own
   CMap cannot be read by two subtly different grammars. `cmapdata.ts` is the
   generated bundle: all 195 predefined Adobe CMaps (Japan1, GB1, CNS1, Korea1,
-  KR, Identity, and the deprecated Japan2), 385,860 ranges, ~1.0 MB of base64.
+  KR, Identity and the deprecated Japan2). The 385,920 mapping ranges
+  include 385,860 ordinary CID ranges and 60 constant `.notdef` ranges.
   `predefcmap.ts` serves them by name.
   **Invariant:** the shape a predefined CMap needs and `/ToUnicode` never does
   is the *codespace*: codes are not a fixed width. `UniJIS-UTF8-H` mixes 1-, 2-,
@@ -6558,9 +6642,8 @@ Source (`src/`):
   then all CID steps) rather than per-range triples: the three columns have very
   different value distributions, and separating them is worth 753 KB against
   813 KB after brotli.
-  **Invariant:** a CMap is inflated when a document first names it, and only
-  then — which is why the data is one compressed blob per name rather than one
-  stream over the corpus. A document with no CJK in it costs nothing.
+  **Invariant:** load a requested CMap and its parents on first use.
+  Cache each map by name. Metadata lookups do not inflate range data.
   **Invariant:** the name comes out of the document, so the bundle is probed
   with `hasOwnProperty`, never `in`: `/Encoding /constructor` otherwise finds
   `Object.prototype.constructor` and is treated as a CMap that exists.
@@ -6569,23 +6652,18 @@ Source (`src/`):
   the `usecmap` name inside the CMap text and a `/UseCMap` entry in the stream
   dict, the latter winning because it is the PDF object the document points at.
   The walk is depth-bounded, since a file can point a `/UseCMap` at itself.
-  **Invariant:** an `/Encoding` that cannot be resolved degrades to Identity,
-  never to nothing. A name outside the bundled set is a CMap we do not have,
-  not a broken document; returning undefined drops the font's text entirely.
-  `-V` degrades to Identity-V, because decoding is identical either way and the
-  writing mode is the only thing that distinguishes the two — drop it and a
-  vertical run silently turns horizontal.
+  **Invariant:** an unknown encoding name falls back to Identity-H or,
+  for a `-V` suffix, Identity-V. An absent encoding or an unreadable
+  embedded stream can leave the font without a CMap. The fallback splitter
+  then uses the `/ToUnicode` code width or two bytes.
   **Invariant:** `TextFont.codeWidth` is the *narrowest* code the font admits
   and is advisory for a composite font; the truth for a given code is its
   `Glyph.byteLen`. `TextFont.codes()` is the single place that splits a show
   string, and it asks the CMap rather than stepping by a fixed width.
-  **Invariant:** `Glyph.cid`, not the code, selects the glyph and the advance.
-  A composite font's `/W` is keyed by CID and `gidForCode` expects a CID, while
-  a simple font's `/Widths` is keyed by code; the two coincide only under
-  Identity. Every consumer that re-derived the code from `byteStart`/`byteLen`
-  (raster.ts's `eachGlyph`, htmlfontembed.ts's `run`) drew the right glyph for
-  `/Identity-H` and the wrong one for every other CMap — silently, since both
-  numbers are valid glyph ids.
+  **Invariant:** for a composite font, use `Glyph.cid` to select the
+  glyph and advance. For a simple font, use `Glyph.code`. Under both
+  Identity encodings the CID equals the character code, so Identity-only
+  fixtures cannot detect using the raw code in raster or HTML rendering.
   **Invariant:** word spacing applies to the single-byte code 32, including in
   a composite font that defines 32 as a one-byte code (32000-1 9.3.3) — which
   the Shift-JIS and EUC CMaps all do. Test the *code's own* length, not the
@@ -8572,9 +8650,10 @@ Source (`src/`):
   reddens the sticky case, and re-appending instead of upgrading reddens the
   order case.
 - **type1.ts**, **type1charstring.ts** — the Type 1 (`/FontFile`) reader, the
-  third embedded-outline format beside sfnt and CFF. Note the direction: this is
-  *reading* an embedded program for rendering, not authoring one — nothing here
-  is reachable from `AddFont`. `type1.ts` is the container (PFA/PFB framing,
+  third embedded-outline format beside sfnt and CFF. Rendering and
+  extraction read it through `glyphprogram.ts`. Authoring via `AddFont`
+  reuses this reader through `sfnt.ts` and `type1cff.ts` to convert a
+  standalone PFA or PFB to OpenType-CFF. `type1.ts` is the container (PFA/PFB framing,
   eexec decryption, `/Subrs`, `/CharStrings`, the program's own `/Encoding` and
   `/FontMatrix`); `type1charstring.ts` is the interpreter, pure and knowing
   nothing of PDF or of the container.
@@ -10800,13 +10879,11 @@ Source (`src/`):
   trigonometry is in **degrees**, with `atan` returning 0..360 rather than a
   signed radian. Each of the three produces a smooth, entirely plausible,
   entirely wrong ramp.
-  **Invariant:** the constant `/Range` midpoint in `pdffunction.ts` answers only
-  for genuinely unsupported function types and for a type 4 program that will
-  not parse. It used to answer for *every* type 4 function, which is how a
-  PostScript-driven shading came to paint one flat colour with no error raised
-  anywhere. A test asserting only that the page is painted accepts that bug, so
-  the two acceptance renders assert that the ends *differ* and were confirmed to
-  fail with the midpoint restored.
+  **Invariant:** `pdffunction.ts` uses per-output `/Range` midpoints
+  for unsupported types and unreadable calculator programs. A run-time
+  fault produces those values for the failing input tuple. Check the
+  other tuples independently. The operator stack is bounded at 1,000
+  entries and procedure nesting at 100. Load-limit errors propagate.
   **Invariant:** the type 4 memo lives in the evaluator, not in `colorspace.ts`.
   A tint transform runs per pixel for an image in a Separation or DeviceN space,
   so an interpreted program would be re-run millions of times; the function is
@@ -10883,6 +10960,15 @@ Source (`src/`):
   values added to the floored reference, never wrapped to image precision.
   Thomas Richter's independent streams in `fixtures/jpeg/` pin these rules;
   the all-predictive EXP golden agrees exactly, and DCT goldens within one LSB.
+  **Invariant (`fdcy.1`):** Filter JBIG2 page associations before filling
+  any segment map. Keep shared resources and stop parsing at the selected
+  end of page. Some embedded images omit page information. The PDF image
+  dimensions bound the page in either case. For unknown-length immediate
+  generic regions, skip the adaptive coordinates, consume the marker and
+  four-byte row count and pass only coded bytes to the entropy decoder.
+  Enforce the pixel limit on the actual rows before allocation. Compare
+  active bits against the [PBM fixtures](test/fixtures/jbig2/PROVENANCE.md)
+  with inverted PDF sample polarity, then verify `ToPixels()`.
   **Invariant:** a JBIG2 **intermediate** region segment (4, 20, 36, 40) is
   decoded and stored under its segment number for a later segment to consume,
   and is **invisible to the page** until something consumes it. Only the
@@ -14687,6 +14773,11 @@ Source (`src/`):
 - **filters.ts**, **streamfilter.ts**, **ascii.ts**, **lzw.ts** — stream
   **encoders** (`encodeStream`, `ascii85Encode`/`asciiHexEncode`/`lzwEncode`/
   `runLengthEncode`) and the `Save({ streamFilter })` re-filter pass.
+  `BrotliDecode` (`nh1t.4`) uses Node zlib with the same bounded decode
+  chain and predictor handling. `serializer.ts` resolves the remapped root,
+  copies `/Extensions` and merges the `/PDFa` level-1 entry on the output
+  plan only. Preserve unrelated levels and extension fields. The PDF/A and
+  PDF/X validators still flag Brotli streams.
   **Invariant (`ibzo.3`):** every stage of a decode chain is bounded against
   the ENCODED input of the WHOLE chain, never its own input. Per stage, a nested
   bomb passes: two Flate layers each sit under DEFLATE's ~1032:1 and multiply to
@@ -14758,7 +14849,8 @@ Source (`src/`):
   keep their older `1 << 26` DAMAGE guards, which are `PdfParseError`s about a
   desynchronised stream rather than resource bounds, and fire first.
 - **bilevelopt.ts**, **jbig2encode.ts** — opt-in `Optimize({ jbig2: true })`
-  losslessly rewrites raw/byte-filtered 1-bit DeviceGray XObjects and stencils
+  losslessly rewrites raw, Flate, LZW, RunLength or ASCII-filtered 1-bit
+  DeviceGray XObjects and stencils. Brotli is outside this pass. Rewrite
   only when a complete embedded JBIG2 stream is smaller. `jbig2encode.ts`
   promotes the fixture encoder's MQ/template-0 generic coding, reads packed
   samples directly (0 becomes JBIG2 black), and uses typical-row prediction.
@@ -14766,7 +14858,7 @@ Source (`src/`):
   pixel preprocessing, globals or standalone end markers. `bilevelopt.ts`
   preserves every unrelated dictionary entry, including Decode and masks, and
   replaces at the same object number. Existing image codecs, external streams,
-  other color spaces and PDF/A-1 are declined. TIFF Predictor 2 sources use
+  other color spaces and declared PDF/A-1 are declined. TIFF Predictor 2 sources use
   component reconstruction, including indirect image predictor parameters.
   PDF/A identity is read by namespace, not by a particular XML prefix.
   Reported under `report.jbig2`,

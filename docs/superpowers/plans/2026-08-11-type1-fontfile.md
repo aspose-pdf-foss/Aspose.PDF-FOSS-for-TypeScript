@@ -1,5 +1,9 @@
 # Type 1 `/FontFile` Implementation Plan
 
+> **Implemented.** The reader also supplies the later PFA/PFB authoring conversion.
+> See the [reader guide](../../../README.md#inspect-legacy-fonts-and-calculator-functions)
+> and [verification record](../notes/2026-12-17-legacy-fonts-and-functions.md).
+
 > **For agentic workers:** REQUIRED SUB-SKILL: Use superpowers:subagent-driven-development (recommended) or superpowers:executing-plans to implement this plan task-by-task. Steps use checkbox (`- [ ]`) syntax for tracking.
 
 **Goal:** Render an embedded Type 1 (`/FontFile`) font program's own glyph outlines in `ToImage`, instead of silently substituting a Standard-14 face.

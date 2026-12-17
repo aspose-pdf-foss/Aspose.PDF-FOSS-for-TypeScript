@@ -1,5 +1,9 @@
 # Type 1 `/FontFile`: eexec decrypt and charstring interpreter
 
+> **Implemented.** The reader also supplies the later PFA/PFB authoring conversion.
+> See the [reader guide](../../../README.md#inspect-legacy-fonts-and-calculator-functions)
+> and [verification record](../notes/2026-12-17-legacy-fonts-and-functions.md).
+
 Design for `aspose-pdf-foss-for-ts-imxw.2`, third child of the `imxw` epic
 (interpreter coverage for legacy font and function types).
 

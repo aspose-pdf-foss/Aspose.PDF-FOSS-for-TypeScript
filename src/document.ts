@@ -1967,7 +1967,7 @@ export class Document {
   }
 
   /** Render every page in order to an encoded image (PNG by default).
-   *  Fits the rotated crop viewport inside `maxSize` pixels on each axis,
+   *  Fits the rotated CropBox (or MediaBox with `box: 'media'`) inside `maxSize` pixels,
    *  preserving aspect ratio subject to pixel rounding. The longest edge
    *  equals the bound, including enlargement. An empty document returns [].
    *  Other image options follow `Page.ToImage`; this does not edit the PDF. */
@@ -1975,7 +1975,9 @@ export class Document {
     return renderDocumentToThumbnails(this, options);
   }
 
-  /** Yield between page rendering and encoding units, with cancellation. */
+  /** Yield between the `render` and `encode` stages of each thumbnail.
+   *  Use `pageNumber` to track pages. Cancellation rejects without returning
+   *  the images accumulated so far. */
   ToThumbnailsAsync(options: ThumbnailOptions): Promise<Uint8Array[]> {
     return renderDocumentToThumbnailsAsync(this, options);
   }
@@ -2103,7 +2105,8 @@ export class Document {
    *  Open is visible. Two things are deliberately NOT failures: a
    *  back-reference (`/Parent`, `/P`, `/Prev` — the format requires them),
    *  and a reference to an object the file does not have, which 7.3.10 makes
-   *  null. Never throws on a broken structure; see {@link Repair}. */
+   *  null. Structural damage is reported as issues. Cancellation and callback
+   *  failures propagate. See {@link Repair} for in-place fixes. */
   Validate(options: OperationControlOptions = {}): ValidationReport {
     return runOperation('Validate', options, (context) => this.validateSteps(context));
   }
@@ -2179,8 +2182,10 @@ export class Document {
     return runOperation('FlattenTransparency', options, context => flattenSelectedTransparency(this, options, context, prepareFonts));
   }
 
-  /** Apply repairs for the requested PDF/A level and revalidate the live document.
-   *  The next Save() writes the result. */
+  /** Apply repairs in place and revalidate. For PDF/A-1, `flattenTransparency`
+   *  opts into rasterizing eligible pages with a searchable text layer. A
+   *  signature field suppresses that pass only. Check `unresolved` before
+   *  calling {@link Save}. */
   ConvertToPdfA(level: PdfALevel, opts?: ConvertOptions): ConversionReport {
     return runOperation('ConvertToPdfA', opts, (context) => convertToPdfASteps(this, this.catalog(), level, opts ?? {}, context));
   }
@@ -2847,12 +2852,11 @@ export class Document {
     this.ClearXmp();
   }
 
-  /** Losslessly shrink the document in place: subset already-embedded fonts to
-   *  the glyphs actually shown, merge byte-identical streams, and recompress
-   *  stream payloads. Content and visual output are preserved exactly; the next
-   *  {@link Save} emits the smaller document. Every concern is opt-out via
-   *  `opts` and all default on. Throws {@link UnsupportedFeatureError} for a
-   *  signed document, which optimizing would invalidate. */
+  /** Optimize the live document before saving. Font subsetting, stream
+   *  deduplication, recompression and form resource pruning default on.
+   *  Opt into lossless `jbig2` for 1-bit scans or lossy `images` for JPEG.
+   *  Compare saved sizes separately from the reported stream savings.
+   *  Any signature field, even an empty one, raises {@link UnsupportedFeatureError}. */
   Optimize(opts: OptimizeOptions = {}): OptimizeReport {
     return optimizeDocument(this, opts);
   }
@@ -3065,7 +3069,8 @@ export class Document {
   /** Cooperatively yield between work units of {@link Save}. Use this
    *  method for incremental saves with a promise-based PubSec recipient,
    *  including default saves that preserve reopened signed revisions.
-   *  Cancellation leaves completed edits; do not mutate the document while pending. */
+   *  Cancellation rejects without returning bytes. Completed font and barcode
+   *  preparation can remain. Wait for settlement before editing or retrying. */
   async SaveAsync(options: SaveOptions = {}): Promise<Uint8Array> {
     if (this.hasAsyncRecipient() && this.useIncrementalSave(options)) return this.saveWithAsyncBaseline({ ...options });
     return runOperationAsync('Save', options, (context) => this.saveSteps(options, context));
@@ -3215,10 +3220,10 @@ export class Document {
     }, context);
   }
 
-  /** Parse and register a font program (TrueType/OpenType sfnt bytes), returning
-   *  a handle to pass as the `font` option to {@link Page.AddText} /
-   *  {@link Page.AddTextBlock}. The font is subset (glyf) or whole-embedded (CFF)
-   *  once per document at Save, covering the glyphs used across every draw.
+  /** Register a TrueType, OpenType, WOFF, WOFF2 or Type 1 program, or a
+   *  face from a collection. PFA and PFB convert to OpenType-CFF without hints.
+   *  Pass the handle as the `font` option to {@link Page.AddText} or
+   *  {@link Page.AddTextBlock}. Saving embeds the font for the document.
    *  Throws {@link UnsupportedFeatureError}/{@link PdfParseError} for an
    *  unsupported container or malformed font. */
   AddFont(bytes: Uint8Array, opts: AddFontOptions = {}): EmbeddedFont {
@@ -5156,7 +5161,8 @@ export class Document {
   /** Append literal text on fresh pages. Defaults to Courier 10pt on A4 with
    *  72pt margins. CR/LF is normalized, tabs expand to stops, and every form
    *  feed starts a page (including empty segments). Missing glyphs are refused
-   *  before page allocation. Returns the appended pages. */
+   *  before page allocation. Use a font registered with this document for
+   *  Unicode coverage. Returns only the appended pages. */
   AddPlainText(text: string, options: PlainTextOptions = {}): Page[] {
     return addPlainText(this, text, options);
   }
@@ -5936,6 +5942,8 @@ export class Document {
    *  its name and subset tag, subtype, whether and how it is embedded, its
    *  encoding, the pages that DECLARE it and the pages that actually DRAW a
    *  glyph in it -- so a font declared and never used reads `usedOn: []`.
+   *  Check `program` to distinguish Type 1 /FontFile and Type1C /FontFile3.
+   *  Type 3 glyph procedures count as embedded even without a /BaseFont name.
    *  Fonts used only by annotation appearances or the AcroForm /DR are not
    *  listed. Recomputed on each access, and reading changes nothing. */
   get Fonts(): DocumentFont[] {

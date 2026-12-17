@@ -1897,8 +1897,9 @@ export class Flow {
   }
 
   /** Lay out the queued content, appending fresh pages at the end of the
-   *  document, and return those pages in order. Single-shot: a second call
-   *  throws. */
+   *  document, and return those pages in order. A pre-aborted signal leaves
+   *  this flow reusable. Once layout starts the flow is consumed, even if a
+   *  progress callback throws or cancels. See {@link RenderAsync} for timers. */
   Render(options: OperationControlOptions = {}): Page[] {
     return runOperation('Render', options, (context) => this.renderSteps(context));
   }

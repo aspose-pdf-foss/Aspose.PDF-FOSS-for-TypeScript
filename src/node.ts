@@ -48,8 +48,10 @@ export interface TextFileOptions extends Omit<PlainTextOptions, 'font'>, FileOut
   encoding?: string;
 }
 
-/** Read literal text, render it on fresh pages and write the resulting PDF.
- *  Malformed input and missing glyphs are rejected before writing output. */
+/** Decode literal text into a new document and publish it after rendering
+ *  and saving succeed. A Unicode BOM overrides `encoding`. Malformed input
+ *  and missing glyphs fail before publication. Use `overwrite: false` for
+ *  exclusive creation. Progress covers AddPlainText and Save. */
 export async function textFileToPdf(inputPath: string, outPath: string,
   options: TextFileOptions = {}): Promise<void> {
   const { captured, control, overwrite, operationOptions } = captureFileControl(options);

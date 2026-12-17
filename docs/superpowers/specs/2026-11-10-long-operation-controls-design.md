@@ -1,5 +1,8 @@
 # Long-operation controls
 
+> For the shipped API and later additions, see the [cancellation guide](../../../README.md#cancel-operations-and-report-progress)
+> and [verification record](../notes/2026-12-17-long-operation-control.md).
+
 Issue: `aspose-pdf-foss-for-ts-u34c.2`, completing epic `u34c`.
 Foundation: [cooperative checkpoints](2026-11-10-cooperative-checkpoint-design.md).
 

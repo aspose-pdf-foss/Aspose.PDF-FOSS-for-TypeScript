@@ -87,8 +87,8 @@ describe('cmapcodec', () => {
   });
 
   it('decodes every bundled CMap to sane, sorted, non-overlapping ranges', () => {
-    // 385,860 ranges: collect the violations and assert once, rather than
-    // paying for an expect() per range.
+    // Collect violations across 385,860 CID ranges and 60 .notdef ranges
+    // to avoid a separate assertion for every range.
     const bad: string[] = [];
     for (const name of Object.keys(CMAP_DATA)) {
       const g = decodeCMapGeometry(blob(name));

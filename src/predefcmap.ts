@@ -7,16 +7,10 @@ import { rethrowLimit } from './errors.js';
 /**
  * The predefined Adobe CMaps, bundled (cmapdata.ts) and served on demand.
  *
- * A composite font may name one instead of embedding a CMap stream —
- * `/Encoding /UniJIS-UCS2-H` — and until these were bundled such a font had no
- * code-to-CID mapping at all, so a large class of real CJK documents extracted
- * as garbage and rendered blank.
- *
- * **Invariant:** a CMap is inflated when a document first names it, and only
- * then. The corpus is 195 CMaps and 385,860 ranges; the loader is the whole
- * reason the data is stored as one compressed blob per name rather than one
- * stream, so that opening a Japanese document costs the one CMap it uses and a
- * document with no CJK in it costs nothing.
+ * An encoding name such as `UniJIS-UCS2-H` selects a map without an embedded
+ * stream. Metadata lookups read only declarations. Resolving a map inflates
+ * its ranges and any required parents once, then caches them by name.
+ * The 195 maps contain 385,860 ordinary CID ranges and 60 .notdef ranges.
  */
 
 /** What a predefined CMap declares, without inflating its ranges. */

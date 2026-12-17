@@ -1,5 +1,8 @@
 # Document Thumbnails Implementation Plan
 
+> See the [current public guide](../../../README.md#render-page-thumbnails)
+> and [verification record](../notes/2026-12-17-codecs-standards-and-loaders.md).
+
 > Execute inline using superpowers:executing-plans. Track work in Beads;
 > repository instructions override skill checklists and scratch ledgers.
 
