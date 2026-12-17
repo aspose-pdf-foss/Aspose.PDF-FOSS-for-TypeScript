@@ -12,6 +12,9 @@ For documentation updates, match README examples and API rows to the public
 signatures in `src/`. The README export checks live in
 [`test/readme-api.test.ts`](test/readme-api.test.ts). The source-module inventory
 check is in [Conventions & Patterns](CLAUDE.md#conventions--patterns).
+For Node.js support changes, follow [Build & Test](CLAUDE.md#build--test).
+[`test/package-metadata.test.ts`](test/package-metadata.test.ts) checks the
+README minimum against `engines.node` in `package.json`.
 
 Quality gates before closing any issue — both must be green:
 

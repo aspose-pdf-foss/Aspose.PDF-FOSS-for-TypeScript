@@ -63,6 +63,11 @@ describe('VerifySignatures opt-in revocation discovery', () => {
       }),
     });
     expect(report).toMatchObject({ integrity: 'valid', signature: 'valid', chain: 'trusted', revocation: 'revoked' });
+    expect(report.revocationChecks?.[0].evidence).toEqual([
+      { method: 'ocsp', source: 'discovery', status: 'unknown' },
+      { method: 'ocsp', source: 'discovery', status: 'unknown' },
+      { method: 'crl', source: 'discovery', status: 'revoked' },
+    ]);
     const requests = transport.mock.calls.map(([r]) => r);
     expect(requests.map((r) => r.url)).toEqual([origin + '/ocsp', origin + '/ocsp2', origin + '/crl']);
     expect(requests[0]).toMatchObject({
@@ -95,6 +100,9 @@ describe('VerifySignatures opt-in revocation discovery', () => {
       getOCSP: source === 'callback' ? () => ocsp : undefined,
     });
     expect(report.revocation).toBe('good');
+    expect(report.revocationChecks?.[0]).toMatchObject({ at, status: 'good', evidence: [
+      { method: 'ocsp', source: source.toLowerCase(), status: 'good' },
+    ] });
     expect(transport).not.toHaveBeenCalled();
   });
 

@@ -21,6 +21,14 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ### Added
 
+- **Inspect signature revocation by issuer pair.** `VerifySignatures` reports
+  the selected certificate path and each non-anchor certificate's evaluation
+  time, status and evidence sources. Set `checkIntermediates: true` to run
+  the supplied callbacks for intermediates on a trusted path. A test with a
+  good signer and a revoked intermediate verifies that both results remain
+  visible and the existing `revocation` field still describes the signer.
+  (lpfg.1)
+
 - **Render and save JPEG 2000 images with embedded opacity.** Page images,
   SVG and image exports honour `/SMaskInData`, including premultiplied colour.
   Explicit PDF soft masks, stencils and colour keys take precedence over
@@ -4600,7 +4608,11 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ### Changed
 
-- **BREAKING — the supported Node floor is now 22, and `package.json` declares it.** The manifest carried no `engines` field at all, so nothing checked the requirement the README stated; an install on an unsupported runtime succeeded and failed later, at whatever call first touched a missing built-in. `engines.node` is now `">=22"` and the README agrees. The floor moved from 18 to 22 because both 18 (EOL April 2025) and 20 (EOL April 2026) are past end of life: the previous number described what the code technically needed rather than what anyone should run. Nothing in the library actually requires 22 — the surface is `node:zlib`, `node:crypto`, `node:fs`, `node:fs/promises` and `node:path`, all of it available well before 18, with an ES2022 target and no ES2023 or Node-20+ APIs — so a consumer pinned to an older runtime can still use the code; they simply do so unsupported. A test now pins the manifest and the README to the same number, since drifting apart silently is what made this worth an issue. (`ul19`)
+- **BREAKING — Node.js 22 or later is required.** The previous README
+  listed Node.js 18 and the package omitted its runtime requirement.
+  [`package.json`](package.json) now declares `engines.node` as `>=22`.
+  If you use Node.js 18 or 20, upgrade your build and deployment environments
+  before [installing the package](README.md#installation). (`ul19`)
 
 - **BREAKING — `DocxOptions.backdrop`'s `'page'` value is now `'raster'`, and it renders a glyph-less backdrop.** The value is renamed because its meaning changed: it no longer rasterizes the whole page but only the page's *graphics*, which is exactly what `HtmlOptions.backdrop: 'raster'` has always meant. Keeping the old spelling would have left one word meaning glyph-less in HTML and full-page in DOCX — the cross-export collision the `background` → `backdrop` rename existed to prevent. DOCX deliberately does **not** gain HTML's other value, `'page'`: that pairing needs transparent text, and WordprocessingML has no transparent run colour to build it from (`w:color` carries no alpha, and `w14:textFill` would drag in an extension namespace this writer avoids), so the glyph-less backdrop is the only one DOCX can honestly offer — and the one that suits an editable format. See the Fixed entry below for what the behaviour change is. (`tvc4`)
 

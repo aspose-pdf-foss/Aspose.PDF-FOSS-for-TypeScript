@@ -3,8 +3,10 @@ import { parseSignedData, verifySignedData, SignerLocation, type CmsVerifyResult
 import { verifyLegacyCms } from './legacycms.js';
 import { verifyLegacyX509 } from './legacyx509.js';
 import { verifyTimestampToken, type TimestampInfo } from './rfc3161.js';
-import { checkRevocation, matchRevocationIssuer, type RevocationMaterial } from './revocation.js';
-import type { RevocationDiscoveryOptions, RevocationTarget } from './revocation-discovery.js';
+import {
+  checkRevocation, matchRevocationIssuer, type CertificateRevocation, type RevocationMaterial,
+} from './revocation.js';
+import type { RevocationDiscoveryOptions } from './revocation-discovery.js';
 import { verifyCertChain } from './chain.js';
 import type { HostTrustStore } from './host-trust.js';
 import { readXref } from './xref.js';
@@ -26,11 +28,14 @@ export type RevocationFetcher =
 export interface VerifyOptions {
   /** Compare each verified signed revision's appearance with the current file. */
   shadowAnalysis?: boolean;
-  /** Online OCSP fetch for the signer certificate (e.g. an HTTP call to the
+  /** Online OCSP fetch for the signer and any opted-in intermediates (e.g. an HTTP call to the
    *  responder named in the cert's AIA extension). */
   getOCSP?: RevocationFetcher;
-  /** Online CRL fetch for the signer certificate (e.g. from its CRL DP). */
+  /** Online CRL fetch for the signer and any opted-in intermediates. */
   getCRL?: RevocationFetcher;
+  /** Also invoke the supplied fetchers for intermediates on a trusted path.
+   *  Field-keyed material and endpoint discovery remain signer-only. */
+  checkIntermediates?: boolean;
   /** OCSP or CRL bytes keyed by signature field name. Supplying this map
    *  replaces the embedded /DSS revocation map. Callbacks can supply a
    *  missing type of evidence when the issuer is known. */
@@ -101,6 +106,12 @@ export interface SignatureReport {
   chain: 'trusted' | 'untrusted' | 'unchecked';
   /** The source of a successful path's anchor. Configured anchors take priority. */
   trustSource?: 'configured' | 'host';
+  /** Selected DER path, signer first. When untrusted this can be a partial
+   *  path. Absent when path validation was not performed. */
+  certificatePath?: Uint8Array[];
+  /** Results in path order, excluding the trust anchor. Without a path
+   *  validation request, only the signer is reported. */
+  revocationChecks?: CertificateRevocation[];
   /** Status from embedded, caller-supplied or explicitly discovered evidence.
    *  An unknown or unchecked status does not establish a good result. */
   revocation: 'good' | 'revoked' | 'unknown' | 'unchecked';
@@ -207,7 +218,11 @@ export function verifySignature(
         const pool = [...evidence.certificates, ...(chain.extraCerts ?? [])];
         base.chain = 'untrusted';
         for (const [source, trustAnchors] of [['configured', chain.trustAnchors], ['host', chain.hostRoots]] as const) {
-          if (trustAnchors?.length && verifyCertChain(signer, pool, { trustAnchors, at }).status === 'trusted') {
+          if (!trustAnchors) continue;
+          const result = verifyCertChain(signer, pool, { trustAnchors, at });
+          if (!base.certificatePath || result.status === 'trusted')
+            base.certificatePath = result.path.map(cert => new Uint8Array(cert));
+          if (result.status === 'trusted') {
             base.chain = 'trusted';
             base.trustSource = source;
             break;
@@ -302,30 +317,59 @@ function revisionChanges(bytes: Uint8Array, signedEnd: number, limits: LoadLimit
   return changes;
 }
 
-/** Determine the revocation status of one signed field's signer certificate
- *  from `opts` (offline `/DSS` material and/or online OCSP/CRL callbacks).
- *  Retains the matched certificate pair for optional discovery. */
-export async function checkSignatureRevocation(
-  name: string, evidence: SignerEvidence, opts: VerifyOptions, extraCerts: readonly Uint8Array[] = [],
-): Promise<{ status: SignatureReport['revocation']; target?: RevocationTarget }> {
-  const signer = evidence.signerCertificate;
-  if (!signer) return { status: 'unchecked' };
-  let issuer: Uint8Array | undefined;
-  try {
-    issuer = matchRevocationIssuer(signer, [...evidence.certificates, ...extraCerts, ...(opts.trustAnchors ?? [])]);
-  } catch (caught) { rethrowLimit(caught);
-    return { status: 'unchecked' };
+async function checkPair(
+  check: CertificateRevocation, opts: VerifyOptions, supplied: RevocationMaterial, source: 'offline' | 'dss',
+  at?: Date,
+): Promise<void> {
+  const { certificate, issuer } = check;
+  const material = { ...supplied };
+  // Keep the existing callback order and fetch both missing types before
+  // evaluating OCSP first. Never hand a callback the retained path bytes.
+  if (issuer) {
+    const fetch = (fn: RevocationFetcher) => fn.call(opts, new Uint8Array(certificate), new Uint8Array(issuer));
+    if (!material.ocsp && opts.getOCSP) material.ocsp = await fetch(opts.getOCSP);
+    if (!material.crl && opts.getCRL) material.crl = await fetch(opts.getCRL);
   }
+  if (!at) check.at = new Date();
+  for (const method of ['ocsp', 'crl'] as const) {
+    if (!material[method]) continue;
+    const status = issuer ? checkRevocation(certificate, issuer, { [method]: material[method] }, check.at).status : 'unknown';
+    check.evidence.push({ method, source: supplied[method] ? source : 'callback', status });
+    check.status = status;
+    if (status === 'good' || status === 'revoked') break;
+  }
+}
 
-  const material: RevocationMaterial = { ...(opts.offline?.get(name) ?? {}) };
-  if (!issuer) return { status: material.ocsp || material.crl ? 'unknown' : 'unchecked' };
-  const target = { cert: new Uint8Array(signer), issuer: new Uint8Array(issuer) };
-  const fetchEvidence = (fetcher: RevocationFetcher) =>
-    fetcher.call(opts, new Uint8Array(target.cert), new Uint8Array(target.issuer));
-  if (!material.ocsp && opts.getOCSP) material.ocsp = (await fetchEvidence(opts.getOCSP)) ?? undefined;
-  if (!material.crl && opts.getCRL) material.crl = (await fetchEvidence(opts.getCRL)) ?? undefined;
-  const { status } = checkRevocation(target.cert, target.issuer, material, opts.at);
-  return { status, target };
+/** Retain the selected path even without evidence. The signer verdict is
+ *  independent of intermediates and still applies to a directly trusted signer. */
+export async function checkSignatureRevocation(
+  report: SignatureReport, evidence: SignerEvidence, opts: VerifyOptions, extraCerts: readonly Uint8Array[],
+  at: Date | undefined, source: 'offline' | 'dss',
+): Promise<CertificateRevocation | undefined> {
+  const signer = evidence.signerCertificate;
+  if (!signer) return undefined;
+  const path = report.certificatePath ?? [new Uint8Array(signer)];
+  const checks = path.map((certificate, i): CertificateRevocation => {
+    const issuer = path[i + 1];
+    // Path validation permits explicitly trusted anchors that are ineligible
+    // for revocation requests. Never substitute another issuer or self here.
+    const matched = issuer && matchRevocationIssuer(certificate, [issuer]) === issuer;
+    return { certificate, issuer: matched ? issuer : undefined, at: at ? new Date(at) : new Date(),
+      status: 'unchecked', evidence: [] };
+  });
+  const leaf = checks[0];
+  report.revocationChecks = report.chain === 'trusted' ? checks.slice(0, -1) : checks;
+  if (path.length === 1) {
+    const issuer = matchRevocationIssuer(signer, [...evidence.certificates, ...extraCerts, ...(opts.trustAnchors ?? [])]);
+    if (issuer) leaf.issuer = new Uint8Array(issuer);
+  }
+  const checkIntermediates = opts.checkIntermediates === true && report.chain === 'trusted';
+  await checkPair(leaf, opts, { ...opts.offline?.get(report.name) }, source, at);
+  report.revocation = leaf.status;
+  if (checkIntermediates) {
+    for (const check of report.revocationChecks.slice(1)) await checkPair(check, opts, {}, source, at);
+  }
+  return leaf;
 }
 
 function certInfo(der: Uint8Array): CertInfo {

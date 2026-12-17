@@ -1,4 +1,5 @@
-import { describe, it, expect } from 'vitest';
+import { describe, it, expect, vi } from 'vitest';
+import { X509Certificate } from 'node:crypto';
 import { buildClassicPdf } from './helpers/build-pdf.js';
 import { buildSigner, issueCert, TestSigner } from './helpers/build-signer.js';
 import { buildOcspResponse, buildCrl } from './helpers/build-revocation.js';
@@ -16,6 +17,108 @@ async function signWith(s: TestSigner): Promise<Uint8Array> {
   await doc.Sign(signerOf(s), {});
   return doc.Save();
 }
+
+describe('Revocation by issuer pair (lpfg.1)', () => {
+  const at = new Date('2027-01-01T00:00:00Z');
+  const root = issueCert({ type: 'ec', commonName: 'Root', ca: true, crlSign: true });
+  const ca = issueCert({ type: 'ec', commonName: 'CA', ca: true, crlSign: true, issuer: root });
+  const leaf = issueCert({ type: 'ec', commonName: 'Leaf', issuer: ca, digitalSignature: true });
+  const good = buildCrl({ issuer: ca });
+  const revoked = buildCrl({ issuer: root, revokedSerials: [BigInt('0x' + new X509Certificate(ca.certificate).serialNumber)] });
+  const opts = { at, trustAnchors: [root.certificate], hostTrust: () => ({ roots: [], intermediates: [ca.certificate] }) };
+
+  it('keeps a good signer separate from a revoked intermediate and never checks the anchor', async () => {
+    const doc = Document.Open(await signWith(leaf));
+    const calls: Uint8Array[][] = [];
+    const [report] = await doc.VerifySignatures({
+      ...opts, checkIntermediates: true,
+      offline: new Map([[doc.Signatures[0].name, { crl: good }]]),
+      getCRL(cert, issuer) {
+        calls.push([cert.slice(), issuer.slice()]);
+        cert.fill(0);
+        issuer.fill(0);
+        return revoked;
+      },
+    });
+    expect(report).toMatchObject({ chain: 'trusted', revocation: 'good' });
+    expect(report.certificatePath).toEqual([leaf.certificate, ca.certificate, root.certificate]);
+    expect(calls).toEqual([[ca.certificate, root.certificate]]);
+    expect(report.revocationChecks).toEqual([
+      { certificate: leaf.certificate, issuer: ca.certificate, at, status: 'good',
+        evidence: [{ method: 'crl', source: 'offline', status: 'good' }] },
+      { certificate: ca.certificate, issuer: root.certificate, at, status: 'revoked',
+        evidence: [{ method: 'crl', source: 'callback', status: 'revoked' }] },
+    ]);
+  });
+
+  it('shows unchecked intermediates by default and preserves signer-only callback counts', async () => {
+    const doc = Document.Open(await signWith(leaf));
+    const [empty] = await doc.VerifySignatures(opts);
+    expect(empty.revocationChecks?.map(c => c.status)).toEqual(['unchecked', 'unchecked']);
+    let calls = 0;
+    const [report] = await doc.VerifySignatures({ ...opts, getCRL() { calls++; return good; } });
+    expect(calls).toBe(1);
+    expect(report.revocationChecks?.map(c => c.status)).toEqual(['good', 'unchecked']);
+  });
+
+  it('uses the selected configured anchor even when a different certificate with the same key comes first', async () => {
+    const alternate = issueCert({ commonName: 'CA', keyPair: ca, ca: true, issuer: root });
+    const doc = Document.Open(await signWith(leaf));
+    const [report] = await doc.VerifySignatures({
+      at, trustAnchors: [ca.certificate], hostTrust: () => ({ roots: [alternate.certificate] }),
+      getCRL(_, issuer) { return Buffer.from(issuer).equals(ca.certificate) ? good : undefined; },
+    });
+    expect(report.certificatePath).toEqual([leaf.certificate, ca.certificate]);
+    expect(report.revocationChecks).toMatchObject([{ issuer: ca.certificate, at, status: 'good' }]);
+  });
+
+  it('leaves the missing issuer unresolved and never substitutes the target itself', async () => {
+    const doc = Document.Open(await signWith(leaf));
+    const [report] = await doc.VerifySignatures({
+      at, trustAnchors: [root.certificate], offline: new Map([[doc.Signatures[0].name, { crl: good }]]),
+      getOCSP() { throw new Error('missing issuer'); },
+    });
+    expect(report.chain).toBe('untrusted');
+    expect(report.certificatePath).toEqual([leaf.certificate]);
+    expect(report.revocationChecks).toEqual([{ certificate: leaf.certificate, at, status: 'unknown',
+      evidence: [{ method: 'crl', source: 'offline', status: 'unknown' }] }]);
+  });
+
+  it('does not authorize callbacks solely because a non-CA certificate is a configured anchor', async () => {
+    const signer = buildSigner({ type: 'ec' });
+    const child = issueCert({ type: 'ec', issuer: signer, commonName: 'Child', digitalSignature: true });
+    const [report] = await Document.Open(await signWith(child)).VerifySignatures({
+      at, trustAnchors: [signer.certificate],
+      getCRL() { throw new Error('ineligible revocation issuer'); },
+    });
+    expect(report.revocation).toBe('unchecked');
+    expect(report.revocationChecks?.[0].status).toBe('unchecked');
+  });
+
+  it('uses the time of evaluation when a callback returns newly produced evidence', async () => {
+    const s = buildSigner({ type: 'ec' });
+    const doc = Document.Open(await signWith(s));
+    vi.useFakeTimers({ toFake: ['Date'] });
+    try {
+      vi.setSystemTime(at.getTime() - 2000);
+      const [report] = await doc.VerifySignatures({ getOCSP() {
+        vi.setSystemTime(at);
+        return buildOcspResponse({ responder: s, cert: s.certificate, issuer: s.certificate, status: 'good' });
+      } });
+      expect(report.revocation).toBe('good');
+      expect(report.revocationChecks?.[0].at).toEqual(at);
+    } finally { vi.useRealTimers(); }
+  });
+
+  it('keeps signer status for a directly trusted signer with no non-anchor certificates', async () => {
+    const s = buildSigner({ type: 'ec' });
+    const [report] = await Document.Open(await signWith(s)).VerifySignatures({
+      at, trustAnchors: [s.certificate], getCRL: () => buildCrl({ issuer: s }),
+    });
+    expect(report.revocation).toBe('good');
+    expect(report.revocationChecks).toEqual([]);
+  });
+});
 
 describe('Document.VerifySignatures — revocation (V3)', () => {
   it('reports good from an OCSP callback', async () => {

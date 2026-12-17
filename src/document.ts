@@ -241,7 +241,7 @@ import { compareShadowPages, findSignedRevision } from './shadowanalysis.js';
 import { hasSignatureData, signatureStructureCheck } from './sigstructure.js';
 import { parseSignedData } from './cms.js';
 import { findIssuer } from './revocation.js';
-import { discoverRevocations, type RevocationTarget } from './revocation-discovery.js';
+import { discoverRevocations } from './revocation-discovery.js';
 import {
   docMdpVerdict, equalPdfObjects, readDocMdpLevel, type DocMdpDoc, type DocMdpEnv,
 } from './docmdp.js';
@@ -4203,10 +4203,10 @@ export class Document {
     const stored = this.storedByteImage();
     if (!stored) return [];
     // Capture authorization before any asynchronous work or provider callback.
-    const { hostTrust, revocationDiscovery: policy } = opts;
+    const { hostTrust, revocationDiscovery: policy, checkIntermediates } = opts;
     const trustAnchors = opts.trustAnchors?.map(cert => Uint8Array.from(cert));
     const discovery = policy && { ...policy, allowedOrigins: [...policy.allowedOrigins] };
-    const discoveryAt = discovery && opts.at ? new Date(opts.at) : undefined;
+    const evaluationTime = opts.at ? new Date(opts.at) : undefined;
     const bytes = this.snapshotForAuthentication(stored);
     // Re-parse the stored bytes for the /ByteRange and /Contents as written.
     const src = await this.reopenForOperation(bytes);
@@ -4217,7 +4217,7 @@ export class Document {
     const host = signed.length && hostTrust ? await hostTrust() : undefined;
     const hostRoots = host?.roots.map(cert => Uint8Array.from(cert));
     const extraCerts = [...dssCerts, ...(host?.intermediates ?? []).map(cert => Uint8Array.from(cert))];
-    const chain = { trustAnchors, hostRoots, at: opts.at, extraCerts };
+    const chain = { trustAnchors, hostRoots, at: evaluationTime, extraCerts };
     const checkStructure = src.signatureStructure(bytes);
     const verified: ReturnType<typeof verifySignature>[] = [];
     for (const field of signed) {
@@ -4262,22 +4262,19 @@ export class Document {
     // any LTV validation data embedded in the document's /DSS (PAdES-B-LT).
     const dssMaterial = readDssMaterial(src);
     const offline = opts.offline ?? dssMaterial;
-    if (opts.getOCSP || opts.getCRL || offline.size > 0 || discovery) {
-      const revOpts: VerifyOptions = { ...opts, trustAnchors, offline };
-      const issuers = [...extraCerts, ...(hostRoots ?? [])];
-      const checks = await Promise.all(verified.map(({ report, evidence }) =>
-        checkSignatureRevocation(report.name, evidence, revOpts, issuers)));
-      const eligible: { report: SignatureReport; target: RevocationTarget }[] = [];
-      checks.forEach(({ status, target }, i) => {
+    const revOpts: VerifyOptions = { ...opts, trustAnchors, offline, checkIntermediates };
+    const issuers = [...extraCerts, ...(hostRoots ?? [])];
+    const checks = await Promise.all(verified.map(({ report, evidence }) =>
+      checkSignatureRevocation(report, evidence, revOpts, issuers, evaluationTime, opts.offline ? 'offline' : 'dss')));
+    if (discovery) {
+      const eligible = checks.flatMap((check, i) => {
         const report = reports[i];
-        report.revocation = status;
-        if (discovery && target && report.integrity === 'valid' && report.signature === 'valid'
-          && (status === 'unknown' || status === 'unchecked')) eligible.push({ report, target });
+        if (!check?.issuer || report.integrity !== 'valid' || report.signature !== 'valid'
+          || check.status === 'good' || check.status === 'revoked') return [];
+        return [{ report, check }];
       });
-      if (discovery && eligible.length) {
-        const results = await discoverRevocations(eligible.map(({ target }) => target), discovery, discoveryAt);
-        results.forEach((status, i) => { if (status) eligible[i].report.revocation = status; });
-      }
+      await discoverRevocations(eligible.map(({ check }) => check), discovery, evaluationTime);
+      for (const { report, check } of eligible) report.revocation = check.status;
     }
     // PAdES baseline level (structural presence): B-B → B-T → B-LT → B-LTA.
     const docTsValid = src.DocumentTimestamps

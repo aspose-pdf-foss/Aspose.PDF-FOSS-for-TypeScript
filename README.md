@@ -1,6 +1,6 @@
 # Aspose.PDF FOSS for TypeScript
 
-[![License: MIT](https://img.shields.io/badge/License-MIT-blue.svg)](LICENSE) [![Node.js Version](https://img.shields.io/badge/Node.js->=22%2B-blue.svg?logo=node.js)](package.json) [![Contributors](https://img.shields.io/github/contributors/aspose-pdf-foss/Aspose.PDF-FOSS-for-TypeScript.svg)](https://github.com/aspose-pdf-foss/Aspose.PDF-FOSS-for-TypeScript/graphs/contributors)
+[![License: MIT](https://img.shields.io/badge/License-MIT-blue.svg)](LICENSE) [![Node.js 22+](https://img.shields.io/badge/Node.js-22%2B-blue.svg?logo=node.js)](package.json) [![Contributors](https://img.shields.io/github/contributors/aspose-pdf-foss/Aspose.PDF-FOSS-for-TypeScript.svg)](https://github.com/aspose-pdf-foss/Aspose.PDF-FOSS-for-TypeScript/graphs/contributors)
 
 [![Aspose.PDF FOSS for TypeScript](https://products.aspose.org/media/pdf/typescript/banner-readme.png)](https://products.aspose.org/pdf/typescript/)
 
@@ -372,6 +372,10 @@ The package has no npm runtime dependencies. WebP import and export use an optio
 
 ## Installation
 
+Use **Node.js 22 or later** to build and run `@asposefoss/pdf`. Check with
+`node --version` before installing. If you are upgrading from Node.js 18
+or 20, update the runtime in development, CI and production.
+
 Build the package from a local clone.
 
 ```bash
@@ -397,14 +401,19 @@ No required third-party package dependencies.
 
 ### Native and System Requirements
 
-- Requires Node.js 22 or later (`engines.node` in `package.json`); relies on the `node:zlib`,
-  `node:crypto`, and `node:fs` built-ins.
+- [`package.json`](package.json) declares `engines.node` as `>=22`. When installing
+  the library as a dependency, [npm warns by default](https://docs.npmjs.com/cli/v11/configuring-npm/package-json/#engines)
+  on older runtimes. With [`engine-strict`](https://docs.npmjs.com/cli/v11/using-npm/config/#engine-strict)
+  enabled, npm can reject the installation.
+- The optional [system CA provider](#use-host-trust) needs
+  `tls.getCACertificates`. On Node.js 22, use 22.15.0 or later for this feature.
 - For WebP import or export, supply an ImageMagick 7 executable with the WebP delegate through
   `webpExecutable`. See [the WebP example](#import-animation-frames-and-export-webp).
 
 ### Development Dependencies
 
-- `@types/node` `^20.0.0` — Node.js type definitions.
+- `@types/node` `^20.0.0` supplies TypeScript declarations during development.
+  The [runtime requirement](#installation) comes from `engines.node`.
 - `ajv` `^8.20.0` — validates exported JSON Schema in the test suite.
 - `tsx` `^4.23.1` — run TypeScript sources directly (used by the example scripts).
 - `typescript` `^5.5.0` — compiler (`npm run build` / `npm run typecheck`).
@@ -7255,7 +7264,7 @@ processed units that were skipped; they are not a global percentage.
 
 The public entry points are organized around `Document` and `Page` (the core object model),
 `StdFont`/`EmbeddedFont` (text authoring), `Annotation` and `Field` (interactive content), and
-per-capability builders such as `PageGraphics`, `Flow` and `Table` — 662 public types plus 188
+per-capability builders such as `PageGraphics`, `Flow` and `Table` — 664 public types plus 188
 functions, classes and constants, grouped below by capability. Every name `index.ts` exports appears in one
 of these tables.
 
@@ -7416,6 +7425,7 @@ for work-unit boundaries and mutation/lifetime rules.
 | `ResourceLimitError` | A document exceeded a `LoadLimits` bound; `limit`, `allowed` and `reached` say which and by how much. Not a `PdfParseError`. |
 | `RevocationFetcher` | A fetcher for revocation material: given the target and its issuer (DER), return the OCSP response / CRL bytes, or undefined when none is available. |
 | `RevocationDiscoveryOptions` | Exact allowed origins, transport, cancellation signal, and discovery limits. |
+| `RevocationEvidence` | One OCSP or CRL input or discovery attempt, with its source and status. |
 | `RevocationStatus` | [Evidence result](#evaluate-revocation-evidence) for one certificate. Values are `good`, `revoked`, `unknown` and `unchecked`. |
 | `RevocationTransport` | Caller adapter that enforces destination policy and streams an OCSP or CRL response. |
 | `RevocationTransportRequest` | Authorized URL, method, headers, optional DER request, redirect policy, signal, and decoded response cap. |
@@ -7482,6 +7492,7 @@ for work-unit boundaries and mutation/lifetime rules.
 | `CellOptions` | `addCell` options: the per-cell text style plus an optional horizontal span. A cell's runs may cite a `footnote` or `endnote` only when the table goes into a Flow (`flow.AddTable`); `page.AddTable` refuses such a cell. |
 | `CellTextOptions` | Per-cell/row text + visual style; each field falls back through the cascade (cell ??. |
 | `CertInfo` | Summary of the signer's X.509 certificate. |
+| `CertificateRevocation` | [Revocation check](#evaluate-revocation-evidence) for a DER certificate and its issuer, with evaluation time, status and evidence in order. |
 | `ChainOptions` | Trust anchors and evaluation time for certificate path validation. |
 | `ChainResult` | Certificate path validation status, path, and optional failure reason. |
 | `Change` | One object that changed in a revision added after a signature. |
@@ -7767,7 +7778,7 @@ for work-unit boundaries and mutation/lifetime rules.
 | `ValidationIssue` | A single validation finding. |
 | `ValueCheckReport` | What `Form.CheckValues()` found: the `rejected` values and the `unrecognised` scripts. |
 | `ValueRejection` | A field value its own recognised keystroke or validate rule rejects: `{ field, trigger, rule, value, message }`. |
-| `VerifyOptions` | Configure `trustAnchors`, `hostTrust`, `at`, `shadowAnalysis`, `offline`, `getOCSP`, `getCRL` or opt-in [`revocationDiscovery`](#discover-revocation-endpoints). |
+| `VerifyOptions` | Configure `trustAnchors`, `hostTrust`, `at`, `shadowAnalysis`, `offline`, `getOCSP`, `getCRL`, `checkIntermediates` or opt-in [`revocationDiscovery`](#discover-revocation-endpoints). |
 | `WatermarkCandidate` | What `doc.FindWatermarks` returns: an `XObjectWatermark` or a `TextWatermark`, each with `pages`, `bbox` and `occurrences`. |
 | `WatermarkOccurrence` | One place a watermark candidate was found: `page`, `bbox`, and its own `text` or its `Do`'s `addr`. |
 | `WatermarkOptions` | Options for AddWatermark. |
@@ -8005,6 +8016,8 @@ for work-unit boundaries and mutation/lifetime rules.
 | `signature` | Whether the selected signer certificate verifies the signature for this format. |
 | `chain` and `trustSource` | Whether a path reached a configured or host trust anchor, and which source supplied it. |
 | `revocation` | The signer certificate's status from the available evidence. |
+| `certificatePath` | DER certificates in signer-first order when path validation ran. A trusted path ends at the selected anchor. An untrusted path can be incomplete. |
+| `revocationChecks` | [Results by issuer pair](#evaluate-revocation-evidence) for the signer and intermediates. A trust anchor has no row. |
 | `coversWholeFile` and `modifications` | Whether later revisions exist and which objects changed. |
 | `docMDP`, `fieldMDP` and `structureFindings` | Permission checks and structural findings to review alongside the cryptographic results. |
 
@@ -8112,7 +8125,7 @@ appends apply the document's `LoadLimits` when reading the stored layout.
 | `SignatureFieldInit` | Options for Form.AddSignatureField / Page.AddSignatureField, including an optional `seedValue`. |
 | `SignatureReport` | [Separate verdicts](#read-a-signature-report) for integrity, signature validity, chain trust and revocation. Includes format, digest algorithm, coverage, modifications, permissions and structural findings, plus optional `trustSource`, `unsignedContent` and `shadowAnalysis`. |
 | `HostTrustStore` | DER `roots` and optional DER `intermediates` returned by a synchronous or asynchronous `hostTrust` provider. |
-| `nodeSystemTrust()` | Read system CA certificates through Node's TLS API and return a `HostTrustStore`. |
+| `nodeSystemTrust()` | Read system CA certificates into a `HostTrustStore`. Throws `UnsupportedFeatureError` if [the required Node.js TLS API](#use-host-trust) is unavailable. |
 | `nodeRevocationDiscovery(options)` | Build `RevocationDiscoveryOptions` with the Node HTTP(S) transport. Supply `allowedOrigins` and optional discovery limits. |
 | `SignatureStructureFinding` | Finding kind, with a zero-based byte offset for unsigned data after the last verified PDF footer. |
 | `ShadowAnalysis` | Signed-to-current page appearance findings and signed page numbers that could not be compared. |
@@ -8156,12 +8169,16 @@ const reports = await doc.VerifySignatures({ hostTrust: nodeSystemTrust });
 for (const report of reports) console.log(report.chain, report.trustSource);
 ```
 
-`nodeSystemTrust` reads CA certificates from
-[`tls.getCACertificates('system')`](https://nodejs.org/api/tls.html#tlsgetcacertificatestype)
-on Node 22.15+, 23.10+ and later releases. It leaves TLS defaults unchanged
-and throws `UnsupportedFeatureError` when the API is unavailable. System
-CA selection varies by platform. Choose this provider only if those CAs
-are appropriate for PDF signing in your application.
+`nodeSystemTrust` reads CA certificates through
+[`tls.getCACertificates('system')`](https://nodejs.org/api/tls.html#tlsgetcacertificatestype).
+Node.js introduced this API in 22.15.0 and 23.10.0. It is also available
+in Node.js 24 and later. On earlier releases within the supported range,
+`nodeSystemTrust` throws `UnsupportedFeatureError`. You can still supply
+`trustAnchors` or a custom `hostTrust` provider.
+
+The provider leaves TLS defaults unchanged. System CA selection varies by
+platform. Choose this provider only if those CAs are appropriate for PDF
+signing in your application.
 
 For a deployment-specific store, supply a function returning
 `{ roots, intermediates }` or a promise for that object. Verification reads
@@ -8190,6 +8207,33 @@ for (const report of reports) console.log(report.name, report.chain, report.revo
 In this example, the application has selected `issuerDer` as a trust anchor.
 The evaluation date applies to revocation evidence. A verified timestamp can
 provide a separate time for certificate validity checks.
+
+To check intermediates on a trusted path, pass `checkIntermediates: true`
+and supply a callback that can return evidence for each certificate and
+issuer. The field-name map, embedded `/DSS` material and endpoint discovery
+still apply only to the signer.
+
+```ts
+const reports = await doc.VerifySignatures({
+  trustAnchors: [rootDer],
+  checkIntermediates: true,
+  getCRL: (certificate, issuer) => lookupCrl(certificate, issuer),
+});
+for (const report of reports) {
+  for (const check of report.revocationChecks ?? []) {
+    console.log(report.name, check.certificate, check.issuer, check.at, check.status, check.evidence);
+  }
+}
+```
+
+`revocation` always describes the signer. It can be `good` while an
+intermediate is `revoked` or `unchecked`. By default, intermediate rows
+remain `unchecked`. Without path validation, only the signer has a row.
+A directly trusted signer has an empty list and keeps its signer verdict.
+An unresolved issuer is `undefined`. Each evidence entry records the method
+(`ocsp` or `crl`), source (`offline`, `dss`, `callback` or `discovery`) and
+status. An empty evidence list means no material or discovery attempt was
+evaluated for that certificate.
 
 An authenticated, applicable response can establish `'good'` or `'revoked'`.
 Stale, damaged or inapplicable evidence can leave the result `'unknown'`.
@@ -9209,6 +9253,8 @@ proprietary-format support, rendering, and advanced document-processing capabili
 build leaves unimplemented.
 
 ## Development and Testing
+
+Use the [same Node.js requirement](#installation) for local builds and CI.
 
 ```bash
 npm ci             # install locked development dependencies

@@ -87,6 +87,9 @@ let nextSerial = 0x1000n;
 
 export interface IssueOptions {
   type?: 'rsa' | 'ec';
+  /** Reuse a subject key to construct alternate issuer certificates. */
+  keyPair?: Pick<TestSigner, 'privateKey' | 'publicKey'>;
+  crlSign?: boolean;
   commonName?: string;
   /** Issuer that signs this certificate. Omit for a self-signed (root) cert. */
   issuer?: TestSigner;
@@ -117,7 +120,7 @@ function extensions(opts: IssueOptions): Uint8Array | undefined {
   const exts: Uint8Array[] = [];
   if (opts.ca) {
     exts.push(extension(BASIC_CONSTRAINTS, true, der.sequence(der.boolean(true))));
-    exts.push(extension(KEY_USAGE, true, keyUsageBits([5]))); // keyCertSign
+    exts.push(extension(KEY_USAGE, true, keyUsageBits(opts.crlSign ? [5, 6] : [5])));
   } else if (opts.digitalSignature) {
     exts.push(extension(KEY_USAGE, false, keyUsageBits([0]))); // digitalSignature
   }
@@ -129,9 +132,9 @@ function extensions(opts: IssueOptions): Uint8Array | undefined {
 export function issueCert(opts: IssueOptions = {}): TestSigner {
   const type = opts.type ?? 'rsa';
   const commonName = opts.commonName ?? 'Test Cert';
-  const { privateKey, publicKey } = type === 'rsa'
+  const { privateKey, publicKey } = opts.keyPair ?? (type === 'rsa'
     ? generateKeyPairSync('rsa', { modulusLength: 2048 })
-    : generateKeyPairSync('ec', { namedCurve: 'P-256' });
+    : generateKeyPairSync('ec', { namedCurve: 'P-256' }));
 
   const signKey = opts.issuer ? opts.issuer.privateKey : privateKey;
   const rsaSign = signKey.asymmetricKeyType === 'rsa';

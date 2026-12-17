@@ -10,6 +10,25 @@ import { rethrowLimit } from './errors.js';
  *  status yields 'unknown'. With no material the verdict is 'unchecked'. */
 export type RevocationStatus = 'good' | 'revoked' | 'unknown' | 'unchecked';
 
+/** One evaluated input or discovery attempt, in evaluation order. */
+export interface RevocationEvidence {
+  method: 'ocsp' | 'crl';
+  source: 'offline' | 'dss' | 'callback' | 'discovery';
+  status: RevocationStatus;
+}
+
+/** Revocation evidence for one certificate on the selected path. */
+export interface CertificateRevocation {
+  /** DER certificate being checked. */
+  certificate: Uint8Array;
+  /** DER issuer, absent when unresolved. */
+  issuer?: Uint8Array;
+  /** Evaluation time, independent of any signing timestamp. */
+  at: Date;
+  status: RevocationStatus;
+  evidence: RevocationEvidence[];
+}
+
 export interface RevocationResult {
   status: RevocationStatus;
   /** Which source produced a conclusive verdict, when one did. */

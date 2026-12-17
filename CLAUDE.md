@@ -84,9 +84,18 @@ is not worth the line.
 
 ## Build & Test
 
-Use Node.js 22 or later. The package has no npm runtime dependencies.
-Development uses TypeScript, Vitest, tsx, the Node.js type declarations, and
-Ajv for the answer-schema tests.
+Use Node.js 22 or later, as declared by `engines.node` in
+[`package.json`](package.json). The package has no npm runtime dependencies.
+TypeScript, Vitest, tsx, `@types/node` and Ajv are development dependencies.
+The version of `@types/node` describes the declarations used for compilation.
+
+When changing Node.js support (`ul19`), keep the root package entry in
+[`package-lock.json`](package-lock.json), the README badge and
+[installation instructions](README.md#installation) aligned with the manifest.
+[`test/package-metadata.test.ts`](test/package-metadata.test.ts) compares the
+minimum major version in the README text with `engines.node`. Check the badge
+and lockfile separately. Document stricter requirements for optional features
+alongside the feature, as in [host trust](README.md#use-host-trust).
 
 ```bash
 npm ci             # install locked development dependencies

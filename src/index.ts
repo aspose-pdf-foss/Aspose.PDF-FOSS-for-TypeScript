@@ -355,7 +355,7 @@ export {
   parseCrl, crlStatus, verifyCrlSignature, checkRevocation, findIssuer,
 } from './revocation.js';
 export type {
-  RevocationStatus, RevocationResult, RevocationMaterial,
+  RevocationStatus, RevocationResult, RevocationMaterial, CertificateRevocation, RevocationEvidence,
   OcspResponse, OcspSingleResponse, Crl, CrlEntry,
 } from './revocation.js';
 export { vriKey, readDssMaterial, readDssCerts } from './dss.js';

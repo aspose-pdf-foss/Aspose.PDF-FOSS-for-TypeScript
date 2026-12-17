@@ -1,7 +1,8 @@
 import { isIP } from 'node:net';
 import { rethrowLimit } from './errors.js';
 import {
-  buildOcspRequest, checkRevocation, MAX_CRL_BYTES, MAX_OCSP_BYTES, revocationEndpoints, type RevocationStatus,
+  buildOcspRequest, checkRevocation, MAX_CRL_BYTES, MAX_OCSP_BYTES, revocationEndpoints,
+  type CertificateRevocation, type RevocationEvidence,
 } from './revocation.js';
 
 export interface RevocationTransportRequest {
@@ -52,11 +53,6 @@ export interface RevocationDiscoveryOptions {
   maxOcspBytes?: number;
   /** Decoded bytes per CRL. Defaults to a maximum of 4 MiB. */
   maxCrlBytes?: number;
-}
-
-export interface RevocationTarget {
-  cert: Uint8Array;
-  issuer: Uint8Array;
 }
 
 type Kind = 'ocsp' | 'crl';
@@ -164,10 +160,9 @@ async function fetchEvidence(
 /** One bounded discovery phase shared by all eligible signer certificates.
  *  An untouched entry leaves the signer's existing verdict in place. @internal */
 export async function discoverRevocations(
-  targets: readonly RevocationTarget[], options: RevocationDiscoveryOptions, at?: Date,
-): Promise<(RevocationStatus | undefined)[]> {
-  const results = new Array<RevocationStatus | undefined>(targets.length);
-  if (targets.length === 0 || options.signal?.aborted) return results;
+  targets: readonly CertificateRevocation[], options: RevocationDiscoveryOptions, at?: Date,
+): Promise<void> {
+  if (targets.length === 0 || options.signal?.aborted) return;
   const { transport, signal: externalSignal } = options;
   if (typeof transport !== 'function') throw new TypeError('revocation discovery needs a transport');
   const timeoutMs = boundedLimit(options.timeoutMs, 10_000, 'timeoutMs');
@@ -177,7 +172,7 @@ export async function discoverRevocations(
     ocsp: boundedLimit(options.maxOcspBytes, MAX_OCSP_BYTES, 'maxOcspBytes'),
     crl: boundedLimit(options.maxCrlBytes, MAX_CRL_BYTES, 'maxCrlBytes'),
   };
-  if (!options.allowedOrigins.length) return results;
+  if (!options.allowedOrigins.length) return;
   const approve = revocationUrlPolicy(options.allowedOrigins, options.allowHttp);
   const controller = new AbortController();
   const signal = externalSignal ? AbortSignal.any([externalSignal, controller.signal]) : controller.signal;
@@ -193,17 +188,18 @@ export async function discoverRevocations(
   const hasBudget = (): boolean => attempts < maxRequests && active();
   const worker = async (): Promise<void> => {
     while (next < targets.length && hasBudget()) {
-      const index = next++;
-      const target = targets[index];
+      const target = targets[next++];
+      const { certificate, issuer } = target;
+      if (!issuer) continue;
       let endpoints: ReturnType<typeof revocationEndpoints>;
       let ocspBody: Uint8Array | undefined;
       try {
-        endpoints = revocationEndpoints(target.cert);
-        if (endpoints.ocsp.length) ocspBody = buildOcspRequest(target.cert, target.issuer);
+        endpoints = revocationEndpoints(certificate);
+        if (endpoints.ocsp.length) ocspBody = buildOcspRequest(certificate, issuer);
       } catch (caught) { rethrowLimit(caught); continue; }
 
       for (const kind of KINDS) {
-        if (results[index] === 'good' || results[index] === 'revoked') break;
+        if (target.status === 'good' || target.status === 'revoked') break;
         const seen = new Set<string>();
         for (const endpoint of endpoints[kind]) {
           if (!hasBudget()) break;
@@ -211,7 +207,9 @@ export async function discoverRevocations(
           if (!url || seen.has(url.href)) continue;
           seen.add(url.href);
           attempts++;
-          results[index] = 'unknown';
+          const attempt: RevocationEvidence = { method: kind, source: 'discovery', status: 'unknown' };
+          target.evidence.push(attempt);
+          target.status = 'unknown';
           const requestController = new AbortController();
           const requestSignal = AbortSignal.any([signal, requestController.signal]);
           const requestActive = (): boolean => !requestSignal.aborted && active();
@@ -222,11 +220,13 @@ export async function discoverRevocations(
             redirect: 'error', signal: requestSignal, maxResponseBytes: sizes[kind],
           });
           const body = await beforeAbort(signal, fetchEvidence(transport, request, requestActive));
+          target.at = at ? new Date(at) : new Date();
           if (!body) requestController.abort();
           if (!body || !active()) continue;
-          const { status } = checkRevocation(target.cert, target.issuer, { [kind]: body }, at);
+          const { status } = checkRevocation(certificate, issuer, { [kind]: body }, target.at);
           if ((status === 'good' || status === 'revoked') && active()) {
-            results[index] = status;
+            attempt.status = status;
+            target.status = status;
             break;
           }
         }
@@ -236,7 +236,6 @@ export async function discoverRevocations(
 
   try {
     await Promise.all(Array.from({ length: Math.min(concurrency, targets.length) }, worker));
-    return results;
   } finally {
     clearTimeout(timer);
     controller.abort();
