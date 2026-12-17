@@ -1,9 +1,8 @@
 /** The seam every AI feature is written against (`3ywf.2`).
  *
- *  Decision `3ywf.1`: this library reaches a host only through a client object
- *  the caller constructs. An {@link AiModel} is that object for AI features —
- *  `openAiModel` (aiopenai.ts) is one implementation, and any other provider,
- *  a local model or a test stub is a few lines on the caller's side.
+ *  Decision `3ywf.1` gives AI features no default endpoint. Callers supply
+ *  an {@link AiModel}, such as `openAiModel` (aiopenai.ts), a local model
+ *  or a scripted test double.
  *
  *  **Invariant:** a LEAF importing nothing. No network, no `Document`.
  *

@@ -15,6 +15,7 @@ import {
   KDF_HASH, WRAP_CIPHER, DH_SINGLE_PASS, AES_WRAP_OID,
 } from './cmskdf.js';
 import { der, parse, parseBoundedDer, readOid, oidName, OID, Asn1Node } from './asn1.js';
+import { readCmsRevocation, type CmsRevocationMaterial } from './cmsrevocation.js';
 import {
   SignatureScheme, DigestAlgorithm, SigAlg, detectScheme, signData, verifyData,
   signatureAlgorithmId, schemeFromSigAlg,
@@ -266,6 +267,7 @@ export interface ParsedCms {
   signatureAlgorithm: string;       // OID name or dotted
   signature: Uint8Array;
   certificates: Uint8Array[];       // embedded certs (DER)
+  cmsRevocation: CmsRevocationMaterial[];
   signerCertificate?: Uint8Array;   // the unique certificate matching SignerIdentifier
   /** RFC 3161 timestamp token (a ContentInfo) from the `id-aa-timeStampToken`
    *  unsigned attribute, when present. */
@@ -277,17 +279,18 @@ export interface ParsedCms {
 }
 
 function findSignedData(cms: Uint8Array): Asn1Node {
-  const contentInfo = parse(cms);
-  const explicit0 = contentInfo.children[1]; // [0] EXPLICIT SignedData
-  return explicit0.children[0];
-}
-
-function splitCerts(certificatesNode: Asn1Node): Uint8Array[] {
-  const out: Uint8Array[] = [];
-  const c = certificatesNode.content;
-  let p = 0;
-  while (p < c.length) { const node = parse(c, p); out.push(node.raw); p = node.end; }
-  return out;
+  try {
+    // The enclosing PDF string supplies the byte bound. Enforce DER parent
+    // lengths, depth and node limits before walking any nested evidence.
+    const content = parseBoundedDer(cms, cms.length);
+    const [oid, wrapper] = content.children;
+    if (content.raw[0] === 0x30 && content.children.length === 2 && bytesEqual(oid.raw, der.oid(OID.signedData))
+      && wrapper.raw[0] === 0xa0 && wrapper.children.length === 1 && wrapper.children[0].raw[0] === 0x30)
+      return wrapper.children[0];
+  } catch (caught) {
+    rethrowLimit(caught);
+  }
+  throw new PdfParseError('Invalid CMS SignedData envelope');
 }
 
 export function parseSignedData(cms: Uint8Array): ParsedCms {
@@ -296,7 +299,7 @@ export function parseSignedData(cms: Uint8Array): ParsedCms {
   let signerInfos: Asn1Node | undefined;
   for (let i = 3; i < sd.children.length; i++) {
     const ch = sd.children[i];
-    if (ch.tagClass === 2 && ch.tag === 0) certificates = splitCerts(ch);
+    if (ch.raw[0] === 0xa0) certificates = ch.children.map(cert => cert.raw);
     else if (ch.tagClass === 0 && ch.tag === 0x11) signerInfos = ch;
   }
   const signerInfo = signerInfos!.children[0];
@@ -353,6 +356,7 @@ export function parseSignedData(cms: Uint8Array): ParsedCms {
     signatureAlgorithm,
     signature: sigOctet.content,
     certificates,
+    cmsRevocation: readCmsRevocation(sd),
     signerCertificate,
     timestampToken,
     commitmentType,

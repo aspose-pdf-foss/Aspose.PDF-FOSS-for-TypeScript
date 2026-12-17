@@ -51,6 +51,27 @@ The expected sizes and spans come from this program. This checks the
 writer's vocabulary and the resulting PDF geometry, without assuming
 identical pagination or font metrics across the two engines.
 
+## Check the reopened table
+
+The [binding test](../../layout-xml.test.ts) starts with a Letter page.
+After `BindXml`, `Save` and `Document.Open`, the first template page is
+`pages[1]`. The test checks four stroked cell rectangles with `GetPaths()`
+and independently checks the table model with `GetTables()`.
+
+Expect one table with three rows and two columns. `Wide` spans both
+columns. `Tall` starts in the second row and spans the bottom two rows.
+`Right` and `Below` both have `col === 1`. No cell has a child table.
+The [README example](../../../README.md#read-merged-cells-and-nested-tables)
+reproduces the grid without the title, graph, logo or extra pages.
+
+Before `3b8f`, the four borders were correct but extraction placed the
+body in a nested table. Run both the fixture and the [nesting controls](../../table-nested.test.ts)
+to check that the detector also preserves a real shared-border child.
+
+```sh
+npm test -- test/layout-xml.test.ts test/table-nested.test.ts
+```
+
 ## Read the TypeScript output in .NET
 
 `order.xml` and `order.xsl` are test inputs. To regenerate `transformed.xml`

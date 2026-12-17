@@ -1,5 +1,5 @@
-/** `doc.MakeSearchable` (`3ywf.3`): an invisible, exactly placed text layer
- *  over image-only pages, from an {@link OcrEngine} the caller supplies.
+/** `doc.MakeSearchable` (`3ywf.3`) places invisible text at the coordinates
+ *  returned by the caller's {@link OcrEngine}.
  *
  *  Writes positioned OCR spans as invisible text. Page recognition and
  *  coordinate mapping are shared with the read-only workflow.

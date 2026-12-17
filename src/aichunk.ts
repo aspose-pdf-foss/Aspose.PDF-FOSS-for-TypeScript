@@ -4,9 +4,8 @@
  *  Pure but for {@link pageTexts}, which reads `page.GetText()` — so the text is
  *  page-anchored and hidden optional content is already gone.
  *
- *  **Invariant:** budgets are CHARACTERS, not tokens. `AiModel` knows neither a
- *  model's tokenizer nor its context window; 48,000 characters is about 12k
- *  tokens of English and fits every current chat model with room to reply.
+ *  **Invariant:** budgets use JavaScript string lengths. Callers choose a
+ *  budget that leaves room for the reply in their model's context window.
  *
  *  **Invariant:** one split rule, {@link splitOversized}, for both packers —
  *  so Summarize and Ask cannot disagree about where an oversized page breaks.

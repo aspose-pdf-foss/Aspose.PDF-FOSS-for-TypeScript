@@ -1,23 +1,21 @@
 /** An OpenAI-compatible chat-completions client (`3ywf.2`): an {@link AiModel}
- *  over the runtime's built-in `fetch` (Node >= 22), so no dependency. Works
- *  against OpenAI, Ollama, vLLM and anything else serving
- *  `POST <baseUrl>/chat/completions`.
+ *  over Node's built-in `fetch`. The chosen server and model must support
+ *  the request fields used by each feature.
  *
- *  The ONLY module here that touches the network, and only through an object
- *  the caller built (`3ywf.1`). A model provider is a remote party, so every
+ *  Only this AI module makes HTTP requests, through an object the caller
+ *  built (`3ywf.1`). A model provider is a remote party, so every
  *  attempt is bounded by a timeout and a response-size cap checked both
  *  against `Content-Length` and while streaming — `tsahttp.ts`'s arrangement.
  *
- *  **Invariant:** `max_tokens`, never `max_completion_tokens`. OpenAI's
- *  reasoning models want the latter and reject the former, but Ollama, vLLM and
- *  older servers know only `max_tokens`; the widely compatible field wins.
+ *  **Invariant:** map `maxTokens` to `max_tokens`. A provider that requires
+ *  `max_completion_tokens` instead needs a custom adapter.
  *
  *  **Invariant:** a reply that stopped at the token limit THROWS. A truncated
  *  answer read as whole is the silent failure this repo refuses, and for a
  *  schema request it is invalid JSON anyway.
  *
- *  **Invariant:** the API key never appears in an error — including inside a
- *  provider message that echoes it back, which OpenAI's own 401 does. */
+ *  **Invariant:** redact the configured API key from service errors, including
+ *  provider messages that echo it. Other headers have no such guarantee. */
 import type { AiContentPart, AiMessage, AiModel, AiRequest, AiResponse } from './aimodel.js';
 import { AiServiceError, rethrowLimit } from './errors.js';
 
@@ -35,7 +33,8 @@ export interface OpenAiModelOptions {
   timeoutMs?: number;
   /** Refuse a response larger than this many bytes. Default 4 MiB. */
   maxResponseBytes?: number;
-  /** Further attempts after a 429, a 5xx, a network error or a timeout. Default 2; 0 disables. */
+  /** Retries after HTTP 429, 500, 502, 503 or 504, network failures or timeouts.
+   *  Defaults to 2. Set to 0 to disable retries. */
   maxRetries?: number;
 }
 

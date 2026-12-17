@@ -2013,43 +2013,43 @@ export class Document {
     return new StructTreeRoot(this, st, isRef(stRef) ? stRef : undefined);
   }
 
-  /** Recognize selected pages and return positioned spans without editing the PDF. */
+  /** Return recognized text, pixel boxes and PDF-space corners without editing
+   *  the PDF. Accepts documents with signature fields. Pages with extractable
+   *  text are skipped unless `force` is set. */
   RecognizeText(engine: OcrEngine, opts?: RecognizeTextOptions): Promise<RecognizeTextReport> {
     return recognizeText(this, engine, opts);
   }
 
-  /** Add an invisible, exactly placed text layer to image-only pages so text
-   *  extraction, search and copy-paste find their words (`3ywf.3`). Each
-   *  selected page is rendered at `dpi` and handed to `engine`; the spans it
-   *  returns are written in render mode 3 over a built-in glyphless font, so
-   *  the page looks unchanged. Pages that already have text are skipped unless
-   *  `force`. A failing page is reported and the run continues; an abort
-   *  stops it. Refuses a document with signature fields. */
+  /** Add invisible, searchable text at the boxes supplied by the OCR engine
+   *  (`3ywf.3`). Pages with extractable text are skipped unless `force` is set.
+   *  Forcing a new layer preserves existing text. Check the per-page report
+   *  for failures and dropped spans. Cancellation leaves completed layers in
+   *  place. For documents with signature fields use {@link RecognizeText}. */
   MakeSearchable(engine: OcrEngine, opts?: MakeSearchableOptions): Promise<MakeSearchableReport> {
     return makeSearchable(this, engine, opts);
   }
 
-  /** A summary of the selected pages from `model`. A document larger than one
-   *  request is summarized in parts and the parts combined. Throws on a
-   *  selection with no extractable text. */
+  /** Summarize selected page text, combining partial summaries for long
+   *  selections. Only the final call receives `instructions`. Throws
+   *  `RangeError` if the selection has no extractable text. */
   Summarize(model: AiModel, opts?: SummarizeOptions): Promise<SummarizeResult> {
     return summarize(this, model, opts);
   }
 
-  /** An answer to `question` from `model`, drawn from the passages of the
-   *  selected pages that best match it (ranked locally), with the pages it
-   *  cites. `found` is false when those passages do not contain the answer,
-   *  and then no pages are cited. A question too long to leave room for one
-   *  passage within `maxInputChars` is a RangeError before any request. */
+  /** Ask the model about locally ranked passages in one call. Review the
+   *  returned excerpts alongside the answer. Citations are restricted to
+   *  pages sent and cleared when the model reports `found: false`. Throws
+   *  `RangeError` before the call if the selection has no extractable text
+   *  or the question leaves no room for an excerpt. */
   Ask(model: AiModel, question: string, opts?: AskOptions): Promise<AskResult> {
     return ask(this, model, question, opts);
   }
 
-  /** `/Alt` from `model` for every `/Figure` that lacks one. An untagged
-   *  document has its pictures described and is then auto-tagged with those
-   *  descriptions (`autoTag: false` refuses instead); one with no picture to
-   *  describe is left untagged. A failing figure is reported and the run
-   *  continues. Refuses a document with signature fields. */
+  /** Write model descriptions to figure `/Alt`. By default, omit figures
+   *  with nonblank `/Alt` or `/ActualText`. An untagged document with eligible
+   *  images is auto-tagged in full unless `autoTag: false` refuses the run.
+   *  Inspect the figure report before saving. Documents with signature
+   *  fields are refused. */
   GenerateAltText(model: AiModel, opts?: AltTextOptions): Promise<AltTextReport> {
     return generateAltText(this, model, opts);
   }

@@ -1,10 +1,9 @@
 /** The OCR seam (`3ywf.3`): pixels in, positioned text out.
  *
- *  `MakeSearchable` renders each page and hands the image to an
- *  {@link OcrEngine} the caller supplies — `aiOcrEngine` over an `AiModel`, or
- *  a few-line adapter over Tesseract or a cloud OCR service. Vision LLMs read
- *  well and box poorly; dedicated OCR boxes well. The seam lets the caller
- *  choose. A LEAF importing nothing. */
+ *  `RecognizeText` and `MakeSearchable` pass rendered PNG pages to an
+ *  {@link OcrEngine} supplied by the caller. Use `aiOcrEngine` with a
+ *  vision model for line boxes or supply a recognizer with word boxes
+ *  for finer placement. This types-only module imports nothing. */
 
 /** A rendered page. */
 export interface OcrImage {

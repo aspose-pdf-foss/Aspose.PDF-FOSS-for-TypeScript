@@ -10,6 +10,7 @@ shows which API to use for each task.
 | Item and commit | Local evidence | Expected result |
 |---|---|---|
 | I1 · `eb0509e2` | [Layout binding](../../../test/layout-xml.test.ts) | The .NET template appends two pages with the specified sizes, merged cells, graph and relative logo. A failure on a later page leaves the destination unchanged. |
+| I1 follow-up · `3b8f` · `3bf880d6` | [Reopened layout](../../../test/fixtures/layout-xml/PROVENANCE.md#check-the-reopened-table) and [nesting controls](../../../test/table-nested.test.ts) | The four rectangles form one 3 × 2 table. `Wide` has `colSpan: 2` and `Tall` has `rowSpan: 2`. A separate case keeps a nested grid alongside another outer column. |
 | I2 · `bdc82e62` | [Template retention](../../../test/layout-xml-save.test.ts) | Rebinding preserves the transformed source layout. Overflow pages and later PDF edits stay out of the XML. |
 | I3 · `4791baf2` | [hOCR](../../../test/hocr.test.ts) | Word boxes map through an offset crop and all four rotations. Adding searchable text leaves rendered pixels unchanged. |
 | I4 · `0da36cc2` | [Comparison filters](../../../test/compare-filters.test.ts) | Moved headers and detected tables can be excluded separately on each side. Adjacent changed prose remains in the comparison and review marks. |
@@ -25,7 +26,7 @@ With the project's development dependencies installed, run these commands
 from the repository root. They require neither .NET nor a print queue.
 
 ```sh
-npm test -- test/layout-xml.test.ts test/layout-xml-save.test.ts test/hocr.test.ts test/compare-filters.test.ts
+npm test -- test/layout-xml.test.ts test/layout-xml-save.test.ts test/table-nested.test.ts test/hocr.test.ts test/compare-filters.test.ts
 npm test -- test/remote-actions.test.ts test/media.test.ts test/save-layer.test.ts test/csharp-bookmark-xml.test.ts
 npm test -- test/extract-pages.test.ts test/nup.test.ts test/viewer-prefs.test.ts test/readme-api.test.ts
 npm run typecheck

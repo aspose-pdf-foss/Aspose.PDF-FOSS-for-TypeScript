@@ -361,6 +361,7 @@ export type {
 export { vriKey, readDssMaterial, readDssCerts } from './dss.js';
 export type { ValidationDataOptions, DssEntry } from './dss.js';
 export { verifyCertChain } from './chain.js';
+export type { CmsRevocationMaterial } from './cmsrevocation.js';
 export { nodeSystemTrust, type HostTrustStore } from './host-trust.js';
 export type { ChainOptions, ChainResult } from './chain.js';
 export {

@@ -166,6 +166,25 @@ error and removed again.
 Always run `npm run typecheck` and `npm test` before closing an issue — both
 must be green. Target a single test file with `npx vitest run test/<name>.test.ts`.
 
+### AI copilots (3ywf)
+
+The [model and workflow guide](README.md#connect-an-ai-model) lists what
+each operation sends and which calls edit the PDF. The
+[verification note](docs/superpowers/notes/2026-12-17-ai-copilots.md)
+maps all four issues to the source, local tests and saved-file checks.
+
+- Use the loopback server in `test/helpers/ai-server.ts` for HTTP behavior.
+  Supply a scripted `AiModel` for document tests. Inspect both outgoing
+  messages and returned records. Count model calls separately from retries.
+- Exercise the same pixel boxes through `RecognizeText` and `MakeSearchable`.
+  Reopen a saved overlay and check text, search and appearance separately.
+  Keep the signature-field guard on both writing workflows, including
+  `GenerateAltText`. Read-only recognition can inspect a signed file.
+- For `Ask`, compare the pages actually sent with the filtered citations.
+  Check both a positive answer with an invented page and a negative answer
+  with citations. For alt text, inspect the saved figure tree as well as
+  the callback records. An untagged run reports results before `AutoTag`.
+
 ### PDF-to-XLSX export (cfgh)
 
 The [table guide](README.md#export-pdf-tables-to-excel) and
@@ -365,6 +384,9 @@ Source (`src/`):
   normalized generator pages only after append succeeds. SaveXml needs the
   original page boundaries, effective table defaults and one TextState per
   segment for .NET. Never reconstruct templates from PDF content streams.
+  The [.NET fixture](test/fixtures/layout-xml/PROVENANCE.md#check-the-reopened-table)
+  checks the saved PDF in two ways. `GetPaths()` verifies the four cell
+  rectangles and `GetTables()` verifies the inferred spans after reopening.
 
 - **bytesource.ts** provides bounded positional reads for large regular files
   and deferred stream ranges for the lexer and object parser. Offsets stay
@@ -8796,11 +8818,16 @@ Source (`src/`):
   already required 2x2.
   **Invariant:** this rule is for *geometry* only. `extractTaggedTables` reports
   a 1x1 `/Table` as authored — a tag is a statement, detection is a guess.
-  **Shared borders (`3b8f`)** — try an inset grid first. Before borrowing a
-  full-width cell's edges below a header, check for a row divider ending
-  on a full-height body column divider. Keep these rules for outer spans.
-  A neighboring structural column still permits a shared-border child
-  with its own row spans.
+  **Shared borders (`3b8f`).** In `buildRuledRegion`, try an inset grid
+  of at least 2 × 2 first. Before adding the containing cell's edges,
+  skip that retry when `coarse.colCount === 1`, `cell.row > 0` and
+  `hasRowSpanJunction` finds a row separator ending on a vertical divider
+  that spans the body's height. Compare either endpoint within `SNAP`.
+  Leave those rules in the outer grid. The [layout test](test/layout-xml.test.ts)
+  expects one 3 × 2 table with a two-column header and a tall left cell.
+  The [nesting tests](test/table-nested.test.ts) cover the mirrored case
+  without text and a shared-border child beside another outer column.
+  Keep this decision local to ruled geometry. Tags supply their own spans.
   **tableink.ts** is the ink index behind per-cell borders and shading: it reads
   `page.GetPaths()`, whose `PagePath` carries `fill`/`stroke` COLOUR and a
   CTM-scaled `lineWidth` — none of which `text.ts`'s `PathEvent` has, which is
@@ -14348,16 +14375,12 @@ Source (`src/`):
   parses `text` and checks the exact shape it needs.
   **Invariant:** `finish_reason: 'length'` THROWS — a truncated answer read as
   whole is the silent failure this repo refuses.
-  **Invariant:** the API key is redacted from every message, including a
-  provider message that echoes it (OpenAI's 401 does).
-  **Invariant (final review):** `baseUrl` is refused at construction when it
-  carries credentials, a query or a fragment, and the refusal never quotes it.
-  Every error names the endpoint, and Node's `fetch` itself rejects a URL with
-  credentials by repeating it — so a password reached the message twice and
-  was then retried for nothing. Only `apiKey` is redacted; a secret passed
-  through `headers` is not.
-  **Invariant:** `max_tokens`, never `max_completion_tokens` — the widely
-  compatible field, though OpenAI's reasoning models reject it.
+  **Invariant:** reject credentials, queries and fragments in `baseUrl`
+  before issuing a request. Keep rejected URLs out of error messages.
+  Redact `apiKey` from service errors, including echoed provider text.
+  Custom headers have no equivalent redaction.
+  **Invariant:** the wire field is `max_tokens`. A provider requiring
+  `max_completion_tokens` needs its own adapter.
   **Note:** retry timing is injectable through the internal
   `createOpenAiModel`/`RetryTiming`, which `index.ts` does not export, so the
   retry tests never sleep.
@@ -14401,9 +14424,9 @@ Source (`src/`):
   positions from the EXTRACTOR against a page-from-pixel table derived by hand
   per `/Rotate`, never from `baseMatrix` — the inverse is checked against
   something it does not compute.
-  **Note, a stated limit:** extraction here orders glyphs by x and does no
-  bidi, so right-to-left text written in logical order extracts correctly
-  here; other viewers may reorder it.
+  **Extraction:** rotated text is grouped in the baseline's own frame
+  (`w7jf`). Check both glyph placement and the reopened line. The Arabic
+  sample round-trips in logical order here. Other viewers may reorder it.
 - **aichunk.ts**, **bm25.ts**, **aisummarize.ts**, **aiask.ts**,
   **aialttext.ts**, **figurecontent.ts** — `doc.Summarize`, `doc.Ask` and
   `doc.GenerateAltText` (`3ywf.4`). `aichunk.ts` is the text pipeline (page
@@ -14427,12 +14450,12 @@ Source (`src/`):
   order and returns them in rank order, both deliberately. `found: false`
   cites NO pages, and a question that leaves no room for even one excerpt is a
   `RangeError` before any request rather than an oversized one (`u0ec`).
-  **Invariant:** `GenerateAltText` dedupes by `imageKey` on ENCODED bytes, never
-  stream identity, and in an untagged document describes exactly the images
-  `AutoTag` asks about (top-level draws), then runs `AutoTag` with them —
-  which is also why `pages` is refused there: AutoTag tags every page and
-  would artifact the rest. A decorative verdict changes nothing in a TAGGED
-  document; re-tagging a `/Figure` as an artifact is the author's decision.
+  **Invariant:** `GenerateAltText` caches descriptions by the ordered encoded
+  image keys and language for one run. Page context is outside that key.
+  Untagged documents also track each top-level image stream once for
+  `AutoTag`, which processes every page. Reject `pages` there to avoid
+  marking unselected images as artifacts. Leave a tagged `/Figure` intact
+  when the model calls it decorative.
   **Invariant (`u0ec`):** a FAILED description is not memoized, so a transient
   error costs one figure rather than every figure sharing its picture; an
   untagged document with no picture to describe is left UNTAGGED; and a page's
@@ -14532,6 +14555,15 @@ Source (`src/`):
   signing authority and freshness. CRLs require a current complete direct list.
   Bounded DER failures produce inconclusive revocation evidence and keep the
   PDF integrity, signature, and chain verdicts independent.
+  **CMS archival inputs (`lpfg.2`).** **cmsrevocation.ts** reads the direct
+  SignedData `[1]` choices and the selected signer's Adobe signed attribute
+  from a bounded DER tree. The first is an implicit set. The Adobe groups
+  explicitly wrap sequences of complete CRLs or OCSP responses. Keep the
+  resulting `cmsRevocation` copies separate from evaluated pair results.
+  The [example](README.md#inspect-revocation-material-inside-cms) uses
+  `checkRevocation` for issuer binding, authenticity and freshness.
+  [CMS tests](test/cms-revocation.test.ts) re-sign the modified attributes
+  and exercise both detached and encapsulated signatures.
   **Invariant (chp0.14):** CMS verification resolves `SignerIdentifier` to
   exactly one distinct embedded certificate by issuer and serial or subject key
   identifier. The primitive `[0]` key identifier is separate from constructed
@@ -15594,7 +15626,8 @@ Two rules apply to these, both learned the hard way:
   `InvalidPasswordError`, `ResourceLimitError`, `SeedValueError` or
   `AiServiceError` (see `errors.ts`); these are the public error types. An
   `AiServiceError` is for an AI model service that failed or answered
-  unusably (`3ywf.2`); `status` is the HTTP status when one arrived. A `SeedValueError` is for a
+  unusably (`3ywf.2`). Its optional `status` gives the HTTP error code when available.
+  A `SeedValueError` is for a
   signature field's seed value the signing call cannot honour (`puep.3`), and
   names the entry. A `ResourceLimitError` is for a `LoadLimits` bound only,
   never for damage.

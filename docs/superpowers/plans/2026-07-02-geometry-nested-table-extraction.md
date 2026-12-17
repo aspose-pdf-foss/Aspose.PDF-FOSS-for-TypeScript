@@ -1,5 +1,10 @@
 # Geometry-Path Nested Table Extraction Implementation Plan
 
+> **Follow-up on 16 December 2026.** This plan records the original
+> implementation. For the shared-border retry in `buildRuledRegion`, see
+> the [spanning-header rule added in `3b8f`](../specs/2026-07-02-geometry-nested-table-extraction-design.md#shared-borders-below-a-spanning-header)
+> and the [regression checks](../../../test/fixtures/layout-xml/PROVENANCE.md#check-the-reopened-table).
+
 > **For agentic workers:** REQUIRED SUB-SKILL: Use superpowers:subagent-driven-development (recommended) or superpowers:executing-plans to implement this plan task-by-task. Steps use checkbox (`- [ ]`) syntax for tracking.
 
 **Goal:** Detect a table nested inside a ruled table's cell in the untagged (geometry) path and attach it to its parent `TableCell` (recursive, arbitrary depth), reusing the `tables` field and nested `toHtml()` shipped in 84u.

@@ -1,5 +1,6 @@
 import { X509Certificate } from 'node:crypto';
 import { parseSignedData, verifySignedData, SignerLocation, type CmsVerifyResult } from './cms.js';
+import type { CmsRevocationMaterial } from './cmsrevocation.js';
 import { verifyLegacyCms } from './legacycms.js';
 import { verifyLegacyX509 } from './legacyx509.js';
 import { verifyTimestampToken, type TimestampInfo } from './rfc3161.js';
@@ -112,6 +113,9 @@ export interface SignatureReport {
   /** Results in path order, excluding the trust anchor. Without a path
    *  validation request, only the signer is reported. */
   revocationChecks?: CertificateRevocation[];
+  /** Unverified CRLs and OCSP responses extracted from CMS, when present.
+   *  Pass each to checkRevocation with a certificate, issuer and evaluation time. */
+  cmsRevocation?: CmsRevocationMaterial[];
   /** Status from embedded, caller-supplied or explicitly discovered evidence.
    *  An unknown or unchecked status does not establish a good result. */
   revocation: 'good' | 'revoked' | 'unknown' | 'unchecked';
@@ -147,6 +151,7 @@ export interface SignatureReport {
 interface SignerEvidence {
   signerCertificate?: Uint8Array;
   certificates: Uint8Array[];
+  cmsRevocation?: CmsRevocationMaterial[];
 }
 
 export function isLegacyAdobeSignature(subFilter: string | undefined): boolean {
@@ -171,7 +176,7 @@ function verifyContents(bytes: Uint8Array, sig: SignatureField, report: Signatur
   // but cannot receive a successful signature or certificate-path verdict.
   if (!byteRange) return {
     digestMatches: false, signatureValid: false,
-    signerCertificate: parsed.signerCertificate, certificates: parsed.certificates,
+    signerCertificate: parsed.signerCertificate, certificates: parsed.certificates, cmsRevocation: parsed.cmsRevocation,
   };
   report.commitmentType = parsed.commitmentType;
   report.signerLocation = parsed.signerLocation;
@@ -179,7 +184,8 @@ function verifyContents(bytes: Uint8Array, sig: SignatureField, report: Signatur
     try { report.timestamp = verifyTimestampToken(parsed.timestampToken, parsed.signature); }
     catch (caught) { rethrowLimit(caught); /* malformed token: omit the timestamp verdict */ }
   }
-  return { ...verifySignedData(parsed, digest(parsed.digestAlgorithm)), certificates: parsed.certificates };
+  return { ...verifySignedData(parsed, digest(parsed.digestAlgorithm)), certificates: parsed.certificates,
+    cmsRevocation: parsed.cmsRevocation };
 }
 
 /** Verify a field's byte-range integrity and signature using its subfilter.
@@ -207,6 +213,7 @@ export function verifySignature(
     const result = verifyContents(bytes, sig, base);
     if (result) {
       evidence = result;
+      if (result.cmsRevocation?.length) base.cmsRevocation = result.cmsRevocation;
       base.integrity = result.digestMatches ? 'valid' : 'tampered';
       base.signature = result.signatureValid ? 'valid' : 'invalid';
     }

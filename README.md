@@ -32,6 +32,9 @@ PDF 2.0 migration.
 - [Dependencies](#dependencies)
 - [Quick Start](#quick-start)
 - [Additional Examples](#additional-examples)
+  - [Connect an AI model and choose a workflow](#connect-an-ai-model)
+  - [Read scanned pages or add searchable text](#recognize-text-on-scanned-pages)
+  - [Summarize, ask and describe images](#summarize-ask-and-describe-images)
   - [XML and workflow interoperability](#xml-and-workflow-interoperability)
   - [Protected PDFs and version handling](#protected-pdfs-and-version-handling)
   - [Read a Factur-X or ZUGFeRD invoice](#read-a-factur-x-or-zugferd-invoice)
@@ -92,6 +95,7 @@ flowchart TD
 - **Generator XML** — [bind and save Aspose.Pdf templates](#bind-an-asposepdf-xml-template) with styled paragraphs, spanning table cells, vector shapes and images. Supply a transform to generate a layout from your own XML.
 - **Text-page layout** — preview and [close excess vertical gaps](#preview-and-close-gaps-on-a-page), [compact two adjacent pages](#compact-two-adjacent-pages) when the second page’s text fits, or [stack two or three columns](#stack-columns-on-a-page) with highlights following the marked lines.
 - **hOCR import** — [make scanned pages searchable](#import-hocr-words) with word boxes from an hOCR provider, or read the words and their PDF coordinates without editing the document.
+- **AI copilots** — [connect a model you choose](#connect-an-ai-model) to summarize selected pages, answer questions with excerpts, recognize scanned text or generate alternative text for figures. You can also supply a dedicated OCR engine.
 - **[Scan inspection](#inspect-scanned-pages)** — find ink bounds, blank candidates and pixel-identical pages, including copies with different hidden text.
 - **[Scan cleanup and cell extraction](#clean-scans-and-extract-grid-cells)** — preview crops, select duplicates to drop or divide a spread into clipped pages.
 - **Unequal horizontal slices** — cut selected pages at distances measured from the displayed top edge, with the other pages kept in source order.
@@ -136,6 +140,8 @@ flowchart TD
   `VerifySignatures({ at })` sets the evidence evaluation time. OCSP responses without
   `nextUpdate` are accepted for up to 24 hours after `thisUpdate`.
   The DER size limits are 512 KiB for OCSP and 4 MiB for CRLs.
+  Inspect [archival evidence inside CMS](#inspect-revocation-material-inside-cms)
+  separately, including CRLs and OCSP responses in Adobe's signed attribute.
   Reports include signed byte coverage and structural findings. Signature reports can
   also attribute later changes to content and compare signed and current page appearances.
 - Access and edit every page through `doc.Pages` — all five boundary boxes, rotation, resources,
@@ -251,7 +257,13 @@ flowchart TD
 - **Page composition** — `page.StampWith(src, opts?)` places another page's content (from this or another document) onto the page as a shared Form XObject — letterheads, watermarks, backgrounds. The source is imported once and left untouched; by default it is fitted to the page's CropBox and drawn on top (`mode: 'underlay'` draws behind), with `rect`, `opacity`, and an extra clockwise `rotate` (0/90/180/270) options. `doc.Overlay(src, opts?)` is the multi-page convenience: `src` may be a `Page` or a `Document` (first page used), imported **once** and placed on every page (or just `pages: [...]`) — the same `underlay` / `rect` / `opacity` / `rotate` options apply. `doc.NUp(cols, rows, opts?)` imposes the document's pages `cols`×`rows` per sheet into a **new** `Document` (this one untouched), each page scaled-to-fit and centered in its grid cell (`pageSize`, `margin`, `gutter`, row/column `order`, and `drawBorder` to frame each imposed cell for a readable proof sheet). `doc.Booklet(opts?)` imposes the pages as a saddle-stitch booklet into a **new** `Document` — padded to a multiple of 4 and reordered so printing duplex and folding down the middle reads in sequence, two pages per printed side (`binding` for an RTL book, `pageSize`, `margin`, `gutter`, and `creep` to compensate for the fore-edge push-out of nested sheets). By default the whole book is one signature; `sheetsPerSignature` splits it into several separately-folded signatures (40 nested sheets is not physically foldable), the last one short unless `padSignatures` pads every signature full. `page.Resize(box, opts?)` sets the MediaBox/CropBox (optionally scaling content to fill it) and `page.Scale(factor)` uniformly scales a page's content and boundary boxes.
 - **Page decoration** — `doc.AddWatermark(opts)` stamps a repeating text or image watermark across a page range (exactly one of `text`/`image`), `doc.AddHeaderFooter(opts)` fills up to three cells per band (`header`/`footer` × `left`/`center`/`right`), and `doc.AddBatesNumbering(opts?)` stamps a Bates sequence, returning the next unused number so a run chains across a document set. Text carries `{page}`/`{total}`/`{label}`/`{date}`/`{time}` tokens (and `{bates}`), resolved per page; an unknown token throws rather than stamping literal text. Pages are selected with a 1-based array or a range string (`'1-5,8,12-'`). Positioning presets (`diagonal`, `center`, the four corners and edge centers) anchor to the page **as displayed**, so stamps land correctly and upright regardless of `/Rotate` or a non-zero CropBox origin, with `opacity`, `rotate`, `margin`, and overlay/underlay options. A diagonal watermark auto-fits to the page diagonal; an image watermark is embedded once and shared across every stamped page. Pass `artifact: true` to any of the three to write each stamp as a typed pagination artifact — `/Artifact <</Type /Pagination /Subtype /Watermark>>`, or `/Header` or `/Footer` with its `/Attached` edge — which `page.Artifacts` then reports and which a tagged document does not count as untagged content. A Bates number takes Header or Footer from its band, and no subtype at `center` or `diagonal`. Off by default, so existing output is unchanged.
 - **Text extraction** — `page.GetText()` returns the page's visible text with reasonable word/line ordering. It walks the content stream coordinate-by-coordinate and decodes through simple-font encodings (WinAnsi/MacRoman/Standard/PDFDoc + `/Differences`), `/ToUnicode` CMaps, and composite (Type0) fonts, recursing into Form XObjects. A composite font's `/Encoding` resolves through its CMap — an embedded CMap stream or any of the 195 bundled predefined Adobe CMaps (Adobe-Japan1, GB1, CNS1, Korea1, KR, Identity), following `usecmap` chains — so codes of mixed byte-width (Shift-JIS, EUC, Big5, UHC) split correctly and each code maps to the CID that selects its glyph and its `/W` advance; a name outside the bundled set degrades to Identity. A font with no `/ToUnicode` — or a partial one — still extracts: the CID resolves to a character through Adobe's published table for the collection its `/CIDSystemInfo` names (Adobe-Japan1, GB1, CNS1, Korea1, KR, all bundled), with `/ToUnicode` taking precedence wherever it has an answer. A CID neither source can map contributes no text rather than a replacement character, and an unrecognised registry or ordering (including `Identity`, whose CIDs are glyph indices with no character meaning) is left unmapped rather than guessed at. Vertical writing (`/WMode 1`, the `-V` CMaps) is honoured: glyphs advance down the page by `/W2`/`/DW2` and are placed at their per-glyph vertical origins, and extraction reads each column top-to-bottom with columns ordered right-to-left, reporting `vertical: true` on the fragment. A page mixing directions lays each out under its own rule, vertical text first. Returns `""` for pages with no text. `page.GetTextFragments()` returns the same text as positioned `TextFragment[]` — runs of consecutive glyphs sharing one font, size, and baseline, each with a page-space `quad`, `fontSize`, and `fontName`. `page.GetStructuredText()` assembles those fragments into a `TextBlock[]` tree (blocks → lines → fragments) grouped by baseline, vertical gap, and left-edge alignment. All three answer **what the page shows**: text the document's default optional-content configuration hides — a switched-off watermark, a "do not print" overlay, a disabled CAD layer — is absent, exactly as it is from `ToImage`. Pass `{ includeHidden: true }` to ask instead what the file *contains*, which is what a forensic read or a redaction audit wants. The content-editing entries never need it: `ReplaceText`, `RedactText` and `MarkRedactText` always act on everything the file holds, because removing only the occurrences a viewer happens to show would leave the rest in the bytes while reporting success. A hidden run still advances the pen, so the visible text after it keeps its true position.
-- **Table extraction** — `page.GetTables()` reconstructs ruled and borderless tables from page geometry (vector ruling lines plus positioned text). It returns a `Table[]` model — `rowCount`, `colCount`, and `rows` (`TableRow[]` → `TableCell[]` with `row`/`col`/`rowSpan`/`colSpan`, a page-space `quad`, and cell `text`) — with spanning cells derived from missing interior rules. Each `Table` serializes with `toHtml()` (colspan/rowspan honored) or `toMarkdown()` (GFM pipe table; spans approximated). Pass `{ region }` to constrain extraction to a page-space rectangle. Returns `[]` when no table is found — including for a ruled rectangle with no interior rule, which is page furniture (a card, a callout, a frame) rather than a one-cell table. `doc.GetTables()` runs extraction over every page and stitches continuations across page boundaries into single logical tables (`pageSpans` records the contributing page rectangles, repeated headers dropped); pass `{ stitch: false }` for the flat per-page list.
+- **Table extraction** — `page.GetTables()` reads tagged tables or reconstructs
+  grids from ruling lines and positioned text. [Read merged cells and nested tables](#read-merged-cells-and-nested-tables)
+  using each cell's position, spans and optional child tables. Use `toHtml()`
+  to preserve spans or `toMarkdown()` for a pipe table. `doc.GetTables()`
+  stitches continuations across pages, drops repeated headers and records the
+  contributing rectangles in `pageSpans`. Pass `{ stitch: false }` to keep
+  the per-page results separate.
 - **Vector path extraction** — `page.GetPaths()` returns the page's painted vector graphics as positioned `PagePath[]`: each carries its subpaths (lines + cubic beziers, `re` normalized to a closed rectangle, `v`/`y` normalized to full cubics) in the drawing stream's user space, the CTM in effect at paint time, a device-space bounding box (including bezier control points), resolved fill/stroke color (sRGB `[r,g,b]` 0–255) with its colorspace family (`DeviceRGB`/`DeviceCMYK`/`ICCBased`/`Separation`/`Indexed`/`Pattern`/…), the fill rule (`nonzero`/`evenodd`), stroke line width (device units), clip usage (`W`/`W*`), and marked-content `mcid`/`artifact`. One `PagePath` is emitted per paint op (`S`/`f`/`B`/…; a clip-only `W n` too). Descends into nested Form XObjects. Shadings/gradients are reported as `space:'Pattern'` (not evaluated); dash arrays, line caps, and joins are out of scope. A path painted inside a hidden optional-content section — or by a form XObject the configuration hides — is absent, `{ includeHidden: true }` reports it, and the same applies to the ruling lines `GetTables` detects from.
 - **Image extraction to disk** — `saveImagesFile(inputPath, outDir, options?)` writes every embedded image as a file: `img-1.jpg`, `img-2.png`, … in document order, **with the extension always taken from the encoder's media type rather than from the source image**, since JPEG bytes under a `.png` give a file no viewer opens. Encoding is `ImageInfo.Save`’s, so the default is faithful and an unmasked `DCTDecode` is extracted byte for byte; pass `format: 'png'` or `'jpeg'` to force one. One file per *distinct* picture — identity is a hash of the encoded bytes, so a logo drawn on forty pages is written once. Returns `{ written, skipped }`: a picture that will not encode names itself, its page and its reason in `skipped` while its neighbours are still written.
 - **Artifact enumeration** — `page.Artifacts` lists the `/Artifact` marked-content scopes a page declares: decoration (running heads, rules, page backgrounds) that carries no meaning and that a screen reader skips. Each `PageArtifact` reports what the artifact says about itself — `type` (`Pagination`/`Layout`/`Page`/`Background`), `subtype` (`Header`/`Footer`/`Watermark`), `attached` edges, and the raw `properties` dict for keys the model does not name — plus `addr`, the `ContentAddr` naming the opening `BMC`/`BDC` (with the XObject chain for one inside a form) and `parent` for a nested scope. `bbox` is the declared `/BBox` where there is one and the measured extent of the enclosed ink where there is not, `bboxSource` saying which; an artifact that draws nothing reports no `bbox` at all. Descends into Form XObjects. Removal: `artifact.Remove()` deletes one, and `page.RemoveArtifacts(filter)` deletes every one a predicate or `{ type, subtype }` selects — `page.RemoveArtifacts({ subtype: 'Watermark' })` undoes `AddWatermark({ artifact: true })`. The whole span goes (marker, contents and `EMC`, even when it opens in one `/Contents` stream and closes in the next), and so does any resource only it used — the watermark's image or form, a font, an `/ExtGState` — so `Save` drops it from the file. A name other content on the page still uses, including a form that inherits the page's resources, is kept, and a `/Resources` dictionary the page shares with others is copied first, so no other page changes. An artifact inside a Form XObject is removed from this page's copy of the form. A handle taken before another removal is checked and refused with `RangeError` rather than cutting the wrong artifact. For furniture that was never marked as an artifact, `doc.FindWatermarks(opts?)` looks for untagged content repeated across pages: the same Form or image XObject drawn at the same place, or the same text at the same place, with digit runs matching any digits so `Page 3 of 10` and `Page 4 of 10` are one candidate. By default something must appear on at least half the pages in scope, and never fewer than two. It is a heuristic and reports candidates, not verdicts — a letterhead logo or a repeated table header qualifies too. An XObject candidate's `Remove()` deletes every occurrence (its `q … cm … Q` wrapper included) and prunes what only it used; a text candidate is reported only.
@@ -1779,6 +1791,77 @@ row.addCell('Acme Corp.', { valign: 'center' });
 doc.Pages[0].AddTable(t, 72, 720, { width: 400 });
 ```
 
+#### Read merged cells and nested tables
+
+`page.GetTables()` returns one `Table` per top-level grid. A merged cell
+appears once, in the row where it starts. Use its zero-based `row` and
+`col` to place it. Its index in `row.cells` can differ from its column.
+
+In this example, the header spans both columns. The horizontal line
+between **Right** and **Below** stops at the vertical divider, so **Tall**
+occupies both body rows.
+
+```text
++---------------+
+|     Wide      |
++-------+-------+
+|       | Right |
+| Tall  +-------+
+|       | Below |
++-------+-------+
+```
+
+The example uses a small [generator template](#bind-an-asposepdf-xml-template)
+to draw the grid, then reads the saved PDF.
+
+```ts
+import { Document } from '@asposefoss/pdf';
+
+const doc = Document.New();
+doc.BindXml(`<Document xmlns="Aspose.Pdf"><Page>
+  <Table ColumnWidths="120 150">
+    <DefaultCellBorder><All LineWidth="1" Color="#000000"/></DefaultCellBorder>
+    <Row><Cell ColSpan="2"><TextFragment Text="Wide"/></Cell></Row>
+    <Row>
+      <Cell RowSpan="2"><TextFragment Text="Tall"/></Cell>
+      <Cell><TextFragment Text="Right"/></Cell>
+    </Row>
+    <Row><Cell><TextFragment Text="Below"/></Cell></Row>
+  </Table>
+</Page></Document>`);
+
+const [page] = Document.Open(doc.Save()).Pages;
+const [table] = page.GetTables();
+console.log(table.rowCount, table.colCount); // 3 2
+for (const row of table.rows) {
+  for (const cell of row.cells) {
+    console.log(cell.text, cell.row, cell.col, cell.rowSpan, cell.colSpan);
+  }
+}
+```
+
+| Text | `row` | `col` | `rowSpan` | `colSpan` |
+|---|---:|---:|---:|---:|
+| Wide | 0 | 0 | 1 | 2 |
+| Tall | 1 | 0 | 2 | 1 |
+| Right | 1 | 1 | 1 | 1 |
+| Below | 2 | 1 | 1 | 1 |
+
+The last row contains only `Below`, at column 1. All four cells belong to
+the same table, so each cell's `tables` property is absent. `table.toHtml()`
+preserves both spans. `table.toMarkdown()` repeats `Wide` across the header
+and leaves the position below `Tall` empty.
+
+For a grid nested inside a cell, read `cell.tables` recursively. An inset
+grid can have its own outline. A child can also share its parent's borders
+when another outer column helps identify the containing cell. Child text
+stays in the child cells and `toHtml()` embeds the child table.
+
+If the PDF supplies table tags, `toHtml()` can also emit a `<caption>`,
+row groups such as `<thead>` and `<tbody>`, and scoped `<th>` cells.
+See [extraction limits](#scope-and-limitations) for borderless grids
+and rotated pages.
+
 #### Edit a detected table
 
 Call `Remove()` on a result from `page.GetTables()` to remove its cell text,
@@ -1955,6 +2038,11 @@ font bytes for a named face outside the Standard 14. The root must be
 `Document` with at least one `Page`. Missing assets or unsupported layout
 on a later page leave the entire binding unapplied. The returned array
 includes any overflow pages.
+
+To check a template's merged cells after saving, reopen the PDF and
+[read the table spans](#read-merged-cells-and-nested-tables). The
+[.NET fixture](test/fixtures/layout-xml/PROVENANCE.md#check-the-reopened-table)
+shows the expected result for a two-column header above a two-row cell.
 
 #### Reuse a Generator Template
 
@@ -7026,69 +7114,155 @@ these spaces and captions, counts toward `maxCanvasPixels` before rendering.
 
 ### Connect an AI Model
 
-AI features take a model you build and never call a default endpoint. `openAiModel` speaks the OpenAI chat-completions protocol, so it works with OpenAI and with local servers such as Ollama or vLLM:
+Choose a model or OCR engine for the operation you need. Opening a PDF
+does not contact an AI service. When you select a remote model, the
+following content leaves your application.
+
+| Task | What the model receives | Effect on the PDF |
+|---|---|---|
+| [Summarize pages](#summarize-selected-pages) | Extracted text, then partial summaries for long inputs | Read-only |
+| [Ask a question](#check-an-answer-against-the-excerpts) | The question and locally selected passages with page numbers | Read-only |
+| [Recognize a scan](#recognize-text-on-scanned-pages) | A rendered PNG per processed page when using `aiOcrEngine` | Read-only, including signed documents |
+| [Make a scan searchable](#make-scanned-pages-searchable) | The same OCR input | Adds invisible text |
+| [Describe figures](#write-and-review-alternative-text) | Figure images or a crop, up to 2,000 characters of page text and a language hint when available | Writes `/Alt` and can tag the whole document |
+
+Use an endpoint approved for this content. Supply its base URL and model
+name explicitly. The example reads your application's configuration.
+`openAiModel` has no default service and sends no request until
+`complete` runs.
 
 ```ts
-import { openAiModel, type AiModel } from '@asposefoss/pdf';
+import { Document, openAiModel, type AiModel } from '@asposefoss/pdf';
 
-const model: AiModel = openAiModel('https://api.openai.com/v1', {
-  model: 'gpt-4o-mini',
-  apiKey: process.env.OPENAI_API_KEY,
-});
-// A local server needs no key: openAiModel('http://localhost:11434/v1', { model: 'llama3.2' })
+const { AI_BASE_URL, AI_MODEL, AI_API_KEY } = process.env;
+if (!AI_BASE_URL || !AI_MODEL) throw new Error('Set AI_BASE_URL and AI_MODEL');
 
-const { text, usage } = await model.complete({
-  messages: [{ role: 'user', content: 'Summarize PDF/A in one sentence.' }],
-  maxTokens: 200,
+const model: AiModel = openAiModel(AI_BASE_URL, {
+  model: AI_MODEL,
+  apiKey: AI_API_KEY,
+  timeoutMs: 30_000,
+  maxRetries: 1,
 });
 ```
 
-Each attempt is bounded by `timeoutMs` (default 120 s) and `maxResponseBytes` (default 4 MiB). Rate limits and server errors (429, 500, 502, 503, 504), network errors and timeouts are retried up to `maxRetries` times (default 2), honouring `Retry-After`; a `Retry-After` longer than 30 s fails at once rather than being waited out. Pass credentials through `apiKey` or `headers`: a `baseUrl` carrying a user name, password, query or fragment is refused. Failures raise `AiServiceError`, which never contains your API key. A reply that hit `maxTokens` is an error rather than a silently truncated answer. To use another provider, implement `AiModel`'s single `complete` method yourself.
+For example, set `AI_BASE_URL` to `http://localhost:11434/v1` for a compatible
+local server. The client appends `/chat/completions` and POSTs JSON using
+Node's built-in `fetch`. Use HTTP or HTTPS without URL credentials, a query
+or a fragment. A supplied `apiKey` sets the bearer token and overrides any
+`Authorization` header. The client redacts that key from service errors.
+Other header values and document content can appear in provider messages.
+
+#### Check model compatibility
+
+```ts
+const reply = await model.complete({
+  messages: [{ role: 'user', content: 'Summarize PDF/A in one sentence.' }],
+  maxTokens: 200,
+});
+console.log(reply.text, reply.usage);
+```
+
+For another provider, implement `AiModel.complete(request)` and return a
+promise for `{ text, usage? }`. Check the features your provider supports.
+
+- Summaries use text. OCR and alternative text need image input. The built-in
+  client embeds PNG or JPEG bytes as data URLs.
+- `Ask`, `aiOcrEngine` and `GenerateAltText` request JSON using
+  `response_format` with `type: 'json_schema'` and `strict: true`. Each
+  feature checks the fields it consumes and accepts one Markdown code
+  fence around the entire reply. For direct calls to `complete`, validate
+  the returned text yourself.
+- `maxTokens` becomes `max_tokens`. Confirm that the endpoint accepts this
+  field when using it, including with `aiOcrEngine`.
+
+By default each HTTP attempt has a 120-second timeout and a 4 MiB response
+limit. The client retries network failures, timeouts and HTTP 429, 500,
+502, 503 or 504 twice. It waits one second then two seconds unless
+`Retry-After` specifies a delay. A requested wait over 30 seconds fails
+immediately. Set `maxRetries: 0` to disable retries. Pass an `AbortSignal`
+as `signal` to cancel a call or a retry wait.
+
+Service failures, refusals, malformed responses, oversized bodies and
+`finish_reason: 'length'` raise `AiServiceError`. Its optional `status`
+identifies an HTTP error response. Invalid options can throw `TypeError`
+or `RangeError` before any request.
 
 ### Recognize Text on Scanned Pages
 
-Use `Document.RecognizeText` when you need words and their locations while preserving the original PDF, including its signatures. Supply an `OcrEngine` such as the adapter in the next example.
+Use `RecognizeText` to inspect the words and their positions without editing
+the PDF. This works even when the document contains signature fields.
+The following examples use the [configured model](#connect-an-ai-model)
+and a scanned PDF supplied as `scanBytes`.
 
 ```ts
-const { pages } = await doc.RecognizeText(engine, { pages: '1-3', dpi: 200 });
-for (const page of pages) {
+import { aiOcrEngine } from '@asposefoss/pdf';
+
+const scan = Document.Open(scanBytes);
+const engine = aiOcrEngine(model, { language: 'English', maxTokens: 4096 });
+const recognition = await scan.RecognizeText(engine, { pages: [1], dpi: 200 });
+for (const page of recognition.pages) {
   if (page.status === 'ocr') console.log(page.page, page.text, page.spans);
   else console.log(page.page, page.status, page.reason);
 }
 ```
 
-The default skips pages with extractable text. Pass `force: true` to recognize them too. Each accepted span has a clipped pixel `box` measured from the image's top left and a PDF-space `quad` with four coordinate pairs in image top-left, top-right, bottom-right, bottom-left order. Page text joins the accepted spans with newlines in engine order. Individual engine failures appear in the report. Cancellation and resource-limit errors reject the operation.
+Each accepted span has a clipped pixel `box` measured from the image's top
+left and a PDF-space `quad` in image top-left, top-right, bottom-right,
+bottom-left order. The report joins NFC-normalized spans with newlines in
+engine order. The text is available in the report only.
 
 ### Make Scanned Pages Searchable
 
-`MakeSearchable` renders each image-only page, hands it to an OCR engine you supply, and writes the recognized text back as an invisible layer exactly over the words in the picture — so `GetText`, `Search`, copy-paste and indexers find them while the page looks unchanged:
+To search a scan or use its words with `Summarize` and `Ask`, run
+`MakeSearchable` on a document without signature fields. Use the same
+engine as above. Each call performs its own recognition, so choose one OCR
+workflow unless you need both results.
 
 ```ts
-import { Document, aiOcrEngine, openAiModel } from '@asposefoss/pdf';
-
-const doc = Document.Open(scanBytes);
-const engine = aiOcrEngine(openAiModel('https://api.openai.com/v1', {
-  model: 'gpt-4o', apiKey: process.env.OPENAI_API_KEY,
-}));
-const report = await doc.MakeSearchable(engine, { dpi: 200 });
-for (const p of report.pages) console.log(p.page, p.status, p.reason ?? '');
-const out = doc.Save();
+const searchable = await scan.MakeSearchable(engine, { dpi: 200 });
+for (const page of searchable.pages) {
+  console.log(page.page, page.status, page.spans, page.dropped, page.reason);
+}
+const searchableBytes = scan.Save();
 ```
 
-Vision models read well but place boxes coarsely; for exact highlights plug in a dedicated OCR engine through the same interface:
+Both workflows accept one-based `pages`, `dpi` (default 200, maximum 1200),
+`signal` and `onPage`. They skip pages with extractable text unless
+`force: true`. Forcing a new layer can duplicate existing text.
+`aiOcrEngine` makes one model call per processed page and scales line boxes
+from a 0–1000 grid. For word-level placement, supply an `OcrEngine` returning
+pixel boxes or [import hOCR](#import-hocr-words).
+
+`MakeSearchable` fits text to the reported boxes using an embedded glyphless
+font and invisible rendering mode. It marks the layer as an artifact in a
+tagged PDF. Position accuracy depends on the engine. Check the saved file
+with `GetText()` and `Search()` on a representative page.
+
+In the write report, `spans` counts spans written. A page can have status
+`ocr` with zero spans. Check `dropped` for blank text or unusable boxes and
+`reason` on skipped or failed pages. Both workflows continue after ordinary
+engine failures. Cancellation and resource-limit errors stop the operation.
+Previously written pages keep their layers.
+
+To adapt a recognizer that returns word rectangles, convert its output to
+`[left, top, right, bottom]` in pixels from the image's top left. For example,
+this adapter accepts a function that returns positions and dimensions.
 
 ```ts
 import type { OcrEngine } from '@asposefoss/pdf';
 
-const tesseract: OcrEngine = {
-  async recognize(image) {
-    const words = await myTesseract(image.bytes); // your OCR call
-    return words.map((w) => ({ text: w.text, box: [w.x0, w.y0, w.x1, w.y1] }));
-  },
-};
+type Word = { text: string, x: number, y: number, width: number, height: number };
+function wordEngine(read: (png: Uint8Array, signal?: AbortSignal) => Promise<Word[]>): OcrEngine {
+  return {
+    async recognize(image, { signal }) {
+      const words = await read(image.bytes, signal);
+      return words.map(({ text, x, y, width, height }) => ({
+        text, box: [x, y, x + width, y + height] as [number, number, number, number],
+      }));
+    },
+  };
+}
 ```
-
-Pages that already have text are skipped and reported unless `force: true` (which adds a layer and removes none). A page the engine fails on is reported and the run continues. The layer uses a built-in glyphless font, so every script extracts with no font files, and PDF/A and PDF/UA validation are unaffected; in a tagged document the layer is marked as an artifact. A document with signature fields is refused, since a new layer on every page would invalidate them.
 
 ### Import hOCR Words
 
@@ -7136,24 +7310,90 @@ crop and rotation. An empty result leaves the page unchanged.
 
 ### Summarize, Ask and Describe Images
 
-Three more features take any `AiModel`. `Summarize` handles a document of any length — one request when it fits, otherwise the parts are summarized and the summaries combined. `Ask` ranks the document's passages against the question locally (no extra model calls), sends the best few, and returns the answer with the pages it cites; `found` is false when those passages do not contain it. `GenerateAltText` writes `/Alt` for every figure that lacks one — in an untagged document it describes each picture and then auto-tags the document:
+#### Summarize selected pages
+
+The examples use the [configured model](#connect-an-ai-model) and PDF
+`bytes`. Both text methods accept one-based page lists or ranges, default
+to all pages and skip blank text. A selection with no extractable text
+raises `RangeError` before any model call. For image-only input,
+[add a search layer](#make-scanned-pages-searchable) first.
 
 ```ts
-import { Document, openAiModel } from '@asposefoss/pdf';
-
-const model = openAiModel('https://api.openai.com/v1', { model: 'gpt-4o', apiKey: process.env.OPENAI_API_KEY });
 const doc = Document.Open(bytes);
-
-const { text } = await doc.Summarize(model, { instructions: 'five bullet points' });
-const a = await doc.Ask(model, 'What is the warranty period?');
-console.log(a.found ? `${a.answer} (pages ${a.pages.join(', ')})` : 'not in the document');
-
-const report = await doc.GenerateAltText(model);
-for (const f of report.figures) console.log(f.page, f.status, f.alt ?? f.reason ?? '');
-const out = doc.Save();
+const summary = await doc.Summarize(model, {
+  pages: [1],
+  instructions: 'List the warranty terms in three bullets.',
+  maxInputChars: 12_000,
+});
+console.log(summary.text, summary.requests, summary.usage);
 ```
 
-Budgets are in characters (`maxInputChars`, default 48,000 per request) because the library does not know your model's tokenizer; lower it for a small local model. `Ask` ranks by shared words, so a question phrased very differently from the text may miss the passage that answers it. Identical pictures are described once. An author's `/Alt` is kept unless `overwrite: true`, and in a tagged document a picture the model calls decorative is reported, not re-tagged — so, writing nothing, it is asked about again on the next run, as is one whose request failed. A reply wrapped in a markdown code fence is accepted. `Ask` cites no pages when `found` is false, and refuses with a `RangeError` a question too long to leave room for one passage within `maxInputChars`. An untagged document with no pictures is left untagged.
+`Summarize` and `Ask` budget characters with `maxInputChars` (default
+48,000, minimum 4,000). Allow room for the model's response when choosing
+a budget. Token counts vary with the text and provider.
+
+`Summarize` sends short selections once. For longer selections it summarizes
+chunks and combines the results, applying `instructions` only to the final
+call. If a round fails to shorten the summaries or the process reaches
+six combination levels, the last request can exceed the character budget.
+Choose a smaller page range if the provider refuses it. `requests` counts
+model calls, excluding HTTP retries. Optional `usage` sums reported tokens.
+
+#### Check an answer against the excerpts
+
+```ts
+const result = await doc.Ask(model, 'How long is the warranty?', { maxChunks: 4 });
+if (result.found) {
+  console.log(result.answer, result.pages);
+  for (const excerpt of result.excerpts) console.log(excerpt.page, excerpt.text);
+} else {
+  console.log('The model found no answer in the supplied excerpts.');
+}
+```
+
+`Ask` ranks overlapping passages locally using BM25. It sends up to
+`maxChunks` (default 8) in document order in one model call and returns
+`excerpts` in relevance order. If no terms match, it starts at the beginning
+of the selection. A question that leaves no room for the first passage
+raises `RangeError` before the call.
+
+The model supplies `found`. A false result leaves `pages` empty and can
+mean that retrieval missed a passage. For a positive answer the library
+keeps only cited pages that were sent, removes duplicates and sorts the
+numbers. The list can still be empty. Review the excerpts to check that
+they support the answer.
+
+#### Write and review alternative text
+
+Use a vision model on a PDF without signature fields. Inspect the report
+before saving. To require an existing structure tree, set `autoTag: false`.
+
+```ts
+const descriptions = await doc.GenerateAltText(model, { language: 'English' });
+for (const figure of descriptions.figures) {
+  console.log(figure.page, figure.status, figure.alt ?? figure.reason);
+}
+console.log(descriptions.requests, descriptions.usage);
+const describedBytes = doc.Save();
+```
+
+- **Tagged PDF.** Use `pages` to narrow the selection. Figures with nonblank
+  `/Alt` or `/ActualText` are omitted unless `overwrite: true`. The library
+  sends the figure's images or a rendered crop when possible. A description
+  updates `/Alt`. A decorative verdict leaves the tag intact. A figure
+  without an available image or crop is reported as `skipped`.
+- **Untagged PDF.** The default workflow describes top-level images and
+  calls `AutoTag` across the document. Decorative and failed images become
+  artifacts. A document with no eligible images stays untagged. Passing
+  `pages` raises `RangeError`, and `autoTag: false` raises
+  `UnsupportedFeatureError`.
+
+Without a language override, descriptions use the figure's effective
+language when available, then the document language. Within a run, the
+same encoded images and language reuse a successful or decorative reply.
+A failed model call is recorded and processing continues. Use `onFigure`
+to see each outcome as it arrives. Cancellation can leave earlier edits
+in a tagged PDF. An untagged run checks for cancellation before `AutoTag`.
 
 ### Cancel Operations and Report Progress
 
@@ -7264,7 +7504,7 @@ processed units that were skipped; they are not a global percentage.
 
 The public entry points are organized around `Document` and `Page` (the core object model),
 `StdFont`/`EmbeddedFont` (text authoring), `Annotation` and `Field` (interactive content), and
-per-capability builders such as `PageGraphics`, `Flow` and `Table` — 664 public types plus 188
+per-capability builders such as `PageGraphics`, `Flow` and `Table` — 665 public types plus 188
 functions, classes and constants, grouped below by capability. Every name `index.ts` exports appears in one
 of these tables.
 
@@ -7498,6 +7738,7 @@ for work-unit boundaries and mutation/lifetime rules.
 | `Change` | One object that changed in a revision added after a signature. |
 | `CheckboxInit` | Options for Form.AddCheckbox / Page.AddCheckbox. |
 | `ChoiceInit` | Options common to both choice field types. |
+| `CmsRevocationMaterial` | One [unverified CMS input](#inspect-revocation-material-inside-cms) for `checkRevocation`. Contains `source` and either `crl` or `ocsp` DER bytes. |
 | `CmykTransform` | A caller-supplied RGB->CMYK function, e.g. from `iccCmykTransform`. |
 | `iccCmykTransform(profile, opts?)` | A `CmykTransform` from an ICC v2 CMYK destination profile; declines what it cannot honour before any colour converts |
 | `CollectionFieldDef` | A portfolio field's key, display name, type, order, visibility, and editability. |
@@ -7736,11 +7977,11 @@ for work-unit boundaries and mutation/lifetime rules.
 | `SvgOptions` | Page box and annotation visibility settings for SVG rendering. |
 | `SyncDirection` | `'infoToXmp' \| 'xmpToInfo'` — which side `SyncMetadata` treats as the source. |
 | `TableAttributes` | Tagged PDF table attributes for spans, associated headers, scope, and summary. |
-| `TableCell` | Extracted cell position, spans, bounds, text, and optional tags, borders, shading, or nested tables. |
+| `TableCell` | Zero-based `row` and `col`, `rowSpan`, `colSpan`, `quad` and `text`. Optional fields include tags, borders, shading and [nested tables](#read-merged-cells-and-nested-tables) in `tables`. |
 | `TableDefaults` | Table-level defaults; the cascade root, plus table-only fields. |
 | `TableExtractOptions` | Extraction region, tagged-table policy, and whether to include hidden optional content. |
 | `TableMetrics` | Measurement result for a table at given resolved column widths. |
-| `TableRow` | Extracted cells, row bounds, and optional table section. |
+| `TableRow` | Row bounds, optional section and the `cells` starting in this row. A span from an earlier row can leave fewer cells than `table.colCount`. |
 | `TableStitchOptions` | Set `stitch` to false to keep table continuations on adjacent pages separate. |
 | `TargetSpace` | The device space a conversion targets: `gray`, `rgb` or `cmyk`. |
 | `TextBlock` | A paragraph-like cluster of consecutive lines, ordered top-to-bottom. |
@@ -8018,6 +8259,7 @@ for work-unit boundaries and mutation/lifetime rules.
 | `revocation` | The signer certificate's status from the available evidence. |
 | `certificatePath` | DER certificates in signer-first order when path validation ran. A trusted path ends at the selected anchor. An untrusted path can be incomplete. |
 | `revocationChecks` | [Results by issuer pair](#evaluate-revocation-evidence) for the signer and intermediates. A trust anchor has no row. |
+| `cmsRevocation` | Optional [archived CRLs and OCSP responses](#inspect-revocation-material-inside-cms) with their CMS source. Extraction alone establishes no certificate status. |
 | `coversWholeFile` and `modifications` | Whether later revisions exist and which objects changed. |
 | `docMDP`, `fieldMDP` and `structureFindings` | Permission checks and structural findings to review alongside the cryptographic results. |
 
@@ -8243,6 +8485,49 @@ over a CRL. The raw `ocspStatus` and `crlStatus` helpers look up entries.
 Use `checkRevocation` to authenticate evidence for a specific certificate
 and issuer.
 
+#### Inspect Revocation Material Inside CMS
+
+A PDF can carry revocation material inside a signature even when it has
+no `/DSS`. `VerifySignatures` exposes the supported inputs in
+`report.cmsRevocation`. Each entry contains a copy of the original DER
+and identifies where the parser found it.
+
+| `source` | Location | Bytes |
+|---|---|---|
+| `signedData` | [CMS SignedData](https://www.rfc-editor.org/rfc/rfc5652.html#section-10.2.1) revocation choices | `crl` |
+| `adobe` | [RevocationInfoArchival](https://opensource.adobe.com/dc-acrobat-sdk-docs/standards/pdfstandards/pdf/PDF32000_2008.pdf#page=484) signed attribute, OID `1.2.840.113583.1.1.8` | `crl` or a complete `ocsp` response |
+
+These are unverified inputs. Reading them leaves `revocation`,
+`revocationChecks` and the PAdES classification unchanged. To check a
+candidate against a certificate and issuer, pass it to `checkRevocation`
+at the intended evaluation time. For example, to inspect a trusted path
+on a signature with valid integrity and signature bytes, use the following.
+
+```ts
+import { checkRevocation } from '@asposefoss/pdf';
+
+const reports = await doc.VerifySignatures({ trustAnchors: [rootDer], at: evaluationDate });
+for (const report of reports) {
+  if (report.integrity !== 'valid' || report.signature !== 'valid' || report.chain !== 'trusted') continue;
+  for (const pair of report.revocationChecks ?? []) {
+    if (!pair.issuer) continue;
+    for (const input of report.cmsRevocation ?? []) {
+      const result = checkRevocation(pair.certificate, pair.issuer, input, pair.at);
+      console.log(report.name, input.source, input.crl ? 'crl' : 'ocsp', result.status);
+    }
+  }
+}
+```
+
+Different inputs can concern different certificates. Stale, forged or
+unrelated evidence can return `unknown`. The example prints individual
+results and leaves conflict resolution to the caller.
+
+The parser ignores unsupported choices and unsigned copies of the Adobe
+attribute. It omits ambiguous groups and returns no collection if the
+signature exceeds 64 archival items or 8 MiB of archival data. Individual
+CRLs and OCSP responses also have the [revocation limits](#evaluate-revocation-evidence).
+
 #### Discover revocation endpoints
 
 `VerifySignatures` makes zero discovery requests by default. Set
@@ -8289,11 +8574,19 @@ it. An unsuccessful attempt with no other conclusive evidence yields
 
 ### AI
 
-| Class | Description |
+| Method | Result |
 |---|---|
-| `openAiModel(baseUrl, opts)` | An `AiModel` for any OpenAI-compatible server (OpenAI, Ollama, vLLM): POSTs to `<baseUrl>/chat/completions` over the built-in `fetch`, bounded by a timeout and a response-size cap, retrying 429/500/502/503/504, network errors and timeouts with `Retry-After`. No default endpoint. |
-| `OpenAiModelOptions` | Options for `openAiModel`: required `model`; `apiKey`, `headers`, `temperature`, `timeoutMs` (default 120,000), `maxResponseBytes` (default 4 MiB), `maxRetries` (default 2). |
-| `OcrEngine` | Recognizes the text in a page image: `recognize(image, { signal })` returns `OcrSpan`s. Implement it over Tesseract or a cloud OCR service, or use `aiOcrEngine`. |
+| `doc.RecognizeText(engine, opts?)` | `Promise<RecognizeTextReport>` with [positioned text](#recognize-text-on-scanned-pages). Accepts an `OcrEngine` and `RecognizeTextOptions`. |
+| `doc.MakeSearchable(engine, opts?)` | `Promise<MakeSearchableReport>`. Adds [invisible text](#make-scanned-pages-searchable) using an `OcrEngine` and `MakeSearchableOptions`. |
+| `doc.Summarize(model, opts?)` | `Promise<SummarizeResult>` for [selected pages](#summarize-selected-pages). Accepts an `AiModel` and `SummarizeOptions`. |
+| `doc.Ask(model, question, opts?)` | `Promise<AskResult>` with [the answer and excerpts](#check-an-answer-against-the-excerpts). Accepts an `AiModel`, a nonblank string and `AskOptions`. |
+| `doc.GenerateAltText(model, opts?)` | `Promise<AltTextReport>`. Writes [figure descriptions](#write-and-review-alternative-text) using an `AiModel` and `AltTextOptions`. |
+
+| Function or type | Description |
+|---|---|
+| `openAiModel(baseUrl, opts)` | Returns an [`AiModel`](#connect-an-ai-model) that posts to `<baseUrl>/chat/completions` using built-in `fetch`. |
+| `OpenAiModelOptions` | Required `model`. Optional `apiKey`, `headers`, `temperature`, `timeoutMs` (120,000), `maxResponseBytes` (4 MiB) and `maxRetries` (2). |
+| `OcrEngine` | Implement `recognize(image, { signal })` returning `Promise<OcrSpan[]>`. The document methods pass a PNG image. |
 | `OcrImage` | A rendered page handed to an `OcrEngine`: PNG or JPEG `bytes`, `mediaType`, and its `width` and `height` in pixels. |
 | `OcrSpan` | One recognized run of text — a word or a line — with its `box` `[x0, y0, x1, y1]` in image pixels, origin top-left. |
 | `PositionedOcrSpan` | Recognized text with its clipped pixel box and its four corners in PDF user space. |
@@ -8305,23 +8598,23 @@ it. An unsuccessful attempt with no other conclusive evidence yields
 | `MakeSearchableReport` | What `MakeSearchable` did: one `MakeSearchablePage` per selected page. |
 | `parseHocr(source, image?, limits?)` | Read one hOCR string or UTF-8 byte array into `OcrSpan[]` in document order. Supply `{ width, height }` to scale the page box to image pixels. Defaults to source coordinates and `LoadLimits.defaults`. |
 | `hocrEngine(recognize, limits?)` | Adapt a synchronous or asynchronous `recognize(image, { signal })` callback returning one page of hOCR to an `OcrEngine`. Optional `LoadLimits` apply to each result. |
-| `aiOcrEngine(model, opts?)` | An `OcrEngine` over any `AiModel`: one request per page asking for lines and boxes on a 0–1000 grid, scaled to pixels; a reply wrapped in one markdown code fence is accepted, a malformed one throws `AiServiceError`. |
+| `aiOcrEngine(model, opts?)` | Returns an `OcrEngine` that asks a vision model for lines on a 0–1000 grid and scales boxes to pixels. Both document workflows report malformed replies as failed pages. |
 | `AiOcrOptions` | Options for `aiOcrEngine`: a `language` hint for the prompt, and `maxTokens` (default 4096). |
-| `AiUsage` | Token counts summed across the requests one AI feature made: `inputTokens`, `outputTokens`. |
-| `SummarizeOptions` | Options for `Summarize`: `pages`, `instructions` (how the summary should read; sent in the final request only), `maxInputChars` (characters per request, default 48,000, at least 4,000), `signal`. |
-| `SummarizeResult` | What `Summarize` returned: the summary `text`, the number of `requests` made, and summed `usage`. |
-| `AskOptions` | Options for `Ask`: `pages`, `maxInputChars` (default 48,000), `maxChunks` (most excerpts sent, default 8), `signal`. |
-| `AskExcerpt` | One passage `Ask` sent to the model: its `page` and `text`. |
-| `AskResult` | What `Ask` returned: the `answer`, `found` (false when the passages did not contain it), the cited `pages` (each among those sent; none when `found` is false), the `excerpts` sent (most relevant first) and `usage`. |
-| `AltTextOptions` | Options for `GenerateAltText`: `pages` (tagged documents only), `overwrite` (replace an existing `/Alt`), `language`, `autoTag` (untagged documents: auto-tag with the descriptions, default true), `signal`, `onFigure`. |
-| `AltTextFigure` | One figure's outcome: its `page` and `status` — `described` (with the `alt` written), `decorative`, `skipped` or `failed` (with a `reason`). |
-| `AltTextReport` | What `GenerateAltText` did: one `AltTextFigure` per figure considered, the number of `requests` and summed `usage`. |
-| `AiModel` | A language model a caller configured and hands to an AI feature: one `complete(req)` method. Implement it to plug in any provider. |
-| `AiRequest` | What a feature asks an `AiModel`: `messages`, an optional JSON `schema` for the reply (not validated by the library), `maxTokens`, and a cancellation `signal`. |
-| `AiResponse` | An `AiModel`'s answer: `text`, plus token `usage` when the provider reports it. |
+| `AiUsage` | `inputTokens` and `outputTokens` summed across replies that report usage. |
+| `SummarizeOptions` | `pages`, final-call `instructions`, `maxInputChars` (packing budget, default 48,000, minimum 4,000) and `signal`. |
+| `SummarizeResult` | Summary `text`, number of model `requests` and optional `usage`. |
+| `AskOptions` | `pages`, `maxInputChars` (default 48,000, minimum 4,000), `maxChunks` (default 8, minimum 1) and `signal`. |
+| `AskExcerpt` | One passage sent to the model, with its one-based `page` and `text`. |
+| `AskResult` | Model `answer` and `found` flag, filtered `pages` (empty if `found` is false), ranked `excerpts` and optional `usage`. |
+| `AltTextOptions` | `pages` (tagged documents only), `overwrite` (default false), `language`, `autoTag` (default true), `signal` and `onFigure`. |
+| `AltTextFigure` | One-based `page` and `status` of `described` (with `alt`), `decorative`, `skipped` or `failed` (with `reason` for the last two). |
+| `AltTextReport` | Recorded `figures`, number of model `requests` and optional `usage`. A shared untagged image stream gets one record. |
+| `AiModel` | Implement `complete(req: AiRequest): Promise<AiResponse>` to supply a provider. |
+| `AiRequest` | `messages` and optional `schema: { name, schema }`, `maxTokens` and `signal`. The built-in client accepts schema names of 1–64 ASCII letters, digits, underscores or hyphens. |
+| `AiResponse` | Reply `text` and optional `usage` with input and output token counts. |
 | `AiMessage` | One chat message: a `role` (`system`, `user`, `assistant`) and string or part-list `content`. |
 | `AiContentPart` | One part of a message: `{ type: 'text', text }`, or `{ type: 'image', bytes, mediaType }` with PNG or JPEG bytes — never a URL. |
-| `AiServiceError` | An AI model service failed or answered unusably (status, refusal, truncation, malformed body, size cap, timeout); `status` is the HTTP status when one arrived. |
+| `AiServiceError` | The service failed or returned an unusable reply. Optional `status` gives the HTTP error code when available. |
 
 ### Structure
 
@@ -8591,7 +8884,7 @@ method and property grouped by the object it belongs to, each with a one-line de
 | `page.GetPaths(options?)` | Extract painted vector paths as `EditablePagePath[]` (user-space `subpaths` of line/cubic segments + `ctm`, device `bbox`, resolved `fill`/`stroke` `{rgb, space}`, `fillRule`, `lineWidth`, `clip`, `mcid`/`artifact`; descends into Form XObjects; `[]` if none). Pass `{ includeHidden: true }` to include paths on switched-off optional-content layers. |
 | `page.Artifacts` | The `/Artifact` marked-content scopes the page declares as `PageArtifact[]` (`type`/`subtype`/`attached`/`properties` from the property list, `bbox` + `bboxSource` declared or measured, `addr`, `parent`; descends into Form XObjects; `[]` if none); each entry's `Remove()` deletes it |
 | `page.RemoveArtifacts(filter)` | Delete every artifact a predicate or `{ type, subtype }` selects — the span, its contents, and any resource only it used; a filter is required. Returns how many were selected |
-| `page.GetTables(options?)` | Reconstruct tables as `Table[]` (`rowCount`, `colCount`, `rows` → `TableCell[]` with `row`/`col`/`rowSpan`/`colSpan`/`quad`/`text`/`tables`), each with `toHtml()` / `toMarkdown()`. Tagged PDFs are read from the `/Table` structure tree automatically (adding `isHeader`/`scope`/`id`/`headers` per cell, section per row, table `summary`, and `tables` for nested tables inside a cell, with `toHtml()` emitting `<thead>`/`<tbody>`/`<th scope>`/`<caption>` and nested `<table>`s); untagged pages fall back to geometry. `options.region` limits extraction, `options.structure = 'off'` forces geometry-only, `options.includeHidden` detects from content a hidden optional-content layer covers; `[]` if none. Rotated/skewed tables (ruled and borderless) are detected too: the geometry runs in the table's upright frame and `Table.angle` (radians, 0 for axis-aligned) records the rotation |
+| `page.GetTables(options?)` | Return `Table[]` with [cell spans and nested tables](#read-merged-cells-and-nested-tables), or `[]` when none are found. Pass `region` to restrict the page rectangle, `structure: 'off'` to force geometry or `includeHidden: true` to include content on hidden layers. Tagged tables can supply `summary`, row `section` and cell `isHeader`, `scope`, `id` and `headers`. `Table.angle` records rotation in radians. |
 | `doc.ToXlsx(options?)` | Return a `Uint8Array` containing an XLSX workbook. Export [detected tables](#export-pdf-tables-to-excel) by default or [positioned pages](#export-pdf-pages-to-excel) with `mode: 'pages'`. |
 | `doc.BindXml(xml, options?)` | Append an [Aspose.Pdf generator template](#bind-an-asposepdf-xml-template) from a string or UTF-8 bytes. Accepts `BindXmlOptions` and returns the appended `Page[]` including overflow pages. |
 | `doc.SaveXml()` | Return [retained generator templates](#reuse-a-generator-template) as a UTF-8 `Uint8Array` in binding order. Throws `UnsupportedFeatureError` without a successful `BindXml` call on this document. |
@@ -8923,6 +9216,7 @@ still carries GitHub's number.
 
 ## Documentation & Resources
 
+- **[AI copilot checks](docs/superpowers/notes/2026-12-17-ai-copilots.md)** cover client requests, searchable scans, summary budgets, answer citations and saved figure descriptions.
 - **[PDF-to-XLSX checks](docs/superpowers/notes/2026-12-16-pdf-to-xlsx.md)** cover SpreadsheetML, stitched and nested tables, literal text and picture placement.
 - **[Interactive worksheet checks](docs/superpowers/notes/2026-12-16-interactive-worksheet-forms.md)** cover field placement, calculations across sheets, cached displays and repeated imports.
 - **[Scan workflow checks](docs/superpowers/notes/2026-12-16-scan-workflows.md)** cover visual duplicates, blank separators, editable segments and clipped grid cells.
@@ -8946,6 +9240,13 @@ still carries GitHub's number.
 
 ## Scope and Limitations
 
+- **[AI and OCR](#connect-an-ai-model)** use a model or engine you supply.
+  Review answers against the returned excerpts, compare OCR boxes with the
+  page and check figure descriptions for meaning. Generated descriptions
+  alone cannot establish PDF/UA conformance. `MakeSearchable` and
+  `GenerateAltText` reject documents with signature fields, including blank
+  ones, with `UnsupportedFeatureError`. Work on a copy if you need to
+  discard partial edits after cancellation.
 - **hOCR import** reads `ocrx_word` and `ocr_word` elements with integer
   `bbox` coordinates. It skips blank words and invalid word boxes before
   the OCR pipeline counts dropped spans. Multiple `ocr_page` elements or
@@ -9021,7 +9322,9 @@ still carries GitHub's number.
   a Seq, and reports unresolved values.
 - **No CFF2 and no variable-font instancing, by decision** — the two halves are separate. *An embedded CFF2 program* (PDF 2.0's `/FontFile3 /Subtype /OpenType` carrying a `CFF2` table) is not read: there is no CFF2 charstring interpreter and no subsetting of an `ItemVariationStore`. Such a document still opens, and its text still extracts through `/Widths` and `/ToUnicode`, but its glyphs are not drawn from the program. `AddFont` does not accept a CFF2 font either; it throws `UnsupportedFeatureError` naming CFF2. *A variable font found on the system*, as a render substitute (`RegisterRenderFontFolder`) or through `LoadFontByName`, is used at its **default instance**. `fvar`, `gvar` and `avar` are not applied, and its named instances are not indexed as separate faces, so asking for Bold from a variable family gets the default face. A system face whose only outlines are CFF2 is left out of the index altogether, so a lookup falls through to the next usable face rather than choosing one it cannot draw. Few PDFs embed a CFF2 font today. Rendering through a Bahnschrift- or SF-style system face is the case that shows the limit: it draws in the family's default weight.
 - **Network access** — ordinary PDF opening and rendering run offline. `httpTimestampProvider(url)`
-  and `openAiModel(baseUrl, opts)` use the endpoint you provide. Signing a prepared field can also
+  and `openAiModel(baseUrl, opts)` use the endpoint you provide. Check
+  [what each AI operation sends](#connect-an-ai-model) before using a remote provider.
+  Signing a prepared field can also
   contact its HTTP(S) timestamp URL when the field requires a timestamp and you supply no TSA.
   Signature verification uses offline evidence by default. To query certificate endpoints,
   configure exact allowed origins and a transport as shown in [revocation discovery](#discover-revocation-endpoints).
@@ -9136,7 +9439,38 @@ still carries GitHub's number.
   [Inspect the standalone output](#check-the-saved-redaction) and review any
   separate copies, including saved mark previews.
 - **Vertical writing reaches extraction, `ToImage`, `ToSvg` and HTML fixed mode** — `/WMode 1` (the `-V` CMaps) advances glyphs down the page by `/W2`/`/DW2`, places each at its vertical origin, and extracts columns top-to-bottom ordered right-to-left. `page.ToHtml({ mode: 'fixed' })` emits one absolutely positioned `<span>` per glyph for a vertical run (one per *run* horizontally), so a column stacks by the font's own vertical metrics rather than by whatever advance a browser would choose. That makes a vertical page markedly more markup than a horizontal one.
-- **Table extraction: tagged `/Table` tree first, else geometry** — for a tagged PDF, `GetTables` uses the `/Table → TR → TH/TD` structure tree as the authoritative source for rows/cells/spans (`options.structure = 'off'` forces geometry). Otherwise it reconstructs tables from horizontal/vertical ruling lines and text position, axis-aligned or rotated. The ruled path needs at least one *interior* rule: a bare rectangle outline yields a 1×1 grid, which is page furniture rather than a one-cell table, and is not reported (this also keeps it out of `AutoTag`'s structure tree, where a one-cell `Table` announces decoration as data). Borderless-table detection is heuristic and conservative (loosely-aligned columns may be missed, and a candidate is rejected unless every column carries text in most rows), and `toMarkdown()` approximates spanning cells (colspan repeats the text, rowspan leaves blanks below). Nested tables are extracted in both paths — from the tagged `/Table` tree, and (for ruled tables) in the geometry path via rule-hierarchy detection (a rule spanning < 90% of the table extent is treated as confined; a container cell whose confined rules form a ≥2×2 grid becomes a nested table). Each nested table is attached to its parent cell's `tables`, rendered as an inner `<table>` by `toHtml()`, and its text removed from the parent cell. The ruled geometry path also returns multiple tables per page: page rules are partitioned into connected stroke components (a component whose bbox sits inside a larger one is treated as a nested table, not a separate one), so two or more distinct ruled grids surface as separate `Table[]` entries in top→bottom, left→right order. Geometry nesting is heuristic: a borderless/whitespace table is always **flat**, so a sub-grid inside one of its cells is flattened into extra columns of the outer grid rather than nested (a 2×2 whose right column holds its own 2×2 comes back as one 3×3), and it infers a **column span** conservatively: a row holding a single fragment whose text clears the column boundary the *other* rows imply, by a margin, becomes one cell with a `colSpan` (a header over two columns is the usual case). The boundary it is measured against is derived from the rows with the most common fragment count, because a spanning row distorts the boundary it crosses — so the yardstick has to exclude it. A long wrapped cell in one column is geometrically identical to a spanning header, which is why the margin is deliberately conservative and a missed span leaves the previous flat output rather than a wrong merge. **`rowSpan` is never inferred** here: rows come from baselines, so a cell covering two bands is indistinguishable from ordinary wrapped text. Right-aligned numeric columns are handled: the column gap is found from a whitespace-coverage histogram, so the cells need not share a left edge. Multiple borderless tables per page *are* detected — the whitespace path recursively XY-cuts the page on full-span whitespace bands and reports one table per region. `doc.GetTables()` groups tagged rows by their owning `/Table`. For untagged grids it matches the column count and positions on consecutive pages and drops repeated headers. Geometry alone cannot reliably recover column-count changes or spanning cells that reflow across the break. Rotated and skewed tables are detected (the geometry runs in the table's upright frame, with `Table.angle` recording the rotation), but the angle is resolved **once per page** from the dominant glyph baseline — falling back to rule direction mod 90° when a candidate has no text — so two tables at different rotations on the same page cannot both be recovered, and `AutoTag` does not compute exact rotated-table cell regions.
+- **Table extraction** — `GetTables()` uses the tagged `/Table` structure
+  when it finds tables there. Pass `{ structure: 'off' }` to force geometry.
+  Tags can describe a single cell, identify headers and specify spans
+  directly. A wide cell inferred from lines alone has no `isHeader` flag.
+  - **Ruled tables** need at least one interior divider. A bare rectangle
+    stays out of the results and out of the tables created by `AutoTag()`.
+    Separate grids appear in reading order, top to bottom then left to right.
+    For [spans and nesting](#read-merged-cells-and-nested-tables), lines
+    covering at least 90% of the grid's width or height define the initial
+    rows or columns. The detector first checks whether shorter lines form
+    an inset grid of at least two rows and two columns.
+    Before using a containing cell's borders to complete a grid, it checks
+    for a full-width band above the body. If a body divider runs from top
+    to bottom and a row separator ends on it, the undivided side can span
+    rows in the outer table. The tall cell can be on either side. An
+    adjacent outer column still allows a nested table with shared borders.
+  - **Borderless tables** use text positions. The detector splits the page
+    along whitespace bands and finds columns by gaps, so right-aligned
+    numbers can work even with different left edges. It requires text in
+    most rows of each column and can miss loose alignments. It flattens
+    subgrids into the outer grid and never infers `rowSpan` from baselines.
+    It infers `colSpan` only when a single fragment extends well past the
+    column boundary estimated from rows with the most common fragment
+    count. This conservative test reduces confusion with wrapped text.
+  - **Page breaks and rotation** — `doc.GetTables()` groups tagged rows by
+    their owning `/Table`. Geometry matches column counts and positions on
+    consecutive pages and drops repeated headers. Changes in column count
+    and spans that reflow across a break can defeat stitching. The detector
+    uses one upright frame per page for rotated or skewed tables, based on
+    the dominant glyph baseline or, without text, rule direction modulo 90°.
+    It can miss tables at other angles on the same page. `AutoTag()` does
+    not compute exact rotated cell regions.
 - **Signing and verification work on stored byte images.** An initial signature can append to a clean
   opened file. A new or edited unsigned plaintext document can use a full signing rewrite.
   Protected inputs require an encrypted append. For new documents,

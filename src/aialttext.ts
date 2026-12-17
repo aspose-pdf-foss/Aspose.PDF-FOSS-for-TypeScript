@@ -1,4 +1,4 @@
-/** `doc.GenerateAltText` (`3ywf.4`): `/Alt` for every figure that lacks one.
+/** `doc.GenerateAltText` (`3ywf.4`) writes `/Alt` for successfully described figures.
  *
  *  Tagged: each `/Figure` with no `/Alt` and no `/ActualText` (the predicate
  *  PDF/UA's `IllustrationAlt` applies) is described from the images it draws —
@@ -6,9 +6,9 @@
  *  Untagged: every picture `AutoTag` would consider is described, then
  *  `AutoTag` runs with those descriptions, so each becomes a `/Figure` + `/Alt`.
  *
- *  **Invariant:** identical pictures, by `imageKey` on the ENCODED bytes, cost
- *  one request — never keyed by stream identity, since one logo imported twice
- *  is two objects with the same bytes.
+ *  **Invariant:** cache successful and decorative replies by the ordered
+ *  encoded image keys and language. The first occurrence supplies the page
+ *  context. The untagged path also processes each shared stream only once.
  *
  *  **Invariant:** the untagged path describes EXACTLY the images `AutoTag`
  *  asks about — top-level draws, `addr.path.length === 0` — so no request is
@@ -56,14 +56,15 @@ import { visitContent } from './text.js';
 export interface AltTextOptions {
   /** Pages to describe: `[1, 3]` or `"1-5,8"`. Default all. Tagged documents only. */
   pages?: number[] | string;
-  /** Replace an existing `/Alt`. Default false. */
+  /** Include figures with nonblank `/Alt` or `/ActualText`. A successful
+   *  description writes only `/Alt`. Default false. */
   overwrite?: boolean;
   /** Output language. Default the element's `/Lang`, else the document's. */
   language?: string;
   /** Untagged document: run `AutoTag` with the descriptions. Default true; false refuses. */
   autoTag?: boolean;
   signal?: AbortSignal;
-  /** Called after each figure with its record. */
+  /** Called for each recorded outcome. In an untagged PDF this runs before AutoTag. */
   onFigure?: (r: AltTextFigure) => void;
 }
 export interface AltTextFigure {

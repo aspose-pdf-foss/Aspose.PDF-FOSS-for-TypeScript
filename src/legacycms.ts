@@ -3,6 +3,7 @@
 import { constants, createHash, verify, X509Certificate } from 'node:crypto';
 import { der, OID, parseBoundedDer, type Asn1Node } from './asn1.js';
 import { matchSignerCertificate, type CmsVerifyResult } from './cms.js';
+import { readCmsRevocation, type CmsRevocationMaterial } from './cmsrevocation.js';
 import { rethrowLimit } from './errors.js';
 
 const DATA = der.oid(OID.data);
@@ -57,10 +58,12 @@ function signedAttributeInput(attrs: Asn1Node, digest: Uint8Array): Uint8Array {
   return input;
 }
 
+type LegacyCmsResult = CmsVerifyResult & { certificates: Uint8Array[]; cmsRevocation?: CmsRevocationMaterial[] };
+
 export function verifyLegacyCms(
   cms: Uint8Array, rangeDigest: Uint8Array | undefined,
-): CmsVerifyResult & { certificates: Uint8Array[] } {
-  const result: CmsVerifyResult & { certificates: Uint8Array[] } =
+): LegacyCmsResult {
+  const result: LegacyCmsResult =
     { signatureValid: false, digestMatches: false, certificates: [] };
   try {
     const [type, wrapper] = fields(parseBoundedDer(cms, cms.length), 0x30, 2);
@@ -85,6 +88,7 @@ export function verifyLegacyCms(
     const digest = DIGESTS.find(entry => equal(entry.oid, signerDigest));
     if (!digest || !fields(digestSet, 0x31, 1, Infinity).some(id => equal(algorithm(id), signerDigest))) return result;
     const attrs = body[0].raw[0] === 0xa0 ? body.shift() : undefined;
+    result.cmsRevocation = readCmsRevocation(sd);
     const [signatureId, signature, unsigned] = body;
     if (body.length > 3 || (unsigned && unsigned.raw[0] !== 0xa1) || signature.raw[0] !== 0x04) return result;
     const signatureOid = algorithm(signatureId);

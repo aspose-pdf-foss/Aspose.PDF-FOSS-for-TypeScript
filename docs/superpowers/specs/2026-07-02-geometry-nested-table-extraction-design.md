@@ -29,11 +29,32 @@ run (near) the full width/height of the table, while a nested table's *interior*
 separators run only within one cell. Connectivity alone fails the
 shared-border case, so classification is by span, not by touching strokes.
 
-The trap: a **spanning cell** (e.g. a merged header over two columns) also
-produces a partial/short divider. The discriminator is that a nested table is a
-**cluster of ≥2×2 confined rules**, whereas a spanning-cell divider is a *lone*
-confined line. Only ≥2×2 clusters are treated as nested; lone confined dividers
-are left in place so the existing spanning-cell logic still applies.
+A **spanning cell** can also produce a short divider. A lone divider
+stays in the outer grid. A nested candidate needs at least two rows
+and two columns, but that test alone can accept a combination of row
+and column spans when the candidate borrows its parent's borders.
+
+## Shared borders below a spanning header
+
+**16 December 2026 update · `3b8f` · `3bf880d6`.** The original two-tier
+test below can misclassify two intersecting dividers. Borrowing all four
+edges of the body under a full-width header gives enough lines for a
+2 × 2 child even when one side is a single tall cell.
+
+[The detector](../../../src/table.ts) still tries an inset grid first.
+Before the shared-border retry, it leaves the dividers in the outer grid
+when all three conditions hold.
+
+1. The structural rules form a single column.
+2. The candidate cell starts below the first row.
+3. An interior vertical divider spans the cell's height and either end
+   of an interior horizontal separator meets that divider. The endpoint
+   checks allow the detector's `SNAP` tolerance of two points.
+
+The [reopened .NET layout](../../../test/fixtures/layout-xml/PROVENANCE.md#check-the-reopened-table)
+produces a 3 × 2 grid. [Geometry tests](../../../test/table-nested.test.ts)
+also cover a textless tall right cell with one-point drift and a genuine
+shared-border child with a row span beside a second outer column.
 
 ## Architecture
 
@@ -72,7 +93,9 @@ buildRuledRegion(horiz: Rule[], vert: Rule[], frags: TextFragment[], bbox: Rect)
      `C.quad` (expanded by `SNAP`).
    - `fragsC` = fragments whose centroid is in `C.quad`.
    - **Tier 1 (inset):** `cand = assembleTable(inConfinedH, inConfinedV, fragsC)`.
-   - **Tier 2 (shared border):** if Tier 1 is `undefined` or not `≥2×2`, retry
+   - **Tier 2 (shared border):** if Tier 1 did not find a `≥2×2` grid,
+     apply the [spanning-header check](#shared-borders-below-a-spanning-header).
+     If the check allows it, retry
      with the container edges added as rules —
      `assembleTable(inConfinedH + [topEdge, bottomEdge], inConfinedV + [leftEdge,
      rightEdge], fragsC)`, where the edges are `Rule`s along `C.quad`'s sides

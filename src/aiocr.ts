@@ -1,16 +1,14 @@
 /** `aiOcrEngine` (`3ywf.3`): an {@link OcrEngine} over an {@link AiModel}.
  *
- *  One request per page: the image plus a JSON schema asking for LINES with a
- *  box each, on a 0–1000 grid over the image — the convention vision models
- *  localize best in — scaled to pixels here. Lines rather than words because
- *  models box whole lines far more reliably; the glyphless font's uniform
- *  advance then spreads a line's characters evenly across its box.
+ *  One model call per processed page supplies the image and a JSON schema
+ *  for lines with boxes on a 0–1000 grid. The adapter scales the boxes to
+ *  pixels. The search layer spreads characters evenly across each box.
  *
  *  **Invariant:** the reply is parsed and its SHAPE checked here — `3ywf.2`
  *  validates no schema, and model output is input we did not write. One
  *  whole-reply markdown fence is stripped first (`aijson.ts`). A reply
  *  that is not `{ lines: [{ text, box: [4 finite numbers] }] }` throws
- *  `AiServiceError`, which `MakeSearchable` records as that page failing. */
+ *  `AiServiceError`, which both OCR workflows record as a page failure. */
 import type { AiModel } from './aimodel.js';
 import type { OcrEngine, OcrImage, OcrSpan } from './ocr.js';
 import { AiServiceError } from './errors.js';

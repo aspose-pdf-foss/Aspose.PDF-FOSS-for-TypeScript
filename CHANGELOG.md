@@ -21,6 +21,14 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ### Added
 
+- **Inspect revocation material embedded in CMS signatures.**
+  `VerifySignatures` now returns [archival inputs](README.md#inspect-revocation-material-inside-cms)
+  in `cmsRevocation`, including SignedData CRLs and Adobe signed-attribute
+  CRLs and OCSP responses. Each input retains its source and can be passed
+  to `checkRevocation`. Tests recover the original bytes from signed PDFs
+  without a DSS and show that stale, forged and unrelated evidence stays
+  inconclusive. The default signer verdict is unchanged. (lpfg.2)
+
 - **Inspect signature revocation by issuer pair.** `VerifySignatures` reports
   the selected certificate path and each non-anchor certificate's evaluation
   time, status and evidence sources. Set `checkIntermediates: true` to run
@@ -1012,11 +1020,34 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 - **Compare the text of two documents.** `doc.CompareText(other, options?)` returns what was deleted, inserted and kept, as runs in reading order with token counts and a `similarity` score. Each run carries `TextSpan`s — page number, text and one page-space quad per line — computed by the same layout and placement `Search` uses, so a changed word has exactly the quads `Search` would report for it and can be highlighted on either document. By default each document is read as one text, so text that reflows across a page break is no change; `mode: 'pages'` pairs page with page and reports an unmatched page as wholly inserted or deleted. `granularity: 'character'` finds changes inside words, with whitespace collapsed (a moved line break is no change) or ignored; `ignoreCase`, `region` and `exclude` scope the comparison by `Search`'s centroid rule; hidden optional content is left out unless `includeHidden`. The diff is Myers' algorithm in linear memory and finds the smallest diff — checked against an independent longest-common-subsequence table — up to a search budget; past it a stretch is reported as a whole deletion plus insertion and `minimal` says so, so a refused search is never mistaken for a rewrite. By default a semantic cleanup then folds every unchanged stretch strictly shorter than the edits on both sides of it into one change, so a deleted sentence and the paragraph replacing it are not split around a word they happen to share; `cleanup: 'none'` returns the smallest diff. Two revisions of a document written by Microsoft Word 2010 are vendored with the list of edits made between them, and the comparison reports exactly those edits — that pair is what showed the cleanup was needed, and that diff-match-patch's `<=` rule merges independent one-word edits on words where strictly shorter does not. Comparison is of text: appearance-only changes do not register. (aq4a.2)
 
-- **Summaries, document Q&A and image alt-text.** `doc.Summarize(model, opts?)`, `doc.Ask(model, question, opts?)` and `doc.GenerateAltText(model, opts?)` work with any `AiModel`. `Summarize` handles documents larger than one request by summarizing page-anchored chunks and combining the partial summaries, level by level; an `instructions` option shapes the final summary only, so "in German" does not translate every intermediate one. `Ask` cuts the document into overlapping passages, ranks them against the question locally with BM25 over `Intl.Segmenter` words — so CJK and Cyrillic rank correctly, with no extra model calls — and sends the best few in one request; the result carries the answer, a `found` flag that is false when the passages did not contain it rather than a guess, the cited pages (a page the model was not shown is dropped as invented), and the passages sent. `GenerateAltText` writes `/Alt` for every `/Figure` with neither `/Alt` nor `/ActualText`, so a tagged document stops failing PDF/UA's `IllustrationAlt`; it sends the figure's images, or a render cropped to its extent for a vector chart, with the page's text as context and the document's language. An untagged document has its pictures described and is then auto-tagged with those descriptions. Identical pictures are described once, an author's `/Alt` is kept unless `overwrite`, and a failing figure is reported while the run continues. Budgets are characters (default 48,000 per request), since the library does not know a model's tokenizer. (3ywf.4)
+- **Summarize selected pages, ask questions and describe figures.**
+  [`Summarize` and `Ask`](README.md#summarize-ask-and-describe-images)
+  use extracted text. Long summaries combine shorter summaries in stages.
+  Questions send locally ranked passages in one model call and return the
+  excerpts alongside the answer. Only pages supplied to the model can
+  appear in the citation list. `GenerateAltText` can write `/Alt` on tagged
+  figures and tag an untagged document using generated descriptions.
+  Review the answer against its excerpts and check the figure report
+  for missing descriptions before saving. (3ywf.4)
 
-- **Scanned pages become searchable.** `doc.MakeSearchable(engine, { pages?, force?, dpi?, signal?, onPage? })` renders each image-only page, hands it to an `OcrEngine` you supply, and writes the recognized text as an invisible (render mode 3) layer placed exactly over the words in the picture, so `GetText`, `Search` and copy-paste find them and the page renders byte-for-byte as before. `aiOcrEngine(model)` is an engine over any `AiModel` — one request per page asking for lines and boxes on a 0–1000 grid; a dedicated OCR engine (Tesseract, a cloud OCR API) plugs into the same `recognize(image)` interface, and is the better choice when highlight precision matters, since vision models box coarsely. Each span's box is mapped back through the renderer's own page-to-pixel matrix, so rotated pages and offset crop boxes need no special case. The text uses a built-in glyphless font — an embedded TrueType with one empty glyph, a code per distinct character and a `/ToUnicode` map — so every script, Cyrillic, CJK and Arabic included, extracts with no font files, and PDF/A-2b and PDF/UA validation report nothing new; a tagged document gets the layer as an artifact. Pages that already have text are skipped and reported unless `force`; a page the engine fails on is reported and the run continues; an abort stops it, keeping finished pages. Signed documents are refused. Right-to-left text is written in logical order: this library extracts it correctly, other viewers may reorder it. (3ywf.3)
+- **Add a searchable text layer to scans.**
+  [`MakeSearchable`](README.md#make-scanned-pages-searchable) accepts an OCR
+  engine or a vision model through `aiOcrEngine`. It maps pixel boxes through
+  the page crop and rotation, then writes invisible text with an embedded
+  glyphless font. The report counts accepted and dropped spans per page.
+  Existing text is skipped by default. Documents with signature fields are
+  refused. The geometry tests check the saved layer, search and extraction,
+  and compare the rendered page before and after the edit. (3ywf.3)
 
-- **An AI model client, the seam for AI features.** `AiModel` is a one-method interface (`complete({ messages, schema?, maxTokens?, signal? })` → `{ text, usage? }`) that upcoming AI features — OCR into an invisible text layer, summarization, alt-text — take as an argument, so any provider, a local model or a test stub plugs in as a few-line object. `openAiModel(baseUrl, { model, apiKey?, … })` implements it for any OpenAI-compatible server (OpenAI, Ollama, vLLM) over Node's built-in `fetch`: still no runtime dependency, and no default endpoint, per the decision that this library reaches a host only through a client the caller builds. Messages carry text and PNG/JPEG bytes — never URLs, which would have the provider fetch something a document named. An optional JSON Schema is passed to the model as `response_format`; the library does not validate replies against it. Each attempt is bounded by a timeout (120 s) and a response cap (4 MiB, enforced while streaming, so a missing or false `Content-Length` cannot bypass it); HTTP 429, 500, 502, 503 and 504, network errors and timeouts are retried twice by default, honouring `Retry-After` and otherwise backing off 1 s then 2 s; a `Retry-After` longer than 30 s fails at once rather than being waited out. A `baseUrl` carrying credentials, a query or a fragment is refused at construction, since every error message names the endpoint. A reply cut off at `maxTokens` throws `AiServiceError` instead of returning a truncated answer, and the API key is redacted even from provider messages that echo it, as OpenAI's 401 does. `maxTokens` is sent as `max_tokens`, which local servers understand; OpenAI's reasoning models reject it. (3ywf.2)
+- **Choose the model and endpoint for AI features.**
+  [`AiModel`](README.md#connect-an-ai-model) accepts a caller's `complete`
+  implementation. The built-in `openAiModel` client uses Node's `fetch`
+  for compatible chat completions and has no default endpoint. It sends
+  images as encoded bytes, limits each attempt to 120 seconds and 4 MiB
+  of response data by default, and retries selected transient failures
+  twice. It reports refusals and truncated replies as `AiServiceError`
+  and redacts the configured `apiKey` from service error messages.
+  (3ywf.1, 3ywf.2)
 
 - **Word documents render to PDF.** `doc.AddDocx(bytes)` renders a `.docx`
   as freshly sized pages, `flow.AddDocx` appends one to a flow beside other
@@ -1355,8 +1386,10 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 - **Keep merged headers and tall cells in one table.** `GetTables()` used
   to turn the rows below a full-width header into a nested table when a
-  divider stopped at a tall cell. The layout XML fixture now yields three
-  rows and two columns, with both spans preserved. (3b8f)
+  divider stopped at a tall cell. The [layout XML example](README.md#read-merged-cells-and-nested-tables)
+  now yields one three-row, two-column table with both spans preserved.
+  A grid that shares a cell's borders beside another outer column can
+  still appear in `cell.tables`. (3b8f)
 
 - **Keep movie settings when sanitizing actions.** With `annotations: false`,
   `Sanitize()` used to delete a movie's activation settings and count them

@@ -28,7 +28,9 @@ export interface SummarizeOptions {
   pages?: number[] | string;
   /** How the summary should read, e.g. `"three bullet points, in German"`. */
   instructions?: string;
-  /** Characters per request. Default 48,000; at least 4,000. */
+  /** Character budget for packing text. Default 48,000, minimum 4,000.
+   *  The final merge can exceed it if summaries stop shrinking or the
+   *  combination process reaches six levels. */
   maxInputChars?: number;
   signal?: AbortSignal;
 }

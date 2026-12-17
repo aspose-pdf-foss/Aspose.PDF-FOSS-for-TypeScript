@@ -1,5 +1,6 @@
-/** `doc.Ask` (`3ywf.4`): an answer drawn from the document, with the pages it
- *  came from, or an honest "not found".
+/** `doc.Ask` (`3ywf.4`) returns the model's answer and the excerpts it saw.
+ *  Citation filtering checks page membership. Review the excerpts to
+ *  assess whether they support the answer.
  *
  *  The document is cut into page-anchored windows, ranked against the question
  *  locally with BM25 — no model call — and the best windows go in ONE request.
@@ -14,9 +15,9 @@
  *  **Invariant (`u0ec`):** `found: false` cites NO pages, whatever the reply
  *  listed — an answer that was not found has no source to point at.
  *
- *  **Invariant (`u0ec`):** the request never exceeds `maxInputChars`. A
- *  question that leaves no room for even the best excerpt is a `RangeError`
- *  before any request, not an oversized request the provider refuses.
+ *  **Invariant (`u0ec`):** reserve space for the question and prompts
+ *  before choosing excerpts. If the best excerpt cannot fit, throw
+ *  `RangeError` before calling the model.
  *
  *  **Note the two orders, both deliberate:** the request lists excerpts in
  *  document order, which is how a reader follows them; the result lists them in
@@ -43,9 +44,9 @@ export interface AskOptions {
 export interface AskExcerpt { page: number; text: string }
 export interface AskResult {
   answer: string;
-  /** False when the excerpts did not contain the answer. */
+  /** Whether the model reports finding the answer in the supplied excerpts. */
   found: boolean;
-  /** Pages the answer cites, each among the excerpts sent. */
+  /** Sorted, distinct cited pages that were sent. Empty when `found` is false. */
   pages: number[];
   /** What was sent, most relevant first. */
   excerpts: AskExcerpt[];

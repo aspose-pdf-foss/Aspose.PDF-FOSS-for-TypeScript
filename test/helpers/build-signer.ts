@@ -95,7 +95,7 @@ export interface IssueOptions {
   issuer?: TestSigner;
   /** Mark as a CA (basicConstraints CA:TRUE + keyUsage keyCertSign). */
   ca?: boolean;
-  /** Add keyUsage digitalSignature (typical for a leaf signer). */
+  /** Add keyUsage digitalSignature for a leaf signer or a CA signing OCSP responses. */
   digitalSignature?: boolean;
   notBefore?: Date;
   notAfter?: Date;
@@ -120,7 +120,9 @@ function extensions(opts: IssueOptions): Uint8Array | undefined {
   const exts: Uint8Array[] = [];
   if (opts.ca) {
     exts.push(extension(BASIC_CONSTRAINTS, true, der.sequence(der.boolean(true))));
-    exts.push(extension(KEY_USAGE, true, keyUsageBits(opts.crlSign ? [5, 6] : [5])));
+    const usages = opts.crlSign ? [5, 6] : [5];
+    if (opts.digitalSignature) usages.push(0);
+    exts.push(extension(KEY_USAGE, true, keyUsageBits(usages)));
   } else if (opts.digitalSignature) {
     exts.push(extension(KEY_USAGE, false, keyUsageBits([0]))); // digitalSignature
   }
