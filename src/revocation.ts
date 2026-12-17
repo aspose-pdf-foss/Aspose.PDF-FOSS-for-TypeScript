@@ -10,6 +10,21 @@ import { rethrowLimit } from './errors.js';
  *  status yields 'unknown'. With no material the verdict is 'unchecked'. */
 export type RevocationStatus = 'good' | 'revoked' | 'unknown' | 'unchecked';
 
+/** Optional revocation requirement for VerifySignatures. */
+export interface RevocationPolicy {
+  /** Complete coverage also checks intermediates on the selected trusted path. */
+  coverage: 'signer' | 'complete';
+  /** Restrict evidence, fetchers and discovery. Defaults to OCSP with CRL fallback. */
+  method?: 'either' | 'ocsp' | 'crl';
+}
+
+/** Result of the requested revocation policy, separate from signature and trust verdicts. */
+export interface RevocationPolicyResult extends Required<RevocationPolicy> {
+  status: RevocationStatus;
+  /** True only when the required coverage established a good status. */
+  satisfied: boolean;
+}
+
 /** One evaluated input or discovery attempt, in evaluation order. */
 export interface RevocationEvidence {
   method: 'ocsp' | 'crl';

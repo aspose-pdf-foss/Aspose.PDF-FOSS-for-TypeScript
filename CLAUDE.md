@@ -14555,6 +14555,15 @@ Source (`src/`):
   signing authority and freshness. CRLs require a current complete direct list.
   Bounded DER failures produce inconclusive revocation evidence and keep the
   PDF integrity, signature, and chain verdicts independent.
+  **Complete revocation coverage (`lpfg.3`).** Snapshot the requested
+  [policy](README.md#require-complete-revocation-coverage) before any
+  provider runs. Use the same method list for supplied evidence, callbacks
+  and signer discovery. Complete coverage enables intermediate callbacks
+  on the selected trusted path. Exclude the anchor. Evaluate the policy
+  after discovery, keeping `report.revocation` signer-only. Require at
+  least one non-anchor pair and a good result for each. Revocation takes
+  priority over unknown and unchecked rows. See the [path tests](test/sign-revocation.test.ts)
+  and [discovery tests](test/revocation-discovery.test.ts).
   **CMS archival inputs (`lpfg.2`).** **cmsrevocation.ts** reads the direct
   SignedData `[1]` choices and the selected signer's Adobe signed attribute
   from a bounded DER tree. The first is an implicit set. The Adobe groups

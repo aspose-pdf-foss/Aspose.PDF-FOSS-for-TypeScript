@@ -234,13 +234,14 @@ import {
 import {
   SignatureReport, VerifyOptions, RevocationFetcher,
   verifySignature, checkSignatureRevocation, isLegacyAdobeSignature,
+  resolveRevocationPolicy, evaluateRevocationPolicy,
   DocumentTimestampReport, verifyDocumentTimestamp,
 } from './sigverify.js';
 import { attachUnsignedContentSummary } from './unsignedcontent.js';
 import { compareShadowPages, findSignedRevision } from './shadowanalysis.js';
 import { hasSignatureData, signatureStructureCheck } from './sigstructure.js';
 import { parseSignedData } from './cms.js';
-import { findIssuer } from './revocation.js';
+import { findIssuer, type RevocationEvidence } from './revocation.js';
 import { discoverRevocations } from './revocation-discovery.js';
 import {
   docMdpVerdict, equalPdfObjects, readDocMdpLevel, type DocMdpDoc, type DocMdpEnv,
@@ -4198,12 +4199,14 @@ export class Document {
    *  Unsaved edits are outside the stored bytes checked here.
    *  Reports include structural findings and later revisions. Supply trust
    *  anchors or revocation material to evaluate the signer's certificate, and
-   *  enable `shadowAnalysis` to compare signed and current page appearances. */
+   *  use `revocationPolicy` for explicit method and path coverage requirements.
+   *  Enable `shadowAnalysis` to compare signed and current page appearances. */
   async VerifySignatures(opts: VerifyOptions = {}): Promise<SignatureReport[]> {
     const stored = this.storedByteImage();
     if (!stored) return [];
     // Capture authorization before any asynchronous work or provider callback.
     const { hostTrust, revocationDiscovery: policy, checkIntermediates } = opts;
+    const revocationPolicy = resolveRevocationPolicy(opts.revocationPolicy);
     const trustAnchors = opts.trustAnchors?.map(cert => Uint8Array.from(cert));
     const discovery = policy && { ...policy, allowedOrigins: [...policy.allowedOrigins] };
     const evaluationTime = opts.at ? new Date(opts.at) : undefined;
@@ -4262,10 +4265,17 @@ export class Document {
     // any LTV validation data embedded in the document's /DSS (PAdES-B-LT).
     const dssMaterial = readDssMaterial(src);
     const offline = opts.offline ?? dssMaterial;
-    const revOpts: VerifyOptions = { ...opts, trustAnchors, offline, checkIntermediates };
+    // Fetchers receive revOpts as their receiver. Keep the captured policy
+    // and method order private across callbacks and concurrent signatures.
+    const methods: RevocationEvidence['method'][] = revocationPolicy && revocationPolicy.method !== 'either'
+      ? [revocationPolicy.method] : ['ocsp', 'crl'];
+    const revOpts: VerifyOptions = {
+      ...opts, trustAnchors, offline, revocationPolicy: revocationPolicy && { ...revocationPolicy },
+      checkIntermediates: revocationPolicy?.coverage === 'complete' || checkIntermediates,
+    };
     const issuers = [...extraCerts, ...(hostRoots ?? [])];
     const checks = await Promise.all(verified.map(({ report, evidence }) =>
-      checkSignatureRevocation(report, evidence, revOpts, issuers, evaluationTime, opts.offline ? 'offline' : 'dss')));
+      checkSignatureRevocation(report, evidence, { ...revOpts }, issuers, evaluationTime, opts.offline ? 'offline' : 'dss', methods)));
     if (discovery) {
       const eligible = checks.flatMap((check, i) => {
         const report = reports[i];
@@ -4273,8 +4283,11 @@ export class Document {
           || check.status === 'good' || check.status === 'revoked') return [];
         return [{ report, check }];
       });
-      await discoverRevocations(eligible.map(({ check }) => check), discovery, evaluationTime);
+      await discoverRevocations(eligible.map(({ check }) => check), discovery, evaluationTime, methods);
       for (const { report, check } of eligible) report.revocation = check.status;
+    }
+    if (revocationPolicy) {
+      for (const report of reports) report.revocationPolicy = evaluateRevocationPolicy(report, revocationPolicy);
     }
     // PAdES baseline level (structural presence): B-B → B-T → B-LT → B-LTA.
     const docTsValid = src.DocumentTimestamps

@@ -356,6 +356,7 @@ export {
 } from './revocation.js';
 export type {
   RevocationStatus, RevocationResult, RevocationMaterial, CertificateRevocation, RevocationEvidence,
+  RevocationPolicy, RevocationPolicyResult,
   OcspResponse, OcspSingleResponse, Crl, CrlEntry,
 } from './revocation.js';
 export { vriKey, readDssMaterial, readDssCerts } from './dss.js';

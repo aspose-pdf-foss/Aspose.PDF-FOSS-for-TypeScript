@@ -55,8 +55,7 @@ export interface RevocationDiscoveryOptions {
   maxCrlBytes?: number;
 }
 
-type Kind = 'ocsp' | 'crl';
-const KINDS: readonly Kind[] = ['ocsp', 'crl'];
+type Kind = RevocationEvidence['method'];
 const OCSP_HEADERS = Object.freeze({ 'Content-Type': 'application/ocsp-request', Accept: 'application/ocsp-response' });
 const CRL_HEADERS = Object.freeze({ Accept: 'application/pkix-crl' });
 
@@ -160,7 +159,8 @@ async function fetchEvidence(
 /** One bounded discovery phase shared by all eligible signer certificates.
  *  An untouched entry leaves the signer's existing verdict in place. @internal */
 export async function discoverRevocations(
-  targets: readonly CertificateRevocation[], options: RevocationDiscoveryOptions, at?: Date,
+  targets: readonly CertificateRevocation[], options: RevocationDiscoveryOptions, at: Date | undefined,
+  methods: readonly Kind[],
 ): Promise<void> {
   if (targets.length === 0 || options.signal?.aborted) return;
   const { transport, signal: externalSignal } = options;
@@ -195,10 +195,10 @@ export async function discoverRevocations(
       let ocspBody: Uint8Array | undefined;
       try {
         endpoints = revocationEndpoints(certificate);
-        if (endpoints.ocsp.length) ocspBody = buildOcspRequest(certificate, issuer);
+        if (methods.includes('ocsp') && endpoints.ocsp.length) ocspBody = buildOcspRequest(certificate, issuer);
       } catch (caught) { rethrowLimit(caught); continue; }
 
-      for (const kind of KINDS) {
+      for (const kind of methods) {
         if (target.status === 'good' || target.status === 'revoked') break;
         const seen = new Set<string>();
         for (const endpoint of endpoints[kind]) {

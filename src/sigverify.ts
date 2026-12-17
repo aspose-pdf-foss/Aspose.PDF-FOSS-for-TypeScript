@@ -6,6 +6,7 @@ import { verifyLegacyX509 } from './legacyx509.js';
 import { verifyTimestampToken, type TimestampInfo } from './rfc3161.js';
 import {
   checkRevocation, matchRevocationIssuer, type CertificateRevocation, type RevocationMaterial,
+  type RevocationEvidence, type RevocationPolicy, type RevocationPolicyResult, type RevocationStatus,
 } from './revocation.js';
 import type { RevocationDiscoveryOptions } from './revocation-discovery.js';
 import { verifyCertChain } from './chain.js';
@@ -37,6 +38,8 @@ export interface VerifyOptions {
   /** Also invoke the supplied fetchers for intermediates on a trusted path.
    *  Field-keyed material and endpoint discovery remain signer-only. */
   checkIntermediates?: boolean;
+  /** Request a separate policy verdict. Complete coverage implies checkIntermediates. */
+  revocationPolicy?: RevocationPolicy;
   /** OCSP or CRL bytes keyed by signature field name. Supplying this map
    *  replaces the embedded /DSS revocation map. Callbacks can supply a
    *  missing type of evidence when the issuer is known. */
@@ -113,12 +116,14 @@ export interface SignatureReport {
   /** Results in path order, excluding the trust anchor. Without a path
    *  validation request, only the signer is reported. */
   revocationChecks?: CertificateRevocation[];
+  /** Present only when requested. A good signer alone cannot establish complete path coverage. */
+  revocationPolicy?: RevocationPolicyResult;
   /** Unverified CRLs and OCSP responses extracted from CMS, when present.
    *  Pass each to checkRevocation with a certificate, issuer and evaluation time. */
   cmsRevocation?: CmsRevocationMaterial[];
   /** Status from embedded, caller-supplied or explicitly discovered evidence.
    *  An unknown or unchecked status does not establish a good result. */
-  revocation: 'good' | 'revoked' | 'unknown' | 'unchecked';
+  revocation: RevocationStatus;
   /** `/DocMDP` permitted-changes verdict for a certification signature or an
    *  approval signature with a document lock level. `ok` means the subsequent
    *  changes stay within the level, `violated` means one exceeds it, and `n/a`
@@ -324,21 +329,48 @@ function revisionChanges(bytes: Uint8Array, signedEnd: number, limits: LoadLimit
   return changes;
 }
 
+/** Capture method and coverage before consulting any caller-supplied providers. */
+export function resolveRevocationPolicy(policy?: RevocationPolicy): Required<RevocationPolicy> | undefined {
+  if (policy === undefined) return undefined;
+  const { coverage, method = 'either' } = policy;
+  if (coverage !== 'signer' && coverage !== 'complete') throw new TypeError('Invalid revocation policy coverage');
+  if (method !== 'either' && method !== 'ocsp' && method !== 'crl') throw new TypeError('Invalid revocation policy method');
+  return { coverage, method };
+}
+
+/** Apply only after signer discovery has finalized the pair results. */
+export function evaluateRevocationPolicy(
+  report: SignatureReport, policy: Required<RevocationPolicy>,
+): RevocationPolicyResult {
+  let status = report.revocation;
+  if (policy.coverage === 'complete') {
+    const checks = report.revocationChecks ?? [];
+    if (status === 'revoked' || checks.some(c => c.status === 'revoked')) status = 'revoked';
+    else if (report.chain !== 'trusted' || !checks.length || checks.length + 1 !== report.certificatePath?.length) {
+      // Neither a partial path nor a directly trusted signer proves coverage.
+      if (status === 'good') status = 'unknown';
+    } else if (checks.some(c => c.status === 'unknown')) status = 'unknown';
+    else if (checks.some(c => c.status === 'unchecked')) status = 'unchecked';
+    else status = checks.every(c => c.issuer && c.status === 'good') ? 'good' : 'unknown';
+  }
+  return { ...policy, status, satisfied: status === 'good' };
+}
+
 async function checkPair(
   check: CertificateRevocation, opts: VerifyOptions, supplied: RevocationMaterial, source: 'offline' | 'dss',
-  at?: Date,
+  at: Date | undefined, methods: readonly RevocationEvidence['method'][],
 ): Promise<void> {
   const { certificate, issuer } = check;
   const material = { ...supplied };
-  // Keep the existing callback order and fetch both missing types before
-  // evaluating OCSP first. Never hand a callback the retained path bytes.
-  if (issuer) {
-    const fetch = (fn: RevocationFetcher) => fn.call(opts, new Uint8Array(certificate), new Uint8Array(issuer));
-    if (!material.ocsp && opts.getOCSP) material.ocsp = await fetch(opts.getOCSP);
-    if (!material.crl && opts.getCRL) material.crl = await fetch(opts.getCRL);
+  // Fetch missing allowed inputs in order before evaluating either one.
+  // Never hand a callback the retained path bytes.
+  if (issuer) for (const method of methods) {
+    if (material[method]) continue;
+    const fetch = method === 'ocsp' ? opts.getOCSP : opts.getCRL;
+    if (fetch) material[method] = await fetch.call(opts, new Uint8Array(certificate), new Uint8Array(issuer));
   }
   if (!at) check.at = new Date();
-  for (const method of ['ocsp', 'crl'] as const) {
+  for (const method of methods) {
     if (!material[method]) continue;
     const status = issuer ? checkRevocation(certificate, issuer, { [method]: material[method] }, check.at).status : 'unknown';
     check.evidence.push({ method, source: supplied[method] ? source : 'callback', status });
@@ -351,7 +383,7 @@ async function checkPair(
  *  independent of intermediates and still applies to a directly trusted signer. */
 export async function checkSignatureRevocation(
   report: SignatureReport, evidence: SignerEvidence, opts: VerifyOptions, extraCerts: readonly Uint8Array[],
-  at: Date | undefined, source: 'offline' | 'dss',
+  at: Date | undefined, source: 'offline' | 'dss', methods: readonly RevocationEvidence['method'][],
 ): Promise<CertificateRevocation | undefined> {
   const signer = evidence.signerCertificate;
   if (!signer) return undefined;
@@ -370,11 +402,11 @@ export async function checkSignatureRevocation(
     const issuer = matchRevocationIssuer(signer, [...evidence.certificates, ...extraCerts, ...(opts.trustAnchors ?? [])]);
     if (issuer) leaf.issuer = new Uint8Array(issuer);
   }
-  const checkIntermediates = opts.checkIntermediates === true && report.chain === 'trusted';
-  await checkPair(leaf, opts, { ...opts.offline?.get(report.name) }, source, at);
+  const checkIntermediates = report.chain === 'trusted' && opts.checkIntermediates === true;
+  await checkPair(leaf, opts, { ...opts.offline?.get(report.name) }, source, at, methods);
   report.revocation = leaf.status;
   if (checkIntermediates) {
-    for (const check of report.revocationChecks.slice(1)) await checkPair(check, opts, {}, source, at);
+    for (const check of report.revocationChecks.slice(1)) await checkPair(check, opts, {}, source, at, methods);
   }
   return leaf;
 }

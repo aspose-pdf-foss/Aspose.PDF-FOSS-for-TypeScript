@@ -4,6 +4,7 @@ import { buildClassicPdf } from './helpers/build-pdf.js';
 import { buildSigner, issueCert, TestSigner } from './helpers/build-signer.js';
 import { buildOcspResponse, buildCrl } from './helpers/build-revocation.js';
 import { Document } from '../src/document.js';
+import type { RevocationPolicy } from '../src/index.js';
 import { isArray, isDict, isStream, name } from '../src/types.js';
 
 function signerOf(t: TestSigner): { certificate: Uint8Array; privateKey: any } {
@@ -26,6 +27,112 @@ describe('Revocation by issuer pair (lpfg.1)', () => {
   const good = buildCrl({ issuer: ca });
   const revoked = buildCrl({ issuer: root, revokedSerials: [BigInt('0x' + new X509Certificate(ca.certificate).serialNumber)] });
   const opts = { at, trustAnchors: [root.certificate], hostTrust: () => ({ roots: [], intermediates: [ca.certificate] }) };
+  const complete = { coverage: 'complete' } as const;
+
+  it('fails complete coverage for a revoked intermediate despite a good signer (lpfg.3)', async () => {
+    const doc = Document.Open(await signWith(leaf));
+    const input = { ...opts, offline: new Map([[doc.Signatures[0].name, { crl: good }]]), getCRL: () => revoked };
+    const [normal] = await doc.VerifySignatures(input);
+    expect(normal.revocation).toBe('good');
+    expect(normal.revocationPolicy).toBeUndefined();
+    const [strict] = await doc.VerifySignatures({ ...input, revocationPolicy: complete });
+    expect(strict).toMatchObject({ integrity: 'valid', signature: 'valid', chain: 'trusted', revocation: 'good',
+      revocationPolicy: { coverage: 'complete', method: 'either', satisfied: false, status: 'revoked' } });
+    expect(strict.revocationChecks?.map(c => c.status)).toEqual(['good', 'revoked']);
+    const [signer] = await doc.VerifySignatures({ ...input, checkIntermediates: true, revocationPolicy: { coverage: 'signer' } });
+    expect(signer.revocationPolicy).toMatchObject({ status: 'good', satisfied: true });
+    expect(signer.revocationChecks?.[1].status).toBe('revoked');
+  });
+
+  it.each([
+    ['missing', undefined, 'unchecked'],
+    ['stale', buildCrl({ issuer: root, nextUpdate: new Date('2026-12-01T00:00:00Z') }), 'unknown'],
+    ['wrong issuer', good, 'unknown'],
+    ['valid', buildCrl({ issuer: root }), 'good'],
+  ] as const)('evaluates complete coverage with %s intermediate evidence', async (_, crl, status) => {
+    const doc = Document.Open(await signWith(leaf));
+    const getCRL = vi.fn(() => crl);
+    const [report] = await doc.VerifySignatures({
+      ...opts, revocationPolicy: complete, offline: new Map([[doc.Signatures[0].name, { crl: good }]]), getCRL,
+    });
+    expect(report.revocation).toBe('good');
+    expect(report.revocationPolicy).toMatchObject({ status, satisfied: status === 'good' });
+    expect(getCRL.mock.calls).toEqual([[ca.certificate, root.certificate]]);
+    expect(report.revocationChecks).toMatchObject([{ at, status: 'good' }, { at, status }]);
+  });
+
+  it('keeps checking every pair past missing evidence and gives revocation priority', async () => {
+    const doc = Document.Open(await signWith(leaf));
+    const getCRL = vi.fn().mockReturnValueOnce(undefined).mockReturnValueOnce(revoked);
+    const [report] = await doc.VerifySignatures({ ...opts, revocationPolicy: complete, getCRL });
+    expect(report.revocation).toBe('unchecked');
+    expect(report.revocationPolicy).toMatchObject({ status: 'revoked', satisfied: false });
+    expect(getCRL).toHaveBeenCalledTimes(2);
+  });
+
+  it('does not pass complete coverage with no selected trust path or an empty set of pairs', async () => {
+    const doc = Document.Open(await signWith(leaf));
+    const request = { at, revocationPolicy: complete, getCRL: () => good };
+    const [unchecked] = await doc.VerifySignatures(request);
+    expect(unchecked).toMatchObject({ chain: 'unchecked', revocationPolicy: { satisfied: false, status: 'unchecked' } });
+    for (const trustAnchors of [[leaf.certificate], [buildSigner({ type: 'ec' }).certificate]]) {
+      const [report] = await doc.VerifySignatures({ ...opts, ...request, trustAnchors });
+      expect(report.revocation).toBe('good');
+      expect(report.revocationPolicy).toMatchObject({ satisfied: false, status: 'unknown' });
+    }
+  });
+
+  it('keeps the original method and coverage through callbacks for two intermediates', async () => {
+    const lower = issueCert({ type: 'ec', commonName: 'Lower', issuer: ca, ca: true, crlSign: true });
+    const child = issueCert({ type: 'ec', commonName: 'Child', issuer: lower, digitalSignature: true });
+    const responses = [buildCrl({ issuer: lower }), good, revoked];
+    const [report] = await Document.Open(await signWith(child)).VerifySignatures({
+      at, trustAnchors: [root.certificate], hostTrust: () => ({ roots: [], intermediates: [ca.certificate, lower.certificate] }),
+      revocationPolicy: { coverage: 'complete', method: 'crl' },
+      getCRL() {
+        this.revocationPolicy!.coverage = 'signer';
+        this.revocationPolicy!.method = 'ocsp';
+        return responses.shift();
+      },
+    });
+    expect(report.revocationChecks?.map(c => c.status)).toEqual(['good', 'good', 'revoked']);
+    expect(report.revocationPolicy).toEqual({ coverage: 'complete', method: 'crl', status: 'revoked', satisfied: false });
+  });
+
+  it('honors OCSP-only checks across the whole path and snapshots the policy before host trust', async () => {
+    const top = issueCert({ type: 'ec', commonName: 'OCSP root', ca: true, digitalSignature: true });
+    const mid = issueCert({ type: 'ec', commonName: 'OCSP CA', ca: true, digitalSignature: true, issuer: top });
+    const child = issueCert({ type: 'ec', commonName: 'OCSP leaf', issuer: mid, digitalSignature: true });
+    const doc = Document.Open(await signWith(child));
+    const policy: RevocationPolicy = { coverage: 'complete', method: 'ocsp' };
+    const [report] = await doc.VerifySignatures({
+      at, revocationPolicy: policy, hostTrust() {
+        policy.coverage = 'signer';
+        policy.method = 'crl';
+        return { roots: [top.certificate], intermediates: [mid.certificate] };
+      },
+      getCRL() { throw new Error('CRL disabled'); },
+      getOCSP(cert, issuer) {
+        const responder = Buffer.from(issuer).equals(top.certificate) ? top : mid;
+        return buildOcspResponse({ cert, issuer, responder, producedAt: at, status: 'good' });
+      },
+    });
+    expect(report.revocationPolicy).toEqual({ coverage: 'complete', method: 'ocsp', status: 'good', satisfied: true });
+    expect(report.revocationChecks?.map(c => c.evidence)).toEqual([
+      [{ method: 'ocsp', source: 'callback', status: 'good' }],
+      [{ method: 'ocsp', source: 'callback', status: 'good' }],
+    ]);
+  });
+
+  it('rejects invalid policies before callbacks can run', async () => {
+    const doc = Document.Open(await signWith(leaf));
+    const hostTrust = vi.fn(opts.hostTrust);
+    for (const invalid of [{}, { coverage: 'all' }, { coverage: 'complete', method: 'any' }]) {
+      await expect(doc.VerifySignatures({ ...opts, hostTrust, revocationPolicy: invalid as RevocationPolicy }))
+        .rejects.toThrow(TypeError);
+    }
+    expect(hostTrust).not.toHaveBeenCalled();
+  });
 
   it('keeps a good signer separate from a revoked intermediate and never checks the anchor', async () => {
     const doc = Document.Open(await signWith(leaf));

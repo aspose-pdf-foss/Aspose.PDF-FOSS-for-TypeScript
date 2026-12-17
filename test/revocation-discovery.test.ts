@@ -43,6 +43,19 @@ describe('VerifySignatures opt-in revocation discovery', () => {
   let signed: Uint8Array;
   beforeAll(async () => { signed = await sign(buildClassicPdf(1), 'Signer'); });
 
+  it('applies CRL-only selection to supplied material, callbacks and discovery before deciding coverage', async () => {
+    const transport = vi.fn((request: RevocationTransportRequest) => reply(request, bytes('crl')));
+    const [report] = await Document.Open(signed).VerifySignatures({
+      at, trustAnchors: [issuer], revocationPolicy: { coverage: 'complete', method: 'crl' },
+      offline: new Map([['Signer', { ocsp: bytes('goodOcsp') }]]),
+      getOCSP() { throw new Error('OCSP disabled'); },
+      revocationDiscovery: discovery(transport),
+    });
+    expect(transport.mock.calls.map(([r]) => r.url)).toEqual([origin + '/crl']);
+    expect(report.revocationChecks?.[0].evidence).toEqual([{ method: 'crl', source: 'discovery', status: 'revoked' }]);
+    expect(report.revocationPolicy).toEqual({ coverage: 'complete', method: 'crl', status: 'revoked', satisfied: false });
+  });
+
   it('makes no requests by default even when the signer advertises endpoints', async () => {
     const fetch = vi.spyOn(globalThis, 'fetch').mockRejectedValue(new Error('unexpected HTTP request'));
     const [report] = await Document.Open(signed).VerifySignatures({ at });

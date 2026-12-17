@@ -21,6 +21,14 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ### Added
 
+- **Require revocation checks across a trusted certificate path.**
+  `VerifySignatures` accepts a [revocation policy](README.md#require-complete-revocation-coverage)
+  for the signer or every certificate below the trust anchor. Select OCSP,
+  CRLs or either method. A revoked intermediate fails complete coverage
+  even when the signer is good. Missing, stale or unrelated evidence also
+  leaves the requirement unsatisfied. The signer verdict and default
+  callback scope stay unchanged. (lpfg.3)
+
 - **Inspect revocation material embedded in CMS signatures.**
   `VerifySignatures` now returns [archival inputs](README.md#inspect-revocation-material-inside-cms)
   in `cmsRevocation`, including SignedData CRLs and Adobe signed-attribute

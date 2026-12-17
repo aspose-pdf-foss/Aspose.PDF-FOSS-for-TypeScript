@@ -7504,7 +7504,7 @@ processed units that were skipped; they are not a global percentage.
 
 The public entry points are organized around `Document` and `Page` (the core object model),
 `StdFont`/`EmbeddedFont` (text authoring), `Annotation` and `Field` (interactive content), and
-per-capability builders such as `PageGraphics`, `Flow` and `Table` — 665 public types plus 188
+per-capability builders such as `PageGraphics`, `Flow` and `Table` — 667 public types plus 188
 functions, classes and constants, grouped below by capability. Every name `index.ts` exports appears in one
 of these tables.
 
@@ -7943,6 +7943,8 @@ for work-unit boundaries and mutation/lifetime rules.
 | `ResolvedFamily` | A family with all four faces filled. |
 | `ResolvedPadding` | Padding with every side settled to a number. |
 | `RevocationMaterial` | Raw revocation material for one certificate (DER bytes, as fetched). |
+| `RevocationPolicy` | Select [signer or complete coverage](#require-complete-revocation-coverage) and allow OCSP, CRLs or either method. |
+| `RevocationPolicyResult` | Requested coverage, resolved method, aggregate `status` and whether the revocation requirement was `satisfied`. |
 | `ReplaceAdjust` | What the rest of a line does when a replacement changes its width: `'none'`, `'shiftRest'`, `'spaceWidth'` or `'reflow'` (re-wrap the paragraph). |
 | `ReplaceFontOptions` | What `doc.ReplaceFont` takes: `{ positions, fallbackFonts }` — `positions` `'keep'` (the default) or `'natural'`, `fallbackFonts` tried in order for a glyph the new font cannot draw. |
 | `ReplaceFontRefusal` | Why `doc.ReplaceFont` left a page, an appearance, a pattern or a Type 3 font untouched: `'vertical'` (vertical text and a Standard-14 `to`), `'shared-form'` when a form's drawings could not be told apart, `'type3-glyph'` for a Type 3 font with no `/Resources` of its own, or `'pattern'` for a pattern with none painted under several resource dictionaries. |
@@ -8019,7 +8021,7 @@ for work-unit boundaries and mutation/lifetime rules.
 | `ValidationIssue` | A single validation finding. |
 | `ValueCheckReport` | What `Form.CheckValues()` found: the `rejected` values and the `unrecognised` scripts. |
 | `ValueRejection` | A field value its own recognised keystroke or validate rule rejects: `{ field, trigger, rule, value, message }`. |
-| `VerifyOptions` | Configure `trustAnchors`, `hostTrust`, `at`, `shadowAnalysis`, `offline`, `getOCSP`, `getCRL`, `checkIntermediates` or opt-in [`revocationDiscovery`](#discover-revocation-endpoints). |
+| `VerifyOptions` | Configure `trustAnchors`, `hostTrust`, `at`, `shadowAnalysis`, `offline`, `getOCSP`, `getCRL`, `checkIntermediates`, [`revocationPolicy`](#require-complete-revocation-coverage) or opt-in [`revocationDiscovery`](#discover-revocation-endpoints). |
 | `WatermarkCandidate` | What `doc.FindWatermarks` returns: an `XObjectWatermark` or a `TextWatermark`, each with `pages`, `bbox` and `occurrences`. |
 | `WatermarkOccurrence` | One place a watermark candidate was found: `page`, `bbox`, and its own `text` or its `Do`'s `addr`. |
 | `WatermarkOptions` | Options for AddWatermark. |
@@ -8259,6 +8261,7 @@ for work-unit boundaries and mutation/lifetime rules.
 | `revocation` | The signer certificate's status from the available evidence. |
 | `certificatePath` | DER certificates in signer-first order when path validation ran. A trusted path ends at the selected anchor. An untrusted path can be incomplete. |
 | `revocationChecks` | [Results by issuer pair](#evaluate-revocation-evidence) for the signer and intermediates. A trust anchor has no row. |
+| `revocationPolicy` | [Policy result](#require-complete-revocation-coverage) when requested. A good signer can still fail complete coverage. |
 | `cmsRevocation` | Optional [archived CRLs and OCSP responses](#inspect-revocation-material-inside-cms) with their CMS source. Extraction alone establishes no certificate status. |
 | `coversWholeFile` and `modifications` | Whether later revisions exist and which objects changed. |
 | `docMDP`, `fieldMDP` and `structureFindings` | Permission checks and structural findings to review alongside the cryptographic results. |
@@ -8485,6 +8488,61 @@ over a CRL. The raw `ocspStatus` and `crlStatus` helpers look up entries.
 Use `checkRevocation` to authenticate evidence for a specific certificate
 and issuer.
 
+#### Require Complete Revocation Coverage
+
+Set `revocationPolicy.coverage` to `'complete'` to require a good result
+for every certificate below the selected trust anchor. This enables
+intermediate checks even if `checkIntermediates` is false. Use callbacks
+that can supply evidence for each issuer pair. They can read a local cache.
+The field-name map, embedded DSS evidence and opt-in endpoint discovery
+still apply only to the signer.
+
+```ts
+const reports = await doc.VerifySignatures({
+  trustAnchors: [rootDer],
+  at: evaluationDate,
+  revocationPolicy: { coverage: 'complete', method: 'crl' },
+  getCRL: (certificate, issuer) => lookupCrl(certificate, issuer),
+});
+
+for (const report of reports) {
+  const policy = report.revocationPolicy;
+  console.log(report.name, report.revocation, policy?.status);
+  if (!policy?.satisfied) {
+    for (const check of report.revocationChecks ?? []) {
+      if (check.status !== 'good') console.log(check.certificate, check.status, check.at);
+    }
+  }
+}
+```
+
+For a trusted path with one intermediate, the signer and policy can give
+different answers.
+
+| Signer | Intermediate | Complete status | `satisfied` |
+|---|---|---|---|
+| Good | Good | `good` | `true` |
+| Good | Revoked | `revoked` | `false` |
+| Good | Unknown (stale or wrong issuer) | `unknown` | `false` |
+| Good | Unchecked (missing) | `unchecked` | `false` |
+
+A revoked certificate takes priority, followed by an unknown result
+and then a missing check. Complete coverage requires a trusted path
+with at least one non-anchor certificate. A good signer on an untrusted
+or unchecked path, or a signer trusted directly as an anchor, cannot
+establish that coverage. Its good signer result gives an `unknown`
+complete status.
+
+Choose `method: 'ocsp'` or `'crl'` to restrict the evidence evaluated,
+the callbacks invoked and the endpoints contacted. The default `'either'`
+keeps the existing OCSP-first evaluation and CRL fallback. The policy
+alone never enables network discovery.
+
+Use `coverage: 'signer'` to apply the policy only to the signer. Omitting
+`revocationPolicy` leaves the policy result absent. In every mode,
+`report.revocation` describes the signer. Check integrity, signature
+validity and chain trust separately from the policy result.
+
 #### Inspect Revocation Material Inside CMS
 
 A PDF can carry revocation material inside a signature even when it has
@@ -8535,7 +8593,9 @@ CRLs and OCSP responses also have the [revocation limits](#evaluate-revocation-e
 `RevocationTransport` to enable discovery for signers with valid signatures,
 intact PDF digests, and cryptographically matched issuers. Discovery starts
 only when [the selected evidence](#evaluate-revocation-evidence) leaves
-revocation unknown or unchecked. It tries allowed OCSP endpoints with a DER POST, followed by CRL GET
+revocation unknown or unchecked. Discovery skips methods excluded by the
+[revocation policy](#require-complete-revocation-coverage). By default it
+tries allowed OCSP endpoints with a DER POST, followed by CRL GET
 requests for direct, unrestricted distribution points. [OCSP HTTP profile](https://www.rfc-editor.org/rfc/rfc6960.html#appendix-A) · [CRL distribution points](https://www.rfc-editor.org/rfc/rfc5280.html#section-4.2.1.13)
 
 ```ts
