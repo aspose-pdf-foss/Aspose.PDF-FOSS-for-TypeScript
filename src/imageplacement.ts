@@ -10,11 +10,14 @@ import { visitPageBytes, type ImageEvent, type Matrix } from './text.js';
 import { name, type PdfDict, type PdfStream } from './types.js';
 import { UnsupportedFeatureError, rethrowLimit } from './errors.js';
 
-/** A measured draw bound to its source. Enumerate again after a content edit. */
+/** One draw in content order. Keep the original result to call its methods.
+ *  Measurements are snapshots. A stale target raises `RangeError`, so
+ *  enumerate again after editing. Form depth and structure can limit edits. */
 export interface EditableImagePlacement extends ImagePlacement {
-  /** Omit this draw. Shared image resources and other draws survive. */
+  /** Omit this draw. Resources can survive, so this is unsuitable for redaction. */
   Hide(): void;
-  /** Paint a new image in this draw's footprint, promoting inline data to an XObject. */
+  /** Paint encoded JPEG, PNG, BMP or TIFF bytes in the original footprint.
+   *  Inline data becomes an XObject. The TIFF `page` option is zero-based. */
   Replace(data: Uint8Array, options?: ReplaceImageOptions): void;
 }
 

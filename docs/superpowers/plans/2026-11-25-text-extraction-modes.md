@@ -1,5 +1,8 @@
 # Text extraction modes and paragraph continuation implementation plan
 
+> `jlcc.1` adds opt-in outline recovery to page reads and searches.
+> See the [verification guide](../notes/2026-12-17-font-recovery-and-postscript.md).
+
 [Approved design](../specs/2026-11-25-text-extraction-modes-design.md)
 
 1. Exercise the public text API on a page whose emission and visual order differ. Add a fixed-pitch column fixture, a rotated page and rotated baseline, intersecting clip regions and a partially selected ActualText span. Confirm failures before extending `TextReadOptions` and the extraction path in `src/text.ts`. Keep the default reading layout, font decoding and visibility handling shared with existing reads.

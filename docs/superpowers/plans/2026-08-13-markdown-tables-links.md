@@ -1,5 +1,8 @@
 # Markdown Tables and Links Implementation Plan
 
+> `gl6o.3.3` · Tables use content-based widths. Cells accept links, inline images and notes.
+> See the [current behavior and verification steps](../notes/2026-12-17-markdown-authoring.md).
+
 > **For agentic workers:** REQUIRED SUB-SKILL: Use superpowers:subagent-driven-development (recommended) or superpowers:executing-plans to implement this plan task-by-task. Steps use checkbox (`- [ ]`) syntax for tracking.
 
 **Goal:** Render Markdown tables and place `/URI` link annotations, closing the two constructs `gl6o.3.2` shipped in `skipped`.

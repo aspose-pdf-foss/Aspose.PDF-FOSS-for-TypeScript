@@ -72,9 +72,9 @@ export class InlineImageInfo {
   /** Remove this image from the page: the `BI … EI` op and, where it forms one,
    *  the enclosing `q [cm…] BI…EI Q` placement group.
    *
-   *  Removes exactly ONE draw. That differs from `ImageInfo.Remove`, which
-   *  takes every draw of a resource key, and the difference is not a choice:
-   *  an inline image IS a single draw, so a handle names one occurrence.
+   *  Removes the addressed operator. For one invocation of a reused form,
+   *  use `Hide()` on the corresponding `page.GetImagePlacements()` result.
+   *  The placement also supports `Replace` for inline images.
    *
    *  Nothing is pruned from `/Resources` — an inline image occupies no resource
    *  entry, which is the whole point of the format.

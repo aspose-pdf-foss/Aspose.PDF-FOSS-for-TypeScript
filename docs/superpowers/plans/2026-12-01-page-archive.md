@@ -1,5 +1,8 @@
 # Page archive implementation plan
 
+> `8v1q.2` adds per-call renderers with private snapshots and bounded RGBA output.
+> See the [verification guide](../notes/2026-12-17-image-placement-and-raster-tools.md).
+
 `Document.ExportPageArchive` writes a stored ZIP with a version 1 `pages`
 manifest. PDF mode copies one file per selected page or one file for the
 whole selection. Split mode uses the same [source page groups](../specs/2026-11-30-document-segments-design.md)

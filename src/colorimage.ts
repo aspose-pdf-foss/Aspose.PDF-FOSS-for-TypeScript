@@ -117,7 +117,7 @@ function stripFilter(src: PdfDict, length: number): PdfDict {
  * The best route available and the only one that works below 8 bits per
  * component -- a decode hands sub-8-bpc samples back still packed, so the
  * sample routes cannot touch them, while an index is an index whatever its
- * width. It is also lossless and shrinks the palette.
+ * width. Only the palette colours change. Its size depends on the target.
  */
 function convertIndexed(
   stream: PdfStream, resolve: Resolve, inflate: Inflate, to: TargetSpace,

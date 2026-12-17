@@ -5,19 +5,16 @@ import { resolveFootnotes } from './mdgfm.js';
 
 /** Options for `parseMarkdown`. */
 export interface MarkdownOptions {
-  /** Enable the five GitHub Flavored Markdown extensions: tables, task list
-   *  items, strikethrough, extended autolinks and disallowed raw HTML.
-   *
-   *  Off by default, so the default path is strict CommonMark 0.31.2 — the one
-   *  the 652-case conformance suite pins. */
+  /** Enable pipe tables, task items, strikethrough, extended autolinks and
+   *  footnotes. Defaults to CommonMark 0.31.2. Raw HTML stays in the tree.
+   *  HTML consumers can apply `filterDisallowedHtml` separately. */
   gfm?: boolean;
 }
 
 /** Parse CommonMark 0.31.2 into an abstract syntax tree.
  *
- *  Never throws: every string is a valid Markdown document. Unlike every other
- *  parser in this library there is no PdfParseError path — damage shows up as
- *  literal text. */
+ *  Unrecognized syntax stays literal. The result has no source positions
+ *  and can be passed directly to any `AddMarkdown` method. */
 export function parseMarkdown(src: string, options?: MarkdownOptions): MdDocument {
   const gfm = options?.gfm === true;
   // Line endings normalize on entry and NUL becomes U+FFFD, as the spec requires.

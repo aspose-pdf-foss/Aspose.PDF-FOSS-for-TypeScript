@@ -1,5 +1,8 @@
 # Rich inline runs in the Flow text engine
 
+> `gl6o.3.1` · Flow now supports per-line leading, inline images and linked note marks.
+> See the [current behavior and verification steps](../notes/2026-12-17-markdown-authoring.md).
+
 Design for `aspose-pdf-foss-for-ts-gl6o.3.1`, the first of three pieces of
 `gl6o.3` (Render Markdown into Flow and directly onto a page), itself the third
 child of the `gl6o` epic.

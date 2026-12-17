@@ -26,11 +26,10 @@ export interface OptimizeOptions extends OperationControlOptions {
   compress?: boolean;
   /** Prune /AcroForm /DR entries nothing in the document names. Lossless. */
   dr?: boolean;
-  /** Remove the embedded program of fonts naming a Latin Standard-14 face,
-   *  which every viewer draws from built-in outlines. OFF by default: the page
-   *  then renders in the VIEWER's face, not the one the author embedded.
-   *  Declined per font, with a reason, wherever the swap could change which
-   *  glyph a code draws, and for a document declaring PDF/A, PDF/X or PDF/UA. */
+  /** Remove eligible simple Type 1 programs naming a Latin Standard-14 face.
+   *  Off by default. Viewer substitution can move ink despite unchanged widths.
+   *  Every user of a shared descriptor must qualify. PDF/A, PDF/X and PDF/UA
+   *  declarations block removal. See `unembedded` and `unembedSkipped`. */
   unembedStandard14?: boolean;
   /** LOSSY: recompress images to JPEG. Off unless set. There is deliberately no
    *  `true` shorthand — it would mean "degrade my images at settings I did not

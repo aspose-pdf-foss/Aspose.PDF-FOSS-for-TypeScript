@@ -1,5 +1,8 @@
 # Tagged Markdown for PDF/UA Implementation Plan
 
+> `gl6o.4` · Validate the saved document after setting language and title and checking rendering diagnostics.
+> See the [current behavior and verification steps](../notes/2026-12-17-markdown-authoring.md).
+
 > **For agentic workers:** REQUIRED SUB-SKILL: Use superpowers:subagent-driven-development (recommended) or superpowers:executing-plans to implement this plan task-by-task. Steps use checkbox (`- [ ]`) syntax for tracking.
 
 **Goal:** Make a tagged Markdown document pass `ValidatePdfUa`, by fixing the two structure defects that keep it from doing so and adding the two options that spare the caller three undocumented calls.

@@ -4,10 +4,10 @@
  * A YCbCr JPEG's Y channel IS Rec. 601 luma, so greying one by decoding to RGB
  * and re-encoding re-derives, lossily, a number the file already holds exactly.
  * Keeping component 0's quantized coefficients and its quantization table
- * verbatim and dropping the chroma is exact, generation-free, and smaller.
+ * verbatim preserves luma without requantization. File size can change.
  *
- * Pure: bytes in, bytes out, no PDF objects. Declines rather than throwing, so
- * a caller falls back to the sample route with nothing to catch.
+ * Unsupported frames can fall back to sample conversion. Load-limit errors
+ * propagate through the caller.
  */
 import { ZIGZAG, decodeJpegFrame, jpegTransform } from './jpeg.js';
 import { isHierarchical } from './jpeghier.js';

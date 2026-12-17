@@ -1,5 +1,8 @@
 # Image placement edits implementation plan
 
+> `8v1q.1` binds each measured occurrence to its own edit methods.
+> See the [verification guide](../notes/2026-12-17-image-placement-and-raster-tools.md).
+
 **Goal** — Implement the approved placement methods for Beads `8v1q.1`.
 
 **Architecture** — Bind a draw to the content walk and edit through

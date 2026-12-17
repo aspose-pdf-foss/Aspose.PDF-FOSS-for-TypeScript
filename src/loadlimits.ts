@@ -90,9 +90,10 @@ export interface LoadLimitValues {
    *  page and every form, pattern and appearance it draws. Document-wide
    *  rewrites, which parse each stream once, count per stream. */
   readonly maxContentTokens: number | null;
-  /** Pixels in a working canvas, before allocation. `ToImage`'s width, height
-   *  and scale are the caller's own to get wrong; this bounds geometry the
-   *  DOCUMENT declares. */
+  /** Pixel budget before allocation. Applies to a page canvas unless both
+   *  dimensions are explicit in built-in rendering outside an archive.
+   *  Custom backends and render archives always check it. `composeImages`
+   *  counts the padded PNG strip or the sum of all TIFF frame areas. */
   readonly maxCanvasPixels: number | null;
 
   // ---- ibzo.12, embedded and added font programs ----

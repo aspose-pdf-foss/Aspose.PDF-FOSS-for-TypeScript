@@ -15,6 +15,9 @@ reader's machine. In the Arial CID case, removing 15,034 bytes changed
 bytes explicitly to the TypeScript substitution handler reproduced each
 of the seven embedded baselines exactly.
 
+For the shipped option see [Check Standard-14 Font Removal](../../../README.md#check-standard-14-font-removal).
+The [font regression guide](2026-12-17-font-recovery-and-postscript.md) covers the related reader and optimizer checks.
+
 ## Decision criteria
 
 These are proposed screening thresholds for this study. No caller has

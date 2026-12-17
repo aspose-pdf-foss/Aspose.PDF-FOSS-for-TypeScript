@@ -1,8 +1,8 @@
 # CommonMark spec suite — provenance
 
 The official conformance suite for CommonMark, here to validate `parseMarkdown`
-against expectations this repo did not author. See
-`docs/superpowers/specs/2026-08-11-commonmark-parser-design.md`.
+against upstream expectations. See the [parser design](../../../docs/superpowers/specs/2026-08-11-commonmark-parser-design.md)
+and [Markdown verification guide](../../../docs/superpowers/notes/2026-12-17-markdown-authoring.md).
 
 **Source:** <https://spec.commonmark.org/0.31.2/spec.json>, the machine-readable
 dump of the CommonMark 0.31.2 specification, published by the CommonMark project
@@ -40,8 +40,9 @@ expectations agreeing with each other and both disagreeing with CommonMark.
 
 ## What it does NOT cover
 
-- **GFM.** No tables, strikethrough, task lists or extended autolinks. That is
-  `gl6o.2`, which brings its own fixture.
+- **GFM.** See the [extension examples](../gfm/PROVENANCE.md) and
+  [footnote examples](../gfm-footnotes/PROVENANCE.md). The second run of
+  this corpus with GFM enabled pins five autolink differences.
 - **The AST.** The expectations are HTML, so the suite is blind to every
   distinction the rendering collapses — list tightness above all, which drives
   paragraph spacing in Flow. `test/markdown-ast.test.ts` exists for exactly the

@@ -1,5 +1,8 @@
 # Cross-reference recovery Implementation Plan
 
+> `dxfk.1` · The reader keeps usable entries and retries failed offsets against scanned copies.
+> See the [current behavior and verification steps](../notes/2026-12-17-damaged-pdf-recovery.md).
+
 > **For agentic workers:** REQUIRED SUB-SKILL: Use superpowers:subagent-driven-development (recommended) or superpowers:executing-plans to implement this plan task-by-task. Steps use checkbox (`- [ ]`) syntax for tracking.
 
 **Goal:** Open a PDF whose cross-reference structure is damaged, by sweeping the

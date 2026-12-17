@@ -77,5 +77,6 @@ Pass `Document.New(PageFormat.custom(400, 600))` to
 PNG measured 171 × 256 pixels. Verify rotation, crop, enlargement and
 page order on nonblank pages. Test explicit built-in dimensions and a
 custom backend separately because the canvas limit applies differently.
+See the [raster backend and composition checks](2026-12-17-image-placement-and-raster-tools.md).
 
 [Design](../specs/2026-11-16-thumbnails-design.md) · [Fitting and rendering](../../../src/raster.ts) · [Thumbnails](../../../test/thumbnails.test.ts) · [Backend snapshots and limits](../../../test/raster-backend.test.ts)

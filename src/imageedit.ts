@@ -71,8 +71,7 @@ export interface ReplaceImageOptions {
  *
  *  Copy-on-write and scoped to `page`: a fresh XObject is built and this page's
  *  resource keys repointed at it, so an image shared with another page leaves
- *  that page alone. If nothing else pointed at the old object, `Save()` sweeps
- *  it — the file is the same size either way.
+ *  that page alone. A full save sweeps the old object if it is unreachable.
  *
  *  The new image is STRETCHED into the existing footprint whatever its
  *  proportions: the `cm` that sizes an image lives in the content stream, and
@@ -116,9 +115,8 @@ export function replaceImage(
 export interface RemoveImageOptions {
   /** Also prune every now-unreferenced /Font, /XObject and /ExtGState name from
    *  the page and each edited form, as redaction does. Default false, which
-   *  removes only this image's own entry. Either way `Save()` sweeps objects
-   *  nothing points at, so this changes which /Resources entries survive, not
-   *  which objects reach the file. */
+   *  removes only the target's entries. Pruning additional names can make
+   *  more objects unreachable on the next full save. */
   sanitize?: boolean;
 }
 

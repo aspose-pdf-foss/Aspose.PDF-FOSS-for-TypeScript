@@ -1,5 +1,8 @@
 # Degrading a corrupt /ObjStm Implementation Plan
 
+> `dxfk.3` · Partial streams report identifiable losses even when the cross-reference structure is intact.
+> See the [current behavior and verification steps](../notes/2026-12-17-damaged-pdf-recovery.md).
+
 > **For agentic workers:** REQUIRED SUB-SKILL: Use superpowers:subagent-driven-development (recommended) or superpowers:executing-plans to implement this plan task-by-task. Steps use checkbox (`- [ ]`) syntax for tracking.
 
 **Goal:** Open a PDF whose `/ObjStm` payload is damaged, keeping every object

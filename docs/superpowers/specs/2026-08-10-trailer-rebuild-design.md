@@ -1,5 +1,8 @@
 # Rebuilding a trailer from recovered objects
 
+> `dxfk.2` · A surviving trailer takes priority. Synthesis records the catalog candidates and metadata source.
+> See the [current behavior and verification steps](../notes/2026-12-17-damaged-pdf-recovery.md).
+
 Closes `dxfk.2`, the second child of epic `dxfk` (robust parsing of damaged
 files). Builds directly on `dxfk.1`, whose design is
 `2026-08-07-xref-recovery-design.md`.

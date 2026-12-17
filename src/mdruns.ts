@@ -25,17 +25,11 @@ export interface RunContext {
   family: ResolvedFamily;
   /** The block's own font size, which an inline code span scales against. */
   fontSize: number;
-  /** How an inline image becomes a box on the line (`z77w`).
-   *
-   *  ABSENT for a block that cannot place one — a table cell, whose `addCell`
-   *  takes runs and nothing else — where an inline image keeps falling back to
-   *  its alt text and reporting itself. That is what makes the restriction a
-   *  property of the CALLER rather than a rule repeated in this module. */
+  /** Resolve inline images in paragraphs, headings, lists and table cells.
+   *  An unresolved image contributes its alt text and a diagnostic. */
   atomic?: AtomicResolver;
-  /** How a footnote citation becomes a note (v9j3.3.1). ABSENT where a
-   *  citation cannot be honoured — a table cell, a note body — and then the
-   *  citation is drawn as its literal `[^label]` and reported as
-   *  {@link RunContext.noteRefusal}. */
+  /** Resolve a citation, including one in a table cell. Inside a note body
+   *  this is absent, so nested citations stay literal and are reported. */
   note?: NoteResolver;
   /** The `skipped` entry for a citation {@link RunContext.note} cannot take. */
   noteRefusal?: string;

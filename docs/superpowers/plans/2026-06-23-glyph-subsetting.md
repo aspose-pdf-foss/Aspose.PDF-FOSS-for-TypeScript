@@ -1,5 +1,8 @@
 # Glyph Subsetting (gnr.3 / Track S) Implementation Plan
 
+> `jlcc.3` adds bounded outline assembly and preserves its tables during subsetting.
+> See the [verification guide](../notes/2026-12-17-font-recovery-and-postscript.md).
+
 > **For agentic workers:** REQUIRED SUB-SKILL: Use superpowers:subagent-driven-development (recommended) or superpowers:executing-plans to implement this plan task-by-task. Steps use checkbox (`- [ ]`) syntax for tracking.
 
 **Goal:** Build a minimal valid `glyf` sfnt from a parsed `SfntFont` plus a set of used glyph ids, returning the subset bytes and an original→subset GID map.

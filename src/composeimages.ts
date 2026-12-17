@@ -145,8 +145,12 @@ function openStill(data: Uint8Array, limits: LoadLimits): Still {
   }
 }
 
-/** Compose encoded still images at their stored pixel dimensions, in order.
- * GIF and TIFF contribute their first frame. Unused PNG pixels stay transparent. */
+/** Combine a nonempty array of encoded PNG, JPEG, BMP, GIF or TIFF files.
+ *  Preserve input order and stored pixel dimensions. GIF and TIFF supply
+ *  their first frame. PNG strips use transparent padding. TIFF keeps each
+ *  frame at native size. The result is an encoded file.
+ *  Check `maxFileBytes` per file, `maxImagePixels` per input and
+ *  `maxCanvasPixels` for the layout before decoding pixels. */
 export function composeImages(inputs: readonly Uint8Array[], options: ComposeImagesOptions): Uint8Array {
   if (!Array.isArray(inputs)) throw new TypeError('composeImages: expected an array of images');
   if (!inputs.length) throw new RangeError('composeImages: at least one image is required');

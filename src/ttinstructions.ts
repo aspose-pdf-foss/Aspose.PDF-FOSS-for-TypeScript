@@ -306,6 +306,9 @@ function prepare(font: SfntFont, charge: Charge): Setup | null {
   }
 }
 
+/** Use a completed program only if a visible point moves more than 1/20 em
+ *  along either axis. Unsupported programs keep stored contours. Resource
+ *  limits propagate even when font setup has already been cached. */
 export function instructedOutline(font: SfntFont, gid: number, contours: GlyphPoint[][],
   code: Uint8Array, account: Charge): GlyphPoint[][] {
   let steps = 0;

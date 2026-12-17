@@ -385,25 +385,27 @@ function startxrefIsUsable(buf: ByteInput): boolean {
  *  trailer that no longer existed anywhere in the file. */
 export type { TrailerChoice } from './rebuild.js';
 
-/** How {@link Document.Open} obtained its cross-reference data. Absent on a
- *  clean parse; present when the file was damaged and had to be recovered. */
+/** Recovery performed while opening a PDF. Check {@link Document.Validate}
+ *  separately for page-tree issues. Neither check guarantees intact content. */
 export interface RecoveryReport {
+  /** First trigger. Partial object streams alone do not require a file scan. */
   reason: 'startxref-unreadable' | 'xref-unparsable'
         | 'object-parse-failure' | 'root-not-catalog'
         | 'objstm-undecodable';
-  /** e.g. 'startxref pointed at offset 91234, past end of file' */
+  /** Diagnostic for the trigger. Use `reason` for programmatic decisions. */
   detail: string;
-  /** Objects whose offset came from the sweep rather than the xref. */
+  /** Object numbers in a rebuilt cross-reference map, or repairs to a
+   *  readable map including alternate offsets and lenient retries. An entry
+   *  in a rebuilt map can also appear in `lost` if its body failed to parse. */
   repaired: number[];
-  /** Objects that never parsed; null in the model. Carries both a failed parse
-   *  and an object a damaged /ObjStm declared but did not produce. */
+  /** Known failed objects and missing members identified by stream headers.
+   *  A damaged header may leave further losses unidentifiable. */
   lost: number[];
   /** Present only when no trailer survived and one was rebuilt from the
    *  objects; describes what synthesis chose. */
   trailer?: TrailerChoice;
-  /** Present when any /ObjStm container decoded only partially; one record per
-   *  damaged container. This is the one loss recovery cannot backfill — an
-   *  object inside a container exists nowhere else in the file. */
+  /** One record per object stream decoded with damage, even if the primary
+   *  `reason` concerns the cross-reference structure. */
   objectStreams?: ObjStmDamage[];
 }
 
@@ -655,8 +657,9 @@ export class Document {
    *  to after it was first written. False for an unknown chain, since an
    *  unreadable structure is not evidence of an update. */
   get hasIncrementalUpdates(): boolean { return this.revisions.length > 1; }
-  /** Set when Open had to recover from a damaged cross-reference structure;
-   *  undefined after a clean parse. */
+  /** Repairs and known losses from opening this file, including partial
+   *  object streams. Undefined after a clean open. For incremental edits
+   *  or signing, first save a full rewrite and reopen the new bytes. */
   recovery?: RecoveryReport;
 
   /** The resource policy this document was opened under (`ibzo`) — what the
@@ -929,6 +932,10 @@ export class Document {
     return inspectSource(buf, options.limits ?? LoadLimits.defaults);
   }
 
+  /** Parse PDF bytes under the supplied load limits. Recovery is automatic.
+   *  Inspect {@link recovery} on success and use {@link Document.Preflight}
+   *  to examine the original structure. Unrecoverable damage can still
+   *  raise `PdfParseError`. Exceeding a limit raises `ResourceLimitError`. */
   static Open(buf: Uint8Array, opts: OpenOptions = {}): Document {
     return Document.openBytes(buf, opts);
   }
@@ -993,9 +1000,8 @@ export class Document {
       };
     }
 
-    // Nothing to merge with: the cross-reference structure is gone, so both the
-    // entry map and the trailer come from the sweep. This is the lossy case —
-    // objects inside an /ObjStm carry no `N G obj` header and cannot be found.
+    // The sweep finds containers. The build pass registers their readable
+    // members after decryption, before any missing trailer is synthesized.
     if (xrefFailure) {
       buf = sourceImage(buf);
       const sweep = sweepObjects(buf, limits);
@@ -1106,12 +1112,8 @@ export class Document {
       }
       pass = yield* Document.build(buf, merged, trailer, { ...opts, ...pass.credentials }, sweep.candidates, budget);
       report.repaired = pass.repaired;
-      // Strictness: reaching here means readXref succeeded, and the reason being
-      // `object-parse-failure` means /Root resolved to a catalog (otherwise the
-      // reason would be `root-not-catalog`). So the document is structurally
-      // sound and an object that still will not parse is a genuine error —
-      // exactly as before this feature existed. The sweep was a repair attempt,
-      // not a licence to degrade. Only an already-damaged file degrades to null.
+      // Object failures take priority over the catalog check above. With a
+      // readable xref, a persistent failure on that path remains fatal.
       //
       // `lostInObjStm` is deliberately not consulted here: an object inside a
       // container never had a repair to fail, so the rule this guard states does
@@ -1333,8 +1335,7 @@ export class Document {
     // the loader that decrypts, which is why it is called here and not earlier.
     if (alternates) {
       const ex = expandObjectStreams(entries, parseEntry, limits);
-      // What the containers DECLARED joins what the sweep found; together they
-      // are the objects this recovery will try to build.
+      // Decoded members fill gaps in the entry map. Count them too.
       limits.enforce('maxObjects', entries.size, 'recovered objects');
       repaired.push(...ex.added);
       for (const d of ex.damaged) damagedStreams.set(d.container, d);
@@ -1490,7 +1491,9 @@ export class Document {
   }
 
   /** Synchronously append a bounded PostScript/EPS job. Each call has its own
-   * interpreter and font registry; a failure leaves the destination unchanged. */
+   * interpreter and font registry. Horizontal `Identity-H` jobs with one
+   * `CIDFontType 2` descendant may download glyphs via `GlyphDirectory`.
+   * A failed job leaves the destination unchanged. */
   AddPostScript(bytes: Uint8Array, options: PostScriptOptions = {}): PostScriptResult {
     const job = runPostScriptImport(bytes, options, this.loadLimits);
     return { pages: appendPsPages(this, job.pages, job.budget) };
@@ -1840,7 +1843,10 @@ export class Document {
     if (text !== undefined) this.installXmpText(text);
   }
 
-  /** Render every page to one Markdown document. See `Page.ToMarkdown`. */
+  /** Reconstruct all pages as one GFM string without page separators.
+   *  Images use data URIs. For external files use {@link ToMarkdownAssets}.
+   *  Damage can leave the result partial or empty. Resource limits,
+   *  cancellation and caller errors propagate. */
   ToMarkdown(options?: MarkdownExportOptions): string {
     return renderDocumentToMarkdown(this, options);
   }
@@ -1853,8 +1859,8 @@ export class Document {
   /** Render every page to Markdown plus the image files it references.
    *
    *  With the default `images: 'inline'` this is `ToMarkdown` with an empty
-   *  `images` list. With `images: 'external'` each distinct image becomes one
-   *  asset the caller writes at `asset.path`, relative to the Markdown — see
+   *  `images` list. With `images: 'external'` each distinct encoded image
+   *  becomes one asset to write at `asset.path` relative to the Markdown. See
    *  `saveMarkdownFile` in the Node helpers for the file-writing form. */
   ToMarkdownAssets(options?: MarkdownExportOptions): MarkdownExportResult {
     return renderDocumentToMarkdownAssets(this, options);
@@ -2871,18 +2877,13 @@ export class Document {
   /** Convert the document's colour to `opts.to` in place — `'gray'`, `'rgb'`
    *  or `'cmyk'` — across page content, form XObjects, tiling patterns, Type 3
    *  glyph procedures, image XObjects, inline images, shadings and
-   *  annotations. Every colour ends up in the target space, DeviceGray content
-   *  included: a grey becomes pure K under `'cmyk'`, which renders identically.
+   *  annotations. Inspect `skipped` for constructs left unchanged. To keep
+   *  named spot plates, set `preserveSpotColors` and check `spotSpaces`.
+   *  Default RGB to CMYK conversion uses maximum black without a profile.
+   *  Supply `transform` for a managed CMYK destination.
    *
-   *  Conversion is lossy in general and not reversible; the returned report
-   *  lists what converted, by which route, and what could not. RGB→CMYK is a
-   *  naive transform with no colour management, so the result is **not**
-   *  colorimetrically correct — without the destination profile there is no way
-   *  to know what ink these values produce.
-   *
-   *  Throws {@link RangeError} for an unknown target, before anything is
-   *  converted, and {@link UnsupportedFeatureError} for a signed document,
-   *  which converting would invalidate. */
+   *  An unknown target raises `RangeError`. Any signature field raises
+   *  {@link UnsupportedFeatureError}. Both checks precede conversion. */
   ConvertColors(opts: ConvertColorsOptions): ColorConvertReport {
     const { to, ...rest } = opts ?? ({} as ConvertColorsOptions);
     return convertColors(this, to, rest);
@@ -2894,13 +2895,11 @@ export class Document {
     return convertColorsAsync(this, to, rest);
   }
 
-  /** Convert the document's colour to DeviceGray in place: page content, form
-   *  XObjects, tiling patterns, Type 3 glyph procedures, image XObjects,
-   *  shadings and annotations. The named shorthand for
-   *  {@link ConvertColors}`({ to: 'gray' })`, and byte-identical to it. Colour
-   *  is discarded, so this is not reversible; the returned report lists what
-   *  converted and what could not. Throws {@link UnsupportedFeatureError} for a
-   *  signed document, which converting would invalidate. */
+  /** Convert supported content to DeviceGray in place, equivalent to
+   *  `ConvertColors({ to: 'gray' })` with the same quality and controls.
+   *  Check `skipped` for remaining colour. The change is irreversible
+   *  even when `lossy` is false, which means no JPEG was re-encoded
+   *  from samples. A signature field raises {@link UnsupportedFeatureError}. */
   ConvertToGrayscale(opts: ColorConvertOptions = {}): ColorConvertReport {
     return convertToGrayscale(this, opts);
   }
@@ -5185,12 +5184,12 @@ export class Document {
    *  `resolveImage`) and the flow's page geometry (`format`, `columns`,
    *  `margin*`, `tagged`, `lang`).
    *
-   *  `title` is accepted here and on neither of the other two entry points:
-   *  this is the one that authors a whole document, while `Flow.AddMarkdown`
-   *  and `Page.AddMarkdown` append to a document whose title is someone else's
-   *  business. It writes `/Info /Title`, XMP `dc:title` and
-   *  `/ViewerPreferences /DisplayDocTitle` together — a title without the flag
-   *  satisfies neither PDF/UA nor the caller's intent. */
+   *  Pass source text or a parsed tree. `gfm` applies only to text. The
+   *  result includes newly appended pages and `skipped` messages from both
+   *  mapping and placement. For tagged output, `lang` sets the flow section's
+   *  language. Only this entry point accepts `title`, which sets `/Info /Title`,
+   *  XMP `dc:title` and `/ViewerPreferences /DisplayDocTitle` together.
+   *  Check the finished document with {@link ValidatePdfUa}. */
   AddMarkdown(src: string | MdDocument, options: MarkdownFlowOptions & FlowOptions & {
       /** Document title. Non-empty. Default: the document's title is untouched. */
       title?: string;

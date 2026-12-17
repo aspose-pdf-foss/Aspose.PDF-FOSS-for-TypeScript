@@ -1,5 +1,8 @@
 # GFM Extensions Implementation Plan
 
+> `gl6o.2` · The parser now supports footnotes as well. HTML tag filtering remains a separate operation.
+> See the [current behavior and verification steps](../notes/2026-12-17-markdown-authoring.md).
+
 > **For agentic workers:** REQUIRED SUB-SKILL: Use superpowers:subagent-driven-development (recommended) or superpowers:executing-plans to implement this plan task-by-task. Steps use checkbox (`- [ ]`) syntax for tracking.
 
 **Goal:** Extend the CommonMark 0.31.2 parser with the five GitHub Flavored Markdown extensions — tables, task list items, strikethrough, extended autolinks and disallowed raw HTML — behind `parseMarkdown(src, { gfm: true })`.

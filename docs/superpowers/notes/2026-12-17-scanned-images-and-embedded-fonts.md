@@ -5,6 +5,9 @@ Start with [Inspect a scanned page](../../../README.md#inspect-a-scanned-page)
 or [Inspect legacy fonts](../../../README.md#inspect-legacy-fonts-and-calculator-functions).
 The tests use the files in the linked fixture directories. Each directory
 records the upstream revision, reference generator and license.
+For per-draw edits and encoded output see the [image placement and raster checks](2026-12-17-image-placement-and-raster-tools.md).
+For grayscale conversion, masks and BMP or TIFF inputs see the
+[colour and raster checks](2026-12-17-colour-and-raster.md).
 
 ## Reproduce the checks
 

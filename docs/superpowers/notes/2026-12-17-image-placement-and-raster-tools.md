@@ -1,0 +1,79 @@
+# Image placement and raster tools
+
+Epic `8v1q` covers editing a draw, rendering a page and combining encoded
+images. Each operation has a different input and scope.
+For edits to every use of a resource, inline removal, BMP and TIFF decoding
+and grayscale conversion see the [10u9 checks](2026-12-17-colour-and-raster.md).
+
+| Goal | API | Check |
+| --- | --- | --- |
+| Change one image on a page | [GetImagePlacements](../../../README.md#edit-one-image-placement) | Other uses of the same pixels still render as before. |
+| Supply a page renderer | [RasterBackend](../../../README.md#use-a-custom-raster-backend) | The request describes the current document. The result is packed straight RGBA. |
+| Combine files in memory | [composeImages](../../../README.md#combine-image-files) | Output dimensions, transparency, frame order and pixel limits agree with the layout. |
+
+## Run the regression tests
+
+```sh
+npm test -- test/image-placement-dpi.test.ts test/image-placement-edit.test.ts test/image-edit.test.ts test/raster-backend.test.ts test/raster-pixels.test.ts test/thumbnails.test.ts test/page-archive.test.ts test/compose-images.test.ts test/readme-api.test.ts test/package-metadata.test.ts
+```
+
+On 17 December 2026, 157 tests in ten files passed on Node.js 24.16.0.
+The README examples also ran against local fixtures.
+
+## IMG1 · Verify an occurrence after saving
+
+The [DPI tests](../../../test/image-placement-dpi.test.ts) place one image
+twice. The first draw measures 72 × 360 DPI and the enlarged draw
+36 × 180 DPI. At a minimum of 72, only the enlarged draw fails. Compute
+each axis from the transformed edge length and `/UserUnit`. The bounding
+rectangle of a skewed image gives different lengths.
+
+Use `buildPlacementEditPdf('own')` from the
+[placement fixtures](../../../test/helpers/build-image-placement-pdf.ts)
+with a red replacement PNG. Both pages share content. The first page
+paints blue, green, blue, green across 80 × 20 points. The README example
+produced a 160 × 20 preview. Only the first blue draw changed to red.
+After reopening, the sibling page still produced the original PNG.
+
+The [edit tests](../../../test/image-placement-edit.test.ts) separately
+target the second XObject and second inline draw. They also change the
+Form transform, filter and image binding to check stale handles. The
+[editor](../../../src/imageplacement.ts) checks the call path and decoded
+content before committing. A stamp remains removable under its original
+ID. An audit can report a draw that the editor cannot isolate, including
+draws more than eight Forms deep.
+
+## IMG2 · Check the backend boundary
+
+The README adapter reopens the unencrypted document snapshot and passes
+the requested box, dimensions, background and annotation flag to the
+built-in renderer. On the shared Form fixture its PNG matched the default
+render at scale 2 byte for byte.
+
+[Backend tests](../../../test/raster-backend.test.ts) also exercise an
+encrypted source with an unsaved edit and reordered pages. The callback
+sees page 2 in a three-page snapshot. A 120 × 30 request with rotation
+and `/UserUnit 2` reports 18 × 9 DPI. Altering the supplied bytes leaves
+the original document and later calls intact.
+
+For batch exports, check selected page order as well as geometry.
+[Thumbnails](../../../test/thumbnails.test.ts), TIFF and
+[render archives](../../../test/page-archive.test.ts) share the snapshot
+contract. A callback returning a promise, a padded row or a mismatched
+size must fail. An opaque background requires every alpha byte to be 255.
+
+## IMG3 · Count pixels before decoding
+
+The [composition tests](../../../test/compose-images.test.ts) combine a
+2 × 1 RGBA PNG and a 1 × 2 BMP. Either strip needs six pixels including
+transparent padding. TIFF needs four across two frames. A truncated PNG
+header and a limit one pixel too low distinguish an early layout refusal
+from a later decode error.
+
+The TIFF test follows the directory links and inflates the strips directly.
+It checks unassociated alpha, native sizes, order and repeated inputs
+independently of the library's TIFF decoder. For the larger README example,
+a 600 × 400 JPEG and a 200 × 800 PNG produced an 800 × 800 horizontal strip,
+a 600 × 1,200 vertical strip and two original-sized TIFF frames. The
+[composition code](../../../src/composeimages.ts) uses the first frame of
+each input and never creates PDF pages.

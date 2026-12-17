@@ -123,7 +123,8 @@ export interface RasterPixels {
 
 /** One displayed page. Pixel dimensions include rotation and rounding. */
 export interface RasterRequest {
-  /** Private unencrypted snapshot of the entire current document. */
+  /** Private unencrypted snapshot of the entire current document, including
+   *  unsaved edits. Each callback in a batch receives its own byte copy. */
   readonly pdf: Uint8Array;
   /** One-based position in the snapshot. */
   readonly pageNumber: number;
@@ -139,7 +140,9 @@ export interface RasterRequest {
 }
 
 /** Return the finished image synchronously, with the exact requested dimensions.
- *  For an opaque backdrop every pixel must have alpha 255. */
+ *  Set `stride` to four times width. For an opaque backdrop every pixel
+ *  must have alpha 255. The caller copies the returned samples. Exceptions
+ *  propagate even during asynchronous exports. */
 export type RasterBackend = (request: RasterRequest) => RasterPixels;
 
 export interface ImageOptions extends PixelOptions {

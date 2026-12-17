@@ -36,8 +36,8 @@ import {
 } from './mdstyle.js';
 import { rethrowLimit } from './errors.js';
 
-/** Options for the Markdown entry points. Extends {@link MarkdownOptions}, so
- *  `{ gfm: true }` reaches the parser unchanged. */
+/** Shared rendering options. `gfm` applies to source strings only.
+ *  A supplied {@link MdDocument} is used as parsed. */
 export interface MarkdownFlowOptions extends MarkdownOptions, OperationControlOptions {
   /** How it renders. Every field optional; see {@link MarkdownStyle}. */
   style?: MarkdownStyle;
@@ -69,11 +69,11 @@ export interface MarkdownFlowOptions extends MarkdownOptions, OperationControlOp
   footnotePlacement?: 'foot' | 'end';
 }
 
-/** What a Markdown entry point reports. */
+/** Rendering diagnostics. Flow placement happens later, during `Render`. */
 export interface MarkdownResult {
-  /** Every construct that did not render, in document order: `'table'`,
-   *  `'html_block'`, `'html_inline'`, `'image:<destination>'`. Without this a
-   *  caller cannot distinguish a dropped table from an empty document. */
+  /** Omissions and fallbacks such as `html_block`, `html_inline`, `link`
+   *  or `image:<destination>`. Document and page calls also include placement
+   *  messages. To observe those on a Flow, pass `onSkipped` when appending. */
   skipped: string[];
 }
 
@@ -81,8 +81,7 @@ export interface MarkdownResult {
 export interface AddMarkdownResult extends MarkdownResult {
   /** Vertical space consumed, from the rect's top edge. */
   usedHeight: number;
-  /** Elements that did not fit, ready to pass to another `AddMarkdown` (via
-   *  `placeElements`) — `[]` when everything fit. */
+  /** Unplaced elements for `placeElements`. Empty when everything fit. */
   remainder: FlowElement[];
 }
 

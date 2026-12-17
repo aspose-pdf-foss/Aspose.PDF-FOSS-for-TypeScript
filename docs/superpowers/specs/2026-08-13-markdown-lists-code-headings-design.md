@@ -1,5 +1,8 @@
 # PDF to Markdown — lists, code blocks, quotes and heading inference
 
+> `no93.2` · The exporter now uses the line classifier for untagged lists and code (`no93.6`).
+> See the [current behavior and verification steps](../notes/2026-12-17-pdf-to-markdown.md).
+
 Design for `aspose-pdf-foss-for-ts-no93.2`, the second child of the
 `PDF to Markdown export` epic (`no93`), depending on `no93.1`, which shipped
 `docmodel.ts` and the `Document.ToMarkdown` / `Page.ToMarkdown` serializer over

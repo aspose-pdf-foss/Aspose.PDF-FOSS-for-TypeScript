@@ -1,5 +1,8 @@
 # Map the Markdown AST onto Flow blocks
 
+> `gl6o.3.2` · The three entry points now render tables, links and footnotes and report placement warnings.
+> See the [current behavior and verification steps](../notes/2026-12-17-markdown-authoring.md).
+
 Design for `aspose-pdf-foss-for-ts-gl6o.3.2`, the second of three pieces of
 `gl6o.3` (Render Markdown into Flow and directly onto a page), itself the third
 child of the `gl6o` epic. It stands on `gl6o.3.1` (rich inline runs) and is

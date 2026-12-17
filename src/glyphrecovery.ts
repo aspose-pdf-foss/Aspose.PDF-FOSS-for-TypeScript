@@ -5,7 +5,8 @@ import { parseSfnt, type SfntFont } from './sfnt.js';
 import { inflateStream } from './flate.js';
 import { rethrowLimit, UnsupportedFeatureError } from './errors.js';
 
-/** One result per distinct code in each eligible font, in first-use order. */
+/** One result per distinct mapped code per eligible font, in first-use order
+ *  within that font. A limit result discards partial comparisons. */
 export interface GlyphRecoveryDecision {
   fontName?: string;
   code: number;
@@ -15,12 +16,18 @@ export interface GlyphRecoveryDecision {
   candidates: readonly string[];
 }
 
+/** Read-local outline matching for embedded symbolic TrueType fonts without
+ *  explicit mappings. A mapped code below 32 must occur in the selection.
+ *  Only a unique character contributes text. Search marks these hits as inferred. */
 export interface GlyphRecoveryOptions {
   /** Unicode TrueType faces and the candidate characters to consider in each.
-   * No host font lookup. Include a space if it is part of the alphabet. */
+   * Supply 1–16 faces with up to 4,096 UTF-16 units of candidate text in
+   * total. Collection indices are zero-based. Include space if needed.
+   * Recovery does not consult the host's fonts. */
   references: readonly { bytes: Uint8Array; characters: string; faceIndex?: number }[];
   /** Maximum glyph-to-reference comparisons across one page read. Default 65536. */
   maxComparisons?: number;
+  /** Receives decisions for this read only. Callback errors propagate. */
   onDecision?: (decision: GlyphRecoveryDecision) => void;
 }
 

@@ -1,5 +1,8 @@
 # Trailer Rebuild (dxfk.2) Implementation Plan
 
+> `dxfk.2` · A surviving trailer takes priority. Synthesis records the catalog candidates and metadata source.
+> See the [current behavior and verification steps](../notes/2026-12-17-damaged-pdf-recovery.md).
+
 > **For agentic workers:** REQUIRED SUB-SKILL: Use superpowers:subagent-driven-development (recommended) or superpowers:executing-plans to implement this plan task-by-task. Steps use checkbox (`- [ ]`) syntax for tracking.
 
 **Goal:** When no trailer survives anywhere in a damaged PDF, identify `/Root` and `/Info` from the recovered objects themselves and synthesize a trailer around them, so the file opens with the correct catalog, a walkable page tree and its original metadata.

@@ -1,5 +1,8 @@
 # Image replace and remove — design
 
+> `10u9.4` · See also inline removal (`10u9.10`) and single-draw editing (`8v1q`).
+> See the [current behavior and verification steps](../notes/2026-12-17-colour-and-raster.md).
+
 Issue: `10u9.4`, under epic `10u9` (Colour and raster breadth, `gap-vs-go`).
 Date: 2026-08-21.
 

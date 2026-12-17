@@ -139,6 +139,41 @@ WCS ICC goldens, `gen:dfont`'s FontForge-written Macintosh suitcase,
 Some require headless Chrome, `mscms.dll`, FontForge, Windows `tar.exe` and
 PowerShell, or network access to fetch pinned pdf.js sources.
 
+For [PDF to Markdown](README.md#export-pdf-to-markdown), follow the
+[no93 verification guide](docs/superpowers/notes/2026-12-17-pdf-to-markdown.md).
+Check tagged and untagged sources separately. Use two different streams
+with identical bytes to check external assets. Reparse table cells in GFM
+mode and verify the link's position as well as its URI.
+
+For [colour conversion](README.md#convert-a-pdf-to-grayscale), [raster
+input](README.md#insert-images) and [resource edits](README.md#replace-or-remove-an-image-resource),
+use the [10u9 verification guide](docs/superpowers/notes/2026-12-17-colour-and-raster.md).
+Check the image route and skipped objects, then reopen the saved PDF.
+Compare the masked pixels and every use of a shared image on other pages.
+
+For damaged PDFs, compare [original structure](README.md#inspect-pdf-structure-before-recovery),
+[recovery diagnostics](README.md#read-the-recovery-report) and page content
+after a full rewrite. The [dxfk verification guide](docs/superpowers/notes/2026-12-17-damaged-pdf-recovery.md)
+records five fixture outcomes. A passing page-tree check can coexist with
+missing text. Run the tests on the committed files before regenerating them.
+
+For [Markdown authoring](README.md#render-markdown-to-pdf), use the
+[gl6o verification guide](docs/superpowers/notes/2026-12-17-markdown-authoring.md).
+Check parsed nodes, rendered text and saved structure separately. Exercise
+the same input as a string and a tree, with GFM enabled at parse time.
+Keep placement warnings separate from the report returned before `Render`.
+
+For occurrence edits, raster backends and encoded image composition,
+see the [8v1q verification guide](docs/superpowers/notes/2026-12-17-image-placement-and-raster-tools.md).
+Reopen edited PDFs and compare sibling draws. Check raw RGBA before
+encoding and include transparent strip padding in pixel limits.
+
+For symbolic text recovery, downloaded CID fonts, instruction-built
+outlines and Standard-14 removal, see the [jlcc verification guide](docs/superpowers/notes/2026-12-17-font-recovery-and-postscript.md).
+Compare text, advances and rendered ink separately. The [substitution
+study](docs/superpowers/notes/2026-12-14-font-unembedding.md) records
+the viewer versions and the separate measurement procedure.
+
 For compressed Fast Web View, AESV4 input and opt-in trust or network
 adapters, use the [9w91 verification guide](docs/superpowers/notes/2026-12-17-secure-input-trust-and-output.md).
 With qpdf on PATH the compressed layout suite also checks the output
@@ -727,11 +762,13 @@ Source (`src/`):
   **Invariant:** the sweep alone cannot find everything, and the gap is not
   marginal. An object stored inside an `/ObjStm` carries no `N G obj` header of
   its own and is invisible to any byte scan — but the container carries one, so
-  `expandObjectStreams` registers what each container *declares*. Without that
-  step `/Root` is unreachable in every file `Save({ compressed: true })` has ever
-  produced. An existing `offset` entry always wins over a container's claim: the
-  former was found literally in the file, the latter is only an assertion about
-  what the container holds.
+  `expandObjectStreams` registers decoded members missing from the entry
+  map. Existing entries win. A lost member with a readable header pair goes
+  into the damage report. An unreadable header can leave the number unknown.
+  With an unreadable xref, `repaired` contains every rebuilt entry, including
+  any later found in `lost`. With a readable xref, object failures take
+  priority over the catalog check and partial object-stream damage alone
+  leaves `repaired` empty.
   **Invariant:** the catalog is chosen **validated first, then latest** — keep
   the candidates whose `/Pages` resolves to a `/Type /Pages`, and among those
   take the highest file offset, which is last-wins and matches append-only
@@ -1057,7 +1094,8 @@ Source (`src/`):
   axes. The content visitor's rectangle supplies page-space bounds. Only the
   physical lengths used for DPI are scaled by `/UserUnit`. This audit walks
   forms up to the document's configured nesting limit so a deeper placement
-  cannot silently disappear from the report (`z9l5.1`).
+  cannot silently disappear from the report (`z9l5.1`). The editor separately
+  caps the Form path at eight calls and rejects structure-parent copies.
   `content.ts` also owns **`imageCutSet`**, the `q … cm … Do … Q` group cut
   shared by redaction and image removal — pure `ContentOp[]` arithmetic, so it
   belongs in the leaf rather than in either consumer.
@@ -1237,14 +1275,12 @@ Source (`src/`):
   memoizes by path, so whichever runs first performs the COW and the other gets
   the same cached clone; swapping them leaves every case in
   `test/image-edit.test.ts` green. Do not write an ordering invariant here.
-  **Invariant:** `RemoveImageOptions.sanitize` changes which `/Resources`
-  entries survive, never which objects reach the file — `Save()` sweeps orphans
-  either way. A test asserting only that the image is absent from the saved bytes
-  therefore passes with the flag ignored; it is pinned by asserting an unrelated
-  unreferenced `/ExtGState` BOTH ways.
-  **Note:** an inline `BI…EI` image has no `/XObject` entry, so `collectImages`
-  never sees one and no `ImageInfo` for it can exist — the refusal is structural
-  rather than a check. Go refuses it explicitly. Tracked as its own issue.
+  **Invariant:** `RemoveImageOptions.sanitize` also prunes unused font,
+  XObject and graphics-state names from the page and edited forms. This
+  can make more objects unreachable on full save. Check an unrelated
+  `/ExtGState` with and without the flag. The target disappears either way.
+  Inline operators have no `/XObject` entry. Their public handles come
+  from `page.InlineImages` (`10u9.10`).
 - **inlineimage.ts** — `page.InlineImages`: enumerating and removing
   `BI … ID … EI` images. An inline image lives in NO object — no `/XObject`
   entry, no resource name, samples in the content op itself — so `ImageInfo`
@@ -1257,9 +1293,8 @@ Source (`src/`):
   (`AHx` → `ASCIIHexDecode`) as well as keys and colour spaces: decoding never
   needed it, since `filters.ts` accepts both spellings, but a public `Filter`
   accessor does.
-  **Invariant:** `Remove` removes exactly ONE draw. An inline image IS a single
-  draw, so the `ImageInfo.Remove` rule — every draw of a resource key — has no
-  counterpart. Nothing is pruned from `/Resources`: there is no entry.
+  **Invariant:** `Remove` cuts the addressed inline operator and any
+  dedicated placement group. It leaves `/Resources` alone.
   **Invariant:** a handle is verified before it cuts. Removing one inline image
   shifts the op indices of every later one, so a handle from the same
   enumeration may address a different op afterwards; `Remove` compares the op at
@@ -1267,9 +1302,8 @@ Source (`src/`):
   `RangeError` on a mismatch. Measured load-bearing: deleting the check reddens
   the two staleness cases in `test/inline-image.test.ts` and nothing else, which
   is exactly the silent wrong-removal it exists to prevent.
-  **Note:** `Replace` is deliberately absent. Re-encoding an inline image means
-  choosing abbreviated filter and colour-space spellings — its own decision, and
-  no caller has asked.
+  To replace an inline image or hide one invocation of a reused form, use
+  `GetImagePlacements()`. Replacement promotes the draw to an XObject.
 - **inlinedict.ts** — an inline image's abbreviated dict normalized to
   image-XObject spelling. A leaf over `types.js` alone, because FOUR unrelated
   callers need it and none should reach through the others: `redact.ts` and
@@ -2325,12 +2359,11 @@ Source (`src/`):
   carrying nothing but `text`, which is the closest a run list gets to the
   string path; setting the block's own font on every run would restate it
   needlessly and move bytes.
-  **Invariant:** a construct that does not render names itself in `skipped` and
-  still contributes its text where it has any — a table, raw HTML, an
-  unresolvable image. Visible content beats a silently dropped subtree, the rule
-  `svgdraw.ts` already sets. `MdList.tight` is the one mapping input no HTML
-  oracle can see, which is why the loose-versus-tight spacing is asserted on
-  rendered heights.
+  **Invariant:** GFM tables render through `flowtable.ts`. Raw HTML nodes
+  are omitted and reported. An unresolved image contributes its alt text
+  and `image:<destination>`. Keep mapping diagnostics separate from
+  `onSkipped` placement reports. Page and document calls combine the two
+  on return. Check `MdList.tight` against actual rendered heights.
   **Invariant (`z77w`), and it REVERSES what that list used to say:** an image
   AMONG WORDS is DRAWN, as a `FlowAtomic` on the line, where it used to be
   reported and flattened to its alt text. A LONE image in its own paragraph
@@ -2369,7 +2402,8 @@ Source (`src/`):
   would tower over the marker beside it. An image in one of the item's FURTHER
   blocks needs nothing special: those go through `blockElements` and so
   through `paragraphElements`.
-  **Invariant:** an inline image draws at **0.75pt per intrinsic PIXEL**, the
+  **Invariant:** `pngPointSize` honors physical resolution on both inline
+  and standalone PNG images. Otherwise an inline image uses **0.75pt per pixel**, the
   96-dpi convention, so `![a](x)` and the `<img src=x>` `AddHtml` renders come
   out the same size. **Note this is NOT `cssflow.ts`'s CSS px → pt rule**,
   whose "here and nowhere else" is about the CSS px UNIT: Markdown has no CSS,
@@ -4673,9 +4707,9 @@ Source (`src/`):
   blocks, `mdinline.ts` then runs a delimiter stack for emphasis and a bracket
   stack for links over each leaf's raw text. Nothing here produces PDF — the
   renderer is `gl6o.3`.
-  `parseMarkdown(src, { gfm: true })` adds the five GitHub Flavored Markdown
-  extensions (`gl6o.2`), whose rules live in two pure modules the phase modules
-  call into: `mdtable.ts` owns the table block grammar (delimiter row,
+  `parseMarkdown(src, { gfm: true })` enables the original GitHub extensions
+  (`gl6o.2`) and later footnote support. The tag filter is separate from
+  parsing. `mdtable.ts` owns the table block grammar (delimiter row,
   alignment, cell splitting, row building) and `mdgfm.ts` owns strikethrough's
   run rule, the extended autolinks and `filterDisallowedHtml`. The task-list
   marker is the one extension small enough to live at its hook, in `mdblock.ts`.
@@ -4844,10 +4878,10 @@ Source (`src/`):
   **Invariant:** the oracle is blind to list **tightness**, which drives
   paragraph spacing in Flow and is what `gl6o.3` depends on.
   `test/markdown-ast.test.ts` covers what the rendering collapses.
-- **mdexport.ts** — PDF→**Markdown** (`Document.ToMarkdown`, `Page.ToMarkdown`),
-  a serializer over `docmodel.ts` plus `escapeMarkdown`. Note the direction: the
-  eleven `md*.ts` modules above are all Markdown→PDF and share no code with this
-  one, the same hazard the `svgembed.ts`/`svgrender.ts` split carries.
+- **mdexport.ts** — PDF→**Markdown** (`Document.ToMarkdown`, `Page.ToMarkdown`
+  and their asset variants). `reflowModelSteps` in `docmodel.ts` supplies
+  reconstructed blocks, including figure crops. The mapper in `mdflow.ts`
+  handles the opposite direction. Keep the two option types separate.
   The escaping itself lives in **mdescape.ts** — its own module because
   `tablemodel.ts` needs the cell escaper and is a leaf, so importing
   `mdexport.ts` would close a cycle (`mdexport` → `docmodel` → `tablemodel`);
@@ -4894,7 +4928,7 @@ Source (`src/`):
   **Invariant (`72nc.8`):** `imageKey` is the ONE owner of "are these two
   images the same" — a sha256 of the ENCODED BYTES, never the `PdfStream`
   object, since a merged document holds distinct stream objects with identical
-  content. It lives here, beside `encodeImage` that produces an encoded image
+  content. It lives in `imagehref.ts`, beside `encodeImage` that produces an encoded image
   and `imageExtension` that names one. **Note what forced the extraction:**
   `mdexport.ts` and `docxexport.ts` had each written the same three lines out,
   and docxexport.ts's own comment already claimed the rule was "mdexport.ts's
@@ -6461,12 +6495,15 @@ Source (`src/`):
   Type0/Identity-H) plus glyph-advance widths. **encoding.ts** — base text
   encodings (WinAnsi/MacRoman/Standard/PDFDoc) and the Adobe-glyph-name→Unicode
   resolver. **cmap.ts** — `/ToUnicode` and embedded `CMap` parsing.
-  **glyphrecovery.ts** optionally matches symbolic TrueType outlines for
+  **glyphrecovery.ts** (`jlcc.1`) matches symbolic TrueType outlines for
   `GetText` and `Search` only. Cache decisions by font dictionary and GID
   within a single read. Never install inferred mappings on TextFont or the
   shared walker. Explicit mappings and requested ActualText take precedence.
-  An incomplete comparison cannot establish uniqueness. Search hits retain
-  the original code and position and mark recovered text as inferred.
+  Require a mapped control code below 32 in the selected glyphs for that
+  font. Cache by glyph ID, report per mapped code and share the comparison
+  budget across the whole read. An incomplete comparison cannot establish
+  uniqueness. Search hits retain the original code and position and mark
+  recovered text as inferred.
   **glyphprogram.ts** — the embedded font program itself: which of
   `/FontFile`/`/FontFile2`/`/FontFile3` a descriptor carries, which glyph a code
   selects in it, and how wide that glyph is.
@@ -8263,9 +8300,12 @@ Source (`src/`):
   **Note:** a JPEG is not decoded at embed, so nothing here bounds it — its
   header is read, the bytes are passed through, and decoding it later runs
   under the PDF-side bounds `ibzo.3` put on `DCTDecode`.
-- **composeimages.ts** — measure encoded stills before decoding. Charge the
+- **composeimages.ts** (`8v1q.3`) — measure encoded stills before decoding.
+  Charge each input against `maxFileBytes` and `maxImagePixels`, then the
   padded PNG strip or the total area of the TIFF frames to `maxCanvasPixels`.
   Convert the first frame of each file to straight RGBA in input order.
+  `test/compose-images.test.ts` checks TIFF frame links, alpha and strip
+  bytes independently of `decodeTiff`.
 - **rasterimage.ts**, **bmp.ts**, **tiff.ts** — raster image INPUT, the decoders
   behind embedding a `.bmp` or `.tif`. Note the direction: `jpeg.ts`, `jpx.ts`
   and `jbig2.ts` decode streams already inside a PDF, and these turn a file on
@@ -8294,7 +8334,7 @@ Source (`src/`):
   **Note:** a tiled TIFF is the only shape that separates the BLOCK width
   `decodeCcitt` is told from the IMAGE width; `test/tiff.test.ts` leaves that
   mutation green and `test/fixtures/tiff/`'s tiled-G4 file is what catches it.
-- **ttinstructions.ts** — bounded TrueType outline assembly for top-level
+- **ttinstructions.ts** (`jlcc.3`) — bounded TrueType outline assembly for top-level
   simple glyphs and flat, translated composites in fonts with fpgm. Run
   fpgm and prep once per face and charge their cost on every glyph attempt.
   Keep glyph storage writes and the point zone private. Commit only after
@@ -10408,7 +10448,9 @@ Source (`src/`):
   **Invariant (`8v1q.2`):** A per-call raster backend sees a private plaintext
   snapshot of the live document. Its exact packed RGBA dimensions are bounded
   even for explicit sizes. Keep dispatch outside interpreter recovery so
-  caller errors propagate. Keep built-in samples in float until conversion.
+  caller errors propagate. Batch exports freeze the page order and geometry
+  once and copy the PDF bytes per invocation. Copy returned samples before
+  the next progress callback. Keep built-in samples in float until conversion.
   **Invariant (`s2i2.3`):** `PathsToSvg` serializes the supplied path snapshots
   in order, using the same CropBox matrix and SVG writer as `ToSvg`. A path's
   CTM runs before that matrix. Its recorded stroke width is already in page
@@ -11373,7 +11415,7 @@ Source (`src/`):
   comparisons decide reuse. Dynamic glyph paint keeps its resource namespace in
   a Form referenced by the font. Text is placed explicitly with the PDF intrinsic
   FontMatrix and output-owner basis removed; PS advances remain independent.
-- **pscidfont.ts** — horizontal Identity-H composition over one CIDFontType 2.
+- **pscidfont.ts** (`jlcc.2`) — horizontal Identity-H composition over one CIDFontType 2.
   Snapshot sfnts at composition. Read the CIDMap for each two-byte code and
   rebuild long loca and glyf from the sparse GlyphDirectory on first use and
   after dictionary writes or restore. Charge the expanded size before assembly.
@@ -14977,6 +15019,7 @@ Source (`src/`):
   **Invariant:** the key is removed from the DESCRIPTOR, so every font dict
   reaching that descriptor must qualify. Those dicts are found by a DEEP walk,
   since a direct font dict shares a descriptor as surely as an indirect one.
+  The `jlcc.4` measurements found ink displacement even with equal widths.
   A PDF/A, PDF/X or PDF/UA declaration protects every descriptor (`ktka`).
   Check XMP and both PDF/X keys in `/Info`. PDF/X-1a:2001 can identify
   itself with `/GTS_PDFXVersion` and `/GTS_PDFXConformance` alone.
@@ -15070,11 +15113,9 @@ Source (`src/`):
   component 0's quantized coefficients and its quantization table verbatim, drops
   the chroma, and re-emits a one-component baseline JPEG. Pure — bytes in, bytes
   out, no PDF objects.
-  **Invariant:** it **declines**, never throws, for everything — an unsupported
-  shape and a malformed file alike. The caller then falls back to the sample
-  route, whose own `catch` reports the failure; one error path rather than two.
-  A decline is NOT a `skipped` entry: the image converts either way and `route`
-  says which.
+  **Invariant:** declining coefficient conversion permits a sample retry.
+  If the retry succeeds, expect `route: 'jpeg'` and `lossy: true`. A failed
+  sample decode can produce a skip. Load-limit errors must propagate.
   **Invariant:** the decisive eligibility test is the colour transform, and
   getting it wrong is silent. Transform 0 means component 0 is **red**, not luma
   — a JPEG whose SOF ids are `'R'`,`'G'`,`'B'`, which libtiff writes for a
@@ -15095,7 +15136,7 @@ Source (`src/`):
   JPEGs — those have no single frame — so a caller tests `isHierarchical` first.
 - **colorconvert.ts**, **colorops.ts**, **colorimage.ts**, **colorshading.ts**,
   **colormesh.ts**, **colorrule.ts** — document-wide colour conversion
-  (`doc.ConvertToGrayscale`), across page content, form XObjects, tiling
+  (`doc.ConvertToGrayscale` and `doc.ConvertColors`), across page content, form XObjects, tiling
   patterns, Type 3 glyph procedures, image XObjects, inline images, shadings and
   annotations. `colorrule.ts` is the leaf holding the one conversion rule
   (`convertComps`, over `luma` Rec. 601 and `rgbToCmyk`); `colorops.ts` rewrites
@@ -15103,7 +15144,7 @@ Source (`src/`):
   `colorimage.ts` converts one image XObject; `colorshading.ts` converts one
   shading and `colormesh.ts` re-splices a mesh's bit-packed vertex colour;
   `colorconvert.ts` is the only module of the six that touches a `Document` — the
-  split `svgdraw.ts`/`svgembed.ts` makes. It builds the `GrayscaleReport`.
+  split `svgdraw.ts`/`svgembed.ts` makes. It builds the `ColorConvertReport`.
   **Invariant (`85l8.1`):** the walk takes a `TargetSpace` — `'gray' | 'rgb' |
   'cmyk'` — and every module has a general entry plus a gray SPECIALIZATION
   that keeps the existing name (`colorOps`/`grayscaleOps`,
@@ -15112,9 +15153,9 @@ Source (`src/`):
   what let the seven pre-existing test files keep asserting the gray path
   unedited — `colormesh.ts` is the one exception, since `respliceMesh`'s
   callback genuinely changed arity, and only its three callback sites moved.
-  `doc.ConvertColors` is deliberately NOT public here; that is `85l8.2`, and
-  `convertColors` is exported from the module so the cmyk and rgb paths are
-  falsifiable now rather than dead code awaiting a caller.
+  Since `85l8.2`, `doc.ConvertColors` publicly selects any of the three
+  targets. The gray shorthand shares the same passes. `preserveSpotColors`
+  and the CMYK `transform` belong to `ConvertColorsOptions`.
   **Invariant (`85l8.1`):** `rgbToCmyk` lives in `colorrule.ts`, not in
   `pdfxcolor.ts` where it was written, because two callers need it and
   `pdfxcolor.ts` imports `EditableContent` — importing it from the leaf would

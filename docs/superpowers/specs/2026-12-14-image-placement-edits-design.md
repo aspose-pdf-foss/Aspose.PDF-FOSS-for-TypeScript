@@ -1,5 +1,8 @@
 # Edit one image placement
 
+> `8v1q.1` binds each measured occurrence to its own edit methods.
+> See the [verification guide](../notes/2026-12-17-image-placement-and-raster-tools.md).
+
 For `8v1q.1`, a caller inspecting DPI can hide or replace the specific
 occurrence that needs attention. Other uses of the same pixels, including
 other calls to a shared Form and other pages, must keep their appearance.

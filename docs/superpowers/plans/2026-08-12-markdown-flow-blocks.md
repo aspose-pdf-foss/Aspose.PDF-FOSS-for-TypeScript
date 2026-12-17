@@ -1,5 +1,8 @@
 # Markdown-to-Flow Blocks Implementation Plan
 
+> `gl6o.3.2` · The three entry points now render tables, links and footnotes and report placement warnings.
+> See the [current behavior and verification steps](../notes/2026-12-17-markdown-authoring.md).
+
 > **For agentic workers:** REQUIRED SUB-SKILL: Use superpowers:subagent-driven-development (recommended) or superpowers:executing-plans to implement this plan task-by-task. Steps use checkbox (`- [ ]`) syntax for tracking.
 
 **Goal:** Turn a parsed `MdDocument` into laid-out PDF pages, through a Flow, into a rect on a page, or in one call on a document.

@@ -1,5 +1,9 @@
 # cmark-gfm footnote examples
 
+The [footnote suite](../../gfm-footnotes-spec.test.ts) supplements the
+[GFM examples](../gfm/PROVENANCE.md). The [Markdown verification guide](../../../docs/superpowers/notes/2026-12-17-markdown-authoring.md)
+connects parser checks to PDF placement and numbering.
+
 GitHub's `spec.txt` (in `test/fixtures/gfm/`) says nothing about footnotes: the
 extension shipped in `cmark-gfm` after the spec document froze. Its only
 machine-readable conformance data is `cmark-gfm`'s own test files, vendored

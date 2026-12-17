@@ -1,5 +1,8 @@
 # PDF to Markdown Export Implementation Plan
 
+> `no93.1` · The document and page methods now support inline images and separate assets.
+> See the [current behavior and verification steps](../notes/2026-12-17-pdf-to-markdown.md).
+
 > **For agentic workers:** REQUIRED SUB-SKILL: Use superpowers:subagent-driven-development (recommended) or superpowers:executing-plans to implement this plan task-by-task. Steps use checkbox (`- [ ]`) syntax for tracking.
 
 **Goal:** Add `Document.ToMarkdown` and `Page.ToMarkdown` by extracting the

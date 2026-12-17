@@ -1,5 +1,8 @@
 # BMP decode — design
 
+> `10u9.2` · The decoder is also checked with GDI+ inputs (`10u9.8`).
+> See the [current behavior and verification steps](../notes/2026-12-17-colour-and-raster.md).
+
 Issue: `10u9.2`, under epic `10u9` (Colour and raster breadth, `gap-vs-go`).
 Date: 2026-08-21.
 

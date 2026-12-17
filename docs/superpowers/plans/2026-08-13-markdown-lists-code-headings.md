@@ -1,5 +1,8 @@
 # PDF→Markdown lists, code blocks and heading inference — Implementation Plan
 
+> `no93.2` · The exporter now uses the line classifier for untagged lists and code (`no93.6`).
+> See the [current behavior and verification steps](../notes/2026-12-17-pdf-to-markdown.md).
+
 > **For agentic workers:** REQUIRED SUB-SKILL: Use superpowers:subagent-driven-development (recommended) or superpowers:executing-plans to implement this plan task-by-task. Steps use checkbox (`- [ ]`) syntax for tracking.
 
 **Goal:** Export nested lists, code blocks and block quotes to Markdown from both a tagged structure tree and untagged page geometry, and promote body-size lines to headings on three corroborated signals.

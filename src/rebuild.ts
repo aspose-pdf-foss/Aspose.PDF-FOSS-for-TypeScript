@@ -15,7 +15,7 @@ import { inflateStream } from './flate.js';
 import { isEncryptDict } from './crypto.js';
 import { budgetFor } from './decodebudget.js';
 
-/** Register every object the /ObjStm containers in `entries` declare, mutating
+/** Register readable members of the /ObjStm containers in `entries`, mutating
  *  `entries` in place and returning the object numbers added plus a damage
  *  record for every container that decoded only partially.
  *
@@ -218,15 +218,18 @@ function infoFromXmp(
   return info.size > 0 ? info : undefined;
 }
 
-/** What trailer synthesis chose. Surfaced verbatim as RecoveryReport.trailer,
- *  rather than re-declared there, so the two spellings cannot drift. */
+/** Catalog and optional metadata chosen when no trailer survived. */
 export interface TrailerChoice {
+  /** Selected catalog number. Prefer a catalog pointing to a /Pages
+   *  dictionary, then the latest offset within the preferred group. */
   root: number;
   /** Every /Type /Catalog found, ascending by offset, so a caller can see the
    *  ambiguity: "one catalog, obvious" reads differently from "three, we took
    *  the last". */
   rootCandidates: number[];
+  /** Existing /Info object number or a newly allocated one for XMP fields. */
   info?: number;
+  /** Absent with `info` when neither source supplied metadata. */
   infoSource?: 'info-dict' | 'xmp';
 }
 

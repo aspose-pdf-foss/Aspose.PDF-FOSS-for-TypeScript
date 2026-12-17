@@ -14,7 +14,7 @@ export interface MdBlockQuote { type: 'block_quote'; children: MdBlock[]; }
 
 /** `tight` decides whether an item's paragraphs render as paragraphs (loose) or
  *  as bare content (tight). It is invisible in most HTML renderings but drives
- *  paragraph spacing in Flow, so gl6o.3 depends on it. */
+ *  paragraph spacing in Flow. */
 export interface MdList {
   type: 'list';
   ordered: boolean;
@@ -40,7 +40,7 @@ export interface MdThematicBreak { type: 'thematic_break'; }
 /** `info` is the raw info string of a fenced block, entity-decoded and
  *  backslash-unescaped but not split on whitespace; '' for an indented block. */
 export interface MdCodeBlock { type: 'code_block'; fenced: boolean; info: string; literal: string; }
-/** Raw HTML, verbatim. gl6o.3 will drop these; the spec suite renders them. */
+/** Verbatim HTML. PDF rendering omits the block and reports `html_block`. */
 export interface MdHtmlBlock { type: 'html_block'; literal: string; }
 
 /** GFM table alignment, from the `:` markers on the delimiter row. */
@@ -61,8 +61,7 @@ export interface MdStrong { type: 'strong'; children: MdInline[]; }
 export interface MdCode { type: 'code'; value: string; }
 /** GFM strikethrough. Wraps inlines exactly as emph and strong do. */
 export interface MdStrikethrough { type: 'strikethrough'; children: MdInline[]; }
-/** Inline and reference links are indistinguishable here: both carry a resolved
- *  destination and title, which is what gl6o.3 wants. */
+/** Inline and reference links share a resolved destination and title. */
 export interface MdLink { type: 'link'; destination: string; title: string; children: MdInline[]; }
 export interface MdImage { type: 'image'; destination: string; title: string; children: MdInline[]; }
 export interface MdHtmlInline { type: 'html_inline'; literal: string; }

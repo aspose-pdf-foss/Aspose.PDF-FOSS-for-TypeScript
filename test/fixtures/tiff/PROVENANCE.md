@@ -1,8 +1,9 @@
 # TIFF test fixtures — provenance
 
-TIFFs from encoders we did not write, here to validate `src/tiff.ts` against
-bytes it did not produce. Issue `10u9.9`; the decoder itself is `10u9.3`, whose
-design is `docs/superpowers/specs/2026-08-21-tiff-decode-design.md`.
+The [TIFF comparisons](../../tiff-real.test.ts) (`10u9.9`) exercise the
+[decoder](../../../src/tiff.ts) against independently produced files.
+See the [original design](../../../docs/superpowers/specs/2026-08-21-tiff-decode-design.md)
+(`10u9.3`) and [embedding and frame selection checks](../../../docs/superpowers/notes/2026-12-17-colour-and-raster.md).
 
 **Why they exist.** `test/tiff.test.ts` drives the decoder from
 `test/helpers/build-tiff.ts`, so its container expectations are hand-computed
@@ -20,8 +21,8 @@ used, and uninstalled — the pattern `test/fixtures/jpeg/PROVENANCE.md` records
 
 | | Version | License | Writes |
 |---|---|---|---|
-| **libtiff** `732665c` via libvips 8.18.3 via [sharp](https://github.com/lovell/sharp) 0.35.3 | see left | Apache-2.0 (sharp), libtiff's own | Everything below except the `MM` file |
-| **[utif2](https://github.com/image-js/utif)** 4.1.0 | 4.1.0 | MIT | `utif-rgba-mm.tif` |
+| **libtiff** `732665c` via libvips 8.18.3 via [sharp](https://github.com/lovell/sharp) 0.35.3 | see left | Apache-2.0 (sharp), libtiff's own | The eight little-endian `libtiff-*.tif` files |
+| **[utif2](https://github.com/image-js/utif)** 4.1.0 | 4.1.0 | MIT | `utif-rgba-mm.tif` and `utif-multipage-mm.tif` |
 
 **Why two.** They cover different halves and neither alone is enough. libtiff
 writes what real-world files actually contain — LZW, Deflate, PackBits, JPEG,

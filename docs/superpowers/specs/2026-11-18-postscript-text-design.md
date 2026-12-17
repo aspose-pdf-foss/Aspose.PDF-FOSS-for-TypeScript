@@ -1,5 +1,8 @@
 # PostScript text
 
+> `jlcc.2` adds horizontal Identity-H jobs with downloaded CIDFontType 2 fonts.
+> See the [verification guide](../notes/2026-12-17-font-recovery-and-postscript.md).
+
 Issue `aspose-pdf-foss-for-ts-lw8w.3`. Design approved by the user on
 2026-11-18.
 

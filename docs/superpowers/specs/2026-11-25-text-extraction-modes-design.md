@@ -1,5 +1,8 @@
 # Text extraction modes and paragraph continuations
 
+> `jlcc.1` adds opt-in outline recovery to page reads and searches.
+> See the [verification guide](../notes/2026-12-17-font-recovery-and-postscript.md).
+
 Issue `kprh.2` extends the read API for callers extracting fixed-format reports or following prose across a column or page break.
 
 `page.GetText()` keeps its existing reading order. The caller can request content-stream order with `mode: 'raw'` or fixed-pitch columns with `mode: 'grid'`. A page-space rectangle and an option to limit extraction to the CropBox compose by intersection. Both ends of the glyph's baseline advance must fall inside the region. Keep the opt-in ActualText behavior established in `kprh.1`, including whole-span selection.

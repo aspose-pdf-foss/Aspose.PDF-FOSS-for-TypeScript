@@ -1,5 +1,8 @@
 # Document thumbnails
 
+> `8v1q.2` adds per-call renderers with private snapshots and bounded RGBA output.
+> See the [verification guide](../notes/2026-12-17-image-placement-and-raster-tools.md).
+
 > See the [current public guide](../../../README.md#render-page-thumbnails)
 > and [verification record](../notes/2026-12-17-codecs-standards-and-loaders.md).
 

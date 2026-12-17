@@ -5,6 +5,9 @@ uses `Document.Fonts`, `Page.GetTextFragments()` and `Page.ToImage()`.
 These APIs expose font metadata, positions and rendered colours. The
 interpreters are internal. See also the [predefined Type1C charset checks](2026-12-17-scanned-images-and-embedded-fonts.md#check-the-selected-glyph).
 
+For symbolic TrueType recovery and downloaded PostScript fonts, see the
+[font recovery and PostScript checks](2026-12-17-font-recovery-and-postscript.md).
+
 ## Run the regression tests
 
 ```sh

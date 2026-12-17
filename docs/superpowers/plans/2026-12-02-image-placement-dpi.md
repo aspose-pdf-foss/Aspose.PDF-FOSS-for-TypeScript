@@ -1,5 +1,8 @@
 # Effective image DPI implementation plan
 
+> `8v1q.1` binds each measured occurrence to its own edit methods.
+> See the [verification guide](../notes/2026-12-17-image-placement-and-raster-tools.md).
+
 Implement [the approved design](../specs/2026-12-02-image-placement-dpi-design.md) for Beads issue `z9l5.1` using the existing TypeScript content visitor and zero additional dependencies.
 
 1. Exercise the public page method on a PDF with repeated draws, nested form matrices, abbreviated inline dimensions and a non-default page unit. Check both DPI axes, draw order, bounds, and the threshold boundary against hand-calculated values. Run the tests before implementing.

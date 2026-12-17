@@ -1,0 +1,62 @@
+# PDF to Markdown verification
+
+Epic `no93` reconstructs editable Markdown from a PDF. See the
+[export examples](../../../README.md#export-pdf-to-markdown) for the public
+API and [Markdown authoring](2026-12-17-markdown-authoring.md) for the
+reverse direction. The original designs predate several additions,
+including figure crops and asynchronous export.
+
+| Issue | Implementation and design | What to check |
+|---|---|---|
+| `no93.1` | [Document model](../specs/2026-08-13-pdf-to-markdown-export-design.md) · [Plan](../plans/2026-08-13-pdf-to-markdown-export.md) | [Page filtering, headings and figures](../../../test/markdown-export.test.ts). Compare an empty page with a populated one. |
+| `no93.2` | [Lists, code and quotes](../specs/2026-08-13-markdown-lists-code-headings-design.md) · [Plan](../plans/2026-08-13-markdown-lists-code-headings.md) | [Round trips](../../../test/markdown-roundtrip.test.ts). Check the first ordinal, nested indentation, task state and code containing backticks. |
+| `no93.3` | [Table model](../../../src/tablemodel.ts) and [cell escaping](../../../src/mdescape.ts) | [Pipe tables](../../../test/table-markdown.test.ts). Test an explicit header, unknown header status and a declared body without a header. |
+| `no93.4` | [Structure order](../../../src/struct.ts) and [link resolution](../../../src/docmodel.ts) | [URI, GoTo and rectangle tests](../../../test/link-export.test.ts). Check the words before and after the link as well as the destination. |
+| `no93.5` | [Asset collector](../../../src/mdexport.ts), [image encoding](../../../src/imagehref.ts) and [file helper](../../../src/node.ts) | [Deduplication](../../../test/markdown-assets.test.ts) and [written paths](../../../test/markdown-file.test.ts). Compare the bytes and count references separately. |
+| `no93.6` | [Line classification](../../../src/docinfer.ts) in [block reconstruction](../../../src/docmodel.ts) | [Markers, indentation and ambiguous phrases](../../../test/docinfer.test.ts). Include a numeric sentence and a continuation aligned with an item's body. |
+
+## Run the regression tests
+
+```sh
+npm test -- test/markdown-export.test.ts test/markdown-roundtrip.test.ts test/markdown-escape.test.ts test/markdown-assets.test.ts test/markdown-file.test.ts test/link-export.test.ts test/struct-nodes-order.test.ts test/table-markdown.test.ts test/table-markdown-hyphenation.test.ts test/docmodel.test.ts test/docinfer.test.ts test/export-emphasis.test.ts test/export-soft-hyphen.test.ts test/reflow-figure-crops.test.ts test/image-export-alpha.test.ts test/control-export.test.ts
+```
+
+## Reproduce the README examples
+
+On 17 December 2026 both [export examples](../../../README.md#export-pdf-to-markdown)
+ran on Node.js 24.16.0. Use the `duplicated()` setup in the
+[asset tests](../../../test/markdown-assets.test.ts). It copies a page
+with a caption and a 1×1 picture into a second page and saves and reopens
+the result. The image streams are distinct objects.
+
+1. Pass the PDF bytes to `exportReport`. The page string has an inline
+   image. The document Markdown references `figures/img-1.png` twice.
+   The returned array has one 69-byte PNG.
+2. Save the input as `report.pdf` in a fresh directory. Run the file
+   example. The paths list `export/report.md` first and the PNG second.
+   Resolve the reference from the Markdown directory. Both the text and
+   PNG bytes matched the in-memory export.
+3. Repeat with inline images. `ToMarkdownAssets()` should return the same
+   text as `ToMarkdown()` and no files. Both copies contain the data URI.
+   Only external mode makes file sharing visible.
+
+## Inspect reconstruction separately from serialization
+
+- `reflowModelSteps` shares figure detection with semantic HTML and flow
+  DOCX. For an inferred crop without an owning tag it can use geometry on
+  that page even when the file has tags. Compare [plot labels and nearby
+  captions](../../../test/reflow-figure-crops.test.ts). Check [mask
+  transparency](../../../test/image-export-alpha.test.ts) in exported PNGs.
+- Use actual text markers for untagged inference. Include a marker painted
+  after its body at a lower x coordinate. The author's vector bullets
+  and checkboxes supply no marker text. Test tagged lists independently.
+  In a tagged paragraph, keep a nested link between its neighbouring
+  text runs. [Structure order](../../../test/struct-nodes-order.test.ts)
+  and the emitted link label catch different errors.
+- Reparse the exported text with `parseMarkdown(text, { gfm: true })`.
+  Compare literal punctuation in paragraphs and table cells. Check
+  `<br/>`, flattened spans and separately emitted nested tables directly
+  in the Markdown. The PDF cannot identify the original Markdown spelling.
+- Test resource limits and [cancellation](../../../test/control-export.test.ts)
+  separately from malformed input. The serializer can return accumulated
+  blocks after damage. A successful call alone cannot establish completeness.

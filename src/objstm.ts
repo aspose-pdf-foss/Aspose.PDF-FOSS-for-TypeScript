@@ -5,17 +5,14 @@ import { isStream, PdfObject, PdfStream } from './types.js';
 import { PdfParseError, rethrowLimit } from './errors.js';
 import { LoadLimits } from './loadlimits.js';
 
-/** What one /ObjStm container yielded, and what it cost. Surfaced verbatim as
- *  RecoveryReport.objectStreams.
- *
- *  `lost` can only name numbers the header actually yielded. A truncation
- *  leaves the header intact — it sits at the front of the payload — so in
- *  practice the numbers are all known; a container whose header is itself short
- *  can only report the count discrepancy, which is what `detail` carries. */
+/** Damage detected while decoding one object stream. Only readable header
+ *  pairs identify members. Check `detail` for header or inflation problems
+ *  even when `lost` is empty. */
 export interface ObjStmDamage {
   /** Object number of the container itself. */
   container: number;
-  /** Objects the container declared and this decode produced. */
+  /** Members that parsed. Altered compressed bytes may still decode to a
+   *  syntactically valid value, so verify the resulting page content. */
   recovered: number[];
   /** Objects the container declared that did not survive the damage. */
   lost: number[];
@@ -86,7 +83,8 @@ export function sourceObjectStream(stream: PdfStream, container: number, limits:
 
 /** Decode an /ObjStm into a map of objectNumber -> PdfObject, degrading per
  *  object: an object wholly inside the surviving payload is recovered even when
- *  the container is damaged. Throws only when there is nothing to work with. */
+ *  the container is damaged. An unreadable payload or header can still
+ *  throw, and load limits apply throughout. */
 export function decodeObjStm(
   s: PdfStream, container: number, limits: LoadLimits = LoadLimits.defaults,
 ): ObjStmResult {

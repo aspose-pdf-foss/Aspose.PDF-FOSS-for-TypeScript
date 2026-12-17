@@ -1,8 +1,9 @@
 # BMP test fixtures — provenance
 
-BMPs written by GDI+, here to validate `src/bmp.ts` against bytes it did not
-produce. Issue `10u9.8`; the decoder itself is `10u9.2`, whose design is
-`docs/superpowers/specs/2026-08-21-bmp-decode-design.md`.
+The [GDI+ comparisons](../../bmp-real.test.ts) (`10u9.8`) exercise the
+[BMP decoder](../../../src/bmp.ts) against independently produced files.
+See the [original design](../../../docs/superpowers/specs/2026-08-21-bmp-decode-design.md)
+(`10u9.2`) and [embedding and grayscale checks](../../../docs/superpowers/notes/2026-12-17-colour-and-raster.md).
 
 **Read this first: what these do and do not add.** `test/bmp.test.ts` is *not*
 unanchored. It transcribes two published Wikipedia hex dumps byte for byte,

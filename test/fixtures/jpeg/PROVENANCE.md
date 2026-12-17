@@ -1,5 +1,10 @@
 # JPEG test fixtures — provenance
 
+The [coefficient tests](../../jpeg-transcode.test.ts) use `testorig.jpg`,
+`testorig-prog.jpg` and `testimgari.jpg` to check retained luma across
+baseline, progressive and arithmetic coding (`10u9.6`). See the
+[conversion and saved-file checks](../../../docs/superpowers/notes/2026-12-17-colour-and-raster.md).
+
 JPEGs from trusted third-party encoders, here to validate `decodeJpeg` against
 bytes it did not produce. See
 `docs/superpowers/specs/2026-07-17-jpeg-real-fixtures-design.md`.

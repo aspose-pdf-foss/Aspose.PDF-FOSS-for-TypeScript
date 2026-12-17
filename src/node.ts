@@ -284,11 +284,11 @@ export async function saveImagesFile(
 
 /** Read a PDF from disk, export it to Markdown, and write it to `outPath`.
  *
- *  With `images: 'external'` each distinct image is written beside the Markdown
- *  at the path the document references — `images/img-1.png` relative to
- *  `outPath`'s own directory, so the file is portable as a folder. Returns every
- *  path written, the Markdown first. A failed sidecar write leaves the
- *  published Markdown and any earlier images in place. */
+ *  The default writes one file with inline images. With `images: 'external'`
+ *  each distinct encoded image is written relative to the Markdown file,
+ *  for example `images/img-1.png`. Returns all paths, Markdown first.
+ *  `overwrite` defaults to true for each destination. A failed image write
+ *  leaves the published Markdown and any earlier images in place. */
 export async function saveMarkdownFile(
   inputPath: string,
   outPath: string,

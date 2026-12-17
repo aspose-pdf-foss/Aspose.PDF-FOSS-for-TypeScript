@@ -1,5 +1,8 @@
 # Markdown tables and links in flow
 
+> `gl6o.3.3` · Tables use content-based widths. Cells accept links, inline images and notes.
+> See the [current behavior and verification steps](../notes/2026-12-17-markdown-authoring.md).
+
 Design for `aspose-pdf-foss-for-ts-gl6o.3.3`, the last of three pieces of
 `gl6o.3` (Render Markdown into Flow and directly onto a page), itself the third
 child of the `gl6o` epic. It stands on `gl6o.3.1` (rich inline runs) and

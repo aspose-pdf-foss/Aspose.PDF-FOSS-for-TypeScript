@@ -1,5 +1,8 @@
 # PostScript Text Implementation Plan
 
+> `jlcc.2` adds horizontal Identity-H jobs with downloaded CIDFontType 2 fonts.
+> See the [verification guide](../notes/2026-12-17-font-recovery-and-postscript.md).
+
 Use `superpowers:subagent-driven-development` or `superpowers:executing-plans`
 after the user reviews this plan and selects the execution method. Track task
 progress, verification and rulings in Beads. Repository instructions prohibit

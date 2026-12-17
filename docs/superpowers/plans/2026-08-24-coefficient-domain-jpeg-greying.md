@@ -1,5 +1,8 @@
 # Coefficient-domain JPEG greying Implementation Plan
 
+> `10u9.6` · Check retained luma coefficients, fallback encoding and load limits separately.
+> See the [current behavior and verification steps](../notes/2026-12-17-colour-and-raster.md).
+
 > **For agentic workers:** REQUIRED SUB-SKILL: Use superpowers:subagent-driven-development (recommended) or superpowers:executing-plans to implement this plan task-by-task. Steps use checkbox (`- [ ]`) syntax for tracking.
 
 **Goal:** Grey a YCbCr JPEG by keeping component 0's quantized coefficients and its quantization table verbatim and dropping the chroma, so `ConvertToGrayscale` produces an exact, smaller, `lossy: false` result instead of decoding to RGB and re-encoding.

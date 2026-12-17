@@ -1,8 +1,8 @@
 # Damaged-file fixtures — provenance
 
-Damaged PDFs for the recovery suite (`test/corrupt-real.test.ts`), covering
-issue `dxfk.4`. Design: `docs/superpowers/specs/2026-08-07-xref-recovery-design.md`,
-`2026-08-10-trailer-rebuild-design.md`, `2026-08-10-objstm-degradation-design.md`.
+The [recovery suite](../../corrupt-real.test.ts) uses these PDFs for `dxfk.4`.
+See the [verification guide](../../../docs/superpowers/notes/2026-12-17-damaged-pdf-recovery.md)
+for the three designs and saved-copy checks.
 
 This directory is unlike every other one under `test/fixtures/`. A corrupt file
 has no producer, so there are no third-party bytes to vendor. **What is
@@ -140,13 +140,13 @@ fixture here that destroys content rather than just the means of finding it.
 **Result:** 5,247 bytes, SHA-256
 `b0f7b1cd9e6f5cbe48c960f5d00a9bcc2742b59d9c325302c3e7652302732d23`
 
-**Salvages:** `reason: 'startxref-unreadable'`, 16 objects repaired, 1 page, and
+**Salvages:** `reason: 'startxref-unreadable'`, 16 rebuilt entries, 1 page, and
 the pristine 93 characters of text — the page's own content survived the cut. A
 trailer is synthesized: `{ root: 1, rootCandidates: [1] }`, with no `/Info`,
 since that object was in the removed tail.
 
-**Loses:** 1 object, reported in `recovery.lost` — the one the cut landed
-inside. This is the fixture that proves `lost` is not decorative.
+**Loses** object 16. The sweep found its header but the cut interrupted
+its body. Its number occurs in both `recovery.repaired` and `recovery.lost`.
 
 ---
 

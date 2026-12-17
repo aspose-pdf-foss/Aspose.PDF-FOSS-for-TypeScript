@@ -171,16 +171,16 @@ export class ImageInfo {
    *  footprint whatever its proportions.
    *
    *  Scoped to the page this handle came from: an image shared with another page
-   *  is copied rather than mutated, so that page is unaffected. Throws before
-   *  changing anything when `data` cannot be decoded. */
+   *  is copied as needed, so that page is unaffected. All uses on this page
+   *  keep their transforms and layer membership. Use `GetImagePlacements`
+   *  to edit one draw. Read `page.Images` again for the replacement handle. */
   Replace(data: Uint8Array, opts: ReplaceImageOptions = {}): void {
     replaceImage(this.doc, this.requirePage('Replace'), this.stream, data, opts);
   }
 
   /** Drop this image from the page this handle came from: every draw of it in
    *  the page's content (including inside Form XObjects) and its /XObject
-   *  resource entry. The image object itself is swept by `Save()` unless another
-   *  page still draws it.
+   *  resource entries. A full save sweeps the image if nothing references it.
    *
    *  `{ sanitize: true }` additionally prunes every other now-unreferenced
    *  /Font, /XObject and /ExtGState name, as redaction does. */

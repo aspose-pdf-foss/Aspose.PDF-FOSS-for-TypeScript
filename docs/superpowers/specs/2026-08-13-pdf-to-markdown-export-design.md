@@ -1,5 +1,8 @@
 # PDF to Markdown export — the document model
 
+> `no93.1` · The document and page methods now support inline images and separate assets.
+> See the [current behavior and verification steps](../notes/2026-12-17-pdf-to-markdown.md).
+
 Design for `aspose-pdf-foss-for-ts-no93.1`, the first child of the
 `PDF to Markdown export` epic (`no93`). The epic notes that Go has
 `markdown_export.go` while TS has only `Table.toMarkdown()`, and that this child

@@ -12,19 +12,15 @@ import { rethrowLimit } from './errors.js';
 
 export { escapeMarkdown } from './mdescape.js';
 
-/** Options for {@link Page.ToMarkdown} and {@link Document.ToMarkdown}.
- *
- *  NOT `MarkdownOptions`, which `markdown.ts` exports for the opposite
- *  direction — and for the same reason the result type below is
- *  `MarkdownExportResult`, since `mdflow.ts` already owns `MarkdownResult` for
- *  Markdown→PDF. Two directions, two vocabularies, no shared names. */
+/** Options for exporting a page or document to GFM. Use `MarkdownOptions`
+ *  when parsing Markdown for input. */
 export interface MarkdownExportOptions extends OperationControlOptions {
-  /** `'inline'` (default) embeds every image as a `data:` URI. `'external'`
-   *  references a file per image and returns the bytes — use
-   *  {@link Document.ToMarkdownAssets}, since `ToMarkdown` has nowhere to put
-   *  them. */
+  /** `'inline'` (default) embeds encodable images as data URIs.
+   *  `'external'` returns one file per distinct sequence of encoded bytes
+   *  with `ToMarkdownAssets`. The string methods reject it with `TypeError`. */
   images?: 'inline' | 'external';
-  /** Directory prefix for external image paths. Default `'images'`. */
+  /** Relative directory for external files. Defaults to `'images'`.
+   *  Use an empty string for files alongside the Markdown. */
   imageDir?: string;
 }
 
@@ -81,8 +77,8 @@ function imageRef(ctx: ImageCtx, enc: EncodedImage): string {
   return href;
 }
 
-/** Structure types that concatenate into the enclosing block rather than
- *  starting one. A Link renders as its text until no93.4 recovers the URI.
+/** Structure types that concatenate into the enclosing block. Nested links
+ *  use the URI recovered by the document model when available.
  *
  *  Deliberately short. An inline type nested inside a P never reaches this set
  *  — inlineText recurses through every container — so it matters only for one
@@ -237,10 +233,7 @@ function nodeBlocks(doc: Document, ctx: ImageCtx, node: DocNode, out: string[]):
     if (t) out.push(t);
     return;
   }
-  // Transparent: an unknown type emits its children as sibling blocks rather
-  // than vanishing. Visible content beats a silently dropped subtree — the rule
-  // svgdraw.ts already sets — and it is what keeps no93.2's L/LI readable
-  // before that issue lands.
+  // Unknown wrappers are transparent. Keep their children as sibling blocks.
   for (const child of node.children) nodeBlocks(doc, ctx, child, out);
 }
 

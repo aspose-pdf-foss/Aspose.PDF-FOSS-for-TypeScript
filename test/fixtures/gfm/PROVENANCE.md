@@ -1,5 +1,9 @@
 # GFM spec suite
 
+The [extension tests](../../gfm-spec.test.ts) select 24 examples for `gl6o.2`.
+See the [Markdown verification guide](../../../docs/superpowers/notes/2026-12-17-markdown-authoring.md)
+for the CommonMark baseline, separate footnote corpus and PDF checks.
+
 ## Source
 
 | | |

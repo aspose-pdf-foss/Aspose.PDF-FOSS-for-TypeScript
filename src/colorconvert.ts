@@ -35,6 +35,7 @@ import { budgetFor } from './decodebudget.js';
  * because a `[/Pattern base]` array is referenced by nothing but `cs` + `scn`.
  */
 
+/** Settings shared by `ConvertToGrayscale` and `ConvertColors`. */
 export interface ColorConvertOptions extends OperationControlOptions {
   /** IJG quality for re-encoded DCT images, 1..100. Default 90. */
   quality?: number;
@@ -138,10 +139,13 @@ function checkTarget(to: TargetSpace): void {
   }
 }
 
+/** One converted image XObject. Inline image edits count as content edits. */
 export interface ColorImageResult {
   objNum: number;
   /** The colour space it came from, e.g. 'DeviceRGB', 'Indexed'. */
   from: string;
+  /** Palette rewrite, JPEG sample re-encoding, retention of quantized
+   *  JPEG luma, or Flate compression of converted samples, respectively. */
   route: 'palette' | 'jpeg' | 'jpeg-exact' | 'flate';
   /** Negative when the converted image is smaller. */
   bytesDelta: number;
@@ -165,6 +169,9 @@ export interface ColorSkipped {
   reason: string;
 }
 
+/** In-place conversion results. Review `skipped` before relying on the
+ *  target colour space. Images already in the target family and stencils
+ *  can remain unchanged without a skip. */
 export interface ColorConvertReport {
   /** Content streams rewritten. */
   streams: number;
@@ -176,9 +183,10 @@ export interface ColorConvertReport {
   /** What could not be converted, and why. The first place to look when a
    *  converted document still shows colour. */
   skipped: ColorSkipped[];
-  /** True when any image was re-encoded through JPEG: the output is no longer
-   *  a lossless greying of the original. */
+  /** True if a JPEG was encoded from converted samples. Keeping only the
+   *  quantized luma (`jpeg-exact`) discards colour without setting this flag. */
   lossy: boolean;
+  /** Change in tracked stream bytes. The serialized file size can differ. */
   bytesDelta: number;
   /** Which RGB->CMYK leg ran (85l8.3). Absent for a target that has none —
    *  naming one would state something about work that never happened. */

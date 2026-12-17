@@ -1,5 +1,8 @@
 # TIFF Decode Implementation Plan
 
+> `10u9.3` · Tests cover libtiff and utif2 inputs, including a three-frame file.
+> See the [current behavior and verification steps](../notes/2026-12-17-colour-and-raster.md).
+
 > **For agentic workers:** REQUIRED SUB-SKILL: Use superpowers:subagent-driven-development (recommended) or superpowers:executing-plans to implement this plan task-by-task. Steps use checkbox (`- [ ]`) syntax for tracking.
 
 **Goal:** `page.AddImage(tiffBytes, rect)` embeds a TIFF, alongside the JPEG, PNG and BMP this library already accepts.

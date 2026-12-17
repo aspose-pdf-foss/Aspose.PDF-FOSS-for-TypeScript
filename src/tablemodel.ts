@@ -183,6 +183,9 @@ export class Table {
     return informed ? [] : [0];
   }
 
+  /** Export the grid as a GFM pipe table. Preserves cell text and line
+   *  breaks, expands spans and emits nested tables after the parent.
+   *  Use a page or document export to include detected cell figures. */
   toMarkdown(): string { return this.markdownWithAssets(); }
 
   /** @internal Emit each image only at the origin of a spanned cell. */

@@ -1,5 +1,8 @@
 # Cross-reference recovery: opening a damaged PDF
 
+> `dxfk.1` · The reader keeps usable entries and retries failed offsets against scanned copies.
+> See the [current behavior and verification steps](../notes/2026-12-17-damaged-pdf-recovery.md).
+
 Closes `dxfk.1`, the first child of epic `dxfk` (robust parsing of damaged
 files). Parity target: `Aspose-PDF-FOSS-for-Go` `xref_reconstruct.go`.
 

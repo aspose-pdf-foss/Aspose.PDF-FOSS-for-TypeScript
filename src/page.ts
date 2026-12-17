@@ -528,7 +528,9 @@ export class Page {
   }
 
   /** Measure and edit individual image draws, including inline images and
-   *  draws inside Forms. Re-enumerate after editing. */
+   *  draws inside Forms. The optional positive finite `minDpi` flags a draw
+   *  if either measurable axis is strictly below it. Re-enumerate after edits.
+   *  Use {@link Images} for page-wide edits to an image resource. */
   GetImagePlacements(options: { minDpi?: number } = {}): EditableImagePlacement[] {
     return collectImagePlacements(this.doc, this, options.minDpi);
   }
@@ -541,8 +543,8 @@ export class Page {
    *  the two are addressed differently and neither collection contains the
    *  other's entries.
    *
-   *  A handle is invalidated by any removal on the same page — see
-   *  `InlineImageInfo.Remove`. */
+   *  Enumerate again after removal. A shifted operator can invalidate
+   *  the address used by `InlineImageInfo.Remove`. */
   get InlineImages(): InlineImageInfo[] {
     return collectInlineImages(this.doc, this);
   }
@@ -581,6 +583,8 @@ export class Page {
    *  Pass `{ actualText: true }` to use marked-content replacement strings.
    *  Returns "" for pages with no text-showing operators.
    *
+   *  `glyphRecovery` matches eligible symbolic TrueType glyphs against
+   *  caller-supplied outlines for this read. It leaves font mappings intact.
    *  Content the document's default optional-content configuration HIDES is
    *  absent; pass `{ includeHidden: true }` to read what the file contains
    *  rather than what it shows. */
@@ -662,7 +666,9 @@ export class Page {
    *  text, using the same word/line assembly as `GetText`. Each match carries the
    *  matched substring, one page-space quad per line it spans, and the glyph
    *  events behind it (op provenance). With `actualText: true`, any part of a
-   *  replacement matches the full span's glyphs. A RegExp is always applied globally. */
+   *  replacement matches the full span's glyphs. `glyphRecovery` marks
+   *  inferred hits while preserving source codes and positions.
+   *  A RegExp is always applied globally. */
   Search(find: string | RegExp, options?: SearchOptions): TextMatch[] {
     return searchText(this.doc, this, find, options);
   }
@@ -785,8 +791,10 @@ export class Page {
    *
    *  Returns `usedHeight`, the `skipped` report, and a `remainder` of the
    *  elements that did not fit — pass it to `placeElements` to continue into
-   *  another rect or another page. For a document that should paginate itself,
-   *  use `Document.AddMarkdown` or a `Flow`. */
+   *  another rect or page. Supply `structParent` for tagged placement.
+   *  Notes follow the content inside this rectangle. Links to and from
+   *  notes are finalized on return. For automatic pagination with links
+   *  across pages use `Document.AddMarkdown` or a `Flow`. */
   AddMarkdown(src: string | MdDocument, rect: [number, number, number, number], options: MarkdownFlowOptions & {
       /** Gap between consecutive blocks, on top of the style's own spacing.
        *  Default 0. */
@@ -987,9 +995,10 @@ export class Page {
     return renderPageToHtmlAsync(this.doc, this, options);
   }
 
-  /** Render this page to GFM Markdown. Reconstructs the document from the
-   *  tagged structure tree when the document has one, and from font-size
-   *  heuristics when it does not. Recovers damaged content; caller cancellation/errors propagate. */
+  /** Export this page as a GFM string with inline images. Uses tags where
+   *  available and text geometry, fonts and annotations for inferred content.
+   *  For separate image files use {@link ToMarkdownAssets}. Damage can leave
+   *  partial output. Resource limits, cancellation and caller errors propagate. */
   ToMarkdown(options?: MarkdownExportOptions): string {
     return renderPageToMarkdown(this.doc, this, options);
   }
@@ -1027,7 +1036,8 @@ export class Page {
    *  at device resolution (`scale`, or `width`/`height`), honoring `/Rotate` and
    *  the crop/media box. The page backdrop defaults to white and accepts
    *  transparent or a normalized RGB or RGBA color.
-   *  Unsupported content degrades rather than throwing. */
+   *  The built-in renderer may skip unsupported content. A custom `backend`
+   *  receives a plaintext snapshot of the entire document. Its errors propagate. */
   ToImage(options?: ImageOptions): Uint8Array {
     return renderPageToPng(this.doc, this, options);
   }
@@ -1037,7 +1047,8 @@ export class Page {
     return renderPageToPngAsync(this.doc, this, options);
   }
 
-  /** Render a fresh buffer of tightly packed RGBA pixels with straight alpha. */
+  /** Render a fresh buffer of tightly packed RGBA pixels with straight alpha.
+   *  A per-call `backend` must return synchronously at the requested size. */
   ToPixels(options: PixelOptions = {}): RasterPixels {
     return runOperation('ToPixels', options, context => renderPageToPixelsSteps(this.doc, this, options, context));
   }
@@ -1047,8 +1058,9 @@ export class Page {
     return runOperationAsync('ToPixels', options, context => renderPageToPixelsSteps(this.doc, this, options, context));
   }
 
-  /** Embed `data` (JPEG or PNG) as an Image XObject and paint it into the
-   *  rectangle [x, y, w, h] (PDF user space). Existing content is preserved. */
+  /** Embed JPEG, PNG, BMP or TIFF bytes as an image XObject and paint it
+   *  into `[x, y, width, height]` in PDF user space. Set `opts.page` to
+   *  select a zero-based TIFF frame. Existing content is preserved. */
   AddImage(data: Uint8Array, rect: [number, number, number, number], opts?: AddImageOptions): void {
     addImage(this.doc, this, data, rect, opts ?? {});
   }

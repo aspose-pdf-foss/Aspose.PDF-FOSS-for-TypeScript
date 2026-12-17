@@ -1754,16 +1754,12 @@ export class Flow {
     return this;
   }
 
-  /** Append a Markdown document: CommonMark 0.31.2, or GFM with
-   *  `{ gfm: true }`. Headings, paragraphs, lists (tight/loose, task items),
-   *  code blocks, block quotes, thematic breaks and figures all map onto flow
-   *  elements, so the result paginates, tags and mixes with hand-built content
-   *  like any other flow.
+  /** Append CommonMark text or a parsed tree. Use `{ gfm: true }` on text
+   *  to include tables, task items, strikethrough, autolinks and footnotes.
+   *  The blocks paginate and tag alongside other content in this flow.
    *
-   *  Unlike the other `Add*` methods this returns a report rather than `this`:
-   *  `skipped` names every construct that did not render (a table, raw HTML, an
-   *  image whose destination could not be resolved), and without it a caller
-   *  cannot tell a dropped table from an empty document. */
+   *  Returns `{ skipped }` for mapping diagnostics such as omitted raw HTML.
+   *  Pass `onSkipped` to receive placement warnings during {@link Render}. */
   AddMarkdown(src: string | MdDocument, options: MarkdownFlowOptions = {}): MarkdownResult {
     return runOperation('AddMarkdown', options, (context) => this.addMarkdownSteps(src, options, context));
   }

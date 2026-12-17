@@ -1,5 +1,8 @@
 # Rich Inline Runs Implementation Plan
 
+> `gl6o.3.1` · Flow now supports per-line leading, inline images and linked note marks.
+> See the [current behavior and verification steps](../notes/2026-12-17-markdown-authoring.md).
+
 > **For agentic workers:** REQUIRED SUB-SKILL: Use superpowers:subagent-driven-development (recommended) or superpowers:executing-plans to implement this plan task-by-task. Steps use checkbox (`- [ ]`) syntax for tracking.
 
 **Goal:** Let a wrapped text block carry a list of differently-styled runs — `[{ text: 'a' }, { text: 'b', font: 'Helvetica-Bold' }]` — through wrapping, pagination and emission, so `gl6o.3.2` can render a Markdown paragraph.

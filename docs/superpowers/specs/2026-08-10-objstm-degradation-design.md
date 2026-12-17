@@ -1,5 +1,8 @@
 # Degrading a corrupt /ObjStm per object
 
+> `dxfk.3` · Partial streams report identifiable losses even when the cross-reference structure is intact.
+> See the [current behavior and verification steps](../notes/2026-12-17-damaged-pdf-recovery.md).
+
 Closes `dxfk.3`, the third child of epic `dxfk` (robust parsing of damaged
 files). Builds on `dxfk.1` (`2026-08-07-xref-recovery-design.md`) and `dxfk.2`
 (`2026-08-10-trailer-rebuild-design.md`).

@@ -1,5 +1,8 @@
 # BMP Decode Implementation Plan
 
+> `10u9.2` · The decoder is also checked with GDI+ inputs (`10u9.8`).
+> See the [current behavior and verification steps](../notes/2026-12-17-colour-and-raster.md).
+
 > **For agentic workers:** REQUIRED SUB-SKILL: Use superpowers:subagent-driven-development (recommended) or superpowers:executing-plans to implement this plan task-by-task. Steps use checkbox (`- [ ]`) syntax for tracking.
 
 **Goal:** `page.AddImage(bmpBytes, rect)` embeds a Windows BMP, alongside the JPEG and PNG this library already accepts.

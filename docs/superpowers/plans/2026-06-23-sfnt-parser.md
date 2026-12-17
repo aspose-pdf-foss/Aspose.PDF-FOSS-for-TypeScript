@@ -1,5 +1,8 @@
 # sfnt/TrueType Parser (gnr.2 / Track P) Implementation Plan
 
+> `jlcc.3` adds bounded outline assembly and preserves its tables during subsetting.
+> See the [verification guide](../notes/2026-12-17-font-recovery-and-postscript.md).
+
 > **For agentic workers:** REQUIRED SUB-SKILL: Use superpowers:subagent-driven-development (recommended) or superpowers:executing-plans to implement this plan task-by-task. Steps use checkbox (`- [ ]`) syntax for tracking.
 
 **Goal:** Parse a TrueType/OpenType (`sfnt`) font program into an in-memory table model (`SfntFont`) that downstream Phase 7 tracks (subsetting, embedding) consume.

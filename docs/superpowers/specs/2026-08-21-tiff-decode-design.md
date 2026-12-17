@@ -1,5 +1,8 @@
 # TIFF decode — design
 
+> `10u9.3` · Tests cover libtiff and utif2 inputs, including a three-frame file.
+> See the [current behavior and verification steps](../notes/2026-12-17-colour-and-raster.md).
+
 Issue: `10u9.3`, under epic `10u9` (Colour and raster breadth, `gap-vs-go`).
 Date: 2026-08-21.
 

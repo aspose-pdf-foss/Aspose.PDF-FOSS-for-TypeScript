@@ -1,5 +1,8 @@
 # Image replace and remove Implementation Plan
 
+> `10u9.4` · See also inline removal (`10u9.10`) and single-draw editing (`8v1q`).
+> See the [current behavior and verification steps](../notes/2026-12-17-colour-and-raster.md).
+
 > **For agentic workers:** REQUIRED SUB-SKILL: Use superpowers:subagent-driven-development (recommended) or superpowers:executing-plans to implement this plan task-by-task. Steps use checkbox (`- [ ]`) syntax for tracking.
 
 **Goal:** Give `ImageInfo` two methods — `Replace(data)` swaps an embedded image's picture while keeping its placement, `Remove()` drops it from the page it was enumerated from — both scoped to that page, with the resource entry cleaned up.
