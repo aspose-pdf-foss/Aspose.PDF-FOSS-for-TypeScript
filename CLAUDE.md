@@ -14492,6 +14492,16 @@ Source (`src/`):
   **asn1.ts** + **cms.ts** primitives, with **cmskdf.ts** supplying the ECDH-ES
   key-agreement primitives (X9.63 KDF, `ECC-CMS-SharedInfo`, RFC 3394 AES key
   wrap) that `cms.ts` needs for EC recipient certificates.
+  **sigedit.ts** previews [approval clearing](README.md#clear-an-approval-signature)
+  (`lpfg.5`) on a private copy. Check DocMDP, FieldMDP and field locks in
+  the signed and current revisions. Verify the incremental output before
+  touching the live form. `Document` compares the stored baseline with the
+  live graph before and after the async work, including direct dictionary
+  edits that bypass `markModified`. Detach field and widget entries without
+  mutating shared appearance streams. Use `Form.RemoveField` for whole-field
+  removal. Earlier revisions still contain the signature. [Regression
+  tests](test/signature-edit.test.ts) cover reuse, retention, refusals,
+  separate widgets, encrypted documents and timestamps.
   For `adbe.x509.rsa_sha1`, the first `/Cert` verifies the RSA signature
   directly over the signed byte ranges. For `adbe.pkcs7.sha1`, compare the
   SHA-1 of those ranges to the encapsulated 20-byte content, then verify the

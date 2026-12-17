@@ -195,7 +195,8 @@ import {
   DEFAULT_PDF_VERSION, laterPdfVersion, serializeDocumentSteps, serializeSignedDocument, SerializeOptions, type PdfOutputSink,
 } from './serializer.js';
 import { appendSignatureUpdate, appendIncrementalUpdate, appendIncrementalUpdateSteps, type AppendBase } from './incremental.js';
-import { diffObjectsSteps } from './incrementaldelta.js';
+import { diffObjects, diffObjectsSteps } from './incrementaldelta.js';
+import { detachSignature, previewSignatureEdit, type SignatureEditOptions, type SignatureEditReport } from './sigedit.js';
 import { readSeedValue, planSeedValue, type SeedValue } from './sigseed.js';
 import { httpTimestampProvider } from './tsahttp.js';
 import {
@@ -4188,6 +4189,55 @@ export class Document {
   private static permsHasDocMdp(doc: Document): boolean {
     const perms = doc.resolve(doc.catalog().get('Perms'));
     return isDict(perms) && (perms as PdfDict).has('DocMDP');
+  }
+
+  /** Simulate a signature clear on a private incremental revision. */
+  async PreviewSignatureEdit(options: SignatureEditOptions): Promise<SignatureEditReport> {
+    return this.signatureEdit(options, false);
+  }
+
+  /** Recheck and clear a signed approval in the current form. Save incrementally
+   *  and reopen before signing again. Earlier revisions retain the signature. */
+  async ClearSignature(options: SignatureEditOptions): Promise<SignatureEditReport> {
+    return this.signatureEdit(options, true);
+  }
+
+  private async signatureEdit(options: SignatureEditOptions, apply: boolean): Promise<SignatureEditReport> {
+    const { fieldName, keepField } = options;
+    if (typeof fieldName !== 'string' || !fieldName.length || typeof keepField !== 'boolean')
+      throw new TypeError('Signature edits require a fieldName and an explicit keepField boolean');
+    const report: SignatureEditReport = {
+      fieldName, keepField, allowed: false, historyRetained: true, revisions: this.Revisions.map(r => ({ ...r })),
+      before: [], timestampsBefore: [], invalidatedSignatures: [],
+    };
+    const version = this.#writeVersion;
+    const source = this.storedByteImage();
+    if (!source || this.signedInSession || this.modified || this.recovery || this.historyRemoval) {
+      report.reason = 'Save and reopen a signed PDF without unsaved changes before editing signatures';
+    } else {
+      const bytes = Uint8Array.from(source);
+      const baseline = await this.reopenForOperation(bytes);
+      const unchanged = () => {
+        if (version !== this.#writeVersion || !equalPdfObjects(this.trailer, baseline.trailer)
+          || Buffer.compare(source, bytes) !== 0) return false;
+        const delta = diffObjects(baseline.objects, this.objects);
+        return !delta.added.size && !delta.replaced.size && !delta.freed.size;
+      };
+      if (!unchanged()) report.reason = 'Cannot edit signatures with unsaved changes';
+      else {
+        const draft = await this.reopenForOperation(bytes);
+        await previewSignatureEdit(draft, bytes, report, data => this.reopenForOperation(data));
+        if (!unchanged()) {
+          report.allowed = false;
+          report.reason = 'Document changed during signature edit preview';
+        }
+      }
+    }
+    if (apply) {
+      if (!report.allowed) throw new UnsupportedFeatureError(report.reason!);
+      detachSignature(this, report);
+    }
+    return report;
   }
 
   /** Verify approval and certification signatures in the opened or newly signed

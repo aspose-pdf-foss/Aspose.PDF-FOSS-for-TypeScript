@@ -7504,7 +7504,7 @@ processed units that were skipped; they are not a global percentage.
 
 The public entry points are organized around `Document` and `Page` (the core object model),
 `StdFont`/`EmbeddedFont` (text authoring), `Annotation` and `Field` (interactive content), and
-per-capability builders such as `PageGraphics`, `Flow` and `Table` — 667 public types plus 188
+per-capability builders such as `PageGraphics`, `Flow` and `Table` — 669 public types plus 188
 functions, classes and constants, grouped below by capability. Every name `index.ts` exports appears in one
 of these tables.
 
@@ -8348,6 +8348,8 @@ appends apply the document's `LoadLimits` when reading the stored layout.
 |---|---|
 | `doc.Sign(signer, opts?)` / `doc.Certify(signer, opts?)` | Await an approval or DocMDP certification signature. [Protected files](#sign-an-existing-protected-pdf) require an encrypted append. Read the signed bytes with `Save()` or `WriteTo()`. |
 | `doc.VerifySignatures(opts?)` | Returns `Promise<SignatureReport[]>` for approval and certification signatures. Reuses the opening credential to inspect [protected revisions](#verify-a-protected-pdf). |
+| `doc.PreviewSignatureEdit(options)` | [Preview an approval signature edit](#clear-an-approval-signature) on a private copy. Returns `Promise<SignatureEditReport>`. |
+| `doc.ClearSignature(options)` | Repeat the checks, clear the selected approval in the live form and return `Promise<SignatureEditReport>`. Save incrementally to retain earlier revisions. |
 | `doc.AddValidationData(opts?)` / `doc.AddDocumentTimestamp(tsa, opts?)` | Await an incremental append of validation data or a standalone RFC 3161 timestamp. The stored layout must pass the document's load limits. |
 | `doc.VerifyDocumentTimestamps()` | Verify standalone document timestamp imprints and TSA signatures, and report byte coverage and structure. |
 | `doc.Signatures` / `doc.DocumentTimestamps` | Read signature fields and standalone document timestamps. |
@@ -8366,6 +8368,8 @@ appends apply the document's `LoadLimits` when reading the stored layout.
 | `PubSecRecipientCert` | Recipient certificate and optional recipient-specific permission flags. |
 | `SignOptions` | Signature metadata, subfilter, target field, appearance, timestamp provider, CAdES attributes, placeholder size, and first-write password encryption. |
 | `SignatureAppearance` | A visible signature appearance request. |
+| `SignatureEditOptions` | Exact full `fieldName` and required `keepField` boolean. Set it to `true` for a reusable blank field or `false` to remove the field and widgets. |
+| `SignatureEditReport` | Whether the edit is allowed, any refusal reason, revision history, before and projected after reports, and any other signatures the edit would invalidate. |
 | `SignatureField` | Signature field name, format, byte range and contents. A historical `adbe.x509.rsa_sha1` field can include its signer-first DER `certificates` from `/Cert`. |
 | `SignatureFieldInit` | Options for Form.AddSignatureField / Page.AddSignatureField, including an optional `seedValue`. |
 | `SignatureReport` | [Separate verdicts](#read-a-signature-report) for integrity, signature validity, chain trust and revocation. Includes format, digest algorithm, coverage, modifications, permissions and structural findings, plus optional `trustSource`, `unsignedContent` and `shadowAnalysis`. |
@@ -8396,6 +8400,66 @@ appends apply the document's `LoadLimits` when reading the stored layout.
 | `verifyOcspSignature` | Verify the signature and ResponderID for the issuer or an OCSP responder it directly authorized. |
 | `findIssuer` | Match an issuer cryptographically. This helper returns the target itself when no match is available. |
 | `vriKey` | The `/VRI` key for a signature: the uppercase base-16 SHA-1 of its `/Contents` value (the whole signature byte string, padding included). |
+
+#### Clear an Approval Signature
+
+Open the saved PDF and select the field by its exact full name. Preview
+performs an incremental save on a private copy and reopens it to check
+the other signatures and document timestamps. An approval can remain
+valid while its `coversWholeFile` changes to `false` because the new
+revision follows the signed bytes.
+
+```ts
+import { Document } from '@asposefoss/pdf';
+
+const doc = Document.Open(signedBytes);
+const edit = { fieldName: 'Order.Approval', keepField: true };
+const preview = await doc.PreviewSignatureEdit(edit);
+if (!preview.allowed) throw new Error(preview.reason);
+
+console.log(preview.signedRevision, preview.revisions, preview.invalidatedSignatures);
+for (const other of preview.after ?? []) {
+  console.log(other.name, other.integrity, other.signature, other.coversWholeFile);
+}
+
+await doc.ClearSignature(edit);
+const clearedBytes = await doc.SaveAsync({ incremental: true });
+const reusable = Document.Open(clearedBytes);
+console.log(reusable.Signatures.find(s => s.name === edit.fieldName)?.isSigned); // false
+await reusable.Sign(signer, { fieldName: edit.fieldName });
+const signedAgain = reusable.Save();
+```
+
+With `keepField: true`, the edit removes the signature value, default
+value, appearance and appearance state from the field and widget. It
+keeps the name, page, rectangle and seed constraints. To place a new
+visible appearance, use the same zero-based page and rectangle in
+`Sign`. With `keepField: false`, the edit removes the field and its
+widgets from the current form.
+
+**Earlier revisions still contain the original signature.** The report's
+`revisions` lists the original revision boundaries, oldest first.
+`signedRevision` is the selected signature's zero-based revision index
+when known. `historyRetained` describes the incremental save shown above.
+Clearing a signature does not erase historical bytes. A standalone rewrite
+can invalidate other signatures.
+
+`before` and `after` contain [signature reports](#read-a-signature-report)
+with the default verification settings. `timestampsBefore` and
+`timestampsAfter` cover document timestamps. `invalidatedSignatures`
+names other signatures or timestamps lost or invalidated by the simulated
+edit. The selected approval disappears from the current verification
+results. Save and reopen before verifying or signing the edited document.
+
+Start with a freshly opened PDF without unsaved changes. Preview returns
+`allowed: false` and a `reason` on a policy refusal. Early refusals can
+omit the projected reports. `ClearSignature` reruns the checks and throws
+`UnsupportedFeatureError` on refusal. The edit refuses certification,
+document locks, locks covering the target and removal of an approval that
+would release its own field lock. It also refuses timestamps, ambiguous
+or read-only fields, shared or inherited signature values and uncertain
+signed revisions. Retention requires one widget on a page. An omitted
+`keepField` throws `TypeError`.
 
 #### Use host trust
 
@@ -9466,7 +9530,7 @@ still carries GitHub's number.
 | `PdfFileStamp` | `doc.AddWatermark(opts)`, `page.StampWith(src, opts?)`, `doc.Overlay(src, opts?)` |
 | `PdfPageEditor` | `page.Rotate`, `page.Resize(box, opts?)`, `doc.NUp(cols, rows, opts?)` |
 | `FormEditor` | `doc.Form` |
-| `PdfFileSignature` | `doc.Sign(signer, opts?)`, `doc.Certify(signer, opts?)`, `doc.VerifySignatures(opts?)` |
+| `PdfFileSignature` | `doc.Sign(signer, opts?)`, `doc.Certify(signer, opts?)`, `doc.VerifySignatures(opts?)`, [`doc.PreviewSignatureEdit(options)` and `doc.ClearSignature(options)`](#clear-an-approval-signature) |
 | `PdfConverter` | `page.ToImage(opts?)` |
 
 <details>

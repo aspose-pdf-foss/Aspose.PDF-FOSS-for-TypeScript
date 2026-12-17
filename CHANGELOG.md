@@ -21,6 +21,13 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ### Added
 
+- **Preview and clear an approval signature.** [PreviewSignatureEdit](README.md#clear-an-approval-signature)
+  verifies a private incremental update and reports the effects on other
+  signatures and timestamps. `ClearSignature` repeats the checks and
+  either keeps a blank field at its signing location or removes the field
+  and widgets. Certification and applicable locks block the edit.
+  The original signature remains in earlier revisions. (lpfg.5)
+
 - **Combine CMS, DSS and caller revocation evidence.** Opt into
   [merged verification](README.md#combine-revocation-evidence) with
   `mergeRevocationEvidence: true`. Each checked issuer pair reports
