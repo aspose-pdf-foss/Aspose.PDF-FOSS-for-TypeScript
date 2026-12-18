@@ -7,6 +7,8 @@ import { UnsupportedFeatureError } from './errors.js';
 import { generateFieldAppearance, buildButtonAP, synthOnState } from './appearance.js';
 import { regeneratePushButtonAP } from './buttonap.js';
 import { flattenFieldWidgets } from './flatten.js';
+import { editFieldWidgets, normalStates, widgetOnState } from './formwidgets.js';
+import type { Rect } from './text.js';
 import { resolveDA } from './da.js';
 import { readPmd } from './pmd.js';
 import { barcodeModel } from './barcodemodel.js';
@@ -75,27 +77,7 @@ export { readRichTextMarkup } from './richtext.js';
  *  markup. Kept as the import path `formdata.ts` and the tests already use. */
 export const readRichTextValue = readRichTextMarkup;
 
-function normalStates(doc: Document, widget: PdfDict): PdfDict | undefined {
-  const ap = doc.resolve(widget.get('AP'));
-  const states = isDict(ap) ? doc.resolve(ap.get('N')) : undefined;
-  return isDict(states) ? states : undefined;
-}
-
-/** First non-Off key of a widget's /AP /N dict — its "on" appearance state.
- *
- *  Exported for the same reason `readRichTextValue` is: `htmlforms.ts` reads it
- *  off a widget it holds directly, with no `Field` handle to go through.
- *
- *  **Invariant:** this is NOT `synthOnState`. That helper guesses an on-state
- *  for documents we did not author — `/AS`, then `/Opt[i]`, then `/V`, then
- *  `'Yes'` — and every one of its inputs reads `Off` for an unchecked box with
- *  a custom export value. This reads what the widget itself states. */
-export function widgetOnState(doc: Document, widget: PdfDict): string | undefined {
-  const n = normalStates(doc, widget);
-  if (!n) return undefined;
-  for (const k of n.keys()) if (k !== 'Off') return k;
-  return undefined;
-}
+export { widgetOnState } from './formwidgets.js';
 
 /** A terminal AcroForm field: a live, mutable handle over its field dict. */
 export class Field {
@@ -128,12 +110,46 @@ export class Field {
   get Widgets(): PdfDict[] {
     const kids = this.doc.resolve(this.Dict.get('Kids'));
     if (!isArray(kids)) return [this.Dict];
+    if (kids.length === 0) {
+      const subtype = this.doc.resolve(this.Dict.get('Subtype'));
+      if (isName(subtype) && subtype.name === 'Widget') return [this.Dict];
+    }
     const out: PdfDict[] = [];
     for (const k of kids) {
       const d = this.doc.resolve(k);
       if (isDict(d)) out.push(d);
     }
     return out;
+  }
+
+  /** Add another view of this field on a 1-based page. The rectangle is
+   *  [left, bottom, right, top] in PDF points. Returns the new widget.
+   *  The first attachment separates a merged field and widget. Read
+   *  Widgets again to get the original appearance's new dictionary. */
+  AttachWidget(init: { page: number; rect: Rect }): PdfDict {
+    const live = this.currentWidgetField();
+    if (!live) throw new RangeError('field is no longer in this document');
+    return editFieldWidgets(this.doc, live, live.ff, { attach: init });
+  }
+
+  /** Remove one entry from Widgets by dictionary identity. Returns false
+   *  for a nonmember. Removing the last widget throws RangeError. Use
+   *  Form.RemoveField for the whole field. */
+  DetachWidget(widget: PdfDict): boolean {
+    if (!isDict(widget)) throw new TypeError('expected a widget dictionary');
+    const live = this.currentWidgetField();
+    return live !== undefined && editFieldWidgets(this.doc, live, live.ff, { detach: widget });
+  }
+
+  private currentWidgetField(): Field | undefined {
+    // Re-read effective flags and inherited values even for a held handle.
+    const fields = this.doc.Form.Fields;
+    const live = fields.find(f => f.Dict === this.Dict);
+    if (!live) return undefined;
+    const members = new Set(live.Widgets);
+    if (fields.some(f => f !== live && f.Widgets.some(w => members.has(w))))
+      throw new UnsupportedFeatureError('widget belongs to multiple fields');
+    return live;
   }
 
   /** True when the widget's /AP /N has an appearance state named `state`. */

@@ -17,14 +17,16 @@ interface Step {
  *  Matched by dict identity, not by name: a stale handle, or one belonging to
  *  another document, is simply not found rather than removing the field that
  *  happens to share its name. */
-function locate(doc: Document, container: PdfObject[], target: PdfDict): Step[] | undefined {
+export function locateField(doc: Document, container: PdfObject[], target: PdfDict,
+  seen = new Set<PdfDict>()): Step[] | undefined {
   for (let i = 0; i < container.length; i++) {
     const d = doc.resolve(container[i]);
-    if (!isDict(d)) continue;
+    if (!isDict(d) || seen.has(d)) continue;
+    seen.add(d);
     if (d === target) return [{ container, index: i, node: d }];
     const kids = doc.resolve(d.get('Kids'));
     if (!isArray(kids)) continue;
-    const below = locate(doc, kids as PdfObject[], target);
+    const below = locateField(doc, kids, target, seen);
     if (below) return [{ container, index: i, node: d }, ...below];
   }
   return undefined;
@@ -92,7 +94,7 @@ export function removeField(doc: Document, field: PdfDict): boolean {
   if (!isDict(acro)) return false;
   const fields = doc.resolve(acro.get('Fields'));
   if (!isArray(fields)) return false;
-  const chain = locate(doc, fields as PdfObject[], field);
+  const chain = locateField(doc, fields, field);
   if (!chain) return false;
 
   const dead = new Set<PdfDict>([field]);

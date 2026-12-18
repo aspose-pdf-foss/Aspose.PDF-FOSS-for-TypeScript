@@ -21,6 +21,12 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ### Added
 
+- **Repeat a form field across pages.** [Field.AttachWidget](README.md#share-a-form-field-across-pages)
+  adds another location for the same answer. Editing the field updates
+  both appearances. `Field.DetachWidget` removes just one and protects
+  the last widget from accidental removal. Use `Form.RemoveField` to
+  delete the whole field. (upwl.1)
+
 - **Publish an HTML bookmark index.** [Document.ExportBookmarkHtml](README.md#export-a-bookmark-index)
   links a nested outline to pages and named destinations in a separate
   PDF. URI actions stay unlinked by default. Callers can enable HTTPS

@@ -7,6 +7,7 @@ import { decodePdfText, encodePdfText } from './metadata.js';
 import type { StdFont } from './metrics.js';
 import type { Page } from './page.js';
 import { checkNums, ownAnnots } from './annotation.js';
+import { pageOf, buildWidgetDict } from './formwidgets.js';
 import {
   generateFieldAppearance, buildButtonAP, widgetGeom, mkOps, buildAppearanceXObject, installAP,
 } from './appearance.js';
@@ -201,8 +202,7 @@ export function resolvePath(
   return { container, parent, partial };
 }
 
-// Annotation flag bits (/F), §12.5.3.
-const ANNOT_PRINT = 1 << 2;
+export { buildWidgetDict } from './formwidgets.js';
 
 /** Options common to every field-creation entry point. The styling half —
  *  `font`, `fontSize`, `textColor` plus the border and background keys — comes
@@ -274,28 +274,6 @@ export interface CreatedField {
   ff: number;
   partial: string;
   fullName: string;
-}
-
-/** The 1-based page, or a RangeError naming the valid span. */
-function pageOf(doc: Document, n: number): Page {
-  if (!Number.isInteger(n) || n < 1 || n > doc.Pages.length)
-    throw new RangeError(`page ${String(n)} out of range [1, ${doc.Pages.length}]`);
-  return doc.Pages[n - 1];
-}
-
-/** The annotation half of a widget: /Type, /Subtype, /Rect, the print flag, and
- *  the /P back-reference. Exported so radio-group creation can build the kid
- *  widgets it needs without duplicating this. */
-export function buildWidgetDict(
-  doc: Document, page: Page, rect: [number, number, number, number],
-): PdfDict {
-  return new Map<string, PdfObject>([
-    ['Type', name('Annot')],
-    ['Subtype', name('Widget')],
-    ['Rect', checkNums('rect', rect, 4)],
-    ['F', ANNOT_PRINT],
-    ['P', doc.pageRef(page.Number)],
-  ]);
 }
 
 /** Attach an allocated widget to the page's own /Annots.

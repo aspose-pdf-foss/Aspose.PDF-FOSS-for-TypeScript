@@ -329,6 +329,29 @@ export function tagAnnotation(doc: Document, element: StructElement, annot: Anno
   doc.markModified();
 }
 
+/** Find forward structure links to retarget when a merged field becomes
+ *  a separate field and widget. /StructParent alone can be missing. */
+export function annotationReferences(doc: Document, target: PdfDict): PdfDict[] {
+  const root = doc.resolve(doc.catalog().get('StructTreeRoot'));
+  if (!isDict(root)) return [];
+  const links: PdfDict[] = [];
+  const pending = [root], seen = new Set<PdfDict>();
+  while (pending.length) {
+    const elem = pending.pop()!;
+    if (seen.has(elem)) continue;
+    seen.add(elem);
+    for (const raw of kidsOf(doc, elem).arr) {
+      const kid = doc.resolve(raw);
+      if (!isDict(kid)) continue;
+      const type = doc.resolve(kid.get('Type'));
+      if (isName(type) && type.name === 'OBJR') {
+        if (doc.resolve(kid.get('Obj')) === target) links.push(kid);
+      } else if (kid.has('S')) pending.push(kid);
+    }
+  }
+  return links;
+}
+
 /** The forward links are authoritative even when an annotation has lost its
  *  reverse /StructParent. Read /K directly: finding /Obj needs no inherited /Pg. */
 export function annotationObjects(doc: Document, elem: PdfDict): PdfDict[] {

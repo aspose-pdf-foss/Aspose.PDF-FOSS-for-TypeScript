@@ -1441,6 +1441,18 @@ Source (`src/`):
   template metadata. Choice labels come from `choiceopt.ts`; button exports
   come from `Field.Options`. The form walk carries inherited text length limits
   alongside field types and flags.
+- **formwidgets.ts** handles [shared widgets](README.md#share-a-form-field-across-pages)
+  for `Field.AttachWidget` and `DetachWidget` (`upwl.1`). Resolve field
+  membership by dictionary identity and page ownership through `/Annots`.
+  On promotion the original object stays in the field tree and `/CO`.
+  Its annotation keys move to a new child in the same page slot. Move
+  `/OBJR` and reply targets with it. Separate widget events from field
+  `/AA` triggers. Never copy `/StructParent` to the added widget.
+  **Invariant:** `prepareWidgetObjects` shares existing objects for reads.
+  Write only to staged copies and newly allocated objects before publishing.
+  Keep indirect `/Kids` and `/Annots` arrays live. The final appearance
+  can only be removed through whole-field removal. Exercise both merged
+  and separate templates with `test/form-widgets.test.ts`.
 - **form.ts**, **formfield.ts**, **formcreate.ts**, **fieldstyle.ts**,
   **choiceopt.ts**, **fieldflags.ts**, **actions.ts**, **buttonap.ts** —
   **visibilityactions.ts** reads and writes hide/show targets and ordered layer

@@ -47,6 +47,7 @@ PDF 2.0 migration.
   - [Choose OpenType features](#choose-opentype-features)
   - [Render plain text](#render-plain-text)
   - [Search page and annotation text](#search-text)
+  - [Share a form field across pages](#share-a-form-field-across-pages)
   - [Read emphasis and script position](#read-emphasis-and-script-position)
   - [Detect a borderless table](#detect-a-borderless-table)
   - [Render HTML to PDF](#render-html-to-pdf)
@@ -216,6 +217,7 @@ flowchart TD
   supported vector artwork and associated accessibility text.
 - Create, fill and style AcroForm fields, regenerate their appearance streams so values render
   without `/NeedAppearances`, and round-trip field data through FDF/XFDF import and export.
+  [Share one field across pages](#share-a-form-field-across-pages) and remove individual widgets.
 - Read, write and search annotations, including reply threads, state, measurements and
   printer marks. Links can navigate within a PDF, target embedded PDFs, invoke viewer commands,
   or change layer and annotation visibility. [Resolve an attachment destination](#inspect-an-embedded-pdf-destination)
@@ -553,6 +555,8 @@ doc.WriteTo('scratch.pdf');
 
 For a tagged PDF, `doc.ToXml()` returns the [logical structure as an XML string](#export-tagged-pdf-structure-as-xml).
 Use `doc.ExportXml()` for AcroForm field values.
+For a repeated answer, [attach a second widget](#share-a-form-field-across-pages)
+and set the field value once.
 
 Use [`doc.AddXlsx(bytes)`](#import-excel-worksheets-as-pdf-pages) to append
 Excel worksheets to a PDF. In the other direction, `doc.ToXlsx()` returns
@@ -5284,7 +5288,55 @@ radio groups. A hide action accepts fully qualified field names and indirect
 annotation handles from the same document. Set `hide: false` to show the
 targets. Read these actions back through `link.Action` or `field.Actions`.
 
-A field can also be **removed**, by full name or by handle:
+#### Share a form field across pages
+
+A field owns the value. Each widget draws it at one location. Use one
+field for a client name repeated on several pages. Use separate fields
+when the answers can differ.
+
+```ts
+import { Document } from '@asposefoss/pdf';
+
+export function clientTemplate() {
+  const doc = Document.New();
+  try {
+    doc.AddPage();
+    doc.AddPage();
+    const field = doc.Form.AddTextField({
+      name: 'client.name', page: 1, rect: [72, 700, 300, 728],
+    });
+    const copy = field.AttachWidget({ page: 2, rect: [72, 600, 300, 628] });
+    field.Value = 'Ada Lovelace';
+    const both = doc.Save();
+
+    // Remove just the second appearance. Page one still shows the name.
+    field.DetachWidget(copy);
+    return { both, firstOnly: doc.Save() };
+  } finally {
+    doc.Close();
+  }
+}
+```
+
+Open `both` and check `doc.Form.Get('client.name')!.Widgets.length`.
+It should be 2, and `page.SearchAnnotations('Ada Lovelace')` should find
+one match on each page. In `firstOnly` the field still holds that value
+and only the first page has a widget.
+
+Pages are 1-based. Use `[left, bottom, right, top]` in PDF points.
+The new widget takes its style and actions from the first widget.
+Attaching to a merged field separates its original widget into a child
+dictionary. Read `field.Widgets` again after that edit or after reopening
+the PDF. Pass a dictionary from the current document to `DetachWidget`.
+
+Detaching a nonmember returns `false`. Detaching the last widget throws
+`RangeError`. Use `doc.Form.RemoveField(field)` to delete the entire field.
+The original widget retains its accessibility tag. Tag a new widget
+separately if the document needs one.
+
+#### Remove a field
+
+Remove a field by full name or by handle.
 
 ```ts
 doc.Form.RemoveField('address.city');   // true when it removed something
@@ -10727,6 +10779,10 @@ method and property grouped by the object it belongs to, each with a one-line de
 | `doc.Save({ linearized: true })` | Write a plaintext Fast Web View PDF. Add `compressed: true` to pack objects within sections and raise the output version to at least 1.5. `doc.IsLinearized` detects the header in the opened file. |
 | `verifyLinearization(bytes)` | [Check offsets, compressed references and hints](#save-a-compressed-pdf-for-fast-web-view). Returns `{ linearized, errors }`. |
 | `doc.Form` | Interactive form: `Fields: Field[]`, `Get(fullName)`, `AddTextField(init)`, `GenerateAppearances()` |
+| `field.Widgets` | Live widget dictionaries in field order. A merged widget initially shares `field.Dict`. |
+| `field.AttachWidget({ page, rect })` | Add a [shared appearance](#share-a-form-field-across-pages) and return its widget dictionary. |
+| `field.DetachWidget(widget)` | Remove one widget by identity. Returns `true` on removal and `false` for a nonmember. The last widget is protected. |
+| `doc.Form.RemoveField(fieldOrName)` | Remove the terminal field and all its widgets. Returns `false` if absent. |
 | `doc.GetXfaDatasetFields()` | Read saved XFA values with indexed data paths and bound template names → `XfaDatasetField[]`. |
 | `doc.GetXfaPages()` | Read a cached dynamic form layout in page order → `readonly XfaProjectedPage[]`. Empty when no projection is available. |
 | `doc.SetXfaDatasetValue(dataPath, value)` | Write a string to an existing indexed XFA dataset field. |
@@ -11236,6 +11292,11 @@ only that way has no body on the page.
 - **Page-copy navigation** — `ExtractPages` keeps local links between selected pages. `Split`
   uses a separate pruning policy that drops local annotation targets by default. Supply
   `Split({ prunePolicy })` to customize that policy. See [page extraction](#split-and-merge-documents).
+- **[Shared widgets](#share-a-form-field-across-pages)** work with text,
+  checkbox, choice and push button fields. Radio, signature and unknown
+  field types raise `UnsupportedFeatureError`. Each existing widget must
+  belong to one field and occur once in page annotation arrays. Edits
+  affect the AcroForm. A hybrid form's XFA packet stays unchanged.
 - **Form appearances** — filling a field regenerates its `/AP` appearance stream (text, choice, and synthesized checkbox/radio marks), so values render without `/NeedAppearances`. Layout uses Standard-14 metrics; non-standard/embedded `/DA` fonts are measured with Helvetica as an approximation. Signature and pushbutton fields cannot be set.
 - **FDF/XFDF scope** — `ExportFdf`/`ExportXfdf`/`ImportFdf`/`ImportXfdf` round-trip text, checkbox, radio, and choice values, plus (with `{ annotations: true }`) the 18 XFDF annotation types. Field reconfiguration entries (`/SetFf`, `/ClrFf`, `/SetF`, `/ClrF`), embedded FDF JavaScript, and page-level FDF data (`/Pages`, `/Differences`) are **not** carried. An annotation whose type is outside the XFDF vocabulary is reported in `skippedAnnots` rather than guessed at.
 - **DOCX flow mode reflows** — `ToDocx()` concatenates pages with **no page break** between them, exactly as `ToHtml` and `ToMarkdown` do. Headers, footers, footnotes and revision tracking are not exported, because the document model records none of them.

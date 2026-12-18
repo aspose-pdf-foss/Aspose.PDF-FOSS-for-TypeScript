@@ -1494,6 +1494,19 @@ export class Document {
     return ref(n);
   }
 
+  /** @internal Build widget appearances against the existing resources. Only
+   *  new objects and detached dictionaries may be written by the builder.
+   *  Failed generation must leave even the next object number unchanged. */
+  prepareWidgetObjects<T>(build: (draft: Document) => T): T {
+    const last = this.maxObjNum();
+    const objects = new Map(this.objects);
+    const draft = new Document(objects, this.trailer, this.loadLimits, this.decodeBudget);
+    const result = build(draft);
+    for (const [id, obj] of objects) if (id > last) this.install(id, obj);
+    this.markModified();
+    return result;
+  }
+
   /** Synchronously append a bounded PostScript/EPS job. Each call has its own
    * interpreter and font registry. Horizontal `Identity-H` jobs with one
    * `CIDFontType 2` descendant may download glyphs via `GlyphDirectory`.
