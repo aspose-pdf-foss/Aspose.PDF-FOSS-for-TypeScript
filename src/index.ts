@@ -44,7 +44,7 @@ export type { AnswerSchema } from './answerschema.js';
 export type { FillFormOptions, FormRecord } from './formrecords.js';
 export type { FieldAppearanceOptions } from './formfield.js';
 export type {
-  FormScriptOptions, RecalculateReport, RecalculatedValue, UnrecognisedScript, ValueCheckReport, ValueRejection,
+  FormScriptOptions, SaveCalculationOptions, RecalculateReport, RecalculatedValue, UnrecognisedScript, ValueCheckReport, ValueRejection,
 } from './afrules.js';
 export type {
   FieldInit, TextFieldInit, CheckboxInit, RadioOption, RadioGroupInit,

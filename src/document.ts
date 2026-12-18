@@ -7,6 +7,8 @@ import type { PsBudget } from './psbudget.js';
 import { runPostScriptImport, type PostScriptOptions, type PostScriptResult } from './psimport.js';
 import { appendPsPages } from './pspdf.js';
 import { needsBarcodeRefresh, refreshBarcodeFields } from './paperbarcode.js';
+import { recalculate } from './afform.js';
+import type { SaveCalculationOptions } from './afrules.js';
 import type { Field, FieldAppearanceOptions } from './formfield.js';
 import { ObjectParser } from './object-parser.js';
 import { FileByteSource, type ByteInput } from './bytesource.js';
@@ -194,7 +196,8 @@ import { embedFonts, type EmbedFontsOptions, type EmbedFontsReport } from './emb
 import { replaceFont, type ReplaceFontOptions, type ReplaceFontReport } from './fontreplace.js';
 import type { AuthoringFont } from './stamp.js';
 import {
-  DEFAULT_PDF_VERSION, laterPdfVersion, serializeDocumentSteps, serializeSignedDocument, SerializeOptions, type PdfOutputSink,
+  checkLinearizationOptions, DEFAULT_PDF_VERSION, laterPdfVersion, serializeDocumentSteps, serializeSignedDocument,
+  SerializeOptions, type PdfOutputSink,
 } from './serializer.js';
 import { appendSignatureUpdate, appendIncrementalUpdate, appendIncrementalUpdateSteps, type AppendBase } from './incremental.js';
 import { diffObjects, diffObjectsSteps } from './incrementaldelta.js';
@@ -463,7 +466,12 @@ function normalizeRecipientTransport<T extends NormalizedAsyncRecipient['keyTran
  *  supported input encryption. Use a full rewrite to change it.
  *  The `incremental` option selects PDF revisions. Node helper destination
  *  options such as `overwrite` are separate. */
-export type SaveOptions = SerializeOptions;
+export type SaveOptions = SerializeOptions & {
+  /** Update calculated form values and appearances before writing. True
+   *  visits /CO once. Pass options for limits, custom scripts or a report.
+   *  Disabled by default. Refused on signed, AppendOnly or encrypted inputs. */
+  recalculate?: boolean | SaveCalculationOptions;
+};
 
 /** Wrap a renumbered single-page object set in a /Pages node + /Catalog.
  *  Returns the full object set and the catalog's object number (the /Root). */
@@ -3126,8 +3134,8 @@ export class Document {
   /** Cooperatively yield between work units of {@link Save}. Use this
    *  method for incremental saves with a promise-based PubSec recipient,
    *  including default saves that preserve reopened signed revisions.
-   *  Cancellation rejects without returning bytes. Completed font and barcode
-   *  preparation can remain. Wait for settlement before editing or retrying. */
+   *  Cancellation rejects without returning bytes. Completed calculation,
+   *  font and barcode preparation can remain. Wait for settlement before editing or retrying. */
   async SaveAsync(options: SaveOptions = {}): Promise<Uint8Array> {
     if (this.hasAsyncRecipient() && this.useIncrementalSave(options)) return this.saveWithAsyncBaseline({ ...options });
     return runOperationAsync('Save', options, (context) => this.saveSteps(options, context));
@@ -3151,8 +3159,43 @@ export class Document {
       this.requireCurrentWrite(version);
       this.requireIncrementalBase(options);
       this.checkAppendTrailer(base.xref, 'save');
-      return this.saveIncrementalSteps(base, context);
+      return this.saveIncrementalSteps(base, context, this.saveCalculation(options.recalculate));
     });
+  }
+
+  /** Reject protected inputs even when the caller requests a standalone
+   *  rewrite. Calculating would invalidate a sealed byte image on first edit. */
+  private saveCalculation(value: SaveOptions['recalculate']): SaveCalculationOptions | undefined {
+    if (value === undefined || value === false) return undefined;
+    if (value !== true && (!value || typeof value !== 'object' || Array.isArray(value)))
+      throw new TypeError('recalculate must be a boolean or calculation options');
+    const options = value === true ? {} : value;
+    if (options.onReport !== undefined && typeof options.onReport !== 'function')
+      throw new TypeError('recalculate.onReport must be a function');
+    const catalog = this.catalog();
+    const acro = this.resolve(catalog.get('AcroForm'));
+    const flags = isDict(acro) && this.resolve(acro.get('SigFlags'));
+    // A certification or usage rights signature can outlive its field.
+    const perms = this.resolve(catalog.get('Perms'));
+    const signed = (v: PdfObject) => isDict(v) && (v.has('Contents') || v.has('ByteRange'));
+    if (this.signedInSession || this.sourceBindsSignature || (typeof flags === 'number' && (flags & 2))
+      || this.preservedEncryptor || this.trailer.has('Encrypt') || hasSignatureField(this, signed)
+      || (isDict(perms) && ['DocMDP', 'UR', 'UR3'].some(key => signed(this.resolve(perms.get(key))))))
+      throw new UnsupportedFeatureError('cannot recalculate on save for signed, AppendOnly or encrypted inputs');
+    return options;
+  }
+
+  /** Both writers finish their preflight before entering this mutating step.
+   *  Barcodes read calculated values and generate appearances that may use fonts. */
+  private *prepareSaveSteps(context: OperationContext, calculation?: SaveCalculationOptions): OperationSteps<void> {
+    if (calculation) {
+      const report = recalculate(this, this.Form.Fields, calculation, true);
+      calculation.onReport?.(report);
+    }
+    refreshBarcodeFields(this);
+    yield context.progress('prepare', 1, 2);
+    yield* this.finalizeEmbeddedFontsSteps(context);
+    yield context.progress('prepare', 2, 2);
   }
 
   private saveSteps(
@@ -3166,7 +3209,9 @@ export class Document {
   ): OperationSteps<Uint8Array | void> {
     // Incremental goes first so it can REFUSE a document signed in this
     // session, which the verbatim return below would otherwise hide.
-    if (this.useIncrementalSave(options)) return yield* this.saveIncrementalSteps(this.preflightIncrementalSave(options), context);
+    const calculation = this.saveCalculation(options.recalculate);
+    if (this.useIncrementalSave(options))
+      return yield* this.saveIncrementalSteps(this.preflightIncrementalSave(options), context, calculation);
     // A completed signature fixes the exact bytes; return them verbatim so the
     // signed byte image is never re-serialized (which would break the digest).
     if (this.pendingSignedBytes) {
@@ -3185,11 +3230,8 @@ export class Document {
         (this.GetXmpValue('http://www.aiim.org/pdfa/ns/id/', 'part')?.asInt() === 1 || this.GetXmp().pdfaPart === 1))
       throw new UnsupportedFeatureError('Save: PDF/A-1 does not permit compressed linearization');
     if (options.encrypt === undefined) this.preservedEncryptor?.assertWritable?.();
-    // Paper barcodes first: a refresh draws appearances, which may need fonts.
-    refreshBarcodeFields(this);
-    yield context.progress('prepare', 1, 2);
-    yield* this.finalizeEmbeddedFontsSteps(context);
-    yield context.progress('prepare', 2, 2);
+    if (calculation) checkLinearizationOptions(options, this.preservedEncryptor);
+    yield* this.prepareSaveSteps(context, calculation);
     // A retained key for R<=4 hashes /ID[0], so it is valid only against the
     // SAME /ID -- and resolveIds invents a fresh random one when the trailer
     // names none, which would yield a file nothing can decrypt, us included.
@@ -3244,7 +3286,8 @@ export class Document {
 
   /** Keep changed objects even when they are unreachable from `/Root` in the
    *  current graph. Earlier revisions still need their own definitions. */
-  private *saveIncrementalSteps(base: CheckedAppendBase, context: OperationContext): OperationSteps<Uint8Array> {
+  private *saveIncrementalSteps(base: CheckedAppendBase, context: OperationContext,
+    calculation?: SaveCalculationOptions): OperationSteps<Uint8Array> {
     // Check before save-time appearance generation can dirty an untouched input.
     // Live dict handles bypass markModified, and a trailer-only edit has no object delta.
     if (!this.modified && equalPdfObjects(this.trailer, base.stored.trailer)
@@ -3255,11 +3298,8 @@ export class Document {
     // After the refusals, so a rejected call leaves the document untouched —
     // and before the diff, because font embedding allocates objects: taken
     // first, every font added since Open is missing from the revision. The
-    // paper-barcode refresh goes first for the same reason.
-    refreshBarcodeFields(this);
-    yield context.progress('prepare', 1, 2);
-    yield* this.finalizeEmbeddedFontsSteps(context);
-    yield context.progress('prepare', 2, 2);
+    // calculation and paper-barcode refresh go first for the same reason.
+    yield* this.prepareSaveSteps(context, calculation);
 
     const delta = yield* diffObjectsSteps(base.stored.objects, this.objects, context);
     const objects = new Map<number, PdfObject>();

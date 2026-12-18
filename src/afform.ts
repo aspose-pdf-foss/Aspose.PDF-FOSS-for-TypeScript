@@ -18,7 +18,7 @@ import {
 } from './afrules.js';
 import { rethrowLimit } from './errors.js';
 import { checkScriptOptions, FormScripts } from './afscript.js';
-import { refuse, ScriptFailure, type Scalar } from './afsyntax.js';
+import { refuse, ScriptBudget, ScriptFailure, type Scalar } from './afsyntax.js';
 
 const calcScript = (f: Field): string | undefined => {
   const c = f.Actions.calculate;
@@ -67,9 +67,13 @@ export function formFormatter(doc: Document, options: FormScriptOptions): (field
 
 /** Default mode visits /CO once. Custom mode visits dependencies on demand
  * and uses /CO, then field order, to choose the next independent root. */
-export function recalculate(doc: Document, fields: readonly Field[], options: FormScriptOptions): RecalculateReport {
+export function recalculate(doc: Document, fields: readonly Field[], options: FormScriptOptions,
+  forSave = false): RecalculateReport {
   checkScriptOptions(options);
   const custom = options.customScripts ? new FormScripts(options, () => doc.GetJavaScripts()) : undefined;
+  // Bound automatic work even for standard /CO calls, without enabling
+  // custom syntax or changing the manual operation's legacy behavior.
+  const budget = custom?.budget ?? (forSave ? new ScriptBudget(options) : undefined);
   const changed: RecalculatedValue[] = [];
   const unrecognised: UnrecognisedScript[] = [];
   const notInOrder: string[] = [];
@@ -113,8 +117,8 @@ export function recalculate(doc: Document, fields: readonly Field[], options: Fo
     }
     path.push(f);
     try {
-      custom?.budget.step(depth);
-      custom?.budget.spend(script.length);
+      budget?.step(depth);
+      budget?.spend(script.length);
       // Paper barcodes belong to the barcode refresh (2srz.4).
       if (parseBarcodeScript(script) !== undefined) { state.set(f, 'done'); return; }
       if (f.Type !== 'text') refuse();
@@ -127,16 +131,16 @@ export function recalculate(doc: Document, fields: readonly Field[], options: Fo
           // A name covers itself and its subtree, never a mere string prefix.
           const prefix = name + '.';
           for (const x of fields) {
-            custom?.budget.spend(1);
+            budget?.spend(1);
             if (x.FullName !== name && !x.FullName.startsWith(prefix)) continue;
             if (custom) visit(x, depth + 1);
             const value = textOf(x);
-            custom?.budget.spend(value.length);
+            budget?.spend(value.length);
             values.push(value);
           }
         }
         const result = simpleCalculate(call.args[0] as string, values);
-        if (result === undefined || (custom && !Number.isFinite(result))) refuse();
+        if (result === undefined || (budget && !Number.isFinite(result))) refuse();
         to = String(result);
       } else {
         if (!custom || !read) refuse();
@@ -152,7 +156,7 @@ export function recalculate(doc: Document, fields: readonly Field[], options: Fo
       if (!(e instanceof ScriptFailure)) throw e;
       state.set(f, 'failed');
       const reason = cycle.has(f) ? 'cycle' : e.reason;
-      unrecognised.push({ field: f.FullName, trigger: 'calculate', script, ...(custom && { reason }) });
+      unrecognised.push({ field: f.FullName, trigger: 'calculate', script, ...(budget && { reason }) });
       if (path.length > 1) refuse('dependency');
     } finally { path.pop(); }
   }

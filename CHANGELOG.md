@@ -21,6 +21,11 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ### Added
 
+- **[Recalculate form fields on save](README.md#recalculate-form-fields-on-save).**
+  Pass `recalculate: true` to update values and appearances in calculation
+  order before barcode refresh. Use `onReport` to review changes or stop
+  the write. Signed, AppendOnly and encrypted inputs reject the option. (upwl.7)
+
 - **[Control which form fields are exported](README.md#exclude-fields-from-form-data-exports).**
   Set `exportable: false` on creation or change `Field.Exportable` later.
   Pass `respectNoExport: true` to omit flagged fields from FDF, XFDF,

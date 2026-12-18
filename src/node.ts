@@ -87,7 +87,7 @@ export interface MergePdfFileOptions extends OpenOptions, Omit<SaveOptions, 'inc
 
 const mergeOptionNames = {
   password: true, recipient: true, limits: true, compressed: true, linearized: true,
-  encrypt: true, streamFilter: true, balancePageTree: true, overwrite: true,
+  encrypt: true, streamFilter: true, balancePageTree: true, recalculate: true, overwrite: true,
   signal: true, onProgress: true,
 } satisfies Record<keyof MergePdfFileOptions, true>;
 

@@ -179,6 +179,14 @@ export function serializeDocumentAsync(objects: Map<number, PdfObject>, trailer:
   return runOperationAsync('Save', options, (context) => serializeDocumentSteps(objects, trailer, options, preserved, context));
 }
 
+/** Check layout constraints before any optional form calculations. */
+export function checkLinearizationOptions(options: SerializeOptions, preserved?: Encryptor): void {
+  if (options.streamFilter && options.linearized)
+    throw new UnsupportedFeatureError('streamFilter is not supported with linearized output');
+  if (options.linearized && (options.encrypt || (preserved && options.encrypt !== false)))
+    throw new UnsupportedFeatureError('encrypted linearization is not supported; use encrypt: false for plaintext');
+}
+
 export function serializeDocumentSteps(
   objects: Map<number, PdfObject>, trailer: PdfDict, options: SerializeOptions,
   preserved: Encryptor | undefined, context: OperationContext, preferredVersion?: string,
@@ -195,12 +203,9 @@ export function* serializeDocumentSteps(
   preserved: Encryptor | undefined, context: OperationContext, preferredVersion = headerVersion(objects, trailer),
   checkClassicBytes?: (length: number) => void, sink?: PdfOutputSink,
 ): OperationSteps<Uint8Array | void> {
-  if (options.streamFilter && options.linearized)
-    throw new UnsupportedFeatureError('streamFilter is not supported with linearized output');
+  checkLinearizationOptions(options, preserved);
   if (options.balancePageTree) objects = yield* balancePageTreeSteps(objects, trailer, context);
   if (options.linearized) {
-    if (options.encrypt || (preserved && options.encrypt !== false))
-      throw new UnsupportedFeatureError('encrypted linearization is not supported; use encrypt: false for plaintext');
     const ver = laterPdfVersion(preferredVersion, options.compressed ? '1.5' : '1.2');
     return yield* serializeLinearizedSteps(objects, trailer, ver, context,
       raisedVersionCatalog(objects, trailer, preferredVersion, ver), options.compressed);

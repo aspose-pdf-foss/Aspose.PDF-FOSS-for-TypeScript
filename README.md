@@ -53,6 +53,7 @@ PDF 2.0 migration.
   - [Clone a field within or between PDFs](#clone-a-field-within-or-between-pdfs)
   - [Align field text vertically](#align-field-text-vertically)
   - [Exclude fields from form data exports](#exclude-fields-from-form-data-exports)
+  - [Recalculate form fields on save](#recalculate-form-fields-on-save)
   - [Read emphasis and script position](#read-emphasis-and-script-position)
   - [Detect a borderless table](#detect-a-borderless-table)
   - [Render HTML to PDF](#render-html-to-pdf)
@@ -5640,6 +5641,58 @@ a supporting PDF viewer. `Form.Recalculate()` reports these generated scripts
 in `unrecognised`, including with `customScripts: true`. Setting a field's
 `Value` in TypeScript leaves dependent worksheet totals unchanged.
 
+#### Recalculate form fields on save
+
+Pass `doc.Save({ recalculate: true })` to update calculated values and their
+appearances before refreshing barcodes. The same option works with `SaveAsync`
+and `WriteTo`, including incremental saves. `mergePdfFiles` applies it to the
+merged output. Omit the option or set it to `false` to skip calculation.
+
+For example, suppose an invoice lists `total` in `/CO` with the calculation
+`AFSimple_Calculate("SUM", "subtotal, tax")`. This function updates the
+subtotal and stops the save if a calculation fails or is missing from `/CO`.
+
+```ts
+import { Document } from '@asposefoss/pdf';
+
+export function saveInvoice(template: Uint8Array) {
+  const doc = Document.Open(template);
+  try {
+    const subtotal = doc.Form.Get('subtotal');
+    if (!subtotal) throw new Error('Missing subtotal');
+    subtotal.Value = '125';
+    return doc.Save({
+      recalculate: {
+        onReport(report) {
+          if (report.unrecognised.length || report.notInOrder.length)
+            throw new Error('Review invoice calculations');
+        },
+      },
+    });
+  } finally {
+    doc.Close();
+  }
+}
+```
+
+The standard pass visits each listed field once in `/CO` order. Even in a
+cycle, a formula reads the values available at its turn. Unlisted calculations
+stay unchanged. Standard arithmetic counts nonnumeric inputs as zero.
+Set `recalculate: { customScripts: true }` to
+[follow dependencies and evaluate supported custom expressions](#enable-custom-calculations-and-formats).
+That mode also visits unlisted fields and reports cycles. Both modes accept
+`maxOperations` and `maxDepth` with the limits described below.
+
+A failed formula keeps its previous value. Other changes still save unless
+you throw from `onReport`. This synchronous callback receives one
+`RecalculateReport` before barcode refresh. Throwing stops publication.
+Completed changes remain in the open document.
+
+Signed, AppendOnly and encrypted inputs reject automatic calculation with
+`UnsupportedFeatureError` before any edits, even with `incremental: false`.
+To calculate before signing, call `Form.Recalculate()` and review its report
+before calling `Sign`. Signing itself skips automatic calculation.
+
 #### Enable custom calculations and formats
 
 Set `customScripts: true` on each call that should interpret custom form
@@ -9526,8 +9579,8 @@ Use a fresh signal for a retry.
   `Flow.Render` leaves the flow reusable. Once rendering starts, create a
   new flow for a retry. Cleanup resolves note links and IDs for placed
   content. The `onRendered` hook runs only after successful layout.
-- **Saving** returns no bytes on cancellation. Completed font and barcode
-  preparation stays in the document. Retry with the usual
+- **Saving** returns no bytes on cancellation. Completed calculations, font
+  preparation and barcode updates remain in the document. Retry with the usual
   [signed-save rules](#save-a-reopened-signed-pdf). With `balancePageTree: true`,
   follow `balanceObjects`, `balanceWalk` and `balanceBranches`. Shared or
   cyclic nodes and unsafe loss of intermediate data prevent balancing.
@@ -9543,7 +9596,7 @@ Use a fresh signal for a retry.
 
 The public entry points are organized around `Document` and `Page` (the core object model),
 `StdFont`/`EmbeddedFont` (text authoring), `Annotation` and `Field` (interactive content), and
-per-capability builders such as `PageGraphics`, `Flow` and `Table` — 682 public types plus 188
+per-capability builders such as `PageGraphics`, `Flow` and `Table` — 683 public types plus 188
 functions, classes and constants, grouped below by capability. Every name `index.ts` exports appears in one
 of these tables.
 
@@ -9712,7 +9765,8 @@ for work-unit boundaries and mutation/lifetime rules.
 | `RevocationTransportRequest` | Authorized URL, method, headers, optional DER request, redirect policy, signal, and decoded response cap. |
 | `RevocationTransportResponse` | HTTP status, effective URL, redirect flag, and streamed decoded body. |
 | `RowBuilder` | One row: an ordered list of cells plus an optional row-level style. |
-| `SaveOptions` | Options for `Save`, `SaveAsync` and `WriteTo`. See [how signed revisions are preserved](#save-a-reopened-signed-pdf). |
+| `SaveCalculationOptions` | [Calculate before saving](#recalculate-form-fields-on-save) with `FormScriptOptions` and an optional synchronous `onReport(report: RecalculateReport)` callback. |
+| `SaveOptions` | Options for `Save`, `SaveAsync` and `WriteTo`. Set `recalculate?: boolean \| SaveCalculationOptions` to [update form fields](#recalculate-form-fields-on-save). See [how signed revisions are preserved](#save-a-reopened-signed-pdf). |
 | `Severity` | Severity of a validation finding (`error` or `warning`). |
 | `SideBySideOptions` | Options for `Document.CompareSideBySide`: `compare` (the `CompareTextOptions`), `gap`, `marks` (`annotations` or `content`), `deleteColor`, `insertColor`, `tagged` (carry both documents' structure and tag the marks). |
 | `SideBySideResult` | The result of `Document.CompareSideBySide`: the new side-by-side `document` and the `comparison` its marks came from. |
@@ -9974,7 +10028,7 @@ for work-unit boundaries and mutation/lifetime rules.
 | `RadioGroupInit` | Options for `Form.AddRadioGroup`, including `exportable` for the group. |
 | `RadioOption` | One button of a radio group. |
 | `RecalculateReport` | Lists `changed` values, failed calculations (`unrecognised`) and calculated fields outside `/CO` (`notInOrder`). Only custom mode visits unlisted fields. |
-| `RecalculatedValue` | One value `Form.Recalculate()` changed: `{ field, from, to }`. |
+| `RecalculatedValue` | One value changed during manual or save-time calculation, `{ field, from, to }`. |
 | `RecoveryReport` | [Recovery trigger and known losses](#read-the-recovery-report). Includes `reason`, `detail`, `repaired`, `lost` and optional `trailer` and `objectStreams`. |
 | `SourcePreflightFinding` | Source inspection stage, category, message and available byte offset or object number. A limit finding includes the enforced bound and measurements. |
 | `SourcePreflightReport` | Ordered findings from checking the original PDF structure. |
@@ -10056,7 +10110,7 @@ for work-unit boundaries and mutation/lifetime rules.
 | `UnembedSkip` | A Standard-14 font `Optimize({ unembedStandard14 })` declined to unembed, and why. |
 | `UnreflowableReason` | Why `ReplaceText({ adjust: 'reflow' })` declined a paragraph: `'vertical'`, `'rotated'`, `'scopes'`, `'interleaved'`, `'foreign-ink'`, `'annotation'`, `'pitch'`, `'no-room'` or `'not-found'`. |
 | `UnreflowableText` | A paragraph reflow declined: `page` (1-based), the first `match`, and the `reason`. |
-| `UnrecognisedScript` | Field, trigger and script text. Custom calculations also report a `reason` of `unsupported`, `cycle`, `dependency`, `work-limit` or `depth-limit`. |
+| `UnrecognisedScript` | Field, trigger and script text. Custom calculations and save-time calculations also report a `reason` of `unsupported`, `cycle`, `dependency`, `work-limit` or `depth-limit`. |
 | `UsageContext` | What a caller knows about the viewer — a magnification and a BCP 47 language tag — for the two /Usage categories that describe one. |
 | `UsageEvent` | The event an /AS usage application dictionary fires on: View, Print or Export. |
 | `ValidationDataOptions` | Options for AddValidationData: callbacks that fetch the OCSP response / CRL for each signer, plus any extra certificates to embed (e.g. a trust-anchor root not carried in the CMS). |
@@ -11025,6 +11079,7 @@ method and property grouped by the object it belongs to, each with a one-line de
 | `doc.Version` / `doc.ID` | Effective PDF version before save-time minimums and a `DocumentId` containing uppercase hex strings, or `undefined` for a missing or invalid ID pair. |
 | `doc.ConvertToPdf20()` | [Migrate in place](#migrate-a-pdf-to-20) and return `Pdf20MigrationReport`. Requires a full save. Signed and timestamped inputs are refused. |
 | `doc.Save(opts?)` | Return a `Uint8Array`. [Signed and AppendOnly inputs](#save-a-reopened-signed-pdf) normally preserve prior revisions. Use `incremental: false` for a standalone rewrite. |
+| `doc.Save({ recalculate })` | [Recalculate form fields on save](#recalculate-form-fields-on-save). Pass `true` for one standard pass or `SaveCalculationOptions` for limits, custom scripts and a report. |
 | `doc.WriteTo(fileName, opts?)` | Synchronously [publish a PDF](#write-a-pdf-to-disk) with the revision policy of `Save`. Takes `SaveOptions` and returns `void`. |
 | `doc.Revisions` / `doc.hasIncrementalUpdates` | The revisions this file carries, oldest first — each with its xref offset and the file's byte length as of that revision, so `bytes.subarray(0, rev.length)` is that revision's document. Empty when the chain could not be read |
 | `doc.Save({ encrypt })` / `doc.WriteTo(name, { encrypt })` | Choose password or certificate encryption for a full write, or `false` for plaintext. [AESV4 input](#rewrite-an-aesv4-input) requires an explicit choice. Sealed signed bytes reject an explicit `encrypt` option. |

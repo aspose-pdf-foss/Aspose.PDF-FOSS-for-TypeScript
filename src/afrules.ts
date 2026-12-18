@@ -22,12 +22,19 @@ export interface FormScriptOptions {
   maxDepth?: number;
 }
 
+/** Options for a single calculation pass before saving. */
+export interface SaveCalculationOptions extends FormScriptOptions {
+  /** Called synchronously after calculation and before barcode refresh.
+   * Throw to stop the write. Changes already made to the form remain. */
+  onReport?: (report: RecalculateReport) => void;
+}
+
 /** A field script that could not be applied. */
 export interface UnrecognisedScript {
   readonly field: string;
   readonly trigger: 'keystroke' | 'validate' | 'calculate';
   readonly script: string;
-  /** Present for failures in the opt-in interpreter. */
+  /** Present for failures in the opt-in interpreter or bounded save pass. */
   readonly reason?: 'unsupported' | 'cycle' | 'work-limit' | 'depth-limit' | 'dependency';
 }
 

@@ -5910,6 +5910,16 @@ Source (`src/`):
   validates, so a calculated value its own rule rejects is stored and REPORTED
   by `CheckValues`. A value that does not change is not written, so a no-op
   `Recalculate` marks nothing modified — pinned through the sign path.
+  **Save-time calculation (upwl.7)** uses the same evaluator. Keep the
+  `recalculate` option on `SaveOptions` and out of the byte serializer.
+  `Document.prepareSaveSteps` runs it once after preflight, before barcode
+  refresh, font finalization and the incremental diff. Even standard `/CO`
+  calls share a `ScriptBudget` on save. Only `customScripts: true` enables
+  dependency traversal and the bounded interpreter. Reject signed, AppendOnly
+  and encrypted inputs before calculation, including standalone rewrites.
+  `onReport` runs synchronously. A throw stops publication and leaves
+  completed changes in memory. `Sign` never requests this pass.
+  See `test/save-recalculate.test.ts`.
   **Note, measured, and five planned mutations were GREEN first:** a trailing
   identifier guard after a number was dead (the caller demands `,` or `)`) and
   was removed; `replace` versus `replaceAll` in `makeNumber` is an EQUIVALENT
