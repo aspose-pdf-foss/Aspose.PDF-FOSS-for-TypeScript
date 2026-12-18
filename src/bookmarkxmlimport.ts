@@ -1,3 +1,4 @@
+import { isUtf8 } from 'node:buffer';
 import type { JavaBookmarkXmlImportResult, JavaBookmarkXmlLoss, JavaBookmarkXmlOptions } from './bookmarkxml.js';
 import type { Document } from './document.js';
 import { PdfParseError } from './errors.js';
@@ -84,19 +85,23 @@ function existingTail(doc: Document, root: PdfDict) {
   return { last, tail, visible };
 }
 
-export function parseBookmarkXml(doc: Document, xml: string | Uint8Array, dialect: 'Java' | 'C#'): XmlNode {
+export function parseBookmarkXml(doc: Document, xml: string | Uint8Array, dialect: 'Java' | 'C#' | 'C++'): XmlNode {
   if (typeof xml === 'string') {
     doc.loadLimits.enforce('maxDecodedStreamBytes', Buffer.byteLength(xml), 'XML document');
     if (INVALID_XML_CHAR.test(xml)) invalid('invalid XML character');
   } else if (!(xml instanceof Uint8Array)) throw new TypeError('bookmark XML must be a string or Uint8Array');
-  else if (dialect === 'C#') {
-    // XmlWriter in PdfBookmarkEditor declares Latin-1 and escapes characters
-    // above U+00FF. Do not reinterpret UTF-8 input or already decoded strings.
+  else if (dialect !== 'Java') {
+    // PdfBookmarkEditor declares ISO-8859-1 in .NET and ISO8859-1 in C++.
+    // Do not reinterpret UTF-8 input or already decoded strings.
     doc.loadLimits.enforce('maxDecodedStreamBytes', xml.byteLength, 'XML document');
     const header = Buffer.from(xml.subarray(0, 256)).toString('latin1');
     const encoding = /^<\?xml\s[^?]*?\bencoding\s*=\s*["']([^"']+)["']/i.exec(header)?.[1];
-    if (encoding && /^(?:iso-8859-1|latin1)$/i.test(encoding)) xml = Buffer.from(xml).toString('latin1');
-    else if (encoding && !/^utf-8$/i.test(encoding)) invalid('unsupported encoding ' + encoding);
+    if (encoding && /^(?:iso-?8859-1|latin1)$/i.test(encoding)) {
+      // The C++ exporter escapes titles but copies UTF-8 attribute bytes
+      // under this exact label. Keep genuine single-byte exports readable.
+      if (!(dialect === 'C++' && /^iso8859-1$/i.test(encoding) && isUtf8(xml)))
+        xml = Buffer.from(xml).toString('latin1');
+    } else if (encoding && !/^utf-8$/i.test(encoding)) invalid('unsupported encoding ' + encoding);
   }
   return parseXml(typeof xml === 'string' ? new TextEncoder().encode(xml) : xml, doc.loadLimits,
     { completeDocument: true, normalize: true, qnames: true });

@@ -137,7 +137,8 @@ import { removeNameTreeEntries, upsertNameTreeEntry } from './nametree.js';
 import { exportJavaBookmarkXml, type JavaBookmarkXmlOptions, type JavaBookmarkXmlExportResult, type JavaBookmarkXmlImportResult } from './bookmarkxml.js';
 import { importJavaBookmarkXml } from './bookmarkxmlimport.js';
 import type { CSharpBookmarkXmlOptions, CSharpBookmarkXmlExportResult, CSharpBookmarkXmlImportResult } from './bookmarkxml.js';
-import { exportCSharpBookmarkXml, importCSharpBookmarkXml } from './csharpbookmarkxml.js';
+import type { CppBookmarkXmlOptions, CppBookmarkXmlExportResult, CppBookmarkXmlImportResult } from './bookmarkxml.js';
+import { exportCSharpBookmarkXml, exportCppBookmarkXml, importTitleBookmarkXml } from './titlebookmarkxml.js';
 import { encodeAction, parseStandaloneAction, recordActionVersion, type PdfAction } from './actions.js';
 import { resolveEmbeddedDestination, type EmbeddedDestinationResult, type GoToEmbeddedAction } from './embeddedgoto.js';
 import {
@@ -2501,7 +2502,19 @@ export class Document {
    *  default a conversion loss leaves the outline unchanged and returns
    *  `imported: 0`. Malformed XML still fails with `allowLoss: true`. */
   ImportCSharpBookmarkXml(xml: string | Uint8Array, options?: CSharpBookmarkXmlOptions): CSharpBookmarkXmlImportResult {
-    return importCSharpBookmarkXml(this, xml, options);
+    return importTitleBookmarkXml(this, xml, 'C#', options);
+  }
+
+  /** Export C++ PdfBookmarkEditor XML including title styles, named
+   *  destinations and URI actions. Losses withhold XML unless approved. */
+  ExportCppBookmarkXml(options?: CppBookmarkXmlOptions): CppBookmarkXmlExportResult {
+    return exportCppBookmarkXml(this, options);
+  }
+
+  /** Append C++ PdfBookmarkEditor XML. Named destinations and pages must
+   *  already exist. Losses prevent the entire append unless approved. */
+  ImportCppBookmarkXml(xml: string | Uint8Array, options?: CppBookmarkXmlOptions): CppBookmarkXmlImportResult {
+    return importTitleBookmarkXml(this, xml, 'C++', options);
   }
 
   /** Follow a GoToE action through in-memory attachments under this document's

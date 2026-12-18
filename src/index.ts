@@ -96,6 +96,7 @@ export type {
 export type {
   JavaBookmarkXmlOptions, JavaBookmarkXmlLoss, JavaBookmarkXmlExportResult, JavaBookmarkXmlImportResult,
   CSharpBookmarkXmlOptions, CSharpBookmarkXmlLoss, CSharpBookmarkXmlExportResult, CSharpBookmarkXmlImportResult,
+  CppBookmarkXmlOptions, CppBookmarkXmlLoss, CppBookmarkXmlExportResult, CppBookmarkXmlImportResult,
 } from './bookmarkxml.js';
 export type { PageLabel } from './pagelabels.js';
 export { parseContentStream, serializeContentStream } from './content.js';

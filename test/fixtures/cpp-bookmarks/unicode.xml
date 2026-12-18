@@ -1,0 +1,6 @@
+<?xml version="1.0" encoding="ISO8859-1"?>
+<Bookmark>
+  <Title Named="café" Action="GoTo" Open="True">Caf&#233; &#31456; &#128214;
+    <Title URI="https://example.org/café" Action="URI">Link</Title>
+  </Title>
+</Bookmark>

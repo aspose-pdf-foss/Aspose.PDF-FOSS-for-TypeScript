@@ -1080,10 +1080,13 @@ Source (`src/`):
   glyph cells and compares existing link coverage across quad partitions.
 - **bookmarkxml.ts** projects PDF outlines and writes Java PdfBookmarkEditor
   XML. **bookmarkxmlimport.ts** reads Java XML and stages outline appends
-  for both formats. **csharpbookmarkxml.ts** reads and writes the C# dialect
-  (sxh9.8). Take direct title text only, preserve nested Open and Page views,
-  and treat non-GoTo labels as losses because they carry no payload. Accept
-  declared Latin-1 from .NET and emit UTF-8. Both dialects report conversion
+  for all three formats. **titlebookmarkxml.ts** reads and writes C# (sxh9.8)
+  and C++ (eti2.2). Take direct title text only and preserve nested Open and
+  Page views. C# non-GoTo labels carry no payload. Accept declared Latin-1
+  from .NET and emit UTF-8. Only C++ carries Style, Named and URI. Resolve
+  names before appending, and use numeric references in exported attributes.
+  See the [C++ probe](test/fixtures/cpp-bookmarks/PROVENANCE.md) for the
+  ISO8859-1 declaration with literal UTF-8 attributes. All profiles report conversion
   losses with one-based sibling indexes relative to the
   exchanged tree. Losses withhold the XML or leave the outline untouched
   unless the caller sets `allowLoss: true`. Import stages the new objects
@@ -15817,6 +15820,7 @@ output, and what the fixture does and does **not** cover:
 | Directory | Provenance | Covers |
 |---|---|---|
 | `fixtures/java-bookmarks/` | `PROVENANCE.md` | Java PdfBookmarkEditor XML for nested outlines, page-less headings and action strings. The Java import report records the resulting titles, destinations and expansion state for a tree appended to an existing outline. |
+| `fixtures/cpp-bookmarks/` | [PROVENANCE.md](test/fixtures/cpp-bookmarks/PROVENANCE.md) | C++ PdfBookmarkEditor XML declaring ISO8859-1. The C# importer reads numeric title references and reports unsupported styling and link targets (`eti2.1`). |
 | `fixtures/itext-aesv4/` | [PROVENANCE.md](test/fixtures/itext-aesv4/PROVENANCE.md) | Two iText Core 9.3.0 V6/R7 inputs cover encrypted and clear XMP, object streams and password roles. `test/aesv4.test.ts` also corrupts authenticated values and checks rewrite choices. |
 | `fixtures/legacy-adobe-signatures/` | `PROVENANCE.md` | Four OpenSSL-signed PDFs cover both historical Adobe subfilters, single and array `/Cert` entries, and encapsulated CMS with and without signed attributes. A supplied root and fixed verification time exercise certificate trust. |
 | `fixtures/postscript-oracle/` | `PROVENANCE.md` | Ghostscript 10.07.1 PDF and direct-source RGB PNG references for thirteen PS/EPS inputs, including untouched Illustrator tiger and upstream colorcir. Exact supplied fonts/encoding, 144 dpi unhinted raster, literal geometry, foreground regions and mutations. A documented RGB interpolation exception does not claim matching kernels. |

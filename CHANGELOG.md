@@ -21,6 +21,11 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ### Added
 
+- **Exchange bookmarks with C++ PdfBookmarkEditor.** [The C++ XML methods](README.md#exchange-bookmarks-with-cpp)
+  preserve bold and italic titles, named destinations, URI actions and
+  nested page views. The original C++ sample now imports both bookmarks
+  without loss. A missing name or conflicting targets prevent the append
+  until the caller accepts the loss report. (eti2.2)
 - **Inspect how a PDF opened.** [Document.Authentication](README.md#open-encrypted-pdfs)
   reports the user, owner, recipient or unauthenticated role independently
   of permission flags. Equal passwords select the user role. Password
@@ -1357,6 +1362,10 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ### Fixed
 
+- **Read bookmark XML bytes declared as `ISO8859-1`.** The C# importer now
+  accepts the Latin-1 spelling written by C++ `PdfBookmarkEditor`. Its
+  two-bookmark export reaches the same four loss reports as decoded text.
+  The default import leaves the outline unchanged. (eti2.1)
 - **Render named glyphs in embedded CFF Expert and ExpertSubset fonts.**
   A PDF that selected a glyph by name through `/Differences` could show
   a blank space. The reader now resolves both predefined charsets and

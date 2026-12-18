@@ -208,8 +208,9 @@ flowchart TD
 - Read, write and search annotations, including reply threads, state, measurements and
   printer marks. Links can navigate within a PDF, target embedded PDFs, invoke viewer commands,
   or change layer and annotation visibility. [Resolve an attachment destination](#inspect-an-embedded-pdf-destination)
-  on demand or exchange bookmarks with [Java](#exchange-bookmarks-with-java) or
-  [C#](#exchange-bookmarks-with-csharp) and inspect conversion losses.
+  on demand or exchange bookmarks with [Java](#exchange-bookmarks-with-java),
+  [C#](#exchange-bookmarks-with-csharp) or [C++](#exchange-bookmarks-with-cpp)
+  and inspect conversion losses.
   Manage page labels, named destinations, document-level JavaScript, embedded-file attachments and
   portfolios (`SetCollection`/`GetCollection`, with per-file custom values via
   `Attachment.SetField(name, value)`), and manage optional-content (OCG) layers including
@@ -566,6 +567,7 @@ structure tree from a tagged PDF use `doc.ToXml()`.
 | [Store or inspect media](#store-and-inspect-media) | `page.AddSound`, `AddMovie`, `AddScreen`, `AddRichMedia` | Embedded bytes stay with the annotation. Playback belongs to a viewer. |
 | [Export one layer](#export-one-page-layer) | `page.SaveLayer(layer)` | Returns a one-page PDF without annotations, even for a hidden layer. |
 | [Exchange C# bookmarks](#exchange-bookmarks-with-csharp) | `doc.ExportCSharpBookmarkXml()` and `doc.ImportCSharpBookmarkXml(xml)` | Check conversion losses before accepting a partial exchange. |
+| [Exchange C++ bookmarks](#exchange-bookmarks-with-cpp) | `doc.ExportCppBookmarkXml()` and `doc.ImportCppBookmarkXml(xml)` | Keep title styles, named destinations and URI actions. |
 | [Prepare a PDF for printing](#prepare-a-pdf-for-printing) | `ExtractPages`, `NUp`, `SetViewerPreferences` and `Save` | The host selects the printer and submits the job. |
 
 ### Import PostScript or EPS
@@ -5620,7 +5622,9 @@ to proceed. Both methods return the report even when losses are accepted.
 
 Use the C# methods for `PdfBookmarkEditor` files with a singular `<Bookmark>`
 root and nested `<Title>` elements. Import accepts a string, UTF-8 bytes, or
-the ISO-8859-1 bytes written by .NET. Export returns XML text for UTF-8 output.
+Latin-1 bytes declared as `ISO-8859-1`, `ISO8859-1` or `latin1`. When reading
+C++ exports, the C# importer accepts the `ISO8859-1` spelling and reports
+`Style`, `Named` and `URI` as losses. Export returns XML text for UTF-8 output.
 
 ```ts
 const result = source.ExportCSharpBookmarkXml();
@@ -5652,6 +5656,52 @@ zero on export. Each loss gives the title, reason and 1-based path in the
 exchanged tree. An empty path refers to the document root. Pass
 `{ allowLoss: true }` separately to the export or import you accept.
 Malformed XML and a wrong root still raise `PdfParseError`.
+
+<a id="exchange-bookmarks-with-cpp"></a>
+### Exchange bookmarks with C++
+
+Use the C++ methods for `PdfBookmarkEditor` XML with `Style`, `Named` or `URI`
+attributes. Import appends the tree to the receiving document. Create its
+pages and named destinations first. The XML carries the name of a
+destination, so the receiving PDF controls where that bookmark goes.
+
+```ts
+import { Document } from '@asposefoss/pdf';
+
+const source = Document.New();
+source.AddPage();
+source.SetNamedDestination('intro', { page: 1 });
+source.SetOutlines([
+  { Title: 'Styled', Italic: true, Bold: true, Dest: { name: 'intro' } },
+  { Title: 'Link', Action: { type: 'uri', uri: 'https://example.org/' } },
+]);
+
+const target = Document.New();
+target.AddPage();
+target.SetNamedDestination('intro', { page: 1 });
+const result = source.ExportCppBookmarkXml();
+if (result.xml !== undefined) {
+  const { imported, losses } = target.ImportCppBookmarkXml(result.xml);
+  console.log(imported, losses); // 2, []
+} else {
+  console.log(result.losses);
+}
+```
+
+The C++ profile preserves nested titles, bold and italic flags, parent
+expansion states, URI actions, named destinations and the eight local page
+views. A bare page number means `Fit`. Export writes ASCII XML declared as
+`ISO8859-1` with numeric references for Unicode in titles and attributes.
+Import accepts strings and UTF-8 or declared Latin-1 bytes. For the
+`ISO8859-1` spelling, it prefers valid UTF-8 bytes because the
+[tested C++ exporter](test/fixtures/cpp-bookmarks/PROVENANCE.md) writes
+literal UTF-8 in attributes. Pass decoded text to specify another interpretation.
+
+Review `losses` before proceeding. A missing destination, conflicting targets,
+title trimming on export, color or an unsupported action can prevent the
+entire exchange. Export then withholds `xml` and import appends nothing.
+Pass `{ allowLoss: true }` separately to accept a conversion. Missing and
+conflicting targets become headings. Malformed XML still raises `PdfParseError`.
 
 ### Inspect an Embedded PDF Destination
 
@@ -8517,7 +8567,7 @@ Use a fresh signal for a retry.
 
 The public entry points are organized around `Document` and `Page` (the core object model),
 `StdFont`/`EmbeddedFont` (text authoring), `Annotation` and `Field` (interactive content), and
-per-capability builders such as `PageGraphics`, `Flow` and `Table` — 671 public types plus 188
+per-capability builders such as `PageGraphics`, `Flow` and `Table` — 675 public types plus 188
 functions, classes and constants, grouped below by capability. Every name `index.ts` exports appears in one
 of these tables.
 
@@ -9885,6 +9935,10 @@ it. An unsuccessful attempt with no other conclusive evidence yields
 | `CSharpBookmarkXmlLoss` | Title, 1-based sibling path and reason for a conversion loss. |
 | `CSharpBookmarkXmlExportResult` | Loss report and XML text when export proceeds. |
 | `CSharpBookmarkXmlImportResult` | Loss report and number of appended bookmarks, including descendants. |
+| `CppBookmarkXmlOptions` | Set `allowLoss: true` to accept [C++ bookmark conversion losses](#exchange-bookmarks-with-cpp) for one call. |
+| `CppBookmarkXmlLoss` | Title, 1-based sibling path and reason for a loss. An empty path refers to the document root. |
+| `CppBookmarkXmlExportResult` | Loss report and optional XML text for C++ PdfBookmarkEditor. |
+| `CppBookmarkXmlImportResult` | Loss report and number of appended bookmarks, including descendants. |
 | `PageDest` | A page destination: 1-based page number plus an optional view. |
 | `TOCEntry` | One row of a table of contents. |
 | `TOCOptions` | Options for AddTOC. |
@@ -9958,6 +10012,8 @@ method and property grouped by the object it belongs to, each with a one-line de
 | `doc.ImportJavaBookmarkXml(xml, options?)` | Append Java bookmark XML supplied as a string or UTF-8 bytes. |
 | `doc.ExportCSharpBookmarkXml(options?)` | Return `CSharpBookmarkXmlExportResult` with `losses` and optional UTF-8 XML text for C# `PdfBookmarkEditor`. |
 | `doc.ImportCSharpBookmarkXml(xml, options?)` | Append nested C# bookmarks from text, UTF-8 bytes or declared Latin-1 bytes. Returns `CSharpBookmarkXmlImportResult` with `imported` and `losses`. |
+| `doc.ExportCppBookmarkXml(options?)` | Return `CppBookmarkXmlExportResult` with `losses` and optional XML preserving styles, named destinations and URI actions. |
+| `doc.ImportCppBookmarkXml(xml, options?)` | Append C++ bookmarks from a string or `Uint8Array`. Returns `CppBookmarkXmlImportResult` with `imported` and `losses`. |
 | `doc.ResolveEmbeddedDestination(action)` | Inspect an embedded go-to action in memory and return an `EmbeddedDestinationResult`. |
 | `doc.GetPageLabels()` / `doc.SetPageLabels(labels)` / `doc.PageLabelFor(i)` | Read / replace `/PageLabels` (`PageLabel[]`); resolve a 0-based page index to its label |
 | `doc.GetNamedDestinations()` / `doc.SetNamedDestination(name, dest)` / `doc.RemoveNamedDestination(name)` | Read / upsert / delete named destinations (`NamedDestination[]`) |
@@ -10602,6 +10658,7 @@ only that way has no body on the page.
 - **Tagged-PDF authoring tags what you author** — `CreateStructTree` and the `tag` / `AddAnnotation` / `NextMcid` APIs build a structure tree and tag content you add; `AutoTag` (above) infers structure for pre-existing untagged content heuristically. Typed attribute interpretation covers the Table, List, and Layout owners; other owners (`/PrintField`, `/Artifact`, `/XML`/`/HTML`/`/CSS`, …) remain available only through the raw `Attributes` passthrough. Authoring into a `/ParentTree` that uses an intermediate `/Kids` number tree (some large imported tagged PDFs) throws `UnsupportedFeatureError` — trees built by `CreateStructTree` use a flat `/Nums`. A page copied multiple times in a single `ExtractPages` call carries structure only on its first occurrence.
 - **Optional content** — a hidden layer is honoured everywhere it is asked about. It does not paint in `ToImage`/`ToSvg`/`ToHtml`, and `GetText`, `GetTextFragments`, `GetStructuredText`, `GetPaths`, `GetTables` and `Search` all leave it out — pass `includeHidden` to read what the file *contains* instead, which is what a forensic read or a redaction audit wants. That covers a marked-content section, an `/OC` on an image or form XObject, and an `/OC` on an annotation alike; `FlattenAnnotations` and `SearchAnnotations` follow the same rule, since both are defined by what a static render draws, while `ReplaceText`/`RedactText`/`MarkRedactText` always act on everything the file holds. A group's `/Usage` is read, written and applied through a configuration's `/AS` for the View, Print and Export events. A named configuration can be adopted — `oc.ApplyConfiguration(preset)` copies its state into `/D`, the one state everything above reads, and `oc.SaveConfiguration(name)` snapshots `/D` first, since applying overwrites it. A document can also be flattened down to what one configuration shows — `doc.FlattenLayers()` deletes the hidden marked-content spans from the streams they sit in (page content, form XObjects, tiling patterns, Type 3 glyph procedures, soft-mask groups and annotation appearances alike), drops hidden XObject draws and hidden annotations with their resource entries, removes every surviving `/OC` wrapper and key, and deletes `/OCProperties` — so the hidden content is gone rather than left unreferenced, and a PDF/A-1 conversion after it keeps only what was shown rather than revealing everything. An `/OC` operand that is an inline dictionary, or a name no `/Properties` entry claims, is left exactly as written rather than guessed at and counted as `unresolved`; the flatten is one-way and is refused for a signed document. What is **not** implemented: `/User` is never evaluated, since it names a person or organisation to match against whoever is viewing and this library has no viewer identity, and a configuration's `/Intent` does not filter which groups are considered. Authoring covers new OCGs, `/Order` nesting under a parent layer (an existing label-only string heading is preserved, but none can be created) and `/OC` tagging of graphics, images and annotations; OCMDs and their `/VE` visibility expressions are read, resolved and pruned but never **written**, `/RBGroups` is pruned by `RemoveLayer` but never authored, and `BeginLayer`/`EndLayer` are not auto-balanced.
 - **C# bookmark XML** — the [tested .NET reader](test/fixtures/csharp-bookmarks/PROVENANCE.md) ignores `Open` on import and misreads view coordinates even in its own exports. Check page views and expansion states after importing into that version of .NET.
+- **C++ bookmark XML** — the [tested C++ exporter](test/fixtures/cpp-bookmarks/PROVENANCE.md) can emit invalid `&#0;` references when reading Unicode strings from a PDF. Import rejects these files. The C++ exporter trims title whitespace and prints view coordinates with six significant digits.
 - **Layer export** — `Page.SaveLayer` follows page content and nested Form XObjects. Patterns, soft masks and Type 3 glyphs are copied as rendering resources. Layer tags inside those resources are not selected independently. Use redaction for sensitive content.
 - **One backend does not stroke text** — fixed-mode `ToHtml` (and the DOCX textbox backdrop built on it) suppresses a non-painting run like the other backends but paints a *stroking* run filled, CSS having no portable glyph stroke; `ToImage` and `ToSvg` stroke for real.
 - **PDF/UA validation is a curated subset** — `doc.ValidatePdfUa()` checks machine-verifiable rules for PDF/UA-1 by default. Pass `2` to select PDF/UA-2. It does not validate reading-order correctness, table header / `/Headers` association, or link-text adequacy, and performs no rendering-based checks. The untagged-content check covers text, images *and* vector paths, but it is heuristic and reported at `warning` severity (one per page) — it tells you something on the page is unmarked, not what. A passing report is necessary but not sufficient for full PDF/UA conformance. At part 2, two scopes are deliberately narrower than the standard: the private-use check on human-readable strings covers a curated set of entries this library models as text (document metadata, outline titles, annotation and field text, structure `/Alt`, `/ActualText`, `/E` and `/T`, and attachment descriptions) rather than every string in the file, which would report on binary values such as `/ID` and encryption or signature data; and a `/Lang` on a marked-content sequence is examined only when that sequence encloses at least one glyph.

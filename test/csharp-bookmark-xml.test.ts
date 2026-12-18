@@ -5,6 +5,7 @@ import { name, type PdfDict, type PdfObject } from '../src/types.js';
 import { buildOutlinePdf } from './helpers/build-outline-pdf.js';
 
 const fixture = (file: string) => readFileSync(new URL('./fixtures/csharp-bookmarks/' + file, import.meta.url));
+const cppFixture = (file: string) => readFileSync(new URL('./fixtures/cpp-bookmarks/' + file, import.meta.url));
 function empty() {
   const doc = Document.New();
   for (let n = 0; n < 3; n++) doc.AddPage();
@@ -28,6 +29,52 @@ const tree: OutlineItem[] = [
 ];
 
 describe('C# PdfBookmarkEditor XML', () => {
+  it('reports the same four C++ losses for ISO8859-1 bytes and decoded text before appending', () => {
+    const doc = Document.New();
+    doc.AddPage();
+    doc.SetNamedDestination('intro', { page: 1 });
+    const bytes = cppFixture('actions.xml');
+    const result = doc.ImportCSharpBookmarkXml(bytes);
+    expect(result).toEqual({ imported: 0, losses: [
+      { path: [1], title: 'Styled', reason: expect.stringMatching(/Style/) },
+      { path: [1], title: 'Styled', reason: expect.stringMatching(/Named/) },
+      { path: [2], title: 'Link', reason: expect.stringMatching(/attribute.*URI/) },
+      { path: [2], title: 'Link', reason: expect.stringMatching(/action.*URI/) },
+    ] });
+    expect(doc.ImportCSharpBookmarkXml(bytes.toString('ascii'))).toEqual(result);
+    expect(doc.GetOutlines()).toEqual([]);
+    expect(doc.ImportCSharpBookmarkXml(bytes, { allowLoss: true })).toEqual({ ...result, imported: 2 });
+    expect(doc.GetOutlines()).toEqual([{ Title: 'Styled' }, { Title: 'Link' }]);
+  });
+
+  it('decodes C++ numeric title references without inferring support for literal target attributes', () => {
+    const doc = empty();
+    expect(doc.ImportCSharpBookmarkXml(cppFixture('unicode.xml'))).toMatchObject({
+      imported: 0, losses: [
+        { path: [1], title: 'Café 章 📖', reason: expect.stringMatching(/Named/) },
+        { path: [1, 1], title: 'Link', reason: expect.stringMatching(/attribute.*URI/) },
+        { path: [1, 1], title: 'Link', reason: expect.stringMatching(/action.*URI/) },
+      ],
+    });
+  });
+
+  it('reads literal Latin-1 bytes under the alias and leaves decoded strings alone', () => {
+    const doc = empty();
+    const header = '<?xml version="1.0" encoding="iso8859-1"?>';
+    doc.ImportCSharpBookmarkXml(Buffer.from(header + '<Bookmark><Title>Café</Title></Bookmark>', 'latin1'));
+    doc.ImportCSharpBookmarkXml(header + '<Bookmark><Title>章</Title></Bookmark>');
+    expect(doc.GetOutlines()).toEqual([{ Title: 'Café' }, { Title: '章' }]);
+  });
+
+  it('rejects other encodings and invalid character references even with loss approval', () => {
+    const doc = empty();
+    for (const [encoding, title] of [['ISO8859-2', 'Test'], ['ISO8859-1', '&#0;']]) {
+      const bytes = Buffer.from(`<?xml version="1.0" encoding="${encoding}"?><Bookmark><Title>${title}</Title></Bookmark>`);
+      expect(() => doc.ImportCSharpBookmarkXml(bytes, { allowLoss: true })).toThrow(PdfParseError);
+    }
+    expect(doc.GetOutlines()).toEqual([]);
+  });
+
   it('appends a Latin-1 .NET export with direct title text, nested expansion states and all eight views', () => {
     const doc = empty();
     const existing = { Title: 'Existing' };
