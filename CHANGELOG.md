@@ -21,6 +21,11 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ### Added
 
+- **[Rename fields and position widgets](README.md#rename-fields-and-place-widgets).**
+  `Form.RenameField` updates recognized references and reports scripts
+  for review. `Form.FindWidgets` and `Field.PlaceWidget` support PDF
+  coordinates and the rotated page view. (upwl.3)
+
 - **Give repeated form fields independent answers.** [Form.SplitWidgets](README.md#split-shared-widgets-into-independent-fields)
   separates a shared field on one page. New fields keep the original
   settings and value, receive unique names and can be edited separately.

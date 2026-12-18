@@ -75,8 +75,8 @@ function planAnnotation(doc: Document, annot: PdfDict, cm: Matrix, edits: Edit[]
 /** Visit explicit local destinations only. A remote action also has a /D, and
  *  another name-tree branch may contain arbitrary arrays. Neither is a target. */
 export function visitDestinations(doc: Document, pages: readonly Page[], visit: ((v: PdfObject | undefined) => void) | undefined,
-  visitAction?: (action: PdfDict) => void): void {
-  const catalog = doc.catalog(), actions: PdfObject[] = [];
+  visitAction?: (action: PdfDict) => void, additionalActions: readonly PdfObject[] = []): void {
+  const catalog = doc.catalog(), actions = additionalActions.slice();
   function owner(d: PdfDict): void {
     const action = d.get('A');
     if (action) actions.push(action);

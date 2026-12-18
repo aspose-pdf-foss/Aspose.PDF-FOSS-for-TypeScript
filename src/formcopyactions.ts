@@ -74,28 +74,36 @@ export class CopiedFieldNames {
       return copy;
     }
     if (typed?.type !== 'javascript' || !typed.script) return undefined;
-    let script = typed.script;
-    const calculation = rebindWorksheetCalculation(script, field => {
-      const names = this.targets.get(field);
-      return names?.length === 1 ? names[0] : undefined;
-    });
-    if (calculation !== undefined)
-      return onlyChangedScript && calculation === typed.script ? undefined : encodeAction(source, { type: 'javascript', script: calculation });
-    const call = parseAfCall(script);
-    if (call?.name === 'AFSimple_Calculate') {
-      const arg = call.args[1] as string | readonly string[];
-      const fields = typeof arg === 'string' ? arg.split(/, ?/g) : arg;
-      const names = fields.flatMap(f => this.targets.get(f) ?? []);
-      if (names.length !== fields.length || names.some((n, i) => n !== fields[i]))
-        script = `AFSimple_Calculate(${JSON.stringify(call.args[0])}, ${JSON.stringify(names)});`;
-    } else {
-      const barcode = parseBarcodeScript(script);
-      if (barcode?.encoding === 'tab' && barcode.params.fields) {
-        const params = barcode.params;
-        script = buildTabScript({ ...params, fields: params.fields!.flatMap(f => this.targets.get(f) ?? []),
-          exclude: params.exclude && this.targets.get(params.exclude)?.[0] });
-      }
-    }
+    const script = rebindFieldScript(typed.script, f => this.targets.get(f) ?? []) ?? typed.script;
     return onlyChangedScript && script === typed.script ? undefined : encodeAction(source, { type: 'javascript', script });
   }
+}
+
+/** Return undefined for opaque scripts. Only rewrite complete recognised
+ *  expressions. A page copy may map a name to zero or many fields, while
+ *  a rename always maps it to exactly one. */
+export function rebindFieldScript(script: string, lookup: (field: string) => string[]): string | undefined {
+  const calculation = rebindWorksheetCalculation(script, field => {
+    const names = lookup(field);
+    return names.length === 1 ? names[0] : undefined;
+  });
+  if (calculation !== undefined) return calculation;
+
+  const call = parseAfCall(script);
+  if (call) {
+    if (call.name !== 'AFSimple_Calculate') return script;
+    const arg = call.args[1] as string | readonly string[];
+    const fields = typeof arg === 'string' ? arg.split(/, ?/g) : arg;
+    const names = fields.flatMap(lookup);
+    if (names.length === fields.length && names.every((n, i) => n === fields[i])) return script;
+    return `AFSimple_Calculate(${JSON.stringify(call.args[0])}, ${JSON.stringify(names)});`;
+  }
+  const barcode = parseBarcodeScript(script);
+  if (barcode?.encoding !== 'tab') return undefined;
+  const { fields, exclude } = barcode.params;
+  const mapped = fields && fields.flatMap(lookup);
+  const omit = exclude && lookup(exclude)[0];
+  if (omit === exclude && (!fields || (mapped && fields.length === mapped.length
+    && fields.every((f, i) => f === mapped[i])))) return script;
+  return buildTabScript({ ...barcode.params, fields: mapped, exclude: omit });
 }

@@ -1,7 +1,9 @@
 import type { Document } from './document.js';
 import type { Field } from './formfield.js';
 import type { Page } from './page.js';
-import type { Rect } from './text.js';
+import { apply, invert, type Matrix, type Rect } from './text.js';
+import { visualFrame } from './decorate.js';
+import { finiteArray } from './widgettransform.js';
 import { isArray, isDict, isName, isRef, name, type PdfDict, type PdfObject, type PdfRef } from './types.js';
 import { UnsupportedFeatureError } from './errors.js';
 import { encodePdfText } from './metadata.js';
@@ -221,7 +223,114 @@ function fillAppearances(doc: Document, acro: PdfDict, parent: PdfDict, field: F
   }
 }
 
-type Attach = { attach: { page: number; rect: Rect } };
+/** One existing page and a rectangle in points, with the origin at the
+ *  bottom left of the displayed CropBox when space is visual. */
+export interface WidgetPlacement {
+  page: number;
+  rect: Rect;
+  space?: 'pdf' | 'visual';
+}
+
+export interface WidgetQueryOptions {
+  /** Default contained, including equality. Intersection requires positive area. */
+  match?: 'contained' | 'intersects';
+  /** Coordinate system of the query and returned rectangles. Default pdf. */
+  space?: 'pdf' | 'visual';
+}
+
+export interface WidgetMatch {
+  field: Field;
+  /** Live dictionary accepted by Field.PlaceWidget and Field.DetachWidget. */
+  widget: PdfDict;
+  /** Snapshot in the query's coordinate system. */
+  rect: Rect;
+}
+
+function pageMatrix(page: Page, space: WidgetPlacement['space']): Matrix | undefined {
+  if (space === undefined || space === 'pdf') return undefined;
+  if (space !== 'visual') throw new TypeError("space must be 'pdf' or 'visual'");
+  if (![0, 90, 180, 270].includes(page.Rotate)) invalid('expected a quarter-turn page rotation');
+  return visualFrame(page).M;
+}
+
+// For quarter turns the two opposite corners still bound the rectangle.
+function box(rect: number[], matrix?: Matrix): Rect {
+  const [x, y, u, v] = rect;
+  const [a, b] = matrix ? apply(matrix, x, y) : [x, y];
+  const [c, d] = matrix ? apply(matrix, u, v) : [u, v];
+  return [Math.min(a, c), Math.min(b, d), Math.max(a, c), Math.max(b, d)];
+}
+
+function checkedRect(rect: Rect, matrix?: Matrix): Rect {
+  const values = checkNums('rect', rect, 4);
+  const [x, y, u, v] = values;
+  if (!(x < u && y < v) || !Number.isFinite(u - x + (v - y)))
+    throw new RangeError('widget requires a positive, finite rectangle');
+  const result = box(values, matrix);
+  if (!result.every(Number.isFinite) || result[0] === result[2] || result[1] === result[3])
+    throw new RangeError('unrepresentable rectangle');
+  return result;
+}
+
+export function findWidgets(doc: Document, fields: Field[], number: number, rect: Rect,
+  options: WidgetQueryOptions): WidgetMatch[] {
+  const page = pageOf(doc, number);
+  const mode = options.match === undefined ? 'contained' : options.match;
+  if (mode !== 'contained' && mode !== 'intersects') throw new TypeError('invalid widget match mode');
+  const matrix = pageMatrix(page, options.space);
+  const [x, y, u, v] = checkedRect(rect, matrix);
+  const annots = doc.resolve(page.Dict.get('Annots'));
+  if (!isArray(annots)) return [];
+  const owners = new Map<PdfDict, Field>();
+  for (const field of fields) for (const w of field.Widgets) owners.set(w, field);
+  const inverse = matrix && invert(matrix);
+  const hits: WidgetMatch[] = [];
+  for (const raw of annots) {
+    const widget = doc.resolve(raw);
+    if (!isDict(widget)) continue;
+    const field = owners.get(widget);
+    const subtype = doc.resolve(widget.get('Subtype'));
+    if (!field || !isName(subtype) || subtype.name !== 'Widget') continue;
+    const coords = finiteArray(doc, widget.get('Rect'), 4);
+    if (!coords) continue;
+    const [l, b, r, t] = box(coords);
+    if (l === r || b === t) continue;
+    const match = mode === 'contained' ? l >= x && b >= y && r <= u && t <= v
+      : l < u && b < v && r > x && t > y;
+    if (match) hits.push({ field, widget, rect: box(coords, inverse) });
+  }
+  return hits;
+}
+
+export function placeFieldWidget(doc: Document, field: Field, flags: number,
+  widget: PdfDict, placement: WidgetPlacement): void {
+  const page = pageOf(doc, placement.page);
+  const rect = checkedRect(placement.rect, pageMatrix(page, placement.space));
+  const { acro, slot, fieldRef, kids, merged, widgets, places } = plan(doc, field, page);
+  const from = places.get(widget);
+  if (!from) throw new RangeError('widget does not belong to this field');
+  const dest = doc.pageRef(page.Number);
+  const links = annotationReferences(doc, widget);
+  const staged = new Map(widget).set('Rect', rect).set('P', dest);
+  if (!widgetGeom(doc, staged)) throw new RangeError('widget is too small');
+  const index = widgets.indexOf(widget);
+  const raw = merged ? fieldRef : kids![index];
+  const ref = doc.prepareWidgetObjects(draft => {
+    fillAppearances(draft, acro, field.Dict, field, flags, [staged], true);
+    return isRef(raw) ? raw : draft.allocObject(widget);
+  });
+  if (merged) slot.container[slot.index] = ref;
+  else kids![index] = ref;
+  for (const [key, value] of staged) widget.set(key, value);
+  for (const link of links) link.set('Pg', dest);
+  if (doc.resolve(from.page) === page.Dict) from.annots[from.index] = ref;
+  else {
+    from.annots.splice(from.index, 1);
+    ownAnnots(doc, page).push(ref);
+  }
+}
+
+type Attach = { attach: WidgetPlacement };
 type Detach = { detach: PdfDict };
 
 export function editFieldWidgets(doc: Document, field: Field, flags: number, edit: Attach): PdfDict;
@@ -243,10 +352,8 @@ export function editFieldWidgets(doc: Document, field: Field, flags: number, edi
     entries.splice(index, 1);
     exports?.splice(index, 1);
   } else {
-    added = buildWidgetDict(doc, page!, edit.attach.rect);
-    const [x0, y0, x1, y1] = added.get('Rect') as Rect;
-    if (!(x1 > x0 && y1 > y0) || !Number.isFinite(x1 - x0 + (y1 - y0)) || !widgetGeom(doc, added))
-      throw new RangeError('widget requires a positive, finite rectangle');
+    added = buildWidgetDict(doc, page!, checkedRect(edit.attach.rect, pageMatrix(page!, edit.attach.space)));
+    if (!widgetGeom(doc, added)) throw new RangeError('widget is too small');
     const original = entries[0]?.staged;
     for (const key of ['F', 'Border', 'C', 'OC', 'H', 'MK', 'A', 'AA', 'BS']) {
       const v = original?.get(key);

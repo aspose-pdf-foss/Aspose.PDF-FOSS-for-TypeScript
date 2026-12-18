@@ -144,25 +144,30 @@ function isTerminal(doc: Document, node: PdfDict): boolean {
  *  raw entry alongside the resolved dict — the entry is what a child's
  *  /Parent must reference. */
 function findChild(
-  doc: Document, container: PdfObject[], partial: string,
+  doc: Document, container: PdfObject[], partial: string, unique = false,
 ): { entry: PdfObject; dict: PdfDict } | undefined {
+  let match: { entry: PdfObject; dict: PdfDict } | undefined;
   for (const entry of container) {
     const d = doc.resolve(entry);
     if (!isDict(d)) continue;
     const t = doc.resolve((d as PdfDict).get('T'));
-    if (isString(t) && decodePdfText(t.bytes) === partial)
-      return { entry, dict: d as PdfDict };
+    if (isString(t) && decodePdfText(t.bytes) === partial) {
+      if (match) throw new RangeError(`ambiguous field path at '${partial}'`);
+      match = { entry, dict: d };
+      if (!unique) return match;
+    }
   }
-  return undefined;
+  return match;
 }
 
 /** Walk (and with `create`, build) the field tree down to `fullName`'s terminal
  *  parent. Call once with `create: false` to validate the whole path without
  *  mutating, then again with `create: true` to apply it — creating intermediate
  *  nodes allocates objects, so a single fused pass would strand them when a
- *  conflict is found deeper down. */
+ *  conflict is found deeper down. During rename preflight, collect the
+ *  existing ancestors and require a unique match at each level. */
 export function resolvePath(
-  doc: Document, acro: PdfDict, fullName: string, create: boolean,
+  doc: Document, acro: PdfDict, fullName: string, create: boolean, ancestors?: PdfDict[],
 ): FieldPath {
   const parts = nameParts(fullName);
   const rootFields = doc.resolve(acro.get('Fields'));
@@ -173,12 +178,16 @@ export function resolvePath(
   const partial = parts[parts.length - 1];
 
   for (let i = 0; i < parts.length - 1; i++) {
-    const found = findChild(doc, container, parts[i]);
+    const found = findChild(doc, container, parts[i], ancestors !== undefined);
     if (found) {
       if (isTerminal(doc, found.dict))
         throw new RangeError(`'${parts.slice(0, i + 1).join('.')}' is an existing terminal field`);
+      ancestors?.push(found.dict);
       let kids = doc.resolve(found.dict.get('Kids'));
-      if (!isArray(kids)) { kids = []; found.dict.set('Kids', kids); }
+      if (!isArray(kids)) {
+        kids = [];
+        if (create) found.dict.set('Kids', kids);
+      }
       // A direct (non-indirect) node cannot be referenced, so children below it
       // simply carry no /Parent — the walk reads the tree top-down regardless.
       parent = isRef(found.entry) ? found.entry : undefined;

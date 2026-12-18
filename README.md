@@ -49,6 +49,7 @@ PDF 2.0 migration.
   - [Search page and annotation text](#search-text)
   - [Share a form field across pages](#share-a-form-field-across-pages)
   - [Split shared widgets into independent fields](#split-shared-widgets-into-independent-fields)
+  - [Rename fields and place widgets](#rename-fields-and-place-widgets)
   - [Read emphasis and script position](#read-emphasis-and-script-position)
   - [Detect a borderless table](#detect-a-borderless-table)
   - [Render HTML to PDF](#render-html-to-pdf)
@@ -220,6 +221,7 @@ flowchart TD
   without `/NeedAppearances`, and round-trip field data through FDF/XFDF import and export.
   [Share one field across pages](#share-a-form-field-across-pages), remove a widget
   or [split widgets into independent fields](#split-shared-widgets-into-independent-fields).
+  [Rename a field or move its widget](#rename-fields-and-place-widgets) on a rotated page.
 - Read, write and search annotations, including reply threads, state, measurements and
   printer marks. Links can navigate within a PDF, target embedded PDFs, invoke viewer commands,
   or change layer and annotation visibility. [Resolve an attachment destination](#inspect-an-embedded-pdf-destination)
@@ -560,6 +562,7 @@ Use `doc.ExportXml()` for AcroForm field values.
 For a repeated answer, [attach a second widget](#share-a-form-field-across-pages)
 and set the field value once. For different answers on each page,
 [split the shared field](#split-shared-widgets-into-independent-fields).
+To reposition an existing answer, [find its widget by rectangle](#rename-fields-and-place-widgets).
 
 Use [`doc.AddXlsx(bytes)`](#import-excel-worksheets-as-pdf-pages) to append
 Excel worksheets to a PDF. In the other direction, `doc.ToXlsx()` returns
@@ -5337,6 +5340,56 @@ Detaching a nonmember returns `false`. Detaching the last widget throws
 The original widget retains its accessibility tag. Tag a new widget
 separately if the document needs one.
 
+#### Rename fields and place widgets
+
+Use `RenameField` to change a terminal field's full name. Use `PlaceWidget`
+to move or resize one of its appearances. This example moves a name box
+from the first page to a rotated second page.
+
+```ts
+import { Document } from '@asposefoss/pdf';
+
+export function moveNameBox() {
+  const doc = Document.New();
+  try {
+    doc.AddPage();
+    doc.AddPage();
+    doc.Pages[1].Rotate = 90;
+    const form = doc.Form;
+    form.AddTextField({ name: 'draft.name', page: 1, rect: [72, 600, 300, 628], value: 'Ada' });
+    const { field, opaqueScripts } = form.RenameField('draft.name', 'client.name');
+    const hit = form.FindWidgets(1, [60, 590, 310, 640]).find(m => m.field.Dict === field.Dict);
+    if (!hit) throw new Error('Name box missing');
+    field.PlaceWidget(hit.widget, { page: 2, rect: [72, 400, 300, 428], space: 'visual' });
+    return { pdf: doc.Save(), opaqueScripts };
+  } finally {
+    doc.Close();
+  }
+}
+```
+
+Reopen `pdf` and look up `doc.Form.Get('client.name')`. Its value is still
+`'Ada'`. A query on page 2 with the same visual rectangle now finds the box.
+
+- Page numbers start at 1. Rectangles use `[left, bottom, right, top]`
+  in PDF user space by default. With `space: 'visual'`, measure from the
+  bottom left of the displayed CropBox after page rotation. This changes
+  the coordinates only. The widget keeps its own appearance rotation.
+- `FindWidgets` returns matches in page annotation order. A widget must
+  fit entirely inside the query, including the boundary. Use
+  `{ match: 'intersects' }` for any overlap with positive area.
+  Moving within a page keeps the annotation slot. Moving across pages
+  appends the widget to the destination.
+- A dotted name can move a field between groups. Empty components,
+  ambiguous source names and collisions with fields or groups fail before
+  any edit. Empty groups left behind are removed. A move raises
+  `UnsupportedFeatureError` if the destination supplies an inherited
+  setting that would change the field and cannot be overridden safely.
+- Renaming updates exact targets in reset, submit and visibility actions,
+  unsigned signature locks, and recognized calculation and barcode rules.
+  `opaqueScripts` counts unrecognized JavaScript actions left unchanged.
+  Review these for old names. The library never runs the scripts.
+
 #### Split shared widgets into independent fields
 
 Use `form.SplitWidgets(fieldOrName, page)` when the same field needs
@@ -9340,7 +9393,7 @@ Use a fresh signal for a retry.
 
 The public entry points are organized around `Document` and `Page` (the core object model),
 `StdFont`/`EmbeddedFont` (text authoring), `Annotation` and `Field` (interactive content), and
-per-capability builders such as `PageGraphics`, `Flow` and `Table` — 678 public types plus 188
+per-capability builders such as `PageGraphics`, `Flow` and `Table` — 681 public types plus 188
 functions, classes and constants, grouped below by capability. Every name `index.ts` exports appears in one
 of these tables.
 
@@ -9863,6 +9916,9 @@ for work-unit boundaries and mutation/lifetime rules.
 | `WatermarkCandidate` | What `doc.FindWatermarks` returns: an `XObjectWatermark` or a `TextWatermark`, each with `pages`, `bbox` and `occurrences`. |
 | `WatermarkOccurrence` | One place a watermark candidate was found: `page`, `bbox`, and its own `text` or its `Do`'s `addr`. |
 | `WatermarkOptions` | Options for AddWatermark. |
+| `WidgetMatch` | Owning `field`, live `widget` dictionary and a snapshot of its `rect` in the query's coordinates. |
+| `WidgetPlacement` | 1-based `page`, positive-area `rect` and optional `space` for `AttachWidget` and `PlaceWidget`. |
+| `WidgetQueryOptions` | Optional `match` (`'contained'` or `'intersects'`) and `space` (`'pdf'` or `'visual'`). |
 | `WidgetStyle` | /MK + /BS: what a widget's box looks like. |
 | `XObjectWatermark` | A `FindWatermarks` candidate: the same Form or image XObject drawn at the same place on several pages; `Remove()` deletes every occurrence. |
 | `XmpMetadata` | Parsed XMP fields and decoded packet text in `raw`. Use `doc.GetXmpRaw()` for the exact packet bytes. |
@@ -10826,7 +10882,10 @@ method and property grouped by the object it belongs to, each with a one-line de
 | `verifyLinearization(bytes)` | [Check offsets, compressed references and hints](#save-a-compressed-pdf-for-fast-web-view). Returns `{ linearized, errors }`. |
 | `doc.Form` | Interactive form: `Fields: Field[]`, `Get(fullName)`, `AddTextField(init)`, `GenerateAppearances()` |
 | `field.Widgets` | Live widget dictionaries in field order. A merged widget initially shares `field.Dict`. |
-| `field.AttachWidget({ page, rect })` | Add a [shared appearance](#share-a-form-field-across-pages) and return its widget dictionary. |
+| `doc.Form.RenameField(fieldOrName, fullName)` | [Rename a terminal field](#rename-fields-and-place-widgets) and return `{ field, opaqueScripts }`. |
+| `doc.Form.FindWidgets(page, rect, options?)` | Search one page with `WidgetQueryOptions` and return `WidgetMatch[]`. |
+| `field.PlaceWidget(widget, placement)` | Move or resize one live widget using `WidgetPlacement`. Returns `void`. |
+| `field.AttachWidget({ page, rect, space? })` | Add a [shared appearance](#share-a-form-field-across-pages) and return its widget dictionary. |
 | `field.DetachWidget(widget)` | Remove one widget by identity. Returns `true` on removal and `false` for a nonmember. The last widget is protected. |
 | `doc.Form.SplitWidgets(fieldOrName, page)` | [Split a shared field](#split-shared-widgets-into-independent-fields) on a 1-based page. Returns the new `Field[]` in widget order. |
 | `doc.Form.RemoveField(fieldOrName)` | Remove the terminal field and all its widgets. Returns `false` if absent. |
@@ -11344,6 +11403,8 @@ only that way has no body on the page.
   field types raise `UnsupportedFeatureError`. Each existing widget must
   belong to one field and occur once in page annotation arrays. Edits
   affect the AcroForm. A hybrid form's XFA packet stays unchanged.
+  [Moving a widget](#rename-fields-and-place-widgets) has the same field
+  type restrictions. Renaming a signed signature field is unsupported.
   `SplitWidgets` accepts a terminal field or its full name. A named group
   raises `UnsupportedFeatureError`. An unknown or ambiguous name, a stale
   or foreign field handle, or an invalid page raises `RangeError`.

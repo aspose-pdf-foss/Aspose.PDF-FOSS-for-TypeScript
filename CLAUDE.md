@@ -1441,6 +1441,11 @@ Source (`src/`):
   template metadata. Choice labels come from `choiceopt.ts`; button exports
   come from `Field.Options`. The form walk carries inherited text length limits
   alongside field types and flags.
+- **formrename.ts** implements [Form.RenameField](README.md#rename-fields-and-place-widgets)
+  (`upwl.3`). Validate the full path and plan action edits before creating
+  groups. Keep the terminal dictionary and its references live. Carry
+  inherited settings when reparenting. Share recognized script rewriting
+  with **formcopyactions.ts** and count opaque scripts without running them.
 - **formwidgets.ts** handles [shared widgets](README.md#share-a-form-field-across-pages)
   for `Field.AttachWidget` and `DetachWidget` (`upwl.1`). Resolve field
   membership by dictionary identity and page ownership through `/Annots`.
@@ -1462,6 +1467,11 @@ Source (`src/`):
   Form handles check a per-document tree revision after structural edits.
   [Split tests](test/form-split-widgets.test.ts) exercise held handles,
   independent values and rollback after a late appearance failure.
+  **Placement (`upwl.3`).** `Form.FindWidgets` follows page `/Annots`
+  order. Map visual rectangles through `visualFrame` for the rotated
+  CropBox. `Field.PlaceWidget` stages appearances before updating the
+  page arrays, `/P` and tagged `/OBJR` page references. See
+  [field editing tests](test/form-edit.test.ts).
 - **form.ts**, **formfield.ts**, **formcreate.ts**, **fieldstyle.ts**,
   **choiceopt.ts**, **fieldflags.ts**, **actions.ts**, **buttonap.ts** —
   **visibilityactions.ts** reads and writes hide/show targets and ordered layer

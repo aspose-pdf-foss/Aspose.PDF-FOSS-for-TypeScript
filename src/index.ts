@@ -37,6 +37,7 @@ export {
   Field, TextField, CheckboxField, RadioField, ChoiceField, ButtonField,
 } from './formfield.js';
 export type { FieldType } from './formfield.js';
+export type { WidgetPlacement, WidgetQueryOptions, WidgetMatch } from './formwidgets.js';
 export type { FieldInventory, FieldInventoryEntry } from './fieldinventory.js';
 export type { AnswerSchema } from './answerschema.js';
 export type { FillFormOptions, FormRecord } from './formrecords.js';

@@ -11,7 +11,9 @@ import {
   type ComboBoxInit, type ListBoxInit, type PushButtonInit, type SignatureFieldInit,
 } from './formcreate.js';
 import { removeField } from './formremove.js';
-import { splitFieldWidgets } from './formwidgets.js';
+import { renameField } from './formrename.js';
+import { findWidgets, splitFieldWidgets, type WidgetMatch, type WidgetQueryOptions } from './formwidgets.js';
+import type { Rect } from './text.js';
 import { UnsupportedFeatureError } from './errors.js';
 import { addBarcodeField, refreshBarcodeFields, type BarcodeFieldInit, type BarcodeRefreshReport } from './paperbarcode.js';
 import { recalculate, checkValues, formFormatter } from './afform.js';
@@ -101,7 +103,7 @@ export class Form {
     this.build(false);
   }
 
-  /** Terminal fields in tree order. Refreshed after adding, splitting or
+  /** Terminal fields in tree order. Refreshed after adding, renaming, splitting or
    *  removing a field through any Form handle on the same document. */
   get Fields(): Field[] {
     if (this.revision !== (treeRevision.get(this.doc) ?? 0)) this.build(false);
@@ -130,6 +132,23 @@ export class Form {
   /** The field whose FullName matches exactly, or undefined. */
   Get(fullName: string): Field | undefined {
     return this.Fields.find((f) => f.FullName === fullName);
+  }
+
+  /** Find form widgets on one 1-based page in annotation order. Defaults
+   *  to full containment in PDF user space, including the boundary. */
+  FindWidgets(page: number, rect: Rect, options: WidgetQueryOptions = {}): WidgetMatch[] {
+    return findWidgets(this.doc, this.Fields, page, rect, options);
+  }
+
+  /** Rename a terminal field, moving it between dotted paths when needed.
+   *  Returns the current field and the number of unrecognised JavaScript
+   *  actions left untouched for review. Scripts are never executed. */
+  RenameField(field: Field | string, fullName: string): { field: Field; opaqueScripts: number } {
+    if (typeof field !== 'string' && !(field instanceof Field))
+      throw new TypeError('RenameField takes a Field or a full field name');
+    const opaqueScripts = renameField(this.doc, this.doc.Form.Fields, field, fullName);
+    this.build();
+    return { field: this.Get(fullName)!, opaqueScripts };
   }
 
   /** Create a single-line text field on `init.page` and return its handle.

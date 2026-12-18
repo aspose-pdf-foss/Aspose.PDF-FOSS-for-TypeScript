@@ -7,8 +7,9 @@ import { UnsupportedFeatureError } from './errors.js';
 import { generateFieldAppearance, buildButtonAP, synthOnState } from './appearance.js';
 import { regeneratePushButtonAP } from './buttonap.js';
 import { flattenFieldWidgets } from './flatten.js';
-import { checkWidgetOwners, editFieldWidgets, normalStates, widgetOnState } from './formwidgets.js';
-import type { Rect } from './text.js';
+import {
+  checkWidgetOwners, editFieldWidgets, normalStates, placeFieldWidget, widgetOnState, type WidgetPlacement,
+} from './formwidgets.js';
 import { resolveDA } from './da.js';
 import { readPmd } from './pmd.js';
 import { barcodeModel } from './barcodemodel.js';
@@ -79,6 +80,14 @@ export const readRichTextValue = readRichTextMarkup;
 
 export { widgetOnState } from './formwidgets.js';
 
+// Several independently acquired Field handles can name one dictionary.
+// Keep their names current without retaining handles after the document dies.
+const renamed = new WeakMap<PdfDict, { partial: string; full: string }>();
+
+export function recordFieldName(dict: PdfDict, partial: string, full: string): void {
+  renamed.set(dict, { partial, full });
+}
+
 /** A terminal AcroForm field: a live, mutable handle over its field dict. */
 export class Field {
   constructor(
@@ -87,10 +96,8 @@ export class Field {
     protected readonly acroForm: PdfDict,
     /** The live terminal field dict from the objects map (not a copy). */
     readonly Dict: PdfDict,
-    /** Partial name (/T); '' when missing. */
-    readonly Name: string,
-    /** Non-empty partial names of ancestors and self, joined with '.'. */
-    readonly FullName: string,
+    private readonly initialName: string,
+    private readonly initialFullName: string,
     readonly Type: FieldType,
     /** Effective /Ff (own or inherited at walk time). Mutable: `setFlag` keeps
      *  it in step with the dict, because GenerateAppearance() reads it. */
@@ -100,6 +107,12 @@ export class Field {
     /** Ancestor /Opt for buttons (ISO 32000-1, Table 227). */
     private readonly inheritedButtonOptions: PdfObject = null,
   ) {}
+
+  /** Partial name (/T), empty when missing. */
+  get Name(): string { return renamed.get(this.Dict)?.partial ?? this.initialName; }
+
+  /** Non-empty ancestor and terminal names joined with dots. */
+  get FullName(): string { return renamed.get(this.Dict)?.full ?? this.initialFullName; }
 
   /** The field's widget annotations: a merged field/widget dict is its own
    *  widget; otherwise the resolved dict entries of /Kids.
@@ -123,13 +136,23 @@ export class Field {
   }
 
   /** Add another view of this field on a 1-based page. The rectangle is
-   *  [left, bottom, right, top] in PDF points. Returns the new widget.
+   *  [left, bottom, right, top] in PDF user space by default, or relative
+   *  to the displayed CropBox with space: 'visual'. Returns the new widget.
    *  The first attachment separates a merged field and widget. Read
    *  Widgets again to get the original appearance's new dictionary. */
-  AttachWidget(init: { page: number; rect: Rect }): PdfDict {
+  AttachWidget(init: WidgetPlacement): PdfDict {
     const live = this.currentWidgetField();
     if (!live) throw new RangeError('field is no longer in this document');
     return editFieldWidgets(this.doc, live, live.ff, { attach: init });
+  }
+
+  /** Move or resize one widget. A move to another page appends it to the
+   *  destination annotation array. The field and its value stay shared. */
+  PlaceWidget(widget: PdfDict, placement: WidgetPlacement): void {
+    if (!isDict(widget)) throw new TypeError('expected a widget dictionary');
+    const live = this.currentWidgetField();
+    if (!live) throw new RangeError('field is no longer in this document');
+    placeFieldWidget(this.doc, live, live.ff, widget, placement);
   }
 
   /** Remove one entry from Widgets by dictionary identity. Returns false
