@@ -7,6 +7,7 @@
 // stay read-only).
 import type { Document } from './document.js';
 import type { FieldAppearanceOptions } from './formfield.js';
+import { checkAppearanceOptions } from './appearance.js';
 import type { Page } from './page.js';
 import { PdfDict, PdfObject, isArray, isDict, isName, isRef } from './types.js';
 import {
@@ -189,6 +190,7 @@ function isWidget(doc: Document, annot: PdfDict): boolean {
  * /AcroForm. Returns the number of widgets baked.
  */
 export function flattenForm(doc: Document, opts: FieldAppearanceOptions = {}, keep?: ReadonlySet<string>): number {
+  checkAppearanceOptions(opts); // barcode refresh can already mutate the form
   // Paper barcodes first (2srz.4): once baked, a barcode is page content and
   // the Save-time refresh can no longer bring it current.
   refreshBarcodeFields(doc);

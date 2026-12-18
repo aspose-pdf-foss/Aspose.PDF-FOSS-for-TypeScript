@@ -5942,6 +5942,12 @@ Source (`src/`):
   (32000-1 12.5.5), so composing in the `/Rect`'s own dimensions leaves a box
   the viewer stretches to fit, on top of wrapping and centring text against the
   wrong edges.
+  [Vertical alignment](README.md#align-field-text-vertically) (`upwl.5`)
+  is per appearance pass. Use `std14VMetricsFor` with signed descent in
+  the local widget box for single lines, comb rows and combo labels.
+  Keep the original optical baseline when `valign` is absent. Both flatten
+  paths regenerate appearances. [Baseline tests](test/form-valign.test.ts)
+  compare ink bounds before and after flattening.
   **Invariant (`v0tz.5`):** a RICH-TEXT field (`/Ff` bit 26) draws its `/RV`
   through `richFieldBody`, tried FIRST in the `text` case and falling through
   to the existing comb/multiline/single bodies whenever it declines. It

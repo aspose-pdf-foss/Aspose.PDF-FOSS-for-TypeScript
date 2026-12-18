@@ -1,5 +1,5 @@
 import type { Document } from './document.js';
-import type { FieldType } from './formfield.js';
+import type { FieldAppearanceOptions, FieldType } from './formfield.js';
 import {
   PdfObject, PdfDict, PdfStream, isDict, isArray, isString, isStream, isName, name,
 } from './types.js';
@@ -8,6 +8,8 @@ import { enc, escapeName, serializeString, serializeValue } from './serialize.js
 import { winAnsiDriver, type FontDriver } from './layout.js';
 import { encodeWinAnsi } from './encoding.js';
 import { measure, type StdFont } from './metrics.js';
+import { std14VMetricsFor } from './textdecor.js';
+import { checkScriptOptions } from './afscript.js';
 import { resolveDA, type ResolvedDA } from './da.js';
 import { decodePdfText } from './metadata.js';
 import { displayOf, parseOptions, type NormalizedOption } from './choiceopt.js';
@@ -308,10 +310,31 @@ function autoSize(text: Uint8Array, std: StdFont, boxW: number, boxH: number): n
   return size;
 }
 
-/** Baseline y that vertically centers a line of `size` within the box. */
-function centeredBaseline(boxH: number, size: number, inset: number, pad = PAD): number {
-  const y = (boxH - size) / 2 + size * 0.2;
-  return Math.max(inset + pad / 2, y);
+export function checkAppearanceOptions(opts: FieldAppearanceOptions): void {
+  if (opts === null || typeof opts !== 'object') throw new TypeError('appearance options must be an object');
+  if (opts.format !== undefined && typeof opts.format !== 'boolean') throw new TypeError('format must be a boolean');
+  if (opts.valign !== undefined && opts.valign !== 'top' && opts.valign !== 'center' && opts.valign !== 'bottom')
+    throw new TypeError("valign must be 'top', 'center', or 'bottom'");
+  checkScriptOptions(opts);
+}
+
+type VerticalAlign = FieldAppearanceOptions['valign'];
+
+/** Work in the widget's local axes, before its appearance matrix rotates
+ *  the result. Keep the original optical center for existing callers. */
+function lineBaseline(g: WidgetGeom, font: StdFont, size: number, inset: number,
+  valign: VerticalAlign, pad = PAD): number {
+  if (valign === undefined) {
+    const y = (g.h - size) / 2 + size * 0.2;
+    return Math.max(inset + pad / 2, y);
+  }
+  const { ascent, descent } = std14VMetricsFor(font);
+  const center = (g.h - (ascent + descent) * size) / 2;
+  if (valign === 'center') return center;
+  // Reduce padding symmetrically before clipping an over-height line.
+  const extra = (g.h - (ascent - descent) * size) / 2;
+  const shift = Math.max(0, extra - inset - pad);
+  return valign === 'top' ? center + shift : center - shift;
 }
 
 /** A scaled-down widget and font must leave room for their glyphs. */
@@ -325,13 +348,13 @@ function fieldLineX(q: number, width: number, textWidth: number, inset: number, 
   return inset + Math.max(pad, q === 1 ? free / 2 : q === 2 ? free - pad : pad);
 }
 
-function singleLineText(text: string, da: ResolvedDA, g: WidgetGeom, q: number, inset: number): string {
+function singleLineText(text: string, da: ResolvedDA, g: WidgetGeom, q: number, inset: number, valign: VerticalAlign): string {
   const bytes = encodeWinAnsi(text);
   const size = da.size > 0 ? da.size : autoSize(bytes, da.std, g.w, g.h);
   const tw = measure(da.std, bytes, size);
   const pad = fieldPadding(g, size, inset);
   const x = fieldLineX(q, g.w, tw, inset, pad);
-  const y = centeredBaseline(g.h, size, inset, pad);
+  const y = lineBaseline(g, da.std, size, inset, valign, pad);
   const [r, gg, b] = da.color;
   return `BT\n/Helv ${serializeValue(size)} Tf\n${num(r)} ${num(gg)} ${num(b)} rg\n` +
     `${serializeValue(x)} ${serializeValue(y)} Td\n${serializeString(bytes)} Tj\nET`;
@@ -432,12 +455,12 @@ function multilineText(text: string, da: ResolvedDA, g: WidgetGeom, q: number, i
   }
 }
 
-function combText(text: string, da: ResolvedDA, g: WidgetGeom, maxLen: number, inset: number): string {
+function combText(text: string, da: ResolvedDA, g: WidgetGeom, maxLen: number, inset: number, valign: VerticalAlign): string {
   const chars = [...text].slice(0, maxLen);
   const cellW = (g.w - 2 * inset) / maxLen;
   const size = da.size > 0 ? da.size : Math.min(g.h * 0.7, cellW * 0.9);
   const [r, gg, b] = da.color;
-  const y = centeredBaseline(g.h, size, inset);
+  const y = lineBaseline(g, da.std, size, inset, valign);
   let s = `BT\n/Helv ${num(size)} Tf\n${num(r)} ${num(gg)} ${num(b)} rg\n`;
   let prevX = 0;
   chars.forEach((ch, i) => {
@@ -666,7 +689,7 @@ export function widgetsOf(doc: Document, fieldDict: PdfDict): PdfDict[] {
  *  its widgets. Best-effort: widgets with no usable geometry are skipped. */
 export function generateFieldAppearance(
   doc: Document, acroForm: PdfDict, fieldDict: PdfDict,
-  type: FieldType, ff: number, value: PdfObject,
+  type: FieldType, ff: number, value: PdfObject, valign?: VerticalAlign,
 ): void {
   if (type === 'text') {
     const pmdDict = doc.resolve(fieldDict.get('PMD'));
@@ -700,11 +723,11 @@ export function generateFieldAppearance(
         const maxLen = typeof maxLenRaw === 'number' ? maxLenRaw : 0;
         const shown = maskIfPassword(textOf(value), ff);
         if ((ff & FF_COMB) && maxLen > 0 && !(ff & FF_MULTILINE))
-          body = combText(shown, da, g, maxLen, mk.inset);
+          body = combText(shown, da, g, maxLen, mk.inset, valign);
         else if (ff & FF_MULTILINE)
           body = multilineText(shown, da, g, q, mk.inset);
         else
-          body = singleLineText(shown, da, g, q, mk.inset);
+          body = singleLineText(shown, da, g, q, mk.inset, valign);
         break;
       }
       case 'checkbox':
@@ -722,7 +745,7 @@ export function generateFieldAppearance(
           // option is an editable combo's free text and renders as typed.
           const raw = textOf(value);
           const hit = entries.find((e) => e.export === raw);
-          body = singleLineText(hit ? displayOf(hit) : raw, da, g, q, mk.inset);
+          body = singleLineText(hit ? displayOf(hit) : raw, da, g, q, mk.inset, valign);
         } else {
           body = listBox(doc, fieldDict, da, g, mk.inset, value, entries);
         }

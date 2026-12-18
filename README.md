@@ -51,6 +51,7 @@ PDF 2.0 migration.
   - [Split shared widgets into independent fields](#split-shared-widgets-into-independent-fields)
   - [Rename fields and place widgets](#rename-fields-and-place-widgets)
   - [Clone a field within or between PDFs](#clone-a-field-within-or-between-pdfs)
+  - [Align field text vertically](#align-field-text-vertically)
   - [Read emphasis and script position](#read-emphasis-and-script-position)
   - [Detect a borderless table](#detect-a-borderless-table)
   - [Render HTML to PDF](#render-html-to-pdf)
@@ -224,6 +225,7 @@ flowchart TD
   or [split widgets into independent fields](#split-shared-widgets-into-independent-fields).
   [Rename a field or move its widget](#rename-fields-and-place-widgets) on a rotated page.
   [Clone a field](#clone-a-field-within-or-between-pdfs) to reuse its settings in another PDF.
+  [Align text vertically](#align-field-text-vertically) in tall boxes before printing.
 - Read, write and search annotations, including reply threads, state, measurements and
   printer marks. Links can navigate within a PDF, target embedded PDFs, invoke viewer commands,
   or change layer and annotation visibility. [Resolve an attachment destination](#inspect-an-embedded-pdf-destination)
@@ -5564,6 +5566,50 @@ the field's contents inside its unchanged `/Rect`. The appearance is composed in
 the turned box, so a 200×50 field rotated 90° wraps and aligns its text against
 the 50×200 edges a reader actually sees. It applies to every field type.
 
+#### Align field text vertically
+
+Pass `valign` when you generate an appearance or flatten a field. This
+example places the same value at three heights in editable text boxes.
+
+```ts
+import { Document } from '@asposefoss/pdf';
+
+export function compareFieldAlignment() {
+  const doc = Document.New();
+  try {
+    doc.AddPage();
+    const form = doc.Form;
+    const positions = ['top', 'center', 'bottom'] as const;
+    positions.forEach((valign, i) => {
+      const x = 60 + 160 * i;
+      const field = form.AddTextField({
+        name: valign, page: 1, rect: [x, 600, x + 140, 680],
+        value: 'High jump', fontSize: 16, borderColor: [0, 0, 0],
+      });
+      field.GenerateAppearance({ valign });
+    });
+    return doc.Save();
+  } finally {
+    doc.Close();
+  }
+}
+```
+
+`'top'` and `'bottom'` leave room for ascenders and descenders inside
+the padded border. `'center'` centers that font metric box. Omit `valign`
+to keep the original optical centering. Short boxes give up padding
+first, then clip oversized text. Alignment follows the widget's rotation.
+
+The option applies to single-line text, comb rows and combo box labels.
+Multiline text starts at the top. Rich text and lists keep their own layout.
+
+The saved PDF retains the generated appearance. Editing a value or style
+regenerates it, so apply `valign` after the last edit. For a common setting,
+use `doc.Form.GenerateAppearances({ valign: 'top' })`. Flattening also
+regenerates appearances. Pass the option directly to
+`field.Flatten({ valign: 'bottom' })` or combine it with formatting in
+`doc.FlattenForm({ format: true, valign: 'center' })`.
+
 ### Recalculate and Format a Filled Form
 
 A form's totals, number formats and input rules are field scripts, and the
@@ -9727,7 +9773,7 @@ for work-unit boundaries and mutation/lifetime rules.
 | `PageArchiveEntry` | A member's path, format, source pages, size and digest. |
 | `PageArchive` | Verified manifest and member bytes keyed by path in manifest order. |
 | `FieldActions` | A field's additional-actions (/AA), PDF 32000-1 table 197. |
-| `FieldAppearanceOptions` | `{ format: true }` draws formatted values without changing `/V`. Also accepts `FormScriptOptions` for custom formats. |
+| `FieldAppearanceOptions` | [`valign`](#align-field-text-vertically) selects `'top'`, `'center'` or `'bottom'`. `format: true` draws formatted values without changing `/V`. Accepts `FormScriptOptions` for custom formats. |
 | `FieldInit` | Options common to every field-creation entry point. |
 | `FieldLock` | The fields a signature in a field freezes (`/Lock`): `{ action: 'all' }` or `{ action: 'include' \| 'exclude', fields }`, plus an optional `permissions` level (`/Lock /P`, PDF 2.0) an approval signature imposes on the whole document. |
 | `FieldStyle` | WidgetStyle plus the /DA text half. |
@@ -10963,7 +11009,8 @@ method and property grouped by the object it belongs to, each with a one-line de
 | `FieldStyle` on every `Add*` | `backgroundColor`, `borderColor`, `borderWidth`, `borderStyle`, `dashPattern`, `font`, `fontSize`, `textColor` |
 | `field.Name` / `field.FullName` / `field.Type` | Field identity (`text`, `checkbox`, `radio`, `choice`, ...) |
 | `field.Value` | Typed value; settable for text/checkbox/radio/choice (regenerates `/AP`) |
-| `field.GenerateAppearance(opts?)` | Rebuild this field's appearance stream from its value; `{ format: true }` draws `FormattedValue` |
+| `field.GenerateAppearance(opts?)` | Rebuild one field's appearance using `FieldAppearanceOptions` for formatting and [vertical alignment](#align-field-text-vertically). |
+| `doc.Form.GenerateAppearances(opts?)` | Rebuild all field appearances with the same options and clear `/NeedAppearances`. |
 | `field.FormattedValue` | The value as the field's recognised AForm format script displays it (`AFNumber_Format`, `AFDate_FormatEx`, …), or `undefined`; `/V` is unchanged |
 | `field.GetFormattedValue(options?)` | Read a display string or `undefined`. Pass `FormScriptOptions` to enable custom formatting. |
 | `doc.Form.Recalculate(options?)` | Recompute recognised `AFSimple_Calculate` fields in `/CO` order. Use `{ customScripts: true }` for supported custom calculations. [Generated worksheet scripts](#worksheet-calculations-in-a-viewer) appear in `RecalculateReport.unrecognised`. |
@@ -11130,8 +11177,8 @@ method and property grouped by the object it belongs to, each with a one-line de
 | `doc.ApplyRedactions(opts?)` | Apply marks across all pages and return the count. Applied redactions require [standalone output](#choose-a-standalone-rewrite). |
 | `page.FlattenAnnotations()` | Bake this page's annotation appearances into content, drop them from `/Annots` → count |
 | `doc.FlattenAnnotations()` | `FlattenAnnotations` across every page → total count |
-| `doc.FlattenForm(opts?)` | Generate field appearances, bake widgets into content, drop the `/AcroForm` → count; `{ format: true }` bakes formatted values |
-| `field.Flatten()` | Bake one field's widgets and unwire it from `/AcroForm /Fields` → count |
+| `doc.FlattenForm(opts?)` | Generate appearances with `FieldAppearanceOptions`, bake all widgets into page content and drop `/AcroForm`. Returns the widget count. |
+| `field.Flatten(opts?)` | Bake one field's widgets with `FieldAppearanceOptions` and remove the field. Returns the widget count. |
 | `annotation.Flatten()` | Bake one annotation (unwiring its field when it is a widget) → boolean |
 | `doc.ExportFdf(opts?)` / `doc.ExportXfdf(opts?)` | Export form-field values as FDF / XFDF bytes (`{ includeEmpty, file, annotations }`) |
 | `doc.ExportXml(opts?)` / `doc.ImportXml(bytes)` | Form-field values as Acrobat's AcroForm XML — one element per name segment — and back → `ImportReport` |

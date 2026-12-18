@@ -4,7 +4,7 @@ import {
 } from './types.js';
 import { decodePdfText, encodePdfText } from './metadata.js';
 import { UnsupportedFeatureError } from './errors.js';
-import { generateFieldAppearance, buildButtonAP, synthOnState } from './appearance.js';
+import { checkAppearanceOptions, generateFieldAppearance, buildButtonAP, synthOnState } from './appearance.js';
 import { regeneratePushButtonAP } from './buttonap.js';
 import { flattenFieldWidgets } from './flatten.js';
 import {
@@ -16,7 +16,6 @@ import { barcodeModel } from './barcodemodel.js';
 import { readRichTextMarkup, richTextToPlain } from './richtext.js';
 import { evaluateRules, type FormScriptOptions } from './afrules.js';
 import { formFormatter } from './afform.js';
-import { checkScriptOptions } from './afscript.js';
 import {
   applyWidgetStyle, checkColor, checkFieldStyle, ensureDRFont, fieldDA, pdfLatin,
   type FieldStyle,
@@ -39,13 +38,10 @@ export interface FieldAppearanceOptions extends FormScriptOptions {
   /** Draw the value as the field's recognised AForm format script displays it
    *  (`FormattedValue`). The stored /V is never changed. Default false. */
   format?: boolean;
-}
-
-/** @internal */
-export function checkAppearanceOptions(opts: FieldAppearanceOptions): void {
-  if (opts === null || typeof opts !== 'object') throw new TypeError('appearance options must be an object');
-  if (opts.format !== undefined && typeof opts.format !== 'boolean') throw new TypeError('format must be a boolean');
-  checkScriptOptions(opts);
+  /** Position single-line text, comb rows and combo displays in the
+   *  rotated widget's inner box. Omit for the original optical center.
+   *  Multiline and rich text keep their own layout. */
+  valign?: 'top' | 'center' | 'bottom';
 }
 
 export type FieldType =
@@ -354,13 +350,13 @@ export class Field {
    *  generation, after this substitution. */
   GenerateAppearance(opts: FieldAppearanceOptions = {}): void {
     checkAppearanceOptions(opts);
-    this.drawAppearance(opts.format ? this.GetFormattedValue(opts) : undefined);
+    this.drawAppearance(opts.format ? this.GetFormattedValue(opts) : undefined, opts.valign);
   }
 
   /** @internal Use an already formatted value from the shared form operation. */
-  drawAppearance(formatted?: string): void {
+  drawAppearance(formatted?: string, valign?: FieldAppearanceOptions['valign']): void {
     const value: PdfObject = formatted === undefined ? this.rawValue() : { kind: 'string', bytes: encodePdfText(formatted) };
-    generateFieldAppearance(this.doc, this.acroForm, this.Dict, this.Type, this.ff, value);
+    generateFieldAppearance(this.doc, this.acroForm, this.Dict, this.Type, this.ff, value, valign);
   }
 
   private regen(): void {

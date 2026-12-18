@@ -1,7 +1,8 @@
 import type { Document } from './document.js';
 import { PdfDict, PdfObject, isArray, isDict, isName, isString } from './types.js';
 import { decodePdfText } from './metadata.js';
-import { Field, classify, wrapField, checkAppearanceOptions, type FieldAppearanceOptions } from './formfield.js';
+import { Field, classify, wrapField, type FieldAppearanceOptions } from './formfield.js';
+import { checkAppearanceOptions } from './appearance.js';
 import type {
   TextField, CheckboxField, RadioField, ChoiceField, ButtonField,
 } from './formfield.js';
@@ -305,7 +306,7 @@ export class Form {
   GenerateAppearances(opts: FieldAppearanceOptions = {}): void {
     checkAppearanceOptions(opts);
     const format = opts.format ? formFormatter(this.doc, opts) : undefined;
-    for (const f of this.Fields) f.drawAppearance(format?.(f));
+    for (const f of this.Fields) f.drawAppearance(format?.(f), opts.valign);
     const acro = this.doc.resolve(this.doc.catalog().get('AcroForm'));
     if (isDict(acro)) acro.delete('NeedAppearances');
     this.doc.markModified();

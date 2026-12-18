@@ -21,6 +21,12 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ### Added
 
+- **[Align text vertically in form fields](README.md#align-field-text-vertically).**
+  Use `valign` when generating appearances or flattening to position
+  single-line text, comb rows and combo box labels at the top, center
+  or bottom of a rotated or upright widget. Omitting it keeps the original
+  baseline. (upwl.5)
+
 - **[Clone one form field](README.md#clone-a-field-within-or-between-pdfs).**
   `Form.CloneField` copies a text field, checkbox, choice field or push
   button to an existing page in the same or another PDF. The clone keeps
