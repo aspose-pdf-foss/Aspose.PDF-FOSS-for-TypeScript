@@ -24,7 +24,7 @@ import {
   type FieldType,
 } from './formfield.js';
 import {
-  FF_READONLY, FF_REQUIRED, FF_MULTILINE, FF_PASSWORD, FF_COMB, FF_RADIO,
+  FF_READONLY, FF_REQUIRED, FF_NOEXPORT, FF_MULTILINE, FF_PASSWORD, FF_COMB, FF_RADIO,
   FF_COMBO, FF_EDIT, FF_MULTISELECT, FF_PUSHBUTTON, FF_FILESELECT, FF_RICHTEXT,
   FF_DONOTSPELLCHECK, FF_DONOTSCROLL,
 } from './fieldflags.js';
@@ -100,6 +100,7 @@ export interface FieldPath {
   container: PdfObject[];
   parent: PdfRef | undefined;
   partial: string;
+  inheritedFlags: number;
 }
 
 /** A PdfString carrying a PDF text string. */
@@ -175,6 +176,7 @@ export function resolvePath(
 
   let container = rootFields as PdfObject[];
   let parent: PdfRef | undefined;
+  let inheritedFlags = 0;
   const partial = parts[parts.length - 1];
 
   for (let i = 0; i < parts.length - 1; i++) {
@@ -183,6 +185,8 @@ export function resolvePath(
       if (isTerminal(doc, found.dict))
         throw new RangeError(`'${parts.slice(0, i + 1).join('.')}' is an existing terminal field`);
       ancestors?.push(found.dict);
+      const flags = doc.resolve(found.dict.get('Ff'));
+      if (typeof flags === 'number') inheritedFlags = flags;
       let kids = doc.resolve(found.dict.get('Kids'));
       if (!isArray(kids)) {
         kids = [];
@@ -196,7 +200,7 @@ export function resolvePath(
     }
     // The branch is absent, so nothing below it can conflict. On the validation
     // pass there is nothing left to check.
-    if (!create) return { container, parent, partial };
+    if (!create) return { container, parent, partial, inheritedFlags };
 
     const node: PdfDict = new Map<string, PdfObject>([['T', pdfText(parts[i])], ['Kids', []]]);
     if (parent) node.set('Parent', parent);
@@ -208,7 +212,7 @@ export function resolvePath(
 
   if (findChild(doc, container, partial))
     throw new RangeError(`field '${fullName}' already exists`);
-  return { container, parent, partial };
+  return { container, parent, partial, inheritedFlags };
 }
 
 export { buildWidgetDict } from './formwidgets.js';
@@ -228,8 +232,32 @@ export interface FieldInit extends FieldStyle {
   readOnly?: boolean;
   /** /Ff Required (bit 2). */
   required?: boolean;
+  /** False sets NoExport (bit 3), true clears it. */
+  exportable?: boolean;
   /** /AA additional actions: keystroke, format, validate and calculate. */
   actions?: FieldActions;
+}
+
+function checkExportable(value: boolean | undefined): void {
+  if (value !== undefined && typeof value !== 'boolean') throw new TypeError('exportable must be a boolean');
+}
+
+/** Leave inheritance live when no flags are requested. An explicit
+ *  export override must preserve the other bits, even when it writes zero. */
+function writeFlags(dict: PdfDict, init: Pick<FieldInit, 'readOnly' | 'required' | 'exportable'>,
+  bits = 0, inherited = 0): number {
+  if (init.readOnly) bits |= FF_READONLY;
+  if (init.required) bits |= FF_REQUIRED;
+  if (init.exportable === undefined) {
+    if (bits === 0) return inherited;
+    // A type flag such as Combo forces an own /Ff, shadowing the group.
+    bits |= inherited & FF_NOEXPORT;
+  } else {
+    bits |= inherited;
+    bits = (init.exportable ? bits & ~FF_NOEXPORT : bits | FF_NOEXPORT) >>> 0;
+  }
+  dict.set('Ff', bits);
+  return bits;
 }
 
 /** Options for Form.AddTextField / Page.AddTextField. */
@@ -307,6 +335,7 @@ export function attachWidget(
  *  allocated, so a rejected call leaves the document byte-identical. */
 export function createField(doc: Document, init: FieldInit, spec: FieldSpec): CreatedField {
   // 1. Validate every argument against the document, mutating nothing.
+  checkExportable(init.exportable);
   const page = pageOf(doc, init.page);
   checkNums('rect', init.rect, 4);
   const style = checkFieldStyle(init);
@@ -338,14 +367,11 @@ export function writeTerminalField(
   const key = ensureDRFont(doc, acro, init.font ?? 'Helvetica');
   if (!acro.has('DA')) acro.set('DA', pdfLatin(fieldDA(key, 0, [0, 0, 0])));
   const partial = path?.partial ?? init.name;
-  let ff = spec.ff ?? 0;
-  if (init.readOnly) ff |= FF_READONLY;
-  if (init.required) ff |= FF_REQUIRED;
 
   const dict = buildWidgetDict(doc, page, init.rect);
   dict.set('FT', name(spec.ft));
   dict.set('T', pdfText(partial));
-  if (ff !== 0) dict.set('Ff', ff);
+  const ff = writeFlags(dict, init, spec.ff, path?.inheritedFlags);
   dict.set('DA', pdfLatin(fieldDA(key, init.fontSize ?? 0, init.textColor ?? [0, 0, 0])));
   if (path?.parent) dict.set('Parent', path.parent);
   for (const [k, v] of spec.entries ?? []) dict.set(k, v);
@@ -384,6 +410,7 @@ export function createSplitField(
   pieces: ReadonlyArray<{ page: number; rect: [number, number, number, number]; shown: PdfObject }>,
   spec: FieldSpec,
 ): CreatedField {
+  checkExportable(init.exportable);
   const placed = pieces.map((p) => ({
     page: pageOf(doc, p.page), rect: checkNums('rect', p.rect, 4) as [number, number, number, number], shown: p.shown,
   }));
@@ -401,12 +428,8 @@ export function createSplitField(
   if (!acro.has('DA')) acro.set('DA', pdfLatin(fieldDA(key, 0, [0, 0, 0])));
   const path = resolvePath(doc, acro, init.name, true);
 
-  let ff = spec.ff ?? 0;
-  if (init.readOnly) ff |= FF_READONLY;
-  if (init.required) ff |= FF_REQUIRED;
-
   const dict: PdfDict = new Map<string, PdfObject>([['FT', name(spec.ft)], ['T', pdfText(path.partial)]]);
-  if (ff !== 0) dict.set('Ff', ff);
+  const ff = writeFlags(dict, init, spec.ff, path.inheritedFlags);
   dict.set('DA', pdfLatin(fieldDA(key, size, color)));
   if (path.parent) dict.set('Parent', path.parent);
   for (const [k, v] of spec.entries ?? []) dict.set(k, v);
@@ -533,6 +556,8 @@ export interface RadioGroupInit extends WidgetStyle {
   textColor?: [number, number, number];
   readOnly?: boolean;
   required?: boolean;
+  /** False sets NoExport on the group, true clears it. */
+  exportable?: boolean;
   /** /AA additional actions, as on every other field type. */
   actions?: FieldActions;
 }
@@ -553,6 +578,7 @@ export interface RadioGroupShape {
  *  option 3 after wiring the parent and two kids would strand all three, so the
  *  up-front pass is what makes a failed call leave the document unchanged. */
 export function addRadioGroup(doc: Document, init: RadioGroupInit, shape: RadioGroupShape = {}): RadioField {
+  checkExportable(init.exportable);
   nameParts(init.name);
   const options = init.options;
   if (!Array.isArray(options) || options.length === 0)
@@ -592,17 +618,12 @@ export function addRadioGroup(doc: Document, init: RadioGroupInit, shape: RadioG
   const at = init.selected === undefined ? -1 : options.findIndex((o) => o.export === init.selected);
   const selState = at < 0 ? 'Off' : stateOf(at);
 
-  let ff = FF_RADIO;
-  if (init.readOnly) ff |= FF_READONLY;
-  if (init.required) ff |= FF_REQUIRED;
-
   // The parent is a field, not an annotation: no /Subtype and no /Rect. Its
   // kids carry no /T, which is what makes the Form walk treat this node as a
   // terminal radio field whose /Kids are widgets.
   const kids: PdfObject[] = [];
   const parent: PdfDict = new Map<string, PdfObject>([
     ['FT', name('Btn')],
-    ['Ff', ff],
     ['T', pdfText(path.partial)],
     ['V', name(selState)],
     // A group draws no text, but its dot takes the /DA colour — so the colour
@@ -610,6 +631,7 @@ export function addRadioGroup(doc: Document, init: RadioGroupInit, shape: RadioG
     ['DA', pdfLatin(fieldDA(daKey, 0, markColor))],
     ['Kids', kids],
   ]);
+  const ff = writeFlags(parent, init, FF_RADIO, path.inheritedFlags);
   if (shape.indexStates) parent.set('Opt', options.map((o) => pdfText(o.export)));
   if (path.parent) parent.set('Parent', path.parent);
   if (aa) parent.set('AA', aa);

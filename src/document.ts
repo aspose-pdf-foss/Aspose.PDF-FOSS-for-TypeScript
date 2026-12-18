@@ -1705,7 +1705,8 @@ export class Document {
   }
 
   /** Export the current form-field values as an FDF data file. Pass
-   *  `{ annotations: true }` to carry this document's annotations too. */
+   *  `{ annotations: true }` to carry this document's annotations too.
+   *  All four form data exports ignore NoExport unless respectNoExport is true. */
   ExportFdf(opts: ExportFormDataOptions = {}): Uint8Array {
     return writeFdf(collectFormData(this, opts));
   }
@@ -1738,10 +1739,10 @@ export class Document {
   ExportJson(opts: ExportJsonOptions = {}): string {
     if ((opts as { annotations?: unknown }).annotations)
       throw new UnsupportedFeatureError('ExportJson does not carry annotations; use ExportXfdf');
-    const { indent, ...rest } = opts;
+    const { indent, includeEmpty, respectNoExport, file } = opts;
     if (indent !== undefined && (!Number.isInteger(indent) || indent < 0 || indent > 10))
       throw new RangeError('indent must be an integer from 0 to 10');
-    return writeFormJson(collectFormData(this, rest, true), indent);
+    return writeFormJson(collectFormData(this, { includeEmpty, respectNoExport, file }, true), indent);
   }
 
   /** Import field values from JSON, as `ExportJson` writes it. A malformed file
@@ -1762,7 +1763,8 @@ export class Document {
     const o = opts as { annotations?: unknown; file?: unknown };
     if (o.annotations) throw new UnsupportedFeatureError('ExportXml does not carry annotations; use ExportXfdf');
     if (o.file !== undefined) throw new UnsupportedFeatureError('ExportXml does not carry a source file; use ExportXfdf or ExportJson');
-    return writeFormXml(collectFormData(this, { includeEmpty: opts.includeEmpty }, true));
+    const { includeEmpty, respectNoExport } = opts;
+    return writeFormXml(collectFormData(this, { includeEmpty, respectNoExport }, true));
   }
 
   /** Import field values from XML, as `ExportXml` writes it. Text that is not

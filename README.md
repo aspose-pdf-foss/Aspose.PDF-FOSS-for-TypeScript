@@ -52,6 +52,7 @@ PDF 2.0 migration.
   - [Rename fields and place widgets](#rename-fields-and-place-widgets)
   - [Clone a field within or between PDFs](#clone-a-field-within-or-between-pdfs)
   - [Align field text vertically](#align-field-text-vertically)
+  - [Exclude fields from form data exports](#exclude-fields-from-form-data-exports)
   - [Read emphasis and script position](#read-emphasis-and-script-position)
   - [Detect a borderless table](#detect-a-borderless-table)
   - [Render HTML to PDF](#render-html-to-pdf)
@@ -226,6 +227,7 @@ flowchart TD
   [Rename a field or move its widget](#rename-fields-and-place-widgets) on a rotated page.
   [Clone a field](#clone-a-field-within-or-between-pdfs) to reuse its settings in another PDF.
   [Align text vertically](#align-field-text-vertically) in tall boxes before printing.
+  [Exclude selected fields](#exclude-fields-from-form-data-exports) from FDF, XFDF, JSON and XML exports.
 - Read, write and search annotations, including reply threads, state, measurements and
   printer marks. Links can navigate within a PDF, target embedded PDFs, invoke viewer commands,
   or change layer and annotation visibility. [Resolve an attachment destination](#inspect-an-embedded-pdf-destination)
@@ -5933,8 +5935,9 @@ are form fields and travel as `/Fields`. Popup and reply (`/IRT`) links resolve
 on the annotation's page. Updating a named annotation keeps its existing
 replies attached, and a reply can be imported separately from its parent.
 
-Export omits fields with no value; pass `{ includeEmpty: true }` for a complete
-snapshot. Signature and pushbutton fields are never exported. Import sets values
+By default, exports skip empty fields and ignore the PDF's `NoExport` flag.
+Use `includeEmpty: true` to include empty values or [`respectNoExport: true`](#exclude-fields-from-form-data-exports)
+to exclude flagged fields. Signature and push button fields are always omitted. Import sets values
 through the same path as `Field.Value`, so appearance streams are regenerated and
 invalid values are rejected — a rejected field is reported in `skipped` and left
 untouched rather than throwing. Only a container that cannot be read at all (a
@@ -5942,6 +5945,51 @@ bad `%FDF-` header, malformed XML, a missing `/Root`) raises `PdfParseError`.
 The data file's `/F` source reference and `/ID` are surfaced on the report as
 `sourceFile` / `sourceId`, but are not enforced — comparing them is the caller's
 policy.
+
+#### Exclude fields from form data exports
+
+Set `exportable: false` when creating a field, or set `field.Exportable = false`
+on an existing field. This sets the PDF's `NoExport` flag. Pass
+`respectNoExport: true` to each export that should honor it.
+
+```ts
+import { Document } from '@asposefoss/pdf';
+
+export function exportAnswers() {
+  const doc = Document.New();
+  try {
+    doc.AddPage();
+    const form = doc.Form;
+    form.AddTextField({ name: 'name', page: 1, rect: [72, 700, 300, 722], value: 'Ada' });
+    form.AddTextField({
+      name: 'review', page: 1, rect: [72, 660, 300, 682],
+      value: 'Check spelling', exportable: false,
+    });
+    const options = { respectNoExport: true };
+    return {
+      pdf: doc.Save(),
+      json: doc.ExportJson(options),
+      xml: doc.ExportXml(options),
+      fdf: doc.ExportFdf(options),
+      xfdf: doc.ExportXfdf(options),
+    };
+  } finally {
+    doc.Close();
+  }
+}
+```
+
+All four data files contain only `name`. The PDF still contains both fields
+and their values. **Filtering does not redact the PDF.** The Node.js file
+helpers accept the same option. Omitting `respectNoExport` or passing `false`
+keeps the previous behavior, including flagged fields that have values.
+`includeEmpty: true` only adds empty fields allowed by the selected policy.
+
+`field.Exportable` reads the inverse of the effective `NoExport` bit,
+including inherited flags. Set it to `true` to clear the bit for that field
+alone. The [field inventory](#export-an-acroform-field-inventory) always
+lists every field and reports the bit as `noExport`. Filtering applies to
+field data only. It leaves imports and optional annotation exports unchanged.
 
 ### Export an AcroForm Field Inventory
 
@@ -6054,6 +6102,8 @@ before filling records.
 
 ### Import and Export Form Data as JSON
 
+Use [`respectNoExport: true`](#exclude-fields-from-form-data-exports) to skip flagged fields and their options.
+
 JSON has types, so each field travels with its type and its value as
 `Field.Value` reads it — a checkbox as a boolean, a radio group as its export, a
 multi-select list as an array — plus the options it offers:
@@ -6139,6 +6189,8 @@ Adobe Reader neither recomputes nor draws these barcodes, so in Reader the field
 shows its last saved appearance.
 
 ### Import and Export Form Data as XML
+
+Use [`respectNoExport: true`](#exclude-fields-from-form-data-exports) to skip flagged fields.
 
 The XML form is the one Acrobat writes for an AcroForm: a `<fields>` root and one
 element per segment of a field's name, a terminal field's value as its text.
@@ -7741,7 +7793,7 @@ await exportXfdfFile('form.pdf', 'data.xfdf');                   // or exportFdf
 await exportXfdfFile('doc.pdf', 'notes.xfdf', { annotations: true });
 const report = await importXfdfFile('form.pdf', 'data.xfdf', 'filled.pdf'); // outPath defaults to in-place
 await importXfdfFile('doc.pdf', 'notes.xfdf', 'out.pdf', { annotations: true });
-await exportJsonFile('form.pdf', 'data.json', { indent: 2 });
+await exportJsonFile('form.pdf', 'data.json', { indent: 2, respectNoExport: true });
 await importJsonFile('form.pdf', 'data.json', 'filled.pdf');
 await exportXmlFile('form.pdf', 'data.xml');
 await importXmlFile('form.pdf', 'data.xml', 'filled.pdf');
@@ -9760,9 +9812,9 @@ for work-unit boundaries and mutation/lifetime rules.
 | `EmbedFontsOptions` | What `doc.EmbedFonts` takes: `{ subset, bundledStandard14 }`. |
 | `EmbedFontsReport` | What `doc.EmbedFonts` did: `embedded` and `skipped`. |
 | `EmbeddedFontRecord` | A font `doc.EmbedFonts` embedded: `name`, `object` (or `pages` for a direct font dict), `source` (`'registered'` or `'bundled'`), the face's `postScriptName`, and a registered face's `path` and `faceIndex`. |
-| `ExportFormDataOptions` | FDF/XFDF export options for empty values, source file reference, and annotations. |
-| `ExportJsonOptions` | What `ExportJson` takes: `{ includeEmpty, file, indent }`. |
-| `ExportXmlOptions` | What `ExportXml` takes: `{ includeEmpty }`. |
+| `ExportFormDataOptions` | FDF/XFDF export options include `includeEmpty`, [`respectNoExport`](#exclude-fields-from-form-data-exports), `file` and `annotations`. |
+| `ExportJsonOptions` | `includeEmpty`, `respectNoExport`, `file` and `indent` for JSON. |
+| `ExportXmlOptions` | `includeEmpty` and `respectNoExport` for XML. |
 | `ExternalSigner` | Sign via an external callback (HSM/KMS/smartcard) — the key never leaves the device. |
 | `ExtractPagesOptions` | Set `preserveStructure` to false to omit source structure tags from extracted pages. |
 | `DocumentSegment` | A new editable `document` and its 1-based physical `sourcePages` in output order. |
@@ -9774,7 +9826,7 @@ for work-unit boundaries and mutation/lifetime rules.
 | `PageArchive` | Verified manifest and member bytes keyed by path in manifest order. |
 | `FieldActions` | A field's additional-actions (/AA), PDF 32000-1 table 197. |
 | `FieldAppearanceOptions` | [`valign`](#align-field-text-vertically) selects `'top'`, `'center'` or `'bottom'`. `format: true` draws formatted values without changing `/V`. Accepts `FormScriptOptions` for custom formats. |
-| `FieldInit` | Options common to every field-creation entry point. |
+| `FieldInit` | Common creation options, including `exportable` to set field export eligibility. |
 | `FieldLock` | The fields a signature in a field freezes (`/Lock`): `{ action: 'all' }` or `{ action: 'include' \| 'exclude', fields }`, plus an optional `permissions` level (`/Lock /P`, PDF 2.0) an approval signature imposes on the whole document. |
 | `FieldStyle` | WidgetStyle plus the /DA text half. |
 | `FindWatermarksOptions` | Options for `doc.FindWatermarks`: `pages`, `minPages` (default half the pages in scope, at least 2), `tolerance` in points (default 2). |
@@ -9919,7 +9971,7 @@ for work-unit boundaries and mutation/lifetime rules.
 | `QrOptions` | QR error-correction level and optional fixed symbol version. |
 | `Quantized` | The result of quantizing an image. |
 | `RadialGradient` | A radial gradient: the ramp runs from the focal point out to the circle (cx, cy, r). |
-| `RadioGroupInit` | Options for Form.AddRadioGroup. |
+| `RadioGroupInit` | Options for `Form.AddRadioGroup`, including `exportable` for the group. |
 | `RadioOption` | One button of a radio group. |
 | `RecalculateReport` | Lists `changed` values, failed calculations (`unrecognised`) and calculated fields outside `/CO` (`notInOrder`). Only custom mode visits unlisted fields. |
 | `RecalculatedValue` | One value `Form.Recalculate()` changed: `{ field, from, to }`. |
@@ -11009,6 +11061,7 @@ method and property grouped by the object it belongs to, each with a one-line de
 | `FieldStyle` on every `Add*` | `backgroundColor`, `borderColor`, `borderWidth`, `borderStyle`, `dashPattern`, `font`, `fontSize`, `textColor` |
 | `field.Name` / `field.FullName` / `field.Type` | Field identity (`text`, `checkbox`, `radio`, `choice`, ...) |
 | `field.Value` | Typed value; settable for text/checkbox/radio/choice (regenerates `/AP`) |
+| `field.Exportable` | Read or set the inverse of the effective [`NoExport` flag](#exclude-fields-from-form-data-exports). |
 | `field.GenerateAppearance(opts?)` | Rebuild one field's appearance using `FieldAppearanceOptions` for formatting and [vertical alignment](#align-field-text-vertically). |
 | `doc.Form.GenerateAppearances(opts?)` | Rebuild all field appearances with the same options and clear `/NeedAppearances`. |
 | `field.FormattedValue` | The value as the field's recognised AForm format script displays it (`AFNumber_Format`, `AFDate_FormatEx`, …), or `undefined`; `/V` is unchanged |
@@ -11180,7 +11233,7 @@ method and property grouped by the object it belongs to, each with a one-line de
 | `doc.FlattenForm(opts?)` | Generate appearances with `FieldAppearanceOptions`, bake all widgets into page content and drop `/AcroForm`. Returns the widget count. |
 | `field.Flatten(opts?)` | Bake one field's widgets with `FieldAppearanceOptions` and remove the field. Returns the widget count. |
 | `annotation.Flatten()` | Bake one annotation (unwiring its field when it is a widget) → boolean |
-| `doc.ExportFdf(opts?)` / `doc.ExportXfdf(opts?)` | Export form-field values as FDF / XFDF bytes (`{ includeEmpty, file, annotations }`) |
+| `doc.ExportFdf(opts?)` / `doc.ExportXfdf(opts?)` | Export form-field values as FDF or XFDF bytes using `ExportFormDataOptions`. |
 | `doc.ExportXml(opts?)` / `doc.ImportXml(bytes)` | Form-field values as Acrobat's AcroForm XML — one element per name segment — and back → `ImportReport` |
 | `doc.ExportJson(opts?)` / `doc.ImportJson(src)` | Form-field values as JSON — type, typed value and options per field — and back → `ImportReport` |
 | `doc.ExportFieldInventory()` | Snapshot the AcroForm template as a `FieldInventory` with effective settings and selectable options. |

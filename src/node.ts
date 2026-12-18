@@ -396,13 +396,9 @@ export async function exportJsonFile(
   jsonPath: string,
   options: ExportJsonOptions & FileOutputOptions = {},
 ): Promise<void> {
-  const { overwrite } = options;
+  const overwrite = options.overwrite;
   const doc = Document.Open(await readPdfFile(pdfPath));
-  // ExportJson enumerates its options and rejects annotations from JS callers.
-  const { file, includeEmpty, indent } = options;
-  const annotations = 'annotations' in options ? options.annotations : undefined;
-  const jsonOptions = { file, includeEmpty, indent, annotations };
-  await writeFileAtomicallyAsync(jsonPath, doc.ExportJson(jsonOptions), overwrite);
+  await writeFileAtomicallyAsync(jsonPath, doc.ExportJson(options), overwrite);
 }
 
 /** Import JSON field values into a PDF on disk. Writes to `outPath`, which

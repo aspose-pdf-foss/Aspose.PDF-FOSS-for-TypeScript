@@ -21,6 +21,11 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ### Added
 
+- **[Control which form fields are exported](README.md#exclude-fields-from-form-data-exports).**
+  Set `exportable: false` on creation or change `Field.Exportable` later.
+  Pass `respectNoExport: true` to omit flagged fields from FDF, XFDF,
+  JSON and XML. Existing exports keep their previous behavior. (upwl.6)
+
 - **[Align text vertically in form fields](README.md#align-field-text-vertically).**
   Use `valign` when generating appearances or flattening to position
   single-line text, comb rows and combo box labels at the top, center

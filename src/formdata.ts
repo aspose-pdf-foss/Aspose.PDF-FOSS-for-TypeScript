@@ -44,9 +44,15 @@ export interface FormData {
   radioExports?: boolean;
 }
 
-export interface ExportFormDataOptions {
-  /** Emit fields whose value is empty or Off. Default false. */
+interface FieldExportOptions {
+  /** Emit fields whose value is empty, unchecked or Off. Default false. */
   includeEmpty?: boolean;
+  /** Skip fields with the effective NoExport flag, even with includeEmpty.
+   *  Default false for compatibility with existing exports. */
+  respectNoExport?: boolean;
+}
+
+export interface ExportFormDataOptions extends FieldExportOptions {
   /** Value for the /F source-file reference. Omitted when absent. */
   file?: string;
   /** Include annotations. Default false. */
@@ -55,16 +61,11 @@ export interface ExportFormDataOptions {
 
 /** Options for `ExportXml`: the FDF/XFDF options minus `annotations` and
  *  `file`, which the XML format does not carry. */
-export interface ExportXmlOptions {
-  /** Emit fields whose value is empty, unchecked or Off. Default false. */
-  includeEmpty?: boolean;
-}
+export interface ExportXmlOptions extends FieldExportOptions {}
 
 /** Options for `ExportJson`: the FDF/XFDF options minus `annotations`, which
  *  the JSON format does not carry, plus the indentation. */
-export interface ExportJsonOptions {
-  /** Emit fields whose value is empty, unchecked or Off. Default false. */
-  includeEmpty?: boolean;
+export interface ExportJsonOptions extends FieldExportOptions {
   /** The source-file reference written as `file`. Omitted when absent. */
   file?: string;
   /** Spaces to indent by, as `JSON.stringify` takes them. Default: none. */
@@ -157,9 +158,12 @@ function optionsOf(doc: Document, field: Field): ChoiceOption[] | undefined {
 export function collectFormData(
   doc: Document, opts: ExportFormDataOptions = {}, typed = false,
 ): FormData {
+  const { respectNoExport = false } = opts;
+  if (typeof respectNoExport !== 'boolean') throw new TypeError('respectNoExport must be a boolean');
   const fields: FormDataField[] = [];
   for (const f of doc.Form.Fields) {
     if (!SETTABLE.has(f.Type)) continue; // signature, pushbutton, unknown
+    if (respectNoExport && !f.Exportable) continue;
     // 164g.39: a radio group travels as its STATE name, which is what `Value`
     // no longer answers once /Opt names an export.
     const v = f.Type === 'radio' ? f.radioState() : f.Value;

@@ -29,7 +29,7 @@ import {
 } from './choiceopt.js';
 import {
   FF_RADIO, FF_PUSHBUTTON, FF_COMBO, FF_EDIT, FF_MULTISELECT,
-  FF_READONLY, FF_REQUIRED, FF_MULTILINE, FF_PASSWORD, FF_COMB,
+  FF_READONLY, FF_REQUIRED, FF_NOEXPORT, FF_MULTILINE, FF_PASSWORD, FF_COMB,
   FF_FILESELECT, FF_RICHTEXT, FF_DONOTSPELLCHECK, FF_DONOTSCROLL,
 } from './fieldflags.js';
 
@@ -413,6 +413,12 @@ export class Field {
     this.GenerateAppearance();
   }
 
+  /** Another handle may have set flags since this field was acquired. */
+  private currentFlags(): number {
+    const own = this.doc.resolve(this.Dict.get('Ff'));
+    return typeof own === 'number' ? own : this.ff;
+  }
+
   /** Set or clear one /Ff bit. Writes the dict *and* refreshes the cached
    *  effective flags, because GenerateAppearance() reads the cache — updating
    *  only the dict would store the new flag and draw the old one.
@@ -421,9 +427,11 @@ export class Field {
    *  overrides a value inherited from a parent field, whereas deleting the key
    *  would silently re-inherit it. */
   protected setFlag(bit: number, on: boolean): void {
-    this.ff = on ? (this.ff | bit) : (this.ff & ~bit);
+    const flags = this.currentFlags();
+    this.ff = (on ? flags | bit : flags & ~bit) >>> 0;
     this.Dict.set('Ff', this.ff);
-    this.GenerateAppearance();
+    // Export eligibility has no visual effect. Preserve custom appearances.
+    if (bit !== FF_NOEXPORT) this.GenerateAppearance();
     this.doc.markModified();
   }
 
@@ -434,6 +442,14 @@ export class Field {
   /** /Ff Required (spec bit 2): the field must be filled before submit. */
   get Required(): boolean { return (this.ff & FF_REQUIRED) !== 0; }
   set Required(v: boolean) { this.setFlag(FF_REQUIRED, v); }
+
+  /** Inverse of /Ff NoExport (bit 3). Data exports honor this flag when
+   *  called with respectNoExport: true. */
+  get Exportable(): boolean { return (this.currentFlags() & FF_NOEXPORT) === 0; }
+  set Exportable(v: boolean) {
+    if (typeof v !== 'boolean') throw new TypeError('Exportable must be a boolean');
+    this.setFlag(FF_NOEXPORT, !v);
+  }
 
   private setText(v: string | string[] | boolean): void {
     if (typeof v !== 'string') throw new TypeError('text field value must be a string');

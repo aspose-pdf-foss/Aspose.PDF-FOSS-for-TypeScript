@@ -2,7 +2,6 @@ import type { Document } from './document.js';
 import { visitFormFields } from './form.js';
 import type { ChoiceField, Field, TextField } from './formfield.js';
 import { displayOf, parseOptions } from './choiceopt.js';
-import { FF_NOEXPORT } from './fieldflags.js';
 
 /** Reusable AcroForm template metadata in terminal-field order. */
 export interface FieldInventory {
@@ -31,7 +30,7 @@ export type FieldInventoryEntry = {
 function describeField(doc: Document, field: Field, flags: number, maxLen: number): FieldInventoryEntry {
   const common = {
     name: field.Name, fullName: field.FullName, flags,
-    readOnly: field.ReadOnly, required: field.Required, noExport: (flags & FF_NOEXPORT) !== 0,
+    readOnly: field.ReadOnly, required: field.Required, noExport: !field.Exportable,
   };
   const type = field.Type;
   switch (type) {

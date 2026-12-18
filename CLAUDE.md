@@ -1540,10 +1540,12 @@ Source (`src/`):
   export written as a state would name one a `0/1/2` field does not have.
   **Note, measured:** all 8 mutations redden, the no-`/Opt` fallback only
   after `test/form-button-opt.test.ts` gave a widget a second on-state.
-  **Invariant:** `Field.ff` is the effective `/Ff` captured during the tree
-  walk, and `GenerateAppearance()` reads it rather than the dict. Any code that
-  changes a flag must go through `setFlag`, which updates both — writing only
-  the dict stores the new flag and draws the old one.
+  **Invariant:** `Field.ff` captures the effective `/Ff` during the walk.
+  Use `setFlag` to update both the dictionary and the cached flags used by
+  `GenerateAppearance()`. Start from the live flags when another handle
+  has written an override. `Field.Exportable` inverts bit 3. Preserve
+  explicit zero to override inherited flags and leave appearances alone
+  when changing export eligibility.
   **Invariant:** a password field's value must never reach a content stream.
   Masking lives in `generateFieldAppearance`, not at the creation call sites, so
   `GenerateAppearances` and `FlattenForm` get it too — flattening otherwise
@@ -5836,6 +5838,10 @@ Source (`src/`):
   the other two. `collectFormData(doc, opts, typed)` fills
   `FormDataField.value` (the typed `Field.Value`) and `.options` only when
   `typed` is set, so FDF and XFDF see exactly the model they always did.
+  [NoExport](README.md#exclude-fields-from-form-data-exports) (`upwl.6`)
+  is opt-in. Filter in `collectFormData` before reading values, rich text
+  or options. Keep `includeEmpty` independent and forward `respectNoExport`
+  from all four document and Node.js exports. See [policy tests](test/form-noexport.test.ts).
   **Invariant:** JSON carries a radio group's EXPORT, where FDF and XFDF carry
   its STATE. `collectFormData`'s `v` is the state, so `value` reads
   `Field.Value` again for a radio; copying `v` wrote `1` for DD 3183's `No`.
