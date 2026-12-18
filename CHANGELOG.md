@@ -21,6 +21,11 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ### Added
 
+- **Give repeated form fields independent answers.** [Form.SplitWidgets](README.md#split-shared-widgets-into-independent-fields)
+  separates a shared field on one page. New fields keep the original
+  settings and value, receive unique names and can be edited separately.
+  Widgets on other pages keep sharing the original answer. (upwl.2)
+
 - **Repeat a form field across pages.** [Field.AttachWidget](README.md#share-a-form-field-across-pages)
   adds another location for the same answer. Editing the field updates
   both appearances. `Field.DetachWidget` removes just one and protects

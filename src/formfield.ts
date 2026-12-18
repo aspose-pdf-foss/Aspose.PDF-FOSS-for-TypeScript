@@ -7,7 +7,7 @@ import { UnsupportedFeatureError } from './errors.js';
 import { generateFieldAppearance, buildButtonAP, synthOnState } from './appearance.js';
 import { regeneratePushButtonAP } from './buttonap.js';
 import { flattenFieldWidgets } from './flatten.js';
-import { editFieldWidgets, normalStates, widgetOnState } from './formwidgets.js';
+import { checkWidgetOwners, editFieldWidgets, normalStates, widgetOnState } from './formwidgets.js';
 import type { Rect } from './text.js';
 import { resolveDA } from './da.js';
 import { readPmd } from './pmd.js';
@@ -146,9 +146,7 @@ export class Field {
     const fields = this.doc.Form.Fields;
     const live = fields.find(f => f.Dict === this.Dict);
     if (!live) return undefined;
-    const members = new Set(live.Widgets);
-    if (fields.some(f => f !== live && f.Widgets.some(w => members.has(w))))
-      throw new UnsupportedFeatureError('widget belongs to multiple fields');
+    checkWidgetOwners(live, fields);
     return live;
   }
 

@@ -4,6 +4,7 @@ import type { Page } from './page.js';
 import type { Rect } from './text.js';
 import { isArray, isDict, isName, isRef, name, type PdfDict, type PdfObject, type PdfRef } from './types.js';
 import { UnsupportedFeatureError } from './errors.js';
+import { encodePdfText } from './metadata.js';
 import { checkNums, ownAnnots } from './annotation.js';
 import { buildButtonAP, generateFieldAppearance, synthOnState, widgetGeom } from './appearance.js';
 import { regeneratePushButtonAP } from './buttonap.js';
@@ -68,6 +69,12 @@ function invalid(reason: string): never {
   throw new UnsupportedFeatureError('cannot edit field widgets: ' + reason);
 }
 
+export function checkWidgetOwners(field: Field, fields: Field[]): void {
+  const members = new Set(field.Widgets);
+  if (fields.some(f => f.Dict !== field.Dict && f.Widgets.some(w => members.has(w))))
+    invalid('widget belongs to multiple fields');
+}
+
 /** Resolve every edge before editing either tree. /P is optional. Only
  *  a unique occurrence in page /Annots establishes widget ownership. */
 function plan(doc: Document, field: Field, target?: Page) {
@@ -126,7 +133,7 @@ function plan(doc: Document, field: Field, target?: Page) {
     }
     if (exports && exports.length !== widgets.length) invalid('misaligned checkbox exports');
   }
-  return { acro, slot, fieldRef, kids, merged, widgets, places, replies, exports };
+  return { acro, path, slot, fieldRef, kids, merged, widgets, places, replies, exports };
 }
 
 export function normalStates(doc: Document, widget: PdfDict): PdfDict | undefined {
@@ -158,11 +165,29 @@ interface WidgetEdit {
   ref?: PdfObject;
 }
 
-/** Preserve existing artwork. Generate missing appearances on private
- *  dictionaries before publishing any field, page or structure edits. */
+/** Stage both ends of a widget's links. Retain the live dictionary so
+ *  held annotation handles and structure references keep their identity. */
+function stageWidgets(draft: Document, owner: PdfRef, entries: WidgetEdit[]): PdfRef[] {
+  return entries.map(({ staged, live, location, ref }) => {
+    staged.set('Parent', owner);
+    if (location) staged.set('P', location.page);
+    return isRef(ref) ? ref : draft.allocObject(live ?? staged);
+  });
+}
+
+function publishWidgets(entries: WidgetEdit[], refs: PdfRef[]): void {
+  for (const [i, { staged, live, location }] of entries.entries()) {
+    if (location) location.annots[location.index] = refs[i];
+    if (live) for (const [key, v] of staged) live.set(key, v);
+  }
+}
+
+/** Preserve authored button artwork. Splitting also refreshes value-driven
+ *  text and choice streams, which can be stale on an imported template. */
 function fillAppearances(doc: Document, acro: PdfDict, parent: PdfDict, field: Field,
-  flags: number, widgets: PdfDict[]): void {
-  const missing = widgets.filter(w => {
+  flags: number, widgets: PdfDict[], refresh = false): void {
+  const rebuild = refresh && (field.Type === 'text' || field.Type === 'choice');
+  const missing = rebuild ? widgets : widgets.filter(w => {
     const ap = doc.resolve(w.get('AP'));
     return !isDict(ap) || !doc.resolve(ap.get('N'));
   });
@@ -184,7 +209,11 @@ function fillAppearances(doc: Document, acro: PdfDict, parent: PdfDict, field: F
       regeneratePushButtonAP(doc, w, acro);
     }
   } else if (missing.length) {
+    const previous = missing.map(w => w.get('AP'));
     generateFieldAppearance(doc, acro, new Map(parent).set('Kids', missing), field.Type, flags, value);
+    // The generator can leave an old appearance in place on invalid
+    // geometry or an oversized barcode. That is not a successful refresh.
+    if (missing.some((w, i) => w.get('AP') === previous[i])) invalid('could not refresh appearance');
   }
   for (const w of missing) {
     const ap = doc.resolve(w.get('AP'));
@@ -230,21 +259,14 @@ export function editFieldWidgets(doc: Document, field: Field, flags: number, edi
   const links = merged ? annotationReferences(doc, field.Dict) : [];
   const { owner, refs } = doc.prepareWidgetObjects(draft => {
     const owner = isRef(fieldRef) ? fieldRef : draft.allocObject(field.Dict);
-    const refs = entries.map(({ staged, live, location, ref }) => {
-      staged.set('Parent', owner);
-      if (location) staged.set('P', location.page);
-      return isRef(ref) ? ref : draft.allocObject(live ?? staged);
-    });
+    const refs = stageWidgets(draft, owner, entries);
     fillAppearances(draft, acro, parent, field, flags, entries.map(e => e.staged));
     return { owner, refs };
   });
 
   // Preserve the field object, array identities and the original tab order.
   slot.container[slot.index] = owner;
-  for (const [i, { staged, live, location }] of entries.entries()) {
-    if (location) location.annots[location.index] = refs[i];
-    if (live) for (const [key, v] of staged) live.set(key, v);
-  }
+  publishWidgets(entries, refs);
   for (const link of links) link.set('Obj', refs[0]);
   for (const reply of replies) reply.set('IRT', refs[0]);
   if (kids) {
@@ -261,4 +283,111 @@ export function editFieldWidgets(doc: Document, field: Field, flags: number, edi
   }
   ownAnnots(doc, page!).push(refs[refs.length - 1]);
   return added!;
+}
+
+// Reserve both terminal names and the group names on the way to them.
+function siblingNames(field: Field, fields: Field[], page: number): () => string {
+  const prefix = field.Name ? field.FullName.slice(0, -field.Name.length)
+    : field.FullName ? field.FullName + '.' : '';
+  const used = new Set<string>();
+  for (const f of fields) {
+    if (f.FullName.startsWith(prefix)) used.add(f.FullName.slice(prefix.length).split('.', 1)[0]);
+  }
+  const base = (field.Name || 'field').replaceAll('.', '_') + '_p' + page;
+  let next = 1;
+  return () => {
+    for (;;) {
+      const candidate = next === 1 ? base : base + '_' + next;
+      next++;
+      if (!used.has(candidate)) return candidate;
+    }
+  };
+}
+
+// Preserve the identity of indirect arrays. Appending one element at a time
+// avoids the argument limit of splice(...refs) on large page selections.
+function replaceSlot(array: PdfObject[], index: number, refs: PdfRef[]): void {
+  const tail = array.slice(index + 1);
+  array.length = index;
+  for (const ref of refs) array.push(ref);
+  for (const item of tail) array.push(item);
+}
+
+export function splitFieldWidgets(doc: Document, field: Field, flags: number,
+  fields: Field[], pageNumber: number): PdfDict[] {
+  const page = pageOf(doc, pageNumber);
+  checkWidgetOwners(field, fields);
+  const { acro, path, slot, fieldRef, kids, widgets, places, exports } = plan(doc, field);
+  if (!kids || widgets.length < 2) return [];
+  const keep: number[] = [], selected: number[] = [];
+  widgets.forEach((widget, i) => {
+    const onPage = doc.resolve(places.get(widget)!.page) === page.Dict;
+    (onPage ? selected : keep).push(i);
+  });
+  if (!selected.length) return [];
+  if (!keep.length) keep.push(selected.shift()!);
+
+  const co = doc.resolve(acro.get('CO'));
+  if (co === slot.container || co === kids) invalid('aliased calculation order');
+  const coIndex = isArray(co) ? co.findIndex(raw => doc.resolve(raw) === field.Dict) : -1;
+  const ancestor = path.at(-2);
+  const parentRef = ancestor?.container[ancestor.index];
+  if (ancestor && !isRef(parentRef)) invalid('inline field group');
+  if (field.Dict.has('Parent') && doc.resolve(field.Dict.get('Parent')) !== ancestor?.node)
+    invalid('conflicting field parent');
+
+  // Retain the same ancestor. Some appearance and choice readers consult
+  // only the terminal field, so carry the nearest inherited defaults too.
+  const defaults: PdfDict = new Map();
+  for (const { node } of path) {
+    for (const key of ['DA', 'Q', 'MaxLen', 'Opt']) {
+      if (node.has(key)) defaults.set(key, node.get(key)!);
+    }
+  }
+  const nextName = siblingNames(field, fields, pageNumber);
+  const groups = [keep, ...selected.map(i => [i])].map((indices, index) => {
+    const parent = new Map(field.Dict);
+    for (const [key, value] of defaults) parent.set(key, value);
+    if (parentRef) parent.set('Parent', parentRef);
+    if (index > 0) parent.set('T', { kind: 'string', bytes: encodePdfText(nextName()) });
+    if (exports) parent.set('Opt', indices.map(i => exports[i]));
+    const entries = indices.map(i => {
+      const live = widgets[i], staged = new Map(live);
+      // SetStyle mutates these dictionaries. An imported template can
+      // share them even between widgets with different appearances.
+      for (const key of ['MK', 'BS']) {
+        const style = doc.resolve(live.get(key));
+        if (isDict(style)) staged.set(key, new Map(style));
+      }
+      if (field.Type === 'checkbox') {
+        const ap = doc.resolve(live.get('AP'));
+        const states = normalStates(doc, live);
+        if (isDict(ap) && states) staged.set('AP', new Map(ap).set('N', new Map(states)));
+      }
+      return { live, staged, location: places.get(live)!, ref: kids[i] };
+    });
+    return { parent, entries };
+  });
+
+  // No references in the original document change until every sibling
+  // has an owner, valid page links and a drawable normal appearance.
+  const prepared = doc.prepareWidgetObjects(draft => groups.map(({ parent, entries }, i) => {
+    const owner = i === 0 && isRef(fieldRef) ? fieldRef : draft.allocObject(i === 0 ? field.Dict : parent);
+    const refs = stageWidgets(draft, owner, entries);
+    if (i > 0) parent.set('Kids', refs);
+    fillAppearances(draft, acro, parent, field, flags, entries.map(e => e.staged), true);
+    if (field.Type === 'checkbox' && field.Value === true)
+      parent.set('V', entries[0].staged.get('AS')!);
+    return { parent, entries, owner, refs };
+  }));
+
+  const original = prepared[0];
+  kids.length = 0;
+  for (const ref of original.refs) kids.push(ref);
+  for (const [key, value] of original.parent) field.Dict.set(key, value);
+  for (const group of prepared) publishWidgets(group.entries, group.refs);
+  const owners = prepared.map(g => g.owner);
+  replaceSlot(slot.container, slot.index, owners);
+  if (isArray(co) && coIndex >= 0) replaceSlot(co, coIndex, owners);
+  return prepared.slice(1).map(g => g.parent);
 }

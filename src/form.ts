@@ -11,6 +11,8 @@ import {
   type ComboBoxInit, type ListBoxInit, type PushButtonInit, type SignatureFieldInit,
 } from './formcreate.js';
 import { removeField } from './formremove.js';
+import { splitFieldWidgets } from './formwidgets.js';
+import { UnsupportedFeatureError } from './errors.js';
 import { addBarcodeField, refreshBarcodeFields, type BarcodeFieldInit, type BarcodeRefreshReport } from './paperbarcode.js';
 import { recalculate, checkValues, formFormatter } from './afform.js';
 import type { FormScriptOptions, RecalculateReport, ValueCheckReport } from './afrules.js';
@@ -84,19 +86,25 @@ export function visitFormFields(
   for (const f of fields) walk(f, '', defaults, 1);
 }
 
+// Each doc.Form access creates a facade. A structural edit through one
+// facade invalidates the field lists held by the others.
+const treeRevision = new WeakMap<Document, number>();
+
 /** The document's interactive form: terminal fields of the /AcroForm tree. */
 export class Form {
   private fields: Field[] = [];
   private readonly doc: Document;
+  private revision = 0;
 
   constructor(doc: Document) {
     this.doc = doc;
-    this.build();
+    this.build(false);
   }
 
-  /** The terminal fields of the /AcroForm tree, in tree order. Rebuilt in place
-   *  after each Add*, so a held Form instance stays canonical. */
+  /** Terminal fields in tree order. Refreshed after adding, splitting or
+   *  removing a field through any Form handle on the same document. */
   get Fields(): Field[] {
+    if (this.revision !== (treeRevision.get(this.doc) ?? 0)) this.build(false);
     return this.fields;
   }
 
@@ -112,7 +120,9 @@ export class Form {
   }
 
   /** Rebuild held field handles after a structural edit. */
-  private build(): void {
+  private build(edited = true): void {
+    this.revision = treeRevision.get(this.doc) ?? 0;
+    if (edited) treeRevision.set(this.doc, ++this.revision);
     this.fields = [];
     visitFormFields(this.doc, field => this.fields.push(field));
   }
@@ -208,6 +218,35 @@ export class Form {
     const field = addSignatureField(this.doc, init);
     this.build();
     return field;
+  }
+
+  /** Give each of a shared field's widgets on a 1-based page an independent
+   *  sibling field. Returns the new fields in widget order. If all widgets
+   *  are selected, the first keeps the original field. An empty result
+   *  means there was nothing to split. Named groups, radio buttons,
+   *  signatures and unknown field types are unsupported. */
+  SplitWidgets(field: Field | string, page: number): Field[] {
+    if (typeof field !== 'string' && !(field instanceof Field))
+      throw new TypeError('SplitWidgets takes a Field or a full field name');
+    const fields: Field[] = [];
+    const matches: { field: Field; flags: number }[] = [];
+    visitFormFields(this.doc, (f, flags) => {
+      fields.push(f);
+      if (typeof field === 'string' ? f.FullName === field : f.Dict === field.Dict)
+        matches.push({ field: f, flags });
+    });
+    if (!matches.length) {
+      if (typeof field === 'string' && fields.some(f => f.FullName.startsWith(field + '.')))
+        throw new UnsupportedFeatureError('cannot split a named field group');
+      throw new RangeError('field is not in this document');
+    }
+    if (matches.length > 1) throw new RangeError('ambiguous field name');
+    const { field: live, flags } = matches[0];
+    const created = splitFieldWidgets(this.doc, live, flags, fields, page);
+    if (!created.length) return [];
+    this.build();
+    const added = new Set(created);
+    return this.fields.filter(f => added.has(f.Dict));
   }
 
   /** Remove a terminal field: unwire it from /AcroForm /Fields (or its parent's

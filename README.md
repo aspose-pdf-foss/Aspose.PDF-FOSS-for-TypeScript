@@ -48,6 +48,7 @@ PDF 2.0 migration.
   - [Render plain text](#render-plain-text)
   - [Search page and annotation text](#search-text)
   - [Share a form field across pages](#share-a-form-field-across-pages)
+  - [Split shared widgets into independent fields](#split-shared-widgets-into-independent-fields)
   - [Read emphasis and script position](#read-emphasis-and-script-position)
   - [Detect a borderless table](#detect-a-borderless-table)
   - [Render HTML to PDF](#render-html-to-pdf)
@@ -217,7 +218,8 @@ flowchart TD
   supported vector artwork and associated accessibility text.
 - Create, fill and style AcroForm fields, regenerate their appearance streams so values render
   without `/NeedAppearances`, and round-trip field data through FDF/XFDF import and export.
-  [Share one field across pages](#share-a-form-field-across-pages) and remove individual widgets.
+  [Share one field across pages](#share-a-form-field-across-pages), remove a widget
+  or [split widgets into independent fields](#split-shared-widgets-into-independent-fields).
 - Read, write and search annotations, including reply threads, state, measurements and
   printer marks. Links can navigate within a PDF, target embedded PDFs, invoke viewer commands,
   or change layer and annotation visibility. [Resolve an attachment destination](#inspect-an-embedded-pdf-destination)
@@ -556,7 +558,8 @@ doc.WriteTo('scratch.pdf');
 For a tagged PDF, `doc.ToXml()` returns the [logical structure as an XML string](#export-tagged-pdf-structure-as-xml).
 Use `doc.ExportXml()` for AcroForm field values.
 For a repeated answer, [attach a second widget](#share-a-form-field-across-pages)
-and set the field value once.
+and set the field value once. For different answers on each page,
+[split the shared field](#split-shared-widgets-into-independent-fields).
 
 Use [`doc.AddXlsx(bytes)`](#import-excel-worksheets-as-pdf-pages) to append
 Excel worksheets to a PDF. In the other direction, `doc.ToXlsx()` returns
@@ -5333,6 +5336,49 @@ Detaching a nonmember returns `false`. Detaching the last widget throws
 `RangeError`. Use `doc.Form.RemoveField(field)` to delete the entire field.
 The original widget retains its accessibility tag. Tag a new widget
 separately if the document needs one.
+
+#### Split shared widgets into independent fields
+
+Use `form.SplitWidgets(fieldOrName, page)` when the same field needs
+different answers on different pages. Pass `clientTemplate().both` from
+[the shared field example](#share-a-form-field-across-pages) to this function.
+
+```ts
+import { Document } from '@asposefoss/pdf';
+
+export function separateClients(bytes: Uint8Array) {
+  const doc = Document.Open(bytes);
+  try {
+    const form = doc.Form;
+    const original = form.Get('client.name');
+    if (!original) throw new Error('Missing client.name');
+    const [second] = form.SplitWidgets(original, 2);
+    if (!second) throw new Error('No shared widget to split on page 2');
+
+    original.Value = 'Grace Hopper';
+    second.Value = 'Katherine Johnson';
+    return { pdf: doc.Save(), secondName: second.FullName };
+  } finally {
+    doc.Close();
+  }
+}
+```
+
+Reopen `pdf`. Page one shows Grace Hopper under `client.name`. Page two
+shows Katherine Johnson under `client.name_p2`. Use `form.Get(secondName)`
+to retrieve the new field even if the template already used that name.
+
+- The page number is 1-based. Each selected widget becomes a sibling
+  field under the same parent. The returned array follows `field.Widgets`
+  order. Existing field and group names are reserved, so collisions use
+  `client.name_p2_2`, `client.name_p2_3` and so on.
+- Widgets on other pages keep sharing the original field. If every widget
+  is on the selected page, the first keeps the original name. A field
+  with one widget or none on that page returns `[]`.
+- The widgets keep their page positions, tab order and structure links.
+  Text and choice appearances are regenerated from the current value.
+  Checkbox export values follow their widgets. A failure during preparation
+  leaves the original field tree unchanged.
 
 #### Remove a field
 
@@ -10782,6 +10828,7 @@ method and property grouped by the object it belongs to, each with a one-line de
 | `field.Widgets` | Live widget dictionaries in field order. A merged widget initially shares `field.Dict`. |
 | `field.AttachWidget({ page, rect })` | Add a [shared appearance](#share-a-form-field-across-pages) and return its widget dictionary. |
 | `field.DetachWidget(widget)` | Remove one widget by identity. Returns `true` on removal and `false` for a nonmember. The last widget is protected. |
+| `doc.Form.SplitWidgets(fieldOrName, page)` | [Split a shared field](#split-shared-widgets-into-independent-fields) on a 1-based page. Returns the new `Field[]` in widget order. |
 | `doc.Form.RemoveField(fieldOrName)` | Remove the terminal field and all its widgets. Returns `false` if absent. |
 | `doc.GetXfaDatasetFields()` | Read saved XFA values with indexed data paths and bound template names → `XfaDatasetField[]`. |
 | `doc.GetXfaPages()` | Read a cached dynamic form layout in page order → `readonly XfaProjectedPage[]`. Empty when no projection is available. |
@@ -11297,6 +11344,9 @@ only that way has no body on the page.
   field types raise `UnsupportedFeatureError`. Each existing widget must
   belong to one field and occur once in page annotation arrays. Edits
   affect the AcroForm. A hybrid form's XFA packet stays unchanged.
+  `SplitWidgets` accepts a terminal field or its full name. A named group
+  raises `UnsupportedFeatureError`. An unknown or ambiguous name, a stale
+  or foreign field handle, or an invalid page raises `RangeError`.
 - **Form appearances** — filling a field regenerates its `/AP` appearance stream (text, choice, and synthesized checkbox/radio marks), so values render without `/NeedAppearances`. Layout uses Standard-14 metrics; non-standard/embedded `/DA` fonts are measured with Helvetica as an approximation. Signature and pushbutton fields cannot be set.
 - **FDF/XFDF scope** — `ExportFdf`/`ExportXfdf`/`ImportFdf`/`ImportXfdf` round-trip text, checkbox, radio, and choice values, plus (with `{ annotations: true }`) the 18 XFDF annotation types. Field reconfiguration entries (`/SetFf`, `/ClrFf`, `/SetF`, `/ClrF`), embedded FDF JavaScript, and page-level FDF data (`/Pages`, `/Differences`) are **not** carried. An annotation whose type is outside the XFDF vocabulary is reported in `skippedAnnots` rather than guessed at.
 - **DOCX flow mode reflows** — `ToDocx()` concatenates pages with **no page break** between them, exactly as `ToHtml` and `ToMarkdown` do. Headers, footers, footnotes and revision tracking are not exported, because the document model records none of them.

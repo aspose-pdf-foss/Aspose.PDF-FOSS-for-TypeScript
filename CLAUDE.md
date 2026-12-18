@@ -1453,6 +1453,15 @@ Source (`src/`):
   Keep indirect `/Kids` and `/Annots` arrays live. The final appearance
   can only be removed through whole-field removal. Exercise both merged
   and separate templates with `test/form-widgets.test.ts`.
+  **Splitting (`upwl.2`).** [`Form.SplitWidgets`](README.md#split-shared-widgets-into-independent-fields)
+  creates siblings in widget order. Keep the original field for other
+  pages, or for the first widget when all are selected. Reserve group
+  names as well as terminal names. Partition checkbox `/Opt` by widget,
+  retain choice lists and refresh text and choice appearances. Stage
+  every group before publishing any change to `/Kids`, `/Annots` or `/CO`.
+  Form handles check a per-document tree revision after structural edits.
+  [Split tests](test/form-split-widgets.test.ts) exercise held handles,
+  independent values and rollback after a late appearance failure.
 - **form.ts**, **formfield.ts**, **formcreate.ts**, **fieldstyle.ts**,
   **choiceopt.ts**, **fieldflags.ts**, **actions.ts**, **buttonap.ts** —
   **visibilityactions.ts** reads and writes hide/show targets and ordered layer
