@@ -1,7 +1,7 @@
 import type { Document } from './document.js';
 import { rewriteRefs } from './extractor.js';
 import { availableCopyName, bindAppearanceResources, copyDefaultAppearance, copyFormResources } from './formcopyresources.js';
-import { CopiedFieldNames } from './formcopyactions.js';
+import { CopiedFieldNames, copyTriggers } from './formcopyactions.js';
 import type { SelectedNavigation } from './selectednavigation.js';
 import type { XfaMasterNames } from './xfamergemasters.js';
 import { FF_RADIO } from './fieldflags.js';
@@ -11,9 +11,9 @@ import {
   isArray, isDict, isName, isRef, isString, name, type PdfDict, type PdfObject, type PdfRef,
 } from './types.js';
 
-const inherited = ['FT', 'Ff', 'V', 'DV', 'DA', 'Q', 'MaxLen', 'Opt'];
+export const inherited = ['FT', 'Ff', 'V', 'DV', 'DA', 'Q', 'MaxLen', 'Opt'];
 const fieldKeys = new Set([...inherited, 'T', 'TU', 'TM', 'DS', 'RV', 'I', 'TI', 'Lock', 'SV', 'PMD']);
-const fieldTriggers = new Set(['K', 'F', 'V', 'C']);
+export const fieldTriggers = new Set(['K', 'F', 'V', 'C']);
 const masterContainerKeys = new Set(['Parent', 'Kids', 'T', ...inherited]);
 type Allocate = (value: PdfObject) => PdfRef;
 type Remap = (ref: PdfRef) => PdfRef;
@@ -138,16 +138,6 @@ export class CopiedForm {
     const finishActions: Array<() => void> = [];
     const widgets: PdfDict[] = [];
     const project = (action: PdfDict) => bindings.action(this.source, action);
-    const copyTriggers = (original: PdfDict, output: PdfDict, keep: (key: string) => boolean, page?: WidgetCopy['page']) => {
-      const aa = this.source.resolve(original.get('AA'));
-      if (!isDict(aa)) return;
-      const triggers: PdfDict = new Map();
-      for (const [key, raw] of aa) if (keep(key)) {
-        const action = this.navigation.fieldAction(raw, project, remap, page);
-        if (action) triggers.set(key, action);
-      }
-      if (triggers.size) output.set('AA', triggers);
-    };
 
     let masterSet: FieldNode | undefined;
     let masterAncestors: FieldAncestor[] = [];
@@ -234,7 +224,8 @@ export class CopiedForm {
           if (!combined || fieldKeys.has(key)) data.set(key, value);
         }
         finishActions.push(() => {
-          copyTriggers(node.dict, data, key => !combined || fieldTriggers.has(key));
+          copyTriggers(this.source, node.dict, data, key => !combined || fieldTriggers.has(key),
+            raw => this.navigation.fieldAction(raw, project, remap));
           const rawLock = this.source.resolve(node.dict.get('Lock'));
           if (isDict(rawLock)) {
             const lock = new Map(rawLock);
@@ -275,7 +266,8 @@ export class CopiedForm {
               copy.dict.set('P', copy.page.output);
               widgets.push(copy.dict);
               finishActions.push(() => {
-                copyTriggers(widget, copy.dict, key => !combined || !fieldTriggers.has(key), copy.page);
+                copyTriggers(this.source, widget, copy.dict, key => !combined || !fieldTriggers.has(key),
+                  raw => this.navigation.fieldAction(raw, project, remap, copy.page));
                 const action = this.navigation.fieldAction(widget.get('A') ?? node.dict.get('A'), project, remap, copy.page);
                 if (action) copy.dict.set('A', action);
               });

@@ -5,7 +5,7 @@ import { unlinkRemovedReplyParents } from './annotlinks.js';
 
 /** One step of the path from /AcroForm /Fields down to a field: the live array
  *  the node sits in, and where in it. */
-interface Step {
+export interface Step {
   container: PdfObject[];
   index: number;
   node: PdfDict;

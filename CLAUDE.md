@@ -1441,6 +1441,13 @@ Source (`src/`):
   template metadata. Choice labels come from `choiceopt.ts`; button exports
   come from `Field.Options`. The form walk carries inherited text length limits
   alongside field types and flags.
+- **formclone.ts** implements [Form.CloneField](README.md#clone-a-field-within-or-between-pdfs)
+  (`upwl.4`). Copy one terminal and one widget into an existing page.
+  Resolve inherited settings, page ownership and dotted-name conflicts
+  before publication. Use the same resource aliases and action bindings as
+  page copying. Stage detached bytes, remapped references and appearances
+  in `prepareWidgetObjects` so the source file can close before the target
+  is saved. Reject signature fields. See [clone tests](test/form-clone.test.ts).
 - **formrename.ts** implements [Form.RenameField](README.md#rename-fields-and-place-widgets)
   (`upwl.3`). Validate the full path and plan action edits before creating
   groups. Keep the terminal dictionary and its references live. Carry

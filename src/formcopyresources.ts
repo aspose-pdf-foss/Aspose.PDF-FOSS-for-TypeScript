@@ -1,6 +1,6 @@
 import type { Document } from './document.js';
 import { parseContentStream, serializeContentStream } from './content.js';
-import { rewriteRefs } from './extractor.js';
+import { copyDetachedValue } from './extractor.js';
 import { copyForSerialization } from './bytesource.js';
 import { isArray, isDict, isName, isStream, isString, name, type PdfDict, type PdfObject, type PdfRef } from './types.js';
 
@@ -35,15 +35,11 @@ export function copyFormResources(source: Document, target: Document, from: PdfD
     if (!isDict(table)) continue;
     const merged: PdfDict = isDict(old) ? new Map(old) : new Map();
     const reserved = new Set(table.keys());
-    const additions: PdfDict = new Map();
     for (const [key, value] of table) {
       const output = availableCopyName(key, merged, reserved);
       if (output !== key) aliases.set(category + '/' + key, output);
-      merged.set(output, value);
-      additions.set(output, value);
+      merged.set(output, copyDetachedValue(value, remap));
     }
-    rewriteRefs(additions, remap);
-    for (const [key, value] of additions) merged.set(key, value);
     resources.set(category, merged);
   }
   to.set('DR', resources);

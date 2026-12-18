@@ -12,6 +12,7 @@ import {
 } from './formcreate.js';
 import { removeField } from './formremove.js';
 import { renameField } from './formrename.js';
+import { cloneField, type CloneFieldInit } from './formclone.js';
 import { findWidgets, splitFieldWidgets, type WidgetMatch, type WidgetQueryOptions } from './formwidgets.js';
 import type { Rect } from './text.js';
 import { UnsupportedFeatureError } from './errors.js';
@@ -138,6 +139,15 @@ export class Form {
    *  to full containment in PDF user space, including the boundary. */
   FindWidgets(page: number, rect: Rect, options: WidgetQueryOptions = {}): WidgetMatch[] {
     return findWidgets(this.doc, this.Fields, page, rect, options);
+  }
+
+  /** Copy one widget and its field into this form for independent editing.
+   *  Supports text, checkbox, choice and push button fields. */
+  CloneField(source: Field, init: CloneFieldInit): Field {
+    if (!(source instanceof Field)) throw new TypeError('CloneField takes a source Field');
+    cloneField(this.doc, source, init);
+    this.build();
+    return this.Get(init.name)!;
   }
 
   /** Rename a terminal field, moving it between dotted paths when needed.

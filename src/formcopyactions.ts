@@ -4,7 +4,20 @@ import { parseAfCall } from './afcall.js';
 import { buildTabScript, parseBarcodeScript } from './pmd.js';
 import { decodePdfText, encodePdfText } from './metadata.js';
 import { rebindWorksheetCalculation } from './xlsxformulaaction.js';
-import { isArray, isDict, isName, isString, type PdfDict, type PdfObject } from './types.js';
+import { isArray, isDict, isName, isString, type PdfDict, type PdfObject, type PdfRef } from './types.js';
+
+/** Split field events from annotation events when unmerging a widget. */
+export function copyTriggers(source: Document, original: PdfDict, output: PdfDict,
+  keep: (key: string) => boolean, copy: (raw: PdfObject) => PdfRef | undefined): void {
+  const aa = source.resolve(original.get('AA'));
+  if (!isDict(aa)) return;
+  const triggers: PdfDict = new Map();
+  for (const [key, raw] of aa) if (keep(key)) {
+    const action = copy(raw);
+    if (action) triggers.set(key, action);
+  }
+  if (triggers.size) output.set('AA', triggers);
+}
 
 /** Rebind the field references whose syntax the library understands. Avoid
  *  text substitution in arbitrary JavaScript or in a field's value. */
@@ -58,6 +71,26 @@ export class CopiedFieldNames {
       const projected = this.action(source, action, true);
       if (projected?.has('JS')) copy.set('JS', projected.get('JS')!);
     }
+  }
+
+  /** A selected widget may target itself by reference or field name.
+   * Never carry a reference to an unselected annotation into another PDF. */
+  widgetAction(source: Document, action: PdfDict, original: PdfDict, widget: PdfRef, local: boolean): PdfDict | undefined {
+    const kind = source.resolve(action.get('S'));
+    if (!isName(kind) || kind.name !== 'Hide') return this.action(source, action);
+    const values = source.resolve(action.get('T'));
+    const targets: PdfObject[] = [];
+    for (const entry of isArray(values) ? values : [action.get('T')]) {
+      if (entry === undefined) continue;
+      const value = source.resolve(entry);
+      if (value === original) targets.push(widget);
+      else if (isString(value)) targets.push(...this.list(source, [entry]));
+      else if (local && isDict(value)) targets.push(entry);
+    }
+    const hide: PdfDict = new Map([['S', kind]]);
+    hide.set('T', targets.length === 1 ? targets[0] : targets);
+    if (source.resolve(action.get('H')) === false) hide.set('H', false);
+    return hide;
   }
 
   action(source: Document, action: PdfDict, onlyChangedScript = false): PdfDict | undefined {

@@ -21,6 +21,12 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ### Added
 
+- **[Clone one form field](README.md#clone-a-field-within-or-between-pdfs).**
+  `Form.CloneField` copies a text field, checkbox, choice field or push
+  button to an existing page in the same or another PDF. The clone keeps
+  its own value and appearance after the source closes, even when the
+  forms use the same font name for different fonts. (upwl.4)
+
 - **[Rename fields and position widgets](README.md#rename-fields-and-place-widgets).**
   `Form.RenameField` updates recognized references and reports scripts
   for review. `Form.FindWidgets` and `Field.PlaceWidget` support PDF

@@ -79,7 +79,7 @@ export function checkWidgetOwners(field: Field, fields: Field[]): void {
 
 /** Resolve every edge before editing either tree. /P is optional. Only
  *  a unique occurrence in page /Annots establishes widget ownership. */
-function plan(doc: Document, field: Field, target?: Page) {
+export function planWidgets(doc: Document, field: Field, target?: Page) {
   if (field.Type === 'radio' || field.Type === 'signature' || field.Type === 'unknown')
     invalid(field.Type + ' field');
   const acro = doc.resolve(doc.catalog().get('AcroForm')) as PdfDict;
@@ -186,7 +186,7 @@ function publishWidgets(entries: WidgetEdit[], refs: PdfRef[]): void {
 
 /** Preserve authored button artwork. Splitting also refreshes value-driven
  *  text and choice streams, which can be stale on an imported template. */
-function fillAppearances(doc: Document, acro: PdfDict, parent: PdfDict, field: Field,
+export function fillAppearances(doc: Document, acro: PdfDict, parent: PdfDict, field: Field,
   flags: number, widgets: PdfDict[], refresh = false): void {
   const rebuild = refresh && (field.Type === 'text' || field.Type === 'choice');
   const missing = rebuild ? widgets : widgets.filter(w => {
@@ -272,6 +272,10 @@ function checkedRect(rect: Rect, matrix?: Matrix): Rect {
   return result;
 }
 
+export function placementRect(page: Page, placement: WidgetPlacement): Rect {
+  return checkedRect(placement.rect, pageMatrix(page, placement.space));
+}
+
 export function findWidgets(doc: Document, fields: Field[], number: number, rect: Rect,
   options: WidgetQueryOptions): WidgetMatch[] {
   const page = pageOf(doc, number);
@@ -305,8 +309,8 @@ export function findWidgets(doc: Document, fields: Field[], number: number, rect
 export function placeFieldWidget(doc: Document, field: Field, flags: number,
   widget: PdfDict, placement: WidgetPlacement): void {
   const page = pageOf(doc, placement.page);
-  const rect = checkedRect(placement.rect, pageMatrix(page, placement.space));
-  const { acro, slot, fieldRef, kids, merged, widgets, places } = plan(doc, field, page);
+  const rect = placementRect(page, placement);
+  const { acro, slot, fieldRef, kids, merged, widgets, places } = planWidgets(doc, field, page);
   const from = places.get(widget);
   if (!from) throw new RangeError('widget does not belong to this field');
   const dest = doc.pageRef(page.Number);
@@ -337,7 +341,7 @@ export function editFieldWidgets(doc: Document, field: Field, flags: number, edi
 export function editFieldWidgets(doc: Document, field: Field, flags: number, edit: Detach): boolean;
 export function editFieldWidgets(doc: Document, field: Field, flags: number, edit: Attach | Detach): PdfDict | boolean {
   const page = 'attach' in edit ? pageOf(doc, edit.attach.page) : undefined;
-  const { acro, slot, fieldRef, kids, merged, widgets, places, replies, exports } = plan(doc, field, page);
+  const { acro, slot, fieldRef, kids, merged, widgets, places, replies, exports } = planWidgets(doc, field, page);
   const parent = new Map(field.Dict);
   const entries: WidgetEdit[] = widgets.map((w, i) => ({
     staged: merged ? separate(doc, parent) : new Map(w),
@@ -352,7 +356,7 @@ export function editFieldWidgets(doc: Document, field: Field, flags: number, edi
     entries.splice(index, 1);
     exports?.splice(index, 1);
   } else {
-    added = buildWidgetDict(doc, page!, checkedRect(edit.attach.rect, pageMatrix(page!, edit.attach.space)));
+    added = buildWidgetDict(doc, page!, placementRect(page!, edit.attach));
     if (!widgetGeom(doc, added)) throw new RangeError('widget is too small');
     const original = entries[0]?.staged;
     for (const key of ['F', 'Border', 'C', 'OC', 'H', 'MK', 'A', 'AA', 'BS']) {
@@ -424,7 +428,7 @@ export function splitFieldWidgets(doc: Document, field: Field, flags: number,
   fields: Field[], pageNumber: number): PdfDict[] {
   const page = pageOf(doc, pageNumber);
   checkWidgetOwners(field, fields);
-  const { acro, path, slot, fieldRef, kids, widgets, places, exports } = plan(doc, field);
+  const { acro, path, slot, fieldRef, kids, widgets, places, exports } = planWidgets(doc, field);
   if (!kids || widgets.length < 2) return [];
   const keep: number[] = [], selected: number[] = [];
   widgets.forEach((widget, i) => {

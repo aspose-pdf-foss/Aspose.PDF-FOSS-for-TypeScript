@@ -3,6 +3,7 @@ import { type Field, recordFieldName } from './formfield.js';
 import { nameParts, resolvePath } from './formcreate.js';
 import { locateField } from './formremove.js';
 import { rebindFieldScript } from './formcopyactions.js';
+import { inherited as inheritedKeys } from './formcopy.js';
 import { parseStandaloneAction } from './actions.js';
 import { visitDestinations } from './resizepages.js';
 import { nameTreeEntries } from './nametree.js';
@@ -11,7 +12,6 @@ import { UnsupportedFeatureError } from './errors.js';
 import { isArray, isDict, isName, isString, type PdfDict, type PdfObject } from './types.js';
 
 const text = (value: string): PdfObject => ({ kind: 'string', bytes: encodePdfText(value) });
-const inheritedKeys = ['FT', 'Ff', 'V', 'DV', 'DA', 'Q', 'Opt', 'MaxLen'];
 
 /** Plan replacements on their owners. Arrays and strings may be shared
  *  with unrelated values. Object references already point to the right field. */
@@ -66,12 +66,23 @@ function references(doc: Document, fields: Field[], oldName: string, newName: st
   return { writes, opaqueScripts };
 }
 
-/** Rename a terminal in place. Its indirect object owns the widget links,
- *  calculation-order slot and any references from annotation actions. */
-export function renameField(doc: Document, fields: Field[], target: Field | string, full: string): number {
+export function checkedFieldName(full: string): string[] {
   const parts = nameParts(full);
   if (parts.some(p => /[\x00-\x1f]/.test(p) || decodePdfText(encodePdfText(p)) !== p))
     throw new TypeError('field name must contain valid text without control characters');
+  return parts;
+}
+
+/** Catch flattened names containing literal dots as well as tree paths. */
+export function checkFieldCollision(fields: Field[], full: string): void {
+  if (fields.some(f => f.FullName === full || f.FullName.startsWith(full + '.') ||
+    full.startsWith(f.FullName + '.'))) throw new RangeError('field name conflicts with an existing field or group');
+}
+
+/** Rename a terminal in place. Its indirect object owns the widget links,
+ *  calculation-order slot and any references from annotation actions. */
+export function renameField(doc: Document, fields: Field[], target: Field | string, full: string): number {
+  const parts = checkedFieldName(full);
   const field = fields.find(f => typeof target === 'string' ? f.FullName === target : f.Dict === target.Dict);
   if (!field) throw new RangeError('terminal field is not in this document');
   const old = field.FullName;
@@ -80,8 +91,7 @@ export function renameField(doc: Document, fields: Field[], target: Field | stri
   if (old === full) return 0;
   if (field.Type === 'signature' && field.signatureValue())
     throw new UnsupportedFeatureError('cannot rename a signed signature field');
-  if (fields.some(f => f.FullName === full || f.FullName.startsWith(full + '.') ||
-    full.startsWith(f.FullName + '.'))) throw new RangeError('field name conflicts with an existing field or group');
+  checkFieldCollision(fields, full);
 
   const acro = doc.resolve(doc.catalog().get('AcroForm')) as PdfDict;
   const roots = doc.resolve(acro.get('Fields')) as PdfObject[];

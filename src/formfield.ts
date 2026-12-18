@@ -108,6 +108,9 @@ export class Field {
     private readonly inheritedButtonOptions: PdfObject = null,
   ) {}
 
+  /** Document that owns this field, including its indirect resources. */
+  get Document(): Document { return this.doc; }
+
   /** Partial name (/T), empty when missing. */
   get Name(): string { return renamed.get(this.Dict)?.partial ?? this.initialName; }
 

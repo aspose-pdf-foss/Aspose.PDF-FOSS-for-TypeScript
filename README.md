@@ -50,6 +50,7 @@ PDF 2.0 migration.
   - [Share a form field across pages](#share-a-form-field-across-pages)
   - [Split shared widgets into independent fields](#split-shared-widgets-into-independent-fields)
   - [Rename fields and place widgets](#rename-fields-and-place-widgets)
+  - [Clone a field within or between PDFs](#clone-a-field-within-or-between-pdfs)
   - [Read emphasis and script position](#read-emphasis-and-script-position)
   - [Detect a borderless table](#detect-a-borderless-table)
   - [Render HTML to PDF](#render-html-to-pdf)
@@ -222,6 +223,7 @@ flowchart TD
   [Share one field across pages](#share-a-form-field-across-pages), remove a widget
   or [split widgets into independent fields](#split-shared-widgets-into-independent-fields).
   [Rename a field or move its widget](#rename-fields-and-place-widgets) on a rotated page.
+  [Clone a field](#clone-a-field-within-or-between-pdfs) to reuse its settings in another PDF.
 - Read, write and search annotations, including reply threads, state, measurements and
   printer marks. Links can navigate within a PDF, target embedded PDFs, invoke viewer commands,
   or change layer and annotation visibility. [Resolve an attachment destination](#inspect-an-embedded-pdf-destination)
@@ -563,6 +565,7 @@ For a repeated answer, [attach a second widget](#share-a-form-field-across-pages
 and set the field value once. For different answers on each page,
 [split the shared field](#split-shared-widgets-into-independent-fields).
 To reposition an existing answer, [find its widget by rectangle](#rename-fields-and-place-widgets).
+For an independent answer with the same settings, [clone the field](#clone-a-field-within-or-between-pdfs).
 
 Use [`doc.AddXlsx(bytes)`](#import-excel-worksheets-as-pdf-pages) to append
 Excel worksheets to a PDF. In the other direction, `doc.ToXlsx()` returns
@@ -5390,6 +5393,55 @@ Reopen `pdf` and look up `doc.Form.Get('client.name')`. Its value is still
   `opaqueScripts` counts unrecognized JavaScript actions left unchanged.
   Review these for old names. The library never runs the scripts.
 
+#### Clone a field within or between PDFs
+
+Call `CloneField` on the destination form. Pass a live text field,
+checkbox, choice field (combo or list box), or push button. The copy
+starts with the source value and has its own widget and editable value.
+
+This example takes `client.name` from a template and puts a separate
+name box on a blank page. You can close the template before saving.
+
+```ts
+import { Document } from '@asposefoss/pdf';
+
+export function copyNameBox(template: Uint8Array) {
+  const target = Document.New();
+  try {
+    target.AddPage();
+    const source = Document.Open(template);
+    try {
+      const field = source.Form.Get('client.name');
+      if (!field) throw new Error('Missing client.name');
+      const copy = target.Form.CloneField(field, {
+        name: 'billing.name', page: 1, rect: [72, 600, 300, 628],
+      });
+      copy.Value = 'Ada Lovelace';
+    } finally {
+      source.Close();
+    }
+    return target.Save();
+  } finally {
+    target.Close();
+  }
+}
+```
+
+To copy within a PDF, pass a field from the destination document itself.
+Choose an unused full name and an existing 1-based page. The rectangle
+uses the same [PDF or visual coordinates](#rename-fields-and-place-widgets)
+as `PlaceWidget`. By default the first widget supplies the style. For a
+shared field, use `widget: field.Widgets[1]` to choose its second widget.
+Use [`AttachWidget`](#share-a-form-field-across-pages) for a shared answer.
+
+The copy includes inherited settings, options and appearance resources.
+When font names collide, the importer assigns a free name to the incoming
+font. Recognized field references in copied actions follow the clone.
+References to other fields in the same document can stay local. Across
+PDFs only the selected field and its page are mapped. Review custom
+JavaScript and calculations that depend on other fields before use.
+The destination receives no source pages or accessibility tags.
+
 #### Split shared widgets into independent fields
 
 Use `form.SplitWidgets(fieldOrName, page)` when the same field needs
@@ -9393,7 +9445,7 @@ Use a fresh signal for a retry.
 
 The public entry points are organized around `Document` and `Page` (the core object model),
 `StdFont`/`EmbeddedFont` (text authoring), `Annotation` and `Field` (interactive content), and
-per-capability builders such as `PageGraphics`, `Flow` and `Table` — 681 public types plus 188
+per-capability builders such as `PageGraphics`, `Flow` and `Table` — 682 public types plus 188
 functions, classes and constants, grouped below by capability. Every name `index.ts` exports appears in one
 of these tables.
 
@@ -9639,6 +9691,7 @@ for work-unit boundaries and mutation/lifetime rules.
 | `ColoredTilingPattern` | A tiling pattern that carries its own colours. |
 | `ColorImageResult` | Converted XObject number `objNum`, source space `from`, `route` and signed `bytesDelta`. |
 | `ColorSkipped` | `what` and `reason` with optional `objNum`. For inline images, `opIndex` locates the operator in that stream. |
+| `CloneFieldInit` | New full `name`, `page`, `rect`, optional coordinate `space` and optional source `widget`. |
 | `ComboBoxInit` | Options for Form.AddComboBox / Page.AddComboBox. |
 | `ContentAddr` | Address of an operator within a page's content. |
 | `ContentOp` | A content-stream operator and its operands, with the dictionary and bytes for inline images. |
@@ -10881,6 +10934,8 @@ method and property grouped by the object it belongs to, each with a one-line de
 | `doc.Save({ linearized: true })` | Write a plaintext Fast Web View PDF. Add `compressed: true` to pack objects within sections and raise the output version to at least 1.5. `doc.IsLinearized` detects the header in the opened file. |
 | `verifyLinearization(bytes)` | [Check offsets, compressed references and hints](#save-a-compressed-pdf-for-fast-web-view). Returns `{ linearized, errors }`. |
 | `doc.Form` | Interactive form: `Fields: Field[]`, `Get(fullName)`, `AddTextField(init)`, `GenerateAppearances()` |
+| `doc.Form.CloneField(source, init)` | [Copy one field](#clone-a-field-within-or-between-pdfs) from a live `Field` using `CloneFieldInit`. Returns an independent `Field`. |
+| `field.Document` | Document that owns the field. |
 | `field.Widgets` | Live widget dictionaries in field order. A merged widget initially shares `field.Dict`. |
 | `doc.Form.RenameField(fieldOrName, fullName)` | [Rename a terminal field](#rename-fields-and-place-widgets) and return `{ field, opaqueScripts }`. |
 | `doc.Form.FindWidgets(page, rect, options?)` | Search one page with `WidgetQueryOptions` and return `WidgetMatch[]`. |
@@ -11403,6 +11458,9 @@ only that way has no body on the page.
   field types raise `UnsupportedFeatureError`. Each existing widget must
   belong to one field and occur once in page annotation arrays. Edits
   affect the AcroForm. A hybrid form's XFA packet stays unchanged.
+  [Cloning](#clone-a-field-within-or-between-pdfs) supports the same four
+  types. It rejects all signature fields, including unsigned placeholders.
+  Name collisions and invalid placements fail before any fields are added.
   [Moving a widget](#rename-fields-and-place-widgets) has the same field
   type restrictions. Renaming a signed signature field is unsupported.
   `SplitWidgets` accepts a terminal field or its full name. A named group
