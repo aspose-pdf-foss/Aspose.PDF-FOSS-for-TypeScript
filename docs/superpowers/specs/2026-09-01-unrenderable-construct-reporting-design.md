@@ -1,5 +1,8 @@
 # Reporting unrenderable constructs — design
 
+> **Current behaviour (zch2.7).** Inspect `skipped` and `unsupported` separately. For a Flow, capture placement reports during `Render`.
+> [README](../../../README.md#convert-html-bytes-and-inspect-diagnostics) · [Verification](../notes/2026-12-18-html-import.md#diagnostics)
+
 **Issue:** `zch2.7` — Report unrenderable constructs in `skipped`, and still
 emit their text.
 

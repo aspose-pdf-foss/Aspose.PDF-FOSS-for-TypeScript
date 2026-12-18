@@ -1,5 +1,8 @@
 # HTML Raster Backdrop Implementation Plan
 
+> **Current behaviour (kf8h.2).** The PNG options differ in whether they paint glyphs. Both work with form controls.
+> [HTML options](../../../README.md#choose-an-html-backdrop) · [Verification](../notes/2026-12-18-html-export.md#check-the-backdrops)
+
 > **For agentic workers:** REQUIRED SUB-SKILL: Use superpowers:subagent-driven-development (recommended) or superpowers:executing-plans to implement this plan task-by-task. Steps use checkbox (`- [ ]`) syntax for tracking.
 
 **Goal:** Give `ToHtml({ mode: 'fixed' })` two raster backdrops beside its vector one — `'raster'` (graphics only, text stays real) and `'page'` (whole page, text goes transparent) — and rename the option key across the exports that collide on it.

@@ -1,5 +1,8 @@
 # CSS syntax: the tokenizer and the component-value parser — design
 
+> **Current behaviour (zch2.2.1).** The cascade consumes parsed declarations. Inspect `unsupported` for declarations it could not use.
+> [README](../../../README.md#convert-html-bytes-and-inspect-diagnostics) · [Verification](../notes/2026-12-18-html-import.md#parsing-and-css)
+
 Issue: `zch2.2.1`, under `zch2.2`, under epic `zch2` (HTML to PDF conversion,
 `gap-vs-java`).
 Date: 2026-08-27.

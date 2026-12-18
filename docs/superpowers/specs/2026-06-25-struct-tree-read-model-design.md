@@ -1,5 +1,8 @@
 # Structure-tree read model — design
 
+> `blmd.3` uses the reading model for [logical XML](../notes/2026-12-18-accessible-structure.md).
+> Check mixed text, inline links and marks inside Form XObjects.
+
 **Date:** 2026-06-25
 **Status:** Approved (design); plan pending
 **Scope:** First sub-project of the "Tagged PDF / accessibility" epic.

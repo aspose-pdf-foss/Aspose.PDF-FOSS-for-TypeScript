@@ -1,5 +1,8 @@
 # Outlines / bookmarks read + write — Design
 
+> `eti2` adds [bookmark exchange and an HTML index](../notes/2026-12-18-bookmark-interchange.md)
+> to the PDF outline APIs described here.
+
 Issue: `aspose-pdf-foss-for-ts-5oh` (P3, feature)
 
 ## Goal

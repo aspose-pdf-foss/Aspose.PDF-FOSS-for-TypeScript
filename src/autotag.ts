@@ -21,18 +21,21 @@ import { UnsupportedFeatureError } from './errors.js';
 
 /** Options for {@link Document.AutoTag}. */
 export interface AutoTagOptions {
-  /** Re-tag even when the document is already tagged. Default false (throws). */
+  /** Allow another pass on a tagged PDF. Reuse its tree and skip text and
+   *  images that already have marked-content IDs. Default false. */
   force?: boolean;
   /** Set the document default language (/Lang). */
   lang?: string;
-  /** Set the document title (/Info Title). */
+  /** Set the document title and enable DisplayDocTitle. */
   title?: string;
   /** Alt text for an image; when it returns undefined the image is marked
    *  /Artifact instead of tagged as a Figure. */
   alt?: (image: ImageEvent) => string | undefined;
   /** Detect and tag tables (via GetTables). Default true. */
   tables?: boolean;
-  /** Join likely table continuations across adjacent pages. Default true. */
+  /** Share one Table across likely continuations on adjacent upright pages.
+   *  A repeated header stays visible as an artifact unless an annotation
+   *  overlaps it. Defaults to true when table detection is enabled. */
   stitch?: boolean;
   /** Heading source. Defaults to document-wide font size ranking. */
   headingStrategy?: 'fontSize' | 'outline' | 'thresholds';
@@ -46,11 +49,12 @@ export interface AutoTagOptions {
   watermark?: (text: string) => boolean;
 }
 
-/** Counts of the elements AutoTag produced. */
+/** Counts for this pass, including additions to an existing tree when forced. */
 export interface AutoTagReport {
   headings: number;
   paragraphs: number;
   figures: number;
+  /** Includes each suppressed header row once, regardless of column count. */
   artifacts: number;
   /** Logical tables, counting a continuation only once. */
   tables: number;
@@ -60,7 +64,7 @@ export interface AutoTagReport {
   tocs: number;
   /** Footnotes, including PDF 2.0 FENote elements. */
   notes: number;
-  /** Display formulas. */
+  /** Display formulas. Inspect the Formula element's ActualText for its transcription. */
   formulas: number;
   /** Annotations newly attached to the structure tree. */
   annotations: number;

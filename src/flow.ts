@@ -1744,11 +1744,10 @@ export class Flow {
     return this;
   }
 
-  /** Append a table built with `createTable`, paginating by row across columns
-   *  and pages. Repeating header rows (`setRepeatingRowsCount`) reprint at the
-   *  top of each continuation. Unlike `page.AddTable` this is positioned by the
-   *  flow rather than by the caller, and a split table stays one `/Table` under
-   *  a tagged flow. Chainable. */
+  /** Append a table built with `createTable`. Keep rows connected by a span
+   *  together across columns and pages. Repeat leading rows when they fit
+   *  with new content. A tagged flow keeps one `Table` across all slices.
+   *  Returns this flow. */
   AddTable(t: TableBuilder, options: FlowTableOptions = {}): this {
     this.items.push(...table(t, options));
     return this;
@@ -1790,9 +1789,9 @@ export class Flow {
    *  result paginates, tags and mixes with hand-built content like any other
    *  flow.
    *
-   *  Resolved against this flow's COLUMN width, which is why a two-column flow
-   *  wraps where a one-column flow does not: an HTML box resolves against a
-   *  containing width when it is BUILT, not when it places.
+   *  The column width determines CSS percentages at import. Text wraps
+   *  against the available width during placement, including any space
+   *  reserved for floats.
    *
    *  The result contains `skipped` for constructs dropped or degraded during
    *  import and `unsupported` for CSS declarations the cascade could not use.

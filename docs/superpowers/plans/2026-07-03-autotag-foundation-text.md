@@ -1,5 +1,8 @@
 # AutoTag Foundation + Text Structure Implementation Plan
 
+> `blmd` extends this foundation to [contents, notes, formulas and continued tables](../notes/2026-12-18-accessible-structure.md).
+> `ToXml()` reads the resulting marked content in structure order.
+
 > **For agentic workers:** REQUIRED SUB-SKILL: Use superpowers:subagent-driven-development (recommended) or superpowers:executing-plans to implement this plan task-by-task. Steps use checkbox (`- [ ]`) syntax for tracking.
 
 **Goal:** Ship `StructElement.MarkContent(page, region)` (pwi.1 — wrap existing content in `/<Type> <</MCID n>> BDC…EMC`) and `doc.AutoTag(opts?)` (pwi.2 — infer a `/StructTreeRoot` of headings/paragraphs/figures from layout).

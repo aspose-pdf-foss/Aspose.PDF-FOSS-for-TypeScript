@@ -2,7 +2,8 @@ import { Table } from './tablemodel.js';
 import type { TableRow } from './tablemodel.js';
 
 export interface TableStitchOptions {
-  /** Merge continuations across page boundaries. Default true. */
+  /** Group adjacent page slices when reading tables. Default true.
+   *  This does not change tags already stored in the PDF. */
   stitch?: boolean;
 }
 
@@ -96,6 +97,9 @@ export function groupTables(perPage: Table[][], options: TableStitchOptions = {}
   return chains.map(c => c.members);
 }
 
+/** Join adjacent grids by column alignment and omit repeated headers.
+ *  Pass one array per page, including empty pages. For grouping by tagged
+ *  table identity use Document.GetTables on the original PDF. */
 export function stitchTables(perPage: Table[][], options: TableStitchOptions = {}): Table[] {
   return groupTables(perPage, options).map(emitChain);
 }

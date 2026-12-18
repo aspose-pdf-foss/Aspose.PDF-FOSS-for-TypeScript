@@ -1,6 +1,6 @@
-// Search the text an annotation DRAWS: the words inside its /AP appearance
-// stream — a /FreeText's visible text, a filled form field's value — which
-// `searchText` cannot see, because `visitContent` walks page content only.
+// Search annotation appearances and stored values independently. Page
+// content search misses both. A /FreeText can repeat its body in its /AP,
+// so only the appearance search associates words with page coordinates.
 //
 // Its own module rather than part of textedit.ts for the reason redactannots.ts
 // is its own module rather than part of redact.ts: textedit.ts is
@@ -119,43 +119,26 @@ export type AnnotationTextKey = 'Contents' | 'T' | 'Subj' | 'RC';
 
 const TEXT_KEYS: readonly AnnotationTextKey[] = ['Contents', 'T', 'Subj', 'RC'];
 
-/** A match in the text an annotation CARRIES, rather than the text it draws.
- *
- *  Carries no quad, deliberately: this text is never drawn, so its only
- *  available geometry is the annotation's whole /Rect — and redacting that
- *  burns a box over whatever innocent content happens to sit under the
- *  annotation. A caller who wants the region reads `annot.Rect` and takes
- *  responsibility for it. */
+/** A match in a stored annotation entry. The entry supplies no glyph
+ *  positions. Using the annotation's entire /Rect as a match box can
+ *  include unrelated page content. */
 export interface AnnotationTextMatch {
   /** The annotation carrying the text. */
   annot: Annotation;
   /** Which entry matched. */
   key: AnnotationTextKey;
-  /** That entry's full value. */
+  /** The full searched value, reduced to plain text for /RC. */
   value: string;
   /** The matched substring of it. */
   text: string;
 }
 
-/** Find every occurrence of `find` in the text the page's annotations CARRY —
- *  a note's body (/Contents), its author (/T), its subject (/Subj) and its rich
- *  content (/RC, reduced to plain text) — none of which is drawn on the page. A
- *  string is matched literally; a RegExp is always applied globally. Results
- *  come back in /Annots order, then Contents/T/Subj/RC order, then position
- *  within the value.
+/** Search in /Annots order, then /Contents, /T, /Subj, /RC order, then
+ *  position within the value. Search /RC as plain text with block breaks.
+ *  Strings are literal and regular expressions are applied globally.
  *
- *  **Invariant:** EVERY annotation is searched, including Hidden, NoView and
- *  /Popup — deliberately unlike `searchAnnotations`, which filters through
- *  `isAnnotVisible`. That function reports what a render draws; this one
- *  reports what the file carries, and a hidden annotation's text is still in
- *  the bytes and is still what redaction removes. The divergence reads like an
- *  inconsistency, so `test/annot-search-text.test.ts` asserts it directly.
- *
- *  **Invariant:** there is no options parameter, and in particular no `region`.
- *  Scoping would have to mean the annotation's /Rect, which is the geometry
- *  this result type refuses to carry for the reason above; accepting the key
- *  and ignoring it is the silent-acceptance trap `redactText` and
- *  `markRedactText` already have to guard against. */
+ *  Scan hidden and popup annotations too. Stored entries have no region
+ *  filter. Use searchAnnotations for visible appearance text and quads. */
 export function searchAnnotationText(
   doc: Document, page: Page, find: string | RegExp,
 ): AnnotationTextMatch[] {

@@ -34,6 +34,9 @@ differs, check the PDF dictionary, sample polarity, masks and placement.
 
 ### JBIG2
 
+See the [decoder guide](2026-12-18-jbig2-decoding.md) for the segment
+types, coding tests and expected sample counts from the README example.
+
 1. **Page selection.** Keep shared dictionaries available and filter by
    page association before indexing segments. Compare the first page of
    `ext_two_pages` and all three stripes of `ext_striped_unknown_height`.

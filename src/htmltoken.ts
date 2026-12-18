@@ -162,9 +162,8 @@ export interface TokenizerOptions {
    *  exactly the document this exists for. Pull matches the seam the tokenizer
    *  already is (`next`/`setState`).
    *
-   *  Defaults to `() => false`, which is what holds zch2.1.1's 7,032 cases
-   *  still: with no tree builder driving it, every `<![CDATA[` is a bogus
-   *  comment plus `cdata-in-html-content`, exactly as before. */
+   *  Defaults to `() => false`. Without a tree builder, `<![CDATA[`
+   *  produces a bogus comment and `cdata-in-html-content`. */
   adjustedCurrentNodeIsForeign?: () => boolean;
 }
 

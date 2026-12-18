@@ -244,12 +244,10 @@ function captionOf(doc: Document, w: PdfDict): string | undefined {
   return isString(ca) ? decodePdfText(ca.bytes) : undefined;
 }
 
-/** The document `<form>`'s action and method, from the first SubmitForm action
- *  found on any push button.
- *
- *  One form for the whole document, not one per page: an AcroForm is
- *  document-scoped and a field's widgets may sit on different pages, so
- *  per-page forms would each submit a fragment of the field set. */
+/** After converting a submit or reset button, look for the first push
+ *  button with a SubmitForm action anywhere in the PDF. Its URL is the
+ *  POST destination for this output's pages. Without it there is no form
+ *  wrapper. Split bundle entries each contain only their own controls. */
 export function formEnvelope(
   doc: Document, form: Form,
 ): { action: string; method: string } | undefined {
@@ -263,7 +261,9 @@ export function formEnvelope(
   return undefined;
 }
 
-/** Every control for one page, plus the widgets they claim. */
+/** Return the controls and the exact widgets whose appearances to suppress.
+ *  Position them in CSS points relative to the CropBox. This pass runs
+ *  independently of the annotation rendering option. */
 export function pageFormControls(
   doc: Document, page: Page, form: Form, nextTabIndex: () => number,
 ): PageFormControls {

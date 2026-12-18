@@ -1,5 +1,8 @@
 # HTML5 foreign content — design
 
+> **Current behaviour (zch2.1.3.1).** Parsing preserves SVG and MathML namespaces. Inline SVG also has a PDF rendering path.
+> [README](../../../README.md#html) · [Verification](../notes/2026-12-18-html-import.md#parsing-and-css)
+
 Issue: `zch2.1.3.1`, under `zch2.1.3`, under `zch2.1`, under epic `zch2`
 (HTML to PDF conversion, `gap-vs-java`).
 Date: 2026-08-27.

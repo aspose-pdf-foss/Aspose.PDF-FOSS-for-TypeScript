@@ -1,5 +1,8 @@
 # Java bookmark XML implementation plan
 
+> `eti2` keeps the Java format separate from the C# and C++ title trees.
+> See [shared import checks and format differences](../notes/2026-12-18-bookmark-interchange.md).
+
 Implement n4mi.4 against the [approved design](../specs/2026-12-07-java-bookmark-xml-design.md). Use ESM with NodeNext imports and zero runtime dependencies.
 
 1. Generate a nested bookmark fixture with the pinned Java library. Compare TypeScript exports with independently read Java results and test importing the Java export.

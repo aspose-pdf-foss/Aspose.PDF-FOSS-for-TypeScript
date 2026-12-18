@@ -60,6 +60,8 @@ export function decodeJpxStream(doc: Document, stream: PdfStream, options: JpxDe
 
 /** Decode the filter chain. JPEG passes through, CCITT and JBIG2 return
  *  packed bits with different default polarities (see ImageInfo.Decode).
+ *  JBIG2 uses the PDF image dimensions and decodes the optional
+ *  /JBIG2Globals stream through its own filter chain before page assembly.
  *  JPX returns only the mapped 8-bit colour samples.
  *  Call decodeJpxStream when dimensions or opacity are needed too.
  *

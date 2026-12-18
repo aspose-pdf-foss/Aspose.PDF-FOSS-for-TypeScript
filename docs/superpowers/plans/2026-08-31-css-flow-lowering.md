@@ -1,5 +1,8 @@
 # Lowering the styled box tree to FlowElement[] — implementation plan
 
+> **Current behaviour (zch2.4).** Percentage lengths resolve at import. Text wraps in the space available during placement.
+> [README](../../../README.md#mix-html-with-flow-content) · [Verification](../notes/2026-12-18-html-import.md#import-and-placement)
+
 > **For agentic workers:** REQUIRED SUB-SKILL: Use superpowers:subagent-driven-development (recommended) or superpowers:executing-plans to implement this plan task-by-task. Steps use checkbox (`- [ ]`) syntax for tracking.
 
 **Goal:** Map `zch2.3`'s `BoxNode[]` to a flat `FlowElement[]` that `flow.ts` and `flowplace.ts` stack and paginate unchanged.

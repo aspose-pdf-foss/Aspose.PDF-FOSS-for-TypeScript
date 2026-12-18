@@ -1,5 +1,8 @@
 # CSS float splitting Implementation Plan
 
+> **Current behaviour (zch2.15).** Check line widths beside each part of the float, including its continuation in the next column.
+> [README](../../../README.md#mix-html-with-flow-content) · [Verification](../notes/2026-12-18-html-import.md#import-and-placement)
+
 > **For agentic workers:** REQUIRED SUB-SKILL: Use superpowers:subagent-driven-development (recommended) or superpowers:executing-plans to implement this plan task-by-task. Steps use checkbox (`- [ ]`) syntax for tracking.
 
 **Goal:** an over-tall CSS float paints as much as fits, carries the rest to the next column, and leads that column as a float again — with text wrapping beside both halves.

@@ -1919,33 +1919,12 @@ export interface ParseHtmlBytesOptions {
   encoding?: string;
 }
 
-/** Parse HTML that arrives as BYTES, working out the encoding the way HTML
- *  Standard §13.2.3 says to: a byte order mark, else the caller's `encoding`,
- *  else UTF-8 — and if the document's own `<meta>` then contradicts that
- *  guess, decode again and reparse.
- *
- *  Never throws, exactly as {@link parseHtml} does not.
- *
- *  There is deliberately NO PRESCAN. HTML's is an optimization for a
- *  STREAMING parser: it exists so a browser can start tokenizing a network
- *  response without waiting to see whether a `<meta>` is coming, and it gives
- *  up after 1024 bytes. We hold the whole buffer, so the `<meta>` rule in tree
- *  construction reaches the same answer for every document — and reaches it
- *  for a `<meta>` past that 1024-byte window, which a prescan misses. A
- *  divergence in mechanism that converges in result, and is more faithful to
- *  the document at the margin.
- *
- *  What lets the first pass find that `<meta>` at all: tag and attribute names
- *  are ASCII, and UTF-8's decoder is non-fatal, so a windows-1251 body decodes
- *  to U+FFFD noise around perfectly intact tag structure.
- *
- *  AT MOST ONE restart. The second pass runs with certain confidence, so the
- *  `<meta>` rule cannot fire again — that is a proof of termination rather
- *  than a limit imposed on it.
- *
- *  Not covered: a UTF-16 document with no BOM. §13.2.3.1 leaves detecting one
- *  implementation-defined, browsers use frequency heuristics, and we decline
- *  to guess. */
+/** Parse a complete HTML byte buffer. A byte order mark takes precedence
+ *  over a recognised `options.encoding`. Either fixes the encoding.
+ *  Otherwise the parser starts in UTF-8 and can restart once if a meta
+ *  declaration requests another encoding, even past the first 1024 bytes.
+ *  There is no heuristic detection of unmarked UTF-16. Malformed markup
+ *  follows the same recovery rules as {@link parseHtml}. */
 export function parseHtmlBytes(
   bytes: Uint8Array,
   options: ParseHtmlBytesOptions = {},
@@ -1960,9 +1939,8 @@ export function parseHtmlBytes(
   return again === undefined ? doc : new TreeBuilder(decodeHtmlBytes(bytes, again)).parse();
 }
 
-/** §13.4. Implemented and fully tested but NOT re-exported from index.ts:
- *  nothing in this epic can call it, since zch2.5's entry points take a PDF
- *  target rather than an HTML element and so have no context to pass. */
+/** Internal fragment parsing (§13.4) requires an HTML context element.
+ *  The public import methods parse whole documents. */
 export function parseHtmlFragment(src: string, context: FragmentContext): HtmlFragment {
   return new TreeBuilder(src, context).parseFragment();
 }

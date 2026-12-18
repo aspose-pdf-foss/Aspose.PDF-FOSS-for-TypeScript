@@ -161,9 +161,9 @@ export class HuffmanIntSource implements IntSource {
   rdy(): number | null { return this.read('rdy'); }
   size(): number | null { return this.read('size'); }
 
-  /** §6.5.8.2.3: with no symbol-ID table, an ID is `symCodeLen` raw bits. That
-   *  is a symbol dictionary; a Huffman TEXT region builds a runcode table and
-   *  supplies it, which is the hook utax.7 uses. */
+  /** Standalone Huffman text regions supply a symbol-ID table. Dictionary
+   *  aggregates read fixed-width IDs from the current bit position using
+   *  the dictionary's declared symbol count (§6.5.8.2.3). */
   id(): number {
     const t = this.tables.id;
     if (t === undefined) return this.r.bits(this.symCodeLen);

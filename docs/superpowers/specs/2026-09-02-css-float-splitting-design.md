@@ -1,5 +1,8 @@
 # CSS float splitting — design
 
+> **Current behaviour (zch2.15).** Check line widths beside each part of the float, including its continuation in the next column.
+> [README](../../../README.md#mix-html-with-flow-content) · [Verification](../notes/2026-12-18-html-import.md#import-and-placement)
+
 **Issue:** `zch2.15` — a float taller than a whole column lays out in flow; it
 should split across columns.
 

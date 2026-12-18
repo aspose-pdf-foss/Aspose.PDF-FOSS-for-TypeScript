@@ -5,9 +5,11 @@ import { firstBookmarkPages, localDestArray, parseDest, walkOutlineItems, type O
 import { isDict, isName, isString, type PdfDict, type PdfObject } from './types.js';
 
 export interface BookmarkHtmlOptions {
-  /** Relative PDF URL or absolute HTTP(S) URL, without a fragment. */
+  /** PDF URL relative to the index, or an absolute HTTP(S) URL. A query
+   *  is allowed. Omit credentials and fragments. */
   pdfHref: string;
-  /** Which absolute URI actions become links. Defaults to 'none'. */
+  /** Allow absolute HTTPS actions or both HTTP and HTTPS. Default 'none'
+   *  leaves URI actions as text. Independent of the PDF URL. */
   externalUris?: 'none' | 'https' | 'http-https';
   /** Index title and heading. Defaults to "Bookmarks". */
   title?: string;
@@ -22,7 +24,9 @@ export interface BookmarkHtmlWarning {
 }
 
 export interface BookmarkHtmlResult {
+  /** Standalone HTML with nested lists and links back to the separate PDF. */
   html: string;
+  /** Skipped targets in outline order. Headings without targets are omitted here. */
   warnings: BookmarkHtmlWarning[];
 }
 

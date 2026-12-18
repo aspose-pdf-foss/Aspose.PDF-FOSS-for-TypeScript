@@ -215,6 +215,78 @@ error and removed again.
 Always run `npm run typecheck` and `npm test` before closing an issue — both
 must be green. Target a single test file with `npx vitest run test/<name>.test.ts`.
 
+### Extraction and HTML import (c3t7, zch2)
+
+- [Extraction checks](docs/superpowers/notes/2026-12-18-extraction-fidelity.md)
+  cover the three [search methods](README.md#search-text), borderless
+  grids and style preservation. Test both a single content stream and a
+  `/Contents` array. `MarkContent` returns the first MCID and associates
+  every affected stream's marked content with the same structure element.
+  Classify scripts against the page's neighbouring glyphs before grouping
+  them by MCID. A marker alone has no reference baseline.
+- [HTML import checks](docs/superpowers/notes/2026-12-18-html-import.md)
+  follow a document from byte decoding through CSS and placement. All
+  [three targets](README.md#render-html-to-pdf) share `htmlElementsSteps`.
+  Compare `unsupported` declarations, `skipped` constructs and the saved
+  pages. For a Flow, capture placement reports with `onNotRendered` during
+  `Render`. For a rectangle, check `remainder` even after a forced break.
+
+### HTML export and JBIG2 decoding (kf8h, utax)
+
+Use the [HTML export checks](docs/superpowers/notes/2026-12-18-html-export.md)
+for changes to backdrops, controls, font placement and vertical writing.
+Compare the same glyph or widget rectangle across backdrops. A different
+PNG alone cannot identify what was suppressed.
+
+Run the [JBIG2 decoder checks](docs/superpowers/notes/2026-12-18-jbig2-decoding.md)
+when changing segment dispatch, symbol or text decoding, halftones or
+refinement. Compare packed samples and rendered pixels against the committed
+PBMs. The [README](README.md#jbig2-decoding) includes a sample counter.
+
+### Authoring and font sourcing (lucg, l1my)
+
+Run the [authoring checks](docs/superpowers/notes/2026-12-18-authoring.md)
+when changing table pagination, patterns, templates or catalog actions.
+Reopen the output to check effective spans, shared resources and the two
+independent locations for JavaScript.
+
+Use the [font sourcing checks](docs/superpowers/notes/2026-12-18-font-sourcing.md)
+and [README family example](README.md#find-a-font-by-family-name) with the
+committed four-face suitcase. Verify both the selected index and the embedded
+face. Use a fresh folder path when changing the files in a scan test.
+
+### Bookmark interchange (eti2)
+
+Use the [format comparison](README.md#choose-a-bookmark-format) and
+[verification guide](docs/superpowers/notes/2026-12-18-bookmark-interchange.md).
+Run the Java, C# and C++ suites together when changing the shared parser.
+
+- Pass the original C++ bytes to both title readers. Expect four losses
+  from C# on `actions.xml` and none from C++ with `intro` defined. Verify
+  the literal UTF-8 attributes in `unicode.xml` separately from the numeric
+  title references. Check both the saved PDF and re-exported XML.
+- Test invalid names and conflicting targets with an existing outline.
+  Compare saved bytes on strict rejection and paths on an allowed append.
+  A parse or load-limit failure must still throw.
+- Parse the HTML and compare each link with its label. Exercise all three
+  URI policies with the same PDF URL. A blocked target keeps its children.
+
+### Accessible structure and logical XML (blmd)
+
+The [tagging guide](README.md#infer-and-review-reading-order) and
+[XML example](README.md#export-tagged-pdf-structure-as-xml) share the
+[reopening checks](docs/superpowers/notes/2026-12-18-accessible-structure.md).
+
+- Check marked-content ownership through the parent tree, then compare
+  rendered pixels. For PDF 2.0 inspect heading references and footnote
+  namespaces. Check formula transcriptions on the element itself.
+- Compare a repeated header with and without a link. Check per-page cells
+  and logical rows through `GetTables`, `ToXlsx` and `ToXml`. A forced
+  tagging pass must leave existing table ownership intact.
+- Test explicit child order against reversed painting order. Include a
+  nested link, a Form with its own marked content and a whitespace-only
+  run. Keep an empty structure tree distinct from an absent one.
+
 ### CJK text and vertical writing (z6wd)
 
 The [reader guide](README.md#read-cjk-text-and-vertical-columns) shows
@@ -517,8 +589,8 @@ Keep the XML formats separate when changing parsing or documentation.
 - `BindXml` and `SaveXml` handle retained generator layouts. A PDF save does
   not persist this model. Never use a retained template as a redacted export.
 - `ImportXml` and `ExportXml` exchange form data. `ToXml` reads the structure
-  tree. C# and Java bookmark XML have separate dialects and a shared
-  loss-reporting contract.
+  tree. Java, C# and C++ bookmark XML use separate profiles with a shared
+  loss report. HTML bookmark warnings apply only to the index.
 - hOCR supplies word boxes in image pixels. The OCR pipeline owns the
   conversion to PDF coordinates. Text comparison filters work in PDF space.
 - Remote actions and media describe viewer operations. Do not follow file
@@ -1083,10 +1155,11 @@ Source (`src/`):
   for all three formats. **titlebookmarkxml.ts** reads and writes C# (sxh9.8)
   and C++ (eti2.2). Take direct title text only and preserve nested Open and
   Page views. C# non-GoTo labels carry no payload. Accept declared Latin-1
-  from .NET and emit UTF-8. Only C++ carries Style, Named and URI. Resolve
-  names before appending, and use numeric references in exported attributes.
-  See the [C++ probe](test/fixtures/cpp-bookmarks/PROVENANCE.md) for the
-  ISO8859-1 declaration with literal UTF-8 attributes. All profiles report conversion
+  from .NET and emit UTF-8. Both title readers accept `ISO8859-1`
+  (`eti2.1`). Only C++ prefers valid UTF-8 under that exact spelling and
+  preserves Style, Named and URI. Resolve names before appending. The
+  [C++ probe](test/fixtures/cpp-bookmarks/PROVENANCE.md) explains why
+  export uses numeric references in attributes. All profiles report conversion
   losses with one-based sibling indexes relative to the
   exchanged tree. Losses withhold the XML or leave the outline untouched
   unless the caller sets `allowLoss: true`. Import stages the new objects
@@ -1728,8 +1801,10 @@ Source (`src/`):
   commit, so a link rect sat 50pt left of its indented glyphs. A residue,
   recorded: a first-line word wider than the narrowed line overflows it, as
   an over-wide word does anywhere.
-- **tiling.ts** — the tiling-pattern model shared by the authoring layer: option
-  validation, the lattice `/Matrix`, and the `PatternType 1` dict.
+- **tiling.ts** — tile validation, the lattice `/Matrix` and the `PatternType 1`
+  dictionary (lucg.2). `NewTilingPattern` collects the tile from a
+  `VectorGraphics` callback. Only the destination `PageGraphics` builder
+  takes `apply()`, once per batch.
   **Invariant:** pure. It builds a DIRECT `PdfDict` and touches no `Document`,
   exactly as `gradient.ts` does for colour stops, which is what keeps every rule
   here testable from numbers rather than from a built file.
@@ -2331,10 +2406,10 @@ Source (`src/`):
   `place` already handled the discard. Retained so `measure` and `place` agree,
   which is this module's own stated rule; do not read the green suite as
   covering it.
-  **Note:** text dropped for want of a glyph is still ABSENT from `skipped`, so
-  such a page comes out blank with nothing said. Tracked as `zch2.14`: the
-  report vocabulary is `htmlreport.ts`'s while the loss reaches Markdown and
-  hand-built flows equally.
+  **Glyph coverage (zch2.14).** `textcoverage.ts` reports the characters
+  the chosen face cannot draw. HTML records `text` as dropped or degraded
+  in `skipped`. Markdown exposes strings and hand-built flows can supply
+  `onUndrawable`. Test loss of the entire paragraph as well as a few glyphs.
 - **plaintext.ts** — `Document.AddPlainText` / `AddPlainTextAsync` prepare
   literal text as unpadded preformatted Flow blocks, with Courier 10pt defaults
   and character-boundary fallback for overwide tokens. One Flow per form-feed
@@ -2564,18 +2639,13 @@ Source (`src/`):
   construction steers for RCDATA, RAWTEXT, script data and PLAINTEXT.
   `htmlcharref.ts` is the character-reference sub-machine, its own module
   because it is self-contained and returning offsets lets the caller turn them
-  into columns with the cursor it already has. Note the direction against
-  `htmlsemantic.ts` and `htmlfixed.ts`, which are PDF→HTML and share no code
-  with this. Nothing here produces PDF, and nothing here is public API yet —
-  `parseHtml` arrives with tree construction (`zch2.1.2`).
-  **Invariant:** it NEVER throws. Every string is a valid HTML document — the
-  spec mandates a recovery for every parse error by construction — so parse
-  errors are values on `errors`, never control flow. This is `markdown.ts`'s
-  rule and the exact opposite of `parseXml`, which throws `PdfParseError`; the
-  contrast otherwise reads as an oversight and gets "fixed".
-  **Invariant:** both are pure leaves. No `Document`, no PDF object, no `node:`
-  import; they take a `string`. Character-encoding detection from bytes is a
-  separate decision, tracked as `zch2.8`.
+  into columns with the cursor it already has. Both modules operate on
+  strings independently of the PDF model. Tokenization stays internal.
+  The public `parseHtml` builds a tree from a string and `parseHtmlBytes`
+  handles byte decoding and a possible restart before returning the same
+  tree shape. `AddHtml` accepts either a string or the parsed document.
+  **Invariant:** malformed HTML recovers through the tokenizer and tree
+  builder. Tokenizer errors are data. Keep XML error handling separate.
   **Invariant:** neither `xml.ts` nor `mdscan.ts` is reused, and the reasons are
   opposite. `parseXml` is one closure-based recursive descent that throws on a
   mismatched end tag, demands quoted attribute values and strips namespace
@@ -2697,10 +2767,9 @@ Source (`src/`):
   open elements and the active formatting elements, `htmlforeign.ts` the SVG
   and MathML adjustment tables and integration-point predicates, `htmltree.ts`
   all 21 insertion modes §13.2.6.4 defines, plus the adoption agency, foster
-  parenting and implied end tags. Note the direction against `htmlsemantic.ts`, which is
-  PDF→HTML. Nothing here produces PDF. `parseHtml` IS public API as of
-  `zch2.1.3.3`, which withheld it no longer; `parseHtmlFragment` deliberately
-  is not.
+  parenting and implied end tags. `parseHtml` and `parseHtmlBytes` are
+  public. Context-dependent `parseHtmlFragment` stays internal. HTML
+  import consumes the tree, while `htmlsemantic.ts` emits HTML from a PDF.
   **Invariant:** all four are pure leaves and none throws — `htmlstack.ts` in
   particular must not import `htmltree.ts`, which is what keeps every scope
   predicate assertable from a hand-built element list.
@@ -2745,7 +2814,7 @@ Source (`src/`):
   asked at the moment `<![CDATA[` is seen, never a flag kept in sync. The stack
   changes between tokens, so a cached answer is right until a `<svg>` opens
   mid-stream — exactly the document it exists for. Its default is `() => false`,
-  which is what holds the 7,032 tokenizer cases still.
+  so a standalone tokenizer treats CDATA openers as HTML input.
   **Note:** the self-closing flag is read in foreign content and nowhere else.
   `zch2.1.2` ignored it entirely and was right to — no HTML element's parsing
   depends on it — but `<svg/>` is an empty element while `<svg>` swallows the
@@ -2825,21 +2894,13 @@ Source (`src/`):
   sends the comment that follows to the Document, which a fragment never
   serializes. And in-frameset's `</frameset>` never leaves the mode, since
   there is no outer document for "after frameset" to be after.
-  **Invariant:** `parseHtml(src): HtmlDocument` is the whole public surface,
-  and `parseHtmlFragment` is implemented, fully tested and NOT exported —
-  nothing in this epic can call it, since `zch2.5`'s entry points take a PDF
-  target rather than an HTML element and so have no context to pass. The
-  mutation helpers stay internal for the same class of reason: exporting them
-  would commit this library to a DOM-editing API before anyone has asked for
-  one. `test/html-public-api.test.ts` asserts the absences BY NAME, so they are
-  a decision the suite enforces rather than an oversight.
-  **Invariant (`zch2.8`):** `parseHtmlBytes` is a SIBLING of `parseHtml`, not a
-  widening of it. `parseHtml(string)` is what 8,862 vendored cases anchor and
-  it must not move — which is exactly what `TreeBuilder.tentativeEncoding`
-  guarantees: the in-head `<meta>` rule fires only for a parse that HAS one,
-  and `parseHtml` never sets one, so the string path is byte-identical BY
-  CONSTRUCTION rather than by test. Measured load-bearing: dropping that guard
-  reddens 18 corpus cases.
+  **Public parsing API (zch2.1, zch2.8).** `parseHtml(string)` and
+  `parseHtmlBytes(bytes, options?)` both return an `HtmlDocument`.
+  Context-specific `parseHtmlFragment` and DOM mutation helpers stay
+  internal. See `test/html-public-api.test.ts` for the export boundary.
+  Only a tentative byte parse sets `TreeBuilder.tentativeEncoding`.
+  An in-head `<meta>` can request a restart on that path. String input
+  is already decoded and never triggers a restart.
   **Invariant:** there is NO PRESCAN, and that is a decision rather than an
   omission. HTML's prescan is an optimization for a STREAMING parser — it lets
   a browser tokenize before it has seen a `<meta>`, and gives up after 1024
@@ -4237,15 +4298,11 @@ Source (`src/`):
   exactly one case. **Note:** ORDER is asserted on the caption's y against the
   first row's, because element COUNT cannot see it — a caption emitted after
   the table still gives two elements.
-  **Invariant (`zch2.6`):** a LONE image renders as a figure; one sharing its
-  line with text is still reported, because `layoutRuns` cannot place an
-  atomic inside a line. "Lone" means no MEANINGFUL runs — but **note,
-  measured:** demanding `runs.length === 0` instead reddens NOTHING, because
-  `cssinline.ts` trims the context's outer edges and then filters every empty
-  run, so a lone atomic provably arrives with no whitespace run left. Two
-  redundant defences; breaking either alone proves nothing. What IS covered is
-  the multi-atomic guard: accepting more than one atomic renders the first and
-  silently loses the second.
+  **Image routing (zch2.6, zch2.11).** A single image with no meaningful
+  neighbouring runs becomes a block figure. `cssinline.ts` trims outer
+  whitespace before this decision. Images among words and multiple images
+  sharing a line need inline placement. Check the second image survives
+  and that a missing source still produces a report.
   **Invariant:** `resolveImage` is INJECTED and `data:` URIs need it not at
   all — `datauri.ts` handles those. A src it declines is reported and the rest
   of the document renders; `imageElement` catches `buildImageXObject`'s throw
@@ -4637,15 +4694,12 @@ Source (`src/`):
   The cascade passes them to inline layout, where `cssfont.ts` loads the faces
   requested by computed text. Source results are cached for one import. Data
   URLs use the font parser and other URLs resolve through `resolveFont`.
-  **Invariant:** `htmlElements` takes a `Document` and a WIDTH where
-  `markdownElements` takes neither, and both are forced. Registered fonts
-  use `LoadFontFamily`. HTML boxes resolve at BUILD time, so the width
-  must be known then. A Markdown element carries no resolved geometry and is
-  width-independent until it places.
-  **Invariant:** the width is POSITIONAL, not an option, so no caller of the
-  three entry points passes one — the flow supplies `columnWidth`, the page
-  `rect[2]`, the document by building a `Flow`. A width in the shared options
-  bag could be passed twice and disagree.
+  **Invariant:** `htmlElements` needs a document for fonts and a positional
+  width for resolving CSS boxes before layout reads `spaceBefore`. A flow
+  supplies `columnWidth`, a page supplies `rect[2]` and document import
+  creates a flow. Percentage lengths depend on that width. Line wrapping
+  uses the space available at placement. A supplied `resolveFamily` overrides
+  both stylesheet faces and registered-family lookup.
   **Note, measured, and it is the trap when testing any of this:** an HTML
   test that measures TEXT WRAPPING cannot see the build width at all, and
   stays green with the wrong number handed to the mapper. `BoxElement` derives
@@ -5104,7 +5158,7 @@ Source (`src/`):
   aspect-fit via `drawBuiltImage`).
   `tabletag.ts` is the authoring-side structure module behind
   `AddTable({ tagged: true })` — the `/Table` > `/TR` > `/TD`|`/TH` subtree, its
-  `/Scope` and `ColSpan` attributes, and the `/Table` reuse that keeps a
+  `/Scope`, `/ColSpan` and `/RowSpan` attributes, and the `/Table` reuse that keeps a
   paginated table one table. Its own module for tocstruct.ts's reason: threading
   the tree through `paintPlaced` would blur "where the ink goes". Note the
   direction — `tablestruct.ts` is table *extraction*, and the two never import
@@ -5139,11 +5193,11 @@ Source (`src/`):
   unbreakable unit and the real min-content can be wider; erring narrow is safe
   because `layoutRuns` CLAMPS an atomic wider than its box, shrinking the
   picture rather than overflowing the column.
-- **tablespan.ts** — the occupancy grid behind an AUTHORED table's spans: where
-  each cell's top-left corner lands, how many physical columns the table has,
-  where it may legally be cut, and how a spanning cell's height shortfall is
-  settled. Pure arithmetic, importing nothing and touching no PDF object — the
-  split `floatstack.ts`, `booklet.ts` and `docinfer.ts` already make.
+- **tablespan.ts** — maps cells to free slots, computes column count, adds a
+  height shortfall to the last covered row and finds legal breaks (lucg.1).
+  Clamp row spans at the table end and repeated header boundary. Use the same
+  effective spans for drawing and `TH`/`TD` attributes. A group joined by
+  overlapping row spans is indivisible for both pagination paths.
   **Invariant:** it is a MODULE rather than methods on `TableBuilder`, because
   the safe-break set has two consumers that must not import each other:
   `tablerender.ts` paginates against the anchor page's CropBox and
@@ -6550,10 +6604,10 @@ Source (`src/`):
   avoid. `buildFragments` records each fragment's source glyph range for this,
   since a fragment always consumes a contiguous run of the input; re-deriving
   the mapping outside would be a second copy of the merge rule.
-  **Note:** `docmodel.ts` and `docxflow.ts` needed NO change — `docText(n.text,
-  n)` already spreads `style.script`, and `docxflow.ts` already emits
-  `w:vertAlign`. c3t7.4 built the whole downstream half, so the tagged path only
-  had to start supplying the field.
+  `docmodel.ts` forwards `style.script`. Flow DOCX emits `w:vertAlign`,
+  semantic HTML emits `<sub>` or `<sup>`, and Markdown retains those raw
+  tags. Check all three with `test/export-emphasis.test.ts` and isolate
+  tagged extraction with `test/struct-text-script.test.ts`.
   **Invariant:** `TextLine.styles` is recorded WHERE `line.text` is assembled,
   never re-derived from `line.fragments`. The assembly inserts a synthesized
   space wherever two fragments sit apart, so a later walk cannot reconstruct the
@@ -7079,33 +7133,19 @@ Source (`src/`):
   annotsearch.ts's. Using those two predicates rather than reading `/AP`
   directly is what makes search agree with `ToImage`, `ToSvg` and
   `FlattenAnnotations` about which annotations draw.
-  It also holds the OTHER reading of "annotation text", `searchAnnotationText`
-  (`Page.SearchAnnotationText`): the text an annotation CARRIES and never draws
-  — `/Contents`, `/T`, `/Subj`. Two features in one module because they answer
-  one question about one object graph; three deliberate divergences keep them
-  from being confused for each other.
-  **Invariant:** the carried search reads EVERY annotation, Hidden, NoView and
-  `/Popup` included, where the drawn search filters through `isAnnotVisible`.
-  That one reports what a render draws; this one reports what the file carries,
-  and a hidden annotation's text is still in the bytes and still what redaction
-  removes. It reads like an inconsistency, so it is asserted directly.
-  **Invariant:** an `AnnotationTextMatch` carries NO geometry and the function
-  takes NO options. This text is never drawn, so its only available box is the
-  whole `/Rect` — the shape the c3t7.6 design refused, since redacting it covers
-  whatever innocent content sits under the annotation. `region` would have to
-  mean that same `/Rect`, and accepting the key while ignoring it is the
-  silent-acceptance trap `redactText`/`markRedactText` already guard against.
-  **Invariant:** `/T` is in the key set, and that is the whole argument for the
-  feature existing. `test/redact-annots.test.ts` already treats an author name
-  as a secret redaction must remove, so a search limited to `/Contents` would
-  report "not found" for text the same document's `Redact` does delete — which
-  is exactly the trap a caller's hand-rolled `a.Contents?.includes(q)` falls
-  into. Measured: dropping `'T'` from `TEXT_KEYS` turns two cases red.
-  **Note:** `/RC` is deliberately out. It is an XHTML fragment, so reducing it
-  to searchable text needs a block-separator rule (`<p>a</p><p>b</p>` must not
-  become `ab`) plus a degrade path for `parseXml`'s throw — a feature with its
-  own decisions, tracked separately alongside `readRichTextValue`, which
-  returns raw markup for a form field's `/RV` today and has the same defect.
+  **Stored text (c3t7.9, k2k5).** `Page.SearchAnnotationText` visits every
+  annotation, including Hidden, NoView and `/Popup` entries. It searches
+  `/Contents`, `/T`, `/Subj` and `/RC` in that order. `richtext.ts` reduces
+  rich content from a string or stream to plain text with block separators.
+  A button's nested `/MK/RC` rollover caption is a different entry.
+  Stored values can repeat visible words, but have no glyph coordinates.
+  Keep `AnnotationTextMatch` free of geometry and the method free of region
+  options. A whole annotation rectangle can cover unrelated page content.
+  **Appearance text (c3t7.6).** `Page.SearchAnnotations` first applies
+  `isAnnotVisible`. Search each normal appearance separately, filtering
+  glyph centres against the inclusive page-space region before building
+  lines. The result carries quads without editable glyph hits. Tests in
+  `test/annot-search-text.test.ts` cover the stored search separately.
   **Invariant:** redaction is left alone. `RedactText`/`MarkRedactText` gain no
   annotation flag — a caller passes the quads to `Redact`, and
   `removeCoveredAnnotations` then takes the whole annotation, which is the only
@@ -7892,10 +7932,11 @@ Source (`src/`):
   creep. It imports nothing and touches no PDF objects, so the arithmetic that
   is silently wrong when reversed is testable without building a file; sheet
   assembly itself lives in document.ts, beside `NUp`.
-- **template.ts** — a reusable Form XObject a caller authors. `doc.NewTemplate(w, h)`
-  hands back a `Template` wrapping an OFF-TREE page, so every existing authoring
-  API draws into it unchanged, and the first `PlaceOn` converts that page into a
-  form.
+- **template.ts** — `doc.NewTemplate(w, h)` provides an off-tree drawing
+  page (lucg.3). The first `PlaceOn` freezes its content and resources as
+  one Form XObject shared within the document. Apply tagging or artifact
+  marking to each placement on its destination page. Annotations on the
+  drawing page do not become part of the form.
   **Invariant:** the page-to-form conversion here is its OWN, not
   `compose.ts`'s `importPageAsXObject`. That one is for a page in ANOTHER
   document and deep-copies the resource graph through `importGraphInto` — used
@@ -8352,9 +8393,10 @@ Source (`src/`):
   and cvt with the glyph instructions during TrueType subsetting.
 - **embeddedfont.ts**, **subset.ts**, **fontembed.ts**, **sfnt.ts**, **woff.ts**,
   **cff.ts**, **cffsubset.ts**, **cffstrings.ts** — authoring-font embedding:
-  `AddFont`/`AddFontFile` parse the sfnt (**sfnt.ts**), accepting raw
-  `.ttf`/`.otf` and reconstructing WOFF/WOFF2 web fonts to sfnt in memory
-  (**woff.ts**), subset TrueType `glyf` (**subset.ts**) and CFF (**cff.ts**
+  `AddFont`/`AddFontFile` accept raw sfnt, extract a collection or suitcase
+  face (**ttc.ts**, **dfont.ts**), reconstruct WOFF/WOFF2 (**woff.ts**) or
+  convert Type 1 to OpenType-CFF (**type1cff.ts**). They parse the result
+  (**sfnt.ts**), subset TrueType `glyf` (**subset.ts**) and CFF (**cff.ts**
   parse, **cffsubset.ts** CID-keyed `CIDFontType0C` subset build with a
   whole-embed fallback, **cffstrings.ts** the 391 predefined SIDs behind
   SID→glyph-name resolution), and emit Type0/Identity-H at `Save`.
@@ -8383,11 +8425,11 @@ Source (`src/`):
   bits, `REPEAT` flag runs. Emitting the plain long form is semantically correct
   and silently inflates `glyf` by ~28%, which reaches the PDF because
   `subset.ts` copies glyph bytes verbatim.
-- **fontnames.ts**, **fontsource.ts** — finding a font by FAMILY NAME
-  (`doc.RegisterFontFolder`, `doc.RegisterSystemFonts`, `doc.LoadFontByName`).
-  `fontnames.ts` is a pure leaf reading an sfnt's `name`, `head` and `OS/2`
-  fields and nothing else; `fontsource.ts` scans folders and holds the index,
-  and is the only module in this feature that touches `node:fs`.
+- **fontnames.ts**, **fontsource.ts** — family lookup (l1my.1).
+  `fontnames.ts` reads sfnt `name`, `head` and `OS/2` fields. `fontsource.ts`
+  indexes registered folders lazily and caches by path and scan mode across
+  documents. `Document` reads the selected file on load. See the
+  [scan rules](README.md#control-which-font-files-are-searched).
   **Invariant:** `fontnames.ts` is the ONE owner of the `name` table. `sfnt.ts`
   walked the records itself for ID 6 alone and was free to disagree with this
   one about platform preference — a font may carry both a platform-1 and a
@@ -8401,25 +8443,22 @@ Source (`src/`):
   above, because its fixture name table carries only ID 6. `indexFolder` skips
   an empty family instead, since a face that cannot be matched by name is no
   use to an index that exists for nothing else.
-  **Invariant:** indexing reads each candidate PARTIALLY, through
-  `openSync`/`readSync` — 12-byte header, table directory, then only the byte
-  ranges the three tables occupy. `readFileSync` is the obvious reach and is
-  wrong: a system font folder holds thousands of faces and a CJK font runs to
-  tens of megabytes. Measured — swapping the ranged reads for a fixed 64 KB
-  prefix reddens exactly the fixture whose `name` table sits past a large
-  `glyf`, and nothing else.
+  **Invariant:** indexing reads up to 8 KiB for the Type 1 header, then
+  uses ranged reads for sfnt directories and metadata. A fixed prefix
+  alone misses a `name` table after a large `glyf` table. Reading entire
+  files would load glyph programs for thousands of unselected faces.
+  Keep WOFF and WOFF2 decompression on the direct loading path.
   **Invariant:** the system font directories are OPT-IN. Searching them by
   default makes the same code build different documents on different machines,
   and the failure surfaces at `Save` as a missing face rather than at the call
   — which is incompatible with a library whose test strategy is byte-identity
   fences. `systemFontFolders()` returns paths whether or not they exist, and
   the scan skips what is absent: no machine has every directory it names.
-  **Invariant:** a miss returns `undefined` and NOTHING here throws. One
-  corrupt file in a system font directory must not break every lookup on that
-  machine.
-  **Invariant:** `LoadFontByName` memoizes per document by resolved file PATH,
-  not by the requested name, so two names resolving to one file share a handle.
-  Without it a family drawn twice is subset and embedded twice.
+  **Invariant:** an unreadable candidate contributes no faces. A miss
+  returns `undefined`. `ResolveFontByName` reports indexed metadata even
+  if the file has since disappeared. `LoadFontByName` returns `undefined`
+  for read or parse failures on the selected face. Resource limit errors
+  propagate.
   **Invariant:** a `.ttc`/`.otc` is indexed FACE BY FACE, in place — one
   `FaceRecord` per face, all sharing the file's path and told apart by
   `faceIndex`. Reading names needs no extraction, so the partial-read cost
@@ -8489,12 +8528,11 @@ Source (`src/`):
   700 reports `exact: false`, because the caller asked for 700 and did not get
   it. "Which face plays this role" and "did I get what I asked for" are
   different questions.
-  **Note:** a face whose weight lives in ID 1 with no typographic pair
-  (`Arial Narrow`) is its own family under the ID 16-else-ID 1 rule and is not
-  reachable as a style of the base name. Documented as a limit rather than
-  fixed: decomposing a family name would be exactly the string-parsing the
-  derivation rule refuses to do on subfamilies, and it would make
-  `LoadFontByName('Arial')` start matching files it does not match today.
+  **Note:** both typographic (ID 16) and legacy (ID 1) family names
+  match. `FontMatch.family` prefers ID 16. A face named only `Arial Narrow`
+  stays a separate family from `Arial`. Markdown resolves absent bold or
+  italic slots to regular. For absent bold italic it tries bold, italic
+  and regular in that order.
 - **fontsubst.ts** — which INSTALLED face substitutes for a font the document
   did NOT embed (`lqcs.2`, folding in `lqcs.3`), behind
   `doc.RegisterRenderFontFolder` / `RegisterRenderSystemFonts`. Note the
@@ -9088,23 +9126,24 @@ Source (`src/`):
   — tagged-PDF logical structure: read (`GetStructTree`), author
   (`CreateStructTree`, `tag`, `MarkContent`), typed `/A`+`/C` attribute views,
   structure preservation across split/merge/extract, and heuristic `AutoTag`.
-  **taggedxml.ts** writes `Document.ToXml()` from authored /S roles and
-  direct /A dictionaries. `StructElement.markedNodes()` keeps the declared
+  **taggedxml.ts** writes `Document.ToXml()` (`blmd.3`) from authored
+  `/S` roles and direct `/A` dictionaries. `StructElement.markedNodes()` keeps the declared
   /K order and whitespace-only marks. The page MCID index records enclosing
   marks so nested inline links can split a parent run without sorting separate
   marks by paint order. Form /Stm resolution and tree depth checks stay in
   struct.ts. `ExportXml()` remains the AcroForm data API.
-  **autotagroles.ts** splits text blocks around contents entries, footnotes
+  **autotagroles.ts** (`blmd.1`) splits text blocks around contents entries, footnotes
   and display formulas before list inference. Repeated leaders can override
   whitespace grids. Ruled cells keep their table ownership. Note IDs enter
-  the IDTree in one batch. Only a unique heading on the printed page supplies
-  a PDF 2.0 TOCI target. Formula strokes are matched by ordinal because list
+  the IDTree in one batch. Only a unique heading on the physical page
+  given by a decimal entry supplies a PDF 2.0 TOCI target. Formula strokes are matched by ordinal because list
   edits can change operator addresses before the final painting pass.
-  **autotagtable.ts** checks the last and first layout items across adjacent
+  **autotagtable.ts** (`blmd.2`) checks the last and first layout items across adjacent
   upright pages. A continuation reuses the original Table and header while
   each page owns its cell MCIDs. Reprinted labels become artifacts unless
-  an annotation needs their text. Document extraction and XLSX export group
-  tagged page slices by structure owner before considering grid geometry.
+  an annotation needs their text. Document extraction and XLSX export
+  use structure identity for tagged slices. Only pairs of untagged grids
+  fall back to column alignment. Standalone `stitchTables` sees geometry only.
   AutoTag reuses existing annotation owners on forced runs. A Link OBJR goes
   under its covered paragraph, heading or cell. Other newly tagged annotations
   follow in page-array order. Page tab order and OBJR ownership use the page
@@ -11069,18 +11108,15 @@ Source (`src/`):
   explicit operator, as in the C++ decoder. The `ext_generic_combops`
   reference uses all five operators on a black page with the override
   flag clear. The single-operator tests also exercise overrides enabled.
-  **Invariant:** a JBIG2 **intermediate** region segment (4, 20, 36, 40) is
-  decoded and stored under its segment number for a later segment to consume,
-  and is **invisible to the page** until something consumes it. Only the
-  immediate forms (6/7, 22/23, 38/39, 42/43) composite. `jbig2.ts` drew types 36
-  and 4 as well, which is wrong by T.88 §7.4 — and wrong in the direction that
-  looks right, because in a file where the intermediate region is subsequently
-  refined onto the same spot the page ends up with approximately the intended
-  ink, so every fixture passed either way. The buffer is a refinement region's
-  reference bitmap, which is why it is kept with its `RegionInfo` and not just
-  its pixels. An orphan intermediate — one nothing consumes — contributes
-  nothing, which is the conformant reading; `test/jbig2-assembly.test.ts`
-  asserts that directly so it stays a decision rather than a surprise.
+  **Invariant (`utax.4`):** Keep four maps keyed by segment number for
+  symbols, patterns, intermediate bitmaps and custom Huffman tables.
+  A lookup must match the requested kind. Intermediate regions (4, 20, 36,
+  40) supply reference bitmaps. Only immediate regions (6/7, 22/23, 38/39,
+  42/43) composite onto the selected page. Check unused intermediates with
+  [assembly tests](test/jbig2-assembly.test.ts). Refining over the same
+  spot can hide an earlier accidental draw. Skip profile segments (52).
+  See [segment coverage](docs/superpowers/notes/2026-12-18-jbig2-decoding.md#segment-dispatch)
+  for unknown-length regions and the remaining rejection cases.
   **Invariant:** a refinement region (T.88 §6.3, **jbig2refine.ts**) whose
   referred-to set contains no intermediate region refines **the page itself** —
   the reference is the page's current pixels under the region rectangle, and the
@@ -11259,17 +11295,14 @@ Source (`src/`):
   map is a transcription like the tables themselves, so it is asserted directly
   — measured, an end-to-end decode that only checks "does not throw" leaves a
   wrong export table entirely green.
-  **Note, decided in `utax.2` and recorded as unanchored:** a symbol
-  dictionary's aggregate text region shares the DICTIONARY's `IAID`/`IARDX`/
-  `IARDY` rather than keeping its own, which is T.88 §6.5.8.2.1's reading and
-  the natural shape under `IntSource`. `utax.5` had them separate. Only a
-  dictionary MIXING the `REFAGGNINST == 1` and `> 1` paths can observe the
-  difference — in `refagg_one` and `refagg_many` the other path never runs, so
-  the contexts it would have touched stay in their initial state and both
-  readings decode them identically, which is why the change moved no vector.
-  `refagg_mixed` exists for it and pins that our encoder and decoder agree; it
-  does NOT pin that the sharing matches T.88, since both halves are written from
-  the same reading.
+  **Mixed dictionaries (`utax.2`, `fdcy.3`):** a dictionary and its
+  aggregate text regions share `IAID`, `IARDX` and `IARDY`. Exercise both
+  single-instance refinement and aggregation in one dictionary. Only the
+  mixed case can distinguish a fresh context from the dictionary's history.
+  Compare `refagg_mixed` from the local encoder with the separately
+  generated `ext_symdict_refagg` case. The latter also has a final strip
+  terminator. Keep both [symbol tests](test/jbig2-refagg.test.ts) and
+  [rendered page comparisons](test/jbig2-pages.test.ts).
   **Invariant:** three reads differ under SBHUFF and the strip walk is otherwise
   the SAME one. CURT is `LOG2SBSTRIPS` RAW BITS (§6.4.5 3(c)(ii)) and RI is ONE
   raw bit (3(c)(iv)) — neither has a selector in the flag word, whose eight are
@@ -12745,17 +12778,20 @@ Source (`src/`):
 - **exportbundle.ts** collects selected HTML and SVG entry points, content-addressed assets and local navigation. SVG and fixed HTML share the raster shading patch renderer.
 - **html.ts**, **htmlsemantic.ts**, **htmlfixed.ts**, **htmlfont.ts**,
   **htmlfontembed.ts**, **imagehref.ts**, **sfntwrite.ts**, **woffwrite.ts** —
-  HTML conversion (`Page.ToHtml` / `Document.ToHtml`). `html.ts` is the entry and
-  options; **htmlsemantic.ts** serializes a `docmodel.ts` tree as reflowable
-  markup (structure type → tag via `TAG_FOR`, escaping, images as data URIs
-  from **imagehref.ts**, tables through `Table.toHtml()`) — it holds no walk of
-  its own, and `test/html-identity.test.ts` snapshots its output so the shared
-  model cannot silently move it; **htmlfixed.ts** reproduces
-  positioned pages by driving `pagerender.ts`'s `interpret` into an SVG/HTML sink.
-  Fonts: **htmlfont.ts** maps generic families to CSS stacks with browser-measured
-  ascents; **htmlfontembed.ts** subsets and re-emits embedded programs as
-  `@font-face` WOFF, assembling the sfnt with **sfntwrite.ts** (cmap/`otfFromCff`)
-  and compressing it with **woffwrite.ts**.
+  HTML conversion (`Page.ToHtml` and `Document.ToHtml`). **html.ts**
+  selects the mode and builds the shell. **htmlsemantic.ts** serializes
+  a `docmodel.ts` tree, with images from **imagehref.ts** and tables via
+  `Table.toHtml()`. Check the shared model with `test/html-identity.test.ts`.
+  **htmlfixed.ts** sends `pagerender.ts` operations to an SVG/HTML sink.
+  Vertical runs use `glyphOrigin` and `glyphDisplacement` per glyph
+  (`kf8h.4`). Compare the spacing against SVG in `test/vertical-writing.test.ts`.
+  The interpreter skips non-painting modes 3 and 7, so invisible OCR text
+  can appear in the semantic export and be absent from fixed output.
+  **htmlfont.ts** maps families to CSS stacks and measured ascents.
+  **htmlfontembed.ts** rebuilds the Unicode map with **sfntwrite.ts** and
+  writes WOFF with **woffwrite.ts**. Existing sfnt programs retain their
+  glyph data. `fragment: true` drops the shell, including the generated
+  font CSS and the rule that makes `.sel` spans transparent.
   **Invariant (`m9on`):** a Type 1 `/FontFile` is embedded too, converted to
   OpenType-CFF by `type1cff.ts` — the same path `AddFont` takes for a `.pfb`.
   ITS GLYPH IDS MUST BE TRANSLATED. `run()` collects `gidToCp` and `advances`
@@ -12833,12 +12869,15 @@ Source (`src/`):
   **Invariant:** a radio's `value` comes from that widget's own `/AP /N` key
   (`widgetOnState`), never `synthOnState`, and a choice's options through
   `parseOptions` + `displayOf` so an `[export, display]` entry keeps both
-  halves. `tabindex` runs across the DOCUMENT, so the counter is injected —
-  per-page indices would restart and interleave a multi-page form.
-  **Note:** unlike Go, which restricts `InteractiveForms` to its two
-  non-faithful modes, `forms` works with `backdrop: 'page'` — the restriction is
-  a property of Go's rasterizer, not of the format, and our raster pass takes
-  the same suppression set.
+  halves. Inject one `tabindex` counter per output document to keep the
+  tab order continuous across pages.
+  **Form output (`kf8h.1`):** controls use CropBox-relative CSS points
+  even on a MediaBox export. `annotations: false` skips painting appearances
+  independently of `forms`. A converted submit or reset button triggers a
+  search for the first SubmitForm push button in the whole PDF. If present,
+  its URL receives an HTML POST from the enclosing form. In a split bundle
+  each entry point contains only its own controls.
+  All three backdrops suppress the same converted widgets.
   **Note, measured:** what pins the double-draw rule is the pair of pixel probes
   inside a converted widget's own `/Rect` (converted → no ink, unconverted →
   ink) plus the `hideWidgets` SVG counts. The `<span>` guard in
@@ -12916,12 +12955,11 @@ Source (`src/`):
   embedded files. Payload paths identify shared filespecs across name-tree
   keys and catalog `/AF`. Import validates metadata, hashes and limits before
   it stages the detached objects and catalog changes for `Document` to publish.
-- **docaction.ts**, **nametree.ts** — catalog-level actions and the `/Root
-  /Names` vocabulary. `docaction.ts` is `/OpenAction` and the `/Names
-  /JavaScript` tree: what the DOCUMENT does, as against what activating an
-  annotation does, which is `annotation.ts`'s `/A`. Both halves are small, both
-  write to the catalog, and neither has anything the other lacks, so they share
-  a module rather than making a two-file feature with nothing in either file.
+- **docaction.ts**, **nametree.ts** — the catalog has one `/OpenAction`
+  and a separate `/Names/JavaScript` tree (lucg.4). Setting a destination
+  replaces an opening action and vice versa. Removing either leaves named
+  scripts intact. Check both locations after [conversion](docs/superpowers/notes/2026-12-18-authoring.md#catalog-actions).
+  Annotation actions live under `/A` in **annotation.ts**.
   **Invariant:** nothing here re-derives the action grammar. `encodeAction` and
   `parseStandaloneAction` in `actions.ts` are the one owner — the same rule
   links, push buttons and field `/AA` triggers already follow — which is what
@@ -15825,8 +15863,9 @@ output, and what the fixture does and does **not** cover:
 
 | Directory | Provenance | Covers |
 |---|---|---|
-| `fixtures/java-bookmarks/` | `PROVENANCE.md` | Java PdfBookmarkEditor XML for nested outlines, page-less headings and action strings. The Java import report records the resulting titles, destinations and expansion state for a tree appended to an existing outline. |
-| `fixtures/cpp-bookmarks/` | [PROVENANCE.md](test/fixtures/cpp-bookmarks/PROVENANCE.md) | C++ PdfBookmarkEditor XML declaring ISO8859-1. The C# importer reads numeric title references and reports unsupported styling and link targets (`eti2.1`). |
+| `fixtures/java-bookmarks/` | [PROVENANCE.md](test/fixtures/java-bookmarks/PROVENANCE.md) | Java PdfBookmarkEditor XML for nested outlines, page-less headings and action strings. The import report records titles, destinations and expansion state after an append. |
+| `fixtures/csharp-bookmarks/` | [PROVENANCE.md](test/fixtures/csharp-bookmarks/PROVENANCE.md) | .NET exports exercise eight views and nested titles. Compare saved destinations as well as XML because the pinned reader shifts coordinates and ignores Open. |
+| `fixtures/cpp-bookmarks/` | [PROVENANCE.md](test/fixtures/cpp-bookmarks/PROVENANCE.md) | Styled named destination and URI action, then a nested Unicode tree with literal UTF-8 attribute bytes under ISO8859-1. Compare both title readers and the three reverse checks (`eti2.1`, `eti2.2`). |
 | `fixtures/itext-aesv4/` | [PROVENANCE.md](test/fixtures/itext-aesv4/PROVENANCE.md) | Two iText Core 9.3.0 V6/R7 inputs cover encrypted and clear XMP, object streams and password roles. `test/aesv4.test.ts` also corrupts authenticated values and checks rewrite choices. |
 | `fixtures/legacy-adobe-signatures/` | `PROVENANCE.md` | Four OpenSSL-signed PDFs cover both historical Adobe subfilters, single and array `/Cert` entries, and encapsulated CMS with and without signed attributes. A supplied root and fixed verification time exercise certificate trust. |
 | `fixtures/postscript-oracle/` | `PROVENANCE.md` | Ghostscript 10.07.1 PDF and direct-source RGB PNG references for thirteen PS/EPS inputs, including untouched Illustrator tiger and upstream colorcir. Exact supplied fonts/encoding, 144 dpi unhinted raster, literal geometry, foreground regions and mutations. A documented RGB interpolation exception does not claim matching kernels. |

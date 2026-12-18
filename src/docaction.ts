@@ -72,7 +72,7 @@ export function removeOpenAction(doc: Document): void {
 
 /** One entry of the document-level JavaScript name tree. */
 export interface DocumentJavaScript {
-  /** The name-tree key. Viewers run every entry at open, in name order. */
+  /** Name-tree key. Script execution depends on the viewer. */
   name: string;
   /** The script text. */
   script: string;

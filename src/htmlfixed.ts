@@ -17,9 +17,9 @@ import { EmbeddedFontRegistry } from './htmlfontembed.js';
 import { BlendMode } from './blend.js';
 import { rethrowLimit } from './errors.js';
 
-/** RenderSink that paints non-text ops onto an internal SvgSink backdrop and
- *  diverts each glyph run to an absolutely positioned <span>. One interpret()
- *  pass yields both layers, so text is never drawn twice. */
+/** One interpret pass supplies SVG graphics and positioned HTML spans.
+ *  Vertical runs emit a span per mapped glyph. A successful raster pass
+ *  replaces the SVG, retaining these spans for display or selection. */
 class HtmlSink implements RenderSink {
   private spans: string[] = [];
   constructor(private svg: SvgSink, private fonts: FontRegistry, private embed?: EmbeddedFontRegistry) {
@@ -176,9 +176,8 @@ function pageLinks(page: Page, matrix: Matrix, resolve: LinkResolver): string {
   return links.join('');
 }
 
-/** Build the fixed-mode body — one `<div class="pg">` per page — plus the
- *  document-wide font-class CSS. Never throws per page: a page that fails
- *  mid-walk contributes whatever was emitted, matching renderPageToSvg. */
+/** Build the page containers and shared font CSS. Recoverable errors in
+ *  the vector walk preserve emitted content. Resource limits propagate. */
 export function fixedBody(doc: Document, pages: Page[], opts: HtmlOptions): { body: string; css: string } {
   return runOperation('fixedBody', undefined, (context) => fixedBodySteps(doc, pages, opts, context));
 }

@@ -1,5 +1,8 @@
 # Tagged-PDF `/Table` Structure-Tree Extraction Implementation Plan
 
+> `blmd.2` adds [page slices of a tagged table](../notes/2026-12-18-accessible-structure.md)
+> for document extraction and Excel export.
+
 > **For agentic workers:** REQUIRED SUB-SKILL: Use superpowers:subagent-driven-development (recommended) or superpowers:executing-plans to implement this plan task-by-task. Steps use checkbox (`- [ ]`) syntax for tracking.
 
 **Goal:** Reconstruct tables from a tagged PDF's `/Table → TR → TH/TD` structure tree — authoritative rows/cells/spans plus header/scope/section/summary semantics — and use it automatically from `Page.GetTables()` when available, falling back to geometry.

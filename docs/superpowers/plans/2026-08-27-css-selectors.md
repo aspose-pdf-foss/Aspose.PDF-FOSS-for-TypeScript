@@ -1,5 +1,8 @@
 # CSS Selectors Implementation Plan
 
+> **Current behaviour (zch2.2.2, zch2.2.4, zch2.2.5).** Selector matching now includes `:has()`, `:lang()` and `:dir()`.
+> [README](../../../README.md#render-html-to-pdf) · [Verification](../notes/2026-12-18-html-import.md#parsing-and-css)
+
 > **For agentic workers:** REQUIRED SUB-SKILL: Use superpowers:subagent-driven-development (recommended) or superpowers:executing-plans to implement this plan task-by-task. Steps use checkbox (`- [ ]`) syntax for tracking.
 
 **Goal:** Parse CSS selectors out of a qualified rule's prelude, match them against the `HtmlElement` tree, and compute their specificity — the second of `zch2.2`'s three pieces, and the last one `zch2.2.3` (the cascade) is waiting on.

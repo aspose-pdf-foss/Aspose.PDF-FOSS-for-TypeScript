@@ -93,8 +93,9 @@ export class Table {
     public rows: TableRow[],
     /** Tagged path only: the table's `/Summary`. */
     public summary?: string,
-    /** For a stitched table: the contributing page rectangles, in page order.
-     *  Absent for a single-page (non-stitched) table. */
+    /** Contributing rectangles in page order for a stitched table. Each
+     *  page is a zero-based index into Document.Pages. Coordinates remain
+     *  local to that page. Absent for an unstitched table. */
     public pageSpans?: { page: number; quad: Rect }[],
   ) {}
 

@@ -1,5 +1,8 @@
 # Form XObject Template API Implementation Plan
 
+> **Implemented (lucg.3).** The first placement freezes the form. Tag each placement on its destination page.
+> [Place a reusable template](../../../README.md#place-a-reusable-template) · [Verification](../notes/2026-12-18-authoring.md#template-placement)
+
 > **For agentic workers:** REQUIRED SUB-SKILL: Use superpowers:subagent-driven-development (recommended) or superpowers:executing-plans to implement this plan task-by-task. Steps use checkbox (`- [ ]`) syntax for tracking.
 
 **Goal:** Let a caller author a reusable Form XObject — `doc.NewTemplate(w, h)`, drawn into with every existing authoring API, then `PlaceOn` any number of pages from one allocated object.

@@ -1,5 +1,8 @@
 # PDF → HTML export (`doc.ToHtml` / `page.ToHtml`)
 
+> **Current behaviour (kf8h).** Use semantic markup or choose a backdrop within fixed mode.
+> [HTML options](../../../README.md#export-pdf-to-html) · [Verification](../notes/2026-12-18-html-export.md#check-the-backdrops)
+
 Issue: `aspose-pdf-foss-for-ts-hdx`
 
 ## Goal

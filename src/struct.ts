@@ -572,10 +572,10 @@ export class StructElement {
     return allocContentMcid(this.doc, this, page);
   }
 
-  /** Tag existing page content under this element: allocate an MCID and wrap the
-   *  top-level show/`Do` ops whose content falls in `region` in
-   *  `/<Type> <</MCID n>> BDC … EMC`. Returns the MCID, or -1 when the region has
-   *  no top-level content. */
+  /** Tag the range of top-level show or `Do` operations selected by
+   *  `region` in each affected page content stream. Each stream gets
+   *  its own MCID under this element. Returns the first MCID or -1
+   *  when no top-level content qualifies. */
   MarkContent(page: Page, region: Rect): number {
     return markContentRegion(this.doc, this, page, region);
   }

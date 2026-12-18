@@ -1,0 +1,75 @@
+# HTML export verification
+
+For semantic output, check [character styles](2026-12-18-extraction-fidelity.md#styles-and-content-streams).
+For the reverse conversion, see [HTML import](2026-12-18-html-import.md).
+
+Epic `kf8h` covers the fixed layout of [PDF to HTML](../../../README.md#export-pdf-to-html).
+There are two values of `mode`. The three graphics choices apply within
+`'fixed'`. Test the complete HTML document when checking presentation.
+A fragment intentionally omits the page styles and generated font CSS.
+
+| Issue | What to compare | Source and regression tests |
+|---|---|---|
+| `kf8h.1` | Converted widgets, retained appearances and the enclosing form | [Controls](../../../src/htmlforms.ts), [markup](../../../test/html-forms.test.ts), [suppression](../../../test/html-forms-suppress.test.ts), [barcodes](../../../test/html-forms-barcode.test.ts) |
+| `kf8h.2` | The same text rectangle in each PNG and the matching span style | [Fixed layout](../../../src/htmlfixed.ts), [raster and fallback cases](../../../test/html-raster-backdrop.test.ts) |
+| `kf8h.3` | Inline SVG, paths, images and positioned text in the existing vector default | [Shell and styles](../../../src/html.ts), [fixed output](../../../test/html.test.ts), [assets and links](../../../test/export-bundle.test.ts) |
+| `kf8h.4` | Vertical glyph positions with mapped and embedded fonts | [Vertical writing tests](../../../test/vertical-writing.test.ts), [CJK metrics](2026-12-17-cjk-text.md) |
+
+## Run locally
+
+```sh
+npm test -- test/html.test.ts test/html-identity.test.ts test/html-raster-backdrop.test.ts test/html-forms test/text-render-mode.test.ts test/vertical-writing.test.ts test/export-bundle.test.ts test/control-export.test.ts test/export-emphasis.test.ts test/link-export.test.ts test/readme-api.test.ts
+```
+
+## Check the backdrops
+
+1. Run [`exportReadingCopy`](../../../README.md#export-pdf-to-html) on
+   three pages with distinct text. Check the title and all three texts.
+   Run [`exportSelectedPages`](../../../README.md#export-selected-pages-and-assets)
+   on the same bytes. Expect HTML entry points for pages 3 and 1 in that
+   order and an SVG entry point for page 1.
+2. On a page with text and a drawing, compare `mode: 'fixed'` with an
+   explicit `backdrop: 'vector'`. Expect identical strings, one SVG per
+   page and text in the positioned spans. Check curves and strokes in
+   the SVG. With `fragment: true` the spans remain but the styles disappear.
+3. For `'raster'` and `'page'`, decode the emitted PNG with the
+   [test helper](../../../test/helpers/decode-png.ts). Check the same
+   glyph rectangle. Only `'page'` should have glyph ink there. It also
+   needs `class="pg sel"` and the transparent span rule. Both images
+   retain the drawing. A recoverable raster failure should restore SVG
+   and visible text together.
+4. Run [`exportScan`](../../../README.md#choose-an-html-backdrop) on
+   [the generic JBIG2 PDF](../../../test/helpers/jbig2-fixtures.ts).
+   It uses scale 2. At scale 1 both PNG backdrops contain 74 black pixels
+   on a 16 × 16 grid. The vector path produces a grey placeholder.
+   See the [sample checks](2026-12-18-jbig2-decoding.md#check-the-public-api).
+5. Compare invisible `3 Tr` text in `GetText()`, semantic HTML and fixed
+   HTML. It remains extractable and can appear in semantic HTML. The
+   [rendering tests](../../../test/text-render-mode.test.ts) check that
+   it contributes no fixed span.
+
+## Check widget conversion
+
+Run [`exportForm`](../../../README.md#export-fillable-html-forms) with
+[`buildFormPdf()`](../../../test/helpers/build-form-pdf.ts). Check the
+value Bob, the radio export names, selected choice and inherited field
+name. There is no enclosing form. With
+[`buildFormButtonsPdf()`](../../../test/helpers/build-form-buttons-pdf.ts)
+inspect the POST action, submit and reset controls and disabled signatures.
+Inspect the markup locally without submitting it.
+
+Use the barcode test's ordinary field and barcode on one page. Repeat
+with all three backdrops. Only the ordinary field becomes an input.
+With annotations enabled the barcode still draws. With `annotations: false`
+the control remains and the barcode appearance disappears. For a painted
+widget, compare pixels in its rectangle with conversion on and off.
+An empty appearance cannot demonstrate suppression.
+
+## Check vertical writing
+
+Use the three-glyph fixture in the vertical writing tests. Compare the
+difference between successive HTML span origins with the SVG `tspan`
+offsets. The HTML top includes a font ascent adjustment. Check both the
+default and explicit vertical metrics, a changed font size and
+`fonts: 'embed'`. A correct character sequence alone cannot show whether
+the glyphs landed in a column.

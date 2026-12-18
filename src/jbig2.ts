@@ -1,6 +1,7 @@
 // JBIG2 image decode — ITU-T T.88, embedded (PDF) organization only.
-// Orchestrates segment parsing and page assembly; the entropy-coded region and
-// symbol-dictionary bodies live in jbig2generic.ts / jbig2symbol.ts / jbig2text.ts.
+// Select the first page, resolve dictionaries, regions and Huffman tables by
+// segment number, then composite immediate regions. The generic, text,
+// refinement, halftone and symbol dictionary decoders share bitmap operations.
 import { PdfParseError, UnsupportedFeatureError } from './errors.js';
 import { LoadLimits } from './loadlimits.js';
 import { decodeGeneric } from './jbig2generic.js';
@@ -41,7 +42,9 @@ export interface SegmentHeader {
   rows?: number;
 }
 
-/** Parse the embedded-organization segment headers (T.88 §7.2). */
+/** Parse embedded segment headers (T.88 §7.2). Only immediate generic
+ *  regions (38/39) can end with a marker and row count in place of a
+ *  known data length. The resolved length includes that trailer. */
 export function parseSegments(data: Uint8Array): SegmentHeader[] {
   return Array.from(segmentHeaders(data));
 }
@@ -135,10 +138,9 @@ export function parseRegionInfo(
   return { width, height, x: s32(data, start + 8), y: s32(data, start + 12), combOp: data[start + 16] & 7, bodyStart: start + 17 };
 }
 
-/** An intermediate region segment's decoded result (T.88 §7.4): the bitmap plus
- *  the region rectangle it was decoded for, held under its segment number for a
- *  later segment to consume. A refinement region needs both — the pixels as its
- *  reference, and the rectangle to align that reference against its own. */
+/** Store an intermediate bitmap and its region metadata by segment number.
+ *  A refinement segment consumes the bitmap with zero reference offsets.
+ *  The intermediate region itself never paints on the page. */
 export interface Buffered { bitmap: Bitmap; info: RegionInfo }
 
 /** Read a signed 8-bit AT-pixel coordinate. */
@@ -266,8 +268,10 @@ export function selectSymbolTables(flags: number, custom: HuffmanTable[], at = 0
   };
 }
 
-/** Decode an embedded JBIG2 image stream to packed 1-bpp samples. `globals` is
- *  the decoded `/JBIG2Globals` stream (shared segments), if any. */
+/** Decode the first embedded page using the PDF image width and height.
+ *  Shared segments from decoded `/JBIG2Globals` can supply references.
+ *  Pack each row MSB first, with zero for black under default DeviceGray.
+ *  See packBitmap for the polarity change from the internal bitmap. */
 export function decodeJbig2(
   data: Uint8Array, globals: Uint8Array | undefined, width: number, height: number,
   limits: LoadLimits = LoadLimits.defaults,

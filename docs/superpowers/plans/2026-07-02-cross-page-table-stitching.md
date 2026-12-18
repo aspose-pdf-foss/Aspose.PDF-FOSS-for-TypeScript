@@ -1,5 +1,8 @@
 # Cross-Page Table Stitching Implementation Plan
 
+> `blmd.2` groups tagged slices by structure owner. Column alignment still
+> applies to [untagged grids](../notes/2026-12-18-accessible-structure.md).
+
 > **For agentic workers:** REQUIRED SUB-SKILL: Use superpowers:subagent-driven-development (recommended) or superpowers:executing-plans to implement this plan task-by-task. Steps use checkbox (`- [ ]`) syntax for tracking.
 
 **Goal:** Merge a table's continuation on the next page back into one logical `Table`, exposed as a pure `stitchTables()` engine plus a `Document.GetTables()` wrapper.

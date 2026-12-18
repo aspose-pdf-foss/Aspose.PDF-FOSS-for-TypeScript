@@ -1,5 +1,8 @@
 # JBIG2 Huffman infrastructure — bit reader, tables B.1–B.15, segment 53 — Implementation Plan
 
+> **Current behaviour (utax.6).** Segment 53 supplies custom tables for symbols and text.
+> [JBIG2 decoding](../../../README.md#jbig2-decoding) · [Verification](../notes/2026-12-18-jbig2-decoding.md#coding-paths)
+
 > **For agentic workers:** REQUIRED SUB-SKILL: Use superpowers:subagent-driven-development (recommended) or superpowers:executing-plans to implement this plan task-by-task. Steps use checkbox (`- [ ]`) syntax for tracking.
 
 **Goal:** A new leaf module `src/jbig2huffman.ts` holding everything the two Huffman consumers will need: an MSB-first bit reader with an explicit `align()`, the table model with T.88 B.3's canonical code assignment, the fifteen standard tables B.1–B.15 as literal data, and custom-table segment 53 parsed and stored in `tablesBySeg`. Segment 53 stops reaching `default:`.

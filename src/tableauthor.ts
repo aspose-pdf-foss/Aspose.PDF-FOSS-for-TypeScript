@@ -433,8 +433,8 @@ function validateHeader(h: unknown): void {
   throw new TypeError("header must be a boolean, 'row', or 'column'");
 }
 
-/** One cell in a table row: a text string, optional per-cell style, and how many
- *  columns it spans. */
+/** One authored cell. The builder retains the requested column and row
+ *  spans. Layout limits row spans to the table and repeating-header bounds. */
 export class CellBuilder {
   /** @internal Position of a local HTML destination on the cell's border box. */
   markAnchor?: Extract<BlockAtomic, { mark: unknown }>['mark'];

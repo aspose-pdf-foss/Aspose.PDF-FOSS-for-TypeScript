@@ -1,5 +1,8 @@
 # CSS selectors: parse, match and specificity — design
 
+> **Current behaviour (zch2.2.2, zch2.2.4, zch2.2.5).** Selector matching now includes `:has()`, `:lang()` and `:dir()`.
+> [README](../../../README.md#render-html-to-pdf) · [Verification](../notes/2026-12-18-html-import.md#parsing-and-css)
+
 Issue: `zch2.2.2`, under `zch2.2`, under epic `zch2` (HTML to PDF conversion,
 `gap-vs-java`).
 Date: 2026-08-27.

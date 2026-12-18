@@ -1,5 +1,8 @@
 # `.dfont` indexing and embedding — design
 
+> **Implemented (l1my.6–7).** The real four-face FontForge fixture shipped in `2a9aa199`.
+> [Find a font by family name](../../../README.md#find-a-font-by-family-name) · [Verification](../notes/2026-12-18-font-sourcing.md#verify-the-suitcase)
+
 Issue: `l1my.6`, under epic `l1my` (Font sourcing by name, `gap-vs-go`).
 Date: 2026-08-25.
 

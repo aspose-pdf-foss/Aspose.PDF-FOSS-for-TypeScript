@@ -37,14 +37,9 @@ export interface TextMatch {
 
 /** Scope for a text search. */
 export interface SearchOptions extends TextReadOptions {
-  /** Restrict the search to this page-space rectangle. A glyph is in or out by
-   *  its quad's CENTROID, never partly in.
-   *
-   *  **Invariant:** the containment rule is `extractTables`' rule, deliberately.
-   *  Centroid rather than intersection makes the answer independent of glyph
-   *  size, so a large glyph straddling the edge does not join both sides — and
-   *  two features answering "is this inside the region" differently is how a
-   *  search and a table extraction come to disagree about one page. */
+  /** Page-space [x0, y0, x1, y1], including all four edges. Filter by
+   *  each glyph quad's centre before assembling words and lines, as in
+   *  table extraction. A word crossing the boundary can match in part. */
   region?: Rect;
   /** Report text the document's default optional-content configuration HIDES.
    *

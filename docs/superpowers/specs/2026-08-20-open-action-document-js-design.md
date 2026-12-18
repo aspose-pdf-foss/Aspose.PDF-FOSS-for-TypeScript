@@ -1,5 +1,8 @@
 # Catalog /OpenAction and the document JavaScript name tree
 
+> **Implemented (lucg.4).** Check the opening action and named scripts separately after conversion.
+> [Set document open behaviour and document-level JavaScript](../../../README.md#set-document-open-behaviour-and-document-level-javascript) · [Verification](../notes/2026-12-18-authoring.md#catalog-actions)
+
 Design for `aspose-pdf-foss-for-ts-lucg.4`, the fourth and last child of the
 `Authoring breadth` epic (`lucg`). The library reads and *deletes* both
 constructs and offers no way to author either.

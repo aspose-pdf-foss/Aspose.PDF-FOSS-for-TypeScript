@@ -1,5 +1,8 @@
 # CSS tables, images and links — design
 
+> **Current behaviour (zch2.6).** Images can share a line with text. Check the saved PDF for table spans and link destinations.
+> [README](../../../README.md#supply-html-resources-and-controls) · [Verification](../notes/2026-12-18-html-import.md#import-and-placement)
+
 Issue: `zch2.6`, under epic `zch2` (HTML to PDF conversion, `gap-vs-java`).
 Date: 2026-08-31.
 

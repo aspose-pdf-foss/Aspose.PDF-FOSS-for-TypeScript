@@ -1,5 +1,8 @@
 # Type 1 embedding and indexing — design
 
+> **Implemented (l1my.5).** For a `.t1` file use direct loading or register its folder with `sniff: true`.
+> [Embedding a font (arbitrary Unicode)](../../../README.md#embedding-a-font-arbitrary-unicode) · [Verification](../notes/2026-12-18-font-sourcing.md#isolate-discovery-from-loading)
+
 Issue: `l1my.5`, under epic `l1my` (Font sourcing by name, `gap-vs-go`).
 Date: 2026-08-24.
 

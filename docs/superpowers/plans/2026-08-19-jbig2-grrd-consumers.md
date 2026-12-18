@@ -1,5 +1,8 @@
 # JBIG2 GRRD consumers — symbol-dict REFAGG and text-region SBREFINE — Implementation Plan
 
+> **Current behaviour (utax.5).** Keep both mixed-dictionary fixtures. They differ in how the last strip ends.
+> [JBIG2 decoding](../../../README.md#jbig2-decoding) · [Verification](../notes/2026-12-18-jbig2-decoding.md#coding-paths)
+
 > For current page isolation, composition and aggregate handling, follow `fdcy.1–3`.
 > See the [verification guide](../notes/2026-12-17-scanned-images-and-embedded-fonts.md).
 

@@ -2,7 +2,8 @@
 
 The conformance corpus for the HTML parser's tree-construction stage, here to
 validate `src/htmltree.ts` against expectations this repo did not author. See
-`docs/superpowers/specs/2026-08-26-html5-tree-construction-design.md`.
+[the design](../../../docs/superpowers/specs/2026-08-26-html5-tree-construction-design.md)
+and [current checks](../../../docs/superpowers/notes/2026-12-18-html-import.md#parsing-and-css).
 
 **Source:** <https://github.com/web-platform-tests/wpt>, `html/syntax/parsing/resources`
 (BSD-3-Clause). Downloaded verbatim, not regenerated.

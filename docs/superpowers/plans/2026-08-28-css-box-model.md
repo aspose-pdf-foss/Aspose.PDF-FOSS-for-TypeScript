@@ -1,5 +1,8 @@
 # Box Model Implementation Plan
 
+> **Current behaviour (zch2.3).** Use percentage sizes and collapsed margins to test the width supplied during import.
+> [README](../../../README.md#mix-html-with-flow-content) · [Verification](../notes/2026-12-18-html-import.md#parsing-and-css)
+
 > **For agentic workers:** REQUIRED SUB-SKILL: Use superpowers:subagent-driven-development (recommended) or superpowers:executing-plans to implement this plan task-by-task. Steps use checkbox (`- [ ]`) syntax for tracking.
 
 **Goal:** Turn `zch2.2.3`'s `Map<HtmlElement, ComputedStyle>` into a box tree — box generation, the two formatting contexts, margin collapsing, used widths, insets and float classification — without positioning anything.

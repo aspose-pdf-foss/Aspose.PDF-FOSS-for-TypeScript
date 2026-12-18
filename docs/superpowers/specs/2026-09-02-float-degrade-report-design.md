@@ -1,5 +1,8 @@
 # Content too tall for a column: stop throwing, and report — design
 
+> **Current behaviour (zch2.16).** Automatic pagination can scale images or report overflow. A fixed rectangle can return an unplaced remainder.
+> [README](../../../README.md#continue-html-in-another-rectangle) · [Verification](../notes/2026-12-18-html-import.md#import-and-placement)
+
 **Issue:** `zch2.16`. Filed as "an over-tall CSS float degrades to in-flow
 silently". **That premise is wrong**, and probing it is what produced this spec.
 

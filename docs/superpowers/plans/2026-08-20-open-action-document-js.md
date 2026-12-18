@@ -1,5 +1,8 @@
 # Catalog /OpenAction and Document JavaScript Implementation Plan
 
+> **Implemented (lucg.4).** Check the opening action and named scripts separately after conversion.
+> [Set document open behaviour and document-level JavaScript](../../../README.md#set-document-open-behaviour-and-document-level-javascript) · [Verification](../notes/2026-12-18-authoring.md#catalog-actions)
+
 > **For agentic workers:** REQUIRED SUB-SKILL: Use superpowers:subagent-driven-development (recommended) or superpowers:executing-plans to implement this plan task-by-task. Steps use checkbox (`- [ ]`) syntax for tracking.
 
 **Goal:** Let a caller author what the document does when it opens — `doc.SetOpenDestination` / `doc.SetOpenAction` — and carry document-level scripts through `doc.SetJavaScript`, over a name-tree helper that stops `/Dests`, `/EmbeddedFiles` and `/JavaScript` being three copies of one pruning rule.

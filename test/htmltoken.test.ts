@@ -382,7 +382,7 @@ describe('the CDATA routing seam', () => {
     expect(errors.map((e) => e.code)).not.toContain('cdata-in-html-content');
   });
 
-  // The default is what keeps zch2.1.1's 7,032 cases untouched.
+  // A standalone tokenizer has no foreign element as its context.
   it('defaults to HTML content when no callback is given', () => {
     const t = new HtmlTokenizer('<![CDATA[a]]>');
     expect(t.next()).toEqual({ kind: 'comment', data: '[CDATA[a]]' });

@@ -2,7 +2,8 @@
 
 Chrome's computed style for a set of documents, here to validate the cascade
 in `src/csscascade.ts` and `src/csscompute.ts` against expectations this repo
-did not author. See `docs/superpowers/specs/2026-08-28-css-cascade-design.md`.
+did not author. See [the design](../../../docs/superpowers/specs/2026-08-28-css-cascade-design.md)
+and [current checks](../../../docs/superpowers/notes/2026-12-18-html-import.md#parsing-and-css).
 
 **GENERATED, not vendored,** the way `test/fixtures/svg/` and
 `test/fixtures/css-selectors/` are: WPT's cascade tests are `testharness.js`

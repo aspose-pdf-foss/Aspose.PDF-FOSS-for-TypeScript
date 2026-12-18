@@ -84,17 +84,11 @@ export class Template {
     this.drawPage = new Page(doc, this.dict, 0);
   }
 
-  /** The page to draw the template's content into, in template space
-   *  (`[0, 0, width, height]`). Every ordinary authoring API works on it.
-   *
-   *  Throws once the template has been placed: the form is built on the first
-   *  {@link PlaceOn} and cannot change afterwards. Silently ignoring the edit
-   *  is the failure mode worth spending a throw on — it reads as the drawing
-   *  call being broken rather than as a lifecycle mistake.
-   *
-   *  Note that logical structure inside a template is NOT supported: a `tag:`
-   *  or `MarkContent` here would write /Pg references to a page that is never
-   *  written to the file. Tag the *placement* instead. */
+  /** Draw in local coordinates from `[0, 0]` to `[width, height]` before
+   *  placing the template. The page stays outside the document's page tree.
+   *  Only content and resources go into the form. Add annotations and
+   *  structure on the destination page. Access after placement throws
+   *  TypeError, so finish any buffered drawing before calling {@link PlaceOn}. */
   get page(): Page {
     if (this.form !== undefined)
       throw new TypeError(
@@ -136,11 +130,13 @@ export class Template {
     return this.form;
   }
 
-  /** Draw this template onto `page` inside `rect` (`[x, y, w, h]`). Builds the
-   *  form on the first call and freezes the template.
+  /** Place this drawing on a page of the same document. The rectangle is
+   *  `[x, y, width, height]` with positive dimensions. The first placement
+   *  freezes the form. An empty template throws TypeError.
    *
-   *  The same template may be placed any number of times, on any number of
-   *  pages of this document, and costs one Form XObject in total. */
+   *  Mark each placement independently. An existing `tag` takes precedence
+   *  over `alt`, which needs a structure tree to create a Figure. Use
+   *  `artifact: true` alone for decoration. */
   PlaceOn(
     page: Page, rect: [number, number, number, number], opts: PlaceOptions = {},
   ): void {

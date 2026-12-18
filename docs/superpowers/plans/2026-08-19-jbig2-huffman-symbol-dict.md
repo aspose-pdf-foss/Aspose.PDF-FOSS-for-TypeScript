@@ -1,5 +1,8 @@
 # JBIG2 Huffman symbol dictionary and the IntSource seam — Implementation Plan
 
+> **Current behaviour (utax.2).** A common height-class walk handles both integer sources.
+> [JBIG2 decoding](../../../README.md#jbig2-decoding) · [Verification](../notes/2026-12-18-jbig2-decoding.md#coding-paths)
+
 > **For agentic workers:** REQUIRED SUB-SKILL: Use superpowers:subagent-driven-development (recommended) or superpowers:executing-plans to implement this plan task-by-task. Steps use checkbox (`- [ ]`) syntax for tracking.
 
 **Goal:** `decodeSymbolDict` stops throwing on `SDHUFF`. Getting there means introducing the seam the whole epic has been building toward: `IntSource`, so the symbol dictionary and the text region read *"decode DH using SDHUFFDH or IADH"* as one call rather than hard-wiring the arithmetic half of that sentence.

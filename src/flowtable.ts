@@ -94,11 +94,8 @@ class TableElement implements FlowElement {
       height += h + gap;
       rows++;
     }
-    // A rowSpan group is atomic: back off to a legal cut. Reaching 0 returns
-    // the existing "not one row fits, retry in the next column" result, and the
-    // engine's "does not fit in an empty column" error then covers a group
-    // taller than a whole column — exactly the atomic-element rule an oversized
-    // image already meets.
+    // Back up to a boundary outside every row span. With no safe cut the
+    // flow retries in a fresh column, then allows natural-size overflow.
     while (rows > start && !safeBreak[rows]) {
       rows--;
       height -= rowHeights[rows] + gap;
@@ -150,8 +147,7 @@ class TableElement implements FlowElement {
     const { widths, rowHeights, grid } = this.metrics(ctx.width);
     if (widths.length === 0) return { usedHeight: 0, remainder: null, drew: false };
     const { rows, height, start } = this.slice(rowHeights, ctx, grid.safeBreak);
-    // Not one row fits: retry in the next column. The engine throws if that
-    // happens at the start of an EMPTY column, exactly as for an oversized image.
+    // The flow decides whether to advance or allow an oversized group.
     if (rows === start) return { usedHeight: 0, remainder: this, drew: false };
 
     // Built on the first PAINTED slice, so a tagged flow whose table never draws
@@ -214,10 +210,9 @@ function lowerTableNotes(t: TableBuilder): TableBuilder {
 /** Build a table element. The builder behind `Flow.AddTable`; use it to compose
  *  the `blocks` of a list item or the contents of a block quote.
  *
- *  The table splits by ROW across columns and pages, repeating whatever
- *  `setRepeatingRowsCount` names. A row taller than an empty column reaches the
- *  engine's "does not fit in an empty column" error, as any atomic element
- *  does. */
+ *  Breaks fall between rows outside any spanning cell. The flow may
+ *  omit a repeated header to fit new content. A group taller than an
+ *  empty column can overflow at its natural size. */
 export function table(t: TableBuilder, o: FlowTableOptions = {}): FlowElement[] {
   return tableElements(t, o);
 }

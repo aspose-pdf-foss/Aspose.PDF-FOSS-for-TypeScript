@@ -423,17 +423,10 @@ export type {
 } from './mdast.js';
 
 // ---- HTML parsing (zch2.1) ------------------------------------------------
+// ---- HTML parsing (zch2.1, zch2.8) ----------------------------------------
 //
-// parseHtml alone. parseHtmlFragment is implemented and fully tested but not
-// exported: nothing in this epic can call it, since zch2.5's entry points take
-// a PDF target rather than an HTML element and so have no context to pass.
-// The mutation helpers stay internal too — a caller reading a parse result
-// does not need them, and exporting them would commit this library to a
-// DOM-editing API before anyone has asked for one.
-// zch2.8 adds parseHtmlBytes as a SIBLING rather than widening parseHtml's
-// signature: parseHtml is what the 8,862 vendored cases anchor and it keeps
-// taking a string. The sniffing helpers in htmlencoding.ts stay internal —
-// they are how the entry point works, not a vocabulary a caller needs.
+// Strings and encoded bytes share the same public tree. Fragment parsing,
+// tree mutation and encoding detection helpers stay internal.
 export { parseHtml, parseHtmlBytes } from './htmltree.js';
 export type { ParseHtmlBytesOptions } from './htmltree.js';
 export type {

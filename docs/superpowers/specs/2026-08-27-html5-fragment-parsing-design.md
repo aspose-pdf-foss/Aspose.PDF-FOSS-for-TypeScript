@@ -1,5 +1,8 @@
 # HTML5 fragment parsing, and the `parseHtml` export — design
 
+> **Current behaviour (zch2.1.3.3, zch2.8).** Contextual fragments remain internal. Public callers can parse complete strings or encoded bytes.
+> [README](../../../README.md#html) · [Verification](../notes/2026-12-18-html-import.md#parsing-and-css)
+
 Issue: `zch2.1.3.3`, under `zch2.1.3`, under `zch2.1`, under epic `zch2`
 (HTML to PDF conversion, `gap-vs-java`).
 Date: 2026-08-27.

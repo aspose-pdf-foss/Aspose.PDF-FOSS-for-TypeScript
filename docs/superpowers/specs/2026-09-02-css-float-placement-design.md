@@ -1,5 +1,8 @@
 # CSS float placement — design
 
+> **Current behaviour (zch2.10).** Lines narrow beside floats and regain width below them. A tall float can continue in another column.
+> [README](../../../README.md#mix-html-with-flow-content) · [Verification](../notes/2026-12-18-html-import.md#import-and-placement)
+
 **Issue:** `zch2.10` — a floated box is laid out in flow and reported; it should
 narrow the channel like a real float.
 

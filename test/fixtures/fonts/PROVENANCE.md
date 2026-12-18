@@ -1,5 +1,12 @@
 # Font test fixtures — provenance
 
+The [font sourcing checks](../../../docs/superpowers/notes/2026-12-18-font-sourcing.md)
+use the four-face Liberation Sans suitcase for family matching. Load WOFF2
+by file or bytes. The Nimbus Sans `.t1` file needs `sniff: true` for folder
+lookup because of its extension.
+
+## WOFF2 fixtures
+
 WOFF2 files from trusted encoders, here to validate `sfntFromWoff` against bytes
 it did not produce. See
 `docs/superpowers/specs/2026-07-20-woff2-real-fixture-design.md`.

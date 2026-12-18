@@ -1,5 +1,8 @@
 # Inline `<svg>` Implementation Plan
 
+> **Current behaviour (zch2.12).** Inline SVG uses the SVG importer. Inspect `skipped` for rendering problems.
+> [README](../../../README.md#supply-html-resources-and-controls) · [Verification](../notes/2026-12-18-html-import.md#import-and-placement)
+
 > **For agentic workers:** REQUIRED SUB-SKILL: Use superpowers:subagent-driven-development (recommended) or superpowers:executing-plans to implement this plan task-by-task. Steps use checkbox (`- [ ]`) syntax for tracking.
 
 **Goal:** an inline `<svg>` in an HTML document draws through the existing SVG

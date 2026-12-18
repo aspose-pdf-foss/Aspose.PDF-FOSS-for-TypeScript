@@ -1,5 +1,8 @@
 # Table rowSpan — model, measure, render, and tagged /RowSpan
 
+> **Implemented (lucg.1).** Use effective spans for both pagination and tagged cells.
+> [Span table rows and columns](../../../README.md#span-table-rows-and-columns) · [Verification](../notes/2026-12-18-authoring.md#table-spans)
+
 Design for `aspose-pdf-foss-for-ts-lucg.1`, the first child of the
 `Authoring breadth` epic (`lucg`). The authoring table has had `colSpan` since
 it shipped; it has never had a vertical span. Go's table authoring does, and

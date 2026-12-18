@@ -1,5 +1,8 @@
 # HTML5 Foreign Content Implementation Plan
 
+> **Current behaviour (zch2.1.3.1).** Parsing preserves SVG and MathML namespaces. Inline SVG also has a PDF rendering path.
+> [README](../../../README.md#html) · [Verification](../notes/2026-12-18-html-import.md#parsing-and-css)
+
 > **For agentic workers:** REQUIRED SUB-SKILL: Use superpowers:subagent-driven-development (recommended) or superpowers:executing-plans to implement this plan task-by-task. Steps use checkbox (`- [ ]`) syntax for tracking.
 
 **Goal:** Parse SVG and MathML subtrees into their own namespaces, turning on 207 more vendored WPT cases and taking the in-scope corpus from 1,317 to 1,524.

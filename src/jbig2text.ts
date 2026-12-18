@@ -1,6 +1,6 @@
-// JBIG2 text region decode — ITU-T T.88 §6.4 (arithmetic path). Places
-// referenced symbols onto the region bitmap via the strip walk. Placement
-// follows the jbig2dec/pdf.js ref-corner convention.
+// JBIG2 text regions (T.88 §6.4). One strip walk places symbols for
+// arithmetic and Huffman regions and dictionary aggregates. Per-instance
+// refinements always use arithmetic coding, including within Huffman data.
 import { MqDecoder } from './jpxmq.js';
 import { ArithIntSource, HuffmanIntSource, type HuffmanTables, type IntSource, type RefinementProducer } from './jbig2ints.js';
 import { HuffmanReader, parseSymbolIdTable } from './jbig2huffman.js';

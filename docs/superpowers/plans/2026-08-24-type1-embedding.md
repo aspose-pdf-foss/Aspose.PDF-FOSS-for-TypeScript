@@ -1,5 +1,8 @@
 # Type 1 embedding and indexing (`l1my.5`) Implementation Plan
 
+> **Implemented (l1my.5).** For a `.t1` file use direct loading or register its folder with `sniff: true`.
+> [Embedding a font (arbitrary Unicode)](../../../README.md#embedding-a-font-arbitrary-unicode) · [Verification](../notes/2026-12-18-font-sourcing.md#isolate-discovery-from-loading)
+
 > **For agentic workers:** REQUIRED SUB-SKILL: Use superpowers:subagent-driven-development (recommended) or superpowers:executing-plans to implement this plan task-by-task. Steps use checkbox (`- [ ]`) syntax for tracking.
 
 **Goal:** Let `AddFont`/`AddFontFile` embed a Type 1 (`.pfb`/`.pfa`) program, and let `LoadFontByName` find one in a registered folder.

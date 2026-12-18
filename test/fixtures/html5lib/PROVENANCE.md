@@ -2,7 +2,8 @@
 
 The official conformance suite for the WHATWG HTML tokenizer, here to validate
 `src/htmltoken.ts` against expectations this repo did not author. See
-`docs/superpowers/specs/2026-08-26-html5-tokenizer-design.md`.
+[the design](../../../docs/superpowers/specs/2026-08-26-html5-tokenizer-design.md)
+and [current checks](../../../docs/superpowers/notes/2026-12-18-html-import.md#parsing-and-css).
 
 **Source:** <https://github.com/html5lib/html5lib-tests>, the shared test suite
 maintained by the html5lib project and used by browser engines and independent

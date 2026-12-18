@@ -1,5 +1,8 @@
 # CSS tables, images and links — implementation plan
 
+> **Current behaviour (zch2.6).** Images can share a line with text. Check the saved PDF for table spans and link destinations.
+> [README](../../../README.md#supply-html-resources-and-controls) · [Verification](../notes/2026-12-18-html-import.md#import-and-placement)
+
 > **For agentic workers:** REQUIRED SUB-SKILL: Use superpowers:subagent-driven-development (recommended) or superpowers:executing-plans to implement this plan task-by-task. Steps use checkbox (`- [ ]`) syntax for tracking.
 
 **Goal:** Make `<table>`, `<img>` and `<a>` render through `AddHtml`, so the

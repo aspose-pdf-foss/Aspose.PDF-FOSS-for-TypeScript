@@ -3,7 +3,9 @@
 Epic `sxh9` closed on 16 December 2026. I1–I8 shipped library features.
 I9 recorded a decision to keep printer access in the host application.
 The [workflow guide](../../../README.md#xml-and-workflow-interoperability)
-shows which API to use for each task.
+shows which API to use for each task. See the [bookmark comparison](2026-12-18-bookmark-interchange.md)
+for C++ byte handling in the C# reader and the [logical XML checks](2026-12-18-accessible-structure.md)
+for structure export from an existing PDF.
 
 ## What the regression tests cover
 

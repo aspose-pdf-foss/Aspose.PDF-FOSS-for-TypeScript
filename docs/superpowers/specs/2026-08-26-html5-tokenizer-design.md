@@ -1,5 +1,8 @@
 # HTML5 tokenizer — design
 
+> **Current behaviour (zch2.1.1, zch2.9).** Processing instructions have their own tokens. The pinned tokenizer corpus excludes 38 conflicting cases.
+> [README](../../../README.md#html) · [Verification](../notes/2026-12-18-html-import.md#parsing-and-css)
+
 Issue: `zch2.1.1`, under `zch2.1` (HTML5 tokenizer and tree construction),
 under epic `zch2` (HTML to PDF conversion, `gap-vs-java`).
 Date: 2026-08-26.

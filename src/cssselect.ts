@@ -710,9 +710,8 @@ function quirksOf(el: HtmlElement): boolean {
 }
 
 function matchCompound(c: Compound, el: HtmlElement, scope: HtmlElement | null): boolean {
-  // A type name is ASCII case-insensitive against EVERY element, foreign ones
-  // included, because the document is an HTML document — which is the whole
-  // input to this module, `parseHtml` being the only producer of the tree.
+  // Both string and byte parsers produce HTML documents, so type names
+  // match ASCII case-insensitively even on foreign elements.
   //
   // The obvious reading is that folding is for HTML elements and a foreign
   // one is compared exactly, so `lineargradient` would not match SVG

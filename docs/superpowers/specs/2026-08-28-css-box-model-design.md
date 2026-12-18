@@ -1,5 +1,8 @@
 # The box model: block and inline formatting contexts — design
 
+> **Current behaviour (zch2.3).** Use percentage sizes and collapsed margins to test the width supplied during import.
+> [README](../../../README.md#mix-html-with-flow-content) · [Verification](../notes/2026-12-18-html-import.md#parsing-and-css)
+
 Issue: `zch2.3`, under epic `zch2` (HTML to PDF conversion, `gap-vs-java`).
 Date: 2026-08-28.
 

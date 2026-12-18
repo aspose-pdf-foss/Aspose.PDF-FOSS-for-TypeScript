@@ -1,5 +1,8 @@
 # Bookmark action implementation plan
 
+> `eti2` distinguishes actions preserved during PDF editing from those that
+> [XML and HTML can represent](../notes/2026-12-18-bookmark-interchange.md).
+
 Implement the [approved bookmark action design](../specs/2026-11-24-bookmark-actions-design.md) in the existing outline reader and writer.
 
 1. Extend the outline tests with authored actions, an indirect unknown action, a named GoTo and a chained action. Rename and spread a bookmark, save and reopen, and inspect its PDF dictionary.

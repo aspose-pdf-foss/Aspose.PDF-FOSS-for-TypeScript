@@ -1,5 +1,8 @@
 # Emphasis in the HTML and Markdown exports (c3t7.8)
 
+> **Current behaviour (c3t7.4, c3t7.7, c3t7.8, c3t7.10).** Semantic HTML, Markdown and flow DOCX retain script position. AutoTag now covers multiple content streams.
+> [README](../../../README.md#read-emphasis-and-script-position) · [Verification](../notes/2026-12-18-extraction-fidelity.md#styles-and-content-streams)
+
 `DocText` has carried `bold`/`italic` since `8yt9.2` and `script` since
 `c3t7.4`/`c3t7.7`, and `docxflow.ts` is the only serializer that reads any of
 them. A bold word therefore exports bold to `.docx` and flat to HTML and

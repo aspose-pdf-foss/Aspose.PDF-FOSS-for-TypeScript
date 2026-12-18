@@ -2,7 +2,8 @@
 
 Blink's answers for a set of documents crossed with a set of selectors, here
 to validate `src/cssselect.ts` against expectations this repo did not author.
-See `docs/superpowers/specs/2026-08-27-css-selectors-design.md`.
+See [the design](../../../docs/superpowers/specs/2026-08-27-css-selectors-design.md)
+and [current checks](../../../docs/superpowers/notes/2026-12-18-html-import.md#parsing-and-css).
 
 **GENERATED, not vendored.** There is no data-driven selector corpus to
 vendor: WPT ships reftests and `testharness.js` tests for selectors, both of

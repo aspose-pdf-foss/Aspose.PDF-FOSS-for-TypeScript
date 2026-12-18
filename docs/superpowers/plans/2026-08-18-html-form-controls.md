@@ -1,5 +1,8 @@
 # HTML Form Controls Implementation Plan
 
+> **Current behaviour (kf8h.1).** Recognised barcode widgets retain their appearance. Review field values and the POST destination.
+> [HTML options](../../../README.md#export-fillable-html-forms) · [Verification](../notes/2026-12-18-html-export.md#check-widget-conversion)
+
 > **For agentic workers:** REQUIRED SUB-SKILL: Use superpowers:subagent-driven-development (recommended) or superpowers:executing-plans to implement this plan task-by-task. Steps use checkbox (`- [ ]`) syntax for tracking.
 
 **Goal:** Turn AcroForm widgets into real fillable HTML controls in `ToHtml({ mode: 'fixed', forms: true })`, with the converted widgets' painted appearances suppressed so nothing is drawn twice.

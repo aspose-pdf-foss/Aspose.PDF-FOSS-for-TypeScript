@@ -1,5 +1,8 @@
 # Inline atomics in layoutRuns — design
 
+> **Current behaviour (zch2.11).** Images among words and adjacent images occupy inline boxes. A lone image keeps its figure layout.
+> [README](../../../README.md#supply-html-resources-and-controls) · [Verification](../notes/2026-12-18-html-import.md#import-and-placement)
+
 **Issue:** `zch2.11` — an image on a line of text.
 
 **Goal:** let the one wrapping engine place a non-text box in a line, so an

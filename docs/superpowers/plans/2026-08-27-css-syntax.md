@@ -1,5 +1,8 @@
 # CSS Syntax Implementation Plan
 
+> **Current behaviour (zch2.2.1).** The cascade consumes parsed declarations. Inspect `unsupported` for declarations it could not use.
+> [README](../../../README.md#convert-html-bytes-and-inspect-diagnostics) · [Verification](../notes/2026-12-18-html-import.md#parsing-and-css)
+
 > **For agentic workers:** REQUIRED SUB-SKILL: Use superpowers:subagent-driven-development (recommended) or superpowers:executing-plans to implement this plan task-by-task. Steps use checkbox (`- [ ]`) syntax for tracking.
 
 **Goal:** Implement CSS Syntax Level 3 — the tokenizer and the component-value parser — passing all 149 vendored `css-parsing-tests` cases with no allowlist.

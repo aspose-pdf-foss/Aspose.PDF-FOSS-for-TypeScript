@@ -1,5 +1,8 @@
 # Structure-tree Read Model Implementation Plan
 
+> `blmd.3` uses the reading model for [logical XML](../notes/2026-12-18-accessible-structure.md).
+> Check mixed text, inline links and marks inside Form XObjects.
+
 > **For agentic workers:** REQUIRED SUB-SKILL: Use superpowers:subagent-driven-development (recommended) or superpowers:executing-plans to implement this plan task-by-task. Steps use checkbox (`- [ ]`) syntax for tracking.
 
 **Goal:** Add a read-only, navigable in-memory model of a PDF's logical structure tree (`/StructTreeRoot`), with RoleMap resolution, language inheritance, marked-content (MCID) → text correlation, and ParentTree lookups.

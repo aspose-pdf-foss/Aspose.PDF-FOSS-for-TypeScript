@@ -2,10 +2,9 @@
  * Finding font files on disk, and reading just enough of each to know what
  * family it is.
  *
- * The only module in this feature that touches the filesystem. Its shape is
- * driven by cost: a system font directory holds thousands of faces and a CJK
- * font runs to tens of megabytes, so an index that read whole files would turn
- * one lookup into hundreds of megabytes of I/O.
+ * The index reads the name and style fields it needs from disk. Loading
+ * the complete selected file happens separately in Document. A single CJK
+ * font can occupy tens of megabytes.
  */
 import { openSync, readSync, closeSync, readdirSync, fstatSync } from 'node:fs';
 import { join } from 'node:path';
@@ -84,12 +83,10 @@ function readAt(fd: number, offset: number, length: number): Uint8Array {
  * The naming fields of every face in the file at `path`, read through PARTIAL
  * file reads.
  *
- * Per face: twelve bytes of header, then the table directory, then only the
- * ranges the `name`, `head` and `OS/2` tables occupy -- a few kilobytes rather
- * than the whole file. A plain font yields one entry, a collection one per
- * face; an unreadable or unrecognised file yields none. This never throws,
- * because one corrupt file in a system font directory must not break every
- * lookup on the machine.
+ * Read a prefix for Type 1, then for sfnt faces seek to the directory
+ * and the name, head and OS/2 tables. Collections and suitcases supply
+ * one entry per eligible face. WOFF and WOFF2 decompression is available
+ * through direct loading only. Unreadable files contribute no entries.
  */
 function peekNames(path: string): { faceIndex: number; names: FontNames }[] {
   let fd: number | undefined;

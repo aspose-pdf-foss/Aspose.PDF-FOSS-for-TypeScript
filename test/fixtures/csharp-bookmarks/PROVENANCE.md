@@ -5,7 +5,10 @@ for the loss policy. Run `npm test -- test/csharp-bookmark-xml.test.ts`
 to check the [TypeScript reader and writer](../../csharp-bookmark-xml.test.ts)
 against both files. Preserve the byte encoding when copying the fixtures.
 The [Java fixtures](../java-bookmarks/PROVENANCE.md) exercise a different
-XML dialect.
+XML dialect. The [C++ fixtures](../cpp-bookmarks/PROVENANCE.md) also use
+a singular root. On their `actions.xml` the C# reader accepts `ISO8859-1`
+and reports four losses across two titles. Only the C++ profile restores
+the style flags, named destination and URI action together.
 
 The XML files are unedited Windows exports from
 [Aspose.PDF-FOSS-for-.NET at f2031d86](https://github.com/aspose-pdf-foss/Aspose.PDF-FOSS-for-.NET/blob/f2031d86385754816d35804717d2e02a6e1ecbd6/src/Facades/PdfBookmarkEditor.cs#L269-L320)

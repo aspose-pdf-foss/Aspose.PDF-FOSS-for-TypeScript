@@ -1,5 +1,8 @@
 # HTML5 tree construction — design
 
+> **Current behaviour (zch2.1.2, zch2.9).** The tree builder includes foreign content, templates and processing instructions. The WPT suite exercises 1,918 cases.
+> [README](../../../README.md#html) · [Verification](../notes/2026-12-18-html-import.md#parsing-and-css)
+
 Issue: `zch2.1.2`, under `zch2.1`, under epic `zch2` (HTML to PDF conversion,
 `gap-vs-java`).
 Date: 2026-08-26.

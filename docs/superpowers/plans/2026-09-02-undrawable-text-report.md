@@ -1,5 +1,8 @@
 # Reporting undrawable text — implementation plan
 
+> **Current behaviour (zch2.13, zch2.14).** Missing glyphs produce `text` reports. A wholly undrawable paragraph no longer stalls pagination.
+> [README](../../../README.md#convert-html-bytes-and-inspect-diagnostics) · [Verification](../notes/2026-12-18-html-import.md#diagnostics)
+
 > **For agentic workers:** REQUIRED SUB-SKILL: Use superpowers:subagent-driven-development (recommended) or superpowers:executing-plans to implement this plan task-by-task. Steps use checkbox (`- [ ]`) syntax for tracking.
 
 **Goal:** a caller who renders text the resolved face cannot encode learns that

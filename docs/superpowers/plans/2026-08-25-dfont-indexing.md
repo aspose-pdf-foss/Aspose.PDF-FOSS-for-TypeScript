@@ -1,5 +1,8 @@
 # `.dfont` indexing and embedding (`l1my.6`) Implementation Plan
 
+> **Implemented (l1my.6–7).** The real four-face FontForge fixture shipped in `2a9aa199`.
+> [Find a font by family name](../../../README.md#find-a-font-by-family-name) · [Verification](../notes/2026-12-18-font-sourcing.md#verify-the-suitcase)
+
 > **For agentic workers:** REQUIRED SUB-SKILL: Use superpowers:subagent-driven-development (recommended) or superpowers:executing-plans to implement this plan task-by-task. Steps use checkbox (`- [ ]`) syntax for tracking.
 
 **Goal:** Let `AddFont`/`AddFontFile` embed a face from a macOS `.dfont` suitcase, and let `LoadFontByName` find one in a registered folder.

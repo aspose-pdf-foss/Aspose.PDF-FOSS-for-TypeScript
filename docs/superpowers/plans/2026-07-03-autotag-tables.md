@@ -1,5 +1,8 @@
 # AutoTag Tables Implementation Plan
 
+> `blmd.2` lets adjacent pages share a table. See the [continuation checks](../notes/2026-12-18-accessible-structure.md)
+> for repeated headers, linked cells and `stitch: false`.
+
 > **For agentic workers:** REQUIRED SUB-SKILL: Use superpowers:subagent-driven-development (recommended) or superpowers:executing-plans to implement this plan task-by-task. Steps use checkbox (`- [ ]`) syntax for tracking.
 
 **Goal:** Extend `doc.AutoTag` to tag `GetTables`-detected tables as `Table > TR > TH/TD` (headers, spans, summary, scope), excluding table text from the paragraph/heading pass. Add `AutoTagOptions.tables` (default true) and `AutoTagReport.tables`.

@@ -1,5 +1,8 @@
 # Tagged-PDF `/Table` structure-tree extraction — design (k33)
 
+> `blmd.2` adds [page slices of a tagged table](../notes/2026-12-18-accessible-structure.md)
+> for document extraction and Excel export.
+
 Issue: `aspose-pdf-foss-for-ts-k33` — follow-up to `7y8` (geometry-only table
 extraction, shipped in `src/table.ts`).
 

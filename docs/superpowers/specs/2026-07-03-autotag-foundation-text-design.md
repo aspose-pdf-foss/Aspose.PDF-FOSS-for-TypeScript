@@ -1,5 +1,8 @@
 # Accessibility Auto-tagging: Foundation + Text Structure
 
+> `blmd` extends this foundation to [contents, notes, formulas and continued tables](../notes/2026-12-18-accessible-structure.md).
+> `ToXml()` reads the resulting marked content in structure order.
+
 **Issues:** aspose-pdf-foss-for-ts-pwi.1 (content-marking primitive) + pwi.2
 (AutoTag text structure), under the pwi umbrella. pwi.3 (tables) is a follow-up.
 **Date:** 2026-07-03

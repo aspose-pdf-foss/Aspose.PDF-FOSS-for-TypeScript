@@ -1,5 +1,8 @@
 # HTML print fidelity verification
 
+See [HTML import verification](2026-12-18-html-import.md) for parsing,
+placement and the distinction between CSS and rendering diagnostics.
+
 Epic `f2jz` closed on 2026-12-12 with all 70 child issues complete. The last fix,
 `f2jz.70`, landed on `main` as `10080bed`. Typecheck passed, and the full Vitest
 run passed 29,156 tests with 17 skipped. [Parity roadmap](https://chatgpt.com/space/page_4c5f78062b0481919e8111a6a72b7e8b)

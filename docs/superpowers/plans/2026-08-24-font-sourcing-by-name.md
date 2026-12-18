@@ -1,5 +1,8 @@
 # Font sourcing by name Implementation Plan
 
+> **Implemented (l1my.1–4).** The index now handles collections, extensionless files and opt-in sniffing.
+> [Find a font by family name](../../../README.md#find-a-font-by-family-name) · [Verification](../notes/2026-12-18-font-sourcing.md#isolate-discovery-from-loading)
+
 > **For agentic workers:** REQUIRED SUB-SKILL: Use superpowers:subagent-driven-development (recommended) or superpowers:executing-plans to implement this plan task-by-task. Steps use checkbox (`- [ ]`) syntax for tracking.
 
 **Goal:** `doc.LoadFontByName('Liberation Sans')` finds and embeds a font by family name from folders the caller registered, and optionally from the platform's own font directories.

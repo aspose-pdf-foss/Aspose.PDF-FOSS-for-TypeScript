@@ -1,6 +1,7 @@
-// JBIG2 symbol dictionary decode — ITU-T T.88 §6.5 (arithmetic path). Produces
-// the ordered array of exported symbol bitmaps. Each new symbol's bitmap is a
-// generic region decoded over the dictionary's shared MQ stream/context.
+// JBIG2 symbol dictionaries (T.88 §6.5). Arithmetic and Huffman sources
+// share the height-class walk and export runs. Direct symbols use generic
+// arithmetic bitmaps or a raw/MMR collective bitmap per Huffman height
+// class. REFAGG selects single-symbol refinement or text aggregation.
 import { MqDecoder } from './jpxmq.js';
 import { ArithIntSource, HuffmanIntSource, type HuffmanTables, type IntSource, type SymbolProducer } from './jbig2ints.js';
 import { HuffmanReader, standardTable } from './jbig2huffman.js';

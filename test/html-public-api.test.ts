@@ -23,9 +23,7 @@ describe('the public HTML parser surface', () => {
     expect((doc as unknown as { errors?: unknown }).errors).toBeUndefined();
   });
 
-  // zch2.8: the bytes entry point is a SIBLING rather than a widening of
-  // parseHtml's signature. parseHtml is what 8,862 vendored cases anchor, and
-  // it must keep taking a string and nothing else.
+  // Encoded input has a separate entry point. parseHtml keeps its string signature.
   it('exports parseHtmlBytes beside parseHtml', () => {
     expect(typeof api.parseHtmlBytes).toBe('function');
   });

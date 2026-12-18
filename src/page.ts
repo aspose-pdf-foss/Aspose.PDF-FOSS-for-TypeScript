@@ -594,6 +594,9 @@ export class Page {
 
   /** Return editable fragments in content order. Each carries its page-space
    *  `quad`, font size and optional font name. Vertical runs have `vertical: true`.
+   *  Optional bold and italic flags come from the font. A smaller raised or
+   *  lowered run can carry `script`. Inspect glyphs for fill colour because
+   *  one fragment can span a colour change.
    *  Horizontal positions account for Type 3 font matrices and advances
    *  recovered from embedded programs when the PDF omits widths.
    *  Use {@link GetText} for column reading order. An empty page returns [].
@@ -668,38 +671,32 @@ export class Page {
    *  events behind it (op provenance). With `actualText: true`, any part of a
    *  replacement matches the full span's glyphs. `glyphRecovery` marks
    *  inferred hits while preserving source codes and positions.
-   *  A RegExp is always applied globally. */
+   *  A `region` filters glyph centres before assembling lines. Its edges
+   *  are inclusive. A RegExp is always applied globally. */
   Search(find: string | RegExp, options?: SearchOptions): TextMatch[] {
     return searchText(this.doc, this, find, options);
   }
 
-  /** Find every occurrence of `find` (a literal string or RegExp) in the text
-   *  the page's annotations DRAW — a /FreeText's visible words, a filled form
-   *  field's value — which `Search` does not see, because it walks page content
-   *  streams only. Each match carries the annotation, the matched substring and
-   *  one page-space quad per line it spans. Only annotations a static render
-   *  would draw are searched (not Hidden, not NoView, not a /Popup). A RegExp is
-   *  always applied globally.
+  /** Search the text drawn by each visible annotation's normal appearance.
+   *  A match contains the annotation, matched text and one page-space quad
+   *  per line. Matches cannot cross appearances. RegExp searches are global.
+   *  `ignoreCase`, `wholeWord` and `region` work as for {@link Search}.
+   *  Hidden, NoView, popup and switched-off annotations remain excluded
+   *  even with `includeHidden`.
    *
-   *  Unlike `Search`, a match carries no glyph provenance: an appearance stream
-   *  is not addressable by the content-edit layer, so there is nothing a caller
-   *  could act on. To redact what this finds, pass the quads to `Redact` —
-   *  which removes any annotation whose /Rect they intersect, the whole
-   *  annotation being the only granularity available. */
+   *  Appearance glyphs have no editable page-content address. Redacting
+   *  their quads can remove whole intersecting annotations and any page
+   *  content underneath. */
   SearchAnnotations(find: string | RegExp, options?: Omit<SearchOptions, 'actualText' | 'glyphRecovery'>): AnnotationMatch[] {
     return searchAnnotations(this.doc, this, find, options);
   }
 
-  /** Find every occurrence of `find` (a literal string or RegExp) in the text
-   *  the page's annotations CARRY rather than draw: a note's body (/Contents),
-   *  its author (/T) and its subject (/Subj). None of it appears on the page,
-   *  so a match names the entry it came from and carries NO geometry — the only
-   *  box available would be the annotation's whole /Rect, and redacting that
-   *  covers whatever else sits under it.
-   *
-   *  Every annotation is searched, including Hidden, NoView and /Popup ones:
-   *  unlike `SearchAnnotations`, which reports what a render draws, this
-   *  reports what the file carries. A RegExp is always applied globally. */
+  /** Search every annotation, including Hidden, NoView and popup entries.
+   *  Within each annotation the order is body (`/Contents`), author (`/T`),
+   *  subject (`/Subj`) and plain text extracted from rich content (`/RC`).
+   *  Strings match literally and regular expressions search globally.
+   *  Matches identify the entry and value without geometry. The same words
+   *  can also occur in an appearance. */
   SearchAnnotationText(find: string | RegExp): AnnotationTextMatch[] {
     return searchAnnotationText(this.doc, this, find);
   }
@@ -872,10 +869,10 @@ export class Page {
   /** Lay out HTML in `[x, y, width, height]` on this page. The rectangle uses
    *  PDF user space, with `y` at the bottom edge and `width` as the CSS
    *  containing width. Returns `usedHeight`, `skipped`, `unsupported` and
-   *  the unplaced `remainder`. A forced page break can return a remainder
-   *  even with room left in the rectangle. Pass it to `placeElements` to
-   *  continue on another page. For automatic pagination, use `Document.AddHtml`
-   *  or a `Flow`. */
+   *  the unplaced `remainder`. A forced break can leave room unused. Pass
+   *  the remainder to `placeElements` at the same width to retain percentage
+   *  sizes. If the first element cannot fit, increase the height or use
+   *  `Document.AddHtml` or a `Flow` for automatic pagination. */
   AddHtml(src: string | HtmlDocument, rect: [number, number, number, number], options: HtmlFlowOptions & {
       /** Gap between consecutive blocks, on top of the CSS margins. Default 0,
        *  and leaving it there is what lets a collapsed margin reproduce
@@ -981,11 +978,11 @@ export class Page {
     return renderPageToSvgAsync(this.doc, this, options);
   }
 
-  /** Render this page to a standalone HTML document. In the default 'semantic'
-   *  mode the output is reflowable markup driven by the tagged structure tree
-   *  when the document has one, and by font-size heuristics when it does not.
-   *  Fixed mode positions vertical glyphs individually using the PDF's metrics.
-   *  Pass `fragment: true` for body markup only. */
+  /** Export this page as HTML. Semantic mode keeps the ancestors of tagged
+   *  content on this page or infers structure from layout on untagged input.
+   *  Fixed mode positions vertical glyphs individually using PDF metrics.
+   *  It omits invisible text runs, including invisible OCR layers.
+   *  Use `fragment: true` for body markup without the page and font CSS. */
   ToHtml(options?: HtmlOptions): string {
     return renderPageToHtml(this.doc, this, options);
   }
@@ -1094,11 +1091,11 @@ export class Page {
    *  (x, top) in PDF user space and draw its backgrounds, cell text (aligned),
    *  and borders into this page's /Contents. `opts.width` is the total table
    *  width in points; `opts.cellPadding` supplies the table level of the padding
-   *  cascade (default 2), which a row or cell `padding` overrides. By default a too-tall
-   *  table is drawn only down to `opts.bottomMargin` above the page bottom and
-   *  the undrawn rows are returned as `result.remainder` (re-draw with a fresh
-   *  `AddTable`); pass `{ autoPaginate: true }` to append pages automatically.
-   *  Existing content is preserved. */
+   *  cascade (default 2), which a row or cell `padding` overrides.
+   *  Rows joined by a span stay together. The first group can overflow
+   *  `bottomMargin` if it cannot fit. Continue with `result.remainder` or
+   *  set `autoPaginate: true` to append pages. Tagged cells record their
+   *  effective spans after layout. */
   AddTable(table: TableBuilder, x: number, top: number, opts: AddTableOptions): AddTableResult {
     return drawTable(this.doc, this, table, x, top, opts);
   }

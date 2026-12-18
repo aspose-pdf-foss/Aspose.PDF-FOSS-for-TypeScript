@@ -312,8 +312,8 @@ export interface AddFontOptions {
   shape?: boolean;
   /** Synchronous visual-order shaping for this font program and collection face. */
   shaper?: FontShaper;
-  /** Which face to take from a `.ttc`/`.otc` collection. Default 0, and
-   *  ignored for a plain font -- a caller may not know which it was handed. */
+  /** Zero-based face in a `.ttc`, `.otc` or `.dfont`. Defaults to 0.
+   *  Ignored for a single font. Name-based loading selects its own index. */
   faceIndex?: number;
 }
 
@@ -708,9 +708,11 @@ export class Document {
     return readParagraphs(this.Pages, options);
   }
 
-  /** Extract tables from every page and stitch continuations across page
-   *  boundaries into single logical tables. Pass `{ stitch: false }` for the
-   *  flat per-page list. See `Page.GetTables` for per-page extraction. */
+  /** Read tables without changing the PDF. On adjacent pages, join slices
+   *  of the same tagged table or match untagged grids by column position.
+   *  Joined tables include zero-based page indexes in `pageSpans`. Pass
+   *  `{ stitch: false }` for per-page slices. To change how tables are
+   *  tagged in the PDF, set `stitch` on {@link AutoTag} instead. */
   GetTables(options?: TableExtractOptions & TableStitchOptions): Table[] {
     const { tagged, onPage } = tablesByPage(this, options);
     const perPage = this.Pages.map(onPage);
@@ -1873,7 +1875,9 @@ export class Document {
     return renderDocumentToMarkdownAssetsAsync(this, options);
   }
 
-  /** Export selected pages as HTML entry points with shared assets. */
+  /** Export selected pages with shared assets. Use one-based page numbers.
+   *  Each entry point is a complete HTML document. With `split: true` each
+   *  page has its own entry point and any HTML form is local to that file. */
   ToHtmlBundle(options: HtmlBundleOptions = {}): ExportBundle {
     return htmlBundle(this, options);
   }
@@ -1883,14 +1887,20 @@ export class Document {
     return svgBundle(this, options);
   }
 
-  /** Export the existing logical structure and its marked text in reading
-   *  order. Throws UnsupportedFeatureError without a structure tree.
-   *  For form field values use ExportXml. */
+  /** Serialize the existing structure as XML rooted at `StructTreeRoot`.
+   *  Keep authored roles, direct `/A` attributes and marked text from pages
+   *  and Form XObjects in reading order. Link labels stay inline. Annotation
+   *  targets, `/Alt` and `/ActualText` are omitted.
+   *  @throws UnsupportedFeatureError if {@link GetStructTree} returns null.
+   *  @see {@link AutoTag} for inferring structure, {@link ExportXml} for form data. */
   ToXml(): string {
     return taggedXml(this);
   }
 
-  /** Render every page to one standalone HTML document. See `Page.ToHtml`. */
+  /** Export all pages as reflowable HTML by default. Fixed mode preserves
+   *  page positions and supports fillable controls. Use `fragment: true`
+   *  for body markup without CSS or {@link ToHtmlBundle} for separate assets.
+   *  See {@link HtmlOptions} for backdrop and form behaviour. */
   ToHtml(options?: HtmlOptions): string {
     return renderDocumentToHtml(this, options);
   }
@@ -2311,10 +2321,12 @@ export class Document {
     return new StructTreeRoot(this, dict, rootRef);
   }
 
-  /** Infer and author a `/StructTreeRoot` from page layout, including contents
-   *  entries, footnotes and display formulas. Marks the document Tagged and
-   *  returns per-type counts. See the README for heuristic limitations.
-   *  Throws if the document is already tagged unless `opts.force`. */
+  /** Tag existing page content in reading order and return counts for
+   *  this pass. Infers contents entries, footnotes and display formulas.
+   *  Likely table continuations share one Table unless `stitch` is false.
+   *  Inspect the result with {@link GetStructTree} before saving.
+   *  @throws UnsupportedFeatureError if {@link IsTagged} is true and
+   *  `force` is off. A forced pass reuses the existing tree. */
   AutoTag(opts?: AutoTagOptions): AutoTagReport {
     return autoTag(this, opts);
   }
@@ -2493,33 +2505,41 @@ export class Document {
   /** Export nested C# PdfBookmarkEditor titles with local page views and
    *  parent expansion states. Inspect `losses` before using `xml`. Losses
    *  withhold the XML unless `allowLoss` is true. External action labels
-   *  in this dialect cannot carry their original payloads. */
+   *  carry no payload. Use {@link ExportCppBookmarkXml} for URI targets. */
   ExportCSharpBookmarkXml(options?: CSharpBookmarkXmlOptions): CSharpBookmarkXmlExportResult {
     return exportCSharpBookmarkXml(this, options);
   }
 
   /** Append C# PdfBookmarkEditor XML from text, UTF-8 or declared Latin-1
-   *  bytes. Page numbers refer to existing pages in this document. By
-   *  default a conversion loss leaves the outline unchanged and returns
-   *  `imported: 0`. Malformed XML still fails with `allowLoss: true`. */
+   *  bytes (including `ISO8859-1`). A bare page selects XYZ 0 0 0.
+   *  C++ Style, Named and URI attributes remain conversion losses.
+   *  By default a loss leaves the outline unchanged and returns `imported: 0`.
+   *  Malformed XML still fails with `allowLoss: true`. */
   ImportCSharpBookmarkXml(xml: string | Uint8Array, options?: CSharpBookmarkXmlOptions): CSharpBookmarkXmlImportResult {
     return importTitleBookmarkXml(this, xml, 'C#', options);
   }
 
-  /** Export C++ PdfBookmarkEditor XML including title styles, named
-   *  destinations and URI actions. Losses withhold XML unless approved. */
+  /** Export C++ PdfBookmarkEditor XML with bold and italic titles, parent
+   *  expansion, page views, named destinations and URI actions. The ASCII
+   *  text uses numeric references for Unicode. A loss withholds `xml`
+   *  unless `allowLoss: true`. Destination definitions stay in the PDF. */
   ExportCppBookmarkXml(options?: CppBookmarkXmlOptions): CppBookmarkXmlExportResult {
     return exportCppBookmarkXml(this, options);
   }
 
-  /** Append C++ PdfBookmarkEditor XML. Named destinations and pages must
-   *  already exist. Losses prevent the entire append unless approved. */
+  /** Append nested C++ titles. Resolve names and 1-based pages against
+   *  this document. A bare page selects Fit. For bytes labelled `ISO8859-1`,
+   *  prefer valid UTF-8 and fall back to Latin-1. Strings are already decoded.
+   *  Losses return `imported: 0` unless `allowLoss: true`. Accepted unresolved
+   *  or conflicting targets become headings. Malformed XML still throws. */
   ImportCppBookmarkXml(xml: string | Uint8Array, options?: CppBookmarkXmlOptions): CppBookmarkXmlImportResult {
     return importTitleBookmarkXml(this, xml, 'C++', options);
   }
 
-  /** Export a standalone HTML index linking back to the PDF at pdfHref.
-   *  External URI actions remain unlinked unless explicitly enabled. */
+  /** Return a standalone HTML outline linking to `pdfHref`. Pages and
+   *  names use PDF fragments. URI actions require `externalUris` opt-in.
+   *  Blocked or unresolved targets keep their labels and add warnings.
+   *  @throws TypeError for an invalid PDF URL or URI policy. */
   ExportBookmarkHtml(options: BookmarkHtmlOptions): BookmarkHtmlResult {
     return exportBookmarkHtml(this, options);
   }
@@ -2649,24 +2669,22 @@ export class Document {
     if (isDict(legacy) && legacy.delete(name) && legacy.size === 0) catalog.delete('Dests');
   }
 
-  /** What this document does when it is opened: go to a view (`kind: 'dest'`)
-   *  or run an action (`kind: 'action'`). Undefined when the catalog carries
-   *  none, and also when it carries one in a form this library does not model —
-   *  the position an annotation's /A already takes. */
+  /** Read the catalog opening entry without executing it. A page destination
+   *  has `kind: 'dest'`. A GoTo or other supported action has `kind: 'action'`.
+   *  Returns undefined for an absent or unsupported entry. */
   GetOpenAction(): OpenAction | undefined {
     return readOpenAction(this);
   }
 
-  /** Open the document at `dest`, written as a destination. Throws RangeError
-   *  for a page outside 1..Pages.length. */
+  /** Replace the opening entry with a page destination (default Fit).
+   *  Throws RangeError for a page outside 1..Pages.length. */
   SetOpenDestination(dest: PageDest): void {
     setOpenDestination(this, dest);
   }
 
-  /** Run `action` when the document is opened, written as an action dict.
-   *  `{ type: 'goto', page }` is the action spelling of `SetOpenDestination`;
-   *  both are legal and the two write different shapes, so pick the one you
-   *  mean. */
+  /** Replace the opening entry with a viewer action. A local `goto` here
+   *  remains an action on readback. For a bare destination use
+   *  {@link SetOpenDestination}. Named scripts are independent. */
   SetOpenAction(action: PdfAction): void {
     setOpenAction(this, action);
   }
@@ -2676,14 +2694,15 @@ export class Document {
     removeOpenAction(this);
   }
 
-  /** Document-level JavaScript: every entry of the /Names /JavaScript tree,
-   *  sorted by name. An entry that is not a JavaScript action is skipped. */
+  /** Read document scripts in name order from `/Names /JavaScript`.
+   *  Accepts string and stream scripts. Skips other actions. */
   GetJavaScripts(): DocumentJavaScript[] {
     return readDocumentJavaScripts(this);
   }
 
-  /** Upsert a document-level script, run by the viewer when the document opens.
-   *  Throws TypeError for an empty name or an empty script. */
+  /** Insert or replace a named document script independently of the opening
+   *  entry. An empty name or script throws TypeError. Opening a document in
+   *  this library never runs its scripts. */
   SetJavaScript(name: string, script: string): void {
     setDocumentJavaScript(this, name, script);
   }
@@ -3244,9 +3263,9 @@ export class Document {
   }
 
   /** Register a TrueType, OpenType, WOFF, WOFF2 or Type 1 program, or a
-   *  face from a collection. PFA and PFB convert to OpenType-CFF without hints.
-   *  Pass the handle as the `font` option to {@link Page.AddText} or
-   *  {@link Page.AddTextBlock}. Saving embeds the font for the document.
+   *  face from a TTC, OTC or Macintosh dfont collection. PFA and PFB convert
+   *  to OpenType-CFF without hints. Keep the bytes unchanged through saving.
+   *  Reuse the returned handle on pages of this document.
    *  Throws {@link UnsupportedFeatureError}/{@link PdfParseError} for an
    *  unsupported container or malformed font. */
   AddFont(bytes: Uint8Array, opts: AddFontOptions = {}): EmbeddedFont {
@@ -3270,26 +3289,17 @@ export class Document {
   }
 
   /**
-   * Search `dir`, recursively, when resolving a font by name.
+   * Register a recursive search folder for name-based loading and embedding.
+   * The first lookup indexes names and styles using partial reads. The
+   * process caches each (path, sniff) index, including empty results.
    *
-   * No I/O happens here: the folder is scanned on the first
-   * {@link LoadFontByName} that needs it, so registering folders a document
-   * never draws from costs nothing. Registering a path this document already
-   * holds does not grow the search list or perturb the order lookups depend on,
-   * so a helper that registers on every call stays harmless.
+   * Candidates include `.ttf`, `.otf`, `.ttc`, `.otc`, `.pfb`, `.pfa`,
+   * `.dfont` and filenames without a dot. The walk skips symlinks.
+   * `sniff: true` opens other regular files too. It widens an existing
+   * registration without changing its position. Use {@link AddFontFile}
+   * for WOFF or WOFF2, which the folder index does not decode.
    *
-   * The scan opens files with a known font extension (`.ttf`, `.otf`, `.ttc`,
-   * `.otc`) and files with **no extension at all** — a font checked into a repo
-   * or unpacked from an archive routinely loses one, and the magic is checked
-   * either way. `{ sniff: true }` widens it to every file in the folder, for a
-   * font stored under some other extension entirely; it is opt-in because
-   * pointing this at a general asset folder then opens every image and blob in
-   * it, which is exactly the cost the partial-read index exists to avoid.
-   *
-   * `sniff` is STICKY-ON and does not move the folder: re-registering an
-   * already-held path with `{ sniff: true }` upgrades it in place. Monotone and
-   * order-stable, and it avoids asking for the wider scan and silently not
-   * getting it.
+   * For rendering substitutions use {@link RegisterRenderFontFolder}.
    */
   RegisterFontFolder(dir: string, opts: { sniff?: boolean } = {}): void {
     this.#xfaPages = undefined;
@@ -3299,14 +3309,8 @@ export class Document {
     this.fontFolders.push({ dir, sniff });
   }
 
-  /**
-   * Also search the platform's own font directories.
-   *
-   * Opt-in, and deliberately so: searching them by default would let
-   * `LoadFontByName('Arial')` succeed on a developer machine and fail in a
-   * container, so the same code would build different documents on different
-   * machines — surfacing at Save as a missing face rather than at the call.
-   */
+  /** Add the platform's font folders to this document's search list.
+   *  System discovery is opt-in. The available families vary by host. */
   RegisterSystemFonts(): void {
     for (const dir of systemFontFolders()) this.RegisterFontFolder(dir);
   }
@@ -3321,10 +3325,8 @@ export class Document {
    * document that registers one renders a non-embedded CJK font in a real face
    * instead of placeholder boxes.
    *
-   * A SEPARATE list from {@link RegisterFontFolder}, which goes on feeding
-   * {@link LoadFontByName} alone — sharing them would change what an existing
-   * caller's pages look like merely because they registered a folder for
-   * authoring.
+   * This list is separate from {@link RegisterFontFolder}. Registering
+   * fonts for authoring or embedding leaves render substitutions unchanged.
    *
    * The scanning rules are {@link RegisterFontFolder}'s exactly: no I/O here,
    * the folder is scanned on the first render that needs it; re-registering a
@@ -3588,23 +3590,14 @@ export class Document {
   }
 
   /**
-   * What `family` resolves to, without loading or embedding anything.
+   * Inspect the indexed face before loading it. Returns undefined if no
+   * family matches. Search in preference order, ignoring case and surrounding
+   * whitespace. Both family (ID 1) and typographic family (ID 16) can match.
    *
-   * `family` may be one name or a preference chain. The chain selects a
-   * FAMILY — the first name any indexed face belongs to wins outright, and
-   * style matching then runs inside it — so a style detail never overrides the
-   * order the caller stated. Matching is trimmed and case-insensitive, against
-   * the typographic family (name ID 16) where the font states one and ID 1
-   * otherwise.
-   *
-   * Within that family the rule is CSS Fonts 4 §5.2: slant first, then the
-   * desired-weight walk. Slant outranking weight is the surprising half —
-   * `{ weight: 700, italic: true }` over a family holding Regular, Bold and
-   * Italic yields the Italic face, not the Bold one.
-   *
-   * `undefined` only when no family in the chain is present. Once one is, a
-   * face always comes back, possibly a substituted one — which is what
-   * {@link FontMatch.exact} reports, and the only way to learn it.
+   * Within the first matching family, prefer the requested slant and then
+   * rank weights in CSS order. Equal matches use index order. For example,
+   * asking for bold italic where only Regular, Bold and Italic exist selects
+   * Italic. {@link FontMatch.exact} compares weight and slant only.
    */
   ResolveFontByName(
     family: string | string[], opts: LoadFontOptions = {},
@@ -3631,25 +3624,13 @@ export class Document {
   }
 
   /**
-   * The face matching `family`, registered and ready to draw with.
+   * Load the face selected by {@link ResolveFontByName}. Returns undefined
+   * for a miss or if the selected file cannot be read or parsed. A failed
+   * load does not restart the family search. Resource limit errors propagate.
    *
-   * Selection is {@link ResolveFontByName}'s, so the two cannot disagree about
-   * what a name means: a family chain, then CSS Fonts 4 §5.2 slant-then-weight
-   * matching inside the winning family.
-   *
-   * Returns `undefined` when no registered folder holds any family in the
-   * chain: a machine without a given face is an ordinary outcome, not an
-   * unsupported feature, and substituting a Standard-14 face silently would
-   * render the document in something the caller never chose. Never throws — an
-   * unreadable file, a malformed font and a folder that does not exist are all
-   * skipped.
-   *
-   * Degradation WITHIN a family is silent by design: ask for bold where only
-   * upright exists and an upright face comes back. Call
-   * {@link ResolveFontByName} to see which face that was.
-   *
-   * Requesting one face twice returns the SAME handle, so the font is embedded
-   * once however many times it is drawn with.
+   * The same path and face index share a handle within this document.
+   * Set `shape` on first load or override shaping on the drawing call.
+   * For an explicit face index or a custom shaper use {@link AddFontFile}.
    */
   LoadFontByName(
     family: string | string[], opts: LoadFontOptions = {},
@@ -3691,29 +3672,14 @@ export class Document {
   }
 
   /**
-   * The four faces of `family`, ready to hand to
-   * `AddMarkdown({ style: { font } })`.
+   * Load a family for `AddMarkdown(text, { style: { font: family } })`.
+   * Returns undefined if the upright 400 request cannot load a face.
+   * That request supplies `regular` even when its match is inexact.
    *
-   * `regular` is the weight-400 upright resolution and always exists once any
-   * family in the chain does. The other three are filled ONLY when the chosen
-   * face actually plays that role — weight ≥ 600 for the two bold slots, slant
-   * matching for the two italic ones — and left `undefined` otherwise.
-   *
-   * That is the point of the method. Filling `bold` with whatever the matcher
-   * returned would put the regular face in all four slots for a family shipping
-   * one weight: four faces that are one face, dressed as a family. An absent
-   * slot routes through the documented "an unstated face falls back to
-   * `regular`" rule instead, producing the identical rendering by a route a
-   * reader can follow.
-   *
-   * The bold test is a BUCKET, not the equality {@link FontMatch.exact} uses,
-   * and the difference is deliberate: a family shipping Semibold and no 700 has
-   * a bold face — it is the only heavier face there is — while resolving it at
-   * 700 still reports `exact: false`. One question is "which face plays this
-   * role", the other is "did I get what I asked for".
-   *
-   * Handles come through the same memo {@link LoadFontByName} uses, so two
-   * slots resolving to one file share one handle and nothing is embedded twice.
+   * Optional faces must match their slot's slant and weight range. Bold
+   * starts at 600, so Semibold can fill `bold` even if a request for 700
+   * would report `exact: false`. Unavailable slots are omitted. Handles
+   * are shared with {@link LoadFontByName}.
    */
   LoadFontFamily(
     family: string | string[], opts: Omit<AddFontOptions, 'shaper'> = {},
@@ -5266,23 +5232,16 @@ export class Document {
     return { pages, skipped: [...skipped, ...late] };
   }
 
-  /** Render a whole HTML document, appending freshly sized pages to the end of
-   *  this document. This combines `NewFlow`, `AddHtml` and `Render`. Pass
-   *  `HtmlFlowOptions` for font and image resolution or interactive controls,
-   *  and `FlowOptions` for page geometry and tagging. The result includes
-   *  the new pages, rendering diagnostics in `skipped`, and CSS declarations
-   *  the cascade could not use in `unsupported`.
+  /** Append pages by rendering an HTML string or parsed document. For
+   *  encoded input, pass the result of `parseHtmlBytes`. Use `FlowOptions`
+   *  for page geometry and tagging, and `HtmlFlowOptions` for fonts, images
+   *  and interactive controls. Returns the new pages, `skipped` rendering
+   *  reports including placement decisions and `unsupported` CSS declarations.
    *
-   *  The document's own `<title>` becomes the PDF title when no explicit
-   *  `title` is given — an explicit one always wins. Unlike Markdown, which
-   *  has no title construct, an HTML document STATES its title, so carrying it
-   *  into `/Info /Title`, XMP `dc:title` and
-   *  `/ViewerPreferences /DisplayDocTitle` reads the document rather than
-   *  inventing a fact. All three are written together: a title without the
-   *  flag satisfies neither PDF/UA nor the caller's intent.
-   *
-   *  That applies here and on neither of the other two entry points, which
-   *  append to a document whose title is someone else's business. */
+   *  An explicit title takes precedence over the HTML `<title>`. When a
+   *  title is available, set PDF /Info /Title, XMP dc:title and the viewer's
+   *  /DisplayDocTitle flag together. Page and Flow imports leave document
+   *  metadata alone. */
   AddHtml(src: string | HtmlDocument, options: HtmlFlowOptions & FlowOptions & {
       /** Document title. Non-empty. Default: the source's `<title>`, else the
        *  document's title is untouched. */
@@ -5405,22 +5364,15 @@ export class Document {
     return new FloatingBox(this, options);
   }
 
-  /** Create a reusable tiling pattern (PDF PatternType 1): `draw` paints one
-   *  tile into a builder scoped to tile space, and the pattern repeats on an
-   *  `xStep` x `yStep` lattice wherever it is used.
+  /** Build one repeating tile for fills and strokes in this document.
+   *  The callback receives a tile-local {@link VectorGraphics} and must
+   *  emit drawing operations. The tile box clips the result. Positive
+   *  step sizes default to the tile dimensions. Rotation is in degrees
+   *  counterclockwise, followed by the x and y offsets in default user space.
    *
-   *  The pattern is page-independent and allocated once — use it on as many
-   *  pages as you like via `setFillPattern` / `setStrokePattern`, and each page
-   *  registers the same object.
-   *
-   *  The lattice is pinned to the page's DEFAULT user space and ignores the
-   *  CTM (32000-1 §8.7.3.1), exactly as a gradient is, so a `transform()`
-   *  before the fill moves the shape and not the tiling; `x`, `y` and
-   *  `rotation` (degrees counter-clockwise) are how you place it instead.
-   *
-   *  With `{ uncolored: true }` the tile carries shape only and the colour is
-   *  given where the pattern is used, so one hatch serves every colour. Colour
-   *  operators inside such a tile throw, since a viewer ignores them. */
+   *  By default the tile supplies its own colours. With `uncolored: true`
+   *  omit colour and gradient setters in the callback and supply an RGB
+   *  triple to each `setFillPattern` or `setStrokePattern` call. */
   NewTilingPattern(
     width: number, height: number, draw: (g: VectorGraphics) => void,
     opts?: TilingPatternOptions & { uncolored?: false },
@@ -5436,17 +5388,10 @@ export class Document {
     return buildTilingPattern(this, width, height, draw, opts);
   }
 
-  /** Create a reusable template: a Form XObject you draw once and place on any
-   *  number of pages, allocated as a single object however often it is used.
-   *
-   *  `tpl.page` is an ordinary {@link Page} in template space
-   *  (`[0, 0, width, height]`) that simply is not in this document's page tree,
-   *  so `AddText`, `AddImage`, `AddTable`, `Graphics()` and `AddSVGObject` all
-   *  work on it unchanged. The first `PlaceOn` builds the form and freezes the
-   *  template; drawing into it afterwards throws.
-   *
-   *  Logical structure inside a template is not supported — tag the placement
-   *  instead. */
+  /** Draw once and reuse the resulting Form XObject on pages in this
+   *  document. Dimensions must be positive finite numbers. Draw on the
+   *  template's local page before the first {@link Template.PlaceOn}.
+   *  Apply structure tags on each placement. */
   NewTemplate(width: number, height: number): Template {
     return new Template(this, width, height);
   }

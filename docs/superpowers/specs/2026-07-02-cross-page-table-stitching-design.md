@@ -1,5 +1,8 @@
 # Cross-page table stitching — design
 
+> `blmd.2` groups tagged slices by structure owner. Column alignment still
+> applies to [untagged grids](../notes/2026-12-18-accessible-structure.md).
+
 Issue: `aspose-pdf-foss-for-ts-7ac` (follow-up to `7y8`). Table extraction is
 per-page today: `page.GetTables()` returns `Table[]` whose `quad`s are
 page-space. A logical table broken by a page break is returned as two unrelated

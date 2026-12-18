@@ -1,5 +1,8 @@
 # Family and style matching (`l1my.3`) Implementation Plan
 
+> **Implemented (l1my.3).** Check `exact` for style and `family` for the selected name.
+> [Load a font family for Markdown](../../../README.md#load-a-font-family-for-markdown) · [Verification](../notes/2026-12-18-font-sourcing.md#check-the-selected-and-embedded-faces)
+
 > **For agentic workers:** REQUIRED SUB-SKILL: Use superpowers:subagent-driven-development (recommended) or superpowers:executing-plans to implement this plan task-by-task. Steps use checkbox (`- [ ]`) syntax for tracking.
 
 **Goal:** Let a caller ask `LoadFontByName` for a weight and a slant, name several families in preference order, see which face was actually chosen, and get the four faces Markdown emphasis needs.

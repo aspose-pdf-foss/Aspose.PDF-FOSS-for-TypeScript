@@ -1,5 +1,8 @@
 # Export Emphasis Implementation Plan
 
+> **Current behaviour (c3t7.4, c3t7.7, c3t7.8, c3t7.10).** Semantic HTML, Markdown and flow DOCX retain script position. AutoTag now covers multiple content streams.
+> [README](../../../README.md#read-emphasis-and-script-position) · [Verification](../notes/2026-12-18-extraction-fidelity.md#styles-and-content-streams)
+
 > **For agentic workers:** REQUIRED SUB-SKILL: Use superpowers:subagent-driven-development (recommended) or superpowers:executing-plans to implement this plan task-by-task. Steps use checkbox (`- [ ]`) syntax for tracking.
 
 **Goal:** Carry `DocText.bold`, `.italic` and `.script` into the HTML and Markdown exports, which today read no character styling at all.

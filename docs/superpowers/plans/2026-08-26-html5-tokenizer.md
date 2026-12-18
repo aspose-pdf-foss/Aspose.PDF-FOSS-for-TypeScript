@@ -1,5 +1,8 @@
 # HTML5 Tokenizer Implementation Plan
 
+> **Current behaviour (zch2.1.1, zch2.9).** Processing instructions have their own tokens. The pinned tokenizer corpus excludes 38 conflicting cases.
+> [README](../../../README.md#html) · [Verification](../notes/2026-12-18-html-import.md#parsing-and-css)
+
 > **For agentic workers:** REQUIRED SUB-SKILL: Use superpowers:subagent-driven-development (recommended) or superpowers:executing-plans to implement this plan task-by-task. Steps use checkbox (`- [ ]`) syntax for tracking.
 
 **Goal:** A conformant WHATWG HTML5 tokenizer — every state, both character-reference forms, and parse errors with positions — passing the official html5lib-tests tokenizer suite.

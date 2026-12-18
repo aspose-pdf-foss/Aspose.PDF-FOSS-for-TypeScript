@@ -1,5 +1,8 @@
 # JBIG2 generic refinement region (GRRD) — Implementation Plan
 
+> **Current behaviour (utax.3).** Immediate refinement with a page reference replaces the page rectangle.
+> [JBIG2 decoding](../../../README.md#jbig2-decoding) · [Verification](../notes/2026-12-18-jbig2-decoding.md#coding-paths)
+
 > **Correction (fdcy.3)** The template 1 SLTP label below was superseded
 > by `0x0004` in our packing. The reference pixel is (+1,0). See the
 > [external fixtures](../../../test/fixtures/jbig2/PROVENANCE.md).

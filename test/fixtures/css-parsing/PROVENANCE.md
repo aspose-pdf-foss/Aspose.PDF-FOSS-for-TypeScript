@@ -2,7 +2,8 @@
 
 The conformance corpus for CSS Syntax Level 3, here to validate
 `src/csstoken.ts` and `src/cssparse.ts` against expectations this repo did not
-author. See `docs/superpowers/specs/2026-08-27-css-syntax-design.md`.
+author. See [the design](../../../docs/superpowers/specs/2026-08-27-css-syntax-design.md)
+and [current checks](../../../docs/superpowers/notes/2026-12-18-html-import.md#parsing-and-css).
 
 **Source:** <https://github.com/CourtBouillon/css-parsing-tests> (BSD-3-Clause,
 vendored as `LICENSE`). Downloaded verbatim, not regenerated.

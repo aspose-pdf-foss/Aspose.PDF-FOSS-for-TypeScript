@@ -7,46 +7,42 @@ import { reflowModelSteps } from './docmodel.js';
 import { fixedBodySteps } from './htmlfixed.js';
 import { rethrowLimit } from './errors.js';
 
-/** Options for {@link Page.ToHtml} and {@link Document.ToHtml}. */
+/** Options for {@link Page.ToHtml}, {@link Document.ToHtml} and their
+ *  asynchronous variants. Select fixed mode for page geometry and widgets. */
 export interface HtmlOptions extends OperationControlOptions {
   /** Reflowable semantic markup, or positioned page reproduction.
    *  Default 'semantic'. */
   mode?: 'semantic' | 'fixed';
   /** Which page box defines the page size. Default 'crop'. 'fixed' mode only. */
   box?: 'crop' | 'media';
-  /** Composite annotation and form-field /AP appearances. Default true. */
+  /** Paint annotation and widget appearances in fixed mode. Default true.
+   *  Setting this to false leaves controls requested with `forms` intact. */
   annotations?: boolean;
-  /** Font handling in `fixed` mode. Default 'map'. 'embed' inlines each
-   *  embeddable font program as a base64 WOFF `@font-face` (fsType-restricted
-   *  fonts fall back to CSS stacks); 'embed-all' ignores fsType. */
+  /** Fixed mode defaults to 'map' (CSS font stacks). 'embed' inlines
+   *  eligible programs as WOFF @font-face rules. 'embed-all' also includes
+   *  restricted fonts. Check redistribution rights before using it. */
   fonts?: 'map' | 'embed' | 'embed-all';
-  /** What sits behind the text in `fixed` mode. Default `'vector'`.
+  /** Graphics behind positioned text in fixed mode.
+   *  - 'vector' (default) uses inline SVG and visible text spans.
+   *  - 'raster' uses a PNG without glyphs and visible text spans.
+   *  - 'page' includes glyphs in the PNG and makes the spans transparent
+   *    for selection. Invisible PDF text does not produce spans.
    *
-   *  `'vector'` draws page graphics as an inline SVG; `'raster'` draws them as
-   *  a PNG with no glyphs in it; `'page'` rasterizes the WHOLE page, glyphs
-   *  included, and turns the text layer transparent.
-   *
-   *  **Invariant:** the text treatment follows from this value and is never a
-   *  separate option. A glyph-less backdrop needs visible text or the page has
-   *  none; a full-page backdrop needs transparent text or every glyph is drawn
-   *  twice — once baked in, once by the browser with a substituted face. The
-   *  other two combinations are an invisible page and a double-drawn one, and
-   *  a single three-valued option makes both unrepresentable. */
+   *  A recoverable raster failure restores SVG and visible text together.
+   *  Prefer a PNG backdrop for ordinary 1-bit JBIG2 scans. */
   backdrop?: 'vector' | 'raster' | 'page';
-  /** Multiplier on the 72-DPI point size for a raster backdrop. Default 2, so
-   *  the page is crisp on a HiDPI display at 100% zoom — the size at which a
-   *  fixed-mode page is actually read. No width/height: they let a caller
-   *  produce a raster whose aspect ratio does not match the page. */
+  /** Raster scale relative to 72 DPI. Default 2 (144 DPI). Applies to
+   *  'raster' and 'page' without changing the displayed page dimensions. */
   backdropScale?: number;
-  /** Turn AcroForm fields into real fillable HTML controls. Default false.
-   *
-   *  `fixed` mode only — reflowable output has no widget geometry to place a
-   *  control at, so `semantic` with this set THROWS rather than silently
-   *  ignoring it. Works with every `backdrop`: the converted widgets are
-   *  suppressed from whichever backdrop is rendered, so nothing is drawn
-   *  twice. */
+  /** Convert eligible AcroForm widgets to controls on any fixed backdrop.
+   *  Default false. Enabling this in semantic mode throws TypeError.
+   *  Converted controls replace their widget appearances. Recognised paper
+   *  forms barcodes retain their appearance. Signature inputs are disabled.
+   *  Review field values (including passwords) and the document's SubmitForm
+   *  destination before publishing. PDF field scripts do not transfer. */
   forms?: boolean;
-  /** Emit only body markup, without the doctype/head/CSS shell. Default false. */
+  /** Return body markup only. Default false. This omits the page styles,
+   *  transparent text rule and generated font CSS from fixed output. */
   fragment?: boolean;
   /** <title> text. Defaults to the document's /Info /Title, else ''. */
   title?: string;

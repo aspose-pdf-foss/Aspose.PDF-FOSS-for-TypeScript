@@ -1,5 +1,8 @@
 # CSS float placement Implementation Plan
 
+> **Current behaviour (zch2.10).** Lines narrow beside floats and regain width below them. A tall float can continue in another column.
+> [README](../../../README.md#mix-html-with-flow-content) · [Verification](../notes/2026-12-18-html-import.md#import-and-placement)
+
 > **For agentic workers:** REQUIRED SUB-SKILL: Use superpowers:subagent-driven-development (recommended) or superpowers:executing-plans to implement this plan task-by-task. Steps use checkbox (`- [ ]`) syntax for tracking.
 
 **Goal:** `float: left` / `float: right` place through all three `AddHtml` entry

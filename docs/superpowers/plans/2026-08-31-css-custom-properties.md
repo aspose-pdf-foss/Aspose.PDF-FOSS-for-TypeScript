@@ -1,5 +1,8 @@
 # CSS custom properties and `var()` — implementation plan
 
+> **Current behaviour (zch2.2.7).** Check the computed value after substitution and fallback before investigating box layout.
+> [README](../../../README.md#render-html-to-pdf) · [Verification](../notes/2026-12-18-html-import.md#parsing-and-css)
+
 > **For agentic workers:** REQUIRED SUB-SKILL: Use superpowers:subagent-driven-development (recommended) or superpowers:executing-plans to implement this plan task-by-task. Steps use checkbox (`- [ ]`) syntax for tracking.
 
 **Goal:** Make `--custom: properties` cascade and inherit, and make `var()`

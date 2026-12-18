@@ -9,8 +9,8 @@ import { EmbeddedFont } from './embeddedfont.js';
 import { validateFont, type AuthoringFont } from './stamp.js';
 import type { FlowQuoteBar } from './flowblock.js';
 
-/** The four faces emphasis selects between. `bold`, `italic` and `boldItalic`
- *  each fall back to `regular` when neither given nor derivable. */
+/** An explicit family uses regular for missing bold or italic faces.
+ *  Missing boldItalic falls back through bold, italic and regular in order. */
 export interface MarkdownFontFamily {
   regular: AuthoringFont;
   bold?: AuthoringFont;
@@ -57,11 +57,9 @@ const FAMILY_KEYS = ['regular', 'bold', 'italic', 'boldItalic'];
 
 /** Resolve a font spec to four faces.
  *
- *  A Standard-14 face derives its family by name — including from a non-roman
- *  member, since emphasis is relative to the FAMILY, not to the given face. An
- *  EmbeddedFont derives nothing: there is no synthetic slant or emboldening
- *  here, so an unstated face falls back to `regular` and emphasis shows as no
- *  change rather than as a missing glyph. */
+ *  A Standard-14 face derives sibling styles by family name. A single
+ *  EmbeddedFont fills every slot without synthetic styling. For distinct
+ *  embedded faces pass an explicit family, for example from LoadFontFamily. */
 export function resolveFamily(spec: MarkdownFontSpec): ResolvedFamily {
   if (isFamilyObject(spec)) {
     const f = spec;

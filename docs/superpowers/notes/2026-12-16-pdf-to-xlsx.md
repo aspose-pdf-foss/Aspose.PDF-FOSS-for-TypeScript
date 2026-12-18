@@ -27,6 +27,11 @@ and a populated cell covered by another cell's merge.
 
 ## Table selection and stitching
 
+The [AutoTag continuation checks](2026-12-18-accessible-structure.md)
+exercise `blmd.2` with and without presentation. Selecting page 2 alone
+returns Books and 6. The repeated header remains visible in the PDF as
+an artifact and contributes no worksheet row.
+
 The [table export tests](../../../test/xlsxexport.test.ts) for `cfgh.2`
 (`d172a09b`) and [tagged selection tests](../../../test/xlsxtaggedselection.test.ts)
 check the difference between original page coordinates, logical group

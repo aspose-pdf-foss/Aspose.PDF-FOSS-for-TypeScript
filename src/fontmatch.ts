@@ -86,9 +86,8 @@ export function clampWeight(w: number | undefined): number {
   return Math.min(1000, Math.max(1, Math.round(w)));
 }
 
-/** Whether `names` belongs to the family `want`, which must ALREADY be trimmed
- *  and lower-cased. Matched against the typographic family (ID 16) where the
- *  font states one and ID 1 otherwise -- unchanged from l1my.1. */
+/** Match the normalised request against both the typographic family
+ *  (ID 16) and the legacy family (ID 1). */
 export function familyMatches(names: FontNames, want: string): boolean {
   const typo = (names.typographicFamily ?? names.family).trim().toLowerCase();
   return typo === want || names.family.trim().toLowerCase() === want;
@@ -181,7 +180,9 @@ export function matchChain(
   return undefined;
 }
 
-/** A style request alongside the ordinary font options. */
+/** Select a style by name. The matcher chooses the collection index.
+ *  For an explicit faceIndex, use AddFont or AddFontFile. The shape option
+ *  sets the drawing default the first time this document loads a face. */
 export interface LoadFontOptions extends Omit<AddFontOptions, 'shaper'> {
   /** CSS weight, 1..1000. Default 400. Clamped, never rejected. */
   weight?: number;
@@ -189,7 +190,7 @@ export interface LoadFontOptions extends Omit<AddFontOptions, 'shaper'> {
   italic?: boolean;
 }
 
-/** What a name resolves to -- reported without loading or embedding anything. */
+/** Indexed metadata for a matching face. Loading the selected file can still fail. */
 export interface FontMatch {
   /** The family as the FONT states it (ID 16 where present), not as asked for. */
   family: string;
@@ -198,11 +199,11 @@ export interface FontMatch {
   /** DERIVED weight and slant, not the raw usWeightClass or macStyle bits. */
   weight: number;
   italic: boolean;
-  /** Whether weight AND slant both matched the request exactly. False means a
-   *  face was substituted -- the only way a caller can learn that, since
-   *  `EmbeddedFont.sfnt` is internal. */
+  /** True when both weight and slant match the normalised request.
+   *  A later family in a preference chain can still be an exact style match. */
   exact: boolean;
   path: string;
+  /** Zero-based collection or suitcase face. Single fonts use 0. */
   faceIndex: number;
 }
 

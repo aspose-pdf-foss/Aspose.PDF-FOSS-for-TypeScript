@@ -1,5 +1,8 @@
 # JBIG2 halftone regions — pattern dictionaries, grayscale planes, placement — Implementation Plan
 
+> **Current behaviour (utax.1).** The decoder handles arithmetic and MMR pattern dictionaries and bit planes.
+> [JBIG2 decoding](../../../README.md#jbig2-decoding) · [Verification](../notes/2026-12-18-jbig2-decoding.md#coding-paths)
+
 > **For agentic workers:** REQUIRED SUB-SKILL: Use superpowers:subagent-driven-development (recommended) or superpowers:executing-plans to implement this plan task-by-task. Steps use checkbox (`- [ ]`) syntax for tracking.
 
 **Goal:** Segment types 16 (pattern dictionary) and 20/22/23 (halftone region) stop throwing `UnsupportedFeatureError`. A halftone region decodes a **grayscale image** rather than a bitmap, looks each cell's value up in a pattern dictionary, and stamps the pattern onto a grid — so this child adds the one JBIG2 construct that is not a bilevel decode at all.

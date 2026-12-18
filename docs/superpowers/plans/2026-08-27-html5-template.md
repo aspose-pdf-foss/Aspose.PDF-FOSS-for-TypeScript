@@ -1,5 +1,8 @@
 # HTML5 `<template>` Implementation Plan
 
+> **Current behaviour (zch2.1.3.2).** Inspect the template’s `content` fragment for its descendants, including processing instructions.
+> [README](../../../README.md#html) · [Verification](../notes/2026-12-18-html-import.md#parsing-and-css)
+
 > **For agentic workers:** REQUIRED SUB-SKILL: Use superpowers:subagent-driven-development (recommended) or superpowers:executing-plans to implement this plan task-by-task. Steps use checkbox (`- [ ]`) syntax for tracking.
 
 **Goal:** Parse `<template>` — its content fragment, the "in template" insertion mode and the mode stack — turning on 110 more vendored WPT cases and taking the in-scope corpus from 1,524 to 1,634.

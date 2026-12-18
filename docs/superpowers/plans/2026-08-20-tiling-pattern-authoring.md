@@ -1,5 +1,8 @@
 # Tiling-Pattern Authoring Implementation Plan
 
+> **Implemented (lucg.2).** Apply the page batch once. The tile callback draws with `VectorGraphics`.
+> [Fill and stroke with tiling patterns](../../../README.md#fill-and-stroke-with-tiling-patterns) · [Verification](../notes/2026-12-18-authoring.md#tiling-patterns)
+
 > **For agentic workers:** REQUIRED SUB-SKILL: Use superpowers:subagent-driven-development (recommended) or superpowers:executing-plans to implement this plan task-by-task. Steps use checkbox (`- [ ]`) syntax for tracking.
 
 **Goal:** Let a caller author a `PatternType 1` tiling pattern — `doc.NewTilingPattern(w, h, draw, opts?)` plus `setFillPattern`/`setStrokePattern` on the vector builder — closing the gap against a format this library already imports, renders and optimizes.

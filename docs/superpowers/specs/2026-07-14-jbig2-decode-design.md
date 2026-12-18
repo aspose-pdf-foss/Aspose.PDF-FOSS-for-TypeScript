@@ -1,5 +1,8 @@
 # JBIG2Decode image decode — Design
 
+> **Current behaviour (utax).** The decoder now supports Huffman, refinement and halftone regions.
+> [JBIG2 decoding](../../../README.md#jbig2-decoding) · [Verification](../notes/2026-12-18-jbig2-decoding.md#segment-dispatch)
+
 > For current page isolation, composition and aggregate handling, follow `fdcy.1–3`.
 > See the [verification guide](../notes/2026-12-17-scanned-images-and-embedded-fonts.md).
 

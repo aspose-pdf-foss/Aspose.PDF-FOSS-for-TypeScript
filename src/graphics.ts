@@ -554,6 +554,8 @@ export class PageGraphics extends VectorGraphics {
   }
 
   // ---- commit ----
+  /** Append this batch once. Empty calls do nothing. After committing,
+   *  start another builder with `page.Graphics()` for additional drawing. */
   apply(): void {
     if (this.applied || this.parts.length === 0) return;
     const body = enc('q\n' + this.parts.join('\n') + '\nQ');

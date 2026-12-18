@@ -1,5 +1,8 @@
 # Tiling-pattern authoring on PageGraphics
 
+> **Implemented (lucg.2).** Apply the page batch once. The tile callback draws with `VectorGraphics`.
+> [Fill and stroke with tiling patterns](../../../README.md#fill-and-stroke-with-tiling-patterns) · [Verification](../notes/2026-12-18-authoring.md#tiling-patterns)
+
 Design for `aspose-pdf-foss-for-ts-lucg.2`, the second child of the
 `Authoring breadth` epic (`lucg`). `graphics.ts` registers shading patterns
 (`PatternType 2`) and nothing else; there is no way to author a tiling pattern

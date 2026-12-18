@@ -1,5 +1,8 @@
 # JBIG2 completeness (utax)
 
+> **Current behaviour (utax).** All seven coding changes shipped. Types 38 and 39 now accept unknown data length.
+> [JBIG2 decoding](../../../README.md#jbig2-decoding) · [Verification](../notes/2026-12-18-jbig2-decoding.md#segment-dispatch)
+
 > For current page isolation, composition and aggregate handling, follow `fdcy.1–3`.
 > See the [verification guide](../notes/2026-12-17-scanned-images-and-embedded-fonts.md).
 

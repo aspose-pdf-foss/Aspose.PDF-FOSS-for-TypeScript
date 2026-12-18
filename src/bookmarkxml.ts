@@ -5,12 +5,15 @@ import { isDict, isName, isString, type PdfDict, type PdfObject } from './types.
 import { escapeXml, INVALID_XML_CHAR } from './xml.js';
 
 export interface JavaBookmarkXmlOptions {
-  /** Emit XML or append bookmarks even when the loss report contains entries. */
+  /** Accept the reported conversions for this call only. By default a loss
+   *  withholds the export or prevents the whole append. Malformed input
+   *  and resource limit failures still throw. */
   allowLoss?: boolean;
 }
 
 export interface JavaBookmarkXmlLoss {
-  /** 1-based sibling indexes from the first level of the exchanged tree. */
+  /** 1-based sibling indexes in the exchanged tree. An empty path denotes
+   *  the XML root, independent of any existing bookmarks in the PDF. */
   path: number[];
   title: string;
   reason: string;

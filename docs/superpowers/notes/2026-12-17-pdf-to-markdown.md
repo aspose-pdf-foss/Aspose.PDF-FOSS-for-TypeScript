@@ -42,6 +42,9 @@ the result. The image streams are distinct objects.
 
 ## Inspect reconstruction separately from serialization
 
+Use the [multi-stream formula](2026-12-18-extraction-fidelity.md#styles-and-content-streams)
+to check script detection before examining the Markdown tags.
+
 - `reflowModelSteps` shares figure detection with semantic HTML and flow
   DOCX. For an inferred crop without an owning tag it can use geometry on
   that page even when the file has tags. Compare [plot labels and nearby

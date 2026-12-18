@@ -18,10 +18,8 @@ function via(src: string): Document {
 /** "Footnote" at 10pt on baseline 200, a 6pt "1" raised to 204, then "follows"
  *  back on 200 — the fixture `test/struct-text-script.test.ts` uses, AutoTagged.
  *
- *  ONE content stream, deliberately. `page.AddText` splices a new stream per
- *  call, and AutoTag keeps only the first stream of a multi-stream page
- *  (c3t7.10) — which drops two of these three runs before any serializer sees
- *  them, and reads exactly like a script bug that it is not. */
+ *  Keep this fixture in one stream to isolate the serializers. Multi-stream
+ *  tagging is covered in autotag.test.ts and struct-mark-content.test.ts. */
 function taggedFootnote(): Document {
   const doc = Document.Open(buildMultiStreamPage([
     'BT /F1 10 Tf 50 200 Td (Footnote) Tj ET '

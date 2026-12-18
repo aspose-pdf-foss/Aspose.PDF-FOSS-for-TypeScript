@@ -74,7 +74,7 @@ export interface NotRendered {
   el: HtmlElement | null;
   kind: 'dropped' | 'degraded';
   construct: Construct;
-  /** The src, the property name, the declined value. */
+  /** Optional context such as a URL, a property or the actual missing text. */
   detail?: string;
 }
 
@@ -86,8 +86,7 @@ export interface ElementPolicy {
   construct: Construct;
 }
 
-/** The string form a caller that only logs wants — and exactly the strings
- *  `skipped` carried before zch2.7 made it structured. */
+/** Format a diagnostic as `construct` or `construct:detail`. The detail can include source text. */
 export function describe(r: NotRendered): string {
   return r.detail === undefined ? r.construct : `${r.construct}:${r.detail}`;
 }

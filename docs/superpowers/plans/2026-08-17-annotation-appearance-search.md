@@ -1,5 +1,8 @@
 # Annotation Appearance-Text Search Implementation Plan
 
+> **Current behaviour (c3t7.6, c3t7.9).** Search visible appearances for quads. Search stored entries separately for bodies, authors, subjects and plain text from `/RC`.
+> [README](../../../README.md#search-text) · [Verification](../notes/2026-12-18-extraction-fidelity.md#search-boundaries)
+
 > **For agentic workers:** REQUIRED SUB-SKILL: Use superpowers:subagent-driven-development (recommended) or superpowers:executing-plans to implement this plan task-by-task. Steps use checkbox (`- [ ]`) syntax for tracking.
 
 **Goal:** Add `Page.SearchAnnotations(find, options?)`, which finds text drawn inside annotations' `/AP` appearance streams — a `/FreeText`'s visible words, a filled form field's value — which `Page.Search` cannot see.

@@ -3,7 +3,9 @@
 Both files are unedited `PdfBookmarkEditor.ExportBookmarksToXML` outputs from
 [Aspose.PDF-FOSS-for-Cpp at db3c09f3](https://github.com/aspose-pdf-foss/Aspose.PDF-FOSS-for-Cpp/blob/db3c09f3f4226369d2d5bf5f355a50a4e17b4402/src/public/pdf_bookmark_editor.cpp#L165-L182)
 on Windows. Run `npm test -- test/cpp-bookmark-xml.test.ts test/csharp-bookmark-xml.test.ts`
-without a C++ build.
+without a C++ build. See the [interchange checks](../../../docs/superpowers/notes/2026-12-18-bookmark-interchange.md)
+for the expected loss paths and HTML links. Pass these files as original
+bytes when testing the encoding declaration.
 
 - For `actions.xml`, create a one-page PDF with TypeScript, name page 1
   `intro`, and add a bold italic `Styled` bookmark targeting that name and a

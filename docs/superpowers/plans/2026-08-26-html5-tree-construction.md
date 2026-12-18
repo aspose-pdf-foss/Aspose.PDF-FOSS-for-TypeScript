@@ -1,5 +1,8 @@
 # HTML5 Tree Construction Implementation Plan
 
+> **Current behaviour (zch2.1.2, zch2.9).** The tree builder includes foreign content, templates and processing instructions. The WPT suite exercises 1,918 cases.
+> [README](../../../README.md#html) · [Verification](../notes/2026-12-18-html-import.md#parsing-and-css)
+
 > **For agentic workers:** REQUIRED SUB-SKILL: Use superpowers:subagent-driven-development (recommended) or superpowers:executing-plans to implement this plan task-by-task. Steps use checkbox (`- [ ]`) syntax for tracking.
 
 **Goal:** Turn `htmltoken.ts`'s token stream into an HTML node tree — insertion modes, the stacks, the adoption agency algorithm, foster parenting — passing 1,328 vendored WPT tree-construction cases.

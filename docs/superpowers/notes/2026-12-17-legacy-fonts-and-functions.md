@@ -47,7 +47,9 @@ observed at the default scale.
 ## Related paths
 
 [Type 1 authoring](../specs/2026-08-24-type1-embedding-design.md)
-converts standalone programs to OpenType-CFF via `AddFont`. A separate
+converts standalone programs to OpenType-CFF via `AddFont`. See the
+[discovery and embedding checks](2026-12-18-font-sourcing.md#isolate-discovery-from-loading)
+for the Nimbus Sans fixture. A separate
 [embedding pass](../../../test/embed-fonts-type1.test.ts) can supply an
 existing PDF font with a Type 1 program in `/FontFile`.
 [Composite font widths](2026-12-17-cjk-text.md) follow CID metrics.

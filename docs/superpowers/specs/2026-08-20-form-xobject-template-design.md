@@ -1,5 +1,8 @@
 # Public reusable Form XObject template API
 
+> **Implemented (lucg.3).** The first placement freezes the form. Tag each placement on its destination page.
+> [Place a reusable template](../../../README.md#place-a-reusable-template) · [Verification](../notes/2026-12-18-authoring.md#template-placement)
+
 Design for `aspose-pdf-foss-for-ts-lucg.3`, the third child of the
 `Authoring breadth` epic (`lucg`). This library builds Form XObjects in eight
 places and exposes no way for a caller to author one.

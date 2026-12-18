@@ -1,5 +1,8 @@
 # Accessibility Auto-tagging: Tables
 
+> `blmd.2` lets adjacent pages share a table. See the [continuation checks](../notes/2026-12-18-accessible-structure.md)
+> for repeated headers, linked cells and `stitch: false`.
+
 **Issue:** aspose-pdf-foss-for-ts-pwi.3 (under the pwi umbrella; final sub-issue).
 **Date:** 2026-07-03
 

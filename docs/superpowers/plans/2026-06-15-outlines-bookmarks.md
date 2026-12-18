@@ -1,5 +1,8 @@
 # Outlines / bookmarks read + write — Implementation Plan
 
+> `eti2` adds [bookmark exchange and an HTML index](../notes/2026-12-18-bookmark-interchange.md)
+> to the PDF outline APIs described here.
+
 > **For agentic workers:** REQUIRED SUB-SKILL: Use superpowers:subagent-driven-development (recommended) or superpowers:executing-plans to implement this plan task-by-task. Steps use checkbox (`- [ ]`) syntax for tracking.
 
 **Goal:** Read the `/Catalog /Outlines` tree into a nested `OutlineItem[]` model and write/replace it via `SetOutlines`, round-tripping through `Save()`.

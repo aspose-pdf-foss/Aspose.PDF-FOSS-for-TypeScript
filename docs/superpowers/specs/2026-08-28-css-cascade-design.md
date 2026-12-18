@@ -1,5 +1,8 @@
 # The CSS cascade: UA sheet, inheritance, shorthands, computed values — design
 
+> **Current behaviour (zch2.2.3, zch2.2.6, zch2.2.7).** Computed styles include supported `calc()` expressions, custom properties and `var()` fallback.
+> [README](../../../README.md#render-html-to-pdf) · [Verification](../notes/2026-12-18-html-import.md#parsing-and-css)
+
 Issue: `zch2.2.3`, under `zch2.2`, under epic `zch2` (HTML to PDF conversion,
 `gap-vs-java`).
 Date: 2026-08-28.

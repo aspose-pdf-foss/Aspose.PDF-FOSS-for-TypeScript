@@ -1,5 +1,9 @@
 # AutoTag inference corpus verification
 
+For the later `blmd` checks, see [inferred roles, continued tables and
+logical XML](2026-12-18-accessible-structure.md). The corpus below predates
+those additions.
+
 The automated AutoTag tests construct PDFs with explicit expected role trees. They exercise outline and threshold headings, ambiguous titles, split marker/body text, nested and wrapped lists, table boundaries, annotated items, interleaved drawing streams, pagination artifacts and caller-confirmed watermarks. The combined document checks logical order after reopening, along with extracted text and rendered pixels.
 
 For a separate producer corpus, AutoTag ran with furniture detection enabled on six untagged PDFs in the Go reference testdata. Each of the 19 pages retained the same extracted text and the same SHA-256 hash of its rendered image at scale 0.35 after saving and reopening. The post-tag structure roles and logical text also matched across reopening.

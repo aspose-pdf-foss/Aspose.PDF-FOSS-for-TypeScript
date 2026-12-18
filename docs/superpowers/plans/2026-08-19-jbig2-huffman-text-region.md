@@ -1,5 +1,8 @@
 # JBIG2 Huffman text region — runcode symbol IDs and mixed-mode refinement — Implementation Plan
 
+> **Current behaviour (utax.7).** Standalone text uses a symbol-ID table. Dictionary aggregates read fixed-width IDs.
+> [JBIG2 decoding](../../../README.md#jbig2-decoding) · [Verification](../notes/2026-12-18-jbig2-decoding.md#coding-paths)
+
 > **For agentic workers:** REQUIRED SUB-SKILL: Use superpowers:subagent-driven-development (recommended) or superpowers:executing-plans to implement this plan task-by-task. Steps use checkbox (`- [ ]`) syntax for tracking.
 
 **Goal:** The last child. `SBHUFF` stops throwing, and with it the Huffman aggregate inside a symbol dictionary — §6.5.8.2.1 decodes that *as* a Huffman text region, so the two refusals go together. After this, `decodeJbig2` raises no `UnsupportedFeatureError` at all except the `default:` arm for segment types T.88 does not assign.

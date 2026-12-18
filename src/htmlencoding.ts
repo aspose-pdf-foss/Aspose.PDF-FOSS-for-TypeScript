@@ -2,14 +2,9 @@ import { rethrowLimit } from './errors.js';
 /** What encoding a sequence of HTML bytes is in — the part of HTML Standard
  *  §13.2.3 that a whole-buffer parser needs.
  *
- *  Invariant: a pure leaf importing NOTHING — no `Document`, no PDF object, no
- *  `node:` module, not even `htmldom.js`. Bytes and an attribute map in, an
- *  encoding name out, so every rule here is testable from byte arrays with no
- *  HTML tree and no PDF built. The split `colornames.ts`, `preformat.ts` and
- *  `datauri.ts` already make.
- *
- *  Invariant: nothing here throws. `parseHtml` never throws, and a bytes entry
- *  point in front of it must not become the one way to make it.
+ *  Encoding lookup works directly on bytes and attribute maps. It needs no
+ *  HTML tree, PDF objects or Node APIs. Unrecognised labels allow the parser
+ *  to try the next source of an encoding.
  *
  *  Invariant, and it is the reason this module is 80 lines rather than 800:
  *  THE ENCODING STANDARD'S LABEL TABLE IS NOT TRANSCRIBED HERE. `TextDecoder`

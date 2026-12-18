@@ -44,6 +44,10 @@ allows comparison with upstream HTML. Inspect the tree separately for
 
 ## Verify the saved PDF
 
+For embedded emphasis, follow the [four-face example](2026-12-18-font-sourcing.md#check-the-selected-and-embedded-faces).
+Check the names in `Fonts` after reopening. Extracted text alone cannot
+show which style was used.
+
 1. Run the README stock report. The parsed table produces one page, an
    empty `skipped` array and no `ValidatePdfUa()` errors after reopening.
    Inspect heading levels, table headers, link annotations and their

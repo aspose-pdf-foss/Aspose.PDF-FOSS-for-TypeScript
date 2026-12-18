@@ -1226,12 +1226,9 @@ export interface TextFragment {
   /** True when the run is set vertically (`/WMode 1`): it reads top-to-bottom
    *  within `quad`, and its column orders right-to-left against its siblings. */
   vertical?: boolean;
-  /** Set when this run reads as a sub- or superscript of its own line.
-   *
-   *  Absent for ordinary text, which is every fragment in the existing
-   *  snapshots — the fence `bold`/`italic` set. *Derived*, never declared: a PDF
-   *  states no such thing, so see `markScriptLevel` for exactly what evidence
-   *  earns the label. */
+  /** Inferred for a horizontal run at most 85% of the dominant size and
+   *  shifted by at least 10% of that size from the body baseline. Omitted
+   *  for ordinary text and runs without a larger reference on the line. */
   script?: 'sub' | 'super';
 }
 
@@ -1447,8 +1444,7 @@ export function extractFragments(
   return fragmentsFromGlyphs(glyphs);
 }
 
-/** A run of fragments sharing one baseline, ordered left-to-right. */
-/** A half-open range of a line's `text` sharing one emphasis. */
+/** Half-open [start, end) offsets into the assembled line's text. */
 export interface StyleSpan {
   start: number; end: number; bold?: boolean; italic?: boolean;
   /** Sub/superscript over this range, absent for ordinary text. See
@@ -1456,20 +1452,16 @@ export interface StyleSpan {
   script?: 'sub' | 'super';
 }
 
+/** A group of fragments in reading order on one line. */
 export interface TextLine {
   text: string;
   /** Page-space bounding box [x0,y0,x1,y1] of the line's fragments. */
   quad: [number, number, number, number];
   fragments: TextFragment[];
-  /** Where the emphasis changes along `text`, or absent when nothing on the
-   *  line is bold or italic — which is every line in the existing snapshots.
-   *
-   *  **Invariant:** these offsets are recorded WHERE `text` IS BUILT, never
-   *  re-derived from `fragments` afterwards. The assembly inserts a synthesized
-   *  space wherever two fragments sit apart, so a later walk of `fragments`
-   *  cannot reconstruct the offsets — the same reason `splitLineLinks` only ever
-   *  slices `text` rather than rebuilding it. A synthesized space belongs to no
-   *  span, which is right: it is a separator, not a glyph anyone emphasized. */
+  /** Emphasis and script ranges. Omitted when the line has no bold,
+   *  italic, subscript or superscript text. Use `text.slice(start, end)`.
+   *  Record offsets as text is assembled. Synthesized spaces count towards
+   *  the offsets and belong to no span. */
   styles?: StyleSpan[];
 }
 
@@ -1560,8 +1552,7 @@ export function blocksFromFragments(frags: TextFragment[]): TextBlock[] {
       }
     }
     const line: TextLine = { text, quad: bbox(bucket.map((f) => f.quad)), fragments: bucket };
-    // Absent when nothing is emphasized, which is every line in the existing
-    // snapshots — so a page that was never bold gains no key at all.
+    // Include plain ranges on styled lines. Omit the array on entirely plain lines.
     if (styles.some((s) => s.bold || s.italic || s.script)) line.styles = styles;
     lines.push(line);
     bucket = [];

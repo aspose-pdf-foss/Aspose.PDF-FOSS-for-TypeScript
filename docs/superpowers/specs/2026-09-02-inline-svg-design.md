@@ -1,5 +1,8 @@
 # Inline `<svg>` through the existing SVG importer — design
 
+> **Current behaviour (zch2.12).** Inline SVG uses the SVG importer. Inspect `skipped` for rendering problems.
+> [README](../../../README.md#supply-html-resources-and-controls) · [Verification](../notes/2026-12-18-html-import.md#import-and-placement)
+
 **Issue:** `zch2.12` — `zch2.7` suppresses an inline `<svg>` subtree and reports
 it as `dropped`. This renders it instead.
 

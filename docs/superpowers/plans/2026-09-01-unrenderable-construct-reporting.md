@@ -1,5 +1,8 @@
 # Reporting unrenderable constructs — implementation plan
 
+> **Current behaviour (zch2.7).** Inspect `skipped` and `unsupported` separately. For a Flow, capture placement reports during `Render`.
+> [README](../../../README.md#convert-html-bytes-and-inspect-diagnostics) · [Verification](../notes/2026-12-18-html-import.md#diagnostics)
+
 > **For agentic workers:** REQUIRED SUB-SKILL: Use superpowers:subagent-driven-development (recommended) or superpowers:executing-plans to implement this plan task-by-task. Steps use checkbox (`- [ ]`) syntax for tracking.
 
 **Goal:** make the rule `svgdraw.ts` sets true for HTML rendering — an element

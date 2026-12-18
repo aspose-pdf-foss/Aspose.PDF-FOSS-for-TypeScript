@@ -8,6 +8,12 @@ for 13 PBMs, taking only the first page of the two-page stream. For
 directly with `write_expected`. The tests read the committed files
 without external tools.
 
+Run `npm test -- test/jbig2-pages.test.ts` from the repository root.
+The [page tests](../../jbig2-pages.test.ts) compare active bits and rendered
+pixels. PBM uses 1 for black. Default DeviceGray uses 0 for black. Ignore
+the five padding bits in each 83-pixel row. See the [decoder guide](../../../docs/superpowers/notes/2026-12-18-jbig2-decoding.md)
+for the segment tests and PDF examples.
+
 | File stem | Input | Reference |
 | --- | --- | --- |
 | `ext_generic_t0` through `ext_generic_t3` | Offset arithmetic regions with moved adaptive pixels and row prediction on templates 0 and 2 | 83 × 61 |

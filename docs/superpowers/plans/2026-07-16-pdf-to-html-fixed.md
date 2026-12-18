@@ -1,5 +1,8 @@
 # PDF → HTML export Phase 2 (fixed mode) Implementation Plan
 
+> **Current behaviour (kf8h.3, kf8h.4).** The vector default uses inline SVG and positions vertical glyphs individually.
+> [HTML options](../../../README.md#choose-an-html-backdrop) · [Verification](../notes/2026-12-18-html-export.md#check-vertical-writing)
+
 > **For agentic workers:** REQUIRED SUB-SKILL: Use superpowers:subagent-driven-development (recommended) or superpowers:executing-plans to implement this plan task-by-task. Steps use checkbox (`- [ ]`) syntax for tracking.
 
 **Goal:** Add `mode: 'fixed'` to `doc.ToHtml` / `page.ToHtml` — a visual page reproduction with absolutely positioned text over an SVG vector backdrop.

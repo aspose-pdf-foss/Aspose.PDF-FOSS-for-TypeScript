@@ -3,7 +3,8 @@
 Chrome's used content width and collapsed sibling gap for every element of a
 set of documents, here to validate `src/cssresolve.ts` and `src/cssmargin.ts`
 against expectations this repo did not author. See
-`docs/superpowers/specs/2026-08-28-css-box-model-design.md`.
+[the design](../../../docs/superpowers/specs/2026-08-28-css-box-model-design.md)
+and [current checks](../../../docs/superpowers/notes/2026-12-18-html-import.md#parsing-and-css).
 
 **GENERATED, not vendored**, the way `test/fixtures/svg/`,
 `test/fixtures/css-selectors/` and `test/fixtures/css-cascade/` are.

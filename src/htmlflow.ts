@@ -1,35 +1,15 @@
 import type { OperationControlOptions } from './checkpoint.js';
 import { runOperation, type OperationContext, type OperationSteps } from './operation.js';
-/** The three HTML entry points' one implementation.
+/** Shared HTML import for Document, Flow and Page.
  *
- *  This module owns the WIRING and nothing else: it parses when given a
- *  string, supplies a font resolver, and hands the width down. Flow's column
- *  engine and flowplace.ts's rect placer both take the FlowElement[] it
- *  returns, which is what makes three entry points cost one implementation —
- *  mdflow.ts's shape for mdflow.ts's reason.
+ *  Parse strings once, resolve fonts and turn CSS boxes into FlowElements.
+ *  Flow supplies its column width, Document creates a Flow and Page passes
+ *  rect[2]. This width matters before placement because the layout engine
+ *  reads resolved margins in `spaceBefore` during lookahead. Wrapping still
+ *  depends on available space at placement.
  *
- *  Invariant: it takes a Document and a WIDTH where markdownElements takes
- *  neither, and both are forced. Fonts come from stylesheet or registered faces;
- *  zch2.4 resolves boxes at BUILD time, because three call sites read
- *  spaceBefore before place() ever runs (flowplace.ts:63, flow.ts:1298, and
- *  flow.ts:1330's keep-with-next lookahead), so a gap computed later can never
- *  reach the engine. A Markdown element carries no resolved geometry and is
- *  width-independent until it places.
- *
- *  Invariant: the width is POSITIONAL rather than an option, so that no caller
- *  of the three entry points passes one at all — flow supplies its
- *  columnWidth, page supplies rect[2], and doc builds a Flow and delegates. A
- *  width in the shared options bag could be passed twice and disagree.
- *
- *  Invariant: the option bag is HtmlFlowOptions, NOT HtmlOptions — html.ts
- *  already exports that for ToHtml, the opposite direction. mdexport.ts
- *  records the same hazard for MarkdownExportOptions against MarkdownOptions,
- *  and notes the collision is a compile error only because both are exported
- *  from index.ts.
- *
- *  CSS collapsed margins are already carried in `spaceBefore`. Place with
- *  the default `paragraphSpacing: 0` to reproduce them. An explicit
- *  `paragraphSpacing` adds a gap between elements. */
+ *  Keep `paragraphSpacing` at zero to use collapsed CSS margins alone.
+ *  Explicit spacing adds a gap between elements. */
 
 import type { Document } from './document.js';
 import type { HtmlDocument, HtmlElement, HtmlNode } from './htmldom.js';
@@ -46,44 +26,31 @@ import { rethrowLimit } from './errors.js';
 
 /** Options shared by the three `AddHtml` entry points. */
 export interface HtmlFlowOptions extends OperationControlOptions {
-  /** Turn named text inputs, textareas and checkboxes into block AcroForm
-   * widgets. Default false. */
+  /** Render supported text inputs, textareas and checkboxes with a name
+   *  or ID as AcroForm widgets. Default false. */
   interactiveForms?: boolean;
   /** Override stylesheet and registered font selection for HTML text. */
   resolveFamily?: FamilyResolver;
   /** Supply bytes for a stylesheet font's URL. Embedded data URLs decode
    * directly. Return undefined to try the next source. */
   resolveFont?: (src: string) => Uint8Array | undefined;
-  /** Supply the bytes for an `<img src>`. `data:` URIs are decoded without
-   *  this; anything else is the caller's, which is how this library renders
-   *  pictures while touching neither `fs` nor the network. Return `undefined`
-   *  for a src you cannot resolve: the image is reported in `skipped` and the
-   *  rest of the document still renders. A table cell can show its nonblank
-   *  alternative text in the row and report the image as degraded.
-   *  Mirrors mdflow.ts's `resolveImage` in
-   *  pattern rather than arity — that one takes Markdown's
-   *  (destination, title), this one HTML's (src, alt). */
+  /** Supply image bytes for external sources. Data URLs decode directly.
+   *  Return `undefined` for an unresolved image. Check `skipped` for the
+   *  result, including table cells that use nonblank alternative text. */
   resolveImage?: (src: string, alt: string) => Uint8Array | undefined;
-  /** Called for a construct the engine could only place by compromising —
-   *  scaling an over-tall image, drawing an element past the column bottom, or
-   *  laying a float out in flow (`zch2.16`). These are PLACEMENT-time facts, so
-   *  `doc.AddHtml` and `page.AddHtml` fold them into the `skipped` they return
-   *  and a caller needs this only for a `Flow`, whose `AddHtml` returns before
-   *  `Render` runs. */
+  /** Receive placement reports such as a scaled image, a float placed in
+   *  normal flow, overflow or squeezed content. A Flow reports these during
+   *  `Render`, after `AddHtml` has returned. Document and Page also include
+   *  these reports in `skipped`, so count them only once. */
   onNotRendered?: (r: NotRendered) => void;
 }
 
 /** What every HTML entry point reports. */
 export interface HtmlFlowResult {
-  /** Rendering diagnostics in report order. `kind` identifies a `dropped`
-   *  construct or a `degraded` rendering. Use `describeNotRendered` for
-   *  a string suitable for logs.
-   *
-   *  ORDER is by PHASE, then document order within a phase: everything found
-   *  while BUILDING boxes precedes everything found while LOWERING them,
-   *  because each walks the whole tree. A single global document order would
-   *  need a preorder index on every element carried on every record, for a
-   *  guarantee no caller has asked for. */
+  /** Dropped or degraded constructs in processing order. Box construction
+   *  precedes conversion to flow elements, followed by placement for
+   *  Document and Page. `describeNotRendered` formats a single record.
+   *  Details for missing glyphs can include source text. */
   skipped: NotRendered[];
   /** Declarations the cascade could not use, for a caller reporting what it
    *  could not render. */

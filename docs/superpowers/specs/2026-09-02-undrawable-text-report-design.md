@@ -1,5 +1,8 @@
 # Reporting text the resolved face cannot draw — design
 
+> **Current behaviour (zch2.13, zch2.14).** Missing glyphs produce `text` reports. A wholly undrawable paragraph no longer stalls pagination.
+> [README](../../../README.md#convert-html-bytes-and-inspect-diagnostics) · [Verification](../notes/2026-12-18-html-import.md#diagnostics)
+
 **Issue:** `zch2.14` — text dropped for want of a glyph is lost silently, not
 reported.
 

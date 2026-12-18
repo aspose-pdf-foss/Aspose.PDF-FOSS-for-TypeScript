@@ -1,5 +1,8 @@
 # flow.AddHtml, page.AddHtml, doc.AddHtml — design
 
+> **Current behaviour (zch2.5, zch2.8).** Document, Flow and Page accept strings or parsed documents. Decode byte input with `parseHtmlBytes`.
+> [README](../../../README.md#render-html-to-pdf) · [Verification](../notes/2026-12-18-html-import.md#import-and-placement)
+
 Issue: `zch2.5`, under epic `zch2` (HTML to PDF conversion, `gap-vs-java`).
 Date: 2026-08-31.
 

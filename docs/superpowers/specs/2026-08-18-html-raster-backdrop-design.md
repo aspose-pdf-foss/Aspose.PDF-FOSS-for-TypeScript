@@ -1,5 +1,8 @@
 # Raster backdrop for HTML fixed mode (kf8h.2)
 
+> **Current behaviour (kf8h.2).** The PNG options differ in whether they paint glyphs. Both work with form controls.
+> [HTML options](../../../README.md#choose-an-html-backdrop) · [Verification](../notes/2026-12-18-html-export.md#check-the-backdrops)
+
 `doc.ToHtml({ mode: 'fixed' })` already emits real, styled, selectable text: one
 `interpret` pass sends every glyph run to an absolutely-positioned `<span>` and
 every other op to an internal `SvgSink`. The backdrop is therefore **vector**,

@@ -1,5 +1,9 @@
 # Java bookmark XML fixtures
 
+The plural `<Bookmarks>` root distinguishes these inputs from the nested
+C# and C++ title trees. Run the [interchange checks](../../../docs/superpowers/notes/2026-12-18-bookmark-interchange.md)
+when changing shared outline projection or append logic.
+
 These fixtures were generated with Oracle JDK 26 (build 26+35-2893) and the
 public Aspose.PDF FOSS for Java library at commit
 `5a4ae8799fc54ff904429d01aa0f923c940f55ac`. The two Java methods exercised

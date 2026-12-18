@@ -1,5 +1,8 @@
 # HTML5 Fragment Parsing and the `parseHtml` Export Implementation Plan
 
+> **Current behaviour (zch2.1.3.3, zch2.8).** Contextual fragments remain internal. Public callers can parse complete strings or encoded bytes.
+> [README](../../../README.md#html) · [Verification](../notes/2026-12-18-html-import.md#parsing-and-css)
+
 > **For agentic workers:** REQUIRED SUB-SKILL: Use superpowers:subagent-driven-development (recommended) or superpowers:executing-plans to implement this plan task-by-task. Steps use checkbox (`- [ ]`) syntax for tracking.
 
 **Goal:** Implement the HTML fragment parsing algorithm, turning on the last 196 vendored WPT cases (1,634 → 1,830), and export `parseHtml` from `src/index.ts`.

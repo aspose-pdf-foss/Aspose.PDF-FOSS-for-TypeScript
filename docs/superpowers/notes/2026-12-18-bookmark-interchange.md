@@ -1,0 +1,60 @@
+# Bookmark interchange verification
+
+Epic `eti2` covers two XML readers that accept the same encoding label,
+a C++ writer and an HTML index. [Choose a format](../../../README.md#choose-a-bookmark-format)
+by the intended reader. The XML methods exchange PDF navigation. The
+[logical XML exporter](2026-12-18-accessible-structure.md) follows tags.
+
+| Issue | Implementation | Regression checks |
+|---|---|---|
+| `eti2.1` · `4f7e878b` | [Byte decoding and staged append](../../../src/bookmarkxmlimport.ts) | [C# tests](../../../test/csharp-bookmark-xml.test.ts) compare original bytes with decoded text, declared Latin-1, UTF-8 and invalid input. |
+| `eti2.2` · `7f32c235` | [Outline projection](../../../src/bookmarkxml.ts) and [nested titles](../../../src/titlebookmarkxml.ts) | [C++ tests](../../../test/cpp-bookmark-xml.test.ts) check reopened targets and styles, all eight views, Unicode, conflicting attributes and loss paths. |
+| `eti2.3` · `8bc4ae33` | [HTML output](../../../src/bookmarkhtml.ts) | [Index tests](../../../test/bookmark-html.test.ts) parse nested lists, compare link targets and check warnings in outline order. |
+
+## Run locally
+
+```sh
+npm test -- test/cpp-bookmark-xml.test.ts test/csharp-bookmark-xml.test.ts test/java-bookmark test/bookmark-html.test.ts
+```
+
+These tests use committed inputs. The [Java](../../../test/fixtures/java-bookmarks/PROVENANCE.md),
+[.NET](../../../test/fixtures/csharp-bookmarks/PROVENANCE.md) and
+[C++](../../../test/fixtures/cpp-bookmarks/PROVENANCE.md) records give
+the producer revisions and separate reverse checks. In particular, .NET
+can re-export matching XML after changing a view. Inspect the PDF too.
+
+## Compare the two readers
+
+1. Pass the original [actions.xml](../../../test/fixtures/cpp-bookmarks/actions.xml)
+   bytes to each reader on a fresh PDF with a page and an `intro` destination.
+   C# returns `imported: 0`. Expect `Style` and `Named` at `[1]` and the URI
+   attribute and action label at `[2]`. Accepting losses appends two plain
+   titles. C++ imports both with no losses. Save, reopen and inspect both
+   flags on `Styled` and the full URI action on `Link`.
+2. Repeat with [unicode.xml](../../../test/fixtures/cpp-bookmarks/unicode.xml)
+   and the name `café`. The title uses decimal references. The attributes
+   contain `C3 A9` under `ISO8859-1`. Only the C++ profile prefers valid
+   UTF-8 under that spelling. Check the name and child URI after reopening.
+   The return XML uses `&#233;` in both attributes.
+3. Remove the named destination or specify both `Page` and `Named`.
+   Compare saved bytes before and after the default C++ import. A rejected
+   child prevents the parent from being appended too. In a separate call
+   with `allowLoss: true` the title survives without a target. Invalid
+   `&#0;` still raises `PdfParseError`. A load limit still raises `ResourceLimitError`.
+
+## Reproduce the README examples
+
+On Node.js 24.16.0 the [C++ example](../../../README.md#exchange-bookmarks-with-cpp)
+produced the exact `actions.xml` text. The receiving PDF reopened with
+`intro` on page 2 and a bookmark still targeting the name. For the Java
+and C# snippets use two one-page documents and a heading with one child
+targeting page 1. Use XYZ with zero zoom for Java and Fit for C#. Each
+import returned two titles and no losses.
+
+Save the C++ example's target as `manual.pdf` before closing it. The
+[index example](../../../README.md#export-a-bookmark-index) produced
+`manual.pdf#nameddest=intro` and `https://example.org/`. With the default
+policy only the named link remains and the second item has a warning.
+Also check the test with reserved characters in the PDF query and the
+destination name. Compare parsed URLs so HTML escaping and fragment
+encoding are tested separately.

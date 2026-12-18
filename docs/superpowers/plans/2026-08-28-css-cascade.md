@@ -1,5 +1,8 @@
 # CSS Cascade Implementation Plan
 
+> **Current behaviour (zch2.2.3, zch2.2.6, zch2.2.7).** Computed styles include supported `calc()` expressions, custom properties and `var()` fallback.
+> [README](../../../README.md#render-html-to-pdf) · [Verification](../notes/2026-12-18-html-import.md#parsing-and-css)
+
 > **For agentic workers:** REQUIRED SUB-SKILL: Use superpowers:subagent-driven-development (recommended) or superpowers:executing-plans to implement this plan task-by-task. Steps use checkbox (`- [ ]`) syntax for tracking.
 
 **Goal:** Turn the declarations `zch2.2.1` parses and the selectors `zch2.2.2` matches into a computed style per element — the cascade proper, a UA stylesheet, shorthand expansion, the inherited/non-inherited table, inheritance and computed values.

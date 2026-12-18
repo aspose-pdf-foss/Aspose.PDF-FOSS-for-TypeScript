@@ -1,5 +1,8 @@
 # Fillable HTML form controls (kf8h.1)
 
+> **Current behaviour (kf8h.1).** Recognised barcode widgets retain their appearance. Review field values and the POST destination.
+> [HTML options](../../../README.md#export-fillable-html-forms) · [Verification](../notes/2026-12-18-html-export.md#check-widget-conversion)
+
 `doc.ToHtml({ mode: 'fixed' })` reproduces a page's appearance, and an AcroForm
 widget currently reaches it the same way every other annotation does: `interpret`
 composites its `/AP` stream, so a text field arrives as painted pixels and a

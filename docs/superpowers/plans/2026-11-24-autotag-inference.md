@@ -1,5 +1,8 @@
 # AutoTag inference implementation plan
 
+> `blmd.1` classifies contents entries, notes and formulas before list inference.
+> See [current role and ownership checks](../notes/2026-12-18-accessible-structure.md).
+
 1. In autotagheading.ts and an AutoTag heading regression suite, implement the existing font-size strategy, bookmark-title and destination matching, and ordered explicit thresholds. Validate options before document mutation.
 2. In autotaglist.ts and a list regression suite, use the document-model marker classifier to build L and LI trees with correct label/body content, nested and continuation lines, and link owners. Exercise shared and split text operators.
 3. In autotagfurniture.ts and a furniture regression suite, classify recurring marginal text and explicit watermark matches before marking content. Verify conservative matching, isolated operator ownership and preserved rendering.
