@@ -1,5 +1,8 @@
 # XFA: split a field between its lines — Implementation Plan (`164g.13`)
 
+> **Current behaviour (vdp9.3).** The current value used to measure and draw split text can come from the matching saved form instance.
+> [README](../../../README.md#recover-saved-xfa-values) · [Verification](../notes/2026-12-18-xfa-data-and-events.md#saved-values-and-conversion-events)
+
 > **For agentic workers:** REQUIRED SUB-SKILL: Use superpowers:subagent-driven-development (recommended) or superpowers:executing-plans to implement this plan task-by-task. Steps use checkbox (`- [ ]`) syntax for tracking.
 
 **Goal:** `ConvertXfaToAcroForm` splits a text-like field straddling a content-area break where Adobe Reader 26.1 does — in a positioned, `tb` or `lr-tb` parent — and writes it as ONE AcroForm field with one widget per piece, each widget showing its own lines.

@@ -1,5 +1,8 @@
 # ICC Profile Container (`85l8.7.1`) Implementation Plan
 
+> **Current behaviour (85l8.7.1).** The internal reader supplies the header and tag table for [`iccCmykTransform`](../../../README.md#use-an-icc-destination-profile-for-cmyk).
+> The [profile checks](../notes/2026-12-18-document-colour-conversion.md#destination-icc-profiles) cover both the container and the transform.
+
 > **For agentic workers:** REQUIRED SUB-SKILL: Use superpowers:subagent-driven-development (recommended) or superpowers:executing-plans to implement this plan task-by-task. Steps use checkbox (`- [ ]`) syntax for tracking.
 
 **Goal:** Read an ICC profile's header, tag table, `XYZ ` tags and `curv` tags, as the foundation `85l8.7.2`'s CMYK transform is built on.

@@ -1,5 +1,8 @@
 # XFA: split a field between its lines (`164g.13`)
 
+> **Current behaviour (vdp9.3).** The current value used to measure and draw split text can come from the matching saved form instance.
+> [README](../../../README.md#recover-saved-xfa-values) · [Verification](../notes/2026-12-18-xfa-data-and-events.md#saved-values-and-conversion-events)
+
 A field that straddles a content-area break is refused today: in a positioned
 subform (164g.11's R4), and in an `lr-tb` (164g.12's rule 7). A field in a
 `tb` flow is moved whole (164g.8). Adobe Reader splits all three. This design

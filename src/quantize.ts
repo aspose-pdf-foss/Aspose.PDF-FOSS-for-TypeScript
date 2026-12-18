@@ -9,7 +9,8 @@
  * EXACTLY, and says so in `exact`. That is not an optimization detail, it is
  * the reason GIF is usable for rendered pages at all: a document of text and
  * flat fills has a handful of distinct values, so the "lossy" format is
- * lossless for it. Only a photograph or a gradient reaches the median cut.
+ * lossless for it. Antialiasing, gradients and photographs can all push
+ * the colour count past the palette limit and trigger median cut.
  *
  * **Invariant:** median cut splits the box with the largest POPULATION-weighted
  * extent, along its own longest axis, at the weighted median. Splitting by box
@@ -94,6 +95,8 @@ function average(box: Box, counts: Map<number, number>): [number, number, number
 
 /**
  * Quantize interleaved 8-bit RGB to a palette of at most `max` entries.
+ * Each output index addresses an RGB triple in the palette. The exact
+ * flag indicates whether all input colours fit without reduction.
  *
  * @param samples `pixels * 3` bytes, RGB order
  * @param pixels  pixel count

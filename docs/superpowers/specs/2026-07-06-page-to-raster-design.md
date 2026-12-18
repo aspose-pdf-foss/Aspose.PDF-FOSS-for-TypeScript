@@ -1,5 +1,8 @@
 # Page → raster (PNG) — `Page.ToImage()`
 
+> **Current behaviour (vk5h).** PNG remains the default. The [format table](../../../README.md#choose-a-raster-output-format) covers all six encodings.
+> See [raster output checks](../notes/2026-12-18-raster-output.md) for multi-page TIFF, fax compression and import.
+
 **Issue:** aspose-pdf-foss-for-ts-3sh.2 (parent epic 3sh — PDF rendering: page → SVG → raster)
 **Date:** 2026-07-06
 **Status:** Approved design

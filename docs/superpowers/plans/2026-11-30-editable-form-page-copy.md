@@ -1,5 +1,8 @@
 # Editable AcroForms during page copying
 
+> **Current behaviour (upwl.3, upwl.4).** CloneField copies one widget to an existing page. Field cloning and renaming share action remapping with page copying.
+> [README](../../../README.md#clone-a-field-within-or-between-pdfs) · [Verification](../notes/2026-12-18-form-template-editing.md#field-identity-and-page-ownership)
+
 Implement the [approved field identity and merge policy](../specs/2026-11-30-editable-form-page-copy-design.md) for `wfgf.2` using TypeScript and Vitest. Keep the existing public entry points and zero runtime dependencies.
 
 ## Restore field and widget identity

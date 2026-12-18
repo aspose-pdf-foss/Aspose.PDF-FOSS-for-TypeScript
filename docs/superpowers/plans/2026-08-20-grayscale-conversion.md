@@ -1,7 +1,7 @@
 # ConvertToGrayscale Implementation Plan
 
 > `10u9.1` · The current implementation shares `ColorConvertReport` with `ConvertColors`.
-> See the [current behavior and verification steps](../notes/2026-12-17-colour-and-raster.md).
+> See the [grayscale checks](../notes/2026-12-17-colour-and-raster.md) and [RGB, CMYK and ICC verification](../notes/2026-12-18-document-colour-conversion.md).
 
 > **For agentic workers:** REQUIRED SUB-SKILL: Use superpowers:subagent-driven-development (recommended) or superpowers:executing-plans to implement this plan task-by-task. Steps use checkbox (`- [ ]`) syntax for tracking.
 

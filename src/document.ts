@@ -467,9 +467,11 @@ function normalizeRecipientTransport<T extends NormalizedAsyncRecipient['keyTran
  *  The `incremental` option selects PDF revisions. Node helper destination
  *  options such as `overwrite` are separate. */
 export type SaveOptions = SerializeOptions & {
-  /** Update calculated form values and appearances before writing. True
-   *  visits /CO once. Pass options for limits, custom scripts or a report.
-   *  Disabled by default. Refused on signed, AppendOnly or encrypted inputs. */
+  /** Recalculate AcroForm values and appearances before barcode refresh.
+   *  True visits /CO once. Options enable custom expressions, limits and a
+   *  synchronous report callback. Throwing stops the write and leaves completed
+   *  edits in memory. Disabled by default. Signed, AppendOnly and encrypted
+   *  inputs reject this option. For XFA events use ConvertXfaToAcroForm. */
   recalculate?: boolean | SaveCalculationOptions;
 };
 
@@ -590,7 +592,7 @@ export class Document {
    *  which share a path, do not collide. */
   private readonly fontsByPath = new Map<string, EmbeddedFont>();
   /** The source this document was opened from (absent when authored in memory).
-   *  Required as the base for incremental-update (append) signing. */
+   *  Supplies the original prefix and pristine baseline for incremental saves and signing. */
   private originalSource?: ByteInput;
   /** Captured before callers can change the live AcroForm. */
   private sourceBindsSignature = false;
@@ -649,23 +651,21 @@ export class Document {
    *  `none`. An ordinary save leaves this record unchanged. */
   get Authentication(): DocumentAuthentication { return this.#authentication; }
 
-  /** Every revision this file carries, OLDEST FIRST, so the index is the
-   *  revision number and `[0]` is the document as originally written.
+  /** Primary cross-reference sections found by following /Prev at open,
+   *  oldest first. An ordinary PDF with one xref has one entry. A linearized
+   *  PDF can have multiple sections for one logical document state.
    *
-   *  Each revision appends to the one before it, so `length` grows
-   *  monotonically and `bytes.subarray(0, rev.length)` is that revision's
-   *  complete document — which is how an earlier state is recovered, and how a
-   *  signature's `/ByteRange` is checked against the revision it covers.
+   *  On a regular append chain, bytes.subarray(0, revision.length) recovers
+   *  the corresponding prefix. Lengths can be estimates on damaged input.
+   *  New documents and files with rebuilt cross-references have an empty
+   *  list. Object-level recovery can retain a readable chain.
    *
-   *  Empty when there is nothing to report: a document authored in memory, or
-   *  one whose cross-reference structure had to be rebuilt. That is
-   *  deliberately distinguishable from the single-entry list a clean,
-   *  never-updated file yields. */
+   *  Ordinary saves leave this list unchanged. Reopen the result to inspect
+   *  the output or use it as the base of another incremental save. */
   get Revisions(): readonly PdfRevision[] { return this.revisions; }
 
-  /** True when this file carries more than one revision, i.e. it was appended
-   *  to after it was first written. False for an unknown chain, since an
-   *  unreadable structure is not evidence of an update. */
+  /** True when Revisions has more than one entry. A linearized layout
+   *  can also satisfy this test. An unknown chain returns false. */
   get hasIncrementalUpdates(): boolean { return this.revisions.length > 1; }
   /** Repairs and known losses from opening this file, including partial
    *  object streams. Undefined after a clean open. For incremental edits
@@ -1719,7 +1719,8 @@ export class Document {
     return writeFdf(collectFormData(this, opts));
   }
 
-  /** Export the current form-field values as an XFDF data file. See ExportFdf. */
+  /** Export XFDF values and optional annotations. Set respectNoExport to
+   *  skip flagged fields without suppressing annotations. */
   ExportXfdf(opts: ExportFormDataOptions = {}): Uint8Array {
     return writeXfdf(collectFormData(this, opts));
   }
@@ -1740,10 +1741,10 @@ export class Document {
     return applyFormData(this, readXfdf(bytes), opts);
   }
 
-  /** Export the current form-field values as JSON. Each field carries its type,
-   *  its TYPED value -- a checkbox a boolean, a radio group its export, a
-   *  multi-select choice an array -- and the options it offers. Annotations are
-   *  not carried; use XFDF for those. */
+  /** Export AcroForm values and options as JSON. Checkbox values are
+   *  booleans, radio groups use export values and multi-select choices
+   *  use arrays. Set respectNoExport to omit flagged fields and their
+   *  options. Use XFDF for annotations. */
   ExportJson(opts: ExportJsonOptions = {}): string {
     if ((opts as { annotations?: unknown }).annotations)
       throw new UnsupportedFeatureError('ExportJson does not carry annotations; use ExportXfdf');
@@ -1761,9 +1762,9 @@ export class Document {
     return applyFormData(this, readFormJson(src));
   }
 
-  /** Export the current form-field values as XML in Acrobat's AcroForm shape:
-   *  a `<fields>` root with one element per name segment -- the XFA datasets
-   *  shape -- and a terminal field's value as its text. A radio group writes
+  /** Export AcroForm values as UTF-8 XML under a fields root, with one
+   *  element per name segment. Use respectNoExport to skip flagged fields.
+   *  For native XFA answers use GetXfaDatasetFields. A radio group writes
    *  its export, a checkbox its on-state name or `Off`, a multi-select list
    *  one element per value. A name segment XML cannot spell as an element is
    *  written with `_` in its place and the real name in `xfdf:original`. */
@@ -1994,7 +1995,10 @@ export class Document {
   /** Rasterize the selected pages into one multi-page TIFF.
    *
    *  `pages` accepts a 1-based list or a range such as `"1-5,8,12-"` and
-   *  defaults to all pages. The same rendering options apply to each page.
+   *  defaults to all pages. Selections are sorted and deduplicated.
+   *  An empty selection throws TypeError. An out-of-range page throws
+   *  RangeError. Each selected page contributes one frame at its rendered
+   *  pixel dimensions. All frames are held until the file is encoded.
    *
    *  Compression defaults to `'deflate'`. Select `'none'`, `'lzw'`, or
    *  `'packbits'` for other lossless encodings. With `mode: 'bilevel'`, use
@@ -2054,9 +2058,10 @@ export class Document {
    *  72 so one pixel is one point. Use `dpi: 'metadata'` for per-axis density
    *  or `honorExifOrientation: true` to apply JPEG rotation and mirroring.
    *
-   *  A frame that will not decode costs its own page and nothing else: it is
-   *  reported in `skipped` so a partly-corrupt fax still yields what survives.
-   *  Throws for an unreadable source, a missing codec, or a selection with no decodable frames. */
+   *  A local decode failure appears in skipped with the zero-based frame
+   *  index and reason. Invalid selections, unreadable sources, missing
+   *  codecs, resource limits and a selection with no decodable frame throw.
+   *  Completed pages remain if an operation is interrupted. */
   AddImagePages(data: Uint8Array, options?: AddImagePagesOptions): AddImagePagesResult {
     return addImagePages(this, data, options ?? {});
   }
@@ -2128,7 +2133,10 @@ export class Document {
     return runOperationAsync('ValidatePdfUa', options, (context) => validatePdfUaSteps(this, this.catalog(), part, context));
   }
 
-  /** Inspect the document against the supported PDF/A rules for the requested level in parts 1–4. */
+  /** Check the supported PDF/A rules without editing the document.
+   *  Part 4 targets are '4', '4e' and '4f'. Inspect Warnings even when
+   *  Passed is true. At '4', embedded file conformance is unverified.
+   *  At '4f', a missing /Names /EmbeddedFiles entry is an error. */
   ValidatePdfA(level: PdfALevel, options: OperationControlOptions = {}): ValidationReport {
     return runOperation('ValidatePdfA', options, (context) => validatePdfASteps(this, this.catalog(), level, context));
   }
@@ -2225,10 +2233,15 @@ export class Document {
     return runOperation('FlattenTransparency', options, context => flattenSelectedTransparency(this, options, context, prepareFonts));
   }
 
-  /** Apply repairs in place and revalidate. For PDF/A-1, `flattenTransparency`
-   *  opts into rasterizing eligible pages with a searchable text layer. A
-   *  signature field suppresses that pass only. Check `unresolved` before
-   *  calling {@link Save}. */
+  /** Apply repairs in place and revalidate. Review applied and unresolved
+   *  even after a failed conversion. Reopen a standalone save and call
+   *  {@link ValidatePdfA} to check warnings and the serialized PDF.
+   *
+   *  Part 4 writes PDF 2.0 identification and moves supported /Info values
+   *  into XMP before restricting /Info. Add any required files before
+   *  converting to '4f'. For PDF/A-1, flattenTransparency opts into
+   *  rasterizing eligible pages with a searchable text layer. A signature
+   *  field suppresses that transparency pass. */
   ConvertToPdfA(level: PdfALevel, opts?: ConvertOptions): ConversionReport {
     return runOperation('ConvertToPdfA', opts, (context) => convertToPdfASteps(this, this.catalog(), level, opts ?? {}, context));
   }
@@ -2401,10 +2414,9 @@ export class Document {
    *  when the document opens — 'UseNone', 'UseOutlines', 'UseThumbs',
    *  'FullScreen', 'UseOC' or 'UseAttachments'.
    *
-   *  'FullScreen' is what makes a viewer PRESENT the document rather than show
-   *  it as a page in a window, which is what {@link Page.Transition} and
-   *  {@link Page.Duration} need to describe a slide deck rather than a document
-   *  that happens to carry transitions.
+   *  Request 'FullScreen' for a presentation with {@link Page.Transition}
+   *  and {@link Page.Duration}. Viewer support determines playback.
+   *  Set nonFullScreenPageMode separately for the panel on exit.
    *
    *  Reports only what the document STATES: `undefined` when it carries no
    *  /PageMode, never the 'UseNone' default. Read leniently — a name outside
@@ -2942,7 +2954,10 @@ export class Document {
    *  annotations. Inspect `skipped` for constructs left unchanged. To keep
    *  named spot plates, set `preserveSpotColors` and check `spotSpaces`.
    *  Default RGB to CMYK conversion uses maximum black without a profile.
-   *  Supply `transform` for a managed CMYK destination.
+   *  Supply a CmykTransform for the RGB-to-CMYK step, for example the
+   *  result of iccCmykTransform(profile). Existing DeviceCMYK values can
+   *  pass through unchanged. Output intents are unchanged. Cancellation
+   *  can leave completed edits in the live document.
    *
    *  An unknown target raises `RangeError`. Any signature field raises
    *  {@link UnsupportedFeatureError}. Both checks precede conversion. */
@@ -3073,18 +3088,29 @@ export class Document {
     })));
   }
 
-  /** Read saved XFA data and indexed template bindings in dataset order. */
+  /** List saved XFA answers in dataset order, including unbound values.
+   *  Each dataPath identifies an occurrence below xfa:data. Use it for writes.
+   *  The indexed template names in boundNames may differ from that path.
+   *  Returns [] without saved data. Unreadable required XML raises PdfParseError.
+   *  Saved form-packet calculations are recovered during conversion only. */
   GetXfaDatasetFields(): XfaDatasetField[] {
     return readXfaDatasetFields(this);
   }
 
-  /** Set the scalar text of an existing indexed XFA dataset field. Edits the native dataset only. */
+  /** Replace the text of one existing XFA datum, including a single value
+   *  wrapper. Use a dataPath from GetXfaDatasetFields. A missing path raises
+   *  RangeError and multiple selections raise UnsupportedFeatureError.
+   *  Hybrid AcroForm values and appearances are unchanged. Read GetXfaPages
+   *  again for a new dynamic layout snapshot. */
   SetXfaDatasetValue(dataPath: string, value: string): void {
     if (typeof value !== 'string') throw new TypeError('An XFA scalar value must be a string');
     writeXfaDatasetField(this, dataPath, value, this.objects.size, this.maxObjNum() + 1);
   }
 
-  /** Embed image bytes and their MIME type in an existing indexed XFA dataset field. */
+  /** Embed raw bytes as base64 in an existing XFA leaf with an image MIME
+   *  type such as image/png. Use a dataPath from GetXfaDatasetFields. Wrapped
+   *  and multi-select values are unsupported. As with SetXfaDatasetValue,
+   *  the edit affects only the native dataset and invalidates the preview. */
   SetXfaDatasetImage(dataPath: string, bytes: Uint8Array, contentType: string): void {
     writeXfaDatasetField(this, dataPath, { bytes, contentType }, this.objects.size, this.maxObjNum() + 1);
   }
@@ -3092,9 +3118,14 @@ export class Document {
   /** Convert this document's XFA form to a real `/AcroForm` field tree.
    *
    *  Fields placed by the layout engine get widgets with appearance streams.
-   *  A field converted without geometry remains accessible through {@link Form}. `/XFA` and
-   *  the catalog's `/NeedsRendering` are removed by default once something has
-   *  converted — pass `{ removeXfa: false }` to keep them.
+   *  A field without geometry remains accessible through {@link Form}.
+   *  Bound data takes precedence over existing AcroForm values. For a missing
+   *  answer the indexed form packet can supply a saved scalar. A successful
+   *  opt-in calculation replaces that fallback.
+   *
+   *  Check xfaRemoved after conversion. Reconciliation alone keeps the XFA
+   *  packets. Pass { removeXfa: false } to retain them even when creating
+   *  new fields or painting a dynamic body.
    *
    *  The returned {@link XfaConvertReport} names what did not convert, and is
    *  the first place to look when a converted document is missing a field or
@@ -3104,21 +3135,27 @@ export class Document {
    *  load-time layout events during conversion. Rejected events are recorded
    *  in `report.skipped` with their indexed owner and reason.
    *
-   *  Throws {@link UnsupportedFeatureError} for a signed document, which adding
-   *  fields would invalidate. */
+   *  Throws {@link UnsupportedFeatureError} if the AcroForm contains any
+   *  signature field, including an unsigned placeholder. */
   ConvertXfaToAcroForm(opts: XfaConvertOptions = {}): XfaConvertReport {
     return convertXfaToAcroForm(this, opts);
   }
 
-  /** Yield between cooperative work units; cancellation leaves completed edits. */
+  /** Same value precedence, event options and report as ConvertXfaToAcroForm.
+   *  Yields between work units. Cancellation leaves completed edits in place. */
   ConvertXfaToAcroFormAsync(opts: XfaConvertOptions = {}): Promise<XfaConvertReport> {
     return convertXfaToAcroFormAsync(this, opts);
   }
 
-  /** Serialize the live document. Reopened signed or AppendOnly inputs preserve
-   *  their revisions by default. An untouched input keeps its exact bytes.
-   *  Appended edits preserve the original prefix. Reopen the output and use
-   *  {@link VerifySignatures} to check digest and permissions separately.
+  /** Return the complete PDF. For an ordinary unsigned input, the default
+   *  is a standalone rewrite. Pass `incremental: true` to append changes to
+   *  the opened bytes. This includes edits through live dictionaries.
+   *  Reopen the result to advance the baseline and inspect {@link Revisions}.
+   *
+   *  Reopened signed and AppendOnly inputs normally preserve earlier bytes
+   *  by default. An untouched input on this path retains its exact bytes.
+   *  Use {@link VerifySignatures} on the output to check digest and
+   *  permissions separately. After signing, save and reopen before editing.
    *  Set `incremental: false` for a standalone rewrite, which can invalidate
    *  signatures. Applied redactions and sanitization require this layout.
    *  AESV4 inputs require a full rewrite with new encryption or `encrypt: false`.
@@ -4996,6 +5033,8 @@ export class Document {
   }
 
   /** Synchronously publish a PDF using the revision policy of {@link Save}.
+   *  Even an incremental save writes the complete PDF to the destination.
+   *  Its prefix comes from the opened input, regardless of the output path.
    *  Flush and close a temporary sibling before renaming it over the resolved
    *  destination. Write, flush and rename failures leave existing bytes intact.
    *  The directory and any existing regular file must be writable. A symbolic
@@ -6187,7 +6226,8 @@ export class Document {
    *  field's appearance, bake each widget into its page at its /Rect, then drop
    *  the document /AcroForm. After this the form fields are no longer editable.
    *  Returns the number of widgets baked. `{ format: true }` bakes each
-   *  field's `FormattedValue` where it has one. */
+   *  field's `FormattedValue` where it has one. Pass valign here to align
+   *  single-line appearances during regeneration. */
   FlattenForm(opts: FieldAppearanceOptions = {}): number {
     return flattenForm(this, opts);
   }

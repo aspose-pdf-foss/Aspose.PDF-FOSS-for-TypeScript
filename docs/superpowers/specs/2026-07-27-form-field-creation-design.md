@@ -1,5 +1,8 @@
 # AcroForm field creation: bootstrap & infrastructure
 
+> **Current behaviour (upwl.1, upwl.3).** Attaching a widget can separate a merged field and annotation. Placement supports rotated CropBox coordinates.
+> [README](../../../README.md#share-a-form-field-across-pages) · [Verification](../notes/2026-12-18-form-template-editing.md#field-identity-and-page-ownership)
+
 Issue: `aspose-pdf-foss-for-ts-dbpr.1`
 Epic: `aspose-pdf-foss-for-ts-dbpr` (interactive form-field creation)
 Blocks: `dbpr.2` (text-field flags), `dbpr.3` (checkbox/radio), `dbpr.4`

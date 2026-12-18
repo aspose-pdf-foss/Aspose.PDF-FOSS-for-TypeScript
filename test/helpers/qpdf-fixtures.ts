@@ -43,8 +43,7 @@ export const QPDF_FIXTURES: QpdfFixture[] = [
   },
   {
     name: 'freed-object',
-    covers: 'an `f` entry — the one thing our own reader provably cannot check, '
-      + 'because readXref drops free entries (2yvi)',
+    covers: 'an appended free entry hides object 5 and leaves object 6 visible',
     build: () => {
       const doc = Document.Open(buildClassicPdf(2));
       const orphan = doc.Pages[1].Dict;
@@ -57,8 +56,7 @@ export const QPDF_FIXTURES: QpdfFixture[] = [
   },
   {
     name: 'classic-onto-xref-stream',
-    covers: 'a classic appended section chaining /Prev to a cross-reference '
-      + 'STREAM, which CLAUDE.md documents as legal and nothing else verifies',
+    covers: 'a classic appended table links to the original cross-reference stream via /Prev',
     build: () => {
       const base = Document.Open(buildClassicPdf(2)).Save({ compressed: true });
       const doc = Document.Open(base);
@@ -68,8 +66,7 @@ export const QPDF_FIXTURES: QpdfFixture[] = [
   },
   {
     name: 'encrypted-preserved',
-    covers: 'a document opened encrypted and saved again, checked by a reader that '
-      + 'is not ours -- the only external check on the encryption work',
+    covers: 'a standalone rewrite preserves the input password encryption',
     build: () => {
       // Read from a COMMITTED input rather than building one: buildEncryptedPdf
       // generates a random /ID per call, and /ID[0] is hashed into the R<=4 file

@@ -1,5 +1,8 @@
 # XFA `<occur>` and data-driven repetition (`164g.2`)
 
+> **Current behaviour (vdp9.1, vdp9.4).** Indexed paths identify repeated answers. Opt-in conversion events can change instance counts before pagination.
+> [README](../../../README.md#evaluate-xfa-events-during-conversion) · [Verification](../notes/2026-12-18-xfa-data-and-events.md#saved-values-and-conversion-events)
+
 A subform carrying `<occur>` may appear more than once. Today `xfatemplate.ts`
 reduces any such subform (`max` other than 1) to a synthetic `'occur'` layout,
 which `xfaflow.ts` refuses ("needs repetition (164g.2)"). As a result OPM Form

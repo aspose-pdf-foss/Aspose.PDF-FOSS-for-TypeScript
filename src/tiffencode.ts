@@ -35,9 +35,9 @@ import { encodeG3Strip, encodeG4 } from './ccittencode.js';
 import { appendPackBits } from './ascii.js';
 import { lzwEncode } from './lzw.js';
 
-/** One page of a TIFF. Samples are interleaved 8-bit, TOP-DOWN and tightly
- *  packed — the same row order `rasterimage.ts` fixes for the reading side, so
- *  neither half of this library has to think about which end a row starts. */
+/** One TIFF page. Supply positive integer pixel dimensions and tightly
+ *  packed rows from top to bottom. Gray, RGB and straight RGBA use one
+ *  byte per channel. Bilevel uses ceil(width / 8) bytes per row. */
 export interface TiffFrame {
   width: number;
   height: number;
@@ -220,7 +220,10 @@ function entriesFor(
 }
 
 /**
- * Encode one or more frames as a baseline TIFF.
+ * Encode one or more frames in the supplied order as a single TIFF.
+ * Frame sizes can differ. The compression option applies to every frame.
+ * Pass raw samples, including for fax compression. The writer emits pixel
+ * dimensions without physical resolution tags.
  *
  * Layout is header, then every frame's strip data, then the chained IFDs. Data
  * first is what lets a strip offset be known before the IFD that names it is

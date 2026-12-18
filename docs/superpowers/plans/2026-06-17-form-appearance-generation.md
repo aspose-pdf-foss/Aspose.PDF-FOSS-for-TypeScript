@@ -1,5 +1,8 @@
 # Form Appearance Generation Implementation Plan
 
+> **Current behaviour (upwl.5).** Single-line fields, comb rows and combo displays accept vertical alignment during appearance generation and flattening.
+> [README](../../../README.md#align-field-text-vertically) · [Verification](../notes/2026-12-18-form-template-editing.md#appearances-exports-and-saving)
+
 > **For agentic workers:** REQUIRED SUB-SKILL: Use superpowers:subagent-driven-development (recommended) or superpowers:executing-plans to implement this plan task-by-task. Steps use checkbox (`- [ ]`) syntax for tracking.
 
 **Goal:** Generate AcroForm field appearance streams (`widget /AP /N`) so filled forms render identically in every viewer and `/NeedAppearances` can be dropped.

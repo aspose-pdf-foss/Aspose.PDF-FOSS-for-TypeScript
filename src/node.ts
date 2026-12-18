@@ -128,7 +128,8 @@ async function eligibleMergePaths(inputs: readonly string[], output: string): Pr
 }
 
 /** Merge files in order, preserving the catalog features supported by Document.Merge.
- * Large ordinary merges copy opaque stream ranges from their original files. */
+ * Large ordinary merges copy opaque stream ranges from their original files.
+ * The optional recalculate pass runs once on the merged AcroForm before writing. */
 export async function mergePdfFiles(inputPaths: readonly string[], outputPath: string,
   options: MergePdfFileOptions = {}): Promise<void> {
   const { control, overwrite, operationOptions } = captureFileControl(options);
@@ -211,7 +212,8 @@ export async function savePageImageFile(
 /** Image encoding and destination policy for {@link saveImagesFile}. */
 export type SaveImagesOptions = SaveImageOptions & FileOutputOptions;
 
-/** One image the extraction could not write, and why. */
+/** An encoding failure, exported as SaveImagesSkipped. File write and
+ *  resource-limit failures reject the operation. */
 export interface SkippedImage {
   /** 0-based index of the page whose resources reached it. */
   page: number;
@@ -241,12 +243,12 @@ export interface SkippedImage {
  *  A file write failure rejects the call and leaves earlier outputs in place.
  *  Ordinary encoding failures go into `skipped` and extraction continues.
  *  Resource-limit errors propagate.
- *  A document with no images is not a failure: it returns two empty arrays and
- *  an empty directory, which is a true answer.
+ *  The helper creates outDir if necessary. With no images, both result
+ *  arrays are empty. Existing unrelated files are left in place.
+ *  Set overwrite to false to reject a collision with an existing name.
  *
- *  **Inline `BI … EI` images are out of reach**, not silently missed:
- *  `page.Images` structurally never sees one, since an inline image occupies
- *  no `/XObject` entry, and `InlineImageInfo` has no `Save`. */
+ *  Only image XObjects are eligible, including nested form resources.
+ *  Inline BI … EI operators are enumerated by page.InlineImages. */
 export async function saveImagesFile(
   inputPath: string,
   outDir: string,
@@ -367,7 +369,8 @@ export async function clearMetadataFile(
   await writeFileAtomicallyAsync(outputPath, doc.Save(), overwrite);
 }
 
-/** Read a PDF from disk and write its form-field values to `fdfPath` as FDF. */
+/** Write AcroForm values as FDF. Set respectNoExport to skip flagged
+ *  fields. Optional annotation export is independent. */
 export async function exportFdfFile(
   pdfPath: string,
   fdfPath: string,
@@ -378,7 +381,8 @@ export async function exportFdfFile(
   await writeFileAtomicallyAsync(fdfPath, doc.ExportFdf(options), overwrite);
 }
 
-/** Read a PDF from disk and write its form-field values to `xfdfPath` as XFDF. */
+/** Write AcroForm values as XFDF. Set respectNoExport to skip flagged
+ *  fields. Optional annotation export is independent. */
 export async function exportXfdfFile(
   pdfPath: string,
   xfdfPath: string,
@@ -389,8 +393,8 @@ export async function exportXfdfFile(
   await writeFileAtomicallyAsync(xfdfPath, doc.ExportXfdf(options), overwrite);
 }
 
-/** Read a PDF from disk and write its form-field values to `jsonPath` as JSON
- *  (UTF-8). See `Document.ExportJson`. */
+/** Write AcroForm values as UTF-8 JSON. Set respectNoExport to omit
+ *  flagged fields and their options. See Document.ExportJson. */
 export async function exportJsonFile(
   pdfPath: string,
   jsonPath: string,
@@ -416,8 +420,8 @@ export async function importJsonFile(
   return report;
 }
 
-/** Read a PDF from disk and write its form-field values to `xmlPath` as XML.
- *  See `Document.ExportXml`. */
+/** Write AcroForm XML. Set respectNoExport to skip flagged fields.
+ *  Native XFA data is available through Document.GetXfaDatasetFields. */
 export async function exportXmlFile(
   pdfPath: string,
   xmlPath: string,

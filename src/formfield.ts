@@ -40,7 +40,8 @@ export interface FieldAppearanceOptions extends FormScriptOptions {
   format?: boolean;
   /** Position single-line text, comb rows and combo displays in the
    *  rotated widget's inner box. Omit for the original optical center.
-   *  Multiline and rich text keep their own layout. */
+   *  Multiline text, rich text and lists keep their own layout. Applies
+   *  to this call only. Supply it again when regenerating or flattening. */
   valign?: 'top' | 'center' | 'bottom';
 }
 
@@ -113,12 +114,9 @@ export class Field {
   /** Non-empty ancestor and terminal names joined with dots. */
   get FullName(): string { return renamed.get(this.Dict)?.full ?? this.initialFullName; }
 
-  /** The field's widget annotations: a merged field/widget dict is its own
-   *  widget; otherwise the resolved dict entries of /Kids.
-   *
-   *  Public because `htmlforms.ts` needs each widget's own /Rect and /AP, and a
-   *  second copy of this rule is how two readers come to disagree about one
-   *  document — terminal-ness cannot be read off /Kids alone. */
+  /** Live widget dictionaries in field order. A merged field is its own
+   *  widget. Read this property again after the first attachment separates
+   *  the original widget. Use a current member for placement or removal. */
   get Widgets(): PdfDict[] {
     const kids = this.doc.resolve(this.Dict.get('Kids'));
     if (!isArray(kids)) return [this.Dict];
@@ -138,7 +136,9 @@ export class Field {
    *  [left, bottom, right, top] in PDF user space by default, or relative
    *  to the displayed CropBox with space: 'visual'. Returns the new widget.
    *  The first attachment separates a merged field and widget. Read
-   *  Widgets again to get the original appearance's new dictionary. */
+   *  Widgets again to get the original appearance's new dictionary.
+   *  Attach, detach and placement support text, checkbox, choice and push
+   *  button fields. Use Form.CloneField for an independent copy. */
   AttachWidget(init: WidgetPlacement): PdfDict {
     const live = this.currentWidgetField();
     if (!live) throw new RangeError('field is no longer in this document');
@@ -146,7 +146,8 @@ export class Field {
   }
 
   /** Move or resize one widget. A move to another page appends it to the
-   *  destination annotation array. The field and its value stay shared. */
+   *  destination annotation array. Moving on the same page preserves its
+   *  slot. Placement keeps the field value and the widget's own rotation. */
   PlaceWidget(widget: PdfDict, placement: WidgetPlacement): void {
     if (!isDict(widget)) throw new TypeError('expected a widget dictionary');
     const live = this.currentWidgetField();
@@ -444,7 +445,8 @@ export class Field {
   set Required(v: boolean) { this.setFlag(FF_REQUIRED, v); }
 
   /** Inverse of /Ff NoExport (bit 3). Data exports honor this flag when
-   *  called with respectNoExport: true. */
+   *  called with respectNoExport: true. Changing it preserves the widget's
+   *  appearance. The field inventory always includes flagged fields. */
   get Exportable(): boolean { return (this.currentFlags() & FF_NOEXPORT) === 0; }
   set Exportable(v: boolean) {
     if (typeof v !== 'boolean') throw new TypeError('Exportable must be a boolean');

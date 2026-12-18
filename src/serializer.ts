@@ -51,14 +51,17 @@ export interface SerializeOptions extends OperationControlOptions {
    *  streams are exempt. Incompatible with incremental or linearized output. */
   streamFilter?: StreamFilterName;
   /** Append changes to a PDF opened from bytes or a file. An append preserves
-   *  earlier bytes and object numbers. A recovered input cannot be appended to.
+   *  earlier bytes and object numbers, including earlier versions of edited
+   *  content. The result is a complete PDF. Reopen it to chain another edit.
+   *  New or recovered documents and same-session signatures cannot append.
    *  Omit for automatic selection. A bound signature byte range or the AcroForm
    *  AppendOnly bit at open selects preservation, even for nested fields.
    *  Untouched protected revisions are returned byte-for-byte.
    *  Use false for a standalone rewrite, which can invalidate signatures.
    *  Changing encryption, enabling compression, linearization or page-tree
    *  balancing, and setting a stream filter require a rewrite. Redaction and
-   *  sanitization discard history automatically and reject explicit true. */
+   *  sanitization discard history automatically and reject explicit true.
+   *  ConvertToPdf20 also requires a standalone save. */
   incremental?: boolean;
 }
 

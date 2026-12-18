@@ -1,5 +1,8 @@
 # Codec, standards and loader verification
 
+The transparency checks here target PDF/A-1. See [PDF/A-4 verification](2026-12-18-standards-and-document-properties.md#pdfa-4)
+for identification, attachments and metadata at part 4.
+
 These are the six features from `nh1t`. The [operation guide](../../../README.md#cancel-operations-and-report-progress)
 covers the shared progress and cancellation contract. Run the following
 from the repository root with development dependencies installed.

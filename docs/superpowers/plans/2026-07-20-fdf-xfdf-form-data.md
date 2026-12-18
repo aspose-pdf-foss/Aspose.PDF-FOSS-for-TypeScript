@@ -1,5 +1,8 @@
 # FDF / XFDF Form-Data Import & Export Implementation Plan
 
+> **Current behaviour (upwl.6).** FDF, XFDF, JSON and XML exports can honor NoExport on request. The default still includes eligible values from flagged fields.
+> [README](../../../README.md#exclude-fields-from-form-data-exports) · [Verification](../notes/2026-12-18-form-template-editing.md#appearances-exports-and-saving)
+
 > **For agentic workers:** REQUIRED SUB-SKILL: Use superpowers:subagent-driven-development (recommended) or superpowers:executing-plans to implement this plan task-by-task. Steps use checkbox (`- [ ]`) syntax for tracking.
 
 **Goal:** Round-trip AcroForm field values through FDF and XFDF data files, so a form can be filled, exported, and re-imported without loss.

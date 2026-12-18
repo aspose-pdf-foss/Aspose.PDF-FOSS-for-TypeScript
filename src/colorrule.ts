@@ -1,38 +1,17 @@
 import type { ColorConverter } from './colorspace.js';
 
 /**
- * Naive RGB -> CMYK with maximum black removal and no colour management.
- *
- * The result is **not** colorimetrically correct: without the destination
- * profile there is no way to know what ink these values produce. It exists so
- * a document can reach PDF/X-1a's structural requirements and so
- * `ConvertColors({ to: 'cmyk' })` has a transform at all -- not to produce
- * accurate print output. `85l8.3` is where a real profile arrives.
- *
- * It lives HERE, in the leaf, rather than in `pdfxcolor.ts` where it was
- * written, because two callers now need it and `pdfxcolor.ts` is not a leaf --
- * it imports `EditableContent`, so importing it from this module would drag
- * the whole page-content machinery into the one file every colour rule is
- * tested from. `pdfxcolor.ts` re-exports it, so its import path is unchanged.
- * One owner: two conversions disagreeing about one document is exactly what
- * that rule exists to prevent.
- */
-/**
- * An RGB triple in 0..1 as CMYK in 0..1 — the one leg of a colour conversion
- * that cannot be got right without knowing the destination (85l8.3).
- *
- * `rgbToCmyk` below is the default and is naive. A caller who IS colour
- * managed — who has the destination profile and a CMS to apply it — passes one
- * of these to `ConvertColors({ to: 'cmyk' })` instead. That does not make this
- * library colour managed; it makes it possible for its caller to be.
- *
- * It replaces the RGB->CMYK leg ALONE, never the pivot: every source space
- * still reaches RGB through `rgbPivot`, so a transform sees the same triple
- * whatever the document declared, and a gray or rgb target never consults it.
+ * Convert an RGB triple to CMYK. Inputs and outputs are normalized to 0..1.
+ * Document.ConvertColors accepts this function only for a CMYK target.
+ * Use iccCmykTransform for a supported destination profile or supply a
+ * custom function. Colours already in DeviceCMYK bypass the RGB conversion.
  */
 export type CmykTransform =
   (r: number, g: number, b: number) => readonly [number, number, number, number];
 
+/** Default device conversion shared with PDF/X remediation. Maximum black
+ *  removal needs no profile and puts neutral grays on the black plate only.
+ *  The resulting numbers do not account for a specific printing condition. */
 export function rgbToCmyk(r: number, g: number, b: number): [number, number, number, number] {
   const k = 1 - Math.max(r, g, b);
   if (k >= 1) return [0, 0, 0, 1];
@@ -88,14 +67,8 @@ export function componentsOf(space: GraySpace): number {
   }
 }
 
-/**
- * The device space a conversion targets.
- *
- * Three, not `GraySpace`: a target must be somewhere a colour can actually be
- * WRITTEN, and `other`/`pattern` are source-side readings. `85l8.3`'s ICC
- * destination profile rides on the options bag rather than widening this, so
- * this stays a name for "which of the three device spaces".
- */
+/** Output device space. A CMYK profile changes the transform supplied
+ *  in ConvertColorsOptions while the output remains DeviceCMYK. */
 export type TargetSpace = 'gray' | 'rgb' | 'cmyk';
 
 /** How many operands a target takes. */

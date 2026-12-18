@@ -1,5 +1,8 @@
 # Paper-Barcode Form Field Implementation Plan
 
+> **Current behaviour (upwl.7).** An optional calculation pass runs before save-time barcode refresh. Its report callback can stop the write.
+> [README](../../../README.md#recalculate-form-fields-on-save) · [Verification](../notes/2026-12-18-form-template-editing.md#appearances-exports-and-saving)
+
 > **For agentic workers:** REQUIRED SUB-SKILL: Use superpowers:subagent-driven-development (recommended) or superpowers:executing-plans to implement this plan task-by-task. Steps use checkbox (`- [ ]`) syntax for tracking.
 
 **Goal:** A text field that draws as a PDF417 / Data Matrix / QR barcode of the form's data, authored here or opened from Acrobat, kept current automatically, and checked byte for byte against what Adobe Reader computes.

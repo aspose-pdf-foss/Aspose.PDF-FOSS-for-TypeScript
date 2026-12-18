@@ -24,15 +24,14 @@ export type XrefEntry =
   // tombstone lets an OLDER section's offset entry fill the gap and the object
   // comes back from the dead. `gen` is the generation it would take on reuse.
   | { type: 'free'; gen: number };
-/** One revision of a PDF: the document as it stood at a `%%EOF`.
- *
- *  A file that was never incrementally updated has exactly one. Each later
- *  revision appends to the previous one, so `length` grows monotonically and
- *  `bytes.subarray(0, length)` is that revision's complete document. */
+/** A primary cross-reference section on the file's /Prev chain.
+ *  In an ordinary append chain each entry describes a complete PDF prefix.
+ *  Linearization can link sections within one logical revision. */
 export interface PdfRevision {
   /** Byte offset of this revision's cross-reference section. */
   xrefOffset: number;
-  /** The file's byte length as of this revision, i.e. the end of its `%%EOF`. */
+  /** End offset after the section's %%EOF and optional line ending on
+   *  ordinary open. Falls back to the input length when no marker follows. */
   length: number;
 }
 
@@ -62,9 +61,9 @@ export function hasLinearizationHeader(buf: ByteInput): boolean {
 export interface XrefResult {
   entries: Map<number, XrefEntry>;
   trailer: PdfDict;
-  /** Every revision the `/Prev` chain names, OLDEST FIRST — so index is the
-   *  revision number and `[0]` is the original document. The walk itself runs
-   *  newest first, because that is the direction `/Prev` points. */
+  /** Primary sections in reverse traversal order. On a regular append
+   *  chain this puts the original revision first. Linearized input can
+   *  link two sections of the same logical revision. */
   revisions: PdfRevision[];
 }
 

@@ -549,19 +549,14 @@ export class Page {
     return collectInlineImages(this.doc, this);
   }
 
-  /** The `/Artifact` marked-content scopes the page declares — decoration
-   *  (running heads, rules, backgrounds) that carries no meaning and that a
-   *  screen reader skips.
+  /** Marked /Artifact scopes in opening order, including Form XObjects.
+   *  A bare BMC supplies no properties. A BDC can name a type, subtype,
+   *  attached edges and bounds. Check bboxSource for declared or measured
+   *  bounds. Empty scopes can have neither.
    *
-   *  Each entry reports what the artifact says about itself — `/Type`,
-   *  `/Subtype`, `/Attached`, `/BBox` — and, where it declares no `/BBox`,
-   *  the measured extent of the ink it encloses. Most artifacts declare
-   *  nothing: a bare `/Artifact BMC` is what this library writes and what most
-   *  producers write, so `bboxSource` says which of the two `bbox` is.
-   *
-   *  Nested scopes are reported one entry each, the inner naming the outer as
-   *  its `parent`. Descends into Form XObjects. Reading changes nothing; each
-   *  entry's `Remove()` deletes it. */
+   *  Each nested scope records its parent's address. Read again after
+   *  edits that shift operator positions, or use {@link RemoveArtifacts}
+   *  to remove several matching scopes together. */
   get Artifacts(): PageArtifact[] {
     return extractArtifacts(this.doc, this);
   }
@@ -1026,7 +1021,11 @@ export class Page {
     return renderPageToMarkdownAssetsAsync(this.doc, this, options);
   }
 
-  /** Render this page to encoded image bytes (PNG by default).
+  /** Render one image as PNG (default), JPEG, TIFF, BMP, GIF or lossless
+   *  WebP. WebP requires webpExecutable. Use quality for JPEG and compression
+   *  for TIFF. For a multi-page TIFF use Document.ToTiff.
+   *  Only RGB PNG, TIFF and WebP support a translucent backdrop.
+   *  JPEG supports RGB and gray. Fax TIFF requires mode: 'bilevel'.
    *  This includes Type 3 glyph procedures, embedded Type 1 outlines and
    *  Type 4 calculator functions in shadings and tint transforms.
    *  Anti-aliased vector fills (nonzero/even-odd) composite onto an RGBA canvas

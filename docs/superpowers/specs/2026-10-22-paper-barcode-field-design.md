@@ -1,5 +1,8 @@
 # Paper-barcode form field — design (2srz.4)
 
+> **Current behaviour (upwl.7).** An optional calculation pass runs before save-time barcode refresh. Its report callback can stop the write.
+> [README](../../../README.md#recalculate-form-fields-on-save) · [Verification](../notes/2026-12-18-form-template-editing.md#appearances-exports-and-saving)
+
 ## Intent
 
 A form field that draws as a 2D barcode (PDF417, Data Matrix or QR) and holds

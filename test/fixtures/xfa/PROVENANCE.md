@@ -28,6 +28,25 @@ Hybrid XFA forms from a third-party producer, here to validate the
   copyright in the US (17 U.S.C. § 105), so they can be committed. The suite
   stays hermetic: no network, no Acrobat, nothing to install.
 
+## Native data and conversion events
+
+The [dataset tests](../../xfa-dataset-fields.test.ts) compare indexed
+paths with the existing AcroForm names in `irs-fw9.pdf` and
+`dod-dd3183.pdf`. The unbound W-9 page subform adds a step to the
+template name. In DD 3183 the title draw consumes index zero, so the
+first title datum binds to the second title instance. The [write tests](../../xfa-dataset-write.test.ts)
+also compare the W-9 widget value and normal appearance before and after
+a native data edit.
+
+The [event test](../../xfaconvert-events.test.ts) takes the original
+template from `dod-dd1155.pdf`. The distributed file has signature fields
+and explicit blanks for both operands and the result. The test puts the
+template into a fresh unsigned document with operands 3 and 12.5 and
+no dataset answer for `twenty3A`. The expected product of 37.5 comes
+from the template expression. This is a calculation check using new data.
+See [XFA verification](../../../docs/superpowers/notes/2026-12-18-xfa-data-and-events.md)
+for the saved-value and event comparisons.
+
 ## Why a hybrid form is an oracle
 
 A static XFA form carries **two independent descriptions of one field set** —

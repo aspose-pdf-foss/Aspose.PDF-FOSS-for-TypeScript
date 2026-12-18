@@ -85,8 +85,10 @@ export interface ViewerPreferences {
   /** Suggested copy count for the viewer. A positive integer, default 1.
    *  Saving the PDF does not duplicate pages or submit a print job. */
   numCopies?: number;
-  /** Inclusive, 1-based page ranges to offer in the print dialog. After
-   *  extraction or imposition use the page numbers of the resulting PDF. */
+  /** Inclusive, one-based page ranges for the print dialog. The writer
+   *  checks each pair against the current page count. After extraction
+   *  or imposition use the page numbers of the resulting PDF. The reader
+   *  checks pair structure without imposing the current page count. */
   printPageRange?: readonly PrintPageRange[];
 }
 

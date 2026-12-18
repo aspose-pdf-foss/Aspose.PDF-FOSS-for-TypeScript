@@ -225,10 +225,8 @@ describe('incremental update: free entries and generations', () => {
   const appended = (out: Uint8Array, base: Uint8Array): string =>
     new TextDecoder('latin1').decode(out.subarray(base.length));
 
-  // Asserted on the emitted section text rather than through readXref, which
-  // provably cannot see this: readClassicTable records an entry only when the
-  // keyword is 'n', so a free entry never shadows the older offset entry it is
-  // meant to supersede. Tracked as 2yvi.
+  // Check the emitted generation and field widths directly. The reader's
+  // handling of older offsets is covered by xref-free-entries.test.ts.
   it('writes an f entry for a freed object, with the generation incremented', () => {
     const base = buildClassicPdf(1);
     const out = appendIncrementalUpdate(base, { objects: new Map(), freed: new Set([3]) });

@@ -1,0 +1,76 @@
+# Standards and document property verification
+
+Epic `72nc` covers PDF/A-4 validation and conversion, viewer and page
+settings, declared artifacts and extracting embedded pictures. Test the
+stored PDF separately from the mutable document. Viewer settings express
+requests, so an unchanged viewer window alone says little about the bytes.
+
+## PDF/A-4
+
+Run [`archiveCopy`](../../../README.md#validate-and-convert-pdfa-4) on an
+unsigned, unencrypted two-page document. Check the original findings,
+the actions and remaining errors after conversion, and the warnings on
+the reopened bytes. Keep the tests for [earlier parts](../../../test/pdfa-backport.test.ts)
+alongside the part 4 cases because the levels share some rules.
+
+| Issue | What to check | Source and tests |
+|---|---|---|
+| `72nc.1` | Compare the same input at `'2u'`, `'4'`, `'4e'` and `'4f'`. Check PDF version, identification XMP, file specifications, actions, annotations and graphics. Keep warnings separate from errors. | [Validator](../../../src/pdfavalidate.ts), [level comparisons](../../../test/pdfa4-validate.test.ts), [validation design](../specs/2026-09-04-pdfa4-validation-design.md) |
+| `72nc.2` | Inspect the serialized header and XMP packet, reopen and run validation again. Check the repair list even when the file still fails. | [Converter](../../../src/pdfaconvert.ts), [conversion tests](../../../test/pdfaconvert.test.ts), [conversion design](../specs/2026-09-04-pdfa4-conversion-design.md) |
+
+- **Identification** — Expect `%PDF-2.0`, part 4 and revision 2020.
+  Base conformance omits the property. An empty value is a
+  `PdfaIdentification` error. Expect `E` or `F` for the two specializations.
+  Check accessibility separately. The part 4 validator has no level A.
+- **Metadata** — Set a title and a custom information entry. Check the
+  mirrored title in XMP after conversion. Custom fields may be lost.
+  Without catalog `/PieceInfo`, remove even an empty `/Info`. With it,
+  keep at most `/ModDate`. Repeat with `preserve: ['info']` and check for
+  `InfoRestriction` on an incompatible dictionary.
+- **Embedded files** — With no catalog `/Names /EmbeddedFiles` entry,
+  expect `EmbeddedFilesRequired` at `'4f'`. Add a [document attachment](../../../README.md#embed-files-and-attachments),
+  repeat, and compare the payload and filename after saving. Check missing
+  `/UF`, `/AFRelationship` and stream `/Subtype` repairs. The fallback MIME
+  type is `application/octet-stream`. At base `'4'` the validator warns
+  that it did not verify conformance of the embedded file.
+- **Actions and annotations** — Compare JavaScript with Launch actions.
+  Part 4 retains JavaScript and removes Launch by default. Check 3D,
+  RichMedia and SetOCGState at `'4e'` and at the base level. Check the
+  ToggleNoView flag, widget `/A` and appearance entries outside `/N`.
+- **Catalog and graphics** — Check removal of `/NeedsRendering`,
+  `/Requirements`, `/AlternatePresentations`, page `/PresSteps` and
+  non-DocMDP permissions. Exercise unnamed optional-content configurations,
+  ExtGState `/TR`, `/HTO`, non-default `/TR2`, halftone names, image
+  alternates and OPI entries. Check surplus PDF/A intents and external
+  profile references separately from [device colour repair](../../../test/pdfa-convert-color.test.ts).
+
+The validation and conversion tests share the library validator. Agreement
+within this suite covers the implemented rules. An independent conformance
+assessment requires a separate validator.
+
+## Presentation and page content
+
+| Issue | Reopen and compare | Implementation and tests |
+|---|---|---|
+| `72nc.3` | Run [`printPreferences`](../../../README.md#set-viewer-preferences). Check that deleting the toolbar flag leaves the other entries intact. Contrast a stated false with an absent value. Submit a valid key followed by an invalid range and verify neither change was written. | [Preferences](../../../src/viewerprefs.ts), [merge tests](../../../test/viewer-prefs.test.ts) |
+| `72nc.7` | Set the initial mode and layout independently. Check the full-screen exit panel in the preferences dictionary. Remove both catalog keys with `null` and expect `undefined` on read. | [Catalog fields](../../../src/pagemode.ts), [mode and layout tests](../../../test/page-mode.test.ts) |
+| `72nc.4` | Run [`presentSlides`](../../../README.md#add-page-transitions). Replace Glitter with Fade. Verify that direction 315 disappears while `/Dur` stays at four seconds. Check that clearing `/Dur` keeps `/Trans`. | [Transitions](../../../src/pagetransition.ts), [duration and style tests](../../../test/page-transition.test.ts) |
+| `72nc.6` | Run [`listArtifacts`](../../../README.md#inspect-page-artifacts) on the [artifact fixtures](../../../test/helpers/build-artifacts-pdf.ts). Check declared versus measured bounds, reversed corners, empty scopes, nested forms and parent addresses. | [Enumerator](../../../src/artifact.ts), [scope tests](../../../test/page-artifacts.test.ts), [removal tests](../../../test/artifact-remove.test.ts) |
+
+## Embedded images
+
+| Issue | Reopen and compare | Implementation and tests |
+|---|---|---|
+| `72nc.5` | Compare an unmasked JPEG byte for byte with [`firstPicture`](../../../README.md#export-embedded-images-to-files). Check alpha in a masked PNG and white compositing when forcing JPEG. Match bytes, media type and suffix. | [Image handle](../../../src/image.ts), [encoder](../../../src/imagehref.ts), [encoding tests](../../../test/image-save.test.ts) |
+| `72nc.8` | Embed identical pictures as distinct XObjects on two pages. Expect one written path. Mix one failing image with valid neighbours and check the zero-based page, name and reason. A write failure rejects the batch and leaves earlier files in place. | [Node helper](../../../src/node.ts), [file tests](../../../test/node-images.test.ts) |
+
+Use the [raster output checks](2026-12-18-raster-output.md) for whole-page
+rendering and the [placement checks](2026-12-17-image-placement-and-raster-tools.md)
+for individual draws. Resource enumeration excludes inline operators.
+
+## Run the checks
+
+```sh
+npm test -- test/pdfa4-validate.test.ts test/pdfaconvert.test.ts test/pdfavalidate.test.ts test/pdfa-backport.test.ts test/pdfa-convert-color.test.ts
+npm test -- test/viewer-prefs.test.ts test/page-mode.test.ts test/page-transition.test.ts test/page-artifacts.test.ts test/artifact-remove.test.ts test/image-save.test.ts test/node-images.test.ts
+```

@@ -1,5 +1,8 @@
 # A real ICC destination-profile transform for CMYK (`85l8.7`)
 
+> **Current behaviour (85l8.7, m3gs).** The three-input destination table now uses tetrahedral interpolation. Both the affine and curved profiles have Windows Color System reference data.
+> See the [public API](../../../README.md#use-an-icc-destination-profile-for-cmyk) and [profile checks](../notes/2026-12-18-document-colour-conversion.md#destination-icc-profiles).
+
 ## The gap this closes
 
 `85l8.3` shipped the *seam* — `ConvertColors({ to: 'cmyk', transform })` — not a

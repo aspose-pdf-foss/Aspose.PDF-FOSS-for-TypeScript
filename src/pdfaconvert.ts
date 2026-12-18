@@ -37,9 +37,13 @@ export interface ConvertOptions extends OperationControlOptions {
   /** Also embed compatible fonts from registered folders. Default false.
    *  Preserving fontEmbedding takes precedence. */
   embedFonts?: boolean;
-  /** Output-intent ICC profile. Defaults to a bundled sRGB profile. */
+  /** Output-intent profile. Defaults to bundled sRGB. Device-colour
+   *  repair targets RGB only. For RGB-to-CMYK conversion, use
+   *  Document.ConvertColors with a destination transform separately. */
   iccProfile?: { bytes: Uint8Array; n: 1 | 3 | 4; identifier?: string };
-  /** Destructive-removal categories to skip (then reported unresolved). */
+  /** Categories of repairs to skip. Preserving 'info' at part 4 can
+   *  leave an InfoRestriction error. Inspect the remaining errors in
+   *  ConversionReport.unresolved. */
   preserve?: ConvertCategory[];
   /** PDF/A-1 only: rasterize complete pages whose resources use transparency,
    *  retaining an invisible searchable text layer. Lossy; off by default.
@@ -182,24 +186,14 @@ const versionPass: Pass = (ctx) => {
   return [{ rule: 'Version', action: `Set catalog /Version to ${target}.` }];
 };
 
-/** PDF/A-4 near-bans the document information dictionary: ISO 19005-4 6.1.3-4
- *  permits /Info only alongside a catalog /PieceInfo, and 6.1.3-5 then allows
- *  it to hold nothing but /ModDate. Essentially every real document carries a
- *  title, author, producer and dates, so converting one to PDF/A-4 destroys
- *  that dictionary; the `'info'` category is how a caller declines the trade
- *  and takes an unresolved InfoRestriction instead.
+/** PDF/A-4 permits /Info only alongside catalog /PieceInfo, and then
+ *  only /ModDate may remain. Run after identificationPass so that title,
+ *  author, subject, keywords and modification date reach XMP first.
+ *  Other entries, including custom keys, can be lost. Preserving 'info'
+ *  leaves the dictionary in place for the final validation.
  *
- *  Note the two branches are NOT alternatives to pick between. Reducing to
- *  /ModDate is legal ONLY beside a /PieceInfo: infoRestrictionRule reports a
- *  present /Info without one whatever it holds, so a reduce-only pass could
- *  never reach passed === true for a document that has no /PieceInfo. Deleting
- *  discards nothing, because identificationPass has already mirrored the title,
- *  author, subject, keywords AND /ModDate into XMP - which is where PDF 2.0
- *  wants them, and why identificationPass must run first.
- *
- *  Note it must run even for a document that HAD no /Info: SetXmp calls
- *  ensureInfo() unconditionally, so identificationPass itself creates an empty
- *  one, and an empty /Info with no /PieceInfo is still an error. */
+ *  Check even a source without /Info. SetXmp can create an empty
+ *  dictionary, which still violates the rule without /PieceInfo. */
 const infoPass: Pass = (ctx) => {
   if (ctx.part !== 4 || ctx.preserve.has('info')) return [];
   const infoObj = ctx.doc.trailer.get('Info');

@@ -156,6 +156,11 @@ they remain builder-anchored in `test/tiff.test.ts`:
 
 ## `utif-multipage-mm.tif` — the multi-page anchor (`vk5h.8`)
 
+See [multi-frame verification](../../../docs/superpowers/notes/2026-12-18-raster-output.md)
+for frame selection, pixel checks and the separate Java ImageIO checks
+on compressed output. The [scan example](../../../README.md#import-scans-at-their-recorded-size)
+imports the first and third frames with `frames: [2, 0, 2]`.
+
 Three chained IFDs written by **utif2 4.1.0**, big-endian, with one
 `<name>.p<i>.expected.raw` per page frozen from **libvips** reading that page
 back. Neither side is ours: utif2 writes every `nextIFD` pointer, libvips
@@ -185,6 +190,6 @@ reading `nextIFD` from the wrong offset — reddens both suites. The builder
 suite is not blind to a broken walk; it is blind to one that works in a single
 byte order, which is the shared-convention class this directory exists for.
 
-**Still not covered.** No multi-page file from *libtiff*, and none using a
+**Scope of the external input fixtures.** No multi-page file from *libtiff*, and none using a
 compression other than none. A per-page compression bug in a multi-page context
 would be invisible here.

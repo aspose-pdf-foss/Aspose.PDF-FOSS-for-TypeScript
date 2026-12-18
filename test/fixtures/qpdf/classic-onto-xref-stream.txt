@@ -1,5 +1,5 @@
 # classic-onto-xref-stream
-# a classic appended section chaining /Prev to a cross-reference STREAM, which CLAUDE.md documents as legal and nothing else verifies
+# a classic appended table links to the original cross-reference stream via /Prev
 # sha256 6c726ef895d316ce836d3f7afd0906a3800d128e3986d35f2d633b65bb9f0397
 
 $ qpdf --check

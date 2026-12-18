@@ -1,12 +1,10 @@
 # Incremental-Save Goldens — Provenance
 
-Outputs of `Save({ incremental: true })` that **qpdf** has inspected, plus its
-verdict on each. They exist to answer a question our own suite structurally
-cannot: every other test of the incremental writer reads the result back through
-our own parser, so an append our reader happens to tolerate and the format does
-not is invisible to it — the shared-convention class this directory tree exists
-for. qpdf is a separately written implementation, so its approval is evidence in
-a way a round trip through `Document.Open` is not.
+The [incremental save checks](../../../docs/superpowers/notes/2026-12-18-incremental-save.md) use
+a clean control and three appends checked by qpdf. Compare the object
+offsets and generations in the reports with the original file. A separate
+encrypted pair checks a standalone rewrite with the original credentials.
+Use the [encrypted append tests](../../save-incremental.test.ts) for incremental encryption.
 
 ## Producer
 
@@ -48,9 +46,11 @@ because `buildEncryptedPdf` generates a random `/ID` per call and `/ID[0]` is
 hashed into the R<=4 file key, so a built base would differ every run and
 byte-identity could not be a fence at all.
 
-Each `.pdf` has a `.txt` beside it carrying qpdf's `--check` and `--show-xref`
-output. Those reports are **evidence, not assertions**: nothing compares them
-byte for byte at test time, and reading them as a gate would be a mistake.
+Each generated output has a `.txt` report with qpdf's `--check` and
+`--show-xref` results. The [fixture tests](../../qpdf-goldens.test.ts)
+check the clean verdict and the presence of object 6 and absence of object
+5 in the freed case. They compare the PDF bytes against the generated
+files. The full reports remain available for inspection.
 
 ## What each fixture covers
 
@@ -58,9 +58,9 @@ byte for byte at test time, and reading them as a gate would be a mistake.
 |---|---|
 | `base` | The control — an unmodified classic file, so a qpdf complaint about an appended file cannot be blamed on the base. |
 | `one-edit` | One replaced object appended: the ordinary shape. |
-| `freed-object` | An `f` entry. **The one thing our own reader provably cannot check**, because `readXref` drops free entries (`2yvi`) — so before this, nothing anywhere verified that a deletion we write is honoured. qpdf's `--show-xref` shows object 5 absent while the rewritten `/Pages` moved to offset 834 and the untouched objects kept theirs. That is also what proves `2yvi` is a reader bug rather than a writer bug. |
-| `encrypted-preserved` | A document opened encrypted and saved again (`0cr3`). The strongest external evidence in that feature: qpdf derives the file key itself and reports `R = 3`, `P = -44` and that the empty password matches BOTH `/O` and `/U`. We never held the owner password, so an `/O` we had rebuilt could not validate — this is what confirms the `/Encrypt` dict was carried verbatim. |
-| `classic-onto-xref-stream` | A classic appended section chaining `/Prev` to a cross-reference **stream**. CLAUDE.md documents this as legal for any PDF 1.5+ reader, and nothing else in the suite verified it against a reader that is not ours. |
+| `freed-object` | The appended `f` row hides object 5. Object 2 moves to offset 834. Object 6 keeps its old offset. The [native reader tests](../../xref-free-entries.test.ts) exercise both table and stream free entries and compare the reopened fixture with qpdf. |
+| `encrypted-preserved` | A standalone `Document.Open(base).Save()` preserves password encryption. qpdf reports `R = 3`, `P = -44` and matches the empty password against both `/O` and `/U`. |
+| `classic-onto-xref-stream` | qpdf reads a classic appended table whose `/Prev` points to the original cross-reference stream. |
 
 ## How the fence works
 
@@ -79,7 +79,7 @@ to the appended trailer reddens the three appended fixtures and correctly leaves
 Output is deterministic, which is what makes byte-identity a sound fence rather
 than a flake — verified by generating each shape twice and comparing digests.
 
-## The ceiling — what this does NOT cover
+## Limits of these fixtures
 
 - **`qpdf --check` reports no *syntax* errors. It does not say the revision
   structure means what we intended.** A file can be perfectly well-formed and
@@ -90,8 +90,9 @@ than a flake — verified by generating each shape twice and comparing digests.
 - **One tool, no second to arbitrate.** The browser goldens cross-check Chrome
   against resvg; there is no second PDF checker here, so a qpdf quirk would be
   frozen rather than caught.
-- **No PubSec fixture.** The password handler is covered; certificate-based
-  encryption is exercised only by our own round trip.
+- **Password encryption.** These files cover a standalone password-encrypted
+  rewrite. See [protected document verification](../../../docs/superpowers/notes/2026-12-16-protected-document-interoperability.md)
+  for certificate-based credentials.
 - **No compressed appended section.** `Save({ incremental: true })` refuses
   `compressed`, so the appended section is always a classic table; only the
   *base* is compressed, in `classic-onto-xref-stream`.

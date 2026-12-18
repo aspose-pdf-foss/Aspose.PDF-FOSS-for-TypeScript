@@ -391,9 +391,8 @@ export type {
   ColorImageResult, ColorSkipped,
 } from './colorconvert.js';
 export type { TargetSpace, CmykTransform } from './colorrule.js';
-// XFA -> AcroForm. The option and report TYPES only: the packet, template and
-// data models stay internal until a caller asks for them, the posture
-// parseHtmlFragment takes. test/xfa-public-api.test.ts asserts those absences.
+// XFA dataset records and conversion options and results are public.
+// Packet, template and binding models stay internal (test/xfa-public-api.test.ts).
 export type {
   XfaConvertOptions, XfaConvertReport, XfaFieldResult, XfaSkipped,
 } from './xfaconvert.js';

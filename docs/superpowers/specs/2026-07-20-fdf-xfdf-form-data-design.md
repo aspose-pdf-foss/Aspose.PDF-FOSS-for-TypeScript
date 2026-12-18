@@ -1,5 +1,8 @@
 # FDF / XFDF form-data import & export
 
+> **Current behaviour (upwl.6).** FDF, XFDF, JSON and XML exports can honor NoExport on request. The default still includes eligible values from flagged fields.
+> [README](../../../README.md#exclude-fields-from-form-data-exports) · [Verification](../notes/2026-12-18-form-template-editing.md#appearances-exports-and-saving)
+
 Issue: `aspose-pdf-foss-for-ts-e1p`
 Follow-up: `aspose-pdf-foss-for-ts-73p` (annotation round-trip, blocked on this)
 

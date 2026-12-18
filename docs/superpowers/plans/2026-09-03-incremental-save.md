@@ -1,5 +1,9 @@
 # Incremental save — implementation plan
 
+> **Current behaviour (msdn.1–msdn.5).** The comparison and append paths shipped.
+> Supported encrypted files can now retain their encryption. Reopened signed and AppendOnly inputs normally preserve revisions by default.
+> See the [save guide](../../../README.md#save-an-incremental-revision) and [verification checks](../notes/2026-12-18-incremental-save.md) for free entries, revision boundaries and earlier signatures.
+
 > **For agentic workers:** REQUIRED SUB-SKILL: Use superpowers:subagent-driven-development (recommended) or superpowers:executing-plans to implement this plan task-by-task. Steps use checkbox (`- [ ]`) syntax for tracking.
 
 **Goal:** `doc.Save({ incremental: true })` appends a revision containing only the objects that changed, preserving the original bytes verbatim.

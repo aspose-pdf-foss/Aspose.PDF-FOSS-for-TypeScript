@@ -12,8 +12,8 @@ const dir = join('test', 'fixtures', 'qpdf');
  *  judgement again. They are NOT a snapshot to refresh blindly — the point is
  *  that the bytes an external implementation approved cannot drift unnoticed.
  *
- *  The `.txt` reports beside each fixture are EVIDENCE, not assertions: nothing
- *  compares them here, and reading them as a gate would be a mistake. */
+ *  Check each stored verdict and the freed object's xref evidence. The
+ *  reports need not match byte for byte. */
 describe('incremental-save output qpdf has approved', () => {
   it('covers every fixture the generator writes', () => {
     expect(QPDF_FIXTURES.map((f) => f.name)).toEqual([
@@ -35,9 +35,7 @@ describe('incremental-save output qpdf has approved', () => {
     });
   }
 
-  // The freed object is the shape our own reader provably cannot check, since
-  // readXref drops free entries (2yvi). qpdf honours it, and that is recorded
-  // in the report rather than merely asserted here.
+  // Cross-check with the native reader in xref-free-entries.test.ts.
   it('records that qpdf sees the freed object as gone', () => {
     const report = readFileSync(join(dir, 'freed-object.txt'), 'utf8');
     const xref = report.slice(report.indexOf('--show-xref'));

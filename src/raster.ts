@@ -52,10 +52,8 @@ import {
 } from './font.js';
 import { Type1Font } from './type1.js';
 
-/** Every output encoding `page.ToImage` can produce, and the ONE owner of that
- *  list — `ImageFormat` is derived from it, so the runtime guard and the
- *  compile-time union cannot drift. Each encoder issue under the raster-output
- *  epic appends one string here and one case to `encodeCanvas`. */
+/** Formats accepted by page.ToImage. ImageFormat and the runtime guard
+ *  share this list. WebP also needs a caller-supplied ImageMagick executable. */
 export const IMAGE_FORMATS = ['png', 'jpeg', 'tiff', 'bmp', 'gif', 'webp'] as const;
 
 /** What `ImageOptions.format` accepts. Deliberately a CLOSED union rather than a
@@ -146,21 +144,13 @@ export interface RasterRequest {
 export type RasterBackend = (request: RasterRequest) => RasterPixels;
 
 export interface ImageOptions extends PixelOptions {
-  /** Output encoding. Default 'png'.
-   *
-   *  **Invariant:** an unrecognised value THROWS rather than falling back to
-   *  PNG. TypeScript stops the mistake at the call site, but this ships as
-   *  JavaScript too — and PNG bytes returned for `format: 'jpeg'` get written
-   *  under an extension no viewer opens, which is a corrupt file rather than a
-   *  degraded one. Checked before rendering, so a rejected call costs nothing. */
+  /** Output encoding, default 'png'. Unknown formats raise UnsupportedFeatureError.
+   *  Only RGB PNG, TIFF and WebP support a backdrop with alpha below one. */
   format?: ImageFormat;
   /** ImageMagick 7 executable with WebP support. Required for lossless WebP output. */
   webpExecutable?: string;
-  /** Encoder quality, 1..100 on the IJG scale. Default 75.
-   *
-   *  Read only by LOSSY formats — 'png' ignores it, since a lossless encoding
-   *  has no quality to trade. Documented rather than rejected: a caller holding
-   *  one options bag across several formats should not have to strip the key. */
+  /** JPEG quality on the IJG scale, 1..100. Default 75. Other encoders
+   *  ignore this setting, including GIF palette reduction. */
   quality?: number;
   /** TIFF strip compression. Defaults to 'deflate'. The 'g3' (one-dimensional
    *  Group 3) and 'g4' (Group 4) fax encodings require `mode: 'bilevel'`. */
@@ -182,9 +172,7 @@ export interface ImageOptions extends PixelOptions {
    *  With dithering, the comparison uses the error-adjusted luminance.
    *  Integer 0..255, default 128.
    *
-   *  Read only by 'bilevel'. Documented rather than rejected elsewhere, exactly
-   *  as `quality` is for a lossless format: a caller holding one options bag
-   *  across several combinations should not have to strip the key. */
+   *  Validated in every mode. Only bilevel output uses the threshold. */
   threshold?: number;
   /** Deterministic Floyd–Steinberg error diffusion for bilevel PNG and TIFF.
    *  Default 'none', which applies the threshold to each pixel independently. */
@@ -1748,7 +1736,6 @@ export function renderShadingPatch(
 
 // ---------- Entry point ----------
 
-/** Render one page to PNG bytes. Never throws — unsupported content degrades. */
 /** What the HTML backdrop needs and `ImageOptions` deliberately does not carry,
  *  since `page.ToImage` exposes neither. */
 export interface BackdropOptions {
@@ -2067,9 +2054,9 @@ function* renderPageSteps(
 /** Options for {@link renderDocumentToTiff}, excluding settings for other encoders. */
 export interface TiffExportOptions
   extends Omit<ImageOptions, 'format' | 'quality' | 'webpExecutable'> {
-  /** Which pages, 1-based: an explicit list or a `"1-5,8,12-"` range string.
-   *  Default every page. Resolved by `pagerange.ts`, so a list is normalized
-   *  ascending and deduped exactly as `Overlay` and the decoration API do. */
+  /** One-based page numbers or a range such as "1-5,8,12-". Omit to use
+   *  every page. Both forms select unique pages in document order.
+   *  An empty selection is invalid. */
   pages?: number[] | string;
 }
 
@@ -2194,7 +2181,8 @@ export function* renderDocumentToTiffSteps(
   return result;
 }
 
-/** Render one page to a PNG. */
+/** Render one page in the requested ImageOptions.format, defaulting to PNG.
+ *  The historical function name predates the additional encoders. */
 export function renderPageToPng(
   doc: Document, page: Page, opts: ImageOptions = {}, archiveBounds?: BackdropOptions['archiveBounds'],
   snapshot?: Uint8Array,

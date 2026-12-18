@@ -24,15 +24,12 @@ import { removeArtifactSpans } from './artifactremove.js';
 /** Which edges of the page a pagination artifact is attached to (Table 331). */
 export type ArtifactEdge = 'Top' | 'Bottom' | 'Left' | 'Right';
 
-/** Where an artifact's {@link PageArtifact.bbox} came from. */
+/** A normalized /BBox from the property list or measured content bounds. */
 export type ArtifactBBoxSource = 'declared' | 'content';
 
-/** One `/Artifact` marked-content scope drawn on a page.
- *
- *  Every field but `addr` is optional, and that is the format rather than
- *  laxity: the whole property list is optional, and a bare `/Artifact BMC` --
- *  which is what this library itself writes, and what most producers write --
- *  declares nothing at all. */
+/** A marked scope with its opening address and a removal handle.
+ *  Bare /Artifact BMC carries no property list. A BDC can supply
+ *  classification, attached edges and bounds. */
 export interface PageArtifact {
   /** /Type: `Pagination`, `Layout`, `Page` or `Background`. Undefined when the
    *  artifact declares none. Reported as written, so an unknown name from a
@@ -42,15 +39,12 @@ export interface PageArtifact {
   subtype?: string;
   /** /Attached edges, pagination artifacts only. */
   attached?: ArtifactEdge[];
-  /** The artifact's extent, in the page's default user space.
-   *
-   *  A declared /BBox wins and is reported VERBATIM -- 14.8.2.2 says default
-   *  user space, so a producer is taken at its word rather than pushed through
-   *  a CTM that may only reflect a `cm` preceding the BMC. Absent one, this is
-   *  the measured extent of the ink the scope encloses, content drawn inside a
-   *  Form XObject it invokes included. Undefined when the scope declares no
-   *  /BBox and encloses no ink -- which is how "this artifact draws nothing"
-   *  is said. */
+  /** A usable /BBox takes precedence. The reader normalizes reversed
+   *  corners without applying a transform, including inside a form.
+   *  Otherwise it measures enclosed glyphs, paths and images in page
+   *  coordinates, including nested content. Clipping and invisible text
+   *  can make these bounds larger than the visible marks. Absent when
+   *  there is neither a usable declaration nor a measured extent. */
   bbox?: Rect;
   /** Which of the two `bbox` is. Absent exactly when `bbox` is. */
   bboxSource?: ArtifactBBoxSource;
@@ -209,7 +203,8 @@ interface Rec {
 }
 
 /** Enumerate the `/Artifact` scopes a page declares, in the order they open,
- *  descending into Form XObjects. Never throws; returns [] on decode failure.
+ *  descending into Form XObjects. Decode failures can yield an empty array.
+ *  Resource-limit errors propagate.
  *
  *  A nested artifact is its own entry naming its `parent`, and an outer scope's
  *  measured extent covers the ink of the scopes inside it -- an inner artifact

@@ -1,5 +1,8 @@
 # XFA `bind match="global"` Implementation Plan (yy09)
 
+> **Current behaviour (vdp9.1).** Native dataset reads list the indexed template names bound to each saved answer, including shared global values.
+> [README](../../../README.md#read-saved-xfa-dataset-fields) · [Verification](../notes/2026-12-18-xfa-data-and-events.md#indexed-reads-and-writes)
+
 > **For agentic workers:** REQUIRED SUB-SKILL: Use superpowers:subagent-driven-development (recommended) or superpowers:executing-plans to implement this plan task-by-task. Steps use checkbox (`- [ ]`) syntax for tracking.
 
 **Goal:** A field stating `<bind match="global">` binds to the datum Designer wrote for it -- its own data path first, else the first same-named data value anywhere in the data -- shared by every global field of that name, master-page instances included.

@@ -1,5 +1,8 @@
 # PDF/A-4 conversion (`72nc.2`) Implementation Plan
 
+> **Current behaviour (72nc.2).** Conversion mirrors supported metadata into XMP before removing `/Info` or restricting it to `/ModDate` alongside catalog `/PieceInfo`.
+> See the [saved-file example](../../../README.md#validate-and-convert-pdfa-4) and [verification checks](../notes/2026-12-18-standards-and-document-properties.md#pdfa-4).
+
 > **For agentic workers:** REQUIRED SUB-SKILL: Use superpowers:subagent-driven-development (recommended) or superpowers:executing-plans to implement this plan task-by-task. Steps use checkbox (`- [ ]`) syntax for tracking.
 
 **Goal:** `doc.ConvertToPdfA('4' | '4e' | '4f')` remediates a document toward

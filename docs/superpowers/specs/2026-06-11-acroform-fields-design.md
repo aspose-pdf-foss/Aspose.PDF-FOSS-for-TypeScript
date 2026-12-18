@@ -1,5 +1,8 @@
 # AcroForm fields — enumerate and fill
 
+> **Current behaviour (upwl.1–4).** A terminal can share its answer across widgets. Splitting and cloning create independently editable fields.
+> [README](../../../README.md#choose-a-form-editing-workflow) · [Verification](../notes/2026-12-18-form-template-editing.md#field-identity-and-page-ownership)
+
 **Issue:** aspose-pdf-foss-for-ts-jh9
 **Date:** 2026-06-11
 **Status:** Approved

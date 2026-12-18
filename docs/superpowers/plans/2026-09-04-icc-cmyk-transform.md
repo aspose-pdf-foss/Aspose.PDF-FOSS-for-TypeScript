@@ -1,5 +1,8 @@
 # ICC CMYK Transform (`85l8.7.2`) Implementation Plan
 
+> **Current behaviour (85l8.7, m3gs).** The three-input destination table now uses tetrahedral interpolation. Both the affine and curved profiles have Windows Color System reference data.
+> See the [public API](../../../README.md#use-an-icc-destination-profile-for-cmyk) and [profile checks](../notes/2026-12-18-document-colour-conversion.md#destination-icc-profiles).
+
 > **For agentic workers:** REQUIRED SUB-SKILL: Use superpowers:subagent-driven-development (recommended) or superpowers:executing-plans to implement this plan task-by-task. Steps use checkbox (`- [ ]`) syntax for tracking.
 
 **Goal:** Build a real `CmykTransform` from an ICC destination profile's `B2A` tag, so `ConvertColors({ to: 'cmyk' })` can produce colour-managed ink instead of naive maximum-black removal.

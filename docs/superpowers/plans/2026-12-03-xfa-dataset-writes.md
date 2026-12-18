@@ -1,5 +1,8 @@
 # Native XFA dataset writes
 
+> **Current behaviour (vdp9.1, vdp9.2).** The indexed reader and both setters are public. Use the data path even when a bound template name has different indices.
+> [README](../../../README.md#write-saved-xfa-dataset-fields) · [Verification](../notes/2026-12-18-xfa-data-and-events.md#indexed-reads-and-writes)
+
 The approved design for Beads issue `vdp9.2` edits the native dataset in a hybrid PDF. AcroForm values and widget appearances have their own editing APIs. An AcroForm-only viewer therefore continues to display its existing field value.
 
 1. Exercise the public setters with a repeated scalar and an embedded image. Select each target by an existing, fully indexed `dataPath` returned by `GetXfaDatasetFields()`. Compare the stored values and the surrounding packet contents after saving and reopening both XDP streams and packet arrays. Include an incremental save and a matching AcroForm widget.

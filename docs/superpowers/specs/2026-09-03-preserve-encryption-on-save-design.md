@@ -1,7 +1,7 @@
 # Preserving a document's encryption on save — design
 
 > `9w91.2` requires an explicit rewrite for AESV4. `9w91.5` records legacy writer limits.
-> See the [verification guide](../notes/2026-12-17-secure-input-trust-and-output.md).
+> See the [verification guide](../notes/2026-12-17-secure-input-trust-and-output.md) and [current incremental save checks](../notes/2026-12-18-incremental-save.md#check-the-selected-save-path).
 
 **Issue:** `0cr3`, which absorbed `61z2`. The two were halves of one missing
 concept, failing in opposite directions.

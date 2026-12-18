@@ -1,5 +1,8 @@
 # AcroForm Fields (Enumerate + Fill) Implementation Plan
 
+> **Current behaviour (upwl.1–4).** A terminal can share its answer across widgets. Splitting and cloning create independently editable fields.
+> [README](../../../README.md#choose-a-form-editing-workflow) · [Verification](../notes/2026-12-18-form-template-editing.md#field-identity-and-page-ownership)
+
 > **For agentic workers:** REQUIRED SUB-SKILL: Use superpowers:subagent-driven-development (recommended) or superpowers:executing-plans to implement this plan task-by-task. Steps use checkbox (`- [ ]`) syntax for tracking.
 
 **Goal:** Enumerate AcroForm fields (name, type, value) and set values for text, checkbox, radio, and choice fields, writing the live field dicts so edits survive `Save()`.

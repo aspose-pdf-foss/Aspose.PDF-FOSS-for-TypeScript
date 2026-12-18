@@ -136,14 +136,18 @@ export class Form {
     return this.Fields.find((f) => f.FullName === fullName);
   }
 
-  /** Find form widgets on one 1-based page in annotation order. Defaults
-   *  to full containment in PDF user space, including the boundary. */
+  /** Find widgets on a 1-based page in annotation order. Defaults to full
+   *  containment in PDF user space, including the boundary. 'intersects'
+   *  requires positive overlap. 'visual' uses the displayed CropBox for both
+   *  the query and returned rectangles. */
   FindWidgets(page: number, rect: Rect, options: WidgetQueryOptions = {}): WidgetMatch[] {
     return findWidgets(this.doc, this.Fields, page, rect, options);
   }
 
-  /** Copy one widget and its field into this form for independent editing.
-   *  Supports text, checkbox, choice and push button fields. */
+  /** Copy a live text, checkbox, choice or push button field and one widget
+   *  into this form. The source may belong to another document. Supply an
+   *  unused full name and a destination page and rectangle. The copy owns
+   *  its resources and remains usable after the source document closes. */
   CloneField(source: Field, init: CloneFieldInit): Field {
     if (!(source instanceof Field)) throw new TypeError('CloneField takes a source Field');
     cloneField(this.doc, source, init);
@@ -153,7 +157,9 @@ export class Form {
 
   /** Rename a terminal field, moving it between dotted paths when needed.
    *  Returns the current field and the number of unrecognised JavaScript
-   *  actions left untouched for review. Scripts are never executed. */
+   *  actions left untouched for review. Exact targets and recognised
+   *  calculation and barcode references follow the name change. Renaming
+   *  does not execute scripts or rewrite native XFA packets. */
   RenameField(field: Field | string, fullName: string): { field: Field; opaqueScripts: number } {
     if (typeof field !== 'string' && !(field instanceof Field))
       throw new TypeError('RenameField takes a Field or a full field name');
@@ -253,7 +259,8 @@ export class Form {
   /** Give each of a shared field's widgets on a 1-based page an independent
    *  sibling field. Returns the new fields in widget order. If all widgets
    *  are selected, the first keeps the original field. An empty result
-   *  means there was nothing to split. Named groups, radio buttons,
+   *  means there was nothing to split. Read FullName on each result because
+   *  the _pN suffix can gain a collision counter. Named groups, radio buttons,
    *  signatures and unknown field types are unsupported. */
   SplitWidgets(field: Field | string, page: number): Field[] {
     if (typeof field !== 'string' && !(field instanceof Field))
@@ -302,7 +309,8 @@ export class Form {
 
   /** Generate appearance streams for every field, then drop the AcroForm
    *  /NeedAppearances flag so the document renders identically everywhere.
-   *  `{ format: true }` draws each field's `FormattedValue` where it has one. */
+   *  `{ format: true }` draws each field's `FormattedValue` where it has one.
+   *  The valign option applies to this generation pass only. */
   GenerateAppearances(opts: FieldAppearanceOptions = {}): void {
     checkAppearanceOptions(opts);
     const format = opts.format ? formFormatter(this.doc, opts) : undefined;

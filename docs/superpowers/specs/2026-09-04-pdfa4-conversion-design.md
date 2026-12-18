@@ -1,5 +1,8 @@
 # PDF/A-4 conversion (`72nc.2`)
 
+> **Current behaviour (72nc.2).** Conversion mirrors supported metadata into XMP before removing `/Info` or restricting it to `/ModDate` alongside catalog `/PieceInfo`.
+> See the [saved-file example](../../../README.md#validate-and-convert-pdfa-4) and [verification checks](../notes/2026-12-18-standards-and-document-properties.md#pdfa-4).
+
 ## The gap this closes
 
 `72nc.1` shipped the validator and left `convertToPdfA` refusing part 4 with

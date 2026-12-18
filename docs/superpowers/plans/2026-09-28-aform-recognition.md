@@ -1,5 +1,8 @@
 # AF* Form-Call Recognition Implementation Plan
 
+> **Current behaviour (upwl.7).** Save, SaveAsync and WriteTo can recalculate AcroForm values and report failures before refreshing barcodes. Calculation is opt-in.
+> [README](../../../README.md#recalculate-form-fields-on-save) · [Verification](../notes/2026-12-18-form-template-editing.md#appearances-exports-and-saving)
+
 > **For agentic workers:** REQUIRED SUB-SKILL: Use superpowers:subagent-driven-development (recommended) or superpowers:executing-plans to implement this plan task-by-task. Steps use checkbox (`- [ ]`) syntax for tracking.
 
 **Goal:** Recognise Acrobat's standard AForm calls in field scripts (calculate, format, keystroke, validate) and implement their semantics natively, so a form filled in code gets correct totals, formatted appearances and rule checks, while no JavaScript is ever executed.

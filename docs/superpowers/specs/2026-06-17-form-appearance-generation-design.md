@@ -1,5 +1,8 @@
 # Form Appearance Generation — Design (Phase 2b)
 
+> **Current behaviour (upwl.5).** Single-line fields, comb rows and combo displays accept vertical alignment during appearance generation and flattening.
+> [README](../../../README.md#align-field-text-vertically) · [Verification](../notes/2026-12-18-form-template-editing.md#appearances-exports-and-saving)
+
 **Date:** 2026-06-17
 **Status:** Approved (brainstorming)
 **Roadmap:** Phase 2b of the content-authoring roadmap

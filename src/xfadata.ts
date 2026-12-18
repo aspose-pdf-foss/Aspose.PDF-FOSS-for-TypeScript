@@ -14,8 +14,8 @@ import type { XfaField } from './xfatemplate.js';
 
 export type XfaValues = ReadonlyMap<string, string | string[]>;
 
-/** A leaf's value: repeated `<value>` children are an array (a multi-select
- *  list box), anything else is the element's own text. */
+/** Read a single value wrapper as scalar text and multiple value children
+ *  as an ordered array. An unwrapped leaf supplies its own text. */
 function leafValue(el: XmlNode): string | string[] {
   const vs = el.children.filter((c) => c.name === 'value');
   if (vs.length > 1) return vs.map((v) => v.text);

@@ -1,5 +1,8 @@
 # AcroForm Field Creation Infrastructure Implementation Plan
 
+> **Current behaviour (upwl.1, upwl.3).** Attaching a widget can separate a merged field and annotation. Placement supports rotated CropBox coordinates.
+> [README](../../../README.md#share-a-form-field-across-pages) · [Verification](../notes/2026-12-18-form-template-editing.md#field-identity-and-page-ownership)
+
 > **For agentic workers:** REQUIRED SUB-SKILL: Use superpowers:subagent-driven-development (recommended) or superpowers:executing-plans to implement this plan task-by-task. Steps use checkbox (`- [ ]`) syntax for tracking.
 
 **Goal:** Add the shared machinery to *create* AcroForm fields — `/AcroForm`

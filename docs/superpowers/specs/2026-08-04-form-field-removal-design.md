@@ -1,5 +1,8 @@
 # Form field removal: Form.RemoveField
 
+> **Current behaviour (upwl.1, upwl.2).** Detach one widget while others remain, or split the selected widgets into sibling fields. RemoveField still removes the entire terminal.
+> [README](../../../README.md#split-shared-widgets-into-independent-fields) · [Verification](../notes/2026-12-18-form-template-editing.md#field-identity-and-page-ownership)
+
 Closes `4nzl`. Picks up what `dbpr.1` deferred (see
 `2026-07-27-form-field-creation-design.md`): Go has `Form.RemoveField`
 (`form.go:725`) and no `dbpr` issue covered removal.

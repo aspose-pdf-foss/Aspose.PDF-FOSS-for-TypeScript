@@ -1,5 +1,5 @@
 # freed-object
-# an `f` entry — the one thing our own reader provably cannot check, because readXref drops free entries (2yvi)
+# an appended free entry hides object 5 and leaves object 6 visible
 # sha256 c837b00500262907cba3bbc8a413ecaf1bd18b41180a25307176e83bfe22bfaa
 
 $ qpdf --check

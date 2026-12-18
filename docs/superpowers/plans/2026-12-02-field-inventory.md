@@ -1,5 +1,8 @@
 # AcroForm field inventory implementation plan
 
+> **Current behaviour (upwl.6).** The inventory includes every terminal and its effective noExport flag. Field.Exportable writes the inverse. Filtering applies only to requested data exports.
+> [README](../../../README.md#exclude-fields-from-form-data-exports) · [Verification](../notes/2026-12-18-form-template-editing.md#appearances-exports-and-saving)
+
 Implement [the version 1 design](../specs/2026-12-02-field-inventory-design.md)
 in TypeScript using the existing form model and Vitest. Track work in Beads
 under `iq3v.1`.

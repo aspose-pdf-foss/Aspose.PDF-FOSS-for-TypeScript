@@ -3,9 +3,9 @@ import { runOperation, runOperationAsync, type OperationContext, type OperationS
 /**
  * XFA to a real `/AcroForm` field tree.
  *
- * **Invariant: the only module in this feature that touches a `Document`** --
- * the split `svgdraw.ts`/`svgembed.ts` makes. `xfageom.ts`, `xfatemplate.ts`,
- * `xfadata.ts` and `xfapacket.ts` are pure leaves it drives.
+ * Conversion owns the PDF field tree. Native dataset edits are separate
+ * (xfadatasetfields.ts). The layout and event evaluators work on decoded
+ * packet models before any PDF field is changed.
  *
  * **Invariant: plan fully, then apply.** `buildXfaPlan` decodes the packets,
  * models the template, binds the data, computes every rect and classifies every
@@ -62,11 +62,13 @@ import { widgetStyleOf } from './xfaborder.js';
 import type { WidgetStyle } from './fieldstyle.js';
 
 export interface XfaConvertOptions extends OperationControlOptions {
-  /** Remove `/AcroForm /XFA` and the catalog's `/NeedsRendering` once something
-   *  has converted. Default `true`. Removal is one-way and discards the only
-   *  description of everything refused, so a caller may decline it. */
+  /** Drop /XFA and /NeedsRendering after creating fields or successfully
+   *  painting a qualifying dynamic body. Default true. Reconciliation alone
+   *  retains the packets. Inspect XfaConvertReport.xfaRemoved for the result. */
   removeXfa?: boolean;
-  /** Evaluate supported XFA calculations and load-time layout events. Default false. */
+  /** Evaluate supported initialize, calculate and form-ready events on body
+   *  instances during conversion. Default false. Explicit dataset and hybrid
+   *  values win. Rejected operations appear in XfaConvertReport.skipped. */
   evaluateEvents?: boolean;
   /** Total work budget for event evaluation. Default and maximum 100,000. */
   maxEventOperations?: number;
@@ -105,9 +107,9 @@ export interface XfaConvertReport {
    *  `min*` greater than its `max*`, swapped as XFA 3.3 p. 277 directs. */
   warnings: string[];
   xfaRemoved: boolean;
-  /** At least one field converted and NONE got geometry: the document converts
-   *  to data and renders nothing. False for a document that converted nothing
-   *  at all, which is a different answer and must not read as the same one. */
+  /** Fields were reported without a newly positioned field or painted body.
+   *  Reconciled fields may already have visible widgets on hybrid pages.
+   *  False for an empty field list. */
   dataOnly: boolean;
   /** Pages created for a DYNAMIC document (`/NeedsRendering`, no AcroForm
    *  fields), whose own pages are only Designer's placeholder: they are replaced
@@ -583,9 +585,9 @@ export function buildXfaPlan(doc: Document, opts: XfaConvertOptions,
  * hidden counter or a button in an inactive subform. A field refused for its
  * UI KIND is reported per instance, under the name Adobe gives it.
  *
- * Data: only an explicit `<bind match="dataRef" ref>` binds a page-background
- * field (p. 271); every instance shares the value. `match="global"` binds by
- * the flattened global search (yy09, p. 301).
+ * An explicit dataRef or global binding supplies a value shared across
+ * pages. If absent, look up each indexed master instance separately in
+ * the saved form packet, including barcodes.
  */
 /** Each page area's background laid out ONCE (d3mq) -- every page
  *  instantiating it carries the same boxes -- with its placed nodes for chrome
@@ -877,9 +879,8 @@ function applyBare(doc: Document, acro: PdfDict, e: PlanEntry): boolean {
   return true;
 }
 
-/** Update an existing field's `/V` from the data and touch nothing else. Its
- *  geometry and appearance are already authoritative -- that is what makes the
- *  hybrid case fall out of name equality rather than a second code path.
+/** Apply the selected current value to an existing hybrid field. Keep the
+ *  widget geometry and let the setter update the appearance as usual.
  *
  *  The datum goes through the public `Value` setter, which REFUSES what the
  *  existing field cannot hold -- an export its `/Opt` lacks, a type mismatch.
@@ -1006,12 +1007,9 @@ function applyGroup(doc: Document, g: GroupPlan, report: XfaConvertReport): bool
 /**
  * Convert this document's XFA form to a real `/AcroForm` field tree.
  *
- * Exactly one throw: `UnsupportedFeatureError` on a signed document.
- * `docmdp.ts` permits `/AcroForm /Fields` to change for FILLING, and adding two
- * hundred fields is not filling -- a certification would read as violated, so
- * refusing is the honest answer rather than producing a document whose
- * signature silently fails. It runs BEFORE the plan is built, so a rejected
- * call does no work at all.
+ * Reject any existing signature field before planning, including an empty
+ * placeholder. Unsupported events become diagnostics. Document resource
+ * limits and operation cancellation still propagate to the caller.
  */
 export function convertXfaToAcroForm(doc: Document, opts: XfaConvertOptions = {}): XfaConvertReport {
   return runOperation('ConvertXfaToAcroForm', opts, (context) => convertXfaToAcroFormSteps(doc, opts, context));

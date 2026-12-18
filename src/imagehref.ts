@@ -92,7 +92,9 @@ const MEDIA_TYPE: Record<SaveImageFormat, string> = {
   jpeg: 'image/jpeg',
 };
 
-/** How an image is to be saved. */
+/** Encoding options shared by ImageInfo.Save and saveImagesFile.
+ *  Use imageExtension on the returned media type when writing a single
+ *  picture. Page rendering has its own ImageOptions. */
 export interface SaveImageOptions {
   /** Force an encoding. By default an unmasked JPEG passes through unchanged
    *  and other images become PNGs. PNG preserves PDF masks and enabled JPX

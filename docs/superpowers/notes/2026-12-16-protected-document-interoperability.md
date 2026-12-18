@@ -1,5 +1,8 @@
 # Protected document interoperability and version fidelity
 
+For the underlying append, including original byte preservation and
+revision boundaries, see [incremental save verification](2026-12-18-incremental-save.md).
+
 The [protected PDF guide](../../../README.md#protected-pdfs-and-version-handling)
 covers the public API. This note maps the 18 children of epic `chp0` to
 their implementation and regression tests. At closure on 24 November 2026,

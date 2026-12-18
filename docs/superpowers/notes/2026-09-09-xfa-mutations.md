@@ -1,5 +1,8 @@
 # XFA to AcroForm — mutation results (`6t2v.3`)
 
+> **Current behaviour (vdp9).** Native dataset edits are available separately. Conversion recovers saved scalars and can evaluate supported load events on request.
+> [README](../../../README.md#convert-an-xfa-form-to-an-acroform) · [Verification](../notes/2026-12-18-xfa-data-and-events.md#saved-values-and-conversion-events)
+
 What was changed, what went red, and — for the rules that reddened nothing —
 why, and what holds them instead. Recorded so a later reader can tell a rule the
 suite covers from one it merely states.

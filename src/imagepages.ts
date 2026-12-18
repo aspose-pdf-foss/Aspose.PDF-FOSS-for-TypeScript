@@ -1,31 +1,14 @@
 import type { OperationControlOptions } from './checkpoint.js';
 import { runOperation, runOperationAsync, type OperationContext, type OperationSteps } from './operation.js';
 /**
- * Expand an image file into PAGES — one per frame — behind
- * `doc.AddImagePages()`.
+ * Expand an image into pages during AddImagePages. TIFF, GIF and WebP
+ * can supply multiple frames. JPEG, PNG and BMP supply one. Each decoded
+ * frame creates a page immediately. Page.AddImage draws onto an existing page.
  *
- * Note the direction: `page.AddImage` draws an image INTO an existing page,
- * and this creates pages FROM one. A multi-frame TIFF is the case that needs
- * it (a scanned or faxed document arrives as one file of many pages), but a
- * single-frame JPEG, PNG or BMP goes through the same path and yields one
- * page, which is the ordinary image-to-PDF operation.
- *
- * **Invariant:** the expansion happens at ADD time, not at save. Java expands a
- * multi-frame TIFF when the document is written; this library's model is
- * parse-whole, mutate-live, serialize-on-save, and `Save()` is a pure function
- * of the live model. Creating pages during serialization would make the page
- * count depend on when you looked, and would put a decoder inside the writer.
- *
- * **Invariant:** a frame that will not decode costs ITS OWN page and nothing
- * else. A partly-corrupt fax should still yield the pages that survive, which
- * is why this reports `skipped` rather than throwing — the rule `svgdraw.ts`
- * sets for content it cannot render. It throws only when NO frame decoded,
- * where there is nothing to hand back and silence would look like success.
- *
- * **Invariant:** `frames` is a SELECTION, normalized ascending and deduped, as
- * every other page selection in this library is. A caller wanting a particular
- * order makes the calls in that order; a selection that silently reordered
- * pages would be a different feature wearing the same name.
+ * Validate the zero-based selection before adding any pages. Decode selected
+ * frames once in source order. Report local failures with the original frame
+ * index. An unusable source or selection, a missing WebP codec, a resource
+ * limit or cancellation can still abort the import.
  */
 
 import type { Document } from './document.js';

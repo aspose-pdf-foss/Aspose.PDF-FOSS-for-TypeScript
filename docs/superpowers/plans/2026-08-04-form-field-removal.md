@@ -1,5 +1,8 @@
 # Form Field Removal Implementation Plan
 
+> **Current behaviour (upwl.1, upwl.2).** Detach one widget while others remain, or split the selected widgets into sibling fields. RemoveField still removes the entire terminal.
+> [README](../../../README.md#split-shared-widgets-into-independent-fields) · [Verification](../notes/2026-12-18-form-template-editing.md#field-identity-and-page-ownership)
+
 > **For agentic workers:** REQUIRED SUB-SKILL: Use superpowers:subagent-driven-development (recommended) or superpowers:executing-plans to implement this plan task-by-task. Steps use checkbox (`- [ ]`) syntax for tracking.
 
 **Goal:** `Form.RemoveField(field: Field | string): boolean` — unwire a terminal AcroForm field, its widgets, and the intermediate nodes it leaves empty.

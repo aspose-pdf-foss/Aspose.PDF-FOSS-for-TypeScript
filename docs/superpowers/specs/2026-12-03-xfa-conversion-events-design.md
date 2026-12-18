@@ -1,5 +1,8 @@
 # Opt-in XFA event evaluation during conversion
 
+> **Current behaviour (vdp9.3, vdp9.4).** Conversion recovers saved scalars by default. With events enabled, a form-ready row count change triggers a further calculation pass.
+> [README](../../../README.md#evaluate-xfa-events-during-conversion) · [Verification](../notes/2026-12-18-xfa-data-and-events.md#saved-values-and-conversion-events)
+
 ## Conversion contract
 
 Callers enable evaluation with `ConvertXfaToAcroForm({ evaluateEvents: true })`.

@@ -1,5 +1,8 @@
 # Editable AcroForms in extracted and merged pages
 
+> **Current behaviour (upwl.3, upwl.4).** CloneField copies one widget to an existing page. Field cloning and renaming share action remapping with page copying.
+> [README](../../../README.md#clone-a-field-within-or-between-pdfs) · [Verification](../notes/2026-12-18-form-template-editing.md#field-identity-and-page-ownership)
+
 > For [interactive worksheet imports](../../../README.md#import-worksheets-as-interactive-forms),
 > the copier also rebinds intact generated actions to renamed fields.
 > Copying a total without its inputs preserves its display. See the

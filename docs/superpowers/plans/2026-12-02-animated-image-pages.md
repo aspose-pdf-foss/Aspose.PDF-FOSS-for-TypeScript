@@ -1,5 +1,8 @@
 # Animated image pages and optional WebP
 
+> **Current behaviour.** Animated inputs share the [zero-based frame selection](../../../README.md#import-scans-at-their-recorded-size) introduced for TIFF.
+> See [multi-frame verification](../notes/2026-12-18-raster-output.md#follow-the-tiff-frames) for the corresponding PDF page numbers.
+
 GIF import belongs in the base package. `AddImagePages` and its async counterpart will emit one logical-screen-sized page for each selected frame. Preserve transparency, palettes, interlacing and disposal, including intermediate frames on which a selected frame depends.
 
 WebP uses an explicitly supplied ImageMagick 7 executable through the per-call option `webpExecutable`. Import reads fully composited frames. Page raster export writes a single lossless WebP image with alpha. Both operations report `UnsupportedFeatureError` when the required executable is absent. The package keeps zero runtime dependencies.

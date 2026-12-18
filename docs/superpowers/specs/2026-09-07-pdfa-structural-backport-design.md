@@ -1,5 +1,7 @@
 # Backporting the PDF/A-4 structural checks to parts 1-3 (`pjy7`)
 
+> **Current checks.** Compare [part 4](../notes/2026-12-18-standards-and-document-properties.md#pdfa-4) with the [earlier-part regression cases](../../../test/pdfa-backport.test.ts) before changing a shared rule.
+
 ## The gap this closes
 
 `72nc.1` shipped sixteen PDF/A-4 rules gated at `ctx.part === 4`. The gating was

@@ -146,6 +146,8 @@ export class ImageInfo {
    *  By default an unmasked JPEG passes through unchanged. Other images
    *  become PNGs with transparency from a PDF mask or enabled JPX opacity.
    *  Request `{ format: 'jpeg' }` to composite transparency onto white.
+   *  Quality applies only to newly encoded JPEGs. Use saveImagesFile to
+   *  write distinct XObject images across all pages in Node.js.
    *  JPEG 2000 decoding stays strict even after a call to {@link DecodeJpx}
    *  with recovery enabled.
    *

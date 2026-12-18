@@ -92,22 +92,21 @@ export function labToV2(l: number, a: number, b: number): [number, number, numbe
 }
 
 export interface IccTransformOptions {
-  /** 0 perceptual (default), 1 media-relative colorimetric, 2 saturation. */
+  /** 0 perceptual (default), 1 media-relative colorimetric, 2 saturation.
+   *  A missing B2A1 or B2A2 falls back to B2A0. */
   intent?: 0 | 1 | 2;
 }
 
 /**
- * Build a `CmykTransform` from an ICC destination profile.
+ * Build a reusable CmykTransform from an ICC v2 CMYK destination profile.
+ * The transform takes normalized sRGB through D50 Lab and a three-input,
+ * four-output mft1 or mft2 table. Supply it to Document.ConvertColors
+ * with to: 'cmyk'. This function neither embeds the profile nor changes
+ * the PDF output intent.
  *
- * Every refusal happens HERE, before any colour is converted, so a profile we
- * decline leaves the document byte-identical — `checkTarget`'s rule.
- *
- * What is declined rather than guessed at: a v4 profile (its `B2A` is an
- * `mBA ` with a different element order, and reading it as an `mft2` would
- * produce confident nonsense), absolute colorimetric (it is relative plus a
- * white-point adaptation and has no `B2A` tag of its own), a profile whose
- * device space is not CMYK, one whose PCS is not Lab, and one carrying no
- * `B2A` tag at all.
+ * UnsupportedFeatureError covers v4 profiles, incompatible device or
+ * connection spaces, unsupported intents and missing destination tables.
+ * A malformed profile or LUT can raise PdfParseError.
  */
 export function iccCmykTransform(
   profile: Uint8Array, opts: IccTransformOptions = {},

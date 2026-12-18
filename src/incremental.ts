@@ -11,13 +11,13 @@ import {
 export { fillSignature } from './sigplaceholder.js';
 export type { SignatureLayout } from './sigplaceholder.js';
 
-/** Append-only (incremental-update) PDF writer.
+/** Append-only PDF writer shared by ordinary saves, signatures and validation data.
  *
- *  The original bytes are preserved verbatim; new and replaced indirect objects,
- *  a fresh classic cross-reference section, and a trailer chaining `/Prev` back
- *  to the previous section are concatenated onto the end. This is the foundation
- *  for signing already-opened (and already-signed) documents, where the signed
- *  byte image must not change.
+ *  Document.Save supplies the added and replaced objects from incrementaldelta.ts
+ *  and the numbers to mark free. Keep the original byte prefix and generations,
+ *  append a classic xref and point /Prev at the preceding primary section.
+ *  The checked base supplies the encryption context for protected appends.
+ *  The returned bytes include both the original PDF and the new revision.
  *
  *  `appendSignatureUpdate` is the signing-oriented entry point: it lays out a
  *  signature value dictionary with a fixed-size `/Contents` placeholder and a

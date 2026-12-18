@@ -1,5 +1,8 @@
 # Version 1 AcroForm field inventory
 
+> **Current behaviour (upwl.6).** The inventory includes every terminal and its effective noExport flag. Field.Exportable writes the inverse. Filtering applies only to requested data exports.
+> [README](../../../README.md#exclude-fields-from-form-data-exports) · [Verification](../notes/2026-12-18-form-template-editing.md#appearances-exports-and-saving)
+
 A service collecting answers needs the names and options from a template even
 when the PDF already contains personal answers. `doc.ExportFieldInventory()`
 returns a fresh JSON-compatible object with a numeric `version: 1` and an

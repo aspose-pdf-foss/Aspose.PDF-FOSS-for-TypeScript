@@ -18,9 +18,9 @@ import { PdfObject, isName, name } from './types.js';
 /** /PageMode — which of a viewer's panels is open when the document opens
  *  (Table 28). Default 'UseNone'.
  *
- *  'FullScreen' is what makes a viewer PRESENT the document rather than show it
- *  as a page in a window, which is what a slide deck built with `page.Transition`
- *  and `page.Duration` needs. */
+ *  Request 'FullScreen' to present pages with page.Transition and
+ *  page.Duration in a supporting viewer. The exit panel is selected
+ *  independently by ViewerPreferences.nonFullScreenPageMode. */
 export type PageMode =
   | 'UseNone' | 'UseOutlines' | 'UseThumbs' | 'FullScreen' | 'UseOC' | 'UseAttachments';
 

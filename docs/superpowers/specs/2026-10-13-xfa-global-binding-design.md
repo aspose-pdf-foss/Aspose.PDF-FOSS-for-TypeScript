@@ -1,5 +1,8 @@
 # XFA `bind match="global"` -- design (yy09)
 
+> **Current behaviour (vdp9.1).** Native dataset reads list the indexed template names bound to each saved answer, including shared global values.
+> [README](../../../README.md#read-saved-xfa-dataset-fields) · [Verification](../notes/2026-12-18-xfa-data-and-events.md#indexed-reads-and-writes)
+
 ## Purpose
 
 `ConvertXfaToAcroForm` reads `<bind match="global">` as an ordinary implicit

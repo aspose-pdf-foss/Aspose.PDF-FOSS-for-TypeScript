@@ -1,5 +1,8 @@
 # Signed saves and file output verification
 
+For the underlying append, including original byte preservation and
+revision boundaries, see [incremental save verification](2026-12-18-incremental-save.md).
+
 Epic `cqzf` closed on 27 November 2026. At `a1fd2c7b`, type checking passed
 and the Windows run reported 27,349 passing tests and three skips.
 The [revision guide](../../../README.md#save-a-reopened-signed-pdf) describes

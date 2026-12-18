@@ -1,5 +1,7 @@
 # PDF/A structural backport (`pjy7`) Implementation Plan
 
+> **Current checks.** Compare [part 4](../notes/2026-12-18-standards-and-document-properties.md#pdfa-4) with the [earlier-part regression cases](../../../test/pdfa-backport.test.ts) before changing a shared rule.
+
 > **For agentic workers:** REQUIRED SUB-SKILL: Use superpowers:subagent-driven-development (recommended) or superpowers:executing-plans to implement this plan task-by-task. Steps use checkbox (`- [ ]`) syntax for tracking.
 
 **Goal:** Widen the nine PDF/A-4 structural checks that ISO 19005-1/-2/-3 also

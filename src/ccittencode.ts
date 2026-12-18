@@ -140,7 +140,9 @@ export interface G4EncodeOptions {
 }
 
 /**
- * Encode packed 1-bpp rows as CCITT Group 4.
+ * Encode packed 1-bpp rows as a raw CCITT Group 4 stream. For a TIFF
+ * container, pass the original rows to encodeTiff with compression 'g4'.
+ * Start each row on a byte boundary. Bits beyond the width are ignored.
  *
  * @param bits    `ceil(columns/8) * rows` bytes, MSB-first, **1 = black**
  * @param columns pixels per row

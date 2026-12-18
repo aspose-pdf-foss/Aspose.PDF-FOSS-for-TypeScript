@@ -1,5 +1,8 @@
 # Implement opt-in XFA conversion events
 
+> **Current behaviour (vdp9.3, vdp9.4).** Conversion recovers saved scalars by default. With events enabled, a form-ready row count change triggers a further calculation pass.
+> [README](../../../README.md#evaluate-xfa-events-during-conversion) · [Verification](../notes/2026-12-18-xfa-data-and-events.md#saved-values-and-conversion-events)
+
 Follow the [approved design](../specs/2026-12-03-xfa-conversion-events-design.md). Implement and verify on the vdp9.4 branch. Use the existing packet decoder, binding rules, template walker and conversion planner.
 
 1. **Expression language.** In `src/xfaexpression.ts`, parse one complete calculation, presence assignment or instance-count operation. Evaluate its expression with a caller-provided SOM lookup. Meter tokens, nodes, expression evaluation and depth. Test precedence, aggregates, wildcard paths, language handling, conditional selection and invalid or partially supported scripts in `test/xfaexpression.test.ts`.

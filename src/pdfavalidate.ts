@@ -27,13 +27,10 @@ import { decodePdfText } from './metadata.js';
 export type { PageScan } from './validatectx.js';
 export { memo, filterNames, allObjects, pageScans } from './validatectx.js';
 
-/** Conformance target. Part 1 takes a or b, parts 2 and 3 take a, b or u, and PDF/A-4
- *  takes '' (the base conformance), 'e' (engineering) or 'f' (embedded files).
- *
- *  Note there is no '4a'. ISO 19005-4 has no clause 6.8 and no accessibility
- *  level — tagging is declared through PDF/UA instead — so the level is
- *  *unrepresentable* rather than merely unsupported, and validatePdfA's
- *  `lvl === 'a'` PDF/UA chain provably cannot fire for part 4. */
+/** PDF/A target for validation and conversion. Parts 1–3 combine the
+ *  part number and level. Use '4' for the base profile, '4e' for
+ *  engineering and '4f' for embedded files. Part 4 has no '4a' level.
+ *  Check accessibility separately with ValidatePdfUa. */
 export type PdfALevel = '1b' | '1a' | '2b' | '2u' | '2a' | '3b' | '3u' | '3a'
   | '4' | '4e' | '4f';
 

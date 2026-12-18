@@ -1,5 +1,8 @@
 # XFA master-page fields, one instance per page (`d3mq` part 2)
 
+> **Current behaviour (vdp9.3).** Conversion can recover distinct saved scalar values for each indexed master instance.
+> [README](../../../README.md#recover-saved-xfa-values) · [Verification](../notes/2026-12-18-xfa-data-and-events.md#saved-values-and-conversion-events)
+
 Part 1 (`feat(d3mq)`) reads the fields on a master page -- XFA's "page
 background", a `<pageArea>`'s own fields -- into
 `XfaTemplate.masterPageFields`, names each as LiveCycle writes a page's FIRST

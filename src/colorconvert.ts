@@ -23,16 +23,11 @@ import { budgetFor } from './decodebudget.js';
 /**
  * Document-wide colour conversion.
  *
- * The approach is operator-level *neutralization*, not colour-space
- * retargeting: every colour-setting operator becomes the target's operator
- * carrying the converted colour, and named `/ColorSpace` resources are left
- * unreferenced rather than rewritten. That is what makes the two passes below
- * order-independent -- the content pass READS colour-space resources that no
- * pass WRITES. Retargeting would have had the content pass resolving spaces the
- * object pass had already moved out from under it.
- *
- * The one exception is `retargetPatternSpaces`, and it is safe precisely
- * because a `[/Pattern base]` array is referenced by nothing but `cs` + `scn`.
+ * Rewrite colour operators with values in the target device space.
+ * Ordinary named colour spaces stay available to other streams. Keep
+ * uncoloured pattern bases and preserved spot alternates consistent with
+ * their operands through retargetPatternSpaces and repointSpotSpaces.
+ * Follow inherited page resources and report unresolved names.
  */
 
 /** Settings shared by `ConvertToGrayscale` and `ConvertColors`. */
@@ -45,21 +40,12 @@ export interface ConvertColorsOptions extends ColorConvertOptions {
   /** The device space to convert to. Required: an implicit default would make
    *  `ConvertColors()` a second spelling of `ConvertToGrayscale`. */
   to: TargetSpace;
-  /**
-   * The RGB->CMYK leg, for a caller who is colour managed (85l8.3).
-   *
-   * The bundled default is naive maximum-black removal with NO destination
-   * profile, so its numbers are structurally CMYK and not colorimetrically
-   * correct. This does not make the library colour managed — it lets a caller
-   * who has the profile and a CMS hand the right numbers in. It reaches image
-   * samples, shading functions and mesh vertices as well as content
-   * operators, so a converted document has no naive ink left anywhere.
-   *
-   * Only meaningful with `to: 'cmyk'`; passing it with another target throws
-   * rather than being ignored. Declaring which output condition the numbers
-   * are FOR is a different job, and `ConvertToPdfX` already owns it — an
-   * `/OutputIntent` is a standards claim this call is in no position to make.
-   */
+  /** RGB-to-CMYK conversion for a 'cmyk' target. Omit for maximum black
+   *  removal or supply iccCmykTransform(profile) or a custom transform.
+   *  The converter probes four colours before editing. A transform with
+   *  a different target raises RangeError. It leaves output intents and
+   *  existing DeviceCMYK colours alone. Review skipped for other colours
+   *  that could not be converted. */
   transform?: CmykTransform;
   /**
    * Keep a Separation or DeviceN as a spot colour instead of flattening it
@@ -156,15 +142,10 @@ export interface ColorSkipped {
    *  content stream that DREW it, an inline image having no object of its own. */
   objNum?: number;
   what: 'image' | 'shading' | 'content' | 'inline-image' | 'annotation';
-  /**
-   * Which operator, for an `inline-image` — the index of its `BI` within the
-   * stream `objNum` names (85l8.6). Absent for every other kind, which
-   * addresses an object rather than an op inside one.
-   *
-   * Together with `objNum` this is exact: a stream may draw several inline
-   * images, and the stream alone cannot say which one was left in colour.
-   * Resolve it with `parseContentStream(inflateStream(obj), budgetFor(obj).limits)[opIndex]`.
-   */
+  /** Zero-based BI operator index within the input stream identified
+   *  by objNum. For an image in a form, this is the form stream. Only
+   *  inline-image entries carry opIndex. Inspect the input before a
+   *  standalone save renumbers objects. */
   opIndex?: number;
   reason: string;
 }
@@ -188,8 +169,8 @@ export interface ColorConvertReport {
   lossy: boolean;
   /** Change in tracked stream bytes. The serialized file size can differ. */
   bytesDelta: number;
-  /** Which RGB->CMYK leg ran (85l8.3). Absent for a target that has none —
-   *  naming one would state something about work that never happened. */
+  /** Selected CMYK transform, even if the input needed no conversions.
+   *  Absent on gray and RGB targets. */
   cmykTransform?: 'naive' | 'supplied';
   /**
    * Spot colour spaces rebuilt over the target (`ixxw.4`), empty unless

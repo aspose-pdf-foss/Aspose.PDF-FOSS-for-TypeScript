@@ -1,5 +1,10 @@
 # ICC fixtures and goldens
 
+See the [ICC conversion example](../../../README.md#use-an-icc-destination-profile-for-cmyk)
+and [profile checks](../../../docs/superpowers/notes/2026-12-18-document-colour-conversion.md#destination-icc-profiles).
+Both profiles contain all three B2A tags. The missing-intent check uses
+temporary copies so the reference inputs stay unchanged.
+
 ## What is here
 
 | File | What it is |

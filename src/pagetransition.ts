@@ -23,17 +23,13 @@ export type TransitionMotion = 'I' | 'O';
  *  means the effect has no direction at all. */
 export type TransitionDirection = 0 | 90 | 180 | 270 | 315 | 'None';
 
-/** What a page STATES about the transition to play on arriving at it
- *  (32000-1 Table 165).
+/** Effect requested on entering a page in presentation mode. Use
+ *  Document.PageMode = 'FullScreen' to request that mode. The duration
+ *  here controls the effect. Page.Duration controls auto-advance.
  *
- *  **A field the page does not state is `undefined`, never the spec default.**
- *  Absent means the producer said nothing, which is a different fact from a
- *  stated `'H'` — the present-versus-absent rule `parseSimpleWidths` records
- *  for `/MissingWidth`. Each field's default is documented on its type above;
- *  nothing here fills one in.
- *
- *  Read leniently: an entry of the wrong type, a name outside its enumeration
- *  or a /Di outside its value set reads as `undefined` rather than throwing. */
+ *  Absent and unrecognised values read as undefined. Assigning a new
+ *  transition replaces all fields. Direction 315 requires Glitter and
+ *  'None' requires Fly. */
 export interface PageTransition {
   /** The transition style. Default 'R'. */
   style?: TransitionStyle;

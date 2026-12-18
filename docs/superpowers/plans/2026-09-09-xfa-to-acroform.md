@@ -1,5 +1,8 @@
 # XFA read and flatten to AcroForm (`6t2v.3`) Implementation Plan
 
+> **Current behaviour (vdp9).** Native dataset edits are available separately. Conversion recovers saved scalars and can evaluate supported load events on request.
+> [README](../../../README.md#convert-an-xfa-form-to-an-acroform) · [Verification](../notes/2026-12-18-xfa-data-and-events.md#saved-values-and-conversion-events)
+
 > **For agentic workers:** REQUIRED SUB-SKILL: Use superpowers:subagent-driven-development (recommended) or superpowers:executing-plans to implement this plan task-by-task. Steps use checkbox (`- [ ]`) syntax for tracking.
 
 **Goal:** `doc.ConvertXfaToAcroForm()` turns an XFA form's `template` and

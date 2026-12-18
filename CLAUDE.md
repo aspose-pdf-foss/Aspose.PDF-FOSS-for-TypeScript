@@ -215,6 +215,64 @@ error and removed again.
 Always run `npm run typecheck` and `npm test` before closing an issue — both
 must be green. Target a single test file with `npx vitest run test/<name>.test.ts`.
 
+### Standards, document properties and colour conversion (72nc, 85l8)
+
+- Use the [standards and document property checks](docs/superpowers/notes/2026-12-18-standards-and-document-properties.md)
+  when changing part 4 validation or repair. Inspect the emitted XMP and
+  header, then validate the reopened file. A conversion report lists
+  remaining errors. Read the validator's warnings separately.
+- Exercise all three levels with and without a document attachment.
+  Compare stated and absent viewer preferences, replace a transition and
+  check that the independent display time survives. Include nested forms
+  when checking marked artifacts and image resources.
+- Use the [colour conversion checks](docs/superpowers/notes/2026-12-18-document-colour-conversion.md)
+  for changed operators, images, shadings and annotation colours. Compare
+  the inherited-resource case with an unresolved name. Keep the stream
+  and operator index on skipped inline images.
+- The [CMYK destination transform](README.md#use-an-icc-destination-profile-for-cmyk)
+  converts RGB values. The [PDF/A pass](README.md#validate-and-convert-pdfa-4)
+  handles the output intent. Its device-colour pass runs toward RGB when
+  it finds DeviceCMYK under an RGB intent, unless preserved or blocked by
+  a signature field. It keeps named spot plates.
+
+### Raster output and incremental saves (vk5h, msdn)
+
+- Use the [raster output checks](docs/superpowers/notes/2026-12-18-raster-output.md)
+  when changing `ImageOptions`, a codec or frame selection. Compare the
+  default PNG bytes, decoded colour samples and actual TIFF compression
+  tags. Start with asymmetric, odd-width pages. Check both the single-page
+  and document paths, then import the big-endian fixture.
+- Use the [incremental save checks](docs/superpowers/notes/2026-12-18-incremental-save.md)
+  for changes to serialization, xref handling or save policy. Check the
+  original prefix, new rows and reopened values independently. Include
+  an untracked dictionary edit, a nonzero generation and a freed object.
+  Reopen between appends. Verify earlier signatures and the permitted
+  changes separately.
+- Keep the README [format table](README.md#choose-a-raster-output-format)
+  and [save choices](README.md#save-a-reopened-signed-pdf) aligned with the
+  synchronous, asynchronous and file entry points.
+
+### AcroForm template editing and XFA data (upwl, vdp9)
+
+Use the [workflow table](README.md#choose-a-form-editing-workflow) to
+choose which representation to inspect. A hybrid can hold three distinct
+values in the dataset, the saved XFA instance and the AcroForm field.
+
+- Run the [template editing checks](docs/superpowers/notes/2026-12-18-form-template-editing.md)
+  when changing field ownership, names, page coordinates or copying.
+  Retain a handle across a structural edit, then reopen the output.
+  Compare widget order, page annotations, values and appearances. On a
+  late failure, compare the whole file and check the original handles.
+- For appearance, export and save options, compare defaults with explicit
+  settings. Verify the filtered data alongside the saved inventory.
+  A report callback that throws prevents output but leaves completed
+  calculations in memory.
+- Use the [native XFA and event checks](docs/superpowers/notes/2026-12-18-xfa-data-and-events.md)
+  on a single XDP stream and a packet array. Compare two equal answers
+  in different rows. Inspect the other packets and hybrid widgets after
+  writing. Convert fresh copies with events disabled and enabled, then
+  check the report, reopened value, reset default and widget appearance.
+
 ### Extraction and HTML import (c3t7, zch2)
 
 - [Extraction checks](docs/superpowers/notes/2026-12-18-extraction-fidelity.md)
@@ -773,16 +831,13 @@ Source (`src/`):
   declared count, and a count that overstates what follows is damage the
   ladder already opens — refusing it would turn a file that opens into one that
   does not. A 10-million-row table killed the process before `ibzo.2`.
-  It also reports the `/Prev` chain as `XrefResult.revisions`
-  (`doc.Revisions`, `doc.hasIncrementalUpdates`), each carrying the byte length
-  of the file as of that revision.
-  **Invariant:** the chain is reported from the walk `readXref` ALREADY makes,
-  never from a second scan — two walks is how a document comes to disagree with
-  itself about how many revisions it has.
-  **Invariant:** revisions are OLDEST FIRST, so the index is the revision
-  number and `[0]` is the document as originally written. The walk itself runs
-  newest first, because that is the direction `/Prev` points, so the list is
-  reversed on the way out.
+  `XrefResult.revisions` comes from the same `readXref` walk as the merged
+  object index. Follow primary `/Prev` sections newest first and reverse the
+  list for `doc.Revisions`. A hybrid `/XRefStm` supplements its table.
+  Each entry holds `xrefOffset` and `length`. On ordinary append chains the
+  lengths identify successive complete PDFs, oldest first. Linearized files
+  can have two sections with nonmonotonic lengths before the first edit.
+  `doc.hasIncrementalUpdates` tests only whether the list has multiple entries.
   **Invariant:** a revision's end is scanned from the section's PARSED END
   (`Section.end`), never from its offset. A cross-reference STREAM's payload is
   binary that may contain the bytes `%%EOF`, and scanning from the offset finds
@@ -1112,6 +1167,12 @@ Source (`src/`):
   `added` and `freed` object numbers. A pure leaf over `types.js` and
   `serialize.js` — no `Document`, no `node:` import — so every rule is testable
   from hand-built maps with no PDF built.
+  Rebuild the baseline from the opened source using its credentials and
+  checked layout under the active load limits. `incremental.ts` writes
+  changed and new objects even when unreachable. A deleted number needs
+  a free row that shadows the older entry. Keep live `/Root` and `/Info`
+  changes, including removal of `/Info`. Carry the base `/ID` and reference
+  its existing `/Encrypt` when preserving supported encryption.
   **Invariant:** the delta is decided by comparing CANONICAL SERIALIZATIONS,
   never by trusting a mutation report. `Page.Dict`, `Annotation.Dict` and
   `Field.Dict` are public live `Map`s, so `page.Dict.set('Rotate', 90)` mutates
@@ -7801,13 +7862,11 @@ Source (`src/`):
   subscribe at all. `ArtifactEvent` fires at the OPENING op, which is what
   makes an artifact enclosing NOTHING reportable — the one shape a consumer
   reading only ink events provably cannot see.
-  **Invariant:** a declared `/BBox` wins and is reported VERBATIM, never pushed
-  through the CTM. 14.8.2.2 says default user space, so a producer is taken at
-  its word; transforming would be a second rule that is wrong whenever a `cm`
-  merely preceded the `BMC`. The residue — a `/BBox` declared INSIDE a form,
-  in that form's own coordinates — is documented in README as a limit rather
-  than guessed at. Absent a declaration the extent is MEASURED, and
-  `bboxSource` is what says which of the two a caller is holding.
+  **Bounds:** normalize the corners of a usable declared `/BBox` without
+  applying the CTM. This also applies inside forms. Otherwise measure
+  glyphs, paths and images through the visitor. Do not assign a box to
+  an empty scope without a declaration. Record `bboxSource` with the box.
+  Decode failures can produce an empty list. Propagate resource-limit errors.
   **Invariant:** an outer scope's measured extent UNIONS its nested scopes' —
   an inner artifact is inside the outer one geometrically as well as
   syntactically. One reverse pass over the records does it, which is sound
@@ -8285,18 +8344,14 @@ Source (`src/`):
   JFIF independently on each axis, and TIFF density belongs to the selected
   frame. `imagepages.ts` converts pixels to points before applying the optional
   JPEG orientation to the PDF draw matrix (`z9l5.2`).
-  **Invariant:** the expansion happens at ADD time, not on save. Java expands a
-  multi-frame TIFF when the document is written; here `Save()` is a pure
-  function of the live model, so creating pages during serialization would make
-  the page count depend on when you looked and would put a decoder inside the
-  writer.
-  **Invariant:** a frame that will not decode costs ITS OWN page and nothing
-  else, reported in `skipped` — `svgdraw.ts`'s rule, so a partly-corrupt fax
-  still yields the pages that survive. It throws only when NO frame decoded,
-  where there is nothing to hand back and silence would read as success.
-  **Invariant:** `frames` is a SELECTION, normalized ascending and deduped like
-  every other page selection here. A caller wanting an ORDER makes the calls in
-  that order.
+  Expand selected frames at add time so the live page list reflects each
+  successful decode immediately. Local failures go into `skipped` with the
+  source index. A selection with no successful decode throws. Container,
+  codec and resource errors can stop the import. Cancellation can leave a
+  partial result.
+  **Selection:** `AddImagePages` uses zero-based `frames` and `ToTiff`
+  uses one-based `pages`. Both sort and deduplicate. Test an unsorted
+  selection with a repeated index and distinct sizes.
   `test/fixtures/tiff/utif-multipage-mm.tif` exercises three uncompressed,
   big-endian IFDs written by utif2. `test/tiff-real.test.ts` checks each
   page against libvips pixels. Separate libtiff fixtures cover compressed
@@ -8327,10 +8382,10 @@ Source (`src/`):
   one step LATER than the naive reading, because the width applies to codes
   already emitted. Off by one desynchronises the decoder partway through, so
   the first half of the image is fine and the rest is garbage.
-  **Invariant:** `quantize.ts` passes an image of at most 256 distinct colours
-  through EXACTLY, reporting `exact`. Not an optimization: it is why GIF is
-  usable for rendered pages at all, since a document of text and flat fills is
-  losslessly representable and only a photograph reaches the median cut.
+  **Palette:** `quantize.ts` takes packed top-down RGB triples. It returns
+  `exact: true` up to the requested palette limit (default 256). Count
+  distinct rendered colours, including antialiasing and gradients. An
+  apparently simple drawing can already require median cut.
   **Writer tests:** `test/helpers/decode-gif.ts` is
   a test-only reader written independently from the GIF89a spec — the
   arrangement `scripts/jbig2-codec.mjs` has against `src/jbig2*.ts`. It is
@@ -8346,16 +8401,13 @@ Source (`src/`):
   **Invariant:** pure. Bytes in, bytes out, no `Document` and no PDF object,
   the split `svgdraw.ts`/`svgembed.ts` makes, which is what lets every rule be
   tested from hand-built samples.
-  **Invariant:** frames are a LIST and a single-page write is a list of one. A
-  multi-page TIFF is not a different writer — it is the same IFDs with their
-  `nextIFD` pointers chained — and it is the format's whole reason for existing
-  in archival and fax pipelines. Building the one-page writer first would mean
-  rewriting the offset arithmetic, which is the only part that is easy to get
-  wrong. `doc.ToTiff()` is the entry that cashes this in, over
-  `renderDocumentToTiff` in raster.ts: encoded TIFFs cannot be CONCATENATED, so
-  a per-page call could never produce one and every frame must reach a single
-  `encodeTiff`. That is also why `renderCanvas` is split out of `renderPage` —
-  the multi-page path needs each page's SAMPLES, not a finished file.
+  **Frame order:** `encodeTiff` takes raw samples in caller order and
+  links image file directories via `nextIFD`. The page path supplies a
+  single frame. `renderDocumentToTiffSteps` in `raster.ts` gathers selected
+  frames in document order before encoding once. Budget for all frames.
+  Bilevel TIFF uses one for black and rounds each row up to whole bytes.
+  The public `encodeG4` returns the T.6 payload alone. Feed uncompressed
+  rows to `encodeTiff`. See [sample layouts](README.md#encode-raw-raster-samples).
   **Note:** `ToTiff` guards an EMPTY page selection itself rather than letting
   `encodeTiff` refuse. `resolvePages([])` is legally empty, and the encoder
   would report in terms of a function the caller never called; the actual
@@ -10303,7 +10355,8 @@ Source (`src/`):
   exactly that, with a `/ModDate`-only `/Info` — so a reduce-only pass could
   never reach `passed === true` for a document that has no `/PieceInfo`, which
   is essentially every real document. With a `/PieceInfo` it reduces; without
-  one it DELETES, which discards nothing because the mirror already ran.
+  one it deletes the dictionary. Only the supported fields listed above
+  are mirrored. Preserve custom entries separately if they matter.
   **Note (`72nc.2`), and it is why the pass is mandatory rather than
   conditional:** `SetXmp` calls `ensureInfo()` unconditionally, so
   `identificationPass` CREATES an `/Info` for a document that had none — and an
@@ -10326,15 +10379,11 @@ Source (`src/`):
   6.2.9-2 fires only when there is none, so the rule is unreachable after
   conversion by construction. Asserted directly so it reads as reasoning rather
   than as a pass somebody forgot.
-  **Note (`72nc.2`), measured, and it is the sharpest instance here of an
-  assertion that cannot see what it claims to:** the mutation writing
-  `pdfaid:conformance=""` at the part-4 base level reddened NOTHING at first.
-  Both `pdfaIdValue` and `readXmp` match `["']([^"']+)["']`, so an EMPTY
-  attribute reads back as ABSENT to the validator and to `GetXmp` alike, and
-  `expect(xmp.pdfaConformance).toBeUndefined()` passes either way. The case
-  asserts the emitted PACKET now. That the validator cannot see an empty
-  conformance is a real gap in `72nc.1`'s rule and is filed separately rather
-  than widened here.
+  **Identification (`72nc.1`, `72nc.2`, `ugxr`):** base PDF/A-4 omits
+  `pdfaid:conformance`. An empty property is present and invalid. Verify
+  both the emitted packet in `test/pdfaconvert.test.ts` and the read-side
+  distinction in `test/pdfa4-validate.test.ts`. Preserve the part 4
+  revision value `2020` for all three targets.
   **Note on the oracle (`72nc.2`), and it is sharper than it was for
   validation:** there is NONE that runs here. Conversion is verified against
   our own validator, itself a transcription of veraPDF's profiles, so the two
@@ -10860,11 +10909,11 @@ Source (`src/`):
   **Invariant (`4gtd.6`):** `ImageOptions.mode` states the PIXELS — `'rgb'`,
   `'gray'` (Rec. 601 luminance) or `'bilevel'` (a cut at `threshold` by
   default) — and HOW COMPACTLY a container encodes them is per-format.
-  PNG and TIFF carry both natively, JPEG carries gray natively and REFUSES
-  bilevel, GIF reaches both exactly through its palette, and BMP has no gray
-  form here so it writes 24-bit with equal channels. One rule about pixels
-  beats five rules about containers; the fatter BMP is documented on the option
-  rather than left to be discovered.
+  PNG and TIFF carry gray and bilevel natively. JPEG supports gray and
+  rejects bilevel. GIF uses its palette. BMP and WebP expand gray and
+  bilevel to equal colour channels. Only RGB PNG, TIFF and WebP accept
+  translucent backgrounds. JPEG alone uses quality. WebP needs an
+  explicit executable.
   **Invariant:** the weights are `colorrule.ts`'s `luma`, the ONE owner — a
   second copy is how a rendered page and a `ConvertColors` document come to
   disagree about one colour. It reduces from the FLOAT canvas, not from
@@ -13048,25 +13097,32 @@ Source (`src/`):
   attachment key, and removal keeps `/AF` refs still in the attachment tree.
   New structure IDs register by their exact encoded bytes so each `/ID` has
   a matching key. Deduplicate only keys with identical bytes when writing.
-- **xfadatasetfields.ts** reads native XFA values for `Document.GetXfaDatasetFields()`
-  and publishes dataset edits through the AcroForm's own XFA entry. A shared
-  packet array or stream needs a private copy. Reuse an exclusively owned stream
-  so that an incremental save emits only the last edit made to it.
-  **xfadatawrite.ts** splices the selected indexed value into the source
-  XML to preserve sibling data and the other packets in a single XDP stream.
-  **xfabindings.ts** associates indexed template names with the stored data paths.
-  The result follows dataset order and includes leaves without a template binding.
-- **xfaexpression.ts** parses and evaluates the bounded expression subset
-  used by **xfaevents.ts** for opt-in conversion-time XFA calculations,
-  presence assignments and instance counts. Calculations share the
-  converter's data binding and indexed field names. (vdp9.4)
-- **xfapacket.ts**, **xfatemplate.ts**, **xfadata.ts**, **xfageom.ts**, **xfaflow.ts**,
-  **xfaconvert.ts** — XFA read and flatten to AcroForm (`6t2v.3`),
-  `doc.ConvertXfaToAcroForm()`. Four pure modules and one that touches a
-  `Document`, the `svgdraw.ts`/`svgembed.ts` split: `xfapacket.ts` decodes
-  `/AcroForm /XFA`, `xfatemplate.ts` models the `template` packet's field set,
-  `xfadata.ts` binds values out of `datasets`, `xfageom.ts` is the arithmetic,
-  and `xfaconvert.ts` alone allocates.
+- **xfadatasetfields.ts** reads [native XFA values](README.md#read-saved-xfa-dataset-fields)
+  in dataset order (`vdp9.1`). **xfabindings.ts** maps each data path to
+  zero or more indexed template names. Resolve local prototypes first.
+  A page subform can exist only on the template side. A draw can consume
+  the first occurrence of a field name. Preserve unbound and empty values.
+  For [writes](README.md#write-saved-xfa-dataset-fields) (`vdp9.2`),
+  **xfadatawrite.ts** splices XML by source offsets. Split paths after
+  indices because element names can contain dots. Read namespace declarations
+  from an XDP preamble when replacing image metadata. Check escaped or
+  base64 size, object budgets and changed owners before publication.
+  Copy a shared packet array or stream. Reuse an exclusively owned stream
+  so incremental output carries only its final unsaved edit.
+- **xfaexpression.ts** parses the [bounded event subset](README.md#evaluate-xfa-events-during-conversion)
+  used by **xfaevents.ts** (`vdp9.4`). Share the work budget across parsing,
+  value lookups, aggregates and instance expansion. Include active expression
+  frames in dependency depth. Snapshot owners once per layout phase.
+  Initialize, evaluate calculations by dependency, run form-ready handlers
+  and calculate again if ready changed counts. Reject a candidate tree that
+  loses a hybrid field or renumbers a surviving owner. Report an event
+  failure by indexed name, phase and reason. A work limit stops evaluation.
+  Keep document load limits and cancellation separate.
+- **xfapacket.ts** decodes `/AcroForm /XFA`. **xfatemplate.ts** models the
+  template and indexes saved scalar instances. **xfadata.ts** resolves
+  dataset bindings. **xfageom.ts** and **xfaflow.ts** supply the boxes
+  and flow layout. **xfaconvert.ts** plans [conversion](README.md#convert-an-xfa-form-to-an-acroform)
+  and applies it to the PDF field tree (`6t2v.3`).
   `Document.GetXfaPages()` (1ygw.1) applies the dynamic plan to an empty
   private document. Resolve faces against the source, bake existing widget
   appearances to retain split-field text, and finalize embedded fonts before
@@ -13097,9 +13153,10 @@ Source (`src/`):
   **Invariant:** `xfageom.ts` imports NOTHING — the `floatstack.ts` /
   `booklet.ts` / `tablespan.ts` split, for their reason: geometry that is
   silently wrong when reversed must be testable from numbers with no PDF built.
-  `xfatemplate.ts` and `xfadata.ts` import `xml.js` alone; `xfapacket.ts` takes
-  `resolve`/`inflate` as ARGUMENTS, the `colorimage.ts` seam. None of the four
-  throws.
+  Keep template and binding logic independent of the PDF document.
+  `xfapacket.ts` takes resolve and inflate functions from its caller.
+  Conversion reports damaged packets. Native reads surface unreadable
+  required packets as `PdfParseError`. Both propagate resource limits.
   **Invariant: `px`, `pc` and `em` are REFUSED, not converted.** Their readings
   are not transcribed from the XFA specification here, and this repo's own rule
   is that a number nobody has checked against the standard does not ship —
@@ -13207,10 +13264,11 @@ Source (`src/`):
   UNNAMED page area is still walked, under `#pageArea[k]`, for the REPORT only:
   pagination puts pages on it, and skipping it lost its fields with no record
   (final review).
-  **Invariant:** a master field binds ONLY through `<bind match="dataRef" ref>`
-  (p. 271: "it has to be linked to the data by an explicit data reference")
-  or `<bind match="global">` (p. 301, since `yy09`), every instance sharing
-  the value; no data is the CORRECT answer otherwise and is not reported.
+  **Master values.** An explicit `<bind match="dataRef" ref>` (p. 271)
+  or `<bind match="global">` (p. 301, `yy09`) supplies the same datum
+  to every instance. Without a bound value, look up each indexed instance
+  separately in the saved `form` packet (`vdp9.3`). This applies to
+  master barcodes too.
   **Invariant (`c3jq`, `xfadata.ts`):** in a `<bind ref>`, `$data.` and `$.`
   name the data ROOT while `$record.` names the OUTER data element, the first
   element child of `<xfa:data>` (p. 91-92: "$record would be set to
@@ -13219,9 +13277,8 @@ Source (`src/`):
   its first `]` because an XML name may hold a dot; that is sound because the
   collect walk runs depth first in document order and every element yields a
   key. Record mode, where `$record` advances per record, is not modelled.
-  **Note:** NO vendored form states a `<bind ref>` at all, so this rests on
-  `test/xfadata.test.ts` and one `test/xfaconvert-master.test.ts` case alone.
-  All three mutations redden: the old reading, the last key, a cut at `.`.
+  Check the record root and dotted names in `test/xfadata.test.ts`,
+  `test/xfabindings.test.ts` and `test/xfaconvert-master.test.ts`.
   **Invariant (`yy09`):** `bind match="global"` binds the field's OWN data
   path first and, only when that holds nothing, the FIRST data value of the
   field's name anywhere in the data (`parseXfaGlobals`, built in the same
@@ -13323,11 +13380,13 @@ Source (`src/`):
   `/Opt` lacks would otherwise escape as a throw. All three rules are
   mutation-checked against `test/xfaconvert-choice-data.test.ts` and the two
   vendored USCIS forms.
-  **Invariant:** values come from `datasets` and the template `<value>` is
-  `/DV`. Conflating them destroys the difference between what a form was
-  authored with and what someone entered, which for the filled archived forms
-  this feature exists to open is the entire content. A fixture whose default and
-  datum AGREE cannot see the swap.
+  **Current and reset values (`vdp9.3`).** Match `savedFormValues` by
+  indexed SOM name, counting placeholders and same-name draws. A bound
+  datum wins, including an explicit blank or zero. Next keep an existing
+  effective hybrid `/V`. A successful opt-in calculation replaces the
+  saved scalar fallback. Measure and draw with that same current value.
+  The template supplies `/DV` for newly created fields. Exercise differing
+  answers and defaults in [saved-value tests](test/xfaconvert-saved-values.test.ts).
   **Note, and the first implementation had this bug:** a `<value>`'s content is
   in its TYPED CHILD (`<text>`, `<integer>`, `<decimal>`, `<exData>`), and
   `XmlNode.text` is the DIRECT text content — so the obvious `valueEl.text` is
@@ -13361,36 +13420,28 @@ Source (`src/`):
   **Invariant:** an `<exclGroup>` is ALL-OR-NOTHING. If any member lacks
   geometry the whole group goes bare — a radio group with some widgets placed
   and some not is not a degraded control but a broken one.
-  **Invariant:** `dataOnly` distinguishes "converted to data and renders
-  nothing" from "converted NOTHING at all", which are different answers. It is
-  recomputed AFTER the apply loop, or a field that fell back to bare there
-  leaves the flag saying the document renders when it does not.
-  **Invariant:** `/XFA` and `/NeedsRendering` go only when something actually
-  converted, because removal is one-way and discards the only description of
-  everything refused. It destroys nothing immediately — it orphans the packet
-  streams and `Save()`'s mark-sweep drops them, so a caller who dislikes the
-  report can simply not save. **Note the guard needs a fixture that PLANS
-  entries which then all FAIL**: the obvious "converted nothing" document
-  returns early, before the removal is reached, and leaves the mutation green.
-  **Invariant:** exactly ONE throw, `UnsupportedFeatureError` on a signed
-  document, and it runs BEFORE the plan is built so a rejected call does no work.
-  `docmdp.ts` permits `/AcroForm /Fields` to change for FILLING
-  (`ACROFORM_ALLOWED`), and adding two hundred fields is not filling — a
-  certification would read as violated, so refusing is honest where producing a
-  document whose signature silently fails is not.
+  **Report flags.** Recompute `dataOnly` after applying the plan. It
+  requires a nonempty field list, no positioned field and no planned
+  painted body. Existing hybrid widgets can still render. Reconciliation
+  alone never increments the creation count. Unless disabled, removal of
+  `/XFA` and `/NeedsRendering` requires a created field or group, or
+  qualifying body painting with positive `chromePages` and no chrome
+  skips. Test a plan whose entries all fail as well as an empty plan.
+  Check `xfaRemoved` after application.
+  **Preflight.** Reject any existing signature field before planning,
+  including an empty signature placeholder. Conversion can also propagate
+  resource limits and cancellation. Completed edits can survive cancellation.
   **Note, measured, and it covers NOTHING:** the positioned-to-bare fallback in
   the apply loop reddens nothing, structurally rather than for want of a
   fixture. Of everything `createField` throws on, the plan phase has already
   excluded all but a path conflict, and a conflict fails `applyBare` for the
   same reason. Retained as defence — the plan phase's guarantees are the only
   thing making it dead.
-  **Conversion scope:** layout refusals are reported. Opt-in event evaluation
-  covers the subset in `xfaevents.ts`. `<validate nullTest>` sets a field flag.
-  Conversion is one-way, and `<signature>`/`<imageEdit>`/`<barcode>` are
-  refused and reported rather than synthesized. That signature refusal once
-  cited a rule that a signature field is not creatable; since `puep.1` one is
-  (`AddSignatureField`), and converting `<signature>` is left as a decision
-  nobody has asked for rather than an impossibility.
+  **Conversion scope.** Report refused layouts and unsupported template
+  controls such as `<signature>` and `<imageEdit>`. Supported linear barcodes
+  become painted content. `<validate nullTest>` sets a field flag.
+  Conversion leaves retained packets untouched. Only the native dataset
+  setters write the answers back into those packets.
   **Note:** `pdfaconvert.ts` is untouched. It deletes `/XFA` outright today
   (`pdfaconvert.ts:452`), so the useful order is `ConvertXfaToAcroForm` THEN
   `ConvertToPdfA` — the fields survive as a real AcroForm and the PDF/A rule is
@@ -14531,10 +14582,9 @@ Source (`src/`):
   `/Dur` is a sibling key of `/Trans` rather than an entry inside it, so it is
   its own accessor — auto-advance with no transition is perfectly legal, and
   folding it in would misdescribe the file.
-  **Note:** `/PageMode /FullScreen`, the catalog entry that makes a viewer
-  actually PRESENT the document, is not here and is not modelled anywhere — so
-  these two keys describe a slide deck that a viewer still opens as a document.
-  Tracked as `72nc.7`, being catalog work.
+  **Presentation (`72nc.7`):** `doc.PageMode = 'FullScreen'` requests
+  full screen at open. The exit panel is a separate viewer preference.
+  Keep both independent of the per-page effect and display time.
   **Note, measured:** all seven mutations aimed at this module redden, the
   `/Di` one only after the case above was added.
 - **sigseed.ts** — the signature field seed value (`/SV`, 32000-1 12.7.4.5):
@@ -15480,14 +15530,11 @@ Source (`src/`):
   **Note:** this is the ONE `skipped` entry meaning colour SURVIVES in the
   output, so the postcondition is "every colour is the target EXCEPT what
   `skipped` names". README says so too.
-  **Invariant (`85l8.3`):** the RGB→CMYK leg is REPLACEABLE by the caller
-  (`ConvertColorsOptions.transform`, a `CmykTransform` in `colorrule.ts`), and
-  it replaces that leg ALONE — never the pivot. Every source space still
-  reaches RGB through `rgbPivot`, so a transform sees the same triple whatever
-  the document declared, and a gray or rgb target never consults it. This does
-  NOT make the library colour managed: the default is the same naive
-  maximum-black `rgbToCmyk`, and with no transform the output is byte-identical
-  (`grayscale-identity` is the fence).
+  **CMYK transform (`85l8.3`):** the caller can replace only the
+  RGB-to-CMYK step. The default `rgbToCmyk` uses maximum black removal.
+  Direct DeviceCMYK operands can bypass that step, even with a supplied
+  transform. Probe calls still happen before the walk. The public API
+  rejects a transform for gray or RGB.
   **Invariant:** it is threaded to EVERY leg — content operators, inline
   images, image samples (`GrayImageOptions.toCmyk`), shading functions, mesh
   vertices and annotation colour arrays. Stopping at the operators leaves naive
@@ -15519,15 +15566,13 @@ Source (`src/`):
   `ConvertToPdfX`'s job. `pdfxcolor.ts`'s `rewriteRgbToCmyk` likewise keeps the
   naive transform: it is PDF/X remediation with its own opt-in and its own
   caller.
-  **Note on what this is NOT:** there is no ICC engine here and no profile is
-  parsed — `colorspace.ts` still reads an ICCBased space through `/N` and
-  `/Alternate` alone, and `srgb.ts` is an opaque blob we embed. A real
-  destination-profile transform (B2A LUTs, PCS, rendering intents) is its own
-  subsystem and its own issue, and should not land without an oracle: colour
-  errors are silent, and checking our own arithmetic against itself is exactly
-  what this repo's real-world fixtures exist to prevent.
-  **Invariant:** it throws `UnsupportedFeatureError` on a signed document, which
-  converting would invalidate.
+  **Destination profiles (`85l8.7`):** `iccCmykTransform` builds a
+  `CmykTransform` separately and supplies it to the same walk. It interprets
+  the RGB input as sRGB. Source colour resolution and PDF output intents
+  remain separate. Use the [two WCS fixtures](test/fixtures/icc/PROVENANCE.md)
+  to distinguish Lab encoding errors from interpolation errors.
+  **Signature guard:** even an empty signature field causes
+  `ConvertColors` and `ConvertToGrayscale` to throw `UnsupportedFeatureError`.
 - **icc.ts** — the ICC profile container (`85l8.7.1`): header, tag table, and
   the `XYZ ` and `curv` tag types. A pure leaf importing only `errors.js` —
   bytes in, structure out, no `Document` and no colour conversion; `icclut.ts`
@@ -15571,11 +15616,11 @@ Source (`src/`):
   **Invariant:** the SOURCE leg is written out, never parsed from `srgb.ts`.
   sRGB is defined by a specification rather than by a file, which keeps the
   whole feature dependent on exactly ONE profile — the caller's destination.
-  **Invariant:** every refusal happens in the FACTORY, before any colour
-  converts, so a declined profile leaves the document byte-identical —
-  `checkTarget`'s rule. Declined rather than mis-read: v4 (its `B2A` is an
-  `mBA ` with a different element order), absolute colorimetric (no `B2A` tag
-  of its own), a non-CMYK device space, a non-Lab PCS, a missing `B2A`.
+  **Factory checks:** select `B2A0`, `B2A1` or `B2A2` by intent, with
+  fallback to `B2A0` for an absent requested tag. A malformed selected
+  table is an error. Check for three inputs and four outputs. The public
+  path targets v2 CMYK profiles with a Lab PCS and rejects v4 profiles
+  and absolute colorimetric intent.
   **Invariant (`m3gs`), and it REVERSES what `85l8.7.2` shipped:**
   interpolation is TETRAHEDRAL for three inputs and MULTILINEAR otherwise.
   Trilinear was the original choice, on the reasoning that its arithmetic
@@ -15891,18 +15936,11 @@ Source (`src/`):
   the object, both write forty files. **Note the fixture:** two `AddImage` calls
   with the SAME bytes, which is exactly the merged-document shape; one shared
   `ImageInfo` would dedup under either reading and measure nothing.
-  **Invariant:** it returns `{ written, skipped }` where every neighbour in this
-  module returns `string[]`, and the asymmetry is the point. `ImageInfo.Save`
-  THROWS for an image it cannot encode — right for a caller asking about ONE
-  image — but this caller is asking for all of them, which is `encodeImage`'s
-  situation, where a damaged picture must cost itself and not the run
-  (`imagepages.ts`, `svgdraw.ts`). A bare path list would then lose three
-  pictures out of two hundred with nothing anywhere saying so. It is the first
-  helper here with a PER-ITEM failure mode, which is why it is the first with a
-  report. Both halves are pinned: rethrowing reddens, and swallowing reddens.
-  **Note:** it does NOT copy `imagepages.ts`'s throw-when-nothing-decoded. A
-  document with no images returns two empty arrays and an empty directory, which
-  is a true answer rather than a failure.
+  **Batch results:** `written` contains paths. For ordinary encoding
+  failures, `skipped` carries a zero-based page index, resource name and
+  reason. Resource limits and failed writes reject the operation.
+  Prior files remain. With no images, both arrays are empty and the
+  helper leaves unrelated files in the destination directory alone.
   **Note:** inline `BI … EI` images are structurally out of reach, not silently
   missed — one occupies no `/XObject` entry, so `page.Images` never sees it, and
   `InlineImageInfo` has no `Save`. Documented in README as a limit.
@@ -15946,7 +15984,7 @@ output, and what the fixture does and does **not** cover:
 | `fixtures/zip/` | `PROVENANCE.md` | ZIP **input** from three writers that are not ours — libarchive (`tar.exe`), .NET Framework and `git archive`. Pins the two rules no builder fixture reaches on real bytes: sizes from the central directory (libarchive's data descriptors) and data located by the LOCAL extra length (libarchive's 32-vs-24). Also a bit-11 UTF-8 name and a backslash name (.NET) and an archive comment (git). The manifest's hashes come from the INPUTS, not the archives (`test/zipread-real.test.ts`) |
 | `fixtures/docx/` | `PROVENANCE.md` | DOCX from **Microsoft Word 2010** (Russian UI, COM automation, `scripts/gen-docx-word.ps1`, not run by `npm test`). `m2fp.2` uses it to anchor OPC reading on bytes we did not write — relationships out of Id order (`rId8` first), a content type answered by a `Default` — and resolves main document, styles, numbering, image and external hyperlink. Not byte-reproducible (Word stamps `docProps/core.xml`); the vendored file is the reference. Records for `m2fp.3` that a localized Word writes LOCALIZED style ids (`heading 1` is `w:styleId="1"`); its test is `test/opcread-docx.test.ts`. **The `m2fp.4` corpus:** five recipes written by BOTH Word 2010 (COM) and LibreOffice 26.8 (UNO, a pinned MSI unpacked outside the repo), `word2010-basic` included — styles, lists, tables, media, and the constructs `readDocx` only records — each READ by both applications into `<name>.word.json`/`<name>.lo.json` (`scripts/gen-docx-corpus.ps1`). `test/docx-corpus.test.ts` pins `disagreements.json` EXACTLY and holds `readDocx` to every value the two readers agree on; past a disagreement in LENGTH it compares elements only up to the shorter reading, while `readDocx`'s OWN length must fall between the two — the final review measured that without that bound a `readDocx` stopping at a section break or a merged cell passed exactly the files covering them. The readers disagree on five shapes, each a finding (a URL's trailing slash, TOC hyperlinks, headers of a linked section, a section-break paragraph, a covered merged cell). The corpus found `readDocx` silently dropping headers, footers, section breaks and revisions from its report, and nothing else. Beside it, `wml-oracle.docx` is OURS and `wml-oracle.json` is Word 2010's COMPUTED formatting of it through COM (`scripts/gen-wml-oracle.ps1`) — the oracle for `m2fp.3`'s style resolution, toggle XOR and list counters. It corrected no rule and confirmed every open question; it did teach the builder that Word refuses a theme lacking `a:clrScheme`/`a:fmtScheme` (`test/wml-oracle.test.ts`). Since `v9j3.3.2` a sixth recipe, `notes`, has both applications read footnotes and endnotes; they DISAGREE on the Word file's marks, LibreOffice ignoring Word's per-section restart, so those marks are held to Word alone (`test/docx-corpus.test.ts`) |
 | `fixtures/opm/` | `PROVENANCE.md` | Two OPM forms `Open` refused (`lj8t`), for two different reasons. `opm-sf50.pdf` is **Acrobat PDFWriter 3.02**, with a sound file and `/Title (pages))` in its `/Info`. It now opens on the lenient last rung and reports object 1 as repaired. `opm-sf1153.pdf` is **LiveCycle Designer ES 8.2**: AESV2, `/EncryptMetadata false`, and a plaintext XMP under its own Identity `/Crypt` filter, which we used to decrypt with `/StmF`. Neither shape is one our builders write. US federal works (`test/crypt-filter.test.ts`) |
-| `fixtures/qpdf/` | `PROVENANCE.md` | Outputs of `Save({ incremental: true })` that **qpdf 12.3.2** called clean, with its `--check` and `--show-xref` reports beside them. The incremental writer is otherwise read back only through our OWN parser, so an append our reader tolerates and the format does not is invisible; qpdf is a separate implementation. Its sharpest case is `freed-object`, the one shape our reader provably cannot check, since `readXref` drops free entries (`2yvi`) — qpdf honours the `f` entry, which is also what proves that bug is a READER bug. `test/qpdf-goldens.test.ts` asserts byte-identity and runs no qpdf, so CI needs nothing installed (`scripts/gen-qpdf-goldens.ts`, not run by `npm test`) |
+| `fixtures/qpdf/` | [Provenance](test/fixtures/qpdf/PROVENANCE.md) | qpdf 12.3.2 checked the classic base, three incremental updates and a separate encrypted rewrite. `test/qpdf-goldens.test.ts` compares generated bytes and checks the recorded verdicts. The free row hides object 5. Check native reader behaviour in `test/xref-free-entries.test.ts`. Run `scripts/gen-qpdf-goldens.ts` with qpdf only when regenerating the evidence. |
 | `fixtures/qpdf-xmp/` | `PROVENANCE.md` | Documents encrypted by **qpdf 12.3.2** with `--cleartext-metadata` (AES-128, AES-256, RC4 under V 4): `/EncryptMetadata false` and a plaintext XMP with NO `/Crypt` marker, the shape this library does not write. The AES ones were refused by `Open` and the RC4 one opened with garbled XMP until `hch6`. The input is ours, the encryption qpdf's; `aes256.pdf` is not byte-reproducible (qpdf's R 6 salts are random). qpdf inflates the packet it leaves clear, so no compressed-plaintext shape exists here (`test/qpdf-xmp.test.ts`, `scripts/gen-qpdf-xmp.ts`, not run by `npm test`) |
 | `fixtures/barcode-zxing/` | `PROVENANCE.md` | PDF417 and Data Matrix symbols our encoders drew, read back by **ZXing 3.5.3** (`scripts/gen-barcode-goldens.ts`, needs a JDK, not run by `npm test`): 93 decode goldens, each with zero errors corrected, over every PDF417 compaction path and EC level and all 30 Data Matrix sizes, plus 13 writer goldens where ZXing's own Data Matrix writer draws the same modules, which is what pins the pad sequence the decoder never reads. One decoder, and the tables come from ZXing's encoder sources too, so a table error ZXing shares with itself would pass; the PDF417 patterns are also checked against ISO/IEC 15438's cluster property (`test/barcode-zxing.test.ts`) |
 | `fixtures/paper-barcode/` | `PROVENANCE.md` | Twelve AcroForms built by our own `test/helpers/build-paper-barcode-probe.ts`, each a barcode field carrying Acrobat's verbatim tab-delimited script (version guard removed), opened in **Adobe Reader 26.1**, whose own script engine computed the content and wrote it as JSON into a visible field; the window captures are transcribed by hand into `goldens.json` (`scripts/gen-paper-barcode-probes.ts`, `scripts/run-paper-barcode-probe.ps1`, not run by `npm test`). They settled every value rule `src/paperbarcode.ts` reproduces: field order by code unit, the exact decimal grammar that prints as a JavaScript number, line-break folding by the barcode field's multiline flag, button and list values, a password's plaintext. They also showed that Reader can neither run Acrobat's guarded script (`ADBE` is undefined, so the value becomes `" "`) nor draw the symbol. One producer, Reader not Acrobat Pro, so symbol bytes, `/DataPrep` and `/PMD` keys are unverified (`test/paper-barcode-oracle.test.ts`) |
@@ -15983,9 +16021,10 @@ Two rules apply to these, both learned the hard way:
   `fs`). Do not add npm runtime deps.
 - **ESM + NodeNext** — `strict` TypeScript; import specifiers carry the `.js`
   extension (e.g. `import { Page } from './page.js'`).
-- **Live-mutation model** — edits act directly on the object map; `Save()`
-  renumbers reachable objects 1..N (root first) and never mutates the inputs
-  (remapping produces copies).
+- **Live-mutation model** — Edits act directly on the object map. A full
+  rewrite remaps reachable objects on copies. An incremental save compares
+  the live map with the opened input and keeps existing numbers. Reopen
+  saved bytes before using them as the next base.
 - **TDD** — land features with vitest tests and a fixture builder in
   `test/helpers/`; mirror existing builder/test style. Reach for a real-world
   fixture (above) only to validate a format against bytes we did not produce.

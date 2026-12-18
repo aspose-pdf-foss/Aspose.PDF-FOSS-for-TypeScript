@@ -1,5 +1,8 @@
 # Recognising the standard AF* form calls natively (jzn8)
 
+> **Current behaviour (upwl.7).** Save, SaveAsync and WriteTo can recalculate AcroForm values and report failures before refreshing barcodes. Calculation is opt-in.
+> [README](../../../README.md#recalculate-form-fields-on-save) · [Verification](../notes/2026-12-18-form-template-editing.md#appearances-exports-and-saving)
+
 ## Why
 
 6t2v.2 decided that document-supplied JavaScript is never executed. A filled

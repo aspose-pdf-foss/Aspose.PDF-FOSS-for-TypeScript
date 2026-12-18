@@ -1,5 +1,8 @@
 # XFA Master-Page Fields Implementation Plan (`d3mq` part 2)
 
+> **Current behaviour (vdp9.3).** Conversion can recover distinct saved scalar values for each indexed master instance.
+> [README](../../../README.md#recover-saved-xfa-values) · [Verification](../notes/2026-12-18-xfa-data-and-events.md#saved-values-and-conversion-events)
+
 > **For agentic workers:** REQUIRED SUB-SKILL: Use superpowers:subagent-driven-development (recommended) or superpowers:executing-plans to implement this plan task-by-task. Steps use checkbox (`- [ ]`) syntax for tracking.
 
 **Goal:** `ConvertXfaToAcroForm` creates each field on an XFA master page (`<pageArea>`) once per page that is an instance of its page area, placed from the page origin and named as Adobe names that instance.

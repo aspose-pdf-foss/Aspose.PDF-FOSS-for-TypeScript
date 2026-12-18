@@ -1,5 +1,11 @@
 # Colour and raster verification
 
+See [document colour conversion](2026-12-18-document-colour-conversion.md)
+for RGB and CMYK targets, skipped inline images and destination profiles.
+
+For page encoders, bilevel samples and multi-frame TIFF files, see
+[raster output verification](2026-12-18-raster-output.md).
+
 Epic `10u9` covers grayscale conversion, BMP and TIFF input, image edits
 and mask rendering. See [grayscale conversion](../../../README.md#convert-a-pdf-to-grayscale),
 [image insertion](../../../README.md#insert-images) and [resource editing](../../../README.md#replace-or-remove-an-image-resource).

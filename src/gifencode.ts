@@ -122,9 +122,9 @@ function lzwCompress(indices: Uint8Array, minCodeSize: number): Uint8Array {
 /**
  * Encode interleaved top-down 8-bit RGB as a GIF89a.
  *
- * Colour is reduced to at most 256 entries by `quantize`, which passes an
- * image that already fits through EXACTLY — so a page of text and flat fills
- * round-trips losslessly and only a photograph or gradient loses anything.
+ * Supply width * height * 3 bytes. Each dimension must fit in 1..65535.
+ * The single opaque frame uses a global palette. Up to 256 distinct
+ * colours survive exactly. Larger palettes require colour reduction.
  */
 export function encodeGif(width: number, height: number, samples: Uint8Array): Uint8Array {
   if (!Number.isInteger(width) || !Number.isInteger(height) || width < 1 || height < 1)

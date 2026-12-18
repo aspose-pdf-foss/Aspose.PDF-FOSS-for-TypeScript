@@ -1,5 +1,11 @@
 # Image placement and raster tools
 
+For saving XObjects and deduplicating encoded pictures on disk, see
+[embedded image checks](2026-12-18-standards-and-document-properties.md#embedded-images).
+
+For page encoders, bilevel samples and multi-frame TIFF files, see
+[raster output verification](2026-12-18-raster-output.md).
+
 Epic `8v1q` covers editing a draw, rendering a page and combining encoded
 images. Each operation has a different input and scope.
 For edits to every use of a resource, inline removal, BMP and TIFF decoding
