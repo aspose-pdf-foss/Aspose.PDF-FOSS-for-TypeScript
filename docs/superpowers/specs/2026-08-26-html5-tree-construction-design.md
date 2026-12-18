@@ -1,5 +1,7 @@
 # HTML5 tree construction — design
 
+> **Scripting (6t2v.2).** HTML parsing keeps scripting disabled. The [PDF form interpreters](../../../README.md#choose-how-to-handle-document-scripts) do not run HTML scripts.
+
 > **Current behaviour (zch2.1.2, zch2.9).** The tree builder includes foreign content, templates and processing instructions. The WPT suite exercises 1,918 cases.
 > [README](../../../README.md#html) · [Verification](../notes/2026-12-18-html-import.md#parsing-and-css)
 

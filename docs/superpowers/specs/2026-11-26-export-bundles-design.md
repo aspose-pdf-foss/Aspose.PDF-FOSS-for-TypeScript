@@ -1,5 +1,8 @@
 # HTML and SVG asset bundles
 
+> **Shading output (4gtd.3–5).** Standalone SVG uses native axial and radial gradients. Bundles add PNG patches for function and mesh shadings.
+> [Output comparison](../../../README.md#choose-an-output-for-shaded-artwork) · [Rendering checks](../notes/2026-12-18-page-rendering.md)
+
 Beads `1t5g.3` adds two in-memory exports for callers who need separate files for serving HTML or SVG. Each call returns an `ExportBundle` with `files: Map<string, Uint8Array>` and `entryPoints: string[]`. Entry points are UTF-8 files, and every generated asset reference resolves relative to the file containing it.
 
 ## Output and page selection

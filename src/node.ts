@@ -582,15 +582,15 @@ function confinedPath(base: string, src: string): string | undefined {
   return target;
 }
 
-/** How {@link docxFileToPdf} renders: everything `doc.AddDocx` takes. */
+/** Word import, flow layout and output file options for {@link docxFileToPdf}. */
 export interface DocxFileOptions extends DocxFlowOptions, FlowOptions, FileOutputOptions {
   /** Document title. Non-empty. Default: the document's own core-properties title. */
   title?: string;
 }
 
-/** Read a Word document (.docx) from disk, render it, and write the PDF to
- *  `outPath` (`m2fp.5`). The one-call form of `Document.New` + `AddDocx` +
- *  `Save`; returns what did not render. */
+/** Reflow a .docx file into a new PDF. The returned skipped array includes
+ *  omitted and simplified constructs and placement issues. To register
+ *  fonts on the target document before import, use Document.AddDocx. */
 export async function docxFileToPdf(
   inputPath: string, outPath: string, options: DocxFileOptions = {},
 ): Promise<{ skipped: DocxSkipped[] }> {

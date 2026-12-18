@@ -1,5 +1,8 @@
 # DOCX import over the flow engine — design (`m2fp.5`)
 
+> **Word input (6t2v.4).** The importer reflows .docx packages, including supported notes and tab stops. Review import and placement reports separately. Binary .doc remains unsupported.
+> [Current API](../../../README.md#render-a-word-document) · [Scope checks](../notes/2026-12-18-migration-and-scope.md)
+
 Epic `m2fp` imports DOCX as a DOCUMENTED SUBSET lowered onto the flow engine
 that `AddHtml` and `AddMarkdown` share — never a Word layout engine. `m2fp.1`
 to `m2fp.4` and `m2fp.8`/`m2fp.9` built and anchored the reader: `readDocx`

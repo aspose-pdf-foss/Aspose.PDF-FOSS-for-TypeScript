@@ -41,9 +41,8 @@ export interface TextRunInfo {
   /** Per-glyph layout inputs (for backends that place each glyph, e.g. raster). */
   charSp: number; wordSp: number; hscale: number;
   /** Text rendering mode (`Tr`, Table 106) and the stroke paint it may need.
-   *  A non-painting mode never reaches a sink — `showText` gates it — so a sink
-   *  sees only 0, 1, 2 and their clipping twins 4, 5, 6, and asks `fillsText` /
-   *  `strokesText` rather than switching on the number. */
+   *  showText sends only modes 0–2 and 4–6 to glyphRun. Mode 7 still
+   *  reaches clipToGlyphs at ET. Use fillsText and strokesText for paint. */
   mode: number; strokeColor: Rgb; strokeStyle: StrokeStyle;
   /** Raw show-string bytes and the resolved font dict, for glyph-outline rendering. */
   bytes: Uint8Array; fontDict?: PdfDict;

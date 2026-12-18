@@ -1,5 +1,8 @@
 # AF* Form-Call Recognition Implementation Plan
 
+> **Script handling (6t2v.2).** Opening the document leaves actions inert. Standard AForm calls, opt-in custom expressions and XFA events have separate evaluation rules.
+> [Current API](../../../README.md#choose-how-to-handle-document-scripts) · [Scope checks](../notes/2026-12-18-migration-and-scope.md)
+
 > **Current behaviour (upwl.7).** Save, SaveAsync and WriteTo can recalculate AcroForm values and report failures before refreshing barcodes. Calculation is opt-in.
 > [README](../../../README.md#recalculate-form-fields-on-save) · [Verification](../notes/2026-12-18-form-template-editing.md#appearances-exports-and-saving)
 

@@ -28,7 +28,9 @@ export interface DocxFlowOptions extends OperationControlOptions {
    *  doc.AddDocx and page.AddDocx fold them into `skipped` themselves. */
   onSkipped?: (s: DocxSkipped) => void;
 }
+/** Counted import issues. A Flow reports later placement via onSkipped. */
 export interface DocxFlowResult { skipped: DocxSkipped[] }
+/** Single-box result. Check remainder for content that still needs a page. */
 export interface AddDocxResult extends DocxFlowResult { usedHeight: number; remainder: FlowElement[] }
 /** An opened package, so doc.AddDocx reads its page geometry once and hands the
  *  same package to its flow. @internal */

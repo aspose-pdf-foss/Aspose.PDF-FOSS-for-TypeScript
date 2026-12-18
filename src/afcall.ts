@@ -2,10 +2,10 @@
 /**
  * Recognising one call to a standard Acrobat AForm function (jzn8).
  *
- * The library never executes document JavaScript (6t2v.2). What it can do is
- * recognise the SHAPE Acrobat writes for its own built-in functions — exactly
- * one call, literal arguments — and hand the name and arguments to a native
- * implementation. Anything else is `undefined`: a second statement, an
+ * This parser recognises one complete call with literal arguments and
+ * hands it to a native implementation (6t2v.2). Custom AcroForm expressions
+ * and XFA events have separate opt-in interpreters. This parser returns
+ * `undefined` for anything else, including a second statement, an
  * identifier or expression as an argument, an escape this scanner does not
  * decode, or a name outside the table. Nothing is partially understood.
  *

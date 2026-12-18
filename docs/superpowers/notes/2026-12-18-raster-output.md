@@ -1,5 +1,8 @@
 # Raster output and TIFF import verification
 
+For text, shading, overprint and the original gray and bilevel modes, see
+[page rendering checks](2026-12-18-page-rendering.md).
+
 Epic `vk5h` covers the default PNG contract, four additional page encoders,
 multi-page TIFF, frame import and raw Group 4 output. The current
 [format table](../../../README.md#choose-a-raster-output-format) also covers

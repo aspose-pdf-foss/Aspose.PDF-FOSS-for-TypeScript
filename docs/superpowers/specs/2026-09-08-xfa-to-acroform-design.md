@@ -1,5 +1,8 @@
 # XFA read and flatten to AcroForm (`6t2v.3`)
 
+> **Editable fields (6t2v.3).** Conversion can lay out dynamic pages and reconcile hybrid fields. Flattening requires a separate call.
+> [Workflow comparison](../../../README.md#choose-a-form-editing-workflow) · [Scope checks](../notes/2026-12-18-migration-and-scope.md)
+
 > **Current behaviour (vdp9).** Native dataset edits are available separately. Conversion recovers saved scalars and can evaluate supported load events on request.
 > [README](../../../README.md#convert-an-xfa-form-to-an-acroform) · [Verification](../notes/2026-12-18-xfa-data-and-events.md#saved-values-and-conversion-events)
 

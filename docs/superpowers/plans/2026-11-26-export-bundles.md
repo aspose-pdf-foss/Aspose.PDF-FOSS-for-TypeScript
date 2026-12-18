@@ -1,5 +1,8 @@
 # HTML and SVG asset bundle implementation plan
 
+> **Shading output (4gtd.3–5).** Standalone SVG uses native axial and radial gradients. Bundles add PNG patches for function and mesh shadings.
+> [Output comparison](../../../README.md#choose-an-output-for-shaded-artwork) · [Rendering checks](../notes/2026-12-18-page-rendering.md)
+
 Implement Beads `1t5g.3` against the [bundle design](../specs/2026-11-26-export-bundles-design.md). Track work in Beads. Exercise public document methods in each test group.
 
 ## Select pages and build entry points

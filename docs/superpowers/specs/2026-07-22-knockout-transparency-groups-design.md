@@ -1,5 +1,8 @@
 # Knockout transparency groups (`/K true`) — raster backend
 
+> **Ink overlap (4gtd.7).** Raster knockout uses the initial group backdrop. Overprint preview uses an independent RGB blend.
+> [Output limits](../../../README.md#check-overlapping-inks) · [Rendering checks](../notes/2026-12-18-page-rendering.md)
+
 Issue: `aspose-pdf-foss-for-ts-076` (split out of `bbu`, which covered
 non-isolated backdrop removal only). Follows `aspose-pdf-foss-for-ts-9yk`.
 

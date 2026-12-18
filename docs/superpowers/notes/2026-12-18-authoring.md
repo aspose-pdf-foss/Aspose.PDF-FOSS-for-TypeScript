@@ -1,5 +1,8 @@
 # PDF authoring verification
 
+For opening actions, stored scripts and opt-in form calculations, see
+[the script checks](2026-12-18-migration-and-scope.md#separate-storage-calculation-and-conversion).
+
 Epic `lucg` covers four ways to author PDF content and behaviour. Start with
 the linked README examples. Reopen each saved PDF with `Document.Open(bytes)`
 before inspecting its structure, resources or catalog.

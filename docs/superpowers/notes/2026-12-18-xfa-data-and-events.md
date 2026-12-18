@@ -1,5 +1,8 @@
 # Native and calculated XFA verification
 
+See [the scope decisions](2026-12-18-migration-and-scope.md) for the distinction
+between saved scripts, AcroForm calculations and XFA conversion events.
+
 Epic `vdp9` covers the dataset used by XFA consumers and the values used
 to build an AcroForm. Keep the original PDF for each comparison. The
 [workflow guide](../../../README.md#choose-a-form-editing-workflow)

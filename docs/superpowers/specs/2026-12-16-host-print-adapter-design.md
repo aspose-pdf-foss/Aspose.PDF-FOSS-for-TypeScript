@@ -1,5 +1,7 @@
 # Windows host printing decision and proof
 
+> **Printing (6t2v.5).** [Prepare the output PDF](../../../README.md#prepare-a-pdf-for-printing) in the library. Queue access stays in the host. [Scope checks](../notes/2026-12-18-migration-and-scope.md)
+
 **Status on 16 December 2026.** The [portable PDF workflow](../../../README.md#prepare-a-pdf-for-printing)
 is available in the library. Native queue submission remains deferred.
 The [interoperability checks](../notes/2026-12-16-xml-workflow-interoperability.md)

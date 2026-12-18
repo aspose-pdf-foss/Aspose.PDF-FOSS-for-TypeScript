@@ -215,6 +215,36 @@ error and removed again.
 Always run `npm run typecheck` and `npm test` before closing an issue — both
 must be green. Target a single test file with `npx vitest run test/<name>.test.ts`.
 
+### Migration and scope (6t2v)
+
+Use the [migration guide](README.md#map-facade-operations-to-document-and-page)
+and [scope checks](docs/superpowers/notes/2026-12-18-migration-and-scope.md)
+when comparing another edition's API. Map operations to `Document`,
+`Page`, `Form` and the file helpers. Check return values, page numbering
+and which calls require `await`.
+
+- Keep stored actions separate from standard AForm recognition, opt-in
+  AcroForm expressions and XFA conversion events. Compare fresh copies.
+- For Word input, check `skipped` at import, `onSkipped` during layout
+  and `remainder` in a single box. A valid package can still reflow.
+- PDF print intent and media storage belong to the library. Queue
+  management and playback belong to the host or viewer.
+
+### Page rendering (4gtd)
+
+Use the [rendering checks](docs/superpowers/notes/2026-12-18-page-rendering.md)
+alongside the [output comparison](README.md#check-text-shading-and-overprint).
+Compare a raster sample, standalone SVG markup and bundle assets separately.
+
+- Exercise paint and clip modes with two shows in one text object. Check
+  extraction independently. An invisible OCR run can still occupy space.
+- Test the same shading directly and through a pattern. Include a rotated
+  bounding box and a mesh with an uncovered corner. For an SVG bundle,
+  vary patch resolution while holding point dimensions fixed.
+- Compare overprint flags on different plates. Test group knockout with
+  overlapping translucent objects. Inspect colour before reducing to
+  [gray or bilevel output](README.md#choose-a-raster-output-format).
+
 ### Standards, document properties and colour conversion (72nc, 85l8)
 
 - Use the [standards and document property checks](docs/superpowers/notes/2026-12-18-standards-and-document-properties.md)
@@ -5945,9 +5975,11 @@ Source (`src/`):
   **Invariant:** a script is recognised only as EXACTLY ONE call to one of the
   17 names with literal arguments (numbers, strings with the simple escapes,
   booleans, a string array or Acrobat's `new Array (...)`), or it is
-  `undefined` — never partially understood. 6t2v.2 decided document script is
-  never executed; `test/aform-noexec.test.ts` fails the build if any `src/`
-  module reaches for `eval`, `new Function` or `node:vm`.
+  `undefined`. The [script policy](README.md#choose-how-to-handle-document-scripts)
+  (`6t2v.2`) excludes general JavaScript execution. Keep opt-in custom
+  calculations and XFA event evaluation in their own parsers.
+  `test/aform-noexec.test.ts` scans source for general evaluator entry
+  points. The AcroForm and XFA suites check what each subset accepts.
   **Invariant:** the semantics are pdf.js's (`aform.js`, `util.js`) at commit
   `d52fdf411a6e4d338180687456e0df019e28475e`, and `test/fixtures/aform/` holds
   goldens `npm run gen:aform` generates from that code. The generator uses a
@@ -10651,18 +10683,15 @@ Source (`src/`):
   the LUT-indexed axial path (528 ms against 31 for 360,000 pixels), so a
   full-page type 1 at 150 dpi costs a few seconds. Recorded rather than bought
   off with a 2-D table, which would blur the field the shading exists to state.
-  **Invariant (`4gtd.3`):** `/BBox` and `/Background` are COMMON shading entries
-  (Table 78) and are applied ONCE in the shared per-pixel walk, for every type
-  rather than as a rule belonging to type 1 — two rules for one entry is how a
-  document comes to be clipped as a gradient and not as a mesh. Neither was
-  honoured by ANY type before, so this closed a latent gap in the axial and
-  radial paths at the same time; types 2 and 3 stay byte-identical for a
-  document declaring neither, which is every fixture that predates the issue.
-  **Invariant:** outside the `/BBox` NOTHING paints — not the shading and not
-  the `/Background`, which fills only within the region the box admits.
-  **Invariant:** `/Background` is applied only where the shading is a PATTERN
-  fill, 8.7.4.3 ignoring it under `sh`. Only `pagerender.ts` knows which it is
-  serving, which is the whole reason `RenderSink.shading` grew `pattern`.
+  **Shading coverage (`4gtd.3–5`).** `rasterizeShading` first bounds
+  work by the transformed `/BBox` in device space. Types 1–3 also test
+  each sample against the box in target space. Only this loop fills
+  uncovered samples from `/Background`, and only for patterns. Preserve
+  the `pattern` flag when forwarding the call. Direct `sh` ignores it.
+  Successful meshes return before that loop. They leave gaps unpainted
+  and get only the enclosing device rectangle for a rotated or skewed box.
+  Bundle PNG patches reuse this renderer. Standalone SVG uses native
+  gradients for 2 and 3 and a gray fill for 1 and 4–7.
   **Note, measured, and it is the redundant-defence trap exactly:** `/BBox` is
   held by a CONJUNCTION of two defences and breaking either alone proves
   NOTHING. The device-AABB narrowing is exact for an axis-aligned CTM, so
@@ -10875,12 +10904,11 @@ Source (`src/`):
   `TextRunInfo` and `TextRunInfo[]` are unrelated types. Bivariance hides a
   stale signature only where the old parameter is a SUBTYPE of the new one, as
   `PdfDict` is of `PdfDict | PdfStream`.
-  **Invariant:** the clip FAILS OPEN. A sink that cannot outline the glyphs
-  leaves the clip UNCHANGED rather than emptying it — more shows than the
-  document asked for, where the alternative makes the following content vanish.
-  A deliberate divergence from a literal reading of 32000-1, which would
-  intersect an empty outline set and clip everything away. For modes 4-6 the
-  glyphs painted anyway, so only mode 7 is affected.
+  **Missing outlines.** The raster sink intersects once with all usable
+  outlines. If there are none it leaves the previous clip intact. This
+  affects subsequent artwork in every clipping mode, including 4–6 when
+  the text itself has already painted. Mode 7 reaches `clipToGlyphs`
+  without reaching `glyphRun`.
   **Note:** a Type 3 run contributes NO outline and is left out of the
   accumulation, so a text object showing only Type 3 glyphs fails open by the
   same rule — its glyphs are content streams, and there is nothing to clip to.
@@ -11001,25 +11029,13 @@ Source (`src/`):
   **blend.ts** — the separable and non-separable blend functions (PDF 32000-1
   §11.3.5) as pure 0..1 arithmetic (no PDF/canvas knowledge), applied by the
   raster compositor.
-  **Invariant (`4gtd.7`):** OVERPRINT (`/OP`, `/op`, `/OPM`) is a PREVIEW, not a
-  separation model, and it is spelled as the DARKEN blend. A plate-accurate
-  answer needs per-colorant buffers; the canvas is RGB, so an overprinting paint
-  composites with per-channel MINIMUM. A colorant the paint does not lay down
-  has no ink, so its RGB channel is 1 and the minimum preserves the backdrop BY
-  ITSELF — which is what lets DeviceCMYK, Separation and DeviceN share one rule
-  rather than each carrying a plate map. **Measured against the exact CMYK
-  answer** it is right wherever Multiply is and strictly better where they
-  differ: 50% cyan overprinted by 50% cyan gives C=0.5, the correct plate
-  replacement, where Multiply compounds to 0.75. Both are wrong only where a
-  paint would LIGHTEN a plate already inked, which RGB provably cannot
-  represent; README says so.
-  **Invariant:** an explicit `/BM` WINS. The approximation IS a blend mode, so
-  the two collide, and a document that asked for Multiply gets Multiply rather
-  than having it silently replaced. **Note the fixture for it cannot be
-  Multiply:** 50% cyan times magenta is `(128,0,255)`, which is exactly the
-  preserved answer, so that case passes either way — `/BM /Screen` is what
-  discriminates, its result being one neither Darken nor a plain replace can
-  produce.
+  **Overprint preview (`4gtd.7`).** `overprints` in `pagerender.ts`
+  selects Darken only when the effective blend is Normal. An explicit
+  `/BM /Normal` still permits the preview. For opaque overlap, channel
+  minima preserve half-strength cyan when the next paint also specifies
+  half-strength cyan. RGB cannot recover plate identities or lighten a
+  previously inked plate. Test blend precedence with `/BM /Screen`,
+  whose result differs from both Darken and simple replacement.
   **Invariant:** `/OPM` is why DeviceCMYK and DeviceGray are gated on mode 1 and
   Separation/DeviceN are not. A Separation names a SUBSET of the device's
   colorants, so the rest preserve whatever the mode says; DeviceCMYK names every
@@ -12491,7 +12507,9 @@ Source (`src/`):
   REFUSES a theme lacking `a:clrScheme`/`a:fmtScheme`, and reports a theme
   font's real face in `Font.Name` with the `+` placeholder in `.NameAscii`.
 - **wmlflow.ts**, **wmlruns.ts**, **wmlimport.ts** — DOCX rendering
-  (`m2fp.5`): `flow.AddDocx`, `page.AddDocx`, `doc.AddDocx` and
+  (`6t2v.4`, `m2fp.5`). [Word input](README.md#render-a-word-document)
+  takes a WordprocessingML package. Legacy binary `.doc` is outside this
+  path. The four targets are `flow.AddDocx`, `page.AddDocx`, `doc.AddDocx` and
   `node.ts`'s `docxFileToPdf`. `wmlflow.ts` lowers `readDocx`'s model to
   `FlowElement[]` SEGMENTS plus a counted `skipped` report, `wmlruns.ts`
   maps inline content to `TextRun`s and image atomics, and `wmlimport.ts`
@@ -13141,15 +13159,14 @@ Source (`src/`):
   because saved values can differ between pages. Keep the rendered-row
   checks in `test/xfa-barcode.test.ts` independent of the encoders. The
   in-house EAN decoder shares the parity tables and missed a reversed G digit.
-  **The finding the whole feature rests on, because the issue was filed without
-  it:** XFA geometry is not all-or-nothing. `6t2v.3` proposed "read plus
-  flatten, minus the dynamic layout engine", which is close to an empty set —
-  a static or hybrid form ALREADY carries a complete AcroForm this library
-  reads today, so there is nothing to flatten, while a dynamic form carries no
-  field geometry anywhere, so there is nothing to flatten TO. What rescues it
-  is that a `<subform>` carries a `layout` attribute and `layout="position"`
-  STATES absolute `x`/`y`/`w`/`h` on its children. So static and XFAF forms
-  have their rects in the template, and only the flow layouts need the engine.
+  **Conversion versus flattening (`6t2v.3`).** The original positioned
+  path reads absolute geometry from the template. The layout engine also
+  places supported flows and repeated instances. Check the report for
+  positioned widgets, reconciled hybrid fields, bare fields and skips.
+  Reconciliation by indexed name keeps existing geometry. A separate
+  `FlattenForm` call consumes appearances and removes the AcroForm.
+  For saved answers alone, use the native dataset methods. See the
+  [workflow comparison](README.md#choose-a-form-editing-workflow).
   **Invariant:** `xfageom.ts` imports NOTHING — the `floatstack.ts` /
   `booklet.ts` / `tablespan.ts` split, for their reason: geometry that is
   silently wrong when reversed must be testable from numbers with no PDF built.
@@ -14422,15 +14439,12 @@ Source (`src/`):
   PRINT. A leaf importing `Document` as a TYPE only, `docaction.ts`'s
   arrangement, so every rule is drivable from a hand-built catalog. It never
   throws on READ.
-  **Note (`6t2v.5`), a SCOPE DECISION and the reason this module is the whole
-  of "printing":** there is NO printing subsystem and there will not be one.
-  Java's `PdfPrinterSettings`/`PrintPaperSize`/`DuplexKind` exist because they
-  map onto `java.awt.print`, and Node has nothing to map onto — driving a
-  device is the host application's job. What a DOCUMENT may say about printing
-  is print INTENT, which is exactly the seven Table 150 entries here
-  (`PrintArea`, `PrintClip`, `PrintScaling`, `Duplex`, `PickTrayByPDFSize`,
-  `NumCopies`, `PrintPageRange`). Expect "add printing" to be proposed; the
-  answer is that it already ships, spelled as intent. README says so too.
+  **Print intent (`6t2v.5`).** The seven print entries are `PrintArea`,
+  `PrintClip`, `PrintScaling`, `Duplex`, `PickTrayByPDFSize`, `NumCopies`
+  and `PrintPageRange`. [Prepare output sheets](README.md#prepare-a-pdf-for-printing)
+  before setting the range. The host chooses the printer and submits jobs.
+  The original multimedia exclusion now applies to playback and external
+  asset access. See `media.ts` for passive storage and inspection (`sxh9.6`).
   The [Windows proof](docs/superpowers/specs/2026-12-16-host-print-adapter-design.md)
   (`sxh9.9`) exercises a virtual queue from a separate host script. Keep
   spooler access outside core and the default test suite.
@@ -15989,7 +16003,7 @@ output, and what the fixture does and does **not** cover:
 | `fixtures/barcode-zxing/` | `PROVENANCE.md` | PDF417 and Data Matrix symbols our encoders drew, read back by **ZXing 3.5.3** (`scripts/gen-barcode-goldens.ts`, needs a JDK, not run by `npm test`): 93 decode goldens, each with zero errors corrected, over every PDF417 compaction path and EC level and all 30 Data Matrix sizes, plus 13 writer goldens where ZXing's own Data Matrix writer draws the same modules, which is what pins the pad sequence the decoder never reads. One decoder, and the tables come from ZXing's encoder sources too, so a table error ZXing shares with itself would pass; the PDF417 patterns are also checked against ISO/IEC 15438's cluster property (`test/barcode-zxing.test.ts`) |
 | `fixtures/paper-barcode/` | `PROVENANCE.md` | Twelve AcroForms built by our own `test/helpers/build-paper-barcode-probe.ts`, each a barcode field carrying Acrobat's verbatim tab-delimited script (version guard removed), opened in **Adobe Reader 26.1**, whose own script engine computed the content and wrote it as JSON into a visible field; the window captures are transcribed by hand into `goldens.json` (`scripts/gen-paper-barcode-probes.ts`, `scripts/run-paper-barcode-probe.ps1`, not run by `npm test`). They settled every value rule `src/paperbarcode.ts` reproduces: field order by code unit, the exact decimal grammar that prints as a JavaScript number, line-break folding by the barcode field's multiline flag, button and list values, a password's plaintext. They also showed that Reader can neither run Acrobat's guarded script (`ADBE` is undefined, so the value becomes `" "`) nor draw the symbol. One producer, Reader not Acrobat Pro, so symbol bytes, `/DataPrep` and `/PMD` keys are unverified (`test/paper-barcode-oracle.test.ts`) |
 | `fixtures/compare/` | `PROVENANCE.md` | Two revisions of one document written by **Microsoft Word 2010** (COM, `scripts/gen-compare-word.ps1`, not run by `npm test`), set in the repository's own Liberation Sans, with six edits made in Word between them. The edit list is the oracle for `test/compare-real.test.ts` — text, pages and character comparison, change placement, the side-by-side document and the rendering comparison (a recoloured heading is no text change but a rendering one). It found that the minimal word diff splits a rewrite around a shared `of`, which is why `CompareText` cleans up by default, and that `<=` folding merges independent one-word edits. One producer; Latin, text-only edits |
-| `fixtures/xfa-dynamic/` | `PROVENANCE.md` | OPM Form 1644, the one genuinely **dynamic** XFA form found among ~110 OPM and other federal forms (Designer 8.0, `/NeedsRendering`, no AcroForm; US federal work), plus **pdf.js 6.3.289**'s XFA layout of it rendered in headless Chrome (`npm run gen:xfa`, not run by `npm test`). Three variants: as published, data-driven `<occur>` rows, and a page subform repeated across page breaks. Pins pdf.js's SOM naming equal to ours; our engine places none of it yet, so its agreement check waits on `164g.2`/`.3`/`.7`. Since `d3mq`, DoD DD 2875 and DD 1494 too, whose master-page layouts are checked against pdf.js on 3 and 14 pages (`master-goldens.json`; since `bkdi` DD 2875's body converts on pdf.js's 3 pages, unchecked, and since `164g.8` DD 1494's body is compared too, 14 pages field by field). pdf.js is a reimplementation: evidence, not Adobe conformance (`test/xfa-dynamic-oracle.test.ts`, `test/xfa-master-oracle.test.ts`) |
+| `fixtures/xfa-dynamic/` | `PROVENANCE.md` | OPM Form 1644, the one genuinely **dynamic** XFA form found among ~110 OPM and other federal forms (Designer 8.0, `/NeedsRendering`, no AcroForm; US federal work), plus **pdf.js 6.3.289**'s XFA layout of it rendered in headless Chrome (`npm run gen:xfa`, not run by `npm test`). Three variants: as published, data-driven `<occur>` rows, and a page subform repeated across page breaks. Checks indexed names, placed boxes and repeated-page values. The [fixture record](test/fixtures/xfa-dynamic/PROVENANCE.md) explains the measured differences from pdf.js. Since `d3mq`, DoD DD 2875 and DD 1494 too, whose master-page layouts are checked against pdf.js on 3 and 14 pages (`master-goldens.json`; since `bkdi` DD 2875's body converts on pdf.js's 3 pages, unchecked, and since `164g.8` DD 1494's body is compared too, 14 pages field by field). pdf.js is a reimplementation: evidence, not Adobe conformance (`test/xfa-dynamic-oracle.test.ts`, `test/xfa-master-oracle.test.ts`) |
 | `fixtures/xfa/` | `PROVENANCE.md` | Hybrid XFA forms from **Adobe LiveCycle Designer 6.5** (IRS f1040 and fw9, US federal works). Since `164g.3` fw9 and the USCIS I-130/I-765 paginate onto all of Adobe's pages and rects (one `<pageArea>` reused for 6, 12 and 7 pages), which also found the 10pt check-button default. A static XFA form carries TWO independent descriptions of one field set — the template, and the `/AcroForm` LiveCycle generated from it — so `test/xfa-real.test.ts` strips `/AcroForm /Fields` in a copy, converts from the template ALONE, and compares names and RECTS against what Adobe wrote. It found the `<caption>` reserve rule the design had missed (worst rect error 229pt → 12pt) and confirmed where the layout chain begins, which no hand-built fixture could. Beside them, two USCIS hybrids (I-130, I-765), kept because they made conversion THROW (`cb07`): a repeated and an empty option, and an empty datum on a choice list. Since `d3mq`, DoD DD 1391 and DD 1155 (also Designer 6.5): the only FILLABLE master-page fields found in 92 federal forms, every one landing on Adobe's name and rect. Since `164g.10`, DoD DD 2952, three pages on three page areas reached by `breakBefore targetType="pageArea"`, fetched through the Wayback Machine because the DoD site refuses scripts: all 53 fields on Adobe's page and rect, and the master Reset named per PAGE AREA (`Page2[0]` on page 2). Since `164g.24`, DoD DD 350 (Designer 6.4), found by scanning 1,219 archived DD forms: four pages of ONE page area, its master Reset CREATED as `Page1[0]`..`Page1[3]` on Adobe's rect each time -- the only real bytes with a repeated master instance that is created rather than refused. Since `164g.33`, older revisions of DD 3183 (Designer 6.4) and DD 3019 (LiveCycle Designer 11.0), the only real bytes where a `<draw>` shares a field's or subform's name, so Adobe numbers the field after it `[1]`, and where an `<exclGroup>` has unnamed members; every name and radio export is Adobe's, and 8 DD 3019 rects are pinned as `164g.36`. Since `164g.35`, DoD DD 3218 (Designer 6.5), whose long flows of stated mm heights drifted 0.0145pt from Adobe until measurements were rounded to the millipoint, as Adobe's own `renderCache.bounds` show; it pins every vendored form to Adobe's 0.0005 output rounding. Since `164g.34`, DoD DD 3207 (Designer 6.4), holding two of the corpus's three check buttons beside a left caption that reserves space -- flush LEFT, which corrected 17vo's reading of the caption-less default. One producer, so evidence rather than conformance (`test/xfa-real.test.ts`) |
 | `fixtures/xfa-adobe/` | `PROVENANCE.md` | 140 dynamic XFA probes laid out by **Adobe Acrobat Reader 26.1** itself, each reporting Adobe's `xfa.layout` page and box for every node into a field on page 1, transcribed by hand from window captures into `adobe.json` (Reader will not save them). The oracle for splitting a positioned subform (164g.11): it showed Adobe splits one only under `keep intact="none"`, contrary to XFA 3.3's default, and pinned the split-consensus rules; 16 probes land every field on Adobe's page and box and 8 are refused by name. pdf.js cannot serve here -- it never splits a positioned subform. Since `164g.13`, 15 more (t40-t54) settled where Reader cuts a field between its lines -- a 1.2 x font size grid, a free cut below the text, a one-font-size floor moved by, not to -- and turned nine refused probes into matches. Since `164g.12`, 13 more (t27-t39) settled how an `lr-tb` splits between items and a table between rows -- per item, never per line, rows whole, whole-table column widths -- and that every fragment carries both margins, overruling 164g.8; 10 land every field and draw on Reader's page and box and 3 are refused naming 164g.13. Since `164g.14`, 18 more (t55-t72) settled adhesion and keep intact="pageArea" -- a chain moves together, a splittable next needs only its first piece, a pair that cannot fit an empty area runs past rather than moving, and a flowed pageArea splits like none, overruling p. 291 and p. 312. Since `164g.15`, 18 more (t73-t90) settled leaders and trailers -- every copy a new form instance, an absent occur one copy, a list counted per entry, the trailer reserved in every fit, a break trailer before the break and its leader after, and a template-level `<proto>` ignored -- overruling p. 315-316 and p. 322-323; all 18 land every field and draw on Reader's page and box. Since `164g.16`, t92-t95 settled a `breakAfter` inside a split subform -- it takes effect before what follows, and a trailing one still makes a page -- and t91 (`164g.23`) that U+2028 breaks the line, compared by its relative rule alone. Since `164g.9`, 15 qualified-pagination probes (q1-q15) report each page's page area too; they settled four rules XFA 3.3 contradicts or leaves open, and pdf.js cannot serve there either, starting every form on its first page area (`test/xfa-adobe-qualified-oracle.test.ts`). Since `164g.32`, t111-t120 (10 more) settle how tall a line of text is -- by font SIZE, never the face, 1.2s(n-1) + s, with a measured two-branch rule for a stated `lineHeight` -- which 164g.7 had read as hhea, pdf.js's answer; t111, t113 and t114 are recorded but not compared (Myriad Pro rows, and 164g.36's captions). Since `164g.26`, t127-t142 (16 more) settle how a field splits when it states a caption, insets, vAlign, a lineHeight, orphans or widows, mixed sizes, a comb or a non-text ui -- a grid of line bottoms below the caption and inset, moved by vAlign, each line 1.2 x its own size or the stated lineHeight with the short line first; orphans and widows over the whole plain-text value; a non-text field moves. Since `164g.30`, t143-t159 (17 more, `adobe-target.json`, `test/xfa-adobe-target-oracle.test.ts`) settle `<overflow target>` -- every overflow of its container follows it, a blank target blocks an inherited one, a positioned subform ignores its own, one naming nothing opens the next page -- with goldens DERIVED in page coordinates, since `pageSpan` mislabels a second content area's fragment. Since `164g.29`, t160-t176 (17 more, in `adobe.json`) settle `<bookend>` -- the leader a subform's first child and the trailer its last, through splits, in lr-tb and tables and on the root, one copy per instance, ignored on a positioned subform. Since `164g.31`, t177-t186 (10 more) settle every leader and trailer shape 164g.15 refused -- a still break lays its copies in place, a break inside a split chain lays them in the breaking subform's parent and none of the container's overflow copies, a split positioned subform reserves its trailer. One producer, one version (`test/xfa-adobe-oracle.test.ts`) |
 | `fixtures/xfdf/` | `README.md` | Acrobat's own XFDF appearance encoding |

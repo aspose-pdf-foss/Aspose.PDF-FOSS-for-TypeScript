@@ -1200,12 +1200,11 @@ function rasterizeMesh(
   return true;
 }
 
-/** Rasterize a function-based, axial or radial shading over the active clip.
- *  Unsupported shading types degrade to a mid-gray fill of the same region.
- *
- *  `pattern` says whether this shading is a PatternType 2 fill rather than the
- *  `sh` operator, which only `/Background` turns on — 32000-1 8.7.4.3 ignores
- *  that entry under `sh`. Only `pagerender.ts` knows which it is serving. */
+/** Rasterize shading types 1–7 under the active clip. Meshes use the
+ *  transformed bounding rectangle and paint triangles directly. Types
+ *  1–3 also test /BBox per sample and use /Background for pattern fills.
+ *  Direct sh painting ignores /Background. A missing type 1 function,
+ *  singular shading matrix or rejected mesh falls back to mid-gray. */
 // NOTE the parameter is the STREAM where there is one: a mesh keeps its vertex
 // data there. Widening `RenderSink.shading` did NOT force this signature —
 // TypeScript method parameters are BIVARIANT, so an implementor left at the
@@ -1302,9 +1301,8 @@ function rasterizeShading(
     evalShade = () => MID_GRAY;                       // degrade: flat mid-gray
   }
 
-  // /Background fills what the shading itself does not cover, and 8.7.4.3
-  // IGNORES it under `sh` — it belongs to a shading used as a pattern. Like
-  // /BBox it is a common entry, so it is applied once here rather than per type.
+  // A pattern fills uncovered samples within /BBox. Direct sh ignores
+  // /Background. Successfully decoded meshes returned above.
   const bgArr = arrNums(doc, dict.get('Background'));
   const bg = pattern && bgArr.length ? cs.toRgb(bgArr) : undefined;
 
@@ -1335,7 +1333,8 @@ function rasterizeShading(
  *  (3sh.2.2), strokes (3sh.2.3), a clip-mask coverage stack (3sh.2.4), affine image
  *  sampling (3sh.2.5), and glyph outlines from embedded TrueType (glyf) and CFF
  *  (Type2 charstrings) fonts, bundled Standard-14 outlines for non-embedded
- *  faces (3sh.3), and axial/radial shadings via the `sh` operator (3sh.4). */
+ *  faces (3sh.3), text clipping, function and mesh shadings, axial and
+ *  radial gradients, transparency groups and RGB overprint preview. */
 class RasterSink implements RenderSink {
   private paint = new Paint();
   private fillAlpha = 1;

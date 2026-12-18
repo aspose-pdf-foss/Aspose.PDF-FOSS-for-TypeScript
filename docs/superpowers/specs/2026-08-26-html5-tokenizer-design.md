@@ -1,5 +1,7 @@
 # HTML5 tokenizer — design
 
+> **Scripting (6t2v.2).** HTML parsing keeps scripting disabled. The [PDF form interpreters](../../../README.md#choose-how-to-handle-document-scripts) do not run HTML scripts.
+
 > **Current behaviour (zch2.1.1, zch2.9).** Processing instructions have their own tokens. The pinned tokenizer corpus excludes 38 conflicting cases.
 > [README](../../../README.md#html) · [Verification](../notes/2026-12-18-html-import.md#parsing-and-css)
 

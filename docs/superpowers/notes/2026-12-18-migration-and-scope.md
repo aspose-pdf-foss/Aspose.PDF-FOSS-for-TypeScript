@@ -1,0 +1,67 @@
+# Migration and scope checks
+
+Epic `6t2v` recorded five decisions from the Java comparison. The table
+distinguishes those decisions from capabilities added since September.
+Use [the migration table](../../../README.md#map-facade-operations-to-document-and-page)
+for the current TypeScript calls.
+
+| Decision | Current boundary | Evidence |
+|---|---|---|
+| `6t2v.1` Facades | Operations live on documents, pages and forms. File helpers cover common disk workflows. There is no separate facade or plugin API. | [Exports](../../../src/index.ts), [file helpers](../../../src/node.ts), [README checks](../../../test/readme-api.test.ts) |
+| `6t2v.2` Document scripts | Opening and reading actions never dispatch scripts. Explicit form operations can recognise standard calls or interpret a restricted language. | [Stored scripts](../../../test/docjs.test.ts), [native recognition](../../../src/afcall.ts), [custom calculations](../../../test/aform-custom.test.ts) |
+| `6t2v.3` XFA | Conversion creates or reconciles editable fields. Native dataset edits and flattening are separate operations. | [Conversion](../../../test/xfaconvert.test.ts), [Adobe hybrids](../../../test/xfa-real.test.ts), [dynamic forms](../../../test/xfa-dynamic-oracle.test.ts) |
+| `6t2v.4` Word input | A WordprocessingML package reflows through the layout engine. Binary `.doc` is outside this reader. | [Word and LibreOffice inputs](../../../test/fixtures/docx/PROVENANCE.md), [placement](../../../test/docx-import.test.ts) |
+| `6t2v.5` Printing and media | The host owns the queue. Later work (`sxh9.6`) added passive media annotations. Playback remains with the viewer. | [Viewer preferences](../../../test/document-viewerprefs.test.ts), [media tests](../../../test/media.test.ts), [host decision](../specs/2026-12-16-host-print-adapter-design.md) |
+
+## Check the migrated result
+
+Merge two documents carrying distinct page labels or text. Extract pages
+`[2, 1, 2]` from the result and check the reopened order. `doc.Pages[0]`
+selects the first handle, while `ExtractPages` takes one-based numbers.
+`Split()` returns documents. Await the file helpers before reading their
+output. Check a page containing text and an image to distinguish extracting
+an embedded asset from [rendering the whole page](2026-12-18-page-rendering.md).
+
+## Separate storage, calculation and conversion
+
+1. Save a named script and a different opening action. Reopen, remove
+   the named script, save again and verify the opening action survives.
+   Inspect field actions independently. The [source scan](../../../test/aform-noexec.test.ts)
+   guards against general evaluator entry points. It cannot verify the
+   semantics of either form interpreter.
+2. Compare a recognised single AForm call with a custom expression.
+   Include a calculated field outside `/CO`. Check `changed`, `notInOrder`
+   and `unrecognised` before and after enabling `customScripts`. Check
+   the value and the formatted appearance separately. Repeat with
+   [save-time calculation](2026-12-18-form-template-editing.md#appearances-exports-and-saving).
+3. Compare [native and converted XFA](2026-12-18-xfa-data-and-events.md)
+   on fresh copies. Include a hybrid and a dynamic form. Compare stored
+   dataset, saved form instance and AcroForm values. Inspect `fields`,
+   `dataOnly`, `pagesCreated`, `skipped` and `xfaRemoved`. Repeat with
+   `evaluateEvents` and check the reopened widgets. An unsigned signature
+   field also prevents conversion. Only try flattening on a separate copy
+   after checking the editable result.
+
+## Check layout and host boundaries
+
+- Run [the same DOCX](../../../README.md#render-a-word-document) through
+  the document, flow and rectangle methods. Include a header, an
+  unavailable font, a paragraph tab, a table-cell tab and a page break.
+  Compare `dropped` with `degraded` by name and count. Capture late
+  placement through `onSkipped` for a flow. Check the original report
+  stays unchanged. Inspect `remainder` on the rectangle. Check note
+  positions and numbering using the [note tests](../../../test/docx-notes.test.ts).
+- Set the print range after selecting pages. Reopen the output and check
+  preferences on the resulting sheets. These tests require no print queue.
+- Reopen one embedded and one external media reference. Read bytes only
+  from the embedded asset. Check the screen rendition before and after
+  sanitisation. No player or external file is required.
+
+## Run locally
+
+```sh
+npm test -- test/readme-api.test.ts test/merge.test.ts test/split.test.ts test/node.test.ts
+npm test -- test/docaction.test.ts test/docjs.test.ts test/aform- test/xfaconvert.test.ts test/xfaconvert-events.test.ts test/xfa-real.test.ts test/xfa-dynamic-oracle.test.ts
+npm test -- test/docx-import test/docx-file.test.ts test/docx-notes.test.ts test/wml-tabs.test.ts test/tab-oracle.test.ts test/spacing-oracle.test.ts
+npm test -- test/document-viewerprefs.test.ts test/media.test.ts
+```

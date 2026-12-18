@@ -1,5 +1,8 @@
 # Page → SVG conversion (`Page.ToSvg()`)
 
+> **Shading output (4gtd.3–5).** Standalone SVG uses native axial and radial gradients. Bundles add PNG patches for function and mesh shadings.
+> [Output comparison](../../../README.md#choose-an-output-for-shaded-artwork) · [Rendering checks](../notes/2026-12-18-page-rendering.md)
+
 **Issue:** aspose-pdf-foss-for-ts-3sh.1 (parent epic 3sh — PDF rendering: page → SVG → raster)
 **Date:** 2026-07-03
 **Status:** Approved design

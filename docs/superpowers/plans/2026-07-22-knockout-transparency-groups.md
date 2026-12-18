@@ -1,5 +1,8 @@
 # Knockout Transparency Groups Implementation Plan
 
+> **Ink overlap (4gtd.7).** Raster knockout uses the initial group backdrop. Overprint preview uses an independent RGB blend.
+> [Output limits](../../../README.md#check-overlapping-inks) · [Rendering checks](../notes/2026-12-18-page-rendering.md)
+
 > **For agentic workers:** REQUIRED SUB-SKILL: Use superpowers:subagent-driven-development (recommended) or superpowers:executing-plans to implement this plan task-by-task. Steps use checkbox (`- [ ]`) syntax for tracking.
 
 **Goal:** Render `/Group /K true` (knockout) transparency groups faithfully in the raster backend (`ToImage`), for both isolated and non-isolated groups.

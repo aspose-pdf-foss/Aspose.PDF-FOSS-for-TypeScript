@@ -1,5 +1,7 @@
 # Bilevel dithering implementation plan
 
+> **Output modes (4gtd.6).** Thresholding remains the default. [Dithering](../../../README.md#dither-bilevel-images) applies to bilevel PNG and TIFF. [Rendering checks](../notes/2026-12-18-page-rendering.md)
+
 `ImageOptions.dither` selects deterministic Floyd–Steinberg for 1-bit PNG
 and TIFF. The default `'none'` uses the existing threshold conversion. The
 option propagates through the image, thumbnail and multi-page TIFF APIs.

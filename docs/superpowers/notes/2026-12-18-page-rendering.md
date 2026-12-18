@@ -1,0 +1,78 @@
+# Page rendering verification
+
+Epic `4gtd` covers the PDF graphics state, shading evaluation and output
+colour modes. Use [the same page](../../../README.md#check-text-shading-and-overprint)
+with the built-in renderer for these checks. A custom raster backend
+receives the whole PDF and can make different rendering decisions.
+
+## Text paint and clipping
+
+- **`4gtd.1`** Compare modes 0–3 in [the paint tests](../../../test/text-render-mode.test.ts).
+  Sample inside a thick letter stem and at its edge. The centre of an O
+  can stay white for both fill and stroke. Repeat with a doubled CTM to
+  check stroke width. Follow an invisible word with a visible one and
+  verify the advance. Check `GetText()` separately. Include a Type 3 font
+  because its procedure bypasses the normal glyph painter.
+- **`4gtd.2`** Use [two disjoint shows](../../../test/text-clip-mode.test.ts)
+  between one `BT` and `ET`. A later rectangle must be visible through
+  both words. Leave some letters outside the rectangle to distinguish
+  mode 4 from 7. Check the original clip after `Q` and the mode after a
+  second `BT`. In SVG inspect the children of one `clipPath`. If no
+  outline is available the raster clip stays unchanged.
+
+[The interpreter](../../../src/pagerender.ts) accumulates runs until `ET`.
+[Raster](../../../src/raster.ts) intersects one mask with the existing clip.
+[SVG](../../../src/svgrender.ts) uses the viewer's text shapes. For HTML
+compare [the backdrops](2026-12-18-html-export.md#check-the-backdrops)
+separately from selectable text.
+
+## Shading coverage
+
+| Issue | Input and observation | Tests |
+|---|---|---|
+| `4gtd.3` Function shading | Vary both inputs and the shading matrix. Probe inside and outside the domain. Compare `sh` with a pattern using `/Background`. A singular matrix should leave later artwork visible. Include axial and radial controls. | [Raster shading](../../../test/raster-shading.test.ts) |
+| `4gtd.4` Gouraud meshes | Check a centroid and a point outside the triangle but inside its bounding rectangle. Vary lattice colour on both axes to expose a wrong diagonal. With a nonlinear function, interpolate the parameter before looking up colour. | [Mesh rendering](../../../test/mesh-shading.test.ts), [geometry](../../../src/meshtri.ts) |
+| `4gtd.5` Patches | Bow a Coons edge and move a tensor interior control point. Check the join with a continuation patch, then truncate a record. Require coloured interior pixels so blank output fails. | [Patch geometry](../../../test/meshpatch.test.ts), [mesh rendering](../../../test/mesh-shading.test.ts) |
+
+Keep the shading stream intact when changing the sink interface.
+[The record reader](../../../src/colormesh.ts) supplies coordinates and
+components. [The patch evaluator](../../../src/meshpatch.ts) reconstructs
+shared edges and derives the Coons interiors. The geometry tests establish
+internal identities and sampled results. They do not compare a full patch
+render with an independent PDF viewer.
+
+Check coverage separately. Types 1–3 test the box per pixel and can fill
+uncovered pattern samples. Mesh triangles use the device bounds of the
+transformed box and return before that background pass. In particular,
+inspect an uncovered corner and a rotated box when changing that path.
+
+Compare [bundle output](../../../test/export-bundle.test.ts) at two
+`patchDpi` settings. Expect PNG dimensions to change and SVG point dimensions
+to stay fixed. Types 2 and 3 stay vector. Standalone SVG uses gray for
+types 1 and 4–7. The [SVG transparency goldens](../../../test/fixtures/svg/PROVENANCE.md)
+cover a separate set of effects.
+
+## Colour modes and overlaps
+
+- **`4gtd.6`** Compare default and explicit RGB, then check solid red
+  becomes gray 76. Test values just below and exactly at the threshold.
+  The latter goes white without dithering. Read back an odd-width 1-bit
+  PNG and a Group 4 TIFF. Black is 0 in PNG and 1 in the library's
+  bilevel TIFF. Check a multi-frame TIFF too. See [raster output](2026-12-18-raster-output.md)
+  for raw samples, compression and format refusals.
+- **`4gtd.7`** Put magenta over half-strength cyan. Preserving cyan gives
+  roughly `(128, 0, 255)` instead of `(255, 0, 255)`. Vary `/OP`, `/op`
+  and `/OPM` independently. Include a spot colour and a non-Normal blend
+  such as Screen. Compare [overprint](../../../test/raster-overprint.test.ts)
+  with [knockout](../../../test/raster-transparency.test.ts) separately.
+  Knockout preceded this epic. Toggle `/K` on overlapping translucent
+  elements and check both isolated and non-isolated groups. SVG has no
+  equivalent backdrop reset. RGB samples cannot establish plate accuracy.
+
+## Run locally
+
+```sh
+npm test -- test/text-render-mode test/text-clip-mode.test.ts
+npm test -- test/raster-shading.test.ts test/mesh-shading.test.ts test/meshpatch.test.ts test/export-bundle.test.ts
+npm test -- test/raster-mode.test.ts test/raster-overprint.test.ts test/raster-transparency.test.ts test/svg-transparency.test.ts
+```

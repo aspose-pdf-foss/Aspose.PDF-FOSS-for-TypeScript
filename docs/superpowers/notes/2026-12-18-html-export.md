@@ -1,5 +1,8 @@
 # HTML export verification
 
+For text clipping, stroke differences and shading patches in a vector
+backdrop, see [page rendering checks](2026-12-18-page-rendering.md).
+
 For semantic output, check [character styles](2026-12-18-extraction-fidelity.md#styles-and-content-streams).
 For the reverse conversion, see [HTML import](2026-12-18-html-import.md).
 

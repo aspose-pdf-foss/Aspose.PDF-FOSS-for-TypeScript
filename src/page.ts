@@ -916,10 +916,10 @@ export class Page {
     return { usedHeight, remainder, skipped: [...skipped, ...late], unsupported };
   }
 
-  /** Lay a Word document (.docx) into the rectangle [x, y, w, h] on this page
-   *  (`m2fp.5`). A page or column break cannot be honoured in one rect: the
-   *  content before and after it is placed continuously and the break reported.
-   *  Returns `usedHeight`, `skipped` and a `remainder` for `placeElements`. */
+  /** Reflow .docx bytes inside [x, y, width, height]. Explicit page and
+   *  column breaks are reported and layout continues in the same box.
+   *  Notes follow the body. Check remainder for unplaced elements even
+   *  when skipped is empty. The result also includes usedHeight. */
   AddDocx(bytes: Uint8Array, rect: [number, number, number, number], options: DocxFlowOptions & { structParent?: StructElement } = {}): AddDocxResult {
     return runOperation('AddDocx', options, (context) => this.addDocxSteps(bytes, rect, options, context));
   }
@@ -955,10 +955,11 @@ export class Page {
     return new PageGraphics(this.doc, this);
   }
 
-  /** Render this page to a standalone SVG document string. Interprets the
-   *  content stream (paths, text, images, clipping, gradients) under the page's
-   *  /Rotate and CropBox. Vertical runs use a positioned tspan per glyph. Unsupported
-   *  content degrades (gray fallback / placeholder) rather than throwing. */
+  /** Render a standalone SVG string using the page rotation and crop box
+   *  by default. Text and text clips use the viewer's fonts. Vertical runs
+   *  position a tspan per glyph. Axial and radial shadings use native SVG
+   *  gradients. For function and mesh shadings use Document.ToSvgBundle
+   *  to obtain PNG patches in place of the standalone gray fallback. */
   ToSvg(options?: SvgOptions): string {
     return renderPageToSvg(this.doc, this, options);
   }
@@ -1026,8 +1027,11 @@ export class Page {
    *  for TIFF. For a multi-page TIFF use Document.ToTiff.
    *  Only RGB PNG, TIFF and WebP support a translucent backdrop.
    *  JPEG supports RGB and gray. Fax TIFF requires mode: 'bilevel'.
-   *  This includes Type 3 glyph procedures, embedded Type 1 outlines and
-   *  Type 4 calculator functions in shadings and tint transforms.
+   *  The built-in renderer handles text paint and clipping modes, Type 3
+   *  glyph procedures, embedded Type 1 outlines and all seven shading types,
+   *  including calculator functions in shadings and tint transforms.
+   *  It composites knockout groups and approximates overprint in RGB.
+   *  Applying gray or bilevel mode changes only the encoded output.
    *  Anti-aliased vector fills (nonzero/even-odd) composite onto an RGBA canvas
    *  at device resolution (`scale`, or `width`/`height`), honoring `/Rotate` and
    *  the crop/media box. The page backdrop defaults to white and accepts

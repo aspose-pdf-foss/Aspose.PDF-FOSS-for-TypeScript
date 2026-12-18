@@ -1,5 +1,8 @@
 # Catalog /OpenAction and Document JavaScript Implementation Plan
 
+> **Script handling (6t2v.2).** Opening the document leaves actions inert. Standard AForm calls, opt-in custom expressions and XFA events have separate evaluation rules.
+> [Current API](../../../README.md#choose-how-to-handle-document-scripts) · [Scope checks](../notes/2026-12-18-migration-and-scope.md)
+
 > **Implemented (lucg.4).** Check the opening action and named scripts separately after conversion.
 > [Set document open behaviour and document-level JavaScript](../../../README.md#set-document-open-behaviour-and-document-level-javascript) · [Verification](../notes/2026-12-18-authoring.md#catalog-actions)
 

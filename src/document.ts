@@ -1906,7 +1906,9 @@ export class Document {
     return htmlBundle(this, options);
   }
 
-  /** Export one SVG per selected page with shared image and shading assets. */
+  /** Export one SVG per selected page. Types 2 and 3 use native gradients.
+   *  Function and mesh shadings use PNG patches at patchDpi (default 144).
+   *  Keep the relative asset paths when writing the returned files. */
   ToSvgBundle(options: SvgBundleOptions = {}): ExportBundle {
     return svgBundle(this, options);
   }
@@ -2730,7 +2732,9 @@ export class Document {
   }
 
   /** Read document scripts in name order from `/Names /JavaScript`.
-   *  Accepts string and stream scripts. Skips other actions. */
+   *  Accepts string and stream scripts. Skips other actions. Inspect the
+   *  independent opening action with GetOpenAction. Reading scripts never
+   *  evaluates them. Opt-in custom form calculations can use named helpers. */
   GetJavaScripts(): DocumentJavaScript[] {
     return readDocumentJavaScripts(this);
   }
@@ -5388,11 +5392,11 @@ export class Document {
     return { pages, skipped: [...skipped, ...late], unsupported };
   }
 
-  /** Render a whole Word document (.docx), appending freshly sized pages
-   *  (`m2fp.5`). The one-call form of `NewFlow` + `AddDocx` + `Render`. Page size
-   *  and margins come from the document's last section unless `options` states
-   *  them; the document's own core-properties title becomes the PDF title unless
-   *  an explicit `title` is given (`AddHtml`'s rule for `<title>`). */
+  /** Reflow a WordprocessingML package (.docx) onto new pages. Binary .doc
+   *  input is unsupported. The last section supplies page size and margins.
+   *  Explicit geometry and title override file values. Check skipped for
+   *  dropped content, substitutions and compromises during placement.
+   *  Use Flow.AddDocx for an existing flow or Page.AddDocx for one box. */
   AddDocx(bytes: Uint8Array, options: DocxFlowOptions & FlowOptions & { title?: string } = {}): { pages: Page[]; skipped: DocxSkipped[] } {
     return runOperation('AddDocx', options, (context) => this.addDocxSteps(bytes, options, context));
   }

@@ -1815,9 +1815,10 @@ export class Flow {
     return { skipped, unsupported };
   }
 
-  /** Append a Word document (.docx) as a documented subset — paragraphs, styles,
-   *  headings, lists, tables, images and links — reporting everything else in
-   *  `skipped` (`m2fp.5`). A page or column break becomes a column break. */
+  /** Append .docx bytes to this flow. Page and column breaks advance a
+   *  column. The flow keeps its own geometry and note numbering. Inspect
+   *  skipped for import issues and set onSkipped to hear about placement
+   *  compromises during Render. The returned array stays unchanged. */
   AddDocx(src: Uint8Array | OpenedDocxSource, options: DocxFlowOptions = {}): DocxFlowResult {
     return runOperation('AddDocx', options, (context) => this.addDocxSteps(src, options, context));
   }

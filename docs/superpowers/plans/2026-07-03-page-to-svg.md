@@ -1,5 +1,8 @@
 # Page → SVG Conversion Implementation Plan
 
+> **Shading output (4gtd.3–5).** Standalone SVG uses native axial and radial gradients. Bundles add PNG patches for function and mesh shadings.
+> [Output comparison](../../../README.md#choose-an-output-for-shaded-artwork) · [Rendering checks](../notes/2026-12-18-page-rendering.md)
+
 > **For agentic workers:** REQUIRED SUB-SKILL: Use superpowers:subagent-driven-development (recommended) or superpowers:executing-plans to implement this plan task-by-task. Steps use checkbox (`- [ ]`) syntax for tracking.
 
 **Goal:** Add `Page.ToSvg()` — a graphics-state interpreter that walks a page's content stream and returns a standalone `<svg>` string (paths, text, images, clipping, gradients), honoring `/Rotate` and `CropBox`.

@@ -1,5 +1,8 @@
 # 3sh.2.1 — Interpreter/Sink Refactor Implementation Plan
 
+> **Page rendering (4gtd).** The interpreter now handles text paint and clipping modes, forwards mesh streams and distinguishes direct shading from pattern paint.
+> [Current behaviour](../../../README.md#check-text-shading-and-overprint) · [Rendering checks](../notes/2026-12-18-page-rendering.md)
+
 > **For agentic workers:** REQUIRED SUB-SKILL: Use superpowers:subagent-driven-development (recommended) or superpowers:executing-plans to implement this plan task-by-task. Steps use checkbox (`- [ ]`) syntax for tracking.
 
 **Goal:** Extract the content-stream interpreter out of `svgrender.ts` into a new `pagerender.ts` that drives a pluggable `RenderSink`, and reimplement the SVG output as an `SvgSink`, so a future `RasterSink` (3sh.2.2+) can reuse the exact same interpreter.

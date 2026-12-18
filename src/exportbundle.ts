@@ -22,7 +22,10 @@ export interface ExportBundle {
 }
 
 interface BundleOptions {
+  /** One-based pages in requested order. First occurrence wins. Empty selects all. */
   pages?: readonly number[];
+  /** Resolution of function and mesh shading patches in SVG and fixed HTML
+   *  vector backdrops. Positive finite DPI, default 144. */
   patchDpi?: number;
 }
 

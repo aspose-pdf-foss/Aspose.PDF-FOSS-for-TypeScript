@@ -27,6 +27,8 @@ export interface SvgAssets {
   patchDpi: number;
 }
 
+/** Standalone SVG uses native axial and radial gradients. To include
+ *  function and mesh shading patches use Document.ToSvgBundle. */
 export interface SvgOptions extends OperationControlOptions {
   /** Which page box defines the viewport. Default 'crop'. */
   box?: 'crop' | 'media';
