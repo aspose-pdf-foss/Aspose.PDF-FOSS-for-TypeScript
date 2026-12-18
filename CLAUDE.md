@@ -1091,6 +1091,12 @@ Source (`src/`):
   exchanged tree. Losses withhold the XML or leave the outline untouched
   unless the caller sets `allowLoss: true`. Import stages the new objects
   before linking the first imported sibling to the existing tail.
+- **bookmarkhtml.ts** exports a [standalone bookmark index](README.md#export-a-bookmark-index)
+  (eti2.3). Walk the raw outline dictionaries alongside titles so unsupported
+  actions and chains remain distinguishable from headings. Validate the PDF
+  base separately from URI actions, percent-encode destination names and
+  escape each complete link for the HTML attribute. Check the parsed links
+  and the warning paths in `test/bookmark-html.test.ts`.
 - **outline.ts**, **image.ts**, **content.ts**, **metadata.ts** — feature modules
   (bookmarks, image XObjects, content-stream tokenizer, `/Info` metadata).
   `Page.GetImagePlacements` measures each draw along the two transformed image

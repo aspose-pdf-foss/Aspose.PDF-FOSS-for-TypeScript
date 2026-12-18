@@ -139,6 +139,7 @@ import { importJavaBookmarkXml } from './bookmarkxmlimport.js';
 import type { CSharpBookmarkXmlOptions, CSharpBookmarkXmlExportResult, CSharpBookmarkXmlImportResult } from './bookmarkxml.js';
 import type { CppBookmarkXmlOptions, CppBookmarkXmlExportResult, CppBookmarkXmlImportResult } from './bookmarkxml.js';
 import { exportCSharpBookmarkXml, exportCppBookmarkXml, importTitleBookmarkXml } from './titlebookmarkxml.js';
+import { exportBookmarkHtml, type BookmarkHtmlOptions, type BookmarkHtmlResult } from './bookmarkhtml.js';
 import { encodeAction, parseStandaloneAction, recordActionVersion, type PdfAction } from './actions.js';
 import { resolveEmbeddedDestination, type EmbeddedDestinationResult, type GoToEmbeddedAction } from './embeddedgoto.js';
 import {
@@ -2515,6 +2516,12 @@ export class Document {
    *  already exist. Losses prevent the entire append unless approved. */
   ImportCppBookmarkXml(xml: string | Uint8Array, options?: CppBookmarkXmlOptions): CppBookmarkXmlImportResult {
     return importTitleBookmarkXml(this, xml, 'C++', options);
+  }
+
+  /** Export a standalone HTML index linking back to the PDF at pdfHref.
+   *  External URI actions remain unlinked unless explicitly enabled. */
+  ExportBookmarkHtml(options: BookmarkHtmlOptions): BookmarkHtmlResult {
+    return exportBookmarkHtml(this, options);
   }
 
   /** Follow a GoToE action through in-memory attachments under this document's

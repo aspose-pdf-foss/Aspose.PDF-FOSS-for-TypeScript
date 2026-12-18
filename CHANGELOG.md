@@ -21,6 +21,10 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ### Added
 
+- **Publish an HTML bookmark index.** [Document.ExportBookmarkHtml](README.md#export-a-bookmark-index)
+  links a nested outline to pages and named destinations in a separate
+  PDF. URI actions stay unlinked by default. Callers can enable HTTPS
+  or both HTTP and HTTPS and review warnings for skipped targets. (eti2.3)
 - **Exchange bookmarks with C++ PdfBookmarkEditor.** [The C++ XML methods](README.md#exchange-bookmarks-with-cpp)
   preserve bold and italic titles, named destinations, URI actions and
   nested page views. The original C++ sample now imports both bookmarks

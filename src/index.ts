@@ -98,6 +98,7 @@ export type {
   CSharpBookmarkXmlOptions, CSharpBookmarkXmlLoss, CSharpBookmarkXmlExportResult, CSharpBookmarkXmlImportResult,
   CppBookmarkXmlOptions, CppBookmarkXmlLoss, CppBookmarkXmlExportResult, CppBookmarkXmlImportResult,
 } from './bookmarkxml.js';
+export type { BookmarkHtmlOptions, BookmarkHtmlWarning, BookmarkHtmlResult } from './bookmarkhtml.js';
 export type { PageLabel } from './pagelabels.js';
 export { parseContentStream, serializeContentStream } from './content.js';
 export type { ContentOp } from './content.js';

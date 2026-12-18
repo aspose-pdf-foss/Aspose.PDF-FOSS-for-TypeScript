@@ -210,7 +210,8 @@ flowchart TD
   or change layer and annotation visibility. [Resolve an attachment destination](#inspect-an-embedded-pdf-destination)
   on demand or exchange bookmarks with [Java](#exchange-bookmarks-with-java),
   [C#](#exchange-bookmarks-with-csharp) or [C++](#exchange-bookmarks-with-cpp)
-  and inspect conversion losses.
+  and inspect conversion losses. [Export a standalone HTML bookmark index](#export-a-bookmark-index)
+  with links back to the PDF.
   Manage page labels, named destinations, document-level JavaScript, embedded-file attachments and
   portfolios (`SetCollection`/`GetCollection`, with per-file custom values via
   `Attachment.SetField(name, value)`), and manage optional-content (OCG) layers including
@@ -568,6 +569,7 @@ structure tree from a tagged PDF use `doc.ToXml()`.
 | [Export one layer](#export-one-page-layer) | `page.SaveLayer(layer)` | Returns a one-page PDF without annotations, even for a hidden layer. |
 | [Exchange C# bookmarks](#exchange-bookmarks-with-csharp) | `doc.ExportCSharpBookmarkXml()` and `doc.ImportCSharpBookmarkXml(xml)` | Check conversion losses before accepting a partial exchange. |
 | [Exchange C++ bookmarks](#exchange-bookmarks-with-cpp) | `doc.ExportCppBookmarkXml()` and `doc.ImportCppBookmarkXml(xml)` | Keep title styles, named destinations and URI actions. |
+| [Export a bookmark index](#export-a-bookmark-index) | `doc.ExportBookmarkHtml({ pdfHref })` | Link a standalone HTML outline to PDF pages and named destinations. |
 | [Prepare a PDF for printing](#prepare-a-pdf-for-printing) | `ExtractPages`, `NUp`, `SetViewerPreferences` and `Save` | The host selects the printer and submits the job. |
 
 ### Import PostScript or EPS
@@ -5703,6 +5705,41 @@ entire exchange. Export then withholds `xml` and import appends nothing.
 Pass `{ allowLoss: true }` separately to accept a conversion. Missing and
 conflicting targets become headings. Malformed XML still raises `PdfParseError`.
 
+<a id="export-a-bookmark-index"></a>
+### Export a bookmark index
+
+Use `ExportBookmarkHtml` to publish a small HTML file alongside a PDF.
+The index contains the nested outline with bold and italic titles. It
+doesn't render the pages or embed the PDF. In this example, save the
+returned HTML in the same directory as `manual.pdf`.
+
+```ts
+import { writeFileSync } from 'node:fs';
+
+const { html, warnings } = doc.ExportBookmarkHtml({
+  pdfHref: 'manual.pdf',
+  title: 'Manual contents',
+  externalUris: 'https',
+});
+writeFileSync('contents.html', html, 'utf8');
+for (const { path, title, reason } of warnings) {
+  console.warn(path.join('.'), title, reason);
+}
+```
+
+Set `pdfHref` to a relative URL or an absolute HTTP or HTTPS URL without
+a fragment or credentials. A page link uses `manual.pdf#page=2` and a
+named destination uses a percent-encoded name such as
+`manual.pdf#nameddest=Part%20A`. Page links select the page only. The PDF
+viewer controls zoom and positioning.
+
+`externalUris` applies to URI actions in the PDF. The default `'none'`
+leaves them as text. Choose `'https'` for absolute HTTPS links or
+`'http-https'` to include HTTP. The exporter never fetches these URLs.
+Blocked links, unresolved destinations and unsupported or chained actions
+keep their labels and children. Each warning identifies the item by its
+title and 1-based sibling indexes. Headings without a target need no warning.
+
 ### Inspect an Embedded PDF Destination
 
 Read a link’s `Action` or a bookmark’s `Action` to inspect its attachment path
@@ -8567,7 +8604,7 @@ Use a fresh signal for a retry.
 
 The public entry points are organized around `Document` and `Page` (the core object model),
 `StdFont`/`EmbeddedFont` (text authoring), `Annotation` and `Field` (interactive content), and
-per-capability builders such as `PageGraphics`, `Flow` and `Table` — 675 public types plus 188
+per-capability builders such as `PageGraphics`, `Flow` and `Table` — 678 public types plus 188
 functions, classes and constants, grouped below by capability. Every name `index.ts` exports appears in one
 of these tables.
 
@@ -9939,6 +9976,9 @@ it. An unsuccessful attempt with no other conclusive evidence yields
 | `CppBookmarkXmlLoss` | Title, 1-based sibling path and reason for a loss. An empty path refers to the document root. |
 | `CppBookmarkXmlExportResult` | Loss report and optional XML text for C++ PdfBookmarkEditor. |
 | `CppBookmarkXmlImportResult` | Loss report and number of appended bookmarks, including descendants. |
+| `BookmarkHtmlOptions` | Required `pdfHref`, optional `title` and [external URI policy](#export-a-bookmark-index) for the HTML index. |
+| `BookmarkHtmlWarning` | Bookmark `title`, 1-based sibling `path` and `reason` the target was left unlinked. |
+| `BookmarkHtmlResult` | Standalone `html` string and `warnings` in outline order. |
 | `PageDest` | A page destination: 1-based page number plus an optional view. |
 | `TOCEntry` | One row of a table of contents. |
 | `TOCOptions` | Options for AddTOC. |
@@ -10014,6 +10054,7 @@ method and property grouped by the object it belongs to, each with a one-line de
 | `doc.ImportCSharpBookmarkXml(xml, options?)` | Append nested C# bookmarks from text, UTF-8 bytes or declared Latin-1 bytes. Returns `CSharpBookmarkXmlImportResult` with `imported` and `losses`. |
 | `doc.ExportCppBookmarkXml(options?)` | Return `CppBookmarkXmlExportResult` with `losses` and optional XML preserving styles, named destinations and URI actions. |
 | `doc.ImportCppBookmarkXml(xml, options?)` | Append C++ bookmarks from a string or `Uint8Array`. Returns `CppBookmarkXmlImportResult` with `imported` and `losses`. |
+| `doc.ExportBookmarkHtml(options)` | Return a standalone [HTML index](#export-a-bookmark-index) and warnings as `BookmarkHtmlResult`. Pass `BookmarkHtmlOptions` with the PDF URL. |
 | `doc.ResolveEmbeddedDestination(action)` | Inspect an embedded go-to action in memory and return an `EmbeddedDestinationResult`. |
 | `doc.GetPageLabels()` / `doc.SetPageLabels(labels)` / `doc.PageLabelFor(i)` | Read / replace `/PageLabels` (`PageLabel[]`); resolve a 0-based page index to its label |
 | `doc.GetNamedDestinations()` / `doc.SetNamedDestination(name, dest)` / `doc.RemoveNamedDestination(name)` | Read / upsert / delete named destinations (`NamedDestination[]`) |
