@@ -437,7 +437,8 @@ export class Page {
   }
 
   /** Create an empty AcroForm signature field whose widget lands on this page.
-   *  A thin forwarder to Form.AddSignatureField with `page` bound to this page. */
+   *  Uses Form.AddSignatureField with `page` bound to this page. Omit
+   *  seedValue and lock to reserve the field for a document timestamp. */
   AddSignatureField(init: Omit<SignatureFieldInit, 'page'>): Field {
     return addSignatureField(this.doc, { ...init, page: this.Number });
   }
@@ -684,7 +685,9 @@ export class Page {
    *  replacement matches the full span's glyphs. `glyphRecovery` marks
    *  inferred hits while preserving source codes and positions.
    *  A `region` filters glyph centres before assembling lines. Its edges
-   *  are inclusive. A RegExp is always applied globally. */
+   *  are inclusive. A RegExp is always applied globally. Set `includeHidden`
+   *  to include disabled layers as the editing methods do. Search again
+   *  after edits because operator addresses can change. */
   Search(find: string | RegExp, options?: SearchOptions): TextMatch[] {
     return searchText(this.doc, this, find, options);
   }
@@ -713,15 +716,14 @@ export class Page {
     return searchAnnotationText(this.doc, this, find);
   }
 
-  /** Replace every occurrence of `find` (a literal string or RegExp) with
-   *  `replacement`, written in place. There is no layout reflow: positioning is
-   *  preserved, so a wider replacement may overlap following text and a
-   *  narrower one may leave a gap. Each character is written in the matched
-   *  text's own font where it can draw it; otherwise in `options.fallbackFonts`
-   *  (and, with `matchRegisteredFonts`, first the same face from registered
-   *  folders). A character nothing can draw throws `UnsupportedFeatureError`,
-   *  or with `options.onUndrawable` is left out and reported. Returns the
-   *  number of occurrences found. */
+  /** Replace page text, including hidden layers, and return the number of
+   *  matches backed by glyphs. The default positioning can leave gaps or
+   *  overlaps. Use `adjust` to shift following text, redistribute word
+   *  spacing or reflow the affected paragraphs.
+   *  By default the matched font is tried first. `matchRegisteredFonts`
+   *  and `fallbackFonts` can supply missing glyphs. An undrawable character
+   *  throws `UnsupportedFeatureError` unless `onUndrawable` is supplied
+   *  to report and omit it. Search again after editing. */
   ReplaceText(find: string | RegExp, replacement: string, options?: ReplaceTextOptions): number {
     return replaceText(this.doc, this, find, replacement, options);
   }
@@ -1154,11 +1156,12 @@ export class Page {
     return drawTOC(this.doc, this, entries, rect, opts);
   }
 
-  /** Stamp another page's content onto this one as a shared Form XObject. `src`
-   *  may come from this or another Document (the source is left untouched). By
-   *  default the source is fitted to this page's CropBox and drawn on top; use
-   *  `mode: 'underlay'` to draw behind, `rect` to place it explicitly, `opacity`
-   *  for a constant alpha, and `rotate` for an extra clockwise rotation. */
+  /** Copy page content and resources from this or another document into a
+   *  Form XObject. Annotations and widgets stay on the source. The artwork
+   *  fills `rect` or this page's CropBox, stretching if proportions differ.
+   *  The default draws on top. Use `mode: 'underlay'` to draw behind,
+   *  `rotate` for extra clockwise quarter turns and `stampId` for removal
+   *  with {@link RemoveContentStamps}. */
   StampWith(src: Page, opts?: StampWithOptions): void {
     stampWith(this.doc, this, src, opts ?? {});
   }
@@ -1167,13 +1170,16 @@ export class Page {
    *  `{ scaleContent: true }` existing content is scaled to fill the new box
    *  (mapping the old CropBox onto `box`); by default the boxes change and
    *  content keeps its coordinates. Bleed/Trim/Art boxes are left untouched.
+   *  Annotation rectangles and incoming destinations keep their coordinates.
+   *  Use {@link Document.ResizePages} to fit them with the content.
    *  Throws TypeError for a malformed box. */
   Resize(box: [number, number, number, number], opts?: ResizeOptions): void {
     resizePage(this.doc, this, box, opts ?? {});
   }
 
-  /** Uniformly scale this page (content and every present boundary box) by
-   *  `factor > 0`. Throws RangeError for a non-finite or non-positive factor. */
+  /** Uniformly scale content and page boxes about the origin. Annotation
+   *  and destination coordinates stay fixed. A non-finite or non-positive
+   *  factor throws RangeError. */
   Scale(factor: number): void {
     scalePage(this.doc, this, factor);
   }
@@ -1222,7 +1228,9 @@ export class Page {
 
   /** Bake visible normal appearances into page content and remove the
    *  baked annotations. Hidden and NoView annotations and those without
-   *  usable appearances stay in place. Returns the number flattened.
+   *  usable appearances stay in place. Popups of baked parents are removed.
+   *  Widgets can be baked while their fields remain in the form tree.
+   *  Returns the number of appearances painted.
    *  A resolvable annotation tag follows the baked appearance in reading
    *  order. A /Kids-based parent tree leaves the appearance untagged.
    *  A pending redaction loses its mark when baked and the original

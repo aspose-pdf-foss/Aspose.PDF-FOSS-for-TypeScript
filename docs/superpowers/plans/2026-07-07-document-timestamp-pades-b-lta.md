@@ -1,5 +1,8 @@
 # Document timestamp (`/DocTimeStamp`) + PAdES-B-LTA Implementation Plan
 
+> `zn6` · [Append and verify a timestamp](../../../README.md#append-and-verify-a-document-timestamp).
+> [Check prepared fields and revision coverage](../notes/2026-12-19-document-timestamps-and-fields.md) separately from the reported PAdES level.
+
 > **For agentic workers:** REQUIRED SUB-SKILL: Use superpowers:subagent-driven-development (recommended) or superpowers:executing-plans to implement this plan task-by-task. Steps use checkbox (`- [ ]`) syntax for tracking.
 
 **Goal:** Add `Document.AddDocumentTimestamp` (an ETSI.RFC3161 `/DocTimeStamp` incremental overlay), verify it via `VerifyDocumentTimestamps`, and classify each signature's PAdES baseline level (`padesLevel`), so a B-LT document plus a document timestamp verifies as B-LTA.

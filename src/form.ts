@@ -246,7 +246,9 @@ export class Form {
   /** Create an empty signature field (/FT /Sig, no /V) on `init.page` and return
    *  its handle: a place for a signature that someone else fills later.
    *  {@link Document.Sign} with `fieldName` set to its full name fills it rather
-   *  than creating a second field. Sets /SigFlags SignaturesExist without
+   *  than creating a second field. To reserve it for a document timestamp,
+   *  omit seedValue and lock, save and reopen, then pass the full name to
+   *  {@link Document.AddDocumentTimestamp}. Sets /SigFlags SignaturesExist without
    *  disturbing the bits already there. The widget draws an empty box — a thin
    *  grey border unless a border or background colour is given. Throws without
    *  mutating the document on a malformed argument, an out-of-range page, a
@@ -311,7 +313,8 @@ export class Form {
   }
 
   /** Generate appearance streams for every field, then drop the AcroForm
-   *  /NeedAppearances flag so the document renders identically everywhere.
+   *  /NeedAppearances flag. Text and choice widgets clip their content
+   *  inside the painted box without shortening the stored values.
    *  `{ format: true }` draws each field's `FormattedValue` where it has one.
    *  The valign option applies to this generation pass only. */
   GenerateAppearances(opts: FieldAppearanceOptions = {}): void {

@@ -158,9 +158,10 @@ strings + String INDEX), and `unicodeToGid` derived from it through
 ### `optimize.ts` dispatch
 
 `FontFile3` `/Subtype /Type1C` routes to `shrinkNameKeyedCff`; `CIDFontType0C`
-keeps `shrinkCff`. `/OpenType` whole-embeds with CFF outlines stay skipped
-(unchanged) — rewrapping a shrunk `CFF ` table into an `OTTO` sfnt is a separate
-concern and `assembleSfnt` already takes the tag when someone wants it.
+keeps `shrinkCff`. This phase skipped `/OpenType` whole-font programs.
+The [current optimizer](../../../test/optimize-otto.test.ts) can rebuild
+their `CFF ` table inside the sfnt. The [authoring writer](2026-07-13-cff-subsetting-design.md)
+instead emits a bare CID-keyed subset when possible.
 
 ## Testing
 

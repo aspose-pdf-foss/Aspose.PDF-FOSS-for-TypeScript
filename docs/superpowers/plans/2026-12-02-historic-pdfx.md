@@ -1,5 +1,11 @@
 # Historic PDF/X output editions
 
+> `ww8` · [Check the X-1a declaration](../../../test/fixtures/pdfx/PROVENANCE.md#check-the-x-1a-declaration).
+> Ghostscript's single key passes `'1a'`. The `'1a:2001'` target requires separate version and conformance entries.
+
+> `zud` · [Choose an output condition](../../../README.md#choose-a-pdfx-output-condition).
+> The [profile-free X-3 fixtures](../../../test/fixtures/pdfx/PROVENANCE.md#check-the-output-condition) test the space in `CGATS TR 001` under the family selector.
+
 Expose `'1a:2001'` and `'3:2002'` in the existing validation and conversion APIs. Keep the existing level selectors and their output defaults.
 
 1. Exercise historic identification, PDF 1.3, legacy restrictions and the X-4p path with focused validation tests. Centralize the mapping from target to edition and family.

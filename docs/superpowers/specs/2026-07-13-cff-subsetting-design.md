@@ -3,24 +3,19 @@
 **Issue:** aspose-pdf-foss-for-ts-y18 · Font embedding: CFF subsetting
 **Date:** 2026-07-13
 
-## Problem
+## Shipped behavior
 
-Embedded OpenType-CFF (`.otf`, `OTTO`) fonts are currently **whole-embedded**:
-`buildEmbeddedFont` (src/fontembed.ts) puts the entire `font.raw` sfnt into
-`FontFile3 /Subtype /OpenType` with `CIDToGIDMap /Identity`. Every glyph in the
-source font ships, regardless of use. We want a real subsetter that renumbers
-glyphs to the used set and prunes the CharStrings INDEX, charset, and subrs, then
-rewrites a compact, valid CFF.
-
-The `CffFont` class (src/cff.ts) already parses CFF (INDEX/DICT, charset,
-FDSelect/FDArray) and interprets Type2 charstrings for **rendering**. There is no
-CFF **writer** yet. This work adds one.
+The original writer embedded every glyph of an OpenType-CFF face.
+`buildEmbeddedFont` now uses `subsetCff` and keeps whole-face embedding
+as a fallback. See the [authoring example](../../../README.md#check-an-opentype-cff-subset)
+and [measurements](../notes/2026-12-19-cff-subsetting.md). Resource-limit
+errors propagate. CFF2-only input fails during loading.
 
 ## Key constraint: the draw-time contract
 
-Draw-time codes are baked into content streams as 2-byte Identity-H codes equal
-to the **original GID** (`EmbeddedFont.encode`). The embedded font must therefore
-map `original-GID-as-code → correct outline`.
+The CID is the original glyph ID. Normally the two-byte character code
+equals that CID. Where several source strings share a glyph, an encoding
+CMap can map distinct codes to the same CID.
 
 For a `CIDFontType0` + `FontFile3` descendant, `CIDToGIDMap` is **ignored** by the
 PDF spec — CID→GID resolution lives in the CFF program's own **charset**. So if we
@@ -134,7 +129,8 @@ The CFF (`else`) branch of `buildEmbeddedFont` becomes:
     baseTag = subsetTag(bytes);
     descriptor.set('FontFile3', alloc(flateStream(bytes, { Subtype: name('CIDFontType0C') })));
     cids = [...gidMap.keys()].sort((a, b) => a - b);
-  } catch {
+  } catch (caught) {
+    rethrowLimit(caught);
     // Exotic/malformed CFF: whole-embed the OTTO program, as before.
     baseTag = subsetTag(font.raw);
     descriptor.set('FontFile3', alloc(flateStream(font.raw, { Subtype: name('OpenType') })));
@@ -144,8 +140,8 @@ The CFF (`else`) branch of `buildEmbeddedFont` becomes:
 }
 ```
 
-`/W` and `/ToUnicode` stay keyed by the original GID (unchanged). The draw-time
-contract is untouched.
+`/W` uses the original GID as CID. `/ToUnicode` uses the character code,
+so aliases can extract to distinct strings.
 
 ### 3. Tests
 
@@ -166,10 +162,10 @@ contract is untouched.
   `CIDToGIDMap /Identity`.
 - Round-trip: a drawn glyph's original GID resolves through the emitted charset to
   the correct subset outline.
-- Fallback path: a deliberately-broken CFF still yields a valid whole-embed
-  (`/Subtype /OpenType`).
+- The fallback test checks that `/Subtype /OpenType` carries the original
+  bytes of a deliberately broken program. It does not test their rendering.
 
-Round-trip render/extract coverage satisfies "text still extracts/renders".
+Check extraction and ink on a [saved Nimbus Sans label](../notes/2026-12-19-cff-subsetting.md).
 
 ### 4. Docs
 

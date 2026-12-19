@@ -198,28 +198,18 @@ payload, and producers disagree. Ours is defined explicitly:
 > single-object PDF fragment** — written by `serialize.ts`, read back by
 > `ObjectParser`.
 
-Import treats a payload it cannot parse — a foreign producer's encoding, or
-corrupt base64 — as **absent, not as an error**: the element is dropped and the
-appearance is regenerated from the annotation's properties. So the round trip is
-byte-exact against our own output, and degrades to property fidelity against
-anyone else's, which is the best available outcome without a normative encoding
-to implement.
-
-This is a deviation from strict interoperability. It is recorded here, and any
-further divergence found during implementation gets an **As built:** note in
-this spec — the convention e1p used for its XML-module and async-wrapper
-deviations.
+**As built (`yuk`).** [Acrobat's stamp](../../../test/fixtures/xfdf/README.md#verify-the-stamp)
+uses base64 COS XML. A leading `<` after decoding and skipping whitespace
+selects `cosxml.ts`. It reads the `N` stream under `<DICT KEY="AP">` and
+its nested resources. `HEX` data retains filters. `ASCII` data is decoded
+already, so the reader removes `/Filter`. Only the single-object encoding
+above is written. Use [FDF for nested image streams](../../../README.md#preserve-annotation-artwork-in-xfdf)
+because the XFDF writer cannot represent them (`v0nv`).
 
 ### Fallback regeneration
 
-When no usable appearance arrives, `/AP` is regenerated from the imported
-properties using the existing generators. Those generators are currently welded
-into the creation functions in `annotation.ts` (`addMarkup`, `addSquare`,
-`addLine`, `addFreeText`, …), which take an options object and build a fresh
-annotation; there is no entry point that regenerates for an existing dict.
-
-The implementation extracts appearance *generation* into its own module,
-leaving `annotation.ts` with the model and the `Add*` API, and exposes:
+When no usable appearance arrives, `annotdata.ts` calls the drawing
+routine in [annotdraw.ts](../../../src/annotdraw.ts) on the imported dictionary.
 
 ```ts
 regenerateAppearance(doc: Document, dict: PdfDict): boolean  // false: no generator for this subtype
@@ -230,8 +220,8 @@ This mirrors the split that already exists between `annotation.ts` and
 grown to 1733 lines back toward one clear purpose. It is a refactor in service of
 this feature, not a general cleanup: only the generation functions move.
 
-Subtypes with no generator (`sound`, `caret`, a custom `stamp` with no incoming
-appearance) import with no `/AP`. That is reported, not thrown.
+An unreadable payload alone causes no skip. A square or caret can acquire a
+new drawing. A stamp or sound annotation can import without `/AP`.
 
 ## Cross-references between annotations
 
@@ -313,7 +303,7 @@ all. Everything annotation-level is reported.
 | `page` out of range | `skippedAnnots`, `"no such page"` |
 | `page` missing or non-numeric | `skippedAnnots`, `"missing page index"` |
 | Malformed coordinate list | `skippedAnnots`, `"malformed <attr>"` |
-| Unparseable `<appearance>` | Applied without it; appearance regenerated. Not reported as a skip. |
+| Unparseable `<appearance>` | Import continues and attempts regeneration where supported. |
 | No generator for the subtype | Applied with no `/AP`. Not reported as a skip. |
 | Dangling `/Popup` or `inreplyto` | Key dropped. Not reported. |
 

@@ -9,6 +9,34 @@ For [record filling](2026-12-19-interactive-forms-and-xfa.md), check the
 snapshot before the generator advances and retained widgets after merging.
 Use the same guide to compare custom calculations and display values.
 
+## Text field variants and actions
+
+Issue `kjdx` (`94dcec2a`) added two flags on the existing `TextField`.
+Run the [creation example](../../../README.md#create-file-selection-and-rich-text-fields)
+and inspect a saved copy. Compare fields by full name.
+
+- `FileSelect` is bit 21. Check that the value is still a path string.
+  Setting `Comb` on a file selection field or enabling file selection on
+  a comb field throws `RangeError`. Test both orders.
+- `RichText` is bit 26. Check the plain value, raw markup and derived text
+  separately. A markup assignment leaves `/V` alone. Check both string
+  and stream inputs. Disabling the flag retains `/RV`. Assigning
+  `RichTextValue = undefined` removes it.
+- Inspect [generated appearances](../../../test/field-rich.test.ts) after
+  regeneration. Check a styled run, the plain fallback for empty or broken
+  markup, password masking and comb cells.
+- [Field actions](../../../README.md#set-field-actions) share `/AA` with
+  widget triggers on a merged field. Change one trigger, delete another
+  with `null` and check that omitted actions and widget triggers survive.
+  A push button's separate activation action should also survive.
+
+For [signature fields](2026-12-19-document-timestamps-and-fields.md#check-the-field-and-the-page),
+compare the field tree and the page's annotation list.
+
+```sh
+npm test -- test/fieldflags.test.ts test/form-create.test.ts test/field-rich.test.ts test/richtext.test.ts
+```
+
 ## Text editing flags
 
 Run the [product code example](../../../README.md#set-text-editing-flags)
@@ -120,6 +148,31 @@ default resource pass after removing the last field that used a face.
 Review formulas that name a deleted input separately. Removing entries
 from the calculation order does not rewrite script text. For signed
 approvals follow the [signature checks](../../../README.md#clear-an-approval-signature).
+
+## Text and choice clipping
+
+Run the [narrow field example](../../../README.md#check-for-clipped-field-text)
+for `xv8`. Reopen the PDF and inspect the widget's normal appearance.
+The full value survives in `/V`. The background and border precede
+the clip, so the border itself stays visible.
+
+| Local widget size | Border | Expected clip |
+|---|---|---|
+| 190 × 20 | None or underline | `0 0 190 20 re W n` |
+| 190 × 20 | Solid or dashed, 2 pt | `2 2 186 16 re W n` |
+| 190 × 20 | Beveled or inset, 2 pt | `4 4 182 12 re W n` |
+| 190 × 20 | Solid, 10 pt | `0 0 190 20 re W n` because no inner height remains |
+
+For text, find `/Tx BMC`, `q`, the clip, the text operators, `Q` and
+`EMC` in that order. Replacing the marked content then replaces the clip
+with the text. Combo boxes and lists share the clip without the `/Tx`
+wrapper. Compare a long label and the list selection background. On a
+quarter turn, use the local `/BBox` dimensions. Check `clipOps` and
+`generateFieldAppearance` in [appearance.ts](../../../src/appearance.ts).
+
+```sh
+npm test -- test/appearance.test.ts test/form-appearance.test.ts test/form-style.test.ts test/form-valign.test.ts
+```
 
 ## Appearances, exports and saving
 

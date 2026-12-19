@@ -95,7 +95,10 @@ single stream.
 - `/BG` array → fill the BBox (gray/RGB/CMYK by component count).
 - `/BC` array → stroke an inset border at `/BS /W` width (default 1), honoring
   `/BS /S` (`S` solid, `D` dashed).
-- Subsequent text/content is clipped to the border-inset rectangle.
+- For text and choices, `generateFieldAppearance` inserts `re W n` after
+  painting the box (`xv8`). The text clip and body share the `/Tx` span.
+  See [clip dimensions](../notes/2026-12-18-form-template-editing.md#text-and-choice-clipping)
+  for underlines, bevels and widgets with no room inside the border.
 
 ### Text fields (`Tx`)
 

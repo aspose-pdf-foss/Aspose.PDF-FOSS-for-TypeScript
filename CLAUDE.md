@@ -188,8 +188,12 @@ The 34 image cases and three CFF name lists use committed references.
 Check both decoder results and a PDF render. In particular, JPEG
 `ImageInfo.Decode()` returns the original JPEG payload.
 
-`scripts/gen-jpx-fixtures.mjs` generates the original JPX test streams
-in `test/helpers/jpx-fixtures.ts`. The 28 `ext_*` streams come from a
+For `kec`, compare [the original JP2 and J2K ramp](docs/superpowers/notes/2026-12-16-jpx-acceptance.md#check-the-original-decoder)
+by comparing `ImageInfo.Decode()` and the `data` field of `DecodeJpx()`.
+Both paths unwrap leading filters and return interleaved colour bytes.
+`DecodeJpx()` also reports the grid, native precision and separate opacity.
+`scripts/gen-jpx-fixtures.mjs` generates the original streams in
+`test/helpers/jpx-fixtures.ts`. The 28 `ext_*` streams come from a
 separate pinned OpenJPEG corpus. See the [fixture provenance](test/fixtures/jpx/PROVENANCE.md)
 and [acceptance results](docs/superpowers/notes/2026-12-16-jpx-acceptance.md).
 Run `npm test -- test/jpx test/mask-render.test.ts test/limits-codecs.test.ts`
@@ -240,6 +244,17 @@ must be green. Target a single test file with `npx vitest run test/<name>.test.t
 - Use the [painted path checks](docs/superpowers/notes/2026-12-18-authoring.md#painted-paths-and-pdfua)
   on otherwise clean pages. Check warnings for a bare stroke, an artifact
   and a tagged Form. Check the symbol and optional barcode label separately.
+
+### Content editing, page composition and navigation (638, 639)
+
+- [Content editing checks](docs/superpowers/notes/2026-12-19-content-editing.md)
+  trace a match to its original stream and compare the results of redacting,
+  flattening and replacing text. Reopen a standalone save and check both
+  decoded content and object references. A painted box can conceal live text.
+- [Composition and navigation checks](docs/superpowers/notes/2026-12-19-composition-and-navigation.md)
+  compare a stamp with a fitted N-up cell and check which boxes and
+  interactive objects move. Verify label ranges and named destinations
+  against the same physical page after saving.
 
 ### Proof sheets, block rotation and Standard-14 advances (cyiw, 25u9, g6nt)
 
@@ -317,6 +332,16 @@ Compare a raster sample, standalone SVG markup and bundle assets separately.
   overlapping translucent objects. Inspect colour before reducing to
   [gray or bilevel output](README.md#choose-a-raster-output-format).
 
+### Timestamps, form fields and PDF/X conditions (zn6, jp31, kjdx, zud)
+
+- Run the [timestamp and signature field checks](docs/superpowers/notes/2026-12-19-document-timestamps-and-fields.md).
+  Check token validity and the signed revision separately. Reopen both a
+  prepared field and a newly allocated widget.
+- For [text field variants](docs/superpowers/notes/2026-12-18-form-template-editing.md#text-field-variants-and-actions),
+  check the stored markup, plain value, rendered appearance and field actions.
+- Compare [profile-free X-3 fixtures](test/fixtures/pdfx/PROVENANCE.md#check-the-output-condition)
+  under `ValidatePdfX('3')`. Run the historic edition checks separately.
+
 ### Layer removal, JPEG redaction and transparency (10p, 1hw, 076, 0k7)
 
 - [Remove a layer](docs/superpowers/notes/2026-12-19-layer-removal.md) and
@@ -327,6 +352,18 @@ Compare a raster sample, standalone SVG markup and bundle assets separately.
 - Compare [knockout groups](docs/superpowers/notes/2026-12-18-page-rendering.md#knockout-groups)
   with ordinary groups on the same backdrop. For [SVG transparency](docs/superpowers/notes/2026-12-18-page-rendering.md#svg-transparency-checks),
   distinguish checks on current markup from comparisons with saved pixels.
+
+### PDF/X declarations, field clipping, CFF and XFDF (ww8, xv8, y18, yuk)
+
+- Run [both X-1a checks](test/fixtures/pdfx/PROVENANCE.md#check-the-x-1a-declaration)
+  before conversion. Compare the raw single key with the two keys after
+  saving for 2001.
+- [Inspect the widget clip](docs/superpowers/notes/2026-12-18-form-template-editing.md#text-and-choice-clipping)
+  after border painting. Compare the visible text with the stored value.
+- [Measure the CFF subset](docs/superpowers/notes/2026-12-19-cff-subsetting.md)
+  before stream compression. Check outlines, extraction and fallback.
+- [Import the Acrobat stamp](test/fixtures/xfdf/README.md#verify-the-stamp)
+  and reopen the saved PDF. Check the image and mask references separately.
 
 ### Standards, document properties and colour conversion (72nc, 85l8)
 
@@ -1782,15 +1819,23 @@ Source (`src/`):
   **Invariant:** creation validates every argument *and* the whole field path
   before allocating any object, so a rejected call leaves the document
   byte-identical.
-  **Invariant:** appending into an *indirect* array mutates that array's own
-  object, not the dict that points at it — so `/AcroForm /Fields` and a page's
-  `/Annots` each join an incremental-update delta on their own account. This is
-  what the optional `TouchedObjects` seam on `ensureAcroForm`/`appendField`/
-  `attachWidget` is for; signing is the only caller that passes one, because
-  `Save()` rewrites the whole reachable model. Record only allocations and the
-  appended field or widget is silently dropped from the signed output. Creating intermediate nodes allocates, so the path is walked
-  twice — a single fused pass strands orphan nodes when a conflict is found
-  deeper down.
+  Creating intermediate nodes allocates, so walk the path twice to avoid
+  stranding orphan nodes when a conflict is found deeper down.
+  **Signature widgets (`jp31`)** — For a new signature or document timestamp,
+  `Document.attachSigWidget` passes the same `TouchedObjects` set through
+  `attachWidget`, `ensureAcroForm` and `appendField`. Record in-place changes
+  as well as allocations. An indirect `/Fields` or `/Annots` array needs its
+  own object number. A direct array changes its owner. Reopen and check the
+  field tree and page annotations independently. Keep `/SigFlags` handling
+  in the caller. A prepared field uses `fillFieldValue` and keeps its widget.
+  Ordinary creation can resolve a parent's `/Kids` and uses normal save tracking.
+  **Text variants (`kjdx`)** — Keep `FileSelect` and `RichText` on
+  `TextField` (/Ff bits 21 and 26). Enforce the comb and file selection
+  conflict in both setters and at creation. `RichTextValue` reads string or
+  stream markup and writes a string to `/RV`. Keep `/V` independent.
+  `RichTextPlain` extracts text for search. Test styled appearances as
+  well as the password and comb exceptions. Preserve widget triggers when
+  updating [field actions](README.md#set-field-actions).
   **Invariant:** terminal-ness cannot be read off `/Kids` alone. A kid with `/T`
   means an intermediate node and kids without `/T` mean widgets, but an *empty*
   `/Kids` is ambiguous: a node we just created stays empty until its first child
@@ -6140,10 +6185,14 @@ Source (`src/`):
   The format modules never import `Document`: `fdf.ts`/`fdfannot.ts` write PDF
   object syntax, `xfdf.ts`/`xfdfannot.ts` write XML over the dependency-free
   reader in **xml.ts**, with `xfdfannot.ts` owning the element/attribute table
-  that drives both directions. **cosxml.ts** is read-only and foreign: Acrobat's
-  `<appearance>` payload is not a one-object PDF fragment (ours) but base64 of an
-  XML COS serialization rooted at `<DICT KEY="AP">`, so `decodeAppearance` sniffs
-  the first byte and dispatches. We read both encodings and write only ours.
+  that drives both directions. After base64 decoding, `decodeAppearance`
+  checks the first non-whitespace byte. A `<` selects **cosxml.ts** (`yuk`),
+  which reads Acrobat's `<DICT KEY="AP">` and its `N` stream. The other
+  path parses one PDF object, the only encoding XFDF export writes.
+  `allocStreams` restores nested resources on import. FDF can export
+  them separately. XFDF export fails on nested streams (`v0nv`).
+  An unreadable payload alone causes no skip. `regenerateAppearance`
+  can draw a square but has no stamp generator.
   **formjson.ts** (`2srz.1`) is the JSON format, pure over the model like
   the other two. `collectFormData(doc, opts, typed)` fills
   `FormDataField.value` (the typed `Field.Value`) and `.options` only when
@@ -6254,6 +6303,11 @@ Source (`src/`):
 - **appearance.ts**, **da.ts**, **metrics.ts** — appearance-stream generation
   for form fields and annotations: Form XObject assembly, `/DA` parsing, and
   Standard-14 (AFM) glyph metrics.
+  **Clipping (`xv8`).** `generateFieldAppearance` adds `clipOps` to text
+  and choice bodies after `mkOps`. Keep the text clip inside `/Tx` with
+  the value so viewers can replace both. Use the local widget dimensions
+  and the border painter's inset. The generic XObject builder also serves
+  other widgets and has no such clipping rule.
   **Invariant (`cu3b`).** Every `Tf` operand must resolve in its appearance
   Form's own `/Resources /Font`. Keep the key required in `wrapTextBody`.
   The FreeText caller passes a bound font's key or `AP_FONT_KEY` (`F0`).
@@ -7383,8 +7437,11 @@ Source (`src/`):
   operations and associated `ActualText`, cloning shared Forms for the edited
   page. Quote operators keep their line and spacing effects. Clipping text
   prevents the edit because removing it would change later artwork.
-  **textedit.ts** — string/`RegExp` search
-  (`Search`/`searchText`) and same-font, no-reflow `ReplaceText`.
+  **textedit.ts** — string/`RegExp` search (`Search`/`searchText`) and
+  `ReplaceText` planning. Ordinary search skips hidden layers by default.
+  Replacement and text redaction include them. Replacement preserves
+  positioning operators by default. `adjust` can move following words,
+  redistribute space or reflow the paragraph.
   **Invariant:** `SearchOptions.region` uses `extractTables`' containment rule —
   a glyph is in or out by its quad's CENTROID, never partly in. Centroid rather
   than intersection makes the answer independent of glyph size, and two features
@@ -7406,10 +7463,11 @@ Source (`src/`):
   touched glyph becomes the characters no match covers, each match's
   replacement emitted at its ANCHOR — the first position a real glyph drew,
   never a space layout inserted. Several matches in one glyph are one edit.
-  **Invariant:** everything encodes before anything is edited, and a glyph
-  left with no characters is NEVER encoded — its font may be Type0, which
-  cannot encode, and a match merely running into it must not throw. It also
-  makes an EMPTY replacement delete Type0 text, where it used to throw.
+  **Invariant:** finish encoding before applying edits. A glyph left
+  with no characters needs no encoding. Deleting it can succeed even if
+  the original font cannot encode new text. For supported Identity-H/V
+  fonts, check both the `/ToUnicode` mapping and the drawable glyph.
+  Registered faces and fallback fonts can supply missing characters.
   **Invariant:** a glyph that draws NO text (a ToUnicode gap, an ornament)
   never enters `text`, so no match covers it by position. One lying between
   two glyphs of the SAME match in one show string is swept into that match's
@@ -8213,9 +8271,16 @@ Source (`src/`):
   added -- the MCID test on a `Do`, the form /Matrix and the CTM (no case
   asserted a box until `buildRepeatedFormsPdf`), and max(2, …) versus a flat 2
   (indistinguishable below six pages).
-- **editcontent.ts** (`EditableContent` — per-stream op model with Form-XObject
-  copy-on-write), **redact.ts** + **imageredact.ts** (`Redact`/`RedactText`:
-  remove glyphs, edit images and painted paths, prune orphaned resources),
+- **editcontent.ts** — `EditableContent` addresses each operator by Form
+  resource path, stream index and index within that parsed stream. It copies
+  the resource path on write. In **text.ts**, `mapRegions` includes edge
+  contact while a search region tests glyph centers. Obtain fresh addresses
+  after rewriting a stream.
+  **redact.ts** + **imageredact.ts** — `redactRegions` rebuilds each changed
+  stream once on a private page copy. Apply glyph, image and path edits
+  against the original indices, sanitize resources and commit before
+  painting. A redaction requires a full rewrite to remove history.
+  Supporting modules include
   **redactsemantics.ts** (scrub text restatements from enclosing marked
   content, its parent-tree owners and their ancestors),
   **redactformplacements.ts** (isolate repeated Form draws before region edits),
@@ -8225,10 +8290,13 @@ Source (`src/`):
   **redactformtree.ts** (give a copied tagged draw its own owners and MCRs in reading order),
   **redactapply.ts** (the annotation-driven half: `AddRedact`/`MarkRedactText`
   mark a region, `ApplyRedactions` consumes the marks and paints each one's
-  overlay), and **flatten.ts** (`FlattenAnnotations`/`FlattenForm`) — the
-  content-editing layer on top of `editcontent`. `redactapply.ts` is its own
-  module because redact.ts owns the destructive content surgery while the apply
-  layer reads annotation dicts and paints overlays.
+  overlay).
+  **flatten.ts** — `FlattenAnnotations` and `FlattenForm` append appearance
+  draws. Resolve the normal appearance and its `/AS` state first. Only a
+  missing `/AP` permits a supported viewer fallback. Count baked appearances,
+  including individual widgets. The form pass drops `/AcroForm` even when
+  skipped widgets remain on a page. Flattening a redaction preview leaves
+  the underlying content readable.
   **redactannots.ts** (`mssf`) runs after painting in `redactRegions` unless
   `keepAnnotations` is true. Normalize both rectangles and include touching
   edges. Skip unreadable rectangles in the geometry pass, then include
@@ -8303,8 +8371,14 @@ Source (`src/`):
 - **resizepages.ts** — `Document.ResizePages` plans page-space geometry per
   selected page and local explicit destinations by resolved array identity.
   All geometry is computed before the first content stream is allocated.
-- **compose.ts**, **booklet.ts** — page composition (`StampWith`, `Overlay`,
-  `NUp`, `Resize`, `Scale`) via shared imported Form XObjects. `booklet.ts` is
+- **compose.ts** — `StampWith` and `Overlay` use `placementMatrix` to
+  stretch imported Form artwork to the target box. `Overlay` imports once
+  for all selected pages. `NUp` uses `containMatrix` to center each page
+  without changing its proportions. `Resize` sets MediaBox and CropBox and
+  transforms existing content only with `scaleContent: true`. `Scale`
+  multiplies content and page boxes by the same factor. Use `ResizePages`
+  to update interactive geometry as well.
+  **booklet.ts** is
   the pure saddle-stitch model behind `Document.Booklet` — padding to a multiple
   of 4, the sheet-ordering permutation, signatures, and cell geometry including
   creep. It imports nothing and touches no PDF objects, so the arithmetic that
@@ -8336,9 +8410,12 @@ Source (`src/`):
   before pruning. Visibility gives `/VE` priority and cannot answer whether
   the deleted layer occurs anywhere in the dictionary. For indirect OCMDs
   in page `/Resources /Properties`, prune both keys, discard newly empty
-  dictionaries and remove mappings to those dictionaries or to the deleted
-  group. In `test/ocg.test.ts`, compare the surviving references with B's
-  reference after reopening because the writer may renumber objects.
+  dictionaries and remove their mappings. Reacquire B's reference
+  after reopening because the writer may renumber objects.
+  **Direct references (`lzf`).** `pruneProperties` also compares each
+  page property value with the deleted OCG reference. This check must run
+  even if no OCMD was emptied. [The direct-reference fixture](docs/superpowers/notes/2026-12-19-layer-removal.md#check-a-direct-layer-reference)
+  removes B. Assert `MC1` is absent and `MC0` still identifies A.
   **Invariant (`q1g2.1`):** `defaultConfigIfPresent()` is the READ-ONLY twin of
   `Default`, and the difference is not a nicety — `Default` goes through
   `ensureOcProps`, which WRITES `/OCProperties` into the catalog and calls
@@ -8787,7 +8864,13 @@ Source (`src/`):
   (**sfnt.ts**), subset TrueType `glyf` (**subset.ts**) and CFF (**cff.ts**
   parse, **cffsubset.ts** CID-keyed `CIDFontType0C` subset build with a
   whole-embed fallback, **cffstrings.ts** the 391 predefined SIDs behind
-  SID→glyph-name resolution), and emit Type0/Identity-H at `Save`.
+  SID→glyph-name resolution), and emit Type0 fonts at `Save`.
+  **CFF mapping (`y18`).** Keep glyph zero, inline local and global
+  subroutines and assign each subset glyph its original GID as CID in
+  the charset. Widths use CIDs. `/ToUnicode` uses character codes, which
+  can include aliases. `fontembed.ts` can preserve the whole sfnt as
+  `/OpenType` after a subset failure. Check the program subtype because
+  both branches prefix the font name.
   **Invariant (`fdcy.7`):** A name-keyed CFF charset maps glyph IDs to
   string IDs. Top DICT operator 15 selects ISOAdobe (0, 229 entries),
   Expert (1, 166) or ExpertSubset (2, 87), or points to a custom table.
@@ -10402,6 +10485,17 @@ Source (`src/`):
   **pdfuaconvert.ts**, **pdfxconvert.ts**, **pdfxcolor.ts**, **srgb.ts** —
   remediation (`ConvertToPdfA`, `ConvertToPdfUa`, `ConvertToPdfX`) with the
   bundled sRGB profile.
+  **Identification (`ww8`).** Keep the family selector `'1a'` compatible
+  with Ghostscript's single key and the two-key 2001 declaration.
+  `'1a:2001'` requires the latter. The family converter writes 2003 output.
+  **Output condition (`zud`)** — The `'3'` family selector accepts an
+  embedded profile before consulting the name. Keep the two X-3 fixtures
+  without profiles in `test/pdfx-real.test.ts`. Expect zero `OutputIntent`
+  errors for `CGATS TR 001` and one for `CGATS TR001`. Preserve internal
+  spacing. The registry snapshot in `pdfxvalidate.ts` also governs historic
+  intent metadata. Keep family compatibility aliases separate. Run the
+  [converter and edition checks](test/fixtures/pdfx/PROVENANCE.md#check-the-output-condition)
+  when updating either list.
   **Invariant (`q7hc.2`):** `UntaggedContent` means the `/MCID` RESOLVES to an
   element, not merely that the content carries one — a `BDC` naming a released
   or never-written `/ParentTree` slot is content in no structure tree. The
@@ -13178,9 +13272,16 @@ Source (`src/`):
   The interpreter skips non-painting modes 3 and 7, so invisible OCR text
   can appear in the semantic export and be absent from fixed output.
   **htmlfont.ts** maps families to CSS stacks and measured ascents.
-  **htmlfontembed.ts** rebuilds the Unicode map with **sfntwrite.ts** and
-  writes WOFF with **woffwrite.ts**. Existing sfnt programs retain their
-  glyph data. `fragment: true` drops the shell, including the generated
+  **htmlfontembed.ts** (`kkh`) shares a glyph map per PDF font dictionary.
+  Resolve composite glyphs by CID. Reuse an unclaimed single Unicode
+  scalar when possible and assign private-use characters otherwise.
+  **sfntwrite.ts** rebuilds the character map and **woffwrite.ts** emits
+  WOFF. `embed` checks sfnt `OS/2.fsType` bit 0x0002. `embed-all` bypasses
+  that check. [Check both output paths](docs/superpowers/notes/2026-12-18-html-export.md#check-embedded-fonts)
+  with the same input. Full HTML uses data URLs and bundles store WOFF
+  assets by content. [Check the map direction](docs/superpowers/notes/2026-12-18-html-export.md#verify-the-character-map)
+  (`6c88`). `buildCmap` expects code point → glyph ID. The sfnt and bare
+  CFF paths currently pass the inverse. `fragment: true` drops the shell, including generated
   font CSS and the rule that makes `.sel` spans transparent.
   **Invariant (`m9on`):** a Type 1 `/FontFile` is embedded too, converted to
   OpenType-CFF by `type1cff.ts` — the same path `AddFont` takes for a `.pfb`.
@@ -13339,8 +13440,12 @@ Source (`src/`):
   the catalog so conversion cannot resurrect a replaced file. Promote a direct
   specification at each original use before saving its shared indirect reference.
 - **embeddedfile.ts**, **collection.ts** — embedded-file attachments
-  (`Attachment`) and the `/Collection` portfolio layer. **pagelabels.ts** —
-  `/PageLabels` ranges; named destinations live in **outline.ts**.
+  (`Attachment`) and the `/Collection` portfolio layer.
+- **pagelabels.ts** — `/PageLabels` range starts and `PageLabelFor` use
+  zero-based indices. In **outline.ts**, `PageDest.page` is one-based.
+  **nametree.ts** writes modern `/Names /Dests` entries. A legacy `/Dests`
+  entry wins a name collision in `GetNamedDestinations`. A PDF string
+  reference can resolve an exact modern key first. Removal checks both.
 - **attachmentarchive.ts** — versioned ZIP round trip for document-level
   embedded files. Payload paths identify shared filespecs across name-tree
   keys and catalog `/AF`. Import validates metadata, hashes and limits before
@@ -15136,6 +15241,15 @@ Source (`src/`):
   **asn1.ts** + **cms.ts** primitives, with **cmskdf.ts** supplying the ECDH-ES
   key-agreement primitives (X9.63 KDF, `ECC-CMS-SharedInfo`, RFC 3394 AES key
   wrap) that `cms.ts` needs for EC recipient certificates.
+  **Document timestamps (`zn6`)** — Partition fields by `/Type /DocTimeStamp`
+  or `/SubFilter /ETSI.RFC3161`. Verify timestamp tokens and structural
+  findings on the stored revision through `VerifyDocumentTimestamps()`.
+  `VerifySignatures()` uses the presence of any valid document timestamp
+  and recognized DSS material for the [PAdES classification](README.md#interpret-the-reported-pades-level).
+  Legacy Adobe reports omit `padesLevel`. Check certificate trust and
+  revision coverage independently. A matching timestamp target must be an
+  empty signature field with a single widget on a page and no `/SV` or
+  `/Lock`. An unknown name creates a new invisible widget on page one.
   **sigedit.ts** previews [approval clearing](README.md#clear-an-approval-signature)
   (`lpfg.5`) on a private copy. Check DocMDP, FieldMDP and field locks in
   the signed and current revisions. Verify the incremental output before
@@ -15396,9 +15510,14 @@ Source (`src/`):
   program actually shows. **fontshrink.ts** blanks unused glyphs in place
   with `shrinkGlyf` for TrueType and `shrinkCff` or `shrinkNameKeyedCff`
   for CID-keyed and name-keyed CFF. Opt-in `{ images }` is **lossy**.
-  **imageusage.ts** tracks
-  the CTM to find each image's max effective DPI, **resample.ts** box-filters it
-  down, and **imageopt.ts** re-encodes to JPEG.
+  **Image optimization (`kqy`).** **imageusage.ts** visits each placement
+  of a Form and takes the maximum DPI over both axes and all placements
+  of each image stream. **resample.ts** applies a box filter when the
+  scale is below one. [Check both placement sizes](docs/superpowers/notes/2026-12-19-image-optimization.md#measure-both-placements)
+  because the largest draw can fall below the target. **imageopt.ts**
+  preserves the colour space and soft mask reference on a smaller JPEG
+  replacement. `lossy` records that the pass ran, even if every candidate
+  went into `skippedImages`. Compare file lengths separately.
   **Invariant:** shrinking preserves GID numbering and never renumbers — a usage
   scan that cannot prove itself complete must skip the font, not guess, since a
   wrong guess silently blanks a glyph that is actually shown.
@@ -16283,7 +16402,7 @@ output, and what the fixture does and does **not** cover:
 | `fixtures/xfa-dynamic/` | `PROVENANCE.md` | OPM Form 1644, the one genuinely **dynamic** XFA form found among ~110 OPM and other federal forms (Designer 8.0, `/NeedsRendering`, no AcroForm; US federal work), plus **pdf.js 6.3.289**'s XFA layout of it rendered in headless Chrome (`npm run gen:xfa`, not run by `npm test`). Three variants: as published, data-driven `<occur>` rows, and a page subform repeated across page breaks. Checks indexed names, placed boxes and repeated-page values. The [fixture record](test/fixtures/xfa-dynamic/PROVENANCE.md) explains the measured differences from pdf.js. Since `d3mq`, DoD DD 2875 and DD 1494 too, whose master-page layouts are checked against pdf.js on 3 and 14 pages (`master-goldens.json`; since `bkdi` DD 2875's body converts on pdf.js's 3 pages, unchecked, and since `164g.8` DD 1494's body is compared too, 14 pages field by field). pdf.js is a reimplementation: evidence, not Adobe conformance (`test/xfa-dynamic-oracle.test.ts`, `test/xfa-master-oracle.test.ts`) |
 | `fixtures/xfa/` | `PROVENANCE.md` | Hybrid XFA forms from **Adobe LiveCycle Designer 6.5** (IRS f1040 and fw9, US federal works). Since `164g.3` fw9 and the USCIS I-130/I-765 paginate onto all of Adobe's pages and rects (one `<pageArea>` reused for 6, 12 and 7 pages), which also found the 10pt check-button default. A static XFA form carries TWO independent descriptions of one field set — the template, and the `/AcroForm` LiveCycle generated from it — so `test/xfa-real.test.ts` strips `/AcroForm /Fields` in a copy, converts from the template ALONE, and compares names and RECTS against what Adobe wrote. It found the `<caption>` reserve rule the design had missed (worst rect error 229pt → 12pt) and confirmed where the layout chain begins, which no hand-built fixture could. Beside them, two USCIS hybrids (I-130, I-765), kept because they made conversion THROW (`cb07`): a repeated and an empty option, and an empty datum on a choice list. Since `d3mq`, DoD DD 1391 and DD 1155 (also Designer 6.5): the only FILLABLE master-page fields found in 92 federal forms, every one landing on Adobe's name and rect. Since `164g.10`, DoD DD 2952, three pages on three page areas reached by `breakBefore targetType="pageArea"`, fetched through the Wayback Machine because the DoD site refuses scripts: all 53 fields on Adobe's page and rect, and the master Reset named per PAGE AREA (`Page2[0]` on page 2). Since `164g.24`, DoD DD 350 (Designer 6.4), found by scanning 1,219 archived DD forms: four pages of ONE page area, its master Reset CREATED as `Page1[0]`..`Page1[3]` on Adobe's rect each time -- the only real bytes with a repeated master instance that is created rather than refused. Since `164g.33`, older revisions of DD 3183 (Designer 6.4) and DD 3019 (LiveCycle Designer 11.0), the only real bytes where a `<draw>` shares a field's or subform's name, so Adobe numbers the field after it `[1]`, and where an `<exclGroup>` has unnamed members; every name and radio export is Adobe's, and 8 DD 3019 rects are pinned as `164g.36`. Since `164g.35`, DoD DD 3218 (Designer 6.5), whose long flows of stated mm heights drifted 0.0145pt from Adobe until measurements were rounded to the millipoint, as Adobe's own `renderCache.bounds` show; it pins every vendored form to Adobe's 0.0005 output rounding. Since `164g.34`, DoD DD 3207 (Designer 6.4), holding two of the corpus's three check buttons beside a left caption that reserves space -- flush LEFT, which corrected 17vo's reading of the caption-less default. One producer, so evidence rather than conformance (`test/xfa-real.test.ts`) |
 | `fixtures/xfa-adobe/` | `PROVENANCE.md` | 140 dynamic XFA probes laid out by **Adobe Acrobat Reader 26.1** itself, each reporting Adobe's `xfa.layout` page and box for every node into a field on page 1, transcribed by hand from window captures into `adobe.json` (Reader will not save them). The oracle for splitting a positioned subform (164g.11): it showed Adobe splits one only under `keep intact="none"`, contrary to XFA 3.3's default, and pinned the split-consensus rules; 16 probes land every field on Adobe's page and box and 8 are refused by name. pdf.js cannot serve here -- it never splits a positioned subform. Since `164g.13`, 15 more (t40-t54) settled where Reader cuts a field between its lines -- a 1.2 x font size grid, a free cut below the text, a one-font-size floor moved by, not to -- and turned nine refused probes into matches. Since `164g.12`, 13 more (t27-t39) settled how an `lr-tb` splits between items and a table between rows -- per item, never per line, rows whole, whole-table column widths -- and that every fragment carries both margins, overruling 164g.8; 10 land every field and draw on Reader's page and box and 3 are refused naming 164g.13. Since `164g.14`, 18 more (t55-t72) settled adhesion and keep intact="pageArea" -- a chain moves together, a splittable next needs only its first piece, a pair that cannot fit an empty area runs past rather than moving, and a flowed pageArea splits like none, overruling p. 291 and p. 312. Since `164g.15`, 18 more (t73-t90) settled leaders and trailers -- every copy a new form instance, an absent occur one copy, a list counted per entry, the trailer reserved in every fit, a break trailer before the break and its leader after, and a template-level `<proto>` ignored -- overruling p. 315-316 and p. 322-323; all 18 land every field and draw on Reader's page and box. Since `164g.16`, t92-t95 settled a `breakAfter` inside a split subform -- it takes effect before what follows, and a trailing one still makes a page -- and t91 (`164g.23`) that U+2028 breaks the line, compared by its relative rule alone. Since `164g.9`, 15 qualified-pagination probes (q1-q15) report each page's page area too; they settled four rules XFA 3.3 contradicts or leaves open, and pdf.js cannot serve there either, starting every form on its first page area (`test/xfa-adobe-qualified-oracle.test.ts`). Since `164g.32`, t111-t120 (10 more) settle how tall a line of text is -- by font SIZE, never the face, 1.2s(n-1) + s, with a measured two-branch rule for a stated `lineHeight` -- which 164g.7 had read as hhea, pdf.js's answer; t111, t113 and t114 are recorded but not compared (Myriad Pro rows, and 164g.36's captions). Since `164g.26`, t127-t142 (16 more) settle how a field splits when it states a caption, insets, vAlign, a lineHeight, orphans or widows, mixed sizes, a comb or a non-text ui -- a grid of line bottoms below the caption and inset, moved by vAlign, each line 1.2 x its own size or the stated lineHeight with the short line first; orphans and widows over the whole plain-text value; a non-text field moves. Since `164g.30`, t143-t159 (17 more, `adobe-target.json`, `test/xfa-adobe-target-oracle.test.ts`) settle `<overflow target>` -- every overflow of its container follows it, a blank target blocks an inherited one, a positioned subform ignores its own, one naming nothing opens the next page -- with goldens DERIVED in page coordinates, since `pageSpan` mislabels a second content area's fragment. Since `164g.29`, t160-t176 (17 more, in `adobe.json`) settle `<bookend>` -- the leader a subform's first child and the trailer its last, through splits, in lr-tb and tables and on the root, one copy per instance, ignored on a positioned subform. Since `164g.31`, t177-t186 (10 more) settle every leader and trailer shape 164g.15 refused -- a still break lays its copies in place, a break inside a split chain lays them in the breaking subform's parent and none of the container's overflow copies, a split positioned subform reserves its trailer. One producer, one version (`test/xfa-adobe-oracle.test.ts`) |
-| `fixtures/xfdf/` | `README.md` | Acrobat's own XFDF appearance encoding |
+| `fixtures/xfdf/` | `README.md` | Acrobat stamp COS XML from PDFBOX-4437 (`yuk`). The 68-byte normal appearance is intact. Shortened image data tests structure only. |
 | `fixtures/xmp/` | `PROVENANCE.md` | An XMP packet written by **Adobe XMP Core 9.1**, vendored byte for byte from the `TutorialSample.pdf` that Acrobat Reader installs: an `xmpMM:History` Seq of three `parseType="Resource"` structs, a `DerivedFrom` struct, a `dc:title` language alternative and an empty `rdf:Bag`. It is the only Seq-of-structs packet we did not write. There is one producer, and it has no nested-Description or attribute-form struct. Beside it, `calibre-identifiers.xmp` is **calibre 7.26**'s `xmp:Identifier` Bag qualified by `xmpidq:Scheme`, written qualifier-first (`test/xmprdf-real.test.ts`) |
 | `fixtures/unicode/` | — | UAX #9 / #14 conformance data from Unicode |
 | `fixtures/commonmark/` | `PROVENANCE.md` | The official CommonMark 0.31.2 suite — 652 examples, run with no allowlist through the test-only oracle in `test/helpers/md-html.ts` |

@@ -1,7 +1,7 @@
 # OCMD `/VE` Interpretation (3sn) — Design
 
-> `10p` added cleanup of indirect page membership dictionaries after layer deletion.
-> See the [membership and removal checks](../notes/2026-12-19-layer-removal.md).
+> `10p` cleans up indirect membership dictionaries. `lzf` also removes
+> [properties pointing directly to a deleted layer](../notes/2026-12-19-layer-removal.md#check-a-direct-layer-reference).
 
 Issue: `aspose-pdf-foss-for-ts-3sn` — *OCG: interpret OCMD /VE visibility expressions*.
 

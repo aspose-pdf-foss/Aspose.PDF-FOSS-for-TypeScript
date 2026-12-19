@@ -1,5 +1,8 @@
 # OCG Authoring (hz2) Implementation Plan
 
+> Historical plan. For `lzf`, check [direct layer references](../notes/2026-12-19-layer-removal.md#check-a-direct-layer-reference)
+> after removing a layer used by `BeginLayer`.
+
 > `10p` added cleanup of indirect page membership dictionaries after layer deletion.
 > See the [membership and removal checks](../notes/2026-12-19-layer-removal.md).
 

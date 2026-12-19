@@ -1,6 +1,7 @@
 # Layer removal and membership cleanup
 
-Issue `10p` shipped in `fdd4de9c`. Start with [removing one layer](../../../README.md#remove-a-layer-and-its-content).
+Issues `10p` and `lzf` cover membership dictionaries and direct layer
+references. Start with [removing one layer](../../../README.md#remove-a-layer-and-its-content).
 The example reopens with only `Final` in the layer list and one path even
 when the path reader includes hidden content. For a visibility-only
 change, keep the layer and set `Visible` instead.
@@ -11,9 +12,26 @@ change, keep the layer and set `Visible` instead.
 npm test -- test/ocg.test.ts test/actions.test.ts test/outline-actions.test.ts
 ```
 
+## Check a direct layer reference
+
+Issue `lzf` shipped in `b66f8736`. In [the two-layer fixture](../../../test/helpers/build-ocg-pdf.ts)
+the page's `/Resources /Properties` maps `/MC0` straight to Layer A and
+`/MC1` straight to Layer B. Neither value needs an `/OCMD`.
+
+1. Save Layer B's reference and pass its handle to `RemoveLayer`.
+2. Before saving, check that `/MC1` is absent, `/MC0` remains and the
+   old B reference resolves to null. Removing the `/OC /MC1 BDC` block
+   alone would leave a dangling resource.
+3. Save and reopen. Check that `/MC1` is still absent and `/MC0` resolves
+   to Layer A. A stale object number might now resolve to an unrelated
+   object, so checking only for a non-null result misses the defect.
+
+The [regression cases](../../../test/ocg.test.ts) remove B here and
+remove A in the following membership test.
+
 ## Inspect a shared membership dictionary
 
-The [pruning fixture](../../../test/helpers/build-ocmd-prune-pdf.ts)
+Issue `10p` shipped in `fdd4de9c`. The [pruning fixture](../../../test/helpers/build-ocmd-prune-pdf.ts)
 has two optional-content groups, A and B. Page properties `P1` and
 `P2` point to indirect optional-content membership dictionaries.
 Remove A, inspect the live dictionaries, then save and reopen.

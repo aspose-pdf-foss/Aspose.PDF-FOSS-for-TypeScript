@@ -1,5 +1,8 @@
 # PDF → HTML `@font-face` embedding Implementation Plan
 
+> Historical plan. For `kkh`, see [fixed HTML font options](../../../README.md#embed-fonts-in-fixed-html)
+> and [checks for WOFF, bundles and Type 1](../notes/2026-12-18-html-export.md#check-embedded-fonts).
+
 > **For agentic workers:** REQUIRED SUB-SKILL: Use superpowers:subagent-driven-development (recommended) or superpowers:executing-plans to implement this plan task-by-task. Steps use checkbox (`- [ ]`) syntax for tracking.
 
 **Goal:** Add an opt-in `fonts: 'embed' | 'embed-all'` mode to fixed-mode HTML export that re-emits each PDF's embedded font programs as base64 WOFF `@font-face` rules, so text renders in the document's own faces.

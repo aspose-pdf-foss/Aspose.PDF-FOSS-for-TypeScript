@@ -1,5 +1,9 @@
 # XFDF / FDF Annotation Round-Trip Implementation Plan
 
+> `yuk` · The [Acrobat stamp check](../../../test/fixtures/xfdf/README.md#verify-the-stamp)
+> covers COS XML import. XFDF export still writes a single PDF object.
+> Use [FDF for nested streams](../../../README.md#preserve-annotation-artwork-in-xfdf).
+
 > **For agentic workers:** REQUIRED SUB-SKILL: Use superpowers:subagent-driven-development (recommended) or superpowers:executing-plans to implement this plan task-by-task. Steps use checkbox (`- [ ]`) syntax for tracking.
 
 **Goal:** Carry annotations through the FDF and XFDF data-exchange formats, alongside the form-field values that already travel there.

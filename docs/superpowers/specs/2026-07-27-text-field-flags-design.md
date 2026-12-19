@@ -1,5 +1,8 @@
 # Text-field flags: Multiline, Password, Comb, MaxLen, ReadOnly, Required
 
+> `kjdx` · [Create file selection and rich text fields](../../../README.md#create-file-selection-and-rich-text-fields).
+> [Verify field actions, stored markup and generated appearances](../notes/2026-12-18-form-template-editing.md#text-field-variants-and-actions).
+
 Issue: `aspose-pdf-foss-for-ts-dbpr.2`
 Epic: `aspose-pdf-foss-for-ts-dbpr` (interactive form-field creation)
 Builds on: `dbpr.1` (`docs/superpowers/specs/2026-07-27-form-field-creation-design.md`)

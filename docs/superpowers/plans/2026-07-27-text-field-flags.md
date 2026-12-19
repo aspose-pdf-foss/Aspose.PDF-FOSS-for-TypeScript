@@ -1,5 +1,8 @@
 # Text-Field Flags Implementation Plan
 
+> `kjdx` · [Create file selection and rich text fields](../../../README.md#create-file-selection-and-rich-text-fields).
+> [Verify field actions, stored markup and generated appearances](../notes/2026-12-18-form-template-editing.md#text-field-variants-and-actions).
+
 > `0sln` · [Spelling and scrolling flags](../../../README.md#set-text-editing-flags)
 > · [Current verification checks](../notes/2026-12-18-form-template-editing.md#text-editing-flags)
 

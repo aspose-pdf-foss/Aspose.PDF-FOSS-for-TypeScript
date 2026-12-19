@@ -10,45 +10,35 @@
 
 ## Context
 
-Redaction today is rectangle-driven: `page.Redact(rects, opts)` / `doc.Redact(page, rects, opts)`
-(`src/redact.ts`) truly remove text and images under caller-supplied page-space
-rectangles, prune orphaned resources, and paint an opaque marker box — but the
-caller must supply the rectangles. Separately, `page.Search(find)` /
-`searchText` (`src/textedit.ts`) locate a literal string or `RegExp` over the
-same word/line assembly as `GetText`, returning `TextMatch[]` where each match
-carries `quads: Rect[]` (one page-space box per line the match spans).
-
-`RedactText` closes the gap by driving `Redact` from a text search, so callers
-can redact by content instead of by geometry.
+[Phase 4](2026-06-19-redaction-editing-design.md) introduced rectangle
+redaction and positioned text search. `RedactText` connects them. Each
+`TextMatch` supplies a page-space rectangle per line in `quads`. A
+rectangle can touch a neighboring glyph outside the matched text.
 
 ## Scope
 
-Add `page.RedactText(find, opts?)` and `doc.RedactText(find, opts?)` that search
-the page(s) for `find` and redact every matched region, returning the number of
-occurrences redacted. No new option types — reuse `RedactOptions`
-(`color`, `scrubMetadata`).
-
-Non-goals: padding/expanding the matched quads, partial-image handling, OCR of
-rasterized text, and rotated-page device-space correction (all shared with the
-existing `Search`/`Redact` limitations).
+The page and document methods return a count of occurrences. They
+search text encoded in the page content, including hidden layers.
+For words stored only as pixels, supply explicit rectangles to `Redact`.
+[Partial image handling](../../../README.md#images-under-a-redaction)
+applies to either entry point.
 
 ## Behavior
 
-`redactText(doc, page, find, opts)` (new, `src/redact.ts`):
+1. `textRedactionRegions` in [redact.ts](../../../src/redact.ts) calls
+   `searchText` with `includeHidden: true` and the caller's `region`,
+   `ignoreCase` and `wholeWord` options. The region filters glyph centers
+   before layout. It does not clip the final removal rectangles.
+2. With no matches, return zero and leave metadata unchanged.
+3. Collect the line rectangles for all matches on each page. Call
+   `redactPage` once per matching page so all removals share a single
+   set of original operator addresses.
+4. Return the number of matches, even when one match covers several lines.
 
-1. `const matches = searchText(doc, page, find)`.
-2. If `matches` is empty, return `0` — a no-op: no content rewrite and no
-   metadata scrub (scrubbing is tied to an actual redaction happening).
-3. Flatten every match's `quads` into one `Rect[]` (`matches.flatMap(m => m.quads)`).
-4. One `redactPage(doc, page, rects, opts)` call — a single pass removes the
-   covered glyphs, prunes orphaned resources, and paints the markers, honoring
-   `opts.color` and `opts.scrubMetadata`.
-5. Return `matches.length` (occurrence count, mirroring `ReplaceText`).
-
-`page.RedactText(find, opts?)` → `redactText(this.doc, this, find, opts ?? {})`.
-
-`doc.RedactText(find, opts?)` → sum `page.RedactText(find, opts)` over
-`this.Pages`, returning the total occurrences (mirroring `doc.ReplaceText`).
+[Document.RedactText](../../../src/document.ts) finds all targets first.
+When several pages match, it checks affected Form placements and tagged
+bindings on each before applying the edits in order. Other errors, such
+as an image decode failure on a later page, can still interrupt the operation.
 
 ## API
 
@@ -60,16 +50,18 @@ RedactText(find: string | RegExp, opts?: RedactOptions): number
 RedactText(find: string | RegExp, opts?: RedactOptions): number
 ```
 
-`RedactOptions` (existing): `{ color?: [r,g,b] 0..1 (default black); scrubMetadata?: boolean }`.
+`RedactOptions` also controls the RGB marker `color` (default black),
+`scrubMetadata` and `keepAnnotations` (both default false). Pending
+redaction marks are left for `ApplyRedactions`.
 
 ## Errors
 
-Inherits `redactPage`/`checkRect` validation (a malformed rect throws
-`TypeError`, a partially-covered image throws `UnsupportedFeatureError`). A
-non-string / non-RegExp `find` yields no matches via `searchText` (returns `[]`
-→ no-op), matching `Search`.
+Use a string or `RegExp` query and give the search region as
+`[x0, y0, x1, y1]` with the smaller coordinates first.
+Unsupported paths or partial image edits can throw
+`UnsupportedFeatureError`. See [redaction coverage](../notes/2026-12-16-redaction-coverage.md).
 
-## Testing (`test/redact.test.ts` or a new `test/redact-text.test.ts`)
+## Testing ([search cases](../../../test/redact-search.test.ts))
 
 Using the existing redaction/search fixtures (programmatic page builders):
 
@@ -85,13 +77,8 @@ Using the existing redaction/search fixtures (programmatic page builders):
   metadata intact.
 - **Document level**: `doc.RedactText` sums across pages and redacts each.
 
-## README
+## Verification
 
-- Features "Redaction" bullet: mention `RedactText(find | RegExp)` as the
-  search-driven entry point layered over `Search` + `Redact`.
-- API-overview table: rows for `page.RedactText(find, opts?)` and
-  `doc.RedactText(find, opts?)`.
-- Limitations "Redaction is rectangle-driven" bullet: note that `RedactText`
-  now derives regions from a text search (still rectangle-based underneath, so a
-  neighboring glyph overlapping a match's union quad may be removed too; device
-  space assumes unrotated pages).
+Trace [a match back to its stream](../notes/2026-12-19-content-editing.md#trace-a-match-back-to-the-stream)
+and [inspect the saved redaction](../../../README.md#check-the-saved-redaction).
+Check adjoining glyphs as well as the matched text.

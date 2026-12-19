@@ -15,9 +15,12 @@ import { rewriteRgbToCmyk } from './pdfxcolor.js';
 import { describeXmpPackets } from './pdfaextfix.js';
 
 export interface PdfXConvertOptions extends OperationControlOptions {
-  /** Output-intent ICC profile to embed. Omitted → a registered-name intent. */
+  /** ICC profile for an embedded output intent. For a new intent this takes
+   *  precedence over an external reference or a registered name. */
   iccProfile?: { bytes: Uint8Array; n: 1 | 3 | 4; identifier?: string };
-  /** Registered characterization name used when no profile is embedded. */
+  /** Output condition identifier for a new name-based or external intent.
+   *  Defaults to 'CGATS TR 001'. Internal spaces matter. A name alone cannot
+   *  satisfy the PDF/X-4p profile requirement. Inspect unresolved findings. */
   outputCondition?: string;
   /** External profile URL/filename, required for '4p' without an embedded profile. */
   outputProfileRef?: string;

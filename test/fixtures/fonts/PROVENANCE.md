@@ -296,6 +296,11 @@ from. The test asserts the zero-transform, `OTTO` shape directly.
 
 ### What this face brings
 
+The [CFF subset check](../../../docs/superpowers/notes/2026-12-19-cff-subsetting.md)
+uses the original `.otf` to measure the program saved for a short label
+(`y18`). The WOFF2 comparison below exercises font reconstruction before
+any glyph selection.
+
 | | |
 |---|---|
 | glyphs | 855, name-keyed (not CID) |

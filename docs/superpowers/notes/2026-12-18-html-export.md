@@ -9,7 +9,7 @@ For semantic output, check [tables with page references on cells](2026-12-19-sem
 and [character styles](2026-12-18-extraction-fidelity.md#styles-and-content-streams).
 For the reverse conversion, see [HTML import](2026-12-18-html-import.md).
 
-For fixed output, check the [WOFF options](../../../README.md#export-pdf-to-html)
+For fixed output, check the [WOFF options](../../../README.md#embed-fonts-in-fixed-html)
 and [EOT decision](2026-12-09-eot-demand.md). Imported stylesheet fonts
 have separate [print checks](2026-12-12-html-print-fidelity.md).
 
@@ -30,6 +30,51 @@ A fragment intentionally omits the page styles and generated font CSS.
 ```sh
 npm test -- test/html.test.ts test/html-identity.test.ts test/html-raster-backdrop.test.ts test/html-forms test/text-render-mode.test.ts test/vertical-writing.test.ts test/export-bundle.test.ts test/control-export.test.ts test/export-emphasis.test.ts test/link-export.test.ts test/readme-api.test.ts
 ```
+
+## Check embedded fonts
+
+For `kkh`, run [the export example](../../../README.md#embed-fonts-in-fixed-html)
+on the [TrueType fixture](../../../test/helpers/build-optimize-pdf.ts)
+and [restricted, ligature and two-run fixtures](../../../test/helpers/build-embed-fonts.ts).
+Check both the returned HTML and the files referenced by its bundle counterpart.
+
+| Case | Expected check |
+|---|---|
+| `buildSimpleTtfPdf()` | Default fixed output equals `fonts: 'map'`. With `'embed'`, expect an inline `data:font/woff;base64,` URL and one `.woff` file in the bundle. |
+| `buildTwoRunTtfPdf()` | Both runs use the same PDF font dictionary. Count one `@font-face`. |
+| `buildRestrictedTtfPdf()` | `'embed'` skips the face with `fsType` bit `0x0002`. The `'embed-all'` test exercises the override. |
+| `buildLigatureTtfPdf()` | A glyph representing multiple characters gets a private-use character. Inspect the new character map and test copy and search separately. |
+| `fragment: true` | The result omits the generated font rules. Compare a complete document to see the font. |
+
+The [font tests](../../../test/html.test.ts) unpack WOFF and inspect
+TrueType, bare CFF, OpenType and Type 1 glyphs. Type 1 conversion can
+move `.notdef` to glyph zero. Check the selected outlines and advances,
+since a valid font file can still map to the wrong glyph.
+[Bundle tests](../../../test/export-bundle.test.ts) check asset reuse.
+
+```sh
+npm test -- test/html.test.ts test/export-bundle.test.ts test/woffwrite.test.ts test/sfntwrite.test.ts test/vertical-writing.test.ts test/raster-cid-encoding.test.ts
+```
+
+### Verify the character map
+
+Follow-up `6c88` records a defect reproduced on `fd9ad3c4` in both
+standalone HTML and split bundles. The sfnt and bare CFF paths in
+[the registry](../../../src/htmlfontembed.ts) pass a glyph-ID-to-character
+map to [the writer](../../../src/sfntwrite.ts), which takes a character
+code point as its key. The Type 1 conversion builds a separate map.
+
+1. Export `buildSimpleTtfPdf()`, `buildSimpleCffPdf()` and
+   `buildCffOttoPdf()` with `mode: 'fixed', fonts: 'embed'`. Read the
+   character in the span and unpack the WOFF with [`sfntFromWoff`](../../../src/woff.ts).
+2. Use [`parseSfnt`](../../../src/sfnt.ts) and check `cmapLookup(65)`
+   for `A`. The expected glyph ID is 1. Each fixture instead returned
+   `undefined` and contained the entry `1 → 65`.
+3. Repeat with `buildLigatureTtfPdf()`. The span contains U+E000.
+   Expect `57344 → 1`. The observed entry was `1 → 57344`.
+4. Compare the `.woff` asset in `bundle.files` with the inline data URL.
+   Both exhibited the same reversed entries. A nonempty map and a
+   parseable font do not establish that the browser can display the span.
 
 ## Check the backdrops
 

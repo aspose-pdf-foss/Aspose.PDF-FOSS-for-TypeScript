@@ -2,7 +2,7 @@ import { describe, it, expect } from 'vitest';
 import { readFileSync } from 'node:fs';
 import { Document } from '../src/index.js';
 
-/** Real-world PDF/X-3, produced by Ghostscript's own `-dPDFX` path. See
+/** PDF/X-1a, X-3 and X-4 family checks on Ghostscript `-dPDFX` output. See
  *  fixtures/pdfx/PROVENANCE.md. The builders in helpers/build-pdfx-pdf.ts
  *  cannot catch what this covers: our validator and our builder agreeing with
  *  each other and both disagreeing with ISO 15930. */
@@ -42,10 +42,8 @@ describe('ValidatePdfX — real-world PDF/X-1a', () => {
   });
 
   it('accepts the 2001 vintage of the X-1a identification string', () => {
-    // The counterpart to the X-3 vintage split: ISO 15930-1:2001 defines
-    // PDF/X-1a:2001, ISO 15930-4:2003 defines PDF/X-1a:2003. Until this
-    // fixture the :2001 arm of xVersionStrings('1a') was reasoned from the
-    // standard, never witnessed.
+    // Pin Ghostscript's single key independently of the family verdict (ww8).
+    // The dated target requires PDF/X-1:2001 plus a separate conformance key.
     const doc = Document.Open(fixture('ghostscript-x1a.pdf'));
     const info = doc.resolve(doc.trailer.get('Info')) as Map<string, any>;
     const v = doc.resolve(info.get('GTS_PDFXVersion')) as { bytes: Uint8Array };

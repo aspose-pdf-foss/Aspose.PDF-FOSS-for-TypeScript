@@ -1,5 +1,8 @@
 # Image Optimization (`doc.Optimize({ images })`) Implementation Plan
 
+> Historical plan. For `kqy`, use the [current settings](../../../README.md#downsample-photographs)
+> and [shared image checks](../notes/2026-12-19-image-optimization.md) to verify output.
+
 > **For agentic workers:** REQUIRED SUB-SKILL: Use superpowers:subagent-driven-development (recommended) or superpowers:executing-plans to implement this plan task-by-task. Steps use checkbox (`- [ ]`) syntax for tracking.
 
 **Goal:** Add a fourth, opt-in, lossy concern to `doc.Optimize` that downsamples image XObjects to a target DPI and recompresses them as JPEG at a target quality.

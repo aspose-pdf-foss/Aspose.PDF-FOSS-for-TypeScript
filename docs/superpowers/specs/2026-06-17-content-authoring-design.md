@@ -17,8 +17,9 @@ redaction fill boxes, flattening).
 
 ## Roadmap (the larger plan this spec opens)
 
-Four areas of currently-unimplemented PDF functionality, sequenced by
-dependency. Each item later gets its own spec → plan → implementation cycle.
+The original roadmap ordered the first four phases by dependency.
+Phase 5 followed with page composition and navigation. The linked
+designs describe the features that shipped.
 
 | Phase | Deliverable | Depends on | Rationale |
 |---|---|---|---|
@@ -27,7 +28,8 @@ dependency. Each item later gets its own spec → plan → implementation cycle.
 | **2a** | **Encrypted Save** — RC4 + AESV2/AESV3 output | `crypto.ts` (exists) | Self-contained; closes the #1 README limitation |
 | **2b** | **Form appearance generation** — render filled fields, drop `/NeedAppearances` | Phase 1 | Needs a drawing layer to paint values |
 | **3** | **Annotations** (create/edit highlights, links, stamps, text notes) + **XMP metadata** | Phase 1 for annot appearances; XMP independent | Builds on the drawing layer |
-| **4** | **Redaction & editing** — text search/replace, true content removal, flatten fields/annots | Phases 1–3 + text extraction | Most complex; security-sensitive; consumes the rest |
+| **4** | [Redaction and editing](2026-06-19-redaction-editing-design.md) (`638`) | Phases 1–3 and text extraction | Locate, replace or remove content and flatten appearances |
+| **5** | [Page composition and navigation](2026-06-22-page-composition-navigation-design.md) (`639`) | Content splicing, resource copying and destination codecs | Place pages, change geometry and manage labels and destinations |
 
 Phase 1 itself is scoped to two modules: **A — `PageGraphics`** and
 **B — `page.AddImage`**. Richer text (formerly "Module C") is deferred to Phase

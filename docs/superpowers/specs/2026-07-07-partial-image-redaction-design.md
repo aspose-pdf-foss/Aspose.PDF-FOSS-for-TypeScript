@@ -9,10 +9,10 @@
 
 ## Goal
 
-Extend redaction to images that a redaction region covers only *partially*.
-Today a partially-covered image throws `UnsupportedFeatureError`; instead,
-decode the image, destroy only the covered pixels, and re-encode it — so the
-covered area's data is gone while the rest of the image survives.
+The [original redaction engine](2026-06-19-redaction-editing-design.md#r2--image-removal)
+refused partial coverage. This extension decodes supported images, replaces
+the covered pixels and re-encodes the result. See the [current image rules](../../../README.md#images-under-a-redaction)
+for supported formats and cases that still throw `UnsupportedFeatureError`.
 
 Acceptance (from the issue): redacting over a region covering part of an image
 removes only the covered pixels (re-encoded), leaving the rest; vitest; README

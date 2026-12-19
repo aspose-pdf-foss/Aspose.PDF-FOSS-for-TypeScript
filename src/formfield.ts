@@ -347,6 +347,8 @@ export class Field {
 
   /** Regenerate this field's appearance stream(s) from its current value, so the
    *  result renders without relying on a viewer honoring /NeedAppearances.
+   *  Text and choice appearances clip overflow after painting the border.
+   *  The full value remains available through {@link Value}.
    *  `{ format: true }` draws `FormattedValue` where there is one. A password
    *  field stays masked either way: masking happens inside appearance
    *  generation, after this substitution. */
@@ -577,8 +579,9 @@ export class TextField extends Field {
     this.setFlag(FF_COMB, v);
   }
 
-  /** /Ff FileSelect (spec bit 21): the value is the pathname of a file whose
-   *  contents are submitted, rather than text in its own right. */
+  /** Ask the viewer to treat /V as a file path for submission (/Ff bit 21).
+   *  The setter neither opens nor attaches the file. Enabling this on a comb
+   *  field throws RangeError. */
   get FileSelect(): boolean { return (this.ff & FF_FILESELECT) !== 0; }
   set FileSelect(v: boolean) {
     if (v && (this.ff & FF_COMB))
@@ -602,25 +605,18 @@ export class TextField extends Field {
   get DoNotScroll(): boolean { return (this.ff & FF_DONOTSCROLL) !== 0; }
   set DoNotScroll(v: boolean) { this.setFlag(FF_DONOTSCROLL, v); }
 
-  /** /RV, the rich text value: an XHTML-subset document per the specification's
-   *  rich text conventions, or undefined when absent. /V still carries the
-   *  plain-text equivalent, and that is what the generated appearance draws —
-   *  nothing here renders markup.
-   *
-   *  Read from either shape: we write the string form, but a producer may use a
-   *  stream and Acrobat does for anything sizeable. */
+  /** Raw XHTML markup from a string or stream /RV. Assign a string with
+   *  {@link RichText} enabled or assign undefined to remove /RV. The setter
+   *  leaves /V unchanged. Keep Value in sync and regenerate appearances
+   *  after editing to draw the supported styling. */
   get RichTextValue(): string | undefined {
     return readRichTextValue(this.doc, this.Dict);
   }
 
-  /** /RV reduced to plain text: the markup stripped, with a line break between
-   *  block elements. Undefined when /RV is absent or will not parse.
-   *
-   *  A SIBLING of {@link RichTextValue} rather than a change to it. That one
-   *  returns markup and must keep doing so --  writes it into
-   *  FDF/XFDF verbatim -- but a caller who reads it expecting text gets
-   *  something where searching for  finds nothing and searching
-   *  for  matches a tag name. This is the entry for reading it as text. */
+  /** Searchable text derived from /RV, with line breaks between blocks.
+   *  Returns undefined for absent or unparseable markup. Use
+   *  {@link RichTextValue} to preserve markup for FDF/XFDF interchange.
+   *  Reading this property leaves the independent /V value unchanged. */
   get RichTextPlain(): string | undefined {
     const markup = readRichTextMarkup(this.doc, this.Dict);
     return markup === undefined ? undefined : richTextToPlain(markup);

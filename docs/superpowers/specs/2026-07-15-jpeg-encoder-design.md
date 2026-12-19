@@ -5,9 +5,8 @@
 
 ## Problem
 
-The tree has no *production* JPEG encoder. `jpeg.ts` is decode-only (baseline,
-progressive, arithmetic, lossless, hierarchical) and `pngencode.ts` is the only
-encoder under `src/`.
+Before `aw0` the production code could decode JPEGs but had no JPEG
+encoder with a quality setting.
 
 `test/helpers/build-jpeg.ts` does contain a fixture-grade baseline encoder, but
 it cannot serve this purpose, and the reasons are the whole point of this issue:
@@ -17,23 +16,18 @@ length, so it barely compresses. Those are deliberate choices for a fixture
 generator and exactly the two things a production encoder must do properly. See
 "Relationship to build-jpeg.ts" below.
 
-Issue `kqy` (Optimize: image downsampling + recompression) cannot honor its
-"target quality" acceptance criterion without one: re-encoding a photographic
-image as Flate would grow it several-fold. The encoder is the blocker, and it is
-a substantial from-scratch subproject with its own test surface, so it is
-specced and landed on its own rather than as a sub-task of the optimizer.
-
-This is the same split the `doo` spec made when it moved images out of
-`Optimize`: a hard dependency, not a preference.
+The encoder shipped separately from the [optimizer](2026-07-15-document-optimize-design.md).
+Issue `kqy` uses it for opt-in recompression, with optional downsampling.
+For baseline and progressive output see the [shared image checks](../notes/2026-12-19-image-optimization.md).
 
 ## Scope
 
 Sequential **baseline** DCT, 8-bit precision, 1/3/4 components, with per-image
 optimized Huffman tables.
 
-**Out of scope** — progressive, arithmetic, 12-bit, lossless, hierarchical, and
-restart markers. Nothing in the tree needs to *write* them; the decoder already
-covers *reading* them. Adding a mode later is additive.
+The original design excluded progressive, arithmetic, 12-bit, lossless
+and hierarchical output and restart markers. [The image pass](../../../README.md#downsample-photographs)
+now supports progressive output with spectral selection.
 
 `encodeJpeg` is **internal**, like `encodePng`: imported by its consumers, not
 re-exported from `index.ts`. It gains a public surface only if and when a public
@@ -239,8 +233,8 @@ it lands.
 
 ## Follow-up
 
-- **aspose-pdf-foss-for-ts-kqy** — `Optimize({ images })`: placement/DPI scan,
-  resampling, re-embed, report. Blocked on this issue; gets its own spec.
+- [`kqy`](2026-07-15-image-optimization-design.md) shipped the placement
+  scan, resampling, JPEG replacement and per-image report.
 - **aspose-pdf-foss-for-ts-w6m** — check in real-world JPEGs from a trusted encoder
   (baseline gray/RGB/CMYK, 4:4:4 and 4:2:0), mirroring what `da9` does for
   `.woff2`. Validates `decodeJpeg` against non-synthetic bytes and closes the

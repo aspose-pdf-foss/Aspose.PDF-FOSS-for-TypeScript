@@ -231,7 +231,8 @@ export function writeAnnots(annots: AnnotData[]): XmlNode {
  *
  *  The XFDF standard does not pin this payload down and producers disagree, so
  *  this encoding is ours. decodeAppearance treats anything it cannot read as
- *  absent, which keeps a foreign file importable at property fidelity. */
+ *  absent. Nested streams in resources require the FDF writer, which
+ *  can allocate a separate object for each one. */
 export function encodeAppearance(stream: PdfStream): string {
   const body = serializeObject(stream);
   const head = new TextEncoder().encode('1 0 obj\n');
@@ -254,7 +255,7 @@ function firstByte(bytes: Uint8Array): number {
  *  PDF fragment, see encodeAppearance) and Acrobat's COS-as-XML (see
  *  cosxml.ts). Returns undefined for anything unusable — a third encoding,
  *  corrupt base64, or an object that is not a stream — so the caller
- *  regenerates the appearance instead of failing the import. */
+ *  can regenerate the appearance for subtypes with a drawing routine. */
 export function decodeAppearance(b64: string): PdfStream | undefined {
   const trimmed = b64.trim();
   if (trimmed === '' || /[^A-Za-z0-9+/=\s]/.test(trimmed)) return undefined;

@@ -10,7 +10,9 @@ import { AUTHORING_FONTS, driverFor, type AuthoringFont } from './stamp.js';
 import { resolveHyphenation, type HyphenationOptions } from './hyphenate.js';
 import { rethrowLimit } from './errors.js';
 
-/** Options for `ReplaceText` on a page or a document. */
+/** Options for `ReplaceText` on a page or a document. Edits always include
+ *  hidden layers, even if the inherited `includeHidden` option is false.
+ *  A region limits matches. Adjustments can move text outside it. */
 export interface ReplaceTextOptions extends Omit<SearchOptions, 'actualText' | 'glyphRecovery'> {
   /** Fonts to write a character in when the matched glyph's own font cannot
    *  draw it, tried in order: one of the 12 Latin Standard-14 faces by name, or
@@ -32,9 +34,8 @@ export interface ReplaceTextOptions extends Omit<SearchOptions, 'actualText' | '
    *  scaling applies, so `fontSize: 12` draws 12pt whatever its `Tf` said.
    *  Default: the matched text's size. */
   fontSize?: number;
-  /** The replacement's fill colour as [r, g, b] in 0..1. The colour in force
-   *  before is restored after it, in its own colour space. Stroked text (`Tr`
-   *  1, 2, 5, 6) keeps its stroke colour. Default: the matched text's. */
+  /** Replacement RGB in 0..1. Also sets the stroke for stroked text.
+   *  Previous colours are restored in their own colour spaces after the run. */
   color?: [number, number, number];
   /** What happens to the rest of the line when the replacement is wider or
    *  narrower than what it replaced (u3l5.4). `'none'` (the default) changes

@@ -125,8 +125,9 @@ export class ImageInfo {
    *  resolves shared dictionaries and returns Math.ceil(Width / 8) bytes
    *  per row. Skip row padding. Use `Page.ToPixels` for the
    *  rendered result including masks, `/Decode` and page transforms.
-   *  JPXDecode returns interleaved 8-bit colour samples without opacity.
-   *  Use {@link DecodeJpx} for the separate alpha plane and source metadata. */
+   *  JPXDecode returns strict, interleaved 8-bit colour samples without
+   *  opacity. Use {@link DecodeJpx} for the same samples with decoded
+   *  dimensions, channel count, source precision and separate opacity. */
   Decode(): Uint8Array {
     return decodeImageStream(this.doc, this.stream);
   }

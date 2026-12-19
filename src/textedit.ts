@@ -392,9 +392,9 @@ function streamKey(addr: ContentAddr): string {
 }
 
 /** Replace every occurrence of `find` with `replacement`, written in place
- *  through the F1 op-list. No layout reflow: positioning operators are
- *  preserved, so a wider replacement may overlap and a narrower one may leave
- *  a gap. Returns the number of occurrences replaced — a match made only of
+ *  through the content operator list. By default, positioning operators are
+ *  preserved. `adjust` can move following text, change word gaps or reflow
+ *  affected paragraphs. Returns the number of occurrences replaced. A match made only of
  *  spaces layout inserted draws nothing, edits nothing and is not counted.
  *
  *  Removing a `Tj` the edit emptied shifts the index of every later operator in
@@ -411,13 +411,11 @@ function streamKey(addr: ContentAddr): string {
  *  lose their matched glyphs. Several matches inside one glyph become ONE edit.
  *
  *  **Invariant:** everything is encoded before anything is edited, so a
- *  refused call leaves the document byte-identical. A replacement is encoded
- *  in its anchor glyph's font, residue in its own glyph's font, and a glyph
- *  left with no characters is never encoded at all — its font may be one that
- *  cannot encode (Type0). So an EMPTY replacement deletes Type0 text, while
- *  writing any character into a Type0 glyph — a replacement or a residue —
- *  throws {@link UnsupportedFeatureError}, as does any character a simple
- *  font cannot represent. */
+ *  planning refusal leaves the document byte-identical. A complete deletion
+ *  needs no new codes. For replacement text and surviving parts of ligatures,
+ *  check the available font programs, including supported Identity-H and
+ *  Identity-V fonts. A character no available font can draw throws
+ *  {@link UnsupportedFeatureError} unless `onUndrawable` handles it. */
 export function replaceText(
   doc: Document, page: Page, find: string | RegExp, replacement: string,
   opts?: ReplaceTextOptions,

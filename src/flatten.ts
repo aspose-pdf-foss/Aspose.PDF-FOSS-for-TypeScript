@@ -109,12 +109,13 @@ function flattenPageAnnots(doc: Document, page: Page, accept: (a: PdfDict) => bo
 }
 
 /**
- * Flatten every visible, appearance-bearing annotation on `page`: draw its
- * /AP /N appearance into the page content at its /Rect and remove it from
+ * Flatten every visible annotation with a resolvable appearance on `page`.
+ * Draw its normal appearance or supported viewer fallback at /Rect and remove it from
  * /Annots. Hidden / NoView annotations, /Popup note windows, and those lacking a
  * usable appearance are never drawn; they stay in /Annots, except for a popup
  * whose parent markup was baked, which is dropped with it. Returns the number of
- * annotations flattened.
+ * appearances baked. This pass can paint widgets while leaving their fields
+ * in /AcroForm. Use `flattenForm` to regenerate fields and drop that tree.
  */
 export function flattenAnnotations(doc: Document, page: Page): number {
   return flattenSelectedAnnotations(doc, [page]);

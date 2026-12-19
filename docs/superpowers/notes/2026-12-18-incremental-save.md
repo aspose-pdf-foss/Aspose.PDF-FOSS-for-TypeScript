@@ -32,6 +32,9 @@ For the current defaults on protected files, see
 
 ## Check the selected save path
 
+For a signature or document timestamp, [trace the field and widget](2026-12-19-document-timestamps-and-fields.md#follow-an-incremental-append).
+Verify both the original byte prefix and page membership after reopening.
+
 - An unchanged ordinary unsigned input can acquire an empty `0 0` xref
   subsection on explicit append. An unchanged reopened signed or AppendOnly
   input on the preservation path returns its original bytes.

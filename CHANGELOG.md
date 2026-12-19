@@ -535,7 +535,10 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   `'1a:2001'` or `'3:2002'` to `ConvertToPdfX` and `ValidatePdfX`.
   The unqualified conversion targets keep their 2003 defaults. Qoppa's
   edition-specific profiles passed four saved samples, including RGB artwork
-  explicitly converted to CMYK and a color-managed Lab job (`z9l5.4`).
+  explicitly converted to CMYK and a color-managed Lab job. The original
+  [Ghostscript X-1a sample](test/fixtures/pdfx/PROVENANCE.md#check-the-x-1a-declaration)
+  passes the family check but lacks the two entries required together
+  for 2001 output (`z9l5.4`, `ww8`).
 
 - **Import animation frames as PDF pages and export lossless WebP.**
   `AddImagePages` composites GIF frames in the base package. Set
@@ -2883,7 +2886,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   shapes and the matching rule — a prefix such as `ab` is not covered by `a` —
   follow pyHanko. A lock's level, PDF 2.0's `/Lock /P`, is covered below. (puep.4)
 
-- **`AddDocumentTimestamp` fills a prepared signature field.** Given a
+- **`AddDocumentTimestamp` fills a [prepared signature field](README.md#prepare-a-timestamp-field).** Given a
   `fieldName` naming an empty signature field — one made with
   `AddSignatureField` or by another tool — the document timestamp now goes
   into that field instead of a new invisible `Timestamp<n>` beside it, which
@@ -4697,7 +4700,10 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   edit combo and list box options by export value and refresh the displayed
   labels and selection (`as76`). [`Form.RemoveField`](README.md#remove-a-field)
   removes a terminal field, all its widgets and newly empty parent branches
-  (`4nzl`). Text fields gained `FileSelect`, `RichText` (`kjdx`) and
+  (`4nzl`). Text fields gained [file selection and rich text](README.md#create-file-selection-and-rich-text-fields)
+  with separate plain and XHTML values. All field types gained
+  [additional actions](README.md#set-field-actions) for keystrokes, formatting,
+  validation and calculation (`kjdx`). Text fields also gained
   [spelling and scrolling flags](README.md#set-text-editing-flags)
   (`DoNotSpellCheck`, `DoNotScroll`, `0sln`). [Push buttons](README.md#position-a-push-button-icon)
   gained icon positions below, left and right of the caption (`/TP` 3,
@@ -4711,7 +4717,14 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 - **Table authoring and rendering** — `createTable` builds a page-independent model of rows and cells over a table→row→cell style cascade (borders, background fills, alignment, padding) with fixed and fractional column widths and `colSpan`; `page.AddTable` lays it out and paints each page block through the stamping primitives. Multi-page overflow works either manually through a re-drawable remainder or by auto-pagination, with repeating header rows embedded in the continuation, and cells may hold images (aspect-fit). (`49l`)
 
-- **PDF/X validation and conversion** — `doc.ValidatePdfX(level)` checks a curated, machine-decidable subset of ISO 15930 at `'1a'`/`'3'`/`'4'`/`'4p'`, and `doc.ConvertToPdfX` remediates toward it. Conversion never silently alters printed appearance: live transparency, non-embeddable fonts, RGB rasters and annotations overlapping the trim area are reported unresolved rather than rewritten, and the RGB→CMYK rewrite is opt-in because a naive conversion without the destination profile produces wrong ink on press. Ghostscript-produced real-world files back the rules — four conformant, one deliberately not. (`i9n`)
+- **PDF/X validation and conversion** — `doc.ValidatePdfX(level)` checks a
+  subset of ISO 15930 for `'1a'`, `'3'`, `'4'` and `'4p'`. `doc.ConvertToPdfX`
+  reports unresolved transparency, missing fonts, RGB raster images and
+  annotations crossing the trim area. Approximate RGB-to-CMYK conversion
+  requires explicit opt-in. The [Ghostscript X-3 comparisons](test/fixtures/pdfx/PROVENANCE.md#check-the-output-condition)
+  exercise both spellings of the name without an embedded profile.
+  `CGATS TR 001` passes the name check and `CGATS TR001` fails.
+  (`i9n`, `zud`)
 
 - **Patterns, soft masks, blend modes and transparency groups** — Both
   backends support tiling and shading patterns, luminosity and alpha soft
@@ -4723,11 +4736,24 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   also require a buffer. The rasterizer handles isolated and non-isolated
   knockout. SVG approximates both with ordinary groups. (`a6i`, `076`)
 
-- **FDF and XFDF data exchange** — `ExportFdf`/`ExportXfdf`/`ImportFdf`/`ImportXfdf` for both field values and annotations, over two format-neutral middles that own all interaction with the document and format modules that never import `Document`. An annotation in the neutral model carries no reference cycle: `/Popup` and `/IRT` are stripped and carried as `/NM` name links, because `/Popup` → popup → `/Parent` closes a loop that inlining cannot represent. Acrobat's own `<appearance>` payload — base64 of an XML COS serialization, not a one-object PDF fragment — is read as well as ours, sniffed on the first byte; we write only ours. On [hybrid forms](README.md#edit-a-hybrid-form), field exchange uses AcroForm values and leaves XFA packets unchanged. (`e1p`, `73p`, `yuk`, `txgg`)
+- **FDF and XFDF data exchange** — Export and import field values and,
+  with `annotations: true`, annotations. Page-local names preserve links
+  between comments, replies and popups. [XFDF import](README.md#preserve-annotation-artwork-in-xfdf)
+  reads Acrobat COS XML and this library's PDF fragment encoding. XFDF
+  export writes only the latter. Use FDF for artwork with nested image
+  streams. On [hybrid forms](README.md#edit-a-hybrid-form), field exchange
+  uses AcroForm values and leaves XFA packets unchanged. (`e1p`, `73p`, `yuk`, `txgg`)
 
 - **Watermarks, Bates numbering and headers/footers** — `AddWatermark`, `AddHeaderFooter` and `AddBatesNumbering` as an ergonomic layer over the stamping primitives, with position anchors, `{page}`/`{bates}`/date templates, and a page selection resolved from an explicit list or a `"1-5,8,12-"` range string. No new rendering primitives. (`h8s`)
 
-- **PDF to HTML export** — `doc.ToHtml()` / `page.ToHtml()` return a standalone HTML document. `mode: 'semantic'` produces reflowable markup, driven by the `/StructTree` when tagged and by document-wide font-size ranking when not; `mode: 'fixed'` reproduces page appearance with absolutely positioned text over an inline-SVG backdrop, from one interpreter pass so text is never double-drawn. Fonts map to CSS family stacks by default, or `fonts: 'embed'` inlines each embeddable program as a base64 WOFF `@font-face` with a freshly built cmap so glyphs and metrics match the PDF. A `/Figure`'s image is resolved by **MCID**, never by page position or resource order — `page.Images` is `/Resources` order and says nothing about which figure draws what. Never throws: a page that fails mid-walk contributes what it produced. (`hdx`, `ec5`, `kkh`)
+- **[PDF to HTML export](README.md#export-pdf-to-html)** — `doc.ToHtml()`
+  and `page.ToHtml()` produce semantic HTML by default. Tagged figures
+  use marked-content IDs to identify the image. Fixed mode positions
+  text over a page backdrop and uses CSS font stacks by default.
+  [Font embedding](README.md#embed-fonts-in-fixed-html) rebuilds the
+  character map and supplies WOFF fonts inline or as bundle assets.
+  `fonts: 'embed'` skips faces marked for restricted embedding.
+  (`hdx`, `ec5`, `kkh`)
 
 - **Barcode generation** — `page.AddBarcode` for Code 128 (including Code A control characters), EAN-13, EAN-8, UPC-A and QR (GF(256)/Reed–Solomon, mode and version selection, masking), painted as vector modules or a 1-bit `/ImageMask` stencil, with an optional `/Alt` tag and OCG layer. The geometry models are pure and know nothing about PDF. (`66f`, `81g`)
 
@@ -4740,13 +4766,19 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   cannot retain fonts through their old default appearances. XFA or an
   incomplete scan sets `report.dr.skipped`. Subsetting preserves glyph IDs
   in TrueType and CFF programs and skips fonts with incomplete usage data.
-  The optional lossy image pass measures maximum effective DPI across
-  placements, downsamples and re-encodes photographs as JPEG.
+  The optional [JPEG pass](README.md#downsample-photographs) recompresses
+  eligible images and accepts only smaller streams. A DPI target scales
+  a shared image once using its highest measured resolution. The report
+  lists each replacement, its savings and the reasons for any skips.
   (`doo`, `kqy`, `4by`, `h7g5`, `gfs`)
 
-- **Image codec breadth** — `JPXDecode` (JPEG 2000, ISO 15444-1: JP2 boxes and codestream over an MQ arithmetic decoder, EBCOT Tier-1/Tier-2, and the inverse 5/3 and 9/7 wavelets), `JBIG2Decode` (ITU-T T.88 embedded organization: segment parse and page assembly over generic regions with arithmetic templates 0–3 and MMR, symbol dictionaries and text regions — reusing the JPEG 2000 MQ coder, since JBIG2's arithmetic coder is the same one), the remaining JPEG modes (arithmetic SOF9/SOF10, lossless SOF3/SOF11, differential and hierarchical SOF5-7/SOF13-15), [12-bit DCT decoding](README.md#jpeg-decoding) with 8-bit output for [partial redaction](README.md#redact-part-of-a-12-bit-jpeg), and CCITT Group 3 1D/2D alongside the hardened Group 4. A baseline JPEG *encoder* landed with them, for Optimize's image pass. Real images from libjpeg-turbo and `cjpeg`-generated synthetics (including CMYK/YCCK) back the decoders, because our own encoder agreeing with our own decoder proves only that the two agree. (`kec`, `8t9`, `ac6`, `2qx`, `1hw`, `aw0`)
+- **Image codec breadth** — [JPEG 2000](README.md#jpeg-2000-decoding)
+  decoding supports JP2 containers and bare J2K codestreams. `Decode()`
+  returns interleaved 8-bit colour samples. `DecodeJpx()` also exposes
+  dimensions, source precision and any declared opacity plane.
+  Other additions include `JBIG2Decode` (ITU-T T.88 embedded organization: segment parse and page assembly over generic regions with arithmetic templates 0–3 and MMR, symbol dictionaries and text regions — reusing the JPEG 2000 MQ coder, since JBIG2's arithmetic coder is the same one), the remaining JPEG modes (arithmetic SOF9/SOF10, lossless SOF3/SOF11, differential and hierarchical SOF5-7/SOF13-15), [12-bit DCT decoding](README.md#jpeg-decoding) with 8-bit output for [partial redaction](README.md#redact-part-of-a-12-bit-jpeg), and CCITT Group 3 1D/2D alongside the hardened Group 4. A baseline JPEG *encoder* landed with them, for Optimize's image pass. Real images from libjpeg-turbo and `cjpeg`-generated synthetics (including CMYK/YCCK) back the decoders, because our own encoder agreeing with our own decoder proves only that the two agree. (`kec`, `8t9`, `ac6`, `2qx`, `1hw`, `aw0`)
 
-- **Font ingestion and CFF subsetting** — `AddFontFile` accepts WOFF and WOFF2 web fonts and reconstructs them to sfnt in memory, and CFF fonts subset to a CID-keyed `CIDFontType0C` with a whole-embed fallback. The WOFF2 `glyf` transform discards the format's compact encodings, so reconstruction re-chooses them — short-form deltas, `SAME` bits, `REPEAT` flag runs; emitting the plain long form is semantically correct and silently inflates `glyf` by ~28%, which reaches the PDF because subsetting copies glyph bytes verbatim. Real `.woff2` files from wawoff2 and fontTools back it, covering `glyf`, `hmtx` and CFF-flavoured input. (`6al`, `y18`)
+- **Font ingestion and CFF subsetting** — `AddFontFile` accepts WOFF and WOFF2 web fonts and reconstructs them to sfnt in memory, and `Save` writes [CFF subsets](README.md#check-an-opentype-cff-subset) as `CIDFontType0C`. For the Nimbus Sans label “Café prices”, the CFF program shrinks from 855 glyphs to 12 including `.notdef`. If subsetting fails, the writer can embed the whole `OpenType` face. The WOFF2 `glyf` transform discards the format's compact encodings, so reconstruction re-chooses them — short-form deltas, `SAME` bits, `REPEAT` flag runs; emitting the plain long form is semantically correct and silently inflates `glyf` by ~28%, which reaches the PDF because subsetting copies glyph bytes verbatim. Real `.woff2` files from wawoff2 and fontTools back it, covering `glyf`, `hmtx` and CFF-flavoured input. (`6al`, `y18`)
 
 - **Complex-text shaping** — opt-in `{ shape: true }` on `AddText`/`AddTextBlock`: UAX #9 bidi, script itemization and Arabic joining, OpenType GDEF/GSUB/GPOS application (including class-based contextual lookups, cursive attachment and mark-to-ligature), UAX #14 line-breaking for wrapped shaped text, and Unicode normalization where shaping needs it — emitted as Identity-H glyph runs over range-compressed Unicode 16 tables. Conformance runs against Unicode's own UAX #9 and #14 data. (`8u0`, `aq4`, `5pz`)
 
@@ -4772,8 +4804,10 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   excises its marked content from pages and referenced Forms and cleans up
   XObject `/OC` bindings. For indirect membership dictionaries in page
   `/Properties`, removal prunes both `/OCGs` and nested `/VE` expressions.
-  It drops newly empty dictionaries and mappings to them or directly to the
-  deleted group. (`ac0`, `hz2`, `3sn`, `647`, `gvu`, `10p`, `7kf`, `lzf`)
+  It drops newly empty dictionaries and their mappings. A property
+  pointing straight to the deleted group is removed too, preventing a
+  dangling reference when saving renumbers objects.
+  (`ac0`, `hz2`, `3sn`, `647`, `gvu`, `10p`, `7kf`, `lzf`)
 
 - **Table extraction** — `page.GetTables()` recovers tables three ways, in priority order: an authored tagged `/Table` subtree first (a tag is a statement, detection is a guess), then ruling-line geometry, then whitespace alignment over what geometry left behind. It handles multiple tables per page, nested tables, rotated and skewed frames, and cross-page stitching, and returns a model with `toHtml()` and `toMarkdown()`. The geometry detector requires an *interior* separator — a component with two horizontal and two vertical rule positions is satisfied by a bare rectangle, and a card or callout is page furniture, not a table; reporting those cost twice over, filling the HTML export with empty tables and the structure tree with one-cell subtrees where a screen reader announces decoration as data. Per-cell borders and shading are recovered from the page's vector ink in a pass that runs *after* detection and changes nothing detection decided. (`7y8`, `k33`, `5ct`, `7ac`, `84u`, `ajj`, `fwc`, `e2o`)
 
@@ -4787,15 +4821,45 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 - **Structured and positioned text extraction** — `GetTextFragments` returns flat positioned runs with their quads, and `GetStructuredText` assembles them into blocks and lines, alongside the coordinate-free `GetText()`. A fragment runs *along* its writing direction and the inter-glyph gap is bounded in both directions — the backward half is not obvious and its absence was a live bug: a right-aligned list marker painted *after* its body merged into the body's fragment however far back it was. (`cgs`)
 
-- **Digital signatures: sign, certify and verify** — `Sign`/`Certify` build CMS/PAdES signatures over an ASN.1/DER toolkit, with RSA PKCS1-v1_5 and PSS, ECDSA and Ed25519; credentials come from PEM, PKCS#12 or an external callback. Signing appends an incremental update rather than rewriting, to preserve earlier signed bytes — the only such path in the library. Visible appearances, certification with `/DocMDP`, RFC 3161 timestamps, `/DSS` validation-data embedding for LTV, document timestamps for PAdES-B-LTA, and CAdES commitment-type and signer-location attributes all ship. Verification covers integrity, cryptography, revision coverage, certificate-path building to trust anchors, OCSP and CRL revocation, and `/DocMDP` enforcement. (`stw`, `8kb`, `zn6`, `38p`)
+- **Digital signatures** — `Sign` and `Certify` build CMS/PAdES signatures
+  with RSA PKCS1-v1_5, RSA-PSS, ECDSA or Ed25519 using PEM, PKCS#12 or an
+  external callback. Incremental signing preserves earlier signed bytes.
+  Options include visible appearances, DocMDP certification, RFC 3161
+  signature timestamps and CAdES commitment-type and signer-location
+  attributes. Verification covers integrity, signature validity, revision
+  coverage, certificate paths, OCSP, CRLs and DocMDP permissions.
+  (`stw`, `8kb`, `38p`)
+- **[Document timestamps](README.md#append-and-verify-a-document-timestamp)**
+  — Append validation data in `/DSS` and timestamp a revision with
+  `AddDocumentTimestamp`. Inspect the token with `VerifyDocumentTimestamps`.
+  `VerifySignatures` reports the structural PAdES level through `B-LTA`
+  separately from certificate trust. (`zn6`)
+- **[Signature field creation](docs/superpowers/notes/2026-12-19-document-timestamps-and-fields.md#follow-an-incremental-append)**
+  — New signatures and timestamps share the AcroForm helpers used by
+  field creation. The incremental update includes changes to indirect
+  `/Fields` and `/Annots` arrays so both the field and the page widget
+  survive reopening. (`jp31`)
 
 - **Font embedding and subsetting for authoring** — `AddFont`/`AddFontFile` parse an sfnt, subset TrueType `glyf` to the used-glyph closure, and emit Type0/CIDFontType2 with Identity-H, `/CIDToGIDMap`, `/W` and `/ToUnicode` at `Save`, wired through `AddText` and `AddTextBlock`. (`gnr`)
 
 - **Font and text authoring** — `page.AddText` stamps text in any of the 12 Standard-14 Latin faces with WinAnsi, and `page.AddTextBlock` wraps text inside a rectangle with leading, alignment, justification and an overflow remainder. [Block rotation](README.md#rotate-a-wrapped-text-block) turns the laid-out lines around the lower-left corner and preserves the remainder. (`8u8`, `25u9`)
 
-- **Page composition and navigation** — `page.StampWith` (single-page overlay or underlay), `doc.Overlay` (multi-page and cross-document), `doc.NUp` imposition into a new document with [optional borders around occupied cells](README.md#frame-pages-on-a-proof-sheet), and `page.Resize`/`page.Scale`, all over a shared imported Form XObject primitive. Navigation gained `/PageLabels` read and write with label resolution, and named-destination CRUD. (`639`, `cyiw`)
+- **Page composition and navigation** — [Stamp](README.md#stamp-one-page-or-many)
+  one page or share a single import across several targets. `NUp` creates
+  [new sheets](README.md#frame-pages-on-a-proof-sheet) and can frame occupied
+  cells. [Resize or scale](README.md#resize-or-scale-a-page) changes existing
+  pages. Use zero-based indices for [logical labels](README.md#read-and-write-page-labels)
+  and one-based page numbers for [named destinations](README.md#manage-named-destinations).
+  (`639`, `cyiw`)
 
-- **Redaction and content editing** — `Redact`/`RedactText` remove the glyphs and images a region covers from the content stream itself, sanitize the resources and metadata that referenced them, prune what that orphans, and paint the marker box; `AddRedact`/`MarkRedactText` mark a region as an annotation and `ApplyRedactions` consumes the marks later. `FlattenAnnotations` and `FlattenForm` bake appearances into page content. Content surgery alone does not redact: `/Annots` is a separate object graph the content editor never visits, so an annotation over the region keeps its text and — with an `/AP` — keeps drawing it *over* the marker box, which is why annotation removal is part of the same pass. `ReplaceText` does same-font, no-reflow replacement. (`638`, `vcc`)
+- **Redaction and content editing** — [Search page text](README.md#search-text)
+  and [replace matches](README.md#replace-text) in the original font when
+  possible, with optional fallback fonts and paragraph reflow.
+  [Redaction](README.md#redact-content) removes covered content, prunes
+  unused resources and normally removes touching annotations and fields.
+  Metadata clearing is opt-in. Apply reviewed redaction marks before
+  [flattening](README.md#flatten-annotations-and-forms). Baking the preview
+  alone leaves the underlying content readable. (`638`, `vcc`)
 
 - **Annotations and XMP metadata** — a typed annotation model over `/Annots` with live accessors and a create/edit/delete API: text (sticky note), stamp, the four markup types (highlight, underline, strikeout, squiggly), links (GoTo and URI), FreeText, Popup, and typed Polygon/Polyline/Ink, with appearance generation for each. XMP arrived alongside: `GetXmp` reads the `/Root /Metadata` packet with a dependency-free scan and `SetXmp` builds one, mirroring the shared fields with `/Info`. (`tum`, `i1p`, `g6p`, `ur5`)
 
@@ -4807,7 +4871,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 - **Outlines (bookmarks)** — read and write the outline tree, with destinations resolving to pages. (`5oh`)
 
-- **AcroForm field enumeration and filling** — `doc.Form` exposes terminal fields with live dict handles, typed by `/FT`, with validated setters for text, checkbox, radio and choice values, and appearance generation from `/DA` plus Standard-14 AFM metrics. `/FT`, `/Ff` and `/V` are inherited during the tree walk rather than read off `/Parent`. (`jh9`)
+- **AcroForm field enumeration and filling** — `doc.Form` exposes terminal fields with live dict handles, typed by `/FT`, with validated setters for text, checkbox, radio and choice values, and appearance generation from `/DA` plus Standard-14 AFM metrics. `/FT`, `/Ff` and `/V` are inherited during the tree walk rather than read off `/Parent`. Generated text and choice appearances [clip overflow](README.md#check-for-clipped-field-text) inside the widget after painting the border. The field retains the full value. (`jh9`, `xv8`)
 
 - **Page operations and geometry** — `AddPage`/`InsertPage`/`RemovePage` (sized from a named page format), `Reorder`, `Split` into documents, `ExtractPages` by number, `Merge`/`Append`, and getters and setters for MediaBox, CropBox, BleedBox, TrimBox and ArtBox. (`25c`, `5zi`, `k0c`, `b2p`, `8ol`, `31b`, `cjc`, `v54m`)
 
@@ -4901,4 +4965,4 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 - **OpenType layout defects** — GSUB type 5 format 1 misread the order of `seqLookupCount`, and GPOS cursive attachment derived its direction from the lookup flag rather than from the run's bidi level. (`2wm`, `97x`)
 
-- **PDF/X registered ICC conditions were missing current registry entries.** (`h1h`)
+- **PDF/X registered ICC conditions** — Expanded the local list after the [profile-free X-3 checks](test/fixtures/pdfx/PROVENANCE.md#check-the-output-condition). (`h1h`)

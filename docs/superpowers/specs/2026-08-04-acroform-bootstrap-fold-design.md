@@ -1,5 +1,8 @@
 # Folding attachSigWidget onto the shared AcroForm bootstrap
 
+> `jp31` · [Trace signature and timestamp widget updates](../notes/2026-12-19-document-timestamps-and-fields.md#follow-an-incremental-append).
+> Check indirect field and annotation arrays separately after reopening.
+
 Closes `jp31`, deferred from `dbpr.1`.
 
 `document.ts`'s `attachSigWidget` carried its own copy of ensure-`/AcroForm` +
@@ -10,9 +13,9 @@ numbers for the incremental-update delta and the shared helpers in
 ## The seam
 
 An optional `touched?: TouchedObjects` (a `Set<number>`) on `ensureAcroForm`,
-the new `appendField`, and `attachWidget`. Only signing passes one: `Save()`
-renumbers and rewrites the whole reachable model, so a full rewrite has nothing
-to track.
+`appendField` and `attachWidget` records object numbers for signature and
+document timestamp appends. Ordinary field creation uses the normal save
+path. A full rewrite can renumber the entire reachable model.
 
 An alternative was considered and rejected: diffing `doc.objects.keys()` around
 the call, the way `installSignatureField` already does for a visible signature's
@@ -61,8 +64,8 @@ an index to hand and were converting it to an object number only for this.
 
 ## Not folded
 
-`createField` appends to `path.container`, which `resolvePath` has already
-resolved to either the root `/Fields` array or an intermediate node's `/Kids` —
-not necessarily `/AcroForm /Fields`. It is also a full-rewrite path, so the
-indirect-array delta rule does not apply to it. `appendField` is for the
-signature path, which appends at the root.
+`createField` resolves a path and passes it to `writeTerminalField`.
+The container can be the root `/Fields` array or a parent's `/Kids`.
+`appendField` handles a new signature or timestamp widget at the root.
+[Filling a prepared field](../../../README.md#prepare-a-timestamp-field)
+sets its value without appending another field or annotation.

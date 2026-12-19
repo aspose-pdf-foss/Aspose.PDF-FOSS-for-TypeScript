@@ -2,18 +2,19 @@
 
 Issue: `aspose-pdf-foss-for-ts-kkh`
 
-Follow-up to `2026-07-16-pdf-to-html-export-design.md`, which shipped fixed-mode
-HTML export with CSS *family mapping* and explicitly deferred font-program
-embedding to this opt-in issue.
+The [original fixed layout](2026-07-16-pdf-to-html-export-design.md)
+mapped font families to CSS stacks. Issue `kkh` added opt-in WOFF
+embedding. See [the public example](../../../README.md#embed-fonts-in-fixed-html)
+and [verification cases](../notes/2026-12-18-html-export.md#check-embedded-fonts)
+for subsequent Type 1 and bundle support. [Issue `6c88`](../notes/2026-12-18-html-export.md#verify-the-character-map)
+records reversed character maps in the sfnt and bare CFF paths.
 
 ## Goal
 
-An opt-in mode for **fixed** HTML export that re-emits each PDF's embedded font
-programs as base64 `@font-face` web fonts, so text renders in the document's own
-faces with the document's own glyph metrics instead of a substitute stack. The
-export layer keeps its composition ethos: reuse the renderer's code→GID
-resolution and the existing sfnt/CFF parsers; add only an sfnt/WOFF *writer* and
-the CSS wiring. Zero runtime dependencies (`node:zlib` only).
+Fixed HTML can supply embedded font programs to the browser. The exporter
+reuses glyph selection from the renderer, builds a new character map and
+writes WOFF with no additional runtime dependencies. Verify the glyph
+lookups separately from the font container.
 
 ## Public API
 
@@ -41,15 +42,14 @@ export interface HtmlOptions {
 
 ## Core approach
 
-For every **distinct embedded font program** in the exported pages (deduplicated
-by `fontDict` object identity, document-wide, exactly as `FontRegistry` dedups
-style tuples), build a fresh browser sfnt whose **only** `cmap` is one this
-export synthesizes, WOFF-wrap it, and emit it as one `@font-face`. Spans that use
-that font reference its generated family name.
+[The registry](../../../src/htmlfontembed.ts) groups runs by PDF font
+dictionary identity within one fixed-layout output. Each eligible
+dictionary used for text gets its own character map and `@font-face`.
+A split bundle builds the rules per page and shares identical WOFF assets.
+Standalone HTML uses data URLs. A fragment omits the generated CSS.
 
-The glyph the browser selects must be the glyph the rasterizer draws. Both are
-driven by the **same** code→GID resolver — `gidForCode` in `raster.ts` — so
-fidelity is guaranteed by construction rather than reverse-engineered:
+The renderer and exporter share `gidForCode`. Use the decoded CID for
+a composite font and the encoded character code for a simple font.
 
 ```
 code --gidForCode--> GID          (font-program indexing; identical to the raster backend)
@@ -65,37 +65,25 @@ cmap).
 
 ### Hybrid codepoint assignment
 
-Chosen in brainstorming over pure real-text (drops ligature/collision glyphs to a
-substitute font) and pure PUA (destroys all copy/paste). Per glyph, resolved once
-per GID and cached (stable, so a single emit pass suffices):
+Choose the rendering character once per glyph ID and cache it.
 
-- `gid = gidForCode(src, code, uni)`; `uni = TextFont` ToUnicode text for `code`.
-- If `uni` is exactly one Unicode scalar **and** that scalar is not already
-  claimed by a *different* GID in this font → claim it. The glyph renders from
-  the real character; its span text is that character (selectable, searchable,
-  round-trips through `GetText`).
-- Otherwise (multi-scalar ToUnicode such as an `ffi` ligature, empty ToUnicode,
-  or a scalar already claimed by another GID) → assign the next Private-Use
-  codepoint starting at `U+E000`. The glyph still renders correctly; its span
-  emits the PUA codepoint (copy/paste yields the PUA char for that one glyph —
-  the documented cost of guaranteeing the glyph over its text).
 
-Assignment is deterministic: first sight of a GID fixes its rendering codepoint,
-so `HtmlSink.glyphRun` can build each span inline while the complete
-`GID → rendering-codepoint` map accumulates in the registry for cmap emission at
-`css()` time. Multiple codes reaching the same GID: first sight wins.
+- For a single Unicode scalar that no other glyph has claimed, keep
+  that scalar in the span.
+- For a ligature, missing text or a collision with another glyph, assign
+  a private-use character starting at U+E000. This changes what can be
+  copied from the span. Check that the generated font maps the character
+  back to its intended glyph.
 
-Because a run's characters are emitted glyph-by-glyph from `decodeGlyphs`, a run
-mixes real and PUA codepoints freely; no run is ever dropped to a substitute
-font for a fidelity reason. Runs whose **font** cannot be embedded (below) still
-fall back to map mode.
+When several codes reach one glyph ID, the first assignment wins.
+A run can mix real and private-use characters. Runs whose font fails
+the embedding check use the mapped CSS stack.
 
 ### Advances and intra-run spacing
 
-A single `<span>` per run relies on the embedded font's `hmtx` advances to place
-characters internally. We source advances from `TextFont.decodeGlyphs` em-widths
-(`emWidth × unitsPerEm`), which are the PDF `/Widths` (`/W`) values and therefore
-authoritative for how the PDF spaced this text:
+Horizontal spans use the embedded font's `hmtx` advances. Vertical writing
+positions each glyph using the PDF metrics. When building a new metrics
+table, the registry scales decoded widths by the program's units per em.
 
 - **glyf / OpenType-CFF fonts** (already sfnt): keep the original `hmtx` — the
   font's native advances — to minimize rewriting and risk. PDF `/Widths` that
@@ -118,8 +106,8 @@ bare CFF).
 | `FontFile2` (TrueType `glyf`) | yes | keep all tables, **replace** `cmap` with the fresh one | TrueType sfnt → WOFF |
 | `FontFile3` `OpenType` | yes | **replace** `cmap` | sfnt (CFF or glyf) → WOFF |
 | `FontFile3` `Type1C` (simple CFF) | no | **wrap** `CFF ` verbatim into an OTF with fresh `cmap` + minimal `head`/`hhea`/`hmtx`/`maxp`/`name`/`OS/2`/`post` | OTF → WOFF |
-| `FontFile3` `CIDFontType0C` (CID CFF) | no | same wrap (`gidForCode` already resolves CID→GID via `/CIDToGIDMap`) | OTF → WOFF |
-| `FontFile` (Type1 PFB) | no | **not embeddable** — Type1→CFF conversion is out of scope | — (map-mode fallback) |
+| `FontFile3` `CIDFontType0C` (CID CFF) | no | Resolve the CID to a glyph and wrap the CFF with the new character map | OTF → WOFF |
+| `FontFile` (Type 1) | no | Convert to CFF and remap glyph IDs and advances after moving `.notdef` to zero | OTF → WOFF |
 | non-embedded font (Std-14, no `FontFile*`) | — | **not embeddable** | — (map-mode fallback) |
 
 Embeddability is probed once per `fontDict` and cached; a probe failure (parse
@@ -129,15 +117,10 @@ export therefore degrades **per font**, never per document.
 
 ### `fsType` policy
 
-`fsType` lives in the font program's `OS/2` table (PDF `FontDescriptor` does not
-carry it). Read it from the parsed sfnt; a bare CFF has no `OS/2`, so no
-restriction is known and the font is treated as embeddable.
-
-- `'embed'`: if `(fsType & 0x0002)` (Restricted License Embedding) → skip
-  (map-mode fallback). Preview-&-Print (0x0004) and Editable (0x0008) are
-  permissive enough for view-only HTML and are **not** blocked.
-- `'embed-all'`: `fsType` ignored — the bytes are already present in the source
-  PDF, and the caller has asserted licensing responsibility.
+For an sfnt program with a readable `OS/2` table, `'embed'` checks
+`fsType & 0x0002`. A set bit routes the run to the mapped CSS stack.
+`'embed-all'` bypasses this test. Type 1 and bare CFF have no such table.
+Check redistribution rights separately for every font.
 
 ## Modules
 
@@ -145,23 +128,15 @@ New:
 
 | File | Responsibility |
 |---|---|
-| `src/sfntwrite.ts` | sfnt **writer** primitives: `buildCmap(map)` (format 4; format 12 when any codepoint > U+FFFF), `assembleSfnt(tables, flavor)` (table directory, per-table + whole-font checksums, `head.checksumAdjustment`), `replaceTable(sfntBytes, tag, data)`, `otfFromCff(cffBytes, cmap, hmtx, metrics)` (minimal OTF assembly around a verbatim `CFF ` table) |
+| `src/sfntwrite.ts` | sfnt **writer** primitives: `buildCmap(map)` (format 4; format 12 when any codepoint > U+FFFF), `assembleSfnt(flavor, tables)` (table directory, per-table + whole-font checksums, `head.checksumAdjustment`), `replaceTable(sfntBytes, tag, data)`, `otfFromCff(cffBytes, cmap, metrics)` (minimal OTF assembly around a verbatim `CFF ` table) |
 | `src/woffwrite.ts` | `sfntToWoff(sfntBytes)` — WOFF 1.0 container: 44-byte header + table directory (tag, offset, compLength, origLength, origChecksum) + per-table `zlib.deflateSync` (store uncompressed when deflate does not shrink, per spec) |
-| `src/htmlfontembed.ts` | `EmbeddedFontRegistry`: per-`fontDict` embeddability probe + `fsType` policy, per-glyph hybrid codepoint assignment, GID/advance accumulation, and final CSS emission (`@font-face { font-family:…; src:url(data:font/woff;base64,…) }` + `.f#` class rules). Depends on `font.ts`, `raster.ts` (`buildGlyphSource`/`gidForCode`/`GlyphSource`), `sfnt.ts`, `cff.ts`, `sfntwrite.ts`, `woffwrite.ts` |
+| `src/htmlfontembed.ts` | `EmbeddedFontRegistry` selects eligible runs, assigns characters per glyph ID and emits `@font-face` rules and `.eN` classes. The asset writer supplies URLs for bundles. |
 
-Edited:
-
-- `src/raster.ts` — export the currently-internal `buildGlyphSource`,
-  `gidForCode`, and the `GlyphSource` type so the embed registry resolves GIDs
-  through the exact code the raster backend uses. No behavior change; export only.
-- `src/htmlfixed.ts` — `HtmlSink` gains an `EmbeddedFontRegistry` (when
-  `fonts !== 'map'`). `glyphRun` asks the embed registry for the run's rendering
-  string + class; on a non-embeddable font the registry signals fallback and the
-  sink uses the existing `FontRegistry`. `fixedBody` concatenates both registries'
-  CSS.
-- `src/html.ts` — thread `opts.fonts` into `fixedBody`; append the embed CSS to
-  `FIXED_CSS`.
-- `src/index.ts` — no change beyond the widened `HtmlOptions` (already exported).
+[The fixed layout](../../../src/htmlfixed.ts) asks the registry for
+a class and per-glyph characters. Horizontal spans join those characters.
+Vertical text positions each glyph separately. `fixedBodySteps` combines
+the mapped and embedded CSS. [The HTML shell](../../../src/html.ts) adds
+the shared page rules.
 
 `sfntwrite.ts` and `woffwrite.ts` are pure byte-builders with no PDF knowledge —
 independently testable against `parseSfnt` / `sfntFromWoff` round-trips.
@@ -174,19 +149,21 @@ interpret(doc, page, sink)                     (one pass, unchanged)
        ├─ fontRegistry?  (map / non-embeddable) → existing .f# class, real text
        └─ embedRegistry.run(info):
             for each glyph in font.decodeGlyphs(bytes):
-              gid  = gidForCode(src, code, uni)
-              cp   = assign(gid, uni)            real Unicode | PUA, cached per GID
-              append cp to the span's display string
-              record gid→cp and gid→advance
-            → { cls, display }                   embedded family class + string
-       └─ emit <span class="cls" style="left/top/size/transform">display</span>
+              key  = composite ? glyph.cid : encoded code
+              gid  = gidForCode(src, key, glyph.text) ?? 0
+              cp   = cached code point or assign(glyph.text)
+              append the character to chars and record its advance
+            → { cls, chars }
+       └─ emit positioned spans
 
 css():   for each embeddable fontDict:
-            sfnt = replaceTable(program, 'cmap', buildCmap(gid→cp))   (glyf / OTTO)
-                 | otfFromCff(cff, buildCmap(gid→cp), hmtx, metrics)  (bare CFF)
+            cmap = buildCmap(cp→gid)  (required direction, see 6c88)
+            sfnt = replaceTable(program, 'cmap', cmap)            (glyf / OTTO)
+                 | otfFromCff(cff, cmap, metrics)                 (bare CFF)
+                 | buildType1Sfnt(program, type1)                  (Type 1)
             woff = sfntToWoff(sfnt)
-            emit @font-face { font-family: pfN; src: data:font/woff;base64,… }
-                 + .fN { font-family: pfN; font-weight; font-style; color }
+            emit @font-face using the WOFF data URL or bundle URL
+                 + .eN with the generated family and colour
 ```
 
 Placement math (fast path vs. rotated/skewed transform path) is unchanged from
@@ -195,39 +172,28 @@ characters inside it, not where the span sits.
 
 ## Error handling
 
-`ToHtml` still **never throws**. Every embed step is guarded:
+A missing, unsupported or restricted font can fall back to a CSS stack
+when the registry first checks it. An ordinary failure while writing
+the WOFF later leaves the spans pointing at a family without a face
+rule. The browser then chooses a fallback. Resource limits propagate.
 
-- A font that fails to parse, is an unsupported flavor, or is `fsType`-restricted
-  under `'embed'` → marked non-embeddable → map-mode fallback for its runs.
-- A cmap/sfnt/WOFF build that throws mid-way → that font is dropped to map mode;
-  other fonts and the rest of the page are unaffected.
-- A glyph whose GID cannot be resolved (`gidForCode` returns undefined) maps to
-  GID 0 in the fresh cmap and renders `.notdef` — matching what the rasterizer
-  draws for the same unresolved code, keeping the two backends consistent.
-  (Embeddability is decided per font, not per glyph: a run is embedded as a unit
-  or falls back as a unit.)
+If `gidForCode` cannot resolve a glyph, the registry uses glyph ID zero.
+Font eligibility applies to the whole run.
 
 ## Testing
 
-Added to `test/html.test.ts` with programmatic fixtures in `test/helpers/` (an
-embedded TrueType and an embedded CFF font builder; a bare-CFF and a
-`fsType`-restricted variant):
+[The HTML tests](../../../test/html.test.ts) exercise the following cases.
 
-- **TrueType embed**: `mode:'fixed', fonts:'embed'` emits one `@font-face` with a
-  `data:font/woff;base64,` src; the referenced font parses back through
-  `sfntFromWoff` → `parseSfnt`; its `cmap` maps each used real character to the
-  expected GID; span text is the real characters (round-trips through `GetText`).
-- **Bare-CFF wrap**: emitted program parses as a valid sfnt (`parseSfnt`),
-  `outlines === 'cff'`, has `CFF `/`cmap`/`head`/`hhea`/`hmtx`/`maxp` tables, and
-  `numGlyphs` matches the source CFF.
-- **Hybrid PUA**: a ligature (multi-scalar ToUnicode) or a two-GIDs-one-Unicode
-  collision yields a `U+E000`-range codepoint in both the span and the cmap; a
-  plain character stays real.
+- **TrueType** — check that the WOFF parses and has a nonempty character
+  map. The additional lookup check for `A` exposes [`6c88`](../notes/2026-12-18-html-export.md#verify-the-character-map).
+- **Bare CFF** — unpack the WOFF and check `outlines === 'cff'`.
+- **Private-use characters** — check the span for the ligature's
+  replacement character. Verify its lookup separately.
 - **fsType policy**: a restricted font (`fsType & 0x0002`) is skipped under
   `'embed'` (its runs carry a map-mode class, no `@font-face`) and embedded under
   `'embed-all'`.
-- **Non-embeddable fallback**: a Type1 (`FontFile`) and a non-embedded Std-14
-  font produce no `@font-face`; runs use the CSS stack.
+- **Fallback and conversion** — a non-embedded Standard-14 font uses
+  CSS stacks. For Type 1, check the converted `OTTO` font and its glyph IDs.
 - **WOFF container**: `sfntToWoff` output has the `wOFF` signature, a table
   directory whose entries decompress (`zlib.inflateSync`) to the original table
   bytes, and `sfntFromWoff(sfntToWoff(x))` reproduces every table of `x`.
@@ -253,12 +219,8 @@ above it depends on it:
 
 ## Out of scope (documented in README)
 
-- **Re-subsetting** to page-used glyphs. The PDF's embedded program (usually
-  already subset) is emitted as-is; per-page glyph subsetting via `subset.ts` /
-  `cffsubset.ts` is a later size optimization, not correctness.
+- **Per-page subsetting.** The writer builds a map for the glyphs used
+  but does not reduce the program to those glyphs.
 - **WOFF2** — needs Brotli plus the WOFF2 `glyf` transform; disproportionate to
   this issue.
-- **Type1 (`FontFile`) embedding** — would need Type1→CFF conversion; these
-  fonts fall back to map mode.
-- **Semantic mode** embedding — embedding fights reflow; `fonts` is fixed-mode
-  only.
+- **Semantic mode embedding.** `fonts` applies only to fixed layout.

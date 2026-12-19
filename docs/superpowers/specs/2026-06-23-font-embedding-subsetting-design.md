@@ -1,5 +1,9 @@
 # Phase 7 — Font Embedding & Subsetting (design)
 
+> `y18` · The whole-font CFF path described here is now a fallback.
+> [CFF subsetting](../specs/2026-07-13-cff-subsetting-design.md) retains used glyphs and `.notdef`.
+> See the [saved font checks](../notes/2026-12-19-cff-subsetting.md).
+
 Content-authoring roadmap **Phase 7**, the deferred font-embedding track called
 out in the Phase 6 "Non-goals"
 (`docs/superpowers/specs/2026-06-22-font-text-authoring-design.md`). This spec is
@@ -39,11 +43,10 @@ a (subset, where possible) font into the saved PDF:
   Rejected alternatives: embedding the whole font eagerly on first use (no
   subsetting, the point of the phase), and re-subsetting after every draw
   (redundant work, object churn).
-- **Subset `glyf`; whole-embed CFF.** TrueType-flavored sfnt (`glyf`/`loca`) is
-  subset and embedded as `FontFile2` in a **CIDFontType2** descendant. CFF /
-  PostScript-outline OpenType (`.otf` with a `CFF ` table) is embedded **whole**
-  (no subsetting) as `FontFile3 /Subtype /OpenType` in a **CIDFontType0**
-  descendant. CFF subsetting is a separate parser and a non-goal here.
+- **Outline formats.** Phase 7 subset TrueType outlines as `FontFile2`
+  under `CIDFontType2` and embedded whole OpenType-CFF faces as
+  `FontFile3 /Subtype /OpenType` under `CIDFontType0`. Since `y18`, CFF
+  subsets use `FontFile3 /Subtype /CIDFontType0C` under the same descendant.
 - **Opaque handle API.** `doc.AddFont(bytes)` returns an `EmbeddedFont` handle;
   callers pass it as `opts.font`. The authoring `font` option widens to
   `StdFont | EmbeddedFont`, avoiding any name collision with the 12 Standard-14
@@ -53,9 +56,9 @@ a (subset, where possible) font into the saved PDF:
   show-strings are baked into page content during the draw — before subsetting
   renumbers glyphs at finalize — the CID must be the stable original GID. A subset
   `glyf` font therefore carries a `/CIDToGIDMap` **stream** (original GID → subset
-  GID); the whole-embed CFF path, which never renumbers, uses `/CIDToGIDMap
-  /Identity`. `/W` and `/ToUnicode` are keyed by the original GID. This matches the
-  read side in `font.ts` (`parseType0Widths` assumes CID = code).
+  GID). The CFF subset uses its charset to resolve the CID. Both CFF paths
+  write `/CIDToGIDMap /Identity`. `/W` uses the CID. `/ToUnicode` uses the
+  character code, which can differ when multiple codes share a glyph.
 - **Characters absent from the font's cmap are dropped**, consistent with how the
   Phase 6 WinAnsi path drops unencodable characters. A fully-unencodable string is
   a no-op (`AddText` draws nothing; `AddTextBlock` returns `null`).
@@ -158,9 +161,9 @@ Algorithm:
 
 > **CID = GID note.** Because the PDF maps text → original GID and we renumber
 > during subsetting, the embed step (Track E) maps **CID = original GID** and
-> supplies a `/CIDToGIDMap` **stream** translating original GID → subset GID. (An
-> `/Identity` map is used only when no subsetting occurred, i.e. the CFF path.)
-> This keeps `/W` and `/ToUnicode` keyed by the stable original GID.
+> supplies a `/CIDToGIDMap` **stream** for TrueType. For CFF the
+> [subsetter](2026-07-13-cff-subsetting-design.md) maps through the charset.
+> `/W` uses CIDs. `/ToUnicode` uses character codes.
 
 ## Track E — CIDFont embedding (`fontembed.ts`, new)
 
@@ -298,7 +301,9 @@ Every operation that mutates a page asserts a `Save()`/`Open` round-trip.
 
 ## Non-goals (Phase 7)
 
-- **CFF/Type1C subsetting** — CFF OpenType is whole-embedded, not subset.
+- **CFF subsetting** followed in [`y18`](2026-07-13-cff-subsetting-design.md).
+  [Simple Type1C optimization](2026-07-15-simple-font-subsetting-design.md)
+  keeps the program name-keyed.
 - **WOFF/WOFF2, bare CFF, Type1/PFB, bitmap (`EBDT`/`CBDT`) fonts** — sfnt
   (`glyf`/`CFF `) containers only.
 - **Hinting/`gasp` fidelity, exact StemV extraction** — StemV is approximated.

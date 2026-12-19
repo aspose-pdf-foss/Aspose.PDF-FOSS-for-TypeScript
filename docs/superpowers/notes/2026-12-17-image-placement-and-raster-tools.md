@@ -28,6 +28,10 @@ The README examples also ran against local fixtures.
 
 ## IMG1 · Verify an occurrence after saving
 
+Compare the [JPEG optimization scan](2026-12-19-image-optimization.md#measure-both-placements)
+with the placement audit. The former scales a shared stream once. The
+latter reports each draw and includes the page's `/UserUnit`.
+
 The [DPI tests](../../../test/image-placement-dpi.test.ts) place one image
 twice. The first draw measures 72 × 360 DPI and the enlarged draw
 36 × 180 DPI. At a minimum of 72, only the enlarged draw fails. Compute

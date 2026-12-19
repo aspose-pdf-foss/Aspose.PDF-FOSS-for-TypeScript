@@ -1,5 +1,8 @@
 # AcroForm field creation: bootstrap & infrastructure
 
+> `jp31` · [Trace signature and timestamp widget updates](../notes/2026-12-19-document-timestamps-and-fields.md#follow-an-incremental-append).
+> Check indirect field and annotation arrays separately after reopening.
+
 > `4nzl` · [Remove a terminal field](../../../README.md#remove-a-field) by full name or handle.
 > [Check all pages and the calculation order](../notes/2026-12-18-form-template-editing.md#removing-a-terminal-field) after saving.
 
@@ -51,10 +54,9 @@ Out of scope, deliberately:
 - **Other field types** — `dbpr.3`–`.5`.
 - **Field removal.** Deferred from creation and later implemented in
   [`4nzl`](2026-08-04-form-field-removal-design.md).
-- **Refactoring `document.ts`'s `attachSigWidget`.** It contains an ad-hoc
-  copy of this bootstrap, but threads an incremental-update `touched` object-
-  number set that the generic helper does not model. Folding it in would put
-  the signing path at risk for no user-visible gain. Filed as a follow-up.
+- **Signature widgets.** The follow-up [shared the AcroForm helpers](2026-08-04-acroform-bootstrap-fold-design.md)
+  and added optional tracking of changed object numbers for signing and
+  document timestamp appends (`jp31`).
 
 ## Architecture
 

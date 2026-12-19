@@ -68,6 +68,10 @@ followed by a wrong copy points to the transition back to coded runs.
 
 ## Check the selected glyph
 
+For authoring, use the [CFF subset checks](2026-12-19-cff-subsetting.md)
+to compare a CID-keyed output program with its source. The checks below
+cover reading predefined charsets in name-keyed programs.
+
 [Predefined charset tests](../../../test/cff-predefined.test.ts) (`fdcy.7`)
 compare all five names in each [reference font](../../../test/fixtures/cff/PROVENANCE.md).
 The ISOAdobe, Expert and ExpertSubset tables contain 229, 166 and 87

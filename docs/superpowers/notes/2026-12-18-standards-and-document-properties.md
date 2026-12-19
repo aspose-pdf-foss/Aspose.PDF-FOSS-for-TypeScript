@@ -48,6 +48,20 @@ The validation and conversion tests share the library validator. Agreement
 within this suite covers the implemented rules. An independent conformance
 assessment requires a separate validator.
 
+## PDF/X output conditions
+
+For `ww8`, run the [X-1a declaration comparison](../../../test/fixtures/pdfx/PROVENANCE.md#check-the-x-1a-declaration)
+before conversion. Expect a family pass and two identification errors
+for `'1a:2001'`. Reopen the converted sample and inspect both `/Info`
+entries. The independent pass belongs to the saved output.
+
+For `zud`, compare [the two profile-free X-3 files](../../../test/fixtures/pdfx/PROVENANCE.md#check-the-output-condition)
+with the embedded-profile control. Use `ValidatePdfX('3')` to isolate the
+name check. Keep the [edition-specific checks](../../../test/fixtures/pdfx/HISTORIC-OUTPUT.md)
+separate. An independent preflight flagged both profile-free samples.
+When [choosing a condition](../../../README.md#choose-a-pdfx-output-condition),
+check the printed job's profile requirements and the saved output.
+
 ## Presentation and page content
 
 | Issue | Reopen and compare | Implementation and tests |

@@ -1460,7 +1460,7 @@ git status   # MUST show up to date with origin
 
 ## Notes for the implementer
 
-- **`kqy` stays blocked** until this lands; it is the consumer and gets its own spec. Do not start image downsampling here.
+- `kqy` followed the encoder with [opt-in recompression and downsampling](../specs/2026-07-15-image-optimization-design.md).
 - **`w6m`** (real-world JPEG fixtures) is a separate, non-blocking issue. Do not add a dev dependency to chase interop proof in this plan.
 - If you find yourself wanting to import from `test/helpers/build-jpeg.ts`, stop and re-read the spec's "Relationship to build-jpeg.ts". The separation is deliberate.
 - `README.md` is intentionally **not** updated: `encodeJpeg` is internal and has no public API surface.

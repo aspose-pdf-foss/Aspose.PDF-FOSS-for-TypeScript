@@ -1,5 +1,8 @@
 # Document timestamp (`/DocTimeStamp`) + PAdES-B-LTA — design
 
+> `zn6` · [Append and verify a timestamp](../../../README.md#append-and-verify-a-document-timestamp).
+> [Check prepared fields and revision coverage](../notes/2026-12-19-document-timestamps-and-fields.md) separately from the reported PAdES level.
+
 **Issue:** aspose-pdf-foss-for-ts-zn6
 **Date:** 2026-07-07
 
@@ -14,8 +17,8 @@ Acceptance criteria (from the issue):
 
 - `doc.AddDocumentTimestamp(tsaCallback)` appends a `/DocTimeStamp` via an
   incremental update.
-- `VerifySignatures` reports it (here: a dedicated `VerifyDocumentTimestamps`
-  accessor plus a `padesLevel` on each `SignatureReport`).
+- `VerifyDocumentTimestamps()` returns the standalone token reports.
+  `VerifySignatures()` uses the timestamp when classifying eligible signatures.
 - A B-LT doc + doc-timestamp verifies as **B-LTA**.
 - vitest coverage; README signatures note updated.
 
@@ -75,10 +78,10 @@ Behaviour:
 3. Build the value dict `buildDocTimeStampDict()`:
    `Type /DocTimeStamp`, `Filter /Adobe.PPKLite`, `SubFilter /ETSI.RFC3161`
    (the writer fills `/ByteRange` and `/Contents`).
-4. Wire an **invisible** `FT /Sig` widget into the AcroForm + first page
-   `/Annots` (reusing the field/AcroForm wiring; no appearance branch). Field
-   name defaults to `Timestamp<n>` where `n` counts existing document
-   timestamps + 1.
+4. For a new name, wire an invisible `/FT /Sig` widget into the AcroForm
+   and first page's `/Annots`. The default name is `Timestamp<n>` where
+   `n` counts existing document timestamps plus one. Later work (`puep.5`)
+   also supports [filling a prepared field](../../../README.md#prepare-a-timestamp-field).
 5. `layout = appendSignatureUpdate(base, { sigObjNum, sigDict: dtsDict, objects,
    placeholderBytes })`.
 6. `imprint = digestByteRange(layout.bytes, layout.byteRange, hashAlg)`.
@@ -92,16 +95,10 @@ The returned bytes surface through the next `Save()` / `WriteTo()`, exactly like
 
 ### Field wiring reuse
 
-`installSignatureField` currently hard-codes the signature naming
-(`Signature<n>`) and an optional visible appearance. To avoid duplicating the
-AcroForm/`/Annots`/`/SigFlags` logic, factor the invisible-widget wiring so both
-`signCore` and `AddDocumentTimestamp` share it. Concretely: extract a helper
-that, given a value-dict ref and a field name, creates the invisible widget,
-attaches it to the first page and the AcroForm (`/SigFlags |= 3`), and returns
-the touched object numbers. `installSignatureField` keeps the appearance branch
-and delegates the wiring; `AddDocumentTimestamp` calls the shared helper
-directly. This is a targeted refactor of code being extended, not speculative
-reshaping.
+For a new widget, `installSignatureField` and `AddDocumentTimestamp` use
+`attachSigWidget`. The [shared AcroForm helpers](2026-08-04-acroform-bootstrap-fold-design.md)
+track each object changed by the append. A prepared field uses
+`fillFieldValue` and retains its widget. Both paths set `/SigFlags |= 3`.
 
 ## 2. Read model
 
@@ -177,9 +174,8 @@ Computed in `VerifySignatures` (which already re-opens `src`, so it can inspect
   - ladder: `hasLT && hasA → 'B-LTA'` · `hasLT → 'B-LT'` · `hasT → 'B-T'` ·
     else `'B-B'`.
 
-`padesLevel` is set only on real-signature reports (`VerifySignatures` already
-returns only those). It is a structural/verified-presence classification, not a
-trust judgement — chain trust and revocation remain separate report fields.
+Legacy Adobe reports omit `padesLevel`. Evaluate chain trust, revocation
+and timestamp coverage separately from this structural classification.
 
 ## 5. Exports
 
@@ -214,4 +210,5 @@ Reuse the in-process test TSA and `buildSigner` from `sign-timestamp.test.ts`.
   document-timestamp report (the TSA chain is a caller concern; `signerCert` is
   surfaced for that). Consistent with how signature-timestamps are reported
   today.
-- No visible appearance for document timestamps (always invisible).
+- No generated timestamp artwork. A new field is invisible. A prepared
+  widget keeps its existing rectangle.

@@ -1,5 +1,8 @@
 # PDF → HTML export Phase 2 (fixed mode) Implementation Plan
 
+> Historical plan. The [font embedding follow-up](../specs/2026-07-16-html-font-embedding-design.md)
+> (`kkh`) added WOFF output to fixed mode.
+
 > **Current behaviour (kf8h.3, kf8h.4).** The vector default uses inline SVG and positions vertical glyphs individually.
 > [HTML options](../../../README.md#choose-an-html-backdrop) · [Verification](../notes/2026-12-18-html-export.md#check-vertical-writing)
 

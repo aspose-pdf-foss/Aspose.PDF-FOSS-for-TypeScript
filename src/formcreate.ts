@@ -42,14 +42,11 @@ export { ensureDRFont, fieldDA } from './fieldstyle.js';
 export type { FieldStyle, WidgetStyle, FieldBorderStyle } from './fieldstyle.js';
 export type { ChoiceOption } from './choiceopt.js';
 
-/** Object numbers an operation changed, collected for an incremental-update
- *  delta. Only the signing path passes one: `Save()` renumbers and rewrites the
- *  whole reachable model, so it has nothing to track. Every helper below takes
- *  it optionally and records both what it allocated and what it mutated —
- *  recording only allocations misses the catalog, the page and any indirect
- *  array that was appended to in place.
- *
- *  This is the seam that kept signing's own copy of the bootstrap alive. */
+/** Object numbers for a signature or document timestamp append. The shared
+ *  field helpers record allocations and existing objects changed in place.
+ *  Include indirect /Fields and /Annots arrays themselves. For direct arrays
+ *  record the containing object. Ordinary field creation omits this set and
+ *  uses the document's normal save path. */
 export type TouchedObjects = Set<number>;
 
 /** The document's /AcroForm dict, created as an indirect object with an empty
@@ -272,8 +269,9 @@ export interface TextFieldInit extends FieldInit {
    *  `maxLen` > 0, and cannot be combined with `multiline`, `password` or
    *  `fileSelect`. */
   comb?: boolean;
-  /** /Ff FileSelect (spec bit 21): the value is a file pathname whose contents
-   *  are submitted, not text in its own right. */
+  /** Treat the value as a file path for viewer submission (/Ff bit 21).
+   *  Setting this flag reads no file and creates no attachment. Incompatible
+   *  with `comb`. */
   fileSelect?: boolean;
   /** /Ff RichText (spec bit 26): the value is a rich text string. Pair it with
    *  `richTextValue` for the /RV payload. */
@@ -284,8 +282,9 @@ export interface TextFieldInit extends FieldInit {
   /** Ask the viewer to stop input when the visible box fills (/Ff bit 24).
    *  Defaults to false. This flag does not truncate a supplied value. */
   doNotScroll?: boolean;
-  /** /RV: the rich text markup. Requires `richText`; `value` still carries the
-   *  plain-text equivalent, which is what the generated appearance draws. */
+  /** XHTML markup for /RV. Requires `richText`. Supply `value` separately
+   *  for the plain /V fallback. Eligible appearances draw styled runs from
+   *  /RV. Password and comb fields keep their own appearance rules. */
   richTextValue?: string;
   /** /MaxLen: maximum character count. 0 or absent means unlimited. */
   maxLen?: number;

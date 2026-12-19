@@ -7,19 +7,16 @@
 
 ## Problem
 
-`doc.Optimize` shipped with three lossless concerns: fonts, dedup, compress. The
-images concern was split out because "recompression honors target quality"
-requires a JPEG encoder the tree did not have. `encodeJpeg` (src/jpegencode.ts)
-now exists, so this spec restores the concern: downsample image XObjects to a
-target DPI and recompress them at a target quality.
-
-Unlike the other three, **this concern is lossy**. That single fact drives the
-API, the defaults, and the report.
+The original optimizer handled fonts, deduplication and compression.
+[The JPEG encoder](2026-07-15-jpeg-encoder-design.md) enabled the
+separate lossy pass in `kqy`. It is opt-in. See the [API and example](../../../README.md#downsample-photographs)
+and [verification cases](../notes/2026-12-19-image-optimization.md).
 
 ## Scope
 
-In scope: image XObjects that are photographic and safely re-encodable —
-`DCTDecode` images, plus Flate/LZW-coded 8-bit Gray/RGB/CMYK.
+The pass works on indirect 8-bit image XObjects with suitable colour
+spaces. It accepts unfiltered data or a filter chain ending in DCT,
+Flate, LZW or RunLength. It does not classify photographs and line art.
 
 Out of scope, and hard-excluded by a dict guard (see "Guard"): `ImageMask`,
 `BitsPerComponent != 8`, `Indexed`, JBIG2/CCITT bilevel, any image with `/Mask`,
@@ -43,16 +40,11 @@ Three new modules, following the repo's one-concern-per-file convention.
 
 ### Why a new scanner
 
-`visitContent` (src/text.ts) already tracks the CTM and emits an `ImageEvent`
-per draw — but `ImageEvent` carries the CTM and a quad and **no reference to the
-XObject it drew**. It cannot answer "which stream, at what scale", which is the
-only question this concern asks.
-
-This is the same gap that forced `glyphusage.ts` to exist rather than reuse
-`visitContent`: `GlyphEvent` exposes decoded text but not the owning font dict.
-`imageusage.ts` follows that precedent — a focused scanner over the `content.ts`
-tokenizer, tracking `q`/`Q`/`cm` and resolving `Do` against the active scope's
-`/XObject` resources.
+`visitContent` now exposes an optional `ImageEvent.stream` for XObjects.
+The [optimization scan](../../../src/imageusage.ts) also tracks incomplete
+measurements, images outside ordinary page draws and streams it never
+reaches. It follows `q`, `Q` and `cm` and resolves `Do` against the current
+resource dictionary.
 
 **Sites walked**, matching `glyphusage.ts`: page `/Contents`; Form XObjects
 (recursive, depth-capped at 8 per `MAX_XOBJECT_DEPTH`); annotation `/AP` `/N`,
@@ -99,14 +91,16 @@ dpiX = Width  * 72 / hypot(a, b)
 dpiY = Height * 72 / hypot(c, d)
 ```
 
-`hypot` rather than `a`/`d` alone so rotated and skewed placements measure their
-true device extent. A degenerate placement (either extent ~0) contributes no DPI
-and is ignored.
+Use both vector lengths to measure rotated or skewed draws. This scan
+assumes 72 user units per inch. A degenerate draw marks the image
+incomplete so the pass skips the whole stream.
 
 ### Placement policy
 
-A stream keeps the **max** DPI over all its placements, so the most demanding
-usage site sets the bar and no placement degrades. The downsample factor is:
+Take the maximum DPI across both axes and every placement. A small
+draw can therefore cause a larger one to fall below the target. For
+[the two-placement fixture](../notes/2026-12-19-image-optimization.md#measure-both-placements),
+288 and 72 DPI become 144 and 36 DPI at a target of 144.
 
 ```
 scale = min(1, targetDpi / maxDpi)
@@ -126,10 +120,8 @@ the font scan's "reachable from a `/Font` resource dict the scan never walked"
 rule: it is the safety net that makes the policy real rather than aspirational,
 catching usage sites this design did not anticipate.
 
-**It also handles `/SMask` correctly for free.** A soft mask is *referenced* by
-its parent image, never *drawn* via `Do`, so the scan never sees it, so it is
-never touched. Alpha masks are exactly where JPEG ringing is most visible, and
-the general rule excludes them with no special case. `/Mask` stencils likewise.
+An image referenced only as a soft mask has no `Do` of its own. The
+scan marks it incomplete. Its parent image keeps the `/SMask` reference.
 
 Downsampling a base image while leaving its `/SMask` at full resolution stays
 correct: PDF resamples a soft mask to its parent image independently of the
@@ -144,7 +136,7 @@ Reject before decoding, each with a reported reason:
 - `/ImageMask true` — bilevel stencil;
 - `/BitsPerComponent` != 8 — the encoder is 8-bit;
 - `/ColorSpace` `Indexed` — a palette; JPEG would destroy it;
-- terminal filter `JBIG2Decode` or `CCITTFaxDecode` — bilevel;
+- unsupported terminal filter, including `JPXDecode`, `JBIG2Decode` or `CCITTFaxDecode`,
 - `/Mask` present — stencil or colour-key masking;
 - `/Decode` present — a sample-inversion the re-encode would not reproduce.
 
@@ -169,11 +161,11 @@ meeting.
 
 ### Samples
 
-- `DCTDecode` → `decodeJpeg` (src/jpeg.ts) directly. **Not** `ImageInfo.Decode()`:
-  that method is a *passthrough* for DCT (src/image.ts:88) and returns JPEG bytes,
-  not samples. The issue's "build over ImageInfo.Decode" note is wrong on this
-  point.
-- Flate/LZW/ASCII chains → `ImageInfo.Decode()`, which applies predictors.
+- For DCT, `ImageInfo.Decode()` removes any preceding filters and
+  returns JPEG bytes. Pass those to `decodeJpeg` and compare the
+  dimensions and component count against the dictionary.
+- For other eligible streams, check the decoded sample length against
+  `width * height * channels`. A failed check produces a skip reason.
 
 ### Resample
 
@@ -187,15 +179,16 @@ Pure and independently testable: `(src, w, h, channels, newW, newH) → Uint8Arr
 
 ### Encode and replace
 
-`encodeJpeg(newW, newH, samples, kind, { quality })`, then build the replacement
-dict by the **denylist** shape already used by `shrinkOne` (src/optimize.ts:124):
+Call `encodeJpeg(newW, newH, samples, kind, { quality, progressive })`.
+Copy the dictionary and update the entries that describe the new payload.
 
 ```ts
 const d: PdfDict = new Map(original.dict);   // carry everything by default
-d.delete('DecodeParms'); d.delete('DP'); d.delete('Length');
+d.delete('DecodeParms'); d.delete('DP');
 d.delete('Decode');                          // guard means source had none
 d.set('Width', newW); d.set('Height', newH); // change on downsample
 d.set('Filter', name('DCTDecode'));
+d.set('Length', jpeg.length);
 ```
 
 Copy-then-override, rather than synthesizing a fresh dict, is load-bearing.
@@ -216,14 +209,14 @@ about the dict.
 
 ### Commit rule
 
-Replace the stream **only if strictly smaller** than the original; otherwise keep
-the original and report it skipped. This is the same rule `fontshrink` and
-`recompress` follow ("keep the original unless the rewrite is strictly smaller"),
-and it means the pass can never inflate a file or spend quality for nothing.
+Install a replacement at the original object number only if its encoded
+payload is strictly smaller. Otherwise leave the original in place and
+report a skip. The complete file length can still grow on save.
 
 ## Pass order
 
-Images run **first**: `images → fonts → dedup → compress`.
+The current order is `dr → images → jbig2 → unembedStandard14 → fonts → dedup → compress`.
+Only enabled passes run. JPEG and lossless JBIG2 have separate reports.
 
 The argument is the one that already puts fonts before dedup: a pass that
 rewrites stream payloads must run before dedup, so dedup can merge payloads the
@@ -246,34 +239,23 @@ doc.Optimize()                                  // lossless, unchanged
 doc.Optimize({ images: { dpi: 150 } })          // opt in to the lossy pass
 doc.Optimize({ images: { quality: 60 } })       // recompress, no downsample
 
-interface OptimizeOptions {
-  fonts?: boolean;    // default true
-  dedup?: boolean;    // default true
-  compress?: boolean; // default true
-  /** LOSSY. Off unless set: recompresses images to JPEG. */
-  images?: ImageOptions;
-}
-
-interface ImageOptions {
-  /** Target DPI. Omit to recompress without downsampling. Never upsamples. */
-  dpi?: number;
-  /** IJG scale 1..100. Default 75. */
-  quality?: number;
+// Image option within OptimizeOptions
+interface OptimizeImageOptions {
+  dpi?: number;         // omit to keep dimensions
+  quality?: number;     // 1..100, default 75
+  progressive?: boolean; // default false
 }
 ```
 
-`images` is an **options object whose presence is the opt-in**, not a boolean.
-The other three concerns are booleans defaulting to true because each is
-lossless; `images` reads differently because it *is* different, and the type
-makes it impossible to get the lossy pass by accident. There is deliberately no
-`images: true` shorthand — it would mean "degrade my images at settings I did not
-choose".
+`OptimizeOptions.images` takes an `OptimizeImageOptions` object.
+An empty object requests baseline JPEG at quality 75. Omitting the
+option disables this pass. There is no boolean shorthand.
 
 ## Report
 
 ```ts
 interface ImageOptimization {
-  /** Object number of the image stream — the one stable identifier. */
+  /** Object number at optimization time. A save may renumber it. */
   objNum: number;
   /** Resource key of some placement (e.g. 'Im0'), when the scan saw one drawn.
    *  Diagnostic only: an XObject reachable under different keys in different
@@ -291,7 +273,7 @@ interface OptimizeReport {
   images: ImageOptimization[];
   /** Images left untouched, and why. */
   skippedImages: SkippedImage[];
-  /** True when the images concern ran: output is no longer visually identical. */
+  /** True when the JPEG pass ran, even if all images were skipped. */
   lossy: boolean;
   bytesSaved: number;
 }
@@ -301,20 +283,17 @@ interface OptimizeReport {
 rather than widening that type: the two carry different identifiers, and fonts'
 skip list is already the fonts concern's debuggability surface.
 
-The issue asked to revisit the report's losslessness wording. Rather than soften
-the existing prose, this adds an explicit `lossy` flag. The no-argument
-contract — "content and visual output preserved exactly" — stays stated exactly
-as strongly as today, because it remains literally true: images cannot turn on by
-accident.
+`lossy` records whether the JPEG pass ran. Use `images.length` to
+count actual replacements. A stream shared by multiple placements
+contributes one result.
 
 `bytesSaved` keeps its existing documented meaning (an estimate: the sum of
 per-stream raw byte deltas) and now includes image deltas.
 
 ## Testing
 
-TDD per house style. Fixture builder `test/helpers/build-image-pdf.ts`; tests in
-`test/imageusage.test.ts`, `test/resample.test.ts`, `test/imageopt.test.ts`, plus
-additions to `test/optimize.test.ts`.
+[The fixtures](../../../test/helpers/build-imageopt-pdf.ts) exercise
+the scan, resampling, rewrite and integration. Run the [focused suite](../notes/2026-12-19-image-optimization.md).
 
 The load-bearing tests are the scan and the dict carry-over — a wrong DPI silently
 degrades a page, and a dropped `/SMask` silently blackens one.
@@ -344,7 +323,7 @@ a known ramp box-averages exactly; `newW/newH` of 1 does not divide by zero.
   unchanged.
 
 **Integration (`optimize`):**
-- `Optimize()` with no args touches no image and reports `lossy: false`;
+- `Optimize()` with no args skips the JPEG pass and reports `lossy: false`,
 - `Optimize({ images })` reports `lossy: true`;
 - two identical images recompress and then **dedup to one** (guards pass order);
 - a signed document still throws.

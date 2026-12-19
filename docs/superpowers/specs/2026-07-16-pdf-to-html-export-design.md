@@ -229,10 +229,9 @@ lifted helper preserves that behavior exactly, so an exotic-codec image degrades
 to a placeholder rather than failing the export. Semantic mode skips such an
 image rather than emitting a broken `<img>`.
 
-`ToHtml` **never throws**, matching `renderPageToSvg`, which wraps `interpret`
-in a `try`/`catch` and degrades to whatever was emitted before the failure. Both
-modes take the same guarantee: a page that fails mid-walk contributes whatever
-it produced, and the surrounding document shell is still well-formed.
+A fixed page can retain the output already produced on a recoverable
+rendering failure. Resource limits still propagate. Invalid option
+combinations such as semantic output with `forms: true` throw `TypeError`.
 
 ## Testing
 
@@ -329,14 +328,12 @@ names Courier New to match Std-14 PDFs faithfully and to pin a known ratio.
 lands within sub-pixel of intent. The worst case is a viewer lacking the named
 font and falling back to a generic whose ascent differs — bounded by the ratio
 gap (≈0.07em for monospace, <1px at body sizes). This residual drift is the
-documented cost of not embedding font programs; `@font-face` embedding stays out
-of scope (deferred follow-up).
+cost of using a substitute face. [WOFF embedding](2026-07-16-html-font-embedding-design.md)
+shipped in `kkh`. See [the fixed export example](../../../README.md#embed-fonts-in-fixed-html)
+for the font selection and asset options.
 
-## Out of scope
+## Out of scope for the original design
 
-- `@font-face` embedding of font programs as data URIs. Deferred to a follow-up
-  bd issue as an opt-in `fonts: 'embed'` once the export layer is proven; this
-  spec ships CSS family mapping only.
 - List reconstruction (`<ul>` / `<ol>`) from glyph positions in **untagged**
   semantic mode. Tagged lists are supported; untagged bullet detection is not.
 - HTML → PDF (import). This is export only.

@@ -183,7 +183,7 @@ Round-trip encode → `decodeJpeg` → compare, with a small per-channel toleran
 ## Non-goals
 
 - No progressive (SOF2) JPEG — follow-up `aspose-pdf-foss-for-ts-3ee`.
-- No JPXDecode / JBIG2Decode support (issues `kec` / `8t9`).
+- [JPXDecode](../../../README.md#jpeg-2000-decoding) (`kec`) and [JBIG2Decode](../../../README.md#jbig2-decoding) (`8t9`) shipped separately.
 - No DCT `/SMask` decode (Flate soft masks remain the supported path).
 - No 12-bit or arithmetic-coded JPEG.
 - No change to `ImageInfo.Decode()` DCT passthrough, extraction, or `Save`

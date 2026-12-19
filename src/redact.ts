@@ -42,7 +42,8 @@ export interface RedactOptions {
   /** Fill colour of the redaction marker box as [r, g, b] in 0..1 (default black). */
   color?: [number, number, number];
   /** Clear document Info and catalog XMP. Default false. A text search
-   *  that finds no matches leaves both unchanged. */
+   *  that finds no matches leaves both unchanged. An explicit `Redact`
+   *  call with an empty rectangle list still honors `scrubMetadata: true`. */
   scrubMetadata?: boolean;
   /** Keep overlapping annotations and fields. Default false. Even edge contact
    *  counts, and a covered widget removes the whole field across pages.

@@ -13,17 +13,55 @@ files and on saved converter output, see [historic output checks](HISTORIC-OUTPU
 | `ghostscript-x3-registered.pdf` | X-3 | `/Info`, `PDF/X-3:2002` | **absent** | `CGATS TR 001` (registered) |
 | `ghostscript-x3-noicc.pdf` | X-3 | `/Info`, `PDF/X-3:2002` | **absent** | `CGATS TR001` (**not** registered) |
 
-The last two are a matched pair differing only in the spelling of the
-identifier; they are the only fixtures that reach the registered-name branch of
-`outputIntentRule` in the original corpus. `ghostscript-x3-noicc.pdf`
-deliberately uses an unregistered identifier. The X-1a file also fails
-the independent edition-specific check described above.
+## Check the X-1a declaration
 
-`test/helpers/build-pdfx-pdf.ts` builds every other PDF/X fixture in the suite,
-and it cannot catch the one class this file exists for: **our validator and our
-builder agreeing with each other and both disagreeing with ISO 15930.** The
-builder writes what the validator expects because the same working knowledge
-produced both. Ghostscript does not share that knowledge.
+The `-dPDFX=1` run added in `1cad5feb` (`ww8`) gives us a producer
+example of the single-key 2001 spelling. Run the [two checks](../../../README.md#check-a-pdfx-1a-declaration)
+on `ghostscript-x1a.pdf` before conversion. Its header is `%PDF-1.3`,
+its intent embeds a CMYK profile and there is no XMP packet.
+
+| Check on the original file | Expected result |
+|---|---|
+| Read `/Info` directly | `/GTS_PDFXVersion (PDF/X-1a:2001)` alone |
+| `ValidatePdfX('1a')` | `Passed` is true and `Errors` is empty |
+| `ValidatePdfX('1a:2001')` | Two `PdfxIdentification` errors for the version spelling and missing conformance key |
+
+The [family tests](../../pdfx-real.test.ts) read the stored string
+independently of the validator. The [edition tests](../../pdfx-historic-validation.test.ts)
+also exercise the two-key form, which passes both selectors. Conversion
+to `'1a:2001'` writes `/GTS_PDFXVersion (PDF/X-1:2001)` and
+`/GTS_PDFXConformance (PDF/X-1a:2001)`. Compare the [saved output](HISTORIC-OUTPUT.md)
+with the original when reading the independent preflight results.
+
+## Check the output condition
+
+The last two fixtures exercise the name check added to the test suite
+in `1cad5feb` (`zud`). Run the [README check](../../../README.md#choose-a-pdfx-output-condition)
+with the family selector `'3'` and count only `OutputIntent` errors.
+
+| X-3 input | Expected errors | What the result checks |
+|---|---|---|
+| `ghostscript-x3-registered.pdf` | 0 | A profile-free intent can use `CGATS TR 001`, the default for a new name-based intent. |
+| `ghostscript-x3-noicc.pdf` | 1 | Removing the internal space gives `CGATS TR001`, which fails the name check. |
+| `ghostscript-x3.pdf` | 0 | An embedded profile bypasses this name check for `'3'`. This file alone cannot test either spelling. |
+
+```sh
+npm test -- test/pdfx-real.test.ts test/pdfxvalidate.test.ts test/pdfxconvert.test.ts
+npm test -- test/pdfx-historic-validation.test.ts test/pdfx-historic-oracle.test.ts
+```
+
+The [validator](../../../src/pdfxvalidate.ts) uses a local transcription
+of the registry. The family targets `'1a'`, `'3'` and `'4'` accept three
+additional producer spellings for compatibility. Those aliases do not
+expand the historic registry list. The `'4p'` selector requires an
+external profile reference with a file specification if no profile is
+embedded. Historic targets also check registered names against
+`/RegistryName`, even with a profile. For independent preflight results,
+see [historic output](HISTORIC-OUTPUT.md).
+
+The [synthetic builder](../../helpers/build-pdfx-pdf.ts) exercises
+individual rules. The Ghostscript files also test assumptions that the
+builder and validator might share.
 
 The X-3 file found two real over-enforcement defects on its first run (see
 "Outcome"). The later additions found none in our code — but the no-profile pair
@@ -142,7 +180,7 @@ DeviceGray wedge; and no live transparency, optional content, embedded files or
 | XMP `/Root /Metadata` | absent | absent | **present** | absent | absent |
 | `/DestOutputProfile` | ICC, `/N 4` | ICC, `/N 4` | ICC, `/N 4` | absent | absent |
 | `/OutputConditionIdentifier` | `CGATS TR001` | `CGATS TR001` | `CGATS TR001` | `CGATS TR 001` | `CGATS TR001` |
-| `ValidatePdfX` verdict | passes | passes | passes | passes | **1 error** |
+| Family `ValidatePdfX` verdict | passes | passes | passes | passes | **1 error** |
 
 The X-1a and X-3 headers sit under the 1.4 legacy ceiling. X-4 is `%PDF-1.6`,
 which is correct — ISO 15930-7 is built on PDF 1.6 and the 1.4 cap is a
@@ -169,8 +207,9 @@ conformant. The rule now splits by level, and an XMP packet that contradicts
 returns `PDF/X-3:2003` (ISO 15930-6), but ISO 15930-3:2002 defines
 `PDF/X-3:2002` and both identify PDF/X-3. Ghostscript writes the 2002 string —
 its own `PDFX_def.ps` marks that line "Must be so (the standard requires)". The
-same split exists for X-1a (`:2001` / `:2003`). Validation now accepts either via
-`xVersionStrings`; conversion still writes the newer one.
+family check accepts Ghostscript's single-key X-1a spelling too. Unqualified
+conversion writes 2003 output. See [the dated target](#check-the-x-1a-declaration)
+for the separate 2001 declaration.
 
 Defect 2 was **masked** by defect 1: the early return on missing XMP meant the
 `/Info` string was never compared at all. Fixing the first is what surfaced the
@@ -209,26 +248,9 @@ name. Our set is right; **Ghostscript's shipped `PDFX_def.ps` sample writes an
 unregistered identifier**, and every file produced from it unedited inherits
 that.
 
-This is invisible in the three profile-carrying fixtures because
-`outputIntentRule` returns at the embedded-stream branch — an embedded
-`/DestOutputProfile` makes the identifier moot, which is why Artifex can ship
-the typo without anyone noticing. It only bites a file that relies on the
-registered name alone, which is precisely what `ConvertToPdfX` emits by default.
-
-So the pair is deliberately asymmetric, and only one of the two is conformant:
-
-- `ghostscript-x3-registered.pdf` → **passes**. Guards the false-positive
-  direction: a conformant registered name with no embedded profile must not be
-  rejected. This is the branch the default `ConvertToPdfX` path rests on and it
-  had no real-world guard at all.
-- `ghostscript-x3-noicc.pdf` → **one `OutputIntent` error**. Guards the
-  enforcement direction, and pins the exact spelling that fails.
-
-No validator change resulted. The strict match is kept on purpose: accepting
-`CGATS TR001` would mean accepting a name that is not in the registry, and the
-conservative reading of ISO 15930 §6.3 is that the identifier *shall* be a
-registered characterization name. Loosening to whitespace-insensitive matching
-would paper over a real defect in the producer's file.
+The [profile-free comparison](#check-the-output-condition) guards both
+spellings. The change added fixtures and tests and kept the existing match
+rule. The later registry refresh (`h1h`) added other names separately.
 
 Qoppa jPDFPreflight reports color/intent errors on both profile-free X-3
 files. Its verdict does not distinguish the two spellings in this pair.

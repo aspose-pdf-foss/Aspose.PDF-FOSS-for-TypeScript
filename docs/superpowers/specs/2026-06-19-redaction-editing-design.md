@@ -1,47 +1,40 @@
 # Phase 4 — Redaction & Editing (design)
 
-> The [current redaction API](../../../README.md#redact-content) also cuts
-> supported vector paths and clears accessibility text on affected content.
-> A partial image edit can preserve uncovered pixels.
-> See the [cid0 regression checks](../notes/2026-12-16-redaction-coverage.md).
+> [Verification and tests for all 14 children](../notes/2026-12-19-content-editing.md)
+> · [Redaction coverage](../notes/2026-12-16-redaction-coverage.md)
 
-Content-authoring roadmap **Phase 4**, the most complex and security-sensitive
-phase. Beads epic `aspose-pdf-foss-for-ts-638`; this spec is child `638.1` and
-blocks every other child. Roadmap source:
-`docs/superpowers/specs/2026-06-17-content-authoring-design.md`.
-
-Phase 4 breaks the library's long-standing **write-only-authoring** boundary:
-until now we appended to content streams but never edited existing content. This
-phase reads existing content back, removes or replaces parts of it, and bakes
-interactive objects into static content.
+This design (`638.1`) records the shared foundation for epic `638` in the
+[content authoring roadmap](2026-06-17-content-authoring-design.md).
+The original release introduced rectangle redaction, flattening and
+constrained replacement. The API descriptions below include later
+support for text-driven redaction, partial image edits, font fallback
+and paragraph reflow.
 
 ## Scope
 
 Three tracks over a shared foundation:
 
-1. **Redaction** — true removal of text and image content under page-space
-   rectangles, plus resource and (optional) metadata sanitization. Not a cover
-   box: the underlying content is gone from the saved file.
-2. **Flatten** — bake form-field and annotation `/AP` appearances into page
-   content and drop the interactive objects.
-3. **Text search/replace** — locate text and substitute it, constrained to the
-   same font and encoding with no layout reflow.
+1. **Redaction** removes intersecting page content, prunes resources,
+   updates accessibility text and optionally clears document metadata.
+2. **Flattening** appends appearance drawings and removes baked entries
+   from the annotation list. The form pass also drops the AcroForm.
+3. **Search and replacement** locate text with glyph provenance and
+   rewrite the affected operators. Position adjustments are optional.
 
-Redaction and search/replace both require **editing existing content streams**;
-the shared foundation (F1 + F2) provides that and blocks both tracks. Flatten
-only appends, so it depends on this spec alone.
+The editor and visitor support redaction and replacement. Flattening
+appends new draws through `pagecontent.ts`.
 
 ### Key decisions (resolved during design)
 
-- **Shared Form XObjects → copy-on-write.** When an edit targets content drawn
-  through a Form XObject (which may be shared across pages), clone the XObject
-  for the affected page and edit the copy. Other pages are never mutated.
-- **Partially-covered images → throw.** An image fully inside a redaction rect
-  is removed; an image only partially covered raises `UnsupportedFeatureError`
-  (clipping/re-encoding is out of scope). No silent partial leak.
-- **Redaction regions are explicit rectangles.** `Redact(rects, opts)` takes
-  page-space rectangles. "Redact every match of X" composes the S1 search track
-  in a later phase; the R-track stays independent of the S-track.
+- **Shared Forms.** Edit the resource path on a private copy. For a
+  redaction, isolate affected draws of a repeated Form. Other placements
+  can retain the original. A covered field may have widgets on other pages.
+- **Partial images.** The original implementation refused partial overlap.
+  The [image rules](../../../README.md#images-under-a-redaction) now cover
+  supported XObjects and inline images.
+- **Regions.** Rectangle redaction accepts page-space corners.
+  [Text redaction](2026-07-03-search-driven-redaction-design.md) passes
+  the match's line rectangles to the same removal engine.
 
 ### Dependencies (all shipped on `main`)
 
@@ -55,23 +48,21 @@ appearance generation, annotations + `/AP`, XMP) and coordinate text extraction
   `serializeContentStream(ops) → bytes`. The serializer is **re-parse-stable**,
   not byte-identical: re-parsing its output yields the same ops. This is the
   op-level core of F1.
-- `text.ts` — the content walker (`walk`) that threads the CTM/text-state
-  machine, decodes show ops via `TextFont`, descends into Form XObjects, and
-  emits positioned `Run`s. Today it discards which op produced each run; F2
-  extends it to retain provenance. Affine-matrix helpers (`mul`/`apply`/
-  `translate`/`vscale`) live here.
-- `font.ts` — `TextFont.decodeRun` (code→Unicode + aggregate advance) and
-  `glyphWidth` (per-code advance, needed for per-glyph boxes in F2). Decoding is
-  one-directional today; S2 adds the inverse for simple fonts.
+- `text.ts` — `visitContent` tracks graphics and text state through page
+  streams and nested Form draws. See [the inspection example](../../../README.md#inspect-the-content-behind-a-match).
+- `font.ts` — `TextFont.decodeGlyphs` provides character codes, Unicode
+  and advances. Replacement checks that the target font can draw the
+  requested characters.
 - `pagecontent.ts` — `appendContent` (q/Q-wrapped splicing), `ensureOwnResources`
   /`ensureOwnSubdict` (copy-on-write of inherited resource dicts),
   `registerExtGState`, `freshKey`. Reused by R4 box paint and the flatten track.
 - `page.ts` — `Page.Contents` (joined, inflated content bytes), `Page.Resources`
   (inherited-aware).
-- `document.ts` — `Save()` mark-sweeps from `/Root`+`/Info`, so objects that
-  become unreachable after an edit are dropped automatically. `ClearMetadata()`
-  clears both `/Info` and the XMP packet (reused by R3's metadata scrub).
-- `errors.ts` — `PdfParseError`, `UnsupportedFeatureError`, `InvalidPasswordError`.
+- `document.ts` — a full rewrite sweeps unreachable objects. Redaction
+  requests history removal. `ClearMetadata()` clears document Info and
+  catalog XMP when requested.
+- `errors.ts` — parsing, unsupported features and resource limits have
+  distinct error types.
 
 ## Foundation
 
@@ -82,8 +73,9 @@ Represents a page's editable content as a **per-stream op list**:
 - **Read.** Normalize `/Contents` to its ordered stream objects; parse each with
   `parseContentStream` into its own `ContentOp[]`. Edits address an op by
   `(streamIndex, opIndex)`.
-- **Edit.** `removeOp`/`replaceOps` mutate a stream's op list in place. The op
-  model is immutable (`ContentOp` is readonly), so edits produce new op arrays.
+- **Edit.** Use `topOps(index)` and `setTopOps(index, ops)` on page streams.
+  For a Form, use `xobjectOps(path)` and `setXobjectOps(path, ops)`. Call
+  `commit()` before saving.
 - **Write back.** For each modified stream, `serializeContentStream` the new ops
   into bytes and store them in a **fresh, page-owned** stream object (never
   mutate a possibly-shared input stream). Unmodified streams are left untouched.
@@ -92,33 +84,22 @@ Represents a page's editable content as a **per-stream op list**:
   write the page's `/Resources` (`ensureOwnResources`/`ensureOwnSubdict`) and
   repoint the `XObject` entry's name to the clone, then edit the clone's content
   stream. Recurse for nested XObjects, carrying the COW path so each level edits
-  a page-local copy. A clone is made at most once per (page, XObject) edit pass.
+  a page-local copy. The editor caches copied Forms by resource path.
 
 Re-serialization rewrites a whole stream (re-parse-stable, not byte-identical);
 acceptable because we are deliberately changing that stream's content.
 
 ### F2 — region → glyph/image mapping (provenance walk)
 
-Refactor `text.ts`'s `walk` into a reusable **visitor** that yields events as it
-threads the existing CTM/text-state machine:
+`visitContent(doc, page, visitor, opts?)` emits positioned events. Each
+glyph or image has a `quad` and an `addr` containing `path`, `streamIndex`
+and `opIndex`. Glyphs also have `elementIndex`, `byteStart`, `byteLen` and
+`advance`. An image event identifies a draw of an XObject or inline image.
 
-- `glyph` events: `{ deviceQuad, streamIndex, opIndex, elementIndex?, byteRange }`
-  — `elementIndex` identifies the string within a `TJ` array; `byteRange` is the
-  glyph's code-byte span within that show string. Per-glyph device quads use
-  `glyphWidth` to advance one code at a time (finer than `decodeRun`).
-- `image` events: `{ deviceQuad, streamIndex, opIndex, kind: 'xobject' | 'inline' }`
-  for `Do` image XObjects and `BI…EI` inline images, with the same provenance.
-
-Both events carry the **COW path** (the chain of XObject names descended into),
-so F1 knows which stream — page content or a specific XObject — an edit targets.
-
-`extractText` is rewritten as a thin consumer of this visitor (collect `glyph`
-text into `Run`s → `assembleLines`), keeping a single walker. A second consumer,
-`mapRegions(rects) → Hit[]`, returns the glyph and image events whose
-`deviceQuad` intersects any of the given page-space rects.
-
-This is the targeted refactor the brainstorming guidance calls for: one walker,
-two consumers, no duplicated state machine.
+`mapRegions(doc, page, rects, opts?)` returns `{ glyphs, images }` for
+boxes intersecting any input rectangle, including edge contact. A search
+region tests the glyph center before layout. Both low-level calls include
+hidden layers unless `skipHidden` is true. Use `visitContent` for paths.
 
 ## Redaction track (`redact.ts`)
 
@@ -136,7 +117,7 @@ the covered glyphs while preserving the positioning of survivors:
 - `TJ`: drop or split covered string elements, inserting a numeric shift equal to
   the removed advance.
 
-Output goes through F1 (`replaceOps`), targeting the correct stream/clone.
+The editor replaces each affected stream's operator list once.
 
 ### R2 — image removal
 
@@ -146,8 +127,8 @@ For each F2 `image` hit:
   `q…cm…Do…Q` group exists solely to place this image, remove the group,
   otherwise leave surrounding state ops intact. For an inline image, remove the
   `BI…EI` op.
-- **Partial overlap** → throw `UnsupportedFeatureError` (clipping is out of
-  scope).
+- **Partial overlap** edits a private image representation where supported.
+  Undecodable or unsupported partial images can throw `UnsupportedFeatureError`.
 
 ### R3 — resource & metadata sanitization
 
@@ -156,9 +137,8 @@ After R1/R2:
 - Recompute the resource names still referenced by the surviving ops of each
   edited stream (`Tf` → Font, `Do` → XObject, `gs` → ExtGState, etc.). Delete
   unused entries from the page's COW'd `/Resources` sub-dicts. Objects that
-  thereby become unreachable are swept by `Save()`; objects still referenced by
-  other pages stay reachable and are kept. This is what makes removed text
-  unrecoverable from leftover resources.
+  thereby become unreachable are swept by a full rewrite. Content still
+  in use elsewhere stays reachable. A surviving `Tf` can keep its font.
 - Optional `scrubMetadata` flag → call `ClearMetadata()` to drop `/Info` + XMP.
 
 ### R4 — redaction box painting
@@ -171,24 +151,28 @@ removal so the marker sits on top of remaining content.
 
 ```ts
 page.Redact(rects: Rect[], opts?: RedactOptions): void   // Rect = [x0,y0,x1,y1]
-doc.Redact(page: number, rects: Rect[], opts?): void     // convenience
-// RedactOptions: { color?: [r,g,b]; scrubMetadata?: boolean }
+doc.Redact(page: number, rects: Rect[], opts?: RedactOptions): void
+page.RedactText(find: string | RegExp, opts?: RedactOptions): number
+doc.RedactText(find: string | RegExp, opts?: RedactOptions): number
 ```
 
-Orchestration: `F2.mapRegions` → R1 text removal → R2 image removal → R3
-sanitize → R4 box paint, all through one F1 edit pass (single write-back).
+Use a one-based document page number. On a private page copy, isolate
+repeated Form placements, collect edits for text, images and supported
+paths together and prune resources before committing the new streams.
+Update marked content and structure bindings, paint the marker and
+remove touching annotations and fields unless `keepAnnotations` is true.
+Immediate redaction leaves pending marks alone. `scrubMetadata` is opt-in.
 
-**Verification (the redaction guarantee):** integration tests assert that for a
-redacted region (a) `GetText()` returns none of the removed text, and (b) a raw
-scan of the **inflated** content streams of `Save()` output contains none of the
-removed text bytes. The COW fixture (text drawn via an XObject shared by two
-pages) proves the other page still renders the original text.
+Check [the standalone output](../../../README.md#check-the-saved-redaction).
+Compare decoded streams, extracted and accessible text, affected pixels
+and sibling placements. A raw string scan alone cannot cover all encodings.
 
 ## Flatten track (`flatten.ts`)
 
 ### L1 — flatten annotations
 
-For each page annotation with an `/AP /N` appearance:
+For each visible annotation with a resolved normal appearance, including
+a supported viewer fallback when `/AP` is absent, perform these steps.
 
 - Register the appearance Form XObject in the page's COW'd `/Resources`
   (`XObject`), under a fresh key.
@@ -197,24 +181,27 @@ For each page annotation with an `/AP /N` appearance:
   Matrix, then scale/translate the transformed bounding box to the Rect.
 - Remove the annotation from `/Annots`.
 
-Skip annotations flagged Hidden or NoView. Transparency/blend-mode fidelity is
-best-effort, consistent with the Phase 3 non-goal.
+Skip Hidden, NoView and switched-off annotations. A popup is never
+painted and is removed with a baked parent. A present but unusable `/AP`
+suppresses fallback. A baked widget may leave its field in the form tree.
 
 ### L2 — flatten form fields
 
-Call `Form.GenerateAppearances()` to ensure every widget has an `/AP`, flatten
-the widget annotations via the L1 mechanism, then remove the AcroForm
-(`/Root /AcroForm`) and the widget annotations from their pages.
+Refresh dependent barcodes, generate field appearances, bake eligible
+widgets and remove `/AcroForm` including `/XFA`. A skipped widget can
+remain in `/Annots`. See [hybrid forms](../notes/2026-12-19-form-removal-and-flattening.md#hybrid-form-comparison).
 
 ### L3 — public API
 
 ```ts
-doc.FlattenAnnotations(): void   // all pages
-doc.FlattenForm(): void          // fields → static content, drop AcroForm
+page.FlattenAnnotations(): number
+doc.FlattenAnnotations(): number
+doc.FlattenForm(opts?: FieldAppearanceOptions): number
 ```
 
-Tests confirm appearances render in page content and that `/Annots` / AcroForm
-are gone after Save/Open.
+The count is the number of appearances painted. Inspect both `/Annots`
+and the field tree after reopening. [Apply approved marks](../../../README.md#review-a-redaction-outline)
+before flattening to remove marked content.
 
 ## Search/replace track (`textedit.ts`)
 
@@ -224,34 +211,34 @@ Over F2's positioned glyphs (reusing word/line assembly), find matches for a
 string or `RegExp` and return them as `{ text, quads, hits }`, where `hits`
 carries op provenance for S2.
 
-### S2 — constrained text replace
+### S2 — replacement planning
 
-Replace the matched glyphs' code bytes in place with the replacement re-encoded
-in the **same font and encoding**:
+Plan edits per character and write per glyph. Preserve the unmatched
+part of a ligature. A match across several show operators writes its
+replacement where the first matched glyph occurs. A complete deletion
+requires no encoding. Supported Identity-H and Identity-V fonts can
+supply codes for glyphs they actually contain. Callers can request a
+font, registered face lookup or fallback fonts.
 
-- Invert simple-font encodings (WinAnsi/MacRoman/Standard/PDFDoc and
-  `/Differences`) to map replacement characters → codes.
-- Type0/Identity-H or any character not representable in the font's encoding →
-  throw `UnsupportedFeatureError`.
-- **No reflow:** original positioning ops are preserved, so a replacement of
-  different width may overlap or leave a gap. This is documented, not corrected.
-
-Edits go through F1.
+The default preserves positioning operators. `shiftRest` and `spaceWidth`
+adjust the rest of the line. `reflow` can wrap affected paragraphs. See
+[replacement behavior and examples](../../../README.md#replace-text).
 
 ### S3 — public API
 
 ```ts
-page.ReplaceText(find: string | RegExp, replacement: string, opts?): void
-doc.ReplaceText(find: string | RegExp, replacement: string, opts?): void
+page.Search(find: string | RegExp, opts?: SearchOptions): TextMatch[]
+page.ReplaceText(find: string | RegExp, replacement: string, opts?: ReplaceTextOptions): number
+doc.ReplaceText(find: string | RegExp, replacement: string, opts?: ReplaceTextOptions): number
 ```
 
-Tests confirm the replacement is extractable via `GetText()` and the original is
-gone, round-tripping through Save/Open.
+The count excludes inferred spaces with no glyphs. Search again after
+editing. The document method plans all pages before applying changes.
 
 ## Errors
 
-- `UnsupportedFeatureError` — partially-covered image in redaction; replacement
-  text not representable in the target font's encoding (incl. Type0).
+- `UnsupportedFeatureError` can indicate unsupported redaction geometry,
+  missing replacement glyphs or an unsafe layout adjustment.
 - `TypeError` — malformed rectangles or arguments (non-finite numbers, wrong
   arity), consistent with the rest of the public API.
 
@@ -262,22 +249,20 @@ Per-issue vitest TDD with programmatic fixture builders in `test/helpers/`:
 - Content with **direct** page text (baseline redaction/replace).
 - Text drawn through a **Form XObject shared by two pages** (proves COW
   isolation — the unredacted page keeps its text).
-- Pages with image XObjects and inline images (full-cover removal; partial-cover
-  throw).
+- Image XObjects and inline images with full coverage, partial pixel edits
+  and a refusal on undecodable partial input.
 - Annotations with `/AP` and AcroForm fields (flatten).
 
-Every track asserts a Save/Open round-trip. Redaction additionally asserts the
-raw-byte-scan guarantee on inflated content.
+Save and reopen each output. Inspect decoded page and Form streams
+as well as the visible and extracted content.
 
-## Non-goals (Phase 4)
+## Limits
 
-- Text **reflow** / re-layout after replacement; font subsetting or embedding
-  changes.
-- **Partial-image** clipping or re-encoding (partial overlap throws).
-- Redaction driven by a **text query** (composes S1 in a later phase; Phase 4 is
-  rectangle-driven).
-- OCR or redaction of **rasterized** text inside images.
-- Blend-mode / soft-mask fidelity when flattening (best-effort appearance only).
+The original Phase 4 scope deferred reflow, partial image editing and
+search-driven redaction. These are now covered above. A text query cannot
+read text stored only in raster pixels. Use explicit rectangles and
+verify the rewritten image. Check transparency and blend modes visually
+when flattening.
 
 ## Module / file layout
 
@@ -287,7 +272,8 @@ raw-byte-scan guarantee on inflated content.
 | `text.ts` (refactor) | F2 | content visitor with glyph/image provenance; `extractText` + `mapRegions` consumers |
 | `redact.ts` | R1–R5 | glyph removal, image removal, sanitize, box paint, `Redact` API |
 | `flatten.ts` | L1–L3 | flatten annotations + form fields, `Flatten*` API |
-| `textedit.ts` | S1–S3 | search, constrained replace, `ReplaceText` API |
+| `textedit.ts` | S1–S3 | Positioned search, replacement planning and application |
 
-Each implementation issue (`638.2`–`638.14`) follows the repo's
-spec → plan → implementation cycle; this document is their shared spec.
+The [foundation plan](../plans/2026-06-19-content-editing-foundation.md)
+records the first two implementation steps. The [verification guide](../notes/2026-12-19-content-editing.md)
+maps the shipped features to `638.2` through `638.14`.

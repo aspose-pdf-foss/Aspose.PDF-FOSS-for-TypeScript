@@ -14,8 +14,11 @@ regenerates all four files and compares their digests.
 
 The original Ghostscript X-1a file **failed** the 2001 profile. Its version
 entry contains `PDF/X-1a:2001`, while the profile expects `PDF/X-1:2001`.
-The converted file passes with the separate conformance entry. The original
-Ghostscript X-3 with an embedded ICC profile **passed** the 2002 profile.
+The [family check on this input](PROVENANCE.md#check-the-x-1a-declaration)
+accepts Ghostscript's spelling. The converted file passes the 2001 profile
+with `/GTS_PDFXConformance (PDF/X-1a:2001)` beside the corrected version.
+The original Ghostscript X-3 with an embedded ICC profile **passed** the
+2002 profile.
 Running the X-3:2002 profile on the converted X-1a job **failed** on the
 edition declaration.
 
@@ -23,6 +26,9 @@ The independent checker also reported incompatible CMYK and gray colors on
 both of the profile-free X-3 fixtures, including the registered-name case
 accepted by the library. All four positive samples above embed an ICC
 profile. The library's own validation covers a documented subset of ISO 15930.
+The [X-3 fixture comparison](PROVENANCE.md#check-the-output-condition)
+isolates the internal space in `CGATS TR 001` using the `'3'` selector.
+That check alone cannot predict a print provider's preflight result.
 
 ## Reproduce the checks
 

@@ -116,7 +116,7 @@ export interface StampWithOptions {
   stampId?: string | number;
   /** 'overlay' draws on top of existing content, 'underlay' behind it. Default 'overlay'. */
   mode?: 'overlay' | 'underlay';
-  /** Target box [x0, y0, x1, y1] the source is fitted into; default = page CropBox. */
+  /** Target corners [x0, y0, x1, y1]. The rotated source fills both axes independently. Defaults to the target CropBox. */
   rect?: [number, number, number, number];
   /** Constant opacity 0..1 (reuses /ExtGState). Default 1 (opaque). */
   opacity?: number;
@@ -200,7 +200,7 @@ export interface OverlayOptions {
   pages?: number[];
   /** Draw behind existing content instead of on top. Default false (overlay). */
   underlay?: boolean;
-  /** Target box [x0, y0, x1, y1] the source is fitted into; default = page CropBox. */
+  /** Target corners [x0, y0, x1, y1]. The rotated source fills both axes independently. Defaults to each target CropBox. */
   rect?: [number, number, number, number];
   /** Constant opacity 0..1 (reuses /ExtGState). Default 1 (opaque). */
   opacity?: number;
@@ -247,7 +247,8 @@ export interface NUpBorder {
 }
 
 export interface NUpOptions {
-  /** Output sheet size [w, h]; default = source page size * grid (plus margins/gutters). */
+  /** Sheet [width, height] in points. Defaults to the first CropBox dimensions
+   *  per cell plus margins and gutters. Leave positive space for each cell. */
   pageSize?: [number, number];
   /** Outer margin in points around the whole grid. Default 0. */
   margin?: number;
@@ -282,7 +283,8 @@ export function resolveNUpBorder(v: NUpOptions['drawBorder']): NUpBorder | undef
 interface DocumentLike { Pages: Page[]; }
 
 export interface ResizeOptions {
-  /** Scale existing content to fill the new box (old CropBox → box). Default false. */
+  /** Map the old CropBox onto the new box, scaling content independently on
+   *  each axis. Defaults to false. Annotation coordinates stay fixed. */
   scaleContent?: boolean;
 }
 

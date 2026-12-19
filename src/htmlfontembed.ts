@@ -24,9 +24,9 @@ interface ProgramState {
   embeddable: boolean;
 }
 
-/** Accumulates embedded font programs used by fixed-mode spans and emits, per
- *  distinct program, one base64 WOFF `@font-face` with a freshly built Unicode
- *  cmap. See docs/superpowers/specs/2026-07-16-html-font-embedding-design.md. */
+/** Share a glyph map across fixed-mode runs using the same PDF font
+ *  dictionary. Each used, eligible dictionary gets a WOFF @font-face.
+ *  See docs/superpowers/specs/2026-07-16-html-font-embedding-design.md. */
 export class EmbeddedFontRegistry {
   private programs = new Map<PdfDict, ProgramState>();
   private classes = new Map<string, string>();   // "pf<key>|hex" -> ".eN"
@@ -68,7 +68,8 @@ export class EmbeddedFontRegistry {
     return { cls: this.classFor(prog, info.color), chars };
   }
 
-  /** Every `@font-face` rule (base64 WOFF) plus every `.eN` class rule. */
+  /** Emit font and class rules. Use asset URLs when a writer is supplied
+   *  and base64 WOFF data URLs otherwise. */
   css(write?: AssetWriter): string {
     const faces: string[] = [];
     for (const prog of this.programs.values()) {
@@ -126,8 +127,8 @@ export class EmbeddedFontRegistry {
     return prog;
   }
 
-  /** Embeddable iff an embedded FontFile/FontFile2/FontFile3 backs it and
-   *  fsType allows.
+  /** Check for a program stream. probe() separately checks whether it
+   *  parsed and whether the requested mode allows embedding.
    *
    *  A `/FontFile` Type 1 qualifies since `m9on`: `buildProgramSfnt` converts
    *  it to OpenType-CFF through `type1cff.ts`. The conversion is NOT done here

@@ -66,9 +66,10 @@ function numKey(doc: Document, d: PdfDict, k: string): number {
  * are the device extents — hypot, not `a`/`d` alone, so rotated and skewed
  * placements measure their true size rather than reading 0.
  *
- * Returns the max of the two axes, which is conservative: it keeps more pixels
- * than the average would, and the caller scales both axes uniformly to preserve
- * aspect ratio. undefined for a degenerate (zero-extent) placement.
+ * Use the highest DPI on either axis and across draws. A higher measured
+ * DPI gives a smaller scale factor for the same target. Page measurements
+ * assume 72 user units per inch, without a /UserUnit adjustment.
+ * Return undefined for a degenerate (zero-extent) placement.
  */
 function dpiOf(ctm: Matrix, w: number, h: number): number | undefined {
   const ex = Math.hypot(ctm[0], ctm[1]);

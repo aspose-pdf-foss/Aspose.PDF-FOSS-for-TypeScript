@@ -11,7 +11,8 @@ import { budgetFor } from './decodebudget.js';
 import { planFormEdit, type FormEdit } from './formedit.js';
 import { copyStampIdentity } from './contentstamps.js';
 
-/** Address of an operator within a page's content. */
+/** Address in the current parsed streams. A repeated Form draw can share
+ *  this address. Recompute it after changing the operator lists. */
 export interface ContentAddr {
   /** XObject resource-name chain descended from the page; [] = top-level page content. */
   readonly path: readonly string[];
@@ -21,7 +22,10 @@ export interface ContentAddr {
   readonly opIndex: number;
 }
 
-/** Editable per-stream view of a page's content (Phase 4 foundation, F1). */
+/** Editable per-stream view of a page's content. Read `topOps`, supply a
+ *  new list to `setTopOps` and call `commit` before saving. Accessing a
+ *  Form through `xobjectOps` can copy its resource path. Use `visitContent`
+ *  for inspection. Raw operator edits do not sanitize a document. */
 export class EditableContent {
   private readonly doc: Document;
   private readonly page: Page;

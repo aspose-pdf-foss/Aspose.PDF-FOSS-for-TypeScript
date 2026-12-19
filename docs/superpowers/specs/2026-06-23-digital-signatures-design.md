@@ -1,5 +1,8 @@
 # Phase 8 — Digital Signatures (design)
 
+> `zn6` · [Append and verify a timestamp](../../../README.md#append-and-verify-a-document-timestamp).
+> [Check prepared fields and revision coverage](../notes/2026-12-19-document-timestamps-and-fields.md) separately from the reported PAdES level.
+
 Status: historical design
 Date: 2026-06-23
 Epic: Phase 8 — Digital signatures (sign + verify)
@@ -239,7 +242,8 @@ checked-in secrets):
 
 - PKCS#11 / smartcard drivers (use the external signer callback instead).
 - Full RFC 5280 path-building edge cases (name constraints, policy mapping).
-- CAdES-A / archival re-timestamping (PAdES-B-LTA).
+- Automated archival renewal. Later work added [standalone document timestamps](2026-07-07-document-timestamp-pades-b-lta-design.md)
+  and structural PAdES-B-LTA reporting.
 - Signature appearance rendering beyond text + image.
 - Built-in network I/O — all network access is via caller-supplied callbacks.
 

@@ -2,6 +2,9 @@
 
 For the underlying append, including original byte preservation and
 revision boundaries, see [incremental save verification](2026-12-18-incremental-save.md).
+For [timestamped revisions](2026-12-19-document-timestamps-and-fields.md),
+compare the token's covered bytes with the final file and inspect the saved
+field and widget together.
 
 Epic `cqzf` closed on 27 November 2026. At `a1fd2c7b`, type checking passed
 and the Windows run reported 27,349 passing tests and three skips.

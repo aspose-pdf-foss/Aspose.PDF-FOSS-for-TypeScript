@@ -11,6 +11,9 @@ npm test -- test/fdf.test.ts test/xfdf.test.ts test/xfa-dataset-fields.test.ts t
 npm test -- test/optimize-dr.test.ts test/drprune-parse-once.test.ts
 ```
 
+First [compare the two flattening passes](2026-12-19-content-editing.md#compare-the-two-flattening-passes)
+on a single visible widget to separate the appearance count from field removal.
+
 ## Tagged annotations and fields
 
 | Operation | Page and field checks | Structure checks |

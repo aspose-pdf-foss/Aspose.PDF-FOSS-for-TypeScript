@@ -1,5 +1,8 @@
 # Form Appearance Generation Implementation Plan
 
+> `xv8` · [Check clipping in generated text and choice appearances](../notes/2026-12-18-form-template-editing.md#text-and-choice-clipping).
+> The field generator clips the body after painting the border.
+
 > **Current behaviour (upwl.5).** Single-line fields, comb rows and combo displays accept vertical alignment during appearance generation and flattening.
 > [README](../../../README.md#align-field-text-vertically) · [Verification](../notes/2026-12-18-form-template-editing.md#appearances-exports-and-saving)
 

@@ -1,5 +1,8 @@
 # Phase 5 — C0: importPageAsXObject + prependContent Implementation Plan
 
+> Historical plan for `639.2`. For current resource, rotation and underlay
+> checks, see [import and place a page](../notes/2026-12-19-composition-and-navigation.md#import-and-place-a-page).
+
 > **For agentic workers:** REQUIRED SUB-SKILL: Use superpowers:subagent-driven-development (recommended) or superpowers:executing-plans to implement this plan task-by-task. Steps use checkbox (`- [ ]`) syntax for tracking.
 
 **Goal:** Add the page-import foundation for Phase 5 composition — an internal `importPageAsXObject` primitive that copies a page (from the same or another document) into a target document as a shareable Form XObject, plus a `prependContent` underlay splice.

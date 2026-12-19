@@ -1,5 +1,8 @@
 # Content-Editing Foundation (F1 + F2) Implementation Plan
 
+> Historical plan for `638.2` and `638.3`. For the current stream addresses,
+> region rules and test cases, see [trace a match](../notes/2026-12-19-content-editing.md#trace-a-match-back-to-the-stream).
+
 > **For agentic workers:** REQUIRED SUB-SKILL: Use superpowers:subagent-driven-development (recommended) or superpowers:executing-plans to implement this plan task-by-task. Steps use checkbox (`- [ ]`) syntax for tracking.
 
 **Goal:** Build the shared content-editing foundation for Phase 4 — an editable per-stream op model with Form-XObject copy-on-write (F1), and a provenance-carrying content walk that maps page-space rectangles to the glyphs/images that occupy them (F2).

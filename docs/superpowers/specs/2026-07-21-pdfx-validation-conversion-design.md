@@ -1,5 +1,8 @@
 # PDF/X validation + conversion — design
 
+> `zud` · [Choose an output condition](../../../README.md#choose-a-pdfx-output-condition).
+> The [profile-free X-3 fixtures](../../../test/fixtures/pdfx/PROVENANCE.md#check-the-output-condition) test the space in `CGATS TR 001` under the family selector.
+
 Issue: `aspose-pdf-foss-for-ts-i9n`. Date: 2026-07-21.
 
 Print-production conformance (ISO 15930) built on the PDF/A validator/converter
@@ -89,7 +92,7 @@ is unchanged.
 
 | Rule | 1a | 3 | 4 / 4p |
 |---|---|---|---|
-| `PdfxIdentification` — XMP `pdfxid:GTS_PDFXVersion`; plus `/Info /GTS_PDFXVersion` for 1a/3 | ✓ | ✓ | ✓ |
+| `PdfxIdentification` | `/Info`, including the [single-key 2001 spelling](../../../test/fixtures/pdfx/PROVENANCE.md#check-the-x-1a-declaration) | `/Info` | XMP `pdfxid:GTS_PDFXVersion` |
 | `OutputIntent` — exactly one `S=GTS_PDFX`, with embedded `/DestOutputProfile` **or** registered `/OutputConditionIdentifier`; `4p` also accepts `/DestOutputProfileRef` | ✓ | ✓ | ✓ |
 | `OutputIntentColor` — profile `/N` is 4 or 1 | ✓ | – | – |
 | `Trapped` — `/Info /Trapped` is `True` or `False`, never `Unknown` or absent | ✓ | ✓ | ✓ |
@@ -155,12 +158,11 @@ Every rule must be proven load-bearing: break the code path it covers and confir
 the suite goes red. A rule that passes on the first run is not yet evidence of
 anything.
 
-One real-world fixture in `test/fixtures/pdfx/` — a genuine PDF/X file from
-Ghostscript's `-dPDFX` output — asserted to validate clean, with a
-`PROVENANCE.md` recording producer and version, the exact command, SHA-256 of
-input and output, and what the fixture does and does not cover. This covers the
-one class the builders cannot: our validator and our builder agreeing with each
-other and both disagreeing with ISO 15930.
+The [five Ghostscript fixtures](../../../test/fixtures/pdfx/PROVENANCE.md)
+exercise X-1a, X-3 and X-4. Four pass family validation. The X-3 input
+with neither an embedded profile nor a recognized condition fails.
+For `ww8`, assert the raw X-1a version string independently of the
+validator's verdict.
 
 ## Documentation
 
@@ -173,12 +175,14 @@ decidable-subset caveat to Limitations. `CLAUDE.md`'s architecture list gains
 The rule table is written from working knowledge of PDF/X, not from the ISO 15930
 text. Some entries are likely wrong in detail — most probably:
 
-- the registered-name-without-embedded-profile allowance, which the entire
-  default conversion path rests on;
+- The original name-only allowance now has [positive and negative fixtures](../../../test/fixtures/pdfx/PROVENANCE.md#check-the-output-condition)
+  for `'3'`. The historic selectors have [additional requirements](../../../README.md#choose-a-pdfx-output-condition).
+  Independent preflight still flagged both profile-free samples.
 - X-4's position on embedded files and `JPXDecode`;
-- the exact `/Info` versus XMP identification split per level.
+- The [Ghostscript X-1a input](../../../README.md#check-a-pdfx-1a-declaration)
+  passes the family selector without XMP. It fails the specific 2001
+  target on both identification keys. The saved converter output has
+  separate [preflight evidence](../../../test/fixtures/pdfx/HISTORIC-OUTPUT.md).
 
-Two mitigations. The Ghostscript fixture fails loudly if we over-enforce against
-real conformant output. And any rule whose clause cannot be substantiated during
-implementation ships as `severity: 'warning'`, not `'error'`, so an unverified
-rule can never wrongly fail a good document.
+The fixtures demonstrate producer behavior. Compare independent preflight
+results for the same edition and the same bytes before changing a rule.

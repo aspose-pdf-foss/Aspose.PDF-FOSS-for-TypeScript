@@ -32,9 +32,9 @@ export interface OptimizeOptions extends OperationControlOptions {
    *  Every user of a shared descriptor must qualify. PDF/A, PDF/X and PDF/UA
    *  declarations block removal. See `unembedded` and `unembedSkipped`. */
   unembedStandard14?: boolean;
-  /** LOSSY: recompress images to JPEG. Off unless set. There is deliberately no
-   *  `true` shorthand — it would mean "degrade my images at settings I did not
-   *  choose". */
+  /** Opt into lossy JPEG recompression of eligible image XObjects.
+   *  Pass {} to keep dimensions or set dpi to allow downsampling.
+   *  Inspect images and skippedImages on the returned report. */
   images?: OptimizeImageOptions;
   /** Opt into lossless JBIG2 generic regions for indirect 1-bit DeviceGray
    *  images and stencils. Replace only smaller payloads. Existing image
@@ -68,9 +68,9 @@ export interface OptimizeReport {
   /** Standard-14 fonts `unembedStandard14` declined, and why. Custom faces are
    *  never listed: they are simply out of its scope. */
   unembedSkipped: UnembedSkip[];
-  /** Images recompressed. Empty unless `images` was supplied. */
+  /** Accepted JPEG replacements, one per stream regardless of draw count. */
   images: ImageOptimization[];
-  /** Images left untouched, and why. */
+  /** Streams the JPEG pass declined and why. Empty when the pass is off. */
   skippedImages: SkippedImage[];
   /** Lossless bilevel image rewrites and declines. Empty unless jbig2 is set;
    *  independent of the lossy JPEG images/skippedImages lists. */

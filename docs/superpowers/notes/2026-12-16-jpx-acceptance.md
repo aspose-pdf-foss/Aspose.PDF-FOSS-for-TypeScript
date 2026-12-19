@@ -12,6 +12,28 @@ the same results. All ten child issues and epic `u2lw` closed on
 16 December 2026. See the [JPEG 2000 guide](../../../README.md#jpeg-2000-decoding)
 for extraction, rendering and recovery examples.
 
+## Check the original decoder
+
+Issue `kec` introduced [JPEG 2000 decoding](../specs/2026-07-14-jpx-jpeg2000-decode-design.md).
+The following checks use the [original fixtures](../../../test/helpers/jpx-fixtures.ts)
+independently of the 28 extension cases below.
+
+1. Use [the PDF wrapper](../../../test/jpx-render.test.ts) with
+   `lossless_gray_j2k`, then `jp2box_j2k`. Both contain the 16 × 16
+   grayscale ramp. Through `page.Images[0]` check that `Decode()` and
+   `DecodeJpx().data` agree byte for byte. Expect 256 bytes with a value
+   of 136 at offset 136. Check the [centre pixel example](../../../README.md#jpeg-2000-decoding)
+   and confirm the rendered page gets brighter from left to right.
+2. Compare [the lossless cases](../../../test/jpx.test.ts) exactly.
+   The lossy RGB fixture allows a maximum absolute error of three
+   levels per sample. Verify the layer count of the multi-layer cases
+   before comparing their output.
+3. Keep the decoded colour bytes separate from alpha and PDF masks.
+   Compare [composition](../../../test/jpx-composition.test.ts) and
+   [recovery](../../../test/jpx-recovery.test.ts) independently.
+   The [JPEG optimizer](2026-12-19-image-optimization.md#check-what-stayed-in-the-pdf)
+   skips these streams even when strict decoding succeeds.
+
 ## Pixel results
 
 | Cases | Required | Observed |

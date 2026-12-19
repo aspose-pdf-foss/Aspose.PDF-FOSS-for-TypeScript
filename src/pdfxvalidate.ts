@@ -14,9 +14,9 @@ import {
   enumerateFonts, descendantFont, hasFontProgram, extGStates, blendModeName, eachAnnotation,
 } from './validatectx.js';
 
-/** Family selectors retain their original validation and conversion defaults.
- *  A dated selector requests that particular edition. */
 const PDF_X_LEVELS = ['1a', '3', '4', '4p', '1a:2001', '3:2002'] as const;
+/** The '1a' and '3' families accept older declarations and write 2003 output.
+ *  A dated selector requests that edition for both validation and conversion. */
 export type PdfXLevel = typeof PDF_X_LEVELS[number];
 type HistoricPdfX = '1a:2001' | '3:2002';
 type PdfXFamily = Exclude<PdfXLevel, HistoricPdfX>;
@@ -48,11 +48,9 @@ export function xVersionString(level: PdfXLevel): string {
   return 'PDF/X-4';
 }
 
-/** Every GTS_PDFXVersion string that identifies a level. X-1a and X-3 each have
- *  two conformant vintages — ISO 15930-1:2001 / 15930-3:2002 and their 2003
- *  revisions 15930-4 / 15930-6 — and producers still write the earlier ones
- *  (Ghostscript emits `PDF/X-3:2002`). Validation accepts either; conversion
- *  writes `xVersionString`, the newer of the two. */
+/** Names accepted for identification. The '1a' family includes Ghostscript's
+ *  single-key PDF/X-1a:2001 declaration (ww8). identificationRule checks the
+ *  two-key declaration separately and requires it for '1a:2001'. */
 export function xVersionStrings(level: PdfXLevel): string[] {
   if (isHistoric(level)) return [xVersionString(level)];
   if (level === '1a') return ['PDF/X-1a:2001', 'PDF/X-1a:2003'];
@@ -175,10 +173,11 @@ const identificationRule: Rule = (ctx) => {
  *  https://registry.color.org/cmyk-registry/ , retrieved 2026-07-21. The registry
  *  gains entries over time, so this will drift again — re-transcribe the whole
  *  table rather than appending ad hoc. Unknown names are reported as
- *  unregistered, so a stale set rejects conformant files; the set is consulted
- *  only on the no-profile branch, which is what ConvertToPdfX emits by default.
- *  Note 'CGATS TR 001' carries the space: Ghostscript's PDFX_def.ps sample
- *  spells it 'CGATS TR001', which the registry does not list. */
+ *  unregistered, so a stale set can reject conformant files. Historic targets
+ *  also use membership to check /RegistryName or /Info with a profile.
+ *  test/pdfx-real.test.ts compares two profile-free X-3 files. Only
+ *  'CGATS TR 001' matches. The embedded-profile fixture bypasses the name
+ *  check for the '3' family selector. */
 const REGISTERED_CONDITIONS = new Set([
   'CGATS TR 001', 'CGATS TR 002', 'CGATS TR 003', 'CGATS TR 005', 'CGATS TR 006',
   'CGATS21-2-CRPC1', 'CGATS21-2-CRPC2', 'CGATS21-2-CRPC3', 'CGATS21-2-CRPC4',

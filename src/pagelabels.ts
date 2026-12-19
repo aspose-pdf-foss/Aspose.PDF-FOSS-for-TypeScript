@@ -6,7 +6,8 @@ import { decodePdfText, encodePdfText } from './metadata.js';
 export interface PageLabel {
   /** 0-based page index where this range begins. */
   startIndex: number;
-  /** Numbering style; `none` renders the prefix alone. */
+  /** Omit or set `none` for the prefix alone. Alphabetic sequences repeat
+   *  each letter after the first cycle, e.g. Z, AA, BB. */
   style?: 'decimal' | 'roman' | 'Roman' | 'alpha' | 'Alpha' | 'none';
   /** Label prefix (e.g. "A-"). */
   prefix?: string;

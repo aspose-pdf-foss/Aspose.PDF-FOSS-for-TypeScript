@@ -281,7 +281,9 @@ function subbandQcdIndex(level: number, type: string): number {
   return (level - 1) * 3 + (type === 'HL' ? 1 : type === 'LH' ? 2 : 3);
 }
 
-/** Decode a JPEG 2000 codestream (bare J2K or JP2 box) to interleaved 8-bit samples. */
+/** Decode bare J2K or JP2 to mapped 8-bit samples. The PDF-facing entry
+ *  point is ImageInfo.DecodeJpx, which also unwraps preceding filters.
+ *  ImageInfo.Decode uses this strict path and returns just the data plane. */
 export function decodeJpx(
   bytes: Uint8Array, limits: LoadLimits = LoadLimits.defaults, options: JpxDecodeOptions = {}, work?: JpxWork,
 ): JpxImage {

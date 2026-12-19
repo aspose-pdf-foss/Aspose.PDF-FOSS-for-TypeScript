@@ -1,5 +1,8 @@
 # Incremental save — implementation plan
 
+> `jp31` · [Trace signature and timestamp widget updates](../notes/2026-12-19-document-timestamps-and-fields.md#follow-an-incremental-append).
+> Check indirect field and annotation arrays separately after reopening.
+
 > **Current behaviour (msdn.1–msdn.5).** The comparison and append paths shipped.
 > Supported encrypted files can now retain their encryption. Reopened signed and AppendOnly inputs normally preserve revisions by default.
 > See the [save guide](../../../README.md#save-an-incremental-revision) and [verification checks](../notes/2026-12-18-incremental-save.md) for free entries, revision boundaries and earlier signatures.

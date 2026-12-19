@@ -3,6 +3,7 @@
 > **Historical plan from July 2026.** For current support and limitations,
 > see the [JPEG 2000 guide](../../../README.md#jpeg-2000-decoding) and the
 > [December acceptance results](../notes/2026-12-16-jpx-acceptance.md).
+> [Check the original `kec` fixtures](../notes/2026-12-16-jpx-acceptance.md#check-the-original-decoder) separately from the extension corpus.
 
 > **For agentic workers:** REQUIRED SUB-SKILL: Use superpowers:subagent-driven-development (recommended) or superpowers:executing-plans to implement this plan task-by-task. Steps use checkbox (`- [ ]`) syntax for tracking.
 

@@ -10,30 +10,36 @@ import { resampleBox } from './resample.js';
 import { collectImageUsageSteps } from './imageusage.js';
 import { rethrowLimit } from './errors.js';
 
-/** Target for the lossy image pass. Presence in OptimizeOptions is the opt-in.
- *  Named for the concern, not the subject: `ImageOptions` is already taken by
- *  raster.ts, where it means the render options for ToImage(). */
+/** Settings for the opt-in JPEG pass in `Document.Optimize`.
+ *  An empty object enables recompression at the original dimensions.
+ *  Only smaller encoded streams replace their originals. */
 export interface OptimizeImageOptions {
-  /** Target DPI. Omit to recompress without downsampling. Never upsamples. */
+  /** Scale both dimensions by min(1, dpi / highest measured DPI).
+   *  A shared image is resized once. Larger placements can end up below
+   *  this resolution. Omit to keep the pixel dimensions. */
   dpi?: number;
   /** IJG scale 1..100. Default 75. */
   quality?: number;
-  /** Write progressive (SOF2, spectral selection only) rather than baseline
-   *  JPEG. Same pixels, usually fewer bytes; every PDF viewer that reads
-   *  DCTDecode reads either. Default false. */
+  /** Use spectral-selection progressive JPEG (SOF2). Default false
+   *  writes baseline JPEG. Both formats use the same quality setting. */
   progressive?: boolean;
 }
 
+/** One accepted JPEG replacement, shared by every draw of this object. */
 export interface ImageOptimization {
-  /** Object number of the image stream — the one stable identifier. */
+  /** Object number at optimization time. Saving can renumber objects. */
   objNum: number;
   /** Resource key of a placement (e.g. 'Im0'); diagnostic only. */
   name?: string;
+  /** Replacement dimensions in pixels. */
   width: number; height: number;
+  /** Source dimensions in pixels. */
   originalWidth: number; originalHeight: number;
+  /** Original encoded stream length minus JPEG length, in bytes. */
   bytesSaved: number;
 }
 
+/** A stream the JPEG pass left alone, including candidates that did not shrink. */
 export interface SkippedImage { objNum: number; name?: string; reason: string }
 
 const CHANNELS: Record<JpegKind, number> = { gray: 1, rgb: 3, cmyk: 4 };

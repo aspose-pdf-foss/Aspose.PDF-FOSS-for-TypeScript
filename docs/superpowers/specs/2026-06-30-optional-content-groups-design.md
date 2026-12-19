@@ -1,7 +1,7 @@
 # Optional Content Groups (Layers / OCG) — Design
 
-> `10p` added cleanup of indirect page membership dictionaries after layer deletion.
-> See the [membership and removal checks](../notes/2026-12-19-layer-removal.md).
+> `10p` added cleanup of indirect page membership dictionaries.
+> `lzf` covers [direct page references](../notes/2026-12-19-layer-removal.md#check-a-direct-layer-reference).
 
 Issue: `aspose-pdf-foss-for-ts-ac0` (P2, feature)
 Date: 2026-06-30
@@ -9,7 +9,7 @@ Date: 2026-06-30
 ## Goal
 
 Read, enumerate, toggle, and remove optional-content layers via `/OCProperties`.
-Manipulation only — **no rendering**. The library exposes a live object-model API
+The original scope covered manipulation. The library exposes a live object-model API
 to inspect layers, read/set their visibility in viewing configurations, edit named
 configurations, and delete a layer together with its page-level marked content.
 Everything round-trips through `Save()` (classic and `{ compressed: true }`).
@@ -113,37 +113,32 @@ refs are compared by object/generation number. `Layer.Visible` delegates to
 
 ## `RemoveLayer` semantics
 
-Bounded to the page-stream level. Steps:
+The current [removal checks](../notes/2026-12-19-layer-removal.md) cover
+page properties, shared dictionaries and nested content.
 
 1. **Definition cleanup.** Remove the OCG ref from `/OCGs`; from `/D`'s
    `/ON /OFF /Order /Locked /RBGroups`; and from the same arrays in every
    `/Configs` entry. `/Order` may nest the ref inside arrays — remove it
    wherever it appears.
-2. **Page content streams.** For each page, tokenize its `/Contents` (handling
-   the array form by treating the concatenation logically but rewriting per
-   stream). Find `/OC … BDC … EMC` blocks whose effective OCG — resolved through
-   the page's `Resources /Properties` entry, or an inline dict — is the target
-   layer, and excise the entire block (from the `BDC` operator through its
-   matching `EMC`), respecting nesting of other BDC/EMC pairs. Rewrite the stream
-   bytes.
-3. **Annotations.** Delete from each page's `/Annots` any annotation dict whose
-   `/OC` references the layer.
-4. **XObjects.** Strip the `/OC` key from any XObject dict bound to the layer.
-   This un-layers the XObject; it does **not** remove the XObject or its `Do`
-   invocation (deeper content excision is deferred — see Limitations).
-
-OCMD (`/OCMD` membership) dicts are handled when their `/OCGs` array directly
-lists the target layer (the ref is removed; an OCMD left with no groups is
-treated as always-visible by viewers, which is acceptable). Complex OCMD
-visibility expressions (`/VE`) are not interpreted.
+2. **Content.** Excise marked blocks belonging to the deleted group on
+   pages and in referenced Forms. Check both direct references and
+   [membership through `/OCGs` or `/VE`](2026-07-01-ocmd-ve-design.md).
+3. **Annotations.** Remove annotations whose `/OC` matches.
+4. **XObjects.** Remove objects directly bound to the deleted group
+   and resources no longer invoked after excision. Clear a matching
+   membership dictionary binding on surviving objects.
+5. **Page properties.** [Prune indirect membership dictionaries](../notes/2026-12-19-layer-removal.md#inspect-a-shared-membership-dictionary)
+   first (`10p`). Keep other members. Drop entries pointing to newly
+   empty dictionaries. Also [drop references straight to the deleted group](../notes/2026-12-19-layer-removal.md#check-a-direct-layer-reference)
+   (`lzf`), even when there were no membership dictionaries. Delete the
+   group object after cleaning up its references.
 
 ## Round-trip behaviour
 
-`/OCProperties` is reached from the Catalog, so `Save()` preserves edited configs
-and layers and drops removed OCGs (now unreachable). No incremental update path
-exists in this library — every `Save()` rewrites the full reachable graph — so
-live edits to config/OCG dicts serialize without extra bookkeeping. Tests assert
-round-trip under both the classic xref output and `Save({ compressed: true })`.
+Test full rewrites with `Save()` and `Save({ compressed: true })`.
+A stale page property can point at an unrelated object after renumbering.
+Reopen the output, check the deleted name is absent and resolve the
+surviving names against the reopened layer list.
 
 ## Testing
 
@@ -164,20 +159,18 @@ Vitest (`test/ocg.test.ts`) covers:
   `BaseState`-default path.
 - `LayerConfig` read/write: `AddConfig`, `RemoveConfig`, rename, per-layer state,
   `Locked`.
-- `RemoveLayer`: marked-content block excised (and nesting preserved), arrays in
-  `/D` and `/Configs` cleaned, annotation dropped, XObject un-layered, OCG gone
-  from `/OCGs`.
+- `RemoveLayer` excises marked content, updates configurations and
+  removes matching annotations. Check XObject invocations and the page
+  property names separately.
 - Full round-trip through `Save()` and `Save({ compressed: true })` — reload and
   re-assert the above.
 
 README "Features" and "Limitations" sections updated to describe the optional-
 content API and its boundaries.
 
-## Out of scope (follow-up issues)
+## Follow-up work
 
-- Creating brand-new OCGs from scratch and authoring layered content (tagging new
-  graphics produced by `graphics.ts` into a layer) — a separate authoring feature.
-- Removing an XObject and its `Do` invocation when its only purpose was the
-  deleted layer (deeper content excision).
-- Interpreting OCMD `/VE` visibility expressions.
-- Any rendering / rasterization of layer state.
+[Layer authoring](2026-07-01-ocg-authoring-design.md) and
+[visibility expressions](2026-07-01-ocmd-ve-design.md) shipped separately.
+See [managing layers](../../../README.md#manage-optional-content-layers)
+for current examples.

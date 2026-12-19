@@ -204,9 +204,9 @@ export function resolvePageDest(
   return decodeDest(doc, localDestArray(doc, item), pageOf);
 }
 
-/** Read all named destinations, merging the /Root /Names /Dests name tree with
- *  the legacy /Root /Dests dict (legacy wins on a name clash, mirroring
- *  resolveNamedDest); returned sorted by name. */
+/** List resolved targets sorted by name. A decoded legacy entry overrides
+ *  a name-tree entry in this list. Resolving a PDF string directly can
+ *  instead select its exact name-tree key. See {@link resolveNamedDest}. */
 export function readNamedDestinations(doc: Document, pageOf: PageOf): NamedDestination[] {
   const catalog = doc.catalog();
   const map = new Map<string, PageDest>();

@@ -650,8 +650,9 @@ export function walkOpts(o: ExtractOptions | undefined): ContentWalkOptions {
   return { skipHidden: !o?.includeHidden };
 }
 
-/** Walk a page's content (all /Contents streams, then into Form XObjects),
- *  emitting glyph/image events with provenance. */
+/** Walk page streams in order, following Form draws as they occur.
+ *  Visitor callbacks can inspect glyphs, images, paths and marked content.
+ *  Use `skipHidden: true` to follow the default layer configuration. */
 export function visitContent(
   doc: Document, page: Page, visitor: ContentVisitor, opts: ContentWalkOptions = {},
 ): void {
@@ -1190,7 +1191,9 @@ function intersects(a: Rect, b: Rect): boolean {
   return a[0] <= b[2] && b[0] <= a[2] && a[1] <= b[3] && b[1] <= a[3];
 }
 
-/** Collect the glyph/image events whose device-space box intersects any `rects`. */
+/** Collect glyph and image events whose page-space boxes touch any input
+ *  rectangle. A draw matching several rectangles is reported once. Hidden
+ *  layers are included unless `skipHidden` is true. Use `visitContent` for paths. */
 export function mapRegions(
   doc: Document, page: Page, rects: Rect[], opts?: ContentWalkOptions,
 ): RegionHits {

@@ -1,0 +1,99 @@
+# Verify redaction, flattening and text edits
+
+The [Phase 4 design](../specs/2026-06-19-redaction-editing-design.md)
+(`638.1`) introduced the shared editor. The checks below cover all three
+tracks of `638` and the later changes that affect their public behavior.
+Start each destructive comparison from the same input bytes. Reopen
+the result before checking what survived.
+
+## Trace a match back to the stream
+
+For `638.2` and `638.3`, run [the inspection example](../../../README.md#inspect-the-content-behind-a-match)
+on one page containing `page.AddText('Review code', 72, 700)`. With the
+default font and size, the match for `Review` has six glyph hits. The
+region also touches the following space, so `mapRegions` returns seven
+glyphs. Repeating the rectangle must not double that count.
+
+| What to inspect | Expected behavior |
+|---|---|
+| Multi-stream `/Contents` | The same operator index in two streams has different `streamIndex` values. Changing one list with `setTopOps` and `commit` leaves the other stream untouched. |
+| Shared Form XObject | `addr.path` contains the resource names. The Form has stream index zero. Check the original page and its sibling after editing. |
+| `TJ` strings | `elementIndex` selects the array element. `byteStart` and `byteLen` refer to the encoded string, including multibyte codes. |
+| Hidden layer | `Search` skips it by default. `visitContent` and `mapRegions` include it by default. `ReplaceText`, `RedactText` and `MarkRedactText` include it even when a normal search finds nothing. |
+
+[EditableContent](../../../src/editcontent.ts) serializes dirty streams.
+Compare unmodified stream bytes separately from the operators in a
+rewritten stream. Calling `xobjectOps` can create a private resource
+path. For read-only checks use [the visitor](../../../src/text.ts).
+
+```sh
+npm test -- test/editcontent.test.ts test/editcontent-own-resources.test.ts test/content-map.test.ts test/font-glyphs.test.ts test/optional-content-extract.test.ts
+```
+
+## Inspect removal before trusting the marker
+
+1. **Glyphs and images (`638.4`, `638.5`).** Use text and an image in the
+   same stream. Check the surviving glyph positions after the `TJ` rewrite.
+   For a fully covered image, check that the draw is gone. For partial
+   coverage, compare edited pixels with untouched samples and with other
+   placements. Include an undecodable image that must refuse the edit.
+2. **Resources and metadata (`638.6`).** Inspect the page and edited Form
+   resources. An unused image can disappear after a full rewrite. A font
+   named by a surviving `Tf` can remain even if the show was removed.
+   Check `/Info` and catalog XMP with and without `scrubMetadata`. Compare a
+   text search with no matches against an explicit empty rectangle list.
+3. **Marker and public API (`638.7`, `638.8`).** Check black and custom RGB
+   fills. Verify the rectangle against its two corners. `doc.Redact(1, ...)`
+   targets `doc.Pages[0]`. An incremental save after redaction must fail.
+   Reopen the standalone output, compare visible and hidden text and inspect
+   the decoded streams. The [original byte check](../../../test/redact.test.ts)
+   reads page streams and one level of Forms for its fixtures. Nested Forms,
+   alternate encodings and other copies need separate inspection.
+
+The [current coverage guide](2026-12-16-redaction-coverage.md) covers
+annotation removal, marked content, repeated tagged Forms and 12-bit
+JPEGs. Check [the saved document](../../../README.md#check-the-saved-redaction)
+for accessible text, annotations, field values and other copies of the
+material. A marker alone proves only that the box was painted.
+
+```sh
+npm test -- test/redact.test.ts test/redact-text.test.ts test/redact-image.test.ts test/redact-sanitize.test.ts test/redact-box.test.ts test/redact-search.test.ts test/redact-paths.test.ts
+```
+
+## Compare the two flattening passes
+
+For `638.9` through `638.11`, run the [static copy example](../../../README.md#flatten-annotations-and-forms)
+on a page with one visible text widget and no other annotations. Expect
+`widgets === 1`, `others === 0`, the value in page text and no form fields.
+Compare a fresh copy using just `FlattenAnnotations`. The widget can be
+baked while the field remains in `/AcroForm`.
+
+Check the state named by `/AS` and the placement of a transformed `/BBox`.
+Test a missing `/AP` separately from a present appearance with no matching
+state. Inspect skipped annotations and a popup whose parent was baked.
+The [tag and hybrid checks](2026-12-19-form-removal-and-flattening.md)
+cover the structure tree and XFA. [Apply redaction marks](2026-12-16-redaction-coverage.md#pending-marks-and-flattening)
+before either operation if removal is intended.
+
+```sh
+npm test -- test/flatten-annotations.test.ts test/flatten-form.test.ts test/flatten-api.test.ts test/flatten-per-object.test.ts test/annot-noap-shapes.test.ts test/redact-mark-preview.test.ts
+```
+
+## Verify replacement and layout
+
+For `638.12` through `638.14`, compare [positioned search](../../../README.md#search-text)
+with [replacement](../../../README.md#replace-text). A regular expression
+without `g` still finds all matches. Check a word split across operators,
+part of a ligature and an inferred gap with no glyph. Only matches backed
+by glyphs contribute to the replacement count.
+
+Use an Identity-H subset with the needed glyphs, then request a glyph it
+lacks. Check the refusal before supplying a fallback. With a document-wide
+edit, place the failing match on the last page and compare every page
+after a planning refusal. For `shiftRest` and `spaceWidth`, measure the
+following word. For `reflow`, check line breaks and moved links as well
+as extraction. Search again after editing to obtain fresh addresses.
+
+```sh
+npm test -- test/text-search.test.ts test/search-region.test.ts test/text-replace.test.ts test/text-replace-ligature.test.ts test/replace-api.test.ts test/replace-fallback.test.ts test/replace-options.test.ts test/replace-adjust.test.ts test/reflow.test.ts test/reflow-annots.test.ts
+```

@@ -99,7 +99,9 @@ export interface DocumentTimestampOptions {
   /** Reserved `/Contents` capacity in bytes. Default 16384 — the token embeds
    *  the TSA certificate, so the signature default is usually too small. */
   placeholderBytes?: number;
-  /** Field name (`/T`); defaults to `Timestamp<n>`. */
+  /** Full name of an unsigned signature field with one widget on a page
+   *  and no /SV or /Lock. An unmatched name creates an invisible field on
+   *  the first page. Omit for an automatically named `Timestamp<n>` field. */
   fieldName?: string;
 }
 

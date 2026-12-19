@@ -6,6 +6,9 @@ describes the public methods. These checks use small, controlled fixtures.
 A passing result applies to those fixtures. Other occurrences, attachments
 and metadata in a particular file need separate review.
 
+Use the [stream and resource checks](2026-12-19-content-editing.md#inspect-removal-before-trusting-the-marker)
+to distinguish a painted marker from verified removal.
+
 ## Pending marks and flattening
 
 Decision `ar2o` keeps each library-generated `/Redact` appearance unfilled.

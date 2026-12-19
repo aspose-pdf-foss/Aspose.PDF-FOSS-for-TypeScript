@@ -20,9 +20,11 @@ export interface HtmlOptions extends OperationControlOptions {
   /** Paint annotation and widget appearances in fixed mode. Default true.
    *  Setting this to false leaves controls requested with `forms` intact. */
   annotations?: boolean;
-  /** Fixed mode defaults to 'map' (CSS font stacks). 'embed' inlines
-   *  eligible programs as WOFF @font-face rules. 'embed-all' also includes
-   *  restricted fonts. Check redistribution rights before using it. */
+  /** Fixed mode only. 'map' (default) uses CSS font stacks. 'embed'
+   *  emits WOFF for eligible embedded programs and skips fonts with
+   *  OS/2 fsType bit 0x0002 set. 'embed-all' bypasses that check.
+   *  Check redistribution rights. Standalone HTML inlines the fonts,
+   *  bundles can store assets separately and fragments omit font CSS. */
   fonts?: 'map' | 'embed' | 'embed-all';
   /** Graphics behind positioned text in fixed mode.
    *  - 'vector' (default) uses inline SVG and visible text spans. SVG

@@ -1726,7 +1726,9 @@ export class Document {
   }
 
   /** Export AcroForm values and optional annotations as XFDF. Set respectNoExport to
-   *  skip flagged fields without suppressing annotations. */
+   *  skip flagged fields without suppressing annotations. A single normal appearance
+   *  stream travels as a base64 PDF fragment. Use {@link ExportFdf} for nested
+   *  streams such as a stamp's image resources, which XFDF export cannot serialize. */
   ExportXfdf(opts: ExportFormDataOptions = {}): Uint8Array {
     return writeXfdf(collectFormData(this, opts));
   }
@@ -1745,6 +1747,9 @@ export class Document {
   }
 
   /** Import AcroForm values from XFDF, leaving XFA packets unchanged.
+   *  With `annotations: true`, reads normal appearances encoded as PDF fragments
+   *  or Acrobat COS XML. An unreadable payload alone causes no skip. Import
+   *  regenerates artwork where possible. A stamp can arrive without artwork.
    *  See {@link ImportFdf} for annotation handling and the import report. */
   ImportXfdf(bytes: Uint8Array, opts: ImportOptions = {}): ImportReport {
     return applyFormData(this, readXfdf(bytes), opts);
@@ -2242,7 +2247,9 @@ export class Document {
   }
 
   /** Validate the document against a curated, machine-decidable subset of
-   *  PDF/X (ISO 15930), including explicit '1a:2001' and '3:2002' editions. */
+   *  PDF/X (ISO 15930), including explicit '1a:2001' and '3:2002' editions.
+   *  The '1a' family accepts a single PDF/X-1a:2001 version entry. Use
+   *  '1a:2001' to require the separate version and conformance entries. */
   ValidatePdfX(level: PdfXLevel, options: OperationControlOptions = {}): ValidationReport {
     return runOperation('ValidatePdfX', options, (context) => validatePdfXSteps(this, this.catalog(), level, context));
   }
@@ -2687,9 +2694,10 @@ export class Document {
     return parsePageLabels(this);
   }
 
-  /** Replace /Root /PageLabels with `labels`; an empty array removes it. Ranges
-   *  are sorted by startIndex and the first must start at 0 (else RangeError).
-   *  The old number tree becomes unreachable and is dropped by the next Save(). */
+  /** Replace the logical labels without changing page content or numbering.
+   *  Ranges are sorted by zero-based startIndex. Each index must be a
+   *  nonnegative integer and the first must be zero, or RangeError is thrown.
+   *  An empty array restores decimal page numbers. */
   SetPageLabels(labels: PageLabel[]): void {
     const catalog = this.catalog();
     if (labels.length === 0) { catalog.delete('PageLabels'); return; }
@@ -2698,7 +2706,8 @@ export class Document {
   }
 
   /** Resolve a 0-based page index to its rendered label (prefix + numeral).
-   *  Falls back to the decimal page number when no range applies. */
+   *  Falls back to the decimal page number when no range applies.
+   *  Throws RangeError for an index outside the document. */
   PageLabelFor(pageIndex: number): string {
     if (!Number.isInteger(pageIndex) || pageIndex < 0 || pageIndex >= this.Pages.length)
       throw new RangeError(`page index ${pageIndex} out of range 0..${this.Pages.length - 1}`);
@@ -2713,7 +2722,9 @@ export class Document {
 
   /** Upsert `name` → `dest` into the /Names /Dests name tree (creating the
    *  containers as needed), writing a single flat node — no balanced-tree
-   *  rebalancing. Leaves the legacy /Dests dict untouched. */
+   *  rebalancing. Pass a one-based page number and an optional view (default
+   *  Fit). A legacy /Dests entry of the same name stays in place and takes
+   *  precedence in {@link GetNamedDestinations}. */
   SetNamedDestination(name: string, dest: PageDest): void {
     if (typeof name !== 'string' || name === '') throw new TypeError('named destination name must be a non-empty string');
     const p = dest.page;
@@ -3399,7 +3410,9 @@ export class Document {
   /** Register a TrueType, OpenType, WOFF, WOFF2 or Type 1 program, or a
    *  face from a TTC, OTC or Macintosh dfont collection. PFA and PFB convert
    *  to OpenType-CFF without hints. Keep the bytes unchanged through saving.
-   *  Reuse the returned handle on pages of this document.
+   *  Reuse the returned handle on pages of this document. Saving subsets CFF
+   *  outlines as CIDFontType0C, retaining the used glyphs and .notdef. If the
+   *  subset cannot be built, the writer can embed the whole OpenType face.
    *  Throws {@link UnsupportedFeatureError}/{@link PdfParseError} for an
    *  unsupported container or malformed font. */
   AddFont(bytes: Uint8Array, opts: AddFontOptions = {}): EmbeddedFont {
@@ -4254,12 +4267,13 @@ export class Document {
     }));
   }
 
-  /** Append a document timestamp (`/DocTimeStamp`, ETSI.RFC3161) as an
-   *  incremental update, enabling PAdES-B-LTA archival on top of B-LT. Builds an
-   *  invisible signature field whose value dict is `/DocTimeStamp` and whose
-   *  `/Contents` is the RFC 3161 token returned by `tsa` over the `/ByteRange`
-   *  digest. Requires an existing byte image to append to; the result is returned
-   *  by the next {@link Save}/{@link WriteTo}. Async because the TSA callback is. */
+  /** Append an RFC 3161 document timestamp to an existing PDF with pages.
+   *  A matching `fieldName` fills an eligible empty signature field in place.
+   *  Otherwise a new invisible widget goes on the first page. The provider
+   *  receives a DER request for the digest of the covered byte ranges.
+   *  Obtain the result with {@link Save} or {@link WriteTo}. Check the token
+   *  with {@link VerifyDocumentTimestamps} and the structural PAdES level
+   *  of approval or certification signatures with {@link VerifySignatures}. */
   async AddDocumentTimestamp(tsa: TimestampProvider, opts: DocumentTimestampOptions = {}): Promise<void> {
     this.assertNotRecovered('timestamp');
     this.requireSavedPdf20Migration('AddDocumentTimestamp');
@@ -4673,7 +4687,9 @@ export class Document {
 
   /** Verify every document timestamp (`/DocTimeStamp`) in the document: check
    *  each token's message-imprint binding to the `/ByteRange` and the TSA's CMS
-   *  signature, returning one {@link DocumentTimestampReport} per field. */
+   *  signature. Returns one {@link DocumentTimestampReport} per timestamp
+   *  carrying signature data. Inspect coverage, later changes and structural
+   *  findings separately from the token verdict. */
   async VerifyDocumentTimestamps(): Promise<DocumentTimestampReport[]> {
     const stored = this.storedByteImage();
     if (!stored) return [];
@@ -5833,10 +5849,9 @@ export class Document {
     return total;
   }
 
-  /** Replace every occurrence of `find` with `replacement` across all pages; see
-   *  `Page.ReplaceText`, whose options it takes. Every page is PLANNED before
-   *  any is changed, so a refusal leaves the whole document untouched. Returns
-   *  the total number of occurrences found. */
+  /** Apply {@link Page.ReplaceText} across all pages, including hidden layers.
+   *  Plan every page before applying edits so a planning refusal leaves the
+   *  document unchanged. Return the total number of glyph-backed matches. */
   ReplaceText(find: string | RegExp, replacement: string, options?: ReplaceTextOptions): number {
     const o = checkReplaceOptions(options);
     // A dry plan of every page refuses before anything changes. Each page is
@@ -6003,9 +6018,10 @@ export class Document {
   /** Stamp a single source page onto many pages of this document as one shared
    *  Form XObject — letterheads, watermarks, backgrounds. `src` may be a `Page`
    *  or a `Document` (its first page is used); a cross-document source is left
-   *  untouched. By default every page is stamped on top, fitted to its CropBox;
-   *  use `pages` to select targets, `underlay` to draw behind, and `rect` /
-   *  `opacity` / `rotate` to control placement. See `Page.StampWith`. */
+   *  untouched. The artwork fills each target CropBox or the supplied `rect`.
+   *  Use one-based `pages` to select targets (default all) and `underlay: true`
+   *  to draw behind existing content. Use {@link Page.StampWith} for a
+   *  removable stamp ID. Neither method imports source annotations. */
   Overlay(src: Page | Document, opts?: OverlayOptions): void {
     overlay(this, src, opts ?? {});
   }
@@ -6108,10 +6124,12 @@ export class Document {
 
   /** Impose this document's pages `cols`×`rows` per sheet into a **new**
    *  Document (this one is unmodified, like Split/ExtractPages). Each source page
-   *  is imported as a shared Form XObject and placed scaled-to-fit, centered, in
-   *  its grid cell; cells fill row-major by default (`order:'column'` fills down
-   *  columns). The last sheet may be partly empty. The default sheet size is the
-   *  first page's size times the grid (plus margins/gutters); pass `pageSize` to
+   *  contributes its content and resources as a Form XObject. Annotations,
+   *  widgets, logical labels and navigation are omitted. Each page keeps its
+   *  proportions and is centered in its cell. Fill rows by default or use
+   *  `order: 'column'` to fill down columns. The last sheet may be partly
+   *  empty. The default sheet size is the
+   *  first CropBox size times the grid plus margins and gutters. Pass `pageSize` to
    *  override. Set `drawBorder: true` to frame occupied cells in black
    *  (0.5 pt) or pass a width and/or RGB color. Frames leave the fit unchanged.
    *  Invalid frame styles throw TypeError. Grid dimensions must be positive

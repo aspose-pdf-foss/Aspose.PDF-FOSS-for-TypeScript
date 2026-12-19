@@ -35,9 +35,8 @@ All of it round-trips through `Save()` and re-enumerates via the existing
   and sets its dict keys; already supports an `opts.tag` structure element.
 - `src/annotation.ts` — base `Annotation` with `readonly Dict` and `touch()`;
   every setter calls `touch()` (`markModified`).
-- `RemoveLayer` (ac0) already strips `/OC` from XObject dicts and drops
-  annotations whose `/OC` matches, so whole-object membership composes with
-  deletion.
+- `RemoveLayer` cleans up matching annotations, Form and image bindings
+  and page properties. See [the removal checks](../notes/2026-12-19-layer-removal.md).
 
 `allocObject(obj): PdfRef` — allocates and returns a ref.
 
@@ -102,6 +101,9 @@ existing key whose value is the same ref (`sameRef`), else `freshKey(props, 'OC'
 (`OC0`, `OC1`, …); stores the ref; returns the key. (`sameRef` moves to a shared
 import or is re-derived locally to avoid a `graphics`→`ocg` cycle; `pagecontent`
 already imports `isRef`, so a local ref-equality check is fine.)
+
+When deleting the layer, `pruneProperties` checks the stored reference
+directly (`lzf`). The property name can be arbitrary in an imported PDF.
 
 ## 3. Tag images & annotations
 

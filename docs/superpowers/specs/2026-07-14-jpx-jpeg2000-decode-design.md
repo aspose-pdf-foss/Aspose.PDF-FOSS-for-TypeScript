@@ -6,45 +6,25 @@
 
 **Issue:** `aspose-pdf-foss-for-ts-kec` — Image decode: JPXDecode (JPEG 2000)
 **Date:** 2026-07-14
-**Status:** Approved design, pending implementation plan
+**Status** Implemented. [Check the original fixtures](../notes/2026-12-16-jpx-acceptance.md#check-the-original-decoder).
 
 ## Goal
 
-Decode JPEG 2000 (`JPXDecode`) codestreams embedded in PDF image XObjects to
-8-bit interleaved samples, so `ImageInfo.Decode()` returns pixels (today it
-throws `UnsupportedFeatureError`) and `ToImage`/`ToSvg` render JPX images.
+Issue `kec` added JP2 and bare J2K decoding to `ImageInfo.Decode()`
+and the rendering paths. [The implementation plan](../plans/2026-07-14-jpx-jpeg2000-decode.md)
+records the baseline. The interfaces below include the later extensions.
 
-Acceptance (from the issue): `Image.Decode()` returns samples for a baseline
-JP2/J2K fixture; documented coverage boundaries; vitest; README.
+## Coverage
 
-## Scope boundary
+The original scope covered a single tile, default precincts, gray
+and RGB images, all five progression orders, multiple quality layers
+and reversible 5/3 and irreversible 9/7 transforms.
 
-### Supported this pass
-- Container: JP2 box format (signature/`ftyp`/`jp2h`/`jp2c`) **and** a bare J2K
-  codestream (leading `SOC` marker). Detect and handle both.
-- **Single tile** covering the whole image.
-- **Multiple quality layers.**
-- **All five progression orders**: LRCP, RLCP, RPCL, PCRL, CPRL — with the
-  default (maximal) single-precinct-per-resolution partition.
-- Wavelets: 5/3 reversible (lossless) and 9/7 irreversible (lossy).
-- Arbitrary number of decomposition (resolution) levels.
-- Components: 1 (grayscale) and 3 (RGB) with RCT (reversible) / ICT
-  (irreversible) multiple-component transforms.
-- Component bit depths ≤ 16, **downshifted to 8-bit** on output.
-
-### Out of scope → throw `UnsupportedFeatureError`
-- Multiple tiles (tile grid finer than one tile over the image).
-- Custom precinct partitions (non-default `Sprec`).
-- Region of interest (`RGN`).
-- More than 3 components; opacity/palette/channel-definition boxes.
-- Component sub-sampling ≠ 1 in either axis.
-
-Malformed / truncated data → `PdfParseError`.
-
-Rationale for the throw contract: `raster.ts`/`pagerender.ts` already wrap image
-decode in `try/catch` and degrade gracefully, so throwing on unsupported inputs
-is safe for the render path; `Image.Decode()` surfaces the typed error to
-callers.
+The [extension suite](../notes/2026-12-16-jpx-acceptance.md) covers
+multiple tiles and tile-parts, custom precincts, Maxshift ROI, signed
+and subsampled components, palette expansion and channel definitions.
+The current decoder also handles CMYK. It scales source samples of
+1 to 16 bits across the 8-bit output range.
 
 ## Architecture
 
@@ -53,7 +33,9 @@ entropy path is large. Each has one clear purpose and a narrow interface.
 
 | Module | Responsibility | Isolated test |
 |---|---|---|
-| `jpx.ts` | Public `decodeJpx(bytes) → JpxImage`. Parses JP2 boxes + codestream markers (`SIZ`/`COD`/`COC`/`QCD`/`QCC`/`SOT`/`SOD`/`EOC`/`COM`) into a `Codestream` model, then orchestrates the decode pipeline. | marker parser unit |
+| `jpx.ts` | Internal `decodeJpx` parses markers and orchestrates decoding. | [End-to-end tests](../../../test/jpx.test.ts) |
+| `jp2.ts` and `jpxsamples.ts` | Container, channel mapping, component resampling and output samples | [Channels](../../../test/jpx-channels.test.ts) |
+| `jpxgrid.ts`, `jpxheaders.ts` and `jpxparams.ts` | Tile geometry, packet headers and coding parameters | [Geometry](../../../test/jpx-geometry.test.ts) and [overrides](../../../test/jpx-overrides.test.ts) |
 | `jpxmq.ts` | MQ arithmetic decoder (ISO/IEC 15444-1 Annex C): Qe probability table (47 states), `INITDEC`/`DECODE`/`RENORMD`/`BYTEIN`. | ISO Annex test vector |
 | `jpxt1.ts` | EBCOT Tier-1: code-block bit-plane decode — significance-propagation, magnitude-refinement, and cleanup passes; context formation, sign coding, run-length in cleanup. Produces quantized subband coefficients. | synthetic code-block |
 | `jpxt2.ts` | EBCOT Tier-2: tag-tree (quad-tree) decode, packet-header parsing (code-block inclusion + zero-bit-plane trees, pass counts, length signalling), and the packet iterator over the five progression orders across layers/resolutions/subbands/precincts. | tag-tree + iterator units |
@@ -65,9 +47,12 @@ entropy path is large. Each has one clear purpose and a narrow interface.
 export interface JpxImage {
   width: number;
   height: number;
-  comps: number;       // 1 (gray) or 3 (RGB)
-  data: Uint8Array;    // component-interleaved 8-bit samples, row-major
-  bitDepth: number;    // native component precision (informational; data is 8-bit)
+  comps: number;       // colour channels only
+  data: Uint8Array;    // width * height * comps bytes, row-major
+  bitDepth: number;    // original precision of the first component
+  alpha?: Uint8Array;  // one byte per pixel
+  premultiplied?: boolean;
+  recovery?: JpxRecovery;
 }
 ```
 
@@ -77,7 +62,7 @@ export interface JpxImage {
 ## Data flow
 
 ```
-PDF stream bytes (JPXDecode is terminal; no prior sample filter)
+PDF stream bytes after unwrapping filters preceding JPXDecode
   │
   ▼  jpx.ts: detect JP2 box wrapper vs bare codestream → extract codestream
   ▼  jpx.ts: parse markers → Codestream { image size, component precision/sign,
@@ -91,34 +76,30 @@ PDF stream bytes (JPXDecode is terminal; no prior sample filter)
   ▼  jpxwavelet.ts: inverse DWT per component → component sample planes
   ▼  inverse multiple-component transform (RCT / ICT) when COD signals it
   ▼  DC level shift (+2^(bitDepth-1) for unsigned components)
-  ▼  clamp + downshift to 8-bit, interleave components
+  ▼  map channels, scale to 8 bits and interleave colour samples
   │
-  ▼  JpxImage { width, height, comps, data, bitDepth }
+  ▼  JpxImage with optional separate alpha and recovery information
 ```
 
 ## Integration points
 
-- `src/image.ts` — `ImageInfo.Decode()`: add a terminal-`JPXDecode` branch that
-  calls `decodeJpx(bytes)` and returns `data`. Update the method doc comment
-  (currently states JPX throws). JPX becomes samples, unlike the DCT passthrough.
-- `src/raster.ts` — remove `JPXDecode` from `NO_RASTER_DECODER`; add a JPX branch
-  parallel to the `decodeJpeg` branches (`try { decodeJpx(...) } catch { return
-  undefined }` to keep the degrade-on-failure behavior).
-- `src/pagerender.ts` — same JPX branch for the render/`ToImage`/`ToSvg` path.
-- `src/pdfavalidate.ts` — no change (JPX already prohibited in PDF/A-1; the new
-  decoder does not alter validation).
-- `src/index.ts` — no change. Codec entry points (`decodeJpeg`, `decodeCcitt`)
-  are internal, not part of the public surface; `decodeJpx` stays internal too,
-  consumed via `Image.Decode()` and the render path.
+- [ImageInfo](../../../src/image.ts) delegates to [imagedecode.ts](../../../src/imagedecode.ts).
+  `Decode()` returns only `data`. `DecodeJpx(options?)` returns the full
+  result. Both use the codestream grid.
+- [Rendering and export](../../../README.md#jpeg-2000-decoding) interpret
+  `/SMaskInData` and PDF masks. The sample APIs return the stored colour
+  values, including associated colour when declared.
+- The package exports `JpxImage`, `JpxDecodeOptions` and `JpxRecovery`.
+  `decodeJpx` remains internal.
 
 ## Error handling
 
-- Unsupported-but-valid features (multi-tile, precincts, ROI, >3 comps,
-  sub-sampling): `UnsupportedFeatureError` with a specific message naming the
-  feature.
-- Structurally invalid / truncated codestreams and boxes: `PdfParseError`.
-- Internal invariant violations degrade to `PdfParseError` rather than throwing
-  raw `Error`, keeping the public error surface to the three documented types.
+Unsupported features such as derived quantization, more than four
+codestream components and precision above 16 bits can raise
+`UnsupportedFeatureError`. Malformed streams and truncated packets
+can raise `PdfParseError`. [Recovery](../../../README.md#recover-a-truncated-jpeg-2000-image)
+is opt-in through `DecodeJpx` and preserves completed packets. Resource
+limits still apply.
 
 ## Testing
 
@@ -140,32 +121,27 @@ PDF stream bytes (JPXDecode is terminal; no prior sample filter)
 5. JP2 box wrapper vs bare codestream of the same image → identical samples.
 
 ### PDF-level
-- `test/helpers/build-jpx-pdf.ts` builds a PDF embedding a JPX image XObject.
-- Assert `img.Decode()` returns the right length + plausible samples.
-- `ToImage` render smoke test on that page.
+- [The rendering test](../../../test/jpx-render.test.ts) embeds a ramp
+  with `buildSingleImagePdfWithCm` from [the image helpers](../../../test/helpers/build-image-pdf.ts).
+- Compare decoded samples, then check the rendered gradient.
 
 ### Fixture generation pipeline (offline, one-time; preserves zero runtime deps)
-- `scripts/gen-jpx-fixtures.mjs`: uses a WASM OpenJPEG **devDependency**
-  (`openjpeg` on npm, registry-reachable and confirmed) to encode known rasters
-  into the variants above, then writes base64 into `test/helpers/jpx-fixtures.ts`.
-- The devDependency is added only for generation and removed afterward (or kept
-  strictly under `devDependencies`); it never becomes a runtime dependency.
-- The regeneration command is documented in a header comment of the generated
-  file and in the script.
-- Contingency if the WASM encoder proves unusable during the spike: fall back to
-  committing a few tiny externally-produced reference `.jp2`/`.j2k` files as
-  base64 (still decoder-only work).
+Use the regeneration instructions in [the generator](../../../scripts/gen-jpx-fixtures.mjs).
+It loads `@cornerstonejs/codec-openjpeg` only for offline fixture creation.
+[The re-layering script](../../../scripts/jpx-relayer.mjs) creates multi-layer
+inputs and the generator checks them against OpenJPEG before writing.
+The [extension corpus](../../../test/fixtures/jpx/PROVENANCE.md) is maintained
+separately. Local tests use the checked-in bytes.
 
 ## Documentation
 
-- `README.md`: move JPXDecode from Limitations to Features; document the
-  supported subset and the throw boundaries listed above.
-- Update the `ImageInfo.Decode()` doc comment in `src/image.ts`.
+The [public guide](../../../README.md#jpeg-2000-decoding) covers sample
+layout, opacity, masks, compression boundaries and strict decoding.
 
 ## Effort & phasing
 
-Estimated ~2,500–3,500 lines including tests. The implementation plan will phase
-bottom-up, each phase independently testable before the next:
+The original implementation proceeded from the codec primitives to
+page-level checks.
 
 1. `jpxmq` — MQ decoder + ISO vector test.
 2. `jpxwavelet` — inverse 5/3 and 9/7 + round-trip tests.
@@ -176,4 +152,5 @@ bottom-up, each phase independently testable before the next:
 6. Remaining fixtures (lossy, multi-layer, progression, JP2 vs raw).
 7. Integration: `image.ts`, `raster.ts`, `pagerender.ts`, PDF-level test, README.
 
-Each phase is a candidate bd sub-issue under `kec`.
+The [acceptance notes](../notes/2026-12-16-jpx-acceptance.md) separate
+the `kec` fixtures from the subsequent `u2lw` corpus.

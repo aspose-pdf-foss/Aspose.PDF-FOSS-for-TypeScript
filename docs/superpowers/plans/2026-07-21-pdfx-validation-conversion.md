@@ -1,5 +1,11 @@
 # PDF/X Validation + Conversion Implementation Plan
 
+> `ww8` · [Check the X-1a declaration](../../../test/fixtures/pdfx/PROVENANCE.md#check-the-x-1a-declaration).
+> Ghostscript's single key passes `'1a'`. The `'1a:2001'` target requires separate version and conformance entries.
+
+> `zud` · [Choose an output condition](../../../README.md#choose-a-pdfx-output-condition).
+> The [profile-free X-3 fixtures](../../../test/fixtures/pdfx/PROVENANCE.md#check-the-output-condition) test the space in `CGATS TR 001` under the family selector.
+
 > **For agentic workers:** REQUIRED SUB-SKILL: Use superpowers:subagent-driven-development (recommended) or superpowers:executing-plans to implement this plan task-by-task. Steps use checkbox (`- [ ]`) syntax for tracking.
 
 **Goal:** Add `doc.ValidatePdfX(level)` and `doc.ConvertToPdfX(level, opts)` for ISO 15930 levels X-1a, X-3, X-4 and X-4p, reusing the PDF/A rule/pass architecture.

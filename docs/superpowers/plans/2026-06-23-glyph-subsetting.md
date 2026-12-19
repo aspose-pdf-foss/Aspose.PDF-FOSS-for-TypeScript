@@ -1,5 +1,9 @@
 # Glyph Subsetting (gnr.3 / Track S) Implementation Plan
 
+> `y18` · The whole-font CFF path described here is now a fallback.
+> [CFF subsetting](../specs/2026-07-13-cff-subsetting-design.md) retains used glyphs and `.notdef`.
+> See the [saved font checks](../notes/2026-12-19-cff-subsetting.md).
+
 > `jlcc.3` adds bounded outline assembly and preserves its tables during subsetting.
 > See the [verification guide](../notes/2026-12-17-font-recovery-and-postscript.md).
 

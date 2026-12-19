@@ -3,83 +3,64 @@
 > `cyiw` · `NUp` now supports [frames around occupied cells](../../../README.md#frame-pages-on-a-proof-sheet).
 > Use `drawBorder: true` for a 0.5 pt black line or override its width and colour.
 
-Content-authoring roadmap **Phase 5**, the first phase after the Phase 4
-redaction/editing epic (`aspose-pdf-foss-for-ts-638`) closed. This spec is the
-shared design for the Phase 5 epic and blocks its implementation children.
-
-Phase 5 adds **document-to-document composition** (place one page's content onto
-another as a reusable Form XObject: watermarks, letterheads, backgrounds, N-up
-imposition, page resize/scale) and rounds out **navigation metadata** (logical
-page labels and named destinations). It introduces no new runtime dependencies
-and does not change the full-rewrite `Save` model.
+This design (`639.1`) follows [Phase 4](2026-06-19-redaction-editing-design.md)
+on the [content authoring roadmap](2026-06-17-content-authoring-design.md).
+Epic `639` covers placement, sheet imposition, in-place geometry changes
+and document navigation. See the [verification guide](../notes/2026-12-19-composition-and-navigation.md)
+for the eight child issues.
 
 ## Scope
 
 Two tracks over one new foundation:
 
-1. **Composition** (`compose.ts`) — an *import-page-as-Form-XObject* primitive,
-   then overlay/underlay stamping (same- or cross-document), N-up imposition, and
-   page resize/scale built on it.
+1. **Composition** (`compose.ts`) — stamps and N-up sheets use imported
+   Form XObjects. `Resize` and `Scale` edit existing boxes and streams.
 2. **Navigation metadata** (`pagelabels.ts`, plus `outline.ts` extensions) —
    `/PageLabels` read/write with label resolution, and named-destination CRUD.
 
 ### Key decisions (resolved during design)
 
-- **Optimization is out of scope.** Object/stream dedup, image downsampling, and
-  font subsetting are deferred to a later phase; they need codecs and a
-  subsetter that do not exist yet. Phase 5 stays composition + navigation.
-- **Import via wrap-as-XObject (object-graph copy).** The page-import primitive
-  reuses `extractPage` to obtain a self-contained graph, remaps it into the
-  target document (the existing `importPage` ref-remap step), and wraps it in a
-  Form XObject. The XObject is **shareable** — placed once per N-up cell or once
-  per overlaid page — which the inline-splice alternative cannot offer.
+- **Import page artwork.** Read decoded page content and copy the graph
+  reachable from its resources. The Form XObject can be placed many times
+  with different transforms. Source annotations and navigation stay behind.
+  `Overlay` shares one imported Form across its selected target pages.
 - **N-up returns a new `Document`.** Imposition changes page count and size, so
   it is non-destructive, mirroring `Split` / `ExtractPages`.
-- **Crop-to-content is deferred.** A tight bounding box around marks needs
-  vector-path bounds the library does not compute today (the content visitor
-  yields glyph/image quads only). `Resize` takes an explicit box instead.
+- **Explicit geometry.** `Resize` accepts a box. For coordinated changes
+  to annotations and incoming destinations see [`ResizePages`](../../../README.md#resize-pages-with-interactive-geometry).
 
 ### Dependencies (all shipped on `main`)
 
-- `extractor.ts` — `extractPage(doc, pageDict, policy) → { objects, pageNum }`
-  (self-contained graph), `cloneShallow`, `rewriteRefs`.
-- `document.ts` — `importPage` / `importPages` (cross-document object-graph copy
-  with old→new ref remapping), `Split`, `ExtractPages`, `Merge`.
+- `extractor.ts` — `cloneShallow` and `rewriteRefs` support graph import.
+  `compose.ts` maintains the reference map for each import.
 - `pagecontent.ts` — `appendContent` (q/Q-wrapped splice), `ensureOwnResources` /
   `ensureOwnSubdict` (copy-on-write resource dicts), `registerExtGState`,
   `freshKey`, `streamOf`, `num`.
 - `page.ts` — `Page.Contents`, `Page.Resources`, the five boundary boxes
   (read/write), `Rotate` (read/write).
-- `outline.ts` — `parseDest` / `encodeDest` and the `OutlineDest` / `OutlineView`
-  model (reused for named destinations).
+- `outline.ts` — `PageDest` and `OutlineView` with `encodeDest` and
+  `decodeDest`. `nametree.ts` owns name-tree writes.
 - `text.ts` — affine matrix helpers (`mul` / `apply` / `translate`).
 
 ## Foundation — import a page as a Form XObject (`compose.ts`)
 
 ```ts
-// @internal — the primitive the whole composition track is built on.
+// Internal import used for stamps and imposed pages.
 function importPageAsXObject(target: Document, src: Page): PdfRef
 ```
 
 Algorithm:
-
-1. **Copy the source graph.** `extractPage(src.Document, src.Dict, policy)` yields
-   a self-contained object map (content streams + resources, inheritance already
-   flattened). Remap it into `target` with a fresh old→new ref map (reusing the
-   `importPage` remap loop: clone-shallow each object, `rewriteRefs`, allocate a
-   `target` object number). When `src.Document === target`, the copy still runs —
-   stamping a page onto itself must not create a cycle.
-2. **Concatenate content.** Join the source page's (decoded) content streams into
-   one byte buffer; this becomes the XObject stream body. Streams are decoded on
-   read (existing `Page.Contents`) and re-stored uncompressed (Phase 5 does not
-   re-compress; the compressed-`Save` path can compress later).
-3. **Build the Form XObject dict:**
+1. **Read content.** `src.Contents` joins the decoded source streams.
+   `src.Resources` includes inherited resources.
+2. **Copy resources.** `importGraphInto` clones the resource dictionary
+   and remaps references into the target. Register each clone before
+   following its references so cycles terminate and sharing survives.
+   A self-stamp also copies the graph. The source nesting limit applies.
+3. **Build the Form XObject dictionary.**
    - `/Type /XObject`, `/Subtype /Form`, `/FormType 1`.
-   - `/BBox` = the source **CropBox** (fall back to MediaBox).
-   - `/Matrix` = identity, adjusted for the source page `/Rotate` so the imported
-     content is upright in the XObject's coordinate space (90/180/270 handled
-     with the same matrices `appearance.ts` already uses for widget rotation).
-   - `/Resources` = the remapped page resources.
+   - `/BBox` is the source CropBox.
+   - `/Matrix` translates the CropBox origin and accounts for `/Rotate`.
+   - `/Resources` contains the copied graph.
 4. Allocate and return the XObject `PdfRef` in `target`.
 
 A clone is produced per import call; callers that place the same source on many
@@ -88,16 +69,16 @@ repeated).
 
 ### Underlay support (`pagecontent.ts` extension)
 
-`appendContent` today only appends (existing content wrapped in `q/Q`, body
-after). Add a sibling:
+`appendContent` draws after the original content. Use `prependContent`
+to put artwork behind the page.
 
 ```ts
 export function prependContent(doc: Document, page: Page, body: Uint8Array): void
 ```
 
-It inserts `body` (q/Q-wrapped) **before** the existing content so an underlay
-draws behind it. Both share a small internal helper so the splice/normalize
-logic is not duplicated.
+Both helpers wrap the existing content in `q` and `Q`. The placement
+supplies its own `q` and `Q` around the new drawing. An opaque background
+in the original page content can hide an underlay.
 
 ## Track A — Composition: public API
 
@@ -107,18 +88,20 @@ logic is not duplicated.
 page.StampWith(src: Page, opts?: StampWithOptions): void
 
 interface StampWithOptions {
+  stampId?: string | number;          // nonempty string or safe integer
   mode?: 'overlay' | 'underlay';      // default 'overlay' (on top)
-  rect?: [number, number, number, number];  // target box; default = fit src BBox to this page's CropBox
+  rect?: [number, number, number, number];  // defaults to the target CropBox
   opacity?: number;                   // 0..1, via registerExtGState; default 1
   rotate?: 0 | 90 | 180 | 270;        // extra rotation of the placed content; default 0
 }
 ```
 
-`importPageAsXObject(this.Document, src)` once, register it under this page's COW
-`/Resources /XObject` (fresh `Fm` key), compute the placement matrix that maps
-the XObject `/BBox` (through any `rotate`) onto `rect` (the same BBox→box mapping
-flatten/L1 uses), then `appendContent` (overlay) or `prependContent` (underlay)
-a `q [gs] <cm> /Fmk Do Q` body. Opacity registers/reuses an `/ExtGState`.
+Import the source once and register the Form under a fresh resource name.
+`placementMatrix` maps the transformed bounding box onto the target
+rectangle after any extra clockwise rotation. The artwork fills both
+axes, which can stretch it. The drawing uses `Do` with an optional opacity
+graphics state. See [placement examples](../../../README.md#stamp-one-page-or-many)
+and [removable stamps](../notes/2026-12-19-interactive-actions-and-stamps.md#content-stamps).
 
 ### A2 — `doc.Overlay`
 
@@ -148,10 +131,11 @@ untouched.
 doc.NUp(cols: number, rows: number, opts?: NUpOptions): Document
 
 interface NUpOptions {
-  pageSize?: [number, number];   // output sheet size; default derived from source page size * grid
+  pageSize?: [number, number];   // width and height in points
   margin?: number;               // outer margin in points; default 0
   gutter?: number;               // spacing between cells; default 0
   order?: 'row' | 'column';      // cell fill order; default 'row'
+  drawBorder?: boolean | Partial<NUpBorder>; // occupied cells only
 }
 ```
 
@@ -159,12 +143,15 @@ Returns a **new** imposed `Document`. For every group of `cols*rows` source
 pages: create one output sheet, import each source page as an XObject, and place
 it scaled-to-fit into its grid cell (preserving aspect ratio, centered in the
 cell). The last sheet may be partly empty. The source document is unmodified.
-Validates `cols >= 1`, `rows >= 1` (else `RangeError`).
+Both dimensions must be positive integers. An empty source or invalid
+grid throws `RangeError`. The first CropBox supplies the default cell
+dimensions. The default sheet size adds the margins and gutters around
+those cells. Original labels and named destinations stay in the source.
 
 ### A4 — `page.Resize` / `page.Scale`
 
 ```ts
-page.Resize(box: [number, number, number, number], opts?: { scaleContent?: boolean }): void
+page.Resize(box: [number, number, number, number], opts?: ResizeOptions): void
 page.Scale(factor: number): void
 ```
 
@@ -177,6 +164,10 @@ page.Scale(factor: number): void
 - `Scale` multiplies content and all boundary boxes by a uniform `factor > 0`
   (content wrapped in `factor 0 0 factor 0 0 cm`). `RangeError` for non-finite or
   non-positive factors; malformed `box` throws `TypeError`.
+
+Neither method moves annotation rectangles or incoming destinations.
+Use [the geometry comparison](../../../README.md#resize-or-scale-a-page)
+to choose between them and `ResizePages`.
 
 ## Track B — Navigation metadata
 
@@ -204,7 +195,9 @@ interface PageLabel {
   `RangeError` is thrown). An empty array removes `/PageLabels`.
 - `PageLabelFor` resolves a page index to its rendered label
   (`prefix + numeral(style, start + offset)`), with `decimal`/`roman`/`Roman`/
-  `alpha`/`Alpha` numeral formatting; `none` yields just the prefix.
+  `alpha`/`Alpha` numeral formatting. `none` or omitted style gives the
+  prefix alone. Without a range the decimal page number is used. A lookup
+  outside the document throws `RangeError`.
 
 ### B2 — Named destinations (`outline.ts` extension)
 
@@ -213,18 +206,20 @@ Manage the modern `/Root /Names /Dests` name tree (and read the legacy
 
 ```ts
 doc.GetNamedDestinations(): NamedDestination[]
-doc.SetNamedDestination(name: string, dest: OutlineDest): void
+doc.SetNamedDestination(name: string, dest: PageDest): void
 doc.RemoveNamedDestination(name: string): void
 
-interface NamedDestination { name: string; dest: OutlineDest; }
+interface NamedDestination { name: string; dest: PageDest; }
 ```
 
 - `GetNamedDestinations` merges both sources (name-tree entries and the legacy
-  dict), decoding each value with `parseDest`. Returned sorted by name.
+  dict), decoding each value with `decodeDest`. The list is sorted by
+  name and gives the legacy entry precedence. PDF string references can
+  resolve an exact name-tree key first.
 - `SetNamedDestination` upserts into the `/Names /Dests` name tree (creating
   `/Names` and the tree as needed), encoding `dest` with `encodeDest`. Writes a
-  single-node tree (a flat `/Names` array) — sufficient for the document sizes
-  this library targets; no balanced-tree rebalancing.
+  single flat node and retains legacy entries. Use a nonempty name, a
+  one-based page number and an optional view (default `Fit`).
 - `RemoveNamedDestination` deletes the entry from the name tree and the legacy
   dict; removing the last entry prunes the now-empty containers.
 
@@ -235,17 +230,16 @@ interface NamedDestination { name: string; dest: OutlineDest; }
 | `compose.ts` | A | `importPageAsXObject` primitive + `StampWith` / `Overlay` / `NUp` / `Resize` / `Scale` |
 | `pagecontent.ts` (extend) | A | add `prependContent` (underlay) beside `appendContent` |
 | `pagelabels.ts` | B | `/PageLabels` number-tree read/write + label resolution |
-| `outline.ts` (extend) | B | named-destination name-tree CRUD (reuses `parseDest`/`encodeDest`) |
+| `outline.ts` and `nametree.ts` | B | Resolve destination views and update the name tree |
 | `page.ts` / `document.ts` (wire) | A,B | public methods delegating to the modules above |
 
 ## Errors
 
-- `TypeError` — malformed rectangles/boxes, non-finite arguments, wrong arity
-  (consistent with the rest of the public API).
-- `RangeError` — `NUp` grid `< 1`; non-positive `Scale` factor; out-of-range page
-  numbers; `SetPageLabels` first range not starting at index 0.
-- `UnsupportedFeatureError` — reserved for genuinely unsupported source content
-  (none expected in Phase 5; import copies whatever the source page references).
+- `TypeError` for malformed boxes, unsupported quarter turns, invalid
+  sheet settings, an empty destination name or an empty overlay source.
+- `RangeError` for invalid grid dimensions, empty N-up input, non-positive
+  or non-finite scale factors, invalid page targets or label indices.
+- `ResourceLimitError` can propagate while copying a nested resource graph.
 
 ## Testing strategy
 
@@ -263,32 +257,30 @@ Per-issue vitest TDD with programmatic fixture builders in `test/helpers/`:
 
 Every operation asserts a `Save()` / `Open` round-trip.
 
-## Non-goals (Phase 5)
+## Scope of the original phase
 
-- **Optimization** — object/stream dedup, image downsampling/recompression, font
-  subsetting (separate later phase; needs codecs + a subsetter).
-- **Crop-to-content** — tight box around marks (needs vector-path bounds not
-  computed today).
-- **Transparency-group / blend-mode flattening** when stamping (best-effort
-  appearance, consistent with the Phase 3/4 non-goal).
-- **Balanced name-tree rebalancing** — a flat `/Names` array is written.
-- **Linearization** ("fast web view") and incremental/append-only save.
+[Optimization](../../../README.md#optimize-fonts-images-and-structure)
+and [save selection](../../../README.md#save-a-reopened-signed-pdf) are
+separate features. Composition does not compute a tight crop around
+painted content or flatten transparency groups. Name-tree updates use
+a flat array.
 
 ## Beads decomposition
 
-Epic `Phase 5 — Page composition & navigation`, children:
+Epic `639` shipped all eight children.
 
 | ID | Title | Depends on |
 |---|---|---|
-| 5.1 | Phase 5 design spec (this document) | — |
-| 5.2 | C0 — `importPageAsXObject` primitive + `prependContent` underlay splice | 5.1 |
-| 5.3 | C1 — `page.StampWith` (single-page overlay/underlay) | 5.2 |
-| 5.4 | C2 — `doc.Overlay` (multi-page / cross-document) | 5.3 |
-| 5.5 | C3 — `doc.NUp` imposition (new Document) | 5.2 |
-| 5.6 | C4 — `page.Resize` / `page.Scale` geometry | 5.1 |
-| 5.7 | N1 — `/PageLabels` read/write + resolution | 5.1 |
-| 5.8 | N2 — named-destination CRUD | 5.1 |
+| 639.1 | Phase 5 design spec (this document) | — |
+| 639.2 | C0 — `importPageAsXObject` primitive + `prependContent` underlay splice | 639.1 |
+| 639.3 | C1 — `page.StampWith` (single-page overlay/underlay) | 639.2 |
+| 639.4 | C2 — `doc.Overlay` (multi-page / cross-document) | 639.3 |
+| 639.5 | C3 — `doc.NUp` imposition (new Document) | 639.2 |
+| 639.6 | C4 — `page.Resize` / `page.Scale` geometry | 639.1 |
+| 639.7 | N1 — `/PageLabels` read/write + resolution | 639.1 |
+| 639.8 | N2 — named-destination CRUD | 639.1 |
 
-Each child follows the repo's spec → plan → implementation cycle with vitest TDD,
-matching the Phase 4 structure. README (Features, API overview, Limitations) is
-updated as each public API lands.
+The [import plan](../plans/2026-06-22-phase5-c0-import-primitive.md)
+records the foundation. The [README](../../../README.md#stamp-one-page-or-many)
+and [verification guide](../notes/2026-12-19-composition-and-navigation.md)
+describe the current public behavior.

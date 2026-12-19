@@ -1,5 +1,9 @@
 # CFF/Type2 Charstring Subsetting Implementation Plan
 
+> `y18` · [Inspect the saved font](../../../README.md#check-an-opentype-cff-subset)
+> and [compare the two size measurements](../notes/2026-12-19-cff-subsetting.md).
+> Check the program subtype to distinguish the whole-face fallback.
+
 > **For agentic workers:** REQUIRED SUB-SKILL: Use superpowers:subagent-driven-development (recommended) or superpowers:executing-plans to implement this plan task-by-task. Steps use checkbox (`- [ ]`) syntax for tracking.
 
 **Goal:** Subset embedded OpenType-CFF fonts to their used glyphs — renumbering and pruning the CharStrings INDEX and charset, and dropping subrs by inlining them into charstrings — instead of whole-embedding the whole font program.

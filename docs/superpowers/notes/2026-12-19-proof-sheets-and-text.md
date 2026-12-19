@@ -5,6 +5,9 @@ sheet geometry, the text that fits and the glyph advances independently.
 A rotated label can change its page-space bounds even when its layout
 and its font metrics are unchanged.
 
+[Compare a stamp with a one-cell sheet](2026-12-19-composition-and-navigation.md#compare-page-proportions-and-geometry)
+to see how much of a cell the fitted artwork occupies.
+
 ## Occupied cells on a proof sheet
 
 Run the [three-page example](../../../README.md#frame-pages-on-a-proof-sheet)

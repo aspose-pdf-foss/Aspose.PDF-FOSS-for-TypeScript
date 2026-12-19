@@ -160,9 +160,10 @@ export interface SignatureReport {
   commitmentType?: string;
   /** CAdES signer-location, when the signature carries it. */
   signerLocation?: SignerLocation;
-  /** PAdES baseline level of this signature (structural presence, not trust):
-   *  `B-B` (basic) → `B-T` (verified timestamp token) → `B-LT` (long-term validation data)
-   *  → `B-LTA` (archive timestamp). Undefined when not classified. */
+  /** Structural PAdES classification. Recognized DSS material yields B-LT,
+   *  or B-LTA with a valid document timestamp. Otherwise a valid signature
+   *  or document timestamp yields B-T, and the baseline is B-B. Omitted on
+   *  legacy Adobe reports. Evaluate trust and revision coverage separately. */
   padesLevel?: 'B-B' | 'B-T' | 'B-LT' | 'B-LTA';
 }
 

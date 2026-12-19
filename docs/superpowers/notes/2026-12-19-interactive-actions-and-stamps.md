@@ -57,6 +57,9 @@ when an ordinary unreadable attachment would yield an unresolved result.
 
 ## Content stamps
 
+[Compare `StampWith` and `Overlay`](2026-12-19-composition-and-navigation.md#import-and-place-a-page)
+to check a removable placement separately from a shared Form reference.
+
 `n4mi.3` shipped in `af1c5cd1`. The [README example](../../../README.md#remove-content-stamps-by-id)
 lists the underlay first. Removing numeric `7` returns 2, then 0, and
 the text placement identified by string `'7'` survives an incremental save.

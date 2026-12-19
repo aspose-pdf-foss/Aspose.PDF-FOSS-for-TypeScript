@@ -1,5 +1,8 @@
 # Text field variants: FileSelect, RichText, and field /AA actions
 
+> `kjdx` · [Create file selection and rich text fields](../../../README.md#create-file-selection-and-rich-text-fields).
+> [Verify field actions, stored markup and generated appearances](../notes/2026-12-18-form-template-editing.md#text-field-variants-and-actions).
+
 Closes `kjdx`. Picks up what `dbpr.2` deferred (see
 `2026-07-27-text-field-flags-design.md`): the two remaining text-field flags,
 plus the larger surface Go puts behind them — `/RV` rich text values and format
@@ -49,15 +52,17 @@ documents Acrobat produces.
 - **Writes** the string form, and requires the `RichText` flag — `/RV` without
   it is a payload every viewer ignores, so it is a `RangeError` rather than a
   silent no-op.
-- **Leaves `/V` alone.** `/V` holds the plain-text equivalent and is what the
-  generated appearance draws; nothing here renders markup.
+- **Leaves `/V` alone.** Supply the plain equivalent separately. Later
+  [appearance support](../../../test/field-rich.test.ts) draws supported
+  styling from `/RV` and falls back to `/V` for unusable markup. Password
+  and comb fields retain their own rendering rules.
 - `undefined` deletes the key.
 
 `TextFieldInit.richTextValue` mirrors it, validated before allocation.
 
-The read half already existed as a private helper in `formdata.ts`, where the
-FDF/XFDF exporter needs it for fields of any type. It is now
-`readRichTextValue` in `formfield.ts` and both go through it.
+`formfield.ts` exposes the shared `richtext.ts` markup reader as
+`readRichTextValue`. FDF/XFDF interchange preserves the markup.
+`RichTextPlain` derives searchable text without rewriting the field.
 
 ## Field /AA actions
 

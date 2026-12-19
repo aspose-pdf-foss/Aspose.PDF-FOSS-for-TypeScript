@@ -13,21 +13,11 @@ content-identical document.
 
 ## Scope
 
-The issue named four concerns: images, fonts, dedup, compress. **Images are out
-of scope for this spec** and move to a follow-up issue.
-
-The reason is a hard dependency, not a preference. The acceptance criterion
-"image recompression honors target DPI/**quality**" requires a JPEG encoder, and
-this repo has none: `jpeg.ts` is decode-only (baseline, progressive, arithmetic,
-lossless, hierarchical) and `pngencode.ts` is the only encoder in the tree. A
-baseline JPEG encoder (DCT, quantization tables, Huffman) is a substantial
-from-scratch subproject — well within house style given the JPX/JBIG2/CCITT
-decoders, but it is not a sub-task of an optimizer and deserves its own spec and
-test surface.
-
-This spec therefore covers the **Optimize framework + fonts + dedup + compress**.
-Issue `doo`'s acceptance criteria narrow accordingly; a follow-up issue covers
-the JPEG encoder and image downsampling/recompression.
+The original `doo` work covered fonts, deduplication and compression.
+[The JPEG encoder](2026-07-15-jpeg-encoder-design.md) supplied the quality
+setting needed by [image optimization](2026-07-15-image-optimization-design.md)
+(`kqy`). The [current pass list](../../../README.md#optimize-fonts-images-and-structure)
+includes default form resource pruning and the separate opt-in image passes.
 
 All three concerns in scope are **lossless**. Content and visual output are
 preserved exactly; the only observable change is file size.
@@ -103,8 +93,10 @@ captured anyway.
   is the only path where resolution is exact.
 
   > **Superseded by `4by`.** Simple TrueType and simple CFF are now subset too —
-  > see `2026-07-15-simple-font-subsetting-design.md`. Only Type1 (`FontFile`
-  > PFB), Type3, and OpenType-CFF whole-embeds remain skipped. That spec also
+  > see [simple font subsetting](2026-07-15-simple-font-subsetting-design.md).
+  > Later [OpenType-CFF checks](../../../test/optimize-otto.test.ts) cover
+  > whole-face programs such as the [authoring fallback](2026-07-13-cff-subsetting-design.md).
+  > The simple font spec also
   > corrects the claim below: the shrinker did *not* already handle both outline
   > formats. `shrinkCff` emits a CID-keyed program, which is invalid under a
   > simple font dict, so simple CFF needed a name-keyed shrink path of its own
@@ -273,8 +265,8 @@ Per-concern:
 
 ## Follow-up issues
 
-- **Image optimization** (needs a baseline JPEG encoder first): downsampling to a
-  target DPI and recompression at a target quality.
+- [Image optimization](../notes/2026-12-19-image-optimization.md) shipped
+  in `kqy`. Supplying `images` enables lossy JPEG recompression.
 - **Simple-font subsetting**: extend the usage scan to simple TrueType (PDF
   32000 9.6.6.4: symbolic → `cmap(3,0)`/`(1,0)` by code; nonsymbolic →
   `/Encoding` + `/Differences` → Unicode → `cmap(3,1)`) and simple CFF (code →

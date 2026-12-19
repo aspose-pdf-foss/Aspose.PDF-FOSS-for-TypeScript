@@ -84,9 +84,9 @@ export interface AnnotAppearance {
  * there is none usable: no /AP, an /N state subdict with no matching /AS, a
  * missing /Rect or /BBox, or a degenerate placement.
  *
- * The one exception to "no /AP, nothing drawn" is a /Text or /FileAttachment
- * annotation with no /AP key at all, which gets the icon a viewer would draw
- * (`v0tz.1`, see `iconAppearance`) as an INLINE stream in `entry`.
+ * With no /AP key, viewerAppearance can supply an inline stream for an
+ * icon, stamp, FreeText, shape or text markup. Flattening can bake that
+ * stream. A present but unusable /AP suppresses this fallback.
  */
 export function resolveAppearance(doc: Document, annot: PdfDict): AnnotAppearance | undefined {
   const entry = normalEntry(doc, annot);
