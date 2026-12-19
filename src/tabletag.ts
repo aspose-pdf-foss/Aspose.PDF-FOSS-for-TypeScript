@@ -1,5 +1,5 @@
-// The /Table + /TR + /TD structure subtree behind `page.AddTable({ tagged: true })`
-// (issue 7efj). Structure only: no measurement, no painting. tablerender.ts
+// The /Table, /TR and /TH or /TD structure built by
+// page.AddTable(table, x, top, { width, tagged: true }) (7efj). tablerender.ts
 // builds a page slice's skeleton through this and then paints into the elements
 // it hands back, which is why this is its own module — mirroring tocstruct.ts,
 // where threading the tree through paintRow would have blurred "where the ink

@@ -232,7 +232,8 @@ export class Form {
   }
 
   /** Create a push button on `init.page` and return its handle. A push button
-   *  has no value — give it a `caption`, an `icon`, or both, and an `action`.
+   *  has no value. Supply an optional activation action. When supplying both
+   *  an icon and a nonempty caption, choose an explicit `iconPosition`.
    *  Throws without mutating the document on a malformed caption, an unknown
    *  `iconPosition`, an icon-bearing layout with no icon (or the reverse), or a
    *  malformed action. */
@@ -292,7 +293,10 @@ export class Form {
    *  returns true and refreshes the form's field list. An unknown name
    *  or a removed or foreign handle returns false without changing the PDF.
    *
-   *  Use {@link Field.DetachWidget} to remove just one of several widgets.
+   *  Removal drops the widgets' structure references without painting their
+   *  appearances. XFA packets and shared default resources remain in place.
+   *  Use {@link Field.Flatten} to retain visible appearances or
+   *  {@link Field.DetachWidget} to remove just one of several widgets.
    *  For signed approvals, {@link Document.PreviewSignatureEdit} and
    *  {@link Document.ClearSignature} check locks and signature impact.
    *  Direct removal skips those checks. */

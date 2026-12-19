@@ -124,7 +124,7 @@ export type ColumnWidth = { fixed: number } | { fraction: number };
  *  a /TD. */
 export type CellHeader = boolean | 'row' | 'column';
 
-/** `addCell` options: the per-cell text style plus an optional horizontal span. */
+/** Cell style, spans, optional header role and inline content for `addCell`. */
 export interface CellOptions extends CellTextOptions {
   /** Number of columns this cell spans. Integer >= 1. Default 1. */
   colSpan?: number;
@@ -456,9 +456,10 @@ export class CellBuilder {
     public atomics?: BlockAtomic[],
   ) {}
 
-  /** Embed `data` (JPEG/PNG) in this cell, aspect-fit to the cell box. Validates
-   *  and builds the image XObject once, caching it with its intrinsic pixel size.
-   *  Bad image bytes throw from `buildImageXObject`. Chainable. */
+  /** Build the image once and fit it inside this cell. In tagged tables a
+   *  Figure precedes the cell text. Supply `alt` for its description or
+   *  `artifact: true` for decoration. Combining them throws at setImage
+   *  time even if the table will be drawn untagged. Returns this cell. */
   setImage(data: Uint8Array, opts: CellImageOptions = {}): this {
     if (!(data instanceof Uint8Array)) throw new TypeError('setImage data must be a Uint8Array');
     if (opts.height !== undefined) checkPos('image height', opts.height);
@@ -661,7 +662,8 @@ export class TableBuilder {
   /** Repeat the first `n` rows at the top of every continuation page (`n = 0`
    *  disables). On page 1 they appear naturally as the leading rows. The count
    *  is clamped to the row count at draw time, so rows may be added afterward.
-   *  Chainable. */
+   *  Tagged output gives those cells column scope by default. A cell's
+   *  explicit header setting wins on every copy. Returns this builder. */
   setRepeatingRowsCount(n: number): this {
     if (typeof n !== 'number' || !Number.isInteger(n) || n < 0)
       throw new TypeError('repeatingRowsCount must be a non-negative integer');

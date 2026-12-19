@@ -1,5 +1,7 @@
 # Java bookmark XML interchange
 
+> `n4mi.4` shipped in `cea1d5d2`. See [Java XML checks](../notes/2026-12-19-interactive-actions-and-stamps.md#java-bookmark-xml) for fixture results and loss paths.
+
 > `eti2` keeps the Java format separate from the C# and C++ title trees.
 > See [shared import checks and format differences](../notes/2026-12-18-bookmark-interchange.md).
 

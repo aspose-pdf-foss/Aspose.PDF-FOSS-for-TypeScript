@@ -1,5 +1,9 @@
 # Flatten and the structure tree: re-point the OBJR at the baked content
 
+> `4dqa` · Compare [removal and flattening](../../../README.md#remove-or-flatten-a-tagged-widget).
+> The [saved structure checks](../notes/2026-12-19-form-removal-and-flattening.md#tagged-annotations-and-fields)
+> cover both paths, including `hob8` cleanup and the fallback for split parent trees.
+
 Closes `4dqa`. Finishes what `hob8` started: that issue closed the same hole for
 `Page.RemoveAnnotation` and `Form.RemoveField` by adding `untagObjects`
 (`structwrite.ts:261`), and `flatten.ts` was left out.

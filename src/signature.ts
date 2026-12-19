@@ -137,7 +137,8 @@ export interface SignatureField {
   byteRange?: [number, number, number, number];
   /** Raw `/Contents` bytes (zero-padded placeholder) when signed. */
   contents?: Uint8Array;
-  /** Length of the actual CMS DER inside `contents` (excludes zero padding). */
+  /** Length of the CMS DER inside `contents`, excluding zero padding.
+   *  Absent for `adbe.x509.rsa_sha1`, which carries an RSA signature. */
   cmsLength?: number;
   /** Signer-first DER certificates from /Cert on an adbe.x509.rsa_sha1 field. */
   certificates?: Uint8Array[];

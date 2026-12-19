@@ -1,5 +1,8 @@
 # Render fidelity: tiling patterns, soft masks, blend modes, transparency groups
 
+> `076` added raster knockout and `0k7` verified selected SVG output in Chrome and resvg.
+> See the [renderer checks](../notes/2026-12-18-page-rendering.md#knockout-groups).
+
 Issue: `aspose-pdf-foss-for-ts-a6i`. Follows `57b` (annotation-appearance rendering), which is closed.
 
 ## Problem

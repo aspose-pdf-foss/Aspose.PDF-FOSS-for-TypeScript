@@ -42,7 +42,7 @@ Out of scope, each with a reason:
 - **Varying per-stop alpha** — deferred to a follow-up issue; throws
   `UnsupportedFeatureError`. See "Alpha" below. (Shipped in `lqp5.4`, which
   replaced the throw with the luminosity soft mask designed there.)
-- **`setStrokeGradient`** — the issue says fill. Nothing in the design blocks it.
+- **Stroke paint** shipped separately in [`menf`](2026-08-04-stroke-gradient-design.md).
 
 ## Module boundaries
 
@@ -213,9 +213,10 @@ Break each path deliberately — swap the `/Coords` endpoints, drop the `/Bounds
 sort, skip the pattern registration — and confirm the suite goes red before
 closing.
 
-## Follow-ups to file
+## Completed follow-ups
 
 - ~~Varying per-stop alpha via a luminosity soft mask~~ — filed as `lqp5.4`,
   shipped.
-- `setStrokeGradient`, if a caller wants it — filed as `menf`, designed in
-  `2026-08-04-stroke-gradient-design.md`.
+- [`setStrokeGradient`](../../../README.md#draw-a-gradient-stroke) (`menf`)
+  supports linear and radial ramps. Isolate independent fill and stroke
+  masks with separate paint operations and saved graphics states.

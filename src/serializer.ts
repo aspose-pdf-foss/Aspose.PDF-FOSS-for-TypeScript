@@ -27,8 +27,10 @@ export interface PdfOutputSink {
 }
 
 export interface SerializeOptions extends OperationControlOptions {
-  /** Rebuild the page tree with a bounded number of children per node on a
-   *  standalone save. Omit to keep the current layout. */
+  /** Rebuild the standalone output page tree with at most 32 children per
+   *  node. Preserves page order and leaves the open document's tree intact.
+   *  Off by default. Incompatible with incremental saves and sealed signed
+   *  bytes. Can be combined with compression or linearization. */
   balancePageTree?: boolean;
   /** Emit a cross-reference stream + compressed object streams (ObjStm) instead
    *  of a classic xref table. Linearized output packs each section separately,

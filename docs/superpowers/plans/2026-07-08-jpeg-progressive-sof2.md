@@ -1,5 +1,8 @@
 # Progressive JPEG (SOF2) Decode Implementation Plan
 
+> `1hw` added 12-bit DCT decoding with 8-bit output for partial redaction.
+> See the [saved image checks](../notes/2026-12-16-redaction-coverage.md#partial-redaction-of-a-12-bit-jpeg).
+
 > **For agentic workers:** REQUIRED SUB-SKILL: Use superpowers:subagent-driven-development (recommended) or superpowers:executing-plans to implement this plan task-by-task. Steps use checkbox (`- [ ]`) syntax for tracking.
 
 **Goal:** Extend the baseline JPEG decoder (`src/jpeg.ts`) to decode progressive DCT (SOF2) images so progressive `DCTDecode` images can be partially redacted.

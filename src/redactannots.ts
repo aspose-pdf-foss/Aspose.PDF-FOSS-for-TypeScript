@@ -58,9 +58,10 @@ function fieldOf(doc: Document, widget: PdfDict): PdfDict | undefined {
 }
 
 /**
- * Remove every annotation on `page` whose /Rect intersects one of `rects`, and
- * return how many went. Intersection rather than containment: a /FreeText
- * hanging half out of the region carries its whole text and draws all of it.
+ * Select annotations on `page` by inclusive /Rect overlap (mssf). Include
+ * popups of removed parents on this page even outside the regions. A widget
+ * takes its field and siblings on any page. The count tracks selected entries
+ * on this page and excludes additional widgets detached via the field.
  *
  * A /Redact annotation is never removed — it is redaction machinery, not page
  * content, and applyRedactions owns removing its own marks after the overlay

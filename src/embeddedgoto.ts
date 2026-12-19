@@ -44,18 +44,26 @@ export interface LaunchAction {
   newWindow?: boolean;
 }
 
-/** One hop in a GoToE target path. Numeric page and annotation positions are one-based. */
+/** One hop in a GoToE target path. An attachment uses its embedded-files
+ *  key. An annotation uses a page number or destination key and an annotation
+ *  position or name. Numeric positions are one-based. A parent hop needs
+ *  a parent known to the in-memory resolver. */
 export type EmbeddedTargetStep =
   | { kind: 'parent' }
   | { kind: 'attachment'; key: Key }
   | { kind: 'annotation'; page: number | Key; annotation: number | string };
 
-/** An embedded go-to action. A destination key is a PDF byte string, and a name is a PDF name object. */
+/** Inspect a GoToE action without opening its attachments. Use
+ *  `Document.ResolveEmbeddedDestination` to follow the path explicitly.
+ *  A destination key is a PDF byte string and a name is a PDF name object. */
 export interface GoToEmbeddedAction {
   type: 'gotoEmbedded';
+  /** Ordered hops. An empty path requires an external file. */
   target: EmbeddedTargetStep[];
   dest: ExternalDestination;
+  /** Preserved for the viewer. Local resolution stops at an external file. */
   file?: ExternalFile;
+  /** True requests a new window, false the current one. Omit for viewer choice. */
   newWindow?: boolean;
 }
 

@@ -20,7 +20,11 @@ that the underlying content was removed.
 | Flattened | Call `FlattenAnnotations()` on a fresh copy. The outline becomes page content. The code survives. A later `ApplyRedactions()` returns zero for this sample. |
 | Applied | Call `ApplyRedactions()` on a fresh copy. The original code disappears and the replacement caption appears. Inspect the standalone output. |
 
-Use [the preview tests](../../../test/redact-mark-preview.test.ts) to
+Check [the appearance body](../../../test/annotdraw.test.ts) first.
+`redactMarkBody` closes and strokes each quad with `h S` at one point.
+It emits no fill or overlay text. `opacity` affects the preview, while
+the ordinary replacement fill stays opaque. Then use
+[the preview tests](../../../test/redact-mark-preview.test.ts) to
 compare pixels inside the quad before and after marking. Exclude its
 border. In SVG check the outline path has a stroke and no fill. Repeat
 the extraction check after flattening. These tests cover the normal
@@ -31,6 +35,90 @@ The [showcase](../../../examples/feature-showcase/redaction.ts) applies
 the first two marks before adding the last two. The saved PDF therefore
 contains two pending annotations. Their adjacent labels are ordinary
 page text. Their overlay captions do not appear in the preview.
+For a port of the Go showcase, keep any extra review tint or caption
+separate from the mark. An opaque preview can hide extractable values
+from the reviewer. Revisit this decision only if a reader can distinguish
+pending from applied regions in external viewers, raster and SVG output
+and a flattened copy.
+
+```sh
+npm test -- test/annotdraw.test.ts test/redact-mark-preview.test.ts test/redact-annot.test.ts test/redact-apply.test.ts
+```
+
+## Overlapping annotations and fields
+
+For `mssf`, run [the overlap example](../../../README.md#check-the-replacement-in-the-structure-tree)
+from fresh copies. The note starts at x = 160, exactly where the mark
+ends. Both runs applied one mark. After reopening, the default left zero
+annotations and `keepAnnotations: true` left one. Both files lost `A123`
+from page text. Only the retained note returned a hit for `Private note`
+in both stored text and appearance searches.
+
+| Case | What to check after saving |
+|---|---|
+| `Redact`, `RedactText` and `ApplyRedactions` | Compare a partial overlap with a disjoint note. Check saved strings and SVG output. An annotation can still paint over the marker even if page text is gone. |
+| Popup outside the region | A popup on the same page follows a removed parent. Check both entries in `/Annots` and look for stale structure references through `/OBJR`. |
+| No readable rectangle | The geometry check skips this entry. Inspect it separately. Pending `/Redact` marks also bypass the overlap check. Only application consumes usable marks. |
+| Widget of a shared field | Check the field, its value, calculation order and every sibling widget across pages. Repeat without a reachable field in `/AcroForm /Fields`. |
+
+The [removal pass](../../../src/redactannots.ts) runs after painting.
+The [overlap tests](../../../test/redact-annots.test.ts) cover the default
+and opt-out. The [orphan widget tests](../../../test/redact-orphan-widget.test.ts)
+check the fallback when the form tree cannot locate the field.
+
+## Marker and overlay tagging
+
+For `nmjf` and `p7se`, set a language and start with a tagged page that has no
+`UntaggedContent` warning. Compare the full set of rules before and after
+the edit. Inspect the stream and structure independently.
+
+- Immediate redaction and the normal applied fill put the marker inside
+  `/Artifact BMC … EMC`. An unwrapped fill can trigger the
+  [painted path warning](2026-12-18-authoring.md#painted-paths-and-pdfua)
+  (`hdsx`). A page warning cannot identify which operation caused it.
+- The [overlay writer](../../../src/redactapply.ts) allocates one `P`
+  per text-bearing mark. Follow the marked text back to the same paragraph
+  across multiple quads and repeats. In the reopened README example,
+  `GetStructTree()?.GetText()` contained `REMOVED` with either annotation
+  setting. Check the paragraph's position as well as its text.
+- A usable imported `/RO` takes precedence. Check that the paragraph wraps
+  the Form draw (`Do`) and that its paths inherit the marking. A paragraph
+  around artwork supplies no textual description by itself.
+- Repeat without a structure tree. The replacement still paints and the
+  writer adds no marked-content wrappers.
+
+### What the warning can establish
+
+The [validator](../../../src/structvalidate.ts) checks page content,
+including filled and stroked paths. A pending mark's appearance is
+separate from that content. Once an untagged annotation is flattened,
+its outline becomes a page drawing that the rule can see.
+
+For `p7se`, draw a black rectangle with `PageGraphics` and a white
+`REMOVED` caption with `AddText` on otherwise empty tagged pages. Vary
+the artifact wrapper around the rectangle and the paragraph tag on the
+caption independently. Compare with a real applied mark. The reopened
+copies on 2026-12-19 gave these results.
+
+| Fill | Caption | `UntaggedContent` warnings on the page |
+|---|---|---:|
+| Unmarked | Paragraph | 1 |
+| Artifact | Unmarked | 1 |
+| Unmarked | Unmarked | 1 |
+| Artifact from application | Paragraph from application | 0 |
+
+The first three reports are indistinguishable by count. Check that the
+fill itself occurs inside `/Artifact BMC … EMC` and that the replacement
+is reachable through its paragraph. The same [two checks for table
+decoration](2026-12-18-authoring.md#tagged-table-authoring) distinguish
+a missed border or background from untagged cell text.
+
+Run the [tagging](../../../test/redact-tagging.test.ts) and
+[vector](../../../test/untagged-vector.test.ts) cases together.
+
+```sh
+npm test -- test/redact-annots.test.ts test/redact-orphan-widget.test.ts test/redact-tagging.test.ts test/redact-apply.test.ts test/untagged-vector.test.ts test/readme-api.test.ts
+```
 
 ## Accessibility text
 
@@ -48,6 +136,34 @@ not leave an unused private description reachable. See also the
 [inherited Form](../../../test/redact-inherited-form.test.ts) and
 [shared resource](../../../test/shared-resources-edit.test.ts) tests.
 `scrubMetadata` controls document Info and catalog XMP separately.
+
+## Partial redaction of a 12-bit JPEG
+
+Issue `1hw` shipped in `b5e1085e`. Run the [public example](../../../README.md#redact-part-of-a-12-bit-jpeg)
+with [the 37 × 29 grayscale scan](../../../test/fixtures/dctdecode/ext_sof1_12bit_gray.jpg)
+as `scan-12bit.jpg`. The source has `DCTDecode` and 12 bits per component.
+The reopened edited placement uses `FlateDecode`, 8 bits per component
+and `DeviceRGB`. Check the first RGB triple for black. To verify that
+the uncovered area survives, use the constant sample fixture below.
+
+```sh
+npm test -- test/jpeg.test.ts test/jpeg-chroma.test.ts test/redact-image.test.ts
+```
+
+- The [decoder test](../../../test/jpeg.test.ts) compares reconstructed
+  samples with the 12-bit input shifted right by four bits, allowing for
+  DCT rounding. The [external JPEG fixtures](../../../test/fixtures/dctdecode/PROVENANCE.md#dct-colour-reconstruction)
+  provide independent grayscale and subsampled colour comparisons.
+- The [redaction test](../../../test/redact-image.test.ts) places an 8 × 8
+  grayscale JPEG with a constant value of 3600 in a 100 × 100 rectangle.
+  Redact the left half, reopen and inspect the replacement samples.
+  Covered pixels are black. The right side stays within five levels
+  of 225. Check the image bytes separately from the marker painted on top.
+- [Partial redaction](../../../src/redact.ts) creates a private replacement
+  for the affected draw. [Image encoding](../../../src/imageredact.ts)
+  writes Flate RGB and a soft mask if transparency remains. Other draws
+  of the original can survive. Use a full save and inspect every affected
+  placement.
 
 ## Vector artwork
 

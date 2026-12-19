@@ -13,6 +13,9 @@ See the [interactive form checks](2026-12-19-interactive-forms-and-xfa.md)
 for read-only projection, inherited templates and barcode-only pages.
 Compare a projection with default conversion before enabling events.
 
+For the reverse check, [import FDF and XFDF into a hybrid form](2026-12-19-form-removal-and-flattening.md#hybrid-form-comparison).
+Confirm the saved dataset survives AcroForm edits and field removal.
+
 ## Indexed reads and writes
 
 Run the [order examples](../../../README.md#read-saved-xfa-dataset-fields)

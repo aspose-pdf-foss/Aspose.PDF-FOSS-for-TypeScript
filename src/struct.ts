@@ -583,7 +583,10 @@ export class StructElement {
   }
 
   /** Tag an annotation (e.g. a Link) under this element via /StructParent + OBJR.
-   *  The annotation must already be added to its page. */
+   *  The annotation must already be on its page. Removing it drops the OBJR
+   *  and prunes elements emptied by the removal. Flattening replaces a
+   *  resolvable OBJR with marked content in the same position, preserving
+   *  alternate text. Literal Form and Link tags become Figure and Span. */
   AddAnnotation(annotation: Annotation): void {
     tagAnnotation(this.doc, this, annotation);
   }

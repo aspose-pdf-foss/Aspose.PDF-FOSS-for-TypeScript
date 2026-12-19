@@ -1,5 +1,8 @@
 # Knockout Transparency Groups Implementation Plan
 
+> `076` added per-element knockout for isolated and non-isolated raster groups.
+> See the [overlap checks](../notes/2026-12-18-page-rendering.md#knockout-groups).
+
 > **Ink overlap (4gtd.7).** Raster knockout uses the initial group backdrop. Overprint preview uses an independent RGB blend.
 > [Output limits](../../../README.md#check-overlapping-inks) · [Rendering checks](../notes/2026-12-18-page-rendering.md)
 

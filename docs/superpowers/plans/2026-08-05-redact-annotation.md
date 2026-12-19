@@ -1,7 +1,12 @@
 # Redact Annotation Implementation Plan
 
+> `mssf`, `nmjf` · Applying a mark now handles [overlapping annotations](../notes/2026-12-16-redaction-coverage.md#overlapping-annotations-and-fields)
+> and [marks the replacement](../notes/2026-12-16-redaction-coverage.md#marker-and-overlay-tagging) when a structure tree exists.
+
 > `ar2o` · A pending mark outlines each quad. Flattening consumes the mark
 > and leaves the original content intact. See [preview checks](../notes/2026-12-16-redaction-coverage.md#pending-marks-and-flattening).
+> The [page warning](../notes/2026-12-16-redaction-coverage.md#what-the-warning-can-establish)
+> checks the applied fill. Test the pending annotation through its appearance.
 
 > **For agentic workers:** REQUIRED SUB-SKILL: Use superpowers:subagent-driven-development (recommended) or superpowers:executing-plans to implement this plan task-by-task. Steps use checkbox (`- [ ]`) syntax for tracking.
 

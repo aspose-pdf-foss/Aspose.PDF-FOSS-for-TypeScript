@@ -1,15 +1,16 @@
 # Untagged vector content is detected, and our producers can conform
 
-Closes `hdsx`. `structvalidate.ts`'s `UntaggedContent` rule walks glyph and image
-events only, so vector content drawn straight into a page is never flagged
-however untagged it is.
+> `hdsx` · The [shipped rule](../notes/2026-12-18-authoring.md#painted-paths-and-pdfua) checks painted paths and follows
+> marking into Forms. An MCID must resolve. For barcodes, check the label
+> separately from the symbol (`zdae`).
 
-## What is actually broken
+Before `hdsx`, `UntaggedContent` checked glyphs and images and missed
+unmarked vector drawings. The measurements below describe that baseline.
 
-`ContentVisitor` already declares `path?(e: PathEvent): void`, so the walker
-surfaces path events. But `PathEvent` carries **no `mcid` and no `artifact`**,
-unlike `GlyphEvent` and `ImageEvent` — so the rule could not subscribe even if it
-wanted to. There is nothing to test.
+## Original gap
+
+`ContentVisitor` already exposed paths. The original `PathEvent` lacked
+the `mcid` and `artifact` fields needed to check the marking.
 
 `flushPath` is a closure inside `walkScope` with `activeMcid` and `inArtifact`
 already in scope, so populating the event is contained.
@@ -18,7 +19,7 @@ already in scope, so populating the event is contained.
 
 Instrumenting the walker and running each producer through it:
 
-| Producer | untagged paths | fires `UntaggedContent` **today** |
+| Producer | Untagged paths | Triggered `UntaggedContent` before `hdsx` |
 |---|---|---|
 | `PageGraphics` fill | 1 | no |
 | `AddBarcode` | 1 | no |
@@ -34,9 +35,9 @@ Three findings shaped this design:
 - **Only three producers gain a new report**: `PageGraphics`, `AddBarcode`,
   `AddSVGObject`. Watermarks and header/footer draw text, not paths. Annotation
   `/AP` forms are not page content, so the walker never reaches them.
-- **`AddTable` already fires**, for a reason unrelated to paths: its cell text is
-  untagged. Artifacting its borders would not silence it. What it needs is tagged
-  table authoring, which is a feature, not this fix — filed separately.
+- **`AddTable` already triggered the warning** through its cell text.
+  The [tagged table option](#tagged-tables) subsequently addressed both
+  the cell contents and the decoration.
 - The redaction marker box reads as `artifact`, confirming both that the
   instrumentation was correct and that `nmjf`'s wrapping works.
 
@@ -144,9 +145,10 @@ Assertion 8 is the one that matters most here. A rule that reports more will
 change results for fixtures across the whole suite, and the sampling in this
 document is evidence, not proof.
 
-## Filed separately
+## Tagged tables
 
-Tagged table authoring — `/Table` → `/TR` → `/TD` with borders and backgrounds as
-artifacts — which is what `AddTable` actually needs. It is a feature comparable
-to `flow.ts`'s `{ tagged: true }` mode, and folding it in here would smuggle a
-substantial design past the attention it deserves.
+[`7efj`](2026-08-05-tagged-table-authoring-design.md) added
+[`tagged: true` to page tables](../../../README.md#tagged-tables).
+Check both the cell text and the decorative borders and backgrounds.
+The [page warning](../notes/2026-12-16-redaction-coverage.md#what-the-warning-can-establish)
+alone cannot distinguish their contributions.

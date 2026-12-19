@@ -36,9 +36,9 @@ export interface AddSVGOptions {
    *  substituted with the nearest Standard-14 face, and characters outside
    *  WinAnsi are dropped (and reported in `skipped`). */
   font?: EmbeddedFont;
-  /** Resolution multiplier for a rasterized `<filter>`: a multiple of the
-   *  placed device size. Default 2 (≈144 DPI at 1:1 placement). Capped at 8, so
-   *  a typo cannot ask for gigabytes of pixels. */
+  /** Resolution multiplier for rasterized filters at the import size.
+   *  Finite, greater than zero and at most 8. Defaults to 2 (about 144 DPI
+   *  at 1:1 placement). Later template placements reuse the same pixels. */
   filterScale?: number;
   /** Supply the bytes for an `<image>` or `<feImage>` href this library cannot
    *  decode itself — a relative path, an `http:` URL, or a `data:` payload whose

@@ -1,0 +1,89 @@
+# Whole-document merge and large-file verification
+
+Epic `qgqh` covers the contents of a merged document and the way the
+library moves bytes. Start with the [merge method table](../../../README.md#split-and-merge-documents).
+Use the same inputs for `Document.Merge` and `mergePdfFiles`, then reopen
+both outputs. Check the document graph as well as the page count.
+
+For [optional edits after merging](2026-12-19-page-layout-and-output.md),
+record the original page numbers before compacting a pair. Reopen the
+result and check link rectangles and local destinations. A balanced
+standalone save should preserve the resulting order and page count.
+
+## Navigation, attachments and catalog
+
+Run the [two-chapter example](../../../README.md#check-bookmarks-and-attachments-after-merging).
+The result has destination `intro` on page 1, `intro_2` on page 2 and
+two attachments named `notes.txt`. Compare the extracted text of both
+attachments. The first input determines the language.
+
+| Issue | What to verify | Implementation and tests |
+|---|---|---|
+| `qgqh.1` | Reserve `intro_2` in the second input before merging. Its colliding `intro` must become `intro_3`. Preserve the destination view, nested bookmark order, local links and action successors. Remote destinations retain their names. | [Navigation copy](../../../src/selectednavigation.ts), [collisions and raw keys](../../../test/merge-navigation.test.ts), [structure destinations](../../../test/merge-structure-destination.test.ts) |
+| `qgqh.2` | Reserve an attachment suffix in the incoming name tree. Check both payloads and original filenames. Follow a link into the correct embedded PDF. Confirm a file shared by a page annotation and catalog uses one copied file specification. An associated file can exist solely under `/AF`. | [Attachment copy](../../../src/embeddedfile.ts), [attachment tests](../../../test/merge-attachments.test.ts), [embedded targets](../../../test/merge-embedded-links.test.ts) |
+| `qgqh.2` | Try a zero-page first document. Compare XMP, language, supported opening action, page mode, layout and viewer preferences. An absent setting stays absent even if the second document supplies it. Check trailer Info independently. | [Leading catalog tests](../../../test/merge-leading-catalog.test.ts), [document assembly](../../../src/document.ts) |
+
+Use `ValidateNavigation().Issues` to locate unresolved links. Also
+compare each resolved target with its intended page. A valid link can
+still point to the wrong chapter. Save both sources before and after the
+merge to check that copying leaves them unchanged.
+
+## XFA bindings and page masters
+
+For `qgqh.3`, merge the [hybrid fixtures](../../../test/merge-xfa.test.ts)
+in packet-array and single-XDP form. [Packet composition](../../../src/xfamerge.ts)
+uses the same top-level names for datasets, templates and AcroForm
+widgets. Inspect `GetXfaDatasetFields()` after reopening.
+
+| Data path | Bound widget | Source answer |
+|---|---|---|
+| `root[0].form1[0].saved[0]` | `root[0].form1[0].Page1[0].f1_01[0]` | `one` |
+| `root[0].form1_2[0].saved[0]` | `root[0].form1_2[0].Page1[0].f1_01[0]` | `two` |
+
+Edit the second saved answer and its widget separately. Reopen and check
+that the first answer and both sources survive unchanged. With a single
+input, expect the original packets and names. With multiple inputs, test
+mixed XFA and plain PDFs, an extra packet and conflicting rendering flags.
+Expect `UnsupportedFeatureError` before a result is returned. See the
+[compatibility rules](../../../README.md#merge-compatible-xfa-forms).
+
+For `qgqh.7`, compare each source's rendered pages with the combined
+layout in both orders. The [positioned and flowed fixtures](../../../test/merge-xfa-master.test.ts)
+produce one 240 × 360 page and two 300 × 450 pages respectively. Check
+the body rectangles, repeated header values and explicit page breaks.
+
+- [Master composition](../../../src/xfamergemasters.ts) gives colliding
+  page areas distinct names. In the [hybrid widget case](../../../test/merge-xfa-master-widgets.test.ts),
+  check `P1` and `P1_2` under `root[0].#pageSet[0]`. Verify each widget's
+  page, binding and reset action. Edit the second and recheck the first.
+- [Layout verification](../../../src/xfamergelayout.ts) compares the
+  composed output against the individual sources. Check [packet handling](../../../test/xfa-merge-master-packets.test.ts),
+  [font differences](../../../test/merge-xfa-master-font.test.ts),
+  [lost widgets](../../../test/merge-xfa-master-fidelity.test.ts) and
+  [expansion limits](../../../test/merge-xfa-master-limits.test.ts).
+  Preserve `ResourceLimitError` for exceeded bounds.
+
+## Large file checks
+
+Use the [file copy](../../../README.md#read-and-write-large-pdfs) and
+[chapter merge](../../../README.md#merge-pdf-files-on-disk) examples.
+Test the two 64 MiB thresholds independently.
+
+| Issue | Boundary and expected behaviour | Evidence |
+|---|---|---|
+| `qgqh.4` | A regular input of 64 MiB qualifies for seekable `OpenFile`. Inspect metadata before touching an opaque stream. Close twice, then try reading an unloaded range. Include encrypted streams, a missing xref and replacement with two live readers. | [Source](../../../src/bytesource.ts), [window boundaries](../../../test/seekable-source.test.ts), [open and recovery](../../../test/seekable-open.test.ts), [memory measurements](2026-12-08-seekable-input-memory.md) |
+| `qgqh.5` | Compare classic `WriteTo` offsets with the byte writer. Include pending fragments when measuring position. Test the final ten-digit object offset and a larger `startxref`. Fail a later chunk and check the previous destination. | [File writer](../../../src/fileoutput.ts), [offset tests](../../../test/offset-aware-sink.test.ts), [large output](2026-12-08-offset-aware-output.md) |
+| `qgqh.6` | Two 32 MiB regular inputs and a distinct output qualify together. Reduce the total by one byte or supply a single input, credentials, an output alias or compression to test buffering. Compare results with a public merge. | [Dispatch](../../../src/node.ts), [file merge tests](../../../test/merge-pdf-files.test.ts), [range ownership](../../../test/merge-file-ranges.test.ts), [large merge](2026-12-08-stream-file-merge.md) |
+
+Cancel during input opening and simulate failure during output. Check
+descriptor release and staging cleanup. Race an exclusive write with
+another creator and verify the winning bytes. See [publication tests](../../../test/async-sink-output.test.ts)
+and [signed save boundaries](2026-12-16-signed-saves-and-file-output.md).
+
+## Focused tests
+
+```sh
+npm test -- test/merge.test.ts test/merge-navigation.test.ts test/merge-structure-destination.test.ts test/merge-attachments.test.ts test/merge-embedded-links.test.ts test/merge-leading-catalog.test.ts
+npm test -- test/merge-xfa.test.ts test/merge-xfa-master.test.ts test/merge-xfa-master-widgets.test.ts test/merge-xfa-master-fidelity.test.ts test/merge-xfa-master-font.test.ts test/merge-xfa-master-limits.test.ts test/xfa-merge-master-packets.test.ts
+npm test -- test/seekable-source.test.ts test/seekable-open.test.ts test/offset-aware-sink.test.ts test/merge-file-ranges.test.ts test/merge-pdf-files.test.ts test/async-sink-output.test.ts
+```

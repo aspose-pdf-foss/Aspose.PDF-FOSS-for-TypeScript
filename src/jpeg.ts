@@ -229,6 +229,10 @@ export function decodeJpegFrame(data: Uint8Array, limits: LoadLimits = LoadLimit
   return { frame, qt, adobe };
 }
 
+/** Reconstruct 8-bit component samples for rendering and partial redaction.
+ *  For 12-bit DCT input, assemble applies the level shift and clamps at
+ *  source precision before discarding the low four bits of each sample.
+ *  ImageInfo.Decode passes encoded JPEG data through separately. */
 export function decodeJpeg(data: Uint8Array, limits: LoadLimits = LoadLimits.defaults): JpegImage {
   if (data.length < 2 || data[0] !== 0xff || data[1] !== 0xd8) throw new PdfParseError('JPEG: missing SOI');
   if (isHierarchical(data)) return decodeHierarchical(data, limits);

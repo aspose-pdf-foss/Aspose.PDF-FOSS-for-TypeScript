@@ -11,8 +11,9 @@ import { rethrowLimit } from './errors.js';
  *  asynchronous variants. Select fixed mode for page geometry and widgets. */
 export interface HtmlOptions extends OperationControlOptions {
   /** Default 'semantic' reflows structure or infers it from layout.
-   *  ToHtml inlines encodable figure images as data URIs. ToHtmlBundle
-   *  writes separate assets. Choose 'fixed' for positioned pages. */
+   *  Detected vector plots become PNG crops. ToHtml inlines encodable
+   *  images as data URIs. ToHtmlBundle writes separate assets.
+   *  Choose 'fixed' for positioned pages. */
   mode?: 'semantic' | 'fixed';
   /** Which page box defines the page size. Default 'crop'. 'fixed' mode only. */
   box?: 'crop' | 'media';
@@ -24,10 +25,12 @@ export interface HtmlOptions extends OperationControlOptions {
    *  restricted fonts. Check redistribution rights before using it. */
   fonts?: 'map' | 'embed' | 'embed-all';
   /** Graphics behind positioned text in fixed mode.
-   *  - 'vector' (default) uses inline SVG and visible text spans.
+   *  - 'vector' (default) uses inline SVG and visible text spans. SVG
+   *    treats PDF knockout groups as ordinary transparency groups.
    *  - 'raster' uses a PNG without glyphs and visible text spans.
    *  - 'page' includes glyphs in the PNG and makes the spans transparent
-   *    for selection. Invisible PDF text does not produce spans.
+   *    for selection. Use this for knockout overlaps involving text.
+   *    Invisible PDF text does not produce spans.
    *
    *  A recoverable raster failure restores SVG and visible text together.
    *  Prefer a PNG backdrop for ordinary 1-bit JBIG2 scans. */

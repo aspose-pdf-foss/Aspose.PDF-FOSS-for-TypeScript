@@ -44,9 +44,10 @@ export interface RedactOptions {
   /** Clear document Info and catalog XMP. Default false. A text search
    *  that finds no matches leaves both unchanged. */
   scrubMetadata?: boolean;
-  /** Keep annotations overlapping a redacted region instead of removing them.
-   *  Default false. Setting it preserves their text in the saved file — and, for
-   *  an annotation with an /AP, keeps drawing it over the marker box. */
+  /** Keep overlapping annotations and fields. Default false. Even edge contact
+   *  counts, and a covered widget removes the whole field across pages.
+   *  Keeping annotations can retain sensitive text and draw it over the
+   *  marker. Immediate redaction always leaves pending /Redact marks alone. */
   keepAnnotations?: boolean;
 }
 
@@ -316,11 +317,10 @@ export function removeImagesUnder(doc: Document, page: Page, rects: Rect[], ec: 
  *  visible redaction marker. Appended last so it sits on top of any remaining
  *  content. Independent of the removal logic.
  *
- *  In a tagged document the fill is wrapped as an /Artifact: it is decoration,
- *  and a tagged page may carry no content that is neither tagged nor
- *  artifacted. Our own UntaggedContent rule walks glyphs and images rather than
- *  path fills, so it cannot see this either way — correctness here is asserted
- *  on the content stream, not through the validator. */
+ *  With a structure tree, wrap the decorative fills as an /Artifact (nmjf).
+ *  UntaggedContent checks painted paths (hdsx) but reports once per page.
+ *  Check the stream too so the test identifies the marker itself (p7se).
+ *  Pending outlines live in the annotation appearance in annotdraw.ts. */
 export function paintRedactionBoxes(
   doc: Document, page: Page, rects: Rect[], color: [number, number, number] = [0, 0, 0],
 ): void {
@@ -405,7 +405,9 @@ function reencodeRedactedImage(
     blankSamples(samples, w, h, plan.nc, plan.bpc, boxes);
     enc = encodeSamplesXObject(stream.dict, samples); // validated above — mutation below
   } else {
-    // Fallback: decode to RGBA and re-encode as DeviceRGB (+ SMask when non-opaque).
+    // DCT images (including 12-bit input) and masked images take this path.
+    // Blank covered pixels in RGBA, then write 8-bit DeviceRGB and an
+    // SMask when uncovered pixels still need transparency.
     const img = decodeImageRgba(doc, stream, [0, 0, 0]);
     if (!img) throw new UnsupportedFeatureError('image codec cannot be decoded for partial redaction');
     const boxes: PixelBox[] = [];

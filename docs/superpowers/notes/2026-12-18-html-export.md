@@ -4,7 +4,8 @@ For text clipping, stroke differences and shading patches in a vector
 backdrop, see [page rendering checks](2026-12-18-page-rendering.md).
 
 For semantic output, check [tables with page references on cells](2026-12-19-semantic-figures-and-tables.md#tagged-tables-without-a-page-reference),
-[figure sources and ruled cards](2026-12-19-semantic-figures-and-tables.md)
+[figure sources and ruled cards](2026-12-19-semantic-figures-and-tables.md),
+[vector plots in split bundles](2026-12-19-reflow-figures.md#crop-ownership-and-size)
 and [character styles](2026-12-18-extraction-fidelity.md#styles-and-content-streams).
 For the reverse conversion, see [HTML import](2026-12-18-html-import.md).
 

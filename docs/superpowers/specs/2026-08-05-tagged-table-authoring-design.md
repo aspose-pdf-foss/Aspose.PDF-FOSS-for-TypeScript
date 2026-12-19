@@ -1,24 +1,21 @@
 # Tagged table authoring for `page.AddTable`
 
-Closes `7efj`. `AddTable` emits untagged cell text, so any tagged document
-containing one fails `ValidatePdfUa`'s `UntaggedContent` — before and
-independently of `hdsx`, which covered vector paths. This adds a
-`{ tagged: true }` mode emitting `/Table > /TR > /TD` (and `/TH`), with borders
-and cell backgrounds as artifacts.
+Issue `7efj` added opt-in logical structure to `page.AddTable`. See the
+[current API and two-page example](../../../README.md#tagged-tables)
+and [saved structure checks](../notes/2026-12-18-authoring.md#tagged-table-authoring).
 
-## What is actually broken
+## Original problem
 
-`hdsx`'s blast-radius table recorded `AddTable` as the one producer that already
-fires `UntaggedContent` today, and recorded *why*: the trigger is its cell
-**text**, not its borders. Artifacting the borders would leave the report exactly
-where it is. Nothing short of real structure fixes it.
+Cell text could trigger `UntaggedContent` before `hdsx` extended the rule
+to painted paths. Marking borders alone would still leave the text
+unmarked. The rule reports a warning per page. Check the cell ownership
+and decorative paths independently, as in the [redaction checks](../notes/2026-12-16-redaction-coverage.md#what-the-warning-can-establish).
 
-Everything the fix needs already exists:
+The renderer uses these existing facilities.
 
 - `stampTextBlock` takes `tag?: StructElement` and `artifact?: boolean`.
 - `PageGraphics` has `BeginArtifact()` / `EndMarkedContent()`.
-- `drawBuiltImage` takes `tag?: StructElement` (but has no artifact path — see
-  below).
+- `drawBuiltImage` accepts a figure tag or an artifact flag.
 - `TableBuilder.repeatingRowCount` already models the header band.
 
 So this is structure-building plus wiring, with no new rendering primitives —
@@ -99,13 +96,12 @@ out of scope here; only the `BuiltImage` path is reached by a cell image.
       <MCID>               the cell's text stamp
 ```
 
-- A cell with `colSpan > 1` gets `SetTableAttributes({ colSpan })`. `rowSpan` is
-  not in the model, so nothing is written for it.
+- The tagger records `colSpan` and effective `rowSpan` values greater than
+  one. A row span starting in a repeated header ends within that header.
 - A `/TH` gets `Scope` `Column` (repeating-row inference, `header: true`,
   `header: 'column'`) or `Row` (`header: 'row'`).
-- An empty cell still gets its `/TD`, with no kids. The grid has to stay
-  rectangular for `tablestruct.ts` to read it back, and a `/TD` with an empty
-  `/K` is valid.
+- An empty cell still gets a cell element. Use `header: false` for an
+  empty data cell in a header row. Omit cells already covered by a span.
 
 **Repeated header rows become real `/TR`s.** On a continuation page the header
 band is painted again, and each repaint appends another `/TR` of `/TH` cells to
@@ -174,7 +170,9 @@ draws nothing bootstraps no structure tree and leaves the document untouched.
 
 ## Tests
 
-`test/table-tagged.test.ts`, over the existing `test/helpers/` builders:
+[Authoring tests](../../../test/table-authoring-tagged.test.ts) cover the
+writer. [Tagged extraction tests](../../../test/table-tagged.test.ts)
+exercise the reader.
 
 - Tree shape: `/Table > /TR > /TD`, cell text under the right cell, `colSpan`
   attribute on a spanning cell.
@@ -203,7 +201,8 @@ draws nothing bootstraps no structure tree and leaves the document untouched.
 
 ## Out of scope
 
-- `rowSpan` — `TableBuilder` has no vertical spanning to describe.
+- Vertical spanning was outside the original change. The [current grid](../../../README.md#span-table-rows-and-columns)
+  supplies the effective `rowSpan` to the tagger.
 - `/THead` / `/TBody` / `/TFoot` sectioning. A repeated header mid-table cannot
   live in `/THead` without reordering rows against reading order; the flat `/TR`
   list the issue specifies is the right shape.

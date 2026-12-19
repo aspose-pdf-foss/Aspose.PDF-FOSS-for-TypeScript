@@ -1,5 +1,9 @@
 # Flatten struct-tree retag Implementation Plan
 
+> `4dqa` · Compare [removal and flattening](../../../README.md#remove-or-flatten-a-tagged-widget).
+> The [saved structure checks](../notes/2026-12-19-form-removal-and-flattening.md#tagged-annotations-and-fields)
+> cover both paths, including `hob8` cleanup and the fallback for split parent trees.
+
 > **For agentic workers:** REQUIRED SUB-SKILL: Use superpowers:subagent-driven-development (recommended) or superpowers:executing-plans to implement this plan task-by-task. Steps use checkbox (`- [ ]`) syntax for tracking.
 
 **Goal:** Make `FlattenAnnotations`/`FlattenForm` follow the ink — re-point a flattened annotation's `/OBJR` at the marked content flatten just wrote, instead of leaving a dangling `/OBJR` that keeps the annotation alive through `Save()`'s mark-sweep.

@@ -1,5 +1,8 @@
 # Choice field option-list mutation
 
+> [Current API and example](../../../README.md#edit-combo-box-and-list-box-options)
+> · [Saved selections and inventory checks](../notes/2026-12-18-form-template-editing.md#editing-choice-options)
+
 Closes `as76`. Picks up the option-list mutation `dbpr.4` deferred (see
 `2026-07-27-choice-field-creation-design.md`), matching Go's
 `ComboBoxField.AddOption` / `RemoveOption` and the `ListBoxField` equivalents.
@@ -24,6 +27,11 @@ accepting a display string would let a caller name an option by a string no
 other call recognises. An export that is not in the list is a `RangeError`,
 matching `Field.Value`'s treatment of an unknown option — a silent no-op would
 swallow a typo.
+
+Both calls regenerate the appearance. An empty export on addition, invalid
+option shape or non-string removal key throws `TypeError`. Adding a
+duplicate export or removing an unknown export throws `RangeError`.
+Use a new `ExportFieldInventory()` snapshot to see the updated labels.
 
 ## Keeping the rest of the field consistent
 

@@ -1,5 +1,8 @@
 # Optional Content Groups (Layers / OCG) Implementation Plan
 
+> `10p` added cleanup of indirect page membership dictionaries after layer deletion.
+> See the [membership and removal checks](../notes/2026-12-19-layer-removal.md).
+
 > **For agentic workers:** REQUIRED SUB-SKILL: Use superpowers:subagent-driven-development (recommended) or superpowers:executing-plans to implement this plan task-by-task. Steps use checkbox (`- [ ]`) syntax for tracking.
 
 **Goal:** Read, enumerate, toggle visibility of, edit configs for, and delete optional-content layers (`/OCProperties`) through a live object-model API that round-trips through `Save()`.

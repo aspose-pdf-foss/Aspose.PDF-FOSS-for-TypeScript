@@ -1,5 +1,8 @@
 # Column stacking implementation plan
 
+> `y8zk.3` reached main at `e8bcb42e`. See [column checks](../notes/2026-12-19-page-layout-and-output.md#column-stacking)
+> for reading order, highlights and mixed layouts.
+
 Implement the [stacking design](../specs/2026-12-04-stack-columns-design.md) using the existing TypeScript PDF object model. Beads issue `y8zk.3` tracks the work.
 
 1. Measure eligible horizontal text runs in `src/columncontent.ts` with the existing glyph and ink measurements. Produce a replacement stream in the requested run order while retaining each run's font, encoded text and graphics state. Cover interleaved source order and unsupported operators.

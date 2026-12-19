@@ -2,8 +2,9 @@ import type { Document } from './document.js';
 import { PdfDict, PdfObject, isArray, isString } from './types.js';
 import { decodePdfText, encodePdfText } from './metadata.js';
 
-/** One option of a choice field. A bare string is an option whose export value
- *  and displayed text are the same. */
+/** A combo or list box option. The nonempty export identifies the option
+ *  for Value and RemoveOption. A bare string supplies both export and label.
+ *  In object form, display defaults to export. */
 export type ChoiceOption = string | { export: string; display?: string };
 
 /** A validated option. `display` is absent when it matches the export. */

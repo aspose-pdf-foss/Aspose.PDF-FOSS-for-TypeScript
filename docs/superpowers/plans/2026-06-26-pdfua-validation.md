@@ -1,5 +1,9 @@
 # PDF/UA Validation Rules Implementation Plan
 
+> `hdsx` · The [current check](../notes/2026-12-18-authoring.md#painted-paths-and-pdfua) also covers fills and strokes.
+> The MCID must resolve through the parent tree. A page can have a
+> warning even when `Passed` is true.
+
 > **For agentic workers:** REQUIRED SUB-SKILL: Use superpowers:subagent-driven-development (recommended) or superpowers:executing-plans to implement this plan task-by-task. Steps use checkbox (`- [ ]`) syntax for tracking.
 
 **Goal:** Add a curated, machine-checkable PDF/UA-1 validator exposed as `Document.ValidatePdfUa(): ValidationReport`, reporting structured per-issue results over the tagged-PDF read model.

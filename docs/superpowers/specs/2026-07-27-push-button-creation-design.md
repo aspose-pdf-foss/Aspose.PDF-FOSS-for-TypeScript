@@ -32,14 +32,11 @@ Out of scope, deliberately:
   `BorderColor`; duplicating them here would create two ways to set the same
   keys. This issue writes *defaults* into the same `/MK` entries `dbpr.6` will
   overwrite.
-- **`/TP` 3, 4 and 5** (caption above / right of / left of the icon). Go models
-  four of the seven layouts; these three are the remaining ones and need extra
-  geometry. Filed as a follow-up.
-- **`/MK /R` caption rotation**, and exposing the icon as a `/MK /I` Form
-  XObject for viewer-side regeneration. The icon is drawn into the `/AP`
-  streams, which renders everywhere without relying on regeneration. Go
-  documents the same two as its own follow-ups.
-- **Named actions** (`/S /Named`, e.g. NextPage). Nothing needs them.
+- **Later button layouts.** [`26w0`](2026-08-04-push-button-layouts-rotation-icon-design.md)
+  added `/TP` 3, 4 and 5, widget rotation and the shared `/MK /I` icon
+  form. See [all seven positions](../../../README.md#position-a-push-button-icon)
+  for current names and defaults.
+- **Named actions** are now part of [the shared action API](../../../README.md#choose-an-activation-action).
 
 ## Architecture
 
@@ -133,26 +130,32 @@ lets `dbpr.6` restyle the button through the ordinary path.
 
 ### Icon and layout
 
-The icon is embedded with the existing `buildImageXObject` (JPEG and PNG),
-registered in each appearance stream's `/Resources /XObject`, and drawn
-aspect-fit into a region. A pure layout function maps `/TP` to the icon and
-caption rectangles:
+The original design covered four layouts. With `26w0`, the builder wraps
+the embedded JPEG or PNG in a form shared by `/MK /I` and the appearance
+streams. [`buttonRegions`](../../../src/buttonap.ts) maps the seven
+positions to icon and caption rectangles.
 
 | `iconPosition` | `/TP` | Layout |
 |---|---|---|
 | `'caption-only'` | 0 | caption fills the box; no icon |
 | `'icon-only'` | 1 | icon fills the box; no caption |
 | `'icon-above-caption'` | 2 | icon in the upper region, caption beneath |
+| `'icon-below-caption'` | 3 | caption above the icon |
+| `'icon-left-of-caption'` | 4 | caption to the right of the icon |
+| `'icon-right-of-caption'` | 5 | caption to the left of the icon |
 | `'caption-over-icon'` | 6 | icon fills the box, caption centred over it |
 
-Keeping the layout pure — rect and mode in, two rects out — is what makes the
-four modes testable without inspecting content streams.
+The [geometry tests](../../../test/buttonap.test.ts) compare the regions
+independently of the appearance streams.
 
 ## Public API
 
 ```ts
 export type ButtonIconPosition =
-  | 'caption-only' | 'icon-only' | 'icon-above-caption' | 'caption-over-icon';
+  | 'caption-only' | 'icon-only'
+  | 'icon-above-caption' | 'icon-below-caption'
+  | 'icon-left-of-caption' | 'icon-right-of-caption'
+  | 'caption-over-icon';
 
 /** Options for Form.AddPushButton / Page.AddPushButton. */
 export interface PushButtonInit extends FieldInit {

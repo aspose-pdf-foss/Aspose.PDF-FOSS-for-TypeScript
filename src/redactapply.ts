@@ -25,8 +25,9 @@ import type { Matrix, Rect } from './text.js';
 export interface ApplyRedactionsOptions {
   /** Clear document Info and catalog XMP when marks are applied. Default false. */
   scrubMetadata?: boolean;
-  /** Keep overlapping annotations and their text. Default false. Applied
-   *  redaction marks are removed regardless of this setting. */
+  /** Keep overlapping annotations and fields, including any sensitive text
+   *  and appearances. Default false. A covered widget otherwise removes its
+   *  entire field across pages. Applied marks are consumed either way. */
   keepAnnotations?: boolean;
 }
 
@@ -68,7 +69,7 @@ function numArray(doc: Document, o: PdfObject | undefined, n: number): number[] 
   return out;
 }
 
-/** A fresh /P for one region's overlay, or undefined when the document is not
+/** A fresh /P for one mark's overlay, or undefined when the document is not
  *  tagged — an untagged document has no tree to attach to, and emitting an
  *  /MCID with no /StructTreeRoot would be worse than leaving the content plain.
  *
@@ -77,9 +78,9 @@ function numArray(doc: Document, o: PdfObject | undefined, n: number): number[] 
  *  silence our warning while creating a subtler structural problem. The overlay
  *  is a short standalone paragraph replacing removed content.
  *
- *  Attached under the root's first child (the /Document element AutoTag and
- *  CreateStructTree produce) when there is one, so the result is
- *  /Document > /P rather than a /P sitting beside /Document. */
+ *  Append under the root's first child (usually /Document), or directly
+ *  under the root if it has no children. All tiles and quads of a text
+ *  overlay share this paragraph. */
 function overlayElement(doc: Document): StructElement | undefined {
   const root = doc.GetStructTree();
   if (root === null) return undefined;
@@ -123,7 +124,7 @@ function paintOverlayForm(doc: Document, page: Page, annot: RedactAnnotation): b
 }
 
 /** Paint what a mark leaves behind: the /IC fill over each region, then its
- *  /OverlayText in the /DA font, size and colour, anchored by /Q and tiled when
+ *  /OverlayText in Helvetica at the /DA size and colour, aligned by /Q and tiled when
  *  /Repeat is set. Introduces no rendering primitives — the fill goes through
  *  paintRedactionBoxes and the text through stampText, the rule tocrender.ts
  *  follows. */

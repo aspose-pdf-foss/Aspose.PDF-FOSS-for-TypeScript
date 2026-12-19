@@ -100,7 +100,10 @@ from. A producer that wrote `/MK` and left the appearance to the viewer would
 otherwise have its icon decided nonexistent and the button rebuilt as
 caption-only.
 
-## Still deferred
+## Current API and checks
 
-Nothing from `26w0`. Named actions (`/S /Named`) remain out of scope, as in the
-original design.
+`26w0` completed [all seven layouts](../../../README.md#position-a-push-button-icon).
+When supplying both an icon and a nonempty normal caption, specify
+`iconPosition`. Check [restyling and rotation](../notes/2026-12-18-form-template-editing.md#push-button-layouts)
+on reopened widgets. The shared [activation action API](../../../README.md#choose-an-activation-action)
+also supports named viewer commands.

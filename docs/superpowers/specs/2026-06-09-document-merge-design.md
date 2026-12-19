@@ -1,5 +1,10 @@
 # Document.Merge / Append / InsertPages — Design
 
+> `qgqh.1–3` · [Whole-document merge rules](../../../README.md#check-bookmarks-and-attachments-after-merging)
+> · [Current verification checks](../notes/2026-12-19-whole-document-merge.md#navigation-attachments-and-catalog)
+> This document records the original page-copy design. The current merge
+> also handles [compatible XFA packets and masters](../../../README.md#merge-compatible-xfa-forms).
+
 **Issue:** aspose-pdf-foss-for-ts-8ol
 **Date:** 2026-06-09
 **Status:** Approved
@@ -42,7 +47,10 @@ static Merge(...docs: Document[]): Document
 
 - `Merge(...docs)` builds and returns a **new** `Document` containing copies of
   all pages of every input, in argument order. Every input is left unmodified.
-- Equivalent to creating an empty document and `Append`-ing each input in turn.
+- The original implementation appended each input to an empty document.
+  Whole-document merge now also combines navigation and attachments and
+  takes selected catalog state from the first input. `Append` retains
+  the receiving document's settings.
 - `Merge()` with no arguments (or only empty docs) returns a valid 0-page
   document.
 
@@ -195,22 +203,24 @@ Out of scope:
 - Nested `/Pages` subtree grafting (kept flat — see "Flat page-tree model").
 - Preserving cross-page GoTo / `/Dest` links inside `other` (pruned by
   `defaultPrunePolicy`).
-- Merging document-level structures: outlines, AcroForm fields, `/Names`,
-  page labels, `/StructTreeRoot`, metadata. Only pages are merged.
+- The original scope covered pages only. For the current treatment of
+  outlines, fields, name trees, labels, tags and metadata, see the
+  [merge guide](../../../README.md#split-and-merge-documents).
 - Operating when this document's `/Pages` is a direct (inline) dict.
 
-## Known limitations (accepted)
+## Changes since the original design
 
-- Same as the existing copy path: a copied page loses same-document GoTo
-  destinations, `/Dest`, annotation `/P`, and `/B` / `/StructParents`.
-- Only pages cross over — document-level metadata, bookmarks, and form fields of
-  `other` are not merged.
+- Whole-document merges now remap local destinations and carry bookmark
+  trees, editable fields, attachments and selected leading catalog settings.
+  See the [reopened document checks](../notes/2026-12-19-whole-document-merge.md#navigation-attachments-and-catalog).
+- [Compatible XFA forms](../../../README.md#merge-compatible-xfa-forms)
+  use shared name mappings across templates, saved records and widgets.
 - Flat model: merged pages attach directly to the root `/Pages` node.
 
 ## Exports
 
-`Document` is already exported from `src/index.ts`; the new methods and the
-static `Merge` are reached through it. No new top-level export.
+`Document` exposes the page operations and static `Merge`. For path-to-path
+merges, the package also exports [`mergePdfFiles`](../../../README.md#merge-pdf-files-on-disk).
 
 ## Testing (TDD, Vitest)
 

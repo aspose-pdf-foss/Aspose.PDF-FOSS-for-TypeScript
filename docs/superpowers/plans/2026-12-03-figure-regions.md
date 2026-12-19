@@ -1,5 +1,8 @@
 # Implement path-drawn figure recognition
 
+> `6q7v.1` reached main at `74e5775a`. See [region detection](../notes/2026-12-19-reflow-figures.md#region-detection)
+> for tagged bounds and bounded path inference.
+
 Implement the [approved design](../specs/2026-12-03-figure-regions-design.md) for Beads issue `6q7v.1` in TypeScript with the existing content walkers.
 
 1. Use real PDF content in `test/figure-regions.test.ts` to establish expected page-space rectangles for two plots, rotated placement, tagged layout bounds, and a curved stroke. Exercise framed text, artifacts, and an over-budget page.

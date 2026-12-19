@@ -96,11 +96,15 @@ export interface SignatureReport {
   name: string;
   /** PDF signature format from /SubFilter. */
   subFilter?: string;
-  /** Name of the digest algorithm for the signed PDF byte ranges, when identified. */
+  /** Digest algorithm for the signed PDF byte ranges, when identified.
+   *  Both historical Adobe formats report `'sha1'` here, independently
+   *  of the algorithm used inside a PKCS#7 signer record. */
   digestAlgorithm?: string;
   /** Whether the digest of the signed PDF ranges matches the signature evidence. */
   integrity: 'valid' | 'tampered';
-  /** Whether the signer's public key verifies the signature for its format. */
+  /** Whether the signer's public key verifies the signature for its format.
+   *  With `adbe.pkcs7.sha1`, the embedded digest can have a valid signature
+   *  even when the PDF bytes have changed. Check `integrity` and `chain` separately. */
   signature: 'valid' | 'invalid';
   /** Whether `/ByteRange` spans the whole file (no later incremental revision). */
   coversWholeFile: boolean;

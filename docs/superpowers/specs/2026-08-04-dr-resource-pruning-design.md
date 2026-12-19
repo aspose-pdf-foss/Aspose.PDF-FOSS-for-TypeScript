@@ -1,5 +1,8 @@
 # Pruning unused /AcroForm /DR resources in Optimize
 
+> [Current API](../../../README.md#prune-unused-form-resources) ·
+> [Verification and parse counts](../notes/2026-12-19-form-removal-and-flattening.md#default-resources)
+
 Closes `h7g5`. Picks up what `2026-08-04-form-field-removal-design.md` deferred
 under "Not covered, deliberately": field creation registers a face through
 `ensureDRFont` (`fieldstyle.ts`) and nothing ever removes one, so a document that
@@ -113,25 +116,24 @@ costs a few hundred bytes and dropping one silently changes what a viewer draws.
 
 ## Vetoes
 
-Both leave the document untouched, set `dr.skipped`, and leave `removed` empty.
+The resource pass sets `dr.skipped` before deletion. It reports no removed
+keys and zero bytes saved. Other enabled passes can still change the document.
 
-- **An `/AP` stream that will not decode or parse.** The fonts pass's rule
-  (`glyphusage.ts`): a scan that cannot prove itself complete must skip rather
-  than guess, since the guess fails silently and visually.
-- **`/AcroForm /XFA` present.** An XFA packet names `/DR` faces, and `txgg`
-  documented that we never read the packet. A scan that structurally cannot see
-  those references must not be treated as complete. Mutating a hybrid document is
-  fine (that is the `txgg` decision) — concluding that something in it is *unused*
-  is not.
+- **Incomplete scan.** A failure to read a `/DA`, an appearance stream or
+  a retained resource stream can hide a reference. Limit errors propagate.
+- **`/AcroForm /XFA` present.** [Hybrid edits](../../../README.md#edit-a-hybrid-form)
+  (`txgg`) can leave packets intact. The native dataset reader can extract
+  answers, but the resource scan cannot account for every XFA reference.
 
-`Optimize` already throws `UnsupportedFeatureError` on a signed document, so
-signatures need nothing here.
+`Optimize` rejects any signature field, even an empty one, before pruning.
 
 ## Algorithm
 
-1. Resolve `/AcroForm /DR`. Absent or not a dict → nothing to do.
-2. Check the vetoes; on either, return with `skipped` set.
-3. Collect references from every `/DA` and every `/AP` stream.
+1. Resolve `/AcroForm`. If it contains `/XFA`, skip before inspecting `/DR`.
+2. With no form or no default resource dictionary, return an empty result.
+3. Collect references from reachable `/DA` strings and `/AP` states. Follow
+   unresolved names in retained resource streams until no new names
+   appear. Reuse parsed operations within the pass. Stop on a veto.
 4. Snapshot the reachable object set: walk refs from `/Root` (+ `/Info`) with
    `refsIn` from `serializer.ts`.
 5. Delete every entry of every prunable category dict whose `(category, name)`

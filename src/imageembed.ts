@@ -21,7 +21,8 @@ import { decodeTiff } from './tiff.js';
 import type { RasterImage } from './rasterimage.js';
 
 export interface AddImageOptions {
-  /** Persistent placement identifier for Page.GetContentStamps. */
+  /** Nonempty string or safe integer for `Page.GetContentStamps`.
+   *  Reuse an ID to remove matching placements together with `Page.RemoveContentStamps`. */
   stampId?: string | number;
   /** Constant opacity 0..1 (reuses /ExtGState). Default 1. */
   opacity?: number;

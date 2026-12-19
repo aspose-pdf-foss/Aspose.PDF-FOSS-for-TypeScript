@@ -46,6 +46,9 @@ For the current defaults on protected files, see
 - An append preserves old content. For applied redactions, sanitization,
   PDF 2.0 migration or changes to encryption or layout, follow the
   [rewrite guidance](../../../README.md#choose-a-standalone-rewrite).
+- [Page-tree balancing](2026-12-19-page-layout-and-output.md#balanced-page-trees)
+  requires standalone output. Check that `balancePageTree: false` keeps
+  the ordinary append path and that enabling it rejects an incremental save.
 
 ## Reproduce the checks
 

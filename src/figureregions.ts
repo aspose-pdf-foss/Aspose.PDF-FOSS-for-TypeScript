@@ -8,7 +8,7 @@ import type { Rect } from './text.js';
 /** Unrotated PDF page coordinates, suitable for pageRegionRenderer. */
 export interface FigureRegion { page: Page; bbox: Rect; tag?: StructElement }
 
-// Bound parsing across every invocation of a form, then independently bound
+// Bound untagged path parsing across every invocation of a form, then independently bound
 // the pairwise component search (at most 32,640 box comparisons per page).
 const MAX_WALK_BYTES = 256 * 1024;
 const MAX_SUBPATHS = 256;

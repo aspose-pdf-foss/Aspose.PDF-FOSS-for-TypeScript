@@ -15,6 +15,10 @@ for the current TypeScript calls.
 
 ## Check the migrated result
 
+For concatenation, [compare saved catalogs and file output](2026-12-19-whole-document-merge.md).
+For TIFF delivery, check [compression tags and pixels](2026-12-18-raster-output.md#verify-tiff-compression)
+on every frame.
+
 Merge two documents carrying distinct page labels or text. Extract pages
 `[2, 1, 2]` from the result and check the reopened order. `doc.Pages[0]`
 selects the first handle, while `ExtractPages` takes one-based numbers.

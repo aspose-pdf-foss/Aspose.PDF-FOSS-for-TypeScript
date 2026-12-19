@@ -1,5 +1,9 @@
 # Table: Repeating header rows on continuation (49l.6)
 
+> `7efj` · [Tagged tables](../../../README.md#tagged-tables) give each reprinted header
+> its own row in the same table. Explicit cell roles override the default
+> column scope. [Check both pagination modes](../notes/2026-12-18-authoring.md#tagged-table-authoring).
+
 **Issue:** aspose-pdf-foss-for-ts-49l.6 (epic 49l — Table authoring & rendering)
 **Depends on:** 49l.5 (multi-page overflow / auto-pagination), shipped.
 **Date:** 2026-07-23

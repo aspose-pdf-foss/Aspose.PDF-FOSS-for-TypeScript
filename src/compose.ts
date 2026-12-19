@@ -111,7 +111,8 @@ export function placeFitted(
 }
 
 export interface StampWithOptions {
-  /** Persistent placement identifier for Page.GetContentStamps. */
+  /** Nonempty string or safe integer for `Page.GetContentStamps`.
+   *  Reuse an ID to remove matching placements together with `Page.RemoveContentStamps`. */
   stampId?: string | number;
   /** 'overlay' draws on top of existing content, 'underlay' behind it. Default 'overlay'. */
   mode?: 'overlay' | 'underlay';

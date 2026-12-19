@@ -1,5 +1,7 @@
 # Inspect embedded PDF destinations
 
+> `n4mi.2` shipped in `1b3461ab`. See [embedded destination checks](../notes/2026-12-19-interactive-actions-and-stamps.md#embedded-destinations) for passive reads, resolution and failure steps.
+
 Links and bookmarks expose a passive `GoToEmbeddedAction` through the existing action API. Its ordered path may ascend to a parent, select a child by its embedded-files name-tree key, or select a file-attachment annotation on a page. Keep named destinations, explicit page views, external file references and the optional new-window flag when saving.
 
 `Document.ResolveEmbeddedDestination(action)` walks only attachments available in memory. A successful result identifies the destination document and page. An unresolved result identifies the step and reason, including a missing attachment or an unavailable external root. Ordinary action reads do not decode attachments. Nested reads use the source document’s load policy.

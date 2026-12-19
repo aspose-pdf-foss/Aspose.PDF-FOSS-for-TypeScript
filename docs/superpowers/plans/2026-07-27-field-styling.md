@@ -1,5 +1,9 @@
 # Form Field Styling Implementation Plan
 
+> `26w0` · [Widget rotation](../../../README.md#field-styling) and
+> [push button icon reuse](../notes/2026-12-18-form-template-editing.md#push-button-layouts)
+> extend the original restyling path.
+
 > **For agentic workers:** REQUIRED SUB-SKILL: Use superpowers:subagent-driven-development (recommended) or superpowers:executing-plans to implement this plan task-by-task. Steps use checkbox (`- [ ]`) syntax for tracking.
 
 **Goal:** Give every AcroForm field type a border, background and text style — at creation and on fields that already exist — reflected in the generated `/AP`.

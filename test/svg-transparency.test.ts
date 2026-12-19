@@ -12,9 +12,9 @@ describe('Page.ToSvg — ExtGState constant alpha', () => {
   });
 });
 
-// These assert the markup we emit, not that a browser paints it like Acrobat
-// would — rasterizing our own SVG would need a runtime dependency the library
-// does not take. See the SVG limitation bullet in README.md.
+// These tests inspect current markup. The offline svg-golden suite compares
+// ToImage against recorded Chrome output. See test/fixtures/svg/PROVENANCE.md
+// for the separate Chrome and resvg check of freshly generated SVG.
 describe('Page.ToSvg — soft masks and tiling patterns', () => {
   it('emits a luminance <mask> and references it', () => {
     const svg = Document.Open(luminositySoftMaskPdf()).Pages[0].ToSvg();

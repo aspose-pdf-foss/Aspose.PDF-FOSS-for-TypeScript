@@ -14,12 +14,9 @@ import { serializeString } from './serialize.js';
 import type { LineEnding } from './annotation.js';
 import { readBorderStyle, readBorderWidth, readDashPattern } from './annotborder.js';
 
-/** The /Resources /Font key every annotation appearance registers its Standard-14
- *  face under. Single source: `installShapeAP` registers it and every body
- *  producer in this module names it. The two used to be independent hardcodes
- *  that disagreed — see the `wrapTextBody` note in appearance.ts (bug cu3b).
- *  Distinct from the *field* appearance path in appearance.ts, which registers
- *  and names 'Helv' throughout. */
+/** Default key for a single Standard-14 face in an annotation appearance.
+ *  Every Tf must resolve in that Form's own /Resources /Font (cu3b).
+ *  FreeText can reuse a bound /DA key, and rich text can add more faces. */
 export const AP_FONT_KEY = 'F0';
 
 /** A quad's four corners (PDF QuadPoints order: 1=TL, 2=TR, 3=BL, 4=BR). */
@@ -65,8 +62,9 @@ export function drawHighlight(qs: QuadCorners[], color: [number, number, number]
   return s;
 }
 
-/** Pending redaction mark: stroke each quad's outline in the mark colour and
- *  fill nothing, so the content underneath stays readable.
+/** Stroke each pending quad with a one-point outline (ar2o). Keep the
+ *  applied fill and caption out of this appearance so the content stays
+ *  readable.
  *
  *  It must not look like an applied redaction. Both the renderers and
  *  FlattenAnnotations composite /AP /N, so a filled preview would render a page

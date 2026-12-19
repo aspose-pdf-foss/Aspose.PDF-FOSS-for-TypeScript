@@ -29,7 +29,9 @@ Check both the encoded bytes and the description on the same element.
    Separately test a tagged figure with no exportable stream and an untagged
    image with an invalid width. The former retains an `img` with alt text
    alone. The latter disappears. A [vector plot](../../../test/reflow-figure-crops.test.ts)
-   can instead have a rendered PNG even without an image XObject.
+   can have a rendered PNG even without an image XObject. Compare
+   [label ownership and crop size](2026-12-19-reflow-figures.md#crop-ownership-and-size)
+   in the three editable exports.
 
 [FigureContent](../../../src/figurecontent.ts) indexes visible image draws by
 page and MCID. It follows child elements and filters other pages before
@@ -41,6 +43,11 @@ assigns the description after discarding failed encodings. For a
 against the returned files instead of looking for a data URI.
 
 ## Tagged tables without a page reference
+
+For a new table, [author the tags directly](../../../README.md#tagged-tables).
+The [two-page example](2026-12-18-authoring.md#tagged-table-authoring)
+checks explicit row headers, inferred column headers and the repeated row.
+The example below exercises structure inferred from an existing page.
 
 Issue `6g6o` affected tables that put page references on their cells.
 The previous exporter skipped a table when its `StructElement.Page`

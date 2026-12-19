@@ -329,8 +329,10 @@ export class Page {
     return out;
   }
 
-  /** Remove an annotation from this page's /Annots. Accepts an Annotation handle
-   *  or a raw dict; a no-op when the annotation is not on this page. */
+  /** Remove an annotation from this page's /Annots by handle or dictionary.
+   *  Detach surviving replies and drop structure references to the annotation.
+   *  An absent annotation has no effect. Use Form.RemoveField to delete a
+   *  field and all its widgets from the form and pages. */
   RemoveAnnotation(a: Annotation | PdfDict): void {
     const target = a instanceof Annotation ? a.Dict : a;
     const arr = this.doc.resolve(this.Dict.get('Annots'));
@@ -471,7 +473,8 @@ export class Page {
   }
 
   /** Add a /Redact review mark. The normal appearance outlines each
-   *  quad in `color`. The original content remains extractable. Use
+   *  quad in `color` at the requested opacity. The original content remains
+   *  extractable even if a fill and overlay are specified. Use
    *  {@link ApplyRedactions} to remove it and paint the fill and overlay.
    *  Flattening only bakes the preview and discards the baked mark. */
   AddRedact(opts: RedactAnnotationOptions): RedactAnnotation {
@@ -506,7 +509,9 @@ export class Page {
     return addInk(this.doc, this, opts);
   }
 
-  /** Add a /FreeText annotation: text drawn on the page, optionally with a callout. */
+  /** Add a /FreeText box or callout with a normal appearance and local font
+   *  resources. Call {@link FreeTextAnnotation.RegenerateAppearance} after
+   *  editing plain Contents. */
   AddFreeText(opts: FreeTextOptions): FreeTextAnnotation {
     return addFreeText(this.doc, this, opts);
   }
@@ -613,22 +618,30 @@ export class Page {
     return extractStructured(this.doc, this, options);
   }
 
-  /** Preview within-page text block translations and reasons for skipped content. */
+  /** Preview upward text moves on a single-column page. The default body
+   *  spans the middle 80% of the CropBox height. Fixed headers and footers
+   *  can appear in `skipped` alongside eligible `moves`. */
   AnalyzeGaps(options: PageGapOptions = {}): PageGapReport {
     return pageGaps(this.doc, this, options, false);
   }
 
-  /** Reanalyze the live page and apply its eligible translations in one edit. */
+  /** Remeasure the live page and apply eligible moves in one edit.
+   *  Pass the same `body` as in AnalyzeGaps to reuse its margins.
+   *  An empty `moves` array means the page was left unchanged. */
   CompactGaps(options: PageGapOptions = {}): PageGapReport {
     return pageGaps(this.doc, this, options, true);
   }
 
-  /** Preview stacking two or three columns of horizontal text on this page. */
+  /** Preview two or three left-to-right columns of horizontal text.
+   *  Check `columns` for line counts and translations in reading order,
+   *  or `skipped` for the reason the layout was declined. */
   AnalyzeColumns(): ColumnStackReport {
     return stackColumns(this.doc, this, false);
   }
 
-  /** Recheck this page and place each eligible column below the preceding one. */
+  /** Recheck this page and stack whole columns below the first one.
+   *  Keep line breaks and move supported single-column highlights with
+   *  their text. A skipped layout leaves the page unchanged. */
   StackColumns(): ColumnStackReport {
     return stackColumns(this.doc, this, true);
   }
@@ -745,14 +758,16 @@ export class Page {
     stampText(this.doc, this, text, x, y, options ?? {});
   }
 
-  /** List placements created with a `stampId` on this page, in paint order.
-   *  IDs persist across save and reopen. */
+  /** List identified `AddText`, `AddImage` and `StampWith` placements in
+   *  paint order, including repeated IDs. IDs survive save and reopen.
+   *  Stamp annotations and unmarked page content are outside this list. */
   GetContentStamps(): ContentStamp[] {
     return getContentStamps(this.doc, this);
   }
 
-  /** Remove every placement with this identifier from this page and return the
-   *  count. Numeric and string identifiers are distinct. */
+  /** Remove every matching placement across all three kinds on this page.
+   *  Return the number removed, or zero for no match. The ID must be a
+   *  nonempty string or safe integer. Numeric and string IDs are distinct. */
   RemoveContentStamps(id: ContentStamp['id']): number {
     return removeContentStamps(this.doc, this, id);
   }
@@ -964,6 +979,8 @@ export class Page {
    *  by default. Text and text clips use the viewer's fonts. Vertical runs
    *  position a tspan per glyph. Axial and radial shadings use native SVG
    *  gradients. Pattern fills on outline text use a temporary glyph clip.
+   *  SVG treats knockout groups as ordinary groups. Use {@link ToImage}
+   *  to composite each element against its group's initial backdrop.
    *  For function and mesh shadings use Document.ToSvgBundle
    *  to obtain PNG patches in place of the standalone gray fallback. */
   ToSvg(options?: SvgOptions): string {
@@ -1033,13 +1050,17 @@ export class Page {
 
   /** Render one image as PNG (default), JPEG, TIFF, BMP, GIF or lossless
    *  WebP. WebP requires webpExecutable. Use quality for JPEG and compression
-   *  for TIFF. For a multi-page TIFF use Document.ToTiff.
+   *  for TIFF. Deflate, uncompressed, LZW and PackBits work in all TIFF
+   *  modes. For a multi-page TIFF use {@link Document.ToTiff}.
    *  Only RGB PNG, TIFF and WebP support a translucent backdrop.
-   *  JPEG supports RGB and gray. Fax TIFF requires mode: 'bilevel'.
+   *  JPEG supports RGB and gray. Fax TIFF ('g3' or 'g4') requires
+   *  `mode: 'bilevel'`.
    *  The built-in renderer handles text paint and clipping modes, Type 3
    *  glyph procedures, embedded Type 1 outlines and all seven shading types,
    *  including calculator functions in shadings and tint transforms.
-   *  It composites knockout groups and approximates overprint in RGB.
+   *  In a knockout group each element starts with the group's initial
+   *  backdrop, transparent for isolated groups or inherited for non-isolated
+   *  groups. Overprint has a separate RGB approximation.
    *  Applying gray or bilevel mode changes only the encoded output.
    *  Anti-aliased vector fills (nonzero/even-odd) composite onto an RGBA canvas
    *  at device resolution (`scale`, or `width`/`height`), honoring `/Rotate` and
@@ -1079,8 +1100,8 @@ export class Page {
   /** Generate a barcode and place it in the rectangle [x, y, w, h] (PDF user
    *  space). `spec` selects Code 128, Code 39, EAN-13, UPC-A, EAN-8, QR, PDF417
    *  or Data Matrix. Rendered as filled vector rectangles by default, or a 1-bit
-   *  `/ImageMask` stencil with `{ render: 'raster' }`. Existing content is
-   *  preserved. */
+   *  `/ImageMask` stencil with `{ render: 'raster' }`. Use `tag`, `alt` or
+   *  `artifact` for the symbol. The optional label is separate page text. */
   AddBarcode(spec: BarcodeSpec, rect: [number, number, number, number], opts?: AddBarcodeOptions): void {
     addBarcode(this.doc, this, spec, rect, opts ?? {});
   }
@@ -1090,10 +1111,15 @@ export class Page {
    *  overrides it. The result reports skipped and rasterized elements.
    *  Unavailable font families use a Latin Standard-14 substitute unless
    *  `opts.font` supplies an embedded face from {@link Document.AddFont}.
+   *  Use `tag` for an existing element, `alt` for a new Figure in an existing
+   *  structure tree, or `artifact: true` for decoration. The Form placement
+   *  is unmarked by default.
    *
    *  Each call parses the bytes. For repeated artwork, draw once on
    *  a {@link Document.NewTemplate} page and place the template on each
-   *  destination page in this document. */
+   *  destination page in this document. If `rasterized` includes 'filter',
+   *  enlarging that template also enlarges the existing bitmap. Import at
+   *  each target size when filter resolution matters. */
   AddSVGObject(
     data: Uint8Array, rect: [number, number, number, number], opts?: AddSVGOptions,
   ): AddSVGResult {
@@ -1107,8 +1133,9 @@ export class Page {
    *  cascade (default 2), which a row or cell `padding` overrides.
    *  Rows joined by a span stay together. The first group can overflow
    *  `bottomMargin` if it cannot fit. Continue with `result.remainder` or
-   *  set `autoPaginate: true` to append pages. Tagged cells record their
-   *  effective spans after layout. */
+   *  set `autoPaginate: true` to append pages. Set `tagged: true` to record
+   *  cell roles and effective spans. On manual continuation, pass the
+   *  returned `struct` as `structParent` to keep one logical table. */
   AddTable(table: TableBuilder, x: number, top: number, opts: AddTableOptions): AddTableResult {
     return drawTable(this.doc, this, table, x, top, opts);
   }
@@ -1158,9 +1185,14 @@ export class Page {
 
   /** Immediately redact rectangles `[x0, y0, x1, y1]` in PDF user space.
    *  Remove intersecting glyphs, covered image pixels and supported painted
-   *  paths, then paint an opaque marker. Affected marked content and its
-   *  structure owners lose /ActualText, /Alt and /E. Other placements of a
+   *  paths, then paint an opaque marker. Partially covered 12-bit DCT
+   *  images are decoded to 8-bit samples and rewritten in DeviceRGB.
+   *  Affected marked content and its structure owners lose /ActualText,
+   *  /Alt and /E. Other placements of a
    *  repeated tagged Form can retain their own text and appearance.
+   *  By default a touching annotation is removed, including the whole field
+   *  for a widget. Pending redaction marks remain. In a document with a
+   *  structure tree the marker fill is an artifact.
    *  Unsupported intersections or ambiguous structure bindings can throw
    *  `UnsupportedFeatureError`. Ordinary saves discard prior revisions. */
   Redact(rects: Rect[], opts?: RedactOptions): void {
@@ -1169,8 +1201,9 @@ export class Page {
 
   /** Immediately redact matches of a string or RegExp, including hidden
    *  optional content. Each matched line supplies a box to {@link Redact},
-   *  so nearby glyphs and artwork can also be affected. Returns the match
-   *  count. Zero leaves the page and metadata untouched. */
+   *  so nearby glyphs, artwork and overlapping annotations can also be
+   *  affected. Returns the match count. Zero leaves the page and metadata
+   *  untouched. */
   RedactText(find: string | RegExp, opts?: RedactOptions): number {
     return redactText(this.doc, this, find, opts ?? {});
   }
@@ -1178,6 +1211,9 @@ export class Page {
   /** Apply marks with usable geometry through the same removal process
    *  as {@link Redact}. Paint each overlay (/RO takes precedence over /IC
    *  and /OverlayText), then remove applied marks and return the count.
+   *  With a structure tree, the fill is an artifact and the caption or
+   *  overlay Form is marked as a paragraph. `keepAnnotations` preserves
+   *  overlapping annotations but applied marks are always consumed.
    *  Zero leaves the page untouched. After application, ordinary saves
    *  discard earlier revisions and an explicit incremental save throws. */
   ApplyRedactions(opts?: ApplyRedactionsOptions): number {
@@ -1187,6 +1223,8 @@ export class Page {
   /** Bake visible normal appearances into page content and remove the
    *  baked annotations. Hidden and NoView annotations and those without
    *  usable appearances stay in place. Returns the number flattened.
+   *  A resolvable annotation tag follows the baked appearance in reading
+   *  order. A /Kids-based parent tree leaves the appearance untagged.
    *  A pending redaction loses its mark when baked and the original
    *  content remains. Call {@link ApplyRedactions} before flattening
    *  if the marked content must be removed. */

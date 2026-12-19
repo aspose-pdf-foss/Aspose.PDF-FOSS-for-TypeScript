@@ -45,8 +45,9 @@ The [edit tests](../../../test/image-placement-edit.test.ts) separately
 target the second XObject and second inline draw. They also change the
 Form transform, filter and image binding to check stale handles. The
 [editor](../../../src/imageplacement.ts) checks the call path and decoded
-content before committing. A stamp remains removable under its original
-ID. An audit can report a draw that the editor cannot isolate, including
+content before committing. An identified image remains removable under
+its [original stamp ID](2026-12-19-interactive-actions-and-stamps.md#content-stamps).
+An audit can report a draw that the editor cannot isolate, including
 draws more than eight Forms deep.
 
 ## IMG2 · Check the backend boundary

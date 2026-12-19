@@ -1,0 +1,62 @@
+# Vector figures in editable exports
+
+Epic `6q7v` covers detection and export. Start with the
+[two-bar example](../../../README.md#keep-plots-in-editable-exports).
+The reopened source draws two filled rectangles with a label inside one
+bar and a caption below. Semantic HTML embeds a PNG. Markdown external
+mode returns one image and keeps `Sales by region` in the text. The
+label `Peak` appears in the image only. Importing the flow DOCX and
+reopening the resulting PDF gives one image.
+
+## Run locally
+
+```sh
+npm test -- test/figure-regions.test.ts test/reflow-figure-crops.test.ts test/figure-content.test.ts test/docmodel-figure-size.test.ts test/export-bundle.test.ts
+```
+
+## Region detection
+
+`6q7v.1` shipped in `74e5775a`. The [detector](../../../src/figureregions.ts)
+returns internal bounds in unrotated PDF coordinates. Use the
+[region tests](../../../test/figure-regions.test.ts) to check detection
+independently of PNG encoding.
+
+- A tagged figure uses its visible layout box on the owning page. When
+  the owner is implicit, a single referenced page can identify it.
+  Otherwise measure the figure's marked content per page. Clip the result
+  to the CropBox. A structured page with no eligible figure stays empty.
+- On a page without structure, the path walk skips hidden content and
+  artifacts. Nearby painted marks can join across a gap of up to four
+  units. A component needs multiple substantial fills or a qualifying
+  trace, and a width and height of at least 12 units. Test a rotated
+  Form, separated plots, a curve, a clipped path and a negative page
+  with rules and a frame around prose.
+- The untagged walk budgets 256 KiB across repeated Form invocations and
+  caps the search at 256 subpaths. Exceeding either budget discards the
+  page's inferred candidates, including a plot found earlier. The
+  document's resource limits apply independently.
+
+## Crop ownership and size
+
+`6q7v.2` reached main at `0aa17c93`. The [crop renderer](../../../src/figurecrops.ts)
+checks for painted paths before rendering a tagged region. A text-only
+figure can have a rectangle. Keep its text when no plot is rendered.
+The [shared model](../../../src/docmodel.ts) filters covered label glyphs
+only after a successful crop. A caption outside the bounds, neighboring
+text on the same baseline and a bitmap outside the declared box can survive.
+
+The [three-writer tests](../../../test/reflow-figure-crops.test.ts)
+exercise the following cases.
+
+| Input | Check after export |
+|---|---|
+| Tagged and inferred plots rotated 90° | The 52 by 55 point region displays at 55 by 52 points. Compare the same 110 by 104 pixel PNG in HTML, Markdown and the DOCX media part. |
+| External Markdown and HTML assets | Resolve each returned path and compare bytes with the inline data. Confirm one caption and one body string, and compare the PNG with a label-free control. |
+| Standalone Markdown reimport | The PNG resolution restores the displayed 55 by 52 point extent. DOCX stores the corresponding extent as 698500 by 660400 EMUs. |
+| Tagged paragraph, table cell or figure spanning pages | Reopen the paragraph exports. Keep each cell's plot with its text and each split HTML entry with its own page's crop. |
+| Inferred first page and tagged second page | Check the plot precedes the second page's words in all three outputs. |
+| Cancellation during tag discovery | Abort at `figureTags` before rendering begins. The `figures` phase reports progress by page. |
+
+For surrounding behavior see [semantic HTML figure sources](2026-12-19-semantic-figures-and-tables.md#tagged-figure-sources),
+[Markdown assets](2026-12-17-pdf-to-markdown.md) and
+[fixed HTML backdrops](2026-12-18-html-export.md#check-the-backdrops).

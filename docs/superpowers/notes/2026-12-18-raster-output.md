@@ -46,6 +46,32 @@ byte-order errors. For compressed output, check the actual compression tags
 and pixels, including rows on both sides of a strip boundary. The optional
 Java ImageIO check covers LZW, PackBits and one-dimensional Group 3.
 
+## Verify TIFF compression
+
+For `cb4g`, run [`exportOrder`](../../../README.md#choose-tiff-compression)
+on two pages. Expect one LZW frame, two PackBits frames and two fax
+frames. Inspect tag 259 in **each** image directory. Page count alone
+cannot distinguish the requested encoding from the Deflate default.
+
+| Issue | Encoding | Checks |
+|---|---|---|
+| `cb4g.1` | LZW, 5 | Restart the dictionary at each strip. Exercise code-width changes, dictionary resets and the end code at the 9-bit boundary. |
+| `cb4g.1` | PackBits, 32773 | Keep each row independent. Check the last singleton after a 128-byte packet. Omit the PDF RunLength end marker. |
+| `cb4g.2` | Group 3, 3 | Expect T4Options (292) equal to zero. Check the unaligned end-of-line code before each row, the initial white run of length zero on a black-leading row and unused padding bits. |
+
+Use the [compression tests](../../../test/tiff-compression-output.test.ts)
+for the [strip writer](../../../src/tiffencode.ts) and [fax encoder](../../../src/ccittencode.ts).
+Give `encodeTiff` a packed bilevel first frame and a gray second frame.
+With `'g3'` or `'g4'`, expect `TypeError` identifying frame 1. Repeat
+with a default RGB render and fax compression. The caller must select
+bilevel mode explicitly.
+
+On 2026-12-19 the [Java ImageIO reader](../../../test/helpers/VerifyTiffOutput.java)
+verified both directories and every pixel for all three encodings.
+The LZW and PackBits inputs are 129 and 257 pixels wide by 200 high.
+The fax pages are 2689 and 2691 pixels wide by 199 high. Check the
+change in black and white runs near the strip boundary on both pages.
+
 ## Run the checks
 
 ```sh
@@ -56,6 +82,11 @@ npm test -- test/document-totiff.test.ts test/document-addimagepages.test.ts tes
 With JDK 11 or later, run the independent decoder check in PowerShell.
 
 ```powershell
-$env:TIFF_JAVA_ORACLE = '1'
-npm test -- test/tiff-compression-output.test.ts
+$previous = $env:TIFF_JAVA_ORACLE
+try {
+  $env:TIFF_JAVA_ORACLE = '1'
+  npm test -- test/tiff-compression-output.test.ts
+} finally {
+  $env:TIFF_JAVA_ORACLE = $previous
+}
 ```

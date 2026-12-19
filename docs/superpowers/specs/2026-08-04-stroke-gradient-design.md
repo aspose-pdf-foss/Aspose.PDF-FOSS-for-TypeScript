@@ -1,5 +1,8 @@
 # Gradient stroke paint in `PageGraphics` — design
 
+> [Two-pass drawing example](../../../README.md#draw-a-gradient-stroke)
+> · [Saved pixel and graphics state checks](../notes/2026-12-18-authoring.md#gradient-strokes)
+
 Issue: `aspose-pdf-foss-for-ts-menf`, the last follow-up filed by
 `2026-07-30-axial-gradient-fill-design.md` (epic `lqp5`).
 Date: 2026-08-04.

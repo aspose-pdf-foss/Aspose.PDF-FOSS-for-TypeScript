@@ -1,5 +1,7 @@
 # Interactive action implementation plan
 
+> `n4mi.1` shipped in `ac453f4d` and `f1d050d8`. See [viewer commands and visibility](../notes/2026-12-19-interactive-actions-and-stamps.md#viewer-commands-and-visibility) for reopened operands and action chains.
+
 Implement [the approved design](../specs/2026-12-07-interactive-actions-design.md) in strict TypeScript with the existing PDF object model and zero runtime dependencies. Beads tracks the work under `n4mi.1`.
 
 1. Exercise links and field triggers in `test/actions.test.ts`. Check the reopened PDF dictionaries independently of the typed reader, including repeated layer references, default flags, mixed hide targets, foreign handles and unknown sibling triggers. Run the tests and confirm that the new actions fail.

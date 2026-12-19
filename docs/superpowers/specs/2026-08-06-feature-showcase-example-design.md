@@ -174,7 +174,8 @@ instead of working around its absence.
 once per page. Each call parsed the same bytes. The current
 [corner stamp](../../../examples/feature-showcase/furniture.ts) builds
 one template, imports the logo on its drawing page and calls `PlaceOn`
-for each destination. The import report describes that single parse.
+for each destination. Every stamp is 120 × 38 points. A larger placement
+would reuse the same pixels for any [rasterized filters](../notes/2026-12-18-authoring.md#svg-filter-resolution).
 
 ## Ordering constraints
 
@@ -187,7 +188,9 @@ rather than left to comment:
 2. **Redaction phases within one page.** `redaction.ts` adds `/Redact` marks for
    the two "applied" rows, calls `ApplyRedactions()`, and only then adds the
    two "mark-mode" marks. Reversing this applies all four and the page loses the
-   contrast it exists to show.
+   contrast it exists to show. The adjacent labels are ordinary page
+   content. Keep the pending appearance hollow in both the PDF and the
+   [flattened copy](../notes/2026-12-16-redaction-coverage.md#pending-marks-and-flattening).
 3. **Furniture before the render page.** The thumbnails on the rendering page
    are rasterizations of finished pages, so the logo stamp, watermark and footer
    run before `render.ts` fills its page — otherwise the thumbnails show bare

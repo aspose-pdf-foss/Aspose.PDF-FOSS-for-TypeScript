@@ -145,15 +145,14 @@ export abstract class VectorGraphics {
     return this.op(`q\n${num(w)} 0 0 ${num(h)} ${num(x)} ${num(y)} cm\n/${escapeName(key)} Do\nQ`);
   }
 
-  /** Stroke subsequent paths with an axial or radial gradient. Symmetric with
-   *  {@link setStrokeColor}: this sets the stroke paint, and the next `stroke()`
-   *  / `fillStroke()` uses it. See {@link gradientPaint} for the invariants both
-   *  gradient setters share.
+  /** Select a linear or radial gradient for subsequent stroke() or fillStroke()
+   *  calls. On a page the gradient stays in default user space as transform()
+   *  moves the path. A uniform opacity below one sets stroke alpha only.
    *
-   *  The ramp is pinned to page space and not to the path, so a gradient
-   *  stroke's colour at a point depends on where that point IS, not on how far
-   *  along the outline it lies. A ramp that follows a path is a different
-   *  feature and is not this one. */
+   *  Varying stop opacity installs a soft mask affecting both paints.
+   *  Selecting a varying-opacity fill and stroke before painting throws
+   *  UnsupportedFeatureError. Draw the path twice, with a separate
+   *  save() and restore() around each paint, to use independent masks. */
   setStrokeGradient(g: Gradient): this { return this.gradientPaint(g, 'stroke'); }
 
   /** Fill subsequent paths with `pattern`, a tiling pattern from
@@ -224,12 +223,12 @@ export abstract class VectorGraphics {
    *
    *  A gradient with fewer than two stops, a zero-length axis, or a zero radius
    *  collapses to a solid colour and allocates no pattern. A uniform stop
-   *  opacity folds into an /ExtGState carrying THIS channel's alpha alone — `ca`
+   *  opacity below one sets an /ExtGState with this channel's alpha alone — `ca`
    *  for a fill, `CA` for a stroke — so it OVERRIDES an earlier
    *  {@link setOpacity} in that channel rather than multiplying with it, and
    *  leaves the other paint alone. Stops whose opacities DIFFER become a
-   *  luminosity soft mask, also carried on an /ExtGState and overriding earlier
-   *  opacity the same way; a mask has no channel split, so it dims both paints.
+   *  luminosity soft mask. Its /ExtGState sets both alpha constants to one.
+   *  The mask applies to both paints.
    *
    *  Like every other graphics-state setting, that mask stays in force until a
    *  {@link restore}; wrap the paint in {@link save}/{@link restore} if later

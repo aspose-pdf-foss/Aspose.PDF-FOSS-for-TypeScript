@@ -59,7 +59,8 @@ export function driverFor(font: AuthoringFont): FontDriver {
 
 /** Options for stamping text onto a page. */
 export interface StampOptions extends DecorationOptions {
-  /** Persistent placement identifier for Page.GetContentStamps. */
+  /** Nonempty string or safe integer for `Page.GetContentStamps`.
+   *  Reuse an ID to remove matching placements together with `Page.RemoveContentStamps`. */
   stampId?: string | number;
   /** Standard-14 base font (one of the 12 Latin faces) or an embedded font
    *  handle from {@link Document.AddFont}. Default 'Helvetica'. */

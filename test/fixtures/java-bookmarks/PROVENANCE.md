@@ -2,7 +2,9 @@
 
 The plural `<Bookmarks>` root distinguishes these inputs from the nested
 C# and C++ title trees. Run the [interchange checks](../../../docs/superpowers/notes/2026-12-18-bookmark-interchange.md)
-when changing shared outline projection or append logic.
+when changing shared outline projection or append logic. The
+[Java verification guide](../../../docs/superpowers/notes/2026-12-19-interactive-actions-and-stamps.md#java-bookmark-xml)
+describes the expected append order and loss paths.
 
 These fixtures were generated with Oracle JDK 26 (build 26+35-2893) and the
 public Aspose.PDF FOSS for Java library at commit

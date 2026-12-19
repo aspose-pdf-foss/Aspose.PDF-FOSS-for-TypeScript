@@ -95,10 +95,48 @@ cover a separate set of effects.
   elements and check both isolated and non-isolated groups. SVG has no
   equivalent backdrop reset. RGB samples cannot establish plate accuracy.
 
+## Knockout groups
+
+Issue `076` added isolated knockout in `d48afaf7` and non-isolated
+coverage in `59bc0c58`. The [overlap example](../../../README.md#check-knockout-transparency)
+uses a one-pixel-per-point render on white. Pass each of the
+[fixture builders](../../../test/helpers/build-transparency-fixtures.ts)
+both `true` and `false`. Read the RGB channels at `(100, 100)`.
+
+| Builder | With `/K true` | With `/K false` |
+|---|---|---|
+| `knockoutIsolatedPdf` | 128, 128, 255 | 128, 64, 191 |
+| `knockoutNonIsolatedPdf` | 128, 128, 128 | 128, 64, 128 |
+
+The [interpreter](../../../src/pagerender.ts) brackets each top-level
+paint operation. The [raster sink](../../../src/raster.ts) starts each
+element from a frozen initial backdrop. It is transparent for an isolated
+group and includes the parent pixels for a non-isolated group. Use shape
+coverage to weight replacement independently of paint opacity. Two opaque
+squares would hide the difference. Also check non-overlapping samples and
+the [recorded mutation results](../../../test/fixtures/svg/PROVENANCE.md#mutation-checks).
+
+## SVG transparency checks
+
+Issue `0k7` added a second way to check the output. The [markup tests](../../../test/svg-transparency.test.ts)
+call the current SVG writer. The [offline pixel tests](../../../test/svg-golden.test.ts)
+compare current PDF rasterization with recorded Chrome images. Follow
+[the generator procedure](../../../test/fixtures/svg/PROVENANCE.md#verify-current-output)
+to exercise current SVG under Chrome and resvg. A change to SVG alone
+can leave the offline pixel tests green.
+
+Compare the two inner-Multiply fixtures. Cyan over a transparent group
+backdrop stays cyan. Over the yellow page it turns green. Keep clips
+on painted path leaves to avoid an extra stacking context. Test the
+asymmetric nested clip as well. The group examples check isolation and
+opacity. SVG has no per-element knockout reset. Use a built-in raster
+render when this difference matters.
+
 ## Run locally
 
 ```sh
 npm test -- test/text-render-mode test/text-clip-mode.test.ts test/svg-text-render.test.ts test/svgrender.test.ts
 npm test -- test/raster-shading.test.ts test/mesh-shading.test.ts test/meshpatch.test.ts test/export-bundle.test.ts
 npm test -- test/raster-mode.test.ts test/raster-overprint.test.ts test/raster-transparency.test.ts test/svg-transparency.test.ts
+npm test -- test/svg-golden.test.ts test/svgrender.test.ts
 ```

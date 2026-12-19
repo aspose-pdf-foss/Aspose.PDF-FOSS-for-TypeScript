@@ -33,10 +33,9 @@ Out of scope, deliberately:
 - **Other field types** — `dbpr.3`–`.5`.
 - **Styling** — `/MK` border and background, `/BS`, `/Q` quadding: `dbpr.6`.
   The `/DA` half (`font`, `fontSize`, `textColor`) already shipped in `dbpr.1`.
-- **`FileSelect`, `RichText`, `DoNotSpellCheck`, `DoNotScroll`.** Go exposes the
-  first two as separate field *types* (`FileSelectBoxField`, `RichTextBoxField`)
-  with `/RV` handling and format `/AA` actions behind them. That is a larger
-  surface than a flag, and no `dbpr` issue covers it. Filed as a follow-up.
+- **Later text field work.** [Field variants](2026-08-04-text-field-variants-design.md)
+  added `FileSelect`, `RichText`, `/RV` and actions. [Editing flags](../../../README.md#set-text-editing-flags)
+  (`0sln`) added `DoNotSpellCheck` and `DoNotScroll` to the same `TextField`.
 - **Refusing to write `/V` on a password field.** A conforming viewer does not
   save a password field's value, but neither Aspose nor Go refuses to set one,
   and the model layer is not where that policy belongs. We mask the appearance;

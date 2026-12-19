@@ -82,7 +82,10 @@ async function readPdfFile(path: string): Promise<Uint8Array> {
   return new Uint8Array(await readFile(path));
 }
 
-/** Input credentials and limits apply to all inputs. Save options apply to the merged document. */
+/** Apply one set of credentials and limits to every input. Limits also
+ *  govern the merged document. Save options describe a full write.
+ *  Incremental output is unsupported. Use overwrite: false for exclusive
+ *  publication at an unused path. */
 export interface MergePdfFileOptions extends OpenOptions, Omit<SaveOptions, 'incremental'>, FileOutputOptions {}
 
 const mergeOptionNames = {
@@ -127,9 +130,16 @@ async function eligibleMergePaths(inputs: readonly string[], output: string): Pr
   return total >= BigInt(SEEKABLE_FILE_THRESHOLD);
 }
 
-/** Merge files in order, preserving the catalog features supported by Document.Merge.
- * Large ordinary merges copy opaque stream ranges from their original files.
- * The optional recalculate pass runs once on the merged AcroForm before writing. */
+/** Merge one or more regular files in order, with Document.Merge semantics.
+ *  With at least two inputs totalling 64 MiB or more and a distinct output,
+ *  ordinary full writes copy unchanged streams directly from open files.
+ *  An output alias, input credentials, compression, linearization, encryption
+ *  or stream filtering selects the buffered path. Keep inputs unchanged until
+ *  the promise settles. The helper owns and closes its readers.
+ *
+ *  Optional recalculation runs once on the combined form. Publication is
+ *  staged on both paths. An empty input list raises RangeError. Unknown
+ *  options raise TypeError. */
 export async function mergePdfFiles(inputPaths: readonly string[], outputPath: string,
   options: MergePdfFileOptions = {}): Promise<void> {
   const { control, overwrite, operationOptions } = captureFileControl(options);

@@ -1,5 +1,11 @@
 # Redaction Overlay Tagging Implementation Plan
 
+> `nmjf`, `hdsx` · [Check the marker and overlay](../notes/2026-12-16-redaction-coverage.md#marker-and-overlay-tagging) separately. The
+> validator now sees filled paths, including those inside a marked `/RO`
+> Form. One paragraph covers all text repetitions of a single mark.
+> [The `p7se` comparison](../notes/2026-12-16-redaction-coverage.md#what-the-warning-can-establish)
+> isolates the fill and caption because they share one page warning.
+
 > **Correction, 2026-08-05 (added after execution; the body below is left as
 > written).** This plan states in three places — the Global Constraints bullet
 > "The marker box is invisible to `ValidatePdfUa`", a test comment in Task 2, and

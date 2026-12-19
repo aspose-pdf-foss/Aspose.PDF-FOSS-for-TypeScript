@@ -1,5 +1,8 @@
 # Isolated Group Inner-Blend Buffering Implementation Plan
 
+> `0k7` added Chrome reference images cross-checked with resvg.
+> See the [current SVG checks](../notes/2026-12-18-page-rendering.md#svg-transparency-checks).
+
 > **For agentic workers:** REQUIRED SUB-SKILL: Use superpowers:subagent-driven-development (recommended) or superpowers:executing-plans to implement this plan task-by-task. Steps use checkbox (`- [ ]`) syntax for tracking.
 
 **Goal:** Make an isolated transparency group whose contents use a blend mode composite against the group's own transparent backdrop rather than the page, and prove `isolation="isolate"` is load-bearing in our SVG output.

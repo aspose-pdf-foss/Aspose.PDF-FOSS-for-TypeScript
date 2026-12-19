@@ -880,6 +880,8 @@ export class OptionalContent {
     return out;
   }
 
+  /** First layer with this exact name, or undefined. If names repeat,
+   *  select the intended handle from Layers before removing a layer. */
   GetLayer(name: string): Layer | undefined {
     return this.Layers.find((l) => l.Name === name);
   }
@@ -1028,6 +1030,12 @@ export class OptionalContent {
     return layer;
   }
 
+  /** Delete a layer of this document, its marked content and matching
+   *  annotations. Membership through either /OCGs or a nested /VE counts.
+   *  Page /Properties references to surviving membership dictionaries keep
+   *  their other members. Entries for the deleted layer and dictionaries
+   *  emptied by the removal are dropped. To hide it in the default
+   *  configuration while keeping its content, set `layer.Visible = false`. */
   RemoveLayer(layer: Layer): void {
     const p = this.ocProps();
     if (!p) return;

@@ -1,5 +1,9 @@
 # Large classic file output verification
 
+For `qgqh.5`, compare [the ordinary full write](../../../README.md#read-and-write-large-pdfs)
+with [buffered saves and streamed merges](2026-12-19-whole-document-merge.md#large-file-checks).
+The classic ten-digit limit applies to individual object offsets.
+
 On Windows x64 with Node 24.16.0, a sparse input contained one page and an
 opaque stream of 2 GiB plus 17 bytes. Its final four bytes spelled `last`.
 The writer process opened the input with `Document.OpenFile` and explicitly

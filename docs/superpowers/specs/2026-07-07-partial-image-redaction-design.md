@@ -1,5 +1,8 @@
 # Partial image redaction (clip + re-encode) — design
 
+> `1hw` added 12-bit DCT decoding with 8-bit output for partial redaction.
+> See the [saved image checks](../notes/2026-12-16-redaction-coverage.md#partial-redaction-of-a-12-bit-jpeg).
+
 **Issue:** aspose-pdf-foss-for-ts-gq8
 **Date:** 2026-07-07
 **Status:** approved (brainstorming)

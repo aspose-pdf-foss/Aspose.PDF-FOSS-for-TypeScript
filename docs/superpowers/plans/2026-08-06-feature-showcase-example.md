@@ -2,7 +2,8 @@
 
 > `ar2o`, `4p2w` · The current showcase draws [pending outlines](../../../examples/feature-showcase/redaction.ts)
 > and imports its [shared SVG wordmark](../../../examples/feature-showcase/furniture.ts) once on a template.
-> See [the review check](../notes/2026-12-16-redaction-coverage.md#pending-marks-and-flattening) and [SVG placement](../notes/2026-12-18-authoring.md#reusing-svg-artwork).
+> Keep labels separate from the [review outlines](../notes/2026-12-16-redaction-coverage.md#pending-marks-and-flattening).
+> The corner stamps share one size. For other sizes check [filter resolution](../notes/2026-12-18-authoring.md#svg-filter-resolution).
 
 > `cyiw`, `25u9`, `g6nt` · See [proof sheets, block rotation and text metrics](../notes/2026-12-19-proof-sheets-and-text.md).
 > The [current showcase](../../../examples/feature-showcase/) uses framed N-up cells

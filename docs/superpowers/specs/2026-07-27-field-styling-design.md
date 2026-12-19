@@ -34,8 +34,9 @@ Out of scope, deliberately:
   itself, and widening `/DA` too is churn this issue does not need.
 - **Per-option radio styling.** A radio group styles as a unit. Nothing wants
   one button in a group to differ from the rest.
-- **`/MK /R`** (widget rotation). `widgetGeom` already reads it; nothing writes
-  it. Orthogonal to colour and filed nowhere because nothing needs it.
+- **Widget rotation** shipped in [`26w0`](2026-08-04-push-button-layouts-rotation-icon-design.md).
+  The [`rotate` option](../../../README.md#field-styling) writes `/MK /R`
+  at creation or on restyling. Set it to zero to restore upright contents.
 - **Beveled as the push-button default.** See "Push button defaults" below.
 
 ## Architecture
@@ -236,7 +237,7 @@ Everything needed is nonetheless still there:
 |---|---|
 | `caption`, `rolloverCaption`, `downCaption` | `/MK /CA`, `/RC`, `/AC` |
 | `position` | `/MK /TP`, inverted through `TP_FOR` |
-| icon | the existing `/AP /N` stream's `/Resources /XObject /BtnIco` |
+| icon | The existing `/AP /N` stream's `/Resources /XObject /BtnIco`, falling back to the indirect `/MK /I` icon. |
 
 So `buttonap.ts` gains `regeneratePushButtonAP(doc, widget, acro)`, which reads
 those back and calls the existing builder. The icon is carried as an already

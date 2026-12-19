@@ -1,5 +1,10 @@
 # Tagged Table Authoring Implementation Plan
 
+> `7efj` · See the [current example](../../../README.md#tagged-tables) and
+> [pagination checks](../notes/2026-12-18-authoring.md#tagged-table-authoring).
+> The tagger now records effective row spans too. `UntaggedContent`
+> is a warning per page. Check the actual cell roles and stream wrappers.
+
 > **For agentic workers:** REQUIRED SUB-SKILL: Use superpowers:subagent-driven-development (recommended) or superpowers:executing-plans to implement this plan task-by-task. Steps use checkbox (`- [ ]`) syntax for tracking.
 
 **Goal:** Give `page.AddTable` a `{ tagged: true }` mode that emits `/Table > /TR > /TD` (and `/TH`) logical structure, with cell backgrounds and borders as artifacts, so a tagged document containing a table stops failing `ValidatePdfUa`'s `UntaggedContent`.

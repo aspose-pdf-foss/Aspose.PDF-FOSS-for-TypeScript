@@ -39,17 +39,16 @@ export interface AddTableOptions {
    *  the anchor's top inset (`anchor.CropBox.y1 - top`). Only used in auto
    *  mode. */
   topMargin?: number;
-  /** Emit /Table + /TR + /TD logical structure into the document structure tree.
-   *  Default false, in which case output is byte-identical to an untagged call.
-   *  Cell text is tagged into its cell element (a /TH for the repeating-header
-   *  rows and for cells marked with `header`, a /TD otherwise); cell images get
-   *  a /Figure under their cell; cell backgrounds, cell borders and the outer
-   *  border are marked as /Artifact. */
+  /** Emit a Table with one TR per printed row, including repeated headers.
+   *  Defaults to false even when a structure tree exists. Repeating rows
+   *  infer column headers unless the cell overrides `header`. Cell text
+   *  belongs to its TH or TD. A meaningful cell image gets a Figure before
+   *  the text. Backgrounds, borders and decorative images are artifacts. */
   tagged?: boolean;
-  /** Element to append the /Table under. Default: the structure tree root. When
-   *  this element is itself a /Table it is *reused* rather than nested, which is
-   *  how a manual-pagination loop keeps one table across pages — pass back
-   *  {@link AddTableResult.struct}. Requires `tagged: true`. */
+  /** Append under this indirect element in the same document. Requires
+   *  `tagged: true`. Defaults to the structure tree root. A Table parent
+   *  receives the new rows directly. Pass {@link AddTableResult.struct}
+   *  here with the remainder to continue one table across pages. */
   structParent?: StructElement;
   /** Called for each cell whose resolved face cannot draw some or all of its
    *  text. Opt-in; a caller who passes nothing gets the previous silence.
@@ -347,11 +346,10 @@ export function paintRowSlice(
     { x, bottom: sliceTop - h, w: tableWidth, h }, tagged);
 }
 
-/** Lay out `table` with its top-left corner at (x, top) in PDF user space and
- *  draw its backgrounds, cell text (aligned), and borders into the page's
- *  /Contents. This single-page version draws every row; pagination is layered on
- *  in later tasks. Returns the anchor page and the last row's bottom y. Input
- *  validation is delegated to resolveColumnWidths/measure. */
+/** Lay out from (x, top) in PDF user space. Paint each slice in background,
+ *  image, text and border order. Return a remainder in manual mode or append
+ *  pages in automatic mode. A single TableTagger spans the painted slices
+ *  of a tagged call, with each cell bound to the page where it appears. */
 export function drawTable(
   doc: Document, page: Page, table: TableBuilder,
   x: number, top: number, opts: AddTableOptions,

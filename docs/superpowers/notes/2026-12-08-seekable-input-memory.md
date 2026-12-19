@@ -1,5 +1,9 @@
 # Peak memory when opening a PDF
 
+For `qgqh.4`, see [reader lifetime and limits](../../../README.md#read-and-write-large-pdfs).
+The threshold here applies to one input. [File merges](2026-12-19-whole-document-merge.md#large-file-checks)
+can use positional reads for smaller files whose combined size qualifies.
+
 On Windows x64 with Node 24.16.0, four fresh processes opened PDFs containing
 one page, a title and an unread stream. Each process loaded the compiled
 library, opened its input, checked the title and page count, and recorded

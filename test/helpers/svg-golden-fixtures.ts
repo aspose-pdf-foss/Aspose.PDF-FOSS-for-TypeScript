@@ -169,8 +169,8 @@ export const GOLDEN_FIXTURES: GoldenFixture[] = [
     probes: [
       // The mirror image of isolated-blend-group. Not isolated, the inner
       // Multiply sees the yellow page and cyan × yellow reads green. Rendered
-      // isolated it would read (0,255,255) — which is what ToSvg emits today,
-      // because the /BBox clip wrapper establishes a stacking context (7wg).
+      // isolated it would read (0,255,255). That was the failure in 7wg
+      // before path clips moved from a group wrapper to painted leaves.
       { x: 100, y: 100, rgb: GREEN, note: 'inner blend must reach the page backdrop' },
       { x: 20, y: 20, rgb: YELLOW, note: 'page backdrop outside the group' },
     ],

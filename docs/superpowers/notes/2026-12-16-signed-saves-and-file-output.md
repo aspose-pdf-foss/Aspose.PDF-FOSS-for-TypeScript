@@ -46,6 +46,8 @@ retain the removed data. See the [edit regressions](2026-12-17-signature-evidenc
 ## Later file writers
 
 The original 18 Node writers were joined by `mergePdfFiles` in `ac063da4`.
+Compare the [buffered and streamed paths](2026-12-19-whole-document-merge.md#large-file-checks)
+on both sides of the combined input threshold.
 [Merge tests](../../../test/merge-pdf-files.test.ts) cover exclusive output
 and cancellation. [Seekable input tests](../../../test/seekable-open.test.ts)
 cover saving over an input path with live readers and discarding incomplete

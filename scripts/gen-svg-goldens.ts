@@ -8,8 +8,12 @@
 // being recorded in package.json, so the library's dependency tree is unchanged
 // (a later `npm install`/`npm ci` prunes them; just re-run the first command):
 //
-//   npm i --no-save tsx puppeteer @resvg/resvg-js
-//   npx tsx scripts/gen-svg-goldens.ts
+//   npm install --no-save --package-lock=false tsx@4.23.1 puppeteer@25.3.0 @resvg/resvg-js@2.6.2
+//   node --import tsx scripts/gen-svg-goldens.ts
+//
+// Run in a disposable checkout. Passing fixtures overwrite PNGs. A SKIP
+// leaves any old file in place, so review the summary and compare the
+// printed hashes with test/fixtures/svg/PROVENANCE.md before updating it.
 import { createHash } from 'node:crypto';
 import { mkdirSync, writeFileSync } from 'node:fs';
 import { dirname, join } from 'node:path';

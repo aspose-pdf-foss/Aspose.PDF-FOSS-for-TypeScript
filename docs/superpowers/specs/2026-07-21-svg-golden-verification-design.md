@@ -1,5 +1,8 @@
 # SVG Transparency Golden Verification — Design
 
+> `0k7` added Chrome reference images cross-checked with resvg.
+> See the [current SVG checks](../notes/2026-12-18-page-rendering.md#svg-transparency-checks).
+
 Issue: `aspose-pdf-foss-for-ts-0k7`. Follows `a6i` (render transparency) and its
 spec, `2026-07-21-render-transparency-design.md`.
 

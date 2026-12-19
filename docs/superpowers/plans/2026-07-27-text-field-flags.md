@@ -1,5 +1,8 @@
 # Text-Field Flags Implementation Plan
 
+> `0sln` · [Spelling and scrolling flags](../../../README.md#set-text-editing-flags)
+> · [Current verification checks](../notes/2026-12-18-form-template-editing.md#text-editing-flags)
+
 > **For agentic workers:** REQUIRED SUB-SKILL: Use superpowers:subagent-driven-development (recommended) or superpowers:executing-plans to implement this plan task-by-task. Steps use checkbox (`- [ ]`) syntax for tracking.
 
 **Goal:** Add the text-field flags — Multiline, Password, Comb, MaxLen,

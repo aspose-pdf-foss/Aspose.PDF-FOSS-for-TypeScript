@@ -4,9 +4,11 @@ import { baseMatrix } from './pagerender.js';
 import type { Rect } from './text.js';
 
 export interface PageSliceCut {
-  /** 1-based source page. */
+  /** 1-based source page. Select a given page at most once per call. */
   page: number;
-  /** Increasing distances down from the displayed CropBox top, in PDF user-space units. */
+  /** Strictly increasing distances from the displayed CropBox top in PDF
+   *  user units, each inside the page. These are cumulative cut positions.
+   *  An empty array keeps the page whole. */
   heights: readonly number[];
 }
 

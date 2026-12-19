@@ -49,8 +49,9 @@ function containsBox(outer: Rect, inner: Rect): boolean {
   return inner[0] >= outer[0] && inner[1] >= outer[1] && inner[2] <= outer[2] && inner[3] <= outer[3];
 }
 
-/** Retain encoded crops across pages. The much larger page canvas lives only
- * while processing the current page; the detector returns regions in page order. */
+/** Keep the unrotated PDF box for label filtering. Use the displayed width
+ *  and height for PNG resolution and document layout. Retain encoded crops
+ *  across pages and render only the current page's regions. */
 export function* figureCropSteps(doc: Document, pages: Page[], context: OperationContext): OperationSteps<FigureCrops> {
   const byPage = new Map<Page, FigureCrop[]>();
   const byTag = new Map<PdfDict, FigureCrop[]>();

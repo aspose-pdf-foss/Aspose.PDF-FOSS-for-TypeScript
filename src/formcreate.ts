@@ -278,11 +278,11 @@ export interface TextFieldInit extends FieldInit {
   /** /Ff RichText (spec bit 26): the value is a rich text string. Pair it with
    *  `richTextValue` for the /RV payload. */
   richText?: boolean;
-  /** /Ff DoNotSpellCheck (spec bit 23): the viewer does not spell-check what is
-   *  typed here. */
+  /** Ask the viewer to skip spelling checks during editing (/Ff bit 23).
+   *  Defaults to false. See TextField.DoNotSpellCheck. */
   doNotSpellCheck?: boolean;
-  /** /Ff DoNotScroll (spec bit 24): the field refuses text past what its box
-   *  holds instead of scrolling. */
+  /** Ask the viewer to stop input when the visible box fills (/Ff bit 24).
+   *  Defaults to false. This flag does not truncate a supplied value. */
   doNotScroll?: boolean;
   /** /RV: the rich text markup. Requires `richText`; `value` still carries the
    *  plain-text equivalent, which is what the generated appearance draws. */
@@ -742,10 +742,14 @@ export interface PushButtonInit extends FieldInit {
   rolloverCaption?: string;
   /** /MK /AC — the caption while pressed. Defaults to `caption`. */
   downCaption?: string;
-  /** JPEG or PNG bytes, drawn into the appearance streams. */
+  /** JPEG or PNG bytes. The three appearance states share one icon form
+   *  published in /MK /I. Its aspect ratio is preserved in the allotted area. */
   icon?: Uint8Array;
-  /** /MK /TP layout — one of the seven in table 189. Default 'caption-only',
-   *  or 'icon-only' when an icon is given without a caption. */
+  /** Layout in the button's local coordinates, before widget rotation.
+   *  Defaults to 'caption-only', or 'icon-only' with an icon and no caption.
+   *  With an icon and a nonempty caption, specify a layout explicitly.
+   *  'icon-below-caption', 'icon-left-of-caption' and 'icon-right-of-caption'
+   *  map to /MK /TP 3, 4 and 5 respectively. */
   iconPosition?: ButtonIconPosition;
   /** The activation action, written to /A. */
   action?: PdfAction;

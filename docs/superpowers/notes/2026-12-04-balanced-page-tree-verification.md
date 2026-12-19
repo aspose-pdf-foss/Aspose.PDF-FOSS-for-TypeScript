@@ -1,5 +1,10 @@
 # Balanced page-tree fanout measurements
 
+For `y8zk.5`, see [how to enable balancing](../../../README.md#balance-the-page-tree-on-save)
+and the [current save and reopen checks](2026-12-19-page-layout-and-output.md#balanced-page-trees).
+The fanouts below compare benchmark candidates. The public option is a
+boolean and the writer uses 32 when enabled.
+
 The opt-in writer uses at most **32 children per node**. On 8,192 synthetic pages, this reduced the mean number of child references examined by a count-guided lookup from 4,096.5 to 37.5 and added 39,456 bytes (5.1%) to classic output. Fanout 16 saved another 10.5 references per lookup at the cost of 29,896 more bytes. Fanout 64 saved 16,728 bytes and raised the mean to 66.5 references. The two content-heavy documents gained less than 0.04% in classic file size at 32. Poppler timings give little reason to enable balancing automatically.
 
 | Corpus | Max kids | Classic bytes | Compressed bytes | Mean child refs | Poppler ms |

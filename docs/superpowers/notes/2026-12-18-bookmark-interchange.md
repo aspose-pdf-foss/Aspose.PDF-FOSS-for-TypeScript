@@ -7,6 +7,7 @@ by the intended reader. The XML methods exchange PDF navigation. The
 
 | Issue | Implementation | Regression checks |
 |---|---|---|
+| `n4mi.4` · `cea1d5d2` | [Java projection](../../../src/bookmarkxml.ts) and [staged append](../../../src/bookmarkxmlimport.ts) | [Java checks](2026-12-19-interactive-actions-and-stamps.md#java-bookmark-xml) cover page numbers, heading preservation and atomic append on conversion loss. |
 | `eti2.1` · `4f7e878b` | [Byte decoding and staged append](../../../src/bookmarkxmlimport.ts) | [C# tests](../../../test/csharp-bookmark-xml.test.ts) compare original bytes with decoded text, declared Latin-1, UTF-8 and invalid input. |
 | `eti2.2` · `7f32c235` | [Outline projection](../../../src/bookmarkxml.ts) and [nested titles](../../../src/titlebookmarkxml.ts) | [C++ tests](../../../test/cpp-bookmark-xml.test.ts) check reopened targets and styles, all eight views, Unicode, conflicting attributes and loss paths. |
 | `eti2.3` · `8bc4ae33` | [HTML output](../../../src/bookmarkhtml.ts) | [Index tests](../../../test/bookmark-html.test.ts) parse nested lists, compare link targets and check warnings in outline order. |
@@ -46,10 +47,12 @@ can re-export matching XML after changing a view. Inspect the PDF too.
 
 On Node.js 24.16.0 the [C++ example](../../../README.md#exchange-bookmarks-with-cpp)
 produced the exact `actions.xml` text. The receiving PDF reopened with
-`intro` on page 2 and a bookmark still targeting the name. For the Java
-and C# snippets use two one-page documents and a heading with one child
-targeting page 1. Use XYZ with zero zoom for Java and Fit for C#. Each
-import returned two titles and no losses.
+`intro` on page 2 and a bookmark still targeting the name. The
+[Java example](../../../README.md#exchange-bookmarks-with-java) creates
+two one-page documents, imports a heading and a child with the default
+XYZ view and reopens the existing root before the new one. For the C#
+snippet use two open one-page documents and a heading with one child
+targeting page 1 with Fit. Each import returns two titles and no losses.
 
 Save the C++ example's target as `manual.pdf` before closing it. The
 [index example](../../../README.md#export-a-bookmark-index) produced

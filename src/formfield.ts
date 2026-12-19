@@ -335,13 +335,11 @@ export class Field {
     this.doc.markModified();
   }
 
-  /** Bake just this field into static page content: draw each of its widgets'
-   *  appearances into their page's /Contents, drop those widgets from /Annots,
-   *  and unwire the field from /AcroForm /Fields. Sibling fields stay
-   *  interactive — this is the per-field counterpart to `Document.FlattenForm`,
-   *  which does the whole form and deletes /AcroForm. Returns the number of
-   *  widgets baked. The handle is dead afterwards: `doc.Form` rebuilds per
-   *  access and will no longer list this field. */
+  /** Bake this field's visible appearances, then remove the field and all
+   *  its widgets. Returns the number baked, which can be zero. Resolvable
+   *  widget tags follow the painted content in reading order. Sibling fields
+   *  stay interactive and any XFA packets remain unchanged. Read doc.Form
+   *  again after flattening. This field handle is no longer live. */
   Flatten(opts: FieldAppearanceOptions = {}): number {
     this.GenerateAppearance(opts);   // a widget with no /AP has nothing to bake
     return flattenFieldWidgets(this.doc, this.Dict, this.Widgets);
@@ -593,14 +591,14 @@ export class TextField extends Field {
   get RichText(): boolean { return (this.ff & FF_RICHTEXT) !== 0; }
   set RichText(v: boolean) { this.setFlag(FF_RICHTEXT, v); }
 
-  /** /Ff DoNotSpellCheck (spec bit 23): the viewer does not spell-check what is
-   *  typed here. An editing hint only — nothing we generate reads it. */
+  /** Ask the viewer to skip spelling checks (/Ff bit 23). The setter
+   *  regenerates the appearance using the same text layout rules. */
   get DoNotSpellCheck(): boolean { return (this.ff & FF_DONOTSPELLCHECK) !== 0; }
   set DoNotSpellCheck(v: boolean) { this.setFlag(FF_DONOTSPELLCHECK, v); }
 
-  /** /Ff DoNotScroll (spec bit 24): the field refuses text past what its box
-   *  holds instead of scrolling. An editing hint only — the appearance we
-   *  generate draws the value it is given either way. */
+  /** Ask the viewer to restrict input to the visible box (/Ff bit 24).
+   *  Setting this flag regenerates the appearance without truncating Value
+   *  or changing MaxLen. Check application-supplied values separately. */
   get DoNotScroll(): boolean { return (this.ff & FF_DONOTSCROLL) !== 0; }
   set DoNotScroll(v: boolean) { this.setFlag(FF_DONOTSCROLL, v); }
 
@@ -690,11 +688,9 @@ export class ChoiceField extends Field {
     this.setFlag(FF_MULTISELECT, v);
   }
 
-  /** Append an option to /Opt. Rejects a duplicate export, as creation does —
-   *  /V holds the export, so two options sharing one make the value ambiguous.
-   *
-   *  Appending cannot disturb /I: the new entry lands past every existing
-   *  index. Removal is the direction that has to renumber. */
+  /** Append a string or { export, display? } and regenerate the appearance.
+   *  Existing selections and indices stay in place. A malformed option or
+   *  empty export throws TypeError. A duplicate export throws RangeError. */
   AddOption(option: ChoiceOption): void {
     const add = normalizeOption(option, 'option');
     const options = parseOptions(this.doc, this.Dict);
@@ -705,12 +701,10 @@ export class ChoiceField extends Field {
     this.doc.markModified();
   }
 
-  /** Remove the option exported as `exportValue`, keeping /V, /I and /TI
-   *  consistent with the shortened list.
-   *
-   *  Matching is on the export half only. That is the identity /V carries, so
-   *  accepting a display string would let a caller remove an option by a name
-   *  no other API takes. */
+  /** Remove by exact export value and regenerate the appearance. Drop that
+   *  selection, rebuild /I and clamp /TI if it falls past the list. Other
+   *  selections and unrelated typed text on editable combos survive.
+   *  A non-string throws TypeError. An unknown export throws RangeError. */
   RemoveOption(exportValue: string): void {
     if (typeof exportValue !== 'string')
       throw new TypeError('exportValue must be a string');

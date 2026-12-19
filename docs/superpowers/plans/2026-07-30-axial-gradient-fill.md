@@ -1,5 +1,8 @@
 # Axial Gradient Fills Implementation Plan
 
+> `menf` · [Gradient strokes and independent opacity masks](../../../README.md#draw-a-gradient-stroke)
+> · [Current verification checks](../notes/2026-12-18-authoring.md#gradient-strokes)
+
 > **For agentic workers:** REQUIRED SUB-SKILL: Use superpowers:subagent-driven-development (recommended) or superpowers:executing-plans to implement this plan task-by-task. Steps use checkbox (`- [ ]`) syntax for tracking.
 
 **Goal:** Add `PageGraphics.setFillGradient()` so callers can fill vector paths with an axial (linear) `ShadingType 2` gradient, on a colour-stop model shared with the existing SVG import path.

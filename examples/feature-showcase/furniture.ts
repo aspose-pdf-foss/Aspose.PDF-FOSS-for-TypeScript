@@ -2,8 +2,9 @@ import type { Document, Page } from '../../src/index.js';
 import { pageHeight, pageWidth } from './theme.js';
 import { asposeLogo } from './assets.js';
 
-/** Parse the wordmark once on a template page, then reuse the drawing
- *  across the document. The cover and TOC carry their own branding. */
+/** Import the wordmark once at its final size and reuse it across pages.
+ *  All placements share the same dimensions, so any rasterized filters
+ *  keep their original resolution. The cover and TOC carry their own branding. */
 export function stampLogoOnEveryPage(doc: Document, skip: Page[]): void {
   const skipNumbers = new Set(skip.map((p) => p.Number));
   const pages = doc.Pages.filter(p => !skipNumbers.has(p.Number));

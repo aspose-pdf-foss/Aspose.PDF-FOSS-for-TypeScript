@@ -1,5 +1,8 @@
 # ToSvg: clips as leaf attributes, not wrapper groups
 
+> `0k7` added Chrome reference images cross-checked with resvg.
+> See the [current SVG checks](../notes/2026-12-18-page-rendering.md#svg-transparency-checks).
+
 `aspose-pdf-foss-for-ts-7wg`. Split out of `aspose-pdf-foss-for-ts-bbu`, which
 keeps the raster half (backdrop removal for non-isolated groups).
 

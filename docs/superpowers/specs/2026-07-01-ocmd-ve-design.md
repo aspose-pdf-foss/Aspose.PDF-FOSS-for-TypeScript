@@ -1,5 +1,8 @@
 # OCMD `/VE` Interpretation (3sn) — Design
 
+> `10p` added cleanup of indirect page membership dictionaries after layer deletion.
+> See the [membership and removal checks](../notes/2026-12-19-layer-removal.md).
+
 Issue: `aspose-pdf-foss-for-ts-3sn` — *OCG: interpret OCMD /VE visibility expressions*.
 
 `refMatchesLayer` (src/ocg.ts) handles OCMD `/OCGs` membership but not the `/VE`
@@ -182,9 +185,9 @@ Resolution rules, restated:
   documented, not special-cased further.
 - `isRefVisible` reads only the config arrays, so `/VE` leaves need not be
   registered `Layer`s.
-- `RemoveLayer` uses `/VE` only for the drop decision; it does **not** prune the
-  target out of surviving OCMD `/VE`/`/OCGs` trees (pre-existing behavior for
-  `/OCGs`; out of scope — possible follow-up).
+- The original `3sn` scope used `/VE` for the drop decision. The follow-up
+  `10p` also prunes removed members from both `/VE` and `/OCGs` in
+  surviving indirect page property dictionaries.
 
 ## Public surface
 
@@ -215,6 +218,6 @@ Build OCMDs with `/VE` trees and `/P` policies referencing existing layers:
 
 ## Non-goals
 
-- Pruning deleted layers out of surviving OCMD `/VE`/`/OCGs` trees.
+- Membership cleanup shipped separately in `10p`.
 - Authoring `/VE` expressions (creating OCMDs) — read/resolve only.
 - Rendering or content-visibility filtering during text extraction.

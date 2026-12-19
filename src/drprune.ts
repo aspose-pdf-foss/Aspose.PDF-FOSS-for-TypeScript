@@ -90,8 +90,11 @@ export function collectResourceRefs(ops: readonly ContentOp[], out: Set<string>)
 export interface DrPruneResult {
   /** Qualified keys removed, e.g. 'Font/TiBo'. */
   removed: string[];
+  /** Raw stream bytes made unreachable by this pass. Removing a name can
+   *  save zero stream bytes, for example when a page shares the resource. */
   bytesSaved: number;
-  /** Set when the pass declined to run; `removed` is then empty. */
+  /** Reason for declining the pass (XFA or an incomplete scan). An explicit
+   *  opt-out and an ordinary no-op both leave this undefined. */
   skipped?: string;
 }
 
@@ -240,10 +243,9 @@ export function pruneDefaultResources(doc: Document): DrPruneResult {
 export function* pruneDefaultResourcesSteps(doc: Document, context: OperationContext): OperationSteps<DrPruneResult> {
   const acro = doc.resolve(doc.catalog().get('AcroForm'));
   if (!isDict(acro)) return { removed: [], bytesSaved: 0 };
-  // An XFA packet names /DR faces and txgg documented that we never read it. A
-  // scan that structurally cannot see those references is not complete, and
-  // "unused" is exactly the conclusion it must not draw. Editing a hybrid
-  // document stays allowed — concluding something in it is dead does not.
+  // AcroForm edits can leave XFA intact (txgg). The PDF operator scan below
+  // cannot account for resources named inside those packets, even when the
+  // dataset API can read their answers. Check before looking for /DR.
   if (acro.has('XFA')) {
     return {
       removed: [], bytesSaved: 0,

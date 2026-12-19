@@ -1,5 +1,9 @@
 # Typed FreeText + Popup Annotations Implementation Plan
 
+> `cu3b` · The historical `wrapTextBody` signature below predates the
+> required font key. The [FreeText builder](../notes/2026-12-18-authoring.md#freetext-appearance-fonts) now passes the key it
+> registers in the normal appearance, including for callouts.
+
 > **For agentic workers:** REQUIRED SUB-SKILL: Use superpowers:subagent-driven-development (recommended) or superpowers:executing-plans to implement this plan task-by-task. Steps use checkbox (`- [ ]`) syntax for tracking.
 
 **Goal:** Add typed handle classes, `Page.Add*` create APIs, live accessors, and generated `/AP` appearance for `/FreeText` (including callout leaders) and `/Popup` annotations, mirroring the Line/Square/Circle patterns from i1p sub-issue 1.

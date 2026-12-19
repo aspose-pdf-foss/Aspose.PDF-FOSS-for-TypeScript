@@ -16,6 +16,16 @@ images it extracted matched the corresponding source samples.
 Only the two inputs and the final PDF remained when the merge returned.
 The benchmark removed its temporary directory and exited successfully.
 
+## Repeat measurement
+
+On 2026-12-19 the same script with Node 24.16.0 and qpdf 12.3.2 on
+Windows x64 reproduced the output size, xref offset, page boxes and
+both image digests above. The worker reported 124,812 KiB before merging
+and 245,400 KiB peak RSS after 31.93 seconds of merging. Timing and
+memory vary with the run. Use the page order and extracted samples as
+correctness checks. See [streaming eligibility](../../../README.md#merge-pdf-files-on-disk)
+and [the smaller boundary tests](2026-12-19-whole-document-merge.md#large-file-checks).
+
 ## Reproduction
 
 From the repository root, run `npm run build` and then

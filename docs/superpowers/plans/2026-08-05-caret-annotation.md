@@ -1,5 +1,9 @@
 # Caret Annotation Implementation Plan
 
+> `cu3b` · The paragraph glyph uses `AP_FONT_KEY`. The related FreeText
+> mismatch is fixed. Check [each appearance's font resources](../notes/2026-12-18-authoring.md#freetext-appearance-fonts) when
+> changing the body or regenerating an imported annotation.
+
 > **For agentic workers:** REQUIRED SUB-SKILL: Use superpowers:subagent-driven-development (recommended) or superpowers:executing-plans to implement this plan task-by-task. Steps use checkbox (`- [ ]`) syntax for tracking.
 
 **Goal:** Add a `/Caret` text-insertion annotation — `page.AddCaret` — drawn as a concave-sided filled wedge with an optional paragraph symbol, and teach `regenerateAppearance` to draw one.

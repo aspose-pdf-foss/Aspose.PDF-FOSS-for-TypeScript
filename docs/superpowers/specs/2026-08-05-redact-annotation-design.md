@@ -1,7 +1,12 @@
 # Redact annotation: mark mode, overlay text and style
 
+> `mssf`, `nmjf` · Applying a mark now handles [overlapping annotations](../notes/2026-12-16-redaction-coverage.md#overlapping-annotations-and-fields)
+> and [marks the replacement](../notes/2026-12-16-redaction-coverage.md#marker-and-overlay-tagging) when a structure tree exists.
+
 > `ar2o` · A pending mark outlines each quad. Flattening consumes the mark
 > and leaves the original content intact. See [preview checks](../notes/2026-12-16-redaction-coverage.md#pending-marks-and-flattening).
+> The [page warning](../notes/2026-12-16-redaction-coverage.md#what-the-warning-can-establish)
+> checks the applied fill. Test the pending annotation through its appearance.
 
 > [Applying a mark](../../../README.md#mark-then-apply) uses each quad's
 > bounding rectangle for glyphs, images and supported paths. Saving a
@@ -123,11 +128,11 @@ redacted and the op indices are off by the length of an earlier edit.
 `AddRedact` installs an `/AP /N` that strokes each quad's outline in `/C`, with
 no fill. The content underneath stays readable.
 
-**Invariant:** an unapplied mark must not look like an applied redaction. Both
-`ToImage`/`ToSvg` and `FlattenAnnotations` composite `/AP /N`, so an `/AP` that
-previewed the final `/IC` fill would render a document whose text is still fully
-extractable as though it were already redacted — the classic redaction failure,
-manufactured by us. The outline is the whole point: it reads as pending.
+**Decision `ar2o`.** `ToImage`, `ToSvg` and `FlattenAnnotations` use the
+same normal appearance. An opaque preview could hide extractable text
+in all three. Keep `/IC` and `/OverlayText` for application. A review
+label drawn separately with `AddText` belongs to page content and can
+outlive the mark. See the [consumer checks](../../../test/redact-mark-preview.test.ts).
 
 ## Apply pipeline
 

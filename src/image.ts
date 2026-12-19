@@ -116,7 +116,9 @@ export class ImageInfo {
    *  image codec. A JPX stream can still be wrapped in Flate. */
   get RawData(): Uint8Array { return this.stream.raw; }
 
-  /** Decode the filter chain. DCTDecode passes JPEG bytes through.
+  /** Decode the filter chain. DCTDecode passes encoded JPEG bytes through,
+   *  including 12-bit DCT data. Rendering and partial redaction decode
+   *  that data to 8-bit samples.
    *  CCITTFaxDecode and JBIG2Decode return byte-aligned rows, MSB first.
    *  A set bit means black for default CCITT and white for default
    *  DeviceGray JBIG2. For JBIG2 this selects the first embedded page,

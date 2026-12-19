@@ -1,5 +1,8 @@
 # Cropped figure export implementation plan
 
+> `6q7v.2` reached main at `0aa17c93`. See [crop ownership and size](../notes/2026-12-19-reflow-figures.md#crop-ownership-and-size)
+> for reopened exports, label placement and physical dimensions.
+
 Implement the [approved design](../specs/2026-12-04-reflow-figure-crops-design.md) for issue `6q7v.2` in TypeScript with Vitest and zero runtime dependencies.
 
 1. Reopen tagged and untagged PDF fixtures with path artwork, interior labels and neighboring text. Check the image bytes and editable text through the public HTML, Markdown and DOCX exports. Include page rotation, external assets and the fixed-layout route. Run the tests before changing the exporters.

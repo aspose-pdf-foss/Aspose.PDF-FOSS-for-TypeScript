@@ -9,6 +9,59 @@ For [record filling](2026-12-19-interactive-forms-and-xfa.md), check the
 snapshot before the generator advances and retained widgets after merging.
 Use the same guide to compare custom calculations and display values.
 
+## Text editing flags
+
+Run the [product code example](../../../README.md#set-text-editing-flags)
+for `0sln`. On a fresh field, check each flag separately and then together.
+The [literal flag checks](../../../test/fieldflags.test.ts) use 4194304
+for `DoNotSpellCheck` and 8388608 for `DoNotScroll` (bits 23 and 24).
+Start with `required: true` as a control. Clear one editing flag, then
+reopen and verify the other flag, `Required`, `Value` and `MaxLen`.
+
+Compare the lower-case creation options in [formcreate.ts](../../../src/formcreate.ts)
+with the live setters in [formfield.ts](../../../src/formfield.ts) and a
+fresh [inventory](../../../src/fieldinventory.ts). The setters regenerate
+the widget appearance. Compare the drawn text and layout, since the
+stream identity can change. Test spelling and scrolling in the target
+viewer separately from the saved flags.
+
+## Editing choice options
+
+Run the [country and size example](../../../README.md#edit-combo-box-and-list-box-options)
+for `as76`. Check [the option parser](../../../src/choiceopt.ts) and
+[mutation tests](../../../test/form-create.test.ts) against the reopened PDF.
+
+| Edit | Expected result |
+|---|---|
+| Append `fr` with display label `France` | `Options` ends in `fr`. The appearance shows `France`. Existing selections stay put. |
+| Remove selected `us` before selected `gb` | `/V` retains `['gb']` and `/I` becomes `[0]`. The United Kingdom row remains highlighted. |
+| Remove the final selected export | `/V` and `/I` disappear. `Value` reads as an empty string. |
+| Shorten a scrolled list past its first visible row | `/TI` moves to the last available row. Empty the list and check that `/TI` disappears. |
+| Remove `Medium` from the editable combo | The typed value `Custom` survives. |
+
+Try a duplicate export, a display label in place of its export, an empty
+addition and a non-string removal key. Check that the option list is
+unchanged. Compare [inventory snapshots](../../../test/field-inventory.test.ts)
+before and after a successful edit.
+
+## Push button layouts
+
+For `26w0`, pass [these PNG bytes](../../../test/fixtures/svg-input/icon.png)
+to [makeResetButton](../../../README.md#position-a-push-button-icon).
+Repeat with `icon-below-caption`, `icon-left-of-caption` and
+`icon-right-of-caption`. Expect `/MK /TP` 3, 4 and 5 respectively.
+Check the caption in the top, right and left regions before rotation.
+
+1. Compare [region tests](../../../test/buttonap.test.ts) for wide and
+   narrow buttons. Inspect normal, hover and pressed captions. The three
+   appearances should share the `/MK /I` form and its image.
+2. Reopen, call `SetStyle({ rotate: 90 })`, save and reopen again.
+   Check `/MK /R`, unchanged `/Rect`, the layout, action and all three
+   appearances. Compare [restyling tests](../../../test/form-style.test.ts)
+   for icon reuse and the fallback to `/MK /I` when `/AP` is missing.
+3. Try a caption with an icon and no layout, then an icon layout
+   without bytes. Both should raise `RangeError` before creating a field.
+
 ## Field identity and page ownership
 
 Use the [shared field example](../../../README.md#share-a-form-field-across-pages)
@@ -60,6 +113,10 @@ only `client.city` survives. Page 1 has one widget and page 2 has none.
   object reachable. Check the [tagged widget tests](../../../test/struct-remove.test.ts)
   for stale object references and parent-tree entries as well.
 
+Compare [removal and flattening](2026-12-19-form-removal-and-flattening.md)
+on identical inputs. Recheck saved XFA answers and run the isolated
+default resource pass after removing the last field that used a face.
+
 Review formulas that name a deleted input separately. Removing entries
 from the calculation order does not rewrite script text. For signed
 approvals follow the [signature checks](../../../README.md#clear-an-approval-signature).
@@ -90,6 +147,10 @@ approvals follow the [signature checks](../../../README.md#clear-an-approval-sig
 ## Focused tests
 
 Run from the repository root.
+
+```sh
+npm test -- test/fieldflags.test.ts test/form-create.test.ts test/field-inventory.test.ts test/buttonap.test.ts test/form-style.test.ts
+```
 
 ```sh
 npm test -- test/form-widgets.test.ts test/form-remove.test.ts test/struct-remove.test.ts test/form-split-widgets.test.ts test/form-edit.test.ts test/form-clone.test.ts test/form-valign.test.ts test/form-noexport.test.ts test/save-recalculate.test.ts test/readme-api.test.ts

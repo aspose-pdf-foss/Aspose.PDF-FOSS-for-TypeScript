@@ -1,5 +1,10 @@
 # Untagged Vector Content Implementation Plan
 
+> `hdsx` · The [shipped rule](../notes/2026-12-18-authoring.md#painted-paths-and-pdfua) checks painted paths and follows
+> marking into Forms. An MCID must resolve. For barcodes, check the label
+> separately from the symbol (`zdae`). The table follow-up shipped as
+> [`7efj`](../notes/2026-12-18-authoring.md#tagged-table-authoring). Check cell tags and decorative paths separately.
+
 > **For agentic workers:** REQUIRED SUB-SKILL: Use superpowers:subagent-driven-development (recommended) or superpowers:executing-plans to implement this plan task-by-task. Steps use checkbox (`- [ ]`) syntax for tracking.
 
 **Goal:** Make `UntaggedContent` report untagged vector content, and give `AddBarcode` and `AddSVGObject` a way to declare their drawing tagged or decorative.

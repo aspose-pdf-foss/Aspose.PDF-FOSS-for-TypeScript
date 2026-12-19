@@ -181,6 +181,10 @@ const headingNestingRule: Rule = (ctx) => {
 
 /** UntaggedContent — page content that is neither tagged nor artifacted.
  *
+ *  The warning covers painted paths, including a bare redaction fill (p7se).
+ *  It identifies the page once. Inspect individual marked sequences to
+ *  distinguish a missed fill from an unmarked caption or table cell.
+ *
  *  **Invariant (`q7hc.2`):** "tagged" means the MCID RESOLVES to an element
  *  through the /ParentTree, not merely that the content carries one. A `BDC`
  *  whose slot was released — or a third-party file whose mapping was never

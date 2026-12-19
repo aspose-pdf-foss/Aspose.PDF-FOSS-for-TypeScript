@@ -1,5 +1,9 @@
 # /DR Resource Pruning Implementation Plan
 
+> `h7g5` · [Current example and report](../../../README.md#prune-unused-form-resources)
+> and [verification checks](../notes/2026-12-19-form-removal-and-flattening.md#default-resources).
+> The implementation now follows retained stream dependencies and reuses parsed operations.
+
 > **For agentic workers:** REQUIRED SUB-SKILL: Use superpowers:subagent-driven-development (recommended) or superpowers:executing-plans to implement this plan task-by-task. Steps use checkbox (`- [ ]`) syntax for tracking.
 
 **Goal:** `doc.Optimize()` removes `/AcroForm /DR` resources nothing in the document can name, so a face a since-removed field registered stops being written by `Save()`.
@@ -865,10 +869,8 @@ Expected: the XFA test FAILS (`skipped` is undefined and `TiBo` is gone). The un
 In `pruneDefaultResources`, between the `/AcroForm` check and the `/DR` lookup:
 
 ```ts
-  // An XFA packet names /DR faces and txgg documented that we never read it. A
-  // scan that structurally cannot see those references is not complete, and
-  // "unused" is exactly the conclusion it must not draw. Editing a hybrid
-  // document stays allowed — concluding something in it is dead does not.
+  // Hybrid AcroForm edits can leave XFA intact (txgg). This resource
+  // scan cannot account for references inside those packets.
   if (acro.has('XFA')) {
     return {
       removed: [], bytesSaved: 0,
@@ -1114,11 +1116,9 @@ kept after `Form.RemoveField` unwired it. `report.dr.removed` names the removed
 keys (`'Font/TiBo'`), and `report.dr.bytesSaved` counts the payload of the
 streams the removal orphaned.
 
-The pass declines outright — reporting `report.dr.skipped` and changing nothing —
-for a document carrying `/AcroForm /XFA`, whose packet can name `/DR` faces this
-library never reads, or one whose appearance streams cannot all be decoded and
-parsed. A scan that cannot prove itself complete does not get to call a resource
-unused.
+The pass sets `report.dr.skipped` and leaves the resource entries in place
+when `/AcroForm /XFA` can hide references from the scan or a required
+appearance or resource stream cannot be read. Other passes can still run.
 ```
 
 - [ ] **Step 3: Extend the Optimize limitation bullet**

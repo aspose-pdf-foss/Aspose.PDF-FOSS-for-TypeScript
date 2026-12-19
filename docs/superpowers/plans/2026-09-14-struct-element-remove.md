@@ -1,5 +1,8 @@
 # Removing a structure element (`q7hc.2`) Implementation Plan
 
+> Removing a structure element preserves its annotations. For the reverse
+> operation (`hob8`) or flattening (`4dqa`), see the [saved structure checks](../notes/2026-12-19-form-removal-and-flattening.md#tagged-annotations-and-fields).
+
 > **For agentic workers:** REQUIRED SUB-SKILL: Use superpowers:subagent-driven-development (recommended) or superpowers:executing-plans to implement this plan task-by-task. Steps use checkbox (`- [ ]`) syntax for tracking.
 
 **Goal:** `StructElement.Remove()` — detach an element and its subtree, release

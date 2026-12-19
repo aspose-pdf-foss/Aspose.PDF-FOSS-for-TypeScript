@@ -9,7 +9,9 @@ creates all fourteen 37 × 29 images.
 
 The 8-bit SOF1 file is a baseline JPEG
 with its frame marker changed to SOF1. The 12-bit colour image has smooth
-gradients and 4:2:0 chroma.
+gradients and 4:2:0 chroma. The [partial redaction example](../../../README.md#redact-part-of-a-12-bit-jpeg)
+uses `ext_sof1_12bit_gray.jpg` as its input. See [the saved image checks](../../../docs/superpowers/notes/2026-12-16-redaction-coverage.md#partial-redaction-of-a-12-bit-jpeg)
+for the separately generated constant-gray fixture and expected samples.
 
 Run `npm test -- test/jpeg-chroma.test.ts`. The decoder and a PDF page
 rendered at native resolution must each meet the thresholds in

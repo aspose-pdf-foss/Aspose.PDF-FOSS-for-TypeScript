@@ -7,10 +7,10 @@ import { decodePng } from './helpers/decode-png.js';
 import { samplesMatch, diffImages } from './helpers/compare-image.js';
 import { GOLDEN_FIXTURES, DEFAULT_MAX_FAIL_FRACTION } from './helpers/svg-golden-fixtures.js';
 
-// Browser-rendered goldens for ToSvg's transparency output, generated out of
-// band by scripts/gen-svg-goldens.ts. They catch the shared-convention bug
-// class: our SVG emitter and our rasterizer agreeing with each other and both
-// disagreeing with what a real SVG engine paints. See PROVENANCE.md.
+// Compare the current PDF rasterizer with previously accepted Chrome PNGs.
+// This suite never calls ToSvg. To check changes to emitted markup in both
+// engines, run scripts/gen-svg-goldens.ts and inspect its SKIP lines and
+// hashes as described in test/fixtures/svg/PROVENANCE.md.
 //
 // ESM: no __dirname. Same idiom as test/jpeg-real.test.ts.
 const here = dirname(fileURLToPath(import.meta.url));

@@ -1,5 +1,7 @@
 # Interactive link and field actions
 
+> `n4mi.1` shipped in `ac453f4d` and `f1d050d8`. See [viewer commands and visibility](../notes/2026-12-19-interactive-actions-and-stamps.md#viewer-commands-and-visibility) for reopened operands and action chains.
+
 Editors can author and inspect named viewer commands, annotation visibility changes and layer controls through the existing `PdfAction` union. Links, buttons and field triggers already use the same dictionary encoder and parser. Extending those functions keeps the same action usable at each entry point.
 
 Use fully qualified field names and annotation handles for hide/show targets. Use ordered groups of `Layer` handles for on/off/toggle operations. Repeated operands and explicit false flags survive reopening. Foreign handles are rejected before an edit changes the document. An unknown or malformed action remains available in the raw dictionary.

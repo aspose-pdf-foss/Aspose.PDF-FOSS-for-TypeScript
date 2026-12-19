@@ -1,0 +1,90 @@
+# Checking form removal, flattening and default resources
+
+Start with the [tagged field example](../../../README.md#remove-or-flatten-a-tagged-widget).
+Use separate copies of the input and reopen each standalone save. An empty
+field list alone misses widgets retained through the structure tree, XFA
+answers and shared resources.
+
+```bash
+npm test -- test/struct-remove.test.ts test/flatten-struct.test.ts test/flatten-per-object.test.ts test/form-remove.test.ts
+npm test -- test/fdf.test.ts test/xfdf.test.ts test/xfa-dataset-fields.test.ts test/xfa-dataset-write.test.ts
+npm test -- test/optimize-dr.test.ts test/drprune-parse-once.test.ts
+```
+
+## Tagged annotations and fields
+
+| Operation | Page and field checks | Structure checks |
+|---|---|---|
+| `Page.RemoveAnnotation` (`hob8`) | Remove a tagged link from its page. Check surviving replies and other annotations. | Remove its object reference (`/OBJR`) and flat parent-tree key. Keep siblings. |
+| `Form.RemoveField` (`hob8`) | Check every page for widgets and check the [field tree and calculation order](2026-12-18-form-template-editing.md#removing-a-terminal-field). | Remove references to all deleted widgets. Prune ancestors only when this operation empties them. |
+| Flattening (`4dqa`) | Look for a painted appearance and no baked annotation in `/Annots`. Use `Field.Flatten` or `Document.FlattenForm` for field cleanup. | Check the original child position, alternate text, new marked-content ID (MCID) and page mapping. A literal `Form` becomes `Figure`, a literal `Link` becomes `Span`. |
+
+For the single-widget fixture, count dictionaries with `/Subtype /Widget`
+across **all reopened objects**. Expect zero after either removal or
+whole-form flattening. An `/OBJR /Obj` reachable from `/StructTreeRoot`
+can keep a detached widget in the file. Compare the [removal tests](../../../test/struct-remove.test.ts)
+and [flattening tests](../../../test/flatten-struct.test.ts). Removing a
+[structure element](../../../test/struct-element-remove.test.ts) alone
+has a different result. Its annotations survive.
+
+In [the flattening path](../../../src/flatten.ts), bake before unwiring.
+[The tag writer](../../../src/structwrite.ts) needs the widget's
+`/StructParent` and matching `/OBJR` to replace the right child. Check
+the `BDC` and `EMC` around the appearance draw. Match its MCID to the
+page's parent-tree array and the element's `/K` entry. If the element
+already names a different page, expect an `/MCR` with its own `/Pg`.
+Keep custom role names unchanged. A discarded popup has no painted
+content, so its reference should disappear.
+
+Repeat with a `/Kids`-based parent tree. Expect untagged paint and no
+stale `/OBJR`. The number tree stays untouched. A missing mapping also
+prevents retagging. Include an untagged input to check that flattening
+does not create a structure tree.
+
+## Hybrid form comparison
+
+For `txgg`, use the [XFA fixture builder](../../../test/helpers/build-xfa-pdf.ts)
+with `acroFieldObjects: ['{HYBRID}']`. Run with `singleStream: false`
+and `true`. Give the template a `form1` subform containing `Page1`
+and a text field `f1_01`. Use this datasets packet.
+
+```xml
+<xfa:datasets xmlns:xfa="http://www.xfa.org/schema/xfa-data/1.0/">
+  <xfa:data><form1><Page1><f1_01>Old</f1_01></Page1></form1></xfa:data>
+</xfa:datasets>
+```
+
+1. In a source copy, set the AcroForm field
+   `form1[0].Page1[0].f1_01[0]` to `New`. Export both FDF and XFDF.
+2. Import each into a fresh copy. Expect the name in `imported`.
+   Reopen and compare `Field.Value` (`New`) with the corresponding
+   `GetXfaDatasetFields()` value (`Old`). Here the data path and field
+   name coincide. Check the actual binding on other templates.
+3. Remove the field and reopen. Expect zero AcroForm fields and the
+   original dataset answer. Run the isolated resource pass below.
+   Expect an XFA skip even if `/DR` is absent.
+4. On separate filled copies compare `Field.Flatten()` and `FlattenForm()`.
+   Both bake one widget here. The former retains the saved XFA answer.
+   The latter drops `/AcroForm` and its XFA entry. Review [conversion](../../../README.md#convert-an-xfa-form-to-an-acroform)
+   before flattening if the XFA rendering matters.
+
+To change the saved XFA answer, follow the [native dataset checks](2026-12-18-xfa-data-and-events.md).
+Check both representations again after any conversion.
+
+## Default resources
+
+Run the [isolated optimizer example](../../../README.md#prune-unused-form-resources)
+for `h7g5`. It keeps `Helv` through the form's default appearance,
+removes `Font/TiBo` and reports zero stream bytes freed. Run again and
+expect no further removals. Compare with `dr: false` on a fresh copy.
+
+- Use the [resource tests](../../../test/optimize-dr.test.ts) to vary the
+  only reference. Include a widget or FreeText `/DA`, an appearance with
+  a local font of the same name and a retained Form XObject that needs
+  another default resource. A page sharing a font program keeps its bytes.
+- Compare an unreadable appearance and a hybrid form with a normal no-op.
+  Only the first two set `report.dr.skipped`. Disable other passes when
+  comparing saved bytes. Check configured limit failures separately.
+- For changes to [the scan](../../../src/drprune.ts), use the
+  [parse count test](../../../test/drprune-parse-once.test.ts) to ensure
+  shared appearances and retained streams are parsed once per pass.

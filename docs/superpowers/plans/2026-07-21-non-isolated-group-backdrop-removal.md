@@ -1,5 +1,8 @@
 # Non-Isolated Transparency Group Backdrop Removal — Implementation Plan
 
+> `076` added per-element knockout for isolated and non-isolated raster groups.
+> See the [overlap checks](../notes/2026-12-18-page-rendering.md#knockout-groups).
+
 > **For agentic workers:** REQUIRED SUB-SKILL: Use superpowers:subagent-driven-development (recommended) or superpowers:executing-plans to implement this plan task-by-task. Steps use checkbox (`- [ ]`) syntax for tracking.
 
 **Goal:** Make `ToImage` composite non-isolated transparency groups per ISO 32000-1 §11.4.6, and fix the live bug where a `/Group` form without an explicit `/I true` never gets an offscreen buffer at all.

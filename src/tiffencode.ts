@@ -52,11 +52,13 @@ export interface TiffFrame {
 }
 
 export interface TiffEncodeOptions {
-  /** Default 'deflate'. 'none' writes the samples verbatim. 'lzw' compresses
-   *  each strip independently. 'packbits' run-length encodes each row. 'g3' (1D T.4)
-   *  and 'g4' (T.6) require every frame to be `kind: 'bilevel'`. The encoder refuses
-   *  anything else rather than thresholding, since choosing a threshold is a
-   *  decision about the image the caller did not ask us to make. */
+  /** One encoding for all frames. TIFF Compression values are 8 for
+   *  'deflate' (default), 1 for 'none', 5 for per-strip 'lzw' and 32773
+   *  for row-local 'packbits'. All four accept every frame kind.
+   *
+   *  'g3' (3, one-dimensional T.4 with T4Options zero) and 'g4' (4, T.6)
+   *  require packed bilevel samples. Any other frame kind raises TypeError
+   *  with its zero-based frame index. Choose a threshold before encoding. */
   compression?: 'none' | 'deflate' | 'g3' | 'g4' | 'lzw' | 'packbits';
 }
 

@@ -69,9 +69,9 @@ export function addRedactionDemo(page: Page): void {
   }
   page.ApplyRedactions();
 
-  // These marks remain pending in the sample. Their normal appearance
-  // strokes the amber outlines. The adjacent labels are ordinary page
-  // text. The fill and overlayText below are used only on a later apply.
+  // Keep the pending marks hollow (ar2o). Drawing an opaque preview would
+  // hide values that remain extractable, even after flattening. The adjacent
+  // labels are ordinary page text. Only a later apply uses fill and overlayText.
   for (const r of rows.filter((x) => x.phase === 'mark')) {
     page.AddRedact({
       rect: rectFor(r.y),

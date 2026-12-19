@@ -54,7 +54,10 @@ types, coding tests and expected sample counts from the README example.
 For JPEG, compare decoder samples directly. `ImageInfo.Decode()` returns
 the JPEG stream. Centred interpolation before colour conversion raised
 the odd progressive and 8-bit SOF1 results from 23.83 to 57.39 dB.
-Extend the active component edges, excluding block padding. For SOF3,
+Extend the active component edges, excluding block padding. For 12-bit
+DCT input, check that the decoder clamps at source precision before
+shifting right four bits. See the [partial redaction checks](2026-12-16-redaction-coverage.md#partial-redaction-of-a-12-bit-jpeg)
+for the expected RGB replacement and uncovered samples. For SOF3,
 restart prediction per component even mid-row, restore the point
 transform and round once when scaling to 8 bits.
 

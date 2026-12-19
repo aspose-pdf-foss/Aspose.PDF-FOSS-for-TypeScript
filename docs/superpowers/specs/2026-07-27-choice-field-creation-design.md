@@ -32,9 +32,9 @@ Out of scope, deliberately:
 - **New value accessors.** `Field.Value` already returns a string or `string[]`
   for a choice field, and `Field.Options` already returns the export values.
   `dbpr.3` set the precedent: no aliases.
-- **Option-list mutation** (`AddOption` / `RemoveOption`). Go has them; no
-  `dbpr` issue covers them, and nothing needs them to create a field. Filed as
-  a follow-up.
+- **[Option-list mutation](2026-08-04-choice-option-mutation-design.md)**
+  shipped in `as76`. Both kinds of `ChoiceField` now support
+  [appending and removing exports](../../../README.md#edit-combo-box-and-list-box-options).
 - **`/TI`** (index of the first visible option). The list-box renderer honours
   it, but it is viewer-managed scroll state rather than authored content.
 - **`/Ff` Sort and CommitOnSelChange.** Nothing reads them today.

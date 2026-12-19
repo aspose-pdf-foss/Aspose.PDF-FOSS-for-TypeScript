@@ -11,9 +11,12 @@ export type ColumnStackSkipReason = 'ambiguous-columns' | 'insufficient-space' |
   | 'complex-layout' | 'page-chrome' | 'tagged-geometry' | 'page-features' | 'annotations' | 'destination';
 
 export interface ColumnStackReport {
+  /** 1-based source page number. */
   page: number;
-  /** One entry per original column, in reading order. Translations are in PDF user units. */
+  /** One entry per original column in reading order, or none on a skip.
+   *  Translations are in PDF user units. The first column stays in place. */
   columns: { lines: number; dx: number; dy: number }[];
+  /** A reason for declining the whole page, absent for an eligible stack. */
   skipped?: ColumnStackSkipReason;
 }
 

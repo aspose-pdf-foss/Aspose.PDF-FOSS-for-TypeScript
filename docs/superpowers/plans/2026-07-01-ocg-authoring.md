@@ -1,5 +1,8 @@
 # OCG Authoring (hz2) Implementation Plan
 
+> `10p` added cleanup of indirect page membership dictionaries after layer deletion.
+> See the [membership and removal checks](../notes/2026-12-19-layer-removal.md).
+
 > **For agentic workers:** REQUIRED SUB-SKILL: Use superpowers:subagent-driven-development (recommended) or superpowers:executing-plans to implement this plan task-by-task. Steps use checkbox (`- [ ]`) syntax for tracking.
 
 **Goal:** Add creation of new optional-content groups and tagging of authored content (vector graphics, images, annotations) into a layer — the authoring counterpart to the ac0 read/edit/delete OCG API.

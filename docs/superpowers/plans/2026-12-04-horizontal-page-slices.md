@@ -1,5 +1,8 @@
 # Horizontal page slices implementation plan
 
+> `y8zk.4` reached main at `f30a356e`. See [horizontal cuts](../notes/2026-12-19-page-layout-and-output.md#horizontal-cuts)
+> for rotated boxes, clipped appearances and off-band text.
+
 Implement the [displayed-height design](../specs/2026-12-04-horizontal-page-slices-design.md) under Beads issue `y8zk.4`.
 
 1. In `src/pageslices.ts`, validate page selections and increasing heights, check output counts, and map each displayed band to a source-space rectangle. Test offset CropBoxes, fractional distances, rotations, and invalid cuts.

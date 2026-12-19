@@ -5,6 +5,10 @@ XFA layout. Start with the [workflow table](../../../README.md#choose-a-form-edi
 Keep the original bytes for each comparison. A PDF page, a projected
 sheet and a converted page can have different content.
 
+For [hybrid forms](2026-12-19-form-removal-and-flattening.md#hybrid-form-comparison),
+compare the AcroForm and XFA values separately. Whole-form flattening
+drops the XFA entry along with the rest of the AcroForm.
+
 ## D1 · Read a dynamic layout
 
 Run the [projection example](../../../README.md#read-dynamic-xfa-pages)

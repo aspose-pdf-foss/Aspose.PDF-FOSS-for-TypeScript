@@ -1,5 +1,8 @@
 # Render Transparency Implementation Plan
 
+> `076` added raster knockout and `0k7` verified selected SVG output in Chrome and resvg.
+> See the [renderer checks](../notes/2026-12-18-page-rendering.md#knockout-groups).
+
 > **For agentic workers:** REQUIRED SUB-SKILL: Use superpowers:subagent-driven-development (recommended) or superpowers:executing-plans to implement this plan task-by-task. Steps use checkbox (`- [ ]`) syntax for tracking.
 
 **Goal:** Implement tiling patterns, ExtGState soft masks, blend modes, and transparency groups in `page.ToImage()` and `page.ToSvg()`, replacing today's mid-gray approximations.

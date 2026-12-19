@@ -18,13 +18,14 @@ import { hasSignatureField } from './signature.js';
 import { unembedStandard14Steps, UnembeddedFont, UnembedSkip } from './unembed.js';
 import { decodeStream, encodeStream } from './filters.js';
 
-/** Which concerns to run. fonts/dedup/compress are lossless and default to true;
- *  `images` is LOSSY and runs only when supplied. */
+/** The lossless dr, fonts, dedup and compress passes default to true.
+ *  Supply images explicitly to enable lossy image optimization. */
 export interface OptimizeOptions extends OperationControlOptions {
   fonts?: boolean;
   dedup?: boolean;
   compress?: boolean;
-  /** Prune /AcroForm /DR entries nothing in the document names. Lossless. */
+  /** Prune unused /AcroForm /DR entries before other passes. Defaults to true.
+   *  XFA or an incomplete resource scan sets report.dr.skipped. */
   dr?: boolean;
   /** Remove eligible simple Type 1 programs naming a Latin Standard-14 face.
    *  Off by default. Viewer substitution can move ink despite unchanged widths.
@@ -79,7 +80,8 @@ export interface OptimizeReport {
   lossy: boolean;
   dedup: { merged: number; bytesSaved: number };
   compress: { streams: number; bytesSaved: number };
-  /** /AcroForm /DR entries removed, and the bytes that orphaned. */
+  /** Removed Category/Name keys, newly unreachable stream bytes and any
+   *  reason the default resource pass declined to run. */
   dr: DrPruneResult;
   /** Estimated: the sum of per-stream raw byte deltas. Not a file-size delta —
    *  only Save() produces bytes. */

@@ -1,5 +1,8 @@
 # Seekable input for large files
 
+> `qgqh.4` · [Input limits and reader lifetime](../../../README.md#read-and-write-large-pdfs)
+> · [Current verification checks](../notes/2026-12-19-whole-document-merge.md#large-file-checks)
+
 `Document.OpenFile` automatically opens regular files of 64 MiB or more through a synchronous seekable source. The document owns its file descriptor. `doc.Close()` releases it and is safe to repeat. Byte-backed documents and small files retain their existing lifetimes.
 
 Use the existing xref, lexer, and object grammar in absolute file coordinates. Cache a bounded input window. Read a stream dictionary and its boundary during open, then materialize its opaque payload only when requested. A loaded stream keeps its writable byte array so edits survive a save. Source-specific operations such as incremental signing can request a complete byte image when they need it. Preserve load limits, object-stream decoding, encryption and damage recovery. Recovery may take a whole-file snapshot when its size is representable and within policy.

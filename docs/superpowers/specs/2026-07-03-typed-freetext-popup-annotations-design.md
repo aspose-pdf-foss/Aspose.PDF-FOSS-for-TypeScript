@@ -1,5 +1,9 @@
 # Typed FreeText + Popup Annotations
 
+> `cu3b` · The historical `wrapTextBody` signature below predates the
+> required font key. The [FreeText builder](../notes/2026-12-18-authoring.md#freetext-appearance-fonts) now passes the key it
+> registers in the normal appearance, including for callouts.
+
 **Issue:** aspose-pdf-foss-for-ts-ur5 (sub-issue 3 of i1p)
 **Date:** 2026-07-03
 

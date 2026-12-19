@@ -1,16 +1,21 @@
 # Redaction overlay content is tagged
 
+> `nmjf`, `hdsx` · [Check the marker and overlay](../notes/2026-12-16-redaction-coverage.md#marker-and-overlay-tagging) separately. The
+> validator now sees filled paths, including those inside a marked `/RO`
+> Form. One paragraph covers all text repetitions of a single mark.
+> [The `p7se` comparison](../notes/2026-12-16-redaction-coverage.md#what-the-warning-can-establish)
+> isolates the fill and caption because they share one page warning.
+
 > The [accessibility cleanup](../../../README.md#accessibility-text-and-repeated-forms)
 > removes descriptions of the edited source content before the writer tags
 > any replacement overlay. A repeated Form can retain its other description.
 > See the [cid0 regression checks](../notes/2026-12-16-redaction-coverage.md).
 
-Closes `nmjf`. The marker box and overlay text a redaction paints are untagged
-content, which a tagged document should not carry.
+Before `nmjf` the marker box and overlay text were both untagged.
 
-## What is actually measurable
+## Original observations before path validation
 
-`ValidatePdfUa` on a tagged document, before and after:
+The original tagged fixture produced these results before `nmjf` and `hdsx`.
 
 | | Issues |
 |---|---|
@@ -18,17 +23,11 @@ content, which a tagged document should not carry.
 | After `Redact` — marker box only | **identical 3.** No `UntaggedContent`. |
 | After `ApplyRedactions` — overlay text | the same 3 **+ `[warning] UntaggedContent`** |
 
-This splits the issue in two, and one half is not what it appears:
-
-- **The overlay text is the measurable defect**, reported at `warning` severity.
-- **The marker box is not measurable.** The `UntaggedContent` rule
-  (`structvalidate.ts`) walks `glyph` and `image` events only, so a `re f` path
-  fill is invisible to it. The box is untagged in principle but our own validator
-  has a blind spot for paths.
-
-**Root cause:** `paintRedactOverlay` calls `stampText` with neither `artifact`
-nor `tag`. The option already exists — `tocrender.ts` passes `artifact: true`
-for TOC leader dots, so a screen reader does not read a run of dots aloud.
+At the time, the rule inspected glyphs and images. It detected the caption
+that `paintRedactOverlay` stamped without a tag and missed the bare fill.
+The [current validator](../../../src/structvalidate.ts) checks both. The
+[comparison for `p7se`](../notes/2026-12-16-redaction-coverage.md#what-the-warning-can-establish)
+shows why the page warning alone cannot identify the affected operation.
 
 ## The decision
 
@@ -113,19 +112,16 @@ here can fail in a way that should abort a redaction.
 
 ## Testing
 
-Red-before-green is established by measurement rather than a mutation check:
-`UntaggedContent` fires today on a tagged document after `ApplyRedactions` with
-overlay text, and the test asserts it no longer does.
+The [tagging tests](../../../test/redact-tagging.test.ts) set a language
+on the fixture and compare the rules before and after application.
 
 1. Tagged document, `ApplyRedactions` with overlay text: `ValidatePdfUa` reports
-   no `UntaggedContent`, and the three pre-existing issues are **unchanged**.
-   Asserting the full issue set matters — a change that silenced unrelated rules
-   would be a regression wearing a fix's clothes.
+   no `UntaggedContent`. Existing rule IDs stay unchanged.
 2. The overlay is genuinely reachable: the structure tree contains a `/P` whose
    text is `REDACTED`, under the `/Document` element rather than beside it.
-3. Tagged document, `Redact`: the page content stream contains `/Artifact BMC`
-   around the marker fill. Asserted on the stream, because `UntaggedContent`
-   ignores path fills and cannot observe this either way.
+3. Check `/Artifact BMC` around the marker fill in the page stream.
+   The [vector tests](../../../test/untagged-vector.test.ts) also check the
+   fill event and the absence of a page warning.
 4. A mark carrying an `/RO` form: the `Do` is wrapped in a `/P` marked-content
    sequence, and `ValidatePdfUa` reports no `UntaggedContent`.
 5. Untagged document: neither `BDC` nor `BMC` is emitted, for both `Redact` and
@@ -133,11 +129,8 @@ overlay text, and the test asserts it no longer does.
 6. The whole existing redaction suite passes, which is what proves the
    `paintRedactionBoxes` delegation did not alter untagged output.
 
-## Not in scope
+## Related changes
 
-The `UntaggedContent` rule ignores path fills. That blind spot is the deeper
-reason the marker box went unnoticed, and it is arguably its own bug — but
-teaching the rule to walk paths would light up every feature that draws one:
-watermarks, tables, barcodes, SVG import, `PageGraphics` authoring generally.
-That is a validator change with a blast radius far beyond redaction, so it gets
-its own issue rather than riding along here.
+[`hdsx`](2026-08-05-untagged-vector-content-design.md) extended validation to
+painted paths. [`7efj`](2026-08-05-tagged-table-authoring-design.md) applies
+the same distinction to table decoration and meaningful cell content.

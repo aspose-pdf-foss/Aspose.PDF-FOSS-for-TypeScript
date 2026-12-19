@@ -1,5 +1,8 @@
 # Gradient stroke paint — implementation plan
 
+> `menf` · [Gradient strokes and independent opacity masks](../../../README.md#draw-a-gradient-stroke)
+> · [Current verification checks](../notes/2026-12-18-authoring.md#gradient-strokes)
+
 > **For agentic workers:** REQUIRED SUB-SKILL: Use superpowers:subagent-driven-development (recommended) or superpowers:executing-plans to implement this plan task-by-task. Steps use checkbox (`- [ ]`) syntax for tracking.
 
 **Goal:** Add `PageGraphics.setStrokeGradient(g)` so callers can stroke vector paths with the same axial and radial gradients `setFillGradient` already fills with.

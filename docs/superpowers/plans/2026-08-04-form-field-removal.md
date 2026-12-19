@@ -1,8 +1,9 @@
 # Form Field Removal Implementation Plan
 
 > `4nzl` · [Removal checks](../notes/2026-12-18-form-template-editing.md#removing-a-terminal-field) cover merged and separate widgets,
-> calculation order and tagged-object cleanup. [AcroForm and XFA](../../../README.md#remove-a-field)
-> can retain different answers after a field is removed.
+> calculation order and tagged-object cleanup. See [hybrid edits](../../../README.md#edit-a-hybrid-form)
+> for `txgg` and the [saved output checks](../notes/2026-12-19-form-removal-and-flattening.md)
+> for structure references (`hob8`, `4dqa`) and shared resources (`h7g5`).
 
 > **Current behaviour (upwl.1, upwl.2).** Detach one widget while others remain, or split the selected widgets into sibling fields. RemoveField still removes the entire terminal.
 > [README](../../../README.md#split-shared-widgets-into-independent-fields) · [Verification](../notes/2026-12-18-form-template-editing.md#field-identity-and-page-ownership)

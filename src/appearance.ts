@@ -376,12 +376,9 @@ function wrapLines(words: string[], driver: FontDriver, size: number, maxW: numb
 /** Body ops for wrapped, aligned text in a box, top-anchored. `inset` is a
  *  border inset applied on all sides; alignment positions each line by measure.
  *
- *  `fontKey` is the /Resources /Font name the `Tf` operator will reference, and
- *  is required rather than defaulted: this function is the one text body shared
- *  across the field and annotation appearance paths, which register different
- *  keys. It hardcoded the field path's /Helv and its only caller is on the
- *  annotation path, so every FreeText appearance named a font its own form did
- *  not contain (bug cu3b). A default would let that happen again silently. */
+ *  Keep `fontKey` required. The FreeText builder supplies the key it registers
+ *  in the appearance's /Resources /Font. Hardcoding /Helv here once left a
+ *  dangling Tf operator in appearances that registered only /F0 (cu3b). */
 export function wrapTextBody(
   text: string, driver: FontDriver, size: number, color: [number, number, number],
   boxW: number, boxH: number, inset: number, align: 'left' | 'center' | 'right',

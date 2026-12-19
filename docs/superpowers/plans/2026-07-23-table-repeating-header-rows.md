@@ -1,5 +1,9 @@
 # Table Repeating Header Rows Implementation Plan
 
+> `7efj` · [Tagged tables](../../../README.md#tagged-tables) give each reprinted header
+> its own row in the same table. Explicit cell roles override the default
+> column scope. [Check both pagination modes](../notes/2026-12-18-authoring.md#tagged-table-authoring).
+
 > **For agentic workers:** REQUIRED SUB-SKILL: Use superpowers:subagent-driven-development (recommended) or superpowers:executing-plans to implement this plan task-by-task. Steps use checkbox (`- [ ]`) syntax for tracking.
 
 **Goal:** Add `TableBuilder.setRepeatingRowsCount(n)` so the first N rows of a built table reprint at the top of every continuation page (auto mode) and are embedded into the re-drawable `remainder` (manual mode).

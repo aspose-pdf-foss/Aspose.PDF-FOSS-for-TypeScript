@@ -1,5 +1,8 @@
 # Combo Box and List Box Creation Implementation Plan
 
+> `as76` · [Editing existing choice options](../../../README.md#edit-combo-box-and-list-box-options)
+> · [Current verification checks](../notes/2026-12-18-form-template-editing.md#editing-choice-options)
+
 > **For agentic workers:** REQUIRED SUB-SKILL: Use superpowers:subagent-driven-development (recommended) or superpowers:executing-plans to implement this plan task-by-task. Steps use checkbox (`- [ ]`) syntax for tracking.
 
 **Goal:** Add `Form.AddComboBox` / `Form.AddListBox` (plus `Page` forwarders)

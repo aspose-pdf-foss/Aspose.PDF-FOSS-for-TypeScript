@@ -32,7 +32,8 @@ export type SubmitAction = {
 export type ResetAction = { type: 'reset'; fields?: string[]; exclude?: boolean };
 /** A JavaScript action. */
 export type JavaScriptAction = { type: 'javascript'; script: string };
-/** A viewer command identified by its PDF name, including viewer-specific commands. */
+/** A viewer command such as `{ type: 'named', name: 'NextPage' }`.
+ *  Viewer-specific names are preserved. Use a go-to action for a destination. */
 export type NamedAction = { type: 'named'; name: string };
 
 /** Structured action data for links, bookmarks, buttons and field triggers.

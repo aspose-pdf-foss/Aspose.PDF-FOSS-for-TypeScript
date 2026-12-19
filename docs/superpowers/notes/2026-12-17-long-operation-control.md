@@ -36,6 +36,11 @@ five have dedicated tests for [thumbnails](../../../test/thumbnails.test.ts),
 [navigation](../../../test/navigation-audit.test.ts) and [Excel](../../../test/xlsxexport.test.ts).
 Static `Document.OpenAsync` handles an asynchronous key provider separately.
 
+Also test cancellation inside the shared operations. Abort during
+[`figureTags`](2026-12-19-reflow-figures.md#crop-ownership-and-size) before
+the first crop, then during [page-tree balancing](2026-12-19-page-layout-and-output.md#balanced-page-trees)
+on a standalone save. Check the abort reason and retry on the same input.
+
 ## Reproduce the examples
 
 Compile the two examples against [the package exports](../../../src/index.ts).

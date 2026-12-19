@@ -200,7 +200,21 @@ to check decoding, recovery, resource limits and page composition locally.
 as described in [the PostScript fixture provenance](test/fixtures/postscript-oracle/PROVENANCE.md).
 With JDK 11 or later on the path, set `TIFF_JAVA_ORACLE=1` and run
 `npx vitest run test/tiff-compression-output.test.ts` to check the LZW,
-PackBits and one-dimensional Group 3 exports with Java ImageIO.
+PackBits and one-dimensional Group 3 exports with Java ImageIO. See
+[compression tags and row boundaries](docs/superpowers/notes/2026-12-18-raster-output.md#verify-tiff-compression)
+for the expected results across strips and frames.
+
+For whole-document merge changes, [check reopened inputs and outputs](docs/superpowers/notes/2026-12-19-whole-document-merge.md).
+Compare destination keys, attachment payloads and leading catalog settings.
+For XFA, render each input separately before comparing both merge orders.
+Test file dispatch on both sides of 64 MiB. The [large merge benchmark](docs/superpowers/notes/2026-12-08-stream-file-merge.md#reproduction)
+requires qpdf and 4.25 GiB of free temporary space.
+
+For layout changes after a merge (`y8zk`), run the [page editing and output checks](docs/superpowers/notes/2026-12-19-page-layout-and-output.md).
+Compare preview reports with the live edit, then reopen to check text
+order, link rectangles, highlights and navigation. Check rotated slices
+against the displayed source pixels. Test tree balancing independently
+of pagination and verify the original tree after cancellation.
 
 **Note, and do NOT "fix" it back:** `.gitignore` deliberately carries **no**
 rule for `examples/feature-showcase/.reference/`. That directory was a fetched
@@ -215,12 +229,32 @@ error and removed again.
 Always run `npm run typecheck` and `npm test` before closing an issue — both
 must be green. Target a single test file with `npx vitest run test/<name>.test.ts`.
 
+### Appearance fonts and marked drawings (cu3b, hdsx)
+
+- Run the [FreeText font checks](docs/superpowers/notes/2026-12-18-authoring.md#freetext-appearance-fonts)
+  after changing a body builder or resource dictionary. Inspect every
+  `Tf` in its own normal appearance, then reopen and regenerate a callout.
+- For [gradient strokes](docs/superpowers/notes/2026-12-18-authoring.md#gradient-strokes),
+  check the colour operators and compare pixels inside and outside the
+  outline after saving. Sample the outer half to isolate stroke opacity.
+- Use the [painted path checks](docs/superpowers/notes/2026-12-18-authoring.md#painted-paths-and-pdfua)
+  on otherwise clean pages. Check warnings for a bare stroke, an artifact
+  and a tagged Form. Check the symbol and optional barcode label separately.
+
 ### Proof sheets, block rotation and Standard-14 advances (cyiw, 25u9, g6nt)
 
 Use [these layout checks](docs/superpowers/notes/2026-12-19-proof-sheets-and-text.md)
 when changing composition, stamping or the font interpreter. Compare
 saved paths for a partly filled grid, the remainder at several angles
 and the advance of a horizontal Helvetica label before and after saving.
+
+### Vector figures in editable exports (6q7v)
+
+Run the [region and crop checks](docs/superpowers/notes/2026-12-19-reflow-figures.md)
+when editing the path walker, page display transform or reflow model.
+Compare the same PNG across semantic HTML, Markdown and flow DOCX.
+Check the editable text separately for missing captions or duplicated
+labels. Repeat with a tagged plot, an inferred plot and a negative page.
 
 ### Semantic HTML figures and tables (6g6o, btqp, b96c)
 
@@ -283,6 +317,17 @@ Compare a raster sample, standalone SVG markup and bundle assets separately.
   overlapping translucent objects. Inspect colour before reducing to
   [gray or bilevel output](README.md#choose-a-raster-output-format).
 
+### Layer removal, JPEG redaction and transparency (10p, 1hw, 076, 0k7)
+
+- [Remove a layer](docs/superpowers/notes/2026-12-19-layer-removal.md) and
+  inspect page properties before saving and after reopening. Check both
+  surviving and discarded membership dictionaries.
+- [Partially redact a 12-bit JPEG](docs/superpowers/notes/2026-12-16-redaction-coverage.md#partial-redaction-of-a-12-bit-jpeg).
+  Check one covered pixel and one untouched highlight in the replacement.
+- Compare [knockout groups](docs/superpowers/notes/2026-12-18-page-rendering.md#knockout-groups)
+  with ordinary groups on the same backdrop. For [SVG transparency](docs/superpowers/notes/2026-12-18-page-rendering.md#svg-transparency-checks),
+  distinguish checks on current markup from comparisons with saved pixels.
+
 ### Standards, document properties and colour conversion (72nc, 85l8)
 
 - Use the [standards and document property checks](docs/superpowers/notes/2026-12-18-standards-and-document-properties.md)
@@ -330,9 +375,17 @@ values in the dataset, the saved XFA instance and the AcroForm field.
   when changing field ownership, names, page coordinates or copying.
   Retain a handle across a structural edit, then reopen the output.
   For [field removal](docs/superpowers/notes/2026-12-18-form-template-editing.md#removing-a-terminal-field),
-  check every page and the calculation order.
+  check every page and the calculation order. Compare [removal and flattening](docs/superpowers/notes/2026-12-19-form-removal-and-flattening.md)
+  after a standalone save. Count all remaining widgets, check the tag
+  position and compare AcroForm answers with saved XFA data. Isolate
+  default resource pruning when checking its skip reason or byte count.
   Compare widget order, page annotations, values and appearances. On a
   late failure, compare the whole file and check the original handles.
+- Compare [text editing flags](docs/superpowers/notes/2026-12-18-form-template-editing.md#text-editing-flags)
+  with literal PDF bits. After [editing options](docs/superpowers/notes/2026-12-18-form-template-editing.md#editing-choice-options),
+  check selection indices and display labels. Reopen and rotate a
+  [push button](docs/superpowers/notes/2026-12-18-form-template-editing.md#push-button-layouts)
+  and check all three appearances.
 - For appearance, export and save options, compare defaults with explicit
   settings. Verify the filtered data alongside the saved inventory.
   A report callback that throws prevents output but leaves completed
@@ -371,18 +424,32 @@ when changing segment dispatch, symbol or text decoding, halftones or
 refinement. Compare packed samples and rendered pixels against the committed
 PBMs. The [README](README.md#jbig2-decoding) includes a sample counter.
 
-### Authoring and font sourcing (lucg, l1my)
+### Authoring and font sourcing (lucg, l1my, 7efj, 4p2w)
 
 Run the [authoring checks](docs/superpowers/notes/2026-12-18-authoring.md)
 when changing table pagination, patterns, templates or catalog actions.
 Reopen the output to check effective spans, shared resources and the two
 independent locations for JavaScript. For [repeated SVG artwork](docs/superpowers/notes/2026-12-18-authoring.md#reusing-svg-artwork),
-compare the form references before deduplication.
+compare the form references before deduplication. For [rasterized filters](docs/superpowers/notes/2026-12-18-authoring.md#svg-filter-resolution),
+compare embedded image dimensions at two placement sizes.
+
+Run the [tagged table checks](docs/superpowers/notes/2026-12-18-authoring.md#tagged-table-authoring)
+with both pagination modes. Inspect the header scopes and cell page
+references after reopening. Keep an untagged control in a document that
+already has a structure tree.
 
 Use the [font sourcing checks](docs/superpowers/notes/2026-12-18-font-sourcing.md)
 and [README family example](README.md#find-a-font-by-family-name) with the
 committed four-face suitcase. Verify both the selected index and the embedded
 face. Use a fresh folder path when changing the files in a scan test.
+
+### Interactive actions and stamp identity (n4mi)
+
+Run the [save and reopen checks](docs/superpowers/notes/2026-12-19-interactive-actions-and-stamps.md)
+when editing the shared action model, page placement streams or Java
+bookmark interchange. Inspect raw references as well as typed values.
+Repeated layer names, stamp IDs and bookmark titles are valid inputs.
+For GoToE, test a passive read and an explicit resolution separately.
 
 ### Bookmark interchange (eti2)
 
@@ -591,14 +658,20 @@ after expanding the saved page boxes.
   Only grid output flattens every retained sheet. Keep ordinary cleanup
   editable and preserve structure through `ExtractPages`.
 
-### Redaction coverage (cid0)
+### Redaction coverage (cid0, mssf, nmjf, ar2o, p7se)
 
 The [redaction guide](README.md#redact-content) explains immediate edits,
 review marks and save behavior. The [saved PDF checks](docs/superpowers/notes/2026-12-16-redaction-coverage.md)
 cover each child issue and include a separate PDFium rendering check.
 
 - Start the [preview and flatten checks](docs/superpowers/notes/2026-12-16-redaction-coverage.md#pending-marks-and-flattening)
-  from separate copies. Check extraction as well as appearance.
+  from separate copies. Check extraction as well as appearance. Use
+  [separate fill and caption controls](docs/superpowers/notes/2026-12-16-redaction-coverage.md#what-the-warning-can-establish)
+  to verify what the page warning detects.
+- Compare [annotation removal](docs/superpowers/notes/2026-12-16-redaction-coverage.md#overlapping-annotations-and-fields)
+  with `keepAnnotations: true`. Inspect the saved objects and widgets on
+  other pages. Check [overlay tagging](docs/superpowers/notes/2026-12-16-redaction-coverage.md#marker-and-overlay-tagging)
+  in the stream and structure tree as well as the validation report.
 - Record a hit for an image or path edit as well as a removed glyph.
   Scrub `/ActualText`, `/Alt` and `/E` on enclosing property lists, the
   affected structure owners and their ancestors. Preserve unrelated uses
@@ -685,6 +758,14 @@ maps all 18 items to tests and independent fixture sources.
   respects the effective version. PDF 2.0 migration changes the live model
   and needs a standalone write.
 
+### Historical Adobe verification (m8ye)
+
+Run the [four fixture checks](docs/superpowers/notes/2026-12-19-historical-adobe-signatures.md)
+with the fixed evaluation date and fixture root. Compare changes inside
+the signed range with a later incremental revision. Check the historical
+field binding, signature, integrity, path and coverage separately. Keep
+both historical subfilters out of signing defaults and required seed choices.
+
 ### Signature evidence and controlled security edits (lpfg)
 
 The [review workflow](README.md#review-signature-evidence-before-editing)
@@ -757,8 +838,12 @@ Source (`src/`):
   absolute across the xref chain and object windows. The document owns the
   source until `Close()` or whole-file recovery. A write plan can read a
   deferred payload without retaining it in the source document.
+  **Seekable input (`qgqh.4`).** Public `OpenFile` checks the regular file's
+  size against 64 MiB. The lexer uses a 64 KiB window. Enforce file and
+  encoded object limits even for deferred ranges. Close owned descriptors
+  after failed opens and whole-file recovery. See [measurements](docs/superpowers/notes/2026-12-08-seekable-input-memory.md).
 
-- **embeddedgoto.ts** shares external file specifications and destination
+- **embeddedgoto.ts** (`n4mi.2`) shares external file specifications and destination
   operands across GoToR, Launch and GoToE. Remote pages use 1-based public
   numbers and zero-based PDF indices. Only GoToE traverses attachments, on
   explicit request. Remote files are never opened. Byte-string keys retain their wire
@@ -768,40 +853,49 @@ Source (`src/`):
   when the final destination is missing. External file specifications return
   `external-file` before traversal.
 
-- **pageslices.ts** — plan unequal horizontal cuts from the displayed top
+- **pageslices.ts** (`y8zk.4`) — plan unequal horizontal cuts from the displayed top
   edge of each selected CropBox. Emit source-space boxes for the full
   document in page order. The materializer in `scancleanup.ts` bakes visible
   appearances on cut pages before copying and clipping their slices.
+  Keep the original outer edges exact. Clipped content remains extractable.
 
-- **stackcolumns.ts** — preview and apply whole-column translations on an
+- **stackcolumns.ts** (`y8zk.3`) — preview and apply whole-column translations on an
   existing page. **columncontent.ts** captures eligible text and writes it
   in the new reading order. **columnlayout.ts** groups runs into lines and
   bands, measures spacing, and checks fit. **columnhighlights.ts** stages
   highlight translations and checks incoming destinations before the content
-  stream is replaced.
+  stream is replaced. Keep original line breaks. Compare the reopened
+  reading order even when the input interleaves columns row by row.
 
-- **pagepair.ts** — preview and apply whole-page merges for a selected adjacent
+- **pagepair.ts** (`y8zk.2`) — preview and apply whole-page merges for a selected adjacent
   pair. Measure both text bodies, isolate original graphics state, and rename
   conflicting font selections before appending the second page's streams.
   **pagepairnavigation.ts** stages annotation ownership, geometry, and incoming
-  destination changes before removing a page.
+  destination changes before removing a page. Translate shared targets
+  only once. If the full donor body cannot fit, keep both pages intact.
 
-- **pagegaps.ts** — preview and close within-page whitespace on simple horizontal
-  text pages. Measure a recurring gap in the live content; apply cumulative
+- **pagegaps.ts** (`y8zk.1`) — preview and close within-page whitespace on simple horizontal
+  text pages. Measure a recurring gap in the live content. Apply cumulative
   shifts only after checking fixed content and destinations. Bracket the
   original show bytes with text rise and restore the preceding rise so relative
   positioning, font state and the shared source streams survive.
+  Fixed items can coexist with eligible moves. A fixed obstacle in the
+  swept area clears every move.
 
-- **figurecrops.ts** — render recognized vector plots for semantic HTML, Markdown
+- **figurecrops.ts** (`6q7v.2`) — render recognized vector plots for semantic HTML, Markdown
   and flow DOCX. Crops use the page display transform. Only a successfully
   rendered crop owns its label glyphs in the editable output. Containment is
   tested per glyph so adjacent prose on the same line stays editable. Tagged
   table-cell figures keep their cell placement. The PNG records its physical
   resolution so Markdown import can restore the displayed dimensions.
+  Check `figureTags` progress before measuring a tagged extent and
+  `figures` progress per page. Split HTML must use the page-local crop.
 
-- **figureregions.ts** — internal page-space bounds for cropped vector figures.
-  Tagged bounds take precedence. Untagged inference bounds decoded path input
-  and subpath comparisons, discarding the page's candidates on exhaustion.
+- **figureregions.ts** (`6q7v.1`) — internal unrotated PDF boxes for
+  cropped vector figures. Prefer usable tagged layout bounds, then measure
+  marked content by page. Only infer on unstructured pages. Bound the path
+  walk to 256 KiB across repeated Form invocations and 256 subpaths.
+  Exhaustion discards all inferred candidates for the page.
 
 - **preflight.ts** — source inspection for `Document.Preflight`. Read the live xref
   entries and verify the declared object and stream boundaries against the original bytes.
@@ -1054,11 +1148,20 @@ Source (`src/`):
   asynchronous Node file helpers. Default replacement follows symbolic links
   and renames a flushed sibling. Ordinary classic full writes batch small
   fragments and copy unchanged file-backed payloads directly to the staging
-  descriptor. The sink position includes its pending bytes. Node helpers with
+  descriptor. The sink position includes its pending bytes. For `qgqh.5`,
+  bound stream copies to 1 MiB per chunk. Keep absolute offsets as safe
+  integers and enforce the classic ten-digit bound on object offsets.
+  The [offset tests](test/offset-aware-sink.test.ts) exercise a larger
+  `startxref` and the [disk check](docs/superpowers/notes/2026-12-08-offset-aware-output.md)
+  covers a reachable stream over 2 GiB. Node helpers with
   `overwrite: false` publish by hard link so competing writers receive `EEXIST`.
   Never fall back to rename on a failed exclusive link. The destination can
   already be complete if unlinking the temporary name fails after publication.
-- **balancedpagetree.ts** — rebuild the standalone writer’s page tree in an output-only object map when `balancePageTree` is requested. Preserve leaf identities, logical order and effective inheritable attributes. Subtree counts describe descendant pages.
+- **balancedpagetree.ts** (`y8zk.5`) — rebuild the standalone writer's
+  page tree in an output-only object map when `balancePageTree` is requested.
+  Preserve leaf identities, logical order and effective inheritable attributes
+  past null entries. Keep `/Parent` and `/Kids` consistent. Each `/Count`
+  counts descendant pages. See the [measurements for the 32-child limit](docs/superpowers/notes/2026-12-04-balanced-page-tree-verification.md).
 - **page.ts**, **pagetree.ts** — `Page` wrapper plus page-tree flattening and
   attribute inheritance.
   **Invariant (`1lr9`):** `buildPages` walks the tree as a DAG. A node reached
@@ -1148,22 +1251,29 @@ Source (`src/`):
   worksheet actions only. If an input was omitted, keep the current display
   and mark that result unresolved for later actions. Leave user edits to
   generated scripts intact.
-  **selectednavigation.ts** remaps navigation for `ExtractPages` and
+  **selectednavigation.ts** (`qgqh.1`) remaps navigation for `ExtractPages` and
   `Document.Merge`. A merge collects the source bookmark trees in input order
   and assigns collision suffixes before copying references to named targets. Each copied
   page owns its explicit self-links. Cross-page and catalog destinations use
   the first selected occurrence. Name-tree entries retain their raw byte keys.
-  Whole-document merge copies embedded files and catalog `/AF` through the page
+  Reserve incoming keys before choosing suffixes. Keep remote names intact.
+  **Attachment and catalog copy (`qgqh.2`).** Whole-document merge copies
+  embedded files and catalog `/AF` through the page
   importer's object map so annotations share their filespec with the catalog.
   The first input supplies catalog XMP, language, opening action and viewer
-  settings, including when that input has no pages.
-  **xfamerge.ts** plans compatible XFA packet composition before page import.
+  settings, including when that input has no pages. The new merge starts
+  without trailer Info. See [navigation and catalog checks](docs/superpowers/notes/2026-12-19-whole-document-merge.md#navigation-attachments-and-catalog).
+  **xfamerge.ts** (`qgqh.3`) plans compatible XFA packet composition before page import.
   The template, dataset records and copied AcroForm roots use the same
   per-input name map. Single-input merges copy the original packets.
-  **xfamergemasters.ts** composes source page areas under one root page set
+  Multiple inputs must agree on rendering flags and packet namespaces.
+  Reject mixed plain and XFA inputs or unsupported packets before page copy.
+  **xfamergemasters.ts** (`qgqh.7`) composes source page areas under one root page set
   and directs each body to its own starting page. **xfamergelayout.ts**
   uses the read-only conversion plan to compare source pagination, master and
   body fields, and dynamic page painting before the merge publishes its result.
+  Check [page breaks and repeated master widgets](docs/superpowers/notes/2026-12-19-whole-document-merge.md#xfa-bindings-and-page-masters)
+  independently of the stored PDF pages.
   After the resource walk, **ocg.ts** registers surviving groups using the
   importer's reference map. **pagelabels.ts** rebuilds ranges in output order
   and marks generated decimal ranges so subsequent inserts can renumber them.
@@ -1285,8 +1395,11 @@ Source (`src/`):
   **textlinkgeometry.ts** builds oriented clickable regions from transformed
   glyph cells and compares existing link coverage across quad partitions.
 - **bookmarkxml.ts** projects PDF outlines and writes Java PdfBookmarkEditor
-  XML. **bookmarkxmlimport.ts** reads Java XML and stages outline appends
-  for all three formats. **titlebookmarkxml.ts** reads and writes C# (sxh9.8)
+  XML (`n4mi.4`). A zero page denotes a heading. A local page uses the
+  default XYZ view. Preserve paths relative to the exchanged tree, even
+  when the receiver has bookmarks. **bookmarkxmlimport.ts** reads Java XML
+  and stages outline appends for all three formats.
+  **titlebookmarkxml.ts** reads and writes C# (sxh9.8)
   and C++ (eti2.2). Take direct title text only and preserve nested Open and
   Page views. C# non-GoTo labels carry no payload. Accept declared Latin-1
   from .NET and emit UTF-8. Both title readers accept `ISO8859-1`
@@ -1617,18 +1730,21 @@ Source (`src/`):
   [field editing tests](test/form-edit.test.ts).
 - **form.ts**, **formfield.ts**, **formcreate.ts**, **fieldstyle.ts**,
   **choiceopt.ts**, **fieldflags.ts**, **actions.ts**, **buttonap.ts** —
-  **visibilityactions.ts** reads and writes hide/show targets and ordered layer
+  **visibilityactions.ts** (`n4mi.1`) reads and writes hide/show targets and ordered layer
   operations for the shared action model. Layer actions retain repeated
   operands, operation order and the viewer's radio-group policy. Removing a
   target prunes its explicit references and preserves successor actions.
   `actions.ts` also preserves the command name of a PDF Named action.
+  Omitted `/H` and `/PreserveRB` default to true. Preserve explicit false
+  when rewriting an action. Validate handles before installing a trigger.
   **Field removal (`4nzl`).** `Form.RemoveField` resolves a full name
   among terminal fields. `formremove.ts` locates a handle by dictionary
   identity. A failed lookup must leave the document untouched. Remove
   merged and separate widgets from every page, even without `/P`.
   Unlink replies, prune newly empty parents from the bottom up, scrub
   `/CO` and call `untagObjects`. Refresh the field list and invalidate
-  cached lists on other Form handles. Keep XFA packets separate.
+  cached lists on other Form handles. Keep XFA packets separate. Leave
+  shared `/DR` entries for [the optimizer](README.md#prune-unused-form-resources).
   See [the removal tests](test/form-remove.test.ts) and [tagged widget checks](test/struct-remove.test.ts).
   `form.ts` is the
   `Form` facade (tree walk, `Get`, `GenerateAppearances`, the `Add*` entry
@@ -1648,6 +1764,16 @@ Source (`src/`):
   the single writer/parser pair for the two-shape entry grammar — split out for
   the same reason, since `ChoiceField.AddOption` needs it and it must stay
   readable from `appearance.ts` too.
+  **Text editing flags (`0sln`).** Map `doNotSpellCheck` and `doNotScroll`
+  to `/Ff` bits 23 and 24 at creation. The live setters use `setFlag`,
+  including its appearance refresh. Neither flag changes text layout,
+  truncates `Value` or changes `MaxLen`. Keep the effective settings in
+  [the field inventory](src/fieldinventory.ts).
+  **Choice edits (`as76`).** Append to `/Opt` without changing indices.
+  Remove by export, filter matching selections out of `/V`, rebuild
+  sorted `/I` and clamp an out-of-range `/TI`. Drop empty selections
+  and leave unrelated editable combo text alone. Both methods rebuild
+  widget appearances. See [the example](README.md#edit-combo-box-and-list-box-options).
   **Invariant:** an `/Opt` entry is read and written in exactly one place. The
   export half is what `/V` carries and the display half is what gets drawn;
   every consumer that re-derived that grammar inline got one of the two halves
@@ -1713,13 +1839,18 @@ Source (`src/`):
   then display, and draw the display. (This invariant named a `choiceEntries`
   function until `kf8h.1` — no such function has ever existed in `src/`.) `/V` may also be an *array* on a
   multi-select list box, which `textOf` renders as `''`; use `valueStrings`.
+  **Push button geometry (`26w0`).** [Layout names](README.md#position-a-push-button-icon)
+  give the icon position. `/MK /TP` 3, 4 and 5 put the icon below, left
+  and right of the caption respectively. Use `buttonRegions` in widget
+  coordinates after accounting for the inset and quarter-turn dimensions.
+  Share one icon form across `/MK /I` and all three appearance states.
   **Invariant:** a restyle must not route through `generateFieldAppearance` for
   the two button families. That function preserves an existing `/AP` (the
   `hasNStates` guard) so an author's artwork survives a value change — but a
   restyle is the request to replace it, and a push button's face is not
   value-driven at all: it must be rebuilt from `/MK` plus the icon already in
-  its `/N` resources (`regeneratePushButtonAP`), or restyling silently drops
-  the icon and the captions.
+  its `/N` resources (`regeneratePushButtonAP`). Fall back to the indirect
+  `/MK /I` icon when the normal appearance lacks the resource.
   **Invariant:** `/A` actions have exactly one encoder and one parser, in
   `actions.ts`, shared by link annotations, push buttons and field `/AA`
   triggers. They were inline in `addLink` and `LinkAnnotation.Action` and
@@ -1748,12 +1879,14 @@ Source (`src/`):
   triggers (`/E`, `/X`, …) beside the field's four (`/K /F /V /C`); replacing
   the dict silently drops the annotation half, and deleting it when only the
   field keys are gone drops it too.
-- **contentstamps.ts** records optional identifiers on individual placement
+- **contentstamps.ts** (`n4mi.3`) records optional identifiers on individual placement
   streams, enumerates them in paint order, and detaches matching placements
   from a page along with their tagged-content references. The placement
   stream carries the ID (a nonempty string or safe integer) and kind across
   saves. Removing a tagged placement clears its parent-tree slot in place so
-  the remaining marked-content IDs still resolve.
+  the remaining marked-content IDs still resolve. Keep the enclosing
+  graphics-state isolation intact. Operator rewrites must carry the
+  placement's ID, kind and optional MCID through `copyStampIdentity`.
 - **graphics.ts**, **pagecontent.ts**, **imageembed.ts**, **stamp.ts**,
   **layout.ts**, **textdecor.ts**, **gradient.ts**, **pageformat.ts** — the
   content-authoring layer: a buffered `PageGraphics` vector
@@ -1980,6 +2113,15 @@ Source (`src/`):
   colour-stop model shared by the two gradient *producers*, `PageGraphics`
   authoring and SVG import; it builds DIRECT `PdfDict`s and touches no
   `Document` (nothing to do with `svgrender.ts`, which is PDF→SVG).
+  **Gradient strokes (`menf`).** In `graphics.ts`, `gradientPaint` selects
+  `CS` and `SCN` for strokes, `cs` and `scn` for fills. A nondegenerate
+  ramp stays in default user space. A uniform opacity below one changes
+  only `CA` for strokes or `ca` for fills, including the solid fallback.
+  An opaque ramp leaves prior opacity in force. Varying opacity installs
+  a luminosity mask and sets both constants to one. Keep masked states
+  out of the plain opacity cache. A paint releases the builder's guard
+  against conflicting masks. Restore graphics state to remove the mask
+  itself. See [the two-pass example](README.md#draw-a-gradient-stroke).
   `pageformat.ts` is the named page-size vocabulary (`PageFormat.A4`,
   `.custom`, `.landscape()`) used by blank-page creation and `Flow`.
   **Invariant (`m2fp.5`):** `layoutRuns` takes a `firstLineIndent` and
@@ -5346,13 +5488,15 @@ Source (`src/`):
   primitives, with manual `remainder` or `autoPaginate` pagination, repeating
   header rows (`setRepeatingRowsCount`), and per-cell images (`cell.setImage`,
   aspect-fit via `drawBuiltImage`).
-  `tabletag.ts` is the authoring-side structure module behind
-  `AddTable({ tagged: true })` — the `/Table` > `/TR` > `/TD`|`/TH` subtree, its
-  `/Scope`, `/ColSpan` and `/RowSpan` attributes, and the `/Table` reuse that keeps a
-  paginated table one table. Its own module for tocstruct.ts's reason: threading
-  the tree through `paintPlaced` would blur "where the ink goes". Note the
-  direction — `tablestruct.ts` is table *extraction*, and the two never import
-  each other.
+  **Tagged tables (`7efj`).** `tabletag.ts` builds the structure for
+  `page.AddTable(table, x, top, { width, tagged: true })`. Validate the
+  parent before drawing. Create the tagger only for the first painted
+  slice. Keep one `Table` for all automatic pages. For manual continuation,
+  reuse the supplied `Table` parent and append rows in draw order.
+  Reprinted headers get new `TR`s and page-specific content references.
+  A cell's explicit header role wins over the repeating-row inference,
+  including `false`. Record effective spans from the grid. Keep authoring
+  independent of `tablestruct.ts`, which reads existing tables.
   **Invariant (`dsw8`):** a cell's height is the SUM OF ITS LINE BANDS, never
   `lineCount * leading`. `measure`'s doc comment said the latter long after the
   code stopped doing it, and that staleness cost a whole misfiled issue — one
@@ -5491,8 +5635,9 @@ Source (`src/`):
   placement (`page.AddBarcode`): the pure geometry models in `barcode.ts`
   (Code 128, Code 39, EAN-13/8, UPC-A) and `qr.ts` (QR: GF(256)/Reed–Solomon, mode/version
   selection, masking) produce a `LinearBarcode`/`MatrixBarcode`, which
-  `barcodeplace.ts` paints as vector modules into a rect (optional `/Alt` tag and
-  OCG layer).
+  `barcodeplace.ts` paints as vector modules or a 1-bit image mask.
+  `markDrawing` wraps the symbol and its optional layer. The human-readable
+  label is a separate unmarked `AddText` call (`zdae`).
 - **pdf417.ts**, **pdf417data.ts**, **datamatrix.ts**, **datamatrixdata.ts** —
   PDF417 (ISO/IEC 15438) and Data Matrix ECC 200 (ISO/IEC 16022) encoders
   (`2srz.3`), beside `qr.ts`: pure leaves returning a `MatrixBarcode`, which
@@ -5709,7 +5854,12 @@ Source (`src/`):
   `AddSVGObject` parses bytes per call and returns an import report.
   To avoid repeated parsing, [draw once on a template](README.md#reuse-an-svg-on-several-pages)
   and place it in the same document. Verify sharing before `Optimize`.
-  A template adds a wrapper Form around the SVG's own Form.
+  A template adds a wrapper Form around the SVG's own Form. The original
+  [profile and scale checks](docs/superpowers/notes/2026-12-18-authoring.md#svg-filter-resolution)
+  explain why there is no SVG-specific handle. Preserve the placement
+  scale passed to `drawSvg`. A filter bitmap built at one size keeps its
+  pixel dimensions when a template is stretched. Profile drawing and
+  resource creation before considering a cache for the parsed tree.
   **Invariant (`ibzo.11`):** an import counts the content TOKENS it emits
   against `maxContentTokens` — the bound the page walk later parses the result
   under, so refusing at import is the same answer given before the work.
@@ -5982,6 +6132,11 @@ Source (`src/`):
   own all interaction with the document — `formdata.ts` for field values (a
   string model, since XFDF has no types) and `annotdata.ts` for annotations (the
   annotation dict itself, made self-contained by inlining every ref it reaches).
+  **Hybrid forms (`txgg`).** Field creation, removal and FDF/XFDF import
+  operate on the AcroForm without synchronizing XFA. Export reads the
+  AcroForm values. Compare [both representations](docs/superpowers/notes/2026-12-19-form-removal-and-flattening.md#hybrid-form-comparison)
+  after a save. `Field.Flatten` leaves XFA in place. `FlattenForm` drops
+  `/AcroForm` along with `/XFA`.
   The format modules never import `Document`: `fdf.ts`/`fdfannot.ts` write PDF
   object syntax, `xfdf.ts`/`xfdfannot.ts` write XML over the dependency-free
   reader in **xml.ts**, with `xfdfannot.ts` owning the element/attribute table
@@ -6099,16 +6254,11 @@ Source (`src/`):
 - **appearance.ts**, **da.ts**, **metrics.ts** — appearance-stream generation
   for form fields and annotations: Form XObject assembly, `/DA` parsing, and
   Standard-14 (AFM) glyph metrics.
-  **Invariant:** the font key in a body's `Tf` operator and the key its form
-  registers in `/Resources /Font` are one decision, not two. There are two
-  appearance paths with *different* keys — fields use `'Helv'` throughout
-  appearance.ts, annotations use `annotdraw.ts`'s `AP_FONT_KEY` — so a body
-  producer shared across them must take the key as an argument, never hardcode
-  one. `wrapTextBody` hardcoded the field path's `/Helv` and its only caller is
-  on the annotation path, so every `/FreeText` appearance named a font its own
-  form did not contain. No viewer complains: they fall back to a default face,
-  which is why `test/ap-font-key.test.ts` asserts the contract directly over
-  every generated appearance rather than trusting a rendering to reveal it.
+  **Invariant (`cu3b`).** Every `Tf` operand must resolve in its appearance
+  Form's own `/Resources /Font`. Keep the key required in `wrapTextBody`.
+  The FreeText caller passes a bound font's key or `AP_FONT_KEY` (`F0`).
+  Hardcoding `Helv` here left a dangling name that viewer substitution
+  could conceal. Check each state separately in `test/ap-font-key.test.ts`.
   **Invariant:** `WidgetGeom` is the *layout* box, not the `/Rect` — under a
   `/MK /R` quarter turn it is the `/Rect` transposed, and `/Matrix` turns it
   back. A viewer maps the `/Matrix`-transformed `/BBox` onto `/Rect`
@@ -7760,13 +7910,11 @@ Source (`src/`):
   with it — so a large run makes its own line taller. `justify` never
   stretches a paragraph's LAST line, and a trailing `0 Tw` stops word spacing
   leaking into whatever the form draws after the text.
-  **Invariant (`annotdraw.ts`):** `freeTextParts` is the ONE FreeText builder,
-  allocating nothing, with two wrappers: `regenerateAppearance` (XFDF/FDF
-  import) installs it with allocated fonts through `installShapeAP`'s new
-  `faces` argument, and `annotappearance.ts`'s viewer fallback wraps it with
-  INLINE fonts for a FreeText with no `/AP` key. Font keys are `F0`, `F1`, …
-  in order of first use, and every one is registered in the form's own
-  resources (`test/ap-font-key.test.ts`).
+  **Invariant (`annotdraw.ts`).** `freeTextParts` supplies the body, standard
+  faces and optional bound font to both `installShapeAP` during regeneration
+  and `annotappearance.ts` during read-only fallback. The latter constructs
+  inline resources when `/AP` is absent. Rich text allocates `F0`, `F1`, …
+  in order of first use, skipping the bound key.
   **Invariant:** `/RC` that will not parse, or holds no text, falls back to
   the plain `/Contents` path, so a comment is never drawn emptier than its
   plain text — and that path is byte-identical to before, pinned by a
@@ -8081,8 +8229,10 @@ Source (`src/`):
   content-editing layer on top of `editcontent`. `redactapply.ts` is its own
   module because redact.ts owns the destructive content surgery while the apply
   layer reads annotation dicts and paints overlays.
-  **redactannots.ts** removes the annotations covering a redacted region, called
-  from `redactRegions` so every entry point shares it. It is its own module
+  **redactannots.ts** (`mssf`) runs after painting in `redactRegions` unless
+  `keepAnnotations` is true. Normalize both rectangles and include touching
+  edges. Skip unreadable rectangles in the geometry pass, then include
+  same-page popups of removed parents regardless of position. It is its own module
   because `redact.ts` is content-stream surgery and this is object-graph work;
   it must not import `redact.ts` (which imports it), so its AABB helpers are
   local by design.
@@ -8118,17 +8268,17 @@ Source (`src/`):
   is not in the tree rather than throwing" and asserted only `not.toThrow()`,
   which the leak satisfies as readily as the fix. A test can name a behaviour
   without pinning it. The shape matrix is `test/redact-orphan-widget.test.ts`.
-  **Invariant:** redaction's own ink is tagged in a tagged document — the marker
-  box as an `/Artifact`, the overlay text and any `/RO` form as a `/P`. The text
-  is *tagged, not artifacted*: `/Artifact` would silence the `UntaggedContent`
-  warning by declaring "REDACTED" decorative, so assistive technology would skip
-  it and a screen-reader user would never learn the region was redacted.
-  `doc.GetStructTree() === null` is the whole switch; untagged output is
-  byte-identical.
-  **Note:** `UntaggedContent` does cover path fills (since `hdsx`), so an
-  unartifacted marker box fires it. The wrapping is *also* asserted on the
-  content stream, because the rule reports only that *something* on the page is
-  unmarked and cannot distinguish a missed marker box from a missed overlay.
+  **Invariant (`nmjf`).** With a structure tree, wrap marker fills as
+  `/Artifact`. Give the overlay text one `/P` per mark across quads and
+  tiles so assistive technology can reach the replacement. A usable `/RO`
+  replaces both the fill and text and its draw gets the paragraph. Append
+  under the root's first child or the empty root itself. When
+  `doc.GetStructTree() === null`, paint without adding wrappers.
+  **Validation (`p7se`).** `UntaggedContent` checks fills and strokes
+  (`hdsx`), so a bare marker fill triggers it. A missed caption and a
+  missed fill on the same page still yield one warning. Keep both the
+  [page check](test/untagged-vector.test.ts) and the [stream and tree
+  assertions](test/redact-tagging.test.ts) for the individual parts.
   **Invariant:** `redactRegions` uses original operator addresses for glyphs,
   images, paths and enclosing marks. Rebuild each changed stream once,
   sanitize resources and commit to the draft. Plan Form bindings before
@@ -8140,8 +8290,11 @@ Source (`src/`):
   for application. Renderers and flattening use the normal appearance.
   A filled preview could hide extractable text. Flattening also consumes
   a baked mark, so a later apply cannot find it. Run the
-  [consumer tests](test/redact-mark-preview.test.ts) for raster, SVG,
-  flattening and application. The [showcase](examples/feature-showcase/redaction.ts)
+  [appearance tests](test/annotdraw.test.ts) for one closed stroke per
+  quad and the [consumer tests](test/redact-mark-preview.test.ts) for
+  raster, SVG, flattening and application. A change to match another
+  edition's showcase must still leave pending marks distinguishable in
+  viewers and every one of these outputs. The [showcase](examples/feature-showcase/redaction.ts)
   draws its labels separately and applies the first pair before marking the rest.
   **Invariant:** applying a mark removes it via `Page.RemoveAnnotation`, never a
   raw `/Annots` splice, because that is what calls `untagObjects`. A tagged
@@ -8179,6 +8332,13 @@ Source (`src/`):
 - **ocg.ts** — optional content / layers (`OptionalContent`, `Layer`,
   `LayerConfig`): enumerate/toggle, author, and delete OCGs + their marked
   content.
+  **Invariant (`10p`)** — Test membership in either `/OCGs` or nested `/VE`
+  before pruning. Visibility gives `/VE` priority and cannot answer whether
+  the deleted layer occurs anywhere in the dictionary. For indirect OCMDs
+  in page `/Resources /Properties`, prune both keys, discard newly empty
+  dictionaries and remove mappings to those dictionaries or to the deleted
+  group. In `test/ocg.test.ts`, compare the surviving references with B's
+  reference after reopening because the writer may renumber objects.
   **Invariant (`q1g2.1`):** `defaultConfigIfPresent()` is the READ-ONLY twin of
   `Default`, and the difference is not a nicety — `Default` goes through
   `ensureOcProps`, which WRITES `/OCProperties` into the catalog and calls
@@ -8509,6 +8669,11 @@ Source (`src/`):
   Strips use Deflate by default, with uncompressed, LZW and PackBits options
   for every frame kind and CCITT Group 3 or Group 4 for bilevel frames.
   LZW restarts its dictionary per strip. PackBits restarts each row.
+  **TIFF compression (`cb4g`).** Match the [output tag table](README.md#choose-tiff-compression)
+  in every directory. Use `appendPackBits` per row without the PDF
+  RunLength end marker. Group 3 emits one-dimensional T.4 with tag 292
+  set to zero. Check all frame kinds before fax encoding. Thresholding
+  and dithering belong to the renderer.
   **Invariant:** pure. Bytes in, bytes out, no `Document` and no PDF object,
   the split `svgdraw.ts`/`svgembed.ts` makes, which is what lets every rule be
   tested from hand-built samples.
@@ -9407,22 +9572,22 @@ Source (`src/`):
   is right for a whole element and wrong for a fragment of one: a `/Link` draws
   `(the docs )` inside its own marked content, and dropping that space joins the
   words either side into `Seethe docshere.`.
-  **Invariant:** removing an annotation must also untag it (`untagObjects`, the
+  **Invariant (`hob8`):** removing an annotation must also untag it (`untagObjects`, the
   mirror of `tagAnnotation`, called by `Page.RemoveAnnotation` and
   `formremove.ts`). `/StructTreeRoot` is reachable from `/Root`, so the `/OBJR`
   kid naming an annotation keeps it alive through `Save()`'s mark-sweep — the
   file then carries a widget that is in no `/Annots` and no `/AcroForm /Fields`,
   exactly as a leftover `/AcroForm /CO` entry did.
-  **Invariant:** *flattening* an annotation must **retag** it, not untag it
-  (`retagAsContent`, called by `flatten.ts`). Removal destroys the annotation
-  and its ink together, so dropping the tag loses nothing that still exists;
-  flatten keeps the ink as page content, so the `/OBJR` becomes a
-  marked-content kid in the *same* `/K` slot — appending instead moves the
-  baked ink behind whatever used to precede it. `/Form` retypes to `/Figure`
-  and `/Link` to `/Span`, since neither describes an annotation any more. When
-  the tag cannot be rewritten (a `/Kids`-based `/ParentTree`, a `/StructParent`
-  naming no element), fall back to dropping it — flatten must never throw on a
-  tree shape we merely decline to author into.
+  Drop matching object references, prune only elements emptied by this
+  removal and clear obsolete annotation keys in a flat `/ParentTree /Nums`.
+  **Invariant (`4dqa`).** In `flatten.ts`, call `retagAsContent` before
+  cleanup. Replace the `/OBJR` in its original `/K` slot, keep `/Alt` and
+  wrap the appended appearance draw in `BDC` and `EMC`. Match the raw
+  `/S` when changing `/Form` to `/Figure` and `/Link` to `/Span` so custom
+  roles survive. A `/Kids` parent tree, a missing mapping or a missing
+  matching `/OBJR` leaves the paint untagged. Leave a `/Kids` tree alone.
+  Sweep remaining references to baked objects and orphaned popups together.
+  See [the saved structure checks](docs/superpowers/notes/2026-12-19-form-removal-and-flattening.md#tagged-annotations-and-fields).
   **Invariant:** per-object flatten bakes *before* it unwires
   (`flattenFieldWidgets` in flatten.ts, behind `Field.Flatten` /
   `Annotation.Flatten`). `retagAsContent` reaches its element through the
@@ -9432,9 +9597,10 @@ Source (`src/`):
   while the structure element loses its only kid and gets pruned. In the right
   order `untagObjects` is a no-op: the `/OBJR` is already a marked-content kid
   and the widget's `/StructParent` is already deleted.
-  **Invariant:** `UntaggedContent` covers text, images *and* vector paths.
-  `PathEvent` carries `mcid`/`artifact` for exactly this; before it did, the rule
-  could not subscribe and silently under-reported every untagged fill and stroke.
+  **Invariant (`hdsx`).** `UntaggedContent` checks glyphs, images and
+  `PathEvent`s with `stroke` or `fill`. Outside artifacts the MCID must
+  resolve through the parent tree. Inspect `Warnings` for one entry per
+  affected page. A clip alone does not count as painting.
   **Invariant:** marked-content state propagates into Form XObjects. A sequence
   must open and close within one stream, but a form drawn inside one is still
   part of it, so `walkScope` threads `activeMcid`/`inArtifact` through its
@@ -11149,13 +11315,20 @@ Source (`src/`):
   space is out — its samples would need per-plate treatment the RGB canvas
   cannot carry — and so are patterns, which fall out for free because the
   Pattern space's family is `'other'`.
-  **Note, and it is what `4gtd.7`'s own issue got wrong:** KNOCKOUT groups were
-  already implemented and covered before this issue — `/K` is read at
-  `pagerender.ts`, the sink has `beginKnockoutElement`/`endKnockoutElement`, and
-  `test/raster-transparency.test.ts` carries a discriminating "differs from the
-  same group drawn without knockout" case. Measured: forcing `knockout = false`
-  reddens 3. The issue said neither was honoured; only overprint was missing.
-  **Note, measured:** all 15 mutations aimed at these rules redden.
+  The overprint tests caught all 15 mutations in the original checks.
+  **Knockout (`076`)** — In `pagerender.ts`, `/K true` alone requires a
+  buffer. Bracket each top-level paint with `beginKnockoutElement` and
+  `endKnockoutElement`. In `raster.ts` each element sees the same initial
+  backdrop, transparent for isolated groups or seeded from the parent for
+  non-isolated groups. Shape controls replacement and opacity controls the
+  paint contribution. Forcing `knockout = false` failed three raster tests
+  during the overprint checks (`4gtd.7`). SVG and fixed HTML with a vector
+  backdrop approximate knockout with ordinary group compositing.
+  **SVG verification (`0k7`)** — `test/svg-transparency.test.ts` checks
+  current markup. `test/svg-golden.test.ts` compares current `ToImage()`
+  with saved Chrome pixels. Use [the generator](test/fixtures/svg/PROVENANCE.md#verify-current-output)
+  to rasterize current `ToSvg()` with Chrome and resvg. Inspect skipped
+  cases because a skipped case can leave its previous PNG in place.
   **Invariant:** an isolated transparency group whose *contents* use a blend mode
   needs an offscreen buffer even at alpha 1. The buffering predicate reads the
   graphics state at `Do` time, which cannot see an inner blend; miss this and the
@@ -11274,6 +11447,11 @@ Source (`src/`):
   on the reference grid. Convert sYCC at source precision before rounding
   to 8 bits. JP2 channel mapping separates opacity from colour even when
   the opacity channel appears first. Four colour channels can be CMYK.
+  **12-bit DCT (`1hw`)** — Reconstruct samples with a level shift of 2048,
+  clamp to 0–4095 and shift right four bits before colour conversion.
+  `ImageInfo.Decode()` passes through JPEG bytes. Partial redaction needs
+  decoded pixels and writes an 8-bit Flate-compressed RGB replacement for
+  the affected draw. Check the surviving pixels in `test/redact-image.test.ts`.
   **Invariant (`fdcy.5`):** Accept 2–16 bits for standalone Huffman SOF3.
   Keep DCT, SOF11 and hierarchical frames at 8 or 12 bits. In a lossless
   scan, each component starts each interval at `2 ** (P - Pt - 1)` and
@@ -13549,9 +13727,9 @@ Source (`src/`):
   `ConvertToPdfA` — the fields survive as a real AcroForm and the PDF/A rule is
   satisfied for free. That is documentation; touching the converter would move
   existing bytes and tests for no gain.
-  **Note, a consequence rather than a change:** `drprune.ts` skips any document
-  carrying `/XFA` (`drprune.ts:219`), because an XFA packet can name `/DR` faces
-  no scan reads. A converted document has no `/XFA`, so it becomes prunable.
+  **Resource pruning.** Check the conversion report's `xfaRemoved` flag.
+  While `/AcroForm /XFA` remains, `drprune.ts` skips pruning because the
+  PDF operator scan cannot see resource names inside XFA packets.
   **Invariant, and the ORACLE FOUND IT — the design missed it entirely:** a
   field's widget covers the field box MINUS its `<caption>` reserve, on the side
   `placement` names (default left; `presence="hidden"` reserves nothing). A
@@ -14976,6 +15154,8 @@ Source (`src/`):
   SHA-1 of those ranges to the encapsulated 20-byte content, then verify the
   CMS signature over that content or its signed attributes. The SignerInfo
   digest can differ from SHA-1. Both formats use the common trust checks.
+  For `m8ye.1`, report the PDF digest as `sha1` for both formats and omit
+  `padesLevel`. Retain the signed revision as the source of signer evidence.
   **unsignedcontent.ts** joins the latest signature's existing modification list
   to the current page and form model (`eent.1`). It selects the report by signed
   byte extent, since field-tree order can differ from signing order. The summary
@@ -15208,15 +15388,15 @@ Source (`src/`):
   propagate, and an explicit catalog version below 1.4 is raised on replacement.
 - **optimize.ts**, **glyphusage.ts**, **fontshrink.ts**, **dedup.ts**,
   **recompress.ts**, **drprune.ts**, **imageopt.ts**, **imageusage.ts**, **resample.ts** —
-  `doc.Optimize()`, which shrinks the live model in place so the next `Save()`
-  writes a smaller file. **optimize.ts** orchestrates the concerns and builds the
-  `OptimizeReport`. The lossless three run by default: font subsetting
-  (**glyphusage.ts** scans page content, `/AP` streams, tiling patterns, and
-  Type3 charprocs for the glyphs each program actually shows, then
-  **fontshrink.ts** blanks the rest in place — `shrinkGlyf` for TrueType,
-  `shrinkCff`/`shrinkNameKeyedCff` for CID-keyed and name-keyed CFF), stream
-  dedup (**dedup.ts**, content-hashed), and payload recompression
-  (**recompress.ts**). Opt-in `{ images }` is **lossy**: **imageusage.ts** tracks
+  `doc.Optimize()` edits the live model in place. **optimize.ts** builds the
+  `OptimizeReport`. The four default passes prune form resources, subset
+  fonts, deduplicate streams (**dedup.ts**) and recompress payloads
+  (**recompress.ts**). For subsetting, **glyphusage.ts** scans page content,
+  `/AP` streams, tiling patterns and Type 3 charprocs for the glyphs each
+  program actually shows. **fontshrink.ts** blanks unused glyphs in place
+  with `shrinkGlyf` for TrueType and `shrinkCff` or `shrinkNameKeyedCff`
+  for CID-keyed and name-keyed CFF. Opt-in `{ images }` is **lossy**.
+  **imageusage.ts** tracks
   the CTM to find each image's max effective DPI, **resample.ts** box-filters it
   down, and **imageopt.ts** re-encodes to JPEG.
   **Invariant:** shrinking preserves GID numbering and never renumbers — a usage
@@ -15304,8 +15484,16 @@ Source (`src/`):
   **Note:** `/lenIV -1` (unencrypted charstrings) is REFUSED, and so is a
   private section with no `closefile`. `decrypt` does not model either shape,
   and writing charstrings nothing reads right is worse than skipping the font.
-  **drprune.ts** removes `/AcroForm /DR` entries nothing names, in every resource
-  category, and deletes the objects that orphans.
+  **drprune.ts** (`h7g5`) runs first unless `dr: false`. Match category
+  and name for reachable `/DA` strings. Scan all `/AP` states under `/N`,
+  `/R` and `/D`. Resolve local names first and repeat the scan of retained
+  resource streams until the set of required names stops growing.
+  Check for `/XFA` before resolving `/DR`. An XFA entry or incomplete scan
+  sets `report.dr.skipped` before deletion. Propagate resource limit errors.
+  Compare reachability from `/Root` and `/Info` before and after pruning.
+  Delete only newly unreachable objects so later passes cannot count
+  their streams twice. Count raw stream payloads in `report.dr.bytesSaved`.
+  See [the isolated resource checks](docs/superpowers/notes/2026-12-19-form-removal-and-flattening.md#default-resources).
   **Invariant:** the reference scan walks from the *catalog*, never
   `doc.objectEntries()`. `Form.RemoveField` leaves the unwired field dict in the
   object map for `Save()`'s mark-sweep, so scanning every object reads the `/DA`
@@ -15995,10 +16183,14 @@ Source (`src/`):
   Capture `overwrite` at entry and route each output through `fileoutput.ts`.
   Split pages, extracted images and Markdown assets publish sequentially.
   A write error stops the batch without rolling back earlier files.
-  `mergePdfFiles` owns its inputs until
+  `mergePdfFiles` (`qgqh.6`) owns its inputs until
   all borrowed stream ranges have been written. It uses positional reads for
   ordinary merges of two or more regular inputs totaling at least 64 MiB with
-  a distinct destination. Smaller and specialized saves use the buffered route.
+  a distinct destination. Check file identity for aliases. Small jobs,
+  single inputs, credentials and specialized saves use the buffered route.
+  Apply the supplied limits to every input and the merged graph. Close
+  readers on cancellation and failed publication as well as success.
+  See [file dispatch and verification](docs/superpowers/notes/2026-12-19-whole-document-merge.md#large-file-checks).
   Public `Document.Merge` results own their streams independently of the inputs.
   `htmlFileToPdf` (`zch2.8`) decodes an HTML file, uses the shared paginated
   importer, and returns both diagnostic arrays. Stylesheet font URLs still
@@ -16075,7 +16267,7 @@ output, and what the fixture does and does **not** cover:
 | `fixtures/jpeg/` | `PROVENANCE.md` | libjpeg-turbo's own images, plus external-encoder synthetics (incl. CMYK/YCCK). Since `ka3t`, ten streams from Thomas Richter libjpeg 1.70 at `c719010a`: exact SOF3 gray/RGB sources, independent DHP/EXP hierarchies with SOF5/6/7/13/14 residuals, odd and partial-MCU edge geometry, and an all-predictive EXP stream whose external decode is matched exactly. DCT goldens allow one sample level for IDCT variance. Found direct differential DC coding, premature clipping/wrapping, fractional expansion and padded-edge defects (`ka3t.1`); seven measured mutations fail. Source samples, decodes, command lines and SHA-256 hashes are frozen beside the streams. |
 | `fixtures/svg-input/` | `PROVENANCE.md` | SVG→PDF **input**: an SVGO-optimized pair, a bootstrap-icons file, a d3-shape chart — path-grammar lexis our builders never write. Distinct from `fixtures/svg/`, which is PDF→SVG **output** goldens |
 | `fixtures/svg-filter/` | `PROVENANCE.md` | Browser-rendered goldens for feTurbulence and the lighting primitives — ports of published reference implementations, which cannot validate themselves |
-| `fixtures/svg/` | `PROVENANCE.md` | PDF→SVG **output**: headless-Chrome rasterizations of `ToSvg()` for the transparency constructs, cross-checked against resvg. Our rasterizer works from PDF semantics and the browser from our emitted markup, so agreement is independent evidence (`scripts/gen-svg-goldens.ts`, not run by `npm test`) |
+| `fixtures/svg/` | [Provenance](test/fixtures/svg/PROVENANCE.md#verify-current-output) | 17 Chrome PNGs of SVG output cross-checked against resvg. The offline suite compares `ToImage()` with saved PNGs. Run `scripts/gen-svg-goldens.ts` separately to render fresh SVG in both engines. |
 | `fixtures/bmp/` | `PROVENANCE.md` | BMP **input**: seven files from GDI+ (the format owner's writer) read back by bmp-js. Corroborates the palette, 16-bit and 32-bit paths that `test/bmp.test.ts` anchored on our builder alone — measured as adding no mutation coverage over it, so read that file's two Wikipedia hex dumps as still load-bearing. Carries two shapes a builder would not emit: a 224-entry partial palette, and a `Format32bppArgb` save declaring no alpha (`test/bmp-real.test.ts`) |
 | `fixtures/tiff/` | `PROVENANCE.md` | Ten libtiff and utif2 inputs include strips, tiles, big-endian alpha and a three-page IFD chain. The tiled Group 4 fixture distinguishes the block width passed to `decodeCcitt` from the image width. The original fixture run found the `jpeg.ts` RGB component-ID bug (`test/tiff-real.test.ts`). |
 | `fixtures/pdfx/` | `PROVENANCE.md`, `HISTORIC-OUTPUT.md` | Ghostscript X-1a, X-3 and X-4 inputs. Four saved outputs for the explicit 2001 and 2002 editions are pinned to independent Qoppa preflight verdicts. The original Ghostscript X-1a file fails the strict 2001 identification check. |

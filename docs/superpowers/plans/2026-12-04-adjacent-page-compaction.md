@@ -1,5 +1,8 @@
 # Adjacent page compaction implementation plan
 
+> `y8zk.2` reached main at `83b880a2`. See [adjacent-page checks](../notes/2026-12-19-page-layout-and-output.md#adjacent-pages)
+> for full-page fit, link geometry and shared destinations.
+
 Implement the [whole-page design](../specs/2026-12-04-adjacent-page-compaction-design.md) in TypeScript with the existing PDF object model and zero runtime dependencies. Track progress in Beads under `y8zk.2`.
 
 1. In `src/pagegaps.ts`, share the text-show and row measurements with the pair analyzer. Exercise gutter, furniture and incomplete-content skips, and retain the existing within-page tests.

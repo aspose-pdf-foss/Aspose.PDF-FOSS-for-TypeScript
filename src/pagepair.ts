@@ -10,7 +10,9 @@ import { isDict, isName, isRef, name, type PdfDict } from './types.js';
 export type PagePairSkipReason = 'insufficient-space' | 'complex-content' | 'complex-layout'
   | 'page-chrome' | 'tagged-geometry' | 'page-features' | 'annotations' | 'destination';
 
-/** Page numbers refer to the document before the edit. shiftY is in PDF user units. */
+/** The two 1-based page numbers before the edit. An eligible pair supplies
+ *  a signed vertical translation in PDF user units. Check `skipped` for a
+ *  refusal, since a translation of zero is a valid result. */
 export type PagePairReport = { firstPage: number; secondPage: number } & (
   { shiftY: number; skipped?: undefined } | { skipped: PagePairSkipReason; shiftY?: undefined }
 );

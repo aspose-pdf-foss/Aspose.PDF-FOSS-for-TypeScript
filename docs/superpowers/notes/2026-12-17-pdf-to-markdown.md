@@ -4,7 +4,7 @@ Epic `no93` reconstructs editable Markdown from a PDF. See the
 [export examples](../../../README.md#export-pdf-to-markdown) for the public
 API and [Markdown authoring](2026-12-17-markdown-authoring.md) for the
 reverse direction. The original designs predate several additions,
-including figure crops and asynchronous export.
+including [figure crops](2026-12-19-reflow-figures.md) and asynchronous export.
 
 | Issue | Implementation and design | What to check |
 |---|---|---|

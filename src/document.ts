@@ -1427,9 +1427,11 @@ export class Document {
     };
   }
 
-  /** Open a PDF synchronously. A regular file of 64 MiB or more is read in
-   * bounded windows, keeping its descriptor until Close. Recovery that needs
-   * a whole-file sweep takes an in-memory snapshot when the file fits. */
+  /** Open a PDF synchronously. Regular files of at least 64 MiB use
+   *  positional reads with deferred stream payloads. The same file and
+   *  object limits apply as for Open. Keep the input unchanged and call
+   *  Close in a finally block after the last operation that reads it.
+   *  A whole-file recovery can instead load a snapshot and close the file. */
   static OpenFile(fileName: string, opts: OpenOptions = {}): Document {
     return Document.openFile(fileName, opts, SEEKABLE_FILE_THRESHOLD);
   }
@@ -1716,14 +1718,14 @@ export class Document {
     return options.output === 'combined' ? Document.mergeFileInputs([...rows], snapshot.loadLimits, false) : rows;
   }
 
-  /** Export the current form-field values as an FDF data file. Pass
+  /** Export current AcroForm values as FDF. XFA datasets are separate. Pass
    *  `{ annotations: true }` to carry this document's annotations too.
    *  All four form data exports ignore NoExport unless respectNoExport is true. */
   ExportFdf(opts: ExportFormDataOptions = {}): Uint8Array {
     return writeFdf(collectFormData(this, opts));
   }
 
-  /** Export XFDF values and optional annotations. Set respectNoExport to
+  /** Export AcroForm values and optional annotations as XFDF. Set respectNoExport to
    *  skip flagged fields without suppressing annotations. */
   ExportXfdf(opts: ExportFormDataOptions = {}): Uint8Array {
     return writeXfdf(collectFormData(this, opts));
@@ -1731,7 +1733,9 @@ export class Document {
 
   /** Import field values from an FDF data file. Fields with no match in this
    *  document, and values the field rejects, are reported rather than thrown.
-   *  Appearance streams are regenerated for every field that is set.
+   *  Appearance streams are regenerated for every field that is set. On a
+   *  hybrid form, only AcroForm values change. Use {@link SetXfaDatasetValue}
+   *  separately to update a saved XFA answer.
    *
    *  Pass `{ annotations: true }` to apply the file's annotations as well: each
    *  is added to the page it names, replacing any annotation already there with
@@ -1740,7 +1744,8 @@ export class Document {
     return applyFormData(this, readFdf(bytes), opts);
   }
 
-  /** Import field values from an XFDF data file. See ImportFdf. */
+  /** Import AcroForm values from XFDF, leaving XFA packets unchanged.
+   *  See {@link ImportFdf} for annotation handling and the import report. */
   ImportXfdf(bytes: Uint8Array, opts: ImportOptions = {}): ImportReport {
     return applyFormData(this, readXfdf(bytes), opts);
   }
@@ -1876,6 +1881,8 @@ export class Document {
   }
 
   /** Reconstruct all pages as one GFM string without page separators.
+   *  Detected vector plots become PNG crops with their labels. Captions
+   *  and surrounding prose outside the crops remain editable.
    *  Images use data URIs. For external files use {@link ToMarkdownAssets}.
    *  Damage can leave the result partial or empty. Resource limits,
    *  cancellation and caller errors propagate. */
@@ -1891,8 +1898,9 @@ export class Document {
   /** Render every page to Markdown plus the image files it references.
    *
    *  With the default `images: 'inline'` this is `ToMarkdown` with an empty
-   *  `images` list. With `images: 'external'` each distinct encoded image
-   *  becomes one asset to write at `asset.path` relative to the Markdown. See
+   *  `images` list. With `images: 'external'` each distinct encoded image,
+   *  including a detected plot crop, becomes one asset to write at
+   *  `asset.path` relative to the Markdown. See
    *  `saveMarkdownFile` in the Node helpers for the file-writing form. */
   ToMarkdownAssets(options?: MarkdownExportOptions): MarkdownExportResult {
     return renderDocumentToMarkdownAssets(this, options);
@@ -1905,7 +1913,9 @@ export class Document {
 
   /** Export selected pages with shared assets. Use one-based page numbers.
    *  Each entry point is a complete HTML document. With `split: true` each
-   *  page has its own entry point and any HTML form is local to that file. */
+   *  page has its own entry point and any HTML form is local to that file.
+   *  In semantic mode a figure spanning pages contributes only the crop
+   *  for the selected page to each separate entry. */
   ToHtmlBundle(options: HtmlBundleOptions = {}): ExportBundle {
     return htmlBundle(this, options);
   }
@@ -1927,7 +1937,8 @@ export class Document {
     return taggedXml(this);
   }
 
-  /** Export all pages as reflowable HTML by default. A tagged figure uses
+  /** Export all pages as reflowable HTML by default. Detected vector plots
+   *  become PNG crops in display orientation. A tagged figure can also use
    *  its marked images and describes the first exportable part. If none
    *  can be encoded, an img with alt alone can remain. A tagged table can
    *  identify its page through its cells. A border alone supplies no table
@@ -1949,7 +1960,9 @@ export class Document {
    *  `mode: 'flow'` (the default) reconstructs the document from the tagged
    *  structure tree when there is one and from font-size heuristics when there
    *  is not — the same model `ToHtml` and `ToMarkdown` read — and reflows it,
-   *  with pages concatenated and no page break between them. Emphasis is
+   *  with pages concatenated and no page break between them. Detected plots
+   *  travel as PNGs at their physical size, with labels inside the image
+   *  and surrounding text available for editing. Emphasis is
    *  *inferred* from the producing font rather than declared by the PDF.
    *
    *  `mode: 'textbox'` reproduces each page's own geometry instead: every run
@@ -2010,15 +2023,17 @@ export class Document {
    *  RangeError. Each selected page contributes one frame at its rendered
    *  pixel dimensions. All frames are held until the file is encoded.
    *
-   *  Compression defaults to `'deflate'`. Select `'none'`, `'lzw'`, or
-   *  `'packbits'` for other lossless encodings. With `mode: 'bilevel'`, use
-   *  `'g3'` for one-dimensional CCITT Group 3 or `'g4'` for CCITT Group 4.
-   *  RGB mode supports a transparent background. */
+   *  One compression applies to every frame. Deflate is the default.
+   *  `'none'`, `'lzw'` and `'packbits'` also support every colour mode.
+   *  `'g3'` (one-dimensional T.4) and `'g4'` (T.6) require
+   *  `mode: 'bilevel'` or throw TypeError. Set threshold or dither to
+   *  control conversion. RGB mode supports a transparent background. */
   ToTiff(options?: TiffExportOptions): Uint8Array {
     return renderDocumentToTiff(this, options ?? {});
   }
 
-  /** Yield between selected page renders and final TIFF encoding. */
+  /** Use the same selection and compression as {@link ToTiff}. Yield between
+   *  page renders and final encoding. The rendered frames remain in memory. */
   ToTiffAsync(options?: TiffExportOptions): Promise<Uint8Array> {
     return renderDocumentToTiffAsync(this, options ?? {});
   }
@@ -2132,8 +2147,10 @@ export class Document {
 
   /** Validate the document against a curated, machine-checkable subset of
    *  PDF/UA (ISO 14289). `part` selects the standard: 1 (the default, ISO
-   *  14289-1) or 2 (ISO 14289-2, the PDF 2.0 sibling). Read-only; never
-   *  mutates. */
+   *  14289-1) or 2 (ISO 14289-2, the PDF 2.0 sibling). Both report
+   *  UntaggedContent once per affected page for unmarked text, images,
+   *  fills or strokes. Inspect Warnings even when Passed is true. Without
+   *  a structure tree the check returns a Tagged error immediately. */
   ValidatePdfUa(part: PdfUaPart = 1, options: OperationControlOptions = {}): ValidationReport {
     return runOperation('ValidatePdfUa', options, (context) => validatePdfUaSteps(this, this.catalog(), part, context));
   }
@@ -2533,16 +2550,17 @@ export class Document {
     return readOutlineTree(this, outlines, raw => parseStandaloneAction(this, raw));
   }
 
-  /** Export the bookmark tree in Java PdfBookmarkEditor XML format. If the
-   *  format cannot represent an item exactly, inspect `losses` and pass
-   *  `allowLoss: true` to emit the XML with those conversions. */
+  /** Export titles, hierarchy and one-based page numbers in Java
+   *  PdfBookmarkEditor XML. Headings use page zero. The result omits `xml`
+   *  on conversion loss. Inspect `losses` before retrying with `allowLoss: true`. */
   ExportJavaBookmarkXml(options?: JavaBookmarkXmlOptions): JavaBookmarkXmlExportResult {
     return exportJavaBookmarkXml(this, options);
   }
 
-  /** Append Java PdfBookmarkEditor XML to the existing bookmark tree. If a
-   *  conversion would lose information, the default result has `imported: 0`
-   *  and lists the affected bookmarks. Pass `allowLoss: true` to append them. */
+  /** Append Java PdfBookmarkEditor XML text or UTF-8 bytes after existing
+   *  bookmarks. Page numbers refer to this document. A loss blocks the
+   *  entire append (`imported: 0`) unless `allowLoss: true` is set here.
+   *  Malformed XML and resource limit failures still throw. */
   ImportJavaBookmarkXml(xml: string | Uint8Array, options?: JavaBookmarkXmlOptions): JavaBookmarkXmlImportResult {
     return importJavaBookmarkXml(this, xml, options);
   }
@@ -2592,7 +2610,9 @@ export class Document {
   /** Follow a GoToE action through in-memory attachments under this document's
    *  load limits. A resolved result carries the target document and page view.
    *  An unresolved result gives the zero-based step and reason, including
-   *  `external-file` when the action names an external file. */
+   *  `external-file` when the action names an external file. A missing final
+   *  destination has step `action.target.length`. Invalid actions and load
+   *  limit violations throw. */
   ResolveEmbeddedDestination(action: GoToEmbeddedAction): EmbeddedDestinationResult {
     const budget = new DecodeBudget(this.loadLimits);
     return resolveEmbeddedDestination(this, action, bytes =>
@@ -2948,6 +2968,8 @@ export class Document {
 
   /** Optimize the live document before saving. Font subsetting, stream
    *  deduplication, recompression and form resource pruning default on.
+   *  Resource pruning runs first. XFA or an incomplete scan sets
+   *  `report.dr.skipped` and allows the other enabled passes to proceed.
    *  Opt into lossless `jbig2` for 1-bit scans or lossy `images` for JPEG.
    *  Compare saved sizes separately from the reported stream savings.
    *  Any signature field, even an empty one, raises {@link UnsupportedFeatureError}. */
@@ -4419,8 +4441,9 @@ export class Document {
 
   /** Verify approval and certification signatures in the opened or newly signed
    *  bytes. Returns one {@link SignatureReport} per field with signature data.
-   *  Historical Adobe RSA/SHA-1 and encapsulated PKCS#7/SHA-1 signatures
-   *  are verified against the signed revision. Each report identifies byte-range
+   *  The historical `adbe.x509.rsa_sha1` and `adbe.pkcs7.sha1` formats are
+   *  verification-only. Evidence comes from the signed revision, even when
+   *  a later update replaces a field. Each report identifies byte-range
    *  integrity, signature validity, certificate trust and revocation separately.
    *  Encrypted revision reads reuse the opening credential and load limits.
    *  Unsaved edits are outside the stored bytes checked here.
@@ -5053,6 +5076,9 @@ export class Document {
   }
 
   /** Synchronously publish a PDF using the revision policy of {@link Save}.
+   *  An ordinary unencrypted classic full write copies unchanged file ranges
+   *  in chunks. Incremental, compressed, linearized, encrypted, stream-filtered
+   *  and sealed-signature saves buffer the complete output.
    *  Even an incremental save writes the complete PDF to the destination.
    *  Its prefix comes from the opened input, regardless of the output path.
    *  Flush and close a temporary sibling before renaming it over the resolved
@@ -5714,8 +5740,15 @@ export class Document {
     return this.InsertPages(this.Pages.length + 1, other, options);
   }
 
-  /** Build a new document from copies of all `docs`, in order. Every input is left
-   *  unmodified. Combine bookmarks and named destinations in input order. */
+  /** Copy whole documents in order into a new independent Document. Inputs
+   *  stay unchanged and can be closed after the call. Local references follow
+   *  renamed destinations, attachment keys and fields. The first input supplies
+   *  XMP, language and opening settings, even if it has no pages. The new
+   *  document starts without trailer Info.
+   *
+   *  Compatible XFA inputs share a composed template and datasets. Mixed
+   *  XFA and plain inputs or incompatible page masters throw
+   *  UnsupportedFeatureError. For direct file output see mergePdfFiles. */
   static Merge(...docs: Document[]): Document {
     return Document.mergeFileInputs(docs, LoadLimits.defaults, false);
   }
@@ -5753,7 +5786,8 @@ export class Document {
   }
 
   /** Immediately redact page-space rectangles on a one-based page number.
-   *  Use a rectangle to target one placement of repeated artwork. See
+   *  Use a rectangle to target one placement of repeated artwork. By default
+   *  a covered widget removes its field even across pages. See
    *  {@link Page.Redact} for content, accessibility and save behavior. */
   Redact(page: number, rects: Rect[], opts?: RedactOptions): void {
     const n = this.Pages.length;
@@ -5787,7 +5821,8 @@ export class Document {
    *  This includes marks present in the input. Multiple target pages are
    *  checked for unsupported paths and conflicting Form bindings first.
    *  Applied redactions force standalone output. An incremental save would
-   *  retain the earlier content and is refused. See `Page.ApplyRedactions`. */
+   *  retain the earlier content and is refused. See {@link Page.ApplyRedactions}
+   *  for annotation removal and overlay tagging. */
   ApplyRedactions(opts?: ApplyRedactionsOptions): number {
     const targets = this.Pages.map(page => ({ page, marks: pageRedactionMarks(page) }))
       .filter(target => target.marks.length > 0);
@@ -5924,12 +5959,18 @@ export class Document {
     return applyScanPages(source, plan);
   }
 
-  /** Preview horizontal bands at distances down from each displayed CropBox's top edge. */
+  /** Preview one entry per output page in source order without editing the PDF.
+   *  Each selected page takes increasing distances down from its displayed
+   *  CropBox top. Returned boxes use the original PDF coordinates.
+   *  Repeated pages and out-of-range or unordered cuts throw RangeError. */
   PreviewPageSlices(cuts: readonly PageSliceCut[]): PageSlice[] {
     return previewPageSlices(this, cuts);
   }
 
-  /** Create a new document with the specified pages sliced, retaining source order. */
+  /** Recompute the cuts and return an independent document. An empty list
+   *  copies the whole PDF. Cut bands flatten supported visible appearances
+   *  and omit live annotations, fields and structure tags. Clipping leaves
+   *  off-band content in the copied streams. Use redaction for erasure. */
   SlicePages(cuts: readonly PageSliceCut[]): Document {
     const plan = this.PreviewPageSlices(cuts);
     const copy = this.scanSource(true);
@@ -6246,9 +6287,11 @@ export class Document {
     return total;
   }
 
-  /** Flatten the interactive form into static page content: generate every
-   *  field's appearance, bake each widget into its page at its /Rect, then drop
-   *  the document /AcroForm. After this the form fields are no longer editable.
+  /** Generate AcroForm appearances and bake visible widgets into page content.
+   *  Where the tag can be resolved, the appearance takes the widget's place in
+   *  reading order. A Form tag becomes a Figure with the same alternate text.
+   *  Drops the entire /AcroForm, including /XFA. Convert any required XFA
+   *  content with {@link ConvertXfaToAcroForm} before flattening.
    *  Returns the number of widgets baked. `{ format: true }` bakes each
    *  field's `FormattedValue` where it has one. Pass valign here to align
    *  single-line appearances during regeneration. */
@@ -6256,12 +6299,17 @@ export class Document {
     return flattenForm(this, opts);
   }
 
-  /** Preview folding the entire next page below the selected page's text. */
+  /** Preview fitting the whole next page below the selected page's text.
+   *  Pass a 1-based page number with a following page or get a RangeError.
+   *  Check `skipped` for a refusal or `shiftY` for the translation. */
   AnalyzePagePair(firstPage: number): PagePairReport {
     return pagePair(this, firstPage, this.pageObjNums, false);
   }
 
-  /** Recheck a one-based adjacent pair and remove the second page when it fits. */
+  /** Recheck the live pair. On success move the entire second page's text
+   *  and supported notes and links, retarget local navigation and remove
+   *  the second page. The report uses the original page numbers. A skipped
+   *  pair leaves both pages unchanged. */
   CompactPagePair(firstPage: number): PagePairReport {
     return pagePair(this, firstPage, this.pageObjNums, true);
   }

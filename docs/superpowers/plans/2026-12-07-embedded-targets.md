@@ -1,5 +1,7 @@
 # Embedded destination implementation plan
 
+> `n4mi.2` shipped in `1b3461ab`. See [embedded destination checks](../notes/2026-12-19-interactive-actions-and-stamps.md#embedded-destinations) for passive reads, resolution and failure steps.
+
 Implement [the approved design](../specs/2026-12-07-embedded-targets-design.md) under Beads issue `n4mi.2`.
 
 1. Add save-and-reopen tests for links and bookmarks using a nested fixture with both a name-tree entry and a file-attachment annotation. Verify the raw target path, selected page, and retained unresolved target.

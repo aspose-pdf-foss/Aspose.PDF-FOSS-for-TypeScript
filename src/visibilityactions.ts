@@ -6,10 +6,14 @@ import type { Layer } from './ocg.js';
 import { visitDestinations } from './resizepages.js';
 import { isArray, isDict, isName, isRef, isString, name, sameRef, type PdfDict, type PdfObject, type PdfRef } from './types.js';
 
-/** Hide or show annotations and the widgets of fully qualified field names. */
+/** Ask the viewer to hide (default) or show (`hide: false`) the targets.
+ *  Mix fully qualified field names with indirect annotations attached to
+ *  pages of this document. Field names refer to their widgets. */
 export type HideAction = { type: 'hide'; targets: (string | Annotation)[]; hide?: boolean };
 
-/** Ordered visibility operations on optional-content groups in this document. */
+/** Ask the viewer to apply operations in order. Each step needs at least
+ *  one layer from this document. Layers are identified by reference, so
+ *  two layers with the same display name can be controlled independently. */
 export type SetOCGStateAction = {
   type: 'setOCGState';
   state: { operation: 'on' | 'off' | 'toggle'; layers: Layer[] }[];

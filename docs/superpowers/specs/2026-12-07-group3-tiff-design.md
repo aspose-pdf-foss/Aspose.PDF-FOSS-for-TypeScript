@@ -1,7 +1,8 @@
 # Group 3 bilevel TIFF export
 
-> **Current behaviour.** The [TIFF options](../../../README.md#export-selected-pages-to-one-tiff) apply to page, document and raw frame encoding.
-> See [raster output verification](../notes/2026-12-18-raster-output.md#run-the-checks) for the Java ImageIO checks.
+> [Compression options and tag values](../../../README.md#choose-tiff-compression)
+> apply to page, document and raw frame encoding. See [the independent pixel checks](../notes/2026-12-18-raster-output.md#verify-tiff-compression)
+> for `cb4g.1` and `cb4g.2`.
 
 The approved profile for `cb4g.2` is one-dimensional CCITT T.4. Callers select `compression: 'g3'` on a packed bilevel frame or combine it with `mode: 'bilevel'` on page and document exports. Thresholding and dithering belong to the existing rendering options.
 

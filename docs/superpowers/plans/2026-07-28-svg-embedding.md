@@ -2,6 +2,8 @@
 
 > `4p2w` · Direct SVG import parses bytes per call. [Import once on a template](../../../README.md#reuse-an-svg-on-several-pages)
 > to reuse a drawing in one document. [Check sharing before optimization](../notes/2026-12-18-authoring.md#reusing-svg-artwork).
+> If a filter becomes a bitmap, [compare image dimensions](../notes/2026-12-18-authoring.md#svg-filter-resolution)
+> at the intended placement sizes. Scaling a template reuses the original pixels.
 
 > **For agentic workers:** REQUIRED SUB-SKILL: Use superpowers:subagent-driven-development (recommended) or superpowers:executing-plans to implement this plan task-by-task. Steps use checkbox (`- [ ]`) syntax for tracking.
 

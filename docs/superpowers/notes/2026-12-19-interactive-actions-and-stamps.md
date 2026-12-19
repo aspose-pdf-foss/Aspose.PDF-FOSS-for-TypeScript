@@ -1,0 +1,94 @@
+# Interactive actions, stamp identity and Java bookmarks
+
+Epic `n4mi` covers four round trips. Test each through a saved PDF so
+the result includes serialization, object references and page ownership.
+The [historical signature checks](2026-12-19-historical-adobe-signatures.md)
+cover a separate question when the input is signed. A successful edit
+can still leave an earlier signature covering only the original revision.
+
+## Run locally
+
+```sh
+npm test -- test/actions.test.ts test/outline-actions.test.ts test/embedded-goto.test.ts test/content-stamps.test.ts test/java-bookmark-export.test.ts test/java-bookmark-import.test.ts test/java-bookmark-fixtures.test.ts
+```
+
+## Viewer commands and visibility
+
+`n4mi.1` shipped in `ac453f4d` and `f1d050d8`. The [README example](../../../README.md#control-layer-and-annotation-visibility)
+reopens a field's validate trigger and prints `false 2`. The viewer is
+asked to show a field and a link. Reading the trigger changes neither.
+
+- In the [action tests](../../../test/actions.test.ts), compare the raw
+  `/State` array with the reopened layer references. Two layers have the
+  same name. Preserve order and repetitions, including a layer used in
+  several operations. Missing `/H` and `/PreserveRB` each mean true.
+- [Visibility handling](../../../src/visibilityactions.ts) checks indirect
+  annotations against the document's pages and layers against its catalog.
+  A foreign handle must fail before a link or trigger is installed. When a
+  target is deleted, check surviving operands and the successor `/Next`.
+- Use the [outline tests](../../../test/outline-actions.test.ts) to compare
+  a title-only edit with a changed operand. A same-document shallow copy
+  retains the original action, including unrecognized keys. JSON omits
+  the private reference. A named viewer command such as `NextPage` and a
+  destination with a name have different PDF representations.
+
+When removing a layer, also check [surviving membership dictionaries](2026-12-19-layer-removal.md#inspect-a-shared-membership-dictionary).
+Action operands and page property mappings are separate references.
+
+## Embedded destinations
+
+`n4mi.2` shipped in `1b3461ab`. The [README example](../../../README.md#inspect-an-embedded-pdf-destination)
+selects page 2 in the appendix. Remove the attachment to get
+`attachment-not-found` at step 0. Keep only one page in the appendix
+to get `destination-not-found` at step 1.
+
+The [nested fixture](../../../test/embedded-goto.test.ts) goes from
+`child.pdf` through the `paperclip` annotation to `Chapter` in the leaf
+PDF. Read the link, reuse its action on a bookmark, then reopen. Check
+the explicit `newWindow: false`, the exact byte keys and the final
+`FitH` view on page 3 with top 72. Numeric page and annotation selectors
+start at one in the API and zero in the PDF.
+
+Keep [resolution](../../../src/embeddedgoto.ts) explicit. Passive reads
+bound the path without decoding attachments. The resolver remembers
+parents of children it opens, shares the traversal's decode budget and
+stops for external files. A resource limit failure must propagate even
+when an ordinary unreadable attachment would yield an unresolved result.
+
+## Content stamps
+
+`n4mi.3` shipped in `af1c5cd1`. The [README example](../../../README.md#remove-content-stamps-by-id)
+lists the underlay first. Removing numeric `7` returns 2, then 0, and
+the text placement identified by string `'7'` survives an incremental save.
+
+The [placement stream](../../../src/contentstamps.ts) carries
+`/AsposeStampID`, `/AsposeStampKind` and, for tagged placements,
+`/AsposeStampMCID`. Check [image edits](2026-12-17-image-placement-and-raster-tools.md)
+for retention of these keys. A rubber stamp annotation or an artifact
+marker alone does not identify a placement.
+
+The [stamp tests](../../../test/content-stamps.test.ts) compare reopened
+pixels with a separately authored control after compressed and incremental
+saves. Inspect the other page when the pages share a contents array.
+For tagged output, check the page-specific structure child and null
+parent-tree slot. Remaining marked-content IDs must keep their indexes.
+
+## Java bookmark XML
+
+`n4mi.4` shipped in `cea1d5d2`. The [Java example](../../../README.md#exchange-bookmarks-with-java)
+imports two items without losses. Reopening shows `Existing` and `Manual`
+as roots with `Start` under `Manual`. A receiver with no pages reports
+`[1, 1]` and imports zero items. Accepting that loss keeps both titles.
+
+- [Export tests](../../../test/java-bookmark-export.test.ts) check the
+  default XYZ view, named targets, style and action losses. Distinguish
+  repeated titles by their 1-based sibling paths.
+- [Import tests](../../../test/java-bookmark-import.test.ts) check the
+  whole tree before append and retain the original bookmark dictionaries
+  across full and incremental saves. `allowLoss` applies to one call.
+  Invalid markup and limit violations still throw.
+- [Fixture tests](../../../test/java-bookmark-fixtures.test.ts) compare
+  the five-item Java export with the reopened tree and check the reverse
+  direction against the recorded Java import. See [fixture provenance](../../../test/fixtures/java-bookmarks/PROVENANCE.md)
+  and the [shared reader checks](2026-12-18-bookmark-interchange.md).
+  The committed fixtures run without a Java installation.

@@ -101,8 +101,12 @@ host)` with two entries: `parseAction` for an annotation, and
 `{ A: <dict> }` host so `parseDest` finds the action's own `/D` through the
 path it already understands.
 
-## Still deferred
+## Viewer editing flags
 
-`/Ff` **DoNotSpellCheck** (bit 23) and **DoNotScroll** (bit 24), named alongside
-these two in the `dbpr.2` non-goals but not in this issue's title or
-description. Filed as a follow-up.
+`0sln` completed the two remaining [text flags](2026-07-27-text-field-flags-design.md).
+The creation options `doNotSpellCheck` and `doNotScroll` default to false.
+Their live properties `DoNotSpellCheck` and `DoNotScroll` set `/Ff` bits
+23 and 24. The setters follow the normal appearance regeneration path.
+Neither flag changes layout or enforces a length limit on assigned text.
+See the [example](../../../README.md#set-text-editing-flags) and
+[round-trip checks](../notes/2026-12-18-form-template-editing.md#text-editing-flags).

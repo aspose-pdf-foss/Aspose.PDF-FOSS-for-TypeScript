@@ -1,5 +1,8 @@
 # OCG Authoring (hz2) — Design
 
+> `10p` added cleanup of indirect page membership dictionaries after layer deletion.
+> See the [membership and removal checks](../notes/2026-12-19-layer-removal.md).
+
 Issue: `aspose-pdf-foss-for-ts-hz2` — *OCG: create new layers and author layered content*.
 Counterpart to `ac0` (read/edit/delete OCGs). This adds **creation** of brand-new
 optional-content groups and **tagging** of newly-authored content into a layer.

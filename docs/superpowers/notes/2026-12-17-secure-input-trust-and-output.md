@@ -61,7 +61,9 @@ plaintext XMP.
 
 The [host tests](../../../test/host-trust.test.ts) use the same
 [OpenSSL-signed PDF](../../../test/fixtures/legacy-adobe-signatures/PROVENANCE.md)
-at a fixed evaluation time. Compare the results for a resolved signer.
+at a fixed evaluation time. The [four historical fixtures](2026-12-19-historical-adobe-signatures.md)
+cover the two Adobe subfilters and separate the PDF digest from the CMS
+signer digest. Compare the results for a resolved signer.
 
 | Roots supplied | `chain` | `trustSource` |
 | --- | --- | --- |

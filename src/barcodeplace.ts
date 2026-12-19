@@ -36,8 +36,10 @@ export interface AddBarcodeOptions {
   color?: [number, number, number];
   /** Include the symbology's recommended quiet-zone margins. Default true. */
   quietZone?: boolean;
-  /** Draw the human-readable payload under a 1D barcode. Default: on for
-   *  EAN/UPC, off for Code 128 and Code 39. Ignored for 2D symbols. */
+  /** Draw the human-readable payload under a 1D barcode. Defaults to on for
+   *  EAN/UPC and off for Code 128 and Code 39. Ignored for 2D symbols.
+   *  The label is separate unmarked text. To tag it, set this to false
+   *  and add the label with Page.AddText and its own tag. */
   text?: boolean;
   /** Attach the drawing to an optional-content layer. */
   layer?: Layer;

@@ -1,5 +1,9 @@
 # Caret annotation: page.AddCaret
 
+> `cu3b` · The paragraph glyph uses `AP_FONT_KEY`. The related FreeText
+> mismatch is fixed. Check [each appearance's font resources](../notes/2026-12-18-authoring.md#freetext-appearance-fonts) when
+> changing the body or regenerating an imported annotation.
+
 Closes `0pvw.2`, the last child of epic `0pvw` (annotation coverage completion).
 Parity target: `Aspose-PDF-FOSS-for-Go` `_examples/feature_showcase/main.go`.
 

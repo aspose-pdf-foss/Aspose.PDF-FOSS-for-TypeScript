@@ -10,16 +10,20 @@ import { matchStd14 } from './metrics.js';
 import { visitDestinations } from './resizepages.js';
 
 export interface PageGapOptions {
-  /** Body region in unrotated PDF coordinates. Defaults to the middle 80% of
-   * the CropBox height and its full width. */
+  /** [left, bottom, right, top] in unrotated PDF coordinates. Defaults to
+   *  the middle 80% of the CropBox height and its full width. The rectangle
+   *  must be finite with positive width and height. */
   body?: readonly [number, number, number, number];
 }
 
 export interface PageGapMove {
+  /** Original block bounds in PDF coordinates. */
   from: Rect;
+  /** Block bounds after all upward moves above and including this block. */
   to: Rect;
-  /** Original whitespace above this block, and how much of that gap closes. */
+  /** Original whitespace above this block. */
   gapBefore: number;
+  /** Amount closed at this gap alone. */
   removed: number;
   /** Total upward translation, including gaps closed above earlier blocks. */
   shift: number;
@@ -29,9 +33,13 @@ export type PageGapSkipReason = 'fixed-content' | 'fixed-obstacle' | 'annotation
   | 'tagged-geometry' | 'complex-content' | 'complex-layout' | 'ambiguous-spacing' | 'no-large-gap';
 
 export interface PageGapReport {
+  /** 1-based page number. */
   page: number;
+  /** Typical vertical gap between body lines when a majority agrees. */
   normalGap?: number;
+  /** Proposed or applied moves. Empty if the page cannot be compacted. */
   moves: PageGapMove[];
+  /** Fixed content can have bounds even when other blocks move. */
   skipped: { reason: PageGapSkipReason; bounds?: Rect }[];
 }
 

@@ -6,6 +6,39 @@ engine paint our markup the way `Page.ToImage()` composites it? Our rasterizer
 works from PDF semantics and the browser works from our emitted markup, so the
 two are independent implementations and agreement is evidence.
 
+## Verify current output
+
+Issue `0k7` added the cross-engine check in `2d7de9a4`. The current
+[fixture list](../../helpers/svg-golden-fixtures.ts) has 17 PNGs, including
+later cases for group compositing and nested clipping. The checks run at
+three different stages.
+
+| Check | Input | Evidence |
+|---|---|---|
+| [Markup tests](../../svg-transparency.test.ts) | Current `ToSvg()` string | Check opacity, masks, patterns and the `isolation:isolate` style. |
+| [Offline pixel tests](../../svg-golden.test.ts) | Current `ToImage()` and each available reference PNG | Compare dimensions, interior probes and whole-page RGB differences. This suite reads existing files and requires at least one. Check the full list separately. |
+| [Generator](../../../scripts/gen-svg-goldens.ts) | Current `ToSvg()` rendered by Chrome and resvg | Compare the engines and require both to satisfy the probes. The accepted file contains Chrome's PNG bytes. |
+
+Run the first two checks without a browser installation.
+
+```sh
+npm test -- test/svg-transparency.test.ts test/svgrender.test.ts test/svg-golden.test.ts test/raster-transparency.test.ts
+```
+
+For changes to the SVG emitter, run the generator below in a disposable
+checkout. Review every `SKIP` and the final counts. A skipped case can
+leave an older PNG on disk. A successful process exit by itself cannot
+confirm that every case passed. Compare the printed hashes and dimensions
+to [the reference table](#goldens) and inspect changes before accepting
+new bytes. The browser packages are development tools only.
+
+The [comparison helper](../../helpers/compare-image.ts) allows an absolute
+difference of 2 per RGB channel at a probe. Across the image, a pixel
+counts as failing if any RGB channel differs by more than 12. The
+allowed fraction is 2% by default, 5% for `nested-clip` and 25% for the
+two dense tiling fixtures. The relaxed edge budgets leave the interior
+probe tolerance unchanged.
+
 ## Producer
 
 | | |
@@ -23,8 +56,8 @@ Command — the packages are installed **without** being recorded in
 `npm install` / `npm ci` prunes them; re-run the first line to restore.
 
 ```bash
-npm i --no-save tsx puppeteer @resvg/resvg-js
-npx tsx scripts/gen-svg-goldens.ts
+npm install --no-save --package-lock=false tsx@4.23.1 puppeteer@25.3.0 @resvg/resvg-js@2.6.2
+node --import tsx scripts/gen-svg-goldens.ts
 ```
 
 Chrome is pinned to sRGB with LCD text and subpixel positioning disabled
@@ -81,11 +114,10 @@ not what any of them renders.
 
 ## Divergences
 
-Both were found by the first generator run, and both are now fixed with a golden
-committed. Neither is detectable from `ToImage`,
-which composites directly and never goes through this markup — which is why
-`test/raster-transparency.test.ts` was green throughout. This is exactly the
-shared-convention blind spot the goldens were added to find.
+The first generator run found the tiling and stroke-clip problems. A later
+fixture exposed the non-isolated blend problem. All three have committed
+reference images. Rendering the PDF with `ToImage` bypasses SVG markup,
+so `test/raster-transparency.test.ts` stayed green throughout these failures.
 
 ### Tiling patterns rendered empty — FIXED
 
@@ -228,12 +260,12 @@ what shows the change altered representation and not rendering.
 
 ## Does NOT cover
 
-- **Isolation** — still, now with a golden that was supposed to cover it and
-  demonstrably does not. Removing `isolation:isolate` leaves
-  `isolated-blend-group.png` byte-identical under *both* engines, because the
-  group's `/BBox` clip wrapper already establishes a stacking context. Nothing
-  here discriminates it; verifying it needs a group with no BBox clip. See
-  Mutation checks (`aspose-pdf-foss-for-ts-k01`).
+- **The effect of the CSS property alone.** The paired blend fixtures check
+  the isolated and non-isolated results. The historical `k01` mutation
+  removed `isolation:isolate` while a group clip wrapper still isolated the
+  drawing. The later `7wg` fix moved path clips to leaves. The earlier
+  result cannot establish what removing the property does with today's
+  emitter. The markup test checks for the style explicitly.
 - **Distinguishing `Multiply` from `Darken`, `Screen` from `Lighten`, or
   `Difference` from `Exclusion`.** With this fixture's inputs (cs = (1,0,0) over
   cb = 0.5) each pair is mathematically identical, and the committed PNGs within
@@ -253,15 +285,14 @@ what shows the change altered representation and not rendering.
   exercises) stay wrapper-free and are unaffected. No golden covers this residue.
 - **Knockout groups in SVG** (`/K true`) — SVG 1.1 has no expression for
   per-element backdrop reset (§11.4.6.2). `ToImage` implements knockout
-  (`aspose-pdf-foss-for-ts-076`); `ToSvg` renders a knockout group as an
-  ordinary group.
+  (`aspose-pdf-foss-for-ts-076`). `ToSvg` renders a knockout group as an
+  ordinary group. See the [raster overlap samples](../../../docs/superpowers/notes/2026-12-18-page-rendering.md#knockout-groups).
 - **Backdrop removal in SVG** for non-isolated groups (ISO 32000-1 §11.4.6).
   `ToImage` implements it (`bbu`); `ToSvg` cannot. Group `opacity` creates a
   stacking context and therefore forces isolation, so a non-isolated group that
   both composites as a unit *and* blends internally has no SVG expression. SVG
-  is exact for every other combination, including the common
-  `non-isolated-group` case. No golden covers the residue: both engines isolate
-  it, so it could only be registered as a SKIP.
+  matches the recorded `non-isolated-group` case without an inner blend.
+  The combined opacity and inner-blend case has no accepted reference.
 - **`Hue`, `Saturation`, `Color` blend modes.** Correct output for these is a
   range rather than a point, so there is no flat-interior probe value that is not
   itself an implementation detail.
@@ -284,7 +315,7 @@ fixture failing its probes under both engines. Every mutation was reverted.
 | `blendCss` maps `Multiply` → `screen` | **caught** — `blend-multiply` went red |
 | `clipToStroke` emits the source path with `stroke-width` again (the original bug) | **caught** — `stroke-pattern` skipped: "engines agree with each other but not with PDF semantics", both painting nothing |
 | `groupContentBlends` dropped from `needsBuffer` in `pagerender.ts` (reverts the vp8 fix) | **caught** — `isolated-blend-group` alone went red in `test/svg-golden.test.ts`, both the probe and whole-page assertions; the other 13 fixtures stayed green |
-| `isolation` removed from the group | **not caught, by either fixture** — the `/BBox` clip wrapper isolates independently; see below |
+| `isolation` removed from the group before `7wg` | **Not caught at the time.** The old `/BBox` clip wrapper isolated the group independently. |
 | `pushClip` emits a `<g clip-path>` wrapper again | **caught** — `non-isolated-blend-group` skipped, both engines painting the isolated result, plus `tiling-pattern`, `tiling-pattern-offset-clip` and `stroke-pattern`. Broader than the original bug: leaves keep their own `clip-path`, so the content is clipped twice |
 | `clipAttrs` returns nothing, so leaves are unclipped | **caught** — 5 hermetic tests red; `tiling-pattern-offset-clip` and `stroke-pattern` skipped |
 | `beginOffscreen` lets a capture inherit the active clip | **caught** — the hermetic pattern-cell test red; `tiling-pattern-offset-clip` and `stroke-pattern` skipped, each cell clipped to a region it lies outside |
@@ -371,12 +402,10 @@ Two separate facts, and each was a bug in what this file previously claimed:
    own. That is why the golden was green while the isolation markup was inert,
    and why removing isolation is *still* not caught after the fix.
 
-So the property remains unverifiable by these fixtures — not because engines
-ignore it, but because our own `/BBox` clip makes it redundant in every group we
-emit. It is kept because relying on that redundancy is fragile: a form without
-`/BBox` gets no clip wrapper, and eliding a whole-page BBox clip is an
-optimization someone could reasonably make later. Verifying it needs a fixture
-whose group carries no BBox clip.
+At the time of this experiment, the `/BBox` clip wrapper made the property
+redundant for these fixtures. The [subsequent clip fix](#non-isolated-groups-render-isolated--fixed)
+changed the emitted markup for paths. Use a fresh cross-engine run to
+evaluate the effect of this property after that change.
 
 What the fixture *does* buy is the row above it: reverting the vp8
 `groupContentBlends` fix makes `ToImage` blend against the page while the browser
@@ -385,6 +414,5 @@ it guards the renderer bug that motivated it — just not the attribute.
 
 In-tree, `test/raster-transparency.test.ts` covers the compositing (including a
 non-isolated case proving the fixture discriminates) and
-`test/svg-transparency.test.ts` asserts the attribute is emitted at
-`opacity="1"`. The latter is an assertion about our own markup, and the goldens
-have now shown it has no observable consequence in either engine we test.
+`test/svg-transparency.test.ts` asserts the CSS property is emitted at
+`opacity="1"`. The two suites exercise different parts of the rendering path.

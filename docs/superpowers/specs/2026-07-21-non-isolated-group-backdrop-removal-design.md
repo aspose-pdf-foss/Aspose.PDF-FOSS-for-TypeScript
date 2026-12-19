@@ -1,5 +1,8 @@
 # Non-Isolated Transparency Groups — Backdrop Removal — Design
 
+> `076` added per-element knockout for isolated and non-isolated raster groups.
+> See the [overlap checks](../notes/2026-12-18-page-rendering.md#knockout-groups).
+
 Issue: `aspose-pdf-foss-for-ts-bbu`. Follows `a6i` (render fidelity) and `7wg`
 (SVG clip isolation), and their specs
 `2026-07-21-render-transparency-design.md` and

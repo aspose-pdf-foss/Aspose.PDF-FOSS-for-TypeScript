@@ -53,7 +53,9 @@ export function rotateAbout(x: number, y: number, degrees: number): Matrix {
 /** Draw once with {@link Document.NewTemplate} and place the shared Form
  *  XObject on pages in that document. For a repeated logo, call
  *  `template.page.AddSVGObject` once before the first placement. Supply
- *  tags or artifact flags on each {@link PlaceOn} call. */
+ *  tags or artifact flags on each {@link PlaceOn} call. Placement scales
+ *  the existing drawing. If SVG filters became bitmaps, import at the
+ *  intended size to preserve detail. */
 export class Template {
   /** @internal The page dict. Deliberately NOT allocated: the content streams
    *  and image XObjects that drawing allocates are real objects, and become

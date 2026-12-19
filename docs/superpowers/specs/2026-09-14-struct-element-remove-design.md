@@ -1,5 +1,8 @@
 # Removing a structure element, and the content it marked (`q7hc.2`)
 
+> Removing a structure element preserves its annotations. For the reverse
+> operation (`hob8`) or flattening (`4dqa`), see the [saved structure checks](../notes/2026-12-19-form-removal-and-flattening.md#tagged-annotations-and-fields).
+
 ## The gap this closes
 
 `q7hc` exists because `AutoTag` is documented as "a starting point a human

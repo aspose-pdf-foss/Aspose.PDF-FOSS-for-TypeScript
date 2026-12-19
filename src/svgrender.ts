@@ -28,7 +28,9 @@ export interface SvgAssets {
 }
 
 /** Standalone SVG uses native axial and radial gradients. To include
- *  function and mesh shading patches use Document.ToSvgBundle. */
+ *  function and mesh shading patches use Document.ToSvgBundle.
+ *  Both SVG routes omit per-element knockout. Use Page.ToImage for
+ *  overlaps that require the group's initial backdrop. */
 export interface SvgOptions extends OperationControlOptions {
   /** Which page box defines the viewport. Default 'crop'. */
   box?: 'crop' | 'media';
@@ -186,10 +188,10 @@ export class SvgSink implements RenderSink {
   private groupDepth = 0;
   /** Depth of open wrapper <g>s, plus clip-stack depth, per `save()`. */
   private saveStack: { depth: number; clips: number }[] = [];
-  /** Active clip ids, innermost last. Clips are attributes on the leaves they
-   *  clip, never wrapper elements: clip-path establishes a stacking context,
-   *  which would isolate a non-isolated group's inner blend from the page
-   *  (7wg). Nesting is expressed by chaining the <clipPath> defs instead. */
+  /** Active clip ids, innermost last. Fills and strokes take clip attributes
+   *  directly so an extra stacking context cannot isolate an inner blend
+   *  from the page (7wg). Transformed images and glyph runs still need an
+   *  identity wrapper. Nested clips chain their <clipPath> definitions. */
   private clipStack: string[] = [];
   /** clipStack saved across a capture — see beginOffscreen. */
   private clipSaves: string[][] = [];

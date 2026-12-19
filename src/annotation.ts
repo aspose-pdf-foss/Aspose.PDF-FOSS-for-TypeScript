@@ -173,9 +173,10 @@ export class Annotation {
    *  Flattening a /Redact mark bakes the preview and leaves the content
    *  beneath it intact. Use {@link Page.ApplyRedactions} to apply marks.
    *
-   *  A widget is unwired from /AcroForm /Fields as well. Baking the ink alone
-   *  would leave the field reachable from /Root with a value and no widget
-   *  anywhere — the leftover-field state `Form.RemoveField` exists to avoid. */
+   *  When its structure reference resolves, the baked appearance replaces
+   *  the annotation in reading order. A baked widget is also unwired
+   *  from the field tree when present. Use Field.Flatten to bake
+   *  all widgets belonging to one field. */
   Flatten(): boolean {
     if (!flattenAnnotation(this.doc, this.Dict)) return false;
     // A no-op for anything that is not in the field tree, matched by identity.
@@ -820,12 +821,16 @@ function checkIntensity(intensity: number): void {
 /** A /FreeText annotation: text drawn directly on the page, optionally with a
  *  callout leader line (/CL, /IT FreeTextCallout, /LE ending). */
 export class FreeTextAnnotation extends Annotation {
-  /** Rebuild /AP /N from the current /DA, contents, rich text and geometry. */
+  /** Rebuild /AP /N and its font resources after editing Contents, FontSize,
+   *  TextColor or Alignment. Usable rich text (/RC) takes precedence over
+   *  plain Contents. Returns false if the appearance cannot be built. */
   RegenerateAppearance(): boolean { return regenerateAppearance(this.doc, this.Dict); }
 
   /** Resolved font name, including the PDF subset prefix when present. */
   get FontName(): string { return freeTextFont(this.doc, this.Dict, this.da().fontName).name; }
 
+  /** Select a Latin Standard-14 face or a font registered with this document and
+   *  regenerate the appearance. A reopened subset may lack new glyphs. */
   SetFont(font: AuthoringFont): void {
     checkFreeTextFont(this.doc, font);
     const { size, color } = this.da();
@@ -2273,7 +2278,7 @@ export interface RedactAnnotationOptions {
   contents?: string;
   /** /T author label. */
   author?: string;
-  /** /CA constant opacity, 0..1. */
+  /** Opacity of the pending outline, 0..1. The applied fill stays opaque. */
   opacity?: number;
   /** Auto-attach a companion /Popup. */
   popup?: PopupSpec;

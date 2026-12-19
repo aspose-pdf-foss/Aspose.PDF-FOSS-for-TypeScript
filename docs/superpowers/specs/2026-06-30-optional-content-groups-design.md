@@ -1,5 +1,8 @@
 # Optional Content Groups (Layers / OCG) — Design
 
+> `10p` added cleanup of indirect page membership dictionaries after layer deletion.
+> See the [membership and removal checks](../notes/2026-12-19-layer-removal.md).
+
 Issue: `aspose-pdf-foss-for-ts-ac0` (P2, feature)
 Date: 2026-06-30
 

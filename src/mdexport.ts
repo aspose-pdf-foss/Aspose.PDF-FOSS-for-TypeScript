@@ -15,7 +15,8 @@ export { escapeMarkdown } from './mdescape.js';
 /** Options for exporting a page or document to GFM. Use `MarkdownOptions`
  *  when parsing Markdown for input. */
 export interface MarkdownExportOptions extends OperationControlOptions {
-  /** `'inline'` (default) embeds encodable images as data URIs.
+  /** `'inline'` (default) embeds encodable images, including detected
+   *  vector plots cropped to PNG, as data URIs.
    *  `'external'` returns one file per distinct sequence of encoded bytes
    *  with `ToMarkdownAssets`. The string methods reject it with `TypeError`. */
   images?: 'inline' | 'external';

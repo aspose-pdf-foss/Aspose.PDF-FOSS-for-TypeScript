@@ -1,5 +1,9 @@
 # PDF/UA validation rules — design
 
+> `hdsx` · The [current check](../notes/2026-12-18-authoring.md#painted-paths-and-pdfua) also covers fills and strokes.
+> The MCID must resolve through the parent tree. A page can have a
+> warning even when `Passed` is true.
+
 **Date:** 2026-06-26
 **Status:** Approved (design); plan pending
 **Issue:** aspose-pdf-foss-for-ts-pjx.5 (S5)

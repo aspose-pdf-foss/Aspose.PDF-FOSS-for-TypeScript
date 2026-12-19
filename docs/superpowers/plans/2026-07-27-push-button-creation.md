@@ -1,5 +1,8 @@
 # Push Button Creation Implementation Plan
 
+> `26w0` · [All seven button layouts, rotation and icon reuse](../../../README.md#position-a-push-button-icon)
+> · [Current verification checks](../notes/2026-12-18-form-template-editing.md#push-button-layouts)
+
 > **For agentic workers:** REQUIRED SUB-SKILL: Use superpowers:subagent-driven-development (recommended) or superpowers:executing-plans to implement this plan task-by-task. Steps use checkbox (`- [ ]`) syntax for tracking.
 
 **Goal:** Add `Form.AddPushButton` / `Page.AddPushButton` with `/MK`

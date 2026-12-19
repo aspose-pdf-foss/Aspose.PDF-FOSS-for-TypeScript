@@ -21,7 +21,9 @@ import { rethrowLimit } from './errors.js';
  *  Mirrors `HtmlOptions` deliberately: a caller who knows
  *  `ToHtml({ mode: 'fixed' })` should not have to learn a second idiom. */
 export interface DocxOptions extends OperationControlOptions {
-  /** Reflowable, or positioned page reproduction. Default 'flow'. */
+  /** Default 'flow' reflows editable text around detected plots embedded
+   *  as PNG crops. Choose 'textbox' for page-anchored text frames and
+   *  optionally use a raster backdrop for the page graphics. */
   mode?: 'flow' | 'textbox';
   /** A raster of the page's GRAPHICS behind the frames, in `textbox` mode,
    *  with every glyph suppressed. Default `'none'`.

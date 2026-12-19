@@ -1,5 +1,8 @@
 # ToSvg Clip Isolation Implementation Plan
 
+> `0k7` added Chrome reference images cross-checked with resvg.
+> See the [current SVG checks](../notes/2026-12-18-page-rendering.md#svg-transparency-checks).
+
 > **For agentic workers:** REQUIRED SUB-SKILL: Use superpowers:subagent-driven-development (recommended) or superpowers:executing-plans to implement this plan task-by-task. Steps use checkbox (`- [ ]`) syntax for tracking.
 
 **Goal:** Make `ToSvg` render a non-isolated transparency group non-isolated, by emitting clips as attributes on the leaves they clip instead of as wrapper `<g>` elements.

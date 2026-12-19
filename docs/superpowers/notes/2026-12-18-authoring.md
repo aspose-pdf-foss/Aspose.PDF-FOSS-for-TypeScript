@@ -23,6 +23,112 @@ before inspecting its structure, resources or catalog.
 npm test -- test/readme-api.test.ts test/table-rowspan.test.ts test/tablespan.test.ts test/table-authoring-tagged.test.ts test/table-tagged.test.ts test/table-slice-identity.test.ts test/flow-table.test.ts test/flow-overtall.test.ts test/tiling.test.ts test/tiling-pattern.test.ts test/template.test.ts test/template-place.test.ts test/svg-embed.test.ts test/docaction.test.ts test/docjs.test.ts test/nametree.test.ts test/pdfaconvert.test.ts test/pdfxconvert.test.ts
 ```
 
+## FreeText appearance fonts
+
+For `cu3b`, check the [saved callout](../../../README.md#update-a-freetext-appearance)
+and a plain box. The original default appearance selected `/Helv` with
+`Tf` but registered only `/F0`. A viewer can substitute a face and make
+the result look plausible.
+
+On reopening two fresh copies of the callout example, the default face
+resolved to Helvetica and the selected face to Courier-Bold. Both streams
+used and registered `/F0`. The same key can name different fonts in
+different Forms.
+
+1. Follow [the FreeText builder](../../../src/annotdraw.ts) through
+   [font resolution](../../../src/annotfont.ts). With no bound resource,
+   plain text uses `AP_FONT_KEY` (`F0`). A resolved font keeps its `/DA`
+   key and encoding. Rich runs can add other faces.
+2. Inspect each normal appearance stream separately, including individual
+   button states. Compare every name used by `Tf` with **that stream's**
+   `/Resources /Font`. A page resource with the same name cannot establish
+   this property. The [font key tests](../../../test/ap-font-key.test.ts)
+   check new annotations, regenerated appearances and form fields.
+3. Reopen, change the text and regenerate. Compare stored contents with
+   [appearance search](../../../README.md#search-text). Also test an embedded
+   subset, a page that already uses `/Helv` for another face and an imported
+   encoding. The [style tests](../../../test/annot-freetext-style.test.ts)
+   flatten a separate copy to check the actual face and text. Keep the
+   [rich text tests](../../../test/freetext-rich.test.ts) for mixed runs.
+
+## Painted paths and PDF/UA
+
+For `hdsx`, start with the [tagged drawing example](../../../README.md#tag-drawings-and-mark-decoration).
+Check `Warnings` on the reopened file. The example returned zero
+`UntaggedContent` warnings. Removing the artifact wrapper from the stroke
+produced one. Multiple unmarked objects on that page share the warning.
+Use separate copies to isolate a fill, a stroke, an image and a glyph.
+
+- The [validator](../../../src/structvalidate.ts) checks painted paths.
+  A clip with no fill or stroke does not trigger the rule. Inspect
+  `PathEvent.mcid` and `artifact` across a Form invocation in the
+  [vector tests](../../../test/untagged-vector.test.ts). Also check
+  [a released parent-tree slot](../../../test/struct-element-remove.test.ts).
+  An MCID alone cannot establish that the element is reachable.
+- Compare [SVG placement](../../../test/svg-embed.test.ts) and
+  [barcode symbols](../../../test/barcode.test.ts) with no marking, a
+  caller's element, alternate text and an artifact. Verify element count
+  and alternate text. A warning count alone cannot distinguish a correctly
+  tagged figure from decoration.
+- For the [barcode label](../../../src/barcodeplace.ts) (`zdae`), place
+  EAN-13 `5901234123457` with `alt` on a fresh tagged page. In both vector
+  and raster modes the built-in label produced one warning. With
+  `text: false` and the digits drawn by `AddText` under a separate `P`,
+  both files reopened with zero `UntaggedContent` warnings.
+
+Run the appearance and vector checks from the repository root.
+
+```sh
+npm test -- test/ap-font-key.test.ts test/annot-freetext-style.test.ts test/freetext-rich.test.ts test/untagged-vector.test.ts test/structvalidate.test.ts test/struct-element-remove.test.ts test/svg-embed.test.ts test/barcode.test.ts
+```
+
+For a fill and a meaningful replacement on the same page, see the
+[redaction overlay checks](2026-12-16-redaction-coverage.md#marker-and-overlay-tagging).
+
+## Tagged table authoring
+
+Run the [two-page table example](../../../README.md#tagged-tables)
+for `7efj`. A 78-point area fits three 24-point rows. Start again with
+`autoPaginate: true` on the first call and omit the continuation call.
+For the untagged control, keep the document's structure tree, omit
+`tagged` and `structParent`, and use automatic pagination.
+
+The three copies reopened with these results on 2026-12-19.
+
+| Drawing mode | Pages | Tables under `Document` | `TR` children | Pages with `UntaggedContent` |
+|---|---:|---:|---:|---:|
+| Manual, reusing `first.struct` | 2 | 1 | 5 | 0 |
+| Automatic, tagged | 2 | 1 | 5 | 0 |
+| Automatic, untagged | 2 | 0 | 0 | 2 |
+
+1. Inspect the cells on the first and fourth rows. Both rows contain
+   two `TH` elements with `Column` scope. Their first cells resolve to
+   pages 1 and 2, respectively. Each item name has `Row` scope and each
+   quantity is a `TD`. Reprinting a header adds a real row to the tree.
+2. Try `header: false` on a blank corner cell. Check the saved type on
+   both pages. Try a [spanning header](#table-spans) and inspect the
+   effective spans. Compare the tree with the cells recovered by
+   [tagged extraction](../../../src/tablestruct.ts) and check the
+   [HTML header scopes](2026-12-19-semantic-figures-and-tables.md#tagged-tables-without-a-page-reference).
+3. Give a cell an image with `alt` and check its `Figure` precedes the
+   text in the cell's `/K`. With `artifact: true` alone, the image stays
+   visible and the cell has no figure. Check the backgrounds and borders
+   in separate artifact sequences. A pass with nothing to paint should
+   emit no empty sequence.
+4. Confirm a fresh empty table produces no `struct` or structure tree.
+   Try a parent from another document and a parent without `tagged: true`.
+   Both must fail before painting. For manual pagination, compare the
+   returned table dictionaries by identity before saving.
+
+[TableTagger](../../../src/tabletag.ts) decides cell roles and continuation.
+[The renderer](../../../src/tablerender.ts) binds the content to each page.
+Run the [authoring cases](../../../test/table-authoring-tagged.test.ts)
+alongside the read-back and pagination checks.
+
+```sh
+npm test -- test/table-authoring-tagged.test.ts test/table-tagged.test.ts test/table-rowspan.test.ts test/table-slice-identity.test.ts test/untagged-vector.test.ts
+```
+
 ## Table spans
 
 In the [sales table](../../../README.md#span-table-rows-and-columns), inspect
@@ -38,6 +144,41 @@ overflow. Check the last row's position as well as the extracted text.
 A tagged auto-paginated table has one `Table` with a `TR` for each reprinted
 header. [Inferring structure from existing pages](2026-12-18-accessible-structure.md)
 has separate rules for repeated headers.
+
+## Gradient strokes
+
+For `menf`, run the [two-pass example](../../../README.md#draw-a-gradient-stroke)
+and reopen the saved bytes. Render page one with `ToImage()` at the
+default scale and read the PNG with [decodePng](../../../test/helpers/decode-png.ts).
+These pixel positions use the top-left origin of the 612 × 792 image.
+
+| Sample | Red at x = 88 | Red at x = 296 |
+|---|---|---|
+| Interior fill, y = 152 | 16 | 214 |
+| Outer half of the top stroke, y = 110 | 213 | 15 |
+| White margin, y = 106 | 255 | 255 |
+
+The two rows of paint should fade in opposite directions. At y = 112
+the stroke overlaps the fill. Both red values were 13 there, so that
+row alone cannot show whether the stroke mask worked.
+
+- Check [stroke rendering](../../../test/graphics-gradient-render.test.ts)
+  on a horizontal line and a radial circle. Inspect the centre of the
+  circle and pixels outside the line for accidental fills.
+- Inspect [the emitted operators](../../../test/graphics.test.ts). Stroke
+  patterns use `CS` and `SCN`. A constant translucent stroke sets `CA`
+  alone. A varying gradient installs a luminosity mask affecting both
+  paints. Selecting the opposite varying gradient before painting must
+  throw `UnsupportedFeatureError`.
+- A paint consumes the path and releases the builder's mask check.
+  `restore()` restores the actual graphics state. Use both when repeating
+  the outline with a different mask. Compare the [builder](../../../src/graphics.ts)
+  and [resource registration](../../../src/pagecontent.ts) if the next
+  shape inherits an earlier fade.
+
+```sh
+npm test -- test/gradient.test.ts test/graphics.test.ts test/graphics-gradient-render.test.ts test/graphics-identity.test.ts test/tiling-pattern.test.ts
+```
 
 ## Tiling patterns
 
@@ -83,6 +224,50 @@ See [template placement tests](../../../test/template-place.test.ts),
 [SVG import tests](../../../test/svg-embed.test.ts) and the [showcase wordmark](../../../examples/feature-showcase/furniture.ts).
 For gradient lettering, check [the rendered text](2026-12-18-page-rendering.md#pattern-fills-on-text)
 as well as the import report.
+
+### SVG filter resolution
+
+The `4p2w` decision on 2026-08-06 compared `parseXml` with a full
+`AddSVGObject` call on a blank page over 20 runs per
+[fixture](../../../test/fixtures/svg-input). These historical timings
+explain the scope of the decision. They are workload-specific.
+
+| Input | XML parse | Full import | Reported parse share |
+|---|---:|---:|---:|
+| `chart.svg` | 0.07 ms | 0.97 ms | 7% |
+| `icon.svg` | 0.01 ms | 0.37 ms | 2% |
+| `showcase.min.svg` | 0.06 ms | 1.34 ms | 4% |
+| `showcase.svg` | 0.13 ms | 1.06 ms | 13% |
+
+Caching just the parsed tree would still require drawing and allocating
+resources on every call. The [importer](../../../src/svgembed.ts) supplies
+document-specific font, stream, image and raster handlers to `drawSvg`.
+It also computes `deviceScale` from the placement matrix before drawing.
+A template shares the completed drawing, including any filter bitmaps.
+
+To reproduce the [size comparison](../../../README.md#size-filtered-svg-artwork),
+use `SHIFT_RASTER` from the [filter tests](../../../test/svg-filter-render.test.ts).
+The second zero offset keeps the filter on the raster path. A single
+offset can stay vector. Check `rasterized` contains `'filter'` first.
+
+On two fresh Letter pages, place the square at 100 and 200 points with
+default `filterScale`. After saving and reopening, follow each page's
+`/Resources /XObject` through the Forms to the image. On 2026-12-19 the
+stored image dimensions were as follows.
+
+| Import strategy | 100 pt placement | 200 pt placement |
+|---|---:|---:|
+| Two direct imports | 200 × 200 px | 400 × 400 px |
+| Two direct imports followed by `Optimize({ dedup: true })` | 200 × 200 px | 400 × 400 px |
+| One 100 × 100 pt template placed twice | 200 × 200 px | 200 × 200 px |
+
+Profile the full drawing step on the target workload before revisiting
+an SVG-specific handle. Include filtered input at two scales and compare
+the image resources as well as file size.
+
+```sh
+npm test -- test/svg-embed.test.ts test/svg-filter-render.test.ts test/svg-filter-fast.test.ts test/template-place.test.ts
+```
 
 ## Catalog actions
 

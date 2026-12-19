@@ -152,8 +152,9 @@ export interface ImageOptions extends PixelOptions {
   /** JPEG quality on the IJG scale, 1..100. Default 75. Other encoders
    *  ignore this setting, including GIF palette reduction. */
   quality?: number;
-  /** TIFF strip compression. Defaults to 'deflate'. The 'g3' (one-dimensional
-   *  Group 3) and 'g4' (Group 4) fax encodings require `mode: 'bilevel'`. */
+  /** TIFF compression. Use 'deflate' (default), 'none', 'lzw' or 'packbits'
+   *  in any colour mode. Select `mode: 'bilevel'` explicitly for 'g3'
+   *  (one-dimensional T.4) or 'g4' (T.6). */
   compression?: NonNullable<TiffEncodeOptions['compression']>;
   /** Output colour mode. Default 'rgb', so an unset mode takes exactly the path
    *  it always has.
@@ -2050,7 +2051,8 @@ function* renderPageSteps(
   return result;
 }
 
-/** Options for {@link renderDocumentToTiff}, excluding settings for other encoders. */
+/** Render the selected pages as one TIFF. The same mode and compression
+ *  apply to every frame, even when their pixel dimensions differ. */
 export interface TiffExportOptions
   extends Omit<ImageOptions, 'format' | 'quality' | 'webpExecutable'> {
   /** One-based page numbers or a range such as "1-5,8,12-". Omit to use

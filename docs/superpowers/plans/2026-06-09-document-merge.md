@@ -1,5 +1,10 @@
 # Document.Merge / Append / InsertPages Implementation Plan
 
+> `qgqh.1–3` · [Whole-document merge rules](../../../README.md#check-bookmarks-and-attachments-after-merging)
+> · [Current verification checks](../notes/2026-12-19-whole-document-merge.md#navigation-attachments-and-catalog)
+> This document records the original page-copy design. The current merge
+> also handles [compatible XFA packets and masters](../../../README.md#merge-compatible-xfa-forms).
+
 > **For agentic workers:** REQUIRED SUB-SKILL: Use superpowers:subagent-driven-development (recommended) or superpowers:executing-plans to implement this plan task-by-task. Steps use checkbox (`- [ ]`) syntax for tracking.
 
 **Goal:** Add `Document.Append(other)`, `Document.InsertPages(at, other)`, and static `Document.Merge(...docs)` that copy whole documents' pages into a target, with shared-object de-duplication and inherited-attribute flattening, persisting through `Save()`.
