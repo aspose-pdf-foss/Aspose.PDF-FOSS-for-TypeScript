@@ -3,8 +3,14 @@
 For text clipping, stroke differences and shading patches in a vector
 backdrop, see [page rendering checks](2026-12-18-page-rendering.md).
 
-For semantic output, check [character styles](2026-12-18-extraction-fidelity.md#styles-and-content-streams).
+For semantic output, check [tables with page references on cells](2026-12-19-semantic-figures-and-tables.md#tagged-tables-without-a-page-reference),
+[figure sources and ruled cards](2026-12-19-semantic-figures-and-tables.md)
+and [character styles](2026-12-18-extraction-fidelity.md#styles-and-content-streams).
 For the reverse conversion, see [HTML import](2026-12-18-html-import.md).
+
+For fixed output, check the [WOFF options](../../../README.md#export-pdf-to-html)
+and [EOT decision](2026-12-09-eot-demand.md). Imported stylesheet fonts
+have separate [print checks](2026-12-12-html-print-fidelity.md).
 
 Epic `kf8h` covers the fixed layout of [PDF to HTML](../../../README.md#export-pdf-to-html).
 There are two values of `mode`. The three graphics choices apply within

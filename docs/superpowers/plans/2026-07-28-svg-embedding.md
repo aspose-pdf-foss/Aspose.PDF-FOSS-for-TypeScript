@@ -1,5 +1,8 @@
 # SVG-object embedding (`page.AddSVGObject`) Implementation Plan
 
+> `4p2w` · Direct SVG import parses bytes per call. [Import once on a template](../../../README.md#reuse-an-svg-on-several-pages)
+> to reuse a drawing in one document. [Check sharing before optimization](../notes/2026-12-18-authoring.md#reusing-svg-artwork).
+
 > **For agentic workers:** REQUIRED SUB-SKILL: Use superpowers:subagent-driven-development (recommended) or superpowers:executing-plans to implement this plan task-by-task. Steps use checkbox (`- [ ]`) syntax for tracking.
 
 **Goal:** `page.AddSVGObject(data, rect, opts)` parses an SVG asset and draws its

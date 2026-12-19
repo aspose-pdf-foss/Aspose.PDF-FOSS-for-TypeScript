@@ -5,6 +5,10 @@ and preservation of character styles in exports. Inspect the extracted
 values before comparing formats. A missing glyph, a misplaced tag and a
 serializer that drops a style can look identical in the final document.
 
+If a saved label looks wider than expected, [compare advances](2026-12-19-proof-sheets-and-text.md#standard-14-advance-widths)
+before changing the grouping of words. If a detected table disappears
+from semantic HTML, [check the cells' page references](2026-12-19-semantic-figures-and-tables.md#tagged-tables-without-a-page-reference).
+
 ## Search boundaries
 
 Use [the region example](../../../README.md#scope-a-search-to-a-rectangle)
@@ -44,6 +48,15 @@ reopening to check that the structure and content still agree.
 
 For a failure confined to one output, compare [semantic HTML](../../../src/htmlsemantic.ts),
 [Markdown escaping](../../../src/mdescape.ts) and the [structure checks](2026-12-18-accessible-structure.md#check-ownership-and-order).
+
+## Ruled grids
+
+Compare a blank rectangle, a labelled card and the same frame with one
+divider. Only the last supplies a ruled grid. A tagged single cell can
+still appear with the default extraction policy. See the [detector,
+tagging and export checks](2026-12-19-semantic-figures-and-tables.md#ruled-cards-and-tables)
+for `b96c`. With a frame around aligned text, also check the whitespace
+detector below.
 
 ## Borderless grids
 

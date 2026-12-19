@@ -3,13 +3,18 @@ import { ChoiceField, type Field } from './formfield.js';
 import { flattenForm } from './flatten.js';
 import { rethrowLimit, UnsupportedFeatureError } from './errors.js';
 
-/** Own columns keyed by the exact full name of a terminal AcroForm field. */
+/** Own properties keyed by exact terminal AcroForm names. Omitted and
+ * undefined values preserve the template value. Null clears a selection
+ * or text. Finite numbers become text, booleans set checkboxes and arrays
+ * select multiple exports. Extra columns are ignored. */
 export type FormRecord = Readonly<Record<string, string | number | boolean | readonly string[] | null | undefined>>;
 
 export interface FillFormOptions {
   /** Yield one document per row (default), or merge the filled copies in row order. */
   output?: 'separate' | 'combined';
-  /** Full field names to retain in each copy. All other fields are flattened. */
+  /** Full terminal names to retain. All other fields are flattened.
+   * Combined output requires a page widget for each retained field.
+   * Unknown names raise RangeError before iteration starts. */
   keepFields?: readonly string[];
 }
 

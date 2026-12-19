@@ -44,6 +44,9 @@ function and reopen the returned `pdf` before inspecting it.
 When a region crosses streams, check [every affected MCID](2026-12-18-extraction-fidelity.md#styles-and-content-streams).
 `MarkContent` returns the first one and assigns them all to the same element.
 
+When checking semantic HTML, include a [table whose cells identify its page](2026-12-19-semantic-figures-and-tables.md#tagged-tables-without-a-page-reference).
+Verify the header and data cells after saving and reopening.
+
 For tables drawn with `AddTable`, use the [authored table checks](2026-12-18-authoring.md#table-spans).
 Their reprinted header rows appear in the structure tree. The checks
 below for inferred tables cover how `AutoTag` handles existing page content.

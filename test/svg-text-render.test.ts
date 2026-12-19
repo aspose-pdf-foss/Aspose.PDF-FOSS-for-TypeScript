@@ -77,10 +77,9 @@ describe('AddSVGObject — text through Save/Open/ToImage', () => {
   });
 
   it('paints text with a gradient through the shading pattern path', () => {
-    // Asserted on the content stream, not the pixels: ToImage resolves a fill
-    // to one flat Rgb before drawing glyphs (TextRunInfo.color), so it renders
-    // pattern-filled TEXT as a solid colour. That is a renderer gap affecting
-    // any such PDF, filed separately -- the bytes we produce are correct.
+    // Check what AddSVGObject writes. The renderer tests use an independent
+    // PDF fixture to check the colour ramp in raster-shading.test.ts and
+    // the glyph clip and gradient in svgrender.test.ts (1z2m).
     const p = Document.Open(buildSvgPdf({ mediaBox: [0, 0, 200, 200], content: '' })).Pages[0];
     const r = p.AddSVGObject(svg(
       '<svg viewBox="0 0 200 200"><defs><linearGradient id="g">' +

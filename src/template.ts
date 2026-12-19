@@ -50,8 +50,10 @@ export function rotateAbout(x: number, y: number, degrees: number): Matrix {
   return mul(mul([1, 0, 0, 1, -x, -y], [c, s, -s, c, 0, 0]), [1, 0, 0, 1, x, y]);
 }
 
-/** A reusable piece of drawn content, placed on any number of pages from a
- *  single Form XObject. Build one with {@link Document.NewTemplate}. */
+/** Draw once with {@link Document.NewTemplate} and place the shared Form
+ *  XObject on pages in that document. For a repeated logo, call
+ *  `template.page.AddSVGObject` once before the first placement. Supply
+ *  tags or artifact flags on each {@link PlaceOn} call. */
 export class Template {
   /** @internal The page dict. Deliberately NOT allocated: the content streams
    *  and image XObjects that drawing allocates are real objects, and become

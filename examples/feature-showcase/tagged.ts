@@ -4,12 +4,10 @@ import { addText, cardGrid, sectionHeader, DOC_TITLE, INK, MUTED, NAVY } from '.
 
 /** Alt text for a page-level image, or undefined to mark it an /Artifact.
  *
- *  ImageEvent carries geometry, not identity — no page, no XObject name — so
- *  the decision has to come from the quad. The rule: anything under 40pt on its
- *  long edge is decoration at this document's scale and becomes an /Artifact;
- *  anything larger is real content and becomes a /Figure with /Alt. Both
- *  branches are honest, and the section page reports the counts that actually
- *  came out rather than asserting a split that did not happen. */
+ *  ImageEvent.stream identifies an image XObject when present. This example
+ *  classifies each placement using its drawn size, so two draws of a shared
+ *  stream can get different descriptions. The 40 pt cutoff is specific to
+ *  this showcase. A real description should explain the image's meaning. */
 function altForImage(image: ImageEvent): string | undefined {
   const [x0, y0, x1, y1] = image.quad;
   const w = Math.abs(x1 - x0);
@@ -20,10 +18,8 @@ function altForImage(image: ImageEvent): string | undefined {
 
 /** The single whole-document tagging pass.
  *
- *  Exactly one AutoTag call, because autoTag *appends* into whatever tree
- *  already exists (CreateStructTree returns the existing root rather than
- *  clearing it) and re-walks every text block on every page. A second call — or
- *  any hand-tagging before this one — double-tags the same content.
+ *  Run on the untagged document first. AutoTag rejects an existing tree
+ *  by default. A forced pass reuses it and skips already marked content.
  *
  *  { title } also sets /ViewerPreferences /DisplayDocTitle: a title alone does
  *  not satisfy PDF/UA unless the viewer is told to show it. */
@@ -35,8 +31,7 @@ export function runAutoTag(doc: Document): AutoTagReport {
  *  untagged content. The block whose text starts with `heading` becomes an H2
  *  and every other block a P.
  *
- *  Safe only post-AutoTag: calling it before would duplicate what the pass then
- *  adds for the same content. */
+ *  Hand-tagging first would create the tree before the automatic pass. */
 export function handTagPage(doc: Document, page: Page, heading: string): void {
   const root = doc.GetStructTree();
   if (!root) throw new Error('handTagPage: the document is not tagged yet');
@@ -74,11 +69,10 @@ export function addTaggedShowcase(doc: Document, page: Page, report: AutoTagRepo
     + report.artifacts + report.tables;
 
   addText(page,
-    'One AutoTag pass ran over every page of this document once its content was '
-    + 'final. It derives headings from font-size ranks, paragraphs from text '
-    + 'blocks, tables from ruling geometry, and decides per image whether to '
-    + 'emit a /Figure with /Alt or an /Artifact. The counts below are what it '
-    + 'actually produced on this run.',
+    'AutoTag read the main sections before we added these report pages. '
+    + 'It inferred headings from font sizes, paragraphs from text blocks and '
+    + 'tables from dividers or aligned text. A card border alone adds no table. '
+    + 'The counts below describe that pass.',
     [50, 636, 545, 700], { size: 10, color: INK, lineSpacing: 1.35 });
 
   const inners = cardGrid(page, [
@@ -95,7 +89,7 @@ export function addTaggedShowcase(doc: Document, page: Page, report: AutoTagRepo
     ['Tables (/Table)', report.tables],
     ['Figures (/Figure)', report.figures],
     ['Artifacts', report.artifacts],
-    ['Total elements', total],
+    ['Total shown', total],
   ];
   counts.forEach(([label, n], i) => {
     const y = inners[0][3] - 16 - i * 15;
@@ -115,11 +109,11 @@ export function addTaggedShowcase(doc: Document, page: Page, report: AutoTagRepo
 
   // Card 3 — the alt-text rule.
   addText(page,
-    'ImageEvent carries geometry, not identity — no page, no XObject name — so '
-    + 'the alt callback decides from the quad. Anything under 40pt on its long '
-    + 'edge is decoration at this scale and becomes an /Artifact; larger images '
-    + `become a /Figure carrying /Alt. This run: ${report.figures} figure(s), `
-    + `${report.artifacts} artifact(s).`,
+    'ImageEvent.stream identifies the image object when available. We use '
+    + 'the drawn size from quad to classify each placement. Here, images '
+    + 'under 40 pt on their longest edge become artifacts. The others get '
+    + 'a Figure tag with a sample description. In a real document, explain '
+    + 'what the picture conveys.',
     [inners[2][0], inners[2][1], inners[2][2], inners[2][3] - 4],
     { size: 8.5, color: INK, lineSpacing: 1.3 });
 

@@ -1,5 +1,8 @@
 # Page Text Extraction — Design
 
+> `g6nt` · When a simple font omits `/Widths`, check for an embedded
+> program advance before applying [Standard-14 metrics](../notes/2026-12-19-proof-sheets-and-text.md#standard-14-advance-widths).
+
 **Issue:** aspose-pdf-foss-for-ts-e37 (P2, feature)
 **Date:** 2026-06-16
 **Depends on:** content-stream tokenizer (`src/content.ts`, issue 6lc — shipped)

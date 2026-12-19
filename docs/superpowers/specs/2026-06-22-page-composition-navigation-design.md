@@ -1,5 +1,8 @@
 # Phase 5 — Page Composition & Navigation (design)
 
+> `cyiw` · `NUp` now supports [frames around occupied cells](../../../README.md#frame-pages-on-a-proof-sheet).
+> Use `drawBorder: true` for a 0.5 pt black line or override its width and colour.
+
 Content-authoring roadmap **Phase 5**, the first phase after the Phase 4
 redaction/editing epic (`aspose-pdf-foss-for-ts-638`) closed. This spec is the
 shared design for the Phase 5 epic and blocks its implementation children.

@@ -1,5 +1,8 @@
 # PDF to Markdown Export Implementation Plan
 
+> `btqp` · [FigureContent](../../../src/figurecontent.ts) now owns the shared
+> lookup by page and marked-content ID. See the [figure pairing checks](../notes/2026-12-19-semantic-figures-and-tables.md#tagged-figure-sources).
+
 > `no93.1` · The document and page methods now support inline images and separate assets.
 > See the [current behavior and verification steps](../notes/2026-12-17-pdf-to-markdown.md).
 

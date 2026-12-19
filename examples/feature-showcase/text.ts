@@ -108,10 +108,10 @@ export function addPageText(page: Page, deja: EmbeddedFont): void {
   section('Word wrap & line spacing', y);
   y -= 22;
   addText(page,
-    'This paragraph demonstrates automatic word wrapping at the right edge of the bounding '
-    + 'rectangle. Words break on whitespace; line spacing is 1.4× the font size. AddTextBlock '
-    + 'handles alignment, clipping at the rectangle boundary, and font-aware glyph-width '
-    + 'measurement, so all these features carry through into table cells and free-text annotations.',
+    'This paragraph wraps at the right edge with line spacing of 1.4 times the font size. '
+    + 'For Times-Roman without a widths array, the reader uses the same Adobe metrics as '
+    + 'the writer. AddTextBlock can also rotate all the lines around the lower-left corner '
+    + 'after wrapping. The same words fit at every angle.',
     [60, 80, w - 50, y + 2],
     { font: 'Times-Roman', size: 11, lineSpacing: 1.4 });
 }

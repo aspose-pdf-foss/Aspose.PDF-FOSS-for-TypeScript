@@ -1,5 +1,8 @@
 # Design: Text stamping / content addition (`Page.AddText`)
 
+> `g6nt` · Compare [measured and extracted widths](../../../README.md#check-standard-14-text-widths)
+> for a Standard-14 label. For wrapped labels see [block rotation](../../../README.md#rotate-a-wrapped-text-block) (`25u9`).
+
 Issue: aspose-pdf-foss-for-ts-b3y — Content addition / stamping (text watermark, page numbers)
 
 ## Goal

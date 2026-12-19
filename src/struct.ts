@@ -262,7 +262,9 @@ export class StructElement {
     return this.doc.Lang;
   }
 
-  /** The page this element's content lives on (/Pg, inherited from ancestors). */
+  /** Page referenced by /Pg here or on an ancestor. Children can have
+   *  their own references. For example, a Table can have an undefined
+   *  Page even when every cell resolves to a page. */
   get Page(): Page | undefined {
     let node: StructElement | undefined = this;
     while (node) {

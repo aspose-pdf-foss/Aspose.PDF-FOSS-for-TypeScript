@@ -443,7 +443,9 @@ export interface GlyphEvent {
 /** See `GlyphEvent.fillState`. */
 export interface FillState { ops: readonly ContentOp[]; path: readonly string[] }
 
-/** A placed image with provenance. */
+/** A single image draw. The same stream can appear in several draws.
+ *  Match tagged content by page and mcid. Resource order is independent
+ *  of the figure that owns a draw. */
 export interface ImageEvent {
   addr: ContentAddr;
   /** Device-space box of the unit square mapped through the CTM. */

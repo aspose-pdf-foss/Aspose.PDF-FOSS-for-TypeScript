@@ -180,7 +180,7 @@ const booklet = subset.Booklet({});
 addRenderShowcase(renderPage, [
   renderPageThumb(textPage, 'Rendered page — Text'),
   renderPageThumb(vectorPage, 'Rendered page — Vector'),
-  imposedSheetThumb(nup, '4-up imposition — NUp(2×2)'),
+  imposedSheetThumb(nup, 'NUp(2×2) — 0.5 pt frames on occupied cells'),
   imposedSheetThumb(booklet, 'Booklet spread — Booklet()'),
 ]);
 

@@ -1,5 +1,8 @@
 # Redact Annotation Implementation Plan
 
+> `ar2o` · A pending mark outlines each quad. Flattening consumes the mark
+> and leaves the original content intact. See [preview checks](../notes/2026-12-16-redaction-coverage.md#pending-marks-and-flattening).
+
 > **For agentic workers:** REQUIRED SUB-SKILL: Use superpowers:subagent-driven-development (recommended) or superpowers:executing-plans to implement this plan task-by-task. Steps use checkbox (`- [ ]`) syntax for tracking.
 
 **Goal:** Add a `/Redact` annotation type that *marks* a region without destroying anything, plus an `ApplyRedactions` step that consumes those marks through the existing destructive pipeline and paints each mark's overlay.

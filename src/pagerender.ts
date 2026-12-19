@@ -1171,21 +1171,15 @@ function drawGlyphProc(
   }
 }
 
-/** Draw one glyph run: solid through the sink's glyphRun, or — when a pattern is
- *  the fill paint — by clipping to the glyph outlines and painting the pattern
- *  through them, exactly as doFill does for a path.
+/** Paint a selected nonstroking pattern through a temporary glyph clip.
+ *  Restore the previous clip after this run. The separate text clipping
+ *  modes accumulate runs until ET. showText handles nonpainting modes
+ *  and Type 3 glyph procedures before reaching this function.
  *
- *  Only the FILL paint can be a pattern here. A stroking text rendering mode (1
- *  or 2) under an `SCN` pattern strokes solid in the stroke colour instead — no
- *  caller has asked for the twin, and it would need a second clip path over the
- *  stroke outline rather than the glyph outline. A NON-painting mode (3 and 7)
- *  never reaches this function at all: `showText` gates it, so a mode-3 run with
- *  a pattern fill paints nothing rather than clipping and painting through.
- *
- *  **Invariant:** a sink that cannot build the glyph clip falls back to the solid
- *  run. `info.color` is then the [128,128,128] placeholder `scn` stores, which is
- *  visibly wrong — but visible ink beats text that vanishes, the same rule
- *  svgdraw.ts follows for an element it cannot render fully. */
+ *  A shading uses the pattern matrix and base CTM. A tiling pattern
+ *  uses the same cell painter as a path. This branch handles fills only.
+ *  If the sink cannot build the clip, keep the solid glyphRun fallback
+ *  so the text stays visible, even if only in the placeholder grey. */
 function paintGlyphRun(ctx: RenderCtx, gs: GState, info: TextRunInfo, baseCtm: Matrix): void {
   const pat = gs.fillPattern;
   if (!pat) { ctx.sink.glyphRun(info); return; }

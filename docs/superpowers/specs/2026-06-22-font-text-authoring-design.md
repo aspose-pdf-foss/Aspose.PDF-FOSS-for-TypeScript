@@ -1,5 +1,9 @@
 # Phase 6 — Font & Text Authoring (design)
 
+> `25u9` · [`TextBlockOptions.rotate`](../../../README.md#rotate-a-wrapped-text-block) turns
+> the whole block after layout. The angle leaves the remainder unchanged.
+> See also [Standard-14 readback](../../../README.md#check-standard-14-text-widths) (`g6nt`).
+
 Content-authoring roadmap **Phase 6**, the first phase after the Phase 5
 composition/navigation epic (`aspose-pdf-foss-for-ts-639`) closed. This spec is
 the shared design for the Phase 6 epic and blocks its implementation children.

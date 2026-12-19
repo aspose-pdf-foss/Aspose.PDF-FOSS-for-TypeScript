@@ -1698,10 +1698,14 @@ export class Document {
     return collectAnswerSchema(this.Form.Fields);
   }
 
-  /** Fill independent copies of this template. Missing or undefined values
-   *  keep the original, null clears it. Only keepFields stay interactive.
-   *  Combined output uses Document.Merge's field collision policy. */
+  /** Snapshot an unsigned AcroForm before reading the first record.
+   *  Any remaining XFA packet or duplicate full name prevents filling.
+   *  Missing or undefined values keep the original, null clears it.
+   *  Each copy starts from the snapshot. Only keepFields stay interactive.
+   *  Separate output yields lazily and stops at the first invalid row. */
   FillFormRecords(records: Iterable<FormRecord>, options?: FillFormOptions & { output?: 'separate' }): IterableIterator<Document>;
+  /** Fill and merge all records in order, renaming conflicting fields as
+   *  Document.Merge does. An empty input produces a document with no pages. */
   FillFormRecords(records: Iterable<FormRecord>, options: FillFormOptions & { output: 'combined' }): Document;
   FillFormRecords(records: Iterable<FormRecord>, options: FillFormOptions): IterableIterator<Document> | Document;
   FillFormRecords(records: Iterable<FormRecord>, options: FillFormOptions = {}): IterableIterator<Document> | Document {
@@ -1923,7 +1927,11 @@ export class Document {
     return taggedXml(this);
   }
 
-  /** Export all pages as reflowable HTML by default. Fixed mode preserves
+  /** Export all pages as reflowable HTML by default. A tagged figure uses
+   *  its marked images and describes the first exportable part. If none
+   *  can be encoded, an img with alt alone can remain. A tagged table can
+   *  identify its page through its cells. A border alone supplies no table
+   *  structure on an untagged page. Fixed mode preserves
    *  page positions and supports fillable controls. Use `fragment: true`
    *  for body markup without CSS or {@link ToHtmlBundle} for separate assets.
    *  See {@link HtmlOptions} for backdrop and form behaviour. */
@@ -3076,8 +3084,12 @@ export class Document {
 
   /** Read a cached snapshot of the dynamic XFA layout. Array indices start
    *  at zero and Number starts at one, independent of the original Pages.
-   *  Returns an empty array when the planner cannot replace the placeholder.
-   *  Call again after editing the dataset to read the new layout. */
+   *  Returns an empty array without /NeedsRendering, with existing AcroForm
+   *  fields or when the body cannot replace the placeholder. Local prototypes
+   *  and linear barcodes participate in layout. Events stay disabled.
+   *  The source pages and packets are unchanged. Call again after editing
+   *  the dataset. Previously returned sheets keep their original contents.
+   *  Document load limits still apply. */
   GetXfaPages(): readonly XfaProjectedPage[] {
     if (this.#xfaPages) return this.#xfaPages;
     const target = Document.createEmptyDocument(undefined, this.loadLimits);
@@ -3134,6 +3146,10 @@ export class Document {
    *  The returned {@link XfaConvertReport} names what did not convert, and is
    *  the first place to look when a converted document is missing a field or
    *  renders nothing. `report.pagesCreated` counts newly laid-out pages.
+   *
+   *  The planner resolves local prototype references before binding data.
+   *  Linear barcodes paint on new dynamic pages without creating widgets.
+   *  Inspect report.skipped for unsupported symbols and invalid values.
    *
    *  Pass `{ evaluateEvents: true }` to evaluate supported calculations and
    *  load-time layout events during conversion. Rejected events are recorded
@@ -6055,7 +6071,10 @@ export class Document {
    *  its grid cell; cells fill row-major by default (`order:'column'` fills down
    *  columns). The last sheet may be partly empty. The default sheet size is the
    *  first page's size times the grid (plus margins/gutters); pass `pageSize` to
-   *  override. Throws RangeError for a grid dimension < 1. */
+   *  override. Set `drawBorder: true` to frame occupied cells in black
+   *  (0.5 pt) or pass a width and/or RGB color. Frames leave the fit unchanged.
+   *  Invalid frame styles throw TypeError. Grid dimensions must be positive
+   *  integers or the method throws RangeError. */
   NUp(cols: number, rows: number, opts: NUpOptions = {}): Document {
     if (!Number.isInteger(cols) || cols < 1) throw new RangeError(`NUp: cols ${cols} must be an integer >= 1`);
     if (!Number.isInteger(rows) || rows < 1) throw new RangeError(`NUp: rows ${rows} must be an integer >= 1`);
@@ -6218,8 +6237,9 @@ export class Document {
     return out;
   }
 
-  /** Flatten annotations on every page into static page content; see
-   *  `Page.FlattenAnnotations`. Returns the total number flattened. */
+  /** Flatten annotations on every page and return the total number baked.
+   *  See {@link Page.FlattenAnnotations}. A flattened redaction preview
+   *  leaves the underlying content in place and consumes the mark. */
   FlattenAnnotations(): number {
     let total = 0;
     for (const page of this.Pages) total += page.FlattenAnnotations();

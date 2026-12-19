@@ -1,5 +1,8 @@
 # Flex layout for HTML print
 
+> **Current behaviour (f2jz.2, f2jz.7).** Block and inline flex support baseline alignment. Tall rows can continue across pages.
+> [README](../../../README.md#lay-out-an-invoice-with-flex-and-grid) · [Verification](../notes/2026-12-12-html-print-fidelity.md)
+
 Beads issue `f2jz.2` covers the report layouts that currently fall back to ordinary block flow. The HTML importer will recognize block flex containers and lay out direct children in rows or columns, with wrapping, gaps, flexible sizing, ordering, and main and cross axis alignment.
 
 The CSS cascade expands `flex`, `flex-flow`, and `gap`. Box generation keeps element children separate and wraps each run of direct text in an anonymous flex item. Flex sizing uses the container's content dimensions and the existing text metrics. It distributes free space per line and repeats distribution when an item reaches a minimum or maximum. The mapper measures each item's content at its resolved width before cross-axis alignment.

@@ -1,5 +1,8 @@
 # Barcode generation (1D Code128/EAN + 2D QR) — design
 
+> **Current behaviour (1ygw.5).** Basic Code 39 is available for page placement. Dynamic XFA barcodes use the edit region and rely on the template for surrounding whitespace.
+> [README](../../../README.md#render-linear-xfa-barcodes) · [Verification](../notes/2026-12-19-interactive-forms-and-xfa.md)
+
 Issue: `aspose-pdf-foss-for-ts-66f` (P3, feature)
 
 ## Goal

@@ -1,5 +1,8 @@
 # Filing HTML import fidelity
 
+> **Current behaviour (f2jz.10, f2jz.16).** The full comparison matched all 243 section spans with the measured body width and matching serif font.
+> [README](../../../README.md#print-html-with-page-breaks-and-local-links) · [Verification](../notes/2026-12-12-html-print-fidelity.md)
+
 `f2jz.10` addresses the three gaps measured in the
 [R.R. Donnelley filing comparison](../notes/2026-12-09-rrd-filing-fidelity.md).
 The original filing and the six-section excerpt are the end-to-end references.

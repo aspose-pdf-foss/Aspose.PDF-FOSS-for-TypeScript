@@ -1,5 +1,8 @@
 # Embedded-Program Glyph Widths Implementation Plan
 
+> `g6nt` · When a simple font omits `/Widths`, check for an embedded
+> program advance before applying [Standard-14 metrics](../notes/2026-12-19-proof-sheets-and-text.md#standard-14-advance-widths).
+
 > **Implemented.** The current reader also resolves composite widths by CID.
 > See the [reader guide](../../../README.md#inspect-legacy-fonts-and-calculator-functions)
 > and [verification record](../notes/2026-12-17-legacy-fonts-and-functions.md).

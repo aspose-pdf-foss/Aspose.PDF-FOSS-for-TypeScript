@@ -1,5 +1,9 @@
 # Table / Structured-Data Extraction — Design
 
+> `b96c` · A top-level ruled grid needs an interior divider. A rectangle
+> alone leaves its text available for [borderless detection](../notes/2026-12-18-extraction-fidelity.md#borderless-grids).
+> See the [card and schedule example](../../../README.md#distinguish-ruled-tables-from-cards).
+
 - **Issue:** aspose-pdf-foss-for-ts-7y8 (P3, feature)
 - **Date:** 2026-07-01
 - **Status:** approved (brainstorming)

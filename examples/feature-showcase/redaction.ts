@@ -19,7 +19,9 @@ export function addRedactionDemo(page: Page): void {
     'Mark-mode  vs  applied — both phases side by side on the same page');
 
   addText(page,
-    'ApplyRedactions destructively rewrites the content stream — glyphs inside every targeted /Redact annotation are gone for good. Marks added after the call stay unapplied: the value reads through and is still copy-selectable.',
+    'The black boxes replace the bonus and phone number. The amber outlines are pending marks. '
+    + 'You can still read and copy the values inside them. Flattening a mark leaves the value in the PDF '
+    + 'and removes the annotation needed to apply it.',
     [50, h - 180, w - 50, h - 130],
     { size: 10.5, color: [0.3, 0.3, 0.3], lineSpacing: 1.4 });
 
@@ -53,10 +55,8 @@ export function addRedactionDemo(page: Page): void {
 
   const rectFor = (y: number): Box => [valueLLX - 4, y - 2, valueURX, y + 18];
 
-  // Phase 1 — mark the "applied" rows, then apply. That rewrites the content
-  // stream (the value glyphs inside each quad are destroyed) and removes those
-  // marks, so the saved page holds a plain filled rectangle: no annotation, no
-  // recoverable text.
+  // Apply the first pair before creating the review marks. The saved
+  // page contains the replacement boxes and their overlay captions.
   for (const r of rows.filter((x) => x.phase === 'apply')) {
     page.AddRedact({
       rect: rectFor(r.y),
@@ -69,10 +69,9 @@ export function addRedactionDemo(page: Page): void {
   }
   page.ApplyRedactions();
 
-  // Phase 2 — marks added AFTER the apply call stay unapplied for ever. The
-  // annotation is part of the PDF and the content under it is alive. Colour is
-  // the discriminator: black + "[REDACTED]" is applied and gone, amber + "MARK"
-  // is an annotation whose value survives beneath it.
+  // These marks remain pending in the sample. Their normal appearance
+  // strokes the amber outlines. The adjacent labels are ordinary page
+  // text. The fill and overlayText below are used only on a later apply.
   for (const r of rows.filter((x) => x.phase === 'mark')) {
     page.AddRedact({
       rect: rectFor(r.y),
@@ -86,7 +85,7 @@ export function addRedactionDemo(page: Page): void {
   }
 
   addText(page,
-    'Try copying the values: applied rows yield nothing (the glyphs are not there), mark-mode rows still copy the original text.',
+    'Copy a marked value, then search for the original bonus or phone number in the saved PDF.',
     [50, 380, w - 50, 400],
     { font: 'Helvetica-Oblique', size: 10, color: [0.5, 0.5, 0.5], align: 'center' });
 }

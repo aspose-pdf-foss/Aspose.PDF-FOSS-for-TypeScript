@@ -99,6 +99,8 @@ export interface XfaSkipped {
 export interface XfaConvertReport {
   /** Which XDP packets were found, e.g. `['config', 'template', 'datasets']`. */
   packets: string[];
+  /** AcroForm field outcomes. Linear XFA barcodes paint directly on
+   * dynamic pages, so a barcode-only body can leave this array empty. */
   fields: XfaFieldResult[];
   /** What did not convert, and why. The first place to look when a converted
    *  document is missing a field or renders nothing. */
@@ -116,7 +118,8 @@ export interface XfaConvertReport {
    *  by the pages its layout produced, each sized from its `<medium>`. 0 for a
    *  hybrid, whose pages are its own. */
   pagesCreated: number;
-  /** Pages chrome (draws, borders, fills, captions) was painted on (164g.4).
+  /** Pages with painted template content such as draws, borders, captions
+   *  or linear barcodes.
    *  0 for a hybrid, whose pages carry Designer's own rendering, and whenever
    *  the placeholder pages are kept. */
   chromePages: number;

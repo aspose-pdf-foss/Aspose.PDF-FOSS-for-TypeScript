@@ -256,7 +256,7 @@ export class TextFont {
   private readonly widths?: Map<number, number>;     // code/cid -> glyph-space width
   private readonly vmetrics?: VerticalWidths;        // /W2 + /DW2, WMode 1 only
   private readonly defaultWidth: number = 0;          // width for codes absent from `widths`
-  private readonly hasWidths: boolean;                // false -> use `stdWidths`
+  private readonly hasWidths: boolean;                // false -> program advance, then stdWidths
   private readonly stdWidths?: readonly number[];     // code -> AFM width, no /Widths only
   /** Glyph space -> text space, for advances. 1/1000 for every font but Type 3,
    *  whose `/Widths` are in the glyph space its `/FontMatrix` defines (§9.6.5). */
@@ -894,12 +894,11 @@ function buildSimpleEncoding(dict: PdfDict, resolve: Resolve): (string | undefin
 const ESTIMATED_WIDTH = 500;
 
 /**
- * Per-code advance table for a simple font that carries no `/Widths`. Only a
- * Standard-14 face may omit it (PDF 32000-1 9.6.2.2), so the Adobe AFM metrics
- * are the right answer — the same ones the authoring side stamps with, which is
- * why measuring text this library wrote used to disagree with the text itself.
- * `normalizeFont` substitutes Helvetica for a name outside the 14, matching what
- * a viewer does with a font it cannot find.
+ * Per-code AFM fallback for a simple font with no `/Widths` array. The
+ * interpreter first tries a usable embedded program advance. For a bare
+ * Standard-14 face, this table lets extraction and rendering use the same
+ * advances as authoring. Unknown names fall back to Helvetica. A Latin code
+ * without a single WinAnsi mapping keeps the 500-unit estimate.
  *
  * Symbol and ZapfDingbats keep their built-in encodings and their tables are
  * indexed by the raw code. The Latin faces' tables are indexed by WinAnsi code,

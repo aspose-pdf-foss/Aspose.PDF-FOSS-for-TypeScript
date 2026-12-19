@@ -1,5 +1,8 @@
 # Preserve inline formatting boxes in HTML table cells
 
+> **Current behaviour (f2jz.11).** Inline flex and grid participate in cell sizing and preserve links on continuation pages.
+> [README](../../../README.md#lay-out-an-invoice-with-flex-and-grid) · [Verification](../notes/2026-12-12-html-print-fidelity.md)
+
 Beads issue `f2jz.11` covers inline flex and grid. The HTML table adapter
 already fits CSS column widths and sends each cell through the shared table
 renderer. Use the same inline box layout as HTML paragraphs and lists.

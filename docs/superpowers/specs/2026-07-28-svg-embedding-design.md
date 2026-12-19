@@ -1,5 +1,8 @@
 # SVG-object embedding (`page.AddSVGObject`) — design
 
+> `4p2w` · Direct SVG import parses bytes per call. [Import once on a template](../../../README.md#reuse-an-svg-on-several-pages)
+> to reuse a drawing in one document. [Check sharing before optimization](../notes/2026-12-18-authoring.md#reusing-svg-artwork).
+
 Issue: `aspose-pdf-foss-for-ts-1gg0.3` (epic `1gg0`, page-furniture & text-authoring
 parity gaps). Date: 2026-07-28.
 

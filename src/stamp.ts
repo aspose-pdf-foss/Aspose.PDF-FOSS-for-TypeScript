@@ -419,9 +419,6 @@ export function stampText(
   paint(body);
 }
 
-/** Options for flowing wrapped text into a rectangle. Inherits the typographic
- *  options of {@link StampOptions} (sans single-line `align` and `rotate`) and
- *  adds block layout: paragraph `align` (incl. `justify`), `valign`, `leading`. */
 /** A box placed among a run block's runs — an image on a line of text.
  *
  *  At stamp.ts's level the image is already BUILT, because this module may
@@ -505,6 +502,8 @@ export function resolveAtomics(list: AtomicSpec[] | undefined): BlockAtomic[] | 
   }));
 }
 
+/** Lay out a string or styled runs inside a rectangle. Block alignment and
+ *  rotation apply to the lines together. The origin is the lower left. */
 export interface TextBlockOptions extends Omit<StampOptions, 'align' | 'rotate' | 'stampId'> {
   /** @internal Plain-text import splits tokens without a line-break opportunity. */
   breakAnywhere?: boolean;
@@ -518,14 +517,10 @@ export interface TextBlockOptions extends Omit<StampOptions, 'align' | 'rotate' 
    *  line's slack across its inter-word gaps via the `Tw` operator; the final
    *  line and single-word lines fall back to 'left'.) */
   align?: 'left' | 'center' | 'right' | 'justify';
-  /** Rotation in degrees, counter-clockwise about the rect's origin (its
-   *  bottom-left corner) — the block analogue of {@link StampOptions.rotate}
-   *  turning about its anchor point. Default 0.
-   *
-   *  The BOX turns with the text: wrapping, alignment and the overflow
-   *  remainder are computed in the rect as given and the laid result is then
-   *  rotated as a unit, so `measureTextBlock` and `wrapLines` are unaffected and
-   *  a rotated block never reflows to a different line count. */
+  /** Finite degrees about the rectangle's lower-left corner, positive
+   *  counter-clockwise. Default 0. The whole block turns after wrapping
+   *  and alignment. The same text fits and the same remainder is returned
+   *  at every angle. Leave space outside the original box for the result. */
   rotate?: number;
   /** Vertical alignment of the laid block within the box. Default 'top'. */
   valign?: 'top' | 'center' | 'bottom';

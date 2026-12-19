@@ -1,5 +1,8 @@
 # DOCX flow mode — styled runs, headings, lists, hyperlinks, images, tables
 
+> `btqp` · [FigureContent](../../../src/figurecontent.ts) now owns the shared
+> lookup by page and marked-content ID. See the [figure pairing checks](../notes/2026-12-19-semantic-figures-and-tables.md#tagged-figure-sources).
+
 Design for `aspose-pdf-foss-for-ts-8yt9.2`, the second child of the
 `PDF to DOCX export` epic (`8yt9`). It fills the body seam `8yt9.1` left open in
 `docxpackage.ts`, and it is the third serializer over `docmodel.ts` — after

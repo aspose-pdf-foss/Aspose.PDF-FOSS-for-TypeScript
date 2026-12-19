@@ -2,8 +2,8 @@ import type { Document, Page } from '../../src/index.js';
 import { pageHeight, pageWidth } from './theme.js';
 import { asposeLogo } from './assets.js';
 
-/** Stamp a shared Aspose wordmark in the top-right corner. The cover and TOC
- *  carry their own branding. */
+/** Parse the wordmark once on a template page, then reuse the drawing
+ *  across the document. The cover and TOC carry their own branding. */
 export function stampLogoOnEveryPage(doc: Document, skip: Page[]): void {
   const skipNumbers = new Set(skip.map((p) => p.Number));
   const pages = doc.Pages.filter(p => !skipNumbers.has(p.Number));
@@ -23,11 +23,9 @@ export function stampLogoOnEveryPage(doc: Document, skip: Page[]): void {
 
 /** "WATERMARK" across one page, diagonal and behind the content.
  *
- *  The Go original solved for a rect origin by hand so that a 45-degree
- *  rotation about the rect's bottom-left corner landed the text centre on the
- *  page centre. This library has the purpose-built API instead: the 'diagonal'
- *  preset centres, angles and auto-fits the text, and 'underlay' sinks it
- *  beneath existing content. */
+ *  AddTextBlock rotates wrapped lines about the lower-left corner of the
+ *  box. For a single centred line, the diagonal preset handles the angle
+ *  and fit. The underlay puts the watermark behind existing content. */
 export function addCenteredWatermark(doc: Document, page: Page, text: string): void {
   doc.AddWatermark({
     text,

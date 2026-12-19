@@ -29,10 +29,12 @@ export interface HtmlFlowOptions extends OperationControlOptions {
   /** Render supported text inputs, textareas and checkboxes with a name
    *  or ID as AcroForm widgets. Default false. */
   interactiveForms?: boolean;
-  /** Override stylesheet and registered font selection for HTML text. */
+  /** Replace the default family lookup, bypassing registered folders,
+   *  stylesheet faces and resolveFont for HTML text. */
   resolveFamily?: FamilyResolver;
-  /** Supply bytes for a stylesheet font's URL. Embedded data URLs decode
-   * directly. Return undefined to try the next source. */
+  /** Supply bytes synchronously for an @font-face URL, even during async
+   *  import. Data URLs decode directly. Return undefined to try the next
+   *  source. A thrown error stops import. URL results are scoped to one import. */
   resolveFont?: (src: string) => Uint8Array | undefined;
   /** Supply image bytes for external sources. Data URLs decode directly.
    *  Return `undefined` for an unresolved image. Check `skipped` for the

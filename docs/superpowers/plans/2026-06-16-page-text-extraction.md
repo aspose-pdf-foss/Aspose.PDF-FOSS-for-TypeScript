@@ -1,5 +1,8 @@
 # Page Text Extraction Implementation Plan
 
+> `g6nt` · When a simple font omits `/Widths`, check for an embedded
+> program advance before applying [Standard-14 metrics](../notes/2026-12-19-proof-sheets-and-text.md#standard-14-advance-widths).
+
 > **For agentic workers:** REQUIRED SUB-SKILL: Use superpowers:subagent-driven-development (recommended) or superpowers:executing-plans to implement this plan task-by-task. Steps use checkbox (`- [ ]`) syntax for tracking.
 
 **Goal:** Add `Page.GetText(): string` that extracts visible text from a page with reasonable word/line ordering, decoding through simple-font encodings, `/ToUnicode` CMaps, and Type0/Identity-H composite fonts.

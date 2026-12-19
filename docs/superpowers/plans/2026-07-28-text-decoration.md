@@ -1,5 +1,9 @@
 # Text Decoration Implementation Plan
 
+> `25u9` · [`TextBlockOptions.rotate`](../../../README.md#rotate-a-wrapped-text-block) turns
+> the whole block after layout. The angle leaves the remainder unchanged.
+> Decorations turn with the lines.
+
 > **For agentic workers:** REQUIRED SUB-SKILL: Use superpowers:subagent-driven-development (recommended) or superpowers:executing-plans to implement this plan task-by-task. Steps use checkbox (`- [ ]`) syntax for tracking.
 
 **Goal:** Add `underline`, `strikethrough`, `background` and `behind` to the text-authoring layer (`page.AddText` / `page.AddTextBlock`) and forward them through every consumer that owns its own options type.

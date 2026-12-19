@@ -1,5 +1,11 @@
 # Tagged-PDF `/Table` Structure-Tree Extraction Implementation Plan
 
+> `6g6o` · Semantic HTML builds a [tagged table](../../../README.md#export-a-tagged-table-to-html)
+> from its element. Its cells can supply the only page references.
+
+> `b96c` · An authored `/Table` can still describe one cell. The divider
+> requirement applies only to [grids inferred from lines](../notes/2026-12-19-semantic-figures-and-tables.md#ruled-cards-and-tables).
+
 > `blmd.2` adds [page slices of a tagged table](../notes/2026-12-18-accessible-structure.md)
 > for document extraction and Excel export.
 

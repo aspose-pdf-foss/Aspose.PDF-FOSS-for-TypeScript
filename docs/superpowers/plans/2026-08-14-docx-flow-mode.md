@@ -1,5 +1,8 @@
 # DOCX Flow Mode Implementation Plan
 
+> `btqp` · [FigureContent](../../../src/figurecontent.ts) now owns the shared
+> lookup by page and marked-content ID. See the [figure pairing checks](../notes/2026-12-19-semantic-figures-and-tables.md#tagged-figure-sources).
+
 > **For agentic workers:** REQUIRED SUB-SKILL: Use superpowers:subagent-driven-development (recommended) or superpowers:executing-plans to implement this plan task-by-task. Steps use checkbox (`- [ ]`) syntax for tracking.
 
 **Goal:** Give `Document`/`Page` a `ToDocx()` that maps `docmodel.ts`'s neutral tree to WordprocessingML — styled runs, `Heading1`–`Heading6`, lists, hyperlinks, images and tables — inside the package `8yt9.1` already writes.

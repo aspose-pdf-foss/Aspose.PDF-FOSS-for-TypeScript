@@ -1,5 +1,8 @@
 # Redaction removes annotations covering the region
 
+> `ar2o`, `4nzl` · [Pending marks](../notes/2026-12-16-redaction-coverage.md#pending-marks-and-flattening) keep the content readable.
+> Applying a mark that covers a widget can [remove its entire field](../../../README.md#overlapping-annotations-and-fields).
+
 > The [annotation sweep](../../../README.md#overlapping-annotations-and-fields)
 > runs after the page rewrite and overlay. Keeping annotations does not
 > disable cleanup of accessibility text in the edited page content.

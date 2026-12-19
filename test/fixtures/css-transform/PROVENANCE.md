@@ -72,8 +72,10 @@ fixtures. The sticky box puts its red background under the fixed lime
 child, then paints the magenta and cyan children and the external blue
 layer. Chrome paints one red rectangle for that box. The importer retains
 its two adjacent red slices. In the two-column control, both red fragments
-precede lime. The test checks the importer's own fragment rectangles to
-isolate stacking from the column layout difference tracked in `f2jz.38`.
+precede lime. The [stacking test](../../css-position-stacking.test.ts)
+now checks the corrected column geometry (`f2jz.38`). The red fragments
+total 135 pt in height. The cyan fragments measure 52.5 pt and 22.5 pt
+in height and both retain their 18.75 pt width.
 The percentage translation control checks that the two column fragments
 keep their different transforms when their paint phases are combined.
 
@@ -110,7 +112,9 @@ The TypeScript tests use the print-media DOM rect plus the paper margins as
 the expected PDF rect. CSS Grid defines absolute offsets from the selected
 grid-area edges. [CSS Grid Level 1, §9.1](https://www.w3.org/TR/css-grid-1/#abspos-items)
 
-A padding-box control isolates the importer's own top-margin difference.
-With the same margins, no preceding block, and automatic grid lines, both
-Chrome modes place the box at `(115, 105)` while the importer places it at
-`(115, 82)`. Leading CSS margins are tracked in `f2jz.39`.
+The padding-box control uses the same margins, no preceding block and
+automatic grid lines. Both Chrome modes placed the box at `(115, 105)`.
+The importer originally placed it at `(115, 82)` by dropping the 23 px
+top margin. Since `f2jz.39`, the [grid inset test](../../css-position-inline-static.test.ts)
+expects `(115, 105)` in CSS pixels. The [page break tests](../../html-page-breaks.test.ts)
+check the leading margin for document, flow and rectangle placement.

@@ -319,7 +319,10 @@ export class Field {
     return this.GetFormattedValue();
   }
 
-  /** Read the display value without writing /V. Unsupported formats return undefined. */
+  /** Read a text field's display value without recalculating or writing /V.
+   *  Standard AForm formats work by default. Pass { customScripts: true } for
+   *  supported expressions and named helpers. An absent, unsupported or
+   *  over-budget format returns undefined. */
   GetFormattedValue(options: FormScriptOptions = {}): string | undefined {
     return formFormatter(this.doc, options)(this);
   }

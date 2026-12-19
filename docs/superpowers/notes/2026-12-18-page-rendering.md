@@ -26,6 +26,32 @@ receives the whole PDF and can make different rendering decisions.
 compare [the backdrops](2026-12-18-html-export.md#check-the-backdrops)
 separately from selectable text.
 
+## Pattern fills on text
+
+Issue `1z2m` concerned rendering a PDF whose glyphs already selected a
+pattern. Use the [gradient lettering example](../../../README.md#check-pattern-fills-on-text)
+to check import and preview separately.
+
+1. Check the [imported stream](../../../test/svg-text-render.test.ts) for
+   `/Pattern cs` and a named pattern selected by `scn` before the text.
+   Then use [patternTextPdf](../../../test/helpers/build-svg-fixtures.ts)
+   to exercise the renderer independently of the importer.
+2. In [raster output](../../../test/raster-shading.test.ts), compare the
+   leftmost and rightmost ink. Expect red to dominate on the left and blue
+   on the right. Check the white background and the absence of the solid
+   RGB (128, 128, 128) placeholder in this red-to-blue fixture.
+3. In [SVG output](../../../test/svgrender.test.ts), find the `text`
+   inside a `clipPath`. The rectangle carrying the gradient references
+   that clip. Confirm the groups close and the text has no flat grey fill.
+4. Check ordinary ink following the run. The temporary clip must be
+   restored. Test [text clipping modes](../../../test/text-clip-mode.test.ts)
+   separately. They combine glyphs until `ET` and can affect later paint.
+
+The [page interpreter](../../../src/pagerender.ts) can also paint tiling
+patterns through this glyph clip. Patterned text strokes are outside this
+path. An unavailable outline can lead to solid fallback text. Type 3
+procedures take their own rendering path.
+
 ## Shading coverage
 
 | Issue | Input and observation | Tests |
@@ -72,7 +98,7 @@ cover a separate set of effects.
 ## Run locally
 
 ```sh
-npm test -- test/text-render-mode test/text-clip-mode.test.ts
+npm test -- test/text-render-mode test/text-clip-mode.test.ts test/svg-text-render.test.ts test/svgrender.test.ts
 npm test -- test/raster-shading.test.ts test/mesh-shading.test.ts test/meshpatch.test.ts test/export-bundle.test.ts
 npm test -- test/raster-mode.test.ts test/raster-overprint.test.ts test/raster-transparency.test.ts test/svg-transparency.test.ts
 ```

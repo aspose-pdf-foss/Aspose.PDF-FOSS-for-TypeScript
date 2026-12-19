@@ -57,7 +57,8 @@ export interface AddSVGOptions {
   artifact?: boolean;
 }
 
-/** The outcome of {@link Page.AddSVGObject}. */
+/** Report for one {@link Page.AddSVGObject} call. To reuse the drawing,
+ *  call it on a template page and keep the template for placement. */
 export interface AddSVGResult {
   /** Distinct element names whose rendering was skipped or incomplete, sorted —
    *  e.g. ['linearGradient', 'text']. Empty when the SVG rendered in full. */

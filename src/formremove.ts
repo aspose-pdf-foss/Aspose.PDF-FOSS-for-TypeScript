@@ -68,7 +68,8 @@ function detachWidgets(doc: Document, dead: Set<PdfDict>): void {
  *  /CO hangs off /AcroForm and so is reachable from /Root: a leftover entry
  *  keeps the dead field and its widgets alive through Save()'s mark-sweep, and
  *  the saved file then carries a field that is in no /Fields and has no /Annots
- *  entry. Nothing we write emits /CO — documents from other producers do. */
+ *  entry. Orders can come from imported forms or from operations such
+ *  as cloning a calculated field or creating a paper forms barcode. */
 function scrubCO(doc: Document, acro: PdfDict, dead: Set<PdfDict>): void {
   const co = doc.resolve(acro.get('CO'));
   if (!isArray(co)) return;
@@ -78,9 +79,9 @@ function scrubCO(doc: Document, acro: PdfDict, dead: Set<PdfDict>): void {
   }
 }
 
-/** Remove a terminal field: unwire it from the field tree, drop its widgets from
- *  every page, and prune the intermediate nodes it leaves empty. True when the
- *  field was found.
+/** Remove a terminal field, detach its widgets on every page and prune
+ *  empty ancestors. Clean up calculation order and tagged-object links.
+ *  Return false before any mutation if the dictionary is outside the tree.
  *
  *  An emptied intermediate node is not merely tidy to remove: the form walk
  *  reads a node with no /T-bearing kids as a terminal field, so leaving one

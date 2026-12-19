@@ -8,6 +8,10 @@ requirement. [Parity roadmap](https://chatgpt.com/space/page_4c5f78062b0481919e8
 `f2jz.6` is closed with that deferral decision. The fixed-layout HTML exporter
 can inline WOFF with `fonts: 'embed'` and has no EOT sidecar option.
 
+See [fixed-layout export](../../../README.md#export-pdf-to-html) for current
+WOFF options and [print verification](2026-12-12-html-print-fidelity.md)
+for the separate HTML import checks.
+
 ## Evidence
 
 | Source | Finding |

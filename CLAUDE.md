@@ -215,6 +215,42 @@ error and removed again.
 Always run `npm run typecheck` and `npm test` before closing an issue — both
 must be green. Target a single test file with `npx vitest run test/<name>.test.ts`.
 
+### Proof sheets, block rotation and Standard-14 advances (cyiw, 25u9, g6nt)
+
+Use [these layout checks](docs/superpowers/notes/2026-12-19-proof-sheets-and-text.md)
+when changing composition, stamping or the font interpreter. Compare
+saved paths for a partly filled grid, the remainder at several angles
+and the advance of a horizontal Helvetica label before and after saving.
+
+### Semantic HTML figures and tables (6g6o, btqp, b96c)
+
+Use the [semantic export checks](docs/superpowers/notes/2026-12-19-semantic-figures-and-tables.md)
+when changing image events, the document model or table detection. Check
+two figures with distinct bytes, then one figure with two images. Compare
+the tagged and untagged output after reopening. For a card beside a grid,
+check `GetTables()`, HTML and the tags produced by `AutoTag()` separately.
+Include a [table with page references only on cells](docs/superpowers/notes/2026-12-19-semantic-figures-and-tables.md#tagged-tables-without-a-page-reference)
+and assert the header and data markup after reopening.
+
+### HTML print fidelity and interactive forms (f2jz, 1ygw)
+
+- Use the [HTML print checks](docs/superpowers/notes/2026-12-12-html-print-fidelity.md)
+  with the [invoice example](README.md#lay-out-an-invoice-with-flex-and-grid).
+  Check font advances before comparing wrapping. Compare browser item
+  rectangles in CSS pixels and printed fragments in page coordinates.
+  Include a transformed link and a widget. Check the destination and
+  appearance after reopening. The full filing comparison needs its
+  original input, body width and fonts.
+- Use the [interactive form checks](docs/superpowers/notes/2026-12-19-interactive-forms-and-xfa.md)
+  for changes to projection, local prototypes, barcodes, calculations or
+  record filling. Compare saved bytes across a read-only projection.
+  Keep a snapshot through a dataset edit. Check the scanlines again
+  after conversion. A barcode can paint without a field or label.
+- Exercise standard and opt-in calculations on separate copies. Check
+  stored values and formatted appearances independently. For a batch,
+  verify the template before consuming a generator, then reopen the
+  combined result with a field name suffix already occupied.
+
 ### Migration and scope (6t2v)
 
 Use the [migration guide](README.md#map-facade-operations-to-document-and-page)
@@ -236,6 +272,8 @@ Use the [rendering checks](docs/superpowers/notes/2026-12-18-page-rendering.md)
 alongside the [output comparison](README.md#check-text-shading-and-overprint).
 Compare a raster sample, standalone SVG markup and bundle assets separately.
 
+- Check [pattern fills on text](docs/superpowers/notes/2026-12-18-page-rendering.md#pattern-fills-on-text)
+  with both an imported SVG and a PDF fixture independent of the importer.
 - Exercise paint and clip modes with two shows in one text object. Check
   extraction independently. An invisible OCR run can still occupy space.
 - Test the same shading directly and through a pattern. Include a rotated
@@ -291,6 +329,8 @@ values in the dataset, the saved XFA instance and the AcroForm field.
 - Run the [template editing checks](docs/superpowers/notes/2026-12-18-form-template-editing.md)
   when changing field ownership, names, page coordinates or copying.
   Retain a handle across a structural edit, then reopen the output.
+  For [field removal](docs/superpowers/notes/2026-12-18-form-template-editing.md#removing-a-terminal-field),
+  check every page and the calculation order.
   Compare widget order, page annotations, values and appearances. On a
   late failure, compare the whole file and check the original handles.
 - For appearance, export and save options, compare defaults with explicit
@@ -336,7 +376,8 @@ PBMs. The [README](README.md#jbig2-decoding) includes a sample counter.
 Run the [authoring checks](docs/superpowers/notes/2026-12-18-authoring.md)
 when changing table pagination, patterns, templates or catalog actions.
 Reopen the output to check effective spans, shared resources and the two
-independent locations for JavaScript.
+independent locations for JavaScript. For [repeated SVG artwork](docs/superpowers/notes/2026-12-18-authoring.md#reusing-svg-artwork),
+compare the form references before deduplication.
 
 Use the [font sourcing checks](docs/superpowers/notes/2026-12-18-font-sourcing.md)
 and [README family example](README.md#find-a-font-by-family-name) with the
@@ -556,6 +597,8 @@ The [redaction guide](README.md#redact-content) explains immediate edits,
 review marks and save behavior. The [saved PDF checks](docs/superpowers/notes/2026-12-16-redaction-coverage.md)
 cover each child issue and include a separate PDFium rendering check.
 
+- Start the [preview and flatten checks](docs/superpowers/notes/2026-12-16-redaction-coverage.md#pending-marks-and-flattening)
+  from separate copies. Check extraction as well as appearance.
 - Record a hit for an image or path edit as well as a removed glyph.
   Scrub `/ActualText`, `/Alt` and `/E` on enclosing property lists, the
   affected structure owners and their ancestors. Preserve unrelated uses
@@ -1524,10 +1567,12 @@ Source (`src/`):
   JSON Schema Draft 2020-12. Its choice and radio rules share the live setters'
   option handling. `test/answer-schema.test.ts` checks the exported schema with
   the development-only Ajv validator alongside actual assignments.
-- **formrecords.ts** fills an iterable of records from a private snapshot
-  taken before the first row is requested. Missing values keep the snapshot
-  value and null clears it. Bake the selected widgets in `flatten.ts` before
-  unwiring any fields. Combined output reuses the merge field-name policy.
+- **formrecords.ts** implements [batch filling](README.md#fill-a-pdf-template-from-records)
+  (`1ygw.3`). Snapshot before the first row and validate names, XFA absence
+  and widget ownership for combined output before consuming the iterable.
+  Missing or undefined values keep the snapshot value and null clears it.
+  Bake the selected widgets in `flatten.ts` before unwiring any fields.
+  Combined output collects the copies and reuses the merge naming policy.
 - **fieldinventory.ts** projects the live terminal field handles into versioned
   template metadata. Choice labels come from `choiceopt.ts`; button exports
   come from `Field.Options`. The form walk carries inherited text length limits
@@ -1577,7 +1622,15 @@ Source (`src/`):
   operands, operation order and the viewer's radio-group policy. Removing a
   target prunes its explicit references and preserves successor actions.
   `actions.ts` also preserves the command name of a PDF Named action.
-  AcroForm: `form.ts` is the
+  **Field removal (`4nzl`).** `Form.RemoveField` resolves a full name
+  among terminal fields. `formremove.ts` locates a handle by dictionary
+  identity. A failed lookup must leave the document untouched. Remove
+  merged and separate widgets from every page, even without `/P`.
+  Unlink replies, prune newly empty parents from the bottom up, scrub
+  `/CO` and call `untagObjects`. Refresh the field list and invalidate
+  cached lists on other Form handles. Keep XFA packets separate.
+  See [the removal tests](test/form-remove.test.ts) and [tagged widget checks](test/struct-remove.test.ts).
+  `form.ts` is the
   `Form` facade (tree walk, `Get`, `GenerateAppearances`, the `Add*` entry
   points); `formfield.ts` holds the `Field` base class and its typed subclasses
   (`TextField`, `CheckboxField`, `RadioField`, `ChoiceField`, `ButtonField`)
@@ -1714,6 +1767,12 @@ Source (`src/`):
   text-tight `background` rect geometry — so a stamp, a flow paragraph, a table
   cell and a TOC row all decorate from one rule set, and — since `gl6o.3.1` —
   the `TextRun` model behind rich inline styling.
+  **Block rotation (`25u9`).** `rotateBody` wraps the completed block bytes
+  in a graphics-state transform fixing the rectangle's lower-left point.
+  Preserve the bytes of text operands and leave zero degrees untouched.
+  Keep line breaking and overflow independent of angle for strings and runs.
+  Check the remainder and the text-showing operators in [textblock.test.ts](test/textblock.test.ts).
+  Extraction can regroup the same lines after rotation.
   **Invariant:** there is ONE wrapping engine, `layoutRuns` in layout.ts, and
   `layoutText` is a one-run wrapper over it. floatbox.ts and tableauthor.ts
   *measure* through it while stamp.ts *paints* through it, so a second wrapper
@@ -5646,6 +5705,11 @@ Source (`src/`):
   **svgfilterlight.ts**, **svgfilternoise.ts** — SVG→PDF **import**
   (`page.AddSVGObject`). Direction matters: this stack is the opposite of
   `svgrender.ts` (PDF→SVG) and shares no code with it.
+  **Repeated SVGs (`4p2w`).** Keep document allocation in `svgembed.ts`.
+  `AddSVGObject` parses bytes per call and returns an import report.
+  To avoid repeated parsing, [draw once on a template](README.md#reuse-an-svg-on-several-pages)
+  and place it in the same document. Verify sharing before `Optimize`.
+  A template adds a wrapper Form around the SVG's own Form.
   **Invariant (`ibzo.11`):** an import counts the content TOKENS it emits
   against `maxContentTokens` — the bound the page walk later parses the result
   under, so refusing at import is the same answer given before the work.
@@ -6809,6 +6873,13 @@ Source (`src/`):
   by an explicit `/MissingWidth` (even zero), a program advance and finally
   zero. Without the array, `parseSimpleWidths` returns `undefined` and
   `advance` tries the program, then Standard-14 metrics or an estimate.
+  **Standard-14 fallback (`g6nt`).** `std14Widths` indexes Symbol and
+  ZapfDingbats by byte. For Latin faces it uses the simple encoding,
+  including Differences, to map each byte through Unicode to a WinAnsi
+  width in `metrics.ts`. Unmapped Latin codes retain the 500-unit estimate.
+  A 9 pt Helvetica “Also available” must advance 55.521 pt in both
+  `MeasureText` and the saved horizontal fragment. See
+  [the width tests](test/std14-widths.test.ts).
   **Invariant:** the SAME present-versus-absent rule governs a composite font's
   `/DW`, and `parseType0Widths` reports `hasDw` for exactly the reason
   `parseSimpleWidths` reports `hasMissing`. A stated `/DW` outranks the program,
@@ -8064,11 +8135,14 @@ Source (`src/`):
   scrubbing structure text so only the edited draw's owners are changed.
   Apply the plans, publish the draft's contents and resources, paint the
   marker or overlay, then handle overlapping annotations.
-  **Invariant:** an unapplied `/Redact` mark must not render like an applied
-  redaction. Its `/AP` outlines each quad and fills nothing, because both the
-  renderers and `FlattenAnnotations` composite `/AP /N` — a filled preview would
-  render a page whose text is still fully extractable as though it were already
-  redacted.
+  **Review marks (`ar2o`).** Keep `redactMarkBody` in `annotdraw.ts`
+  stroke-only. `color` sets the outline. Reserve the fill and caption
+  for application. Renderers and flattening use the normal appearance.
+  A filled preview could hide extractable text. Flattening also consumes
+  a baked mark, so a later apply cannot find it. Run the
+  [consumer tests](test/redact-mark-preview.test.ts) for raster, SVG,
+  flattening and application. The [showcase](examples/feature-showcase/redaction.ts)
+  draws its labels separately and applies the first pair before marking the rest.
   **Invariant:** applying a mark removes it via `Page.RemoveAnnotation`, never a
   raw `/Annots` splice, because that is what calls `untagObjects`. A tagged
   annotation is also named by an `/OBJR` reachable from `/Root`, so a splice
@@ -8083,6 +8157,11 @@ Source (`src/`):
   creep. It imports nothing and touches no PDF objects, so the arithmetic that
   is silently wrong when reversed is testable without building a file; sheet
   assembly itself lives in document.ts, beside `NUp`.
+  **N-up frames (`cyiw`).** Resolve `drawBorder` in `compose.ts` before
+  allocating the output. Collect the occupied cell rectangles from the
+  same placement loop in `Document.NUp`. Stroke them after placement so
+  an opaque page cannot hide a rule. The fitted artwork can be smaller
+  than the frame. Test the final partial sheet in [nup.test.ts](test/nup.test.ts).
 - **template.ts** — `doc.NewTemplate(w, h)` provides an off-tree drawing
   page (lucg.3). The first `PlaceOn` freezes its content and resources as
   one Form XObject shared within the document. Apply tagging or artifact
@@ -9176,19 +9255,16 @@ Source (`src/`):
   baseline group with text on both sides of a column cut as well. Staggered
   prose can meet the fill threshold with disjoint baselines. Glyph centers can
   share a grid row when baselines differ, so use the baseline groups directly.
-  **Invariant:** the geometry detector needs an *interior* rule. A component
-  with two horizontal and two vertical rule positions is satisfied by a bare
-  rectangle outline, so `buildTables` requires `rowCount > 1 || colCount > 1` —
-  a 1x1 grid is page furniture (a card, a callout, a frame), and an interior
-  separator is the positive evidence of tabular intent the whole detector runs
-  on. Content-presence is *not* the test: a card with a line of text is no more
-  a table than an empty one. Reporting boxes cost twice over, because
-  `AutoTag` shares this detector: the HTML export filled with empty `<table>`s
-  and the structure tree with one-cell `Table > TR > TD` subtrees, where a
-  screen reader announces decoration as data. `buildRuledRegion`'s nested path
-  already required 2x2.
-  **Invariant:** this rule is for *geometry* only. `extractTaggedTables` reports
-  a 1x1 `/Table` as authored — a tag is a statement, detection is a guess.
+  **Ruled tables (`b96c`).** `buildTables` accepts a nonempty top-level
+  ruled grid only when `rowCount > 1 || colCount > 1`. A rectangle around
+  text supplies no divider. An empty two-row grid can still qualify.
+  Keep this test before computing the regions excluded from whitespace
+  detection. A frame's contents can still supply an aligned text grid.
+  `AutoTag` and untagged semantic HTML both read `page.GetTables()`.
+  Filtering empty HTML cells would leave the wrong structure in the PDF.
+  Keep the inset grid check in `buildRuledRegion` separate (at least
+  two rows and columns). `extractTaggedTables` accepts an authored
+  one-cell table. See the [card example](README.md#distinguish-ruled-tables-from-cards).
   **Shared borders (`3b8f`).** In `buildRuledRegion`, try an inset grid
   of at least 2 × 2 first. Before adding the containing cell's edges,
   skip that retry when `coarse.colCount === 1`, `cell.row > 0` and
@@ -9256,14 +9332,15 @@ Source (`src/`):
   **Note:** `toHtml`'s own `<br>` went unasserted from the day it was written
   until `no93.3`, and was found only because a mutation aimed at `toMarkdown`
   matched that line first and the suite stayed green. Both are pinned now.
-  **Invariant:** a `/Table` element's `/Pg` is optional and usually absent —
-  `StructElement.Page` walks `/Pg` *up* the ancestor chain, never down into
-  content, and `MarkContent` puts `/Pg` on the `TD`/`TH` it marks. So `el.Page`
-  is undefined for every table `AutoTag` authors. Never key a table lookup on
-  it: build from the element through `tableFromStruct`, which resolves the page
-  via `primaryPage` (first content-bearing cell, else `/Pg`) — the same rule
-  `extractTaggedTables` filters by. Keying on `el.Page` is what made the
-  semantic HTML export emit zero tables from a 33-table tree.
+  **Tagged HTML tables (`6g6o`).** `StructElement.Page` searches the
+  element and its ancestors. `AutoTag` can place the only page references
+  on the cells. In `docmodel.ts`, pass the current element directly to
+  `tableFromStruct`. Matching by position can shift every later table
+  when one produces no rows. Without an explicit page filter, `primaryPage`
+  takes the first resolvable header or data cell, then the table's page.
+  A supplied cell map also allows `figurePage` as a fallback. Keep this
+  separate from `taggedTableSlices` for extraction and Excel. The
+  [HTML tests](test/html.test.ts) exercise both authored and inferred tags.
 - **struct.ts**, **structwrite.ts**, **structattr.ts**, **structpreserve.ts**,
   **autotag.ts**, **autotagannot.ts**, **autotagheading.ts**, **autotaglist.ts**,
   **autotagfurniture.ts**, **autotaglisttable.ts**, **autotagmcid.ts**, **autotagpaint.ts**
@@ -10634,6 +10711,13 @@ Source (`src/`):
   rasterizer, and glyph-outline drawing. Raw pixels use the same straight RGBA
   conversion as transparent PNG. The page canvas starts at the requested backdrop.
   Offscreen groups and masks retain their own PDF compositing rules.
+  **Pattern fills on text (`1z2m`).** `paintGlyphRun` saves the sink,
+  clips to the run's glyphs, paints the selected shading or tile and
+  restores the sink. For shading, compose the pattern matrix with the
+  base CTM. A failed clip falls back to solid text. Keep this clip local
+  to the run. Text modes 4–7 have a separate union committed at `ET`.
+  `showText` suppresses paint in modes 3 and 7. Check the [raster ramp](test/raster-shading.test.ts)
+  and [SVG glyph clip](test/svgrender.test.ts) independently.
   **Invariant (`8v1q.2`):** A per-call raster backend sees a private plaintext
   snapshot of the live document. Its exact packed RGBA dimensions are bounded
   even for explicit sizes. Keep dispatch outside interpreter recovery so
@@ -12054,12 +12138,11 @@ Source (`src/`):
   page's elements before the empty check is consulted, so removing the check
   leaves that case green. An element authored with no content at all is what
   pins it.
-  **Invariant:** `DocFigure.tagged` records provenance because the two paths
-  legitimately differ when an image will not encode: a tagged `/Figure` still
-  emits its `/Alt`, since that is the accessible content, while an untagged
-  bare page image emits nothing, having no alt to announce. Erasing the flag
-  changes untagged output silently — every fixture's image encodes, so the
-  byte-identity snapshot cannot see it.
+  **Figure fallback (`btqp`).** Preserve `DocFigure.tagged` through the
+  model. When no source can be emitted, `figureHtml` keeps an alt-only
+  image for a tagged figure and omits the untagged image. Test this in
+  `test/html.test.ts` separately from the encodable images in the
+  byte-identity snapshots.
   **Note, measured rather than assumed:** `AutoTag` ranks headings per *block*
   while this module ranks per *line*, so a heading clustered into one
   `TextBlock` with the paragraph beneath it survives the untagged path as `H1`
@@ -12907,8 +12990,10 @@ Source (`src/`):
   **htmlfontembed.ts**, **imagehref.ts**, **sfntwrite.ts**, **woffwrite.ts** —
   HTML conversion (`Page.ToHtml` and `Document.ToHtml`). **html.ts**
   selects the mode and builds the shell. **htmlsemantic.ts** serializes
-  a `docmodel.ts` tree, with images from **imagehref.ts** and tables via
-  `Table.toHtml()`. Check the shared model with `test/html-identity.test.ts`.
+  the `reflowModelSteps` result from **docmodel.ts**. Standalone images
+  use **imagehref.ts**. Bundles supply an asset writer. Tables use
+  `Table.htmlWithAssets()` to include cell crops. Check the shared model
+  with `test/html-identity.test.ts`.
   **htmlfixed.ts** sends `pagerender.ts` operations to an SVG/HTML sink.
   Vertical runs use `glyphOrigin` and `glyphDisplacement` per glyph
   (`kf8h.4`). Compare the spacing against SVG in `test/vertical-writing.test.ts`.
@@ -13012,18 +13097,18 @@ Source (`src/`):
   field carries no `/AP`, so nothing paints its value either way, and neutering
   `drawAnnots`' skip leaves that case green. A fixture whose `/AP` is an empty
   stream cannot tell suppression from drawing.
-  **Invariant:** the tagged walk resolves a `/Figure`'s image by **MCID**, never
-  by page position or resource order. `page.Images` is `/Resources` order and
-  says nothing about which figure draws what; `ImageEvent.stream` plus
-  `ImageEvent.mcid` is the seam (`pageMcidImages` + `figureStreams`, both in `docmodel.ts`). Build the
-  per-page MCID→images map in *one* `visitContent` pass and memoize it, or a
-  page with N figures re-walks its content N times. MCID propagates into Form
-  XObjects, so a figure marking a `Do` of a form still resolves.
-  **Invariant:** a composite figure carries its `/Alt` on the first `<img>`
-  only. Repeating it makes a screen reader announce the same description once
-  per part.
-  **Invariant:** a page-filtered export (`page.ToHtml()`) skips content items on
-  other pages, so a figure split across a break cannot pull in the other half.
+  **Tagged images (`btqp`).** `FigureContent.imagesOf` in
+  `figurecontent.ts` visits a `/Figure` and its descendants. Its private
+  `pageImages` map records every draw with both `ImageEvent.mcid` and
+  `ImageEvent.stream` in one lazy `visitContent` pass per page. The same
+  MCID can occur on different pages and one stream can be drawn repeatedly.
+  Keep the page filter on each item. A Form XObject can inherit the
+  enclosing MCID. An inline image has no stream for this lookup.
+  **Composite descriptions.** `docmodel.ts` reads `Alt ?? ActualText ?? ''`.
+  `htmlsemantic.ts` assigns it to the first successful source and uses
+  empty alt text on later parts. A [vector crop](src/figurecrops.ts)
+  can supply the first image. Suppress draws already inside that crop.
+  See the [paired-image example](README.md#keep-figures-and-descriptions-together-in-html).
 - **ccitt.ts**, **ccitt-tables.ts** — `CCITTFaxDecode` (Group 3 1D/2D, Group 4).
   **Invariant (`fdcy.6`):** Recognise the 1D extension at a run boundary
   and the 2D extension at a mode boundary. Both use selector `111`.
@@ -16125,7 +16210,7 @@ Two rules apply to these, both learned the hard way:
   in a neighbour's entry — should be named in that neighbour's prose, which is
   why the match accepts a name in **bold** or in `backticks` alike. Five are
   deliberately in that position: `colorkey.ts` (under raster.ts), `errors.ts`
-  (under Conventions), `formremove.ts` (under struct.ts), `htmlforms.ts`
+  (under Conventions), `formremove.ts` (under form.ts and struct.ts), `htmlforms.ts`
   (under html.ts) and `tabletag.ts` (under tableauthor.ts).
 
   **Do NOT "simplify" this to a bare `grep -q "$b"`.** `67mt` proposed exactly

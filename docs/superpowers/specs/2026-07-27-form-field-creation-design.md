@@ -1,5 +1,8 @@
 # AcroForm field creation: bootstrap & infrastructure
 
+> `4nzl` · [Remove a terminal field](../../../README.md#remove-a-field) by full name or handle.
+> [Check all pages and the calculation order](../notes/2026-12-18-form-template-editing.md#removing-a-terminal-field) after saving.
+
 > **Current behaviour (upwl.1, upwl.3).** Attaching a widget can separate a merged field and annotation. Placement supports rotated CropBox coordinates.
 > [README](../../../README.md#share-a-form-field-across-pages) · [Verification](../notes/2026-12-18-form-template-editing.md#field-identity-and-page-ownership)
 
@@ -46,8 +49,8 @@ Out of scope, deliberately:
   `dbpr.6`. The `/DA` half of styling (`font`, `fontSize`, `textColor`) lands
   here; see *Decisions*.
 - **Other field types** — `dbpr.3`–`.5`.
-- **Field removal.** Go has `Form.RemoveField`; no `dbpr` issue covers it.
-  Filed as a follow-up.
+- **Field removal.** Deferred from creation and later implemented in
+  [`4nzl`](2026-08-04-form-field-removal-design.md).
 - **Refactoring `document.ts`'s `attachSigWidget`.** It contains an ad-hoc
   copy of this bootstrap, but threads an incremental-update `touched` object-
   number set that the generic helper does not model. Folding it in would put

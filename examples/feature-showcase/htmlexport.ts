@@ -27,9 +27,8 @@ export function addHtmlShowcase(doc: Document, page: Page): void {
   sectionHeader(page, 'HTML Export',
     'semantic reflowable markup  •  fixed positioned pages  •  fonts embedded as WOFF');
 
-  // Semantic mode reflows from the structure tree, so this must run after the
-  // tagging pass: ToHtml falls back to a heuristic body when GetStructTree() is
-  // null, and the export loses its heading structure silently.
+  // Export after AutoTag so the structure tree supplies the image descriptions.
+  // Untagged pages can still produce headings and tables from layout.
   const semantic = doc.ToHtml();
   const fixed = doc.ToHtml({ mode: 'fixed', fonts: 'embed' });
 
@@ -51,15 +50,12 @@ export function addHtmlShowcase(doc: Document, page: Page): void {
 
   // Report what this run actually produced, not what the feature aspires to.
   addText(page,
-    `On this document the semantic export carries ${semanticTables} table(s) and `
-    + `${semanticImages} image(s), each inlined as a data URI — which is most of `
-    + 'why the semantic file is the size it is. Every /Figure in the tree is '
-    + 'matched to the image its marked content draws, by MCID, so the alt text '
-    + 'stays with the right picture. Every table in the tree reaches the export, '
-    + 'and the cards and callouts on these pages do not: a ruled rectangle with '
-    + 'no interior rule is page furniture, so it is neither tagged as a table '
-    + 'nor exported as one, and its text flows as prose. The counts above are '
-    + 'measured from the file this run just wrote.',
+    `This export contains ${semanticTables} table(s) and ${semanticImages} image(s) `
+    + 'with a source. The image data is part of the HTML file. Each tagged '
+    + 'figure uses the images drawn by its marked content. A description '
+    + 'appears once, even when several images form one illustration. '
+    + 'A card border alone supplies no internal divider, so its text can '
+    + 'flow as prose. Even one tagged cell can identify the table’s page.',
     [50, 566, w - 50, 616], { size: 8.5, color: MUTED, lineSpacing: 1.3 });
 
   const inners = cardGrid(page, [

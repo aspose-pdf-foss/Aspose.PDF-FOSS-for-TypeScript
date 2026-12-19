@@ -1,5 +1,8 @@
 # Redact annotation: mark mode, overlay text and style
 
+> `ar2o` · A pending mark outlines each quad. Flattening consumes the mark
+> and leaves the original content intact. See [preview checks](../notes/2026-12-16-redaction-coverage.md#pending-marks-and-flattening).
+
 > [Applying a mark](../../../README.md#mark-then-apply) uses each quad's
 > bounding rectangle for glyphs, images and supported paths. Saving a
 > pending mark leaves the underlying content intact.

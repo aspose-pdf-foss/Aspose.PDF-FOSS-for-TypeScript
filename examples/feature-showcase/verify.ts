@@ -179,12 +179,9 @@ export function verifySavedDocument(path: string, sections: Section[]): void {
   check(semantic.length > 4096, 'the semantic export has substantial content');
   check(/<h[1-6][ >]/.test(semantic), 'the semantic export emitted heading markup');
 
-  // Proving the *tagged* path ran needs a marker the fallback cannot produce,
-  // and headings are not it — untaggedBody derives them from font-size ranks
-  // and emits them too (44 of them on this document, measured). The /Alt text
-  // the alt callback wrote is the discriminator: it exists only on /Figure
-  // elements in the structure tree, so the geometry-driven fallback has no way
-  // to invent it.
+  // The untagged layout path can also infer headings. The alt callback's
+  // wording identifies the tagged path. Check source-to-description pairing
+  // separately with the two distinct images in test/html.test.ts.
   check(semantic.includes('Showcase illustration,'),
     'the semantic export carries /Figure /Alt text (proving the tagged path)');
 

@@ -1,0 +1,114 @@
+# Semantic HTML figures and ruled tables
+
+Use these checks for `6g6o`, `btqp` and `b96c` in [semantic HTML](../../../README.md#export-pdf-to-html).
+Start with `ToHtml({ fragment: true })` on a reopened PDF so the result
+shows the body without the shell. Inspect fixed output separately using
+the [backdrop checks](2026-12-18-html-export.md).
+
+## Tagged figure sources
+
+Issue `btqp` fixed a loss of visible images. The exporter used to write the
+description alone even when the figure marked an encodable image XObject.
+Check both the encoded bytes and the description on the same element.
+
+1. In the [HTML tests](../../../test/html.test.ts), export the untagged
+   image first to check the encoder. Tag a fresh copy with `AutoTag({ alt })`,
+   save and reopen it. The PNG data URI and the supplied description should
+   appear together.
+2. Use [two distinct images](../../../test/helpers/build-edit-pdf.ts)
+   on one page. Verify that the white image has `alt="upper"` and the
+   black image has `alt="lower"`. Counting two sources cannot detect a swap.
+   The [HTML snapshots](../../../test/html-identity.test.ts) preserve both pairs.
+3. Run [`exportPair`](../../../README.md#keep-figures-and-descriptions-together-in-html)
+   with two different unmasked JPEGs. Decode each base64 payload and compare
+   with the corresponding input. The first exported part gets the description
+   and the second gets `alt=""`. Move the second draw to a child element on
+   page two. Check that the full document still describes the pair once and
+   each page export contains only its own image.
+4. Remove `alt` from the figure and supply `actualText`. Check the fallback.
+   Separately test a tagged figure with no exportable stream and an untagged
+   image with an invalid width. The former retains an `img` with alt text
+   alone. The latter disappears. A [vector plot](../../../test/reflow-figure-crops.test.ts)
+   can instead have a rendered PNG even without an image XObject.
+
+[FigureContent](../../../src/figurecontent.ts) indexes visible image draws by
+page and MCID. It follows child elements and filters other pages before
+looking up a draw. Reuse its per-page map across figures. Resource order
+cannot identify the owner. The [document model](../../../src/docmodel.ts)
+passes streams to the [serializer](../../../src/htmlsemantic.ts), which
+assigns the description after discarding failed encodings. For a
+[bundle](../../../test/export-bundle.test.ts), resolve the relative source
+against the returned files instead of looking for a data URI.
+
+## Tagged tables without a page reference
+
+Issue `6g6o` affected tables that put page references on their cells.
+The previous exporter skipped a table when its `StructElement.Page`
+was undefined, even when extraction found them. This is separate from the [ruled card check](#ruled-cards-and-tables),
+which decides whether an untagged frame should become a table at all.
+
+1. Run the [tagged grid example](../../../README.md#export-a-tagged-table-to-html).
+   Before closing the reopened document, inspect the first child of
+   `tagged.GetStructTree()`. For this input the `Table` has no `/Pg` and
+   its `Page` is undefined. The first header cell resolves to page 1.
+2. Check both document and page fragments for a single table with two
+   rows, two column headers and two data cells. A header such as **Item**
+   must remain a `th` with column scope. Do not rely on the presence of
+   the word alone. It can also appear in ordinary prose.
+3. Compare a [tagged fixture](../../../test/html.test.ts) with a caption
+   and explicit header section. Check the caption, `thead` and scope as
+   well as row order. For multi-page inputs also check [slice identity](../../../test/table-slice-identity.test.ts).
+
+The [document model](../../../src/docmodel.ts) passes each element directly
+to [tableFromStruct](../../../src/tablestruct.ts). Using the index in a
+page's table list can shift every later match if one element has no rows.
+A page reference on a cell is sufficient for the example above. An empty
+structure element alone does not guarantee output.
+
+## Ruled cards and tables
+
+Issue `b96c` fixed geometry detection shared by extraction, tagging and
+reflow. The [ruled detector](../../../src/table.ts) excludes a one-row,
+one-column outline before it sets aside text belonging to tables. The
+[whitespace detector](2026-12-18-extraction-fidelity.md#borderless-grids)
+can still consider the text in that area.
+
+| Input | Expected result |
+|---|---|
+| Blank frame or frame around one label | No ruled table in either case. The label remains available as prose. |
+| Frame with one full horizontal or vertical divider | A 2 × 1 or 1 × 2 grid respectively. Empty cells do not disqualify the grid. |
+| Card beside a real grid | Only the grid appears in `GetTables()`. In semantic HTML the label stays outside the table. |
+| Authored `Table > TR > TD` with a single labelled cell | Default extraction can return the 1 × 1 table. With only a frame around that label, `structure: 'off'` returns no grid. |
+
+Run the [schedule example](../../../README.md#distinguish-ruled-tables-from-cards).
+Compare the HTML before tagging with the result after saving and reopening
+the tagged PDF. Both should contain one table, with Monday and Tuesday in
+separate rows. Delivery instructions should remain a paragraph.
+Check the [geometry tests](../../../test/table.test.ts), [tagged tables](../../../test/table-tagged.test.ts)
+and [AutoTag tests](../../../test/autotag-tables.test.ts) independently.
+Filtering empty cells in the HTML serializer would still leave unwanted
+structure in the PDF and would miss a card that contains text.
+
+## Showcase comparison
+
+Run `npm run example:showcase` from the repository root. The [example](../../../examples/feature-showcase/htmlexport.ts)
+exports the tagged document before filling the HTML and signing sections.
+Inspect the generated `docs/feature-showcase.html` directly. Its headings
+alone cannot distinguish tagged from inferred markup.
+
+On 2026-12-19 the 21-page showcase produced **11 images with data URIs**,
+each with the sample description from the [alt callback](../../../examples/feature-showcase/tagged.ts),
+and **six tables**, all containing text. All six tagged tables in the
+saved PDF lacked their own `/Pg`. The original `6g6o` fix (`ea062ad4`)
+restored 13 tables on the August input, before the ruled detector changed.
+These counts depend on the input and the version of the detector.
+The August fixes recorded 11 images gaining sources (`91f63bc1`) and seven
+tables remaining after the card correction (`d4f41a18`). The small cases
+above isolate each behaviour as the showcase changes. Neither image
+counts nor table counts establish PDF/UA conformance.
+
+## Focused tests
+
+```sh
+npm test -- test/html.test.ts test/html-identity.test.ts test/figure-content.test.ts test/reflow-figure-crops.test.ts test/export-bundle.test.ts test/table.test.ts test/table-tagged.test.ts test/table-slice-identity.test.ts test/table-nested.test.ts test/tablestream.test.ts test/autotag-tables.test.ts test/readme-api.test.ts
+```

@@ -1,5 +1,8 @@
 # PDF authoring verification
 
+For [proof sheets, rotated labels and Standard-14 widths](2026-12-19-proof-sheets-and-text.md),
+compare the saved page geometry with the original layout.
+
 For opening actions, stored scripts and opt-in form calculations, see
 [the script checks](2026-12-18-migration-and-scope.md#separate-storage-calculation-and-conversion).
 
@@ -17,7 +20,7 @@ before inspecting its structure, resources or catalog.
 ## Run locally
 
 ```sh
-npm test -- test/readme-api.test.ts test/table-rowspan.test.ts test/tablespan.test.ts test/table-authoring-tagged.test.ts test/table-tagged.test.ts test/table-slice-identity.test.ts test/flow-table.test.ts test/flow-overtall.test.ts test/tiling.test.ts test/tiling-pattern.test.ts test/template.test.ts test/template-place.test.ts test/docaction.test.ts test/docjs.test.ts test/nametree.test.ts test/pdfaconvert.test.ts test/pdfxconvert.test.ts
+npm test -- test/readme-api.test.ts test/table-rowspan.test.ts test/tablespan.test.ts test/table-authoring-tagged.test.ts test/table-tagged.test.ts test/table-slice-identity.test.ts test/flow-table.test.ts test/flow-overtall.test.ts test/tiling.test.ts test/tiling-pattern.test.ts test/template.test.ts test/template-place.test.ts test/svg-embed.test.ts test/docaction.test.ts test/docjs.test.ts test/nametree.test.ts test/pdfaconvert.test.ts test/pdfxconvert.test.ts
 ```
 
 ## Table spans
@@ -53,6 +56,33 @@ the two pages' `XObject` references. Both point to the same form. Containing
 The first placement has a `Figure` with alt text “Review copy”. The second
 is an artifact at half opacity. Accessing `badge.page` after placement must
 throw. Create a second template to test a different drawing.
+
+## Reusing SVG artwork
+
+Issue `4p2w` closed without adding an SVG-specific handle. Each
+[direct import](../../../src/svgembed.ts) builds a form and reports
+skipped and rasterized elements. The [repeated logo](../../../README.md#reuse-an-svg-on-several-pages)
+imports the SVG on a template page before either placement.
+
+1. Save without optimization and inspect each destination page's
+   `/Resources /XObject`. Both placements must refer to the same indirect
+   form. Matching resource names alone cannot prove sharing.
+2. Follow that form's resources to the SVG form. The simple example has
+   **two** Form XObjects in total, one wrapper and one SVG. A template
+   containing plain text alone can have just one. More complex SVGs can
+   introduce additional forms.
+3. Render both Letter pages at the same scale. In this example the
+   images should match. Try a second size with `fit: 'contain'` and check
+   the proportions. Place tags or artifact flags on the destination page.
+4. Compare with two direct calls to `AddSVGObject`. On 2026-12-19 the
+   simple logo imported directly on two pages yielded different form
+   references before `Optimize({ dedup: true })` and the same reference
+   afterwards. Deduplication cannot avoid the two parses.
+
+See [template placement tests](../../../test/template-place.test.ts),
+[SVG import tests](../../../test/svg-embed.test.ts) and the [showcase wordmark](../../../examples/feature-showcase/furniture.ts).
+For gradient lettering, check [the rendered text](2026-12-18-page-rendering.md#pattern-fills-on-text)
+as well as the import report.
 
 ## Catalog actions
 

@@ -31,7 +31,9 @@ export interface AutoTagOptions {
   /** Alt text for an image; when it returns undefined the image is marked
    *  /Artifact instead of tagged as a Figure. */
   alt?: (image: ImageEvent) => string | undefined;
-  /** Detect and tag tables (via GetTables). Default true. */
+  /** Detect and tag tables via GetTables. Default true. A rectangle
+   *  alone leaves its text available for ordinary reading-order analysis.
+   *  Set false to disable both ruled and borderless table detection. */
   tables?: boolean;
   /** Share one Table across likely continuations on adjacent upright pages.
    *  A repeated header stays visible as an artifact unless an annotation

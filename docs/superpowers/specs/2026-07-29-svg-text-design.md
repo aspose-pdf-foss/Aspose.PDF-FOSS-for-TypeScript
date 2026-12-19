@@ -1,5 +1,8 @@
 # SVG text (`<text>` / `<tspan>`) — design
 
+> `1z2m` · Raster and SVG previews now paint shading and tiling fills
+> through a temporary glyph clip. Check [the gradient and clip separately](../notes/2026-12-18-page-rendering.md#pattern-fills-on-text).
+
 Issue: `aspose-pdf-foss-for-ts-1gg0.8` (epic `1gg0`, page-furniture & text-authoring
 parity gaps). Date: 2026-07-29. Deferred from `1gg0.3`, whose design doc
 (`2026-07-28-svg-embedding-design.md`) this extends rather than replaces.

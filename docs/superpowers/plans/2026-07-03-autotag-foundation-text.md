@@ -1,5 +1,9 @@
 # AutoTag Foundation + Text Structure Implementation Plan
 
+> `btqp` · The alt callback can read `ImageEvent.stream` for an image
+> XObject. Inline images have no such stream. See how [semantic HTML pairs
+> each image with its description](../../../README.md#keep-figures-and-descriptions-together-in-html).
+
 > `blmd` extends this foundation to [contents, notes, formulas and continued tables](../notes/2026-12-18-accessible-structure.md).
 > `ToXml()` reads the resulting marked content in structure order.
 

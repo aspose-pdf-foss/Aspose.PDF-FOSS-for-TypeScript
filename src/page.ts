@@ -470,9 +470,10 @@ export class Page {
     return addCircle(this.doc, this, opts);
   }
 
-  /** Mark a region for redaction with a /Redact annotation. This removes
-   *  nothing — the marked content is still in the file and still extractable
-   *  until `ApplyRedactions` is called. */
+  /** Add a /Redact review mark. The normal appearance outlines each
+   *  quad in `color`. The original content remains extractable. Use
+   *  {@link ApplyRedactions} to remove it and paint the fill and overlay.
+   *  Flattening only bakes the preview and discards the baked mark. */
   AddRedact(opts: RedactAnnotationOptions): RedactAnnotation {
     return addRedact(this.doc, this, opts);
   }
@@ -593,7 +594,8 @@ export class Page {
    *  lowered run can carry `script`. Inspect glyphs for fill colour because
    *  one fragment can span a colour change.
    *  Horizontal positions account for Type 3 font matrices and advances
-   *  recovered from embedded programs when the PDF omits widths.
+   *  recovered from embedded programs when the PDF omits widths. For a
+   *  Standard-14 font without either, advances use the face's AFM metrics.
    *  Use {@link GetText} for column reading order. An empty page returns [].
    *  Pass `{ includeHidden: true }` to include text on switched-off layers. */
   GetTextFragments(options?: ExtractOptions): EditableTextFragment[] {
@@ -640,7 +642,9 @@ export class Page {
    *  `/Table` structure elements, the structure tree is used as the
    *  authoritative source for rows/cells/spans (with header/scope/section and
    *  summary semantics); otherwise tables are detected from ruling lines and
-   *  text geometry. Returns a rows×cells model (spans, page-space quads, cell
+   *  text geometry. A tagged table can have one cell. A top-level ruled
+   *  grid needs an interior divider even when the box contains text.
+   *  Returns a rows×cells model (spans, page-space quads, cell
    *  text), each serializable to HTML/Markdown. Pass `options.region` to
    *  restrict to a page-space rectangle, or `options.structure = 'off'` to force
    *  geometry-only detection. Returns [] when none found. */
@@ -753,11 +757,12 @@ export class Page {
     return removeContentStamps(this.doc, this, id);
   }
 
-  /** Flow `text` into the rectangle [x, y, w, h] (PDF user space), wrapping to
-   *  the box width and clipping to its height. Returns the unconsumed remainder
-   *  (to continue into another box), or `null` when everything fit or nothing
-   *  was drawn. Existing content is preserved. Complex-text shaping applies per
-   *  the same `shape`/`dir`/`script`/`language` options as {@link AddText}.
+  /** Wrap `text` in [x, y, w, h] (PDF user space). The height limits how
+   *  many lines fit. Returns the remainder or `null` if none remains. If the
+   *  first line is too tall, the whole input remains. Set `rotate` to turn
+   *  the laid-out lines about (x, y) in degrees, positive counter-clockwise.
+   *  Existing content is preserved. Shaping takes the same `shape`, `dir`,
+   *  `script` and `language` options as {@link AddText}.
    *
    *  Pass a {@link TextRun} list instead of a string to mix fonts, sizes, colours
    *  and decorations within the block; the remainder comes back as runs. */
@@ -958,7 +963,8 @@ export class Page {
   /** Render a standalone SVG string using the page rotation and crop box
    *  by default. Text and text clips use the viewer's fonts. Vertical runs
    *  position a tspan per glyph. Axial and radial shadings use native SVG
-   *  gradients. For function and mesh shadings use Document.ToSvgBundle
+   *  gradients. Pattern fills on outline text use a temporary glyph clip.
+   *  For function and mesh shadings use Document.ToSvgBundle
    *  to obtain PNG patches in place of the standalone gray fallback. */
   ToSvg(options?: SvgOptions): string {
     return renderPageToSvg(this.doc, this, options);
@@ -976,6 +982,9 @@ export class Page {
 
   /** Export this page as HTML. Semantic mode keeps the ancestors of tagged
    *  content on this page or infers structure from layout on untagged input.
+   *  A table can belong to this page through its cells alone.
+   *  For a figure spanning pages, only this page's marked images qualify.
+   *  A tagged figure can retain its description without an image source.
    *  Fixed mode positions vertical glyphs individually using PDF metrics.
    *  It omits invisible text runs, including invisible OCR layers.
    *  Use `fragment: true` for body markup without the page and font CSS. */
@@ -1036,7 +1045,9 @@ export class Page {
    *  at device resolution (`scale`, or `width`/`height`), honoring `/Rotate` and
    *  the crop/media box. The page backdrop defaults to white and accepts
    *  transparent or a normalized RGB or RGBA color.
-   *  The built-in renderer may skip unsupported content. A custom `backend`
+   *  The built-in renderer clips shading and tiling fills to available
+   *  glyph outlines. If it cannot build that clip, it falls back to solid
+   *  text. It may skip unsupported content. A custom `backend`
    *  receives a plaintext snapshot of the entire document. Its errors propagate. */
   ToImage(options?: ImageOptions): Uint8Array {
     return renderPageToPng(this.doc, this, options);
@@ -1066,7 +1077,7 @@ export class Page {
   }
 
   /** Generate a barcode and place it in the rectangle [x, y, w, h] (PDF user
-   *  space). `spec` selects Code 128, EAN-13, UPC-A, EAN-8, QR, PDF417
+   *  space). `spec` selects Code 128, Code 39, EAN-13, UPC-A, EAN-8, QR, PDF417
    *  or Data Matrix. Rendered as filled vector rectangles by default, or a 1-bit
    *  `/ImageMask` stencil with `{ render: 'raster' }`. Existing content is
    *  preserved. */
@@ -1074,16 +1085,15 @@ export class Page {
     addBarcode(this.doc, this, spec, rect, opts ?? {});
   }
 
-  /** Parse `data` as SVG and draw its geometry and paint into `rect` =
-   *  [x, y, w, h] as a Form XObject. The drawing is fitted per the file's own
-   *  `preserveAspectRatio` (override with `opts.fit`) and always clipped to the
-   *  rect. Covers shapes, paths, transforms, clipping, solid and gradient
-   *  paint, and text (including `textPath`, `method="stretch"` included);
-   *  anything it cannot render is
-   *  skipped and named in `result.skipped`. A font-family outside
-   *  the 12 Latin Standard-14 faces is silently substituted with the nearest of
-   *  them unless `opts.font` supplies a {@link Document.AddFont} handle.
-   *  Existing content is preserved. */
+  /** Parse SVG bytes and draw a Form XObject clipped to [x, y, w, h].
+   *  The SVG's preserveAspectRatio controls the fit unless `opts.fit`
+   *  overrides it. The result reports skipped and rasterized elements.
+   *  Unavailable font families use a Latin Standard-14 substitute unless
+   *  `opts.font` supplies an embedded face from {@link Document.AddFont}.
+   *
+   *  Each call parses the bytes. For repeated artwork, draw once on
+   *  a {@link Document.NewTemplate} page and place the template on each
+   *  destination page in this document. */
   AddSVGObject(
     data: Uint8Array, rect: [number, number, number, number], opts?: AddSVGOptions,
   ): AddSVGResult {
@@ -1174,10 +1184,12 @@ export class Page {
     return applyRedactions(this.doc, this, opts ?? {});
   }
 
-  /** Flatten this page's annotations: bake each visible annotation's /AP /N
-   *  appearance into the page content at its /Rect, then remove it from /Annots.
-   *  Hidden / NoView annotations and those without a usable appearance are left
-   *  intact. Returns the number of annotations flattened. */
+  /** Bake visible normal appearances into page content and remove the
+   *  baked annotations. Hidden and NoView annotations and those without
+   *  usable appearances stay in place. Returns the number flattened.
+   *  A pending redaction loses its mark when baked and the original
+   *  content remains. Call {@link ApplyRedactions} before flattening
+   *  if the marked content must be removed. */
   FlattenAnnotations(): number {
     return flattenAnnotations(this.doc, this);
   }

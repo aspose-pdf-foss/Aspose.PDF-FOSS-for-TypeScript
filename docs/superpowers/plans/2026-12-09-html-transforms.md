@@ -1,5 +1,8 @@
 # HTML transforms implementation plan
 
+> **Current behaviour (f2jz.4, f2jz.9).** Transformed ink and links can cross page cuts. The declared box still determines where later blocks start.
+> [README](../../../README.md#lay-out-an-invoice-with-flex-and-grid) · [Verification](../notes/2026-12-12-html-print-fidelity.md)
+
 [The design](../specs/2026-12-09-html-transforms-design.md) covers `f2jz.4`.
 Use the existing inline implementation and Beads workflow.
 

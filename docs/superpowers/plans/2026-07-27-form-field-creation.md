@@ -1,5 +1,8 @@
 # AcroForm Field Creation Infrastructure Implementation Plan
 
+> `4nzl` · [Remove a terminal field](../../../README.md#remove-a-field) by full name or handle.
+> [Check all pages and the calculation order](../notes/2026-12-18-form-template-editing.md#removing-a-terminal-field) after saving.
+
 > **Current behaviour (upwl.1, upwl.3).** Attaching a widget can separate a merged field and annotation. Placement supports rotated CropBox coordinates.
 > [README](../../../README.md#share-a-form-field-across-pages) · [Verification](../notes/2026-12-18-form-template-editing.md#field-identity-and-page-ownership)
 

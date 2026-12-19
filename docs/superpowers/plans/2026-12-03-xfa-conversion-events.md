@@ -1,5 +1,8 @@
 # Implement opt-in XFA conversion events
 
+> **Current behaviour (1ygw.1, 1ygw.5).** Projection skips events. Compare its saved barcode value with a fresh conversion using event evaluation.
+> [README](../../../README.md#render-linear-xfa-barcodes) · [Verification](../notes/2026-12-19-interactive-forms-and-xfa.md)
+
 > **Current behaviour (vdp9.3, vdp9.4).** Conversion recovers saved scalars by default. With events enabled, a form-ready row count change triggers a further calculation pass.
 > [README](../../../README.md#evaluate-xfa-events-during-conversion) · [Verification](../notes/2026-12-18-xfa-data-and-events.md#saved-values-and-conversion-events)
 

@@ -1,5 +1,12 @@
 # PDF → HTML export, Phase 1 (semantic mode) — Implementation Plan
 
+> `6g6o` · Semantic HTML builds a [tagged table](../../../README.md#export-a-tagged-table-to-html)
+> from its element. Its cells can supply the only page references.
+
+> **Current behaviour (`btqp`, `b96c`).** Tagged figures include each
+> encodable image and describe the group once. An untagged card border
+> alone creates no table. See the [semantic export checks](../notes/2026-12-19-semantic-figures-and-tables.md).
+
 > **Current behaviour (kf8h).** Semantic export uses the shared document model. Fillable controls require fixed mode.
 > [HTML options](../../../README.md#export-pdf-to-html) · [Verification](../notes/2026-12-18-html-export.md#check-widget-conversion)
 

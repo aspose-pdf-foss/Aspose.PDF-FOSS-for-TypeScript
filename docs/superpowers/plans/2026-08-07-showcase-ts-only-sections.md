@@ -1,5 +1,12 @@
 # Feature Showcase — TypeScript-only sections — Implementation Plan
 
+> `6g6o` · The [tagged table check](../notes/2026-12-19-semantic-figures-and-tables.md#tagged-tables-without-a-page-reference)
+> covers tables that have page references only on cells.
+
+> `btqp`, `b96c` · The [showcase comparison](../notes/2026-12-19-semantic-figures-and-tables.md#showcase-comparison)
+> checks image sources and descriptions together and distinguishes ruled
+> cards from data tables. Current sources live in [examples/feature-showcase](../../../examples/feature-showcase/).
+
 > **For agentic workers:** REQUIRED SUB-SKILL: Use superpowers:subagent-driven-development (recommended) or superpowers:executing-plans to implement this plan task-by-task. Steps use checkbox (`- [ ]`) syntax for tracking.
 
 **Goal:** Add six sections to `_examples/feature-showcase/` covering barcodes, optional-content layers, tagged PDF, HTML export, standards validation and digital signatures, plus the sibling artifacts the last three produce.

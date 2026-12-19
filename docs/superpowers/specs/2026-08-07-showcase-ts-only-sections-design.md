@@ -1,5 +1,12 @@
 # Feature Showcase — TypeScript-only sections — design
 
+> `6g6o` · The [tagged table check](../notes/2026-12-19-semantic-figures-and-tables.md#tagged-tables-without-a-page-reference)
+> covers tables that have page references only on cells.
+
+> `btqp`, `b96c` · The [showcase comparison](../notes/2026-12-19-semantic-figures-and-tables.md#showcase-comparison)
+> checks image sources and descriptions together and distinguishes ruled
+> cards from data tables. Current sources live in [examples/feature-showcase](../../../examples/feature-showcase/).
+
 Extend `_examples/feature-showcase/` with six new sections covering the
 capabilities this library has and the Go original does not: barcodes,
 optional-content layers, tagged PDF, HTML export, digital signatures, and

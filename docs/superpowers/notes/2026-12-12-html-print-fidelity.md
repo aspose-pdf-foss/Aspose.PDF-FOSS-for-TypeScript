@@ -25,3 +25,52 @@ child and text that still uses an opposing float's narrowed channel.
 For application code and import reports, see the
 [HTML print example](../../../README.md#print-html-with-page-breaks-and-local-links)
 and [API reference](../../../README.md#api-reference).
+
+## Reproduce the print checks
+
+Run the [invoice example](../../../README.md#lay-out-an-invoice-with-flex-and-grid)
+and [float example](../../../README.md#print-html-with-page-breaks-and-local-links).
+Reopen each PDF. Both should have two pages and a working destination on
+page two. Remove the invoice's translation and compare the link rectangle.
+Its left and right edges should both move 4 pt left. The terms should
+stay on page two.
+
+Use the committed measurements first. A print-media viewport measures
+box geometry. A printed PDF also exercises page cuts, continuation
+borders and links. Keep those comparisons separate.
+
+| Change | Check after saving | Evidence |
+|---|---|---|
+| Font choice and line height | For a 40 px font, the synthetic one-em glyph advances 30 pt. Check the embedded face, the following run and the ink. Reuse a URL in another import with different bytes. Compare mixed sizes, explicit zero leading and table-cell baselines. | [Font sources](../../../test/html-font-face.test.ts) and [line heights](../../../test/html-line-height.test.ts) |
+| Flex and grid geometry | Compare item border boxes in CSS pixels. The flex and grid viewport cases allow 0.025 px for rounding. Place a block beside a float, then widen it until it moves below. Check table-cell links after wrapping. | [Flex](../../../test/fixtures/css-flex/PROVENANCE.md), [grid](../../../test/fixtures/css-grid/PROVENANCE.md) and [inline cells](../../../test/html-table-inline-boxes.test.ts) |
+| Track placement and page cuts | Check named areas and spans before adding automatic placements. For a subgrid compare inherited axes. Force a break through a spanning item and verify where the next track starts. A fixed row can overflow without shifting later tracks. | [Placement](../../../test/cssgrid-placement-oracle.test.ts), [subgrid](../../../test/csssubgrid-oracle.test.ts) and [page breaks](../../../test/html-page-breaks.test.ts) |
+| Position and transform | Compare the transformed ink, link and rectangular widget on each page. Test an automatic inset, a percentage inset spanning fragments and a detached child under a sibling layer. | [Chrome measurements](../../../test/fixtures/css-transform/PROVENANCE.md), [fragments](../../../test/css-position-fragments.test.ts) and [stacking](../../../test/css-position-stacking.test.ts) |
+| Frames and floats | Check both edges of split padding and the first line after a clear. Compare an automatic height with a definite height. Inspect adjacent gradient slices for seams. | [Frame slices](../../../test/cssframe-slices.test.ts), [gradients](../../../test/cssframe-gradient-break.test.ts) and [floats](../../../test/css-float.test.ts) |
+
+For grid-area insets away from the origin, the [comparison](../../../test/css-position-inline-static.test.ts)
+uses the print-media DOM box plus paper margins. Chrome's PDF can lose the
+offset for explicit grid lines. Keep this difference separate from the
+corrected leading margin in the automatic-line control.
+
+## Filing and export scope
+
+The [filing regression](../../../test/html-filing-import.test.ts) uses
+small inputs. For the full comparison follow the [measurement procedure](2026-12-09-rrd-filing-fidelity.md).
+Keep the original settings as a control (352 pages). With generic serif
+mapped to Times New Roman and the body at 466.50 pt, compare all 243
+section spans, the 340-page total and local destinations. A matching
+page count alone can hide a section shifted by one page.
+
+C6 concerns [fixed HTML export](../../../README.md#export-pdf-to-html).
+An embedded WOFF rule in exported HTML and an imported stylesheet font
+exercise different code. The [EOT review](2026-12-09-eot-demand.md)
+records the evidence needed to revisit the deferral.
+
+## Focused tests
+
+Run from the repository root. These tests use local inputs and recorded
+browser measurements. They do not download the full filing or run Chrome.
+
+```sh
+npm test -- test/html-font-face.test.ts test/html-line-height.test.ts test/html-page-breaks.test.ts test/html-filing-import.test.ts test/html-table test/html-fragment-links.test.ts test/cssflex test/cssgrid test/csssubgrid test/css-transform test/css-position test/css-float.test.ts test/cssframe
+```

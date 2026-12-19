@@ -1,5 +1,13 @@
 # Feature Showcase Example Implementation Plan
 
+> `ar2o`, `4p2w` · The current showcase draws [pending outlines](../../../examples/feature-showcase/redaction.ts)
+> and imports its [shared SVG wordmark](../../../examples/feature-showcase/furniture.ts) once on a template.
+> See [the review check](../notes/2026-12-16-redaction-coverage.md#pending-marks-and-flattening) and [SVG placement](../notes/2026-12-18-authoring.md#reusing-svg-artwork).
+
+> `cyiw`, `25u9`, `g6nt` · See [proof sheets, block rotation and text metrics](../notes/2026-12-19-proof-sheets-and-text.md).
+> The [current showcase](../../../examples/feature-showcase/) uses framed N-up cells
+> and centres the diagonal watermark with `AddWatermark`.
+
 > **For agentic workers:** REQUIRED SUB-SKILL: Use superpowers:subagent-driven-development (recommended) or superpowers:executing-plans to implement this plan task-by-task. Steps use checkbox (`- [ ]`) syntax for tracking.
 
 **Goal:** Port the Go library's `_examples/feature_showcase/main.go` to TypeScript as `_examples/feature-showcase/`, producing `docs/feature-showcase.pdf` — a fourteen-section document exercising every major capability of `aspose-pdf-foss-for-ts`.

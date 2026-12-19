@@ -286,17 +286,16 @@ export class Form {
     return this.fields.filter(f => added.has(f.Dict));
   }
 
-  /** Remove a terminal field: unwire it from /AcroForm /Fields (or its parent's
-   *  /Kids) and drop its widgets from every page's /Annots. Accepts a FullName
-   *  or a Field handle. For a signed approval use {@link Document.PreviewSignatureEdit}
-   *  and {@link Document.ClearSignature} to check locks and signature impact.
-   *  Direct field removal skips those checks.
+  /** Delete one terminal field by exact FullName or Field handle and
+   *  remove its widgets from every page. Empty parent branches and
+   *  calculation-order entries for removed nodes are pruned. On success
+   *  returns true and refreshes the form's field list. An unknown name
+   *  or a removed or foreign handle returns false without changing the PDF.
    *
-   *  Returns false, changing nothing, when the field is not in this document —
-   *  an unknown name, or a handle whose field is already gone — so removal is
-   *  idempotent. Page.RemoveAnnotation is a no-op off-page for the same reason:
-   *  the Add* family throws to protect an allocation it has not made yet, and
-   *  there is nothing here to protect. */
+   *  Use {@link Field.DetachWidget} to remove just one of several widgets.
+   *  For signed approvals, {@link Document.PreviewSignatureEdit} and
+   *  {@link Document.ClearSignature} check locks and signature impact.
+   *  Direct removal skips those checks. */
   RemoveField(field: Field | string): boolean {
     const target = typeof field === 'string' ? this.Get(field) : field;
     if (target === undefined) return false;

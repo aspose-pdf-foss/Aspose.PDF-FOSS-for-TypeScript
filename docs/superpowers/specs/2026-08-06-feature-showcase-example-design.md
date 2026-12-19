@@ -1,5 +1,13 @@
 # Feature Showcase example — design
 
+> `ar2o`, `4p2w` · The current showcase draws [pending outlines](../../../examples/feature-showcase/redaction.ts)
+> and imports its [shared SVG wordmark](../../../examples/feature-showcase/furniture.ts) once on a template.
+> See [the review check](../notes/2026-12-16-redaction-coverage.md#pending-marks-and-flattening) and [SVG placement](../notes/2026-12-18-authoring.md#reusing-svg-artwork).
+
+> `cyiw`, `25u9`, `g6nt` · See [proof sheets, block rotation and text metrics](../notes/2026-12-19-proof-sheets-and-text.md).
+> The [current showcase](../../../examples/feature-showcase/) uses framed N-up cells
+> and centres the diagonal watermark with `AddWatermark`.
+
 Port the Go library's `_examples/feature_showcase/main.go` (2513 lines) to
 TypeScript against the current `aspose-pdf-foss-for-ts` API, producing a single
 "annual report"-style PDF that exercises every major capability in one narrative.
@@ -162,10 +170,11 @@ the target page's logical label, so page labels are set *before* the TOC is
 drawn and the explicit label is dropped — exercising the documented default
 instead of working around its absence.
 
-**SVG is re-parsed per placement.** There is no load-once SVG handle in this
-library, so the per-page corner stamp calls `AddSVGObject` with the same bytes
-once per page (~13 times). Acceptable at this scale, and noted in a comment so a
-reader does not mistake it for an oversight.
+**Repeated SVG placement.** The original port called `AddSVGObject`
+once per page. Each call parsed the same bytes. The current
+[corner stamp](../../../examples/feature-showcase/furniture.ts) builds
+one template, imports the logo on its drawing page and calls `PlaceOn`
+for each destination. The import report describes that single parse.
 
 ## Ordering constraints
 

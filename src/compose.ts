@@ -237,9 +237,11 @@ export function overlay(
   }
 }
 
-/** A resolved N-up cell frame. */
+/** A resolved N-up cell frame. Supply either property through NUpOptions.drawBorder. */
 export interface NUpBorder {
+  /** Positive finite stroke width in points. */
   width: number;
+  /** RGB values in the range 0 to 1. */
   color: [number, number, number];
 }
 
@@ -252,16 +254,13 @@ export interface NUpOptions {
   gutter?: number;
   /** Cell fill order across a sheet. Default 'row' (left-to-right, top-to-bottom). */
   order?: 'row' | 'column';
-  /** Frame each imposed cell — the usual way a proof sheet is made readable.
-   *  `true` is a hairline black rule; pass an object for width/colour. Default
-   *  false, which leaves output byte-identical to a call without the option.
-   *  Only cells that actually received a page are framed. */
+  /** Stroke the boundary of each occupied grid cell over the fitted page.
+   *  Omit or pass false for no frames. True or {} gives a black 0.5 pt rule.
+   *  Override width, color or both. Unused cells on the last sheet stay blank. */
   drawBorder?: boolean | Partial<NUpBorder>;
 }
 
-/** Validate and resolve {@link NUpOptions.drawBorder}; undefined when no frame
- *  is wanted. Defaults to a 0.5pt black hairline, which is what a proof sheet
- *  wants: heavy enough to read, light enough not to be mistaken for content. */
+/** Resolve the optional frame before allocating sheets. Invalid styles throw TypeError. */
 export function resolveNUpBorder(v: NUpOptions['drawBorder']): NUpBorder | undefined {
   if (v === undefined || v === false) return undefined;
   if (v === true) return { width: 0.5, color: [0, 0, 0] };

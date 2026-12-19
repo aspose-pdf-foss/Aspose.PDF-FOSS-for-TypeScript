@@ -1,5 +1,8 @@
 # Flex print continuation implementation plan
 
+> **Current behaviour (f2jz.2, f2jz.7).** Block and inline flex support baseline alignment. Tall rows can continue across pages.
+> [README](../../../README.md#lay-out-an-invoice-with-flex-and-grid) · [Verification](../notes/2026-12-12-html-print-fidelity.md)
+
 The work in `f2jz.7` builds on the [block flex design](../specs/2026-12-09-html-flex-design.md).
 Reuse the HTML box tree, flex solver, text layout and Flow placement. Keep
 Chrome as a fixture generator and preserve the package's zero runtime dependencies.

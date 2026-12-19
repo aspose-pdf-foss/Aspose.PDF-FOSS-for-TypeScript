@@ -9,6 +9,10 @@ to build an AcroForm. Keep the original PDF for each comparison. The
 distinguishes native edits, dynamic projection and conversion. For edits
 to the resulting widgets, use the [AcroForm checks](2026-12-18-form-template-editing.md).
 
+See the [interactive form checks](2026-12-19-interactive-forms-and-xfa.md)
+for read-only projection, inherited templates and barcode-only pages.
+Compare a projection with default conversion before enabling events.
+
 ## Indexed reads and writes
 
 Run the [order examples](../../../README.md#read-saved-xfa-dataset-fields)

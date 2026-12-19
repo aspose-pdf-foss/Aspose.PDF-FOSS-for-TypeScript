@@ -5,6 +5,9 @@ uses `Document.Fonts`, `Page.GetTextFragments()` and `Page.ToImage()`.
 These APIs expose font metadata, positions and rendered colours. The
 interpreters are internal. See also the [predefined Type1C charset checks](2026-12-17-scanned-images-and-embedded-fonts.md#check-the-selected-glyph).
 
+For a Standard-14 face with no widths array, [compare program advances and AFM widths](2026-12-19-proof-sheets-and-text.md#standard-14-advance-widths)
+before investigating an apparent spacing error in a renderer.
+
 For symbolic TrueType recovery and downloaded PostScript fonts, see the
 [font recovery and PostScript checks](2026-12-17-font-recovery-and-postscript.md).
 

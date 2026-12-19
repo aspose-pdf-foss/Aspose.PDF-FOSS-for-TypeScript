@@ -11,6 +11,9 @@ The initial TypeScript `Document.AddHtml` run aborted in a table on the fourth
 source section. A six-section excerpt exposed gaps in page breaks, internal
 links, and table sizing. The `f2jz.10` remeasurement follows the baseline.
 
+For the smaller regression cases and how to compare page geometry, see
+[HTML print verification](2026-12-12-html-print-fidelity.md#reproduce-the-print-checks).
+
 ## Filing and setup
 
 The source is R.R. Donnelley & Sons Company's December 2013 S-4/A, accession

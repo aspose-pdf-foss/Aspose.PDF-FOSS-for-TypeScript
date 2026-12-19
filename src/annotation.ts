@@ -170,6 +170,9 @@ export class Annotation {
    *  annotation a viewer would not draw (Hidden, NoView, /Popup) or one with no
    *  usable appearance stays in place.
    *
+   *  Flattening a /Redact mark bakes the preview and leaves the content
+   *  beneath it intact. Use {@link Page.ApplyRedactions} to apply marks.
+   *
    *  A widget is unwired from /AcroForm /Fields as well. Baking the ink alone
    *  would leave the field reachable from /Root with a value and no widget
    *  anywhere — the leftover-field state `Form.RemoveField` exists to avoid. */

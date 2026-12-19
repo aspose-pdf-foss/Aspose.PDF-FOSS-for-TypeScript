@@ -10,8 +10,9 @@ import { rethrowLimit } from './errors.js';
 /** Options for {@link Page.ToHtml}, {@link Document.ToHtml} and their
  *  asynchronous variants. Select fixed mode for page geometry and widgets. */
 export interface HtmlOptions extends OperationControlOptions {
-  /** Reflowable semantic markup, or positioned page reproduction.
-   *  Default 'semantic'. */
+  /** Default 'semantic' reflows structure or infers it from layout.
+   *  ToHtml inlines encodable figure images as data URIs. ToHtmlBundle
+   *  writes separate assets. Choose 'fixed' for positioned pages. */
   mode?: 'semantic' | 'fixed';
   /** Which page box defines the page size. Default 'crop'. 'fixed' mode only. */
   box?: 'crop' | 'media';

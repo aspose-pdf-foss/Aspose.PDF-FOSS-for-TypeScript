@@ -1,5 +1,8 @@
 # Barcode Generation Implementation Plan
 
+> **Current behaviour (1ygw.5).** Basic Code 39 is available for page placement. Dynamic XFA barcodes use the edit region and rely on the template for surrounding whitespace.
+> [README](../../../README.md#render-linear-xfa-barcodes) · [Verification](../notes/2026-12-19-interactive-forms-and-xfa.md)
+
 > **For agentic workers:** REQUIRED SUB-SKILL: Use superpowers:subagent-driven-development (recommended) or superpowers:executing-plans to implement this plan task-by-task. Steps use checkbox (`- [ ]`) syntax for tracking.
 
 **Goal:** Add pure-TS, zero-dependency barcode generators (Code128, EAN-13/UPC-A/EAN-8, QR) plus a `Page.AddBarcode` placement API that renders them as vector graphics or a 1-bit `/ImageMask` stencil.

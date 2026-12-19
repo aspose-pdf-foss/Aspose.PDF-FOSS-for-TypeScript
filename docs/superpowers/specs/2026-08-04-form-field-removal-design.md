@@ -1,5 +1,9 @@
 # Form field removal: Form.RemoveField
 
+> `4nzl` · [Removal checks](../notes/2026-12-18-form-template-editing.md#removing-a-terminal-field) cover merged and separate widgets,
+> calculation order and tagged-object cleanup. [AcroForm and XFA](../../../README.md#remove-a-field)
+> can retain different answers after a field is removed.
+
 > **Current behaviour (upwl.1, upwl.2).** Detach one widget while others remain, or split the selected widgets into sibling fields. RemoveField still removes the entire terminal.
 > [README](../../../README.md#split-shared-widgets-into-independent-fields) · [Verification](../notes/2026-12-18-form-template-editing.md#field-identity-and-page-ownership)
 
@@ -82,30 +86,23 @@ mark-sweep, together with its widgets, and the saved file then carries a field
 that is in no `/Fields` and has no `/Annots` entry — removed everywhere a
 viewer looks and still present in the bytes.
 
-Nothing this library writes emits `/CO`, so no builder fixture would catch it;
-`docmdp.ts` already lists it among the `/AcroForm` keys real documents carry.
-The test for it builds `/CO` by hand and asserts across `Save`/`Open`.
+The original fixture builds `/CO` by hand and checks it after `Save` and
+`Open`. Current writers also emit it, including [calculated worksheet
+fields](../../../src/xlsxcalculations.ts) and [paper forms barcodes](../../../src/paperbarcode.ts).
 
 ## Not covered, deliberately
 
-- **Structure tree.** A tagged widget's `/OBJR` is left dangling, exactly as
-  `Page.RemoveAnnotation` leaves it today. Fixing it belongs to whatever fixes
-  both. **Done** (issue `hob8`): `untagObjects` in `structwrite.ts` — the mirror
-  of `tagAnnotation` — drops the `/OBJR` kids naming a removed dict, prunes an
-  element that leaves empty, and clears the `/ParentTree` slot; `removeField`
-  and `Page.RemoveAnnotation` both call it. `flatten.ts` has the same hole and
-  is tracked separately (`4dqa`), because a flattened annotation's ink becomes
-  real page content and re-pointing the tag may beat dropping it.
-- **`/DR` fonts.** Shared across fields; pruning what is now unused is
-  `Optimize`'s job, not removal's.
-- **XFA.** An `/AcroForm /XFA` packet is not rewritten, so removal desynchronizes
-  a hybrid XFA form's packet from its AcroForm. We do not author XFA. Resolved
-  (issue `txgg`) as a **documented limitation**, not an `UnsupportedFeatureError`
-  from the mutating entry points: the same gap applies to field creation, value
-  setting and `ImportFdf`/`ImportXfdf`, and throwing would reject hybrid
-  documents whose AcroForm half is perfectly editable. See README's forms section
-  (beside the removal paragraph) and the "XFA is never read or written"
-  limitation.
+- **Structure tree.** The original design left this for `hob8`.
+  [`untagObjects`](../../../src/structwrite.ts) now removes the widget's
+  `/OBJR`, clears its `/ParentTree` slot and prunes empty structure
+  elements. [Flattening](../../../src/flatten.ts) can instead retag
+  the appearance as page content because the ink survives.
+- **`/DR` fonts.** Shared resources can remain after the last field
+  using them disappears. See [resource pruning](../../../README.md#prune-unused-form-resources).
+- **XFA.** Removing an AcroForm field leaves the XFA packets intact
+  (`txgg`). A hybrid PDF can still display the old answer in an XFA
+  reader. Check [both representations](../../../README.md#choose-a-form-editing-workflow)
+  before distributing the saved PDF.
 
 ## Testing
 

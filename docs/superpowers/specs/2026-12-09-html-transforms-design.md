@@ -1,5 +1,8 @@
 # Positioned and transformed HTML boxes
 
+> **Current behaviour (f2jz.4, f2jz.9).** Transformed ink and links can cross page cuts. The declared box still determines where later blocks start.
+> [README](../../../README.md#lay-out-an-invoice-with-flex-and-grid) · [Verification](../notes/2026-12-12-html-print-fidelity.md)
+
 Beads issue `f2jz.4` calls for printed coordinates for text, links, and
 widgets on the same rotated box. The importer will support two-dimensional
 CSS transforms and origins, relative offsets, and absolute descendants of

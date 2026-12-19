@@ -1,5 +1,8 @@
 # Positioned HTML print continuation
 
+> **Current behaviour (f2jz.4, f2jz.9).** Transformed ink and links can cross page cuts. The declared box still determines where later blocks start.
+> [README](../../../README.md#lay-out-an-invoice-with-flex-and-grid) · [Verification](../notes/2026-12-12-html-print-fidelity.md)
+
 `f2jz.9` extends the [transforms design](../specs/2026-12-09-html-transforms-design.md).
 CSS box geometry stays in untransformed coordinates until painting. Chrome
 print fixtures measure page-local geometry, drawing order, and page breaks.

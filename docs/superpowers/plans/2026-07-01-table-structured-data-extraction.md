@@ -1,5 +1,9 @@
 # Table / Structured-Data Extraction Implementation Plan
 
+> `b96c` · A top-level ruled grid needs an interior divider. A rectangle
+> alone leaves its text available for [borderless detection](../notes/2026-12-18-extraction-fidelity.md#borderless-grids).
+> See the [card and schedule example](../../../README.md#distinguish-ruled-tables-from-cards).
+
 > **For agentic workers:** REQUIRED SUB-SKILL: Use superpowers:subagent-driven-development (recommended) or superpowers:executing-plans to implement this plan task-by-task. Steps use checkbox (`- [ ]`) syntax for tracking.
 
 **Goal:** Reconstruct tables (rows/cells with spans, bounding quads, and text) from a page's positioned text and vector ruling lines, with HTML/Markdown serialization, exposed as `Page.GetTables()`.

@@ -1,5 +1,9 @@
 # Text decoration in AddText / AddTextBlock
 
+> `25u9` · [`TextBlockOptions.rotate`](../../../README.md#rotate-a-wrapped-text-block) turns
+> the whole block after layout. The angle leaves the remainder unchanged.
+> Decorations turn with the lines.
+
 Issue: `aspose-pdf-foss-for-ts-1gg0.4` (epic `1gg0`, page-furniture & text-authoring
 parity gaps). Parity target: `Aspose-PDF-FOSS-for-Go`
 `_examples/feature_showcase/main.go`, whose text state carries underline,

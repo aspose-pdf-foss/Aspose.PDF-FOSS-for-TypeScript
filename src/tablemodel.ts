@@ -7,6 +7,9 @@ import type { TableBuilder } from './tableauthor.js';
 export type Rect = TextRect;
 export interface TableExtractOptions {
   region?: Rect;
+  /** Prefer tagged tables, including authored single cells, by default.
+   *  'off' uses geometry alone. Ruled grids need an interior separator.
+   *  Aligned text can also form a borderless table. */
   structure?: 'auto' | 'off';
   /** Detect from content the default optional-content configuration HIDES.
    *  Defaults to false, as every read API does — a table drawn on a switched-off

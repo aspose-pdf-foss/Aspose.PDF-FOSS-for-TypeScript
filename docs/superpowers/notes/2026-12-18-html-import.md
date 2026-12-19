@@ -66,7 +66,8 @@ with the Report sample and the default font. Inspect both result arrays.
   during `Render`. Document and page imports include placement reports in
   `skipped` already. Counting the callback again duplicates those records.
 
-For more layout cases see [print fidelity](2026-12-12-html-print-fidelity.md).
+For stylesheet fonts, flex and grid breaks, transformed links and
+the filing comparison, see [print fidelity](2026-12-12-html-print-fidelity.md).
 
 ## Focused tests
 

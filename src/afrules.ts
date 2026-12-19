@@ -13,8 +13,11 @@ import { specialFormat, specialKeystroke, specialKeystrokeEx } from './afspecial
 import { rangeValidate } from './afcalc.js';
 import type { FieldActions } from './actions.js';
 
-/** Opt in to the bounded AcroForm statement subset for this call only. */
+/** Calculation and formatting options for one call. Custom mode and
+ * save-time calculation share one budget across the fields in that call. */
 export interface FormScriptOptions {
+  /** Interpret supported expressions and named helpers. Calculation then
+   * follows dependencies, including fields outside /CO. Default false. */
   customScripts?: boolean;
   /** Shared work allowance, including source and string lengths. Default and maximum 100,000. */
   maxOperations?: number;

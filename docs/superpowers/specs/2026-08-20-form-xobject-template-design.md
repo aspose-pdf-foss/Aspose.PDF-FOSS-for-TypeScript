@@ -1,5 +1,8 @@
 # Public reusable Form XObject template API
 
+> `4p2w` · Direct SVG import parses bytes per call. [Import once on a template](../../../README.md#reuse-an-svg-on-several-pages)
+> to reuse a drawing in one document. [Check sharing before optimization](../notes/2026-12-18-authoring.md#reusing-svg-artwork).
+
 > **Implemented (lucg.3).** The first placement freezes the form. Tag each placement on its destination page.
 > [Place a reusable template](../../../README.md#place-a-reusable-template) · [Verification](../notes/2026-12-18-authoring.md#template-placement)
 

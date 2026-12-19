@@ -159,13 +159,14 @@ function primaryPage(table: StructElement): Page | undefined {
   return table.Page;
 }
 
-/** The Table model for a single tagged `Table` structure element, built on the
- *  page its content lives on. Undefined when it carries no rows.
+/** Build directly from a tagged Table. Without an explicit page filter,
+ *  prefer the first cell with a resolvable page, then the table's own or
+ *  inherited page. With a cell map, a content item on this element or
+ *  a descendant can also supply the page.
+ *  An unresolved page or no matching rows yields undefined.
  *
- *  Prefer this over locating the element's table by position in
- *  `extractTaggedTables`: /Pg is optional on a Table element whose content all
- *  sits in its cells (what AutoTag authors), so the element and the extracted
- *  table disagree about which page they belong to. */
+ *  AutoTag can put the only page references on cells. Matching by the
+ *  table's Page or by position in a page list can drop or mispair tables. */
 export function tableFromStruct(elem: StructElement, only?: Page,
   cellElements?: WeakMap<TableCell, StructElement>,
 ): Table | undefined {

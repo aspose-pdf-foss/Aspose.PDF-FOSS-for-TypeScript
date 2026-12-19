@@ -32,7 +32,8 @@ an embedded asset from [rendering the whole page](2026-12-18-page-rendering.md).
 2. Compare a recognised single AForm call with a custom expression.
    Include a calculated field outside `/CO`. Check `changed`, `notInOrder`
    and `unrecognised` before and after enabling `customScripts`. Check
-   the value and the formatted appearance separately. Repeat with
+   the value and the formatted appearance separately using the
+   [invoice example](2026-12-19-interactive-forms-and-xfa.md). Repeat with
    [save-time calculation](2026-12-18-form-template-editing.md#appearances-exports-and-saving).
 3. Compare [native and converted XFA](2026-12-18-xfa-data-and-events.md)
    on fresh copies. Include a hybrid and a dynamic form. Compare stored

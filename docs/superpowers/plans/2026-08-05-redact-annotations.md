@@ -1,5 +1,8 @@
 # Redaction Removes Covered Annotations Implementation Plan
 
+> `ar2o`, `4nzl` · [Pending marks](../notes/2026-12-16-redaction-coverage.md#pending-marks-and-flattening) keep the content readable.
+> Applying a mark that covers a widget can [remove its entire field](../../../README.md#overlapping-annotations-and-fields).
+
 > **For agentic workers:** REQUIRED SUB-SKILL: Use superpowers:subagent-driven-development (recommended) or superpowers:executing-plans to implement this plan task-by-task. Steps use checkbox (`- [ ]`) syntax for tracking.
 
 **Goal:** Make every redaction path remove the annotations covering the redacted region, so their text stops reaching the saved file and their appearances stop rendering over the marker box.

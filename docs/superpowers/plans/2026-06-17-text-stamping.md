@@ -1,5 +1,8 @@
 # Text Stamping Implementation Plan
 
+> `g6nt` · Compare [measured and extracted widths](../../../README.md#check-standard-14-text-widths)
+> for a Standard-14 label. For wrapped labels see [block rotation](../../../README.md#rotate-a-wrapped-text-block) (`25u9`).
+
 > **For agentic workers:** REQUIRED SUB-SKILL: Use superpowers:subagent-driven-development (recommended) or superpowers:executing-plans to implement this plan task-by-task. Steps use checkbox (`- [ ]`) syntax for tracking.
 
 **Goal:** Add `Page.AddText(text, x, y, options)` to stamp Helvetica text (watermarks, page numbers) onto a page without disturbing existing content, plus `Page.MeasureText` for width-aware alignment.
