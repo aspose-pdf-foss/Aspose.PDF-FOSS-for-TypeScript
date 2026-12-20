@@ -40,7 +40,7 @@ These were settled during brainstorming:
    the PascalCase `Open` / `Reorder` / `Split`), add `WriteTo(path)`. Existing
    tests are updated to match.
 2. **`Page` is a live, mutable handle**, and this overhaul adds the **`Rotate`
-   setter** now (MediaBox / CropBox setters deferred to a follow-up).
+   setter** in this change. [Page boundary setters](2026-06-11-page-box-setters-design.md) followed in `31b`.
 3. **Serialize reachable-from-Root only, with renumbering.** A mark-and-sweep
    from the trailer `/Root` (+ `/Info`) collects live objects; they are
    renumbered compactly `1..N` on output. Orphans (e.g. pages dropped by
@@ -265,7 +265,7 @@ TDD, operation by operation:
 
 ## Out of scope
 
-- `MediaBox` / `CropBox` (and other) page setters — follow-up.
+- [Media and crop setters](2026-06-11-page-box-setters-design.md) and [print boxes](2026-06-11-bleed-trim-art-box-design.md) shipped separately.
 - Encryption support.
 - Byte-for-byte input preservation; object-stream / compressed-xref output.
 - Object-graph deduplication beyond reachability (no structural sharing

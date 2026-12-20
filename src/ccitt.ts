@@ -5,14 +5,18 @@ import { WHITE_CODES, BLACK_CODES, EXT_MAKEUP, EXTENSION_1D, MODE_CODES, RunCode
 export interface CcittParams {
   /** < 0: pure 2D (G4); 0: pure 1D (G3); > 0: mixed 1D/2D (G3 2D). */
   k: number;
+  /** Active bits per row. The PDF image path defaults to 1728. */
   columns: number;
+  /** Positive row limit, or zero to rely on framing and input length. */
   rows: number;
+  /** Invert packed output bytes, including any padding bits. */
   blackIs1: boolean;
+  /** Advance the encoded input to the next byte boundary after each row. */
   byteAlign: boolean;
   /** EOL codes present before lines (PDF EndOfLine; default false). Advisory:
    *  EOL codes are detected defensively whether or not this is set. */
   endOfLine: boolean;
-  /** Honor EOFB (two EOLs) to stop decoding (PDF EndOfBlock; default true). */
+  /** Stop the row loop on two consecutive EOLs. Defaults to true for PDF. */
   endOfBlock: boolean;
 }
 
@@ -300,7 +304,8 @@ export function decodeCcittConsumed(
 
 /** Decode Group 3 1D (k=0), mixed Group 3 (k>0) or Group 4 (k<0),
  *  including uncompressed runs, into byte-aligned 1-bpp rows (MSB first).
- *  Output bit 0 = white unless `blackIs1`. */
+ *  Each row occupies Math.ceil(columns / 8) bytes. With blackIs1 false,
+ *  a set bit marks black. With true, every output byte is inverted. */
 export function decodeCcitt(data: Uint8Array, p: CcittParams, limits: LoadLimits = LoadLimits.defaults): Uint8Array {
   return decodeCcittConsumed(data, p, limits).data;
 }

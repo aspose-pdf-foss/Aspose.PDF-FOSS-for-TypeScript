@@ -12,39 +12,38 @@ mark placement and ligature matching?
 
 ## Findings
 
-`shapeText` maps raw code points → glyphs 1:1 via the font cmap, in **input
-order**, then runs GSUB (`ccmp`, `liga`, `rlig`, `calt`) and GPOS (`kern`,
-`mark`, `mkmk`). Consequences:
+[The built-in shaper](../../../src/shape.ts) starts with the supplied
+code points. After bidi resolution and script itemization, `shapeSegment`
+looks up each code point in the font cmap. Missing mappings are skipped.
+A retained glyph carries its source code-point index as its cluster.
+The shaper then applies enabled substitutions and positioning.
 
-- **No CCC reordering** — combining marks supplied in non-canonical order stay
-  in input order, so GPOS `mark`/`mkmk` stacking can be wrong.
-- **No compose/decompose to match font coverage** — cmap lookup happens *before*
-  `ccmp`, so:
-  - Decomposed input (`e`+◌́) against a font whose cmap has only the precomposed
-    `é` → the base maps and the mark maps (or drops) separately; correctness then
-    depends entirely on the font's GPOS `mark` quality.
-  - Precomposed input (`é`) against a font whose cmap has only decomposed glyphs
-    → `é` is absent from the cmap and is **dropped**.
+- `ccmp` can substitute glyphs that reached GSUB. It cannot supply an
+  omitted input character. If only `U+00E9` is mapped, a decomposed
+  `U+0065 U+0301` can yield no glyphs. If the base is also mapped,
+  the result can instead be an unaccented e.
+- Conversely, a font mapping only the base and combining mark cannot
+  draw an unmapped `U+00E9` through this lookup.
+- `mark` and `mkmk` can position retained marks when the font provides
+  anchors. There is no automatic sort by canonical combining class.
+  Generating `combiningClass` for Unicode data does not enable that step.
 
-So normalization *would* improve correctness, but only in font-dependent edge
-cases. In practice, application text is overwhelmingly **NFC**, and fonts'
-`ccmp` + `mark` features handle the NFC case well.
+[Compare the observed glyphs and clusters](../notes/2026-12-17-codecs-standards-and-loaders.md#normalization-and-font-coverage)
+using three minimal cmaps. These cases isolate character coverage from
+layout-table effects.
 
 ## Decision
 
-**Defer.** For a PDF authoring library the NFC-input common case is adequately
-covered; the cost of a correct solution (new UCD decomposition + composition-
-exclusion data, a conformance-tested `normalize.ts`, and font-aware
-recomposition wired into the shaping path with original-code-point cluster
-tracking for `/ToUnicode` fidelity) is not justified by current demand.
-
-The README shaping caveats now state that input should be supplied in NFC form
-and that decomposed marks are not canonically reordered.
+`5pz` closed as an assessment. It introduced no normalization API or
+automatic conversion. Font coverage can favour either spelling, and
+changing the string can change the cluster indices used for extraction.
+[Normalize before measuring and drawing](../../../README.md#choose-a-normalization-form-for-shaping)
+when the application has chosen an appropriate form. Keep the original
+string if its exact spelling must survive elsewhere.
 
 ## If revisited (recommended approach)
 
-The correct-by-construction design (HarfBuzz-lite), preserved here so a future
-implementer need not re-derive it:
+The following is a possible future implementation. None of these steps runs in the current pipeline.
 
 1. **Data** — extend `scripts/gen-ucd.mjs` to emit canonical decompositions
    (field 5 of `UnicodeData.txt`, excluding the `<...>` compatibility mappings)

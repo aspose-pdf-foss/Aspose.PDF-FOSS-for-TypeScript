@@ -74,9 +74,12 @@ covered pixel:
   This is what keeps a box-edge byte shared with an uncovered pixel
   bit-identical.
 
-Covered boxes come from the existing `coveredPixelBox(ctm, w, h, rect)`, which
-already maps device rects to half-open pixel boxes and throws
-`UnsupportedFeatureError` for rotated/skewed placements. It is unchanged.
+`coveredPixelRegion` uses `coveredPixelBox` for axis-aligned placements
+and polygon spans for rotation or skew. The ordinary sample path
+excludes image masks. [Inline stencils](2026-07-08-partial-inline-image-redaction-design.md)
+(`2zs`) have a separate path that writes the non-painting bit for their
+`/Decode` mapping. Zeroing ordinary samples would paint under the
+default stencil mapping.
 
 ## Components
 
@@ -98,7 +101,7 @@ already maps device rects to half-open pixel boxes and throws
 
 1. Determine eligibility from the source dict + resolved colorspace.
 2. **Eligible:** `samples = info.Decode()` (validates decodability);
-   `coveredPixelBox` for each rect (validates rotation) → `boxes`;
+   collect `coveredPixelRegion` spans for each rect in `boxes`;
    `blankSamples(...)`; `encodeSamplesXObject(...)`. All validation runs before
    `getOwned()` so a throw mutates nothing.
 3. **Ineligible:** existing `decodeImageRgba` → `blankPixels` →

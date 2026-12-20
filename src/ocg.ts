@@ -568,7 +568,8 @@ export class LayerConfig {
   }
 
   /** @internal Evaluate a /VE expression tree under this config. Malformed input
-   *  (unknown operator, /Not with != 1 operand, empty) -> true. */
+   *  (unknown operator, /Not with != 1 operand, empty array, cycle)
+   *  evaluates to true at that node. Parent operators still apply. */
   private evaluateVE(ve: PdfObject | undefined, depth = 1, path = new Set<PdfObject>()): boolean {
     const a = this.doc.resolve(ve);
     // (ibzo.6) A cycle is a malformed expression, which this method already
@@ -615,9 +616,11 @@ export class LayerConfig {
     }
   }
 
-  /** Resolve the visibility of any /OC value under this config: an OCG (its
-   *  ON/OFF/BaseState state), or an OCMD (via /VE when present, else its /P
-   *  policy over /OCGs). Undefined or non-OC values are visible. */
+  /** Evaluate the original /OC value under this configuration. Pass
+   *  layer.Ref for a group so the ON and OFF lists can match it. A
+   *  membership dictionary uses its nested /VE when present, otherwise
+   *  /P over its /OCGs array (default AnyOn). Missing /OC is visible.
+   *  RemoveLayer checks membership independently of this result. */
   ResolveVisibility(oc: PdfObject | undefined): boolean {
     const d = this.doc.resolve(oc);
     if (!isDict(d)) return true; // undefined / non-dict: unconditionally visible

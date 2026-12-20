@@ -38,9 +38,9 @@ Two independent tracks over the existing metrics infrastructure:
   and width tables for all 12 Latin Standard-14 fonts (plus Symbol/ZapfDingbats).
   `stampText` simply hardcodes Helvetica today; the change is to thread a font
   selection through registration and measurement.
-- **Symbol/ZapfDingbats authoring is deferred.** Their width tables exist, but
-  their *text → byte* encoders (built-in encodings, not WinAnsi) do not. Track F
-  covers the 12 Latin fonts with WinAnsi encoding only.
+- **Symbol and ZapfDingbats.** [Their AFM tables](2026-06-17-form-appearance-generation-design.md#standard-14-metrics-metricsts)
+  cover the built-in byte codes (`5qz`). Text authoring by name uses
+  WinAnsi and is limited to the twelve Latin faces.
 - **`AddTextBlock` returns the overflow remainder.** Flowing into a fixed-height
   box, layout stops when the next line would cross the box bottom and returns the
   unconsumed text (`string | null`). Callers chain the remainder onto the next

@@ -1,5 +1,10 @@
 # Annotations + XMP Metadata — Design Spec (Phase 3)
 
+> The [text markup example](../../../README.md#mark-up-text-on-a-page) shows
+> the shipped `vpm` API and the later popup option. See the [appearance and
+> flattening checks](../notes/2026-12-19-form-removal-and-flattening.md#text-markup-and-popup-windows)
+> for the current defaults and saved output.
+
 Date: 2026-06-18
 
 ## Context
@@ -165,10 +170,11 @@ type LinkAction = GoToAction | UriAction;       // also the LinkAnnotation.Actio
 // `view` reuses outline.ts's OutlineView; GoTo dests are encoded via encodeDest.
 
 interface MarkupOptions {
-  quads: number[];        // /QuadPoints, length a multiple of 8
+  quads: number[];        // one or more groups of (x, y) pairs in TL, TR, BL, BR order
   color?: [number, number, number];   // default yellow for highlight, black otherwise
   contents?: string;
-  opacity?: number;       // /CA, 0..1
+  opacity?: number;       // 0..1, default 0.4 for highlight and 1 for strokes
+  popup?: { rect?: [number, number, number, number]; open?: boolean };
 }
 interface StampOptions {
   rect: [number, number, number, number];
@@ -192,8 +198,11 @@ method returns the corresponding typed wrapper.
 (comparing by dict identity, accepting either an `Annotation` or a raw
 `PdfDict`); it is a no-op if the annotation is not on the page.
 
-The four markup methods are thin wrappers over one private builder that differs
-only by `/Subtype` and the appearance-drawing routine.
+The four methods share `addMarkup`. It computes `/Rect` across all
+points, sets `/QuadPoints` and installs a normal appearance when both
+dimensions are positive. Assigning `QuadPoints` later writes a copy of
+the new points and marks the document modified. The rectangle and
+appearance retain their previous values.
 
 ### Validation & errors
 
@@ -214,13 +223,14 @@ PDF content fragments and formatted with the shared `num()` from `pagecontent.ts
 
 - **Text, Link:** no `/AP`. Viewers render the text-note icon natively, and a
   link with `border = 0` is intentionally invisible.
-- **Markup:** build a `/AP /N` Form XObject whose `/BBox` is the bounding box of
-  `/QuadPoints`.
-  - *Highlight:* fill each quad with `/C` (default yellow) at `/CA` opacity —
-    plain fill, no blend mode.
-  - *Underline / StrikeOut:* stroke a horizontal line across each quad at the
-    bottom / vertical-middle.
-  - *Squiggly:* stroke a zig-zag along the bottom of each quad.
+- **Markup (`vpm`)** uses `offsetQuads` in [annotdraw.ts](../../../src/annotdraw.ts)
+  to subtract the lower-left corner of `/Rect`. The appearance form's
+  `/BBox` starts at (0, 0).
+  - Highlight fills each quad in perimeter order 1, 2, 4, 3. The default
+    yellow fill uses 0.4 opacity and no blend mode.
+  - Underline and strikeout run horizontally near the bottom and through
+    the middle of each quad's bounding box. Squiggly draws a zigzag along
+    the bottom. All three default to opaque black.
 - **Stamp:**
   - *Custom text* / *standard name:* a framed label appearance — a stroked
     border plus the text centered via `metrics.ts` measurement (standard-name
@@ -230,8 +240,9 @@ PDF content fragments and formatted with the shared `num()` from `pagecontent.ts
     (`imageembed.ts`) and emit `q  w 0 0 h 0 0 cm /Im Do  Q` inside the
     appearance form, registering the XObject in the form's `/Resources`.
 
-All generated appearances honor `/CA` via a reused `/ExtGState` (the existing
-`registerExtGState` helper) when opacity `< 1`.
+Markup creation records `/CA` for explicit opacity and for the highlight
+default. Below 1 the form selects its own `/GS0` graphics state with both
+stroking and nonstroking alpha set to the chosen value.
 
 ## Module D — XMP metadata
 

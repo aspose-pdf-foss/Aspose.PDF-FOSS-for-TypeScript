@@ -8,12 +8,11 @@ spec, `2026-07-21-render-transparency-design.md`.
 
 ## Problem
 
-`ToSvg` emits `<mask>`, `<pattern>`, `mix-blend-mode` and `isolation="isolate"`
-for the transparency constructs, but `test/svg-transparency.test.ts` asserts
-markup *shape* only. Nothing checks that a renderer paints that markup the way
-the PDF says it should.
+Tests of SVG syntax alone could miss a disagreement between the PDF
+rasterizer and an SVG viewer. The [fixture record](../../../test/fixtures/svg/PROVENANCE.md)
+lists the committed results and remaining gaps.
 
-Three specific divergences are suspected:
+The initial investigation covered three areas.Three specific divergences are suspected:
 
 1. **Mask luminosity.** PDF computes luminosity as `0.3R + 0.59G + 0.11B` on
    device values. SVG 1.1 masks default to `linearRGB` colour interpolation, and
@@ -22,11 +21,10 @@ Three specific divergences are suspected:
 2. **Tiling patterns.** `patternTransform` plus our untransformed device-space
    covering rect is an encoding choice, not a spec-mandated one. Lattice phase
    and clip interaction are unverified.
-3. **Group isolation.** Whether `isolation="isolate"` matches PDF transparency
-   group isolation semantics is assumed, not demonstrated.
-
-The library takes no runtime dependencies, and its dev dependencies are
-TypeScript and vitest only. So the test suite cannot rasterize its own SVG.
+3. **Group isolation.** The original half-opacity case already creates
+   a stacking context. [`vp8`](2026-07-21-isolated-group-blend-design.md)
+   added an inner Multiply at full opacity. `k01` replaced the inert
+   presentation attribute with the CSS property `isolation:isolate`.
 
 ## Approach
 
@@ -43,22 +41,13 @@ the same code.
 
 ## Components
 
-### `scripts/gen-svg-goldens.mjs`
+### `scripts/gen-svg-goldens.ts`
 
-Manual, `npx`-only, never added to `devDependencies`. Per fixture:
-
-1. Build the PDF via the `test/helpers/build-transparency-fixtures.ts` builders.
-2. `page.ToSvg()`.
-3. Rasterize twice — headless Chrome (`npx puppeteer`) and `npx @resvg/resvg-js`.
-4. **Cross-check the two engines** using the same two-axis comparison the tests
-   use (interior samples ±2/255, whole image within the loose budget). If they
-   disagree, write no golden and report the fixture. An engine disagreement is a
-   finding in its own right; a golden that freezes one engine's quirk is worse
-   than no golden.
-5. On agreement, write `test/fixtures/svg/<name>.png` and record provenance.
-
-Chrome must be pinned to sRGB with LCD text disabled so its output is
-reproducible.
+Run [the generator](../../../test/fixtures/svg/PROVENANCE.md#verify-current-output)
+outside the suite. Chrome and resvg render the current `ToSvg()` string.
+The generator checks both engines against the probes and each other
+before writing Chrome's PNG. Inspect each `SKIP` because an older PNG
+can remain on disk.
 
 ### `test/fixtures/svg/`
 
@@ -78,7 +67,7 @@ Per fixture: `page.ToImage()`, decode both PNGs, compare on two axes.
   lattice, a mask resolved in the wrong space — without edge antialiasing
   consuming the budget.
 
-### `test/helpers/png-decode.ts`
+### `test/helpers/decode-png.ts`
 
 PNG → RGBA for the test side: `node:zlib` inflate plus PNG unfiltering, mirroring
 the logic already in `src/predictor.ts`. `ToImage` returns PNG bytes as well, so
@@ -86,15 +75,16 @@ one decoder serves both sides of the comparison.
 
 ## Coverage
 
-The seven existing builders map onto the suspected divergences:
+The [fixture list](../../../test/helpers/svg-golden-fixtures.ts) includes the following cases.
 
 | Fixture | Covers |
 |---|---|
-| `luminositySoftMaskPdf` | luminosity coefficients and working space |
+| `luminositySoftMaskPdf` | black and white mask coverage. A midtone is needed to distinguish coefficients and working spaces. |
 | `tilingPatternPdf`, `tilingPatternOffsetClipPdf`, `strokePatternPdf` | `patternTransform` vs the device-space covering rect, lattice phase, clip interaction |
-| `isolatedGroupPdf` | `isolation="isolate"` vs PDF group isolation |
+| `isolatedGroupPdf` | Group opacity 0.5 over overlapping fills |
+| `isolatedBlendGroupPdf(true)` and `isolatedBlendGroupPdf(false)` | Cyan vs green at full opacity with an inner Multiply |
 | `constantAlphaPdf` | `ca` / `CA` |
-| `blendModePdf(mode)` | separable modes plus the four non-separable modes |
+| `blendModePdf(mode)` | selected blend modes with interior probes |
 
 Those builders were written for markup-shape assertions, so some lack wide flat
 interiors. Where that is true, add golden-specific builders alongside them in the
@@ -110,15 +100,14 @@ which side of that line it falls on.
 
 ## Testing
 
-Beyond the goldens themselves, the repo's fixture rule applies: **prove the
-assertions load-bearing**. A golden usually passes on first run, and that is not
-evidence. Perturb each construct in `svgrender.ts` — wrong luminosity
-coefficients, dropped `isolation`, shifted pattern origin — and confirm the
-corresponding golden goes red. A golden that cannot fail is not a test.
+[Mutation checks](../../../test/fixtures/svg/PROVENANCE.md#mutation-checks)
+separate changes to PDF buffering from changes to SVG emission.
+Removing the buffer for an isolated inner blend fails the offline pixel
+comparison. Changes to CSS need a fresh render in both engines.
 
 ## Risk
 
 The design's value depends on the goldens staying regenerable. If
-`gen-svg-goldens.mjs` bit-rots against a future Chrome, the committed PNGs become
+`gen-svg-goldens.ts` bit-rots against a future Chrome, the committed PNGs become
 unfalsifiable frozen bytes that no one can reproduce or challenge. Pinning exact
 tool versions in `PROVENANCE.md` mitigates this; it does not cure it.

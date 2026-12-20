@@ -4730,11 +4730,14 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   backends support tiling and shading patterns, luminosity and alpha soft
   masks, separable and non-separable blend modes and group compositing.
   Group alpha, a blend mode or a soft mask can require a buffer even when
-  `/I` is false. For non-isolated groups with inner blends the rasterizer
+  `/I` is false. At full opacity, [isolated groups](README.md#check-group-isolation)
+  now keep an inner blend off the page backdrop. A cyan Multiply fill
+  over yellow used to turn green even inside an isolated group. For
+  non-isolated groups with inner blends the rasterizer
   seeds the buffer from the backdrop and subtracts it when compositing.
   [Knockout groups](README.md#check-knockout-transparency) with `/K true`
   also require a buffer. The rasterizer handles isolated and non-isolated
-  knockout. SVG approximates both with ordinary groups. (`a6i`, `076`)
+  knockout. SVG approximates both with ordinary groups. (`a6i`, `vp8`, `076`)
 
 - **FDF and XFDF data exchange** — Export and import field values and,
   with `annotations: true`, annotations. Page-local names preserve links
@@ -4766,6 +4769,8 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   cannot retain fonts through their old default appearances. XFA or an
   incomplete scan sets `report.dr.skipped`. Subsetting preserves glyph IDs
   in TrueType and CFF programs and skips fonts with incomplete usage data.
+  [Simple fonts](README.md#check-simple-font-subsetting) retain glyphs from
+  all applicable mappings, including symbol tables and CFF glyph names.
   The optional [JPEG pass](README.md#downsample-photographs) recompresses
   eligible images and accepts only smaller streams. A DPI target scales
   a shared image once using its highest measured resolution. The report
@@ -4776,13 +4781,26 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   decoding supports JP2 containers and bare J2K codestreams. `Decode()`
   returns interleaved 8-bit colour samples. `DecodeJpx()` also exposes
   dimensions, source precision and any declared opacity plane.
-  Other additions include `JBIG2Decode` (ITU-T T.88 embedded organization: segment parse and page assembly over generic regions with arithmetic templates 0–3 and MMR, symbol dictionaries and text regions — reusing the JPEG 2000 MQ coder, since JBIG2's arithmetic coder is the same one), the remaining JPEG modes (arithmetic SOF9/SOF10, lossless SOF3/SOF11, differential and hierarchical SOF5-7/SOF13-15), [12-bit DCT decoding](README.md#jpeg-decoding) with 8-bit output for [partial redaction](README.md#redact-part-of-a-12-bit-jpeg), and CCITT Group 3 1D/2D alongside the hardened Group 4. A baseline JPEG *encoder* landed with them, for Optimize's image pass. Real images from libjpeg-turbo and `cjpeg`-generated synthetics (including CMYK/YCCK) back the decoders, because our own encoder agreeing with our own decoder proves only that the two agree. (`kec`, `8t9`, `ac6`, `2qx`, `1hw`, `aw0`)
+  Other additions include `JBIG2Decode` (ITU-T T.88 embedded organization: segment parse and page assembly over generic regions with arithmetic templates 0–3 and MMR, symbol dictionaries and text regions — reusing the JPEG 2000 MQ coder, since JBIG2's arithmetic coder is the same one), the remaining JPEG modes (arithmetic SOF9/SOF10, lossless SOF3/SOF11, differential and hierarchical SOF5-7/SOF13-15), [12-bit DCT decoding](README.md#jpeg-decoding) with 8-bit output for [partial redaction](README.md#redact-part-of-a-12-bit-jpeg), and [CCITT fax decoding](README.md#ccitt-fax-decoding). Group 3 accepts one-dimensional and mixed rows. Group 4 can stop at an end-of-block marker even when the declared row count is too high. A baseline JPEG *encoder* landed with them, for Optimize's image pass. The [JPEG comparisons](test/fixtures/jpeg/PROVENANCE.md) use libjpeg-turbo and mozjpeg for RGB and grayscale, plus libvips and ImageMagick for CMYK and YCCK. (`kec`, `8t9`, `ac6`, `2qx`, `1hw`, `aw0`)
 
 - **Font ingestion and CFF subsetting** — `AddFontFile` accepts WOFF and WOFF2 web fonts and reconstructs them to sfnt in memory, and `Save` writes [CFF subsets](README.md#check-an-opentype-cff-subset) as `CIDFontType0C`. For the Nimbus Sans label “Café prices”, the CFF program shrinks from 855 glyphs to 12 including `.notdef`. If subsetting fails, the writer can embed the whole `OpenType` face. The WOFF2 `glyf` transform discards the format's compact encodings, so reconstruction re-chooses them — short-form deltas, `SAME` bits, `REPEAT` flag runs; emitting the plain long form is semantically correct and silently inflates `glyf` by ~28%, which reaches the PDF because subsetting copies glyph bytes verbatim. Real `.woff2` files from wawoff2 and fontTools back it, covering `glyf`, `hmtx` and CFF-flavoured input. (`6al`, `y18`)
 
-- **Complex-text shaping** — opt-in `{ shape: true }` on `AddText`/`AddTextBlock`: UAX #9 bidi, script itemization and Arabic joining, OpenType GDEF/GSUB/GPOS application (including class-based contextual lookups, cursive attachment and mark-to-ligature), UAX #14 line-breaking for wrapped shaped text, and Unicode normalization where shaping needs it — emitted as Identity-H glyph runs over range-compressed Unicode 16 tables. Conformance runs against Unicode's own UAX #9 and #14 data. (`8u0`, `aq4`, `5pz`)
+- **Complex-text shaping** — Opt in with `{ shape: true }` on `AddText`
+  or `AddTextBlock` for bidi reordering, script itemization, Arabic
+  joining, OpenType GDEF/GSUB/GPOS and UAX #14 line breaking.
+  The built-in engine supports class-based contextual lookups, cursive
+  attachment and mark-to-ligature positioning. It emits Identity-H runs
+  and uses Unicode 16 data, with UAX #9 and #14 conformance tests.
+  The [normalization assessment](docs/superpowers/specs/2026-07-10-unicode-normalization-assessment.md)
+  deferred automatic NFC and NFD. Callers can [normalize before layout](README.md#choose-a-normalization-form-for-shaping).
+  (`8u0`, `aq4`, `5pz`)
 
-- **Partial image redaction** — an image only partly covered by a redaction region is clipped and re-encoded rather than deleted whole, preserving its original colour space and bit depth, and covering DCT-encoded images (baseline and progressive), inline images (`BI…EI`) including inline masks, DCT-encoded `/SMask` soft masks, and rotated or skewed placements. (`gq8`, `b3b`, `3ee`, `2zs`, `357`, `66r`, `njs`, `hu8`)
+- **[Partial image redaction](README.md#images-under-a-redaction)** rewrites
+  covered pixels, including in rotated and skewed placements. Eligible
+  images retain their colour space and bit depth. The RGB fallback
+  handles baseline and [progressive JPEGs](README.md#redact-part-of-a-progressive-jpeg) and DCT-encoded soft masks. [Inline stencils](README.md#redact-part-of-an-inline-stencil)
+  keep their one-bit layout. Covered bits stop painting under either
+  `/Decode` polarity. (`gq8`, `b3b`, `3ee`, `2zs`, `357`, `66r`, `njs`, `hu8`)
 
 - **Certificate-based (public-key) encryption** — the `/Adobe.PubSec` handler for both encrypt and decrypt, with RSA recipients (PKCS1-v1_5 or OAEP key transport), EC recipients (ECDH-ES key agreement with X9.63 KDF and AES key wrap), and per-recipient permission groups. (`5av`, `8kb`)
 
@@ -4800,7 +4818,9 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 - **Accessibility auto-tagging** — `doc.AutoTag()` infers a `/StructTreeRoot` from layout: headings and paragraphs from document-wide font-size ranking, figures from drawn images, and tables through the same detector `GetTables` uses. `StructElement.MarkContent(page, region)` is the primitive underneath, marking every content stream the region covers with its own balanced `BDC … EMC`. (`pwi`)
 
 - **Optional content (layers / OCG)** — Enumerate and toggle layers, create
-  them, bind content and evaluate OCMD `/VE` expressions. [Removing a layer](README.md#remove-a-layer-and-its-content)
+  them, bind content and [evaluate nested visibility expressions](README.md#check-a-visibility-expression).
+  In a membership dictionary, `/VE` takes precedence over `/P`.
+  [Removing a layer](README.md#remove-a-layer-and-its-content)
   excises its marked content from pages and referenced Forms and cleans up
   XObject `/OC` bindings. For indirect membership dictionaries in page
   `/Properties`, removal prunes both `/OCGs` and nested `/VE` expressions.
@@ -4809,7 +4829,16 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   dangling reference when saving renumbers objects.
   (`ac0`, `hz2`, `3sn`, `647`, `gvu`, `10p`, `7kf`, `lzf`)
 
-- **Table extraction** — `page.GetTables()` recovers tables three ways, in priority order: an authored tagged `/Table` subtree first (a tag is a statement, detection is a guess), then ruling-line geometry, then whitespace alignment over what geometry left behind. It handles multiple tables per page, nested tables, rotated and skewed frames, and cross-page stitching, and returns a model with `toHtml()` and `toMarkdown()`. The geometry detector requires an *interior* separator — a component with two horizontal and two vertical rule positions is satisfied by a bare rectangle, and a card or callout is page furniture, not a table; reporting those cost twice over, filling the HTML export with empty tables and the structure tree with one-cell subtrees where a screen reader announces decoration as data. Per-cell borders and shading are recovered from the page's vector ink in a pass that runs *after* detection and changes nothing detection decided. (`7y8`, `k33`, `5ct`, `7ac`, `84u`, `ajj`, `fwc`, `e2o`)
+- **Table extraction** — `page.GetTables()` prefers tagged tables,
+  then looks for ruling lines and aligned text. A top-level ruled grid
+  needs an interior separator so a framed callout can remain ordinary
+  content. The detector supports multiple grids, nested tables and
+  [uniformly rotated layouts](README.md#map-a-rotated-table-to-the-page).
+  Rotated grids report their angle in radians and keep their cell
+  rectangles in upright coordinates. Axis-aligned geometry can also
+  recover borders and shading. `doc.GetTables()` supports cross-page
+  stitching. `toHtml()` and `toMarkdown()` export the result.
+  (`7y8`, `k33`, `5ct`, `7ac`, `84u`, `ajj`, `fwc`, `e2o`)
 
 - **Linearization (Fast Web View)** — `doc.Save({ linearized: true })` emits a linearized PDF per ISO 32000-1 Annex F: parameter dictionary first, the first page's objects and a primary hint stream near the front, and two chained cross-reference sections, with `verifyLinearization` and `Document.IsLinearized` to check the result. (`cu8`)
 
@@ -4855,27 +4884,55 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 - **Redaction and content editing** — [Search page text](README.md#search-text)
   and [replace matches](README.md#replace-text) in the original font when
   possible, with optional fallback fonts and paragraph reflow.
-  [Redaction](README.md#redact-content) removes covered content, prunes
+  [`RedactText`](README.md#redact-matching-text) accepts a literal or
+  regular expression on a page or across the document. One match can
+  supply several line boxes but counts once. Redaction removes covered content, prunes
   unused resources and normally removes touching annotations and fields.
   Metadata clearing is opt-in. Apply reviewed redaction marks before
   [flattening](README.md#flatten-annotations-and-forms). Baking the preview
   alone leaves the underlying content readable. (`638`, `vcc`)
 
-- **Annotations and XMP metadata** — a typed annotation model over `/Annots` with live accessors and a create/edit/delete API: text (sticky note), stamp, the four markup types (highlight, underline, strikeout, squiggly), links (GoTo and URI), FreeText, Popup, and typed Polygon/Polyline/Ink, with appearance generation for each. XMP arrived alongside: `GetXmp` reads the `/Root /Metadata` packet with a dependency-free scan and `SetXmp` builds one, mirroring the shared fields with `/Info`. (`tum`, `i1p`, `g6p`, `ur5`)
+- **Annotations and XMP metadata** — Typed handles support creating, editing
+  and deleting notes, stamps, links, FreeText, popups and path annotations.
+  [FreeText callouts](README.md#add-a-freetext-callout-and-popup) draw a
+  leader from a text box. Attach a popup during creation or bind it to an
+  existing annotation on the page. Only the parent supplies the artwork.
+  [Text markup](README.md#mark-up-text-on-a-page) supports highlights,
+  underlines, strikeouts and squiggly underlines. Several quadrilaterals
+  can share one comment and one normal appearance. `GetXmp` reads the
+  catalog metadata packet and `SetXmp` builds one, mirroring shared fields
+  with `/Info`. (`tum`, `vpm`, `i1p`, `g6p`, `ur5`)
 
 - **Content stamping and vector drawing** — `PageGraphics`, a buffered vector builder, plus the shared page-content helpers behind it (resource and `/ExtGState` registration, `/Contents` splicing), and text watermarks and page numbers on top. (`b3y`)
 
 - **Image and text extraction** — `page.Images` enumerates embedded image XObjects, recursing into Form XObjects, and `Page.GetText()` walks content operators to emit positioned glyph runs assembled into words and lines. Spacing uses real glyph-width tables rather than an estimate, and the StandardEncoding high range is complete. Vector content followed later through `page.GetPaths()`. (`5ua`, `e37`, `722`, `4m2`, `8i9`)
 
-- **Compressed output and save-time filters** — `Save({ compressed: true })` emits a cross-reference stream with object streams; `Save({ streamFilter })` re-encodes every stream document-wide; and ASCII85, ASCIIHex, LZW and RunLength encoders ship alongside the decoders. (`9vv`, `ox6`, `3jf`)
+- **Compressed output and save-time filters** — `Save({ compressed: true })`
+  emits a cross-reference stream with object streams.
+  [`Save({ streamFilter })`](README.md#choose-a-stream-filter) wraps eligible
+  streams in ASCII85 or ASCIIHex, or replaces their filters with LZW or
+  RunLength before encryption. The encoder helpers are also available
+  separately. (`9vv`, `ox6`, `3jf`)
 
-- **Outlines (bookmarks)** — read and write the outline tree, with destinations resolving to pages. (`5oh`)
+- **[Outlines (bookmarks)](README.md#read-and-write-outlines-bookmarks)** —
+  `GetOutlines()` reads a nested tree. `SetOutlines(items)` replaces it
+  with titles, expansion states and destinations. Page targets use
+  one-based numbers and default to a Fit view. An empty array removes
+  the tree. (`5oh`)
 
-- **AcroForm field enumeration and filling** — `doc.Form` exposes terminal fields with live dict handles, typed by `/FT`, with validated setters for text, checkbox, radio and choice values, and appearance generation from `/DA` plus Standard-14 AFM metrics. `/FT`, `/Ff` and `/V` are inherited during the tree walk rather than read off `/Parent`. Generated text and choice appearances [clip overflow](README.md#check-for-clipped-field-text) inside the widget after painting the border. The field retains the full value. (`jh9`, `xv8`)
+- **AcroForm field enumeration and filling** — `doc.Form` exposes terminal fields with live dict handles, typed by `/FT`, with validated setters for text, checkbox, radio and choice values, and appearance generation from `/DA` plus Standard-14 AFM metrics. `/FT`, `/Ff` and `/V` are inherited during the tree walk rather than read off `/Parent`. Generated text and choice appearances [clip overflow](README.md#check-for-clipped-field-text) inside the widget after painting the border. The field retains the full value.
+  [Symbol and ZapfDingbats](README.md#check-symbol-and-zapfdingbats-advances)
+  use per-code AFM advances, including distinct widths for the checkbox
+  check and radio circle. (`jh9`, `xv8`, `5qz`)
 
-- **Page operations and geometry** — `AddPage`/`InsertPage`/`RemovePage` (sized from a named page format), `Reorder`, `Split` into documents, `ExtractPages` by number, `Merge`/`Append`, and getters and setters for MediaBox, CropBox, BleedBox, TrimBox and ArtBox. (`25c`, `5zi`, `k0c`, `b2p`, `8ol`, `31b`, `cjc`, `v54m`)
+- **Page operations and geometry** — `AddPage`/`InsertPage`/`RemovePage` (sized from a named page format), `Reorder`, `Split` into documents, `ExtractPages` by number, `Merge`/`Append`, and [editable page boundaries](README.md#set-the-page-boundaries). Assigning MediaBox or CropBox overrides an inherited value on one page without moving its content. BleedBox, TrimBox and ArtBox each default to the visible crop. (`25c`, `5zi`, `k0c`, `b2p`, `8ol`, `31b`, `cjc`, `v54m`)
 
-- **Encryption on open** — the standard security handler decrypts RC4, `AESV2` and `AESV3` documents at `Open` via `node:crypto`, and `Save({ encrypt })` writes them back with AES-256, AES-128 or RC4, named permission flags, and a metadata-encryption toggle. (`u91`)
+- **[Open password-protected PDFs](README.md#open-encrypted-pdfs).**
+  `Document.Open` and `OpenFile` read RC4, AES-128 and AES-256-CBC text
+  and metadata with the supplied password. Omitting it tries the empty
+  password. A failed check throws `InvalidPasswordError`. See the
+  [current save defaults](README.md#write-encrypted-output) before
+  writing the result. (`u91`)
 
 - **Live in-memory object model** — the library parses an entire PDF into an in-memory object model on `Open`, lets callers mutate that live model, and serializes a freshly renumbered document on `Save` (mark-sweep from `/Root` and `/Info`), replacing the earlier copy-through pipeline. No temp files, and `Save()` never mutates its inputs. (`j3y`)
 
@@ -4922,7 +4979,10 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 - **Inflating an encrypted stream with no decryptor crashed the V8 worker.** (`oy0u`)
 
-- **Arithmetic-coded JPEG decoded to garbage after two MCUs.** (`hof`)
+- **Arithmetic-coded JPEGs could turn into blocks of flat colour** after
+  the first two minimum coded units. The decoder now reads the DC
+  conditioning limits in the correct order. A [libjpeg-turbo image](test/fixtures/jpeg/PROVENANCE.md#comparing-the-libjpeg-images)
+  exposed the reversal shared by the old decoder and test encoders. (`w6m`, `hof`)
 
 - **Name `#XX` escapes in `0x80`–`0x9F` were decoded as windows-1252** rather than as the raw bytes a PDF name is made of. (`7kvh`)
 
@@ -4949,7 +5009,12 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   paragraph so the replacement stays in the structure tree.
   ([`nmjf`](docs/superpowers/notes/2026-12-16-redaction-coverage.md#marker-and-overlay-tagging))
 
-- **Flattening and HTML export mishandled some annotations, tables and figures.** `FlattenAnnotations` baked `/Popup` annotations into page content. `Table.toHtml` emitted invalid `scope` and `headers` values, and semantic HTML skipped tagged tables when only their cells carried page references. The exporter now builds each table directly from its structure element. Untagged ruled page furniture emitted empty tables, and `/Figure` emitted an `<img>` with no `src`. (`vdp`, `tqw`, [`6g6o`](docs/superpowers/notes/2026-12-19-semantic-figures-and-tables.md#tagged-tables-without-a-page-reference), [`b96c`](docs/superpowers/notes/2026-12-19-semantic-figures-and-tables.md#ruled-cards-and-tables), [`btqp`](docs/superpowers/notes/2026-12-19-semantic-figures-and-tables.md#tagged-figure-sources))
+- **[Flattening](README.md#flatten-annotations-and-forms) could leave a
+  permanent note window on the page.** Popup appearances are now skipped
+  even for open windows. Baking a parent also removes its popup from the
+  page without counting an extra draw. (`vdp`)
+
+- **HTML export mishandled some tables and figures.** `Table.toHtml` emitted invalid `scope` and `headers` values, and semantic HTML skipped tagged tables when only their cells carried page references. The exporter now builds each table directly from its structure element. Untagged ruled page furniture emitted empty tables, and `/Figure` emitted an `<img>` with no `src`. (`tqw`, [`6g6o`](docs/superpowers/notes/2026-12-19-semantic-figures-and-tables.md#tagged-tables-without-a-page-reference), [`b96c`](docs/superpowers/notes/2026-12-19-semantic-figures-and-tables.md#ruled-cards-and-tables), [`btqp`](docs/superpowers/notes/2026-12-19-semantic-figures-and-tables.md#tagged-figure-sources))
 
 - **Annotations could expose redacted text.** Notes retained their contents
   and could draw over the marker. `Redact`, `RedactText` and `ApplyRedactions`
@@ -4963,6 +5028,10 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   `/F0`. Creation and regeneration now use the registered key when drawing
   text. ([`cu3b`](docs/superpowers/notes/2026-12-18-authoring.md#freetext-appearance-fonts))
 
-- **OpenType layout defects** — GSUB type 5 format 1 misread the order of `seqLookupCount`, and GPOS cursive attachment derived its direction from the lookup flag rather than from the run's bidi level. (`2wm`, `97x`)
+- **[Contextual alternates](README.md#compare-contextual-alternates) could
+  disappear** when a font used GSUB type 5 format 1. The parser now
+  reads `seqLookupCount` before the remaining glyph IDs, so a matching
+  sequence can invoke its substitution. GPOS cursive attachment also
+  uses the run's bidi level to determine direction. (`2wm`, `97x`)
 
 - **PDF/X registered ICC conditions** — Expanded the local list after the [profile-free X-3 checks](test/fixtures/pdfx/PROVENANCE.md#check-the-output-condition). (`h1h`)

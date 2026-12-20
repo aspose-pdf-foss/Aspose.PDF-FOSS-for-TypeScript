@@ -1,5 +1,7 @@
 # Document Optimization (`doc.Optimize`) Implementation Plan
 
+> **Historical plan.** The original Type0 restriction changed in 4by. See [simple font subsetting](../specs/2026-07-15-simple-font-subsetting-design.md) for the current usage scan.
+
 > **For agentic workers:** REQUIRED SUB-SKILL: Use superpowers:subagent-driven-development (recommended) or superpowers:executing-plans to implement this plan task-by-task. Steps use checkbox (`- [ ]`) syntax for tracking.
 
 **Goal:** Add `doc.Optimize({fonts, dedup, compress})`, which losslessly shrinks the live object model in place so the next `Save()` emits a smaller, content-identical document.

@@ -1,5 +1,7 @@
 # Cross-Page Table Stitching Implementation Plan
 
+> **Historical plan.** [Per-page rotation](../specs/2026-07-02-rotated-skewed-table-extraction-design.md) shipped in `5ct`. A stitched result does not record a separate angle for each contributing rectangle.
+
 > `blmd.2` groups tagged slices by structure owner. Column alignment still
 > applies to [untagged grids](../notes/2026-12-18-accessible-structure.md).
 

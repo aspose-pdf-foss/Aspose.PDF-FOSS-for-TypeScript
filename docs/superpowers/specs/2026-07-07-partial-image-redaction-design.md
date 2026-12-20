@@ -5,7 +5,7 @@
 
 **Issue:** aspose-pdf-foss-for-ts-gq8
 **Date:** 2026-07-07
-**Status:** approved (brainstorming)
+**Status:** Historical design for the initial XObject implementation. See [subsequent changes](#subsequent-changes) for current support.
 
 ## Goal
 
@@ -161,20 +161,12 @@ building a page with a Flate DeviceRGB image XObject placed by a known `cm`:
   placement's image is byte-for-byte unchanged (COW verified).
 - The opaque marker box is still painted over the region.
 
-## Documentation
+## Subsequent changes
 
-`README.md` redaction section: note that partially-covered images are now
-clipped and re-encoded (only the covered pixels are destroyed). Limitations:
-partial redaction requires a decodable codec (not JPEG/JPX/JBIG2) and
-axis-aligned placement; re-encoded images are normalized to DeviceRGB; partial
-inline-image coverage is unsupported.
-
-## Follow-up issues (out of scope)
-
-- JPEG (`DCTDecode`) decode to enable partial redaction of JPEG images.
-- Rotated/skewed placement (polygon fill in image space).
-- Partial inline-image (`BI…EI`) redaction.
-- Preserve original colorspace/bit-depth on re-encode (sample-level blanking).
+- [JPEG partial redaction](../../../README.md#redact-part-of-a-12-bit-jpeg) includes 12-bit input.
+- `coveredPixelRegion` handles rotated and skewed placements with polygon spans.
+- [Inline redaction](2026-07-08-partial-inline-image-redaction-design.md) keeps partial replacements inline, including stencils (`2zs`).
+- The [sample-preserving path](2026-07-08-redact-preserve-colorspace-design.md) retains eligible colour spaces and bit depths.
 
 ## Non-goals
 

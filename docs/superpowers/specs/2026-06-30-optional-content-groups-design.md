@@ -111,6 +111,10 @@ maintains the arrays explicitly: `SetVisible(true)` ensures the layer ref is in
 refs are compared by object/generation number. `Layer.Visible` delegates to
 `Default.IsVisible / SetVisible`.
 
+For membership dictionaries, [`ResolveVisibility`](2026-07-01-ocmd-ve-design.md)
+evaluates `/VE` before considering the `/P` fallback. Pass the original
+`/OC` value so explicit group overrides can still match (`3sn`).
+
 ## `RemoveLayer` semantics
 
 The current [removal checks](../notes/2026-12-19-layer-removal.md) cover

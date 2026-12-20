@@ -6,56 +6,22 @@
 Issue: `aspose-pdf-foss-for-ts-vp8`. Follows `0k7` (SVG golden verification) and
 its spec, `2026-07-21-svg-golden-verification-design.md`.
 
-## Problem
+## Failure and fix
 
-`vp8` was filed as a test-coverage gap: deleting `isolation="isolate"` from
-`svgrender.ts` produces a byte-identical `isolated-group.png` and all 37 golden
-tests still pass, so the attribute is unverified. The filed cause was that
-`isolatedGroupPdf` draws its group at `ca 0.5`, and SVG group opacity below 1
-already forces offscreen compositing — making `isolation` redundant there.
+At opacity 0.5 the original `isolatedGroupPdf` already created a stacking
+context in SVG. Removing the isolation attribute left that image unchanged.
+Testing at full opacity exposed a separate error shared by both backends.
+When a Form drew cyan with Multiply over a yellow page, both values of
+`/I` produced green.
 
-That diagnosis is correct but incomplete. The prescribed fixture — an isolated
-group at `ca 1.0` containing a blend-mode fill over a non-neutral backdrop —
-**cannot pass today**, because the renderer does not distinguish isolated from
-non-isolated at alpha 1.
-
-Measured, with an isolated group containing a Multiply cyan square over a yellow
-page:
-
-| `/I` | `ToImage` at (100,100) | Correct |
-|---|---|---|
-| `true` | `0,255,0` | `0,255,255` |
-| `false` | `0,255,0` | `0,255,0` |
-
-The two agree, and the SVG contains no isolation group at all — the multiply
-blends directly against the page.
-
-The cause is the buffering predicate in `pagerender.ts`:
-
-```ts
-const needsBuffer = isolated
-  && (gs.fillAlpha < 1 || gs.blend !== 'Normal' || gs.softMask !== undefined)
-  && ctx.depth < MAX_OFFSCREEN_DEPTH;
-```
-
-`gs.blend` is the blend mode of the graphics state **outside** the group, in
-force when `Do` executes. A blend mode used *inside* the group does not appear in
-it. So an isolated group whose contents blend draws inline, and those contents
-blend against the page backdrop — which is precisely the non-isolated behaviour
-the group was declared to prevent.
-
-This is why `isolation="isolate"` is unverifiable: not merely that the existing
-fixture picked `ca 0.5`, but that the renderer never emits a case where the
-attribute carries meaning.
-
-## Approach
-
-Fix the predicate, then add the fixture. Adding the fixture alone would commit a
-golden certifying wrong output.
+The `gs.blend` in force at `Do` is the outer blend mode. It can be Normal
+even when the Form selects Multiply internally. In that case the original
+renderer drew the Form directly onto the page. An isolated group needs
+its own transparent backdrop for that inner blend, even at full opacity.
 
 ### Detection
 
-A new `groupContentBlends(doc, stream)` in `pagerender.ts` answers "do this
+`groupContentBlends(doc, stream)` in `pagerender.ts` answers "do this
 form's contents use a non-Normal blend mode?" by walking resources, not content:
 
 - scan `/Resources /ExtGState` values for `/BM` other than `Normal`, resolving
@@ -75,24 +41,28 @@ Rejected alternatives:
   work the interpreter already does.
 - **Always buffer isolated groups.** Unconditionally correct and trivial, but
   most `/Group` forms are isolated, so it allocates an offscreen buffer for
-  nearly every form XObject. The comment at `pagerender.ts:594` exists to avoid
-  exactly that.
+  nearly every form XObject.
 
 The resource scan over-triggers when an ExtGState is declared but never used.
 That is the deliberate direction of error: buffering is always correct and merely
 slower, whereas under-triggering is silent wrong pixels.
 
-### Wiring
+### Buffer selection
 
-```ts
-const needsBuffer = isolated
-  && (gs.fillAlpha < 1 || gs.blend !== 'Normal' || gs.softMask !== undefined
-      || groupContentBlends(ctx.doc, stream))
-  && ctx.depth < MAX_OFFSCREEN_DEPTH;
-```
+[`drawForm`](../../../src/pagerender.ts) combines the `vp8` rule with
+later changes for non-isolated compositing and knockout. Within the
+offscreen depth limit, a transparency group needs a buffer when any of
+these conditions holds.
 
-Only the isolated branch changes. Non-isolated groups still draw inline, so this
-does not address `bbu` (non-isolated backdrop removal) and does not pretend to.
+- The outer fill alpha is below 1, the outer blend is non-Normal or a
+  soft mask applies.
+- The group is isolated and its resources indicate an inner blend.
+- The group requests knockout.
+
+An inner blend alone can run inline for a non-isolated group. If the
+group needs a buffer and blends internally or knocks out, raster output
+seeds it with the parent backdrop and removes that contribution during
+composition. See [backdrop removal](2026-07-21-non-isolated-group-backdrop-removal-design.md).
 
 ## Fixture
 
@@ -107,35 +77,24 @@ set `/BM /Multiply` and fill a cyan 100×100 square.
 The colours are chosen so the two answers differ in a channel that is saturated
 either way, so antialiasing cannot blur one into the other.
 
-Added to `GOLDEN_FIXTURES` with both probes.
-
 ## Verification
 
-Behaviour, in `test/raster-transparency.test.ts`:
+The [paired reference images](../../../test/fixtures/svg/PROVENANCE.md#group-isolation-at-full-opacity)
+are committed. `otk` added the isolated example and `7wg` added its
+non-isolated counterpart. Both have a yellow exterior at (20, 20).
 
-- isolated → cyan (the regression guard for the predicate fix);
-- a companion `/I false` case → green, which proves the fixture *discriminates*
-  rather than merely passing.
-
-Markup, in `test/svg-transparency.test.ts`: the group is emitted as
-`<g opacity="1" isolation="isolate">`. `opacity="1"` creates no stacking context,
-so `isolation` is the only thing making the emitted SVG correct — the attribute
-becomes load-bearing, which is what `vp8` asked for.
-
-Per the repo rule, each assertion is confirmed load-bearing by mutation before
-the issue closes, not merely observed green.
-
-## What this does NOT cover
-
-No golden PNG is committed. Generating one needs Chrome and resvg out of band,
-which folds into `aspose-pdf-foss-for-ts-otk`. The in-tree tests prove our two
-backends agree and that the attribute is emitted; they **cannot** prove a real
-SVG engine honours `isolation` the way we assume, and that assumption is the
-entire reason the goldens exist.
-
-The Mutation-checks entry in `test/fixtures/svg/PROVENANCE.md` therefore changes
-from "proven decorative" to "load-bearing in our output, browser-unverified",
-and `isolation` stays under "Does NOT cover" until the golden lands.
+- [Raster tests](../../../test/raster-transparency.test.ts) compare the
+  centre at (100, 100) on both PDFs. Removing the inner-blend check
+  also fails the isolated case in [the offline comparison](../../../test/svg-golden.test.ts).
+- [SVG tests](../../../test/svg-transparency.test.ts) check the CSS
+  property `isolation:isolate` on the group at opacity 1 and Multiply
+  on the drawing. Chrome and resvg ignored the old presentation
+  attribute `isolation="isolate"`. `k01` switched to CSS.
+- At the time of `k01` a `<g clip-path>` wrapper independently isolated
+  the artwork. `7wg` moved path clips to the painted leaves. Use a
+  [fresh browser comparison](../notes/2026-12-18-page-rendering.md#group-isolation)
+  to measure a change to the CSS alone. The offline PNG comparison
+  runs the PDF rasterizer and never invokes the current SVG writer.
 
 ## Risk
 

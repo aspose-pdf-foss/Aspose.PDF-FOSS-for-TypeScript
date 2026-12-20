@@ -1,5 +1,7 @@
 # BleedBox / TrimBox / ArtBox Accessors Implementation Plan
 
+> **Historical plan.** These page-local boxes use the validator from `31b` and mark the document modified. See [boundary defaults](../../../README.md#set-the-page-boundaries).
+
 > **For agentic workers:** REQUIRED SUB-SKILL: Use superpowers:subagent-driven-development (recommended) or superpowers:executing-plans to implement this plan task-by-task. Steps use checkbox (`- [ ]`) syntax for tracking.
 
 **Goal:** Add `BleedBox`, `TrimBox`, and `ArtBox` getter/setter pairs to `Page` — non-inheritable per PDF spec, defaulting to CropBox.

@@ -1,6 +1,6 @@
 # Search-driven Redaction: `RedactText`
 
-> [Text redaction](../../../README.md#redact-by-rectangle-or-text) searches
+> [Text redaction](../../../README.md#redact-matching-text) searches
 > hidden layers and applies the same path and accessibility edits as a
 > rectangle. A match can intersect unsupported artwork.
 > See the [cid0 regression checks](../notes/2026-12-16-redaction-coverage.md).
@@ -34,6 +34,9 @@ applies to either entry point.
    `redactPage` once per matching page so all removals share a single
    set of original operator addresses.
 4. Return the number of matches, even when one match covers several lines.
+   A zero-width expression can match with no glyphs. In that case the
+   count can be positive and metadata can be cleared without painting a box.
+   Compare [the three outcomes](../notes/2026-12-16-redaction-coverage.md#search-matches-and-removal-boxes).
 
 [Document.RedactText](../../../src/document.ts) finds all targets first.
 When several pages match, it checks affected Form placements and tagged
@@ -49,6 +52,10 @@ RedactText(find: string | RegExp, opts?: RedactOptions): number
 // Document
 RedactText(find: string | RegExp, opts?: RedactOptions): number
 ```
+
+The package also exports `redactText(doc, page, find, opts?)`, the
+single-page helper used by `Page.RedactText`. Match a literal as given
+or scan a regular expression globally. Page boundaries end the search.
 
 `RedactOptions` also controls the RGB marker `color` (default black),
 `scrubMetadata` and `keepAnnotations` (both default false). Pending
@@ -70,7 +77,7 @@ Using the existing redaction/search fixtures (programmatic page builders):
   longer finds it), and paints a marker (content grows a fill op over the quad).
 - **RegExp across multiple occurrences**: a pattern matching several spots
   returns the right count and each region is cleared.
-- **Multi-line match**: a match spanning two lines redacts both line quads.
+- [Multi-line example](../notes/2026-12-16-redaction-coverage.md#search-matches-and-removal-boxes) with two line quads and one occurrence.
 - **Options honored**: `color` sets the marker fill; `scrubMetadata: true` clears
   `/Info` + XMP (assert via `GetMetadata`).
 - **No match → 0, untouched**: `RedactText('absent')` returns `0`, leaves text and

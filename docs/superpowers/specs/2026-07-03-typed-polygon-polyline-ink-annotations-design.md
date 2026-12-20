@@ -5,18 +5,12 @@
 
 ## Context
 
-The annotation model (`src/annotation.ts`, `src/appearance.ts`) ships typed
-create/edit + appearance generation for Text, Stamp,
-Highlight/Underline/StrikeOut/Squiggly, Link, FileAttachment, the geometric
-shapes Line/Square/Circle (sub-issue 1, `i1p`), and FreeText/Popup (sub-issue 3,
-`ur5`). The remaining path-shape subtypes — `/Polygon`, `/PolyLine`, `/Ink` —
-still read back only as the base `Annotation` via `.Dict`, with no typed setters
-(README Limitations).
-
-This sub-issue adds them, mirroring the Line/Square/Circle patterns: a live-dict
-handle class per shape, a `createAnnotation`-based `add*` factory that validates
-before allocating, and a content-stream `/AP /N` built with
-`buildAppearanceXObject` / `installShapeAP`. `Page` methods are thin wrappers.
+The path constructors follow the Line, Square and Circle model from
+`i1p`. Each accepts the `popup` option introduced by
+[FreeText and Popup](2026-07-03-typed-freetext-popup-annotations-design.md)
+(`ur5`). Only the parent draws an appearance. Compare the
+[popup links after saving](../notes/2026-12-18-authoring.md#freetext-callouts-and-popup-windows)
+and the [flattened parent](../notes/2026-12-19-form-removal-and-flattening.md#text-markup-and-popup-windows).
 
 ## Scope
 

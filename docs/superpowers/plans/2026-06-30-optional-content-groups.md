@@ -1,5 +1,7 @@
 # Optional Content Groups (Layers / OCG) Implementation Plan
 
+> **Historical plan.** `3sn` added [visibility expressions](../specs/2026-07-01-ocmd-ve-design.md). Membership checks include references under `/Not` even when the expression hides the drawing.
+
 > `10p` cleans up indirect membership dictionaries. `lzf` also removes
 > [properties pointing directly to a deleted layer](../notes/2026-12-19-layer-removal.md#check-a-direct-layer-reference).
 

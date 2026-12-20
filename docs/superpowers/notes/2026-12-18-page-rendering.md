@@ -125,12 +125,20 @@ compare current PDF rasterization with recorded Chrome images. Follow
 to exercise current SVG under Chrome and resvg. A change to SVG alone
 can leave the offline pixel tests green.
 
-Compare the two inner-Multiply fixtures. Cyan over a transparent group
-backdrop stays cyan. Over the yellow page it turns green. Keep clips
-on painted path leaves to avoid an extra stacking context. Test the
-asymmetric nested clip as well. The group examples check isolation and
-opacity. SVG has no per-element knockout reset. Use a built-in raster
-render when this difference matters.
+### Group isolation
+
+Use [the full-opacity pair](../../../README.md#check-group-isolation)
+for `vp8`. In `isolatedBlendGroupPdf(true)` the outer blend is Normal.
+Only the group's contents request Multiply. At (100, 100) expect cyan
+for `true` and green for `false`. Both pages must stay yellow at (20, 20).
+The half-opacity `isolatedGroupPdf` tests group opacity separately.
+
+Check the SVG string for `style="isolation:isolate"` on the isolated
+group at opacity 1 and `mix-blend-mode:multiply` on the path. For
+`false` the path must reach the page. A clip wrapper can isolate it
+by accident, so check the clip on the path itself. Also test the
+asymmetric nested clip. The [mutation record](../../../test/fixtures/svg/PROVENANCE.md#group-isolation-at-full-opacity)
+distinguishes removing the group buffer from removing a CSS declaration.
 
 ## Run locally
 

@@ -42,6 +42,8 @@ npm test -- test/editcontent.test.ts test/editcontent-own-resources.test.ts test
    named by a surviving `Tf` can remain even if the show was removed.
    Check `/Info` and catalog XMP with and without `scrubMetadata`. Compare a
    text search with no matches against an explicit empty rectangle list.
+   A [match with no glyphs](2026-12-16-redaction-coverage.md#search-matches-and-removal-boxes)
+   can also trigger a metadata scrub.
 3. **Marker and public API (`638.7`, `638.8`).** Check black and custom RGB
    fills. Verify the rectangle against its two corners. `doc.Redact(1, ...)`
    targets `doc.Pages[0]`. An incremental save after redaction must fail.
@@ -70,7 +72,8 @@ baked while the field remains in `/AcroForm`.
 
 Check the state named by `/AS` and the placement of a transformed `/BBox`.
 Test a missing `/AP` separately from a present appearance with no matching
-state. Inspect skipped annotations and a popup whose parent was baked.
+state. Compare [standalone and attached popups](2026-12-19-form-removal-and-flattening.md#text-markup-and-popup-windows).
+A popup never contributes to the count, even when it leaves the page.
 The [tag and hybrid checks](2026-12-19-form-removal-and-flattening.md)
 cover the structure tree and XFA. [Apply redaction marks](2026-12-16-redaction-coverage.md#pending-marks-and-flattening)
 before either operation if removal is intended.

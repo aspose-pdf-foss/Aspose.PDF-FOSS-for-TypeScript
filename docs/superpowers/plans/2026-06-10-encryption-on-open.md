@@ -1,11 +1,16 @@
 # Encryption support on Open Implementation Plan
 
+> `u91` is complete. These steps record the original implementation.
+> The [current reader](../../../README.md#open-encrypted-pdfs) reports
+> authentication separately from permissions. Task 10 reflects the later
+> change to preserve supported encryption on save.
+
 > `9w91.2` extends Standard input through V6/R7 with authenticated AESV4 values.
 > See the [verification guide](../notes/2026-12-17-secure-input-trust-and-output.md).
 
 > **For agentic workers:** REQUIRED SUB-SKILL: Use superpowers:subagent-driven-development (recommended) or superpowers:executing-plans to implement this plan task-by-task. Steps use checkbox (`- [ ]`) syntax for tracking.
 
-**Goal:** Open RC4, AES-128, and AES-256 encrypted PDFs (empty or correct password) so strings/streams decrypt transparently and `Save()` round-trips to plaintext.
+**Goal:** Open RC4, AES-128, and AES-256 encrypted PDFs (empty or correct password) so strings/streams decrypt transparently and callers can request a plaintext copy explicitly.
 
 **Architecture:** A self-contained `src/crypto.ts` exposes vector-pinned ciphers (hand-rolled RC4, Node AES-CBC) plus standard-security-handler key derivation, wrapped in a `Decryptor`. `Document.Open` builds the decryptor from the `/Encrypt` dict and, inline in its existing `parseEntry` closure, decrypts each top-level `offset` object by its `num`/`gen`. Objects from object streams and the `/Encrypt` dict are exempt. A test-only encryptor in `test/helpers/` produces fixtures.
 
@@ -1211,69 +1216,22 @@ git commit -m "test: password validation and EncryptMetadata=false (u91)"
 
 ---
 
-### Task 10: `Save()` round-trips an opened encrypted PDF to plaintext
+### Task 10: Verify both save paths
 
-**Files:**
-- Test: `test/encryption.test.ts`
-- Modify: `src/document.ts` (optional defensive cleanup only)
+The original plaintext-only expectation was superseded by
+[encryption preservation](../specs/2026-09-03-preserve-encryption-on-save-design.md).
+Run the [reader and writer checks](../notes/2026-12-16-protected-document-interoperability.md#password-protected-inputs).
 
-**Note:** `serializeDocument` (verified in `src/serializer.ts`) rebuilds the
-output trailer from scratch with only `/Size`, `/Root`, `/Info`, `/ID`, and
-mark-sweeps reachable objects from `/Root`+`/Info`. The `/Encrypt` trailer entry
-is therefore never emitted, and the orphaned Encrypt object is swept. So this
-test should **pass immediately** — it characterizes existing behavior. No
-production change is required; the optional `delete('Encrypt')` in Step 3 is
-belt-and-suspenders only.
-
-- [ ] **Step 1: Write the characterization test**
-
-```ts
-// add to test/encryption.test.ts
-describe('Save: round-trips an opened encrypted PDF to plaintext', () => {
-  it('drops /Encrypt and re-opens without a password', () => {
-    const { bytes } = buildEncryptedPdf(
-      { cipher: 'aes128', V: 4, R: 4, length: 128 },
-      { info: { Title: 'RoundTrip' }, pageContents: ['BT (rt) Tj ET'] },
-    );
-    const out = Document.Open(bytes).Save();
-    // Output must not be flagged encrypted.
-    expect(Buffer.from(out).toString('latin1')).not.toContain('/Encrypt');
-    // Re-open with no password and verify content survived.
-    const re = Document.Open(out);
-    expect(re.GetMetadata().title).toBe('RoundTrip');
-    const contents = re.resolve(re.Pages[0].Dict.get('Contents'));
-    if (isStream(contents)) expect(dec.decode(inflateStream(contents))).toBe('BT (rt) Tj ET');
-    else throw new Error('contents not a stream');
-  });
-});
+```sh
+npm test -- test/encryption.test.ts test/preserve-encryption.test.ts
 ```
 
-- [ ] **Step 2: Run the test**
-
-Run: `npx vitest run test/encryption.test.ts -t "round-trip"`
-Expected: PASS (characterizes the serializer already omitting `/Encrypt`). If it
-unexpectedly FAILS, apply the optional cleanup in Step 3.
-
-- [ ] **Step 3 (optional, only if Step 2 failed): make the intent explicit in `Save`**
-
-In `src/document.ts`, change `Save`:
-
-```ts
-Save(): Uint8Array {
-  // Opened-encrypted documents hold plaintext in the live map; drop the stale
-  // /Encrypt ref so the orphaned Encrypt object is swept (the serializer already
-  // rebuilds the trailer without it, so this is defensive only).
-  if (this.trailer.has('Encrypt')) this.trailer.delete('Encrypt');
-  return serializeDocument(this.objects, this.trailer);
-}
-```
-
-- [ ] **Step 4: Commit**
-
-```bash
-git add test/encryption.test.ts src/document.ts
-git commit -m "test: opened encrypted PDF round-trips to plaintext via Save (u91)"
-```
+- On the first copy, call `Save()` and reopen using the original password.
+  Check the trailer's `/Encrypt` and the recovered page content.
+- On the second copy, call `Save({ incremental: false, encrypt: false })`.
+  Reopen without credentials and check that `/Encrypt` is absent.
+- Use the explicit save option to request plaintext. Removing an entry
+  from the live trailer bypasses the intended save contract.
 
 ---
 
@@ -1309,22 +1267,18 @@ git add src/index.ts
 git commit -m "chore: export OpenOptions + InvalidPasswordError (u91)"
 ```
 
-- [ ] **Step 4: Close the issue and push**
-
-```bash
-bd close aspose-pdf-foss-for-ts-u91 --reason="RC4/AES-128/AES-256 decrypt on Open with empty + correct password; Save round-trips to plaintext; tests green"
-bd remember "Encryption-on-Open shipped (u91): src/crypto.ts standard security handler. RC4 (V2/R3), AES-128 (V4/R4 AESV2), AES-256 (V5/R6 AESV3). Decryption inline in Document.Open's parseEntry for top-level offset objects by num/gen; objstm-contained objects and the /Encrypt dict are exempt. Open(buf,{password}) / OpenFile(name,{password}); empty default; wrong/missing -> InvalidPasswordError. Save() strips /Encrypt -> plaintext output. Fixtures via test/helpers/encrypt-pdf.ts (reuses crypto.ts derivation); primitives pinned to public vectors. Not done: writing encrypted output, PubSec, SASLprep."
-git pull --rebase
-git push
-git status
-```
-
-Expected: `bd close` succeeds; `git status` shows "up to date with origin".
+The original issue is closed. Later save behaviour is tracked by the
+[save tests](../../../test/preserve-encryption.test.ts).
 
 ---
 
 ## Self-Review Notes
 
-- **Spec coverage:** RC4 (T1,T5), AES-128 (T2,T6), AES-256/R6 hash (T2,T7), key derivation A2/A1 (T3) and A2.A/2.B (T7), crypt filters (T5), password param + validation (T5,T7,T9), object-stream exemption (T5,T8), `/Encrypt`+`/ID` exemption (T5), Save strips `/Encrypt` (T10), testing strategy with pinned primitives (T1–T3) — all mapped.
-- **Verified against the codebase (no longer open):** `Metadata` fields are lowercase (`src/metadata.ts`); `serializeDocument` rebuilds the trailer with only `/Root`+`/Info`+`/ID` and mark-sweeps from `/Root`+`/Info`, so it already omits `/Encrypt` (`src/serializer.ts`, drove the Task 10 rewrite); `src/index.ts` uses `export` / `export type` re-exports (drove Task 11).
-- **One verification point left for the implementer:** the object-stream emitter in Task 8 must match `src/objstm.ts`'s expectations for `/First`, `/N`, and the integer-pair header — verify against that file while implementing.
+- **Spec coverage:** RC4 (T1,T5), AES-128 (T2,T6), AES-256/R6 hash (T2,T7), key derivation A2/A1 (T3) and A2.A/2.B (T7), crypt filters (T5), password param + validation (T5,T7,T9), object-stream exemption (T5,T8), `/Encrypt`+`/ID` exemption (T5), preserved and plaintext output (T10), testing strategy with pinned primitives (T1–T3) — all mapped.
+- `Metadata` fields are lowercase. The public exports include `OpenOptions`
+  and `InvalidPasswordError`. The writer handles `/Encrypt` according to the
+  selected save mode.
+
+- The [object-stream test](../../../test/encryption.test.ts) checks that
+  the title in the embedded Info dictionary survives a single decryption
+  of the containing stream.

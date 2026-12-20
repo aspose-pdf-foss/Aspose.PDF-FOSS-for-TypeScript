@@ -5,7 +5,9 @@ import {
 import { UnsupportedFeatureError } from './errors.js';
 import { filterList, encodeFilter, decodeStream } from './filters.js';
 
-/** Byte-filters this pass can re-encode a stream into. */
+/** Full-save targets. ASCII encoders wrap the existing bytes and keep
+ *  inner decode parameters aligned. The other targets replace the chain.
+ *  FlateDecode is accepted as input but is not a target for this pass. */
 export type StreamFilterName =
   | 'ASCII85Decode' | 'ASCIIHexDecode' | 'LZWDecode' | 'RunLengthDecode' | 'BrotliDecode';
 

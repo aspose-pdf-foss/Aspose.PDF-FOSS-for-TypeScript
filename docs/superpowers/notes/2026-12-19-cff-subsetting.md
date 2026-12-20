@@ -1,8 +1,38 @@
-# Verify CFF subsets in authored PDFs
+# Verify CFF subsets and simple font optimization
 
 Issue `y18` covers text drawn with an `EmbeddedFont` from `AddFont` or
 `AddFontFile`. Start with [the README label](../../../README.md#check-an-opentype-cff-subset).
 For a PDF that already contains font programs, see [Optimize](../../../README.md#optimize-fonts-images-and-structure).
+
+## Simple fonts in existing PDFs
+
+For `4by`, run [the font-only example](../../../README.md#check-simple-font-subsetting)
+on PDFs from [build-optimize-pdf.ts](../../../test/helpers/build-optimize-pdf.ts).
+These are the results with the default fixture sizes. Compare counts
+and reasons first because compression can affect byte savings.
+
+| Input | Retained | Dropped | Result |
+|---|---:|---:|---|
+| `buildSimpleTtfPdf({ encoding: name('WinAnsiEncoding') })` | 2 | 198 | 3,884 stream bytes saved |
+| `buildSimpleCffPdf()` | 2 | 6 | 75 stream bytes saved |
+| `buildSimpleTtfPdf({ cmap: buildCmapTable([]) })` | — | — | `TrueType font has no usable cmap subtable` |
+
+All three reopened with matching extracted text. Inspect the retained
+outlines as well. In the Type1C example `.notdef` and A survive, the
+program stays name-keyed and an unused CharString is blank. The
+[usage tests](../../../test/glyphusage.test.ts) also exercise conflicting
+mappings. The [optimizer tests](../../../test/optimize.test.ts) verify that
+a shared program keeps glyphs reached through different dictionaries
+and that an annotation appearance can be the sole user of a glyph.
+
+A [predefined charset](2026-12-17-scanned-images-and-embedded-fonts.md#check-the-selected-glyph)
+can provide names. A predefined CFF Encoding has no embedded code map
+for the scanner. If the PDF also omits `/Encoding`, an unresolved
+shown code leaves the program intact.
+
+```sh
+npm test -- test/glyphusage.test.ts test/fontshrink.test.ts test/optimize.test.ts test/optimize-otto.test.ts test/cff-predefined.test.ts
+```
 
 ## Measure the font program
 

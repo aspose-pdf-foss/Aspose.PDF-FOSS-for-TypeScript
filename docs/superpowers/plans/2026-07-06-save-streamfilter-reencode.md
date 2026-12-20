@@ -1,5 +1,7 @@
 # Save({ streamFilter }) Re-encode Pass Implementation Plan
 
+> **Historical plan.** `3jf` shipped. The [current pass](../specs/2026-07-06-save-streamfilter-reencode-design.md) also supports Brotli. ASCII targets cover eligible payloads only. Classic files can still contain binary bytes.
+
 > **For agentic workers:** REQUIRED SUB-SKILL: Use superpowers:subagent-driven-development (recommended) or superpowers:executing-plans to implement this plan task-by-task. Steps use checkbox (`- [ ]`) syntax for tracking.
 
 **Goal:** Add a `Save({ streamFilter })` option that re-encodes eligible data streams document-wide with a chosen byte-filter — ASCII targets armor over existing compression, LZW/RunLength replace it — sequenced correctly with the encrypt pass.
@@ -636,8 +638,8 @@ In the API overview (near the `Save`/`Save({ compressed })` documentation), add:
   `[/ASCII85Decode /FlateDecode]`), producing 7-bit-clean stream contents while
   keeping compression; `LZWDecode`/`RunLengthDecode` fully re-encode. Image-codec
   streams (`DCTDecode`/`CCITTFaxDecode`/`JPXDecode`/`JBIG2Decode`), XMP `/Metadata`,
-  and structural streams are left untouched. Full 7-bit output is a classic
-  (non-`compressed`) property, since compressed output keeps a binary XRef stream.
+  and structural streams are left untouched. Even classic output can contain
+  binary data. Compressed output also writes a binary XRef stream.
   Not supported with `linearized`.
 ```
 

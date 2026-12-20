@@ -1,5 +1,10 @@
 # Real-World JPEG Regression Fixtures Implementation Plan
 
+> `w6m` shipped. The skipped arithmetic case in Task 4 records the original
+> failure. `hof` fixed DAC parsing and enabled the test. `ehd` and `66o`
+> added gray, RGB 4:4:4, CMYK and YCCK. Use the [current comparisons](../../../test/fixtures/jpeg/PROVENANCE.md#comparing-the-libjpeg-images)
+> for the bounds and measured values after centred chroma interpolation.
+
 > `fdcy.4–5` cover centred chroma sampling and standalone SOF3 at 2–16 bits.
 > See the [verification guide](../notes/2026-12-17-scanned-images-and-embedded-fonts.md).
 

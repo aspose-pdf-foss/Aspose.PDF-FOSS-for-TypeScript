@@ -3,12 +3,12 @@
 Issue: `aspose-pdf-foss-for-ts-57b`
 Date: 2026-07-16
 
-## Problem
+## Result
 
-`page.ToImage()` and `page.ToSvg()` interpret only the page content stream.
-Annotation and widget `/AP` appearance streams are ignored, so a signed,
-annotated, or filled document renders incompletely — a stamp, a filled text
-field, or a signature appearance is simply absent from the output.
+`57b` added normal appearances to static renders. `vdp` then aligned
+[flattening](../../../README.md#flatten-annotations-and-forms) with
+rendering. Both skip popup windows, including an open popup with a
+usable appearance. The original implementation sequence follows.
 
 ## Approach
 
@@ -19,15 +19,12 @@ depth + cycle guards. The feature is therefore a post-content pass over
 `/Annots` that reuses `drawForm`. SVG and raster both light up with no backend
 changes.
 
-The appearance-selection rules (`/AP /N`, `/AS`, `/F`, `/Rect`+`/BBox`+`/Matrix`
-placement) already exist in `src/flatten.ts`, but in a doc-mutating form
-(`allocObject` promotes an inline `/AP` stream to an indirect object so it can be
-shared from `/Resources`). Rendering must not mutate the document, so the rules
-move to a new read-only module that both consumers build on.
+Both consumers use the read-only appearance resolver. Only flattening
+allocates new indirect objects for the page's resources.
 
 ## Components
 
-### `src/annotappearance.ts` (new)
+### `src/annotappearance.ts`
 
 The single home for the `/AP` resolution rules. Read-only — never mutates the
 document.
@@ -43,60 +40,34 @@ export function isAnnotVisible(doc: Document, annot: PdfDict): boolean;
 export function resolveAppearance(doc: Document, annot: PdfDict): AnnotAppearance | undefined;
 ```
 
-`isAnnotVisible` is false for `/F` bit 2 (Hidden, value 2), `/F` bit 6 (NoView,
-value 32), and `/Subtype /Popup`.
+`isAnnotVisible` rejects Hidden (flag 2), NoView (flag 32), `/Popup`
+and annotations hidden by the default optional-content configuration.
+Rendering, drawn-text search and flattening share this check.
 
-`resolveAppearance` returns `undefined` when there is no usable appearance: no
-`/AP`, an `/N` state subdictionary with no matching `/AS`, a missing `/BBox`, or
-a degenerate placement. Returning the un-promoted `entry` alongside the resolved
-`stream` lets each consumer take what it needs.
+`resolveAppearance` selects the normal stream or the state named by
+`/AS`. A missing `/AP` allows a supported viewer fallback, including
+text markup. An unusable existing `/AP` suppresses that fallback.
+A missing bounding box or degenerate placement can also prevent painting.
 
-### `src/flatten.ts` (refactor)
+### `src/flatten.ts`
 
-`normalAppearanceRef` and `numArray` collapse into a thin wrapper over
-`resolveAppearance`. Its mutation stays local:
+Only flattening promotes a direct appearance to an indirect object for
+the page's XObject resources. It uses `place` for the transformation
+and counts each painted appearance.
 
-```ts
-const a = resolveAppearance(doc, annot);
-const ref = isRef(a.entry) ? a.entry : doc.allocObject(a.stream);
-```
+After the pass, `flattenPageAnnots` checks the remaining popups against
+the set of dictionaries baked on this page. A popup can appear before
+its parent. Removing it with the baked parent prevents `/Parent` from
+keeping the old annotation reachable on save. A standalone popup or a
+popup whose parent survived stays in `/Annots`. See the [green square
+and yellow popup checks](../notes/2026-12-19-form-removal-and-flattening.md#text-markup-and-popup-windows).
 
-and it uses `a.place` for the `cm` it emits.
+### `src/pagerender.ts`
 
-Flatten **keeps its own `flags()` check** (Hidden | NoView) and does *not* adopt
-`isAnnotVisible`, because that predicate also excludes `/Popup` and adopting it
-would silently change flatten's behavior. Only the appearance *resolution* is
-shared; the *visibility policy* stays per-consumer for now. Flatten's behavior
-across this refactor is therefore unchanged — see Out of Scope, and
-`aspose-pdf-foss-for-ts-vdp` for converging the two predicates.
-
-This means `isAnnotVisible` has exactly one caller (the render pass) on landing.
-That is intentional: it keeps `annotappearance.ts` the home for *all* the `/AP`
-display rules rather than splitting them across two modules, and `vdp` makes it
-the second caller.
-
-### `src/pagerender.ts` (extend)
-
-```ts
-export interface InterpretOptions { annotations?: boolean }
-
-export function interpret(doc, page, base, sink, opts?: InterpretOptions): void {
-  const ctx = { doc, sink, resources: page.Resources, depth: 0, seen: new Set() };
-  walk(ctx, page.Contents, initialState(base));
-  if (opts?.annotations !== false) drawAnnots(ctx, page, base);
-}
-```
-
-`drawAnnots` iterates `/Annots`, and for each entry that resolves to a dict,
-passes `isAnnotVisible`, and yields an `AnnotAppearance`:
-
-```ts
-drawForm(ctx, { ...initialState(mul(ap.place, base)) }, ap.stream);
-```
-
-Each annotation starts from a **fresh** `initialState`. Annotations do not
-inherit page graphics state, and one annotation must not leak color, clip, or
-text state into the next.
+[`interpret`](../../../src/pagerender.ts) walks page content and then
+calls `drawAnnots` unless `annotations` is false. Each visible annotation
+with a usable appearance starts with a fresh graphics state. Its colour,
+clip and text state cannot leak into the next annotation.
 
 ### Matrix composition
 
@@ -117,12 +88,10 @@ output pass `annotations: false`.
 
 ## Error handling
 
-`renderPageToSvg` / `renderPageToPng` already wrap `interpret` in a try/catch
-and degrade — whatever composited before a failure still renders. That
-granularity is too coarse for the annotation pass: one malformed appearance
-would drop every remaining annotation. Each annotation's `drawForm` call gets
-its own try/catch, so a bad `/AP` costs only itself. Page-content behavior is
-unchanged, and the "never throws" contract of both entry points holds.
+`drawAnnots` handles errors around each `drawForm` call. In ordinary
+preview mode a malformed appearance can be skipped while following
+annotations still draw. Strict mode propagates the failure. Resource
+limits are rethrown in both modes.
 
 ## Testing
 
@@ -141,22 +110,14 @@ dictionary), the fixture builds the annotation dict directly.
 - a widget `/AS` selects the right `/N` sub-state (checkbox on vs. off)
 - a filled text field and a signature appearance render
 - `annotations: false` suppresses the pass
-- an annotation with no `/AP`, and one with an `/AS` naming a missing state, are
-  silent no-ops
+- supported annotations without `/AP` can draw a fallback
+- a missing `/AS` match in an existing state dictionary prevents painting
 - a malformed `/AP` does not suppress a following good annotation
-- existing render tests stay green (verified: no current render test fixture
-  carries annotations, so the default-on change disturbs none of them)
 
-Existing `test/flatten*.test.ts` must stay green across the refactor — it is the
-regression net proving the extracted rules did not change meaning.
-
-## Documentation
-
-- README *Rendering (page → PNG)* and *SVG rendering is preview-grade* bullets:
-  state that `/AP` appearances composite by default and how to opt out.
-- README line ~915 still claims "annotation flattening is out of scope", stale
-  since flatten shipped. Fixed in passing.
-- `CLAUDE.md` architecture overview: add `annotappearance.ts` to the module map.
+The [flattening tests](../../../test/flatten-annotations.test.ts) check
+the draw count, retained annotations and full-save reachability. The
+[tagged cases](../../../test/flatten-struct.test.ts) distinguish a
+painted parent from a discarded popup.
 
 ## Out of Scope
 
@@ -165,12 +126,6 @@ regression net proving the extracted rules did not change meaning.
   and every viewer composites `/N`. The issue's acceptance criteria mention
   `/D`; it is dropped as YAGNI. `/AS` is still honored — it selects the
   sub-state *within* `/N`.
-- **Flatten's `/Popup` handling.** `flattenPageAnnots` currently bakes `/Popup`
-  annotations, which the new `isAnnotVisible` excludes. Routing flatten through
-  the predicate would fix that, but it changes existing flatten behavior, so it
-  is filed separately as `aspose-pdf-foss-for-ts-vdp`. This work therefore
-  shares only appearance *resolution* with flatten, not the *visibility
-  predicate*, and preserves flatten's current behavior exactly.
 - Tiling patterns, soft masks, blend modes, transparency groups inside
   appearance streams — they degrade exactly as they do in page content today
-  (tracked by `aspose-pdf-foss-for-ts-a6i`).
+  (see [transparency groups](2026-07-21-render-transparency-design.md)).

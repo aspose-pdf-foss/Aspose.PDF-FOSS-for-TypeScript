@@ -1,5 +1,7 @@
 # Page MediaBox/CropBox Setters Implementation Plan
 
+> **Historical plan.** `31b` shipped. Both setters now mark the document modified. Check [inheritance and save behaviour](../notes/2026-12-19-page-layout-and-output.md#page-boundaries).
+
 > **For agentic workers:** REQUIRED SUB-SKILL: Use superpowers:subagent-driven-development (recommended) or superpowers:executing-plans to implement this plan task-by-task. Steps use checkbox (`- [ ]`) syntax for tracking.
 
 **Goal:** Add `MediaBox` and `CropBox` setters to `Page` that write the page's own live dict, overriding inherited values (issue aspose-pdf-foss-for-ts-31b).

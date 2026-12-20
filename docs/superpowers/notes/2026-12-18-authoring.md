@@ -23,6 +23,30 @@ before inspecting its structure, resources or catalog.
 npm test -- test/readme-api.test.ts test/table-rowspan.test.ts test/tablespan.test.ts test/table-authoring-tagged.test.ts test/table-tagged.test.ts test/table-slice-identity.test.ts test/flow-table.test.ts test/flow-overtall.test.ts test/tiling.test.ts test/tiling-pattern.test.ts test/template.test.ts test/template-place.test.ts test/svg-embed.test.ts test/docaction.test.ts test/docjs.test.ts test/nametree.test.ts test/pdfaconvert.test.ts test/pdfxconvert.test.ts
 ```
 
+## FreeText callouts and popup windows
+
+For `ur5`, reopen the [callout example](../../../README.md#add-a-freetext-callout-and-popup).
+The page has two annotations. Compare their underlying dictionaries,
+since resolving `Parent` can create a new handle.
+
+| Check | Result after saving |
+|---|---|
+| FreeText leader | `Intent` was `FreeTextCallout` and `CalloutEnding` was `OpenArrow`. The tip at (80, 600) has eight points of padding. |
+| Box and padded extent | `InnerRect` was `[160, 620, 340, 670]` and `Rect` was `[72, 592, 340, 670]`. |
+| Popup placement | `Rect` was `[340, 570, 540, 670]`, `Open` was true and `/AP` was absent. |
+| Reciprocal links | `popup.Parent?.Dict === note.Dict` and `doc.resolve(note.Dict.get('Popup')) === popup.Dict` were both true. |
+
+Repeat with `popup: { open: true }` on `AddFreeText` instead of a separate
+call. The [annotation tests](../../../test/annotation.test.ts) cover both
+creation paths, four- and six-number leaders and malformed inputs.
+Compare [what remains after flattening](2026-12-19-form-removal-and-flattening.md#text-markup-and-popup-windows)
+and [what a renderer draws](../../../README.md#update-a-freetext-appearance)
+after editing the parent's text.
+
+```sh
+npm test -- test/annotation.test.ts test/ap-font-key.test.ts test/annot-freetext-style.test.ts test/freetext-rich.test.ts
+```
+
 ## FreeText appearance fonts
 
 For `cu3b`, check the [saved callout](../../../README.md#update-a-freetext-appearance)

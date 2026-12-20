@@ -190,8 +190,8 @@ describe('outline destinations by name', () => {
   });
 
   it('survives a page insertion that shifts every later page number', () => {
-    // The whole point over a page-number dest: that one is resolved at write
-    // time, so inserting ahead of it silently retargets the bookmark.
+    // Both targets follow the same page object. The explicit destination
+    // reads back with its new number, while the named one retains its key.
     const doc = open();
     doc.SetNamedDestination('ch3', { page: 3 });
     doc.SetOutlines([

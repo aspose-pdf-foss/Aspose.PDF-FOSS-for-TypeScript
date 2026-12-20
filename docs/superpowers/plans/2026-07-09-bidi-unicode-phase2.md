@@ -1,5 +1,7 @@
 # Bidi + Unicode Data (Phase 2) Implementation Plan
 
+> **Historical plan.** [The `5pz` assessment](../specs/2026-07-10-unicode-normalization-assessment.md) deferred NFC and NFD conversion. The combining-class lookup alone does not reorder input.
+
 > **For agentic workers:** REQUIRED SUB-SKILL: Use superpowers:subagent-driven-development (recommended) or superpowers:executing-plans to implement this plan task-by-task. Steps use checkbox (`- [ ]`) syntax for tracking.
 
 **Goal:** Ship a pure, dependency-free Unicode foundation — a UCD data generator, the generated `src/unicode-data.ts`, and a fully UAX #9-conformant `src/bidi.ts` — verified against the official `BidiCharacterTest.txt`.

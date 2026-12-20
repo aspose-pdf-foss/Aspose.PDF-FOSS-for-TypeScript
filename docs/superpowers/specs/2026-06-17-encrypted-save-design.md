@@ -1,5 +1,10 @@
 # Encrypted Save — Design Spec (Phase 2a)
 
+> The original writer followed the `u91` reader and assumed plaintext
+> by default. [Current save behaviour](../../../README.md#open-encrypted-pdfs)
+> preserves supported input encryption. Use the [round-trip checks](../notes/2026-12-16-protected-document-interoperability.md#password-protected-inputs)
+> when testing an opened file.
+
 > `9w91.2` requires an explicit rewrite for AESV4. `9w91.5` records legacy writer limits.
 > See the [verification guide](../notes/2026-12-17-secure-input-trust-and-output.md).
 
@@ -7,11 +12,9 @@ Date: 2026-06-17
 
 ## Context
 
-The library decrypts on open (RC4, AESV2, AESV3 via the standard security
-handler in `crypto.ts`) but always writes **unencrypted** output — the #1 entry
-in the README Limitations. This spec adds **encrypted Save**: producing PDFs
-protected with the standard security handler, round-trippable through the
-existing `buildDecryptor`.
+When this work began, the `u91` reader opened RC4, AESV2 and AESV3
+documents but the writer produced plaintext. This design added
+password-protected output that could be reopened by the same reader.
 
 This is **Phase 2a** of the content/secure-output roadmap
 (`docs/superpowers/specs/2026-06-17-content-authoring-design.md`). It is
@@ -36,10 +39,10 @@ serializer, not on the Phase 1 drawing layer.
 - Public-key (`PubSec`) encryption — standard handler only.
 - SASLprep / Unicode password normalization for R6 (matches the read side's
   documented limitation; passwords are UTF-8 encoded as-is).
-- Re-encrypting in place / incremental update — `Save` always rewrites the whole
-  document, as today.
-- Changing the default: omitting `encrypt` yields the exact plaintext output of
-  today (regression-protected).
+- The original writer covered full rewrites. The later
+  [preservation design](2026-09-03-preserve-encryption-on-save-design.md)
+  covers encrypted incremental updates and the current default when
+  `encrypt` is omitted.
 
 ## Public API
 

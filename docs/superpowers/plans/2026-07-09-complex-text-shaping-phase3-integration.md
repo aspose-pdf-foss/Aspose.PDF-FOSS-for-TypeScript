@@ -1,5 +1,7 @@
 # Complex-text Shaping Phase 3 — Integration Implementation Plan
 
+> **Historical plan.** [`5pz` assessed normalization](../specs/2026-07-10-unicode-normalization-assessment.md) after integration. Check [both input spellings](../notes/2026-12-17-codecs-standards-and-loaders.md#normalization-and-font-coverage) when a font misses combining marks.
+
 > **For agentic workers:** REQUIRED SUB-SKILL: Use superpowers:subagent-driven-development (recommended) or superpowers:executing-plans to implement this plan task-by-task. Steps use checkbox (`- [ ]`) syntax for tracking.
 
 **Goal:** Wire the already-shipped OpenType layout core (Phase 1, `otlayout.ts`) and Unicode/bidi core (Phase 2, `bidi.ts`/`unicode-data.ts`) into the text-authoring API so `Page.AddText` / `Page.AddTextBlock` shape complex scripts (Arabic joining + ligatures, GSUB substitution, GPOS kerning + marks, bidi/RTL reordering) with embedded OpenType fonts — opt-in per font and per call — while leaving the Standard-14 and non-shaped embedded paths byte-for-byte identical.

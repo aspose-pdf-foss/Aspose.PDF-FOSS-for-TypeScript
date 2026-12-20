@@ -1,7 +1,9 @@
 # Isolated Group Inner-Blend Buffering Implementation Plan
 
-> `0k7` added Chrome reference images cross-checked with resvg.
-> See the [current SVG checks](../notes/2026-12-18-page-rendering.md#svg-transparency-checks).
+> `vp8` fixed buffering. Both [reference images](../../../test/fixtures/svg/PROVENANCE.md#group-isolation-at-full-opacity)
+> are now committed. The proposed attribute check below is historical.
+> `k01` switched to CSS and `7wg` moved path clips onto leaves.
+> Use the [current checks](../notes/2026-12-18-page-rendering.md#group-isolation).
 
 > **For agentic workers:** REQUIRED SUB-SKILL: Use superpowers:subagent-driven-development (recommended) or superpowers:executing-plans to implement this plan task-by-task. Steps use checkbox (`- [ ]`) syntax for tracking.
 

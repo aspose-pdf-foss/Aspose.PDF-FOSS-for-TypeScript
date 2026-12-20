@@ -149,7 +149,8 @@ The only new work is inside `openEnvelopedData`, dispatched by the
   `build-signer.ts` EC/RSA credential builders.
 - **Golden (`pubsec-golden.test.ts`)**: where feasible, confirm our envelopes
   decrypt with the `openssl cms` CLI (bytes we did not produce), gated on CLI
-  availability like the pkcs12 legacy fixture.
+  availability. Only the [legacy PKCS#12 export](../notes/2026-12-16-protected-document-interoperability.md#pkcs12-fixtures)
+  needs a separate legacy-provider probe (`u75`).
 - **Load-bearing proof (repo convention)**: mutate to confirm assertions bite —
   e.g. swap a group's permission bytes and confirm the wrong-permissions
   assertion fails; corrupt the derived KEK and confirm the EC round-trip fails.

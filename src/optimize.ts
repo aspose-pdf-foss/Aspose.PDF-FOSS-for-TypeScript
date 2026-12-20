@@ -21,6 +21,8 @@ import { decodeStream, encodeStream } from './filters.js';
 /** The lossless dr, fonts, dedup and compress passes default to true.
  *  Supply images explicitly to enable lossy image optimization. */
 export interface OptimizeOptions extends OperationControlOptions {
+  /** Subset embedded programs, including simple TrueType and Type1C.
+   *  A shared program needs complete usage information from every user. */
   fonts?: boolean;
   dedup?: boolean;
   compress?: boolean;
@@ -58,6 +60,8 @@ export interface SkippedFont {
 }
 
 export interface OptimizeReport {
+  /** One entry per program replaced with a smaller stream. Glyph IDs
+   *  can remain allocated even when their outlines have been removed. */
   fonts: FontOptimization[];
   /** Fonts left untouched, and why. The first place to look when Optimize
    *  under-delivers. */

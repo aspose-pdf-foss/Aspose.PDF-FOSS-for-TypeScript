@@ -22,7 +22,7 @@ the next page back into one logical `Table`.
 - Borderless-table continuation beyond what per-page extraction already finds.
 - Reflow / merge of spanning cells across the page seam.
 - Continuations whose column count changes across the break.
-- Rotated / skewed tables (tracked separately: `5ct`).
+- [Per-page orientation](2026-07-02-rotated-skewed-table-extraction-design.md) shipped in `5ct`. Stitching does not reconcile different coordinate frames.
 
 ## API surface
 
@@ -62,7 +62,9 @@ pageSpans?: { page: number; quad: Rect }[];
 ```
 
 - `Table.quad` remains the **leader** (first-page) table's quad.
-- Cell `quad`s remain page-space (unchanged, page-local).
+- Each cell retains its original coordinates. Rotated geometry uses
+  upright axes. `pageSpans` has no angle field, so keep the individual
+  page detections when mapping cells back to page space.
 - A single-page table has `pageSpans === undefined`, preserving current output.
 
 ## Algorithm

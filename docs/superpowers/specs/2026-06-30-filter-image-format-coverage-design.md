@@ -81,7 +81,7 @@ New modules:
   byte 0–127 → copy n+1 literals, 129–255 → repeat next byte 257−n times, 128 =
   EOD).
 - **`src/ccitt.ts`** — CCITT Group 3 (1D / 2D) and Group 4 (T.6) decoder
-  producing 1-bit-per-pixel packed rows. Honors `CCITTFaxDecodeParms`: `K`
+  producing [packed one-bit rows](2026-07-01-ccitt-group3-and-g4-hardening-design.md) (`2qx`). Reads `/DecodeParms` including `K`
   (< 0 → G4, 0 → G3 1D, > 0 → G3 2D mixed), `Columns` (default 1728), `Rows`,
   `BlackIs1` (default false), `EncodedByteAlign` (default false), `EndOfBlock`
   (default true). `EndOfLine` tolerated.
@@ -114,19 +114,14 @@ to a single-filter chain. An empty / missing `/Filter` returns `s.raw`.
 
 `decodeStream` calls `applyDecodeFilters` and throws if `terminal` is set.
 
-### Image read — `Image.Decode()`
+### Image read — `ImageInfo.Decode()`
 
-```
-const { bytes, terminal } = applyDecodeFilters(stream.raw, filters, parms);
-if (!terminal) return bytes;                       // Flate/LZW/etc. → samples
-switch (terminal.name) {
-  DCTDecode  → return bytes;                        // JPEG passthrough (unchanged)
-  CCITTFaxDecode → return decodeCcitt(bytes, terminal.parms, width, height);
-  JBIG2Decode / JPXDecode → throw UnsupportedFeatureError;
-}
-```
-
-This makes LZW-coded images decode (previously threw) and adds CCITT G3/G4.
+[imagedecode.ts](../../../src/imagedecode.ts) returns decoded samples
+after ordinary filters and passes JPEG bytes through. For `CCITTFaxDecode`
+or `CCF` it maps the terminal filter's parameters to `CcittParams` and
+calls `decodeCcitt(bytes, params, doc.loadLimits)`. The image height
+supplies the default row count. The column default is 1728. JBIG2
+returns packed bits and JPX returns eight-bit colour samples.
 
 ### Image write — `AddImage` (`imageembed.ts`)
 
@@ -171,9 +166,9 @@ cheap; small binary goldens are checked in where an encoder is not:
   rollover + EarlyChange for LZW). Also assert filter **chains** (e.g.
   `[ASCII85Decode, FlateDecode]`) decode in order, and that
   `LZWDecode` + predictor matches the Flate+predictor result on the same source.
-- **CCITT G3/G4** — uniform all-white / all-black images can be produced by a
-  trivial encoder; a few small mixed-pattern bitmaps ship as checked-in golden
-  vectors. Verify `K<0` (G4), `K=0` (G3 1D), `BlackIs1`, and `EncodedByteAlign`.
+- **CCITT G3/G4** — Compare [packed rows](../../../test/fixtures/ccitt/PROVENANCE.md#group-3-and-group-4-coverage)
+  for negative, zero and positive `K`. Use generated vectors to check
+  `BlackIs1`, `EncodedByteAlign`, mixed row tags and early termination.
 - **CMYK JPEG** — small checked-in golden `.jpg` fixtures (one Adobe-APP14
   inverted, one without); assert `ColorSpace = DeviceCMYK` and the `/Decode`
   array presence/absence.
@@ -191,7 +186,7 @@ stream filter" line, the `AddImage` JPEG/PNG limitation line, and the
 
 ## Implementation phasing
 
-One spec, two landable phases:
+These phases record the original rollout. `2qx` completed Group 3 and hardened Group 4 after the initial decoder.
 
 - **Phase A — decode pipeline + image read routing**
   `filters.ts`, `lzw.ts`, `ascii.ts`; `inflateStream` delegation; `Image.Decode()`

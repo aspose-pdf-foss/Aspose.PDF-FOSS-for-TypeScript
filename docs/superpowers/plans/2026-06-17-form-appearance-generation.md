@@ -1,5 +1,7 @@
 # Form Appearance Generation Implementation Plan
 
+> **Historical plan.** `5qz` expanded [Symbol and ZapfDingbats metrics](../notes/2026-12-19-proof-sheets-and-text.md#symbol-and-zapfdingbats). Each face now has a width table indexed by its own encoding.
+
 > `xv8` · [Check clipping in generated text and choice appearances](../notes/2026-12-18-form-template-editing.md#text-and-choice-clipping).
 > The field generator clips the body after painting the border.
 
@@ -104,7 +106,7 @@ In `src/metrics.ts`, keep the existing `HELVETICA_WIDTHS` array and `measureWinA
 Method per font:
 - **Courier family** (`Courier`, `Courier-Bold`, `Courier-Oblique`, `Courier-BoldOblique`): monospaced — every code that has a glyph in WinAnsi is `600`; codes that are `0` in `HELVETICA_WIDTHS` (control/unused slots) stay `0`. Derive programmatically: `COURIER_WIDTHS = HELVETICA_WIDTHS.map((w) => (w === 0 ? 0 : 600))`. All four Courier variants share this array.
 - **Helvetica family** (`Helvetica-Bold`, `Helvetica-Oblique`, `Helvetica-BoldOblique`) and **Times family** (`Times-Roman`, `Times-Bold`, `Times-Italic`, `Times-BoldItalic`): transcribe each AFM’s WinAnsi widths into a 256-entry array, same shape as `HELVETICA_WIDTHS`. (Oblique/Italic share widths with their upright variant in the AFMs; Bold differs.)
-- **Symbol** and **ZapfDingbats**: these use their own built-in encodings, not WinAnsi. Transcribe their AFM widths indexed by the built-in encoding code. Coverage need only be correct for the codes v1 emits (ZapfDingbats `0x34` `4` check, `0x6C` `l` circle) and otherwise canonical where transcribed; unfilled slots are `0`.
+- **Symbol** and **ZapfDingbats** use their own byte encodings. `5qz` covers all 256 entries for each face, including zero-width gaps. See [the metrics tests](../../../test/metrics.test.ts).
 
 Then:
 

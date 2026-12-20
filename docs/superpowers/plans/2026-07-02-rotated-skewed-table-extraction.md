@@ -1,5 +1,7 @@
 # Rotated / Skewed Table Extraction Implementation Plan
 
+> **Historical plan.** `5ct` shipped. See the [measured cell corners](../notes/2026-12-18-extraction-fidelity.md#rotated-grids) and the [current detector](../specs/2026-07-02-rotated-skewed-table-extraction-design.md) for the angle threshold, region handling and limits.
+
 > **For agentic workers:** REQUIRED SUB-SKILL: Use superpowers:subagent-driven-development (recommended) or superpowers:executing-plans to implement this plan task-by-task. Steps use checkbox (`- [ ]`) syntax for tracking.
 
 **Goal:** Extract tables (ruled and borderless) at an arbitrary uniform rotation angle θ, returning rows/columns/cell text correctly plus the table's `angle`.
@@ -583,4 +585,3 @@ Co-Authored-By: Claude Opus 4.8 <noreply@anthropic.com>"
 - **Detection is text-primary** so a 90° table (whose rules are still axis-aligned in page space) is correctly rotated by its text baseline; rules-mod-90° is only the no-text fallback.
 - **Documented limitations** (from the spec): one dominant θ per page (mixed-angle pages resolve to the dominant orientation); true non-perpendicular shear unsupported; rotated *filled* (non-stroked) rules are dropped by `pathCenterlines`.
 - No README change required beyond noting rotated-table support if the table section enumerates capabilities — check `README.md`'s table-extraction blurb during Task 3 and add a one-line mention if appropriate.
-```

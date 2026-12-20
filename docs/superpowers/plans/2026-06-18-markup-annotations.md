@@ -1,5 +1,10 @@
 # Markup Annotations Implementation Plan
 
+> `vpm` shipped. The [current example](../../../README.md#mark-up-text-on-a-page)
+> uses a highlight at its default 0.4 opacity. The three strokes default
+> to 1. See the [saved appearance checks](../notes/2026-12-19-form-removal-and-flattening.md#text-markup-and-popup-windows)
+> before using the historical snippets below.
+
 > **For agentic workers:** REQUIRED SUB-SKILL: Use superpowers:subagent-driven-development (recommended) or superpowers:executing-plans to implement this plan task-by-task. Steps use checkbox (`- [ ]`) syntax for tracking.
 
 **Goal:** Add the text-markup annotation family — `/Highlight`, `/Underline`, `/StrikeOut`, `/Squiggly` — keyed on `/QuadPoints`, each with a generated `/AP /N` appearance (filled quads for highlight; lines / a zig-zag for the others), honoring `/C` color and `/CA` opacity.
@@ -371,13 +376,13 @@ export function addMarkup(
   });
   const markup = new MarkupAnnotation(doc, dict);
   markup.QuadPoints = quads;
-  if (opts.opacity !== undefined) markup.Opacity = opts.opacity;
+  const opacity = opts.opacity ?? (subtype === 'Highlight' ? 0.4 : 1);
+  if (opts.opacity !== undefined || opacity < 1) markup.Opacity = opacity;
 
   const w = maxX - minX, h = maxY - minY;
   if (w > 0 && h > 0) {
     const g: WidgetGeom = { w, h, rotate: 0 };
     const qs = offsetQuads(quads, minX, minY);
-    const opacity = opts.opacity ?? 1;
     let body = '';
     if (opacity < 1) body += '/GS0 gs\n';
     body += draw(qs, color);
@@ -684,7 +689,10 @@ Co-Authored-By: Claude Opus 4.8 <noreply@anthropic.com>"
 
 ## Notes / follow-ups
 
-- **Highlight opacity:** when `opacity` is omitted, the fill is fully opaque (it covers the underlying text). Blend modes are a Phase 3 non-goal; pass `opacity` (e.g. `0.4`) for a readable highlight. Documented limitation from the design spec's Module C.
-- **QuadPoints order:** drawing assumes the PDF 32000 corner order (1=TL, 2=TR, 3=BL, 4=BR). The fill polygon and the bbox are robust to swapped top/bottom because they min/max over all corners; the squiggly/underline use the quad's own min/max y.
-- **`/CA` mirroring:** opacity is written both to the annotation `/CA` (queryable, honored by viewers) and to a per-form `/ExtGState` so the appearance stream itself is semi-transparent.
+- **Highlight opacity** defaults to 0.4. Use 1 for an opaque fill.
+- **Corner order** is top left, top right, bottom left, bottom right.
+  The fill connects corners 1, 2, 4, 3. Strokes use each quad's bounds.
+- **Opacity** is stored in `/CA` for explicit values and the highlight
+  default. Values below 1 also set both alpha values in the form's
+  `/ExtGState`.
 - Remaining Phase 3 leaves after this: `c9p` (links), `rwn`/`82q` (XMP). Links reuse `createAnnotation` but need no `/AP`.

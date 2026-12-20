@@ -182,5 +182,5 @@ order = 0..n-1), never throws — consistent with the library convention.
 
 - Parent spec drift: `gen-ucd.ts` → `.mjs`, and sources downloaded rather than
   vendored — reconcile the parent design doc.
-- Unicode normalization (NFC/NFD) if Phase 3 shaping needs it.
+- [`5pz` assessed normalization](2026-07-10-unicode-normalization-assessment.md) after Phase 3. The built-in shaper leaves normalization to the caller.
 - UAX #14 line-breaking (current plan breaks only at spaces).

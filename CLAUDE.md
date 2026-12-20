@@ -105,6 +105,13 @@ npm run typecheck  # tsc -p tsconfig.json --noEmit
 npm run build      # clean + tsc -p tsconfig.build.json -> dist/ (ESM + .d.ts)
 ```
 
+For [PKCS#12 fixtures](README.md#check-pkcs12-fixtures) (`u75`), run
+`npm test -- test/pkcs12.test.ts`. Keep the four Node-built cases
+unconditional. `openssl version` gates the three CLI-generated inputs.
+Only the PBES1 export needs `openssl list -providers -provider legacy`
+to succeed. A missing provider skips that case. Do not ignore a failure
+after the probe succeeds. See [all three environments](docs/superpowers/notes/2026-12-16-protected-document-interoperability.md#pkcs12-fixtures).
+
 **Two tsconfigs, and the split is load-bearing.** `tsconfig.json` includes
 `src`, `test` and `examples` with `rootDir: "."` — that is what typechecks the
 suite, and it must stay that way. But building through it emits
@@ -188,6 +195,16 @@ The 34 image cases and three CFF name lists use committed references.
 Check both decoder results and a PDF render. In particular, JPEG
 `ImageInfo.Decode()` returns the original JPEG payload.
 
+For `2qx`, run the [fax row checks](test/fixtures/ccitt/PROVENANCE.md#group-3-and-group-4-coverage).
+Inspect the packed bytes before rendering. Keep the tests of long runs
+and individual vertical offsets separate from the external 53-column
+scans. Their width rules out a 64-pixel makeup run.
+
+For `w6m`, use the [JPEG fixture comparisons](test/fixtures/jpeg/PROVENANCE.md#comparing-the-libjpeg-images)
+alongside `test/jpeg.test.ts`. Compare decoded samples with the source
+pixels. A reader and a fixture builder once agreed on reversed DAC nibbles.
+The independent arithmetic stream exposed the mistake (`hof`).
+
 For `kec`, compare [the original JP2 and J2K ramp](docs/superpowers/notes/2026-12-16-jpx-acceptance.md#check-the-original-decoder)
 by comparing `ImageInfo.Decode()` and the `data` field of `DecodeJpx()`.
 Both paths unwrap leading filters and return interleaved colour bytes.
@@ -214,6 +231,10 @@ For XFA, render each input separately before comparing both merge orders.
 Test file dispatch on both sides of 64 MiB. The [large merge benchmark](docs/superpowers/notes/2026-12-08-stream-file-merge.md#reproduction)
 requires qpdf and 4.25 GiB of free temporary space.
 
+For [page boundaries](README.md#set-the-page-boundaries) (`31b`), run
+the [page box checks](docs/superpowers/notes/2026-12-19-page-layout-and-output.md#page-boundaries).
+Confirm that a sibling retains its inherited values and reopen the saved PDF.
+
 For layout changes after a merge (`y8zk`), run the [page editing and output checks](docs/superpowers/notes/2026-12-19-page-layout-and-output.md).
 Compare preview reports with the live edit, then reopen to check text
 order, link rectangles, highlights and navigation. Check rotated slices
@@ -232,6 +253,13 @@ error and removed again.
 
 Always run `npm run typecheck` and `npm test` before closing an issue — both
 must be green. Target a single test file with `npx vitest run test/<name>.test.ts`.
+
+### Text markup and popup windows (vpm, vdp)
+
+Run the [markup and popup checks](docs/superpowers/notes/2026-12-19-form-removal-and-flattening.md#text-markup-and-popup-windows)
+after changing appearance creation, visibility or flattening. Compare the
+saved quads, the painted appearance and the surviving annotation list.
+A two-line highlight and its popup contribute one draw.
 
 ### Appearance fonts and marked drawings (cu3b, hdsx)
 
@@ -1158,6 +1186,11 @@ Source (`src/`):
   final rows are preserved. Invalid TIFF predictor geometry throws PdfParseError.
 - **crypto.ts** — standard security handler decryption on open (RC4, `AESV2`,
   `AESV3`, read-only `AESV4`) via `node:crypto`.
+  **Encrypted input (`u91`)** — [Check the title and page content](docs/superpowers/notes/2026-12-16-protected-document-interoperability.md#password-protected-inputs)
+  after opening. Decrypt an object stream once, never its individual members
+  again. Wrong or missing required passwords throw `InvalidPasswordError`.
+  Ordinary saves preserve supported input encryption. Use an explicit full
+  rewrite for plaintext and [AESV4 input](README.md#rewrite-an-aesv4-input).
   **Invariant (`chp0.3`):** for R2–R4, authentication tries the supplied
   password as the user credential first. The owner path decodes `/O` into
   padded bytes and validates those directly against `/U`. Both paths return
@@ -1201,6 +1234,11 @@ Source (`src/`):
   counts descendant pages. See the [measurements for the 32-child limit](docs/superpowers/notes/2026-12-04-balanced-page-tree-verification.md).
 - **page.ts**, **pagetree.ts** — `Page` wrapper plus page-tree flattening and
   attribute inheritance.
+  **Page boundaries (`31b`)** — Read `MediaBox` and `CropBox` through
+  `inherited`. Writes validate and copy four finite numbers, update
+  only the page dictionary and call `markModified`. `Rect` follows the
+  effective crop. Changing media leaves any explicit or inherited crop
+  in place. The three print boxes use `ownBox` and default to the crop.
   **Invariant (`1lr9`):** `buildPages` walks the tree as a DAG. A node reached
   twice is walked again, so a page listed twice is TWO `Page` entries over ONE
   dictionary and `pageObjNums` repeats its number — Open reads and does not
@@ -1456,6 +1494,12 @@ Source (`src/`):
   and the warning paths in `test/bookmark-html.test.ts`.
 - **outline.ts**, **image.ts**, **content.ts**, **metadata.ts** — feature modules
   (bookmarks, image XObjects, content-stream tokenizer, `/Info` metadata).
+  **Bookmarks (`5oh`)** — Prepare and validate targets before replacing
+  the tree. Explicit local destinations store page references. Read the
+  tree again after inserting pages so any edited numeric targets reflect
+  the new order. Named targets retain their keys. Reuse an unchanged
+  action's raw dictionary only in its original object graph.
+  [Check both targets after insertion](docs/superpowers/notes/2026-12-18-bookmark-interchange.md#native-pdf-bookmark-trees).
   `Page.GetImagePlacements` measures each draw along the two transformed image
   axes. The content visitor's rectangle supplies page-space bounds. Only the
   physical lengths used for DPI are scaled by `/UserUnit`. This audit walks
@@ -5968,6 +6012,18 @@ Source (`src/`):
   `regenerateAppearance`, which builds an appearance from an existing dict
   rather than from an options object); appearance *resolution* for rendering and
   flattening lives in **annotappearance.ts**.
+  **FreeText and Popup (`ur5`)** — `addFreeText` records the leader in
+  `/CL`, expands `/Rect` and stores the text box in `/RD` offsets. Rebuild
+  `/AP /N` after plain text or style edits. Both `AddPopup` and the
+  `popup` option call `createPopup`. Check [both links and the saved boxes](docs/superpowers/notes/2026-12-18-authoring.md#freetext-callouts-and-popup-windows).
+  `AddPopup` resolves the parent's indirect reference on the current page.
+  A popup has no generated appearance. Use the [inferred handle type](README.md#add-a-freetext-callout-and-popup)
+  in public examples because `src/index.ts` exports only the FreeText
+  class of this pair.
+  **Text markup (`vpm`)** — `addMarkup` computes a single page-space
+  `/Rect` across all quads. `offsetQuads` translates points to the local
+  appearance box. The default highlight uses 0.4 opacity. The three
+  strokes use 1. Assigning `QuadPoints` leaves `/Rect` and `/AP` intact.
   **annotborder.ts** reads drawing border styles from `/BS` and legacy
   `/Border`. Copy the style dictionary when editing a shared border.
   **annotfont.ts** resolves the FreeText `/DA` font for both appearance
@@ -6303,6 +6359,11 @@ Source (`src/`):
 - **appearance.ts**, **da.ts**, **metrics.ts** — appearance-stream generation
   for form fields and annotations: Form XObject assembly, `/DA` parsing, and
   Standard-14 (AFM) glyph metrics.
+  **Symbol and ZapfDingbats (`5qz`)** — Index the AFM tables by
+  built-in byte code. Keep unused slots zero. `glyphBody` centres the
+  check (`0x34`) and circle (`0x6C`) using their individual advances.
+  [Compare the saved advances](docs/superpowers/notes/2026-12-19-proof-sheets-and-text.md#symbol-and-zapfdingbats)
+  with the font size and the applicable PDF widths.
   **Clipping (`xv8`).** `generateFieldAppearance` adds `clipOps` to text
   and choice bodies after `mkOps`. Keep the text clip inside `/Tx` with
   the value so viewers can replace both. Use the local widget dimensions
@@ -8280,6 +8341,18 @@ Source (`src/`):
   stream once on a private page copy. Apply glyph, image and path edits
   against the original indices, sanitize resources and commit before
   painting. A redaction requires a full rewrite to remove history.
+  **Search redaction (`vcc`)** — `textRedactionRegions` forces hidden
+  layers on and forwards `region`, `ignoreCase` and `wholeWord` to search.
+  Keep occurrence counts separate from `quads`. One match can cover
+  multiple lines or no glyphs. Skip `redactPage` for zero matches, since
+  explicit rectangle redaction can clear metadata even with no rectangles.
+  Collect and preflight document targets before mutating matching pages.
+  See [the saved results](docs/superpowers/notes/2026-12-16-redaction-coverage.md#search-matches-and-removal-boxes).
+  **Inline masks (`2zs`)** — After `inlineImageToStream` expands `/IM`
+  and `/D`, route one-bit stencils through `blankImageMaskSamples`.
+  Use `coveredPixelRegion` for placement and `maskClearBit` for polarity.
+  Re-emit a Flate inline image. Check [both decoded bytes](docs/superpowers/notes/2026-12-16-redaction-coverage.md#inline-image-masks)
+  because the marker obscures any remaining paint.
   Supporting modules include
   **redactsemantics.ts** (scrub text restatements from enclosing marked
   content, its parent-tree owners and their ancestors),
@@ -8297,6 +8370,10 @@ Source (`src/`):
   including individual widgets. The form pass drops `/AcroForm` even when
   skipped widgets remain on a page. Flattening a redaction preview leaves
   the underlying content readable.
+  **Popups (`vdp`)** — Call `isAnnotVisible` before resolving appearances.
+  After the pass, remove a popup only if its `/Parent` resolves to a
+  dictionary baked on that page. It can precede its parent in `/Annots`.
+  Include it in tag and reply cleanup without increasing the paint count.
   **redactannots.ts** (`mssf`) runs after painting in `redactRegions` unless
   `keepAnnotations` is true. Normalize both rectangles and include touching
   edges. Skip unreadable rectangles in the geometry pass, then include
@@ -8406,6 +8483,11 @@ Source (`src/`):
 - **ocg.ts** — optional content / layers (`OptionalContent`, `Layer`,
   `LayerConfig`): enumerate/toggle, author, and delete OCGs + their marked
   content.
+  **Layer visibility (`3sn`)** — Pass the original `/OC` value to
+  `LayerConfig.ResolveVisibility`. Resolving a group to its dictionary
+  first loses the reference needed to check `/ON` and `/OFF`. A present
+  `/VE` overrides the policy. Track cycles on the active path and apply
+  `maxNestingDepth`. [Check both states](docs/superpowers/notes/2026-12-19-layer-removal.md#evaluate-an-imported-expression).
   **Invariant (`10p`)** — Test membership in either `/OCGs` or nested `/VE`
   before pruning. Visibility gives `/VE` priority and cannot answer whether
   the deleted layer occurs anywhere in the dictionary. For indirect OCMDs
@@ -9423,6 +9505,18 @@ Source (`src/`):
   GDEF/GSUB/GPOS apply (**otlayout.ts**) driven by **shape.ts**, emitted as
   Identity-H glyph runs (**otemit.ts**), over range-compressed Unicode 16 lookup
   tables (**unicode-data.ts**).
+  **Normalization assessment (`5pz`)** — Built-in shaping uses
+  caller-supplied code points. A missing cmap entry is skipped before
+  GSUB. Keep cluster indices tied to that input. There is no automatic
+  canonical reordering, composition or decomposition.
+  [Compare both spellings](docs/superpowers/notes/2026-12-17-codecs-standards-and-loaders.md#normalization-and-font-coverage)
+  when diagnosing a missing accent.
+  **GSUB type 5 format 1 (`2wm`)** — Coverage supplies the first
+  glyph. In `contextFmt1` read `glyphCount`, then `seqLookupCount`,
+  then the remaining glyph IDs and the lookup records. For type 6 read
+  the lookup count after the lookahead sequence. Check [matching and
+  nonmatching runs](docs/superpowers/notes/2026-12-17-codecs-standards-and-loaders.md#contextual-glyph-substitution)
+  separately from class rules and GPOS.
   **textshape.ts** shares run/block shaping-option inheritance and pure font
   drivers between rich-text painting, table measurement and intrinsic sizing.
   A caller shaper on an explicitly registered font receives one script and
@@ -9449,6 +9543,11 @@ Source (`src/`):
   ruled table. `table.ts` keeps only what reads a `Document` or a page's paths.
   **tablegrid.ts** is the grid arithmetic both detectors share — `buildCells`
   plus `centroid`/`contains`/`rowBbox`/`cellText`.
+  **Rotated grids (`5ct`)** — Estimate one page angle before applying
+  `region`. Text baselines take priority over rule lengths. The geometry
+  path maps glyphs and segments into upright axes. Map corners back
+  with `rot(table.angle)` about the origin. Do not mix upright bounds
+  with page-space ink. [Verify the 90° grid](docs/superpowers/notes/2026-12-18-extraction-fidelity.md#rotated-grids).
   **Invariant:** `tablegrid.ts` is a LEAF. Both detectors import it, so it
   imports neither; that is what keeps `tablestream.ts` from having to take
   `buildCells` as an argument the way `docxtable.ts` takes its paragraph
@@ -11423,18 +11522,15 @@ Source (`src/`):
   with saved Chrome pixels. Use [the generator](test/fixtures/svg/PROVENANCE.md#verify-current-output)
   to rasterize current `ToSvg()` with Chrome and resvg. Inspect skipped
   cases because a skipped case can leave its previous PNG in place.
-  **Invariant:** an isolated transparency group whose *contents* use a blend mode
-  needs an offscreen buffer even at alpha 1. The buffering predicate reads the
-  graphics state at `Do` time, which cannot see an inner blend; miss this and the
-  group draws inline and blends against the page backdrop — silently producing
-  the non-isolated result for a group declared `/I true`.
-  **Invariant:** `/Group /I` selects how a transparency group composites, never
-  whether it is buffered. `/I` defaults to *false*, so gating buffering on
-  `/I true` silently drew the ordinary `/Group` form inline and double-composited
-  its overlaps. Buffer whenever the group composites as a unit — group alpha, a
-  blend mode, or a soft mask — and let `/I` choose the path. Seeding the backdrop
-  is needed only when the contents also blend: with Normal inner compositing,
-  seed-then-remove provably recovers the isolated result.
+  **Group isolation (`vp8`)** — `groupContentBlends` checks ExtGState
+  resources and nested Forms because `gs.blend` at `Do` sees only the
+  outer blend. At full opacity an inner blend alone requires a buffer
+  for an isolated group. [Check both backdrops](docs/superpowers/notes/2026-12-18-page-rendering.md#group-isolation)
+  and the SVG style separately.
+  Group alpha below 1, an outer blend, a soft mask or knockout can require
+  a buffer with either value of `/I`. The default is false. When a buffered
+  non-isolated group blends internally or knocks out, seed the raster
+  buffer with the parent backdrop and remove that contribution at the end.
   **Invariant:** a stroke-shaped clip must be emitted as *fill* geometry. SVG
   1.1 §14.3.5 excludes the `stroke` property from clipping paths, so clipping to
   a stroked zero-area line yields an empty clip and the paint silently vanishes
@@ -11556,6 +11652,11 @@ Source (`src/`):
   range. Preserve zero prediction for hierarchical differential frames.
   Verify raw RGB planes and exact rendered bytes with the
   [SOF3 fixtures](test/fixtures/dctdecode/PROVENANCE.md).
+  **Progressive JPEG (`3ee`)** — Read the scan's spectral range before
+  requiring Huffman tables. A DC scan may precede the first AC table.
+  Preserve quantized blocks between scans and reset DC predictors and
+  EOB runs at restart markers. [Check redacted samples](docs/superpowers/notes/2026-12-16-redaction-coverage.md#progressive-jpeg-redaction)
+  after saving. `ImageInfo.Decode()` passes through an unedited JPEG.
   **Invariant (`fdcy.4`):** In `jpeg.ts`, `combinePlanes` maps output
   pixel centres to component coordinates with `(x + 0.5) * h / maxH - 0.5`
   and the corresponding vertical formula. Clamp to active component
@@ -13389,6 +13490,11 @@ Source (`src/`):
   can supply the first image. Suppress draws already inside that crop.
   See the [paired-image example](README.md#keep-figures-and-descriptions-together-in-html).
 - **ccitt.ts**, **ccitt-tables.ts** — `CCITTFaxDecode` (Group 3 1D/2D, Group 4).
+  **Fax decoding (`2qx`)** — `imagedecode.ts` reads the terminal
+  filter's parameters. Dispatch by the sign of `K`. A mixed Group 3 row
+  consumes the tag after any EOL and updates the reference even after
+  a 1D row. Share the 2D reader with Group 4. `EncodedByteAlign` affects
+  input. Every decoded row occupies `Math.ceil(columns / 8)` bytes.
   **Invariant (`fdcy.6`):** Recognise the 1D extension at a run boundary
   and the 2D extension at a mode boundary. Both use selector `111`.
   `readUncompressed` must read the exit colour even when literals fill
@@ -15241,6 +15347,10 @@ Source (`src/`):
   **asn1.ts** + **cms.ts** primitives, with **cmskdf.ts** supplying the ECDH-ES
   key-agreement primitives (X9.63 KDF, `ECC-CMS-SharedInfo`, RFC 3394 AES key
   wrap) that `cms.ts` needs for EC recipient certificates.
+  **PKCS#12 (`u75`)** — `signer.ts` reads the caller's `pkcs12` bytes
+  with `parsePkcs12`. A missing bundle passphrase defaults to the empty
+  string. The external CLI generates [test inputs](test/pkcs12.test.ts)
+  only. Keep the bundle passphrase distinct from `OpenOptions.password`.
   **Document timestamps (`zn6`)** — Partition fields by `/Type /DocTimeStamp`
   or `/SubFilter /ETSI.RFC3161`. Verify timestamp tokens and structural
   findings on the stored revision through `VerifyDocumentTimestamps()`.
@@ -15409,6 +15519,11 @@ Source (`src/`):
 - **filters.ts**, **streamfilter.ts**, **ascii.ts**, **lzw.ts** — stream
   **encoders** (`encodeStream`, `ascii85Encode`/`asciiHexEncode`/`lzwEncode`/
   `runLengthEncode`) and the `Save({ streamFilter })` re-filter pass.
+  **Full saves (`3jf`)** — Run `applyStreamFilterSteps` on remapped
+  objects before encryption. ASCII targets prepend a filter and align
+  predictor parameters. Replacement targets remove obsolete parameters.
+  Exempt structural streams, metadata, terminal codecs and unknown
+  filters. [Check decoded bytes and output dictionaries](docs/superpowers/notes/2026-12-17-codecs-standards-and-loaders.md#full-save-stream-filters).
   `BrotliDecode` (`nh1t.4`) uses Node zlib with the same bounded decode
   chain and predictor handling. `serializer.ts` resolves the remapped root,
   copies `/Extensions` and merges the `/PDFa` level-1 entry on the output
@@ -15510,6 +15625,11 @@ Source (`src/`):
   program actually shows. **fontshrink.ts** blanks unused glyphs in place
   with `shrinkGlyf` for TrueType and `shrinkCff` or `shrinkNameKeyedCff`
   for CID-keyed and name-keyed CFF. Opt-in `{ images }` is **lossy**.
+  **Simple fonts (`4by`)** — Retain all candidates from applicable
+  mappings, even when descriptor flags suggest only one. Combine usage
+  by program before replacement. One incomplete user blocks the rewrite.
+  Preserve `post` names for simple TrueType users and the name-keyed
+  charset for Type1C. [Verify outlines and text](docs/superpowers/notes/2026-12-19-cff-subsetting.md#simple-fonts-in-existing-pdfs).
   **Image optimization (`kqy`).** **imageusage.ts** visits each placement
   of a Form and takes the maximum DPI over both axes and all placements
   of each image stream. **resample.ts** applies a box filter when the
@@ -16383,7 +16503,7 @@ output, and what the fixture does and does **not** cover:
 | `fixtures/ccitt/` | `PROVENANCE.md` | Three fax streams and packed PBMs from Aspose.PDF-FOSS-for-Cpp cover mixed Group 3 and uncompressed Group 3 and Group 4 rows. `ccitt-uncompressed.test.ts` checks all five reference configurations, clipping and both polarities. |
 | `fixtures/jbig2/` | [PROVENANCE.md](test/fixtures/jbig2/PROVENANCE.md) | Fifteen embedded streams from Aspose.PDF-FOSS-for-Cpp. Compare active bits against 13 jbig2dec PBMs and two generator reference pages, then verify RGBA in `test/jbig2-pages.test.ts`. |
 | `fixtures/dctdecode/` | `PROVENANCE.md` | Fourteen JPEGs and RGBA references from Aspose.PDF-FOSS-for-Cpp cover progressive and extended sequential images, Adobe RGB and all seven lossless predictors. `jpeg-chroma.test.ts` checks RGB PSNR. `jpeg-lossless.test.ts` checks exact samples and rendered pixels, including 16-bit point transforms and RGB restarts. |
-| `fixtures/jpeg/` | `PROVENANCE.md` | libjpeg-turbo's own images, plus external-encoder synthetics (incl. CMYK/YCCK). Since `ka3t`, ten streams from Thomas Richter libjpeg 1.70 at `c719010a`: exact SOF3 gray/RGB sources, independent DHP/EXP hierarchies with SOF5/6/7/13/14 residuals, odd and partial-MCU edge geometry, and an all-predictive EXP stream whose external decode is matched exactly. DCT goldens allow one sample level for IDCT variance. Found direct differential DC coding, premature clipping/wrapping, fractional expansion and padded-edge defects (`ka3t.1`); seven measured mutations fail. Source samples, decodes, command lines and SHA-256 hashes are frozen beside the streams. |
+| `fixtures/jpeg/` | `PROVENANCE.md` | The [`w6m` comparison](test/fixtures/jpeg/PROVENANCE.md#comparing-the-libjpeg-images) checks two libjpeg-turbo baselines and an arithmetic stream against one PPM. Later fixtures add progressive, gray, RGB 4:4:4 and both Adobe CMYK transforms. Since `ka3t`, ten streams from Thomas Richter libjpeg 1.70 at `c719010a`: exact SOF3 gray/RGB sources, independent DHP/EXP hierarchies with SOF5/6/7/13/14 residuals, odd and partial-MCU edge geometry, and an all-predictive EXP stream whose external decode is matched exactly. DCT goldens allow one sample level for IDCT variance. Found direct differential DC coding, premature clipping/wrapping, fractional expansion and padded-edge defects (`ka3t.1`); seven measured mutations fail. Source samples, decodes, command lines and SHA-256 hashes are frozen beside the streams. |
 | `fixtures/svg-input/` | `PROVENANCE.md` | SVG→PDF **input**: an SVGO-optimized pair, a bootstrap-icons file, a d3-shape chart — path-grammar lexis our builders never write. Distinct from `fixtures/svg/`, which is PDF→SVG **output** goldens |
 | `fixtures/svg-filter/` | `PROVENANCE.md` | Browser-rendered goldens for feTurbulence and the lighting primitives — ports of published reference implementations, which cannot validate themselves |
 | `fixtures/svg/` | [Provenance](test/fixtures/svg/PROVENANCE.md#verify-current-output) | 17 Chrome PNGs of SVG output cross-checked against resvg. The offline suite compares `ToImage()` with saved PNGs. Run `scripts/gen-svg-goldens.ts` separately to render fresh SVG in both engines. |

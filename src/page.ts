@@ -151,7 +151,9 @@ export class Page {
     return this.box('MediaBox', PageFormat.Letter.mediaBox());
   }
 
-  /** Write /MediaBox into the page's own live dict (overrides any inherited value). */
+  /** Override /MediaBox on this page. Stores a copy of four finite
+   *  coordinates in the supplied order. An explicit or inherited
+   *  /CropBox stays in effect. Content coordinates stay fixed. */
   set MediaBox(box: number[]) {
     this.Dict.set('MediaBox', checkBox('MediaBox', box));
     this.doc.markModified();
@@ -162,7 +164,9 @@ export class Page {
     return this.box('CropBox', this.MediaBox);
   }
 
-  /** Write /CropBox into the page's own live dict (overrides any inherited value). */
+  /** Override /CropBox on this page and update the effective Rect.
+   *  Stores four finite coordinates as given, without clipping to
+   *  MediaBox. Content outside the crop remains in the document. */
   set CropBox(box: number[]) {
     this.Dict.set('CropBox', checkBox('CropBox', box));
     this.doc.markModified();
@@ -211,7 +215,8 @@ export class Page {
     this.doc.markModified();
   }
 
-  /** Effective visible rectangle (= CropBox). */
+  /** Read-only visible rectangle in unrotated page coordinates.
+   *  Assign CropBox to change it. */
   get Rect(): number[] {
     return this.CropBox;
   }
@@ -375,22 +380,22 @@ export class Page {
     return addPrinterMarks([this], options);
   }
 
-  /** Add a /Highlight markup annotation over the given /QuadPoints. */
+  /** Fill each quad in {@link MarkupOptions}. Defaults to yellow at 0.4 opacity. */
   AddHighlight(opts: MarkupOptions): MarkupAnnotation {
     return addHighlight(this.doc, this, opts);
   }
 
-  /** Add an /Underline markup annotation over the given /QuadPoints. */
+  /** Draw a horizontal line near the bottom of each quad's bounding box. */
   AddUnderline(opts: MarkupOptions): MarkupAnnotation {
     return addUnderline(this.doc, this, opts);
   }
 
-  /** Add a /StrikeOut markup annotation over the given /QuadPoints. */
+  /** Draw a horizontal line through the middle of each quad's bounding box. */
   AddStrikeOut(opts: MarkupOptions): MarkupAnnotation {
     return addStrikeOut(this.doc, this, opts);
   }
 
-  /** Add a /Squiggly markup annotation over the given /QuadPoints. */
+  /** Draw a zigzag along the bottom of each quad's bounding box. */
   AddSquiggly(opts: MarkupOptions): MarkupAnnotation {
     return addSquiggly(this.doc, this, opts);
   }
@@ -523,7 +528,10 @@ export class Page {
     return addCaret(this.doc, this, opts);
   }
 
-  /** Add a /Popup window bound to an existing markup annotation on this page. */
+  /** Attach a viewer window to an indirect annotation on this page.
+   *  Pass the parent handle or its Dict. The window defaults to closed,
+   *  has no appearance, and points back to the parent via Parent.
+   *  Use the popup option on AddFreeText to create both in one call. */
   AddPopup(opts: PopupOptions): PopupAnnotation {
     return addPopup(this.doc, this, opts);
   }
@@ -658,8 +666,9 @@ export class Page {
    *  summary semantics); otherwise tables are detected from ruling lines and
    *  text geometry. A tagged table can have one cell. A top-level ruled
    *  grid needs an interior divider even when the box contains text.
-   *  Returns a rows×cells model (spans, page-space quads, cell
-   *  text), each serializable to HTML/Markdown. Pass `options.region` to
+   *  Geometry uses one dominant angle per page. For a rotated grid,
+   *  rotate the upright table, row and cell corners about the origin
+   *  by table.angle radians to recover page coordinates. Pass `options.region` to
    *  restrict to a page-space rectangle, or `options.structure = 'off'` to force
    *  geometry-only detection. Returns [] when none found. */
   GetTables(options?: TableExtractOptions): Table[] {
@@ -1191,8 +1200,11 @@ export class Page {
 
   /** Immediately redact rectangles `[x0, y0, x1, y1]` in PDF user space.
    *  Remove intersecting glyphs, covered image pixels and supported painted
-   *  paths, then paint an opaque marker. Partially covered 12-bit DCT
-   *  images are decoded to 8-bit samples and rewritten in DeviceRGB.
+   *  paths, then paint an opaque marker. For partial JPEG coverage,
+   *  reconstruct the image (including all progressive scans) and write
+   *  an 8-bit DeviceRGB replacement, even for 12-bit DCT input.
+   *  A partially covered inline stencil stays inline. Covered bits
+   *  become non-marking according to the stencil's /Decode array.
    *  Affected marked content and its structure owners lose /ActualText,
    *  /Alt and /E. Other placements of a
    *  repeated tagged Form can retain their own text and appearance.
@@ -1208,8 +1220,8 @@ export class Page {
   /** Immediately redact matches of a string or RegExp, including hidden
    *  optional content. Each matched line supplies a box to {@link Redact},
    *  so nearby glyphs, artwork and overlapping annotations can also be
-   *  affected. Returns the match count. Zero leaves the page and metadata
-   *  untouched. */
+   *  affected. The count includes matches with no glyph boxes, such as a
+   *  zero-width RegExp. Zero matches leave the page and metadata untouched. */
   RedactText(find: string | RegExp, opts?: RedactOptions): number {
     return redactText(this.doc, this, find, opts ?? {});
   }
@@ -1227,8 +1239,9 @@ export class Page {
   }
 
   /** Bake visible normal appearances into page content and remove the
-   *  baked annotations. Hidden and NoView annotations and those without
-   *  usable appearances stay in place. Popups of baked parents are removed.
+   *  baked annotations. Hidden, NoView and switched-off annotations and
+   *  those without usable appearances stay in place. Popups are never
+   *  painted or counted. Only popups of baked parents leave the page.
    *  Widgets can be baked while their fields remain in the form tree.
    *  Returns the number of appearances painted.
    *  A resolvable annotation tag follows the baked appearance in reading

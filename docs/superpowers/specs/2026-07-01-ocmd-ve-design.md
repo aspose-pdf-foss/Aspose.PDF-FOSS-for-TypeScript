@@ -1,223 +1,72 @@
-# OCMD `/VE` Interpretation (3sn) — Design
+# OCMD `/VE` interpretation (3sn) — Design
 
-> `10p` cleans up indirect membership dictionaries. `lzf` also removes
-> [properties pointing directly to a deleted layer](../notes/2026-12-19-layer-removal.md#check-a-direct-layer-reference).
+**Status:** Implemented. [Check a visibility expression](../../../README.md#check-a-visibility-expression)
+demonstrates the public API on an imported annotation.
 
-Issue: `aspose-pdf-foss-for-ts-3sn` — *OCG: interpret OCMD /VE visibility expressions*.
+## Visibility resolution
 
-`refMatchesLayer` (src/ocg.ts) handles OCMD `/OCGs` membership but not the `/VE`
-boolean visibility-expression tree, and there is no way to resolve the visibility
-of an OCMD at all. This adds `/VE` interpretation for two purposes: `RemoveLayer`
-membership detection and a new visibility-resolution query.
+[LayerConfig.ResolveVisibility](../../../src/ocg.ts) accepts
+`oc: PdfObject | undefined` and returns a boolean. Pass the original
+`/OC` value to preserve indirect reference identity.
 
-## Background — `/VE` grammar (PDF 32000-1 §8.11.2.3)
+- A missing or non-dictionary value resolves as visible.
+- A group reference uses `/ON` first, then `/OFF`, then `BaseState`.
+  Only an explicit `/OFF` base state defaults to hidden. A direct
+  group dictionary has no reference to match and uses the base state.
+- For `/Type /OCMD`, a present `/VE` takes priority. Only when
+  `/VE` is absent does the configuration evaluate `/P` over `/OCGs`.
 
-A visibility expression `/VE` is an **array**:
+### Expressions
 
-- Element `[0]` is a name operator: `/And`, `/Or`, or `/Not`.
-- Remaining elements are operands. Each operand is either:
-  - an indirect reference to an OCG dictionary (a **leaf**), or
-  - a nested `/VE` array (a sub-expression).
+The first array entry is the operator. Operands can be group
+references or nested expressions, including indirect arrays. `/And`
+requires every operand, `/Or` requires at least one, and `/Not`
+negates a single operand. Both multi-operand operators short-circuit.
 
-`/And` = all operands true; `/Or` = any operand true; `/Not` = exactly one
-operand, negated. A leaf OCG evaluates to its ON/OFF state under a viewing
-configuration.
+For `[/And A [/Not B]]`, A must be on and B must be off. With
+`/VE [/Not A]` and `/P /AnyOn /OCGs [A]`, switching A on makes
+the membership invisible because the expression governs.
 
-When an OCMD has a `/VE`, it takes precedence over `/P`. Otherwise the `/P`
-policy applies over `/OCGs`: `AnyOn` (default), `AllOn`, `AnyOff`, `AllOff`.
+A missing operator, unknown operator, wrong arity for `/Not`, or
+cycle evaluates to true at the affected node. An enclosing `/Not` can
+negate this result. An operator with no operands follows the array
+test, so `[/And]` is true and `[/Or]` is false. Depth starts at one
+and is bounded by `maxNestingDepth`. Each traversal tracks arrays on
+the active path so sibling branches can reuse a subexpression.
 
-## Existing landscape (src/ocg.ts)
+### Policy fallback
 
-- `refMatchesLayer(doc, o, target)` (ocg.ts:29–42): true when `o` is `target`, or
-  an OCMD whose `/OCGs` includes `target`. Used by `RemoveLayer` to decide whether
-  a page-content block, annotation, or XObject bound to `o` should be dropped.
-  Current `/OCGs` semantics: `target` matching **any** member counts as a match.
-- `LayerConfig.IsVisible(layer: Layer)` (ocg.ts:188–192): reads the config's
-  `/ON`, `/OFF`, and `/BaseState` for a single OCG ref.
-- `sameRef`, `arrayOf`, `resolveDict` helpers already exist.
-- No OCMD wrapper or OCMD-visibility API exists today.
+Only references in a resolved `/OCGs` array participate. A missing
+array, empty array or lone group reference supplies no members.
+An unknown or missing policy defaults to `AnyOn`.
 
-## 1. RemoveLayer membership — extend `refMatchesLayer`
+| Policy | A on, B off | Both on | Both off | No members |
+|---|---|---|---|---|
+| `AnyOn` | true | true | false | false |
+| `AllOn` | false | true | false | true |
+| `AnyOff` | true | false | true | false |
+| `AllOff` | false | false | true | true |
 
-Add an internal recursive walker:
+## Removal and cleanup
 
-```ts
-/** True when `target` appears as any leaf OCG ref in a /VE expression tree. */
-function veReferencesLayer(doc: Document, ve: PdfObject | undefined, target: PdfRef): boolean {
-  const a = doc.resolve(ve);
-  if (!isArray(a)) return false;
-  // a[0] is the operator name; operands are a[1..]
-  for (let i = 1; i < a.length; i++) {
-    const operand = a[i];
-    if (sameRef(operand, target)) return true;
-    if (isArray(doc.resolve(operand)) && veReferencesLayer(doc, operand, target)) return true;
-  }
-  return false;
-}
-```
+`RemoveLayer` tests references, independent of the current boolean
+result. `refMatchesLayer` accepts a direct match, a single `/OCGs`
+reference, an array member or a leaf in a nested `/VE`. It checks both
+keys even when the policy would be ignored for visibility. Evaluation
+can short-circuit before reaching the target, so it cannot substitute
+for this membership check.
 
-In `refMatchesLayer`, inside the existing `OCMD` branch, after the `/OCGs`
-check, also test `/VE`:
+Remove matching marked content and annotations before pruning. Clear
+a matching membership binding on an XObject. For indirect membership
+dictionaries referenced by page properties, `10p` also removes deleted
+members and drops empty subexpressions, keys and dictionaries. `lzf`
+removes properties pointing straight to the deleted group. A surviving
+dictionary does not restore content already removed.
 
-```ts
-if (isName(t) && t.name === 'OCMD') {
-  const ocgs = d.get('OCGs');
-  if (isArray(doc.resolve(ocgs))) {
-    if (arrayOf(doc, ocgs).some((g) => sameRef(g, target))) return true;
-  } else if (sameRef(ocgs, target)) {
-    return true;
-  }
-  if (veReferencesLayer(doc, d.get('VE'), target)) return true;
-}
-return false;
-```
+## Verification
 
-This mirrors `/OCGs`: if the deleted layer appears anywhere in the OCMD's
-membership (list or expression), bound content is dropped by `RemoveLayer`.
-
-Note: nested `/VE` operands are direct arrays (not indirect refs), but the walker
-resolves each operand before the `isArray` test to be safe against either
-encoding.
-
-## 2. Visibility resolution — `LayerConfig.ResolveVisibility`
-
-### Refactor: ref-keyed visibility
-
-Extract the ON/OFF/BaseState logic into a private helper and delegate:
-
-```ts
-/** @internal Visibility of a single OCG ref under this config. */
-private isRefVisible(ref: PdfRef): boolean {
-  if (arrayOf(this.doc, this.Dict.get('ON')).some((r) => sameRef(r, ref))) return true;
-  if (arrayOf(this.doc, this.Dict.get('OFF')).some((r) => sameRef(r, ref))) return false;
-  return this.BaseState === 'ON';
-}
-
-IsVisible(layer: Layer): boolean {
-  return this.isRefVisible(layer.Ref);
-}
-```
-
-### `/VE` evaluator
-
-```ts
-/** @internal Evaluate a resolved /VE expression tree under this config.
- *  Malformed input (unknown operator, /Not with != 1 operand, empty) -> true. */
-private evaluateVE(ve: PdfObject | undefined): boolean {
-  const a = this.doc.resolve(ve);
-  if (!isArray(a) || a.length === 0) return true;
-  const op = this.doc.resolve(a[0]);
-  const opName = isName(op) ? op.name : '';
-  const operands = a.slice(1);
-  const evalOperand = (o: PdfObject): boolean => {
-    if (isArray(this.doc.resolve(o))) return this.evaluateVE(o);
-    if (isRef(o)) return this.isRefVisible(o);
-    return true; // non-ref, non-array leaf: treat as visible
-  };
-  if (opName === 'Not') return operands.length === 1 ? !evalOperand(operands[0]) : true;
-  if (opName === 'And') return operands.every(evalOperand);
-  if (opName === 'Or') return operands.some(evalOperand);
-  return true; // unknown operator
-}
-```
-
-### `/P` policy
-
-```ts
-/** @internal Apply an OCMD /P policy over its /OCGs members. */
-private evaluatePolicy(ocmd: PdfDict): boolean {
-  const members = arrayOf(this.doc, ocmd.get('OCGs'))
-    .filter(isRef)
-    .map((r) => this.isRefVisible(r));
-  const p = this.doc.resolve(ocmd.get('P'));
-  const policy = isName(p) ? p.name : 'AnyOn';
-  switch (policy) {
-    case 'AllOn':  return members.every((v) => v);
-    case 'AnyOff': return members.some((v) => !v);
-    case 'AllOff': return members.every((v) => !v);
-    case 'AnyOn':
-    default:       return members.some((v) => v);
-  }
-}
-```
-
-Note: when `/OCGs` is a single ref rather than an array, `arrayOf` returns `[]`;
-`refMatchesLayer` already handles the single-ref `/OCGs` form for membership, and
-single-ref-`/OCGs` OCMDs are rare. `evaluatePolicy` therefore treats an
-absent/single/empty `/OCGs` as no members: `AnyOn`/`AllOff` over an empty set is
-`false`/`true` respectively per `every`/`some`, and an OCMD with neither `/VE`
-nor an array `/OCGs` resolves through `ResolveVisibility`'s guard below.
-
-### Public method
-
-```ts
-/** Resolve the visibility of any /OC value under this config: an OCG (its
- *  ON/OFF/BaseState state), or an OCMD (via /VE when present, else its /P policy
- *  over /OCGs). Undefined or non-OC values are visible. */
-ResolveVisibility(oc: PdfObject | undefined): boolean {
-  const d = this.doc.resolve(oc);
-  // undefined, or a ref/scalar that does not resolve to a dict: always visible
-  if (!isDict(d)) return true;
-  const t = this.doc.resolve(d.get('Type'));
-  const type = isName(t) ? t.name : '';
-  if (type === 'OCMD') {
-    if (d.get('VE') !== undefined) return this.evaluateVE(d.get('VE'));
-    return this.evaluatePolicy(d);
-  }
-  // /Type /OCG (or a dict without an explicit type that we treat as an OCG):
-  return isRef(oc) ? this.isRefVisible(oc as PdfRef) : (this.BaseState === 'ON');
-}
-```
-
-Resolution rules, restated:
-
-- `oc` undefined / resolves to a non-dict → `true`.
-- `oc` is (a ref to) an OCG dict → `isRefVisible(ref)`; an inline OCG dict with no
-  ref falls back to `BaseState`.
-- `oc` is (a ref to) an OCMD dict → `/VE` when present, else `/P` over `/OCGs`.
-
-## Error handling & edge cases
-
-- `/Not` with ≠1 operand, unknown operator, or empty `/VE` → `true` (bias toward
-  showing content; never throws).
-- OCMD with neither `/VE` nor array `/OCGs` → `evaluatePolicy` over an empty
-  member set: `AnyOn` → `false`, but such degenerate OCMDs are not expected;
-  documented, not special-cased further.
-- `isRefVisible` reads only the config arrays, so `/VE` leaves need not be
-  registered `Layer`s.
-- The original `3sn` scope used `/VE` for the drop decision. The follow-up
-  `10p` also prunes removed members from both `/VE` and `/OCGs` in
-  surviving indirect page property dictionaries.
-
-## Public surface
-
-- New method `LayerConfig.ResolveVisibility(oc: PdfObject | undefined): boolean`
-  (the class is already exported). No new exported types.
-- Internal helpers (`veReferencesLayer`, `isRefVisible`, `evaluateVE`,
-  `evaluatePolicy`) are not exported.
-
-## Tests (test/ocg.test.ts + a fixture helper)
-
-Build OCMDs with `/VE` trees and `/P` policies referencing existing layers:
-
-- `ResolveVisibility(ocgRef)` equals `IsVisible(layer)` for a plain OCG.
-- `/VE` `And` / `Or` / `Not` and a nested expression; flip member states via
-  `SetVisible` and assert the resolved boolean flips accordingly.
-- Each `/P` policy (`AnyOn`, `AllOn`, `AnyOff`, `AllOff`) with `/VE` absent.
-- `/VE` takes precedence when both `/VE` and `/P` are present.
-- Malformed `/VE` (unknown operator; `/Not` with two operands) → `true`.
-- `RemoveLayer` drops a page-content block / annotation / XObject bound to an
-  OCMD that references the target **only via `/VE`**; verify via a Save→Open
-  round-trip that the block/annotation/`/OC` is gone.
-
-## Docs
-
-- README: note in the Optional-content Features bullet and Limitations that OCMD
-  visibility is interpreted via `/VE` expressions and `/P` policy
-  (`ResolveVisibility`).
-
-## Non-goals
-
-- Membership cleanup shipped separately in `10p`.
-- Authoring `/VE` expressions (creating OCMDs) — read/resolve only.
-- Rendering or content-visibility filtering during text extraction.
+Run the [layer checks](../notes/2026-12-19-layer-removal.md#evaluate-an-imported-expression)
+for nested operands, precedence and a reference found only through
+`/VE`. [Depth and cycle tests](../../../test/limits-graphs.test.ts)
+exercise extraction, rendering and removal. The public API evaluates
+existing expressions and provides no membership-expression builder.

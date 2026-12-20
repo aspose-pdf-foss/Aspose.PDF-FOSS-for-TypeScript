@@ -1,187 +1,85 @@
-# Outlines / bookmarks read + write — Design
+# Outlines and bookmarks — Design
 
-> `eti2` adds [bookmark exchange and an HTML index](../notes/2026-12-18-bookmark-interchange.md)
-> to the PDF outline APIs described here.
+**Issue:** `aspose-pdf-foss-for-ts-5oh`
 
-Issue: `aspose-pdf-foss-for-ts-5oh` (P3, feature)
+**Status:** Implemented. [Read and write outlines](../../../README.md#read-and-write-outlines-bookmarks)
+shows a collapsed chapter with two target forms.
 
-## Goal
+## Public model
 
-Read and write the document outline tree (`/Catalog /Outlines`): traverse the
-`/First`–`/Next`–`/Parent`–`/Last` linked structure into a nested model with
-titles + destinations; allow building/replacing the outline and serializing it
-back through `Save()`.
+[Document](../../../src/document.ts) exposes `GetOutlines(): OutlineItem[]`
+and `SetOutlines(items: OutlineItem[]): void`. Each read returns a nested
+model. A write replaces all roots. Pass an empty array to remove the
+catalog entry. A missing outline reads as an empty list.
 
-Destinations reference pages by object ref. Updating destinations on
-`Reorder`/`Merge` is **out of scope** for v1.
+| [OutlineItem](../../../src/outline.ts) field | Meaning |
+|---|---|
+| `Title` | Required string, written as PDF text |
+| `Children` | Ordered child items, omitted on a leaf |
+| `Open` | Expansion state for parents, default true when writing |
+| `Dest` | A one-based `PageDest` or a `NamedDest` |
+| `Action` | A typed `PdfAction` when available |
+| `Color` | Optional RGB triple with each component in 0–1 |
+| `Italic`, `Bold` | Optional booleans corresponding to `/F` values 1 and 2 |
 
-### Acceptance criteria
-
-- `GetOutlines()` returns a nested title/destination tree for a bookmarked PDF.
-- `SetOutlines()` writes a valid `/Outlines` tree that round-trips through
-  `Save()` and shows in a viewer.
-
-## Public model (`src/outline.ts`)
-
-```ts
-export interface OutlineItem {
-  Title: string;
-  Dest?: OutlineDest;        // undefined = heading with no/unresolvable target
-  Open?: boolean;            // expanded state; read-populated for parents, write default true
-  Children?: OutlineItem[];  // omitted/empty = leaf
-}
-
-export interface OutlineDest {
-  page: number;              // 1-based page number
-  view?: OutlineView;        // default { type: 'Fit' }
-}
-
-export type OutlineView =
-  | { type: 'XYZ'; left?: number | null; top?: number | null; zoom?: number | null }
-  | { type: 'Fit' }
-  | { type: 'FitH'; top?: number | null }
-  | { type: 'FitV'; left?: number | null }
-  | { type: 'FitR'; left: number; bottom: number; right: number; top: number }
-  | { type: 'FitB' }
-  | { type: 'FitBH'; top?: number | null }
-  | { type: 'FitBV'; left?: number | null };
-```
-
-The union covers all eight PDF 32000-1 §12.3.2.2 destination syntaxes, so the
-typed page+view model loses no information on read. `null` is a permitted
-coordinate value in PDF destinations ("retain current value") and is preserved.
-
-### Design decisions (from brainstorming)
-
-1. **Destination = typed page number + view mode** (not raw page-number-only,
-   not an opaque preserved array). Friendly and typed; full fidelity via the
-   8-variant view union. Default view when omitted on write: `{ type: 'Fit' }`
-   (no coordinates, viewer-safe).
-2. **Read coverage = explicit `/Dest` + `/A` GoTo + named destinations**
-   (`/Names /Dests` name-tree and legacy `/Dests` dict). Covers virtually all
-   real-world bookmarked PDFs.
-3. **Write API = symmetric plain data.** `SetOutlines(items: OutlineItem[])`
-   takes the same nested shape `GetOutlines()` returns — read-modify-write
-   round-trips naturally; no separate builder class. Mirrors the existing
-   `GetMetadata`/`SetMetadata` symmetry.
-
-## Architecture & module boundaries
-
-Follows the **metadata pattern**: pure model + parse/build logic in
-`src/outline.ts`; `Document` owns the two public methods and the only
-graph-private bits (object allocation, page↔ref mapping, catalog mutation).
-`src/outline.ts` does **not** touch the private `objects` map directly — it
-receives an `alloc` closure and `pageRef`/`pageOf` callbacks.
-
-### `src/outline.ts` (new, pure)
-
-- The types above.
-- `readOutlineTree(doc, rootDict, pageOf)` → `OutlineItem[]` — walks
-  `/First`/`/Next`, cycle-guarded with a `Set<PdfDict>` (like `Form`).
-- `parseDest(doc, destObj, pageOf)` → `OutlineDest | undefined` — handles a
-  `/Dest` array, an `/A << /S /GoTo /D … >>` action array, and a named
-  destination (`/Dest` or `/D` as string/name).
-- `resolveNamedDest(doc, key)` → raw dest array | undefined — walks the
-  `/Names /Dests` name-tree **and** the legacy catalog `/Dests` dict. A name
-  object and a string key both resolve (legacy `/Dests` is keyed by name; the
-  `/Names` tree by string).
-- `decodeView(parts)` → `OutlineView` — maps the dest array tail (operator name
-  + operands) to a typed view; unrecognized → `{ type: 'Fit' }`.
-- `encodeDest(pageRef, view)` → `PdfObject[]` — typed view back to a PDF dest
-  array `[pageRef /Name …operands]`.
-- `buildOutlineObjects(items, ctx)` → root object number — builds one dict per
-  item plus the `/Outlines` root, wiring
-  `/Parent`/`/Prev`/`/Next`/`/First`/`/Last`/`/Count`/`/Title`/`/Dest`.
-  `ctx = { alloc(obj) → num, pageRef(n) → PdfRef }`.
-
-### `src/document.ts` (additions)
-
-- `GetOutlines(): OutlineItem[]` — `/Outlines` absent → `[]`.
-- `SetOutlines(items: OutlineItem[]): void`.
-- Private helpers:
-  - `pageNumberForObject(o): number | undefined` — resolve a dest page
-    ref/dict to a 1-based number via the existing `pageObjNums`.
-  - `pageRefForNumber(n): PdfRef` — 1-based number to page ref; throws
-    `UnsupportedFeatureError` when that page is not an indirect object.
-  - an `alloc(obj) → num` closure over `maxObjNum`/`objects`.
-  - old-`/Outlines`-subtree deletion (walk `/First`/`/Next`, cycle-guarded).
-
-### `src/index.ts`
-
-Export the `OutlineItem`, `OutlineDest`, `OutlineView` types.
+A heading may omit both targets. A newly authored item can specify
+one of `Dest` and `Action`. The [action extension](2026-11-24-bookmark-actions-design.md)
+explains why a local GoTo read from `/A` can expose both.
 
 ## Read flow
 
-`GetOutlines()` resolves `catalog → /Outlines`; absent or non-dict → `[]`.
-Otherwise `readOutlineTree` walks children from `/First` following `/Next`.
-For each item:
-
-- `/Title` decoded via `decodePdfText` (`''` when missing).
-- Destination resolved by priority: `/Dest` first, else `/A` when it is a
-  `/GoTo` action with a `/D`. Array values parsed directly; string/name values
-  routed through `resolveNamedDest` then parsed. `pageOf` maps the dest's first
-  element (page ref) to a 1-based number; an unresolvable page → `Dest` omitted
-  (the title and children are still returned).
-- `Open` set from the `/Count` sign for items that have children
-  (`Count > 0` → `true`, `Count < 0` → `false`); omitted for leaves.
-- `Children` populated by recursion; omitted when empty.
+1. Resolve the catalog's `/Outlines`. Follow `/First` into each list
+   and `/Next` between siblings. Track visited dictionaries to stop
+   cycles. Nonempty levels count against `maxNestingDepth`.
+2. Decode `/Title`, using an empty string for a missing or invalid
+   title. Read `/C` and the two `/F` flags. Attach `Children` only for
+   nonempty lists. A negative `/Count` marks a collapsed parent.
+3. Prefer `/Dest`. Otherwise read the `/D` of a local `/A /GoTo`
+   action. An explicit array becomes a current page number and view.
+   An unresolvable explicit page yields no `Dest`. A string or name
+   remains `{ name }` even when its destination does not exist.
+4. For a resolved list, `GetNamedDestinations()` combines the
+   `/Names /Dests` name tree and legacy `/Dests` dictionary. The
+   legacy entry takes precedence in this list. See the [named
+   destination API](../../../README.md#manage-named-destinations).
 
 ## Write flow
 
-`SetOutlines(items)`:
+`prepareOutlineTargets` visits the entire input before the old outline
+is removed. Reject a non-string title, invalid colour or style flag,
+empty destination name, or conflicting new targets with `TypeError`.
+A noninteger or out-of-range destination page raises `RangeError`.
+An inline page without an indirect reference raises `UnsupportedFeatureError`.
 
-1. **Validate the entire tree before any mutation** (a throw leaves the document
-   unmodified, matching `Field` setters):
-   - each `Title` is a `string`;
-   - when `Dest` is present, `page` is an integer in `1..Pages.length`, the
-     target page is an indirect object (else `UnsupportedFeatureError`), and the
-     `view` (if present) has a recognized `type` with well-typed operands.
-2. Delete the old `/Outlines` subtree from the live `objects` map (tidy;
-   `Save()`'s mark-sweep would prune it regardless).
-3. `items` empty → delete catalog `/Outlines` and return.
-4. `buildOutlineObjects` allocates the `/Outlines` root + one dict per item,
-   wires sibling (`/Prev`/`/Next`), parent (`/Parent`), and child
-   (`/First`/`/Last`) links, and `/Count` (absolute = visible-descendant count,
-   signed by `Open`, default expanded/positive). `/Title` via `encodePdfText`;
-   `/Dest` via `encodeDest` (default `[pageRef /Fit]`). The root `/Count` is the
-   positive count of visible items. Set catalog `/Outlines` to the root ref.
+`encodeDest` stores the selected page reference followed by the view.
+The default is `Fit`. `XYZ`, `FitH`, `FitV`, `FitBH` and `FitBV` accept
+nullable coordinates or zoom where applicable. `FitR` needs all four
+edges. `FitB` takes no parameters. A named destination writes the key
+without requiring immediate resolution.
 
-`Save()` serializes everything reachable from `/Root`, so no serializer change
-is needed.
+`buildOutlineList` allocates a sibling list before wiring `/Parent`,
+`/Prev` and `/Next`. Parents receive `/First` and `/Last`. Their
+`/Count` magnitude is the number of descendants that would be visible
+when expanded, respecting the state of nested parents. Only expanded
+branches contribute descendants to the root's visible count. Thus
+one collapsed root item with two leaves has count −2 and the outline
+root has count 1.
 
-## Errors & edge cases
+## Editing and verification
 
-- `RangeError` — page number out of `1..Pages.length`, non-string title.
-- `UnsupportedFeatureError` — a destination target page is not an indirect
-  object (consistent with `Reorder`).
-- Cycle-guarded read (malformed `/First`/`/Next`/`/Parent` loops terminate).
-- `/Outlines` absent → `GetOutlines()` returns `[]`.
-- `SetOutlines([])` clears the outline entirely.
-- Items with no `Dest` are valid (a heading bookmark); written with no `/Dest`.
+Inserting a page before an existing destination changes the page
+number on the next read. An old JavaScript snapshot still contains its
+previous number. Re-read before writing edits to page-number targets.
+A named destination can be redirected at its definition.
 
-### Out of scope (v1)
+To preserve an unmodified action's original PDF dictionary and chain,
+use the read item or a shallow copy in the same document and object
+graph. Replacing just `Action` or `Dest` selects the edited projection.
+Deleting `Action` removes an existing action. JSON serialization loses
+the original action metadata. An unknown foreign action must be
+replaced with a portable target.
 
-- Remapping destinations on `Reorder`/`Merge`.
-- Outline item styling: color (`/C`), text flags (`/F` bold/italic).
-- Non-`GoTo` actions (`/GoToR`, `/URI`, …) — read yields `Dest: undefined`.
-
-## Testing (TDD)
-
-New fixture `test/helpers/build-outline-pdf.ts`: a multi-page classic-xref PDF
-exercising nested items, an explicit `/Dest` array, an `/A` GoTo action, and a
-named destination resolved through both `/Names /Dests` and the legacy `/Dests`
-dict.
-
-`test/outline.test.ts`:
-
-- read returns the correct nested shape, titles, destinations, and `Open` flags;
-- each destination form (explicit / GoTo / named via name-tree / named via
-  legacy `/Dests`) resolves to the right page + view;
-- an unresolvable / non-`GoTo` destination yields `Dest: undefined` with the
-  title preserved;
-- `SetOutlines` output round-trips: `Save()` → `Open()` → `GetOutlines()`
-  reproduces the written tree;
-- validation throws (bad page number, non-string title) leave the document
-  unmodified;
-- `SetOutlines([])` clears the outline;
-- `GetOutlines()` on a PDF with no `/Outlines` returns `[]`.
+Check [native bookmarks after a save](../notes/2026-12-18-bookmark-interchange.md#native-pdf-bookmark-trees).
+For whole-document copying, see [merge behaviour](../../../README.md#check-bookmarks-and-attachments-after-merging).
+The [XML exchange methods](../../../README.md#choose-a-bookmark-format)
+append converted roots, while `SetOutlines` replaces the tree.

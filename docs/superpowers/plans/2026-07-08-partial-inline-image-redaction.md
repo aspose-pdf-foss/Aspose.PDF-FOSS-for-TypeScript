@@ -1,5 +1,7 @@
 # Partial inline image redaction (BI…EI) Implementation Plan
 
+> **Historical plan.** `357` shipped. `2zs` superseded the mask rejection cases below. Check [both stencil mappings after saving](../notes/2026-12-16-redaction-coverage.md#inline-image-masks). Rotated inline placements are also supported.
+
 > **For agentic workers:** REQUIRED SUB-SKILL: Use superpowers:subagent-driven-development (recommended) or superpowers:executing-plans to implement this plan task-by-task. Steps use checkbox (`- [ ]`) syntax for tracking.
 
 **Goal:** Partially redact inline images (`BI…ID…EI`) in place — blank only the covered pixels and re-encode the image within the content stream — instead of throwing `UnsupportedFeatureError`.
@@ -559,6 +561,8 @@ Co-Authored-By: Claude Opus 4.8 <noreply@anthropic.com>"
 ---
 
 ### Task 5: Docs + follow-up bead + close
+
+> The follow-up in Step 4 was filed and resolved as `2zs`. The command records the original request.
 
 **Files:**
 - Modify: `README.md` (redaction section)

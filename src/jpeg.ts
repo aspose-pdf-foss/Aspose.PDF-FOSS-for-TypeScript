@@ -360,6 +360,9 @@ export function decodeScan(
     }
   };
 
+  // SOF2 accumulates quantized coefficients across scans. Ss selects
+  // DC or AC, Ah selects the first or a refinement scan. Restart markers
+  // reset prediction and the EOB run without discarding earlier bands.
   const progressive = frame.progressive;
   let decodeBlock: (si: number, off: number) => void;
   if (!progressive) decodeBlock = decodeBaseline;

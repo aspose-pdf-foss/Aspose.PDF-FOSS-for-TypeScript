@@ -70,6 +70,32 @@ since the painted outline can be narrower than the advance.
   built-in code tables. These reader cases do not expand the set of
   fonts accepted by `AddText`.
 
+## Symbol and ZapfDingbats
+
+For `5qz`, use [the simple-font fixture](../../../test/helpers/build-text-pdf.ts)
+with `encoding: null`, no `/Widths` and the required `baseFont`.
+Pass a content stream such as `BT /F1 9 Tf 20 250 Td (a) Tj ET` to
+`buildSimpleTextPdf`. Compare [the single-fragment example](../../../README.md#check-symbol-and-zapfdingbats-advances)
+against these measured advances at 9 pt.
+
+| Font | String bytes | Expected advances in points |
+|---|---|---|
+| Symbol | `(A)`, `(a)` | 6.498, 5.679 |
+| ZapfDingbats | `(4)`, `(l)` | 7.614, 7.119 |
+
+[The metrics tests](../../../test/metrics.test.ts) check all 256 slots
+in each face. Each table has 188 positive advances. The other slots
+are zero. [Form appearance tests](../../../test/form-appearance.test.ts)
+check the on-state glyphs. In a 20 × 20 local widget box, `glyphBody`
+uses a 16 pt font. The check advances 13.536 pt and starts at x = 3.232.
+The circle advances 12.656 pt and starts at x = 3.672.
+Compare the horizontal text origin with half the space left by the
+advance. Existing author-provided button appearances may differ.
+
+```sh
+npm test -- test/metrics.test.ts test/std14-widths.test.ts test/form-appearance.test.ts
+```
+
 ## Focused tests
 
 ```sh

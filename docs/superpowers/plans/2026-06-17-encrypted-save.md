@@ -1,5 +1,10 @@
 # Encrypted Save (Phase 2a) Implementation Plan
 
+> The original writer followed the `u91` reader and assumed plaintext
+> by default. [Current save behaviour](../../../README.md#open-encrypted-pdfs)
+> preserves supported input encryption. Use the [round-trip checks](../notes/2026-12-16-protected-document-interoperability.md#password-protected-inputs)
+> when testing an opened file.
+
 > `9w91.2` requires an explicit rewrite for AESV4. `9w91.5` records legacy writer limits.
 > See the [verification guide](../notes/2026-12-17-secure-input-trust-and-output.md).
 
@@ -1031,4 +1036,3 @@ Co-Authored-By: Claude Opus 4.8 <noreply@anthropic.com>"
 - **Interface consistency:** `Encryptor.encryptObject` returns `PdfObject` everywhere (refines the spec's "in place" wording — required because `PdfStream.raw` is readonly; matches `decryptObject`). `buildEncryptor(opts, id0)`, `permissionsToP`, `EncryptOptions`/`Permissions` names are identical across tasks. The `buildR34` stub (Task 2) → real (Task 3) and `serializeCompressedEncrypted` stub (Task 4) → real (Task 5) are the two intentional same-signature hand-offs, each called out in its task.
 - **Deviations from spec, by design:** (1) owner-password open is tested for AES-256 only, because the existing reader validates only the user password for R≤4 — documented in Global Constraints and README. (2) The deep `/Perms` "adb marker" assertion from the spec is covered indirectly: `/Perms` is produced by Algorithm 13 in Task 2 and every AES-256 file round-trips; a byte-level `/Perms` decrypt test is omitted because it would require re-deriving the file key in the test. (3) "Metadata stream readable without key" is asserted as flag-presence + successful re-open, since the `buildStampTarget` fixture has no `/Metadata` stream.
 - **Placeholder scan:** none — every code step is complete; the two stubs are explicit, named, and replaced in later tasks.
-```

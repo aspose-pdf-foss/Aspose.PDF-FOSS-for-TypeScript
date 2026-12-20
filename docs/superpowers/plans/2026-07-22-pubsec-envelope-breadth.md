@@ -706,7 +706,9 @@ git commit -m "test(pubsec): EC-recipient document round-trip through Open/Save"
 **Interfaces:**
 - Consumes: `openEnvelopedData`; `openssl cms` CLI; `node:child_process`. Validates our **reader** against bytes we did not produce (repo differential-test principle).
 
-- [ ] **Step 1: Write the test** (gated on openssl, following `test/pkcs12.test.ts` style)
+- [ ] **Step 1: Write the test**. Gate this CMS fixture on the OpenSSL
+  CLI. The [additional provider probe](../../../README.md#check-pkcs12-fixtures)
+  in `test/pkcs12.test.ts` is specific to its `-legacy` export (`u75`).
 
 ```ts
 import { describe, it, expect } from 'vitest';

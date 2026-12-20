@@ -1,5 +1,7 @@
 # Nested Tagged-Table Extraction Implementation Plan
 
+> **Historical plan.** [Oriented geometry](../specs/2026-07-02-rotated-skewed-table-extraction-design.md) (`5ct`) is used when extracting tables from page content. Tagged tables use structure first.
+
 > **For agentic workers:** REQUIRED SUB-SKILL: Use superpowers:subagent-driven-development (recommended) or superpowers:executing-plans to implement this plan task-by-task. Steps use checkbox (`- [ ]`) syntax for tracking.
 
 **Goal:** Extract tables nested inside a tagged PDF's `/Table` cells — a `/Table` inside a `TD`/`TH` becomes a child `Table` attached to that cell (recursive, unbounded depth), with its text removed from the parent cell and rendered as an inner `<table>` by `toHtml()`.
@@ -600,4 +602,3 @@ git status   # MUST show "up to date with origin"
 **Placeholder scan:** No TBD/TODO; every code step shows complete code, exact edit targets, and exact commands with expected results.
 
 **Type consistency:** `GetText(skip?: (e: StructElement) => boolean)` defined in Task 2 and called with `(e) => e.StandardType === 'Table'` in Task 4. `TableCell.tables?: Table[]` defined in Task 1, populated in Task 4, read in Task 1's `toHtml` and Task 5's test. `buildNestedTablePdf()` defined in Task 3, used in Tasks 3/4/5. `collectNested(elem, out)` and the `t is Table` filter use the `Table` value import already present in `tablestruct.ts`. `buildTable(n, page)` matches the existing `buildTable(table: StructElement, page: Page)` signature.
-```

@@ -110,9 +110,8 @@ describe('decodeJpeg — real libjpeg fixtures (227x149 RGB 4:2:0)', () => {
 });
 
 // The arithmetic-coded (SOF9 + DAC) sibling of the two baseline fixtures above.
-// libjpeg always emits a DAC for an arithmetic frame -- even when it carries the
-// plain T.81 defaults -- so this is the only fixture that exercises parseDAC's
-// nibble order at all. That is what it caught: L is the LOW nibble of the
+// This libjpeg file includes a DAC even for the T.81 defaults. It exposed a
+// bug in parseDAC, now also covered directly in jpeg.test.ts. L is the LOW nibble of the
 // conditioning byte and U the HIGH one (T.81 B.2.4.3), and we had them swapped
 // on both the read and the write side, so the synthetic round-trip stayed green.
 describe('decodeJpeg — real arithmetic JPEG', () => {

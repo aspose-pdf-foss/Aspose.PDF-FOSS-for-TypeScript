@@ -187,14 +187,13 @@ transparent backdrop, which is exactly a fresh offscreen. A non-isolated group
 sees the page backdrop, and correctness requires initializing the buffer with
 that backdrop and subtracting it back out at composite time.
 
-- **Isolated** (`/I true`) — real offscreen, composited with group alpha and
-  blend. Correct.
-- **Non-isolated** — drawn inline. Exactly correct at alpha 1 / Normal, a good
-  approximation otherwise, and no backdrop-removal arithmetic.
-- **Knockout** (`/K`) — not implemented; documented.
-
-This satisfies "isolation approximated better than flat gray" without
-backdrop-removal machinery.
+- **Isolated** (`/I true`). [Inner blends](2026-07-21-isolated-group-blend-design.md)
+  require a transparent buffer even at full group opacity (`vp8`).
+- **Non-isolated**. When group compositing needs a buffer and the contents
+  blend, raster output uses [backdrop removal](2026-07-21-non-isolated-group-backdrop-removal-design.md).
+- **Knockout** (`/K true`) also needs a buffer. Raster output restores
+  the initial backdrop for each element. SVG uses ordinary compositing.
+  See [the comparison](../notes/2026-12-18-page-rendering.md#knockout-groups).
 
 ## Budgets and degradation
 

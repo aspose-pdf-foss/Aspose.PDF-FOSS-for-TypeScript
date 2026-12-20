@@ -232,11 +232,9 @@ what shows the change altered representation and not rendering.
   reading `(255,64,64)` at the overlap. Paired with `isolated-group`, which is
   the same geometry with `/I true`: the two must agree, which is what makes the
   gating insight (seeding is a no-op without an inner blend) checkable.
-- **Offscreen buffering of a group whose contents blend** (`isolated-blend-group`):
-  that a real engine confines the inner `mix-blend-mode` to the group rather than
-  letting it reach the page. This is what the vp8 renderer fix produces, and
-  reverting that fix is caught — see Mutation checks. It does **not** verify the
-  `isolation` attribute; that is a separate claim and it failed.
+- **Offscreen buffering** (`vp8`). An isolated group can need its own
+  backdrop at full opacity. The [paired checks](#group-isolation-at-full-opacity)
+  compare the resulting pixels. Check the CSS property separately.
 - **Nested-clip intersection** (`nested-clip`): that two clips compose by
   `<clipPath>` chaining and paint only their intersection in a real engine. The
   fixture clips an enclosing left band (user x 0..60) against an inner bottom band
@@ -348,33 +346,25 @@ must weight by shape (`f_j`), not shape×`ca`.
 | Knockout merge weight collapsed from `E.shape` to `E.groupAlpha` (shape → shape×ca) in `endKnockoutElement` | **caught** — the semi-transparent element no longer fully knocks out; isolated overlap reads `191,159,223`, neither knockout (`128,128,255`) nor source-over (`128,64,191`). This is the shape-vs-opacity split of §11.4.8 (`076`) |
 | `knockout` removed from `needsBuffer` in `drawForm` | **caught** — the group draws inline and does not knock out; isolated knockout overlap reads `128,64,191` (`076`) |
 
-### `isolation="isolate"` is not verified by `isolated-group`
+### Group isolation at full opacity
 
-`aspose-pdf-foss-for-ts-vp8`. Deleting `isolation="isolate"` from `svgrender.ts`
-produced a byte-identical `isolated-group.png`, because `isolatedGroupPdf` draws
-its group at `ca 0.5` — SVG group opacity below 1 already forces an implicit
-stacking context, so the attribute is redundant there. `isolation` only has an
-observable effect at alpha 1 with a blend mode inside the group.
+`isolated-group` uses opacity 0.5. That alone creates a stacking
+context, so removing explicit isolation left its PNG unchanged.
+`vp8` added a second case at opacity 1. The outer graphics state at
+`Do` requests Normal blending. A cyan path inside the group requests
+Multiply over a yellow page. Before the fix both settings of `/I`
+produced green. `groupContentBlends` now scans the Form's resources
+and nested Forms, allowing the isolated group to start transparent.
 
-Investigating that turned up a renderer bug rather than a fixture gap. The
-buffering predicate in `pagerender.ts` tested `gs.blend`, the blend mode in force
-*outside* the group when `Do` ran; a blend used inside the group did not appear
-in it, so the group drew inline and blended against the page. Isolated and
-non-isolated output were measurably identical (`0,255,0` for both, where isolated
-should be `0,255,255`). Fixed by `groupContentBlends`, a resource-tree scan that
-triggers the offscreen path when a group's contents blend.
+| Committed reference | `/I` | Centre (100, 100) | Exterior (20, 20) |
+|---|---|---|---|
+| [isolated-blend-group](isolated-blend-group.png) | true | Cyan (0, 255, 255) | Yellow |
+| [non-isolated-blend-group](non-isolated-blend-group.png) | false | Green (0, 255, 0) | Yellow |
 
-`isolated-blend-group` is the fixture that exercises it: an isolated group at
-`ca 1.0` whose contents Multiply cyan over a yellow page. Isolated reads
-`(0,255,255)`; non-isolated reads `(0,255,0)`.
-
-### …and `isolated-blend-group` does not verify it either
-
-`aspose-pdf-foss-for-ts-otk`, corrected under `aspose-pdf-foss-for-ts-k01`. The
-golden is committed, and the prediction above — that a fixture at `ca 1.0` with
-an inner blend would make isolation load-bearing — **is wrong**. Removing it and
-regenerating produces `isolated-blend-group.png` byte-identical to the committed
-one (`878cafad…`) under Chrome *and* resvg.
+`otk` committed the isolated reference. Reverting the `vp8` buffering
+change failed both the probe and whole-page comparison against it.
+Removing the isolation declaration in the earlier SVG markup left the
+PNG unchanged. The `k01` investigation explains why.
 
 The first explanation offered here was that both engines isolate any `<g>`
 unconditionally. That was also wrong, and a direct probe of the two engines
@@ -389,28 +379,17 @@ on every row:
 | `opacity="0.999"` | isolated |
 | `<g clip-path="…">` with no isolation at all | **isolated** |
 
-Two separate facts, and each was a bug in what this file previously claimed:
+The old `isolation="isolate"` presentation attribute had no effect in
+either engine. `k01` switched to the CSS property. The SVG writer uses
+one `style` attribute when a group also has a blend mode. At the time,
+the Form's `/BBox` produced a `<g clip-path>` wrapper that established
+its own stacking context.
 
-1. **`isolation` is not an SVG presentation attribute.** CSS Compositing defines
-   the property but no attribute form, so `isolation="isolate"` — which is what
-   `svgrender.ts` emitted until k01 — parses as an unknown attribute and is
-   dropped. It was inert. Deleting it changed nothing because it did nothing.
-   Now emitted as `style="isolation:isolate"`, merged into the same `style` as
-   `mix-blend-mode` (a repeated `style` attribute would discard one of them).
-2. **`clip-path` establishes a stacking context**, so the `<g clip-path>` wrapper
-   that `drawFormBody` emits for the form's `/BBox` isolates the group on its
-   own. That is why the golden was green while the isolation markup was inert,
-   and why removing isolation is *still* not caught after the fix.
-
-At the time of this experiment, the `/BBox` clip wrapper made the property
-redundant for these fixtures. The [subsequent clip fix](#non-isolated-groups-render-isolated--fixed)
-changed the emitted markup for paths. Use a fresh cross-engine run to
-evaluate the effect of this property after that change.
-
-What the fixture *does* buy is the row above it: reverting the vp8
-`groupContentBlends` fix makes `ToImage` blend against the page while the browser
-golden does not, and `test/svg-golden.test.ts` fails on exactly this fixture. So
-it guards the renderer bug that motivated it — just not the attribute.
+The [subsequent clip fix](#non-isolated-groups-render-isolated--fixed)
+moved path clips onto painted leaves. The earlier mutation cannot
+establish whether today's SVG would still render correctly without the
+CSS property. To test that change, [render both variants afresh](#verify-current-output)
+and compare the centre and exterior samples.
 
 In-tree, `test/raster-transparency.test.ts` covers the compositing (including a
 non-isolated case proving the fixture discriminates) and

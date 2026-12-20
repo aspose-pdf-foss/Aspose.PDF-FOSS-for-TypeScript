@@ -55,6 +55,88 @@ wrapping and the case where two strings share an outline.
 
 [Design](../specs/2026-11-12-opentype-features-design.md) · [Shaping](../../../src/shape.ts) · [Lookups](../../../test/shape-features.test.ts) · [Rich spans](../../../test/rich-run-features.test.ts) · [Tables and Flow](../../../test/feature-consumers.test.ts)
 
+### Normalization and font coverage
+
+[The `5pz` assessment](../specs/2026-07-10-unicode-normalization-assessment.md)
+deferred automatic normalization. To check the built-in shaper, construct
+three fonts with [`buildOtFontFor`](../../../test/helpers/build-sfnt.ts).
+Give each only the listed `cmap` and omit GSUB and GPOS. Parse the bytes
+with `parseSfnt` and call [`shapeText`](../../../src/shape.ts) on each
+spelling. The pairs below are `[glyph ID, source code-point index]`
+from the positioned glyphs.
+
+| `cmap` pairs in decimal | NFC `U+00E9` | NFD `U+0065 U+0301` |
+|---|---|---|
+| `[[233, 4]]` | `[4, 0]` | No glyphs |
+| `[[101, 5], [769, 6]]` | No glyphs | `[5, 0]` and `[6, 1]` |
+| `[[101, 5], [233, 4]]` | `[4, 0]` | `[5, 0]` only |
+
+Run [`writeAccentedLabel`](../../../README.md#choose-a-normalization-form-for-shaping)
+with the first font and `'e\u0301'`. The caller converts it to NFC,
+so at 18 pt the example measures 7.2 pt and the reopened page reads
+`é`. The original two-code-point spelling is no longer the input to
+the shaper. For real fonts also inspect mark placement. A mapped mark
+may still lack attachment data.
+
+Run `npm test -- test/shape.test.ts test/otlayout.test.ts test/shape-features.test.ts`
+for the surrounding layout behaviour. The coverage matrix above is a
+manual check.
+
+### Contextual glyph substitution
+
+For `2wm`, run the [format 1 tests](../../../test/otlayout.test.ts).
+The [fixture builder](../../../test/helpers/build-sfnt.ts) puts glyph 4
+in coverage. The type 5 `SequenceRule` contains these 16-bit words.
+
+| Words | Meaning |
+|---|---|
+| `2, 1` | Two input glyphs, one lookup record |
+| `5` | Remaining input glyph after the covered first glyph |
+| `1, 0` | Apply lookup 0 at the second input position |
+
+With `calt` enabled, lookup 0 substitutes 99 for 5. Expect `[4, 5]`
+to become `[4, 99]` and `[4, 6]` to stay unchanged. Reading the
+record count as an input glyph would try to match 1. Keep the type 6
+case separate. It covers glyph 5 and looks back for 4. Its lookup count
+follows the lookahead sequence.
+
+Run the [public comparison](../../../README.md#compare-contextual-alternates)
+with a `buildOtFontFor` cmap mapping A to 4 and B to 5 and the same
+two lookups. At 18 points the synthetic font measured 185.4 points with
+`calt` and 16.2 without it. Both lines extracted as `AB` after saving.
+Use the glyph assertions as the primary check. Font advances can coincide.
+
+```sh
+npm test -- test/otlayout.test.ts test/shape-features.test.ts test/rich-run-features.test.ts
+```
+
+## Full-save stream filters
+
+For `3jf`, serialize [the stream fixture](../../../test/helpers/build-streamfilter-pdf.ts)
+once with default settings. Pass the resulting bytes to
+[`refilter`](../../../README.md#choose-a-stream-filter). With
+`compressed: true`, each of the five targets preserved the decoded
+page content. Inspect the reopened stream dictionary as well.
+
+- Both ASCII targets prepend their name to `/FlateDecode`. In the
+  predictor Form, expect a leading null in `/DecodeParms` and the
+  original predictor dictionary at index 1. The raw Form with no
+  original filter needs only the new name.
+- LZW, RunLength and Brotli each produce one filter on the page
+  stream. Decode the predictor Form to bytes 10, 20, …, 80 and check
+  that stale predictor parameters are gone.
+- The JPEG and metadata streams are exempt. For encrypted output,
+  reopen with the password before comparing decoded data. Compare
+  payloads by role because the writer can change object numbers.
+
+[Transformation tests](../../../test/streamfilter.test.ts) check the
+dictionaries. [Save tests](../../../test/streamfilter-save.test.ts)
+check decoded payloads and the linearization guard.
+
+```sh
+npm test -- test/streamfilter.test.ts test/streamfilter-save.test.ts test/brotli-save.test.ts
+```
+
 ## nh1t.4 — Brotli
 
 Pass the saved invoice to [`saveWithBrotli`](../../../README.md#save-streams-with-brotli).

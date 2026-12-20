@@ -26,7 +26,9 @@ import { barcodeBody, barcodeModel } from './barcodemodel.js';
 import type { MatrixBarcode } from './barcode.js';
 import { widgetTransform, wrapWidgetAppearance } from './widgettransform.js';
 
-// ZapfDingbats glyphs used for synthesized button marks.
+// Built-in ZapfDingbats codes for synthesized marks. At 1,000 units per
+// em, byte 0x34 advances 846 units and 0x6C advances 791. Center each
+// using its own advance in glyphBody.
 const ZADB_CHECK = '4';  // a check mark
 const ZADB_CIRCLE = 'l'; // a filled circle (radio)
 

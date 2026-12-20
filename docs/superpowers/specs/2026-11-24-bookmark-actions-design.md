@@ -1,5 +1,7 @@
 # Bookmark actions through outline editing
 
+See [the native bookmark tree](2026-06-15-outlines-bookmarks-design.md) (`5oh`) for page references, named destinations and replacement semantics.
+
 > `eti2` distinguishes actions preserved during PDF editing from those that
 > [XML and HTML can represent](../notes/2026-12-18-bookmark-interchange.md).
 

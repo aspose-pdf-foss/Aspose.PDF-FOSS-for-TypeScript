@@ -10,6 +10,11 @@ Supplying a shaper enables shaping by default for that handle. Explicit `shape: 
 
 ## Glyphs and source text
 
+[Automatic normalization was deferred](2026-07-10-unicode-normalization-assessment.md)
+in `5pz`. If a custom shaper normalizes a run internally, map output
+clusters back to indices in the supplied run. Normalizing before
+calling the library instead changes the source text used for extraction.
+
 The callback returns horizontal glyphs in visual order. Each glyph supplies a glyph ID, a zero-based Unicode code-point cluster offset relative to the supplied substring, an x advance, and x and y offsets in font design units. Positive y points up. Several glyphs may share a cluster. The library validates glyph IDs against the registered face, integer cluster offsets against the substring, and all three coordinates for finiteness. It copies the result before assigning PDF character codes. An invalid callback result raises a descriptive type or range error. Exceptions thrown by application code retain their identity.
 
 For a nonempty handled run, the distinct source offsets must start at zero. Their sorted values partition the entire logical input, even when the glyphs arrive out of logical order. A callback must use glyph zero for an uncovered cluster. An empty array, a promise, a sparse array or a malformed glyph record is invalid. A callback that cannot handle the run returns `undefined`. The script defaults for the two reference cases are `deva` and `khmr`. An absent language uses the default language system.

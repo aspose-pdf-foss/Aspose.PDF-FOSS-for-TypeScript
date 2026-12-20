@@ -5,11 +5,9 @@
 
 ## Problem
 
-No size-reduction path exists. A document opened and re-saved keeps every
-embedded glyph, every duplicate stream, and whatever compression the producer
-chose. We want a configurable, opt-out-per-concern `doc.Optimize()` that shrinks
-the live model in place, so the next `Save()` emits a smaller but
-content-identical document.
+`doc.Optimize()` rewrites eligible embedded programs and streams in
+the live model. Save to measure the file size. The reported byte
+difference measures stream payloads.
 
 ## Scope
 
@@ -38,7 +36,7 @@ to `conversion.ts`.
 
 ### Pass order
 
-Concerns run **fonts → dedup → compress**, and the order is load-bearing:
+After default form resource pruning, the three original passes run in this order.
 
 1. **fonts** rewrites font programs, producing new stream payloads.
 2. **dedup** then merges duplicates *including* font programs that shrinking just
@@ -86,24 +84,14 @@ captured anyway.
   (~40KB on a large face). Deferred rather than risked. Taken up by `gfs`, which
   drops them only for programs reachable exclusively from Type0 dicts — see
   `docs/superpowers/specs/2026-07-15-post-v3-downgrade-design.md`.
-- **Every non-Type0 font — simple TrueType, Type1 (`FontFile`), Type3, and
-  simple CFF/Type1C**: skipped, reported. The exclusion is not a gap in the
-  shrinker but in the usage scan: each has its own heuristic code→GID chain, and
-  a wrong guess silently blanks a glyph that is actually shown. Type0/Identity-H
-  is the only path where resolution is exact.
-
-  > **Superseded by `4by`.** Simple TrueType and simple CFF are now subset too —
-  > see [simple font subsetting](2026-07-15-simple-font-subsetting-design.md).
-  > Later [OpenType-CFF checks](../../../test/optimize-otto.test.ts) cover
-  > whole-face programs such as the [authoring fallback](2026-07-13-cff-subsetting-design.md).
-  > The simple font spec also
-  > corrects the claim below: the shrinker did *not* already handle both outline
-  > formats. `shrinkCff` emits a CID-keyed program, which is invalid under a
-  > simple font dict, so simple CFF needed a name-keyed shrink path of its own
-  > (`shrinkNameKeyedCff`).
-
-The CFF blanking path therefore serves **Type0/CIDFontType0**; the glyf blanking
-path serves **Type0/CIDFontType2**.
+- [Simple TrueType and CFF](2026-07-15-simple-font-subsetting-design.md)
+  shipped in `4by`. The TrueType path keeps the `post` names available
+  to simple fonts. `shrinkNameKeyedCff` preserves Type1C names while
+  `shrinkCff` handles CID-keyed programs. [OpenType-CFF checks](../../../test/optimize-otto.test.ts)
+  cover whole-face programs such as the [authoring fallback](2026-07-13-cff-subsetting-design.md).
+  Type 1 programs use a separate shrinker.
+- Group usage by embedded stream. An incomplete scan for any dictionary
+  sharing the program prevents a rewrite for every user.
 
 `assembleSfnt` (src/subset.ts:60) is currently module-local and hardcodes the
 `0x00010000` TrueType sfnt tag. It gets exported and taught the `OTTO` tag. This
@@ -131,11 +119,13 @@ annotation `/AP` `/N`, `/D`, `/R` streams with their own `/Resources`;
 tiling-pattern content streams; Type3 `/CharProcs`. Cycle-guarded by visited-dict
 sets.
 
-**Code→GID resolution**, exact paths only:
+**Code-to-GID resolution.** For simple fonts, [retain every candidate](2026-07-15-simple-font-subsetting-design.md)
+for each shown byte. For Type0, both Identity-H and Identity-V use
+two-byte codes.
 
-- **Type0 + Identity-H, CIDFontType2** — code (2 bytes) = CID; GID =
+- **Type0, CIDFontType2** — code (2 bytes) = CID; GID =
   `CIDToGIDMap[CID]`, or CID when `CIDToGIDMap` is `/Identity`.
-- **Type0 + Identity-H, CIDFontType0** — GID = CFF charset lookup(CID).
+- **Type0, CIDFontType0** — GID = CFF charset lookup(CID).
 
 ### Skip policy
 
@@ -145,8 +135,8 @@ fully accounted for. `complete: false` when:
 - any content stream in a scope fails to parse — this marks every font in **that
   scope's** `/Font` dict incomplete, which is the correct granularity since a
   broken stream could have shown any of them;
-- a Type0 font uses a non-Identity-H encoding (variable code width);
-- the font is not Type0/Identity-H (simple TrueType, Type1, Type3, simple CFF);
+- a Type0 encoding is neither Identity-H nor Identity-V,
+- a font is Type3, has no usable mapping or contains an unresolved shown code,
 - a font dict is reachable from a `/Font` resource dict the scan never walked.
 
 That last rule is the safety net that makes the policy real rather than
@@ -199,37 +189,16 @@ strictly smaller.
 
 ## API
 
-```ts
-doc.Optimize()                   // all three concerns, lossless
-doc.Optimize({ fonts: false })   // opt out per concern
+[`OptimizeOptions` and `OptimizeReport`](../../../src/optimize.ts) describe
+the current passes and result types. The defaults enable `dr`,
+`fonts`, `dedup` and `compress`. To measure only the font pass, disable
+the other three. [Check simple font subsetting](../../../README.md#check-simple-font-subsetting)
+shows the complete comparison.
 
-interface OptimizeOptions {
-  fonts?: boolean;    // default true
-  dedup?: boolean;    // default true
-  compress?: boolean; // default true
-}
-
-interface OptimizeReport {
-  fonts:    { baseFont: string; gidsKept: number; gidsDropped: number; bytesSaved: number }[];
-  skipped:  { baseFont: string; reason: string }[];
-  dedup:    { merged: number; bytesSaved: number };
-  compress: { streams: number; bytesSaved: number };
-  /** Estimated raw-delta sum. Not a file-size delta — see below. */
-  bytesSaved: number;
-}
-```
-
-All concerns default **on**: each is lossless, so the no-argument call is the
-safe and expected one. Each is individually disableable.
-
-`bytesSaved` is an **estimate**: the sum of per-stream raw byte deltas. True
-before/after file size is not knowable inside `Optimize`, which mutates the model
-— only `Save` produces bytes. The report documents this rather than implying a
-precision it cannot have.
-
-The `skipped` list is the feature's debuggability surface: when `Optimize`
-under-delivers, that list is the answer, so it is part of the return value rather
-than a log line.
+`report.fonts` lists each replaced program's `baseFont`, `gidsKept`,
+`gidsDropped` and `bytesSaved`. Inspect `report.skipped` for fonts left
+unchanged and the reason. The report estimates savings from raw stream
+sizes. Measure the saved file separately.
 
 ### Signed documents
 
@@ -256,8 +225,8 @@ Per-concern:
   the scan-wide requirement);
 - an unparseable content stream forces a skip with a reported reason (guards the
   skip policy);
-- a Type0 with a non-Identity-H encoding is skipped;
-- a simple TrueType font is skipped rather than subset;
+- Type0 fonts outside Identity-H and Identity-V are skipped,
+- [simple fonts with known usage](../notes/2026-12-19-cff-subsetting.md#simple-fonts-in-existing-pdfs) retain every resolved glyph. An unresolved code produces a skip,
 - duplicate image streams merge to one; exempt types (two identical OCGs) do not;
 - predictor-bearing Flate streams round-trip byte-identically through recompress;
 - a signed document throws;
@@ -267,12 +236,6 @@ Per-concern:
 
 - [Image optimization](../notes/2026-12-19-image-optimization.md) shipped
   in `kqy`. Supplying `images` enables lossy JPEG recompression.
-- **Simple-font subsetting**: extend the usage scan to simple TrueType (PDF
-  32000 9.6.6.4: symbolic → `cmap(3,0)`/`(1,0)` by code; nonsymbolic →
-  `/Encoding` + `/Differences` → Unicode → `cmap(3,1)`) and simple CFF (code →
-  glyph name → charset). The shrinker already handles both outline formats — only
-  the scan's resolution chain is missing. Deferred because those chains are
-  heuristic and their failure mode (a silently blanked glyph) is severe; they
-  deserve their own fixtures and review.
+- [Simple-font subsetting](2026-07-15-simple-font-subsetting-design.md) shipped in `4by`.
 - ~~**`post` table downgrade** to version 3 for fonts where glyph names are
   provably unused.~~ Done — `gfs`.

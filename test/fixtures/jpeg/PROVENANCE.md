@@ -5,23 +5,30 @@ The [coefficient tests](../../jpeg-transcode.test.ts) use `testorig.jpg`,
 baseline, progressive and arithmetic coding (`10u9.6`). See the
 [conversion and saved-file checks](../../../docs/superpowers/notes/2026-12-17-colour-and-raster.md).
 
-JPEGs from trusted third-party encoders, here to validate `decodeJpeg` against
-bytes it did not produce. See
-`docs/superpowers/specs/2026-07-17-jpeg-real-fixtures-design.md`.
+## Check the decoder against external encoders
 
-Two classes live here, and the difference decides how tightly each can assert:
+[`w6m`](../../../docs/superpowers/specs/2026-07-17-jpeg-real-fixtures-design.md)
+introduced the libjpeg-turbo comparisons. The suite reads the files
+directly. Reproduction tools are optional. No encoder installation or
+download is needed for these tests.
 
-| Class | Files | Image content | Ground truth |
-|---|---|---|---|
-| **Vendored** | `testorig` / `testimgint` / `testimgari` | libjpeg-turbo's, not ours | `testorig.ppm`, upstream's uncompressed original |
-| **Generated** | `synth-gray-*`, `synth-rgb444-*` | **ours, by design** | the `.pgm`/`.ppm` beside it — the exact encoder input |
-| **Generated (CMYK)** | `synth-cmyk-*` | **ours, by design** | `synth-cmyk.raw`, the exact encoder input |
+```sh
+npm test -- test/jpeg-real.test.ts test/jpeg.test.ts
+```
 
-Both catch the shared-convention bug class, because in both the *bytes* come from
-a real encoder rather than from `test/helpers/build-jpeg*.ts`. Only the choice of
-image differs.
+[`jpeg-real.test.ts`](../../jpeg-real.test.ts) calls the internal
+`decodeJpeg` and compares samples against independent inputs. The
+[public image API](../../../README.md#jpeg-decoding) returns encoded
+JPEG bytes from `ImageInfo.Decode()`. Use `ToPixels()` to inspect a
+rendered page. These tests cover decoding external bytes. Testing
+output from `encodeJpeg` in another reader is a separate check.
 
----
+| Source pixels | Encoded variants | Comparison |
+|---|---|---|
+| Upstream `testorig.ppm` | libjpeg-turbo baseline and arithmetic, mozjpeg progressive | RGB error over the same image |
+| Authored `synth-gray.pgm` and `synth-rgb.ppm` | mozjpeg grayscale and 4:4:4 (`ehd`) | One or three channels, including partial edge blocks |
+| Authored `synth-cmyk.raw` | libvips CMYK and ImageMagick YCCK (`66o`) | Four channels and both Adobe transforms |
+| [Lossless and hierarchical sources](#source-samples-and-licenses) | Thomas Richter libjpeg (`ka3t`) | Mode-specific sample and marker checks below |
 
 ## Vendored — libjpeg-turbo `testimages/`
 
@@ -38,13 +45,24 @@ image differs.
 
 ### Comparing the libjpeg images
 
-Use `testorig.ppm` as the common RGB comparison image. With centred
-chroma interpolation (`fdcy.4`), `testorig.jpg` has mean absolute error
-0.217 and maximum error 3. Repeating chroma samples gave 1.365 and 34.
-`testimgint.jpg` has mean error 0.492 and maximum error 17. The different
-encoder settings warrant separate statistical checks.
+Use `testorig.ppm` as the common source for all four 227 × 149
+encodings. For each of the 101,469 RGB samples, take the absolute
+difference from the corresponding source byte. Results with centred
+chroma interpolation (`fdcy.4`) are rounded here.
 
----
+| File | Encoding | Mean absolute error | Maximum | Within 8 |
+|---|---|---:|---:|---:|
+| `testorig.jpg` | Baseline | 0.217 | 3 | 100% |
+| `testimgint.jpg` | Baseline | 0.492 | 17 | 99.92% |
+| `testimgari.jpg` | Arithmetic | 0.492 | 17 | 99.92% |
+| `testorig-prog.jpg` | Progressive | 0.936 | 18 | 99.85% |
+
+The tests require a mean below 2, a maximum of 40 or less and at least
+97% of samples within 8. Both baselines must also match the top-left
+pixel `[48, 47, 45]` exactly and differ from each other by less than
+2 on average. The original `w6m` means of 1.365 and 1.428 predate
+centred interpolation. Keep these lossy tolerances separate from the
+[standalone lossless checks](../dctdecode/PROVENANCE.md).
 
 ## Generated — mozjpeg `cjpeg` over a source we designed
 
@@ -81,6 +99,10 @@ cjpeg -revert -progressive -quality 90            -outfile testorig-prog.jpg    
 mozjpeg trellis), so the output is canonical libjpeg-lineage rather than
 mozjpeg-flavoured. `-baseline` is required because mozjpeg defaults to
 progressive. `-sample 1x1` is what makes the RGB file 4:4:4.
+
+For [partial redaction](../../../docs/superpowers/notes/2026-12-16-redaction-coverage.md#progressive-jpeg-redaction)
+(`3ee`), compare the reopened replacement with the decoded JPEG.
+The PPM comparison above measures the original encoding loss.
 
 `testorig-prog.jpg` (added for `10u9.6`) is the only file here covering **SOF2**,
 and it is deliberately encoded from `testorig.ppm` rather than from the 61×37
@@ -228,20 +250,15 @@ These fixtures are not redistributed to npm consumers: `package.json` declares
 | **CMYK / Adobe APP14, transform=2 (YCCK)** | `synth-cmyk-ycck-baseline.jpg` |
 | **RGB 4:2:0 progressive (SOF2)** | `testorig-prog.jpg` |
 
-`testimgari.jpg` earned its keep immediately (`aspose-pdf-foss-for-ts-hof`): it
-decoded to garbage because `parseDAC` read the DC conditioning byte's L/U
-nibbles in the wrong order, and our own JPEG builders wrote them in that same
-wrong order — so the synthetic round-trip suite could never see it. libjpeg
-emits a DAC on every arithmetic frame, even one carrying the T.81 defaults, so
-this fixture is the only thing in the tree that exercises that byte for real.
+`testimgari.jpg` exposed the reversed DC conditioning limits in
+`parseDAC` (`hof`). Its explicit default byte `0x10` means L = 0 in the
+low nibble and U = 1 in the high nibble. The earlier builders made the
+same mistake as the parser. The [direct DAC test](../../jpeg.test.ts)
+now checks the byte order independently of the arithmetic image test.
 
-Unlike `testimgari.jpg`, the CMYK pair found **no bug** — the Adobe inversion and
-YCCK math were already right. They are a guard, not a fix: every other CMYK path
-in the tree agrees with itself by construction, so these are the only bytes that
-could catch drift. Verified load-bearing rather than merely green — disabling the
-inversion in `cmyk()` fails the corner assertions on `223,159,95,191`.
-
----
+The CMYK pair guards against changes to the Adobe inversion and YCCK
+conversion. Disabling inversion in `cmyk()` changed the corner from
+`[32, 96, 160, 64]` to `[223, 159, 95, 191]` and failed the assertions.
 
 ## Generated — independent lossless and hierarchical references (`ka3t`)
 

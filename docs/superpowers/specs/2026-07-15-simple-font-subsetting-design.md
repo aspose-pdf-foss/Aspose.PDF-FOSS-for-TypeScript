@@ -4,19 +4,22 @@
 **Follows:** `2026-07-15-document-optimize-design.md` (issue `doo`)
 **Date:** 2026-07-15
 
-## Problem
+**Status:** Implemented for simple TrueType and name-keyed CFF.
+The [public example](../../../README.md#check-simple-font-subsetting)
+isolates the font pass and checks extracted text after saving.
 
-`doo` shipped `Optimize` with font subsetting scoped to Type0/Identity-H, where
-code→GID resolution is exact. Every simple font — TrueType, Type1, Type3, CFF —
-is skipped and reported. This issue lifts that restriction for **simple TrueType**
-and **simple CFF**. Type1 (`FontFile`) and Type3 stay out of scope: neither has an
-sfnt/CFF program the shrinker can consume.
+## Scope
 
-## Correction to the `doo` spec
+`doo` initially handled Type0 with Identity-H. `4by` added one-byte
+codes for simple TrueType and Type1C. The current optimizer also
+handles Type 1 programs in `/FontFile` separately. Type 3 fonts are
+skipped, but scanning their glyph procedures can uncover uses of other
+embedded fonts.
 
-`doo`'s follow-up note claims "the shrinker already handles both outline formats —
-only the scan's resolution chain is missing". **That is true for TrueType and
-false for CFF.**
+## Preserving glyph names
+
+The original TrueType shrinker could already keep the needed mapping
+tables. Simple CFF required a separate writer.
 
 `shrinkCff` (fontshrink.ts) re-assembles through `assembleCidCff`, which emits a
 **CID-keyed** program: a `/ROS`, a charset publishing `gid → CID` integers, an
@@ -73,36 +76,23 @@ Type0 keeps its single exact chain and returns a one-element array.
 `shrinkGlyf` already copies `cmap`/`hmtx`/`hhea`/`maxp` verbatim and never
 renumbers, so a simple TrueType needs no shrinker work — only the scan.
 
-**Symbolic** (`/FontDescriptor /Flags` bit 3):
-- `cmap` subtable (3,0): `code`, then `0xF000 | code`.
-- else subtable (1,0): `code`.
-- neither present → skip, reported.
+[The usage scan](../../../src/glyphusage.ts) collects candidates
+independently of the symbolic flag. For each shown byte, try all
+available paths.
 
-**Nonsymbolic**:
-- `/Encoding` + `/Differences` → Unicode → the best **Unicode** cmap subtable.
-- glyph name → `post` table name→GID, for names outside the AGL (`gXX`, custom
-  subset names) where the Unicode chain cannot answer.
+- In Windows symbol `cmap` (3,0), look up the raw byte first, then
+  `0xF000 | code` if the raw lookup fails. A Macintosh (1,0) table
+  contributes a separate raw-byte candidate.
+- Resolve `/Encoding` and `/Differences` to a single Unicode scalar
+  and look it up in the selected Unicode subtable. With no encoding
+  entry, try both WinAnsi and StandardEncoding.
+- Match an explicit glyph name against the `post` names. This handles
+  names outside the Adobe Glyph List even if Unicode lookup fails.
 
-Both symbolic and nonsymbolic chains are unioned whenever both are applicable.
-
-### Supporting changes
-
-- **`readCmap` (sfnt.ts:245) selects one best Unicode subtable and discards the
-  rest**, including symbol tables — and it falls back to (3,0) at score 1, so its
-  result cannot be assumed Unicode. Add `SfntFont.cmapSubtable(plat, enc)`: a
-  lazy, cached, per-subtable accessor over the already-parsed `cmap` directory.
-  `readCmap` and the render path are untouched.
-- **`parseCmapSubtable` supports only formats 4 and 12.** Mac (1,0) subtables are
-  format 0. Add formats **0** and **6**; the renderer benefits too.
-- **`post` v2.0 glyph names**: new lazy `SfntFont.postNames()`. v3.0 carries no
-  names and returns `undefined`.
-- **`buildSimpleEncoding` (font.ts:140) cannot be reused as-is.** On a
-  `/Differences` name outside the AGL it does `table[code] = glyphToUnicode(name)
-  ?? table[code]` — silently *keeping the base encoding's* Unicode. For text
-  extraction that is a reasonable guess; here it would resolve to the wrong GID
-  and blank a glyph that is shown. The scan needs a variant that reports the name
-  and an explicit `undefined`, so the `post` chain can take over and an
-  unresolvable code forces a skip rather than a guess.
+`SfntFont.cmapSubtable` exposes the individual subtables. A version
+3 `post` table supplies no names. If no path is available the scan
+reports `TrueType font has no usable cmap subtable`. If a particular
+shown code has no candidate, the report identifies the code.
 
 ## Design 3: simple CFF
 
@@ -120,7 +110,7 @@ runs through:
 | charset | **raw bytes copied** — SIDs unchanged; predefined (0/1/2) left as-is |
 | Encoding | **raw bytes copied** — predefined (0/1) left as-is |
 | Private DICT | raw bytes copied, `Subrs` (op 19) dropped |
-| Global/Local Subr INDEX | emitted empty; kept charstrings are flattened |
+| Subroutines | Empty Global Subr INDEX. Local subroutines are omitted after flattening the retained CharStrings. |
 | CharStrings INDEX | rebuilt, same count, unused → `endchar` |
 
 charset and Encoding are copied as **raw bytes** rather than re-emitted from a
@@ -144,16 +134,20 @@ standard strings — needed to turn a charset SID into a glyph name.
 
 ### Usage chain
 
-Built once per font from the charset: `nameToGid` (SID → name via standard
-strings + String INDEX), and `unicodeToGid` derived from it through
-`glyphToUnicode`. Then, unioned:
+Build `byName` from the charset using standard strings and the String
+INDEX. Derive `byUnicode` with `glyphToUnicode`. Combine results from
+the following mappings.
 
-1. `/Differences` name → `nameToGid` — exact.
-2. code → Unicode (base encoding) → `unicodeToGid`.
-3. CFF built-in Encoding → code → GID — exact, and the **only** chain when the
-   font dict has no `/Encoding` (note `buildSimpleEncoding` defaults to WinAnsi
-   there, which is wrong for CFF: the built-in encoding governs). Built-in offset
-   0 = Standard, handled by chain 2; offset 1 = Expert → no chain, skip.
+1. Match a `/Differences` name directly to a charset name.
+2. With a PDF encoding, also look up the character through the Unicode
+   values of the charset names.
+3. Include the CFF's embedded code-to-GID map when available. It is the
+   only path when the PDF omits `/Encoding`.
+
+The CFF charset and Encoding serve different purposes. A predefined
+charset supplies glyph names. Encoding selectors 0 and 1 supply no
+embedded map to `builtinEncoding()`. If no path resolves a shown byte,
+retain the entire program and report the reason.
 
 ### `optimize.ts` dispatch
 
@@ -165,7 +159,13 @@ instead emits a bare CID-keyed subset when possible.
 
 ## Testing
 
-TDD per house style. New fixtures in `test/helpers/build-cff.ts` (a name-keyed
+See the [measured glyph counts](../notes/2026-12-19-cff-subsetting.md#simple-fonts-in-existing-pdfs).
+The optimizer groups usage by embedded stream before changing any
+descriptor. Combine the GIDs from all users. An incomplete user blocks
+the rewrite. Report one result per program and keep the original when
+the new compressed stream would save no bytes.
+
+Fixtures live in `test/helpers/build-cff.ts` (a name-keyed
 CFF with a real charset, String INDEX, and built-in Encoding) and
 `test/helpers/build-optimize-pdf.ts` (simple-TrueType and simple-CFF PDFs).
 
@@ -175,7 +175,7 @@ CFF with a real charset, String INDEX, and built-in Encoding) and
 - a `/Differences` name outside the AGL resolved through `post`;
 - a TrueType with no usable cmap subtable → skipped, reason reported;
 - simple CFF through `/Differences` → charset, and through the built-in Encoding;
-- a name-keyed shrink round-trips: charset, String INDEX, Encoding, and Private
-  survive byte-identically; kept glyph outlines match the original's;
+- a name-keyed shrink round-trips: charset names and Encoding survive,
+  the Private DICT loses its Subrs entry and retained outlines stay drawable,
 - `GetText()` is byte-identical before and after `Optimize` for every fixture;
 - existing Type0 coverage and the full suite stay green.

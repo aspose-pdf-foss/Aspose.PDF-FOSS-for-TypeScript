@@ -87,10 +87,13 @@ measurement and rendering never diverge.
    font's covered scripts) → segments, each with an OpenType script tag
    (`arab`, `latn`, …) and direction.
 3. **Per segment:**
-   a. `cmap` map code points → nominal gids (record `cluster`).
-   b. Feature set: always-on `ccmp`, `liga`, `rlig`, `kern`, `mark`, `mkmk`; for
-      Arabic add per-glyph joining features `init`/`medi`/`fina`/`isol` computed
-      from `Joining_Type` (Arabic Cursive Joining), plus `calt`.
+   a. Map the supplied code points through `cmap`. Keep original
+      code-point indices as clusters. Skip unmapped characters.
+      [Assessment `5pz`](2026-07-10-unicode-normalization-assessment.md)
+      deferred NFC, NFD and canonical mark reordering.
+   b. Default features include `ccmp`, `liga`, `rlig`, `calt`, `kern`,
+      `mark` and `mkmk`. Arabic joining selects `init`, `medi`, `fina`
+      or `isol` by position. See [feature selection](2026-11-12-opentype-features-design.md).
    c. **GSUB** pass: apply enabled features' lookups in list order, mutating the
       buffer (N→1 ligatures, 1→N `ccmp`; clusters merge).
    d. **GPOS** pass: fill `xAdvance`/`xOffset`/`yOffset`; advances seed from
@@ -118,9 +121,16 @@ lists, LangSys resolution (`dflt` + requested language tag).
 (1), 5 Contextual (1/2/3), 6 Chaining context (1/2/3), 7 Extension, 8 Reverse
 chaining single.
 
+For GSUB type 5 format 1 (`2wm`), coverage selects the first input
+glyph and its rule set. Read `glyphCount`, then `seqLookupCount`, then
+`glyphCount - 1` more glyph IDs and finally the lookup records. Reading
+the second count as a glyph ID prevents valid matches. In a type 6
+chained rule the lookup count follows the lookahead sequence.
+See the [matching and nonmatching examples](../notes/2026-12-17-codecs-standards-and-loaders.md#contextual-glyph-substitution).
+
 **GPOS lookups:** 1 Single, 2 Pair/kerning (1/2), 3 Cursive (best-effort), 4
 Mark-to-base, 5 Mark-to-ligature (best-effort), 6 Mark-to-mark, 7/8 Contextual/
-chaining (1/2/3), 9 Extension.
+chaining (2/3), 9 Extension.
 
 **GDEF:** glyph class def (base/ligature/mark/component) for mark filtering;
 mark-attachment class sets; mark-filtering sets. `LookupFlag` bits honored:
@@ -238,5 +248,3 @@ Document, in Features + Limitations:
   GSUB/GPOS only); GPOS cursive / mark-to-ligature best-effort; `justify` falls
   back to left for shaped text; Standard-14 fonts don't shape; one code point →
   one cluster round-trips via `/ToUnicode`.
-```
-

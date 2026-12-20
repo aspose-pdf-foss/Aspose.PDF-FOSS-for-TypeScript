@@ -6,6 +6,8 @@ import type { TableBuilder } from './tableauthor.js';
 
 export type Rect = TextRect;
 export interface TableExtractOptions {
+  /** Page-space selection. Geometry estimates the page angle before
+   *  applying this rectangle to the candidate content. */
   region?: Rect;
   /** Prefer tagged tables, including authored single cells, by default.
    *  'off' uses geometry alone. Ruled grids need an interior separator.
@@ -86,8 +88,8 @@ function cellStyle(c: TableCell): string {
 const htmlScope = (scope: string): string | undefined =>
   scope === 'Column' ? 'col' : scope === 'Row' ? 'row' : undefined;
 
-/** A reconstructed table: a rows×cells model with page-space quads and text,
- *  serializable to HTML or Markdown. */
+/** A reconstructed grid with text and spans. For a rotated detection,
+ *  table, row and cell quads use the upright axes described by angle. */
 export class Table {
   constructor(
     public quad: Rect,
@@ -104,7 +106,8 @@ export class Table {
 
   /** Rotation of the table in radians; 0 for axis-aligned. Quads are in the
    *  table's own upright frame — map a corner to page space via a rotation by
-   *  `angle` about the origin. */
+   *  `angle` about the origin. Use page.GetTables() for individual angles
+   *  when a document-level result joins several page slices. */
   angle = 0;
 
   /** Remove the content owned by this single-page detected table at its original angle. */

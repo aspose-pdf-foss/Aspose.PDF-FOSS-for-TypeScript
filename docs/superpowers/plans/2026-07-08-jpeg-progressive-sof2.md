@@ -1,5 +1,11 @@
 # Progressive JPEG (SOF2) Decode Implementation Plan
 
+> **Historical plan.** `3ee` shipped. The external fixture proposed in Task 7 is now covered by [mozjpeg input](../../../test/fixtures/jpeg/PROVENANCE.md#comparing-the-libjpeg-images). See [current redaction checks](../notes/2026-12-16-redaction-coverage.md#progressive-jpeg-redaction).
+
+> The historical Task 7 placeholder was superseded by the [progressive
+> comparison](../../../test/fixtures/jpeg/PROVENANCE.md#comparing-the-libjpeg-images).
+> `testorig-prog.jpg` uses the same source as the `w6m` baseline files.
+
 > `1hw` added 12-bit DCT decoding with 8-bit output for partial redaction.
 > See the [saved image checks](../notes/2026-12-16-redaction-coverage.md#partial-redaction-of-a-12-bit-jpeg).
 
@@ -1081,10 +1087,10 @@ git status   # MUST show up to date with origin
 - Flip jpeg.test SOF2-throws assertion → Task 3 Step 8. ✅
 - Real-stream slot + provenance recipe → Task 7. ✅
 - README update → Task 7. ✅
-- Non-goals (arithmetic/12-bit/DCT-SMask still throw) → unchanged; filed as `ac6`/`1hw`/`hu8`. ✅
+- Later work covered arithmetic JPEGs, 12-bit precision and DCT soft masks (`ac6`, `1hw`, `hu8`).
 
 **Type consistency:** `decodeScan` signature drops `qt` (Task 1) consistently at definition + call site; `assemble` gains `qt` at definition + call. `Comp`/`Frame` new fields defined in Task 2 and consumed in Task 3. `JpegEncodeOptions.successive` defined in Task 4 before use. `buildComponentBlocks` return shape consumed identically in both encoders. `writeACFirst`/`writeACRefine`/`writeDCScan`/`spliceRst` signatures consistent across Tasks 3-5.
 
-**Placeholder scan:** No TBD/TODO in shipped code. The only `it.skip` is the intentional, documented Hybrid real-stream slot (Task 7). Task 2's temporary `it.skip` on the SOF2 test is explicitly converted to a real test in Task 3 Step 8.
+**External coverage.** [The real JPEG tests](../../../test/jpeg-real.test.ts) exercise a DC scan whose AC tables arrive later.
 
 **Risk note for the executor:** The `writeACRefine` encoder (Task 4 Step 4) is the most intricate piece. If a successive-approximation round-trip diverges from baseline, the fault is almost certainly encoder/decoder disagreement on (a) which coefficients count as "already nonzero" (`zz[k] >> (Al+1) != 0`) vs "newly nonzero" (`|zz[k] >> Al| == 1`), or (b) the ordering of correction bits relative to the EOBn symbol. Cross-check the decoder's `decodeACRefine` correction loop against the encoder's `pending` queue: correction bits for coefficients inside an EOB run are emitted immediately **after** the EOBn symbol and its extra bits, in ascending `k` order.

@@ -205,8 +205,9 @@ function simpleCffMapper(doc: Document, font: PdfDict): { mapper?: CodeMapper; r
   }
 
   // 3. The CFF's own built-in Encoding. Exact, and the only chain when the dict
-  //    has no /Encoding. Absent for a predefined built-in: Standard is covered by
-  //    chain 2 through the AGL, and Expert has no chain here.
+  //    has no /Encoding. Predefined Standard and Expert Encodings have no
+  //    embedded map here. A predefined charset can still supply names to
+  //    chains 1 and 2 when the PDF supplies an encoding.
   const builtin = cff.builtinEncoding();
   if (builtin) chains.push((code) => builtin.get(code));
 

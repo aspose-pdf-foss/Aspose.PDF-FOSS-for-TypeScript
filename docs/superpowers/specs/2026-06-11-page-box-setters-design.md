@@ -2,30 +2,37 @@
 
 **Issue:** aspose-pdf-foss-for-ts-31b
 **Date:** 2026-06-11
-**Status:** Approved
+**Status:** Implemented. [Set the page boundaries](../../../README.md#set-the-page-boundaries)
+shows how to edit an existing page.
 
-## Goal
+## Reading page boundaries
 
-Complete the live page-attribute API started by the in-memory object model
-overhaul (`2026-06-08-in-memory-object-model-design.md`), which shipped the
-`Rotate` setter and explicitly deferred the box setters. Add `MediaBox` and
-`CropBox` setters to `Page` that write the page's own dict, overriding any
-value inherited from an ancestor `/Pages` node.
+`MediaBox` and `CropBox` look first on the page and then up the
+`/Parent` chain. The walk guards against cycles. The default media
+rectangle is `[0, 0, 612, 792]`. Without a local or inherited crop,
+`CropBox` follows `MediaBox`. An inherited crop continues to apply
+after a local media change. `Rect` exposes the effective crop in
+unrotated coordinates. Assign a whole array to a writable property
+to change it. Editing an array returned by a getter has no effect.
 
-## Scope
-
-- `set MediaBox(box: number[])` and `set CropBox(box: number[])` on `Page`.
-- Out of scope: BleedBox / TrimBox / ArtBox (no getters exist yet — separate
-  follow-up if wanted), clearing/removal semantics (setters only set),
-  coordinate normalization (getters don't normalize either).
+[The print boxes](2026-06-11-bleed-trim-art-box-design.md) read only
+their own page's entries and fall back to the effective crop. None of
+these setters scales content, moves annotations or removes hidden data.
 
 ## Design
 
 In `src/page.ts`, next to the existing `Rotate` setter:
 
 ```ts
-set MediaBox(box: number[]) { this.Dict.set('MediaBox', checkBox('MediaBox', box)); }
-set CropBox(box: number[])  { this.Dict.set('CropBox', checkBox('CropBox', box)); }
+set MediaBox(box: number[]) {
+  this.Dict.set('MediaBox', checkBox('MediaBox', box));
+  this.doc.markModified();
+}
+
+set CropBox(box: number[]) {
+  this.Dict.set('CropBox', checkBox('CropBox', box));
+  this.doc.markModified();
+}
 ```
 
 A small private helper validates and copies:
@@ -50,7 +57,9 @@ getter/setter pair stays type-compatible.
 
 ## Testing
 
-In `test/page.test.ts`:
+Run [the page tests](../../../test/page.test.ts). For a two-page
+save and reopen check with an inherited crop, see the
+[verification notes](../notes/2026-12-19-page-layout-and-output.md#page-boundaries).
 
 1. Set `MediaBox` / `CropBox` → corresponding getter reflects the new value.
 2. On a page that **inherits** the box from its `/Pages` ancestor: setting

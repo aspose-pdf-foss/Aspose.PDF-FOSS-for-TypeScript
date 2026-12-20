@@ -40,12 +40,11 @@ export function annotFlags(doc: Document, annot: PdfDict): number {
 }
 
 /**
- * True when a static page render should draw this annotation: not Hidden, not
- * NoView, and not a /Popup — a popup is the note window belonging to a parent
- * markup annotation, which viewers draw only while the note is open.
+ * Static rendering, drawn-text search and flattening skip Hidden, NoView
+ * and switched-off annotations. They also skip every /Popup, even with
+ * /Open true and a usable /AP. The viewer controls the window.
  *
- * Shared by the render pass and flatten.ts, so a flat render and a rasterized
- * one agree on exactly which annotations are painted.
+ * flatten.ts separately removes popups of baked parents after painting.
  */
 export function isAnnotVisible(doc: Document, annot: PdfDict): boolean {
   if ((annotFlags(doc, annot) & (FLAG_HIDDEN | FLAG_NOVIEW)) !== 0) return false;

@@ -1,5 +1,7 @@
 # Geometry-Path Nested Table Extraction Implementation Plan
 
+> **Historical plan.** [Uniform rotation](../specs/2026-07-02-rotated-skewed-table-extraction-design.md) shipped separately in `5ct`. Use the enclosing grid’s angle for its upright cell coordinates.
+
 > **Follow-up on 16 December 2026.** This plan records the original
 > implementation. For the shared-border retry in `buildRuledRegion`, see
 > the [spanning-header rule added in `3b8f`](../specs/2026-07-02-geometry-nested-table-extraction-design.md#shared-borders-below-a-spanning-header)
@@ -503,4 +505,3 @@ git status   # MUST show "up to date with origin"
 **Placeholder scan:** No TBD/TODO; every code step shows complete code, exact edit targets, and exact commands with expected results.
 
 **Type consistency:** `buildRuledRegion(horiz, vert, frags, bbox)` and `ruleBbox(horiz, vert)` defined in Task 1, body completed in Task 2, called in `extractTables`. `NestedRegion { horiz: Rule[]; vert: Rule[]; bbox: Rect }` local to Task 2. Reuses existing `assembleTable`/`cellText`/`contains`/`centroid`/`SNAP`/`Rule`/`TableCell`/`Table`. `Table` has `rowCount`/`colCount`/`rows`/`quad`; `TableCell` has `quad`/`text`/`col`/`colSpan`/`tables?` (last from 84u). `Rule` = `{ pos; lo; hi }` used verbatim for the synthetic edge rules.
-```

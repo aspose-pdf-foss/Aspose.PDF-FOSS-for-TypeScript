@@ -100,7 +100,7 @@ helper with no behavior change; existing tests guard the refactor.
 
 Parsed in `jpeg.ts` alongside `DHT`. Each Tc/Tb entry carries one value byte:
 
-- DC table (`Tc = 0`): `L = value >> 4`, `U = value & 0x0F` — the conditioning
+- DC table (`Tc = 0`): `L = value & 0x0F`, `U = value >> 4` — the conditioning
   bounds for classifying the previous DC difference.
 - AC table (`Tc = 1`): `Kx = value` — the coefficient index splitting low- vs
   high-frequency AC magnitude contexts.
@@ -192,24 +192,19 @@ restartInterval/successive`), adding optional non-default `dac` conditioning.
 6. **Acceptance (redaction):** a partially-covered arithmetic `DCTDecode` image is
    decoded, covered pixels blacked, re-encoded — mirrors the existing
    baseline/progressive redaction tests.
-7. **Hybrid reference slot** (`it.skip`) with provenance recipe
-   (`cjpeg -arithmetic -outfile ref.jpg input.ppm`) to later drop in a real
-   externally-generated arithmetic JPEG, guarding against a shared
-   encoder/decoder bug — same pattern as the progressive hybrid slot.
+7. [`testimgari.jpg`](../../../test/fixtures/jpeg/PROVENANCE.md#comparing-the-libjpeg-images)
+   supplies the independent SOF9 input. The test in `jpeg-real.test.ts`
+   compares decoded samples with `testorig.ppm`.
 
 ## Risks
 
-The QM coder and exact context modeling are the main correctness risk. A
-symmetric in-repo encoder can hide symmetric bugs, so:
-
-- every arithmetic path is validated against the **independent** baseline Huffman
-  decode (different entropy coder, same coefficients), not just against its own
-  encoder; and
-- the skip'd real-reference slot is the intended follow-up guard, to be filled
-  with a `cjpeg -arithmetic` fixture.
+The baseline comparison exercises entropy decoding, but a synthetic
+builder can share a marker error with the parser. The libjpeg-turbo
+file (`w6m`) exposed that error in the DAC segment. `hof` corrected
+the parser and both builders. The direct check in `jpeg.test.ts`
+requires `0x10` to produce L = 0 and U = 1.
 
 ## Out of scope / follow-ups
 
 - Sub-project B (lossless SOF3/SOF11) — new bd issue, reuses `ArithDecoder`.
 - Sub-project C (differential + hierarchical) — new bd issue, depends on A and B.
-- Filling the real-reference hybrid fixture slot.

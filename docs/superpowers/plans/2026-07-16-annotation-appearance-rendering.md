@@ -1,5 +1,9 @@
 # Annotation /AP Appearance Rendering Implementation Plan
 
+> This plan records `57b` before `vdp`. Flattening now shares
+> `isAnnotVisible` with rendering. It never paints a popup and removes
+> one only with its baked parent. See the [current checks](../notes/2026-12-19-form-removal-and-flattening.md#text-markup-and-popup-windows).
+
 > **For agentic workers:** REQUIRED SUB-SKILL: Use superpowers:subagent-driven-development (recommended) or superpowers:executing-plans to implement this plan task-by-task. Steps use checkbox (`- [ ]`) syntax for tracking.
 
 **Goal:** Make `page.ToImage()` and `page.ToSvg()` composite annotation and form-field `/AP /N` appearance streams over the page content, at the correct position and scale, skipping hidden/noview/popup annotations.
@@ -294,8 +298,7 @@ export function annotFlags(doc: Document, annot: PdfDict): number {
  * NoView, and not a /Popup — a popup is the note window belonging to a parent
  * markup annotation, which viewers draw only while the note is open.
  *
- * Note flatten.ts deliberately does NOT use this: it bakes /Popup today, and
- * changing that is issue -vdp.
+ * The later vdp fix uses this check in flatten.ts as well.
  */
 export function isAnnotVisible(doc: Document, annot: PdfDict): boolean {
   if ((annotFlags(doc, annot) & (FLAG_HIDDEN | FLAG_NOVIEW)) !== 0) return false;
@@ -410,10 +413,8 @@ In `src/flatten.ts`, replace the import block (lines 1-20) with:
 // into the page content as a Form XObject draw at its /Rect, then drop the
 // annotation from /Annots. Append-only — no content rewriting (no F1 needed).
 //
-// The /AP resolution rules live in annotappearance.ts, shared with the render
-// pass. Flatten adds the ref promotion (rendering must stay read-only) and keeps
-// its own visibility check: unlike a renderer it bakes /Popup annotations today,
-// and changing that is issue -vdp.
+// At this step only appearance resolution was shared. vdp subsequently
+// moved visibility into the shared path and added popup cleanup.
 import type { Document } from './document.js';
 import type { Page } from './page.js';
 import { PdfDict, PdfObject, isArray, isDict, isName, isRef } from './types.js';
@@ -936,7 +937,7 @@ git push
 git status   # MUST show "up to date with origin"
 ```
 
-`aspose-pdf-foss-for-ts-vdp` (flatten bakes `/Popup`) stays open — it is deliberately out of scope here.
+The separate `vdp` fix landed in `f48c9cc` after this refactor.
 
 ---
 

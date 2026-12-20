@@ -14,13 +14,10 @@ function hasOpenssl(): boolean {
   catch { return false; }
 }
 
-/**
- * Whether openssl can load its legacy provider. The PBES1 (PKCS#12 KDF)
- * fixtures below are emitted with `-legacy`, which needs that provider —
- * OpenSSL 3.x does not activate it by default and some builds omit the module
- * altogether, so probe before generating or the command errors and the test
- * hard-fails instead of parsing anything.
- */
+/** Only the PBES1 fixture uses `pkcs12 -export -legacy` (u75). Probe the
+ *  CLI provider separately so its absence skips just that export. Node
+ *  parses the resulting bundle independently of the CLI. Keep export
+ *  and parser failures outside this probe so a regression fails the test. */
 function hasOpensslLegacy(): boolean {
   try { execFileSync('openssl', ['list', '-providers', '-provider', 'legacy'], { stdio: 'ignore' }); return true; }
   catch { return false; }

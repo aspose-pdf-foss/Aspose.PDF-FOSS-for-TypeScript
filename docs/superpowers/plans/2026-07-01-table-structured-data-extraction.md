@@ -1,5 +1,7 @@
 # Table / Structured-Data Extraction Implementation Plan
 
+> **Historical plan.** The original axis-aligned design gained [rotation detection](../specs/2026-07-02-rotated-skewed-table-extraction-design.md) in `5ct`. Map upright cell corners back using `table.angle`.
+
 > `b96c` · A top-level ruled grid needs an interior divider. A rectangle
 > alone leaves its text available for [borderless detection](../notes/2026-12-18-extraction-fidelity.md#borderless-grids).
 > See the [card and schedule example](../../../README.md#distinguish-ruled-tables-from-cards).

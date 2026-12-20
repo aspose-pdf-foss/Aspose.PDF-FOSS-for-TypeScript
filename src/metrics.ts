@@ -2,8 +2,8 @@
 // indexed directly by WinAnsiEncoding byte code; the remaining Latin text fonts
 // are built from per-font glyph-name -> width maps via the shared WINANSI_NAMES
 // code -> glyph-name table, so a single name table drives all of them. Symbol
-// and ZapfDingbats use their own built-in encodings and are covered only for the
-// glyphs this library actually emits (the button check/circle).
+// and ZapfDingbats each use a 256-entry table indexed by the built-in
+// encoding byte, including the marks used for button appearances.
 
 // Adobe Core-14 Helvetica glyph advance widths (1000-unit em), indexed by
 // WinAnsiEncoding byte code. Transcribed from the Helvetica AFM; codes with no
@@ -268,7 +268,8 @@ const TIMES_BOLDITALIC_WIDTHS = mkWidths(TIMES_BOLDITALIC_MAP);
 // Symbol and ZapfDingbats use their own built-in encodings, so their advance
 // tables are indexed directly by the byte code (no shared WinAnsi name table).
 // Both are transcribed from the Adobe AFM files as [code, WX] pairs; codes with
-// no glyph (the 0x7F..0xA0 range and 0xF0) stay 0.
+// a recorded width span 0x20..0x7E and 0xA1..0xFE except 0xF0. Other
+// slots stay zero. These byte values are not Unicode code points.
 function mkCodeWidths(pairs: ReadonlyArray<readonly [number, number]>): number[] {
   const out = new Array(256).fill(0);
   for (const [c, w] of pairs) out[c] = w;

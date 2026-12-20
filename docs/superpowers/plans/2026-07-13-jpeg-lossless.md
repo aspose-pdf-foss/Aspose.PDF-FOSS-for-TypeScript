@@ -1,5 +1,10 @@
 # JPEG lossless decode (SOF3 / SOF11) Implementation Plan
 
+> The [`w6m` arithmetic fixture](../../../test/fixtures/jpeg/PROVENANCE.md#comparing-the-libjpeg-images)
+> exposed reversed DAC limits. The snippet below reflects `hof`.
+> L occupies the low nibble and U the high nibble. The independent
+> regression runs in `test/jpeg-real.test.ts`.
+
 > `fdcy.4–5` cover centred chroma sampling and standalone SOF3 at 2–16 bits.
 > See the [verification guide](../notes/2026-12-17-scanned-images-and-embedded-fonts.md).
 
@@ -392,7 +397,7 @@ function assembleFile(
   const u16 = (n: number) => { out.push((n >> 8) & 0xff, n & 0xff); };
   out.push(0xff, 0xd8); // SOI
   if (adobe !== undefined) { out.push(0xff, 0xee); u16(14); for (const ch of 'Adobe') out.push(ch.charCodeAt(0)); out.push(0, 0x64, 0, 0, 0, 0, adobe); }
-  if (arith && dac) { out.push(0xff, 0xcc); u16(2 + 2); out.push(0x00, (dac.L << 4) | dac.U); } // DAC: DC table 0
+  if (arith && dac) { out.push(0xff, 0xcc); u16(2 + 2); out.push(0x00, (dac.U << 4) | dac.L); } // DAC: DC table 0
   out.push(0xff, arith ? 0xcb : 0xc3); u16(8 + nc * 3); out.push(precision); u16(o.height); u16(o.width); out.push(nc); // SOF3/SOF11
   for (let i = 0; i < nc; i++) out.push(i + 1, 0x11, 0); // id, sampling 1×1, Tq=0
   if (ri) { out.push(0xff, 0xdd); u16(4); u16(ri); } // DRI

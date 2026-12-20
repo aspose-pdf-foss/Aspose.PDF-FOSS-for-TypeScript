@@ -1,5 +1,10 @@
 # JPEG differential + hierarchical decode (SOF5-7/13-15, DHP, EXP) Implementation Plan
 
+> The [`w6m` arithmetic fixture](../../../test/fixtures/jpeg/PROVENANCE.md#comparing-the-libjpeg-images)
+> exposed reversed DAC limits. The snippet below reflects `hof`.
+> L occupies the low nibble and U the high nibble. The independent
+> regression runs in `test/jpeg-real.test.ts`.
+
 > **For agentic workers:** REQUIRED SUB-SKILL: Use superpowers:subagent-driven-development (recommended) or superpowers:executing-plans to implement this plan task-by-task. Steps use checkbox (`- [ ]`) syntax for tracking.
 
 **Goal:** Decode hierarchical JPEGs — DHP frame header, EXP 2× reference expansion, and all six differential frame types (SOF5/6/7 Huffman, SOF13/14/15 arithmetic) — so hierarchical `DCTDecode` images flow through the redaction / `decodeImageRgba` consumers.
@@ -100,7 +105,7 @@ export function parseDAC(data: Uint8Array, seg: number, segEnd: number, dcCond: 
   let p = seg;
   while (p < segEnd) {
     const tc = data[p] >> 4, tb = data[p] & 15, val = data[p + 1]; p += 2;
-    if (tc === 0) dcCond[tb] = { L: val >> 4, U: val & 15 };
+    if (tc === 0) dcCond[tb] = { L: val & 15, U: val >> 4 };
     else acCond[tb] = { Kx: val };
   }
 }

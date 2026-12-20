@@ -1,5 +1,7 @@
 # JPEG (DCTDecode) Baseline Decode Implementation Plan
 
+> **Historical plan.** The SOF2 rejection cases below predate `3ee`. [Check both halves of a progressive image](../notes/2026-12-16-redaction-coverage.md#progressive-jpeg-redaction) after partial redaction.
+
 > `1hw` added 12-bit DCT decoding with 8-bit output for partial redaction.
 > See the [saved image checks](../notes/2026-12-16-redaction-coverage.md#partial-redaction-of-a-12-bit-jpeg).
 
@@ -912,9 +914,8 @@ git status   # MUST show "up to date with origin"
 - Decoder unit tests (gray, 4:4:4, subsampled, CMYK, restart, progressive/arith/truncated throw) → Task 2 Steps 1/5. ✓
 - E2E redaction success + relabel throw cases → Task 4 Steps 1–2. ✓
 - README limitations → Task 4 Step 4. ✓
-- Progressive deferred to `3ee`; non-goals (JPX/JBIG2, DCT SMask, 12-bit/arith) → Task 2 throws + README. ✓
+- [Progressive input](../specs/2026-07-08-jpeg-progressive-sof2-design.md) shipped separately in `3ee`. See the [current JPEG coverage](../../../README.md#jpeg-decoding).
 
 **2. Placeholder scan:** No TBD/TODO/"handle edge cases"/"similar to". Every code step shows complete code. ✓
 
 **3. Type consistency:** `encodeBaselineJpeg(JpegEncodeOptions)`, `decodeJpeg(bytes): JpegImage` with `{width,height,comps,data}`, `decodeImageRgba(doc,stream,fill): ImageRgba|undefined` with `{w,h,data}` (note: `JpegImage` uses `width/height`, `ImageRgba` uses `w/h` — the Task 3 branch maps between them explicitly). `Comp`/`Frame`/`Huff`/`BitReader` are file-private to `src/jpeg.ts`. `A`/`ZIGZAG`/`clamp` are intentionally duplicated in the test-only encoder. ✓
-```

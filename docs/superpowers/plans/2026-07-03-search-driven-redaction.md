@@ -1,5 +1,10 @@
 # Search-driven Redaction (`RedactText`) Implementation Plan
 
+> `vcc` shipped. [Current search redaction](../../../README.md#redact-matching-text)
+> includes hidden layers. The document method gathers all targets before
+> editing, with placement checks when several pages match. The loop in
+> the original implementation steps predates these checks.
+
 > **For agentic workers:** REQUIRED SUB-SKILL: Use superpowers:subagent-driven-development (recommended) or superpowers:executing-plans to implement this plan task-by-task. Steps use checkbox (`- [ ]`) syntax for tracking.
 
 **Goal:** Add `page.RedactText(find, opts?)` and `doc.RedactText(find, opts?)` that redact by content — search the page(s) for a literal/RegExp and remove every matched region via the existing `Redact` pipeline — returning the occurrence count.
@@ -211,30 +216,11 @@ In `src/index.ts`, the line `export { searchText, replaceText } from './textedit
 export { redactText } from './redact.js';
 ```
 
-- [ ] **Step 2: Update the Features "Redaction" bullet**
-
-In `README.md`, the Features "Redaction" bullet describes `page.Redact`. Append a sentence:
-
-```md
-`page.RedactText(find | RegExp, opts?)` (and `doc.RedactText(...)`) redact **by content** — locating text with the same search as `page.Search` and removing every matched region through the same pipeline — and return the occurrence count.
-```
-
-- [ ] **Step 3: Add API-overview table rows**
-
-In `README.md`, find the API-overview row for `page.Redact(...)` and add after it:
-
-```md
-| `page.RedactText(find, opts?)` | Redact every occurrence of a string/RegExp on the page; returns the count |
-| `doc.RedactText(find, opts?)` | Redact every occurrence across all pages; returns the total count |
-```
-
-- [ ] **Step 4: Update the Limitations "Redaction is rectangle-driven" bullet**
-
-In `README.md`, find the Limitations bullet beginning "**Redaction is rectangle-driven and removes whole glyphs/images**". Replace its opening clause "`Redact` takes explicit regions (it does not search for text to redact);" with:
-
-```md
-`Redact` takes explicit regions; `RedactText` derives them from a text search (still rectangle-based underneath — a neighboring glyph whose box overlaps a match's union quad may be removed too, and device-space quads assume unrotated pages);
-```
+- [ ] **Step 2: Check the [literal and RegExp options](../../../README.md#redact-matching-text).**
+- [ ] **Step 3: Check the page and document signatures and the exported
+  helper against [the design](../specs/2026-07-03-search-driven-redaction-design.md#api).**
+- [ ] **Step 4: Verify [match counts and removal boxes](../notes/2026-12-16-redaction-coverage.md#search-matches-and-removal-boxes).**
+  Distinguish two lines in one match, a zero-width match, and no match.
 
 - [ ] **Step 5: Run the full suite + typecheck**
 

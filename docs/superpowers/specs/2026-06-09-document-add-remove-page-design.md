@@ -86,7 +86,7 @@ Out of scope:
   `/Pages` model — inserted/removed pages live directly under the root node).
 - Fixing annotation `/P` back-references beyond what `defaultPrunePolicy` already
   does on copy.
-- Page size/box setters on inserted pages (tracked separately by issue 31b).
+- [Page boundary setters](2026-06-11-page-box-setters-design.md) shipped in `31b` and work on inserted pages.
 - Operating when `/Pages` is a direct (inline) dict.
 
 ## API

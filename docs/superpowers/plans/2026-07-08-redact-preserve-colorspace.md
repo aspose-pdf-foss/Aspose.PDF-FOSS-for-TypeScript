@@ -1,5 +1,7 @@
 # Preserve Colorspace/Bit-Depth in Partial Image Redaction — Implementation Plan
 
+> **Historical plan.** Ordinary components are zeroed. For [inline stencils](../specs/2026-07-08-partial-inline-image-redaction-design.md) (`2zs`), the bit to write depends on `/Decode`.
+
 > **For agentic workers:** REQUIRED SUB-SKILL: Use superpowers:subagent-driven-development (recommended) or superpowers:executing-plans to implement this plan task-by-task. Steps use checkbox (`- [ ]`) syntax for tracking.
 
 **Goal:** Partially-redact CMYK/Indexed/16-bpc images by blanking covered samples in place, preserving the original `/ColorSpace` and `/BitsPerComponent` so uncovered pixels stay byte-identical.

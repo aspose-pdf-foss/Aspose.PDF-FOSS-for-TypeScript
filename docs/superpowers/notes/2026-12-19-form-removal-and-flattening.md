@@ -14,6 +14,44 @@ npm test -- test/optimize-dr.test.ts test/drprune-parse-once.test.ts
 First [compare the two flattening passes](2026-12-19-content-editing.md#compare-the-two-flattening-passes)
 on a single visible widget to separate the appearance count from field removal.
 
+## Text markup and popup windows
+
+Run the [two-line example](../../../README.md#mark-up-text-on-a-page) and
+the [annotation tests](../../../test/annotation.test.ts) for `vpm`.
+
+- Check all 16 coordinates after reopening. The two quads share one
+  rectangle, one comment and one appearance. For each quad, read the
+  top pair left to right, then the bottom pair left to right. The fill
+  connects the corners around the perimeter in order 1, 2, 4, 3.
+- Inspect the form as well as the dictionary. A default highlight has
+  `/CA 0.4` and a local `/GS0` setting both `/ca` and `/CA` to 0.4.
+  Explicit opacity 1 leaves the fill opaque. Underline, strikeout and
+  squiggly use black strokes by default. Check their positions separately.
+- Assigning `QuadPoints` updates the saved points. Compare `Rect` and
+  the normal appearance before and after the edit. Both stay unchanged.
+
+Check the [FreeText and popup links](2026-12-18-authoring.md#freetext-callouts-and-popup-windows)
+before flattening. A newly authored popup has no appearance.
+For `vdp`, [the popup fixture](../../../test/helpers/build-flatten-target.ts)
+gives an open popup a yellow appearance and its parent square a green
+one. Compare the [saved output](../../../test/flatten-annotations.test.ts)
+after a full rewrite. Reverse the order in `/Annots` to exercise the
+second pass. On separate copies check these outcomes.
+
+| Setup | Paint count | After reopening |
+|---|---|---|
+| Visible parent with its popup | 1 | Green draw only. Neither annotation remains reachable through the popup. |
+| Hidden parent or unusable `/AP /N` state | 0 | Parent and popup remain. |
+| Remove both reciprocal links before flattening the page | 1 | The standalone popup remains open. |
+
+Deleting the square's `/AP` allows a generated fallback. To prevent
+painting, keep `/AP` and supply an empty state dictionary for `/N`.
+Calling `Flatten()` on the popup alone returns `false` in all three cases.
+
+```sh
+npm test -- test/annotation.test.ts test/annot-noap-shapes.test.ts test/flatten-annotations.test.ts test/flatten-struct.test.ts test/flatten-per-object.test.ts
+```
+
 ## Tagged annotations and fields
 
 | Operation | Page and field checks | Structure checks |

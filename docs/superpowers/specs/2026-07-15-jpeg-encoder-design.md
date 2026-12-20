@@ -199,12 +199,11 @@ round-tripping through the tree's own decoder with quality-indexed PSNR floors:
 Verifying an encoder against our own decoder cannot catch a convention both sides
 get wrong in the same direction.
 
-This is sharper than it first appears, and the spec should say so plainly: **the
-tree contains no real-world JPEG fixture.** A survey of `test/` finds no `.jpg`
-file and no embedded base64 blob — `decodeJpeg` is validated entirely against
-synthetic fixtures from `build-jpeg.ts`. So the JPEG chain is currently
-self-referential end to end: nothing here has ever been checked against bytes
-produced by a third-party encoder.
+[`w6m`](2026-07-17-jpeg-real-fixtures-design.md) added independent
+libjpeg-turbo streams and exposed a reversed DAC conditioning byte.
+The [fixture suite](../../../test/fixtures/jpeg/PROVENANCE.md) checks
+the decoder against external encoders. Interoperability of the library's
+own output requires decoding that output with an independent reader.
 
 Three mitigations, which together are meaningful but stop short of interop proof:
 
@@ -220,24 +219,11 @@ Three mitigations, which together are meaningful but stop short of interop proof
   independently computed DCT value, anchoring the transform to arithmetic rather
   than to `idct`'s inverse.
 
-What remains uncovered is the shared-convention class of bug: marker layout or
-component ordering that our decoder tolerates and a real reader rejects. Closing
-it needs bytes from a trusted encoder. Taking a dev dependency (sharp /
-ImageMagick) is rejected — it cuts against the zero-dependency and hermetic-test
-conventions. The house already has a pattern for exactly this gap:
-**aspose-pdf-foss-for-ts-da9** checks in a real-world `.woff2` from a trusted
-encoder as a regression fixture. A follow-up issue applies that pattern to JPEG
-and closes this for the decoder and the encoder at once. It is deliberately not a
-blocker: it constrains nothing in this design, and the encoder is useful before
-it lands.
-
 ## Follow-up
 
 - [`kqy`](2026-07-15-image-optimization-design.md) shipped the placement
   scan, resampling, JPEG replacement and per-image report.
-- **aspose-pdf-foss-for-ts-w6m** — check in real-world JPEGs from a trusted encoder
-  (baseline gray/RGB/CMYK, 4:4:4 and 4:2:0), mirroring what `da9` does for
-  `.woff2`. Validates `decodeJpeg` against non-synthetic bytes and closes the
-  shared-convention blind spot above. Not a blocker for this issue.
-- Progressive encoding, restart markers, and 12-bit precision if a consumer ever
-  needs them.
+- `w6m`, `ehd` and `66o` supplied the [baseline and arithmetic test images](../../../test/fixtures/jpeg/PROVENANCE.md#coverage)
+  without adding encoder dependencies.
+- Progressive output shares the coefficient writer. Restart markers and
+  12-bit encoding were outside this baseline design.

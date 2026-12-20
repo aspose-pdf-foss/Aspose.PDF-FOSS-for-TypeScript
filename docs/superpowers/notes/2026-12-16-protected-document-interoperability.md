@@ -14,6 +14,59 @@ revocation policy and changes to approvals or reader rights. The
 [review example](../../../README.md#review-signature-evidence-before-editing)
 uses a caller-supplied root and local evidence.
 
+## Password-protected inputs
+
+For `u91`, compare [the reader example](../../../README.md#open-encrypted-pdfs)
+with the [original reader tests](../../../test/encryption.test.ts). Check
+the title and page content as well as successful authentication. The
+empty-password fixtures cover RC4 (R3), AES-128 (R4) and AES-256 (R6).
+The object-stream case checks the title inside the decrypted container.
+Decrypting the embedded object a second time would corrupt it.
+
+Repeat with an unsigned page containing `Case` and `1234` on separate
+lines and the title `Dispatch`. For each of `rc4`, `aes128` and `aes256`,
+write distinct nonempty user and owner passwords. The README example
+returned the title and both lines with the user password. It reported
+the owner role with the owner password and returned `undefined` with
+no password. The function catches `InvalidPasswordError` for that case.
+
+| Operation on the opened input | Check after reopening |
+|---|---|
+| `Save()` | The original user password still authenticates as `user`. |
+| `Save({ incremental: false, encrypt: false })` | No password is needed and the role is `none`. |
+| Supply the wrong password to `Open` | Expect `InvalidPasswordError` before reading any page. |
+
+The initial `u91` close note predates [preservation on save](../../../test/preserve-encryption.test.ts).
+Use the [qpdf files](../../../test/fixtures/qpdf-legacy-passwords/PROVENANCE.md)
+for independent owner-password coverage. Check [AESV4 input](../../../README.md#rewrite-an-aesv4-input)
+separately because it requires a change of output protection.
+
+```sh
+npm test -- test/encryption.test.ts test/authentication.test.ts test/legacy-owner-password.test.ts test/preserve-encryption.test.ts
+```
+
+## PKCS#12 fixtures
+
+Issue `u75` concerned the generator in [the parser tests](../../../test/pkcs12.test.ts).
+A successful `openssl version` does not establish that the same program can
+load its legacy provider. Previously `pkcs12 -export -legacy` could fail
+before [the parser](../../../src/pkcs12.ts) received any bytes.
+
+Run [the probes and focused tests](../../../README.md#check-pkcs12-fixtures)
+in the same shell. These results were reproduced with Node.js 24.16.0.
+The two CLI runs used OpenSSL 3.5.9.
+
+| Environment | Passed | Skipped | Coverage |
+|---|---:|---:|---|
+| Only Node.js on the test process's search path | 4 | 3 | [Node-built bundles](../../../test/helpers/build-pkcs12.ts), including a chain, wrong passphrase and empty passphrase |
+| CLI present, legacy module unavailable | 6 | 1 | Adds the default OpenSSL export and a wrong passphrase for a CLI bundle |
+| CLI with its matching legacy module available | 7 | 0 | Also exports a PBE-SHA1-3DES bundle and checks that the extracted key signs data the certificate verifies |
+
+Keep `hasOpenssl()` on the CLI group and `hasOpensslLegacy()` on the
+single PBES1 case. The latter runs `openssl list -providers -provider legacy`.
+Only the probes catch command errors. Export, parsing and verification
+still run as ordinary assertions once the relevant probe succeeds.
+
 ## What the regression tests cover
 
 | Issue | Commit | Evidence | Expected result |

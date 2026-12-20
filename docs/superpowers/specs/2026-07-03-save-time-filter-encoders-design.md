@@ -25,11 +25,8 @@ decoders, plus an `encodeStream` helper that builds a `PdfStream` carrying the
 chosen `/Filter`. Round-trip tested against the existing decoders. Export the
 encoders + helper publicly. README codec note updated.
 
-**Out of scope (follow-up issue):** a document-wide `Save({ streamFilter })`
-re-encode pass that walks eligible data streams, decodes them, and re-encodes
-them in a chosen filter — together with its interactions with encryption,
-linearization, compressed output, and signing. This spec ships the primitives
-that pass will reuse.
+The [full-save filter pass](2026-07-06-save-streamfilter-reencode-design.md)
+shipped separately in `3jf`. It uses these encoders on eligible streams.
 
 ## Encoders
 
@@ -91,8 +88,7 @@ parameter exists for symmetry.
 ## Public surface (`src/index.ts`)
 
 Export `ascii85Encode`, `asciiHexEncode`, `runLengthEncode`, `lzwEncode`, and
-`encodeStream`. These are the deliverable and the primitives the future
-`streamFilter` Save pass will reuse.
+`encodeStream`. The full-save pass uses the same encoder dispatch.
 
 ## Errors
 
@@ -116,8 +112,4 @@ input (they encode arbitrary bytes, including empty input).
 
 ## README
 
-Update the "Stream decoding covers the byte filters; encoding on `Save()` does
-not" Limitations bullet: the four encoders now exist (`ascii85Encode`,
-`asciiHexEncode`, `lzwEncode`, `runLengthEncode`, plus `encodeStream`); note that
-a document-wide `Save` re-encode pass is still pending (tracked as the follow-up
-issue). Mention the encoders in the Features codec line.
+See [the full-save examples](../../../README.md#choose-a-stream-filter) for wrapping and replacement behaviour.

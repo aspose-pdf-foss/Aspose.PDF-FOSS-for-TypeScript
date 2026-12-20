@@ -1,5 +1,7 @@
 # Partial Image Redaction Implementation Plan
 
+> **Historical plan.** The original XObject restrictions below predate [inline redaction](../specs/2026-07-08-partial-inline-image-redaction-design.md), including stencil support in `2zs`.
+
 > `1hw` added 12-bit DCT decoding with 8-bit output for partial redaction.
 > See the [saved image checks](../notes/2026-12-16-redaction-coverage.md#partial-redaction-of-a-12-bit-jpeg).
 

@@ -6,9 +6,9 @@
 `aspose-pdf-foss-for-ts-7wg`. Split out of `aspose-pdf-foss-for-ts-bbu`, which
 keeps the raster half (backdrop removal for non-isolated groups).
 
-## The bug
+## Before the fix
 
-`ToSvg` composites a non-isolated `/Group` as if it were isolated, so a blend
+`ToSvg` composited a non-isolated `/Group` as if it were isolated, so a blend
 mode used *inside* the group never reaches the page backdrop. `ToImage` is
 correct. Measured with `isolatedBlendGroupPdf` — cyan multiplying over a yellow
 page, where isolated reads `(0,255,255)` and non-isolated reads `(0,255,0)`:
@@ -141,11 +141,9 @@ carries the innermost id; `restore()` pops to the right depth.
 
 ## Out of scope
 
-- **Raster backdrop removal** for non-isolated groups (`bbu`): the ISO 32000-1
-  §11.4.6 removal formula, via rendering the group twice to obtain the group-only
-  alpha α_gn. Independent of this change.
-- **Knockout groups** (`/K true`), unimplemented in both backends.
-- **Verifying `isolation:isolate` itself.** Still redundant in our output even
-  after this change, because a group that is *isolated* keeps a wrapper. The gap
-  recorded in `PROVENANCE.md` — it needs a group with no BBox clip — is unchanged
-  by this work.
+- **Backdrop removal and knockout** are handled in raster output. See the
+  [rendering checks](../notes/2026-12-18-page-rendering.md#knockout-groups).
+- **Effect of the CSS property alone.** The `k01` measurement predates
+  this change to path clips. The [full-opacity pair](../../../test/fixtures/svg/PROVENANCE.md#group-isolation-at-full-opacity)
+  checks both backdrop outcomes. Repeat the CSS mutation in both engines
+  before drawing conclusions about the current writer.

@@ -137,8 +137,9 @@ Setting NeedAppearances writes the live resolved `/AcroForm` dict.
 - Malformed tree nodes are skipped during enumeration, never thrown.
 - Setter validation errors (`TypeError`, `RangeError`,
   `UnsupportedFeatureError`) leave the document unmodified.
-- Encrypted documents need no special handling: objects are decrypted at
-  load and `Save()` writes unencrypted output.
+- [Open encrypted forms](../../../README.md#open-encrypted-pdfs) with the
+  appropriate credential. The field API reads decrypted values. Ordinary
+  saves preserve supported input encryption.
 
 ## Testing
 

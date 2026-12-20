@@ -1,5 +1,7 @@
 # CCITT Group 3 Support + Group 4 Hardening Implementation Plan
 
+> **Historical plan.** `2qx` shipped. See the [measured mode coverage](../../../test/fixtures/ccitt/PROVENANCE.md#group-3-and-group-4-coverage) for the displacement cases in this plan and the independent fixtures.
+
 > `fdcy.6` adds uncompressed runs and transitions back to coded fax rows.
 > See the [verification guide](../notes/2026-12-17-scanned-images-and-embedded-fonts.md).
 

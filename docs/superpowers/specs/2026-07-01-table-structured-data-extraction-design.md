@@ -89,6 +89,11 @@ threading, and `ContentAddr`; a parallel walker would duplicate all of that.
 
 ### 2. Detection pipeline — `src/table.ts` (new)
 
+[Orientation detection](2026-07-02-rotated-skewed-table-extraction-design.md)
+(`5ct`) now runs before the geometry steps below. For a uniform tilt,
+the same grid detector works in upright axes. Page-space `region`
+selection precedes transformation but follows angle estimation.
+
 ```
 GetTables(doc, page, options?) ->
   1. collect rule segments (PathEvent) + fragments (extractFragments),
@@ -140,18 +145,23 @@ Exported from `index.ts` via `table.ts`:
 ```ts
 type Rect = [number, number, number, number];   // reuse text.ts Rect (page space)
 
-interface TableExtractOptions { region?: Rect; }
+interface TableExtractOptions {
+  region?: Rect;
+  structure?: 'auto' | 'off';
+  includeHidden?: boolean;
+}
 
 interface TableCell {
   row: number; col: number;        // grid position of the cell's top-left atom
   rowSpan: number; colSpan: number;
-  quad: Rect;                      // page-space bbox
+  quad: Rect;                      // upright bounds for a rotated detection
   text: string;                    // assembled cell text ('' when empty)
 }
 
 interface TableRow { cells: TableCell[]; quad: Rect; }  // span cells listed once, in their top row
 
 class Table {
+  angle: number; // radians, zero for an upright table
   quad: Rect;
   rowCount: number;
   colCount: number;
@@ -224,10 +234,8 @@ Run `npm run typecheck` and `npm test` (and target
 
 ## Out of scope (v1)
 
-- Nested tables, rotated/skewed tables (non-axis-aligned rules), and diagonal
-  rules.
+- [Rotated grids](../../../README.md#map-a-rotated-table-to-the-page) and [nested tables](../../../README.md#read-merged-cells-and-nested-tables) shipped separately. A uniform rotation can align diagonal strokes with table axes.
 - Cross-page table stitching.
 - Tolerance/heuristic tuning knobs in the public API (module constants only).
 - Using the tagged-PDF structure tree (`/Table` structure elements) as a source;
   geometry-only for v1.
-```

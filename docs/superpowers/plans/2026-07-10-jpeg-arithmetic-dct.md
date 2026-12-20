@@ -1,5 +1,10 @@
 # JPEG arithmetic-coded DCT decode (SOF9/SOF10) Implementation Plan
 
+> The [`w6m` arithmetic fixture](../../../test/fixtures/jpeg/PROVENANCE.md#comparing-the-libjpeg-images)
+> exposed reversed DAC limits. The snippet below reflects `hof`.
+> L occupies the low nibble and U the high nibble. The independent
+> regression runs in `test/jpeg-real.test.ts`.
+
 > **For agentic workers:** REQUIRED SUB-SKILL: Use superpowers:subagent-driven-development (recommended) or superpowers:executing-plans to implement this plan task-by-task. Steps use checkbox (`- [ ]`) syntax for tracking.
 
 **Goal:** Decode arithmetic-coded sequential (SOF9) and progressive (SOF10) DCT JPEGs to pixel samples, so arithmetic `DCTDecode` images flow through the existing redaction pipeline unchanged.
@@ -262,7 +267,7 @@ Add `arithmetic: boolean` to `export interface Frame` and set it in the SOF bran
       let p = seg;
       while (p < segEnd) {
         const tc = data[p] >> 4, tb = data[p] & 15, val = data[p + 1]; p += 2;
-        if (tc === 0) dcCond[tb] = { L: val >> 4, U: val & 15 };
+        if (tc === 0) dcCond[tb] = { L: val & 15, U: val >> 4 };
         else acCond[tb] = { Kx: val };
       }
 ```

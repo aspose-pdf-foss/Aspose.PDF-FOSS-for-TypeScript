@@ -14,6 +14,26 @@ npm test -- test/stack-columns.test.ts test/column-content.test.ts test/column-l
 npm test -- test/page-slice-geometry.test.ts test/page-slices.test.ts test/page-slice-annotations.test.ts test/balanced-page-tree.test.ts test/save-balanced-pages.test.ts
 ```
 
+## Page boundaries
+
+Run `npm test -- test/page.test.ts` for `31b`. Start with
+[`buildClassicPdf(2)`](../../../test/helpers/build-pdf.ts). Each
+page inherits `[0, 0, 200, 200]` from the same `/Pages` dictionary.
+
+1. Set the first page's `MediaBox` to `[0, 0, 300, 400]`. With no
+   crop entry, `CropBox` and `Rect` follow. Check the original array
+   and a returned array independently by changing each after assignment.
+2. On a fresh copy, set `/CropBox [10 10 190 190]` on the parent before
+   editing the first page. Its inherited crop survives the media edit.
+   Assign `[5, 5, 295, 395]` to that page's `CropBox`.
+3. Reopen a full save. The first page has the new media and crop.
+   The sibling still reads the original media and the parent's crop.
+   Verify text coordinates separately. A [box assignment](../../../README.md#set-the-page-boundaries)
+   leaves the content stream in its original coordinate system.
+4. Attempt a three-number box, `NaN` and infinity. Each should throw
+   `TypeError` with the old value intact. Direct assignment preserves
+   the order of four finite numbers, even reversed corners.
+
 ## Within-page gaps
 
 `y8zk.1` shipped in `c0741530` and `8318a811`. Check the

@@ -131,11 +131,11 @@ No crash, no HTML leakage into Markdown.
 **In scope:** nested tables in the **tagged** path (unbounded depth); the
 `tables` model field; nested HTML serialization; the `GetText` skip predicate.
 
-**Deferred:** geometry-path nested detection → `aspose-pdf-foss-for-ts-e2o`
-(needs a rule-hierarchy pass; the flat detector conflates nesting levels).
-
-**Out of scope (unchanged):** cross-page tables (`7ac`), rotated/skewed tables
-(`5ct`). Nesting combined with those is not addressed here.
+[Nested ruled grids](2026-07-02-geometry-nested-table-extraction-design.md)
+shipped separately in `e2o`. [Rotation detection](2026-07-02-rotated-skewed-table-extraction-design.md)
+(`5ct`) belongs to the geometry path. Tagged tables use the structure
+tree. See [cross-page stitching](2026-07-02-cross-page-table-stitching-design.md)
+for multi-page results.
 
 **Files touched:** `src/tablemodel.ts` (`tables` field + `toHtml`),
 `src/struct.ts` (`GetText` skip predicate), `src/tablestruct.ts` (`findTables`

@@ -2,15 +2,14 @@
 
 **Issue:** aspose-pdf-foss-for-ts-cjc
 **Date:** 2026-06-11
-**Status:** Approved
+**Status:** Implemented.
 
 ## Goal
 
-Complete the page-boundary API begun in
-`2026-06-11-page-box-setters-design.md` (31b): add `BleedBox`, `TrimBox`,
-and `ArtBox` getter/setter pairs to `Page`. Unlike MediaBox/CropBox these
-keys are **not inheritable** (PDF 32000-1 Table 30) and default to the
-CropBox.
+`BleedBox`, `TrimBox` and `ArtBox` extend the
+[media and crop setters](2026-06-11-page-box-setters-design.md) (`31b`).
+These three print boxes are page-local (PDF 32000-1 Table 30) and
+default to the effective crop.
 
 ## Scope
 
@@ -38,7 +37,10 @@ private ownBox(key: string): number[] {
 }
 
 get BleedBox(): number[] { return this.ownBox('BleedBox'); }
-set BleedBox(box: number[]) { this.Dict.set('BleedBox', checkBox('BleedBox', box)); }
+set BleedBox(box: number[]) {
+  this.Dict.set('BleedBox', checkBox('BleedBox', box));
+  this.doc.markModified();
+}
 // TrimBox and ArtBox identical, with their own keys
 ```
 

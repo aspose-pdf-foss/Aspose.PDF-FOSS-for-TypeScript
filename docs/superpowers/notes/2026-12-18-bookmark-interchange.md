@@ -12,6 +12,33 @@ by the intended reader. The XML methods exchange PDF navigation. The
 | `eti2.2` · `7f32c235` | [Outline projection](../../../src/bookmarkxml.ts) and [nested titles](../../../src/titlebookmarkxml.ts) | [C++ tests](../../../test/cpp-bookmark-xml.test.ts) check reopened targets and styles, all eight views, Unicode, conflicting attributes and loss paths. |
 | `eti2.3` · `8bc4ae33` | [HTML output](../../../src/bookmarkhtml.ts) | [Index tests](../../../test/bookmark-html.test.ts) parse nested lists, compare link targets and check warnings in outline order. |
 
+## Native PDF bookmark trees
+
+Start with the [outline example](../../../README.md#read-and-write-outlines-bookmarks)
+for `5oh`. This path replaces the PDF tree. The XML imports append
+roots. Compare the reopened results separately.
+
+1. With the new cover inserted, `Report` stays bold and collapsed.
+   The first child points to page 3 with `FitH` and `top: 720`.
+   The second still returns `{ name: 'results' }`. Resolve it through
+   `GetNamedDestinations()` and check page 3 there as well.
+2. Before another write, read a fresh tree. A snapshot from before
+   insertion still contains page number 2. Passing that old number back
+   would select the page now in position 2.
+3. Try a child with page 0. Expect `RangeError` and verify the previous
+   outline remains. Finally `SetOutlines([])` removes the entire tree.
+4. For a bookmark with a producer-specific action, change only its
+   title using a shallow copy. Check that the action and its `/Next`
+   chain survive a same-document write.
+
+[Outline tests](../../../test/outline.test.ts) cover page references,
+style flags, unresolved names and validation. [Action tests](../../../test/outline-actions.test.ts)
+check typed targets, chains and unknown actions from a different document.
+
+```sh
+npm test -- test/outline.test.ts test/outline-actions.test.ts
+```
+
 ## Run locally
 
 ```sh

@@ -165,10 +165,10 @@ export class Annotation {
 
   /** Bake just this annotation into static page content: draw its /AP /N
    *  appearance into the page's /Contents at its /Rect and drop it from
-   *  /Annots. Other annotations are untouched — the per-annotation counterpart
-   *  to `Page.FlattenAnnotations`. False when there was nothing to bake: an
-   *  annotation a viewer would not draw (Hidden, NoView, /Popup) or one with no
-   *  usable appearance stays in place.
+   *  /Annots. A baked parent takes its same-page popup with it. Flattening
+   *  the popup itself returns false, even if it is open and carries /AP.
+   *  Hidden, NoView and switched-off annotations and those with no usable
+   *  appearance also return false and stay in place.
    *
    *  Flattening a /Redact mark bakes the preview and leaves the content
    *  beneath it intact. Use {@link Page.ApplyRedactions} to apply marks.
@@ -545,7 +545,9 @@ export class MarkupAnnotation extends Annotation {
     return MARKUP_SUBTYPES[this.Subtype] ?? 'highlight';
   }
 
-  /** /QuadPoints as a flat list of 8·n finite numbers; [] when absent. */
+  /** One group of four (x, y) pairs per quad, or [] when absent.
+   *  Assigning points updates /QuadPoints alone. It leaves the original
+   *  Rect and normal appearance in place. */
   get QuadPoints(): number[] { return readQuadPoints(this.doc, this.Dict); }
 
   set QuadPoints(q: number[]) { writeQuadPoints(this.Dict, q); this.touch(); }
@@ -1090,8 +1092,9 @@ export class RedactAnnotation extends Annotation {
   }
 }
 
-/** A /Popup annotation: a companion window bound to a parent markup via /Parent
- *  (the parent carries /Popup back). No appearance stream. */
+/** A /Popup window can refer to a parent annotation via /Parent.
+ *  AddPopup writes the reciprocal /Popup link and omits /AP. Static
+ *  rendering and flattening ignore even a supplied popup appearance. */
 export class PopupAnnotation extends Annotation {
   /** /Open: whether the popup is initially displayed open. false when absent. */
   get Open(): boolean {
@@ -1482,7 +1485,8 @@ export function ownAnnots(doc: Document, page: Page): PdfObject[] {
 
 /** Popup placement for AddPopup / auto-popup. */
 export interface PopupSpec {
-  /** Popup window box; defaults to a ~200×100 box beside the parent's /Rect. */
+  /** Page-space window box. Defaults to 200 × 100 points to the right of
+   *  the parent, with both top edges aligned. */
   rect?: [number, number, number, number];
   /** /Open initial state. Default false. */
   open?: boolean;
@@ -1728,9 +1732,12 @@ export function addFileAttachment(
   return new FileAttachmentAnnotation(doc, dict);
 }
 
-/** Options for the Page.Add{Highlight,Underline,StrikeOut,Squiggly} methods. */
+/** Shared by Page.AddHighlight, AddUnderline, AddStrikeOut and AddSquiggly.
+ *  The enclosing rectangle of all quads sets Rect. A box with positive
+ *  width and height gets a normal appearance. */
 export interface MarkupOptions {
-  /** /QuadPoints: 8·n finite numbers (4 corner points per marked quad). */
+  /** One or more groups of eight finite numbers in PDF page coordinates.
+   *  Give (x, y) pairs for top left, top right, bottom left, bottom right. */
   quads: number[];
   /** Auto-attach a companion /Popup. */
   popup?: PopupSpec;
@@ -1738,7 +1745,8 @@ export interface MarkupOptions {
   color?: [number, number, number];
   /** /Contents body text. */
   contents?: string;
-  /** /CA constant opacity, 0..1. */
+  /** Opacity from 0 to 1. Highlights default to 0.4 and strokes to 1.
+   *  An opaque highlight can cover the text beneath its plain fill. */
   opacity?: number;
 }
 
@@ -2153,6 +2161,8 @@ export interface FreeTextOptions {
   borderEffect?: 'none' | 'cloudy';
   /** Cloud intensity in 0..2. */
   borderEffectIntensity?: number;
+  /** Text box in page space. A callout expands the stored Rect to include
+   *  its leader. InnerRect retains the box unless innerRect overrides it. */
   rect: [number, number, number, number];
   /** Displayed text (required, non-empty). */
   contents: string;
@@ -2168,7 +2178,8 @@ export interface FreeTextOptions {
   fill?: [number, number, number];
   /** Border /BS /W width. Default 1. */
   width?: number;
-  /** /CL callout leader: 4 or 6 numbers in page space (first point is the tip). */
+  /** /CL leader in page space. Supply the tip, optional elbow and attachment
+   *  point as four or six finite numbers. */
   callout?: number[];
   /** /LE ending at the callout tip. Default 'OpenArrow' when a callout is set. */
   calloutEnding?: LineEnding;
@@ -2350,7 +2361,7 @@ export function addRedact(doc: Document, page: Page, opts: RedactAnnotationOptio
 
 /** Options for Page.AddPopup. */
 export interface PopupOptions extends PopupSpec {
-  /** The markup annotation this popup belongs to (an attached, indirect annot). */
+  /** Handle or dictionary of an indirect annotation on the same page. */
   parent: Annotation | PdfDict;
 }
 

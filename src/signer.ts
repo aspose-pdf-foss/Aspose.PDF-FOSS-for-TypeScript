@@ -28,7 +28,9 @@ export interface PemSigner extends SignerOptions {
   };
 }
 
-/** Sign from a PKCS#12 (`.pfx`/`.p12`) blob; the key and chain are extracted. */
+/** Sign with the private key and certificate chain in a PKCS#12 bundle.
+ *  Pass the .pfx or .p12 bytes and the bundle passphrase (default empty).
+ *  Parsing uses Node.js and does not launch the OpenSSL CLI. */
 export interface Pkcs12Signer extends SignerOptions {
   pkcs12: Uint8Array;
   passphrase?: string;

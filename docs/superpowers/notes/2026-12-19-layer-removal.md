@@ -9,7 +9,7 @@ change, keep the layer and set `Visible` instead.
 ## Run locally
 
 ```sh
-npm test -- test/ocg.test.ts test/actions.test.ts test/outline-actions.test.ts
+npm test -- test/ocg.test.ts test/limits-graphs.test.ts test/actions.test.ts test/outline-actions.test.ts
 ```
 
 ## Check a direct layer reference
@@ -46,6 +46,30 @@ opening the result. Compare surviving references with the reopened
 layer's reference because the writer can renumber objects. Count both
 the members and expression leaves. A visible page alone cannot tell
 whether a stale reference has been left in the resource dictionary.
+
+## Evaluate an imported expression
+
+Pass [`buildOcmdVePdf()`](../../../test/helpers/build-ocmd-ve-pdf.ts)
+to [`checkMembership`](../../../README.md#check-a-visibility-expression)
+for `3sn`. The first annotation, Form and `/MC0` all refer to a single
+`/OCMD`. It has `/VE [/And A [/Not B]]` and no `/OCGs` key.
+
+| A | B | Expression |
+|---|---|---|
+| On | Off | True |
+| On | On | False |
+| Off | Either | False |
+
+With B on, [remove A](../../../README.md#remove-a-layer-and-its-content)
+on a copy. The false visibility result still leaves a reference to A.
+Check the marked block, annotation and Form binding independently.
+For precedence, use `/VE [/Not A]` together with `/P /AnyOn` and
+`/OCGs [A]`. When A is on the expression returns false. Removing
+`/VE` makes the policy return true.
+
+[Layer tests](../../../test/ocg.test.ts) check both decisions.
+[Graph limits](../../../test/limits-graphs.test.ts) cover cycles and
+deep expressions during extraction, rendering and removal.
 
 ## Membership and visibility
 

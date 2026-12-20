@@ -808,17 +808,8 @@ with:
 create/edit covers `/Text`, `/Stamp`, the text-markup family (`/Highlight`, `/Underline`, `/StrikeOut`, `/Squiggly`), `/Link` (GoTo/URI), and the geometric shapes (`/Line`, `/Square`, `/Circle`).
 ```
 
-Replace:
-
-```md
-Other subtypes (`FreeText`, `Ink`, `Line`, `Square`/`Circle`, `Popup`, ...) still read back as a base `Annotation` (use `.Dict`) but have no typed setters.
-```
-
-with:
-
-```md
-Other subtypes (`FreeText`, `Ink`, `Polygon`/`Polyline`, `Popup`, ...) still read back as a base `Annotation` (use `.Dict`) but have no typed setters.
-```
+For current limitations, use the [typed annotation list](../../../README.md#create-and-search-annotations).
+Later passes added typed handles for FreeText, Popup, Ink, Polygon and Polyline.
 
 - [ ] **Step 5: Run the full test suite + typecheck**
 
@@ -835,7 +826,9 @@ git commit -m "docs(i1p): document AddSquare/AddCircle/AddLine"
 - [ ] **Step 7: Close the issue**
 
 Run: `bd close aspose-pdf-foss-for-ts-i1p`
-(Sub-issues g6p and ur5 remain open for the later passes.)
+The later passes shipped [path annotations](../specs/2026-07-03-typed-polygon-polyline-ink-annotations-design.md)
+(`g6p`) and [FreeText and Popup](../../../README.md#add-a-freetext-callout-and-popup)
+(`ur5`). The README excerpts above describe the earlier stage.
 
 ---
 

@@ -23,6 +23,28 @@ the entire packed body for all five [upstream cases](https://github.com/aspose-p
 | `ext_g3_1d_uncompressed` | 0 | false | 21 |
 | `ext_g4_uncompressed` | -1 | false | 21 |
 
+## Group 3 and Group 4 coverage
+
+For `2qx`, compare [packed samples](../../../README.md#ccitt-fax-decoding)
+with the 147 bytes following the PBM header. To reproduce the mode
+inventory, record the return values of `readMode` in
+[ccitt.ts](../../../src/ccitt.ts) while decoding each file once.
+A vertical displacement is relative to the reference row. `H` and `P`
+denote horizontal and pass modes.
+
+| Stream | Observed 2D modes |
+| --- | --- |
+| `ext_g3_2d` | H, P, V0, VL1, VR1, VL2, VL3 |
+| `ext_g3_1d_uncompressed` | None. The extension occurs at a 1D run boundary. |
+| `ext_g4_uncompressed` | EXT, V0 |
+
+These short rows cannot exercise a 64-pixel makeup run. The
+[synthetic tests](../../ccitt.test.ts) cover white and black runs of
+100 pixels and a black run of 2,000 pixels. Check the actual transitions
+when testing vertical codes. The edges (4, 12) → (6, 10) → (7, 9) move
+by two pixels and then one. Going directly from (4, 12) to (7, 9)
+exercises VR3 and VL3. See `ickw` for the separate regression case.
+
 Each stream also runs through `image.Decode()` and `page.ToPixels()`
 at native size with both `BlackIs1` settings. The clip leaves columns
 3 through 49 visible. Hand-packed rows check colour restoration, zero-length

@@ -1,5 +1,7 @@
 # `post` 2.0 → 3.0 Downgrade Implementation Plan
 
+> **Historical plan.** `4by` shipped. [Simple font subsetting](../specs/2026-07-15-simple-font-subsetting-design.md) retains glyph names for simple users of shared programs.
+
 > **For agentic workers:** REQUIRED SUB-SKILL: Use superpowers:subagent-driven-development (recommended) or superpowers:executing-plans to implement this plan task-by-task. Steps use checkbox (`- [ ]`) syntax for tracking.
 
 **Goal:** Shrink embedded `glyf` font programs further by rewriting a `post` v2.0 table to v3.0 — dropping its glyph-name pool — but only for programs no font dict can resolve glyphs by name against.
@@ -636,7 +638,7 @@ Insert one sentence immediately after it, in the same bullet:
 A `post` v2.0 glyph-name table is rewritten to v3.0 (names dropped) only for programs reachable exclusively from Type0 dicts, which resolve code→CID→GID and never consult a name; a program any simple font dict can reach keeps its names, since a nonsymbolic simple TrueType resolves `/Differences` names outside the Adobe Glyph List through `post`.
 ```
 
-**Do not otherwise edit `README.md:903`.** That bullet's headline still claims "Optimize subsets Type0/Identity-H fonts only" and that simple TrueType is skipped, which commit `88dd3a8` already falsified. That staleness belongs to `4by` (still in progress), not to this change — correcting it here would collide with `4by`'s own README edit.
+The [current guide](../../../README.md#check-simple-font-subsetting) includes the simple TrueType and Type1C cases from `4by`.
 
 - [ ] **Step 4: Commit**
 

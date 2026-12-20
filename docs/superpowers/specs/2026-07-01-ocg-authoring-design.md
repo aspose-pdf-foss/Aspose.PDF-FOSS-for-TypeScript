@@ -153,6 +153,6 @@ via `BeginLayer`/`EndLayer`, tag an image/annotation).
 ## Non-goals
 
 - Label-only (string) group headings in `/Order` — parent layers act as headings.
-- OCMD / `/VE` visibility-expression authoring (`3sn`).
+- Authoring OCMD visibility expressions. `3sn` [evaluates imported expressions](2026-07-01-ocmd-ve-design.md) and checks membership during removal.
 - Auto-balancing of BDC/EMC — caller-managed, like the structure API.
 - Deep XObject-content excision changes — unrelated (`gvu`/`647`).

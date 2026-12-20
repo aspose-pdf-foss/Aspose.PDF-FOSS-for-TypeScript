@@ -1,7 +1,9 @@
 # ToSvg Clip Isolation Implementation Plan
 
-> `0k7` added Chrome reference images cross-checked with resvg.
-> See the [current SVG checks](../notes/2026-12-18-page-rendering.md#svg-transparency-checks).
+> `7wg` added the non-isolated counterpart to the `vp8` reference.
+> The historical closing message below predates raster backdrop removal.
+> Use [the current pair](../notes/2026-12-18-page-rendering.md#group-isolation)
+> and retest CSS changes with the current path clips.
 
 > **For agentic workers:** REQUIRED SUB-SKILL: Use superpowers:subagent-driven-development (recommended) or superpowers:executing-plans to implement this plan task-by-task. Steps use checkbox (`- [ ]`) syntax for tracking.
 
@@ -19,7 +21,8 @@
 - **ESM + NodeNext**, `strict` TypeScript; import specifiers carry `.js` (e.g. `./strokegeom.js`).
 - `npm run typecheck` and `npm test` must both be green before closing the issue.
 - Issue tracking is **bd**, never TodoWrite or markdown TODO lists.
-- `test/pkcs12.test.ts` fails on this machine for an unrelated environmental reason (OpenSSL 3.5 cannot load the legacy provider — `aspose-pdf-foss-for-ts-u75`). It is the **only** acceptable failure; treat any other red test as yours.
+- The OpenSSL 3.5 fixture failure (`u75`) was resolved. A missing legacy
+  provider now skips just the PBES1 export. See [the fixture matrix](../notes/2026-12-16-protected-document-interoperability.md#pkcs12-fixtures).
 - Golden regeneration is **not** part of `npm test`. It needs packages installed without being recorded in `package.json`:
   ```bash
   npm i --no-save tsx puppeteer @resvg/resvg-js
@@ -414,7 +417,9 @@ Expected: PASS, all three files.
 
 Run: `npm run typecheck` — expected: no output (clean).
 
-Run: `npx vitest run` — expected: 1 failed (`test/pkcs12.test.ts`, the known environmental `u75` failure), everything else green. Any other failure is yours: the most likely is an unbalanced `<g>` from `restore()`, or a fixture whose clip is now missing because a paint site did not get `clipAttrs()`.
+Run `npm test` and expect zero failures. For SVG failures, check for
+an unbalanced `<g>` from `restore()` or a paint site missing `clipAttrs()`.
+For PKCS#12 failures, check [the CLI prerequisites](../../../README.md#check-pkcs12-fixtures).
 
 - [ ] **Step 9: Commit**
 

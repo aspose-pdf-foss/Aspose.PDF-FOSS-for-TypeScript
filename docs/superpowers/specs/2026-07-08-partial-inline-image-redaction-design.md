@@ -2,155 +2,63 @@
 
 **Issue:** aspose-pdf-foss-for-ts-357 (discovered from gq8, "Partial image redaction").
 
-## Problem
+**Status:** Implemented. `2zs` extended the original `357` work to
+[one-bit inline stencils](../../../README.md#redact-part-of-an-inline-stencil).
 
-Partial redaction of an inline image (`BI … ID … EI`) currently throws
-`UnsupportedFeatureError`; only image XObjects are partially redactable. A region
-that covers *part* of an inline image should remove only the covered pixels and
-leave the rest, re-encoding the image data in place within the content stream.
+## Placement and coverage
 
-## Current state
+Full coverage removes the inline image. For partial coverage,
+`removeRegionContent` and `removeImagesUnder` in
+[redact.ts](../../../src/redact.ts) keep the placement operators and
+replace the affected `BI … ID … EI` in the same content stream.
+`reencodeRedactedInline` needs no new image resource.
 
-Partial redaction of image **XObjects** already works via
-`reencodeRedactedImage` in `src/redact.ts`:
+`inlineImageToStream` in [inlinedict.ts](../../../src/inlinedict.ts)
+expands keys, device and indexed colour space names, and filter names
+for decoding. For example, `/IM` becomes `/ImageMask`, `/D` becomes
+`/Decode` and `/Fl` becomes `/FlateDecode`. The temporary stream uses
+the document's decode budget.
 
-- `sampleRedactPlan` decides between two encode paths.
-- **Sample-preserving** path: `ImageInfo.Decode()` → `blankSamples` (in
-  `src/imageredact.ts`) → `encodeSamplesXObject`, keeping the original
-  colorspace and bit depth.
-- **RGBA fallback**: `decodeImageRgba` → `blankPixels` → `encodeRgbaXObject`,
-  producing DeviceRGB plus a DeviceGray `/SMask` when any pixel is non-opaque.
-- `coveredPixelBox` maps a device rect to the covered pixel box and throws on a
-  rotated/skewed placement.
+For each rectangle, `coveredPixelRegion` in
+[imageredact.ts](../../../src/imageredact.ts) maps the area back into
+the image. Axis-aligned placements round outwards to pixel bounds.
+For rotation or skew it selects pixel centres inside the mapped
+quadrilateral and returns spans by row.
 
-Two sites throw for partial **inline** images:
+## Choosing the replacement
 
-- `removeRegionContent` (`src/redact.ts`, the live `Redact` path used by
-  `redactPage`).
-- `removeImagesUnder` (`src/redact.ts`, a standalone exported function with its
-  own tests; not on the `redactPage` path).
+1. **Ordinary samples.** When `sampleRedactPlan` accepts the stream,
+   decode the [original components](2026-07-08-redact-preserve-colorspace-design.md)
+   and zero only the covered fields with `blankSamples`. Keep the
+   original colour space, bit depth and sample mapping.
+2. **Inline stencil (`2zs`).** For `/ImageMask true`, decode the
+   packed bits directly. `maskClearBit` selects the non-painting value
+   before any conversion to RGBA. `blankImageMaskSamples` changes only
+   covered bits, most significant bit first, with a row stride of
+   `Math.ceil(width / 8)`. Preserve uncovered pixels and row padding.
+   The remaining marks still take their colour from the graphics state.
+3. **RGBA fallback.** Blank the covered pixels and check every resulting
+   alpha value. If all are 255, emit eight-bit DeviceRGB. Inline images
+   cannot carry an `/SMask`, so remaining transparency raises
+   `UnsupportedFeatureError`. Undecodable images also fail partial
+   redaction. Resource limit errors propagate.
 
-## Two constraints that shape the design
+All paths deflate the new samples. For the first two, `reflatedInlineDict`
+copies the author's dictionary, omits both spellings of the filter,
+decode parameters and length, and sets `/F /Fl`. The stencil flag,
+dimensions and `/Decode` mapping survive. The RGB fallback writes a
+fresh dictionary.
 
-1. **Abbreviated keys.** Inline image dicts use abbreviations (`W`, `H`, `BPC`,
-   `CS`, `F`, `D`, `DP`, `IM`) and abbreviated colorspace/filter names
-   (`G`/`RGB`/`CMYK`, `Fl`/`LZW`/`AHx`/…). The existing decoders (`ImageInfo`,
-   `sampleRedactPlan`, `decodeImageRgba`) read **full** keys. Filter
-   abbreviations are already accepted by `applyDecodeFilters`; the *keys* and the
-   device/indexed colorspace names are not. So an inline image must be
-   normalized into a synthetic full-key `PdfStream` before reuse.
+## Checking the stored bits
 
-2. **No `/SMask` inline.** Inline images may not carry a soft mask. The RGBA
-   fallback is therefore only usable when its result is fully opaque; a
-   non-opaque result must throw.
+Cover the left half of an eight-pixel row that initially paints
+everywhere. With the default `[0 1]` mapping, zero paints and the
+byte changes from `00` to `F0`. With `[1 0]`, one paints and the byte
+changes from `FF` to `0F`. Inspect the decoded image after a full save
+because the page marker obscures the replacement. See the
+[reopen checks](../notes/2026-12-16-redaction-coverage.md#inline-image-masks).
 
-## Approach
-
-Keep the image **inline** (issue: "re-encode inline image data in place within
-the content stream") — no `/Resources` mutation. Normalize, reuse the existing
-decode/blank primitives, then re-emit a `BI` op.
-
-### New pure helper — `inlineImageToStream` (`src/imageredact.ts`)
-
-```
-inlineImageToStream(inline: { dict: PdfDict; data: Uint8Array }): PdfStream
-```
-
-Expand an inline image into a synthetic full-key `PdfStream { dict, raw: data }`:
-
-- Map abbreviated **keys** to full keys: `W→Width`, `H→Height`,
-  `BPC→BitsPerComponent`, `CS→ColorSpace`, `F→Filter`, `D→Decode`,
-  `DP→DecodeParms`, `IM→ImageMask`, `I→Interpolate`. Keys already in full form
-  pass through. `L`/`Length` are dropped (the synthetic stream's length is
-  implicit).
-- Map abbreviated **device/indexed colorspace** names: `G→DeviceGray`,
-  `RGB→DeviceRGB`, `CMYK→DeviceCMYK`, and in an indexed array
-  `[/I base hival lookup]` the head `I→Indexed` and the base name recursively.
-  Filter names are left as-is (`applyDecodeFilters` accepts abbreviations).
-- A bare non-device colorspace name (a `/Resources /ColorSpace` reference)
-  passes through unchanged; it will not resolve, so `sampleRedactPlan` returns
-  `undefined` and the RGBA fallback then fails to decode → throw. That is the
-  intended "named-resource colorspace not supported" outcome.
-
-Pure and Document-free; unit-testable in isolation.
-
-### New orchestrator — `reencodeRedactedInline` (`src/redact.ts`)
-
-```
-reencodeRedactedInline(doc, biOp: ContentOp, ctm: Matrix, rects: Rect[]): ContentOp
-```
-
-Mirrors `reencodeRedactedImage` but returns a fresh `BI` `ContentOp` instead of
-allocating/registering an XObject. Steps:
-
-1. `const stream = inlineImageToStream(biOp.inlineImage!)`.
-2. `const plan = sampleRedactPlan(doc, stream)`.
-3. **Sample-preserving** (`plan` defined): `ImageInfo.Decode()` (wrap in
-   try/catch → `UnsupportedFeatureError`), compute boxes with `coveredPixelBox`
-   (validates rotation), `blankSamples`, `deflateSync`. Output inline dict =
-   **clone of the original `biOp.inlineImage.dict`** with `F` set to `/Fl` (and
-   any `Filter` key removed) and `DP`/`DecodeParms` dropped. W/H/BPC/CS/D are
-   unchanged by blanking, so the author's original abbreviations are preserved.
-4. **RGBA fallback** (`plan` undefined): `decodeImageRgba(doc, stream, [0,0,0])`
-   (undefined → throw). Compute boxes, `blankPixels`. If **any** pixel alpha ≠
-   255, throw `UnsupportedFeatureError` (inline images cannot carry `/SMask`).
-   Deflate the RGB (drop alpha). Output inline dict `{ W, H, CS:/RGB, BPC:8,
-   F:/Fl }`.
-
-All validation (decode, rotation, transparency) runs before the op is built, so
-a throw leaves the content unmodified.
-
-### Wire-up
-
-In both `removeRegionContent` and `removeImagesUnder`, replace the
-`if (e.kind === 'inline') throw …` with recording the partial inline op the same
-way partial XObjects are recorded (op index → `{ ctm, rects }`, keyed to the
-stream scope). In each rebuild loop, when the op at index `i` is a recorded
-partial inline, push `reencodeRedactedInline(doc, ops[i], ctm, rects)` in place
-of the original op (no resource handling needed).
-
-The `q [cm]* BI…EI Q` placement group is **not** cut for a partial inline (only
-full-coverage removals go through `imageCutSet`); the surrounding `cm`/`q`/`Q`
-that position the image stay, and only the `BI` op's data changes.
-
-## Scope
-
-**Supported:** device or indexed colorspace; bpc ∈ {1,2,4,8,16}; Flate / LZW /
-ASCIIHex / ASCII85 / RunLength / CCITT / raw sample data; opaque DCT via the RGBA
-fallback.
-
-**Throws `UnsupportedFeatureError`** (matching the XObject path's limits):
-
-- `/ImageMask` stencils (RGBA fallback yields per-pixel alpha → transparency
-  throw). Tracked as a follow-up bead.
-- Images with transparency / `/Mask` (RGBA result non-opaque).
-- Named-resource colorspaces (cannot resolve without page resources).
-- Rotated/skewed placement (`coveredPixelBox`).
-- Undecodable codecs (JPX/JBIG2, truncated/progressive DCT).
-
-## Testing (vitest)
-
-Fixtures via an inline-image content string in `buildMultiStreamPage` (as the
-existing inline tests in `test/redact-image.test.ts` already do).
-
-- **Sample-preserving, DeviceRGB 8-bit:** a small inline image (e.g. 4×4, one
-  distinct colour per pixel) placed at a known CTM; redact the left device half;
-  reopen and assert covered columns are `[0,0,0]` and uncovered columns keep
-  their original channel values. The image stays inline (content still contains
-  `BI`, no new `/XObject`).
-- **DeviceGray and 1-bit (bpc 1) sample-preserving:** covered bits cleared,
-  uncovered bits identical (verifies sub-byte `blankSamples`).
-- **Opaque DCT inline via RGBA fallback:** covered columns black, uncovered
-  preserved (± JPEG tolerance); output re-encoded as `/Fl /RGB`.
-- **Rotated inline placement throws** `UnsupportedFeatureError`.
-- **Undecodable inline (truncated DCT) throws.**
-- **ImageMask inline throws** (documents the follow-up boundary).
-- **Full coverage still drops** the inline image (existing behavior unchanged).
-- Unit test for `inlineImageToStream`: abbreviation expansion (keys + device and
-  indexed colorspace names).
-
-## Docs
-
-Update the README redaction note: partial redaction now covers inline images
-(same colorspace/codec support and the same limits as image XObjects, minus
-transparency and image masks, which cannot be represented inline).
+[Integration tests](../../../test/redact-image.test.ts) exercise both
+mappings, ordinary images, rotated placement, DCT conversion, broken
+input and full removal. [Bit-level tests](../../../test/imageredact.test.ts)
+check row padding independently.

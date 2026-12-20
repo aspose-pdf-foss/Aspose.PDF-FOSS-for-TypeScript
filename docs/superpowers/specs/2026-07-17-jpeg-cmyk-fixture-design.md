@@ -4,20 +4,18 @@
 **Date:** 2026-07-17
 **Parent:** `docs/superpowers/specs/2026-07-17-jpeg-real-fixtures-design.md` (w6m), split from `ehd`
 
-## Problem
+## Coverage
 
-The last uncovered JPEG config, and the one where the blind spot is structural
-rather than accidental.
-
-`src/jpeg.ts`'s `cmyk()` (jpeg.ts:345) implements two conventions that exist
-purely by shared agreement between encoder and decoder:
+`66o` completed the four-channel coverage deferred from `w6m` and `ehd`.
+The [committed fixtures](../../../test/fixtures/jpeg/PROVENANCE.md#coverage)
+exercise two conventions in `src/jpeg.ts`.
 
 1. **The Adobe inversion.** If an APP14 `Adobe` marker is present, all four
    channels are stored inverted (`c = 255 - c`, …).
 2. **The YCCK transform** (`transform=2`): the first three channels are YCbCr and
    need a YCbCr→RGB→CMY conversion, distinct from plain CMYK (`transform=0`).
 
-Nothing in the tree checks either against bytes we did not write:
+The earlier tests left both conventions unchecked against external bytes.
 
 - `test/helpers/build-jpeg-arith.ts:234` and `test/helpers/build-jpeg-lossless.ts`
   write the APP14 transform byte **and** perform the inversion themselves. Writer
@@ -158,18 +156,12 @@ Headroom follows house practice (`ehd` set 0.6 over 0.2503, 1.5 over 0.7734):
 loose enough that an IDCT refactor does not trip it, tight enough that any real
 breakage — which moves the mean by tens, as `hof` did at 112.67 — dies instantly.
 
-## What this finds
+## Results
 
-**No bug.** Both fixtures decode correctly today: the flat corner reproduces
-exactly through both branches, so our Adobe inversion and YCCK math are already
-right.
-
-This is stated plainly because it differs from `testimgari`, which found `hof` on
-its first run and whose value was self-evident. The value here is closing a
-structural gap rather than fixing a live defect: these are the only bytes in the
-tree that *could* catch drift in the APP14 conventions, because every other CMYK
-path agrees with itself by construction. A guard that passes on day one is still
-the only thing standing between a future `cmyk()` refactor and a silent break.
+Both encodings reproduce the flat corner `[32, 96, 160, 64]`.
+Disabling the inversion yields `[223, 159, 95, 191]` and fails both
+corner checks. The exact source bytes are shared across the two
+encodings, so the checks exercise the two APP14 transforms separately.
 
 ## Scope
 

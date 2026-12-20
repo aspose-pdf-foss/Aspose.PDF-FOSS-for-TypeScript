@@ -951,7 +951,10 @@ In `src/svgrender.ts:120`, drop the isolation attribute:
     const attrs = [`opacity="${fmt(use.alpha)}"`];
 ```
 
-Regenerate. Expected: `isolated-group` SKIPs — its overlap probe reads roughly `255,64,64` instead of `255,128,128`, because without isolation the two squares composite separately. This is the one assertion that cannot pass by accident.
+The predicted failure did not occur. Group opacity 0.5 already creates
+a stacking context. `vp8` added an inner Multiply at full opacity.
+See the [mutation results](../../../test/fixtures/svg/PROVENANCE.md#group-isolation-at-full-opacity)
+for the later CSS and path clip changes.
 
 ```bash
 git checkout src/svgrender.ts test/fixtures/svg/

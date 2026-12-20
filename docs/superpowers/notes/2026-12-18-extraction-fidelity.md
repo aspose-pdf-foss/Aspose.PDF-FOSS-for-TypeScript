@@ -72,6 +72,30 @@ rows establish two columns. The single heading fragment should span both.
   keeps `rowSpan: 1` and flattens subgrids. Compare the [whitespace cases](../../../test/tablestream.test.ts)
   with [nested ruled tables](../../../test/table-nested.test.ts).
 
+## Rotated grids
+
+For `5ct`, run [`firstCellCorners`](../../../README.md#map-a-rotated-table-to-the-page)
+with the two-by-two ruled grid from [the table tests](../../../test/table.test.ts).
+[The fixture builder](../../../test/helpers/build-table-pdf.ts) wraps
+the grid with `rotate(90, 100, 100, ruledInner)`. Expect rows
+`[['X', 'Y'], ['p', 'q']]` and `table.angle` close to `Math.PI / 2`.
+
+The upright grid is `[100, -100, 200, -20]`. For X the upright
+rectangle is `[100, -60, 150, -20]`. Rotating all four corners gives
+`[60, 100]`, `[60, 150]`, `[20, 150]` and `[20, 100]` in perimeter
+order, allowing for floating-point rounding. Negative values in the
+upright frame are expected. Compare the 5° ruled case and the 10°
+and 90° borderless cases. Also check an upright control with angle zero.
+
+[Orientation tests](../../../test/tableorient.test.ts) isolate text and
+rule voting. [Border checks](../../../test/table-borders.test.ts) verify
+that the rotated result omits inferred ink. Use individual page
+detections to inspect orientation before joining slices.
+
+```sh
+npm test -- test/tableorient.test.ts test/table.test.ts test/table-borders.test.ts test/table-stitch.test.ts test/detected-table-edits.test.ts
+```
+
 ## Focused tests
 
 Run from the repository root.

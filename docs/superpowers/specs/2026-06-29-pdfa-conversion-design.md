@@ -56,8 +56,10 @@ Existing infrastructure this builds on:
   (`ReferenceXObject`); fixing a malformed `/ICCBased` N (`ICCBasedN`);
   synthesizing `/CIDSet` (`FontCIDSet`).
 - Level `a` (auto-tagging untagged content) — separate future sub-project.
-- `Encryption` is not a remediation step: `Save()` always emits unencrypted
-  output, so re-validation never sees `/Encrypt`.
+- The original conversion assumed plaintext output. [Current saves](../../../README.md#open-encrypted-pdfs)
+  preserve supported encryption by default. For an unsigned encrypted input,
+  explicitly save a plaintext copy with `incremental: false, encrypt: false`
+  and revalidate the reopened bytes for the `Encryption` rule.
 
 ## Approach
 

@@ -14,11 +14,10 @@ Date: 2026-06-10
 
 ## Goal
 
-`Document.Open` currently throws `UnsupportedFeatureError` when the trailer
-carries `/Encrypt`. Implement the PDF **standard security handler** so encrypted
-documents open transparently: strings and streams are decrypted on parse, the
-in-memory object model holds plaintext, and `Save()` round-trips to an
-unencrypted (readable) PDF.
+Issue `u91` replaced the blanket refusal of encrypted input. A successful
+open exposes text and metadata through the normal accessors. The original
+plaintext save default changed in the [preservation design](2026-09-03-preserve-encryption-on-save-design.md).
+See the [current round trips](../notes/2026-12-16-protected-document-interoperability.md#password-protected-inputs).
 
 Cipher families in scope:
 
@@ -29,20 +28,15 @@ Cipher families in scope:
 The empty-user-password case is the primary target, but an optional password is
 wired through key derivation so a correct non-empty password also opens the file.
 
-## Public API changes
+## Public API
 
-```ts
-interface OpenOptions { password?: string }   // password defaults to ''
-static Open(buf: Uint8Array, opts?: OpenOptions): Document
-static OpenFile(fileName: string, opts?: OpenOptions): Document
-```
-
-- `password` is encoded to bytes (PDFDocEncoding/latin1 for R≤4; UTF-8 for R6,
-  SASLprep is **not** implemented — out of scope) and run through key derivation.
-- On a password that validates against neither `/U` nor `/O`, throw a clear
-  `Error`: `"PDF is password-protected: wrong or missing password"`.
-- A `/Filter` other than `/Standard` (e.g. a public-key handler) throws
-  `UnsupportedFeatureError("unsupported security handler: <name>")`.
+Pass `{ password }` to `Document.Open(bytes, opts?)` or
+`Document.OpenFile(path, opts?)`. Omission tries the empty password.
+The [current options](../../../src/document.ts) also accept load limits
+and a separate `recipient` credential for supported PubSec documents.
+The reader encodes passwords as UTF-8. It does not apply SASLprep.
+Check [the authentication result](../../../README.md#open-encrypted-pdfs)
+to distinguish a user login from an owner login.
 
 ## Architecture
 
@@ -122,11 +116,16 @@ Internal pieces:
 
 ### What gets decrypted / what is exempt
 
-Decrypted: every string and every stream's raw bytes in top-level `offset`
-objects, plus strings inside a stream's own dict (keyed by the stream object).
+The [current reader](../../../src/crypto.ts) handles strings in nested
+dictionaries and arrays, including a stream's dictionary. An explicit
+stream crypt filter takes precedence over the default. Embedded files
+can have a different default from page streams. File-backed payloads
+can be read on demand. Check metadata separately when `EncryptMetadata`
+is false.
 
-Exempt — parsed before or outside the decryptor, so untouched naturally:
+Exemptions include the following.
 
+- The `/Contents` value of a signature dictionary.
 - The `/Encrypt` dict and all its strings (`/O`, `/U`, `/OE`, `/UE`, `/Perms`).
 - The trailer `/ID`.
 - The cross-reference stream (its data is never encrypted).
@@ -134,25 +133,20 @@ Exempt — parsed before or outside the decryptor, so untouched naturally:
 
 ### Save behavior
 
-After a successful open the live map is plaintext and the serializer is
-encryption-unaware. `Save()`:
-
-- strips `/Encrypt` from the live trailer (so output is not flagged encrypted),
-- **keeps** `/ID` (harmless; some readers expect it),
-
-and emits a normal unencrypted PDF. No re-encryption is implemented.
+On supported RC4, AESV2 and AESV3 inputs, `Save()` retains the encryption
+settings used to open the document. For an unsigned input, request
+`Save({ incremental: false, encrypt: false })` for a plaintext copy or
+supply new [encryption options](../../../README.md#write-encrypted-output)
+for a replacement password. [AESV4 input](../../../README.md#rewrite-an-aesv4-input)
+requires one of these explicit rewrites.
 
 ## Error handling
 
 | Condition | Result |
-|-----------|--------|
-| `/Filter` ≠ `/Standard` | `UnsupportedFeatureError` |
-| `/V` or `/R` outside {1,2,4,5}/{2,3,4,5,6} | `UnsupportedFeatureError` |
-| Password validates against neither `/U` nor `/O` | `Error` (clear message) |
-| `/CFM` unrecognized | `UnsupportedFeatureError` |
-
-The old blanket `throw UnsupportedFeatureError` on `/Encrypt` in `Open` is
-replaced by the decryptor build.
+|---|---|
+| Unsupported security handler, revision or crypt filter | `UnsupportedFeatureError` |
+| Required password missing or incorrect | `InvalidPasswordError` |
+| Invalid or missing AESV4 authentication tag | `PdfParseError` |
 
 ## Testing
 
@@ -167,10 +161,10 @@ Coverage:
 - A multi-page document containing an **object stream** (verifies container is
   decrypted once and contained objects are not double-decrypted).
 - Non-empty user password (correct password opens).
-- Wrong password → clear throw.
-- `EncryptMetadata false` variant (RC4) — metadata still recovered.
-- Round-trip: open encrypted → `Save()` → re-open → content matches and trailer
-  has no `/Encrypt`.
+- Wrong password throws `InvalidPasswordError`.
+- AES-128 with `EncryptMetadata: false` still exposes the metadata.
+- [Open and save tests](../../../test/encryption.test.ts) verify both
+  preservation by default and explicit plaintext output.
 
 **Breaking the encryptor⇄decryptor circularity** — pin primitives against
 published vectors in a dedicated test:
@@ -179,9 +173,8 @@ published vectors in a dedicated test:
 - MD5 / SHA-256 via Node `crypto` (trusted) — used as ground truth.
 - The Algorithm-2 32-byte padding string matches the PDF spec's documented bytes.
 
-## Out of scope (future issues)
+## Outside the original reader scope
 
-- Writing/saving **encrypted** output (re-encryption).
-- Public-key (`/Filter /PubSec`) security handlers.
+- [Encrypted output](2026-06-17-encrypted-save-design.md) and [PubSec](2026-07-07-pubsec-security-handler-design.md) shipped separately.
 - SASLprep/`stringprep` normalization of R6 passwords.
 - Revision 5-only edge readers beyond the deprecated-R5 path noted above.

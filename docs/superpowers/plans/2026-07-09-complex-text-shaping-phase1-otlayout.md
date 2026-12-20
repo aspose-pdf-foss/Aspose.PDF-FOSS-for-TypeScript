@@ -1,5 +1,7 @@
 # Complex-text shaping Phase 1 — OpenType layout core (GSUB/GPOS/GDEF) Implementation Plan
 
+> **Historical plan.** `2wm` corrected the type 5 format 1 rule layout. See [the matching and nonmatching cases](../notes/2026-12-17-codecs-standards-and-loaders.md#contextual-glyph-substitution).
+
 > **For agentic workers:** REQUIRED SUB-SKILL: Use superpowers:subagent-driven-development (recommended) or superpowers:executing-plans to implement this plan task-by-task. Steps use checkbox (`- [ ]`) syntax for tracking.
 
 **Goal:** Parse `GDEF`/`GSUB`/`GPOS` from an embedded sfnt and apply an OpenType feature set to a glyph buffer — substitution (GSUB) and positioning (GPOS) — with no PDF integration, tested against synthetic fonts.
@@ -1017,6 +1019,9 @@ function applyGsubAt(lk: Lookup, buf: ShapedGlyph[], i: number, filter: GlyphFil
   return 0;
 }
 ```
+
+> For type 5 format 1, read both counts before the remaining input glyphs.
+> The lookup count in type 6 comes after the lookahead sequence (`2wm`).
 
 Implement `gsubContext` (type 5) fmt 3 with the same `matchChain` (no backtrack/lookahead — input + seqLookups only), and provide fmt 1/2 (glyph/class sequence) as a straightforward `matchSequence` over `SequenceRuleSet`s; if a format is unrecognized return 0 (degrade). Keep them small and mirror `gsubChain3`.
 

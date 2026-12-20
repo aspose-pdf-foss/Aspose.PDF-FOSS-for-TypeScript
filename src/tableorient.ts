@@ -101,8 +101,9 @@ function modeAngle(angles: number[], weights: number[], period: number): number 
   return normalize(mean, period);
 }
 
-/** Dominant rotation angle (radians). Text-baseline-primary (full circle);
- *  falls back to rule direction mod 90°; 0 when neither is available. */
+/** Estimate one page angle in radians before region filtering. Glyph
+ *  baselines vote equally over a full circle. Only when none are available
+ *  do segment lengths vote modulo 90 degrees. Empty input yields zero. */
 export function dominantAngle(segments: Seg[], glyphAngles: number[]): number {
   if (glyphAngles.length) return modeAngle(glyphAngles, glyphAngles.map(() => 1), 2 * Math.PI);
   const oriented = segments

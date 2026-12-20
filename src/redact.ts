@@ -373,7 +373,7 @@ function sampleComponents(doc: Document, csObj: PdfObject | undefined): number |
 /** If `stream` is eligible for sample-level blanking (its filter decodes to
  *  samples in the original colorspace, it has no mask/soft-mask, and its
  *  colorspace + bit-depth are laid-out-able), return `{ nc, bpc }`; else undefined
- *  (caller uses the RGBA fallback). */
+ *  (inline stencils use their own bit rewrite, other images fall back to RGBA). */
 function sampleRedactPlan(doc: Document, stream: PdfStream): { nc: number; bpc: number } | undefined {
   const dict = stream.dict;
   const filt = new ImageInfo(doc, '', stream).Filter ?? '';
@@ -600,11 +600,11 @@ function appendStringElement(out: PdfObject[], strObj: PdfObject, glyphs: GlyphR
   flushShift(); // trailing covered run still advances the pen for following ops
 }
 
-/** Redact every occurrence of `find` (a literal string or RegExp) on `page`:
- *  search assembled text including hidden layers, then redact the matched boxes
- *  in a single {@link redactPage} pass (honoring `opts.color` /
- *  `opts.scrubMetadata`). Returns the number of occurrences redacted; a run with
- *  no matches is a no-op that returns 0 (no content rewrite, no metadata scrub). */
+/** Immediately redact a literal string or RegExp on one page, including
+ *  hidden layers. Each matched line contributes a page-space box to one
+ *  {@link redactPage} call. The count is search occurrences, even when a
+ *  match spans multiple lines or has no glyphs (such as a lookahead).
+ *  Zero matches leave page content and metadata untouched. */
 export function redactText(
   doc: Document, page: Page, find: string | RegExp, opts: RedactOptions = {},
 ): number {
@@ -613,6 +613,8 @@ export function redactText(
   return count;
 }
 
+/** Collect boxes before editing. Document.RedactText also uses the original
+ *  page geometry for placement checks across all target pages. @internal */
 export function textRedactionRegions(doc: Document, page: Page, find: string | RegExp, opts: RedactOptions = {}) {
   // Only the search consumes these options. Region removal takes page-space rectangles.
   const { region, ignoreCase, wholeWord } = opts;

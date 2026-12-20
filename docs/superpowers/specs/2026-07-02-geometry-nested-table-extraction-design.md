@@ -185,9 +185,11 @@ helpers in `test/helpers/build-table-pdf.ts`):
 (arbitrary depth); the `SPAN_FRAC` threshold constant; parent-cell text
 stripping.
 
-**Out of scope:** whitespace/borderless nested detection; multiple-tables-per-page
-(`aspose-pdf-foss-for-ts-fwc`); rotated/skewed tables (`5ct`); cross-page tables
-(`7ac`).
+Borderless nesting is outside this ruled-grid algorithm. Multiple
+tables (`fwc`), [per-page rotation](2026-07-02-rotated-skewed-table-extraction-design.md)
+(`5ct`) and [stitching](2026-07-02-cross-page-table-stitching-design.md)
+(`7ac`) shipped separately. For a rotated grid use the outer table's
+angle to map nested cell coordinates back to page space.
 
 **Files touched:** `src/table.ts` (add `buildRuledRegion` + confined-cluster
 helpers; call it from `extractTables`), `README.md` (limitations note), and a new

@@ -12,7 +12,7 @@ For grayscale conversion, masks and BMP or TIFF inputs see the
 ## Reproduce the checks
 
 ```sh
-npm test -- test/jbig2-pages.test.ts test/jpeg-chroma.test.ts test/jpeg-lossless.test.ts test/ccitt-uncompressed.test.ts test/cff-predefined.test.ts test/readme-api.test.ts test/package-metadata.test.ts
+npm test -- test/jbig2-pages.test.ts test/jpeg-chroma.test.ts test/jpeg-lossless.test.ts test/ccitt.test.ts test/ccitt-uncompressed.test.ts test/cff-predefined.test.ts test/readme-api.test.ts test/package-metadata.test.ts
 ```
 
 On 17 December 2026, 161 tests in seven files passed on Node.js 24.16.0.
@@ -51,6 +51,12 @@ types, coding tests and expected sample counts from the README example.
 
 ### JPEG and fax
 
+For the separate [`w6m` comparisons](../../../test/fixtures/jpeg/PROVENANCE.md#comparing-the-libjpeg-images),
+run `npm test -- test/jpeg-real.test.ts test/jpeg.test.ts`. Compare the
+two baseline files, the arithmetic file and the progressive file against
+the same RGB source. The direct DAC check distinguishes a conditioning
+error from a change in colour interpolation.
+
 For JPEG, compare decoder samples directly. `ImageInfo.Decode()` returns
 the JPEG stream. Centred interpolation before colour conversion raised
 the odd progressive and 8-bit SOF1 results from 23.83 to 57.39 dB.
@@ -61,7 +67,15 @@ for the expected RGB replacement and uncovered samples. For SOF3,
 restart prediction per component even mid-row, restore the point
 transform and round once when scaling to 8 bits.
 
-For fax, the mixed Group 3 stream exercises both row termination and
+For [Group 3 and Group 4](../../../test/fixtures/ccitt/PROVENANCE.md#group-3-and-group-4-coverage)
+(`2qx`), compare each of the 21 seven-byte rows before rendering.
+Check for a one-bit shift after an EOL in mixed rows, where each tag
+chooses the row decoder. If the packed bytes match but the displayed
+polarity differs, inspect `/BlackIs1` and the image's `/Decode` mapping.
+Use [generated rows](../../../test/ccitt.test.ts) for long runs, padding,
+malformed codes and a row count greater than the data before EOFB.
+
+The mixed Group 3 stream exercises both row termination and
 end-of-line handling. In Group 4, a vertical copy after a literal run
 depends on the reconstructed reference row. A correct literal row
 followed by a wrong copy points to the transition back to coded runs.

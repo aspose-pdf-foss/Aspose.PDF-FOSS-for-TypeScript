@@ -4,7 +4,7 @@
 > [README](../../../README.md#align-field-text-vertically) · [Verification](../notes/2026-12-18-form-template-editing.md#appearances-exports-and-saving)
 
 **Date:** 2026-06-17
-**Status:** Approved (brainstorming)
+**Status:** Implemented. `5qz` expanded the two symbol-font width tables.
 **Roadmap:** Phase 2b of the content-authoring roadmap
 (`docs/superpowers/specs/2026-06-17-content-authoring-design.md`). Depends on the
 Phase 1 drawing primitives and the existing `form.ts` field model.
@@ -147,17 +147,22 @@ Helvetica.
 
 ### Standard-14 metrics (`metrics.ts`)
 
-Add `WIDTHS: Record<BaseFont, readonly number[]>` (256-entry WinAnsi-indexed
-arrays per font) plus a name-normalization map (`Helv`, `HeBo`→Helvetica-Bold,
-`Cour`, `TiRo`, `Symb`, `ZaDb`, …). Generalize to:
+[metrics.ts](../../../src/metrics.ts) stores 256 advances per face in
+1,000-unit ems. The twelve Latin tables use WinAnsi. Symbol and
+ZapfDingbats each use the face's own byte encoding. `Symb` and `ZaDb`
+are the corresponding short names.
 
-- `glyphWidth(font, code): number` (units/1000)
-- `measure(font, bytes, size): number`
-- `measureWinAnsi(bytes, size)` ≡ `measure('Helvetica', …)`
+- `glyphWidth(font, code)` returns the advance in font units.
+- `measure(font, bytes, size)` sums the advances, divides by 1,000 and
+  multiplies by the point size. `measureWinAnsi` uses Helvetica.
+- Both symbol-font tables contain nonzero entries at `0x20–0x7E`,
+  `0xA1–0xEF` and `0xF1–0xFE`. Other entries are zero.
 
-Symbol and ZapfDingbats use their own built-in encodings; v1 exercises only the
-button glyphs (`4`, `l`) and basic Symbol coverage, so a partial-but-correct
-table for those two is acceptable and documented.
+For a synthesized button, `glyphBody` sets the font size to 80% of
+the shorter local box dimension. Its horizontal origin is half the
+box width left after subtracting the mark's advance. The checkbox
+uses byte `0x34` (846 units) and the radio uses `0x6C` (791 units).
+See [a 20 pt example](../notes/2026-12-19-proof-sheets-and-text.md#symbol-and-zapfdingbats).
 
 ## `/NeedAppearances` lifecycle
 
@@ -189,8 +194,8 @@ table for those two is acceptable and documented.
 
 - Type0/embedded DA fonts can't be measured: layout uses Helvetica metrics as an
   approximation while drawing with the named font.
-- Symbol/ZapfDingbats width coverage is limited to the glyphs v1 actually emits.
-- No appearance generation for newly-created fields (none exist yet — fill-only).
+- [Symbol and ZapfDingbats metrics](../../../README.md#check-symbol-and-zapfdingbats-advances) support appearance layout. Named text authoring is limited to the Latin faces.
+- [New checkboxes and radio groups](../../../README.md#create-checkboxes-and-radio-groups) now receive on and off appearances at creation.
 
 ## Testing strategy
 

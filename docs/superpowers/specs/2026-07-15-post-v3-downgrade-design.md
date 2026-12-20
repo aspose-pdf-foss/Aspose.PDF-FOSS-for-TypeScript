@@ -19,11 +19,10 @@ The issue framed this as a choice: if `gfs` landed first, the downgrade could be
 unconditional for Type0; if `4by` (simple-font subsetting) landed first, the
 downgrade must be conditional.
 
-`4by` landed first, in part. Commit `88dd3a8` ("feat(optimize): subset simple
-TrueType fonts") brought simple TrueType fonts into the optimizer's scope, and
-`glyphusage.ts:143-148` resolves codes through `post` names for `/Differences`
-names outside the Adobe Glyph List. `test/optimize.test.ts:105` guards exactly
-that. Simple CFF remains a `TODO(4by)` at `glyphusage.ts:154`.
+[Simple font subsetting](2026-07-15-simple-font-subsetting-design.md)
+shipped in `4by`. Simple TrueType (`88dd3a8`) can resolve `/Differences`
+through `post` even when a name has no Unicode mapping. Name-keyed
+CFF (`95ddd391`) preserves its own charset and Encoding.
 
 **The downgrade must therefore be conditional.** This spec takes the conditional
 branch the issue anticipated.
@@ -213,16 +212,12 @@ TDD, vitest, fixture builders in `test/helpers/` per repo convention.
   and the names survive, so this test fails loudly rather than silently
   degrading into a no-op.
 - A `FontFile2` shared by a Type0 dict and a simple dict: names survive.
-- **`optimize.test.ts:105` stays green unmodified** — the primary regression
-  signal that conditionality holds.
+- [The optimizer tests](../../../test/optimize.test.ts) exercise both
+  paths with [`buildWholeFontPdf` and `buildSharedProgramPdf`](../../../test/helpers/build-optimize-pdf.ts).
 
-The Type0 fixture in `test/helpers/build-optimize-pdf.ts` may need a `post`
-option added, mirroring the one `buildSimpleTtfPdf` already accepts.
+## Shared programs
 
-## Out of scope — filed separately
-
-`shrinkOne` re-resolves the program per font *dict*, so two dicts sharing one
-`FontFile2` each shrink it against their own gid set: the second pass shrinks the
-first pass's output, blanking glyphs the first dict shows. This is a pre-existing
-`doo`/`4by` defect, orthogonal to `post`, and the veto set above sidesteps it for
-names only. Filed as `aspose-pdf-foss-for-ts-4hf`.
+The [current optimizer](../../../src/optimize.ts) groups font dictionaries
+by their original stream before rewriting it. A common program keeps
+the union of required glyphs, and any simple user protects its names.
+The original issue was filed as `aspose-pdf-foss-for-ts-4hf`.

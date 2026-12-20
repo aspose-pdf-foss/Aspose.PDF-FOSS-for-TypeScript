@@ -5,19 +5,15 @@
 
 **Issue:** aspose-pdf-foss-for-ts-3ee
 **Date:** 2026-07-08
-**Status:** approved (brainstorming)
+**Status:** Implemented
 **Discovered from:** aspose-pdf-foss-for-ts-b3b (baseline JPEG / DCTDecode decode)
 
-## Goal
+## Result
 
-Extend the baseline JPEG decoder (`src/jpeg.ts`, shipped in b3b) to **progressive
-DCT (SOF2)** so progressive `DCTDecode` images can be decoded to pixels, blanked,
-and re-encoded during partial redaction. Progressive JPEGs currently throw
-`UnsupportedFeatureError` at the SOF2 marker and degrade to the pre-existing
-whole-image behavior.
-
-Acceptance (from the issue): a partially-covered progressive (SOF2) `DCTDecode`
-image is decoded, the covered pixels destroyed, and the image re-encoded; vitest.
+[Partial redaction of a progressive JPEG](../../../README.md#redact-part-of-a-progressive-jpeg)
+reconstructs the image before clearing covered pixels. The replacement
+contains Flate-compressed DeviceRGB samples. An unedited DCT image still
+returns encoded JPEG bytes from `ImageInfo.Decode()`.
 
 ## Background: how progressive differs from baseline
 
@@ -37,22 +33,12 @@ This yields four entropy procedures: **DC-first**, **DC-refine**, **AC-first**,
 **AC-refine**, the latter two with **EOB-run** tracking (a run of blocks whose
 current band ends immediately).
 
-## Scope (locked decisions)
+## Scope
 
-- **In scope:** SOF2 progressive DCT, 8-bit precision, 1/3/4 components, chroma
-  subsampling, restart markers (DRI/RSTn) — the same feature envelope as the
-  baseline decoder, extended to the progressive scan structure.
-- **Baseline path refactor:** coefficient storage changes from per-scan-local +
-  dequant-during-decode to **per-component persistent, storing raw
-  (un-dequantized) coefficients**, with a single dequant→IDCT reconstruct after
-  EOI. Baseline and progressive share the reconstruct path. Existing baseline
-  tests guard this refactor.
-- **Out of scope (filed as follow-ups):**
-  - Arithmetic / lossless / hierarchical / differential coding — `ac6`.
-  - 12-bit precision — `1hw`.
-  - DCT-encoded `/SMask` soft masks — `hu8`.
-  These continue to throw `UnsupportedFeatureError` / decline, which the redaction
-  path already tolerates by degrading to the pre-existing behavior.
+`3ee` added 8-bit SOF2 with one, three or four components, chroma
+subsampling and restart markers. Related work added 12-bit precision
+(`1hw`), arithmetic, lossless and hierarchical modes (`ac6`) and
+DCT-encoded soft masks (`hu8`). See [decoder coverage](../../../README.md#jpeg-decoding).
 
 ## Approach
 
@@ -73,14 +59,14 @@ also records its **actual** non-interleaved block extent:
 Blocks are stored in **natural order**, coefficient `k` at index `ZIGZAG[k]`, as
 today — but **raw** (not multiplied by the quant table).
 
-**3. Scan dispatch.** `decodeScan` parses `Ss/Se/Ah/Al` (already located in the
-header, currently ignored) and dispatches:
+**3. Scan dispatch.** `decodeScan` reads `Ss/Se/Ah/Al` before
+checking Huffman table availability. A first DC-only scan may arrive
+before the AC tables. Scan dispatch uses the frame and scan headers.
 
 - **Sequential** (`Ss==0 && Se==63 && Ah==0 && Al==0`) → existing full-block
   decode, now writing raw coefficients (no `* q`).
 - **Progressive**, by `(Ss==0)` × `(Ah==0)`:
-  - **DC-first** (`Ss==0, Ah==0`): `coeff[0] += extend(dcDiff) << Al` with the
-    usual DC predictor accumulation.
+  - **DC-first** (`Ss==0, Ah==0`): accumulate the DC difference into the component predictor, then store `predictor << Al`.
   - **DC-refine** (`Ss==0, Ah!=0`): read one bit; if set, `coeff[0] |= 1 << Al`.
   - **AC-first** (`Ss>0, Ah==0`): run/size decode over band `Ss..Se`; place
     `extend(receive(size),size) << Al` at `ZIGZAG[k]`; `size==0` means either ZRL
@@ -108,77 +94,37 @@ raw coefficients by the component's quant table into a scratch block, then run t
 
 ### Integration
 
-No changes outside `src/jpeg.ts`. `src/raster.ts` already routes `DCTDecode`
-through `decodeJpeg` (from b3b) and wraps it in `try/catch`; removing the SOF2
-throw makes progressive images decode, so `reencodeRedactedImage` blanks and
-re-encodes them with no further change.
+[imagergba.ts](../../../src/imagergba.ts) supplies decoded pixels to
+[redact.ts](../../../src/redact.ts). For a partial placement the writer
+blanks the covered pixels and encodes a private RGB replacement.
+A remaining alpha channel can be stored in a separate soft mask for
+an XObject. [Inline replacements](2026-07-08-partial-inline-image-redaction-design.md)
+have their own transparency limits.
 
-## Testing (Hybrid strategy)
+## Testing
 
-No real progressive JPEG encoder (cjpeg / ImageMagick / sharp / PIL) is available
-in this environment, so the issue's "pre-generated real streams" plan is not
-feasible as the primary source. Instead:
+[The fixture encoder](../../../test/helpers/build-jpeg.ts) can split
+spectral bands, refine successive bits, subsample chroma and insert
+restart markers. [Decoder tests](../../../test/jpeg.test.ts) compare
+grayscale and RGB against baseline reconstruction and check restart
+equivalence. The [redaction test](../../../test/redact-image.test.ts)
+reopens a saved eight-pixel square and checks both halves.
 
-### Self-contained progressive encoder (primary)
+### External progressive input
 
-Extend `test/helpers/build-jpeg.ts` (or add `build-jpeg-progressive.ts`) with a
-minimal progressive encoder that emits a configurable scan script with **spectral
-selection and successive approximation refined down to bit 0** (so the fully
-decoded coefficients equal the baseline-quantized coefficients). It must exercise
-every decoder procedure:
+`10u9.6` added `testorig-prog.jpg` from mozjpeg using the original PPM
+from `w6m`. The [comparison](../../../test/fixtures/jpeg/PROVENANCE.md#comparing-the-libjpeg-images)
+runs in `test/jpeg-real.test.ts`. The first DC-only scan precedes its
+AC tables, so this file catches a decoder that requires both tables
+before determining which coefficients the scan uses.
 
-- DC-first + DC-refine scans.
-- AC-first + AC-refine scans, including an **EOB-run**.
-- A multi-component **interleaved DC scan**.
-- Chroma subsampling.
-- A **restart interval**.
+## Verification boundaries
 
-### Cross-validation (neutralizes the shared-bug risk)
+Compare [all pixels after redaction](../notes/2026-12-16-redaction-coverage.md#progressive-jpeg-redaction).
+Keep this test separate from the [output encoder tests](../../../test/jpeg-progressive.test.ts),
+which exercise spectral selection during image optimization.
 
-For each source bitmap, assert **progressive decode == baseline decode of the same
-bitmap** within DCT/IDCT rounding tolerance. Because the baseline encode/decode
-pair is independently trusted (shipped in b3b) and refines to bit 0, matching
-pixels proves the progressive entropy path reconstructs the same coefficients — an
-encoder/decoder shared bug would have to also coincide with the baseline result,
-which is implausible for successive-approximation logic.
-
-### `test/jpeg.test.ts` (update)
-
-- Add a `decodeJpeg — progressive` block: grayscale, RGB (4:4:4), subsampled RGB,
-  restart-interval, each cross-validated against baseline.
-- **Flip** the existing *"throws UnsupportedFeatureError for progressive (SOF2)"*
-  assertion — SOF2 now decodes. Keep the arithmetic-coding (SOF9) throw and the
-  truncated-stream `PdfParseError` assertions.
-
-### `test/redact-image.test.ts` (update, end-to-end)
-
-- Build a page with a **progressive**-JPEG image XObject placed by a known `cm`,
-  redact a partial region, reopen the saved PDF, decode the redacted image, and
-  assert the covered pixel box is destroyed while a sampled uncovered pixel is
-  preserved (within DCT tolerance).
-- Flip the b3b *"progressive-JPEG under partial coverage throws
-  `UnsupportedFeatureError`"* assertion to success.
-
-### Real-stream slot (secondary, Hybrid)
-
-Leave a documented constant slot and a **provenance recipe** (e.g. `cjpeg
--progressive` / ImageMagick command + source PGM) so one small real reference
-stream — with its known source pixels — can be committed as a byte array and
-asserted later when a real encoder is available. Not required to close 3ee.
-
-## Documentation
-
-- **README** redaction section: move progressive JPEG from the unsupported list to
-  supported — baseline **and** progressive `DCTDecode` images are partially
-  redactable (decoded, blanked, re-encoded as DeviceRGB). Remaining DCT
-  limitations: arithmetic/lossless/12-bit JPEG and DCT-encoded soft masks
-  (follow-ups `ac6`/`1hw`/`hu8`) still degrade gracefully; JPX/JBIG2 undecodable.
-
-## Non-goals
-
-- No arithmetic / lossless / hierarchical / 12-bit JPEG (`ac6`, `1hw`).
-- No DCT `/SMask` decode (`hu8`).
 - No change to `ImageInfo.Decode()` DCT passthrough, extraction, or `Save` (original
   JPEG bytes preserved when an image is not redacted).
-- No new runtime dependencies (`node:` built-ins only; the encoder lives in
+- No new runtime dependencies (`node:` built-ins only; the synthetic fixture encoder lives in
   `test/helpers/`).

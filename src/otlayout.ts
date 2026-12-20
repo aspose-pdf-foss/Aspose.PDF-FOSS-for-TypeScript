@@ -449,7 +449,7 @@ function applySeqLookupsGsub(recs: SeqLookup[], inputPos: number[], buf: ShapedG
   }
 }
 
-// GSUB contextual (type 5): formats 1 and 3 (2 degrades to no-op).
+// GSUB contextual (type 5) matches glyphs, classes or coverage tables.
 function gsubContext(r: OtReader, sub: Uint8Array, buf: ShapedGlyph[], i: number, filter: GlyphFilter, gdef: Gdef | undefined, layout: OtTable): number {
   const format = r.u16(0);
   if (format === 3) {
@@ -471,7 +471,7 @@ function gsubContext(r: OtReader, sub: Uint8Array, buf: ShapedGlyph[], i: number
   return 0;
 }
 
-// GSUB chaining (type 6): formats 1 and 3 (2 degrades to no-op).
+// GSUB chaining (type 6) adds backtrack and lookahead to each format.
 function gsubChain(r: OtReader, sub: Uint8Array, buf: ShapedGlyph[], i: number, filter: GlyphFilter, gdef: Gdef | undefined, layout: OtTable): number {
   const format = r.u16(0);
   if (format === 3) {
@@ -504,6 +504,9 @@ function chain3Preds(r: OtReader, sub: Uint8Array): Chain3 {
 }
 
 // Shared format-1 rule matcher for context (chaining=false) and chaining (true).
+// Coverage supplies the first glyph, so only glyphCount - 1 IDs follow.
+// In type 5 the two counts are adjacent. In type 6 the lookup count
+// follows the lookahead sequence. Both rules index the full input (2wm).
 function contextFmt1(r: OtReader, sub: Uint8Array, buf: ShapedGlyph[], i: number, filter: GlyphFilter, gdef: Gdef | undefined, layout: OtTable, chaining: boolean): number {
   const cov = parseCoverage(sub, r.u16(2));
   const ci = cov.index(buf[i].gid);
@@ -873,7 +876,7 @@ function propagateCursive(buf: ShapedGlyph[]): void {
   for (let n = 0; n < buf.length; n++) resolve(n);
 }
 
-// ─── GPOS contextual / chaining (types 7 & 8), format 3 ───
+// ─── GPOS contextual / chaining (types 7 & 8), formats 2 and 3 ───
 
 function applySeqLookupsGpos(recs: SeqLookup[], inputPos: number[], buf: ShapedGlyph[], gdef: Gdef | undefined, layout: OtTable, rtl: boolean): void {
   for (const rec of recs) {

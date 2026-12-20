@@ -9,6 +9,36 @@ and metadata in a particular file need separate review.
 Use the [stream and resource checks](2026-12-19-content-editing.md#inspect-removal-before-trusting-the-marker)
 to distinguish a painted marker from verified removal.
 
+## Search matches and removal boxes
+
+Issue `vcc` connects [page search](../../../src/textedit.ts) to
+[rectangle removal](../../../src/redact.ts). Run the
+[README example](../../../README.md#redact-matching-text) on an unsigned
+two-page file. Put `Case` at (72, 700) and `1234` at (72, 680) on page one.
+Write `case 5678` at (72, 700) on page two and set the title to `Dispatch`.
+
+1. Preview the pattern on each page with `ignoreCase`, `wholeWord` and
+   `includeHidden` set to `true`. The first page yields one match with
+   two quads, the second one match with one quad.
+2. Run `redactCases` on fresh bytes. The returned count was 2. After
+   reopening the full save, both pages returned empty strings from
+   `GetText()` and `GetMetadata().title` was absent.
+3. On another fresh copy, compare an absent literal with `/(?=Case)/`.
+   The absent literal returns zero and preserves the title. The lookahead
+   returned 1 on page one with no glyphs to cover. With `scrubMetadata: true`
+   the title disappeared but both lines were still readable after saving.
+   Inspect the quads and the output independently of the count.
+
+The [search regression tests](../../../test/redact-search.test.ts) check
+the marker fill, no-match behaviour and total across pages. Also check
+[region boundaries](../../../test/search-region.test.ts), [hidden layers](../../../test/optional-content-extract.test.ts)
+and [path preflight](../../../test/redact-paths.test.ts) before changing
+how [the document method](../../../src/document.ts) batches pages.
+
+```sh
+npm test -- test/redact-search.test.ts test/search-region.test.ts test/optional-content-extract.test.ts test/redact-annots.test.ts test/redact-paths.test.ts test/replace-options.test.ts
+```
+
 ## Pending marks and flattening
 
 Decision `ar2o` keeps each library-generated `/Redact` appearance unfilled.
@@ -139,6 +169,59 @@ not leave an unused private description reachable. See also the
 [inherited Form](../../../test/redact-inherited-form.test.ts) and
 [shared resource](../../../test/shared-resources-edit.test.ts) tests.
 `scrubMetadata` controls document Info and catalog XMP separately.
+
+## Inline image masks
+
+For `2zs`, compare [the saved bytes](../../../README.md#redact-part-of-an-inline-stencil)
+with the [inline fixtures](../../../test/redact-image.test.ts). Both
+images paint all eight pixels before editing. The placement spans
+`[0, 0, 100, 100]` and the redaction covers `[0, 0, 50, 100]`.
+
+| Input | After `Save()` and reopen | What to inspect |
+|---|---|---|
+| `/IM true` with byte `00` | `F0` | Left four bits become 1. |
+| `/IM true /D [1 0]` with byte `FF` | `0F` | Left four bits become 0. |
+
+Use `page.InlineImages[0].Decode()` and inspect the normalized
+`Dict.get('ImageMask')`. Expect `true` and `Filter === 'FlateDecode'`.
+The placement still contains a `BI` operator. It needs no new image
+resource or soft mask. The opaque marker hides both successful and
+failed edits, so a screenshot cannot establish the stored values.
+
+The [bit tests](../../../test/imageredact.test.ts) also cover a three-pixel
+row. Editing the first pixel on row two must leave row one and the
+unused low bits untouched. Compare with full coverage, which removes
+the inline operator, and a truncated inline JPEG, which fails partial
+redaction.
+
+```sh
+npm test -- test/imageredact.test.ts test/redact-image.test.ts test/inline-image.test.ts test/inline-image-render.test.ts
+```
+
+## Progressive JPEG redaction
+
+For `3ee`, run [the README example](../../../README.md#redact-part-of-a-progressive-jpeg)
+with the eight-pixel square from [the redaction test](../../../test/redact-image.test.ts).
+[The fixture encoder](../../../test/helpers/build-jpeg.ts) uses
+`successive: true` for a flat RGB colour of `[200, 100, 50]`.
+After saving, expect a single Flate-compressed DeviceRGB image.
+Every row starts with four black pixels. In the example the first
+uncovered pixel decoded to `[200, 100, 50]`.
+
+For an independent input, place [mozjpeg's progressive image](../../../test/fixtures/jpeg/PROVENANCE.md#comparing-the-libjpeg-images)
+with `buildSingleImagePdfWithCm` from [the image helper](../../../test/helpers/build-image-pdf.ts).
+Use `width: 227`, `height: 149`, `bits: 8`, `colorSpace: 'DeviceRGB'`,
+`filter: 'DCTDecode'` and `cm: '100 0 0 100 0 0'` with the JPEG as `raw`.
+Keep the same redaction rectangle and compare all reopened RGB triples
+with `decodeJpeg(raw).data` from [jpeg.ts](../../../src/jpeg.ts).
+The width is odd, so rounding the left half outwards clears columns
+0–113. The manual check found 16,986 black pixels in that region and
+16,837 unchanged pixels in columns 114–226. This comparison checks
+the stored replacement independently of the visible page marker.
+
+```sh
+npm test -- test/jpeg.test.ts test/jpeg-real.test.ts test/redact-image.test.ts
+```
 
 ## Partial redaction of a 12-bit JPEG
 

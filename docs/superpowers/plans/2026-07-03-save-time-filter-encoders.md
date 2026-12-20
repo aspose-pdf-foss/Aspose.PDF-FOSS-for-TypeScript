@@ -531,7 +531,7 @@ git commit -m "docs(ox6): document filter encoders + encodeStream"
 - [ ] **Step 5: Close the issue**
 
 Run: `bd close aspose-pdf-foss-for-ts-ox6`
-(The follow-up `Save({ streamFilter })` pass remains open as `aspose-pdf-foss-for-ts-3jf`.)
+The [full-save pass](../specs/2026-07-06-save-streamfilter-reencode-design.md) shipped separately in `3jf`.
 
 ---
 
@@ -542,4 +542,3 @@ Run: `bd close aspose-pdf-foss-for-ts-ox6`
 - Do not apply predictors on encode (they belong to the decode path and to the future image-encode work); `encodeFilter` is byte-filter only.
 - `Buffer.from(input)` is required for `deflateSync` (it takes a Node `Buffer`/`Uint8Array`); wrap the result back in `new Uint8Array(...)` to keep the public type `Uint8Array`, matching `decodeOne`.
 - If the LZW boundary round-trip fails for a specific buffer size, the fault is the width-bump/reset timing versus `lzwDecode`; that is the one place these encoders can desync from their decoder.
-```

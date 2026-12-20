@@ -945,6 +945,9 @@ export class Document {
   }
 
   /** Parse PDF bytes under the supplied load limits. Recovery is automatic.
+   *  For Standard encryption, pass a user or owner password (default empty).
+   *  A rejected password raises InvalidPasswordError. Read decrypted content
+   *  normally. Save preserves supported encryption unless explicitly changed.
    *  Inspect {@link recovery} on success and use {@link Document.Preflight}
    *  to examine the original structure. Unrecoverable damage can still
    *  raise `PdfParseError`. Exceeding a limit raises `ResourceLimitError`. */
@@ -2550,7 +2553,9 @@ export class Document {
     return i === -1 ? undefined : i + 1;
   }
 
-  /** The document outline (bookmark) tree; [] when there is no /Outlines. */
+  /** Read the nested bookmark tree, or [] when absent. Explicit page
+   *  numbers reflect the current order. Named targets remain names.
+   *  Pass edits back to SetOutlines to replace the tree. */
   GetOutlines(): OutlineItem[] {
     const outlines = this.resolve(this.catalog().get('Outlines'));
     if (!isDict(outlines)) return [];
@@ -2670,8 +2675,10 @@ export class Document {
     this.objects.delete(rootRef.num);
   }
 
-  /** Replace the document outline with `items`; an empty array removes it.
-   *  Validates the whole tree first, so a throw leaves the document unchanged. */
+  /** Replace the whole bookmark tree. An empty array removes it.
+   *  Page numbers are one-based and default to a Fit view. Titles,
+   *  styles and targets are checked before removing the existing tree.
+   *  Reuse read items or shallow copies to preserve unchanged actions. */
   SetOutlines(items: OutlineItem[]): void {
     const targets = prepareOutlineTargets(this, items, p => this.pageRefForNumber(p), a => encodeAction(this, a));
     const catalog = this.catalog();
@@ -2979,6 +2986,9 @@ export class Document {
 
   /** Optimize the live document before saving. Font subsetting, stream
    *  deduplication, recompression and form resource pruning default on.
+   *  Simple TrueType and name-keyed CFF programs retain every glyph
+   *  resolved by the usage scan. See report.fonts for program savings
+   *  and report.skipped for incomplete mappings or larger rewrites.
    *  Resource pruning runs first. XFA or an incomplete scan sets
    *  `report.dr.skipped` and allows the other enabled passes to proceed.
    *  Opt into lossless `jbig2` for 1-bit scans or lossy `images` for JPEG.
@@ -5813,7 +5823,9 @@ export class Document {
   }
 
   /** Redact matching page text, including hidden optional content, and
-   *  return the total match count. A zero count leaves metadata unchanged.
+   *  sum occurrences across pages. A match can span lines within one page.
+   *  A zero-width match can count without covering any glyphs. A zero
+   *  count leaves metadata unchanged.
    *  Multiple target pages are checked for unsupported paths and conflicting
    *  tagged Form bindings before edits begin. See {@link Page.RedactText}. */
   RedactText(find: string | RegExp, opts?: RedactOptions): number {
@@ -6297,6 +6309,8 @@ export class Document {
   }
 
   /** Flatten annotations on every page and return the total number baked.
+   *  A popup is never painted or counted. It leaves the page when its
+   *  parent is baked on that page.
    *  See {@link Page.FlattenAnnotations}. A flattened redaction preview
    *  leaves the underlying content in place and consumes the mark. */
   FlattenAnnotations(): number {

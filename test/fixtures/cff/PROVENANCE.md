@@ -1,5 +1,10 @@
 # Predefined CFF charsets
 
+For [simple font optimization](../../../docs/superpowers/notes/2026-12-19-cff-subsetting.md#simple-fonts-in-existing-pdfs)
+(`4by`), a predefined charset supplies glyph names. Code mapping also
+depends on the PDF or embedded Encoding. These fixtures test charset
+lookup. Use the optimizer fixtures for retained glyphs and savings.
+
 The three `predefined_*.cff` files are unmodified copies from
 [Aspose.PDF-FOSS-for-Cpp at db3c09f3](https://github.com/aspose-pdf-foss/Aspose.PDF-FOSS-for-Cpp/tree/db3c09f3f4226369d2d5bf5f355a50a4e17b4402/tests/fixtures/cff).
 The [MIT license](LICENSE) also covers the

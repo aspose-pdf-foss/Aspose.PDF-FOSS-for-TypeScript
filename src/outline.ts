@@ -10,7 +10,9 @@ import { collectNameTree, lookupNameTree } from './nametree.js';
 /** A node in the document outline (bookmark) tree. */
 export interface OutlineItem {
   Title: string;
-  /** Target; undefined for a heading with no (or an unresolvable) destination. */
+  /** Local target. Named destinations retain their name even if unresolved.
+   *  A heading may omit both Dest and Action. A local GoTo read from /A
+   *  can expose both, but a newly authored item must choose one. */
   Dest?: OutlineDest;
   /** Typed bookmark /A. An unmodelled action survives a same-document edit. */
   Action?: PdfAction;
@@ -72,11 +74,10 @@ export interface NamedDest {
   name: string;
 }
 
-/** An outline or link target: an explicit page, or a named destination.
- *
- *  The two are not interchangeable in practice. A page destination is resolved
- *  when it is written, so inserting a page ahead of it silently retargets it; a
- *  named one resolves at view time and follows its page object instead. */
+/** An explicit one-based page in the current document or a destination
+ *  name. Writing a local page target stores a page reference. Inserting a
+ *  page before it changes the number returned on the next read. A named
+ *  target keeps its name and can be redirected at the destination table. */
 export type OutlineDest = PageDest | NamedDest;
 
 /** Discriminate the two destination forms. */

@@ -195,7 +195,9 @@ function shapeSegment(
   gdef: Gdef | undefined, otTag: string, lang: string | undefined, rtl: boolean,
   gsubFeatures: string[], gposFeatures: string[], features: ShapeOpts['features'],
 ): PositionedGlyph[] {
-  // cmap → nominal gids (record source cluster = code-point index).
+  // Look up the supplied code points before GSUB. No NFC/NFD pass or
+  // canonical mark reordering precedes this mapping (5pz). An unmapped
+  // code point contributes no glyph. Clusters index the original input.
   const buf: ShapedGlyph[] = [];
   for (let i = start; i < end; i++) {
     const gid = sfnt.cmapLookup(codes[i]);

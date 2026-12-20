@@ -127,6 +127,8 @@ Page.ToImage()
 
 ## Symbol / ZapfDingbats note
 
+[Advance widths](../../../README.md#check-symbol-and-zapfdingbats-advances) (`5qz`) use the built-in byte tables when AFM fallback applies. Glyph outlines and byte advances are selected separately.
+
 `TextFont` decodes Symbol and ZapfDingbats codes to Unicode via their built-in
 encodings (Symbol → Greek/technical Unicode; ZapfDingbats → U+2700 block). The
 URW substitutes carry Unicode cmaps for these ranges, so they resolve through

@@ -1,5 +1,7 @@
 # Outlines / bookmarks read + write — Implementation Plan
 
+> **Historical plan.** `5oh` shipped. [The current bookmark model](../specs/2026-06-15-outlines-bookmarks-design.md) keeps named targets as names and supports title styles and typed actions. Use `GetNamedDestinations()` for resolved pages.
+
 > `eti2` adds [bookmark exchange and an HTML index](../notes/2026-12-18-bookmark-interchange.md)
 > to the PDF outline APIs described here.
 
@@ -660,4 +662,3 @@ git commit -m "feat: SetOutlines writes/replaces the bookmark tree (5oh)"
 - **Spec coverage:** read tree/titles/dests/nesting (Tasks 2-3); explicit + GoTo + named incl. name-tree & legacy /Dests (Tasks 2-3); typed page+view with all 8 views + null coords (Tasks 2,4); symmetric SetOutlines with validate-before-mutate, empty-clears, no-dest items, old-tree deletion (Task 4); index exports (Task 4); `[]` on no /Outlines (Task 2). All covered.
 - **Error types:** page range → `RangeError`; non-string title → `TypeError`; non-indirect target page → `UnsupportedFeatureError`. (The spec text said "RangeError … non-string title"; this plan uses `TypeError` for the type mismatch to match the `Field` setter convention, and `RangeError` strictly for the numeric range — a deliberate, documented refinement.)
 - **Type consistency:** `OutlineItem`/`OutlineDest`/`OutlineView`, `parseDest`/`readOutlineTree`/`resolveNamedDest`/`lookupNameTree`/`decodeView`/`encodeDest`/`buildOutlineObjects`/`validateOutlineItems`, `OutlineBuildCtx{alloc,pageRef}`, and `PageOf` are used consistently across tasks. `parseDest` is introduced in Task 2 (explicit-only) and its body fully replaced in Task 3.
-```

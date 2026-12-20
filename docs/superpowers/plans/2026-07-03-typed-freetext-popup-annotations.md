@@ -6,7 +6,12 @@
 
 > **For agentic workers:** REQUIRED SUB-SKILL: Use superpowers:subagent-driven-development (recommended) or superpowers:executing-plans to implement this plan task-by-task. Steps use checkbox (`- [ ]`) syntax for tracking.
 
-**Goal:** Add typed handle classes, `Page.Add*` create APIs, live accessors, and generated `/AP` appearance for `/FreeText` (including callout leaders) and `/Popup` annotations, mirroring the Line/Square/Circle patterns from i1p sub-issue 1.
+**Goal** — Create [FreeText boxes and callouts](../../../README.md#add-a-freetext-callout-and-popup)
+with generated appearances. Attach a popup during creation or to an
+existing indirect parent. The popup has no generated appearance.
+For `ur5`, verify [both links and the saved rectangles](../notes/2026-12-18-authoring.md#freetext-callouts-and-popup-windows).
+Use the [current design](../specs/2026-07-03-typed-freetext-popup-annotations-design.md#appearance-generation)
+for font and appearance handling.
 
 **Architecture:** New `FreeTextAnnotation` and `PopupAnnotation` subclasses of `Annotation` in `src/annotation.ts`; `addFreeText`/`addPopup` create functions with validate-before-attach; a shared `wrapTextBody` helper exported from `src/appearance.ts`; auto-popup centralized in the existing `createAnnotation` via a new `BaseAnnotInit.popup` field. Thin `Page.AddFreeText`/`AddPopup` wrappers.
 
@@ -1007,7 +1012,7 @@ page.AddFreeText({
   rect: [200, 600, 360, 660], contents: 'Check this figure', fontSize: 12,
   align: 'left', fill: [1, 1, 0.8], callout: [120, 500, 180, 560, 200, 620],
 });
-// A popup bound to an existing markup (or pass `popup: {}` to any Add* call):
+// A popup bound to an existing markup (or pass `popup: {}` to AddFreeText):
 const note = page.AddSquare({ rect: [100, 100, 200, 160] });
 page.AddPopup({ parent: note, open: false });
 ```
@@ -1016,11 +1021,10 @@ Add API-overview table rows for `Page.AddFreeText(opts)` and `Page.AddPopup(opts
 
 - [ ] **Step 3: Update the typed-handle paragraph + Limitations**
 
-Extend the typed-handle sentence to include:
-> `FreeTextAnnotation` (`Alignment`, `FontSize`, `TextColor`, `BorderWidth`, `InteriorColor`, `Intent`, `CalloutLine`, `CalloutEnding`) and `PopupAnnotation` (`Open`, `Parent`). Any markup-family `Add*` method accepts a `popup` option to attach a companion popup in one call.
-
-Update the Limitations note so the unmodeled-subtype list reads only:
-> Ink, Polygon/Polyline annotations are still read back as the base `Annotation` (no typed setters or appearance generation).
+Check the [FreeText and Popup example](../../../README.md#add-a-freetext-callout-and-popup).
+Use `FreeTextAnnotation` for the parent and infer the popup handle from
+`AddPopup`. The [path annotations](../specs/2026-07-03-typed-polygon-polyline-ink-annotations-design.md)
+also have typed handles now.
 
 - [ ] **Step 4: Verify build + full suite**
 

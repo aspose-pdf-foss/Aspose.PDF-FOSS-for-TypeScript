@@ -5,21 +5,14 @@
 
 ## Context
 
-The annotation model (`src/annotation.ts`, `src/appearance.ts`) currently ships
-typed create/edit + appearance generation for Text, Stamp,
-Highlight/Underline/StrikeOut/Squiggly, Link, and FileAttachment. Other subtypes
-read back only as the base `Annotation` via `.Dict`, with no typed setters
-(README Limitations).
-
-Issue i1p asks to extend the model with FreeText, Ink, Line, Square/Circle,
-Polygon/Polyline, and Popup. That is too large for one plan, so it is split by
-complexity into three sub-issues:
+Issue `i1p` extended the annotation model in three passes. Each added
+typed accessors for subtypes previously accessed through `Annotation.Dict`.
 
 1. **This spec — simple shapes: Line, Square, Circle.** They share a small,
    self-contained appearance vocabulary (stroke, fill, one Bézier ellipse, a
    couple of arrowhead paths).
 2. Path shapes: Polygon, Polyline, Ink (multi-vertex / multi-stroke paths).
-3. FreeText + Popup (text layout; Popup is a companion to a parent markup).
+3. [FreeText and Popup](2026-07-03-typed-freetext-popup-annotations-design.md) (`ur5`). The parent draws the box and leader. The viewer manages the popup.
 
 Sub-issues 2 and 3 are filed as follow-ups and are out of scope here.
 
@@ -53,9 +46,9 @@ Accessors:
 - `LineEndings`: `/LE` as `[start, end]` of `LineEnding`; `undefined` when
   absent. Setter validates both names against the supported set.
 
-`BorderWidth` lives on each of these two classes (not base `Annotation`) so
-Text/Link/etc. do not gain a meaningless border accessor. It can be lifted to a
-shared intermediate base when Polygon/FreeText need it in later sub-issues.
+`DrawingAnnotation` now supplies `BorderWidth` for these shapes and
+the later path annotations. [FreeText](2026-07-03-typed-freetext-popup-annotations-design.md#border-width)
+uses the same width helpers through its own accessor.
 
 ### Dispatch
 Add cases to `wrapAnnotation`: `'Line' -> LineAnnotation`,

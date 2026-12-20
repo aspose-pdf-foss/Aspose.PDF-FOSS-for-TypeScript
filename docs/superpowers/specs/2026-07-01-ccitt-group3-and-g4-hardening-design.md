@@ -5,113 +5,50 @@
 
 **Issue:** aspose-pdf-foss-for-ts-2qx
 **Date:** 2026-07-01
-**Status:** Approved
+**Status:** Implemented. See [CCITT fax decoding](../../../README.md#ccitt-fax-decoding).
 
-## Goal
+## Row decoding
 
-Extend `src/ccitt.ts` beyond the current Group 4 (T.6, `K<0`) decoder to cover
-the full set of PDF `CCITTFaxDecode` modes, and harden all paths against real
-(and malformed) fax data:
+[imagedecode.ts](../../../src/imagedecode.ts) reads the terminal
+`CCITTFaxDecode` (`CCF`) filter's parameters. `Columns` defaults to
+1728. `Rows` defaults to the image height or zero if unavailable.
+[ccitt.ts](../../../src/ccitt.ts) shares the row loop between
+`decodeCcitt` and `decodeCcittConsumed`. The latter also reports
+the byte count for embedded JBIG2 MMR data.
 
-- **Group 3 1D** (`K == 0`): pure modified-Huffman run-length rows.
-- **Group 3 2D** (`K > 0`): per-line 1D/2D selection via a tag bit.
-- **Group 4** (`K < 0`): existing pure-2D path, hardened for EOL/EOFB framing
-  and termination safety.
+| `K` | Encoding | Row selection |
+| --- | --- | --- |
+| Zero or absent | Group 3 1D | Alternate white and black runs, starting with white. A zero-length white run permits a black first pixel. |
+| Positive | Group 3 mixed | After any EOL, read one tag bit. One selects 1D and zero selects 2D. The decoder does not enforce a fixed cadence. |
+| Negative | Group 4 | Decode every row in 2D without a tag. |
 
-JBIG2 / JPX remain out of scope.
+The initial reference row is white. Each completed row replaces the
+reference, including a 1D row in a mixed stream. The 2D reader supports
+pass, horizontal and vertical offsets from −3 to +3. The 1D reader and
+horizontal mode accumulate makeup codes before the terminating run code.
+The uncompressed extension (`fdcy.6`) resumes with the exit colour.
 
-## Context
+## Framing and output
 
-`decodeCcitt` (Approach A, unified row loop) currently implements G4 only and
-throws `UnsupportedFeatureError` for `K >= 0`. Tests
-(`test/ccitt.test.ts`) cover V0, horizontal, VR1, and runs < 64 via hand-traced
-golden vectors. Run-length and mode tables live in `src/ccitt-tables.ts` and are
-already complete (terminating, makeup, extended makeup, all T.6 mode codes) — no
-table changes needed.
+- `tryEol` accepts at least eleven zeros followed by a one at the row
+  boundary. `EndOfLine` defaults to false and remains advisory.
+  With `EndOfBlock` enabled (the default), a second consecutive EOL
+  ends the block even when the declared row count is too high.
+- Positive `Rows` caps output. Zero permits decoding to the marker or
+  end of input. The reader also checks for a trailing EOFB after the
+  last requested row when reporting bytes consumed.
+- `EncodedByteAlign` skips to the next byte boundary after a coded
+  row when enabled. Output always occupies `Math.ceil(columns / 8)`
+  bytes per row, most significant bit first. Black runs set bits by
+  default. `BlackIs1: true` inverts every output byte, including padding.
+- Enforce `maxImagePixels` up front for positive `Rows` and as rows are
+  decoded. Invalid codes and truncation inside a run raise `PdfParseError`.
+  There is no `DamagedRowsBeforeError` recovery.
 
-`Image.Decode` (`src/image.ts`) plumbs `K`, `Columns`, `Rows`, `BlackIs1`,
-`EncodedByteAlign` into `CcittParams`. `EndOfLine` and `EndOfBlock` are not yet
-plumbed.
+## Verification
 
-## Approach (A): unified row loop with mode dispatch
-
-Keep a single `decodeCcitt` entry point. Extract the per-row body into focused,
-independently testable helpers; reuse the already-tested G4 primitives
-(`findB1Index`, `readMode`, `readRun`).
-
-### Params & wiring
-
-`CcittParams` gains two fields:
-
-```ts
-endOfLine: boolean;   // EOL codes present before lines (PDF EndOfLine; default false)
-endOfBlock: boolean;  // honor EOFB to stop (PDF EndOfBlock; default true)
-```
-
-`src/image.ts` reads them: `b('EndOfLine', false)`, `b('EndOfBlock', true)`.
-All existing callers and tests are updated to supply the two new fields.
-
-### Row-decode helpers
-
-- `decode1DRow(br, columns): number[]` — reads alternating white/black runs via
-  `readRun`, starting white, accumulating changing-element positions until the
-  row fills `columns`. Used by G3-1D and the 1D lines of G3-2D.
-- `decode2DRow(br, ref, columns): number[]` — the current G4 inner loop
-  (P/H/V modes via `readMode` / `findB1Index`), extracted verbatim. Used by G4
-  and the 2D lines of G3-2D.
-
-Row-packing (changing-elements → packed 1-bpp bytes), `blackIs1` inversion, and
-`byteAlign` handling remain in the outer loop, shared by all paths.
-
-### Per-row dispatch
-
-```
-K < 0  → decode2DRow(ref = prev line; initial ref = [] i.e. all-white)
-K == 0 → decode1DRow
-K > 0  → after framing, read 1 tag bit: 1 → decode1DRow, 0 → decode2DRow(prev)
-```
-
-The 2D reference line is always the previously decoded line's changing-element
-list (initial reference = empty = all white), identical to G4.
-
-### Framing: EOL / EOFB
-
-A `syncLine(br)` step runs at the top of each row iteration:
-
-- Skips fill bits + EOL codes (`000000000001`). When `endOfLine` is true an EOL
-  is expected; either way stray/fill EOLs are tolerated defensively (real
-  encoders emit them regardless).
-- Detects **EOFB** (two consecutive EOLs, T.6) and end-of-data: if `endOfBlock`
-  and EOFB is seen → stop. Also stops on genuine end of buffer.
-- For `K > 0`, the 1D/2D tag bit is read immediately after `syncLine`.
-
-### Error handling & hardening
-
-- Keep throwing `PdfParseError` on bad codes / truncation, **except** when at
-  end-of-data past the last expected row, where decoding stops cleanly.
-- **Termination guard:** each row must make forward progress toward `columns`;
-  if a decode step fails to advance, throw `PdfParseError` rather than loop
-  forever. Row count is capped at `rows` (or a sane bound when `rows <= 0`).
-- G4 now tolerates a trailing EOFB (previously would throw when `rows`
-  overshot the real row count).
-
-## Testing
-
-New dependency-free encoder helper `test/helpers/ccitt-encode.ts` emits G3-1D,
-G3-2D, and G4 streams with options for `byteAlign`, `endOfLine`, and
-`endOfBlock`/EOFB. `test/ccitt.test.ts` round-trips encode → decode for:
-
-- runs ≥ 64 (makeup) and ≥ 1792 (extended makeup),
-- all 2D modes including pass, VR2/VR3, VL2/VL3,
-- `K == 0`, `K > 0` (mixed 1D/2D lines), `K < 0`,
-- `byteAlign` on/off, `endOfLine` on/off, EOFB present/absent,
-- `blackIs1` inversion.
-
-Existing G4 golden-vector tests remain as a regression anchor. The
-`k >= 0 throws UnsupportedFeatureError` test is replaced by real decode tests.
-
-## Out of scope
-
-- JBIG2Decode / JPXDecode.
-- Damaged-row recovery beyond clean termination (no `DamagedRowsBeforeError`).
-- Changes to `ccitt-tables.ts` (already complete).
+Compare [the three independent streams](../../../test/fixtures/ccitt/PROVENANCE.md#group-3-and-group-4-coverage)
+with their PBM bodies. Use [hand-coded and generated rows](../../../test/ccitt.test.ts)
+for long runs, alignment, polarity, short input and termination.
+[Extension tests](../../../test/ccitt-uncompressed.test.ts) also exercise
+`image.Decode()` and clipped page rendering.

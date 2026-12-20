@@ -120,8 +120,11 @@ export class ImageInfo {
    *  including 12-bit DCT data. Rendering and partial redaction decode
    *  that data to 8-bit samples.
    *  CCITTFaxDecode and JBIG2Decode return byte-aligned rows, MSB first.
-   *  A set bit means black for default CCITT and white for default
-   *  DeviceGray JBIG2. For JBIG2 this selects the first embedded page,
+   *  CCITT supports Group 3 (1D or mixed) and Group 4. Each row uses
+   *  Math.ceil(Columns / 8) bytes. A set bit means black by default.
+   *  /BlackIs1 true inverts all returned bytes, including padding.
+   *  A set bit means white for default DeviceGray JBIG2.
+   *  For JBIG2 this selects the first embedded page,
    *  resolves shared dictionaries and returns Math.ceil(Width / 8) bytes
    *  per row. Skip row padding. Use `Page.ToPixels` for the
    *  rendered result including masks, `/Decode` and page transforms.

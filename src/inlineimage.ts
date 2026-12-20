@@ -66,7 +66,9 @@ export class InlineImageInfo {
   get Filter(): string | undefined { return this.view.Filter; }
   /** The op's encoded sample bytes, exactly as they sit in the stream. */
   get RawData(): Uint8Array { return this.inline.data; }
-  /** Decoded samples, by the same rules `ImageInfo.Decode` applies. */
+  /** Decoded samples under the same rules as ImageInfo.Decode.
+   *  A one-bit inline stencil returns packed bits before /Decode
+   *  mapping. Re-enumerate after redaction to inspect the new bits. */
   Decode(): Uint8Array { return this.view.Decode(); }
 
   /** Remove this image from the page: the `BI … EI` op and, where it forms one,
