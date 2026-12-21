@@ -6233,6 +6233,17 @@ Source (`src/`):
   identity local to the source page. Avoid `collectAnnots` here because it
   assigns missing names and follows indirect references. The preview
   leaves page content, appearances and relationships untouched.
+- **annotreview.ts** applies the preview with `Document.ImportAnnotations`.
+  Resolve each popup pair before allocation. Allocate selected annotations
+  in `prepareWidgetObjects`, then connect popups, replies and groups by
+  source dictionary identity within one source page. Publish fresh
+  `/Annots` arrays only after every source succeeds. **annotresources.ts**
+  keeps a reference map per source PDF, detaches byte views and rejects
+  links back into page content or document structure. Keep those maps
+  separate even when reviews share object numbers and annotation names.
+  `Document.UpdateAnnotations` validates the selection before editing
+  markup metadata and flags. Reject shared dictionaries if editing one
+  would change an unselected page.
 - **formdata.ts**, **fdf.ts**, **xfdf.ts**, **xml.ts**, **annotdata.ts**,
   **fdfannot.ts**, **xfdfannot.ts** — FDF/XFDF data exchange
   (`ExportFdf`/`ExportXfdf`/`ImportFdf`/`ImportXfdf`). Two format-neutral middles

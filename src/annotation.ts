@@ -97,7 +97,7 @@ export function readTextString(doc: Document, dict: PdfDict, key: string): strin
 
 /** Write (or delete, when `v` is undefined) a PDF text string entry. `label` is
  *  the public property name, so the thrown message names what the caller wrote. */
-function writeTextString(dict: PdfDict, key: string, v: string | undefined, label: string): void {
+export function writeTextString(dict: PdfDict, key: string, v: string | undefined, label: string): void {
   if (v === undefined) { dict.delete(key); return; }
   if (typeof v !== 'string') throw new TypeError(`${label} must be a string`);
   dict.set(key, pdfText(v));
@@ -134,7 +134,7 @@ function modelForState(state: unknown): AnnotationStateModel | undefined {
 }
 
 // PDF markup annotation subtypes. MarkupAnnotation is the text-markup subset.
-const REPLY_MARKUP_SUBTYPES = new Set([
+export const REPLY_MARKUP_SUBTYPES: ReadonlySet<string> = new Set([
   'Text', 'FreeText', 'Line', 'Square', 'Circle', 'Polygon', 'PolyLine',
   'Highlight', 'Underline', 'Squiggly', 'StrikeOut', 'Stamp', 'Caret',
   'Ink', 'FileAttachment', 'Sound', 'Redact',

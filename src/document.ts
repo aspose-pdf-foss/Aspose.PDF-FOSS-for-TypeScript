@@ -129,6 +129,7 @@ import { OptionalContent, registerCopiedLayers, type Layer } from './ocg.js';
 import { navigationAuditSteps } from './navigationaudit.js';
 import { textLinks, type TextLinkOptions, type TextLinkReport } from './textlinks.js';
 import { previewAnnotationImport, type AnnotationImportSource, type AnnotationImportOptions, type AnnotationImportPlan } from './annotimport.js';
+import { importAnnotations, updateAnnotations, type AnnotationImportReport, type AnnotationSelection, type AnnotationUpdate } from './annotreview.js';
 import { buildPages, PageTree } from './pagetree.js';
 import { checkPageTree, checkPageTreeSteps } from './pagecheck.js';
 import type { ValidationIssue } from './validation.js';
@@ -2218,6 +2219,20 @@ export class Document {
   /** Plan annotation-only imports into this document without changing any PDF. */
   PreviewAnnotationImport(sources: readonly AnnotationImportSource[], options: AnnotationImportOptions = {}): AnnotationImportPlan {
     return previewAnnotationImport(this, sources, options);
+  }
+
+  /** Copy review annotations and their appearances without copying page content. */
+  ImportAnnotations(sources: readonly AnnotationImportSource[], options: AnnotationImportOptions = {}): AnnotationImportReport {
+    const report = importAnnotations(this, sources, options);
+    for (const index of new Set(report.imported.map(i => i.sourceIndex))) {
+      this.inheritImportedVersion(sources[index].document, true);
+    }
+    return report;
+  }
+
+  /** Apply review metadata and flag changes. Returns the number of matching annotations. */
+  UpdateAnnotations(selection: AnnotationSelection, changes: AnnotationUpdate): number {
+    return updateAnnotations(this, selection, changes);
   }
 
   /** Locate URLs, email addresses or a literal phrase and describe the proposed link edits. */

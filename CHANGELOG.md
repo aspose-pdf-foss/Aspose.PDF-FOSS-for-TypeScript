@@ -21,6 +21,12 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ### Added
 
+- **[Merge and update PDF reviews](README.md#merge-review-annotations).**
+  `Document.ImportAnnotations` copies selected markup, appearances, popups
+  and replies onto existing pages and reports omitted links.
+  `Document.UpdateAnnotations` edits author, subject and visibility or
+  print flags by page, subtype and author. (r9r0.2)
+
 - **[Preview annotation imports](README.md#preview-annotation-imports).**
   `Document.PreviewAnnotationImport` maps review pages from multiple PDFs,
   filters by subtype and author, and reports skipped entries and proposed

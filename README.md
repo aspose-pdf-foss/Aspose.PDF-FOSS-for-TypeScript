@@ -493,7 +493,7 @@ configure [field actions](#set-field-actions), set [text editing flags](#set-tex
   separately on the catalog.
 - **[Page transitions](#add-page-transitions)** — Request a full-screen presentation
   with `doc.PageMode`. Set the effect and auto-advance time independently on each page.
-- **[Preview annotation imports](#preview-annotation-imports)** from multiple PDFs. Map review pages, filter by author and subtype, and check name conflicts without changing any document.
+- **[Merge reviewed PDFs](#merge-review-annotations)** by copying comments, replies, popups and appearance resources onto existing pages. [Preview the import](#preview-annotation-imports) first or [edit several comments](#update-review-annotations) by page, author and subtype.
 - **[Media annotations](#store-and-inspect-media)** store sound samples, movie references, screen renditions and named rich-media assets. Inspect their settings and extract the embedded bytes on demand.
 - **Embedded files / attachments** — embed files at the document level (`AddAttachment` / `GetAttachments` / `RemoveAttachment`, surfaced in a viewer's attachments panel via the `/Names /EmbeddedFiles` tree) or as on-page `FileAttachment` annotations (`page.AddFileAttachment`). Bytes are `FlateDecode`-compressed by default (`compress: false` to store raw); `/Params` carries `/Size`, an MD5 `/CheckSum`, and creation/modification dates.
 - **Portfolios (collections)** — `SetCollection` / `GetCollection` / `RemoveCollection` author the `/Root /Collection` presentation layer over the attachments: a column schema (built-in `filename` / `size` / dates plus custom `string` / `date` / `number` fields), view mode (`details` / `tile` / `hidden`), sort field, and initial document. Per-file custom values are set on the attachment handle via `Attachment.SetField(name, value)`.
@@ -9289,6 +9289,72 @@ PDF object numbers.
   no page content, annotations or appearance resources. It does not check
   whether linked objects can be copied.
 
+### Merge Review Annotations
+
+Use `ImportAnnotations` on the original PDF to bring in reviews without
+adding pages or copying the reviewers' page content. The method repeats
+the [preview](#preview-annotation-imports) against the current documents.
+
+```ts
+const original = Document.Open(originalBytes);
+const sources = [
+  { document: Document.Open(firstReviewBytes) },
+  { document: Document.Open(secondReviewBytes), pageMap: new Map([[2, 1]]) },
+];
+const report = original.ImportAnnotations(sources, { onNameCollision: 'rename' });
+console.log(report.imported.length, report.skipped);
+for (const link of report.unsupportedLinks) {
+  console.log(link.sourceIndex, link.sourcePage, link.annotationIndex, link.key, link.reason);
+}
+const reviewedBytes = original.Save();
+```
+
+The importer keeps the original annotation coordinates. Map pages with
+matching geometry. It copies markup annotations such as notes, stamps,
+highlights and drawings, plus their selected popups. Appearance streams
+and their resources travel with the annotation. References to the same
+resource in one source share one destination copy. You can close the
+source documents after import.
+
+The report uses the preview's source indices and page numbers.
+
+- `imported` lists the annotations attached to the destination. Replies,
+  groups and popups link to selected annotations on the same source
+  page, even when names change or a reply precedes its parent.
+- `skipped` includes the preview's exclusions and reports `unsupportedSubtype`
+  for non-review annotations such as navigation links. A popup without
+  a selected, compatible owner receives `orphanPopup`.
+- `unsupportedLinks` identifies omitted PDF dictionary keys. A filtered
+  parent leaves its reply as an independent comment (`unavailableTarget`).
+  Conflicts and cycles receive `invalidRelationship`. Actions, destinations,
+  layer and structure links receive `unsupportedLink`. A resource reference
+  back to page content or an unrelated annotation receives `unsafeResource`.
+  Check these entries before publishing the result.
+
+Filters apply to each entry separately. To keep a popup with no author,
+omit the author filter during import and select authors when editing.
+
+### Update Review Annotations
+
+Change review metadata and display flags in place. The return value
+counts distinct matching markup annotations, including any that already
+had the requested values.
+
+```ts
+const matched = original.UpdateAnnotations(
+  { pages: [1, 3], subtypes: ['Text', 'Highlight'], authors: ['Ada'] },
+  { author: 'QA', subject: 'Checked', hidden: false, print: true },
+);
+console.log(matched);
+```
+
+Pages start at 1. Omitted filters match all values and an empty array
+matches none. Set `author` or `subject` to `null` to clear it. Omitted
+properties stay unchanged. These edits preserve appearance streams,
+page content, form fields and popup windows. An out-of-range page raises
+`RangeError`. A dictionary shared with an unselected page raises
+`UnsupportedFeatureError` before any changes are made.
+
 ### Create and Search Annotations
 
 ```ts
@@ -13237,7 +13303,7 @@ Use a fresh signal for a retry.
 
 The public entry points are organized around `Document` and `Page` (the core object model),
 `StdFont`/`EmbeddedFont` (text authoring), `Annotation` and `Field` (interactive content), and
-per-capability builders such as `PageGraphics`, `Flow` and `Table` — 688 public types plus 188
+per-capability builders such as `PageGraphics`, `Flow` and `Table` — 692 public types plus 188
 functions, classes and constants, grouped below by capability. Every name `index.ts` exports appears in one
 of these tables.
 
@@ -13834,6 +13900,10 @@ for work-unit boundaries and mutation/lifetime rules.
 | `AnnotationImportPlan` | Ordered `items` and `skipped` results from [previewing annotation imports](#preview-annotation-imports). |
 | `AnnotationImportItem` | Source and annotation indices, source and destination pages, subtype, and optional author, name and proposed target name. |
 | `AnnotationImportSkip` | Mapping or annotation with a reason code for a missing page, malformed list or entry, duplicate reference or name, widget or filter mismatch. |
+| `AnnotationImportReport` | Lists `imported` and `skipped` annotations and `unsupportedLinks` after [merging reviews](#merge-review-annotations). |
+| `AnnotationImportLinkIssue` | Source index, page, raw annotation index, omitted PDF key and reason. |
+| `AnnotationSelection` | One-based `pages` and exact `subtypes` and `authors` filters for bulk updates. |
+| `AnnotationUpdate` | Optional `author`, `subject`, `hidden` and `print` changes. Use `null` to remove author or subject. |
 | `AnnotationReplyOptions` | Required `contents` and optional `author` and `rect` for `annotation.AddReply`. |
 | `AnnotationState` | `Marked` or `Unmarked`, or one of `Accepted`, `Rejected`, `Cancelled`, `Completed`, and `None`. |
 | `AnnotationStateModel` | `Marked` or `Review`. |
@@ -14686,6 +14756,8 @@ method and property grouped by the object it belongs to, each with a one-line de
 | `doc.Validate(options?)` / `doc.Repair()` | Check the page tree's structural integrity → `ValidationReport`; fix what it reports in place → the `ValidationIssue[]` it fixed (`[]`, touching nothing, on a sound document) |
 | `doc.ValidateNavigation(options?)` | Audit local links, bookmarks, named destinations and action chains. Returns a `ValidationReport` with a stable `rule` and source `path` for each finding. |
 | `doc.PreviewAnnotationImport(sources, options?)` | Return an [`AnnotationImportPlan`](#preview-annotation-imports) without modifying the source or destination PDFs. |
+| `doc.ImportAnnotations(sources, options?)` | [Copy selected reviews](#merge-review-annotations) onto existing pages and return an `AnnotationImportReport`. |
+| `doc.UpdateAnnotations(selection, changes)` | [Update review metadata and flags](#update-review-annotations) and return the number of matching markup annotations. |
 | `doc.PreviewTextLinks(options?)` / `doc.ApplyTextLinks(options?)` | Preview or apply link annotations over existing text. Both return a `TextLinkReport`. |
 | `doc.AddPage(source?)` / `doc.InsertPage(at, source?)` | Append/insert a blank page (A4, or a `PageFormat` size), or a copy of a `Page` source |
 | `doc.RemovePage(numberOrPage)` | Remove a page |

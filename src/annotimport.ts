@@ -47,10 +47,10 @@ export interface AnnotationImportPlan {
   skipped: AnnotationImportSkip[];
 }
 
-function filter(values: readonly string[] | undefined, key: string): Set<string> | undefined {
+export function annotationFilter(values: readonly string[] | undefined, key: string): Set<string> | undefined {
   if (values === undefined) return undefined;
   if (!Array.isArray(values) || values.some(v => typeof v !== 'string'))
-    throw new TypeError(`PreviewAnnotationImport: ${key} must be an array of strings`);
+    throw new TypeError(`${key} must be an array of strings`);
   return new Set(values);
 }
 
@@ -128,8 +128,8 @@ function* candidates(doc: Document, mapping: Mapping): Generator<Candidate | Ann
 
 export function previewAnnotationImport(target: Document, sources: readonly AnnotationImportSource[],
   options: AnnotationImportOptions): AnnotationImportPlan {
-  const subtypes = filter(options.subtypes, 'subtypes');
-  const authors = filter(options.authors, 'authors');
+  const subtypes = annotationFilter(options.subtypes, 'subtypes');
+  const authors = annotationFilter(options.authors, 'authors');
   const { onNameCollision = 'skip' } = options;
   if (onNameCollision !== 'skip' && onNameCollision !== 'rename')
     throw new TypeError('PreviewAnnotationImport: expected skip or rename for onNameCollision');

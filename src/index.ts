@@ -66,6 +66,9 @@ export type { AnnotData } from './annotdata.js';
 export type {
   AnnotationImportSource, AnnotationImportOptions, AnnotationImportItem, AnnotationImportSkip, AnnotationImportPlan,
 } from './annotimport.js';
+export type {
+  AnnotationImportReport, AnnotationImportLinkIssue, AnnotationSelection, AnnotationUpdate,
+} from './annotreview.js';
 export type { GoToEmbeddedAction, EmbeddedTargetStep, EmbeddedFileSpecification, EmbeddedDestinationResult } from './embeddedgoto.js';
 export { OptionalContent, Layer, LayerConfig } from './ocg.js';
 export type { AddLayerOptions, LayerState, LayerUsage, UsageContext, UsageEvent } from './ocg.js';
