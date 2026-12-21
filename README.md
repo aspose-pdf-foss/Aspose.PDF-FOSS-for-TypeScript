@@ -494,7 +494,7 @@ configure [field actions](#set-field-actions), set [text editing flags](#set-tex
 - **[Page transitions](#add-page-transitions)** — Request a full-screen presentation
   with `doc.PageMode`. Set the effect and auto-advance time independently on each page.
 - **[Merge reviewed PDFs](#merge-review-annotations)** by copying comments, replies, popups and appearance resources onto existing pages. [Preview the import](#preview-annotation-imports) first or [edit several comments](#update-review-annotations) by page, author and subtype.
-- **[Media annotations](#store-and-inspect-media)** store sound samples, movie references, screen renditions and named rich-media assets. Inspect their settings and extract the embedded bytes on demand.
+- **[Media annotations](#store-and-inspect-media)** store sound samples, movie references, screen renditions and named rich-media assets. Render or flatten a static RichMedia preview and extract embedded files on demand.
 - **Embedded files / attachments** — embed files at the document level (`AddAttachment` / `GetAttachments` / `RemoveAttachment`, surfaced in a viewer's attachments panel via the `/Names /EmbeddedFiles` tree) or as on-page `FileAttachment` annotations (`page.AddFileAttachment`). Bytes are `FlateDecode`-compressed by default (`compress: false` to store raw); `/Params` carries `/Size`, an MD5 `/CheckSum`, and creation/modification dates.
 - **Portfolios (collections)** — `SetCollection` / `GetCollection` / `RemoveCollection` author the `/Root /Collection` presentation layer over the attachments: a column schema (built-in `filename` / `size` / dates plus custom `string` / `date` / `number` fields), view mode (`details` / `tile` / `hidden`), sort field, and initial document. Per-file custom values are set on the attachment handle via `Attachment.SetField(name, value)`.
 - **Annotations** — `page.Annotations` returns a typed `Annotation` model (subclasses chosen by `/Subtype`, with a `.Dict` raw escape hatch) and live accessors. Create [FreeText boxes, callouts and popups](#add-a-freetext-callout-and-popup). Other methods include `AddTextNote` (sticky notes), `AddStamp` (standard-name, custom-text, or image rubber stamps), the [text-markup methods](#mark-up-text-on-a-page) `AddHighlight`/`AddUnderline`/`AddStrikeOut`/`AddSquiggly` (over `/QuadPoints`), and `AddLink` (a typed `PdfAction`, including local, remote PDF, embedded PDF, URI and file launch actions); `RemoveAnnotation` deletes. Stamp and markup annotations get generated `/AP` appearance streams. A sticky note (`/Text`) or file attachment that carries **no** `/AP` — a producer may leave that appearance to the viewer, and many do — is drawn with the icon its `/Name` asks for (Comment, Key, Note, Help, NewParagraph, Paragraph, Insert; PushPin, Graph, Paperclip, Tag) by `ToImage`, `ToSvg` and `FlattenAnnotations`, filled with its `/C` colour, squared and centred in its `/Rect`; an unknown name draws the default, Note or PushPin, as a viewer does. The artwork is the library's own, recognisable rather than a copy of any viewer's, and it is drawn on the fly rather than written into the file — so `AddTextNote` still writes no `/AP`, and a viewer that draws its own icons keeps doing so. A rubber stamp (`/Stamp`) with no `/AP` is drawn the same way, as a caption box in its `/C` colour (red by default): its `/Name` — the 14 standard names spelled as a stamp reads, so `NotApproved` shows NOT APPROVED — else the first line of its `/Contents`, else DRAFT, the specification's default name. It is a legible caption, not the standard rubber-stamp artwork, which is not the library's to bundle; `AddStamp({ name })` draws the same caption. A FreeText comment's rich text (`/RC`) is drawn with its styling — `<b>`, `<i>`, `<span style="…">` and `<br>` over the `/DS` default style and the `/DA` font: size, weight, style, family (Helvetica, Times or Courier — the first name in a list it recognises; an unrecognised list keeps the inherited family), colour, per-paragraph alignment including justify, underline and line-through — both when XFDF/FDF import regenerates its appearance and when a FreeText has no `/AP` at all; markup that will not parse falls back to plain `/Contents`. Backgrounds, margins, super/subscript and nested block layout are not rendered; rich-text form fields (`/RV`) are drawn too — see [Forms](#forms). A `/Square` or `/Polygon` carrying a **cloudy border** (`/BE /S /C`) — what Acrobat's cloud tool writes, and what review markup looks like — draws its edges as outward scallops sized by the intensity `/I` rather than as a plain rectangle or straight-sided polygon: a square's scallops reach exactly where its straight border would have been, and a polygon's bulge outward from its own `/Vertices`. An absent `/BE`, a solid `/BE /S /S` and `/I 0` each draw the straight border exactly as before. A /Square, /Circle, /Line, /Polygon, /PolyLine, /Ink, /Caret and the four text-markup subtypes with no /AP are drawn the same way, from their own dictionaries — the same builder the FDF/XFDF import path uses, so a document that arrives with appearances and one that does not are drawn identically. Cloud borders come with them. An `/AP` that is present, even an unusable one, is always respected.
@@ -9709,16 +9709,19 @@ const rect: [number, number, number, number] = [72, 400, 392, 580];
 page.AddRichMedia({
   rect, name: 'tour.mp4', bytes: clipBytes, mimeType: 'video/mp4',
   type: 'Video', contents: 'Museum tour', activateOn: 'XA',
-  assets: [{ name: 'poster.png', bytes: posterBytes, mimeType: 'image/png' }],
+  poster: posterBytes,
 });
 
-for (const item of Document.Open(doc.Save()).Pages[0].Annotations) {
+const saved = Document.Open(doc.Save());
+for (const item of saved.Pages[0].Annotations) {
   if (item instanceof RichMediaAnnotation) {
     console.log(item.Assets.map(file => file.Key));
     const file = item.Content;
     if (file?.Embedded) console.log(file.FileName, file.GetBytes().length);
+    item.Flatten(); // Keep the static preview and remove this annotation.
   }
 }
+const staticCopy = saved.Save();
 ```
 
 | Method | Input in addition to `rect` | Read back |
@@ -9726,19 +9729,41 @@ for (const item of Document.Open(doc.Save()).Pages[0].Annotations) {
 | `AddSound` | Sample `bytes` and `rate` in Hz | `sound.GetBytes()`, `Rate`, `Channels`, `Bits`, `Encoding` |
 | `AddMovie` | `name` and optional `bytes`. Omitting bytes stores an external path. | `movie.File` |
 | `AddScreen` | `name`, `bytes` and `mimeType` for a rendition action | `screen.Rendition?.asset` |
-| `AddRichMedia` | `name`, `bytes`, `type` and optional additional `assets` | `rich.Content` for the primary file and `rich.Assets` for all named files |
+| `AddRichMedia` | `name`, `bytes`, `type` and optional `poster`, `player` and `assets` | `rich.Content` for the primary file, `rich.Player` for a custom player and `rich.Assets` for all named files |
 
 These files belong to the annotation. The library never follows paths,
 plays media or executes actions. Check `asset.Embedded` before calling
 `asset.GetBytes()`. It decodes PDF filters on demand under the document's
 limits and throws `PdfParseError` for external files.
 
-Rich media uses PDF 2.0. Its primary asset comes from the selected configuration's
-first instance, falling back to the first named asset. The activation codes
+Rich media uses PDF 2.0. The activation codes
 `XA`, `PO` and `PV` mean explicit activation, page open and page visible.
 Deactivation uses `XD`, `PC` and `PI` for explicit deactivation, page close and
 page invisible. Defaults are `XA` and `XD`. Settings describe viewer behavior.
-No media appearance is generated.
+
+#### Preview and flatten RichMedia
+
+Pass JPEG, PNG, BMP or TIFF bytes as `poster`. The image fills the annotation
+rectangle, so use the same aspect ratio to avoid stretching. Omit `poster`
+for a framed play symbol. Image validation runs before the annotation is
+attached. The preview lives in the normal appearance. Adding a file named
+`poster.png` to `assets` alone leaves the play symbol in place.
+
+Rendering and [flattening](#flatten-annotations-and-forms) use the static
+preview without opening the clip or player. Keep the original PDF if you
+need those files later. A full save after flattening drops files that
+have no other references.
+
+For interchange with a custom Flash player, pass a `MediaFile` such as
+`player: { name: 'player.swf', bytes: playerBytes }` with `type: 'Video'`
+or `'Sound'`. Give every file a unique name. The player becomes the
+instance asset. The library adds a percent-encoded `src` parameter to
+`flashVars` for the primary file unless you already supplied a matching
+one. Other parameters are preserved. `rich.Player` reads the player and
+`rich.Content` looks up the source in the annotation's own asset tree.
+An unresolved source returns `undefined`. Without a custom player,
+`Content` reads the first instance of the selected configuration and
+falls back to the first named asset.
 
 `Sanitize()` counts these four types under `annotations`. With
 `annotations: false`, the default action sweep still removes a screen's
@@ -14038,7 +14063,7 @@ for work-unit boundaries and mutation/lifetime rules.
 | `SoundAnnotation` | Read `Rate`, `Channels`, `Bits`, `Encoding` and `GetBytes()`. Set `Icon` to `Speaker` or `Mic`. |
 | `MovieAnnotation` | Inspect `File` and edit `Title`, `Aspect`, `Rotate` and `Poster`. A saved poster can also be an image stream. |
 | `ScreenAnnotation` | Edit `Title` and inspect the `Rendition` of a screen's primary action. |
-| `RichMediaAnnotation` | Read `Assets`, `Content`, `Type` and `FlashVars`. Edit `ActivateOn` and `DeactivateOn`. |
+| `RichMediaAnnotation` | Read `Assets`, `Content`, `Player`, `Type` and `FlashVars`. Edit `ActivateOn` and `DeactivateOn`. [Flatten the static preview](#preview-and-flatten-richmedia) with `Flatten()`. |
 | `MediaAsset` | A [media file](#store-and-inspect-media) with optional asset-tree `Key`, `FileName`, `MimeType`, `Embedded` and `Dict`. `GetBytes()` decodes embedded data and rejects external files. |
 | `MediaFile` | A caller-supplied `name`, `bytes` and optional `mimeType`. |
 | `MediaRendition` | A media rendition with a data clip. Includes the live `dict` and optional `name`, `operation`, `contentType` and `asset`. |
@@ -14075,7 +14100,7 @@ for work-unit boundaries and mutation/lifetime rules.
 | `SoundOptions` | `rect`, `bytes`, `rate` and optional `contents`, `channels` (1), `bits` (8), `encoding` (Raw) and `icon` (Speaker). |
 | `MovieOptions` | `rect`, `name` and optional `bytes`, `mimeType`, `title`, `contents`, `aspect`, `rotate` (multiples of 90) and `poster`. |
 | `ScreenOptions` | `rect`, `name`, `bytes`, `mimeType` and optional `title`, `contents`, `renditionName` and `operation` (0–4). |
-| `RichMediaOptions` | A `MediaFile` with `rect`, `type` (Video, Sound, Flash or 3D) and optional `contents`, `assets`, `activateOn`, `deactivateOn` and `flashVars`. |
+| `RichMediaOptions` | A `MediaFile` with `rect`, `type` (Video, Sound, Flash or 3D) and optional `poster` (image bytes), `player` (a `MediaFile` for Video or Sound), `contents`, `assets`, `activateOn`, `deactivateOn` and `flashVars`. |
 | `ImportedAnnot` | An annotation that was applied to the document. |
 | `LinkOptions` | Link rectangle and `PdfAction`, with optional border width and activation highlight. |
 | `LinkHighlightMode` | Link activation feedback. Choose `invert` (default), `none`, `outline` or `push`. |
@@ -15032,7 +15057,7 @@ method and property grouped by the object it belongs to, each with a one-line de
 | `page.AddSound(opts)` | Store samples with `SoundOptions` and return a `SoundAnnotation`. |
 | `page.AddMovie(opts)` | Store a file or path with `MovieOptions` and return a `MovieAnnotation`. |
 | `page.AddScreen(opts)` | Embed a clip with `ScreenOptions` and return a `ScreenAnnotation`. |
-| `page.AddRichMedia(opts)` | Store named assets with `RichMediaOptions` and return a `RichMediaAnnotation`. |
+| `page.AddRichMedia(opts)` | Store assets and a [poster or play symbol](#preview-and-flatten-richmedia) with `RichMediaOptions` and return a `RichMediaAnnotation`. |
 | `page.Graphics()` | Buffered `PageGraphics` builder for vector drawing. Call `g.apply()` to write the operators. |
 | `g.setFillGradient(gradient)` / `g.setStrokeGradient(gradient)` | Select a linear or radial `Gradient` for subsequent fills or strokes. Returns `this`. Use [separate paints](#draw-a-gradient-stroke) for independent opacity masks. |
 | `g.BeginMarkedContent(tag, mcid)` / `g.BeginArtifact()` / `g.EndMarkedContent()` | On a `PageGraphics` builder, pair each opening call with an end. Use [`element.NextMcid(page)`](#tag-drawings-and-mark-decoration) for meaningful content. |

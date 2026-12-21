@@ -466,8 +466,9 @@ export class Page {
    *  Inspect the stored file through `Rendition?.asset`. */
   AddScreen(opts: ScreenOptions): ScreenAnnotation { return addScreen(this.doc, this, opts); }
 
-  /** Store named assets and a primary rich-media configuration in PDF 2.0.
-   *  Read the primary file through `Content`. Playback belongs to the viewer. */
+  /** Store PDF 2.0 rich media with a static poster or play symbol.
+   *  Read the clip through `Content` and an optional player through `Player`.
+   *  Rendering and flattening use only the static appearance. */
   AddRichMedia(opts: RichMediaOptions): RichMediaAnnotation { return addRichMedia(this.doc, this, opts); }
 
   /** Add a /Square rectangle annotation (border + optional interior fill). */

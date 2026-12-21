@@ -10,7 +10,7 @@ import {
 } from './annotborder.js';
 import { PdfDict, PdfObject, PdfRef, PdfStream, isArray, isDict, isName, isRef, isStream, isString, name } from './types.js';
 import { decodePdfByteString, decodePdfText, encodePdfByteString, encodePdfText, formatPdfDate, parsePdfDate } from './metadata.js';
-import { widgetGeom, buildAppearanceXObject, installAP, type WidgetGeom } from './appearance.js';
+import { widgetGeom, appearanceXObject, buildAppearanceXObject, installAP, type WidgetGeom } from './appearance.js';
 import {
   quadsBBox, offsetQuads, installShapeAP, leaderLength, lineRect, drawHighlight,
   drawUnderline, drawStrikeOut, drawSquiggly, drawEnding,
@@ -47,9 +47,9 @@ import {
 import type { Rect } from './text.js';
 import { decodeStream } from './filters.js';
 import {
-  asDict, checkChoice, checkMediaFile, checkRichMedia, installRichMedia, mediaAsset, mediaFileRef,
+  asDict, checkChoice, checkMediaFile, prepareRichMedia, installRichMedia, mediaAsset, mediaFileRef,
   mediaName, mediaNumber, readRendition, renditionAction, richAssets, richConfiguration, richInstance,
-  richSetting, setRichCondition, type MediaAsset, type MediaRendition, type MovieOptions,
+  richSetting, richPlayerContent, usesRichPlayer, setRichCondition, type MediaAsset, type MediaRendition, type MovieOptions,
   type RichMediaOptions, type ScreenOptions, type SoundOptions,
 } from './media.js';
 
@@ -1270,8 +1270,15 @@ export class ScreenAnnotation extends TitledMediaAnnotation {
 
 export class RichMediaAnnotation extends Annotation {
   get Assets(): MediaAsset[] { return richAssets(this.doc, this.Dict); }
+  /** Embedded player in a Video or Sound configuration, if present. */
+  get Player(): MediaAsset | undefined {
+    const instance = richInstance(this.doc, this.Dict);
+    return usesRichPlayer(this.doc, this.Dict, instance) ? mediaAsset(this.doc, instance?.get('Asset')) : undefined;
+  }
   get Content(): MediaAsset | undefined {
     const instance = richInstance(this.doc, this.Dict);
+    if (instance && usesRichPlayer(this.doc, this.Dict, instance))
+      return richPlayerContent(this.doc, this.Dict, instance, this.FlashVars);
     return mediaAsset(this.doc, instance?.get('Asset')) ?? this.Assets[0];
   }
   get Type(): string | undefined { return mediaName(this.doc, richConfiguration(this.doc, this.Dict), 'Subtype'); }
@@ -1612,11 +1619,8 @@ function buildImageAppearance(doc: Document, g: WidgetGeom, built: BuiltImage): 
   if (built.smask) built.stream.dict.set('SMask', doc.allocObject(built.smask));
   const imgRef = doc.allocObject(built.stream);
   const body = `${num(g.w)} 0 0 ${num(g.h)} 0 0 cm\n/Im0 Do`;
-  const stream = buildAppearanceXObject(doc, g, 'Helvetica', AP_FONT_KEY, body);
-  (stream.dict.get('Resources') as PdfDict).set(
-    'XObject', new Map<string, PdfObject>([['Im0', imgRef]]),
-  );
-  return stream;
+  const images: PdfDict = new Map([['Im0', imgRef]]);
+  return appearanceXObject(g, body, new Map([['XObject', images]]));
 }
 
 /** Build and attach a /Stamp annotation to `page`; returns its StampAnnotation
@@ -1701,10 +1705,27 @@ export function addScreen(doc: Document, page: Page, opts: ScreenOptions): Scree
   return new ScreenAnnotation(doc, dict);
 }
 
-export function addRichMedia(doc: Document, page: Page, opts: RichMediaOptions): RichMediaAnnotation {
-  checkRichMedia(opts);
+/** Frame and play triangle in form-local coordinates. Keep the stroke
+ *  inside the box even on narrow or very short annotations. */
+function playPreview(g: WidgetGeom): PdfStream {
+  const size = Math.min(g.w, g.h);
+  const stroke = Math.min(1, size / 16);
+  const h = Math.min(20, size / 2), w = h * Math.sqrt(3) / 2;
+  const x = (g.w - w) / 2, y = g.h / 2;
+  return appearanceXObject(g, [
+    `1 g 0 G ${num(stroke)} w`,
+    `${num(stroke / 2)} ${num(stroke / 2)} ${num(g.w - stroke)} ${num(g.h - stroke)} re B`,
+    `0.83 g ${num(x)} ${num(y - h / 2)} m ${num(x)} ${num(y + h / 2)} l ${num(x + w)} ${num(y)} l b`,
+  ].join('\n'), new Map());
+}
+
+export function addRichMedia(doc: Document, page: Page, input: RichMediaOptions): RichMediaAnnotation {
+  const opts = prepareRichMedia(input);
+  const poster = opts.poster && buildImageXObject(opts.poster, undefined, 0, doc.loadLimits);
   const dict = createAnnotation(doc, page, { subtype: 'RichMedia', rect: opts.rect, contents: opts.contents });
   installRichMedia(doc, dict, opts);
+  const g = widgetGeom(doc, dict);
+  if (g) installAP(doc, dict, poster ? buildImageAppearance(doc, g, poster) : playPreview(g));
   return new RichMediaAnnotation(doc, dict);
 }
 

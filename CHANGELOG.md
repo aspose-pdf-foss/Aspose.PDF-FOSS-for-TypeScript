@@ -21,6 +21,11 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ### Added
 
+- **[Preview and flatten RichMedia](README.md#preview-and-flatten-richmedia).**
+  `Page.AddRichMedia` draws a supplied poster or a framed play symbol.
+  Video and sound annotations can store a custom player separately from
+  the clip. Rendering and flattening use only the static preview. (r9r0.6)
+
 - **[Read the text selected by markup](README.md#read-the-text-selected-by-markup).**
   `MarkupAnnotation.GetMarkedText()` reads selected words in page order.
   `InspectMarkedText()` returns the comment separately and identifies

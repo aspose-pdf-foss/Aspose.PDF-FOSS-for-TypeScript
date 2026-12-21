@@ -2,9 +2,9 @@
 // catalog /EmbeddedFiles tree. Only GetBytes decodes a stream.
 import type { Document } from './document.js';
 import { Attachment, buildEmbeddedFilespec, filespecName, readFilespecBytes } from './embeddedfile.js';
-import { PdfParseError } from './errors.js';
+import { PdfParseError, rethrowLimit } from './errors.js';
 import { decodePdfByteString, decodePdfText, encodePdfByteString, encodePdfText } from './metadata.js';
-import { flatNameNode, nameTreeEntries } from './nametree.js';
+import { flatNameNode, lookupNameTree, nameTreeEntries } from './nametree.js';
 import {
   isArray, isDict, isName, isString, name, type PdfDict, type PdfObject, type PdfRef, type PdfString,
 } from './types.js';
@@ -57,7 +57,11 @@ export interface ScreenOptions extends MediaOptions, MediaFile {
  *  describe viewer behaviour. The library never plays the content. */
 export interface RichMediaOptions extends MediaOptions, MediaFile {
   type: 'Video' | 'Sound' | 'Flash' | '3D';
-  /** Additional named files, for example a poster or custom player. */
+  /** Image bytes for the static preview. Omit to draw a play symbol. */
+  poster?: Uint8Array;
+  /** Optional Flash player file for Video or Sound. Stored, never executed. */
+  player?: MediaFile;
+  /** Additional named files. These do not select a player or set the preview. */
   assets?: readonly MediaFile[];
   activateOn?: 'XA' | 'PO' | 'PV';
   deactivateOn?: 'XD' | 'PC' | 'PI';
@@ -218,30 +222,75 @@ export function richInstance(doc: Document, annotation: PdfDict): PdfDict | unde
   return firstDict(doc, richConfiguration(doc, annotation)?.get('Instances'));
 }
 
-export function checkRichMedia(opts: RichMediaOptions): void {
+/** A Flash instance under a video or sound configuration holds the player.
+ *  A native Flash configuration instead holds the content itself. */
+export function usesRichPlayer(doc: Document, annotation: PdfDict, instance: PdfDict | undefined): boolean {
+  if (mediaName(doc, instance, 'Subtype') !== 'Flash') return false;
+  const type = mediaName(doc, richConfiguration(doc, annotation), 'Subtype');
+  return type === 'Video' || type === 'Sound';
+}
+
+/** Resolve only a local asset key. Never interpret a source as a path or URL. */
+function richSource(vars: string | undefined): string | undefined {
+  const sources = vars?.split('&').filter(pair => pair.startsWith('src='));
+  if (sources?.length !== 1) return undefined;
+  const value = sources[0].slice(4);
+  try { return decodeURIComponent(value); } catch (caught) { rethrowLimit(caught); return undefined; }
+}
+
+export function richPlayerContent(doc: Document, annotation: PdfDict, instance: PdfDict,
+  vars: string | undefined): MediaAsset | undefined {
+  const key = richSource(vars);
+  const tree = asDict(doc, annotation.get('RichMediaContent'))?.get('Assets');
+  if (!key || !tree) return undefined;
+  const file = lookupNameTree(doc, tree, key);
+  if (doc.resolve(file) === doc.resolve(instance.get('Asset'))) return undefined;
+  return mediaAsset(doc, file, key);
+}
+
+export function prepareRichMedia(opts: RichMediaOptions): RichMediaOptions {
   checkChoice('type', opts.type, ['Video', 'Sound', 'Flash', '3D']);
   if (opts.activateOn !== undefined) checkChoice('activateOn', opts.activateOn, ['XA', 'PO', 'PV']);
   if (opts.deactivateOn !== undefined) checkChoice('deactivateOn', opts.deactivateOn, ['XD', 'PC', 'PI']);
   if (opts.flashVars !== undefined && typeof opts.flashVars !== 'string') throw new TypeError('invalid flashVars');
+  if (opts.poster !== undefined && !(opts.poster instanceof Uint8Array))
+    throw new TypeError('poster must be a Uint8Array');
   const keys = new Set<string>();
-  for (const file of [opts, ...(opts.assets ?? [])]) {
+  const files = [opts, ...(opts.assets ?? [])];
+  if (opts.player !== undefined) files.push(opts.player);
+  for (const file of files) {
     checkMediaFile(file);
     if (keys.has(file.name)) throw new RangeError('duplicate media asset name');
     keys.add(file.name);
   }
+  if (!opts.player) return opts;
+  if (opts.type !== 'Video' && opts.type !== 'Sound')
+    throw new RangeError('a custom player requires Video or Sound');
+  const vars = opts.flashVars;
+  if (vars && /(?:^|&)src=/.test(vars)) {
+    if (richSource(vars) !== opts.name) throw new RangeError('player src must identify the primary media file');
+    return opts;
+  }
+  return { ...opts, flashVars: 'src=' + encodeURIComponent(opts.name) + (vars ? '&' + vars : '') };
 }
 
 export function installRichMedia(doc: Document, annotation: PdfDict, opts: RichMediaOptions): void {
   if (Number(doc.Version) < 2) doc.catalog().set('Version', name('2.0'));
   const files = [opts, ...(opts.assets ?? [])].map((file): [PdfString, PdfRef] =>
     [byteString(file.name), mediaFileRef(doc, file)]);
-  // flatNameNode sorts in place. Capture the primary reference before sorting.
+  // Capture the instance reference before flatNameNode sorts the asset pairs.
+  const asset = opts.player ? mediaFileRef(doc, opts.player) : files[0][1];
+  if (opts.player) files.push([byteString(opts.player.name), asset]);
   const instance = new Map<string, PdfObject>([
-    ['Type', name('RichMediaInstance')], ['Subtype', name(opts.type)], ['Asset', files[0][1]],
+    ['Type', name('RichMediaInstance')], ['Subtype', name(opts.player ? 'Flash' : opts.type)], ['Asset', asset],
   ]);
-  if (opts.flashVars !== undefined) instance.set('Params', new Map<string, PdfObject>([
-    ['Type', name('RichMediaParams')], ['FlashVars', byteString(opts.flashVars)],
-  ]));
+  if (opts.flashVars !== undefined) {
+    const params = new Map<string, PdfObject>([
+      ['Type', name('RichMediaParams')], ['FlashVars', byteString(opts.flashVars)],
+    ]);
+    if (opts.player) params.set('Binding', name('Background'));
+    instance.set('Params', params);
+  }
   const configuration = doc.allocObject(new Map<string, PdfObject>([
     ['Type', name('RichMediaConfiguration')], ['Subtype', name(opts.type)], ['Instances', [doc.allocObject(instance)]],
   ]));

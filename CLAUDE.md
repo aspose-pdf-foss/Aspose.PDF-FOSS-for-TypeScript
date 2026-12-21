@@ -6092,11 +6092,18 @@ Source (`src/`):
   mark rectangles against the finished boundary,
   so the strokes' inward edges align with the cut. Page content output paints
   each form inside an artifact scope using the page's own resource dictionary.
-  **media.ts** supports storage and inspection only (`sxh9.6`). Never play
+  **media.ts** supports passive storage and inspection (`sxh9.6`). Never play
   media or open paths. Keep files local to their annotation. A screen's
   rendition targets that screen by indirect reference. A rich-media instance
   selects its asset independently of the name tree's sort order. Decode
   streams only on request and preserve unknown settings on edits.
+  **RichMedia previews (`r9r0.6`)** — `annotation.ts` validates poster bytes
+  with the document limits before attachment. The normal Form appearance
+  shares image placement with stamps or draws a framed triangle. It owns
+  only static resources. Flattening and rendering never read the payloads.
+  For Video or Sound with a Flash player, the instance references the
+  player and `FlashVars.src` names the content in the local asset tree.
+  A missing source must never fall back to the player or the first key.
   **Invariant (`kapw`), and it is the seam the whole no-`/AP` family rests
   on:** `annotdraw.ts`'s `shapeParts` produces everything an appearance needs
   EXCEPT installing it — box, body, opacity, faces — and has TWO callers.
