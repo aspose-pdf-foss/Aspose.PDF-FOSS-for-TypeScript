@@ -58,23 +58,32 @@ npm test -- test/html.test.ts test/export-bundle.test.ts test/woffwrite.test.ts 
 
 ### Verify the character map
 
-Follow-up `6c88` records a defect reproduced on `fd9ad3c4` in both
-standalone HTML and split bundles. The sfnt and bare CFF paths in
-[the registry](../../../src/htmlfontembed.ts) pass a glyph-ID-to-character
-map to [the writer](../../../src/sfntwrite.ts), which takes a character
-code point as its key. The Type 1 conversion builds a separate map.
+Before `6c88`, a WOFF could parse successfully with `1 → 65` in its
+character map and no glyph for `A`. [The registry](../../../src/htmlfontembed.ts)
+now uses `gidToCp` to write the span and `cpToGid` to supply
+[the writer](../../../src/sfntwrite.ts). Both literal and generated
+private-use characters occupy a place in the latter map.
 
-1. Export `buildSimpleTtfPdf()`, `buildSimpleCffPdf()` and
-   `buildCffOttoPdf()` with `mode: 'fixed', fonts: 'embed'`. Read the
-   character in the span and unpack the WOFF with [`sfntFromWoff`](../../../src/woff.ts).
-2. Use [`parseSfnt`](../../../src/sfnt.ts) and check `cmapLookup(65)`
-   for `A`. The expected glyph ID is 1. Each fixture instead returned
-   `undefined` and contained the entry `1 → 65`.
-3. Repeat with `buildLigatureTtfPdf()`. The span contains U+E000.
-   Expect `57344 → 1`. The observed entry was `1 → 57344`.
-4. Compare the `.woff` asset in `bundle.files` with the inline data URL.
-   Both exhibited the same reversed entries. A nonempty map and a
-   parseable font do not establish that the browser can display the span.
+Run the [fixed embed tests](../../../test/html.test.ts) with the command
+above. For each fixture, read the span in fixed HTML with `fonts: 'embed'`.
+Decode the inline WOFF, then repeat with the asset referenced by the CSS
+in the split bundle's `page-1.html`. Unpack each font with
+[`sfntFromWoff`](../../../src/woff.ts) and [`parseSfnt`](../../../src/sfnt.ts).
+Call `cmapLookup` for each span code point in order.
+
+| Fixture | Span | Expected glyph IDs |
+|---|---|---|
+| `buildSimpleTtfPdf()`, `buildSimpleCffPdf()`, `buildCffOttoPdf()` | A | 1 |
+| `buildLigatureTtfPdf()` | U+E000 | 1 |
+| `buildLigatureTtfPdf('AB')` | U+E000, U+E001 | 1, 2 |
+| `buildLigatureTtfPdf('BA')` | U+E000, U+E001 | 2, 1 |
+| `buildWholeFontPdf('<00020001>')` | U+E000, U+E001 | 2, 1 |
+
+In the ligature fixture, `A` decodes to “ffi” and `B` to U+E000. Each
+glyph must remain addressable whichever comes first. For non-Identity
+encoding, [check two codes sharing one CID](../../../test/raster-cid-encoding.test.ts).
+For Type 1, compare the converted outline of `B` with the original after
+the converter moves `.notdef` to glyph zero.
 
 ## Check the backdrops
 

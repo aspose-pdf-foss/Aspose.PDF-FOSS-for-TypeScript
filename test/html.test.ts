@@ -320,28 +320,38 @@ describe('ToHtml — fixed embed', () => {
     return new Uint8Array(Buffer.from(m[1], 'base64'));
   }
 
-  it('TrueType: one @font-face, base64 woff parses back to an sfnt', () => {
-    const html = Document.Open(buildSimpleTtfPdf()).Pages[0].ToHtml({ mode: 'fixed', fonts: 'embed' });
-    expect((html.match(/@font-face/g) ?? []).length).toBe(1);
-    expect(html).toContain('src:url(data:font/woff;base64,');
-    const f = parseSfnt(sfntFromWoff(firstWoff(html)));
-    expect(f.cmap.size).toBeGreaterThan(0);
-  });
+  // A reversed cmap still parses. Look up the actual span text in the font
+  // its CSS references, using the glyph IDs drawn by the fixtures (6c88).
+  describe.each([
+    { name: 'TrueType', pdf: buildSimpleTtfPdf, outlines: 'glyf', text: 'A', gids: [1] },
+    { name: 'bare CFF', pdf: buildSimpleCffPdf, outlines: 'cff', text: 'A', gids: [1] },
+    { name: 'OpenType-CFF', pdf: buildCffOttoPdf, outlines: 'cff', text: 'A', gids: [1] },
+    { name: 'ffi ligature', pdf: buildLigatureTtfPdf, outlines: 'glyf', text: '\ue000', gids: [1] },
+    { name: 'ligature before U+E000', pdf: () => buildLigatureTtfPdf('AB'), outlines: 'glyf', text: '\ue000\ue001', gids: [1, 2] },
+    { name: 'ligature after U+E000', pdf: () => buildLigatureTtfPdf('BA'), outlines: 'glyf', text: '\ue000\ue001', gids: [2, 1] },
+    { name: 'CIDFontType2', pdf: () => buildWholeFontPdf('<00020001>'), outlines: 'glyf', text: '\ue000\ue001', gids: [2, 1] },
+  ])('$name', ({ pdf, outlines, text, gids }) => {
+    const options = { mode: 'fixed', fonts: 'embed' } as const;
+    function checkGlyphs(html: string, woff: Uint8Array) {
+      expect(html.match(/@font-face/g)).toHaveLength(1);
+      const span = /<span\b[^>]*>([^<]*)<\/span>/.exec(html)![1];
+      expect(span).toBe(text);
+      const font = parseSfnt(sfntFromWoff(woff));
+      expect(font.outlines).toBe(outlines);
+      expect([...span].map(ch => font.cmapLookup(ch.codePointAt(0)!))).toEqual(gids);
+    }
 
-  it('bare CFF wraps into a parseable OTTO', () => {
-    const html = Document.Open(buildSimpleCffPdf()).Pages[0].ToHtml({ mode: 'fixed', fonts: 'embed' });
-    const f = parseSfnt(sfntFromWoff(firstWoff(html)));
-    expect(f.outlines).toBe('cff');
-  });
+    it('resolves span characters through the inline WOFF', () => {
+      const html = Document.Open(pdf()).Pages[0].ToHtml(options);
+      checkGlyphs(html, firstWoff(html));
+    });
 
-  it('OpenType-CFF FontFile3 embeds', () => {
-    const html = Document.Open(buildCffOttoPdf()).Pages[0].ToHtml({ mode: 'fixed', fonts: 'embed' });
-    expect(html).toContain('@font-face');
-  });
-
-  it('Type0/CIDFontType2 embeds', () => {
-    const html = Document.Open(buildWholeFontPdf()).Pages[0].ToHtml({ mode: 'fixed', fonts: 'embed' });
-    expect(html).toContain('@font-face');
+    it('resolves span characters through the split bundle WOFF', () => {
+      const { files } = Document.Open(pdf()).ToHtmlBundle({ ...options, split: true });
+      const html = new TextDecoder().decode(files.get('page-1.html'));
+      const path = /src:url\((assets\/[^)]+\.woff)\)/.exec(html)![1];
+      checkGlyphs(html, files.get(path)!);
+    });
   });
 
   it('fsType-restricted font is skipped under embed, embedded under embed-all', () => {
@@ -355,15 +365,6 @@ describe('ToHtml — fixed embed', () => {
     const b = Document.Open(buildSimpleTtfPdf()).Pages[0].ToHtml({ mode: 'fixed', fonts: 'map' });
     expect(b).toBe(a);
     expect(a).not.toContain('@font-face');
-  });
-
-  it('a multi-scalar ToUnicode glyph is emitted as a PUA codepoint', () => {
-    const html = Document.Open(buildLigatureTtfPdf()).Pages[0].ToHtml({ mode: 'fixed', fonts: 'embed' });
-    expect(html).toContain('@font-face');
-    // The "ffi" glyph renders from a Private-Use codepoint (U+E000..U+F8FF),
-    // not the literal string.
-    expect([...html].some(ch => { const c = ch.codePointAt(0) ?? 0; return c >= 0xe000 && c <= 0xf8ff; })).toBe(true);
-    expect(html).not.toContain('ffi');
   });
 
   it('two runs sharing one font dict emit exactly one @font-face', () => {
@@ -395,7 +396,7 @@ describe('ToHtml — fixed embed', () => {
     it('resolves the cmap to the glyph the PDF actually drew', () => {
       // THE LOAD-BEARING CASE. type1ToCff RENUMBERS so .notdef is gid 0, which
       // CFF requires -- and NimbusSans-Regular.t1 lists /.notdef LAST, so every
-      // glyph shifts by one. gidToCp is collected in the Type 1 program's OWN
+      // glyph shifts by one. cpToGid is collected in the Type 1 program's OWN
       // numbering, so without a remap the cmap points each codepoint at its
       // neighbour. Both are valid gids, so nothing throws: the page renders
       // the wrong letters.

@@ -1729,9 +1729,9 @@ export class Document {
   }
 
   /** Export AcroForm values and optional annotations as XFDF. Set respectNoExport to
-   *  skip flagged fields without suppressing annotations. A single normal appearance
-   *  stream travels as a base64 PDF fragment. Use {@link ExportFdf} for nested
-   *  streams such as a stamp's image resources, which XFDF export cannot serialize. */
+   *  skip flagged fields without suppressing annotations. A normal appearance
+   *  travels as a base64 PDF fragment, or as base64 COS XML when it contains
+   *  nested streams such as a stamp's image and soft mask. */
   ExportXfdf(opts: ExportFormDataOptions = {}): Uint8Array {
     return writeXfdf(collectFormData(this, opts));
   }

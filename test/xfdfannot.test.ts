@@ -5,6 +5,8 @@ import type { AnnotData } from '../src/annotdata.js';
 import type { SkippedAnnot } from '../src/formdata.js';
 import { PdfDict, PdfName, PdfObject, PdfStream, isName, isStream, isString, name } from '../src/types.js';
 import { readFileSync } from 'node:fs';
+import { Document } from '../src/document.js';
+import { UnsupportedFeatureError } from '../src/errors.js';
 
 /** The decoded <appearance> payload of a real Acrobat-produced XFDF.
  *  See test/fixtures/xfdf/README.md for provenance. */
@@ -210,11 +212,84 @@ describe('appearance codec', () => {
     raw: new TextEncoder().encode('q 1 0 0 rg 0 0 5 5 re f Q'),
   });
 
-  it('round-trips a form XObject byte-for-byte', () => {
-    const back = decodeAppearance(encodeAppearance(stream()));
+  it('keeps the single-object PDF fragment for a simple form XObject', () => {
+    const encoded = encodeAppearance(stream());
+    expect(Buffer.from(encoded, 'base64').toString('latin1')).toMatch(/^1 0 obj\n[\s\S]*\nendobj\n$/);
+    const back = decodeAppearance(encoded);
     expect(back).toBeDefined();
     expect(back!.raw).toEqual(stream().raw);
     expect(back!.dict.get('BBox')).toEqual([0, 0, 10, 10]);
+  });
+
+  it('re-exports the Acrobat stamp with its image, soft mask and second XObject (v0nv)', () => {
+    function importStamp(bytes: Uint8Array) {
+      const doc = Document.New();
+      doc.AddPage();
+      const report = doc.ImportXfdf(bytes, { annotations: true });
+      expect(report.importedAnnots).toHaveLength(1);
+      expect(report.skippedAnnots).toEqual([]);
+      return Document.Open(doc.Save());
+    }
+
+    const payload = Buffer.from(acrobatAppearanceXml()).toString('base64');
+    const source = importStamp(Buffer.from(
+      '<xfdf xmlns="http://ns.adobe.com/xfdf/"><annots><stamp page="0" rect="0,0,512,512">' +
+      `<appearance>${payload}</appearance></stamp></annots></xfdf>`));
+    const exported = source.ExportXfdf({ annotations: true });
+    const xml = new TextDecoder().decode(exported);
+    const appearance = /<appearance>([^<]+)<\/appearance>/.exec(xml)![1];
+    const root = parseXml(Buffer.from(appearance, 'base64'), undefined, { completeDocument: true });
+    expect(root.name).toBe('DICT');
+    expect(root.attrs.get('KEY')).toBe('AP');
+    expect(root.children[0].name).toBe('STREAM');
+    expect(root.children[0].attrs.get('KEY')).toBe('N');
+    const data = root.children[0].children.find(child => child.name === 'DATA')!;
+    expect(data.attrs.get('ENCODING')).toBe('HEX');
+    expect(data.attrs.get('MODE')).toBe('RAW');
+
+    const saved = importStamp(exported);
+    const stamp = saved.Pages[0].Annotations[0];
+    expect(stamp.Subtype).toBe('Stamp');
+    const ap = saved.resolve(stamp.Dict.get('AP')) as PdfDict;
+    const normal = saved.resolve(ap.get('N')) as PdfStream;
+    expect(normal.dict.get('BBox')).toEqual([0, 0, 512, 512]);
+    expect(normal.dict.get('Matrix')).toEqual([0, 1, -1, 0, 0, 0]);
+    expect(new TextDecoder().decode(normal.raw)).toBe(
+      '1 0 0 1 0 0 cm\nq\nq\n261.36 0 0 487.92 125.3772 11.88 cm\n/xobj1 Do\nQ\nQ');
+    const resources = saved.resolve(normal.dict.get('Resources')) as PdfDict;
+    const objects = saved.resolve(resources.get('XObject')) as PdfDict;
+    const image = saved.resolve(objects.get('xobj1')) as PdfStream;
+    expect(image.dict.get('Filter')).toEqual(name('DCTDecode'));
+    expect(image.dict.get('Interpolate')).toBe(true);
+    expect(Buffer.from(image.raw).toString('hex')).toBe('ffd8ffe000104a46');
+    for (const ref of [image.dict.get('SMask'), objects.get('xobj2')]) {
+      const gray = saved.resolve(ref) as PdfStream;
+      expect(gray.dict.get('ColorSpace')).toEqual(name('DeviceGray'));
+      expect(gray.dict.get('Filter')).toEqual(name('FlateDecode'));
+      expect(Buffer.from(gray.raw).toString('hex')).toBe('789ceddd89bf6ee5');
+    }
+  });
+
+  it('preserves streams in arrays, binary strings and XML-sensitive names', () => {
+    const form = stream();
+    const nested: PdfStream = {
+      kind: 'stream', dict: new Map([['Length', 99]]), raw: Uint8Array.of(0, 255, 60),
+    };
+    const binary = { kind: 'string' as const, bytes: Uint8Array.of(0, 255, 128) };
+    form.dict.set('A&"B', [name('<C>'), 0.125, false, null, binary, nested]);
+    const back = decodeAppearance(encodeAppearance(form))!;
+    expect(back.dict.get('A&"B')).toEqual([
+      name('<C>'), 0.125, false, null, binary, { ...nested, dict: new Map([['Length', 3]]) },
+    ]);
+    expect(nested.dict.get('Length')).toBe(99);
+  });
+
+  it('refuses to write nested artwork deeper than the COS XML reader accepts', () => {
+    const form = stream();
+    let child: PdfObject = stream();
+    for (let i = 0; i < 64; i++) child = [child];
+    form.dict.set('Resources', child);
+    expect(() => encodeAppearance(form)).toThrow(UnsupportedFeatureError);
   });
 
   it('returns undefined for base64 that is not a PDF stream', () => {

@@ -1423,6 +1423,20 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ### Fixed
 
+- **[XFDF export preserves nested stamp artwork](README.md#preserve-annotation-artwork-in-xfdf).**
+  Exporting an imported stamp could throw `cannot serialize object` when
+  its drawing used an image or soft mask. The exporter now writes nested
+  streams as COS XML. The Acrobat fixture retains its 68-byte drawing,
+  both image resources and the soft mask through re-import and a PDF save.
+  Simple appearances keep their single-object PDF encoding. (v0nv)
+
+- **[Embedded fonts in fixed HTML](README.md#embed-fonts-in-fixed-html) now select the PDF glyphs.**
+  TrueType, OpenType-CFF and bare CFF fonts could load with missing or
+  incorrect letters because the WOFF character map was reversed. Inline
+  and bundled fonts now map span characters to glyph IDs. A ligature and
+  a separate glyph using U+E000 also get distinct characters in either
+  order. (6c88)
+
 - **Read bookmark XML bytes declared as `ISO8859-1`.** The C# importer now
   accepts the Latin-1 spelling written by C++ `PdfBookmarkEditor`. Its
   two-bookmark export reaches the same four loss reports as decoded text.

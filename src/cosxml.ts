@@ -1,12 +1,11 @@
-import { parseXml, XmlNode } from './xml.js';
-import { PdfArray, PdfDict, PdfObject, PdfStream, name as pdfName } from './types.js';
-import { rethrowLimit } from './errors.js';
+import { INVALID_XML_CHAR, parseXml, writeXml, XmlNode } from './xml.js';
+import { PdfArray, PdfDict, PdfObject, PdfStream, isArray, isDict, isName, isStream, isString, name as pdfName } from './types.js';
+import { rethrowLimit, UnsupportedFeatureError } from './errors.js';
 
-/** Adobe's COS-as-XML encoding, read-only.
+/** COS-as-XML encoding for XFDF appearances.
  *
- *  Acrobat does not put a PDF fragment in an XFDF <appearance> element (which
- *  is what we write — see encodeAppearance in xfdfannot.ts). It puts base64 of
- *  an XML serialization of the COS objects, rooted at <DICT KEY="AP">:
+ *  Acrobat puts base64 of an XML serialization of the COS objects in
+ *  <appearance>, rooted at <DICT KEY="AP">:
  *
  *    <DICT KEY="AP"><STREAM KEY="N">
  *      <ARRAY KEY="BBox"><FIXED VAL="0.000000"/>…</ARRAY>
@@ -21,12 +20,63 @@ import { rethrowLimit } from './errors.js';
  *  The format is not in ISO 19444-1 — it is Acrobat's, and this reader was
  *  written against a real Acrobat-produced file (see
  *  test/fixtures/xfdf/README.md). Apache PDFBox reads the same shape in
- *  FDFAnnotationStamp; where the two could differ this follows the file.
- *
- *  We do not write this encoding, only read it. */
+ *  FDFAnnotationStamp. NULL and hex STRING are local extensions for PDF
+ *  values outside the sample's vocabulary. */
 
 /** Deep enough for any real appearance; a guard against pathological nesting. */
 const MAX_DEPTH = 64;
+
+function element(name: string, key?: string, value?: string): XmlNode {
+  const attrs = new Map<string, string>();
+  if (key !== undefined) attrs.set('KEY', key);
+  if (value !== undefined) attrs.set('VAL', value);
+  for (const attr of attrs.values()) {
+    if (INVALID_XML_CHAR.test(attr)) throw new UnsupportedFeatureError('XFDF appearance: invalid XML character in PDF name');
+  }
+  return { name, attrs, children: [], text: '', nodes: [] };
+}
+
+function fromObject(value: PdfObject, depth: number, key?: string): XmlNode {
+  if (depth > MAX_DEPTH) throw new UnsupportedFeatureError('XFDF appearance exceeds COS XML nesting depth');
+  if (value === null) return element('NULL', key);
+  if (typeof value === 'boolean') return element('BOOL', key, String(value));
+  if (typeof value === 'number') return element(Number.isInteger(value) ? 'INT' : 'FIXED', key, String(value));
+  if (isName(value)) return element('NAME', key, value.name);
+  if (isString(value)) {
+    const node = element('STRING', key, Buffer.from(value.bytes).toString('hex'));
+    node.attrs.set('ENCODING', 'HEX');
+    return node;
+  }
+  if (isArray(value)) {
+    const node = element('ARRAY', key);
+    for (const child of value) node.children.push(fromObject(child, depth + 1));
+    return node;
+  }
+  if (!isDict(value) && !isStream(value))
+    throw new UnsupportedFeatureError('XFDF appearance contains an unresolved reference');
+
+  const node = element(isStream(value) ? 'STREAM' : 'DICT', key);
+  const dict = isStream(value) ? value.dict : value;
+  for (const [k, child] of dict) {
+    if (k === 'Length' && isStream(value)) continue;
+    node.children.push(fromObject(child, depth + 1, k));
+  }
+  if (isStream(value)) {
+    const data = element('DATA');
+    data.attrs.set('ENCODING', 'HEX');
+    data.attrs.set('MODE', 'RAW');
+    data.text = Buffer.from(value.raw).toString('hex');
+    node.children.push(element('INT', 'Length', String(value.raw.length)), data);
+  }
+  return node;
+}
+
+/** Write the self-contained normal appearance without decoding its filters. */
+export function encodeCosXmlAppearance(stream: PdfStream): string {
+  const root = element('DICT', 'AP');
+  root.children.push(fromObject(stream, 0, 'N'));
+  return writeXml(root, { preserveWhitespace: true });
+}
 
 /** Element name test. Acrobat writes these upper-case, but PDFBox compares
  *  case-insensitively for the root and stream children, so we do too. */
@@ -54,6 +104,12 @@ function toObject(node: XmlNode, depth: number): PdfObject | undefined {
       return Number.isFinite(n) ? n : undefined;
     }
     case 'NAME': return pdfName(val);
+    case 'NULL': return null;
+    case 'STRING': {
+      if (node.attrs.get('ENCODING') !== 'HEX' || !node.attrs.has('VAL')) return undefined;
+      const bytes = decodeHex(val);
+      return bytes === undefined ? undefined : { kind: 'string', bytes };
+    }
     case 'BOOL': return val.toLowerCase() === 'true';
     case 'ARRAY': return toArray(node, depth);
     case 'DICT': return toDict(node, depth);

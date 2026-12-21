@@ -4,7 +4,7 @@ import { decodePdfByteString, decodePdfText, encodePdfByteString, encodePdfText 
 import { Lexer } from './lexer.js';
 import { ObjectParser } from './object-parser.js';
 import { serializeObject } from './serialize.js';
-import { decodeCosXmlAppearance } from './cosxml.js';
+import { decodeCosXmlAppearance, encodeCosXmlAppearance } from './cosxml.js';
 import type { AnnotData } from './annotdata.js';
 import type { SkippedAnnot } from './formdata.js';
 import { rethrowLimit } from './errors.js';
@@ -226,14 +226,18 @@ export function writeAnnots(annots: AnnotData[]): XmlNode {
 // The <appearance> codec
 // ---------------------------------------------------------------------------
 
-/** Encode an appearance stream for the <appearance> element: the Form XObject
- *  serialized as a single-object PDF fragment, base64-encoded.
- *
- *  The XFDF standard does not pin this payload down and producers disagree, so
- *  this encoding is ours. decodeAppearance treats anything it cannot read as
- *  absent. Nested streams in resources require the FDF writer, which
- *  can allocate a separate object for each one. */
+function containsStream(value: PdfObject): boolean {
+  if (isStream(value)) return true;
+  if (isArray(value) || isDict(value)) {
+    for (const child of value.values()) if (containsStream(child)) return true;
+  }
+  return false;
+}
+
+/** Keep the single-object PDF fragment for simple appearances. PDF cannot
+ *  inline another stream in that object, so use COS XML for nested artwork. */
 export function encodeAppearance(stream: PdfStream): string {
+  if (containsStream(stream.dict)) return Buffer.from(encodeCosXmlAppearance(stream)).toString('base64');
   const body = serializeObject(stream);
   const head = new TextEncoder().encode('1 0 obj\n');
   const tail = new TextEncoder().encode('\nendobj\n');

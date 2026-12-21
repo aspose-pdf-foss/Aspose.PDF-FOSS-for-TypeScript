@@ -459,7 +459,7 @@ configure [field actions](#set-field-actions), set [text editing flags](#set-tex
   [JSON](#import-and-export-form-data-as-json) or
   [XML](#import-and-export-form-data-as-xml). Imports refresh appearances
   and report accepted and skipped entries. FDF and XFDF also support
-  annotations with `annotations: true`. XFDF import reads [Acrobat stamp appearances](#preserve-annotation-artwork-in-xfdf).
+  annotations with `annotations: true`. XFDF preserves [stamp images and soft masks](#preserve-annotation-artwork-in-xfdf).
   [Filter all four exports](#exclude-fields-from-form-data-exports)
   with `respectNoExport: true`. The AcroForm XML file is separate from the
   [native XFA dataset](#read-saved-xfa-dataset-fields).
@@ -8150,21 +8150,27 @@ can depend entirely on that drawing.
 
 | Base64 payload in `<appearance>` | `ImportXfdf` | `ExportXfdf` |
 |---|---|---|
-| Single PDF object containing the normal appearance stream | Reads the stream | Writes this format for a stream-valued `/N` |
-| Acrobat COS XML with `<DICT KEY="AP">` and `<STREAM KEY="N">` | Reads the stream and nested resources | Does not write COS XML |
+| Single PDF object containing the normal appearance stream | Reads the stream | Writes this format when the stream contains no other streams |
+| COS XML with `<DICT KEY="AP">` and `<STREAM KEY="N">` | Reads the stream and nested resources | Writes this format for nested streams, including stamp images and soft masks |
 
-For artwork with nested streams, such as a stamp containing an image
-and a soft mask, use `ExportFdf` and `ImportFdf` with the same
-`annotations: true` option. FDF can store each stream separately.
-`ExportXfdf` can throw `cannot serialize object`
-on the same stamp even after a successful import and PDF save.
+The exporter chooses the format for each stream-valued `/AP /N`. COS XML
+stores the original stream bytes as raw hex and keeps their PDF filters.
+Import also accepts decoded `ASCII` data. COS XML supports up to 64 levels
+below the normal stream. Deeper nested artwork raises `UnsupportedFeatureError`
+on export.
+
+The [Acrobat sample](test/fixtures/xfdf/README.md) verifies the structure
+and bytes through this library's import and export. Check the recipient's
+reader before exchanging artwork. In particular, `NULL` and hex `STRING`
+are library extensions for PDF nulls and byte strings. For readers that
+support FDF, `ExportFdf` and `ImportFdf` with `annotations: true` carry the
+streams as separate PDF objects.
 
 An unreadable payload alone leaves `skippedAnnots` empty. Import tries
 to draw the annotation from its properties, which works for a square
 with a valid rectangle. A stamp has no such generator and can import
 without artwork. Check the saved page visually when the exact stamp
-matters. The [Acrobat sample](test/fixtures/xfdf/README.md) shows how the
-normal appearance refers to its image and soft mask.
+matters.
 
 #### Exclude fields from form data exports
 
@@ -12050,16 +12056,11 @@ if the PDF contains only pixels.
 
 #### Embed Fonts in Fixed HTML
 
-**Known limitation ([`6c88`](docs/superpowers/notes/2026-12-18-html-export.md#verify-the-character-map)).**
-Exported TrueType, OpenType-CFF and bare CFF fonts can have a reversed
-character map. Letters can be missing or incorrect even when the WOFF
-file loads. Use the default `fonts: 'map'` for browser text or
-[`backdrop: 'page'`](#choose-an-html-backdrop) for the PDF renderer's
-visible glyphs. Check copied text separately.
-
-To inspect font export, use `fonts: 'embed'`. The exporter builds a WOFF
-font and a CSS `@font-face` rule for eligible text runs. Check that you
-can redistribute the font before sharing the result.
+Use `fonts: 'embed'` to display text with the PDF's embedded fonts.
+For each eligible font, the exporter creates a CSS `@font-face` rule and
+a WOFF file whose [character map](docs/superpowers/notes/2026-12-18-html-export.md#verify-the-character-map)
+links the characters in the HTML spans to the glyphs drawn in the PDF.
+Check that you can redistribute the font before sharing the result.
 
 ```ts
 import { Document } from '@asposefoss/pdf';
@@ -14866,7 +14867,7 @@ method and property grouped by the object it belongs to, each with a one-line de
 | `doc.FlattenForm(opts?)` | Generate appearances with `FieldAppearanceOptions`, [bake visible widgets](#remove-or-flatten-a-tagged-widget) and drop `/AcroForm` including `/XFA`. Returns the count baked. |
 | `field.Flatten(opts?)` | Bake eligible widgets with `FieldAppearanceOptions` and remove this field even if none were drawn. Returns the count baked. |
 | `annotation.Flatten()` | Bake one eligible annotation and [transfer its tag when possible](#remove-or-flatten-a-tagged-widget). Returns `true` if baked. A popup returns `false` and is removed when its parent is baked. |
-| `doc.ExportFdf(opts?)` / `doc.ExportXfdf(opts?)` | Return FDF or XFDF bytes using `ExportFormDataOptions`. [Filter fields](#exclude-fields-from-form-data-exports) independently of annotations. Use FDF for [nested appearance streams](#preserve-annotation-artwork-in-xfdf). |
+| `doc.ExportFdf(opts?)` / `doc.ExportXfdf(opts?)` | Return FDF or XFDF bytes using `ExportFormDataOptions`. [Filter fields](#exclude-fields-from-form-data-exports) independently of annotations. Both formats carry [nested appearance streams](#preserve-annotation-artwork-in-xfdf). |
 | `doc.ExportXml(opts?)` / `doc.ImportXml(bytes)` | Export AcroForm XML as UTF-8 bytes with `ExportXmlOptions`. Import returns `ImportReport`. Native XFA packets stay unchanged. |
 | `doc.ExportJson(opts?)` / `doc.ImportJson(src)` | Export typed values and options as a string with `ExportJsonOptions`. Import a string or UTF-8 bytes to get an `ImportReport`. |
 | `doc.ExportFieldInventory()` | Snapshot all terminal fields, effective settings including `noExport`, and selectable options as a `FieldInventory`. |
@@ -15450,10 +15451,9 @@ distributing a file that must omit active content.
   and layout operations. Server-only handlers and general scripting are
   unsupported. [Save-time calculation](#recalculate-form-fields-on-save)
   processes AcroForm actions separately.
-- **[XFDF annotation artwork](#preserve-annotation-artwork-in-xfdf)** travels
-  as a single normal appearance stream. The reader also accepts Acrobat
-  COS XML with `HEX` or `ASCII` stream data. The writer emits only the PDF
-  fragment encoding and cannot serialize nested streams. When decoding
+- **[XFDF annotation artwork](#preserve-annotation-artwork-in-xfdf)** covers
+  stream-valued normal appearances. Nested resources travel as COS XML
+  and simple streams as single-object PDF fragments. When decoding
   fails, `Sound`, `Text`, `Stamp`, `Link`, `FileAttachment` and `Popup`
   have no fallback generator. The annotation can still be imported.
 - **Annotation coordinates are untransformed** — `rect`, `coords`, `vertices`, `inklist`, `start`/`end` are exchanged in unrotated PDF user space, exactly as the annotation dictionary holds them. `/Rotate` and `/UserUnit` are not applied in either direction. For [rich text fields](#create-file-selection-and-rich-text-fields), interchange preserves `/RV` markup. Eligible fields draw supported styling, with plain `/V` as fallback. Password and comb fields retain their own appearance rules. The FDF writer emits no cross-reference table (permitted for FDF); the reader scans objects sequentially and ignores an xref if one is present. Imported values are validated exactly as `Field.Value` validates them, so a value the field rejects is reported in `skipped`, not applied.
@@ -15605,9 +15605,7 @@ distributing a file that must omit active content.
   [a bundle](#export-selected-pages-and-assets) for separate assets.
 - **[Fixed HTML](#embed-fonts-in-fixed-html)** uses the browser's fonts by
   default. Substitution can shift baselines. Non-embedded fonts still use
-  CSS stacks with `fonts: 'embed'`. [Check embedded glyphs](#embed-fonts-in-fixed-html)
-  for incorrect character maps in TrueType and CFF exports.
-  Type 1 programs convert to OpenType-CFF
+  CSS stacks with `fonts: 'embed'`. Type 1 programs convert to OpenType-CFF
   without hints. The exporter rebuilds the Unicode map without subsetting
   each program to the page. Ligatures and encoding collisions can produce
   private-use characters that affect copy and search. Text spans display

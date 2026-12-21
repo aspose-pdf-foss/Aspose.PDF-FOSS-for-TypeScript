@@ -6244,9 +6244,10 @@ Source (`src/`):
   that drives both directions. After base64 decoding, `decodeAppearance`
   checks the first non-whitespace byte. A `<` selects **cosxml.ts** (`yuk`),
   which reads Acrobat's `<DICT KEY="AP">` and its `N` stream. The other
-  path parses one PDF object, the only encoding XFDF export writes.
-  `allocStreams` restores nested resources on import. FDF can export
-  them separately. XFDF export fails on nested streams (`v0nv`).
+  path parses one PDF object. Keep that fragment for simple XFDF exports.
+  Nested streams use COS XML with raw hex data and the original filters
+  (`v0nv`). `allocStreams` restores each stream as an indirect object on
+  import. [Check both encodings](test/fixtures/xfdf/README.md#verify-the-stamp).
   An unreadable payload alone causes no skip. `regenerateAppearance`
   can draw a square but has no stamp generator.
   **formjson.ts** (`2srz.1`) is the JSON format, pure over the model like
@@ -13381,12 +13382,13 @@ Source (`src/`):
   that check. [Check both output paths](docs/superpowers/notes/2026-12-18-html-export.md#check-embedded-fonts)
   with the same input. Full HTML uses data URLs and bundles store WOFF
   assets by content. [Check the map direction](docs/superpowers/notes/2026-12-18-html-export.md#verify-the-character-map)
-  (`6c88`). `buildCmap` expects code point → glyph ID. The sfnt and bare
-  CFF paths currently pass the inverse. `fragment: true` drops the shell, including generated
+  (`6c88`). `gidToCp` supplies span characters. Its inverse, `cpToGid`,
+  reserves each assigned code point and supplies `buildCmap` for sfnt
+  and bare CFF. `fragment: true` drops the shell, including generated
   font CSS and the rule that makes `.sel` spans transparent.
   **Invariant (`m9on`):** a Type 1 `/FontFile` is embedded too, converted to
   OpenType-CFF by `type1cff.ts` — the same path `AddFont` takes for a `.pfb`.
-  ITS GLYPH IDS MUST BE TRANSLATED. `run()` collects `gidToCp` and `advances`
+  ITS GLYPH IDS MUST BE TRANSLATED. `run()` collects `cpToGid` and `advances`
   in the Type 1 program's OWN numbering (order of appearance in `/CharStrings`,
   which is what `gidForCode` answers), while `type1ToCff` RENUMBERS so
   `.notdef` is gid 0 as CFF requires — and `NimbusSans-Regular.t1` lists

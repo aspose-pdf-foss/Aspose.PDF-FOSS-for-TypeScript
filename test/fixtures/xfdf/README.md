@@ -7,10 +7,8 @@ XFDF** — `stamp_annotation.xfdf`, attached to
 [PDFBOX-4437](https://issues.apache.org/jira/browse/PDFBOX-4437) (attachment
 `12955984`), the bug report that taught Apache PDFBox to read this encoding.
 
-Acrobat does not put a PDF fragment in `<appearance>` (which is what *we* write,
-see `encodeAppearance` in `src/xfdfannot.ts`). It puts base64 of an XML
-serialization of the COS objects, rooted at `<DICT KEY="AP">`. This file is that
-XML, after base64-decoding.
+Acrobat embeds the COS objects as base64-encoded XML rooted at
+`<DICT KEY="AP">`. This file contains the decoded XML.
 
 **Derived, not verbatim.** The original decodes to 289 KB, almost all of it a
 scanned floor plan. Two things were changed, and nothing else:
@@ -64,10 +62,23 @@ missing `N` stream makes the appearance unusable. Replace the payload
 with `@@@` and compare a stamp with a square. Both import without a skip.
 Only the square gets a replacement drawing.
 
-For re-export, FDF preserves the nested streams as separate objects.
-The XFDF writer emits a single PDF object and throws `cannot serialize object`
-on this sample (`v0nv`). Keep the simple XFDF stream round trip as a
-separate check.
+For `v0nv`, call `saved.ExportXfdf({ annotations: true })` before closing
+the reopened document. Decode the exported `<appearance>` once. Expect
+`<DICT KEY="AP">` with a `<STREAM KEY="N">` child. Each `DATA` element
+has `ENCODING="HEX" MODE="RAW"`. Import the XFDF into a fresh one-page
+document and save and reopen again. Check the 68-byte drawing and
+the following resources under its `/Resources /XObject` dictionary.
+
+| Resource | Filter | Raw bytes in hex |
+|---|---|---|
+| `/xobj1` | `/DCTDecode` | `ffd8ffe000104a46` |
+| `/xobj1 /SMask` | `/FlateDecode` | `789ceddd89bf6ee5` |
+| `/xobj2` | `/FlateDecode` | `789ceddd89bf6ee5` |
+
+Keep the simple XFDF stream check separate. Its decoded payload still
+starts with `1 0 obj`. FDF stores the nested streams as separate objects.
+The synthetic array test exercises this library's `NULL` and hex `STRING`
+extensions. The sample provides no evidence of Acrobat support for them.
 
 ```sh
 npm test -- test/xfdfannot.test.ts test/annotdata.test.ts test/annot-roundtrip.test.ts test/fdfannot.test.ts

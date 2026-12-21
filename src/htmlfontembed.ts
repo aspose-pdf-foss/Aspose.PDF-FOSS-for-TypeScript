@@ -17,8 +17,8 @@ const PUA_BASE = 0xe000;
 interface ProgramState {
   key: number;                          // stable family index (pf<key>)
   src: GlyphSource;
-  gidToCp: Map<number, number>;
-  claimed: Set<number>;                 // Unicode scalars already taken by some GID
+  gidToCp: Map<number, number>;         // glyph -> HTML span character
+  cpToGid: Map<number, number>;         // span character -> glyph for the font's cmap
   advances: Map<number, number>;        // gid -> font-unit advance
   nextPua: number;                      // next free PUA codepoint
   embeddable: boolean;
@@ -61,6 +61,7 @@ export class EmbeddedFontRegistry {
       if (cp === undefined) {
         cp = this.assign(prog, g.text);
         prog.gidToCp.set(gid, cp);
+        prog.cpToGid.set(cp, gid);
         prog.advances.set(gid, Math.round(g.width * unitsPerEm));
       }
       chars.push(String.fromCodePoint(cp));
@@ -90,8 +91,10 @@ export class EmbeddedFontRegistry {
     const cps = [...text];
     if (cps.length === 1) {
       const u = cps[0].codePointAt(0)!;
-      if (!prog.claimed.has(u)) { prog.claimed.add(u); return u; }
+      if (!prog.cpToGid.has(u)) return u;
     }
+    // The PDF's own ToUnicode map may already use private-use characters.
+    while (prog.cpToGid.has(prog.nextPua)) prog.nextPua++;
     return prog.nextPua++;
   }
 
@@ -119,7 +122,7 @@ export class EmbeddedFontRegistry {
       : { isType0: false, substituted: false };
     prog = {
       key: this.nextProgram, src,
-      gidToCp: new Map(), claimed: new Set(), advances: new Map(),
+      gidToCp: new Map(), cpToGid: new Map(), advances: new Map(),
       nextPua: PUA_BASE, embeddable: this.probe(dict, src),
     };
     if (prog.embeddable) this.nextProgram++;   // only embeddable programs get a family
@@ -184,9 +187,9 @@ function programUnitsPerEm(prog: ProgramState): number {
  *  convert a Type 1 to OpenType-CFF, or wrap a bare CFF into an OTF. */
 function buildProgramSfnt(prog: ProgramState): Uint8Array {
   const sf = prog.src.sfnt;
-  if (sf) return replaceTable(sf.raw, 'cmap', buildCmap(prog.gidToCp));
+  if (sf) return replaceTable(sf.raw, 'cmap', buildCmap(prog.cpToGid));
   if (prog.src.type1 && !prog.src.cff) return buildType1Sfnt(prog, prog.src.type1);
-  const cmap = buildCmap(prog.gidToCp);
+  const cmap = buildCmap(prog.cpToGid);
   const cff = prog.src.cff!;
   const advances: number[] = [];
   for (const [gid, adv] of prog.advances) advances[gid] = adv;
@@ -200,7 +203,7 @@ function buildProgramSfnt(prog: ProgramState): Uint8Array {
 /**
  * A Type 1 program as an OpenType-CFF sfnt carrying this program's cmap.
  *
- * THE GLYPH IDS MUST BE TRANSLATED. `run()` collected `gidToCp` and `advances`
+ * THE GLYPH IDS MUST BE TRANSLATED. `run()` collected `cpToGid` and `advances`
  * in the Type 1 program's OWN numbering — order of appearance in
  * `/CharStrings`, which is what `gidForCode` answers — while `type1ToCff`
  * renumbers so `.notdef` is gid 0, as CFF requires. The bundled
@@ -214,7 +217,7 @@ function buildType1Sfnt(prog: ProgramState, t1: Type1Font): Uint8Array {
   const at = (oldGid: number): number => remap.get(oldGid) ?? 0;
 
   const cmap = new Map<number, number>();
-  for (const [oldGid, cp] of prog.gidToCp) cmap.set(cp, at(oldGid));
+  for (const [cp, oldGid] of prog.cpToGid) cmap.set(cp, at(oldGid));
 
   const advances: number[] = [];
   for (const [oldGid, adv] of prog.advances) advances[at(oldGid)] = adv;

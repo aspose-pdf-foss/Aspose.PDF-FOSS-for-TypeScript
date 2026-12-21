@@ -14,22 +14,21 @@ export function buildRestrictedTtfPdf(): Uint8Array {
   return buildSimpleTtfPdf({ os2: buildRestrictedOS2() });
 }
 
-/** A `/ToUnicode` CMap mapping char code 0x41 to the 3-char string "ffi", so the
- *  shown glyph has a multi-scalar Unicode value and must take a PUA codepoint. */
+/** A maps to "ffi" and needs a private-use code point. B already uses
+ *  U+E000, the first code point the exporter tries for a ligature. */
 function ffiToUnicode(): Uint8Array {
   const cmap = [
     '/CIDInit /ProcSet findresource begin',
     '12 dict begin begincmap',
     '1 begincodespacerange <00> <ff> endcodespacerange',
-    '1 beginbfchar <41> <006600660069> endbfchar',
+    '2 beginbfchar <41> <006600660069> <42> <E000> endbfchar',
     'endcmap CMapName currentdict /CMap defineresource pop end end',
   ].join('\n');
   return new TextEncoder().encode(cmap);
 }
 
-/** A TrueType PDF whose single shown glyph decodes (via ToUnicode) to "ffi". */
-export function buildLigatureTtfPdf(): Uint8Array {
-  return buildSimpleTtfPdf({ toUnicode: ffiToUnicode() });
+export function buildLigatureTtfPdf(text = 'A'): Uint8Array {
+  return buildSimpleTtfPdf({ content: `(${text})`, toUnicode: ffiToUnicode() });
 }
 
 /** A TrueType PDF that shows two runs of the SAME font dict (/F1), for
