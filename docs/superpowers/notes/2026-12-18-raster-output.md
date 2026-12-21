@@ -88,12 +88,23 @@ compression. Page one used all 16 colors at 513 × 257 and page two used
 all 256 colors at 257 × 257. Both widths produce 257 bytes per row.
 The first strip holds 255 rows and the second holds two.
 
+For `beup.2`, the [render tests](../../../test/tiff-palette-mapper.test.ts)
+compare a 257-color input with the shared median-cut quantizer at both
+depths. Check that the first frame keeps its colors and indices when the
+mapper reuses buffers and a progress callback overwrites them. An invalid
+second result must identify page two and stop before the third page.
+
+On 2026-12-21 Java ImageIO also checked both pages of two rendered files.
+The default 4-bit quantizer placed red first. The custom 8-bit mapper
+placed white first. Both rendered the same red rectangle and seven-pixel
+white margin across every row, at widths 129 and 257.
+
 ## Run the checks
 
 ```sh
 npm test -- test/raster-format.test.ts test/raster-jpeg.test.ts test/raster-tiff.test.ts test/raster-bmp.test.ts test/raster-gif.test.ts test/raster-mode.test.ts
 npm test -- test/document-totiff.test.ts test/document-addimagepages.test.ts test/ccitt-encode.test.ts test/tiff-real.test.ts test/tiff-compression-output.test.ts
-npm test -- test/tiff-indexed.test.ts
+npm test -- test/tiff-indexed.test.ts test/tiff-palette-mapper.test.ts
 ```
 
 With JDK 11 or later, run the independent decoder check in PowerShell.

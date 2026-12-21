@@ -11436,9 +11436,8 @@ Source (`src/`):
   glyph stroke, and visible ink beats a vanished run. Extraction is untouched by
   all of this: `text.ts` has its own walker and an invisible run is exactly what
   an OCR layer is for.
-  **Invariant (`4gtd.6`):** `ImageOptions.mode` states the PIXELS — `'rgb'`,
-  `'gray'` (Rec. 601 luminance) or `'bilevel'` (a cut at `threshold` by
-  default) — and HOW COMPACTLY a container encodes them is per-format.
+  **Invariant (`4gtd.6`):** `ImageOptions.mode` selects RGB, gray (Rec. 601
+  luminance), bilevel (a cut at `threshold` by default) or indexed TIFF.
   PNG and TIFF carry gray and bilevel natively. JPEG supports gray and
   rejects bilevel. GIF uses its palette. BMP and WebP expand gray and
   bilevel to equal colour channels. Only RGB PNG, TIFF and WebP accept
@@ -11461,6 +11460,12 @@ Source (`src/`):
   **Invariant (`kcap.3`):** opt-in Floyd–Steinberg for bilevel PNG and TIFF
   uses two error rows, scans left to right and resets for every page or frame.
   The shared packer writes opposite format polarities and zero row padding.
+  **Indexed TIFF rendering (`beup.2`).** `indexed4` and `indexed8` take
+  opaque RGB triples through `quantize` or the caller's synchronous
+  `paletteMapper`. Validate dimensions and reuse `checkTiffFrame` for
+  sample and palette checks. Copy mapper buffers before yielding progress
+  or rendering another page. Each frame has its own palette. The writer
+  packs the indices. See [the mapper example](README.md#render-pages-with-an-indexed-tiff-palette).
   **Invariant:** `tiffFrameOf` is shared by `encodeCanvas` and
   `renderPageToTiffFrame`, so the single-page and MULTI-PAGE TIFF paths cannot
   disagree about what a mode means. That matters more than it looks: multi-page

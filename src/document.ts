@@ -2039,7 +2039,9 @@ export class Document {
    *  `'none'`, `'lzw'` and `'packbits'` also support every colour mode.
    *  `'g3'` (one-dimensional T.4) and `'g4'` (T.6) require
    *  `mode: 'bilevel'` or throw TypeError. Set threshold or dither to
-   *  control conversion. RGB mode supports a transparent background. */
+   *  control conversion. RGB mode supports a transparent background.
+   *  Use `indexed4` or `indexed8` with an opaque background for 16 or 256
+   *  colors per page. Supply `paletteMapper` to choose the colors and indices. */
   ToTiff(options?: TiffExportOptions): Uint8Array {
     return renderDocumentToTiff(this, options ?? {});
   }

@@ -286,7 +286,7 @@ export { encodeTiff } from './tiffencode.js';
 export { composeImages, type ComposeImagesOptions } from './composeimages.js';
 export { encodeG4 } from './ccittencode.js';
 export type { G4EncodeOptions } from './ccittencode.js';
-export type { TiffExportOptions, ThumbnailOptions } from './raster.js';
+export type { TiffExportOptions, TiffPaletteMapper, TiffPaletteRequest, TiffPaletteResult, ThumbnailOptions } from './raster.js';
 export type { ContactSheetOptions } from './contactsheet.js';
 export type { ReadingOrderOptions, ReadingOrderExport, ReadingOrderBlock, ReadingOrderLocation, ReadingOrderAsset } from './readingorder.js';
 export type { TextRecordOptions, TextRecordPage, TextRecord, TextRecordsExport } from './textrecords.js';

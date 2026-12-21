@@ -7,9 +7,11 @@ import javax.imageio.stream.ImageInputStream;
 
 class VerifyTiffOutput {
     public static void main(String[] args) throws Exception {
-        verify(Path.of(args[0], "lzw.tif"), 5);
-        verify(Path.of(args[0], "packbits.tif"), 32773);
-        verify(Path.of(args[0], "g3.tif"), 3);
+        verify(Path.of(args[0], "lzw.tif"), 5, 0);
+        verify(Path.of(args[0], "packbits.tif"), 32773, 0);
+        verify(Path.of(args[0], "g3.tif"), 3, 0);
+        verify(Path.of(args[0], "quantized.tif"), 8, 4);
+        verify(Path.of(args[0], "mapped.tif"), 8, 8);
         verifyIndexed(Path.of(args[0], "indexed-none.tif"), 1);
         verifyIndexed(Path.of(args[0], "indexed-deflate.tif"), 8);
         verifyIndexed(Path.of(args[0], "indexed-lzw.tif"), 5);
@@ -55,7 +57,7 @@ class VerifyTiffOutput {
         }
     }
 
-    static void verify(Path path, int compression) throws Exception {
+    static void verify(Path path, int compression, int paletteBits) throws Exception {
         ImageReader reader = ImageIO.getImageReadersByFormatName("TIFF").next();
         try (ImageInputStream in = ImageIO.createImageInputStream(path.toFile())) {
             reader.setInput(in);
@@ -64,6 +66,14 @@ class VerifyTiffOutput {
                 var dir = TIFFDirectory.createFromMetadata(reader.getImageMetadata(page));
                 if (dir.getTIFFField(259).getAsInt(0) != compression)
                     throw new AssertionError(path + " compression on page " + page);
+                if (paletteBits != 0) {
+                    if (dir.getTIFFField(258).getAsInt(0) != paletteBits || dir.getTIFFField(262).getAsInt(0) != 3)
+                        throw new AssertionError(path + " indexed mode on page " + page);
+                    // The custom 8-bit mapper puts white first. The default 4-bit palette starts with red.
+                    int green = dir.getTIFFField(320).getAsInt(1 << paletteBits);
+                    if (green != (paletteBits == 8 ? 65535 : 0))
+                        throw new AssertionError(path + " palette order on page " + page);
+                }
                 BufferedImage img = reader.read(page);
                 boolean fax = compression == 3;
                 if (fax && dir.getTIFFField(292).getAsLong(0) != 0)

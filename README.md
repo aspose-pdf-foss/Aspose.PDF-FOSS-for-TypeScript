@@ -12815,7 +12815,7 @@ export function renderFirstPage(pdf: Uint8Array) {
 |---|---|---|
 | `'png'` (default) | RGB, RGBA, grayscale or 1-bit black and white | Lossless. Use a transparent background for RGBA. |
 | `'jpeg'` | Opaque RGB or grayscale | Baseline JPEG. Only JPEG uses `quality` (1–100, default 75). |
-| `'tiff'` | RGB, RGBA, grayscale or 1-bit black and white | One frame per page. See [TIFF compression](#choose-tiff-compression). |
+| `'tiff'` | RGB, RGBA, grayscale, 1-bit black and white or [4-bit and 8-bit indexed color](#render-pages-with-an-indexed-tiff-palette) | One frame per page. See [TIFF compression](#choose-tiff-compression). |
 | `'bmp'` | Opaque 24-bit colour. Gray and bilevel pixels use equal channels. | Uncompressed, bottom-up BGR rows with padding. |
 | `'gif'` | One opaque frame with up to 256 colours | GIF89a. Palette conversion preserves up to 256 distinct RGB colours exactly. Antialiasing can push the count higher and trigger median-cut reduction. |
 | `'webp'` | RGB or RGBA. Gray and bilevel pixels use equal colour channels. | Lossless. Supply an [ImageMagick 7 executable](#import-animation-frames-and-export-webp) in `webpExecutable`. |
@@ -12872,6 +12872,49 @@ the second frame at the scale above, use
 [`AddImagePages`](#import-scans-at-their-recorded-size) with
 `{ frames: [1], dpi: 144 }`. The resulting page shows the original
 third page as a raster image.
+
+#### Render pages with an indexed TIFF palette
+
+Choose `mode: 'indexed4'` for up to 16 colors per page or `'indexed8'`
+for up to 256. The default quantizer preserves every RGB color when they
+all fit and uses deterministic median cut otherwise. Antialiasing can
+add colors even on a page of text. Each page gets its own palette.
+
+```ts
+import { Document, type TiffPaletteMapper } from '@asposefoss/pdf';
+
+export function indexedCopies(pdf: Uint8Array) {
+  const doc = Document.Open(pdf);
+  const preview = doc.Pages[0].ToImage({ format: 'tiff', mode: 'indexed4' });
+  const color = doc.ToTiff({ mode: 'indexed8', compression: 'lzw' });
+
+  // Map dark pixels to navy and light pixels to white on every page.
+  const paletteMapper: TiffPaletteMapper = ({ width, height, rgb }) => {
+    const palette = Uint8Array.of(0, 32, 80, 255, 255, 255);
+    const indices = new Uint8Array(width * height);
+    for (let i = 0; i < indices.length; i++) {
+      const p = i * 3;
+      indices[i] = rgb[p] + rgb[p + 1] + rgb[p + 2] >= 384 ? 1 : 0;
+    }
+    return { width, height, palette, indices };
+  };
+  const twoColor = doc.ToTiff({ mode: 'indexed4', paletteMapper });
+  return { preview, color, twoColor };
+}
+```
+
+`paletteMapper` runs synchronously once per selected page, including in
+`ToImageAsync` and `ToTiffAsync`. It receives the one-based source
+`pageNumber`, rendered pixel dimensions, `maxColors` (16 or 256) and
+a private `rgb` array of top-down RGB triples. Return the same dimensions,
+one to `maxColors` RGB triples in `palette` and one byte per pixel in
+`indices`. Each index starts at zero and must refer to a supplied color.
+The renderer validates and copies both arrays before continuing. Mapper
+errors stop the export.
+
+Both modes require TIFF and an opaque background. Use Deflate, LZW,
+PackBits or no compression. For existing palette data, see
+[raw indexed TIFF frames](#write-indexed-tiff-frames).
 
 #### Choose TIFF compression
 
@@ -13521,7 +13564,7 @@ Use a fresh signal for a retry.
 
 The public entry points are organized around `Document` and `Page` (the core object model),
 `StdFont`/`EmbeddedFont` (text authoring), `Annotation` and `Field` (interactive content), and
-per-capability builders such as `PageGraphics`, `Flow` and `Table` — 698 public types plus 189
+per-capability builders such as `PageGraphics`, `Flow` and `Table` — 701 public types plus 189
 functions, classes and constants, grouped below by capability. Every name `index.ts` exports appears in one
 of these tables.
 
@@ -14228,7 +14271,7 @@ for work-unit boundaries and mutation/lifetime rules.
 |---|---|
 | `ImageFormat` | Selects `png`, `jpeg`, `tiff`, `bmp`, `gif`, or `webp` for `ToImage`. |
 | `IMAGE_FORMATS` | Runtime list of supported `ImageFormat` values. [Compare formats and options](#choose-a-raster-output-format). |
-| `IMAGE_MODES` | Runtime list of `ImageMode` values. JPEG rejects `'bilevel'`. |
+| `IMAGE_MODES` | Runtime list of `ImageMode` values. JPEG rejects `'bilevel'`. Indexed modes require TIFF. |
 | `MarkdownFontSpec` | A single face (whose family is derived when it is Standard-14) or an explicit family. |
 | `AddMarkdownResult` | Page placement returns `usedHeight`, `skipped` and a `FlowElement[]` remainder for `placeElements`. |
 | `ConversionReport` | `applied` actions, `unresolved` errors and `passed`. When the registered-font pass runs, `fontEmbedding` lists each embedded face and each refusal. Conversion checks shown glyphs and widths. Registered fonts need readable OpenType permissions allowing editable outline subsetting. Raw Type 1 programs are reported as license refusals. |
@@ -14245,8 +14288,8 @@ for work-unit boundaries and mutation/lifetime rules.
 | `XlsxImportIssue` | `sheet`, optional A1-style `address` and `reason` for [import](#review-import-diagnostics) or [formula diagnostics](#review-worksheet-formula-diagnostics). |
 | `XlsxSkipped` | [Export omission](#interpret-export-diagnostics) with `kind`, optional destination `sheetName` and source `pageNumber`, `tableNumber`, `row` and `column` when available. Source positions start at 1. |
 | `EpubOptions` | Override the EPUB identifier, title, language, or author. |
-| `ImageMode` | [Encoded output](#choose-a-raster-output-format) in `'rgb'` (default), `'gray'` (Rec. 601) or `'bilevel'` (threshold or dithering). |
-| `ImageOptions` | Extends `PixelOptions` with `format`, `mode`, `threshold`, `dither`, JPEG `quality`, TIFF `compression` and `webpExecutable`. See [format compatibility](#choose-a-raster-output-format). |
+| `ImageMode` | [Encoded output](#choose-a-raster-output-format) in `'rgb'` (default), `'gray'` (Rec. 601), `'bilevel'` (threshold or dithering), `'indexed4'` or `'indexed8'` (TIFF only). |
+| `ImageOptions` | Extends `PixelOptions` with `format`, `mode`, `threshold`, `dither`, JPEG `quality`, TIFF `compression` and `paletteMapper`, and `webpExecutable`. See [format compatibility](#choose-a-raster-output-format). |
 | `ImagePlacement` | One draw's one-based `page`, `kind` (`'inline'` or `'xobject'`), page-space `bounds`, effective `dpiX` and `dpiY` (`null` for unmeasurable axes), and `belowMinDpi` flag. |
 | `EditableImagePlacement` | A [single draw](#edit-one-image-placement) with `Hide()` and `Replace(data, options?)`. Enumerate again after edits. |
 | `PixelOptions` | Page dimensions, scale, box, backdrop, annotations, optional backend, progress and cancellation for pixel rendering. |
@@ -14265,6 +14308,9 @@ for work-unit boundaries and mutation/lifetime rules.
 | `MarkdownStyle` | Optional text, heading, code, quote, list, table and note styling. Body text defaults to 11 pt. |
 | `TiffEncodeOptions` | [`compression` and TIFF tag values](#choose-tiff-compression). Use `deflate` (default), `none`, `lzw` or `packbits` for any frame kind. Use `g3` (1D) or `g4` for bilevel frames. |
 | `TiffExportOptions` | [TIFF render options](#export-selected-pages-to-one-tiff) for `ToTiff` and `ToTiffAsync`. Adds one-based `pages` to `ImageOptions` and excludes `format`, `quality` and `webpExecutable`. |
+| `TiffPaletteMapper` | [Indexed TIFF callback](#render-pages-with-an-indexed-tiff-palette) accepting a `TiffPaletteRequest` and returning a `TiffPaletteResult` synchronously. |
+| `TiffPaletteRequest` | One-based `pageNumber`, pixel `width` and `height`, packed top-down `rgb` bytes and `maxColors` (16 or 256). |
+| `TiffPaletteResult` | Matching `width` and `height`, an RGB `palette` and unpacked `indices`, both `Uint8Array`. |
 | `ThumbnailOptions` | [Preview settings](#render-page-thumbnails) require a positive safe-integer `maxSize` in pixels. Accepts `ImageOptions` except `scale`, `width` and `height`. |
 | `TiffFrame` | `width`, `height`, `kind` and top-down `samples` for [raw TIFF encoding](#encode-raw-raster-samples). Use gray, RGB, straight RGBA, packed bilevel or [indexed frames](#write-indexed-tiff-frames) with `bpc` (4 or 8), an RGB `palette` and one index byte per pixel. |
 | `IccTransformOptions` | `intent` selects 0 (perceptual, default), 1 (media-relative) or 2 (saturation). Missing `B2A1` or `B2A2` falls back to `B2A0`. |

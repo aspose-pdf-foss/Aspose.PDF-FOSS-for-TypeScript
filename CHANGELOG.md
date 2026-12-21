@@ -21,6 +21,11 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ### Added
 
+- **[Render indexed TIFF pages](README.md#render-pages-with-an-indexed-tiff-palette).**
+  `Page.ToImage` and `Document.ToTiff` now offer `indexed4` and `indexed8`
+  modes with an opaque background. Use the built-in quantizer or supply
+  a synchronous `paletteMapper` for each page. (beup.2)
+
 - **[Write indexed TIFF frames](README.md#write-indexed-tiff-frames).**
   `encodeTiff` accepts a separate RGB palette and 4-bit or 8-bit output
   depth for each indexed frame. It packs odd-width rows and supports

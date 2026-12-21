@@ -3,7 +3,7 @@
  *
  * Pure — samples in, palette and indices out — and it knows nothing about GIF
  * or any other format, which is what lets every rule here be tested from a
- * hand-built ramp. `gifencode.ts` is its only caller today.
+ * hand-built ramp. GIF and indexed TIFF rendering share this routine.
  *
  * **Invariant:** an image with at most `max` distinct colours is passed through
  * EXACTLY, and says so in `exact`. That is not an optimization detail, it is

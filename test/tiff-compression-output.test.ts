@@ -185,6 +185,16 @@ it.skipIf(process.env.TIFF_JAVA_ORACLE !== '1')('checks TIFF compression tags an
     for (const [compression] of codecs)
       writeFileSync(join(dir, compression + '.tif'), doc.ToTiff({ compression }));
     writeFileSync(join(dir, 'g3.tif'), faxPages().ToTiff({ mode: 'bilevel', compression: 'g3' }));
+    writeFileSync(join(dir, 'quantized.tif'), doc.ToTiff({ mode: 'indexed4' }));
+    writeFileSync(join(dir, 'mapped.tif'), doc.ToTiff({
+      mode: 'indexed8',
+      paletteMapper({ width, height, rgb }) {
+        // Reverse the built-in first-seen order so a silently ignored mapper fails.
+        const palette = Uint8Array.of(255, 255, 255, 255, 0, 0);
+        const indices = Uint8Array.from({ length: width * height }, (_, i) => rgb[3 * i + 1] ? 0 : 1);
+        return { width, height, palette, indices };
+      },
+    }));
     for (const compression of indexedCodecs) {
       writeFileSync(join(dir, 'indexed-' + compression + '.tif'),
         encodeTiff([indexedPage(4), indexedPage(8)], { compression }));

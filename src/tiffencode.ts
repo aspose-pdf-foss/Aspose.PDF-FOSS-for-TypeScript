@@ -196,29 +196,31 @@ function checkFaxFrames(frames: readonly TiffFrame[], compression: 'g3' | 'g4'):
       `(1 = black); this encoder will not threshold for you`);
 }
 
-function checkFrame(f: TiffFrame, i: number): void {
+/** @internal Validate mapper results before another page can be rendered,
+ *  using the same sample and palette rules as the raw writer. */
+export function checkTiffFrame(f: TiffFrame, label: string): void {
   if (typeof f.kind !== 'string' || !Object.hasOwn(CHANNELS, f.kind))
-    throw new TypeError(`encodeTiff: frame ${i} has unknown kind ${f.kind}`);
+    throw new TypeError(`${label} has unknown kind ${f.kind}`);
   if (!Number.isInteger(f.width) || !Number.isInteger(f.height) ||
       f.width < 1 || f.height < 1)
-    throw new TypeError(`encodeTiff: frame ${i} must have positive integer dimensions`);
+    throw new TypeError(`${label} must have positive integer dimensions`);
   const want = (f.kind === 'indexed' ? f.width : rowStride(f)) * f.height;
   if (!(f.samples instanceof Uint8Array))
-    throw new TypeError(`encodeTiff: frame ${i} samples must be a Uint8Array`);
+    throw new TypeError(`${label} samples must be a Uint8Array`);
   if (f.samples.length !== want)
     throw new TypeError(
-      `encodeTiff: frame ${i} expected ${want} samples, got ${f.samples.length}`);
+      `${label} expected ${want} samples, got ${f.samples.length}`);
   if (f.kind !== 'indexed') return;
   if (f.bpc !== 4 && f.bpc !== 8)
-    throw new TypeError(`encodeTiff: frame ${i} indexed bpc must be 4 or 8`);
+    throw new TypeError(`${label} indexed bpc must be 4 or 8`);
   const capacity = 1 << f.bpc;
   if (!(f.palette instanceof Uint8Array) || !f.palette.length ||
       f.palette.length % 3 || f.palette.length > 3 * capacity)
-    throw new TypeError(`encodeTiff: frame ${i} palette must be a Uint8Array of 1 to ${capacity} RGB triples`);
+    throw new TypeError(`${label} palette must be a Uint8Array of 1 to ${capacity} RGB triples`);
   const colors = f.palette.length / 3;
   for (let p = 0; p < f.samples.length; p++) {
     if (f.samples[p] >= colors)
-      throw new RangeError(`encodeTiff: frame ${i} palette index ${f.samples[p]} at pixel ${p} exceeds ${colors - 1}`);
+      throw new RangeError(`${label} palette index ${f.samples[p]} at pixel ${p} exceeds ${colors - 1}`);
   }
 }
 
@@ -280,7 +282,7 @@ export function encodeTiff(
 ): Uint8Array {
   if (frames.length === 0)
     throw new TypeError('encodeTiff: at least one frame is required');
-  frames.forEach(checkFrame);
+  frames.forEach((f, i) => checkTiffFrame(f, `encodeTiff: frame ${i}`));
 
   const how = opts.compression ?? 'deflate';
   if (how === 'g3' || how === 'g4') checkFaxFrames(frames, how);

@@ -25,7 +25,8 @@ import {
 export { decodeImageRgba, type ImageRgba } from './imagergba.js';
 import { UnsupportedFeatureError, rethrowLimit } from './errors.js';
 import { encodeJpeg } from './jpegencode.js';
-import { encodeTiff, type TiffEncodeOptions, type TiffFrame } from './tiffencode.js';
+import { checkTiffFrame, encodeTiff, type TiffEncodeOptions, type TiffFrame } from './tiffencode.js';
+import { quantize } from './quantize.js';
 import { bmpFileSize, encodeBmp } from './bmpencode.js';
 import { encodeGif } from './gifencode.js';
 import { encodeWebp, requireWebpExecutable } from './webp.js';
@@ -61,7 +62,7 @@ export const IMAGE_FORMATS = ['png', 'jpeg', 'tiff', 'bmp', 'gif', 'webp'] as co
  *  widening a union is not a breaking change. */
 export type ImageFormat = (typeof IMAGE_FORMATS)[number];
 
-export const IMAGE_MODES = ['rgb', 'gray', 'bilevel'] as const;
+export const IMAGE_MODES = ['rgb', 'gray', 'bilevel', 'indexed4', 'indexed8'] as const;
 
 /** What `ImageOptions.mode` accepts — a CLOSED union for `ImageFormat`'s
  *  reason, and validated at runtime for its reason too: this ships as
@@ -143,6 +144,30 @@ export interface RasterRequest {
  *  propagate even during asynchronous exports. */
 export type RasterBackend = (request: RasterRequest) => RasterPixels;
 
+/** An opaque rendered page, ready for indexed TIFF conversion. */
+export interface TiffPaletteRequest {
+  /** One-based source page number. */
+  readonly pageNumber: number;
+  readonly width: number;
+  readonly height: number;
+  /** Private, tightly packed 8-bit RGB triples, top row first. */
+  readonly rgb: Uint8Array;
+  readonly maxColors: 16 | 256;
+}
+
+/** Preserve the requested pixel dimensions. Supply one unpacked index per pixel. */
+export interface TiffPaletteResult {
+  width: number;
+  height: number;
+  /** One to maxColors RGB triples, in index order. */
+  palette: Uint8Array;
+  /** Top-down rows of zero-based indices into the supplied palette. */
+  indices: Uint8Array;
+}
+
+/** Synchronous even for async exports. The renderer copies both returned arrays. */
+export type TiffPaletteMapper = (request: TiffPaletteRequest) => TiffPaletteResult;
+
 export interface ImageOptions extends PixelOptions {
   /** Output encoding, default 'png'. Unknown formats raise UnsupportedFeatureError.
    *  Only RGB PNG, TIFF and WebP support a backdrop with alpha below one. */
@@ -156,6 +181,8 @@ export interface ImageOptions extends PixelOptions {
    *  in any colour mode. Select `mode: 'bilevel'` explicitly for 'g3'
    *  (one-dimensional T.4) or 'g4' (T.6). */
   compression?: NonNullable<TiffEncodeOptions['compression']>;
+  /** Replace the default per-page quantizer for indexed TIFF output. */
+  paletteMapper?: TiffPaletteMapper;
   /** Output colour mode. Default 'rgb', so an unset mode takes exactly the path
    *  it always has.
    *
@@ -163,6 +190,8 @@ export interface ImageOptions extends PixelOptions {
    *  that rule, computed off the FLOAT canvas rather than its 8-bit reduction.
    *  'bilevel' compares luminance with `threshold`. PNG and TIFF can opt into
    *  error diffusion with `dither`.
+   *  'indexed4' and 'indexed8' require opaque TIFF output. Each page
+   *  uses up to 16 or 256 colors respectively.
    *
    *  **What the mode states is the PIXELS.** How compactly a container encodes
    *  them is per-format: PNG and TIFF carry both natively (1-bit for bilevel),
@@ -1760,7 +1789,7 @@ interface AppearanceOptions {
 /** Encode a finished canvas. The single dispatch point every raster entry
  *  reaches, so no two of them can disagree about what a format means. */
 function encodeCanvas(
-  canvas: Canvas, opts: ImageOptions, format: ImageFormat,
+  canvas: Canvas, opts: ImageOptions, format: ImageFormat, pageNumber: number,
 ): Uint8Array {
   const mode = opts.mode ?? 'rgb';
   const threshold = opts.threshold ?? DEFAULT_THRESHOLD;
@@ -1807,7 +1836,7 @@ function encodeCanvas(
     case 'tiff':
       // TIFF, unlike JPEG and BMP, CAN carry alpha, so a transparent
       // background is honoured through an unassociated ExtraSample.
-      return encodeTiff([tiffFrameOf(canvas, opts)],
+      return encodeTiff([tiffFrameOf(canvas, opts, pageNumber)],
         opts.compression != null ? { compression: opts.compression } : {});
   }
 }
@@ -1839,8 +1868,26 @@ function expandGray(canvas: Canvas, mode: ImageMode, threshold: number, channels
  * **`onesAreBlack` is true:** a bilevel TIFF declares PhotometricInterpretation
  * 0 (WhiteIsZero), which is what `decodeCcitt` returns and `encodeG4` expects.
  */
-function tiffFrameOf(canvas: Canvas, opts: ImageOptions): TiffFrame {
+function tiffFrameOf(canvas: Canvas, opts: ImageOptions, pageNumber: number): TiffFrame {
   const { w: width, h: height } = canvas;
+  if (opts.mode === 'indexed4' || opts.mode === 'indexed8') {
+    const bpc = opts.mode === 'indexed4' ? 4 : 8;
+    const maxColors = bpc === 4 ? 16 : 256;
+    const rgb = canvas.toRgb();
+    const mapper = opts.paletteMapper;
+    if (!mapper) {
+      const { palette, indices } = quantize(rgb, width * height, maxColors);
+      return { kind: 'indexed', width, height, bpc, palette, samples: indices };
+    }
+    const result = mapper({ pageNumber, width, height, rgb, maxColors });
+    const label = `TIFF paletteMapper for page ${pageNumber}`;
+    if (!result || result.width !== width || result.height !== height)
+      throw new TypeError(`${label} must return ${width} by ${height} pixels`);
+    const { indices, palette } = result;
+    checkTiffFrame({ kind: 'indexed', width, height, bpc, palette, samples: indices }, label);
+    // A mapper can recycle its buffers as early as the next progress callback.
+    return { kind: 'indexed', width, height, bpc, palette: new Uint8Array(palette), samples: new Uint8Array(indices) };
+  }
   if (opts.mode === 'gray') return { width, height, kind: 'gray', samples: canvas.toGray() };
   if (opts.mode === 'bilevel') {
     const samples = canvas.toBilevel(opts.threshold ?? DEFAULT_THRESHOLD, true, opts.dither);
@@ -1883,6 +1930,15 @@ function resolveFormat(opts: ImageOptions, background: Rgba): ImageFormat {
       `unsupported image mode ${JSON.stringify(mode)}; ` +
       `supported: ${IMAGE_MODES.join(', ')}`);
   }
+  const indexed = mode === 'indexed4' || mode === 'indexed8';
+  if (indexed && format !== 'tiff')
+    throw new UnsupportedFeatureError(`mode '${mode}' requires TIFF output`);
+  if (opts.paletteMapper !== undefined) {
+    if (!indexed) throw new UnsupportedFeatureError('paletteMapper requires indexed TIFF output');
+    if (typeof opts.paletteMapper !== 'function') throw new TypeError('paletteMapper must be a function');
+  }
+  if (indexed && (opts.compression === 'g3' || opts.compression === 'g4'))
+    throw new TypeError(`TIFF compression '${opts.compression}' requires mode: 'bilevel'`);
   const dither = opts.dither;
   if (dither !== undefined && dither !== 'none' && dither !== 'floyd-steinberg')
     throw new UnsupportedFeatureError(`unsupported image dithering ${JSON.stringify(dither)}`);
@@ -1897,7 +1953,7 @@ function resolveFormat(opts: ImageOptions, background: Rgba): ImageFormat {
       `image format 'jpeg' has no bilevel form and cannot honour mode: 'bilevel' — ` +
       `use 'tiff' (with compression: 'g4' for CCITT Group 4) or 'png'`);
   }
-  // A gray or bilevel raster has no alpha channel in any encoder here — a
+  // A gray, bilevel or indexed raster has no alpha channel in these encoders. A
   // TiffFrame has no gray+alpha kind and PNG would need colour type 4 — so the
   // combination is refused rather than silently composited, exactly as the
   // opaque formats are above. The reversible direction: relaxing later is
@@ -1916,6 +1972,14 @@ function resolveFormat(opts: ImageOptions, background: Rgba): ImageFormat {
       `ToImage: threshold must be an integer 0..255, got ${JSON.stringify(t)}`);
   }
   return format;
+}
+
+/** A caller can retain a Page across Reorder, which replaces its wrapper. */
+function currentPageNumber(doc: Document, page: Page, caller: string): number {
+  const number = doc.Pages[page.Number - 1]?.Dict === page.Dict ? page.Number
+    : doc.Pages.findIndex(p => p.Dict === page.Dict) + 1;
+  if (!number) throw new RangeError(`${caller} page is no longer in the document`);
+  return number;
 }
 
 function backendPixels(backend: RasterBackend, request: RasterRequest): RasterPixels {
@@ -1978,10 +2042,7 @@ function renderSurface(
     const dpiX = sx * 72 / unit, dpiY = sy * 72 / unit;
     if (!Number.isSafeInteger(devW * devH * 4) || ![dpiX, dpiY].every(v => Number.isFinite(v) && v > 0))
       throw new RangeError('raster backend dimensions or DPI out of range');
-    // A caller can retain a Page across Reorder, which replaces its wrapper.
-    const pageNumber = doc.Pages[page.Number - 1]?.Dict === page.Dict ? page.Number
-      : doc.Pages.findIndex(p => p.Dict === page.Dict) + 1;
-    if (!pageNumber) throw new RangeError('raster backend page is no longer in the document');
+    const pageNumber = currentPageNumber(doc, page, 'raster backend');
     return backendPixels(backend, {
       pdf: o.snapshot?.slice() ?? doc.rasterSnapshot().pdf, pageNumber, dpiX, dpiY,
       width: devW, height: devH, box, background: [...background], annotations: opts.annotations ?? true,
@@ -2042,11 +2103,12 @@ function* renderPageSteps(
   const opts = { ...options };
   const background = resolvedBackground ?? resolveBackground(opts.background);
   const format = resolveFormat(opts, background);
+  const pageNumber = opts.paletteMapper ? currentPageNumber(doc, page, 'paletteMapper') : page.Number;
   const bounds = o.archiveBounds;
   const canvas = renderCanvas(doc, page, opts, o, background,
     bounds && format === 'bmp' ? (width, height) => bounds.checkBytes(bmpFileSize(width, height)) : undefined);
   yield context.progress('render', 1, 1, page.Number);
-  const result = encodeCanvas(canvas, opts, format);
+  const result = encodeCanvas(canvas, opts, format, pageNumber);
   yield context.progress('encode', 1, 1, page.Number);
   return result;
 }
@@ -2140,7 +2202,7 @@ function renderPageToTiffFrame(
   // multi-page TIFF paths cannot disagree about what a mode means. This is the
   // path multi-page G4 goes through, which is the archival and fax interchange
   // the mode exists for.
-  return tiffFrameOf(canvas, opts);
+  return tiffFrameOf(canvas, opts, page.Number);
 }
 
 /** Render a page selection to ONE multi-page TIFF — the entry that makes this

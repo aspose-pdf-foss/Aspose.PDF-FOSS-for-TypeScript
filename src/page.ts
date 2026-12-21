@@ -1104,7 +1104,9 @@ export class Page {
    *  In a knockout group each element starts with the group's initial
    *  backdrop, transparent for isolated groups or inherited for non-isolated
    *  groups. Overprint has a separate RGB approximation.
-   *  Applying gray or bilevel mode changes only the encoded output.
+   *  Gray, bilevel and indexed modes change only the encoded output.
+   *  TIFF supports `indexed4` and `indexed8` with an opaque background
+   *  and an optional synchronous `paletteMapper`.
    *  Anti-aliased vector fills (nonzero/even-odd) composite onto an RGBA canvas
    *  at device resolution (`scale`, or `width`/`height`), honoring `/Rotate` and
    *  the crop/media box. The page backdrop defaults to white and accepts
