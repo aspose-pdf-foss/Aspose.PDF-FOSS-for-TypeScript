@@ -6016,6 +6016,12 @@ Source (`src/`):
   gradient, a zero-area pattern tile), which paint nothing and are *not*
   reported. `rasterized` is a separate list from `skipped`: it means fidelity
   was preserved but the subtree is now resolution-bound.
+- **markedtext.ts** — `MarkupAnnotation.GetMarkedText` and `InspectMarkedText`
+  (r9r0.3) use the owning page's physical glyphs and current `/QuadPoints`.
+  Normalize each group independently with **textlinkgeometry.ts**. Intersect
+  transformed pen cells once per occurrence and let `layoutLines` order them.
+  Keep UTF-16 spans for inferred separators, zero-advance fragment fallback
+  and unmapped codes. The comment comes only from `/Contents`.
 - **annotation.ts** — the typed `Annotation` model over `/Annots` (base plus
   `Text`/`Stamp`/`Markup`/`Link`/`Redact`/`Caret` subclasses) with live accessors
   and the `Page.Add*`/`RemoveAnnotation` create-edit-delete API. `QuadPoints`,
@@ -15747,7 +15753,7 @@ Source (`src/`):
   faces disagree on five codes.
   **Invariant:** a font with no `/Encoding` gets StandardEncoding's meaning,
   the spec's reading for a non-embedded Latin face. Our renderer reads it as
-  WinAnsi (`buildSimpleEncoding`'s implicit default), so the two differ on
+  WinAnsi (`resolveSimpleEncoding`'s implicit default), so the two differ on
   `'` and `` ` `` for such a font. The render-identity test uses an explicit
   `WinAnsiEncoding` for that reason.
   **Note, measured:** 10 of 11 mutations across both modules redden. The

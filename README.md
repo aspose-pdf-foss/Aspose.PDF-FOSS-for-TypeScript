@@ -9571,6 +9571,45 @@ its artwork, create a replacement with the new coordinates and remove
 the old mark. [Flattening](#flatten-annotations-and-forms) paints the
 existing appearance and leaves the underlying text readable.
 
+#### Read the text selected by markup
+
+Use `GetMarkedText()` on a highlight, underline, strikeout or squiggly
+before flattening it. Use `InspectMarkedText()` to collect the selection
+and the reviewer's comment together.
+
+```ts
+import { Document, MarkupAnnotation } from '@asposefoss/pdf';
+
+function readReviews(pdf: Uint8Array) {
+  const page = Document.Open(pdf).Pages[0];
+  for (const mark of page.Annotations) {
+    if (!(mark instanceof MarkupAnnotation)) continue;
+    const { text, comment, spans } = mark.InspectMarkedText();
+    console.log(text, comment);
+    for (const span of spans) {
+      if (span.uncertain) console.log(span.source, text.slice(span.start, span.end));
+    }
+  }
+}
+```
+
+Both methods read visible page text in reading order. Pass
+`{ includeHidden: true }` to include hidden layers. The current
+`QuadPoints` select glyphs by overlap with their transformed cells, even
+on rotated lines. Overlapping quads select a glyph once. A partial hit
+on a ligature includes its whole Unicode sequence. Positions depend on
+font metrics and can be approximate. An empty selection returns `''`.
+The annotation must belong to exactly one page, or the methods throw
+`UnsupportedFeatureError`.
+
+Each span uses UTF-16 offsets into `text`. A `glyph` span can be uncertain
+when decoding falls back to a guessed character. A `fragment` span gives
+the containing fragment's bounds for a selected glyph with no cell area.
+`inferred` marks inserted spaces and line breaks. An `unmapped` glyph
+has a zero-length span. These last three sources are always uncertain.
+`invalidQuads` lists the zero-based indexes of skipped point groups.
+Neither `Rect` nor the optional `Contents` comment supplies missing text.
+
 #### Add a FreeText callout and popup
 
 Use `page.AddFreeText` for a comment printed on the page. Supply a box
@@ -13384,7 +13423,7 @@ Use a fresh signal for a retry.
 
 The public entry points are organized around `Document` and `Page` (the core object model),
 `StdFont`/`EmbeddedFont` (text authoring), `Annotation` and `Field` (interactive content), and
-per-capability builders such as `PageGraphics`, `Flow` and `Table` — 695 public types plus 188
+per-capability builders such as `PageGraphics`, `Flow` and `Table` — 697 public types plus 188
 functions, classes and constants, grouped below by capability. Every name `index.ts` exports appears in one
 of these tables.
 
@@ -14007,6 +14046,8 @@ for work-unit boundaries and mutation/lifetime rules.
 | `LinkAction` | @deprecated Use PdfAction. |
 | `LinkAnnotation` | A `/Link` annotation. Read `Action` to inspect a [viewer request](#choose-an-activation-action) without running it. |
 | `MarkupAnnotation` | [Text markup](#mark-up-text-on-a-page) with read-only `MarkupType` and writable `QuadPoints`. Assigning points leaves `Rect` and the existing appearance unchanged. |
+| `MarkedTextResult` | [Selected page text](#read-the-text-selected-by-markup) with `text`, optional `comment`, `spans` and `invalidQuads` |
+| `MarkedTextSpan` | Half-open UTF-16 range `[start, end)` with `source`, optional page-space `bounds` and `uncertain` |
 | `MarkupType` | `'highlight'`, `'underline'`, `'strikeout'` or `'squiggly'`, derived from the PDF subtype. |
 | `MeasureNumberFormat` | Unit label, conversion factor, and optional display formatting for one entry in a number-format array. |
 | `PolyAnnotation` | A `/Polygon` or `/PolyLine` annotation with vertices and optional measurement metadata. |
@@ -14961,6 +15002,8 @@ method and property grouped by the object it belongs to, each with a one-line de
 | `page.Annotations` | Typed `Annotation[]` handles (`.Dict` for the raw dict) |
 | `page.RemoveAnnotation(a)` | Remove an `Annotation` or `PdfDict` from this page, detach surviving replies and [clean up structure references](#remove-or-flatten-a-tagged-widget). Returns `void`. |
 | `page.AddTextNote(opts)` | Add a `/Text` sticky-note annotation (icon/open/color/author) |
+| `markup.GetMarkedText(options?)` | [Read selected text](#read-the-text-selected-by-markup) as a string. Accepts `ExtractOptions` |
+| `markup.InspectMarkedText(options?)` | Return a `MarkedTextResult` with the selection, comment and mapping details. Accepts `ExtractOptions` |
 | `annotation.AddReply(opts)` | Create a text reply on the annotation's page. Its rectangle defaults to the parent's rectangle or `[0, 0, 0, 0]` |
 | `annotation.AddStateReply(opts)` | Create a same-page state reply for an author. Call on the previous state reply to extend that author's history |
 | `annotation.InReplyTo` | Read or set a markup annotation's parent on the same page. Set `undefined` to clear both the parent and reply type |

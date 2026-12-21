@@ -3,7 +3,7 @@ import type { LinkAnnotation } from './annotation.js';
 import { IDENTITY, layoutLines, mul, runFromGlyph, visitContent, type GlyphEvent, type Rect, type RefRun } from './text.js';
 import type { Page } from './page.js';
 import { bounds, boxCorners, glyphCorners } from './tableorient.js';
-import { isArray } from './types.js';
+import { isArray, type PdfArray } from './types.js';
 
 type Point = [number, number];
 type Quad = Point[];
@@ -74,6 +74,22 @@ export function textLinkRegion(text: string, refs: (GlyphEvent | undefined)[], s
   return { rect, quads };
 }
 
+/** Accept perimeter and markup-style corner order. Only links require
+ *  containment in /Rect. A markup's points can change independently. */
+export function readConvexQuad(doc: Document, raw: PdfArray, start: number, rect?: Rect): Quad | undefined {
+  const q: Quad = [];
+  for (let j = start; j < start + 8; j += 2) {
+    const x = doc.resolve(raw[j]), y = doc.resolve(raw[j + 1]);
+    if (typeof x !== 'number' || typeof y !== 'number' || !Number.isFinite(x) || !Number.isFinite(y)) return;
+    if (rect && (x < rect[0] - epsilon || x > rect[2] + epsilon || y < rect[1] - epsilon || y > rect[3] + epsilon)) return;
+    q.push([x, y]);
+  }
+  const cx = q.reduce((s, p) => s + p[0], 0) / 4, cy = q.reduce((s, p) => s + p[1], 0) / 4;
+  q.sort((a, b) => Math.atan2(a[1] - cy, a[0] - cx) - Math.atan2(b[1] - cy, b[0] - cx));
+  if (q.some((p, j) => cross(p, q[(j + 1) % 4], q[(j + 2) % 4]) <= 0)) return;
+  return q;
+}
+
 export function existingLinkRegion(doc: Document, link: LinkAnnotation): LinkRegion | undefined {
   const r = link.Rect;
   if (!r || !r.every(Number.isFinite)) return undefined;
@@ -83,18 +99,8 @@ export function existingLinkRegion(doc: Document, link: LinkAnnotation): LinkReg
   if (!isArray(raw) || !raw.length || raw.length % 8) return fallback;
   const quads: Quad[] = [];
   for (let i = 0; i < raw.length; i += 8) {
-    const q: Quad = [];
-    for (let j = i; j < i + 8; j += 2) {
-      const x = doc.resolve(raw[j]), y = doc.resolve(raw[j + 1]);
-      if (typeof x !== 'number' || typeof y !== 'number' || !Number.isFinite(x) || !Number.isFinite(y)
-        || x < rect[0] - epsilon || x > rect[2] + epsilon || y < rect[1] - epsilon || y > rect[3] + epsilon) return fallback;
-      q.push([x, y]);
-    }
-    // Imported files also use markup-style corner ordering. Sort into
-    // perimeter order for the separating-axis test.
-    const cx = q.reduce((s, p) => s + p[0], 0) / 4, cy = q.reduce((s, p) => s + p[1], 0) / 4;
-    q.sort((a, b) => Math.atan2(a[1] - cy, a[0] - cx) - Math.atan2(b[1] - cy, b[0] - cx));
-    if (q.some((p, j) => cross(p, q[(j + 1) % 4], q[(j + 2) % 4]) <= 0)) return fallback;
+    const q = readConvexQuad(doc, raw, i, rect);
+    if (!q) return fallback;
     quads.push(q);
   }
   return { rect, quads };

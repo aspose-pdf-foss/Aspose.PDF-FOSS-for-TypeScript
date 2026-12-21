@@ -21,6 +21,12 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ### Added
 
+- **[Read the text selected by markup](README.md#read-the-text-selected-by-markup).**
+  `MarkupAnnotation.GetMarkedText()` reads selected words in page order.
+  `InspectMarkedText()` returns the comment separately and identifies
+  inferred spacing, fragment bounds, uncertain mappings and malformed
+  quadrilaterals. (r9r0.3)
+
 - **[Move, hide and show content stamps](README.md#move-hide-and-show-content-stamps).**
   Set absolute positions and restore hidden stamps after saving and reopening
   the PDF. Edits apply to matching TypeScript placements and C++ `AspStamp`

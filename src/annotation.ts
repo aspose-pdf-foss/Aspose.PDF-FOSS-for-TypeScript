@@ -1,6 +1,8 @@
 import type { Document } from './document.js';
 import type { StructElement } from './struct.js';
 import type { Page } from './page.js';
+import type { ExtractOptions } from './text.js';
+import { inspectMarkedText, type MarkedTextResult } from './markedtext.js';
 import type { FieldBorderStyle } from './fieldstyle.js';
 import {
   drawingBorder, readBorderStyle, readBorderWidth, readDashPattern,
@@ -551,6 +553,17 @@ export class MarkupAnnotation extends Annotation {
   get QuadPoints(): number[] { return readQuadPoints(this.doc, this.Dict); }
 
   set QuadPoints(q: number[]) { writeQuadPoints(this.Dict, q); this.touch(); }
+
+  /** Read the page text selected by this markup in reading order. */
+  GetMarkedText(options?: ExtractOptions): string {
+    return this.InspectMarkedText(options).text;
+  }
+
+  /** Inspect selected text, mapping confidence and the separate /Contents comment. */
+  InspectMarkedText(options?: ExtractOptions): MarkedTextResult {
+    const { page } = requireAttachedAnnotation(this.doc, this.Dict);
+    return inspectMarkedText(this.doc, page, this.Dict, this.Contents, options);
+  }
 }
 
 abstract class DrawingAnnotation extends Annotation {

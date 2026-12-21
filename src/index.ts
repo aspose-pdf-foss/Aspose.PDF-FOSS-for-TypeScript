@@ -63,6 +63,7 @@ export type {
   FieldActions, FieldActionsUpdate,
 } from './actions.js';
 export type { AnnotData } from './annotdata.js';
+export type { MarkedTextResult, MarkedTextSpan } from './markedtext.js';
 export type {
   AnnotationImportSource, AnnotationImportOptions, AnnotationImportItem, AnnotationImportSkip, AnnotationImportPlan,
 } from './annotimport.js';

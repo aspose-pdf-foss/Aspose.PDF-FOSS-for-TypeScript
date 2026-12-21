@@ -253,6 +253,7 @@ export class TextFont {
    *  one — the route to characters for a composite font without `/ToUnicode`. */
   private readonly cidToUnicode?: CidToUnicode;
   private readonly simple?: (string | undefined)[]; // code(0..255) -> Unicode
+  private guessedCodes?: Set<number>;
   private readonly widths?: Map<number, number>;     // code/cid -> glyph-space width
   private readonly vmetrics?: VerticalWidths;        // /W2 + /DW2, WMode 1 only
   private readonly defaultWidth: number = 0;          // width for codes absent from `widths`
@@ -335,7 +336,12 @@ export class TextFont {
     } else {
       this.codeWidth = 1;
       this.wmode = 0;
-      this.simple = buildSimpleEncoding(dict, resolve);
+      const encoding = resolveSimpleEncoding(dict, resolve);
+      this.simple = encoding.unicode.map((u, code) => {
+        if (u === undefined && encoding.base[code] !== undefined && this.toUnicode?.lookup(code) === undefined)
+          (this.guessedCodes ??= new Set()).add(code);
+        return u ?? encoding.base[code];
+      });
       const wt = parseSimpleWidths(dict, resolve);
       if (wt) {
         this.widths = wt.widths; this.defaultWidth = wt.missing;
@@ -475,6 +481,12 @@ export class TextFont {
     if (u !== undefined) return u;
     if (!this.isType0 && this.simple) return this.simple[code & 0xff] ?? '';
     return this.cidToUnicode?.lookup(cid) ?? '';
+  }
+
+  /** @internal A glyph name in /Differences failed to resolve, so decoding
+   *  guessed the base encoding in the absence of an explicit Unicode map. */
+  guessedUnicode(code: number): boolean {
+    return this.guessedCodes?.has(code) ?? false;
   }
 
   /**
@@ -632,7 +644,7 @@ export class TextFont {
  * The `/Encoding /Differences` names are the only route from a character code to
  * a procedure — a Type 3 font has no built-in encoding to fall back on, so a
  * code the differences array never names simply has no glyph, which is why this
- * indexes the *names* rather than the Unicode `buildSimpleEncoding` derives from
+ * indexes the *names* rather than the Unicode `resolveSimpleEncoding` derives from
  * them. `/square` and `/uni25A1` name the same character and generally do not
  * name the same procedure.
  *
@@ -879,14 +891,6 @@ export function glyphNameResolver(
     const c = code & 0xff;
     return enc.names[c] ?? enc.baseNames?.[c] ?? builtin?.get(c) ?? standardEncodingNames[c];
   };
-}
-
-/** Build a code(0..255) -> Unicode table for a simple font. An unresolvable
- *  `/Differences` name falls back to the base encoding — a guess, but the best
- *  one available when the only goal is decoding text. */
-function buildSimpleEncoding(dict: PdfDict, resolve: Resolve): (string | undefined)[] {
-  const e = resolveSimpleEncoding(dict, resolve);
-  return e.unicode.map((u, i) => u ?? e.base[i]);
 }
 
 /** Last-resort advance for a code no metrics source can answer for: half an em,
