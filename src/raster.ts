@@ -26,6 +26,7 @@ export { decodeImageRgba, type ImageRgba } from './imagergba.js';
 import { UnsupportedFeatureError, rethrowLimit } from './errors.js';
 import { encodeJpeg } from './jpegencode.js';
 import { checkTiffFrame, encodeTiff, type TiffEncodeOptions, type TiffFrame } from './tiffencode.js';
+import { bradleySamples, checkedBradley, checkBradleySize, type BradleyOptions } from './bradley.js';
 import { quantize } from './quantize.js';
 import { bmpFileSize, encodeBmp } from './bmpencode.js';
 import { encodeGif } from './gifencode.js';
@@ -204,6 +205,8 @@ export interface ImageOptions extends PixelOptions {
    *
    *  Validated in every mode. Only bilevel output uses the threshold. */
   threshold?: number;
+  /** Local thresholds for bilevel TIFF. Omit the global threshold and disable dithering. */
+  bradley?: BradleyOptions;
   /** Deterministic Floyd–Steinberg error diffusion for bilevel PNG and TIFF.
    *  Default 'none', which applies the threshold to each pixel independently. */
   dither?: 'none' | 'floyd-steinberg';
@@ -1890,7 +1893,9 @@ function tiffFrameOf(canvas: Canvas, opts: ImageOptions, pageNumber: number): Ti
   }
   if (opts.mode === 'gray') return { width, height, kind: 'gray', samples: canvas.toGray() };
   if (opts.mode === 'bilevel') {
-    const samples = canvas.toBilevel(opts.threshold ?? DEFAULT_THRESHOLD, true, opts.dither);
+    const samples = opts.bradley
+      ? bradleySamples(canvas.toGray(), width, height, opts.bradley)
+      : canvas.toBilevel(opts.threshold ?? DEFAULT_THRESHOLD, true, opts.dither);
     return { width, height, kind: 'bilevel', samples };
   }
   return canvas.opaque
@@ -1944,6 +1949,13 @@ function resolveFormat(opts: ImageOptions, background: Rgba): ImageFormat {
     throw new UnsupportedFeatureError(`unsupported image dithering ${JSON.stringify(dither)}`);
   if (dither === 'floyd-steinberg' && (mode !== 'bilevel' || (format !== 'png' && format !== 'tiff')))
     throw new UnsupportedFeatureError("dither: 'floyd-steinberg' requires bilevel PNG or TIFF output");
+  if (opts.bradley !== undefined) {
+    if (mode !== 'bilevel' || format !== 'tiff')
+      throw new UnsupportedFeatureError('Bradley thresholding requires bilevel TIFF output');
+    if (opts.threshold !== undefined || dither === 'floyd-steinberg')
+      throw new UnsupportedFeatureError('Bradley thresholding conflicts with global threshold or dithering');
+    opts.bradley = checkedBradley(opts.bradley);
+  }
   // JPEG has no bilevel form. Emitting a grey JPEG of thresholded pixels
   // instead returns a plausible-looking file with DCT ringing around every
   // edge — which is the shape this refusal exists to prevent, and the same
@@ -2065,10 +2077,15 @@ function renderSurface(
 /** Retain the float canvas for built-in rendering. Only encoded backend
  *  output needs conversion to the encoders' shared working representation. */
 function renderCanvas(
-  doc: Document, page: Page, opts: PixelOptions, o: BackdropOptions & AppearanceOptions,
+  doc: Document, page: Page, opts: ImageOptions, o: BackdropOptions & AppearanceOptions,
   background = resolveBackground(opts.background), checkDimensions?: (width: number, height: number) => void,
 ): Canvas {
-  const surface = renderSurface(doc, page, opts, o, background, checkDimensions);
+  const { bradley } = opts;
+  const surface = renderSurface(doc, page, opts, o, background, bradley ? (width, height) => {
+    doc.loadLimits.enforce('maxCanvasPixels', width * height, 'Bradley TIFF canvas');
+    checkBradleySize(bradley, width, height);
+    checkDimensions?.(width, height);
+  } : checkDimensions);
   if (surface instanceof Canvas) return surface;
   const canvas = new Canvas(surface.width, surface.height, background[3] === 1 ? WHITE : TRANSPARENT);
   for (let i = 0; i < surface.data.length; i++) canvas.data[i] = surface.data[i] / 255;

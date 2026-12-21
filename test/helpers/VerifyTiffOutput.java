@@ -10,6 +10,7 @@ class VerifyTiffOutput {
         verify(Path.of(args[0], "lzw.tif"), 5, 0);
         verify(Path.of(args[0], "packbits.tif"), 32773, 0);
         verify(Path.of(args[0], "g3.tif"), 3, 0);
+        verify(Path.of(args[0], "bradley.tif"), 4, 0);
         verify(Path.of(args[0], "quantized.tif"), 8, 4);
         verify(Path.of(args[0], "mapped.tif"), 8, 8);
         verifyIndexed(Path.of(args[0], "indexed-none.tif"), 1);
@@ -76,6 +77,9 @@ class VerifyTiffOutput {
                 }
                 BufferedImage img = reader.read(page);
                 boolean fax = compression == 3;
+                boolean bradley = compression == 4;
+                if (bradley && (dir.getTIFFField(258).getAsInt(0) != 1 || dir.getTIFFField(262).getAsInt(0) != 0))
+                    throw new AssertionError(path + " expected one-bit WhiteIsZero");
                 if (fax && dir.getTIFFField(292).getAsLong(0) != 0)
                     throw new AssertionError(path + " expected one-dimensional T.4");
                 int width = fax ? 2689 + 2 * page : (page == 0 ? 129 : 257);
@@ -85,6 +89,8 @@ class VerifyTiffOutput {
                 for (int y = 0; y < height; y++) {
                     for (int x = 0; x < width; x++) {
                         int expected = x < width - 7 ? 0xffff0000 : 0xffffffff;
+                        // Only the last red pixel has a lighter neighbor in its radius-one window.
+                        if (bradley) expected = x == width - 8 ? 0xff000000 : 0xffffffff;
                         if (fax) {
                             boolean black = y >= 194 ? x >= 7 : y > 0 && x < width - 7;
                             expected = black ? 0xff000000 : 0xffffffff;

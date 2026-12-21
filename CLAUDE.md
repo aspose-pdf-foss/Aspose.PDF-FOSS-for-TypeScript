@@ -8875,6 +8875,12 @@ Source (`src/`):
   which real decoders commonly tolerate the absence of. Measured — a lenient
   oracle leaves an encoder that omits it entirely green. There is no
   third-party GIF in `test/fixtures/`.
+- **bradley.ts** — `binarizeBradley` checks all TIFF frame sizes against
+  per-image and aggregate limits before decoding. It composites alpha over
+  white and converts to Rec. 601 luminance. Both it and `tiffFrameOf` use
+  `bradleySamples` with clipped windows, inclusive ties and rolling sums
+  along the shorter axis. Output is MSB-first with 1 for black. See
+  [Bradley thresholding](README.md#apply-bradley-thresholding-to-tiff).
 - **tiffencode.ts** — the TIFF **writer**, behind `doc.ToTiff()`, `page.ToImage({ format:
   'tiff' })` and the public `encodeTiff`. The reader is `tiff.ts`.
   Strips use Deflate by default, with uncompressed, LZW and PackBits options
@@ -11460,6 +11466,10 @@ Source (`src/`):
   **Invariant (`kcap.3`):** opt-in Floyd–Steinberg for bilevel PNG and TIFF
   uses two error rows, scans left to right and resets for every page or frame.
   The shared packer writes opposite format polarities and zero row padding.
+  **Bradley rendering (`beup.3`).** Snapshot `bradley` before progress
+  callbacks. Require bilevel TIFF with no global threshold or error diffusion.
+  Check window bounds and `maxCanvasPixels` before allocating even explicitly
+  sized canvases. Leave the existing global packer intact for other calls.
   **Indexed TIFF rendering (`beup.2`).** `indexed4` and `indexed8` take
   opaque RGB triples through `quantize` or the caller's synchronous
   `paletteMapper`. Validate dimensions and reuse `checkTiffFrame` for

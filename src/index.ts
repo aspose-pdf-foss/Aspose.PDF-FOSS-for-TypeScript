@@ -282,6 +282,7 @@ export type {
   ImageOptions, ImageFormat, ImageMode, PixelOptions, RasterBackground, RasterPixels, RasterBackend, RasterRequest,
 } from './raster.js';
 export type { TiffFrame, TiffEncodeOptions } from './tiffencode.js';
+export { binarizeBradley, type BradleyOptions, type BradleyTiffOptions } from './bradley.js';
 export { encodeTiff } from './tiffencode.js';
 export { composeImages, type ComposeImagesOptions } from './composeimages.js';
 export { encodeG4 } from './ccittencode.js';

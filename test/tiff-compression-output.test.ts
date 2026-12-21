@@ -8,6 +8,7 @@ import { Document } from '../src/document.js';
 import { PageFormat } from '../src/pageformat.js';
 import { decodeTiff } from '../src/tiff.js';
 import { encodeTiff } from '../src/tiffencode.js';
+import { binarizeBradley } from '../src/bradley.js';
 import { lzwDecode } from '../src/lzw.js';
 
 // Read the writer's little-endian IFD directly so a fallback to raw output fails.
@@ -186,6 +187,7 @@ it.skipIf(process.env.TIFF_JAVA_ORACLE !== '1')('checks TIFF compression tags an
       writeFileSync(join(dir, compression + '.tif'), doc.ToTiff({ compression }));
     writeFileSync(join(dir, 'g3.tif'), faxPages().ToTiff({ mode: 'bilevel', compression: 'g3' }));
     writeFileSync(join(dir, 'quantized.tif'), doc.ToTiff({ mode: 'indexed4' }));
+    writeFileSync(join(dir, 'bradley.tif'), binarizeBradley(doc.ToTiff(), { windowSize: 2, compression: 'g4' }));
     writeFileSync(join(dir, 'mapped.tif'), doc.ToTiff({
       mode: 'indexed8',
       paletteMapper({ width, height, rgb }) {

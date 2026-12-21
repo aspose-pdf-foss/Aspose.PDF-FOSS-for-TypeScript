@@ -12833,6 +12833,7 @@ export function renderFirstPage(pdf: Uint8Array) {
   transparency raise `UnsupportedFeatureError`. A transparent or translucent
   background requires RGB mode and PNG, TIFF or WebP. [Floyd–Steinberg
   dithering](#dither-bilevel-images) requires bilevel PNG or TIFF.
+  [Bradley thresholding](#apply-bradley-thresholding-to-tiff) requires bilevel TIFF.
 
 #### Export selected pages to one TIFF
 
@@ -12956,7 +12957,8 @@ export function exportOrder(pdf: Uint8Array) {
 
 Compression preserves the rendered samples. Choosing `mode: 'bilevel'`
 converts the page to black and white **before** compression. Use
-`threshold` or [dithering](#dither-bilevel-images) to control that step.
+`threshold`, [dithering](#dither-bilevel-images) or
+[Bradley thresholding](#apply-bradley-thresholding-to-tiff) to control that step.
 Requesting `'g3'` or `'g4'` with RGB or grayscale raises `TypeError`.
 Group 3 output is one-dimensional, even though the reader can also
 decode mixed Group 3 input.
@@ -13087,14 +13089,54 @@ Set `dither: 'floyd-steinberg'` with `mode: 'bilevel'` to represent gray
 tones with a deterministic pattern of black and white pixels. PNG and TIFF
 keep their native 1-bit encoding, including TIFF with Group 3 or Group 4 compression. Error
 diffusion starts at the top left of each page and compares error-adjusted
-luminance against `threshold` (default 128). With `dither: 'none'` or no
-`dither` option, each pixel is thresholded independently.
+luminance against `threshold` (default 128). By default each pixel is
+compared independently with that global threshold.
 
 ```ts
 const png = doc.Pages[0].ToImage({ mode: 'bilevel', dither: 'floyd-steinberg' });
 const tiff = doc.ToTiff({ mode: 'bilevel', dither: 'floyd-steinberg', compression: 'g4' });
 const group3 = doc.ToTiff({ mode: 'bilevel', compression: 'g3' }); // One-dimensional T.4
 ```
+
+#### Apply Bradley thresholding to TIFF
+
+For scans with uneven lighting, compare each pixel with the average
+luminance of its neighborhood. Convert an existing TIFF or apply the
+same rule while rendering a PDF.
+
+```ts
+import { binarizeBradley, Document } from '@asposefoss/pdf';
+
+function cleanScans(scan: Uint8Array, doc: Document) {
+  const bradley = { threshold: 0.15, windowSize: 31 };
+  const scanned = binarizeBradley(scan, { ...bradley, compression: 'g4' });
+  const rendered = doc.ToTiff({ mode: 'bilevel', bradley, compression: 'g4' });
+  return { scanned, rendered };
+}
+```
+
+Use `bradley: {}` for the defaults on `ToTiff` or on `ToImage` with
+`format: 'tiff'` and `mode: 'bilevel'`. Use an opaque background. Omit
+the top-level `threshold` and leave Floyd–Steinberg dithering off.
+
+- `bradley.threshold` ranges from 0 to 1 and rounds to the nearest
+  percent. At the default 0.15, luminance at or below 85% of the local
+  mean becomes black. At 0, ties with the mean become black. At 1, only
+  zero luminance becomes black.
+- `windowSize` defaults to `max(2, floor(width / 8))` per frame.
+  Choose an integer from 2 through the longer side (2 for a single pixel).
+  The square extends `floor(windowSize / 2)` pixels in each direction
+  and clips to the image. Sizes 30 and 31 both give a radius of 15.
+- `binarizeBradley` reads every TIFF frame in order, composites transparency
+  over white and writes a new 1-bit TIFF with the same pixel dimensions.
+  It uses [Deflate by default](#choose-tiff-compression). Input metadata
+  is discarded. Its `limits` option defaults to `LoadLimits.defaults`.
+  `maxFileBytes` bounds input, `maxImagePixels` bounds each frame and
+  `maxCanvasPixels` bounds the sum of all frame pixels.
+
+PDF rendering checks `maxCanvasPixels` per Bradley page, even with explicit
+width and height. The algorithm uses one grayscale byte per pixel, packed
+output and one rolling sum per pixel along the shorter side.
 
 #### Render Page Thumbnails
 
@@ -13564,7 +13606,7 @@ Use a fresh signal for a retry.
 
 The public entry points are organized around `Document` and `Page` (the core object model),
 `StdFont`/`EmbeddedFont` (text authoring), `Annotation` and `Field` (interactive content), and
-per-capability builders such as `PageGraphics`, `Flow` and `Table` — 701 public types plus 189
+per-capability builders such as `PageGraphics`, `Flow` and `Table` — 703 public types plus 190
 functions, classes and constants, grouped below by capability. Every name `index.ts` exports appears in one
 of these tables.
 
@@ -14133,6 +14175,7 @@ for work-unit boundaries and mutation/lifetime rules.
 | `encodeBmp(width, height, samples)` | Encode `width * height * 3` top-down RGB bytes as an uncompressed 24-bit BMP. Returns `Uint8Array`. |
 | `encodeGif(width, height, samples)` | Encode top-down RGB triples as one opaque GIF89a frame. Each dimension must be 1–65535. Returns `Uint8Array`. |
 | `encodeTiff(frames, opts?)` | Encode a nonempty array of [raw frames](#encode-raw-raster-samples) in supplied order as one `Uint8Array`. Frame sizes can vary. One [compression](#choose-tiff-compression) applies to all frames. |
+| `binarizeBradley(data, options?)` | Convert TIFF bytes to a bilevel TIFF `Uint8Array` using [local thresholds](#apply-bradley-thresholding-to-tiff). Accepts `BradleyTiffOptions`. |
 | `composeImages(inputs, options)` | Combine a nonempty `readonly Uint8Array[]` of PNG, JPEG, BMP, GIF or TIFF files. Returns [PNG strip or multipage TIFF bytes](#combine-image-files) as a `Uint8Array`. See `ComposeImagesOptions`. |
 | `encodeStream(bytes, filter, extraDict?)` | Build a `PdfStream` whose payload is `bytes` encoded with `filter`; `decodeStream` returns the input exactly |
 | `ascii85Encode(input)` | ASCII85 encode, terminated by `~>` |
@@ -14289,7 +14332,7 @@ for work-unit boundaries and mutation/lifetime rules.
 | `XlsxSkipped` | [Export omission](#interpret-export-diagnostics) with `kind`, optional destination `sheetName` and source `pageNumber`, `tableNumber`, `row` and `column` when available. Source positions start at 1. |
 | `EpubOptions` | Override the EPUB identifier, title, language, or author. |
 | `ImageMode` | [Encoded output](#choose-a-raster-output-format) in `'rgb'` (default), `'gray'` (Rec. 601), `'bilevel'` (threshold or dithering), `'indexed4'` or `'indexed8'` (TIFF only). |
-| `ImageOptions` | Extends `PixelOptions` with `format`, `mode`, `threshold`, `dither`, JPEG `quality`, TIFF `compression` and `paletteMapper`, and `webpExecutable`. See [format compatibility](#choose-a-raster-output-format). |
+| `ImageOptions` | Extends `PixelOptions` with `format`, `mode`, `threshold`, `dither`, JPEG `quality`, TIFF `compression`, `paletteMapper` and `bradley`, and `webpExecutable`. See [format compatibility](#choose-a-raster-output-format). |
 | `ImagePlacement` | One draw's one-based `page`, `kind` (`'inline'` or `'xobject'`), page-space `bounds`, effective `dpiX` and `dpiY` (`null` for unmeasurable axes), and `belowMinDpi` flag. |
 | `EditableImagePlacement` | A [single draw](#edit-one-image-placement) with `Hide()` and `Replace(data, options?)`. Enumerate again after edits. |
 | `PixelOptions` | Page dimensions, scale, box, backdrop, annotations, optional backend, progress and cancellation for pixel rendering. |
@@ -14307,6 +14350,8 @@ for work-unit boundaries and mutation/lifetime rules.
 | `MarkdownResult` | `skipped` lists [omissions and fallbacks](#interpret-markdown-rendering-reports). Flow placement happens later, during `Render()`. |
 | `MarkdownStyle` | Optional text, heading, code, quote, list, table and note styling. Body text defaults to 11 pt. |
 | `TiffEncodeOptions` | [`compression` and TIFF tag values](#choose-tiff-compression). Use `deflate` (default), `none`, `lzw` or `packbits` for any frame kind. Use `g3` (1D) or `g4` for bilevel frames. |
+| `BradleyOptions` | [Bilevel TIFF settings](#apply-bradley-thresholding-to-tiff) for `bradley`. Optional `threshold` (0–1) and integer `windowSize` in pixels. |
+| `BradleyTiffOptions` | Combines `BradleyOptions` and `TiffEncodeOptions` with optional `limits` of type `LoadLimits` for `binarizeBradley`. |
 | `TiffExportOptions` | [TIFF render options](#export-selected-pages-to-one-tiff) for `ToTiff` and `ToTiffAsync`. Adds one-based `pages` to `ImageOptions` and excludes `format`, `quality` and `webpExecutable`. |
 | `TiffPaletteMapper` | [Indexed TIFF callback](#render-pages-with-an-indexed-tiff-palette) accepting a `TiffPaletteRequest` and returning a `TiffPaletteResult` synchronously. |
 | `TiffPaletteRequest` | One-based `pageNumber`, pixel `width` and `height`, packed top-down `rgb` bytes and `maxColors` (16 or 256). |

@@ -99,12 +99,25 @@ The default 4-bit quantizer placed red first. The custom 8-bit mapper
 placed white first. Both rendered the same red rectangle and seven-pixel
 white margin across every row, at widths 129 and 257.
 
+## Bradley thresholding
+
+The [Bradley tests](../../../test/tiff-bradley.test.ts) compare rolling
+sums with independent scans of each clipped window. They cover ties,
+the threshold endpoints, uneven backgrounds, packed palette and fax
+input, transparency, progress callbacks and pixel limits.
+
+On 2026-12-21 Java ImageIO decoded both Group 4 frames from the red
+rectangle fixture at widths 129 and 257. With radius one and the default
+15 percent threshold, only the last red pixel in each row turns black.
+Its window includes a white neighbor. The reader checked every pixel,
+the page count, compression, bit depth and WhiteIsZero polarity.
+
 ## Run the checks
 
 ```sh
 npm test -- test/raster-format.test.ts test/raster-jpeg.test.ts test/raster-tiff.test.ts test/raster-bmp.test.ts test/raster-gif.test.ts test/raster-mode.test.ts
 npm test -- test/document-totiff.test.ts test/document-addimagepages.test.ts test/ccitt-encode.test.ts test/tiff-real.test.ts test/tiff-compression-output.test.ts
-npm test -- test/tiff-indexed.test.ts test/tiff-palette-mapper.test.ts
+npm test -- test/tiff-indexed.test.ts test/tiff-palette-mapper.test.ts test/tiff-bradley.test.ts
 ```
 
 With JDK 11 or later, run the independent decoder check in PowerShell.

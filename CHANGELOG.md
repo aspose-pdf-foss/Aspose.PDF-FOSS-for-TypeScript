@@ -21,6 +21,11 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ### Added
 
+- **[Bradley thresholding for TIFF](README.md#apply-bradley-thresholding-to-tiff).**
+  Use `binarizeBradley` on a multipage TIFF or set `bradley` when rendering
+  a PDF to bilevel TIFF. Local thresholds follow changes in scan brightness.
+  The global threshold and dithering defaults are unchanged. (beup.3)
+
 - **[Render indexed TIFF pages](README.md#render-pages-with-an-indexed-tiff-palette).**
   `Page.ToImage` and `Document.ToTiff` now offer `indexed4` and `indexed8`
   modes with an opaque background. Use the built-in quantizer or supply
