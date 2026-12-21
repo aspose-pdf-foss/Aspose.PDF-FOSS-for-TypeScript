@@ -8342,11 +8342,12 @@ Source (`src/`):
   stream once on a private page copy. Apply glyph, image and path edits
   against the original indices, sanitize resources and commit before
   painting. A redaction requires a full rewrite to remove history.
-  **Search redaction (`vcc`)** — `textRedactionRegions` forces hidden
+  **Search redaction (`vcc`, `g0rl`)** — `redactionMatches` forces hidden
   layers on and forwards `region`, `ignoreCase` and `wholeWord` to search.
-  Keep occurrence counts separate from `quads`. One match can cover
-  multiple lines or no glyphs. Skip `redactPage` for zero matches, since
-  explicit rectangle redaction can clear metadata even with no rectangles.
+  Both immediate and review paths skip matches with empty `quads` before
+  counting. Leave those matches available to `Search`. A multiline match
+  counts once. Skip `redactPage` for zero qualifying matches, since explicit
+  rectangle redaction can clear metadata even with no rectangles.
   Collect and preflight document targets before mutating matching pages.
   See [the saved results](docs/superpowers/notes/2026-12-16-redaction-coverage.md#search-matches-and-removal-boxes).
   **Inline masks (`2zs`)** — After `inlineImageToStream` expands `/IM`

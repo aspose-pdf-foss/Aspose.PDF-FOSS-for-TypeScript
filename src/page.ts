@@ -487,9 +487,10 @@ export class Page {
     return addRedact(this.doc, this, opts);
   }
 
-  /** Mark each match of a string or RegExp, including hidden optional
-   *  content. Return the number of marks. A multiline match adds one
-   *  annotation with several quads. Text remains extractable until
+  /** Mark each string or RegExp match with at least one glyph rectangle,
+   *  including hidden optional content. Return the number of marks.
+   *  A multiline match adds one annotation with several quads.
+   *  Text remains extractable until
    *  {@link ApplyRedactions} runs. */
   MarkRedactText(find: string | RegExp, opts?: MarkRedactTextOptions): number {
     return markRedactText(this.doc, this, find, opts ?? {});
@@ -1220,8 +1221,9 @@ export class Page {
   /** Immediately redact matches of a string or RegExp, including hidden
    *  optional content. Each matched line supplies a box to {@link Redact},
    *  so nearby glyphs, artwork and overlapping annotations can also be
-   *  affected. The count includes matches with no glyph boxes, such as a
-   *  zero-width RegExp. Zero matches leave the page and metadata untouched. */
+   *  affected. Count each match with glyph rectangles once. Skip zero-width
+   *  matches and inferred separators without glyphs. A zero count leaves
+   *  the page and metadata untouched. */
   RedactText(find: string | RegExp, opts?: RedactOptions): number {
     return redactText(this.doc, this, find, opts ?? {});
   }

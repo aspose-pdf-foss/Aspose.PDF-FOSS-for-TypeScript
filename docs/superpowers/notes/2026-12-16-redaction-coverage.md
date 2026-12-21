@@ -24,10 +24,22 @@ Write `case 5678` at (72, 700) on page two and set the title to `Dispatch`.
    reopening the full save, both pages returned empty strings from
    `GetText()` and `GetMetadata().title` was absent.
 3. On another fresh copy, compare an absent literal with `/(?=Case)/`.
-   The absent literal returns zero and preserves the title. The lookahead
-   returned 1 on page one with no glyphs to cover. With `scrubMetadata: true`
-   the title disappeared but both lines were still readable after saving.
-   Inspect the quads and the output independently of the count.
+   Only the lookahead yields a search match on page one. Its `quads` and
+   `hits` are empty. Since `g0rl`, both patterns return zero from
+   `RedactText` and `MarkRedactText` and leave the title and text intact.
+
+The [regression fixture](../../../test/redact-search.test.ts) positions
+`Case` and `1234` apart on one line and `Keep` on the next. Page two
+contains only `Case`. Check the inferred space, line break and lookahead
+separately on the page and document. With `scrubMetadata: true`, reopen
+an incremental save and verify the Info author, XMP title and content.
+An explicitly drawn space in `(A B) Tj` still has a glyph rectangle.
+
+For `/(?=Case)| |1234\nKeep/`, the four search matches across both pages
+supply zero, zero, two and zero rectangles. Expect a count of one. After
+immediate redaction, both pages read `Case` and only page one has a marker.
+For review, expect one annotation with two quads on page one and all the
+original text after reopening.
 
 The [search regression tests](../../../test/redact-search.test.ts) check
 the marker fill, no-match behaviour and total across pages. Also check
@@ -36,7 +48,7 @@ and [path preflight](../../../test/redact-paths.test.ts) before changing
 how [the document method](../../../src/document.ts) batches pages.
 
 ```sh
-npm test -- test/redact-search.test.ts test/search-region.test.ts test/optional-content-extract.test.ts test/redact-annots.test.ts test/redact-paths.test.ts test/replace-options.test.ts
+npm test -- test/redact-search.test.ts test/redact-apply.test.ts test/search-region.test.ts test/optional-content-extract.test.ts test/redact-annots.test.ts test/redact-paths.test.ts test/replace-options.test.ts
 ```
 
 ## Pending marks and flattening

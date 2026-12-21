@@ -7,6 +7,77 @@ function contentText(doc: Document, pageIndex = 0): string {
   return new TextDecoder('latin1').decode(doc.Pages[pageIndex].Contents);
 }
 
+describe('redaction matches without glyph rectangles (g0rl)', () => {
+  // Layout inserts both separators in "Case 1234\nKeep". Neither occurs
+  // inside a PDF text string. A second page has just the lookahead target.
+  function cases() {
+    const doc = Document.Open(buildMultiStreamPage([
+      'BT /F1 10 Tf 50 150 Td (Case) Tj 60 0 Td (1234) Tj 0 -50 Td (Keep) Tj ET',
+    ]));
+    doc.AddPage(Document.Open(buildMultiStreamPage(['BT /F1 10 Tf 50 100 Td (Case) Tj ET'])).Pages[0]);
+    doc.SetMetadata({ author: 'Alice' });
+    doc.SetXmp({ title: 'Dispatch' });
+    return Document.Open(doc.Save());
+  }
+
+  for (const scope of ['page', 'document'] as const) {
+    for (const [label, find] of [
+      ['a lookahead', /(?=Case)/], ['an inferred space', ' '], ['a line break', '\n'],
+    ] as const) {
+      it(scope + '.RedactText leaves content and metadata intact for ' + label, () => {
+        const doc = cases();
+        const page = doc.Pages[0];
+        expect(page.Search(find)).toMatchObject([{ hits: [], quads: [] }]);
+        const before = page.Contents;
+        const target = scope === 'page' ? page : doc;
+        expect(target.RedactText(find, { scrubMetadata: true })).toBe(0);
+        const saved = Document.Open(doc.Save({ incremental: true }));
+        expect(saved.Pages[0].Contents).toEqual(before);
+        expect(saved.Pages[0].GetText()).toBe('Case 1234\nKeep');
+        expect(saved.Pages[1].GetText()).toBe('Case');
+        expect(saved.GetMetadata().author).toBe('Alice');
+        expect(saved.GetXmp().title).toBe('Dispatch');
+      });
+
+      it(scope + '.MarkRedactText skips ' + label + ' without adding marks', () => {
+        const doc = cases();
+        const target = scope === 'page' ? doc.Pages[0] : doc;
+        expect(target.MarkRedactText(find)).toBe(0);
+        expect(doc.Pages.flatMap(p => p.Annotations)).toEqual([]);
+      });
+    }
+  }
+
+  // A lookahead, an inferred space and one two-line match on page one.
+  const mixed = /(?=Case)| |1234\nKeep/;
+  it('counts one multiline match and edits only its page in a mixed search', () => {
+    const doc = cases();
+    expect(doc.Pages[0].Search(mixed).map(m => m.quads.length)).toEqual([0, 0, 2]);
+    expect(doc.RedactText(mixed, { scrubMetadata: true })).toBe(1);
+    const saved = Document.Open(doc.Save());
+    expect(saved.Pages.map(p => p.GetText())).toEqual(['Case', 'Case']);
+    expect(contentText(saved)).toContain('rg');
+    expect(contentText(saved, 1)).not.toContain('rg');
+    expect(saved.GetMetadata().author).toBeUndefined();
+    expect(saved.GetXmp().title).toBeUndefined();
+  });
+
+  it('marks the two lines together and skips empty matches across pages', () => {
+    const doc = cases();
+    expect(doc.MarkRedactText(mixed)).toBe(1);
+    const saved = Document.Open(doc.Save());
+    expect(saved.Pages.map(p => p.Annotations.length)).toEqual([1, 0]);
+    expect(saved.Pages[0].Annotations[0].Dict.get('QuadPoints')).toHaveLength(16);
+    expect(saved.Pages[0].GetText()).toBe('Case 1234\nKeep');
+  });
+
+  it('still counts an explicitly drawn space', () => {
+    const doc = Document.Open(buildMultiStreamPage(['BT /F1 10 Tf 50 150 Td (A B) Tj ET']));
+    expect(doc.Pages[0].RedactText(' ')).toBe(1);
+    expect(contentText(Document.Open(doc.Save()))).toContain('rg');
+  });
+});
+
 describe('page.RedactText', () => {
   it('redacts a literal match: removes the glyphs and paints a marker', () => {
     const doc = Document.Open(buildMultiStreamPage(['BT /F1 10 Tf 50 100 Td (TopSecret) Tj ET']));

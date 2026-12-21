@@ -6260,7 +6260,7 @@ Use the redaction APIs below for sensitive content.
 | Goal | API | Effect |
 |---|---|---|
 | Remove content at known coordinates | `page.Redact(rects, opts)` or `doc.Redact(pageNumber, rects, opts)` | Edit immediately and paint an opaque marker. Document page numbers start at 1. |
-| Remove matching page text | `page.RedactText(find, opts)` or `doc.RedactText(find, opts)` | Edit immediately and return the number of matches. |
+| Remove matching page text | `page.RedactText(find, opts)` or `doc.RedactText(find, opts)` | Edit immediately and count matches with glyph rectangles. |
 | Review proposed regions | `page.AddRedact(opts)`, `page.MarkRedactText(find, opts)` or `doc.MarkRedactText(find, opts)` | Add annotations. The original content remains extractable. |
 | Commit reviewed marks | `page.ApplyRedactions(opts)` or `doc.ApplyRedactions(opts)` | Apply marks with usable geometry, paint overlays and remove the applied marks. Return the number applied. |
 
@@ -6286,7 +6286,8 @@ keep their positions. The region can also affect images, paths and annotations.
 #### Redact matching text
 
 `page.RedactText(find, opts?)` edits one page. `doc.RedactText(find, opts?)`
-searches each page independently and returns the total number of matches.
+searches each page independently and sums the counts. Both methods count
+each match with at least one glyph rectangle once.
 A literal string matches exactly by default. Use `ignoreCase` or `wholeWord`
 to change the matching rules. A regular expression finds all occurrences
 even without `g`.
@@ -6321,15 +6322,19 @@ with the same `region`, `ignoreCase` and `wholeWord` settings. Both
 `region` filters glyph centres before layout. A removal box can extend
 past the region and touch neighbouring glyphs, artwork or annotations.
 
-Choose a pattern that matches actual glyphs. A zero-width match
-such as `/(?=Case)/` can increase the count and trigger `scrubMetadata`
-without covering any glyphs. See [the saved result](docs/superpowers/notes/2026-12-16-redaction-coverage.md#search-matches-and-removal-boxes).
+**Only matches with glyph rectangles count.** `Search` can also find a
+zero-width position such as `/(?=Case)/`, or a space or line break inferred
+from layout. When `match.quads` is empty, both redaction methods skip the
+match. A space drawn by a font can have a rectangle and still counts.
+To preview the count, filter search results with `m => m.quads.length > 0`.
+See [the saved results](docs/superpowers/notes/2026-12-16-redaction-coverage.md#search-matches-and-removal-boxes).
 [Check the saved PDF](#check-the-saved-redaction) and
 [search annotation appearances separately](#search-text). Use explicit
 rectangles for words stored as pixels.
 
-A search with no matches returns `0` and leaves metadata untouched.
-`scrubMetadata: true` clears the document Info dictionary and catalog XMP.
+When no match supplies a rectangle, `RedactText` returns `0` and leaves
+the page and metadata untouched. Otherwise, `scrubMetadata: true` clears
+the document Info dictionary and catalog XMP.
 An explicit `page.Redact([], { scrubMetadata: true })` still clears them.
 Redaction prunes unused resources in edited scopes. A resource needed
 by another page or placement can remain in the saved document.
@@ -6546,7 +6551,9 @@ call `page.ApplyRedactions()`. To mark a rectangle manually, use
 colour painted on apply, default black), `overlayText`, `repeat` (tile the text),
 `align` (`/Q`), `fontSize` and `textColor` (`/DA`), and the usual `contents`,
 `author`, `opacity` and `popup`. `MarkRedactText(find, opts?)` takes the same
-options minus the geometry and adds one mark per search hit, returning the count.
+options minus the geometry. It skips [matches without glyph rectangles](#redact-matching-text)
+and returns the number of marks added. A multiline match produces one mark
+with a quad for each line that contains matched glyphs.
 
 Each quad contributes its bounding rectangle. For imported marks without
 a complete quad, the writer falls back to `/Rect`. A mark with no usable
@@ -14855,11 +14862,11 @@ method and property grouped by the object it belongs to, each with a one-line de
 | `doc.RestyleText(find, style, options?)` | Restyle matches on every page; nothing changes unless every page succeeds → count |
 | `page.Redact(rects, opts?)` | Immediately edit glyphs, [image pixels](#images-under-a-redaction) including [inline stencils](#redact-part-of-an-inline-stencil) and [12-bit JPEGs](#redact-part-of-a-12-bit-jpeg), [supported paths](#vector-artwork) and [associated accessibility text](#accessibility-text-and-repeated-forms). Removes [overlapping annotations](#overlapping-annotations-and-fields) by default. Returns `void`. |
 | `doc.Redact(page, rects, opts?)` | Apply [rectangle redaction](#redact-by-rectangle-or-text) to a one-based page number. Returns `void`. |
-| `page.RedactText(find, opts?)` | [Redact a string or `RegExp`](#redact-matching-text) across lines, including hidden layers. Return the match count. |
-| `doc.RedactText(find, opts?)` | Search each page separately and return the [total match count](#redact-matching-text). A zero count leaves metadata unchanged. |
+| `page.RedactText(find, opts?)` | [Redact a string or `RegExp`](#redact-matching-text) across lines, including hidden layers. Count matches with glyph rectangles. |
+| `doc.RedactText(find, opts?)` | Search each page separately and [count matches with glyph rectangles](#redact-matching-text). A zero count leaves metadata unchanged. |
 | `page.AddRedact(opts)` | Add a [review mark](#mark-then-apply) and return a `RedactAnnotation`. The content is still present. |
-| `page.MarkRedactText(find, opts?)` | Add one mark per string or `RegExp` match on the page and return the count. |
-| `doc.MarkRedactText(find, opts?)` | Mark matches across all pages and return the total count. |
+| `page.MarkRedactText(find, opts?)` | Add one mark per string or `RegExp` match with glyph rectangles and return the number added. |
+| `doc.MarkRedactText(find, opts?)` | Mark matches with glyph rectangles across all pages and return the number added. |
 | `page.ApplyRedactions(opts?)` | Remove marked content, paint [replacement overlays](#check-the-replacement-in-the-structure-tree) and remove applied marks. Return the number of marks applied on this page. |
 | `doc.ApplyRedactions(opts?)` | Apply marks across all pages and return the count. Applied redactions require [standalone output](#choose-a-standalone-rewrite). |
 | `page.FlattenAnnotations()` | [Bake eligible appearances](#flatten-annotations-and-forms) and count painted appearances. A baked parent removes its popup without increasing the count. Widgets can leave fields in the form tree. A [redaction outline](#review-a-redaction-outline) becomes static and the original content remains. |

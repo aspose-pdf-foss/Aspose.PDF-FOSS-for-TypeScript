@@ -42,7 +42,7 @@ export interface RedactOptions {
   /** Fill colour of the redaction marker box as [r, g, b] in 0..1 (default black). */
   color?: [number, number, number];
   /** Clear document Info and catalog XMP. Default false. A text search
-   *  that finds no matches leaves both unchanged. An explicit `Redact`
+   *  with no glyph rectangles leaves both unchanged. An explicit `Redact`
    *  call with an empty rectangle list still honors `scrubMetadata: true`. */
   scrubMetadata?: boolean;
   /** Keep overlapping annotations and fields. Default false. Even edge contact
@@ -602,9 +602,8 @@ function appendStringElement(out: PdfObject[], strObj: PdfObject, glyphs: GlyphR
 
 /** Immediately redact a literal string or RegExp on one page, including
  *  hidden layers. Each matched line contributes a page-space box to one
- *  {@link redactPage} call. The count is search occurrences, even when a
- *  match spans multiple lines or has no glyphs (such as a lookahead).
- *  Zero matches leave page content and metadata untouched. */
+ *  {@link redactPage} call. Count each match with glyph rectangles once,
+ *  even across lines. A zero count leaves content and metadata untouched. */
 export function redactText(
   doc: Document, page: Page, find: string | RegExp, opts: RedactOptions = {},
 ): number {
@@ -613,14 +612,23 @@ export function redactText(
   return count;
 }
 
-/** Collect boxes before editing. Document.RedactText also uses the original
- *  page geometry for placement checks across all target pages. @internal */
-export function textRedactionRegions(doc: Document, page: Page, find: string | RegExp, opts: RedactOptions = {}) {
-  // Only the search consumes these options. Region removal takes page-space rectangles.
+/** Immediate redaction and review marks both require at least one glyph
+ *  rectangle. Search also returns positions and layout-only separators. @internal */
+export function redactionMatches(
+  doc: Document, page: Page, find: string | RegExp,
+  opts: Pick<RedactOptions, 'region' | 'ignoreCase' | 'wholeWord'>,
+) {
   const { region, ignoreCase, wholeWord } = opts;
   // Redaction acts on what the file CONTAINS, never on what a configuration
   // happens to show: redacting only the visible occurrences leaves the secret
   // in the bytes while reporting success.
-  const matches = searchText(doc, page, find, { region, ignoreCase, wholeWord, includeHidden: true });
+  return searchText(doc, page, find, { region, ignoreCase, wholeWord, includeHidden: true })
+    .filter(m => m.quads.length > 0);
+}
+
+/** Collect boxes before editing. Document.RedactText also uses the original
+ *  page geometry for placement checks across all target pages. @internal */
+export function textRedactionRegions(doc: Document, page: Page, find: string | RegExp, opts: RedactOptions = {}) {
+  const matches = redactionMatches(doc, page, find, opts);
   return { rects: matches.flatMap(m => m.quads), count: matches.length };
 }

@@ -6,9 +6,9 @@
 import type { Document } from './document.js';
 import type { Page } from './page.js';
 import { RedactAnnotation, addRedact, rectToQuad, type RedactAnnotationOptions } from './annotation.js';
-import { searchText, type SearchOptions } from './textedit.js';
+import type { SearchOptions } from './textedit.js';
 import { quadsBBox } from './annotdraw.js';
-import { redactRegions, paintRedactionBoxes } from './redact.js';
+import { redactionMatches, redactRegions, paintRedactionBoxes } from './redact.js';
 import { measure } from './metrics.js';
 import { stampText } from './stamp.js';
 import { encodeWinAnsi } from './encoding.js';
@@ -208,9 +208,8 @@ export function applyRedactions(
 export type MarkRedactTextOptions =
   Omit<RedactAnnotationOptions, 'quads' | 'rect'> & Omit<SearchOptions, 'actualText' | 'glyphRecovery'>;
 
-/** Mark every occurrence of `find` (a literal string or RegExp) on `page` with a
- *  /Redact annotation, using the same search as `Search`. One annotation per
- *  match, carrying a quad per line the match spans. Returns the number of
+/** Mark each match with glyph rectangles on `page` with a /Redact annotation,
+ *  carrying a quad per line the match spans. Returns the number of
  *  occurrences marked; nothing is removed until `ApplyRedactions`. */
 export function markRedactText(
   doc: Document, page: Page, find: string | RegExp, opts: MarkRedactTextOptions = {},
@@ -218,8 +217,7 @@ export function markRedactText(
   // The search keys scope the search only. Destructured out so they never
   // reach addRedact, which would carry them nowhere but would accept the keys.
   const { region, ignoreCase, wholeWord, includeHidden: _hidden, ...annotOpts } = opts;
-  // As `redactText`: a mark must cover hidden occurrences too.
-  const matches = searchText(doc, page, find, { region, ignoreCase, wholeWord, includeHidden: true });
+  const matches = redactionMatches(doc, page, find, { region, ignoreCase, wholeWord });
   for (const m of matches) {
     // One annotation per match: a match wrapping a line break spans several line
     // boxes, and those become several quads on the same mark, not several marks.

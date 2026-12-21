@@ -5823,9 +5823,9 @@ export class Document {
   }
 
   /** Redact matching page text, including hidden optional content, and
-   *  sum occurrences across pages. A match can span lines within one page.
-   *  A zero-width match can count without covering any glyphs. A zero
-   *  count leaves metadata unchanged.
+   *  count matches with at least one glyph rectangle across all pages.
+   *  A match can span lines within one page and counts once. A zero count
+   *  leaves metadata unchanged.
    *  Multiple target pages are checked for unsupported paths and conflicting
    *  tagged Form bindings before edits begin. See {@link Page.RedactText}. */
   RedactText(find: string | RegExp, opts?: RedactOptions): number {
@@ -5837,7 +5837,8 @@ export class Document {
     return targets.reduce((total, target) => total + target.count, 0);
   }
 
-  /** Add a review annotation per match across pages and return the count.
+  /** Add one review annotation per match with glyph rectangles across
+   *  all pages and return the number of annotations added.
    *  Content remains extractable until {@link ApplyRedactions} runs. */
   MarkRedactText(find: string | RegExp, opts?: MarkRedactTextOptions): number {
     let total = 0;

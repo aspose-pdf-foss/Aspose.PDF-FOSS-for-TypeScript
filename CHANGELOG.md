@@ -2988,6 +2988,13 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ### Changed
 
+- **BREAKING — [Text redaction](README.md#redact-matching-text) counts only matches with glyph rectangles.**
+  A lookahead or an inferred separator could make `RedactText` report
+  success and clear metadata without covering any text. Both page and
+  document methods now skip these matches. `MarkRedactText` skips them
+  too, avoiding an empty-quad error. Use `Search` to count all occurrences,
+  including positions without glyphs. (g0rl)
+
 - **BREAKING — Ordinary saves preserve reopened signed PDFs.** `Save()`,
   `SaveAsync()` and file output now retain the signed bytes and append edits.
   Choose `incremental: false` to rewrite a reopened signed file, including
