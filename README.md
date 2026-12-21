@@ -230,7 +230,7 @@ flowchart TD
 - Access and edit every page through `doc.Pages` — all five boundary boxes, rotation, resources,
   decoded content — and manipulate the page set with `AddPage`, `InsertPage`, `RemovePage`,
   `Reorder`, `Split`, `ExtractPages`, `Append` and `Document.Merge`.
-- Give a text, image, or page stamp a `stampId` to [find and remove it after saving](#remove-content-stamps-by-id).
+- [Inspect content stamps](#inspect-content-stamps) written by TypeScript or C++. Give a TypeScript text, image or page stamp a `stampId` to [remove it after saving](#remove-content-stamps-by-id).
 - Stamp and flow text with `AddText`, `AddTextBlock` and `doc.NewFlow`.
   Use the 12 Latin Standard-14 faces, [load a font file](#embedding-a-font-arbitrary-unicode)
   or [select a family by name](#find-a-font-by-family-name). Embedded fonts
@@ -2291,11 +2291,51 @@ on the copy, [flatten the relevant appearances](#flatten-annotations-and-forms)
 on a working copy first. A stamp is a snapshot. Later source edits do
 not update it.
 
+### Inspect content stamps
+
+`page.GetContentStamps()` lists identified placements in paint order.
+It reads TypeScript stream identifiers and C++ `/AspStamp` text blocks,
+including hidden ones. Use `InspectContentStamps()` to locate a placement
+and check whether its ID or scope needs attention.
+
+```ts
+const page = Document.Open(pdfBytes).Pages[0];
+const { stamps, issues } = page.InspectContentStamps();
+for (const stamp of stamps) {
+  console.log(stamp.id, stamp.kind, stamp.format, stamp.streamIndex);
+  if (stamp.duplicate || stamp.ambiguous) console.log('Check placement', stamp);
+  if (stamp.format === 'AspStamp') {
+    console.log(stamp.x + stamp.dx, stamp.y + stamp.dy, stamp.hidden);
+  }
+}
+for (const issue of issues) console.log(issue.streamIndex, issue.opIndex, issue.reason);
+```
+
+| Field | Meaning |
+|---|---|
+| `format` | `'stream'` identifies a whole TypeScript placement stream. `'AspStamp'` identifies one C++ marked-content block. Several blocks can share a stream. |
+| `streamIndex` | Zero-based position in the page's content streams. |
+| `duplicate` | Another placement on this page has the same ID. Numeric `7` and string `'7'` are distinct. |
+| `ambiguous` | The placement overlaps another identified scope, such as a block inside an identified stream. |
+| `opIndex`, `endStreamIndex`, `endOpIndex` | For a C++ block, the opening `BDC` operator and the stream and operator of the matching `EMC`. Operator positions start at zero in each stream. |
+| `x`, `y`, `dx`, `dy`, `hidden` | The C++ writer's original position, translation offsets and visibility flag. Missing coordinates and offsets default to zero. Missing `hidden` defaults to false. |
+
+Both readers leave the page and its structure tags unchanged. They inspect
+page content only. Rubber stamp annotations and stamps inside Form XObjects
+are outside this inventory. The detailed report lists invalid stream
+identities (`invalidStream`), unreadable content (`unreadableStream`) and
+blocks excluded for malformed properties (`invalidBlock`), repeated
+dictionary keys (`duplicateKey`) or missing closing operators
+(`unclosedBlock`). Document resource limits still apply.
+
 ### Remove content stamps by ID
 
 Give `AddText`, `AddImage` or `StampWith` a nonempty string or safe integer
 as `stampId`. Each call identifies one placement. Reuse an ID across kinds
 to remove a group on one page. Numeric `7` and string `'7'` are distinct.
+Removal targets entire TypeScript placement streams. It does not select
+individual C++ blocks. Check [overlapping identities](#inspect-content-stamps)
+before removing a stream that also contains marked blocks.
 
 ```ts
 import { Document, PageFormat } from '@asposefoss/pdf';
@@ -13303,7 +13343,7 @@ Use a fresh signal for a retry.
 
 The public entry points are organized around `Document` and `Page` (the core object model),
 `StdFont`/`EmbeddedFont` (text authoring), `Annotation` and `Field` (interactive content), and
-per-capability builders such as `PageGraphics`, `Flow` and `Table` — 692 public types plus 188
+per-capability builders such as `PageGraphics`, `Flow` and `Table` — 695 public types plus 188
 functions, classes and constants, grouped below by capability. Every name `index.ts` exports appears in one
 of these tables.
 
@@ -13972,6 +14012,9 @@ for work-unit boundaries and mutation/lifetime rules.
 | `StampAnnotationOptions` | Options for Page.AddStamp. |
 | `StampOptions` | Stamp text with optional [`stampId`](#remove-content-stamps-by-id), [shaping and features](#choose-opentype-features) and ordered, strict cluster coverage with `fallbackFonts`. |
 | `ContentStamp` | One [placement](#remove-content-stamps-by-id) with a string or numeric `id` and its `kind` (`'text'`, `'image'` or `'page'`). IDs can repeat. |
+| `ContentStampInventory` | [Detailed page inventory](#inspect-content-stamps) with ordered `stamps` and diagnostic `issues`. |
+| `ContentStampPlacement` | Stream or C++ block identity with position, duplicate and overlap flags. C++ blocks include coordinates, offsets and hidden state. |
+| `ContentStampIssue` | Stream index, optional operator index and reason for a malformed identity or unreadable stream. |
 | `StampWithOptions` | [Place one page](#stamp-one-page-or-many) using `mode` (`'overlay'` by default or `'underlay'`), `rect`, `opacity`, `rotate` and an optional [`stampId`](#remove-content-stamps-by-id). |
 | `TextBlockOptions` | Wrap and align lines, then [rotate the block](#rotate-a-wrapped-text-block) about its lower-left corner. With `fallbackFonts`, each run tries its own primary face first. |
 | `HyphenationOptions` | Opt-in hyphenation: `lang`, `mode` (`'auto'` or `'manual'`), `minLeft`, `minRight`, `minWord`. |
@@ -14917,8 +14960,9 @@ method and property grouped by the object it belongs to, each with a one-line de
 | `tiffPageCount(bytes)` | How many images a multi-image TIFF holds, for `AddImage`'s `page` option |
 | `page.AddSVGObject(data, rect, opts?)` | Parse SVG bytes on each call. [Use a template for repeat placements](#reuse-an-svg-on-several-pages). Draw into `[x, y, w, h]` as a Form XObject (`fit` overrides `preserveAspectRatio`); shapes, `clipPath`, `use`, solid paint, `linearGradient`/`radialGradient` (→ PDF shading patterns) , `text`/`tspan` (`opts.font` supplies a face for families the Standard-14 set lacks) , `<pattern>` (→ PDF tiling patterns, including nested tiles and `overflow="visible"`), `<image>` (`data:` URI PNG/JPEG → Image XObjects and `image/svg+xml` → nested Form XObjects capped at 4 levels, with `opts.resolveImage` supplying bytes for any other href) and `<style>` rules (type/class/id/universal/grouped selectors plus descendant and child combinators, cascaded by specificity), `<mask>`/markers, and `<filter>` (all of SVG 1.1's primitives, rasterized at `opts.filterScale` except four chains PDF expresses exactly, which stay vector); returns `{ skipped, rasterized }` naming anything it could not render and anything it flattened to a bitmap |
 | `page.AddText(text, x, y, options?)` | [Stamp text](#stamp-text-on-a-page) at `(x, y)` with font, size, color, rotation, opacity, alignment and optional [`stampId`](#remove-content-stamps-by-id). Embedded fonts support `shape`, `dir`, `script` and `language`. |
-| `page.GetContentStamps()` | Return `ContentStamp[]` in paint order. Supply a nonempty string or safe integer as [`stampId`](#remove-content-stamps-by-id) to `AddText`, `AddImage` or `StampWith` to identify a placement across saves. |
-| `page.RemoveContentStamps(id)` | Remove all matching placements from this page across all three kinds. Returns the count, including zero for no match. Numeric and string IDs are distinct. |
+| `page.GetContentStamps()` | Return `ContentStamp[]` for TypeScript placements and C++ `AspStamp` text blocks in paint order. |
+| `page.InspectContentStamps()` | Return a read-only [inspection](#inspect-content-stamps) of both stamp formats as a `ContentStampInventory`. |
+| `page.RemoveContentStamps(id)` | [Remove matching TypeScript placement streams](#remove-content-stamps-by-id) and return the count. Numeric and string IDs are distinct. |
 | `page.AddTextBlock(text, rect, opts?)` | Pass a string or `TextRun[]` and `[x, y, w, h]`. Returns the remaining string or runs, or `null`. [`rotate`](#rotate-a-wrapped-text-block) preserves wrapping and overflow. Shaping options follow `AddText`. |
 | `page.AddTable(table, x, top, opts)` | Draw from the top left with `width` and optional `cellPadding`. Return an `AddTableResult` with a [manual remainder or automatically appended pages](#multi-page-tables). Use [`tagged: true`](#tagged-tables) for logical rows, cells and header scopes. |
 | `table.setRepeatingRowsCount(n)` | Repeat the first `n` rows on continuations. Zero disables repetition. Returns the builder. In tagged tables explicit cell roles override inferred column headers. |

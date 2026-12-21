@@ -1968,8 +1968,16 @@ Source (`src/`):
   triggers (`/E`, `/X`, …) beside the field's four (`/K /F /V /C`); replacing
   the dict silently drops the annotation half, and deleting it when only the
   field keys are gone drops it too.
+- **stampinventory.ts** (`r9r0.4`) reads TypeScript stream identities and
+  C++ `/AspStamp` text blocks in page paint order. Both page inventory
+  methods share this reader. Tokenize consecutive readable streams together
+  under one page budget. Keep a slot for every `BDC` or `BMC` so inner
+  tags cannot close an outer stamp. Report repeated typed IDs separately
+  from overlapping scopes. `content.ts` can flag duplicate dictionary keys
+  before a value is overwritten. For unfiltered inline images with known
+  sample sizes, check the expected terminator before scanning for `EI`.
 - **contentstamps.ts** (`n4mi.3`) records optional identifiers on individual placement
-  streams, enumerates them in paint order, and detaches matching placements
+  streams, reads that dictionary metadata and detaches matching placements
   from a page along with their tagged-content references. The placement
   stream carries the ID (a nonempty string or safe integer) and kind across
   saves. Removing a tagged placement clears its parent-tree slot in place so

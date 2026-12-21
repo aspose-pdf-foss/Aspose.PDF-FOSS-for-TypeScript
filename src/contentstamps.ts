@@ -3,7 +3,7 @@ import type { Page } from './page.js';
 import { decodePdfText, encodePdfText } from './metadata.js';
 import { lookupNumberTree } from './numbertree.js';
 import {
-  appendContent, normalizeContents, pageContentStreams, prependContent, scopedContent, streamOf,
+  appendContent, normalizeContents, prependContent, scopedContent, streamOf,
 } from './pagecontent.js';
 import { enc } from './serialize.js';
 import { isArray, isDict, isName, isStream, isString, name, type PdfObject, type PdfStream } from './types.js';
@@ -47,7 +47,7 @@ export function stampWriter(id: ContentStamp['id'] | undefined, kind: ContentSta
   };
 }
 
-function readStamp(stream: PdfStream): ContentStamp | undefined {
+export function readStamp(stream: PdfStream): ContentStamp | undefined {
   const kind = stream.dict.get('AsposeStampKind');
   if (!isName(kind) || (kind.name !== 'text' && kind.name !== 'image' && kind.name !== 'page')) return;
   const raw = stream.dict.get('AsposeStampID');
@@ -61,15 +61,6 @@ export function copyStampIdentity(source: PdfStream, target: PdfStream): void {
     const value = source.dict.get(key);
     if (value !== undefined) target.dict.set(key, value);
   }
-}
-
-export function getContentStamps(doc: Document, page: Page): ContentStamp[] {
-  const stamps: ContentStamp[] = [];
-  for (const stream of pageContentStreams(doc, page)) {
-    const stamp = readStamp(stream);
-    if (stamp) stamps.push(stamp);
-  }
-  return stamps;
 }
 
 /** Release only this page's content kid. Other pages can use the same MCID

@@ -1,5 +1,5 @@
 import { Lexer, Token } from './lexer.js';
-import { PdfObject, PdfDict } from './types.js';
+import { PdfObject, PdfDict, isName } from './types.js';
 import { serializeValue, escapeName, enc } from './serialize.js';
 import { LoadLimits } from './loadlimits.js';
 
@@ -16,7 +16,8 @@ import { LoadLimits } from './loadlimits.js';
  *  catches that as a malformed stream and moves on. */
 class ContentLexer extends Lexer {
   depth = 0;
-  constructor(buf: Uint8Array, readonly limits: LoadLimits, private readonly budget: ContentTokenBudget) {
+  constructor(buf: Uint8Array, readonly limits: LoadLimits, private readonly budget: ContentTokenBudget,
+    readonly duplicateKeys?: WeakSet<PdfDict>) {
     super(buf);
   }
   override next(): Token {
@@ -83,10 +84,11 @@ export function parseContentStream(
 }
 
 /** Preserve bytes outside the edited operators, including cross-stream operands. @internal */
-export function readContentForSplice(buf: Uint8Array, limits: LoadLimits, budget: ContentTokenBudget): ContentOpSource {
+export function readContentForSplice(buf: Uint8Array, limits: LoadLimits, budget: ContentTokenBudget,
+  duplicateKeys?: WeakSet<PdfDict>): ContentOpSource {
   const spans: OpSpan[] = [];
   const ranges = { spans, trailingOperands: false };
-  const ops = parseOps(buf, limits, budget, ranges);
+  const ops = parseOps(buf, limits, budget, ranges, duplicateKeys);
   const replaceAll = (splices: readonly (ContentSplice | ContentWrap)[], prefix?: ContentPrefix): Uint8Array => {
     const chunks: Uint8Array[] = [];
     const newline = enc('\n');
@@ -119,8 +121,9 @@ export function readContentForSplice(buf: Uint8Array, limits: LoadLimits, budget
   };
 }
 
-function parseOps(buf: Uint8Array, limits: LoadLimits, budget: ContentTokenBudget, ranges?: SourceRanges): ContentOp[] {
-  const lx = new ContentLexer(buf, limits, budget);
+function parseOps(buf: Uint8Array, limits: LoadLimits, budget: ContentTokenBudget, ranges?: SourceRanges,
+  duplicateKeys?: WeakSet<PdfDict>): ContentOp[] {
+  const lx = new ContentLexer(buf, limits, budget, duplicateKeys);
   const ops: ContentOp[] = [];
   let operands: PdfObject[] = [];
   let operandStart: number | undefined;
@@ -182,6 +185,9 @@ function readDict(lx: Lexer): PdfDict {
       if (k.t === 'eof') break;
       if (k.t === 'delim' && k.v === '>>') break;
       if (k.t !== 'name') continue; // skip malformed
+      // Identity readers must be able to reject an ambiguous dictionary
+      // before the last value silently replaces the first.
+      if (lx instanceof ContentLexer && lx.duplicateKeys && d.has(k.v)) lx.duplicateKeys.add(d);
       d.set(k.v, valueFromToken(lx, lx.next()));
     }
     return d;
@@ -207,6 +213,23 @@ function findEI(buf: Uint8Array, start: number): { end: number; after: number } 
   return { end: buf.length, after: buf.length };
 }
 
+/** Raw image rows are byte-aligned. Prefer the known sample count over
+ *  a whitespace-delimited "EI" that can occur inside the pixels. */
+function inlineSampleBytes(dict: PdfDict): number | undefined {
+  if (dict.has('F') || dict.has('Filter')) return;
+  const width = dict.get('W') ?? dict.get('Width'), height = dict.get('H') ?? dict.get('Height');
+  if (typeof width !== 'number' || typeof height !== 'number' || !Number.isSafeInteger(width) ||
+      !Number.isSafeInteger(height) || width < 1 || height < 1) return;
+  const mask = (dict.get('IM') ?? dict.get('ImageMask')) === true;
+  const bits = mask ? 1 : dict.get('BPC') ?? dict.get('BitsPerComponent');
+  if (typeof bits !== 'number' || ![1, 2, 4, 8, 16].includes(bits)) return;
+  const cs = dict.get('CS') ?? dict.get('ColorSpace');
+  const space = isName(cs) ? cs.name : '';
+  const components = mask || space === 'G' || space === 'DeviceGray' ? 1 :
+    space === 'RGB' || space === 'DeviceRGB' ? 3 : space === 'CMYK' || space === 'DeviceCMYK' ? 4 : 0;
+  if (components) return Math.ceil(width * components * bits / 8) * height;
+}
+
 function readInlineImage(lx: Lexer): ContentOp {
   const dict: PdfDict = new Map();
   for (;;) {
@@ -218,12 +241,12 @@ function readInlineImage(lx: Lexer): ContentOp {
   const buf = lx.buf;
   let start = lx.pos;
   if (start < buf.length && WS.has(buf[start])) start++; // single whitespace after ID
-  // Honor an explicit length (/L or /Length) when it lands on a whitespace-delimited EI.
-  const len = dict.get('L') ?? dict.get('Length');
-  if (typeof len === 'number' && len >= 0) {
+  // Trust a length only when the expected terminator actually follows it.
+  const len = dict.get('L') ?? dict.get('Length') ?? inlineSampleBytes(dict);
+  if (typeof len === 'number' && Number.isSafeInteger(len) && len >= 0) {
     let q = start + len;
     while (q < buf.length && WS.has(buf[q])) q++;
-    if (matches(buf, q, 'EI')) {
+    if (matches(buf, q, 'EI') && (q + 2 === buf.length || WS.has(buf[q + 2]))) {
       lx.pos = q + 2;
       return { operator: 'BI', operands: [], inlineImage: { dict, data: buf.slice(start, start + len) } };
     }

@@ -186,6 +186,7 @@ export { richTextToPlain } from './richtext.js';
 export type { TextFont } from './font.js';
 export type { StampOptions, TextBlockOptions, AuthoringFont } from './stamp.js';
 export type { ContentStamp } from './contentstamps.js';
+export type { ContentStampInventory, ContentStampPlacement, ContentStampIssue } from './stampinventory.js';
 export type { HyphenationOptions } from './hyphenate.js';
 export type { TabStop, TabAlign, TabLeader } from './tabstops.js';
 export { hyphenationLanguages } from './hyphenate.js';

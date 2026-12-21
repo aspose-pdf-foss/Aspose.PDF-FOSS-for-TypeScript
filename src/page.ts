@@ -1,7 +1,8 @@
 import { runOperation, runOperationAsync, type OperationContext, type OperationSteps } from './operation.js';
 import type { Document } from './document.js';
 import type { Layer } from './ocg.js';
-import { getContentStamps, removeContentStamps, type ContentStamp } from './contentstamps.js';
+import { removeContentStamps, type ContentStamp } from './contentstamps.js';
+import { inspectContentStamps, type ContentStampInventory } from './stampinventory.js';
 import { PdfDict, PdfObject, PdfStream, isArray, isDict, isName, isStream, type PdfRef } from './types.js';
 import { inflateStream } from './flate.js';
 import { ImageInfo, collectImages, collectImagePlacements, type EditableImagePlacement } from './image.js';
@@ -772,14 +773,18 @@ export class Page {
     stampText(this.doc, this, text, x, y, options ?? {});
   }
 
-  /** List identified `AddText`, `AddImage` and `StampWith` placements in
-   *  paint order, including repeated IDs. IDs survive save and reopen.
-   *  Stamp annotations and unmarked page content are outside this list. */
+  /** List stream-identified placements and C++ AspStamp text blocks in
+   *  paint order, including repeated IDs. Excludes stamp annotations. */
   GetContentStamps(): ContentStamp[] {
-    return getContentStamps(this.doc, this);
+    return this.InspectContentStamps().stamps.map(({ id, kind }) => ({ id, kind }));
   }
 
-  /** Remove every matching placement across all three kinds on this page.
+  /** Inspect both writers' identities, locations and conflicts without changing the page. */
+  InspectContentStamps(): ContentStampInventory {
+    return inspectContentStamps(this.doc, this);
+  }
+
+  /** Remove matching stream-identified placements on this page. AspStamp blocks are read-only.
    *  Return the number removed, or zero for no match. The ID must be a
    *  nonempty string or safe integer. Numeric and string IDs are distinct. */
   RemoveContentStamps(id: ContentStamp['id']): number {

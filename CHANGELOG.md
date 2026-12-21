@@ -21,6 +21,12 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ### Added
 
+- **[Inspect TypeScript and C++ content stamps](README.md#inspect-content-stamps).**
+  `Page.GetContentStamps()` now includes C++ `AspStamp` text blocks.
+  `Page.InspectContentStamps()` reports their positions, offsets and
+  visibility along with repeated IDs, overlapping scopes and malformed
+  markers. Stamp removal still targets TypeScript placement streams. (r9r0.4)
+
 - **[Merge and update PDF reviews](README.md#merge-review-annotations).**
   `Document.ImportAnnotations` copies selected markup, appearances, popups
   and replies onto existing pages and reports omitted links.
