@@ -6023,7 +6023,7 @@ Source (`src/`):
   Keep UTF-16 spans for inferred separators, zero-advance fragment fallback
   and unmapped codes. The comment comes only from `/Contents`.
 - **annotation.ts** — the typed `Annotation` model over `/Annots` (base plus
-  `Text`/`Stamp`/`Markup`/`Link`/`Redact`/`Caret` subclasses) with live accessors
+  `Text`/`Stamp`/`Watermark`/`Markup`/`Link`/`Redact`/`Caret` subclasses) with live accessors
   and the `Page.Add*`/`RemoveAnnotation` create-edit-delete API. `QuadPoints`,
   `Alignment`, `InteriorColor`, `/T` and the `/DA` read are module-private
   helpers the subclasses delegate to, since several of them need overlapping
@@ -6032,6 +6032,12 @@ Source (`src/`):
   `regenerateAppearance`, which builds an appearance from an existing dict
   rather than from an options object); appearance *resolution* for rendering and
   flattening lives in **annotappearance.ts**.
+  **Watermark annotations (`r9r0.7`)** — `Page.AddWatermarkAnnotation`
+  validates a text or image appearance before attachment and raises the
+  minimum version to 1.6. The unframed text shares centering with stamps
+  in **annotstamp.ts**. Keep the imported dictionary and its `/AP` intact,
+  including when it has no appearance. Never infer artwork from `/Contents`.
+  `Document.AddWatermark` and artifact removal operate on page content.
   **FreeText and Popup (`ur5`)** — `addFreeText` records the leader in
   `/CL`, expands `/Rect` and stores the text box in `/RD` offsets. Rebuild
   `/AP /N` after plain text or style edits. Both `AddPopup` and the

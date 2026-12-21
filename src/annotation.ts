@@ -22,7 +22,7 @@ export { quadsBBox, offsetQuads, type QuadCorners };
 import { enc, escapeName } from './serialize.js';
 import { freeTextFont, checkFreeTextFont, registerFreeTextFont } from './annotfont.js';
 import type { AuthoringFont } from './stamp.js';
-import { STAMP_FONT, stampCaption, stampLabelBody } from './annotstamp.js';
+import { STAMP_FONT, stampCaption, stampLabelBody, watermarkLabelBody } from './annotstamp.js';
 import { parseDA } from './da.js';
 import { flattenAnnotation } from './flatten.js';
 import { clearReplyLink, hasReplyCycle, isAnnotationDict, replyParentDict } from './annotlinks.js';
@@ -484,6 +484,10 @@ export class StampAnnotation extends Annotation {
     this.Dict.set('Name', name(v));
   }
 }
+
+/** A /Watermark in the page's annotation list. The normal appearance
+ *  carries the artwork independently of the annotation's Contents. */
+export class WatermarkAnnotation extends Annotation {}
 
 /** The four text-markup subtypes, lower-cased. */
 export type MarkupType = 'highlight' | 'underline' | 'strikeout' | 'squiggly';
@@ -1466,6 +1470,7 @@ export function wrapAnnotation(doc: Document, dict: PdfDict): Annotation {
   switch (subtype) {
     case 'Text': return new TextAnnotation(doc, dict);
     case 'Stamp': return new StampAnnotation(doc, dict);
+    case 'Watermark': return new WatermarkAnnotation(doc, dict);
     case 'Highlight':
     case 'Underline':
     case 'StrikeOut':
@@ -1621,6 +1626,41 @@ function buildImageAppearance(doc: Document, g: WidgetGeom, built: BuiltImage): 
   const body = `${num(g.w)} 0 0 ${num(g.h)} 0 0 cm\n/Im0 Do`;
   const images: PdfDict = new Map([['Im0', imgRef]]);
   return appearanceXObject(g, body, new Map([['XObject', images]]));
+}
+
+/** Options for {@link Page.AddWatermarkAnnotation}. Supply one appearance. */
+export type WatermarkAnnotationOptions = {
+  rect: Rect;
+  /** Optional description, independent of the visible artwork. */
+  contents?: string;
+} & (
+  /** Centered WinAnsi text in Helvetica Bold. Defaults to medium gray. */
+  | { text: string; color?: [number, number, number]; image?: never }
+  /** Encoded image bytes, stretched to fill the rectangle. */
+  | { image: Uint8Array; text?: never; color?: never }
+);
+
+export function addWatermarkAnnotation(doc: Document, page: Page, opts: WatermarkAnnotationOptions): WatermarkAnnotation {
+  const rect = checkNums('rect', opts.rect, 4) as Rect;
+  const w = Math.abs(rect[2] - rect[0]), h = Math.abs(rect[3] - rect[1]);
+  if (!Number.isFinite(w) || !Number.isFinite(h) || w < 1e-3 || h < 1e-3)
+    throw new RangeError('watermark rect must measure at least 0.001 points on each axis');
+  if ((opts.text === undefined) === (opts.image === undefined))
+    throw new TypeError('AddWatermarkAnnotation requires exactly one of text or image');
+  const g: WidgetGeom = { w, h, rotate: 0 };
+  const color = checkOptColor('color', opts.color);
+  if (opts.image !== undefined && (!(opts.image instanceof Uint8Array) || color !== undefined))
+    throw new TypeError('image must be a Uint8Array and color applies only to text');
+  // Validate both kinds of artwork before allocating or attaching objects.
+  const artwork = opts.image !== undefined
+    ? buildImageXObject(opts.image, undefined, 0, doc.loadLimits)
+    : watermarkLabelBody(w, h, opts.text, color ?? [0.5, 0.5, 0.5], AP_FONT_KEY);
+  const dict = createAnnotation(doc, page, { subtype: 'Watermark', rect, contents: opts.contents, color });
+  requireAnnotationVersion(doc, '1.6');
+  installAP(doc, dict, typeof artwork === 'string'
+    ? buildAppearanceXObject(doc, g, STAMP_FONT, AP_FONT_KEY, artwork)
+    : buildImageAppearance(doc, g, artwork));
+  return new WatermarkAnnotation(doc, dict);
 }
 
 /** Build and attach a /Stamp annotation to `page`; returns its StampAnnotation

@@ -250,7 +250,8 @@ flowchart TD
 - Stamp a repeating text or image watermark (`doc.AddWatermark(opts)`), fill header/footer bands
   with page/date/Bates tokens (`doc.AddHeaderFooter(opts)`), and stamp a chained Bates sequence
   (`doc.AddBatesNumbering(opts?)`) across a 1-based page range or range string (e.g.
-  `'1-5,8,12-'`).
+  `'1-5,8,12-'`). For a mark you can address individually in `page.Annotations`,
+  [add a Watermark annotation](#add-a-watermark-annotation).
 - Build tables (`createTable`, spans, pagination, auto-fit columns) and multi-column flow
   documents (`doc.NewFlow`) with headings, lists, images and floats, including a table of
   Flavored Markdown (GFM). [Render HTML to PDF](#render-html-to-pdf) with
@@ -9488,7 +9489,8 @@ page.RemoveAnnotation(page.Annotations[0]);
 
 `page.Annotations` returns `Annotation` handles whose subclass follows
 `/Subtype`: `TextAnnotation` (`Icon`/`Open`/`Author`/`State`/`StateModel`), `StampAnnotation`
-(`StampName`), `MarkupAnnotation` (`MarkupType`/`QuadPoints`), `LinkAnnotation`
+(`StampName`), [`WatermarkAnnotation`](#add-a-watermark-annotation),
+`MarkupAnnotation` (`MarkupType`/`QuadPoints`), `LinkAnnotation`
 (`Action`/`Dest`/`Highlight`/`BorderWidth`), `FileAttachmentAnnotation` (`Icon`/`FileName`/`GetBytes()`),
 `SquareCircleAnnotation` (`ShapeType`/`InteriorColor`/`BorderWidth`),
 `LineAnnotation` (`Line`/`LineEndings`/`BorderWidth`/`Measure`),
@@ -9509,10 +9511,51 @@ the outline.
 Every handle shares the base accessors
 (`Rect`, `Color`, `Contents`, `Name`, `ModDate`, `Flags`, `Print`, `Hidden`,
 `Opacity`) and a `.Dict` escape hatch. Markup created through the shared builder
-defaults to printable (`/F` = 4). Stamps, FreeText and text markup get
+defaults to printable (`/F` = 4). Stamps, watermarks, FreeText and text markup get
 generated appearances. Viewers draw text notes and zero-border links
 natively. Popup windows have no appearance of their own. Coordinates are PDF user space
 (origin bottom-left, points).
+
+#### Add a Watermark annotation
+
+Use `page.AddWatermarkAnnotation` for a printable mark that you can
+move, hide, remove or flatten on its own. It has subtype `/Watermark`.
+`page.AddStamp` creates a rubber stamp. `doc.AddWatermark` writes directly
+to page content and can repeat a design across several pages.
+
+```ts
+import { Document, PageFormat, WatermarkAnnotation } from '@asposefoss/pdf';
+
+const doc = Document.New(PageFormat.Letter);
+const mark = doc.Pages[0].AddWatermarkAnnotation({
+  rect: [72, 350, 540, 430],
+  text: 'DRAFT',
+  color: [0.6, 0.6, 0.6],
+  contents: 'For internal review',
+});
+mark.Name = 'review-copy';
+
+const review = Document.Open(doc.Save());
+const page = review.Pages[0];
+for (const item of page.Annotations) {
+  if (item instanceof WatermarkAnnotation && item.Name === 'review-copy') {
+    item.Rect = [72, 450, 540, 530];
+    item.Flatten(); // Paint the artwork at the new location and remove the annotation.
+  }
+}
+const staticCopy = review.Save();
+```
+
+Supply exactly one of `text` or `image`. Text uses centered Helvetica Bold
+in medium gray by default. Choose an RGB `color` with components from 0 to 1.
+For lettering outside WinAnsi, supply an image. JPEG, PNG, BMP and TIFF
+bytes fill the rectangle. Both dimensions must be at least 0.001 points.
+Creation raises older documents to PDF 1.6.
+
+`Contents` describes the mark. Editing it leaves the artwork unchanged.
+Imported entries such as `/FixedPrint` survive edits. Rendering uses the
+rectangle and normal appearance. If an imported watermark has no usable
+appearance, `Flatten()` returns `false` and leaves it in the annotation list.
 
 #### Mark up text on a page
 
@@ -13448,7 +13491,7 @@ Use a fresh signal for a retry.
 
 The public entry points are organized around `Document` and `Page` (the core object model),
 `StdFont`/`EmbeddedFont` (text authoring), `Annotation` and `Field` (interactive content), and
-per-capability builders such as `PageGraphics`, `Flow` and `Table` — 697 public types plus 188
+per-capability builders such as `PageGraphics`, `Flow` and `Table` — 698 public types plus 189
 functions, classes and constants, grouped below by capability. Every name `index.ts` exports appears in one
 of these tables.
 
@@ -14089,6 +14132,7 @@ for work-unit boundaries and mutation/lifetime rules.
 | `RegistrationMarkAnnotation(page, side)` | Attach one all-colorant registration target beside the requested side. |
 | `ReplyType` | `'R'` for a reply or `'Group'` for a group member. |
 | `StampAnnotation` | A `/Stamp` rubber-stamp annotation created with `AddStamp`. For identified page content see [content stamps](#remove-content-stamps-by-id). |
+| `WatermarkAnnotation` | A [`/Watermark` annotation](#add-a-watermark-annotation) with a live rectangle, description and dictionary. |
 | `StampPosition` | Where a stamp anchors in the page's visual frame. |
 | `TextAnnotation` | A /Text (sticky-note) annotation: an icon-and-popup markup with no appearance stream. |
 | `TrimMarkAnnotation(page, corner)` | Attach one trim mark aligned to the requested finished-page corner. |
@@ -14117,6 +14161,7 @@ for work-unit boundaries and mutation/lifetime rules.
 | `RedactAnnotationOptions` | Supply exactly one of `rect` or `quads` to `page.AddRedact`. `color` and `opacity` control the [preview outline](#review-a-redaction-outline). `fill` and `overlayText` take effect on application. |
 | `SkippedAnnot` | An annotation that was present in the data file but not applied. |
 | `StampAnnotationOptions` | Options for Page.AddStamp. |
+| `WatermarkAnnotationOptions` | `rect`, optional `contents` and either `text` with optional RGB `color` or encoded `image` bytes. |
 | `StampOptions` | Stamp text with optional [`stampId`](#remove-content-stamps-by-id), [shaping and features](#choose-opentype-features) and ordered, strict cluster coverage with `fallbackFonts`. |
 | `ContentStamp` | One [placement](#remove-content-stamps-by-id) with a string or numeric `id` and its `kind` (`'text'`, `'image'` or `'page'`). IDs can repeat. |
 | `ContentStampInventory` | [Detailed page inventory](#inspect-content-stamps) with ordered `stamps` and diagnostic `issues`. |
@@ -15036,6 +15081,7 @@ method and property grouped by the object it belongs to, each with a one-line de
 | `textAnnotation.State` | Read or set a state record's value. Setting a value infers its model. Setting `undefined` restores the model's default |
 | `textAnnotation.StateModel` | Read or set a state record's model. Switching models clears an incompatible state. Setting `undefined` clears both entries |
 | `page.AddStamp(opts)` | Add a `/Stamp` annotation (standard name, custom text, or image) with a generated appearance |
+| `page.AddWatermarkAnnotation(opts)` | Create a printable [`WatermarkAnnotation`](#add-a-watermark-annotation) with a normal appearance from `WatermarkAnnotationOptions`. |
 | `page.AddPrinterMarks(opts?)` | Add prepress marks as separate annotations or artifact-marked page content and grow the page around them |
 | `doc.AddPrinterMarks(opts?)` | Place printer marks on selected pages after checking their geometry. Omit `pages` for the whole document. |
 | `page.AddHighlight(opts)` | [Fill each quad](#mark-up-text-on-a-page) in yellow at 0.4 opacity by default. Accepts `MarkupOptions` and returns `MarkupAnnotation`. |

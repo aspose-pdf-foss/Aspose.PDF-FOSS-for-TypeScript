@@ -47,11 +47,11 @@ export function stampCaption(n: string): string {
 
 /** Largest font size for `bytes` fitting ~60% of the box height and 85% of its
  *  width. */
-function labelSize(bytes: Uint8Array, w: number, h: number): number {
+function labelSize(bytes: Uint8Array, w: number, h: number, minimum: number): number {
   let size = Math.min(h * 0.6, 24);
   const avail = w * 0.85;
   const tw = measure(STAMP_FONT, bytes, size);
-  if (tw > avail && tw > 0) size = Math.max(4, (size * avail) / tw);
+  if (tw > avail && tw > 0) size = Math.max(minimum, (size * avail) / tw);
   return size;
 }
 
@@ -75,10 +75,25 @@ export function stampLabelBody(
   const bw = Math.max(1, Math.min(w, h) * 0.04);
   const half = bw / 2;
   const bytes = encodeWinAnsi(label);
-  const size = labelSize(bytes, w, h);
+  return `${stroke} ${num(bw)} w ${num(half)} ${num(half)} ${num(w - bw)} ${num(h - bw)} re S\n`
+    + centeredLabel(w, h, bytes, fill, fontKey, 4);
+}
+
+/** A watermark has no rubber-stamp frame. Reject a lossy label before
+ *  attaching the annotation so the printed wording matches the input. */
+export function watermarkLabelBody(
+  w: number, h: number, label: string, color: readonly number[], fontKey: string,
+): string {
+  if (typeof label !== 'string' || !label.trim()) throw new TypeError('watermark text must be nonempty');
+  const bytes = encodeWinAnsi(label);
+  if (bytes.length !== label.length) throw new TypeError('watermark text must be WinAnsi');
+  return centeredLabel(w, h, bytes, colorOps(color)[1], fontKey, 0);
+}
+
+function centeredLabel(w: number, h: number, bytes: Uint8Array, fill: string, fontKey: string, minimum: number): string {
+  const size = labelSize(bytes, w, h, minimum);
   const tw = measure(STAMP_FONT, bytes, size);
   const x = (w - tw) / 2;
   const y = (h - size) / 2 + size * 0.2;
-  return `${stroke} ${num(bw)} w ${num(half)} ${num(half)} ${num(w - bw)} ${num(h - bw)} re S\n`
-    + `BT /${fontKey} ${num(size)} Tf ${fill} ${num(x)} ${num(y)} Td ${serializeString(bytes)} Tj ET`;
+  return `BT /${fontKey} ${num(size)} Tf ${fill} ${num(x)} ${num(y)} Td ${serializeString(bytes)} Tj ET`;
 }

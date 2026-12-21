@@ -21,6 +21,12 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ### Added
 
+- **[Read, create and flatten Watermark annotations](README.md#add-a-watermark-annotation).**
+  `Page.AddWatermarkAnnotation` accepts text or image bytes. The mark
+  stays independently addressable in `Page.Annotations` alongside rubber
+  stamps. Imported artwork and custom dictionary entries survive edits.
+  (r9r0.7)
+
 - **[Preview and flatten RichMedia](README.md#preview-and-flatten-richmedia).**
   `Page.AddRichMedia` draws a supplied poster or a framed play symbol.
   Video and sound annotations can store a custom player separately from

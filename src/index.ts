@@ -76,7 +76,7 @@ export type { AddLayerOptions, LayerState, LayerUsage, UsageContext, UsageEvent 
 export type { FlattenLayersReport } from './ocflatten.js';
 export type { PagesToImagesOptions, SanitizeOptions, SanitizeReport } from './sanitize.js';
 export {
-  Annotation, TextAnnotation, StampAnnotation, MarkupAnnotation, LinkAnnotation, FileAttachmentAnnotation,
+  Annotation, TextAnnotation, StampAnnotation, WatermarkAnnotation, MarkupAnnotation, LinkAnnotation, FileAttachmentAnnotation,
   SoundAnnotation, MovieAnnotation, ScreenAnnotation, RichMediaAnnotation,
   RedactAnnotation, CaretAnnotation, LineAnnotation, PolyAnnotation, SquareCircleAnnotation, InkAnnotation, FreeTextAnnotation,
   PrinterMarkAnnotation, TrimMarkAnnotation, BleedMarkAnnotation, RegistrationMarkAnnotation, ColorBarAnnotation, PageInformationAnnotation,
@@ -84,7 +84,7 @@ export {
 export { MediaAsset } from './media.js';
 export type { MediaFile, MediaRendition, SoundOptions, MovieOptions, ScreenOptions, RichMediaOptions } from './media.js';
 export type {
-  TextNoteOptions, AnnotationReplyOptions, ReplyType, StampAnnotationOptions, MarkupOptions, MarkupType,
+  TextNoteOptions, AnnotationReplyOptions, ReplyType, StampAnnotationOptions, WatermarkAnnotationOptions, MarkupOptions, MarkupType,
   AnnotationState, AnnotationStateModel, AnnotationStateReplyOptions,
   LinkOptions, LinkAction, LinkHighlightMode, FileAttachmentOptions, RedactAnnotationOptions, CaretOptions,
   FreeTextOptions, InkOptions, LineOptions, PolygonOptions, PolylineOptions, SquareCircleOptions,

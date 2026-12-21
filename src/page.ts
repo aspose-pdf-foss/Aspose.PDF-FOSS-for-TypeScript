@@ -54,6 +54,7 @@ import {
   Annotation, wrapAnnotation, addTextNote, TextAnnotation, TextNoteOptions,
   addPrinterMarks, type PrinterMarkAnnotation,
   addStamp, StampAnnotation, StampAnnotationOptions,
+  addWatermarkAnnotation, WatermarkAnnotation, WatermarkAnnotationOptions,
   addHighlight, addUnderline, addStrikeOut, addSquiggly, MarkupAnnotation, MarkupOptions,
   addLink, LinkAnnotation, LinkOptions,
   addFileAttachment, FileAttachmentAnnotation, FileAttachmentOptions,
@@ -373,6 +374,12 @@ export class Page {
    *  `name` (standard stamp), `text` (custom text), or `image` (JPEG/PNG bytes). */
   AddStamp(opts: StampAnnotationOptions): StampAnnotation {
     return addStamp(this.doc, this, opts);
+  }
+
+  /** Add a printable /Watermark with a text or image appearance.
+   *  It remains in Annotations until removed or flattened. */
+  AddWatermarkAnnotation(opts: WatermarkAnnotationOptions): WatermarkAnnotation {
+    return addWatermarkAnnotation(this.doc, this, opts);
   }
 
   /** Add prepress trim, bleed, registration, color-bar or page information marks. The page
