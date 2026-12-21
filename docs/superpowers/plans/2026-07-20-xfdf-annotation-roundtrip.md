@@ -1,8 +1,9 @@
 # XFDF / FDF Annotation Round-Trip Implementation Plan
 
-> `yuk` · The [Acrobat stamp check](../../../test/fixtures/xfdf/README.md#verify-the-stamp)
-> covers COS XML import. XFDF export still writes a single PDF object.
-> Use [FDF for nested streams](../../../README.md#preserve-annotation-artwork-in-xfdf).
+> The [Acrobat stamp check](../../../test/fixtures/xfdf/README.md#verify-the-stamp)
+> covers COS XML import (`yuk`) and re-export (`v0nv`). The [current XFDF writer](../../../README.md#preserve-annotation-artwork-in-xfdf)
+> keeps the single-object fragment for simple appearances and uses COS XML
+> when the normal appearance contains nested streams.
 
 > **For agentic workers:** REQUIRED SUB-SKILL: Use superpowers:subagent-driven-development (recommended) or superpowers:executing-plans to implement this plan task-by-task. Steps use checkbox (`- [ ]`) syntax for tracking.
 
@@ -1423,6 +1424,10 @@ git commit -m "feat(xfdf): write annotations through the attribute table"
 ---
 
 ### Task 6: XFDF read, and the `<appearance>` codec
+
+> The original code below covers simple appearances. For nested resources,
+> follow the [current transport rules](../specs/2026-07-20-xfdf-annotation-roundtrip-design.md#appearance-transport)
+> and [public import and export tests](../../../test/xfdfannot.test.ts).
 
 The table drives the reverse direction. Appearance transport is added here in both directions at once, since writer and reader define one codec.
 

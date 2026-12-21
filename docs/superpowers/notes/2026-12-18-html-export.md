@@ -63,6 +63,7 @@ character map and no glyph for `A`. [The registry](../../../src/htmlfontembed.ts
 now uses `gidToCp` to write the span and `cpToGid` to supply
 [the writer](../../../src/sfntwrite.ts). Both literal and generated
 private-use characters occupy a place in the latter map.
+See the [assignment rules](../specs/2026-07-16-html-font-embedding-design.md#hybrid-codepoint-assignment).
 
 Run the [fixed embed tests](../../../test/html.test.ts) with the command
 above. For each fixture, read the span in fixed HTML with `fonts: 'embed'`.
@@ -70,6 +71,11 @@ Decode the inline WOFF, then repeat with the asset referenced by the CSS
 in the split bundle's `page-1.html`. Unpack each font with
 [`sfntFromWoff`](../../../src/woff.ts) and [`parseSfnt`](../../../src/sfnt.ts).
 Call `cmapLookup` for each span code point in order.
+
+Running the README's `exportWithFonts` on the three single-letter fixtures
+and the single ligature produced one WOFF asset per export. In each case
+the asset bytes matched the decoded inline font. The table gives the
+independent glyph check, including the collision and CID regression cases.
 
 | Fixture | Span | Expected glyph IDs |
 |---|---|---|
@@ -80,7 +86,8 @@ Call `cmapLookup` for each span code point in order.
 | `buildWholeFontPdf('<00020001>')` | U+E000, U+E001 | 2, 1 |
 
 In the ligature fixture, `A` decodes to “ffi” and `B` to U+E000. Each
-glyph must remain addressable whichever comes first. For non-Identity
+glyph must remain addressable whichever comes first. The span can copy
+as private-use text even when the glyphs display correctly. For non-Identity
 encoding, [check two codes sharing one CID](../../../test/raster-cid-encoding.test.ts).
 For Type 1, compare the converted outline of `B` with the original after
 the converter moves `.notdef` to glyph zero.

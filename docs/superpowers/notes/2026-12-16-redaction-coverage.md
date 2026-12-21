@@ -17,9 +17,10 @@ Issue `vcc` connects [page search](../../../src/textedit.ts) to
 two-page file. Put `Case` at (72, 700) and `1234` at (72, 680) on page one.
 Write `case 5678` at (72, 700) on page two and set the title to `Dispatch`.
 
-1. Preview the pattern on each page with `ignoreCase`, `wholeWord` and
-   `includeHidden` set to `true`. The first page yields one match with
-   two quads, the second one match with one quad.
+1. Run the README preview on each page with `ignoreCase`, `wholeWord` and
+   `includeHidden` set to `true`. Filter on `m.quads.length > 0` before
+   flattening. The observed `[count, boxes.length]` pairs were `[1, 2]`
+   and `[1, 1]`. The two pages supply three boxes for two matches.
 2. Run `redactCases` on fresh bytes. The returned count was 2. After
    reopening the full save, both pages returned empty strings from
    `GetText()` and `GetMetadata().title` was absent.
@@ -27,6 +28,8 @@ Write `case 5678` at (72, 700) on page two and set the title to `Dispatch`.
    Only the lookahead yields a search match on page one. Its `quads` and
    `hits` are empty. Since `g0rl`, both patterns return zero from
    `RedactText` and `MarkRedactText` and leave the title and text intact.
+   See the [selection rule](../specs/2026-07-03-search-driven-redaction-design.md#behavior)
+   before comparing a redaction count with the length of a search result.
 
 The [regression fixture](../../../test/redact-search.test.ts) positions
 `Case` and `1234` apart on one line and `Keep` on the next. Page two

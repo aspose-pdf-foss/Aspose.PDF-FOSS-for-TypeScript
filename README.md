@@ -493,6 +493,7 @@ configure [field actions](#set-field-actions), set [text editing flags](#set-tex
   separately on the catalog.
 - **[Page transitions](#add-page-transitions)** — Request a full-screen presentation
   with `doc.PageMode`. Set the effect and auto-advance time independently on each page.
+- **[Preview annotation imports](#preview-annotation-imports)** from multiple PDFs. Map review pages, filter by author and subtype, and check name conflicts without changing any document.
 - **[Media annotations](#store-and-inspect-media)** store sound samples, movie references, screen renditions and named rich-media assets. Inspect their settings and extract the embedded bytes on demand.
 - **Embedded files / attachments** — embed files at the document level (`AddAttachment` / `GetAttachments` / `RemoveAttachment`, surfaced in a viewer's attachments panel via the `/Names /EmbeddedFiles` tree) or as on-page `FileAttachment` annotations (`page.AddFileAttachment`). Bytes are `FlateDecode`-compressed by default (`compress: false` to store raw); `/Params` carries `/Size`, an MD5 `/CheckSum`, and creation/modification dates.
 - **Portfolios (collections)** — `SetCollection` / `GetCollection` / `RemoveCollection` author the `/Root /Collection` presentation layer over the attachments: a column schema (built-in `filename` / `size` / dates plus custom `string` / `date` / `number` fields), view mode (`details` / `tile` / `hidden`), sort field, and initial document. Per-file custom values are set on the attachment handle via `Attachment.SetField(name, value)`.
@@ -5668,12 +5669,17 @@ body, so the two annotation searches can return overlapping results.
 
 | Method | Text searched | Result per match |
 |---|---|---|
-| `page.Search(find, opts?)` | Page content, including Form XObjects | `text`, one `quads` entry per line and the contributing glyph `hits` |
+| `page.Search(find, opts?)` | Page content, including Form XObjects | `text`, the contributing glyph `hits` and one rectangle in `quads` per line with matched glyphs |
 | `page.SearchAnnotations(find, opts?)` | Each visible annotation's normal appearance (`/AP`), including painted field values | `annot`, `text` and per-line `quads` |
 | `page.SearchAnnotationText(find)` | Stored entries on every annotation, including hidden ones | `annot`, `key`, the full searched `value` and matched `text` |
 
 All three accept a literal string or a regular expression. A regular
 expression finds every occurrence even without the `g` flag.
+
+Page search also reports positions and inferred separators. For example,
+`page.Search(/(?=Case)/)` finds the position before each `Case`. Its
+matches have empty `hits` and `quads`. Use `/Case/` to select the word
+itself for [text redaction](#redact-matching-text).
 
 #### Scope a search to a rectangle
 
@@ -6286,8 +6292,8 @@ keep their positions. The region can also affect images, paths and annotations.
 #### Redact matching text
 
 `page.RedactText(find, opts?)` edits one page. `doc.RedactText(find, opts?)`
-searches each page independently and sums the counts. Both methods count
-each match with at least one glyph rectangle once.
+searches each page independently and sums the counts. A match counts
+once if it has at least one glyph rectangle.
 A literal string matches exactly by default. Use `ignoreCase` or `wholeWord`
 to change the matching rules. A regular expression finds all occurrences
 even without `g`.
@@ -6316,17 +6322,27 @@ export function redactCases(input: Uint8Array) {
 }
 ```
 
-To preview the same page text, use `page.Search(find, { includeHidden: true })`
-with the same `region`, `ignoreCase` and `wholeWord` settings. Both
-`RedactText` and [`MarkRedactText`](#redact-content) include hidden layers.
+To preview the count for `RedactText` or [`MarkRedactText`](#mark-then-apply),
+include hidden layers and use the same `region`, `ignoreCase` and `wholeWord`
+settings. For the case references above, use this search on each page.
+
+```ts
+const matches = page.Search(/Case\s+\d{4}/, {
+  includeHidden: true, ignoreCase: true, wholeWord: true,
+});
+const targets = matches.filter(m => m.quads.length > 0);
+const count = targets.length;
+const boxes = targets.flatMap(m => m.quads);
+```
+
+| What the pattern matches | Count on that page | Review marks |
+|---|---|---|
+| Only a zero-width position, inferred space or inferred line break | 0 | None |
+| One space drawn by the font with a glyph rectangle | 1 | One |
+| One case reference spanning two lines | 1 | One with two quads |
+
 `region` filters glyph centres before layout. A removal box can extend
 past the region and touch neighbouring glyphs, artwork or annotations.
-
-**Only matches with glyph rectangles count.** `Search` can also find a
-zero-width position such as `/(?=Case)/`, or a space or line break inferred
-from layout. When `match.quads` is empty, both redaction methods skip the
-match. A space drawn by a font can have a rectangle and still counts.
-To preview the count, filter search results with `m => m.quads.length > 0`.
 See [the saved results](docs/superpowers/notes/2026-12-16-redaction-coverage.md#search-matches-and-removal-boxes).
 [Check the saved PDF](#check-the-saved-redaction) and
 [search annotation appearances separately](#search-text). Use explicit
@@ -8160,11 +8176,16 @@ can depend entirely on that drawing.
 | Single PDF object containing the normal appearance stream | Reads the stream | Writes this format when the stream contains no other streams |
 | COS XML with `<DICT KEY="AP">` and `<STREAM KEY="N">` | Reads the stream and nested resources | Writes this format for nested streams, including stamp images and soft masks |
 
-The exporter chooses the format for each stream-valued `/AP /N`. COS XML
-stores the original stream bytes as raw hex and keeps their PDF filters.
-Import also accepts decoded `ASCII` data. COS XML supports up to 64 levels
-below the normal stream. Deeper nested artwork raises `UnsupportedFeatureError`
-on export.
+The exporter chooses the format for each annotation. It carries a
+stream-valued `/AP /N` only. Named appearance states, rollover and
+down appearances are outside this XFDF path. A stamp with an image and a
+soft mask can travel in the same file as a simple drawing.
+
+COS XML stores the original stream bytes as raw hex and keeps their PDF
+filters. Import also accepts decoded `ASCII` data and drops its filter.
+Export raises `UnsupportedFeatureError` if a nested appearance exceeds
+64 levels below the normal stream or contains a name that XML cannot
+represent. Use FDF when you need the full appearance dictionary.
 
 The [Acrobat sample](test/fixtures/xfdf/README.md) verifies the structure
 and bytes through this library's import and export. Check the recipient's
@@ -9221,6 +9242,52 @@ predicate. Removal deletes the marked content along with its delimiters.
 Enumerate again after editing because operator positions can shift and a
 stale handle can throw `RangeError`. For unmarked repeated content,
 `doc.FindWatermarks()` reports candidates that need review.
+
+### Preview Annotation Imports
+
+Use the destination document to preview comments from several reviewed
+copies. In this example the second reviewer added a cover sheet, so their
+page 2 belongs on page 1 of the original.
+
+```ts
+const original = Document.Open(originalBytes);
+const plan = original.PreviewAnnotationImport([
+  { document: Document.Open(firstReviewBytes) },
+  { document: Document.Open(secondReviewBytes), pageMap: new Map([[2, 1]]) },
+], {
+  subtypes: ['Text', 'Highlight'],
+  authors: ['Ada', 'Sam'],
+  onNameCollision: 'rename',
+});
+
+for (const item of plan.items) {
+  console.log(item.sourceIndex, item.sourcePage, item.targetPage, item.name, item.targetName);
+}
+for (const skip of plan.skipped) console.log(skip.sourceIndex, skip.sourcePage, skip.reason);
+```
+
+Page numbers start at 1. Omit `pageMap` to match every source page by
+number. A map selects only its listed pages. An empty map selects none.
+Each missing page produces one `missingSourcePage` or `missingTargetPage`
+entry for that mapping. Invalid page numbers such as zero throw `RangeError`.
+
+Both result arrays follow input order, then ascending source page, then
+the original PDF's `/Annots` order. `sourceIndex` and `annotationIndex`
+start at 0. The latter counts malformed slots too. Use these indices and
+`sourcePage` together to identify a comment across copies with identical
+PDF object numbers.
+
+- Filters match exact, case-sensitive PDF subtype names and `/T` author
+  strings. Omit either filter to allow all values. An empty list matches
+  none. Widgets are always skipped. Replies and popups are evaluated
+  individually, even when their parent matches.
+- Each destination page has its own set of `/NM` names. Existing annotations
+  and earlier selections reserve names. The default `'skip'` reports
+  `duplicateName`. With `'rename'`, a second `review` becomes `review-2`,
+  then `review-3`, skipping occupied names. Unnamed annotations stay unnamed.
+- The preview returns plain data. It leaves all PDFs unchanged and copies
+  no page content, annotations or appearance resources. It does not check
+  whether linked objects can be copied.
 
 ### Create and Search Annotations
 
@@ -12102,10 +12169,16 @@ links to `assets/*.woff` and shares identical files. Keep those paths intact.
 A document with only unembedded fonts can produce an empty `fontFiles` list.
 
 The exporter rebuilds the character map without reducing the font to
-the glyphs on each page. This can increase output size. A glyph for
-multiple characters or one that shares a character with another glyph
-can receive a private-use code point. Check selection, copy and search
-alongside appearance. See [font export checks](docs/superpowers/notes/2026-12-18-html-export.md#check-embedded-fonts),
+the glyphs on each page. This can increase output size. It reuses the
+same span character for repeated uses of a glyph in one font. For example,
+an `ffi` ligature can appear as U+E000 in the HTML. If another glyph
+already uses U+E000, the exporter chooses the next unused character.
+The WOFF maps each character to its glyph. Copying or searching the
+HTML can still produce different text from the PDF.
+
+If letters are missing in an older export, regenerate the HTML and its
+font assets together from the PDF. Keep each page's CSS references paired
+with the generated WOFF files. See [font export checks](docs/superpowers/notes/2026-12-18-html-export.md#check-embedded-fonts),
 the [EOT review](docs/superpowers/notes/2026-12-09-eot-demand.md) and
 [stylesheet fonts for HTML import](#use-stylesheet-fonts-in-html-import).
 
@@ -13164,7 +13237,7 @@ Use a fresh signal for a retry.
 
 The public entry points are organized around `Document` and `Page` (the core object model),
 `StdFont`/`EmbeddedFont` (text authoring), `Annotation` and `Field` (interactive content), and
-per-capability builders such as `PageGraphics`, `Flow` and `Table` — 683 public types plus 188
+per-capability builders such as `PageGraphics`, `Flow` and `Table` — 688 public types plus 188
 functions, classes and constants, grouped below by capability. Every name `index.ts` exports appears in one
 of these tables.
 
@@ -13657,7 +13730,7 @@ for work-unit boundaries and mutation/lifetime rules.
 | `TextFieldInit` | Set [`fileSelect`, `richText` and `richTextValue`](#create-file-selection-and-rich-text-fields). Editing flags include [`doNotSpellCheck` and `doNotScroll`](#set-text-editing-flags). Both default to false. |
 | `TextFragment` | Positioned run with `text`, `quad`, font information, optional [`bold`, `italic` and `script`](#read-emphasis-and-script-position) and optional `vertical: true` for a [vertical column](#read-cjk-text-and-vertical-columns). |
 | `TextLine` | Joined text, fragments, bounds and optional `styles` with half-open ranges in `text`. |
-| `TextMatch` | Matched `text`, one rectangle in `quads` per line and [glyph `hits`](#inspect-the-content-behind-a-match) in reading order. Search again after editing. |
+| `TextMatch` | Matched `text`, per-line `quads` and [glyph `hits`](#inspect-the-content-behind-a-match) in reading order. Both arrays can be empty. [Text redaction](#redact-matching-text) skips matches with no rectangles. |
 | `TextRecord` | A word or match with a source page, UTF-16 range, surrounding context and page-space line rectangles. |
 | `TextRecordOptions` | Optional `find`, 1-based `pages`, `contextChars`, and the applicable page search settings. |
 | `TextRecordPage` | A source page number and the assembled text indexed by that page's records. |
@@ -13756,6 +13829,11 @@ for work-unit boundaries and mutation/lifetime rules.
 | Class | Description |
 |---|---|
 | `Annotation` | A live, mutable handle over an annotation dictionary. |
+| `AnnotationImportSource` | Source `document` and optional one-based `pageMap` from source to destination. |
+| `AnnotationImportOptions` | Exact `subtypes` and `authors` filters and an `onNameCollision` policy of `'skip'` or `'rename'`. |
+| `AnnotationImportPlan` | Ordered `items` and `skipped` results from [previewing annotation imports](#preview-annotation-imports). |
+| `AnnotationImportItem` | Source and annotation indices, source and destination pages, subtype, and optional author, name and proposed target name. |
+| `AnnotationImportSkip` | Mapping or annotation with a reason code for a missing page, malformed list or entry, duplicate reference or name, widget or filter mismatch. |
 | `AnnotationReplyOptions` | Required `contents` and optional `author` and `rect` for `annotation.AddReply`. |
 | `AnnotationState` | `Marked` or `Unmarked`, or one of `Accepted`, `Rejected`, `Cancelled`, `Completed`, and `None`. |
 | `AnnotationStateModel` | `Marked` or `Review`. |
@@ -14607,6 +14685,7 @@ method and property grouped by the object it belongs to, each with a one-line de
 | `doc.FlattenTransparency(options?)` | Rasterize eligible selected pages at the requested DPI and return affected page numbers and skip reasons. Searchable text is retained by default. |
 | `doc.Validate(options?)` / `doc.Repair()` | Check the page tree's structural integrity → `ValidationReport`; fix what it reports in place → the `ValidationIssue[]` it fixed (`[]`, touching nothing, on a sound document) |
 | `doc.ValidateNavigation(options?)` | Audit local links, bookmarks, named destinations and action chains. Returns a `ValidationReport` with a stable `rule` and source `path` for each finding. |
+| `doc.PreviewAnnotationImport(sources, options?)` | Return an [`AnnotationImportPlan`](#preview-annotation-imports) without modifying the source or destination PDFs. |
 | `doc.PreviewTextLinks(options?)` / `doc.ApplyTextLinks(options?)` | Preview or apply link annotations over existing text. Both return a `TextLinkReport`. |
 | `doc.AddPage(source?)` / `doc.InsertPage(at, source?)` | Append/insert a blank page (A4, or a `PageFormat` size), or a copy of a `Page` source |
 | `doc.RemovePage(numberOrPage)` | Remove a page |
@@ -14841,7 +14920,7 @@ method and property grouped by the object it belongs to, each with a one-line de
 | `doc.SaveXml()` | Return [retained generator templates](#reuse-a-generator-template) as a UTF-8 `Uint8Array` in binding order. Throws `UnsupportedFeatureError` without a successful `BindXml` call on this document. |
 | `doc.AddXlsx(bytes, options?)` | Append visible worksheets from a `Uint8Array` as [static pages](#import-excel-worksheets-as-pdf-pages) by default or [interactive forms](#import-worksheets-as-interactive-forms) on request. Returns `XlsxImportResult`. |
 | `doc.GetTables(options?)` | Return `Table[]` grouped by structure owner or column alignment. Joined tables have `pageSpans`. Use [`stitch: false`](#check-tables-across-page-breaks) to read per-page slices without editing tags. |
-| `page.Search(find, options?)` | Find a string or regular expression and return its text, per-line quads, and glyph hits. With `{ actualText: true }`, a match on any part of a replacement returns every glyph it covers. [Outline recovery](#recover-unmapped-text-from-glyph-outlines) marks inferred hits. See `SearchOptions` for region, case, word and visibility options. |
+| `page.Search(find, options?)` | Return `TextMatch[]` for a string or regular expression, including [matches without glyphs](#search-text). With `{ actualText: true }`, a match on any part of a replacement returns every glyph it covers. [Outline recovery](#recover-unmapped-text-from-glyph-outlines) marks inferred hits. Search again after editing. |
 | `page.SearchAnnotations(find, options?)` | Search each visible appearance in annotation order. Returns `AnnotationMatch[]`. Supports [`region`](#scope-a-search-to-a-rectangle), `ignoreCase` and `wholeWord`. Visibility filtering still applies with `includeHidden`. |
 | `page.SearchAnnotationText(find)` | Search [stored text](#search-stored-annotation-text) in `/Contents`, `/T`, `/Subj` and `/RC` on every annotation. Returns `AnnotationTextMatch[]` without geometry. |
 | `richTextToPlain(markup, opts?)` | The plain text of an XHTML rich-text fragment (`/RC`, `/RV`), or `undefined` when it will not parse. Never throws |

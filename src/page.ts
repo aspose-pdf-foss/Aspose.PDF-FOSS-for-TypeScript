@@ -690,9 +690,11 @@ export class Page {
 
   /** Find every occurrence of `find` (a literal string or RegExp) in the page's
    *  text, using the same word/line assembly as `GetText`. Each match carries the
-   *  matched substring, one page-space quad per line it spans, and the glyph
-   *  events behind it (op provenance). With `actualText: true`, any part of a
-   *  replacement matches the full span's glyphs. `glyphRecovery` marks
+   *  matched substring, a box per line with matched glyphs and the glyph
+   *  events behind it. Matches without glyphs have empty `quads` and `hits`.
+   *  {@link RedactText} and {@link MarkRedactText} skip those matches.
+   *  With `actualText: true`, any part of a replacement matches the full
+   *  span's glyphs. `glyphRecovery` marks
    *  inferred hits while preserving source codes and positions.
    *  A `region` filters glyph centres before assembling lines. Its edges
    *  are inclusive. A RegExp is always applied globally. Set `includeHidden`

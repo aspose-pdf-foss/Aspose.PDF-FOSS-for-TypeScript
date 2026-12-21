@@ -2,6 +2,8 @@
 
 > Historical plan. For `kkh`, see [fixed HTML font options](../../../README.md#embed-fonts-in-fixed-html)
 > and [checks for WOFF, bundles and Type 1](../notes/2026-12-18-html-export.md#check-embedded-fonts).
+> [`6c88`](../notes/2026-12-18-html-export.md#verify-the-character-map) supersedes
+> the map construction in Task 4 and the container-only checks in Task 5.
 
 > **For agentic workers:** REQUIRED SUB-SKILL: Use superpowers:subagent-driven-development (recommended) or superpowers:executing-plans to implement this plan task-by-task. Steps use checkbox (`- [ ]`) syntax for tracking.
 
@@ -601,6 +603,10 @@ git commit -m "feat(kkh): sfntToWoff — WOFF 1.0 writer"
 
 ## Task 4: raster exports + `htmlfontembed.ts` — `EmbeddedFontRegistry`
 
+> The code below records the original implementation. The [current registry](../../../src/htmlfontembed.ts)
+> uses `gidToCp` for spans and `cpToGid` for both character allocation and
+> `buildCmap`. Passing `gidToCp` to the writer reverses the lookup.
+
 **Files:**
 - Modify: `src/raster.ts` (add `export` keywords only)
 - Create: `src/htmlfontembed.ts`
@@ -858,6 +864,10 @@ git commit -m "feat(kkh): EmbeddedFontRegistry + raster gidForCode/buildGlyphSou
 ---
 
 ## Task 5: Wire into `htmlfixed.ts` / `html.ts`, end-to-end tests, README
+
+> The [current tests](../../../test/html.test.ts) look up the characters
+> in each span through the inline and bundled WOFF. A reversed map still
+> passes the original size check below.
 
 **Files:**
 - Modify: `src/html.ts` (add `fonts` to `HtmlOptions`; thread to `fixedBody`; append embed CSS)

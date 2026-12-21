@@ -24,10 +24,10 @@ a nested `SMask` stream) and the real element set (`DICT` `STREAM` `ARRAY` `INT`
 
 ## Verify the stamp
 
-For `yuk`, exercise the [decoder](../../../src/cosxml.ts) and the
-[annotation import path](../../../README.md#preserve-annotation-artwork-in-xfdf)
-separately. The file here contains **decoded XML**. For a public API
-check, base64-encode it once and put it inside a new XFDF envelope.
+Exercise [COS XML](../../../src/cosxml.ts) through [XFDF import and export](../../../README.md#preserve-annotation-artwork-in-xfdf)
+(`yuk`, `v0nv`). The fixture contains **decoded XML**. Run the example
+from the repository root so it can read the sample. Base64-encode it
+once before adding it to the XFDF envelope.
 
 ```ts
 import { readFileSync } from 'node:fs';
@@ -39,17 +39,30 @@ const bytes = Buffer.from(
   '<stamp page="0" rect="0,0,512,512"><appearance>' + payload +
   '</appearance></stamp></annots></xfdf>'
 );
-const doc = Document.New();
-doc.AddPage();
-const report = doc.ImportXfdf(bytes, { annotations: true });
-console.log(report.importedAnnots, report.skippedAnnots);
-const saved = Document.Open(doc.Save());
-console.log(saved.Pages[0].Annotations[0].Dict.has('AP')); // true
-saved.Close();
-doc.Close();
+
+function importStamp(xfdf: Uint8Array) {
+  const doc = Document.New();
+  try {
+    doc.AddPage();
+    const report = doc.ImportXfdf(xfdf, { annotations: true });
+    console.log(report.importedAnnots, report.skippedAnnots);
+    return Document.Open(doc.Save());
+  } finally {
+    doc.Close();
+  }
+}
+
+const source = importStamp(bytes);
+const exported = source.ExportXfdf({ annotations: true });
+source.Close();
+const target = importStamp(exported);
+console.log(target.Pages[0].Annotations[0].Dict.has('AP')); // true
+target.Close();
 ```
 
-Expect one `Stamp` on page index 0 and no skips. Check `/AP /N` for
+Expect one `Stamp` on page index 0 and no skips in each report. The
+input has no annotation name. Export assigns one, so the second report
+includes a `name`. Check `/AP /N` for
 `/Subtype /Form`, `/BBox [0 0 512 512]` and `/xobj1 Do` in the 68-byte
 body. Follow `/Resources /XObject /xobj1` to the JPEG and its `/SMask`.
 The shortened image bodies support a structural check only. They cannot
@@ -62,11 +75,9 @@ missing `N` stream makes the appearance unusable. Replace the payload
 with `@@@` and compare a stamp with a square. Both import without a skip.
 Only the square gets a replacement drawing.
 
-For `v0nv`, call `saved.ExportXfdf({ annotations: true })` before closing
-the reopened document. Decode the exported `<appearance>` once. Expect
+Decode the `<appearance>` in `exported` once. Expect
 `<DICT KEY="AP">` with a `<STREAM KEY="N">` child. Each `DATA` element
-has `ENCODING="HEX" MODE="RAW"`. Import the XFDF into a fresh one-page
-document and save and reopen again. Check the 68-byte drawing and
+has `ENCODING="HEX" MODE="RAW"`. In `target`, check the 68-byte drawing and
 the following resources under its `/Resources /XObject` dictionary.
 
 | Resource | Filter | Raw bytes in hex |

@@ -1,9 +1,9 @@
 # Search-driven Redaction (`RedactText`) Implementation Plan
 
-> `vcc` shipped. [Current search redaction](../../../README.md#redact-matching-text)
-> includes hidden layers. The document method gathers all targets before
-> editing, with placement checks when several pages match. The loop in
-> the original implementation steps predates these checks.
+> Historical implementation plan for `vcc`. [Current search redaction](../../../README.md#redact-matching-text)
+> includes hidden layers and skips empty `quads` before counting (`g0rl`).
+> The original loop below predates that filter and the document method's
+> placement checks across pages. See [current behavior](../specs/2026-07-03-search-driven-redaction-design.md#behavior).
 
 > **For agentic workers:** REQUIRED SUB-SKILL: Use superpowers:subagent-driven-development (recommended) or superpowers:executing-plans to implement this plan task-by-task. Steps use checkbox (`- [ ]`) syntax for tracking.
 
@@ -17,8 +17,8 @@
 
 - Zero runtime dependencies — only `node:` built-ins. ESM + NodeNext (`.js` specifiers).
 - Reuse `RedactOptions` (`color`, `scrubMetadata`) — no new option types.
-- Return value is the occurrence count (number of `TextMatch`), mirroring `ReplaceText`.
-- No matches ⇒ no-op: no content rewrite, no metadata scrub, return `0`.
+- Count each match with glyph rectangles once, even across lines.
+- With no such matches, return `0` and leave content and metadata untouched.
 - Errors inherit from `redactPage`/`checkRect` (`TypeError` for a malformed rect, `UnsupportedFeatureError` for a partially-covered image).
 - Run `npm run typecheck` and `npm test` green before closing.
 - Keep `README.md` in sync.
@@ -242,7 +242,8 @@ Run: `bd close aspose-pdf-foss-for-ts-vcc`
 
 ## Notes for the implementer
 
-- `TextMatch.quads` is already one page-space box per line; `flatMap` over all matches gives the flat `Rect[]` `redactPage` expects — no per-line handling needed.
-- Do not short-circuit `scrubMetadata` on a real redaction; only the *no-match* path skips it (return 0 before touching anything).
+- [`redactionMatches`](../../../src/redact.ts) filters empty `quads` before
+  counting. Flatten only the retained matches into the `Rect[]` for `redactPage`.
+  Skip that call when there are no boxes, even with `scrubMetadata: true`.
 - `buildMultiStreamPage(streams)` builds a page with a Helvetica `/F1`, so `searchText` resolves glyph quads via Standard-14 metrics — the fixtures need no extra font setup.
 - The marker-fill assertion uses `rg` (RGB fill) because `paintRedactionBoxes` emits `<r> <g> <b> rg` before the box; black is `0 0 0 rg`, red is `1 0 0 rg`.

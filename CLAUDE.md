@@ -6227,6 +6227,12 @@ Source (`src/`):
   `pts.length >= 6` guard in `polyBody`, which covered nothing and was
   REMOVED rather than kept — `cloudPath`'s own zero-length-edge guard makes a
   degenerate two-vertex ring harmless, so the check was provably dead.
+- **annotimport.ts** plans `Document.PreviewAnnotationImport` in source,
+  page and raw `/Annots` order. Keep the preview read-only. Read shallow
+  annotation metadata, reserve names per destination page and keep object
+  identity local to the source page. Avoid `collectAnnots` here because it
+  assigns missing names and follows indirect references. The preview
+  leaves page content, appearances and relationships untouched.
 - **formdata.ts**, **fdf.ts**, **xfdf.ts**, **xml.ts**, **annotdata.ts**,
   **fdfannot.ts**, **xfdfannot.ts** — FDF/XFDF data exchange
   (`ExportFdf`/`ExportXfdf`/`ImportFdf`/`ImportXfdf`). Two format-neutral middles

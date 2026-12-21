@@ -1286,6 +1286,11 @@ git commit -m "feat(redact): honour a mark's /RO overlay form on apply (0pvw.1)"
 
 ### Task 8: `MarkRedactText`
 
+> The original loop below predates [`g0rl`](../notes/2026-12-16-redaction-coverage.md#search-matches-and-removal-boxes).
+> [The current implementation](../../../src/redactapply.ts) uses
+> `redactionMatches` to skip results without rectangles before calling
+> `addRedact`. It counts each marked match once, including multiline matches.
+
 **Files:**
 - Modify: `src/redactapply.ts`, `src/page.ts`, `src/document.ts`, `src/index.ts`
 - Modify: `test/redact-apply.test.ts`

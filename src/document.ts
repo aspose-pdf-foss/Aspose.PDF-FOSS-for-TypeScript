@@ -128,6 +128,7 @@ import type { XmlNode } from './xml.js';
 import { OptionalContent, registerCopiedLayers, type Layer } from './ocg.js';
 import { navigationAuditSteps } from './navigationaudit.js';
 import { textLinks, type TextLinkOptions, type TextLinkReport } from './textlinks.js';
+import { previewAnnotationImport, type AnnotationImportSource, type AnnotationImportOptions, type AnnotationImportPlan } from './annotimport.js';
 import { buildPages, PageTree } from './pagetree.js';
 import { checkPageTree, checkPageTreeSteps } from './pagecheck.js';
 import type { ValidationIssue } from './validation.js';
@@ -1731,7 +1732,9 @@ export class Document {
   /** Export AcroForm values and optional annotations as XFDF. Set respectNoExport to
    *  skip flagged fields without suppressing annotations. A normal appearance
    *  travels as a base64 PDF fragment, or as base64 COS XML when it contains
-   *  nested streams such as a stamp's image and soft mask. */
+   *  nested streams such as a stamp's image and soft mask. Only stream-valued
+   *  /AP /N entries travel this way. For the whole /AP dictionary use
+   *  {@link ExportFdf} with `annotations: true`. */
   ExportXfdf(opts: ExportFormDataOptions = {}): Uint8Array {
     return writeXfdf(collectFormData(this, opts));
   }
@@ -2210,6 +2213,11 @@ export class Document {
   /** Cooperative counterpart of ValidateNavigation, with the same findings. */
   ValidateNavigationAsync(options: OperationControlOptions = {}): Promise<ValidationReport> {
     return runOperationAsync('ValidateNavigation', options, context => navigationAuditSteps(this, context));
+  }
+
+  /** Plan annotation-only imports into this document without changing any PDF. */
+  PreviewAnnotationImport(sources: readonly AnnotationImportSource[], options: AnnotationImportOptions = {}): AnnotationImportPlan {
+    return previewAnnotationImport(this, sources, options);
   }
 
   /** Locate URLs, email addresses or a literal phrase and describe the proposed link edits. */

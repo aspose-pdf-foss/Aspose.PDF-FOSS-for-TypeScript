@@ -23,6 +23,8 @@ export interface HtmlOptions extends OperationControlOptions {
   /** Fixed mode only. 'map' (default) uses CSS font stacks. 'embed'
    *  emits WOFF for eligible embedded programs and skips fonts with
    *  OS/2 fsType bit 0x0002 set. 'embed-all' bypasses that check.
+   *  Each generated font maps span characters to glyph IDs. A ligature
+   *  can use a private-use character, which affects copy and search.
    *  Check redistribution rights. Standalone HTML inlines the fonts,
    *  bundles can store assets separately and fragments omit font CSS. */
   fonts?: 'map' | 'embed' | 'embed-all';

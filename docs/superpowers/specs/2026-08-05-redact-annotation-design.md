@@ -39,11 +39,17 @@ MarkRedactText(find: string | RegExp, opts?: MarkRedactTextOptions): number
 ApplyRedactions(opts?: ApplyRedactionsOptions): number
 ```
 
-`MarkRedactTextOptions` is `Omit<RedactAnnotationOptions, 'quads' | 'rect'>` —
-the region comes from the search. `ApplyRedactionsOptions` carries
-`scrubMetadata?: boolean` only; the marker colour that `RedactOptions` has is
-not meaningful here, because every applied region takes its colour from its own
-annotation.
+`MarkRedactTextOptions` combines the annotation options except `quads` and
+`rect` with `SearchOptions` except `actualText` and `glyphRecovery`.
+The search forwards `region`, `ignoreCase` and `wholeWord` and always
+includes hidden layers. Like [immediate redaction](2026-07-03-search-driven-redaction-design.md#behavior),
+it skips matches with no glyph rectangles (`g0rl`). A match across two
+lines adds one annotation with two quads. The return value counts
+annotations added.
+
+`ApplyRedactionsOptions` accepts `scrubMetadata` and `keepAnnotations`,
+both false by default. Each applied region takes its colour from the mark.
+Applied marks are consumed even when overlapping annotations are kept.
 
 `RedactAnnotationOptions` reuses the `FreeTextOptions` vocabulary already in
 `annotation.ts`, so the two text-bearing annotations read alike:
@@ -87,7 +93,7 @@ grammar drift apart.
 | `src/annotation.ts` | `RedactAnnotation`, `RedactAnnotationOptions`, `addRedact`, the `wrapAnnotation` case, shared accessor helpers |
 | `src/annotdraw.ts` | `redactMarkBody(qs, color)` — the pending-mark outline |
 | `src/redactapply.ts` | **new**: `applyRedactions`, `paintRedactOverlay`, `markRedactText` |
-| `src/redact.ts` | the `redactRegions` seam; no behaviour change |
+| `src/redact.ts` | Select matches with `redactionMatches` and apply region edits with `redactRegions`. |
 | `src/page.ts`, `src/document.ts`, `src/index.ts` | wiring and exports |
 | `README.md`, `CLAUDE.md` | user-facing docs and the architecture note |
 
@@ -225,7 +231,11 @@ Programmatic fixtures via `test/helpers/`, matching the existing builder style.
    the anchor; `/Repeat` emits more than one draw of the text.
 5. `/RO` precedence, on a hand-built annotation: the form is drawn and the
    `/IC` fill and overlay text are not.
-6. `MarkRedactText` adds one annotation per match and applying clears them all.
+6. [Check page and document marking](../../../test/redact-search.test.ts)
+   with a lookahead, an inferred space and a line break. Each alone
+   returns zero without adding a mark. In a mixed search, check that
+   the multiline match produces one mark, then verify the original text
+   remains until application.
 7. Empty page: `ApplyRedactions()` returns `0` and rewrites nothing.
 8. Validation: `quads` and `rect` together throw and add no annotation.
 9. A tagged `/Redact` annotation is untagged on apply — no surviving `/OBJR`.

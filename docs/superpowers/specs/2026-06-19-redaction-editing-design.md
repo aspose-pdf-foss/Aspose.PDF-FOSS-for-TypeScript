@@ -163,6 +163,11 @@ Update marked content and structure bindings, paint the marker and
 remove touching annotations and fields unless `keepAnnotations` is true.
 Immediate redaction leaves pending marks alone. `scrubMetadata` is opt-in.
 
+Since [`g0rl`](2026-07-03-search-driven-redaction-design.md#behavior),
+`RedactText` skips matches without glyph rectangles. A zero count leaves
+metadata intact even with `scrubMetadata: true`. An explicit
+`page.Redact([], { scrubMetadata: true })` still clears Info and XMP.
+
 Check [the standalone output](../../../README.md#check-the-saved-redaction).
 Compare decoded streams, extracted and accessible text, affected pixels
 and sibling placements. A raw string scan alone cannot cover all encodings.

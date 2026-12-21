@@ -40,13 +40,15 @@ npm test -- test/editcontent.test.ts test/editcontent-own-resources.test.ts test
 2. **Resources and metadata (`638.6`).** Inspect the page and edited Form
    resources. An unused image can disappear after a full rewrite. A font
    named by a surviving `Tf` can remain even if the show was removed.
-   Check `/Info` and catalog XMP with and without `scrubMetadata`. Compare a
-   text search with no matches against an explicit empty rectangle list.
-   A [match with no glyphs](2026-12-16-redaction-coverage.md#search-matches-and-removal-boxes)
-   can also trigger a metadata scrub.
+   Check `/Info` and catalog XMP with and without `scrubMetadata`.
+   With the option enabled, an absent query and a [match with no glyphs](2026-12-16-redaction-coverage.md#search-matches-and-removal-boxes)
+   both leave metadata intact (`g0rl`). An explicit call to
+   `page.Redact([], { scrubMetadata: true })` clears both.
 3. **Marker and public API (`638.7`, `638.8`).** Check black and custom RGB
    fills. Verify the rectangle against its two corners. `doc.Redact(1, ...)`
-   targets `doc.Pages[0]`. An incremental save after redaction must fail.
+   targets `doc.Pages[0]`. An incremental save must fail after a redaction
+   edit. Verify it still succeeds on an otherwise untouched file after a
+   search with no removal boxes.
    Reopen the standalone output, compare visible and hidden text and inspect
    the decoded streams. The [original byte check](../../../test/redact.test.ts)
    reads page streams and one level of Forms for its fixtures. Nested Forms,

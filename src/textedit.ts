@@ -24,12 +24,12 @@ import { ensureOwnResources, ensureOwnSubdict } from './pagecontent.js';
 import type { EmbeddedFont } from './embeddedfont.js';
 import { UnsupportedFeatureError, rethrowLimit } from './errors.js';
 
-/** A positioned text match. `quads` is one page-space box per line the match
- *  spans; `hits` are the glyph events behind the match (op provenance for S2). */
+/** A match in the assembled text. A zero-width match or a match made
+ *  entirely of inferred separators has empty `quads` and `hits`. */
 export interface TextMatch {
   /** The matched substring of the assembled page text. */
   text: string;
-  /** PDF page-space boxes [x0,y0,x1,y1], one per line the match covers. */
+  /** PDF page-space boxes [x0,y0,x1,y1], one per line with matched glyphs. */
   quads: Rect[];
   /** Glyph events that produced the match, in reading order. */
   hits: GlyphEvent[];

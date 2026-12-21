@@ -7,7 +7,8 @@ mapped font families to CSS stacks. Issue `kkh` added opt-in WOFF
 embedding. See [the public example](../../../README.md#embed-fonts-in-fixed-html)
 and [verification cases](../notes/2026-12-18-html-export.md#check-embedded-fonts)
 for subsequent Type 1 and bundle support. [Issue `6c88`](../notes/2026-12-18-html-export.md#verify-the-character-map)
-records reversed character maps in the sfnt and bare CFF paths.
+corrected the mapping direction for sfnt and bare CFF and prevented
+private-use collisions in both output formats.
 
 ## Goal
 
@@ -25,7 +26,7 @@ export interface HtmlOptions {
   // …existing fields…
   /** Font handling in `fixed` mode. Default 'map'.
    *  'map'       — CSS family stacks (serif/sans/mono), no embedded programs.
-   *  'embed'     — embed each embeddable font as a base64 WOFF @font-face;
+   *  'embed'     — supply eligible fonts as inline or bundled WOFF files;
    *                fonts whose OS/2 fsType sets the Restricted-License bit
    *                (0x0002) are skipped and fall back to 'map' for that font.
    *  'embed-all' — like 'embed' but ignore fsType (caller assumes licensing
@@ -56,24 +57,31 @@ code --gidForCode--> GID          (font-program indexing; identical to the raste
 code --ToUnicode-->  Unicode      (TextFont)
 ```
 
-We then synthesize a cmap keyed by a **rendering codepoint** we assign per GID
-(see Hybrid assignment) that maps to that GID, and emit each glyph in its span as
-its rendering codepoint. The original font's own cmap (if any) is discarded — a
-freshly built cmap is uniform across subset and non-subset fonts, where relying
-on the embedded cmap is not (subset PDF fonts frequently carry no usable Unicode
-cmap).
+The registry records both directions for each new glyph. A PDF subset can
+have no usable Unicode map, so the exporter rebuilds the font's `cmap`.
+
+| Map | Key | Value | Consumer |
+|---|---|---|---|
+| `gidToCp` | PDF program glyph ID | Rendering code point | HTML span text |
+| `cpToGid` | Rendering code point | PDF program glyph ID | Character allocation and the WOFF character map |
+
+Type 1 conversion remaps the values of `cpToGid` and the advance indices
+to the new glyph order before building the OpenType font.
 
 ### Hybrid codepoint assignment
 
 Choose the rendering character once per glyph ID and cache it.
 
-
 - For a single Unicode scalar that no other glyph has claimed, keep
   that scalar in the span.
 - For a ligature, missing text or a collision with another glyph, assign
-  a private-use character starting at U+E000. This changes what can be
-  copied from the span. Check that the generated font maps the character
-  back to its intended glyph.
+  the next unused character starting at U+E000. Check `cpToGid` for
+  both literal and generated characters before making an assignment.
+
+If a ligature and a different glyph decoded as U+E000 occur together,
+the first gets U+E000 and the second gets U+E001, assuming both slots
+were free. Reversing the input order reverses the glyph IDs those
+characters select. Copy and search operate on the span characters.
 
 When several codes reach one glyph ID, the first assignment wins.
 A run can mix real and private-use characters. Runs whose font fails
@@ -151,16 +159,18 @@ interpret(doc, page, sink)                     (one pass, unchanged)
             for each glyph in font.decodeGlyphs(bytes):
               key  = composite ? glyph.cid : encoded code
               gid  = gidForCode(src, key, glyph.text) ?? 0
-              cp   = cached code point or assign(glyph.text)
-              append the character to chars and record its advance
+              cp   = gidToCp.get(gid)
+              if cp is undefined:
+                cp = assign(program, glyph.text)
+                record gid → cp, cp → gid and the glyph advance
+              append the character to chars
             → { cls, chars }
        └─ emit positioned spans
 
 css():   for each embeddable fontDict:
-            cmap = buildCmap(cp→gid)  (required direction, see 6c88)
-            sfnt = replaceTable(program, 'cmap', cmap)            (glyf / OTTO)
-                 | otfFromCff(cff, cmap, metrics)                 (bare CFF)
-                 | buildType1Sfnt(program, type1)                  (Type 1)
+            sfnt = replaceTable(raw, 'cmap', buildCmap(cpToGid))  (glyf / OTTO)
+                 | otfFromCff(raw, buildCmap(cpToGid), metrics)  (bare CFF)
+                 | buildType1Sfnt(program, type1)                 (Type 1)
             woff = sfntToWoff(sfnt)
             emit @font-face using the WOFF data URL or bundle URL
                  + .eN with the generated family and colour
@@ -184,11 +194,13 @@ Font eligibility applies to the whole run.
 
 [The HTML tests](../../../test/html.test.ts) exercise the following cases.
 
-- **TrueType** — check that the WOFF parses and has a nonempty character
-  map. The additional lookup check for `A` exposes [`6c88`](../notes/2026-12-18-html-export.md#verify-the-character-map).
-- **Bare CFF** — unpack the WOFF and check `outlines === 'cff'`.
-- **Private-use characters** — check the span for the ligature's
-  replacement character. Verify its lookup separately.
+- **TrueType, OpenType-CFF and bare CFF** — unpack the inline WOFF and
+  the file referenced by the split page. In each fixture the span's `A`
+  must resolve to glyph 1. Check the outline format too.
+- **Private-use characters** — look up the ligature and both orders
+  of the U+E000 collision in the [fixture table](../notes/2026-12-18-html-export.md#verify-the-character-map).
+- **Composite fonts** — check CIDs 2 and 1 in reverse glyph order and
+  [two codes for one CID](../../../test/raster-cid-encoding.test.ts).
 - **fsType policy**: a restricted font (`fsType & 0x0002`) is skipped under
   `'embed'` (its runs carry a map-mode class, no `@font-face`) and embedded under
   `'embed-all'`.

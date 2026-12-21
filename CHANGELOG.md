@@ -21,6 +21,11 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ### Added
 
+- **[Preview annotation imports](README.md#preview-annotation-imports).**
+  `Document.PreviewAnnotationImport` maps review pages from multiple PDFs,
+  filters by subtype and author, and reports skipped entries and proposed
+  name changes. The preview leaves every document unchanged. (r9r0.1)
+
 - **[Recalculate form fields on save](README.md#recalculate-form-fields-on-save).**
   Pass `recalculate: true` to update values and appearances in calculation
   order before barcode refresh. Use `onReport` to review changes or stop
@@ -2992,8 +2997,9 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   A lookahead or an inferred separator could make `RedactText` report
   success and clear metadata without covering any text. Both page and
   document methods now skip these matches. `MarkRedactText` skips them
-  too, avoiding an empty-quad error. Use `Search` to count all occurrences,
-  including positions without glyphs. (g0rl)
+  too, avoiding an empty-quad error. For the former count, sum
+  `page.Search(find, { includeHidden: true }).length` across the target
+  pages with the same region, case and word options. (g0rl)
 
 - **BREAKING — Ordinary saves preserve reopened signed PDFs.** `Save()`,
   `SaveAsync()` and file output now retain the signed bytes and append edits.
@@ -4762,11 +4768,11 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 - **FDF and XFDF data exchange** — Export and import field values and,
   with `annotations: true`, annotations. Page-local names preserve links
-  between comments, replies and popups. [XFDF import](README.md#preserve-annotation-artwork-in-xfdf)
-  reads Acrobat COS XML and this library's PDF fragment encoding. XFDF
-  export writes only the latter. Use FDF for artwork with nested image
-  streams. On [hybrid forms](README.md#edit-a-hybrid-form), field exchange
-  uses AcroForm values and leaves XFA packets unchanged. (`e1p`, `73p`, `yuk`, `txgg`)
+  between comments, replies and popups. [XFDF](README.md#preserve-annotation-artwork-in-xfdf)
+  reads and writes simple normal appearances as PDF fragments and nested
+  artwork as COS XML. On [hybrid forms](README.md#edit-a-hybrid-form), field
+  exchange uses AcroForm values and leaves XFA packets unchanged.
+  (`e1p`, `73p`, `yuk`, `v0nv`, `txgg`)
 
 - **Watermarks, Bates numbering and headers/footers** — `AddWatermark`, `AddHeaderFooter` and `AddBatesNumbering` as an ergonomic layer over the stamping primitives, with position anchors, `{page}`/`{bates}`/date templates, and a page selection resolved from an explicit list or a `"1-5,8,12-"` range string. No new rendering primitives. (`h8s`)
 
@@ -4774,10 +4780,10 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   and `page.ToHtml()` produce semantic HTML by default. Tagged figures
   use marked-content IDs to identify the image. Fixed mode positions
   text over a page backdrop and uses CSS font stacks by default.
-  [Font embedding](README.md#embed-fonts-in-fixed-html) rebuilds the
-  character map and supplies WOFF fonts inline or as bundle assets.
+  [Font embedding](README.md#embed-fonts-in-fixed-html) maps span characters
+  to glyph IDs in inline and bundled WOFF fonts.
   `fonts: 'embed'` skips faces marked for restricted embedding.
-  (`hdx`, `ec5`, `kkh`)
+  (`hdx`, `ec5`, `kkh`, `6c88`)
 
 - **Barcode generation** — `page.AddBarcode` for Code 128 (including Code A control characters), EAN-13, EAN-8, UPC-A and QR (GF(256)/Reed–Solomon, mode and version selection, masking), painted as vector modules or a 1-bit `/ImageMask` stencil, with an optional `/Alt` tag and OCG layer. The geometry models are pure and know nothing about PDF. (`66f`, `81g`)
 
@@ -4906,12 +4912,12 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   and [replace matches](README.md#replace-text) in the original font when
   possible, with optional fallback fonts and paragraph reflow.
   [`RedactText`](README.md#redact-matching-text) accepts a literal or
-  regular expression on a page or across the document. One match can
-  supply several line boxes but counts once. Redaction removes covered content, prunes
+  regular expression on a page or across the document. It counts a match
+  once if it supplies one or more line boxes. Redaction removes covered content, prunes
   unused resources and normally removes touching annotations and fields.
   Metadata clearing is opt-in. Apply reviewed redaction marks before
   [flattening](README.md#flatten-annotations-and-forms). Baking the preview
-  alone leaves the underlying content readable. (`638`, `vcc`)
+  alone leaves the underlying content readable. (`638`, `vcc`, `g0rl`)
 
 - **Annotations and XMP metadata** — Typed handles support creating, editing
   and deleting notes, stamps, links, FreeText, popups and path annotations.

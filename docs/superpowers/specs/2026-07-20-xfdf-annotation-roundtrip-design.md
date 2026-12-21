@@ -43,9 +43,11 @@ more serialization of it; FDF is already that serialization.
 interface AnnotData {
   /** 0-based page index — XFDF's own convention for the page attribute. */
   page: number;
-  /** The annotation dict, self-contained: refs to other objects inlined,
-   *  except /AP, which stays a stream object. */
+  /** References are inlined, including streams in the /AP dictionary. */
   dict: PdfDict;
+  popupName?: string;
+  inReplyTo?: string;
+  anonymousPopup?: AnnotData;
 }
 ```
 
@@ -54,14 +56,14 @@ both fields and annotations, which is what real-world XFDF does.
 
 ## Architecture
 
-Three new modules, mirroring the e1p split that kept field semantics and format
-quirks apart:
+The document adapter supplies self-contained values to the format writers.
 
 | Module | Responsibility | Depends on |
 |---|---|---|
 | `src/annotdata.ts` | Format-neutral middle. The only module here that touches pages or `/Annots`. | `document.ts`, `page.ts`, `annotation.ts` |
-| `src/xfdfannot.ts` | `<annots>` ↔ `AnnotData[]`. Owns the element/attribute table. | `xml.ts`, `types.ts` |
-| `src/fdfannot.ts` | `/Annots` subgraph inline (export) and graft (import). | `extractor.ts`, `types.ts` |
+| `src/xfdfannot.ts` | Read and write `<annots>`, map attributes and select the appearance encoding. | `xml.ts`, `cosxml.ts`, `serialize.ts`, `object-parser.ts` |
+| `src/cosxml.ts` | Read and write the normal appearance and nested resources as COS XML. | `xml.ts`, `types.ts` |
+| `src/fdfannot.ts` | Allocate indirect streams on export and inline references on import. | `types.ts`, `metadata.ts` |
 
 `fdf.ts` and `xfdf.ts` stay container-only — they gain a call to read/write the
 annotation section and nothing else. That is the split that let e1p be tested
@@ -70,8 +72,8 @@ on its own, and it holds here.
 ### Data flow
 
 ```
-Export:  doc --collectAnnots(opts)--> AnnotData[] --writeFdf/writeXfdf--> bytes
-Import:  bytes --readFdf/readXfdf--> AnnotData[] --applyAnnots--> ImportReport
+Export:  collectFormData → collectAnnots → writeFdf / writeXfdf
+Import:  readFdf / readXfdf → applyFormData → applyAnnots
 ```
 
 ## FDF: deep copy
@@ -79,11 +81,9 @@ Import:  bytes --readFdf/readXfdf--> AnnotData[] --applyAnnots--> ImportReport
 FDF `/Annots` is an array of annotation dictionaries in PDF syntax, so export is
 a subgraph copy rather than a translation.
 
-`src/fdfannot.ts` follows every reference reachable from each annotation dict
-and inlines the whole subgraph into the FDF as indirect objects, rewriting refs
-to the new numbering. This is built on the existing `cloneShallow` and
-`rewriteRefs` primitives in `extractor.ts` — the same pair the page-extraction
-path uses — not on new graph machinery.
+[`writeFdfAnnots`](../../../src/fdfannot.ts) reserves an object number for
+each annotation. It then copies arrays and dictionaries, promoting each
+stream to its own indirect object. This preserves the full `/AP` dictionary.
 
 **As built:** `writeFdf` assembles its output as bytes rather than as a string.
 An appearance stream's payload is arbitrary binary, and the previous
@@ -95,7 +95,7 @@ image-bearing appearance. Field values were never exposed to this, because
 Consequences, all intended:
 
 - `/AP` and its resource subtree travel as real streams. Fidelity is exact.
-- `/Popup` and `/IRT` links between exported annotations survive as refs.
+- `/Popup` uses an object reference and `/IRT` carries the parent's name.
 - The FDF is self-contained; import is a graft, needing nothing from the
   originating document.
 
@@ -189,22 +189,29 @@ an authoring convenience, not a dependency of this path.
 
 ## Appearance transport
 
-FDF gets appearance fidelity for free from the deep copy.
+With `annotations: true`, [XFDF](../../../README.md#preserve-annotation-artwork-in-xfdf)
+exports a base64 `<appearance>` for each stream-valued `/AP /N`. Named
+state dictionaries, rollover and down appearances stay outside this path.
+[`encodeAppearance`](../../../src/xfdfannot.ts) checks dictionaries and
+arrays recursively and chooses the payload separately for each annotation.
 
-XFDF's `<appearance>` element is base64, but the standard does not pin down the
-payload, and producers disagree. Ours is defined explicitly:
+| Normal appearance | Decoded payload | Import |
+|---|---|---|
+| No nested streams | Single PDF fragment beginning with `1 0 obj` | `ObjectParser` reads the stream. |
+| Contains another stream | COS XML with `<DICT KEY="AP">` enclosing `<STREAM KEY="N">` | [`cosxml.ts`](../../../src/cosxml.ts) reads the normal stream and its resources. |
 
-> **base64 of the annotation's `/AP` `/N` Form XObject, serialized as a
-> single-object PDF fragment** — written by `serialize.ts`, read back by
-> `ObjectParser`.
+After base64 decoding, a leading `<` after whitespace selects the XML
+reader (`yuk`). The writer (`v0nv`) emits each stream's filtered or
+unfiltered bytes in `<DATA ENCODING="HEX" MODE="RAW">`, preserves filters
+and sets `Length` from the byte count. The reader also accepts decoded
+`ASCII` data and drops `Filter` for that stream. On import, `allocStreams`
+allocates PDF objects for the nested streams and the normal appearance.
 
-**As built (`yuk`).** [Acrobat's stamp](../../../test/fixtures/xfdf/README.md#verify-the-stamp)
-uses base64 COS XML. A leading `<` after decoding and skipping whitespace
-selects `cosxml.ts`. It reads the `N` stream under `<DICT KEY="AP">` and
-its nested resources. `HEX` data retains filters. `ASCII` data is decoded
-already, so the reader removes `/Filter`. Only the single-object encoding
-above is written. Use [FDF for nested image streams](../../../README.md#preserve-annotation-artwork-in-xfdf)
-because the XFDF writer cannot represent them (`v0nv`).
+The [Acrobat stamp](../../../test/fixtures/xfdf/README.md#verify-the-stamp)
+exercises the resource tree, image and soft mask. The library also
+supports `NULL` and `STRING` with `ENCODING="HEX"` and a hex `VAL`
+attribute for byte strings. These extensions have only been tested
+between this library's writer and reader.
 
 ### Fallback regeneration
 
@@ -241,9 +248,8 @@ formats, rather than `/Popup` and `/IRT` surviving as refs on the FDF path as
 this section originally said. Those keys form a reference cycle (`/Popup` →
 popup → `/Parent` → back), and a self-contained dict cannot hold one, so
 `collectAnnots` strips them and lifts them into the `popupName` / `inReplyTo`
-fields of `AnnotData`; `writeFdfAnnots` rebuilds real refs between the objects
-it emits. The outcome is as specified — popup and reply links survive both
-formats — by a mechanism that cannot cycle and keeps the two formats symmetric.
+fields of `AnnotData`. The FDF writer restores the popup reference and
+writes the reply target as a name string.
 
 ## Public API
 
@@ -256,6 +262,7 @@ ImportXfdf(bytes: Uint8Array, opts?: ImportOptions): ImportReport
 
 interface ExportFormDataOptions {
   includeEmpty?: boolean;
+  respectNoExport?: boolean;
   file?: string;
   /** Include annotations. Default false. */
   annotations?: boolean;
@@ -294,8 +301,10 @@ The four `node.ts` wrappers gain the same options, unchanged in shape otherwise.
 
 ## Error handling
 
-Consistent with e1p: `PdfParseError` only for a container that cannot be read at
-all. Everything annotation-level is reported.
+An unreadable container raises `PdfParseError`. A malformed appearance
+can leave an imported annotation without a drawing. COS XML export raises
+`UnsupportedFeatureError` beyond 64 levels below the normal stream, for
+an unresolved reference or for a PDF name containing an invalid XML character.
 
 | Situation | Result |
 |---|---|
@@ -319,7 +328,10 @@ need no PDF.
 Round-trip, per format:
 
 - export → import → verify properties, for each of the 18 types
-- `/AP` byte-identical across an XFDF round trip (our own `<appearance>`)
+- Check the simple XFDF fragment and the [nested stream round trip](../../../test/xfdfannot.test.ts)
+  separately. Compare the raw bytes, filters and reconstructed resource
+  links after saving and reopening. Render the complete PNG stamp to
+  check alpha independently of the shortened Acrobat sample.
 - `/AP` byte-identical across an FDF round trip (deep copy)
 - `/Popup` and `/IRT` relinked to the right sibling
 - rich text (`/RC`) preserved byte-for-byte
