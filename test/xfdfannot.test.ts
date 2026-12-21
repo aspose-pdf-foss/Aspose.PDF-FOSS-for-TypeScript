@@ -7,6 +7,8 @@ import { PdfDict, PdfName, PdfObject, PdfStream, isName, isStream, isString, nam
 import { readFileSync } from 'node:fs';
 import { Document } from '../src/document.js';
 import { UnsupportedFeatureError } from '../src/errors.js';
+import { buildPngRgba } from './helpers/build-embed-images.js';
+import { decodePng } from './helpers/decode-png.js';
 
 /** The decoded <appearance> payload of a real Acrobat-produced XFDF.
  *  See test/fixtures/xfdf/README.md for provenance. */
@@ -268,6 +270,18 @@ describe('appearance codec', () => {
       expect(gray.dict.get('Filter')).toEqual(name('FlateDecode'));
       expect(Buffer.from(gray.raw).toString('hex')).toBe('789ceddd89bf6ee5');
     }
+  });
+
+  it('renders the soft mask of an image stamp after XFDF exchange and a PDF save', () => {
+    const source = Document.New();
+    source.AddPage().page.AddStamp({ rect: [0, 0, 40, 40], image: buildPngRgba() });
+    const bytes = source.ExportXfdf({ annotations: true });
+    const target = Document.New();
+    target.AddPage();
+    target.ImportXfdf(bytes, { annotations: true });
+    const png = decodePng(Document.Open(target.Save()).Pages[0].ToImage());
+    // The source pixel is red with alpha 128. Dropping the mask gives solid red.
+    expect(png.at(20, png.height - 20)).toEqual([255, 127, 127, 255]);
   });
 
   it('preserves streams in arrays, binary strings and XML-sensitive names', () => {

@@ -79,6 +79,9 @@ Keep the simple XFDF stream check separate. Its decoded payload still
 starts with `1 0 obj`. FDF stores the nested streams as separate objects.
 The synthetic array test exercises this library's `NULL` and hex `STRING`
 extensions. The sample provides no evidence of Acrobat support for them.
+For a rendering check, the tests also exchange a complete PNG stamp
+with a red pixel at alpha 128. After saving and reopening, its centre
+on white must be RGB (255, 127, 127).
 
 ```sh
 npm test -- test/xfdfannot.test.ts test/annotdata.test.ts test/annot-roundtrip.test.ts test/fdfannot.test.ts
