@@ -137,6 +137,46 @@ it('writes the LZW end code at the new width when the last sample fills the 9-bi
   expect(status.ended).toBe(true);
 });
 
+// Both odd widths produce 257 bytes per row, crossing the 64 KiB strip
+// boundary after row 255. Every palette entry appears on each row.
+function indexedPage(bpc: 4 | 8) {
+  const width = bpc === 4 ? 513 : 257, height = 257;
+  const colors = 1 << bpc;
+  const palette = new Uint8Array(3 * colors);
+  for (let i = 0; i < colors; i++) palette.set([i, 255 - i, (37 * i + 19) & 255], i * 3);
+  const samples = Uint8Array.from({ length: width * height }, (_, i) => i % colors);
+  return { kind: 'indexed' as const, width, height, bpc, palette, samples };
+}
+
+const indexedCodecs = ['none', 'deflate', 'lzw', 'packbits'] as const;
+
+it.each(indexedCodecs)('keeps indexed rows and palettes separate across %s strips and pages', compression => {
+  const frames = [indexedPage(4), indexedPage(8)];
+  const bytes = encodeTiff(frames, { compression });
+  for (const [page, f] of frames.entries()) {
+    const tag = directory(bytes, page);
+    expect([tag(258), tag(262), tag(277), tag(278)]).toEqual([f.bpc, 3, 1, 255]);
+    const frame = decodeTiff(bytes, page);
+    if (frame.kind !== 'indexed') throw new Error('Expected indexed TIFF');
+    expect(frame.palette).toEqual(f.palette);
+    const expected = new Uint8Array(257 * f.height);
+    for (let y = 0; y < f.height; y++) {
+      for (let x = 0; x < f.width; x++) {
+        const index = (y * f.width + x) % (1 << f.bpc);
+        const bit = x * f.bpc;
+        expected[257 * y + (bit >> 3)] |= index << (8 - f.bpc - bit % 8);
+      }
+    }
+    expect(Buffer.from(frame.samples).equals(expected)).toBe(true);
+    if (compression === 'none') {
+      const view = new DataView(bytes.buffer, bytes.byteOffset);
+      const counts = tag(279), offsets = tag(273);
+      expect([view.getUint32(counts, true), view.getUint32(counts + 4, true)]).toEqual([65535, 514]);
+      expect(view.getUint32(offsets + 4, true) - view.getUint32(offsets, true)).toBe(65536);
+    }
+  }
+});
+
 // Opt in with TIFF_JAVA_ORACLE=1 on machines with a JDK (11+).
 it.skipIf(process.env.TIFF_JAVA_ORACLE !== '1')('checks TIFF compression tags and every pixel with Java ImageIO', () => {
   const dir = mkdtempSync(join(tmpdir(), 'tiff-imageio-'));
@@ -145,6 +185,10 @@ it.skipIf(process.env.TIFF_JAVA_ORACLE !== '1')('checks TIFF compression tags an
     for (const [compression] of codecs)
       writeFileSync(join(dir, compression + '.tif'), doc.ToTiff({ compression }));
     writeFileSync(join(dir, 'g3.tif'), faxPages().ToTiff({ mode: 'bilevel', compression: 'g3' }));
+    for (const compression of indexedCodecs) {
+      writeFileSync(join(dir, 'indexed-' + compression + '.tif'),
+        encodeTiff([indexedPage(4), indexedPage(8)], { compression }));
+    }
     const source = fileURLToPath(new URL('./helpers/VerifyTiffOutput.java', import.meta.url));
     execFileSync('java', [source, dir], { timeout: 30000 });
   } finally {

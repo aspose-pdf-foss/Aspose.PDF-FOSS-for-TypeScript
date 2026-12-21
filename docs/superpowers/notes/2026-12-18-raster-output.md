@@ -44,7 +44,8 @@ The utif2 file exercises uncompressed big-endian directory links. The
 library writer produces little-endian output. Use both directions to catch
 byte-order errors. For compressed output, check the actual compression tags
 and pixels, including rows on both sides of a strip boundary. The optional
-Java ImageIO check covers LZW, PackBits and one-dimensional Group 3.
+Java ImageIO check covers LZW, PackBits, one-dimensional Group 3 and
+[indexed output](#verify-indexed-tiff-frames).
 
 ## Verify TIFF compression
 
@@ -72,11 +73,27 @@ The LZW and PackBits inputs are 129 and 257 pixels wide by 200 high.
 The fax pages are 2689 and 2691 pixels wide by 199 high. Check the
 change in black and white runs near the strip boundary on both pages.
 
+## Verify indexed TIFF frames
+
+For `beup.1`, the [indexed tests](../../../test/tiff-indexed.test.ts)
+inspect the raw bytes of an uncompressed file. Two three-pixel rows
+with indices `1 2 1` and `2 0 1` must produce `12 10 20 10` in hex.
+Check the three planes of tag 320, including zero-filled unused entries.
+An index that points into padding must fail before encoding.
+
+On 2026-12-21 Java ImageIO (JDK 26) verified every pixel, the strip
+counts, the compression tags and the full 16-bit color tables in four
+two-page files. Each file used one of Deflate, LZW, PackBits or no
+compression. Page one used all 16 colors at 513 × 257 and page two used
+all 256 colors at 257 × 257. Both widths produce 257 bytes per row.
+The first strip holds 255 rows and the second holds two.
+
 ## Run the checks
 
 ```sh
 npm test -- test/raster-format.test.ts test/raster-jpeg.test.ts test/raster-tiff.test.ts test/raster-bmp.test.ts test/raster-gif.test.ts test/raster-mode.test.ts
 npm test -- test/document-totiff.test.ts test/document-addimagepages.test.ts test/ccitt-encode.test.ts test/tiff-real.test.ts test/tiff-compression-output.test.ts
+npm test -- test/tiff-indexed.test.ts
 ```
 
 With JDK 11 or later, run the independent decoder check in PowerShell.

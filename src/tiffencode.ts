@@ -20,7 +20,7 @@
  * arbitrary length so the alignment genuinely fires, and removing `align2()`
  * before the IFD leaves all 12 cases green because our reader seeks to the
  * offset and does not care. The optional Java ImageIO test independently
- * checks the tags and pixels of two-page LZW, PackBits and Group 3 files.
+ * checks tags and pixels across two-page files, including indexed palettes.
  *
  * **Invariant:** frames are a LIST, and a single-page write is a list of one.
  * A multi-page TIFF is the format's whole reason for existing in document
@@ -35,21 +35,24 @@ import { encodeG3Strip, encodeG4 } from './ccittencode.js';
 import { appendPackBits } from './ascii.js';
 import { lzwEncode } from './lzw.js';
 
-/** One TIFF page. Supply positive integer pixel dimensions and tightly
- *  packed rows from top to bottom. Gray, RGB and straight RGBA use one
- *  byte per channel. Bilevel uses ceil(width / 8) bytes per row. */
-export interface TiffFrame {
+/** One TIFF page. Supply positive integer dimensions and top-down rows. */
+export type TiffFrame = {
   width: number;
   height: number;
-  /** 'gray' is one channel, 'rgb' three, 'rgba' four with straight (NOT
-   *  premultiplied) alpha written as an unassociated ExtraSample.
-   *
-   *  'bilevel' is 1 BIT per pixel, packed MSB-first with **1 = black**, rows
-   *  padded to a byte — the input for Group 3 and Group 4, and what
-   *  `decodeCcitt` returns under `blackIs1: false`. */
-  kind: 'gray' | 'rgb' | 'rgba' | 'bilevel';
+  /** Gray, RGB and straight RGBA use one byte per channel. Bilevel is
+   *  packed MSB-first, 1 = black, with each row padded to a byte.
+   *  Indexed input uses one byte per pixel at both output depths. */
   samples: Uint8Array;
-}
+} & (
+  | { kind: 'gray' | 'rgb' | 'rgba' | 'bilevel' }
+  | {
+      kind: 'indexed';
+      /** Output bits per palette index. The writer packs 4-bit rows. */
+      bpc: 4 | 8;
+      /** RGB triples, 1 to 2^bpc entries. Every index must name a supplied color. */
+      palette: Uint8Array;
+    }
+);
 
 export interface TiffEncodeOptions {
   /** One encoding for all frames. TIFF Compression values are 8 for
@@ -67,20 +70,22 @@ const COMPRESSION_TAG: Record<Compression, number> = {
   none: 1, g3: 3, g4: 4, lzw: 5, deflate: 8, packbits: 32773,
 };
 
-const CHANNELS: Record<TiffFrame['kind'], number> = { gray: 1, rgb: 3, rgba: 4, bilevel: 1 };
+const CHANNELS: Record<TiffFrame['kind'], number> = { gray: 1, rgb: 3, rgba: 4, bilevel: 1, indexed: 1 };
+// WhiteIsZero for fax-style bilevel rows, BlackIsZero for gray, RGB or palette.
+const PHOTOMETRIC: Record<TiffFrame['kind'], number> = { bilevel: 0, gray: 1, rgb: 2, rgba: 2, indexed: 3 };
 
-/** Bits per sample by kind. Only bilevel is sub-byte. */
-const BPS: Record<TiffFrame['kind'], number> = { gray: 8, rgb: 8, rgba: 8, bilevel: 1 };
+const bitsPerSample = (f: TiffFrame): number =>
+  f.kind === 'indexed' ? f.bpc : f.kind === 'bilevel' ? 1 : 8;
 
-/** Packed bytes per row -- the stride the caller must supply and we write. */
+/** Encoded bytes per row before strip compression. */
 const rowStride = (f: TiffFrame): number =>
-  f.kind === 'bilevel' ? (f.width + 7) >> 3 : f.width * CHANNELS[f.kind];
+  Math.ceil(f.width * CHANNELS[f.kind] * bitsPerSample(f) / 8);
 
 // Tag numbers, kept in the order an IFD must list them.
 const T_WIDTH = 256, T_HEIGHT = 257, T_BPS = 258, T_COMPRESSION = 259;
 const T_PHOTOMETRIC = 262, T_STRIP_OFFSETS = 273, T_SAMPLES = 277;
 const T_ROWS_PER_STRIP = 278, T_STRIP_COUNTS = 279, T_PLANAR = 284;
-const T_T4_OPTIONS = 292, T_EXTRA_SAMPLES = 338;
+const T_T4_OPTIONS = 292, T_COLOR_MAP = 320, T_EXTRA_SAMPLES = 338;
 
 const TYPE_SHORT = 3, TYPE_LONG = 4;
 
@@ -141,6 +146,24 @@ class ByteWriter {
   finish(): Uint8Array { return this.buf.slice(0, this.len); }
 }
 
+/** Pack only the current strip. Restart each row in the high nibble,
+ *  leaving a zero low nibble after an odd final pixel. */
+function stripSamples(f: TiffFrame, y: number, rows: number, stride: number): Uint8Array {
+  if (f.kind !== 'indexed' || f.bpc === 8)
+    return f.samples.subarray(y * stride, (y + rows) * stride);
+  const out = new Uint8Array(rows * stride);
+  let src = y * f.width, dst = 0;
+  for (let row = 0; row < rows; row++) {
+    const end = src + f.width;
+    while (src + 1 < end) {
+      out[dst++] = (f.samples[src] << 4) | f.samples[src + 1];
+      src += 2;
+    }
+    if (src < end) out[dst++] = f.samples[src++] << 4;
+  }
+  return out;
+}
+
 function compressStrip(
   bytes: Uint8Array, how: Compression, columns: number, rows: number,
 ): Uint8Array {
@@ -174,15 +197,40 @@ function checkFaxFrames(frames: readonly TiffFrame[], compression: 'g3' | 'g4'):
 }
 
 function checkFrame(f: TiffFrame, i: number): void {
-  const ch = CHANNELS[f.kind];
-  if (ch === undefined) throw new TypeError(`encodeTiff: frame ${i} has unknown kind ${f.kind}`);
+  if (typeof f.kind !== 'string' || !Object.hasOwn(CHANNELS, f.kind))
+    throw new TypeError(`encodeTiff: frame ${i} has unknown kind ${f.kind}`);
   if (!Number.isInteger(f.width) || !Number.isInteger(f.height) ||
       f.width < 1 || f.height < 1)
     throw new TypeError(`encodeTiff: frame ${i} must have positive integer dimensions`);
-  const want = rowStride(f) * f.height;
+  const want = (f.kind === 'indexed' ? f.width : rowStride(f)) * f.height;
+  if (!(f.samples instanceof Uint8Array))
+    throw new TypeError(`encodeTiff: frame ${i} samples must be a Uint8Array`);
   if (f.samples.length !== want)
     throw new TypeError(
       `encodeTiff: frame ${i} expected ${want} samples, got ${f.samples.length}`);
+  if (f.kind !== 'indexed') return;
+  if (f.bpc !== 4 && f.bpc !== 8)
+    throw new TypeError(`encodeTiff: frame ${i} indexed bpc must be 4 or 8`);
+  const capacity = 1 << f.bpc;
+  if (!(f.palette instanceof Uint8Array) || !f.palette.length ||
+      f.palette.length % 3 || f.palette.length > 3 * capacity)
+    throw new TypeError(`encodeTiff: frame ${i} palette must be a Uint8Array of 1 to ${capacity} RGB triples`);
+  const colors = f.palette.length / 3;
+  for (let p = 0; p < f.samples.length; p++) {
+    if (f.samples[p] >= colors)
+      throw new RangeError(`encodeTiff: frame ${i} palette index ${f.samples[p]} at pixel ${p} exceeds ${colors - 1}`);
+  }
+}
+
+/** TIFF ColorMap stores full red, green and blue planes of unsigned
+ *  SHORTs. Replicating each input byte maps 255 exactly to 65535. */
+function colorMap(palette: Uint8Array, bpc: 4 | 8): number[] {
+  const size = 1 << bpc;
+  const planes = new Array<number>(3 * size).fill(0);
+  for (let c = 0; c < 3; c++)
+    for (let i = 0; i < palette.length / 3; i++)
+      planes[c * size + i] = palette[3 * i + c] * 257;
+  return planes;
 }
 
 /** The IFD entries for one frame, in ASCENDING tag order — which TIFF 6.0
@@ -196,16 +244,9 @@ function entriesFor(
   const entries: Entry[] = [
     { tag: T_WIDTH, type: TYPE_LONG, values: [f.width] },
     { tag: T_HEIGHT, type: TYPE_LONG, values: [f.height] },
-    { tag: T_BPS, type: TYPE_SHORT, values: new Array(ch).fill(BPS[f.kind]) },
+    { tag: T_BPS, type: TYPE_SHORT, values: new Array(ch).fill(bitsPerSample(f)) },
     { tag: T_COMPRESSION, type: TYPE_SHORT, values: [compression] },
-    // 1 = BlackIsZero, matching RasterImage's DeviceGray convention on the
-    // reading side; 2 = RGB. A bilevel frame carries 1 = BLACK, so it declares
-    // photometric 0 (WhiteIsZero) — the fax convention, and what `tiff.ts`
-    // normalizes back on read.
-    {
-      tag: T_PHOTOMETRIC, type: TYPE_SHORT,
-      values: [f.kind === 'bilevel' ? 0 : f.kind === 'gray' ? 1 : 2],
-    },
+    { tag: T_PHOTOMETRIC, type: TYPE_SHORT, values: [PHOTOMETRIC[f.kind]] },
     { tag: T_STRIP_OFFSETS, type: TYPE_LONG, values: stripOffsets },
     { tag: T_SAMPLES, type: TYPE_SHORT, values: [ch] },
     { tag: T_ROWS_PER_STRIP, type: TYPE_LONG, values: [rowsPerStrip] },
@@ -214,6 +255,8 @@ function entriesFor(
   ];
   if (compression === COMPRESSION_TAG.g3)
     entries.push({ tag: T_T4_OPTIONS, type: TYPE_LONG, values: [0] });
+  if (f.kind === 'indexed')
+    entries.push({ tag: T_COLOR_MAP, type: TYPE_SHORT, values: colorMap(f.palette, f.bpc) });
   // 2 = UNASSOCIATED alpha. Value 1 would claim the colour is premultiplied,
   // and `tiff.ts` divides that back out on read -- so writing 1 over straight
   // alpha brightens every semi-transparent pixel on the round trip.
@@ -263,7 +306,7 @@ export function encodeTiff(
 
     for (let y = 0; y < f.height; y += rowsPerStrip) {
       const rows = Math.min(rowsPerStrip, f.height - y);
-      const raw = f.samples.subarray(y * rowBytes, (y + rows) * rowBytes);
+      const raw = stripSamples(f, y, rows, rowBytes);
       const payload = compressStrip(raw, how, f.width, rows);
       w.align2();
       offsets.push(w.length);
@@ -295,11 +338,11 @@ export function encodeTiff(
       //
       // **Note, measured and recorded as UNREACHABLE today** rather than left
       // to look load-bearing: `ifdAt` is even, the IFD's own size (2 + 12n + 4)
-      // is even, and every payload here is a SHORT count of 3 (6 bytes) or a
+      // is even, and every payload here is a run of SHORTs (2 bytes each) or a
       // run of LONGs (4 bytes each) — so `extAt` is even at every step and this
       // never fires. Deleting it leaves the whole suite green. It is retained
-      // because the invariant it protects is real and the first ASCII tag or
-      // odd-count SHORT anyone adds would break it silently. Do not read the
+      // because the invariant it protects is real and the first odd-length
+      // ASCII tag anyone adds would break it silently. Do not read the
       // green suite as covering this line, and do not delete it as dead code.
       if (extAt & 1) extAt++;
       addrOf.set(e, extAt);

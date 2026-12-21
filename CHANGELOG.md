@@ -21,6 +21,11 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ### Added
 
+- **[Write indexed TIFF frames](README.md#write-indexed-tiff-frames).**
+  `encodeTiff` accepts a separate RGB palette and 4-bit or 8-bit output
+  depth for each indexed frame. It packs odd-width rows and supports
+  Deflate, LZW, PackBits and uncompressed strips. (beup.1)
+
 - **[Read, create and flatten Watermark annotations](README.md#add-a-watermark-annotation).**
   `Page.AddWatermarkAnnotation` accepts text or image bytes. The mark
   stays independently addressable in `Page.Annotations` alongside rubber

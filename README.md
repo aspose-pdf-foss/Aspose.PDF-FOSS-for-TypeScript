@@ -12951,6 +12951,36 @@ strip itself. For `encodeBmp`, `encodeGif` and `quantize`, supply tightly
 packed top-down **RGB** triples. Remove or composite alpha first if the
 source is RGBA.
 
+#### Write indexed TIFF frames
+
+Use `kind: 'indexed'` with `encodeTiff` when you have a palette and pixel
+indices. Each frame has its own `palette` of RGB triples. Choose `bpc: 4`
+for up to 16 colors or `bpc: 8` for up to 256. At both depths, supply
+**one byte per pixel** in `samples`, from the top row down. The writer
+packs pairs of 4-bit indices and pads the end of each odd-width row.
+
+```ts
+import { encodeTiff } from '@asposefoss/pdf';
+
+const palette = Uint8Array.of(255, 255, 255, 0, 80, 160, 0, 0, 0);
+const samples = Uint8Array.of(
+  0, 1, 2,
+  2, 1, 0,
+);
+const tiff = encodeTiff([
+  { width: 3, height: 2, kind: 'indexed', bpc: 4, palette, samples },
+  { width: 3, height: 2, kind: 'indexed', bpc: 8, palette, samples },
+], { compression: 'lzw' });
+```
+
+Each index must refer to a supplied color, starting at zero. The writer
+fills unused color table entries with black. For existing RGB data, pass
+the `palette` and `indices` from `quantize(rgb, width * height, 16)` as
+`palette` and `samples` for a 4-bit frame. Use 256 for 8-bit output.
+Composite transparency before quantizing. Indexed frames can share a file
+with other frame kinds using Deflate, LZW, PackBits or no compression.
+Group 3 and Group 4 require bilevel frames.
+
 #### Read pixels from a rendered page
 
 `ToPixels()` and `await ToPixelsAsync()` each return a fresh buffer. Pixel
@@ -14236,7 +14266,7 @@ for work-unit boundaries and mutation/lifetime rules.
 | `TiffEncodeOptions` | [`compression` and TIFF tag values](#choose-tiff-compression). Use `deflate` (default), `none`, `lzw` or `packbits` for any frame kind. Use `g3` (1D) or `g4` for bilevel frames. |
 | `TiffExportOptions` | [TIFF render options](#export-selected-pages-to-one-tiff) for `ToTiff` and `ToTiffAsync`. Adds one-based `pages` to `ImageOptions` and excludes `format`, `quality` and `webpExecutable`. |
 | `ThumbnailOptions` | [Preview settings](#render-page-thumbnails) require a positive safe-integer `maxSize` in pixels. Accepts `ImageOptions` except `scale`, `width` and `height`. |
-| `TiffFrame` | `width`, `height`, `kind` and top-down `samples` for [raw TIFF encoding](#encode-raw-raster-samples). Use gray, RGB, straight RGBA or packed bilevel rows. |
+| `TiffFrame` | `width`, `height`, `kind` and top-down `samples` for [raw TIFF encoding](#encode-raw-raster-samples). Use gray, RGB, straight RGBA, packed bilevel or [indexed frames](#write-indexed-tiff-frames) with `bpc` (4 or 8), an RGB `palette` and one index byte per pixel. |
 | `IccTransformOptions` | `intent` selects 0 (perceptual, default), 1 (media-relative) or 2 (saturation). Missing `B2A1` or `B2A2` falls back to `B2A0`. |
 
 ### Forms

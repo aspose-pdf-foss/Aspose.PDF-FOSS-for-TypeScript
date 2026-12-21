@@ -220,8 +220,8 @@ to check decoding, recovery, resource limits and page composition locally.
 `npm run gen:postscript-oracles -- --gs <executable>` uses Ghostscript 10.07.1
 as described in [the PostScript fixture provenance](test/fixtures/postscript-oracle/PROVENANCE.md).
 With JDK 11 or later on the path, set `TIFF_JAVA_ORACLE=1` and run
-`npx vitest run test/tiff-compression-output.test.ts` to check the LZW,
-PackBits and one-dimensional Group 3 exports with Java ImageIO. See
+`npx vitest run test/tiff-compression-output.test.ts` to check indexed
+frames, LZW, PackBits and one-dimensional Group 3 with Java ImageIO. See
 [compression tags and row boundaries](docs/superpowers/notes/2026-12-18-raster-output.md#verify-tiff-compression)
 for the expected results across strips and frames.
 
@@ -8880,6 +8880,12 @@ Source (`src/`):
   Strips use Deflate by default, with uncompressed, LZW and PackBits options
   for every frame kind and CCITT Group 3 or Group 4 for bilevel frames.
   LZW restarts its dictionary per strip. PackBits restarts each row.
+  **Indexed frames (`beup.1`).** Input is one byte per pixel, matching
+  `quantize().indices`. Validate against the supplied RGB triples before
+  padding ColorMap (320) to three planes of 16 or 256 SHORTs. Expand each
+  channel by 257. At 4 bpc, pack the left index high and restart on a byte
+  boundary every row. Use packed bytes for the strip budget. The TIFF
+  reader returns the packed rows, including the final padding nibble.
   **TIFF compression (`cb4g`).** Match the [output tag table](README.md#choose-tiff-compression)
   in every directory. Use `appendPackBits` per row without the PDF
   RunLength end marker. Group 3 emits one-dimensional T.4 with tag 292
@@ -8918,7 +8924,8 @@ Source (`src/`):
   offsets at odd addresses, so a successful round trip alone cannot establish
   the word alignment required by TIFF 6.0.
   The optional Java ImageIO test independently checks tags and pixels for LZW,
-  PackBits and one-dimensional Group 3. Bilevel fax strips use `ccittencode.ts`.
+  PackBits, one-dimensional Group 3 and all four indexed encodings.
+  Bilevel fax strips use `ccittencode.ts`.
 - **inflatebound.ts** — decompression for input FILES that are not PDF (PNG
   IDAT, TIFF strips, WOFF tables, the WOFF2 block) under a PDF stream's bounds
   (`ibzo.11`): `InputDecoder`, one per decoded file.
