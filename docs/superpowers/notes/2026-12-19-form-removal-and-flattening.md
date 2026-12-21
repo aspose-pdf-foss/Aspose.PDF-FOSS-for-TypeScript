@@ -29,6 +29,9 @@ the [annotation tests](../../../test/annotation.test.ts) for `vpm`.
   squiggly use black strokes by default. Check their positions separately.
 - Assigning `QuadPoints` updates the saved points. Compare `Rect` and
   the normal appearance before and after the edit. Both stay unchanged.
+  [Read the selection](../../../README.md#read-the-text-selected-by-markup)
+  before flattening. It follows the new points. Check the comment and
+  selected words separately, including after [review import](2026-12-21-review-consolidation.md).
 
 Check the [FreeText and popup links](2026-12-18-authoring.md#freetext-callouts-and-popup-windows)
 before flattening. A newly authored popup has no appearance.

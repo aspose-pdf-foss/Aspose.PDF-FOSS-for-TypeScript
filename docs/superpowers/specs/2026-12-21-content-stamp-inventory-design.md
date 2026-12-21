@@ -17,5 +17,6 @@ addresses, including when a page splits a scope across content streams.
 Read page content under the document limits. Exclude malformed blocks and
 report diagnostics. Keep existing stream IDs available if a content filter
 is unsupported. Inspection leaves page programs and structure trees intact.
-Removal continues to address whole TypeScript streams. Reversible position
-and visibility edits belong to r9r0.5.
+The [editor](2026-12-21-content-stamp-edits-design.md) uses these locations
+to move, hide, show or remove whole TypeScript placements and individual
+C++ blocks. Removing a block preserves unrelated bytes in the same stream.

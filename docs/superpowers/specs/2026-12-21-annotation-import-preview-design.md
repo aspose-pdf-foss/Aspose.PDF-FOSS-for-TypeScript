@@ -19,6 +19,7 @@ page. Keep unnamed annotations unnamed. Default to skipping conflicts and
 offer deterministic suffixes starting at `-2`.
 
 Return detached data. Do not allocate PDF objects, assign names or follow
-page content, appearance or relationship graphs. The copy stage in r9r0.2
-will need to resolve relationships against the source documents and check
-the selected objects again before writing.
+page content, appearance or relationship graphs. The [copy stage](2026-12-21-review-import-design.md)
+repeats selection and checks relationships before writing. A proposed
+item can still be skipped as `unsupportedSubtype` or `orphanPopup`.
+See the [combined checks](../notes/2026-12-21-review-consolidation.md).

@@ -1,5 +1,9 @@
 # Content stamp inventory implementation plan (r9r0.4)
 
+The implementation sequence below predates `r9r0.5`.
+[`stampedit.ts`](../../../src/stampedit.ts) now owns removal for both formats.
+See the [mixed-format checks](../notes/2026-12-19-interactive-actions-and-stamps.md#content-stamps).
+
 Exercise the public API on reopened, mixed-format pages. Combine actual
 TypeScript placements with C++-format marked blocks built from the pinned
 writer and editor layouts. Cover hidden and repeated placements, tagged

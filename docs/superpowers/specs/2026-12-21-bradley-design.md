@@ -15,3 +15,9 @@ decoding. Keep one decoded frame at a time and retain only packed output
 between frames. Rolling sums use eight bytes per position on the shorter
 side. Rendered pages check their own canvas limit even at explicit sizes.
 Reuse the existing TIFF writer for compression, polarity and page order.
+
+For TIFF input, flatten alpha over white and apply `maxImagePixels`
+per frame and `maxCanvasPixels` to the sum of all frame areas. For PDF
+input, require opaque bilevel TIFF and check `maxCanvasPixels` per page.
+Reject a simultaneous global threshold or error diffusion. See the
+[endpoint and readback checks](../notes/2026-12-18-raster-output.md#bradley-thresholding).

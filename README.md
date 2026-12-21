@@ -63,6 +63,14 @@ PDF 2.0 migration.
   - [Check Standard-14 text widths](#check-standard-14-text-widths)
   - [Choose OpenType features](#choose-opentype-features)
   - [Tag drawings and mark decoration](#tag-drawings-and-mark-decoration)
+  - [Choose between annotations and content stamps](#choose-between-annotations-and-content-stamps)
+  - [Inspect, move or hide content stamps](#inspect-content-stamps)
+  - [Preview annotation imports](#preview-annotation-imports)
+  - [Merge review annotations](#merge-review-annotations)
+  - [Update review annotations](#update-review-annotations)
+  - [Read the text selected by markup](#read-the-text-selected-by-markup)
+  - [Add a Watermark annotation](#add-a-watermark-annotation)
+  - [Preview and flatten RichMedia](#preview-and-flatten-richmedia)
   - [Add a FreeText callout and popup](#add-a-freetext-callout-and-popup)
   - [Update a FreeText appearance](#update-a-freetext-appearance)
   - [Render plain text](#render-plain-text)
@@ -107,6 +115,10 @@ PDF 2.0 migration.
   - [Check text, shading and overprint](#check-text-shading-and-overprint)
   - [Choose a raster output format](#choose-a-raster-output-format)
   - [Export selected pages to one TIFF](#export-selected-pages-to-one-tiff)
+  - [Choose a TIFF color mode](#choose-a-tiff-color-mode)
+  - [Render pages with an indexed TIFF palette](#render-pages-with-an-indexed-tiff-palette)
+  - [Write indexed TIFF frames](#write-indexed-tiff-frames)
+  - [Apply Bradley thresholding to TIFF](#apply-bradley-thresholding-to-tiff)
   - [Choose TIFF compression](#choose-tiff-compression)
   - [Import scans at their recorded size](#import-scans-at-their-recorded-size)
   - [Encode raw raster samples](#encode-raw-raster-samples)
@@ -319,6 +331,7 @@ flowchart TD
   (PNG/JPEG/TIFF/BMP/GIF or optional WebP). Check invisible OCR text,
   clipped artwork, gradients, meshes and overlapping inks.
   Choose [RGB, grayscale or bilevel output](#choose-a-raster-output-format).
+  For TIFF, [preserve a small palette or clean uneven scans](#choose-a-tiff-color-mode).
   Supply a [trusted raster backend](#use-a-custom-raster-backend) per call to use your own renderer with the same image encoders.
   Save multiple pages in one TIFF. [Choose LZW or PackBits](#choose-tiff-compression)
   for any colour mode, or Group 3 (1D) or Group 4 for bilevel pages.
@@ -1252,7 +1265,7 @@ through to saving.
 | `maxSalvageProbes` | 64 | Attempts to salvage a damaged Flate stream |
 | `maxContentBytes` | 256 MiB | A page's decoded content, `/Contents` arrays combined |
 | `maxContentTokens` | 10,000,000 | Tokens in one page walk: the page and every form, pattern and appearance it draws; one stream in the document-wide rewrites; the content one `AddSVGObject` emits |
-| `maxCanvasPixels` | 2^26 | A render canvas sized from the page box. Explicit width and height are exempt for built-in page rendering. The limit always applies to custom backends and render archives. [Image composition](#combine-image-files) counts the padded strip or the sum of TIFF frame areas. |
+| `maxCanvasPixels` | 2^26 | Bounds each rendered page. Supplying both dimensions exempts built-in rendering except in archives or with [Bradley thresholding](#apply-bradley-thresholding-to-tiff). Custom backends always check it. `binarizeBradley` counts all input frame areas together. [Image composition](#combine-image-files) counts the padded strip or the sum of TIFF frame areas. |
 | `maxGlyphOperations` | 100,000 | Work per glyph, including CFF and Type 1 charstring operators and calls, TrueType composite components, and instruction, operand and point processing during outline assembly |
 | `maxPostScriptOperations` | 10,000,000 | Cumulative framing, DSC, execution and PDF installation work in one `AddPostScript` job |
 | `maxPostScriptVmBytes` | 128 MiB | Cumulative accounted allocation in one `AddPostScript` job, including stacks, frames, metadata, fonts and installation scratch |
@@ -2292,6 +2305,21 @@ on the copy, [flatten the relevant appearances](#flatten-annotations-and-forms)
 on a working copy first. A stamp is a snapshot. Later source edits do
 not update it.
 
+### Choose between annotations and content stamps
+
+Two marks can look identical on the page and still require different edits.
+Start with where the PDF stores the mark.
+
+| What you need | Where to look | How to edit it |
+|---|---|---|
+| A rubber stamp that travels with review comments | `page.Annotations`, subtype `Stamp` | Create it with `page.AddStamp`. [Import the review](#merge-review-annotations) to copy the stamp and its appearance. |
+| A printable text or image mark with its own rectangle | `page.Annotations`, subtype `Watermark` | [Add a Watermark annotation](#add-a-watermark-annotation). Change its `Rect`, set `Hidden` or flatten it individually. |
+| A placement identified by a string or number | `page.InspectContentStamps()` | [Move, hide or show](#move-hide-and-show-content-stamps) all placements with that ID on one page. |
+| Repeating page artwork | Page content | Use `doc.AddWatermark` to create it. For existing unmarked repeats, inspect `doc.FindWatermarks()` candidates before removal. |
+
+Review import leaves page content in place. Flattening paints an annotation
+into the page and removes its interactive identity. It creates no stamp ID.
+
 ### Inspect content stamps
 
 `page.GetContentStamps()` lists identified placements in paint order.
@@ -2321,6 +2349,8 @@ for (const issue of issues) console.log(issue.streamIndex, issue.opIndex, issue.
 | `opIndex`, `endStreamIndex`, `endOpIndex` | For a C++ block, the opening `BDC` operator and the stream and operator of the matching `EMC`. Operator positions start at zero in each stream. |
 | `x`, `y`, `dx`, `dy`, `hidden` | Original anchor, translation offsets and hidden state. An older TypeScript stream can lack a recoverable anchor. Missing C++ coordinates, offsets and visibility default to zero and visible. |
 
+The current anchor is `(x + dx, y + dy)` when both coordinates are known.
+Reinspect after editing because stream and operator positions can change.
 Both readers leave the page and its structure tags unchanged. They inspect
 page content only. Rubber stamp annotations and stamps inside Form XObjects
 are outside this inventory. The detailed report lists invalid stream
@@ -9369,7 +9399,16 @@ PDF object numbers.
   then `review-3`, skipping occupied names. Unnamed annotations stay unnamed.
 - The preview returns plain data. It leaves all PDFs unchanged and copies
   no page content, annotations or appearance resources. It does not check
-  whether linked objects can be copied.
+  whether linked objects can be copied. A candidate can still receive
+  `unsupportedSubtype` or `orphanPopup` during import.
+
+| Preview skip reason | What to check |
+|---|---|
+| `missingSourcePage`, `missingTargetPage` | Check the one-based page map against the two page counts. |
+| `invalidAnnotations` | The page's annotation list is malformed. A missing list means a page with no annotations. |
+| `invalidAnnotation`, `duplicateReference` | Inspect the raw slot at `annotationIndex`. A repeated reference on the same page is counted once. |
+| `widget`, `subtype`, `author` | Widgets are excluded. Check the exact filters and whether the entry has an author. |
+| `duplicateName` | Check the target page for a reserved name or request `onNameCollision: 'rename'`. |
 
 ### Merge Review Annotations
 
@@ -9378,17 +9417,27 @@ adding pages or copying the reviewers' page content. The method repeats
 the [preview](#preview-annotation-imports) against the current documents.
 
 ```ts
-const original = Document.Open(originalBytes);
-const sources = [
-  { document: Document.Open(firstReviewBytes) },
-  { document: Document.Open(secondReviewBytes), pageMap: new Map([[2, 1]]) },
-];
-const report = original.ImportAnnotations(sources, { onNameCollision: 'rename' });
-console.log(report.imported.length, report.skipped);
-for (const link of report.unsupportedLinks) {
-  console.log(link.sourceIndex, link.sourcePage, link.annotationIndex, link.key, link.reason);
+import { Document, MarkupAnnotation } from '@asposefoss/pdf';
+
+export function mergeReviews(originalBytes: Uint8Array, reviews: Uint8Array[]) {
+  const original = Document.Open(originalBytes);
+  const sources = reviews.map(bytes => ({ document: Document.Open(bytes) }));
+  const options = { onNameCollision: 'rename' } as const;
+  const plan = original.PreviewAnnotationImport(sources, options);
+  if (plan.skipped.some(s => s.reason === 'missingTargetPage')) {
+    throw new Error('Map the reviewer pages to the original before importing');
+  }
+  const report = original.ImportAnnotations(sources, options);
+  for (const page of original.Pages) {
+    for (const mark of page.Annotations) {
+      if (mark instanceof MarkupAnnotation) {
+        const { text, comment } = mark.InspectMarkedText();
+        console.log(page.Number, text, comment);
+      }
+    }
+  }
+  return { pdf: original.Save(), report };
 }
-const reviewedBytes = original.Save();
 ```
 
 The importer keeps the original annotation coordinates. Map pages with
@@ -9396,7 +9445,25 @@ matching geometry. It copies markup annotations such as notes, stamps,
 highlights and drawings, plus their selected popups. Appearance streams
 and their resources travel with the annotation. References to the same
 resource in one source share one destination copy. You can close the
-source documents after import.
+source documents after import. The example reads all text markup on the
+destination, including earlier comments. [Selected text](#read-the-text-selected-by-markup)
+comes from the destination page under the copied quadrilaterals. If the
+reviewer edited the underlying text, read their selection before importing.
+
+Import and [bulk updates](#update-review-annotations) support these exact
+PDF subtype names. Use them without a leading slash in `subtypes`.
+
+| Review objects | Subtypes |
+|---|---|
+| Notes and labels | `Text`, `FreeText`, `Stamp`, `Caret` |
+| Text markup | `Highlight`, `Underline`, `Squiggly`, `StrikeOut` |
+| Drawings | `Line`, `Square`, `Circle`, `Polygon`, `PolyLine`, `Ink` |
+| Other review marks | `FileAttachment`, `Sound`, `Redact` |
+
+Import also accepts a selected `Popup` with its owner. Importing a
+`Redact` mark leaves the underlying text intact until you
+[apply redaction](#mark-then-apply). Watermark and RichMedia annotations
+stay in the source PDF.
 
 The report uses the preview's source indices and page numbers.
 
@@ -9430,7 +9497,9 @@ const matched = original.UpdateAnnotations(
 console.log(matched);
 ```
 
-Pages start at 1. Omitted filters match all values and an empty array
+Updates match the existing annotations in the destination, including
+those present before import. Filters use the original metadata for the
+whole call. Pages start at 1. Omitted filters match all values and an empty array
 matches none. Set `author` or `subject` to `null` to clear it. Omitted
 properties stay unchanged. These edits preserve appearance streams,
 page content, form fields and popup windows. An out-of-range page raises
@@ -9627,8 +9696,9 @@ function readReviews(pdf: Uint8Array) {
   const page = Document.Open(pdf).Pages[0];
   for (const mark of page.Annotations) {
     if (!(mark instanceof MarkupAnnotation)) continue;
-    const { text, comment, spans } = mark.InspectMarkedText();
+    const { text, comment, spans, invalidQuads } = mark.InspectMarkedText();
     console.log(text, comment);
+    if (invalidQuads.length) console.warn('Skipped quad groups', invalidQuads);
     for (const span of spans) {
       if (span.uncertain) console.log(span.source, text.slice(span.start, span.end));
     }
@@ -9804,7 +9874,9 @@ instance asset. The library adds a percent-encoded `src` parameter to
 `flashVars` for the primary file unless you already supplied a matching
 one. Other parameters are preserved. `rich.Player` reads the player and
 `rich.Content` looks up the source in the annotation's own asset tree.
-An unresolved source returns `undefined`. Without a custom player,
+An absent, malformed or repeated `src`, an unknown key or a reference
+back to the player leaves `Content` undefined. Resource limit errors
+still propagate. Without a custom player,
 `Content` reads the first instance of the selected configuration and
 falls back to the first named asset.
 
@@ -12874,6 +12946,26 @@ the second frame at the scale above, use
 `{ frames: [1], dpi: 144 }`. The resulting page shows the original
 third page as a raster image.
 
+#### Choose a TIFF color mode
+
+Use `doc.ToTiff(options)` for a PDF page selection. For a single page,
+pass the same rendering options to `page.ToImage` with `format: 'tiff'`
+and omit `pages`. Both default to RGB on white with Deflate compression.
+
+| Input and goal | Options or function | Result |
+|---|---|---|
+| PDF photos or transparency | `mode: 'rgb'` | RGB, or straight RGBA with a transparent or translucent background |
+| PDF diagrams with a few colors | [`mode: 'indexed4'` or `'indexed8'`](#render-pages-with-an-indexed-tiff-palette) | Up to 16 or 256 colors per page, with an optional `paletteMapper` |
+| PDF with continuous gray tones | `mode: 'gray'` | 8-bit Rec. 601 luminance |
+| PDF line art | `mode: 'bilevel', threshold: 128` | 1-bit output, black below the global cutoff |
+| PDF gray tones on a 1-bit device | [`mode: 'bilevel', dither: 'floyd-steinberg'`](#dither-bilevel-images) | Error diffusion starts afresh on each page |
+| PDF scans with uneven backgrounds | [`mode: 'bilevel', bradley: {}`](#apply-bradley-thresholding-to-tiff) | 1-bit output using a local mean |
+| Existing TIFF scans | [`binarizeBradley(bytes, options)`](#apply-bradley-thresholding-to-tiff) | All input frames converted to 1 bit in file order |
+| Existing palette and indices | [`encodeTiff(frames, options)`](#write-indexed-tiff-frames) | Each indexed frame uses its supplied palette and depth |
+
+Use an opaque background for every mode except RGB. Only 1-bit output
+accepts [Group 3 or Group 4 compression](#choose-tiff-compression).
+
 #### Render pages with an indexed TIFF palette
 
 Choose `mode: 'indexed4'` for up to 16 colors per page or `'indexed8'`
@@ -12910,8 +13002,10 @@ export function indexedCopies(pdf: Uint8Array) {
 a private `rgb` array of top-down RGB triples. Return the same dimensions,
 one to `maxColors` RGB triples in `palette` and one byte per pixel in
 `indices`. Each index starts at zero and must refer to a supplied color.
-The renderer validates and copies both arrays before continuing. Mapper
-errors stop the export.
+The renderer validates and copies both arrays before continuing. You may
+reuse the buffers on the next call. A dimension mismatch, incomplete RGB
+triple, oversized palette or invalid index rejects the result. Mapper
+errors stop the export without a fallback to the built-in quantizer.
 
 Both modes require TIFF and an opaque background. Use Deflate, LZW,
 PackBits or no compression. For existing palette data, see
@@ -12959,7 +13053,7 @@ Compression preserves the rendered samples. Choosing `mode: 'bilevel'`
 converts the page to black and white **before** compression. Use
 `threshold`, [dithering](#dither-bilevel-images) or
 [Bradley thresholding](#apply-bradley-thresholding-to-tiff) to control that step.
-Requesting `'g3'` or `'g4'` with RGB or grayscale raises `TypeError`.
+Requesting `'g3'` or `'g4'` with RGB, grayscale or indexed color raises `TypeError`.
 Group 3 output is one-dimensional, even though the reader can also
 decode mixed Group 3 input.
 
@@ -12977,6 +13071,8 @@ straight alpha for RGBA. [`ToPixels()`](#read-pixels-from-a-rendered-page)
 returns RGBA samples in `data`. For `'bilevel'`, start each row on a byte
 boundary and pack the leftmost pixel into the high bit. **One means black**
 in these samples. A 1-bit grayscale PNG uses the opposite polarity.
+For [indexed color](#write-indexed-tiff-frames), pass one unpacked
+index byte per pixel at either depth and supply the frame's RGB palette.
 
 ```ts
 import { encodeG4, encodeTiff } from '@asposefoss/pdf';
@@ -13002,7 +13098,8 @@ Use `kind: 'indexed'` with `encodeTiff` when you have a palette and pixel
 indices. Each frame has its own `palette` of RGB triples. Choose `bpc: 4`
 for up to 16 colors or `bpc: 8` for up to 256. At both depths, supply
 **one byte per pixel** in `samples`, from the top row down. The writer
-packs pairs of 4-bit indices and pads the end of each odd-width row.
+packs the left pixel into the high nibble and zeroes the low nibble at
+the end of an odd-width row. Each new row starts on a byte boundary.
 
 ```ts
 import { encodeTiff } from '@asposefoss/pdf';
@@ -13018,6 +13115,8 @@ const tiff = encodeTiff([
 ], { compression: 'lzw' });
 ```
 
+In the first frame the two packed rows are `01 20` and `21 00` in hex
+before compression. The second frame uses the six index bytes directly.
 Each index must refer to a supplied color, starting at zero. The writer
 fills unused color table entries with black. For existing RGB data, pass
 the `palette` and `indices` from `quantize(rgb, width * height, 16)` as
@@ -13108,6 +13207,7 @@ same rule while rendering a PDF.
 import { binarizeBradley, Document } from '@asposefoss/pdf';
 
 function cleanScans(scan: Uint8Array, doc: Document) {
+  // Both inputs have a longer side of at least 31 pixels on every frame.
   const bradley = { threshold: 0.15, windowSize: 31 };
   const scanned = binarizeBradley(scan, { ...bradley, compression: 'g4' });
   const rendered = doc.ToTiff({ mode: 'bilevel', bradley, compression: 'g4' });
@@ -13115,9 +13215,11 @@ function cleanScans(scan: Uint8Array, doc: Document) {
 }
 ```
 
-Use `bradley: {}` for the defaults on `ToTiff` or on `ToImage` with
-`format: 'tiff'` and `mode: 'bilevel'`. Use an opaque background. Omit
-the top-level `threshold` and leave Floyd–Steinberg dithering off.
+For PDF rendering, use `mode: 'bilevel', bradley: {}` for the defaults.
+Set `format: 'tiff'` on `ToImage`. Use an opaque background. Combining
+`bradley` with a top-level `threshold` or Floyd–Steinberg dithering
+raises `UnsupportedFeatureError`. For TIFF bytes, pass `threshold` and
+`windowSize` directly to `binarizeBradley`.
 
 - `bradley.threshold` ranges from 0 to 1 and rounds to the nearest
   percent. At the default 0.15, luminance at or below 85% of the local
@@ -13127,6 +13229,8 @@ the top-level `threshold` and leave Floyd–Steinberg dithering off.
   Choose an integer from 2 through the longer side (2 for a single pixel).
   The square extends `floor(windowSize / 2)` pixels in each direction
   and clips to the image. Sizes 30 and 31 both give a radius of 15.
+  The mean uses only pixels inside the frame. An out-of-range threshold
+  or a window too large for any selected frame raises `RangeError`.
 - `binarizeBradley` reads every TIFF frame in order, composites transparency
   over white and writes a new 1-bit TIFF with the same pixel dimensions.
   It uses [Deflate by default](#choose-tiff-compression). Input metadata
@@ -13170,10 +13274,12 @@ document returns `[]`. Progress repeats `render` and `encode` for each page.
 The async method yields between stages. Cancelling rejects the promise
 without returning a partial array.
 
-Choose a bound appropriate for your memory budget. The built-in renderer
-uses explicit canvas dimensions, so `maxCanvasPixels` does not cap that
-canvas. Image and content limits still apply. A [custom backend](#use-a-custom-raster-backend)
-also checks `maxCanvasPixels`. The result holds all encoded images in memory.
+Choose a bound appropriate for your memory budget. Thumbnails use explicit
+dimensions. A [custom backend](#use-a-custom-raster-backend) or
+[Bradley thresholding](#apply-bradley-thresholding-to-tiff) checks
+`maxCanvasPixels` per thumbnail. Other built-in thumbnail renders rely on
+`maxSize` for the canvas bound. Image and content limits still apply.
+The result holds all encoded images in memory.
 
 #### Make a Contact Sheet
 
@@ -14199,12 +14305,12 @@ for work-unit boundaries and mutation/lifetime rules.
 | Class | Description |
 |---|---|
 | `Annotation` | A live, mutable handle over an annotation dictionary. |
-| `AnnotationImportSource` | Source `document` and optional one-based `pageMap` from source to destination. |
+| `AnnotationImportSource` | Source `document` and optional `pageMap: ReadonlyMap<number, number>` from one-based source pages to one-based destination pages. |
 | `AnnotationImportOptions` | Exact `subtypes` and `authors` filters and an `onNameCollision` policy of `'skip'` or `'rename'`. |
 | `AnnotationImportPlan` | Ordered `items` and `skipped` results from [previewing annotation imports](#preview-annotation-imports). |
 | `AnnotationImportItem` | Source and annotation indices, source and destination pages, subtype, and optional author, name and proposed target name. |
 | `AnnotationImportSkip` | Mapping or annotation with a reason code for a missing page, malformed list or entry, duplicate reference or name, widget or filter mismatch. |
-| `AnnotationImportReport` | Lists `imported` and `skipped` annotations and `unsupportedLinks` after [merging reviews](#merge-review-annotations). |
+| `AnnotationImportReport` | [Import results](#merge-review-annotations) with `imported`, `skipped` and `unsupportedLinks`. Skips include preview reasons plus `unsupportedSubtype` and `orphanPopup`. |
 | `AnnotationImportLinkIssue` | Source index, page, raw annotation index, omitted PDF key and reason. |
 | `AnnotationSelection` | One-based `pages` and exact `subtypes` and `authors` filters for bulk updates. |
 | `AnnotationUpdate` | Optional `author`, `subject`, `hidden` and `print` changes. Use `null` to remove author or subject. |
@@ -14229,7 +14335,7 @@ for work-unit boundaries and mutation/lifetime rules.
 | `LineAnnotation` | A `/Line` annotation with endpoints, endings, and optional measurement metadata. |
 | `LinkAction` | @deprecated Use PdfAction. |
 | `LinkAnnotation` | A `/Link` annotation. Read `Action` to inspect a [viewer request](#choose-an-activation-action) without running it. |
-| `MarkupAnnotation` | [Text markup](#mark-up-text-on-a-page) with read-only `MarkupType` and writable `QuadPoints`. Assigning points leaves `Rect` and the existing appearance unchanged. |
+| `MarkupAnnotation` | [Text markup](#mark-up-text-on-a-page) with read-only `MarkupType` and writable `QuadPoints`. [Text selection](#read-the-text-selected-by-markup) follows the current points. Assigning points leaves `Rect` and the existing appearance unchanged. |
 | `MarkedTextResult` | [Selected page text](#read-the-text-selected-by-markup) with `text`, optional `comment`, `spans` and `invalidQuads` |
 | `MarkedTextSpan` | Half-open UTF-16 range `[start, end)` with `source`, optional page-space `bounds` and `uncertain` |
 | `MarkupType` | `'highlight'`, `'underline'`, `'strikeout'` or `'squiggly'`, derived from the PDF subtype. |
@@ -14331,7 +14437,7 @@ for work-unit boundaries and mutation/lifetime rules.
 | `XlsxImportIssue` | `sheet`, optional A1-style `address` and `reason` for [import](#review-import-diagnostics) or [formula diagnostics](#review-worksheet-formula-diagnostics). |
 | `XlsxSkipped` | [Export omission](#interpret-export-diagnostics) with `kind`, optional destination `sheetName` and source `pageNumber`, `tableNumber`, `row` and `column` when available. Source positions start at 1. |
 | `EpubOptions` | Override the EPUB identifier, title, language, or author. |
-| `ImageMode` | [Encoded output](#choose-a-raster-output-format) in `'rgb'` (default), `'gray'` (Rec. 601), `'bilevel'` (threshold or dithering), `'indexed4'` or `'indexed8'` (TIFF only). |
+| `ImageMode` | [Encoded output](#choose-a-raster-output-format) in `'rgb'` (default), `'gray'` (Rec. 601), `'bilevel'` (global cutoff, dithering or local TIFF thresholds), `'indexed4'` or `'indexed8'` (TIFF only). See [TIFF options](#choose-a-tiff-color-mode). |
 | `ImageOptions` | Extends `PixelOptions` with `format`, `mode`, `threshold`, `dither`, JPEG `quality`, TIFF `compression`, `paletteMapper` and `bradley`, and `webpExecutable`. See [format compatibility](#choose-a-raster-output-format). |
 | `ImagePlacement` | One draw's one-based `page`, `kind` (`'inline'` or `'xobject'`), page-space `bounds`, effective `dpiX` and `dpiY` (`null` for unmeasurable axes), and `belowMinDpi` flag. |
 | `EditableImagePlacement` | A [single draw](#edit-one-image-placement) with `Hide()` and `Replace(data, options?)`. Enumerate again after edits. |
@@ -15779,7 +15885,9 @@ below are asynchronous.
 | `PdfExtractor.ExtractText`, Python `TextExtractor` | `page.GetText()` |
 | `PdfExtractor.ExtractImage` | `page.Images` or `await saveImagesFile(inPath, outDir)` for embedded images |
 | Python `Optimizer` | `doc.Optimize(opts?)` |
-| `PdfFileStamp` | `doc.AddWatermark(opts)`, `page.StampWith(src, opts?)`, `doc.Overlay(src, opts?)` and [page-local removal by ID](#remove-content-stamps-by-id) |
+| Review consolidation | [Preview and import](#preview-annotation-imports) reviews into existing pages, [update metadata and flags](#update-review-annotations) or [read selected text](#read-the-text-selected-by-markup). |
+| `PdfFileStamp` | `doc.AddWatermark(opts)`, `page.StampWith(src, opts?)`, `doc.Overlay(src, opts?)`. [Inspect placements](#inspect-content-stamps), [move or hide them](#move-hide-and-show-content-stamps) and [remove them by ID](#remove-content-stamps-by-id). |
+| Printable annotation | [Choose a Watermark or rubber stamp](#choose-between-annotations-and-content-stamps) for an independently editable mark. |
 | `PdfPageEditor` | `page.Rotate`, `page.Resize(box, opts?)`, `doc.NUp(cols, rows, opts?)` |
 | `FormEditor` | [`doc.Form` for AcroForm fields, separate methods for XFA](#choose-a-form-editing-workflow) |
 | `PdfFileInfo` password role | [`doc.Authentication.role` and `doc.Authentication.emptyUserPassword`](#open-encrypted-pdfs) |
@@ -15787,8 +15895,9 @@ below are asynchronous.
 | `PdfFileSignature` approval removal | [`await doc.PreviewSignatureEdit(options)` and `await doc.ClearSignature(options)`](#clear-an-approval-signature) |
 | `PdfFileSignature` reader rights removal | [`await doc.PreviewUsageRightsRemoval()` and `await doc.RemoveUsageRights(options)`](#remove-reader-usage-rights) |
 | `PdfConverter` | [`page.ToImage()` or `doc.ToTiff()`](#choose-a-raster-output-format) for rendered pages |
+| TIFF palette and scan conversion | [Select a TIFF mode](#choose-a-tiff-color-mode), supply indexed samples to `encodeTiff` or convert a TIFF with `binarizeBradley`. |
 | Print preparation | [Set viewer preferences and save the sheets](#prepare-a-pdf-for-printing). The host submits the job. |
-| Multimedia annotations | [Store and inspect](#store-and-inspect-media) sound, movie, screen and rich media annotations. A viewer handles playback. |
+| Multimedia annotations | [Store and inspect](#store-and-inspect-media) sound, movie, screen and rich media annotations. [Flatten the static preview](#preview-and-flatten-richmedia) for print. A viewer handles playback. |
 
 For a hybrid PDF, decide which representation must change. [Native XFA
 edits](#write-saved-xfa-dataset-fields) preserve the template and leave

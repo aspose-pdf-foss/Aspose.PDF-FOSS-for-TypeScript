@@ -7,15 +7,17 @@ import { openTiffFrames, packedStride } from './tiff.js';
 import { encodeTiff, type TiffEncodeOptions, type TiffFrame } from './tiffencode.js';
 
 export interface BradleyOptions {
-  /** Fraction below the local mean, 0..1, rounded to the nearest percent. Default 0.15. */
+  /** Fraction below the local mean, 0..1, rounded to the nearest percent.
+   *  Default 0.15. A sample equal to the resulting cutoff becomes black. */
   threshold?: number;
-  /** Integer from 2 through the longer side. Default max(2, floor(width / 8)).
+  /** Integer from 2 through max(2, width, height). Default max(2, floor(width / 8)).
    *  The square extends floor(windowSize / 2) pixels each way, clipped at edges. */
   windowSize?: number;
 }
 
 export interface BradleyTiffOptions extends BradleyOptions, TiffEncodeOptions {
-  /** Bounds input bytes, per-frame decoding and total output pixels. */
+  /** Defaults to LoadLimits.defaults. Checks maxFileBytes for the input,
+   *  maxImagePixels per frame and maxCanvasPixels across all frames. */
   limits?: LoadLimits;
 }
 
@@ -105,7 +107,9 @@ function luminance(image: Exclude<RasterImage, { kind: 'embedded' }>): Uint8Arra
   return gray;
 }
 
-/** Convert all TIFF frames to bilevel TIFF. Flatten input transparency over white. */
+/** Convert every frame of a TIFF to one-bit output in file order. Composite
+ *  transparency over white and retain pixel dimensions. Output defaults to
+ *  Deflate. Pass threshold and windowSize directly in options. */
 export function binarizeBradley(data: Uint8Array, options: BradleyTiffOptions = {}): Uint8Array {
   const settings = checkedBradley(options);
   const { limits = LoadLimits.defaults, compression } = options;

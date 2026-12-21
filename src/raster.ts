@@ -189,15 +189,15 @@ export interface ImageOptions extends PixelOptions {
    *
    *  'gray' is Rec. 601 luminance — `colorrule.ts`'s `luma`, the one owner of
    *  that rule, computed off the FLOAT canvas rather than its 8-bit reduction.
-   *  'bilevel' compares luminance with `threshold`. PNG and TIFF can opt into
-   *  error diffusion with `dither`.
+   *  'bilevel' compares luminance with `threshold` by default. PNG and TIFF
+   *  support error diffusion with `dither`. TIFF also supports `bradley`
+   *  for local thresholds.
    *  'indexed4' and 'indexed8' require opaque TIFF output. Each page
    *  uses up to 16 or 256 colors respectively.
    *
-   *  **What the mode states is the PIXELS.** How compactly a container encodes
-   *  them is per-format: PNG and TIFF carry both natively (1-bit for bilevel),
-   *  JPEG carries gray natively and REFUSES bilevel, GIF reaches both exactly
-   *  through its palette, and BMP and WebP use equal RGB channels. */
+   *  PNG and TIFF store gray and bilevel pixels natively. JPEG supports gray
+   *  and rejects bilevel. GIF uses a palette for gray and bilevel output.
+   *  BMP and WebP expand both modes to equal RGB channels. */
   mode?: ImageMode;
   /** Gray value below which a pixel goes black under `mode: 'bilevel'`.
    *  With dithering, the comparison uses the error-adjusted luminance.
@@ -205,10 +205,11 @@ export interface ImageOptions extends PixelOptions {
    *
    *  Validated in every mode. Only bilevel output uses the threshold. */
   threshold?: number;
-  /** Local thresholds for bilevel TIFF. Omit the global threshold and disable dithering. */
+  /** Local thresholds for opaque bilevel TIFF. Pass {} for a 15 percent
+   *  reduction from the local mean. Omit `threshold` and leave `dither` off. */
   bradley?: BradleyOptions;
   /** Deterministic Floyd–Steinberg error diffusion for bilevel PNG and TIFF.
-   *  Default 'none', which applies the threshold to each pixel independently. */
+   *  Default 'none'. Incompatible with `bradley` when enabled. */
   dither?: 'none' | 'floyd-steinberg';
 }
 
@@ -2142,8 +2143,8 @@ export interface TiffExportOptions
 
 /** Render every page to an individual image in document order. The
  *  built-in renderer uses explicit canvas dimensions derived from `maxSize`.
- *  A custom backend also enforces `maxCanvasPixels`. Budget memory for the
- *  full array of encoded results. */
+ *  A custom backend or Bradley rendering enforces `maxCanvasPixels` per image.
+ *  Budget memory for the full array of encoded results. */
 export interface ThumbnailOptions extends Omit<ImageOptions, 'scale' | 'width' | 'height'> {
   /** Positive safe integer in pixels. The longest edge equals this bound,
    *  including enlargement; the other rounds to at least one pixel. */

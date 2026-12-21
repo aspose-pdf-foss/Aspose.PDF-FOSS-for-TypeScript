@@ -14,5 +14,6 @@ planes of 16 or 256 unsigned SHORTs. Replicate each channel byte into both
 halves of its SHORT.
 
 Keep the existing directory chain and compression choice per file.
-Both fax encodings continue to require bilevel samples. Page rendering
-options and custom palette mapping are tracked in beup.2.
+Both fax encodings require bilevel samples. [Indexed PDF rendering](2026-12-21-tiff-palette-mapping-design.md)
+feeds this writer unpacked indices. [Bradley conversion](2026-12-21-bradley-design.md)
+feeds it packed bilevel rows. Check both with the [independent reader](../notes/2026-12-18-raster-output.md#run-the-checks).

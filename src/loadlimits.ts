@@ -91,9 +91,10 @@ export interface LoadLimitValues {
    *  rewrites, which parse each stream once, count per stream. */
   readonly maxContentTokens: number | null;
   /** Pixel budget before allocation. Applies to a page canvas unless both
-   *  dimensions are explicit in built-in rendering outside an archive.
-   *  Custom backends and render archives always check it. `composeImages`
-   *  counts the padded PNG strip or the sum of all TIFF frame areas. */
+   *  dimensions are explicit in ordinary built-in rendering. Custom backends,
+   *  render archives and Bradley rendering always check it. `composeImages`
+   *  counts the padded PNG strip or the sum of all TIFF frame areas.
+   *  `binarizeBradley` counts all input frame areas together. */
   readonly maxCanvasPixels: number | null;
 
   // ---- ibzo.12, embedded and added font programs ----

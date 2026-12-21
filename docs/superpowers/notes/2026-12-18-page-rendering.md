@@ -82,10 +82,14 @@ cover a separate set of effects.
 
 - **`4gtd.6`** Compare default and explicit RGB, then check solid red
   becomes gray 76. Test values just below and exactly at the threshold.
-  The latter goes white without dithering. Read back an odd-width 1-bit
+  With the global cutoff and no dithering, ties go white. The
+  [Bradley comparison](2026-12-18-raster-output.md#bradley-thresholding)
+  sends local ties to black. Read back an odd-width 1-bit
   PNG and a Group 4 TIFF. Black is 0 in PNG and 1 in the library's
   bilevel TIFF. Check a multi-frame TIFF too. See [raster output](2026-12-18-raster-output.md)
-  for raw samples, compression and format refusals.
+  for raw samples, compression and format refusals. For indexed TIFF,
+  [check the palette and indices](2026-12-18-raster-output.md#verify-indexed-tiff-frames)
+  on each selected page.
 - **`4gtd.7`** Put magenta over half-strength cyan. Preserving cyan gives
   roughly `(128, 0, 255)` instead of `(255, 0, 255)`. Vary `/OP`, `/op`
   and `/OPM` independently. Include a spot colour and a non-Normal blend

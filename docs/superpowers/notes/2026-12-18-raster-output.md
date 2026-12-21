@@ -10,6 +10,16 @@ multi-page TIFF, frame import and raw Group 4 output. The current
 Check the [raster backend](2026-12-17-image-placement-and-raster-tools.md)
 separately when replacing the software renderer.
 
+Epic `beup` adds [indexed and adaptive TIFF output](../../../README.md#choose-a-tiff-color-mode).
+Use the same odd-width input for all three paths. The source of the
+pixels determines which options apply.
+
+| Input | Implementation and design | What to compare |
+|---|---|---|
+| Raw indices (`beup.1`) | [Indexed frames](../specs/2026-12-21-indexed-tiff-design.md) in [the writer](../../../src/tiffencode.ts) | A 3 × 2 frame with indices 0, 1, 2 / 2, 1, 0 yields bytes `01 20 21 00` at 4 bits. Check the same indices unpacked at 8 bits. |
+| PDF pages (`beup.2`) | [Palette mapping](../specs/2026-12-21-tiff-palette-mapping-design.md) in [the renderer](../../../src/raster.ts) | Check every pixel with both the default quantizer and a mapper that reverses the palette. |
+| TIFF bytes or PDF pages (`beup.3`) | [Local thresholding](../specs/2026-12-21-bradley-design.md) in [the shared converter](../../../src/bradley.ts) | Read the bilevel samples back in frame order. Check that changing one page's brightness has no effect on another page. |
+
 ## Compare page encodings
 
 Use a coloured page with different top and bottom edges, an odd pixel width
@@ -44,8 +54,9 @@ The utif2 file exercises uncompressed big-endian directory links. The
 library writer produces little-endian output. Use both directions to catch
 byte-order errors. For compressed output, check the actual compression tags
 and pixels, including rows on both sides of a strip boundary. The optional
-Java ImageIO check covers LZW, PackBits, one-dimensional Group 3 and
-[indexed output](#verify-indexed-tiff-frames).
+Java ImageIO check covers LZW, PackBits, one-dimensional Group 3,
+[indexed output](#verify-indexed-tiff-frames) and
+[Bradley Group 4 output](#bradley-thresholding).
 
 ## Verify TIFF compression
 
@@ -105,6 +116,18 @@ The [Bradley tests](../../../test/tiff-bradley.test.ts) compare rolling
 sums with independent scans of each clipped window. They cover ties,
 the threshold endpoints, uneven backgrounds, packed palette and fax
 input, transparency, progress callbacks and pixel limits.
+
+For a two-pixel row of 85 and 115 the mean is 100. At 15 percent
+the first pixel equals the local cutoff and is black. At 16 percent
+both are white. A constant gray frame goes black at threshold 0.
+At 1 only luminance zero goes black. The [global cutoff](../../../test/raster-mode.test.ts)
+still sends ties to white. Run the existing diffusion tests alongside
+the local threshold checks.
+
+For TIFF input, use two three-pixel frames and a five-pixel
+`maxCanvasPixels` budget. Each frame fits alone and the batch must fail.
+For PDF input check each page individually, including explicit sizes.
+Both paths should report `ResourceLimitError` on overflow.
 
 On 2026-12-21 Java ImageIO decoded both Group 4 frames from the red
 rectangle fixture at widths 129 and 257. With radius one and the default

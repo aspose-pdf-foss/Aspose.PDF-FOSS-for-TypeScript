@@ -558,12 +558,15 @@ export class MarkupAnnotation extends Annotation {
 
   set QuadPoints(q: number[]) { writeQuadPoints(this.Dict, q); this.touch(); }
 
-  /** Read the page text selected by this markup in reading order. */
+  /** Read the owning page's text under the current QuadPoints in reading
+   *  order. Overlapping quads select a glyph once. Returns an empty string
+   *  for no selected text. Call before removing or flattening the markup. */
   GetMarkedText(options?: ExtractOptions): string {
     return this.InspectMarkedText(options).text;
   }
 
-  /** Inspect selected text, mapping confidence and the separate /Contents comment. */
+  /** Inspect selected text, UTF-16 spans, invalid quad indices and the
+   *  separate /Contents comment. Requires exactly one owning page. */
   InspectMarkedText(options?: ExtractOptions): MarkedTextResult {
     const { page } = requireAttachedAnnotation(this.doc, this.Dict);
     return inspectMarkedText(this.doc, page, this.Dict, this.Contents, options);

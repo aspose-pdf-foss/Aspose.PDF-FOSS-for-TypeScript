@@ -2038,9 +2038,10 @@ export class Document {
    *  One compression applies to every frame. Deflate is the default.
    *  `'none'`, `'lzw'` and `'packbits'` also support every colour mode.
    *  `'g3'` (one-dimensional T.4) and `'g4'` (T.6) require
-   *  `mode: 'bilevel'` or throw TypeError. Set threshold or dither to
-   *  control conversion. RGB mode supports a transparent background.
-   *  Use `indexed4` or `indexed8` with an opaque background for 16 or 256
+   *  `mode: 'bilevel'` or throw TypeError. Choose a global `threshold`
+   *  with optional `dither`, or supply `bradley` for local thresholds.
+   *  RGB mode supports a transparent background.
+   *  Use `indexed4` or `indexed8` with an opaque background for up to 16 or 256
    *  colors per page. Supply `paletteMapper` to choose the colors and indices. */
   ToTiff(options?: TiffExportOptions): Uint8Array {
     return renderDocumentToTiff(this, options ?? {});
@@ -2218,12 +2219,18 @@ export class Document {
     return runOperationAsync('ValidateNavigation', options, context => navigationAuditSteps(this, context));
   }
 
-  /** Plan annotation-only imports into this document without changing any PDF. */
+  /** Map review pages, filter annotations and reserve proposed names without
+   *  changing any PDF. Page numbers start at one. Source and raw annotation
+   *  indices start at zero. {@link ImportAnnotations} rechecks the selection
+   *  and validates linked objects when copying. */
   PreviewAnnotationImport(sources: readonly AnnotationImportSource[], options: AnnotationImportOptions = {}): AnnotationImportPlan {
     return previewAnnotationImport(this, sources, options);
   }
 
-  /** Copy review annotations and their appearances without copying page content. */
+  /** Copy reviews and appearances onto existing pages at the source coordinates.
+   *  Replies, groups and popups can link to selected owners on the same source
+   *  page. Check `skipped` for excluded entries and `unsupportedLinks` for
+   *  omitted relationships. Page content and form fields stay in place. */
   ImportAnnotations(sources: readonly AnnotationImportSource[], options: AnnotationImportOptions = {}): AnnotationImportReport {
     const report = importAnnotations(this, sources, options);
     for (const index of new Set(report.imported.map(i => i.sourceIndex))) {
@@ -2232,7 +2239,10 @@ export class Document {
     return report;
   }
 
-  /** Apply review metadata and flag changes. Returns the number of matching annotations. */
+  /** Edit review author, subject, hidden and print flags across selected pages.
+   *  Count distinct matching markup dictionaries even when values already match.
+   *  A match shared with an unselected page raises UnsupportedFeatureError
+   *  before any edits. Widgets and popup windows are excluded. */
   UpdateAnnotations(selection: AnnotationSelection, changes: AnnotationUpdate): number {
     return updateAnnotations(this, selection, changes);
   }

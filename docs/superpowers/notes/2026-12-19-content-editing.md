@@ -76,6 +76,9 @@ Check the state named by `/AS` and the placement of a transformed `/BBox`.
 Test a missing `/AP` separately from a present appearance with no matching
 state. Compare [standalone and attached popups](2026-12-19-form-removal-and-flattening.md#text-markup-and-popup-windows).
 A popup never contributes to the count, even when it leaves the page.
+For [RichMedia and Watermark annotations](2026-12-21-review-consolidation.md#compare-static-appearances),
+compare the painted pixels and the remaining annotation list after reopen.
+Keep an original copy for interactive assets and text markup queries.
 The [tag and hybrid checks](2026-12-19-form-removal-and-flattening.md)
 cover the structure tree and XFA. [Apply redaction marks](2026-12-16-redaction-coverage.md#pending-marks-and-flattening)
 before either operation if removal is intended.

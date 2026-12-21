@@ -1,0 +1,62 @@
+# Review consolidation, stamps and media (r9r0)
+
+Start with [the distinction between annotations and page placements](../../../README.md#choose-between-annotations-and-content-stamps).
+Use independent copies of one PDF for two reviewers. Save and reopen the
+destination before checking links and pixels. Compare an untouched page
+as well as the edited one.
+
+## Follow two reviews onto one page
+
+1. [Preview the import](../../../README.md#preview-annotation-imports)
+   (`r9r0.1`). Give each review a note named `same`, a reply and a popup.
+   Include a cover page in one copy and map its page 2 to destination
+   page 1. With rename enabled, expect `same` and `same-2` on a clean page.
+   Identify each item by source index, one-based source page and zero-based
+   raw annotation slot. Compare both inputs and the destination before and
+   after preview. [Preview tests](../../../test/annotimport.test.ts)
+   cover missing pages, malformed entries, duplicate references and widgets.
+2. [Import and update the reviews](../../../README.md#merge-review-annotations)
+   (`r9r0.2`). Check both directions of each popup pair and resolve replies
+   to the right source's parent even if the reply appears first. Look for
+   excluded entries in `skipped` and omitted keys in `unsupportedLinks`.
+   [Import tests](../../../test/annotreview.test.ts) compare original page
+   content, stamp appearances, links and repeated metadata edits. A bulk
+   update counts each matching dictionary once. Verify an unselected page
+   sharing the same annotation prevents the edit.
+3. [Read the selection](../../../README.md#read-the-text-selected-by-markup)
+   (`r9r0.3`) while the annotation still has one owning page. Its current
+   quads select text from that page. Compare the comment separately.
+   [Selection tests](../../../test/marked-text.test.ts) cover rotated
+   glyphs, overlapping quads, ligatures, unmapped characters and malformed
+   groups. Slice `text` with the reported half-open UTF-16 offsets.
+
+## Check placement identity and reversible edits
+
+For `r9r0.4` and `r9r0.5`, follow the [mixed-format stamp checks](2026-12-19-interactive-actions-and-stamps.md#content-stamps).
+Keep a rubber stamp annotation on the page while editing content. Compare
+numeric and string IDs. Confirm that two moves set the final anchor to the
+second requested position, hiding twice returns zero on the second call,
+and showing after a save restores the last position. Compare surrounding
+operators after removing a C++ block from a shared stream.
+
+## Compare static appearances
+
+- **RichMedia (`r9r0.6`).** [Render and flatten](../../../test/rich-media-preview.test.ts)
+  a supplied poster and the default play symbol. Compare the pixels with
+  the original annotation render, including when the embedded streams
+  cannot be decoded. Check `Player`, `Content` and the asset keys after
+  reordering names. A missing player source leaves `Content` undefined.
+  Resource limit errors propagate.
+- **Watermark (`r9r0.7`).** [Reopen both artwork types](../../../test/watermark-annotation.test.ts).
+  Edit the rectangle and description, check custom keys and `/FixedPrint`,
+  then flatten. Confirm other stamps and page artwork remain unchanged.
+  For an imported mark without a usable appearance, expect `false` and a
+  surviving annotation. See the [C++ interoperability results](2026-12-21-watermark-interop.md).
+
+## Run the checks
+
+```sh
+npm test -- test/annotimport.test.ts test/annotreview.test.ts test/marked-text.test.ts
+npm test -- test/content-stamps.test.ts test/content-stamp-inventory.test.ts test/content-stamp-edits.test.ts
+npm test -- test/media.test.ts test/rich-media-preview.test.ts test/watermark-annotation.test.ts
+```

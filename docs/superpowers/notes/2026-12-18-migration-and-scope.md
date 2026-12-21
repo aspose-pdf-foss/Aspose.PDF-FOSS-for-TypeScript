@@ -16,8 +16,12 @@ for the current TypeScript calls.
 ## Check the migrated result
 
 For concatenation, [compare saved catalogs and file output](2026-12-19-whole-document-merge.md).
-For TIFF delivery, check [compression tags and pixels](2026-12-18-raster-output.md#verify-tiff-compression)
-on every frame.
+To bring comments onto existing pages, [check review import](2026-12-21-review-consolidation.md)
+and verify the destination content streams after reopening. For marks
+stored in page content, [inspect placement IDs](2026-12-19-interactive-actions-and-stamps.md#content-stamps).
+For TIFF delivery, [choose a color mode](../../../README.md#choose-a-tiff-color-mode)
+and check [compression tags and pixels](2026-12-18-raster-output.md#verify-tiff-compression)
+on every frame, including indexed palettes and adaptive bilevel output.
 
 Merge two documents carrying distinct page labels or text. Extract pages
 `[2, 1, 2]` from the result and check the reopened order. `doc.Pages[0]`
@@ -60,7 +64,8 @@ an embedded asset from [rendering the whole page](2026-12-18-page-rendering.md).
   preferences on the resulting sheets. These tests require no print queue.
 - Reopen one embedded and one external media reference. Read bytes only
   from the embedded asset. Check the screen rendition before and after
-  sanitisation. No player or external file is required.
+  sanitisation. Check [static RichMedia artwork](../../../README.md#preview-and-flatten-richmedia)
+  separately from the clip and player. No installed player or external file is required.
 
 ## Run locally
 

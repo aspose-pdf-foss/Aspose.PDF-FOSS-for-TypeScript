@@ -508,6 +508,24 @@ and [README family example](README.md#find-a-font-by-family-name) with the
 committed four-face suitcase. Verify both the selected index and the embedded
 face. Use a fresh folder path when changing the files in a scan test.
 
+### Review consolidation, stamps and media (r9r0)
+
+Use the [review verification guide](docs/superpowers/notes/2026-12-21-review-consolidation.md)
+for all seven child issues. Compare the preview with the import report,
+then reopen the destination and check relationships, selected text and
+untouched page content. Separate annotation rectangles and appearances
+from page-local stamp IDs. Verify the static RichMedia preview without
+reading the clip and check Watermark carriers with and without artwork.
+
+### Indexed and adaptive TIFF output (beup)
+
+Start with the [TIFF mode table](README.md#choose-a-tiff-color-mode).
+Run the [TIFF checks](docs/superpowers/notes/2026-12-18-raster-output.md#run-the-checks)
+with `TIFF_JAVA_ORACLE=1` and JDK 11 or later for independent readback.
+Compare odd-width packing at both palette depths and test global and
+local threshold ties separately. Check page numbers in the mapper and
+frame order in the finished file.
+
 ### Interactive actions and stamp identity (n4mi)
 
 Run the [save and reopen checks](docs/superpowers/notes/2026-12-19-interactive-actions-and-stamps.md)
@@ -16384,13 +16402,13 @@ Source (`src/`):
   refused past it. **Note, measured, a REDUNDANT PAIR:** every branch of
   `decodeImageRgba` reaches `decodeImageStream`, so removing either check alone
   reddens nothing and removing both reddens one case.
-  **Invariant (`ibzo.4`):** `maxCanvasPixels` bounds the page canvas only when
-  the DOCUMENT sized it — a page box times a scale. A `width` and `height` the
-  caller states outright are theirs to get wrong and are exempt. The fixture
-  for the exemption must be OVER the bound: a small explicit canvas passes an
-  exempting build and a checking one alike, and the first version measured
-  nothing. Offscreen group canvases need no check of their own — they are
-  clipped to the page canvas and already capped at 4096² by `raster.ts`.
+  **Invariant (`ibzo.4`, `beup.3`).** `maxCanvasPixels` bounds a page canvas
+  when either dimension comes from the document. Explicit width and height
+  exempt ordinary built-in renders. Custom backends, render archives and
+  Bradley rendering always check the canvas. Use dimensions above the limit
+  to test both paths. For TIFF input, `binarizeBradley` checks the combined
+  frame area before decoding. Offscreen group canvases are clipped to the
+  page canvas and capped at 4096² by `raster.ts`.
   **Invariant:** `LoadLimits.enforce(field, reached)` is the ONE comparison, so
   "over" means strictly MORE than allowed at every site — a limit of 10 admits
   ten. Every test here asserts both sides of the boundary for that reason.

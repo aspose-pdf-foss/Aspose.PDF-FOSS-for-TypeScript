@@ -5,6 +5,13 @@ Checked on Windows with the local Aspose.PDF-FOSS-for-Cpp checkout at
 executable linked the library sources listed in that project's CMake file.
 The TypeScript test suite uses self-contained fixtures and needs no C++ build.
 
+Use the [Watermark example](../../../README.md#add-a-watermark-annotation)
+and [round-trip tests](../../../test/watermark-annotation.test.ts) to
+compare printed artwork with the annotation description. Keep the
+[content stamp checks](2026-12-19-interactive-actions-and-stamps.md#content-stamps)
+separate. An imported Watermark without a usable normal appearance
+remains attached when `Flatten()` returns `false`.
+
 1. Create a 200 by 150 point TypeScript page. Add a Watermark annotation
    at `[40, 30, 160, 90]` with text `DRAFT`, contents `Review` and a custom
    dictionary entry `/ExtCheck 42`. Save the document.

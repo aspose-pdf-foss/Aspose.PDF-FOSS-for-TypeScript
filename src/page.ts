@@ -376,8 +376,9 @@ export class Page {
     return addStamp(this.doc, this, opts);
   }
 
-  /** Add a printable /Watermark with a text or image appearance.
-   *  It remains in Annotations until removed or flattened. */
+  /** Add a printable /Watermark with either WinAnsi text or an encoded image.
+   *  The description is independent of the artwork. Use {@link AddStamp} for
+   *  a rubber stamp. Neither annotation appears in {@link GetContentStamps}. */
   AddWatermarkAnnotation(opts: WatermarkAnnotationOptions): WatermarkAnnotation {
     return addWatermarkAnnotation(this.doc, this, opts);
   }
@@ -788,17 +789,21 @@ export class Page {
     return this.InspectContentStamps().stamps.map(({ id, kind }) => ({ id, kind }));
   }
 
-  /** Inspect both writers' identities, locations and conflicts without changing the page. */
+  /** Inspect visible and hidden placements in paint order. Repeated IDs
+   *  select a group. Overlapping scopes are flagged as ambiguous. Inspect
+   *  again after edits because stream and operator positions may change. */
   InspectContentStamps(): ContentStampInventory {
     return inspectContentStamps(this.doc, this);
   }
 
-  /** Set the absolute page-space anchor of each matching placement. Returns the number changed. */
+  /** Set the absolute page-space anchor of each match, including hidden ones.
+   *  Repeated moves use the original anchor. Returns the number changed. */
   MoveContentStamps(id: ContentStamp['id'], x: number, y: number): number {
     return editContentStamps(this.doc, this, id, { x, y });
   }
 
-  /** Hide each matching placement with an empty clip. Returns the number changed. */
+  /** Hide each matching placement with an empty clip. Content remains
+   *  recoverable via {@link ShowContentStamps}. Returns the number changed. */
   HideContentStamps(id: ContentStamp['id']): number {
     return editContentStamps(this.doc, this, id, 'hide');
   }
@@ -1106,7 +1111,8 @@ export class Page {
    *  groups. Overprint has a separate RGB approximation.
    *  Gray, bilevel and indexed modes change only the encoded output.
    *  TIFF supports `indexed4` and `indexed8` with an opaque background
-   *  and an optional synchronous `paletteMapper`.
+   *  and an optional synchronous `paletteMapper`. For bilevel TIFF,
+   *  supply `bradley` to compare each pixel with its local mean.
    *  Anti-aliased vector fills (nonzero/even-odd) composite onto an RGBA canvas
    *  at device resolution (`scale`, or `width`/`height`), honoring `/Rotate` and
    *  the crop/media box. The page backdrop defaults to white and accepts

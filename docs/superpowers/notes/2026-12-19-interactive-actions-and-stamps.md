@@ -70,6 +70,19 @@ The [placement stream](../../../src/contentstamps.ts) carries
 for retention of these keys. A rubber stamp annotation or an artifact
 marker alone does not identify a placement.
 
+For `r9r0.4`, [inspect mixed inputs](../../../test/content-stamp-inventory.test.ts).
+New TypeScript streams can carry `/AsposeStampOrigin`. A C++ `/AspStamp`
+block can share a stream with other placements or end in a later stream.
+Check the full opening and closing positions. Report repeated typed IDs
+separately from overlapping scopes and malformed markers.
+
+For `r9r0.5`, [move, hide and restore](../../../test/content-stamp-edits.test.ts)
+each kind of placement. Reopen the PDF between edits and inspect the
+original anchor plus offsets. An empty clip preserves recoverable artwork
+and tags. Removal releases the selected tags only. Compare the other
+page when two pages share streams. See the [review checks](2026-12-21-review-consolidation.md)
+for rubber stamps, Watermark annotations and their separate appearances.
+
 The [stamp tests](../../../test/content-stamps.test.ts) compare reopened
 pixels with a separately authored control after compressed and incremental
 saves. Inspect the other page when the pages share a contents array.
