@@ -21,11 +21,17 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ### Added
 
+- **[Move, hide and show content stamps](README.md#move-hide-and-show-content-stamps).**
+  Set absolute positions and restore hidden stamps after saving and reopening
+  the PDF. Edits apply to matching TypeScript placements and C++ `AspStamp`
+  blocks on one page. `RemoveContentStamps` now removes either format and
+  preserves unrelated content in the same stream. (r9r0.5)
+
 - **[Inspect TypeScript and C++ content stamps](README.md#inspect-content-stamps).**
   `Page.GetContentStamps()` now includes C++ `AspStamp` text blocks.
   `Page.InspectContentStamps()` reports their positions, offsets and
   visibility along with repeated IDs, overlapping scopes and malformed
-  markers. Stamp removal still targets TypeScript placement streams. (r9r0.4)
+  markers. (r9r0.4)
 
 - **[Merge and update PDF reviews](README.md#merge-review-annotations).**
   `Document.ImportAnnotations` copies selected markup, appearances, popups

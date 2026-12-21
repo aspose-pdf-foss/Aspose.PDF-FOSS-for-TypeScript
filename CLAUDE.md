@@ -1976,14 +1976,20 @@ Source (`src/`):
   from overlapping scopes. `content.ts` can flag duplicate dictionary keys
   before a value is overwritten. For unfiltered inline images with known
   sample sizes, check the expected terminator before scanning for `EI`.
-- **contentstamps.ts** (`n4mi.3`) records optional identifiers on individual placement
-  streams, reads that dictionary metadata and detaches matching placements
-  from a page along with their tagged-content references. The placement
+- **stampedit.ts** (`r9r0.5`) plans all placements with one typed ID before
+  publishing a page-owned `/Contents` array. Use the inventory's token spans
+  to edit C++ headers or remove entire blocks across stream boundaries.
+  Keep the original TypeScript program inside a single balanced wrapper
+  with an absolute translation and optional empty clip. Validate the wrapper
+  before replacing it. Preserve all unrelated streams and tag slots.
+- **contentstamps.ts** (`n4mi.3`) records optional identifiers and original
+  anchors on placement streams and releases removed structure references. The placement
   stream carries the ID (a nonempty string or safe integer) and kind across
   saves. Removing a tagged placement clears its parent-tree slot in place so
   the remaining marked-content IDs still resolve. Keep the enclosing
   graphics-state isolation intact. Operator rewrites must carry the
-  placement's ID, kind and optional MCID through `copyStampIdentity`.
+  placement's ID, kind, MCID, anchor, offsets and hidden state through
+  `copyStampIdentity`.
 - **graphics.ts**, **pagecontent.ts**, **imageembed.ts**, **stamp.ts**,
   **layout.ts**, **textdecor.ts**, **gradient.ts**, **pageformat.ts** — the
   content-authoring layer: a buffered `PageGraphics` vector

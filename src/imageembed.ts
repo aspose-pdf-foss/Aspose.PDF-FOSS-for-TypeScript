@@ -22,7 +22,7 @@ import type { RasterImage } from './rasterimage.js';
 
 export interface AddImageOptions {
   /** Nonempty string or safe integer for `Page.GetContentStamps`.
-   *  Reuse an ID to remove matching placements together with `Page.RemoveContentStamps`. */
+   *  Reuse an ID to move, hide, show or remove matching placements together. */
   stampId?: string | number;
   /** Constant opacity 0..1 (reuses /ExtGState). Default 1. */
   opacity?: number;
@@ -178,7 +178,7 @@ export function addImage(
 ): void {
   if (!Array.isArray(rect) || rect.length !== 4 || !rect.every((n) => Number.isFinite(n)))
     throw new TypeError('rect must be [x, y, w, h] (4 finite numbers)');
-  const put = stampWriter(opts.stampId, 'image');
+  const put = stampWriter(opts.stampId, 'image', false, rect);
   const built = buildImageXObject(data, opts.format, opts.page ?? 0, doc.loadLimits);
   const res = ensureOwnResources(doc, page);
   const xobjs = ensureOwnSubdict(doc, res, 'XObject');

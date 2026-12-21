@@ -57,6 +57,7 @@ export interface ContentOpSource {
   readonly ops: readonly ContentOp[];
   /** Operands after the final complete operator can belong to the next /Contents stream. */
   readonly trailingOperands: boolean;
+  startOffset(index: number): number | undefined;
   endOffset(index: number): number | undefined;
   replace(first: number, end: number, ops: ContentOp[]): Uint8Array;
   replaceAll(splices: readonly (ContentSplice | ContentWrap)[], prefix?: ContentPrefix): Uint8Array;
@@ -115,6 +116,7 @@ export function readContentForSplice(buf: Uint8Array, limits: LoadLimits, budget
   return {
     ops,
     trailingOperands: ranges.trailingOperands,
+    startOffset: (index) => spans[index]?.start,
     endOffset: (index) => spans[index]?.end,
     replace: (first, end, ops) => replaceAll([{ first, end, ops }]),
     replaceAll,

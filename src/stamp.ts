@@ -60,7 +60,7 @@ export function driverFor(font: AuthoringFont): FontDriver {
 /** Options for stamping text onto a page. */
 export interface StampOptions extends DecorationOptions {
   /** Nonempty string or safe integer for `Page.GetContentStamps`.
-   *  Reuse an ID to remove matching placements together with `Page.RemoveContentStamps`. */
+   *  Reuse an ID to move, hide, show or remove matching placements together. */
   stampId?: string | number;
   /** Standard-14 base font (one of the 12 Latin faces) or an embedded font
    *  handle from {@link Document.AddFont}. Default 'Helvetica'. */
@@ -381,7 +381,7 @@ export function stampText(
   reportUndrawable(text, options);
   // An explicit caller-supplied splice wins: decorate.ts's underlay watermark is
   // a structural choice by that caller, not something `behind` should override.
-  const put = splice ?? stampWriter(options.stampId, 'text', o.behind);
+  const put = splice ?? stampWriter(options.stampId, 'text', o.behind, [x, y]);
   const paint = (body: Uint8Array) => {
     const mcid = options.tag ? allocContentMcid(doc, options.tag, page) : undefined;
     put(doc, page, markContent(doc, page, options, body, mcid), mcid);

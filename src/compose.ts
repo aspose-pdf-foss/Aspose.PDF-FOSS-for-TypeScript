@@ -112,7 +112,7 @@ export function placeFitted(
 
 export interface StampWithOptions {
   /** Nonempty string or safe integer for `Page.GetContentStamps`.
-   *  Reuse an ID to remove matching placements together with `Page.RemoveContentStamps`. */
+   *  Reuse an ID to move, hide, show or remove matching placements together. */
   stampId?: string | number;
   /** 'overlay' draws on top of existing content, 'underlay' behind it. Default 'overlay'. */
   mode?: 'overlay' | 'underlay';
@@ -190,7 +190,7 @@ export function stampWith(
 ): void {
   const rotate = opts.rotate ?? 0;
   validatePlacement(opts.rect, rotate);
-  const put = stampWriter(opts.stampId, 'page', opts.mode === 'underlay');
+  const put = stampWriter(opts.stampId, 'page', opts.mode === 'underlay', opts.rect ?? page.CropBox);
   const ref = importPageAsXObject(doc, src);
   placeXObject(doc, page, { ref, rect: opts.rect, opacity: opts.opacity, rotate }, put);
 }

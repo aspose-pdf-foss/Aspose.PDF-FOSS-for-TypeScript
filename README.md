@@ -230,7 +230,7 @@ flowchart TD
 - Access and edit every page through `doc.Pages` — all five boundary boxes, rotation, resources,
   decoded content — and manipulate the page set with `AddPage`, `InsertPage`, `RemovePage`,
   `Reorder`, `Split`, `ExtractPages`, `Append` and `Document.Merge`.
-- [Inspect content stamps](#inspect-content-stamps) written by TypeScript or C++. Give a TypeScript text, image or page stamp a `stampId` to [remove it after saving](#remove-content-stamps-by-id).
+- [Inspect content stamps](#inspect-content-stamps) written by TypeScript or C++. [Move, hide or show placements](#move-hide-and-show-content-stamps) and [remove them by ID](#remove-content-stamps-by-id) after saving.
 - Stamp and flow text with `AddText`, `AddTextBlock` and `doc.NewFlow`.
   Use the 12 Latin Standard-14 faces, [load a font file](#embedding-a-font-arbitrary-unicode)
   or [select a family by name](#find-a-font-by-family-name). Embedded fonts
@@ -2304,7 +2304,7 @@ const { stamps, issues } = page.InspectContentStamps();
 for (const stamp of stamps) {
   console.log(stamp.id, stamp.kind, stamp.format, stamp.streamIndex);
   if (stamp.duplicate || stamp.ambiguous) console.log('Check placement', stamp);
-  if (stamp.format === 'AspStamp') {
+  if (stamp.x !== undefined && stamp.y !== undefined) {
     console.log(stamp.x + stamp.dx, stamp.y + stamp.dy, stamp.hidden);
   }
 }
@@ -2318,7 +2318,7 @@ for (const issue of issues) console.log(issue.streamIndex, issue.opIndex, issue.
 | `duplicate` | Another placement on this page has the same ID. Numeric `7` and string `'7'` are distinct. |
 | `ambiguous` | The placement overlaps another identified scope, such as a block inside an identified stream. |
 | `opIndex`, `endStreamIndex`, `endOpIndex` | For a C++ block, the opening `BDC` operator and the stream and operator of the matching `EMC`. Operator positions start at zero in each stream. |
-| `x`, `y`, `dx`, `dy`, `hidden` | The C++ writer's original position, translation offsets and visibility flag. Missing coordinates and offsets default to zero. Missing `hidden` defaults to false. |
+| `x`, `y`, `dx`, `dy`, `hidden` | Original anchor, translation offsets and hidden state. An older TypeScript stream can lack a recoverable anchor. Missing C++ coordinates, offsets and visibility default to zero and visible. |
 
 Both readers leave the page and its structure tags unchanged. They inspect
 page content only. Rubber stamp annotations and stamps inside Form XObjects
@@ -2328,14 +2328,55 @@ blocks excluded for malformed properties (`invalidBlock`), repeated
 dictionary keys (`duplicateKey`) or missing closing operators
 (`unclosedBlock`). Document resource limits still apply.
 
+### Move, hide and show content stamps
+
+Use the same page methods for TypeScript placements and C++ `AspStamp`
+blocks. Moves set an absolute position in PDF page coordinates, in points.
+Each move uses the original anchor, so repeated moves preserve the stamp's
+size, alignment and rotation.
+
+```ts
+const doc = Document.Open(pdfBytes);
+const page = doc.Pages[0];
+page.AddText('DRAFT', 60, 120, { stampId: 'draft', rotate: 15 });
+page.MoveContentStamps('draft', 90, 150);
+page.MoveContentStamps('draft', 140, 180);
+page.HideContentStamps('draft');
+
+const reopened = Document.Open(doc.Save({ compressed: true }));
+const first = reopened.Pages[0];
+console.log(first.ShowContentStamps('draft')); // 1, visible at (140, 180)
+console.log(first.ShowContentStamps('draft')); // 0, already visible
+const visiblePdf = reopened.Save();
+```
+
+For `AddText`, the anchor is the supplied baseline point. For `AddImage`
+and `StampWith`, it is the first corner of the placement rectangle.
+The C++ writer stores the original anchor as `/X` and `/Y`. For older
+TypeScript streams, inspection recovers the drawn text origin or placement
+corner from the original transform. A centered or right-aligned legacy
+stamp can therefore have a different anchor from the author's input.
+
+Each method returns the number of placements changed on this page.
+All matches of the same typed ID receive the edit. Moving several matches
+puts each anchor at the requested point. A hidden stamp can move before
+you show it. Hiding uses an empty clipping path and keeps the underlying
+text, image and structure tags in the PDF. Use [redaction](#redact-content)
+for sensitive content.
+
+Inspect `ambiguous` and `issues` before editing unfamiliar files. Overlapping
+identities, unbalanced scopes, unsupported transform or clipping wrappers,
+and moves without a recoverable anchor raise `UnsupportedFeatureError`
+before the page changes. Other pages can continue using the original streams.
+
 ### Remove content stamps by ID
 
 Give `AddText`, `AddImage` or `StampWith` a nonempty string or safe integer
 as `stampId`. Each call identifies one placement. Reuse an ID across kinds
 to remove a group on one page. Numeric `7` and string `'7'` are distinct.
-Removal targets entire TypeScript placement streams. It does not select
-individual C++ blocks. Check [overlapping identities](#inspect-content-stamps)
-before removing a stream that also contains marked blocks.
+Removal also accepts numeric IDs from C++ `AspStamp` blocks. It removes
+only the matching blocks within a shared stream, including hidden ones,
+and releases their structure references.
 
 ```ts
 import { Document, PageFormat } from '@asposefoss/pdf';
@@ -14013,7 +14054,7 @@ for work-unit boundaries and mutation/lifetime rules.
 | `StampOptions` | Stamp text with optional [`stampId`](#remove-content-stamps-by-id), [shaping and features](#choose-opentype-features) and ordered, strict cluster coverage with `fallbackFonts`. |
 | `ContentStamp` | One [placement](#remove-content-stamps-by-id) with a string or numeric `id` and its `kind` (`'text'`, `'image'` or `'page'`). IDs can repeat. |
 | `ContentStampInventory` | [Detailed page inventory](#inspect-content-stamps) with ordered `stamps` and diagnostic `issues`. |
-| `ContentStampPlacement` | Stream or C++ block identity with position, duplicate and overlap flags. C++ blocks include coordinates, offsets and hidden state. |
+| `ContentStampPlacement` | Stream or C++ block identity, original anchor when available, offsets, hidden state, and duplicate and overlap flags. |
 | `ContentStampIssue` | Stream index, optional operator index and reason for a malformed identity or unreadable stream. |
 | `StampWithOptions` | [Place one page](#stamp-one-page-or-many) using `mode` (`'overlay'` by default or `'underlay'`), `rect`, `opacity`, `rotate` and an optional [`stampId`](#remove-content-stamps-by-id). |
 | `TextBlockOptions` | Wrap and align lines, then [rotate the block](#rotate-a-wrapped-text-block) about its lower-left corner. With `fallbackFonts`, each run tries its own primary face first. |
@@ -14962,7 +15003,9 @@ method and property grouped by the object it belongs to, each with a one-line de
 | `page.AddText(text, x, y, options?)` | [Stamp text](#stamp-text-on-a-page) at `(x, y)` with font, size, color, rotation, opacity, alignment and optional [`stampId`](#remove-content-stamps-by-id). Embedded fonts support `shape`, `dir`, `script` and `language`. |
 | `page.GetContentStamps()` | Return `ContentStamp[]` for TypeScript placements and C++ `AspStamp` text blocks in paint order. |
 | `page.InspectContentStamps()` | Return a read-only [inspection](#inspect-content-stamps) of both stamp formats as a `ContentStampInventory`. |
-| `page.RemoveContentStamps(id)` | [Remove matching TypeScript placement streams](#remove-content-stamps-by-id) and return the count. Numeric and string IDs are distinct. |
+| `page.MoveContentStamps(id, x, y)` | [Set each matching anchor](#move-hide-and-show-content-stamps) to absolute page coordinates and return the number changed. |
+| `page.HideContentStamps(id)` / `page.ShowContentStamps(id)` | [Hide or restore placements](#move-hide-and-show-content-stamps) at their current positions and return the number changed. |
+| `page.RemoveContentStamps(id)` | [Remove matching TypeScript streams and C++ blocks](#remove-content-stamps-by-id) and return the count. Numeric and string IDs are distinct. |
 | `page.AddTextBlock(text, rect, opts?)` | Pass a string or `TextRun[]` and `[x, y, w, h]`. Returns the remaining string or runs, or `null`. [`rotate`](#rotate-a-wrapped-text-block) preserves wrapping and overflow. Shaping options follow `AddText`. |
 | `page.AddTable(table, x, top, opts)` | Draw from the top left with `width` and optional `cellPadding`. Return an `AddTableResult` with a [manual remainder or automatically appended pages](#multi-page-tables). Use [`tagged: true`](#tagged-tables) for logical rows, cells and header scopes. |
 | `table.setRepeatingRowsCount(n)` | Repeat the first `n` rows on continuations. Zero disables repetition. Returns the builder. In tagged tables explicit cell roles override inferred column headers. |

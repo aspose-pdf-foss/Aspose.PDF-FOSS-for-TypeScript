@@ -1,7 +1,8 @@
 import { runOperation, runOperationAsync, type OperationContext, type OperationSteps } from './operation.js';
 import type { Document } from './document.js';
 import type { Layer } from './ocg.js';
-import { removeContentStamps, type ContentStamp } from './contentstamps.js';
+import type { ContentStamp } from './contentstamps.js';
+import { editContentStamps } from './stampedit.js';
 import { inspectContentStamps, type ContentStampInventory } from './stampinventory.js';
 import { PdfDict, PdfObject, PdfStream, isArray, isDict, isName, isStream, type PdfRef } from './types.js';
 import { inflateStream } from './flate.js';
@@ -784,11 +785,26 @@ export class Page {
     return inspectContentStamps(this.doc, this);
   }
 
-  /** Remove matching stream-identified placements on this page. AspStamp blocks are read-only.
+  /** Set the absolute page-space anchor of each matching placement. Returns the number changed. */
+  MoveContentStamps(id: ContentStamp['id'], x: number, y: number): number {
+    return editContentStamps(this.doc, this, id, { x, y });
+  }
+
+  /** Hide each matching placement with an empty clip. Returns the number changed. */
+  HideContentStamps(id: ContentStamp['id']): number {
+    return editContentStamps(this.doc, this, id, 'hide');
+  }
+
+  /** Restore hidden placements at their current positions. Returns the number changed. */
+  ShowContentStamps(id: ContentStamp['id']): number {
+    return editContentStamps(this.doc, this, id, 'show');
+  }
+
+  /** Remove matching placement streams and AspStamp blocks on this page.
    *  Return the number removed, or zero for no match. The ID must be a
    *  nonempty string or safe integer. Numeric and string IDs are distinct. */
   RemoveContentStamps(id: ContentStamp['id']): number {
-    return removeContentStamps(this.doc, this, id);
+    return editContentStamps(this.doc, this, id, 'remove');
   }
 
   /** Wrap `text` in [x, y, w, h] (PDF user space). The height limits how
@@ -1177,8 +1193,8 @@ export class Page {
    *  Form XObject. Annotations and widgets stay on the source. The artwork
    *  fills `rect` or this page's CropBox, stretching if proportions differ.
    *  The default draws on top. Use `mode: 'underlay'` to draw behind,
-   *  `rotate` for extra clockwise quarter turns and `stampId` for removal
-   *  with {@link RemoveContentStamps}. */
+   *  `rotate` for extra clockwise quarter turns and `stampId` to move,
+   *  hide, show or remove the placement after saving. */
   StampWith(src: Page, opts?: StampWithOptions): void {
     stampWith(this.doc, this, src, opts ?? {});
   }

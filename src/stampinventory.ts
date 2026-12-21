@@ -1,11 +1,12 @@
 import type { Document } from './document.js';
 import type { Page } from './page.js';
-import { readContentForSplice, type ContentOp, type ContentTokenBudget } from './content.js';
+import { readContentForSplice, type ContentOp, type ContentOpSource, type ContentTokenBudget } from './content.js';
 import { readStamp, type ContentStamp } from './contentstamps.js';
 import { pageContentStreams } from './pagecontent.js';
 import { inflateStream } from './flate.js';
 import { rethrowLimit } from './errors.js';
-import { isDict, isName, type PdfDict } from './types.js';
+import { isArray, isDict, isName, isStream, type PdfDict, type PdfObject } from './types.js';
+import { apply, mul, type Matrix } from './text.js';
 
 interface Placement {
   /** Zero-based index among the page's content streams. */
@@ -14,6 +15,9 @@ interface Placement {
   duplicate: boolean;
   /** This placement overlaps another identified scope. */
   ambiguous: boolean;
+  dx: number;
+  dy: number;
+  hidden: boolean;
 }
 
 interface Block extends Placement {
@@ -26,12 +30,54 @@ interface Block extends Placement {
   endOpIndex: number;
   x: number;
   y: number;
-  dx: number;
-  dy: number;
-  hidden: boolean;
 }
 
-export type ContentStampPlacement = (Placement & ContentStamp & { format: 'stream' }) | Block;
+interface StreamPlacement extends Placement, ContentStamp {
+  format: 'stream';
+  /** Original anchor, if recorded or recoverable from a legacy stream. */
+  x?: number;
+  y?: number;
+}
+
+export type ContentStampPlacement = StreamPlacement | Block;
+
+/** Offsets in a run of jointly tokenized streams. Keep these out of the public inventory. */
+export interface StampSource {
+  raw: Uint8Array;
+  base: number;
+  firstOp: number;
+  endOp: number;
+  source: ContentOpSource;
+}
+
+function numbers(value: PdfObject | undefined, length: number): value is number[] {
+  return isArray(value) && value.length === length && value.every(Number.isFinite);
+}
+
+// Older streams have no stored anchor. A page stamp's cm maps the Form's
+// transformed box, so its translation alone can be a different corner.
+function legacyOrigin(doc: Document, page: Page, stamp: StreamPlacement, ops: readonly ContentOp[], index: number): void {
+  const op = ops[index];
+  if (op.operator !== (stamp.kind === 'text' ? 'Tm' : 'cm') || !numbers(op.operands, 6)) return;
+  const matrix = op.operands as Matrix;
+  if (stamp.kind === 'page') {
+    const key = ops[index + 1]?.operands[0];
+    const resources = doc.resolve(page.Resources?.get('XObject'));
+    const form = isDict(resources) && isName(key) && doc.resolve(resources.get(key.name));
+    if (isStream(form)) {
+      const box = doc.resolve(form.dict.get('BBox')), m = doc.resolve(form.dict.get('Matrix'));
+      if (numbers(box, 4) && numbers(m, 6)) {
+        const transform = mul(m as Matrix, matrix);
+        const corners = [apply(transform, box[0], box[1]), apply(transform, box[0], box[3]),
+          apply(transform, box[2], box[1]), apply(transform, box[2], box[3])];
+        stamp.x = Math.min(...corners.map(p => p[0]));
+        stamp.y = Math.min(...corners.map(p => p[1]));
+        return;
+      }
+    }
+  }
+  [stamp.x, stamp.y] = [matrix[4], matrix[5]];
+}
 
 export interface ContentStampIssue {
   streamIndex: number;
@@ -44,7 +90,7 @@ export interface ContentStampInventory {
   issues: ContentStampIssue[];
 }
 
-function properties(doc: Document, page: Page, op: ContentOp): PdfDict | undefined {
+export function markedProperties(doc: Document, page: Page, op: ContentOp): PdfDict | undefined {
   if (op.operands.length !== 2) return;
   const props = op.operands[1];
   if (isDict(props)) return props;
@@ -73,7 +119,7 @@ function readBlock(doc: Document, props: PdfDict, streamIndex: number, opIndex: 
  *  tokenize them together so split literals, operands and marked scopes
  *  retain their meaning. Map each operator back to the stream carrying it. */
 function scanRun(doc: Document, page: Page, parts: Uint8Array[], first: number, budget: ContentTokenBudget,
-  stamps: ContentStampPlacement[][], issues: ContentStampIssue[]): void {
+  stamps: ContentStampPlacement[][], issues: ContentStampIssue[], sources?: Map<number, StampSource>): void {
   if (!parts.length) return;
   const newline = Uint8Array.of(10);
   const bytes = parts.length === 1 ? parts[0] : Buffer.concat(parts.flatMap((p, i) => i ? [newline, p] : [p]));
@@ -82,10 +128,15 @@ function scanRun(doc: Document, page: Page, parts: Uint8Array[], first: number, 
   const scopes: (Block | undefined)[] = [];
   const active: Block[] = [];
   let streamIndex = first, end = parts[0].length, local = 0;
+  function recordSource(endOp: number) {
+    const raw = parts[streamIndex - first];
+    sources?.set(streamIndex, { raw, base: end - raw.length, firstOp: endOp - local, endOp, source });
+  }
   let streamStamp = stamps[first][0];
   for (const [index, op] of source.ops.entries()) {
     const offset = source.endOffset(index)!;
     while (offset > end) {
+      recordSource(index);
       streamIndex++;
       end += 1 + parts[streamIndex - first].length;
       local = 0;
@@ -94,6 +145,8 @@ function scanRun(doc: Document, page: Page, parts: Uint8Array[], first: number, 
       if (enclosing && streamStamp) enclosing.ambiguous = streamStamp.ambiguous = true;
     }
     const opIndex = local++;
+    if (streamStamp?.format === 'stream' && streamStamp.x === undefined)
+      legacyOrigin(doc, page, streamStamp, source.ops, index);
     if (op.operator === 'EMC') {
       const block = scopes.pop();
       if (block) {
@@ -108,7 +161,7 @@ function scanRun(doc: Document, page: Page, parts: Uint8Array[], first: number, 
     const tag = op.operands[0];
     let block: Block | undefined;
     if (op.operator === 'BDC' && isName(tag) && tag.name === 'AspStamp') {
-      const props = properties(doc, page, op);
+      const props = markedProperties(doc, page, op);
       if (props && duplicates.has(props)) issues.push({ streamIndex, opIndex, reason: 'duplicateKey' });
       else {
         block = props && readBlock(doc, props, streamIndex, opIndex);
@@ -124,10 +177,11 @@ function scanRun(doc: Document, page: Page, parts: Uint8Array[], first: number, 
     }
     scopes.push(block);
   }
+  recordSource(source.ops.length);
   for (const { streamIndex, opIndex } of active) issues.push({ streamIndex, opIndex, reason: 'unclosedBlock' });
 }
 
-export function inspectContentStamps(doc: Document, page: Page): ContentStampInventory {
+export function inspectContentStamps(doc: Document, page: Page, sources?: Map<number, StampSource>): ContentStampInventory {
   const streams = pageContentStreams(doc, page);
   const byStream: ContentStampPlacement[][] = streams.map(() => []);
   const issues: ContentStampIssue[] = [];
@@ -136,8 +190,19 @@ export function inspectContentStamps(doc: Document, page: Page): ContentStampInv
   let contentSoFar = 0;
   for (const [streamIndex, stream] of streams.entries()) {
     const stamp = readStamp(stream);
-    if (stamp) byStream[streamIndex].push({ ...stamp, format: 'stream', streamIndex, duplicate: false, ambiguous: false });
-    else if (stream.dict.has('AsposeStampID') || stream.dict.has('AsposeStampKind'))
+    if (stamp) {
+      const origin = stream.dict.get('AsposeStampOrigin'), offset = stream.dict.get('AsposeStampOffset');
+      const hidden = stream.dict.get('AsposeStampHidden');
+      const placement: StreamPlacement = { ...stamp, format: 'stream', streamIndex,
+        duplicate: false, ambiguous: false, dx: 0, dy: 0, hidden: hidden === true };
+      if (numbers(origin, 2)) [placement.x, placement.y] = origin;
+      if (numbers(offset, 2)) [placement.dx, placement.dy] = offset;
+      if ((origin !== undefined && !numbers(origin, 2)) || (offset !== undefined && !numbers(offset, 2)) ||
+        (hidden !== undefined && (typeof hidden !== 'boolean' || offset === undefined))) {
+        issues.push({ streamIndex, reason: 'invalidStream' });
+      }
+      byStream[streamIndex].push(placement);
+    } else if (stream.dict.has('AsposeStampID') || stream.dict.has('AsposeStampKind'))
       issues.push({ streamIndex, reason: 'invalidStream' });
     try {
       const bytes = inflateStream(stream, { contentSoFar, resolve: v => doc.resolve(v) });
@@ -146,12 +211,12 @@ export function inspectContentStamps(doc: Document, page: Page): ContentStampInv
     } catch (e) {
       rethrowLimit(e);
       // Do not match BDC and EMC across a gap in the page program.
-      scanRun(doc, page, parts, streamIndex - parts.length, budget, byStream, issues);
+      scanRun(doc, page, parts, streamIndex - parts.length, budget, byStream, issues, sources);
       parts.length = 0;
       issues.push({ streamIndex, reason: 'unreadableStream' });
     }
   }
-  scanRun(doc, page, parts, streams.length - parts.length, budget, byStream, issues);
+  scanRun(doc, page, parts, streams.length - parts.length, budget, byStream, issues, sources);
   const stamps = byStream.flat().filter(s => s.format === 'stream' || s.endOpIndex >= 0);
   const seen = new Map<ContentStamp['id'], ContentStampPlacement>();
   for (const stamp of stamps) {
