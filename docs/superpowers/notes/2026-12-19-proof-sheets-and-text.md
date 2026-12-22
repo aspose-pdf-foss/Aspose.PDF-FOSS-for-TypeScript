@@ -33,6 +33,13 @@ override, then compare omitted and disabled frames. Check invalid widths
 and RGB triples before allocating output sheets. The [N-up tests](../../../test/nup.test.ts)
 also compare saved bytes with and without explicit `false`.
 
+Check quarter turns separately (`eibe`). Place an asymmetric red mark on
+a 100 × 70 page, rotate it 90° or 270° and run
+`NUp(1, 1, { pageSize: [70, 100] })`. Compare the reopened sheet with
+the rendered source. The grid can reverse the quarter turn. The
+[matching-page operation](2026-12-19-composition-and-navigation.md#match-pages-by-index-across-documents)
+uses its own rotation matrix and matches the source at all four rotations.
+
 ## Rotation and overflow
 
 Run the [spine label](../../../README.md#rotate-a-wrapped-text-block) for

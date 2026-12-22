@@ -16,7 +16,8 @@ and [writing files safely](#write-a-pdf-to-disk).
 
 Full saves use the catalog's `/Version` when present, then the input header.
 Split, extraction, and imposition retain the source version. Merging pages
-carries the highest source version. Newly authored documents default to PDF
+carries the highest source version. `Document.ComposePages` uses the highest
+version among nonempty sources. Newly authored documents default to PDF
 1.7. Compressed output, linearization, encryption, Brotli, and full-rewrite
 signing can require a higher version.
 
@@ -110,6 +111,7 @@ PDF 2.0 migration.
   - [Read emphasis and script position](#read-emphasis-and-script-position)
   - [Distinguish ruled tables from cards](#distinguish-ruled-tables-from-cards)
   - [Detect a borderless table](#detect-a-borderless-table)
+  - [Slice pages into strips or full-size sheets](#slice-pages-at-unequal-heights)
   - [Mix fixed and percentage page margins](#mix-fixed-and-percentage-page-margins)
   - [Place matching pages from multiple PDFs on one sheet](#place-matching-pages-from-multiple-pdfs-on-one-sheet)
   - [Frame pages on a proof sheet](#frame-pages-on-a-proof-sheet)
@@ -198,7 +200,7 @@ flowchart TD
 - **AI copilots** — [connect a model you choose](#connect-an-ai-model) to summarize selected pages, answer questions with excerpts, recognize scanned text or generate alternative text for figures. You can also supply a dedicated OCR engine.
 - **[Scan inspection](#inspect-scanned-pages)** — find ink bounds, blank candidates and pixel-identical pages, including copies with different hidden text.
 - **[Scan cleanup and cell extraction](#clean-scans-and-extract-grid-cells)** — preview crops, select duplicates to drop or divide a spread into clipped pages.
-- **[Unequal horizontal slices](#slice-pages-at-unequal-heights)** — cut selected pages at distances measured from the displayed top edge, with the other pages kept in source order.
+- **[Unequal horizontal slices](#slice-pages-at-unequal-heights)** — cut selected pages at distances measured from the displayed top edge. Keep each band as a cropped strip or place it at the top of a full-size sheet.
 - **[Document segmentation](#split-documents-into-segments)** — split at bookmark destinations, text matches or blank sheets. Each segment carries its source page numbers and an editable document.
 
 - **PostScript/EPS import** — `doc.AddPostScript(bytes, options?)` appends vector, image and extractable-text pages synchronously. Plain PS may emit multiple pages. EPS always emits one cropped page using outer DSC BoundingBox/HiResBoundingBox, including deferred trailer bounds and DOS TIFF/WMF preview wrappers. Jobs can [download horizontal CID-keyed TrueType fonts](#import-downloaded-truetype-fonts), including outlines supplied incrementally through `GlyphDirectory`. Supply additional fonts explicitly with `fonts: [{ name, bytes }]`. Definitions and resource budgets are job-local. Failed jobs leave existing pages and objects unchanged. The interpreter supports a bounded language subset.
@@ -286,14 +288,16 @@ flowchart TD
   rectangle or across a document. `AddHtml` uses an HTML5 parser and CSS layout.
 - Generate Code 128, Code 39, EAN-13, UPC-A, EAN-8, QR, PDF417, and Data Matrix barcodes as vector shapes
   or a 1-bit image mask. Impose pages into N-up sheets or a saddle-stitch booklet with
-  `doc.NUp` or `doc.Booklet`.
+  `doc.NUp` or `doc.Booklet`. For parallel editions,
+  [place matching pages together](#place-matching-pages-from-multiple-pdfs-on-one-sheet).
 - Read [CJK text and vertical columns](#read-cjk-text-and-vertical-columns)
   using built-in Adobe mappings. Extract text with `GetText`,
   `GetTextFragments` or `GetStructuredText`, tables (`GetTables`, including
   cross-page stitching and a `{ region }` option to constrain extraction to a page-space
   rectangle), and vector paths (`GetPaths`) from any page. Edit individual paths or
   export a selection to SVG. Search or replace text with `Search`/`ReplaceText`,
-  including annotation-carried and annotation-drawn text.
+  including annotation-carried and annotation-drawn text. [Encode extracted text](#encode-extracted-text-as-bytes)
+  as UTF-8, UTF-16, Latin-1 or Windows-1252.
 - [Import a Word document](#render-a-word-document) as reflowable content,
   with a report of omitted content and layout changes.
 - [Combine encoded images](#combine-image-files) at their original pixel sizes with `composeImages` to make a PNG strip or a multipage TIFF.
@@ -404,7 +408,9 @@ flowchart TD
 - **[Page composition](#stamp-one-page-or-many)** — Place a letterhead or
   background with `page.StampWith` or `doc.Overlay`. Use `doc.NUp` to
   [fit pages into a grid](#frame-pages-on-a-proof-sheet) in a new document.
-  [Resize or scale](#resize-or-scale-a-page) existing pages in place.
+  [Resize or scale](#resize-or-scale-a-page) existing pages in place,
+  [mix fixed and percentage margins](#mix-fixed-and-percentage-page-margins)
+  or [split a page across full-size sheets](#slice-pages-at-unequal-heights).
 - **Booklets** — `doc.Booklet(opts?)` imposes the pages as a saddle-stitch booklet into a **new** `Document` — padded to a multiple of 4 and reordered so printing duplex and folding down the middle reads in sequence, two pages per printed side (`binding` for an RTL book, `pageSize`, `margin`, `gutter`, and `creep` to compensate for the fore-edge push-out of nested sheets). By default the whole book is one signature; `sheetsPerSignature` splits it into several separately-folded signatures (40 nested sheets is not physically foldable), the last one short unless `padSignatures` pads every signature full.
 - **Page decoration** — `doc.AddWatermark(opts)` stamps a repeating text or image watermark across a page range (exactly one of `text`/`image`), `doc.AddHeaderFooter(opts)` fills up to three cells per band (`header`/`footer` × `left`/`center`/`right`), and `doc.AddBatesNumbering(opts?)` stamps a Bates sequence, returning the next unused number so a run chains across a document set. Text carries `{page}`/`{total}`/`{label}`/`{date}`/`{time}` tokens (and `{bates}`), resolved per page; an unknown token throws rather than stamping literal text. Pages are selected with a 1-based array or a range string (`'1-5,8,12-'`). Positioning presets (`diagonal`, `center`, the four corners and edge centers) anchor to the page **as displayed**, so stamps land correctly and upright regardless of `/Rotate` or a non-zero CropBox origin, with `opacity`, `rotate`, `margin`, and overlay/underlay options. A diagonal watermark auto-fits to the page diagonal; an image watermark is embedded once and shared across every stamped page. Pass `artifact: true` to any of the three to write each stamp as a typed pagination artifact — `/Artifact <</Type /Pagination /Subtype /Watermark>>`, or `/Header` or `/Footer` with its `/Attached` edge — which `page.Artifacts` then reports and which a tagged document does not count as untagged content. A Bates number takes Header or Footer from its band, and no subtype at `center` or `diagonal`. Off by default, so existing output is unchanged.
 - **[Text extraction](#extract-text)** — `page.GetText()` reads text in
@@ -516,6 +522,7 @@ configure [field actions](#set-field-actions), set [text editing flags](#set-tex
   view a stable name that bookmarks and links can share. `SetNamedDestination`
   takes a one-based page number in its `PageDest` argument.
 - **[Open behaviour and document JavaScript](#set-document-open-behaviour-and-document-level-javascript)** — Set one initial destination or action. Manage named scripts and [close, save and print events](#set-document-event-actions) independently. Opening a PDF in the library does not run them.
+- **[Action formatting](#format-a-viewer-action-as-javascript)** — Convert a supported action or destination to viewer script text. Check the warning if the script omits the destination view.
 - **[Viewer preferences](#set-viewer-preferences)** — Read or merge the 17 window,
   reading and printing preferences. Choose the [initial panel and layout](#set-page-mode-and-page-layout)
   separately on the catalog.
@@ -881,6 +888,9 @@ structure tree from a tagged PDF use `doc.ToXml()`.
 | [Import hOCR words](#import-hocr-words) | `parseHocr` or `hocrEngine` | Choose read-only recognition or add searchable text to a PDF. |
 | [Compare different page areas](#compare-documents) | `doc.CompareText(other, options)` | Reuse the filters in review documents. Each side can have its own margins and tables. |
 | [Preserve plots in editable exports](#keep-plots-in-editable-exports) | `ToHtml`, `ToMarkdownAssets` or `ToDocx` | Detected plots travel as PNGs. Nearby prose and captions remain editable. |
+| [Store viewer events](#set-document-event-actions) | `doc.SetDocumentActions` and `doc.GetDocumentActions` | Bind scripts to close, save or print and inspect them after reopening. |
+| [Format a viewer action](#format-a-viewer-action-as-javascript) | `formatActionScript` | Check the result status before reading the script. |
+| [Export text bytes](#encode-extracted-text-as-bytes) | `page.GetText` and `encodeTextBytes` | Join pages before encoding a file with a single BOM. |
 | [Control layers and annotations](#control-layer-and-annotation-visibility) | `page.AddLink` and `field.SetActions` | Supply layer handles, annotation handles or field names for the viewer to act on. |
 | [Resolve an embedded destination](#inspect-an-embedded-pdf-destination) | `doc.ResolveEmbeddedDestination(action)` | Follow an attachment path in memory or identify the step that failed. |
 | [Link to an external file](#link-to-an-external-file) | `gotoRemote` or `launch` | The viewer decides whether to follow the request. |
@@ -2079,7 +2089,7 @@ controls the revisions **inside** a PDF.
 | Keep an existing document's catalog settings | `Append` or `InsertPages` | Adds pages to that document and returns their one-based numbers. |
 | Copy a subset or repeat a page | `ExtractPages` | A new document with links retargeted to the selected pages. |
 | Reduce whitespace on existing text pages | [Preview layout edits](#choose-a-page-layout-edit) | Separate edits to the open document. A merge itself keeps the original pagination. |
-| Split a sheet into unequal bands | [`SlicePages`](#slice-pages-at-unequal-heights) | A new document in displayed top-to-bottom order for each selected page. |
+| Split a sheet into unequal bands | [`SlicePages`](#slice-pages-at-unequal-heights) | A new document of cropped strips or full-size sheets in displayed top-to-bottom order. |
 | Group pages in a large output file | [`balancePageTree`](#balance-the-page-tree-on-save) | A standalone save with the same page count and order. |
 
 ```ts
@@ -5287,10 +5297,18 @@ console.log(Array.from(bytes)); // [147, 128, 148, 13, 10]
 | `lineEndings` | Keep `'preserve'` or choose `'lf'`, `'crlf'` or `'cr'`. Conversion treats CRLF as one break and also handles lone CR and LF. It never adds a final newline. |
 | `unmappable` | The default `'replace'` writes one `?` per unrepresentable code point in legacy encodings. Unicode output replaces lone surrogates with U+FFFD. Choose `'error'` to throw `UnsupportedFeatureError` on the first such character. |
 
-For a UTF-16 file with a little-endian BOM, use
-`encodeTextBytes(text, { encoding: 'utf-16le', bom: true })`.
-When exporting multiple pages to one file, join their strings with
-your preferred separator before encoding so the file has a single BOM.
+To export a whole document as UTF-16LE, separate pages with a form feed
+and encode the combined string once. This adds one BOM at the start.
+
+```ts
+const combined = doc.Pages.map(page => page.GetText()).join('\f');
+const fileBytes = encodeTextBytes(combined, { encoding: 'utf-16le', bom: true });
+```
+
+For example, U+0080 maps to byte 0x80 in Latin-1. In Windows-1252 that
+byte represents the euro sign and U+0080 is unmappable. With
+`unmappable: 'error'`, the exception identifies the code point and
+encoding. No bytes are returned.
 
 ### Read CJK Text and Vertical Columns
 
@@ -5734,7 +5752,10 @@ content when called. Run the next preview after applying each edit.
 | [Close gaps](#preview-and-close-gaps-on-a-page) | `page.AnalyzeGaps(options)` | `page.CompactGaps(options)` | Selected body blocks move up on the same page. |
 | [Join two pages](#compact-two-adjacent-pages) | `doc.AnalyzePagePair(n)` | `doc.CompactPagePair(n)` | Page `n + 1` disappears only if it fits in full. |
 | [Stack columns](#stack-columns-on-a-page) | `page.AnalyzeColumns()` | `page.StackColumns()` | Intact lines and supported highlights move on the same page. |
-| [Cut horizontal bands](#slice-pages-at-unequal-heights) | `doc.PreviewPageSlices(cuts)` | `doc.SlicePages(cuts)` | The result is a separate document. |
+| [Cut horizontal bands](#slice-pages-at-unequal-heights) | `doc.PreviewPageSlices(cuts, options?)` | `doc.SlicePages(cuts, options?)` | Use `mode: 'fullSheet'` for original-size continuation sheets. |
+
+To keep each page intact, [adjust the margins](#mix-fixed-and-percentage-page-margins).
+To combine parallel editions, [match pages by index](#place-matching-pages-from-multiple-pdfs-on-one-sheet).
 
 For two sparse pages with simple columns, stack each eligible page first,
 then preview the pair using its new geometry. A successful stack can still
@@ -6312,6 +6333,8 @@ checking cell placement, clipping and field behavior.
 Measure each cut down from the top of the **displayed CropBox**, in PDF page
 units. For example, on a page 200 units tall, cuts at 30 and 110 produce
 bands 30, 80 and 90 units tall. Rotation is applied before measuring.
+For distances measured up from the displayed bottom, subtract each from
+the displayed height, then sort the results in increasing order.
 
 ```ts
 import { Document, PageFormat } from '@asposefoss/pdf';
@@ -6326,7 +6349,24 @@ console.log(plan.map(p => [p.sourcePage, p.slice])); // [[1, undefined], [2, 1],
 const saved = Document.Open(doc.SlicePages(cuts).Save());
 console.log(doc.Pages.length, saved.Pages.length); // 2 4
 console.log(saved.Pages[1].CropBox); // [0, 0, 30, 300]
+
+const fullPlan = doc.PreviewPageSlices(cuts, { mode: 'fullSheet' });
+console.log(fullPlan.slice(1).map(p => p.sheet?.offset));
+// [[0, 0], [-30, 0], [-110, 0]]
+const full = Document.Open(doc.SlicePages(cuts, { mode: 'fullSheet' }).Save());
+console.log(full.Pages[2].CropBox); // [0, 0, 200, 300]
 ```
+
+The default `mode: 'crop'` makes each strip its own page size. Choose
+`mode: 'fullSheet'` for printing on the original paper size. Each band
+moves to the displayed top of its own sheet at the original scale, with
+blank space below. The page boxes and rotation stay unchanged.
+
+In both modes, `box` in the preview is the source clip. For a full-size
+band, `sheet.box` gives the original CropBox and `sheet.offset` gives the
+translation `[dx, dy]` in unrotated PDF coordinates. In the example the
+90° rotation means the second band moves 30 units toward the left in
+PDF coordinates to reach the displayed top.
 
 Specify each 1-based source page at most once. Its cut distances must be
 finite, strictly increasing and inside the displayed height. An empty list
@@ -6343,7 +6383,9 @@ Whole pages retain the annotations and fields supported by page extraction.
 Links and bookmarks targeting a split page point to its first band. Structure
 tags are preserved for whole pages and omitted from the bands.
 The source stays editable. **Content outside a slice can still be extracted
-from its copied streams.** Use redaction when content must be erased.
+from its copied streams.** On a full sheet, `limitToPageBounds` covers the
+whole CropBox, including the blank area below the band. Use
+[redaction](#redact-matching-text) when content must be erased.
 
 ### Compare Documents
 
@@ -7518,6 +7560,18 @@ return `unsupported-format`. Supplying `fields` (even an empty list) or
 Invalid page numbers return `invalid-page`, and missing or empty text
 returns `invalid-input`. Other action types, including raw JavaScript,
 return `unsupported-action`.
+
+To inspect an existing PDF, unwrap its opening entry before formatting.
+A JavaScript opening action returns `unsupported-action`. Read its stored
+`script` directly if you need to inspect the original text.
+
+```ts
+const entry = doc.GetOpenAction();
+if (entry) {
+  const result = formatActionScript(entry.kind === 'dest' ? entry.dest : entry.action);
+  console.log(result);
+}
+```
 
 #### Link to an External File
 
@@ -8925,7 +8979,12 @@ Set all three dimensions on an axis only if they add up to the page
 size. Margins must be nonnegative and content must have positive area.
 Different horizontal and vertical scale factors can change proportions.
 
-Both methods edit the selected 1-based pages once, even if repeated.
+For example, `{ left: { percent: 42 }, right: { percent: 58 } }` leaves
+zero width for automatic content sizing. `ResizePageContents` throws
+`RangeError` before editing any selected page. To specify a box directly
+in unrotated PDF coordinates, use `ResizePages` instead.
+
+`ResizePageContents` and `AddPageMargins` edit each selected 1-based page once, even if repeated.
 An empty selection changes nothing. Invalid geometry on any selected
 page prevents the whole edit. The new MediaBox and CropBox start at
 `[0, 0]` in PDF coordinates and keep the original rotation. Links, widgets
@@ -9375,11 +9434,9 @@ Opening a PDF in the library never runs its scripts. A viewer can choose
 whether to execute them. The [opt-in form interpreter](#enable-custom-calculations-and-formats)
 can use helper declarations.
 
-Check both entries after conversion. By default PDF/A parts 1–3 remove
-JavaScript opening actions and the named script tree. PDF/A-4 keeps both.
-PDF/X conversion removes a JavaScript opening action but leaves the named
-script tree. To remove scripts explicitly, use `RemoveJavaScript` for each
-name or review the broader [sanitisation options](#remove-hidden-data).
+Check the [conversion results](#check-scripts-after-conversion) before
+distributing the file. `RemoveJavaScript(name)` removes one named script.
+It leaves the opening action and event bindings alone.
 
 ### Set document event actions
 
@@ -9425,10 +9482,21 @@ action type throws `TypeError` before any binding changes. Unknown entries
 survive edits. Only the update object's own event keys apply.
 Removing the last entry removes the dictionary.
 
-Default PDF/A and PDF/X conversion removes these event bindings.
-[Sanitization](#remove-hidden-data) removes the entire catalog `/AA`
-by default and counts it once in `actions.additionalActions`. Use
-`Sanitize({ actions: false })` to keep document actions.
+#### Check scripts after conversion
+
+The three storage locations are independent. These are the results after
+a default conversion or sanitization followed by a full save and reopen.
+
+| Operation | JavaScript opening action | Named scripts | Close, save and print bindings |
+|---|---|---|---|
+| PDF/A-1b, 2b or 3b | Removed | Removed | Removed |
+| PDF/A-4, 4e or 4f | Kept | Kept | Removed |
+| PDF/X-3 or PDF/X-4 | Removed | Kept | Removed |
+| [`Sanitize()`](#remove-hidden-data) | Removed | Removed | Removed |
+
+Read back `GetOpenAction()`, `GetJavaScripts()` and `GetDocumentActions()`
+to check your output. These checks cover catalog scripts only. Inspect
+field and page actions separately.
 
 ### Set Viewer Preferences
 
@@ -9475,6 +9543,13 @@ A wrong type throws `TypeError` and an invalid choice or range throws
 
 #### Prepare a PDF for Printing
 
+| Print goal | Method | Result |
+|---|---|---|
+| Fit consecutive pages into a grid | [`doc.NUp`](#frame-pages-on-a-proof-sheet) | New document with pages scaled to fit cells |
+| Compare the same page across PDFs | [`Document.ComposePages`](#place-matching-pages-from-multiple-pdfs-on-one-sheet) | New document with one sheet per page index at original scale |
+| Fit artwork or add paper around it | [`doc.ResizePageContents` or `doc.AddPageMargins`](#mix-fixed-and-percentage-page-margins) | Selected pages edited in place, including interactive geometry |
+| Print each band on its own sheet | [`doc.SlicePages`](#slice-pages-at-unequal-heights) with `mode: 'fullSheet'` | New document with original-size sheets and clipped appearances on cut pages |
+
 Select pages first and set preferences on the resulting sheets. In a
 document with at least three pages, source pages 2 and 3 become output
 pages 1 and 2. The margin is in PDF points.
@@ -9511,6 +9586,8 @@ right.Pages[0].AddText('Second edition', 20, 190);
 const proofs = Document.ComposePages([left, right]);
 console.log(proofs.Pages[1].MediaBox); // [0, 0, 380, 300]
 const proofPdf = proofs.Save();
+const stacked = Document.ComposePages([left, right], { direction: 'vertical' });
+console.log(stacked.Pages[0].MediaBox); // [0, 0, 200, 540]
 ```
 
 By default, pages run left to right with their tops aligned. Pass
@@ -9557,6 +9634,9 @@ The three pages fill the top row and the bottom-left cell. The bottom-right
 cell stays blank and unframed. Set `order: 'column'` to fill down each column
 first. The frame follows the whole cell, including any space around the
 fitted page. It is drawn over the page and leaves the scale unchanged.
+
+For source pages rotated 90° or 270°, check the orientation of a saved
+proof before printing. `NUp` can turn these pages in the opposite direction.
 
 | `drawBorder` | Printed result |
 |---|---|
@@ -11530,8 +11610,11 @@ what the document still reaches, so earlier revisions and removed objects are go
 `Sanitize`, `Save({ incremental: true })` is refused: an incremental update appends to the
 bytes the document was opened from, and those still hold everything that was removed.
 
-A GoTo action on a link or bookmark becomes a plain destination, so navigation survives while
-the action does not; every other action and every `/AA` goes. A section of the report is
+With action removal enabled, a GoTo action on a link or bookmark becomes
+a plain destination. Other actions and all `/AA` dictionaries are removed.
+The report counts the [catalog event dictionary](#set-document-event-actions)
+once in `actions.additionalActions`, even with five bindings. Use
+`Sanitize({ actions: false })` to keep actions. A section of the report is
 `undefined` when its category was kept. Removing XMP also removes any PDF/A or PDF/UA
 identification. An unknown option or any signature field, even an empty one,
 causes rejection before changes. A file with only the AppendOnly flag and
@@ -11996,9 +12079,10 @@ unless the catalog carries `/PieceInfo`, in which case it keeps at most
 `preserve: ['info']`, an incompatible dictionary can leave
 `InfoRestriction` unresolved.
 
-The part 4 checks differ from parts 1–3. For example, the converter keeps
-JavaScript actions at part 4. Check accessibility separately with
-`ValidatePdfUa`. For colour, the default output intent uses sRGB.
+PDF/A-4 keeps JavaScript opening actions and named scripts. Conversion
+still removes [close, save and print bindings](#check-scripts-after-conversion).
+Check accessibility separately with `ValidatePdfUa`. For colour, the
+default output intent uses sRGB.
 Automatic device-colour repair targets RGB and preserves named spot colours.
 Supplying `iccProfile` for a CMYK output intent does not convert RGB artwork
 to CMYK. Use [document colour conversion](#convert-colours-to-gray-rgb-or-cmyk)
@@ -14220,7 +14304,7 @@ Use a fresh signal for a retry.
 
 The public entry points are organized around `Document` and `Page` (the core object model),
 `StdFont`/`EmbeddedFont` (text authoring), `Annotation` and `Field` (interactive content), and
-per-capability builders such as `PageGraphics`, `Flow` and `Table` — 711 public types plus 192
+per-capability builders such as `PageGraphics`, `Flow` and `Table` — 712 public types plus 192
 functions, classes and constants, grouped below by capability. Every name `index.ts` exports appears in one
 of these tables.
 
@@ -14381,7 +14465,8 @@ for work-unit boundaries and mutation/lifetime rules.
 | `ScanCleanupOptions` | `pages`, `dropDuplicates`, `cropMargin`, `dpi`, `inkTolerance` and an optional [grid](#extract-a-spread-or-grid). Cleanup includes visible appearances. |
 | `ScanCleanupPage` | Preview entry with `sourcePage`, `box` in source PDF coordinates and, for cells, displayed `row` and `column`. All indices start at 1. |
 | `PageSliceCut` | One entry per selected 1-based `page`. Supply cumulative [cut positions](#slice-pages-at-unequal-heights) in `heights`, strictly increasing down from the displayed CropBox top. |
-| `PageSlice` | A 1-based `sourcePage` and `box` in original PDF coordinates. Cut bands have a 1-based `slice` in displayed order. Whole pages omit it. |
+| `PageSliceOptions` | [Slice mode](#slice-pages-at-unequal-heights) of `'crop'` (default) or `'fullSheet'`. |
+| `PageSlice` | A 1-based `sourcePage` and source clip `box`. Cut bands have a 1-based `slice` in displayed order. Only full-size bands have `sheet.box` and `sheet.offset`. |
 | `RGB` | An RGB colour in a structure attribute (`/BackgroundColor`, `/Color`, …): three components in 0..1. |
 | `Rect` | A page-space rectangle [x0,y0,x1,y1] (corners in any order). |
 | `ResetAction` | A ResetForm action: clear the named fields, or every field. |
@@ -15955,8 +16040,8 @@ method and property grouped by the object it belongs to, each with a one-line de
 | `doc.InspectScans(options?)` | Return a [`ScanInspection`](#inspect-scanned-pages) with ink bounds, blank candidates and visual duplicate groups. The source stays unchanged. |
 | `doc.PreviewScanCleanup(options?)` | Return `ScanCleanupPage[]` in [output order](#clean-scans-and-extract-grid-cells) with the source number and box of each page. |
 | `doc.ApplyScanCleanup(options?)` | Return a new `Document` with the requested [removals and crops](#keep-editable-pages) or [flattened, clipped grid cells](#extract-a-spread-or-grid). |
-| `doc.PreviewPageSlices(cuts)` | Validate [`PageSliceCut` entries](#slice-pages-at-unequal-heights) and return the ordered `PageSlice[]` for the whole output document. |
-| `doc.SlicePages(cuts)` | Return an independent `Document` with [clipped bands](#slice-pages-at-unequal-heights) replacing the selected pages. Passing an empty list returns a whole-document copy. |
+| `doc.PreviewPageSlices(cuts, options?)` | Validate [`PageSliceCut` entries](#slice-pages-at-unequal-heights) and optional `PageSliceOptions`. Return the ordered `PageSlice[]` for the whole output document. |
+| `doc.SlicePages(cuts, options?)` | Return an independent `Document` with [cropped bands or full-size sheets](#slice-pages-at-unequal-heights) according to `PageSliceOptions`. An empty list returns a whole-document copy. |
 | `doc.SplitBy(options)` | Return `DocumentSegment[]` in source order using [bookmark, text or blank-page boundaries](#split-documents-into-segments). |
 | `doc.ExportPageArchive(options?)` / `Document.ReadPageArchive(bytes, options?)` | Write selected page PDFs, split outputs or renders to a deterministic ZIP and read back verified members. |
 | `doc.CompareRendering(other, options?)` | Compare rendered page pairs → `RenderingComparison`. Select corresponding pages, mask rectangles and set a per-pair changed-area allowance. Reports changed pixels, ratios, regions in page space and an optional PNG difference image per pair. |
@@ -16409,6 +16494,7 @@ below are asynchronous.
 | `PdfFileEditor.SplitToPages`, Python `Splitter` | `doc.Split()` or `await splitPdfFile(inPath, outDir)` |
 | `PdfFileEditor.Extract` | `doc.ExtractPages(numbers)` with one-based page numbers |
 | `PdfExtractor.ExtractText`, Python `TextExtractor` | `page.GetText()` |
+| C++ `GetECMAScriptString` | [`formatActionScript(action)`](#format-a-viewer-action-as-javascript) returns script text or an unsupported result with a reason. |
 | C++ `TextDevice.Process` | [`encodeTextBytes(page.GetText(), options)`](#encode-extracted-text-as-bytes) returns bytes for the caller to write. |
 | `PdfExtractor.ExtractImage` | `page.Images` or `await saveImagesFile(inPath, outDir)` for embedded images |
 | Python `Optimizer` | `doc.Optimize(opts?)` |
@@ -16417,6 +16503,7 @@ below are asynchronous.
 | Printable annotation | [Choose a Watermark or rubber stamp](#choose-between-annotations-and-content-stamps) for an independently editable mark. |
 | `PdfPageEditor` | `page.Rotate`, `page.Resize(box, opts?)`, `doc.NUp(cols, rows, opts?)` |
 | `PdfFileEditor.ResizeContents`, `AddMargins` and percentage variants | [`doc.ResizePageContents(pages, rules)` and `doc.AddPageMargins(pages, margins)`](#mix-fixed-and-percentage-page-margins) accept mixed units. |
+| `PdfFileEditor.AddPageBreak` | [`doc.SlicePages(cuts, { mode: 'fullSheet' })`](#slice-pages-at-unequal-heights) takes increasing distances from the displayed top. Invalid positions throw `RangeError`. |
 | `FormEditor` | [`doc.Form` for AcroForm fields, separate methods for XFA](#choose-a-form-editing-workflow) |
 | `PdfFileInfo` password role | [`doc.Authentication.role` and `doc.Authentication.emptyUserPassword`](#open-encrypted-pdfs) |
 | `PdfFileSignature` | `await doc.Sign(signer, opts)`, `await doc.Certify(signer, opts)` or [`await doc.VerifySignatures(opts)`](#review-signature-evidence-before-editing) |
@@ -16445,6 +16532,7 @@ It does not provide a general JavaScript runtime.
 |---|---|---|
 | Convert an action to script text | [`formatActionScript(action)`](#format-a-viewer-action-as-javascript) | Check for an unsupported action or an omitted page view. The formatter never executes the text. |
 | Inspect scripts a viewer might run | [`doc.GetOpenAction()` and `doc.GetJavaScripts()`](#set-document-open-behaviour-and-document-level-javascript), plus [`doc.GetDocumentActions()`](#set-document-event-actions) | The opening entry, named scripts and event bindings are independent. Check field actions separately. |
+| Bind a script to a viewer event | [`doc.SetDocumentActions(update)`](#set-document-event-actions) | Omit a key to keep it or supply `null` to clear it. [Conversion can remove bindings](#check-scripts-after-conversion). |
 | Apply standard AcroForm rules | [`form.Recalculate()`, `form.CheckValues()` or `form.EnforceRules = true`](#recalculate-and-format-a-filled-form) | Native AForm recognition accepts one supported call with literal arguments. Checking reports rejections. Enforcement can refuse a value without rewriting it. |
 | Calculate or format custom expressions | [`customScripts: true`](#enable-custom-calculations-and-formats) on the relevant call | A limited interpreter can use named helpers. Check `unrecognised` after calculation. Failed calculations retain the old value. |
 | Update totals while saving | [`doc.Save({ recalculate: true })`](#recalculate-form-fields-on-save) | Opt in at save time. Calculations can change values in memory, including in signed documents. |

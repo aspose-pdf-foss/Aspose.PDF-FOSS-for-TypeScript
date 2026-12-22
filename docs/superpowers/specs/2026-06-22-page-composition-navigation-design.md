@@ -1,5 +1,8 @@
 # Phase 5 — Page Composition & Navigation (design)
 
+> `o2vl.1` added [matching pages across documents](../../../README.md#place-matching-pages-from-multiple-pdfs-on-one-sheet)
+> at original scale. For a grid of consecutive pages, use `NUp`.
+
 > `cyiw` · `NUp` now supports [frames around occupied cells](../../../README.md#frame-pages-on-a-proof-sheet).
 > Use `drawBorder: true` for a 0.5 pt black line or override its width and colour.
 

@@ -15,6 +15,15 @@ for the current TypeScript calls.
 
 ## Check the migrated result
 
+| Issue | TypeScript operation | Verify |
+|---|---|---|
+| `w7ma.1` | [Document events](2026-12-18-authoring.md#catalog-actions) | Reopen all five bindings separately from the opening action and named scripts. |
+| `w7ma.2` | [Action formatting](2026-12-19-interactive-actions-and-stamps.md#viewer-commands-and-visibility) | Compare text, warnings and refusal reasons without running scripts. |
+| `w7ma.3` | [Text encoding](../../../README.md#encode-extracted-text-as-bytes) | Compare bytes after extraction, including line endings and the optional BOM. |
+| `o2vl.1` | [Matching pages](2026-12-19-composition-and-navigation.md#match-pages-by-index-across-documents) | Check alignment, missing slots and the saved PDF version. |
+| `o2vl.2` | [Mixed margins](2026-12-19-composition-and-navigation.md#check-margins-in-displayed-coordinates) | Check rotated widgets and incoming destinations after resizing. |
+| `o2vl.3` | [Continuation sheets](2026-12-19-page-layout-and-output.md#horizontal-cuts) | Compare each band at original scale and inspect the blank area below it. |
+
 For concatenation, [compare saved catalogs and file output](2026-12-19-whole-document-merge.md).
 To bring comments onto existing pages, [check review import](2026-12-21-review-consolidation.md)
 and verify the destination content streams after reopening. For marks
@@ -34,7 +43,10 @@ When migrating [C++ TextDevice](https://github.com/aspose-pdf-foss/Aspose.PDF-FO
 check the extracted string first, then [encode it](../../../README.md#encode-extracted-text-as-bytes)
 and compare [exact bytes](../../../test/textbytes.test.ts). For example,
 `“€”` yields `93 80 94` in Windows-1252 and `3F 3F 3F` in Latin-1 with
-replacement. Use strict mode to detect the loss before writing a file.
+replacement. For U+1F600 expect one `3F` in either legacy encoding,
+`3D D8 00 DE` in UTF-16LE and `D8 3D DE 00` in UTF-16BE without a BOM.
+The default UTF-8 output is `F0 9F 98 80`. Set `unmappable: 'error'`
+to detect loss before writing a file.
 
 ## Separate storage, calculation and conversion
 
@@ -82,6 +94,8 @@ reports omitted views and refuses field selection and raw scripts.
 ## Run locally
 
 ```sh
+npm test -- test/document-actions.test.ts test/actionscript.test.ts test/aform-noexec.test.ts test/textbytes.test.ts
+npm test -- test/compose-pages.test.ts test/save-version.test.ts test/resize-rules.test.ts test/page-slice-full-sheet.test.ts
 npm test -- test/readme-api.test.ts test/merge.test.ts test/split.test.ts test/node.test.ts
 npm test -- test/docaction.test.ts test/docjs.test.ts test/aform- test/xfaconvert.test.ts test/xfaconvert-events.test.ts test/xfa-real.test.ts test/xfa-dynamic-oracle.test.ts
 npm test -- test/docx-import test/docx-file.test.ts test/docx-notes.test.ts test/wml-tabs.test.ts test/tab-oracle.test.ts test/spacing-oracle.test.ts

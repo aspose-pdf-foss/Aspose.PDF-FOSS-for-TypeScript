@@ -90,7 +90,7 @@ import { planSideBySide, renderSideBySide, type SideBySideOptions, type SideBySi
 import { compareRendering, type RenderingCompareOptions, type RenderingComparison } from './comparerendering.js';
 import { inspectScans, type ScanInspectionOptions, type ScanInspection } from './scaninspect.js';
 import { applyPageSlices, applyScanPages, previewScanCleanup, type ScanCleanupOptions, type ScanCleanupPage } from './scancleanup.js';
-import { previewPageSlices, type PageSlice, type PageSliceCut } from './pageslices.js';
+import { previewPageSlices, type PageSlice, type PageSliceCut, type PageSliceOptions } from './pageslices.js';
 import { splitBy, type SplitByOptions, type DocumentSegment } from './pagesegments.js';
 import { readPageArchive, writePageArchive, type PageArchive, type PageArchiveOptions, type PageArchiveReadOptions } from './pagearchive.js';
 import { applyRedactions, pageRedactionMarks, type ApplyRedactionsOptions, type MarkRedactTextOptions } from './redactapply.js';
@@ -2824,16 +2824,18 @@ export class Document {
     removeOpenAction(this);
   }
 
-  /** Inspect the catalog /AA JavaScript bindings without running them.
-   *  Absent, unreadable and unsupported actions are omitted. */
+  /** Return a snapshot of the catalog /AA JavaScript bindings without running
+   *  them. Absent, unreadable and unsupported actions are omitted. Inspect
+   *  {@link GetOpenAction} and {@link GetJavaScripts} separately. */
   GetDocumentActions(): DocumentActions {
     return readDocumentActions(this);
   }
 
   /** Merge viewer scripts for WC (before close), WS/DS (before/after save)
-   *  and WP/DP (before/after print). Use null to remove an event. An empty
-   *  script throws TypeError before any change. Opening and named scripts
-   *  are independent. The library never executes these event bindings. */
+   *  and WP/DP (before/after print). Omitted and undefined keys keep their
+   *  bindings. Use null to remove one. An empty script or a non-JavaScript
+   *  action throws TypeError before any change. Adding a binding requires
+   *  PDF 1.4 and raises older versions. The library never runs these scripts. */
   SetDocumentActions(update: DocumentActionsUpdate): void {
     setDocumentActions(this, update);
   }
@@ -6053,25 +6055,33 @@ export class Document {
 
   /** Preview one entry per output page in source order without editing the PDF.
    *  Each selected page takes increasing distances down from its displayed
-   *  CropBox top. Returned boxes use the original PDF coordinates.
+   *  CropBox top. The source clip is always in `box`. With `mode: 'fullSheet'`,
+   *  each band also reports its original CropBox and translation in `sheet`.
+   *  Both use unrotated PDF coordinates.
    *  Repeated pages and out-of-range or unordered cuts throw RangeError. */
-  PreviewPageSlices(cuts: readonly PageSliceCut[]): PageSlice[] {
-    return previewPageSlices(this, cuts);
+  PreviewPageSlices(cuts: readonly PageSliceCut[], options: PageSliceOptions = {}): PageSlice[] {
+    return previewPageSlices(this, cuts, options);
   }
 
   /** Recompute the cuts and return an independent document. An empty list
-   *  copies the whole PDF. Cut bands flatten supported visible appearances
-   *  and omit live annotations, fields and structure tags. Clipping leaves
+   *  copies the whole PDF. By default each band is cropped. In fullSheet mode
+   *  each band moves to the top of an original-size sheet without scaling.
+   *  Cut bands flatten supported visible appearances and omit live annotations,
+   *  fields and structure tags. Incoming links and bookmarks target the first
+   *  band. Whole pages retain supported controls. Clipping leaves
    *  off-band content in the copied streams. Use redaction for erasure. */
-  SlicePages(cuts: readonly PageSliceCut[]): Document {
-    const plan = this.PreviewPageSlices(cuts);
+  SlicePages(cuts: readonly PageSliceCut[], options: PageSliceOptions = {}): Document {
+    const plan = this.PreviewPageSlices(cuts, options);
     const copy = this.scanSource(true);
     return plan.some(p => p.slice !== undefined) ? applyPageSlices(copy, plan) : copy;
   }
 
   /** Compose matching page numbers from one or more sources into a new
    *  document at their displayed CropBox sizes. By default the longest input
-   *  sets the sheet count and shorter inputs leave first-page-sized blanks.
+   *  sets the sheet count and shorter inputs reserve their own first page's
+   *  displayed size. Empty inputs occupy no space. At least one page is required.
+   *  Use `missing: 'error'` to reject unequal counts. Horizontal rows align
+   *  at the top and vertical columns at the left.
    *  Imports page content only. Annotations, widget appearances, form fields,
    *  document actions and structure trees are omitted. Sources are unchanged. */
   static ComposePages(sources: readonly Document[], options: ComposePagesOptions = {}): Document {
@@ -6139,14 +6149,18 @@ export class Document {
 
   /** Fit each selected page's content, annotations and local destinations
    *  using displayed dimensions and margins. Preserves rotation. Page numbers
-   *  are one-based. Automatic margins share space left by a fixed dimension. */
+   *  are one-based. Automatic margins share space left by a fixed dimension.
+   *  Independent axis scales can change proportions. The new page boxes
+   *  start at (0, 0). Inconsistent dimensions reject the entire selection. */
   ResizePageContents(pages: readonly number[], rules: PageResizeRules): void {
     resizeByRules(this, pages, rules, 'resize');
   }
 
   /** Grow selected pages around their displayed CropBoxes without scaling
    *  content. Percentages use the original displayed size. Automatic margins
-   *  are zero. Page numbers are one-based. */
+   *  are zero. Page numbers are one-based. The new page boxes start at (0, 0).
+   *  Links, widgets and incoming local destinations move with the content.
+   *  The old crop clips the artwork without deleting hidden content. */
   AddPageMargins(pages: readonly number[], margins: PageMargins): void {
     resizeByRules(this, pages, margins, 'expand');
   }

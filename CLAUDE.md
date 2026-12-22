@@ -954,7 +954,13 @@ Source (`src/`):
   edge of each selected CropBox. Emit source-space boxes for the full
   document in page order. The materializer in `scancleanup.ts` bakes visible
   appearances on cut pages before copying and clipping their slices.
-  Keep the original outer edges exact. Clipped content remains extractable.
+  Keep the original outer edges exact. In `fullSheet` mode derive each offset
+  from the strip's leading edge and the original displayed top along the
+  same signed PDF axis. Translate before applying the source clip in
+  `clipPageContent`. Preserve the source boxes and rotation on these sheets.
+  Clipped content remains extractable. The [full-sheet tests](test/page-slice-full-sheet.test.ts)
+  compare every pixel at fractional cuts and verify first-band destinations
+  and whole-page widgets (`o2vl.3`).
 
 - **stackcolumns.ts** (`y8zk.3`) — preview and apply whole-column translations on an
   existing page. **columncontent.ts** captures eligible text and writes it
@@ -8557,6 +8563,8 @@ Source (`src/`):
   expansion. Translate the displayed sides back through the retained
   rotation and pass separate sheet and content boxes to `applyResize`.
   Clip artwork to the source CropBox before moving it into the inset.
+  Validate all selected pages before allocation. The [resize tests](test/resize-rules.test.ts)
+  cover rounding at zero content width and rotated widget geometry (`o2vl.2`).
 - **resizepages.ts** — `Document.ResizePages` plans page-space geometry per
   selected page and local explicit destinations by resolved array identity.
   All geometry is computed before the first content stream is allocated.
@@ -8566,7 +8574,10 @@ Source (`src/`):
   APIs keep their existing orientation. Missing slots use the first displayed
   page size of the same source. Only actual pages import content and resources.
   `Document.initSheets` allocates the page tree once for this and side-by-side
-  comparison.
+  comparison. Inherit the highest version among nonempty inputs. Compare
+  [rendered rotations](test/compose-pages.test.ts) and [saved headers](test/save-version.test.ts)
+  for `o2vl.1`. Track the separate [N-up quarter-turn issue](docs/superpowers/notes/2026-12-19-proof-sheets-and-text.md#occupied-cells-on-a-proof-sheet)
+  under `eibe`.
 - **compose.ts** — `StampWith` and `Overlay` use `placementMatrix` to
   stretch imported Form artwork to the target box. `Overlay` imports once
   for all selected pages. `NUp` uses `containMatrix` to center each page
@@ -12569,6 +12580,8 @@ Source (`src/`):
   reverse table. PDF font encoding drops unrepresentable glyphs. Plain-text
   output replaces once per code point or throws `UnsupportedFeatureError`.
   Preserve valid surrogate pairs in both UTF-16 byte orders.
+  Compare [exact bytes](test/textbytes.test.ts) after normalizing line endings
+  and before writing a file (`w7ma.3`).
 - **textrecords.ts** — exports words or search matches as versioned data or
   CSV. Offsets index the shared assembled page text in UTF-16. Context length
   counts code points, and the export's line bounds use the glyph transform
@@ -13719,6 +13732,8 @@ Source (`src/`):
   from named menu commands. Quote every string argument, convert 1-based
   pages once, flag omitted views and refuse filtered submissions. Never
   evaluate the text or pass through a JavaScript action.
+  Keep [formatter diagnostics](test/actionscript.test.ts) and the
+  [source scan](test/aform-noexec.test.ts) green together (`w7ma.2`).
 - **docaction.ts**, **nametree.ts** — the catalog has one `/OpenAction`,
   a `/Names/JavaScript` tree (lucg.4) and independent [document events](README.md#set-document-event-actions)
   in `/AA` (w7ma.1). Setting a destination replaces an opening action

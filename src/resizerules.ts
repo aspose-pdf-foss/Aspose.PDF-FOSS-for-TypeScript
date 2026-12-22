@@ -7,7 +7,9 @@ import { visualFrame } from './decorate.js';
 /** PDF user units, a percentage (10 means 10%), or a derived dimension. */
 export type PageDimension = number | { percent: number } | 'auto';
 
-/** Margins in the orientation seen by the reader. Omitted sides are automatic. */
+/** Nonnegative margins in the orientation seen by the reader. For
+ *  AddPageMargins percentages use the original displayed CropBox, and
+ *  omitted or automatic sides add no space. */
 export interface PageMargins {
   left?: PageDimension;
   right?: PageDimension;
@@ -16,7 +18,11 @@ export interface PageMargins {
 }
 
 /** Page percentages use the original displayed CropBox. Content and margin
- *  percentages use the new displayed page. Omitted dimensions are automatic. */
+ *  percentages use the new displayed page. Omitted dimensions are automatic.
+ *  Automatic page sizes retain the displayed size. Automatic content fills
+ *  the space between specified margins. With fixed content, automatic sides
+ *  share the remaining space. Fully specified axes must add up exactly
+ *  within floating-point tolerance. */
 export interface PageResizeRules extends PageMargins {
   pageWidth?: PageDimension;
   pageHeight?: PageDimension;

@@ -1,5 +1,8 @@
 # Horizontal page slices implementation plan
 
+> `o2vl.3` added [full-size continuation sheets](../../../README.md#slice-pages-at-unequal-heights).
+> The original cropped output remains the default. Both modes use the same cuts.
+
 > `y8zk.4` reached main at `f30a356e`. See [horizontal cuts](../notes/2026-12-19-page-layout-and-output.md#horizontal-cuts)
 > for rotated boxes, clipped appearances and off-band text.
 

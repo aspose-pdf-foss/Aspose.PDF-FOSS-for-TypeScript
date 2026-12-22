@@ -43,6 +43,11 @@ reopened sheet with the separately rendered sources on a white background.
 The asymmetric marks distinguish opposite quarter turns. Check that artwork
 stops at the offset CropBox edges, that a missing middle page leaves the
 next source in place and that each source still saves to the same bytes.
+Repeat with `missing: 'error'` and unequal counts to check rejection.
+The [version tests](../../../test/save-version.test.ts) check the saved
+header when one source uses PDF 2.0. Empty sources contribute no version
+or slot size. See the [N-up orientation check](2026-12-19-proof-sheets-and-text.md#occupied-cells-on-a-proof-sheet)
+for the separate grid operation.
 
 ## Compare page proportions and geometry
 
@@ -86,6 +91,16 @@ left margin moves the raw Y origin. Reopen and inspect the link rectangle,
 incoming destination, named view and widget. Repeat with margins that
 consume only the second page's full width. Check that the first page
 and object count remain unchanged.
+
+In the 90° resize fixture the widget rectangle becomes `[60, 42, 100, 72]`.
+Both the named destination and the incoming link target page 1 at
+`XYZ` coordinates (50, 57) with zoom 2. A separate case uses 42% and
+58% horizontal margins. Reject the zero content width even when rounding
+leaves a tiny positive remainder.
+
+```sh
+npm test -- test/compose-pages.test.ts test/resize-rules.test.ts test/save-version.test.ts
+```
 
 ## Resolve the same page three ways
 

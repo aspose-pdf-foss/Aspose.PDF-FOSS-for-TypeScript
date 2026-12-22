@@ -1,5 +1,8 @@
 # Text extraction modes and paragraph continuation implementation plan
 
+> `w7ma.3` added [byte encoding](../../../README.md#encode-extracted-text-as-bytes)
+> after extraction. Choose the reading mode on `GetText` and the file encoding on `encodeTextBytes`.
+
 > `jlcc.1` adds opt-in outline recovery to page reads and searches.
 > See the [verification guide](../notes/2026-12-17-font-recovery-and-postscript.md).
 

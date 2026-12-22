@@ -34,8 +34,9 @@ alongside the part 4 cases because the levels share some rules.
   type is `application/octet-stream`. At base `'4'` the validator warns
   that it did not verify conformance of the embedded file.
 - **Actions and annotations** — Compare JavaScript with Launch actions.
-  Part 4 retains JavaScript and removes Launch by default. Check 3D,
-  RichMedia and SetOCGState at `'4e'` and at the base level. Check the
+  Part 4 keeps the JavaScript opening action and named scripts by default.
+  It removes Launch actions and [catalog event bindings](2026-12-18-authoring.md#catalog-actions).
+  Check 3D, RichMedia and SetOCGState at `'4e'` and at the base level. Check the
   ToggleNoView flag, widget `/A` and appearance entries outside `/N`.
 - **Catalog and graphics** — Check removal of `/NeedsRendering`,
   `/Requirements`, `/AlternatePresentations`, page `/PresSteps` and

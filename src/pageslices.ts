@@ -12,16 +12,25 @@ export interface PageSliceCut {
   heights: readonly number[];
 }
 
+export interface PageSliceOptions {
+  /** Crop to each strip (default), or place each strip at the displayed top
+   *  of a full-size copy of the page, without scaling. */
+  mode?: 'crop' | 'fullSheet';
+}
+
 export interface PageSlice {
   /** 1-based source page. */
   sourcePage: number;
-  /** Visible box in the original page coordinate system. */
+  /** Source clip in the original page coordinate system. */
   box: Rect;
+  /** Only for fullSheet bands. Original CropBox and the translation of
+   *  the clipped content in unrotated PDF coordinates. */
+  sheet?: { box: Rect; offset: [number, number] };
   /** 1-based strip in displayed top-to-bottom order. Omitted on whole pages. */
   slice?: number;
 }
 
-function appendSlices(output: PageSlice[], page: Page, heights: readonly number[] | undefined): void {
+function appendSlices(output: PageSlice[], page: Page, heights: readonly number[] | undefined, fullSheet: boolean): void {
   const [a, b, c, d] = page.CropBox;
   if (!heights?.length) {
     output.push({ sourcePage: page.Number, box: [a, b, c, d] });
@@ -53,12 +62,24 @@ function appendSlices(output: PageSlice[], page: Page, heights: readonly number[
     const strip: Rect = [...box];
     strip[axis] = Math.min(start, end);
     strip[axis + 2] = Math.max(start, end);
-    output.push({ sourcePage: page.Number, slice: i + 1, box: strip });
+    const entry: PageSlice = { sourcePage: page.Number, slice: i + 1, box: strip };
+    if (fullSheet) {
+      // The cut axis already accounts for rotation. Move its actual leading
+      // edge back to the original top without accumulating previous shifts.
+      const offset: [number, number] = [0, 0];
+      offset[axis] = top - start;
+      entry.sheet = { box: [a, b, c, d], offset };
+    }
+    output.push(entry);
     start = end;
   }
 }
 
-export function previewPageSlices(doc: Document, cuts: readonly PageSliceCut[]): PageSlice[] {
+export function previewPageSlices(doc: Document, cuts: readonly PageSliceCut[], options: PageSliceOptions = {}): PageSlice[] {
+  if (!options || typeof options !== 'object' || Array.isArray(options))
+    throw new TypeError('page slices: options must be an object');
+  const { mode = 'crop' } = options;
+  if (mode !== 'crop' && mode !== 'fullSheet') throw new TypeError('page slices: expected crop or fullSheet mode');
   if (!Array.isArray(cuts)) throw new TypeError('page slices: cuts must be an array');
   const byPage = new Map<number, readonly number[]>();
   const pageCount = doc.Pages.length;
@@ -74,6 +95,6 @@ export function previewPageSlices(doc: Document, cuts: readonly PageSliceCut[]):
   if (outputCount > 0xffffffff) throw new RangeError('page slices: too many output pages');
   doc.loadLimits.enforce('maxObjects', outputCount, 'page slice output pages');
   const output: PageSlice[] = [];
-  for (const page of doc.Pages) appendSlices(output, page, byPage.get(page.Number));
+  for (const page of doc.Pages) appendSlices(output, page, byPage.get(page.Number), mode === 'fullSheet');
   return output;
 }

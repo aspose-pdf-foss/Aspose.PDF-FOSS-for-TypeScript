@@ -14,6 +14,13 @@ npm test -- test/actions.test.ts test/outline-actions.test.ts test/embedded-goto
 
 ## Viewer commands and visibility
 
+For `w7ma.2`, compare the [formatter example](../../../README.md#format-a-viewer-action-as-javascript)
+with the [action script tests](../../../test/actionscript.test.ts). A GoTo
+for page 3 yields `this.pageNum = 2;`. Adding a view keeps the same text
+and reports `view-omitted`. A submission with `fields: []` must produce
+`field-selection` and no script. Use typed actions directly for layer
+and annotation visibility.
+
 `n4mi.1` shipped in `ac453f4d` and `f1d050d8`. The [README example](../../../README.md#control-layer-and-annotation-visibility)
 reopens a field's validate trigger and prints `false 2`. The viewer is
 asked to show a field and a link. Reading the trigger changes neither.

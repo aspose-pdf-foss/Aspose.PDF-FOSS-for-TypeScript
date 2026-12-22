@@ -11,7 +11,7 @@ eligible pages. Slicing makes a copy. Balancing changes one output file.
 ```sh
 npm test -- test/page-gaps.test.ts test/page-pair.test.ts test/page-pair-geometry.test.ts test/page-pair-navigation.test.ts
 npm test -- test/stack-columns.test.ts test/column-content.test.ts test/column-layout.test.ts test/column-highlights.test.ts
-npm test -- test/page-slice-geometry.test.ts test/page-slices.test.ts test/page-slice-annotations.test.ts test/balanced-page-tree.test.ts test/save-balanced-pages.test.ts
+npm test -- test/page-slice-geometry.test.ts test/page-slices.test.ts test/page-slice-annotations.test.ts test/page-slice-full-sheet.test.ts test/balanced-page-tree.test.ts test/save-balanced-pages.test.ts
 ```
 
 ## Page boundaries
@@ -99,6 +99,21 @@ original two pages remain available and the copy reopens with four.
 - Check [annotations and fields](../../../test/page-slice-annotations.test.ts)
   on cut and whole pages sharing resources. A visible appearance crossing a
   cut can paint on both bands. Live controls remain on eligible whole pages.
+
+For `o2vl.3`, repeat the example in `fullSheet` mode. The three sheets keep
+the source CropBox. Their offsets in PDF coordinates are `[0, 0]`, `[-30, 0]`
+and `[-110, 0]`. The [C++ page break operation](https://github.com/aspose-pdf-foss/Aspose.PDF-FOSS-for-Cpp/blob/db3c09f3f4226369d2d5bf5f355a50a4e17b4402/src/public/pdf_file_editor.cpp#L756)
+takes positions from the bottom. For this API, measure down from the
+displayed top and supply strictly increasing positions inside the page.
+
+The [continuation sheet tests](../../../test/page-slice-full-sheet.test.ts)
+place contrasting rows immediately above and below each fractional cut.
+At two pixels per unit the 13.5 and 51.5 cuts fall before zero-based
+rows 27 and 103. The first pixel of rows 26 and 102 is black. The first
+pixel of rows 27 and 103 is yellow.
+After saving and reopening, compare the top of every sheet to its source
+rows and verify that the rest is blank. Repeat at all four rotations
+with an offset CropBox and a visible annotation across the second cut.
 
 ## Balanced page trees
 

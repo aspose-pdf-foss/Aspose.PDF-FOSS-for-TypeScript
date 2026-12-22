@@ -158,7 +158,8 @@ export function applyPageSlices(source: Document, plan: readonly PageSlice[]): D
   // Inline source leaves have no object number to map in the structure tree.
   const sourceNumbers = source.IsTagged ? buildPages(source).pageObjNums : undefined;
   for (const [i, entry] of plan.entries()) {
-    if (entry.slice !== undefined) clipOutputPage(out, out.Pages[i], entry.box);
+    if (entry.sheet) clipPageContent(out, out.Pages[i], entry.box, entry.sheet.offset);
+    else if (entry.slice !== undefined) clipOutputPage(out, out.Pages[i], entry.box);
     else if (sourceNumbers?.[entry.sourcePage - 1]) wholePages.push({
       srcDoc: source, srcPageNum: sourceNumbers[entry.sourcePage - 1], newPageNum: out.pageRef(i + 1).num,
     });

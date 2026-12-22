@@ -1,5 +1,8 @@
 # Coordinated page resize
 
+> `o2vl.2` added [displayed dimensions and mixed margins](../../../README.md#mix-fixed-and-percentage-page-margins).
+> The original `ResizePages` still takes a box in unrotated PDF coordinates.
+
 `doc.ResizePages(pages, box)` fits each selected page's effective CropBox to a single target rectangle in PDF default user space. Page numbers are one-based. A repeated number selects the same page once. The page keeps its rotation. MediaBox and CropBox become the target box. Content and interactive geometry follow the same scale and translation. Existing single-page Resize and Scale calls keep their contracts.
 
 ## Approaches

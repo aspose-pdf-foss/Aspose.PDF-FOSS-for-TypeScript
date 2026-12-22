@@ -21,6 +21,12 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ### Added
 
+- **[Slice pages onto full-size sheets](README.md#slice-pages-at-unequal-heights).**
+  Pass `{ mode: 'fullSheet' }` to `SlicePages()` to place each band at the
+  displayed top with its original scale, page boxes and rotation.
+  `PreviewPageSlices()` reports the offsets. Cropped strips remain the
+  default. (o2vl.3)
+
 - **[Mix fixed and percentage page margins](README.md#mix-fixed-and-percentage-page-margins).**
   `ResizePageContents()` fits artwork to displayed dimensions with automatic
   margins or content sizes. `AddPageMargins()` grows the sheet at the original

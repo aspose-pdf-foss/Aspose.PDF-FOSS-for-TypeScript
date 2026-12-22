@@ -1,5 +1,8 @@
 # Interactive action implementation plan
 
+> `w7ma.2` added [script formatting](../../../README.md#format-a-viewer-action-as-javascript)
+> for selected actions and destinations. The formatter only produces text.
+
 > `n4mi.1` shipped in `ac453f4d` and `f1d050d8`. See [viewer commands and visibility](../notes/2026-12-19-interactive-actions-and-stamps.md#viewer-commands-and-visibility) for reopened operands and action chains.
 
 Implement [the approved design](../specs/2026-12-07-interactive-actions-design.md) in strict TypeScript with the existing PDF object model and zero runtime dependencies. Beads tracks the work under `n4mi.1`.

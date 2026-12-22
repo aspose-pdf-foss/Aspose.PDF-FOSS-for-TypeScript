@@ -27,8 +27,11 @@ function pageScript({ page, view }: PageDest): ActionScriptResult {
 
 /** Format an action or local destination as Acrobat-style JavaScript text.
  *  No document is consulted, no action is installed and no text is executed.
- *  A bare { name } is a destination. A 'named' action invokes a menu command.
- *  Only whole-form submissions are supported. */
+ *  A bare `{ name }` targets a destination. A `'named'` action requests a
+ *  viewer menu command. Page numbers start at 1 and become zero-based.
+ *  Check `warning` for an omitted view and `reason` on unsupported input.
+ *  Raw scripts and field-filtered submissions are unsupported. Quoting
+ *  prevents string delimiters from breaking the output. It does not check URLs. */
 export function formatActionScript(action: PdfAction | OutlineDest): ActionScriptResult {
   if (!action || typeof action !== 'object') return invalid();
   if (!('type' in action)) {

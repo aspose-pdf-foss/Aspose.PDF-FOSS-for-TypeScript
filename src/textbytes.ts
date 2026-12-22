@@ -4,7 +4,8 @@ import { UnsupportedFeatureError } from './errors.js';
 export interface TextByteOptions {
   /** Default UTF-8. Latin-1 maps U+0000 through U+00FF directly. */
   encoding?: 'utf-8' | 'utf-16le' | 'utf-16be' | 'latin1' | 'windows-1252';
-  /** Prepend a Unicode byte order mark. Default false. */
+  /** Prepend a Unicode byte order mark, even for empty input. Default false.
+   *  Latin-1 and Windows-1252 reject true. A leading U+FEFF is preserved. */
   bom?: boolean;
   /** How to write CRLF, CR and LF sequences. Default preserve. */
   lineEndings?: 'preserve' | 'lf' | 'crlf' | 'cr';
@@ -18,7 +19,11 @@ function unencodable(cp: number, encoding: string): never {
   throw new UnsupportedFeatureError('Cannot encode U+' + label + ' in ' + encoding);
 }
 
-/** Encode plain text, such as a page's GetText() result, without changing extraction. */
+/** Encode a string such as a page's GetText() result. Defaults to UTF-8
+ *  without a BOM and preserves line endings. Join page strings before
+ *  encoding to add just one BOM. Replacement is per Unicode code point.
+ *  With `unmappable: 'error'`, the first unsupported character or lone
+ *  surrogate throws UnsupportedFeatureError. Invalid options throw TypeError. */
 export function encodeTextBytes(text: string, options: TextByteOptions = {}): Uint8Array {
   if (typeof text !== 'string') throw new TypeError('text must be a string');
   if (!options || typeof options !== 'object' || Array.isArray(options))

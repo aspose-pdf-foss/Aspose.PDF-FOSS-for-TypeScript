@@ -331,14 +331,18 @@ to `actions.additionalActions`.
 
 For each conversion below, start with a fresh one-page document. Call
 `SetOpenAction({ type: 'javascript', script: 'var x = 1;' })` and
-`SetJavaScript('hello', 'var y = 2;')`. Set all five document events
-to distinct scripts. Convert with default options, save and reopen.
-Read all three getters without running the scripts.
+`SetJavaScript('hello', 'var y = 2;')`. Bind distinct scripts to WC,
+WS, DS, WP and DP with `SetDocumentActions`. Apply one operation with
+default options, save and reopen. Read all three getters without running
+the scripts. These [catalog checks](../../../README.md#check-scripts-after-conversion)
+were repeated on 2026-12-22. They measure script retention only.
 
-| Conversion | `GetOpenAction()` | `GetJavaScripts()` | `GetDocumentActions()` |
+| Operation | `GetOpenAction()` | `GetJavaScripts()` | `GetDocumentActions()` |
 |---|---|---|---|
+| Save only | JavaScript action | `hello` retained | All five |
+| `Sanitize()` | `undefined` | Empty | `{}` |
 | `ConvertToPdfA('1b')`, `'2b'` or `'3b'` | `undefined` | Empty | `{}` |
-| `ConvertToPdfA('4')` | JavaScript action | `hello` retained | `{}` |
-| `ConvertToPdfX('4')` | `undefined` | `hello` retained | `{}` |
+| `ConvertToPdfA('4')`, `'4e'` or `'4f'` | JavaScript action | `hello` retained | `{}` |
+| `ConvertToPdfX('3')` or `'4'` | `undefined` | `hello` retained | `{}` |
 
 For the font used in a drawing, see [font sourcing verification](2026-12-18-font-sourcing.md).

@@ -1,5 +1,8 @@
 # Coordinated page resize implementation plan
 
+> `o2vl.2` added [displayed dimensions and mixed margins](../../../README.md#mix-fixed-and-percentage-page-margins).
+> The original `ResizePages` still takes a box in unrotated PDF coordinates.
+
 Implement the [approved design](../specs/2026-11-24-resize-pages-design.md) in TypeScript with existing PDF object types, zero runtime dependencies and Vitest. Track progress in Beads issue `4qhc.1`.
 
 ## Page and annotation edits

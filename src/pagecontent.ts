@@ -441,11 +441,14 @@ export function appendContent(doc: Document, page: Page, body: Uint8Array): void
   page.Dict.set('Contents', [qRef, ...existing, tailRef]);
 }
 
-/** Clip the existing streams, including baked appearances, to one source-space cell. */
-export function clipPageContent(doc: Document, page: Page, [x0, y0, x1, y1]: Rect): void {
+/** Clip the existing streams, including baked appearances, to one source-space
+ *  cell. An optional translation moves the clip and its contents together. */
+export function clipPageContent(doc: Document, page: Page, [x0, y0, x1, y1]: Rect, offset?: [number, number]): void {
   const existing = normalizeContents(doc, page.Dict.get('Contents'));
   const rect = [x0, y0, x1 - x0, y1 - y0].map(serializeValue).join(' ');
-  const head = doc.allocObject(streamOf(enc(`q\n${rect} re W n\n`)));
+  const move = offset && (offset[0] !== 0 || offset[1] !== 0)
+    ? `1 0 0 1 ${offset.map(serializeValue).join(' ')} cm\n` : '';
+  const head = doc.allocObject(streamOf(enc(`q\n${move}${rect} re W n\n`)));
   const tail = doc.allocObject(streamOf(enc('\nQ')));
   page.Dict.set('Contents', [head, ...existing, tail]);
 }
