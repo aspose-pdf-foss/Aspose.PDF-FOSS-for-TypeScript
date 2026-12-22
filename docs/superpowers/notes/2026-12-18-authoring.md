@@ -94,14 +94,31 @@ Use separate copies to isolate a fill, a stroke, an image and a glyph.
   caller's element, alternate text and an artifact. Verify element count
   and alternate text. A warning count alone cannot distinguish a correctly
   tagged figure from decoration.
-- For the [barcode label](../../../src/barcodeplace.ts) (`zdae`), place
-  EAN-13 `5901234123457` with `alt` on a fresh tagged page. Before the
-  fix the built-in label produced one warning in both render modes.
-  After reopening, expect zero `UntaggedContent` warnings and one
-  `Figure` whose `GetText()` returns all 13 digits. Check that the path
-  or image and every glyph share an MCID. Repeat with `artifact: true`
-  to check both parts are decoration, then omit marking and expect one
-  warning.
+
+### Barcode symbols and labels
+
+Before `zdae`, the [placement code](../../../src/barcodeplace.ts) emitted
+the label after closing the symbol's marked content. In the README
+example, check the second `Figure` after reopening. Its `GetText()`
+must include the calculated check digit. The first figure is the status
+square. Both vector and raster placements gave `5901234123457` and zero
+`UntaggedContent` warnings.
+
+The [barcode tests](../../../test/barcode.test.ts) isolate each placement
+on a fresh page under a `Document` element. Run each row with vector
+bars and a raster mask. Only Code 128 needs `text: true` in this table.
+
+| Input | Marking | Saved label | Expected structure |
+|---|---|---|---|
+| EAN-13 `590123412345` | `alt: 'Product'` | `5901234123457` | One new `Figure` with that description |
+| UPC-A `03600029145` | `tag` and `alt` | `036000291452` | The supplied figure keeps its own description |
+| Code 128 `ABC-123` | `tag` and `alt` | `ABC-123` | The supplied figure contains the label |
+| EAN-8 `9638507` | `artifact: true` | `96385074` | Both parts are artifacts, with no figure |
+| EAN-13 `590123412345` | Omitted | `5901234123457` | Both parts are unmarked, with one page warning |
+
+Use `visitContent` to compare each glyph with the path or image event.
+For a tagged barcode all events must share one MCID. A missing label or
+a label marked as decoration could also give zero warnings.
 
 Run the appearance and vector checks from the repository root.
 

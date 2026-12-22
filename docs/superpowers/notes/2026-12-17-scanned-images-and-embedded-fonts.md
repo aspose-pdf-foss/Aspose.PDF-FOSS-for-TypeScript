@@ -67,18 +67,31 @@ for the expected RGB replacement and uncovered samples. For SOF3,
 restart prediction per component even mid-row, restore the point
 transform and round once when scaling to 8 bits.
 
+#### Fax row decoding
+
 For [Group 3 and Group 4](../../../test/fixtures/ccitt/PROVENANCE.md#group-3-and-group-4-coverage)
 (`2qx`), compare each of the 21 seven-byte rows before rendering.
 Check for a one-bit shift after an EOL in mixed rows, where each tag
 chooses the row decoder. If the packed bytes match but the displayed
 polarity differs, inspect `/BlackIs1` and the image's `/Decode` mapping.
-Use [generated rows](../../../test/ccitt.test.ts) for long runs, padding,
+Use [generated rows](../../../test/ccitt.test.ts) for padding,
 malformed codes and a row count greater than the data before EOFB.
 
 The mixed Group 3 stream exercises both row termination and
 end-of-line handling. In Group 4, a vertical copy after a literal run
 depends on the reconstructed reference row. A correct literal row
 followed by a wrong copy points to the transition back to coded runs.
+
+For `ickw`, run `npm test -- test/ccitt`. The [Java ImageIO strip](../../../test/fixtures/ccitt/PROVENANCE.md#independent-mixed-group-3-strip-ickw)
+is a separate decoder check outside the original 34 image cases.
+The first row includes a 2,700-pixel black run. The second moves both
+pairs of edges by three pixels. Compare all 1,236 decoded bytes with the
+source runs. The 53-column scans cannot exercise even the shortest
+makeup code (64 pixels), and the generated rows share the decoder's tables.
+
+For the 16-column cases, compare the emitted bits before checking the
+decoded rows. Moving edges from (4,12) via (6,10) to (7,9) tests offsets
+of ±2 followed by ±1. Omit the middle row to exercise ±3 directly.
 
 ## Check the selected glyph
 

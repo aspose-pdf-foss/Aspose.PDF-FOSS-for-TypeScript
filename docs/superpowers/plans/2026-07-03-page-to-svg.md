@@ -1,7 +1,9 @@
 # Page → SVG Conversion Implementation Plan
 
-> **Shading output (4gtd.3–5).** Standalone SVG uses native axial and radial gradients. Bundles add PNG patches for function and mesh shadings.
-> [Output comparison](../../../README.md#choose-an-output-for-shaded-artwork) · [Rendering checks](../notes/2026-12-18-page-rendering.md)
+> **Shading output (4gtd.3–5).** [Standalone SVG](../../../README.md#choose-an-output-for-shaded-artwork)
+> uses native axial and radial gradients. Bundles add PNG patches for
+> function and mesh shadings. Pixels outside the [transformed shading box](../notes/2026-12-18-page-rendering.md#mesh-pattern-coverage)
+> stay transparent even inside a rectangular patch (`bir1`).
 
 > **For agentic workers:** REQUIRED SUB-SKILL: Use superpowers:subagent-driven-development (recommended) or superpowers:executing-plans to implement this plan task-by-task. Steps use checkbox (`- [ ]`) syntax for tracking.
 

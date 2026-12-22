@@ -69,11 +69,17 @@ render with an independent PDF viewer.
 
 ### Mesh pattern coverage
 
-For `bir1`, [the mesh tests](../../../test/mesh-shading.test.ts) exercise
-types 4–7 with and without a pattern background. Check the fill path and
-the shading box independently. A half-opacity triangle must retain the
-same color with or without a pattern background. At 72 and 144 dpi the
-rotated SVG patch must have transparent corners.
+For `bir1`, compare [the saved meshes](../../../test/mesh-shading.test.ts)
+after reopening with the [built-in renderer](../../../README.md#choose-an-output-for-shaded-artwork).
+For each type from 4 to 7, the pattern paints the gap at (5,5) magenta
+and matches direct `sh` at (100,100). Use the type 4 triangle to isolate
+three ways the result can go wrong.
+
+| Change to the fixture | Expected result at 72 dpi |
+|---|---|
+| Set `alpha: 0.5` on a white page | The pattern gap at (5,5) becomes RGBA `[255,128,255,255]`. The direct gap stays white. The centre must match direct paint or the background may have been blended under the triangle. |
+| Set `fillPath: '11 11 m 190 11 l 11 190 l h'` | The gap at (20,150) turns magenta only with a background. Both (180,150) and (100,130) stay white outside the path, even though its bounding rectangle includes them. |
+| Rotate or skew the shading box as below | Test a point on the mesh and a gap inside the enclosing rectangle but outside the transformed box. Both must stay white. |
 
 On 2026-12-21 we compared six saved 200 × 200 point PDFs against Poppler
 26.07.0 (`pdftoppm -r 72 -singlefile -png input.pdf output`). Use
@@ -90,15 +96,20 @@ pixel `(x, 200 - y)` for the locations below.
 | `[1,0,0.5,1,-50,0]` | (100,150) | White | (142,52), (50,150) |
 
 We sampled (5,5), (100,100), (142,52), (50,50), (50,150) and (100,150)
-in every file. All gap and clipping probes matched Poppler exactly.
+in every file. All 36 samples agreed on coverage with Poppler.
 Interpolated colors differed by at most four levels per 8-bit channel.
 PDFium 153.0.7999.0 agreed on the untransformed background but painted
 the triangle at (142,52) for both transformed boxes. The regression
 tests follow Poppler and the inverse-coordinate check used for types 1–3.
 
-Compare [bundle output](../../../test/export-bundle.test.ts) at two
-`patchDpi` settings. Expect PNG dimensions to change and SVG point dimensions
-to stay fixed. Types 2 and 3 stay vector. Standalone SVG uses gray for
+For the rotated case, decode the PNG as in the [mesh tests](../../../test/mesh-shading.test.ts).
+The patch spans (28,28) to (172,172) in page coordinates. At 72 and
+144 `patchDpi` the PNG is 144 × 144 and 288 × 288 pixels respectively.
+For scale `s = patchDpi / 72`, sample `((x - 28) * s, (172 - y) * s)`.
+Expect alpha zero at (142,52) and (50,50) and full opacity at (100,100).
+The gap at (100,150) is magenta for the pattern and transparent for
+direct `sh`. Check that the [SVG dimensions in points](../../../test/export-bundle.test.ts) stay fixed.
+Types 2 and 3 stay vector. Standalone SVG uses gray for
 types 1 and 4–7. The [SVG transparency goldens](../../../test/fixtures/svg/PROVENANCE.md)
 cover a separate set of effects.
 

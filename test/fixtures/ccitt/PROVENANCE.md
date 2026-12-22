@@ -1,6 +1,6 @@
 # CCITT fax decoding
 
-The `.fax` streams and their `.pbm` reference images are unmodified
+The three `ext_*.fax` streams and their `.pbm` reference images are unmodified
 copies from [Aspose.PDF-FOSS-for-Cpp at db3c09f3](https://github.com/aspose-pdf-foss/Aspose.PDF-FOSS-for-Cpp/tree/db3c09f3f4226369d2d5bf5f355a50a4e17b4402/tests/fixtures/ccitt)
 under the included [MIT license](LICENSE). Each P4 image is 53 × 21
 pixels with seven bytes per row, most significant bit first and one
@@ -38,15 +38,61 @@ denote horizontal and pass modes.
 | `ext_g3_1d_uncompressed` | None. The extension occurs at a 1D run boundary. |
 | `ext_g4_uncompressed` | EXT, V0 |
 
-These short rows cannot exercise a 64-pixel makeup run. The
-[synthetic tests](../../ccitt.test.ts) cover white and black runs of
-100 pixels and a black run of 2,000 pixels. Check the actual transitions
-when testing vertical codes. The edges (4, 12) → (6, 10) → (7, 9) move
-by two pixels and then one. Going directly from (4, 12) to (7, 9)
-exercises VR3 and VL3. See `ickw` for the separate regression case.
-
-Each stream also runs through `image.Decode()` and `page.ToPixels()`
+Each of these three streams also runs through `image.Decode()` and `page.ToPixels()`
 at native size with both `BlackIs1` settings. The clip leaves columns
 3 through 49 visible. Hand-packed rows check colour restoration, zero-length
 runs, end-of-block consumption and rejection of invalid escapes, missing
 bits and literal runs that exceed the row.
+
+## Independent mixed Group 3 strip (ickw)
+
+The 53-column scans cannot exercise a 64-pixel makeup code. For
+[`java_g3_2d.fax`](java_g3_2d.fax), the [generator](../../../scripts/GenerateCcitt.java)
+draws two 4,940-pixel rows and writes a TIFF with Java ImageIO's
+`CCITT T.4` compressor. It checks the TIFF pixels against the source
+and copies the single strip unchanged. The TIFF has white at zero and
+`T4Options = 1`. No project encoder or code table participates.
+
+Regenerate from the repository root with `java scripts/GenerateCcitt.java`.
+Oracle JDK 26 (build 26+35-2893) produced 29 bytes with SHA-256
+`954168df8f9094fb48303402991068668df5afc8064af0b06f16830c0f63b2eb`.
+The tests read the committed strip and require no JDK.
+
+The [decoder test](../../ccitt.test.ts) reads the strip directly with
+`k: 2`, `columns: 4940`, `rows: 2`, `endOfLine: true`, `endOfBlock: true`,
+`byteAlign: false` and `blackIs1: false`. Each interval below excludes
+its right endpoint. Run lengths alternate white and black.
+
+| Row | Black intervals | Source run lengths |
+|---|---|---|
+| 1D | `[100, 200)`, `[2200, 4900)` | 100, 100, 2000, 2700, 40 |
+| 2D | `[103, 197)`, `[2203, 4897)` | 103, 94, 2006, 2694, 43 |
+
+The test packs the source runs independently and compares all 1,236
+bytes, including four low padding bits per row. It also checks bits
+105–146 of the compressed strip, from the second EOL through the final
+V0. Tracing the matched run lengths in `readRun` and
+the results of `readMode` gave these zero-based bit offsets.
+
+| Start bit | Encoded content |
+| ---: | --- |
+| 0 | EOL and 1D tag |
+| 13 | White 64 + 36 |
+| 26 | Black 64 + 36 |
+| 48 | White 1984 + 16 |
+| 66 | Black 2560 + 128 + 12 |
+| 97 | White 40 |
+| 105 | EOL and 2D tag |
+| 118, 125, 132, 139, 146 | VR3, VL3, VR3, VL3, V0 |
+| 147 | Six EOLs with 1D tags, then seven zero padding bits |
+
+Run `npm test -- test/ccitt`. The [mixed Group 3 tests](../../ccitt.test.ts)
+also check the emitted bits of two 16-column examples. Edges at (4, 12)
+→ (6, 10) → (7, 9) give VR2, VL2, V0 then VR1, VL1, V0. Going directly
+from (4, 12) to (7, 9) gives VR3, VL3, V0. The [Group 4 staircase](../../ccitt-encode.test.ts)
+checks the production encoder's size on repeated right shifts.
+
+In `ccitt.test.ts`, temporarily swapping the black 64 and 128 makeup
+codes broke only the Java strip. The synthetic encoder and decoder
+share those tables. Decoding VR3 as +2 broke both the direct pair
+and the Java strip, as well as the existing mixed 8-column example.

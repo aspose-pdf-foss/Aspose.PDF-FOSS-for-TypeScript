@@ -1,5 +1,9 @@
 # Barcode Generation Implementation Plan
 
+> **Page placement (`zdae`).** [`Page.AddBarcode`](../../../README.md#generate-barcodes-and-qr-codes)
+> applies `tag`, `alt` or `artifact` to the symbol and built-in label together.
+> [Check both render modes after saving](../notes/2026-12-18-authoring.md#barcode-symbols-and-labels).
+>
 > **Current behaviour (1ygw.5).** Basic Code 39 is available for page placement. Dynamic XFA barcodes use the edit region and rely on the template for surrounding whitespace.
 > [README](../../../README.md#render-linear-xfa-barcodes) · [Verification](../notes/2026-12-19-interactive-forms-and-xfa.md)
 
@@ -545,8 +549,12 @@ Implementation notes:
   - Linear: image is `W` px wide, 1 px tall — each column dark per the module runs (include quiet columns as light).
   - Matrix: `Wq × Wq` px, dark modules set.
   - Pack rows MSB-first, each row padded to a byte boundary. Stream dict: `Type/XObject`, `Subtype/Image`, `Width`, `Height`, `BitsPerComponent 1`, `ImageMask true`, `Decode [1 0]` (so a set bit paints). Register under own `/Resources /XObject` with `freshKey(xobjs, 'Bc')` via `doc.allocObject`. Content: `q`, `r g b rg`, `cm` mapping the unit square to the bars/matrix rect (same rect math as vector, minus the quiet handling already baked into the pixel grid), `/<key> Do`, `Q`.
-- **HRI text.** When `text` resolves on (default: on for `ean13/upca/ean8`, off for `code128`, ignored for `qr`) and `model.text` is set, call `page.AddText(model.text, x + 1, y + 2, { font: 'Helvetica', fontSize: Math.min(textStrip, 10), color })` centered under the bars (compute x via `page.MeasureText`). Keep it simple: left-aligned at `x` is acceptable for v1 if centering is awkward — but prefer centered using `MeasureText`.
-- `opts.layer` → set `/OC` on the XObject (raster) or wrap the vector body in `/OC /<key> BDC … EMC` via `registerOcProperty`. `opts.tag` → wrap the drawing in a marked-content sequence via `allocContentMcid`/`wrapMarkedContent` (mirror `addImage`). For v1, wiring `layer`/`tag` through is optional polish — implement `layer` for parity with `AddImage`; `tag` may be deferred if time-boxed (note it in the issue if deferred).
+- **Human-readable text.** Centre the Helvetica label beneath the bars using
+  `page.MeasureText`. For marked placement, collect the label with `stampText`
+  and pass the combined body to `markDrawing` once (`zdae`). Keep the separate
+  `page.AddText` call for unmarked output.
+- **Layer.** Set `/OC` on the raster XObject or wrap the vector body in
+  `/OC /<key> BDC … EMC` via `registerOcProperty`.
 
 `src/index.ts`: export `makeCode128, makeEan13, makeUpcA, makeEan8, makeQr`, types `LinearBarcode, MatrixBarcode, BarcodeModel, QrOptions, QrEcc, BarcodeSpec, AddBarcodeOptions`.
 

@@ -1,8 +1,8 @@
 # Untagged vector content is detected, and our producers can conform
 
 > `hdsx` · The [shipped rule](../notes/2026-12-18-authoring.md#painted-paths-and-pdfua) checks painted paths and follows
-> marking into Forms. An MCID must resolve. For barcodes, check the label
-> separately from the symbol (`zdae`).
+> marking into Forms. An MCID must resolve. [Barcode labels](../notes/2026-12-18-authoring.md#barcode-symbols-and-labels)
+> share the symbol's marking in both render modes (`zdae`).
 
 Before `hdsx`, `UntaggedContent` checked glyphs and images and missed
 unmarked vector drawings. The measurements below describe that baseline.
@@ -97,9 +97,10 @@ has a child — the `/Document` element `AutoTag` and `CreateStructTree` produce
 and under the root otherwise. The same placement `nmjf` established for the
 redaction `/P`.
 
-`barcodeplace.ts` already ends with the exact
-`wrapMarkedContent(opts.tag.Type, allocContentMcid(doc, opts.tag, page), body)`
-pattern, so the new options slot in beside it rather than replacing anything.
+For marked placements, [`barcodeplace.ts`](../../../src/barcodeplace.ts)
+collects the label's text operators with `stampText` before calling
+`markDrawing` once for both parts. An unmarked label keeps its separate
+`AddText` stream, including when `alt` has no structure tree to attach to.
 
 ### Why SVG gets `tag` as well
 
@@ -131,8 +132,9 @@ documents the class.
    contract the rule depends on.
 2. `UntaggedContent` fires for an untagged `PageGraphics` fill on a tagged page,
    and is silent when the same fill is wrapped in `BeginArtifact()`.
-3. Barcode: each of the four option cases, asserting both the emitted content
-   stream and the resulting `ValidatePdfUa` issue set.
+3. Reopen each barcode placement. Check the marking of the vector path or
+   image and every glyph. Compare the figure's text and alternate description
+   alongside the `ValidatePdfUa` warnings.
 4. SVG: the same four cases.
 5. `artifact` combined with `alt` throws and leaves the document unchanged.
 6. `alt` on an untagged document draws unmarked and does not throw.

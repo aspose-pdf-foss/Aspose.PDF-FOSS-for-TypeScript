@@ -47,8 +47,14 @@ The uncompressed extension (`fdcy.6`) resumes with the exit colour.
 
 ## Verification
 
-Compare [the three independent streams](../../../test/fixtures/ccitt/PROVENANCE.md#group-3-and-group-4-coverage)
-with their PBM bodies. Use [hand-coded and generated rows](../../../test/ccitt.test.ts)
-for long runs, alignment, polarity, short input and termination.
-[Extension tests](../../../test/ccitt-uncompressed.test.ts) also exercise
-`image.Decode()` and clipped page rendering.
+Run `npm test -- test/ccitt`. Compare the [three 53-column streams](../../../test/fixtures/ccitt/PROVENANCE.md#group-3-and-group-4-coverage)
+with their PBM bodies. [Extension tests](../../../test/ccitt-uncompressed.test.ts)
+also exercise `image.Decode()` and clipped page rendering.
+
+For `ickw`, the [Java ImageIO strip](../../../test/fixtures/ccitt/PROVENANCE.md#independent-mixed-group-3-strip-ickw)
+checks ordinary, extended and chained makeup codes independently of the
+project's tables. Its 2D row encodes VR3, VL3, VR3, VL3 and V0.
+The [16-column tests](../../../test/ccitt.test.ts) check the exact bits
+for an inward shift of three pixels in one step and in two steps.
+Keep the hand-coded and generated cases for alignment, polarity, short
+input and termination.

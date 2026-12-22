@@ -1,7 +1,10 @@
 # 3sh.2.1 — Interpreter/Sink Refactor Implementation Plan
 
 > **Page rendering (4gtd).** The interpreter now handles text paint and clipping modes, forwards mesh streams and distinguishes direct shading from pattern paint.
-> [Current behaviour](../../../README.md#check-text-shading-and-overprint) · [Rendering checks](../notes/2026-12-18-page-rendering.md)
+> The [rasterizer](../../../README.md#choose-an-output-for-shaded-artwork) checks
+> pixel centres against the original shading box for all seven types.
+> [Mesh coverage tests](../notes/2026-12-18-page-rendering.md#mesh-pattern-coverage)
+> distinguish gaps from translucent triangles and check both rotation and skew (`bir1`).
 
 > **For agentic workers:** REQUIRED SUB-SKILL: Use superpowers:subagent-driven-development (recommended) or superpowers:executing-plans to implement this plan task-by-task. Steps use checkbox (`- [ ]`) syntax for tracking.
 

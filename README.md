@@ -4527,16 +4527,20 @@ g.BeginMarkedContent(status.Type, status.NextMcid(page))
  .EndMarkedContent();
 g.BeginArtifact().drawLine(72, 690, 300, 690).stroke().EndMarkedContent();
 g.apply();
-page.AddBarcode({ type: 'code128', data: 'A123' }, [72, 600, 180, 60],
-  { text: true, alt: 'Order number A123' });
+page.AddBarcode({ type: 'ean13', data: '590123412345' }, [72, 600, 180, 60],
+  { alt: 'Product 5901234123457' });
 
 const saved = Document.Open(doc.Save());
 const warnings = saved.ValidatePdfUa().Warnings;
 console.log(warnings.filter(w => w.rule === 'UntaggedContent').length); // 0
+const figures = saved.GetStructTree()!.Children[0].Children;
+console.log(figures[1].GetText()); // 5901234123457
 ```
 
-`AddBarcode` marks the symbol and its optional label together. In this
-example the bars and the text “A123” belong to the same `Figure`.
+`AddBarcode` marks the symbol and its optional label together. The first
+`Figure` here is the green status square. The second contains the bars
+and all 13 digits, including the calculated check digit. The label stays
+selectable even when you set `render: 'raster'` for the bars.
 `AddSVGObject` applies the same options to the placed Form. Paths inside
 the Form inherit its marking.
 
@@ -4785,19 +4789,23 @@ on a page as crisp vector graphics (default) or a 1-bit `/ImageMask` stencil:
 
 ```ts
 page.AddBarcode({ type: 'qr', data: 'https://example.com', ecc: 'M' }, [x, y, 120, 120]);
-page.AddBarcode({ type: 'ean13', data: '5901234123457' }, [x, y, 160, 70]);   // check digit auto
+page.AddBarcode({ type: 'ean13', data: '590123412345' }, [x, y, 160, 70]);   // prints 5901234123457
 page.AddBarcode({ type: 'code128', data: 'ABC-123' }, [x, y, 200, 60], { render: 'raster' });
 page.AddBarcode({ type: 'code39', data: 'LOT-42' }, [x, y, 200, 60], { text: true });
 page.AddBarcode({ type: 'pdf417', data: 'ID 1234567890123', ecLevel: 3 }, [x, y, 240, 80]);
 page.AddBarcode({ type: 'datamatrix', data: 'LOT-42', shape: 'rectangle' }, [x, y, 120, 40]);
 ```
 
-Use `render: 'vector' | 'raster'`, `color`, `quietZone`, `text` (human-readable
-digits under 1D codes, on by default for EAN/UPC) and `layer` to control placement.
-In both render modes, [`tag`, `alt` or `artifact`](#tag-drawings-and-mark-decoration)
-covers the symbol and its label. Omit all three to leave both unmarked.
-To give the label its own tag, set `text: false` and draw the value with
-`page.AddText`.
+Use `render`, `color`, `quietZone` and `layer` to control the symbol.
+EAN-13, EAN-8 and UPC-A show the label by default. For Code 128 and
+Code 39, pass `text: true` to include it. Two-dimensional codes ignore `text`.
+
+On a tagged document, use [`tag` or `alt`](#tag-drawings-and-mark-decoration)
+to keep the bars and label in one structure element in either render mode.
+Without a structure tree, `alt` has no effect. Use `artifact: true`
+only if both are decorative. Omit all three to leave both unmarked.
+For a separate caption, suppress the built-in label with `text: false`
+and pass the caption's own `tag` to `page.AddText`.
 
 QR supports
 all four ECC levels (`L`/`M`/`Q`/`H`) with automatic mode selection and version
@@ -10870,6 +10878,12 @@ Each row uses `Math.ceil(columns / 8)` bytes. `/Columns` defaults to
 the [53 × 21 fax fixtures](test/fixtures/ccitt/PROVENANCE.md) decode
 to 147 bytes, with three padding bits in each seven-byte row.
 
+In mixed Group 3, each row becomes the reference for the next one,
+including a one-dimensional row. In the [4,940-column example](test/fixtures/ccitt/PROVENANCE.md#independent-mixed-group-3-strip-ickw),
+the first black run spans zero-based columns 100–199 on the first row
+and 103–196 on the second. Both edges move inward by three pixels. Each decoded row
+still takes 618 bytes, including four padding bits.
+
 - `/Rows` defaults to the image height. A positive value limits the
   row count. Zero lets the decoder read to a block boundary or input end.
 - The decoder recognises end-of-line codes even with `/EndOfLine false`.
@@ -13011,12 +13025,17 @@ keeping page dimensions in points. A gray area that also appears in raster
 output can indicate a missing type 1 function, a singular shading matrix
 or unreadable mesh records.
 
-For all seven shading types, the rasterizer checks pixel centers against
-`/BBox` in shading coordinates. Rotating or skewing the box leaves the
-corners outside it untouched. Within the box and active clip, a pattern's
-`/Background` fills gaps in the function, gradient or mesh. Direct `sh`
-painting ignores that background. The same rules apply to the PNG
-patches in SVG bundles.
+For all seven shading types, the rasterizer checks pixel centres against
+the shading's optional `/BBox` in its original coordinates. After rotation
+or skew, the corners of the enclosing rectangle can lie outside the box.
+Those pixels retain the underlying artwork.
+
+A shading pattern uses `/Background` only where the function, gradient or
+mesh leaves a gap inside the fill path, active clip and shading box.
+A translucent triangle still blends with the underlying page. Direct
+`sh` painting ignores `/Background` and leaves gaps untouched.
+In an SVG bundle's PNG patch, those untouched pixels are transparent.
+See the [rotated and skewed examples](docs/superpowers/notes/2026-12-18-page-rendering.md#mesh-pattern-coverage).
 
 ##### Check overlapping inks
 
@@ -15530,7 +15549,7 @@ method and property grouped by the object it belongs to, each with a one-line de
 | `page.BleedBox` / `page.TrimBox` / `page.ArtBox` | [Read or set print boundaries](#set-the-page-boundaries) on this page. Each defaults to `CropBox`. |
 | `page.Rotate` | Rotation in degrees (settable) |
 | `page.Transition` / `page.Duration` | [Replace the effect dictionary or set the display time](#add-page-transitions) in seconds. Clear either with `null` or `undefined`. |
-| `page.AddBarcode(spec, rect, opts?)` | Draw the chosen barcode inside `[x, y, width, height]` as vectors or a 1-bit image mask. See [label options](#generate-barcodes-and-qr-codes). |
+| `page.AddBarcode(spec, rect, opts?)` | Draw vectors or a 1-bit image mask inside `[x, y, width, height]`. [Mark the symbol and optional label together](#tag-drawings-and-mark-decoration). See [label defaults](#generate-barcodes-and-qr-codes). |
 | `page.RemoveAllText()` | Remove text-show operations and associated `ActualText` from the page and its drawn Forms. Text used for clipping prevents the edit. |
 | `page.Resize(box, opts?)` | Set MediaBox and CropBox to [new corners](#resize-or-scale-a-page). Pass `scaleContent: true` to fill the box. Leaves BleedBox, TrimBox and ArtBox unchanged. Returns `void`. |
 | `doc.ResizePages(pages, box)` | Fit each selected page's CropBox and content to `[left, bottom, right, top]` in unrotated page coordinates. Updates MediaBox, CropBox, annotation geometry and incoming local destinations together. Page numbers are one-based, duplicates count once, and an empty selection is valid. The batch is validated before edits. |
@@ -15925,6 +15944,7 @@ only that way has no body on the page.
 - **[Document colour checks](docs/superpowers/notes/2026-12-18-document-colour-conversion.md)** cover target spaces, inherited resources, skipped content and ICC output compared with Windows Color System.
 
 - **[Raster output checks](docs/superpowers/notes/2026-12-18-raster-output.md)** cover page formats, packed samples, fax compression and multi-frame TIFF import.
+- **[CCITT input checks](docs/superpowers/notes/2026-12-17-scanned-images-and-embedded-fonts.md#fax-row-decoding)** cover long runs, three-pixel shifts, row padding and the polarity of rendered scans.
 - **[Incremental save checks](docs/superpowers/notes/2026-12-18-incremental-save.md)** cover object changes, revision boundaries, external fixtures and earlier signatures.
 
 - **[Timestamp and signature field checks](docs/superpowers/notes/2026-12-19-document-timestamps-and-fields.md)** cover prepared widgets, incremental updates, token evidence and reported PAdES levels.

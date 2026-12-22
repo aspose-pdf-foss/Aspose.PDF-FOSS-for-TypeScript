@@ -195,10 +195,14 @@ The 34 image cases and three CFF name lists use committed references.
 Check both decoder results and a PDF render. In particular, JPEG
 `ImageInfo.Decode()` returns the original JPEG payload.
 
-For `2qx`, run the [fax row checks](test/fixtures/ccitt/PROVENANCE.md#group-3-and-group-4-coverage).
-Inspect the packed bytes before rendering. Keep the tests of long runs
-and individual vertical offsets separate from the external 53-column
-scans. Their width rules out a 64-pixel makeup run.
+For `2qx` and `ickw`, run `npm test -- test/ccitt`. Inspect the
+[packed rows](test/fixtures/ccitt/PROVENANCE.md#group-3-and-group-4-coverage)
+before rendering. The 53-column scans cannot cover makeup codes.
+Use the [Java ImageIO strip](test/fixtures/ccitt/PROVENANCE.md#independent-mixed-group-3-strip-ickw)
+to catch errors shared by the test encoder and decoder. Only regeneration
+requires Java. Check the [16-column examples](docs/superpowers/notes/2026-12-17-scanned-images-and-embedded-fonts.md#fax-row-decoding)
+against the preceding row. The three-row case ends with ±1 and the
+two-row case exercises ±3.
 
 For `w6m`, use the [JPEG fixture comparisons](test/fixtures/jpeg/PROVENANCE.md#comparing-the-libjpeg-images)
 alongside `test/jpeg.test.ts`. Compare decoded samples with the source
@@ -271,7 +275,9 @@ A two-line highlight and its popup contribute one draw.
   outline after saving. Sample the outer half to isolate stroke opacity.
 - Use the [painted path checks](docs/superpowers/notes/2026-12-18-authoring.md#painted-paths-and-pdfua)
   on otherwise clean pages. Check warnings for a bare stroke, an artifact
-  and a tagged Form. Check the symbol and optional barcode label separately.
+  and a tagged Form. For [barcodes](docs/superpowers/notes/2026-12-18-authoring.md#barcode-symbols-and-labels)
+  (`zdae`), reopen both render modes. Verify that every label glyph shares
+  the path or image's MCID or artifact status. Check the actual text too.
 
 ### Content editing, page composition and navigation (638, 639)
 
@@ -353,9 +359,9 @@ Compare a raster sample, standalone SVG markup and bundle assets separately.
   with both an imported SVG and a PDF fixture independent of the importer.
 - Exercise paint and clip modes with two shows in one text object. Check
   extraction independently. An invisible OCR run can still occupy space.
-- Test the same shading directly and through a pattern. Include a rotated
-  bounding box and a mesh with an uncovered corner. For an SVG bundle,
-  vary patch resolution while holding point dimensions fixed.
+- Compare [direct and pattern shading](docs/superpowers/notes/2026-12-18-page-rendering.md#mesh-pattern-coverage)
+  (`bir1`) at a gap, a translucent triangle and points outside a rotated
+  or skewed box. For an SVG bundle, check patch alpha at both resolutions.
 - Compare overprint flags on different plates. Test group knockout with
   overlapping translucent objects. Inspect colour before reducing to
   [gray or bilevel output](README.md#choose-a-raster-output-format).
@@ -5759,7 +5765,8 @@ Source (`src/`):
   `barcodeplace.ts` paints as vector modules or a 1-bit image mask.
   For marked placements, collect the optional label with `stampText` before
   `markDrawing` wraps the symbol and label in one sequence. Unmarked
-  placements keep the separate `AddText` stream (`zdae`).
+  placements keep the separate `AddText` stream, including when `alt` is
+  ignored because the document has no structure tree (`zdae`).
 - **pdf417.ts**, **pdf417data.ts**, **datamatrix.ts**, **datamatrixdata.ts** —
   PDF417 (ISO/IEC 15438) and Data Matrix ECC 200 (ISO/IEC 16022) encoders
   (`2srz.3`), beside `qr.ts`: pure leaves returning a `MatrixBarcode`, which
@@ -16627,7 +16634,7 @@ output, and what the fixture does and does **not** cover:
 | `fixtures/acrobat-index/` | `PROVENANCE.md` | Original Acrobat Pro DC 18 three-page PDF from pdfbox.cfc's MIT-licensed corpus. Confirms the real PieceInfo/SearchIndex dictionary and three index streams, their removal from saved bytes and preservation when privateData is disabled. Upstream blob and payload hashes are pinned; qpdf independently confirms the decoded payloads. |
 | `fixtures/fonts/` | `PROVENANCE.md` | WOFF2 from wawoff2 and fontTools — `glyf`, `hmtx`, and CFF-flavoured (`OTTO`) input — plus `LiberationSans.dfont`, a Macintosh suitcase written by FontForge, since Apple`s own cannot be vendored. Two of its five container rules stay unanchored and PROVENANCE says which |
 | `fixtures/cff/` | `PROVENANCE.md` | Three five-glyph CFF programs from Aspose.PDF-FOSS-for-Cpp cover ISOAdobe, Expert and ExpertSubset. `cff-predefined.test.ts` checks names, selected outlines, rendered PDF pixels and preservation of predefined selectors during shrinking. |
-| `fixtures/ccitt/` | `PROVENANCE.md` | Three fax streams and packed PBMs from Aspose.PDF-FOSS-for-Cpp cover mixed Group 3 and uncompressed Group 3 and Group 4 rows. `ccitt-uncompressed.test.ts` checks all five reference configurations, clipping and both polarities. |
+| `fixtures/ccitt/` | `PROVENANCE.md` | Three fax streams and packed PBMs from Aspose.PDF-FOSS-for-Cpp cover mixed Group 3 and uncompressed Group 3 and Group 4 rows. `ccitt-uncompressed.test.ts` checks all five reference configurations, clipping and both polarities. A Java ImageIO strip independently covers long makeup runs and both three-pixel shifts in `ccitt.test.ts` (`ickw`). |
 | `fixtures/jbig2/` | [PROVENANCE.md](test/fixtures/jbig2/PROVENANCE.md) | Fifteen embedded streams from Aspose.PDF-FOSS-for-Cpp. Compare active bits against 13 jbig2dec PBMs and two generator reference pages, then verify RGBA in `test/jbig2-pages.test.ts`. |
 | `fixtures/dctdecode/` | `PROVENANCE.md` | Fourteen JPEGs and RGBA references from Aspose.PDF-FOSS-for-Cpp cover progressive and extended sequential images, Adobe RGB and all seven lossless predictors. `jpeg-chroma.test.ts` checks RGB PSNR. `jpeg-lossless.test.ts` checks exact samples and rendered pixels, including 16-bit point transforms and RGB restarts. |
 | `fixtures/jpeg/` | `PROVENANCE.md` | The [`w6m` comparison](test/fixtures/jpeg/PROVENANCE.md#comparing-the-libjpeg-images) checks two libjpeg-turbo baselines and an arithmetic stream against one PPM. Later fixtures add progressive, gray, RGB 4:4:4 and both Adobe CMYK transforms. Since `ka3t`, ten streams from Thomas Richter libjpeg 1.70 at `c719010a`: exact SOF3 gray/RGB sources, independent DHP/EXP hierarchies with SOF5/6/7/13/14 residuals, odd and partial-MCU edge geometry, and an all-predictive EXP stream whose external decode is matched exactly. DCT goldens allow one sample level for IDCT variance. Found direct differential DC coding, premature clipping/wrapping, fractional expansion and padded-edge defects (`ka3t.1`); seven measured mutations fail. Source samples, decodes, command lines and SHA-256 hashes are frozen beside the streams. |

@@ -1,6 +1,10 @@
 # CCITT Group 3 Support + Group 4 Hardening Implementation Plan
 
-> **Historical plan.** `2qx` shipped. See the [measured mode coverage](../../../test/fixtures/ccitt/PROVENANCE.md#group-3-and-group-4-coverage) for the displacement cases in this plan and the independent fixtures.
+> **Historical plan (`2qx`).** The [current tests](../../../test/ccitt.test.ts)
+> check the emitted bits for two distinct edge movements. The three-row
+> case below moves by two pixels and then one. Skipping the middle row
+> gives VR3 and VL3. The [Java ImageIO strip](../../../test/fixtures/ccitt/PROVENANCE.md#independent-mixed-group-3-strip-ickw)
+> independently verifies those modes and long runs (`ickw`).
 
 > `fdcy.6` adds uncompressed runs and transitions back to coded fax rows.
 > See the [verification guide](../notes/2026-12-17-scanned-images-and-embedded-fonts.md).
@@ -653,11 +657,11 @@ describe('decodeCcitt (Group 3 2D, K>0)', () => {
     expect(Array.from(out)).toEqual(packed(rows));
   });
 
-  it('round-trips edges shifted by 2 and 3 px (VR2/VR3/VL2/VL3) over a 16-wide image', () => {
+  it('round-trips edges shifted inward by 2 pixels and then 1 pixel', () => {
     const rows = [
       '0000111111110000',
       '0000001111000000', // both edges pulled in by 2 -> VR2 / VL2
-      '0000000110000000', // pulled in by 3 more -> VR3 / VL3 region
+      '0000000110000000', // one more pixel relative to the preceding row -> VR1 / VL1
     ];
     const data = encodeG3_2D(bm(...rows));
     const out = decodeCcitt(data, params({ k: 1, columns: 16, rows: 3 }));

@@ -1,7 +1,10 @@
 # Page → raster (PNG) — `Page.ToImage()`
 
 > **Page rendering (4gtd).** The interpreter now handles text paint and clipping modes, forwards mesh streams and distinguishes direct shading from pattern paint.
-> [Current behaviour](../../../README.md#check-text-shading-and-overprint) · [Rendering checks](../notes/2026-12-18-page-rendering.md)
+> The [rasterizer](../../../README.md#choose-an-output-for-shaded-artwork) checks
+> pixel centres against the original shading box for all seven types.
+> [Mesh coverage tests](../notes/2026-12-18-page-rendering.md#mesh-pattern-coverage)
+> distinguish gaps from translucent triangles and check both rotation and skew (`bir1`).
 
 > **Current behaviour (vk5h).** PNG remains the default. The [format table](../../../README.md#choose-a-raster-output-format) covers all six encodings.
 > See [raster output checks](../notes/2026-12-18-raster-output.md) for multi-page TIFF, fax compression and import.

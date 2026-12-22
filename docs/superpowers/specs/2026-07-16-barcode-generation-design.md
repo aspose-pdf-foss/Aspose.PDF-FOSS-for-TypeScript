@@ -1,5 +1,9 @@
 # Barcode generation (1D Code128/EAN + 2D QR) — design
 
+> **Page placement (`zdae`).** [`Page.AddBarcode`](../../../README.md#generate-barcodes-and-qr-codes)
+> applies `tag`, `alt` or `artifact` to the symbol and built-in label together.
+> [Check both render modes after saving](../notes/2026-12-18-authoring.md#barcode-symbols-and-labels).
+>
 > **Current behaviour (1ygw.5).** Basic Code 39 is available for page placement. Dynamic XFA barcodes use the edit region and rely on the template for surrounding whitespace.
 > [README](../../../README.md#render-linear-xfa-barcodes) · [Verification](../notes/2026-12-19-interactive-forms-and-xfa.md)
 
@@ -70,30 +74,31 @@ data too large for the chosen version/ECC) throws `TypeError` or `PdfParseError`
 ## Public placement API
 
 ```ts
-page.AddBarcode(spec: BarcodeSpec,
-                rect: [x, y, w, h],
-                opts?: AddBarcodeOptions): void;
+// Page.AddBarcode(spec, [x, y, width, height], opts?) returns void.
 
 type BarcodeSpec =
-  | { type: 'code128'; data: string }
+  | { type: 'code128' | 'code39'; data: string }
   | { type: 'ean13' | 'upca' | 'ean8'; data: string }
-  | { type: 'qr'; data: string; ecc?: 'L'|'M'|'Q'|'H'; version?: number };
+  | { type: 'qr'; data: string; ecc?: QrEcc; version?: number }
+  | ({ type: 'pdf417'; data: string } & Pdf417Options)
+  | ({ type: 'datamatrix'; data: string } & DataMatrixOptions);
 
 interface AddBarcodeOptions {
   render?: 'vector' | 'raster';   // default 'vector'
   color?: [number, number, number];  // dark-module RGB 0..1, default [0,0,0]
   quietZone?: boolean;            // include spec-required margins, default true
-  text?: boolean;                 // human-readable digits under 1D barcode;
-                                  //   default true for ean13/upca/ean8, false for code128
+  text?: boolean;                 // on for EAN/UPC, off for Code 128/39, ignored for 2D
   layer?: Layer;                  // OCG tagging, as AddImage
-  tag?: StructElement;            // logical-structure tagging, as AddImage
+  tag?: StructElement;            // existing element for the symbol and label
+  alt?: string;                   // create a Figure if a tree exists and tag is absent
+  artifact?: boolean;             // true excludes tag and alt
 }
 ```
 
 Placement fills `rect` preserving the symbology's geometry: a 1D barcode stretches
 its bars across the width at the given height (quiet zones inside the rect when
 `quietZone`); a QR matrix is drawn as a centered square. When `text` is on, the
-HRI digits occupy a strip at the bottom of the rect and the bars take the
+label occupies a strip at the bottom of the rect and the bars take the
 remainder.
 
 ## Rendering
@@ -109,9 +114,14 @@ remainder.
 
 ## Human-readable text (HRI)
 
-When `text` is enabled, the payload digits are drawn beneath a 1D barcode via the
-existing `Page.AddText` (Standard-14 Helvetica), horizontally sized to the
-barcode width. Reuses the text-stamping layer — no new font work. Ignored for QR.
+The label uses Standard-14 Helvetica in both render modes. The renderer
+centres it when it fits and starts at the left edge otherwise. EAN and
+UPC labels include the check digit.
+
+For marked content, `stampText` supplies the text operators before
+`markDrawing` wraps the bars and label together. Unmarked placements
+retain a separate `Page.AddText` call. For a caption with its own
+structure element, pass `text: false` and draw it separately.
 
 ## Testing (`test/barcode.test.ts`)
 
@@ -140,7 +150,7 @@ Fixtures are built programmatically in `test/helpers/`, matching existing style.
 Add a "Barcodes" subsection to the README public-API overview describing
 `Page.AddBarcode`, the spec/options, and the exported low-level generators.
 
-## Non-goals
+## Original non-goals
 
 - Barcode **recognition / decoding** (deferred to a larger image-processing
   effort).

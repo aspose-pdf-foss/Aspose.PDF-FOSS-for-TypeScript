@@ -1,3 +1,4 @@
+import { readFileSync } from 'node:fs';
 import { describe, it, expect } from 'vitest';
 import { decodeCcitt, decodeCcittConsumed } from '../src/ccitt.js';
 import { encodeG4, encodeG3_1D, encodeG3_2D } from './helpers/ccitt-encode.js';
@@ -112,14 +113,43 @@ describe('decodeCcitt (Group 3 2D, K>0)', () => {
     expect(Array.from(out)).toEqual(packed(rows));
   });
 
-  it('round-trips edges shifted by 2 and 3 px (VR2/VR3/VL2/VL3) over a 16-wide image', () => {
+  // Check the emitted bits independently of the tables shared by both codecs.
+  // First line: 1D tag, white 4, black 8, white 4. Each 2D line ends in V0.
+  const firstLine = '1' + '1011' + '000101' + '1011';
+  const vr3 = '0000011', vl3 = '0000010';
+  const bits = (data: Uint8Array) => Array.from(data, b => b.toString(2).padStart(8, '0')).join('');
+
+  it('moves edges from 4/12 to 6/10 to 7/9 with VR2, VL2 then VR1, VL1', () => {
     const rows = [
       '0000111111110000',
-      '0000001111000000', // both edges pulled in by 2 -> VR2 / VL2
-      '0000000110000000', // pulled in by 3 more -> VR3 / VL3 region
+      '0000001111000000',
+      '0000000110000000',
     ];
     const data = encodeG3_2D(bm(...rows));
+    expect(bits(data)).toBe(firstLine + '0' + '000011' + '000010' + '1'
+      + '0' + '011' + '010' + '1' + '000');
     const out = decodeCcitt(data, params({ k: 1, columns: 16, rows: 3 }));
+    expect(Array.from(out)).toEqual(packed(rows));
+  });
+
+  it('moves both edges directly from 4/12 to 7/9 with VR3 and VL3', () => {
+    const rows = ['0000111111110000', '0000000110000000'];
+    const data = encodeG3_2D(bm(...rows));
+    expect(bits(data)).toBe(firstLine + '0' + vr3 + vl3 + '1' + '0');
+    const out = decodeCcitt(data, params({ k: 1, columns: 16, rows: 2 }));
+    expect(Array.from(out)).toEqual([0x0f, 0xf0, 0x01, 0x80]);
+  });
+
+  it('decodes long 1D runs and three-pixel shifts in a Java ImageIO strip (ickw)', () => {
+    const fax = readFileSync(new URL('./fixtures/ccitt/java_g3_2d.fax', import.meta.url));
+    // Bits 105–146: EOL, 2D tag, VR3, VL3, VR3, VL3, V0 (see fixture provenance).
+    expect(bits(fax).slice(105, 147)).toBe('000000000001' + '0' + vr3 + vl3 + vr3 + vl3 + '1');
+    // Source runs starting white. The 2700 black pixels need 2560 + 128 + 12.
+    const rows = [
+      [100, 100, 2000, 2700, 40],
+      [103, 94, 2006, 2694, 43],
+    ].map(runs => runs.map((length, i) => (i % 2 ? '1' : '0').repeat(length)).join(''));
+    const out = decodeCcitt(fax, params({ k: 2, columns: 4940, rows: 2, endOfLine: true }));
     expect(Array.from(out)).toEqual(packed(rows));
   });
 
