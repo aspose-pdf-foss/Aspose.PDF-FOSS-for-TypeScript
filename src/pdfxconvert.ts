@@ -312,8 +312,7 @@ function removeAnnot(ctx: XCctx, page: Page, target: PdfDict): void {
 
 const PROHIBITED_ANNOTS = new Set(['Movie', 'Sound', 'Screen', '3D', 'RichMedia']);
 
-/** Mirrors the validator's rule: /FileAttachment is prohibited only at the
- *  levels that also prohibit embedded files, so X-4 keeps its attachments. */
+/** Preserve X-4 attachments. Validation reports missing data or bad placement. */
 function annotProhibited(ctx: XCctx, subtype: string): boolean {
   if (PROHIBITED_ANNOTS.has(subtype)) return true;
   return subtype === 'FileAttachment' && isLegacy(ctx.level);
@@ -391,7 +390,7 @@ const optionalContentPass: Pass = (ctx) => {
 };
 
 const embeddedFilesPass: Pass = (ctx) => {
-  if (!isLegacy(ctx.level)) return []; // X-4 permits embedded files
+  if (!isLegacy(ctx.level)) return []; // X-4 permits embedded files (§6.7).
   if (ctx.preserve.has('embeddedFiles')) return [];
   const names = ctx.R(ctx.catalog.get('Names'));
   if (!isDict(names) || names.get('EmbeddedFiles') === undefined) return [];

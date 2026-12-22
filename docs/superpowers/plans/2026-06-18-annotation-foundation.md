@@ -1,5 +1,10 @@
 # Annotation Foundation Implementation Plan
 
+> **Implemented (`tpa`, `pjo`).** Use the [note lifecycle example](../../../README.md#create-edit-and-remove-a-note)
+> and [current tests](../../../test/annotation.test.ts). The public page
+> API uses subtype-specific creation methods. The shared dictionary builder
+> remains internal. Remove a handle from its owning page.
+
 > **For agentic workers:** REQUIRED SUB-SKILL: Use superpowers:subagent-driven-development (recommended) or superpowers:executing-plans to implement this plan task-by-task. Steps use checkbox (`- [ ]`) syntax for tracking.
 
 **Goal:** Add a typed `Annotation` model over `/Annots` with read getters, live setters, an internal creation helper, and `Page.RemoveAnnotation` — the foundation the per-subtype annotation features build on.

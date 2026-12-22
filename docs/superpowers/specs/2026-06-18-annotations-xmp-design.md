@@ -139,6 +139,12 @@ subclass from `/Subtype`.
 
 ## Module B — Annotation create / edit / delete
 
+The shipped API for `pjo` uses type-specific page methods. The generic
+`Page.AddAnnotation` proposed in the issue became an internal helper,
+`createAnnotation`. A structure element's `AddAnnotation` tags an existing
+annotation. See the [note lifecycle](../../../README.md#create-edit-and-remove-a-note)
+for the public create, edit, save and remove sequence.
+
 ### Public surface (`src/page.ts`)
 
 ```ts
@@ -148,11 +154,12 @@ AddHighlight(opts: MarkupOptions): MarkupAnnotation;
 AddUnderline(opts: MarkupOptions): MarkupAnnotation;
 AddStrikeOut(opts: MarkupOptions): MarkupAnnotation;
 AddSquiggly(opts: MarkupOptions): MarkupAnnotation;
-AddStamp(opts: StampOptions): StampAnnotation;
+AddStamp(opts: StampAnnotationOptions): StampAnnotation;
 RemoveAnnotation(a: Annotation | PdfDict): void;
 
 interface TextNoteOptions {
   rect: [number, number, number, number];
+  popup?: PopupSpec;
   contents?: string;
   icon?: string;          // /Name — Note (default), Comment, Help, Insert, Key, …
   open?: boolean;         // default false
@@ -176,7 +183,7 @@ interface MarkupOptions {
   opacity?: number;       // 0..1, default 0.4 for highlight and 1 for strokes
   popup?: { rect?: [number, number, number, number]; open?: boolean };
 }
-interface StampOptions {
+interface StampAnnotationOptions {
   rect: [number, number, number, number];
   name?: string;          // standard stamp name (Approved, Confidential, Draft, …)
   text?: string;          // custom text stamp (mutually exclusive with image)
@@ -187,7 +194,7 @@ interface StampOptions {
 
 ### Shared create behaviour
 
-Every `Add*` allocates a dict via `Document.allocObject`, sets `/Type /Annot`,
+The shared builder allocates a dict via `Document.allocObject`, sets `/Type /Annot`,
 the appropriate `/Subtype`, the validated `/Rect`, `/F` = **Print (4)** by
 default, `/M` = current time (`formatPdfDate`), and `/P` → the page's own
 indirect reference. The new ref is appended to the page's **own** `/Annots`
@@ -197,6 +204,13 @@ method returns the corresponding typed wrapper.
 `RemoveAnnotation` removes the matching ref from the page's `/Annots`
 (comparing by dict identity, accepting either an `Annotation` or a raw
 `PdfDict`); it is a no-op if the annotation is not on the page.
+
+The [lifecycle tests](../../../test/annotation.test.ts) exercise validation,
+dictionary identity and a save/reopen round trip. A new read of
+`Page.Annotations` reflects current membership. Existing handles share
+the underlying dictionaries. Setters mark the document modified.
+Removal detaches surviving replies and cleans up structure and visibility
+references. Reacquire the handle after opening the saved bytes.
 
 The four methods share `addMarkup`. It computes `/Rect` across all
 points, sets `/QuadPoints` and installs a normal appearance when both
@@ -251,6 +265,9 @@ stroking and nonstroking alpha set to the chosen value.
 ```ts
 GetXmp(): XmpMetadata;
 SetXmp(update: XmpUpdate): void;
+ClearInfo(): void;
+ClearXmp(): void;
+ClearMetadata(): void;
 
 interface XmpMetadata {
   title?: string;                 // dc:title
@@ -317,6 +334,16 @@ both paths funnel through one internal routine that writes each side once;
 XMP-only fields (e.g. `dc:rights`) are left untouched in `/Info`, and
 `/Info`-only custom keys are left untouched in XMP. `/Info` strings are scalar,
 so the mirror joins `dc:creator` items with `, ` when projecting to `/Author`.
+
+### Clearing metadata
+
+Since `q8t`, [ClearMetadata](../../../README.md#clear-document-metadata)
+unlinks both the trailer Info entry and the catalog metadata packet.
+This removes XMP-only fields even when no corresponding Info key exists.
+The [independent clearing APIs](2026-11-27-exact-xmp-design.md) allow
+callers to retain either store. [XMP tests](../../../test/xmp.test.ts)
+cover missing packets and reopening. [Raw packet tests](../../../test/xmp-raw.test.ts)
+cover shared streams and both save modes.
 
 ## Data flow
 

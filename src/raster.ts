@@ -1150,6 +1150,7 @@ function functionEval(
 function rasterizeMesh(
   canvas: Canvas, doc: Document, shading: PdfDict | PdfStream, ctm: Matrix, paint: Paint,
   clip: { x0: number; y0: number; x1: number; y1: number },
+  cs: ColorConverter, insideBox: ((x: number, y: number) => boolean) | undefined, bg?: Rgb,
 ): boolean {
   if (!isStream(shading)) return false;              // the vertex data IS the stream
   const dict = shading.dict;
@@ -1157,8 +1158,6 @@ function rasterizeMesh(
   const infl = (s: { dict: PdfDict; raw: Uint8Array }) => inflateStream(s as Parameters<typeof inflateStream>[0]);
 
   const type = resolveNum(doc, dict.get('ShadingType'), 0);
-  const csObj = dict.get('ColorSpace');
-  const cs = csObj !== undefined ? resolveColorSpace(csObj, r, infl) : localDeviceGray();
   const fnObj = dict.get('Function');
   const fn = fnObj !== undefined ? parseFunction(fnObj, r, infl, doc.loadLimits) : undefined;
   // With a /Function the stream carries ONE component per vertex whatever the
@@ -1219,11 +1218,22 @@ function rasterizeMesh(
   const t1 = dom.length >= 2 ? dom[1] : 1;
   const lut = fn ? shadingLut(fn, cs, t0, t1) : undefined;
 
+  // A background supplies the color of gaps. Painting it under the triangles
+  // would composite translucent samples twice. Track only the clipped region,
+  // at one bit per pixel, and only for patterns with a background.
+  const { x0, y0, x1, y1 } = clip;
+  const width = x1 - x0;
+  const covered = bg && new Uint8Array(Math.ceil(width * (y1 - y0) / 8));
   const color: Rgb = [0, 0, 0];
   for (const t of tris) {
     eachTrianglePixel(t, clip, (x, y, comps) => {
+      if (insideBox && !insideBox(x, y)) return;
       const cov = paint.at(x, y);
       if (cov <= 1e-4) return;
+      if (covered) {
+        const i = (y - y0) * width + x - x0;
+        covered[i >>> 3] |= 1 << (i & 7);
+      }
       const rgb = lut
         ? lutAt(lut, t1 === t0 ? 0 : (comps[0] - t0) / (t1 - t0))
         : cs.toRgb(comps);
@@ -1231,12 +1241,22 @@ function rasterizeMesh(
       canvas.blend(x, y, color, cov, paint.blend);
     });
   }
+  if (bg && covered) {
+    let i = 0;
+    for (let y = y0; y < y1; y++) {
+      for (let x = x0; x < x1; x++, i++) {
+        if (covered[i >>> 3] & (1 << (i & 7))) continue;
+        if (insideBox && !insideBox(x, y)) continue;
+        const cov = paint.at(x, y);
+        if (cov > 1e-4) canvas.blend(x, y, bg, cov, paint.blend);
+      }
+    }
+  }
   return true;
 }
 
-/** Rasterize shading types 1–7 under the active clip. Meshes use the
- *  transformed bounding rectangle and paint triangles directly. Types
- *  1–3 also test /BBox per sample and use /Background for pattern fills.
+/** Rasterize shading types 1–7 under the active clip. All types test /BBox
+ *  per sample and use /Background for uncovered pattern samples.
  *  Direct sh painting ignores /Background. A missing type 1 function,
  *  singular shading matrix or rejected mesh falls back to mid-gray. */
 // NOTE the parameter is the STREAM where there is one: a mesh keeps its vertex
@@ -1273,10 +1293,8 @@ function rasterizeShading(
   const bx0 = Math.min(bb[0], bb[2]), bx1 = Math.max(bb[0], bb[2]);
   const by0 = Math.min(bb[1], bb[3]), by1 = Math.max(bb[1], bb[3]);
   if (hasBBox) {
-    // Narrowing the device region by the transformed corners is EXACT for an
-    // axis-aligned CTM and conservative under rotation. That approximation is
-    // all a mesh gets, since it paints its triangles and leaves before the
-    // per-pixel loop; types 1-3 tighten it exactly there.
+    // This rectangle bounds the work. Test pixel centers separately since
+    // rotation and shear can leave corners outside the actual shading box.
     let mnx = Infinity, mny = Infinity, mxx = -Infinity, mxy = -Infinity;
     for (const [cx, cy] of [[bx0, by0], [bx1, by0], [bx0, by1], [bx1, by1]]) {
       const px = a * cx + c * cy + e, py = b * cx + d * cy + f;
@@ -1292,12 +1310,21 @@ function rasterizeShading(
     if (ix1 <= ix0 || iy1 <= iy0) return;
   }
 
-  // A mesh paints its TRIANGLES rather than the clip region, so it leaves
-  // before the per-pixel evaluator below. That is a cost rule as much as a
-  // correctness one: the evaluator visits every pixel of the region, which
-  // against a mesh of many small triangles would be O(pixels x triangles).
+  const bgArr = pattern ? arrNums(doc, dict.get('Background')) : [];
+  const bg = bgArr.length ? cs.toRgb(bgArr) : undefined;
+  const targetX = (sx: number, sy: number) => (d * sx - c * sy) / det;
+  const targetY = (sx: number, sy: number) => (a * sy - b * sx) / det;
+  const inBox = (u: number, v: number) => u >= bx0 && u <= bx1 && v >= by0 && v <= by1;
+
+  // Walk each triangle's own bounds. Only a pattern background needs an
+  // additional pass over the clipped region.
   if (type >= 4 && type <= 7) {
-    if (rasterizeMesh(canvas, doc, shading, ctm, paint, { x0: ix0, y0: iy0, x1: ix1, y1: iy1 })) return;
+    const insideBox = hasBBox ? (x: number, y: number) => {
+      const sx = x + 0.5 - e, sy = y + 0.5 - f;
+      return inBox(targetX(sx, sy), targetY(sx, sy));
+    } : undefined;
+    const clip = { x0: ix0, y0: iy0, x1: ix1, y1: iy1 };
+    if (rasterizeMesh(canvas, doc, shading, ctm, paint, clip, cs, insideBox, bg)) return;
     // Fall through to the mid-gray degrade when the mesh could not be read.
   }
   const coords = arrNums(doc, dict.get('Coords'));
@@ -1335,11 +1362,6 @@ function rasterizeShading(
     evalShade = () => MID_GRAY;                       // degrade: flat mid-gray
   }
 
-  // A pattern fills uncovered samples within /BBox. Direct sh ignores
-  // /Background. Successfully decoded meshes returned above.
-  const bgArr = arrNums(doc, dict.get('Background'));
-  const bg = pattern && bgArr.length ? cs.toRgb(bgArr) : undefined;
-
   const color: Rgb = [0, 0, 0];
   for (let y = iy0; y < iy1; y++) {
     for (let x = ix0; x < ix1; x++) {
@@ -1347,12 +1369,11 @@ function rasterizeShading(
       if (cov <= 1e-4) continue;
       // Device pixel center → shading space via the inverse CTM.
       const sx = x + 0.5 - e, sy = y + 0.5 - f;
-      const ux = (d * sx - c * sy) / det;
-      const uy = (a * sy - b * sx) / det;
+      const ux = targetX(sx, sy), uy = targetY(sx, sy);
       // Outside the /BBox nothing is painted at all — not the shading, and not
       // the /Background either, which fills only within the region the box
       // admits.
-      if (hasBBox && (ux < bx0 || ux > bx1 || uy < by0 || uy > by1)) continue;
+      if (hasBBox && !inBox(ux, uy)) continue;
       const col = evalShade(ux, uy) ?? bg;
       if (!col) continue;
       color[0] = col[0]; color[1] = col[1]; color[2] = col[2];

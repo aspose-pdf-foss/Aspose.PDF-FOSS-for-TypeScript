@@ -7,6 +7,26 @@ authority. Document timestamps shipped in `b8d6a1c0` (`zn6`). The shared
 AcroForm helpers landed in `4d7b53c6` (`jp31`) and prepared timestamp
 fields in `2ed36c96` (`puep.5`).
 
+## Check CAdES attributes
+
+Run the [PAdES example](../../../README.md#sign-with-cades-attributes)
+on an unsigned input. After saving and reopening, inspect the first
+`VerifySignatures()` report. For `38p`, check the commitment and location
+independently of `signature`, `integrity` and `chain`. With the local test
+signer and no trust anchors, the example returns `proof-of-approval` and
+`Berlin`, both signature and integrity are `valid`, and the chain is `unchecked`.
+
+- [CMS tests](../../../test/cades.test.ts) cover known names, a custom
+  dotted OID, a multiline address, partial locations and omitted fields.
+- [Signing tests](../../../test/sign-cades.test.ts) exercise both attributes
+  together, rejection of an unknown name, rejection under the default CMS
+  subfilter and the empty-location case. A location with no supplied fields
+  emits nothing, so it can also be passed with the default subfilter.
+
+```sh
+npm test -- test/cades.test.ts test/sign-cades.test.ts
+```
+
 ## Check the stored revision
 
 1. Start with a saved PDF. For an existing signature, append validation

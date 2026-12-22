@@ -12,6 +12,36 @@ The original fixtures in [jpx-fixtures.ts](../../helpers/jpx-fixtures.ts)
 have their own [generator](../../../scripts/gen-jpx-fixtures.mjs).
 Running it does not refresh this directory.
 
+## Three quality layers
+
+Issue `pol` added two 16 × 16 lossless J2K codestreams to
+[jpx-fixtures.ts](../../helpers/jpx-fixtures.ts). Both use the reversible
+5/3 transform and LRCP packet order (layer, resolution, component, position).
+These fixtures are separate from the `ext_*` files in this directory.
+
+| Stream | Encoded bytes | Expected samples after all three layers | SHA-256 of the J2K bytes |
+|---|---:|---|---|
+| `multilayer_gray_j2k` | 181 | 256 bytes from `lossless_gray_rgb.data` | `d0ce3dcef21ede5c733d66a0a71906be935626113cfcdaf1028d00595c558fe3` |
+| `multilayer_rgb_j2k` | 438 | 768 bytes from `multilayer_rgb_rgb.data` | `65b9af4d32ce72916fe8243ab8da5f26f32196687d7fa957e2348a0ae1b3c256` |
+
+The [offline generator](../../../scripts/gen-jpx-fixtures.mjs) starts
+with single-layer OpenJPEG output. It reuses the grayscale ramp and makes
+a fresh LRCP RGB encode. The [re-layering script](../../../scripts/jpx-relayer.mjs)
+redistributes each code-block's passes and bytes across packets without
+changing their totals. Before writing the fixture module the generator
+decodes both streams with the OpenJPEG WASM decoder and checks the samples.
+The committed tests run without that package.
+
+[Decoder tests](../../jpx.test.ts) check `cod.layers === 3` before comparing
+every output byte. The count catches accidental replacement with a
+single-layer encode of the same pixels. [Re-layering tests](../../jpx-relayer.test.ts)
+also exercise 2, 3 and 5 layers and an RPCL source. Packet boundaries
+are artificial. Judge only the full decode here. Use the
+[recovery fixtures](#recovery-quality-u2lw2) for truncated input.
+
+See the [public API checks](../../../docs/superpowers/notes/2026-12-16-jpx-acceptance.md#verify-three-quality-layers)
+for the PDF wrapper and expected results.
+
 ## Truncated input (u2lw.1)
 
 [`ext_truncated.j2k`](https://github.com/aspose-pdf-foss/Aspose.PDF-FOSS-for-Cpp/blob/db3c09f3f4226369d2d5bf5f355a50a4e17b4402/tests/fixtures/jpx/ext_truncated.j2k)

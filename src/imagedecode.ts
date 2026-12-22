@@ -37,7 +37,7 @@ export function filterName(doc: Document, dict: PdfDict): string | undefined {
   return undefined;
 }
 
-function imagePayload(doc: Document, stream: PdfStream) {
+export function imagePayload(doc: Document, stream: PdfStream) {
   const dict = stream.dict;
   // (ibzo.4) The DECLARED size, before a single filter runs. Every image path —
   // rendering, SVG and HTML export, extraction, colour conversion — decodes

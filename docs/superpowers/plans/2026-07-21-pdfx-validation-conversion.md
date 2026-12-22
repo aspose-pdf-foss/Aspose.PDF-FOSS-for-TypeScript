@@ -1,5 +1,15 @@
 # PDF/X Validation + Conversion Implementation Plan
 
+> **Deferred verification (`q7v`).** The [X-4 controls](../../../test/fixtures/pdfx/PROVENANCE.md#x-4-embedded-files-and-jpeg-2000)
+> describe current behavior for embedded files, attachment annotations
+> and JPEG 2000. The proposed rules below lack independent X-4 evidence
+> for these cases.
+
+> **Identification correction (`34f`, `34i`).** The original validator
+> skeleton below required XMP for every level. The [producer checks](../../../test/fixtures/pdfx/PROVENANCE.md#compare-x-3-and-x-4-identification)
+> supersede that rule. X-3 accepts 2002 or 2003 in Info without XMP.
+> X-4 requires the XMP version even if Info declares the same version.
+
 > `ww8` · [Check the X-1a declaration](../../../test/fixtures/pdfx/PROVENANCE.md#check-the-x-1a-declaration).
 > Ghostscript's single key passes `'1a'`. The `'1a:2001'` target requires separate version and conformance entries.
 
@@ -1172,7 +1182,7 @@ const optionalContentRule: Rule = (ctx) => {
 };
 
 const embeddedFilesRule: Rule = (ctx) => {
-  if (!isLegacy(ctx.level)) return []; // X-4 permits embedded files
+  if (!isLegacy(ctx.level)) return []; // No X-4 name-tree check (q7v).
   // /FileAttachment annotations are the annotationsRule's business (Task 7);
   // reporting them here too would surface one defect under two rule ids.
   const names = ctx.R(ctx.catalog.get('Names'));
@@ -1709,8 +1719,7 @@ function removeAnnot(ctx: XCctx, page: Page, target: PdfDict): void {
 
 const PROHIBITED_ANNOTS = new Set(['Movie', 'Sound', 'Screen', '3D', 'RichMedia']);
 
-/** Mirrors the validator's rule: /FileAttachment is prohibited only at the
- *  levels that also prohibit embedded files, so X-4 keeps its attachments. */
+/** Mirror the validator's legacy-only FileAttachment subtype check (q7v). */
 function annotProhibited(ctx: XCctx, subtype: string): boolean {
   if (PROHIBITED_ANNOTS.has(subtype)) return true;
   return subtype === 'FileAttachment' && (ctx.level === '1a' || ctx.level === '3');

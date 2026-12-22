@@ -67,10 +67,34 @@ shared edges and derives the Coons interiors. The geometry tests establish
 internal identities and sampled results. They do not compare a full patch
 render with an independent PDF viewer.
 
-Check coverage separately. Types 1–3 test the box per pixel and can fill
-uncovered pattern samples. Mesh triangles use the device bounds of the
-transformed box and return before that background pass. In particular,
-inspect an uncovered corner and a rotated box when changing that path.
+### Mesh pattern coverage
+
+For `bir1`, [the mesh tests](../../../test/mesh-shading.test.ts) exercise
+types 4–7 with and without a pattern background. Check the fill path and
+the shading box independently. A half-opacity triangle must retain the
+same color with or without a pattern background. At 72 and 144 dpi the
+rotated SVG patch must have transparent corners.
+
+On 2026-12-21 we compared six saved 200 × 200 point PDFs against Poppler
+26.07.0 (`pdftoppm -r 72 -singlefile -png input.pdf output`). Use
+[`buildMeshPdf`](../../../test/helpers/build-mesh-pdf.ts) with the type 4
+RGB triangle at (10,10), (190,10), (100,190) and `background: [1,0,1]`.
+For each row, test `pattern: true` and direct `sh`. Supply
+`bbox: [40,40,160,160]` for the two transformed cases. Sample device
+pixel `(x, 200 - y)` for the locations below.
+
+| Matrix | Pattern gap, magenta | Same gap under direct sh | Outside box, white in both |
+|---|---|---|---|
+| Identity, no box | (5,5) | White | No box |
+| `[0.6,0.6,-0.6,0.6,100,-20]` | (100,150) | White | (142,52), (50,50) |
+| `[1,0,0.5,1,-50,0]` | (100,150) | White | (142,52), (50,150) |
+
+We sampled (5,5), (100,100), (142,52), (50,50), (50,150) and (100,150)
+in every file. All gap and clipping probes matched Poppler exactly.
+Interpolated colors differed by at most four levels per 8-bit channel.
+PDFium 153.0.7999.0 agreed on the untransformed background but painted
+the triangle at (142,52) for both transformed boxes. The regression
+tests follow Poppler and the inverse-coordinate check used for types 1–3.
 
 Compare [bundle output](../../../test/export-bundle.test.ts) at two
 `patchDpi` settings. Expect PNG dimensions to change and SVG point dimensions

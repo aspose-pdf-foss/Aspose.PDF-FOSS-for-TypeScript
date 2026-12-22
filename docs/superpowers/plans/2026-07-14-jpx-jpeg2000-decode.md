@@ -1,5 +1,10 @@
 # JPXDecode (JPEG 2000) decode Implementation Plan
 
+> **Multi-layer follow-up (`pol`).** The [committed fixtures](../../../test/fixtures/jpx/PROVENANCE.md#three-quality-layers)
+> exercise three layers in both grayscale and RGB. Use the
+> [current verification steps](../notes/2026-12-16-jpx-acceptance.md#verify-three-quality-layers)
+> in place of the proposed multi-layer case below.
+
 > **Historical plan from July 2026.** For current support and limitations,
 > see the [JPEG 2000 guide](../../../README.md#jpeg-2000-decoding) and the
 > [December acceptance results](../notes/2026-12-16-jpx-acceptance.md).

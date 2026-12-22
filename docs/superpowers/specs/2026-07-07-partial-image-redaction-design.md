@@ -1,5 +1,9 @@
 # Partial image redaction (clip + re-encode) — design
 
+> **Later support for inline images.** The original exclusion below predates
+> `357` and `2zs`. See the [implemented inline paths](2026-07-08-partial-inline-image-redaction-design.md)
+> and the [saved sample check](../../../README.md#redact-part-of-an-inline-image).
+
 > `1hw` added 12-bit DCT decoding with 8-bit output for partial redaction.
 > See the [saved image checks](../notes/2026-12-16-redaction-coverage.md#partial-redaction-of-a-12-bit-jpeg).
 

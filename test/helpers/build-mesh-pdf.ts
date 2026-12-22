@@ -3,7 +3,7 @@
 // by that feature's needs — a render test written against it would break
 // confusingly the day colour conversion wants a different mesh.
 //
-// A 200x200 page, one `sh` over the whole of it, 16-bit coordinates decoded
+// A 200x200 page, one `sh` or pattern fill, 16-bit coordinates decoded
 // 0..200 so a vertex's PDF coordinate is its device x and 200 - y.
 
 const enc = (s: string) => new TextEncoder().encode(s);
@@ -40,6 +40,15 @@ export interface MeshOpts {
   colorSpace?: string;
   /** A `/Function` object body; when given, each vertex carries ONE component. */
   fn?: string;
+  background?: number[];
+  bbox?: number[];
+  /** Paint with PatternType 2 instead of direct sh. */
+  pattern?: boolean;
+  /** PDF path construction operators for the pattern fill. Defaults to the whole page. */
+  fillPath?: string;
+  /** Pattern matrix or the CTM for direct sh. */
+  matrix?: number[];
+  alpha?: number;
   /** Override the `/ShadingType` the dict DECLARES while keeping this packing.
    *  For asserting that a type we do not draw still degrades — patching the
    *  bytes of a built file instead would have to round-trip binary vertex data
@@ -84,13 +93,21 @@ export function buildMeshPdf(o: MeshOpts): Uint8Array {
   const objects: string[] = [];
   objects[1] = `<< /Type /Catalog /Pages 2 0 R >>`;
   objects[2] = `<< /Type /Pages /Count 1 /Kids [3 0 R] /MediaBox [0 0 200 200] >>`;
-  objects[3] = `<< /Type /Page /Parent 2 0 R /Resources << /Shading << /Sh0 5 0 R >> >> /Contents 4 0 R >>`;
-  const content = 'q 0 0 200 200 re W n /Sh0 sh Q';
+  const matrix = o.matrix?.join(' ');
+  const pattern = o.pattern ? ' /Pattern << /P << /Type /Pattern /PatternType 2 /Shading 5 0 R'
+    + (matrix ? ` /Matrix [${matrix}]` : '') + ' >> >>' : '';
+  const alpha = o.alpha === undefined ? '' : ` /ExtGState << /GS << /ca ${o.alpha} >> >>`;
+  objects[3] = `<< /Type /Page /Parent 2 0 R /Resources << /Shading << /Sh0 5 0 R >>${pattern}${alpha} >> /Contents 4 0 R >>`;
+  const op = o.pattern ? `/Pattern cs /P scn ${o.fillPath ?? '0 0 200 200 re'} f`
+    : (matrix ? matrix + ' cm ' : '') + '/Sh0 sh';
+  const content = `q 0 0 200 200 re W n ${alpha ? '/GS gs ' : ''}${op} Q`;
   objects[4] = `<< /Length ${content.length} >>\nstream\n${content}\nendstream`;
   objects[5] = `<< /ShadingType ${o.declaredType ?? o.type} /ColorSpace ${cs}`
     + ` /BitsPerCoordinate 16 /BitsPerComponent 8`
     + (o.type === 5 ? ` /VerticesPerRow ${o.verticesPerRow ?? 2}` : ' /BitsPerFlag 8')
     + ` /Decode [0 200 0 200 ${colorDecode}]`
+    + (o.background ? ` /Background [${o.background.join(' ')}]` : '')
+    + (o.bbox ? ` /BBox [${o.bbox.join(' ')}]` : '')
     + (o.fn ? ' /Function 6 0 R' : '')
     + ` /Length ${data.length} >>`;
   if (o.fn) objects[6] = o.fn;

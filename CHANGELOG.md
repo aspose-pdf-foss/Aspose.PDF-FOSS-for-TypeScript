@@ -1478,6 +1478,19 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ### Fixed
 
+- **[PDF/X-4 validation checks attachment data and JPEG 2000 headers](README.md#check-pdfx-4-files-with-attachments-or-jpeg-2000).**
+  A file specification without embedded data and a bare JPEG 2000
+  codestream could both pass validation. The X-4 and X-4p checks now
+  report these cases, selected colour header errors and prohibited
+  `/Crypt` filters. Conversion keeps the files and images available
+  for repair and reports outstanding errors in `unresolved`. (q7v)
+
+- **[Mesh shading patterns retain their background and bounds](README.md#choose-an-output-for-shaded-artwork).**
+  Raster pages and SVG bundle patches could leave gaps in a mesh pattern
+  unpainted or show triangles beyond a rotated or skewed shading box.
+  Patterns now fill uncovered pixels with the specified background inside
+  the box and active clip. Direct `sh` still ignores the background. (bir1)
+
 - **[XFDF export preserves nested stamp artwork](README.md#preserve-annotation-artwork-in-xfdf).**
   Exporting an imported stamp could throw `cannot serialize object` when
   its drawing used an image or soft mask. The exporter now writes nested
@@ -4801,7 +4814,10 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   requires explicit opt-in. The [Ghostscript X-3 comparisons](test/fixtures/pdfx/PROVENANCE.md#check-the-output-condition)
   exercise both spellings of the name without an embedded profile.
   `CGATS TR 001` passes the name check and `CGATS TR001` fails.
-  (`i9n`, `zud`)
+  The [Ghostscript identification checks](test/fixtures/pdfx/PROVENANCE.md#compare-x-3-and-x-4-identification)
+  accept X-3:2002 through the Info dictionary without XMP and read X-4
+  from catalog XMP. The [X-4 evidence limits](README.md#check-pdfx-4-files-with-attachments-or-jpeg-2000)
+  still apply to embedded files and JPEG 2000. (`i9n`, `zud`, `34f`, `34i`)
 
 - **Patterns, soft masks, blend modes and transparency groups** — Both
   backends support tiling and shading patterns, luminosity and alpha soft
@@ -4858,6 +4874,8 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   decoding supports JP2 containers and bare J2K codestreams. `Decode()`
   returns interleaved 8-bit colour samples. `DecodeJpx()` also exposes
   dimensions, source precision and any declared opacity plane.
+  [Three-layer fixtures](test/fixtures/jpx/PROVENANCE.md#three-quality-layers)
+  verify the full lossless grayscale and RGB output (`pol`).
   Other additions include `JBIG2Decode` (ITU-T T.88 embedded organization: segment parse and page assembly over generic regions with arithmetic templates 0–3 and MMR, symbol dictionaries and text regions — reusing the JPEG 2000 MQ coder, since JBIG2's arithmetic coder is the same one), the remaining JPEG modes (arithmetic SOF9/SOF10, lossless SOF3/SOF11, differential and hierarchical SOF5-7/SOF13-15), [12-bit DCT decoding](README.md#jpeg-decoding) with 8-bit output for [partial redaction](README.md#redact-part-of-a-12-bit-jpeg), and [CCITT fax decoding](README.md#ccitt-fax-decoding). Group 3 accepts one-dimensional and mixed rows. Group 4 can stop at an end-of-block marker even when the declared row count is too high. A baseline JPEG *encoder* landed with them, for Optimize's image pass. The [JPEG comparisons](test/fixtures/jpeg/PROVENANCE.md) use libjpeg-turbo and mozjpeg for RGB and grayscale, plus libvips and ImageMagick for CMYK and YCCK. (`kec`, `8t9`, `ac6`, `2qx`, `1hw`, `aw0`)
 
 - **Font ingestion and CFF subsetting** — `AddFontFile` accepts WOFF and WOFF2 web fonts and reconstructs them to sfnt in memory, and `Save` writes [CFF subsets](README.md#check-an-opentype-cff-subset) as `CIDFontType0C`. For the Nimbus Sans label “Café prices”, the CFF program shrinks from 855 glyphs to 12 including `.notdef`. If subsetting fails, the writer can embed the whole `OpenType` face. The WOFF2 `glyf` transform discards the format's compact encodings, so reconstruction re-chooses them — short-form deltas, `SAME` bits, `REPEAT` flag runs; emitting the plain long form is semantically correct and silently inflates `glyf` by ~28%, which reaches the PDF because subsetting copies glyph bytes verbatim. Real `.woff2` files from wawoff2 and fontTools back it, covering `glyf`, `hmtx` and CFF-flavoured input. (`6al`, `y18`)
@@ -4875,7 +4893,9 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 - **[Partial image redaction](README.md#images-under-a-redaction)** rewrites
   covered pixels, including in rotated and skewed placements. Eligible
   images retain their colour space and bit depth. The RGB fallback
-  handles baseline and [progressive JPEGs](README.md#redact-part-of-a-progressive-jpeg) and DCT-encoded soft masks. [Inline stencils](README.md#redact-part-of-an-inline-stencil)
+  handles baseline and [progressive JPEGs](README.md#redact-part-of-a-progressive-jpeg) and DCT-encoded soft masks.
+  [Inline images](README.md#redact-part-of-an-inline-image) stay inline after
+  a partial edit. [Inline stencils](README.md#redact-part-of-an-inline-stencil)
   keep their one-bit layout. Covered bits stop painting under either
   `/Decode` polarity. (`gq8`, `b3b`, `3ee`, `2zs`, `357`, `66r`, `njs`, `hu8`)
 
@@ -4931,8 +4951,9 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   with RSA PKCS1-v1_5, RSA-PSS, ECDSA or Ed25519 using PEM, PKCS#12 or an
   external callback. Incremental signing preserves earlier signed bytes.
   Options include visible appearances, DocMDP certification, RFC 3161
-  signature timestamps and CAdES commitment-type and signer-location
-  attributes. Verification covers integrity, signature validity, revision
+  signature timestamps and [CAdES signed attributes](README.md#sign-with-cades-attributes)
+  for PAdES. `VerifySignatures` reports the optional commitment type and
+  structured signer location. Verification covers integrity, signature validity, revision
   coverage, certificate paths, OCSP, CRLs and DocMDP permissions.
   (`stw`, `8kb`, `38p`)
 - **[Document timestamps](README.md#append-and-verify-a-document-timestamp)**
@@ -4969,7 +4990,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   [flattening](README.md#flatten-annotations-and-forms). Baking the preview
   alone leaves the underlying content readable. (`638`, `vcc`, `g0rl`)
 
-- **Annotations and XMP metadata** — Typed handles support creating, editing
+- **Annotations and XMP metadata** — [Typed handles](README.md#create-edit-and-remove-a-note) support creating, editing
   and deleting notes, stamps, links, FreeText, popups and path annotations.
   [FreeText callouts](README.md#add-a-freetext-callout-and-popup) draw a
   leader from a text box. Attach a popup during creation or bind it to an
@@ -4978,7 +4999,8 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   underlines, strikeouts and squiggly underlines. Several quadrilaterals
   can share one comment and one normal appearance. `GetXmp` reads the
   catalog metadata packet and `SetXmp` builds one, mirroring shared fields
-  with `/Info`. (`tum`, `vpm`, `i1p`, `g6p`, `ur5`)
+  with `/Info`. [ClearMetadata](README.md#clear-document-metadata) unlinks
+  both document entries. (`tum`, `pjo`, `q8t`, `vpm`, `i1p`, `g6p`, `ur5`)
 
 - **Content stamping and vector drawing** — `PageGraphics`, a buffered vector builder, plus the shared page-content helpers behind it (resource and `/ExtGState` registration, `/Contents` splicing), and text watermarks and page numbers on top. (`b3y`)
 

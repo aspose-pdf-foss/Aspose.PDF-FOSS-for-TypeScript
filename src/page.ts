@@ -324,8 +324,10 @@ export class Page {
     return this.doc.savePageLayer(this, layer);
   }
 
-  /** This page's annotations as typed handles; [] when absent. Each handle's
-   *  `.Dict` exposes the raw annotation dictionary. */
+  /** A fresh array of live typed handles, empty when the page has no annotations.
+   *  Edit properties on a handle or inspect its raw `.Dict`. To change page
+   *  membership, use a subtype method such as {@link AddTextNote} or call
+   *  {@link RemoveAnnotation}. Mutating this array does not edit the page. */
   get Annotations(): Annotation[] {
     const a = this.doc.resolve(this.Dict.get('Annots'));
     if (!isArray(a)) return [];
@@ -337,7 +339,8 @@ export class Page {
     return out;
   }
 
-  /** Remove an annotation from this page's /Annots by handle or dictionary.
+  /** Remove the first matching entry from this page's /Annots by handle or
+   *  live dictionary identity. After reopening, look up the handle again.
    *  Detach surviving replies and drop structure references to the annotation.
    *  An absent annotation has no effect. Use Form.RemoveField to delete a
    *  field and all its widgets from the form and pages. */
@@ -365,7 +368,9 @@ export class Page {
     }
   }
 
-  /** Add a /Text (sticky-note) annotation to this page. */
+  /** Add a /Text sticky note and return its live handle. The note starts
+   *  printable. Supply four finite coordinates for `rect` and optional RGB
+   *  components in 0..1 for `color`. Invalid values raise TypeError. */
   AddTextNote(opts: TextNoteOptions): TextAnnotation {
     return addTextNote(this.doc, this, opts);
   }
@@ -1243,8 +1248,11 @@ export class Page {
    *  paths, then paint an opaque marker. For partial JPEG coverage,
    *  reconstruct the image (including all progressive scans) and write
    *  an 8-bit DeviceRGB replacement, even for 12-bit DCT input.
-   *  A partially covered inline stencil stays inline. Covered bits
-   *  become non-marking according to the stencil's /Decode array.
+   *  Partially covered inline images stay inline with Flate compression.
+   *  For supported unmasked sample layouts, covered components become
+   *  zero and uncovered samples retain their values. For stencils, covered
+   *  bits become non-marking according to the stencil's /Decode array.
+   *  The inline RGB fallback requires opaque pixels.
    *  Affected marked content and its structure owners lose /ActualText,
    *  /Alt and /E. Other placements of a
    *  repeated tagged Form can retain their own text and appearance.

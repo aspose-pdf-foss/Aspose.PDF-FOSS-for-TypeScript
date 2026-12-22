@@ -8,32 +8,20 @@
 **Date:** 2026-07-20
 **Parent:** kec (Image decode: JPXDecode) — closed
 
-## Problem
+## Implemented coverage
 
-`src/jpxt2.ts` implements multi-layer packet decoding, and `README.md:780` claims
-"multiple quality layers" as supported. Nothing in the test suite executes that
-claim.
+Issue `pol` added [two three-layer codestreams](../../../test/fixtures/jpx/PROVENANCE.md#three-quality-layers)
+and [decoder assertions](../../../test/jpx.test.ts). Both inputs are
+16 × 16 lossless LRCP streams. The grayscale and RGB cases check the
+declared count and all decoded bytes. See the [PDF image API comparison](../notes/2026-12-16-jpx-acceptance.md#verify-three-quality-layers).
 
-All six fixtures in `test/helpers/jpx-fixtures.ts` are single quality layer. With
-`cs.cod.layers === 1`, the layer loop in `decodeTier2` (jpxt2.ts:178) runs exactly
-once per resolution, and these branches never execute:
+The original single-layer inputs could not exercise repeated contributions
+to a code-block. The [Tier-2 decoder](../../../src/jpxt2.ts) must carry
+inclusion state, length coding and accumulated passes and bytes across
+packets. The fixtures check the combined result. They do not measure
+branch coverage or require useful previews at intermediate layers.
 
-- **Inclusion across layers** — `sb.inclTree.decode(bio, row, col, layer + 1)`
-  (jpxt2.ts:143). At one layer the threshold is always 1, so the tag tree is never
-  refined against a rising threshold.
-- **The already-included path** — `include = bio.getbit() === 1` (jpxt2.ts:151).
-  Unreachable: `cb.included` cannot be true on the only pass.
-- **`lblock` growth** (jpxt2.ts:155) and **pass accumulation** (`cb.passes +=`,
-  jpxt2.ts:158) — both accumulate across layers; with one layer they are plain
-  assignment.
-- **Segment concatenation** (jpxt2.ts:165-170) — the `merged` copy (jpxt2.ts:167)
-  that stitches a code-block's contributions together always runs with an empty
-  prefix.
-
-Grepping `layer` across all seven `test/jpx*.test.ts` files returns nothing. The
-issue text describes the path as "smoke-tested"; that is not borne out.
-
-## Why there is no off-the-shelf fixture
+## Fixture selection in July 2026
 
 The premise recorded on `kec` was re-verified rather than assumed.
 
@@ -49,11 +37,10 @@ setQuality          setTileOffset        setTileSize
 There is no `setNumLayers`. The wrapper pins `tcp_numlayers` to 1. `getNumLayers`
 exists, but on the **decoder** — which matters later.
 
-Other npm candidates (`openjpeg`, `OpenJPEG.js`, `@voxelmed/openjpegjs`) are
-decode-oriented Emscripten builds shipping no `opj_compress`. No `opj_compress`,
-`kdu_compress`, or Python/glymur is available in this environment. The ISO/IEC
-15444-4 conformance codestreams that carry multiple layers also carry tiles or
-sub-sampling, both of which `parseCodestream` rejects outright (jpx.ts:93, jpx.ts:89).
+The alternative encoders were unavailable in the original environment.
+The conformance samples considered then also used tiles or subsampling,
+outside the July decoder's scope. Later [decoder tests](../../../test/fixtures/jpx/PROVENANCE.md)
+cover tile geometry and subsampled components separately.
 
 ## Approach: an offline re-layering transcoder
 
@@ -124,9 +111,9 @@ Three stages:
 
    Then the byte-aligned header followed by the layer's bodies in the same order.
 
-**Rewrite.** Main header copied verbatim, COD layer count patched (`u16` at COD
-segment offset 2 — the field read at jpx.ts:101), tile data replaced, `Psot`
-recomputed, EOC re-emitted.
+**Rewrite.** The script copies the main header, patches the COD layer
+count read by [jpxparams.ts](../../../src/jpxparams.ts), replaces the tile
+data, recomputes `Psot` and emits EOC.
 
 ### `scripts/gen-jpx-fixtures.mjs` (modified)
 
@@ -134,11 +121,8 @@ Gains a lossless RGB **LRCP** encode (`progression: 0`) as the RGB source — th
 existing lossless RGB fixture is RPCL — then calls `relayer(..., 3)` on it and on
 the existing lossless gray source.
 
-Three layers, not two: `>2` makes the already-included path and `lblock`
-accumulation fire repeatedly rather than exactly once.
-
-The header comment's "a real multi-layer fixture is tracked as a follow-up bd
-issue" is removed.
+Three layers let a code-block contribute again after its first two
+packets. The tests compare the fully assembled samples.
 
 ### The validation gate
 
@@ -175,5 +159,5 @@ passing while covering nothing — the exact failure this issue exists to end.
 
 - `npx vitest run test/jpx.test.ts` — new cases green.
 - `npm test` and `npm run typecheck` — both green before close.
-- Coverage claim confirmed by construction: with `cod.layers === 3` asserted, the
-  branches listed under *Problem* are necessarily executed.
+- [Re-layering tests](../../../test/jpx-relayer.test.ts) exercise packet
+  writing, alternate layer counts and rejection of an already layered input.

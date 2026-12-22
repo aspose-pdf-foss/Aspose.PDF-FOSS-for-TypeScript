@@ -192,7 +192,9 @@ export class Annotation {
     return isName(s) ? s.name : '';
   }
 
-  /** /Rect as [llx, lly, urx, ury]; undefined when missing or malformed. */
+  /** /Rect as [llx, lly, urx, ury], undefined when missing or malformed.
+   *  Assign four finite numbers to replace the entry. Editing the returned
+   *  array alone has no effect on the dictionary. */
   get Rect(): [number, number, number, number] | undefined {
     const r = numArray(this.doc, this.Dict.get('Rect'), 4);
     return r ? [r[0], r[1], r[2], r[3]] : undefined;
@@ -362,6 +364,7 @@ export class Annotation {
     return typeof f === 'number' ? f : 0;
   }
 
+  /** Replace the integer bitmask. Use Print or Hidden to edit one flag. */
   set Flags(v: number) {
     if (typeof v !== 'number' || !Number.isInteger(v)) throw new TypeError('Flags must be an integer');
     this.Dict.set('F', v);

@@ -13,6 +13,34 @@ files and on saved converter output, see [historic output checks](HISTORIC-OUTPU
 | `ghostscript-x3-registered.pdf` | X-3 | `/Info`, `PDF/X-3:2002` | **absent** | `CGATS TR 001` (registered) |
 | `ghostscript-x3-noicc.pdf` | X-3 | `/Info`, `PDF/X-3:2002` | **absent** | `CGATS TR001` (**not** registered) |
 
+## Compare X-3 and X-4 identification
+
+Run the [identification example](../../../README.md#check-pdfx-3-and-pdfx-4-identification)
+from the repository root. Both files pass the family check with zero errors.
+Check the metadata too, since the reason for each pass differs.
+
+| Fixture | What to inspect | Regression covered |
+|---|---|---|
+| `ghostscript-x3.pdf` (`34f`, PDF 1.3) | `/Info /GTS_PDFXVersion (PDF/X-3:2002)` and no catalog metadata packet | `'3'` accepts either 2002 or 2003. Requiring XMP or only accepting 2003 rejects this file. |
+| `ghostscript-x4.pdf` (`34i`, PDF 1.6) | `GetXmp().pdfxVersion` returns `PDF/X-4`. The file also has an Info declaration. | `'4'` requires the XMP value. This file alone cannot distinguish which declaration the reader used. |
+
+[Producer tests](../../pdfx-real.test.ts) check the packet's absence or
+presence. [Identification controls](../../pdfxvalidate.test.ts) isolate the
+X-4 rule. Missing or incorrect XMP triggers `PdfxIdentification`, while
+omitting the Info version alone leaves identification intact.
+Both producer files embed a four-component profile. Use the
+[output condition pair](#check-the-output-condition) for the name-only path.
+
+The [independent X-3:2002 preflight](HISTORIC-OUTPUT.md) covers the original
+X-3 file. The X-4 verdict here comes from the library alone.
+On 2026-12-21 the SHA-256 values of the five PDFs and four PostScript
+files in this checkout matched the table below. This check used the
+committed files without regenerating them.
+
+```sh
+npm test -- test/pdfx-real.test.ts test/pdfxvalidate.test.ts test/pdfx-historic-validation.test.ts
+```
+
 ## Check the X-1a declaration
 
 The `-dPDFX=1` run added in `1cad5feb` (`ww8`) gives us a producer
@@ -257,21 +285,63 @@ files. Its verdict does not distinguish the two spellings in this pair.
 
 ---
 
+## X-4 embedded files and JPEG 2000
+
+**Standards check (q7v, 2026-12-21).** The basis is
+[ISO 15930-7:2010](https://www.iso.org/standard/55843.html), pp. 12–13,
+18 and 20. The results below come from the library.
+
+- Section 6.7 requires embedded data in file specifications. Check for an
+  `/EF` dictionary with a stream in a file slot. Check the name tree and
+  annotation `/FS` even if `/Type` is absent, then other reachable
+  `/Type /Filespec` dictionaries. Keep the X-4p output profile reference
+  separate. Section 6.17 places ordinary file annotations outside the
+  bleed box, falling back to the trim or art box.
+- Section 6.8 permits `/JPXDecode` and excludes `/LZWDecode` and `/Crypt`.
+  Section 6.27 requires a JPX baseline container with further restrictions.
+  The validator checks the signature, image header, codestream start,
+  colour descriptions and channel count. It rejects enumerated CIEJab
+  (19) and allows CMYK (12). Full JPX baseline feature and bitstream
+  conformance remain outside this check.
+
+Run `npm test -- test/pdfx4-preflight.test.ts test/pdfxvalidate.test.ts test/pdfxconvert.test.ts`.
+The [probes](../../helpers/pdfx4-probes.ts) start with `ghostscript-x4.pdf`
+and extend the media box to the left on every copy. The annotation
+occupies only this new margin. The two images paint the same 16 × 16
+gray ramp using the same codestream. Both decode to the reference
+pixels. Removing the container changes the validation result.
+
+| Generated PDF | Difference from control | `ValidatePdfX('4')` | SHA-256 |
+|---|---|---|---|
+| control.pdf | Common rewrite | Pass | `b237f4b36be7c9a442085850b1b4c026796d2743bd2845de2f9a294afedd57c9` |
+| catalog.pdf | Name tree only | Pass | `a40d920d8df17404b6b9c2c4e9e0d1e6b8e3f8883968f8b709a5fc44599e68df` |
+| annotation.pdf | File annotation only | Pass | `7743d1cb06d6a69e0582a47b0a02ed2389b5baba954c0c1703b7f3c4ad0a06ad` |
+| external.pdf | Catalog case without `/EF` | EmbeddedFiles | `813417bfd313f67b85db41a31cce03f5ba27873be24625b24b591ee351a0cea0` |
+| jp2.pdf | Boxed JPEG 2000 | Pass | `ce4aa558b19a1a8c94b81a1356e9621ffcc8b785c1408984c5ae9090d75c962c` |
+| bare.pdf | Raw codestream | JPEG2000 | `b473d512437d9d82968f8a77c9da02843fef078156a6f3848ecd1e6ce896a589` |
+
+Generate the six inputs and print their hashes from the repository root.
+
+```powershell
+node --import tsx scripts/gen-pdfx4-probes.ts "$env:TEMP\q7v"
+```
+
+All six passed `qpdf --check` for syntax. For independent preflight,
+use **Verify compliance with PDF/X-4** in the Standards library
+(callas pdfToolbox Desktop 17.1 build 692, profile dated 2026-04-02).
+Run the control first and compare individual findings before interpreting
+any failures. No callas verdict is recorded here. For the separate
+[condition-name pair](#check-the-output-condition), use the X-3 profile.
+
 ## Not covered
 
 Five files from a **single producer**, all from the same trivial one-page
 source. Everything below remains builder-only or unverified:
 
-- **X-4's substantive feature surface.** The `-dPDFX=4` run establishes the XMP
-  `pdfxid` identification path and nothing else: this input has no live
-  transparency, no optional content, no embedded files and no `JPXDecode`
-  imagery, so Ghostscript emitted none. The open questions about X-4's position
-  on **embedded files and `JPXDecode` are still unanswered**, and our rules for
-  them are still written from working knowledge rather than the ISO text. A
-  fixture cannot settle them either — Ghostscript is a producer, not a
-  validator; it would pass such constructs through without ruling on them.
-  Answering these needs the ISO 15930-7 text or a preflight tool.
-- **X-4p.** The `p` variant (external profile reference) is untouched.
+- **X-4 feature coverage.** The original file has no live transparency,
+  optional content, attachments or JPEG 2000. The [derived probes](#x-4-embedded-files-and-jpeg-2000)
+  add the last two features separately.
+- **X-4p.** Only builder tests exercise the external profile reference.
 - **The rest of `REGISTERED_CONDITIONS`.** One name of ~57 is witnessed by a
   real file. The omissions `zud` predicted (`CGATS21-2-CRPC1..7`,
   `APTEC_CTV_3..8`, `JCS2011`, `JC200104`, `FOGRA48/49/50/53/54`, the two APTEC

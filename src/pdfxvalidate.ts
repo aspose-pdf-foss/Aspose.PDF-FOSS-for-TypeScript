@@ -1,7 +1,11 @@
 import type { OperationControlOptions } from './checkpoint.js';
 import { runOperation, runOperationAsync, type OperationContext, type OperationSteps } from './operation.js';
 import type { Document } from './document.js';
-import { PdfObject, PdfDict, isDict, isName, isArray, isStream, isString } from './types.js';
+import { PdfObject, PdfDict, PdfStream, isDict, isName, isArray, isStream, isString, isRef } from './types.js';
+import { hasEmbeddedStream, reachableContainers } from './associatedfile.js';
+import { nameTreeEntries } from './nametree.js';
+import { imagePayload } from './imagedecode.js';
+import { readJp2 } from './jp2.js';
 import { inflateStream } from './flate.js';
 import { parseIccProfile } from './icc.js';
 import { rethrowLimit } from './errors.js';
@@ -391,17 +395,60 @@ const versionRule: Rule = (ctx) => {
   return [];
 };
 
+const JP2_SIGNATURE = [0, 0, 0, 12, 0x6a, 0x50, 0x20, 0x20, 13, 10, 0x87, 10];
+
+/** ISO 15930-7:2010 §6.27. Inspect the container without decoding pixels or
+ * treating the decoder's own precision and coding limits as PDF/X rules. */
+function jpeg2000Problem(ctx: XCtx, stream: PdfStream): string | undefined {
+  try {
+    const { bytes, terminal } = imagePayload(ctx.doc, stream);
+    if (terminal?.name !== 'JPXDecode') return 'Another image codec precedes /JPXDecode.';
+    if (!JP2_SIGNATURE.every((byte, i) => bytes[i] === byte))
+      return 'JPEG 2000 requires a file signature box. A bare codestream is insufficient.';
+    const { header, codestream } = readJp2(bytes);
+    const { ihdr, colr, cmap, cdef } = header;
+    if (!ihdr || ihdr.length !== 14 || codestream[0] !== 0xff || codestream[1] !== 0x4f)
+      return 'JPEG 2000 requires a boxed image header and codestream.';
+    if (header.multipleColors) return 'JPEG 2000 declares more than one colour space.';
+    if (colr?.[0] === 1) {
+      if (colr.length < 7) return 'Incomplete JPEG 2000 enumerated colour space.';
+      if (new DataView(colr.buffer, colr.byteOffset + 3, 4).getUint32(0) === 19)
+        return 'JPEG 2000 enumerated colour space 19 (CIEJab) is prohibited.';
+    }
+    // Count mapped channels, excluding opacity. A palette may expand one
+    // codestream component into three colours and alpha is not a colour.
+    let colors = cmap ? cmap.length / 4 : ihdr[8] * 256 + ihdr[9];
+    if (cdef) {
+      for (let i = 2; i + 6 <= cdef.length; i += 6) {
+        const type = cdef[i + 2] * 256 + cdef[i + 3];
+        if (type === 1 || type === 2) colors--;
+      }
+    }
+    if (![1, 3, 4].includes(colors)) return 'JPEG 2000 requires one, three or four colour channels.';
+  } catch (e) {
+    rethrowLimit(e);
+    return 'Cannot read the JPEG 2000 container or its preceding filters.';
+  }
+}
+
 const filtersRule: Rule = (ctx) => {
   const banned = new Set(['BrotliDecode', 'LZWDecode', ...(isLegacy(ctx.level) ? ['JPXDecode'] : [])]);
+  if (!isLegacy(ctx.level)) banned.add('Crypt');
   if (isHistoric(ctx.level)) banned.add('JBIG2Decode');
-  const issues: ValidationIssue[] = allObjects(ctx).flatMap(([object, obj]) => {
-    if (!isStream(obj)) return [];
-    const hit = filterNames(obj.dict, ctx.R).find((f) => banned.has(f));
-    return hit === undefined ? [] : [{
-      rule: 'Filters', severity: 'error' as const, clause: 'ISO 15930-4 §6.1', object,
-      message: `Stream uses the prohibited /${hit} filter.`,
-    }];
-  });
+  const issues: ValidationIssue[] = [];
+  for (const [object, obj] of allObjects(ctx)) {
+    if (!isStream(obj)) continue;
+    const filters = filterNames(obj.dict, ctx.R);
+    const hit = filters.find(f => banned.has(f));
+    if (hit) {
+      issues.push({ rule: 'Filters', severity: 'error', object,
+        clause: isLegacy(ctx.level) ? 'ISO 15930-4 §6.1' : 'ISO 15930-7:2010 §6.8',
+        message: `Stream uses the prohibited /${hit} filter.` });
+    } else if (filters.includes('JPXDecode') && nameOf(ctx, obj.dict, 'Subtype') === 'Image') {
+      const message = jpeg2000Problem(ctx, obj);
+      if (message) issues.push({ rule: 'JPEG2000', severity: 'error', object, clause: 'ISO 15930-7:2010 §6.27', message });
+    }
+  }
   if (isHistoric(ctx.level)) {
     for (const { page, inlineImageFilters } of pageScans(ctx, true)) {
       for (const filter of inlineImageFilters.filter(f => banned.has(f))) {
@@ -580,8 +627,35 @@ const optionalContentRule: Rule = (ctx) => {
     message: `Optional content (/OCProperties) is prohibited in ${xVersionString(ctx.level)}.` }];
 };
 
+function checkEmbeddedSpecs(ctx: XCtx): ValidationIssue[] {
+  const seen = new Set<PdfDict>();
+  const issues: ValidationIssue[] = [];
+  const check = (raw: PdfObject | undefined) => {
+    const spec = ctx.R(raw);
+    if (isDict(spec)) {
+      if (seen.has(spec)) return;
+      seen.add(spec);
+      if (hasEmbeddedStream(ctx.doc, spec)) return;
+    }
+    issues.push({ rule: 'EmbeddedFiles', severity: 'error', clause: 'ISO 15930-7:2010 §6.7',
+      object: isRef(raw) ? raw : undefined, message: 'File specification requires an /EF dictionary referencing embedded file data.' });
+  };
+  // /Type is optional. Check the two attachment locations explicitly before
+  // looking for other typed specifications in the live graph.
+  const names = ctx.R(ctx.catalog.get('Names'));
+  if (isDict(names)) for (const [, value] of nameTreeEntries(ctx.doc, names.get('EmbeddedFiles'))) check(value);
+  for (const { dict } of eachAnnotation(ctx)) {
+    if (nameOf(ctx, dict, 'Subtype') === 'FileAttachment') check(dict.get('FS'));
+  }
+  const profile = ctx.level === '4p' ? ctx.R(pdfxOutputIntent(ctx)?.get('DestOutputProfileRef')) : undefined;
+  for (const dict of reachableContainers(ctx.doc)) {
+    if (isDict(dict) && dict !== profile && nameOf(ctx, dict, 'Type') === 'Filespec') check(dict);
+  }
+  return issues;
+}
+
 const embeddedFilesRule: Rule = (ctx) => {
-  if (!isLegacy(ctx.level)) return []; // X-4 permits embedded files
+  if (!isLegacy(ctx.level)) return checkEmbeddedSpecs(ctx);
   // /FileAttachment annotations are the annotationsRule's business; reporting
   // them here too would surface one defect under two rule ids.
   const names = ctx.R(ctx.catalog.get('Names'));
@@ -625,8 +699,7 @@ const transferHalftoneRule: Rule = (ctx) => {
 
 const PROHIBITED_ANNOTS = new Set(['Movie', 'Sound', 'Screen', '3D', 'RichMedia']);
 
-/** `/FileAttachment` is prohibited only where embedded files are — X-4 permits
- *  both, so this must stay consistent with `embeddedFilesRule`. */
+/** X-4 checks the embedded payload and placement separately (§6.7, §6.17). */
 function annotProhibited(ctx: XCtx, subtype: string): boolean {
   if (PROHIBITED_ANNOTS.has(subtype)) return true;
   return subtype === 'FileAttachment' && isLegacy(ctx.level);
@@ -652,7 +725,8 @@ const annotationsRule: Rule = (ctx) => {
     // ISO 15930-7 §6.17 allows a printer's mark in the bleed margin.
     const zone = sub === 'PrinterMark' ? finished : rect(ctx, page.Dict.get('BleedBox')) ?? finished;
     if (r && zone && overlaps(r, zone)) {
-      issues.push({ rule: 'Annotations', severity: 'error', clause: 'ISO 15930-4 §6.5', object, page,
+      issues.push({ rule: 'Annotations', severity: 'error', object, page,
+        clause: isLegacy(ctx.level) ? 'ISO 15930-4 §6.5' : 'ISO 15930-7:2010 §6.17',
         message: sub === 'PrinterMark' ? 'Printer mark /Rect overlaps the finished page area.'
           : 'Annotation /Rect overlaps the trim/bleed area; PDF/X requires annotations outside it.' });
     }

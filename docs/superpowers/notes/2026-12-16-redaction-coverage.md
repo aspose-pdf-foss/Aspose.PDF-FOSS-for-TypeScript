@@ -185,6 +185,31 @@ not leave an unused private description reachable. See also the
 [shared resource](../../../test/shared-resources-edit.test.ts) tests.
 `scrubMetadata` controls document Info and catalog XMP separately.
 
+## Partial inline images
+
+For `357`, place an image over `[0, 0, 100, 100]` and redact the left half.
+Use a full save and inspect the reopened content beneath the marker. In
+the [DeviceGray example](../../../README.md#redact-part-of-an-inline-image)
+the original page content is
+
+```text
+q 100 0 0 100 0 0 cm BI /W 8 /H 1 /CS /G /BPC 1 /F /AHx ID ff> EI Q
+```
+
+Expect one inline image with filter `FlateDecode`. The decoded row changes
+from `0xFF` to `0x0F`. The covered high bits share a byte with the four
+uncovered pixels. A stencil has a different [clearing rule](#inline-image-masks).
+
+The [integration cases](../../../test/redact-image.test.ts) also check
+that a 4 × 4 RGB image stays inline with the first two columns blanked,
+that a rotated placement selects the intended samples and that an opaque
+JPEG becomes RGB. A truncated JPEG must raise `UnsupportedFeatureError`
+on partial coverage. Full coverage can remove the operator without decoding.
+
+```sh
+npm test -- test/redact-image.test.ts test/imageredact.test.ts test/inline-image.test.ts
+```
+
 ## Inline image masks
 
 For `2zs`, compare [the saved bytes](../../../README.md#redact-part-of-an-inline-stencil)

@@ -156,9 +156,11 @@ export interface SignatureReport {
   timestamp?: TimestampInfo;
   /** Signer from the CMS SignerIdentifier or the first Adobe /Cert entry. */
   signerCert?: CertInfo;
-  /** CAdES commitment-type (friendly name or OID), when the signature carries it. */
+  /** Signer's CAdES commitment, as a recognized name or a dotted OID.
+   *  This describes the assertion independently of the verification verdict. */
   commitmentType?: string;
-  /** CAdES signer-location, when the signature carries it. */
+  /** Structured location asserted by the signer. The PDF /Location string
+   *  does not populate this field. */
   signerLocation?: SignerLocation;
   /** Structural PAdES classification. Recognized DSS material yields B-LT,
    *  or B-LTA with a valid document timestamp. Otherwise a valid signature

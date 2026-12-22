@@ -57,12 +57,16 @@ export type CommitmentType =
 export interface SignerLocation {
   country?: string;
   locality?: string;
-  postalAddress?: string[]; // 1..6 lines
+  /** Supply one to six lines. An empty array omits the address.
+   *  The encoder does not enforce the upper bound. */
+  postalAddress?: string[];
 }
 
 /** Optional CAdES signed attributes for a PAdES signature. */
 export interface CadesAttributes {
+  /** Standard commitment name or a custom dotted numeric OID. */
   commitmentType?: CommitmentType;
+  /** Optional structured location, separate from the PDF /Location text. */
   signerLocation?: SignerLocation;
 }
 

@@ -48,6 +48,11 @@ PDF 2.0 migration.
   - [Read a Factur-X or ZUGFeRD invoice](#read-a-factur-x-or-zugferd-invoice)
   - [Assemble or replace a hybrid invoice](#assemble-or-replace-a-hybrid-invoice)
   - [Read and write XMP metadata](#read-and-write-xmp-metadata)
+  - [Clear document metadata](#clear-document-metadata)
+  - [Check PDF/X-3 and PDF/X-4 identification](#check-pdfx-3-and-pdfx-4-identification)
+  - [Check PDF/X-4 files with attachments or JPEG 2000](#check-pdfx-4-files-with-attachments-or-jpeg-2000)
+  - [Choose a PDF/X output condition](#choose-a-pdfx-output-condition)
+  - [Sign with CAdES attributes](#sign-with-cades-attributes)
   - [Validate and convert PDF/A-4](#validate-and-convert-pdfa-4)
   - [Set viewer preferences](#set-viewer-preferences)
   - [Set page mode and page layout](#set-page-mode-and-page-layout)
@@ -68,6 +73,7 @@ PDF 2.0 migration.
   - [Preview annotation imports](#preview-annotation-imports)
   - [Merge review annotations](#merge-review-annotations)
   - [Update review annotations](#update-review-annotations)
+  - [Create, edit and remove a note](#create-edit-and-remove-a-note)
   - [Read the text selected by markup](#read-the-text-selected-by-markup)
   - [Add a Watermark annotation](#add-a-watermark-annotation)
   - [Preview and flatten RichMedia](#preview-and-flatten-richmedia)
@@ -77,6 +83,7 @@ PDF 2.0 migration.
   - [Render a Word document](#render-a-word-document)
   - [Search page and annotation text](#search-text)
   - [Redact matching text](#redact-matching-text)
+  - [Redact part of an inline image](#redact-part-of-an-inline-image)
   - [Choose a form editing workflow](#choose-a-form-editing-workflow)
   - [Review a redaction outline](#review-a-redaction-outline)
   - [Check annotations and fields after redaction](#overlapping-annotations-and-fields)
@@ -219,6 +226,7 @@ flowchart TD
   `adbe.pkcs7.detached` (CMS) and `ETSI.CAdES.detached` (PAdES) subfilters from a `.p12`/`.pfx`
   keystore, DocMDP certification, [RFC 3161 timestamps](#append-and-verify-a-document-timestamp), LTV validation
   data (`AddValidationData`, `/DSS`), and [signature and timestamp verification](#security).
+  PAdES can carry a [commitment and structured signer location](#sign-with-cades-attributes).
   Verification also reads [historical Adobe SHA-1 signatures](#verify-historical-adobe-signatures).
   If `Sign` or `Certify` reports that an encrypted PDF needs a rewrite, save it with
   its encryption and reopen it with its credential before signing. An explicit `encrypt`
@@ -1486,6 +1494,52 @@ There is no RC4-40 option for new encryption.
 To intentionally produce an unencrypted copy, use
 `doc.WriteTo('decrypted.pdf', { incremental: false, encrypt: false })` on
 the opened input. A full rewrite can invalidate existing signatures.
+
+### Sign with CAdES attributes
+
+Use `cades` on `Sign` or `Certify` to include a commitment, a structured
+location or both in the signed attributes. Supply your application's
+`Signer`. This example signs an unsigned PDF and reads the saved revision.
+
+```ts
+import { Document, type Signer } from '@asposefoss/pdf';
+
+export async function signApproval(pdf: Uint8Array, signer: Signer) {
+  const doc = Document.Open(pdf);
+  await doc.Sign(signer, {
+    subFilter: 'PAdES',
+    location: 'Berlin office',
+    cades: {
+      commitmentType: 'proof-of-approval',
+      signerLocation: {
+        country: 'DE', locality: 'Berlin', postalAddress: ['Alexanderplatz 1'],
+      },
+    },
+  });
+  const bytes = doc.Save();
+  const saved = Document.Open(bytes);
+  const [report] = await saved.VerifySignatures();
+  console.log(report.commitmentType, report.signerLocation?.locality);
+  console.log(report.integrity, report.signature, report.chain);
+  return bytes;
+}
+```
+
+| Option | Meaning on readback |
+|---|---|
+| `location` | Free text stored in the PDF signature dictionary's `/Location`. It does not populate `report.signerLocation`. |
+| `cades.signerLocation` | A structured value in `report.signerLocation`. Supply any of `country`, `locality` and `postalAddress` (an array of address lines). An empty array contributes no address. |
+| `cades.commitmentType` | `report.commitmentType` returns the standard name when recognized, otherwise the dotted object identifier (OID). |
+
+The six names are `proof-of-origin`, `proof-of-receipt`, `proof-of-delivery`,
+`proof-of-sender`, `proof-of-approval` and `proof-of-creation`. A custom
+dotted numeric OID is also accepted. An unknown name or an attempt to emit
+these attributes with the CMS subfilter raises `UnsupportedFeatureError`.
+An empty `cades: {}` or `cades: { signerLocation: {} }` emits neither attribute.
+
+The values describe what the signer supplied. Read the [signature report](#read-a-signature-report)
+to assess integrity, signature validity and certificate trust separately.
+Verification does not confirm the signer's physical location.
 
 ### Sign a Newly Authored PDF With Password Encryption
 
@@ -6515,10 +6569,11 @@ matched rectangles affect all covered content.
 #### Images under a redaction
 
 An image fully contained in a rectangle is removed. For partial coverage
-the writer decodes the image, blanks covered pixels and re-encodes a private
-copy. Other placements can still display the original. A rotated or skewed
-placement is supported (the covered device region is mapped into the image and its
-pixel polygon filled). Images whose samples decode in their own colorspace
+the writer decodes the image and blanks covered pixels. An image XObject
+gets a private replacement. An [inline image](#redact-part-of-an-inline-image)
+stays in its content stream. Other placements can still display the original.
+For a rotated or skewed placement, the writer maps the covered region
+into the image and tests pixel centers. Images whose samples decode in their own colorspace
 (`FlateDecode`/`LZWDecode`/`CCITTFaxDecode` — DeviceGray/RGB/CMYK, ICC, Indexed,
 or DeviceN, at 1/2/4/8/16 bpc) are blanked at sample level and keep their original
 colorspace and bit-depth, leaving uncovered pixels byte-identical.
@@ -6528,7 +6583,7 @@ decoded to RGBA, blanked, and re-encoded as DeviceRGB. JPEG support
 includes standalone Huffman lossless (SOF3) at 2–16 bits. Huffman DCT
 (SOF0/1/2), QM arithmetic DCT (SOF9/10), arithmetic lossless (SOF11)
 and hierarchical JPEG (SOF5–7/13–15 with DHP/EXP) support 8 or 12 bits.
-A DCT-encoded `/SMask` soft mask is decoded so its alpha is preserved.
+For image XObjects, a DCT-encoded `/SMask` soft mask is decoded so its alpha is preserved.
 For [12-bit DCT input](#redact-part-of-a-12-bit-jpeg), the replacement
 uses 8-bit RGB samples, including in the uncovered area.
 A JPEG 2000 (`JPXDecode`) or JBIG2 (`JBIG2Decode`) image can't be
@@ -6570,6 +6625,47 @@ Before editing, `image.Decode()` returns the encoded JPEG. After this
 rewrite it returns RGB samples. Compare the uncovered area against the
 [decoded source](docs/superpowers/notes/2026-12-16-redaction-coverage.md#progressive-jpeg-redaction).
 JPEG compression can change the colours supplied to the original encoder.
+
+##### Redact part of an inline image
+
+An inline image stores its samples between `BI … ID … EI` in the page
+or Form content. A partial edit replaces the affected inline operator
+with a Flate-compressed inline image. It needs no new image resource.
+To check the edit beneath the opaque marker, reopen the saved PDF and
+decode the replacement through `page.InlineImages`.
+
+This example expects one 8 × 1, one-bit DeviceGray image with the
+default mapping. Its eight white pixels occupy the rectangle
+`[0, 0, 100, 100]` on page one. The left half covers four pixels.
+
+```ts
+import { Document } from '@asposefoss/pdf';
+
+export function redactHalfInline(pdf: Uint8Array) {
+  const doc = Document.Open(pdf);
+  doc.Pages[0].Redact([[0, 0, 50, 100]]);
+  const bytes = doc.Save();
+  const saved = Document.Open(bytes);
+  const image = saved.Pages[0].InlineImages[0];
+  console.log(image.Filter, image.Decode()[0]); // FlateDecode, 15 (0x0F)
+  return bytes;
+}
+```
+
+The first pixel occupies the high bit. Clearing the first four changes
+`11111111` to `00001111`. The replacement depends on the input.
+
+| Input | Partial edit |
+|---|---|
+| Decodable, unmasked samples with a known layout | Zero the covered components. Keep the color space, bit depth, `/Decode` mapping and uncovered samples. The displayed color of zero depends on that mapping. |
+| [One-bit stencil](#redact-part-of-an-inline-stencil) | Use the non-painting bit for the stencil's mapping. |
+| Opaque JPEG or another supported RGB fallback | Decode the image and write 8-bit RGB. Remaining transparency would need a soft mask and raises `UnsupportedFeatureError`. |
+
+Axis-aligned coverage rounds outward to pixel boundaries. For rotated
+or skewed placements, the writer tests pixel centers against the mapped
+quadrilateral. An undecodable partial image raises `UnsupportedFeatureError`.
+Resource limits still apply. [Check the standalone output](#check-the-saved-redaction)
+and inspect other placements independently.
 
 ##### Redact part of an inline stencil
 
@@ -9552,8 +9648,8 @@ page.AddLink({ rect: [72, 500, 200, 514], action: { type: 'goto', page: 3 } });
 page.AddLink({ rect: [72, 480, 200, 494], action: { type: 'uri', uri: 'https://aspose.com' },
   highlight: 'outline', border: 1 });
 
-// Delete.
-page.RemoveAnnotation(page.Annotations[0]);
+// Remove the review note created above. Its replies remain on the page.
+page.RemoveAnnotation(review);
 ```
 
 `page.Annotations` returns `Annotation` handles whose subclass follows
@@ -9584,6 +9680,54 @@ defaults to printable (`/F` = 4). Stamps, watermarks, FreeText and text markup g
 generated appearances. Viewers draw text notes and zero-border links
 natively. Popup windows have no appearance of their own. Coordinates are PDF user space
 (origin bottom-left, points).
+
+#### Create, edit and remove a note
+
+Use the page method for the annotation type you need. For example,
+`AddTextNote` returns a live `TextAnnotation`. Assign properties on that
+handle to edit the note. Each read of `page.Annotations` returns a new
+array of handles. Editing the array itself leaves the page unchanged.
+
+This example adds a note to page one, saves an annotated copy, then
+reopens it and removes just that note. Choose a name unused on the page.
+
+```ts
+import { Document } from '@asposefoss/pdf';
+
+export function reviewCopies(pdf: Uint8Array) {
+  const doc = Document.Open(pdf);
+  const page = doc.Pages[0];
+  const note = page.AddTextNote({ rect: [72, 600, 96, 624], contents: 'Draft' });
+  note.Name = 'proof-17';
+  note.Rect = [108, 600, 132, 624];
+  note.Contents = 'Confirm the figure number.';
+  note.Color = [1, 0.8, 0];
+  note.Opacity = 0.75;
+  note.Print = false;
+  const annotated = doc.Save();
+
+  const reopened = Document.Open(annotated);
+  const first = reopened.Pages[0];
+  const saved = first.Annotations.find(a => a.Name === 'proof-17');
+  if (!saved) throw new Error('Review note missing');
+  first.RemoveAnnotation(saved);
+  return { annotated, resolved: reopened.Save() };
+}
+```
+
+| Property | Accepted value |
+|---|---|
+| `Rect` | Four finite page coordinates `[left, bottom, right, top]`. |
+| `Color`, `Opacity` | An RGB triple and a single number respectively, each component in the range 0 to 1. |
+| `Contents` | A string. Set it to `undefined` to remove the entry. |
+| `Flags` | An integer bitmask. Use `Print` or `Hidden` to change one bit while preserving the others. |
+
+Invalid numeric inputs raise `TypeError`. Base setters update dictionary
+entries. An existing appearance stream can still control what a viewer
+draws. `RemoveAnnotation` accepts the handle or its live `.Dict`. Passing
+an absent target has no effect. Removing a parent detaches surviving
+replies. To delete a form field with all its widgets, use
+[`doc.Form.RemoveField`](#remove-or-flatten-a-tagged-widget).
 
 #### Add a Watermark annotation
 
@@ -10145,14 +10289,7 @@ array. `SetXmpRaw(bytes)` copies the supplied bytes into an uncompressed
 metadata stream. It accepts opaque packet content without parsing XML.
 Call `SyncMetadata('xmpToInfo')` to mirror shared fields after a raw write.
 
-`ClearInfo()` removes the trailer's Info entry. `ClearXmp()` removes the
-catalog's metadata entry. Each acts independently, and `ClearMetadata()`
-removes both. A page that shares the catalog's XMP stream keeps its own
-reference after either XMP clear. Incremental saves retain earlier revisions
-and their metadata. This also applies to `clearMetadataFile` when the input
-[selects an append by default](#save-a-reopened-signed-pdf). To discard
-prior revisions, use `doc.ClearMetadata()` and a standalone save. Check for
-metadata referenced elsewhere, including page-level XMP.
+To remove one or both stores, see [Clear document metadata](#clear-document-metadata).
 
 `custom` carries properties outside those schemas — a private provenance
 namespace, or a PDF/A custom schema. Each entry is emitted as an
@@ -10221,6 +10358,102 @@ carrying an offset it names a different instant, and either direction
 rewrites the other side. `'xmpToInfo'` creates `/Info` when the document has
 none, which PDF/A-4 forbids without a catalog `/PieceInfo` — on a PDF/A-4
 document sync `'infoToXmp'`, or run `ConvertToPdfA('4')` afterwards.
+
+### Clear document metadata
+
+Choose which entries to unlink. Each method returns `void` and is safe
+to repeat when an entry is already absent.
+
+| Method | Trailer `/Info` | Catalog `/Metadata` (XMP) |
+|---|---|---|
+| `doc.ClearInfo()` | Removed | Unchanged |
+| `doc.ClearXmp()` | Unchanged | Removed |
+| `doc.ClearMetadata()` | Removed, including custom keys | Entire packet removed, including XMP-only fields |
+
+For an unsigned PDF, save a standalone copy and check both stores after
+reopening. An absent XMP packet reads as `undefined`. An empty packet
+would still return a byte array.
+
+```ts
+import { Document } from '@asposefoss/pdf';
+
+export function clearDocumentMetadata(pdf: Uint8Array) {
+  const doc = Document.Open(pdf);
+  doc.ClearMetadata();
+  const bytes = doc.Save({ incremental: false });
+  const saved = Document.Open(bytes);
+  console.log(saved.GetMetadata()); // { custom: {} }
+  console.log(saved.GetXmpRaw());   // undefined
+  return bytes;
+}
+```
+
+These methods affect document-level entries. A page sharing the catalog's
+XMP stream retains its own reference. Inspect page metadata and other
+content separately. Clearing the packet also removes declarations such
+as PDF/X-4 identification, so validate again if the copy needs to meet
+a print or archival standard.
+
+An incremental save keeps earlier revisions and their metadata.
+`clearMetadataFile` uses the default save mode, which can append to a
+[reopened signed PDF](#save-a-reopened-signed-pdf). A full rewrite can
+invalidate existing signatures.
+
+### Check PDF/X-3 and PDF/X-4 identification
+
+Choose the target requested by the print workflow. The library reads
+different declarations for the two families. These examples use the
+[Ghostscript fixtures](test/fixtures/pdfx/PROVENANCE.md#compare-x-3-and-x-4-identification)
+from the repository root.
+
+```ts
+import { Document } from '@asposefoss/pdf';
+
+for (const [file, level] of [
+  ['ghostscript-x3.pdf', '3'],
+  ['ghostscript-x4.pdf', '4'],
+] as const) {
+  const doc = Document.OpenFile('test/fixtures/pdfx/' + file);
+  try {
+    const report = doc.ValidatePdfX(level);
+    console.log(file, doc.GetXmp().pdfxVersion, report.Passed, report.Errors.length);
+  } finally {
+    doc.Close();
+  }
+}
+```
+
+| Target | Declaration checked | Expected result for the sample |
+|---|---|---|
+| `'3'` | `/Info /GTS_PDFXVersion` accepts `PDF/X-3:2002` and `PDF/X-3:2003`. | The 2002 file has no XMP. It prints `undefined true 0` after the file name. |
+| `'4'` | Catalog XMP must declare `pdfxid:GTS_PDFXVersion` as `PDF/X-4`. An `/Info` entry alone is insufficient. | The file has both declarations. It prints `PDF/X-4 true 0` after the file name. |
+
+For `'3'`, a declaration in XMP outside the accepted family produces a
+`PdfxIdentification` warning. For `'4'`, missing or incorrect XMP
+identification produces an error. Use [`'3:2002'`](#save-for-a-historic-pdfx-workflow)
+when the job requires that edition's additional checks.
+
+Both samples embed a CMYK profile. Use the [profile-free files](#choose-a-pdfx-output-condition)
+to test condition names. The X-4 sample contains no live transparency,
+optional content, embedded files or JPEG 2000 images. A passing result
+applies to the library's checks on that input.
+
+#### Check PDF/X-4 files with attachments or JPEG 2000
+
+PDF/X-4 allows embedded files and JPEG 2000 images under specific
+conditions. `ConvertToPdfX('4')` preserves these objects. Check
+`unresolved` for problems that need a source file or a new image.
+
+| Input | Current library behavior for `'4'` |
+|---|---|
+| Catalog `/Names /EmbeddedFiles` | Each file specification needs an `/EF` dictionary pointing to an embedded stream. Missing data produces an `EmbeddedFiles` error. |
+| `/FileAttachment` annotation | Its `/FS` must also reference embedded data. Keep the rectangle outside the bleed area, or the trim or art area when there is no bleed box. Placement errors appear under `Annotations`. |
+| Image XObject using `/JPXDecode` | `JPEG2000` flags a bare codestream, unreadable box structure, multiple colour descriptions, CIEJab or a colour channel count outside 1, 3 and 4. A prohibited filter such as `/Crypt` produces a `Filters` error. |
+
+These [checks and controls](test/fixtures/pdfx/PROVENANCE.md#x-4-embedded-files-and-jpeg-2000)
+also apply to `'4p'`, with an exception for its external output profile.
+The image checks cover selected header fields. [Pixel decoding](#jpeg-2000-decoding)
+is separate. Use a dedicated PDF/X-4 preflight for full JPX baseline checks.
 
 ### Choose a PDF/X output condition
 
@@ -10802,6 +11035,14 @@ layers and all five progression orders (LRCP, RLCP, RPCL, PCRL and CPRL).
 It supports the reversible 5/3 and irreversible 9/7 wavelet transforms,
 MQ arithmetic coding, both EBCOT tiers and the RCT and ICT transforms.
 Colour output includes grayscale, RGB and CMYK.
+
+**Quality layers.** `Decode()` and `DecodeJpx()` combine the contributions
+from all layers into one image. Neither method selects a preview layer.
+The [three-layer grayscale and RGB fixtures](test/fixtures/jpx/PROVENANCE.md#three-quality-layers)
+reproduce the complete lossless images byte for byte. Their layer
+boundaries were chosen for testing packet assembly. Use the
+[truncated input checks](#recover-a-truncated-jpeg-2000-image) to evaluate
+recovery separately.
 
 Signed and unsigned components from 1 to 16 bits are scaled over their
 full range to 8 bits, rounding to the nearest value. `DecodeJpx().bitDepth`
@@ -12767,11 +13008,12 @@ keeping page dimensions in points. A gray area that also appears in raster
 output can indicate a missing type 1 function, a singular shading matrix
 or unreadable mesh records.
 
-For types 1–3, the rasterizer checks `/BBox` in shading coordinates.
-A pattern can paint `/Background` where the function or gradient has no
-colour. Direct `sh` painting ignores that background. Meshes paint only
-their triangles, leaving gaps uncovered. A rotated or skewed mesh uses
-the enclosing device rectangle of its transformed `/BBox`.
+For all seven shading types, the rasterizer checks pixel centers against
+`/BBox` in shading coordinates. Rotating or skewing the box leaves the
+corners outside it untouched. Within the box and active clip, a pattern's
+`/Background` fills gaps in the function, gradient or mesh. Direct `sh`
+painting ignores that background. The same rules apply to the PNG
+patches in SVG bundles.
 
 ##### Check overlapping inks
 
@@ -13787,7 +14029,7 @@ for work-unit boundaries and mutation/lifetime rules.
 | `CollectionFieldType` | A schema column: built-in fields derive from the filespec; custom fields (string/date/number) read their value from each file's /CI. |
 | `CollectionView` | How a viewer presents the portfolio. |
 | `ColumnWidth` | A column-width spec: an absolute width in points (`fixed`), or a share of the leftover space after fixed columns are allotted (`fraction`). |
-| `CommitmentType` | Standard CAdES commitment-type identifiers, or a custom dotted OID string. |
+| `CommitmentType` | One of [six CAdES commitment names](#sign-with-cades-attributes) or a custom dotted OID string. |
 | `CompareTextOptions` | Options for `Document.CompareText`: `mode` (`document` or `pages`), `granularity` (`word` or `character`), `whitespace`, `ignoreCase`, `region`, `oldRegion`, `newRegion`, `exclude`, `oldExclude`, `newExclude`, `excludeTables`, `includeHidden`, `order`, `cleanup` (`semantic` or `none`), `maxCost`. |
 | `ComparisonHtmlOptions` | Options for `comparisonToHtml`: `context`, `fragment`, `title`. |
 | `ComparisonJsonOptions` | Options for `comparisonToJson`: `spans` (include page spans, default true), `indent`. |
@@ -13939,7 +14181,7 @@ for work-unit boundaries and mutation/lifetime rules.
 | `BorderEdges` | The four edge flags, resolved from a BorderSides. |
 | `BorderInfo` | A cell/table border: stroke width (pt), RGB colour (0..1), optional dash, and which edges to paint. |
 | `BoxGradient` | A box-relative gradient for a FloatingBox background: `linear` with a CSS `angle` (180, top to bottom, by default), or `radial` with `shape`, a CSS size keyword and `at`, over `GradientStop`s. |
-| `CadesAttributes` | Optional CAdES signed attributes for a PAdES signature. |
+| `CadesAttributes` | [PAdES signed attributes](#sign-with-cades-attributes) supplied as `cades` to `Sign` or `Certify`. Both `commitmentType` and `signerLocation` are optional. |
 | `CellOptions` | Per-cell style, [`colSpan` and `rowSpan`](#span-table-rows-and-columns) (default 1), `header` and inline `atomics`. Footnotes and endnotes in cell runs require `flow.AddTable`. |
 | `CellTextOptions` | [Text and visual styles](#style-rows-and-cells) resolve from the cell, then the row, then the table defaults. |
 | `CertInfo` | Summary of the signer's X.509 certificate. |
@@ -14182,7 +14424,7 @@ for work-unit boundaries and mutation/lifetime rules.
 | `SeedValueError` | Signing refused because a prepared field's seed value demands something the call cannot meet; `entry` names the seed-value entry. |
 | `SimpleEmbedDecline` | Why a face was not embedded or was put back: `'outlines'` (a CID-keyed or unreadable CFF), `'encoding'`, `'cmap'` (no (3,1) cmap for a text font, no (3,0) for a symbolic one), `'widths'`, `'usage'`, `'glyph'`, `'width-mismatch'` or `'shared'` (a composite font's descendant is shared with another `Type0` font). |
 | `SigAlg` | Signature algorithm passed to an external signer callback: the public-key scheme plus the message-digest algorithm to hash the data with. |
-| `SignerLocation` | CAdES `signer-location` signed attribute (all fields optional). |
+| `SignerLocation` | [Structured signer location](#sign-with-cades-attributes) with optional `country`, `locality` and `postalAddress: string[]`. Separate from `SignOptions.location`. |
 | `SignerOptions` | Options common to the credential-source signer variants. |
 | `SkippedFont` | `baseFont` and `reason` for a [font left unchanged](#check-simple-font-subsetting). |
 | `SkippedFrame` | Zero-based source frame index and the reason image-page import skipped it. |
@@ -14304,7 +14546,7 @@ for work-unit boundaries and mutation/lifetime rules.
 
 | Class | Description |
 |---|---|
-| `Annotation` | A live, mutable handle over an annotation dictionary. |
+| `Annotation` | A [live, mutable handle](#create-edit-and-remove-a-note) over an annotation dictionary. |
 | `AnnotationImportSource` | Source `document` and optional `pageMap: ReadonlyMap<number, number>` from one-based source pages to one-based destination pages. |
 | `AnnotationImportOptions` | Exact `subtypes` and `authors` filters and an `onNameCollision` policy of `'skip'` or `'rename'`. |
 | `AnnotationImportPlan` | Ordered `items` and `skipped` results from [previewing annotation imports](#preview-annotation-imports). |
@@ -14495,6 +14737,7 @@ for work-unit boundaries and mutation/lifetime rules.
 | `subFilter` and `digestAlgorithm` | PDF signature format and digest over the signed byte ranges, when identified. Both [historical Adobe formats](#verify-historical-adobe-signatures) report `'sha1'`. |
 | `integrity` | Whether the digest matches the PDF byte ranges covered by the signature. |
 | `signature` | Whether the selected signer certificate verifies the signature for this format. |
+| `commitmentType` and `signerLocation` | Optional [CAdES signed attributes](#sign-with-cades-attributes). The commitment is a standard name or dotted OID. The location can contain a country, locality and postal address lines. |
 | `chain` and `trustSource` | Whether a path reached a configured or host trust anchor, and which source supplied it. |
 | `revocation` | The signer certificate's status from the available evidence. |
 | `certificatePath` | DER certificates in signer-first order when path validation ran. A trusted path ends at the selected anchor. An untrusted path can be incomplete. |
@@ -14609,14 +14852,14 @@ appends apply the document's `LoadLimits` when reading the stored layout.
 | `AsyncPubSecOaepKeyTransport` | Promise-based RSAES-OAEP provider for `Document.OpenAsync`. |
 | `PubSecOaepParameters` | Validated SHA-1 or SHA-256 OAEP hash, matching MGF1 hash, and empty label. |
 | `PubSecRecipientCert` | Recipient certificate and optional recipient-specific permission flags. |
-| `SignOptions` | Signature metadata, subfilter, target field, appearance, timestamp provider, CAdES attributes, placeholder size, and first-write password encryption. |
+| `SignOptions` | Signature metadata, subfilter, target field, appearance, timestamp provider, [CAdES attributes](#sign-with-cades-attributes), placeholder size, and first-write password encryption. |
 | `SignatureAppearance` | A visible signature appearance request. |
 | `SignatureEditOptions` | Exact full `fieldName` and required `keepField` boolean. Set it to `true` for a reusable blank field or `false` to remove the field and widgets. |
 | `SignatureEditReport` | Selected field and retention choice, `allowed`, optional `reason` and `signedRevision`, `historyRetained`, `revisions`, signature and timestamp comparisons and `invalidatedSignatures`. |
 | `UsageRightsReport` | Present `keys`, whether the call `removed` them, `requiresApproval`, `allowed`, any refusal `reason`, `revisions`, signature and timestamp comparisons and `invalidatedSignatures`. |
 | `SignatureField` | Signature field name, format, byte range and contents. A historical `adbe.x509.rsa_sha1` field can include its signer-first DER `certificates` from `/Cert`. |
 | `SignatureFieldInit` | Create an empty field. Omit `seedValue` and `lock` when [reserving it for a timestamp](#prepare-a-timestamp-field). |
-| `SignatureReport` | [Separate verdicts](#read-a-signature-report) for integrity, signature validity, chain trust and signer revocation. Includes coverage, changes, permissions, structural findings and an optional [PAdES level](#interpret-the-reported-pades-level). Optional evidence fields include `certificatePath`, `revocationChecks`, `cmsRevocation` and `revocationPolicy`. |
+| `SignatureReport` | [Separate verdicts](#read-a-signature-report) for integrity, signature validity, chain trust and signer revocation. Includes coverage, changes, permissions, structural findings and an optional [PAdES level](#interpret-the-reported-pades-level). Reports [commitment and signer location](#sign-with-cades-attributes) when present. Optional evidence fields include `certificatePath`, `revocationChecks`, `cmsRevocation` and `revocationPolicy`. |
 | `HostTrustStore` | DER `roots` and optional DER `intermediates` returned by a synchronous or asynchronous `hostTrust` provider. |
 | `nodeSystemTrust()` | Read system CA certificates into a `HostTrustStore`. Throws `UnsupportedFeatureError` if [the required Node.js TLS API](#use-host-trust) is unavailable. |
 | `nodeRevocationDiscovery(options)` | Build `RevocationDiscoveryOptions` with the Node HTTP(S) transport. Supply `allowedOrigins` and optional discovery limits. |
@@ -15172,7 +15415,7 @@ method and property grouped by the object it belongs to, each with a one-line de
 | `doc.Pages` | `Page[]` in document order |
 | `doc.GetStructTree()` / `doc.CreateStructTree()` / `doc.IsTagged` | Read the structure root (or `null`), create or reuse it and mark the document tagged, or inspect the catalog's tagged flag. |
 | `doc.ToXml()` | Return [logical XML](#export-tagged-pdf-structure-as-xml) as a string with authored roles, direct attributes and marked text in reading order. Throws `UnsupportedFeatureError` when the structure tree is absent. |
-| `doc.ValidatePdfA(level, options?)` / `doc.ValidatePdfX(level, options?)` / `doc.ValidatePdfUa(part?, options?)` | Read-only checks for the requested standard, including [PDF/A-4](#validate-and-convert-pdfa-4) and [PDF/X-1a](#check-a-pdfx-1a-declaration). Inspect `Errors`, `Warnings` and `Passed` on the returned `ValidationReport`. PDF/UA defaults to part 1. |
+| `doc.ValidatePdfA(level, options?)` / `doc.ValidatePdfX(level, options?)` / `doc.ValidatePdfUa(part?, options?)` | Read-only checks for the requested standard, including [PDF/A-4](#validate-and-convert-pdfa-4), [PDF/X-1a](#check-a-pdfx-1a-declaration) and [PDF/X-3 and X-4](#check-pdfx-3-and-pdfx-4-identification). Inspect `Errors`, `Warnings` and `Passed` on the returned `ValidationReport`. PDF/UA defaults to part 1. |
 | `doc.ConvertToPdfA(level, options?)` / `doc.ConvertToPdfX(level, options?)` / `doc.ConvertToPdfUa(options?)` | Apply repairs in place and revalidate. The `ConversionReport` lists applied repairs and unresolved errors. [Save and validate the output](#validate-and-convert-pdfa-4). |
 | `doc.FlattenTransparency(options?)` | Rasterize eligible selected pages at the requested DPI and return affected page numbers and skip reasons. Searchable text is retained by default. |
 | `doc.Validate(options?)` / `doc.Repair()` | Check the page tree's structural integrity → `ValidationReport`; fix what it reports in place → the `ValidationIssue[]` it fixed (`[]`, touching nothing, on a sound document) |
@@ -15215,7 +15458,7 @@ method and property grouped by the object it belongs to, each with a one-line de
 | `doc.BuildHybridInvoice(xml, options?)` | Assemble or replace the embedded invoice and return the saved bytes, PDF/A-3 level and validation report. |
 | `doc.GetCollection()` / `doc.SetCollection(settings)` / `doc.RemoveCollection()` | Read / write / remove the `/Collection` portfolio (schema, view, sort, initial file) |
 | `attachment.GetField(name)` / `attachment.SetField(name, value)` / `attachment.RemoveField(name)` | Per-file portfolio custom field values (`/CI`); value is `string \| number \| Date` |
-| `doc.GetMetadata()` / `doc.SetMetadata(update)` / `doc.ClearMetadata()` | `/Info` metadata (`ClearMetadata` also drops the XMP packet) |
+| `doc.GetMetadata()` / `doc.SetMetadata(update)` / `doc.ClearMetadata()` | Read or edit Info metadata. [Clear both document stores](#clear-document-metadata) with `ClearMetadata()`. |
 | `doc.GetXmp()` | Read the XMP metadata packet (`/Root /Metadata`) as `XmpMetadata` |
 | `doc.GetXmpRaw()` / `doc.SetXmpRaw(bytes)` | Read a copy of the decoded packet bytes or replace them verbatim. An absent packet reads as `undefined`. |
 | `doc.ClearInfo()` / `doc.ClearXmp()` | Remove the trailer Info dictionary or the catalog XMP packet independently. |
@@ -15296,9 +15539,9 @@ method and property grouped by the object it belongs to, each with a one-line de
 | `doc.CompactPagePair(firstPage)` | Recheck the pair and remove the second page only if it fits in full. Returns a `PagePairReport` with the original page numbers. |
 | `page.Scale(factor)` | [Scale content and boxes](#resize-or-scale-a-page) about the origin. Requires a positive finite factor. Returns `void`. |
 | `page.Contents` | Decoded content stream bytes |
-| `page.Annotations` | Typed `Annotation[]` handles (`.Dict` for the raw dict) |
+| `page.Annotations` | A fresh array of [live annotation handles](#create-edit-and-remove-a-note). Use `.Dict` for the raw dictionary. |
 | `page.RemoveAnnotation(a)` | Remove an `Annotation` or `PdfDict` from this page, detach surviving replies and [clean up structure references](#remove-or-flatten-a-tagged-widget). Returns `void`. |
-| `page.AddTextNote(opts)` | Add a `/Text` sticky-note annotation (icon/open/color/author) |
+| `page.AddTextNote(opts)` | [Add a sticky note](#create-edit-and-remove-a-note) with a required `rect`. Returns a `TextAnnotation`. |
 | `markup.GetMarkedText(options?)` | [Read selected text](#read-the-text-selected-by-markup) as a string. Accepts `ExtractOptions` |
 | `markup.InspectMarkedText(options?)` | Return a `MarkedTextResult` with the selection, comment and mapping details. Accepts `ExtractOptions` |
 | `annotation.AddReply(opts)` | Create a text reply on the annotation's page. Its rectangle defaults to the parent's rectangle or `[0, 0, 0, 0]` |
@@ -15672,7 +15915,7 @@ only that way has no body on the page.
 - **[Page rendering checks](docs/superpowers/notes/2026-12-18-page-rendering.md)** cover text modes, pattern fills, clipping, shading, colour modes, overprint, [knockout groups](docs/superpowers/notes/2026-12-18-page-rendering.md#knockout-groups) and [SVG reference images](test/fixtures/svg/PROVENANCE.md#verify-current-output).
 - **[Layer removal checks](docs/superpowers/notes/2026-12-19-layer-removal.md)** follow member lists, visibility expressions and page properties through save and reopen.
 
-- **[PDF/X checks](test/fixtures/pdfx/PROVENANCE.md#check-the-x-1a-declaration)** compare the X-1a family and edition declarations and [X-3 output conditions](test/fixtures/pdfx/PROVENANCE.md#check-the-output-condition) with and without a profile.
+- **[PDF/X checks](test/fixtures/pdfx/PROVENANCE.md#check-the-x-1a-declaration)** compare the X-1a family and edition declarations, [X-3 and X-4 identification](test/fixtures/pdfx/PROVENANCE.md#compare-x-3-and-x-4-identification) and [X-3 output conditions](test/fixtures/pdfx/PROVENANCE.md#check-the-output-condition) with and without a profile.
 - **[CFF subset checks](docs/superpowers/notes/2026-12-19-cff-subsetting.md)** compare program sizes, glyph mapping, extracted text and rendered output.
 - **[Field clipping](docs/superpowers/notes/2026-12-18-form-template-editing.md#text-and-choice-clipping)** and **[Acrobat stamp checks](test/fixtures/xfdf/README.md#verify-the-stamp)** cover generated widget content and imported annotation artwork.
 - **[Standards and document property checks](docs/superpowers/notes/2026-12-18-standards-and-document-properties.md)** cover PDF/A-4, viewer settings, transitions, artifact bounds and image export.

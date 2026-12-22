@@ -6050,6 +6050,13 @@ Source (`src/`):
   `regenerateAppearance`, which builds an appearance from an existing dict
   rather than from an options object); appearance *resolution* for rendering and
   flattening lives in **annotappearance.ts**.
+  **Live annotation edits (`pjo`).** The public page methods are subtype
+  factories. `createAnnotation` is internal. Keep `ownAnnots` local to
+  the page, set `/P` to its indirect reference and validate the base
+  rectangle and colour before allocation. The array returned by
+  `Page.Annotations` is a snapshot of membership. Its dictionaries are
+  live. [Reopen after editing](README.md#create-edit-and-remove-a-note)
+  and pass a handle from that document to `RemoveAnnotation`.
   **Watermark annotations (`r9r0.7`)** — `Page.AddWatermarkAnnotation`
   validates a text or image appearance before attachment and raises the
   minimum version to 1.6. The unframed text shares centering with stamps
@@ -6583,6 +6590,11 @@ Source (`src/`):
   `GetXmpRaw` and `SetXmpRaw` copy decoded bytes at the API boundary. The raw
   path bypasses XML and mirroring. `ClearInfo` and `ClearXmp` unlink one owner
   each. An incremental save must omit a cleared Info reference from its trailer.
+  **Document metadata clearing (`q8t`).** [ClearMetadata](README.md#clear-document-metadata)
+  delegates to `ClearInfo` and `ClearXmp`. Unlink the two references without
+  deleting shared streams from the object map. `test/xmp-raw.test.ts`
+  checks shared page metadata and both save modes. Earlier revisions can
+  still contain metadata after an append.
   **Invariant (`5n57`):** custom literals resolve namespaces in their OWN XML
   scope, including declarations on the property itself and on an aliased RDF
   Description. Nested literal fields remain visible, with elements before
@@ -8418,6 +8430,14 @@ Source (`src/`):
   rectangle redaction can clear metadata even with no rectangles.
   Collect and preflight document targets before mutating matching pages.
   See [the saved results](docs/superpowers/notes/2026-12-16-redaction-coverage.md#search-matches-and-removal-boxes).
+  **Partial inline images (`357`).** Keep the replacement in the content
+  stream. `inlineImageToStream` expands the dictionary for decoding.
+  `reencodeRedactedInline` preserves eligible samples outside the edit
+  and replaces the old filter, decode parameters and length with Flate
+  encoding. The RGB fallback must be opaque. Check the
+  [saved samples](docs/superpowers/notes/2026-12-16-redaction-coverage.md#partial-inline-images)
+  beneath the marker, including the packed DeviceGray case.
+
   **Inline masks (`2zs`)** — After `inlineImageToStream` expands `/IM`
   and `/D`, route one-bit stencils through `blankImageMaskSamples`.
   Use `coveredPixelRegion` for placement and `maskClearBit` for polarity.
@@ -10667,6 +10687,17 @@ Source (`src/`):
   **pdfuaconvert.ts**, **pdfxconvert.ts**, **pdfxcolor.ts**, **srgb.ts** —
   remediation (`ConvertToPdfA`, `ConvertToPdfUa`, `ConvertToPdfX`) with the
   bundled sRGB profile.
+  **X-3 and X-4 identification (`34f`, `34i`).** Keep the
+  [producer fixtures](test/fixtures/pdfx/PROVENANCE.md#compare-x-3-and-x-4-identification)
+  paired with the missing-XMP controls in `test/pdfxvalidate.test.ts`.
+  The X-3 family accepts either edition in Info without XMP. X-4 requires
+  XMP even when Info is present. For [X-4 attachments and JPEG 2000](test/fixtures/pdfx/PROVENANCE.md#x-4-embedded-files-and-jpeg-2000)
+  (`q7v`), run `test/pdfx4-preflight.test.ts`. Check catalog and annotation
+  references separately, including a missing `/EF`. The real JP2 and bare
+  codestream decode to identical pixels. Only the boxed image should pass.
+  Keep the header checks separate from pixel decoding and preserve
+  unresolved findings through conversion.
+
   **Identification (`ww8`).** Keep the family selector `'1a'` compatible
   with Ghostscript's single key and the two-key 2001 declaration.
   `'1a:2001'` requires the latter. The family converter writes 2003 output.
@@ -11209,26 +11240,18 @@ Source (`src/`):
   the LUT-indexed axial path (528 ms against 31 for 360,000 pixels), so a
   full-page type 1 at 150 dpi costs a few seconds. Recorded rather than bought
   off with a 2-D table, which would blur the field the shading exists to state.
-  **Shading coverage (`4gtd.3–5`).** `rasterizeShading` first bounds
-  work by the transformed `/BBox` in device space. Types 1–3 also test
-  each sample against the box in target space. Only this loop fills
-  uncovered samples from `/Background`, and only for patterns. Preserve
-  the `pattern` flag when forwarding the call. Direct `sh` ignores it.
-  Successful meshes return before that loop. They leave gaps unpainted
-  and get only the enclosing device rectangle for a rotated or skewed box.
-  Bundle PNG patches reuse this renderer. Standalone SVG uses native
-  gradients for 2 and 3 and a gray fill for 1 and 4–7.
-  **Note, measured, and it is the redundant-defence trap exactly:** `/BBox` is
-  held by a CONJUNCTION of two defences and breaking either alone proves
-  NOTHING. The device-AABB narrowing is exact for an axis-aligned CTM, so
-  deleting the per-pixel test reddens nothing; the per-pixel test is exact for
-  types 1-3, so widening the AABB reddens nothing either. Only removing BOTH
-  reddens, at one case. Both are kept because they answer different questions —
-  the AABB is also a cost bound and is all a MESH gets, since it paints from its
-  triangles and leaves before that walk, while only the per-pixel test tightens
-  a rotated CTM. Do not "simplify" either away.
-  **Note, measured:** every other mutation aimed at these rules reddens — 9 of
-  11 across the sweep, the two green ones being the `/BBox` pair above.
+  **Shading coverage (`4gtd.3–5`, `bir1`).** `rasterizeShading` bounds work
+  by the device rectangle enclosing the transformed `/BBox`. All seven types
+  test pixel centers against the original box through the inverse CTM.
+  Keep both checks. A rotated or skewed box excludes pixels inside the
+  enclosing rectangle. See the [independent probes](docs/superpowers/notes/2026-12-18-page-rendering.md#mesh-pattern-coverage).
+  Preserve the `pattern` flag. Direct `sh` ignores `/Background`. For a mesh
+  pattern with a background, track covered pixels in one bit per sample of
+  the clipped rectangle. Fill gaps through the same box, clip, mask, alpha
+  and blend checks. Painting a base layer under translucent triangles
+  would composite them against the wrong backdrop. Bundle PNG patches reuse
+  this renderer. Standalone SVG uses native gradients for 2 and 3 and a
+  gray fill for 1 and 4–7.
   **Invariant (`4gtd.4`):** a Gouraud mesh leaves `rasterizeShading` BEFORE the
   per-pixel evaluator, because it paints its triangles rather than the clip
   region. Returning false there falls through to the mid-grey degrade, so a mesh
@@ -11712,6 +11735,10 @@ Source (`src/`):
   integer decoding — reusing jpxmq.ts, since JBIG2's arithmetic coder is the
   same MQ coder as JPEG 2000's), and the
   bundled Standard-14 substitute faces (**std14data.ts**, **std14fonts.ts**).
+  **Quality layers (`pol`).** For [both three-layer streams](test/fixtures/jpx/PROVENANCE.md#three-quality-layers),
+  assert the COD layer count before comparing the full grayscale and RGB
+  outputs. The offline re-layering script preserves aggregate passes and
+  bytes. Its artificial boundaries give no preview-quality guarantee.
   **Invariant (`u2lw.5`):** Round both edges of a JPEG 2000 tile-component
   separately. Position progressions compare precincts on the reference grid.
   The inverse lift and interleaving both use the absolute resolution origin
@@ -15440,6 +15467,12 @@ Source (`src/`):
   **asn1.ts** + **cms.ts** primitives, with **cmskdf.ts** supplying the ECDH-ES
   key-agreement primitives (X9.63 KDF, `ECC-CMS-SharedInfo`, RFC 3394 AES key
   wrap) that `cms.ts` needs for EC recipient certificates.
+  **CAdES attributes (`38p`).** `signWithOptions` checks the effective
+  subfilter for both Sign and Certify. Keep its presence check in sync
+  with `cms.ts`. An empty location emits nothing. Keep PDF `/Location`
+  separate from `cades.signerLocation`. Both CAdES report fields are
+  informational. See the [round-trip checks](docs/superpowers/notes/2026-12-19-document-timestamps-and-fields.md#check-cades-attributes).
+
   **PKCS#12 (`u75`)** — `signer.ts` reads the caller's `pkcs12` bytes
   with `parsePkcs12`. A missing bundle passphrase defaults to the empty
   string. The external CLI generates [test inputs](test/pkcs12.test.ts)

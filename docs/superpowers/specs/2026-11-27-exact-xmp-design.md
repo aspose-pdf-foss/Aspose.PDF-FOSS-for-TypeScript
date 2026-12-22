@@ -5,3 +5,8 @@
 `ClearInfo()` and `ClearXmp()` unlink their respective metadata stores. The caller can reconcile shared fields with `SyncMetadata(direction)`. Typed setters keep their existing mirroring behavior and `ClearMetadata()` clears both stores.
 
 Preserve page-level metadata when it shares an object with the catalog packet. Round trips through full and incremental saves must reflect the live catalog and trailer.
+
+The [combined clear](../../../README.md#clear-document-metadata) from `q8t`
+now calls both independent methods. [Round-trip tests](../../../test/xmp-raw.test.ts)
+check the latest revision. An incremental save retains the original byte
+prefix, which can include earlier Info values and XMP packets.

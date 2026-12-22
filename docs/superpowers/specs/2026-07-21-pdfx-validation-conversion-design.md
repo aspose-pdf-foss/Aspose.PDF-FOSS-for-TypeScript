@@ -105,12 +105,18 @@ is unchanged.
 | `OptionalContent` — `/OCProperties` present | ✓ | ✓ | – |
 | `Annotations` — must sit outside `/TrimBox` ∪ `/BleedBox`; prohibited subtypes | ✓ | ✓ | ✓ |
 | `Actions` — no JavaScript / Launch / embedded-file / URI actions | ✓ | ✓ | ✓ |
-| `EmbeddedFiles` — `/Names /EmbeddedFiles` or `/FileAttachment` present | ✓ | ✓ | – |
+| `EmbeddedFiles` — catalog `/Names /EmbeddedFiles` | ✓ | ✓ | – |
+| `Annotations` — `/FileAttachment` subtype check | ✓ | ✓ | – |
 | `TransferHalftone` — no `/TR`, `/TR2`, `/HTP`; halftone types 1 and 5 only | ✓ | ✓ | ✓ |
-| `Filters` — no `LZWDecode`; no `JPXDecode` for 1a/3 | ✓ | ✓ | partial |
+| `Filters` — reject `LZWDecode` and `BrotliDecode` | ✓ | ✓ | ✓ |
+| `Filters` — reject `JPXDecode` on image streams | ✓ | ✓ | – |
 | `Version` — header/catalog ceiling 1.4 for 1a/3, 1.6 for 4 | ✓ | ✓ | ✓ |
 
-Each issue carries an ISO 15930 clause reference in `ValidationIssue.clause`.
+The table describes implementation coverage. A dash in the X-4 column
+for embedded files or JPX leaves the standards question open. See the
+[separate validation and conversion checks](../../../test/fixtures/pdfx/PROVENANCE.md#x-4-embedded-files-and-jpeg-2000)
+for `q7v`. The legacy converter can remove the name tree and page
+annotations separately. It has no JPEG 2000 transcoding pass.
 
 ## Converter passes
 
@@ -164,6 +170,12 @@ with neither an embedded profile nor a recognized condition fails.
 For `ww8`, assert the raw X-1a version string independently of the
 validator's verdict.
 
+For [X-3 and X-4 identification](../../../test/fixtures/pdfx/PROVENANCE.md#compare-x-3-and-x-4-identification),
+pair the X-3:2002 file with no XMP (`34f`) and the X-4 file with both
+declarations (`34i`). The X-3 family accepts either 2002 or 2003 in Info.
+For X-4, vary XMP and Info separately in the builder tests to establish
+which entry is required.
+
 ## Documentation
 
 `README.md` gains PDF/X to its Features and API overview sections, and the
@@ -178,7 +190,8 @@ text. Some entries are likely wrong in detail — most probably:
 - The original name-only allowance now has [positive and negative fixtures](../../../test/fixtures/pdfx/PROVENANCE.md#check-the-output-condition)
   for `'3'`. The historic selectors have [additional requirements](../../../README.md#choose-a-pdfx-output-condition).
   Independent preflight still flagged both profile-free samples.
-- X-4's position on embedded files and `JPXDecode`;
+- The X-4 fixture has no embedded files or `JPXDecode` images. The rules
+  for those cases still need independent confirmation (`q7v`).
 - The [Ghostscript X-1a input](../../../README.md#check-a-pdfx-1a-declaration)
   passes the family selector without XMP. It fails the specific 2001
   target on both identification keys. The saved converter output has

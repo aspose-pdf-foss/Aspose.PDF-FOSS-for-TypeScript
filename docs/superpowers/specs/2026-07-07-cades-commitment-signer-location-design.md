@@ -18,18 +18,17 @@ new trust semantics).
 - Out: commitment-type *qualifiers* (`CommitmentTypeQualifier`), signer-attributes
   (`id-aa-ets-signerAttr`), any trust/policy evaluation of the attribute values.
 
-## Background (current architecture)
+## Implementation
 
-- Signed attributes are assembled in `buildSignedData` (`src/cms.ts`, ~line 119)
-  from a `SignedDataOptions` object; the PAdES path already appends
-  `signing-certificate-v2` there.
-- Options flow `SignOptions` → `Document.Sign` → `buildSignedData`
-  (`src/document.ts:957`, currently `{ signingCertificateV2: opts.subFilter === 'PAdES' }`).
-- Verification parses signed attributes in `parseSignedData` (`src/cms.ts`) and
-  reports a `SignatureReport` (`src/sigverify.ts:64`).
-- Naming note: `SignOptions.location` (`src/signature.ts:41`) is the PDF
-  `/Location` string — unrelated to the CAdES *signer-location* signed attribute.
-  The new attributes live under a nested `cades` object to avoid the clash.
+[SignOptions](../../../src/signature.ts) and its extension `CertifyOptions`
+share the `cades` option. Both methods pass through `signWithOptions` in
+[document.ts](../../../src/document.ts), which resolves the subfilter and
+passes the attributes to `buildSignedData` in [cms.ts](../../../src/cms.ts).
+On verification, `parseSignedData` supplies the two optional fields for
+[SignatureReport](../../../src/sigverify.ts).
+
+`SignOptions.location` writes the PDF `/Location` string. It can coexist
+with the structured location in the signed attributes.
 
 ## 1. API surface
 
@@ -52,11 +51,6 @@ export interface CadesAttributes {
   signerLocation?: SignerLocation;
 }
 ```
-
-`SignOptions` gains `cades?: CadesAttributes;` (inherited by `CertifyOptions`).
-
-`SignedDataOptions` (`src/cms.ts`) gains a parallel `cades?: CadesAttributes;`
-field; `Document.Sign` forwards `opts.cades` into `buildSignedData`.
 
 The `CommitmentType` union uses `(string & {})` so the six friendly names appear
 in editor autocomplete while still accepting an arbitrary dotted-OID string.
@@ -85,8 +79,9 @@ signed `SET OF` — exactly like the existing attributes.
   | `proof-of-sender`   | `…16.6.4` |
   | `proof-of-approval` | `…16.6.5` |
   | `proof-of-creation` | `…16.6.6` |
-- A value not in the map is treated as a raw OID and passed to `der.oid`
-  verbatim (which itself rejects malformed OIDs).
+- `commitmentTypeOid` looks up the name, then accepts custom identifiers
+  made of at least two dot-separated groups of digits. This syntax check
+  does not establish that the OID is registered.
 
 ### signer-location
 
@@ -125,49 +120,23 @@ parsed result:
 the parsed result. Absent when the signature carries no such attribute. No
 verdict fields — this is read-back only.
 
-## 4. Gating & error handling
+## 4. Gating and error handling
 
-Validated in `Document.Sign` (and `Certify`) before serialization:
+`Sign` and `Certify` require an effective subfilter of `'PAdES'` when
+either attribute would be emitted. A request to emit one with CMS raises
+`UnsupportedFeatureError`. An unrecognized commitment name that fails
+the dotted numeric check also raises `UnsupportedFeatureError`.
 
-- `opts.cades` present with `subFilter !== 'PAdES'` → throw
-  `UnsupportedFeatureError('CAdES signed attributes require subFilter: "PAdES"')`.
-- `commitmentType` that is neither one of the six friendly names nor a
-  well-formed dotted OID → throw `UnsupportedFeatureError` (surfaced from
-  `der.oid` / an explicit pre-check).
+An empty `cades` object, an empty location or a location containing only
+`postalAddress: []` contributes no attributes. A defined country or
+locality counts as present even when it is an empty string. Callers
+should supply one to six lines for a postal address. The encoder omits
+an empty array and does not check the upper bound.
 
-The PAdES gate triggers only when `cades` would actually emit an attribute. An
-empty `cades: {}` (or one whose sub-fields are all absent, so nothing is
-emitted) is treated as absent: no attributes added, no throw, no gate.
+## 5. Verification
 
-## 5. Testing (TDD, vitest)
-
-CMS-level (`test/cms-*.test.ts` style):
-- Round-trip each attribute `buildSignedData` → `parseSignedData`.
-- Assert exact DER for a known input (attribute OID bytes, inner SEQUENCE,
-  explicit `[0]/[1]/[2]` tags, SET-OF ordering unchanged).
-- Custom dotted-OID commitment passthrough.
-- Multi-line `postalAddress`; partial `signerLocation` (only `country`).
-- Signature over the signed attrs still verifies with attributes present.
-
-Document-level (`test/sign-*.test.ts` style, existing signer fixtures):
-- `doc.Sign({ subFilter:'PAdES', cades:{ commitmentType, signerLocation } })`
-  then `VerifySignatures` returns the values; `signature: 'valid'`,
-  `integrity: 'valid'`.
-- Gating throw: `cades` with default/CMS subFilter.
-- Bad-input throw: unknown non-OID `commitmentType`.
-
-## 6. Docs
-
-Update README: the signatures Features bullet gains a sentence on the optional
-`cades` attributes and their read-back in `VerifySignatures`; the API-overview
-signature entry notes the new option. Keep in sync with the existing PAdES-B-T
-wording.
-
-## Self-contained units
-
-- `src/cms.ts` — new build helpers `commitmentTypeAttr`, `signerLocationAttr`
-  (pure DER from the option object), and parse additions. Depends only on
-  `asn1.ts` + option shape.
-- `src/asn1.ts` — additive OID constants only.
-- `src/sigverify.ts` — passes parsed fields through to the report; no new logic.
-- `src/signature.ts` / `src/document.ts` — types + gating/validation only.
+Follow the [signing example](../../../README.md#sign-with-cades-attributes)
+to sign, save and reopen the PDF. The [round-trip checks](../notes/2026-12-19-document-timestamps-and-fields.md#check-cades-attributes)
+cover both the CMS and document APIs. They check the decoded values and
+the signature result. Independent validation of the signer's claims is
+outside the scope of these tests.

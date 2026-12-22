@@ -71,8 +71,10 @@ export interface SignOptions {
   /** Digest algorithm for the timestamp message imprint. Default: the signer's
    *  digest algorithm. */
   timestampDigest?: DigestAlgorithm;
-  /** Optional CAdES signed attributes (commitment-type, signer-location).
-   *  Requires `subFilter: 'PAdES'`; throws otherwise. */
+  /** Optional signed commitment and structured location, independent of
+   *  the PDF `location` string. Emitting either requires the effective
+   *  subfilter to be PAdES or signing throws UnsupportedFeatureError.
+   *  An empty object or a location with no supplied fields is ignored. */
   cades?: CadesAttributes;
 }
 

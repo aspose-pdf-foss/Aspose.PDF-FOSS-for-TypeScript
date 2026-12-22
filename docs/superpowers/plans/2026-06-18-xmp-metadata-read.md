@@ -1,5 +1,9 @@
 # XMP Metadata Read Implementation Plan
 
+> The historical API summary below predates `q8t`. The current
+> [clearing methods](../../../README.md#clear-document-metadata) can
+> unlink either document store independently or remove both entries.
+
 > **For agentic workers:** REQUIRED SUB-SKILL: Use superpowers:subagent-driven-development (recommended) or superpowers:executing-plans to implement this plan task-by-task. Steps use checkbox (`- [ ]`) syntax for tracking.
 
 **Goal:** Read the document-level XMP packet at `/Root /Metadata` into a structured `XmpMetadata` (Dublin Core, XMP basic, PDF schema), exposed via `Document.GetXmp()`, using a dependency-free XML scan.

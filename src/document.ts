@@ -2287,7 +2287,9 @@ export class Document {
   /** Validate the document against a curated, machine-decidable subset of
    *  PDF/X (ISO 15930), including explicit '1a:2001' and '3:2002' editions.
    *  The '1a' family accepts a single PDF/X-1a:2001 version entry. Use
-   *  '1a:2001' to require the separate version and conformance entries. */
+   *  '1a:2001' to require the separate version and conformance entries.
+   *  '3' accepts PDF/X-3:2002 or PDF/X-3:2003 in /Info without requiring
+   *  XMP. '4' requires PDF/X-4 in the catalog XMP pdfxid:GTS_PDFXVersion. */
   ValidatePdfX(level: PdfXLevel, options: OperationControlOptions = {}): ValidationReport {
     return runOperation('ValidatePdfX', options, (context) => validatePdfXSteps(this, this.catalog(), level, context));
   }
@@ -3010,10 +3012,11 @@ export class Document {
     if (this.catalog().delete('Metadata')) this.markModified();
   }
 
-  /** Remove all document metadata: drop the /Info dictionary and the catalog's
-   *  /Root /Metadata XMP packet, so /Info and XMP stay consistent (the mirror
-   *  counterpart of SetMetadata <-> SetXmp). An incremental save retains
-   *  earlier revisions, including their metadata. */
+  /** Unlink the trailer's /Info dictionary and the catalog's /Metadata XMP
+   *  packet. Equivalent to calling {@link ClearInfo} and {@link ClearXmp}.
+   *  Missing entries have no effect. Page-level metadata and other references
+   *  to shared streams survive. An incremental save retains earlier revisions
+   *  and their metadata. */
   ClearMetadata(): void {
     this.ClearInfo();
     this.ClearXmp();
@@ -3957,7 +3960,9 @@ export class Document {
    *  encryption, save with recipients and reopen before signing.
    *
    *  `subFilter` selects `adbe.pkcs7.detached` (CMS, default) or
-   *  `ETSI.CAdES.detached` (PAdES — adds the ESS signing-certificate-v2 attr). */
+   *  `ETSI.CAdES.detached` (PAdES — adds the ESS signing-certificate-v2 attr).
+   *  With PAdES, Sign and Certify can include a commitment type and structured
+   *  signer location via `opts.cades`. Read both with {@link VerifySignatures}. */
   async Sign(signer: Signer, opts: SignOptions = {}): Promise<void> {
     await this.signWithOptions(signer, opts, undefined);
   }

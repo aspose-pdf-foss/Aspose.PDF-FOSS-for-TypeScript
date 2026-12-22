@@ -2,10 +2,12 @@
 import { PdfParseError, UnsupportedFeatureError } from './errors.js';
 import type { ComponentSpec } from './jpx.js';
 
-const JP2H = 0x6a703268, JP2C = 0x6a703263, COLR = 0x636f6c72;
+const JP2H = 0x6a703268, JP2C = 0x6a703263, COLR = 0x636f6c72, IHDR = 0x69686472;
 const PCLR = 0x70636c72, CMAP = 0x636d6170, CDEF = 0x63646566;
 
 interface Header {
+  ihdr?: Uint8Array;
+  multipleColors?: boolean;
   colr?: Uint8Array;
   pclr?: Uint8Array;
   cmap?: Uint8Array;
@@ -55,7 +57,11 @@ export function readJp2(bytes: Uint8Array, recover = false): { codestream: Uint8
     if (box.type !== JP2H) continue;
     for (const { type, data } of boxes(box.data)) {
       // Subsequent colr boxes are alternatives. Other mappings are unique.
-      if (type === COLR) header.colr ??= data;
+      if (type === IHDR) header.ihdr = data;
+      if (type === COLR) {
+        if (header.colr) header.multipleColors = true;
+        else header.colr = data;
+      }
       const key = type === PCLR ? 'pclr' : type === CMAP ? 'cmap' : type === CDEF ? 'cdef' : undefined;
       if (!key) continue;
       if (header[key]) throw new PdfParseError(`JPX: duplicate ${key} box`);

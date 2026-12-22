@@ -35,7 +35,7 @@ interface FileSpec {
 
 const fileKeys = ['F', 'UF', 'DOS', 'Mac', 'Unix'];
 
-function hasEmbeddedStream(doc: Document, fs: PdfDict): boolean {
+export function hasEmbeddedStream(doc: Document, fs: PdfDict): boolean {
   const ef = doc.resolve(fs.get('EF'));
   if (!isDict(ef)) return false;
   return fileKeys.some(key => isStream(doc.resolve(ef.get(key))));

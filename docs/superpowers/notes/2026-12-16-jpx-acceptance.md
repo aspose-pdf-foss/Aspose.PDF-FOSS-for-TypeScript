@@ -34,6 +34,29 @@ independently of the 28 extension cases below.
    The [JPEG optimizer](2026-12-19-image-optimization.md#check-what-stayed-in-the-pdf)
    skips these streams even when strict decoding succeeds.
 
+## Verify three quality layers
+
+For `pol`, use the [two committed codestreams](../../../test/fixtures/jpx/PROVENANCE.md#three-quality-layers)
+from `db45c700`. The [offline transcoder](../../../scripts/jpx-relayer.mjs)
+landed in `892fbb05`. Regeneration is unnecessary for these checks.
+
+1. Read each stream's COD marker with `parseCodestream` from
+   [jpx.ts](../../../src/jpx.ts). Require `cod.layers === 3` independently
+   of the pixel comparison.
+2. Wrap each stream using `buildSingleImagePdfWithCm` as in the
+   [render test](../../../test/jpx-render.test.ts). Set `width` and
+   `height` to 16, `bits` to 8, `filter` to `'JPXDecode'` and `raw` to
+   the stream. Choose `'DeviceGray'` or `'DeviceRGB'` to match the input.
+3. Open the PDF and compare `Pages[0].Images[0].Decode()` and
+   `DecodeJpx().data` with the corresponding reference. On 2026-12-21
+   both APIs matched all 256 grayscale bytes and all 768 RGB bytes.
+   The hashes in the fixture table were computed from the committed
+   codestreams. This check did not rerun the OpenJPEG generator.
+
+```sh
+npm test -- test/jpx.test.ts test/jpx-relayer.test.ts test/jpx-render.test.ts
+```
+
 ## Pixel results
 
 | Cases | Required | Observed |

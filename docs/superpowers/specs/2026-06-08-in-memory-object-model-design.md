@@ -102,8 +102,10 @@ Every mutation writes straight into the live `objects` map / `trailer`.
 - `SetMetadata(update)`: resolve (or lazily create) the live `/Info` dict, give
   it an object number in the map, ensure `trailer` references it, then
   `applyUpdate` mutates that dict in place.
-- `ClearMetadata()`: delete `/Info` from the trailer and drop the dict from the
-  map. Reachable-from-Root serialization then naturally omits it.
+- [ClearMetadata](../../../README.md#clear-document-metadata) unlinks trailer
+  `/Info` and, since `q8t`, catalog `/Metadata`. A standalone save omits
+  unreachable objects. Shared references and earlier incremental revisions
+  can retain the original data.
 - `GetMetadata()` reads the live `/Info` directly, so a `SetMetadata` is
   observable immediately — no save/reload.
 

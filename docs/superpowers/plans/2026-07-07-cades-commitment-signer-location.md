@@ -1,5 +1,10 @@
 # CAdES commitment-type + signer-location signed attributes — Implementation Plan
 
+> **Historical plan for `38p`.** See the [current example](../../../README.md#sign-with-cades-attributes)
+> and [verification cases](../notes/2026-12-19-document-timestamps-and-fields.md#check-cades-attributes).
+> Only attributes that would be emitted require PAdES. Both signing
+> methods take the signer first and the options second.
+
 > **For agentic workers:** REQUIRED SUB-SKILL: Use superpowers:subagent-driven-development (recommended) or superpowers:executing-plans to implement this plan task-by-task. Steps use checkbox (`- [ ]`) syntax for tracking.
 
 **Goal:** Add optional CAdES `commitment-type-indication` and `signer-location` signed attributes to the PAdES signature path, and surface them read-only through `VerifySignatures`.

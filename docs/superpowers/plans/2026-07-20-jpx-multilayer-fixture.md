@@ -2,7 +2,9 @@
 
 > **Historical plan from July 2026.** For current support and limitations,
 > see the [JPEG 2000 guide](../../../README.md#jpeg-2000-decoding) and the
-> [December acceptance results](../notes/2026-12-16-jpx-acceptance.md).
+> [three-layer acceptance results](../notes/2026-12-16-jpx-acceptance.md#verify-three-quality-layers).
+> `pol` shipped the [grayscale and RGB fixtures](../../../test/fixtures/jpx/PROVENANCE.md#three-quality-layers).
+> The checked-in streams suffice for testing without a generator install.
 
 > **For agentic workers:** REQUIRED SUB-SKILL: Use superpowers:subagent-driven-development (recommended) or superpowers:executing-plans to implement this plan task-by-task. Steps use checkbox (`- [ ]`) syntax for tracking.
 

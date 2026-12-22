@@ -438,7 +438,9 @@ Co-Authored-By: Claude Opus 4.8 <noreply@anthropic.com>"
 
 ## Notes / follow-ups
 
-- **`ClearMetadata` is unchanged** (still `/Info`-only). Clearing XMP too could be a future enhancement; left out to preserve existing behavior and tests.
+- **Follow-up shipped (`q8t`).** [ClearMetadata](../../../README.md#clear-document-metadata)
+  now unlinks both Info and catalog XMP. Use `ClearInfo()` to retain XMP.
+  The [packet tests](../../../test/xmp-raw.test.ts) cover shared references.
 - **`buildXmp` rebuilds from structured fields** and does not preserve unknown/custom XMP schemas present in a read packet's `raw`. This matches the design spec's "v1 reads/writes the known schemas; raw preserved for round-tripping but not structurally edited beyond those schemas."
 - **Dates:** `SetXmp` mirrors a `Date` `createDate` to `/Info` via `applyUpdate` (proper `D:` format); a pre-formatted ISO **string** is stored verbatim. Prefer `Date` values for clean `/Info` dates.
 - **Author mapping is heuristic:** `/Author` splits on `,` to `dc:creator` items and joins with `, ` on the way back, so a single author with a comma in their name is not perfectly preserved. Acceptable per spec.

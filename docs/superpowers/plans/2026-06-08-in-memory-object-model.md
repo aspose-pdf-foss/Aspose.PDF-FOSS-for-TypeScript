@@ -1,5 +1,8 @@
 # In-Memory PDF Object Model Implementation Plan
 
+> The Info-only clearing steps predate `q8t`. See [current clearing behavior](../../../README.md#clear-document-metadata)
+> for catalog XMP, shared streams and earlier revisions.
+
 > **For agentic workers:** REQUIRED SUB-SKILL: Use superpowers:subagent-driven-development (recommended) or superpowers:executing-plans to implement this plan task-by-task. Steps use checkbox (`- [ ]`) syntax for tracking.
 
 **Goal:** Replace the file-backed (incremental-update) PDF engine with a single in-memory object model where `Open` eagerly parses everything into a live `Map<number, PdfObject>`, every mutation writes directly into that map, and `Save` mark-sweeps + renumbers it to bytes.

@@ -51,6 +51,13 @@ fresh dictionary.
 
 ## Checking the stored bits
 
+For an ordinary one-bit DeviceGray row, covering the left four white
+pixels turns `FF` into `0F` under the default mapping. The
+[reopen checks for ordinary images](../notes/2026-12-16-redaction-coverage.md#partial-inline-images)
+also cover RGB, rotation, JPEG fallback and a decode failure.
+
+### Stencils
+
 Cover the left half of an eight-pixel row that initially paints
 everywhere. With the default `[0 1]` mapping, zero paints and the
 byte changes from `00` to `F0`. With `[1 0]`, one paints and the byte

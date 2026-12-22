@@ -1,7 +1,7 @@
 import { describe, it, expect } from 'vitest';
 import { Document } from '../src/document.js';
 import { decodePng } from './helpers/decode-png.js';
-import { buildMeshPdf } from './helpers/build-mesh-pdf.js';
+import { buildMeshPdf, type MeshOpts } from './helpers/build-mesh-pdf.js';
 
 /**
  * Gouraud mesh shadings, types 4 and 5 (4gtd.4).
@@ -27,14 +27,15 @@ const at = (pdf: Uint8Array) => {
 };
 
 /** A big triangle with one pure-colour vertex each. */
-const RGB_TRIANGLE = buildMeshPdf({
+const triangle: MeshOpts = {
   type: 4,
   vertices: [
     { flag: 0, x: 10, y: 10, comps: [1, 0, 0] },
     { flag: 0, x: 190, y: 10, comps: [0, 1, 0] },
     { flag: 0, x: 100, y: 190, comps: [0, 0, 1] },
   ],
-});
+};
+const RGB_TRIANGLE = buildMeshPdf(triangle);
 
 describe('ShadingType 4 — free-form Gouraud triangles', () => {
   it('interpolates the three vertex colours across the triangle', () => {
@@ -164,6 +165,82 @@ function squareBoundary(x0: number, y0: number, s: number): [number, number][] {
 }
 
 const R = [1, 0, 0], G = [0, 1, 0], B = [0, 0, 1], Y = [1, 1, 0];
+
+describe('mesh pattern coverage (bir1)', () => {
+  const background = [1, 0, 1], magenta = [255, 0, 255, 255];
+  const bbox = [40, 40, 160, 160];
+  const rotate = [0.6, 0.6, -0.6, 0.6, 100, -20];
+  const skew = [1, 0, 0.5, 1, -50, 0];
+  const saved = (opts: MeshOpts) => Document.Open(buildMeshPdf({ background, ...opts })).Save();
+
+  it('fills only uncovered pattern samples, applying constant alpha once', () => {
+    const pattern = at(saved({ ...triangle, pattern: true, alpha: 0.5 }));
+    const direct = at(saved({ ...triangle, alpha: 0.5 }));
+    expect(direct(5, 5)).toEqual(WHITE);
+    expect(pattern(5, 5)).toEqual([255, 128, 255, 255]);
+    expect(pattern(100, 100)).toEqual(direct(100, 100));
+    expect(pattern(100, 100)[0]).toBeLessThan(180);
+  });
+
+  it('respects the fill path for both gaps and triangles, even inside its bounding rectangle', () => {
+    const fillPath = '11 11 m 190 11 l 11 190 l h';
+    const pattern = { ...triangle, pattern: true, fillPath };
+    const sample = at(saved(pattern));
+    expect(sample(20, 150)).toEqual(magenta);
+    expect(sample(180, 150)).toEqual(WHITE);
+    expect(sample(100, 130)).toEqual(WHITE);
+    expect(sample(70, 50)).toEqual(at(RGB_TRIANGLE)(70, 50));
+    expect(at(saved({ ...pattern, background: undefined }))(20, 150)).toEqual(WHITE);
+  });
+
+  it.each([
+    { matrix: rotate, outsideY: 50 },
+    { matrix: skew, outsideY: 150 },
+  ])('clips mesh and background to the transformed box $matrix', ({ matrix, outsideY }) => {
+    // At 72 dpi both outside probes lie inside the enclosing device rectangle.
+    // (142,52) hits the triangle, (50,outsideY) misses it. See the Poppler probes.
+    for (const pattern of [false, true]) {
+      const sample = at(saved({ ...triangle, bbox, matrix, pattern }));
+      expect(sample(142, 52)).toEqual(WHITE);
+      expect(sample(50, outsideY)).toEqual(WHITE);
+      expect(sample(100, 150)).toEqual(pattern ? magenta : WHITE);
+      expect(sample(100, 100)[0]).toBeLessThan(80);
+    }
+  });
+
+  it('keeps the corners of rotated SVG patches transparent at both resolutions', () => {
+    for (const pattern of [false, true]) {
+      const doc = Document.Open(saved({ ...triangle, bbox, matrix: rotate, pattern }));
+      for (const scale of [1, 2]) {
+        const bundle = doc.ToSvgBundle({ patchDpi: 72 * scale });
+        const png = decodePng([...bundle.files].find(([path]) => path.endsWith('.png'))![1]);
+        // The rotated square's device bounds run from (28,28) to (172,172).
+        expect([png.width, png.height]).toEqual([144 * scale, 144 * scale]);
+        const sample = (x: number, y: number) => png.at((x - 28) * scale, (172 - y) * scale);
+        expect(sample(142, 52)[3]).toBe(0);
+        expect(sample(50, 50)[3]).toBe(0);
+        expect(sample(100, 150)).toEqual(pattern ? magenta : [0, 0, 0, 0]);
+        expect(sample(100, 100)[3]).toBe(255);
+      }
+    }
+  });
+
+  it('fills gaps for Gouraud and patch meshes while preserving their colors', () => {
+    const boundary = squareBoundary(40, 40, 40);
+    const interior: [number, number][] = [[80, 80], [120, 80], [120, 120], [80, 120]];
+    const meshes: MeshOpts[] = [
+      triangle,
+      { type: 5, vertices: [40, 160].flatMap(y => [40, 160].map(x => ({ x, y, comps: G }))) },
+      { type: 6, patches: [{ points: boundary, colors: [G, G, G, G] }] },
+      { type: 7, patches: [{ points: [...boundary, ...interior], colors: [G, G, G, G] }] },
+    ];
+    for (const mesh of meshes) {
+      const sample = at(saved({ ...mesh, pattern: true }));
+      expect(sample(5, 5)).toEqual(magenta);
+      expect(sample(100, 100)).toEqual(at(saved(mesh))(100, 100));
+    }
+  });
+});
 
 describe('ShadingType 6 — Coons patch meshes', () => {
   it('interpolates the four corner colours across the patch', () => {

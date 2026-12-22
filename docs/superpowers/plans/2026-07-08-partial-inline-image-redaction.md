@@ -1,5 +1,7 @@
 # Partial inline image redaction (BI…EI) Implementation Plan
 
+> For the shipped `357` behavior, [decode the saved inline samples](../notes/2026-12-16-redaction-coverage.md#partial-inline-images).
+
 > **Historical plan.** `357` shipped. `2zs` superseded the mask rejection cases below. Check [both stencil mappings after saving](../notes/2026-12-16-redaction-coverage.md#inline-image-masks). Rotated inline placements are also supported.
 
 > **For agentic workers:** REQUIRED SUB-SKILL: Use superpowers:subagent-driven-development (recommended) or superpowers:executing-plans to implement this plan task-by-task. Steps use checkbox (`- [ ]`) syntax for tracking.

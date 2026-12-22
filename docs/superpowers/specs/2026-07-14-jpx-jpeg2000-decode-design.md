@@ -130,6 +130,8 @@ Use the regeneration instructions in [the generator](../../../scripts/gen-jpx-fi
 It loads `@cornerstonejs/codec-openjpeg` only for offline fixture creation.
 [The re-layering script](../../../scripts/jpx-relayer.mjs) creates multi-layer
 inputs and the generator checks them against OpenJPEG before writing.
+For `pol`, check the [three-layer fixture hashes and reference samples](../../../test/fixtures/jpx/PROVENANCE.md#three-quality-layers).
+Only the complete decode has a sample guarantee for these two inputs.
 The [extension corpus](../../../test/fixtures/jpx/PROVENANCE.md) is maintained
 separately. Local tests use the checked-in bytes.
 

@@ -48,6 +48,16 @@ The validation and conversion tests share the library validator. Agreement
 within this suite covers the implemented rules. An independent conformance
 assessment requires a separate validator.
 
+## PDF/X identification
+
+Run the [family checks](../../../README.md#check-pdfx-3-and-pdfx-4-identification)
+before testing output conditions. In `34f`, the X-3:2002 file passes
+`ValidatePdfX('3')` with `GetXmp().raw === undefined`. In `34i`, the X-4
+file passes `ValidatePdfX('4')` with `GetXmp().pdfxVersion === 'PDF/X-4'`.
+Check the [negative controls and evidence limits](../../../test/fixtures/pdfx/PROVENANCE.md#compare-x-3-and-x-4-identification)
+as well. Both PDFs carry profiles, and only the X-3 file in this pair has
+a recorded independent preflight result.
+
 ## PDF/X output conditions
 
 For `ww8`, run the [X-1a declaration comparison](../../../test/fixtures/pdfx/PROVENANCE.md#check-the-x-1a-declaration)
