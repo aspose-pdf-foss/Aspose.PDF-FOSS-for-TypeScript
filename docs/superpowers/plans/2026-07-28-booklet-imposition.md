@@ -1,5 +1,10 @@
 # Booklet (saddle-stitch) imposition (`doc.Booklet`) Implementation Plan
 
+> The fixtures below use unrotated pages. For quarter turns, check
+> [cover placement](../notes/2026-12-19-proof-sheets-and-text.md#quarter-turns-on-printed-sheets)
+> against the corrected import transform (`eibe`). Default cell dimensions
+> still come from the first unrotated CropBox.
+
 > **For agentic workers:** REQUIRED SUB-SKILL: Use superpowers:subagent-driven-development (recommended) or superpowers:executing-plans to implement this plan task-by-task. Steps use checkbox (`- [ ]`) syntax for tracking.
 
 **Goal:** `doc.Booklet(opts)` imposes a document's pages as a saddle-stitch

@@ -6,10 +6,12 @@
 
 /** Options for {@link Document.Booklet}. */
 export interface BookletOptions {
-  /** Binding edge. 'right' mirrors every side for an RTL book. Default 'left'. */
+  /** Binding edge. 'right' swaps the cells and keeps the artwork upright. Default 'left'. */
   binding?: 'left' | 'right';
-  /** Output sheet size [w, h]; default = [2*W + 2*margin + gutter, H + 2*margin]
-   *  from the first source page's CropBox. */
+  /** Sheet size in points. Defaults to [2*W + 2*margin + gutter, H + 2*margin]
+   *  using the first page's unrotated CropBox. Each page is rotated before
+   *  fitting. Two 100 × 70 pages rotated 90° fit a 140 × 100 sheet at
+   *  original scale with zero margins, gutter and creep. */
   pageSize?: [number, number];
   /** Outer margin in points around both cells. Default 0. */
   margin?: number;

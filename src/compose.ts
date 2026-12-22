@@ -54,10 +54,12 @@ export function importMatrix(rotate: number, box: number[]): Matrix {
   const w = x1 - x0, h = y1 - y0;
   const t: Matrix = [1, 0, 0, 1, -x0, -y0]; // CropBox origin -> (0,0)
   let rot: Matrix;
+  // /Rotate is clockwise in the form's Y-up coordinates. A quarter turn
+  // maps (x, y) to (y, w - x) at 90° and (h - y, x) at 270°.
   switch (rotate) {
-    case 90:  rot = [0, 1, -1, 0, h, 0]; break;
+    case 90:  rot = [0, -1, 1, 0, 0, w]; break;
     case 180: rot = [-1, 0, 0, -1, w, h]; break;
-    case 270: rot = [0, -1, 1, 0, 0, w]; break;
+    case 270: rot = [0, 1, -1, 0, h, 0]; break;
     default:  rot = [1, 0, 0, 1, 0, 0];
   }
   return mul(t, rot); // t then rot
@@ -121,7 +123,8 @@ export interface StampWithOptions {
   rect?: [number, number, number, number];
   /** Constant opacity 0..1 (reuses /ExtGState). Default 1 (opaque). */
   opacity?: number;
-  /** Extra clockwise rotation of the placed content, in degrees. Default 0. */
+  /** Extra clockwise degrees after the source page's /Rotate and before
+   *  fitting to the target rectangle. Default 0. */
   rotate?: 0 | 90 | 180 | 270;
 }
 
@@ -205,7 +208,8 @@ export interface OverlayOptions {
   rect?: [number, number, number, number];
   /** Constant opacity 0..1 (reuses /ExtGState). Default 1 (opaque). */
   opacity?: number;
-  /** Extra clockwise rotation of the placed content, in degrees. Default 0. */
+  /** Extra clockwise degrees after the source page's /Rotate and before
+   *  fitting to each target rectangle. Default 0. */
   rotate?: 0 | 90 | 180 | 270;
 }
 
@@ -248,8 +252,9 @@ export interface NUpBorder {
 }
 
 export interface NUpOptions {
-  /** Sheet [width, height] in points. Defaults to the first CropBox dimensions
-   *  per cell plus margins and gutters. Leave positive space for each cell. */
+  /** Sheet [width, height] in points. Each cell defaults to the first page's
+   *  unrotated CropBox size. Margins and gutters add to the default sheet size.
+   *  For an explicit sheet size, leave positive space for each cell. */
   pageSize?: [number, number];
   /** Outer margin in points around the whole grid. Default 0. */
   margin?: number;

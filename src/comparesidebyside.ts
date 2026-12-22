@@ -10,8 +10,9 @@
  *
  * A page is placed as a Form XObject by `compose.ts`'s `importPageAsXObject`,
  * at full size, and a mark moves by exactly the transform the page did —
- * `importMatrix` (CropBox origin and `/Rotate`) then the sheet offset — so a
- * mark lands where `Search` on the result sheet finds the same word.
+ * `importMatrix` (CropBox origin and clockwise `/Rotate`) then the sheet
+ * offset. For quarter turns, verify bounds from the original text span.
+ * A rotated search quad can have zero width.
  *
  * Tagged output (`aq4a.7`) carries both documents' structure. The two pages on
  * a sheet each number their marked content from 0, and a sheet has ONE MCID
@@ -42,7 +43,7 @@ import { isDict, isName, isRef, isStream, type PdfDict, type PdfObject, type Pdf
 export interface SideBySideOptions {
   /** Options for the text comparison the marks come from. */
   compare?: CompareTextOptions;
-  /** Space between the two pages, in points. Default 20. */
+  /** Space between the displayed CropBoxes, in points. Default 20. */
   gap?: number;
   /** `'annotations'` (the default) marks each change with a highlight
    *  annotation whose note says what was deleted or inserted; `'content'`

@@ -62,7 +62,11 @@ Algorithm:
 3. **Build the Form XObject dictionary.**
    - `/Type /XObject`, `/Subtype /Form`, `/FormType 1`.
    - `/BBox` is the source CropBox.
-   - `/Matrix` translates the CropBox origin and accounts for `/Rotate`.
+   - `/Matrix` subtracts the CropBox origin, then applies clockwise `/Rotate`
+     in PDF coordinates. For a crop of width W and height H, the local
+     point (x, y) becomes (y, W − x) at 90° or (H − y, x) at 270°.
+     [Verify the placement and comparison marks](../notes/2026-12-19-composition-and-navigation.md#import-and-place-a-page)
+     after reopening (`eibe`).
    - `/Resources` contains the copied graph.
 4. Allocate and return the XObject `PdfRef` in `target`.
 
@@ -147,9 +151,11 @@ pages: create one output sheet, import each source page as an XObject, and place
 it scaled-to-fit into its grid cell (preserving aspect ratio, centered in the
 cell). The last sheet may be partly empty. The source document is unmodified.
 Both dimensions must be positive integers. An empty source or invalid
-grid throws `RangeError`. The first CropBox supplies the default cell
-dimensions. The default sheet size adds the margins and gutters around
-those cells. Original labels and named destinations stay in the source.
+grid throws `RangeError`. The first unrotated CropBox supplies the default
+cell dimensions. The default sheet size adds margins and gutters around
+those cells. The [rotated sheet example](../../../README.md#size-a-sheet-for-rotated-pages)
+shows how to keep a quarter-turned page at original scale. Original
+labels and named destinations stay in the source.
 
 ### A4 — `page.Resize` / `page.Scale`
 

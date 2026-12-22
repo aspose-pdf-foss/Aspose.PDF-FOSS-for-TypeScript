@@ -50,8 +50,8 @@ describe('importPageAsXObject', () => {
     const src = Document.Open(buildComposeSource(90)); // CropBox [0 0 200 100], w=200 h=100
     const ref = importPageAsXObject(target, src.Pages[0]);
     const d = (target.resolve(ref) as PdfStream).dict;
-    // translate(0,0) then rotate 90 -> [0,1,-1,0, h, 0] with h=100
-    expect(d.get('Matrix')).toEqual([0, 1, -1, 0, 100, 0]);
+    // Clockwise in PDF coordinates maps (x, y) to (y, 200 - x).
+    expect(d.get('Matrix')).toEqual([0, -1, 1, 0, 0, 200]);
   });
 
   it('round-trips: imported XObject survives Save/Open', () => {

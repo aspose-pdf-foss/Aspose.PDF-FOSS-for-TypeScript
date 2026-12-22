@@ -2,6 +2,8 @@
 
 > Historical plan for `639.2`. For current resource, rotation and underlay
 > checks, see [import and place a page](../notes/2026-12-19-composition-and-navigation.md#import-and-place-a-page).
+> The matrix and test below include the `eibe` correction from `0f8d932a`.
+> [Rendered sheets](../../../test/compose-rotation.test.ts) verify the direction of both quarter turns.
 
 > **For agentic workers:** REQUIRED SUB-SKILL: Use superpowers:subagent-driven-development (recommended) or superpowers:executing-plans to implement this plan task-by-task. Steps use checkbox (`- [ ]`) syntax for tracking.
 
@@ -239,8 +241,8 @@ describe('importPageAsXObject', () => {
     const src = Document.Open(buildComposeSource(90)); // CropBox [0 0 200 100], w=200 h=100
     const ref = importPageAsXObject(target, src.Pages[0]);
     const d = (target.resolve(ref) as { dict: Map<string, unknown> }).dict;
-    // translate(0,0) then rotate 90 -> [0,1,-1,0, h, 0] with h=100
-    expect(d.get('Matrix')).toEqual([0, 1, -1, 0, 100, 0]);
+    // Clockwise in PDF coordinates maps (x, y) to (y, 200 - x).
+    expect(d.get('Matrix')).toEqual([0, -1, 1, 0, 0, 200]);
   });
 
   it('round-trips: imported XObject survives Save/Open', () => {
@@ -305,9 +307,9 @@ function importMatrix(rotate: number, box: number[]): Matrix {
   const t: Matrix = [1, 0, 0, 1, -x0, -y0]; // CropBox origin -> (0,0)
   let rot: Matrix;
   switch (rotate) {
-    case 90:  rot = [0, 1, -1, 0, h, 0]; break;
+    case 90:  rot = [0, -1, 1, 0, 0, w]; break;
     case 180: rot = [-1, 0, 0, -1, w, h]; break;
-    case 270: rot = [0, -1, 1, 0, 0, w]; break;
+    case 270: rot = [0, 1, -1, 0, h, 0]; break;
     default:  rot = [1, 0, 0, 1, 0, 0];
   }
   return mul(t, rot); // t then rot

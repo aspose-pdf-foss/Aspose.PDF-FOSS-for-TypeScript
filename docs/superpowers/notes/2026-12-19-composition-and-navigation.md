@@ -26,9 +26,20 @@ Matching resource names alone do not prove sharing.
 3. Test `Overlay` with a two-page source document and then its second
    `Page`. Check that a document argument uses only page 1. Include an
    invalid target number to verify that selection fails before placement.
+4. Compare a 270° overlay with the displayed source. A stamp of that
+   page with an extra 90° clockwise turn should match the upright source.
+   Check [booklet and N-up placement](2026-12-19-proof-sheets-and-text.md#quarter-turns-on-printed-sheets)
+   and [side-by-side highlights](../../../test/compare-side-by-side.test.ts)
+   after saving. For the comparison fixture's CropBox `[10, 150, 280, 290]`,
+   a 90° turn maps (x, y) to (y − 150, 280 − x) before the sheet offset.
+   The deleted word `quick` should have bounds `[110, 219.98, 120, 243.32]`.
+   Add 140 pt for the left page and 20 pt for the gap to position the
+   inserted word `slow` at `[270, 223.32, 280, 243.32]`. Derive these
+   bounds from the word spans. A rotated search quad can have zero width.
 
 ```sh
 npm test -- test/compose-import.test.ts test/compose-prepend.test.ts test/compose-stamp.test.ts test/compose-overlay.test.ts test/content-stamps.test.ts
+npm test -- test/compose-rotation.test.ts test/nup.test.ts test/booklet.test.ts test/compare-side-by-side.test.ts
 ```
 
 ## Match pages by index across documents
@@ -46,7 +57,7 @@ next source in place and that each source still saves to the same bytes.
 Repeat with `missing: 'error'` and unequal counts to check rejection.
 The [version tests](../../../test/save-version.test.ts) check the saved
 header when one source uses PDF 2.0. Empty sources contribute no version
-or slot size. See the [N-up orientation check](2026-12-19-proof-sheets-and-text.md#occupied-cells-on-a-proof-sheet)
+or slot size. See the [N-up orientation check](2026-12-19-proof-sheets-and-text.md#quarter-turns-on-printed-sheets)
 for the separate grid operation.
 
 ## Compare page proportions and geometry

@@ -66,6 +66,10 @@ when an ordinary unreadable attachment would yield an unresolved result.
 
 [Compare `StampWith` and `Overlay`](2026-12-19-composition-and-navigation.md#import-and-place-a-page)
 to check a removable placement separately from a shared Form reference.
+For a rotated source, check its displayed orientation before applying
+the optional clockwise `rotate` value. The [stamp test](../../../test/compose-rotation.test.ts)
+combines 270° on the page with 90° on the placement and compares the
+reopened pixels with the upright source.
 
 `n4mi.3` shipped in `af1c5cd1`. The [README example](../../../README.md#remove-content-stamps-by-id)
 lists the underlay first. Removing numeric `7` returns 2, then 0, and

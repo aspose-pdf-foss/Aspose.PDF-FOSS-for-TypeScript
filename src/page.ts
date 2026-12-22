@@ -224,7 +224,8 @@ export class Page {
     return this.CropBox;
   }
 
-  /** Clockwise rotation in degrees, normalized to 0/90/180/270; inherited. */
+  /** Inherited clockwise display rotation in degrees, normalized modulo 360.
+   *  Use 0, 90, 180 or 270. The CropBox stays in unrotated PDF coordinates. */
   get Rotate(): number {
     const r = this.inherited('Rotate');
     if (typeof r !== 'number') return 0;
@@ -1212,10 +1213,10 @@ export class Page {
 
   /** Copy page content and resources from this or another document into a
    *  Form XObject. Annotations and widgets stay on the source. The artwork
-   *  fills `rect` or this page's CropBox, stretching if proportions differ.
-   *  The default draws on top. Use `mode: 'underlay'` to draw behind,
-   *  `rotate` for extra clockwise quarter turns and `stampId` to move,
-   *  hide, show or remove the placement after saving. */
+   *  follows the source page's clockwise rotation plus any extra `rotate`.
+   *  It fills `rect` or this page's CropBox, stretching if proportions differ.
+   *  The default draws on top. Use `mode: 'underlay'` to draw behind.
+   *  Supply `stampId` to move, hide, show or remove the placement after saving. */
   StampWith(src: Page, opts?: StampWithOptions): void {
     stampWith(this.doc, this, src, opts ?? {});
   }

@@ -33,12 +33,30 @@ override, then compare omitted and disabled frames. Check invalid widths
 and RGB triples before allocating output sheets. The [N-up tests](../../../test/nup.test.ts)
 also compare saved bytes with and without explicit `false`.
 
-Check quarter turns separately (`eibe`). Place an asymmetric red mark on
-a 100 × 70 page, rotate it 90° or 270° and run
-`NUp(1, 1, { pageSize: [70, 100] })`. Compare the reopened sheet with
-the rendered source. The grid can reverse the quarter turn. The
-[matching-page operation](2026-12-19-composition-and-navigation.md#match-pages-by-index-across-documents)
-uses its own rotation matrix and matches the source at all four rotations.
+## Quarter turns on printed sheets
+
+The [README example](../../../README.md#size-a-sheet-for-rotated-pages)
+draws a 20 × 10 red rectangle at (10, 20). The [rotation tests](../../../test/compose-rotation.test.ts)
+move it to (21, 43) inside the offset CropBox `[11, 23, 111, 93]`.
+Both cases have the same visible geometry. The `eibe` fix in `0f8d932a`
+corrects the 90° and 270° placements and leaves 0° and 180° unchanged.
+
+Save and reopen each one-cell sheet and compare every pixel with the
+displayed source at one pixel per point. Count columns and rows from
+zero at the top left. Each range includes both endpoints.
+
+| Source rotation | Explicit sheet size | Red columns | Red rows |
+|---|---|---|---|
+| 0° | 100 × 70 | 10–29 | 40–49 |
+| 90° | 70 × 100 | 20–29 | 10–29 |
+| 180° | 100 × 70 | 70–89 | 20–29 |
+| 270° | 70 × 100 | 40–49 | 70–89 |
+
+At 90° the default left-bound booklet places the mark in columns 90–99
+on the front of a 140 × 100 sheet. Omit `pageSize` to check the default
+100 × 70 cells. The artwork scales by 0.7 with 25.5 pt of space on each
+side. Check [stamps and comparison marks](2026-12-19-composition-and-navigation.md#import-and-place-a-page)
+separately because they use different target rectangles.
 
 ## Rotation and overflow
 
@@ -106,5 +124,5 @@ npm test -- test/metrics.test.ts test/std14-widths.test.ts test/form-appearance.
 ## Focused tests
 
 ```sh
-npm test -- test/nup.test.ts test/textblock.test.ts test/std14-widths.test.ts test/font-program-widths.test.ts test/readme-api.test.ts
+npm test -- test/nup.test.ts test/compose-rotation.test.ts test/booklet.test.ts test/textblock.test.ts test/std14-widths.test.ts test/font-program-widths.test.ts test/readme-api.test.ts
 ```

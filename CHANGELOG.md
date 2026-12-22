@@ -1513,6 +1513,13 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ### Fixed
 
+- **[N-up sheets preserve the displayed page orientation](README.md#size-a-sheet-for-rotated-pages).**
+  Pages rotated 90° or 270° appeared upside down on the sheet because
+  the importer turned them in the opposite direction. The correction also
+  applies to booklets, stamps, overlays and side-by-side comparisons,
+  including their change marks. Reopened one-cell sheets match the source
+  pixel for pixel at all four rotations with an offset CropBox. (eibe)
+
 - **[Barcode labels share the symbol's marking](README.md#tag-drawings-and-mark-decoration).**
   `Page.AddBarcode` left the human-readable label outside the tag or
   artifact, causing an `UntaggedContent` warning even when the bars were

@@ -134,7 +134,8 @@ Printed duplex and folded down the middle, this reads 1..8 in order.
 
 ## Geometry
 
-From the first source page's CropBox `W x H` (CropBox falls back to MediaBox):
+Use the first source page's unrotated CropBox dimensions `W x H`, falling
+back to the MediaBox when needed.
 
 ```
 sheetW = 2*W + 2*margin + gutter        (unless pageSize overrides)
@@ -143,8 +144,12 @@ cellW  = (sheetW - 2*margin - gutter) / 2
 cellH  = sheetH - 2*margin
 ```
 
-This is exactly `NUp(2, 1)`'s formula, so the two features stay dimensionally
-consistent.
+This is also the formula for `NUp(2, 1)`. Apply clockwise page rotation
+before fitting the artwork in each cell. With zero margins, gutter and
+creep, two 100 × 70 crops rotated 90° fill a 140 × 100 sheet at original
+scale. The [cover example](../../../README.md#size-a-sheet-for-rotated-pages)
+and [placement check](../notes/2026-12-19-proof-sheets-and-text.md#quarter-turns-on-printed-sheets)
+show where the first page lands (`eibe`).
 
 Each printed side becomes one output page built the way `NUp` builds a sheet:
 `/Type /Page`, `/Parent` the new root, `/MediaBox` **and** `/CropBox` both

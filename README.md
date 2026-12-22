@@ -411,7 +411,13 @@ flowchart TD
   [Resize or scale](#resize-or-scale-a-page) existing pages in place,
   [mix fixed and percentage margins](#mix-fixed-and-percentage-page-margins)
   or [split a page across full-size sheets](#slice-pages-at-unequal-heights).
-- **Booklets** — `doc.Booklet(opts?)` imposes the pages as a saddle-stitch booklet into a **new** `Document` — padded to a multiple of 4 and reordered so printing duplex and folding down the middle reads in sequence, two pages per printed side (`binding` for an RTL book, `pageSize`, `margin`, `gutter`, and `creep` to compensate for the fore-edge push-out of nested sheets). By default the whole book is one signature; `sheetsPerSignature` splits it into several separately-folded signatures (40 nested sheets is not physically foldable), the last one short unless `padSignatures` pads every signature full.
+- **Booklets** — `doc.Booklet(opts?)` creates a new document for duplex printing
+  and saddle stitching. It pads the page count to a multiple of four and places
+  two pages on each side in fold order. [Size the sheet for rotated pages](#size-a-sheet-for-rotated-pages)
+  with `pageSize`, `margin` and `gutter`. Use `binding: 'right'` for right-to-left
+  books and `creep` to compensate for the thickness of nested sheets.
+  By default the whole book folds as one signature. Set `sheetsPerSignature`
+  to fold smaller groups separately and `padSignatures: true` to fill the last group.
 - **Page decoration** — `doc.AddWatermark(opts)` stamps a repeating text or image watermark across a page range (exactly one of `text`/`image`), `doc.AddHeaderFooter(opts)` fills up to three cells per band (`header`/`footer` × `left`/`center`/`right`), and `doc.AddBatesNumbering(opts?)` stamps a Bates sequence, returning the next unused number so a run chains across a document set. Text carries `{page}`/`{total}`/`{label}`/`{date}`/`{time}` tokens (and `{bates}`), resolved per page; an unknown token throws rather than stamping literal text. Pages are selected with a 1-based array or a range string (`'1-5,8,12-'`). Positioning presets (`diagonal`, `center`, the four corners and edge centers) anchor to the page **as displayed**, so stamps land correctly and upright regardless of `/Rotate` or a non-zero CropBox origin, with `opacity`, `rotate`, `margin`, and overlay/underlay options. A diagonal watermark auto-fits to the page diagonal; an image watermark is embedded once and shared across every stamped page. Pass `artifact: true` to any of the three to write each stamp as a typed pagination artifact — `/Artifact <</Type /Pagination /Subtype /Watermark>>`, or `/Header` or `/Footer` with its `/Attached` edge — which `page.Artifacts` then reports and which a tagged document does not count as untagged content. A Bates number takes Header or Footer from its band, and no subtype at `center` or `diagonal`. Off by default, so existing output is unchanged.
 - **[Text extraction](#extract-text)** — `page.GetText()` reads text in
   reading order, including Form XObjects and invisible OCR text. Use
@@ -2369,6 +2375,12 @@ underlay. The source CropBox and rotation define the artwork. Use
 `[x0, y0, x1, y1]`, defaulting to the target CropBox. The artwork fills
 both dimensions independently. Match the rotated aspect ratio to avoid
 stretching, as in the 200 × 50 rectangles above.
+
+For example, a source with `Rotate = 270` appears a quarter turn
+counterclockwise on an upright target. Adding `{ rotate: 90 }` brings
+the artwork back to its unrotated orientation. Supply `rect` in the
+target page's PDF coordinates. A viewer applies the target's own
+rotation to the whole page, including the stamp.
 
 Only the content and resources are copied. Source links, annotations and
 form widgets stay on the original pages. If their visible artwork belongs
@@ -6458,11 +6470,18 @@ side it belongs to, so deletions can be marked on the first document and inserti
 on the second. `comparisonToHtml`, `comparisonToMarkdown` and `comparisonToJson` write a
 comparison out for reading or for another program; unchanged text is shown in the second
 document's spelling, and `context` cuts long unchanged stretches to a few words either side
-of each change. `CompareSideBySide` builds a new PDF for a reader: each page pair on one
-sheet, the first document's page on the left and the second's on the right, each deletion
-highlighted on the left and each insertion on the right with a note saying what changed
-(`marks: 'content'` draws translucent boxes instead, for viewers and printers that hide
-annotations). With `tagged: true` the result carries both documents' structure — each half of
+of each change.
+
+`CompareSideBySide` places each pair on one sheet at the displayed
+CropBox sizes, with the tops aligned and a 20 pt gap by default.
+The first document appears on the left and the second on the right.
+The change marks follow each page's crop, clockwise rotation and
+position on the sheet. Deletions appear on the left and insertions
+on the right. Highlights include a note saying what changed. For
+viewers and printers that hide annotations, use `marks: 'content'`
+to draw translucent boxes.
+
+With `tagged: true` the result carries both documents' structure — each half of
 every sheet resolving to its own document's elements — with every mark an `/Annot` element
 whose alternate text says what changed, so a tagged pair compares into a tagged result. The
 comparison is of text only: a recoloured heading or a moved image
@@ -9635,9 +9654,6 @@ cell stays blank and unframed. Set `order: 'column'` to fill down each column
 first. The frame follows the whole cell, including any space around the
 fitted page. It is drawn over the page and leaves the scale unchanged.
 
-For source pages rotated 90° or 270°, check the orientation of a saved
-proof before printing. `NUp` can turn these pages in the opposite direction.
-
 | `drawBorder` | Printed result |
 |---|---|
 | Omitted or `false` | No frame |
@@ -9647,14 +9663,45 @@ proof before printing. `NUp` can turn these pages in the opposite direction.
 
 Supply a positive finite width in points and an RGB triple with each
 component from 0 to 1. Invalid widths or colours throw `TypeError`.
-Without `pageSize`, the first page's crop box sets the cell size. The
-sheet includes the margins and gutters in addition to those cells.
+Without `pageSize`, the first page's unrotated CropBox sets the cell size.
+The sheet includes the margins and gutters in addition to those cells.
+See [sizing for rotated pages](#size-a-sheet-for-rotated-pages).
 Use positive integer grid dimensions and start with at least one source
 page. Leave space for every row and column when setting `pageSize`.
 The result has `Math.ceil(source.Pages.length / (cols * rows))` sheets.
 As with [stamps](#stamp-one-page-or-many), only page artwork is imported.
 Set [labels](#read-and-write-page-labels) and [named destinations](#manage-named-destinations)
 on the new document using sheet positions.
+
+#### Size a sheet for rotated pages
+
+`NUp` and `Booklet` apply each source page's clockwise rotation, then
+scale the artwork proportionally and centre it in its cell. At 90° or
+270° the displayed width and height swap. The default cell size still
+comes from the first page's **unrotated** CropBox.
+
+For example, this 100 × 70 page displays at 70 × 100. With zero margins
+and gutter, a 70 × 100 sheet holds one copy at original scale. A booklet
+needs twice that width for two cells.
+
+```ts
+import { Document, PageFormat } from '@asposefoss/pdf';
+
+const source = Document.New(PageFormat.custom(100, 70));
+const page = source.Pages[0];
+page.Graphics().setFillColor([1, 0, 0]).rect(10, 20, 20, 10).fill().apply();
+page.Rotate = 90;
+
+const proof = source.NUp(1, 1, { pageSize: [70, 100] });
+const booklet = source.Booklet({ pageSize: [140, 100] });
+console.log(Document.Open(proof.Save()).Pages[0].MediaBox);   // [0, 0, 70, 100]
+console.log(Document.Open(booklet.Save()).Pages[0].MediaBox); // [0, 0, 140, 100]
+```
+
+On the proof, the red mark starts 20 pt from the left and 10 pt from
+the top. On the booklet cover it appears in the right cell, 90 pt
+from the left. If you omit `pageSize`, each cell measures 100 × 70
+and the 70 × 100 artwork scales to 49 × 70.
 
 ### Set Page Mode and Page Layout
 
@@ -14533,7 +14580,7 @@ for work-unit boundaries and mutation/lifetime rules.
 | `BarcodeRefreshReport` | What `Form.RefreshBarcodes` did: `updated` field names, and `notRecomputed` entries naming a field, a `reason` and, for `unprobed-value`, the carried field it stopped at. |
 | `BarcodeSkipReason` | Why a barcode was left as it was: `'xml-encoding'`, `'unrecognised-script'`, `'locked'`, `'unprobed-value'` or `'too-large'`. |
 | `BatesOptions` | Options for AddBatesNumbering. |
-| `BookletOptions` | Options for Booklet. |
+| `BookletOptions` | [Sheet size (`pageSize`)](#size-a-sheet-for-rotated-pages), `margin`, `gutter`, `binding`, `creep`, `sheetsPerSignature` and `padSignatures`. |
 | `BorderEdges` | The four edge flags, resolved from a BorderSides. |
 | `BorderInfo` | A cell/table border: stroke width (pt), RGB colour (0..1), optional dash, and which edges to paint. |
 | `BoxGradient` | A box-relative gradient for a FloatingBox background: `linear` with a CSS `angle` (180, top to bottom, by default), or `radial` with `shape`, a CSS size keyword and `at`, over `GradientStop`s. |
@@ -15888,7 +15935,7 @@ method and property grouped by the object it belongs to, each with a one-line de
 | `page.SaveLayer(layer)` | [Export a layer](#export-one-page-layer) from the same document as an unencrypted one-page PDF (`Uint8Array`). Includes hidden content in the selection and omits annotations. |
 | `page.Rect` | Read-only `number[]` with the effective `CropBox` coordinates before rotation. |
 | `page.BleedBox` / `page.TrimBox` / `page.ArtBox` | [Read or set print boundaries](#set-the-page-boundaries) on this page. Each defaults to `CropBox`. |
-| `page.Rotate` | Rotation in degrees (settable) |
+| `page.Rotate` | Clockwise display rotation in degrees. Set 0, 90, 180 or 270. The [sheet layout](#size-a-sheet-for-rotated-pages) uses the displayed artwork. |
 | `page.Transition` / `page.Duration` | [Replace the effect dictionary or set the display time](#add-page-transitions) in seconds. Clear either with `null` or `undefined`. |
 | `page.AddBarcode(spec, rect, opts?)` | Draw vectors or a 1-bit image mask inside `[x, y, width, height]`. [Mark the symbol and optional label together](#tag-drawings-and-mark-decoration). See [label defaults](#generate-barcodes-and-qr-codes). |
 | `page.RemoveAllText()` | Remove text-show operations and associated `ActualText` from the page and its drawn Forms. Text used for clipping prevents the edit. |
@@ -16006,8 +16053,8 @@ method and property grouped by the object it belongs to, each with a one-line de
 | `doc.AddRenderFont(bytes, opts?)` | Supply one substitution face as **bytes**, for a font with no path to point at (a bundled asset, an archive entry). `{ faceIndex }` picks a face of a collection; throws on bytes it cannot read |
 | `page.StampWith(src, opts?)` | [Place a Page](#stamp-one-page-or-many) using `StampWithOptions`. Supports a removable [`stampId`](#remove-content-stamps-by-id). Returns `void`. |
 | `doc.Overlay(src, opts?)` | [Share a single import](#stamp-one-page-or-many) of a `Page` or the first page of a `Document` across targets selected by `OverlayOptions`. Returns `void`. |
-| `doc.NUp(cols, rows, opts?)` | Return a new `Document` with pages fitted and centred in a grid. Set `pageSize`, `margin`, `gutter`, `order` and optional [cell borders](#frame-pages-on-a-proof-sheet). |
-| `doc.Booklet(opts?)` | Impose pages as a saddle-stitch booklet into a new `Document` — padded to a multiple of 4, 2-up per printed side in fold order (`binding`, `pageSize`, `margin`, `gutter`, `creep`, `sheetsPerSignature`, `padSignatures`) |
+| `doc.NUp(cols, rows, opts?)` | Return a new `Document` with pages [rotated to their displayed orientation](#size-a-sheet-for-rotated-pages), fitted and centred in a grid. Set `pageSize`, `margin`, `gutter`, `order` and optional [cell borders](#frame-pages-on-a-proof-sheet). |
+| `doc.Booklet(opts?)` | Pad the source page count to a multiple of four and return a new `Document` in fold order, [two pages per printed side](#size-a-sheet-for-rotated-pages). See `BookletOptions`. |
 | `doc.AddWatermark(opts)` | Stamp a text or image watermark across a page range — tokens, presets, `opacity`, `rotate`, overlay/underlay; the image is embedded once and shared; `artifact: true` marks it `/Pagination /Watermark` |
 | `doc.AddHeaderFooter(opts)` | Stamp `header`/`footer` cells (`left`/`center`/`right`) with `{page}`/`{total}` tokens (`pages`, `margin`, `font`, `fontSize`, `color`, `opacity`); `artifact: true` marks cells `/Pagination /Header` or `/Footer` |
 | `doc.AddBatesNumbering(opts?)` | Stamp a Bates sequence (`start`, `step`, `digits`, `prefix`, `suffix`), counting stamped pages; returns the next unused number; `artifact: true` marks each a `/Pagination` artifact |
@@ -16036,7 +16083,7 @@ method and property grouped by the object it belongs to, each with a one-line de
 | `page.RestyleText(find, style, options?)` | Restyle matches in place without changing the text → count. `style` is `TextRestyle`, `options` is `RestyleTextOptions` |
 | `doc.CompareText(other, options?)` | Compare two documents' text → `TextComparison`: equal/delete/insert runs placed on each document's pages, `stats` with a `similarity`, `minimal`. `mode: 'pages'` compares page with page; `granularity: 'character'`, `ignoreCase`, shared or per-document regions and exclusions, and `excludeTables` control what is compared |
 | `doc.CompareMarkup(other, options?)` | Return `{ document, comparison }` with change annotations on an independent copy. Use `options.compare` for [text and table filters](#compare-documents). |
-| `doc.CompareSideBySide(other, options?)` | A **new** Document setting each page pair side by side — this document left, `other` right — with deletions marked on the left and insertions on the right, as highlight annotations (default) or drawn boxes. Returns `{ document, comparison }`; neither input changes |
+| `doc.CompareSideBySide(other, options?)` | [Compare page pairs](#compare-documents) at displayed size with deletions marked on the left and insertions on the right. Highlights or drawn boxes follow the page rotation. Returns `{ document, comparison }` with a new document and leaves both inputs unchanged. |
 | `doc.InspectScans(options?)` | Return a [`ScanInspection`](#inspect-scanned-pages) with ink bounds, blank candidates and visual duplicate groups. The source stays unchanged. |
 | `doc.PreviewScanCleanup(options?)` | Return `ScanCleanupPage[]` in [output order](#clean-scans-and-extract-grid-cells) with the source number and box of each page. |
 | `doc.ApplyScanCleanup(options?)` | Return a new `Document` with the requested [removals and crops](#keep-editable-pages) or [flattened, clipped grid cells](#extract-a-spread-or-grid). |

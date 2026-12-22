@@ -14,4 +14,10 @@ For a change with text only on the opposite side, attach a caret note at the pre
 
 ## Approaches
 
-The existing `CompareSideBySide` places both pages on a new sheet, transforming the original page coordinates. The single-side copy keeps those original coordinates, which also preserves alignment on rotated and cropped pages. The standalone writer consumes the same comparison model as the HTML, Markdown and JSON writers, so generating a report requires neither input PDF nor a second comparison.
+`CompareSideBySide` places both pages on a new sheet. Each highlight or
+drawn box follows its page's CropBox origin, clockwise rotation and
+sheet offset. See the [rotated comparison check](../notes/2026-12-19-composition-and-navigation.md#import-and-place-a-page)
+for the corrected quarter turns (`eibe`). The single-side copy keeps
+the original page coordinates for the marks.
+
+The standalone writer consumes the same comparison model as the HTML, Markdown and JSON writers, so generating a report requires neither input PDF nor a second comparison.

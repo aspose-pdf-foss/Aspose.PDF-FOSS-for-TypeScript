@@ -6117,7 +6117,9 @@ export class Document {
   /** Compare this document with `other` and set the two side by side in a
    *  **new** Document: one sheet per page pair, this document's page on the
    *  left and `other`'s on the right, deletions marked on the left and
-   *  insertions on the right. Neither input is changed. See
+   *  insertions on the right. Pages align at their displayed tops at full
+   *  size. Marks follow each page's crop, clockwise rotation and sheet
+   *  offset. Neither input is changed. See
    *  `SideBySideOptions` for the comparison options, the gap, colours, and
    *  annotation or drawn marks. */
   CompareSideBySide(other: Document, options: SideBySideOptions = {}): SideBySideResult {
@@ -6133,7 +6135,8 @@ export class Document {
   /** Stamp a single source page onto many pages of this document as one shared
    *  Form XObject — letterheads, watermarks, backgrounds. `src` may be a `Page`
    *  or a `Document` (its first page is used); a cross-document source is left
-   *  untouched. The artwork fills each target CropBox or the supplied `rect`.
+   *  untouched. The source rotation and any extra clockwise `rotate` are
+   *  applied before the artwork fills each target CropBox or supplied `rect`.
    *  Use one-based `pages` to select targets (default all) and `underlay: true`
    *  to draw behind existing content. Use {@link Page.StampWith} for a
    *  removable stamp ID. Neither method imports source annotations. */
@@ -6258,11 +6261,12 @@ export class Document {
   /** Impose this document's pages `cols`×`rows` per sheet into a **new**
    *  Document (this one is unmodified, like Split/ExtractPages). Each source page
    *  contributes its content and resources as a Form XObject. Annotations,
-   *  widgets, logical labels and navigation are omitted. Each page keeps its
-   *  proportions and is centered in its cell. Fill rows by default or use
-   *  `order: 'column'` to fill down columns. The last sheet may be partly
-   *  empty. The default sheet size is the
-   *  first CropBox size times the grid plus margins and gutters. Pass `pageSize` to
+   *  widgets, logical labels and navigation are omitted. Each page is rotated
+   *  clockwise as displayed, scaled proportionally and centered in its cell.
+   *  Fill rows by default or use `order: 'column'` to fill down columns.
+   *  The last sheet may be partly
+   *  empty. The default sheet size uses the first unrotated CropBox size
+   *  times the grid plus margins and gutters. Pass `pageSize` to
    *  override. Set `drawBorder: true` to frame occupied cells in black
    *  (0.5 pt) or pass a width and/or RGB color. Frames leave the fit unchanged.
    *  Invalid frame styles throw TypeError. Grid dimensions must be positive
@@ -6350,9 +6354,11 @@ export class Document {
    *  Document (this one is unmodified, like NUp/Split/ExtractPages). Pages are
    *  padded to a multiple of 4 and reordered so that printing the result duplex
    *  and folding the stack down the middle reads in sequence: two source pages
-   *  per printed side, each imported as a shared Form XObject and placed
-   *  scaled-to-fit in its cell. `binding: 'right'` mirrors every side for an RTL
-   *  book. `creep` compensates for the fore-edge push-out of nested sheets by
+   *  per printed side, each imported as a Form XObject and placed
+   *  in its displayed orientation, scaled to fit its cell. As with NUp, the
+   *  first unrotated CropBox determines the default cell size. For an RTL
+   *  book, `binding: 'right'` swaps the cells without reflecting the artwork.
+   *  `creep` compensates for the fore-edge push-out of nested sheets by
    *  shifting inner sheets' content toward the spine. Throws RangeError when the
    *  document has no pages. */
   Booklet(opts: BookletOptions = {}): Document {

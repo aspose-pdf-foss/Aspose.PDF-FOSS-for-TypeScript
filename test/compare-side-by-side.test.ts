@@ -70,18 +70,18 @@ describe('Document.CompareSideBySide', () => {
       d.Pages[0].Rotate = 90;
       d.Pages[0].Dict.set('CropBox', [10, 150, 280, 290]);
     }
-    const { document: out } = a.CompareSideBySide(b);
+    const out = Document.Open(a.CompareSideBySide(b).document.Save());
     // upright: 140 wide, 270 tall each
     expect(out.Pages[0].MediaBox).toEqual([0, 0, 300, 270]);
     // Search cannot be the oracle here: on rotated text its quad is the pen span
     // plus the font size, not a bounding box (measured: zero-width). So the
     // expected boxes are derived by hand. The 90° import maps (x, y) to
-    // (290 - y, x - 10) for this CropBox; 'quick' spans x 36.68..60.02 and
+    // (y - 150, 280 - x) for this CropBox; 'quick' spans x 36.68..60.02 and
     // 'slow' x 36.68..56.68 (Helvetica advances), baseline 260 at 10pt; the
     // right page is offset by 140 + 20.
     const [del, ins] = highlights(out);
-    close(del.Rect!, [20, 26.68, 30, 50.02]);
-    close(ins.Rect!, [180, 26.68, 190, 46.68]);
+    close(del.Rect!, [110, 219.98, 120, 243.32]);
+    close(ins.Rect!, [270, 223.32, 280, 243.32]);
   });
 
   it('aligns the tops of two pages of different height', () => {

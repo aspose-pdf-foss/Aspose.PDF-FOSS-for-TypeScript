@@ -8570,14 +8570,22 @@ Source (`src/`):
   All geometry is computed before the first content stream is allocated.
 - **composepages.ts** plans matching pages by index for `Document.ComposePages`.
   Measure the displayed CropBox with `baseMatrix` and undo the device Y flip
-  for the imported form. Pass this matrix to `placeFitted` so other composition
-  APIs keep their existing orientation. Missing slots use the first displayed
+  for the imported form. Pass this matrix to `placeFitted` with the planned
+  cell. Missing slots use the first displayed
   page size of the same source. Only actual pages import content and resources.
   `Document.initSheets` allocates the page tree once for this and side-by-side
   comparison. Inherit the highest version among nonempty inputs. Compare
   [rendered rotations](test/compose-pages.test.ts) and [saved headers](test/save-version.test.ts)
-  for `o2vl.1`. Track the separate [N-up quarter-turn issue](docs/superpowers/notes/2026-12-19-proof-sheets-and-text.md#occupied-cells-on-a-proof-sheet)
-  under `eibe`.
+  for `o2vl.1`.
+- `importMatrix` in **compose.ts** applies the clockwise page rotation in
+  Y-up PDF coordinates after subtracting the CropBox origin. The renderer
+  flips Y before rotation, so copying its quarter turns directly reverses
+  the artwork. Keep default cell sizing in `NUp` and `Booklet` based on
+  the first unrotated CropBox. Apply rotation before fitting each page.
+  Check [imported pages](test/compose-rotation.test.ts) and
+  [comparison marks](test/compare-side-by-side.test.ts) together (`eibe`).
+  The [pixel bounds for all four turns](docs/superpowers/notes/2026-12-19-proof-sheets-and-text.md#quarter-turns-on-printed-sheets)
+  cover both zero and offset crop origins.
 - **compose.ts** — `StampWith` and `Overlay` use `placementMatrix` to
   stretch imported Form artwork to the target box. `Overlay` imports once
   for all selected pages. `NUp` uses `containMatrix` to center each page
