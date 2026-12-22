@@ -13696,6 +13696,11 @@ Source (`src/`):
   embedded files. Payload paths identify shared filespecs across name-tree
   keys and catalog `/AF`. Import validates metadata, hashes and limits before
   it stages the detached objects and catalog changes for `Document` to publish.
+- **actionscript.ts** formats a subset of `PdfAction` and `OutlineDest` as
+  viewer script text with type-only imports. Keep named destinations separate
+  from named menu commands. Quote every string argument, convert 1-based
+  pages once, flag omitted views and refuse filtered submissions. Never
+  evaluate the text or pass through a JavaScript action.
 - **docaction.ts**, **nametree.ts** — the catalog has one `/OpenAction`,
   a `/Names/JavaScript` tree (lucg.4) and independent [document events](README.md#set-document-event-actions)
   in `/AA` (w7ma.1). Setting a destination replaces an opening action

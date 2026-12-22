@@ -62,6 +62,7 @@ export type {
   NamedAction, HideAction, SetOCGStateAction,
   FieldActions, FieldActionsUpdate,
 } from './actions.js';
+export { formatActionScript, type ActionScriptResult } from './actionscript.js';
 export type { AnnotData } from './annotdata.js';
 export type { MarkedTextResult, MarkedTextSpan } from './markedtext.js';
 export type {

@@ -21,6 +21,11 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ### Added
 
+- **[Format a viewer action as JavaScript](README.md#format-a-viewer-action-as-javascript).**
+  `formatActionScript()` returns text for URLs, local pages, named destinations,
+  menu commands and whole-form submissions. It reports omitted page views
+  and unsupported inputs without executing scripts. (w7ma.2)
+
 - **[Read and write document event actions](README.md#set-document-event-actions).**
   `GetDocumentActions()` reads viewer scripts for closing, saving and
   printing. `SetDocumentActions()` changes only the requested bindings,

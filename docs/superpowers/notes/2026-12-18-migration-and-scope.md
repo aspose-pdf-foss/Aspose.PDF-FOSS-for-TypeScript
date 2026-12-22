@@ -51,6 +51,12 @@ an embedded asset from [rendering the whole page](2026-12-18-page-rendering.md).
    field also prevents conversion. Only try flattening on a separate copy
    after checking the editable result.
 
+Compare the [formatter tests](../../../test/actionscript.test.ts) with
+[`GetECMAScriptString`](https://github.com/aspose-pdf-foss/Aspose.PDF-FOSS-for-Cpp/blob/db3c09f3f4226369d2d5bf5f355a50a4e17b4402/src/public/pdf_action.cpp#L68)
+as text only. Check that page 1 becomes page 0 and that the same name
+produces distinct destination and menu calls. The [TypeScript formatter](../../../README.md#format-a-viewer-action-as-javascript)
+reports omitted views and refuses field selection and raw scripts.
+
 ## Check layout and host boundaries
 
 - Run [the same DOCX](../../../README.md#render-a-word-document) through

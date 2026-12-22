@@ -54,6 +54,7 @@ PDF 2.0 migration.
   - [Choose a PDF/X output condition](#choose-a-pdfx-output-condition)
   - [Sign with CAdES attributes](#sign-with-cades-attributes)
   - [Validate and convert PDF/A-4](#validate-and-convert-pdfa-4)
+  - [Format a viewer action as JavaScript](#format-a-viewer-action-as-javascript)
   - [Set document event actions](#set-document-event-actions)
   - [Set viewer preferences](#set-viewer-preferences)
   - [Set page mode and page layout](#set-page-mode-and-page-layout)
@@ -7441,6 +7442,47 @@ page.AddLink({ rect: [10, 70, 110, 90], action: { type: 'named', name: 'NextPage
 page.AddLink({ rect: [10, 100, 110, 120], action: { type: 'hide', targets: ['address.city'], hide: false } });
 ```
 
+#### Format a viewer action as JavaScript
+
+Use `formatActionScript` when a migration tool needs Acrobat-style script
+text. It takes a `PdfAction` or `OutlineDest` and never installs or runs
+the script. To create a link or button, pass the typed action directly.
+
+```ts
+import { formatActionScript } from '@asposefoss/pdf';
+
+const result = formatActionScript({ type: 'goto', page: 3 });
+if (result.status === 'formatted') {
+  console.log(result.script); // this.pageNum = 2;
+  if (result.warning) console.warn(result.warning);
+} else {
+  console.warn(result.reason);
+}
+```
+
+| Input | Viewer script text |
+|---|---|
+| `{ type: 'uri', uri: 'https://example.org/' }` | `app.launchURL("https://example.org/", true);` |
+| `{ page: 1 }` or `{ type: 'goto', page: 1 }` | `this.pageNum = 0;` |
+| `{ name: 'Intro' }` | `this.gotoNamedDest("Intro");` |
+| `{ type: 'named', name: 'NextPage' }` | `app.execMenuItem("NextPage");` |
+| `{ type: 'submit', url: 'https://example.org/post' }` | `this.submitForm({cURL: "https://example.org/post", cSubmitAs: "FDF"});` |
+
+Pages must be positive safe integers. The formatter subtracts one and
+reports `view-omitted` if you supply a view. It cannot check page bounds
+or resolve destination names without a document. It quotes nonempty
+strings, escaping quotes, backslashes, control characters and Unicode
+line separators. Review URLs and menu commands separately. Viewer
+support and permissions vary.
+
+An `unsupported` result has a `reason` and no script. For whole-form
+submissions, choose `fdf` (default), `xfdf`, `html` or `pdf`. Other formats
+return `unsupported-format`. Supplying `fields` (even an empty list) or
+`exclude: true` returns `field-selection` to avoid sending extra data.
+Invalid page numbers return `invalid-page`, and missing or empty text
+returns `invalid-input`. Other action types, including raw JavaScript,
+return `unsupported-action`.
+
 #### Link to an External File
 
 Use `gotoRemote` for a destination in another PDF. Use `launch` for a
@@ -14053,7 +14095,7 @@ Use a fresh signal for a retry.
 
 The public entry points are organized around `Document` and `Page` (the core object model),
 `StdFont`/`EmbeddedFont` (text authoring), `Annotation` and `Field` (interactive content), and
-per-capability builders such as `PageGraphics`, `Flow` and `Table` — 705 public types plus 190
+per-capability builders such as `PageGraphics`, `Flow` and `Table` — 706 public types plus 191
 functions, classes and constants, grouped below by capability. Every name `index.ts` exports appears in one
 of these tables.
 
@@ -14194,6 +14236,7 @@ for work-unit boundaries and mutation/lifetime rules.
 | `PageTextComparison` | One page pair of a `pages`-mode comparison: `oldPage`/`newPage` (undefined where only one document has the page), `changes`, `stats`, `minimal`. |
 | `PathSegment` | Class with 8 properties. |
 | `PdfALevel` | PDF/A targets `'1a'`, `'1b'`, `'2a'`, `'2b'`, `'2u'`, `'3a'`, `'3b'`, `'3u'` and [part 4](#validate-and-convert-pdfa-4) (`'4'`, `'4e'`, `'4f'`). |
+| `ActionScriptResult` | [Formatted script](#format-a-viewer-action-as-javascript) with an optional `view-omitted` warning, or an `unsupported` result with a reason. |
 | `NamedAction` | [`named`](#choose-an-activation-action) records a viewer command such as `NextPage` in `name`. |
 | `PdfAction` | A typed action for links, buttons, field triggers, bookmarks or the document open action. |
 | `PdfParseError` | Class with 1 method. |
@@ -15548,6 +15591,7 @@ method and property grouped by the object it belongs to, each with a one-line de
 | `doc.RemoveNamedDestination(name)` | Remove the name from both stores. An absent name is a no-op. Returns `void`. |
 | `doc.GetOpenAction()` | Read the [catalog opening behaviour](#set-document-open-behaviour-and-document-level-javascript) as `OpenAction`. Absent and unsupported entries return `undefined`. |
 | `doc.SetOpenDestination(dest)` / `doc.SetOpenAction(action)` / `doc.RemoveOpenAction()` | Replace the single opening entry with a 1-based page destination (default Fit) or a `PdfAction`, or remove it. |
+| `formatActionScript(action)` | Format a `PdfAction` or `OutlineDest` as [viewer script text](#format-a-viewer-action-as-javascript). Returns `ActionScriptResult`. |
 | `doc.GetDocumentActions()` | Return a `DocumentActions` snapshot of [close, save and print scripts](#set-document-event-actions) without executing them. |
 | `doc.SetDocumentActions(update)` | Merge a `DocumentActionsUpdate` into catalog `/AA`. Returns `void`. |
 | `doc.GetJavaScripts()` | Return `DocumentJavaScript[]` sorted by name. Skips entries that cannot be read as JavaScript actions. |
@@ -16262,6 +16306,7 @@ It does not provide a general JavaScript runtime.
 
 | Goal | Request | Result or limit |
 |---|---|---|
+| Convert an action to script text | [`formatActionScript(action)`](#format-a-viewer-action-as-javascript) | Check for an unsupported action or an omitted page view. The formatter never executes the text. |
 | Inspect scripts a viewer might run | [`doc.GetOpenAction()` and `doc.GetJavaScripts()`](#set-document-open-behaviour-and-document-level-javascript), plus [`doc.GetDocumentActions()`](#set-document-event-actions) | The opening entry, named scripts and event bindings are independent. Check field actions separately. |
 | Apply standard AcroForm rules | [`form.Recalculate()`, `form.CheckValues()` or `form.EnforceRules = true`](#recalculate-and-format-a-filled-form) | Native AForm recognition accepts one supported call with literal arguments. Checking reports rejections. Enforcement can refuse a value without rewriting it. |
 | Calculate or format custom expressions | [`customScripts: true`](#enable-custom-calculations-and-formats) on the relevant call | A limited interpreter can use named helpers. Check `unrecognised` after calculation. Failed calculations retain the old value. |
