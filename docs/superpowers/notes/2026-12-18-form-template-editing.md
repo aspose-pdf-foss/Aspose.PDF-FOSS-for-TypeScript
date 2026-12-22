@@ -72,6 +72,27 @@ addition and a non-string removal key. Check that the option list is
 unchanged. Compare [inventory snapshots](../../../test/field-inventory.test.ts)
 before and after a successful edit.
 
+## Missing checkbox and radio states
+
+For `7ur`, use the `agree` widget in [the form fixture](../../../test/helpers/build-form-pdf.ts)
+and a fresh document for each row. Remove its `/AP` and set the
+indicated inputs before running [the checkbox example](../../../README.md#restore-missing-checkbox-and-radio-appearances).
+After reopening, check both the keys of `/AP /N` and the selected `/AS`.
+
+| Widget `/AS` | Field `/Opt` | Field `/V` | Marked state alongside `Off` |
+|---|---|---|---|
+| `/Picked` | `[(Agreed)]` | `/Checked` | `Picked` |
+| `/Off` | `[(Agreed)]` | `/Checked` | `Agreed` |
+| absent | absent | `/Checked` | `Checked` |
+| absent | absent | `/Off` | `Yes` |
+
+These are cases for missing artwork. With an existing nonempty state
+dictionary, check that generation keeps the same streams. A radio
+group with indexed states can have `/0` and `/1` as its marked state
+names while `Options` returns strings from `/Opt`. Check the
+[export mapping](../../../test/form-button-opt.test.ts) separately
+from [state synthesis](../../../test/appearance.test.ts).
+
 ## Push button layouts
 
 For `26w0`, pass [these PNG bytes](../../../test/fixtures/svg-input/icon.png)
@@ -202,6 +223,7 @@ npm test -- test/appearance.test.ts test/form-appearance.test.ts test/form-style
 Run from the repository root.
 
 ```sh
+npm test -- test/appearance.test.ts test/form-appearance.test.ts test/form-button-opt.test.ts
 npm test -- test/fieldflags.test.ts test/form-create.test.ts test/field-inventory.test.ts test/buttonap.test.ts test/form-style.test.ts
 ```
 

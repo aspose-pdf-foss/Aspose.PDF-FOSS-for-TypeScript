@@ -2,7 +2,8 @@
 
 **Issue:** aspose-pdf-foss-for-ts-8i9
 **Date:** 2026-07-17
-**Status:** Approved design
+**Status:** Shipped. [Extract vector paths](../../../README.md#extract-vector-paths)
+and [check page coordinates](../notes/2026-12-18-extraction-fidelity.md#vector-path-coordinates).
 
 ## Goal
 
@@ -23,19 +24,22 @@ and geometry-based redaction of vector art (a current redaction gap).
 
 ## Public API
 
-New method on `Page`:
+The page method returns editable handles with snapshot fields.
 
 ```ts
-GetPaths(): PagePath[]
+GetPaths(options?: ExtractOptions): EditablePagePath[]
 ```
 
-New module `src/paths.ts` exports the model types and `extractPaths(doc, page)`;
-`Page.GetPaths()` delegates to it. Types are re-exported from `src/index.ts`.
+[`Page.GetPaths`](../../../src/page.ts) calls [`extractPaths`](../../../src/paths.ts)
+with `walkOpts(options)`. The page method skips hidden layers by default.
+The low-level walker includes them unless `skipHidden: true` is set.
+`EditablePagePath` extends `PagePath` with `Remove`, `Recolor` and
+`Transform`. After an edit, extract again before using another handle.
 
 ### Model
 
 ```ts
-/** A painted vector path: one entry per paint operation. */
+/** A painted or clipping path, with one entry for a combined fill and stroke. */
 export interface PagePath {
   /** Subpaths in the *local user space* of the content stream that drew them
    *  (page space for page content; the XObject's own space inside a Form). */
@@ -43,9 +47,8 @@ export interface PagePath {
   /** Affine [a,b,c,d,e,f] mapping that user space to device (page) space at
    *  paint time — the composed CTM including any Form XObject /Matrix. */
   ctm: Matrix;
-  /** Device-space aligned bounding box [x0,y0,x1,y1] of the whole path,
-   *  including bezier control points (conservative — never smaller than the
-   *  visible geometry). Empty paths get a zero-area box at their origin. */
+  /** Bounds of transformed endpoints and cubic control points.
+   *  Excludes stroke expansion and does not intersect the active clip. */
   bbox: [number, number, number, number];
   /** Fill paint, or null when the path was not filled. */
   fill: PathPaint | null;
@@ -61,7 +64,9 @@ export interface PagePath {
   mcid?: number;
   /** True when painted inside an /Artifact marked-content scope. */
   artifact?: boolean;
-  /** Provenance: content-stream address (reuses the text/image extractor type). */
+  /** Inclusive operator span plus the enclosing Form calls. */
+  readonly Addr: PagePathAddr;
+  /** Terminal paint or end-path operator, identical to Addr.end. */
   addr: ContentAddr;
 }
 
@@ -79,9 +84,7 @@ export type PathSegment =
 export interface PathPaint {
   /** Resolved sRGB, 0–255 per channel (the library's `Rgb` convention). */
   rgb: Rgb;
-  /** Colorspace family label: 'DeviceGray' | 'DeviceRGB' | 'DeviceCMYK' |
-   *  'CalGray' | 'CalRGB' | 'Lab' | 'ICCBased' | 'Indexed' | 'Separation' |
-   *  'DeviceN' | 'Pattern' | 'Unknown'. */
+  /** Color space family label for the resolved paint. */
   space: string;
 }
 ```
@@ -108,8 +111,8 @@ A degenerate op with the wrong operand count is skipped (never throws).
 
 ## Paint & Emission
 
-State machine over the content stream (per graphics-state scope, `q`/`Q` saved &
-restored — CTM, color, line width, clip-pending):
+The walker saves and restores the CTM, colors and line width across
+`q` and `Q`. Pending clipping belongs to the current path.
 
 - **Color ops tracked:** `g`/`G` (gray), `rg`/`RG` (rgb), `k`/`K` (cmyk),
   `cs`/`CS` (set colorspace by name → resolve via `/Resources /ColorSpace`),
@@ -125,8 +128,8 @@ restored — CTM, color, line width, clip-pending):
 - **Clip:** `W` / `W*` set a pending clip winding; it attaches to the next
   painting/`n` op, then clears.
 
-**Emission — one `PagePath` per paint operator**, capturing a snapshot of the
-current path + state:
+**Emission.** Each paint operation or clip-only termination snapshots
+the current path and state in an `EditablePagePath`.
 
 | Operator            | fill | stroke | fillRule        |
 |---------------------|------|--------|-----------------|
@@ -167,13 +170,15 @@ image XObject and inline images (`BI`) produce no paths.
   `contentStreamBytes` (from `text.ts`); `parseContentStream` (from
   `content.ts`); `resolveColorSpace`, `Rgb` (from `colorspace.ts`);
   `inflateStream` (from `flate.ts`); `ContentAddr` (from `editcontent.ts`).
-- `Page.GetPaths()` is a one-line delegate to `extractPaths(this.doc, this)`.
+- [Addresses](2026-11-20-addressable-page-path-design.md) record the
+  first construction and final paint or end-path operations, even across
+  page streams. Compare `Addr.invocations` from the page inward to
+  distinguish repeated calls to the same Form.
 
 ## Error Handling
 
-Never throws on malformed content: a stream that fails to parse or decode
-contributes no paths (consistent with the other extractors). Wrong-arity ops are
-skipped. Unknown colorspaces resolve to gray with `space:'Unknown'`.
+Ordinary page stream decoding failures can return `[]`. A failed
+Form can leave other paths available. Resource-limit errors propagate.
 
 ## Testing
 
@@ -198,10 +203,8 @@ Run `npm run typecheck` and `npm test` green before closing.
 
 ## Documentation
 
-Add a "Vector path extraction" subsection to the README Features / API overview
-covering `page.GetPaths()` and the `PagePath` model (user-space subpaths + CTM,
-device bbox, resolved fill/stroke color + space, fill rule, line width, clip,
-mcid/artifact), and note the scope cuts (no shading evaluation, dash, caps/joins).
+See [the coordinate example](../../../README.md#extract-vector-paths)
+and [editing constraints](../../../README.md#edit-vector-paths).
 
 ## Scope Cuts (YAGNI)
 

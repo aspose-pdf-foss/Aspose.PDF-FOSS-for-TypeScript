@@ -14,6 +14,41 @@ revocation policy and changes to approvals or reader rights. The
 [review example](../../../README.md#review-signature-evidence-before-editing)
 uses a caller-supplied root and local evidence.
 
+## Check certificate recipients
+
+For `5av`, run the [certificate example](../../../README.md#encrypt-with-certificate-based-public-key-encryption)
+with two distinct test credentials from [`buildRsaSigner`](../../../test/helpers/build-signer.ts).
+Use the certificates for `shareProof`. Call `readProof` twice on the
+same bytes, supplying the matching certificate and private key each time.
+Both opens report `recipient`. Copying is false for the reviewer and
+true for the editor. The library reports flags without enforcing them.
+
+Change the editor's set to `{ printing: false }` while retaining the
+document default `{ copying: false }`. The editor now sees printing
+disabled and copying enabled. The supplied set replaces the defaults.
+Check the [recipient tests](../../../test/pubsec.test.ts) for EC and
+PKCS#12 inputs, missing credentials, unrelated recipients, metadata
+and compressed output. For external RSA keys, use the [provider table](../../../README.md#open-a-pubsec-pdf-with-an-external-key)
+to choose synchronous or asynchronous open and append operations.
+
+For `8kb`, use `buildSigner({ type: 'rsa', commonName: 'Reviewer', serial: 1n })`
+and `buildSigner({ type: 'ec', commonName: 'Editor', serial: 2n })`.
+The fixture defaults repeat the issuer and serial. Give each recipient
+a distinct identity so the reader can select the right envelope.
+Reopen the same bytes with each credential. Repeat with `keyWrap: 'oaep'`
+on the save options. Only the RSA recipient uses that setting.
+Both runs should give the same reviewer and editor permissions.
+
+Check equal permissions separately. They share one envelope, even
+when the certificates use different key types. Compare the
+[CMS tests](../../../test/cms.test.ts) and [OpenSSL fixture](../../../test/pubsec-openssl.test.ts)
+with the [visible signing cases](2026-12-17-signature-evidence-and-edits.md#signer-and-visible-widget).
+
+```sh
+npm test -- test/pubsec.test.ts test/pubsec-external.test.ts test/pubsec-async.test.ts test/pubsec-oaep-external.test.ts
+npm test -- test/pubsec-openssl.test.ts test/pubsec-golden.test.ts test/cms.test.ts
+```
+
 ## Password-protected inputs
 
 For `u91`, compare [the reader example](../../../README.md#open-encrypted-pdfs)

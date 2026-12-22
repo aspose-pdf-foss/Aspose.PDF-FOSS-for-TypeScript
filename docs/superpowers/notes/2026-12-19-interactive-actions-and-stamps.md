@@ -62,6 +62,30 @@ parents of children it opens, shares the traversal's decode budget and
 stops for external files. A resource limit failure must propagate even
 when an ordinary unreadable attachment would yield an unresolved result.
 
+## Rubber stamp annotations
+
+For `82t`, run [the example with three stamps](../../../README.md#add-a-rubber-stamp-annotation)
+on a fresh page with a JPEG or PNG seal. Save, reopen and inspect
+`page.Annotations`. Each entry should be a `StampAnnotation` with
+`/Subtype /Stamp` and a normal appearance.
+
+| Mark | Check after reopening |
+|---|---|
+| Named decision | `StampName` is `NotApproved` and `Name` is `review-17`. The appearance says `NOT APPROVED`. The comment and 0.8 opacity are annotation entries. |
+| Custom label | `StampName` is absent. The framed label retains the case of `Check total`. |
+| Image | The appearance's own resources supply `/Im0` for `/Im0 Do`. Check the soft mask on a transparent PNG. |
+
+Change `StampName` while retaining `/AP` and check that the old
+caption still paints. For a stamp without artwork the renderer uses
+the name, then the first nonempty contents line, then `DRAFT`.
+[Fallback rendering](../../../test/annot-stamp.test.ts) leaves the
+dictionary alone. Compare [creation and editing](../../../test/annotation.test.ts)
+and [XFDF transfer](../../../README.md#preserve-annotation-artwork-in-xfdf).
+
+```sh
+npm test -- test/annotation.test.ts test/annot-stamp.test.ts test/ap-font-key.test.ts test/xfdfannot.test.ts
+```
+
 ## Content stamps
 
 [Compare `StampWith` and `Overlay`](2026-12-19-composition-and-navigation.md#import-and-place-a-page)

@@ -7,13 +7,13 @@
 ## Coverage
 
 `66o` completed the four-channel coverage deferred from `w6m` and `ehd`.
-The [committed fixtures](../../../test/fixtures/jpeg/PROVENANCE.md#coverage)
+The [committed fixtures](../../../test/fixtures/jpeg/PROVENANCE.md#adobe-app14-sample-checks)
 exercise two conventions in `src/jpeg.ts`.
 
-1. **The Adobe inversion.** If an APP14 `Adobe` marker is present, all four
-   channels are stored inverted (`c = 255 - c`, …).
-2. **The YCCK transform** (`transform=2`): the first three channels are YCbCr and
-   need a YCbCr→RGB→CMY conversion, distinct from plain CMYK (`transform=0`).
+1. For YCCK (`transform=2`), `cmyk` converts the first three components
+   from YCbCr through RGB to CMY. Plain CMYK (`transform=0`) skips that step.
+2. With the Adobe marker, `cmyk` then inverts all four components,
+   including K. This happens before any PDF `/Decode` mapping.
 
 The earlier tests left both conventions unchecked against external bytes.
 
@@ -135,7 +135,7 @@ fixture.
 
 ## Assertions
 
-`test/jpeg-real.test.ts` gains one `describe`. Per fixture:
+Run the [CMYK tests](../../../test/jpeg-real.test.ts) on each file.
 
 - exact `width` 61, `height` 37, **`comps` 4**, `data.length` 61·37·4
 - the flat corner equals `[32, 96, 160, 64]` **exactly** — the load-bearing
@@ -148,9 +148,9 @@ fixture.
 | `synth-cmyk-t0-baseline.jpg` | `< 0.5` (measured 0.062) | `≤ 6` (measured 3) |
 | `synth-cmyk-ycck-baseline.jpg` | `< 1.5` (measured 0.680) | `≤ 16` (measured 8) |
 
-- **cross-check:** the two decode to the same picture within a tight bound,
-  despite different transforms — a wrong YCCK branch cannot agree with a correct
-  `transform=0` decode.
+The mean absolute difference between the two decoded images must be
+below 1.5. The [measured difference](../../../test/fixtures/jpeg/PROVENANCE.md#adobe-app14-sample-checks)
+is 0.698 across 9,028 samples.
 
 Headroom follows house practice (`ehd` set 0.6 over 0.2503, 1.5 over 0.7734):
 loose enough that an IDCT refactor does not trip it, tight enough that any real
@@ -165,9 +165,9 @@ encodings, so the checks exercise the two APP14 transforms separately.
 
 ## Scope
 
-**In:** three fixture files; a `PROVENANCE.md` CMYK section (encoder versions,
-exact command lines, per-file SHA-256, the `pipelineColourspace` trap) closing the
-Coverage table's `none` row; one `describe` in `jpeg-real.test.ts`.
+The [fixture record](../../../test/fixtures/jpeg/PROVENANCE.md#coverage)
+lists the baseline pair. The [verification guide](../notes/2026-12-17-scanned-images-and-embedded-fonts.md#adobe-cmyk-and-ycck)
+separates sample comparisons from page rendering.
 
 **Out:** any change to `src/`. A no-APP14 4-component fixture (what
 `jpegencode.ts` itself writes) — considered and dropped: IM/sharp cannot suppress

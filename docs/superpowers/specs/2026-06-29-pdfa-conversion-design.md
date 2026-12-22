@@ -1,7 +1,9 @@
 # PDF/A conversion / remediation — design
 
 **Date:** 2026-06-29
-**Status:** Approved (design); plan pending
+**Status** — Implemented. The [original plan](../plans/2026-06-29-pdfa-conversion.md)
+covers parts 1–3. See [current version handling](../../../README.md#check-the-saved-pdfa-version)
+for the saved-output fix (`5rx`) and later part 4 support.
 **Scope:** Second sub-project of the "PDF/A conformance" epic. Builds on the
 PDF/A validator ([pdfavalidate.ts](../../../src/pdfavalidate.ts), shipped) to
 remediate a document toward conformance, then re-validate.
@@ -132,7 +134,7 @@ Each row names the validator rule(s) it targets.
 |---|---|---|
 | identification XMP | `Metadata`, `PdfaIdentification`, `XmpInfoConsistency` | merge XMP: set `pdfaid:part`/`conformance` for the target; copy `/Info` `Title`/`Author`/`Subject`/`Keywords` into the matching XMP fields so they agree |
 | output intent | `OutputIntent`, `DeviceColorWithoutIntent` | if no PDF/A `/OutputIntents` entry, add one (`/S /GTS_PDFA1`, `/OutputConditionIdentifier`, `/DestOutputProfile` = the resolved ICC stream) |
-| version | `Version` | set catalog `/Version` to the part ceiling (`1.4` part 1, `1.7` parts 2/3) when the current version exceeds it; ensure the serialized header matches |
+| version | `Version` | Set catalog `/Version` to 1.4 for part 1, 1.7 for parts 2 and 3, or 2.0 for part 4. Skip only an exact catalog match. [Verify the saved header](../notes/2026-12-18-standards-and-document-properties.md#check-the-saved-pdfa-version) (`5rx`). |
 | file id | `FileID` | if the trailer has no `/ID`, generate a 16-byte id pair |
 | annotation flags | `AnnotationFlags`, `AnnotationOpacity` | set the Print bit, clear Hidden/NoView/Invisible on every annotation `/F`; set `/CA`→1 (part 1) |
 | forms | `NeedAppearances` | regenerate field appearances, then set AcroForm `/NeedAppearances` false (delete the key) |

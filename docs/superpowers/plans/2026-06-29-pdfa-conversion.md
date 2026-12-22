@@ -192,6 +192,13 @@ git commit -m "feat(pdfa): bundle public-domain sRGB ICC profile for output inte
 
 ## Task 3: Header version from catalog `/Version`
 
+> **Saved output (`5rx`).** The serializer sketches below describe the
+> original implementation. Today `Document.headerVersion()` prefers the
+> catalog, then the source header. The writer also accounts for the minimum
+> version required by save options. Keep the matching-input regression in
+> [the conversion tests](../../../test/pdfaconvert.test.ts) alongside the
+> catalog override test below. [Check both the header and reopened report](../notes/2026-12-18-standards-and-document-properties.md#check-the-saved-pdfa-version).
+
 **Files:**
 - Modify: `src/serializer.ts`
 - Modify: `src/document.ts`
@@ -402,13 +409,12 @@ const identificationPass: Pass = (ctx) => {
   return [{ rule: 'PdfaIdentification', action: `Wrote pdfaid:part ${ctx.part}/conformance ${conf} and mirrored /Info into XMP.` }];
 };
 
-/** Set catalog /Version to the part ceiling when the current version exceeds it. */
+/** Pin the target even when the input header already matches. */
 const versionPass: Pass = (ctx) => {
-  const ceiling = ctx.part === 1 ? '1.4' : '1.7';
-  const cur = ctx.doc.headerVersion();
-  if (cur !== undefined && Number(cur) <= Number(ceiling) + 1e-9) return [];
-  ctx.catalog.set('Version', name(ceiling));
-  return [{ rule: 'Version', action: `Set catalog /Version to ${ceiling}.` }];
+  const target = ctx.part === 1 ? '1.4' : '1.7';
+  if (nameOf(ctx, ctx.catalog, 'Version') === target) return [];
+  ctx.catalog.set('Version', name(target));
+  return [{ rule: 'Version', action: `Set catalog /Version to ${target}.` }];
 };
 
 /** Ensure the trailer carries an /ID. */

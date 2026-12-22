@@ -26,6 +26,8 @@ export interface CellBorders {
   top?: CellBorder; right?: CellBorder; bottom?: CellBorder; left?: CellBorder;
 }
 
+/** A cell appears once at its zero-based top-left position. Its quad
+ *  bounds the entire span in the table's upright coordinate system. */
 export interface TableCell {
   row: number; col: number; rowSpan: number; colSpan: number;
   quad: Rect; text: string;
@@ -37,7 +39,8 @@ export interface TableCell {
   id?: string;
   /** Tagged path only: `/Headers` — ids of the header cells that describe this cell. */
   headers?: string[];
-  /** Tables nested inside this cell (recursive). Absent when none. */
+  /** Immediate child grids in this cell, each with its own indices and
+   *  text. Child text is excluded from this cell's text. Absent for leaves. */
   tables?: Table[];
   /** The cell's drawn edges, when they could be recovered.
    *
@@ -119,6 +122,8 @@ export class Table {
     editDetectedTable(this, builder);
   }
 
+  /** Return an HTML table with escaped cell text, row and column spans,
+   *  nested tables and any available tagged headers and sections. */
   toHtml(): string { return this.htmlWithAssets(); }
 
   /** @internal Reflow may add already-escaped image markup to a cell. */
@@ -191,7 +196,8 @@ export class Table {
   }
 
   /** Export the grid as a GFM pipe table. Preserves cell text and line
-   *  breaks, expands spans and emits nested tables after the parent.
+   *  breaks, repeats text across columns and leaves covered rows blank
+   *  below a vertical span. Nested tables follow the parent.
    *  Use a page or document export to include detected cell figures. */
   toMarkdown(): string { return this.markdownWithAssets(); }
 

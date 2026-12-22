@@ -34,10 +34,9 @@ These were settled during brainstorming:
 3. **API:** `Page.GetText(): string` — a PascalCase **method** (matches
    codebase style like `Document.Save()`; method, not getter, signals it does
    real work each call).
-4. **Glyph advances are estimated** as `chars × fontSize × 0.5em` rather than
-   reading real `/Widths` / `/W` tables. Advances only affect intra-line
-   space insertion, not line breaking or run ordering. Real width tables are a
-   possible follow-up if spacing quality proves insufficient.
+4. [Glyph-width spacing](2026-06-16-glyph-width-spacing-design.md) (`722`)
+   replaced the original half-em estimate. Simple fonts use character
+   codes for `/Widths` and composite fonts use CIDs for `/W`.
 5. **Recurse into Form XObjects** (`Do`), depth-guarded — headers/footers and
    stamped content often live there, and it reuses the same walker. Image
    XObjects are ignored.
@@ -107,10 +106,10 @@ Operator handling:
 | `q`/`Q`/`cm` | graphics CTM stack / pre-multiply. |
 | `Do name` | if the XObject is a Form (`/Subtype /Form`), recurse: decode its stream, compose its `/Matrix` into CTM, use its `/Resources` (falling back to the page's), depth-guarded (e.g. max depth 8, cycle set). Image XObjects ignored. |
 
-Each show op produces a **run**: `{ x, y, text, fontSize }` where `(x, y)` is the
-device-space origin (`Tm · CTM` of `(0,0)`, plus rise). After showing, `Tm`
-advances horizontally by the estimated run width (`chars × fontSize × 0.5`,
-scaled by `Tz`) so consecutive `Tj` on the same line flow together.
+Each show string advances `Tm` once per encoded character code. The
+walker transforms the pen positions before and after each glyph,
+including rise, and provides these to the reading-order pass. Numeric
+`TJ` elements move the pen independently of the glyphs.
 
 ## Line / word assembly
 
@@ -119,10 +118,9 @@ From the collected runs:
 1. Sort by **Y descending** (PDF Y axis points up), then **X ascending**.
 2. Group runs into lines: same line when baseline-Y differs by less than a
    tolerance (~`0.5 × fontSize`, with a small absolute floor).
-3. Within a line, order by X and concatenate run text. Insert a single space
-   when the X-gap between the previous run's estimated end and the next run's
-   start exceeds ~`0.25 × fontSize`. Treat large `TJ` negative adjustments
-   (beyond a threshold in text-space/1000 units) as a space within a run.
+3. For horizontal text, compare the next origin with the previous pen
+   end. A gap above one quarter of the next effective size adds a space
+   unless either side already supplies one. This includes gaps due to `TJ`.
 4. Join lines with `\n`; trim trailing whitespace per line. Optionally emit an
    extra blank line when the vertical gap between lines is large (> ~1.5 line
    heights) — kept minimal.
@@ -154,7 +152,6 @@ Run `npm run typecheck` and `npm test` green before closing the issue.
 
 ## Out of scope (possible follow-ups)
 
-- Real glyph-width tables (`/Widths`, CID `/W`) for precise spacing.
 - Vertical writing modes (`/Encoding Identity-V`, WMode 1).
 - Symbolic TrueType fonts lacking `/ToUnicode` (best-effort only).
 - Per-run style metadata / structured output (only a flat `string` is exposed).

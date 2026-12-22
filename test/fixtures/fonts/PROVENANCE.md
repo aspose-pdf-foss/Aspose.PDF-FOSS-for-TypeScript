@@ -7,9 +7,11 @@ lookup because of its extension.
 
 ## WOFF2 fixtures
 
-WOFF2 files from trusted encoders, here to validate `sfntFromWoff` against bytes
-it did not produce. See
-`docs/superpowers/specs/2026-07-20-woff2-real-fixture-design.md`.
+These files check the [WOFF2 reader](../../../docs/superpowers/specs/2026-07-14-woff-woff2-ingestion-design.md)
+(`6al`) against [external encoders](../../../docs/superpowers/specs/2026-07-20-woff2-real-fixture-design.md).
+Run `npm test -- test/woff` to use the committed bytes. The
+[direct loading checks](../../../docs/superpowers/notes/2026-12-18-font-sourcing.md#load-web-fonts-directly)
+also exercise `AddFontFile` and `AddFont` with the same label.
 
 Three fixtures, two encoders, because no single encoder or font covers the
 format:
@@ -143,8 +145,11 @@ instruction streams.**
 
 The WOFF2 transform discards `glyf`'s compact encodings, so reconstruction must
 choose them afresh. It originally did not, emitting every coordinate as `int16`
-and every flag byte individually — 346,100 bytes, 28% over the original. Fixed
-in `-8me`; the measured baseline and the result:
+and every flag byte individually, 346,100 bytes or about 28% over the original.
+The [reconstruction code](../../../src/woff.ts) now packs each axis separately
+(`8me`). Zero uses no coordinate bytes. Magnitudes 1–255 use one byte with
+the sign in the flag. Larger deltas use two bytes. A `REPEAT` run spans
+up to 256 identical flags.
 
 | | simple glyphs | points | x short-form | y short-form | REPEAT runs | `glyf` |
 |---|---|---|---|---|---|---|
@@ -156,8 +161,10 @@ The rebuild now lands slightly *under* the original: wawoff2's source leaves six
 x deltas and eleven y deltas long that fit a byte. So the test asserts our counts
 are a floor over the original's rather than equal to them.
 
-This mattered beyond the fixture: `src/subset.ts` copies glyph bytes verbatim, so
-a PDF embedding a WOFF2-sourced font carried the inflated `glyf`.
+Run [the regression tests](../../woff2-real.test.ts) with
+`npm test -- test/woff2-real.test.ts`. The size check compares the entire
+rebuilt table to the TTF. [Subsetting](../../../src/subset.ts) copies the
+selected glyph bytes verbatim, so PDF savings depend on glyph usage.
 
 ---
 

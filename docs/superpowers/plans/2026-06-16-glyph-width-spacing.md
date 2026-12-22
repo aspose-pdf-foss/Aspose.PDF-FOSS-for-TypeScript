@@ -1,5 +1,10 @@
 # Real Glyph-Width Spacing Implementation Plan
 
+> **Implemented (`722`).** The [current width rules](../specs/2026-06-16-glyph-width-spacing-design.md)
+> include program advances, Standard-14 metrics and mapped CIDs. Use the
+> [spacing checks](../notes/2026-12-18-extraction-fidelity.md#glyph-advances-and-word-gaps)
+> for the current per-code walker. The run-based code below is historical.
+
 > **For agentic workers:** REQUIRED SUB-SKILL: Use superpowers:subagent-driven-development (recommended) or superpowers:executing-plans to implement this plan task-by-task. Steps use checkbox (`- [ ]`) syntax for tracking.
 
 **Goal:** Replace the 0.5em-per-char glyph-advance estimate in `Page.GetText()` with real font metrics (`/Widths` for simple fonts, descendant `/W`+`/DW` for Type0), falling back to the estimate only when a font has no embedded widths.

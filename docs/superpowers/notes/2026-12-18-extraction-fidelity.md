@@ -9,6 +9,31 @@ If a saved label looks wider than expected, [compare advances](2026-12-19-proof-
 before changing the grouping of words. If a detected table disappears
 from semantic HTML, [check the cells' page references](2026-12-19-semantic-figures-and-tables.md#tagged-tables-without-a-page-reference).
 
+## Glyph advances and word gaps
+
+Run the [Helvetica example](../../../README.md#check-inferred-spaces) and
+the explicit width cases from `722`. Verify the text after saving too.
+
+```sh
+npm test -- test/text.test.ts test/font.test.ts test/font-program-widths.test.ts test/font-cid-program-widths.test.ts test/std14-widths.test.ts
+```
+
+In the [text tests](../../../test/text.test.ts), `/FirstChar 65` puts A
+at the start of `/Widths`. Place it at x = 20 with a 12 pt font and
+no added spacing. The next glyph is the same size, so the gap must
+exceed 3 points before the default reader inserts a space.
+
+| Width of A | End of A | Origin of B | Gap | Text |
+|---:|---:|---:|---:|---|
+| 1,000 | 32 | 30 | −2 | `AB` |
+| 200 | 22.4 | 26 | 3.6 | `A B` |
+
+A half-em estimate would put both ends at 26 and reverse both results.
+For [CID widths](../../../test/font.test.ts), `/W [3 [1000] 5 6 400]`
+and `/DW 600` give CIDs 3, 5 and 9 advances of 1, 0.4 and 0.6 em.
+Check the sum of 2 em before adding spacing. Use the program-width
+tests to distinguish an explicit zero default from an omitted default.
+
 ## Search boundaries
 
 Use [the region example](../../../README.md#scope-a-search-to-a-rectangle)
@@ -49,6 +74,46 @@ reopening to check that the structure and content still agree.
 For a failure confined to one output, compare [semantic HTML](../../../src/htmlsemantic.ts),
 [Markdown escaping](../../../src/mdescape.ts) and the [structure checks](2026-12-18-accessible-structure.md#check-ownership-and-order).
 
+## Vector path coordinates
+
+Run [`locatePaths`](../../../README.md#extract-vector-paths) on
+`Document.Open(buildXObjectPathPdf())` from [the path fixtures](../../../test/helpers/build-paths-pdf.ts)
+for `8i9`. Expect one Form invocation, a blue fill, local origin
+`[0, 0]` and transformed bounds `[100, 100, 140, 140]`. Reopen a
+saved copy and compare the geometry. Addresses belong to the current
+streams and can change on save.
+
+In `buildPathsPdf()`, check the red rectangle at `[10, 10, 60, 40]`,
+the four-unit cyan stroke and the even-odd clip with no paint.
+Confirm that `v` and `y` yield two explicit control points each.
+For repeated Form draws, compare `Addr.invocations` even when
+`Addr.end.path` is identical. The [path tests](../../../test/paths.test.ts)
+also cover artifact flags, marked content and stale addresses.
+
+## Page tables and exports
+
+For `7y8`, run [the price list reader](../../../README.md#extract-a-table-and-export-its-rows)
+on a page with a stroked rectangle from `(36, 500)` to `(236, 600)`
+and full dividers at `x = 136` and `y = 550`. Put `Name` and `Price`
+at `(46, 570)` and `(146, 570)`. Put `Apple` and `3` below them at
+`y = 520`. Save and reopen before extraction.
+
+The four cells start with `Name` at `[36, 550, 136, 600]`. Check for
+two HTML rows with two data cells each. Markdown should read
+
+```md
+| Name | Price |
+| --- | --- |
+| Apple | 3 |
+```
+
+Repeat with the [borderless fixture](../../../test/table.test.ts).
+Compare text and row and column indices. The inferred edges can
+differ from drawn borders. On a mixed page the untagged detector
+should return each ruled and borderless grid once. A paragraph alone
+should yield `[]`. Test spans and [nested HTML](../../../test/tablemodel.test.ts)
+separately because Markdown expands a span and moves child tables.
+
 ## Ruled grids
 
 Compare a blank rectangle, a labelled card and the same frame with one
@@ -71,6 +136,50 @@ rows establish two columns. The single heading fragment should span both.
   `colSpan: 2`. A short label should remain in one column. The detector
   keeps `rowSpan: 1` and flattens subgrids. Compare the [whitespace cases](../../../test/tablestream.test.ts)
   with [nested ruled tables](../../../test/table-nested.test.ts).
+
+## Nested table ownership
+
+Use [the tagged fixture](../../../test/helpers/build-nested-table-pdf.ts)
+for `84u`. Call `inspectGrid(doc.Pages[0].GetTables()[0])` from
+[the recursive example](../../../README.md#walk-nested-tables).
+Expect one outer table and nine cell records across three levels.
+
+| Depth | Grid | Cell contents in row order |
+|---|---|---|
+| 0 | 2 × 2 | A, B, C, then an empty cell holding the next grid |
+| 1 | 2 × 2 | D, E, an empty cell holding the last grid, then F |
+| 2 | 1 × 1 | G |
+
+Check that `G` occurs once. HTML should put the two child tables
+inside their respective cells. Markdown should yield three separate
+pipe tables with the container positions blank. Compare [tagged extraction](../../../test/table-tagged.test.ts)
+with [ruled examples](../../../test/table-nested.test.ts) and
+[Markdown serialization](../../../test/table-markdown.test.ts).
+
+## Cross-page tables
+
+For `7ac`, compare [the two extraction routes](../../../README.md#read-a-table-across-pages)
+on the same bytes. Keep the two page arrays separate when calling
+`stitchTables`. The [ruled example](../../../test/table.test.ts) has
+boundaries at x = 50, 100 and 150 on both pages. Both slices start with
+`Name` and `Qty`. Expect three rows after joining, with Apple before Pear,
+and two rows in each unjoined slice.
+
+```sh
+npm test -- test/table-stitch.test.ts test/tablemodel.test.ts test/table.test.ts test/autotag-tables.test.ts
+```
+
+- In [the geometry cases](../../../test/table-stitch.test.ts), compare a
+  three-page chain with the same input separated by an empty page. Check
+  that a partial header match keeps the whole row. To test the inclusive
+  tolerance, shift every x coordinate by 3 points between pages and repeat
+  with 4. Only the first pair should join.
+- In the [tagged continuation](../../../test/autotag-tables.test.ts),
+  reopen after `AutoTag`. Expect one table with four rows and page indices
+  `[0, 1]`. Its `quad` is the first span's rectangle. The Books cell
+  remains on the second page with its lower y coordinate above 220.
+  `stitch: false` returns row counts `[3, 1]`. Adding `structure: 'off'`
+  gives `[3, 2]` because the reprinted heading is a visible artifact.
 
 ## Rotated grids
 
@@ -101,5 +210,7 @@ npm test -- test/tableorient.test.ts test/table.test.ts test/table-borders.test.
 Run from the repository root.
 
 ```sh
+npm test -- test/table.test.ts test/tablemodel.test.ts test/tablestream.test.ts test/table-nested.test.ts
+npm test -- test/table-tagged.test.ts test/table-markdown.test.ts test/paths.test.ts test/pathedit.test.ts
 npm test -- test/text-script.test.ts test/search-region.test.ts test/annot-search test/richtext.test.ts test/tablestream.test.ts test/table-nested.test.ts test/struct-text-script.test.ts test/docx-script.test.ts test/export-emphasis.test.ts test/docmodel-style.test.ts test/struct-mark-content.test.ts test/autotag.test.ts test/readme-api.test.ts
 ```

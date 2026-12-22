@@ -5,6 +5,29 @@ colour modes. Use [the same page](../../../README.md#check-text-shading-and-over
 with the built-in renderer for these checks. A custom raster backend
 receives the whole PDF and can make different rendering decisions.
 
+## Annotation and widget previews
+
+For `57b`, run the [preview example](../../../README.md#preview-annotations-and-widgets)
+with the built-in renderer. At one pixel per point on Letter paper the
+square covers pixel (72, 132) measured from the top left. The default
+PNG has opaque red there. With `annotations: false` it has opaque white.
+Only the default SVG contains the red fill and the field text `Checked`.
+
+The [rendering tests](../../../test/annotrender.test.ts) exercise stored
+normal appearances on a 200 pt high page. Check these independently.
+
+- A stamp at `[10, 20, 110, 60]` paints blue at (50, 160). The appearance
+  with a 2× matrix occupies SVG coordinates (0, 60) to (100, 100).
+- A widget's `/AS /On` selects the green normal state. Popup, Hidden
+  and NoView annotations leave the page unchanged.
+- A broken appearance can be skipped while a later stamp still paints.
+  Check that rendering leaves the document unchanged. For missing
+  appearances and popup removal, see the [flattening checks](2026-12-19-form-removal-and-flattening.md#text-markup-and-popup-windows).
+
+```sh
+npm test -- test/annotrender.test.ts test/flatten-annotations.test.ts
+```
+
 ## Text paint and clipping
 
 - **`4gtd.1`** Compare modes 0–3 in [the paint tests](../../../test/text-render-mode.test.ts).

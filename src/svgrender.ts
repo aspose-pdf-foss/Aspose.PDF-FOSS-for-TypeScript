@@ -34,7 +34,8 @@ export interface SvgAssets {
 export interface SvgOptions extends OperationControlOptions {
   /** Which page box defines the viewport. Default 'crop'. */
   box?: 'crop' | 'media';
-  /** Composite annotation and form-field /AP appearances. Default true. */
+  /** Paint visible annotations and widgets over the page. Default true.
+   *  False omits this pass. Already flattened artwork stays visible. */
   annotations?: boolean;
 }
 

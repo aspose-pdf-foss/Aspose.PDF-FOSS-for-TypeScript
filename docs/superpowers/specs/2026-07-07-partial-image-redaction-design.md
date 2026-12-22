@@ -29,9 +29,8 @@ redaction note updated.
   available; full-image removal would destroy the uncovered part, which the
   acceptance forbids). JPEG partial redaction is a follow-up once a decoder
   exists.
-- **Placement**: axis-aligned placements (scale / flip / translate — CTM with
-  `b == 0 && c == 0`) are redacted precisely. Rotated / skewed placement throws
-  `UnsupportedFeatureError`.
+- The original implementation accepted scale, reflection and translation.
+  [Rotation and skew](#rotation-and-skew) followed in `66r`.
 - **Inline images** (`BI…EI`): partial coverage throws; partial redaction is
   image-XObject-only in this landing. Full-coverage inline-image removal is
   unchanged.
@@ -86,8 +85,19 @@ pyLo          = floor((1 - vHi) * H); pyHi = ceil((1 - vLo) * H)   // v flips
    (c*f - d*e)/det, (b*e - a*f)/det ]
 ```
 
-Rotation/skew detection: `b !== 0 || c !== 0` on `M` → throw. Detection uses a
-small epsilon (`1e-6`) to tolerate floating-point noise from CTM composition.
+## Rotation and skew
+
+Since `66r`, [`coveredPixelRegion`](../../../src/imageredact.ts) delegates
+to `coveredPixelBox` only when both off-diagonal terms have absolute
+value at most `1e-6`. Otherwise it maps all four rectangle corners through
+the inverse placement matrix and converts each point to `(u × w, (1 − v) × h)`.
+The bounding box limits the search to candidate rows and columns.
+
+For each center `(x + 0.5, y + 0.5)`, the four edge cross products must
+all be nonnegative or all nonpositive. This includes boundary points and
+works for either winding. Convexity gives one contiguous half-open span
+per covered row. A miss returns an empty list. Both XObject and inline
+sample and RGBA paths use these spans, as does the inline stencil path.
 
 ## Module changes
 
@@ -159,8 +169,10 @@ building a page with a Flate DeviceRGB image XObject placed by a known `cm`:
 - Partial coverage: re-open the saved PDF, decode the redacted image, assert the
   covered pixel box is black and a sampled uncovered pixel is unchanged.
 - Full coverage still drops the image (op removed, resource pruned).
-- Rotated placement (`cm` with rotation) throws `UnsupportedFeatureError`.
-- JPEG (`DCTDecode`) partial coverage throws `UnsupportedFeatureError`.
+- [Rotated placement](../notes/2026-12-16-redaction-coverage.md#rotated-and-skewed-images)
+  clears the top left 2 × 2 pixels of the quarter-turned 4 × 4 test image.
+- A truncated JPEG that cannot be decoded raises `UnsupportedFeatureError`
+  on partial coverage.
 - Shared image drawn twice, one placement partially covered: the other
   placement's image is byte-for-byte unchanged (COW verified).
 - The opaque marker box is still painted over the region.
@@ -168,7 +180,7 @@ building a page with a Flate DeviceRGB image XObject placed by a known `cm`:
 ## Subsequent changes
 
 - [JPEG partial redaction](../../../README.md#redact-part-of-a-12-bit-jpeg) includes 12-bit input.
-- `coveredPixelRegion` handles rotated and skewed placements with polygon spans.
+- [Rotation and skew](#rotation-and-skew) use polygon spans (`66r`).
 - [Inline redaction](2026-07-08-partial-inline-image-redaction-design.md) keeps partial replacements inline, including stencils (`2zs`).
 - The [sample-preserving path](2026-07-08-redact-preserve-colorspace-design.md) retains eligible colour spaces and bit depths.
 
@@ -176,4 +188,3 @@ building a page with a Flate DeviceRGB image XObject placed by a known `cm`:
 
 - No change to text-glyph redaction or fully-covered image removal.
 - No new runtime dependencies (decode/encode stay on `node:zlib` + existing code).
-```

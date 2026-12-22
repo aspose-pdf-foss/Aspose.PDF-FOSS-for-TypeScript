@@ -171,14 +171,9 @@ const xmpValueTypesPass: Pass = (ctx) => {
   return repairXmpValueTypes(ctx.doc, ctx.part);
 };
 
-/** Declare the part's version in the catalog. This is unconditional: the
- *  serializer emits the catalog /Version as the `%PDF-x.y` header and defaults
- *  to 1.7 without it, so a converted file would otherwise breach its own rule
- *  no matter what the input header said.
- *
- *  Note part 4 is NOT a ceiling but an exact major (ISO 19005-4 6.1.2-1): a
- *  perfectly good PDF 1.7 file is simply not PDF/A-4, so the value is raised
- *  here where parts 1-3 lower it. */
+/** Pin the target in the catalog even if the input header already matches.
+ *  A full save takes its preferred header from /Version. Save options can
+ *  impose a higher minimum, so validate the serialized document too. */
 const versionPass: Pass = (ctx) => {
   const target = ctx.part === 4 ? '2.0' : ctx.part === 1 ? '1.4' : '1.7';
   if (nameOf(ctx, ctx.catalog, 'Version') === target) return [];

@@ -1,5 +1,9 @@
 # Form Appearance Generation Implementation Plan
 
+> `7ur` completed the [missing-state logic](../specs/2026-06-17-form-appearance-generation-design.md#checkbox--radio-btn).
+> Follow the [precedence checks](../notes/2026-12-18-form-template-editing.md#missing-checkbox-and-radio-states)
+> before changing the dispatcher or checkbox setter.
+
 > **Historical plan.** `5qz` expanded [Symbol and ZapfDingbats metrics](../notes/2026-12-19-proof-sheets-and-text.md#symbol-and-zapfdingbats). Each face now has a width table indexed by its own encoding.
 
 > `xv8` · [Check clipping in generated text and choice appearances](../notes/2026-12-18-form-template-editing.md#text-and-choice-clipping).
@@ -773,7 +777,7 @@ export function generateFieldAppearance(
 ): void {
   const da = resolveDA(doc, fieldDict, acroForm);
   const q = qOf(doc, fieldDict, acroForm);
-  for (const widget of widgetsOf(doc, fieldDict)) {
+  for (const [wi, widget] of widgetsOf(doc, fieldDict).entries()) {
     const g = widgetGeom(doc, widget);
     if (!g) continue;
     const mk = mkOps(doc, widget, g);
@@ -1088,11 +1092,7 @@ function hasNStates(doc: Document, widget: PdfDict): boolean {
   return isDict(n) && n.size > 0;
 }
 
-function onStateName(doc: Document, fieldDict: PdfDict, widget: PdfDict): string {
-  const opt = doc.resolve(fieldDict.get('Opt'));
-  void opt;
-  return 'On'; // synthesized default when no states exist
-}
+// Use synthOnState from appearance.ts with the current widget index and value.
 
 function glyphBody(glyph: string, g: WidgetGeom, inset: number): string {
   const size = Math.min(g.w, g.h) * 0.8;
@@ -1174,7 +1174,7 @@ Extend the dispatcher’s `switch`. Note buttons need their own resources handli
       case 'radio': {
         // Preserve author-supplied appearances; synthesize only when entirely missing.
         if (hasNStates(doc, widget)) { body = undefined; break; }
-        const on = onStateName(doc, fieldDict, widget);
+        const on = synthOnState(doc, widget, fieldDict, wi, value);
         const glyph = type === 'radio' ? ZADB_CIRCLE : ZADB_CHECK;
         const onStream = buildAppearanceXObject(doc, g, da.std, 'Helv', mk.ops + glyphBody(glyph, g, mk.inset));
         (onStream.dict.get('Resources') as PdfDict).set('Font',
@@ -1192,7 +1192,10 @@ Extend the dispatcher’s `switch`. Note buttons need their own resources handli
         break;
 ```
 
-> The button branch installs its own states and sets `body = undefined` so the common `installAP` at the end is skipped. The glyph stream merges a ZapfDingbats font into its `/Resources /Font` (alongside the inherited `/Helv`). Keep `onStateName` simple for v1 (returns `'On'`); when an existing partial state name is known from `form.ts`, callers in Task 9 pass the real value via `/AS` already.
+> The current dispatcher delegates the two streams to `buildButtonAP`.
+> Its marked stream uses `/ZaDb`. With no existing states, try a non-Off
+> `/AS`, the widget's nonempty `/Opt` string, a non-Off `/V` and finally
+> `Yes`. The button branch skips the common single-stream install.
 
 - [ ] **Step 4: Run test to verify it passes**
 
@@ -1406,4 +1409,6 @@ git commit -m "chore: Phase 2b form appearance generation — suite green, roadm
 
 **Type consistency:** `generateFieldAppearance(doc, acroForm, fieldDict, type, ff, value)` signature is identical across Tasks 5–9. `WidgetGeom`/`ResolvedDA`/`StdFont`/`DA` names are stable. `installAP`/`installAPState` used consistently. `measure(font, bytes, size)` and `normalizeFont` signatures match between Tasks 1 and 3/5/8.
 
-**Known follow-ups (file as issues, not blockers):** explicit `W n` clip rectangle if overflow shows in a real viewer; richer `onStateName` derivation for synthesized buttons; broader Symbol coverage.
+**Follow-ups shipped.** See [clipping](../../../README.md#check-for-clipped-field-text),
+[button state generation](../../../README.md#restore-missing-checkbox-and-radio-appearances)
+and [Symbol metrics](../../../README.md#check-symbol-and-zapfdingbats-advances).

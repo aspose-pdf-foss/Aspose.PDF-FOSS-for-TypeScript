@@ -1,98 +1,68 @@
 # Image (XObject) extraction — design
 
-Issue: `aspose-pdf-foss-for-ts-5ua` (P3, feature)
+Issue `5ua` introduced [`Page.Images`](../../../README.md#extract-and-replace-embedded-images)
+and the exported [`ImageInfo`](../../../src/image.ts) handle. The
+[original plan](../plans/2026-06-15-image-xobject-extraction.md) covered
+Flate and JPEG. The rules below include later codec and export support.
 
 ## Goal
 
-Enumerate and extract embedded images from a page. Expose
-`Page.Images: ImageInfo[]`, where each `ImageInfo` reports
-width/height/colorspace/bits and gives access to both the raw encoded
-stream bytes and decoded bytes (Flate → decoded samples; DCTDecode/JPEG →
-raw JPEG passthrough). Image masks / SMasks are handled gracefully (never
-throw during enumeration).
-
-Does **not** require the content-stream tokenizer — the walk is purely over
-resource dictionaries.
+Inspect embedded image resources without parsing content operators or
+decoding pixels. Callers can read metadata, retrieve the stored stream,
+decode it or save a picture at its native dimensions.
 
 ## API
 
-New file `src/image.ts`, an `ImageInfo` live-handle class mirroring the
-existing `Page` / `Field` pattern (wraps the live image XObject and resolves
-indirect references through the owning `Document`):
+`Page.Images` returns an `ImageInfo[]`. Each handle resolves references
+through its owning document and exposes the live stream dictionary as
+`Dict`. Read it while the document is open. Enumerate again after edits.
 
-```ts
-export class ImageInfo {
-  readonly Name: string;            // resource key it was found under, e.g. 'Im0'
-  readonly Dict: PdfDict;           // live image XObject dict
-  get Width(): number;              // /Width (0 when absent/invalid)
-  get Height(): number;             // /Height (0 when absent/invalid)
-  get Bits(): number;               // /BitsPerComponent; default 8; 1 for /ImageMask
-  get ColorSpace(): string;         // label, see below ('' when none)
-  get Filter(): string | undefined; // effective codec filter name
-  get RawData(): Uint8Array;        // raw encoded stream bytes (still Flate/DCT-encoded)
-  Decode(): Uint8Array;             // Flate→decoded samples; DCT→JPEG passthrough; else throws
-}
-```
-
-`Page.Images: ImageInfo[]` is the entry point (getter on `Page`, delegating to
-a helper in `image.ts`).
+| Property | Meaning |
+|---|---|
+| `Name` | Resource key in the page or Form, such as `Im0`. |
+| `Width`, `Height` | Declared dimensions in pixels, defaulting to zero when unavailable. |
+| `Bits` | Bits per component. The default is one for a stencil and eight otherwise. |
+| `ColorSpace` | Name, first name of a colour-space array, or an empty string. |
+| `Filter` | Last filter in the chain, or `undefined`. |
+| `RawData` | Stored bytes, including filters preceding the image codec. |
 
 ## Walk
 
-Traverse `Page.Resources/XObject`. For each resolved entry:
+[`collectImages`](../../../src/image.ts) starts with the page's resources.
+Visit each resolved `/XObject` dictionary once and enforce `maxNestingDepth`.
+For each image stream emit a handle under its local key. At a Form,
+descend into its own resources. A repeated name in a different dictionary
+can identify a different stream. Two keys for one stream yield two entries.
 
-- `/Subtype /Image` → emit an `ImageInfo` (keyed by its resource name).
-- `/Subtype /Form` → recurse into *that* form's `/Resources/XObject`.
-
-Recursion is cycle-guarded by a `Set<PdfDict>` of visited XObject dicts.
-
-`SMask` / `Mask` are referenced from inside the image dict, not from
-`Resources/XObject`, so they are never double-listed. `/ImageMask true`
-images are enumerated normally (1-bit, no colorspace); nothing throws.
+A named `/ImageMask` stencil is an image. Following an image's `/SMask`
+or `/Mask` is outside this traversal. A mask needs its own resource
+entry to appear separately. Inline images live in content streams.
+Use `Page.InlineImages` for those operators or `Page.GetImagePlacements()`
+for actual draws, including repeated uses.
 
 ## ColorSpace label
 
-- name → the name as-is (`DeviceRGB`, `DeviceGray`, `DeviceCMYK`, `Indexed`, …)
-- array → first element's name (`ICCBased`, `Indexed`, `DeviceN`, `CalRGB`, …)
-- absent → `''`
-
-Named colorspace *resources* are not resolved (YAGNI).
+A named colour-space resource keeps its local name. An array reports
+its first name, for example `ICCBased` or `Indexed`. The label alone
+does not describe the rendered colour or account for masks.
 
 ## Decode()
 
-- Effective filter is `DCTDecode` / `DCT` → return `stream.raw` unchanged
-  (the JPEG file bytes).
-- Otherwise delegate to the existing `inflateStream(stream)` in
-  `src/flate.ts`, which already handles a single `FlateDecode` (+ optional
-  predictor via `DecodeParms`/`DP`) and throws `UnsupportedFeatureError` for
-  anything else (LZW, CCITT, JBIG2, JPX, filter chains).
+[`decodeImageStream`](../../../src/imagedecode.ts) handles the filter chain.
+Flate and LZW yield decompressed samples. JPEG retains its encoded bytes
+after any outer filters are removed. CCITT and JBIG2 yield packed rows
+with byte padding. JPEG 2000 yields interleaved 8-bit colour samples.
+Use `DecodeJpx()` for decoded dimensions, precision and separate opacity.
 
-`RawData` always returns `stream.raw` regardless of filter, so enumeration
-and raw access never throw — only `Decode()` of an unsupported filter throws.
-
-## Exports
-
-Add `ImageInfo` to `src/index.ts`.
+See [the filter table](../../../README.md#inspect-a-scanned-page) for row
+stride and bit polarity. Use [`Save()`](../../../README.md#export-embedded-images-to-files)
+for a PNG or JPEG with its media type. Use `Page.ToPixels()` to include
+page transforms, masks and surrounding artwork.
 
 ## Testing
 
-New `test/helpers/build-image-pdf.ts` building a single-page PDF containing:
-
-- a 2×2 `DeviceRGB`, 8-bit, `FlateDecode` image (no predictor)
-- a `/DCTDecode` image carrying small JPEG bytes
-- an image nested inside a `/Subtype /Form` XObject
-- an image with an `SMask`
-- an `/ImageMask` image (1-bit, no colorspace)
-- an image with an unsupported filter (e.g. `CCITTFaxDecode`)
-
-New `test/image.test.ts` asserts:
-
-- `Page.Images` lists images with correct `Width`/`Height`/`ColorSpace`/`Bits`
-- DCT image: `RawData` and `Decode()` both equal the JPEG bytes (passthrough)
-- Flate image: `Decode()` equals the expected decoded samples
-- the Form-nested image is enumerated (recursion works)
-- presence of `SMask` and `/ImageMask` images does not throw
-- the unsupported-filter image is listed, but `Decode()` throws
-  `UnsupportedFeatureError`
-
-Implementation follows TDD, consistent with the repo's test-per-module layout.
+[The fixture checks](../notes/2026-12-17-image-placement-and-raster-tools.md#enumerate-image-resources)
+cover the page and Form entries, the separately named stencil and the
+soft mask reachable only from the JPEG. Compare decoded samples and JPEG
+bytes with the fixture in [the image tests](../../../test/image.test.ts).
+Check file export separately from resource enumeration.

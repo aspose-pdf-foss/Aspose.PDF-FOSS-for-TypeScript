@@ -4,121 +4,66 @@
 **Date:** 2026-06-16
 **Discovered from:** aspose-pdf-foss-for-ts-e37 (Page text extraction)
 
-## Goal
+## Why measure character codes
 
-Replace the 0.5em-per-char glyph-advance estimate in `Page.GetText()` with real
-font metrics so intra-line spacing and run geometry are accurate. Read embedded
-width tables — `/Widths` for simple fonts, the descendant font's `/W` for Type0 —
-and feed true advances into both `Tm` advancement and run `endX`. Line breaking
-and run ordering are unaffected.
+`722` replaced a fixed half-em guess with widths from PDF font dictionaries.
+[Default text extraction](../../../README.md#check-inferred-spaces) measures
+gaps from the previous pen position. A single code can map to `fi` through
+`/ToUnicode`, or contribute no readable text at all. In both cases that code
+still advances the pen once. Counting Unicode characters would move every
+subsequent glyph in the string.
 
-## Scope decisions (settled during brainstorming)
+## Horizontal width lookup
 
-1. **Embedded widths only.** Use `/Widths` (simple) and `/W` (Type0/CID) when
-   present. Fonts with no embedded widths — including the 14 standard fonts that
-   ship metrics only in built-in AFM tables — keep the existing 0.5em estimate.
-   Bundling AFM width tables for the standard-14 is **out of scope** (possible
-   follow-up). Most real PDFs embed `/Widths` even for base fonts, so this covers
-   the common case without shipping ~14×256 static constants.
-2. **Internal-only change.** `decode(bytes): string` stays as a thin wrapper so
-   existing callers and tests are untouched; a new `decodeRun` carries the width.
-3. **Per-run return shape** `{ text, width, ncodes, nWordSpaces }` rather than
-   per-code width arrays — single-pass, minimal allocation.
-4. **Non-breaking.** Existing integration fixtures use Helvetica with no
-   `/Widths`, so they stay on the estimate path and keep their current output.
+[`TextFont`](../../../src/font.ts) separates the character code, the CID
+selected by a composite encoding and the Unicode result. These are the
+current lookup rules, including the program and Standard-14 fallbacks
+added after the original change.
 
-## The core correctness fix
+| Font | Lookup | If the entry is missing |
+|---|---|---|
+| Simple, `/Widths` present | `/FirstChar` plus the array index gives the byte code. Numeric values include zero. | Use the descriptor's explicit `/MissingWidth`, then a program advance, then zero. |
+| Simple, no `/Widths` array | Try the embedded program. | Use [Standard-14 widths](../../../README.md#check-standard-14-text-widths) if known, otherwise 500 units. |
+| Type 0 | Resolve the encoding CMap to a CID and read `/W` on the first descendant. | Use an explicit `/DW`, then a program advance, then 1,000 units. |
 
-Glyph advance is per **character code**, but `decode()` returns a *string* whose
-length differs from the code count: `/ToUnicode` can map one code to multiple
-chars (ligatures → "ﬁ" = "fi") or to none, and unmapped Type0 codes are dropped.
-The current code measures advance from `text.length` (`emitRunAt`) and char count
-(`advance`), which is wrong whenever decoded length ≠ code count. The new design
-measures per code, decoupling advance from output length.
+For `/W [3 [1000] 5 6 400]`, CID 3 uses the array form. The inclusive
+range assigns 400 to both 5 and 6. With `/DW 600`, codes mapping to
+CIDs 3, 5 and 9 advance a total of two em. Only an identity encoding
+lets the reader use the input code directly as the CID. `/CIDToGIDMap`
+selects a glyph in the program, a separate step from indexing `/W`.
 
-## Component changes
+Widths normally scale by 0.001. [Type 3](../../../README.md#inspect-legacy-fonts-and-calculator-functions)
+uses the horizontal `/FontMatrix` scale. `dictWidth` reports only widths
+stated by the PDF. `advance` can also consult a program or use a fallback.
 
-### `src/font.ts`
+## Text state and inferred spaces
 
-**Constructor — parse width tables:**
+`decodeRun` reports `text`, `width`, `vwidth`, `ncodes` and `nWordSpaces`.
+Widths are in em before character and word spacing. The
+[content walker](../../../src/text.ts) uses `decodeGlyphs` to retain the
+individual code positions. For a horizontal code `glyphDisplacement`
+computes the following displacement in text space.
 
-- **Simple fonts:** read `/FirstChar` (int) and `/Widths` (number array). Build a
-  `code → width` lookup covering `FirstChar .. FirstChar+Widths.length-1`. Read
-  `/MissingWidth` from `/FontDescriptor` (default `0`) for in-range gaps and
-  out-of-range codes. If `/Widths` is absent entirely, the font has **no width
-  info** → estimate path.
-- **Type0 fonts:** resolve `/DescendantFonts[0]`; read its `/W` array and `/DW`
-  (default `1000`). Parse both `/W` entry forms:
-  - `c [w1 w2 w3 ...]` — widths for consecutive CIDs starting at `c`.
-  - `cFirst cLast w` — width `w` for every CID in `cFirst..cLast`.
-  Build a `cid → width` lookup; misses use `/DW`. CID is taken equal to the code
-  (Identity), consistent with the existing Type0 decode path. If no `/W` and no
-  `/DW`, `/DW` defaults to 1000 — Type0 fonts therefore always have width info.
-
-Widths are stored in glyph space (1000 units = 1 em); the returned `width` is the
-sum divided by 1000 (em units).
-
-**New method:**
-
-```ts
-decodeRun(bytes: Uint8Array): {
-  text: string;        // decoded Unicode (same as decode())
-  width: number;       // Σ(glyphWidth/1000) in em units, excludes Tc/Tw
-  ncodes: number;      // number of codes consumed (for Tc)
-  nWordSpaces: number; // count of single-byte code 0x20 (for Tw)
-};
+```text
+dx = (width × fontSize + Tc + wordSpacing) × (Tz / 100)
 ```
 
-Iterates codes exactly as `decode` does (codeWidth-byte steps). For each code:
-accumulates decoded text, adds the glyph width (or, when the font has no width
-info, `0.5`), increments `ncodes`, and increments `nWordSpaces` when `codeWidth
-=== 1 && code === 0x20`.
+`wordSpacing` is `Tw` only for a one-byte `0x20` code. The byte count
+belongs to that code, including in a mixed-width CMap. Numeric `TJ`
+elements move the pen separately. [Vertical writing](../../../README.md#read-cjk-text-and-vertical-columns)
+uses `/W2` and `/DW2` for vertical advances.
 
-```ts
-decode(bytes: Uint8Array): string { return this.decodeRun(bytes).text; }
-```
+`emitGlyphs` advances the text matrix before suppressing hidden events.
+It transforms each pen position into page coordinates. For the default
+reading order, `assembleLines` uses a gap strictly greater than 0.25
+times the next run's effective size and avoids inserting a second space
+beside an existing one. Raw and grid modes have separate placement rules.
 
-A private `hasWidths` flag (true when `/Widths` or `/W`/`/DW` produced a table)
-selects real-width vs. estimate accumulation.
+## Verification
 
-### `src/text.ts`
-
-Replace the two 0.5em sites (`advance()` and `emitRunAt`'s `text.length * 0.5`)
-with the run width from `decodeRun`:
-
-- **`show()`** — `const { text, width, ncodes, nWordSpaces } = font.decodeRun(bytes)`;
-  compute text-space advance
-  `tx = (width * fontSize + ncodes * charSp + nWordSpaces * wordSp) * hscale`;
-  emit the run with device end derived from `tx`; then `tm = mul(translate(tx,0), tm)`.
-- **`showArray()`** (TJ) — same per string element; the numeric TJ adjustments
-  (and their large-gap → space heuristic) are unchanged.
-- **`emitRunAt`** — takes the text-space advance and sets
-  `endX = x + tx * vscale(comb)` instead of estimating from `text.length`.
-- **`advance()`** — folded into the `show`/`showArray` width computation; removed
-  as a separate function (single width source).
-
-Run `x`, `y`, `size` and the assembly logic (`assembleLines`) are unchanged.
-
-## Testing
-
-- **`test/font.test.ts`** — `decodeRun` width assertions:
-  - simple font with `/FirstChar` + `/Widths` → exact per-code widths summed.
-  - in-range gap / out-of-range code → `/MissingWidth`.
-  - font with no `/Widths` → estimate (`0.5 × ncodes`).
-  - Type0 with `/W` (both entry forms) + `/DW` → exact and default widths.
-  - `decode()` still returns text unchanged (regression guard).
-- **`test/text.test.ts`** — integration fixture with explicit narrow `/Widths`
-  where real metrics flip the space-inference outcome vs. the 0.5em guess (e.g.,
-  glyphs narrow enough that two runs sit adjacent with real widths but would read
-  as gapped under the estimate, or vice versa). Assert the corrected text.
-  Existing Helvetica fixtures (no `/Widths`) keep current output — verifies the
-  change is non-breaking.
-
-Run `npm run typecheck` and `npm test` green before closing.
-
-## Out of scope (possible follow-ups)
-
-- Bundled AFM width tables for the 14 standard fonts.
-- Non-Identity CID maps (`/CIDToGIDMap` stream, non-Identity `/Encoding` CMaps)
-  for width lookup — Identity is assumed, matching the current decode path.
-- Vertical writing-mode advances (`/W2`, `/DW2`).
+[Compare the narrow and wide glyphs](../notes/2026-12-18-extraction-fidelity.md#glyph-advances-and-word-gaps)
+and test both CID width forms. Check explicit and missing defaults
+separately in the [simple](../../../test/font-program-widths.test.ts)
+and [composite](../../../test/font-cid-program-widths.test.ts) program
+tests. The [Standard-14 cases](../../../test/std14-widths.test.ts) cover
+fonts without a width array.

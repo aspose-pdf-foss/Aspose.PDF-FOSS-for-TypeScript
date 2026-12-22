@@ -102,6 +102,7 @@ written into `PROVENANCE.md` as a table with reasons.
 | Parse | `parseSfnt` accepts the fixture; reconstructed table set matches the original's |
 | Byte-exact tables | Every table on the measured byte-identical list equals the original's bytes |
 | `glyf` structure | All 2620 glyphs: contour counts, point coordinates and flags, composite component records (1076), instruction bytes (1484) |
+| `glyf` packing (`8me`) | Require at least the source counts for short x and y deltas and repeated flag runs. The rebuilt table must fit within the original size. |
 | `hmtx` | `advanceWidth` and `lsb` for every glyph equal the original's |
 | `head` / `maxp` | Field-by-field equality except fields WOFF2 is permitted to recompute |
 | End-to-end | `AddFont(.woff2)` → `AddText` → `Save` → `Open`; embedded font program parses and subsets |
@@ -110,14 +111,16 @@ Hermetic and skip-free: no network, no optional tooling, no conditional skips.
 
 ## Source changes
 
-None planned. If the measurement exposes a genuine defect in `src/woff.ts`, fix
-it — that is the fixture earning its keep, as `testimgari.jpg` did.
+[The measurements](../../../test/fixtures/fonts/PROVENANCE.md#woff2-fixtures)
+exposed a size regression despite matching outlines. Restoring compact
+encoding in `src/woff.ts` reduced the reconstructed table from 346,100
+to 266,882 bytes. The original TTF used 269,356 bytes.
 
 ## Out of scope
 
-**CFF-flavoured (OTF) WOFF2.** A CFF-flavoured file skips the `glyf` transform
-entirely and is a distinct path, but the repo vendors no CFF font to encode. A
-separate follow-up issue is filed for it rather than expanding scope here.
+**CFF-flavoured (OTF) WOFF2.** This path skips the `glyf` transform.
+The [Nimbus Sans regression](../../../test/woff2-cff-real.test.ts)
+checks it separately.
 
 ## Risks
 
@@ -132,4 +135,4 @@ separate follow-up issue is filed for it rather than expanding scope here.
 - `test/woff2-real.test.ts` passes against committed bytes, with no network or optional tooling.
 - `PROVENANCE.md` records encoder version, exact command, SHA-256 of input and output, and the measured table partition with reasons.
 - `npm run typecheck` and `npm test` green.
-- Follow-up issue filed for CFF-flavoured WOFF2.
+- CFF-flavoured WOFF2 has separate regression coverage.

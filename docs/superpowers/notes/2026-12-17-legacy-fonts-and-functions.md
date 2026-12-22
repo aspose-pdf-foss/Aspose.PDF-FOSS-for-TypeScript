@@ -11,6 +11,29 @@ before investigating an apparent spacing error in a renderer.
 For symbolic TrueType recovery and downloaded PostScript fonts, see the
 [font recovery and PostScript checks](2026-12-17-font-recovery-and-postscript.md).
 
+## StandardEncoding high codes
+
+For `4m2`, use [`buildSimpleTextPdf`](../../../test/helpers/build-text-pdf.ts)
+with the content stream `BT /F1 12 Tf 25 100 Td <B7D0E1E9FB> Tj ET`.
+Open each result and check [`GetText()`](../../../README.md#decode-a-standardencoding-font).
+
+| Fixture options | Extracted text |
+|---|---|
+| `{ encoding: 'StandardEncoding' }` | `•—ÆØß` |
+| `{ encoding: 'WinAnsiEncoding' }` | `·Ðáéû` |
+| `{ encoding: 'StandardEncoding', differences: '183 /A' }` | `A—ÆØß` |
+
+For a partial map, use `buildToUnicodePdf` with the same stream and
+`1 beginbfchar <B7> <0058> endbfchar`. Set the font's `/Encoding` to
+`/StandardEncoding` before the first read. Expect `X—ÆØß`. Only the
+first code has an explicit mapping. Check the [Unicode table](../../../test/encoding.test.ts)
+and [glyph names](../../../test/encoding-names.test.ts) together. The
+unassigned slot 0xB0 stays undefined.
+
+```sh
+npm test -- test/encoding.test.ts test/encoding-names.test.ts
+```
+
 ## Run the regression tests
 
 ```sh

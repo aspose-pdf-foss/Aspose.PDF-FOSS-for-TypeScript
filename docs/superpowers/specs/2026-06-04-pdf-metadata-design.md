@@ -1,5 +1,11 @@
 # PDF Metadata Processing — Design
 
+> **Current API (`82q`).** The original scope below covered Info alone.
+> `GetMetadata()` still reads Info. `SetMetadata` now [mirrors shared
+> fields into XMP](../../../README.md#mirror-document-properties).
+> Use [`ClearInfo`](../../../README.md#clear-document-metadata) to keep
+> XMP or `ClearMetadata` to remove both document entries.
+
 **Issue:** aspose-pdf-foss-for-ts-w98
 **Date:** 2026-06-04
 

@@ -2,13 +2,16 @@
 
 **Issue:** aspose-pdf-foss-for-ts-8u0.2 (parent 8u0; blocks 8u0.3)
 **Date:** 2026-07-09
-**Status:** Approved design
+**Status:** Implemented and integrated into [text shaping](2026-07-08-complex-text-shaping-design.md).
 
 Phase 2 of the complex-text-shaping work (parent spec:
 `2026-07-08-complex-text-shaping-design.md`). It delivers **only** the pure,
 dependency-free Unicode foundation — the UCD data generator, the generated data
 module, and `bidi.ts` — plus exhaustive conformance tests. It is independent of
-Phase 1 (`otlayout.ts`) and inert until Phase 3 (8u0.3) wires it into shaping.
+Phase 1 (`otlayout.ts`). Phase 3 (`8u0.3`) uses level parity to select
+each run's direction. Preserve that direction through GPOS for
+[cursive spacing](../notes/2026-12-17-codecs-standards-and-loaders.md#built-in-shaping-and-cursive-attachment)
+even when the lookup flag differs (`97x`).
 
 ## Scope boundary
 

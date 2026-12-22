@@ -1,5 +1,9 @@
 # Barcode generation (1D Code128/EAN + 2D QR) — design
 
+> **Generation (`66f`, `81g`).** Code 128 accepts all ASCII characters,
+> including controls. A placement's `layer` covers only the bars or matrix.
+> [Compare the vector and raster results](../notes/2026-12-18-authoring.md#barcode-symbols-and-labels).
+
 > **Page placement (`zdae`).** [`Page.AddBarcode`](../../../README.md#generate-barcodes-and-qr-codes)
 > applies `tag`, `alt` or `artifact` to the symbol and built-in label together.
 > [Check both render modes after saving](../notes/2026-12-18-authoring.md#barcode-symbols-and-labels).
@@ -56,9 +60,9 @@ type BarcodeModel = LinearBarcode | MatrixBarcode;
 ### Generators (all exported for low-level use)
 
 - `makeCode128(data: string): LinearBarcode` — full Code128 with automatic code
-  set selection (A/B/C) and optimal switching: Code C for even-length digit runs,
-  A for control chars, B otherwise; Start/Stop, modulo-103 checksum, quiet zones.
-  Full ASCII 0–127.
+  set selection (A/B/C). Use C for digit pairs, switch or shift between
+  A and B as needed, and include start, modulo-103 check and stop symbols.
+  Accept ASCII 0–127.
 - `makeEan13(digits: string): LinearBarcode` — 12 or 13 digits; the 13th (check)
   digit is validated if supplied, computed if omitted.
 - `makeUpcA(digits: string): LinearBarcode` — 11 or 12 digits (shares EAN tables).
@@ -70,6 +74,32 @@ type BarcodeModel = LinearBarcode | MatrixBarcode;
 
 Invalid input (non-digit EAN payload, wrong length, checksum mismatch,
 data too large for the chosen version/ECC) throws `TypeError` or `PdfParseError`.
+
+### Code 128 character sets
+
+[The automatic encoder](../../../src/barcode.ts) accepts nonempty ASCII
+strings (`81g`). Empty input raises `TypeError`. A value above `0x7F`
+raises `PdfParseError`. Group separator (`\x1D`) is a data character.
+No special escape requests FNC1.
+
+| Set | Start | Input and symbol value |
+|---|---|---|
+| A | 103 | `0x00–0x1F` add 64. `0x20–0x5F` subtract 32. |
+| B | 104 | `0x20–0x7F` subtract 32. |
+| C | 105 | A pair of digits gives a value from 0 to 99. |
+
+Start in C for four leading digits or an entirely numeric even-length
+payload. Otherwise the first character exclusive to A or B chooses
+the start set, defaulting to B. In A or B, four upcoming digits or
+two final digits trigger C. C consumes a pair under the same test.
+On leaving C, scan for the next exclusive character to select A or B.
+
+A single character requiring the opposite set uses SHIFT (98).
+Two consecutive characters exclusive to the other set cause a switch.
+The selector is greedy. Include switches and shifts in the weighted
+modulo-103 checksum. Append Stop (106) and report ten quiet modules
+per side separately. See [the control-character example](../../../README.md#encode-control-characters-in-code-128)
+and [symbol checks](../notes/2026-12-18-authoring.md#barcode-symbols-and-labels).
 
 ## Public placement API
 
@@ -88,7 +118,7 @@ interface AddBarcodeOptions {
   color?: [number, number, number];  // dark-module RGB 0..1, default [0,0,0]
   quietZone?: boolean;            // include spec-required margins, default true
   text?: boolean;                 // on for EAN/UPC, off for Code 128/39, ignored for 2D
-  layer?: Layer;                  // OCG tagging, as AddImage
+  layer?: Layer;                  // symbol only, excludes the built-in label
   tag?: StructElement;            // existing element for the symbol and label
   alt?: string;                   // create a Figure if a tree exists and tag is absent
   artifact?: boolean;             // true excludes tag and alt
@@ -103,10 +133,9 @@ remainder.
 
 ## Rendering
 
-- **Vector (default).** Coalesce adjacent dark modules into filled rectangles and
-  emit them on a `PageGraphics`: one `re` per bar for 1D, one `re` per dark run
-  per row for 2D, all painted with a single `f`. Crisp at any zoom; smallest
-  output at typical barcode sizes.
+- **Vector (default).** Emit filled rectangles directly into the content
+  stream, one per bar or dark run, and paint them with a single `f`. With
+  a layer, wrap these operations in an optional-content block.
 - **Raster.** Build a 1-bit `/ImageMask` stencil XObject (one bit per module,
   MSB-first rows padded to byte boundaries) and paint it in `color`, scaled to
   `rect` with a `cm`. Idiomatic and tiny for barcodes; reuses the XObject and
@@ -125,20 +154,13 @@ structure element, pass `text: false` and draw it separately.
 
 ## Testing (`test/barcode.test.ts`)
 
-Strategy: **known-vector fixtures for exact correctness, plus a light 1D
-round-trip for scannability** (chosen over shipping a full QR decoder).
-
-1. **Known-vector fixtures** — module output asserted byte-for-byte against
-   authoritative references:
-   - Code128: the `CODE128` / documented spec sample width sequence.
-   - EAN-13, UPC-A, EAN-8: known-good encodings (e.g. `5901234123457`), including
-     check-digit computation.
-   - QR: the ISO/IEC 18004 Annex worked example (`01234567`, version 1, ECC M)
-     matrix, plus a byte-mode string against a reference matrix.
-2. **Light round-trip** — a small `decode1D` width-ratio reader in
-   `test/helpers/` decodes Code128 / EAN / UPC-A / EAN-8 back to the source
-   string, proving scannability cheaply. No QR decoder (QR covered by exact-matrix
-   fixtures).
+1. **Code 128** — [round-trip tests](../../../test/barcode.test.ts)
+   include alphanumerics, digit runs, controls among lowercase letters
+   and all 128 ASCII characters. [`decode128`](../../../test/helpers/decode-barcode.ts)
+   reads exact run widths from the shared pattern table. It checks the
+   payload only. Test the checksum and rendered bars separately.
+2. **Other symbols** — verify the EAN and UPC check digits and compare
+   QR codewords and the decoded matrix with the input.
 3. **Placement smoke tests** — `AddBarcode` in both `vector` and `raster` mode
    yields a saveable PDF whose page content (or `/XObject` `/ImageMask`) contains
    the expected operators; invalid payloads throw `TypeError` / `PdfParseError`.
@@ -147,12 +169,13 @@ Fixtures are built programmatically in `test/helpers/`, matching existing style.
 
 ## Docs
 
-Add a "Barcodes" subsection to the README public-API overview describing
-`Page.AddBarcode`, the spec/options, and the exported low-level generators.
+See [placement and model generators](../../../README.md#generate-barcodes-and-qr-codes)
+and [Code 128 controls](../../../README.md#encode-control-characters-in-code-128).
 
 ## Original non-goals
 
 - Barcode **recognition / decoding** (deferred to a larger image-processing
   effort).
-- Additional symbologies (Code39, PDF417, DataMatrix, Aztec, ITF, etc.).
+- The original scope excluded other symbologies. [Page placement](../../../README.md#generate-barcodes-and-qr-codes)
+  has since added Code 39, PDF417 and Data Matrix.
 - Micro-QR and structured-append QR.

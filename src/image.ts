@@ -68,7 +68,8 @@ export function collectImagePlacements(doc: Document, page: Page, minDpi?: numbe
 export class ImageInfo {
   constructor(
     private readonly doc: Document,
-    /** Resource key under which the image was found (e.g. 'Im0'). */
+    /** Resource key (e.g. 'Im0') local to the page or Form resource
+     *  dictionary. Multiple entries can name the same stream. */
     readonly Name: string,
     /** The live image XObject stream. */
     private readonly stream: PdfStream,
@@ -123,10 +124,11 @@ export class ImageInfo {
    *  CCITT supports Group 3 (1D or mixed) and Group 4. Each row uses
    *  Math.ceil(Columns / 8) bytes. A set bit means black by default.
    *  /BlackIs1 true inverts all returned bytes, including padding.
-   *  A set bit means white for default DeviceGray JBIG2.
-   *  For JBIG2 this selects the first embedded page,
-   *  resolves shared dictionaries and returns Math.ceil(Width / 8) bytes
-   *  per row. Skip row padding. Use `Page.ToPixels` for the
+   *  JBIG2 assembles the first embedded page from generic, text, halftone
+   *  and refinement regions. It resolves /JBIG2Globals when present.
+   *  Text regions contribute bitmap samples. Each row occupies
+   *  Math.ceil(Width / 8) bytes. A set bit means white for default
+   *  DeviceGray. Skip row padding. Use `Page.ToPixels` for the
    *  rendered result including masks, `/Decode` and page transforms.
    *  JPXDecode returns strict, interleaved 8-bit colour samples without
    *  opacity. Use {@link DecodeJpx} for the same samples with decoded
@@ -208,7 +210,8 @@ export class ImageInfo {
 }
 
 /** Enumerate image XObjects reachable from a resource dict, descending into
- *  Form XObjects. Cycle-guarded by visited /XObject dicts. */
+ *  Form XObjects. Visit each /XObject dictionary once. Count resource
+ *  entries independently of how often the content draws them. */
 export function collectImages(
   doc: Document, resources: PdfDict | undefined, page?: Page,
 ): ImageInfo[] {

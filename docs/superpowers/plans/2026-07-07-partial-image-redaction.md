@@ -1,5 +1,10 @@
 # Partial Image Redaction Implementation Plan
 
+> **Placement update (`66r`).** The rotation refusal below now applies
+> only to `coveredPixelBox`. All partial edits use `coveredPixelRegion`.
+> See [rotation and skew](../specs/2026-07-07-partial-image-redaction-design.md#rotation-and-skew)
+> and [expected rows after a full save](../notes/2026-12-16-redaction-coverage.md#rotated-and-skewed-images).
+
 > **Historical plan.** The original XObject restrictions below predate [inline redaction](../specs/2026-07-08-partial-inline-image-redaction-design.md), including stencil support in `2zs`.
 
 > `1hw` added 12-bit DCT decoding with 8-bit output for partial redaction.
@@ -729,18 +734,9 @@ git commit -m "feat(gq8): partial image redaction — clip + re-encode with copy
 
 - [ ] **Step 1: Update the README redaction section**
 
-Find the redaction description (search for `Redact`), and update the image note. Where the current text says partially-covered images are unsupported, replace with:
-
-```markdown
-Images covered *entirely* by a redaction region are removed; images covered
-*partially* are decoded, the covered pixels destroyed, and the image re-encoded
-(as DeviceRGB) so only the covered area is lost. Partial redaction requires a
-decodable codec (not JPEG/JPXDecode/JBIG2Decode) and an axis-aligned placement;
-rotated/skewed placements and partial inline images throw
-`UnsupportedFeatureError`.
-```
-
-If a Limitations bullet asserts "partially-covered images are not supported," update it to the axis-aligned / decodable-codec constraint above.
+The [current image rules](../../../README.md#images-under-a-redaction)
+supersede the original restrictions. Check [rotation and skew](../../../README.md#redact-a-rotated-or-skewed-image),
+inline images, JPEGs and sample preservation separately.
 
 - [ ] **Step 2: Full quality gates**
 
@@ -776,4 +772,3 @@ Then finish the branch (merge/PR/push) per the finishing-a-development-branch sk
 - **Spec coverage:** device→pixel mapping + rotation throw (Task 2 `coveredPixelBox`) ↔ spec §Geometry; decode/blank/re-encode + SMask (Task 2) ↔ §Approach 1–3; COW register + Do rewrite (Task 3 `reencodeRedactedImage`, both `removeRegionContent` and `removeImagesUnder`) ↔ §Approach 4 and §`redact.ts`; `ImageEvent.ctm` (Task 1) ↔ §`text.ts`; `decodeImageRgba` export (Task 2) ↔ §`raster.ts`; undecodable/rotated/inline throws ↔ §Scope; tests ↔ §Testing; README ↔ §Documentation. All spec sections mapped.
 - **Type consistency:** `coveredPixelBox`/`blankPixels`/`encodeRgbaXObject`/`PixelBox`/`ImageRgba`/`reencodeRedactedImage`/`invert` are used with identical signatures across defining and consuming tasks. `ImageEvent.ctm` is `Matrix` everywhere.
 - **Pre-existing test conflict flagged:** the existing "throws for a partially-covered image" test in `redact-image.test.ts` uses a decodable image and must be repointed at a DCTDecode fixture (Task 3, Step 7) — called out explicitly rather than silently broken.
-```

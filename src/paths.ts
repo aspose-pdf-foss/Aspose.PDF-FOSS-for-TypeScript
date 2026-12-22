@@ -35,9 +35,15 @@ export interface PagePathAddr {
   readonly invocations: readonly ContentAddr[];
 }
 
+/** One paint operation or clip-only termination. The snapshot describes
+ *  the original drawing even after an EditablePagePath edit. */
 export interface PagePath {
+  /** Local coordinates in the drawing stream. */
   subpaths: PathSubpath[];
+  /** Transform to page coordinates, including enclosing Form matrices. */
   ctm: Matrix;
+  /** Transformed endpoints and cubic control points, without stroke
+   *  expansion or intersection with the current clipping region. */
   bbox: [number, number, number, number];
   fill: PathPaint | null;
   stroke: PathPaint | null;
@@ -451,8 +457,9 @@ function walk(
   }
 }
 
-/** Extract painted vector paths from a page (top-level content and nested Form
- *  XObjects). Never throws; returns [] on decode failure. */
+/** Extract painted and clipping paths from a page and nested Forms.
+ *  Set skipHidden to true for the default Page.GetPaths visibility.
+ *  Page stream decode failure can yield []. Resource-limit errors propagate. */
 export function extractPaths(doc: Document, page: Page, opts: ContentWalkOptions = {}, figureWalk?: { maxBytes: number }): EditablePagePath[] {
   const maxWalkBytes = figureWalk?.maxBytes ?? Infinity;
   let streams: PdfStream[];

@@ -1,5 +1,9 @@
 # Geometry-Path Nested Table Extraction Implementation Plan
 
+> The [nested model](../../../README.md#walk-nested-tables) is shared
+> with `84u`. Check the [tagged and ruled fixtures](../notes/2026-12-18-extraction-fidelity.md#nested-table-ownership)
+> independently.
+
 > **Historical plan.** [Uniform rotation](../specs/2026-07-02-rotated-skewed-table-extraction-design.md) shipped separately in `5ct`. Use the enclosing grid’s angle for its upright cell coordinates.
 
 > **Follow-up on 16 December 2026.** This plan records the original
@@ -444,17 +448,9 @@ Expected: PASS (Tasks 2 + 84u's `toHtml` deliver this end-to-end).
 
 - [ ] **Step 3: Update the README limitations note**
 
-In `README.md`, replace the current table-extraction limitation sentence:
-
-```
-Nested tables are extracted from the tagged `/Table` tree (a nested `/Table` inside a cell is attached to that cell's `tables` and rendered as an inner `<table>` by `toHtml()`, its text removed from the parent cell); nested detection in the geometry path is not yet implemented. Still out of scope: rotated/skewed tables, cross-page tables, and geometry-path nested tables.
-```
-
-with:
-
-```
-Nested tables are extracted in both paths — from the tagged `/Table` tree, and (for ruled tables) in the geometry path via rule-hierarchy detection (a rule spanning < 90% of the table extent is treated as confined; a container cell whose confined rules form a ≥2×2 grid becomes a nested table). Each nested table is attached to its parent cell's `tables`, rendered as an inner `<table>` by `toHtml()`, and its text removed from the parent cell. Geometry nesting is heuristic (borderless/whitespace nested tables and multiple-tables-per-page are not detected). Still out of scope: rotated/skewed and cross-page tables.
-```
+Describe inset grids, shared borders and the two-by-two minimum for
+a nested ruled child. The tagged path can retain a single-cell child.
+The borderless detector keeps one flat grid. Check the [documented limits](../../../README.md#scope-and-limitations).
 
 - [ ] **Step 4: Full verification**
 
@@ -464,7 +460,7 @@ Expected: no type errors; entire suite green; `dist/` emitted.
 - [ ] **Step 5: Record the beads memory and close the issue**
 
 ```bash
-bd remember --key geometry-nested-table-extraction-shipped "Geometry-path nested tables shipped (e2o). src/table.ts buildRuledRegion(horiz,vert,frags,bbox) replaces the direct assembleTable call on the ruled path (via ruleBbox()). Classifies clustered rules structural (span>=SPAN_FRAC=0.9 of bbox extent) vs confined; builds a coarse structural-only grid for container cells; per container cell, qualifies confined rules as nested via Tier1 (confined lines alone, inset case) else Tier2 (plus container-cell edge rules, shared-border case), requiring rowCount>=2 && colCount>=2 (a lone spanning-cell divider fails -> no false positive). Returned outer table = assembleTable(all rules minus consumed confined, frags outside nested bboxes); nested attached to the containing outer cell via TableCell.tables (from 84u), recursed for arbitrary depth, parent text stripped via cellText. Regression-safe: no nested -> identical to assembleTable. Fixtures inline in test/table-nested.test.ts (inset, shared-border, deep, spanning-cell control). Deferred: whitespace/borderless nested + multiple-tables-per-page (fwc). Still open: 7ac cross-page, 5ct rotated."
+bd remember --key geometry-nested-table-extraction-shipped "Geometry-path nested tables shipped (e2o). src/table.ts buildRuledRegion(horiz,vert,frags,bbox) replaces the direct assembleTable call on the ruled path (via ruleBbox()). Classifies clustered rules structural (span>=SPAN_FRAC=0.9 of bbox extent) vs confined; builds a coarse structural-only grid for container cells; per container cell, qualifies confined rules as nested via Tier1 (confined lines alone, inset case) else Tier2 (plus container-cell edge rules, shared-border case), requiring rowCount>=2 && colCount>=2 (a lone spanning-cell divider fails -> no false positive). Returned outer table = assembleTable(all rules minus consumed confined, frags outside nested bboxes); nested attached to the containing outer cell via TableCell.tables (from 84u), recursed for arbitrary depth, parent text stripped via cellText. Regression-safe: no nested -> identical to assembleTable. Fixtures inline in test/table-nested.test.ts (inset, shared-border, deep, spanning-cell control). Borderless subgrids stay flat. Multiple grids, cross-page extraction and rotation shipped separately."
 bd close aspose-pdf-foss-for-ts-e2o
 ```
 

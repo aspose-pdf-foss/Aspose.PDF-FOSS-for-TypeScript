@@ -97,6 +97,48 @@ Use separate copies to isolate a fill, a stroke, an image and a glyph.
 
 ### Barcode symbols and labels
 
+For `66f`, run the [two-symbol example](../../../README.md#generate-barcodes-and-qr-codes).
+The vector EAN-13 computes `5901234123457`. The QR payload `01234567`
+selects numeric mode, version 1 and level M. Its 21 × 21 matrix plus
+four quiet modules per edge gives one 29 × 29 image resource on reopening.
+At one bit per pixel each row occupies four bytes, including padding.
+Check `mask.Decode().length === 116` regardless of the placement width.
+
+Use the [test decoder](../../../test/helpers/decode-barcode.ts) to check
+1D module runs independently of PDF drawing. Reject a wrong EAN check
+digit. The QR tests also compare known data codewords and read back
+the matrix.
+
+For `81g`, compare `decode128(symbol.modules)` with the original input
+from [the tracking code example](../../../README.md#encode-control-characters-in-code-128).
+Reading `symbol.text` alone checks only the retained caption. For code
+selection, compare each group of six run widths with `CODE128_PATTERNS`.
+The stop pattern has seven runs.
+
+| Input | What to check before the checksum |
+|---|---|
+| `'A\tB'` | Start A (103). The tab is the first character exclusive to one set, so this case needs no shift. |
+| `'a\tb'` | Start B (104), SHIFT (98) for the tab, then resume B for `b`. |
+| `'a\t\nb'` | Two adjacent controls switch to A (101). The final `b` uses SHIFT. |
+| `'123456'` | Start C (105), then pairs 12, 34 and 56. |
+
+To verify the check symbol, add the start value to the sum of the
+remaining data and control values weighted by their one-based position,
+then take the remainder modulo 103. For `'a\tb'` this gives
+`(104 + 65 + 2 × 98 + 3 × 73 + 4 × 66) % 103 = 24`. The tracking
+code in the README has check value 13.
+
+Round-trip `String.fromCharCode(...Array.from({ length: 128 }, (_, i) => i))`
+to include NUL and DEL. Verify that `'\x80'` raises `PdfParseError`.
+The decoder shares the pattern table and skips the check symbol.
+For a separate pixel-level check, the [XFA fixtures](../../../test/fixtures/barcode-zxing/PROVENANCE.md)
+cover the explicit Code 128 sets. They exercise field rendering.
+
+For each render mode, put an EAN-13 on a new layer, remove the layer and
+reopen. The bars disappear, but `GetText()` still returns `5901234123457`.
+Repeat with `text: false` to omit the label. Structure marking has a
+separate test below.
+
 Before `zdae`, the [placement code](../../../src/barcodeplace.ts) emitted
 the label after closing the symbol's marked content. In the README
 example, check the second `Figure` after reopening. Its `GetText()`

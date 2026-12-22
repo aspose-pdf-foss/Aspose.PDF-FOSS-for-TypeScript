@@ -1,5 +1,11 @@
 # PDF Metadata — Node fs Wrappers — Design
 
+> **Current wrappers (`82q`).** [`updateMetadataFile`](../../../src/node.ts)
+> calls `SetMetadata`, including its [XMP mirror](../../../README.md#mirror-document-properties).
+> `readMetadataFile` reads Info alone. `clearMetadataFile` removes
+> [both document entries](../../../README.md#clear-document-metadata).
+> The scope and signatures below describe the initial implementation.
+
 **Issue:** aspose-pdf-foss-for-ts-30g
 **Date:** 2026-06-04
 **Status:** Approved

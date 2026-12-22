@@ -22,7 +22,8 @@ the document's decode budget.
 For each rectangle, `coveredPixelRegion` in
 [imageredact.ts](../../../src/imageredact.ts) maps the area back into
 the image. Axis-aligned placements round outwards to pixel bounds.
-For rotation or skew it selects pixel centres inside the mapped
+For [rotation or skew](2026-07-07-partial-image-redaction-design.md#rotation-and-skew)
+(`66r`) it selects pixel centres inside or on the mapped
 quadrilateral and returns spans by row.
 
 ## Choosing the replacement

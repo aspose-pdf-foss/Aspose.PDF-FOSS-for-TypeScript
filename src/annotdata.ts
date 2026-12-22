@@ -117,7 +117,7 @@ function linkedName(
   return nm;
 }
 
-/** Read every non-widget annotation into the format-neutral model.
+/** Read the 18 supported subtypes into the shared FDF and XFDF model.
  *
  *  Annotations without an /NM get one minted and written back to the live
  *  document, so a second export produces the same names and an import of the
@@ -275,9 +275,9 @@ function restorePageLinks(doc: Document, page: PageImport): void {
 
 /** Graft annotations into the document, reporting what landed and what did not.
  *
- *  An annotation whose /NM matches one already on the target page replaces it,
- *  so importing the same data twice is idempotent rather than doubling every
- *  comment. Resolve name links on their own page after all replacements land,
+ *  An annotation whose /NM matches one already on the target page replaces it.
+ *  Unnamed annotations append, except for nested XFDF popups matched
+ *  through their owner. Resolve links on their page after replacements,
  *  including links to and from annotations omitted from the import. */
 export function applyAnnots(doc: Document, annots: AnnotData[], report: ImportReport): void {
   const pages = doc.Pages;

@@ -13,7 +13,8 @@ uses `node:zlib` (`inflateSync` for WOFF, `brotliDecompressSync` for WOFF2).
 
 ## Non-goals
 
-- No WOFF/WOFF2 *writing*. This is ingestion only.
+- This design covers ingestion. [HTML export](../../../README.md#embed-fonts-in-fixed-html)
+  has a separate WOFF writer.
 - No preservation of WOFF metadata/private blocks (ExtendedMetadata, private
   data). They are read past and dropped.
 - No variable-font or `hmtx`-beyond-v1 transform support (they don't exist in
@@ -21,38 +22,26 @@ uses `node:zlib` (`inflateSync` for WOFF, `brotliDecompressSync` for WOFF2).
 
 ## Entry point
 
-Normalization happens in `parseSfnt` (`src/sfnt.ts`), the single choke point
-through which every embedding path already flows:
-
-```
-parseSfnt(bytes):
-  if magic(bytes) in {wOFF, wOF2}: bytes = sfntFromWoff(bytes)
-  return new SfntFont(bytes)  // + the existing table-parsing tail
-```
-
-The `SfntFont` constructor's current `UnsupportedFeatureError` on WOFF magic
-(`src/sfnt.ts:180-181`) is kept as a defensive fallback: unreachable via
-`parseSfnt`, but keeps the constructor honest for any direct construction.
-
-`AddFont` / `AddFontFile` (`src/document.ts`) are unchanged — they transparently
-gain the new containers.
+[`Document.AddFontFile`](../../../src/document.ts) reads the file and
+delegates to `AddFont`. [`parseSfnt`](../../../src/sfnt.ts) recognizes
+`wOFF` and `wOF2` by signature and calls `sfntFromWoff(bytes, limits)`
+before constructing `SfntFont`. The constructor itself expects an sfnt.
+Folder discovery skips both web formats. Use [direct loading](../../../README.md#embed-a-web-font)
+for a single face.
 
 ## Module: `src/woff.ts`
 
-One public export:
+The decoder is internal to the package.
 
 ```ts
-/** Unwrap a WOFF (per-table zlib) or WOFF2 (brotli + glyf/loca transform)
- *  container to raw sfnt bytes. Throws PdfParseError (malformed) or
- *  UnsupportedFeatureError (unsupported transform). */
-export function sfntFromWoff(bytes: Uint8Array): Uint8Array
+function sfntFromWoff(bytes: Uint8Array, limits?: LoadLimits): Uint8Array
 ```
 
-Internally three units plus shared helpers.
+`limits` defaults to `LoadLimits.defaults`. `AddFont` passes `doc.loadLimits`.
 
-### 1. WOFF decoder — `decodeWoff1(bytes): Uint8Array`
+### 1. WOFF decoder — `decodeWoff1(bytes, limits)`
 
-WOFF is spec-simple and low-risk (per-table zlib, trivially invertible).
+One `InputDecoder` accounts for the compressed tables together.
 
 - Read the 44-byte header (signature `wOFF`, flavor, length, numTables, …).
 - Read `numTables` directory entries, each 20 bytes:
@@ -64,9 +53,7 @@ WOFF is spec-simple and low-risk (per-table zlib, trivially invertible).
 - Reassemble via the shared sfnt writer (below), using `flavor` as the sfnt
   version (`0x00010000` glyf, `0x4F54544F` CFF).
 
-### 2. WOFF2 decoder — `decodeWoff2(bytes): Uint8Array`
-
-Four sub-steps.
+### 2. WOFF2 decoder — `decodeWoff2(bytes, limits)`
 
 **a. Header + compact table directory.**
 Header: signature `wOF2`, flavor, length, numTables, reserved, totalSfntSize,
@@ -91,7 +78,7 @@ Record for each table: `{ tag, transformVersion, origLength, transformLength }`.
 decompressed buffer, slicing each table's bytes in directory order using
 `transformLength` when the table is transformed, else `origLength`.
 
-**c. glyf/loca reconstruction — `reconstructGlyf(transformed, indexFormatOut)`.**
+**c. glyf/loca reconstruction — `reconstructGlyf(data)`.**
 For `glyf` transform version 0:
 
 - Parse the transformed glyf header: `reserved(u16), optionFlags(u16),
@@ -102,9 +89,13 @@ For `glyf` transform version 0:
   - `== 0`: empty glyph (no glyf record).
   - `> 0`: simple glyph. Read per-contour point counts from nPointsStream
     (255UShort), then flags from flagStream and x/y deltas from glyphStream via
-    the WOFF2 triplet encoding; re-encode as a standard simple-glyph record
-    (endPtsOfContours, instructionLength+instructions from instructionStream when
-    the bbox/option bits say so, flags, xCoords, yCoords).
+    the WOFF2 triplet encoding. Read the instruction length from glyphStream
+    and the bytes from instructionStream. Re-encode coordinates using short
+    deltas, `SAME` flags and `REPEAT` runs where possible. For `8me`, encode
+    each zero delta with `SAME` alone. A nonzero magnitude up to 255 uses
+    one byte with `SHORT` and the sign in `SAME`. Store larger deltas in
+    two bytes. Run-length encode identical flags in groups of up to 256.
+    See [compactness checks](../notes/2026-12-18-font-sourcing.md#load-web-fonts-directly).
   - `< 0` (0xFFFF -1): composite. Copy the composite component records from
     compositeStream verbatim (they're already in sfnt form) up to the
     end-of-components flag; pull instructions from instructionStream if the
@@ -112,9 +103,9 @@ For `glyf` transform version 0:
   - Bounding box: emitted from bboxStream when the per-glyph bbox bitmap bit is
     set, else computed from points (simple glyphs) — composites always carry an
     explicit bbox in bboxStream.
-- Emit `loca` in the width dictated by `indexFormat`; write `indexFormat` back so
-  the caller sets `head.indexToLocFormat` consistently (the reconstructed `head`
-  comes from the stream; we overwrite offset 50 to match).
+- Return `glyf`, `loca` and `indexFormat` together. Promote short offsets to
+  long if the rebuilt table exceeds `0x1fffe` bytes. Set
+  `head.indexToLocFormat` at offset 50 to match.
 
 Null transform (glyf/loca transform version 3): both tables pass through the
 brotli stream verbatim.
@@ -138,8 +129,11 @@ optional hmtx transform. Small, self-contained. Any other non-null hmtx version
 
 ## Error handling
 
-- Unsupported `glyf`/`loca` transform version (not 0 or 3), or unsupported
-  `hmtx` version (not 0 or 1) → `UnsupportedFeatureError` with a specific message.
+- A transformed `hmtx` with a version other than 1 or a transformed table
+  outside `glyf`, `loca` and `hmtx` raises `UnsupportedFeatureError`.
+- `InputDecoder` checks declared sizes before decompression. For WOFF2
+  the bound covers the sum of all stored table lengths in the Brotli block.
+  Exceeding a policy bound raises `ResourceLimitError`.
 - Truncated stream, brotli/inflate failure, sub-stream length overrun, or a
   directory entry pointing past the buffer → `PdfParseError` with the byte
   offset (matches `sfnt.ts` conventions). `node:zlib` throws are caught and
@@ -149,41 +143,32 @@ optional hmtx transform. Small, self-contained. Any other non-null hmtx version
 
 ## Testing
 
-No woff2 tooling exists on the build host and the repo builds all font fixtures
-in code, so fixtures are self-encoded via new test helpers, with two independent
-anchors guarding against a self-inverse encoder/decoder bug.
+The original tests combine generated inputs with hand-built byte vectors.
+The [verification guide](../notes/2026-12-18-font-sourcing.md#load-web-fonts-directly)
+also covers independently encoded WOFF2 files and decompression limits.
 
 **Helper `test/helpers/build-woff.ts`:**
 - `wrapWoff1(sfnt)` — per-table zlib WOFF.
 - `wrapWoff2Null(sfnt)` — WOFF2, null transform (glyf/loca verbatim).
 - `wrapWoff2Transformed(sfnt)` — WOFF2 with the real glyf transform encoded.
 
-**`test/woff.test.ts`:**
-- **WOFF round-trip** — wrap `buildMinimalTtf()`, `buildClosureTtf()`,
-  `makeOttoWithCff()`; decode; assert reconstructed sfnt parses and matches the
-  source in `numGlyphs`, `cmap`, `advances`, and per-gid `glyphOutline`.
-- **WOFF2 null-transform** — same assertions; exercises header/compact-directory/
-  brotli/255UShort/UIntBase128.
-- **WOFF2 transformed** — outlines/advances match the source **and** match the
-  null-transform decode of the same font (independent anchor #1).
-- **Golden glyf bytes** (independent anchor #2) — hand-built transformed
-  sub-streams for one simple + one composite glyph; assert `reconstructGlyf`
-  emits the exact expected `glyf`/`loca` bytes, so an encoder bug can't hide
-  behind a matching decoder.
-- **End-to-end** — `doc.AddFont(woff2Bytes)` → draw → `Save`; assert the embedded
-  subset font stream is valid (mirrors existing embed tests).
-- **Errors** — unsupported transform version and truncated stream throw the
-  correct typed errors.
+The [ingestion tests](../../../test/woff.test.ts) separate four checks.
 
-**Follow-up (separate issue):** add a real-world `.woff2` regression fixture from
-a trusted encoder once woff2 tooling is available on the host, to validate
-interop beyond self-encoded fixtures.
+- WOFF and untransformed WOFF2 both wrap `buildMinimalTtf()` and
+  `makeOttoWithCff()`. Both checks compare outline type and glyph count.
+  The TrueType cases also compare `cmap`, advances and every outline.
+- For `buildCompositeTtf()`, compare transformed WOFF2 against the source
+  and compare its outlines against the untransformed version. Hand-built
+  vectors check exact `glyf` bytes, short `loca` offsets and `hmtx` bearings
+  reconstructed from glyph minima.
+- Register the transformed font with `AddFont`, draw `AB`, save and reopen.
+  The extracted text must contain `AB`.
+- A transformed `cmap` raises `UnsupportedFeatureError`. Truncating the
+  Brotli block raises `PdfParseError`.
 
-## Docs
-
-Update the README font note to list `.woff` / `.woff2` as accepted
-`AddFontFile` / `AddFont` inputs (unwrapped to sfnt, then subset/embedded as
-usual).
+The [committed fixtures](../../../test/fixtures/fonts/PROVENANCE.md#woff2-fixtures)
+exercise the `glyf` transform, optional `hmtx` reconstruction and CFF input
+separately. Tests need no external font tools.
 
 ## Files touched
 

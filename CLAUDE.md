@@ -209,6 +209,10 @@ alongside `test/jpeg.test.ts`. Compare decoded samples with the source
 pixels. A reader and a fixture builder once agreed on reversed DAC nibbles.
 The independent arithmetic stream exposed the mistake (`hof`).
 
+For `66o`, [check both Adobe transforms](docs/superpowers/notes/2026-12-17-scanned-images-and-embedded-fonts.md#adobe-cmyk-and-ycck)
+against `synth-cmyk.raw`. Inspect the first four decoder samples before
+PDF colour mapping. `ImageInfo.Decode()` returns the encoded JPEG.
+
 For `kec`, compare [the original JP2 and J2K ramp](docs/superpowers/notes/2026-12-16-jpx-acceptance.md#check-the-original-decoder)
 by comparing `ImageInfo.Decode()` and the `data` field of `DecodeJpx()`.
 Both paths unwrap leading filters and return interleaved colour bytes.
@@ -501,7 +505,9 @@ PNG alone cannot identify what was suppressed.
 Run the [JBIG2 decoder checks](docs/superpowers/notes/2026-12-18-jbig2-decoding.md)
 when changing segment dispatch, symbol or text decoding, halftones or
 refinement. Compare packed samples and rendered pixels against the committed
-PBMs. The [README](README.md#jbig2-decoding) includes a sample counter.
+PBMs. For `8t9`, first run [the three PDF cases](test/jbig2.test.ts).
+The local and `/JBIG2Globals` dictionaries must produce identical packed
+rows. The [README](README.md#jbig2-decoding) includes a sample counter.
 
 ### Authoring and font sourcing (lucg, l1my, 7efj, 4p2w)
 
@@ -1538,12 +1544,20 @@ Source (`src/`):
   the new order. Named targets retain their keys. Reuse an unchanged
   action's raw dictionary only in its original object graph.
   [Check both targets after insertion](docs/superpowers/notes/2026-12-18-bookmark-interchange.md#native-pdf-bookmark-trees).
+  **Image resources (`5ua`).** `collectImages` visits each `/XObject`
+  dictionary once, including nested Forms. Keep each named image entry
+  even if no operator draws it or another key aliases its stream.
+  [Check masks and codec output](docs/superpowers/notes/2026-12-17-image-placement-and-raster-tools.md#enumerate-image-resources).
   `Page.GetImagePlacements` measures each draw along the two transformed image
   axes. The content visitor's rectangle supplies page-space bounds. Only the
   physical lengths used for DPI are scaled by `/UserUnit`. This audit walks
   forms up to the document's configured nesting limit so a deeper placement
   cannot silently disappear from the report (`z9l5.1`). The editor separately
   caps the Form path at eight calls and rejects structure-parent copies.
+  **Content operators (`6lc`).** [Compare reparsed operators](docs/superpowers/notes/2026-12-19-content-editing.md#check-the-operator-stream)
+  and raw inline payloads. Validate `EI` at the declared length or computed
+  row boundary before scanning for delimiters. `page.Contents` joins
+  streams, so its indices can differ from per-stream edit addresses.
   `content.ts` also owns **`imageCutSet`**, the `q … cm … Do … Q` group cut
   shared by redaction and image removal — pure `ContentOp[]` arithmetic, so it
   belongs in the leaf rather than in either consumer.
@@ -5777,6 +5791,13 @@ Source (`src/`):
   (Code 128, Code 39, EAN-13/8, UPC-A) and `qr.ts` (QR: GF(256)/Reed–Solomon, mode/version
   selection, masking) produce a `LinearBarcode`/`MatrixBarcode`, which
   `barcodeplace.ts` paints as vector modules or a 1-bit image mask.
+  **Code 128 (`81g`).** `code128Values` accepts full ASCII. The first
+  character exclusive to A or B decides between them. Check isolated
+  shifts and adjacent controls with [the symbol values](docs/superpowers/notes/2026-12-18-authoring.md#barcode-symbols-and-labels).
+  `decode128` shares the pattern table and skips the checksum.
+  **Placement (`66f`).** Reserve quiet zones inside the supplied rectangle.
+  The vector optional-content block or raster mask's `/OC` covers the
+  symbol alone. [Test the label separately](docs/superpowers/notes/2026-12-18-authoring.md#barcode-symbols-and-labels).
   For marked placements, collect the optional label with `stampText` before
   `markDrawing` wraps the symbol and label in one sequence. Unmarked
   placements keep the separate `AddText` stream, including when `alt` is
@@ -6226,6 +6247,9 @@ Source (`src/`):
   (the 14 standard names of 32000-1 12.5.6.12 spelled as a stamp reads —
   `NotApproved` is NOT APPROVED — and any other name as written) and
   `stampLabelBody`, the frame plus centred Helvetica-Bold text.
+  **Stamp annotations (`82t`).** Keep `StampName` (`/Name`) independent of
+  `Name` (`/NM`) and `Contents`. [Check all three appearance sources](docs/superpowers/notes/2026-12-19-interactive-actions-and-stamps.md#rubber-stamp-annotations)
+  after reopening. An image belongs to the appearance Form's own resources.
   **Invariant:** ONE drawing for two callers. `Page.AddStamp` writes it as the
   stamp's `/AP`, and `annotappearance.ts` draws it on the fly for a `/Stamp`
   with no `/AP` key, so the two provably cannot disagree about what a stamp
@@ -6330,6 +6354,12 @@ Source (`src/`):
   own all interaction with the document — `formdata.ts` for field values (a
   string model, since XFDF has no types) and `annotdata.ts` for annotations (the
   annotation dict itself, made self-contained by inlining every ref it reaches).
+  **Annotation exchange (`73p`).** `collectAnnots` assigns missing names
+  on the source. Keep `applyAnnots` independent of AcroForm presence.
+  Index replacements by page and `/NM` before restoring sibling links.
+  [Check both formats](docs/superpowers/notes/2026-12-21-review-consolidation.md#exchange-annotations-in-data-files)
+  with identical names on two pages, a parent imported alone and an
+  unnamed XFDF popup. Verify artwork separately from the report.
   **Hybrid forms (`txgg`).** Field creation, removal and FDF/XFDF import
   operate on the AcroForm without synchronizing XFA. Export reads the
   AcroForm values. Compare [both representations](docs/superpowers/notes/2026-12-19-form-removal-and-flattening.md#hybrid-form-comparison)
@@ -6457,6 +6487,10 @@ Source (`src/`):
 - **appearance.ts**, **da.ts**, **metrics.ts** — appearance-stream generation
   for form fields and annotations: Form XObject assembly, `/DA` parsing, and
   Standard-14 (AFM) glyph metrics.
+  **Missing button states (`7ur`).** In `generateFieldAppearance`, preserve
+  nonempty `/AP /N` dictionaries. Keep the widget index when calling
+  `synthOnState` because `/Opt` is positional. Use `buildButtonAP` with
+  the known name when creating a button. [Check both /AS and the installed keys](docs/superpowers/notes/2026-12-18-form-template-editing.md#missing-checkbox-and-radio-states).
   **Symbol and ZapfDingbats (`5qz`)** — Index the AFM tables by
   built-in byte code. Keep unused slots zero. `glyphBody` centres the
   check (`0x34`) and circle (`0x6C`) using their individual advances.
@@ -6607,8 +6641,12 @@ Source (`src/`):
 - **encrypt.ts** — standard security handler encryption on `Save`
   (`Save({ encrypt })`: RC4, AES-128, AES-256), the write counterpart to
   crypto.ts.
-- **xmp.ts** — read (`GetXmp`) and build (`SetXmp`) the `/Root /Metadata` XMP
-  packet with a dependency-free scan, mirroring shared fields with `/Info`.
+- **xmp.ts** — read (`GetXmp`) and edit (`SetXmp`) the `/Root /Metadata`
+  packet. **Structured writes (`82q`).** `mirrorMetaToXmp` and
+  `mirrorXmpToMeta` project only supplied fields. Keep `SetMetadata`'s
+  packet preparation ahead of its Info write. [Test both stores](docs/superpowers/notes/2026-12-18-standards-and-document-properties.md#shared-document-properties)
+  after reopening. Missing source fields cause deletions only during
+  explicit reconciliation with `SyncMetadata`.
   `GetXmpRaw` and `SetXmpRaw` copy decoded bytes at the API boundary. The raw
   path bypasses XML and mirroring. `ClearInfo` and `ClearXmp` unlink one owner
   each. An incremental save must omit a cleared Info reference from its trailer.
@@ -7143,6 +7181,9 @@ Source (`src/`):
   Type0/Identity-H) plus glyph-advance widths. **encoding.ts** — base text
   encodings (WinAnsi/MacRoman/Standard/PDFDoc) and the Adobe-glyph-name→Unicode
   resolver. **cmap.ts** — `/ToUnicode` and embedded `CMap` parsing.
+  For simple fonts, look up each code in `/ToUnicode` before using its
+  resolved encoding. Keep [StandardEncoding values and glyph names](docs/superpowers/notes/2026-12-17-legacy-fonts-and-functions.md#standardencoding-high-codes)
+  aligned, including gaps such as 0xB0 (`4m2`).
   **glyphrecovery.ts** (`jlcc.1`) matches symbolic TrueType outlines for
   `GetText` and `Search` only. Cache decisions by font dictionary and GID
   within a single read. Never install inferred mappings on TextFont or the
@@ -7237,6 +7278,11 @@ Source (`src/`):
   per dict, so the dict reached through it is the very object `enumerateFonts`
   yielded; matching on `/BaseFont` instead folds two distinct dicts that name
   one face, the everyday shape for a subset embedded twice.
+  **Extraction spacing (`722`).** Advance once per encoded code even
+  when its Unicode result contains several characters. `emitGlyphs`
+  updates the text matrix before filtering hidden events. Check the
+  [wide and narrow cases](docs/superpowers/notes/2026-12-18-extraction-fidelity.md#glyph-advances-and-word-gaps)
+  with fixed origins and the CID cases with both forms of `/W`.
   **Invariant:** With a `/Widths` array, numeric entries win, followed
   by an explicit `/MissingWidth` (even zero), a program advance and finally
   zero. Without the array, `parseSimpleWidths` returns `undefined` and
@@ -8227,7 +8273,10 @@ Source (`src/`):
   structured text and HTML export. **paths.ts** — vector/path extraction
   (`page.GetPaths`): a focused content walker (cf. `imageusage.ts`, separate from
   `text.ts`'s `visitContent`) that tracks CTM/paint/clip and emits one positioned
-  `PagePath` per paint op.
+  `EditablePagePath` per paint operation or clip-only termination (`8i9`).
+  Local points need the composed CTM. [Check transformed bounds](docs/superpowers/notes/2026-12-18-extraction-fidelity.md#vector-path-coordinates)
+  without adding stroke thickness. Keep `walkOpts` at the page boundary
+  because the low-level extractor includes hidden layers by default.
   **Invariant (`s2i2.1`):** `PagePath.Addr` records the first construction
   operator through the terminal paint or `n`, inclusive. The start survives
   stream boundaries and resets with the geometry. Each enclosing `Do` is
@@ -8452,6 +8501,12 @@ Source (`src/`):
   rectangle redaction can clear metadata even with no rectangles.
   Collect and preflight document targets before mutating matching pages.
   See [the saved results](docs/superpowers/notes/2026-12-16-redaction-coverage.md#search-matches-and-removal-boxes).
+  **Rotated and skewed images (`66r`).** Route both XObject and inline
+  edits through `coveredPixelRegion`, including the stencil path. The
+  axis-aligned helper rounds outwards. For rotation and skew, each
+  selected pixel center must lie in or on the mapped quadrilateral.
+  [Check reopened samples](docs/superpowers/notes/2026-12-16-redaction-coverage.md#rotated-and-skewed-images)
+  before trusting the marker.
   **Partial inline images (`357`).** Keep the replacement in the content
   stream. `inlineImageToStream` expands the dictionary for decoding.
   `reencodeRedactedInline` preserves eligible samples outside the edit
@@ -8626,6 +8681,14 @@ Source (`src/`):
   first loses the reference needed to check `/ON` and `/OFF`. A present
   `/VE` overrides the policy. Track cycles on the active path and apply
   `maxNestingDepth`. [Check both states](docs/superpowers/notes/2026-12-19-layer-removal.md#evaluate-an-imported-expression).
+  **XObject removal (`647`).** Collect direct `/OC` bindings before
+  stripping blocks and draws from pages and Forms. Then rescan surviving
+  `Do` operators across pages and invoked Forms before deleting resources
+  that lost a draw. [Check both exclusive and shared uses](docs/superpowers/notes/2026-12-19-layer-removal.md#check-shared-xobjects).
+  **Nested Forms (`7kf`).** Follow each Form's own `/Resources /XObject`.
+  Use a separate visited set per pass. For a directly bound inner Form,
+  [check the outer stream and its resources](docs/superpowers/notes/2026-12-19-layer-removal.md#check-a-nested-form).
+  Clearing `/OC` alone makes the drawing unconditional.
   **Invariant (`10p`)** — Test membership in either `/OCGs` or nested `/VE`
   before pruning. Visibility gives `/VE` priority and cannot answer whether
   the deleted layer occurs anywhere in the dictionary. For indirect OCMDs
@@ -9124,11 +9187,16 @@ Source (`src/`):
   charset stay keyed by original CID. Both horizontal and vertical twins
   preserve those aliases; otherwise a small capital sharing another letter's
   outline extracts as whichever string was drawn first.
-  **Invariant:** the WOFF2 `glyf` transform discards the format's compact
-  encodings, so reconstruction must re-choose them — short-form deltas, `SAME`
-  bits, `REPEAT` flag runs. Emitting the plain long form is semantically correct
-  and silently inflates `glyf` by ~28%, which reaches the PDF because
-  `subset.ts` copies glyph bytes verbatim.
+  **Web font input (`6al`).** [Check direct loading](docs/superpowers/notes/2026-12-18-font-sourcing.md#load-web-fonts-directly)
+  through `AddFont` and `AddFontFile`. Pass the document's limits through
+  `parseSfnt` to `sfntFromWoff`. Keep the three independent WOFF2 cases
+  separate. Liberation Sans exercises `glyf`, Liberation Mono Italic
+  exercises transformed `hmtx` and Nimbus Sans takes the CFF path.
+  **Invariant (`8me`)** — Rebuild compact `glyf` records with short deltas,
+  `SAME` bits and `REPEAT` runs. The [Liberation Sans checks](docs/superpowers/notes/2026-12-18-font-sourcing.md#load-web-fonts-directly)
+  compare outlines and packing separately. Long-form records took 346,100
+  bytes for the same outlines that now use 266,882. `subset.ts` copies
+  selected glyph records verbatim.
 - **fontnames.ts**, **fontsource.ts** — family lookup (l1my.1).
   `fontnames.ts` reads sfnt `name`, `head` and `OS/2` fields. `fontsource.ts`
   indexes registered folders lazily and caches by path and scan mode across
@@ -9654,8 +9722,13 @@ Source (`src/`):
   `AddText`/`AddTextBlock`): UAX #9 BiDi + script itemization + Arabic joining
   (**bidi.ts**), UAX #14 line-breaking (**linebreak.ts**), and OpenType
   GDEF/GSUB/GPOS apply (**otlayout.ts**) driven by **shape.ts**, emitted as
-  Identity-H glyph runs (**otemit.ts**), over range-compressed Unicode 16 lookup
-  tables (**unicode-data.ts**).
+  positioned glyph runs (**otemit.ts**), over range-compressed Unicode 16
+  lookup tables (**unicode-data.ts**).
+  **Cursive attachment (`8u0`, `97x`)** — Pass the run's resolved level
+  parity from `shapeSegment` to `applyGpos` and through nested lookups.
+  This controls horizontal spacing. `filter.rtl` selects the vertical
+  attachment parent. Check [both mismatches](docs/superpowers/notes/2026-12-17-codecs-standards-and-loaders.md#built-in-shaping-and-cursive-attachment)
+  and request `curs` explicitly when exercising the public API.
   **Normalization assessment (`5pz`)** — Built-in shaping uses
   caller-supplied code points. A missing cmap entry is skipped before
   GSUB. Keep cluster indices tied to that input. There is no automatic
@@ -9694,6 +9767,14 @@ Source (`src/`):
   ruled table. `table.ts` keeps only what reads a `Document` or a page's paths.
   **tablegrid.ts** is the grid arithmetic both detectors share — `buildCells`
   plus `centroid`/`contains`/`rowBbox`/`cellText`.
+  **Nested tables (`84u`).** Stop `findTables` at outer grids and
+  `collectNested` at the nearest child per branch. Exclude child text
+  when reading the parent. [Check cell ownership](docs/superpowers/notes/2026-12-18-extraction-fidelity.md#nested-table-ownership)
+  in the model, HTML and Markdown.
+  **Page extraction (`7y8`).** A nonempty tagged result short-circuits
+  both detectors. Use `structure: 'off'` for [geometry and export checks](docs/superpowers/notes/2026-12-18-extraction-fidelity.md#page-tables-and-exports).
+  Preserve the top-left cell once per span. Expand it only when a
+  format like Markdown needs a dense grid.
   **Rotated grids (`5ct`)** — Estimate one page angle before applying
   `region`. Text baselines take priority over rule lengths. The geometry
   path maps glyphs and segments into upright axes. Map corners back
@@ -9857,6 +9938,11 @@ Source (`src/`):
   the IDTree in one batch. Only a unique heading on the physical page
   given by a decimal entry supplies a PDF 2.0 TOCI target. Formula strokes are matched by ordinal because list
   edits can change operator addresses before the final painting pass.
+  **Cross-page extraction (`7ac`).** `groupTables` extends a chain once
+  per adjacent page. Compare boundaries with the previous grid but
+  repeated headings with the first. Preserve blank pages and the original
+  page indices. [Check both grouping paths](docs/superpowers/notes/2026-12-18-extraction-fidelity.md#cross-page-tables)
+  before changing `emitChain` or reconstruction from tagged owners.
   **autotagtable.ts** (`blmd.2`) checks the last and first layout items across adjacent
   upright pages. A continuation reuses the original Table and header while
   each page owns its cell MCIDs. Reprinted labels become artifacts unless
@@ -11005,9 +11091,10 @@ Source (`src/`):
   RAW text and escaped by the serializer (`/application#2foctet-stream`).
   Pre-escaping double-escapes; a bare `/application/octet-stream` is not one
   name. Asserted on saved bytes.
-  **Invariant (`72nc.2`):** `versionPass` RAISES to `2.0` at part 4 where parts
-  1-3 lower to a ceiling — 6.1.2-1 is an exact major, so a perfectly good PDF
-  1.7 file is simply not PDF/A-4.
+  **PDF/A version (`5rx`, `72nc.2`).** `versionPass` compares the catalog
+  `/Version` itself with the part target, even on a matching input header.
+  Set 1.4 for part 1, 1.7 for parts 2 and 3, and 2.0 for part 4, which
+  requires major version 2. [Check the saved header and revalidate](docs/superpowers/notes/2026-12-18-standards-and-document-properties.md#check-the-saved-pdfa-version).
   **Note (`72nc.2`):** `TransparencyBlendingSpace` gets no pass and needs none.
   `outputIntentPass` adds a PDF/A output intent whenever there is none, and
   6.2.9-2 fires only when there is none, so the rule is unreachable after
@@ -11628,6 +11715,9 @@ Source (`src/`):
   both backends get it (`{ annotations: false }` opts out); the rules come from
   **annotappearance.ts** (read-only `/AP` resolution — the visibility predicate
   and the `/N`+`/AS`+`/Rect`/`/BBox`/`/Matrix` placement, shared with flatten.ts).
+  For `57b`, distinguish a missing `/AP` from an unusable one. Only the
+  former admits the viewer fallback. [Check both backends](docs/superpowers/notes/2026-12-18-page-rendering.md#annotation-and-widget-previews)
+  with normal appearances enabled and disabled.
   **strokegeom.ts** holds the backend-neutral stroke geometry both renderers
   need — Bézier flattening, dashing, and outlining a stroke (joins, caps) into
   device-space polygons that share a winding sign, so nonzero fill unions them.
@@ -15545,6 +15635,9 @@ Source (`src/`):
   separate from `cades.signerLocation`. Both CAdES report fields are
   informational. See the [round-trip checks](docs/superpowers/notes/2026-12-19-document-timestamps-and-fields.md#check-cades-attributes).
 
+  **Signing (`8kb`).** [Reopen EC and Ed25519 signatures](docs/superpowers/notes/2026-12-17-signature-evidence-and-edits.md#signer-and-visible-widget)
+  for both approval and certification. An omitted `appearance.text`
+  requests generated text. An empty string leaves the image alone.
   **PKCS#12 (`u75`)** — `signer.ts` reads the caller's `pkcs12` bytes
   with `parsePkcs12`. A missing bundle passphrase defaults to the empty
   string. The external CLI generates [test inputs](test/pkcs12.test.ts)
@@ -15692,6 +15785,10 @@ Source (`src/`):
   own deadlines, byte limits and evidence verification.
 - **encrypt.ts** / **crypto.ts** (standard handler) plus **pubsec.ts**
   (certificate-based `/Adobe.PubSec` encrypt/decrypt).
+  For `5av` and `8kb`, resolve each recipient's whole permission set
+  before grouping. RSA transport options leave EC recipients on ECDH.
+  A supplied set replaces the document defaults. [Reopen with each credential](docs/superpowers/notes/2026-12-16-protected-document-interoperability.md#check-certificate-recipients)
+  to check the reported flags independently of the authentication role.
   **Invariant (`chp0.10`):** CMS validates the addressed recipient's issuer and
   serial, RSA key transport algorithm and parameters, and AES-CBC parameters
   before calling an external key transport provider. Pass a copy of the wrapped
@@ -15825,7 +15922,9 @@ Source (`src/`):
   for CID-keyed and name-keyed CFF. Opt-in `{ images }` is **lossy**.
   **Simple fonts (`4by`)** — Retain all candidates from applicable
   mappings, even when descriptor flags suggest only one. Combine usage
-  by program before replacement. One incomplete user blocks the rewrite.
+  by original stream identity before replacement. One incomplete user
+  blocks the rewrite. [Shared program regression](docs/superpowers/notes/2026-12-19-cff-subsetting.md#shared-font-programs)
+  (`4hf`) checks retained outlines and one savings entry per stream.
   Preserve `post` names for simple TrueType users and the name-keyed
   charset for Type1C. [Verify outlines and text](docs/superpowers/notes/2026-12-19-cff-subsetting.md#simple-fonts-in-existing-pdfs).
   **Image optimization (`kqy`).** **imageusage.ts** visits each placement

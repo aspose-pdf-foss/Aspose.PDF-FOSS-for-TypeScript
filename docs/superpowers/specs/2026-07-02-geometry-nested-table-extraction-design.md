@@ -143,16 +143,15 @@ In `extractTables` (`src/table.ts`), the ruled branch changes from calling
 bbox)`, where `bbox` is the union of all rule extents
 (`[minLo_x, minLo_y, maxHi_x, maxHi_y]` computed from `horiz`/`vert`). The
 `≥2 h-cuts && ≥2 v-cuts` guard, the tagged-first dispatch (k33), and the
-whitespace fallback are unchanged. The whitespace/borderless path gets **no**
-nested detection (rule-based only, consistent with 84u's ruled-only nested
-choice).
+whitespace fallback remain separate. Only the ruled geometry path
+detects child grids. Tagged extraction (`84u`) reads structure directly.
 
 ## Serialization
 
-No change — `Table.toHtml()` already nests a child `<table>` inside the parent
-`<td>`/`<th>` (84u), and `toMarkdown()` already omits nested tables. Geometry
-nested tables carry no `isHeader`/`scope`/`id`/`headers`/`summary` (those are
-tagged-only), so they render as plain nested grids.
+[`Table.toHtml()`](../../../README.md#walk-nested-tables) nests the
+child grid inside its parent cell. `toMarkdown()` emits the child as
+a separate block following the parent. Geometry does not supply the
+header associations or summary available from tags.
 
 ## Testing
 

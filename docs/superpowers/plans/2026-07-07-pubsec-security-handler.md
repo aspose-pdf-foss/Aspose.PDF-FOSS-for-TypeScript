@@ -1,5 +1,15 @@
 # Public-key (PubSec) Security Handler Implementation Plan
 
+> For the additions in `8kb`, use the [current recipient options](../specs/2026-07-22-pubsec-envelope-breadth-design.md)
+> and [reopen with each credential](../notes/2026-12-16-protected-document-interoperability.md#check-certificate-recipients).
+> The first implementation below predates per-recipient permissions.
+
+> This historical plan records the initial `5av` implementation. The
+> [current API](../../../README.md#encrypt-with-certificate-based-public-key-encryption)
+> also supports per-recipient permissions, EC recipients and RSA OAEP.
+> See [recipient checks](../notes/2026-12-16-protected-document-interoperability.md#check-certificate-recipients)
+> for local credentials and external RSA providers.
+
 > `9w91.4` distinguishes recipient key callbacks from custom handler registration.
 > See the [verification guide](../notes/2026-12-17-secure-input-trust-and-output.md).
 
@@ -1086,43 +1096,11 @@ Expected: PASS. Optionally: `npx vitest run test/pubsec.test.ts`.
 
 - [ ] **Step 3: Update `README.md`**
 
-Under **Features**, add a bullet:
-
-```markdown
-- **Public-key encryption (PubSec):** certificate-based `Save`/`Open` (RC4,
-  AES-128, AES-256) alongside the password-based standard handler.
-```
-
-Under **Quick start** (near the existing encryption example), add:
-
-````markdown
-### Certificate-based (public-key) encryption
-
-```ts
-import { Document } from 'aspose-pdf-foss-for-ts';
-
-// Encrypt to one or more recipient certificates (PEM or DER):
-const bytes = doc.Save({
-  encrypt: { recipients: [{ certificate: recipientCertPem }], algorithm: 'aes256' },
-});
-
-// Open with the recipient's private key + certificate, or a PKCS#12 bundle:
-const opened = Document.Open(bytes, {
-  recipient: { privateKey, certificate: recipientCertPem },
-  // or: recipient: { pkcs12: p12Bytes, passphrase: '…' },
-});
-console.log(opened.Permissions); // recovered permission flags (not enforced)
-```
-````
-
-Under **Limitations**, add:
-
-```markdown
-- Public-key (PubSec) encryption uses RSA key-transport recipients with a single
-  shared permission set; per-recipient permission groups and EC/ECDH
-  (`KeyAgreeRecipientInfo`) recipients are not supported. Permissions are
-  surfaced via `Document.Permissions` but not enforced.
-```
+The [current example](../../../README.md#encrypt-with-certificate-based-public-key-encryption)
+uses `@asposefoss/pdf` and shows separate permission sets for two recipients.
+The initial RSA-only example predates EC recipients, per-recipient
+permission groups and external RSA providers. Check [the current options](../../../src/encrypt.ts)
+before changing the public guide.
 
 - [ ] **Step 4: Commit**
 
@@ -1163,4 +1141,3 @@ git status   # MUST show "up to date with origin"
 - **Spec coverage:** Envelope CMS (Task 1) ↔ spec §"CMS EnvelopedData structure"; key derivation + `/Encrypt` dict (Tasks 3–4) ↔ §"Key derivation"/"/Encrypt dictionary produced"; Save wiring (Task 5) ↔ §"Save (serializer.ts)"; Open + recipient normalization + Permissions (Task 6) ↔ §"Open"/"Permissions accessor"; full matrix incl. both input methods, algorithms, metadata, compressed, wrong-recipient (Tasks 6–7) ↔ §"Testing"; qpdf golden (Task 8) ↔ §"Correctness cross-check"; exports + README (Task 9) ↔ §"index.ts"/"Documentation". All spec sections mapped.
 - **Type consistency:** `deriveFileKey`, `buildPubSecEncryptor`, `buildPubSecDecryptor`, `NormalizedRecipient`, `PubSecEncryptOptions`, `PubSecRecipientCert`, `PubSecRecipient`, `permissionsFromP`, `makeEncryptor`, `sha1` are used with identical signatures across the tasks that define and consume them.
 - **Correctness caveat:** the primary conformance gate is the in-suite round-trip plus the fixed key-derivation vector (Task 3); the qpdf golden (Task 8) is best-effort and guarded by `describe.skipIf`.
-```

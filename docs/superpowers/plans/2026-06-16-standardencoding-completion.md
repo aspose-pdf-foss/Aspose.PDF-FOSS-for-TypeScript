@@ -1,5 +1,8 @@
 # Complete StandardEncoding High-Range Table — Implementation Plan
 
+> `4m2` is complete. The [current extraction checks](../notes/2026-12-17-legacy-fonts-and-functions.md#standardencoding-high-codes)
+> cover high codes, `/Differences` and partial `/ToUnicode` maps.
+
 > **For agentic workers:** REQUIRED SUB-SKILL: Use superpowers:subagent-driven-development (recommended) or superpowers:executing-plans to implement this plan task-by-task. Steps use checkbox (`- [ ]`) syntax for tracking.
 
 **Goal:** Populate `standardEncoding`'s `0xB0..0xFF` entries in `src/encoding.ts` from Adobe StandardEncoding (ISO 32000-1 Annex D Table D.2, STD column), removing the `TODO(transcribe)`, and pin the values with tests.

@@ -82,9 +82,9 @@ appearance-stream placement algorithm).
 `SvgOptions.annotations?: boolean` and `ImageOptions.annotations?: boolean`,
 both defaulting to `true`, plumbed through to `interpret`.
 
-Appearances composite by default: that matches every viewer, and a default that
-omitted them would leave the reported bug unfixed. Callers wanting content-only
-output pass `annotations: false`.
+The [preview example](../../../README.md#preview-annotations-and-widgets)
+compares the default appearance pass with `annotations: false`. Artwork
+already flattened into page content remains visible in both outputs.
 
 ## Error handling
 
@@ -95,20 +95,16 @@ limits are rethrown in both modes.
 
 ## Testing
 
-New `test/annotrender.test.ts`, with fixtures authored through the public API
-(`page.AddStamp` and friends already generate `/AP` streams), mirroring the
-existing `test/helpers/` builder style. Where a case needs an `/AP` shape the
-public API will not produce (a custom `/Matrix`, a widget `/AS` sub-state
-dictionary), the fixture builds the annotation dict directly.
+The [rendering tests](../../../test/annotrender.test.ts) use constructed
+appearance streams and widget states. See the [PNG and SVG checks](../notes/2026-12-18-page-rendering.md#annotation-and-widget-previews)
+for the expected path coordinates and sample pixels.
 
-- a stamp `/AP` composites at its `/Rect` — SVG assertion on the emitted
-  transform; raster pixel probe inside vs. outside the Rect
-- `/BBox` smaller than `/Rect` scales the placement; a `/Matrix` rotation
-  produces correct bounds
+- a stamp paints inside its `/Rect` and leaves outside pixels unchanged
+- the SVG path coordinates include the appearance's 2× `/Matrix` scale
 - `/F` Hidden (2) and NoView (32) are skipped
 - `/Subtype /Popup` is skipped
 - a widget `/AS` selects the right `/N` sub-state (checkbox on vs. off)
-- a filled text field and a signature appearance render
+- visible text fields and signature widgets can supply normal appearances
 - `annotations: false` suppresses the pass
 - supported annotations without `/AP` can draw a fallback
 - a missing `/AS` match in an existing state dictionary prevents painting
@@ -121,11 +117,8 @@ painted parent from a discarded popup.
 
 ## Out of Scope
 
-- **`/D` (down) appearances.** `/D` is shown only while a mouse button is held
-  on a widget. A static page render has no mouse state, so `/D` is unreachable
-  and every viewer composites `/N`. The issue's acceptance criteria mention
-  `/D`; it is dropped as YAGNI. `/AS` is still honored — it selects the
-  sub-state *within* `/N`.
+- Static rendering has no pointer state. It ignores rollover (`/R`) and
+  mouse-down (`/D`) appearances. `/AS` selects a state within `/N`.
 - Tiling patterns, soft masks, blend modes, transparency groups inside
   appearance streams — they degrade exactly as they do in page content today
   (see [transparency groups](2026-07-21-render-transparency-design.md)).

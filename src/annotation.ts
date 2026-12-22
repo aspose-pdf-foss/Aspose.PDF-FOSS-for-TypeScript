@@ -474,7 +474,9 @@ export class TextAnnotation extends Annotation {
  *  stamps (Approved, Confidential, Draft, …); custom text/image stamps leave it
  *  unset and carry their content in the /AP appearance. */
 export class StampAnnotation extends Annotation {
-  /** /Name stamp name; undefined when absent (custom text/image stamps). */
+  /** Stamp designation (/Name), distinct from the annotation ID (Name,
+   *  /NM). Absent on newly created text and image stamps. Changing this
+   *  entry leaves an existing normal appearance intact. */
   get StampName(): string | undefined {
     const n = this.Dict.get('Name');
     return isName(n) ? n.name : undefined;
@@ -1597,18 +1599,20 @@ export function addTextNote(doc: Document, page: Page, opts: TextNoteOptions): T
   return note;
 }
 
-/** Options for Page.AddStamp. Exactly one of `name`, `text`, or `image`.
- *  (Named distinctly from `StampOptions` in stamp.ts, which configures the
- *  unrelated text-stamping `Page.AddText`.) */
+/** Options for Page.AddStamp. Supply exactly one of `name`, `text` or `image`.
+ *  Set Contents and Opacity on the returned StampAnnotation.
+ *  For text drawn in page content, Page.AddText uses StampOptions. */
 export interface StampAnnotationOptions {
+  /** Opposite corners [left, bottom, right, top] in page coordinates. */
   rect: [number, number, number, number];
   /** Auto-attach a companion /Popup. */
   popup?: PopupSpec;
-  /** Standard stamp name (Approved, Confidential, Draft, …); sets /Name. */
+  /** Set /Name and draw its caption. Standard names are case-sensitive,
+   *  for example NotApproved draws NOT APPROVED. */
   name?: string;
   /** Custom text stamp label. */
   text?: string;
-  /** Custom image stamp (JPEG/PNG bytes). */
+  /** Encoded image bytes, such as JPEG or PNG, stretched to fill rect. */
   image?: Uint8Array;
   /** Frame/text color for name/text stamps, RGB 0..1. Default red [1,0,0]. */
   color?: [number, number, number];

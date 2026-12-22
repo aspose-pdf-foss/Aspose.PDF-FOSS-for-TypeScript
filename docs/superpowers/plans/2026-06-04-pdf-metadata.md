@@ -1,5 +1,10 @@
 # PDF Metadata Processing Implementation Plan
 
+> After `82q`, [`SetMetadata`](../../../README.md#mirror-document-properties)
+> also updates the catalog packet for supplied shared keys. Check both
+> stores with [the saved PDF](../notes/2026-12-18-standards-and-document-properties.md#shared-document-properties).
+> The steps below describe the original Info-only implementation.
+
 > **For agentic workers:** REQUIRED SUB-SKILL: Use superpowers:subagent-driven-development (recommended) or superpowers:executing-plans to implement this plan task-by-task. Steps use checkbox (`- [ ]`) syntax for tracking.
 
 **Goal:** Add `getMetadata`/`setMetadata`/`clearMetadata` and `save()` to `Document`, operating on the `/Info` dictionary (standard + custom fields) and persisting changes via an incremental update.

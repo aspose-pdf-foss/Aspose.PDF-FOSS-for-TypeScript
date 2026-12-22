@@ -48,6 +48,8 @@ export interface OptimizeOptions extends OperationControlOptions {
 export type { OptimizeImageOptions, ImageOptimization, SkippedImage, DrPruneResult, UnembeddedFont, UnembedSkip };
 
 export interface FontOptimization {
+  /** BaseFont of the first font dictionary in this program's usage group.
+   *  Distinct programs can have the same name. */
   baseFont: string;
   gidsKept: number;
   gidsDropped: number;
@@ -60,11 +62,12 @@ export interface SkippedFont {
 }
 
 export interface OptimizeReport {
-  /** One entry per program replaced with a smaller stream. Glyph IDs
-   *  can remain allocated even when their outlines have been removed. */
+  /** One entry per program replaced with a smaller stream. All dictionaries
+   *  sharing a program contribute glyphs. Savings count once per program.
+   *  Glyph IDs can remain allocated even when their outlines have been removed. */
   fonts: FontOptimization[];
-  /** Fonts left untouched, and why. The first place to look when Optimize
-   *  under-delivers. */
+  /** Fonts left untouched, and why. Incomplete usage for one dictionary
+   *  prevents subsetting the entire shared program. */
   skipped: SkippedFont[];
   /** Standard-14 fonts whose embedded program was removed. Empty unless
    *  `unembedStandard14` was set. */

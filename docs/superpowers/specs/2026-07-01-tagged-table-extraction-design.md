@@ -21,12 +21,14 @@ tree also carries semantics geometry cannot recover — header vs. data cells,
 `scope`, header/id associations, `THead`/`TBody`/`TFoot` sections, and a table
 `Summary` — all of which this feature surfaces.
 
-Non-goals (tracked by sibling issues):
+Related features shipped separately:
 
-- **Cross-page tables (7ac)** — a tagged `/Table` that spans pages is emitted
-  once, whole, on its primary page. True per-page slicing is deferred.
-- **Nested tables (84u)** — a `/Table` nested inside a `TD` is *not* surfaced as
-  a separate `Table`; its text is flattened into the parent cell.
+- [Cross-page extraction](2026-07-02-cross-page-table-stitching-design.md)
+  (`7ac`, `blmd.2`) now exposes page slices. `doc.GetTables()` groups
+  adjacent slices by owner and can rebuild the complete tagged grid.
+  `stitch: false` returns the separate projections.
+- [Nested tables](2026-07-02-nested-table-extraction-design.md) (`84u`)
+  belong to the containing header or data cell. Each grid owns its text.
 
 ## Building blocks (already shipped)
 
@@ -55,8 +57,8 @@ Non-goals (tracked by sibling issues):
    `Summary`.
 4. **Page assignment** — the whole table is emitted once on its primary page
    (page of its first content-bearing cell, or the Table element's `/Pg`).
-5. **Nesting** — nested `/Table` text is flattened into the parent cell via
-   `GetText()`; nested tables are not emitted separately (deferred to 84u).
+5. **Nesting** — follow [`cell.tables`](../../../README.md#walk-nested-tables).
+   Child cells have their own row and column coordinates.
 
 ## Architecture & module layout
 
@@ -87,10 +89,9 @@ import cycle.
 
 ## Extraction algorithm (`extractTaggedTables`)
 
-1. **Find tables for the page.** `const root = doc.GetStructTree()`; if `null`
-   (or `!doc.IsTagged`), return `[]` (dispatcher falls back to geometry). Walk
-   the tree (depth-first over `Children`) collecting elements with
-   `StandardType === 'Table'`. For each, compute its **primary page** = the page
+1. **Find tables for the page.** Return `[]` when `doc.GetStructTree()`
+   has no root. Walk `Children` and stop at the first element with
+   `StandardType === 'Table'` on each branch. Its primary page is the page
    of its first content-bearing cell (first cell whose `GetBBox()`/content items
    resolve to a page), or the Table element's inherited `Page`. Keep only tables
    whose primary page `===` this page. When `options.region` is set, further
@@ -111,7 +112,8 @@ import cycle.
    grid width observed; `rowCount` = number of rows.
 
 4. **Cell fields.**
-   - `text` = `GetText()` (nested `/Table` text flattened in).
+   - `text` comes from `textForPage` with nested tables excluded.
+   - `tables` holds the nearest child grids, recursively, when present.
    - `isHeader` = `StandardType === 'TH'`.
    - `scope` = `TableAttributes.scope`; `headers` = `TableAttributes.headers`;
      `id` = `StructElement.ID`.
@@ -164,12 +166,11 @@ behavior and existing tests are unchanged.
 - **`toHtml`** — when any row has a `section`, group rows into
   `<thead>`/`<tbody>`/`<tfoot>` (in head→body→foot order); emit `<caption>` from
   `summary`. Header cells render as `<th>` with `scope`/`id` attributes when set;
-  data cells carry a `headers` attribute when set. When no tagged semantics are
-  present (geometry path: no sections, no `isHeader`, no `summary`), output is
-  byte-identical to today (`<table>`/`<tr>`/`<td>` with span attributes).
-- **`toMarkdown`** — unchanged. Markdown cannot express scope/sections/id
-  associations; the existing first-row-as-header rendering is kept and the extra
-  metadata is intentionally lossy.
+  data cells carry a `headers` attribute when set. Nested tables appear
+  after the containing cell's own text.
+- **`toMarkdown`** uses the first declared header row where available.
+  It emits nested tables as separate blocks following the parent.
+  See [the serialization rules](2026-07-01-table-structured-data-extraction-design.md#serialization).
 
 ## Testing
 
@@ -189,7 +190,8 @@ behavior and existing tests are unchanged.
   - `isHeader`, `scope`, `id`, `headers` populated;
   - `summary` populated;
   - cell quad from `/BBox` and from glyph union;
-  - `toHtml` emits `<thead>`/`<th scope>`/`<caption>`; `toMarkdown` unchanged;
+  - Check HTML captions, sections, scoped headers and nested cells.
+    Check Markdown headers and the separate child blocks.
   - a non-tagged page still uses geometry (regression).
 - `npm run typecheck` and `npm test` must be green before closing k33.
 

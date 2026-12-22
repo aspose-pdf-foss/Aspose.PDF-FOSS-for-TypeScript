@@ -5,51 +5,44 @@ appearance were found already implemented and verified — see the issue notes).
 
 **Date:** 2026-07-22
 
-## Problem
+## Scope
 
-The PDF public-key security handler ("PubSec", `/Filter /Adobe.PubSec`) encrypts
-a document to one or more recipient certificates. The current implementation
-(`cms.ts` `buildEnvelopedData` / `openEnvelopedData`, driven by `pubsec.ts`) has
-three gaps, all recorded in README "Limitations" (the PubSec bullet):
-
-1. **Single shared permission set.** All recipients go into one CMS
-   `EnvelopedData` carrying one `seed ‖ permissions` payload, so every recipient
-   gets identical permissions. PDF (ISO 32000-1 §7.6.4) allows per-recipient
-   permission groups: several `EnvelopedData` blobs in `/Recipients`, each with
-   its own permission bytes, sharing one document seed.
-2. **RSA PKCS#1 v1.5 key transport only.** No RSAES-OAEP option.
-3. **RSA recipients only.** No EC recipient certificates
-   (`KeyAgreeRecipientInfo` / ECDH-ES key agreement).
+Issue `8kb` covers three distinct operations. [Sign or certify](../../../README.md#sign-with-an-ec-or-ed25519-key-and-an-image)
+with EC or Ed25519 credentials, optionally supply an image in a visible
+signature widget, and [encrypt for certificate recipients](../../../README.md#encrypt-with-certificate-based-public-key-encryption).
+The first two use the [signing API](2026-06-23-digital-signatures-design.md).
+This document describes the third.
 
 ## Principle
 
-Backward-compatible extension. The current single-envelope / single-permission /
-RSA-PKCS1 path remains the default and must stay **byte-identical** when the new
-options are unused. New behaviour is opt-in (per-recipient `permissions`,
-`keyWrap: 'oaep'`) or auto-detected (EC recipient certificate → ECDH-ES).
+A file can address both RSA and EC certificates. Each recipient either
+inherits the document permissions or supplies a complete replacement
+set. Unspecified flags in a replacement default to allowed. Group by
+the effective permissions, independently of certificate type. Use
+distinct issuer and serial pairs to identify recipients.
 
 ## 1. API surface (`encrypt.ts`)
 
-Extend the existing options rather than replacing them:
+The [public options](../../../src/encrypt.ts) apply to the entire
+document or to one recipient.
 
 ```ts
 interface PubSecRecipientCert {
   certificate: string | Uint8Array;
-  permissions?: Permissions;   // NEW: per-recipient; falls back to opts.permissions
+  permissions?: Permissions;   // complete replacement when supplied
 }
 interface PubSecEncryptOptions {
   recipients: PubSecRecipientCert[];
   permissions?: Permissions;   // default group for recipients without their own
-  keyWrap?: 'pkcs1' | 'oaep';  // NEW: RSA key-transport padding, default 'pkcs1'
-  oaepHash?: 'sha1' | 'sha256';// NEW: default 'sha256' when keyWrap:'oaep'
+  keyWrap?: 'pkcs1' | 'oaep';  // RSA only, default 'pkcs1'
+  oaepHash?: 'sha1' | 'sha256';// default 'sha256' for OAEP
   algorithm?: 'aes256' | 'aes128' | 'rc4';
   encryptMetadata?: boolean;
 }
 ```
 
-- Recipients are **grouped by identical effective permissions** — one CMS
-  envelope per distinct permission set. No per-recipient permissions ⇒ one group
-  ⇒ output identical to today.
+- The writer creates one CMS envelope per distinct permission set.
+  Recipients inheriting the same defaults share one envelope.
 - **EC vs RSA is auto-detected** from each recipient certificate's public-key
   type; no flag. `keyWrap` / `oaepHash` apply to RSA recipients only (ECDH-ES
   ignores them).
@@ -100,20 +93,15 @@ until one opens with the caller's key, derives the file key from the opened
 payload's seed + **all** blobs, and surfaces that payload's permission bytes. So
 per-recipient permissions and the multi-blob file-key hash already work on read.
 
-The only new work is inside `openEnvelopedData`, dispatched by the
-`RecipientInfo` CHOICE tag:
+The reader selects the addressed entry by issuer and serial.
+RSA recipients use PKCS#1 v1.5 or OAEP. EC recipients use ECDH-ES.
+The writer uses AES-128-CBC for the envelope, independently of the PDF
+cipher. The reader also accepts AES-256-CBC envelopes.
 
-- **`KeyTransRecipientInfo`** (universal `SEQUENCE`): read
-  `keyEncryptionAlgorithm` OID. `rsaEncryption` → `privateDecrypt` PKCS#1 v1.5
-  (current). `rsaesOaep` → parse OAEP params for the hash → `privateDecrypt` with
-  `RSA_PKCS1_OAEP_PADDING` + `oaepHash`.
-- **`KeyAgreeRecipientInfo`** (context `[1]`): parse `originator` ephemeral
-  public key and `recipientEncryptedKeys`; find the `RecipientEncryptedKey` whose
-  `rid` matches the caller's issuer/serial; `Z = diffieHellman(callerPriv,
-  ephemPub)`; `KEK = X9.63-KDF(Z, wrapLen, sharedInfo)` (sharedInfo rebuilt from
-  the parsed KDF/wrap algorithm); `CEK = AES-KeyUnwrap(KEK, encryptedKey)`.
-- With the CEK recovered, the existing AES-128-CBC content decryption yields the
-  `seed ‖ P` payload unchanged.
+For local credentials, use `Document.Open` with a matching private
+key and certificate or a PKCS#12 bundle. For [external RSA providers](../../../README.md#open-a-pubsec-pdf-with-an-external-key),
+use `Open` with a synchronous callback or `OpenAsync` with an
+asynchronous one. The caller decides how to enforce `doc.Permissions`.
 
 ## 4. New primitives / OIDs
 
@@ -147,13 +135,10 @@ The only new work is inside `openEnvelopedData`, dispatched by the
   each recipient opens it and recovers **its own** permissions and a working file
   key; an OAEP-wrapped document; an EC-recipient document. Reuse the
   `build-signer.ts` EC/RSA credential builders.
-- **Golden (`pubsec-golden.test.ts`)**: where feasible, confirm our envelopes
-  decrypt with the `openssl cms` CLI (bytes we did not produce), gated on CLI
-  availability. Only the [legacy PKCS#12 export](../notes/2026-12-16-protected-document-interoperability.md#pkcs12-fixtures)
-  needs a separate legacy-provider probe (`u75`).
-- **Load-bearing proof (repo convention)**: mutate to confirm assertions bite —
-  e.g. swap a group's permission bytes and confirm the wrong-permissions
-  assertion fails; corrupt the derived KEK and confirm the EC round-trip fails.
+- Check [foreign CMS envelopes](../../../test/pubsec-openssl.test.ts)
+  and the [Go fixtures](../../../test/fixtures/pubsec-go/PROVENANCE.md) independently
+  of local round trips. Use [the mixed recipient checks](../notes/2026-12-16-protected-document-interoperability.md#check-certificate-recipients)
+  for role and permission outcomes.
 
 ## Out of scope
 
@@ -165,6 +150,5 @@ The only new work is inside `openEnvelopedData`, dispatched by the
 
 ## README
 
-Update the PubSec "Limitations" bullet: per-recipient permission groups,
-RSAES-OAEP key wrap, and EC (ECDH-ES) recipients are now supported. Keep noting
-any residual gaps (the out-of-scope items above).
+[Choose certificate recipients](../../../README.md#encrypt-with-certificate-based-public-key-encryption)
+and compare [opening and signing an existing protected file](../../../README.md#sign-an-existing-protected-pdf).

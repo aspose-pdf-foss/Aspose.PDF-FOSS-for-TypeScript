@@ -1008,7 +1008,9 @@ const DEFAULT_FEATURES = ['ccmp', 'liga', 'rlig', 'calt', 'kern', 'mark', 'mkmk'
 
 /** Shape a gid run: GSUB then GPOS, advances seeded from hmtx. Pure; returns a
  *  new buffer. When the font has no layout tables, returns nominal glyphs
- *  (hmtx advances, zero offsets) — the pass-through guarantee. */
+ *  (hmtx advances, zero offsets). For cursive attachment pass the resolved
+ *  run direction in `opts.rtl`. The lookup flag only selects the vertical
+ *  attachment parent. */
 export function applyFeatures(sfnt: SfntFont, gids: { gid: number; cluster: number }[], opts: ShapeOptions): ShapedGlyph[] {
   const buf: ShapedGlyph[] = gids.map((g) => ({ gid: g.gid, cluster: g.cluster, xAdvance: sfnt.advanceWidth(g.gid), xOffset: 0, yOffset: 0 }));
   const layout = sfnt.otLayout();

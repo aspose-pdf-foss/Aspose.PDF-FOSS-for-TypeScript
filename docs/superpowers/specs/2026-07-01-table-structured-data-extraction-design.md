@@ -4,143 +4,81 @@
 > alone leaves its text available for [borderless detection](../notes/2026-12-18-extraction-fidelity.md#borderless-grids).
 > See the [card and schedule example](../../../README.md#distinguish-ruled-tables-from-cards).
 
-- **Issue:** aspose-pdf-foss-for-ts-7y8 (P3, feature)
-- **Date:** 2026-07-01
-- **Status:** approved (brainstorming)
+Issue `7y8` introduced extraction of text and cell bounds from ruled
+and borderless tables. [Extract a table and export its rows](../../../README.md#extract-a-table-and-export-its-rows)
+shows the current page API. For document-level grouping see
+[cross-page stitching](2026-07-02-cross-page-table-stitching-design.md).
 
 ## Goal
 
-Reconstruct tables (rows / cells) from a page's text-fragment geometry and vector
-ruling lines, and optionally serialize them to HTML and Markdown. This is a
-higher-level analytics layer built on the shipped positioned-text extraction
-(`extractFragments`/`extractStructured` in `text.ts`); the only new low-level
-work is capturing vector ruling lines from content operators.
+Read one page into a list of tables. Each table reports its rectangle,
+dimensions and rows. Cells retain their grid positions, spans, text
+and bounding rectangles. Callers can use the model directly or export
+a table as HTML or Markdown.
 
 ## Acceptance criteria (from issue)
 
-Given a page, detect table regions and emit a rows×cells model with cell text and
-bounding quads; handle ruled and whitespace-delimited tables; optional
-HTML/Markdown serialization. Tested against representative fixtures.
+Detect both ruled and whitespace-delimited tables, recover cell text
+and bounds, and verify both serialization formats with representative
+PDFs. See [the fixture measurements](../notes/2026-12-18-extraction-fidelity.md#page-tables-and-exports).
 
 ## Scope (confirmed)
 
-- **Both** ruled and whitespace-delimited tables, in one issue.
-- Output: model **plus** `toHtml()` and `toMarkdown()`.
-- Discovery: **auto-detect across the page, with an optional caller `region`** to
-  constrain/force extraction of a known area.
-- **Spanning cells** (`rowSpan`/`colSpan`) are supported in the v1 model.
+Detection is read-only. `page.GetTables(options?)` delegates to
+`extractTables(doc, page, options?)`. Both return `Table[]` and an
+empty result means no table was found. A selection narrows the search
+without forcing its contents into a grid.
 
-## Approach: unified separator model
+## Approach
 
-Both ruling lines and whitespace gaps reduce to a single set of horizontal cuts
-(y) and vertical cuts (x). A maximal grid is built from the union of cuts; cells
-and spans are derived by asking which interior separators are actually *present*:
-
-- A ruled table with a missing interior rule → a cell that spans across that cut.
-- A whitespace table has every inferred cut "present" → a clean simple grid.
-
-This gives one code path for ruled, borderless, and partially-ruled tables, and
-makes span derivation fall out of the same model. (Rejected alternatives:
-ruled-primary + whitespace-fallback — two divergent paths, awkward for
-partially-ruled tables; whitespace-primary with lines as hints — weak on merged
-cells and heavily-ruled grids.)
+The two geometry detectors share [grid arithmetic](../../../src/tablegrid.ts)
+and the [table model](../../../src/tablemodel.ts). A nonempty
+[tagged result](2026-07-01-tagged-table-extraction-design.md) takes
+priority over both. With `structure: 'off'` or no tagged result,
+run the ruled detector and then inspect the remaining text.
 
 ## Components
 
-### 1. Ruling-line capture — `src/text.ts` (extension)
+### 1. Ruling-line capture
 
-Extend the existing content walker rather than adding a second walk.
+[The content walker](../../../src/text.ts) supplies glyph and path
+events with the drawing transform applied. [The detector](../../../src/table.ts)
+uses stroked segments and the centerlines of thin filled shapes. It
+ignores segments shorter than 3 points and collapses a fill when its
+short side is at most 3 points and its long side at least 3. Nearby
+cuts snap within 2 points. Hidden layers are excluded by default.
 
-- Add an optional callback to `ContentVisitor`:
+### 2. Detection pipeline
 
-  ```ts
-  interface PathEvent {
-    addr: ContentAddr;
-    /** Page-space axis segments [x0,y0,x1,y1] after CTM. */
-    segments: [number, number, number, number][];
-    stroke: boolean;   // painted with S/s/B/B*
-    fill: boolean;     // painted with f/F/f*/B/B*
-    /** Stroke width in page units (line-width * CTM scale); 0 when unknown. */
-    lineWidth: number;
-  }
-  interface ContentVisitor {
-    glyph?(e: GlyphEvent): void;
-    image?(e: ImageEvent): void;
-    path?(e: PathEvent): void;   // new
-  }
-  ```
-
-- In `walkScope`, track path-construction state and line width:
-  - `w` sets current line width (transformed by CTM scale at paint time).
-  - `m x y` → start subpath / current point; `l x y` → line segment; `h` →
-    close (segment back to subpath start).
-  - `re x y w h` → four edge segments.
-  - Curves `c`/`v`/`y` → approximated by a segment between current point and the
-    final control point (endpoints only; curves are not tables, but this keeps
-    the current point correct and avoids dropping a following `l`).
-  - Paint ops `S`/`s`/`f`/`F`/`f*`/`B`/`B*`/`b`/`b*`/`n` flush the constructed
-    subpaths as one `PathEvent` (with `stroke`/`fill` set per op; `n` emits
-    nothing paintable but resets the path), then clear path state.
-  - All points transformed by the current CTM into page space.
-- Existing glyph/image consumers are unaffected (callback is optional).
-
-Rationale for living in `text.ts`: it already owns `visitContent`, the CTM/path
-threading, and `ContentAddr`; a parallel walker would duplicate all of that.
-
-### 2. Detection pipeline — `src/table.ts` (new)
-
-[Orientation detection](2026-07-02-rotated-skewed-table-extraction-design.md)
-(`5ct`) now runs before the geometry steps below. For a uniform tilt,
-the same grid detector works in upright axes. Page-space `region`
-selection precedes transformation but follows angle estimation.
-
-```
-GetTables(doc, page, options?) ->
-  1. collect rule segments (PathEvent) + fragments (extractFragments),
-     clipped to options.region if given
-  2. keep axis-aligned rules: horizontal (|y0-y1| ~ 0) and vertical (|x0-x1| ~ 0);
-     thin filled rectangles collapse to their long centerline segment
-  3. cluster rules into connected "rule networks" (segments sharing endpoints /
-     near-intersections) -> each dense network is a ruled-table candidate region
-  4. remaining text not covered by a ruled candidate -> whitespace candidates,
-     conservatively: require >=2 rows and >=2 columns separated by a consistent
-     vertical whitespace gap spanning most rows
-  5. per candidate -> buildGrid -> Table
-```
-
-**buildGrid (per candidate region):**
-
-- **y-cuts (row boundaries):** cluster horizontal rule y-positions (snap within
-  tolerance); if absent, derive from text-line clustering (baseline gaps, reusing
-  the line grouping already in `extractStructured`).
-- **x-cuts (column boundaries):** cluster vertical rule x-positions; if absent,
-  derive from a whitespace X-projection over the region (columns of near-zero
-  glyph coverage wider than a gap threshold, present across most rows).
-- **maximal grid:** sorted unique cuts define an `(rows) × (cols)` lattice of
-  atomic rectangles.
-- **cells & spans:** starting from each not-yet-consumed top-left atomic cell,
-  grow right while no interior *vertical* rule covers the shared edge, and grow
-  down while no interior *horizontal* rule covers the shared edge; mark consumed.
-  Whitespace-inferred cuts count as "present" (always split), so borderless
-  tables yield a simple grid. Each resulting cell records
-  `row/col/rowSpan/colSpan/quad`.
-- **cell text:** assign fragments to a cell by fragment-centroid containment;
-  assemble with the existing intra-line spacing logic (left-to-right, insert a
-  space on gaps > 0.25·fontSize), multiple lines joined with `\n`.
-
-Tolerances (snap distance, gap thresholds) are module constants derived from
-median font size / rule spacing; not exposed in v1.
+1. Estimate one [dominant angle](2026-07-02-rotated-skewed-table-extraction-design.md)
+   for the page before applying `region`. Keep the region in page
+   coordinates. On upright pages include whole rules within the snap
+   tolerance and fragments whose centers lie inside. With rotation,
+   select segment midpoints and glyphs before transforming into the
+   upright frame.
+2. Group connected rules into candidates. Horizontal and vertical cuts
+   define the grid. `buildCells` merges neighboring positions across
+   missing interior separators. A top-level ruled table needs at least
+   two rows or two columns. It can contain empty cells.
+3. Assign text by fragment center. Collect multiple baselines in reading
+   order with line breaks between them. Keep a [nested grid](2026-07-02-geometry-nested-table-extraction-design.md)
+   inside its parent cell and retain its text in the child.
+4. [Segment the remaining text](../../../src/tablestream.ts) outside
+   the accepted ruled rectangles. Require two or more baseline groups
+   and columns, with at least one baseline crossing a column gap. Each
+   column must contain text in at least half the rows before the span
+   pass. A wide fragment can give a horizontal span. The whitespace
+   detector leaves vertical spans at one.
+5. Sort geometry results from top to bottom and then left to right.
+   Recover borders and shading for upright detections after finding
+   the cells. A missing `borders` field means the edges were not
+   recovered. An empty object means no edge was drawn.
 
 ### 3. Public API
 
-`page.ts` gains a thin wrapper (mirrors `GetText`/`GetTextFragments`/
-`GetStructuredText`):
-
-```ts
-Page.GetTables(options?: TableExtractOptions): Table[]
-```
-
-Exported from `index.ts` via `table.ts`:
+The [page method](../../../src/page.ts) accepts the following options.
+The model excerpt shows the common fields. See [tablemodel.ts](../../../src/tablemodel.ts)
+for optional header associations, row sections, nested tables and styling.
 
 ```ts
 type Rect = [number, number, number, number];   // reuse text.ts Rect (page space)
@@ -171,40 +109,39 @@ class Table {
 }
 ```
 
-**Serialization notes:**
-- `toHtml`: one `<table>`; each row `<tr>`; cells `<td>` with `colspan`/`rowspan`
-  attributes when > 1; cell text HTML-escaped; newlines → `<br>`.
-- `toMarkdown`: GFM pipe table (first row treated as header, followed by the
-  `---` separator row). Markdown cannot span, so a `colSpan` cell repeats its
-  text across the covered columns and a `rowSpan` cell leaves blanks below;
-  in-cell newlines become spaces. Documented as lossy.
+### Serialization
+
+- `toHtml()` escapes cell text, converts line breaks to `<br/>` and
+  preserves row and column spans. Nested tables appear inside the
+  parent cell. Tagged data can supply captions, row groups, header
+  cells and associations.
+- `toMarkdown()` escapes text for a GitHub Flavored Markdown pipe table.
+  It repeats text across a horizontal span, leaves blanks below a
+  vertical span and preserves line breaks as `<br/>`. Nested tables
+  follow the parent as separate blocks.
+- Markdown uses the first declared head row, or an all-header first
+  row. Without header or section metadata it uses row zero. If the
+  table has structural information but no qualifying header, it
+  generates an empty header and keeps all data rows.
 
 ## Data flow
 
-```
-content stream --visitContent--> glyph events  --extractFragments--> TextFragment[]
-                              \-> path events   --collectRules-----> Segment[]
-                                                          |
-                             region? (clip) ----------> detect candidates
-                                                          |
-                                                       buildGrid --> Table[]
-                                                          |
-                                                 toHtml() / toMarkdown()
+```text
+page.GetTables → extractTables → tagged tables when available
+                              → otherwise ruled grids + aligned text
+Table[] → table.rows → cell text, spans and rectangles
+        → table.toHtml() or table.toMarkdown()
 ```
 
 ## Error handling
 
-- No tables found → return `[]` (never throw).
-- Degenerate candidates (0 cells, all-empty) are discarded during detection.
-- Malformed / unbalanced path state is tolerated: an unterminated subpath at a
-  paint op is flushed with what was constructed; unknown ops are ignored (same
-  posture as the existing walker).
-- No new public error types; consistent with the read-only extraction layer.
+An ordinary paragraph can return `[]`. Data and resource-limit errors
+from reading page content can still propagate.
 
 ## Testing
 
-Fixture builders in `test/helpers/` using the existing `PageGraphics` (draw
-ruling lines / thin rects) + `AddText` (place cell text):
+Use the [PDF fixture builders](../../../test/helpers/build-table-pdf.ts)
+and [page tests](../../../test/table.test.ts) for these cases.
 
 1. **Fully-ruled grid** — N×M cells, all borders. Assert `rowCount`/`colCount`,
    each cell's text and quad, and `toHtml`/`toMarkdown` output.
@@ -219,23 +156,24 @@ ruling lines / thin rects) + `AddText` (place cell text):
 5. **Negative** — a page of ordinary paragraph text yields `[]` (guards against
    whitespace false positives).
 
-Unit-level tests for `buildGrid` / span derivation with synthetic cut+rule
-inputs (no PDF) where practical.
+Test `buildCells` with synthetic cuts and separators in isolation.
+Check [HTML header attributes and nesting](../../../test/tablemodel.test.ts)
+and [whitespace thresholds](../../../test/tablestream.test.ts) separately.
 
 Run `npm run typecheck` and `npm test` (and target
 `npx vitest run test/table.test.ts`) before closing the issue.
 
 ## Docs
 
-- `README.md`: add table extraction to Features and API overview; a Limitations
-  note that whitespace-table detection is heuristic (conservative; may miss
-  loosely-aligned tables) and Markdown span output is approximate.
-- This spec under `docs/superpowers/specs/`.
+See [page extraction](../../../README.md#extract-a-table-and-export-its-rows),
+[merged cells](../../../README.md#read-merged-cells-and-nested-tables)
+and [borderless detection](../../../README.md#detect-a-borderless-table).
 
 ## Out of scope (v1)
 
 - [Rotated grids](../../../README.md#map-a-rotated-table-to-the-page) and [nested tables](../../../README.md#read-merged-cells-and-nested-tables) shipped separately. A uniform rotation can align diagonal strokes with table axes.
-- Cross-page table stitching.
+- [Cross-page table stitching](2026-07-02-cross-page-table-stitching-design.md)
+  shipped in `7ac`. `page.GetTables()` continues to read one page.
 - Tolerance/heuristic tuning knobs in the public API (module constants only).
 - Using the tagged-PDF structure tree (`/Table` structure elements) as a source;
   geometry-only for v1.

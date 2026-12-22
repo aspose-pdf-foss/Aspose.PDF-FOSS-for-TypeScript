@@ -45,10 +45,12 @@ function nested<T>(lx: Lexer, body: () => T): T {
   try { return body(); } finally { lx.depth--; }
 }
 
+/** One operator in stream order. PDF strings contain encoded bytes.
+ *  A complete inline image occupies one `BI` entry with no operands. */
 export interface ContentOp {
   readonly operator: string;
   readonly operands: PdfObject[];
-  /** Present only when operator === 'BI' (inline image). */
+  /** Original dictionary keys and raw payload between `ID` and `EI`. */
   readonly inlineImage?: { readonly dict: PdfDict; readonly data: Uint8Array };
 }
 
@@ -77,7 +79,10 @@ interface SourceRanges { spans: OpSpan[]; trailingOperands: boolean }
 
 const WS = new Set([0, 9, 10, 12, 13, 32]);
 
-/** Tokenize decoded content-stream bytes into an op stream. */
+/** Tokenize decoded bytes such as `page.Contents` without interpreting
+ *  text or following XObject references. Trailing operands are discarded.
+ *  Pass `doc.loadLimits` to use the document policy. Reuse a mutable
+ *  `{ tokens: 0 }` budget to count tokens across calls. */
 export function parseContentStream(
   buf: Uint8Array, limits: LoadLimits = LoadLimits.defaults, budget: ContentTokenBudget = { tokens: 0 },
 ): ContentOp[] {
@@ -258,8 +263,9 @@ function readInlineImage(lx: Lexer): ContentOp {
   return { operator: 'BI', operands: [], inlineImage: { dict, data: buf.slice(start, end) } };
 }
 
-/** Serialize an op stream back to content-stream bytes. Not byte-identical to
- *  the source; the guarantee is that re-parsing yields the same ops. */
+/** Write new content bytes without editing a page. Reparse to compare
+ *  operators and operands. Formatting and comments are lost, while inline
+ *  image payloads are copied verbatim. */
 export function serializeContentStream(ops: ContentOp[]): Uint8Array {
   const chunks: Uint8Array[] = [];
   const NL = enc('\n');

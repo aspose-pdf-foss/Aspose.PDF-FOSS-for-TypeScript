@@ -1,5 +1,10 @@
 # PubSec Envelope Breadth Implementation Plan
 
+> **Verification for `8kb`.** Check [approval, certification and visible artwork](../notes/2026-12-17-signature-evidence-and-edits.md#signer-and-visible-widget)
+> separately from [recipient permissions and transport](../notes/2026-12-16-protected-document-interoperability.md#check-certificate-recipients).
+> See [the certificate example](../../../README.md#encrypt-with-certificate-based-public-key-encryption)
+> for the distinction between document defaults and replacement sets.
+
 > **For agentic workers:** REQUIRED SUB-SKILL: Use superpowers:subagent-driven-development (recommended) or superpowers:executing-plans to implement this plan task-by-task. Steps use checkbox (`- [ ]`) syntax for tracking.
 
 **Goal:** Extend the PDF PubSec CMS EnvelopedData layer with per-recipient permission groups, RSAES-OAEP key transport, and EC recipients (ECDH-ES / `KeyAgreeRecipientInfo`).

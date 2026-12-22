@@ -8,15 +8,14 @@
 
 **Issue:** `aspose-pdf-foss-for-ts-8t9`
 **Date:** 2026-07-14
-**Status:** Approved
+**Status:** Implemented (`8t9`), extended by `utax` and `fdcy`.
 
 ## Goal
 
-Decode JBIG2 (`JBIG2Decode`) images embedded in PDF image XObjects to 1-bit
-samples, so `ImageInfo.Decode()` returns pixels (today it throws
-`UnsupportedFeatureError`) and `ToImage` / `ToSvg` render JBIG2 images. This is
-the last undecodable image filter; landing it means `Image.Decode()` covers
-every PDF image codec.
+[`ImageInfo.Decode()`](../../../README.md#jbig2-decoding) returns packed
+one-bit samples for the first page of a JBIG2 stream in a PDF image
+XObject. The same decoded bitmap supplies rendering. A text region
+paints symbols into this bitmap and creates no PDF text objects.
 
 ## Scope
 
@@ -34,30 +33,24 @@ headers, no file header / random-access table):
 - **Page composition** — region bitmaps combined onto the page bitmap using the
   page default pixel value and the segment combination operator (OR default).
 
-**Out of scope → `UnsupportedFeatureError`** (naming the specific segment
-type / flag), decided per segment so a known-but-unimplemented feature is
-explicit, never a crash:
-
-- Halftone region + pattern dictionary.
-- Generic **refinement** region.
-- Symbol-dictionary refinement / aggregate coding (`REFAGG`).
-- Text-region refinement (`SBREFINE = 1`).
-- **Huffman-coded** regions of any type (standard tables or custom table
-  segments). Virtually all PDF-embedded JBIG2 (scanner output, `jbig2enc`) is
-  arithmetic-coded.
+**Extensions since `8t9`.** The [follow-up design](2026-08-18-jbig2-completeness-design.md)
+covers pattern dictionaries and halftones, generic refinement, `REFAGG`
+and `SBREFINE`, and Huffman coding with standard or custom tables.
+See [segment dispatch](../notes/2026-12-18-jbig2-decoding.md#segment-dispatch)
+for the current supported types.
 
 **Malformed structure** (truncated segment, impossible dimensions, dangling
 referred-to segment) → `PdfParseError`.
 
 ## Architecture
 
-A new decoder split across five focused modules, mirroring the JPX split. It
+The initial decoder split the work across five modules. It
 **reuses** the existing MQ arithmetic decoder (`jpxmq.ts`) and the existing
 CCITT Group-4 engine (`ccitt.ts`) — no new arithmetic-coder code.
 
 | Module | Responsibility |
 |---|---|
-| `jbig2.ts` | Public entry `decodeJbig2(data, globals, width, height)`. Segment-header parsing (T.88 §7.2), embedded sequential organization, referred-to-segment resolution, page-info handling, page bitmap assembly + composition, final 1-bpp packing. Orchestrator. |
+| `jbig2.ts` | Internal `decodeJbig2(data, globals, width, height, limits?)`. Parse segment headers, resolve references, assemble the page and pack samples. |
 | `jbig2arith.ts` | Arithmetic **integer** decoding procedures `IADH, IADW, IAEX, IAAI, IADT, IAFS, IADS, IAIT, IARI, IARDW, IARDH, IARDX, IARDY` and the symbol-ID decoder `IAID` (T.88 Annex A), built on the reused `MqDecoder`. |
 | `jbig2generic.ts` | Generic region decode: arithmetic (GB0–GB3 templates + TPGDON) and MMR (delegates to `decodeCcitt`). |
 | `jbig2symbol.ts` | Symbol-dictionary decode → ordered array of symbol bitmaps (height-class walk). |
@@ -77,20 +70,17 @@ CCITT Group-4 engine (`ccitt.ts`) — no new arithmetic-coder code.
 
 ## Data flow
 
-1. **Dispatch** — `image.ts` `Decode()` detects the `JBIG2Decode` terminal
-   filter, resolves `DecodeParms/JBIG2Globals` (an indirect stream, decoded to
-   bytes if present), and calls
-   `decodeJbig2(embeddedBytes, globalsBytes | undefined, Width, Height)`.
-2. **Parse** — parse the globals segments first (if any), then the embedded
-   stream's segments, in order. Each segment header yields: segment number,
-   type, referred-to segment numbers, and data length.
-3. **Accumulate** — symbol-dictionary segments decode to symbol-bitmap arrays,
-   stored keyed by segment number; text/generic region segments resolve their
-   referred-to symbol dictionaries, decode the region bitmap, then composite it
-   onto the page bitmap at the region's (X, Y) using the region's combination
-   operator.
-4. **Page** — the page-info segment sets page dimensions (expected to equal the
-   PDF image `Width`/`Height`) and the default pixel value.
+1. [`ImageInfo.Decode()`](../../../src/image.ts) delegates to
+   [`decodeImageStream`](../../../src/imagedecode.ts). Decode preceding
+   filters and resolve `/JBIG2Globals` from the terminal filter's parameters.
+   Decode that stream with its own filters. Pass both byte arrays, the PDF
+   image dimensions and document limits to `decodeJbig2`.
+2. Select shared segments and the first embedded page before populating
+   resource maps. A later page may reuse segment numbers.
+3. Store dictionaries and intermediate bitmaps by segment number. Resolve
+   references as each region needs them. Only immediate regions paint.
+4. Use the PDF image width and height for the output and clip painting to
+   that rectangle. Page information supplies the default pixel value.
 5. **Pack** — serialize the page bitmap to **1-bpp, MSB-first, each row padded
    to a byte boundary** (standard PDF image sample layout). JBIG2 uses
    `1 = black`; PDF 1-bpc DeviceGray treats `0 = black` under the default
@@ -102,10 +92,10 @@ CCITT Group-4 engine (`ccitt.ts`) — no new arithmetic-coder code.
 
 - `PdfParseError` — truncated / structurally invalid segment stream, impossible
   region or symbol dimensions, unresolved referred-to segment.
-- `UnsupportedFeatureError` — an out-of-scope segment type or coding flag,
-  message naming the specific feature (e.g. `"JBIG2: halftone region
-  (segment type 20) not supported"`, `"JBIG2: Huffman-coded text region not
-  supported"`).
+- `UnsupportedFeatureError` — an unassigned segment type reaches dispatch,
+  as in [the type 60 check](../../../test/jbig2-unsupported.test.ts).
+- `ResourceLimitError` — a page, region, halftone grid or symbol exceeds
+  `maxImagePixels`.
 - The decoder is pure and side-effect free: it reads the input bytes and returns
   new sample bytes. A throw mutates nothing in the document model, consistent
   with the rest of the image-decode path.
@@ -122,21 +112,11 @@ CCITT Group-4 engine (`ccitt.ts`) — no new arithmetic-coder code.
 - **Unit — generic region:** small round-trip via a minimal arithmetic
   generic-region encoder helper (or an offline fixture) exercising GB0 template
   and TPGDON.
-- **End-to-end:** JBIG2 streams minted offline with `jbig2enc` (dev-only,
-  provenance documented in the helper), embedded base64 in
-  `test/helpers/build-jbig2-pdf.ts`:
-  - a generic-region-only image,
-  - a symbol-dictionary + text-region image,
-  - an MMR-generic image,
-
-  each asserting `Image.Decode()` returns the expected 1-bpp samples (spot-
-  checked against the known bitmap), plus a `ToImage` render smoke check
-  confirming the page rasterizes.
-- **Graceful degradation:** a halftone (or refinement) fixture asserts
-  `Image.Decode()` throws `UnsupportedFeatureError` naming the segment type.
-- **Docs:** README image-filter note updated (JBIG2 moves from "throws" to
-  "decoded", with the arithmetic-only / no-refinement / no-halftone boundary
-  stated).
+- [End-to-end tests](../../../test/jbig2.test.ts) compare all packed bytes
+  for a generic region and a text region with local or shared symbols.
+  They also render the generic image to PNG. See [sample counts](../notes/2026-12-18-jbig2-decoding.md#check-the-public-api).
+- [Page comparisons](../../../test/jbig2-pages.test.ts) cover MMR,
+  refinement, halftones and Huffman streams against reference images.
 - **Gates:** `npm run typecheck` and `npm test` both green.
 
 ## Implementation notes
@@ -146,8 +126,9 @@ CCITT Group-4 engine (`ccitt.ts`) — no new arithmetic-coder code.
 - **Segment types** (T.88 §7.3) touched: 0 (symbol dict), 4/6/7 (text region,
   intermediate/immediate/immediate-lossless), 36/38/39 (generic region),
   48 (page info), 49 (end of page), 50 (end of stripe), 51 (end of file),
-  62 (extension). Out-of-scope: 16 (pattern dict), 20/22/23 (halftone),
-  40/42/43 (refinement region).
+  62 (extension). Later coverage includes 16 (pattern dictionary),
+  20/22/23 (halftone), 40/42/43 (refinement), 52 (profiles) and
+  53 (custom Huffman tables).
 - **Plan decomposition:** ~6–7 tasks, each a `bd` sub-issue under
   `aspose-pdf-foss-for-ts-8t9`, landed TDD: (1) arithmetic integer decoders +
   MQ encoder helper, (2) segment-header parse + orchestration skeleton,

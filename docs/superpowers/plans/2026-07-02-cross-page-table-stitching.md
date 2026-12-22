@@ -1,5 +1,10 @@
 # Cross-Page Table Stitching Implementation Plan
 
+> **Implemented (`7ac`).** See [current grouping rules](../specs/2026-07-02-cross-page-table-stitching-design.md)
+> and [checks for both paths](../notes/2026-12-18-extraction-fidelity.md#cross-page-tables).
+> `Document.GetTables` now consults tagged owners before comparing grids.
+> The standalone helper still uses geometry only.
+
 > **Historical plan.** [Per-page rotation](../specs/2026-07-02-rotated-skewed-table-extraction-design.md) shipped in `5ct`. A stitched result does not record a separate angle for each contributing rectangle.
 
 > `blmd.2` groups tagged slices by structure owner. Column alignment still

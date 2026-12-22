@@ -1,5 +1,12 @@
 # Tagged-PDF `/Table` Structure-Tree Extraction Implementation Plan
 
+> `84u` added [child tables](../../../README.md#walk-nested-tables).
+> Follow the [current traversal](../specs/2026-07-02-nested-table-extraction-design.md#tagged-path-srctablestructts)
+> when checking cell text. The initial implementation below predates nesting.
+
+> `7ac` and `blmd.2` added [cross-page grouping](../specs/2026-07-02-cross-page-table-stitching-design.md).
+> Check individual page projections and the reconstructed tagged grid separately.
+
 > `6g6o` · Semantic HTML builds a [tagged table](../../../README.md#export-a-tagged-table-to-html)
 > from its element. Its cells can supply the only page references.
 
@@ -853,7 +860,9 @@ Expected: no type errors; entire suite green (existing `test/table.test.ts` stil
 
 - [ ] **Step 9: Update `README.md`**
 
-In the table-extraction section of `README.md` (search for `GetTables`), add a sentence that tagged PDFs are extracted from the `/Table` structure tree automatically (with header/scope/section/summary metadata on the returned model), that `toHtml()` emits `<thead>/<tbody>/<th scope>/<caption>` for tagged tables, and that `{ structure: 'off' }` forces geometry-only detection. If there is a Limitations note about tables, update it to reflect that nested (84u) and cross-page (7ac) tagged tables are still out of scope.
+Describe tagged extraction, [nested cells](../../../README.md#walk-nested-tables)
+and [document-level grouping](../../../README.md#read-a-table-across-pages).
+Use `structure: 'off'` to compare the geometry-only results.
 
 - [ ] **Step 10: Commit**
 
@@ -876,7 +885,7 @@ Expected: both green.
 - [ ] **Step 2: Update the beads memory and close the issue**
 
 ```bash
-bd remember --key tagged-table-extraction-shipped "Tagged /Table extraction shipped (k33). src/tablestruct.ts: extractTaggedTables(doc,page,opts)->Table[]; walks GetStructTree() for StandardType 'Table', flattens THead/TBody/TFoot into rows (section head/body/foot), HTML-style occupancy grid placement using TableAttributes rowSpan/colSpan. Cell quad: LayoutAttributes.bbox else StructElement.GetBBox() (new: glyph-union over descendant MCIDs). Cell fields isHeader(TH)/scope/id(/ID)/headers. Table.summary from TableAttributes.summary. Model moved table.ts->src/tablemodel.ts (Table+types+escHtml); table.ts re-exports. extractTables() dispatches tagged-first unless opts.structure==='off'. toHtml() emits thead/tbody/tfoot + th scope/id + headers + caption; geometry output byte-identical. Fixture test/helpers/build-tagged-table-pdf.ts; tests test/table-tagged.test.ts. Follow-ups still open: 84u nested, 7ac cross-page, 5ct rotated."
+bd remember --key tagged-table-extraction-shipped "Tagged /Table extraction shipped (k33). src/tablestruct.ts: extractTaggedTables(doc,page,opts)->Table[]; walks GetStructTree() for StandardType 'Table', flattens THead/TBody/TFoot into rows (section head/body/foot), HTML-style occupancy grid placement using TableAttributes rowSpan/colSpan. Cell quad: LayoutAttributes.bbox else StructElement.GetBBox() (new: glyph-union over descendant MCIDs). Cell fields isHeader(TH)/scope/id(/ID)/headers. Table.summary from TableAttributes.summary. Model moved table.ts->src/tablemodel.ts (Table+types+escHtml); table.ts re-exports. extractTables() dispatches tagged-first unless opts.structure==='off'. toHtml() emits thead/tbody/tfoot + th scope/id + headers + caption; geometry output byte-identical. Fixture test/helpers/build-tagged-table-pdf.ts; tests test/table-tagged.test.ts. Later work added nesting (84u), cross-page grouping (7ac) and rotation (5ct)."
 bd close k33
 ```
 
@@ -898,8 +907,8 @@ git status   # MUST show "up to date with origin"
 - Cell quads: `/BBox` then glyph union → Task 2 (GetBBox) + Task 4 (`cellQuad`) + Task 4 quad test. ✓
 - Full richness: isHeader/scope/id/headers/sections/summary → Task 1 (fields) + Task 4 (population) + Task 4 tests. ✓
 - Page assignment (whole table on primary page) → Task 4 (`primaryPage`). ✓
-- Nesting flattened via GetText → Task 4 (cell text = `GetText()`; no nested-table emission). ✓
-- Serialization (toHtml sections/th/caption; toMarkdown unchanged) → Task 5. ✓
+- Nested extraction now retains child grids and excludes their text from the parent (`84u`).
+- HTML nests tables in cells. Markdown emits separate blocks.
 - Testing (fixture + coverage) → Task 3 + Tasks 4/5 tests. ✓
 - README update → Task 5 Step 9. ✓
 

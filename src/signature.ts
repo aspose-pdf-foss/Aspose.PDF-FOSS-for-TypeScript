@@ -33,8 +33,9 @@ export interface SignatureAppearance {
    *  from {@link SignOptions} (and the certificate subject when `name` is unset).
    *  Lines split on `\n`; long lines wrap to the box. */
   text?: string;
-  /** Optional JPEG/PNG image bytes, drawn left of the text (or filling the box
-   *  when there is no text). */
+  /** Optional JPEG/PNG bytes, fitted proportionally beside the text.
+   *  Set text to an empty string for an image alone in the padded box.
+   *  Omitting text keeps the generated signer block. */
   image?: Uint8Array;
 }
 

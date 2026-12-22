@@ -55,7 +55,8 @@ interface FieldExportOptions {
 export interface ExportFormDataOptions extends FieldExportOptions {
   /** Value for the /F source-file reference. Omitted when absent. */
   file?: string;
-  /** Include annotations. Default false. */
+  /** Include supported non-widget annotations in FDF or XFDF and write
+   *  missing /NM names back to the source. Default false. */
   annotations?: boolean;
 }
 
@@ -74,7 +75,8 @@ export interface ExportJsonOptions extends FieldExportOptions {
 
 /** Options for the four import methods. */
 export interface ImportOptions {
-  /** Apply annotations from the data file. Default false. */
+  /** Also apply supported annotations by zero-based page index, replacing
+   *  matching names on that page. Default false. */
   annotations?: boolean;
 }
 

@@ -1,7 +1,6 @@
-// Pure core for partial image redaction: map a device rect to the covered pixel
-// box of an axis-aligned image placement, blank those pixels, and re-encode the
-// RGBA raster as a DeviceRGB FlateDecode image XObject (+ DeviceGray /SMask when
-// the source had transparency). No Document mutation — redact.ts orchestrates.
+// Partial image redaction (66r). XObjects and inline images share
+// coveredPixelRegion for packed samples, RGBA and inline stencil bits.
+// redact.ts chooses the replacement format and updates the document.
 
 import { deflateSync } from 'node:zlib';
 import { Matrix, Rect, invert, apply } from './text.js';
@@ -18,9 +17,9 @@ export interface PixelBox { x0: number; y0: number; x1: number; y1: number; }
 
 const clamp01 = (v: number) => (v < 0 ? 0 : v > 1 ? 1 : v);
 
-/** The pixel box of `rect` within an image of `w`×`h` placed by `ctm`. Returns
- *  undefined when the rect does not overlap the image. Throws for a rotated or
- *  skewed placement (nonzero off-diagonal terms). */
+/** Axis-aligned helper. Round outwards and return undefined for a miss.
+ *  Use {@link coveredPixelRegion} for general placements. This helper
+ *  rejects rotation and skew outside the matrix tolerance. */
 export function coveredPixelBox(ctm: Matrix, w: number, h: number, rect: Rect): PixelBox | undefined {
   const EPS = 1e-6;
   if (Math.abs(ctm[1]) > EPS || Math.abs(ctm[2]) > EPS)

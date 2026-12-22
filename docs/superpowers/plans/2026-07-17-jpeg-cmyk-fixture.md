@@ -1,5 +1,9 @@
 # CMYK / Adobe APP14 JPEG Fixture Implementation Plan
 
+> **Implemented (`66o`).** Use the [committed images and sample checks](../../../test/fixtures/jpeg/PROVENANCE.md#adobe-app14-sample-checks)
+> for regression testing. The encoder setup below is only for regeneration.
+> See [how to distinguish conversion and inversion errors](../notes/2026-12-17-scanned-images-and-embedded-fonts.md#adobe-cmyk-and-ycck).
+
 > **For agentic workers:** REQUIRED SUB-SKILL: Use superpowers:subagent-driven-development (recommended) or superpowers:executing-plans to implement this plan task-by-task. Steps use checkbox (`- [ ]`) syntax for tracking.
 
 **Goal:** Close the last uncovered JPEG config by committing real-encoder CMYK fixtures — one Adobe `transform=0`, one `transform=2` (YCCK) — with an analytic ground truth we author ourselves, plus tests proven to be load-bearing.

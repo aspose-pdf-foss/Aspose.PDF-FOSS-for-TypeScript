@@ -1,5 +1,12 @@
 # Image (XObject) extraction Implementation Plan
 
+> **Historical plan for `5ua`.** The fixture and implementation below
+> describe the initial Flate and JPEG support. The current fixture uses
+> `Jb0` in place of `Cc0`, and the decoder handles LZW, CCITT, JBIG2,
+> JPEG 2000 and outer filters. Use [the current design](../specs/2026-06-15-image-xobject-extraction-design.md)
+> and [resource checks](../notes/2026-12-17-image-placement-and-raster-tools.md#enumerate-image-resources)
+> when checking extraction today.
+
 > **For agentic workers:** REQUIRED SUB-SKILL: Use superpowers:subagent-driven-development (recommended) or superpowers:executing-plans to implement this plan task-by-task. Steps use checkbox (`- [ ]`) syntax for tracking.
 
 **Goal:** Enumerate and extract embedded image XObjects from a page via `Page.Images: ImageInfo[]`, exposing dimensions/colorspace/bits, raw encoded bytes, and decoded bytes (Flate samples; JPEG passthrough).
@@ -38,7 +45,7 @@ function concat(parts: Uint8Array[]): Uint8Array {
 /** Build a 1-page classic-xref PDF carrying several image XObjects:
  *  Im0 (2x2 DeviceRGB Flate), Dct0 (DCTDecode + SMask), Fm0 (Form containing
  *  ImF, a 2x2 DeviceGray Flate image), Msk0 (/ImageMask Flate), Cc0
- *  (CCITTFaxDecode, unsupported). Object 10 is Dct0's SMask (only reachable
+ *  (CCITTFaxDecode, unsupported in this initial implementation). Object 10 is Dct0's SMask (only reachable
  *  via the image dict, so it must NOT be enumerated). */
 export function buildImagePdf(): {
   bytes: Uint8Array;
@@ -340,5 +347,8 @@ git commit -m "feat: enumerate and extract image XObjects via Page.Images (5ua)"
 
 - Import specifiers use the `.js` extension even for `.ts` files (ESM + bundler-less TS) — match the existing files.
 - `doc.resolve(undefined)` and `doc.resolve(null)` both return `null`, so the `walk(resources ?? null)` entry and missing-key lookups are safe.
-- `inflateStream` already reads `DecodeParms`/`DP` and applies PNG/TIFF predictors, and throws `UnsupportedFeatureError` for non-Flate filters and filter chains — `Decode()` deliberately reuses it rather than re-implementing filter handling.
+- The initial decoder called `inflateStream` directly. Today [`ImageInfo.Decode()`](../../../src/image.ts)
+  delegates to [`decodeImageStream`](../../../src/imagedecode.ts). Compare
+  [returned bytes by filter](../../../README.md#inspect-a-scanned-page)
+  before assuming the result is a raster or an encoded file.
 - The SMask (object 10) is reachable only via Dct0's `/SMask`, never from a `/XObject` dict, so it is correctly absent from the enumerated list — that is what the `toEqual([...5 names])` assertion guards.

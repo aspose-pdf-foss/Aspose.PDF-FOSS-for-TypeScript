@@ -164,6 +164,8 @@ The optimizer groups usage by embedded stream before changing any
 descriptor. Combine the GIDs from all users. An incomplete user blocks
 the rewrite. Report one result per program and keep the original when
 the new compressed stream would save no bytes.
+The [shared TrueType fixture](../notes/2026-12-19-cff-subsetting.md#shared-font-programs)
+for `4hf` checks a simple font and a Type 0 font using one descriptor.
 
 Fixtures live in `test/helpers/build-cff.ts` (a name-keyed
 CFF with a real charset, String INDEX, and built-in Encoding) and

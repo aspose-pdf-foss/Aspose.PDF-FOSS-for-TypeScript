@@ -1,5 +1,10 @@
 # XFDF / FDF Annotation Round-Trip Implementation Plan
 
+> **Implemented (`73p`).** Use the [current example](../../../README.md#exchange-annotations-through-fdf-or-xfdf)
+> and [saved-file checks](../notes/2026-12-21-review-consolidation.md#exchange-annotations-in-data-files).
+> Match names within a page. An ordinary unnamed entry may append on
+> each import. Nested XFDF popups can match through their owner.
+
 > The [Acrobat stamp check](../../../test/fixtures/xfdf/README.md#verify-the-stamp)
 > covers COS XML import (`yuk`) and re-export (`v0nv`). The [current XFDF writer](../../../README.md#preserve-annotation-artwork-in-xfdf)
 > keeps the single-object fragment for simple appearances and uses COS XML

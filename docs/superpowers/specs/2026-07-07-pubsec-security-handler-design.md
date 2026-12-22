@@ -5,7 +5,10 @@
 
 **Issue:** aspose-pdf-foss-for-ts-5av
 **Date:** 2026-07-07
-**Status:** approved (brainstorming)
+**Status** — Implemented. The original implementation details below
+describe the July design. For current input types, see the
+[recipient example](../../../README.md#encrypt-with-certificate-based-public-key-encryption)
+and [external provider table](../../../README.md#open-a-pubsec-pdf-with-an-external-key).
 
 ## Goal
 
@@ -21,18 +24,25 @@ Acceptance (from the issue): Open decrypts a PubSec-protected file given a
 recipient key; `Save({ encrypt: { recipients } })` produces a file openable by
 those certs; permissions honored; vitest; README + Limitations updated.
 
-## Scope (locked decisions)
+## Current scope
 
-- **Crypto profiles:** full parity with the standard handler — RC4, AES-128,
-  AES-256.
-- **Recipient key input (Open):** both a PKCS#12 bundle and a pre-loaded
-  `KeyObject` + certificate.
-- **Encrypt API:** a distinct `PubSecEncryptOptions` type (discriminated by a
-  `recipients` field), separate from the password-based `EncryptOptions`.
-- **Permissions:** a single shared permission set for the whole recipient list
-  (one seed / one file key). Per-recipient permission groups are out of scope.
+See [recipient groups (`8kb`)](2026-07-22-pubsec-envelope-breadth-design.md)
+and [the two-recipient example](../../../README.md#encrypt-with-certificate-based-public-key-encryption).
+The [signing credential](../../../README.md#sign-with-an-ec-or-ed25519-key-and-an-image)
+has a separate role from the certificate used to open the document.
 
-## Background: the PDF PubSec scheme
+- **Save** uses `PubSecEncryptOptions.recipients` for RSA or EC
+  certificates. The PDF cipher choices are AES-256 (default), AES-128
+  and RC4. RSA wrapping supports PKCS#1 v1.5 and OAEP.
+- **Open** accepts a PKCS#12 bundle, a certificate and private `KeyObject`,
+  or a certificate and synchronous RSA provider. Use `OpenAsync` for a
+  promise-based provider.
+- **Permissions** come from the recipient's own set when present, otherwise
+  from the document defaults. Each distinct set has one CMS envelope.
+  The opened document reports `Authentication.role` as `recipient` and
+  exposes that recipient's flags through `Permissions`.
+
+## Original design for the PDF PubSec scheme
 
 Reference: ISO 32000-1 §7.6.4 (public-key security handlers) and the Adobe
 supplement. Key facts that shape the implementation:
@@ -178,11 +188,14 @@ SHA-1 for V4 derivation is added to `crypto.ts` (`sha1`) next to `sha256`.
 export interface PubSecRecipientCert {
   /** Recipient certificate, DER (Uint8Array) or PEM (string). */
   certificate: string | Uint8Array;
+  permissions?: Permissions; // replaces the document defaults for this recipient
 }
 export interface PubSecEncryptOptions {
   recipients: PubSecRecipientCert[];
   algorithm?: 'aes256' | 'aes128' | 'rc4';   // default 'aes256'
-  permissions?: Permissions;                  // shared across all recipients
+  permissions?: Permissions;                  // default for recipients without their own set
+  keyWrap?: 'pkcs1' | 'oaep';
+  oaepHash?: 'sha1' | 'sha256';
   encryptMetadata?: boolean;                  // default true
 }
 ```
@@ -249,8 +262,8 @@ const encryptor = 'recipients' in options.encrypt
 
 `serializeClassicEncrypted` and `serializeCompressedEncrypted` are unchanged —
 they already operate on an `Encryptor`. PubSec ignores `id0` (no `/ID`-based key
-derivation). The existing guards stand: encrypted linearization and encrypted
-sign-on-save remain unsupported.
+derivation). Linearized output requires plaintext. For signing with
+recipient credentials, see the [current signing workflow](../../../README.md#sign-an-existing-protected-pdf).
 
 ### `index.ts`
 
@@ -289,22 +302,11 @@ spec-conformance):
   that decrypts an externally produced PubSec file; skipped when the tool is
   absent (no new runtime/test dependency).
 
-## Documentation
+## Verification and limits
 
-- `README.md`: add PubSec to Features and a Quick-start snippet (encrypt to a
-  cert; open with a recipient key). Document the `recipient` open option and the
-  `PubSecEncryptOptions` shape.
-- `README.md` Limitations: single shared permission set (no per-recipient
-  groups); RSA key-transport recipients only (no EC/ECDH `KeyAgreeRecipientInfo`).
-
-## Follow-up issues (out of scope)
-
-- Per-recipient permission groups (multiple seeds / envelopes).
-- `KeyAgreeRecipientInfo` (ECDH) recipients.
-- RSAES-OAEP key wrap (Adobe uses PKCS#1 v1.5).
-
-## Non-goals
-
-- No change to the standard password handler's behavior.
-- No permission *enforcement* — permissions are surfaced, not policed.
-```
+The [recipient checks](../notes/2026-12-16-protected-document-interoperability.md#check-certificate-recipients)
+cover the original `5av` workflow and later permission groups, EC keys
+and external RSA providers. The application enforces the reported
+permissions. A document uses either password or certificate encryption.
+For [signing a certificate-encrypted file](../../../README.md#sign-an-existing-protected-pdf),
+save and reopen with a recipient credential first.

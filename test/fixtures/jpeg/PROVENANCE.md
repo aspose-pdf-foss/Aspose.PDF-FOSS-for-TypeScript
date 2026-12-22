@@ -27,7 +27,7 @@ output from `encodeJpeg` in another reader is a separate check.
 |---|---|---|
 | Upstream `testorig.ppm` | libjpeg-turbo baseline and arithmetic, mozjpeg progressive | RGB error over the same image |
 | Authored `synth-gray.pgm` and `synth-rgb.ppm` | mozjpeg grayscale and 4:4:4 (`ehd`) | One or three channels, including partial edge blocks |
-| Authored `synth-cmyk.raw` | libvips CMYK and ImageMagick YCCK (`66o`) | Four channels and both Adobe transforms |
+| Authored `synth-cmyk.raw` | libvips CMYK and ImageMagick YCCK (`66o`) | [Channel order, inversion and sample errors](#adobe-app14-sample-checks) |
 | [Lossless and hierarchical sources](#source-samples-and-licenses) | Thomas Richter libjpeg (`ka3t`) | Mode-specific sample and marker checks below |
 
 ## Vendored — libjpeg-turbo `testimages/`
@@ -141,16 +141,16 @@ exactly, with no lossy excuse because the region is flat.
 
 ## Generated — magick-wasm and sharp over a CMYK source we authored
 
-Covers the config neither of the above can reach (`66o`): 4-component CMYK with
-an Adobe APP14 marker, in **both** transforms.
+The [`66o` fixtures](../../../docs/superpowers/specs/2026-07-17-jpeg-cmyk-fixture-design.md)
+cover four-component Adobe APP14 JPEGs. Both baseline files have 61 × 37
+pixels and 1 × 1 sampling for all four components.
 
 **Encoders:** `@imagemagick/magick-wasm` v0.0.41 (ImageMagick 7.1.2-25 Q8,
 Apache-2.0) and `sharp` v0.35.3 (libvips, Apache-2.0). **Both installed one-off
 and removed**, same as `cjpeg` above: what is committed is frozen output, so the
 suite needs nothing but these bytes.
 
-**Two encoders is forced, not a preference.** Neither can produce the other's
-file:
+The two tools emitted different transform bytes with the settings tested.
 
 | Encoder | APP14 | Why |
 |---|---|---|
@@ -161,11 +161,11 @@ Setting `img.colorSpace = ColorSpace.YCCK` in magick-wasm is **not** a way to
 select the transform: it converts pixels, yielding a 3-component JFIF file with
 K dropped.
 
-| File | SHA-256 | What it is |
-|---|---|---|
-| `synth-cmyk-t0-baseline.jpg` | `7194a7ab…13a2b62` | APP14 **transform=0**, SOF0, 61×37, **nc=4**, all 1×1 |
-| `synth-cmyk-ycck-baseline.jpg` | `4b7e4462…4308120` | APP14 **transform=2** (YCCK), SOF0, 61×37, **nc=4**, all 1×1 |
-| `synth-cmyk.raw` | `10145c85…5e2ded4` | encoder **input** for both: headerless, 61×37×4 interleaved C,M,Y,K |
+| File | Bytes | SHA-256 |
+|---|---:|---|
+| `synth-cmyk-t0-baseline.jpg` | 642 | `7194a7ab32dd6aef08082a258fb27fcaf15a94f2feb28eb2ee583311013a2b62` |
+| `synth-cmyk-ycck-baseline.jpg` | 852 | `4b7e4462118f8e0016a266d0f266cc4a6053db0a7fd7134653c2921634308120` |
+| `synth-cmyk.raw` | 9,028 | `10145c85419756cb3e12948748bf7685e52ed5af913d09c39101490dd5e2ded4` |
 
 ### The source is ours, with no colour conversion in the way
 
@@ -214,15 +214,22 @@ the threshold, which would bake libvips's sRGB round-trip into the reference and
 leave a fixture that cannot tell a regression from its own noise. **If a
 regenerated `synth-cmyk-t0-baseline.jpg` is ~1,521 bytes, it is wrong.**
 
-### Measured (thresholds in `jpeg-real.test.ts` carry headroom over these)
+### Adobe APP14 sample checks
 
-| Fixture | mean abs err | max |
-|---|---|---|
-| `synth-cmyk-t0-baseline.jpg` | 0.062 | 3 |
-| `synth-cmyk-ycck-baseline.jpg` | 0.680 | 8 |
+Run `npm test -- test/jpeg-real.test.ts -t "real CMYK"` from the repository
+root. [The test](../../jpeg-real.test.ts) compares `decodeJpeg` output
+with all 9,028 interleaved C, M, Y, K bytes in the headerless source.
+The first pixel must match `[32, 96, 160, 64]` exactly on both paths.
 
-YCCK's ~10× higher error is expected, not a defect: it carries an extra lossy
-YCbCr↔CMY conversion.
+| Comparison | Measured mean absolute error | Measured maximum | Test limits |
+|---|---:|---:|---|
+| Plain CMYK (transform 0) against source | 0.062 | 3 | Mean < 0.5 and maximum ≤ 6 |
+| YCCK (transform 2) against source | 0.680 | 8 | Mean < 1.5 and maximum ≤ 16 |
+| Plain CMYK against YCCK | 0.698 | 7 | Mean < 1.5 |
+
+YCCK incurs an extra lossy colour conversion. These checks cover
+[JPEG sample decoding](../../../docs/superpowers/notes/2026-12-17-scanned-images-and-embedded-fonts.md#adobe-cmyk-and-ycck).
+PDF colour mapping and rendering happen later.
 
 ---
 
@@ -232,8 +239,8 @@ YCbCr↔CMY conversion.
 IJG licence condition (1) requires it be included with its copyright and
 no-warranty notice unmodified. Do not edit it. Notes belong in this file instead.
 
-The `synth-*` files are our own work product (source images designed here, output
-of an MIT-licensed encoder) and carry no third-party licence obligation.
+The `synth-*` source images were authored here. The grayscale and RGB
+files use mozjpeg. The CMYK and YCCK files use the tools listed above.
 
 These fixtures are not redistributed to npm consumers: `package.json` declares
 `files: ["dist"]`, so `test/` never enters the published tarball.

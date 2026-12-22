@@ -1,6 +1,6 @@
 # JBIG2Decode image decode Implementation Plan
 
-> **Current behaviour (utax).** The decoder now supports Huffman, refinement and halftone regions.
+> **Historical plan (`8t9`).** Start with [the generic, local and shared dictionary cases](../notes/2026-12-18-jbig2-decoding.md#check-the-public-api). The `utax` work added Huffman, refinement and halftone support.
 > [JBIG2 decoding](../../../README.md#jbig2-decoding) · [Verification](../notes/2026-12-18-jbig2-decoding.md#segment-dispatch)
 
 > For current page isolation, composition and aggregate handling, follow `fdcy.1–3`.

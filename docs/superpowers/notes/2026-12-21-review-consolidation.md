@@ -5,6 +5,36 @@ Use independent copies of one PDF for two reviewers. Save and reopen the
 destination before checking links and pixels. Compare an untouched page
 as well as the edited one.
 
+## Exchange annotations in data files
+
+For `73p` run [the FDF and XFDF example](../../../README.md#exchange-annotations-through-fdf-or-xfdf)
+once per format. Reopen the result and resolve `total-reply` back to
+`total`. This workflow uses zero-based pages. Direct PDF review import
+below accepts one-based page mappings.
+
+```sh
+npm test -- test/annot-roundtrip.test.ts test/fdfannot.test.ts test/xfdfannot.test.ts
+```
+
+The [round-trip fixture](../../../test/helpers/build-annot-roundtrip.ts)
+has a note, popup and highlight on page 0, plus a Sound annotation on
+page 1. Its Widget uses the field path. The Sound entry has no sample
+stream, so this check establishes subtype transport only.
+
+- Enable `annotations` in both directions. Expect four imported annotations,
+  no skips and the field value alongside them. Disable either option on a
+  fresh copy to check the default. Inspect `importedAnnots` separately
+  from the destination count because replacements count as imports.
+- [Import a parent alone](../../../test/annot-roundtrip.test.ts) and check
+  that its existing reply and popup point to the replacement. Repeat
+  names on another page and verify each page independently. An incoming
+  reply cycle loses its link. A nested unnamed XFDF popup can match
+  through the named owner.
+- For an out-of-range page check `skippedAnnots`. For missing artwork,
+  check `/AP` separately. Compare the [Acrobat stamp](../../../test/fixtures/xfdf/README.md#verify-the-stamp)
+  with a generated square. A stamp can import successfully without an
+  appearance and the square can receive a new one.
+
 ## Follow two reviews onto one page
 
 1. [Preview the import](../../../README.md#preview-annotation-imports)

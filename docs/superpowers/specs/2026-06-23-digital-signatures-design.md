@@ -76,6 +76,11 @@ is **hand-rolled** on a minimal ASN.1 layer.
 
 ## 3. Public API (on `Document`)
 
+See [the signed proof](../../../README.md#sign-with-an-ec-or-ed25519-key-and-an-image)
+and [verification cases](../notes/2026-12-17-signature-evidence-and-edits.md#signer-and-visible-widget)
+for the signing and image portions of `8kb`. [Certificate encryption](2026-07-22-pubsec-envelope-breadth-design.md)
+uses recipient certificates independently of the signer.
+
 ```ts
 // Enumerate existing signatures (read-side, always available)
 doc.Signatures: SignatureField[];
@@ -86,7 +91,7 @@ await doc.Sign(signer: Signer, opts?: SignOptions): Promise<void>;
 // then Save() / WriteTo()
 
 // Certify (author signature with permitted-changes level). Once per document.
-await doc.Certify(signer: Signer, opts: CertifyOptions): Promise<void>;
+await doc.Certify(signer: Signer, opts?: CertifyOptions): Promise<void>;
 
 // Verify all signatures.
 await doc.VerifySignatures(opts?: VerifyOptions): Promise<SignatureReport[]>;
@@ -94,59 +99,43 @@ await doc.VerifySignatures(opts?: VerifyOptions): Promise<SignatureReport[]>;
 
 ### Types
 
-`Signer` — discriminated union over credential source:
+[`Signer`](../../../src/signer.ts) accepts a PEM source, PKCS#12 bytes,
+an external callback or a resolved `CmsSigner`. PEM and callback
+credentials provide a leaf-first chain. For example, an EC or Ed25519
+credential can use `{ pem: { key, certificates: [leaf] } }`.
+
+`signatureScheme` can be `'rsa'`, `'rsa-pss'`, `'ecdsa'` or `'ed25519'`.
+By default the library detects the scheme from the key or certificate.
+The CMS digest is a separate `digestAlgorithm` choice. For an external
+provider, `sign(data, alg)` receives the encoded signed attributes
+and `{ scheme, digest }`. The provider may return bytes or a promise.
+
+[`SignOptions`](../../../src/signature.ts) contains signature metadata,
+field selection, `subFilter`, `appearance` and the optional timestamp
+provider. `CertifyOptions` also accepts `permissions`, defaulting to
+`'no-changes'`. The other choices are `'form-fill'` and
+`'form-fill-and-annotate'`. Certification precedes approvals.
 
 ```ts
-type Signer =
-  | { pem: { key: string | Buffer; passphrase?: string; certificates: (string|Buffer)[] } }
-  | { pkcs12: string | Buffer; passphrase?: string }
-  | { certificates: (string|Buffer)[]; sign(digest: Uint8Array, alg: SigAlg): Promise<Uint8Array> | Uint8Array };
-```
-
-All `Signer` variants may also carry:
-
-- `algorithm?: SigAlg` — preference (defaults inferred from the key type).
-- `timestamp?(req: Uint8Array): Promise<Uint8Array>` — RFC 3161 TSA fetch
-  (returns the DER timestamp token / TSA response).
-- `getOCSP?(req): Promise<Uint8Array>`, `getCRL?(url): Promise<Uint8Array>` —
-  for LTV embedding at sign time.
-
-`SignOptions`:
-
-```ts
-{
-  reason?: string; location?: string; contactInfo?: string; name?: string;
-  signingTime?: Date;
-  subFilter?: 'CMS' | 'PAdES';           // default 'CMS'
-  appearance?: VisibleAppearance;        // omit → invisible (zero-rect widget)
-  ltv?: boolean;                         // embed /DSS validation data
+interface SignatureAppearance {
+  page: number; // zero-based
+  rect: [number, number, number, number]; // x1, y1, x2, y2
+  text?: string;
+  image?: Uint8Array;
 }
 ```
 
-`CertifyOptions` extends `SignOptions` with
-`permissions: 'no-changes' | 'form-fill' | 'form-fill-and-annotate'` (the
-`/DocMDP` `/P` levels 1/2/3).
+A new signature without an appearance uses an invisible widget.
+For a prepared field, match the existing widget's location.
+[The appearance builder](../../../src/sigappearance.ts) fits the
+image proportionally, reserving the left 40% of the width for it
+when a text block is present. Omitting `text` generates the block.
+An empty string gives the image the full padded area. The image
+and any soft mask belong to the appearance resources.
 
-`VisibleAppearance`: `{ page: number; rect: [x,y,w,h]; text?: string; image?: Uint8Array }`.
-
-`VerifyOptions`: `{ trustAnchors?: (string|Buffer)[]; getOCSP?; getCRL?; at?: Date }`.
-
-`SignatureReport`:
-
-```ts
-{
-  name: string;
-  integrity: 'valid' | 'tampered';
-  signature: 'valid' | 'invalid';
-  coversWholeFile: boolean;
-  modifications: Change[];               // what changed after this signature
-  chain: 'trusted' | 'untrusted' | 'unchecked';
-  revocation: 'good' | 'revoked' | 'unknown' | 'unchecked';
-  timestamp?: { time: Date; valid: boolean };
-  docMDP: 'ok' | 'violated' | 'n/a';
-  signerCert: CertInfo;
-}
-```
+[`VerifySignatures`](../../../README.md#read-a-signature-report)
+returns [reports](../../../src/sigverify.ts) separating byte-range
+integrity, signature validity, revision coverage and trust.
 
 ### Async rationale
 

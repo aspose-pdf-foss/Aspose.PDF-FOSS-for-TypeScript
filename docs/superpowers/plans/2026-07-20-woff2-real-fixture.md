@@ -1,5 +1,7 @@
 # Real-world WOFF2 Regression Fixture Implementation Plan
 
+> **Historical plan.** `8me` added [size and flag checks](../notes/2026-12-18-font-sourcing.md#load-web-fonts-directly) after the first real fixture exposed oversized `glyf` records.
+
 > **For agentic workers:** REQUIRED SUB-SKILL: Use superpowers:subagent-driven-development (recommended) or superpowers:executing-plans to implement this plan task-by-task. Steps use checkbox (`- [ ]`) syntax for tracking.
 
 **Goal:** Commit a `.woff2` produced by Google's reference encoder from a TTF this repo already vendors, and assert our WOFF2→sfnt reconstruction reproduces that TTF.

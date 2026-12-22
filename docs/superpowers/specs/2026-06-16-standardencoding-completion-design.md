@@ -4,26 +4,19 @@
 **Date:** 2026-06-16
 **Discovered from:** aspose-pdf-foss-for-ts-e37 (Page text extraction)
 
-## Goal
+## Result
 
-Fill the `0xB0..0xFF` entries of `standardEncoding` in `src/encoding.ts` from
-Adobe StandardEncoding (ISO 32000-1:2008 Annex D, Table D.2, "STD" column), which
-currently carry a `TODO(transcribe)` (only `0xA1..0xAF` are populated). Add
-pinning tests. This is pure reference-data completion — values are fixed by the
-standard; no behavioral latitude.
+`4m2` completed the defined slots in `0xB0..0xFF` in
+[`standardEncoding`](../../../src/encoding.ts) using the STD column of
+ISO 32000-1:2008 Annex D, Table D.2. The table leaves unassigned codes
+undefined. The corresponding glyph names live in `standardEncodingNames`.
 
-Impact: improves decoding only for PDFs that use a StandardEncoding simple font
-**and** reference codes in `0xB0..0xFF` **and** have no `/ToUnicode`. The common
-WinAnsi / `/ToUnicode` / Type0 paths are unaffected.
+The [simple-font reader](../../../README.md#decode-a-standardencoding-font)
+uses these values for codes missing from `/ToUnicode` when no recognised
+`/Differences` name overrides them. This includes partial Unicode maps.
+WinAnsi and composite font decoding use separate paths.
 
-## Approach (settled)
-
-Extend the existing `over` code→Unicode map inside the `standardEncoding` IIFE —
-consistent with the already-populated `0xA1..0xAF` and with `macRoman`. Genuinely
-undefined StandardEncoding slots are simply omitted from the map (they remain
-`undefined`). No glyph-name-driven refactor; no other file touched.
-
-## Data to add (defined slots only)
+## Defined high codes added by 4m2
 
 | Code | Glyph | Unicode | Code | Glyph | Unicode |
 |------|-------|---------|------|-------|---------|
@@ -53,14 +46,9 @@ undefined StandardEncoding slots are simply omitted from the map (they remain
 0xC0, 0xC9, 0xCC, 0xD1–0xE0, 0xE2, 0xE4–0xE7, 0xEC–0xF0, 0xF2–0xF4, 0xF6, 0xF7,
 0xFC–0xFF`.
 
-Also drop the `TODO(transcribe)` line in the `over` map and the
-"(transcribe below)" phrase from the `standardEncoding` doc comment.
-
 ## Testing
 
-Extend the existing `base encodings > StandardEncoding` test in
-`test/encoding.test.ts` with pins for a representative subset of the newly added
-values and one undefined-slot assertion:
+The [encoding tests](../../../test/encoding.test.ts) cover these entries.
 
 - `standardEncoding[0xD0] === '—'` (emdash)
 - `standardEncoding[0xE1] === 'Æ'` (AE)
@@ -69,7 +57,8 @@ values and one undefined-slot assertion:
 - `standardEncoding[0xB7] === '•'` (bullet)
 - `standardEncoding[0xB0] === undefined` (undefined slot stays undefined)
 
-Run `npm run typecheck` and `npm test` green before closing.
+Check the [extraction fixtures](../notes/2026-12-17-legacy-fonts-and-functions.md#standardencoding-high-codes)
+for explicit encodings, differences and a partial Unicode map.
 
 ## Out of scope
 

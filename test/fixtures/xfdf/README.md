@@ -1,5 +1,9 @@
 # XFDF foreign-producer fixtures
 
+Use the [FDF and XFDF checks](../../../docs/superpowers/notes/2026-12-21-review-consolidation.md#exchange-annotations-in-data-files)
+for annotation names, page indices, replies and popup ownership (`73p`).
+The sample below isolates [normal appearance transport](../../../README.md#preserve-annotation-artwork-in-xfdf).
+
 ## `acrobat-stamp-appearance.xml`
 
 The decoded payload of the `<appearance>` element of a **real Acrobat-produced

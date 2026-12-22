@@ -351,8 +351,9 @@ export async function readMetadataFile(inputPath: string): Promise<Metadata> {
 }
 
 /**
- * Read a PDF, merge `update` into its metadata, and write the result to
- * `outputPath`. undefined leaves a field unchanged, null deletes it, a value sets it.
+ * Apply Document.SetMetadata and write the result to `outputPath`. Shared
+ * Info fields also update XMP. Undefined leaves a field unchanged and
+ * null deletes it.
  */
 export async function updateMetadataFile(
   inputPath: string,
@@ -457,7 +458,8 @@ export async function importXmlFile(
   return report;
 }
 
-/** Import FDF field values into a PDF on disk. Writes to `outPath`, which
+/** Import FDF fields and, with `annotations: true`, supported annotations.
+ *  Return separate field and annotation results. Writes to `outPath`, which
  *  defaults to `pdfPath`. For `overwrite: false` supply an unused output path.
  *  The PDF follows the revision policy of `Document.Save`. See `Document.ImportFdf`. */
 export async function importFdfFile(
@@ -473,7 +475,8 @@ export async function importFdfFile(
   return report;
 }
 
-/** Import XFDF field values into a PDF on disk. The destination defaults
+/** Import XFDF fields and, with `annotations: true`, supported annotations.
+ *  Return separate field and annotation results. The destination defaults
  *  to `pdfPath`. See {@link importFdfFile} for exclusive creation. */
 export async function importXfdfFile(
   pdfPath: string,

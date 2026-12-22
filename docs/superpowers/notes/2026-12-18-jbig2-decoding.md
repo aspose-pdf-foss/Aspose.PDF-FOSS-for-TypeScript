@@ -1,6 +1,8 @@
 # JBIG2 decoder verification
 
-Epic `utax` covers the coding paths in PDF image streams. The later
+The [first decoder tests](../../../test/jbig2.test.ts) (`8t9`) cover
+generic regions and text regions with local or shared symbol dictionaries.
+Epic `utax` extended the supported coding paths. The later
 [scanned image checks](2026-12-17-scanned-images-and-embedded-fonts.md#jbig2)
 cover page selection, stripes, adaptive pixels and mixed symbol dictionaries.
 [Lossless compression](../../../README.md#compress-bilevel-scans-with-jbig2)
@@ -65,8 +67,11 @@ decoded length and rendered RGBA buffer separately.
 | `symtext_pdf` | 12 × 6 | 2 | 12 | 13 |
 | `globals_pdf` | 12 × 6 | 2 | 12 | 13 |
 
-The last two PDFs store the same dictionary in different places. Compare
-every active sample with the expected arrays. Equal totals alone cannot
+The last two PDFs store the same dictionary in different places.
+Follow [`decodeImageStream`](../../../src/imagedecode.ts) through the
+filters preceding `JBIG2Decode`. Read `/JBIG2Globals` from the terminal
+filter's parameters and decode the shared stream with its own filters.
+Compare every active sample with the expected arrays. Equal totals alone cannot
 detect displaced pixels. For the 15 external streams, the page tests
 wrap each stream in a PDF, compare `ImageInfo.Decode()` with the PBM
 and check `Page.ToPixels({ scale: 1 })` at native resolution. Invert

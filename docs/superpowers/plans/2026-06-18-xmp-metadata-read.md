@@ -1,5 +1,10 @@
 # XMP Metadata Read Implementation Plan
 
+> The [write and mirror API](../../../README.md#mirror-document-properties)
+> shipped in `82q`. Use `GetXmp()` for structured values and
+> [`GetXmpRaw()`](../../../README.md#copy-the-original-xmp-packet) for
+> a detached copy of the decoded packet bytes.
+
 > The historical API summary below predates `q8t`. The current
 > [clearing methods](../../../README.md#clear-document-metadata) can
 > unlink either document store independently or remove both entries.

@@ -155,4 +155,8 @@ via `BeginLayer`/`EndLayer`, tag an image/annotation).
 - Label-only (string) group headings in `/Order` — parent layers act as headings.
 - Authoring OCMD visibility expressions. `3sn` [evaluates imported expressions](2026-07-01-ocmd-ve-design.md) and checks membership during removal.
 - Auto-balancing of BDC/EMC — caller-managed, like the structure API.
-- Deep XObject-content excision changes — unrelated (`gvu`/`647`).
+- XObject removal shipped separately (`647`, `gvu`, `7kf`). An image or
+  [nested Form](../notes/2026-12-19-layer-removal.md#check-a-nested-form)
+  directly bound to the deleted group loses every draw. If the binding
+  is on a marked block, check for surviving draws before deleting the
+  resource. [Compare the three Forms](../notes/2026-12-19-layer-removal.md#check-shared-xobjects).

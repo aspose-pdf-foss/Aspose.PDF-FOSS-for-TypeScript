@@ -8,6 +8,12 @@ for 13 PBMs, taking only the first page of the two-page stream. For
 directly with `write_expected`. The tests read the committed files
 without external tools.
 
+For the smaller `8t9` cases, run `npm test -- test/jbig2.test.ts`. The
+[PDF fixtures](../../helpers/jbig2-fixtures.ts) include a generic region
+and the same text bitmap with local and shared symbols. Check the
+[packed samples](../../../docs/superpowers/notes/2026-12-18-jbig2-decoding.md#check-the-public-api)
+before comparing the larger streams below.
+
 Run `npm test -- test/jbig2-pages.test.ts` from the repository root.
 The [page tests](../../jbig2-pages.test.ts) compare active bits and rendered
 pixels. PBM uses 1 for black. Default DeviceGray uses 0 for black. Ignore

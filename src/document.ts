@@ -315,8 +315,9 @@ interface MergeInput {
 
 export interface AddFontOptions {
   /** Shape complex text (bidi/RTL, Arabic joining, GSUB/GPOS) by default when
-   *  drawing with this font. Defaults to true when a shaper is registered.
-   *  Overridable per {@link Page.AddText} call. */
+   *  drawing or measuring with this font. Defaults to false unless a shaper
+   *  is registered. Override with `shape` on {@link Page.AddText},
+   *  {@link Page.AddTextBlock} or {@link Page.MeasureText}. */
   shape?: boolean;
   /** Synchronous visual-order shaping for this font program and collection face. */
   shaper?: FontShaper;
@@ -645,8 +646,9 @@ export class Document {
    *  individual objects that were damaged. */
   private revisions: PdfRevision[] = [];
   private permissions?: Permissions;
-  /** Stored access flags, undefined for plaintext. The library reports these
-   *  flags without enforcing them. See {@link Document.Authentication} for the role. */
+  /** Stored access flags, undefined for plaintext. For PubSec these are the
+   *  flags for the recipient who opened the document. The library reports
+   *  them without enforcing them. See {@link Document.Authentication} for the role. */
   get Permissions(): Permissions | undefined { return this.permissions; }
 
   #authentication: DocumentAuthentication = NO_AUTHENTICATION;
@@ -723,7 +725,9 @@ export class Document {
 
   /** Read tables without changing the PDF. On adjacent pages, join slices
    *  of the same tagged table or match untagged grids by column position.
-   *  Joined tables include zero-based page indexes in `pageSpans`. Pass
+   *  Geometry matches corresponding boundaries within three points and
+   *  omits a repeated first row. Joined tables keep the first slice's quad
+   *  and zero-based page indexes in `pageSpans`. Pass
    *  `{ stitch: false }` for per-page slices. To change how tables are
    *  tagged in the PDF, set `stitch` on {@link AutoTag} instead. */
   GetTables(options?: TableExtractOptions & TableStitchOptions): Table[] {
@@ -1727,13 +1731,16 @@ export class Document {
   }
 
   /** Export current AcroForm values as FDF. XFA datasets are separate. Pass
-   *  `{ annotations: true }` to carry this document's annotations too.
+   *  `{ annotations: true }` to include supported annotations, assigning
+   *  missing /NM names in the source. FDF carries the full /AP dictionary.
    *  All four form data exports ignore NoExport unless respectNoExport is true. */
   ExportFdf(opts: ExportFormDataOptions = {}): Uint8Array {
     return writeFdf(collectFormData(this, opts));
   }
 
-  /** Export AcroForm values and optional annotations as XFDF. Set respectNoExport to
+  /** Export AcroForm values as XFDF. With `annotations: true`, include
+   *  supported annotations and assign missing /NM names in the source.
+   *  Set respectNoExport to
    *  skip flagged fields without suppressing annotations. A normal appearance
    *  travels as a base64 PDF fragment, or as base64 COS XML when it contains
    *  nested streams such as a stamp's image and soft mask. Only stream-valued
@@ -1749,9 +1756,10 @@ export class Document {
    *  hybrid form, only AcroForm values change. Use {@link SetXfaDatasetValue}
    *  separately to update a saved XFA answer.
    *
-   *  Pass `{ annotations: true }` to apply the file's annotations as well: each
-   *  is added to the page it names, replacing any annotation already there with
-   *  the same /NM, so importing the same file twice is idempotent. */
+   *  Pass `{ annotations: true }` to apply supported annotations as well.
+   *  Each entry targets a zero-based page and replaces a matching /NM
+   *  there. Unnamed entries can append again on repeated import.
+   *  Inspect importedAnnots and skippedAnnots separately from field results. */
   ImportFdf(bytes: Uint8Array, opts: ImportOptions = {}): ImportReport {
     return applyFormData(this, readFdf(bytes), opts);
   }
@@ -2319,6 +2327,8 @@ export class Document {
    *  even after a failed conversion. Reopen a standalone save and call
    *  {@link ValidatePdfA} to check warnings and the serialized PDF.
    *
+   *  The catalog version is 1.4 for part 1, 1.7 for parts 2 and 3, and
+   *  2.0 for part 4. For part 1, save without compressed object streams.
    *  Part 4 writes PDF 2.0 identification and moves supported /Info values
    *  into XMP before restricting /Info. Add any required files before
    *  converting to '4f'. For PDF/A-1, flattenTransparency opts into
@@ -2980,6 +2990,9 @@ export class Document {
     return info;
   }
 
+  /** Merge fields into /Info and mirror supplied shared fields into XMP.
+   *  A null value deletes the field. Omitted fields keep their values.
+   *  An update containing only custom Info keys leaves XMP untouched. */
   SetMetadata(update: MetadataUpdate): void {
     // XMP FIRST: it is the only half that can throw (a packet past the
     // document's limits), and computing it before /Info is touched keeps a
@@ -2990,8 +3003,10 @@ export class Document {
     if (text !== undefined) this.installXmpText(text);
   }
 
-  /** Set/replace the document XMP packet from `update` (merged over the current
-   *  packet; `null` deletes a field), mirroring shared fields back into /Info. */
+  /** Edit the XMP packet and mirror supplied shared fields to /Info.
+   *  Use null to delete a property. Authors join into /Author with a comma
+   *  and space. Description maps to /Subject, while subjects stay in XMP.
+   *  To reconcile all eight fields, use {@link SyncMetadata}. */
   SetXmp(update: XmpUpdate): void {
     this.installXmp(update);
     applyUpdate(this.ensureInfo(), mirrorXmpToMeta(update));
@@ -3482,7 +3497,11 @@ export class Document {
   }
 
   /** Register a TrueType, OpenType, WOFF, WOFF2 or Type 1 program, or a
-   *  face from a TTC, OTC or Macintosh dfont collection. PFA and PFB convert
+   *  face from a TTC, OTC or Macintosh dfont collection. WOFF and WOFF2
+   *  expand in memory under {@link Document.loadLimits} before embedding.
+   *  For transformed WOFF2 TrueType outlines, reconstruction packs short
+   *  coordinate deltas and repeated flags before subsetting.
+   *  A configured bound can raise {@link ResourceLimitError}. PFA and PFB convert
    *  to OpenType-CFF without hints. Keep the bytes unchanged through saving.
    *  Reuse the returned handle on pages of this document. Saving subsets CFF
    *  outlines as CIDFontType0C, retaining the used glyphs and .notdef. If the
@@ -3498,8 +3517,8 @@ export class Document {
     return font;
   }
 
-  /** Read a font program from disk (synchronous) and register it; the file path
-   *  counterpart of {@link AddFont}, mirroring {@link WriteTo}. */
+  /** Read a font file synchronously and register it with {@link AddFont}.
+   *  Load .woff and .woff2 files directly here. Folder scans skip web fonts. */
   AddFontFile(fileName: string, opts: AddFontOptions = {}): EmbeddedFont {
     return this.AddFont(new Uint8Array(readFileSync(fileName)), opts);
   }

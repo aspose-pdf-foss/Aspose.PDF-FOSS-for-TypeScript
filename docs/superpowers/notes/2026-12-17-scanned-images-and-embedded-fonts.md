@@ -67,6 +67,21 @@ for the expected RGB replacement and uncovered samples. For SOF3,
 restart prediction per component even mid-row, restore the point
 transform and round once when scaling to 8 bits.
 
+#### Adobe CMYK and YCCK
+
+Run `npm test -- test/jpeg-real.test.ts -t "real CMYK"` for `66o`.
+Check the [sample errors](../../../test/fixtures/jpeg/PROVENANCE.md#adobe-app14-sample-checks)
+against `synth-cmyk.raw` before testing PDF rendering. Both encoders
+received the same 61 × 37 CMYK input. A comparison between the two
+JPEGs alone would miss an inversion shared by both paths.
+
+Inspect the marker and the first decoded pixel independently. The
+libvips file has Adobe transform 0 and the ImageMagick file has 2.
+Both yield `[32, 96, 160, 64]`. A failure only on transform 2 points
+to the YCCK conversion. Check the shared Adobe inversion if all four
+components are complemented on both files. The samples precede PDF
+`/Decode` mapping and display conversion.
+
 #### Fax row decoding
 
 For [Group 3 and Group 4](../../../test/fixtures/ccitt/PROVENANCE.md#group-3-and-group-4-coverage)

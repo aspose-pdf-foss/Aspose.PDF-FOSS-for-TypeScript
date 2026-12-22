@@ -55,6 +55,38 @@ wrapping and the case where two strings share an outline.
 
 [Design](../specs/2026-11-12-opentype-features-design.md) · [Shaping](../../../src/shape.ts) · [Lookups](../../../test/shape-features.test.ts) · [Rich spans](../../../test/rich-run-features.test.ts) · [Tables and Flow](../../../test/feature-consumers.test.ts)
 
+### Built-in shaping and cursive attachment
+
+Run the authoring and layout checks for `8u0` and `97x` together.
+
+```sh
+npm test -- test/shape.test.ts test/shape-authoring.test.ts test/bidi test/otlayout.test.ts
+```
+
+Try [`shapeLabels`](../../../README.md#complex-text-shaping-embedded-opentype-fonts)
+with the lam-alef and `fi` fonts from the [authoring tests](../../../test/shape-authoring.test.ts).
+For Arabic, `init` and `fina` change glyphs 50 and 51 to 55 and 56.
+Then `rlig` selects glyph 60. For Latin, `liga` selects glyph 20.
+Reopen the PDF and check for `لا` and `fi fi`. The separate `fij` case
+checks the kerning adjustment in `TJ`. For visual order use a pair that
+stays separate, such as alef and beh. A single ligature cannot show reversal.
+
+Check cursive anchors separately. The [type 3 tests](../../../test/otlayout.test.ts)
+use initial advances of 600 and 700, exit (500, 100) and entry (30, 40).
+The table gives design units in logical buffer order before visual reversal.
+
+| Resolved run | Lookup `RIGHT_TO_LEFT` | Advances | Horizontal offsets | Vertical offsets |
+|---|---|---|---|---|
+| RTL | Clear | 100, 30 | −500, 0 | 0, 60 |
+| LTR | Set | 500, 670 | 0, −30 | −60, 0 |
+
+These two cases catch a swap of the direction inputs. [`shapeSegment`](../../../src/shape.ts)
+passes the run's level parity to GPOS. [`gposCursive`](../../../src/otlayout.ts)
+uses it for horizontal placement. The flag selects the vertical parent and
+the sign of the child's offset. Keep this direction through contextual and
+chained lookups. When testing through the public API, enable shaping and
+request `features: { curs: true }` on a face with that feature.
+
 ### Normalization and font coverage
 
 [The `5pz` assessment](../specs/2026-07-10-unicode-normalization-assessment.md)

@@ -6,6 +6,31 @@ tracks of `638` and the later changes that affect their public behavior.
 Start each destructive comparison from the same input bytes. Reopen
 the result before checking what survived.
 
+## Check the operator stream
+
+Start with the [public parser](../../../README.md#parse-and-serialize-content-streams)
+from `6lc`. Use the same input for parsing and for the comparison after
+serialization. Compare `ContentOp[]` values, including the bytes of strings
+and inline images. Comments and the source formatting are lost.
+
+```sh
+npm test -- test/content.test.ts test/limits-content.test.ts
+```
+
+- Split `/F1 12` and `Tf` across two page streams. Parsing `page.Contents`
+  yields one `Tf` with both operands. Parsing each stream separately loses
+  the operands at the end of the first. Use the original stream addresses
+  for edits, since indices in the joined list can differ.
+- Try `q BI /W 4 /H 1 /BPC 8 /CS /G ID  EI  EI Q` with **two spaces**
+  on each side of the first `EI`. Expect `q`, `BI`, `Q` and a four-byte
+  payload `[32, 69, 73, 32]`. The sample count protects the embedded
+  delimiter. The [parser](../../../src/content.ts) checks for a terminator
+  at the predicted end before accepting a supplied or computed length.
+- With a fresh `{ tokens: 0 }` budget the same input costs 12 tokens,
+  including dictionary keys and values. The payload and terminating `EI`
+  are read directly. Reusing the counter with `maxContentTokens: 12`
+  makes the next nonempty parse of `q` raise `ResourceLimitError`.
+
 ## Trace a match back to the stream
 
 For `638.2` and `638.3`, run [the inspection example](../../../README.md#inspect-the-content-behind-a-match)

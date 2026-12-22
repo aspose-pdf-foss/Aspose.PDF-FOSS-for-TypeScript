@@ -1,6 +1,8 @@
 # `post` 2.0 → 3.0 Downgrade Implementation Plan
 
 > **Historical plan.** `4by` shipped. [Simple font subsetting](../specs/2026-07-15-simple-font-subsetting-design.md) retains glyph names for simple users of shared programs.
+> The [shared program check](../notes/2026-12-19-cff-subsetting.md#shared-font-programs)
+> for `4hf` also verifies live outlines and a single report entry.
 
 > **For agentic workers:** REQUIRED SUB-SKILL: Use superpowers:subagent-driven-development (recommended) or superpowers:executing-plans to implement this plan task-by-task. Steps use checkbox (`- [ ]`) syntax for tracking.
 

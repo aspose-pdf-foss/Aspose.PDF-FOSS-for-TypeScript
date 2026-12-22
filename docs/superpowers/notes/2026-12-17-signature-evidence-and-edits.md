@@ -11,6 +11,31 @@ after a signed-page edit and after a metadata append.
 For a standalone RFC 3161 token, [check the timestamped revision](2026-12-19-document-timestamps-and-fields.md#check-the-stored-revision)
 and read the approval or certification signature's PAdES level separately.
 
+## Signer and visible widget
+
+For `8kb`, run [the signed proof](../../../README.md#sign-with-an-ec-or-ed25519-key-and-an-image)
+with test credentials from [`buildSigner`](../../../test/helpers/build-signer.ts)
+for `type: 'ec'` (P-256) and `type: 'ed25519'`. Pass the certificate
+and private key as `{ certificate, privateKey }`. Use a fresh document
+for each approval and certification. Reopen each result before checking
+`VerifySignatures()`.
+
+All four cases should report `integrity: 'valid'`, `signature: 'valid'`
+and `coversWholeFile: true`. Without a trust policy, `chain` remains
+`'unchecked'`. The [CMS tests](../../../test/cms.test.ts) check the
+signing algorithm separately from the reported PDF digest.
+
+Use the [appearance tests](../../../test/sign-appearance.test.ts) to
+inspect the first page's widget. Check `/Rect`, the image resource in
+`/AP /N` and its `Do` operator. With no text override, expect a signer
+block beside the image. Repeat with `text: ''` for image-only placement.
+The [recipient checks](2026-12-16-protected-document-interoperability.md#check-certificate-recipients)
+exercise a separate credential path.
+
+```sh
+npm test -- test/sign-appearance.test.ts test/verify.test.ts test/cms.test.ts
+```
+
 ## What the regression tests establish
 
 | Issue | Commit | Check | Evidence |

@@ -500,9 +500,10 @@ export class TextFont {
     return len === 1 && code === 0x20;
   }
 
-  /** Decode bytes into text plus the run's advance metrics. `width` and
-   *  `vwidth` are in em units (glyph-space sum / 1000), excluding Tc/Tw;
-   *  `vwidth` is 0 unless the font is vertical. */
+  /** Count advances per encoded code, including codes with no Unicode
+   *  text. Simple widths use the original code and composite widths use
+   *  the mapped CID. `width` and `vwidth` are in em before Tc and Tw.
+   *  `vwidth` is zero for horizontal fonts. */
   decodeRun(bytes: Uint8Array): RunMetrics {
     let text = '';
     let width = 0;

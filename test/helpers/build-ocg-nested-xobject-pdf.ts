@@ -4,8 +4,8 @@ const byteLen = (s: string) => enc(s).length;
 /** One-page PDF with a **nested** Form XObject bound to a layer by its dict
  *  `/OC`. The page draws outer form /Fm0 (obj 9) via `Do`; obj 9's content draws
  *  inner form /Inner (obj 10) via `Do`; obj 10 carries `/OC 7 0 R` binding the
- *  whole inner form to Layer B. Exercises RemoveLayer clearing `/OC` on Form
- *  XObjects nested inside other forms (not just page-level ones).
+ *  whole inner form to Layer B. Removing B must delete the inner object,
+ *  its resource entry and the outer Form's /Inner Do while preserving /Fm0.
  *
  *  OCGs: 6=A, 7=B. /D: BaseState ON, Order [A B]. */
 export function buildOcgNestedXObjectPdf(): Uint8Array {

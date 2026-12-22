@@ -35,14 +35,15 @@ export interface AddBarcodeOptions {
   render?: 'vector' | 'raster';
   /** Dark-module color (RGB 0..1). Default black. */
   color?: [number, number, number];
-  /** Include the symbology's recommended quiet-zone margins. Default true. */
+  /** Reserve the recommended quiet zone inside the rectangle. Default true. */
   quietZone?: boolean;
   /** Draw the human-readable payload under a 1D barcode. Defaults to on for
    *  EAN/UPC and off for Code 128 and Code 39. Ignored for 2D symbols.
    *  The label shares the symbol's tag or artifact marking. For a separate
    *  tag, set this to false and draw the label with Page.AddText. */
   text?: boolean;
-  /** Attach the drawing to an optional-content layer. */
+  /** Attach the bars or matrix to a layer. The built-in label remains
+   *  outside the layer. Set text to false to omit it. */
   layer?: Layer;
   /** Tag the drawing into the logical structure tree (marked content). */
   tag?: StructElement;

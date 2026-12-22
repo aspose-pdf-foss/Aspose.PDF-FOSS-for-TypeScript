@@ -563,10 +563,10 @@ function glyphBody(glyph: string, color: [number, number, number]): (g: WidgetGe
   };
 }
 
-/** The state name to synthesize for a button's "on" appearance. Chosen so the
- *  result matches whatever the form setters write to /AS: prefer the widget's
- *  current /AS, then a per-widget /Opt export value, then the field /V, and
- *  finally 'Yes' (the setter's own fallback). Off-state is always 'Off'. */
+/** Infer a missing marked state without changing the selection. Prefer a
+ *  non-Off /AS name, a nonempty /Opt string at this widget's index, a
+ *  non-Off /V name, then Yes. Existing /AP /N states may use numeric
+ *  names even when /Opt holds words. Preserve those names on regeneration. */
 export function synthOnState(
   doc: Document, widget: PdfDict, fieldDict: PdfDict, widgetIndex: number, value: PdfObject,
 ): string {

@@ -97,9 +97,6 @@ const coveredH = (rules: Rule[], y: number, x0: number, x1: number): boolean =>
 const coveredV = (rules: Rule[], x: number, y0: number, y1: number): boolean =>
   rules.some((r) => Math.abs(r.pos - x) <= SNAP && r.lo <= y0 + SNAP && r.hi >= y1 - SNAP);
 
-/** Assemble fragments (already cell-local) into text: cluster into baselines,
- *  left-to-right, join lines with '\n'. */
-
 /** True if `inner` sits within `outer` (SNAP-tolerant on every edge). */
 const rectContains = (outer: Rect, inner: Rect): boolean =>
   inner[0] >= outer[0] - SNAP && inner[1] >= outer[1] - SNAP
@@ -392,6 +389,9 @@ function decorateInk(tables: Table[], ink: PageInk): void {
   }
 }
 
+/** Return the page's tagged tables when available. With structure off or
+ *  no tagged result, find ruled grids and search the remaining fragments
+ *  for borderless grids. The region is in page space on both paths. */
 export function extractTables(doc: Document, page: Page, options: TableExtractOptions = {}): Table[] {
   if (options.structure !== 'off') {
     const tagged = extractTaggedTables(doc, page, options);

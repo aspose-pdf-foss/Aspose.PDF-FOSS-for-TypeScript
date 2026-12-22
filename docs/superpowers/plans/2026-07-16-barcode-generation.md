@@ -1,5 +1,9 @@
 # Barcode Generation Implementation Plan
 
+> **Generation (`66f`, `81g`).** Code 128 accepts all ASCII characters,
+> including controls. A placement's `layer` covers only the bars or matrix.
+> [Compare the vector and raster results](../notes/2026-12-18-authoring.md#barcode-symbols-and-labels).
+
 > **Page placement (`zdae`).** [`Page.AddBarcode`](../../../README.md#generate-barcodes-and-qr-codes)
 > applies `tag`, `alt` or `artifact` to the symbol and built-in label together.
 > [Check both render modes after saving](../notes/2026-12-18-authoring.md#barcode-symbols-and-labels).
@@ -56,51 +60,20 @@
 
 **Reference data:** The Code128 pattern table is objective reference data (ISO/IEC 15417, "Code 128 Bar/Space patterns"). Transcribe all 107 rows from the canonical table (e.g. the Wikipedia "Code 128" article's Bar/space patterns column, or the Code 128 spec). Each data value 0..102 maps to a 6-digit pattern like `212222` (bar-width, space-width, ...); Stop (106) is the 7-element `2331112`. The round-trip test below will catch any transcription error.
 
-Code-set B character values: value `v` (0..94) encodes ASCII `32 + v` (space..`~`). Code C: value `v` (0..99) encodes the two-digit string `String(v).padStart(2,'0')`. Start B = 104, Start C = 105, Stop = 106. Checksum = `(start + Σ (i+1)*value_i) % 103` over data symbols (1-indexed positions), appended as a symbol before Stop.
-
-Auto code-set algorithm (minimal viable optimal switching):
-- Start in Code C if the data begins with ≥4 digits (or ≥2 digits that are the entire payload); else Start B.
-- In Code C, consume digit pairs; switch to B (code 100) when fewer than 2 digits remain or a non-digit appears.
-- In Code B, switch to C (code 99) when ≥4 digits appear consecutively (or ≥2 trailing digits ending the payload).
-- Code A (control chars) is out of the common path; if any char < 32 appears, throw `PdfParseError('Code128: control characters (Code A) not supported')` for v1 — **note:** this narrows the "full ASCII 0–127 / A/B/C" spec goal to A-as-error. If Code A is required, extend here.
+Start A, B and C use 103, 104 and 105. Stop uses 106. Add the weighted
+modulo-103 check before Stop. [The encoder](../../../src/barcode.ts)
+uses set C for digit pairs and switches or shifts between A and B.
+Set A covers control characters and set B extends through DEL.
+Use [the selection rules](../specs/2026-07-16-barcode-generation-design.md#code-128-character-sets)
+for isolated characters and consecutive controls. A group separator
+encodes as data. Reject empty strings with `TypeError` and code points
+above 127 with `PdfParseError`.
 
 - [ ] **Step 1: Write the round-trip helper** (`test/helpers/decode-barcode.ts`)
 
-```ts
-import { CODE128_PATTERNS } from '../../src/barcode.js';
-
-/** Reverse-lookup a 6-element pattern to its Code128 value (exact integer match). */
-function patternValue(p: number[]): number {
-  for (let v = 0; v < CODE128_PATTERNS.length; v++) {
-    const row = CODE128_PATTERNS[v];
-    if (row.length === p.length && row.every((w, i) => w === p[i])) return v;
-  }
-  return -1;
-}
-
-/** Decode a Code128 LinearBarcode's `modules` back to its payload string.
- *  Inverse of makeCode128; used only to prove the encoder round-trips. */
-export function decode128(modules: number[]): string {
-  // Symbols: [Start][data...][checksum][Stop]. Each is 6 elements except Stop (7).
-  const syms: number[] = [];
-  let i = 0;
-  while (i < modules.length) {
-    const len = i + 7 === modules.length ? 7 : 6; // final symbol is Stop (7 elements)
-    syms.push(patternValue(modules.slice(i, i + len)));
-    i += len;
-  }
-  const start = syms[0];              // 104 (B) or 105 (C)
-  const values = syms.slice(1, -2);   // drop Start, checksum, Stop
-  let setC = start === 105;
-  let out = '';
-  for (const v of values) {
-    if (v === 99) { setC = true; continue; }
-    if (v === 100) { setC = false; continue; }
-    out += setC ? String(v).padStart(2, '0') : String.fromCharCode(32 + v);
-  }
-  return out;
-}
-```
+Use [the test helper](../../../test/helpers/decode-barcode.ts) to identify
+the start set, process code switches and single-character shifts, and
+recover the original text. The helper skips the check and stop symbols.
 
 - [ ] **Step 2: Write the failing test** (`test/barcode.test.ts`)
 
@@ -125,8 +98,8 @@ describe('Code128', () => {
     expect(decode128(makeCode128('0123456789').modules)).toBe('0123456789');
   });
 
-  it('rejects Code A control characters', () => {
-    expect(() => makeCode128('A\tB')).toThrow(/Code A/);
+  it('round-trips an ASCII control character', () => {
+    expect(decode128(makeCode128('A\tB').modules)).toBe('A\tB');
   });
 });
 ```
@@ -535,7 +508,7 @@ git commit -m "feat(66f): QR matrix layout, masking, makeQr"
 - Consumes: `makeCode128/makeEan13/makeUpcA/makeEan8` and `LinearBarcode`/`MatrixBarcode` (Tasks 1–2); `makeQr`, `QrEcc` (Tasks 4–5); from `./pagecontent.js`: `ensureOwnResources`, `ensureOwnSubdict`, `freshKey`, `appendContent`, `num`; from `./serialize.js`: `enc`; `Document`, `Page`, `name` (`./types.js`); `Layer` (`./ocg.js`); `StructElement` (`./struct.js`).
 - Produces (exported from `src/barcodeplace.ts`):
   - `type BarcodeSpec = { type: 'code128'; data: string } | { type: 'ean13' | 'upca' | 'ean8'; data: string } | { type: 'qr'; data: string; ecc?: QrEcc; version?: number };`
-  - `interface AddBarcodeOptions { render?: 'vector' | 'raster'; color?: [number, number, number]; quietZone?: boolean; text?: boolean; layer?: Layer; tag?: StructElement; }`
+  - `interface AddBarcodeOptions { render?: 'vector' | 'raster'; color?: [number, number, number]; quietZone?: boolean; text?: boolean; layer?: Layer; tag?: StructElement; alt?: string; artifact?: boolean; }`
   - `function addBarcode(doc: Document, page: Page, spec: BarcodeSpec, rect: [number, number, number, number], opts?: AddBarcodeOptions): void`
 - Produces (`src/page.ts`): `Page.AddBarcode(spec, rect, opts?)`.
 
@@ -622,23 +595,10 @@ git commit -m "feat(66f): Page.AddBarcode vector + raster placement"
 **Files:**
 - Modify: `README.md`
 
-- [ ] **Step 1: Add a "Barcodes" subsection** to the API overview covering: `page.AddBarcode(spec, rect, opts)`, the `BarcodeSpec` union (`code128`/`ean13`/`upca`/`ean8`/`qr`), `AddBarcodeOptions` (`render`, `color`, `quietZone`, `text`, `layer`), and the low-level exports `makeCode128`/`makeEan13`/`makeUpcA`/`makeEan8`/`makeQr` returning a `BarcodeModel`. Note limitations: generation only (no decoding), Code128 A/B/C with control-char (Code A) restriction if that narrowing was kept, QR versions 1–40 all ECC levels.
-
-```markdown
-### Barcodes
-
-Generate 1D (Code128, EAN-13, UPC-A, EAN-8) and 2D (QR) barcodes and place them
-on a page as crisp vector graphics (default) or a 1-bit image stencil:
-
-    page.AddBarcode({ type: 'qr', data: 'https://example.com', ecc: 'M' },
-                    [x, y, 120, 120]);
-    page.AddBarcode({ type: 'ean13', data: '5901234123457' }, [x, y, 160, 70]);
-
-Options: `render: 'vector' | 'raster'`, `color`, `quietZone`, `text` (human-readable
-digits under 1D codes), `layer`. Low-level generators (`makeCode128`, `makeEan13`,
-`makeUpcA`, `makeEan8`, `makeQr`) return a module model for custom placement.
-Decoding/recognition is out of scope.
-```
+- [ ] **Step 1.** Document [generation and placement](../../../README.md#generate-barcodes-and-qr-codes)
+  with the model generators, full ASCII Code 128, EAN/UPC check digits
+  and QR versions 1–40 at all four error correction levels. Show label
+  defaults and verify one saved raster mask beside a vector symbol.
 
 - [ ] **Step 2: Commit**
 
@@ -652,7 +612,7 @@ git commit -m "docs(66f): document Page.AddBarcode and barcode generators"
 ## Task 8: Close-out
 
 - [ ] **Step 1:** Run `npm run typecheck` and `npm test` — both green.
-- [ ] **Step 2:** `bd update aspose-pdf-foss-for-ts-66f --status closed` (or `bd close`) with a note summarizing the shipped API and the Code A narrowing (if kept).
+- [x] **Step 2.** `66f` closed with barcode generation and page placement. `81g` extended Code 128 to the full ASCII range.
 - [ ] **Step 3:** Session-completion workflow (per CLAUDE.md): `git pull --rebase && git push`, confirm `git status` shows up-to-date.
 
 ---
@@ -660,5 +620,7 @@ git commit -m "docs(66f): document Page.AddBarcode and barcode generators"
 ## Self-Review Notes
 
 - **Spec coverage:** Code128 (T1), EAN-13/UPC-A/EAN-8 (T2), QR byte+numeric+alnum all-ECC (T3–T5), `Page.AddBarcode` vector+raster placement at a rect (T6), HRI text (T6), known-vector fixtures — Code128/EAN via round-trip, QR data codewords + codeword read-back (T1/T2/T4/T5), README (T7). All spec sections mapped.
-- **Known narrowing:** Code A (control chars) is treated as an error in v1 rather than fully encoded — flagged in T1 and README (T7). Raise with the user if full Code A is required.
+- Compare `'A\tB'` (starts in A) with `'a\tb'` (starts in B and shifts
+  for one tab). [Check the symbol values](../notes/2026-12-18-authoring.md#barcode-symbols-and-labels)
+  as well as the decoded text.
 - **Type consistency:** `LinearBarcode`/`MatrixBarcode`/`BarcodeModel` defined in T1 and reused throughout; `QrEcc`/`QrOptions` in T4; `QrEncodeResult.reserved`/`.mask`/`.codewords` consumed by the T5 read-back helper; `BarcodeSpec`/`AddBarcodeOptions` in T6 match the design spec.

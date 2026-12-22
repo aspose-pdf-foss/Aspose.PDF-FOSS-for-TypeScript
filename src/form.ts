@@ -312,8 +312,9 @@ export class Form {
     return true;
   }
 
-  /** Generate appearance streams for every field, then drop the AcroForm
-   *  /NeedAppearances flag. Text and choice widgets clip their content
+  /** Refresh every field and drop the AcroForm /NeedAppearances flag.
+   *  Preserve nonempty checkbox and radio state dictionaries and generate
+   *  missing ones. Text and choice widgets clip their content
    *  inside the painted box without shortening the stored values.
    *  `{ format: true }` draws each field's `FormattedValue` where it has one.
    *  The valign option applies to this generation pass only. */

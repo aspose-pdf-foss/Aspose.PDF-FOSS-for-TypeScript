@@ -243,12 +243,16 @@ function buildR34(
 export interface PubSecRecipientCert {
   /** Recipient certificate, DER (Uint8Array) or PEM (string). */
   certificate: string | Uint8Array;
-  /** Permissions for this recipient; falls back to the document `permissions`.
+  /** Omit to use the document permissions. A supplied object replaces the
+   *  entire set for this recipient. Missing flags then default to allowed.
    *  Recipients sharing one permission set are grouped into one CMS envelope. */
   permissions?: Permissions;
 }
 
 export interface PubSecEncryptOptions {
+  /** RSA and EC public certificates for Save. Each distinct permission set
+   *  gets a CMS envelope. EC recipients use ECDH independently of keyWrap.
+   *  Open with a matching recipient credential to read its permissions. */
   recipients: PubSecRecipientCert[];
   /** PDF object cipher, default 'aes256'. The writer uses AES-128-CBC
    *  for the CMS envelope. The reader also accepts AES-256-CBC envelopes. */

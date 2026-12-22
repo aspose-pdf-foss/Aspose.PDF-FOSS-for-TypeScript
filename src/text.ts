@@ -128,7 +128,7 @@ export function containMatrix(bbox: number[], m: Matrix, rect: number[]): Matrix
 /** A positioned text run in device space. */
 export interface Run {
   x: number;      // device-space origin X
-  endX: number;   // estimated device-space end X (for gap detection)
+  endX: number;   // device-space pen end X used for gap detection
   y: number;      // device-space baseline Y
   text: string;
   size: number;   // effective font size in device units

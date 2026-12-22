@@ -108,7 +108,8 @@ export interface PixelOptions extends OperationControlOptions {
   box?: 'crop' | 'media';
   /** Initial page color. Default opaque white. */
   background?: RasterBackground;
-  /** Composite annotation and form-field /AP appearances. Default true. */
+  /** Paint visible annotations and widgets over the page. Default true.
+   *  False omits this pass. Already flattened artwork stays visible. */
   annotations?: boolean;
 }
 

@@ -185,6 +185,35 @@ not leave an unused private description reachable. See also the
 [shared resource](../../../test/shared-resources-edit.test.ts) tests.
 `scrubMetadata` controls document Info and catalog XMP separately.
 
+## Rotated and skewed images
+
+For `66r`, verify the [pixel selection rule](../../../README.md#redact-a-rotated-or-skewed-image)
+on the stored image. A solid marker can hide a missed pixel. The
+[geometry tests](../../../test/imageredact.test.ts) exercise both
+`coveredPixelBox`, which rejects a quarter turn, and `coveredPixelRegion`,
+which handles it. The [saved PDFs](../../../test/redact-image.test.ts)
+exercise the latter for both an XObject and an inline image.
+
+```sh
+npm test -- test/imageredact.test.ts test/redact-image.test.ts
+```
+
+To check skew as well, use [`buildPlacedImagePdf`](../../../test/helpers/build-image-pdf.ts)
+with `width: 4`, `height: 4`, `samples: new Uint8Array(48).fill(120)`,
+`mediaBox: '0 0 120 100'` and one placement from the table. Pass the
+rectangle in a one-element array to `page.Redact`. Reopen `doc.Save()`
+and read `page.Images[0].Decode()`. Each row below lists the zero-based
+columns whose RGB triples changed to zero. Rows start at the top.
+
+| Placement matrix | Rectangle | Row 0 | Row 1 | Row 2 | Row 3 |
+|---|---|---|---|---|---|
+| `0 100 -100 0 100 0` | `[0, 0, 50, 50]` | 0, 1 | 0, 1 | none | none |
+| `80 0 40 80 0 0` | `[40, 0, 80, 80]` | 0, 1 | 1, 2 | 1, 2 | 2, 3 |
+
+All other components remain 120. The skewed case distinguishes a test
+of each pixel center from clearing the bounding box of the mapped cut,
+which would erase all four columns on every row.
+
 ## Partial inline images
 
 For `357`, place an image over `[0, 0, 100, 100]` and redact the left half.

@@ -1,5 +1,10 @@
 # Stamp Annotations + Appearance Implementation Plan
 
+> `82t` shipped [three stamp sources](../../../README.md#add-a-rubber-stamp-annotation).
+> [Check the saved appearances](../notes/2026-12-19-interactive-actions-and-stamps.md#rubber-stamp-annotations)
+> using `StampAnnotationOptions` and the current [caption mapping](../../../src/annotstamp.ts).
+> The original implementation sketches below predate shared fallback drawing.
+
 > **For agentic workers:** REQUIRED SUB-SKILL: Use superpowers:subagent-driven-development (recommended) or superpowers:executing-plans to implement this plan task-by-task. Steps use checkbox (`- [ ]`) syntax for tracking.
 
 **Goal:** Add `/Stamp` (rubber-stamp) annotation support: a `StampAnnotation` subclass and `Page.AddStamp(...)` for standard-name stamps, custom-text stamps, and custom-image stamps, each with a generated `/AP /N` appearance.
@@ -277,18 +282,18 @@ Co-Authored-By: Claude Opus 4.8 <noreply@anthropic.com>"
 Adds the public creation method, its options type, the framed-label appearance for standard-name and custom-text stamps, validation, exports, and docs. Image stamps are added in Task 4.
 
 **Files:**
-- Modify: `src/annotation.ts` (add `StampOptions`, label-appearance helpers, `addStamp`)
+- Modify: `src/annotation.ts` (add `StampAnnotationOptions`, label-appearance helpers, `addStamp`)
 - Modify: `src/page.ts` (add `AddStamp` method + imports)
-- Modify: `src/index.ts` (export `StampAnnotation` + `StampOptions`)
+- Modify: `src/index.ts` (export `StampAnnotation` + `StampAnnotationOptions`)
 - Modify: `README.md` (API row)
 - Modify: `test/annotation.test.ts` (create + appearance + round-trip tests)
 
 **Interfaces:**
 - Consumes: `createAnnotation`, `StampAnnotation` (Task 1), `widgetGeom`/`buildAppearanceXObject`/`installAP` (appearance.ts), `measure`/`StdFont` (metrics.ts), `encodeWinAnsi` (encoding.ts), `serializeString` (serialize.ts), `num` (pagecontent.ts).
 - Produces:
-  - `interface StampOptions { rect: [number,number,number,number]; name?: string; text?: string; image?: Uint8Array; color?: [number,number,number] }`
-  - `function addStamp(doc: Document, page: Page, opts: StampOptions): StampAnnotation`
-  - `Page.AddStamp(opts: StampOptions): StampAnnotation`
+  - `interface StampAnnotationOptions { rect: [number,number,number,number]; name?: string; text?: string; image?: Uint8Array; popup?: PopupSpec; color?: [number,number,number] }`
+  - `function addStamp(doc: Document, page: Page, opts: StampAnnotationOptions): StampAnnotation`
+  - `Page.AddStamp(opts: StampAnnotationOptions): StampAnnotation`
   - The `image` branch throws `TypeError('AddStamp: image stamps are added in a later step')` for now (replaced in Task 4). The validation that exactly one of `name`/`text`/`image` is set is in place from this task.
 
 - [ ] **Step 1: Write the failing test**
@@ -382,14 +387,15 @@ import { serializeString } from './serialize.js';
 import { num } from './pagecontent.js';
 ```
 
-- [ ] **Step 4: Add the label-appearance helpers + `StampOptions` + `addStamp`**
+- [ ] **Step 4: Add the label-appearance helpers + `StampAnnotationOptions` + `addStamp`**
 
 Append at the end of `src/annotation.ts`:
 
 ```ts
 /** Options for Page.AddStamp. Exactly one of `name`, `text`, or `image`. */
-export interface StampOptions {
+export interface StampAnnotationOptions {
   rect: [number, number, number, number];
+  popup?: PopupSpec;
   /** Standard stamp name (Approved, Confidential, Draft, …); sets /Name. */
   name?: string;
   /** Custom text stamp label. */
@@ -433,7 +439,7 @@ function buildLabelAppearance(
 
 /** Build and attach a /Stamp annotation to `page`; returns its StampAnnotation
  *  handle. Exactly one of opts.name / opts.text / opts.image must be set. */
-export function addStamp(doc: Document, page: Page, opts: StampOptions): StampAnnotation {
+export function addStamp(doc: Document, page: Page, opts: StampAnnotationOptions): StampAnnotation {
   const modes = [opts.name, opts.text, opts.image].filter((v) => v !== undefined);
   if (modes.length !== 1)
     throw new TypeError('AddStamp requires exactly one of name, text, or image');
@@ -449,7 +455,7 @@ export function addStamp(doc: Document, page: Page, opts: StampOptions): StampAn
 
   if (opts.name !== undefined) {
     stamp.StampName = opts.name;
-    if (g) installAP(doc, dict, buildLabelAppearance(doc, g, opts.name, color));
+    if (g) installAP(doc, dict, buildLabelAppearance(doc, g, stampCaption(opts.name), color));
   } else if (opts.text !== undefined) {
     if (typeof opts.text !== 'string') throw new TypeError('text must be a string');
     if (g) installAP(doc, dict, buildLabelAppearance(doc, g, opts.text, color));
@@ -467,7 +473,7 @@ In `src/page.ts`, extend the existing import from `./annotation.js`:
 ```ts
 import {
   Annotation, wrapAnnotation, addTextNote, TextAnnotation, TextNoteOptions,
-  addStamp, StampAnnotation, StampOptions,
+  addStamp, StampAnnotation, StampAnnotationOptions,
 } from './annotation.js';
 ```
 
@@ -476,7 +482,7 @@ Add the method immediately after `AddTextNote`:
 ```ts
   /** Add a /Stamp (rubber-stamp) annotation to this page. Provide exactly one of
    *  `name` (standard stamp), `text` (custom text), or `image` (JPEG/PNG bytes). */
-  AddStamp(opts: StampOptions): StampAnnotation {
+  AddStamp(opts: StampAnnotationOptions): StampAnnotation {
     return addStamp(this.doc, this, opts);
   }
 ```
@@ -499,7 +505,7 @@ with:
 
 ```ts
 export { Annotation, TextAnnotation, StampAnnotation } from './annotation.js';
-export type { TextNoteOptions, StampOptions } from './annotation.js';
+export type { TextNoteOptions, StampAnnotationOptions } from './annotation.js';
 ```
 
 - [ ] **Step 8: Update the README**
@@ -514,7 +520,7 @@ In `README.md`, after the `page.AddTextNote(opts)` row, add:
 
 Run: `npm run typecheck` — Expected: no errors.
 Run: `npm test` — Expected: full suite green.
-Run: `npm run build` — Expected: clean build (emits `StampAnnotation`/`StampOptions` to `.d.ts`).
+Run: `npm run build` — Expected: clean build (emits `StampAnnotation`/`StampAnnotationOptions` to `.d.ts`).
 
 - [ ] **Step 10: Commit**
 
@@ -538,7 +544,7 @@ Replaces the image-branch placeholder in `addStamp` with a real image appearance
 
 **Interfaces:**
 - Consumes: `buildImageXObject` + `BuiltImage` (Task 2), `buildAppearanceXObject`/`installAP`/`widgetGeom`, `num`.
-- Produces: an updated `addStamp` whose `image` branch installs an image appearance; no new public symbols (the `image` field on `StampOptions` already exists from Task 3).
+- Produces: an updated `addStamp` whose `image` branch installs an image appearance; no new public symbols (the `image` field on `StampAnnotationOptions` already exists from Task 3).
 
 - [ ] **Step 1: Write the failing test**
 
@@ -632,7 +638,7 @@ The current `addStamp` parses nothing for images and throws in the `else`. Updat
 Replace the start of `addStamp` (the validation block) with:
 
 ```ts
-export function addStamp(doc: Document, page: Page, opts: StampOptions): StampAnnotation {
+export function addStamp(doc: Document, page: Page, opts: StampAnnotationOptions): StampAnnotation {
   const modes = [opts.name, opts.text, opts.image].filter((v) => v !== undefined);
   if (modes.length !== 1)
     throw new TypeError('AddStamp requires exactly one of name, text, or image');
@@ -681,9 +687,11 @@ Co-Authored-By: Claude Opus 4.8 <noreply@anthropic.com>"
 
 ---
 
-## Notes for the next plans / follow-ups
+## Current appearance behavior
 
-- Stamp label appearances honor `/C` only as the frame/text color; `/CA` opacity is not set by `AddStamp` (no `opacity` option in `StampOptions`, per spec). If a later plan adds it, route through `registerExtGState` like `stamp.ts`/`imageembed.ts`.
-- Rotation: stamps are created with `rotate: 0` (no `/MK /R`); `widgetGeom` already supports quarter-turns if a future option needs it.
-- Standard-name stamps render a text label (the name) rather than Acrobat's proprietary stamp artwork — a documented limitation already noted in the design spec's Module C.
-- Remaining Phase 3 leaves: `c9p` (links), `vpm` (markup), `rwn`/`82q` (XMP). Markup reuses the same appearance machinery (`buildAppearanceXObject`/`installAP`).
+- Use `color` for the frame and caption. Set `Opacity` on the returned
+  annotation to store `/CA`. Neither rotation nor opacity is a creation option.
+- Named stamps use `stampCaption`. Custom labels keep their spelling.
+  Compare `StampName` with the annotation ID in `Name`.
+- For an image stamp, inspect `/Im0` in the appearance Form's resources.
+  When a soft mask exists, verify it after reopening the saved PDF.

@@ -5,6 +5,49 @@ settings, declared artifacts and extracting embedded pictures. Test the
 stored PDF separately from the mutable document. Viewer settings express
 requests, so an unchanged viewer window alone says little about the bytes.
 
+## Shared document properties
+
+Run [the two-store example](../../../README.md#mirror-document-properties)
+for `82q`. Open the saved bytes and check `GetMetadata()` and `GetXmp()`
+independently. The title changes in both, the author list stays ordered,
+and deleting `description` removes `/Subject`. The `dc:subject` bag
+and the custom Info key `Dept` remain. Confirm the catalog's `/Metadata`
+stream has `/Type /Metadata` and `/Subtype /XML`.
+
+- Set only an Info custom key in a fresh document. `GetXmpRaw()` should
+  still return `undefined`. Set a shared title to create a packet.
+- Mirror `D:20240603123045+02'00'` to `2024-06-03T12:30:45+02:00`.
+  Compare the stored strings for the offset. A JavaScript `Date` alone
+  only establishes the instant.
+- Start with a multilingual packet. A title edit changes `x-default`
+  and preserves the other translations. Check [RDF preservation](../../../test/xmp-preserve.test.ts)
+  independently of formatting or prefix changes.
+- Replace only the raw packet. Verify that Info retains its old title
+  until `SyncMetadata('xmpToInfo')`. Compare `changed` and `skipped`,
+  including the [missing-field and bad-date cases](../../../test/metadata-sync.test.ts).
+
+## Check the saved PDF/A version
+
+Issue `5rx` surfaced after an in-memory PDF/A-1 conversion passed.
+The saved file started with `%PDF-1.7`. Keep the matching-header case
+in [the conversion tests](../../../test/pdfaconvert.test.ts). Open
+`buildPdfaPdf({ headerVersion: '1.4' }, 1)` from the
+[PDF/A fixture](../../../test/helpers/build-pdfa-pdf.ts), convert to
+`'1b'` and check `passed`. The catalog should now specify `/Version /1.4`.
+Save in full, check the first eight bytes and reopen. No `Version` error
+should appear in `ValidatePdfA('1b').Errors`.
+
+The [README helper](../../../README.md#check-the-saved-pdfa-version) returned
+`%PDF-1.4` for `'1b'`, `%PDF-1.7` for `'2b'` and `'3b'`, and `%PDF-2.0`
+for `'4'` with the corresponding part fixtures. Each reopened `Version`
+agreed with its header and each report passed the library's checks.
+[Save option tests](../../../test/save-version.test.ts) cover features
+that raise the minimum output version.
+
+```sh
+npm test -- test/pdfaconvert.test.ts test/save-version.test.ts
+```
+
 ## PDF/A-4
 
 Run [`archiveCopy`](../../../README.md#validate-and-convert-pdfa-4) on an
@@ -110,6 +153,9 @@ check the printed job's profile requirements and the saved output.
 
 ## Embedded images
 
+Start with [the image resource fixture](2026-12-17-image-placement-and-raster-tools.md#enumerate-image-resources)
+to check names, masks and codec bytes before exporting files.
+
 | Issue | Reopen and compare | Implementation and tests |
 |---|---|---|
 | `72nc.5` | Compare an unmasked JPEG byte for byte with [`firstPicture`](../../../README.md#export-embedded-images-to-files). Check alpha in a masked PNG and white compositing when forcing JPEG. Match bytes, media type and suffix. | [Image handle](../../../src/image.ts), [encoder](../../../src/imagehref.ts), [encoding tests](../../../test/image-save.test.ts) |
@@ -122,6 +168,7 @@ for individual draws. Resource enumeration excludes inline operators.
 ## Run the checks
 
 ```sh
+npm test -- test/xmp.test.ts test/xmp-mirror-dates.test.ts test/xmp-preserve.test.ts test/xmp-raw.test.ts test/metadata-sync.test.ts test/node-metadata.test.ts
 npm test -- test/pdfa4-validate.test.ts test/pdfaconvert.test.ts test/pdfavalidate.test.ts test/pdfa-backport.test.ts test/pdfa-convert-color.test.ts
 npm test -- test/viewer-prefs.test.ts test/page-mode.test.ts test/page-transition.test.ts test/page-artifacts.test.ts test/artifact-remove.test.ts test/image-save.test.ts test/node-images.test.ts
 ```

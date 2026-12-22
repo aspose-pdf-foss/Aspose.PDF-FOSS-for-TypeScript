@@ -378,7 +378,7 @@ function stripOcBlocks(doc: Document, ops: ContentOp[], props: PdfDict | undefin
 
 /** Recurse through the XObjects reachable from `resources` (and, for Form
  *  XObjects, their own nested XObjects), removing the deleted layer from each:
- *  clearing an `/OC` that binds the whole XObject (image or form) to `target`,
+ *  marking directly bound objects for deletion, clearing matching OCMD bindings
  *  and excising `/OC … BDC … EMC` blocks bound to `target` from each form's
  *  content stream. Each XObject is processed once (`visited` by object number);
  *  forms whose content changed are rewritten in place so every referrer sees
@@ -1035,6 +1035,11 @@ export class OptionalContent {
 
   /** Delete a layer of this document, its marked content and matching
    *  annotations. Membership through either /OCGs or a nested /VE counts.
+   *  Remove directly bound image and Form XObjects and their draws,
+   *  including resource names and Do operators inside nested Forms.
+   *  For draws inside deleted blocks, retain shared XObjects still drawn
+   *  on another page or elsewhere on this page, including inside Forms.
+   *  Clear matching membership bindings on surviving XObjects.
    *  Page /Resources /Properties names pointing straight to the deleted
    *  group are removed, even without an intervening /OCMD. An indirect
    *  membership dictionary keeps its other members unless emptied, in

@@ -22,6 +22,37 @@ uses a separate reader.
 npm test -- test/font-byname.test.ts test/fontsource.test.ts test/fontnames.test.ts test/font-match.test.ts test/font-cff2-index.test.ts test/ttc.test.ts test/type1-header.test.ts test/type1-embed.test.ts test/type1-cff.test.ts test/dfont test/woff test/markdown-style.test.ts
 ```
 
+## Load web fonts directly
+
+Run `npm test -- test/woff test/limits-inputs.test.ts`. The
+[constructed inputs](../../../test/woff.test.ts) exercise WOFF and WOFF2
+in `6al`. The [external files](../../../test/fixtures/fonts/PROVENANCE.md#woff2-fixtures)
+check assumptions the fixture builder and decoder could share. Use the
+[path example](../../../README.md#embed-a-web-font) with each file, then
+repeat with `labelPage` on its bytes. Check that the reopened first page
+extracts `Café prices` on both paths.
+
+| WOFF2 input | Independent check |
+|---|---|
+| [Liberation Sans Regular](../../../test/woff2-real.test.ts) | Compare simple and composite outlines, instructions and `loca` offsets. Check compact encoding separately because different bytes can draw the same glyph. |
+| [Liberation Mono Italic](../../../test/woff2-hmtx-real.test.ts) | Confirm transform version 1 in the directory. Compare every byte of `hmtx` with the original, including trailing bearings. |
+| [Nimbus Sans Regular](../../../test/woff2-cff-real.test.ts) | Check the `OTTO` signature, CFF charstrings and advances. This file bypasses TrueType outline reconstruction. |
+
+For `8me`, run `npm test -- test/woff2-real.test.ts`. Compare the decoded
+outlines, component lists and instructions first. Then compare the
+[packing counts](../../../test/fixtures/fonts/PROVENANCE.md#woff2-fixtures).
+The reconstructed `glyf` must fit within the source's 269,356 bytes and
+use at least as many short x deltas, short y deltas and repeated flag runs
+as the source. The observed 266,882 bytes are a reference measurement.
+The [subsetter](../../../src/subset.ts) copies the selected glyph records,
+so a visual comparison alone misses excess bytes in those records.
+
+For [decompression limits](../../../test/limits-inputs.test.ts), an excessive
+declared size raises `ResourceLimitError` before decompression. Compressed
+data that expands beyond a smaller declared size raises `PdfParseError`.
+For WOFF, keep one decoder across the compressed tables so the total
+applies to the whole call. WOFF2 has one Brotli block.
+
 ## Check the selected and embedded faces
 
 For HTML, inspect [glyph loss reports](2026-12-18-html-import.md#diagnostics)

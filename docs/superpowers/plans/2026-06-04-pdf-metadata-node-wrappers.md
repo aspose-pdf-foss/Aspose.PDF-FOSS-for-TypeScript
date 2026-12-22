@@ -1,5 +1,9 @@
 # PDF Metadata Node fs Wrappers — Implementation Plan
 
+> For the current [file wrappers](../specs/2026-06-04-pdf-metadata-node-wrappers-design.md),
+> check the [shared XMP changes](../../../README.md#mirror-document-properties)
+> from `82q` after reopening the output of `updateMetadataFile`.
+
 > **For agentic workers:** REQUIRED SUB-SKILL: Use superpowers:subagent-driven-development (recommended) or superpowers:executing-plans to implement this plan task-by-task. Steps use checkbox (`- [ ]`) syntax for tracking.
 
 **Goal:** Add async filesystem wrappers (`readMetadataFile`, `updateMetadataFile`, `clearMetadataFile`) in `src/node.ts` around the existing in-memory `Document` metadata API.

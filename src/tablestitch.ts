@@ -97,9 +97,12 @@ export function groupTables(perPage: Table[][], options: TableStitchOptions = {}
   return chains.map(c => c.members);
 }
 
-/** Join adjacent grids by column alignment and omit repeated headers.
- *  Pass one array per page, including empty pages. For grouping by tagged
- *  table identity use Document.GetTables on the original PDF. */
+/** Join adjacent grids with equal column counts and boundaries aligned
+ *  within three points. Omit a continuation's first row when its trimmed
+ *  cell texts match the first table's first row in column order.
+ *  Pass one array per page, including empty pages. Set `stitch: false`
+ *  to flatten without joining. Use Document.GetTables on the original
+ *  PDF for grouping by tagged table identity. */
 export function stitchTables(perPage: Table[][], options: TableStitchOptions = {}): Table[] {
   return groupTables(perPage, options).map(emitChain);
 }

@@ -17,6 +17,29 @@ and grayscale conversion see the [10u9 checks](2026-12-17-colour-and-raster.md).
 | Supply a page renderer | [RasterBackend](../../../README.md#use-a-custom-raster-backend) | The request describes the current document. The result is packed straight RGBA. |
 | Combine files in memory | [composeImages](../../../README.md#combine-image-files) | Output dimensions, transparency, frame order and pixel limits agree with the layout. |
 
+## Enumerate image resources
+
+Run [`inspectImages`](../../../README.md#extract-and-replace-embedded-images)
+on [`buildImagePdf().bytes`](../../../test/helpers/build-image-pdf.ts).
+The [image tests](../../../test/image.test.ts) check these five resources
+in traversal order (`5ua`).
+
+| Name | What to verify |
+|---|---|
+| `Im0` | Flate expands to the fixture's 12 RGB sample bytes for a 2 × 2 image. |
+| `Dct0` | With no outer filter, `RawData` and `Decode()` both match `jpegBytes`. Its soft mask has no separate resource name. |
+| `ImF` | The nested Form supplies a 2 × 2 grayscale image. |
+| `Msk0` | The named stencil is listed with one bit per pixel and an empty colour-space label. |
+| `Jb0` | JBIG2 yields the fixture's packed one-bit rows. |
+
+```sh
+npm test -- test/image.test.ts test/node-images.test.ts
+```
+
+Separate single-image tests cover LZW, Group 4 fax and JPEG 2000.
+Use [the placement audit](#img1--verify-an-occurrence-after-saving)
+to count draws of a shared resource.
+
 ## Run the regression tests
 
 ```sh

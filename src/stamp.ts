@@ -87,7 +87,8 @@ export interface StampOptions extends DecorationOptions {
   /** Enable/disable complex-text shaping for this call, overriding the font's
    *  default. Ignored for Standard-14 fonts. */
   shape?: boolean;
-  /** Base paragraph direction for shaping. Default 'auto' (first-strong). */
+  /** Base direction for shaping. Default 'auto' uses the first strong
+   *  character. Each bidi run retains its own resolved direction. */
   dir?: 'auto' | 'ltr' | 'rtl';
   /** OpenType script tag override (default: auto per script itemization). */
   script?: string;
@@ -96,7 +97,8 @@ export interface StampOptions extends DecorationOptions {
   /** Four printable ASCII characters per OpenType tag, for example
    *  `{ onum: true, liga: false }`. Enable shaping on an embedded font
    *  and pass the same map to MeasureText. The built-in shaper ignores
-   *  unavailable features. */
+   *  unavailable features. Request `curs: true` for cursive anchor
+   *  positioning in fonts that provide it. */
   features?: ShapeOpts['features'];
   /** Draw this stamp beneath existing page content instead of on top of it.
    *  Default false. On a page with nothing to sink beneath this is a plain draw. */

@@ -467,6 +467,10 @@ function ycbcrToRgb(d: Uint8Array): void {
     d[i] = cl(Y + 1.402 * Cr); d[i + 1] = cl(Y - 0.344136 * Cb - 0.714136 * Cr); d[i + 2] = cl(Y + 1.772 * Cb);
   }
 }
+/** Restore CMYK samples before PDF colour mapping. For Adobe YCCK,
+ *  convert the first three components before applying the four-channel
+ *  inversion shared with Adobe CMYK. See the paired fixtures in
+ *  test/jpeg-real.test.ts (66o). */
 function cmyk(d: Uint8Array, transform: number, adobe: boolean): void {
   for (let i = 0; i < d.length; i += 4) {
     let c: number, m: number, y: number; let k = d[i + 3];

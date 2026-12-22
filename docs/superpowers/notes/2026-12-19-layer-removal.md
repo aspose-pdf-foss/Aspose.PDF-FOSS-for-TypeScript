@@ -12,6 +12,48 @@ change, keep the layer and set `Visible` instead.
 npm test -- test/ocg.test.ts test/limits-graphs.test.ts test/actions.test.ts test/outline-actions.test.ts
 ```
 
+## Check shared XObjects
+
+For `647`, open [the three-Form fixture](../../../test/helpers/build-ocg-do-pdf.ts)
+and remove `Layer B`. Inspect the page's `/Resources /XObject` and decoded
+content in [the layer tests](../../../test/ocg.test.ts).
+
+| Form | Before removal | After removal |
+|---|---|---|
+| `Fm0` | Its own `/OC` points to B. | The unconditional draw, resource and object are gone. |
+| `Fm1` | Only a block for B invokes it. | The block is gone and no remaining draw needs the object. Its entry and object are gone too. |
+| `Fm2` | A block for B and an unconditional draw both invoke it. | One `/Fm2 Do` and its resource survive. |
+
+Before saving, resolve the old references to confirm the first two
+objects are gone. Reopen a full save and look up the names again.
+Only `Fm2` should still resolve to a stream.
+The README exercises the image case with a directly bound raster QR
+mask. Its image count changes from one to zero.
+
+## Check a nested Form
+
+For `7kf`, use [the nested fixture](../../../test/helpers/build-ocg-nested-xobject-pdf.ts).
+The page calls `/Fm0 Do`. The outer Form calls `/Inner Do`. Only the
+inner Form has `/OC 7 0 R`, a direct reference to Layer B. There is no
+`BDC` block to remove. The [public example](../../../README.md#check-a-layer-inside-a-nested-form)
+explains why checking page content alone misses this case.
+
+```sh
+npm test -- test/ocg.test.ts -t "nested Form XObject bound by /OC"
+```
+
+1. Keep the original `Inner` reference. Remove Layer B, resolve `Fm0`
+   again and inspect its own `/Resources /XObject`. Expect no `Inner`
+   entry, no `/Inner Do` in its decoded stream and `null` when resolving
+   the original inner reference. Clearing `/OC` alone would expose the
+   blue rectangle.
+2. Reopen `doc.Save()`. Locate `Fm0` by name because the writer can
+   renumber objects. It still exists, its nested resource dictionary
+   still lacks `Inner` and the layer list contains only Layer A.
+3. Compare a [shared XObject](#check-shared-xobjects) drawn inside and
+   outside a removed block. Its surviving draw keeps that resource alive.
+   A surviving XObject bound through a matching `/OCMD` loses the binding.
+
 ## Check a direct layer reference
 
 Issue `lzf` shipped in `b66f8736`. In [the two-layer fixture](../../../test/helpers/build-ocg-pdf.ts)

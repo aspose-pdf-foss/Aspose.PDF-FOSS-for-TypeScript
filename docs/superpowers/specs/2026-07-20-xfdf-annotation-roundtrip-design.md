@@ -51,8 +51,9 @@ interface AnnotData {
 }
 ```
 
-`FormData` gains an optional `annots?: AnnotData[]`. One data file can carry
-both fields and annotations, which is what real-world XFDF does.
+`FormData.annots` holds the optional annotation list alongside the fields.
+Readers record rejected entries in `annotSkips` so that a malformed
+annotation need not prevent field import.
 
 ## Architecture
 
@@ -110,7 +111,7 @@ One declarative table drives both read and write, so the two directions cannot
 drift apart:
 
 ```ts
-type AttrKind = 'text' | 'name' | 'num' | 'nums' | 'bool' | 'color' | 'date' | 'flags';
+type AttrKind = 'text' | 'name' | 'num' | 'nums' | 'color' | 'date' | 'flags' | 'inklist';
 interface AttrSpec { attr: string; key: string; kind: AttrKind }
 ```
 
@@ -130,6 +131,7 @@ interface AttrSpec { attr: string; key: string; kind: AttrKind }
 | `subject` | `/Subj` | text |
 | `name` | `/NM` | text |
 | `intent` | `/IT` | name |
+| `inreplyto` | `/IRT` via `AnnotData.inReplyTo` | parent name on the same page |
 
 **Per-type:**
 
@@ -154,7 +156,7 @@ interface AttrSpec { attr: string; key: string; kind: AttrKind }
 | `<contents-richtext>` | `/RC` (verbatim markup) |
 | `<defaultappearance>` | `/DA` |
 | `<defaultstyle>` | `/DS` |
-| `<appearance>` | `/AP` (see below) |
+| `<appearance>` | `/AP /N` stream (see below) |
 | `<popup>` | nested popup annotation |
 
 Formats: colors are `#RRGGBB`; `flags` is a comma-separated name list
@@ -182,10 +184,12 @@ An element outside the 18 is reported in `skippedAnnots` with
 validate, and a misspelled element name would silently become a bogus
 annotation rather than a visible skip.
 
-Within the 18, `sound` and `caret` have no typed class in `annotation.ts`. They
-need none — import synthesizes the dict from the attribute table exactly as it
-does for the other 16, and export reads the dict directly. The typed classes are
-an authoring convenience, not a dependency of this path.
+The [attribute table](../../../src/xfdfannot.ts) works directly on
+dictionaries, including for `Sound` and `Caret`. A typed annotation
+class does not extend the XML vocabulary. For example, `sound` can
+carry its icon and contents but the table has no mapping for the
+`/Sound` stream. Likewise `/FS` on a file attachment and `/A` on
+a link require the FDF dictionary path for preservation.
 
 ## Appearance transport
 
@@ -215,41 +219,32 @@ between this library's writer and reader.
 
 ### Fallback regeneration
 
-When no usable appearance arrives, `annotdata.ts` calls the drawing
+When the incoming dictionary lacks `/AP`, `annotdata.ts` calls the drawing
 routine in [annotdraw.ts](../../../src/annotdraw.ts) on the imported dictionary.
 
 ```ts
 regenerateAppearance(doc: Document, dict: PdfDict): boolean  // false: no generator for this subtype
 ```
 
-This mirrors the split that already exists between `annotation.ts` and
-`annotappearance.ts` (read-only `/AP` *resolution*), and it takes a file that has
-grown to 1733 lines back toward one clear purpose. It is a refactor in service of
-this feature, not a general cleanup: only the generation functions move.
-
 An unreadable payload alone causes no skip. A square or caret can acquire a
 new drawing. A stamp or sound annotation can import without `/AP`.
 
 ## Cross-references between annotations
 
-`/Popup` and `/IRT` point at sibling annotations, which a name-free format
-cannot express.
+[`collectAnnots`](../../../src/annotdata.ts) assigns missing `/NM` values
+on the live source. Set distinct names within each page before exchange.
+It lifts `/Popup` and `/IRT` into `popupName` and `inReplyTo`. XFDF nests
+`<popup>` and writes `inreplyto`. FDF writes an indirect popup reference
+and a reply target name. The FDF reader also accepts an older indirect
+reply target on the same page.
 
-Export assigns every exported annotation a stable `/NM`, minting one where the
-document has none, and references siblings by that name: `<popup>` as a nested
-child element, `/IRT` as an `inreplyto` attribute.
-
-Import is two-pass — graft every dict first, then resolve names to refs. A name
-that resolves to nothing has its key dropped; a dangling `/Popup` is not an
-error worth failing an import over.
-
-**As built:** the name-link normalization happens in `annotdata.ts` for *both*
-formats, rather than `/Popup` and `/IRT` surviving as refs on the FDF path as
-this section originally said. Those keys form a reference cycle (`/Popup` →
-popup → `/Parent` → back), and a self-contained dict cannot hold one, so
-`collectAnnots` strips them and lifts them into the `popupName` / `inReplyTo`
-fields of `AnnotData`. The FDF writer restores the popup reference and
-writes the reply target as a name string.
+`applyAnnots` first records replacements and appends by target page.
+`restorePageLinks` then reconnects siblings to their final objects,
+including existing replies and popups whose parent alone was replaced.
+An unresolved or cyclic incoming reply loses its link. The dictionary
+still imports. A nested unnamed XFDF popup can reuse the existing
+popup of its named owner. If that popup is malformed, the reader keeps
+the parent.
 
 ## Public API
 
@@ -285,19 +280,22 @@ interface ImportReport {
 }
 ```
 
-The flag defaults to `false` in both directions, so nothing an existing caller
-does changes shape.
+By default both operations exchange only fields. Enable `annotations`
+on both calls to transfer comments and artwork as well.
 
 ### Import semantics
 
-Annotations are matched by `/NM` against the target page's existing `/Annots`:
-a match is **replaced**, everything else is **appended**. Importing the same
-file twice is therefore idempotent rather than doubling every comment on the
-page — the behaviour a round-trip feature has to have.
+Match `/NM` within the target page. A named match replaces the entry
+in its existing slot. An unmatched name or ordinary unnamed annotation
+appends. Repeating an unnamed import can create duplicates. The special
+case for nested popups is described above. `importedAnnots` counts
+applied entries, including replacements.
 
 An annotation whose `page` is out of range is skipped with `"no such page"`.
 
-The four `node.ts` wrappers gain the same options, unchanged in shape otherwise.
+The [file wrappers](2026-07-20-fdf-xfdf-form-data-design.md#node-convenience-wrappers)
+also take `annotations`. Format-level skips can appear in `skippedAnnots`
+even when annotation application is disabled.
 
 ## Error handling
 
@@ -321,27 +319,27 @@ an empty (or absent) annotation section, never an error.
 
 ## Testing
 
-Vitest, extending the existing `test/helpers/build-form-pdf.ts` fixture with an
-annotation-bearing builder. Format-module tests use literal byte fixtures and
-need no PDF.
+Use [the two-page fixture](../../../test/helpers/build-annot-roundtrip.ts)
+and [both format suites](../notes/2026-12-21-review-consolidation.md#exchange-annotations-in-data-files).
 
 Round-trip, per format:
 
-- export → import → verify properties, for each of the 18 types
+- Verify a note, popup, highlight and Sound entry on the expected pages.
+  The Sound fixture contains no sample stream.
 - Check the simple XFDF fragment and the [nested stream round trip](../../../test/xfdfannot.test.ts)
   separately. Compare the raw bytes, filters and reconstructed resource
   links after saving and reopening. Render the complete PNG stamp to
   check alpha independently of the shortened Acrobat sample.
 - `/AP` byte-identical across an FDF round trip (deep copy)
 - `/Popup` and `/IRT` relinked to the right sibling
-- rich text (`/RC`) preserved byte-for-byte
-- import twice → annotation count unchanged, `/NM` matched and replaced
+- Compare rich text (`/RC`) as markup after decoding.
+- Import named entries twice and check replacement with no count increase.
 - widget annotations absent from the export
 - `annotations` unset → export contains no annotation section, import applies none
 
 Degradation and skips:
 
-- `<appearance>` with corrupt base64 → imports, `/AP` regenerated, not reported
+- Corrupt base64 in `<appearance>` allows import. Check regeneration for a supported subtype.
 - subtype with no generator and no appearance → imports without `/AP`
 - element outside the 18 → skipped with reason, other annotations still applied
 - `page` out of range / missing → skipped with reason
@@ -356,6 +354,5 @@ Format-level:
 
 ## Documentation
 
-`README.md` gains the `annotations` option on the four methods, the extended
-`ImportReport`, and a Limitations note covering the `<appearance>` encoding
-convention and the untransformed-coordinates rule.
+See the [named reply example](../../../README.md#exchange-annotations-through-fdf-or-xfdf)
+and [XFDF appearance formats](../../../README.md#preserve-annotation-artwork-in-xfdf).

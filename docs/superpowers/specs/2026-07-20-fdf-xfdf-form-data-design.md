@@ -4,7 +4,7 @@
 > [README](../../../README.md#exclude-fields-from-form-data-exports) · [Verification](../notes/2026-12-18-form-template-editing.md#appearances-exports-and-saving)
 
 Issue: `aspose-pdf-foss-for-ts-e1p`
-Follow-up: `aspose-pdf-foss-for-ts-73p` (annotation round-trip, blocked on this)
+Follow-up `73p` added [annotation exchange](2026-07-20-xfdf-annotation-roundtrip-design.md).
 
 Round-trip AcroForm field values through the two standard data-exchange
 formats: FDF (PDF object syntax, PDF 32000-1 §12.7.7) and XFDF (XML, ISO
@@ -19,10 +19,9 @@ reference, and `/ID`.
 
 Out of scope, deliberately:
 
-- **Annotations.** Both the FDF `/Annots` array and the XFDF annotation
-  element vocabulary belong to issue 73p, which builds on the container
-  defined here. The split keeps this issue testable on its own; the container
-  has to exist first either way.
+- [Annotation exchange](../../../README.md#exchange-annotations-through-fdf-or-xfdf)
+  shipped separately in `73p`. Both formats use the same options and
+  report arrays. Widget values stay on the field path.
 - **Field reconfiguration.** `/SetFf`, `/ClrFf`, `/SetF`, `/ClrF` — an FDF may
   carry these to change a form's shape rather than fill it. Not modelled.
 - **Embedded JavaScript** (`/JavaScript` in the FDF dict) and page-level FDF
@@ -81,6 +80,8 @@ interface FormData {
   file?: string;
   /** The originating document's trailer /ID pair, hex-encoded. */
   id?: [string, string];
+  annots?: AnnotData[];
+  annotSkips?: SkippedAnnot[];
 }
 ```
 
@@ -121,8 +122,8 @@ produces a `skipped` entry.
 directly on the field dict, not through the setter, and only when the same
 field's `/V` was applied successfully.
 
-Appearance generation continues to derive from `/V` alone. Rich formatting is
-transported, not rendered. This limitation is stated in the README.
+See [rich text fields](../../../README.md#create-file-selection-and-rich-text-fields)
+for appearance generation and fallback to `/V`.
 
 ## Public API
 
@@ -130,15 +131,19 @@ transported, not rendered. This limitation is stated in the README.
 // document.ts
 ExportFdf(opts?: ExportFormDataOptions): Uint8Array
 ExportXfdf(opts?: ExportFormDataOptions): Uint8Array
-ImportFdf(bytes: Uint8Array): ImportReport
-ImportXfdf(bytes: Uint8Array): ImportReport
+ImportFdf(bytes: Uint8Array, opts?: ImportOptions): ImportReport
+ImportXfdf(bytes: Uint8Array, opts?: ImportOptions): ImportReport
 
 interface ExportFormDataOptions {
   /** Emit fields whose value is empty or Off. Default false. */
   includeEmpty?: boolean;
+  respectNoExport?: boolean;
+  annotations?: boolean;
   /** Value for the /F source-file reference. Omitted when absent. */
   file?: string;
 }
+
+interface ImportOptions { annotations?: boolean }
 
 interface ImportReport {
   /** Fully-qualified names of fields that were set. */
@@ -149,6 +154,8 @@ interface ImportReport {
   sourceFile?: string;
   /** /ID from the data file, when present. */
   sourceId?: [string, string];
+  importedAnnots: ImportedAnnot[];
+  skippedAnnots: SkippedAnnot[];
 }
 ```
 
@@ -165,10 +172,10 @@ Added to `node.ts`, following the existing `splitPdfFile` / `updateMetadataFile`
 pattern:
 
 ```ts
-exportFdfFile(pdfPath: string, fdfPath: string, opts?: ExportFormDataOptions): Promise<void>
-exportXfdfFile(pdfPath: string, xfdfPath: string, opts?: ExportFormDataOptions): Promise<void>
-importFdfFile(pdfPath: string, fdfPath: string, outPath?: string): Promise<ImportReport>
-importXfdfFile(pdfPath: string, xfdfPath: string, outPath?: string): Promise<ImportReport>
+exportFdfFile(pdfPath: string, fdfPath: string, options?: ExportFormDataOptions & FileOutputOptions): Promise<void>
+exportXfdfFile(pdfPath: string, xfdfPath: string, options?: ExportFormDataOptions & FileOutputOptions): Promise<void>
+importFdfFile(pdfPath: string, fdfPath: string, outPath?: string, options?: ImportOptions & FileOutputOptions): Promise<ImportReport>
+importXfdfFile(pdfPath: string, xfdfPath: string, outPath?: string, options?: ImportOptions & FileOutputOptions): Promise<ImportReport>
 ```
 
 **As built:** these are async, matching every existing helper in `node.ts`.
@@ -275,6 +282,6 @@ Format-level:
 
 ## Documentation
 
-`README.md` gains the four methods under the forms section, the four `node.ts`
-wrappers, and a Limitations note that `/RV` is transported but not rendered
-into appearances, and that annotations are not yet carried (pointing at 73p).
+See [field import and export](../../../README.md#import-and-export-form-data-fdf--xfdf)
+and [annotation checks](../notes/2026-12-21-review-consolidation.md#exchange-annotations-in-data-files).
+The import can apply annotations even when the target has no form.

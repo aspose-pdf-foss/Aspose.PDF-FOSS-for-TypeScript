@@ -1,5 +1,14 @@
 # Table / Structured-Data Extraction Implementation Plan
 
+> `7y8` shipped [page extraction and serialization](../../../README.md#extract-a-table-and-export-its-rows).
+> The [current pipeline](../specs/2026-07-01-table-structured-data-extraction-design.md#approach)
+> uses two geometry detectors and prefers a nonempty tagged result.
+> Check the [four-cell example](../notes/2026-12-18-extraction-fidelity.md#page-tables-and-exports)
+> for bounds and both output formats.
+
+> `7ac` added [document-level extraction](../../../README.md#read-a-table-across-pages).
+> Keep each page's array, including empty arrays, when testing `stitchTables`.
+
 > **Historical plan.** The original axis-aligned design gained [rotation detection](../specs/2026-07-02-rotated-skewed-table-extraction-design.md) in `5ct`. Map upright cell corners back using `table.angle`.
 
 > `b96c` · A top-level ruled grid needs an interior divider. A rectangle

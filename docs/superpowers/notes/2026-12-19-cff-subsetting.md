@@ -34,6 +34,26 @@ shown code leaves the program intact.
 npm test -- test/glyphusage.test.ts test/fontshrink.test.ts test/optimize.test.ts test/optimize-otto.test.ts test/cff-predefined.test.ts
 ```
 
+## Shared font programs
+
+For `4hf`, run the [font-only example](../../../README.md#check-simple-font-subsetting)
+on [`buildSharedProgramPdf()`](../../../test/helpers/build-optimize-pdf.ts).
+The two font dictionaries reach the same embedded TrueType stream through
+one descriptor. The Type 0 font `/F1` uses glyph 1. The simple font `/F2`
+uses glyph 3 through `/Differences` and the `post` name `g03`.
+
+1. Expect one `fonts` entry for `TestFont`, with three glyphs kept
+   (including `.notdef`), 197 dropped and no skipped fonts. Count
+   `bytesSaved` once for that stream.
+2. Save and reopen. In the [optimizer tests](../../../test/optimize.test.ts),
+   inspect the program reached through `/F2`. Glyphs 1 and 3 still have
+   outlines, glyph 2 is empty and the name `g03` survives. Text extraction
+   alone cannot detect a missing outline.
+3. When reviewing the [grouping code](../../../src/optimize.ts), check that
+   it resolves the original stream before replacing any descriptor entry.
+   One incomplete usage scan must leave the entire program untouched.
+   Use stream identity even when several programs share a base font name.
+
 ## Measure the font program
 
 Compare the source `CFF ` table with the inflated `/FontFile3` bytes.

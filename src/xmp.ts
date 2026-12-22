@@ -28,7 +28,8 @@ export interface XmpMetadata {
    *  own provenance, and how a PDF/A custom schema is carried. Simple literal
    *  values only: arrays, structs and language alternatives are not modelled. */
   custom?: XmpProperty[];
-  /** Original decoded packet text, preserved for round-tripping. */
+  /** Decoded packet text for inspection. Use GetXmpRaw and SetXmpRaw
+   *  to copy the original packet bytes without structured edits. */
   raw?: string;
 }
 

@@ -1,5 +1,10 @@
 # Vector/Path Content Extraction Implementation Plan
 
+> **Current API (`8i9`).** [Read paths](../../../README.md#extract-vector-paths)
+> and [verify transformed bounds](../notes/2026-12-18-extraction-fidelity.md#vector-path-coordinates).
+> The original snapshot model now also has `Addr` and editable handles.
+> The page method and low-level walker have different visibility defaults.
+
 > **For agentic workers:** REQUIRED SUB-SKILL: Use superpowers:subagent-driven-development (recommended) or superpowers:executing-plans to implement this plan task-by-task. Steps use checkbox (`- [ ]`) syntax for tracking.
 
 **Goal:** Add `page.GetPaths()` — extract a page's painted vector graphics as a positioned path model (subpaths + CTM, device bbox, resolved fill/stroke color + colorspace family, fill rule, line width, clip, mcid/artifact), covering nested Form XObjects.
@@ -35,7 +40,7 @@
   - `interface PathSubpath { closed: boolean; segments: PathSegment[]; }`
   - `type PathSegment = { op:'move'; pt:[number,number] } | { op:'line'; pt:[number,number] } | { op:'cubic'; c1:[number,number]; c2:[number,number]; pt:[number,number] }`
   - `interface PathPaint { rgb: Rgb; space: string; }`
-  - `Page.GetPaths(): PagePath[]`
+  - `Page.GetPaths(options?: ExtractOptions): EditablePagePath[]`
 
 - [ ] **Step 1: Write the fixture builder**
 
@@ -312,7 +317,7 @@ function walk(
 }
 
 /** Extract painted vector paths from a page (top-level content and, from a later
- *  task, nested Form XObjects). Never throws; returns [] on decode failure. */
+ *  task, nested Form XObjects). Resource-limit errors propagate. */
 export function extractPaths(doc: Document, page: Page): PagePath[] {
   const ctx: Ctx = { doc, out: [] };
   let bytes: Uint8Array[];
@@ -337,9 +342,9 @@ Add the method after `GetTables` (around line 344):
    *  each carries its subpaths in user space, the CTM at paint time, a
    *  device-space bounding box, resolved fill/stroke color + colorspace family,
    *  fill rule, stroke line width, and clip usage. Descends into Form XObjects.
-   *  Returns [] for pages with no painted paths. */
-  GetPaths(): PagePath[] {
-    return extractPaths(this.doc, this);
+   *  Includes clip-only paths and skips hidden draws by default. */
+  GetPaths(options?: ExtractOptions): EditablePagePath[] {
+    return extractPaths(this.doc, this, walkOpts(options));
   }
 ```
 
@@ -814,19 +819,10 @@ Expected: PASS (9 tests).
 
 - [ ] **Step 3: Document in README**
 
-In `README.md`, add a bullet to the Features list (near the text/image extraction and barcode entries) and an API-overview subsection. Feature bullet:
-
-```markdown
-- **Vector path extraction** — `page.GetPaths()` returns the page's painted
-  vector graphics as positioned `PagePath` objects: subpaths (lines + cubic
-  beziers) in user space, the CTM at paint time, a device-space bounding box,
-  resolved fill/stroke color (sRGB 0–255) with its colorspace family, fill rule,
-  stroke line width, clip usage, and marked-content (`mcid`/`artifact`).
-  Descends into nested Form XObjects. Shadings/gradients are reported as
-  `space:'Pattern'` (not evaluated); dash/cap/join are out of scope.
-```
-
-Place the API-overview subsection next to the "Text extraction" section, describing the `PagePath`/`PathSubpath`/`PathSegment`/`PathPaint` shape and that geometry is raw user-space + CTM (multiply to get device coordinates), while `bbox` is precomputed device-space. Keep it consistent with the wording in the design spec's "Public API" section.
+Use the [current example](../../../README.md#extract-vector-paths) to
+compare local segment points with the transformed bounding box. Include
+a clip-only operation and repeated calls to the same Form. Check
+[edit handles](../../../README.md#edit-vector-paths) after a source change.
 
 - [ ] **Step 4: Full suite + typecheck**
 

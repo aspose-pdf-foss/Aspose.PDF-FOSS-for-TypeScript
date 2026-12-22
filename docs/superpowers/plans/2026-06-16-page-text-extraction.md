@@ -1,5 +1,9 @@
 # Page Text Extraction Implementation Plan
 
+> `722` replaced the initial half-em estimate with
+> [per-code advances](../specs/2026-06-16-glyph-width-spacing-design.md).
+> Check [the two gap outcomes](../notes/2026-12-18-extraction-fidelity.md#glyph-advances-and-word-gaps).
+
 > `g6nt` · When a simple font omits `/Widths`, check for an embedded
 > program advance before applying [Standard-14 metrics](../notes/2026-12-19-proof-sheets-and-text.md#standard-14-advance-widths).
 

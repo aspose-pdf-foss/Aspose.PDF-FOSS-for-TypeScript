@@ -179,9 +179,12 @@ function code128Values(data: string): { values: number[]; start: number } {
   return { values, start };
 }
 
-/** Generate a Code128 barcode for `data` with automatic A/B/C code-set selection
- *  (full ASCII 0x00-0x7F, including control characters), modulo-103 checksum,
- *  Start/Stop and Standard quiet zones. */
+/** Encode nonempty ASCII (0x00–0x7F) using greedy A/B/C selection and
+ *  one-character shifts between A and B. Controls are literal data,
+ *  including GS (0x1D). No FNC1 is inserted. Returns run widths with a
+ *  modulo-103 check and separate 10-module quiet zones on each side.
+ *  @throws TypeError for an empty string or a non-string value.
+ *  @throws PdfParseError for a character outside ASCII. */
 export function makeCode128(data: string): LinearBarcode {
   if (typeof data !== 'string' || data.length === 0)
     throw new TypeError('makeCode128: data must be a non-empty string');

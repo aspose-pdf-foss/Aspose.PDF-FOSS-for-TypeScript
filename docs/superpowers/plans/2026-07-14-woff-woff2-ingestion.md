@@ -1,5 +1,11 @@
 # WOFF / WOFF2 → sfnt Ingestion Implementation Plan
 
+> **Implemented (`6al`).** See [direct file loading](../../../README.md#embed-a-web-font)
+> and the [current checks](../notes/2026-12-18-font-sourcing.md#load-web-fonts-directly).
+> The decoder now uses the document's limits and compact glyph encoding.
+> For `8me`, compare [packing and outlines separately](../../../test/fixtures/fonts/PROVENANCE.md#woff2-fixtures).
+> The follow-up fixtures from wawoff2 and fontTools are committed.
+
 > **For agentic workers:** REQUIRED SUB-SKILL: Use superpowers:subagent-driven-development (recommended) or superpowers:executing-plans to implement this plan task-by-task. Steps use checkbox (`- [ ]`) syntax for tracking.
 
 **Goal:** Let `Document.AddFont` / `AddFontFile` accept `.woff` and `.woff2` font containers by unwrapping them to raw sfnt bytes in memory, feeding the existing parse → subset → embed pipeline unchanged.

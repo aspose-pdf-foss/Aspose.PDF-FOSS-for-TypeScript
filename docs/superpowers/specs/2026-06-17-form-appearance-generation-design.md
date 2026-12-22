@@ -112,10 +112,26 @@ single stream.
 
 ### Checkbox / radio (`Btn`)
 
-For each widget: if it already has `/AP /N` states, preserve them (current
-behavior — setters flip `/AS`). Only when missing, synthesize `Off` (MK only)
-and `<OnState>` (MK + a centered ZapfDingbats check `4`, or `l` circle for
-radio). The on-state name comes from `form.ts`’s existing on-state logic.
+During normal generation, keep each widget's nonempty `/AP /N` state
+dictionary intact. If it is absent or empty and the widget has usable
+geometry, [`synthOnState`](../../../src/appearance.ts) selects a marked
+state for that widget (`7ur`). Try the first applicable source.
+
+1. Its `/AS` when that is a PDF name other than `/Off`.
+2. The decoded nonempty PDF string at the widget's index in the
+   field's `/Opt` array.
+3. The current `/V` when it is a PDF name other than `/Off`.
+4. `Yes`, matching the checkbox setter's fallback.
+
+`buildButtonAP` installs that name and `Off`. Both streams paint
+the widget background and border. Only the marked stream draws a
+centered ZapfDingbats check (`4`) or radio circle (`l`). Generation
+leaves `/V` and `/AS` alone. A setter can change both before generation.
+
+Creation can pass a known state directly. Keep the distinction between
+a widget's existing state and its export string when reading `/Opt`.
+See [the public example](../../../README.md#restore-missing-checkbox-and-radio-appearances)
+and [precedence checks](../notes/2026-12-18-form-template-editing.md#missing-checkbox-and-radio-states).
 
 ### Choice (`Ch`)
 

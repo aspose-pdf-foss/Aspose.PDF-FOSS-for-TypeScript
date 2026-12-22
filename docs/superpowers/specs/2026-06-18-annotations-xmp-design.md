@@ -17,12 +17,10 @@ embedding (`imageembed.ts`), text stamping (`stamp.ts`), encrypted `Save`
 (`encrypt.ts`), and form-field appearance generation (`appearance.ts` + `da.ts`
 + Standard-14 metrics in `metrics.ts`).
 
-Today the library can *read* annotations only as raw dictionaries:
-`Page.Annotations` ([src/page.ts](../../../src/page.ts)) returns `PdfDict[]`.
-There is no typed model and no way to **create or edit** annotations. Document
-metadata is supported only through the `/Info` dictionary
-([src/metadata.ts](../../../src/metadata.ts)); the XMP metadata stream at
-`/Root /Metadata` is neither read nor written.
+Before Phase 3, `Page.Annotations` exposed raw dictionaries and the
+metadata API covered the trailer's `/Info` dictionary. The XMP work
+added the catalog's `/Metadata` stream. See [the current structured
+write API](../../../README.md#mirror-document-properties) for `82q`.
 
 Phase 3 delivers two independent tracks:
 
@@ -48,8 +46,7 @@ The tracks share only this spec; they can be implemented in parallel.
   machinery — no parallel drawing path.
 - `Document.GetXmp`/`SetXmp` for the `/Root /Metadata` XMP packet, with shared
   fields auto-mirrored between `/Info` and XMP.
-- Zero runtime dependencies (only `node:` built-ins, already used). XMP is
-  parsed and built with a lightweight scan — **no XML library**.
+- Use the library's XML and RDF readers and writers with zero runtime dependencies.
 
 ## Non-goals (Phase 3)
 
@@ -62,9 +59,9 @@ The tracks share only this spec; they can be implemented in parallel.
   rely on `/CA` constant opacity (documented limitation).
 - Computing `/QuadPoints` from a text search, and annotation/field
   **flattening** — both deferred to Phase 4.
-- Arbitrary custom XMP schemas. v1 reads/writes the known Dublin Core, XMP
-  basic, and PDF schemas; the original packet's `raw` text is preserved for
-  round-tripping but not structurally edited beyond those schemas.
+- The original structured view covered Dublin Core, XMP basic and PDF.
+  Later work added [custom properties](../../../README.md#edit-custom-xmp-properties)
+  and [typed writes](2026-09-24-xmp-typed-writes-design.md).
 - CMYK / ICC / Separation colors. Annotation colors are DeviceRGB `0..1` only
   (matching the drawing-layer non-goals).
 
@@ -185,10 +182,12 @@ interface MarkupOptions {
 }
 interface StampAnnotationOptions {
   rect: [number, number, number, number];
-  name?: string;          // standard stamp name (Approved, Confidential, Draft, …)
-  text?: string;          // custom text stamp (mutually exclusive with image)
-  image?: Uint8Array;     // custom image stamp (JPEG/PNG, reuses AddImage)
-  color?: [number, number, number];   // frame/text color for text/standard stamps
+  // Provide exactly one of name, text or image.
+  name?: string;          // /Name, available through StampName
+  text?: string;          // custom WinAnsi caption
+  image?: Uint8Array;     // encoded image, for example JPEG or PNG
+  color?: [number, number, number];   // label and frame, default red
+  popup?: PopupSpec;
 }
 ```
 
@@ -223,10 +222,9 @@ appearance retain their previous values.
 - `rect` / `quads` / `color` must be finite numbers of the right length →
   `TypeError`.
 - `quads.length` must be a positive multiple of 8 → `TypeError`.
-- `AddStamp` with both `text` and `image`, or with neither `name`/`text`/`image`
-  → `TypeError`.
-- Unsupported stamp image (CMYK JPEG, interlaced PNG, …) → whatever `AddImage`
-  already throws (`UnsupportedFeatureError`/`PdfParseError`).
+- `AddStamp` requires exactly one appearance source. Zero or multiple
+  sources throw `TypeError`. The image branch builds the image before
+  modifying the page's annotation list.
 
 ## Module C — Appearance generation
 
@@ -245,14 +243,20 @@ PDF content fragments and formatted with the shared `num()` from `pagecontent.ts
   - Underline and strikeout run horizontally near the bottom and through
     the middle of each quad's bounding box. Squiggly draws a zigzag along
     the bottom. All three default to opaque black.
-- **Stamp:**
-  - *Custom text* / *standard name:* a framed label appearance — a stroked
-    border plus the text centered via `metrics.ts` measurement (standard-name
-    stamps use the name as the label, since Acrobat's stamp artwork is not
-    shipped).
-  - *Custom image:* build the image XObject through the `AddImage` pipeline
-    (`imageembed.ts`) and emit `q  w 0 0 h 0 0 cm /Im Do  Q` inside the
-    appearance form, registering the XObject in the form's `/Resources`.
+- **[Rubber stamps](../../../README.md#add-a-rubber-stamp-annotation) (`82t`).**
+  [`addStamp`](../../../src/annotation.ts) returns a `StampAnnotation`.
+  `StampName` edits `/Name`. The inherited `Name` edits the review ID
+  `/NM`. Neither setter repaints an existing appearance.
+  - `name` selects a [caption](../../../src/annotstamp.ts). Standard
+    names map to uppercase words, and other names keep their spelling.
+    `text` supplies a literal label. Both draw a centered Helvetica Bold
+    caption and border in the requested color or red.
+  - `image` stretches the embedded XObject to the box. The appearance
+    Form registers `/Im0` in its own resources and retains a soft mask
+    when present. `StampName` starts absent for text and image stamps.
+  - `Opacity` writes `/CA` after creation. The options omit rotation.
+    [Check the saved artwork](../notes/2026-12-19-interactive-actions-and-stamps.md#rubber-stamp-annotations)
+    separately from the fallback used for a missing `/AP`.
 
 Markup creation records `/CA` for explicit opacity and for the highlight
 default. Below 1 the form selects its own `/GS0` graphics state with both
@@ -262,9 +266,15 @@ stroking and nonstroking alpha set to the chosen value.
 
 ### Public surface (`src/document.ts`)
 
+The example shows the shared fields and selected XMP-only fields.
+[The complete types](../../../src/xmp.ts) also include identification
+properties and custom literals.
+
 ```ts
 GetXmp(): XmpMetadata;
 SetXmp(update: XmpUpdate): void;
+SetMetadata(update: MetadataUpdate): void;
+SyncMetadata(direction: SyncDirection): MetadataSyncReport;
 ClearInfo(): void;
 ClearXmp(): void;
 ClearMetadata(): void;
@@ -289,32 +299,32 @@ type XmpUpdate = {
 
 ### Read (`src/xmp.ts`)
 
-`readXmp(bytes): XmpMetadata` decodes the `/Root /Metadata` stream (Flate-decoded
-when `/Filter /FlateDecode` is present, though XMP packets are conventionally
-stored uncompressed) and scans it for the known schema elements with a small set
-of tag patterns — no XML parser. RDF container values (`rdf:Alt`/`rdf:Bag`/
-`rdf:Seq`) are read by collecting their `rdf:li` items. Dates parse via ISO-8601
-(`new Date(...)`, falling back to the raw string). Malformed or partial XMP is
-read **leniently**: unparseable fields are skipped, never thrown, and the full
-packet text is returned in `raw`.
-
-`Document.GetXmp()` returns an empty `XmpMetadata` (`{}`) when no `/Metadata`
-stream exists.
+`Document.GetXmp()` resolves and decodes the catalog metadata stream.
+It returns `{}` for a missing packet. [`readXmp`](../../../src/xmp.ts)
+returns decoded text as `raw`, reads ordered authors and subject tags,
+and exposes dates as `Date` or the original string. Malformed input
+has a lenient fallback. Decode and XML resource limits still apply.
 
 ### Write (`src/xmp.ts` + `document.ts`)
 
-`buildXmp(meta): string` emits a well-formed packet:
-`<?xpacket begin?> … <x:xmpmeta><rdf:RDF><rdf:Description …> … </rdf:Description>
-</rdf:RDF></x:xmpmeta> … <?xpacket end?>`, with proper XML escaping. `SetXmp`
-merges the update over the current `GetXmp()` value (`null` deletes a field),
-rebuilds the packet, and installs it as a `/Type /Metadata /Subtype /XML` stream
-(uncompressed) at `/Root /Metadata` via `allocObject`. `Save()`'s mark-sweep
-serializes the new stream with no serializer change.
+`SetXmp` edits the [RDF model](2026-09-23-xmp-rdf-data-model-design.md)
+of a parseable packet. `editXmpPacket` changes only requested properties,
+then writes escaped XML with `x:xmpmeta` and `rdf:RDF`. The catalog
+references an uncompressed `/Type /Metadata /Subtype /XML` stream.
+A fresh document with no resulting properties needs no stream.
+On a malformed packet, reconstruction is limited to recoverable fields.
+Use [raw bytes](2026-11-27-exact-xmp-design.md) for an exact copy.
+
+[Preservation on write](2026-09-23-xmp-preserve-on-write-design.md)
+includes unedited structured data. Updating a title or description
+replaces `x-default` and retains translations. A null value deletes
+the entire property. Passing `custom` replaces the editable set of
+top-level custom literals.
 
 ### Auto-mirror between `/Info` and XMP
 
-Shared fields are written to **both** dictionaries from a single normalized
-update, so the two never drift:
+Each structured setter mirrors only shared fields present in its update.
+An omitted or undefined field leaves existing differences alone.
 
 | Logical field   | `/Info` key      | XMP property        |
 |-----------------|------------------|---------------------|
@@ -327,13 +337,23 @@ update, so the two never drift:
 | creationDate    | `/CreationDate`  | `xmp:CreateDate`    |
 | modDate         | `/ModDate`       | `xmp:ModifyDate`    |
 
-`SetMetadata` continues to update `/Info` and *additionally* writes the
-overlapping fields into the XMP packet (creating it if needed). `SetXmp`
-likewise writes the overlapping fields back into `/Info`. To avoid recursion,
-both paths funnel through one internal routine that writes each side once;
-XMP-only fields (e.g. `dc:rights`) are left untouched in `/Info`, and
-`/Info`-only custom keys are left untouched in XMP. `/Info` strings are scalar,
-so the mirror joins `dc:creator` items with `, ` when projecting to `/Author`.
+`SetMetadata` computes the edited packet before changing Info. A
+resource-limit refusal therefore leaves Info alone. Custom Info keys
+alone need no XMP edit. `SetXmp` installs the edited packet and calls
+`applyUpdate` on `ensureInfo()` even for XMP-only changes. This can
+create an empty Info dictionary. Neither setter calls the other.
+
+`/Author` splits at commas with whitespace trimmed and empty items
+discarded. The reverse projection joins authors with a comma and space.
+The `dc:subject` bag stays in XMP. Recognized date strings change
+syntax while retaining the offset. An unrecognized string passes
+through on this path.
+
+For an [exact mirror](2026-09-24-xmp-info-sync-design.md), `SyncMetadata`
+also removes fields absent from the source and reports unreadable
+source dates in `skipped`. Raw writes bypass mirroring. Check the
+[saved document](../notes/2026-12-18-standards-and-document-properties.md#shared-document-properties)
+on both sides.
 
 ### Clearing metadata
 
@@ -353,11 +373,10 @@ page.AddHighlight(opts) ─▶ alloc /Annot dict ─▶ append to page /Annots
                                ├─▶ buildAppearanceXObject(...) ─▶ /AP /N
                                └─▶ MarkupAnnotation wrapper (returned)
 
-doc.SetMetadata(update) ─┬─▶ applyUpdate(/Info, update)        (existing)
-                         └─▶ mirror shared fields ─▶ buildXmp ─▶ /Root /Metadata
+doc.SetMetadata → mirrorMetaToXmp → prepare shared XMP changes
+                → applyUpdate to Info → install prepared packet if present
 
-doc.SetXmp(update) ──────┬─▶ merge over GetXmp() ─▶ buildXmp ─▶ /Root /Metadata
-                         └─▶ mirror shared fields ─▶ /Info
+doc.SetXmp → edit and install XMP → mirrorXmpToMeta → applyUpdate to Info
 
 Save() mark-sweeps /Root (+ /Info) ─▶ new annot/AP/XObject/Metadata objects serialized
 ```

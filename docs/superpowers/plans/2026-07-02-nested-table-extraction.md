@@ -1,12 +1,20 @@
 # Nested Tagged-Table Extraction Implementation Plan
 
+> **Current behavior (`84u`).** [Walk the model](../../../README.md#walk-nested-tables)
+> and [check ownership](../notes/2026-12-18-extraction-fidelity.md#nested-table-ownership)
+> in the HTML and Markdown results. `textForPage` prunes child grids.
+
 > **Historical plan.** [Oriented geometry](../specs/2026-07-02-rotated-skewed-table-extraction-design.md) (`5ct`) is used when extracting tables from page content. Tagged tables use structure first.
 
 > **For agentic workers:** REQUIRED SUB-SKILL: Use superpowers:subagent-driven-development (recommended) or superpowers:executing-plans to implement this plan task-by-task. Steps use checkbox (`- [ ]`) syntax for tracking.
 
-**Goal:** Extract tables nested inside a tagged PDF's `/Table` cells — a `/Table` inside a `TD`/`TH` becomes a child `Table` attached to that cell (recursive, unbounded depth), with its text removed from the parent cell and rendered as an inner `<table>` by `toHtml()`.
+**Goal** — Represent a tagged `Table` under a `TH` or `TD` as an
+entry in `cell.tables`, with its own text, spans and children.
 
-**Architecture:** Add an optional `tables?: Table[]` field to `TableCell` and nest child tables inside the parent cell in `Table.toHtml()` (both in `src/tablemodel.ts`). Give `StructElement.GetText` an optional skip predicate (`src/struct.ts`) so the tagged extractor can compute a cell's text while pruning nested-`Table` subtrees. In `src/tablestruct.ts`, stop `findTables` from descending into a found table (so nested tables are not top-level) and make `buildTable` collect each cell's nearest-enclosed `Table`s and recurse. Geometry-path nesting is deferred to `aspose-pdf-foss-for-ts-e2o`.
+**Architecture** — `findTables` collects outer grids. `collectNested`
+finds the nearest child on each branch and `buildTable` recurses.
+[Ruled nesting](../specs/2026-07-02-geometry-nested-table-extraction-design.md)
+shares the model.
 
 **Tech Stack:** TypeScript (ESM + NodeNext, `strict`), vitest. Zero runtime deps (`node:` built-ins only).
 
@@ -25,7 +33,9 @@
 
 ## Task 1: `tables?` model field + nested `toHtml()`
 
-Add the optional `tables` array to `TableCell` and make `Table.toHtml()` emit each nested table inside the parent cell's `<td>`/`<th>`, after the cell text. Output stays byte-identical for cells with no nested tables. `toMarkdown()` is unchanged (nested tables are omitted; GFM cannot express them).
+Add the optional `tables` array to `TableCell`. HTML embeds each child
+after the parent's own text. Check Markdown for a separate block
+following the parent.
 
 **Files:**
 - Modify: `src/tablemodel.ts` (`TableCell` field; `toHtml` cell emission)
@@ -536,24 +546,14 @@ If it fails, stop and diagnose before continuing.
 
 - [ ] **Step 3: Update the README API row**
 
-In `README.md`, find the `page.GetTables(options?)` table row and append `/tables`
-to the `TableCell` field list. Change the fragment
-`with \`row\`/\`col\`/\`rowSpan\`/\`colSpan\`/\`quad\`/\`text\`)` to
-`with \`row\`/\`col\`/\`rowSpan\`/\`colSpan\`/\`quad\`/\`text\`/\`tables\`)`.
+Verify the [cell model](../../../README.md#walk-nested-tables) and
+the optional `TableCell.tables` field.
 
 - [ ] **Step 4: Update the README limitations note**
 
-In `README.md`, replace the existing table-extraction limitation sentence:
-
-```
-Still out of scope: rotated/skewed tables, and nested or cross-page tagged tables (a nested `/Table` contributes its text to the enclosing cell but is not emitted as its own table).
-```
-
-with:
-
-```
-Nested tables are extracted from the tagged `/Table` tree (a nested `/Table` inside a cell is attached to that cell's `tables` and rendered as an inner `<table>` by `toHtml()`, its text removed from the parent cell); nested detection in the geometry path is not yet implemented. Still out of scope: rotated/skewed tables, cross-page tables, and geometry-path nested tables.
-```
+Document tagged and ruled nesting separately from the borderless
+detector, which flattens subgrids. Link to [rotation](../../../README.md#map-a-rotated-table-to-the-page)
+and [page breaks](../../../README.md#read-a-table-across-pages).
 
 - [ ] **Step 5: Full verification**
 
@@ -563,7 +563,7 @@ Expected: no type errors; entire suite green; `dist/` emitted.
 - [ ] **Step 6: Record the beads memory and close the issue**
 
 ```bash
-bd remember --key nested-table-extraction-shipped "Nested tagged tables shipped (84u). src/tablestruct.ts: findTables now stops descending into a found Table (only outermost tables are top-level); buildTable collects each cell's nearest-enclosed /Table via collectNested and recurses (unbounded depth), attaching them as TableCell.tables (new optional field in tablemodel.ts). Parent cell text uses StructElement.GetText(skip) with skip=(e)=>e.StandardType==='Table' (GetText gained an optional skip predicate in struct.ts; behavior-preserving). Table.toHtml() emits nested <table> inside the parent td/th after the text; non-nested output byte-identical; toMarkdown unchanged (nested omitted). Fixture test/helpers/build-nested-table-pdf.ts (2 levels deep). Geometry-path nesting deferred to e2o (flat detector conflates nesting levels). Cross-page 7ac, rotated 5ct still open."
+bd remember --key nested-table-extraction-shipped "Tagged nesting (84u) stores nearest child grids in TableCell.tables. Child text stays out of parent text. HTML nests the grid. Markdown emits separate blocks. Ruled nesting shipped in e2o."
 bd close aspose-pdf-foss-for-ts-84u
 ```
 
@@ -590,7 +590,7 @@ git status   # MUST show "up to date with origin"
 
 **Spec coverage:**
 - `tables?: Table[]` model field → Task 1. ✓
-- Nested `toHtml()` (inner `<table>`, `toMarkdown` unchanged) → Task 1 + Task 5 integration test. ✓
+- Compare nested HTML with separate Markdown blocks in the serialization tests.
 - Tagged unbounded recursion + top-level invariant (`findTables` stop-descend) → Task 4. ✓
 - Pruned parent-cell text via `GetText` skip predicate → Task 2 (predicate) + Task 4 (use). ✓
 - Nearest-enclosed nested collection (`collectNested`) → Task 4. ✓

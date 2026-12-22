@@ -11,8 +11,9 @@ function patternValue(p: number[]): number {
   return -1;
 }
 
-/** Decode a Code128 LinearBarcode's `modules` back to its payload string.
- *  Inverse of makeCode128; used only to prove the encoder round-trips. */
+/** Recover a Code 128 payload, including set changes, single-character
+ *  A/B shifts and control codes. Shares the encoder's pattern table
+ *  and skips the checksum. Use only for payload round trips. */
 export function decode128(modules: number[]): string {
   // Symbols: [Start][data...][checksum][Stop]. Each is 6 elements except Stop (7).
   const syms: number[] = [];

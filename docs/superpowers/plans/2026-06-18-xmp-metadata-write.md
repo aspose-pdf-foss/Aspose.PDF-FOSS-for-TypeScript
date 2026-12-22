@@ -1,5 +1,15 @@
 # XMP Metadata Write / Sync Implementation Plan
 
+> **Shipped in `82q`.** The current [structured setters](../../../README.md#mirror-document-properties)
+> mirror only supplied shared fields. For reconciliation of all eight,
+> see [`SyncMetadata`](../specs/2026-09-24-xmp-info-sync-design.md).
+> [Verify both stores after saving](../notes/2026-12-18-standards-and-document-properties.md#shared-document-properties).
+>
+> The original merge and build steps below predate [RDF preservation](../specs/2026-09-23-xmp-preserve-on-write-design.md).
+> Today `editXmpPacket` edits the existing model under the document's
+> load limits. `SetMetadata` prepares the packet before updating Info.
+> A refused packet edit must leave Info unchanged.
+
 > **For agentic workers:** REQUIRED SUB-SKILL: Use superpowers:subagent-driven-development (recommended) or superpowers:executing-plans to implement this plan task-by-task. Steps use checkbox (`- [ ]`) syntax for tracking.
 
 **Goal:** Write the document-level XMP packet at `/Root /Metadata` from structured input via `Document.SetXmp(update)`, and keep `/Info` and XMP consistent by auto-mirroring shared fields in both directions (`SetMetadata` → XMP, `SetXmp` → `/Info`).

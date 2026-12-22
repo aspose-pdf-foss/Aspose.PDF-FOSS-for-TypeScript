@@ -1,6 +1,7 @@
 # Complex-text Shaping Phase 3 — Integration Implementation Plan
 
 > **Historical plan.** [`5pz` assessed normalization](../specs/2026-07-10-unicode-normalization-assessment.md) after integration. Check [both input spellings](../notes/2026-12-17-codecs-standards-and-loaders.md#normalization-and-font-coverage) when a font misses combining marks.
+> For `8u0`, use [the current measurement and drawing example](../../../README.md#complex-text-shaping-embedded-opentype-fonts). Pass the resolved run direction through GPOS for [cursive attachment](../notes/2026-12-17-codecs-standards-and-loaders.md#built-in-shaping-and-cursive-attachment).
 
 > **For agentic workers:** REQUIRED SUB-SKILL: Use superpowers:subagent-driven-development (recommended) or superpowers:executing-plans to implement this plan task-by-task. Steps use checkbox (`- [ ]`) syntax for tracking.
 

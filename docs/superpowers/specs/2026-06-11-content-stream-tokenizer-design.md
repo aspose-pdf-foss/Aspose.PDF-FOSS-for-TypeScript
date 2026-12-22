@@ -5,14 +5,11 @@ Date: 2026-06-11
 
 ## Purpose
 
-A foundational subsystem that tokenizes the decoded content-stream bytes
-`Page.Contents` already produces into a faithful, re-serializable stream of
-`(operands, operator)` tuples. It does **not** interpret semantics — it only
-produces the op stream. It is the building block for text extraction
-(`aspose-pdf-foss-for-ts-e37`, `Page.getText()`) and content stamping
-(`aspose-pdf-foss-for-ts-b3y`).
-
-New module: `src/content.ts`. Tests: `test/content.test.ts`.
+[`parseContentStream`](../../../README.md#parse-and-serialize-content-streams)
+turns decoded bytes into a list of operators and operands. `Page.Contents`
+joins the decoded page streams with a newline. Operators can therefore
+use operands from the preceding stream. `Page.GetText()` interprets text
+separately. A `Do` remains a resource invocation in the list.
 
 ## Existing building blocks reused
 
@@ -42,10 +39,14 @@ export interface ContentOp {
 An op stream is `ContentOp[]`. Operators with no operands (`BT`, `ET`, `q`,
 `Q`, `n`, `W`, `h`, ...) get `operands: []`.
 
-## Parsing — `parseContentStream(buf: Uint8Array): ContentOp[]`
+## Parsing and limits
 
-Drive a `Lexer` over `buf`. Maintain a pending operand list; flush it when an
-operator keyword is reached.
+[`ContentLexer`](../../../src/content.ts) counts non-EOF tokens, including
+members of containers and operands that never reach an operator.
+Arrays and dictionaries also consume nesting depth. `LoadLimits.defaults`
+applies unless the caller supplies a policy. A shared mutable counter
+lets a walker charge nested streams to the same `maxContentTokens` limit.
+Each standalone call starts at zero by default.
 
 - `num` / `name` / `str` token → push the operand value onto the pending list.
 - `[` → parse a nested array of operand values (recursively; operands only, no
@@ -59,7 +60,7 @@ operator keyword is reached.
 
 Unknown operators are preserved verbatim — no semantic validation.
 
-### Inline images (`BI` ... `ID` <data> `EI`)
+### Inline images
 
 After the `BI` keyword:
 
@@ -67,11 +68,13 @@ After the `BI` keyword:
    Keys are name tokens; values are ordinary operand values.
 2. Skip exactly one whitespace byte after `ID` (the spec-mandated single
    separator). The raw image data begins there.
-3. Capture raw bytes until the terminating `EI`. If the dict carries `/L` (or
-   `/Length`), use it directly for the data length. Otherwise scan for an `EI`
-   that is preceded by a PDF whitespace byte and followed by whitespace or EOF.
-   This is heuristic because raw image bytes can contain `EI`; it is the
-   standard approach and is documented in the code.
+3. Use `/L` or `/Length` if supplied. Otherwise, for unfiltered stencils
+   and recognized DeviceGray, DeviceRGB or DeviceCMYK data, compute
+   `ceil(width × components × bits / 8) × height`. Each row is byte-aligned.
+4. Accept a nonnegative safe integer length only when `EI` follows the
+   predicted payload and any separator whitespace, with whitespace or EOF
+   after `EI`. Otherwise scan for a whitespace-delimited `EI` (EOF also
+   works after it). An embedded delimiter can fool this fallback.
 
 Emit `{ operator: 'BI', operands: [], inlineImage: { dict, data } }`.
 
@@ -90,33 +93,34 @@ operators and operands as `ops`.
 
 ## API surface
 
-`src/content.ts` exposes pure functions only:
+The [package entry point](../../../src/index.ts) exports these names.
+The optional budget is shown structurally because `ContentTokenBudget`
+is internal.
 
-- `parseContentStream(buf: Uint8Array): ContentOp[]`
+- `parseContentStream(buf: Uint8Array, limits?: LoadLimits, budget?: { tokens: number }): ContentOp[]`
 - `serializeContentStream(ops: ContentOp[]): Uint8Array`
 - the `ContentOp` interface.
 
-No `Page` accessor is added here; the consuming issues (`e37` getText, `b3y`
-stamping) wire it into `Page`.
+Serializing produces standalone bytes. It leaves the page unchanged.
 
 ## Testing — `test/content.test.ts`
 
 - Text block: `BT /F1 24 Tf 100 700 Td (Hello World) Tj ET` → correct
   operators and operands.
 - `TJ` array `[(A) -250 (B)] TJ`.
-- Color `0.5 0.5 0.5 rg`; matrix `q 1 0 0 1 50 50 cm ... Q`; XObject `/Im0 Do`.
+- Matrix `q 1 0 0 1 50 50 cm Q` and XObject `/Im0 Do`.
 - Marked content with nested dict: `/Span <</MCID 0>> BDC ... EMC`.
 - Hex string operand.
 - Inline image BI/ID/EI round-trip, including data bytes that do **not** form a
   whitespace-delimited `EI`.
 - Round-trip property: `parse → serialize → parse` preserves operators and
   operands.
-- A real page's `Page.Contents` (from an existing fixture) parses without error
-  and round-trips.
+- A Flate-compressed page stream yields the expected text operators.
+- [Additional checks](../notes/2026-12-19-content-editing.md#check-the-operator-stream)
+  cover joined streams, a delimiter inside raw samples and token accounting.
 
 ## Out of scope
 
 - Any semantic interpretation (text positioning, color state, transforms).
-- Wiring into `Page` (deferred to consuming issues).
-- Writing modified content back into a page's `/Contents` (deferred to the
-  stamping issue).
+- Writing modified content back into a page's `/Contents`. The
+  [content editor](../../../src/editcontent.ts) tracks the original streams.

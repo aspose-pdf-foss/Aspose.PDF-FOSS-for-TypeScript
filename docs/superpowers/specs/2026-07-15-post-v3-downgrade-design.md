@@ -220,4 +220,7 @@ TDD, vitest, fixture builders in `test/helpers/` per repo convention.
 The [current optimizer](../../../src/optimize.ts) groups font dictionaries
 by their original stream before rewriting it. A common program keeps
 the union of required glyphs, and any simple user protects its names.
-The original issue was filed as `aspose-pdf-foss-for-ts-4hf`.
+The [shared program regression](../notes/2026-12-19-cff-subsetting.md#shared-font-programs)
+for `4hf` checks both outlines after saving. Glyph-name retention and
+outline retention are independent. If any usage scan is incomplete,
+skip the entire program. Report savings once per rewritten stream.

@@ -128,9 +128,15 @@ page properties, shared dictionaries and nested content.
    pages and in referenced Forms. Check both direct references and
    [membership through `/OCGs` or `/VE`](2026-07-01-ocmd-ve-design.md).
 3. **Annotations.** Remove annotations whose `/OC` matches.
-4. **XObjects.** Remove objects directly bound to the deleted group
-   and resources no longer invoked after excision. Clear a matching
-   membership dictionary binding on surviving objects.
+4. **XObjects.** Follow indirect image and Form resources recursively.
+   Record direct `/OC` bindings before rewriting any caller. A
+   [nested Form](../notes/2026-12-19-layer-removal.md#check-a-nested-form)
+   bound directly to the deleted group (`7kf`) loses its object,
+   resource entries and every `Do`. Resolve a draw's name in the
+   calling Form's resources. For objects drawn inside removed blocks,
+   [check surviving invocations](../notes/2026-12-19-layer-removal.md#check-shared-xobjects)
+   before deletion. Clear a matching membership dictionary binding
+   on a surviving object. Each pass tracks visited object numbers.
 5. **Page properties.** [Prune indirect membership dictionaries](../notes/2026-12-19-layer-removal.md#inspect-a-shared-membership-dictionary)
    first (`10p`). Keep other members. Drop entries pointing to newly
    empty dictionaries. Also [drop references straight to the deleted group](../notes/2026-12-19-layer-removal.md#check-a-direct-layer-reference)

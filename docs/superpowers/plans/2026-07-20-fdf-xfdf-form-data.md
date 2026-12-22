@@ -1,5 +1,10 @@
 # FDF / XFDF Form-Data Import & Export Implementation Plan
 
+> `73p` added [annotation exchange](../specs/2026-07-20-xfdf-annotation-roundtrip-design.md)
+> to both containers. Set `annotations: true` in both directions and
+> [check the annotation report](../notes/2026-12-21-review-consolidation.md#exchange-annotations-in-data-files)
+> separately from field results.
+
 > **Current behaviour (upwl.6).** FDF, XFDF, JSON and XML exports can honor NoExport on request. The default still includes eligible values from flagged fields.
 > [README](../../../README.md#exclude-fields-from-form-data-exports) · [Verification](../notes/2026-12-18-form-template-editing.md#appearances-exports-and-saving)
 

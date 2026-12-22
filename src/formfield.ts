@@ -348,6 +348,9 @@ export class Field {
   /** Regenerate this field's appearance stream(s) from its current value, so the
    *  result renders without relying on a viewer honoring /NeedAppearances.
    *  Text and choice appearances clip overflow after painting the border.
+   *  Checkbox and radio widgets keep nonempty normal state dictionaries.
+   *  For missing states, generate Off and infer the marked name from
+   *  /AS, the widget's /Opt entry, /V or the fallback Yes, in that order.
    *  The full value remains available through {@link Value}.
    *  `{ format: true }` draws `FormattedValue` where there is one. A password
    *  field stays masked either way: masking happens inside appearance

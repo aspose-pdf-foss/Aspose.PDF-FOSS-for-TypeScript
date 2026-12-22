@@ -176,8 +176,9 @@ export function tableFromStruct(elem: StructElement, only?: Page,
   return t && t.rows.length ? t : undefined;
 }
 
-/** Extract tables from a page's tagged /Table structure elements. Returns []
- *  when the document is untagged or the page has no Table structure. */
+/** Return the outer tagged tables whose primary page matches this page.
+ *  A region selects by the outer table's center. Follow cell.tables
+ *  for child grids. Returns [] without falling back to geometry. */
 export function extractTaggedTables(doc: Document, page: Page, options: TableExtractOptions = {}): Table[] {
   const root = doc.GetStructTree();
   if (!root) return [];

@@ -282,7 +282,8 @@ export class Page {
     return isDict(r) ? r : undefined;
   }
 
-  /** Decoded content-stream bytes; a /Contents array is joined with '\n'. */
+  /** Decoded bytes in page order, joining /Contents streams with a newline.
+   *  Empty if absent. Pass to `parseContentStream` to inspect operators. */
   get Contents(): Uint8Array {
     const c = this.doc.resolve(this.Dict.get('Contents'));
     const streams: PdfStream[] = [];
@@ -377,7 +378,8 @@ export class Page {
   }
 
   /** Add a /Stamp (rubber-stamp) annotation to this page. Provide exactly one of
-   *  `name` (standard stamp), `text` (custom text), or `image` (JPEG/PNG bytes). */
+   *  `name` (named caption), `text` (custom label), or `image` (encoded
+   *  bytes). The artwork belongs to the annotation's normal appearance. */
   AddStamp(opts: StampAnnotationOptions): StampAnnotation {
     return addStamp(this.doc, this, opts);
   }
@@ -554,8 +556,9 @@ export class Page {
     return addPopup(this.doc, this, opts);
   }
 
-  /** Embedded images reachable from this page's resources, descending into
-   *  Form XObjects; [] when none. */
+  /** Image resources on this page and in nested Form XObjects, one handle
+   *  per resource entry. Returns [] when none. Use GetImagePlacements for
+   *  individual draws and InlineImages for inline image operators. */
   get Images(): ImageInfo[] {
     return collectImages(this.doc, this.Resources, this);
   }
@@ -604,10 +607,15 @@ export class Page {
   }
 
   /** Extract visible text in reading order (default), raw drawing order, or a fixed-pitch grid.
+   *  Reading order infers spaces from gaps between glyph advances.
+   *  Simple fonts index /Widths by character code and Type 0 fonts
+   *  index the descendant's /W by CID. One code can yield several characters.
    *  A rectangle or the CropBox can limit extraction to fully contained glyph advances.
-   *  For Type 0 fonts, `/ToUnicode` takes precedence by code. Adobe collection
-   *  tables fill gaps by CID when available. Reading order follows vertical
-   *  columns top to bottom and right to left. Use raw mode for drawing order.
+   *  `/ToUnicode` takes precedence per code. Simple fonts fall back to
+   *  `/Differences` and the base encoding, including StandardEncoding.
+   *  For Type 0 fonts, Adobe collection tables fill gaps by CID when available.
+   *  Reading order follows vertical columns top to bottom and right to left.
+   *  Use raw mode for drawing order.
    *  Pass `{ actualText: true }` to use marked-content replacement strings.
    *  Returns "" for pages with no text-showing operators.
    *
@@ -688,7 +696,8 @@ export class Page {
    *  rotate the upright table, row and cell corners about the origin
    *  by table.angle radians to recover page coordinates. Pass `options.region` to
    *  restrict to a page-space rectangle, or `options.structure = 'off'` to force
-   *  geometry-only detection. Returns [] when none found. */
+   *  geometry-only detection. Read child grids recursively through
+   *  cell.tables. Only outer tables appear here. Returns [] when none found. */
   GetTables(options?: TableExtractOptions): Table[] {
     return extractTables(this.doc, this, options);
   }
@@ -697,7 +706,9 @@ export class Page {
    *  each carries its subpaths in user space, the CTM at paint time, a
    *  device-space bounding box, resolved fill/stroke color + colorspace family,
    *  fill rule, stroke line width, clip usage, and `Addr` operator span.
-   *  Descends into Form XObjects. Returns [] for pages with no painted paths.
+   *  Descends into Form XObjects. Includes clip-only paths even when
+   *  both paints are null. Extract again after editing. Returns [] when
+   *  no path qualifies. Resource-limit errors propagate.
    *  Content the document's default optional-content configuration HIDES is
    *  absent; pass `{ includeHidden: true }` to read what the file contains
    *  rather than what it shows. */
@@ -770,8 +781,9 @@ export class Page {
 
   /** Rendered width of `text` in points at `fontSize` (default 12) for `font`:
    *  one of the 12 Latin Standard-14 faces (default Helvetica) or an embedded
-   *  font handle from {@link Document.AddFont}. For a shaped embedded font, pass
-   *  `opts` to reflect ligatures and kerning in the width. An ordered
+   *  font handle from {@link Document.AddFont}. Inherits the font's shaping
+   *  default. Pass the same direction, script, language and feature overrides
+   *  as {@link AddText} to include the same glyph advances. An ordered
    *  `fallbackFonts` list selects a covering face per cluster, as in AddText. */
   MeasureText(
     text: string, fontSize = 12, font: AuthoringFont = 'Helvetica',
@@ -782,9 +794,9 @@ export class Page {
 
   /** Stamp `text` at (x, y) in PDF user space. Existing content is preserved.
    *  For an embedded font, {@link StampOptions.shape} (with `dir`/`script`/
-   *  `language`) enables complex-text shaping (bidi/RTL, Arabic joining,
-   *  GSUB/GPOS); it defaults to the font's `AddFont({ shape })` setting and is
-   *  ignored for Standard-14 fonts. */
+   *  `language` and `features`) enables bidi reordering, Arabic joining
+   *  and OpenType substitution and positioning. Supply text in logical
+   *  order. Standard-14 fonts ignore shaping options. */
   AddText(text: string, x: number, y: number, options?: StampOptions): void {
     stampText(this.doc, this, text, x, y, options ?? {});
   }
@@ -831,7 +843,8 @@ export class Page {
    *  first line is too tall, the whole input remains. Set `rotate` to turn
    *  the laid-out lines about (x, y) in degrees, positive counter-clockwise.
    *  Existing content is preserved. Shaping takes the same `shape`, `dir`,
-   *  `script` and `language` options as {@link AddText}.
+   *  `script`, `language` and `features` options as {@link AddText}.
+   *  Each styled span shapes independently within a line.
    *
    *  Pass a {@link TextRun} list instead of a string to mix fonts, sizes, colours
    *  and decorations within the block; the remainder comes back as runs. */
@@ -1030,7 +1043,8 @@ export class Page {
   }
 
   /** Render a standalone SVG string using the page rotation and crop box
-   *  by default. Text and text clips use the viewer's fonts. Vertical runs
+   *  by default. Set `annotations: false` to omit visible annotation and
+   *  widget appearances. Text and text clips use the viewer's fonts. Vertical runs
    *  position a tspan per glyph. Axial and radial shadings use native SVG
    *  gradients. Pattern fills on outline text use a temporary glyph clip.
    *  SVG treats knockout groups as ordinary groups. Use {@link ToImage}
@@ -1109,7 +1123,9 @@ export class Page {
    *  Only RGB PNG, TIFF and WebP support a translucent backdrop.
    *  JPEG supports RGB and gray. Fax TIFF ('g3' or 'g4') requires
    *  `mode: 'bilevel'`.
-   *  The built-in renderer handles text paint and clipping modes, Type 3
+   *  The built-in renderer paints visible annotation and widget appearances
+   *  over page content by default. Set `annotations: false` to omit them.
+   *  It handles text paint and clipping modes, Type 3
    *  glyph procedures, embedded Type 1 outlines and all seven shading types,
    *  including calculator functions in shadings and tint transforms.
    *  In a knockout group each element starts with the group's initial
@@ -1157,7 +1173,9 @@ export class Page {
   /** Generate a barcode and place it in the rectangle [x, y, w, h] (PDF user
    *  space). `spec` selects Code 128, Code 39, EAN-13, UPC-A, EAN-8, QR, PDF417
    *  or Data Matrix. Rendered as filled vector rectangles by default, or a 1-bit
-   *  `/ImageMask` stencil with `{ render: 'raster' }`. Use `tag`, `alt` or
+   *  `/ImageMask` stencil with `{ render: 'raster' }`. The rectangle is
+   *  [x, y, width, height] including any quiet zone. A layer controls
+   *  only the bars or matrix. Use `tag`, `alt` or
    *  `artifact` to mark the symbol and its optional label together. */
   AddBarcode(spec: BarcodeSpec, rect: [number, number, number, number], opts?: AddBarcodeOptions): void {
     addBarcode(this.doc, this, spec, rect, opts ?? {});
@@ -1246,7 +1264,10 @@ export class Page {
 
   /** Immediately redact rectangles `[x0, y0, x1, y1]` in PDF user space.
    *  Remove intersecting glyphs, covered image pixels and supported painted
-   *  paths, then paint an opaque marker. For partial JPEG coverage,
+   *  paths, then paint an opaque marker. A rotated or skewed image uses
+   *  pixel centers inside or on the mapped rectangle. Axis-aligned scaling
+   *  and translation round coverage out to whole pixels.
+   *  For partial JPEG coverage,
    *  reconstruct the image (including all progressive scans) and write
    *  an 8-bit DeviceRGB replacement, even for 12-bit DCT input.
    *  Partially covered inline images stay inline with Flate compression.

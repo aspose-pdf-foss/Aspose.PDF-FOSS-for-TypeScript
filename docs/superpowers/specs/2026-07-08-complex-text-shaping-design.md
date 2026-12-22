@@ -2,14 +2,14 @@
 
 **Issue:** aspose-pdf-foss-for-ts-8u0
 **Date:** 2026-07-08
-**Status:** Approved (brainstorming)
+**Status:** Implemented (`8u0.1`–`8u0.5`). See [authoring examples](../../../README.md#complex-text-shaping-embedded-opentype-fonts) and [direction checks](../notes/2026-12-17-codecs-standards-and-loaders.md#built-in-shaping-and-cursive-attachment).
 
 ## Goal
 
 Shape complex scripts for text authoring (`Page.AddText` / `Page.AddTextBlock`)
 with embedded OpenType fonts: Unicode bidi/RTL reordering, ligatures and
 contextual substitution (GSUB), and positioning/kerning plus mark placement
-(GPOS). Today authoring is one code point → one glyph via `cmap`, LTR only.
+(GPOS). With shaping disabled, authoring retains the direct `cmap` path.
 
 **Acceptance:** `AddText`/`AddTextBlock` shape Arabic and Latin-ligature samples
 correctly (glyph selection + advances + RTL order); opt-in per font; vitest;
@@ -42,8 +42,8 @@ untouched (byte-for-byte identical output).
 | `src/unicode-data.ts` (generated) | Sorted range tables for `Bidi_Class`, `Joining_Type`/`Joining_Group`, `Script`, `Canonical_Combining_Class`, and bracket/mirroring pairs, with binary-search lookups. Emitted by `npm run gen:ucd`. |
 | `src/bidi.ts` | UAX #9 reordering → visual-order level runs; paragraph base-direction detection (`dir: auto` → first-strong P2/P3); script itemization (split runs by Unicode script → OpenType script tag + direction). |
 | `src/otlayout.ts` | Parse `GDEF`/`GSUB`/`GPOS`; apply a feature set to a glyph buffer. |
-| `src/shape.ts` | Orchestrator: `(text, sfnt, {script?, lang?, dir?}) → PositionedGlyph[]`. Ties joining-form feature computation + itemization + OT layout. |
-| `src/otemit.ts` | Convert a `PositionedGlyph[]` run into a minimal `BT…ET` body (`Tf`/`Tm`/`TJ`/`Ts`). (May be folded into `stamp.ts` if small.) |
+| `src/shape.ts` | `shapeText` splits logical input by script and embedding level, selects joining forms and applies layout. It returns visual-order `ShapedRun[]`. |
+| `src/otemit.ts` | Emit positioned glyphs using `Tj`, `TJ` and `Ts`. |
 
 ### Touched existing modules
 
@@ -67,7 +67,8 @@ untouched (byte-for-byte identical output).
 
 ```ts
 interface PositionedGlyph {
-  gid: number;      // glyph id in the embedded font (= CID under Identity-H)
+  gid: number;      // glyph ID in the embedded font
+  code?: number;    // character code when distinct source strings share a glyph
   cluster: number;  // index into the source code-point array (for /ToUnicode + wrap safety)
   xAdvance: number; // font units, post-GPOS
   xOffset: number;  // font units, GPOS placement (marks/cursive)
@@ -79,13 +80,13 @@ interface ShapedRun { glyphs: PositionedGlyph[]; rtl: boolean; }
 `measure()` = Σ `xAdvance` × scale. `encode`/emit consumes the same run, so
 measurement and rendering never diverge.
 
-## Shaping pipeline (`shapeText(text, sfnt, {script?, lang?, dir?})`)
+## Shaping pipeline
 
-1. **Bidi** (`bidi.ts`): decode code points; UAX #9 → level runs in **visual
-   order**. Base direction from `dir` (`auto` = first-strong).
-2. **Itemize**: within each level run, split by Unicode script (and by the
-   font's covered scripts) → segments, each with an OpenType script tag
-   (`arab`, `latn`, …) and direction.
+1. Resolve bidi levels and visual order with `reorderLine`. The base
+   direction defaults to first-strong detection (`dir: 'auto'`).
+2. Itemize logical text by script and split at each level change. Each
+   segment gets a script tag and a direction. An odd level means RTL.
+   `script` and `language` select OpenType layout data.
 3. **Per segment:**
    a. Map the supplied code points through `cmap`. Keep original
       code-point indices as clusters. Skip unmapped characters.
@@ -102,15 +103,16 @@ measurement and rendering never diverge.
       applies.
 4. Concatenate segments in visual order. Arabic/RTL runs are shaped in logical
    order then reversed for visual emission ("shape logical, reverse for RTL").
-5. Record every final `gid` in `EmbeddedFont.usedGids`; build `gid → source code
-   points` for `/ToUnicode` (ligature gid → its component string).
+5. At draw time, record glyph usage for subsetting. Map each emitted
+   character code to its source string in `/ToUnicode`. Distinct codes can
+   select one glyph when different strings share an outline.
 
 ### Wrapping interaction (`AddTextBlock`)
 
-Wrap in **logical order** (measure candidate lines by shaping them), then run the
-full pipeline (bidi reorder + shape) per final line for emission. Line breaks
-occur only at spaces (Arabic non-joining boundaries), so per-line shaping equals
-per-paragraph shaping. `justify` → left fallback for shaped/embedded fonts.
+Measure candidate lines in logical order and shape each final line for
+emission. A styled span is a separate shaping boundary. Use the same
+feature settings when measuring and painting. Embedded fonts fall back
+to left alignment for `justify`.
 
 ## OpenType layout coverage (`otlayout.ts`)
 
@@ -132,14 +134,19 @@ See the [matching and nonmatching examples](../notes/2026-12-17-codecs-standards
 Mark-to-base, 5 Mark-to-ligature (best-effort), 6 Mark-to-mark, 7/8 Contextual/
 chaining (2/3), 9 Extension.
 
+For type 3 (`97x`), pass the resolved run direction through `applyGpos`,
+including nested contextual lookups. Horizontal advances and x offsets
+follow that direction. `RIGHT_TO_LEFT` selects the parent of the vertical
+attachment. Resolve chains before reversing RTL glyphs for emission.
+The `curs` feature is opt-in. See [both direction mismatches](../notes/2026-12-17-codecs-standards-and-loaders.md#built-in-shaping-and-cursive-attachment).
+
 **GDEF:** glyph class def (base/ligature/mark/component) for mark filtering;
 mark-attachment class sets; mark-filtering sets. `LookupFlag` bits honored:
 `IgnoreBaseGlyphs`, `IgnoreLigatures`, `IgnoreMarks`, `MarkAttachmentType`,
 `UseMarkFilteringSet`, `RightToLeft`.
 
-Anything absent/malformed **degrades to a no-op** (buffer passes through), never
-throws — consistent with the library's "unsupported content degrades"
-convention.
+Missing layout tables leave nominal glyphs and advances available. Unsupported
+lookups can be skipped. Resource-limit errors still propagate.
 
 ## Content-stream emission (`otemit.ts`)
 
@@ -160,9 +167,9 @@ around glyphs needing it. When every glyph has zero offsets and zero advance
 delta (plain LTR Latin, no kerning), it collapses to a single `Tj` — **output is
 byte-for-byte identical to today** for non-shaped documents.
 
-`/ToUnicode` is built from the `gid → source code points` cluster map, so shaped/
-ligated/RTL text extracts and copies back as the original Unicode (RTL restored
-to logical order).
+A `/ToUnicode` entry can map one ligature to its source string.
+It cannot by itself restore logical order across runs. For caller-shaped
+clusters, see [marked-content extraction](../../../README.md#supply-a-shaping-engine).
 
 ## API surface
 
@@ -179,8 +186,8 @@ doc.Pages[0].AddText(txt, 72, 680, { font: ar, shape: false });           // for
 doc.Pages[0].AddText(txt, 72, 660, { font: ar, dir: 'rtl', script: 'arab', language: 'ARA' });
 ```
 
-- `AddFontOptions { shape?: boolean }` — default `false` (backward-compatible).
-- `StampOptions` / `TextBlockOptions` gain `shape?: boolean`,
+- `AddFontOptions.shape` defaults to false unless a `shaper` is supplied.
+- `StampOptions` and `TextBlockOptions` accept `shape`, `features`,
   `dir?: 'auto' | 'ltr' | 'rtl'` (default `'auto'`), `script?: string` (OpenType
   tag, default auto per itemization), `language?: string` (OpenType language-
   system tag, default `dflt`). Per-call `shape` overrides the font flag.
@@ -237,14 +244,9 @@ doc.Pages[0].AddText(txt, 72, 660, { font: ar, dir: 'rtl', script: 'arab', langu
   plain Latin with `shape: false` is byte-identical to pre-feature output.
 - `npm run typecheck` + full `npm test` green before closing each phase.
 
-## README updates (i18n note, Phase 3)
+## Authoring guidance
 
-Document, in Features + Limitations:
-
-- `shape` opt-in (per font / per call), `dir`/`script`/`language` options.
-- Supported: Unicode bidi/RTL reordering, Arabic joining + ligatures, GSUB
-  substitution, GPOS kerning + mark positioning, for embedded OpenType fonts.
-- Limitations: no script-specific reordering engines (Indic/SEA/Khmer — generic
-  GSUB/GPOS only); GPOS cursive / mark-to-ligature best-effort; `justify` falls
-  back to left for shaped text; Standard-14 fonts don't shape; one code point →
-  one cluster round-trips via `/ToUnicode`.
+See [built-in shaping](../../../README.md#complex-text-shaping-embedded-opentype-fonts),
+[feature selection](../../../README.md#choose-opentype-features) and
+[caller-supplied shaping](../../../README.md#supply-a-shaping-engine).
+For scripts requiring additional reordering, supply a shaper for the face.

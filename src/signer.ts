@@ -13,7 +13,8 @@ import { parsePkcs12 } from './pkcs12.js';
 export interface SignerOptions {
   /** Digest algorithm for the signature (default `sha256`). */
   digestAlgorithm?: DigestAlgorithm;
-  /** Signature scheme; defaults to one detected from the key/certificate. */
+  /** Detected from the key or certificate by default. EC selects ECDSA
+   *  and an Ed25519 credential selects Ed25519. */
   signatureScheme?: SignatureScheme;
   /** Signing time (`/M`); defaults to now. */
   signingTime?: Date;
@@ -40,6 +41,7 @@ export interface Pkcs12Signer extends SignerOptions {
  *  device. `certificates` is the signer's chain (leaf first), PEM or DER. */
 export interface ExternalSigner extends SignerOptions {
   certificates: (string | Buffer)[];
+  /** Sign the encoded CMS signed attributes using the supplied algorithm. */
   sign: (data: Uint8Array, alg: SigAlg) => Promise<Uint8Array> | Uint8Array;
 }
 
