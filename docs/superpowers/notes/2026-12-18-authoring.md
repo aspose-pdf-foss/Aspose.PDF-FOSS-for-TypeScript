@@ -321,15 +321,24 @@ first reports `dest`. A GoTo action targeting the same page reopens as
 the opening action leaves the named script available. Removing `init`
 twice returns `true` then `false`.
 
+For `w7ma.1`, run `npm test -- test/document-actions.test.ts test/docaction.test.ts test/docjs.test.ts test/sanitize.test.ts`.
+The [event example](../../../README.md#set-document-event-actions)
+deletes WS while retaining DS and WP. The [fixture](../../../test/helpers/build-document-actions.ts)
+uses a stream for WC and shares the indirect dictionary with another
+catalog entry. Inspect that entry after a change. Check `Sanitize()`
+on an independent copy. Five event bindings contribute one dictionary
+to `actions.additionalActions`.
+
 For each conversion below, start with a fresh one-page document. Call
 `SetOpenAction({ type: 'javascript', script: 'var x = 1;' })` and
-`SetJavaScript('hello', 'var y = 2;')`. Convert with default options,
-save and reopen. Read both getters. Viewer execution is unnecessary.
+`SetJavaScript('hello', 'var y = 2;')`. Set all five document events
+to distinct scripts. Convert with default options, save and reopen.
+Read all three getters without running the scripts.
 
-| Conversion | `GetOpenAction()` | `GetJavaScripts()` |
-|---|---|---|
-| `ConvertToPdfA('1b')` | `undefined` | Empty |
-| `ConvertToPdfA('4')` | JavaScript action | `hello` retained |
-| `ConvertToPdfX('4')` | `undefined` | `hello` retained |
+| Conversion | `GetOpenAction()` | `GetJavaScripts()` | `GetDocumentActions()` |
+|---|---|---|---|
+| `ConvertToPdfA('1b')`, `'2b'` or `'3b'` | `undefined` | Empty | `{}` |
+| `ConvertToPdfA('4')` | JavaScript action | `hello` retained | `{}` |
+| `ConvertToPdfX('4')` | `undefined` | `hello` retained | `{}` |
 
 For the font used in a drawing, see [font sourcing verification](2026-12-18-font-sourcing.md).

@@ -13696,10 +13696,16 @@ Source (`src/`):
   embedded files. Payload paths identify shared filespecs across name-tree
   keys and catalog `/AF`. Import validates metadata, hashes and limits before
   it stages the detached objects and catalog changes for `Document` to publish.
-- **docaction.ts**, **nametree.ts** — the catalog has one `/OpenAction`
-  and a separate `/Names/JavaScript` tree (lucg.4). Setting a destination
-  replaces an opening action and vice versa. Removing either leaves named
-  scripts intact. Check both locations after [conversion](docs/superpowers/notes/2026-12-18-authoring.md#catalog-actions).
+- **docaction.ts**, **nametree.ts** — the catalog has one `/OpenAction`,
+  a `/Names/JavaScript` tree (lucg.4) and independent [document events](README.md#set-document-event-actions)
+  in `/AA` (w7ma.1). Setting a destination replaces an opening action
+  and vice versa. Check all three locations after [conversion](docs/superpowers/notes/2026-12-18-authoring.md#catalog-actions).
+  `GetDocumentActions` reads only JavaScript bindings for WC, WS, DS, WP
+  and DP. `SetDocumentActions` stages updates on a shallow copy because
+  an imported dictionary can be shared. Preserve unknown entries, prune
+  the last removal and mark successful edits. Never execute event scripts.
+  [Direct and indirect fixtures](test/document-actions.test.ts) exercise
+  stream text, partial updates, incremental saves and sanitizer counts.
   Annotation actions live under `/A` in **annotation.ts**.
   **Invariant:** nothing here re-derives the action grammar. `encodeAction` and
   `parseStandaloneAction` in `actions.ts` are the one owner — the same rule

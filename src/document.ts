@@ -148,6 +148,7 @@ import { encodeAction, parseStandaloneAction, recordActionVersion, type PdfActio
 import { resolveEmbeddedDestination, type EmbeddedDestinationResult, type GoToEmbeddedAction } from './embeddedgoto.js';
 import {
   OpenAction, readOpenAction, removeOpenAction, setOpenAction, setOpenDestination,
+  DocumentActions, DocumentActionsUpdate, readDocumentActions, setDocumentActions,
   DocumentJavaScript, readDocumentJavaScripts, removeDocumentJavaScript,
   setDocumentJavaScript,
 } from './docaction.js';
@@ -2819,6 +2820,20 @@ export class Document {
   /** Remove the catalog /OpenAction. A no-op when there is none. */
   RemoveOpenAction(): void {
     removeOpenAction(this);
+  }
+
+  /** Inspect the catalog /AA JavaScript bindings without running them.
+   *  Absent, unreadable and unsupported actions are omitted. */
+  GetDocumentActions(): DocumentActions {
+    return readDocumentActions(this);
+  }
+
+  /** Merge viewer scripts for WC (before close), WS/DS (before/after save)
+   *  and WP/DP (before/after print). Use null to remove an event. An empty
+   *  script throws TypeError before any change. Opening and named scripts
+   *  are independent. The library never executes these event bindings. */
+  SetDocumentActions(update: DocumentActionsUpdate): void {
+    setDocumentActions(this, update);
   }
 
   /** Read document scripts in name order from `/Names /JavaScript`.

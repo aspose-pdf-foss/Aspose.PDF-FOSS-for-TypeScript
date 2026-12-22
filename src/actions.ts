@@ -313,7 +313,7 @@ function parseActionDict(
   }
 }
 
-/** A field's additional-actions (/AA), PDF 32000-1 table 197. In practice every
+/** A field's additional-actions (/AA), PDF 32000-1 table 196. In practice every
  *  one of them is a JavaScript action, but any modelled action encodes.
  *
  *  Distinct from an annotation's /A, which is what *activating* it does: a push

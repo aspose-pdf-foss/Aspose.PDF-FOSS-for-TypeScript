@@ -21,6 +21,13 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ### Added
 
+- **[Read and write document event actions](README.md#set-document-event-actions).**
+  `GetDocumentActions()` reads viewer scripts for closing, saving and
+  printing. `SetDocumentActions()` changes only the requested bindings,
+  preserving opening actions, named scripts and private entries. The
+  library never runs event scripts. Tests cover all five events in
+  direct and indirect dictionaries and their removal by `Sanitize()`. (w7ma.1)
+
 - **[Bradley thresholding for TIFF](README.md#apply-bradley-thresholding-to-tiff).**
   Use `binarizeBradley` on a multipage TIFF or set `bradley` when rendering
   a PDF to bilevel TIFF. Local thresholds follow changes in scan brightness.

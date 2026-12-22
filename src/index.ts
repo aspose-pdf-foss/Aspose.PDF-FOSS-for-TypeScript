@@ -256,7 +256,7 @@ export type { StdFont } from './metrics.js';
 export { PageGraphics, VectorGraphics } from './graphics.js';
 export { Template } from './template.js';
 export type { PlaceOptions } from './template.js';
-export type { OpenAction, DocumentJavaScript } from './docaction.js';
+export type { OpenAction, DocumentActions, DocumentActionsUpdate, DocumentJavaScript } from './docaction.js';
 export type {
   ViewerPreferences, ViewerPreferencesUpdate, NonFullScreenPageMode,
   ReadingDirection, PageBoundary, PrintScaling, Duplex, PrintPageRange,

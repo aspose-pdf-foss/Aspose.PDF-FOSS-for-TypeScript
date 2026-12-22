@@ -1,15 +1,12 @@
-// Catalog-level actions: /OpenAction and the /Names /JavaScript tree — what the
-// DOCUMENT does, as opposed to what activating an annotation does, which is
-// annotation.ts's /A. Both halves are small, both write to the catalog, and
-// neither has anything the other lacks, so they share a module rather than
-// making a two-file feature with nothing in either file.
+// Catalog /OpenAction, document events (/AA) and /Names /JavaScript are
+// independent. Reading or setting any of them never runs a script.
 //
 // Nothing here re-derives the action grammar: encodeAction and
 // parseStandaloneAction in actions.ts are the one owner, which is what gives
 // this module the /JS stream read for free.
 import type { Document } from './document.js';
-import { PdfObject, isDict, isName } from './types.js';
-import { encodeAction, parseStandaloneAction, recordActionVersion, type PdfAction } from './actions.js';
+import { PdfObject, isDict, isName, name } from './types.js';
+import { encodeAction, parseStandaloneAction, recordActionVersion, type JavaScriptAction, type PdfAction } from './actions.js';
 import { decodeDest, encodeDest, type PageDest } from './outline.js';
 import {
   collectNameTree, removeNameTreeEntries, upsertNameTreeEntry,
@@ -68,6 +65,58 @@ export function setOpenAction(doc: Document, action: PdfAction): void {
 /** Delete /OpenAction. A no-op when absent. */
 export function removeOpenAction(doc: Document): void {
   doc.catalog().delete('OpenAction');
+}
+
+// ISO 32000-1, table 197. Opening is a separate catalog entry.
+const DOCUMENT_EVENTS = ['WC', 'WS', 'DS', 'WP', 'DP'] as const;
+
+/** Catalog JavaScript actions for close (WC), save (WS/DS) and print
+ *  (WP/DP). W means before the event and D means after it. */
+export type DocumentActions = Partial<Record<typeof DOCUMENT_EVENTS[number], JavaScriptAction>>;
+
+/** Set a binding with script text or a JavaScript action. Use null to
+ *  remove a binding and omit a key to leave it untouched. */
+export type DocumentActionsUpdate = {
+  [K in keyof DocumentActions]?: JavaScriptAction | string | null;
+};
+
+export function readDocumentActions(doc: Document): DocumentActions {
+  const aa = doc.resolve(doc.catalog().get('AA'));
+  const out: DocumentActions = {};
+  if (isDict(aa)) {
+    for (const key of DOCUMENT_EVENTS) {
+      const action = parseStandaloneAction(doc, aa.get(key));
+      if (action?.type === 'javascript') out[key] = action;
+    }
+  }
+  return out;
+}
+
+export function setDocumentActions(doc: Document, update: DocumentActionsUpdate): void {
+  const catalog = doc.catalog();
+  const existing = doc.resolve(catalog.get('AA'));
+  // An indirect /AA can have other owners. Stage every change on a copy
+  // so an invalid script leaves all owners and the PDF version untouched.
+  const aa = new Map(isDict(existing) ? existing : undefined);
+  let added = false;
+  for (const key of DOCUMENT_EVENTS) {
+    if (!Object.hasOwn(update, key)) continue;
+    const value = update[key];
+    if (value === undefined) continue;
+    if (value === null) {
+      aa.delete(key);
+      continue;
+    }
+    const action = typeof value === 'string' ? { type: 'javascript' as const, script: value } : value;
+    if (action.type !== 'javascript') throw new TypeError(`Document event ${key} requires a JavaScript action`);
+    aa.set(key, encodeAction(doc, action));
+    added = true;
+  }
+  if (!added && (!isDict(existing) || aa.size === existing.size)) return;
+  if (aa.size) catalog.set('AA', aa);
+  else catalog.delete('AA');
+  if (added && Number(doc.Version) < 1.4) catalog.set('Version', name('1.4'));
+  doc.markModified();
 }
 
 /** One entry of the document-level JavaScript name tree. */

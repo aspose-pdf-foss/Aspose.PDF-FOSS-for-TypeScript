@@ -54,6 +54,7 @@ PDF 2.0 migration.
   - [Choose a PDF/X output condition](#choose-a-pdfx-output-condition)
   - [Sign with CAdES attributes](#sign-with-cades-attributes)
   - [Validate and convert PDF/A-4](#validate-and-convert-pdfa-4)
+  - [Set document event actions](#set-document-event-actions)
   - [Set viewer preferences](#set-viewer-preferences)
   - [Set page mode and page layout](#set-page-mode-and-page-layout)
   - [Add page transitions](#add-page-transitions)
@@ -509,7 +510,7 @@ configure [field actions](#set-field-actions), set [text editing flags](#set-tex
 - **[Named destinations](#manage-named-destinations)** — Give a page and
   view a stable name that bookmarks and links can share. `SetNamedDestination`
   takes a one-based page number in its `PageDest` argument.
-- **[Open behaviour and document JavaScript](#set-document-open-behaviour-and-document-level-javascript)** — Set one initial destination or action. Manage named scripts separately. Opening a PDF in the library does not run them.
+- **[Open behaviour and document JavaScript](#set-document-open-behaviour-and-document-level-javascript)** — Set one initial destination or action. Manage named scripts and [close, save and print events](#set-document-event-actions) independently. Opening a PDF in the library does not run them.
 - **[Viewer preferences](#set-viewer-preferences)** — Read or merge the 17 window,
   reading and printing preferences. Choose the [initial panel and layout](#set-page-mode-and-page-layout)
   separately on the catalog.
@@ -9250,6 +9251,55 @@ PDF/X conversion removes a JavaScript opening action but leaves the named
 script tree. To remove scripts explicitly, use `RemoveJavaScript` for each
 name or review the broader [sanitisation options](#remove-hidden-data).
 
+### Set document event actions
+
+Bind JavaScript to viewer events with `SetDocumentActions`. The keys
+match the catalog's `/AA` dictionary in [ISO 32000-1, Table 197](https://opensource.adobe.com/dc-acrobat-sdk-docs/standards/pdfstandards/pdf/PDF32000_2008.pdf#page=425).
+
+| Event | Before | After |
+|---|---|---|
+| Close | `WC` | — |
+| Save | `WS` | `DS` |
+| Print | `WP` | `DP` |
+
+```ts
+import { Document } from '@asposefoss/pdf';
+
+const doc = Document.New();
+doc.AddPage();
+doc.SetDocumentActions({
+  WS: 'console.println("Saving");',
+  DS: { type: 'javascript', script: 'console.println("Saved");' },
+  WP: 'console.println("Printing");',
+});
+doc.SetDocumentActions({ WS: null }); // Keep DS and WP
+const reopened = Document.Open(doc.Save());
+const events = reopened.GetDocumentActions();
+console.log(events.WS);         // undefined
+console.log(events.DS?.script); // console.println("Saved");
+reopened.Close();
+doc.Close();
+```
+
+The library stores these scripts without executing them, even on
+`Save()` or `Close()`. Viewer support and settings determine whether
+they run. The first binding raises an older PDF's effective version to
+at least 1.4. Manage [the opening entry and named scripts](#set-document-open-behaviour-and-document-level-javascript)
+separately.
+
+`GetDocumentActions()` returns a snapshot of readable JavaScript actions,
+including scripts stored in streams. An absent or unsupported entry is
+omitted. Pass script text or a `JavaScriptAction` to replace a binding,
+`null` to remove it, or omit it to keep it. An empty script or another
+action type throws `TypeError` before any binding changes. Unknown entries
+survive edits. Only the update object's own event keys apply.
+Removing the last entry removes the dictionary.
+
+Default PDF/A and PDF/X conversion removes these event bindings.
+[Sanitization](#remove-hidden-data) removes the entire catalog `/AA`
+by default and counts it once in `actions.additionalActions`. Use
+`Sanitize({ actions: false })` to keep document actions.
+
 ### Set Viewer Preferences
 
 Use `doc.SetViewerPreferences(update)` to merge the catalog's opening and
@@ -14003,7 +14053,7 @@ Use a fresh signal for a retry.
 
 The public entry points are organized around `Document` and `Page` (the core object model),
 `StdFont`/`EmbeddedFont` (text authoring), `Annotation` and `Field` (interactive content), and
-per-capability builders such as `PageGraphics`, `Flow` and `Table` — 703 public types plus 190
+per-capability builders such as `PageGraphics`, `Flow` and `Table` — 705 public types plus 190
 functions, classes and constants, grouped below by capability. Every name `index.ts` exports appears in one
 of these tables.
 
@@ -14115,7 +14165,7 @@ for work-unit boundaries and mutation/lifetime rules.
 | `InlineImageInfo` | An [inline operator](#remove-an-inline-image) with `Addr`, a normalized `Dict`, dimensions, encoded `RawData`, `Decode()` and `Remove()`. |
 | `InvalidPasswordError` | Class with 1 method. |
 | `HideAction` | [`hide`](#control-layer-and-annotation-visibility) accepts annotation handles and field names in `targets`. Set `hide: false` to show them. |
-| `JavaScriptAction` | A JavaScript action. |
+| `JavaScriptAction` | Script data with `type: 'javascript'` and `script: string`. Used for [document events](#set-document-event-actions) and other viewer actions. |
 | `JpxDecodeOptions` | Set `recover: true` to [recover complete packets](#recover-a-truncated-jpeg-2000-image) from a truncated tile. Defaults to strict decoding. |
 | `JpxImage` | Codestream `width`, `height` and first component source `bitDepth`. `comps` counts the interleaved 8-bit colour channels in `data`. Declared opacity adds `alpha` (one byte per pixel) and `premultiplied` (boolean). A partial result includes `recovery`. |
 | `JpxRecovery` | `reason` is `truncated-header` or `truncated-body`. `completePackets` includes empty packets. `totalPackets` is the expected count for that tile. `packetOffset` counts bytes before the discarded packet across that tile's payloads, excluding tile-part headers and packed headers. |
@@ -14263,7 +14313,9 @@ for work-unit boundaries and mutation/lifetime rules.
 | `DecorationOptions` | The decoration options shared by every text-authoring options type. |
 | `DecorationStyle` | A rule drawn beneath (underline) or through (strikethrough) the text. |
 | `DocumentFont` | One font of `doc.Fonts`: `name`, `subsetTag`, `subtype`, `descendantSubtype`, `embedded`, `program`, `encoding`, `customEncoding`, `declaredOn` and `usedOn` pages, and the live `dict`. |
-| `DocumentJavaScript` | One named script with string fields `name` and `script`. Independent of `OpenAction`. |
+| `DocumentActions` | [Document event bindings](#set-document-event-actions) keyed by `WC`, `WS`, `DS`, `WP` and `DP`. Each present value is a `JavaScriptAction`. |
+| `DocumentActionsUpdate` | Set an event with script text or a `JavaScriptAction`, remove it with `null`, or leave it unchanged with `undefined`. |
+| `DocumentJavaScript` | One named script with string fields `name` and `script`. Independent of `OpenAction` and `DocumentActions`. |
 | `DocumentTimestampReport` | [Standalone timestamp](#append-and-verify-a-document-timestamp) field `name`, token verdict and time in `timestamp`, optional `signerCert`, `coversWholeFile`, `modifications` and `structureFindings`. |
 | `DrPruneResult` | Removed AcroForm resource keys, bytes saved, and the reason if the pass was skipped. |
 | `DssEntry` | Per-signature validation data to embed under one `/VRI` entry. |
@@ -15496,6 +15548,8 @@ method and property grouped by the object it belongs to, each with a one-line de
 | `doc.RemoveNamedDestination(name)` | Remove the name from both stores. An absent name is a no-op. Returns `void`. |
 | `doc.GetOpenAction()` | Read the [catalog opening behaviour](#set-document-open-behaviour-and-document-level-javascript) as `OpenAction`. Absent and unsupported entries return `undefined`. |
 | `doc.SetOpenDestination(dest)` / `doc.SetOpenAction(action)` / `doc.RemoveOpenAction()` | Replace the single opening entry with a 1-based page destination (default Fit) or a `PdfAction`, or remove it. |
+| `doc.GetDocumentActions()` | Return a `DocumentActions` snapshot of [close, save and print scripts](#set-document-event-actions) without executing them. |
+| `doc.SetDocumentActions(update)` | Merge a `DocumentActionsUpdate` into catalog `/AA`. Returns `void`. |
 | `doc.GetJavaScripts()` | Return `DocumentJavaScript[]` sorted by name. Skips entries that cannot be read as JavaScript actions. |
 | `doc.SetJavaScript(name, script)` / `doc.RemoveJavaScript(name)` | Insert or replace a named script. Removal returns true if the name existed. |
 | `doc.GetViewerPreferences()` / `doc.SetViewerPreferences(update)` | Read stated `ViewerPreferences` or merge a validated `ViewerPreferencesUpdate`. See [window and print settings](#set-viewer-preferences). |
@@ -16208,7 +16262,7 @@ It does not provide a general JavaScript runtime.
 
 | Goal | Request | Result or limit |
 |---|---|---|
-| Inspect scripts a viewer might run | [`doc.GetOpenAction()` and `doc.GetJavaScripts()`](#set-document-open-behaviour-and-document-level-javascript) | The opening action and named scripts are independent. Check field actions separately. Removing one named script leaves other actions in place. |
+| Inspect scripts a viewer might run | [`doc.GetOpenAction()` and `doc.GetJavaScripts()`](#set-document-open-behaviour-and-document-level-javascript), plus [`doc.GetDocumentActions()`](#set-document-event-actions) | The opening entry, named scripts and event bindings are independent. Check field actions separately. |
 | Apply standard AcroForm rules | [`form.Recalculate()`, `form.CheckValues()` or `form.EnforceRules = true`](#recalculate-and-format-a-filled-form) | Native AForm recognition accepts one supported call with literal arguments. Checking reports rejections. Enforcement can refuse a value without rewriting it. |
 | Calculate or format custom expressions | [`customScripts: true`](#enable-custom-calculations-and-formats) on the relevant call | A limited interpreter can use named helpers. Check `unrecognised` after calculation. Failed calculations retain the old value. |
 | Update totals while saving | [`doc.Save({ recalculate: true })`](#recalculate-form-fields-on-save) | Opt in at save time. Calculations can change values in memory, including in signed documents. |
