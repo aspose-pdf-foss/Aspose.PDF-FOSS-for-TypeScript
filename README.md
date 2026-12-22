@@ -64,6 +64,7 @@ PDF 2.0 migration.
   - [Convert colours to gray, RGB or CMYK](#convert-colours-to-gray-rgb-or-cmyk)
   - [Use an ICC destination profile for CMYK](#use-an-icc-destination-profile-for-cmyk)
   - [Embed registered fonts during standards conversion](#embed-registered-fonts-during-standards-conversion)
+  - [Encode extracted text as bytes](#encode-extracted-text-as-bytes)
   - [Read CJK text and vertical columns](#read-cjk-text-and-vertical-columns)
   - [Inspect legacy fonts and calculator functions](#inspect-legacy-fonts-and-calculator-functions)
   - [Rotate a wrapped text block](#rotate-a-wrapped-text-block)
@@ -109,6 +110,8 @@ PDF 2.0 migration.
   - [Read emphasis and script position](#read-emphasis-and-script-position)
   - [Distinguish ruled tables from cards](#distinguish-ruled-tables-from-cards)
   - [Detect a borderless table](#detect-a-borderless-table)
+  - [Mix fixed and percentage page margins](#mix-fixed-and-percentage-page-margins)
+  - [Place matching pages from multiple PDFs on one sheet](#place-matching-pages-from-multiple-pdfs-on-one-sheet)
   - [Frame pages on a proof sheet](#frame-pages-on-a-proof-sheet)
   - [Render HTML to PDF](#render-html-to-pdf)
   - [Use stylesheet fonts in HTML import](#use-stylesheet-fonts-in-html-import)
@@ -411,7 +414,8 @@ flowchart TD
   of blocks, lines and fragments. All three exclude switched-off layers by
   default. Pass `{ includeHidden: true }` to include them. Hidden glyphs
   still advance the pen. Text replacement and redaction also inspect hidden
-  occurrences.
+  occurrences. Use [`encodeTextBytes()`](#encode-extracted-text-as-bytes) to
+  export the string in a specific encoding.
 - **[Composite fonts and vertical writing](#read-cjk-text-and-vertical-columns)** —
   The library resolves embedded encoding maps and 195 predefined Adobe
   CMaps. Five character collections supply Unicode when `/ToUnicode` is
@@ -2070,6 +2074,7 @@ controls the revisions **inside** a PDF.
 | Goal | Use | Result |
 |---|---|---|
 | Combine entire PDFs for further editing | [`Document.Merge(...docs)`](#check-bookmarks-and-attachments-after-merging) | A new, independent `Document`. You can close the inputs after the call. |
+| View corresponding pages together | [`Document.ComposePages([a, b, c])`](#place-matching-pages-from-multiple-pdfs-on-one-sheet) | A new sheet for each page number, with a blank slot where a source runs out. |
 | Write a combined PDF directly to disk | [`mergePdfFiles`](#merge-pdf-files-on-disk) | An asynchronous full write with the same merge rules. The helper manages the input files. |
 | Keep an existing document's catalog settings | `Append` or `InsertPages` | Adds pages to that document and returns their one-based numbers. |
 | Copy a subset or repeat a page | `ExtractPages` | A new document with links retargeted to the selected pages. |
@@ -5255,6 +5260,37 @@ reader that ignores raw HTML can lose the formatting. For fill colour,
 inspect `GlyphEvent.color` with `visitContent` or a [search hit](#search-text).
 Values are RGB bytes. An absent value means black. One fragment can span
 a colour change.
+
+### Encode extracted text as bytes
+
+Pass the string from `page.GetText()` to `encodeTextBytes` to produce a
+`Uint8Array`. The default is UTF-8 with the original line endings and
+no added byte order mark (BOM). Choose extraction options on the page
+before encoding.
+
+```ts
+import { encodeTextBytes } from '@asposefoss/pdf';
+
+const text = '“€”\n'; // Or page.GetText()
+const bytes = encodeTextBytes(text, {
+  encoding: 'windows-1252',
+  lineEndings: 'crlf',
+  unmappable: 'error',
+});
+console.log(Array.from(bytes)); // [147, 128, 148, 13, 10]
+```
+
+| Option | Behaviour |
+|---|---|
+| `encoding` | Choose `'utf-8'`, `'utf-16le'`, `'utf-16be'`, `'latin1'` or `'windows-1252'`. Latin-1 maps U+0000 through U+00FF directly. Windows-1252 maps the euro sign and smart quotes into the 0x80–0x9F range. |
+| `bom` | Set `true` to prepend a Unicode BOM, even for empty input. An existing U+FEFF in the text remains part of the content. Latin-1 and Windows-1252 reject `bom: true` with `TypeError`. |
+| `lineEndings` | Keep `'preserve'` or choose `'lf'`, `'crlf'` or `'cr'`. Conversion treats CRLF as one break and also handles lone CR and LF. It never adds a final newline. |
+| `unmappable` | The default `'replace'` writes one `?` per unrepresentable code point in legacy encodings. Unicode output replaces lone surrogates with U+FFFD. Choose `'error'` to throw `UnsupportedFeatureError` on the first such character. |
+
+For a UTF-16 file with a little-endian BOM, use
+`encodeTextBytes(text, { encoding: 'utf-16le', bom: true })`.
+When exporting multiple pages to one file, join their strings with
+your preferred separator before encoding so the file has a single BOM.
 
 ### Read CJK Text and Vertical Columns
 
@@ -8817,6 +8853,8 @@ edit the existing page. Choose according to what should move.
 | `page.Resize(box, { scaleContent: true })` | Also map the old CropBox onto the new one. Unequal horizontal and vertical scale factors can distort the artwork. |
 | `page.Scale(factor)` | Multiply content and box coordinates about `(0, 0)` by the same positive finite factor. An offset origin moves too. |
 | [`doc.ResizePages(pages, box)`](#resize-pages-with-interactive-geometry) | Fit selected pages and move annotations and incoming local destinations with the content. |
+| [`doc.ResizePageContents(pages, rules)`](#mix-fixed-and-percentage-page-margins) | Set displayed page dimensions and fit the content between the requested margins. |
+| [`doc.AddPageMargins(pages, margins)`](#mix-fixed-and-percentage-page-margins) | Enlarge each displayed page around its content, keeping the original scale. |
 
 ```ts
 import { Document, PageFormat } from '@asposefoss/pdf';
@@ -8844,6 +8882,56 @@ doc.ResizePages([1, 3], [0, 0, 612, 792]);
 Each page uses its own CropBox and retains its rotation. A highlight follows
 its text, and a bookmark or a link from page 2 follows its target on page 3.
 Explicit BleedBox, TrimBox and ArtBox values retain their original coordinates.
+
+### Mix fixed and percentage page margins
+
+Use `ResizePageContents` to fit artwork into a page of a specified size.
+Use `AddPageMargins` when you need extra paper around the existing artwork.
+Both interpret left, right, top and bottom as you see them after rotation.
+
+```ts
+import { Document, PageFormat } from '@asposefoss/pdf';
+
+const size = PageFormat.custom(400, 600);
+const doc = Document.New(size);
+doc.AddPage(size);
+doc.Pages.forEach(page => page.AddText('Proof', 30, 500));
+
+doc.ResizePageContents([1], {
+  pageWidth: { percent: 125 }, left: { percent: 10 }, right: 30,
+  contentHeight: 540, top: 'auto', bottom: 'auto',
+});
+doc.AddPageMargins([2], { left: { percent: 10 }, right: 30 });
+console.log(doc.Pages.map(p => p.CropBox));
+// [[0, 0, 500, 600], [0, 0, 470, 600]]
+```
+
+Page 1 grows to 500 units wide. The left margin takes 50 units, leaving
+420 for the content. The top and bottom margins share the remaining 60
+units equally. Page 2 keeps its 400-unit content width and adds 40 units
+on the left and 30 on the right.
+
+A number gives PDF user units. `{ percent: 10 }` means 10%. An omitted
+dimension means `'auto'`. Each axis is resolved separately.
+
+| Dimension | Percentage basis | Automatic value |
+|---|---|---|
+| `pageWidth`, `pageHeight` | Original displayed CropBox | Keep that dimension |
+| `contentWidth`, `contentHeight` | New displayed page | Fill the space after fixed margins |
+| Margins in `ResizePageContents` | New displayed page | Share the space left by a specified content size, or zero when content fills the space |
+| Margins in `AddPageMargins` | Original displayed CropBox | Zero |
+
+Set all three dimensions on an axis only if they add up to the page
+size. Margins must be nonnegative and content must have positive area.
+Different horizontal and vertical scale factors can change proportions.
+
+Both methods edit the selected 1-based pages once, even if repeated.
+An empty selection changes nothing. Invalid geometry on any selected
+page prevents the whole edit. The new MediaBox and CropBox start at
+`[0, 0]` in PDF coordinates and keep the original rotation. Links, widgets
+and incoming local destinations move with the content. Explicit BleedBox,
+TrimBox and ArtBox entries stay unchanged. Artwork outside the old crop
+stays clipped, though the underlying data remains in the PDF.
 
 ### Read and Write Outlines (Bookmarks)
 
@@ -9404,6 +9492,43 @@ Preferences are hints. Saving creates two pages and submits no jobs.
 The host handles printer selection, copies, submission and cancellation.
 The [Windows virtual-printer proof](docs/superpowers/specs/2026-12-16-host-print-adapter-design.md)
 runs outside the package. A native adapter remains deferred.
+
+#### Place matching pages from multiple PDFs on one sheet
+
+Use `Document.ComposePages` for parallel editions or proofs. Sheet 1
+contains page 1 of each source, sheet 2 contains page 2 of each source,
+and so on through the longest input. The original documents stay unchanged.
+
+```ts
+import { Document, PageFormat } from '@asposefoss/pdf';
+
+const left = Document.New(PageFormat.custom(200, 300));
+left.Pages[0].AddText('First edition', 20, 230);
+left.AddPage(PageFormat.custom(200, 300)).page.AddText('Appendix', 20, 230);
+const right = Document.New(PageFormat.custom(180, 240));
+right.Pages[0].AddText('Second edition', 20, 190);
+
+const proofs = Document.ComposePages([left, right]);
+console.log(proofs.Pages[1].MediaBox); // [0, 0, 380, 300]
+const proofPdf = proofs.Save();
+```
+
+By default, pages run left to right with their tops aligned. Pass
+`{ direction: 'vertical' }` to stack them from top to bottom with their
+left edges aligned. Each page keeps its displayed CropBox size and
+rotation. Sheet sizes can vary as the source pages change.
+
+The default `missing: 'blank'` reserves the displayed size of the missing
+source's **first page**. In the example the appendix has a blank 180 × 240
+slot on its right. A source with no pages takes no space. Set
+`missing: 'error'` to require equal page counts. Both modes require at
+least one page across the inputs.
+
+Only page content and its resources are placed. Links, comments, widget
+appearances, fields, document actions and structure trees are omitted.
+To include visible marks or field values, [flatten their appearances](#flatten-annotations-and-forms)
+on a copy before composing. Cropping can leave hidden text in the copied
+streams. Use [redaction](#redact-matching-text) to remove sensitive content.
 
 #### Frame pages on a proof sheet
 
@@ -14095,7 +14220,7 @@ Use a fresh signal for a retry.
 
 The public entry points are organized around `Document` and `Page` (the core object model),
 `StdFont`/`EmbeddedFont` (text authoring), `Annotation` and `Field` (interactive content), and
-per-capability builders such as `PageGraphics`, `Flow` and `Table` — 706 public types plus 191
+per-capability builders such as `PageGraphics`, `Flow` and `Table` — 711 public types plus 192
 functions, classes and constants, grouped below by capability. Every name `index.ts` exports appears in one
 of these tables.
 
@@ -14179,6 +14304,7 @@ for work-unit boundaries and mutation/lifetime rules.
 | `ComparisonMarkupResult` | An independently editable marked document and the text comparison used to annotate it. |
 | `ComparisonPdfOptions` | Optional report title, unchanged context length, and font bytes for the PDF writer. |
 | `ComposeImagesOptions` | Required `mode` (`'horizontal'`, `'vertical'` or `'tiff'`) and optional `limits` (defaults to `LoadLimits.defaults`). |
+| `ComposePagesOptions` | Choose [sheet direction](#place-matching-pages-from-multiple-pdfs-on-one-sheet) (`'horizontal'` or `'vertical'`) and how to handle missing pages (`'blank'` or `'error'`). |
 | `ContactSheetOptions` | Optional ordered 1-based `pages` (default all), maximum `columns` (3), thumbnail `maxSize` (160 px), `margin` (8 px) and `annotations` (true). |
 | `ContentItem` | A marked-content reference owned by a structure element. |
 | `ConvertCategory` | A category of document changes that a standards conversion can report or preserve. |
@@ -14229,6 +14355,9 @@ for work-unit boundaries and mutation/lifetime rules.
 | `ColumnStackReport` | 1-based `page` and left-to-right `columns` with line counts and translations (`lines`, `dx`, `dy`). A skipped page has an empty column list and a `skipped` reason. |
 | `ColumnStackSkipReason` | Reason [column stacking](#stack-columns-on-a-page) was declined, such as `ambiguous-columns`, `insufficient-space`, `annotations` or `destination`. |
 | `PageGapMove` | Block bounds `from` and `to`, original `gapBefore`, amount `removed` at this gap and cumulative upward `shift`. |
+| `PageDimension` | A number in PDF user units, `{ percent: number }` or `'auto'`. See [percentage bases](#mix-fixed-and-percentage-page-margins). |
+| `PageMargins` | Optional `left`, `right`, `top` and `bottom` values of type `PageDimension` in displayed space. |
+| `PageResizeRules` | Extends `PageMargins` with optional `pageWidth`, `pageHeight`, `contentWidth` and `contentHeight`. |
 | `PageGapReport` | 1-based `page`, optional `normalGap`, proposed or applied `moves` and a `skipped` array with a `reason` and optional `bounds` per entry. |
 | `PageGapSkipReason` | [Reason for exclusion](#preview-and-close-gaps-on-a-page). A `fixed-content` entry can coexist with moves. A `fixed-obstacle` blocks the edit. |
 | `PageGraphics` | A page-bound `VectorGraphics` builder. [Mark content or decoration](#tag-drawings-and-mark-decoration) before calling `apply()` once to append the drawing. |
@@ -14585,6 +14714,7 @@ for work-unit boundaries and mutation/lifetime rules.
 | `TableStitchOptions` | Set `stitch: false` to read per-page tables without changing the PDF. For tagging, use [`AutoTagOptions.stitch`](#check-tables-across-page-breaks). |
 | `TargetSpace` | The device space a conversion targets: `gray`, `rgb` or `cmyk`. |
 | `TextBlock` | A paragraph-like cluster of consecutive lines, ordered top-to-bottom. |
+| `TextByteOptions` | Choose the [plain-text encoding](#encode-extracted-text-as-bytes), BOM, line endings and unmappable character policy. |
 | `ExtractedParagraph` | A paragraph with its text, lines, source page number, bounds, and any joined continuations. |
 | `ParagraphContinuation` | A joined paragraph segment with its 1-based page number, page-space bounds (`quad`), and lines. |
 | `ParagraphReadOptions` | Set `joinContinuations` to follow prose across column or page breaks. Set `includeHidden` to include switched-off layers. |
@@ -15555,6 +15685,7 @@ method and property grouped by the object it belongs to, each with a one-line de
 | `PlainTextOptions` | Page format/margins, font, size, leading, RGB color, tab width, title and operation controls for `doc.AddPlainText` |
 | `TextFileOptions` | Plain-text layout, `encoding` and `overwrite`. Supply a Standard-14 `font` or embedded `fontData` bytes, never both. |
 | `Document.Merge(...docs)` | Create an independent `Document` with [bookmarks, destinations, attachments](#check-bookmarks-and-attachments-after-merging), editable fields and [compatible XFA packets and page masters](#merge-compatible-xfa-forms). The first input supplies XMP and opening settings. |
+| `Document.ComposePages(sources, options?)` | Return a new `Document` with [matching pages on each sheet](#place-matching-pages-from-multiple-pdfs-on-one-sheet). Accepts `readonly Document[]` and `ComposePagesOptions`. |
 | `doc.loadLimits` | The `LoadLimits` the document was opened under — the caller's, else `LoadLimits.defaults` |
 | `doc.Pages` | `Page[]` in document order |
 | `doc.GetStructTree()` / `doc.CreateStructTree()` / `doc.IsTagged` | Read the structure root (or `null`), create or reuse it and mark the document tagged, or inspect the catalog's tagged flag. |
@@ -15678,6 +15809,8 @@ method and property grouped by the object it belongs to, each with a one-line de
 | `page.RemoveAllText()` | Remove text-show operations and associated `ActualText` from the page and its drawn Forms. Text used for clipping prevents the edit. |
 | `page.Resize(box, opts?)` | Set MediaBox and CropBox to [new corners](#resize-or-scale-a-page). Pass `scaleContent: true` to fill the box. Leaves BleedBox, TrimBox and ArtBox unchanged. Returns `void`. |
 | `doc.ResizePages(pages, box)` | Fit each selected page's CropBox and content to `[left, bottom, right, top]` in unrotated page coordinates. Updates MediaBox, CropBox, annotation geometry and incoming local destinations together. Page numbers are one-based, duplicates count once, and an empty selection is valid. The batch is validated before edits. |
+| `doc.ResizePageContents(pages, rules)` | Fit selected pages with [displayed dimensions and margins](#mix-fixed-and-percentage-page-margins). Takes 1-based page numbers and `PageResizeRules`. Returns `void`. |
+| `doc.AddPageMargins(pages, margins)` | [Grow the sheet at the original scale](#mix-fixed-and-percentage-page-margins). Takes 1-based page numbers and `PageMargins`. Returns `void`. |
 | `page.AnalyzeGaps(options?)` | Preview [vertical moves](#preview-and-close-gaps-on-a-page) on a single-column page. Returns a `PageGapReport`. |
 | `page.CompactGaps(options?)` | Recheck the page with the supplied `PageGapOptions` and close eligible gaps. Returns a `PageGapReport` for the edit. |
 | `page.AnalyzeColumns()` | Preview the reading order and placement of [two or three columns](#stack-columns-on-a-page). Returns a `ColumnStackReport`. |
@@ -15877,6 +16010,7 @@ method and property grouped by the object it belongs to, each with a one-line de
 | `doc.ToThumbnails(options)` | Render every page to an encoded image in document order (`Uint8Array[]`), or `[]` for an empty document. Required `{ maxSize }` bounds both pixel dimensions; the longest edge equals it, including enlargement, and aspect ratio is preserved subject to rounding with a one-pixel minimum. Crop box and rotation apply; `{ box: 'media' }` selects the media box. Other image options follow `ToImage`, including format (PNG by default), background and annotations. Invalid sizing or zero/non-finite viewports throw `TypeError` before rendering. |
 | `doc.ToContactSheet(options?)` | Render selected pages as one labeled RGB PNG (`Uint8Array`). Preserves page order and repeats. Requires at least one valid page and checks the entire grid against `maxCanvasPixels`. |
 | `doc.ExportReadingOrder(options?)` | Export versioned mixed-content blocks in reading order with locations and optional figure assets → `ReadingOrderExport`. |
+| `encodeTextBytes(text, options?)` | Encode a string as a `Uint8Array` with optional [`TextByteOptions`](#encode-extracted-text-as-bytes). |
 | `doc.ExportTextRecords(options?)` / `doc.ExportTextRecordsCsv(options?)` | Export positioned words or query matches with source page numbers, offsets and surrounding context. Returns `TextRecordsExport` or a CSV string. |
 | `doc.AddImagePages(data, options?)` | [Append PDF pages](#import-scans-at-their-recorded-size) from TIFF, GIF or WebP frames or a single JPEG, PNG or BMP. Zero-based `frames` are sorted and deduplicated. Returns `AddImagePagesResult` and throws if no selected frame decodes. |
 | `page.Images` | `ImageInfo[]` of embedded images (recurses into Form XObjects) |
@@ -16271,15 +16405,18 @@ below are asynchronous.
 | Facade or plugin operation | TypeScript equivalent |
 |---|---|
 | `PdfFileEditor.Concatenate`, Python `Merger` | [`Document.Merge(...docs)`](#split-and-merge-documents) or [`await mergePdfFiles(paths, outPath)`](#merge-pdf-files-on-disk) |
+| `PdfFileEditor.MakeNUp` with multiple inputs | [`Document.ComposePages(sources, options)`](#place-matching-pages-from-multiple-pdfs-on-one-sheet) for matching pages at displayed size. For one document in a grid, use [`doc.NUp(cols, rows, options)`](#frame-pages-on-a-proof-sheet). |
 | `PdfFileEditor.SplitToPages`, Python `Splitter` | `doc.Split()` or `await splitPdfFile(inPath, outDir)` |
 | `PdfFileEditor.Extract` | `doc.ExtractPages(numbers)` with one-based page numbers |
 | `PdfExtractor.ExtractText`, Python `TextExtractor` | `page.GetText()` |
+| C++ `TextDevice.Process` | [`encodeTextBytes(page.GetText(), options)`](#encode-extracted-text-as-bytes) returns bytes for the caller to write. |
 | `PdfExtractor.ExtractImage` | `page.Images` or `await saveImagesFile(inPath, outDir)` for embedded images |
 | Python `Optimizer` | `doc.Optimize(opts?)` |
 | Review consolidation | [Preview and import](#preview-annotation-imports) reviews into existing pages, [update metadata and flags](#update-review-annotations) or [read selected text](#read-the-text-selected-by-markup). |
 | `PdfFileStamp` | `doc.AddWatermark(opts)`, `page.StampWith(src, opts?)`, `doc.Overlay(src, opts?)`. [Inspect placements](#inspect-content-stamps), [move or hide them](#move-hide-and-show-content-stamps) and [remove them by ID](#remove-content-stamps-by-id). |
 | Printable annotation | [Choose a Watermark or rubber stamp](#choose-between-annotations-and-content-stamps) for an independently editable mark. |
 | `PdfPageEditor` | `page.Rotate`, `page.Resize(box, opts?)`, `doc.NUp(cols, rows, opts?)` |
+| `PdfFileEditor.ResizeContents`, `AddMargins` and percentage variants | [`doc.ResizePageContents(pages, rules)` and `doc.AddPageMargins(pages, margins)`](#mix-fixed-and-percentage-page-margins) accept mixed units. |
 | `FormEditor` | [`doc.Form` for AcroForm fields, separate methods for XFA](#choose-a-form-editing-workflow) |
 | `PdfFileInfo` password role | [`doc.Authentication.role` and `doc.Authentication.emptyUserPassword`](#open-encrypted-pdfs) |
 | `PdfFileSignature` | `await doc.Sign(signer, opts)`, `await doc.Certify(signer, opts)` or [`await doc.VerifySignatures(opts)`](#review-signature-evidence-before-editing) |

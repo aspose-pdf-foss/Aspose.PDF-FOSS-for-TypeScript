@@ -61,7 +61,7 @@ describe('effective PDF version on a full save', () => {
   it.each(['1.4', '2.0'])('carries %s through page derivatives', (version) => {
     const doc = opened(version);
     const derivatives = [
-      ...doc.Split(), doc.ExtractPages([2]), doc.NUp(2, 1), doc.Booklet(), Document.Merge(doc),
+      ...doc.Split(), doc.ExtractPages([2]), doc.NUp(2, 1), doc.Booklet(), Document.Merge(doc), Document.ComposePages([doc]),
     ];
     for (const derivative of derivatives) expect(headerOf(derivative.Save())).toBe(`%PDF-${version}`);
     expect(doc.catalog().has('Version')).toBe(false);
@@ -73,6 +73,7 @@ describe('effective PDF version on a full save', () => {
     const high = opened('2.0');
     expect(headerOf(Document.Merge(low, high).Save())).toBe('%PDF-2.0');
     expect(headerOf(Document.Merge(high, low).Save())).toBe('%PDF-2.0');
+    expect(headerOf(Document.ComposePages([low, high]).Save())).toBe('%PDF-2.0');
     expect(headerOf(low.Save())).toBe('%PDF-1.4');
     low.AddPage(high.Pages[0]);
     const bytes = low.Save();

@@ -67,8 +67,9 @@ export function importMatrix(rotate: number, box: number[]): Matrix {
  *  as a shareable Form XObject and return its new ref in `target`. The page's
  *  decoded content becomes the stream body, its resources are deep-copied,
  *  /BBox is the source CropBox, and /Matrix orients the content per /Rotate.
+ *  A caller with a display-space plan can supply its own form matrix.
  *  The source document is left untouched. */
-export function importPageAsXObject(target: Document, src: Page): PdfRef {
+export function importPageAsXObject(target: Document, src: Page, formMatrix?: Matrix): PdfRef {
   const srcDoc = src.Document;
   const body = src.Contents; // decoded, concatenated bytes
   const srcRes = src.Resources;
@@ -76,7 +77,7 @@ export function importPageAsXObject(target: Document, src: Page): PdfRef {
     ? importGraphInto(target, srcDoc, srcRes)
     : new Map<string, PdfObject>();
   const box = src.CropBox; // falls back to MediaBox
-  const matrix = importMatrix(src.Rotate, box);
+  const matrix = formMatrix ?? importMatrix(src.Rotate, box);
   const dict: PdfDict = new Map<string, PdfObject>([
     ['Type', name('XObject')],
     ['Subtype', name('Form')],
@@ -93,9 +94,9 @@ export function importPageAsXObject(target: Document, src: Page): PdfRef {
  *  ratio. Each call registers a fresh Fm key and appends its own q/Q body, so
  *  many cells compose on one sheet. Used by N-up imposition. */
 export function placeFitted(
-  target: Document, sheet: Page, src: Page, cell: [number, number, number, number],
+  target: Document, sheet: Page, src: Page, cell: [number, number, number, number], formMatrix?: Matrix,
 ): void {
-  const ref = importPageAsXObject(target, src);
+  const ref = importPageAsXObject(target, src, formMatrix);
   const xobj = target.resolve(ref);
   if (!isStream(xobj)) return; // unreachable: import always returns a stream
   const bbox = xobj.dict.get('BBox') as number[];

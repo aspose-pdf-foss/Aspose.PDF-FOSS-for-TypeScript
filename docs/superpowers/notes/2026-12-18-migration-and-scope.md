@@ -30,6 +30,12 @@ selects the first handle, while `ExtractPages` takes one-based numbers.
 output. Check a page containing text and an image to distinguish extracting
 an embedded asset from [rendering the whole page](2026-12-18-page-rendering.md).
 
+When migrating [C++ TextDevice](https://github.com/aspose-pdf-foss/Aspose.PDF-FOSS-for-Cpp/blob/db3c09f3f4226369d2d5bf5f355a50a4e17b4402/src/public/text_device.cpp#L37),
+check the extracted string first, then [encode it](../../../README.md#encode-extracted-text-as-bytes)
+and compare [exact bytes](../../../test/textbytes.test.ts). For example,
+`“€”` yields `93 80 94` in Windows-1252 and `3F 3F 3F` in Latin-1 with
+replacement. Use strict mode to detect the loss before writing a file.
+
 ## Separate storage, calculation and conversion
 
 1. Save a named script and a different opening action. Reopen, remove

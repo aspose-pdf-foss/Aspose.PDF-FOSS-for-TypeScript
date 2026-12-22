@@ -21,6 +21,23 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ### Added
 
+- **[Mix fixed and percentage page margins](README.md#mix-fixed-and-percentage-page-margins).**
+  `ResizePageContents()` fits artwork to displayed dimensions with automatic
+  margins or content sizes. `AddPageMargins()` grows the sheet at the original
+  scale. Both move annotations, widgets and local destinations with the
+  artwork and check every selected page before editing. (o2vl.2)
+
+- **[Compose matching pages from multiple PDFs](README.md#place-matching-pages-from-multiple-pdfs-on-one-sheet).**
+  `Document.ComposePages()` places pages at their displayed sizes in a row
+  or column. Shorter inputs leave blank slots by default. Callers can
+  require equal page counts. The new sheets omit annotations and form
+  fields. (o2vl.1)
+
+- **[Encode extracted text as bytes](README.md#encode-extracted-text-as-bytes).**
+  `encodeTextBytes()` converts strings to UTF-8, UTF-16LE, UTF-16BE, Latin-1
+  or Windows-1252. Choose line endings, a Unicode BOM and replacement or
+  strict errors for unmappable characters. (w7ma.3)
+
 - **[Format a viewer action as JavaScript](README.md#format-a-viewer-action-as-javascript).**
   `formatActionScript()` returns text for URLs, local pages, named destinations,
   menu commands and whole-form submissions. It reports omitted page views

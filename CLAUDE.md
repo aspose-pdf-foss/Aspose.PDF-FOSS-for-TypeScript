@@ -8551,9 +8551,22 @@ Source (`src/`):
   raw `/Annots` splice, because that is what calls `untagObjects`. A tagged
   annotation is also named by an `/OBJR` reachable from `/Root`, so a splice
   leaves a `/Redact` in the saved bytes with no `/Annots` entry anywhere.
+- **resizerules.ts** resolves `ResizePageContents` and `AddPageMargins`
+  per displayed CropBox. Page percentages use the original size. Margins
+  and content use the target size for resizing and the original size for
+  expansion. Translate the displayed sides back through the retained
+  rotation and pass separate sheet and content boxes to `applyResize`.
+  Clip artwork to the source CropBox before moving it into the inset.
 - **resizepages.ts** — `Document.ResizePages` plans page-space geometry per
   selected page and local explicit destinations by resolved array identity.
   All geometry is computed before the first content stream is allocated.
+- **composepages.ts** plans matching pages by index for `Document.ComposePages`.
+  Measure the displayed CropBox with `baseMatrix` and undo the device Y flip
+  for the imported form. Pass this matrix to `placeFitted` so other composition
+  APIs keep their existing orientation. Missing slots use the first displayed
+  page size of the same source. Only actual pages import content and resources.
+  `Document.initSheets` allocates the page tree once for this and side-by-side
+  comparison.
 - **compose.ts** — `StampWith` and `Overlay` use `placementMatrix` to
   stretch imported Form artwork to the target box. `Overlay` imports once
   for all selected pages. `NUp` uses `containMatrix` to center each page
@@ -12551,6 +12564,11 @@ Source (`src/`):
   a two-file vitest run still printed the other file's "passed". The harness
   now refuses to call a run green unless every file loaded. All 17 mutations
   redden, four only after cases were added for them.
+- **textbytes.ts** encodes strings independently of extraction. Use
+  `windows1252Byte` in `encoding.ts` to retain controls and share the WinAnsi
+  reverse table. PDF font encoding drops unrepresentable glyphs. Plain-text
+  output replaces once per code point or throws `UnsupportedFeatureError`.
+  Preserve valid surrogate pairs in both UTF-16 byte orders.
 - **textrecords.ts** — exports words or search matches as versioned data or
   CSV. Offsets index the shared assembled page text in UTF-16. Context length
   counts code points, and the export's line bounds use the glyph transform

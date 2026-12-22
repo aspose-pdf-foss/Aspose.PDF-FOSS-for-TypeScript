@@ -699,6 +699,11 @@ const WINANSI_REVERSE: Map<number, number> = (() => {
   return m;
 })();
 
+/** Plain Windows-1252 retains control bytes omitted by the PDF font encoder. */
+export function windows1252Byte(cp: number): number | undefined {
+  return cp < 0x80 ? cp : WINANSI_REVERSE.get(cp);
+}
+
 /** Encode a JS string to WinAnsiEncoding bytes, dropping unrepresentable
  *  codepoints (so callers never throw on a stray glyph). */
 export function encodeWinAnsi(text: string): Uint8Array {

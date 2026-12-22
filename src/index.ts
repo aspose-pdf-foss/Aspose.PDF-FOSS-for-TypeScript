@@ -291,6 +291,7 @@ export type { G4EncodeOptions } from './ccittencode.js';
 export type { TiffExportOptions, TiffPaletteMapper, TiffPaletteRequest, TiffPaletteResult, ThumbnailOptions } from './raster.js';
 export type { ContactSheetOptions } from './contactsheet.js';
 export type { ReadingOrderOptions, ReadingOrderExport, ReadingOrderBlock, ReadingOrderLocation, ReadingOrderAsset } from './readingorder.js';
+export { encodeTextBytes, type TextByteOptions } from './textbytes.js';
 export type { TextRecordOptions, TextRecordPage, TextRecord, TextRecordsExport } from './textrecords.js';
 export { encodeBmp } from './bmpencode.js';
 export { encodeGif } from './gifencode.js';
@@ -309,6 +310,8 @@ export { makeDataMatrix } from './datamatrix.js';
 export type { DataMatrixOptions } from './datamatrix.js';
 export type { BarcodeSpec, AddBarcodeOptions } from './barcodeplace.js';
 export type { StampWithOptions, OverlayOptions, NUpOptions, ResizeOptions } from './compose.js';
+export type { PageDimension, PageMargins, PageResizeRules } from './resizerules.js';
+export type { ComposePagesOptions } from './composepages.js';
 export type { BookletOptions } from './booklet.js';
 export type { AddSVGOptions, AddSVGResult } from './svgembed.js';
 export type {

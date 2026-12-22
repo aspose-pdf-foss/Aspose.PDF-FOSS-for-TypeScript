@@ -1,9 +1,9 @@
 import type { Document } from './document.js';
 import type { Page } from './page.js';
-import type { Matrix } from './text.js';
+import type { Matrix, Rect } from './text.js';
 import { isArray, isDict, isName, type PdfArray, type PdfDict, type PdfObject } from './types.js';
 import { nameTreeEntries } from './nametree.js';
-import { transformContent } from './pagecontent.js';
+import { clipPageContent, transformContent } from './pagecontent.js';
 import { serializeValue } from './serialize.js';
 import { PdfParseError } from './errors.js';
 
@@ -173,15 +173,26 @@ function planDestinations(doc: Document, pages: readonly Page[], matrices: Map<P
 export function resizePages(doc: Document, numbers: readonly number[], box: readonly number[]): void {
   if (!Array.isArray(numbers)) throw new TypeError('ResizePages: expected an array of page numbers');
   if (!positiveBox(box)) throw new RangeError('ResizePages: expected a finite box with positive width and height');
+  applyResize(doc, numbers, () => ({ box }));
+}
+
+/** Plan all page, annotation and destination edits before applying any of them.
+ *  A separate content box maps the old crop to an inset on the output sheet. */
+export function applyResize(doc: Document, numbers: readonly number[],
+  layout: (page: Page) => { box: readonly number[]; content?: Rect }): void {
   if (!numbers.length) return;
   const pages = doc.Pages, matrices = new Map<PdfDict, Matrix>(), edits: Edit[] = [];
   for (const n of numbers) {
     if (!Number.isInteger(n) || n < 1 || n > pages.length) throw new RangeError(`ResizePages: invalid page ${n}`);
     const page = pages[n - 1];
     if (matrices.has(page.Dict)) continue;
-    const cm = cropMatrix(page, box);
+    const { box, content } = layout(page);
+    const cm = cropMatrix(page, content ?? box);
+    const clip = content ? page.CropBox as Rect : undefined;
     matrices.set(page.Dict, cm);
     edits.push(() => {
+      // Clip in source space so artwork beyond the old crop stays out of the margins.
+      if (clip) clipPageContent(doc, page, clip);
       page.MediaBox = [...box];
       page.CropBox = [...box];
       transformContent(doc, page, cm, serializeValue);

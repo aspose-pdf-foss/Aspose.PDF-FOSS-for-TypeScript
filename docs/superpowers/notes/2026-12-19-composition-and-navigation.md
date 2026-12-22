@@ -31,6 +31,19 @@ Matching resource names alone do not prove sharing.
 npm test -- test/compose-import.test.ts test/compose-prepend.test.ts test/compose-stamp.test.ts test/compose-overlay.test.ts test/content-stamps.test.ts
 ```
 
+## Match pages by index across documents
+
+For `o2vl.1`, run the [parallel editions example](../../../README.md#place-matching-pages-from-multiple-pdfs-on-one-sheet).
+Both sheets measure 380 × 300 points. Switching to vertical stacking
+gives 200 × 540 points. The empty slot on sheet 2 reserves the first
+page size of the shorter source, following the [C++ placement rule](https://github.com/aspose-pdf-foss/Aspose.PDF-FOSS-for-Cpp/blob/db3c09f3f4226369d2d5bf5f355a50a4e17b4402/src/public/pdf_file_editor.cpp#L540).
+
+The [composition tests](../../../test/compose-pages.test.ts) compare each
+reopened sheet with the separately rendered sources on a white background.
+The asymmetric marks distinguish opposite quarter turns. Check that artwork
+stops at the offset CropBox edges, that a missing middle page leaves the
+next source in place and that each source still saves to the same bytes.
+
 ## Compare page proportions and geometry
 
 For `639.5`, place a 200 × 100 source into a 200 × 200 destination.
@@ -57,6 +70,22 @@ on another copy.
 ```sh
 npm test -- test/nup.test.ts test/geometry.test.ts test/resizepages.test.ts
 ```
+
+## Check margins in displayed coordinates
+
+Run the [mixed margins example](../../../README.md#mix-fixed-and-percentage-page-margins)
+for `o2vl.2`. Both source pages start at 400 × 600 units. On the first
+page the 10% margin uses the new width of 500. On the second it uses
+the original width of 400. Compare the [C++ resize and margin calculations](https://github.com/aspose-pdf-foss/Aspose.PDF-FOSS-for-Cpp/blob/db3c09f3f4226369d2d5bf5f355a50a4e17b4402/src/public/pdf_file_editor.cpp#L696)
+with the [TypeScript rules](../../../src/resizerules.ts).
+
+The [resize tests](../../../test/resize-rules.test.ts) compare rendered
+pixels at all four rotations after adding margins. For a 90° turn,
+check that the displayed top margin moves the raw X origin and the
+left margin moves the raw Y origin. Reopen and inspect the link rectangle,
+incoming destination, named view and widget. Repeat with margins that
+consume only the second page's full width. Check that the first page
+and object count remain unchanged.
 
 ## Resolve the same page three ways
 

@@ -180,8 +180,10 @@ import {
   INHERITABLE_PAGE_KEYS, clonePageDict, copyDetachedValue,
 } from './extractor.js';
 import { preserveStructure, PageOrigin } from './structpreserve.js';
+import { planComposedPages, placeComposedPages, type ComposePagesOptions } from './composepages.js';
 import { overlay, OverlayOptions, placeFitted, resolveNUpBorder, NUpOptions } from './compose.js';
 import { resizePages } from './resizepages.js';
+import { resizeByRules, type PageMargins, type PageResizeRules } from './resizerules.js';
 import { PageGraphics, buildTilingPattern, type VectorGraphics } from './graphics.js';
 import { Template } from './template.js';
 import type {
@@ -6067,6 +6069,41 @@ export class Document {
     return plan.some(p => p.slice !== undefined) ? applyPageSlices(copy, plan) : copy;
   }
 
+  /** Compose matching page numbers from one or more sources into a new
+   *  document at their displayed CropBox sizes. By default the longest input
+   *  sets the sheet count and shorter inputs leave first-page-sized blanks.
+   *  Imports page content only. Annotations, widget appearances, form fields,
+   *  document actions and structure trees are omitted. Sources are unchanged. */
+  static ComposePages(sources: readonly Document[], options: ComposePagesOptions = {}): Document {
+    if (!Array.isArray(sources)) throw new TypeError('ComposePages: expected an array of Documents');
+    for (const source of sources) {
+      if (!(source instanceof Document)) throw new TypeError('ComposePages: each source must be a Document');
+    }
+    const sheets = planComposedPages(sources, options);
+    const out = Document.createEmptyDocument();
+    let hadPages = false;
+    for (const source of sources) {
+      if (!source.Pages.length) continue;
+      out.inheritImportedVersion(source, hadPages);
+      hadPages = true;
+    }
+    out.initSheets(sheets);
+    placeComposedPages(out, sheets);
+    return out;
+  }
+
+  /** Allocate the entire page tree once, before placing content on the sheets. */
+  private initSheets(sheets: readonly { width: number; height: number }[]): void {
+    const rootNum = this.requireIndirectPagesRoot();
+    const refs = sheets.map(s => this.allocObject(new Map<string, PdfObject>([
+      ['Type', name('Page')],
+      ['Parent', ref(rootNum)],
+      ['MediaBox', [0, 0, s.width, s.height]],
+      ['Resources', new Map<string, PdfObject>()],
+    ])));
+    this.syncPages(refs);
+  }
+
   /** Compare this document with `other` and set the two side by side in a
    *  **new** Document: one sheet per page pair, this document's page on the
    *  left and `other`'s on the right, deletions marked on the left and
@@ -6078,14 +6115,7 @@ export class Document {
     const out = Document.createEmptyDocument();
     if (this.Pages.length > 0) out.inheritImportedVersion(this, true);
     if (other.Pages.length > 0) out.inheritImportedVersion(other, true);
-    const rootNum = out.requireIndirectPagesRoot();
-    const nums = plan.sheets.map((s) => out.allocObject(new Map<string, PdfObject>([
-      ['Type', name('Page')],
-      ['Parent', ref(rootNum)],
-      ['MediaBox', [0, 0, s.width, s.height]],
-      ['Resources', new Map<string, PdfObject>()],
-    ])).num);
-    out.syncPages(nums.map((n) => ref(n)));
+    out.initSheets(plan.sheets);
     renderSideBySide(out, plan);
     return { document: out, comparison: plan.comparison };
   }
@@ -6105,6 +6135,20 @@ export class Document {
    *  a box in default user space. Page numbers are one-based. */
   ResizePages(pages: readonly number[], box: readonly [number, number, number, number]): void {
     resizePages(this, pages, box);
+  }
+
+  /** Fit each selected page's content, annotations and local destinations
+   *  using displayed dimensions and margins. Preserves rotation. Page numbers
+   *  are one-based. Automatic margins share space left by a fixed dimension. */
+  ResizePageContents(pages: readonly number[], rules: PageResizeRules): void {
+    resizeByRules(this, pages, rules, 'resize');
+  }
+
+  /** Grow selected pages around their displayed CropBoxes without scaling
+   *  content. Percentages use the original displayed size. Automatic margins
+   *  are zero. Page numbers are one-based. */
+  AddPageMargins(pages: readonly number[], margins: PageMargins): void {
+    resizeByRules(this, pages, margins, 'expand');
   }
 
   /** Place prepress marks on selected pages after checking every page's layout. */
