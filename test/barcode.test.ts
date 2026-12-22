@@ -6,6 +6,7 @@ import { encodeQrData, qrMode, chooseQrVersion } from '../src/qr.js';
 import { encodeQr, makeQr } from '../src/qr.js';
 import { readQrCodewords } from './helpers/decode-barcode.js';
 import { Document } from '../src/document.js';
+import { visitContent } from '../src/text.js';
 import { buildStampTarget } from './helpers/build-stamp-target.js';
 
 const decoded = (page: import('../src/page.js').Page) =>
@@ -231,6 +232,53 @@ describe('AddBarcode structure marking', () => {
     expect(fires(taggedDoc())).toBe(false);
   });
 
+  for (const render of ['vector', 'raster'] as const) {
+    it.each([
+      { type: 'ean13', data: '590123412345', label: '5901234123457', marking: 'alt' },
+      { type: 'upca', data: '03600029145', label: '036000291452', marking: 'tag' },
+      { type: 'ean8', data: '9638507', label: '96385074', marking: 'artifact' },
+      { type: 'code128', data: 'ABC-123', label: 'ABC-123', marking: 'tag' },
+      { type: 'ean13', data: '590123412345', label: '5901234123457', marking: 'none' },
+    ] as const)(`${render} $type applies $marking to both symbol and label after reopening`,
+      ({ type, data, label, marking }) => {
+        const doc = Document.New();
+        const { page } = doc.AddPage();
+        const parent = doc.CreateStructTree().Append('Document');
+        const opts = marking === 'tag' ? { tag: parent.Append('Figure', { alt: 'mine' }), alt: 'ignored' }
+          : marking === 'alt' ? { alt: 'Product' }
+          : marking === 'artifact' ? { artifact: true } : {};
+        page.AddBarcode({ type, data }, [50, 300, 200, 60],
+          { render, text: type === 'code128' ? true : undefined, ...opts });
+
+        const saved = Document.Open(doc.Save());
+        expect(fires(saved)).toBe(marking === 'none');
+        const figures = saved.GetStructTree()!.Children[0].Children;
+        const tagged = marking === 'tag' || marking === 'alt';
+        expect(figures).toHaveLength(tagged ? 1 : 0);
+        if (tagged) {
+          expect(figures[0].Type).toBe('Figure');
+          expect(figures[0].Alt).toBe(marking === 'tag' ? 'mine' : 'Product');
+          expect(figures[0].GetText()).toBe(label);
+        }
+
+        // A missing label or a label silently turned into decoration can also pass validation.
+        const marks = new Set<number | string>();
+        const record = (e: { mcid?: number; artifact?: boolean }) => {
+          marks.add(e.artifact ? 'artifact' : e.mcid ?? 'none');
+        };
+        const symbols: string[] = [];
+        let text = '';
+        visitContent(saved, saved.Pages[0], {
+          path: (e) => { symbols.push('vector'); record(e); },
+          image: (e) => { symbols.push('raster'); record(e); },
+          glyph: (e) => { text += e.text; record(e); },
+        });
+        expect(symbols).toEqual([render]);
+        expect(text).toBe(label);
+        expect([...marks]).toEqual([tagged ? expect.any(Number) : marking]);
+      });
+  }
+
   it('emits nothing extra by default, and the validator says so', () => {
     const doc = taggedDoc();
     doc.Pages[0].AddBarcode({ type: 'code128', data: 'ABC-123' }, [50, 300, 200, 60]);
@@ -279,10 +327,11 @@ describe('AddBarcode structure marking', () => {
   });
 
   it('ignores alt on an untagged document instead of throwing', () => {
-    const doc = Document.Open(buildStampTarget());
-    expect(() => doc.Pages[0].AddBarcode(
-      { type: 'code128', data: 'ABC-123' }, [50, 300, 200, 60], { alt: 'x' },
-    )).not.toThrow();
-    expect(decoded(doc.Pages[0])).not.toContain('BDC');
+    const draw = (alt?: string) => {
+      const doc = Document.Open(buildStampTarget());
+      doc.Pages[0].AddBarcode({ type: 'ean13', data: '590123412345' }, [50, 300, 200, 60], { alt });
+      return decoded(doc.Pages[0]);
+    };
+    expect(draw('Product')).toBe(draw());
   });
 });

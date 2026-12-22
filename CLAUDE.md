@@ -5757,8 +5757,9 @@ Source (`src/`):
   (Code 128, Code 39, EAN-13/8, UPC-A) and `qr.ts` (QR: GF(256)/Reed–Solomon, mode/version
   selection, masking) produce a `LinearBarcode`/`MatrixBarcode`, which
   `barcodeplace.ts` paints as vector modules or a 1-bit image mask.
-  `markDrawing` wraps the symbol and its optional layer. The human-readable
-  label is a separate unmarked `AddText` call (`zdae`).
+  For marked placements, collect the optional label with `stampText` before
+  `markDrawing` wraps the symbol and label in one sequence. Unmarked
+  placements keep the separate `AddText` stream (`zdae`).
 - **pdf417.ts**, **pdf417data.ts**, **datamatrix.ts**, **datamatrixdata.ts** —
   PDF417 (ISO/IEC 15438) and Data Matrix ECC 200 (ISO/IEC 16022) encoders
   (`2srz.3`), beside `qr.ts`: pure leaves returning a `MatrixBarcode`, which

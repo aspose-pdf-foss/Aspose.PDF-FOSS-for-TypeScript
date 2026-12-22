@@ -1478,6 +1478,13 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ### Fixed
 
+- **[Barcode labels share the symbol's marking](README.md#tag-drawings-and-mark-decoration).**
+  `Page.AddBarcode` left the human-readable label outside the tag or
+  artifact, causing an `UntaggedContent` warning even when the bars were
+  marked. In both vector and raster output, `tag`, `alt` and `artifact`
+  now cover the whole barcode. Omitting all three leaves both parts
+  unmarked. (zdae)
+
 - **[PDF/X-4 validation checks attachment data and JPEG 2000 headers](README.md#check-pdfx-4-files-with-attachments-or-jpeg-2000).**
   A file specification without embedded data and a bare JPEG 2000
   codestream could both pass validation. The X-4 and X-4p checks now

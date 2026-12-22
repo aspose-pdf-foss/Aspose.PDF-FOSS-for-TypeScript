@@ -395,7 +395,7 @@ flowchart TD
 - **[Positioned and transformed HTML](#lay-out-an-invoice-with-flex-and-grid)** — Apply relative offsets to blocks and inline text. Absolute boxes with automatic insets use the source position, flex alignment or grid placement. Fixed and absolute descendants retain their stacking context. `z-index` orders sibling layers. Sticky boxes can shift within the print area. Page content and links follow the same two-dimensional transforms across page breaks.
 - **Footnotes and endnotes** — a Flow run cites a note with `{ text, footnote: { content } }` or `endnote`; the note body is text, runs, or any flow elements (a list or an image in a note). Marks are numbered across the flow — footnotes arabic, endnotes lower roman, or roman, alpha or `* † ‡` symbols, with an explicit `mark` taking no number — and drawn raised after the run. A footnote goes at the foot of the column holding its reference, under a separator rule: a line whose note cannot fit below it moves to the next column with its note, and a note too long for a column continues at the foot of the next. Endnotes follow the flow's content, or start a new page. A tagged flow writes each note as a `/Note` with an `/ID` (registered in the structure tree's `/IDTree`) placed right after the reference it belongs to. `TextRun.rise`, the baseline shift that raises the mark, is available on any run.
 - **Flow blocks** — `AddCodeBlock`, `AddQuote`, `AddRule` and `AddTable` beside the existing `AddParagraph`/`AddHeading`/`AddList`/`AddImage`, with public element builders (`paragraph`, `heading`, `list`, `image`, `codeBlock`, `quote`, `rule`, `table`) for composing nested content.
-- **Barcodes** — `page.AddBarcode(spec, [x, y, w, h], opts?)` generates and places 1D (Code128, Code 39, EAN-13, UPC-A, EAN-8) and 2D (QR, PDF417, Data Matrix) barcodes as vector rectangles or a 1-bit `/ImageMask` stencil (`render: 'raster'`), with `color`, `quietZone`, human-readable `text` for 1D codes, `layer`, and [symbol marking](#tag-drawings-and-mark-decoration) (`tag`/`alt`/`artifact`). QR auto-selects mode (numeric/alphanumeric/byte), version (1–40), and mask, at any of the four ECC levels; PDF417 takes an error-correction level and a column count, and Data Matrix ECC 200 a square or rectangular shape, both encoding non-Latin-1 text as UTF-8 under ECI 26. The pure generators (`makeCode128`/`makeCode39`/`makeEan13`/`makeUpcA`/`makeEan8`/`makeQr`/`makePdf417`/`makeDataMatrix`) return a module model for custom placement. Generation only — decoding is out of scope.
+- **Barcodes** — `page.AddBarcode(spec, [x, y, w, h], opts?)` generates and places 1D (Code128, Code 39, EAN-13, UPC-A, EAN-8) and 2D (QR, PDF417, Data Matrix) barcodes as vector rectangles or a 1-bit `/ImageMask` stencil (`render: 'raster'`), with `color`, `quietZone`, human-readable `text` for 1D codes, `layer`, and [marking for the symbol and label](#tag-drawings-and-mark-decoration) (`tag`/`alt`/`artifact`). QR auto-selects mode (numeric/alphanumeric/byte), version (1–40), and mask, at any of the four ECC levels; PDF417 takes an error-correction level and a column count, and Data Matrix ECC 200 a square or rectangular shape, both encoding non-Latin-1 text as UTF-8 under ECI 26. The pure generators (`makeCode128`/`makeCode39`/`makeEan13`/`makeUpcA`/`makeEan8`/`makeQr`/`makePdf417`/`makeDataMatrix`) return a module model for custom placement. Generation only — decoding is out of scope.
 - **[Page composition](#stamp-one-page-or-many)** — Place a letterhead or
   background with `page.StampWith` or `doc.Overlay`. Use `doc.NUp` to
   [fit pages into a grid](#frame-pages-on-a-proof-sheet) in a new document.
@@ -4528,15 +4528,17 @@ g.BeginMarkedContent(status.Type, status.NextMcid(page))
 g.BeginArtifact().drawLine(72, 690, 300, 690).stroke().EndMarkedContent();
 g.apply();
 page.AddBarcode({ type: 'code128', data: 'A123' }, [72, 600, 180, 60],
-  { alt: 'Order number A123' });
+  { text: true, alt: 'Order number A123' });
 
 const saved = Document.Open(doc.Save());
 const warnings = saved.ValidatePdfUa().Warnings;
 console.log(warnings.filter(w => w.rule === 'UntaggedContent').length); // 0
 ```
 
-Use these options for the symbol drawn by `AddBarcode` or the Form placed
-by `AddSVGObject`. Paths inside the Form inherit the placement's marking.
+`AddBarcode` marks the symbol and its optional label together. In this
+example the bars and the text “A123” belong to the same `Figure`.
+`AddSVGObject` applies the same options to the placed Form. Paths inside
+the Form inherit its marking.
 
 | Option | Effect |
 |---|---|
@@ -4792,9 +4794,10 @@ page.AddBarcode({ type: 'datamatrix', data: 'LOT-42', shape: 'rectangle' }, [x, 
 
 Use `render: 'vector' | 'raster'`, `color`, `quietZone`, `text` (human-readable
 digits under 1D codes, on by default for EAN/UPC) and `layer` to control placement.
-Both render modes accept [`tag`, `alt` or `artifact`](#tag-drawings-and-mark-decoration).
-The built-in label is separate, unmarked page text. For a tagged label,
-set `text: false` and draw the value with `page.AddText` and its own `tag`.
+In both render modes, [`tag`, `alt` or `artifact`](#tag-drawings-and-mark-decoration)
+covers the symbol and its label. Omit all three to leave both unmarked.
+To give the label its own tag, set `text: false` and draw the value with
+`page.AddText`.
 
 QR supports
 all four ECC levels (`L`/`M`/`Q`/`H`) with automatic mode selection and version
@@ -14153,7 +14156,7 @@ for work-unit boundaries and mutation/lifetime rules.
 | `ValidationReport` | Read `Issues`, `Errors` and `Warnings`. `Passed` is true when there are no errors. See [PDF/A-4 checks](#validate-and-convert-pdfa-4). |
 | `VectorGraphics` | Buffered vector operations shared by pages and pattern tiles. A tile callback finishes when it returns. Only page builders expose `apply()`. |
 | `XmpUpdate` | A partial XMP update: each known field may be set, or `null` to delete. |
-| `AddBarcodeOptions` | Render mode, color, quiet zone, label text, layer and [symbol marking](#tag-drawings-and-mark-decoration). The optional label is unmarked. |
+| `AddBarcodeOptions` | Render mode, color, quiet zone, label text, layer and [shared marking for the symbol and label](#tag-drawings-and-mark-decoration). |
 | `makeCode128(data)` | A Code 128 model with automatic A/B/C code-set selection and the modulo-103 check |
 | `makeCode39(data)` | A basic Code 39 model with start and stop bars and no optional check character |
 | `makeEan13(digits)` | An EAN-13 model: 12 digits (check computed) or 13 (check validated) |

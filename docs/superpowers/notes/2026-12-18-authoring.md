@@ -95,10 +95,13 @@ Use separate copies to isolate a fill, a stroke, an image and a glyph.
   and alternate text. A warning count alone cannot distinguish a correctly
   tagged figure from decoration.
 - For the [barcode label](../../../src/barcodeplace.ts) (`zdae`), place
-  EAN-13 `5901234123457` with `alt` on a fresh tagged page. In both vector
-  and raster modes the built-in label produced one warning. With
-  `text: false` and the digits drawn by `AddText` under a separate `P`,
-  both files reopened with zero `UntaggedContent` warnings.
+  EAN-13 `5901234123457` with `alt` on a fresh tagged page. Before the
+  fix the built-in label produced one warning in both render modes.
+  After reopening, expect zero `UntaggedContent` warnings and one
+  `Figure` whose `GetText()` returns all 13 digits. Check that the path
+  or image and every glyph share an MCID. Repeat with `artifact: true`
+  to check both parts are decoration, then omit marking and expect one
+  warning.
 
 Run the appearance and vector checks from the repository root.
 

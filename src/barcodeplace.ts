@@ -9,6 +9,7 @@ import {
   registerOcProperty,
 } from './pagecontent.js';
 import { validateMarkOptions, markDrawing } from './structwrite.js';
+import { stampText } from './stamp.js';
 import {
   makeCode128, makeCode39, makeEan13, makeUpcA, makeEan8,
   type BarcodeModel,
@@ -38,8 +39,8 @@ export interface AddBarcodeOptions {
   quietZone?: boolean;
   /** Draw the human-readable payload under a 1D barcode. Defaults to on for
    *  EAN/UPC and off for Code 128 and Code 39. Ignored for 2D symbols.
-   *  The label is separate unmarked text. To tag it, set this to false
-   *  and add the label with Page.AddText and its own tag. */
+   *  The label shares the symbol's tag or artifact marking. For a separate
+   *  tag, set this to false and draw the label with Page.AddText. */
   text?: boolean;
   /** Attach the drawing to an optional-content layer. */
   layer?: Layer;
@@ -125,14 +126,25 @@ export function addBarcode(
     body = enc(s);
   }
 
-  appendContent(doc, page, markDrawing(doc, page, body, opts));
-
   if (textEnabled && model.text) {
     const fs = Math.max(4, Math.min(textStrip, 10));
     const tw = page.MeasureText(model.text, fs, 'Helvetica');
     const tx = x + Math.max(0, (w - tw) / 2);
-    page.AddText(model.text, tx, y + 2, { font: 'Helvetica', fontSize: fs, color });
+    const label = { font: 'Helvetica' as const, fontSize: fs, color };
+    // Keep the original stream layout when unmarked, including an ignored alt.
+    const useAlt = opts.alt !== undefined && doc.GetStructTree() !== null;
+    if (opts.tag === undefined && !useAlt && !opts.artifact) {
+      appendContent(doc, page, body);
+      page.AddText(model.text, tx, y + 2, label);
+      return;
+    }
+    // Collect the text operators before marking so one MCID covers both parts.
+    stampText(doc, page, model.text, tx, y + 2, label, (_doc, _page, text) => {
+      body = Buffer.concat([body, enc('\n'), text]);
+    });
   }
+
+  appendContent(doc, page, markDrawing(doc, page, body, opts));
 }
 
 /** Build the /ImageMask XObject + its draw op; returns the content-stream body. */

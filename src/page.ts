@@ -1157,7 +1157,7 @@ export class Page {
    *  space). `spec` selects Code 128, Code 39, EAN-13, UPC-A, EAN-8, QR, PDF417
    *  or Data Matrix. Rendered as filled vector rectangles by default, or a 1-bit
    *  `/ImageMask` stencil with `{ render: 'raster' }`. Use `tag`, `alt` or
-   *  `artifact` for the symbol. The optional label is separate page text. */
+   *  `artifact` to mark the symbol and its optional label together. */
   AddBarcode(spec: BarcodeSpec, rect: [number, number, number, number], opts?: AddBarcodeOptions): void {
     addBarcode(this.doc, this, spec, rect, opts ?? {});
   }
