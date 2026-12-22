@@ -20,7 +20,9 @@ import {
 
 const PDF_X_LEVELS = ['1a', '3', '4', '4p', '1a:2001', '3:2002'] as const;
 /** The '1a' and '3' families accept older declarations and write 2003 output.
- *  A dated selector requests that edition for both validation and conversion. */
+ *  A dated selector requests that edition for both validation and conversion.
+ *  '4' and '4p' share attachment and JPEG 2000 checks. Without an embedded
+ *  output profile, '4p' requires an external profile reference. */
 export type PdfXLevel = typeof PDF_X_LEVELS[number];
 type HistoricPdfX = '1a:2001' | '3:2002';
 type PdfXFamily = Exclude<PdfXLevel, HistoricPdfX>;

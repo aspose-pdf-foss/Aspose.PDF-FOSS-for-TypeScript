@@ -2289,7 +2289,12 @@ export class Document {
    *  The '1a' family accepts a single PDF/X-1a:2001 version entry. Use
    *  '1a:2001' to require the separate version and conformance entries.
    *  '3' accepts PDF/X-3:2002 or PDF/X-3:2003 in /Info without requiring
-   *  XMP. '4' requires PDF/X-4 in the catalog XMP pdfxid:GTS_PDFXVersion. */
+   *  XMP. Without an embedded profile, '3' checks the condition name
+   *  against a local list. The space in 'CGATS TR 001' matters.
+   *  '4' and '4p' require PDF/X-4 in the catalog XMP pdfxid:GTS_PDFXVersion.
+   *  They check embedded file streams, annotation placement and selected
+   *  JPEG 2000 container fields. A bare codestream can decode successfully
+   *  and still produce a JPEG2000 error. */
   ValidatePdfX(level: PdfXLevel, options: OperationControlOptions = {}): ValidationReport {
     return runOperation('ValidatePdfX', options, (context) => validatePdfXSteps(this, this.catalog(), level, context));
   }
@@ -2325,10 +2330,12 @@ export class Document {
     return runOperationAsync('ConvertToPdfA', opts, (context) => convertToPdfASteps(this, this.catalog(), level, opts ?? {}, context));
   }
 
-  /** Remediate the document toward PDF/X `level`, then re-validate. Mutates the
-   *  live model in place; the result is emitted by the next Save(). Defects that
-   *  cannot be fixed mechanically (live transparency, non-embeddable fonts, RGB
-   *  raster images) are reported in `unresolved`, not silently altered. */
+  /** Apply PDF/X repairs in place and revalidate before the next Save().
+   *  Inspect `unresolved` for remaining errors, such as live transparency
+   *  on legacy targets, missing fonts or incompatible raster colours.
+   *  '4' and '4p' keep attachments and JPEG 2000 images. Missing embedded
+   *  data, misplaced attachments and invalid image headers need separate
+   *  repair. */
   ConvertToPdfX(level: PdfXLevel, opts?: PdfXConvertOptions): ConversionReport {
     return runOperation('ConvertToPdfX', opts, (context) => convertToPdfXSteps(this, this.catalog(), level, opts ?? {}, context));
   }

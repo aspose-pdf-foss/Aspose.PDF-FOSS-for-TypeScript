@@ -5,6 +5,9 @@
 
 > `zud` · [Choose an output condition](../../../README.md#choose-a-pdfx-output-condition).
 > The [profile-free X-3 fixtures](../../../test/fixtures/pdfx/PROVENANCE.md#check-the-output-condition) test the space in `CGATS TR 001` under the family selector.
+> The [comparison with Qoppa and callas](../../../test/fixtures/pdfx/HISTORIC-OUTPUT.md#profile-free-x-3-inputs)
+> (`dstx`) covers the unconverted pair. The edition-specific checks below
+> use saved output with embedded profiles.
 
 Expose `'1a:2001'` and `'3:2002'` in the existing validation and conversion APIs. Keep the existing level selectors and their output defaults.
 

@@ -1,9 +1,13 @@
 # PDF/X Validation + Conversion Implementation Plan
 
-> **Deferred verification (`q7v`).** The [X-4 controls](../../../test/fixtures/pdfx/PROVENANCE.md#x-4-embedded-files-and-jpeg-2000)
-> describe current behavior for embedded files, attachment annotations
-> and JPEG 2000. The proposed rules below lack independent X-4 evidence
-> for these cases.
+> **Verification update (`q7v`, `dstx`, 2026-12-22).** The original
+> filter, embedded file and annotation examples below predate the
+> [ISO 15930-7:2010 checks](../../../test/fixtures/pdfx/PROVENANCE.md#x-4-embedded-files-and-jpeg-2000).
+> For X-4 and X-4p, check file data, annotation placement and JPEG 2000
+> headers. Preserve these objects and report remaining errors after
+> conversion. Use the [current tests](../../../test/pdfx4-preflight.test.ts)
+> for expected results. The [callas profiles](../../../test/fixtures/pdfx/PROVENANCE.md#callas-preflight)
+> gave no findings on the six probes or either profile-free X-3 spelling.
 
 > **Identification correction (`34f`, `34i`).** The original validator
 > skeleton below required XMP for every level. The [producer checks](../../../test/fixtures/pdfx/PROVENANCE.md#compare-x-3-and-x-4-identification)
@@ -1182,7 +1186,7 @@ const optionalContentRule: Rule = (ctx) => {
 };
 
 const embeddedFilesRule: Rule = (ctx) => {
-  if (!isLegacy(ctx.level)) return []; // No X-4 name-tree check (q7v).
+  if (!isLegacy(ctx.level)) return []; // Original draft. q7v replaced this with checkEmbeddedSpecs(ctx).
   // /FileAttachment annotations are the annotationsRule's business (Task 7);
   // reporting them here too would surface one defect under two rule ids.
   const names = ctx.R(ctx.catalog.get('Names'));
@@ -1719,7 +1723,7 @@ function removeAnnot(ctx: XCctx, page: Page, target: PdfDict): void {
 
 const PROHIBITED_ANNOTS = new Set(['Movie', 'Sound', 'Screen', '3D', 'RichMedia']);
 
-/** Mirror the validator's legacy-only FileAttachment subtype check (q7v). */
+/** Only legacy targets remove file annotations. X-4 revalidates their data and placement. */
 function annotProhibited(ctx: XCctx, subtype: string): boolean {
   if (PROHIBITED_ANNOTS.has(subtype)) return true;
   return subtype === 'FileAttachment' && (ctx.level === '1a' || ctx.level === '3');

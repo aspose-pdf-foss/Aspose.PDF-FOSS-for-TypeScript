@@ -1490,7 +1490,9 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   codestream could both pass validation. The X-4 and X-4p checks now
   report these cases, selected colour header errors and prohibited
   `/Crypt` filters. Conversion keeps the files and images available
-  for repair and reports outstanding errors in `unresolved`. (q7v)
+  for repair and reports outstanding errors in `unresolved`. The
+  [callas comparison](test/fixtures/pdfx/PROVENANCE.md#callas-preflight)
+  shows which cases the two validators handle differently. (q7v, dstx)
 
 - **[Mesh shading patterns retain their background and bounds](README.md#choose-an-output-for-shaded-artwork).**
   Raster pages and SVG bundle patches could leave gaps in a mesh pattern
@@ -4823,8 +4825,8 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   `CGATS TR 001` passes the name check and `CGATS TR001` fails.
   The [Ghostscript identification checks](test/fixtures/pdfx/PROVENANCE.md#compare-x-3-and-x-4-identification)
   accept X-3:2002 through the Info dictionary without XMP and read X-4
-  from catalog XMP. The [X-4 evidence limits](README.md#check-pdfx-4-files-with-attachments-or-jpeg-2000)
-  still apply to embedded files and JPEG 2000. (`i9n`, `zud`, `34f`, `34i`)
+  from catalog XMP. The [derived X-4 probes](test/fixtures/pdfx/PROVENANCE.md#x-4-embedded-files-and-jpeg-2000)
+  exercise embedded files and JPEG 2000 separately. (`i9n`, `zud`, `34f`, `34i`)
 
 - **Patterns, soft masks, blend modes and transparency groups** — Both
   backends support tiling and shading patterns, luminosity and alpha soft

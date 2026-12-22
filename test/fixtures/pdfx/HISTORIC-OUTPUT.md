@@ -22,13 +22,21 @@ The original Ghostscript X-3 with an embedded ICC profile **passed** the
 Running the X-3:2002 profile on the converted X-1a job **failed** on the
 edition declaration.
 
-The independent checker also reported incompatible CMYK and gray colors on
-both of the profile-free X-3 fixtures, including the registered-name case
-accepted by the library. All four positive samples above embed an ICC
-profile. The library's own validation covers a documented subset of ISO 15930.
-The [X-3 fixture comparison](PROVENANCE.md#check-the-output-condition)
-isolates the internal space in `CGATS TR 001` using the `'3'` selector.
-That check alone cannot predict a print provider's preflight result.
+## Profile-free X-3 inputs
+
+All four saved outputs above embed an ICC profile. The following
+[Ghostscript inputs](PROVENANCE.md#check-the-output-condition) omit it.
+These results compare the original files before conversion.
+
+| Check | `CGATS TR 001` | `CGATS TR001` |
+|---|---|---|
+| Library `ValidatePdfX('3')` | No `OutputIntent` error | One `OutputIntent` error |
+| Qoppa `PDFX_3_2002` | Incompatible CMYK and gray | Incompatible CMYK and gray |
+| [callas Verify compliance with PDF/X-3](PROVENANCE.md#callas-preflight) (`dstx`) | No findings | No findings |
+
+Only the family selector distinguished the internal space. The callas
+profile accepts several PDF/X editions, including X-3:2002. Its result
+on these inputs does not verify the four saved outputs above.
 
 ## Reproduce the checks
 

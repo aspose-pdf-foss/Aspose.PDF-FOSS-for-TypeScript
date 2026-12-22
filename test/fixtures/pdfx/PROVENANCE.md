@@ -32,7 +32,8 @@ Both producer files embed a four-component profile. Use the
 [output condition pair](#check-the-output-condition) for the name-only path.
 
 The [independent X-3:2002 preflight](HISTORIC-OUTPUT.md) covers the original
-X-3 file. The X-4 verdict here comes from the library alone.
+X-3 file. The [callas preflight](#callas-preflight) covers the original
+X-4 file and six derived probes.
 On 2026-12-21 the SHA-256 values of the five PDFs and four PostScript
 files in this checkout matched the table below. This check used the
 committed files without regenerating them.
@@ -85,7 +86,8 @@ expand the historic registry list. The `'4p'` selector requires an
 external profile reference with a file specification if no profile is
 embedded. Historic targets also check registered names against
 `/RegistryName`, even with a profile. For independent preflight results,
-see [historic output](HISTORIC-OUTPUT.md).
+see the [X-3 profile comparison](HISTORIC-OUTPUT.md#profile-free-x-3-inputs)
+and [callas report details](#callas-preflight).
 
 The [synthetic builder](../../helpers/build-pdfx-pdf.ts) exercises
 individual rules. The Ghostscript files also test assumptions that the
@@ -281,7 +283,8 @@ spellings. The change added fixtures and tests and kept the existing match
 rule. The later registry refresh (`h1h`) added other names separately.
 
 Qoppa jPDFPreflight reports color/intent errors on both profile-free X-3
-files. Its verdict does not distinguish the two spellings in this pair.
+files. [callas pdfToolbox](#callas-preflight) reports no findings on
+either file. Neither tool distinguishes the two spellings in this pair.
 
 ---
 
@@ -326,17 +329,115 @@ Generate the six inputs and print their hashes from the repository root.
 node --import tsx scripts/gen-pdfx4-probes.ts "$env:TEMP\q7v"
 ```
 
-All six passed `qpdf --check` for syntax. For independent preflight,
-use **Verify compliance with PDF/X-4** in the Standards library
-(callas pdfToolbox Desktop 17.1 build 692, profile dated 2026-04-02).
-Run the control first and compare individual findings before interpreting
-any failures. No callas verdict is recorded here. For the separate
-[condition-name pair](#check-the-output-condition), use the X-3 profile.
+All six passed `qpdf --check` for syntax.
+
+## callas preflight
+
+On 2026-12-22, **callas pdfToolbox CLI 17.1.692 (x64)** reported zero
+errors, warnings, informational findings or corrections on every input
+below (`dstx`). Each run exited with code 0 and an empty XML `<results>`.
+The SHA-256 values matched the [six probes](#x-4-embedded-files-and-jpeg-2000)
+and the [original files](#the-files).
+
+| Profile | Input | Change in callas findings | Library comparison |
+|---|---|---|---|
+| Verify compliance with PDF/X-4 | `control.pdf` (run first) | Zero findings at baseline | Pass |
+| X-4 | `catalog.pdf`, `annotation.pdf` | None for either attachment location | Both pass |
+| X-4 | `external.pdf` | None when removing `/EF` from the catalog case | One `EmbeddedFiles` error |
+| X-4 | `jp2.pdf`, `bare.pdf` | None for either image | JP2 passes. The bare codestream gives one `JPEG2000` error |
+| X-4 | `ghostscript-x4.pdf` | None for the unmodified source | Pass |
+| Verify compliance with PDF/X-3 | `ghostscript-x3-registered.pdf`, `ghostscript-x3-noicc.pdf` | No shared intent error and no spelling-specific finding | Only `CGATS TR001` gives one `OutputIntent` error with `'3'` |
+
+Both image reports list a 16 × 16 JPX image. The X-3 reports preserve
+the different identifiers and the same registry URL. Even replacing
+`CGATS TR 001` with `XGATS TR 001` in a temporary copy gave zero callas
+findings. These results cannot establish registry membership, embedded
+file data or a JPX container. The library checks those properties separately.
+
+**Negative controls.** In copies of `control.pdf` and
+`ghostscript-x3-registered.pdf`, change the sole `/OutputIntents` key to
+`/XutputIntents` without moving any bytes. Each corresponding profile
+then reported exactly one error, `OutputIntent for PDF/X missing` (exit 3).
+
+### Reproduce the callas checks
+
+Use the 2026-04-02 profiles in Desktop 17.1 build 692's `etc/Standards.kfp`
+(SHA-256 `ead8a4c4a17d856fb2a1a8b132c36e587fd0e5f125ed67b7dd9aa5be9353a932`).
+The older standalone profiles bundled with the CLI omit the explicit
+syntax check. For each run, keep one unmodified `<profile>` in
+`<profiles>` and empty the other package lists, retaining the package
+`<id3>`. Neither profile references a rule set or fixup set. Copying
+the full resource lists makes the CLI request unrelated colour files.
+
+| Selected profile name in the XML | Single-profile file | SHA-256 used here |
+|---|---|---|
+| `P_6_VerifycompliancewithPDFX4` | `Check-X4.kfpx` | `15915cc6b4553cf83cd7667fa81854dd5ec4405129324840cd7fc4726939197f` |
+| `P_6_VerifycompliancewithPDFX3` | `Check-X3.kfpx` | `54daea94a1fb37d537ec0e351a31fc2476ab6b1dd3d92509d6704ae2bae18f53` |
+
+Run this optional check from the repository root in PowerShell with an
+activated CLI. The test suite runs without callas. This extraction uses
+the indentation of the specific Desktop library above. It writes only
+temporary copies. Compare the printed hashes with the tables before
+continuing.
+
+```powershell
+$tool = "$env:ProgramFiles\callas pdfToolbox Server 17\cli\pdfToolbox.exe"
+$library = "$env:ProgramFiles\callas pdfToolbox 17\etc\Standards.kfp"
+$out = Join-Path $env:TEMP ("pdfx-" + [guid]::NewGuid())
+node --import tsx scripts/gen-pdfx4-probes.ts $out
+if ($LASTEXITCODE -ne 0) { throw 'Probe generation failed' }
+
+$xml = [IO.File]::ReadAllText($library)
+$profiles = [regex]::Matches($xml, '(?s)<profile>.*?</profile>')
+foreach ($n in 4, 3) {
+  $name = "P_6_VerifycompliancewithPDFX$n"
+  $match = @($profiles | Where-Object { $_.Value.Contains("<name>$name</name>") })
+  if ($match.Count -ne 1) { throw "Expected one $name" }
+  $single = [regex]::Replace($xml, '(?ms)^\t\t<(\w+)>\r?\n.*?^\t\t</\1>', {
+    param($m)
+    $tag = $m.Groups[1].Value
+    $body = if ($tag -eq 'profiles') { "`t`t`t" + $match[0].Value + "`n" }
+    "`t`t<$tag>`n$body`t`t</$tag>"
+  })
+  $path = Join-Path $out "Check-X$n.kfpx"
+  [IO.File]::WriteAllText($path, $single)
+  Get-FileHash $path | Format-List Path, Hash
+}
+```
+
+In the same shell, run the control first, then the remaining inputs.
+The script stops on any nonzero exit so a failed run cannot look like
+a clean preflight. Inspect the XML in `$out`. Count hits under `results`.
+The rule descriptions in `profile_info` appear even on a clean file.
+
+```powershell
+function Invoke-PdfxCheck($pdf, $n) {
+  $profile = Join-Path $out "Check-X$n.kfpx"
+  $report = Join-Path $out ([IO.Path]::GetFileNameWithoutExtension($pdf) + '.xml')
+  & $tool --analyze --noprogress "--report=XML,PATH=$report" $profile $pdf
+  if ($LASTEXITCODE -ne 0) { throw "Check exit $LASTEXITCODE for $pdf" }
+  $result = ([xml][IO.File]::ReadAllText($report)).report
+  if ($result.profile_info.profile_name -ne "Verify compliance with PDF/X-$n") {
+    throw "Unexpected profile for $pdf"
+  }
+}
+foreach ($probe in 'control', 'catalog', 'annotation', 'external', 'jp2', 'bare') {
+  Invoke-PdfxCheck "$out\$probe.pdf" 4
+}
+$fixtures = (Resolve-Path test/fixtures/pdfx).Path
+Invoke-PdfxCheck "$fixtures\ghostscript-x4.pdf" 4
+Invoke-PdfxCheck "$fixtures\ghostscript-x3-registered.pdf" 3
+Invoke-PdfxCheck "$fixtures\ghostscript-x3-noicc.pdf" 3
+```
+
+Run the [negative controls](#callas-preflight) separately. Expect exit 3
+and one hit for each missing intent. An activation or profile loading
+error gives no verdict on the PDF.
 
 ## Not covered
 
-Five files from a **single producer**, all from the same trivial one-page
-source. Everything below remains builder-only or unverified:
+All five original files come from the same one-page Ghostscript job.
+The derived probes and independent checks leave these limits.
 
 - **X-4 feature coverage.** The original file has no live transparency,
   optional content, attachments or JPEG 2000. The [derived probes](#x-4-embedded-files-and-jpeg-2000)
@@ -355,8 +456,9 @@ source. Everything below remains builder-only or unverified:
   — a shared-convention bug in Artifex's reading of ISO 15930 is invisible to
   all five of these at once, and the `CGATS TR001` finding shows Artifex's
   sample is not infallible.
-- **X-4 preflight.** The independent checks recorded here cover the historic
-  editions. The X-4 fixture exercises the library's own validator.
+- **X-4 preflight coverage.** The [callas checks](#callas-preflight) did
+  not flag a missing `/EF` or a bare JPEG 2000 codestream. The tests for
+  both rely on the standards analysis above.
 
 ## Licence
 

@@ -569,7 +569,7 @@ configure [field actions](#set-field-actions), set [text editing flags](#set-tex
     widget actions. Check [part 4 differences](#validate-and-convert-pdfa-4)
     before choosing a level.
   - **XMP extensions** — At parts 1–3 it writes, in every metadata packet the document reaches (the catalog’s and any page- or object-level one), the missing `pdfaExtension:schemas` descriptions it can state truthfully — `pdfuaid` and `pdfxid` with their standard types, and any other simple text property as `Text` — and leaves an array, struct or URI in an unknown namespace unresolved; `preserve: ['extensionSchemas']` declines. It also repairs XMP values whose shape is wrong for their type — plain text where a Lang Alt or an array is expected (a plain `dc:title` or `dc:rights` becomes its `x-default` item, or an item in its own `xml:lang` when it states one, and a qualified value keeps its qualifiers on the item), a Bag where a Seq is expected and vice versa, a one-item Bag or Seq where an Alt is expected — keeping every value; anything wrong in content is left as written and reported unresolved, and `preserve: ['xmpValueTypes']` declines. `ConvertToPdfUa` and `ConvertToPdfX` do the same when the document already claims PDF/A part 1–3, so a PDF/A + PDF/UA or PDF/A + PDF/X document stays PDF/A. They write the `pdfuaid` or `pdfxid` description they need, and like `ConvertToPdfA` they also describe every other property still undescribed, not only their own.
-- **PDF/X validation** — `doc.ValidatePdfX(level)` checks a curated subset of ISO 15930. Use `'1a:2001'` or `'3:2002'` for [edition-specific checks](#check-a-pdfx-1a-declaration). The family targets `'1a'` and `'3'` accept historic and 2003 identification. `'4'` and `'4p'` use XMP identification. Checks cover output intents, print boxes, trapping, embedded fonts, color, transparency, filters, annotations and actions. The method returns a `ValidationReport`.
+- **PDF/X validation** — `doc.ValidatePdfX(level)` checks a curated subset of ISO 15930. Use `'1a:2001'` or `'3:2002'` for [edition-specific checks](#check-a-pdfx-1a-declaration). The family targets `'1a'` and `'3'` accept historic and 2003 identification. `'4'` and `'4p'` use XMP identification and check [attachment data, placement and JPEG 2000 headers](#check-pdfx-4-files-with-attachments-or-jpeg-2000). Checks cover output intents, print boxes, trapping, embedded fonts, color, transparency, filters, annotations and actions. The method returns a `ValidationReport`.
 - **PDF/X conversion** — `doc.ConvertToPdfX(level, opts?)` repairs the document in place. Select `'1a:2001'` or `'3:2002'` for historic output, or `'1a'` or `'3'` for the 2003 editions. The converter sets identification, trapping and page boxes, and repairs the output intent. Supply a press ICC profile through `opts.iccProfile`, a [recognized print condition](#choose-a-pdfx-output-condition) through `opts.outputCondition` (default `'CGATS TR 001'`), or an external profile reference through `opts.outputProfileRef` for X-4p. `opts.convertColor` enables approximate RGB-to-CMYK conversion. Inspect `unresolved` on the returned `ConversionReport` before saving.
 - **Structural integrity** — `doc.Validate()` checks the page tree a document actually carries and returns the same `ValidationReport` as `ValidatePdfA`: `CatalogInvalid` (`/Root` is not a `/Type /Catalog`, or its `/Pages` is not a `/Type /Pages` dictionary), `PageTreeShared` (a node reached twice through `/Kids`, including a genuine `/Kids` cycle, which the walk survives), `PageCountMismatch` (an intermediate node whose `/Count` disagrees with the pages under it), `PageParentMismatch` (a kid whose `/Parent` is not the node listing it) and `PageMediaBoxMissing` (a page with no `/MediaBox` on itself or above it). It reads the raw object graph rather than `doc.Pages`, so damage made through a page's live `Dict` is visible, and it recovers from broken structures; cancellation and caller errors propagate. Two things are deliberately not failures: back-references (`/Parent`, an annotation's `/P`, an outline's `/Prev`) are required by the format, not cycles; and a reference to an object the file does not have is null (ISO 32000-1 7.3.10) — a `/Kids` entry naming nothing contributes no page, and only a `/Count` that then disagrees is reported. `doc.Repair()` fixes what `Validate()` reports in place and keeps the tree's shape: a shared node is copied, a cycle loses its back edge, a wrong `/Count` is recounted (and only on that node are dead `/Kids` entries dropped), a stale `/Parent` is repointed, and a page with no `/MediaBox` anywhere gets US Letter, the size the library already reported for it. It returns the issues it fixed; `CatalogInvalid` is not repairable. On a sound document it returns `[]` and touches nothing — not even the modified flag, so a following signature still appends to the original bytes. A page tree `Open` can build around is opened rather than refused: a page listed twice becomes two entries in `doc.Pages` over the same dictionary (editing one edits both, as the file says) until `Repair()` splits them, and a `/Kids` entry naming one of its own ancestors is skipped. Because a shared node is walked again, every node visited counts against `LoadLimits.maxObjects`, so a tree that fans out to billions of pages from a handful of objects raises `ResourceLimitError` instead. Page edits keep the tree sound themselves: `RemovePage`, `InsertPage`, `InsertPages` and `Reorder` re-list the document's pages directly under the root, and now first copy any `/MediaBox`, `/CropBox`, `/Resources` or `/Rotate` a page inherited from an intermediate node onto the page itself.
 - **PDF/UA remediation** — `doc.ConvertToPdfUa(opts?)` mechanically fixes the deterministic PDF/UA-1 defects and returns a `ConversionReport` (`applied` / `unresolved` / `passed`). It sets `/MarkInfo /Marked` on a tagged document, `/ViewerPreferences /DisplayDocTitle`, a document title (from `opts.title` when none is present), the catalog `/Lang` (from `opts.lang`), `/RoleMap` entries for used custom roles (from `opts.roleMap`, only when the target is a standard type), clears `/MarkInfo /Suspects`, and writes `pdfuaid` identification XMP. Defects that require human authoring — alt text, reading order, heading/table/list structure, and tagging of untagged content — are never fabricated; they surface in `unresolved`. After the passes, conversion re-runs `ValidatePdfUa()`, so `unresolved`/`passed` exactly mirror the validator. `opts.part: 2` targets PDF/UA-2 instead, additionally setting catalog `/Version 2.0`, writing `pdfuaid:rev 2024`, filling in any missing `/P`, and ensuring the single `Document` element in the PDF 2.0 namespace — wrapping existing top-level elements in one where the tree has several, which preserves their order; the re-validation then runs at that same part.
@@ -10449,22 +10449,45 @@ to test condition names. The X-4 sample contains no live transparency,
 optional content, embedded files or JPEG 2000 images. A passing result
 applies to the library's checks on that input.
 
-#### Check PDF/X-4 files with attachments or JPEG 2000
+### Check PDF/X-4 files with attachments or JPEG 2000
 
-PDF/X-4 allows embedded files and JPEG 2000 images under specific
-conditions. `ConvertToPdfX('4')` preserves these objects. Check
-`unresolved` for problems that need a source file or a new image.
+Use `ValidatePdfX('4')` to inspect the input before conversion.
+`ConvertToPdfX('4')` edits the document in place and keeps attachments
+and JPEG 2000 images. Check `unresolved` before sending the job to print.
 
-| Input | Current library behavior for `'4'` |
+```ts
+import { Document } from '@asposefoss/pdf';
+
+export function checkPressJob(pdf: Uint8Array) {
+  const doc = Document.Open(pdf);
+  const before = doc.ValidatePdfX('4').Errors.map(issue => issue.rule);
+  const conversion = doc.ConvertToPdfX('4');
+  const unresolved = conversion.unresolved.map(issue => issue.rule);
+  if (!conversion.passed) return { before, unresolved };
+
+  const bytes = doc.Save();
+  const saved = Document.Open(bytes).ValidatePdfX('4');
+  return { before, unresolved, saved };
+}
+```
+
+| Input | What to check for `'4'` and `'4p'` |
 |---|---|
-| Catalog `/Names /EmbeddedFiles` | Each file specification needs an `/EF` dictionary pointing to an embedded stream. Missing data produces an `EmbeddedFiles` error. |
+| Catalog `/Names /EmbeddedFiles` or another reachable `/Type /Filespec` | The `/EF` dictionary must reference an embedded stream. A missing stream produces an `EmbeddedFiles` error. The external output profile reference in X-4p is exempt. |
 | `/FileAttachment` annotation | Its `/FS` must also reference embedded data. Keep the rectangle outside the bleed area, or the trim or art area when there is no bleed box. Placement errors appear under `Annotations`. |
 | Image XObject using `/JPXDecode` | `JPEG2000` flags a bare codestream, unreadable box structure, multiple colour descriptions, CIEJab or a colour channel count outside 1, 3 and 4. A prohibited filter such as `/Crypt` produces a `Filters` error. |
 
-These [checks and controls](test/fixtures/pdfx/PROVENANCE.md#x-4-embedded-files-and-jpeg-2000)
-also apply to `'4p'`, with an exception for its external output profile.
-The image checks cover selected header fields. [Pixel decoding](#jpeg-2000-decoding)
-is separate. Use a dedicated PDF/X-4 preflight for full JPX baseline checks.
+On the [six X-4 probes](test/fixtures/pdfx/PROVENANCE.md#x-4-embedded-files-and-jpeg-2000),
+`external.pdf` gives `EmbeddedFiles` and `bare.pdf` gives `JPEG2000`
+both before conversion and in `unresolved`. Supply the missing file data
+or replace the bare codestream with a boxed image. The other four probes
+pass after saving and reopening. Both images [decode to the same pixels](#jpeg-2000-decoding).
+
+[callas pdfToolbox 17.1.692](test/fixtures/pdfx/PROVENANCE.md#callas-preflight)
+reported zero findings on all six, including those two cases. For press
+delivery, verify that your preflight profile checks the properties you
+need. The library checks selected headers and cannot certify the full
+JPX baseline.
 
 ### Choose a PDF/X output condition
 
@@ -10484,10 +10507,14 @@ export function checkPrintCondition(pdf: Uint8Array) {
 ```
 
 The [two profile-free Ghostscript samples](test/fixtures/pdfx/PROVENANCE.md#check-the-output-condition)
-return zero and one such error respectively. Inspect the full report's
-`Passed` and `Errors` for other problems. When converting, check
-`unresolved` and validate the saved file again. The library uses a local
-list of names, so a newer registry entry may be missing.
+give different results under `'3'`. The registered spelling in
+`ghostscript-x3-registered.pdf` gives zero errors. The missing space in
+`ghostscript-x3-noicc.pdf` gives one. [Qoppa's X-3:2002 check](test/fixtures/pdfx/HISTORIC-OUTPUT.md#profile-free-x-3-inputs)
+flagged CMYK and gray on both files. [The callas X-3 profile](test/fixtures/pdfx/PROVENANCE.md#callas-preflight)
+reported no findings on either. Neither tool distinguished the spellings.
+
+Check the printer's requirements and the saved output. The library uses
+a local list of names, so a newer registry entry may be missing.
 
 | Target | Choosing a profile or name |
 |---|---|
@@ -14121,7 +14148,7 @@ for work-unit boundaries and mutation/lifetime rules.
 | `PdfAction` | A typed action for links, buttons, field triggers, bookmarks or the document open action. |
 | `PdfParseError` | Class with 1 method. |
 | `PdfUaPart` | Which part of ISO 14289 to validate or convert against: `1` or `2`. |
-| `PdfXLevel` | [PDF/X targets](#check-a-pdfx-1a-declaration) `'1a'` and `'3'` validate multiple editions and write 2003 output. `'1a:2001'` and `'3:2002'` request a specific edition. `'4'` and `'4p'` select PDF/X-4 and PDF/X-4p. |
+| `PdfXLevel` | [PDF/X targets](#check-a-pdfx-1a-declaration) `'1a'` and `'3'` validate multiple editions and write 2003 output. `'1a:2001'` and `'3:2002'` request a specific edition. `'4'` and `'4p'` share [PDF/X-4 file and image checks](#check-pdfx-4-files-with-attachments-or-jpeg-2000). Only `'4p'` allows an external output profile reference. |
 | `PubSecRecipient` | Recipient credential for a certificate-encrypted PDF. Accepts a PKCS#12 bundle or a certificate with a local private key or external key transport. |
 | `QrEcc` | QR error-correction level (`L`, `M`, `Q`, or `H`). |
 | `RenderingCompareOptions` | Ordered `pagePairs` of `{ oldPage, newPage }` (default pairs by position), shared page-space `ignoreRegions`, per-pair `allowedRatio` (0..1, default 0), `dpi` (default 72), `tolerance` (per channel, 0..255, default 0), `mergeDistance` (points, default 6), `image`, `annotations`. |
@@ -15437,8 +15464,8 @@ method and property grouped by the object it belongs to, each with a one-line de
 | `doc.Pages` | `Page[]` in document order |
 | `doc.GetStructTree()` / `doc.CreateStructTree()` / `doc.IsTagged` | Read the structure root (or `null`), create or reuse it and mark the document tagged, or inspect the catalog's tagged flag. |
 | `doc.ToXml()` | Return [logical XML](#export-tagged-pdf-structure-as-xml) as a string with authored roles, direct attributes and marked text in reading order. Throws `UnsupportedFeatureError` when the structure tree is absent. |
-| `doc.ValidatePdfA(level, options?)` / `doc.ValidatePdfX(level, options?)` / `doc.ValidatePdfUa(part?, options?)` | Read-only checks for the requested standard, including [PDF/A-4](#validate-and-convert-pdfa-4), [PDF/X-1a](#check-a-pdfx-1a-declaration) and [PDF/X-3 and X-4](#check-pdfx-3-and-pdfx-4-identification). Inspect `Errors`, `Warnings` and `Passed` on the returned `ValidationReport`. PDF/UA defaults to part 1. |
-| `doc.ConvertToPdfA(level, options?)` / `doc.ConvertToPdfX(level, options?)` / `doc.ConvertToPdfUa(options?)` | Apply repairs in place and revalidate. The `ConversionReport` lists applied repairs and unresolved errors. [Save and validate the output](#validate-and-convert-pdfa-4). |
+| `doc.ValidatePdfA(level, options?)` / `doc.ValidatePdfX(level, options?)` / `doc.ValidatePdfUa(part?, options?)` | Read-only checks for the requested standard, including [PDF/A-4](#validate-and-convert-pdfa-4), [PDF/X-1a](#check-a-pdfx-1a-declaration) and [PDF/X-3 and X-4](#check-pdfx-3-and-pdfx-4-identification). See [attachment and image findings](#check-pdfx-4-files-with-attachments-or-jpeg-2000). Inspect `Errors`, `Warnings` and `Passed` on the returned `ValidationReport`. PDF/UA defaults to part 1. |
+| `doc.ConvertToPdfA(level, options?)` / `doc.ConvertToPdfX(level, options?)` / `doc.ConvertToPdfUa(options?)` | Apply repairs in place and revalidate. The `ConversionReport` lists applied repairs and unresolved errors, including [PDF/X-4 files and images that need repair](#check-pdfx-4-files-with-attachments-or-jpeg-2000). [Save and validate the output](#validate-and-convert-pdfa-4). |
 | `doc.FlattenTransparency(options?)` | Rasterize eligible selected pages at the requested DPI and return affected page numbers and skip reasons. Searchable text is retained by default. |
 | `doc.Validate(options?)` / `doc.Repair()` | Check the page tree's structural integrity → `ValidationReport`; fix what it reports in place → the `ValidationIssue[]` it fixed (`[]`, touching nothing, on a sound document) |
 | `doc.ValidateNavigation(options?)` | Audit local links, bookmarks, named destinations and action chains. Returns a `ValidationReport` with a stable `rule` and source `path` for each finding. |
@@ -15937,7 +15964,7 @@ only that way has no body on the page.
 - **[Page rendering checks](docs/superpowers/notes/2026-12-18-page-rendering.md)** cover text modes, pattern fills, clipping, shading, colour modes, overprint, [knockout groups](docs/superpowers/notes/2026-12-18-page-rendering.md#knockout-groups) and [SVG reference images](test/fixtures/svg/PROVENANCE.md#verify-current-output).
 - **[Layer removal checks](docs/superpowers/notes/2026-12-19-layer-removal.md)** follow member lists, visibility expressions and page properties through save and reopen.
 
-- **[PDF/X checks](test/fixtures/pdfx/PROVENANCE.md#check-the-x-1a-declaration)** compare the X-1a family and edition declarations, [X-3 and X-4 identification](test/fixtures/pdfx/PROVENANCE.md#compare-x-3-and-x-4-identification) and [X-3 output conditions](test/fixtures/pdfx/PROVENANCE.md#check-the-output-condition) with and without a profile.
+- **[PDF/X checks](test/fixtures/pdfx/PROVENANCE.md#check-the-x-1a-declaration)** compare the X-1a family and edition declarations, [X-3 and X-4 identification](test/fixtures/pdfx/PROVENANCE.md#compare-x-3-and-x-4-identification) and [X-3 output conditions](test/fixtures/pdfx/PROVENANCE.md#check-the-output-condition) with and without a profile. The [six X-4 probes](test/fixtures/pdfx/PROVENANCE.md#x-4-embedded-files-and-jpeg-2000) isolate attachment and JPEG 2000 rules. See the [callas comparison](test/fixtures/pdfx/PROVENANCE.md#callas-preflight) for the differences.
 - **[CFF subset checks](docs/superpowers/notes/2026-12-19-cff-subsetting.md)** compare program sizes, glyph mapping, extracted text and rendered output.
 - **[Field clipping](docs/superpowers/notes/2026-12-18-form-template-editing.md#text-and-choice-clipping)** and **[Acrobat stamp checks](test/fixtures/xfdf/README.md#verify-the-stamp)** cover generated widget content and imported annotation artwork.
 - **[Standards and document property checks](docs/superpowers/notes/2026-12-18-standards-and-document-properties.md)** cover PDF/A-4, viewer settings, transitions, artifact bounds and image export.
@@ -16259,8 +16286,15 @@ distributing a file that must omit active content.
   - A missing embedded file (`EmbeddedFilesRequired`) requires a real
     attachment for PDF/A-4f. The library's own revalidation covers its
     implemented rules only.
-- **PDF/X validation covers a curated subset of ISO 15930.** The historic targets check the embedded output profile’s ICC header, device class and component count. Spot-color matching, ink coverage, overprint appearance and rendering-based checks require a production preflight workflow. The [local condition list](#choose-a-pdfx-output-condition) can lag the ICC registry. For edition-specific evidence, see the [saved-output preflight checks](test/fixtures/pdfx/HISTORIC-OUTPUT.md).
-- **PDF/X conversion never silently changes printed appearance** — `doc.ConvertToPdfX` fixes structural defects and reports the rest as `unresolved`: it cannot flatten live transparency for X-1a/X-3 (target X-4 instead), embed a font whose program is absent, re-encode RGB raster images, or move an annotation that overlaps the trim area (moving it would change the printed page). `passed: false` with a populated `unresolved` list is an expected outcome, not a failed call. The opt-in `convertColor` RGB → CMYK rewrite is a naive maximum-black-removal formula applied to content-stream operators only (not images, not Form XObjects); without the destination profile the resulting ink values are **not** colorimetrically correct, so it is unsuitable for colour-critical work.
+- **PDF/X validation covers a curated subset of ISO 15930.** The historic targets check the embedded output profile’s ICC header, device class and component count. Spot-color matching, ink coverage, overprint appearance and rendering-based checks require a production preflight workflow. [PDF/X-4 image checks](#check-pdfx-4-files-with-attachments-or-jpeg-2000) examine selected JPEG 2000 headers. They cannot establish full JPX baseline conformance. The [local condition list](#choose-a-pdfx-output-condition) can lag the ICC registry. For edition-specific evidence, see the [saved-output preflight checks](test/fixtures/pdfx/HISTORIC-OUTPUT.md).
+- **PDF/X conversion leaves some repairs to the author.** Check `passed` and
+  `unresolved` on the conversion report. For X-4 and X-4p, supply missing
+  file data, replace bare JPEG 2000 codestreams and reposition misplaced
+  attachment annotations in the source. The converter cannot flatten live
+  transparency for X-1a or X-3, embed a missing font program or re-encode
+  RGB images. The optional `convertColor` rewrite uses an approximate
+  maximum-black formula on page content operators. It leaves images and
+  Form XObjects unchanged and is unsuitable for colour-critical work.
 - **PDF/UA conversion is mechanical only** — `doc.ConvertToPdfUa` fixes the deterministic catalog/metadata defects (`/Lang`, `DisplayDocTitle`, `/Marked`, document title, `/RoleMap`, `/Suspects`, `pdfuaid`) and reports the rest. It never synthesizes accessibility content: alt text, reading order, heading/table/list structure, and the tagging of untagged content require human authoring and surface in `ConversionReport.unresolved`. It does not fabricate a structure tree for an untagged document. Because conversion re-validates, `passed` is true only when the validator agrees — necessary but not sufficient for full PDF/UA conformance.
 - **[Optimize subsets embedded TrueType, CFF and Type 1 fonts](#check-simple-font-subsetting)** — `doc.Optimize({ fonts: true })` shrinks Type0 programs (CIDFontType2 via `FontFile2`, CIDFontType0 via `CIDFontType0C`), simple TrueType (`FontFile2`), simple CFF (`FontFile3` `/Subtype /Type1C`, including `Type1`/`MMType1` dicts pointing at one), OpenType whole-embeds (`FontFile3` `/Subtype /OpenType`, TrueType- or CFF-outlined — the CFF table is shrunk by the CID-keyed or name-keyed rule that matches its keying, every other table copied through), and simple Type 1 (`FontFile`, PFA or PFB). A Type 1 program is subset by glyph *erasure*: each unused glyph's charstring becomes an empty `0 0 hsbw endchar` while its name stays defined, and `/Subrs` is kept whole. A code that resolves to no glyph name, or to a name the program does not define, leaves the font untouched with that reason. Type3 fonts are skipped and listed in `report.skipped`, along with any font whose usage the scan cannot prove complete (an unparseable content stream in scope, a font no scan reached, or a shown code with no usable mapping). Where a simple font admits several defensible code→GID chains — a symbolic cmap alongside `/Differences`, or a CFF with both a PDF `/Encoding` and a built-in one — the scan keeps the **union** of what every chain resolves rather than picking one: a wrong guess silently blanks a glyph that is actually shown, so Optimize never guesses. The same rule governs a font program shared by several font dicts (a `FontFile2`/`FontFile3` two dicts both point at): the program is shrunk **once**, against the union of the glyphs every dict reaching it shows, and an incomplete scan on any one of those dicts vetoes the whole program — so `report.fonts` carries one entry per *program*, not per font dict. Shrinking preserves GID numbering, `cmap`, `/Widths`/`/W`, and `CIDToGIDMap` — nothing is renumbered — so a font program is left alone when the rewrite would not be strictly smaller. A `post` v2.0 glyph-name table is rewritten to v3.0 (names dropped) only for programs reachable exclusively from Type0 dicts, which resolve code→CID→GID and never consult a name; a program any simple font dict can reach keeps its names, since a nonsymbolic simple TrueType resolves `/Differences` names outside the Adobe Glyph List through `post`. `Optimize` throws `UnsupportedFeatureError` when any signature field is present, even a blank one.
 - **[Form resource pruning](#prune-unused-form-resources)** leaves `/ProcSet`

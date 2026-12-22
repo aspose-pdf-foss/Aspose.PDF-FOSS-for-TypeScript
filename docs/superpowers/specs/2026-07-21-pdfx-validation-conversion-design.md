@@ -22,13 +22,13 @@ flattening, raster image color conversion.
 ## API surface
 
 ```ts
-export type PdfXLevel = '1a' | '3' | '4' | '4p';
+export type PdfXLevel = '1a' | '3' | '4' | '4p' | '1a:2001' | '3:2002';
 
-doc.ValidatePdfX(level: PdfXLevel): ValidationReport
+doc.ValidatePdfX(level: PdfXLevel, options?: OperationControlOptions): ValidationReport
 doc.ConvertToPdfX(level: PdfXLevel, opts?: PdfXConvertOptions): ConversionReport
 
-interface PdfXConvertOptions {
-  /** Embed this profile as /DestOutputProfile. Omitted → registered-name intent. */
+interface PdfXConvertOptions extends OperationControlOptions {
+  /** Embed this profile as /DestOutputProfile when creating a new intent. */
   iccProfile?: { bytes: Uint8Array; n: 1 | 3 | 4; identifier?: string };
   /** Registered characterization name when no profile is embedded. Default 'CGATS TR 001'. */
   outputCondition?: string;
@@ -93,7 +93,7 @@ is unchanged.
 | Rule | 1a | 3 | 4 / 4p |
 |---|---|---|---|
 | `PdfxIdentification` | `/Info`, including the [single-key 2001 spelling](../../../test/fixtures/pdfx/PROVENANCE.md#check-the-x-1a-declaration) | `/Info` | XMP `pdfxid:GTS_PDFXVersion` |
-| `OutputIntent` — exactly one `S=GTS_PDFX`, with embedded `/DestOutputProfile` **or** registered `/OutputConditionIdentifier`; `4p` also accepts `/DestOutputProfileRef` | ✓ | ✓ | ✓ |
+| `OutputIntent` — exactly one `/S /GTS_PDFX` | Profile or recognized name | Profile or recognized name | Profile or recognized name for `'4'`. Without a profile, `'4p'` requires `/DestOutputProfileRef` with `/F`. |
 | `OutputIntentColor` — profile `/N` is 4 or 1 | ✓ | – | – |
 | `Trapped` — `/Info /Trapped` is `True` or `False`, never `Unknown` or absent | ✓ | ✓ | ✓ |
 | `PageGeometry` — every page has `/TrimBox` or `/ArtBox` (not both); `/BleedBox` ⊆ `/MediaBox` | ✓ | ✓ | ✓ |
@@ -103,32 +103,45 @@ is unchanged.
 | `ColorWithoutIntent` — a device space whose component count disagrees with the output-intent profile's `/N` (e.g. `DeviceRGB` under an `N=4` CMYK intent) | – | ✓ | ✓ |
 | `Transparency` — groups, `/SMask`, non-`Normal` `/BM`, `CA`/`ca` < 1 | ✓ | ✓ | – |
 | `OptionalContent` — `/OCProperties` present | ✓ | ✓ | – |
-| `Annotations` — must sit outside `/TrimBox` ∪ `/BleedBox`; prohibited subtypes | ✓ | ✓ | ✓ |
+| `Annotations` — ordinary annotations outside the bleed box, falling back to trim or art. Printer marks may occupy the bleed margin. Links and popups skip the rectangle check. | ✓ | ✓ | ✓ |
 | `Actions` — no JavaScript / Launch / embedded-file / URI actions | ✓ | ✓ | ✓ |
-| `EmbeddedFiles` — catalog `/Names /EmbeddedFiles` | ✓ | ✓ | – |
-| `Annotations` — `/FileAttachment` subtype check | ✓ | ✓ | – |
+| `EmbeddedFiles` — catalog `/Names /EmbeddedFiles` | Prohibited | Prohibited | Check each file specification for an embedded stream |
+| `Annotations` — `/FileAttachment` | Prohibited | Prohibited | Check placement separately from the `EmbeddedFiles` check on `/FS` |
 | `TransferHalftone` — no `/TR`, `/TR2`, `/HTP`; halftone types 1 and 5 only | ✓ | ✓ | ✓ |
 | `Filters` — reject `LZWDecode` and `BrotliDecode` | ✓ | ✓ | ✓ |
-| `Filters` — reject `JPXDecode` on image streams | ✓ | ✓ | – |
+| `Filters` — reject `Crypt` | – | – | ✓ |
+| `Filters` — reject `JPXDecode` | ✓ | ✓ | – |
+| `JPEG2000` — check the container of a `JPXDecode` image XObject | – | – | ✓ |
 | `Version` — header/catalog ceiling 1.4 for 1a/3, 1.6 for 4 | ✓ | ✓ | ✓ |
 
-The table describes implementation coverage. A dash in the X-4 column
-for embedded files or JPX leaves the standards question open. See the
-[separate validation and conversion checks](../../../test/fixtures/pdfx/PROVENANCE.md#x-4-embedded-files-and-jpeg-2000)
-for `q7v`. The legacy converter can remove the name tree and page
-annotations separately. It has no JPEG 2000 transcoding pass.
+The table covers family selectors. See [historic editions](../../../README.md#save-for-a-historic-pdfx-workflow)
+for the stricter dated targets.
+
+### X-4 and X-4p checks added in `q7v`
+
+The [ISO 15930-7:2010 review](../../../test/fixtures/pdfx/PROVENANCE.md#x-4-embedded-files-and-jpeg-2000)
+covers §§6.7, 6.8, 6.17 and 6.27. The [validator](../../../src/pdfxvalidate.ts)
+checks name-tree entries and annotation `/FS` even without `/Type`,
+then other reachable `/Type /Filespec` dictionaries. Check each shared
+dictionary once. Require an `/EF` entry resolving to a stream in a file
+slot. Exempt the X-4p external output profile reference.
+
+Check prohibited filters first. For JPEG 2000, inspect the signature,
+image header, codestream start, colour descriptions and mapped colour
+channel count excluding opacity. Reject multiple descriptions, CIEJab
+and counts outside 1, 3 or 4. Pixel decoding is a separate operation.
 
 ## Converter passes
 
-Structural passes, in order — most delegate to the corresponding PDF/A pass body:
+The [converter](../../../src/pdfxconvert.ts) applies these passes in order.
 
-1. `identificationPass` — XMP `pdfxid:GTS_PDFXVersion` plus `/Info /GTS_PDFXVersion` for 1a/3.
-2. `outputIntentPass` — registered-name form by default; embedded `/DestOutputProfile` when `iccProfile` is given; `/DestOutputProfileRef` for `4p`.
-3. `trappedPass` — write `/Info /Trapped` when absent or `Unknown`.
-4. `pageGeometryPass` — `/TrimBox` ← `/CropBox` ← `/MediaBox` when absent.
-5. `fileIdPass`, `versionPass` — reused from `pdfaconvert.ts`.
-6. `annotationPass` — drop prohibited subtypes; annotations overlapping the trim area are **reported, never moved**.
-7. `actionsPass`, `embeddedFilesPass`, `optionalContentPass` — reused, gated by level.
+1. `identificationPass`, `historicInfoPass` and `pdfaExtensionPass` handle XMP and Info declarations for the selected target.
+2. `versionPass` and `fileIdPass` handle the PDF version and file identifiers.
+3. `outputIntentPass` uses an embedded profile, an external reference for X-4p or a condition name when creating an intent. A name alone leaves X-4p unresolved.
+4. `trappedPass` writes `/Info /Trapped` when absent or unknown.
+5. `pageGeometryPass` keeps trim over art if both exist. When neither exists, it copies the first available box from bleed, crop and media to trim.
+6. `annotationPass` removes prohibited subtypes. Only legacy targets remove file attachments. Revalidation reports misplaced annotations without moving them.
+7. `actionsPass`, `optionalContentPass` and `embeddedFilesPass` handle actions, layers and the embedded-file name tree. X-4 and X-4p retain the tree.
 8. `transferHalftonePass` — strip `/TR`, `/TR2`, `/HTP`; strip non-conformant halftones.
 9. `colorPass` — **only when `opts.convertColor`**.
 
@@ -144,14 +157,14 @@ lands in `unresolved`.
 Reported as unresolved errors naming the offending page or object, never
 silently fixed:
 
-- Live transparency for X-1a/X-3 — there is no flattener in the library.
+- Live transparency for X-1a/X-3. The PDF/X converter does not flatten it.
+- Missing X-4 or X-4p embedded data and JPEG 2000 container defects.
 - Fonts with no embeddable program.
 - RGB raster images under X-1a.
-- Annotations overlapping the trim area (moving them changes the printed page).
+- Misplaced annotations, including X-4 file attachments inside the bleed area.
 
-This is the decidable-subset caveat the acceptance criteria require documenting:
-`ConvertToPdfX` reaches structural conformance, and `passed: false` with a
-populated `unresolved` list is a legitimate and expected outcome.
+The converter revalidates the live document. A result with `passed: false`
+lists the remaining errors in `unresolved`. Validate the saved bytes again.
 
 ## Testing
 
@@ -182,16 +195,21 @@ which entry is required.
 decidable-subset caveat to Limitations. `CLAUDE.md`'s architecture list gains
 `pdfxvalidate.ts` / `pdfxconvert.ts` / `pdfxcolor.ts` / `validatectx.ts`.
 
-## Known risk
+## Evidence and limits
 
-The rule table is written from working knowledge of PDF/X, not from the ISO 15930
-text. Some entries are likely wrong in detail — most probably:
+The original design preceded the ISO review of the X-4 rules above.
+Independent profiles cover different subsets of the checks.
 
 - The original name-only allowance now has [positive and negative fixtures](../../../test/fixtures/pdfx/PROVENANCE.md#check-the-output-condition)
   for `'3'`. The historic selectors have [additional requirements](../../../README.md#choose-a-pdfx-output-condition).
-  Independent preflight still flagged both profile-free samples.
-- The X-4 fixture has no embedded files or `JPXDecode` images. The rules
-  for those cases still need independent confirmation (`q7v`).
+  [Qoppa and callas](../../../test/fixtures/pdfx/HISTORIC-OUTPUT.md#profile-free-x-3-inputs)
+  each treated the two spellings alike. Qoppa flagged colour issues on
+  both, while callas reported no findings.
+- The [six X-4 probes](../../../test/pdfx4-preflight.test.ts) add attachments
+  and images to the Ghostscript source. The [callas run](../../../test/fixtures/pdfx/PROVENANCE.md#callas-preflight)
+  (`dstx`) gave zero findings even without `/EF` or a JPX container.
+  The library reports `EmbeddedFiles` and `JPEG2000` respectively. Full
+  JPX baseline conformance remains outside these checks.
 - The [Ghostscript X-1a input](../../../README.md#check-a-pdfx-1a-declaration)
   passes the family selector without XMP. It fails the specific 2001
   target on both identification keys. The saved converter output has

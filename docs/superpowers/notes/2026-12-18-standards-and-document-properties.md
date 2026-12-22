@@ -55,8 +55,31 @@ before testing output conditions. In `34f`, the X-3:2002 file passes
 `ValidatePdfX('3')` with `GetXmp().raw === undefined`. In `34i`, the X-4
 file passes `ValidatePdfX('4')` with `GetXmp().pdfxVersion === 'PDF/X-4'`.
 Check the [negative controls and evidence limits](../../../test/fixtures/pdfx/PROVENANCE.md#compare-x-3-and-x-4-identification)
-as well. Both PDFs carry profiles, and only the X-3 file in this pair has
-a recorded independent preflight result.
+as well. Both PDFs carry profiles. [Qoppa](../../../test/fixtures/pdfx/HISTORIC-OUTPUT.md)
+accepted the original X-3 file and [callas](../../../test/fixtures/pdfx/PROVENANCE.md#callas-preflight)
+reported no findings on the original X-4 file.
+
+## PDF/X-4 attachments and JPEG 2000
+
+Run `npm test -- test/pdfx` and compare the [six generated inputs](../../../test/fixtures/pdfx/PROVENANCE.md#x-4-embedded-files-and-jpeg-2000)
+with [`checkPressJob`](../../../README.md#check-pdfx-4-files-with-attachments-or-jpeg-2000).
+The [preflight tests](../../../test/pdfx4-preflight.test.ts) exercise the
+ISO 15930-7:2010 checks from `q7v`.
+
+- Start with `control.pdf`. Check the catalog entry and the file annotation
+  on separate copies. After conversion and reopening, each attachment
+  still contains the byte `0x40`. Moving the annotation into the print
+  area adds `Annotations`. Removing the catalog file's `/EF` instead
+  gives `EmbeddedFiles` and the file specification survives conversion.
+- Compare the 16 × 16 samples in `jp2.pdf` and `bare.pdf`. Both decode
+  identically. Only the bare stream gives `JPEG2000`. Check that both
+  this error and the missing-data error remain in `unresolved` on their
+  respective inputs. A prohibited `/Crypt` filter gives `Filters` before
+  the validator reads the image header.
+- For `dstx`, [repeat the callas checks](../../../test/fixtures/pdfx/PROVENANCE.md#reproduce-the-callas-checks)
+  on the same hashes. The X-4 profile gave zero findings on all six.
+  Removing the output intent on a separate control produced one error.
+  The X-4p external profile exception has separate builder tests.
 
 ## PDF/X output conditions
 
@@ -68,7 +91,10 @@ entries. The independent pass belongs to the saved output.
 For `zud`, compare [the two profile-free X-3 files](../../../test/fixtures/pdfx/PROVENANCE.md#check-the-output-condition)
 with the embedded-profile control. Use `ValidatePdfX('3')` to isolate the
 name check. Keep the [edition-specific checks](../../../test/fixtures/pdfx/HISTORIC-OUTPUT.md)
-separate. An independent preflight flagged both profile-free samples.
+separate. Qoppa's X-3:2002 profile flagged CMYK and gray on both files.
+The [callas X-3 run](../../../test/fixtures/pdfx/PROVENANCE.md#callas-preflight)
+reported no findings on either, even though its XML preserved both
+spellings. Only the library's family check separated the pair.
 When [choosing a condition](../../../README.md#choose-a-pdfx-output-condition),
 check the printed job's profile requirements and the saved output.
 

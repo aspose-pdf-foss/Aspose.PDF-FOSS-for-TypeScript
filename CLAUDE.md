@@ -376,6 +376,14 @@ Compare a raster sample, standalone SVG markup and bundle assets separately.
 - Compare [profile-free X-3 fixtures](test/fixtures/pdfx/PROVENANCE.md#check-the-output-condition)
   under `ValidatePdfX('3')`. Run the historic edition checks separately.
 
+### PDF/X-4 probes and X-3 condition names (q7v, dstx)
+
+Run `npm test -- test/pdfx` for the [library checks](docs/superpowers/notes/2026-12-18-standards-and-document-properties.md#pdfx-4-attachments-and-jpeg-2000).
+The [callas comparison](test/fixtures/pdfx/PROVENANCE.md#reproduce-the-callas-checks)
+is a separate, optional run. Check the input hashes and profile names,
+run the control first and inspect the XML results. Keep the X-3 condition
+pair separate from [historic saved-output checks](test/fixtures/pdfx/HISTORIC-OUTPUT.md).
+
 ### Layer removal, JPEG redaction and transparency (10p, 1hw, 076, 0k7)
 
 - [Remove a layer](docs/superpowers/notes/2026-12-19-layer-removal.md) and
@@ -10704,7 +10712,11 @@ Source (`src/`):
   references separately, including a missing `/EF`. The real JP2 and bare
   codestream decode to identical pixels. Only the boxed image should pass.
   Keep the header checks separate from pixel decoding and preserve
-  unresolved findings through conversion.
+  unresolved findings through conversion. X-4p exempts its external
+  output profile reference from the embedded stream check. The
+  [callas run](test/fixtures/pdfx/PROVENANCE.md#callas-preflight) (`dstx`)
+  missed both the missing `/EF` and the bare codestream. Keep the
+  ISO-based checks and their negative controls.
 
   **Identification (`ww8`).** Keep the family selector `'1a'` compatible
   with Ghostscript's single key and the two-key 2001 declaration.
@@ -16643,7 +16655,7 @@ output, and what the fixture does and does **not** cover:
 | `fixtures/svg/` | [Provenance](test/fixtures/svg/PROVENANCE.md#verify-current-output) | 17 Chrome PNGs of SVG output cross-checked against resvg. The offline suite compares `ToImage()` with saved PNGs. Run `scripts/gen-svg-goldens.ts` separately to render fresh SVG in both engines. |
 | `fixtures/bmp/` | `PROVENANCE.md` | BMP **input**: seven files from GDI+ (the format owner's writer) read back by bmp-js. Corroborates the palette, 16-bit and 32-bit paths that `test/bmp.test.ts` anchored on our builder alone — measured as adding no mutation coverage over it, so read that file's two Wikipedia hex dumps as still load-bearing. Carries two shapes a builder would not emit: a 224-entry partial palette, and a `Format32bppArgb` save declaring no alpha (`test/bmp-real.test.ts`) |
 | `fixtures/tiff/` | `PROVENANCE.md` | Ten libtiff and utif2 inputs include strips, tiles, big-endian alpha and a three-page IFD chain. The tiled Group 4 fixture distinguishes the block width passed to `decodeCcitt` from the image width. The original fixture run found the `jpeg.ts` RGB component-ID bug (`test/tiff-real.test.ts`). |
-| `fixtures/pdfx/` | `PROVENANCE.md`, `HISTORIC-OUTPUT.md` | Ghostscript X-1a, X-3 and X-4 inputs. Four saved outputs for the explicit 2001 and 2002 editions are pinned to independent Qoppa preflight verdicts. The original Ghostscript X-1a file fails the strict 2001 identification check. |
+| `fixtures/pdfx/` | [Provenance](test/fixtures/pdfx/PROVENANCE.md), [historic output](test/fixtures/pdfx/HISTORIC-OUTPUT.md) | Five Ghostscript inputs and six generated X-4 probes. The callas results cover the X-4 source, the probes and both profile-free X-3 inputs. Four saved 2001 and 2002 outputs are pinned to Qoppa verdicts. The original Ghostscript X-1a file fails strict 2001 identification. |
 | `fixtures/corrupt/` | `PROVENANCE.md` | Damaged files for the recovery suite (`test/corrupt-real.test.ts`). The one directory where the *source* is what is third-party — a corrupt file has no producer — so Ghostscript and qpdf lay out the bytes and the damage is recorded byte for byte, alongside what each fixture salvages and loses |
 | `fixtures/zip/` | `PROVENANCE.md` | ZIP **input** from three writers that are not ours — libarchive (`tar.exe`), .NET Framework and `git archive`. Pins the two rules no builder fixture reaches on real bytes: sizes from the central directory (libarchive's data descriptors) and data located by the LOCAL extra length (libarchive's 32-vs-24). Also a bit-11 UTF-8 name and a backslash name (.NET) and an archive comment (git). The manifest's hashes come from the INPUTS, not the archives (`test/zipread-real.test.ts`) |
 | `fixtures/docx/` | `PROVENANCE.md` | DOCX from **Microsoft Word 2010** (Russian UI, COM automation, `scripts/gen-docx-word.ps1`, not run by `npm test`). `m2fp.2` uses it to anchor OPC reading on bytes we did not write — relationships out of Id order (`rId8` first), a content type answered by a `Default` — and resolves main document, styles, numbering, image and external hyperlink. Not byte-reproducible (Word stamps `docProps/core.xml`); the vendored file is the reference. Records for `m2fp.3` that a localized Word writes LOCALIZED style ids (`heading 1` is `w:styleId="1"`); its test is `test/opcread-docx.test.ts`. **The `m2fp.4` corpus:** five recipes written by BOTH Word 2010 (COM) and LibreOffice 26.8 (UNO, a pinned MSI unpacked outside the repo), `word2010-basic` included — styles, lists, tables, media, and the constructs `readDocx` only records — each READ by both applications into `<name>.word.json`/`<name>.lo.json` (`scripts/gen-docx-corpus.ps1`). `test/docx-corpus.test.ts` pins `disagreements.json` EXACTLY and holds `readDocx` to every value the two readers agree on; past a disagreement in LENGTH it compares elements only up to the shorter reading, while `readDocx`'s OWN length must fall between the two — the final review measured that without that bound a `readDocx` stopping at a section break or a merged cell passed exactly the files covering them. The readers disagree on five shapes, each a finding (a URL's trailing slash, TOC hyperlinks, headers of a linked section, a section-break paragraph, a covered merged cell). The corpus found `readDocx` silently dropping headers, footers, section breaks and revisions from its report, and nothing else. Beside it, `wml-oracle.docx` is OURS and `wml-oracle.json` is Word 2010's COMPUTED formatting of it through COM (`scripts/gen-wml-oracle.ps1`) — the oracle for `m2fp.3`'s style resolution, toggle XOR and list counters. It corrected no rule and confirmed every open question; it did teach the builder that Word refuses a theme lacking `a:clrScheme`/`a:fmtScheme` (`test/wml-oracle.test.ts`). Since `v9j3.3.2` a sixth recipe, `notes`, has both applications read footnotes and endnotes; they DISAGREE on the Word file's marks, LibreOffice ignoring Word's per-section restart, so those marks are held to Word alone (`test/docx-corpus.test.ts`) |
