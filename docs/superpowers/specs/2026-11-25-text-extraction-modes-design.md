@@ -1,5 +1,9 @@
 # Text extraction modes and paragraph continuations
 
+> `cgs` · [Positioned fragments and blocks](../../../README.md#compare-positioned-fragments-and-text-blocks)
+> accept `includeHidden`. Reading modes belong to `GetText`. Compare
+> [drawing order and geometric grouping](../notes/2026-12-23-positioned-text.md) before interpreting columns.
+
 > `w7ma.3` added [byte encoding](../../../README.md#encode-extracted-text-as-bytes)
 > after extraction. Choose the reading mode on `GetText` and the file encoding on `encodeTextBytes`.
 

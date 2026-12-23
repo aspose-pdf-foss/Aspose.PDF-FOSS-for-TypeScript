@@ -516,9 +516,11 @@ export interface TextBlockOptions extends Omit<StampOptions, 'align' | 'rotate' 
    *  and every existing caller is byte-identical by construction. Ignored for
    *  a string block. */
   atomics?: BlockAtomic[];
-  /** Horizontal alignment of each line. Default 'left'. ('justify' spreads each
-   *  line's slack across its inter-word gaps via the `Tw` operator; the final
-   *  line and single-word lines fall back to 'left'.) */
+  /** Horizontal alignment, default 'left'. 'justify' spreads spare width
+   *  over spaces after the last tab (all spaces on an untabbed line).
+   *  Paragraph ends, the last line in the box and lines without eligible
+   *  spaces stay left-aligned. An embedded face disables word spacing
+   *  (`Tw`) for the whole block, so 'justify' falls back to 'left'. */
   align?: 'left' | 'center' | 'right' | 'justify';
   /** Finite degrees about the rectangle's lower-left corner, positive
    *  counter-clockwise. Default 0. The whole block turns after wrapping
@@ -527,7 +529,8 @@ export interface TextBlockOptions extends Omit<StampOptions, 'align' | 'rotate' 
   rotate?: number;
   /** Vertical alignment of the laid block within the box. Default 'top'. */
   valign?: 'top' | 'center' | 'bottom';
-  /** Baseline-to-baseline distance in points. Default 1.2 * fontSize. */
+  /** Positive baseline spacing in points for uniform text. Default
+   *  1.2 * fontSize. Larger styled runs can increase the line height. */
   leading?: number;
   /** Points to shift the FIRST line of the block (`m2fp.5`); negative hangs it
    *  left of the box. Run content only — the flow layer turns a string into one
@@ -1433,7 +1436,7 @@ export function stampFixedCellText(
 }
 
 /** Flow `text` into the rectangle [x, y, w, h] on `page`, wrapping to the box
- *  width and clipping to its height. Returns the unconsumed `remainder` (`null`
+ *  width and fitting complete lines to its height. Returns the `remainder` (`null`
  *  when everything fit or nothing was drawable) and `usedHeight`, the vertical
  *  space consumed by the drawn line bands. The run path also reports the
  *  first baseline's depth below the laid-out text's top when a line fits.
@@ -1788,11 +1791,10 @@ export function wrapLines(
   return lines.map((l) => ({ text: l.text, width: l.width }));
 }
 
-/** Flow `text` into the rectangle [x, y, w, h] on `page`, wrapping to the box
- *  width and clipping to its height. Returns the unconsumed remainder (so a
- *  follow-on call can continue into another box), or `null` when everything fit
- *  or nothing was drawn (empty / all-unencodable text). Existing content is
- *  preserved. */
+/** Flow text or styled runs into [x, y, w, h] on the page. Wide words can
+ *  split at Unicode break opportunities. Return the unplaced text or runs,
+ *  including the whole drawable input when no line fits the height.
+ *  Return `null` when nothing remains. Existing content is preserved. */
 export function stampTextBlock(
   doc: Document, page: Page, text: string,
   rect: [number, number, number, number], options?: TextBlockOptions,

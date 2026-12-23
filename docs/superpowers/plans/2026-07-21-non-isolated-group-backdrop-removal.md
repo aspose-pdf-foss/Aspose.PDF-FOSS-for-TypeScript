@@ -1,5 +1,7 @@
 # Non-Isolated Transparency Group Backdrop Removal — Implementation Plan
 
+> The [fractional-opacity check](../notes/2026-12-18-page-rendering.md#fractional-opacity-and-backdrop-removal)
+> added for `9yk` exercises the removal term where the opaque squares give zero.
 > `076` added per-element knockout for isolated and non-isolated raster groups.
 > See the [overlap checks](../notes/2026-12-18-page-rendering.md#knockout-groups).
 

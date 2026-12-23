@@ -106,7 +106,9 @@ export interface SignatureReport {
    *  With `adbe.pkcs7.sha1`, the embedded digest can have a valid signature
    *  even when the PDF bytes have changed. Check `integrity` and `chain` separately. */
   signature: 'valid' | 'invalid';
-  /** Whether `/ByteRange` spans the whole file (no later incremental revision). */
+  /** Whether `/ByteRange` spans the current file apart from the signature
+   *  slot. A later approval can leave both integrity and signature valid
+   *  while this becomes false. Check docMDP separately for permissions. */
   coversWholeFile: boolean;
   /** Objects added/modified in revisions appended after this signature. */
   modifications: Change[];

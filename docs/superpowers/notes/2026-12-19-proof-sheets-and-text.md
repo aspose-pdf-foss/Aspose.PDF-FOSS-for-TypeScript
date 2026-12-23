@@ -60,6 +60,9 @@ separately because they use different target rectangles.
 
 ## Rotation and overflow
 
+For the unrotated control, [check line positions and word spacing](2026-12-23-text-authoring-and-font-subsets.md#inspect-wrapping-and-word-spacing)
+before comparing angles.
+
 Run the [spine label](../../../README.md#rotate-a-wrapped-text-block) for
 `25u9` on separate pages at 0°, 90° and a negative angle. Each call should
 leave `Archive` for the next box. At 90° the lower-left anchor stays at

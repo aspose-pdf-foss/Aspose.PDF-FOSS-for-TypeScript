@@ -1,5 +1,9 @@
 # Document.ExtractPages — Design
 
+> For `b2p`, see the [current signature and example](../../../README.md#extract-selected-pages)
+> and [selection checks](../notes/2026-12-19-whole-document-merge.md#selected-pages).
+> The method now accepts `ExtractPagesOptions` and remaps local navigation.
+
 **Issue:** aspose-pdf-foss-for-ts-b2p
 **Date:** 2026-06-11
 **Status:** Approved

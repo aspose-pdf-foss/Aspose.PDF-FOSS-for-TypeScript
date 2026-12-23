@@ -55,6 +55,9 @@ applies to the whole call. WOFF2 has one Brotli block.
 
 ## Check the selected and embedded faces
 
+After selecting a face, [check the saved subset](2026-12-23-text-authoring-and-font-subsets.md#save-and-reopen-the-document)
+using the same handle on two pages.
+
 For HTML, inspect [glyph loss reports](2026-12-18-html-import.md#diagnostics)
 before and after supplying a face that covers the missing characters.
 

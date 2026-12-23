@@ -510,9 +510,8 @@ function readPostNames(data: Uint8Array | undefined, work?: FontWork): (string |
  * Read sfnt or WOFF/WOFF2 data, convert Type 1 (PFA/PFB) to OpenType-CFF,
  * or select one face from a `.ttc`, `.otc` or `.dfont` collection.
  *
- * `faceIndex` selects the face of a COLLECTION and is ignored for anything
- * else — a caller may not know which kind of file it was handed, so naming a
- * face of a plain font is meaningless rather than an error.
+ * `faceIndex` is zero-based and ignored for a standalone font. A subset
+ * can lack a `cmap` and still supply outlines and advances by glyph ID.
  */
 export function parseSfnt(bytes: Uint8Array, faceIndex = 0, limits: LoadLimits = LoadLimits.defaults,
   options: { work?: FontWork; strict?: boolean } = {}): SfntFont {

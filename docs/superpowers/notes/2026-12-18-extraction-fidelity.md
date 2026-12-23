@@ -11,6 +11,9 @@ from semantic HTML, [check the cells' page references](2026-12-19-semantic-figur
 
 ## Glyph advances and word gaps
 
+Compare [flat and structured reads](2026-12-23-positioned-text.md)
+to distinguish a space inferred within a run from one added between fragments.
+
 Run the [Helvetica example](../../../README.md#check-inferred-spaces) and
 the explicit width cases from `722`. Verify the text after saving too.
 
@@ -136,6 +139,32 @@ rows establish two columns. The single heading fragment should span both.
   `colSpan: 2`. A short label should remain in one column. The detector
   keeps `rowSpan: 1` and flattens subgrids. Compare the [whitespace cases](../../../test/tablestream.test.ts)
   with [nested ruled tables](../../../test/table-nested.test.ts).
+
+### Multiple tables on one page
+
+For `ajj`, run the [side-by-side example](../../../README.md#read-several-tables-on-one-page)
+and the [segmentation tests](../../../test/table.test.ts). Force geometry
+with `structure: 'off'` when comparing a page that also has table tags.
+
+| Layout | Expected outer tables in order |
+|---|---|
+| Stacked blocks, baselines 300, 280, 260 and 200, 180, 160 | Two 3 × 2 grids headed `Name, Age` then `Item, Qty`. |
+| Same three baselines, columns at 50, 110 and 300, 360 | Two 3 × 2 grids headed `Item, Qty` then `Name, Age`. |
+| One block with successive baseline distances of 20, 20 and 26 pt | One four-row table. |
+| Ruled grid above aligned text | One ruled grid headed `X, Y`, then one borderless grid headed `Name, Age`. Prose in place of the lower grid leaves one result. |
+
+[The geometry pass](../../../src/table.ts) excludes fragment centres
+inside accepted ruled grids before [segmenting the rest](../../../src/tablestream.ts).
+Measure gaps between fragment bounds. Baseline distances include the
+height of the text. A full-width gap of at least twice the median font
+size or a full-height gap of at least 2.5 times that size qualifies for
+testing. Try the larger ratio to its threshold first. Accept a split
+when the recursive results total at least two tables. Otherwise try
+the other axis, then the whole block.
+
+```sh
+npm test -- test/table.test.ts test/tablestream.test.ts
+```
 
 ## Nested table ownership
 

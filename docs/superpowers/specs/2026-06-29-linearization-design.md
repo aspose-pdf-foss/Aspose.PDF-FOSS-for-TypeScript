@@ -1,5 +1,8 @@
 # Linearization (Fast Web View) — design
 
+> `9g8` added automatic compression of the primary hints. See [object packing
+> and hint streams](../notes/2026-12-17-secure-input-trust-and-output.md#object-packing-and-hint-streams)
+> for the distinction from `compressed: true` (`9vv`).
 > `9w91.1` adds compressed sections and cross-reference streams to this layout.
 > See the [verification guide](../notes/2026-12-17-secure-input-trust-and-output.md).
 

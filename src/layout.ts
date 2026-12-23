@@ -8,7 +8,7 @@ import { nextStop, type TabLayout, type TabLeader, type ResolvedTabStop } from '
 
 /** A font abstraction the layout/stamping engine measures and encodes through,
  *  letting one code path flow Standard-14 (1-byte WinAnsi) and embedded
- *  (2-byte Identity-H) text. `encode` may record used glyphs as a side effect,
+ *  (2-byte character codes) text. `encode` may record used glyphs as a side effect,
  *  so it is only called for text that is actually drawn.
  *  @internal */
 export interface FontDriver {
@@ -366,11 +366,11 @@ function* breakWord(
   yield word.slice(off[start]);
 }
 
-/** Greedy word-wrap of `text` into lines no wider than `boxWidth`, honoring
- *  explicit `\n`. A single word wider than the box is emitted alone (it
- *  overflows horizontally — no hyphenation). Then keep only the lines whose
- *  baselines fit within `boxHeight` (each line consumes `leading`), returning
- *  the rest as a re-flowable `remainder`.
+/** Wrap runs greedily, honouring explicit `\n`. By default, try UAX #14
+ *  boundaries inside words wider than the box. An unbreakable segment can
+ *  overflow. With hyphenation enabled, try hyphenation points against the
+ *  remaining line width first. Stop at the height budget and return slices
+ *  of the original runs so a break between characters introduces no space.
  *
  *  `tabs` (v9j3.1): a tab becomes its own unit whose width depends on where it
  *  lands. Absent, a tab stays inside its word at zero width and none of the tab

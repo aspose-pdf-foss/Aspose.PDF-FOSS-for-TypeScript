@@ -1,5 +1,8 @@
 # Optional Content Groups (Layers / OCG) Implementation Plan
 
+> For `ac0`, see [default and named visibility](../notes/2026-12-19-layer-removal.md#default-and-named-visibility)
+> and the [preset example](../../../README.md#change-layer-visibility).
+
 > `7kf` extended removal through [nested Form resources](../notes/2026-12-19-layer-removal.md#check-a-nested-form).
 > Directly bound objects now lose their resource entries and calls as
 > well. Check the caller's decoded stream after removing the layer.

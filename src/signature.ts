@@ -58,9 +58,11 @@ export interface SignOptions {
    *  → `ETSI.CAdES.detached` (adds the ESS `signing-certificate-v2` signed
    *  attribute; combine with `timestamp` for PAdES-B-T). */
   subFilter?: 'CMS' | 'PAdES';
-  /** Field name (`/T`); defaults to `Signature<n>`. */
+  /** Full name of an empty signature field to fill, or a new name.
+   *  Defaults to `Signature<n>`. A supplied appearance must match the widget. */
   fieldName?: string;
-  /** Reserved `/Contents` capacity in bytes. Default 8192. */
+  /** Reserved `/Contents` capacity in bytes, default 8192. Allow space
+   *  for certificates and any timestamp. Overflow raises PdfParseError. */
   placeholderBytes?: number;
   /** Render a visible signature widget (appearance) instead of the default
    *  invisible zero-rect one. */
@@ -83,7 +85,7 @@ export type { CadesAttributes, CommitmentType, SignerLocation } from './cms.js';
 
 /** DocMDP permitted-changes level for a certification signature (PDF 32000-1
  *  §12.8.2.2): the `/P` value in the DocMDP `/TransformParams`.
- *  - `no-changes` (P=1): no changes permitted; any change invalidates.
+ *  - `no-changes` (P=1): later object changes violate the permission.
  *  - `form-fill` (P=2): form filling and signing allowed.
  *  - `form-fill-and-annotate` (P=3): the above plus annotation create/edit/delete. */
 export type DocMdpPermission = 'no-changes' | 'form-fill' | 'form-fill-and-annotate';
@@ -91,7 +93,8 @@ export type DocMdpPermission = 'no-changes' | 'form-fill' | 'form-fill-and-annot
 /** Options for {@link Document.Certify}: a {@link SignOptions} plus the DocMDP
  *  permitted-changes level (default `no-changes`). */
 export interface CertifyOptions extends SignOptions {
-  /** Permitted changes after certification. Default `no-changes`. */
+  /** Permitted changes after certification. Defaults to `no-changes`
+   *  unless the prepared field supplies a level. A stricter field lock wins. */
   permissions?: DocMdpPermission;
 }
 

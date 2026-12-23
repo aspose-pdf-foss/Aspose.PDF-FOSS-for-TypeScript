@@ -1,5 +1,9 @@
 # Multiple Borderless Tables Per Page Implementation Plan
 
+> For `ajj`, see the [current segmentation checks](../notes/2026-12-18-extraction-fidelity.md#multiple-tables-on-one-page).
+> [`tablestream.ts`](../../../src/tablestream.ts) now owns whitespace detection.
+> [`table.ts`](../../../src/table.ts) combines it with ruled grids.
+
 > **For agentic workers:** REQUIRED SUB-SKILL: Use superpowers:subagent-driven-development (recommended) or superpowers:executing-plans to implement this plan task-by-task. Steps use checkbox (`- [ ]`) syntax for tracking.
 
 **Goal:** Detect multiple borderless/whitespace tables on a single page (stacked and side-by-side), and let a page yield ruled AND borderless tables.

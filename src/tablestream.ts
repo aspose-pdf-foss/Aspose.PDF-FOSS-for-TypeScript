@@ -240,11 +240,11 @@ function largestGap(intervals: [number, number][]): { lo: number; hi: number; si
   return best;
 }
 
-const VGAP_MULT = 2.0;   // stacked separator must exceed this * median font size
-const HGAP_MULT = 2.5;   // side-by-side separator must exceed this * median font size
+const VGAP_MULT = 2.0;   // minimum stacked gap in multiples of the median font size
+const HGAP_MULT = 2.5;   // minimum side-by-side gap in the same units
 
-/** Candidate splits on each axis whose largest full-span whitespace band exceeds
- *  its threshold, ordered by how much it exceeds it (most-exceeding first). A gap
+/** Candidate splits on each axis whose largest full-span whitespace band meets
+ *  its threshold, in descending order of gap divided by threshold. A gap
  *  in the Y projection is a full-width horizontal band (separates stacked tables);
  *  a gap in the X projection is a full-height vertical band (separates side-by-side
  *  tables). Both are returned so a caller can try the next axis when the first

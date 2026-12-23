@@ -1,5 +1,8 @@
 # Render Transparency Implementation Plan
 
+> [Current rendering checks](../notes/2026-12-18-page-rendering.md#patterns-masks-and-blends)
+> document the shipped `a6i` behaviour. A `/BM` array uses its first name,
+> only raster luminosity masks use `/BC`, and soft mask `/TR` is ignored.
 > `076` added raster knockout and `0k7` verified selected SVG output in Chrome and resvg.
 > See the [renderer checks](../notes/2026-12-18-page-rendering.md#knockout-groups).
 

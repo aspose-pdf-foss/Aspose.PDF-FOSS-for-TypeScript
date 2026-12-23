@@ -32,9 +32,11 @@ export interface SerializeOptions extends OperationControlOptions {
    *  Off by default. Incompatible with incremental saves and sealed signed
    *  bytes. Can be combined with compression or linearization. */
   balancePageTree?: boolean;
-  /** Emit a cross-reference stream + compressed object streams (ObjStm) instead
-   *  of a classic xref table. Linearized output packs each section separately,
-   *  so stream overhead can outweigh savings in small sections. Default: false. */
+  /** Pack eligible non-stream objects into Flate-compressed object streams
+   *  and write cross-reference streams on a full save (PDF 1.5 or later).
+   *  Existing streams stay separate. Use `streamFilter` to change their filters.
+   *  Linearized output packs each section separately, so stream overhead can
+   *  outweigh savings in small sections. Defaults to false (classic tables). */
   compressed?: boolean;
   /** Encrypt the output: password-based standard handler ({@link EncryptOptions})
    *  or certificate-based PubSec ({@link PubSecEncryptOptions}). Omission
@@ -43,7 +45,9 @@ export interface SerializeOptions extends OperationControlOptions {
   encrypt?: EncryptOptions | PubSecEncryptOptions | false;
   /** Emit a plaintext linearized ("Fast Web View") layout. With `compressed`,
    *  pack eligible objects within sections (PDF 1.5+, outside PDF/A-1).
-   *  Incompatible with encryption and stream re-filtering. Default: false. */
+   *  Either layout can use Flate compression for the primary hint stream.
+   *  Incompatible with encryption, incremental saves and stream re-filtering.
+   *  Defaults to false. */
   linearized?: boolean;
   /** Re-filter eligible data streams on a full save. ASCII targets wrap
    *  existing compression. LZW, RunLength and Brotli replace the chain.

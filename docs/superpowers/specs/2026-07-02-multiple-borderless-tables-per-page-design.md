@@ -1,5 +1,9 @@
 # Multiple borderless/whitespace tables per page
 
+> For `ajj`, see the [current segmentation checks](../notes/2026-12-18-extraction-fidelity.md#multiple-tables-on-one-page).
+> [`tablestream.ts`](../../../src/tablestream.ts) now owns whitespace detection.
+> [`table.ts`](../../../src/table.ts) combines it with ruled grids.
+
 Issue: `aspose-pdf-foss-for-ts-ajj` (follow-up to `fwc`, which shipped multiple
 **ruled** tables per page via connected stroke-component partitioning).
 

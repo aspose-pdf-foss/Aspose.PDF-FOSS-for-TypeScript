@@ -9,8 +9,35 @@ change, keep the layer and set `Visible` instead.
 ## Run locally
 
 ```sh
-npm test -- test/ocg.test.ts test/limits-graphs.test.ts test/actions.test.ts test/outline-actions.test.ts
+npm test -- test/ocg.test.ts test/optional-content-config.test.ts test/limits-graphs.test.ts test/actions.test.ts test/outline-actions.test.ts
 ```
+
+## Default and named visibility
+
+For `ac0`, use [`buildOcgPdf()`](../../../test/helpers/build-ocg-pdf.ts)
+with the [visibility example](../../../README.md#change-layer-visibility).
+The [layer tests](../../../test/ocg.test.ts) start with three groups.
+
+| Layer | Default view | Print preset |
+|---|---|---|
+| Layer A | On by default | Explicitly on |
+| Layer B | Explicitly off | Off by default |
+| Layer C | On and locked | Off by default |
+
+1. Call `print.SetVisible(b, true)` and check that `b.Visible` remains
+   false. Save the default as `Screen` before applying `Print`.
+2. Reopen the result. Layer B should be visible in the default view and
+   in `Print`, and hidden in `Screen`. Check that later changes to the
+   default leave the snapshot intact. The [configuration tests](../../../test/optional-content-config.test.ts)
+   also compare rendering and extraction before and after applying a preset.
+3. On a fresh copy toggle B in the default, add `Screen` and remove C.
+   Reopen classic and compressed saves. Both must list A and B, show B
+   and retain both named configurations. Check the nested marked blocks
+   separately by removing B alone and then A alone on fresh copies.
+
+With no `/OCProperties`, listing `Layers` and `Configs` returns empty
+arrays. Reading `Default` can create the missing dictionaries. Use
+`defaultConfigIfPresent()` internally for read-only rendering.
 
 ## Check shared XObjects
 

@@ -1,5 +1,8 @@
 # Optional Content Groups (Layers / OCG) — Design
 
+> For `ac0`, see [default and named visibility](../notes/2026-12-19-layer-removal.md#default-and-named-visibility)
+> and the [preset example](../../../README.md#change-layer-visibility).
+
 > `10p` added cleanup of indirect page membership dictionaries.
 > `lzf` covers [direct page references](../notes/2026-12-19-layer-removal.md#check-a-direct-layer-reference).
 

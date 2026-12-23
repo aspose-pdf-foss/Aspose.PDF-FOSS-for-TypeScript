@@ -10,6 +10,33 @@ record the original page numbers before compacting a pair. Reopen the
 result and check link rectangles and local destinations. A balanced
 standalone save should preserve the resulting order and page count.
 
+## Selected pages
+
+For `b2p`, run the [selection example](../../../README.md#extract-selected-pages)
+on five labelled sheets. Check the text on each reopened page. A count
+of three alone would also pass for a sorted or consecutive selection.
+
+| Input to `ExtractPages` | Expected result |
+|---|---|
+| `[2, 3, 5]` | One document containing sheets 2, 3 and 5 in order. The source still has five pages. |
+| `[5, 2, 2]` | Sheet 5 first, then two copies of sheet 2. Changing one page dictionary leaves the other copy and the source alone. |
+| `[]`, `[0]`, `[6]`, `[1.5]` | Each throws `RangeError` on this source. |
+
+The [selection tests](../../../test/extract-pages.test.ts) check that
+two pages sharing a font still use one font after a save. With
+`[2, 3, 2]`, check both copies' self-links and the link from sheet 3
+to sheet 2. They should target output pages 1, 3 and 1 respectively.
+Verify that an omitted target cannot bring an extra page into the file.
+
+Check [inherited boxes, rotation and resources](../../../test/page-copy-inheritance.test.ts)
+with the attributes at different levels. In the [catalog cases](../../../test/page-copy-catalog.test.ts)
+repeat a page with a hidden layer. One control must govern both copies
+with either value of `preserveStructure`. See [copied fields and navigation](../../../README.md#check-copied-fields-and-navigation).
+
+```sh
+npm test -- test/extract-pages.test.ts test/page-copy-inheritance.test.ts test/page-copy-catalog.test.ts
+```
+
 ## Navigation, attachments and catalog
 
 Run the [two-chapter example](../../../README.md#check-bookmarks-and-attachments-after-merging).

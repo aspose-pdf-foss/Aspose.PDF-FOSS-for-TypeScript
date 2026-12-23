@@ -11,7 +11,8 @@ export interface TableExtractOptions {
   region?: Rect;
   /** Prefer tagged tables, including authored single cells, by default.
    *  'off' uses geometry alone. Ruled grids need an interior separator.
-   *  Aligned text can also form a borderless table. */
+   *  Aligned text outside ruled grids can form multiple borderless
+   *  tables on the same page. */
   structure?: 'auto' | 'off';
   /** Detect from content the default optional-content configuration HIDES.
    *  Defaults to false, as every read API does — a table drawn on a switched-off

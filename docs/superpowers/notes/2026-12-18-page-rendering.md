@@ -157,6 +157,52 @@ cover a separate set of effects.
   elements and check both isolated and non-isolated groups. SVG has no
   equivalent backdrop reset. RGB samples cannot establish plate accuracy.
 
+## Patterns, masks and blends
+
+For `a6i`, use the [PDF fixtures](../../../test/helpers/build-transparency-fixtures.ts)
+at one pixel per point on white. Compare [raster pixels](../../../test/raster-transparency.test.ts)
+and [SVG markup](../../../test/svg-transparency.test.ts) separately.
+Coordinates below start at the top left.
+
+| Fixture | What to check |
+|---|---|
+| `tilingPatternOffsetClipPdf()` | Blue at (45, 55) and (65, 35), white in the gap at (55, 45) and outside the clip at (5, 95). Clipping the source cell before repeating it loses the blue tiles. |
+| `strokePatternPdf()` | Blue at (50, 50), white at (50, 10). Inspect the [stroke outline](../../../test/fixtures/svg/PROVENANCE.md#stroke-shaped-clips-are-ignored--fixed) in the SVG clip. |
+| `constantAlphaPdf()` | Half-opacity red on white gives about (255, 128, 128) at (100, 100). Check SVG for `fill-opacity="0.5"`. |
+| `luminositySoftMaskPdf()` | Red at (50, 100), white at (150, 100). Verify that the SVG references its luminance mask. |
+| `blendModePdf('Multiply')` | Red over mid-gray gives about (128, 0, 0) at (50, 50). Screen gives (255, 128, 128). Check the CSS spelling of `ColorDodge` separately. |
+| `nonIsolatedGroupPdf()` | With group opacity 0.5 the overlap at (80, 120) and single coverage at (30, 170) both read (255, 128, 128). Applying opacity twice gives (255, 64, 64) in the overlap. Repeat with explicit `/I false` and `/I true`. |
+
+To distinguish alpha from luminosity, use the [black mask after a save
+and reopen](../../../test/svg-mask-render.test.ts). Opaque black reveals
+red in alpha mode and hides it in luminosity mode. The [raster mask](../../../src/raster.ts)
+uses `/BC` for the uncovered part of a luminosity mask. The [SVG writer](../../../src/svgrender.ts)
+selects the mask type without adding that backdrop. Neither evaluates
+the soft mask's `/TR`. See the [output comparison](../../../README.md#compare-patterns-and-soft-masks).
+
+## Fractional opacity and backdrop removal
+
+For `bbu` and `9yk`, sample (100, 100) using [the RGB helper](../../../README.md#check-knockout-transparency).
+Both non-isolated groups paint cyan with Multiply over opaque yellow,
+then apply group opacity 0.5. The difference is the **inner** opacity.
+
+| Fixture | Inner opacity | Group-only alpha αgn | Removal factor k | Expected RGB |
+|---|---|---|---|---|
+| `nonIsolatedBlendGroupPdf(false)` | 1 | 1 | 0 | (128, 255, 0) |
+| `fractionalAlphaRemovalGroupPdf(false)` | 0.5 | 0.5 | 1 | (191, 255, 0) |
+
+In the second case the buffer starts yellow. After the inner blend its
+red channel is 0.5. With backdrop alpha α0 = 1, the removal factor
+`k = α0 / αgn − α0` is 1. Removing the backdrop gives
+`0.5 + (0.5 − 1) × 1 = 0` red. Compositing at `0.5 × 0.5 = 0.25`
+over yellow leaves 0.75 red, which rounds to 191.
+
+Forcing `k = 0` leaves the first sample unchanged but raises the second
+to 223 red. See the [recorded mutation](../../../test/fixtures/svg/PROVENANCE.md#fractional-group-alpha).
+The fractional case checks the rasterizer. SVG group opacity can isolate
+the inner blend, so the [full-opacity pair](#group-isolation) checks a
+different property.
+
 ## Knockout groups
 
 Issue `076` added isolated knockout in `d48afaf7` and non-isolated
@@ -208,5 +254,5 @@ distinguishes removing the group buffer from removing a CSS declaration.
 npm test -- test/text-render-mode test/text-clip-mode.test.ts test/svg-text-render.test.ts test/svgrender.test.ts
 npm test -- test/raster-shading.test.ts test/mesh-shading.test.ts test/meshpatch.test.ts test/export-bundle.test.ts
 npm test -- test/raster-mode.test.ts test/raster-overprint.test.ts test/raster-transparency.test.ts test/svg-transparency.test.ts
-npm test -- test/svg-golden.test.ts test/svgrender.test.ts
+npm test -- test/svg-golden.test.ts test/svgrender.test.ts test/svg-mask-render.test.ts
 ```

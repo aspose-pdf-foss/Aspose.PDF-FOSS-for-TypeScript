@@ -1,5 +1,10 @@
 # Phase 7 — Font Embedding & Subsetting (design)
 
+> `gnr` · See [registering a font](../../../README.md#embedding-a-font-arbitrary-unicode)
+> and [checking a TrueType subset](../notes/2026-12-23-text-authoring-and-font-subsets.md#follow-a-glyph-through-the-truetype-subset).
+> A custom encoding can map several character codes to one CID.
+> `/ToUnicode` uses those codes and `/W` uses the original CIDs.
+
 > `y18` · The whole-font CFF path described here is now a fallback.
 > [CFF subsetting](../specs/2026-07-13-cff-subsetting-design.md) retains used glyphs and `.notdef`.
 > See the [saved font checks](../notes/2026-12-19-cff-subsetting.md).

@@ -206,8 +206,11 @@ what shows the change altered representation and not rendering.
 
 ## Covers
 
-- ExtGState constant alpha (`ca` / `CA`).
-- `/SMask` luminosity soft masks.
+- The [transparency fixtures](../../../docs/superpowers/notes/2026-12-18-page-rendering.md#patterns-masks-and-blends)
+  for `a6i` include a red fill at constant alpha (`/ca`). That sample
+  sets `/CA` too, but paints no stroke.
+- A black-and-white `/SMask` luminosity mask. The [alpha mask check](../../svg-mask-render.test.ts)
+  uses a separate SVG import and PDF rasterization test.
 - Group offscreen compositing. The `isolated-group` overlap probe is the
   load-bearing one: drawn inline rather than through an offscreen, the two
   squares composite twice and the overlap reads `255,64,64`. Note this verifies
@@ -273,7 +276,7 @@ what shows the change altered representation and not rendering.
   white mask, where PDF's 0.3/0.59/0.11 and CSS `mask-type:luminance`'s Rec.709
   coefficients agree. It proves the mask is applied in roughly the right place;
   it cannot detect a wrong coefficient set or a linearRGB working space. That
-  needs a mid-gray mask fixture.
+  needs a non-neutral mask colour to distinguish the coefficients.
 - **Clipped image/glyph-run blend reaching a non-isolated backdrop.** Because an
   image or glyph run keeps its own transform, its clip rides on an identity `<g>`
   wrapper (see Covers), and that wrapper is a stacking context. So a clipped
@@ -320,18 +323,23 @@ fixture failing its probes under both engines. Every mutation was reverted.
 | `pushClip` stops chaining onto the enclosing clip | **caught** — `chains nested clipPaths` red in-tree, **and** `nested-clip` skipped: "engines agree with each other but not with PDF semantics". Before `sel` added that fixture this was caught only in-tree — the gap `sel` closed |
 | `fill` keeps `transform=CTM` instead of baking `d` to device space (reverts the `cul` fix) | **caught** — `nested-clip` skipped under both engines; the leaf's CTM re-applies to the device-space clip and mirrors it. The other clip goldens stay green because their clips are flip-symmetric, which is why `cul` hid until `nested-clip` |
 
-The four rows below are `bbu`, and unlike the rest of this table they are
-raster-side: the mutation is in `raster.ts`/`pagerender.ts` and the catch is in
-`test/raster-transparency.test.ts` (`ToImage`), not in a browser golden. The
-observed values are the interior colour actually read, not the ones the plan
-predicted.
+### Fractional group alpha
+
+The four backdrop checks (`bbu`, `9yk`) use [raster tests](../../raster-transparency.test.ts).
+There is no browser golden for `fractionalAlphaRemovalGroupPdf(false)`.
+At (100, 100) its inner square and outer group each have opacity 0.5.
+The backdrop is opaque yellow. The group-only alpha is 0.5, so
+`k = α0 / αgn − α0 = 1`. With opaque inner paint the same factor is
+zero, even if the group itself is translucent. See the [channel calculation](../../../docs/superpowers/notes/2026-12-18-page-rendering.md#fractional-opacity-and-backdrop-removal).
 
 | Mutation | Result |
 |---|---|
 | Backdrop seeding loop dropped in `RasterSink.beginOffscreen` (keep the `groupAlpha` allocation) | **caught** — `§11.4.6` red, interior reads `128,255,128` (the isolated answer: with no seed the inner Multiply sees a transparent backdrop and is a no-op) |
-| Removal term forced to `k = 0` in `composeGroup` | **caught** (since `9yk`) — `§11.4.6 fractional group alpha` red, interior reads `223,255,0` vs the correct `191,255,0`. `nonIsolatedBlendGroupPdf`'s probes could not catch it: there the group and backdrop are both opaque (`agn = 1`, `a0 = 1`), so `k = a0/agn − a0 = 0` identically and the formula only does arithmetic where `agn < 1` or `a0 < 1`. `fractionalAlphaRemovalGroupPdf` (group `ca 0.5`, inner square `ca 0.5` → `agn = 0.5`, `a0 = 1` → `k = 1`) supplies the flat interior where the term is load-bearing |
+| Removal term forced to `k = 0` in `composeGroup` | **Caught** by `9yk`. The centre changes from `191,255,0` to `223,255,0`. The opaque squares in `nonIsolatedBlendGroupPdf` still pass. |
 | `groupAlpha` accumulation removed from `Canvas.blend` | **caught** — `§11.4.6` red, interior reads `255,255,0` (the yellow page): `αgn` stays 0, every pixel hits the `agn <= 0` continue and the group contributes nothing |
 | `needsBuffer` first conjunct reverted from `isTransparencyGroup` to `isolated` | **caught** — the `absent` and `false` double-darken cases and `§11.4.6` all red, and the `non-isolated-group` golden red under both engines; the `/I true` case stayed green. Broader than predicted: with the blend group no longer buffered it draws inline, so `§11.4.6` catches it too |
+
+### Knockout groups
 
 The three rows below are `076` (knockout groups), and are likewise
 raster-side: the mutation is in `raster.ts`/`pagerender.ts` and the catch is the

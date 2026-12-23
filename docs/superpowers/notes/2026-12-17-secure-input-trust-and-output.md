@@ -14,6 +14,51 @@ On 17 December 2026, 202 tests in 14 files passed on Node.js 24.16.0
 with qpdf 12.3.2 on PATH. The independent qpdf test skips when the
 executable is unavailable. The transport tests simulate network I/O.
 
+## Object packing and hint streams
+
+Run the [ordinary save comparison](../../../README.md#compare-classic-and-compressed-saves)
+before combining the two options. On 23 December 2026 with Node.js 24.16.0
+the 20-page example produced 8,363 bytes with a classic table and 3,158
+with packing. Both reopened with `Sheet 20` on the last page and passed
+`qpdf --check` (12.3.2). Treat these sizes as one example. The
+[serializer tests](../../../test/serializer-compressed.test.ts) compare
+sizes on a separate document with many small dictionaries.
+
+For `9vv`, inspect the final cross-reference section. The default has
+an `xref` table. With `compressed: true`, the writer deflates the
+`/ObjStm` and `/XRef` streams. A type 1 row points to a file offset.
+A type 2 row names the container and the zero-based index of a member.
+Reopen the output and compare the page boxes and the raw page content
+stream. Packing dictionaries alone should leave that stream unchanged.
+
+For `9g8`, set `linearized: true` and repeat with both values of
+`compressed`. Read the hint dictionary at the first offset in `/H`.
+A search for `/FlateDecode` anywhere in the file can find an unrelated
+stream. These [fixtures](../../../test/helpers/build-linear-fixtures.ts)
+gave the following results on the same run. All six files reopened,
+returned `{ linearized: true, errors: [] }` and passed both qpdf checks below.
+
+| Fixture | Classic tables, hint encoding | Cross-reference streams, hint encoding |
+|---|---|---|
+| `multiPageDoc(8)` | Flate | Flate |
+| `sharedResourceDoc(3)` | Raw | Raw |
+| `packedSectionsDoc()` | Raw | Flate |
+
+The [writer](../../../src/linearize.ts) tries compression on the initial
+hint data. It selects Flate when the deflated length plus 24 bytes is
+less than the raw length. Packing can change the tables themselves,
+as the last row illustrates.
+
+Keep three measurements separate. For `multiPageDoc(8)` with classic
+tables the complete hint object spanned 129 bytes (`/H[1]`), the encoded
+payload occupied 52 bytes (`/Length`), and the shared-object table began
+at byte 42 **after inflation** (`/S`). The [verifier tests](../../../test/linearize-serialize.test.ts)
+also damage hint bytes. Require an error even if the header survives.
+
+```sh
+npm test -- test/serializer-compressed.test.ts test/linearize-serialize.test.ts test/linearize-compressed.test.ts
+```
+
 ## H1 · Compressed Fast Web View
 
 Run the [save example](../../../README.md#save-a-compressed-pdf-for-fast-web-view)
@@ -34,7 +79,7 @@ header detection and [structural verification](../../../src/linearize.ts).
 
 [Save controls](../../../test/control-save.test.ts) and
 [layout tests](../../../test/linearize.test.ts) cover incompatible options.
-Compressed output requires at least PDF 1.5 and rejects PDF/A-1. A
+Compressed linearization requires at least PDF 1.5 and rejects PDF/A-1. A
 linearized rewrite of an encrypted input requires `encrypt: false`.
 To keep password protection, omit `linearized` and choose a supported cipher.
 

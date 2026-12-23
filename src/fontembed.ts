@@ -59,7 +59,8 @@ function utf16beHex(s: string): string {
   return h;
 }
 
-/** Build a /ToUnicode CMap mapping each CID (2-byte) to its Unicode text. */
+/** Map each two-byte character code to its source text in /ToUnicode.
+ *  Several codes can select one CID through the font's Encoding CMap. */
 export function buildToUnicode(entries: [number, string][]): Uint8Array {
   const head =
     '/CIDInit /ProcSet findresource begin\n12 dict begin\nbegincmap\n' +
@@ -102,12 +103,11 @@ export function buildFontEncoding(entries: ReadonlyMap<number, number>, vertical
  * mutated, so a second build runs cleanly.
  *
  * - `glyf` fonts are subset and embedded as CIDFontType2 + FontFile2, with a
- *   /CIDToGIDMap stream translating the original GID (= CID, emitted at draw
- *   time) to the renumbered subset GID.
+ *   /CIDToGIDMap stream translating each CID (original GID) to a subset GID.
  * - CFF (`OTTO`) fonts are subset and embedded as CIDFontType0 + FontFile3
  *   /Subtype /CIDFontType0C, with /CIDToGIDMap /Identity — the emitted CID-keyed
- *   CFF's charset maps the original GID (= CID, emitted at draw time) to the
- *   renumbered subset GID. Malformed/exotic CFF falls back to whole-embedding the
+ *   CFF's charset assigns each subset GID its original GID as CID.
+ *   Malformed/exotic CFF falls back to whole-embedding the
  *   OTTO program as /Subtype /OpenType.
  *
  * /W stays keyed by original GID (= CID). Character codes normally equal CIDs;

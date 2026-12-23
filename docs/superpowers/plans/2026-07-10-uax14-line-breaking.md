@@ -1,5 +1,9 @@
 # UAX #14 Line-Breaking Implementation Plan
 
+> For `aq4`, see [Unicode 16 results and wrapping checks](../notes/2026-12-17-codecs-standards-and-loaders.md#unicode-line-breaking).
+> Current layout takes the remainder from the original runs and checks
+> break opportunities on growing prefixes of wide words.
+
 > **For agentic workers:** REQUIRED SUB-SKILL: Use superpowers:subagent-driven-development (recommended) or superpowers:executing-plans to implement this plan task-by-task. Steps use checkbox (`- [ ]`) syntax for tracking.
 
 **Goal:** Wrap space-less (CJK) and complex-script text in `AddTextBlock` by adding a pure UAX #14 line-break-opportunity engine and consuming it in `layout.ts`, while keeping existing Latin / Standard-14 wrapping byte-for-byte identical.

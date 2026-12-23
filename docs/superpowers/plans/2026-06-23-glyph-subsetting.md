@@ -1,5 +1,9 @@
 # Glyph Subsetting (gnr.3 / Track S) Implementation Plan
 
+> `gnr.3` · [Follow a composite through saving](../notes/2026-12-23-text-authoring-and-font-subsets.md#follow-a-glyph-through-the-truetype-subset)
+> to check the component references and the PDF writer's `/CIDToGIDMap`.
+> Copy table views before patching them to preserve the input font.
+
 > `y18` · The whole-font CFF path described here is now a fallback.
 > [CFF subsetting](../specs/2026-07-13-cff-subsetting-design.md) retains used glyphs and `.notdef`.
 > See the [saved font checks](../notes/2026-12-19-cff-subsetting.md).

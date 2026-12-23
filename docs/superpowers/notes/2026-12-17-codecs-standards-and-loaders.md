@@ -87,6 +87,42 @@ the sign of the child's offset. Keep this direction through contextual and
 chained lookups. When testing through the public API, enable shaping and
 request `features: { curs: true }` on a face with that feature.
 
+### Unicode line breaking
+
+For `aq4`, check the [break opportunities](../../../src/linebreak.ts),
+[line widths and remainders](../../../src/layout.ts) and
+[saved text blocks](../../../test/textblock.test.ts) separately.
+The [public example](../../../README.md#wrap-text-without-spaces) uses
+Courier so it needs no external font.
+
+```sh
+npm test -- test/linebreak.test.ts test/linebreak-conformance.test.ts test/linebreak-prefix.test.ts test/layout-linebreak.test.ts test/textblock.test.ts
+```
+
+The [conformance test](../../../test/linebreak-conformance.test.ts)
+compares internal boundaries in [Unicode 16.0.0 LineBreakTest.txt](../../../test/fixtures/unicode/LineBreakTest.txt).
+It counts allowed and mandatory breaks together. The first and last
+positions of each row are excluded. On 23 December 2026 the counts were
+
+| Physical lines | Data rows | Boundaries | Differences |
+|---|---:|---:|---:|
+| Before 16,461, systematic cases | 16,436 | 32,919 | 0 |
+| From 16,461, sample text | 236 | 2,798 | 23 across 13 rows |
+
+The suite requires zero differences in the first block and allows up to
+23 in the second. Known limits include East Asian quotation rules,
+reserved emoji and Brahmic clusters. If the Unicode pin changes, check
+the split between blocks again. [The generator](../../../scripts/gen-ucd.mjs)
+writes both the character data and the fixture.
+
+The [layout tests](../../../test/layout-linebreak.test.ts) use a width of
+10 pt per code point. At 35 pt, `中文字符测试` wraps as `中文字` and
+`符测试`. At 25 pt with one line available, `中文字符` leaves exactly
+`字符`. Check a fitting compound word, an over-wide one and an unbreakable
+number separately. The [prefix tests](../../../test/linebreak-prefix.test.ts)
+check that decisions used before the whole word is available remain valid.
+For shaping, use the embedded CJK fixture and reopen before reading text.
+
 ### Normalization and font coverage
 
 [The `5pz` assessment](../specs/2026-07-10-unicode-normalization-assessment.md)

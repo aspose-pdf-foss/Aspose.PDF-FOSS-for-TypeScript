@@ -29,6 +29,9 @@ npm test -- test/cades.test.ts test/sign-cades.test.ts
 
 ## Check the stored revision
 
+Start with [a certification and an approval](2026-12-23-signing-and-verification.md#compare-the-two-write-paths).
+Check both reports before appending validation data or a document timestamp.
+
 1. Start with a saved PDF. For an existing signature, append validation
    material before timestamping the revision that should cover it.
    Save and reopen after a full signing rewrite.

@@ -109,6 +109,9 @@ measurement and rendering never diverge.
 
 ### Wrapping interaction (`AddTextBlock`)
 
+> See [`aq4` wrapping checks](../notes/2026-12-17-codecs-standards-and-loaders.md#unicode-line-breaking)
+> for breaks within wide words and the limits of the Unicode rules.
+
 Measure candidate lines in logical order and shape each final line for
 emission. A styled span is a separate shaping boundary. Use the same
 feature settings when measuring and painting. Embedded fonts fall back

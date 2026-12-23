@@ -54,10 +54,9 @@ describe('Page.ToImage — tiling pattern', () => {
 });
 
 describe('Page.ToImage — isolated transparency group', () => {
-  // The one assertion in this suite that cannot pass by accident: a no-op
-  // composeGroup satisfies every other test here. Drawn inline the overlap
-  // composites twice and reads (255, 64, 64); composited through a real
-  // offscreen the group flattens first, so the overlap matches the rest.
+  // This checks group opacity. Drawing inline composites the overlap twice
+  // and gives (255, 64, 64). The inner Multiply tests below distinguish
+  // isolation and backdrop removal.
   it('composites the group once, so the overlap does not double-darken', () => {
     const p = decodePng(Document.Open(isolatedGroupPdf()).Pages[0].ToImage());
     // Overlap of the two squares: user (60..100)² → device y = 200 - user y.
@@ -117,7 +116,7 @@ describe('Page.ToImage — non-isolated transparency groups', () => {
   });
 
   it('produces no NaN or out-of-range channel anywhere on the page', () => {
-    // Guards the αgn = 0 and α0 = 0 division cases in the removal formula.
+    // The unpainted area has αgn = 0. The yellow backdrop is opaque throughout.
     const p = decodePng(Document.Open(nonIsolatedBlendGroupPdf(false)).Pages[0].ToImage());
     for (let y = 0; y < 200; y += 7)
       for (let x = 0; x < 200; x += 7)

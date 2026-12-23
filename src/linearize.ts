@@ -897,13 +897,14 @@ export function* serializeLinearizedSteps(
 export interface LinearizationCheck {
   /** True when the input begins with a /Linearized parameter dictionary. */
   linearized: boolean;
-  /** Structural problems found; empty for byte-accurate linearized output. */
+  /** Structural problems found while checking the layout and hint tables. */
   errors: string[];
 }
 
-/** Check the linearization header, offsets, lengths, hints and cross-reference
- *  sections, including compressed object references. A header can survive
- *  damage to a section. Check both `linearized` and `errors`. */
+/** Check the linearization header, offsets, lengths and cross-reference
+ *  sections, including compressed object references. Reads the page-offset
+ *  and shared-object tables from raw or Flate-compressed primary hints.
+ *  A damaged file can retain its header. Require `linearized` and no errors. */
 export function verifyLinearization(bytes: Uint8Array): LinearizationCheck {
   const errors: string[] = [];
   const text = new TextDecoder('latin1').decode(bytes);

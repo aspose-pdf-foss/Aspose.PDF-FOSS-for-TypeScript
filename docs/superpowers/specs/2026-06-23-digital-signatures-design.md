@@ -1,5 +1,10 @@
 # Phase 8 — Digital Signatures (design)
 
+> `stw` · [Certify and append an approval](../../../README.md#certify-a-pdf-and-append-an-approval)
+> with the current API. Both calls return `Promise<void>`. Save the signed
+> bytes and reopen after a full signing rewrite. The [verification guide](../notes/2026-12-23-signing-and-verification.md)
+> covers both writers, the credential sources and separate report verdicts.
+
 > `zn6` · [Append and verify a timestamp](../../../README.md#append-and-verify-a-document-timestamp).
 > [Check prepared fields and revision coverage](../notes/2026-12-19-document-timestamps-and-fields.md) separately from the reported PAdES level.
 

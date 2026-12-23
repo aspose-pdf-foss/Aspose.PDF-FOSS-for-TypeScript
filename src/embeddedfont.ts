@@ -6,9 +6,9 @@ import { UnsupportedFeatureError } from './errors.js';
 
 /**
  * An opaque handle to a font program registered with {@link Document.AddFont}.
- * Pass it as the `font` option to `Page.AddText` / `Page.AddTextBlock` to author
- * arbitrary-Unicode text. The handle accumulates glyphs across draws for
- * subsetting at `Save`. A CFF face can fall back to whole-font embedding.
+ * Reuse it with `Page.MeasureText`, `Page.AddText` and `Page.AddTextBlock`
+ * on pages of the registering document. Drawing records the glyphs to
+ * subset at `Save`. A CFF face can fall back to whole-font embedding.
  */
 export class EmbeddedFont {
   /** @internal parsed font program. */

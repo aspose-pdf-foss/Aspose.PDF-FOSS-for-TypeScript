@@ -1,5 +1,9 @@
 # Document.ExtractPages Implementation Plan
 
+> For `b2p`, see the [current signature and example](../../../README.md#extract-selected-pages)
+> and [selection checks](../notes/2026-12-19-whole-document-merge.md#selected-pages).
+> The method now accepts `ExtractPagesOptions` and remaps local navigation.
+
 > **For agentic workers:** REQUIRED SUB-SKILL: Use superpowers:subagent-driven-development (recommended) or superpowers:executing-plans to implement this plan task-by-task. Steps use checkbox (`- [ ]`) syntax for tracking.
 
 **Goal:** Add `Document.ExtractPages(numbers: number[]): Document` — copy an arbitrary, caller-ordered subset of pages (repeats allowed) into one new self-contained Document.

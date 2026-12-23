@@ -41,7 +41,8 @@ export interface Pkcs12Signer extends SignerOptions {
  *  device. `certificates` is the signer's chain (leaf first), PEM or DER. */
 export interface ExternalSigner extends SignerOptions {
   certificates: (string | Buffer)[];
-  /** Sign the encoded CMS signed attributes using the supplied algorithm. */
+  /** Sign the DER-encoded CMS signed attributes using the supplied scheme
+   *  and digest. Return the signature bytes. The library assembles the CMS. */
   sign: (data: Uint8Array, alg: SigAlg) => Promise<Uint8Array> | Uint8Array;
 }
 

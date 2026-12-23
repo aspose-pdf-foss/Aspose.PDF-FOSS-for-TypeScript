@@ -628,8 +628,10 @@ export class Page {
     return extractText(this.doc, this, options);
   }
 
-  /** Return editable fragments in content order. Each carries its page-space
-   *  `quad`, font size and optional font name. Vertical runs have `vertical: true`.
+  /** Return editable fragments in drawing order. Each carries a page-space
+   *  box `quad` [left, bottom, right, top], font size and optional font name.
+   *  Read fresh handles after an edit. Use {@link GetStructuredText} for
+   *  geometric grouping. Vertical runs have `vertical: true`.
    *  Optional bold and italic flags come from the font. A smaller raised or
    *  lowered run can carry `script`. Inspect glyphs for fill colour because
    *  one fragment can span a colour change.
@@ -642,13 +644,12 @@ export class Page {
     return editableFragments(this.doc, this, options);
   }
 
-  /** Extract structured text: positioned fragments grouped into lines (by
-   *  baseline) and paragraph-like blocks (by vertical gap and left-edge
-   *  alignment), ordered top-to-bottom. Each block/line carries its page-space
-   *  `quad`. Returns [] for pages with no text-showing operators.   *
-   *  Content the document's default optional-content configuration HIDES is
-   *  absent; pass `{ includeHidden: true }` to read what the file contains
-   *  rather than what it shows. */
+  /** Group nearby baselines into lines and use vertical gaps and left edges
+   *  to group lines into blocks. Lines run top to bottom and their plain
+   *  fragments run left to right. Columns can share a line. Each line and
+   *  block has an enclosing page-space `quad`. Returns [] without text.
+   *  Pass `{ includeHidden: true }` to include switched-off layers.
+   *  Use {@link GetTextFragments} for editable runs in drawing order. */
   GetStructuredText(options?: ExtractOptions): TextBlock[] {
     return extractStructured(this.doc, this, options);
   }
@@ -690,8 +691,10 @@ export class Page {
    *  `/Table` structure elements, the structure tree is used as the
    *  authoritative source for rows/cells/spans (with header/scope/section and
    *  summary semantics); otherwise tables are detected from ruling lines and
-   *  text geometry. A tagged table can have one cell. A top-level ruled
-   *  grid needs an interior divider even when the box contains text.
+   *  text geometry. Geometry can find several stacked or side-by-side
+   *  borderless grids alongside ruled tables. A tagged table can have one
+   *  cell. A top-level ruled grid needs an interior divider even when
+   *  the box contains text.
    *  Geometry uses one dominant angle per page. For a rotated grid,
    *  rotate the upright table, row and cell corners about the origin
    *  by table.angle radians to recover page coordinates. Pass `options.region` to
@@ -779,9 +782,10 @@ export class Page {
     return restyleText(this.doc, this, find, style, options);
   }
 
-  /** Rendered width of `text` in points at `fontSize` (default 12) for `font`:
+  /** Horizontal advance of `text` in points at `fontSize` (default 12) for `font`:
    *  one of the 12 Latin Standard-14 faces (default Helvetica) or an embedded
-   *  font handle from {@link Document.AddFont}. Inherits the font's shaping
+   *  font handle from {@link Document.AddFont}. Measurement records no glyphs
+   *  for embedding. The ink can extend beyond the advance. Inherits the font's shaping
    *  default. Pass the same direction, script, language and feature overrides
    *  as {@link AddText} to include the same glyph advances. An ordered
    *  `fallbackFonts` list selects a covering face per cluster, as in AddText. */
@@ -792,7 +796,11 @@ export class Page {
     return measureText(text, fontSize, font, opts.shape, opts.dir, opts.script, opts.language, opts.features, opts.fallbackFonts);
   }
 
-  /** Stamp `text` at (x, y) in PDF user space. Existing content is preserved.
+  /** Stamp one line at baseline anchor (x, y) in PDF user space, preserving
+   *  existing content. The anchor defaults to the left end of the line.
+   *  Use `align` to anchor its centre or right end. Use {@link AddTextBlock}
+   *  for wrapping. Without `fallbackFonts`, WinAnsi and unshaped embedded
+   *  stamps silently skip characters the selected face cannot encode.
    *  For an embedded font, {@link StampOptions.shape} (with `dir`/`script`/
    *  `language` and `features`) enables bidi reordering, Arabic joining
    *  and OpenType substitution and positioning. Supply text in logical
@@ -838,9 +846,14 @@ export class Page {
     return editContentStamps(this.doc, this, id, 'remove');
   }
 
-  /** Wrap `text` in [x, y, w, h] (PDF user space). The height limits how
-   *  many lines fit. Returns the remainder or `null` if none remains. If the
-   *  first line is too tall, the whole input remains. Set `rotate` to turn
+  /** Wrap `text` in [x, y, w, h] from the lower-left corner in PDF user
+   *  space. Height limits the number of complete lines. The rectangle
+   *  does not clip the ink. Explicit newlines end paragraphs. A word wider
+   *  than the box can split at Unicode line breaks, including between CJK
+   *  ideographs, with or without shaping. An unbreakable segment can
+   *  overflow horizontally. A split inside a word adds no space to the
+   *  remainder. Returns `null` when nothing remains. If the first line
+   *  is too tall, the whole input remains. Set `rotate` to turn
    *  the laid-out lines about (x, y) in degrees, positive counter-clockwise.
    *  Existing content is preserved. Shaping takes the same `shape`, `dir`,
    *  `script`, `language` and `features` options as {@link AddText}.
@@ -1047,8 +1060,10 @@ export class Page {
    *  widget appearances. Text and text clips use the viewer's fonts. Vertical runs
    *  position a tspan per glyph. Axial and radial shadings use native SVG
    *  gradients. Pattern fills on outline text use a temporary glyph clip.
-   *  SVG treats knockout groups as ordinary groups. Use {@link ToImage}
-   *  to composite each element against its group's initial backdrop.
+   *  Tiling patterns and soft masks use SVG patterns and masks. CSS handles
+   *  blending and isolation. Group opacity can isolate an inner blend from
+   *  the page. SVG omits the luminosity mask backdrop and treats knockout
+   *  groups as ordinary groups. Use {@link ToImage} for those effects.
    *  For function and mesh shadings use Document.ToSvgBundle
    *  to obtain PNG patches in place of the standalone gray fallback. */
   ToSvg(options?: SvgOptions): string {
@@ -1128,6 +1143,10 @@ export class Page {
    *  It handles text paint and clipping modes, Type 3
    *  glyph procedures, embedded Type 1 outlines and all seven shading types,
    *  including calculator functions in shadings and tint transforms.
+   *  It tiles patterns over fills and stroke outlines and applies fill and
+   *  stroke opacity, blend modes and alpha or luminosity soft masks.
+   *  Luminosity masks use the /BC backdrop. Mask transfer functions (/TR)
+   *  are ignored. Group opacity applies once to the composited artwork.
    *  In a knockout group each element starts with the group's initial
    *  backdrop, transparent for isolated groups or inherited for non-isolated
    *  groups. Overprint has a separate RGB approximation.

@@ -95,8 +95,10 @@ const PAIR: Uint8Array = (() => {
   return t;
 })();
 
-/** UAX #14 default break opportunities. result[i] classifies the boundary
- *  before codes[i]; result[0] is always PROHIBITED (LB2). Pure; never throws. */
+/** UAX #14 opportunities indexed by Unicode code point. Entry i describes
+ *  the boundary before codes[i]. The first is prohibited and there is no
+ *  trailing entry. See linebreak-conformance.test.ts for the Unicode 16
+ *  sample cases outside the supported rules. */
 export function lineBreakOpportunities(codes: number[]): Uint8Array {
   const n = codes.length;
   const out = new Uint8Array(n); // 0 = PROHIBITED by default (LB2 at index 0)

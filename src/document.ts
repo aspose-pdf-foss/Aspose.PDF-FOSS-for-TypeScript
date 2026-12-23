@@ -857,7 +857,8 @@ export class Document {
     return readPageArchive(bytes, options);
   }
 
-  /** Split into one new single-page Document per page, in page order. */
+  /** Split into one new single-page Document per page, in page order.
+   *  Use {@link ExtractPages} for one document with a chosen page sequence. */
   Split(options: SplitOptions = {}): Document[] {
     const policy = options.prunePolicy ?? defaultPrunePolicy();
     const preserve = options.preserveStructure ?? true;
@@ -871,12 +872,14 @@ export class Document {
     });
   }
 
-  /** Copy the given 1-based pages into a new self-contained Document, in the
-   *  order given (repeats allowed, like Reorder). Shared resources are copied
-   *  once — so repeated copies of the same page share their content streams —
-   *  and inherited page attributes are flattened onto each page. Throws
-   *  RangeError on an empty array or any non-integer/out-of-range entry. This
-   *  document is not modified. */
+  /** Copy one-based pages into one new Document in the requested order.
+   *  For example, `ExtractPages([3, 1, 3])` creates distinct page dictionaries
+   *  for both copies of page 3. They can share streams, fields and layers.
+   *  Inherited page attributes are copied onto each page. Explicit self-links
+   *  follow their own copy. Other local links use the first selected copy.
+   *  Structure tags are preserved by default. The source stays unchanged.
+   *  @throws RangeError for an empty list, a non-integer or a number outside
+   *  the source page range. */
   ExtractPages(numbers: number[], options: ExtractPagesOptions = {}): Document {
     const n = this.Pages.length;
     if (numbers.length === 0) throw new RangeError('ExtractPages: numbers must not be empty');
@@ -2467,9 +2470,9 @@ export class Document {
     return isDict(mi) && this.resolve(mi.get('Marked')) === true;
   }
 
-  /** True when the opened file is linearized (its first indirect object is a
-   *  /Linearized parameter dictionary, within the first 1024 bytes). False for
-   *  in-memory/authored documents and for re-saved (non-linearized) output. */
+  /** True when the opened input starts with a /Linearized parameter dictionary
+   *  within the first 1024 bytes. Saving leaves this flag unchanged. Use
+   *  `verifyLinearization(bytes)` to check offsets and hints in the output. */
   get IsLinearized(): boolean {
     return this.originalSource !== undefined && hasLinearizationHeader(this.originalSource);
   }
@@ -3301,9 +3304,11 @@ export class Document {
    *  Set `incremental: false` for a standalone rewrite, which can invalidate
    *  signatures. Applied redactions and sanitization require this layout.
    *  AESV4 inputs require a full rewrite with new encryption or `encrypt: false`.
-   *  Pass `{ compressed: true }` for cross-reference streams and object streams.
-   *  Add `linearized: true` to pack within Fast Web View sections on a
-   *  plaintext rewrite. Check the returned bytes with `verifyLinearization`.
+   *  Full saves default to a classic cross-reference table. Pass
+   *  `{ compressed: true }` to pack non-stream objects (PDF 1.5 or later).
+   *  With `linearized: true`, packing stays within Fast Web View sections.
+   *  Either plaintext Fast Web View layout can compress its hints.
+   *  Check the returned bytes with `verifyLinearization`.
    *  When returning sealed signed bytes, an explicit `encrypt` option throws
    *  {@link UnsupportedFeatureError}. */
   Save(options: SaveOptions = {}): Uint8Array {
@@ -3503,9 +3508,11 @@ export class Document {
    *  coordinate deltas and repeated flags before subsetting.
    *  A configured bound can raise {@link ResourceLimitError}. PFA and PFB convert
    *  to OpenType-CFF without hints. Keep the bytes unchanged through saving.
-   *  Reuse the returned handle on pages of this document. Saving subsets CFF
-   *  outlines as CIDFontType0C, retaining the used glyphs and .notdef. If the
-   *  subset cannot be built, the writer can embed the whole OpenType face.
+   *  Reuse the handle across pages of this document. Registration and
+   *  measurement alone do not embed a font. Saving subsets TrueType outlines
+   *  into FontFile2 with the drawn glyphs, .notdef and all their components.
+   *  CFF outlines become a CIDFontType0C subset with the used glyphs and
+   *  .notdef. If that fails, the writer can embed the whole OpenType face.
    *  Throws {@link UnsupportedFeatureError}/{@link PdfParseError} for an
    *  unsupported container or malformed font. */
   AddFont(bytes: Uint8Array, opts: AddFontOptions = {}): EmbeddedFont {
@@ -3997,6 +4004,11 @@ export class Document {
    *  or an existing signed revision. New or edited unsigned plaintext files
    *  can use a full rewrite. The next {@link Save} or {@link WriteTo}
    *  returns the finished bytes. Leave `encrypt` unset on that save.
+   *  After a full signing rewrite, save and reopen before appending
+   *  another signature, validation data or a document timestamp.
+   *  Use `fieldName` to fill a prepared signature field. A new field is
+   *  invisible unless you supply an appearance. The appearance page index
+   *  starts at zero and the rectangle uses opposite corners.
    *
    *  Protected PDFs require an encrypted incremental append. If signing would
    *  require a rewrite, save and reopen the PDF with its credential first.
@@ -5132,8 +5144,9 @@ export class Document {
       ? br as [number, number, number, number] : undefined;
   }
 
-  /** Every approval/certification signature field (read-side; always available).
-   *  Document timestamps are excluded — see {@link DocumentTimestamps}. */
+  /** Approval and certification fields, including empty signature fields.
+   *  Use {@link VerifySignatures} for verdicts on the stored bytes and
+   *  {@link DocumentTimestamps} for standalone timestamps. */
   get Signatures(): SignatureField[] {
     return this.signatureFields().filter((s) => !s.isDocTimeStamp);
   }
@@ -5647,12 +5660,11 @@ export class Document {
     return new Template(this, width, height);
   }
 
-  /** Whole-document import: deep-copy the given `pages` of `other` (default: all
-   *  of them) into this.objects with fresh offset object numbers. Shared objects
-   *  are copied once (one old->new map), inherited MediaBox/CropBox/Resources/Rotate
-   *  are flattened onto each leaf, and /Annots are sanitized via defaultPrunePolicy.
-   *  Each new leaf is re-parented to `rootNum`. Returns the new leaf object numbers
-   *  in `pages` order. Does not mutate `other`. */
+  /** Import `selected` pages of `other`, or all pages when omitted. Each
+   *  occurrence gets its own leaf under `rootNum`, with inherited MediaBox,
+   *  CropBox, Resources and Rotate made explicit. One reference map preserves
+   *  shared resources. Remap surviving local actions after copying annotations.
+   *  Return new leaf numbers in selection order without mutating `other`. */
   private importPages(other: Document, rootNum: number, selected?: Page[], merge?: MergeInput): number[] {
     const policy = defaultPrunePolicy();
     let next = this.maxObjNum();

@@ -1,5 +1,10 @@
 # Phase 6 — Font & Text Authoring (design)
 
+> `8u8` · See [current layout checks](../notes/2026-12-23-text-authoring-and-font-subsets.md#inspect-wrapping-and-word-spacing)
+> for the last line in a box. The API now accepts [styled runs](../../../README.md#mix-styles-in-a-text-block)
+> and [embedded fonts](../../../README.md#embedding-a-font-arbitrary-unicode) (`gnr`).
+> Only Latin Standard-14 blocks support word-spacing justification.
+
 > `25u9` · [`TextBlockOptions.rotate`](../../../README.md#rotate-a-wrapped-text-block) turns
 > the whole block after layout. The angle leaves the remainder unchanged.
 > See also [Standard-14 readback](../../../README.md#check-standard-14-text-widths) (`g6nt`).

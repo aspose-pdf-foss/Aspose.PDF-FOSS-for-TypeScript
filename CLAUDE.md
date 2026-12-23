@@ -181,6 +181,10 @@ Compare text, advances and rendered ink separately. The [substitution
 study](docs/superpowers/notes/2026-12-14-font-unembedding.md) records
 the viewer versions and the separate measurement procedure.
 
+For `9vv` and `9g8`, [compare ordinary and linearized saves](docs/superpowers/notes/2026-12-17-secure-input-trust-and-output.md#object-packing-and-hint-streams).
+Check object packing in the xref rows and hint compression at `/H`.
+Either layout can contain other Flate streams.
+
 For compressed Fast Web View, AESV4 input and opt-in trust or network
 adapters, use the [9w91 verification guide](docs/superpowers/notes/2026-12-17-secure-input-trust-and-output.md).
 With qpdf on PATH the compressed layout suite also checks the output
@@ -232,6 +236,10 @@ With JDK 11 or later on the path, set `TIFF_JAVA_ORACLE=1` and run
 frames, LZW, PackBits and one-dimensional Group 3 with Java ImageIO. See
 [compression tags and row boundaries](docs/superpowers/notes/2026-12-18-raster-output.md#verify-tiff-compression)
 for the expected results across strips and frames.
+
+For [selected pages](docs/superpowers/notes/2026-12-19-whole-document-merge.md#selected-pages)
+(`b2p`), reopen a nonconsecutive selection and a repeated one. Compare
+page identity, inherited attributes, shared resources and link targets.
 
 For whole-document merge changes, [check reopened inputs and outputs](docs/superpowers/notes/2026-12-19-whole-document-merge.md).
 Compare destination keys, attachment payloads and leading catalog settings.
@@ -294,6 +302,13 @@ A two-line highlight and its popup contribute one draw.
   interactive objects move. Verify label ranges and named destinations
   against the same physical page after saving.
 
+### Text layout and embedded fonts (8u8, gnr)
+
+Run the [text authoring and subset checks](docs/superpowers/notes/2026-12-23-text-authoring-and-font-subsets.md)
+when changing font selection, wrapping or save-time embedding. Verify
+the overflow string and word spacing in the page stream, then reopen
+the PDF and check the font program, widths and extracted text separately.
+
 ### Proof sheets, block rotation and Standard-14 advances (cyiw, 25u9, g6nt)
 
 Use [these layout checks](docs/superpowers/notes/2026-12-19-proof-sheets-and-text.md)
@@ -310,6 +325,10 @@ Check the editable text separately for missing captions or duplicated
 labels. Repeat with a tagged plot, an inferred plot and a negative page.
 
 ### Semantic HTML figures and tables (6g6o, btqp, b96c)
+
+For `ajj`, check [several grids on one page](docs/superpowers/notes/2026-12-18-extraction-fidelity.md#multiple-tables-on-one-page)
+before checking cross-page joins. Compare stacked, side-by-side and mixed
+ruled and borderless layouts with a single sparse grid.
 
 Use the [semantic export checks](docs/superpowers/notes/2026-12-19-semantic-figures-and-tables.md)
 when changing image events, the document model or table detection. Check
@@ -361,6 +380,9 @@ Compare a raster sample, standalone SVG markup and bundle assets separately.
 
 - Check [pattern fills on text](docs/superpowers/notes/2026-12-18-page-rendering.md#pattern-fills-on-text)
   with both an imported SVG and a PDF fixture independent of the importer.
+- For `a6i`, [check tiles, masks and blends](docs/superpowers/notes/2026-12-18-page-rendering.md#patterns-masks-and-blends)
+  before testing group isolation. Keep the [fractional-opacity sample](docs/superpowers/notes/2026-12-18-page-rendering.md#fractional-opacity-and-backdrop-removal)
+  for `9yk`. Opaque interiors cannot detect a missing removal term.
 - Exercise paint and clip modes with two shows in one text object. Check
   extraction independently. An invisible OCR run can still occupy space.
 - Compare [direct and pattern shading](docs/superpowers/notes/2026-12-18-page-rendering.md#mesh-pattern-coverage)
@@ -369,6 +391,20 @@ Compare a raster sample, standalone SVG markup and bundle assets separately.
 - Compare overprint flags on different plates. Test group knockout with
   overlapping translucent objects. Inspect colour before reducing to
   [gray or bilevel output](README.md#choose-a-raster-output-format).
+
+### Positioned text (cgs)
+
+Run the [fragment and block checks](docs/superpowers/notes/2026-12-23-positioned-text.md)
+when changing glyph advances, grouping or edit handles. Use the same
+page for both reads. Compare drawing order, assembled text, style
+offsets and bounding boxes independently.
+
+### Signing and verification (stw)
+
+Use the [two-revision checks](docs/superpowers/notes/2026-12-23-signing-and-verification.md)
+for the full signing writer and incremental append. Compare the signed
+prefix, then reopen and inspect both reports. A valid signature can have
+partial coverage, unchecked trust or a separate permission violation.
 
 ### Timestamps, form fields and PDF/X conditions (zn6, jp31, kjdx, zud)
 
@@ -390,6 +426,8 @@ pair separate from [historic saved-output checks](test/fixtures/pdfx/HISTORIC-OU
 
 ### Layer removal, JPEG redaction and transparency (10p, 1hw, 076, 0k7)
 
+- For `ac0`, [compare default and named visibility](docs/superpowers/notes/2026-12-19-layer-removal.md#default-and-named-visibility)
+  before and after applying a preset. Reopen classic and compressed output.
 - [Remove a layer](docs/superpowers/notes/2026-12-19-layer-removal.md) and
   inspect page properties before saving and after reopening. Check both
   surviving and discarded membership dictionaries.
@@ -1370,6 +1408,10 @@ Source (`src/`):
   worksheet actions only. If an input was omitted, keep the current display
   and mark that result unresolved for later actions. Leave user edits to
   generated scripts intact.
+  **Page selection (`b2p`).** Validate the full one-based list before
+  importing pages. Allocate a distinct leaf for each occurrence and keep
+  the resource map across the selection. Copy inherited page attributes
+  onto each leaf. Only `Split` accepts a caller's pruning policy.
   **selectednavigation.ts** (`qgqh.1`) remaps navigation for `ExtractPages` and
   `Document.Merge`. A merge collects the source bookmark trees in input order
   and assigns collision suffixes before copying references to named targets. Each copied
@@ -1428,6 +1470,12 @@ Source (`src/`):
   unchanged; the complexity follows from the cursor, not a timing assertion.
 - **serializer.ts**, **serialize.ts** — output: classic xref table (default) and
   compressed (cross-reference stream + `/ObjStm`) via `Save({ compressed: true })`.
+  **Object packing (`9vv`).** The ordinary compressed writer collects the
+  plan's non-stream objects in one Flate-compressed container. Existing
+  streams, the container and the xref stream have type 1 rows. Type 2
+  rows give the container number and member index. Apply encryption to
+  the completed object stream once and leave the xref stream readable.
+  Keep stream filtering separate from this choice.
   **Invariant (`kbm9`):** PDF numbers use plain decimal. Expand a negative
   exponent by shifting the decimal point in JavaScript's round-trippable
   digits. A fixed fractional precision rounded values such as `1e-22` to
@@ -2046,11 +2094,17 @@ Source (`src/`):
   **layout.ts**, **textdecor.ts**, **gradient.ts**, **pageformat.ts** — the
   content-authoring layer: a buffered `PageGraphics` vector
   builder, shared page-content helpers (resource/`/ExtGState` registration,
-  `/Contents` splicing), JPEG/PNG image embedding (`AddImage`), Standard-14 text
-  stamping (`AddText`, any of the 12 Latin faces with WinAnsi) and wrapped
-  multi-line text blocks (`AddTextBlock`), backed by `layout.ts`, the pure
-  word-wrap/line-break/measure engine that flows text into a box and returns the
-  overflow remainder. `textdecor.ts` owns the decoration vocabulary shared by
+  `/Contents` splicing), JPEG/PNG image embedding (`AddImage`) and text
+  authoring (`8u8`, `gnr`). `MeasureText`, `AddText` and `AddTextBlock` share
+  the 12 Latin WinAnsi faces and document-owned embedded fonts.
+  **Layout (`8u8`).** Keep measurement free of glyph registration. The
+  layout engine fits complete line bands and preserves the unplaced text
+  or runs for reflow. Mark both paragraph ends and the last placed line
+  as `hardBreak` so neither receives word spacing. In `stamp.ts`,
+  `justifySpacing` divides positive slack over spaces after the last tab.
+  Embedded runs disable justification for the block. The [two-box check](docs/superpowers/notes/2026-12-23-text-authoring-and-font-subsets.md#inspect-wrapping-and-word-spacing)
+  tests this boundary with overflow.
+  `textdecor.ts` owns the decoration vocabulary shared by
   every text producer — per-font `VMetrics` and the `underline`/`strikethrough`/
   text-tight `background` rect geometry — so a stamp, a flow paragraph, a table
   cell and a TOC row all decorate from one rule set, and — since `gl6o.3.1` —
@@ -7520,7 +7574,15 @@ Source (`src/`):
   ("a 40pt glyph draws 20pt left of its pen") turns red.
 - **text.ts** also hosts `visitContent`/`mapRegions` and the positioned models
   (`TextFragment`/`TextLine`/`TextBlock`) behind `GetTextFragments` /
-  `GetStructuredText`. `ImageEvent` carries the resolved image XObject as
+  `GetStructuredText`. **Grouping (`cgs`).** `texttarget.ts` adds edit
+  handles to flat runs in drawing order. `blocksFromFragments` sorts a
+  copy by lower edge and groups against the first lower edge on each line.
+  Sort each line by left edge before adding spaces and recording style
+  offsets. Keep plain fragments in `TextLine.fragments`. Share
+  `groupLineBlocks` with replacement reflow. Either a drop over 1.6 times
+  the taller line height or a left-edge shift over twice that height starts
+  a block. For column-aware paragraphs use `GetParagraphs`.
+  `ImageEvent` carries the resolved image XObject as
   `stream` — undefined for an inline image, whose samples live in the content op
   and in no object — which is what lets a consumer get from marked content to
   actual image bytes (see the HTML `/Figure` invariant below).
@@ -8676,6 +8738,11 @@ Source (`src/`):
 - **ocg.ts** — optional content / layers (`OptionalContent`, `Layer`,
   `LayerConfig`): enumerate/toggle, author, and delete OCGs + their marked
   content.
+  **Layer state (`ac0`).** `Layer.Visible` delegates to `Default` (`/D`).
+  Check `/ON` before `/OFF`, then use `BaseState`. `SetVisible` removes
+  both overrides before writing one to the chosen configuration. Use
+  `defaultConfigIfPresent()` on read-only paths because `Default` can
+  create catalog entries. Names can repeat, so keep the selected handle.
   **Layer visibility (`3sn`)** — Pass the original `/OC` value to
   `LayerConfig.ResolveVisibility`. Resolving a group to its dictionary
   first loses the reference needed to check `/ON` and `/OFF`. A present
@@ -9161,6 +9228,15 @@ Source (`src/`):
   parse, **cffsubset.ts** CID-keyed `CIDFontType0C` subset build with a
   whole-embed fallback, **cffstrings.ts** the 391 predefined SIDs behind
   SID→glyph-name resolution), and emit Type0 fonts at `Save`.
+  **TrueType mapping (`gnr`).** The first draw reserves a Type0 object.
+  Reuse it across pages and finalize it from the handle's accumulated
+  glyphs at save time. `subsetGlyf` keeps glyph zero and recursively
+  includes composite components. Rewrite their references to dense
+  subset IDs and rebuild `glyf`, `loca` and `hmtx`. Keep the original
+  glyph IDs as CIDs. The CIDFontType2 descendant's `/CIDToGIDMap`
+  translates those CIDs to the new IDs in `/FontFile2`.
+  [Reparse the subset](docs/superpowers/notes/2026-12-23-text-authoring-and-font-subsets.md#follow-a-glyph-through-the-truetype-subset)
+  to verify advances and component references even without a `cmap`.
   **CFF mapping (`y18`).** Keep glyph zero, inline local and global
   subroutines and assign each subset glyph its original GID as CID in
   the charset. Widths use CIDs. `/ToUnicode` uses character codes, which
@@ -9724,6 +9800,11 @@ Source (`src/`):
   GDEF/GSUB/GPOS apply (**otlayout.ts**) driven by **shape.ts**, emitted as
   positioned glyph runs (**otemit.ts**), over range-compressed Unicode 16
   lookup tables (**unicode-data.ts**).
+  **Line breaking (`aq4`).** Shaping is optional for [Unicode wrapping](docs/superpowers/notes/2026-12-17-codecs-standards-and-loaders.md#unicode-line-breaking).
+  The engine indexes code points. `layout.ts` tracks offsets into the
+  original strings so the remainder preserves run boundaries without
+  adding a space. Check the Unicode 16 systematic cases separately from
+  the sample text and compare short prefixes with the full word.
   **Cursive attachment (`8u0`, `97x`)** — Pass the run's resolved level
   parity from `shapeSegment` to `applyGpos` and through nested lookups.
   This controls horizontal spacing. `filter.rtl` selects the vertical
@@ -9767,6 +9848,11 @@ Source (`src/`):
   ruled table. `table.ts` keeps only what reads a `Document` or a page's paths.
   **tablegrid.ts** is the grid arithmetic both detectors share — `buildCells`
   plus `centroid`/`contains`/`rowBbox`/`cellText`.
+  **Whitespace segmentation (`ajj`).** Exclude fragments by their centres
+  in accepted ruled boxes. `segmentBlocks` tries gaps on both axes before
+  falling back to one candidate. A split needs at least two tables across
+  its recursive results. Sort combined grids by descending top edge, then
+  ascending left edge in the upright frame.
   **Nested tables (`84u`).** Stop `findTables` at outer grids and
   `collectNested` at the nearest child per branch. Exclude child text
   when reading the parent. [Check cell ownership](docs/superpowers/notes/2026-12-18-extraction-fidelity.md#nested-table-ownership)
@@ -11766,6 +11852,12 @@ Source (`src/`):
   cannot carry — and so are patterns, which fall out for free because the
   Pattern space's family is `'other'`.
   The overprint tests caught all 15 mutations in the original checks.
+  **Patterns and masks (`a6i`).** Interpret a tiling cell once in its own
+  region before the sink repeats it through the destination clip. Treat
+  clip and soft mask as independent state. An absent `/SMask` inherits,
+  `/None` clears the mask, and a dictionary captures the transform at
+  `gs`. The raster sink uses alpha directly or computes luminosity over
+  the `/BC` backdrop. Neither sink applies a mask transfer function.
   **Knockout (`076`)** — In `pagerender.ts`, `/K true` alone requires a
   buffer. Bracket each top-level paint with `beginKnockoutElement` and
   `endKnockoutElement`. In `raster.ts` each element sees the same initial
@@ -11788,6 +11880,11 @@ Source (`src/`):
   a buffer with either value of `/I`. The default is false. When a buffered
   non-isolated group blends internally or knocks out, seed the raster
   buffer with the parent backdrop and remove that contribution at the end.
+  **Backdrop removal (`bbu`, `9yk`).** Accumulate group-only alpha
+  separately from the seeded buffer's alpha. Skip untouched pixels. In
+  `composeGroup`, remove the seed with `k = α0 / αgn − α0` before applying
+  group opacity. The [half-opacity square](test/fixtures/svg/PROVENANCE.md#fractional-group-alpha)
+  gives `k = 1` and red 191. Dropping the correction gives 223.
   **Invariant:** a stroke-shaped clip must be emitted as *fill* geometry. SVG
   1.1 §14.3.5 excludes the `stroke` property from clipping paths, so clipping to
   a stroked zero-area line yields an empty clip and the paint silently vanishes
@@ -15629,7 +15726,16 @@ Source (`src/`):
   **asn1.ts** + **cms.ts** primitives, with **cmskdf.ts** supplying the ECDH-ES
   key-agreement primitives (X9.63 KDF, `ECC-CMS-SharedInfo`, RFC 3394 AES key
   wrap) that `cms.ts` needs for EC recipient certificates.
-  **CAdES attributes (`38p`).** `signWithOptions` checks the effective
+  **Signed revisions (`stw`).** `Document.signCore` selects the writer and
+  fills the reserved signature slot after computing the byte-range digest.
+  Preserve the stored prefix on append. After a full signing rewrite the
+  in-memory object numbers can differ from the serialized ones. Reopen
+  before appending. Verification reads the stored byte image, including a
+  pending signed revision. Empty fields can appear in `Signatures` without
+  producing reports. Keep DocMDP classification separate from the digest,
+  signature, coverage and trust verdicts. See [the DSS control](docs/superpowers/notes/2026-12-23-signing-and-verification.md#check-validation-data-and-permissions)
+  for the permission result with appended certificate streams (`jax5`).
+  **CAdES attributes (`38p`).** `signCore` checks the effective
   subfilter for both Sign and Certify. Keep its presence check in sync
   with `cms.ts`. An empty location emits nothing. Keep PDF `/Location`
   separate from `cades.signerLocation`. Both CAdES report fields are
@@ -16510,6 +16616,14 @@ Source (`src/`):
   three nearest it in order of distance, but of a magnitude the affine
   fixture's Lab agreement does not account for.
 - **linearize.ts** — linearized (Fast Web View) output + `verifyLinearization`.
+  **Primary hints (`9g8`).** The Flate decision uses the size of the
+  initial hint data independently of `compressed`. Subtract the entire
+  hint object span (`/H[1]`) from absolute offsets in the hint tables.
+  This cancels the shift of later objects when that span changes. Pad
+  the compressed payload with zeroes and repeat measurement and backfill
+  if either pass needs more space. Read exactly `/Length` encoded bytes,
+  including padding, then inflate when filtered. `/S` indexes the decoded
+  bytes. Searching binary data for `endstream` can truncate it.
   **Invariant (`9w91.1`).** With compression, replace eligible members
   with containers inside each section before measuring hints.
   Shared identifiers refer to physical containers once per page.

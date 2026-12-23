@@ -13,6 +13,9 @@ and read the approval or certification signature's PAdES level separately.
 
 ## Signer and visible widget
 
+For the [complete signing and verification checks](2026-12-23-signing-and-verification.md),
+compare the signed revisions before changing appearance or trust inputs.
+
 For `8kb`, run [the signed proof](../../../README.md#sign-with-an-ec-or-ed25519-key-and-an-image)
 with test credentials from [`buildSigner`](../../../test/helpers/build-signer.ts)
 for `type: 'ec'` (P-256) and `type: 'ed25519'`. Pass the certificate

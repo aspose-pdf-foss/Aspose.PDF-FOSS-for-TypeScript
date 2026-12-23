@@ -4870,18 +4870,22 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   from catalog XMP. The [derived X-4 probes](test/fixtures/pdfx/PROVENANCE.md#x-4-embedded-files-and-jpeg-2000)
   exercise embedded files and JPEG 2000 separately. (`i9n`, `zud`, `34f`, `34i`)
 
-- **Patterns, soft masks, blend modes and transparency groups** — Both
-  backends support tiling and shading patterns, luminosity and alpha soft
-  masks, separable and non-separable blend modes and group compositing.
+- **[Patterns, soft masks, blend modes and transparency groups](README.md#compare-patterns-and-soft-masks)** —
+  Raster and SVG render tiling patterns, alpha and luminosity masks,
+  separable and non-separable blends and group opacity. Raster output
+  uses the luminosity mask's backdrop colour. Both ignore mask transfer functions.
   Group alpha, a blend mode or a soft mask can require a buffer even when
   `/I` is false. At full opacity, [isolated groups](README.md#check-group-isolation)
   now keep an inner blend off the page backdrop. A cyan Multiply fill
   over yellow used to turn green even inside an isolated group. For
   non-isolated groups with inner blends the rasterizer
-  seeds the buffer from the backdrop and subtracts it when compositing.
+  seeds the buffer from the backdrop and removes that contribution before
+  applying group opacity. The [fractional-opacity check](docs/superpowers/notes/2026-12-18-page-rendering.md#fractional-opacity-and-backdrop-removal)
+  measures the effect on a translucent cyan square over yellow.
   [Knockout groups](README.md#check-knockout-transparency) with `/K true`
   also require a buffer. The rasterizer handles isolated and non-isolated
-  knockout. SVG approximates both with ordinary groups. (`a6i`, `vp8`, `076`)
+  knockout. SVG approximates both with ordinary groups and group opacity
+  can isolate inner blends. (`a6i`, `vp8`, `bbu`, `9yk`, `076`)
 
 - **FDF and XFDF data exchange** — Export and import field values and,
   with `annotations: true`, [18 annotation types](README.md#exchange-annotations-through-fdf-or-xfdf).
@@ -4953,7 +4957,10 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 - **[Complex-text shaping](README.md#complex-text-shaping-embedded-opentype-fonts)** —
   Set `shape: true` on the embedded font or on `AddText`, `AddTextBlock`
   and `MeasureText` for bidi reordering, Arabic joining and OpenType layout.
-  Wrapped text also uses UAX #14 line breaking.
+  With or without shaping, [wrapped blocks](README.md#wrap-text-without-spaces)
+  use UAX #14 opportunities inside words wider than the box. CJK text can
+  continue in the next box without an inserted space. An unbreakable
+  sequence can still overflow.
   The built-in engine supports class-based contextual lookups, cursive
   attachment and mark-to-ligature positioning. It uses Unicode 16 data,
   with UAX #9 and #14 conformance tests.
@@ -4986,8 +4993,10 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 - **Accessibility auto-tagging** — `doc.AutoTag()` infers a `/StructTreeRoot` from layout: headings and paragraphs from document-wide font-size ranking, figures from drawn images, and tables through the same detector `GetTables` uses. `StructElement.MarkContent(page, region)` is the primitive underneath, marking every content stream the region covers with its own balanced `BDC … EMC`. (`pwi`)
 
-- **Optional content (layers / OCG)** — Enumerate and toggle layers, create
-  them, bind content and [evaluate nested visibility expressions](README.md#check-a-visibility-expression).
+- **[Optional content (layers / OCG)](README.md#change-layer-visibility)** —
+  List layers and change their visibility in the default view or a named
+  configuration. Editing a preset leaves the default view unchanged.
+  Create layers, bind content and [evaluate nested visibility expressions](README.md#check-a-visibility-expression).
   In a membership dictionary, `/VE` takes precedence over `/P`.
   [Removing a layer](README.md#remove-a-layer-and-its-content)
   excises its marked content from pages and referenced Forms and cleans up
@@ -5004,7 +5013,8 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 - **Table extraction** — `page.GetTables()` prefers tagged tables,
   then looks for ruling lines and aligned text. A top-level ruled grid
   needs an interior separator so a framed callout can remain ordinary
-  content. The detector supports multiple grids, [nested tables](README.md#walk-nested-tables) and
+  content. [Stacked and side-by-side borderless tables](README.md#read-several-tables-on-one-page)
+  can appear alongside ruled grids. The detector supports [nested tables](README.md#walk-nested-tables) and
   [uniformly rotated layouts](README.md#map-a-rotated-table-to-the-page).
   Rotated grids report their angle in radians and keep their cell
   rectangles in upright coordinates. Axis-aligned geometry can also
@@ -5015,7 +5025,13 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   rows. `toHtml()` and `toMarkdown()` export the result.
   (`7y8`, `k33`, `5ct`, `7ac`, `84u`, `ajj`, `fwc`, `e2o`)
 
-- **Linearization (Fast Web View)** — `doc.Save({ linearized: true })` emits a linearized PDF per ISO 32000-1 Annex F: parameter dictionary first, the first page's objects and a primary hint stream near the front, and two chained cross-reference sections, with `verifyLinearization` and `Document.IsLinearized` to check the result. (`cu8`)
+- **[Linearization (Fast Web View)](README.md#save-a-compressed-pdf-for-fast-web-view)** —
+  `doc.Save({ linearized: true })` places the first page's objects and
+  primary hint stream near the front, with two linked cross-reference
+  sections. The writer uses Flate for hints when the estimated saving
+  covers the filter overhead, even with classic tables. `doc.IsLinearized`
+  detects the header. `verifyLinearization(bytes)` checks the layout and
+  reads both raw and compressed hints. (`cu8`, `9g8`)
 
 - **PDF/A validation and conversion** — `doc.ValidatePdfA(level)` checks a curated, machine-decidable subset of ISO 19005 across parts 1–3 at levels b/u/a, and `doc.ConvertToPdfA` remediates toward b and u, returning a report of what was applied, what passed and what could not be resolved. Conversion is best-effort and never fabricates assets: it will not invent an ICC profile or an embedded font it does not have. A bundled sRGB profile backs the output intent. (`4wk`)
 
@@ -5023,15 +5039,20 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 - **Tagged PDF: read, author and preserve** — `doc.GetStructTree()` exposes the logical structure tree as a queryable model; `CreateStructTree`, `tag` and `MarkContent` author one; structure survives split, merge and extract; and typed `/A` + `/C` attribute views cover the table, list and layout vocabularies. Removing an annotation untags it, because `/StructTreeRoot` is reachable from `/Root` and the `/OBJR` naming an annotation would otherwise keep it alive through `Save()`'s mark-sweep — leaving a widget in the file that is in no `/Annots` and no `/AcroForm /Fields`. (`pjx`)
 
-- **Structured and positioned text extraction** — `GetTextFragments` returns flat positioned runs with their quads, and `GetStructuredText` assembles them into blocks and lines, alongside the coordinate-free `GetText()`. A fragment runs *along* its writing direction and the inter-glyph gap is bounded in both directions — the backward half is not obvious and its absence was a live bug: a right-aligned list marker painted *after* its body merged into the body's fragment however far back it was. (`cgs`)
+- **[Structured and positioned text extraction](README.md#compare-positioned-fragments-and-text-blocks)** —
+  `GetTextFragments` returns positioned runs in drawing order.
+  `GetStructuredText` groups them into lines and blocks with page-space
+  bounds and joined text. The gap check works in both directions so a
+  list marker painted after its body can remain a separate run. (`cgs`)
 
-- **Digital signatures** — `Sign` and `Certify` build CMS/PAdES signatures
+- **[Digital signatures](README.md#certify-a-pdf-and-append-an-approval)** —
+  `Sign` and `Certify` build CMS/PAdES signatures
   with RSA PKCS1-v1_5, RSA-PSS, ECDSA or Ed25519 using PEM, PKCS#12 or an
   external callback. Incremental signing preserves earlier signed bytes.
   Options include [visible signatures with images](README.md#sign-with-an-ec-or-ed25519-key-and-an-image),
   DocMDP certification, RFC 3161
   signature timestamps and [CAdES signed attributes](README.md#sign-with-cades-attributes)
-  for PAdES. `VerifySignatures` reports the optional commitment type and
+  for PAdES. [`VerifySignatures`](README.md#read-a-signature-report) reports the optional commitment type and
   structured signer location. Verification covers integrity, signature validity, revision
   coverage, certificate paths, OCSP, CRLs and DocMDP permissions.
   (`stw`, `8kb`, `38p`)
@@ -5046,9 +5067,9 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   `/Fields` and `/Annots` arrays so both the field and the page widget
   survive reopening. (`jp31`)
 
-- **Font embedding and subsetting for authoring** — `AddFont`/`AddFontFile` parse an sfnt, subset TrueType `glyf` to the used-glyph closure, and emit Type0/CIDFontType2 with Identity-H, `/CIDToGIDMap`, `/W` and `/ToUnicode` at `Save`, wired through `AddText` and `AddTextBlock`. (`gnr`)
+- **[Font embedding and subsetting for authoring](README.md#embedding-a-font-arbitrary-unicode)** — `AddFont` and `AddFontFile` return a document-owned handle for measurement, stamps and wrapped blocks. Saving a [TrueType subset](README.md#check-a-truetype-subset) keeps the drawn glyphs and their components in `/FontFile2`. The Type0 font maps character codes back to text through `/ToUnicode`. (`gnr`)
 
-- **Font and text authoring** — `page.AddText` stamps text in any of the 12 Standard-14 Latin faces with WinAnsi, and `page.AddTextBlock` wraps text inside a rectangle with leading, alignment, justification and an overflow remainder. [Block rotation](README.md#rotate-a-wrapped-text-block) turns the laid-out lines around the lower-left corner and preserves the remainder. (`8u8`, `25u9`)
+- **[Font and text authoring](README.md#measure-text-and-choose-a-font)** — `page.MeasureText` and `page.AddText` support the 12 Latin Standard-14 faces with WinAnsi. [`page.AddTextBlock`](README.md#continue-justified-text-in-another-box) wraps lines with configurable leading and alignment, justifies eligible lines and returns overflow for the next box. [Block rotation](README.md#rotate-a-wrapped-text-block) turns the laid-out lines around the lower-left corner and preserves the remainder. (`8u8`, `25u9`)
 
 - **Page composition and navigation** — [Stamp](README.md#stamp-one-page-or-many)
   one page or share a single import across several targets. `NUp` creates
@@ -5098,8 +5119,11 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   reports painted and clipping paths with local geometry, transformed
   bounds and paint colors. (`6lc`, `5ua`, `e37`, `722`, `4m2`, `8i9`)
 
-- **Compressed output and save-time filters** — `Save({ compressed: true })`
-  emits a cross-reference stream with object streams.
+- **[Compressed output](README.md#compare-classic-and-compressed-saves) and save-time filters** —
+  Full saves default to a classic table. `Save({ compressed: true })`
+  packs non-stream objects together and writes a cross-reference stream
+  (PDF 1.5 or later). This saves space on documents with many small
+  dictionaries while leaving existing stream payloads separate.
   [`Save({ streamFilter })`](README.md#choose-a-stream-filter) wraps eligible
   streams in ASCII85 or ASCIIHex, or replaces their filters with LZW or
   RunLength before encryption. The encoder helpers are also available
@@ -5118,7 +5142,14 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   derive the marked state from `/AS`, the widget's `/Opt` entry or `/V`,
   falling back to `Yes`. (`jh9`, `xv8`, `5qz`, `7ur`)
 
-- **Page operations and geometry** — `AddPage`/`InsertPage`/`RemovePage` (sized from a named page format), `Reorder`, `Split` into documents, `ExtractPages` by number, `Merge`/`Append`, and [editable page boundaries](README.md#set-the-page-boundaries). Assigning MediaBox or CropBox overrides an inherited value on one page without moving its content. BleedBox, TrimBox and ArtBox each default to the visible crop. (`25c`, `5zi`, `k0c`, `b2p`, `8ol`, `31b`, `cjc`, `v54m`)
+- **Page operations and geometry** — Add or insert pages in named formats,
+  remove and reorder pages, and combine documents with `Merge` or `Append`.
+  `Split` creates one document per page. [`ExtractPages`](README.md#extract-selected-pages)
+  copies a one-based selection into one document, preserving order and
+  repeated pages. [Editing MediaBox or CropBox](README.md#set-the-page-boundaries)
+  overrides an inherited value on one page without moving its content.
+  BleedBox, TrimBox and ArtBox each default to the visible crop.
+  (`25c`, `5zi`, `k0c`, `b2p`, `8ol`, `31b`, `cjc`, `v54m`)
 
 - **[Open password-protected PDFs](README.md#open-encrypted-pdfs).**
   `Document.Open` and `OpenFile` read RC4, AES-128 and AES-256-CBC text

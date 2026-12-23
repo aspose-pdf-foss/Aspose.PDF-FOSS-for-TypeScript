@@ -80,8 +80,9 @@ export function assembleSfnt(
   return font;
 }
 
-/** Build a minimal valid glyf sfnt containing the closure of `used` glyphs,
- *  returning the subset bytes and an original->subset gid map. */
+/** Keep glyph zero, the used glyphs and their transitive components.
+ *  Assign dense GIDs in original order and rewrite composite references.
+ *  The PDF writer uses the returned original-to-subset map for /CIDToGIDMap. */
 export function subsetGlyf(font: SfntFont, used: Iterable<number>): SubsetResult {
   if (font.outlines !== 'glyf') throw new UnsupportedFeatureError('subsetGlyf requires a glyf-outline font');
   const order = [...glyphClosure(font, used)].sort((a, b) => a - b);

@@ -507,6 +507,8 @@ export class Layer {
     return ['View'];
   }
 
+  /** Visibility in the default view. Use LayerConfig.IsVisible and
+   *  LayerConfig.SetVisible for an alternate configuration. */
   get Visible(): boolean { return this.oc.Default.IsVisible(this); }
   set Visible(v: boolean) { this.oc.Default.SetVisible(this, v); }
 
@@ -563,6 +565,7 @@ export class LayerConfig {
     return this.BaseState === 'ON';
   }
 
+  /** Check this layer's reference in /ON, then /OFF, then use BaseState. */
   IsVisible(layer: Layer): boolean {
     return this.isRefVisible(layer.Ref);
   }
@@ -634,6 +637,8 @@ export class LayerConfig {
     return isRef(oc) ? this.isRefVisible(oc) : (this.BaseState === 'ON');
   }
 
+  /** Record an explicit state in this configuration only. Changing a
+   *  named preset leaves the default view unchanged until it is applied. */
   SetVisible(layer: Layer, v: boolean): void {
     this.removeFrom('ON', layer.Ref);
     this.removeFrom('OFF', layer.Ref);
@@ -871,6 +876,8 @@ export class OptionalContent {
     return p;
   }
 
+  /** Registered layer handles in /OCGs order. Names can repeat.
+   *  Returns an empty array when the catalog has no /OCProperties. */
   get Layers(): Layer[] {
     const p = this.ocProps();
     if (!p) return [];
@@ -916,6 +923,8 @@ export class OptionalContent {
     return d ? new LayerConfig(this.doc, d, this) : undefined;
   }
 
+  /** Current view used for rendering and extraction. Creates /OCProperties
+   *  and its /D dictionary when missing. */
   get Default(): LayerConfig {
     const p = this.ensureOcProps();
     let d = resolveDict(this.doc, p.get('D'));
@@ -923,6 +932,7 @@ export class OptionalContent {
     return new LayerConfig(this.doc, d, this);
   }
 
+  /** Alternate configurations in /Configs order, excluding the default. */
   get Configs(): LayerConfig[] {
     const p = this.ocProps();
     if (!p) return [];
@@ -934,10 +944,13 @@ export class OptionalContent {
     return out;
   }
 
+  /** First alternate configuration with this exact name, or undefined. */
   GetConfig(name: string): LayerConfig | undefined {
     return this.Configs.find((c) => c.Name === name);
   }
 
+  /** Add a preset with only a name. Use {@link SaveConfiguration} to
+   *  initialise a preset from the current default view. */
   AddConfig(name: string): LayerConfig {
     const p = this.ensureOcProps();
     const existing = this.doc.resolve(p.get('Configs'));

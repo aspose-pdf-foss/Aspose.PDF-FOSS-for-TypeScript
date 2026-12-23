@@ -344,8 +344,8 @@ function applyExtGState(ctx: RenderCtx, gs: GState, name: string): void {
   if (d.has('CA')) { const v = R('CA'); if (typeof v === 'number') gs.strokeAlpha = clamp01(v); }
   if (d.has('LW')) { const v = R('LW'); if (typeof v === 'number') gs.lineWidth = v; }
   if (d.has('BM')) {
-    // /BM is a name, or an array of names with the first recognized one winning
-    // (Illustrator emits the array form).
+    // For an array, use the first name. An unknown name maps to Normal
+    // even when a supported mode follows it.
     const v = R('BM');
     if (isName(v)) gs.blend = blendModeFromName(v.name);
     else if (isArray(v)) {
@@ -914,8 +914,8 @@ function drawForm(ctx: RenderCtx, gs: GState, stream: PdfStream): void {
 
   // A transparency group needs its own buffer when compositing it as a unit
   // differs from drawing it inline — i.e. when group alpha, a blend mode, or a
-  // soft mask applies. At alpha 1 / Normal / no mask the two are identical,
-  // which describes most /Group forms, so the expensive path stays rare.
+  // soft mask applies. Even at alpha 1 / Normal / no mask, knockout and
+  // isolated groups with inner blends still need a separate backdrop.
   //
   // /I is NOT a precondition for buffering. It defaults to false, so gating on
   // `/I true` left the ordinary /Group form drawing inline at ca < 1, where its

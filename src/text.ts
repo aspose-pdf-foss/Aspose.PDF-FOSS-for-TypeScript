@@ -1207,12 +1207,13 @@ export function mapRegions(
   return { glyphs, images };
 }
 
-/** A positioned text run sharing one font, size, and baseline — the public unit
- *  of structured extraction (`Page.GetTextFragments`). */
+/** Positioned run in a structured line. Page.GetTextFragments returns
+ *  editable handles with the same position and style information. */
 export interface TextFragment {
-  /** The fragment's decoded text (includes any literal space glyphs). */
+  /** Decoded text, including literal spaces and spaces inferred from gaps. */
   text: string;
-  /** Page-space axis box [x0,y0,x1,y1]: x from the pen span, y baseline..baseline+size. */
+  /** Page-space axis-aligned box [left, bottom, right, top]. For ordinary
+   *  horizontal runs it spans the pen advances and the effective font size. */
   quad: [number, number, number, number];
   /** Effective font size in page units. */
   fontSize: number;
@@ -1228,8 +1229,8 @@ export interface TextFragment {
   italic?: boolean;
   /** Baseline angle in radians; absent when horizontal. */
   angle?: number;
-  /** True when the run is set vertically (`/WMode 1`): it reads top-to-bottom
-   *  within `quad`, and its column orders right-to-left against its siblings. */
+  /** True for a vertical run (`/WMode 1`). Use Page.GetText in reading
+   *  mode for right-to-left ordering of vertical columns. */
   vertical?: boolean;
   /** Inferred for a horizontal run at most 85% of the dominant size and
    *  shifted by at least 10% of that size from the body baseline. Omitted
@@ -1237,11 +1238,8 @@ export interface TextFragment {
   script?: 'sub' | 'super';
 }
 
-/** Walk a page's content and group consecutive glyphs that share a font, size,
- *  and baseline (with no large horizontal gap) into positioned fragments, in
- *  content order. The thin positioned counterpart to `extractText`. */
-/** Group consecutive glyph events sharing font, size, baseline angle, and
- *  baseline (with no large horizontal gap) into positioned fragments. */
+/** Merge consecutive glyphs in drawing order when their font, size, angle
+ *  and baseline agree and the pen stays close along the writing direction. */
 export function fragmentsFromGlyphs(glyphs: GlyphEvent[]): TextFragment[] {
   return buildFragments(glyphs);
 }
@@ -1457,16 +1455,17 @@ export interface StyleSpan {
   script?: 'sub' | 'super';
 }
 
-/** A group of fragments in reading order on one line. */
+/** A group of fragments ordered by their left edges on one geometric line. */
 export interface TextLine {
+  /** Includes inferred spaces between fragments. Style offsets index this string. */
   text: string;
   /** Page-space bounding box [x0,y0,x1,y1] of the line's fragments. */
   quad: [number, number, number, number];
   fragments: TextFragment[];
   /** Emphasis and script ranges. Omitted when the line has no bold,
    *  italic, subscript or superscript text. Use `text.slice(start, end)`.
-   *  Record offsets as text is assembled. Synthesized spaces count towards
-   *  the offsets and belong to no span. */
+   *  Spaces inserted between fragments count towards the offsets and
+   *  belong to no span. Spaces within fragments share their style. */
   styles?: StyleSpan[];
 }
 
@@ -1492,8 +1491,9 @@ function bbox(quads: [number, number, number, number][]): [number, number, numbe
 }
 
 /** For each line, top to bottom, the index of the paragraph-like block it
- *  belongs to: a new block starts at a baseline drop over 1.6 line heights or
- *  a left-edge shift over 2. The ONE rule `extractStructured` and
+ *  belongs to. Start a block when the lower edge drops by more than 1.6
+ *  times the taller line's height or the left edge shifts by more than
+ *  twice that height. The ONE rule `extractStructured` and
  *  `ReplaceText({ adjust: 'reflow' })` share, so the two cannot disagree about
  *  what a paragraph is. */
 export function groupLineBlocks(lines: readonly { quad: [number, number, number, number] }[]): number[] {

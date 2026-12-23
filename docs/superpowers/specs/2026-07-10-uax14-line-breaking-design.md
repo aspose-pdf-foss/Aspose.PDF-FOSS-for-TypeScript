@@ -1,5 +1,9 @@
 # UAX #14 Line-Breaking for Wrapped (Shaped) Text — Design
 
+> For `aq4`, see [Unicode 16 results and wrapping checks](../notes/2026-12-17-codecs-standards-and-loaders.md#unicode-line-breaking).
+> Current layout takes the remainder from the original runs and checks
+> break opportunities on growing prefixes of wide words.
+
 **Issue:** aspose-pdf-foss-for-ts-aq4 (follow-up to complex-text shaping 8u0.3)
 **Date:** 2026-07-10
 **Status:** Approved

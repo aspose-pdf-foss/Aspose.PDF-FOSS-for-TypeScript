@@ -1,5 +1,9 @@
 # sfnt/TrueType Parser (gnr.2 / Track P) Implementation Plan
 
+> `gnr.2` · The parser now accepts a subset without a `cmap`. Check
+> [advances and component IDs](../notes/2026-12-23-text-authoring-and-font-subsets.md#follow-a-glyph-through-the-truetype-subset)
+> before and after subsetting. See [supported inputs](../../../README.md#embedding-a-font-arbitrary-unicode).
+
 > `y18` · The whole-font CFF path described here is now a fallback.
 > [CFF subsetting](../specs/2026-07-13-cff-subsetting-design.md) retains used glyphs and `.notdef`.
 > See the [saved font checks](../notes/2026-12-19-cff-subsetting.md).
