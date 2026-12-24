@@ -100,8 +100,10 @@ mozjpeg trellis), so the output is canonical libjpeg-lineage rather than
 mozjpeg-flavoured. `-baseline` is required because mozjpeg defaults to
 progressive. `-sample 1x1` is what makes the RGB file 4:4:4.
 
-For [partial redaction](../../../docs/superpowers/notes/2026-12-16-redaction-coverage.md#progressive-jpeg-redaction)
-(`3ee`), compare the reopened replacement with the decoded JPEG.
+For partial redaction, compare the reopened replacement with the decoded
+JPEG. Use `synth-rgb444-baseline.jpg` for the [61-column check](../../../docs/superpowers/notes/2026-12-16-redaction-coverage.md#baseline-jpeg-redaction)
+(`b3b`) and `testorig-prog.jpg` for the [progressive check](../../../docs/superpowers/notes/2026-12-16-redaction-coverage.md#progressive-jpeg-redaction)
+(`3ee`).
 The PPM comparison above measures the original encoding loss.
 
 `testorig-prog.jpg` (added for `10u9.6`) is the only file here covering **SOF2**,
@@ -262,6 +264,12 @@ These fixtures are not redistributed to npm consumers: `package.json` declares
 low nibble and U = 1 in the high nibble. The earlier builders made the
 same mistake as the parser. The [direct DAC test](../../jpeg.test.ts)
 now checks the byte order independently of the arithmetic image test.
+
+For `ddl`, the [six-block input](../../../docs/superpowers/notes/2026-12-17-scanned-images-and-embedded-fonts.md#arithmetic-jpeg-conditioning)
+uses `0x31` (L = 1, U = 3) and two DC differences of +8. Exchanging the
+nibbles in the encoded marker changes 63 decoded samples. This generated
+input complements the default limits in `testimgari.jpg`. Test sensitivity
+to the AC threshold separately (`ulfh`).
 
 The CMYK pair guards against changes to the Adobe inversion and YCCK
 conversion. Disabling inversion in `cmyk()` changed the corner from

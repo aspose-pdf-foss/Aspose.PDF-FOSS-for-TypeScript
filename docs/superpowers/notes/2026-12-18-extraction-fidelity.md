@@ -39,6 +39,10 @@ tests to distinguish an explicit zero default from an omitted default.
 
 ## Search boundaries
 
+For `kprh.1–3`, compare [semantic matches and painted glyphs](2026-12-23-positioned-text.md#check-text-targets-before-and-after-editing).
+A replacement can cover several glyphs or several lines. Compare the
+`GetText` rectangle with the `Search` region on the same page.
+
 Use [the region example](../../../README.md#scope-a-search-to-a-rectangle)
 on a page containing “Review” at (60, 710) and (60, 80). Add a visible
 FreeText annotation with the same body in `[200, 680, 360, 720]` at 11 pt
@@ -211,6 +215,10 @@ npm test -- test/table-stitch.test.ts test/tablemodel.test.ts test/table.test.ts
   gives `[3, 2]` because the reprinted heading is a visible artifact.
 
 ## Rotated grids
+
+For `kprh.6`, use the [edit checks](2026-12-19-semantic-figures-and-tables.md#verify-detected-table-edits)
+after measuring the frame. Check marks in the unused corners as well as
+the replacement cells.
 
 For `5ct`, run [`firstCellCorners`](../../../README.md#map-a-rotated-table-to-the-page)
 with the two-by-two ruled grid from [the table tests](../../../test/table.test.ts).

@@ -293,12 +293,14 @@ export interface SplitOptions {
 }
 
 export interface ExtractPagesOptions {
-  /** Preserve the source's tagged structure tree (default true). */
+  /** Copy surviving tags in source reading order (default true).
+   *  Only the first occurrence of each selected page gets a mapping. */
   preserveStructure?: boolean;
 }
 
 export interface InsertPagesOptions {
-  /** Preserve the source's tagged structure tree (default true). */
+  /** Import the source's tagged structure (default true). Setting false
+   *  leaves existing destination tags in place. */
   preserveStructure?: boolean;
 }
 
@@ -718,7 +720,9 @@ export class Document {
     this.rootPagesNum = tree.rootPagesNum;
   }
 
-  /** Read paragraphs across pages, optionally joining continuations in reading order. */
+  /** Read paragraphs in column order across pages. With joinContinuations,
+   *  a joined result keeps the first page number and quad. Inspect
+   *  continuations for later geometry. Read separate segments to align. */
   GetParagraphs(options?: ParagraphReadOptions): EditableParagraph[] {
     return readParagraphs(this.Pages, options);
   }
@@ -877,7 +881,9 @@ export class Document {
    *  for both copies of page 3. They can share streams, fields and layers.
    *  Inherited page attributes are copied onto each page. Explicit self-links
    *  follow their own copy. Other local links use the first selected copy.
-   *  Structure tags are preserved by default. The source stays unchanged.
+   *  By default the first copy of each page retains its tags in source
+   *  reading order. Check the result's language and class-based attributes.
+   *  The source stays unchanged.
    *  @throws RangeError for an empty list, a non-integer or a number outside
    *  the source page range. */
   ExtractPages(numbers: number[], options: ExtractPagesOptions = {}): Document {
@@ -1753,11 +1759,11 @@ export class Document {
     return writeXfdf(collectFormData(this, opts));
   }
 
-  /** Import field values from an FDF data file. Fields with no match in this
-   *  document, and values the field rejects, are reported rather than thrown.
-   *  Appearance streams are regenerated for every field that is set. On a
-   *  hybrid form, only AcroForm values change. Use {@link SetXfaDatasetValue}
-   *  separately to update a saved XFA answer.
+  /** Apply FDF values by full field name. Check skipped for missing
+   *  fields and rejected values. Other accepted changes stay in place.
+   *  FDF reads string-valued /RV. For rich text, check RichTextValue and
+   *  call Form.GenerateAppearances() after import to refresh the display.
+   *  On a hybrid form, use {@link SetXfaDatasetValue} separately for XFA.
    *
    *  Pass `{ annotations: true }` to apply supported annotations as well.
    *  Each entry targets a zero-based page and replaces a matching /NM
@@ -1768,6 +1774,8 @@ export class Document {
   }
 
   /** Import AcroForm values from XFDF, leaving XFA packets unchanged.
+   *  For rich text, check RichTextValue and call Form.GenerateAppearances()
+   *  after import to refresh the display before saving.
    *  With `annotations: true`, reads normal appearances encoded as PDF fragments
    *  or Acrobat COS XML. An unreadable payload alone causes no skip. Import
    *  regenerates artwork where possible. A stamp can arrive without artwork.
@@ -2125,7 +2133,8 @@ export class Document {
     return addImagePagesAsync(this, data, options ?? {});
   }
 
-  /** The document's logical structure tree, or null when untagged. */
+  /** Return the logical structure root, or null if no dictionary resolves.
+   *  This lookup is independent of the catalog flag reported by {@link IsTagged}. */
   GetStructTree(): StructTreeRoot | null {
     const stRef = this.catalog().get('StructTreeRoot');
     const st = this.resolve(stRef);
@@ -2447,15 +2456,20 @@ export class Document {
     }
   }
 
-  /** Build (or return the existing) document structure tree, marking the
-   *  document Tagged (/MarkInfo /Marked true). Idempotent. */
+  /** Create a structure tree or reuse its existing indirect root and set
+   *  /MarkInfo /Marked. Pass an element as `tag` when drawing new content.
+   *  Use `element.MarkContent` for existing operations, or call
+   *  {@link AutoTag} before creating a tree to infer structure. */
   CreateStructTree(): StructTreeRoot {
     const { dict, ref: rootRef } = ensureStructTree(this);
     return new StructTreeRoot(this, dict, rootRef);
   }
 
   /** Tag existing page content in reading order and return counts for
-   *  this pass. Infers contents entries, footnotes and display formulas.
+   *  this pass. Infers headings, lists, contents entries, footnotes and
+   *  display formulas. Eligible annotations get structure references.
+   *  Pages with annotations use structure-based tab order. Inspect
+   *  report.annotations for newly attached annotations on a forced pass.
    *  Likely table continuations share one Table unless `stitch` is false.
    *  Inspect the result with {@link GetStructTree} before saving.
    *  @throws UnsupportedFeatureError if {@link IsTagged} is true and
@@ -2464,7 +2478,8 @@ export class Document {
     return autoTag(this, opts);
   }
 
-  /** Whether the catalog declares the document Tagged (/MarkInfo /Marked true). */
+  /** Whether /MarkInfo /Marked is true. Check {@link GetStructTree} for
+   *  the tree itself and {@link ValidatePdfUa} for accessibility findings. */
   get IsTagged(): boolean {
     const mi = this.resolve(this.catalog().get('MarkInfo'));
     return isDict(mi) && this.resolve(mi.get('Marked')) === true;
@@ -2615,7 +2630,9 @@ export class Document {
 
   /** Read the nested bookmark tree, or [] when absent. Explicit page
    *  numbers reflect the current order. Named targets remain names.
-   *  Pass edits back to SetOutlines to replace the tree. */
+   *  A local GoTo can expose both Action and Dest. To retain an unchanged
+   *  action and its chain, pass the item or a shallow copy to SetOutlines
+   *  on this document. Choose one target for each newly authored item. */
   GetOutlines(): OutlineItem[] {
     const outlines = this.resolve(this.catalog().get('Outlines'));
     if (!isDict(outlines)) return [];
@@ -3074,6 +3091,7 @@ export class Document {
    *  Resource pruning runs first. XFA or an incomplete scan sets
    *  `report.dr.skipped` and allows the other enabled passes to proceed.
    *  Opt into lossless `jbig2` for 1-bit scans or lossy `images` for JPEG.
+   *  Opt into `unembedStandard14` only if font substitution is acceptable.
    *  Compare saved sizes separately from the reported stream savings.
    *  Any signature field, even an empty one, raises {@link UnsupportedFeatureError}. */
   Optimize(opts: OptimizeOptions = {}): OptimizeReport {
@@ -3308,7 +3326,9 @@ export class Document {
    *  `{ compressed: true }` to pack non-stream objects (PDF 1.5 or later).
    *  With `linearized: true`, packing stays within Fast Web View sections.
    *  Either plaintext Fast Web View layout can compress its hints.
-   *  Check the returned bytes with `verifyLinearization`.
+   *  Fast Web View requires at least one page and a plaintext full rewrite.
+   *  Check the returned bytes with `verifyLinearization`. Saving does not
+   *  change {@link IsLinearized} on the original document.
    *  When returning sealed signed bytes, an explicit `encrypt` option throws
    *  {@link UnsupportedFeatureError}. */
   Save(options: SaveOptions = {}): Uint8Array {
@@ -6175,8 +6195,11 @@ export class Document {
     overlay(this, src, opts ?? {});
   }
 
-  /** Fit selected pages, their annotations and incoming local destinations to
-   *  a box in default user space. Page numbers are one-based. */
+  /** Map each selected CropBox to the target in unrotated page space.
+   *  Set MediaBox and CropBox, retaining page rotation and print boxes.
+   *  Annotations follow the owning page. Local destinations follow the
+   *  target even from unselected pages. One-based duplicates count once.
+   *  Validate the selection and geometry before applying changes. */
   ResizePages(pages: readonly number[], box: readonly [number, number, number, number]): void {
     resizePages(this, pages, box);
   }

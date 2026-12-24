@@ -10,3 +10,13 @@ Add `Action?: PdfAction` to `OutlineItem`. Keep the existing `Dest` projection o
 An outline read and written to the same document should retain the original /A object when its target is untouched. The typed projection cannot represent producer keys, action chains, all field specifications, or an unknown action. Reusing the original object also keeps its destinations shared with links and catalog actions during page resizing.
 
 Detect intentional edits to either target projection, including edits inside a view. Validate and prepare the chosen target for each item before removing the existing tree. Preserve opaque actions through ordinary item edits and object spread. Raw PDF references belong to their document.
+
+## Verification for 4qhc.2
+
+The [public example](../../../README.md#preserve-bookmark-actions)
+uses object spread to retain the original action metadata. An unknown
+action can have no typed `Action` value. JSON cannot carry the raw
+reference. A title change must retain its producer-specific keys and
+`/Next`. Author a fresh target when moving to another document.
+
+[Check action preservation across a resize](../notes/2026-12-19-composition-and-navigation.md#follow-a-link-across-a-resize).

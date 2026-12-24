@@ -1,5 +1,9 @@
 # Link Annotations Implementation Plan
 
+> **Historical plan (`c9p`).** The original reader and writer shipped in
+> `31041b96` and `cd60b369`. Use [Add and inspect links](../../../README.md#add-and-inspect-links)
+> for current types, border editing and activation feedback.
+
 > **For agentic workers:** REQUIRED SUB-SKILL: Use superpowers:subagent-driven-development (recommended) or superpowers:executing-plans to implement this plan task-by-task. Steps use checkbox (`- [ ]`) syntax for tracking.
 
 **Goal:** Add `/Link` annotation create/edit with two action forms — internal `GoTo` (page + optional view) and external `URI` — managing `/Rect`, `/Border` (default invisible), and `/A`; the read side resolves `/A` / `/Dest` into structured data, reusing `outline.ts` dest encoding/parsing.
@@ -442,9 +446,12 @@ Co-Authored-By: Claude Opus 4.8 <noreply@anthropic.com>"
 
 ---
 
-## Notes / follow-ups
+## Current behaviour
 
-- `Action` and `Dest` overlap for GoTo links (both expose the page/view); `Dest` is the convenience accessor reused from the outline machinery, `Action` the discriminated-union view that also covers URIs.
-- Only `GoTo` and `URI` actions are modeled; other `/A` action types (`GoToR`, `Launch`, `Named`, …) read back as `Action === undefined` (unchanged dict, escape via `.Dict`). Out of scope for Phase 3.
-- Named destinations resolve on read (via `parseDest` → `resolveNamedDest`), but `AddLink` only writes explicit page+view dests; writing named dests is out of scope.
-- Remaining Phase 3 leaves after this: `rwn`/`82q` (XMP read/write).
+- `LinkAction` is a deprecated alias of [`PdfAction`](../../../README.md#choose-an-activation-action).
+  The shared parser and encoder live in [actions.ts](../../../src/actions.ts).
+- A local GoTo writes a page reference and view. `Action` resolves a
+  named GoTo to its page. `Dest` retains the stored name. A direct
+  `/Dest` alone has no `Action`. See [the saved cases](../notes/2026-12-19-interactive-actions-and-stamps.md#local-links-and-uri-actions).
+- [The Phase 3 check](../notes/2026-12-19-interactive-actions-and-stamps.md#phase-3-annotation-and-metadata-checks)
+  includes the XMP work that followed this plan.

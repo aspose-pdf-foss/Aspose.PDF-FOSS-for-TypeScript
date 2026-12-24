@@ -14,8 +14,12 @@ import type { ShowInsert } from './replaceadjust.js';
 import { alignedLineX } from './reflowwrap.js';
 import type { PdfDict } from './types.js';
 
+/** A single occurrence from Page.GetTextFragments(). Methods edit the
+ *  live content. Read new handles after a write. Stale targets throw RangeError. */
 export interface EditableTextFragment extends TextFragment {
+  /** Replace the painted glyphs. Recheck any marked-content ActualText separately. */
   ReplaceText(text: string): void;
+  /** Change this occurrence's style while preserving the following pen position. */
   Restyle(style: TextRestyle): void;
   /** Translate the selected drawing in PDF page points. */
   MoveBy(dx: number, dy: number): void;
@@ -23,7 +27,8 @@ export interface EditableTextFragment extends TextFragment {
 
 type Alignment = 'left' | 'center' | 'right' | 'justify' | 'fullJustify';
 export interface EditableParagraph extends ExtractedParagraph {
-  /** Align existing lines inside the bounds captured by GetParagraphs(). */
+  /** Align existing lines inside one captured rectangle. Joined paragraphs
+   *  span multiple rectangles and cannot be aligned as a unit. */
   Align(alignment: Alignment): void;
 }
 

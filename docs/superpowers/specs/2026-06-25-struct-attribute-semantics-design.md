@@ -1,7 +1,9 @@
 # Deep attribute semantics (S4) — design
 
 **Date:** 2026-06-25
-**Status:** Approved (design); plan pending
+**Status:** Implemented (`pjx.4`). See the [README example](../../../README.md#read-and-edit-structure-attributes) and
+[verification checks](../notes/2026-12-24-tagged-pdf.md#class-attributes-after-copying).
+Removing a direct field can reveal a value from a class.
 **Scope:** Sub-project S4 of the "Tagged PDF / accessibility" epic
 (`aspose-pdf-foss-for-ts-pjx.4`). Builds on the S1 read model
 ([2026-06-25-struct-tree-read-model-design.md](2026-06-25-struct-tree-read-model-design.md))
@@ -10,10 +12,9 @@ and the S3 authoring layer
 
 ## Context
 
-S1 exposes structure-element attributes only as a **raw passthrough**:
-`StructElement.Attributes` returns `{ A: PdfObject[]; C: PdfObject[] }` (the
-unresolved `/A` and `/C` values), and `StructTreeRoot.ClassMap` is a raw
-`Map<string, PdfObject>`. Nothing interprets the attribute dictionaries.
+`StructElement.Attributes` exposes the raw `A` and `C` arrays.
+`StructTreeRoot.ClassMap` holds the class map read when the root
+handle was created. Typed reads consult the live dictionary.
 
 S4 adds **typed interpretation and authoring** of the standard attribute owners —
 Table (`RowSpan`/`ColSpan`/`Headers`/`Scope`/`Summary`), List (`ListNumbering`),

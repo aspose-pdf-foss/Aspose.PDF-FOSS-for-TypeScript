@@ -526,18 +526,25 @@ At each restart boundary: `ArithEncoder.finish()` (flush) the current segment, e
 Run: `npx vitest run test/jpeg.test.ts -t "restart interval identically"`
 Expected: PASS.
 
-- [ ] **Step 5: Custom DAC test** — add:
+- [ ] **Step 5: Custom DAC test** (`ddl`). Use the two +8 DC steps below.
+  The original 16 × 16 ramp missed the reversal.
 
 ```ts
 it('round-trips non-default DAC conditioning (L/U/Kx) matching baseline', () => {
-  const w = 16, h = 16; const px = new Uint8Array(w * h);
-  for (let i = 0; i < w * h; i++) px[i] = (i * 37) % 256;
+  const levels = [100, 101, 102, 102, 104, 100]; // DC diffs: -224, +8, +8, 0, +16, -32
+  const w = levels.length * 8, h = 8; const px = new Uint8Array(w * h);
+  for (let y = 0; y < h; y++) for (let x = 0; x < w; x++) px[y * w + x] = levels[x >> 3] + ((x + y) & 1 ? 12 : -12);
   const base = decodeJpeg(encodeBaselineJpeg({ width: w, height: h, comps: 1, pixels: px }));
   const ari = decodeJpeg(encodeSequentialArithJpeg({ width: w, height: h, comps: 1, pixels: px, dac: { L: 1, U: 3, Kx: 6 } }));
   for (let i = 0; i < w * h; i++) expect(ari.data[i]).toBe(base.data[i]);
 });
 ```
-Add `dac?: { L: number; U: number; Kx: number }` to the arith encoder options; when set, emit a DAC segment (`0xff 0xcc`) and have the encoder use those bounds for context selection (its DC/AC encode must use the same `L/U/Kx` as the decoder reads). Run → PASS.
+
+Pass `dac?: { L: number; U: number; Kx: number }` to the arithmetic
+encoder. Use the same values for context selection and the emitted DAC
+segment. Verify DC byte `0x31` independently of the writer. See the
+[conditioning checks](../notes/2026-12-17-scanned-images-and-embedded-fonts.md#arithmetic-jpeg-conditioning)
+for the DC reversal and a separate AC threshold comparison.
 
 - [ ] **Step 6: Typecheck + commit**
 

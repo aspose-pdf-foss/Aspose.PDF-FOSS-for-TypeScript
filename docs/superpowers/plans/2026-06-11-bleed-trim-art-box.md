@@ -1,6 +1,8 @@
 # BleedBox / TrimBox / ArtBox Accessors Implementation Plan
 
-> **Historical plan.** These page-local boxes use the validator from `31b` and mark the document modified. See [boundary defaults](../../../README.md#set-the-page-boundaries).
+> **Historical plan.** `cjc` shipped in `2a2026d7` and `26b4b058`.
+> See [print boundary defaults](../../../README.md#set-print-boundaries)
+> and the [sparse input check](../notes/2026-12-19-composition-and-navigation.md#print-boundary-checks) (`5q9q`).
 
 > **For agentic workers:** REQUIRED SUB-SKILL: Use superpowers:subagent-driven-development (recommended) or superpowers:executing-plans to implement this plan task-by-task. Steps use checkbox (`- [ ]`) syntax for tracking.
 
@@ -12,7 +14,7 @@
 
 **Spec:** `docs/superpowers/specs/2026-06-11-bleed-trim-art-box-design.md`
 
-**Issue:** aspose-pdf-foss-for-ts-cjc (already claimed / in_progress)
+**Issue:** aspose-pdf-foss-for-ts-cjc (closed)
 
 ---
 

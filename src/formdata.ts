@@ -45,7 +45,8 @@ export interface FormData {
 }
 
 interface FieldExportOptions {
-  /** Emit fields whose value is empty, unchecked or Off. Default false. */
+  /** Include empty and unchecked fields. Default false. The default filter
+   *  also omits a literal 'Off' answer in text and choice fields. */
   includeEmpty?: boolean;
   /** Skip fields with the effective NoExport flag, even with includeEmpty.
    *  Default false for compatibility with existing exports. */
@@ -97,9 +98,10 @@ export interface SkippedAnnot {
 }
 
 export interface ImportReport {
-  /** Fully-qualified names of fields that were set. */
+  /** Fully qualified names accepted by the setter. Check rich text
+   *  appearances separately after importing. */
   imported: string[];
-  /** Fields present in the data file that were not applied. */
+  /** Parsed field entries that could not be applied, with the reason. */
   skipped: { name: string; reason: string }[];
   /** /F from the data file, when present. */
   sourceFile?: string;
@@ -216,10 +218,9 @@ function typedValue(type: FieldType, values: string[]): string | string[] | bool
   }
 }
 
-/** Apply form data to the document, reporting what landed and what did not.
- *  Values go through the Field.Value setter, which validates before mutating
- *  and regenerates appearance streams, so a rejected field leaves the
- *  document untouched. */
+/** Apply parsed entries independently and report rejected values.
+ *  Rich text is installed after the setter updates the plain value, so
+ *  an existing appearance can still reflect earlier markup. */
 export function applyFormData(
   doc: Document, data: FormData, opts: ImportOptions = {},
 ): ImportReport {

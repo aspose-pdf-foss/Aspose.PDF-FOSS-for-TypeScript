@@ -3,6 +3,7 @@
 > [Current rendering checks](../notes/2026-12-18-page-rendering.md#patterns-masks-and-blends)
 > document the shipped `a6i` behaviour. A `/BM` array uses its first name,
 > only raster luminosity masks use `/BC`, and soft mask `/TR` is ignored.
+> `bbu` added [group compositing with omitted or false `/I`](../notes/2026-12-18-page-rendering.md#group-opacity-with-omitted-isolation).
 > `076` added raster knockout and `0k7` verified selected SVG output in Chrome and resvg.
 > See the [renderer checks](../notes/2026-12-18-page-rendering.md#knockout-groups).
 
@@ -167,9 +168,11 @@ current fill color and ignores color operators in the cell. Degenerate steps
 (≤ 0 or non-finite) fall back to the BBox extent, then to a single stamp. SVG
 emits `<pattern patternUnits="userSpaceOnUse">`.
 
-`SCN` stroke patterns land in this stage. The rasterizer already outlines strokes
-in user space and fills the outline, so a stroke pattern is the same tile-blit
-against the outline path — a few lines, not a new mechanism.
+For `SCN` strokes, the interpreter clips before painting a tiling or
+shading pattern. Since `csi`, both backends share [the stroke outliner](../../../src/strokegeom.ts).
+SVG uses the filled polygons in device space as its clip. Compare the
+[ordinary band and the empty dash gap](../notes/2026-12-18-page-rendering.md#patterned-stroke-clips)
+before changing the clip handling.
 
 ### Stage 4 — Blend modes
 

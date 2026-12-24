@@ -1,5 +1,9 @@
 # PDF/UA Validation Rules Implementation Plan
 
+> Implemented (`pjx.5`). See the [README example](../../../README.md#check-pdfua-findings) and
+> [verification checks](../notes/2026-12-24-tagged-pdf.md#pdfua-reports).
+> The validator defaults to part 1. Inspect warnings even when there are no errors.
+
 > `hdsx` · The [current check](../notes/2026-12-18-authoring.md#painted-paths-and-pdfua) also covers fills and strokes.
 > The MCID must resolve through the parent tree. A page can have a
 > warning even when `Passed` is true.

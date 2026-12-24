@@ -88,14 +88,18 @@ This matters, and it was not obvious: the WOFF2 `hmtx` transform is *optional*,
 and this encoder declined it. `reconstructHmtx` is therefore never called for
 this fixture. Discovered by mutation testing — corrupting every reconstructed
 advance in `reconstructHmtx` left the whole suite green, which is what prompted
-reading the directory flags. See "Not covered" below.
+reading the directory flags. See [Liberation Mono Italic](#liberationmono-italicwoff2)
+for the transformed metrics case.
 
 ## Measured round-trip — what "matches the original" means
 
-A WOFF2 round-trip is **not** byte-identical by construction, so the meaning was
-established by measurement before the assertions were written. Reconstructed
-sfnt: 487,456 bytes, from a 410,712-byte original. **No table is dropped or
-added** — the rebuilt table set equals the original's exactly.
+For `da9`, the 146,772-byte WOFF2 file reconstructs to a **408,240-byte**
+sfnt after the `8me` packing change. The source TTF occupies 410,712 bytes.
+The WOFF2 header declares `totalSfntSize` of 410,684 bytes. Its directory
+records 269,328 bytes for the original `glyf`, compared with 269,356 in the
+TTF. The decoder repacks the outlines into 266,882 bytes and rebuilds
+`loca` from those records. Compare [glyphs and tables](../../../docs/superpowers/notes/2026-12-18-font-sourcing.md#liberation-sans-reconstruction)
+to verify the result. Both fonts contain the same 19 tables.
 
 | Table | Result | Reason if differing |
 |---|---|---|
@@ -546,45 +550,38 @@ These fixtures are not redistributed to npm consumers: `package.json` declares
 
 ## Coverage
 
+The counts below refer to Liberation Sans Regular (`da9`).
+
 | Dimension | Covered by |
 |---|---|
-| brotli-compressed table directory from a real encoder | the fixture as a whole |
+| WOFF2 directory followed by a Brotli-compressed table block | the fixture as a whole |
 | `glyf` transform, `compositeStream` | 1076 composite glyphs |
 | `glyf` transform, `instructionStream` | 1484 instructed glyphs |
 | `glyf` transform, simple-glyph point/flag streams | 1529 simple glyphs, 35,285 points |
 | long `loca` (`indexToLocFormat` = 1), rebuilt from `glyf` | the `loca` assertions |
-| null-transform passthrough of 17 tables | the byte-identical assertions |
+| 17 tables with null transforms | 16 byte-identical tables plus the separate `head` checks |
 | `head` bit-11 decoder obligation | the `flags` assertion |
 
 ### Not covered
 
-**The WOFF2 `hmtx` transform** — closed by the second fixture below.
+[Liberation Mono Italic](#liberationmono-italicwoff2) exercises the `hmtx`
+transform. Liberation Sans checks the untransformed path by comparing
+the complete table, advances and left side bearings.
 
-The `hmtx` assertions here are still load-bearing, just for the null-transform
-path: corrupting the passed-through `hmtx` fails both the byte-identical case and
-the advance-width case.
-
-**CFF-flavoured (OTF) WOFF2**, which skips the `glyf` transform entirely —
-closed by the third fixture below (`-spv`).
+[Nimbus Sans Regular](#nimbussans-regularwoff2) covers CFF-flavoured WOFF2
+(`spv`), which bypasses TrueType outline reconstruction.
 
 ### Outcome
 
-This fixture exposed **no correctness defect**. `glyf` reconstruction is exact
-across all 2620 glyphs on the first run against bytes we did not produce, which
-is a real result given the synthetic suite could not have shown it.
+All 2,620 glyphs matched the source outlines on the first run. The fixture
+exposed oversized glyph records (`8me`) and a gap in real-world coverage
+of the `hmtx` transform (`p6p`). Both follow-ups are complete.
 
-It did expose two things worth tracking, both filed and both since closed:
-`glyf` was rebuilt ~28% larger than necessary (fixed in `-8me`, see above), and
-the `hmtx` transform had no real-world coverage at all (closed in `-p6p` by the
-second fixture below).
-
-Like the CMYK pair in `test/fixtures/jpeg/`, these assertions are a guard rather
-than a fix — so they were verified **load-bearing rather than merely green**.
-Each was checked by breaking the code path it covers and confirming it fails:
-dropping trailing composite components fails the outline and component cases;
-corrupting instruction bytes fails the instruction case alone; corrupting a
-passed-through table fails exactly that table's case. That discipline is what
-caught the `hmtx` gap, which a green suite had been quietly hiding.
+Deliberately changing the decoder verified the checks. Dropping trailing
+composite components failed the outline and component comparisons.
+Corrupting instructions failed the instruction comparison alone. Changing
+one untransformed table failed only that table's comparison. The same
+exercise exposed the gap in `hmtx` transform coverage.
 
 ---
 

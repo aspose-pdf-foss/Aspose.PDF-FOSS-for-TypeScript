@@ -1,5 +1,7 @@
 # Text extraction modes and paragraph continuation implementation plan
 
+> `kprh.2` · [Compare raw, grid and paragraph output](../notes/2026-12-23-positioned-text.md#check-text-targets-before-and-after-editing).
+
 > `cgs` · [Positioned fragments and blocks](../../../README.md#compare-positioned-fragments-and-text-blocks)
 > accept `includeHidden`. Reading modes belong to `GetText`. Compare
 > [drawing order and geometric grouping](../notes/2026-12-23-positioned-text.md) before interpreting columns.

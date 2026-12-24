@@ -1,5 +1,7 @@
 # Identified text edits implementation plan
 
+> `kprh.3` · [Verify occurrence identity and joined paragraph refusals](../notes/2026-12-23-positioned-text.md#check-text-targets-before-and-after-editing).
+
 [Approved design](../specs/2026-11-25-identified-text-edits-design.md)
 
 1. Test duplicate occurrences, neighboring geometry, paragraph alignment, stale and multi-part handles and rollback through the public read methods.

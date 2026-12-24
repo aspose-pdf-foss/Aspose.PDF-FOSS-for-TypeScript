@@ -12,6 +12,10 @@ standalone save should preserve the resulting order and page count.
 
 ## Selected pages
 
+For `pjx.2`, [compare physical and logical order](2026-12-24-tagged-pdf.md#page-copies)
+on a repeated selection. Check [class definitions](2026-12-24-tagged-pdf.md#class-attributes-after-copying)
+separately from custom role mappings.
+
 For `b2p`, run the [selection example](../../../README.md#extract-selected-pages)
 on five labelled sheets. Check the text on each reopened page. A count
 of three alone would also pass for a sorted or consecutive selection.

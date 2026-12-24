@@ -1,22 +1,18 @@
 # Structure preservation across page ops — design
 
 **Date:** 2026-06-25
-**Status:** Approved (design); plan pending
+**Status:** Implemented (`pjx.2`). See the [README example](../../../README.md#keep-tags-when-copying-pages) and
+[verification checks](../notes/2026-12-24-tagged-pdf.md#page-copies).
+Only the first copy of a repeated selection receives tags. Check class definitions after copying.
 **Scope:** Second sub-project of the "Tagged PDF / accessibility" epic
 (`aspose-pdf-foss-for-ts-pjx`, child `.2` / S2). Builds on the structure-tree
 read model ([2026-06-25-struct-tree-read-model-design.md](2026-06-25-struct-tree-read-model-design.md)).
 
 ## Context
 
-The read model parses `/StructTreeRoot` and resolves marked content, but every
-page-copy operation still **drops** all structure. `defaultPrunePolicy()` in
-[extractor.ts](../../../src/extractor.ts) lists `StructParents` in
-`dropPageKeys`, and neither of the two copy paths touches `/StructTreeRoot`,
-`/K`, `/ParentTree`, `/RoleMap`, or MCIDs. So Split/ExtractPages/Merge/Append
-and AddPage/InsertPage all produce **untagged** output even from a tagged
-source.
-
-Two copy paths exist today, both routed through `defaultPrunePolicy()`:
+The page copier removes old `StructParents` keys. A separate pass
+reconstructs links to the destination tree. It runs after either
+extraction or import.
 
 - **`extractPage`** ([extractor.ts](../../../src/extractor.ts)) — BFS from one
   page, renumbering to a self-contained `1..k` graph. Used by `Split` (one
@@ -43,16 +39,16 @@ not a copy op).
 
 1. Tagged output from tagged input across **all** copy ops: Split,
    ExtractPages, Merge, Append, InsertPages, AddPage, InsertPage(source).
-2. **Automatic when tagged** — no API change required; untagged sources are
-   unaffected. A `preserveStructure: false` opt-out restores today's behavior.
+2. Preserve tags by default. See [the opt-out](#opt-out) for the four
+   document methods that accept `preserveStructure`.
 3. Correct pruning — drop structure branches whose content lands only on
    dropped pages; keep elements that span kept and dropped pages, retaining only
    surviving content.
-4. Correct combining — merging tagged documents concatenates their trees under
-   one `/StructTreeRoot` with non-colliding `/StructParents` keys and a unioned
-   `/RoleMap`/`/ClassMap`.
+4. Merge tagged trees under one `/StructTreeRoot` with distinct parent
+   keys and a combined `/RoleMap`. Class definitions remain a limitation
+   ([`mlnw`](../notes/2026-12-24-tagged-pdf.md#class-attributes-after-copying)).
 
-## Non-goals (future sub-projects)
+## Related work outside page copying
 
 - Tagged-content authoring (`BDC`/`EMC` emission, `StructElement` write API) — S3.
 - Deep attribute semantics (table/list layout) — S4.
@@ -105,23 +101,20 @@ pre-existing pages (whose structure, if any, is already correct).
 
 ### Op wiring
 
-Each op stops dropping `StructParents` and builds `origins`, then calls
-`preserveStructure(outDoc, origins)` once after `syncPages`:
+The page-copy operations supply source and output object numbers to
+`preserveStructure` after synchronizing the destination pages.
 
 | Op | outDoc | origins |
 |---|---|---|
 | `Split` | new single-page doc (per page) | one origin (`this`, src page num, output page num) |
 | `ExtractPages` | new empty doc | one per selected page, paired `leafNums[i]` ↔ `pages[i]` |
-| `Append` / `InsertPages` / `Merge` | `this` (may be tagged) | one per copied page |
+| `Append` / `InsertPages` | `this` (may be tagged) | one per copied page |
+| `Document.Merge` | new document | one per copied page of each source |
 | `AddPage` / `InsertPage(source)` | `this` (may be tagged) | one origin |
 
-`extractPage` and `importPages`/`importPage` change only to surface the
-source-page identity alongside the object numbers they already return (no
-behavioral change for existing callers, which ignore the extra field). The
-`StructParents` removal moves out of `defaultPrunePolicy().dropPageKeys`; the
-post-pass owns that key now (it reassigns it). To preserve current behavior for
-non-copy consumers and the opt-out, the post-pass deletes any stale
-`StructParents` it does not reassign.
+[The default pruning policy](../../../src/extractor.ts) still drops stale
+`StructParents` values. [The copier](../../../src/structpreserve.ts) assigns
+new keys to surviving mappings.
 
 ## Preservation algorithm (per output doc)
 
@@ -161,15 +154,9 @@ sources:
    plus direct entries for each surviving `OBJR` object's `/StructParent`. Set
    `/ParentTreeNextKey` to one past the highest key used.
 
-5. **Install / extend `/StructTreeRoot`.**
-   - **New tree** (outDoc untagged): create `/StructTreeRoot` with `/K` = cloned
-     top-level elements, `/ParentTree` = the new number tree, copy `/RoleMap` and
-     `/ClassMap`; set catalog `/StructTreeRoot` and `/MarkInfo /Marked true`.
-   - **Existing tree** (outDoc already tagged — Append/Insert onto a tagged doc,
-     or Merge of multiple tagged docs): append cloned top-level elements to the
-     existing `/K`; the keys allocated in step 4 already start above the existing
-     `/ParentTreeNextKey`, so they graft into the existing `/ParentTree` without
-     collision; union `/RoleMap`/`/ClassMap` (see conflict rule below).
+5. **Install or extend the root.** Append surviving top-level elements,
+   install the rebuilt parent tree, update `/ParentTreeNextKey`, merge
+   role mappings and set `/MarkInfo /Marked true`.
 
 ## Merge / RoleMap conflicts
 
@@ -177,8 +164,8 @@ When unioning `/RoleMap` into an existing tree and a custom role maps to a
 **different** target in the source, the source's role name is renamed (suffixed
 `_2`, `_3`, …) and every cloned element whose `/S` used that name is updated to
 the new name, so semantics are preserved with no silent collision. Identical
-mappings are merged silently. `/ClassMap` conflicts on identical keys with
-different values are handled the same way (rename + update element `/C`).
+mappings reuse the same name. The copier keeps `/C` references but
+does not import the source `/ClassMap`. Check [class-dependent values](../notes/2026-12-24-tagged-pdf.md#class-attributes-after-copying).
 
 ## Edge cases & policy
 
@@ -196,23 +183,15 @@ different values are handled the same way (rename + update element `/C`).
   (matches the read model).
 - **RoleMap cycle** — already cycle-guarded by `ResolveRole`; cloning copies the
   raw `/RoleMap` verbatim, so no new guarding needed.
-- **`/StructTreeRoot` present but empty / no `/ParentTree`** — treated as
-  untagged for that source (no seeds found → nothing cloned).
+- A marked source with a readable root can produce a tree with no
+  surviving children. Inspect the children and parent mappings separately.
 
 ## Opt-out
 
-A uniform `preserveStructure?: boolean` (default `true`) on the ops that take an
-options object:
-
-- `SplitOptions.preserveStructure` (Split, and via it `splitPdfFile`).
-- A new optional `ExtractPagesOptions` param on `ExtractPages`.
-- A new optional options param on `Append` / `InsertPages` / `Merge`.
-
-`AddPage` / `InsertPage(source)` preserve unconditionally when the source is
-tagged — they are single-page document-building helpers whose signatures
-(`AddPage(source?)`, `InsertPage(at, source?)`) take no options object, and an
-untagged single-page add is an unusual need. Setting `preserveStructure: false`
-on any of the multi-page ops reproduces today's drop-everything behavior.
+`Split` (also `splitPdfFile`), `ExtractPages`, `Append` and `InsertPages`
+accept `preserveStructure: false`. It suppresses the source tree import
+and leaves existing destination tags in place. `Document.Merge(...docs)`,
+`AddPage(source)` and `InsertPage(at, source)` have no such option.
 
 ## Testing (TDD)
 
@@ -245,17 +224,6 @@ New `test/structpreserve.test.ts`:
 
 ## Public API surface (summary)
 
-```ts
-// document.ts — behavioral change only (automatic when tagged); plus a uniform
-// opt-out on the multi-page ops (default true):
-interface SplitOptions { /* existing */ preserveStructure?: boolean; }
-interface ExtractPagesOptions { preserveStructure?: boolean; }
-// Append / InsertPages / Merge gain an optional options param with the same flag.
-
-// structpreserve.ts (internal)
-interface PageOrigin { srcDoc: Document; srcPageNum: number; newPageNum: number; }
-function preserveStructure(outDoc: Document, origins: PageOrigin[]): void;
-```
-
-README "Features" + "Limitations" updated when landed (tagged structure now
-survives split/extract/merge; note the repeated-page limitation).
+See [page-copy signatures and results](../../../README.md#keep-tags-when-copying-pages)
+for the current methods. The optional flag lives on `SplitOptions`,
+`ExtractPagesOptions` and `InsertPagesOptions`.

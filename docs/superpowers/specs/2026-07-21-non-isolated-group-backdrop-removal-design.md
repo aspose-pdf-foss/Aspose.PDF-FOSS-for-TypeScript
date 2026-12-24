@@ -1,5 +1,9 @@
 # Non-Isolated Transparency Groups — Backdrop Removal — Design
 
+> `bbu` fixed [double application of group opacity](../../../README.md#check-group-opacity)
+> with `/I` absent or false. [Check all three isolation settings](../notes/2026-12-18-page-rendering.md#group-opacity-with-omitted-isolation)
+> before comparing the inner blend against its backdrop.
+>
 > The [fractional-opacity check](../notes/2026-12-18-page-rendering.md#fractional-opacity-and-backdrop-removal)
 > added for `9yk` exercises the removal term where the opaque squares give zero.
 > `076` added per-element knockout for isolated and non-isolated raster groups.
@@ -14,11 +18,11 @@ Issue: `aspose-pdf-foss-for-ts-bbu`. Follows `a6i` (render fidelity) and `7wg`
 
 A non-isolated transparency group composites against the page backdrop. Doing
 that correctly means initializing the group's offscreen buffer with the backdrop
-and subtracting it back out at composite time (ISO 32000-1 §11.4.6). What
-shipped draws non-isolated groups inline, which is exact at alpha 1 with a
-Normal group blend and an approximation otherwise.
+and subtracting it back out at composite time (ISO 32000-1 §11.4.6).
+Before `bbu` the renderer drew all non-isolated groups inline, even
+when the group carried its own opacity, blend mode or soft mask.
 
-The buffering predicate in `pagerender.ts` is:
+The original buffering predicate in `pagerender.ts` was:
 
 ```ts
 const isolated = isDict(grp) && /* /S /Transparency */ && ctx.doc.resolve(grp.get('I')) === true;

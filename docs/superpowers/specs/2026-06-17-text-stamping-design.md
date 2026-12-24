@@ -1,5 +1,9 @@
 # Design: Text stamping / content addition (`Page.AddText`)
 
+> `b3y` shipped. See the [page number and watermark example](../../../README.md#stamp-text-on-a-page)
+> and [saved content checks](../notes/2026-12-23-text-authoring-and-font-subsets.md#stamp-an-existing-page)
+> for placement on a cropped page, font reuse and removal by ID.
+>
 > `8u8`, `gnr` · The original Helvetica stamp now supports
 > [12 Latin faces](../../../README.md#measure-text-and-choose-a-font)
 > and [document-owned fonts](../../../README.md#embedding-a-font-arbitrary-unicode).
@@ -49,20 +53,19 @@ class Page {
 
 ### Semantics
 
-- `(x, y)` is the **baseline anchor** in PDF default user space: origin at the
-  bottom-left of the page, units in points (1/72"). For `align: 'left'` it is the
-  left edge of the baseline; `'center'`/`'right'` shift the text so (x, y) lands
-  at the horizontal center / right edge.
+- `(x, y)` is the **baseline anchor** in PDF default user space.
+  `align` places the start (`'left'`), midpoint (`'center'`) or end
+  (`'right'`) of the baseline at that point.
 - `rotate` rotates the text counter-clockwise about (x, y).
-- Coordinates are raw user space — no automatic compensation for `/CropBox`
-  origin or `/Rotate`. Callers that need that compute it themselves (a follow-up
-  can add a convenience helper; out of scope here).
-- **Unencodable characters** (not representable in WinAnsiEncoding) are dropped
-  silently. Stamping must not throw on a stray glyph. `MeasureText` measures the
-  same dropped-down string, so width and rendered output agree.
+- Use both corners of `page.Rect` when computing the anchor. The CropBox
+  can have a nonzero origin. Account for `/Rotate` separately.
+- The default Helvetica path skips characters outside WinAnsi during
+  both measurement and drawing. With `fallbackFonts` the caller requests
+  strict coverage of every cluster.
 - Invalid numeric options (non-finite `fontSize`, `opacity` outside 0..1, color
   components outside 0..1, non-finite `rotate`, malformed `color` array) throw
-  `TypeError`. Empty/whitespace text is a no-op that still registers no garbage.
+  `TypeError`. If encoding yields no bytes, the Helvetica path registers
+  no font. An encodable space has an advance.
 
 ## Architecture
 

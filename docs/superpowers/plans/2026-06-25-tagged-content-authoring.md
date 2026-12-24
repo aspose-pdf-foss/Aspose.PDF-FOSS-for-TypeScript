@@ -1,5 +1,9 @@
 # Tagged-content authoring (S3) Implementation Plan
 
+> Implemented (`pjx.3`). See the [README example](../../../README.md#create-a-tagged-pdf) and
+> [verification checks](../notes/2026-12-24-tagged-pdf.md#reading-and-writing-tags).
+> Pass an element when drawing or use `MarkContent` for existing operations.
+
 > **For agentic workers:** REQUIRED SUB-SKILL: Use superpowers:subagent-driven-development (recommended) or superpowers:executing-plans to implement this plan task-by-task. Steps use checkbox (`- [ ]`) syntax for tracking.
 
 **Goal:** Add the write side of tagged PDF — build a structure tree, tag authored text/images/vector content with `BDC`/`EMC`+`/MCID`, and tag annotations via `/StructParent`+`OBJR` — so the S1 read model reads the result back.

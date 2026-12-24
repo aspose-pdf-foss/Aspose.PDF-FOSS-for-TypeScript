@@ -1,5 +1,9 @@
 # Linearization (Fast Web View) Implementation Plan
 
+> Implemented (`cu8`). See the [README example](../../../README.md#save-and-check-a-fast-web-view-pdf) and
+> [verification checks](../notes/2026-12-24-fast-web-view.md#check-the-input-and-the-saved-bytes).
+> Both cross-reference layouts support primary hints. The original compression refusal below is historical.
+
 > `9g8` added automatic compression of the primary hints. See [object packing
 > and hint streams](../notes/2026-12-17-secure-input-trust-and-output.md#object-packing-and-hint-streams)
 > for the distinction from `compressed: true` (`9vv`).

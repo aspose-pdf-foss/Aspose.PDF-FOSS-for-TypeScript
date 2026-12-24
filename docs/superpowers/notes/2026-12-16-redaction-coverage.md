@@ -267,6 +267,37 @@ redaction.
 npm test -- test/imageredact.test.ts test/redact-image.test.ts test/inline-image.test.ts test/inline-image-render.test.ts
 ```
 
+## Baseline JPEG redaction
+
+For `b3b`, run the [white marker example](../../../README.md#redact-part-of-a-baseline-jpeg)
+from the repository root. The [mozjpeg fixture](../../../test/fixtures/jpeg/PROVENANCE.md#comparing-the-libjpeg-images)
+is an 8-bit, 61 × 37, 4:4:4 JPEG. The placement starts at x = 40 and
+spans 305 points. The right edge of the redaction falls at
+`(192.5 - 40) / 5 = 30.5` in image coordinates.
+
+1. Before editing, `ImageInfo.Decode()` returns the encoded JPEG.
+   For an RGB reference, run the internal [`decodeJpeg(jpeg).data`](../../../src/jpeg.ts)
+   on the fixture. The original PPM predates JPEG compression.
+2. Reopen the full save and check for one `FlateDecode` image with
+   8-bit DeviceRGB samples. Its `Decode()` result has 6,771 bytes.
+   In every row, compare columns 0–30 against black and 31–60 against
+   the decoded JPEG. The check found 1,147 cleared pixels and 1,110
+   unchanged pixels. The first surviving triple was (118, 10, 59).
+3. Check the [redaction tests](../../../test/redact-image.test.ts) for
+   the 8 × 8 baseline input and a truncated stream. The former clears
+   exactly four columns. The latter raises `UnsupportedFeatureError` on
+   partial coverage. A fully enclosed draw can be removed without decoding.
+
+[`decodeImageRgba`](../../../src/imagergba.ts) also handles other
+decodable images outside the sample-preserving path. Redacting the left
+half of the [JPX ramp](../../../test/jpx-render.test.ts) and the JBIG2
+[`generic_pdf`](../../../test/helpers/jbig2-fixtures.ts) produced an
+8-bit Flate RGB replacement in each case.
+
+```sh
+npm test -- test/redact-image.test.ts test/imageredact.test.ts test/jpeg.test.ts test/jpeg-real.test.ts
+```
+
 ## Progressive JPEG redaction
 
 For `3ee`, run [the README example](../../../README.md#redact-part-of-a-progressive-jpeg)

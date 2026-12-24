@@ -4874,8 +4874,11 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   Raster and SVG render tiling patterns, alpha and luminosity masks,
   separable and non-separable blends and group opacity. Raster output
   uses the luminosity mask's backdrop colour. Both ignore mask transfer functions.
-  Group alpha, a blend mode or a soft mask can require a buffer even when
-  `/I` is false. At full opacity, [isolated groups](README.md#check-group-isolation)
+  [Group opacity](README.md#check-group-opacity) now applies once even
+  when `/I` is absent or false. Two opaque red squares at group opacity
+  0.5 over white used to darken to (255, 64, 64) in the overlap.
+  Both regions now read (255, 128, 128). A group blend mode or a soft
+  mask can also require a buffer. At full opacity, [isolated groups](README.md#check-group-isolation)
   now keep an inner blend off the page backdrop. A cyan Multiply fill
   over yellow used to turn green even inside an isolated group. For
   non-isolated groups with inner blends the rasterizer
@@ -4972,7 +4975,10 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   covered pixels. For [rotation and skew](README.md#redact-a-rotated-or-skewed-image),
   the writer tests pixel centers against the mapped rectangle. Eligible
   images retain their colour space and bit depth. The RGB fallback
-  handles baseline and [progressive JPEGs](README.md#redact-part-of-a-progressive-jpeg) and DCT-encoded soft masks.
+  handles [baseline](README.md#redact-part-of-a-baseline-jpeg) and
+  [progressive JPEGs](README.md#redact-part-of-a-progressive-jpeg) and
+  DCT-encoded soft masks. It clears covered pixels to opaque black and
+  uses Flate to avoid another lossy JPEG pass.
   [Inline images](README.md#redact-part-of-an-inline-image) stay inline after
   a partial edit. [Inline stencils](README.md#redact-part-of-an-inline-stencil)
   keep their one-bit layout. Covered bits stop painting under either
@@ -5025,19 +5031,34 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   rows. `toHtml()` and `toMarkdown()` export the result.
   (`7y8`, `k33`, `5ct`, `7ac`, `84u`, `ajj`, `fwc`, `e2o`)
 
-- **[Linearization (Fast Web View)](README.md#save-a-compressed-pdf-for-fast-web-view)** —
+- **[Linearization (Fast Web View)](README.md#save-and-check-a-fast-web-view-pdf)** —
   `doc.Save({ linearized: true })` places the first page's objects and
   primary hint stream near the front, with two linked cross-reference
   sections. The writer uses Flate for hints when the estimated saving
   covers the filter overhead, even with classic tables. `doc.IsLinearized`
-  detects the header. `verifyLinearization(bytes)` checks the layout and
-  reads both raw and compressed hints. (`cu8`, `9g8`)
+  describes the opened input. `verifyLinearization(bytes)` checks the
+  saved layout and reads raw or compressed page-offset and shared-object
+  hints. A damaged file can retain its header, so check the returned
+  errors as well. (`cu8`, `9g8`)
 
 - **PDF/A validation and conversion** — `doc.ValidatePdfA(level)` checks a curated, machine-decidable subset of ISO 19005 across parts 1–3 at levels b/u/a, and `doc.ConvertToPdfA` remediates toward b and u, returning a report of what was applied, what passed and what could not be resolved. Conversion is best-effort and never fabricates assets: it will not invent an ICC profile or an embedded font it does not have. A bundled sRGB profile backs the output intent. (`4wk`)
 
-- **PDF/UA validation and remediation** — `doc.ValidatePdfUa()` reports a curated subset of PDF/UA-1, and `doc.ConvertToPdfUa()` mechanically fixes the deterministic defects: `/MarkInfo /Marked`, `/ViewerPreferences /DisplayDocTitle`, a document `/Lang`, a `/Title`, role-map and suspects cleanup, and `pdfuaid` identification XMP. Mechanical only — it cannot write alt text or decide reading order, and says so in the report rather than guessing. (`hq6`, `pjx.5`)
+- **[PDF/UA validation and remediation](README.md#check-pdfua-findings).**
+  `doc.ValidatePdfUa()` checks a subset of PDF/UA-1 by default. It
+  reports a missing tree immediately. With a tree present, it checks
+  language, title, role mappings, alternative text and content coverage.
+  Warnings can remain on a passing report. `doc.ConvertToPdfUa()` can
+  repair catalog and metadata entries. Reading order and descriptions
+  still need review. (`hq6`, `pjx.5`)
 
-- **Tagged PDF: read, author and preserve** — `doc.GetStructTree()` exposes the logical structure tree as a queryable model; `CreateStructTree`, `tag` and `MarkContent` author one; structure survives split, merge and extract; and typed `/A` + `/C` attribute views cover the table, list and layout vocabularies. Removing an annotation untags it, because `/StructTreeRoot` is reachable from `/Root` and the `/OBJR` naming an annotation would otherwise keep it alive through `Save()`'s mark-sweep — leaving a widget in the file that is in no `/Annots` and no `/AcroForm /Fields`. (`pjx`)
+- **[Tagged PDF](README.md#create-a-tagged-pdf).** `GetStructTree` exposes
+  logical text, roles and parent links. `CreateStructTree`, `tag` and
+  `MarkContent` connect elements to new or existing drawings.
+  [Typed attributes](README.md#read-and-edit-structure-attributes) cover
+  tables, lists and layout. [Page copies](README.md#keep-tags-when-copying-pages)
+  retain surviving branches and rebuild parent mappings. Removing an
+  annotation releases its structure reference so a full save can discard
+  the removed object. (`pjx`, `pjx.1`, `pjx.2`, `pjx.3`, `pjx.4`)
 
 - **[Structured and positioned text extraction](README.md#compare-positioned-fragments-and-text-blocks)** —
   `GetTextFragments` returns positioned runs in drawing order.
@@ -5099,12 +5120,19 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   existing annotation on the page. Only the parent supplies the artwork.
   [Text markup](README.md#mark-up-text-on-a-page) supports highlights,
   underlines, strikeouts and squiggly underlines. Several quadrilaterals
-  can share one comment and one normal appearance. `GetXmp` reads the
+  can share one comment and one normal appearance. Highlights default
+  to 0.4 opacity so the fill leaves the text visible. Strokes remain
+  opaque by default. All four accept an explicit opacity. `GetXmp` reads the
   catalog metadata packet. `SetXmp` and `SetMetadata` [mirror updates](README.md#mirror-document-properties)
   to eight shared fields between XMP and `/Info`. [ClearMetadata](README.md#clear-document-metadata)
-  unlinks both document entries. (`tum`, `pjo`, `82t`, `82q`, `q8t`, `vpm`, `i1p`, `g6p`, `ur5`)
+  unlinks both document entries. (`tum`, `pjo`, `82t`, `82q`, `q8t`, `vpm`, `byx`, `i1p`, `g6p`, `ur5`)
 
-- **Content stamping and vector drawing** — `PageGraphics`, a buffered vector builder, plus the shared page-content helpers behind it (resource and `/ExtGState` registration, `/Contents` splicing), and text watermarks and page numbers on top. (`b3y`)
+- **[Text stamping](README.md#stamp-text-on-a-page) and vector drawing.**
+  `Page.AddText` places page numbers and rotated watermarks while keeping
+  existing content. `Page.MeasureText` gives the advance in points.
+  Repeated stamps on one page reuse matching Helvetica and opacity
+  resources. `PageGraphics` uses the same helpers to register resources
+  and add content streams. (`b3y`)
 
 - **[Content streams](README.md#parse-and-serialize-content-streams) and extraction** —
   `parseContentStream` reads operators and operands from decoded page

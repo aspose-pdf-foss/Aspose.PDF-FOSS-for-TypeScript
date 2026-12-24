@@ -1,5 +1,9 @@
 # Structure-tree Read Model Implementation Plan
 
+> Implemented (`pjx.1`). See the [README example](../../../README.md#read-the-structure-tree) and
+> [verification checks](../notes/2026-12-24-tagged-pdf.md#reading-and-writing-tags).
+> Check the catalog flag, root and parent lookups separately.
+
 > `blmd.3` uses the reading model for [logical XML](../notes/2026-12-18-accessible-structure.md).
 > Check mixed text, inline links and marks inside Form XObjects.
 

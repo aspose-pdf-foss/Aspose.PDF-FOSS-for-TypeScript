@@ -24,11 +24,10 @@ redaction note updated.
 
 ## Scope (locked decisions)
 
-- **Undecodable codecs** (JPEG/`DCTDecode`, `JPXDecode`, `JBIG2Decode`): partial
-  coverage continues to throw `UnsupportedFeatureError` (no pixel decode
-  available; full-image removal would destroy the uncovered part, which the
-  acceptance forbids). JPEG partial redaction is a follow-up once a decoder
-  exists.
+- **Undecodable images.** Partial coverage raises `UnsupportedFeatureError`
+  if decoding fails. The original implementation lacked JPEG, JPEG 2000
+  and JBIG2 decoders. [Current examples](../notes/2026-12-16-redaction-coverage.md#baseline-jpeg-redaction)
+  show all three taking the RGB path.
 - The original implementation accepted scale, reflection and translation.
   [Rotation and skew](#rotation-and-skew) followed in `66r`.
 - **Inline images** (`BI…EI`): partial coverage throws; partial redaction is
@@ -41,8 +40,8 @@ redaction note updated.
 For each image *draw op* (`Do`) whose placement box is partially covered by one
 or more redaction rects:
 
-1. **Decode** the image XObject to straight-alpha RGBA via the rasterizer's
-   `decodeImageRgba`. When it returns `undefined` (JPEG/JPX/JBIG2), throw
+1. **Decode** the image XObject to straight-alpha RGBA via
+   `decodeImageRgba`. When it returns `undefined`, throw
    `UnsupportedFeatureError`.
 2. **Map** each covering device rect through the inverse image CTM to a pixel
    box and **blank** those pixels (RGB → 0, alpha → 255: opaque black). Multiple
@@ -112,10 +111,9 @@ Files that change together, grouped by responsibility.
 
 ### `raster.ts`
 
-- Export the existing private `decodeImageRgba(doc, stream, fill): { w; h; data }
-  | undefined` and the `ImageRgba` result interface, unchanged. This is the
-  shared decoder (Flate/LZW/CCITT + DeviceGray/RGB/CMYK/Indexed/ICCBased;
-  `undefined` for DCT/JPX/JBIG2).
+The shared decoder `decodeImageRgba(doc, stream, fill)` and its
+`ImageRgba` result type now live in [imagergba.ts](../../../src/imagergba.ts).
+`raster.ts` re-exports them for the redaction path.
 
 ### `imageredact.ts` (new)
 
@@ -179,7 +177,9 @@ building a page with a Flate DeviceRGB image XObject placed by a known `cm`:
 
 ## Subsequent changes
 
-- [JPEG partial redaction](../../../README.md#redact-part-of-a-12-bit-jpeg) includes 12-bit input.
+- [Baseline JPEG redaction](../../../README.md#redact-part-of-a-baseline-jpeg) (`b3b`)
+  preceded [progressive](../../../README.md#redact-part-of-a-progressive-jpeg)
+  and [12-bit input](../../../README.md#redact-part-of-a-12-bit-jpeg).
 - [Rotation and skew](#rotation-and-skew) use polygon spans (`66r`).
 - [Inline redaction](2026-07-08-partial-inline-image-redaction-design.md) keeps partial replacements inline, including stencils (`2zs`).
 - The [sample-preserving path](2026-07-08-redact-preserve-colorspace-design.md) retains eligible colour spaces and bit depths.

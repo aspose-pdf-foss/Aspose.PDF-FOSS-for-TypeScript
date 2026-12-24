@@ -55,8 +55,66 @@ to restore the hidden run. Compare [vertical reading order](../../../README.md#r
 with the geometric grouping and [check horizontal advances](2026-12-19-proof-sheets-and-text.md#standard-14-advance-widths)
 independently of the ink.
 
+## Check text targets before and after editing
+
+For `kprh.1` and `kprh.2`, compare [reading modes](../../../README.md#choose-a-reading-mode)
+on the Courier fixture in [the extraction tests](../../../test/text-extraction-modes.test.ts).
+The page paints `22` before `BB` on the lower line, then `A` and `1` above.
+Compare exact strings, including the blank line and spaces.
+
+| Mode | Expected string |
+|---|---|
+| `reading` | `"A 1\nBB 22"` |
+| `raw` | `"22BB\nA 1"` |
+| `grid` | `"A         1\n\nBB        22"` |
+
+For the rotated `ABCDE` fixture, intersect `[35, 19, 45, 39]` with the
+CropBox. All three modes return `BC`. The baseline endpoints have a
+0.01 point rounding allowance. A search region instead tests the glyph
+centre. Compare [semantic matches](../../../test/actual-text.test.ts)
+with the painted glyphs before choosing an edit.
+
+Use `buildSimpleTextPdf` with Courier and this content to reproduce `e8ur`.
+
+```text
+BT /F1 10 Tf 20 80 Td /Span << /ActualText (office) >> BDC (XY) Tj EMC ET
+```
+
+`GetText()` reads `XY`. With `actualText: true` it reads `office`.
+Both matches for `f` point to the same two glyphs. Replace the first
+fragment with `Z` and reopen. The painted text now reads `Z`, but the
+semantic read still returns `office` and a semantic search still finds `fi`.
+
+For `kprh.3`, run the [two-label example](../../../README.md#edit-a-positioned-fragment).
+Only the second label moves and changes to `Paid`. Try the old handle
+again and expect `RangeError`. Verify an unencodable replacement leaves
+the original handle usable. For a repeated Form, compare both occurrences
+and the position of the next glyph.
+
+Read a column break with and without `joinContinuations`. Check the first
+`quad` and each continuation's `pageNumber` and `quad` separately. Use the
+document method for a page break. A joined handle refuses `Align` even if
+the caller deletes the public `continuations` property. For an independent
+paragraph, compare `justify` and `fullJustify` on its final line.
+
+## Verify page text cleanup
+
+For `kprh.5`, compare the [operator fixtures](../../../test/remove-all-text.test.ts)
+before and after [`RemoveAllText`](../../../README.md#remove-page-text).
+
+1. Compare both text reads after reopening. Include undecodable and
+   hidden text, the two quote operators and a marked sequence across
+   streams. Verify image-only labels and inline image bytes survive.
+2. Draw a shared Form twice and retain another use on a separate page.
+   Only the edited page loses its text. Check the original Form used
+   by the annotation appearance and tiling pattern separately.
+3. Inherit a text clipping mode on the second Form invocation. Expect
+   `UnsupportedFeatureError` and compare saved bytes with the input to
+   the edit. A vector clip alone should survive a successful cleanup.
+
 ## Focused tests
 
 ```sh
 npm test -- test/text-fragments.test.ts test/text-fragment-spaces.test.ts test/text-fragment-style.test.ts test/structured-text.test.ts test/identified-text-edits.test.ts test/text-rotated-layout.test.ts test/vertical-writing.test.ts test/optional-content-extract.test.ts
+npm test -- test/actual-text.test.ts test/text-extraction-modes.test.ts test/paragraph-read.test.ts test/remove-all-text.test.ts
 ```

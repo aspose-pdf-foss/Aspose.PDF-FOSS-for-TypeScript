@@ -23,10 +23,8 @@ the [annotation tests](../../../test/annotation.test.ts) for `vpm`.
   rectangle, one comment and one appearance. For each quad, read the
   top pair left to right, then the bottom pair left to right. The fill
   connects the corners around the perimeter in order 1, 2, 4, 3.
-- Inspect the form as well as the dictionary. A default highlight has
-  `/CA 0.4` and a local `/GS0` setting both `/ca` and `/CA` to 0.4.
-  Explicit opacity 1 leaves the fill opaque. Underline, strikeout and
-  squiggly use black strokes by default. Check their positions separately.
+- [Check opacity](#highlight-opacity) in the annotation dictionary and
+  the normal appearance. Check the three stroke positions separately.
 - Assigning `QuadPoints` updates the saved points. Compare `Rect` and
   the normal appearance before and after the edit. Both stay unchanged.
   [Read the selection](../../../README.md#read-the-text-selected-by-markup)
@@ -54,6 +52,30 @@ Calling `Flatten()` on the popup alone returns `false` in all three cases.
 ```sh
 npm test -- test/annotation.test.ts test/annot-noap-shapes.test.ts test/flatten-annotations.test.ts test/flatten-struct.test.ts test/flatten-per-object.test.ts
 ```
+
+### Highlight opacity
+
+For `byx`, draw four yellow highlights on a blank Letter page. Use
+`quads: [x, 100, x + 30, 100, x, 70, x + 30, 70]` for each mark.
+Reopen the saved PDF and read `Opacity`. Inspect `/AP /N` and its
+local `/Resources /ExtGState`. Sample the centre of each mark with
+[`ToPixels({ scale: 1 })`](../../../README.md#read-pixels-from-a-rendered-page)
+at column `x + 15`, row `height - 85`.
+
+| x | Creation option | Stored `/CA` | Appearance `/GS0` | RGB over white |
+|---|---|---|---|---|
+| 10 | Omitted | 0.4 | `/ca` and `/CA` both 0.4 | (255, 255, 153) |
+| 50 | `opacity: 0` | 0 | Both 0 | (255, 255, 255) |
+| 90 | `opacity: 0.25` | 0.25 | Both 0.25 | (255, 255, 191) |
+| 130 | `opacity: 1` | 1 | Absent | (255, 255, 0) |
+
+Set the first mark's `Opacity` to 1 after creation. Its dictionary
+changes, but the fill still reads (255, 255, 153). Flatten, save and
+reopen. All four samples should match the table. On a fresh page,
+create an underline, strikeout and squiggly with no override. Each
+paints opaque black and returns `undefined` for `Opacity` because
+`/CA` is absent. See [creation](../../../src/annotation.ts) and
+[appearance generation](../../../src/annotdraw.ts).
 
 ## Tagged annotations and fields
 

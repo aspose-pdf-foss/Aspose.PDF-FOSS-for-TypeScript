@@ -12,6 +12,76 @@ can still leave an earlier signature covering only the original revision.
 npm test -- test/actions.test.ts test/outline-actions.test.ts test/embedded-goto.test.ts test/content-stamps.test.ts test/java-bookmark-export.test.ts test/java-bookmark-import.test.ts test/java-bookmark-fixtures.test.ts
 ```
 
+## Local links and URI actions
+
+Run [Add and inspect links](../../../README.md#add-and-inspect-links)
+for `c9p`. After reopening, the first link targets page 2 with `FitH`
+at 720. Its border is 0.5 points and its feedback is `push`. The second
+link retains its URI, one-point border and `outline` feedback. Both
+links have `/A` and neither needs an `/AP`.
+
+To check imported targets, start with a fresh copy for each row.
+Call `doc.SetNamedDestination('intro', { page: 2 })` and add a local
+link to page 2 with no explicit view. In a repository test, use
+[PDF names](../../../src/types.ts) for the name operands. Save, reopen
+and read the [typed handle](../../../src/annotation.ts).
+
+| Change to the link dictionary | `Action` | `Dest` |
+|---|---|---|
+| Move the action's `/D` array to `/Dest` and remove `/A` | `undefined` | Page 2, `Fit` |
+| Set `/Dest /intro` and remove `/A` | `undefined` | `{ name: 'intro' }` |
+| Replace the GoTo action's `/D` with `/intro` | GoTo page 2, `Fit` | `{ name: 'intro' }` |
+| Replace that name with `/missing` | `undefined` | `{ name: 'missing' }` |
+
+The [action parser](../../../src/actions.ts) needs a page for a local
+GoTo. The [destination reader](../../../src/outline.ts) can keep the
+name alone. [Style edits](../../../test/annot-link-style.test.ts)
+preserve the target, appearance and shared border data.
+
+**Invalid view coordinates (`2fig`).** In the README example, replace
+`top: 720` with `top: NaN`. The writer emits `/FitH NaN`. Reading the
+reopened page's annotations raises `PdfParseError`. Either infinity
+reproduces the failure. An out-of-range page instead raises `RangeError`
+before attachment.
+
+## Phase 3 annotation and metadata checks
+
+The [original design](../specs/2026-06-18-annotations-xmp-design.md)
+(`crz`) covers four annotation families and document metadata.
+Use a fresh Letter document to check the two stores independently.
+
+```ts
+import { Document, PageFormat } from '@asposefoss/pdf';
+
+const doc = Document.New(PageFormat.Letter);
+const page = doc.Pages[0];
+page.AddTextNote({ rect: [36, 700, 60, 724], author: 'Reviewer' });
+page.AddLink({ rect: [72, 680, 160, 698], action: { type: 'goto', page: 1 } });
+page.AddHighlight({ quads: [72, 660, 160, 660, 72, 644, 160, 644] });
+page.AddStamp({ rect: [72, 580, 180, 620], name: 'Approved' });
+doc.SetMetadata({ title: 'Review' });
+doc.SetXmp({ authors: ['Ada', 'Jo'], subjects: ['proof'] });
+
+const saved = Document.Open(doc.Save());
+for (const a of saved.Pages[0].Annotations) {
+  console.log(a.Subtype, a.Dict.has('AP'), a.Print);
+}
+console.log(saved.GetMetadata().author, saved.GetXmp().title); // Ada, Jo Review
+console.log(saved.GetXmp().subjects); // ['proof']
+saved.Close();
+doc.Close();
+```
+
+All four have the Print flag. Only the highlight and stamp carry
+appearances. The note's author stays on the annotation. The document
+authors mirror into Info and the subject bag stays in XMP. Compare
+[appearance checks](2026-12-19-form-removal-and-flattening.md#highlight-opacity)
+and [shared properties](2026-12-18-standards-and-document-properties.md#shared-document-properties).
+
+```sh
+npm test -- test/annotation.test.ts test/annot-link-style.test.ts test/actions.test.ts test/xmp.test.ts test/metadata-sync.test.ts
+```
+
 ## Viewer commands and visibility
 
 For `w7ma.2`, compare the [formatter example](../../../README.md#format-a-viewer-action-as-javascript)

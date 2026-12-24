@@ -27,7 +27,7 @@ designs describe the features that shipped.
 | **1b** (later) | **Richer text** — Standard-14 font family + multi-line / word-wrap (extends `stamp.ts`) | Phase 1 | Trimmed out of Phase 1 to keep the first deliverable tight |
 | **2a** | **Encrypted Save** — RC4 + AESV2/AESV3 output | `crypto.ts` (exists) | Self-contained; closes the #1 README limitation |
 | **2b** | **Form appearance generation** — render filled fields, drop `/NeedAppearances` | Phase 1 | Needs a drawing layer to paint values |
-| **3** | **Annotations** (create/edit highlights, links, stamps, text notes) + **XMP metadata** | Phase 1 for annot appearances; XMP independent | Builds on the drawing layer |
+| **3** | [Annotations and XMP metadata](2026-06-18-annotations-xmp-design.md) (`crz`) | Phase 1 for annotation appearances. XMP is independent. | [Check the saved appearances and document properties](../notes/2026-12-19-interactive-actions-and-stamps.md#phase-3-annotation-and-metadata-checks) |
 | **4** | [Redaction and editing](2026-06-19-redaction-editing-design.md) (`638`) | Phases 1–3 and text extraction | Locate, replace or remove content and flatten appearances |
 | **5** | [Page composition and navigation](2026-06-22-page-composition-navigation-design.md) (`639`) | Content splicing, resource copying and destination codecs | Place pages, change geometry and manage labels and destinations |
 

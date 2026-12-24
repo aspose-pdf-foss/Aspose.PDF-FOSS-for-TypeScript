@@ -1,5 +1,7 @@
 # Rotated detected-table edits implementation plan
 
+> `kprh.4 and kprh.6` · [Check ownership and replacement geometry](../notes/2026-12-19-semantic-figures-and-tables.md#verify-detected-table-edits).
+
 The approved behavior is recorded in [the design](../specs/2026-11-25-rotated-table-edits-design.md). Work is tracked in Beads under `kprh.6`.
 
 1. Extend `test/detected-table-edits.test.ts` with oblique and quarter-turn tables. Verify original placement, a neighbor in a bounding-box corner, shared content after reopen, and rollback on overlap or a failed replacement.

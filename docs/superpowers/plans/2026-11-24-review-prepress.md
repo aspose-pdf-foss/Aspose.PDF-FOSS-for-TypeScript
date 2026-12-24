@@ -1,5 +1,7 @@
 # Review and prepress implementation plan
 
+> `4qhc.5` · [Reproduce the review and prepress proof](../notes/2026-11-24-review-prepress-verification.md#repeat-the-proof).
+
 1. Exercise shape border dictionaries, dash operators and line leader endpoints. Implement typed creation and editing plus regeneration and fallback appearances in the annotation writer.
 2. Verify FreeText default appearance strings, font resources, visible inset/effect geometry and font use after save/reopen. Reuse the existing font and appearance machinery.
 3. Test link activation modes and border width through Page.AddLink and reopened LinkAnnotation handles, including indirect and shared producer dictionaries. Retain explicit destinations, actions and custom appearances.

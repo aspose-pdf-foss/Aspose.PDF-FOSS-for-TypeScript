@@ -1,5 +1,9 @@
 # Deep attribute semantics (S4) Implementation Plan
 
+> Implemented (`pjx.4`). See the [README example](../../../README.md#read-and-edit-structure-attributes) and
+> [verification checks](../notes/2026-12-24-tagged-pdf.md#class-attributes-after-copying).
+> Removing a direct field can reveal a value from a class.
+
 > **For agentic workers:** REQUIRED SUB-SKILL: Use superpowers:subagent-driven-development (recommended) or superpowers:executing-plans to implement this plan task-by-task. Steps use checkbox (`- [ ]`) syntax for tracking.
 
 **Goal:** Typed read + write of the standard structure-attribute owners — Table, List, and the full Layout owner — on top of the S1 raw `/A`+`/C` passthrough.

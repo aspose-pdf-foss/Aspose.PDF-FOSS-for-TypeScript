@@ -24,7 +24,11 @@ export interface OptimizeOptions extends OperationControlOptions {
   /** Subset embedded programs, including simple TrueType and Type1C.
    *  A shared program needs complete usage information from every user. */
   fonts?: boolean;
+  /** Merge matching indirect streams. Eligible losslessly encoded images
+   *  can share the smallest encoding of the same samples. */
   dedup?: boolean;
+  /** Try level 9 Flate on unfiltered and single-Flate streams.
+   *  Keep only smaller payloads. Independent of Save's compressed option. */
   compress?: boolean;
   /** Prune unused /AcroForm /DR entries before other passes. Defaults to true.
    *  XFA or an incomplete resource scan sets report.dr.skipped. */
@@ -85,7 +89,9 @@ export interface OptimizeReport {
   /** True when the lossy JPEG pass ran, even if it replaced no image.
    *  Lossless JBIG2 replacements alone leave this false. */
   lossy: boolean;
+  /** Number and raw size of duplicate streams removed across all passes. */
   dedup: { merged: number; bytesSaved: number };
+  /** Number of smaller stream replacements and their combined savings. */
   compress: { streams: number; bytesSaved: number };
   /** Removed Category/Name keys, newly unreachable stream bytes and any
    *  reason the default resource pass declined to run. */
@@ -322,12 +328,12 @@ export function* optimizeFontsSteps(doc: Document, report: OptimizeReport, unemb
 }
 
 /**
- * Shrink the live model. Passes run images/JBIG2 -> fonts -> dedup -> compress: images
- * and fonts rewrite stream payloads, dedup then merges payloads those passes just
- * made identical, and compress re-deflates the rest.
+ * Run enabled passes in order. Prune form resources, optimize JPEG and
+ * JBIG2 images, unembed Standard 14 fonts, subset remaining fonts, merge
+ * duplicate streams and recompress the survivors.
  *
- * Lossless unless `opts.images` is supplied, which enables a lossy JPEG
- * recompression pass; `report.lossy` records whether it ran.
+ * `report.lossy` tracks the JPEG pass only. Unembedding can also change
+ * rendering when the viewer substitutes a different font.
  */
 export function optimizeDocument(doc: Document, opts: OptimizeOptions = {}): OptimizeReport {
   return runOperation('Optimize', opts, (context) => optimizeDocumentSteps(doc, opts, context));

@@ -38,6 +38,27 @@ extracts `Café prices` on both paths.
 | [Liberation Mono Italic](../../../test/woff2-hmtx-real.test.ts) | Confirm transform version 1 in the directory. Compare every byte of `hmtx` with the original, including trailing bearings. |
 | [Nimbus Sans Regular](../../../test/woff2-cff-real.test.ts) | Check the `OTTO` signature, CFF charstrings and advances. This file bypasses TrueType outline reconstruction. |
 
+### Liberation Sans reconstruction
+
+For `da9`, verify the [source and WOFF2 hashes](../../../test/fixtures/fonts/PROVENANCE.md#liberationsans-regularwoff2)
+before comparing the two `parseSfnt` results. The current reconstruction
+occupies 408,240 bytes. Sixteen of the 19 tables match byte for byte,
+including `hmtx` and `maxp`. Check the three exceptions separately.
+
+- In `head`, compare flags with the original flags OR `0x0800` and allow a
+  new checksum adjustment. The long `loca` format stays the same.
+- Check all 2,621 `loca` offsets in order, starting at zero. Equal offsets
+  allow empty glyphs. The final offset here is 266,882.
+- Compare all 2,620 glyphs, including 1,076 composites and 1,484 glyphs
+  with instructions. Check coordinates, components and instructions before
+  comparing storage costs.
+
+For an additional embedding check, open `buildStampTarget()`, add the WOFF2
+bytes with `AddFont`, draw `Hi` with that font and reopen the saved PDF.
+Decode the font descriptor's `/FontFile2` stream and parse the resulting
+sfnt. The observed subset was 4,140 bytes with three glyphs. The automated
+PDF checks cover extracted text and a file size bound.
+
 For `8me`, run `npm test -- test/woff2-real.test.ts`. Compare the decoded
 outlines, component lists and instructions first. Then compare the
 [packing counts](../../../test/fixtures/fonts/PROVENANCE.md#woff2-fixtures).

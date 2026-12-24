@@ -218,6 +218,31 @@ npm test -- test/appearance.test.ts test/form-appearance.test.ts test/form-style
   Signed, AppendOnly and encrypted inputs should fail before calculation.
   See [calculation](../../../src/afform.ts) and [save tests](../../../test/save-recalculate.test.ts).
 
+## FDF and XFDF field values
+
+For `e1p`, run `npm test -- test/formdata.test.ts test/fdf.test.ts test/xfdf.test.ts test/formdata-roundtrip.test.ts`.
+Start with the [README example](../../../README.md#import-and-export-form-data-fdf--xfdf),
+then use two copies of [the form fixture](../../../test/helpers/build-form-pdf.ts)
+for each format.
+
+1. Set `name` to `Ada`, `agree` to `true`, `color` to `Green`, `size` to `L`,
+   `tags` to `['a', 'b']` and `parent.child` to `kid` on the source.
+2. Export and import into a fresh target. Expect six names in `imported`
+   and no skips. Save, reopen and compare the values and widget states.
+   FDF writes `parent.child` as one name. XFDF nests the child under `parent`.
+3. Rename `name` on another target before import. Expect `no such field`
+   for that name. Verify the other fields still import. Compare source
+   metadata separately if the application requires a matching template.
+
+### Cases to check manually
+
+| Input | Current result | How to check the saved form |
+|---|---|---|
+| Text or choice value `'Off'` (`7q8y`) | The default export drops the answer in FDF, XFDF, JSON and XML. | Repeat with `includeEmpty: true` and compare the literal string. |
+| Source `tags` cleared to `[]`, target still set to `['a', 'b']` (`mqha`) | With `includeEmpty: true`, FDF and XML import reject an empty option. XFDF omits the field from both report lists. The old selection remains. | Compare with JSON, which applies `[]`. Clear the target explicitly when required and check `Value` after reopening. |
+| FDF field with `/V (Approved)` and `/RV 2 0 R` pointing to an XHTML stream (`txwq`) | The plain answer imports but the markup is missing on a fresh target. | Compare `RichTextValue` with the same XHTML supplied as a PDF string. |
+| Rich text changed from `Previous` to `Approved` in both `/V` and `/RV` (`729j`) | Both formats can report success while the normal appearance still paints `Previous`. | Inspect `/AP /N` after reopening. Repeat with `Form.GenerateAppearances()` after import and before saving. Check for `(Approved) Tj`. |
+
 ## Focused tests
 
 Run from the repository root.

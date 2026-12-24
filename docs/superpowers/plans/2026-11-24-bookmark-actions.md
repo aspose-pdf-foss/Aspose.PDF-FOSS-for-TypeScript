@@ -1,5 +1,7 @@
 # Bookmark action implementation plan
 
+> `4qhc.2` · [Check action preservation across a resize](../notes/2026-12-19-composition-and-navigation.md#follow-a-link-across-a-resize).
+
 > `eti2` distinguishes actions preserved during PDF editing from those that
 > [XML and HTML can represent](../notes/2026-12-18-bookmark-interchange.md).
 

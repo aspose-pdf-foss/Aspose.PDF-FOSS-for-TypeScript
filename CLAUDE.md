@@ -181,6 +181,9 @@ Compare text, advances and rendered ink separately. The [substitution
 study](docs/superpowers/notes/2026-12-14-font-unembedding.md) records
 the viewer versions and the separate measurement procedure.
 
+For `cu8`, [check both Fast Web View layouts](docs/superpowers/notes/2026-12-24-fast-web-view.md).
+Compare the input flag with the saved bytes, then reopen. A byte
+appended after the last EOF leaves the header intact but breaks `/L`.
 For `9vv` and `9g8`, [compare ordinary and linearized saves](docs/superpowers/notes/2026-12-17-secure-input-trust-and-output.md#object-packing-and-hint-streams).
 Check object packing in the xref rows and hint compression at `/H`.
 Either layout can contain other Flate streams.
@@ -212,6 +215,9 @@ For `w6m`, use the [JPEG fixture comparisons](test/fixtures/jpeg/PROVENANCE.md#c
 alongside `test/jpeg.test.ts`. Compare decoded samples with the source
 pixels. A reader and a fixture builder once agreed on reversed DAC nibbles.
 The independent arithmetic stream exposed the mistake (`hof`).
+For `ddl`, keep the [six-block comparison](docs/superpowers/notes/2026-12-17-scanned-images-and-embedded-fonts.md#arithmetic-jpeg-conditioning)
+and the direct DAC byte test. The +8 DC differences distinguish L = 1,
+U = 3 from their reversal. Verify AC threshold sensitivity separately.
 
 For `66o`, [check both Adobe transforms](docs/superpowers/notes/2026-12-17-scanned-images-and-embedded-fonts.md#adobe-cmyk-and-ycck)
 against `synth-cmyk.raw`. Inspect the first four decoder samples before
@@ -270,12 +276,14 @@ error and removed again.
 Always run `npm run typecheck` and `npm test` before closing an issue — both
 must be green. Target a single test file with `npx vitest run test/<name>.test.ts`.
 
-### Text markup and popup windows (vpm, vdp)
+### Text markup and popup windows (vpm, byx, vdp)
 
 Run the [markup and popup checks](docs/superpowers/notes/2026-12-19-form-removal-and-flattening.md#text-markup-and-popup-windows)
 after changing appearance creation, visibility or flattening. Compare the
 saved quads, the painted appearance and the surviving annotation list.
-A two-line highlight and its popup contribute one draw.
+A two-line highlight and its popup contribute one draw. Compare
+[highlight opacity](docs/superpowers/notes/2026-12-19-form-removal-and-flattening.md#highlight-opacity)
+before and after flattening, including explicit zero and one.
 
 ### Appearance fonts and marked drawings (cu3b, hdsx)
 
@@ -302,7 +310,7 @@ A two-line highlight and its popup contribute one draw.
   interactive objects move. Verify label ranges and named destinations
   against the same physical page after saving.
 
-### Text layout and embedded fonts (8u8, gnr)
+### Text stamping, layout and embedded fonts (b3y, 8u8, gnr)
 
 Run the [text authoring and subset checks](docs/superpowers/notes/2026-12-23-text-authoring-and-font-subsets.md)
 when changing font selection, wrapping or save-time embedding. Verify
@@ -381,7 +389,8 @@ Compare a raster sample, standalone SVG markup and bundle assets separately.
 - Check [pattern fills on text](docs/superpowers/notes/2026-12-18-page-rendering.md#pattern-fills-on-text)
   with both an imported SVG and a PDF fixture independent of the importer.
 - For `a6i`, [check tiles, masks and blends](docs/superpowers/notes/2026-12-18-page-rendering.md#patterns-masks-and-blends)
-  before testing group isolation. Keep the [fractional-opacity sample](docs/superpowers/notes/2026-12-18-page-rendering.md#fractional-opacity-and-backdrop-removal)
+  before testing group isolation. For `bbu`, [compare the overlap](docs/superpowers/notes/2026-12-18-page-rendering.md#group-opacity-with-omitted-isolation)
+  with `/I` absent, false and true. Keep the [fractional-opacity sample](docs/superpowers/notes/2026-12-18-page-rendering.md#fractional-opacity-and-backdrop-removal)
   for `9yk`. Opaque interiors cannot detect a missing removal term.
 - Exercise paint and clip modes with two shows in one text object. Check
   extraction independently. An invisible OCR run can still occupy space.
@@ -607,6 +616,13 @@ Run the Java, C# and C++ suites together when changing the shared parser.
   A parse or load-limit failure must still throw.
 - Parse the HTML and compare each link with its label. Exercise all three
   URI policies with the same PDF URL. A blocked target keeps its children.
+
+### Tagged PDF and accessibility (pjx)
+
+Run [the authored tree checks](docs/superpowers/notes/2026-12-24-tagged-pdf.md)
+before testing inference. Compare the marked flag, parent-tree links,
+physical order and logical text. Recheck typed attributes on a copy
+and inspect warnings as well as errors from both PDF/UA parts.
 
 ### Accessible structure and logical XML (blmd)
 
@@ -1316,11 +1332,14 @@ Source (`src/`):
   counts descendant pages. See the [measurements for the 32-child limit](docs/superpowers/notes/2026-12-04-balanced-page-tree-verification.md).
 - **page.ts**, **pagetree.ts** — `Page` wrapper plus page-tree flattening and
   attribute inheritance.
-  **Page boundaries (`31b`)** — Read `MediaBox` and `CropBox` through
-  `inherited`. Writes validate and copy four finite numbers, update
-  only the page dictionary and call `markModified`. `Rect` follows the
-  effective crop. Changing media leaves any explicit or inherited crop
-  in place. The three print boxes use `ownBox` and default to the crop.
+  **Page boundaries (`31b`, `cjc`).** Read `MediaBox` and `CropBox` through
+  `inherited`. `Rect` follows the effective crop. Changing media leaves
+  any explicit or inherited crop in place. `ownBox` resolves `BleedBox`,
+  `TrimBox` and `ArtBox` on the page alone. Missing or malformed entries
+  follow the current crop without materializing a key. All five setters
+  copy coordinates into the page dictionary and call `markModified`.
+  [Test sparse arrays separately](docs/superpowers/notes/2026-12-19-composition-and-navigation.md#print-boundary-checks)
+  because `checkBox` currently skips missing slots (`5q9q`).
   **Invariant (`1lr9`):** `buildPages` walks the tree as a DAG. A node reached
   twice is walked again, so a page listed twice is TWO `Page` entries over ONE
   dictionary and `pageObjNums` repeats its number — Open reads and does not
@@ -1592,6 +1611,8 @@ Source (`src/`):
   the new order. Named targets retain their keys. Reuse an unchanged
   action's raw dictionary only in its original object graph.
   [Check both targets after insertion](docs/superpowers/notes/2026-12-18-bookmark-interchange.md#native-pdf-bookmark-trees).
+  For `4qhc.2` [check the original action and its chain](docs/superpowers/notes/2026-12-19-composition-and-navigation.md#follow-a-link-across-a-resize)
+  after a title edit. Object spread keeps the raw action metadata.
   **Image resources (`5ua`).** `collectImages` visits each `/XObject`
   dictionary once, including nested Forms. Keep each named image entry
   even if no operator draws it or another key aliases its stream.
@@ -2097,6 +2118,11 @@ Source (`src/`):
   `/Contents` splicing), JPEG/PNG image embedding (`AddImage`) and text
   authoring (`8u8`, `gnr`). `MeasureText`, `AddText` and `AddTextBlock` share
   the 12 Latin WinAnsi faces and document-owned embedded fonts.
+  **Single-line stamps (`b3y`).** Apply alignment along the rotated
+  baseline. `appendContent` brackets previous streams with `q` and `Q`
+  to keep their graphics state out of the stamp. Reuse matching WinAnsi
+  font entries and opacity states. [Check both anchors](docs/superpowers/notes/2026-12-23-text-authoring-and-font-subsets.md#stamp-an-existing-page)
+  with a nonzero CropBox origin and reopen after removing the watermark.
   **Layout (`8u8`).** Keep measurement free of glyph registration. The
   layout engine fits complete line bands and preserves the unplaced text
   or runs for reflow. Mark both paragraph ends and the last placed line
@@ -5851,7 +5877,8 @@ Source (`src/`):
   `decode128` shares the pattern table and skips the checksum.
   **Placement (`66f`).** Reserve quiet zones inside the supplied rectangle.
   The vector optional-content block or raster mask's `/OC` covers the
-  symbol alone. [Test the label separately](docs/superpowers/notes/2026-12-18-authoring.md#barcode-symbols-and-labels).
+  symbol alone. [Check label survival after layer removal](docs/superpowers/notes/2026-12-18-authoring.md#barcode-layer-removal)
+  (`l2x9`) separately from structure marking.
   For marked placements, collect the optional label with `stampText` before
   `markDrawing` wraps the symbol and label in one sequence. Unmarked
   placements keep the separate `AddText` stream, including when `alt` is
@@ -6154,6 +6181,13 @@ Source (`src/`):
   `Page.Annotations` is a snapshot of membership. Its dictionaries are
   live. [Reopen after editing](README.md#create-edit-and-remove-a-note)
   and pass a handle from that document to `RemoveAnnotation`.
+  **Links (`c9p`).** `addLink` uses `encodeAction` before attachment.
+  `parseAction` resolves names for local GoTo actions. `parseDest`
+  preserves a name and handles direct `/Dest` without `/A`. Keep
+  [the imported-target cases](docs/superpowers/notes/2026-12-19-interactive-actions-and-stamps.md#local-links-and-uri-actions)
+  separate from style edits and check numeric view operands (`2fig`).
+  The [Phase 3 check](docs/superpowers/notes/2026-12-19-interactive-actions-and-stamps.md#phase-3-annotation-and-metadata-checks)
+  (`crz`) compares stored appearances, note authorship and document metadata.
   **Watermark annotations (`r9r0.7`)** — `Page.AddWatermarkAnnotation`
   validates a text or image appearance before attachment and raises the
   minimum version to 1.6. The unframed text shares centering with stamps
@@ -6170,12 +6204,17 @@ Source (`src/`):
   class of this pair.
   **Text markup (`vpm`)** — `addMarkup` computes a single page-space
   `/Rect` across all quads. `offsetQuads` translates points to the local
-  appearance box. The default highlight uses 0.4 opacity. The three
-  strokes use 1. Assigning `QuadPoints` leaves `/Rect` and `/AP` intact.
+  appearance box. `addMarkup` writes `/CA` for the 0.4 highlight default
+  (`byx`) and for every explicit opacity. Default strokes omit `/CA`.
+  `installShapeAP` adds a local graphics state only below 1. Assigning
+  `Opacity` or `QuadPoints` leaves `/Rect` and `/AP` intact.
   **annotborder.ts** reads drawing border styles from `/BS` and legacy
   `/Border`. Copy the style dictionary when editing a shared border.
   **annotfont.ts** resolves the FreeText `/DA` font for both appearance
   generation and rendering. Preserve the font's encoding on reopened PDFs.
+  For `4qhc.5` [repeat the review proof](docs/superpowers/notes/2026-11-24-review-prepress-verification.md#repeat-the-proof).
+  Check signed leaders, link targets and alternate appearances after
+  changing a page-information caption. Keep the four default mark kinds.
   **Invariant (`k4h1.1`):** authoring a reply relationship uses the current
   `/Annots` array for page membership. `/P` is optional, and a removed
   annotation can still have a page reference. `/IRT` reuses the parent's
@@ -6408,6 +6447,10 @@ Source (`src/`):
   own all interaction with the document — `formdata.ts` for field values (a
   string model, since XFDF has no types) and `annotdata.ts` for annotations (the
   annotation dict itself, made self-contained by inlining every ref it reaches).
+  **Field exchange (`e1p`).** Map radio states to export values before
+  assignment. Check [both field reports and saved values](docs/superpowers/notes/2026-12-18-form-template-editing.md#fdf-and-xfdf-field-values).
+  Inspect `/AP /N` separately for rich text because `/RV` is assigned after
+  the value setter runs.
   **Annotation exchange (`73p`).** `collectAnnots` assigns missing names
   on the source. Keep `applyAnnots` independent of AcroForm presence.
   Index replacements by page and `/NM` before restoring sibling links.
@@ -7184,6 +7227,10 @@ Source (`src/`):
   brackets an encoded range with reversible TJ and Ts changes, so a subsequent
   relative line still uses its original text line matrix. Form edits reuse the
   path editor's occurrence copy. A joined paragraph cannot be aligned as one.
+  For `kprh.1` through `kprh.3`, [compare semantic and painted text](docs/superpowers/notes/2026-12-23-positioned-text.md#check-text-targets-before-and-after-editing).
+  A search can return the same glyphs for different parts of a replacement.
+  Keep clipping atomic per span. Recheck `/ActualText` after glyph edits
+  because it can still describe the previous text (`e8ur`).
 - **paragraphread.ts** — column-aware paragraph extraction for pages and
   documents. A joined paragraph retains its first page and quad. Its text and
   lines include every joined segment, each also located by a continuation.
@@ -7709,6 +7756,8 @@ Source (`src/`):
   operations and associated `ActualText`, cloning shared Forms for the edited
   page. Quote operators keep their line and spacing effects. Clipping text
   prevents the edit because removing it would change later artwork.
+  For `kprh.5` [verify cleanup](docs/superpowers/notes/2026-12-23-positioned-text.md#verify-page-text-cleanup)
+  with hidden content and original Forms used by other resources.
   **textedit.ts** — string/`RegExp` search (`Search`/`searchText`) and
   `ReplaceText` planning. Ordinary search skips hidden layers by default.
   Replacement and text redaction include them. Replacement preserves
@@ -8563,6 +8612,12 @@ Source (`src/`):
   rectangle redaction can clear metadata even with no rectangles.
   Collect and preflight document targets before mutating matching pages.
   See [the saved results](docs/superpowers/notes/2026-12-16-redaction-coverage.md#search-matches-and-removal-boxes).
+  **JPEG redaction (`b3b`).** `ImageInfo.Decode()` returns encoded JPEG
+  bytes. Use `decodeImageRgba` in `imagergba.ts` to reconstruct pixels.
+  `blankPixels` writes opaque black regardless of marker colour.
+  `encodeRgbaXObject` emits Flate RGB and a soft mask if needed.
+  [Compare all columns](docs/superpowers/notes/2026-12-16-redaction-coverage.md#baseline-jpeg-redaction)
+  with the decoded source and check other draws of the original.
   **Rotated and skewed images (`66r`).** Route both XObject and inline
   edits through `coveredPixelRegion`, including the stencil path. The
   axis-aligned helper rounds outwards. For rotation and skew, each
@@ -8685,6 +8740,9 @@ Source (`src/`):
 - **resizepages.ts** — `Document.ResizePages` plans page-space geometry per
   selected page and local explicit destinations by resolved array identity.
   All geometry is computed before the first content stream is allocated.
+  For `4qhc.1` [compare the link owner and target](docs/superpowers/notes/2026-12-19-composition-and-navigation.md#follow-a-link-across-a-resize).
+  Preserve zoom and null view operands. A signed leader scales along the
+  line normal. Coincident endpoints need separate handling (`m04r`).
 - **composepages.ts** plans matching pages by index for `Document.ComposePages`.
   Measure the displayed CropBox with `baseMatrix` and undo the device Y flip
   for the imported form. Pass this matrix to `placeFitted` with the planned
@@ -9268,6 +9326,8 @@ Source (`src/`):
   `parseSfnt` to `sfntFromWoff`. Keep the three independent WOFF2 cases
   separate. Liberation Sans exercises `glyf`, Liberation Mono Italic
   exercises transformed `hmtx` and Nimbus Sans takes the CFF path.
+  For `da9`, [compare 16 tables exactly](docs/superpowers/notes/2026-12-18-font-sourcing.md#liberation-sans-reconstruction)
+  and inspect `head`, `glyf` and `loca` separately.
   **Invariant (`8me`)** — Rebuild compact `glyf` records with short deltas,
   `SAME` bits and `REPEAT` runs. The [Liberation Sans checks](docs/superpowers/notes/2026-12-18-font-sourcing.md#load-web-fonts-directly)
   compare outlines and packing separately. Long-form records took 346,100
@@ -9838,6 +9898,8 @@ Source (`src/`):
   **taggedtableedit.ts** updates the structure tree and parent-tree slots for
   tagged tables. **taggedtableink.ts** identifies their page content by MCID and
   checks whether overlapping decoration belongs to the table before editing it.
+  For `kprh.4`, `kprh.6` and `kprh.7` [check the saved grid, tags and ink](docs/superpowers/notes/2026-12-19-semantic-figures-and-tables.md#verify-detected-table-edits).
+  A path terminated by `n` can still contribute spurious rules (`g5xu`).
 - **table.ts**, **tablemodel.ts**, **tablegrid.ts**, **tablestream.ts**,
   **tableorient.ts**, **tablestruct.ts**,
   **tablestitch.ts** — table extraction: geometry (ruling lines + text, rotated
@@ -10012,6 +10074,13 @@ Source (`src/`):
   — tagged-PDF logical structure: read (`GetStructTree`), author
   (`CreateStructTree`, `tag`, `MarkContent`), typed `/A`+`/C` attribute views,
   structure preservation across split/merge/extract, and heuristic `AutoTag`.
+  **Authored tags (`pjx.1–4`).** `GetStructTree` reads independently
+  of `IsTagged`. The copier needs both. Pair each MCID with its owner's
+  `/StructParents` key. For annotations use `/StructParent` directly.
+  Prune the tree in source order. Only the first occurrence of a page
+  in an extraction gets parent slots. Check `/RoleMap` and `/ClassMap`
+  separately. [Class definitions can be lost](docs/superpowers/notes/2026-12-24-tagged-pdf.md#class-attributes-after-copying)
+  (`mlnw`) even when direct `/A` attributes survive.
   **taggedxml.ts** writes `Document.ToXml()` (`blmd.3`) from authored
   `/S` roles and direct `/A` dictionaries. `StructElement.markedNodes()` keeps the declared
   /K order and whitespace-only marks. The page MCID index records enclosing
@@ -10039,6 +10108,9 @@ Source (`src/`):
   under its covered paragraph, heading or cell. Other newly tagged annotations
   follow in page-array order. Page tab order and OBJR ownership use the page
   containing the annotation, including when the optional annotation /P is absent.
+  For `4qhc.3` and `4qhc.4` [check annotation ownership](docs/superpowers/notes/2026-11-24-autotag-inference-verification.md#check-annotation-ownership)
+  alongside [heading, list and furniture decisions](docs/superpowers/notes/2026-11-24-autotag-inference-verification.md#check-inferred-roles).
+  A reused owner contributes zero new annotations to the report.
   **Invariant:** `MarkContent` marks EVERY content stream its region covers, one
   balanced `BDC … EMC` per stream with its own MCID, all appended as kids of the
   one element (`regionOpSpans`). A page's `/Contents` is an array as often as
@@ -11857,7 +11929,8 @@ Source (`src/`):
   clip and soft mask as independent state. An absent `/SMask` inherits,
   `/None` clears the mask, and a dictionary captures the transform at
   `gs`. The raster sink uses alpha directly or computes luminosity over
-  the `/BC` backdrop. Neither sink applies a mask transfer function.
+  the `/BC` backdrop. SVG omits that backdrop (`lm3r`). Neither sink applies
+  the mask transfer function (`i20c`). [Vary each entry independently](docs/superpowers/notes/2026-12-18-page-rendering.md#soft-mask-transfer-and-backdrop-checks).
   **Knockout (`076`)** — In `pagerender.ts`, `/K true` alone requires a
   buffer. Bracket each top-level paint with `beginKnockoutElement` and
   `endKnockoutElement`. In `raster.ts` each element sees the same initial
@@ -11885,10 +11958,11 @@ Source (`src/`):
   `composeGroup`, remove the seed with `k = α0 / αgn − α0` before applying
   group opacity. The [half-opacity square](test/fixtures/svg/PROVENANCE.md#fractional-group-alpha)
   gives `k = 1` and red 191. Dropping the correction gives 223.
-  **Invariant:** a stroke-shaped clip must be emitted as *fill* geometry. SVG
-  1.1 §14.3.5 excludes the `stroke` property from clipping paths, so clipping to
-  a stroked zero-area line yields an empty clip and the paint silently vanishes
-  in real engines while `ToImage` still looks correct.
+  **Patterned strokes (`csi`).** Both backends call `strokeOutlinePolys`.
+  Emit the device-space polygons as nonzero fill geometry in the SVG
+  clip. A stroke on a centreline contributes no clip area. Check
+  [both the blue band and the empty outline](docs/superpowers/notes/2026-12-18-page-rendering.md#patterned-stroke-clips).
+  Returning early for an empty outline leaves the pattern unclipped (`kzcu`).
   **Invariant:** a painted leaf that carries a `clip-path` must have the identity
   user space — bake the CTM into its `d` (device coordinates), never a
   `transform` attribute. `clip-path` resolves in the *referencing* element's user
@@ -16021,7 +16095,9 @@ Source (`src/`):
   `doc.Optimize()` edits the live model in place. **optimize.ts** builds the
   `OptimizeReport`. The four default passes prune form resources, subset
   fonts, deduplicate streams (**dedup.ts**) and recompress payloads
-  (**recompress.ts**). For subsetting, **glyphusage.ts** scans page content,
+  (**recompress.ts**). For `doo`, [measure stream and file sizes separately](docs/superpowers/notes/2026-12-19-image-optimization.md#measure-the-default-passes).
+  Keep save options fixed across the comparison. Recompress raw inflated
+  data to preserve predictors. For subsetting, **glyphusage.ts** scans page content,
   `/AP` streams, tiling patterns and Type 3 charprocs for the glyphs each
   program actually shows. **fontshrink.ts** blanks unused glyphs in place
   with `shrinkGlyf` for TrueType and `shrinkCff` or `shrinkNameKeyedCff`
@@ -16616,6 +16692,12 @@ Source (`src/`):
   three nearest it in order of distance, but of a magnitude the affine
   fixture's Lab agreement does not account for.
 - **linearize.ts** — linearized (Fast Web View) output + `verifyLinearization`.
+  **Physical layout (`cu8`).** `computeLinearLayout` places the catalog
+  and page-tree nodes before the first page block. The primary hint
+  stream precedes both. Later private blocks precede later shared objects.
+  Final `startxref` points to the front section and `/Prev` points forward.
+  `/T` addresses the first classic row or the main cross-reference stream.
+  [Check both offsets](docs/superpowers/notes/2026-12-24-fast-web-view.md#check-the-input-and-the-saved-bytes).
   **Primary hints (`9g8`).** The Flate decision uses the size of the
   initial hint data independently of `compressed`. Subtract the entire
   hint object span (`/H[1]`) from absolute offsets in the hint tables.

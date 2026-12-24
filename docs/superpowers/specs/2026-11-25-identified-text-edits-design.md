@@ -5,3 +5,14 @@ Callers select the existing fragment or paragraph read result. A fragment can re
 Bind a handle to the page, source streams, Form drawing and encoded glyph ranges. Verify that identity before writing. A stale handle raises `RangeError`. A target composed of incompatible pieces raises `UnsupportedFeatureError`. A refusal must leave saved bytes and live document resources intact.
 
 Preserve text state outside the edit, including the pen position of the next show and the origin used by subsequent relative lines. Paragraph alignment retains line breaks and existing glyph bytes. Joined paragraphs have multiple source rectangles and cannot be aligned as one.
+
+## Verification for kprh.3
+
+Only the flat `GetTextFragments()` results carry edit methods. A successful
+write can invalidate other handles into the same source. Resolve fresh
+handles before another operation. The original snapshots stay unchanged.
+A painted replacement can leave the old `/ActualText` searchable (`e8ur`).
+For page-wide cleanup (`kprh.5`), [check the four text-show operators](../notes/2026-12-23-positioned-text.md#verify-page-text-cleanup)
+and the scope of shared Form copies.
+
+[Verify occurrence identity and joined paragraph refusals](../notes/2026-12-23-positioned-text.md#check-text-targets-before-and-after-editing).

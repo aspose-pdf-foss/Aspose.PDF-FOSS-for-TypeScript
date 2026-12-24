@@ -1,6 +1,9 @@
 # Document Optimization (`doc.Optimize`) Implementation Plan
 
 > **Historical plan.** The original Type0 restriction changed in 4by. See [simple font subsetting](../specs/2026-07-15-simple-font-subsetting-design.md) for the current usage scan.
+> For `doo`, see the [current pass order](../specs/2026-07-15-document-optimize-design.md#pass-order)
+> and [saved-size checks](../notes/2026-12-19-image-optimization.md#measure-the-default-passes).
+> Stream merging now repeats and can compare decoded images.
 
 > **For agentic workers:** REQUIRED SUB-SKILL: Use superpowers:subagent-driven-development (recommended) or superpowers:executing-plans to implement this plan task-by-task. Steps use checkbox (`- [ ]`) syntax for tracking.
 

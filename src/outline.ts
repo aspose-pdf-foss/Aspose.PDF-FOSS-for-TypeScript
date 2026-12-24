@@ -14,7 +14,9 @@ export interface OutlineItem {
    *  A heading may omit both Dest and Action. A local GoTo read from /A
    *  can expose both, but a newly authored item must choose one. */
   Dest?: OutlineDest;
-  /** Typed bookmark /A. An unmodelled action survives a same-document edit. */
+  /** Typed bookmark /A. An unmodelled action can have no typed value.
+   *  Keep the original item or a shallow copy for same-document edits
+   *  to preserve opaque keys and chained actions. */
   Action?: PdfAction;
   /** Expanded state; set on read for items with children, default true on write. */
   Open?: boolean;

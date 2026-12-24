@@ -82,18 +82,13 @@ published tarball and these bytes are not redistributed to npm consumers.
 
 ## Measurement pass
 
-This runs **first**, and its result determines what the test asserts.
-
-A scratch script (not committed) reconstructs the sfnt through `parseSfnt` and
-diffs it against `fonts/LiberationSans-Regular.ttf` table by table, classifying
-each table as byte-identical or not and recording the reason for every
-deviation.
-
-Prediction, recorded so the outcome can contradict it: `loca` and `head`
-(`indexToLocFormat`, `checkSumAdjustment`) differ, `glyf` may differ in padding
-only, and the remaining tables survive intact. **The committed test encodes what
-the measurement actually shows, not this prediction.** The resulting partition is
-written into `PROVENANCE.md` as a table with reasons.
+The [measured partition](../../../test/fixtures/fonts/PROVENANCE.md#liberationsans-regularwoff2)
+for `da9` compares the reconstructed sfnt against `fonts/LiberationSans-Regular.ttf`.
+All 19 tables survive. Sixteen match exactly. The decoder sets bit 11 in
+`head.flags` and recalculates `checkSumAdjustment`. Re-encoding point
+deltas and repeated flags changes `glyf` and therefore the offsets in `loca`.
+The long offset format stays unchanged. See the [reconstruction checks](../notes/2026-12-18-font-sourcing.md#liberation-sans-reconstruction)
+for the current sizes and an independent inspection of the embedded subset.
 
 ## Tests — `test/woff2-real.test.ts`
 
@@ -104,8 +99,8 @@ written into `PROVENANCE.md` as a table with reasons.
 | `glyf` structure | All 2620 glyphs: contour counts, point coordinates and flags, composite component records (1076), instruction bytes (1484) |
 | `glyf` packing (`8me`) | Require at least the source counts for short x and y deltas and repeated flag runs. The rebuilt table must fit within the original size. |
 | `hmtx` | `advanceWidth` and `lsb` for every glyph equal the original's |
-| `head` / `maxp` | Field-by-field equality except fields WOFF2 is permitted to recompute |
-| End-to-end | `AddFont(.woff2)` → `AddText` → `Save` → `Open`; embedded font program parses and subsets |
+| `head` / `maxp` | Check flag bit 11 and long `loca`, compare remaining `head` bytes except the checksum adjustment, and compare `maxp` exactly |
+| End-to-end | Reopen and extract `Hamburgefonstiv`. A separate `Hi` PDF must be smaller than 100,000 bytes. |
 
 Hermetic and skip-free: no network, no optional tooling, no conditional skips.
 

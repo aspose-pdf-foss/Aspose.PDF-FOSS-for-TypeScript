@@ -1,7 +1,9 @@
 # Tagged-content authoring — design
 
 **Date:** 2026-06-25
-**Status:** Approved (design); plan pending
+**Status:** Implemented (`pjx.3`). See the [README example](../../../README.md#create-a-tagged-pdf) and
+[verification checks](../notes/2026-12-24-tagged-pdf.md#reading-and-writing-tags).
+Pass an element when drawing or use `MarkContent` for existing operations.
 **Scope:** Sub-project S3 of the "Tagged PDF / accessibility" epic
 (`aspose-pdf-foss-for-ts-pjx.3`). The authoring counterpart to the S1 read model
 ([2026-06-25-struct-tree-read-model-design.md](2026-06-25-struct-tree-read-model-design.md)).
@@ -91,10 +93,10 @@ CreateStructTree(): StructTreeRoot;   // idempotent
 set Lang(v: string);                  // catalog /Lang (getter already exists)
 ```
 
-`CreateStructTree` returns the existing root (wrapped) when the catalog already
-has a `/StructTreeRoot`; otherwise it allocates
-`{ /Type /StructTreeRoot /K [] /ParentTree << /Nums [] >> /ParentTreeNextKey 0 }`,
-sets `catalog /StructTreeRoot`, and sets `catalog /MarkInfo << /Marked true >>`.
+`CreateStructTree` reuses a readable indirect root or allocates a new
+one, ensures a parent tree exists and sets `/MarkInfo /Marked true`
+in both cases. Adding a parent-tree entry needs a flat `/Nums` array.
+Existing content needs [explicit marking or inference](../../../README.md#create-a-tagged-pdf).
 
 ### Tree write API (on the live handles, `struct.ts`)
 

@@ -1,5 +1,9 @@
 # Structure Preservation Across Page Ops — Implementation Plan
 
+> Implemented (`pjx.2`). See the [README example](../../../README.md#keep-tags-when-copying-pages) and
+> [verification checks](../notes/2026-12-24-tagged-pdf.md#page-copies).
+> Only the first copy of a repeated selection receives tags. Check class definitions after copying.
+
 > **For agentic workers:** REQUIRED SUB-SKILL: Use superpowers:subagent-driven-development (recommended) or superpowers:executing-plans to implement this plan task-by-task. Steps use checkbox (`- [ ]`) syntax for tracking.
 
 **Goal:** Carry a tagged document's `/StructTreeRoot` through every page-copy op (Split, ExtractPages, Merge, Append, InsertPages, AddPage, InsertPage) so output stays tagged, automatically when the source is tagged.

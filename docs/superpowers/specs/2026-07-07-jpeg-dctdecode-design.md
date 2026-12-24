@@ -14,9 +14,10 @@
 ## Goal
 
 Decode JPEG image samples for rendering and partial redaction.
-[The saved replacement](../../../README.md#redact-part-of-a-progressive-jpeg)
-retains the uncovered part of the drawing. Extraction of the unedited
-image continues to return encoded JPEG bytes.
+[The baseline example](../../../README.md#redact-part-of-a-baseline-jpeg)
+uses a white page marker. [The saved replacement](../notes/2026-12-16-redaction-coverage.md#baseline-jpeg-redaction)
+holds opaque black in the covered columns and decoded RGB elsewhere.
+Extraction of the unedited image continues to return encoded JPEG bytes.
 
 ## Scope (locked decisions)
 
@@ -27,8 +28,8 @@ image continues to return encoded JPEG bytes.
   APP14 transform flag), 4 (YCCK → CMYK or CMYK, honoring Adobe inversion).
   Chroma subsampling (e.g. 4:2:0, 4:2:2) and restart markers (DRI/RSTn) are
   handled.
-- **CMYK is best-effort:** 4-component JPEGs are converted CMYK → RGB and, like
-  all partial redaction, re-encoded as DeviceRGB. Adobe-inverted CMYK is handled
+- **CMYK is best-effort:** 4-component JPEGs are converted CMYK → RGB and
+  re-encoded as DeviceRGB. Adobe-inverted CMYK is handled
   by the decoder; non-Adobe CMYK edge cases may be imperfect. This is a
   documented fidelity note, not a correctness guarantee.
 - **Soft masks.** `hu8` added DCT-encoded `/SMask` support.
@@ -49,7 +50,7 @@ export interface JpegImage {
   comps: number;          // 1, 3, or 4
   data: Uint8Array;       // interleaved 8-bit, comps per pixel, row 0 = top
 }
-export function decodeJpeg(bytes: Uint8Array): JpegImage;
+export function decodeJpeg(data: Uint8Array, limits?: LoadLimits): JpegImage;
 ```
 
 `decodeJpeg` throws `UnsupportedFeatureError` for unsupported coding
@@ -58,7 +59,8 @@ processes or precision and
 final color-transformed samples:
 
 - 1 comp → gray.
-- 3 comp → R,G,B (YCbCr → RGB applied unless Adobe transform flag == 0).
+- 3 comp → R,G,B. Adobe transform 0 or, without an Adobe marker,
+  component IDs `R`, `G`, `B` indicate that the input is already RGB.
 - 4 comp → C,M,Y,K (YCCK → CMYK applied when Adobe transform == 2; Adobe
   inversion applied when the APP14 marker is present, so the caller receives
   conventional CMYK where 0 = no ink).

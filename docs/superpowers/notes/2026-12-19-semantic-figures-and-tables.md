@@ -114,6 +114,35 @@ tables remaining after the card correction (`d4f41a18`). The small cases
 above isolate each behaviour as the showcase changes. Neither image
 counts nor table counts establish PDF/UA conformance.
 
+## Verify detected table edits
+
+Run `npm test -- test/detected-table-edits.test.ts`. Start from the
+[price list](../../../README.md#edit-a-detected-table) and use a fresh
+`page.GetTables()` handle after each successful edit.
+
+| Case | What to compare after reopening |
+|---|---|
+| `kprh.4`, untagged | Remove one copy on a repeated page. Check its neighboring text and the untouched grid on the other page. Try an oversized builder and compare the saved bytes before and after refusal. |
+| `kprh.6`, rotated | Check the original top-left corner, angle and width in table coordinates. Check link hit areas in page coordinates. A mark outside the rotated grid can survive inside its enclosing page rectangle. A crossing path should block the edit. |
+| `kprh.7`, tagged | Check the `$4` cell through extraction and the structure tree. Verify the table retains its reading position, new headers and spans come from the builder and old cell IDs have no surviving references. |
+
+In [the tagged fixture](../../../test/detected-table-edits.test.ts), put a
+tagged paragraph after the table. Remove the table. Parent-tree slots
+0 through 9 on page key 0 should be empty and slot 10 should still own
+`neighbor`. Add a surviving reference to a header and verify that the
+edit fails without changing either content or structure.
+
+### Empty grid after removal
+
+Repeat the README example with `original.Remove()` in place of replacement.
+On this two-by-two bordered table the saved page has empty text, no
+painted paths and no `Table` child. `GetTables()` still detects four empty
+cells (`g5xu`). The residual `re n` operations describe rectangles without
+painting them. As an independent check, use [`buildTablePdf`](../../../test/helpers/build-table-pdf.ts)
+with `80 × 40` rectangles at each combination of `x = 20, 100` and
+`y = 100, 140`. Both `n` and `W n` currently produce the same grid count
+as the stroked control `S`.
+
 ## Focused tests
 
 ```sh

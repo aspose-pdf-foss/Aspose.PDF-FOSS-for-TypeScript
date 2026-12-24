@@ -17,8 +17,10 @@ setting needed by [image optimization](2026-07-15-image-optimization-design.md)
 (`kqy`). The [current pass list](../../../README.md#optimize-fonts-images-and-structure)
 includes default form resource pruning and the separate opt-in image passes.
 
-All three concerns in scope are **lossless**. Content and visual output are
-preserved exactly; the only observable change is file size.
+The three original passes aim to preserve rendered content. They change
+object sharing, encoded bytes and embedded font programs. Use the
+[default pass checks](../notes/2026-12-19-image-optimization.md#measure-the-default-passes)
+to verify content and measure file size separately.
 
 ## Architecture
 
@@ -31,20 +33,17 @@ to `conversion.ts`.
 | `src/optimize.ts` | Public `OptimizeOptions` / `OptimizeReport`, orchestrator |
 | `src/glyphusage.ts` | Raw-code content scan → per-font used-GID sets + completeness |
 | `src/fontshrink.ts` | Sparse font-program shrink (glyf blank, CFF blank, table drop) |
-| `src/dedup.ts` | Byte-identical indirect-stream merge |
+| `src/dedup.ts` | Merge matching indirect streams, comparing decoded samples for eligible images |
 | `src/recompress.ts` | Flate unfiltered streams; re-deflate existing Flate at max level |
 
 ### Pass order
 
-After default form resource pruning, the three original passes run in this order.
-
-1. **fonts** rewrites font programs, producing new stream payloads.
-2. **dedup** then merges duplicates *including* font programs that shrinking just
-   made byte-identical (common: the same face embedded once per page).
-3. **compress** re-deflates the final payloads.
-
-Running compress before dedup would spend work on bytes dedup then discards;
-running dedup before fonts would miss the newly-identical shrunk programs.
+The current order is `dr` → `images` → `jbig2` → `unembedStandard14` →
+`fonts` → `dedup` → `compress`. Only `dr` and the last three run by default.
+Pruning first avoids processing unused form resources. Unembedding before
+subsetting avoids rewriting a program that will be removed. Image and font
+rewrites can create duplicates, so deduplication runs after both. Compression
+then processes the surviving streams.
 
 ## Concern 1: Fonts
 
@@ -146,16 +145,24 @@ site that could reference it was scanned successfully.
 
 ## Concern 2: Dedup
 
-Indirect **streams only**. The key is the canonical dict (keys **sorted** — two
-semantically equal dicts can differ in `Map` insertion order) plus a SHA-256 of
-`raw`, via `node:crypto`. Single pass, no fixpoint.
+Only indirect streams participate. The ordinary key combines a dictionary
+serialized in sorted key order (including references) with a SHA-256 digest
+of the raw bytes.
+
+For unfiltered images and images using only Flate, LZW, RunLength,
+ASCII85 or ASCIIHex, compare decoded samples. Ignore the encoding keys
+`Filter`, `DecodeParms`, `DP`, `Length` and `DL` but retain properties such as
+the color space and mask reference. Images with DCT, JPX, JBIG2 or CCITT
+filters use the ordinary key.
 
 **Exempt `/Type`**: `Page`, `Annot`, `OCG`, `Sig`, `XRef`, `ObjStm`, `Metadata`.
 These are objects whose *identity* is meaningful even when their content is
 identical — merging two OCGs collapses two layers into one.
 
-The lowest object number wins; refs are rewritten across the live model; orphans
-fall out of the existing `Save` mark-sweep with no extra work.
+Keep the smallest encoded payload, breaking ties by lowest object number.
+Rewrite references and remove duplicates. Merging two masks can make their
+parent images match on the next pass. Stop when a pass merges nothing or
+after eight passes.
 
 Restricting to streams is what makes this safe against `Document`'s own
 bookkeeping: `pageObjNums` and `EmbeddedFont.objNum` both point at **dicts**, so
@@ -170,11 +177,8 @@ compose.
 
 - **Unfiltered stream** (empty `/Filter` chain) → `deflateSync` level 9, set
   `/Filter /FlateDecode`.
-- **Stream whose filter chain is exactly `[FlateDecode]`** → `inflateSync(raw)`
-  then `deflateSync(raw, level 9)`. Node's default level is 6, so this is a few
-  percent for free. Multi-filter chains (e.g. `[ASCII85Decode, FlateDecode]`) are
-  **skipped**: re-deflating an inner member would require rebuilding the whole
-  chain, which is `streamFilter`'s job, not this pass's.
+- **Single Flate filter** (`FlateDecode` or `Fl`) → inflate the raw payload
+  and deflate the result at level 9. Skip multi-filter chains.
 
 The re-deflate deliberately operates on **raw inflated bytes, not
 `decodeStream`**. `decodeStream` applies any `/DecodeParms` predictor; re-
@@ -202,10 +206,9 @@ sizes. Measure the saved file separately.
 
 ### Signed documents
 
-`Optimize` throws `UnsupportedFeatureError` when the document contains signature
-fields. Optimization mutates the model, which invalidates any existing signature;
-`Save` would then return `pendingSignedBytes` verbatim and silently discard every
-optimization. Both outcomes are bad, and failing loudly is the honest one.
+Any signature field, including an unsigned one, makes `Optimize` throw
+`UnsupportedFeatureError` before running the passes. Optimize the document
+before adding signature fields.
 
 ## Testing
 
@@ -230,7 +233,8 @@ Per-concern:
 - duplicate image streams merge to one; exempt types (two identical OCGs) do not;
 - predictor-bearing Flate streams round-trip byte-identically through recompress;
 - a signed document throws;
-- `Optimize` is idempotent — a second run reports approximately zero savings.
+- repeat the default optimization on the test fixture and check for negligible
+  further savings. Optional JPEG recompression can change samples again.
 
 ## Follow-up issues
 

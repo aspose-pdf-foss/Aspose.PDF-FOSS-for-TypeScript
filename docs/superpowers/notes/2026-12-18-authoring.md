@@ -134,10 +134,20 @@ The decoder shares the pattern table and skips the check symbol.
 For a separate pixel-level check, the [XFA fixtures](../../../test/fixtures/barcode-zxing/PROVENANCE.md)
 cover the explicit Code 128 sets. They exercise field rendering.
 
-For each render mode, put an EAN-13 on a new layer, remove the layer and
-reopen. The bars disappear, but `GetText()` still returns `5901234123457`.
-Repeat with `text: false` to omit the label. Structure marking has a
-separate test below.
+#### Barcode layer removal
+
+For `l2x9`, start with a blank Letter page. Create a `Draft` layer and
+place the [EAN-13 example](../../../README.md#generate-barcodes-and-qr-codes)
+at `[50, 650, 180, 60]` with `{ layer, render }`. Call
+`doc.OptionalContent.RemoveLayer(layer)`, save and reopen the result.
+Repeat with `render: 'vector'` and `render: 'raster'`.
+
+Both modes leave zero paths and zero image placements on the reopened
+page. With the default label, `GetText()` returns `5901234123457`.
+With `text: false` it returns an empty string. Adding a structure tag
+does not put the label inside the layer.
+
+#### Barcode structure marking
 
 Before `zdae`, the [placement code](../../../src/barcodeplace.ts) emitted
 the label after closing the symbol's marked content. In the README

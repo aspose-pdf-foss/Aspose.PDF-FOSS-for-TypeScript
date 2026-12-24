@@ -168,7 +168,8 @@ The [ingestion tests](../../../test/woff.test.ts) separate four checks.
 
 The [committed fixtures](../../../test/fixtures/fonts/PROVENANCE.md#woff2-fixtures)
 exercise the `glyf` transform, optional `hmtx` reconstruction and CFF input
-separately. Tests need no external font tools.
+separately. Tests need no external font tools. See the [Liberation Sans comparison](../notes/2026-12-18-font-sourcing.md#liberation-sans-reconstruction)
+for `da9`'s table, outline and embedding checks.
 
 ## Files touched
 

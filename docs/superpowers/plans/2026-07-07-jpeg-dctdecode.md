@@ -1,6 +1,9 @@
 # JPEG (DCTDecode) Baseline Decode Implementation Plan
 
-> **Historical plan.** The SOF2 rejection cases below predate `3ee`. [Check both halves of a progressive image](../notes/2026-12-16-redaction-coverage.md#progressive-jpeg-redaction) after partial redaction.
+> `b3b` shipped [baseline JPEG redaction](../../../README.md#redact-part-of-a-baseline-jpeg).
+> RGBA conversion now lives in [imagergba.ts](../../../src/imagergba.ts).
+> [Compare the saved columns](../notes/2026-12-16-redaction-coverage.md#baseline-jpeg-redaction).
+> The SOF2 rejection cases below predate [progressive support](../notes/2026-12-16-redaction-coverage.md#progressive-jpeg-redaction) (`3ee`).
 
 > `1hw` added 12-bit DCT decoding with 8-bit output for partial redaction.
 > See the [saved image checks](../notes/2026-12-16-redaction-coverage.md#partial-redaction-of-a-12-bit-jpeg).

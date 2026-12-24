@@ -1,5 +1,9 @@
 # Non-Isolated Transparency Group Backdrop Removal — Implementation Plan
 
+> `bbu` fixed [double application of group opacity](../../../README.md#check-group-opacity)
+> with `/I` absent or false. [Check all three isolation settings](../notes/2026-12-18-page-rendering.md#group-opacity-with-omitted-isolation)
+> before comparing the inner blend against its backdrop.
+>
 > The [fractional-opacity check](../notes/2026-12-18-page-rendering.md#fractional-opacity-and-backdrop-removal)
 > added for `9yk` exercises the removal term where the opaque squares give zero.
 > `076` added per-element knockout for isolated and non-isolated raster groups.

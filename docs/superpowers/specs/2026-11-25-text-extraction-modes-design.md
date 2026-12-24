@@ -16,4 +16,14 @@ Issue `kprh.2` extends the read API for callers extracting fixed-format reports 
 
 The approved paragraph API adds `page.GetParagraphs()` and `doc.GetParagraphs()`. It reads paragraphs in column order. Joining is opt-in. Each continuation carries its own page number, bounds and lines, so a caller can highlight the source of text that spans two pages. Existing structured-text callers depend on their page-local bounds and line grouping. A dedicated paragraph read lets them adopt column grouping independently.
 
+## Verification for kprh.2
+
+Use `joinContinuations: true` for joined reads. Page reads stop at the
+page boundary. Document reads can also follow the next page. Keep
+the first segment's bounds and expose the later ones in `continuations`.
+The source advances for `rectangle` are in unrotated user space, with
+a 0.01 point tolerance on both endpoints.
+
+[Compare raw, grid and paragraph output](../notes/2026-12-23-positioned-text.md#check-text-targets-before-and-after-editing).
+
 The behavioral references are the Go implementation at `dfa75dbfb300e6eb5a8e5d2199f81d07ed602916`, particularly `text.go`, `text_clip_test.go`, and `paragraph_multicolumn.go`.

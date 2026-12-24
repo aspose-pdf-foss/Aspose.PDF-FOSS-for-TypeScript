@@ -60,6 +60,30 @@ header when one source uses PDF 2.0. Empty sources contribute no version
 or slot size. See the [N-up orientation check](2026-12-19-proof-sheets-and-text.md#quarter-turns-on-printed-sheets)
 for the separate grid operation.
 
+## Print boundary checks
+
+Run [Set print boundaries](../../../README.md#set-print-boundaries) for
+`cjc` and [the page tests](../../../test/page.test.ts) for `31b` and `cjc`.
+Read the dictionary as well as the getter. A fallback can equal an
+explicit boundary until the crop changes.
+
+| Input | Check after saving and reopening |
+|---|---|
+| Explicit bleed and trim, no art boundary | Only `ArtBox` follows the new crop. Reading it leaves the key absent. |
+| A parent declares a bleed boundary and a crop, the page declares neither | `BleedBox` uses the inherited crop. The parent's bleed boundary has no effect. |
+| The page has a three-element trim array | `TrimBox` falls back to the effective crop. |
+| Assign a four-number array, then edit the input array and a getter result | The stored coordinates stay unchanged. Assign the edited result to change the page. |
+
+**Sparse input (`5q9q`).** On separate Letter pages try `[1, , 200, 300]`
+with each of the five setters. The [validator](../../../src/page.ts)
+checks entries with `every`, which skips the hole. Copying produces an
+undefined entry and `Save()` throws `TypeError`. As a control, a dense
+array containing `NaN` fails at assignment and preserves the prior box.
+
+```sh
+npm test -- test/page.test.ts
+```
+
 ## Compare page proportions and geometry
 
 For `639.5`, place a 200 × 100 source into a 200 × 200 destination.
@@ -86,6 +110,35 @@ on another copy.
 ```sh
 npm test -- test/nup.test.ts test/geometry.test.ts test/resizepages.test.ts
 ```
+
+## Follow a link across a resize
+
+Run `npm test -- test/resizepages.test.ts test/outline-actions.test.ts`.
+For `4qhc.1` and `4qhc.2`, use the [two-page example](../../../README.md#resize-pages-with-interactive-geometry).
+Repeat with `[2, 2]` to check that each selected page is transformed once.
+
+| Read after reopening | Expected value |
+|---|---|
+| Link rectangle on page 1 | `[15, 70, 95, 90]` |
+| Link and bookmark targets | Page 2, `XYZ` at `(25, 97)` with zoom `1.5` |
+| Page 2 MediaBox and CropBox | `[5, 7, 205, 157]` with the original 90° rotation |
+| Line and signed leader | `[25, 37, 165, 37]` and `-12` |
+| Dash pattern and link highlight | `[6, 3]` and `push` |
+
+The link rectangle follows its owner. The view follows its target. The
+[shared-array fixture](../../../test/resizepages.test.ts) also references
+one destination from a bookmark, catalog and legacy name. Check the
+coordinates change once, including through local action chains. Check
+null or omitted view operands, zoom and remote destinations separately.
+An invalid selected page or malformed annotation must leave the batch
+unapplied.
+
+For [bookmark edits](../../../README.md#preserve-bookmark-actions), rename
+an entry using object spread and write the full tree to the same document.
+Inspect the original `/A` reference, private keys and `/Next` after reopening.
+For a named GoTo compare the name in `Dest` with the resolved page in
+`Action`. Replace one target at a time. Test a conflicting pair on a new
+item and check that the previous tree remains intact.
 
 ## Check margins in displayed coordinates
 

@@ -1,5 +1,7 @@
 # Coordinated page resize implementation plan
 
+> `4qhc.1` · [Check incoming targets and signed line leaders](../notes/2026-12-19-composition-and-navigation.md#follow-a-link-across-a-resize).
+
 > `o2vl.2` added [displayed dimensions and mixed margins](../../../README.md#mix-fixed-and-percentage-page-margins).
 > The original `ResizePages` still takes a box in unrotated PDF coordinates.
 

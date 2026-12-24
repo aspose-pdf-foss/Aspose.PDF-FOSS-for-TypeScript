@@ -187,7 +187,10 @@ restartInterval/successive`), adding optional non-default `dac` conditioning.
    approximation — matches baseline within tolerance.
 3. **Restart interval:** arithmetic stream with `DRI`/`RSTn` decodes identically
    to the no-restart stream; a guard asserts the bytes contain `DRI` + `RSTn`.
-4. **Custom `DAC` conditioning** (non-default `L`/`U`/`Kx`) round-trips.
+4. **Custom `DAC` conditioning** (`ddl`). Compare the [six-block sample](../notes/2026-12-17-scanned-images-and-embedded-fonts.md#arithmetic-jpeg-conditioning)
+   with baseline decoding. Its +8 DC steps detect swapped L/U limits.
+   Check `0x31` directly as L = 1, U = 3. The checkerboard alone cannot
+   distinguish `Kx` values 5 and 6 (`ulfh`).
 5. `decodeImageRgba` — an arithmetic DCT image XObject decodes to RGBA.
 6. **Acceptance (redaction):** a partially-covered arithmetic `DCTDecode` image is
    decoded, covered pixels blacked, re-encoded — mirrors the existing

@@ -1,5 +1,7 @@
 # AutoTag annotation implementation plan
 
+> `4qhc.3` · [Inspect object references and tab order](../notes/2026-11-24-autotag-inference-verification.md#check-annotation-ownership).
+
 > `blmd.2` retains a repeated header if an annotation overlaps it.
 > See the [linked header check](../notes/2026-12-18-accessible-structure.md).
 

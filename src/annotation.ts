@@ -377,7 +377,8 @@ export class Annotation {
   get Hidden(): boolean { return (this.Flags & FLAG_HIDDEN) !== 0; }
   set Hidden(v: boolean) { this.Flags = v ? (this.Flags | FLAG_HIDDEN) : (this.Flags & ~FLAG_HIDDEN); }
 
-  /** /CA constant opacity in 0..1; undefined when absent. */
+  /** Stored /CA constant opacity in 0..1, or undefined when absent.
+   *  Assigning this value leaves an existing appearance stream unchanged. */
   get Opacity(): number | undefined {
     const a = this.doc.resolve(this.Dict.get('CA'));
     return typeof a === 'number' ? a : undefined;
@@ -1155,8 +1156,9 @@ function linkHighlightCode(mode: LinkHighlightMode): string {
   return LINK_HIGHLIGHTS[mode];
 }
 
-/** A /Link annotation. Exposes the parsed /A action (GoTo / URI) and, for GoTo
- *  links, the resolved destination (also covering an explicit /Dest). */
+/** A /Link annotation. Inspect Action and Dest independently. A link can
+ *  have a direct /Dest without an /A action. Highlight and BorderWidth
+ *  control viewer feedback and the border without changing the target. */
 export class LinkAnnotation extends Annotation {
   /** Viewer feedback on activation (/H). The PDF default is invert. */
   get Highlight(): LinkHighlightMode {
@@ -1193,14 +1195,14 @@ export class LinkAnnotation extends Annotation {
     this.touch();
   }
 
-  /** The link's /A action as structured data; undefined when absent or of an
-   *  unmodeled action type. */
+  /** Parsed /A action. A local GoTo resolves a name to its one-based page
+   *  and view. Absent, unsupported or unresolved actions return undefined. */
   get Action(): PdfAction | undefined {
     return parseAction(this.doc, this.Dict);
   }
 
-  /** The resolved GoTo destination from /Dest or an /A GoTo action; undefined
-   *  for URI links or unresolvable dests. */
+  /** Local target from /Dest or a GoTo action's /D. A named target retains
+   *  its name even when it cannot be resolved. A URI alone has no Dest. */
   get Dest(): OutlineDest | undefined {
     return parseDest(this.doc, this.Dict, (o) => this.doc.pageNumberOf(o));
   }
@@ -1829,8 +1831,9 @@ export interface MarkupOptions {
   color?: [number, number, number];
   /** /Contents body text. */
   contents?: string;
-  /** Opacity from 0 to 1. Highlights default to 0.4 and strokes to 1.
-   *  An opaque highlight can cover the text beneath its plain fill. */
+  /** Opacity from 0 to 1 for the generated appearance. Highlights store
+   *  0.4 by default so the text shows through. Strokes default to opaque
+   *  with no /CA entry. An explicit value, including 0 or 1, is stored. */
   opacity?: number;
 }
 
@@ -2545,9 +2548,11 @@ export function addPopup(doc: Document, page: Page, opts: PopupOptions): PopupAn
 
 /** Options for Page.AddLink. */
 export interface LinkOptions {
+  /** Clickable corners [left, bottom, right, top] in PDF page coordinates. */
   rect: [number, number, number, number];
-  /** The link's action. Any modelled action type; a link most often carries a
-   *  GoTo or URI, but a submit or reset action is equally legal. */
+  /** Any supported viewer action. Use a one-based page for a local GoTo
+   *  (default view Fit) or a non-empty string for a URI. Supply only finite
+   *  numbers for numeric view operands. */
   action: PdfAction;
   /** /Border width in points; default 0 (invisible). */
   border?: number;

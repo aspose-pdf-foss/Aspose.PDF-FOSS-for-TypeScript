@@ -1,5 +1,7 @@
 # AutoTag inference implementation plan
 
+> `4qhc.4` · [Compare heading, list and furniture decisions](../notes/2026-11-24-autotag-inference-verification.md#check-inferred-roles).
+
 > `blmd.1` classifies contents entries, notes and formulas before list inference.
 > See [current role and ownership checks](../notes/2026-12-18-accessible-structure.md).
 

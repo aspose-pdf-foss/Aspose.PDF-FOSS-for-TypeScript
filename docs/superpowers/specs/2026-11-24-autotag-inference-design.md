@@ -8,3 +8,14 @@ Keep automatic font ranking as the default. Offer bookmark-title matching on the
 Repeated furniture and watermarks are opt-in. Reuse the document's recurrence detector, restrict running headers and footers to the margins, and require positive watermark evidence for central content. Preserve the ink and avoid assigning one draw to competing structure elements.
 
 Verify structural roles, marked content, link ownership, false positives and reading order after saving and reopening a representative corpus.
+
+## Verification for 4qhc.4
+
+With `headingStrategy: 'thresholds'`, compare the dominant point size
+against one to six positive, strictly descending minima. The cutoff is
+inclusive and blocks longer than two lines are excluded. `lists` defaults
+to true. Marginal `furniture` and the `watermark` predicate are independent
+opt-ins. A recurring candidate needs at least two pages and at least half
+of the document.
+
+[Compare heading, list and furniture decisions](../notes/2026-11-24-autotag-inference-verification.md#check-inferred-roles).

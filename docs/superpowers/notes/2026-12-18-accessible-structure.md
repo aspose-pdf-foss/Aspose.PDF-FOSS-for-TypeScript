@@ -1,5 +1,9 @@
 # Accessible structure and logical XML verification
 
+For an explicitly authored tree, start with [the tagged PDF checks](2026-12-24-tagged-pdf.md)
+(`pjx`). They cover role resolution, parent links, typed attributes,
+page copies and PDF/UA findings independently of layout inference.
+
 Epic `blmd` connects [inferred roles](../../../README.md#infer-and-review-reading-order)
 to marked page content, joins [continued tables](../../../README.md#check-tables-across-page-breaks)
 and exports [logical XML](../../../README.md#export-tagged-pdf-structure-as-xml).
@@ -40,6 +44,11 @@ function and reopen the returned `pdf` before inspecting it.
   with the expected XML in the test.
 
 ## Check ownership and order
+
+For `4qhc.3` and `4qhc.4`, first [check annotation ownership](2026-11-24-autotag-inference-verification.md#check-annotation-ownership)
+and [compare inferred roles](2026-11-24-autotag-inference-verification.md#check-inferred-roles).
+An annotation count measures new attachments in that pass. Reopen the
+document to inspect reused owners and structure-based tab order.
 
 When a region crosses streams, check [every affected MCID](2026-12-18-extraction-fidelity.md#styles-and-content-streams).
 `MarkContent` returns the first one and assigns them all to the same element.

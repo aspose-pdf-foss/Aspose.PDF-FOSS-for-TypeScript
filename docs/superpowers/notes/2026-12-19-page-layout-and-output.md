@@ -33,6 +33,9 @@ page inherits `[0, 0, 200, 200]` from the same `/Pages` dictionary.
 4. Attempt a three-number box, `NaN` and infinity. Each should throw
    `TypeError` with the old value intact. Direct assignment preserves
    the order of four finite numbers, even reversed corners.
+5. Use [the print boundary checks](2026-12-19-composition-and-navigation.md#print-boundary-checks)
+   for the page-local defaults (`cjc`) and the missing-slot case in
+   the shared validator (`5q9q`).
 
 ## Within-page gaps
 

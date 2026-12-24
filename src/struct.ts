@@ -285,7 +285,9 @@ export class StructElement {
     return { A: toArr(this.Dict.get('A')), C: toArr(this.Dict.get('C')) };
   }
 
-  /** The marked-content references (/K integers, MCR dicts, OBJR dicts). */
+  /** Direct references from /K integers, MCR dictionaries and OBJR
+   *  dictionaries. Use the owning page or Form's /StructParents key
+   *  with an MCID. An OBJR target has a singular /StructParent key. */
   get ContentItems(): ContentItem[] {
     return elementContentItems(this.doc, this);
   }
@@ -591,7 +593,8 @@ export class StructElement {
     tagAnnotation(this.doc, this, annotation);
   }
 
-  /** Interpreted /Table attributes (/A + /C merged), or undefined when none. */
+  /** Table attributes, or undefined without a Table owner. Direct fields
+   *  take precedence over classes. Missing spans in this view default to 1. */
   get TableAttributes(): TableAttributes | undefined {
     return readTable(this.doc, this.Root, this.Dict);
   }
@@ -602,7 +605,8 @@ export class StructElement {
     writeTable(this.doc, this.Dict, attrs);
   }
 
-  /** Interpreted /List attributes, or undefined when none. */
+  /** List attributes from this element and its classes, or undefined.
+   *  The PDF/UA-2 check can also inherit numbering from ancestor lists. */
   get ListAttributes(): ListAttributes | undefined {
     return readList(this.doc, this.Root, this.Dict);
   }
@@ -617,7 +621,8 @@ export class StructElement {
     return readLayout(this.doc, this.Root, this.Dict);
   }
 
-  /** Merge layout attributes into this element's /A. */
+  /** Merge layout attributes into /A. Setting a field to undefined removes
+   *  the direct key and can reveal a class value. Page artwork stays intact. */
   SetLayoutAttributes(attrs: Partial<LayoutAttributes>): void {
     writeLayout(this.doc, this.Dict, attrs);
   }

@@ -1,4 +1,4 @@
-# Verify JPEG optimization
+# Verify document and image optimization
 
 Issue `kqy` added the [opt-in JPEG pass](../../../README.md#downsample-photographs).
 Use fresh copies of each fixture and disable `dr`, `fonts`, `dedup` and
@@ -8,6 +8,36 @@ checking the pixel dimensions, page rendering and text.
 ```sh
 npm test -- test/imageusage.test.ts test/resample.test.ts test/imageopt.test.ts test/jpegencode.test.ts test/optimize.test.ts test/optimize-jbig2.test.ts test/control-optimize.test.ts
 ```
+
+## Measure the default passes
+
+For `doo`, run the [two-page example](../../../README.md#measure-optimization-savings)
+with a fresh document for each save mode. Both pages must extract `Sample`
+after reopening. Edit the text on page one and verify that page two still
+reads `Sample` even though the pages shared a content stream.
+
+| Measurement | Observed bytes |
+|---|---:|
+| Original classic save | 1,040 |
+| `dedup.bytesSaved` for one merged stream | 58 |
+| Classic save after deduplication | 912 |
+| `Save({ compressed: true })` after deduplication | 616 |
+
+Use the same save options on both sides to isolate optimization. The report
+adds the stream savings from each pass. The file also contains dictionaries,
+object headers and cross-reference data. Treat these sizes as observations
+for this fixture.
+
+Run `npm test -- test/optimize.test.ts test/optimize-dr.test.ts test/dedup.test.ts test/dedup-images.test.ts test/recompress.test.ts test/control-optimize.test.ts`.
+
+- Check `dr.removed` before counting font savings. Inspect `fonts` and
+  `skipped` for the retained glyphs and any incomplete usage scans.
+- Compare images with identical samples but different lossless encodings.
+  Check the smaller copy survives and shared masks allow a later merge.
+- Reopen a Flate stream with a predictor and compare the decoded bytes.
+  Recompression must preserve predictor parameters and skip larger results.
+- Run the same options through `OptimizeAsync`. Cancellation can leave
+  earlier changes in place. Reopen the original bytes before retrying.
 
 ## Measure both placements
 

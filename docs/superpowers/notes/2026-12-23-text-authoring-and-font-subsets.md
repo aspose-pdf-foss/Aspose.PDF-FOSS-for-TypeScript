@@ -6,9 +6,31 @@ and [embedding design](../specs/2026-06-23-font-embedding-subsetting-design.md)
 implementation. Run these from the repository root.
 
 ```sh
-npm test -- test/stamp-fonts.test.ts test/layout.test.ts test/textblock.test.ts test/richlayout.test.ts test/cluster-font-fallback.test.ts
+npm test -- test/stamp.test.ts test/stamp-fonts.test.ts
+npm test -- test/layout.test.ts test/textblock.test.ts test/richlayout.test.ts test/cluster-font-fallback.test.ts
 npm test -- test/sfnt.test.ts test/subset.test.ts test/fontembed.test.ts test/embedded-authoring.test.ts test/rich-run-features.test.ts
 ```
+
+## Stamp an existing page
+
+For `b3y`, run the [page number and watermark example](../../../README.md#stamp-text-on-a-page)
+on [`buildStampTarget()`](../../../test/helpers/build-stamp-target.ts).
+Set the first page's `CropBox` to `[5, 10, 295, 190]` and add a second
+Letter page before stamping. After a full save and reopen, check these
+results in `GetText()` and the decoded `Contents`.
+
+| Check | Expected result |
+|---|---|
+| Existing content | Page one still contains `Original` in Courier. Page two contains `Page 2`. |
+| Right alignment | `Page 1` measures 31.69 points in 10-point Helvetica. The matrix starts at (223.31, 30) so the baseline ends at (255, 30). |
+| Rotation | The midpoint of the `DRAFT` baseline is (150, 100). At 45 degrees its origin is about (72.07, 22.07). |
+| Removal | Only `DRAFT` has an ID. Removing `'draft'` returns 1. Save again and check that `Original` and `Page 1` remain. |
+
+Use the [single-line tests](../../../test/stamp.test.ts) to check reuse.
+Two Helvetica stamps share one WinAnsi Helvetica entry. With the same
+opacity below 1 they share one `/ExtGState` too. At opacity 1 a fresh
+stamp needs no `gs` operator. Repeat on `buildInheritedResourcesTarget()`
+to check that adding a font keeps inherited resources accessible.
 
 ## Measure and place a stamp
 

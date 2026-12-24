@@ -190,7 +190,8 @@ export class Page {
     return this.ownBox('BleedBox');
   }
 
-  /** Write /BleedBox into the page's own live dict. */
+  /** Store a copy of four finite coordinates on this page. Leaves the crop
+   *  and the other print boundaries unchanged. */
   set BleedBox(box: number[]) {
     this.Dict.set('BleedBox', checkBox('BleedBox', box));
     this.doc.markModified();
@@ -201,7 +202,8 @@ export class Page {
     return this.ownBox('TrimBox');
   }
 
-  /** Write /TrimBox into the page's own live dict. */
+  /** Store the finished page corners on this page. The stored coordinates
+   *  stay fixed when CropBox changes. */
   set TrimBox(box: number[]) {
     this.Dict.set('TrimBox', checkBox('TrimBox', box));
     this.doc.markModified();
@@ -212,7 +214,8 @@ export class Page {
     return this.ownBox('ArtBox');
   }
 
-  /** Write /ArtBox into the page's own live dict. */
+  /** Store the artwork boundary on this page without moving or clipping
+   *  any page content. */
   set ArtBox(box: number[]) {
     this.Dict.set('ArtBox', checkBox('ArtBox', box));
     this.doc.markModified();
@@ -398,7 +401,9 @@ export class Page {
     return addPrinterMarks([this], options);
   }
 
-  /** Fill each quad in {@link MarkupOptions}. Defaults to yellow at 0.4 opacity. */
+  /** Fill each quad in {@link MarkupOptions} with translucent yellow by
+   *  default. Set `opacity` at creation to override 0.4. A value of 1
+   *  can hide the text beneath the fill. */
   AddHighlight(opts: MarkupOptions): MarkupAnnotation {
     return addHighlight(this.doc, this, opts);
   }
@@ -418,7 +423,9 @@ export class Page {
     return addSquiggly(this.doc, this, opts);
   }
 
-  /** Add a /Link annotation with an internal GoTo or external URI action. */
+  /** Attach a /Link with a PdfAction over an existing page region. Local
+   *  GoTo pages start at 1. The default border width is zero. This writes
+   *  no caption or appearance stream. */
   AddLink(opts: LinkOptions): LinkAnnotation {
     return addLink(this.doc, this, opts);
   }
@@ -615,8 +622,11 @@ export class Page {
    *  `/Differences` and the base encoding, including StandardEncoding.
    *  For Type 0 fonts, Adobe collection tables fill gaps by CID when available.
    *  Reading order follows vertical columns top to bottom and right to left.
-   *  Use raw mode for drawing order.
-   *  Pass `{ actualText: true }` to use marked-content replacement strings.
+   *  Raw mode follows drawing order. Grid mode aligns columns using a
+   *  fixed pitch. Rectangle and CropBox filters use both endpoints of
+   *  each glyph advance in unrotated page coordinates.
+   *  With `actualText: true`, emit the outermost replacement once per
+   *  span. Excluding any glyph in a span excludes the entire replacement.
    *  Returns "" for pages with no text-showing operators.
    *
    *  `glyphRecovery` matches eligible symbolic TrueType glyphs against
@@ -682,7 +692,8 @@ export class Page {
     return stackColumns(this.doc, this, true);
   }
 
-  /** Read paragraphs down each column, optionally joining continuations on this page. */
+  /** Read paragraphs in column order. Set joinContinuations to follow
+   *  column breaks on this page. Only unjoined paragraphs support Align. */
   GetParagraphs(options?: ParagraphReadOptions): EditableParagraph[] {
     return readParagraphs([this], options);
   }
@@ -798,7 +809,9 @@ export class Page {
 
   /** Stamp one line at baseline anchor (x, y) in PDF user space, preserving
    *  existing content. The anchor defaults to the left end of the line.
-   *  Use `align` to anchor its centre or right end. Use {@link AddTextBlock}
+   *  Use `align` to anchor its centre or right end. Rotation is about
+   *  that anchor. The default 12-point Helvetica stamp draws over prior
+   *  content. Set `behind` for an underlay. Use {@link AddTextBlock}
    *  for wrapping. Without `fallbackFonts`, WinAnsi and unshaped embedded
    *  stamps silently skip characters the selected face cannot encode.
    *  For an embedded font, {@link StampOptions.shape} (with `dir`/`script`/
@@ -1060,9 +1073,11 @@ export class Page {
    *  widget appearances. Text and text clips use the viewer's fonts. Vertical runs
    *  position a tspan per glyph. Axial and radial shadings use native SVG
    *  gradients. Pattern fills on outline text use a temporary glyph clip.
-   *  Tiling patterns and soft masks use SVG patterns and masks. CSS handles
-   *  blending and isolation. Group opacity can isolate an inner blend from
-   *  the page. SVG omits the luminosity mask backdrop and treats knockout
+   *  Patterned strokes clip to filled outlines. An empty outline can
+   *  leave the pattern unclipped. Tiling patterns and soft masks use SVG
+   *  patterns and masks. CSS handles blending and isolation. Group opacity
+   *  can isolate an inner blend from the page. SVG omits the luminosity
+   *  mask backdrop and treats knockout
    *  groups as ordinary groups. Use {@link ToImage} for those effects.
    *  For function and mesh shadings use Document.ToSvgBundle
    *  to obtain PNG patches in place of the standalone gray fallback. */
@@ -1160,7 +1175,10 @@ export class Page {
    *  transparent or a normalized RGB or RGBA color.
    *  The built-in renderer clips shading and tiling fills to available
    *  glyph outlines. If it cannot build that clip, it falls back to solid
-   *  text. It may skip unsupported content. A custom `backend`
+   *  text. It applies group opacity once even when /I is omitted.
+   *  Non-isolated blends can see the parent backdrop. See {@link ToSvg}
+   *  for differences in SVG output. The renderer may skip unsupported
+   *  content. A custom `backend`
    *  receives a plaintext snapshot of the entire document. Its errors propagate. */
   ToImage(options?: ImageOptions): Uint8Array {
     return renderPageToPng(this.doc, this, options);
@@ -1276,9 +1294,10 @@ export class Page {
     scalePage(this.doc, this, factor);
   }
 
-  /** Strip text-show operators and associated marked-content ActualText from the
-   * page and the Forms it draws. A clipping text show refuses the entire edit.
-   * Scope and limitations are described under "Remove page text" in the README. */
+  /** Remove text shows and associated marked-content ActualText on this
+   *  page and in the Forms it draws. Clipping text prevents the edit.
+   *  Annotation appearances, patterns, structure and metadata can still
+   *  contain text. Use redaction for sensitive content. */
   RemoveAllText(): void { removeAllText(this.doc, this); }
 
   /** Immediately redact rectangles `[x0, y0, x1, y1]` in PDF user space.
@@ -1286,9 +1305,10 @@ export class Page {
    *  paths, then paint an opaque marker. A rotated or skewed image uses
    *  pixel centers inside or on the mapped rectangle. Axis-aligned scaling
    *  and translation round coverage out to whole pixels.
-   *  For partial JPEG coverage,
-   *  reconstruct the image (including all progressive scans) and write
-   *  an 8-bit DeviceRGB replacement, even for 12-bit DCT input.
+   *  Partial JPEG coverage requires decoding the image, including all
+   *  progressive scans. Covered pixels become opaque black regardless of
+   *  marker colour. The replacement uses Flate-compressed 8-bit DeviceRGB
+   *  even for 12-bit DCT input. Other draws can retain the original JPEG.
    *  Partially covered inline images stay inline with Flate compression.
    *  For supported unmasked sample layouts, covered components become
    *  zero and uncovered samples retain their values. For stencils, covered

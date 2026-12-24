@@ -2,7 +2,9 @@
 
 **Issue:** aspose-pdf-foss-for-ts-cjc
 **Date:** 2026-06-11
-**Status:** Implemented.
+**Status:** Implemented in `2a2026d7` and `26b4b058`. See the
+[print boundary example](../../../README.md#set-print-boundaries) and
+[saved-file checks](../notes/2026-12-19-composition-and-navigation.md#print-boundary-checks).
 
 ## Goal
 
@@ -44,14 +46,16 @@ set BleedBox(box: number[]) {
 // TrimBox and ArtBox identical, with their own keys
 ```
 
-Setters reuse the existing `checkBox` validator from 31b: the value must
-be an array of exactly 4 finite numbers, else `TypeError` and the dict is
-untouched; on success a defensive copy is stored in the live page dict.
+The setters share `checkBox` with `31b`. Supply a dense array of four
+finite numbers. Each write stores a copy, leaves `Rect` unchanged and
+marks the document modified. An explicit boundary keeps its coordinates
+when the crop changes.
 
 ## Error handling
 
-- Invalid setter input → `TypeError`, dict unmodified (same message shape
-  as 31b: `"<key> must be [llx, lly, urx, ury] (4 finite numbers)"`).
+- A wrong length or invalid entry in a dense array raises `TypeError`
+  before mutation. A missing slot can pass `every` and break serialization
+  later (`5q9q`).
 - Malformed stored values are not errors: the getter falls back to
   CropBox, consistent with the tolerant getters elsewhere in `Page`.
 

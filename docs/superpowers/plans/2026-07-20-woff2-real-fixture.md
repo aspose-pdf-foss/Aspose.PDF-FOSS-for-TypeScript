@@ -1,6 +1,8 @@
 # Real-world WOFF2 Regression Fixture Implementation Plan
 
-> **Historical plan.** `8me` added [size and flag checks](../notes/2026-12-18-font-sourcing.md#load-web-fonts-directly) after the first real fixture exposed oversized `glyf` records.
+> **Historical plan.** For `da9` see the [measured table differences](../specs/2026-07-20-woff2-real-fixture-design.md#measurement-pass)
+> and [current reconstruction checks](../notes/2026-12-18-font-sourcing.md#liberation-sans-reconstruction).
+> `8me` added bounds for compact glyph packing.
 
 > **For agentic workers:** REQUIRED SUB-SKILL: Use superpowers:subagent-driven-development (recommended) or superpowers:executing-plans to implement this plan task-by-task. Steps use checkbox (`- [ ]`) syntax for tracking.
 

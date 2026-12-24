@@ -895,9 +895,11 @@ export function* serializeLinearizedSteps(
 }
 
 export interface LinearizationCheck {
-  /** True when the input begins with a /Linearized parameter dictionary. */
+  /** True when the first object in the 1,024-byte header window contains
+   *  /Linearized. A damaged layout can still return true. */
   linearized: boolean;
-  /** Structural problems found while checking the layout and hint tables. */
+  /** Diagnostics include a missing header and problems with offsets, the
+   *  two cross-reference sections and the primary hint tables. */
   errors: string[];
 }
 

@@ -343,12 +343,6 @@ export function paintRedactionBoxes(
 // `export ... from` would create no local binding, and redactRegions calls it.
 export { sanitizeResources };
 
-/** Re-encode `stream` with the pixels under `rects` (device space) blanked, and
- *  register the result as a fresh copy-on-write image XObject, returning the new
- *  resource name. A rotated/skewed placement is handled by filling the mapped
- *  pixel polygon. Throws UnsupportedFeatureError when the image cannot be decoded
- *  (JPEG/JPX/JBIG2); that validation runs before `getOwned` is called, so a throw
- *  mutates nothing; `getOwned` returns the owned (copy-on-write) resource dict. */
 /** Number of sample components per pixel for a colorspace we can lay out from the
  *  image dict alone, or undefined when it can't be determined reliably (a bare
  *  non-device name — e.g. a `/Resources` colorspace reference — is ambiguous
@@ -388,6 +382,11 @@ function sampleRedactPlan(doc: Document, stream: PdfStream): { nc: number; bpc: 
   return { nc, bpc };
 }
 
+/** Register a private replacement for one partially covered draw and return
+ *  its resource name. Map page rectangles into pixel space before clearing.
+ *  ImageInfo.Decode() returns encoded JPEG bytes, so DCT images need the
+ *  RGBA path. Finish decoding and encoding before requesting the owned
+ *  resource dictionary. Other placements can still use the original. */
 function reencodeRedactedImage(
   doc: Document, getOwned: () => PdfDict, stream: PdfStream, ctm: Matrix, rects: Rect[],
 ): string {

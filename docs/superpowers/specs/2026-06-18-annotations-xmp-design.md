@@ -1,9 +1,16 @@
 # Annotations + XMP Metadata — Design Spec (Phase 3)
 
+> **Implementation guide (`crz`).** The [saved-file example](../notes/2026-12-19-interactive-actions-and-stamps.md#phase-3-annotation-and-metadata-checks)
+> checks the four original annotation families alongside the document
+> properties. See [link actions and destinations](../../../README.md#add-and-inspect-links)
+> and [metadata mirroring](../../../README.md#mirror-document-properties)
+> for the current public API.
+>
 > The [text markup example](../../../README.md#mark-up-text-on-a-page) shows
 > the shipped `vpm` API and the later popup option. See the [appearance and
 > flattening checks](../notes/2026-12-19-form-removal-and-flattening.md#text-markup-and-popup-windows)
-> for the current defaults and saved output.
+> for saved output. `byx` added the [0.4 highlight default](../notes/2026-12-19-form-removal-and-flattening.md#highlight-opacity)
+> while preserving explicit opacity and opaque stroke defaults.
 
 Date: 2026-06-18
 
@@ -31,7 +38,8 @@ Phase 3 delivers two independent tracks:
 2. **XMP metadata** — read and write the document-level XMP packet, kept
    consistent with `/Info`.
 
-The tracks share only this spec; they can be implemented in parallel.
+Annotation properties belong to the annotation dictionary. Changing
+the author of a text note leaves the document's Info and XMP authors alone.
 
 ## Goals
 
@@ -48,17 +56,17 @@ The tracks share only this spec; they can be implemented in parallel.
   fields auto-mirrored between `/Info` and XMP.
 - Use the library's XML and RDF readers and writers with zero runtime dependencies.
 
-## Non-goals (Phase 3)
+## Original scope and later additions
 
-- Annotation subtypes other than `Text`, `Link`, the text-markup family
-  (`Highlight`/`Underline`/`StrikeOut`/`Squiggly`), and `Stamp`. No `FreeText`,
-  `Ink`, `Line`, `Square`/`Circle`, `Polygon`/`PolyLine`, `Popup` management,
-  `Sound`/`Movie`/`Screen`, `Redact`, `3D`, or `RichMedia`. (`Widget`
-  annotations remain owned by the form code.)
-- Blend modes / transparency groups. Highlight appearances use a plain fill and
-  rely on `/CA` constant opacity (documented limitation).
-- Computing `/QuadPoints` from a text search, and annotation/field
-  **flattening** — both deferred to Phase 4.
+- The original families were Text, Link, text markup and Stamp. The
+  [current annotation guide](../../../README.md#create-and-search-annotations)
+  also covers shapes, ink, FreeText, popups and other subtypes.
+  Form code manages widgets.
+- Highlight appearances fill the quads and select a local graphics
+  state for opacity below one. [Group compositing](../notes/2026-12-18-page-rendering.md#group-opacity-with-omitted-isolation)
+  belongs to rendering.
+- [Text markup](../../../README.md#mark-up-text-on-a-page) takes
+  caller-supplied corners. Later work added [annotation and field flattening](../../../README.md#flatten-annotations-and-forms).
 - The original structured view covered Dublin Core, XMP basic and PDF.
   Later work added [custom properties](../../../README.md#edit-custom-xmp-properties)
   and [typed writes](2026-09-24-xmp-typed-writes-design.md).
@@ -82,49 +90,18 @@ escape hatch, so callers who relied on the old `PdfDict[]` can read
 
 ### Class hierarchy (`src/annotation.ts`)
 
-```ts
-class Annotation {
-  constructor(doc: Document, dict: PdfDict);   // live-dict handle
-  get Dict(): PdfDict;                          // raw escape hatch
-  get Subtype(): string;                        // read-only, from /Subtype
+The [current declarations](../../../src/annotation.ts) define the live
+handles. These are the members used by the original four families.
 
-  get Rect(): [number, number, number, number];
-  set Rect(r): void;                            // /Rect — 4 finite numbers
-  get Color(): [number, number, number] | undefined;
-  set Color(c): void;                           // /C — RGB 0..1, undefined deletes
-  get Contents(): string | undefined;
-  set Contents(s): void;                        // /Contents (text string)
-  get Name(): string | undefined;
-  set Name(s): void;                            // /NM (annotation name)
-  get ModDate(): Date | string | undefined;
-  set ModDate(d): void;                         // /M
-  get Flags(): number;
-  set Flags(n): void;                           // /F bitfield
-  get Print(): boolean;  set Print(b): void;    // /F bit 3 (value 4)
-  get Hidden(): boolean; set Hidden(b): void;   // /F bit 2 (value 2)
-  get Opacity(): number | undefined;
-  set Opacity(a): void;                         // /CA — 0..1
-}
-
-class TextAnnotation extends Annotation {        // /Subtype /Text
-  get Icon(): string | undefined;  set Icon(s): void;   // /Name
-  get Open(): boolean;             set Open(b): void;    // /Open
-}
-
-class LinkAnnotation extends Annotation {        // /Subtype /Link
-  get Action(): LinkAction | undefined;          // parsed from /A (URI / GoTo)
-  get Dest(): OutlineDest | undefined;           // parsed from /Dest (reuses outline.ts parseDest)
-}
-
-class MarkupAnnotation extends Annotation {      // /Highlight|/Underline|/StrikeOut|/Squiggly
-  get MarkupType(): 'highlight' | 'underline' | 'strikeout' | 'squiggly';
-  get QuadPoints(): number[];  set QuadPoints(q): void;  // /QuadPoints (8*n)
-}
-
-class StampAnnotation extends Annotation {       // /Subtype /Stamp
-  get StampName(): string | undefined;  set StampName(s): void;  // /Name
-}
-```
+| Handle | What to read or edit |
+|---|---|
+| `Annotation` | `Subtype` is read-only. `Dict` references the live dictionary. `Rect` returns four corners or `undefined` for a missing or malformed entry. Assign four numbers to replace it. |
+| Common properties | `Color` is an RGB triple. `Contents`, `Name` and `ModDate` map to `/Contents`, `/NM` and `/M`. `Opacity` reads the stored `/CA`. Assigning `undefined` clears the corresponding entry. |
+| Flags | `Flags` is an integer bitmask. `Print` and `Hidden` edit bits with values 4 and 2 independently. |
+| `TextAnnotation` | `Icon` maps to `/Name`, `Open` controls the popup state and `Author` maps to `/T`. |
+| `LinkAnnotation` | Read `Action` (`PdfAction`) and `Dest` (`OutlineDest`) independently. Either can be `undefined`. Edit `Highlight` and `BorderWidth` without changing the target. |
+| `MarkupAnnotation` | Read `MarkupType` and assign `QuadPoints` in groups of eight numbers. |
+| `StampAnnotation` | `StampName` edits `/Name`. Changing it leaves existing artwork in place. |
 
 Validation matches `stamp.ts`/`page.ts` style: setters throw `TypeError` on
 non-finite numbers, wrong array lengths, or out-of-range colors/opacity. Date
@@ -165,12 +142,14 @@ interface TextNoteOptions {
 }
 interface LinkOptions {
   rect: [number, number, number, number];
-  action: GoToAction | UriAction;
+  action: PdfAction;
   border?: number;        // border width in points; default 0 (invisible)
+  highlight?: LinkHighlightMode; // default 'invert'
 }
+type LinkHighlightMode = 'invert' | 'none' | 'outline' | 'push';
 type GoToAction = { type: 'goto'; page: number; view?: OutlineView };
 type UriAction  = { type: 'uri'; uri: string };
-type LinkAction = GoToAction | UriAction;       // also the LinkAnnotation.Action read type
+type LinkAction = PdfAction;                    // deprecated compatibility alias
 // `view` reuses outline.ts's OutlineView; GoTo dests are encoded via encodeDest.
 
 interface MarkupOptions {
@@ -211,7 +190,14 @@ the underlying dictionaries. Setters mark the document modified.
 Removal detaches surviving replies and cleans up structure and visibility
 references. Reacquire the handle after opening the saved bytes.
 
-The four methods share `addMarkup`. It computes `/Rect` across all
+`AddLink` (`c9p`) encodes the [viewer action](../../../src/actions.ts)
+before creating the annotation. It writes `/A` and `/Border [0 0 width]`
+and omits `/H` for the default feedback. A local page starts at 1 and
+defaults to `Fit`. On import, `Dest` can retain a name even if the
+page cannot be found. A direct `/Dest` without `/A` leaves `Action`
+undefined. Neither getter activates the link.
+
+The four text-markup methods share `addMarkup`. It computes `/Rect` across all
 points, sets `/QuadPoints` and installs a normal appearance when both
 dimensions are positive. Assigning `QuadPoints` later writes a copy of
 the new points and marks the document modified. The rectangle and
@@ -222,6 +208,10 @@ appearance retain their previous values.
 - `rect` / `quads` / `color` must be finite numbers of the right length →
   `TypeError`.
 - `quads.length` must be a positive multiple of 8 → `TypeError`.
+- `AddLink` raises `RangeError` for an invalid local page and `TypeError`
+  for an empty URI, invalid highlight mode or negative or non-finite
+  border width. Validate numeric view operands before calling it
+  ([`2fig`](../notes/2026-12-19-interactive-actions-and-stamps.md#local-links-and-uri-actions)).
 - `AddStamp` requires exactly one appearance source. Zero or multiple
   sources throw `TypeError`. The image branch builds the image before
   modifying the page's annotation list.
@@ -398,8 +388,10 @@ TDD with vitest; fixtures built programmatically in `test/helpers/`.
   `parseContentStream` and assert the expected fill/stroke/`Do` operators and
   `/BBox`; assert highlight uses `/CA`; assert image stamps register an XObject
   reachable by the existing image extractor.
-- **Links:** assert `/A /URI` and `/A /GoTo /D` (and the `LinkAnnotation.Action`/
-  `.Dest` read side, reusing `outline.ts` dest resolution).
+- **Links.** Check `/S /URI` and `/S /GoTo` in the action dictionary.
+  Compare [explicit, named and direct targets](../notes/2026-12-19-interactive-actions-and-stamps.md#local-links-and-uri-actions)
+  after reopening. [Edit border width and feedback](../../../test/annot-link-style.test.ts)
+  without altering the destination.
 - **XMP:** craft fixtures with and without an existing packet; assert
   `GetXmp()` parses dc/xmp/pdf fields and ordered `dc:creator`/`dc:subject`;
   assert `buildXmp` round-trips through `readXmp`; assert malformed XMP reads
@@ -414,10 +406,9 @@ New helpers: `test/helpers/build-annot-target.ts`, `test/helpers/build-xmp-pdf.t
 - `index.ts` exports `Annotation`, `TextAnnotation`, `LinkAnnotation`,
   `MarkupAnnotation`, `StampAnnotation`, the option interfaces, `XmpMetadata`,
   and `XmpUpdate`.
-- README: add "Annotations" and "XMP metadata" subsections; update the Features
-  list and API-overview table; note the **breaking change** to
-  `Page.Annotations` and the new error cases; remove annotations/XMP from the
-  Limitations section as appropriate.
+- The README covers [annotation handles](../../../README.md#create-edit-and-remove-a-note),
+  [links](../../../README.md#add-and-inspect-links) and
+  [XMP metadata](../../../README.md#read-and-write-xmp-metadata).
 
 ## Files
 

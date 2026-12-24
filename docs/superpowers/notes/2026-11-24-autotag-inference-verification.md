@@ -4,6 +4,48 @@ For the later `blmd` checks, see [inferred roles, continued tables and
 logical XML](2026-12-18-accessible-structure.md). The corpus below predates
 those additions.
 
+## Check annotation ownership
+
+Run the [linked paragraph example](../../../README.md#tag-a-heading-and-its-linked-paragraph)
+for `4qhc.3`. Reopen the result. Expect `H1` and `P` at the top level and
+a `Link` under `P`. Check the link's object reference (`OBJR`) points to
+the page annotation and its `StructParent` key maps back to that owner.
+This example sets `/Tabs /S` and reports one new annotation. Repeat with
+`force: true` and the same options. The owner and key should survive and
+the new annotation count should be zero.
+
+Use [the placement tests](../../../test/autotag-annotations.test.ts) to
+compare two links on a line, links in a multiline cell, an annotation-only
+page and a link with separated quad points. Check reading order from
+the text anchors. A popup, printer mark or hidden annotation can appear
+on a page with structure-based tab order without gaining a structure
+element. Check rendered pages and page text as well as the tag tree.
+
+## Check inferred roles
+
+For `4qhc.4` compare the same document under each heading strategy.
+Use [the heading fixtures](../../../test/autotag-heading.test.ts) for
+the following checks.
+
+- With `headingThresholds: [18, 12]` and `headingStrategy: 'thresholds'`,
+  sizes 18, 17.9, 12 and 11.9 produce `H1`, `H2`, `H2` and `P`.
+  A three-line block at 18 points stays a paragraph.
+- With `headingStrategy: 'outline'`, compare a unique title on its
+  destination page with repeated text and conflicting bookmark depths.
+  Keep ambiguous matches as paragraphs.
+- Inspect `L`, `LI`, `Lbl` and `LBody` in reading order. Count nested lists
+  separately. Repeat with `lists: false` and check the surrounding text.
+- On four pages, place a matching header on at least two pages. Enable
+  `furniture` and check the artifact's subtype. Keep repeated column
+  headings in their table. For central `DRAFT` text also supply
+  `watermark: text => text === 'DRAFT'` and check the rendered ink survives.
+
+```sh
+npm test -- test/autotag-annotations.test.ts test/autotag-heading.test.ts test/autotag-list.test.ts test/autotag-list-table.test.ts test/autotag-furniture.test.ts test/autotag-mcid.test.ts test/autotag-reading-order.test.ts
+```
+
+## Original corpus results
+
 The automated AutoTag tests construct PDFs with explicit expected role trees. They exercise outline and threshold headings, ambiguous titles, split marker/body text, nested and wrapped lists, table boundaries, annotated items, interleaved drawing streams, pagination artifacts and caller-confirmed watermarks. The combined document checks logical order after reopening, along with extracted text and rendered pixels.
 
 For a separate producer corpus, AutoTag ran with furniture detection enabled on six untagged PDFs in the Go reference testdata. Each of the 19 pages retained the same extracted text and the same SHA-256 hash of its rendered image at scale 0.35 after saving and reopening. The post-tag structure roles and logical text also matched across reopening.

@@ -5,7 +5,9 @@
 > warning even when `Passed` is true.
 
 **Date:** 2026-06-26
-**Status:** Approved (design); plan pending
+**Status:** Implemented (`pjx.5`). See the [README example](../../../README.md#check-pdfua-findings) and
+[verification checks](../notes/2026-12-24-tagged-pdf.md#pdfua-reports).
+The validator defaults to part 1. Inspect warnings even when there are no errors.
 **Issue:** aspose-pdf-foss-for-ts-pjx.5 (S5)
 **Scope:** Fifth sub-project of the "Tagged PDF / accessibility" epic (Phase 9).
 
@@ -24,14 +26,10 @@ layer:
 - A content walk ([text.ts](../../../src/text.ts) `visitContent`) that emits
   glyph and image events, each glyph tagged with its active `/MCID`.
 
-What is missing is any way to **validate** a tagged document against PDF/UA-1
-(ISO 14289-1) requirements. This sub-project adds a curated, machine-checkable
-subset of those rules and a query API to run them.
-
-The library is pure TypeScript with no rendering and zero runtime dependencies,
-so rules requiring human judgment or visual rendering are out of scope. The
-target is the set of rules that are **objectively decidable** from the tag tree,
-catalog, metadata, and content streams.
+The validator checks a subset of PDF/UA-1 by default. Part 2 adds
+namespace, structure, font, annotation and other checks. Rules use
+the tree, catalog, metadata and content streams. Human judgment and
+visual inspection remain separate.
 
 ## Goals
 
@@ -46,11 +44,11 @@ catalog, metadata, and content streams.
    page content (warning severity, so heuristic false positives never fail the
    report).
 
-## Non-goals (future issues)
+## Scope of the original part 1 rules
 
-- Path-painting untagged-content detection (the content walk emits no path
-  events).
-- Table header / `Headers` attribute association and reading-order correctness.
+- The [current content check](../notes/2026-12-18-authoring.md#painted-paths-and-pdfua)
+  includes fills and strokes. Part 2 also checks table header connectivity.
+- Human review still covers reading order and the meaning of table headers.
 - Link-text adequacy and any semantic-quality judgment.
 - Anything requiring rendering or human review.
 - Auto-remediation (this sub-project only reports; it never mutates).
@@ -79,13 +77,14 @@ facade method — inconsistent with the rest of the live-handle API.
 
 ```ts
 // document.ts
-ValidatePdfUa(): ValidationReport;
+ValidatePdfUa(part?: PdfUaPart, options?: OperationControlOptions): ValidationReport;
+ValidatePdfUaAsync(part?: PdfUaPart, options?: OperationControlOptions): Promise<ValidationReport>;
 
-// structvalidate.ts
+// validation.ts
 type Severity = 'error' | 'warning';
 
 interface ValidationIssue {
-  rule: string;            // stable id, e.g. 'FigureAlt'
+  rule: string;            // stable id, e.g. 'IllustrationAlt'
   severity: Severity;
   message: string;         // human-readable description
   clause?: string;         // ISO 14289-1 / Matterhorn reference
@@ -112,9 +111,8 @@ class ValidationReport {
 | `DisplayDocTitle` | error | catalog `/ViewerPreferences /DisplayDocTitle === true` | §7.1 (Matterhorn 07-001) |
 | `Suspects` | warning | `/MarkInfo /Suspects` is not `true` | Matterhorn 01-005 |
 
-`DisplayDocTitle` reads the catalog directly inside the rule; no new public
-`ViewerPreferences` accessor is added (YAGNI — can be promoted later if other
-features need it).
+The rule reads the catalog directly. Set `doc.DisplayDocTitle = true`
+and supply a title through `SetMetadata` when authoring.
 
 ### Tree-walk (deterministic)
 
@@ -144,16 +142,12 @@ either numbered or unnumbered headings are used, not mixed.
 
 | id | severity | check | reference |
 |---|---|---|---|
-| `UntaggedContent` | warning | a page bears glyphs or images with `mcid === undefined` that are not inside an `/Artifact` marked-content scope | Matterhorn 01-006 |
+| `UntaggedContent` | warning | Unmarked text, images or painted paths outside artifacts | Matterhorn 01-006 |
 
-This rule walks each page's content via `visitContent` and flags any glyph or
-image event that is neither tagged (has an `mcid`) nor inside an artifact scope.
-Emitted at `warning` severity because the artifact/real-content distinction is
-heuristic and legitimately-artifacted content patterns can produce false
-positives. The check is scoped to **text and image** content — the two event
-types the walk emits; path-painting content is not observable and is a
-documented limitation / future issue. One issue is emitted per offending page
-(located by `page`), not one per glyph.
+An MCID must resolve through the parent tree. Report one warning per
+affected page. See the [painted path checks](../notes/2026-12-18-authoring.md#painted-paths-and-pdfua)
+for the effect of valid tags and artifacts. Check identification warnings
+even when the document [passes the error checks](../../../README.md#check-pdfua-findings).
 
 ## text.ts change (additive)
 

@@ -61,6 +61,10 @@ npm test -- test/serializer-compressed.test.ts test/linearize-serialize.test.ts 
 
 ## H1 · Compressed Fast Web View
 
+Start with [the classic and compressed measurements](2026-12-24-fast-web-view.md)
+for `cu8`. The two examples show when packing can increase file size
+and how to distinguish a header match from a valid layout.
+
 Run the [save example](../../../README.md#save-a-compressed-pdf-for-fast-web-view)
 on an unsigned plaintext PDF. Check the resulting file before reopening it.
 

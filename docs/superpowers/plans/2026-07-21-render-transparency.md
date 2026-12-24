@@ -3,6 +3,7 @@
 > [Current rendering checks](../notes/2026-12-18-page-rendering.md#patterns-masks-and-blends)
 > document the shipped `a6i` behaviour. A `/BM` array uses its first name,
 > only raster luminosity masks use `/BC`, and soft mask `/TR` is ignored.
+> `bbu` added [group compositing with omitted or false `/I`](../notes/2026-12-18-page-rendering.md#group-opacity-with-omitted-isolation).
 > `076` added raster knockout and `0k7` verified selected SVG output in Chrome and resvg.
 > See the [renderer checks](../notes/2026-12-18-page-rendering.md#knockout-groups).
 
@@ -1219,7 +1220,10 @@ function strokeClipMask(path: Path, ctm: Matrix, style: StrokeStyle, w: number, 
   }
 ```
 
-In `SvgSink`, emit a `<clipPath>` whose child is the path stroked rather than filled:
+**Superseded by `csi` (`8acbf3ff`).** The historical code below produced
+an empty clip for a straight line. [`SvgSink.clipToStroke`](../../../src/svgrender.ts)
+now clips to filled outline polygons. See [the band and dash-gap checks](../notes/2026-12-18-page-rendering.md#patterned-stroke-clips)
+for the separate empty-outline issue (`kzcu`).
 
 ```ts
   clipToStroke(path: Path, ctm: Matrix, style: StrokeStyle): void {

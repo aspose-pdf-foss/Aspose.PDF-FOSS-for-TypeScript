@@ -12,3 +12,13 @@ A page-level option could align annotations on one page. Incoming links and shar
 Plan annotation geometry from the page that owns it and destination coordinates from the page they target. Cover rectangles, quadpoints, vertices, line endpoints, free-text callouts and ink strokes. Keep appearance streams in their own local coordinates. Preserve the zoom and null operands of an explicit destination. Update each distinct local destination array once, including one shared by a link, bookmark and named destination.
 
 Use the existing geometry tests to guard Page.Resize defaults. Exercise different crops, rotation, incoming links and invalid geometry through Document.ResizePages, including save and reopen.
+
+## Verification for 4qhc.1
+
+Map inset differences as distances. Scale a line leader perpendicular
+to its line and keep its sign. For unequal axis scales, a line with
+coincident ends has no defined normal (`m04r`). See the [reproduction](../notes/2026-11-24-review-prepress-verification.md#repeat-the-proof).
+Retain explicit print boxes and local appearance coordinates. An empty
+selection with a valid box has no effect.
+
+[Check incoming targets and signed line leaders](../notes/2026-12-19-composition-and-navigation.md#follow-a-link-across-a-resize).

@@ -171,7 +171,6 @@ Coordinates below start at the top left.
 | `constantAlphaPdf()` | Half-opacity red on white gives about (255, 128, 128) at (100, 100). Check SVG for `fill-opacity="0.5"`. |
 | `luminositySoftMaskPdf()` | Red at (50, 100), white at (150, 100). Verify that the SVG references its luminance mask. |
 | `blendModePdf('Multiply')` | Red over mid-gray gives about (128, 0, 0) at (50, 50). Screen gives (255, 128, 128). Check the CSS spelling of `ColorDodge` separately. |
-| `nonIsolatedGroupPdf()` | With group opacity 0.5 the overlap at (80, 120) and single coverage at (30, 170) both read (255, 128, 128). Applying opacity twice gives (255, 64, 64) in the overlap. Repeat with explicit `/I false` and `/I true`. |
 
 To distinguish alpha from luminosity, use the [black mask after a save
 and reopen](../../../test/svg-mask-render.test.ts). Opaque black reveals
@@ -179,6 +178,61 @@ red in alpha mode and hides it in luminosity mode. The [raster mask](../../../sr
 uses `/BC` for the uncovered part of a luminosity mask. The [SVG writer](../../../src/svgrender.ts)
 selects the mask type without adding that backdrop. Neither evaluates
 the soft mask's `/TR`. See the [output comparison](../../../README.md#compare-patterns-and-soft-masks).
+
+### Patterned stroke clips
+
+For `csi`, run `strokePatternPdf()` from the [pattern fixtures](../../../test/helpers/build-transparency-fixtures.ts).
+It strokes a horizontal line through the centre of a 100 × 100 page
+with a solid blue tile. [The interpreter](../../../src/pagerender.ts)
+clips before painting the pattern. Both sinks use [the same outline](../../../src/strokegeom.ts).
+
+1. In `ToSvg()`, find the clip referenced by the tiled rectangle.
+   The [SVG test](../../../test/svgrender.test.ts) checks that the filled
+   path contains (50, 50) and excludes (50, 10). A line with only a
+   stroke width has no area for SVG clipping.
+2. Compare the [raster samples](../../../test/raster-transparency.test.ts)
+   with the [recorded browser result](../../../test/fixtures/svg/PROVENANCE.md#stroke-shaped-clips-are-ignored--fixed).
+   The centre is blue and the upper point is white. The browser PNG
+   came from `otk` after the `csi` fix.
+3. For `kzcu`, insert `[1 200] 2 d` before `0 50 m`. The entire line
+   lies in a dash gap. Both raster points turn white. In the current
+   [SVG sink](../../../src/svgrender.ts) an empty polygon list returns
+   without installing a clip, leaving a page-covering tiled rectangle.
+   Replacing the path with `0 50 m 0 50 l S` gives the same result.
+
+### Soft mask transfer and backdrop checks
+
+Start each comparison with a fresh `luminositySoftMaskPdf()` from the
+[transparency fixtures](../../../test/helpers/build-transparency-fixtures.ts).
+Change the dictionary inside `/SMask`. Compare the output of `ToSvg()`
+and sample `ToImage()` at (50, 100) and (150, 100).
+
+| Bead | Change from the control | Observed on `d41be34a` |
+|---|---|---|
+| `i20c` | Keep the white and black halves. Add `/TR << /FunctionType 2 /Domain [0 1] /C0 [1] /C1 [0] /N 1 >>` to invert coverage. | The samples stay red and white instead of swapping. Both inputs produce identical SVG. |
+| `lm3r` | Omit `0 g 100 0 100 200 re f` so the right half is unpainted. Compare `/BC [0]` with `/BC [1]` and leave out `/TR`. | The left sample stays red. The right changes from white to red in raster output. Both inputs produce identical SVG. |
+
+An opaque black rectangle hides the backdrop. Leaving the right half
+unpainted is what makes the second comparison sensitive to `/BC`.
+
+## Group opacity with omitted isolation
+
+For `bbu`, use [the two red squares](../../../README.md#check-group-opacity)
+from [the fixture builder](../../../test/helpers/build-transparency-fixtures.ts).
+Run `nonIsolatedGroupPdf()`, `nonIsolatedGroupPdf('false')` and
+`nonIsolatedGroupPdf('true')`. All three give (255, 128, 128) at
+(30, 170) and (80, 120). A regression that requires `/I true` to
+buffer the group darkens only the first two overlaps to (255, 64, 64).
+
+This tests whether [the renderer](../../../src/pagerender.ts) applies
+opacity once. Normal painting inside these groups gives the same answer
+with a transparent buffer. Use the [fractional case](#fractional-opacity-and-backdrop-removal)
+to exercise backdrop removal. The [SVG reference](../../../test/fixtures/svg/non-isolated-group.png)
+checks the simpler case with no inner blend.
+
+```sh
+npm test -- test/raster-transparency.test.ts test/svg-transparency.test.ts test/svg-golden.test.ts
+```
 
 ## Fractional opacity and backdrop removal
 
@@ -231,7 +285,8 @@ call the current SVG writer. The [offline pixel tests](../../../test/svg-golden.
 compare current PDF rasterization with recorded Chrome images. Follow
 [the generator procedure](../../../test/fixtures/svg/PROVENANCE.md#verify-current-output)
 to exercise current SVG under Chrome and resvg. A change to SVG alone
-can leave the offline pixel tests green.
+can leave the offline pixel tests green. The [fixture inventory check](../../../test/fixtures/svg/PROVENANCE.md#check-the-accepted-images)
+covers missing images and skipped regeneration (`zz03`).
 
 ### Group isolation
 

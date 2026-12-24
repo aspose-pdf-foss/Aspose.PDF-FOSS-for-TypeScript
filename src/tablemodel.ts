@@ -114,10 +114,14 @@ export class Table {
    *  when a document-level result joins several page slices. */
   angle = 0;
 
-  /** Remove the content owned by this single-page detected table at its original angle. */
+  /** Remove a single-page table identified by Page.GetTables(). For a
+   *  supported tagged table also detach its subtree and release its MCIDs.
+   *  Read fresh handles after editing. */
   Remove(): void { editDetectedTable(this); }
 
-  /** Redraw within this table's original oriented rectangle. Preflight errors leave the page intact. */
+  /** Fit a builder within the captured rectangle. Untagged tables retain
+   *  their angle. Supported tagged tables retain their reading position.
+   *  Ownership or redraw failures leave page and structure intact. */
   Replace(builder: TableBuilder): void {
     if (!builder) throw new TypeError('Replace requires a table builder');
     editDetectedTable(this, builder);

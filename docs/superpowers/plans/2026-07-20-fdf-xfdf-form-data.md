@@ -1,5 +1,9 @@
 # FDF / XFDF Form-Data Import & Export Implementation Plan
 
+> For `e1p`, use the [current field mapping](../specs/2026-07-20-fdf-xfdf-form-data-design.md#import-value-mapping)
+> and [round-trip checks](../notes/2026-12-18-form-template-editing.md#fdf-and-xfdf-field-values)
+> for empty selections, radio states and rich-text appearances.
+>
 > `73p` added [annotation exchange](../specs/2026-07-20-xfdf-annotation-roundtrip-design.md)
 > to both containers. Set `annotations: true` in both directions and
 > [check the annotation report](../notes/2026-12-21-review-consolidation.md#exchange-annotations-in-data-files)

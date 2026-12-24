@@ -1,7 +1,7 @@
 # FDF / XFDF form-data import & export
 
 > **Current behaviour (upwl.6).** FDF, XFDF, JSON and XML exports can honor NoExport on request. The default still includes eligible values from flagged fields.
-> [README](../../../README.md#exclude-fields-from-form-data-exports) · [Verification](../notes/2026-12-18-form-template-editing.md#appearances-exports-and-saving)
+> [Field exchange](../../../README.md#import-and-export-form-data-fdf--xfdf) · [Verification](../notes/2026-12-18-form-template-editing.md#fdf-and-xfdf-field-values)
 
 Issue: `aspose-pdf-foss-for-ts-e1p`
 Follow-up `73p` added [annotation exchange](2026-07-20-xfdf-annotation-roundtrip-design.md).
@@ -26,7 +26,7 @@ Out of scope, deliberately:
   carry these to change a form's shape rather than fill it. Not modelled.
 - **Embedded JavaScript** (`/JavaScript` in the FDF dict) and page-level FDF
   data (`/Pages`, `/Differences`).
-- **Rich-text rendering.** `/RV` is transported verbatim; see below.
+- **Rich-text rendering.** The field appearance generator handles rendering after import.
 
 ## Architecture
 
@@ -103,24 +103,26 @@ by the *live* field's `Type`:
 |---|---|
 | `text` | `values[0] ?? ''` |
 | `checkbox` | `values.length > 0 && values[0] !== 'Off' && values[0] !== ''` — an absent or empty value is *unchecked*, not checked |
-| `radio` | `values[0] ?? ''` |
-| `choice` | multi-select → `values`; otherwise `values[0] ?? ''` |
+| `radio` | Resolve the widget state name through `radioValueOfState` to obtain the export value. |
+| `choice` | Pass an array for two or more values and `values[0] ?? ''` otherwise. |
 
-Assignment goes through the existing `Field.Value` setter. That is the whole
-point of routing through `formdata.ts`: the setter already validates options,
-flips `/AS` on widgets, and regenerates the appearance stream. Because it
-validates before mutating, a rejected value leaves the document untouched, so
-a partially-applied import never leaves a field in a half-written state.
+`Field.Value` validates the selection and updates widget state or appearance.
+A rejected value produces a skip. Other fields can still be applied.
+A multi-select field with one answer can therefore read back as a string.
+For an empty selection, FDF can produce an invalid empty option and XFDF
+can omit the field during import (`mqha`).
 
 `signature` and `pushbutton` fields are never assigned; a data file naming one
 produces a `skipped` entry.
 
 ### Rich text
 
-`/RV` is carried **verbatim** as an XHTML string — `<value-richtext>` in XFDF,
-`/RV` in FDF (string or stream on read; always a string on write). It is set
-directly on the field dict, not through the setter, and only when the same
-field's `/V` was applied successfully.
+Export carries XHTML as `<value-richtext>` in XFDF and a string in FDF.
+The FDF reader accepts a string-valued `/RV`. A stream-valued `/RV` can
+lose its markup (`txwq`). Import assigns `/RV` after the plain setter
+succeeds. The appearance may already have been built from the previous
+markup (`729j`). Check `RichTextValue` and run `Form.GenerateAppearances()`
+before saving.
 
 See [rich text fields](../../../README.md#create-file-selection-and-rich-text-fields)
 for appearance generation and fallback to `/V`.
@@ -148,7 +150,7 @@ interface ImportOptions { annotations?: boolean }
 interface ImportReport {
   /** Fully-qualified names of fields that were set. */
   imported: string[];
-  /** Fields present in the data file that were not applied. */
+  /** Parsed field entries that could not be applied. */
   skipped: { name: string; reason: string }[];
   /** /F from the data file, when present. */
   sourceFile?: string;
@@ -159,9 +161,10 @@ interface ImportReport {
 }
 ```
 
-Export skips `signature`, `pushbutton`, and `unknown` fields unconditionally —
-they carry no exportable value. It skips empty values (a `''` text or choice
-value, a checkbox or radio at `Off`) unless `includeEmpty` is set.
+Export always skips `signature`, `pushbutton` and `unknown` fields.
+Unless `includeEmpty` is set, the shared filter excludes empty lists,
+a single empty string and a single `Off` value. This also suppresses
+literal `Off` answers in text and choice fields (`7q8y`).
 
 Import **reports** `/F` and `/ID` rather than enforcing them. Whether a
 mismatch matters is the caller's policy, not the library's.
@@ -198,8 +201,8 @@ Structure: `%FDF-1.2` header, body objects, `trailer << /Root n 0 R >>`,
   flattens it, joining `/T` segments with `.`. The writer emits a **flat** list
   where each entry's `/T` is the full dotted name — legal, and what most
   producers emit.
-- `/V` is a name for checkbox and radio, a string for text and single-select
-  choice, and an array of strings for multi-select choice.
+- `/V` holds a name for a checkbox or radio button. Text and choice fields
+  use a string for a single answer and an array for multiple answers.
 
 ### XFDF
 
@@ -237,7 +240,8 @@ Structure: `%FDF-1.2` header, body objects, `trailer << /Root n 0 R >>`,
   `/Root`, or a `/Root` with no `/FDF` dictionary.
 - XFDF: malformed XML (unbalanced or unterminated tags), or no `<xfdf>` root.
 
-Everything field-level is reported, never thrown:
+Import reports the following field-level outcomes. Resource limit errors
+propagate to the caller.
 
 | Situation | Result |
 |---|---|
@@ -259,8 +263,9 @@ Round-trip and integration:
 - fill → export → import → verify, for each of text, checkbox, radio,
   single-select choice, and multi-select choice, in **both** formats
 - `includeEmpty` true and false, verifying the emitted field set each way
-- `/AP` verified regenerated after import (the stream differs from pre-import)
-- rich text preserved byte-for-byte across a round trip
+- check the regenerated appearance for a plain text change
+- check rich markup and the displayed text separately using the
+  [manual cases](../notes/2026-12-18-form-template-editing.md#cases-to-check-manually)
 - `/F` and `/ID` surfaced on `ImportReport`
 
 Graceful-skip behaviour:

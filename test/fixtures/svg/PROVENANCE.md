@@ -32,6 +32,20 @@ confirm that every case passed. Compare the printed hashes and dimensions
 to [the reference table](#goldens) and inspect changes before accepting
 new bytes. The browser packages are development tools only.
 
+### Check the accepted images
+
+On 24 December 2026 all 17 committed PNGs matched the names and SHA-256
+values in [the reference table](#goldens). Two gaps in automated
+verification remain (`zz03`).
+
+1. Compare the file names in the table with the PNGs on disk. A missing
+   file drops out of `present` in [the offline suite](../../svg-golden.test.ts).
+   As long as one file remains, the count assertion passes.
+2. Compare each accepted name with the **written** rows from a fresh
+   [generator run](../../../scripts/gen-svg-goldens.ts). A `SKIP` for an
+   accepted name needs investigation even if the old file still matches
+   its recorded hash. Check the two engines and the PDF probes for that case.
+
 The [comparison helper](../../helpers/compare-image.ts) allows an absolute
 difference of 2 per RGB channel at a probe. Across the image, a pixel
 counts as failing if any RGB channel differs by more than 12. The
@@ -174,6 +188,12 @@ engines paint the band blue, agreeing with `ToImage` at cross-engine `maxDelta`
 see Mutation checks. `test/svgrender.test.ts` keeps its hermetic parse of the
 emitted `clipPath` as the fast in-tree guard.
 
+The accepted fixture covers a stroke with a nonempty outline. For the
+[dash-gap control](../../../docs/superpowers/notes/2026-12-18-page-rendering.md#patterned-stroke-clips)
+(`kzcu`), the outline is empty. The rasterizer paints nothing, while the
+SVG writer can emit the pattern rectangle without a clip. Keep that
+case separate from the original missing blue band.
+
 ### Non-isolated groups render isolated — FIXED
 
 `aspose-pdf-foss-for-ts-7wg`. Chrome and resvg agree with each other and both
@@ -228,13 +248,11 @@ what shows the change altered representation and not rendering.
   markup puts no stacking context in the way. Paired with `isolated-blend-group`,
   which is the same fixture isolated — the two differ only in `/I`, so together
   they discriminate isolation rather than merely exercising it.
-- **Unit compositing of a default `/Group`** (`non-isolated-group`): that a
-  transparency group with no `/I` key — the spec default, false — still gets an
-  offscreen buffer at `ca 0.5`, so its overlapping contents composite once.
-  Before `bbu` the buffering predicate required `/I true` and this drew inline,
-  reading `(255,64,64)` at the overlap. Paired with `isolated-group`, which is
-  the same geometry with `/I true`: the two must agree, which is what makes the
-  gating insight (seeding is a no-op without an inner blend) checkable.
+- **[Group opacity with omitted isolation](../../../docs/superpowers/notes/2026-12-18-page-rendering.md#group-opacity-with-omitted-isolation)**
+  (`non-isolated-group`) checks that a group without `/I` applies opacity
+  0.5 once. Before `bbu` the renderer required `/I true` to buffer the
+  group. The overlap read (255, 64, 64). It now matches `isolated-group`
+  at (255, 128, 128). Neither fixture contains an inner blend.
 - **Offscreen buffering** (`vp8`). An isolated group can need its own
   backdrop at full opacity. The [paired checks](#group-isolation-at-full-opacity)
   compare the resulting pixels. Check the CSS property separately.

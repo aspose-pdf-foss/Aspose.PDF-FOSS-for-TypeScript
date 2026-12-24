@@ -219,9 +219,9 @@ function urlOf(doc: Document, o: PdfObject | undefined): string | undefined {
   return undefined;
 }
 
-/** Parse `annot`'s /A action, or undefined when absent or unmodelled. Takes the
- *  annotation rather than the action dict because a GoTo destination may live
- *  in the annotation's own /Dest. */
+/** Parse the annotation's /A. A local GoTo uses the shared destination
+ *  reader and resolves named targets. With /Dest alone, use parseDest
+ *  directly. This function returns undefined when /A is absent. */
 export function parseAction(doc: Document, annot: PdfDict): PdfAction | undefined {
   const a = doc.resolve(annot.get('A'));
   if (!isDict(a)) return undefined;

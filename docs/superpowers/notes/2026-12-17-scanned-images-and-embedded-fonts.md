@@ -67,6 +67,37 @@ for the expected RGB replacement and uncovered samples. For SOF3,
 restart prediction per component even mid-row, restore the point
 transform and round once when scaling to 8 bits.
 
+#### Arithmetic JPEG conditioning
+
+Run `npm test -- test/jpeg.test.ts test/jpeg-real.test.ts`. Keep the
+[libjpeg input](../../../test/fixtures/jpeg/PROVENANCE.md#comparing-the-libjpeg-images)
+and the direct `parseDAC` test alongside the synthetic round trip. A writer
+and reader that agree on reversed limits can still pass a round trip.
+
+For `ddl`, the [custom DAC test](../../../test/jpeg.test.ts) uses six 8 × 8
+grayscale blocks with levels `100, 101, 102, 102, 104, 100`. Alternating
++12 and −12 adds AC coefficients without changing the mean. The DC
+differences are `−224, +8, +8, 0, +16, −32`. For a difference of 8, the
+largest power of two at most `8 − 1` is 4. That magnitude selects different
+contexts when L = 1 and U = 3 are exchanged.
+
+To verify sensitivity, encode the same pixels with the baseline and
+sequential arithmetic helpers. Locate `FF CC 00 06 00 31 10 06` in the
+arithmetic JPEG. Change one byte in a copy, keeping the entropy data
+fixed. Compare the decoded grayscale samples with the baseline decode.
+
+| 48 × 8 input | Change to DAC | Different samples out of 384 | Largest absolute difference |
+|---|---|---:|---:|
+| Six blocks | None | 0 | 0 |
+| Six blocks | DC `31` to `13` (hex) | 63 | 81 |
+| Six blocks | AC `06` to `05` | 0 | 0 |
+| `pixels[i] = (i * 37) % 256` | None | 0 | 0 |
+| Same ramp | AC `06` to `05` | 381 | 215 |
+
+These are manual checks. The six blocks expose a DC reversal. The ramp
+also distinguishes the custom AC threshold `Kx = 6` from its default of 5.
+Adding that independent AC regression is tracked in `ulfh`.
+
 #### Adobe CMYK and YCCK
 
 Run `npm test -- test/jpeg-real.test.ts -t "real CMYK"` for `66o`.

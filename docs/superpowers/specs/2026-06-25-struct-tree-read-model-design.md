@@ -4,18 +4,16 @@
 > Check mixed text, inline links and marks inside Form XObjects.
 
 **Date:** 2026-06-25
-**Status:** Approved (design); plan pending
+**Status:** Implemented (`pjx.1`). See the [README example](../../../README.md#read-the-structure-tree) and
+[verification checks](../notes/2026-12-24-tagged-pdf.md#reading-and-writing-tags).
+Check the catalog flag, root and parent lookups separately.
 **Scope:** First sub-project of the "Tagged PDF / accessibility" epic.
 
 ## Context
 
-The library has **no** tagged-PDF support today: `/StructTreeRoot` is never
-parsed, the content walk ignores marked content (`BDC`/`EMC`/`MCID`), and page
-copies explicitly drop `/StructParents` (`defaultPrunePolicy` in
-[extractor.ts](../../../src/extractor.ts)). The broader epic — read model,
-PDF/UA document basics, structure preservation across page ops, and authoring —
-is too large for one spec, so it is decomposed. This spec covers the **read
-model + query API** only, which the other three pieces build on.
+The read model exposes the structure tree, resolves marked content
+to page and Form text and supports parent-tree lookups. The rest of
+`pjx` builds on these handles.
 
 Read-side conventions already in the codebase:
 
@@ -25,8 +23,7 @@ Read-side conventions already in the codebase:
 - **Live dict handles** — `Page`, `Field`, `Annotation` wrap the underlying
   `PdfDict` with live accessors and expose the ref.
 
-Because this model is also meant to seed the later preservation and authoring
-sub-projects, it uses the **live dict handle** convention.
+Preservation and authoring share these live dictionary handles.
 
 ## Goals
 
@@ -34,19 +31,18 @@ The read model must serve four use cases (all in scope):
 
 1. **Inspect / audit accessibility** — walk the tag tree; read element types
    (resolved through `/RoleMap`), `/Lang`, `/Alt`, `/ActualText`, title.
-2. **Semantic text in reading order** — resolve each element's marked content
-   (`/K` integers, `MCR`, `OBJR`) to glyphs and produce reading-order text.
+2. **Reading order.** Resolve integer and MCR content items to glyphs.
+   Inspect OBJR links separately. They do not contribute text.
 3. **Foundation for preservation** — expose the raw model completely
    (`/ParentTree`, MCID/page mapping) so page-op preservation can build on it.
-4. **Foundation for authoring** — live handles symmetric with a future write
-   API.
+4. **Authoring.** Read and write through the same handles.
 
-## Non-goals (future sub-projects)
+## Other parts of the epic
 
-- Structure preservation across extract/split/merge.
-- Authoring / `BDC` emission while adding content.
-- Deep attribute semantics (table/list layout attribute interpretation).
-- PDF/UA validation rules.
+The read model underlies [page copying](2026-06-25-struct-preservation-page-ops-design.md),
+[authoring](2026-06-25-tagged-content-authoring-design.md),
+[typed attributes](2026-06-25-struct-attribute-semantics-design.md)
+and [PDF/UA validation](2026-06-26-pdfua-validation-design.md).
 
 ## Approach
 
@@ -87,7 +83,7 @@ Wraps the `/StructTreeRoot` dict.
 - `ElementForObject(structParentKey: number): StructElement | undefined`
   — `/ParentTree` lookup for an object (annotation / XObject) via `/StructParent`.
 - `GetText(): string` — whole-tree reading-order text.
-- `Dict: PdfDict`, `Ref: PdfRef | undefined` — exposed for the future write side.
+- `Dict: PdfDict` and `Ref: PdfRef | undefined` expose the underlying objects.
 
 ### `class StructElement`
 

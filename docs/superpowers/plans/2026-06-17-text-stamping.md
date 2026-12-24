@@ -1,5 +1,9 @@
 # Text Stamping Implementation Plan
 
+> `b3y` shipped. See the [page number and watermark example](../../../README.md#stamp-text-on-a-page)
+> and [saved content checks](../notes/2026-12-23-text-authoring-and-font-subsets.md#stamp-an-existing-page)
+> for placement on a cropped page, font reuse and removal by ID.
+>
 > `8u8`, `gnr` · The original Helvetica stamp now supports
 > [12 Latin faces](../../../README.md#measure-text-and-choose-a-font)
 > and [document-owned fonts](../../../README.md#embedding-a-font-arbitrary-unicode).

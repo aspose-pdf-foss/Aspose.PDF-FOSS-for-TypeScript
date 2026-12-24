@@ -10,8 +10,8 @@ import { readFdfAnnots, writeFdfAnnots } from './fdfannot.js';
 const str = (s: string): PdfObject => ({ kind: 'string', bytes: encodePdfText(s) });
 const latin1 = (b: Uint8Array): string => new TextDecoder('latin1').decode(b);
 
-/** /V for one field: a name for the button types, a string for text and
- *  single-select choice, an array of strings for multi-select. */
+/** Write a name for button states and an array for multiple answers.
+ *  Other values use a string, including an empty string for no selection. */
 function fieldValue(f: FormDataField): PdfObject {
   if (f.type === 'checkbox' || f.type === 'radio') return name(f.values[0] ?? 'Off');
   if (f.values.length > 1) return f.values.map(str);
@@ -121,6 +121,7 @@ function walkFields(
       values: valueStrings(resolve(d.get('V') ?? null), resolve, decodeFieldText),
     };
     const rv = resolve(d.get('RV') ?? null);
+    // Only string-valued /RV is imported here. Stream support is tracked in txwq.
     if (isString(rv)) entry.richText = decodePdfText(rv.bytes);
     out.push(entry);
   }

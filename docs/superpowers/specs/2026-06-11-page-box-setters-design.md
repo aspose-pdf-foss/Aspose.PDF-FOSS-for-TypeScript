@@ -52,7 +52,9 @@ getter/setter pair stays type-compatible.
 
 ## Error handling
 
-- Invalid input → `TypeError`, dict untouched.
+- A wrong length or invalid entry raises `TypeError` before mutation.
+  A [sparse array](../notes/2026-12-19-composition-and-navigation.md#print-boundary-checks)
+  can bypass this check (`5q9q`). The five page boxes share this validator.
 - No normalization or reordering of coordinates: stored as given.
 
 ## Testing

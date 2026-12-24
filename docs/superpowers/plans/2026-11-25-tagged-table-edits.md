@@ -1,5 +1,7 @@
 # Tagged table editing
 
+> `kprh.7` · [Compare the structure tree and the residual grid](../notes/2026-12-19-semantic-figures-and-tables.md#empty-grid-after-removal).
+
 The approved design for kprh.7 keeps the table's reading-order position on replacement. The builder supplies the new rows, cells, and header scopes. Removal releases the table's content identifiers and detaches its structure. References from surviving elements to disappearing cells must fail before publication.
 
 1. Exercise both operations through `page.GetTables()` on an imported tagged PDF. Reopen the result and check the parent tree, surviving marked content, and replacement semantics. Exercise external references and a redraw failure.
