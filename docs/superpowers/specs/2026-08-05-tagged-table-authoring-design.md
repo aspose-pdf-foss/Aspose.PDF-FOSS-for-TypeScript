@@ -3,6 +3,8 @@
 Issue `7efj` added opt-in logical structure to `page.AddTable`. See the
 [current API and two-page example](../../../README.md#tagged-tables)
 and [saved structure checks](../notes/2026-12-18-authoring.md#tagged-table-authoring).
+[Compare both readers](../notes/2026-12-18-authoring.md#read-back-the-repeated-header)
+to see why the structure retains both copies of a repeated header.
 
 ## Original problem
 

@@ -6,6 +6,7 @@
 
 > `7ac` and `blmd.2` added [cross-page grouping](../specs/2026-07-02-cross-page-table-stitching-design.md).
 > Check individual page projections and the reconstructed tagged grid separately.
+> Include an [empty row without a page reference](../notes/2026-12-18-extraction-fidelity.md#check-an-empty-tagged-row).
 
 > `6g6o` · Semantic HTML builds a [tagged table](../../../README.md#export-a-tagged-table-to-html)
 > from its element. Its cells can supply the only page references.

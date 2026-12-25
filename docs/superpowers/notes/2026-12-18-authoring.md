@@ -259,6 +259,35 @@ alongside the read-back and pagination checks.
 npm test -- test/table-authoring-tagged.test.ts test/table-tagged.test.ts test/table-rowspan.test.ts test/table-slice-identity.test.ts test/untagged-vector.test.ts
 ```
 
+### Read back the repeated header
+
+Use the same saved bytes for each row count. The two manual variants
+differ only in the `structParent` passed on the second call.
+
+| Continuation | `doc.GetTables()` | With `stitch: false` | With `structure: 'off'` | Each page's `GetTables()` |
+|---|---|---|---|---|
+| Reuse `first.struct` or paginate automatically | `[5]` | `[3, 2]` | `[4]` | `[[5], [2]]` |
+| Pass the enclosing `body` again | `[3, 2]` | `[3, 2]` | `[4]` | `[[3], [2]]` |
+
+For the shared owner, the first page returns the whole tagged table.
+The second page can detect the printed grid again. The document's
+joined result has two page-local spans with indices 0 and 1. Its
+tagged rectangles cover the text. Geometry follows the borders.
+Compare [the AutoTag case](2026-12-18-extraction-fidelity.md#cross-page-tables),
+where the repeated header is an artifact.
+
+### When only the header fits
+
+Change `bottomMargin` from 642 to 690 in the manual example. That leaves
+30 points for a 24-point header and a 24-point body row. Limit the
+experiment to three calls on separate pages. Each prints only
+`Item Units` and returns four rows, including the header (`x9fv`).
+Reopening shows three header rows and no items. At 642 the first
+remainder has two rows and the second call finishes. Use the
+[progress check](../../../README.md#multi-page-tables) when repeating
+the same layout. Automatic pagination can draw a body group below
+the margin to make progress.
+
 ## Table spans
 
 In the [sales table](../../../README.md#span-table-rows-and-columns), inspect

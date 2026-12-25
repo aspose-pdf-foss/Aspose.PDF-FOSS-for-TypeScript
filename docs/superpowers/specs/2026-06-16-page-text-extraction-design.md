@@ -50,33 +50,33 @@ Mirrors the existing per-feature module style (`content.ts`, `image.ts`,
 |------|----------------|
 | `src/encoding.ts` | Base encodings as `code(0..255) → Unicode codepoint` arrays for WinAnsi / MacRoman / Standard / PDFDoc. Plus a `glyphName → Unicode` map (a practical Adobe Glyph List subset) with algorithmic handling of `uniXXXX` / `uXXXXXX` names, used to resolve `/Differences`. Pure data + small helpers. |
 | `src/cmap.ts` | Parse a CMap stream (`/ToUnicode` or embedded): `begincodespacerange`/`endcodespacerange`, `beginbfchar`/`endbfchar`, `beginbfrange`/`endbfrange`. Produces `{ lookup(code: number): string \| undefined; codeWidth: number }`. Reuses `Lexer` for tokenizing (hex strings, numbers, names, keywords). |
-| `src/font.ts` | `TextFont` over a resolved font dict. Determines simple vs `Type0`, builds the decoder (precedence below), exposes `decodeRun(bytes) → string` and `codeWidth` (1 for simple fonts; 2 for Identity-H / from the ToUnicode codespace). |
-| `src/text.ts` | Text-state machine that walks the op stream + line/word assembly. Exports `extractText(doc: Document, page: Page): string`. |
-| `src/page.ts` | New `GetText(): string` delegating to `extractText(this.doc, this)`. |
+| `src/font.ts` | `TextFont.decodeRun(bytes)` returns text, horizontal and vertical advances and counts. `decodeGlyphs(bytes)` supplies per-code widths and byte ranges. |
+| `src/text.ts` | `extractText(doc, page, opts?)` walks the content, positions glyphs and assembles lines. |
+| `src/page.ts` | [`GetText(options?: TextReadOptions): string`](../../../README.md#extract-text) delegates to `extractText`. |
 
 `index.ts` needs no new public export (method lives on `Page`); export any
 shared types only if a test or consumer needs them.
 
 ## Decoding precedence (`font.ts`)
 
-Per font, build a decoder applied to each show-string. For each code (1 byte
-for simple fonts, `codeWidth` bytes for Type0):
+Simple fonts consume one byte at a time. Type 0 fonts can mix code
+lengths in one show string. Use the encoding CMap to find each code
+boundary and its CID. `codeWidth` describes the narrowest code.
 
-1. **`/ToUnicode`** CMap if present → wins (most reliable mapping to Unicode).
-2. Else **simple font**: `code → base encoding glyph (WinAnsi / MacRoman /
-   Standard / PDFDoc, honoring `/Encoding` name or `/Encoding` dict
-   `/BaseEncoding` + `/Differences`) → Unicode`.
-3. Else **Type0 / Identity-H**: 2-byte code → ToUnicode if available; otherwise
-   the code is unmapped.
-4. **Unmappable** code → dropped (avoids emitting garbage).
+1. Use `/ToUnicode` wherever it maps the code.
+2. For simple fonts, consult `/Differences` and the base encoding.
+3. For composite fonts, look up the CID in the Adobe collection when available.
 
-Base-encoding default: if no `/Encoding` is specified, default to StandardEncoding
-for Type1 and WinAnsi for the common non-symbolic case; symbolic fonts without
-ToUnicode may decode poorly — acceptable, and ToUnicode covers most real files.
+A code can advance the pen even when no readable character results.
+[Width lookup](2026-06-16-glyph-width-spacing-design.md#horizontal-width-lookup)
+uses the original byte for a simple font and the mapped CID for a composite font.
 
 ## Text-state machine (`text.ts`)
 
-Input: `parseContentStream(page.Contents)` (an array of `ContentOp`).
+`walkScope` shares state and a token counter across a page's streams.
+It calls `parseContentStream` on each stream to retain local operator
+addresses. [Splitting before Tf or Tj](../notes/2026-12-19-content-editing.md#split-an-operator-across-streams)
+can lose operands that are visible in `parseContentStream(page.Contents)`.
 
 Tracked state:
 
@@ -121,13 +121,11 @@ From the collected runs:
 3. For horizontal text, compare the next origin with the previous pen
    end. A gap above one quarter of the next effective size adds a space
    unless either side already supplies one. This includes gaps due to `TJ`.
-4. Join lines with `\n`; trim trailing whitespace per line. Optionally emit an
-   extra blank line when the vertical gap between lines is large (> ~1.5 line
-   heights) — kept minimal.
+4. Trim trailing whitespace per line and join lines with `\n`.
 5. No runs → `""`.
 
-Assumes predominantly horizontal text; vertical writing modes are out of scope
-for v1.
+These steps describe horizontal reading order. [Vertical writing](../../../README.md#read-cjk-text-and-vertical-columns)
+uses the vertical advance and orders columns from right to left.
 
 ## Testing
 
@@ -150,9 +148,8 @@ Fixtures / cases:
 
 Run `npm run typecheck` and `npm test` green before closing the issue.
 
-## Out of scope (possible follow-ups)
+## Later extensions
 
-- Vertical writing modes (`/Encoding Identity-V`, WMode 1).
-- Symbolic TrueType fonts lacking `/ToUnicode` (best-effort only).
-- Per-run style metadata / structured output (only a flat `string` is exposed).
-- Embedded non-Identity CMaps beyond what `cmap.ts` parses for ToUnicode.
+See [CMap and vertical text handling](../../../README.md#read-cjk-text-and-vertical-columns),
+[symbolic font recovery](../../../README.md#recover-unmapped-text-from-glyph-outlines)
+and [positioned and structured reads](../../../README.md#compare-positioned-fragments-and-text-blocks).

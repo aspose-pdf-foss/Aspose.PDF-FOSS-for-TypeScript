@@ -2,6 +2,8 @@
 
 > [Current API](../../../README.md#prune-unused-form-resources) ·
 > [Verification and parse counts](../notes/2026-12-19-form-removal-and-flattening.md#default-resources)
+> [Compare shared font dictionaries](../notes/2026-12-19-form-removal-and-flattening.md#compare-shared-font-dictionaries)
+> before relying on page font names after pruning (`bhug`).
 
 Closes `h7g5`. Picks up what `2026-08-04-form-field-removal-design.md` deferred
 under "Not covered, deliberately": field creation registers a face through

@@ -60,13 +60,16 @@ infer spans across the break.
 [`Document.GetTables`](../../../src/document.ts) can instead rebuild a
 complete tagged grid from its owner when the chain covers all the
 owner's pages. That path preserves structure-defined cells spanning the
-break. A partial selection or unsuccessful reconstruction uses the
-concatenation path.
+break and [every tagged copy of a header](../notes/2026-12-18-authoring.md#read-back-the-repeated-header).
+A partial selection or unsuccessful reconstruction uses the
+concatenation path. An [empty row without a page reference](../notes/2026-12-18-extraction-fidelity.md#check-an-empty-tagged-row)
+can be missing from a single projected slice (`vnyu`).
 
 ## Model change
 
 A joined `Table` has `pageSpans?: { page: number, quad: Rect }[]` in
-page order. `page` indexes `Document.Pages` from zero. The top-level
+page order. `page` indexes `Document.Pages` or the outer array passed
+to `stitchTables` from zero. The top-level
 `quad` belongs to the first slice. Single-page detections have no
 `pageSpans`. Each span uses its slice's local coordinates. For
 [rotated grids](2026-07-02-rotated-skewed-table-extraction-design.md)

@@ -6,6 +6,8 @@
 > `7kf` extended removal through [nested Form resources](../notes/2026-12-19-layer-removal.md#check-a-nested-form).
 > Directly bound objects now lose their resource entries and calls as
 > well. Check the caller's decoded stream after removing the layer.
+> [Check page resource fallback](../notes/2026-12-19-layer-removal.md#when-a-form-uses-page-resources)
+> separately when the calling Form has no resources of its own.
 
 > **Historical plan.** `3sn` added [visibility expressions](../specs/2026-07-01-ocmd-ve-design.md). Membership checks include references under `/Not` even when the expression hides the drawing.
 

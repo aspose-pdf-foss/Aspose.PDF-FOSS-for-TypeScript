@@ -23,7 +23,7 @@ added after the original change.
 | Font | Lookup | If the entry is missing |
 |---|---|---|
 | Simple, `/Widths` present | `/FirstChar` plus the array index gives the byte code. Numeric values include zero. | Use the descriptor's explicit `/MissingWidth`, then a program advance, then zero. |
-| Simple, no `/Widths` array | Try the embedded program. | Use [Standard-14 widths](../../../README.md#check-standard-14-text-widths) if known, otherwise 500 units. |
+| Simple, no `/Widths` array | Try the embedded program. | Use [Standard-14 widths](../../../README.md#check-standard-14-text-widths). Unknown face names fall back to Helvetica. A Latin code without a single WinAnsi mapping keeps the 500-unit estimate. |
 | Type 0 | Resolve the encoding CMap to a CID and read `/W` on the first descendant. | Use an explicit `/DW`, then a program advance, then 1,000 units. |
 
 For `/W [3 [1000] 5 6 400]`, CID 3 uses the array form. The inclusive
@@ -50,14 +50,19 @@ dx = (width × fontSize + Tc + wordSpacing) × (Tz / 100)
 
 `wordSpacing` is `Tw` only for a one-byte `0x20` code. The byte count
 belongs to that code, including in a mixed-width CMap. Numeric `TJ`
-elements move the pen separately. [Vertical writing](../../../README.md#read-cjk-text-and-vertical-columns)
+elements move the pen separately. For a horizontal adjustment `n`, add
+`−n × fontSize × (Tz / 100) / 1000` to the pen position. This movement
+occurs after the previous advance, so it can open a gap even within one
+array. [Vertical writing](../../../README.md#read-cjk-text-and-vertical-columns)
 uses `/W2` and `/DW2` for vertical advances.
 
 `emitGlyphs` advances the text matrix before suppressing hidden events.
 It transforms each pen position into page coordinates. For the default
 reading order, `assembleLines` uses a gap strictly greater than 0.25
 times the next run's effective size and avoids inserting a second space
-beside an existing one. Raw and grid modes have separate placement rules.
+beside an existing one. [Compare −250 with −251](../notes/2026-12-18-extraction-fidelity.md#check-a-tj-adjustment)
+at 12 pt and 100% scale. Only the second creates an inferred space.
+Raw and grid modes have separate placement rules.
 
 ## Verification
 

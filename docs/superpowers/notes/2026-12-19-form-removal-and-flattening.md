@@ -195,6 +195,31 @@ and a text field `f1_01`. Use this datasets packet.
 To change the saved XFA answer, follow the [native dataset checks](2026-12-18-xfa-data-and-events.md).
 Check both representations again after any conversion.
 
+### Compare a tagged hybrid widget
+
+For the [hybrid operation matrix](../../../README.md#edit-a-hybrid-form)
+(`79w3`), generate the imported field's appearance and tag its widget
+before each edit. Use the same input for each operation.
+
+```ts
+doc.Form.Get(name)!.GenerateAppearance();
+doc.CreateStructTree().Append('Form', { alt: 'Applicant name' })
+  .AddAnnotation(doc.Pages[0].Annotations[0]);
+```
+
+Reopen after saving and inspect the first structure child, the page
+annotations and the field by name. Both import formats gave the same
+results with either XFA storage layout.
+
+- Import alone and a native dataset edit leave one widget and a `Form`
+  with an `objr` item. The page has no static text.
+- Field removal leaves neither a child nor a widget. The XFA answer
+  remains `Old`.
+- Each flattening method leaves a `Figure` with an `mcid` item, no widget
+  and `New` in both the figure and page text. Only `FlattenAnnotations()`
+  retains the AcroForm field. Only `FlattenForm()` removes XFA and
+  eliminates the XFA skip from the resource pass below.
+
 ## Default resources
 
 Run the [isolated optimizer example](../../../README.md#prune-unused-form-resources)
@@ -212,3 +237,25 @@ expect no further removals. Compare with `dr: false` on a fresh copy.
 - For changes to [the scan](../../../src/drprune.ts), use the
   [parse count test](../../../test/drprune-parse-once.test.ts) to ensure
   shared appearances and retained streams are parsed once per pass.
+
+### Compare shared font dictionaries
+
+On a Letter page, draw `Page text` at (72, 700) in 12-point Courier.
+Add a text field named `keep` at `[72, 600, 200, 624]` on page 1. Copy
+the page's `F0` reference into the form's `/DR /Font` alongside `Helv`.
+Compare separate dictionaries with a second file where both `/Font`
+entries point to the same indirect dictionary containing both names.
+
+Save and reopen each input. Run
+`doc.Optimize({ fonts: false, dedup: false, compress: false })` and
+reopen the output. In both cases `dr.removed` lists `Font/F0` and
+`dr.bytesSaved` is zero. Check the page separately.
+
+| Font dictionaries | Page font keys after pruning | Page text |
+|---|---|---|
+| Separate, same Courier reference | `F0` | `Page text` in Courier |
+| Shared dictionary | `Helv` | Empty (`bhug`) |
+
+[Pruning](../../../src/drprune.ts) deletes the name in place. Repeat
+with `dr: false` on the original inputs. Both retain the Courier
+fragment at `[72, 700, 136.8, 712]` with classic and compressed saves.

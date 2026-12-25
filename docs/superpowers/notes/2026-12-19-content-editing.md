@@ -51,10 +51,12 @@ and inline images. Comments and the source formatting are lost.
 npm test -- test/content.test.ts test/limits-content.test.ts
 ```
 
-- Split `/F1 12` and `Tf` across two page streams. Parsing `page.Contents`
-  yields one `Tf` with both operands. Parsing each stream separately loses
-  the operands at the end of the first. Use the original stream addresses
-  for edits, since indices in the joined list can differ.
+- Parse `BT /F1 12 Tf 20 700 Td [(A) -250 <42>] TJ ET` with a fresh
+  counter. Expect five operators and 14 tokens. The array brackets,
+  two strings, adjustment and `TJ` account for six. After serialization
+  the last string reads `(B)`. Reparse and check that its byte is 66.
+  [Change only the adjustment](2026-12-18-extraction-fidelity.md#check-a-tj-adjustment)
+  to distinguish a change in extracted text from a change in string bytes.
 - Try `q BI /W 4 /H 1 /BPC 8 /CS /G ID  EI  EI Q` with **two spaces**
   on each side of the first `EI`. Expect `q`, `BI`, `Q` and a four-byte
   payload `[32, 69, 73, 32]`. The sample count protects the embedded
@@ -64,6 +66,25 @@ npm test -- test/content.test.ts test/limits-content.test.ts
   including dictionary keys and values. The payload and terminating `EI`
   are read directly. Reusing the counter with `maxContentTokens: 12`
   makes the next nonempty parse of `q` raise `ResourceLimitError`.
+
+### Split an operator across streams
+
+Use the Helvetica resource in [buildTextStatePdf](../../../test/helpers/build-text-state-pdf.ts).
+Give the page two indirect streams in its `/Contents` array. Save and
+reopen each variant. In all three, parsing `page.Contents` gives
+`BT Tf Td Tj ET` with operand counts 0, 2, 2, 1 and 0.
+
+| First stream | Second stream | `GetText()` | `Search('AB').length` |
+|---|---|---|---:|
+| `BT /F1 12 Tf` | `20 700 Td (AB) Tj ET` | `AB` | 1 |
+| `BT /F1 12` | `Tf 20 700 Td (AB) Tj ET` | Empty | 0 |
+| `BT /F1 12 Tf 20 700 Td (AB)` | `Tj ET` | Empty | 0 |
+
+The [text walker](../../../src/text.ts) keeps text state across streams
+but calls the parser separately for each. The last two cases lose pending
+operands and return no fragments (`0eez`). A shared token counter only
+accumulates the count. Keep the original stream and operator indices for
+edits, since a joined list has its own numbering.
 
 ## Trace a match back to the stream
 

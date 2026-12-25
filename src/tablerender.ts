@@ -66,7 +66,9 @@ export interface AddTableResult {
    *  `top` when nothing was drawn). */
   endY: number;
   /** Rows that did not fit, as a re-drawable TableBuilder. Set only in manual
-   *  mode when the table overflowed; undefined when everything was drawn. */
+   *  mode when the table overflowed. Includes repeating headers, so the
+   *  row count can stay unchanged if only those headers fit. Undefined
+   *  when everything was drawn. */
   remainder?: TableBuilder;
   /** The /Table element, when `tagged` and at least one row was drawn. An
    *  auto-paginated table is a single /Table across all its pages. */

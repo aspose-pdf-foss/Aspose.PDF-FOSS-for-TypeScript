@@ -344,6 +344,9 @@ when editing the path walker, page display transform or reflow model.
 Compare the same PNG across semantic HTML, Markdown and flow DOCX.
 Check the editable text separately for missing captions or duplicated
 labels. Repeat with a tagged plot, an inferred plot and a negative page.
+For untagged input [vary the gap between two bars](docs/superpowers/notes/2026-12-19-reflow-figures.md#vary-the-gap-between-two-bars)
+from four to five units. Check that the label returns to editable text
+when the bars no longer form a plot.
 
 ### Semantic HTML figures and tables (6g6o, btqp, b96c)
 
@@ -1649,6 +1652,8 @@ Source (`src/`):
   and raw inline payloads. Validate `EI` at the declared length or computed
   row boundary before scanning for delimiters. `page.Contents` joins
   streams, so its indices can differ from per-stream edit addresses.
+  [Split before and after Tf](docs/superpowers/notes/2026-12-19-content-editing.md#split-an-operator-across-streams)
+  to distinguish shared text state from lost operands in `walkScope` (`0eez`).
   `content.ts` also owns **`imageCutSet`**, the `q … cm … Do … Q` group cut
   shared by redaction and image removal — pure `ContentOp[]` arithmetic, so it
   belongs in the leaf rather than in either consumer.
@@ -5769,6 +5774,8 @@ Source (`src/`):
   A cell's explicit header role wins over the repeating-row inference,
   including `false`. Record effective spans from the grid. Keep authoring
   independent of `tablestruct.ts`, which reads existing tables.
+  [Compare saved row counts](docs/superpowers/notes/2026-12-18-authoring.md#read-back-the-repeated-header)
+  across both readers. Bound manual retries when only headers fit (`x9fv`).
   **Invariant (`dsw8`):** a cell's height is the SUM OF ITS LINE BANDS, never
   `lineCount * leading`. `measure`'s doc comment said the latter long after the
   code stopped doing it, and that staleness cost a whole misfiled issue — one
@@ -6501,11 +6508,16 @@ Source (`src/`):
   [Check both formats](docs/superpowers/notes/2026-12-21-review-consolidation.md#exchange-annotations-in-data-files)
   with identical names on two pages, a parent imported alone and an
   unnamed XFDF popup. Verify artwork separately from the report.
+  [Repeat the export after adding a note](docs/superpowers/notes/2026-12-21-review-consolidation.md#check-names-and-review-history).
+  Check for reused names (`0ixk`), group membership (`4uf3`) and review
+  state (`nz08`) after reopening. Two accepted entries can occupy one slot.
   **Hybrid forms (`txgg`).** Field creation, removal and FDF/XFDF import
   operate on the AcroForm without synchronizing XFA. Export reads the
   AcroForm values. Compare [both representations](docs/superpowers/notes/2026-12-19-form-removal-and-flattening.md#hybrid-form-comparison)
   after a save. `Field.Flatten` leaves XFA in place. `FlattenForm` drops
-  `/AcroForm` along with `/XFA`.
+  `/AcroForm` along with `/XFA`. In the [tagged hybrid check](docs/superpowers/notes/2026-12-19-form-removal-and-flattening.md#compare-a-tagged-hybrid-widget)
+  (`79w3`), inspect the saved tag and field independently. Annotation
+  flattening can retag a widget and leave its field in place.
   The format modules never import `Document`: `fdf.ts`/`fdfannot.ts` write PDF
   object syntax, `xfdf.ts`/`xfdfannot.ts` write XML over the dependency-free
   reader in **xml.ts**, with `xfdfannot.ts` owning the element/attribute table
@@ -7435,6 +7447,8 @@ Source (`src/`):
   updates the text matrix before filtering hidden events. Check the
   [wide and narrow cases](docs/superpowers/notes/2026-12-18-extraction-fidelity.md#glyph-advances-and-word-gaps)
   with fixed origins and the CID cases with both forms of `/W`.
+  [Vary a TJ adjustment](docs/superpowers/notes/2026-12-18-extraction-fidelity.md#check-a-tj-adjustment)
+  across a quarter em. Check the string, fragment and search results together.
   **Invariant:** With a `/Widths` array, numeric entries win, followed
   by an explicit `/MissingWidth` (even zero), a program advance and finally
   zero. Without the array, `parseSimpleWidths` returns `undefined` and
@@ -8887,6 +8901,8 @@ Source (`src/`):
   Use a separate visited set per pass. For a directly bound inner Form,
   [check the outer stream and its resources](docs/superpowers/notes/2026-12-19-layer-removal.md#check-a-nested-form).
   Clearing `/OC` alone makes the drawing unconditional.
+  [Test a Form without its own resources](docs/superpowers/notes/2026-12-19-layer-removal.md#when-a-form-uses-page-resources)
+  too. The walk can miss a shared page resource used by a surviving call (`k8zv`).
   **Invariant (`10p`)** — Test membership in either `/OCGs` or nested `/VE`
   before pruning. Visibility gives `/VE` priority and cannot answer whether
   the deleted layer occurs anywhere in the dictionary. For indirect OCMDs
@@ -10186,6 +10202,8 @@ Source (`src/`):
   repeated headings with the first. Preserve blank pages and the original
   page indices. [Check both grouping paths](docs/superpowers/notes/2026-12-18-extraction-fidelity.md#cross-page-tables)
   before changing `emitChain` or reconstruction from tagged owners.
+  Include [an empty tagged row](docs/superpowers/notes/2026-12-18-extraction-fidelity.md#check-an-empty-tagged-row)
+  without page references. Appending a blank page can change the row count (`vnyu`).
   **autotagtable.ts** (`blmd.2`) checks the last and first layout items across adjacent
   upright pages. A continuation reuses the original Table and header while
   each page owns its cell MCIDs. Reprinted labels become artifacts unless
@@ -16346,6 +16364,9 @@ Source (`src/`):
   Delete only newly unreachable objects so later passes cannot count
   their streams twice. Count raw stream payloads in `report.dr.bytesSaved`.
   See [the isolated resource checks](docs/superpowers/notes/2026-12-19-form-removal-and-flattening.md#default-resources).
+  Check [shared font dictionaries](docs/superpowers/notes/2026-12-19-form-removal-and-flattening.md#compare-shared-font-dictionaries)
+  separately. Deleting a name in place can also remove a page mapping
+  even when no stream becomes unreachable (`bhug`).
   **Invariant:** the reference scan walks from the *catalog*, never
   `doc.objectEntries()`. `Form.RemoveField` leaves the unwired field dict in the
   object map for `Save()`'s mark-sweep, so scanning every object reads the `/DA`

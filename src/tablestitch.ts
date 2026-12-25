@@ -98,7 +98,8 @@ export function groupTables(perPage: Table[][], options: TableStitchOptions = {}
 }
 
 /** Join adjacent grids with equal column counts and boundaries aligned
- *  within three points. Omit a continuation's first row when its trimmed
+ *  within three points of the preceding grid. Page indices refer to
+ *  the outer array. Omit a continuation's first row when its trimmed
  *  cell texts match the first table's first row in column order.
  *  Pass one array per page, including empty pages. Set `stitch: false`
  *  to flatten without joining. Use Document.GetTables on the original

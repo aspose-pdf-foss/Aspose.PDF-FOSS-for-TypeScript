@@ -3,6 +3,8 @@
 > `7efj` · [Tagged tables](../../../README.md#tagged-tables) give each reprinted header
 > its own row in the same table. Explicit cell roles override the default
 > column scope. [Check both pagination modes](../notes/2026-12-18-authoring.md#tagged-table-authoring).
+> In manual mode, [a page that fits only the header](../notes/2026-12-18-authoring.md#when-only-the-header-fits)
+> can return the same number of rows indefinitely (`x9fv`).
 
 > **For agentic workers:** REQUIRED SUB-SKILL: Use superpowers:subagent-driven-development (recommended) or superpowers:executing-plans to implement this plan task-by-task. Steps use checkbox (`- [ ]`) syntax for tracking.
 

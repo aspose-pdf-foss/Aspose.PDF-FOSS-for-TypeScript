@@ -115,6 +115,35 @@ npm test -- test/ocg.test.ts -t "nested Form XObject bound by /OC"
    outside a removed block. Its surviving draw keeps that resource alive.
    A surviving XObject bound through a matching `/OCMD` loses the binding.
 
+Hide B with `layer.Visible = false` before removal. Compare the lengths
+of `GetPaths()` and `GetPaths({ includeHidden: true })` and sample
+column 20, row 380 of `ToPixels({ scale: 1 })` on this 400-point page.
+Repeat with an indirect `/OCMD` containing `/OCGs [B]` as the inner
+Form's binding. Both inputs start white with zero visible paths and
+one path including hidden content. Classic and compressed full saves
+give the same results after reopening.
+
+| Binding before removal | Decoded outer Form after removal | Visible / all paths | Pixel |
+|---|---|---|---|
+| Direct reference to B | `q Q` | 0 / 0 | White |
+| Membership dictionary | `q /Inner Do Q` | 1 / 1 | Blue |
+
+### When a Form uses page resources
+
+Move `Inner` into the page's XObject dictionary and delete the outer
+Form's `/Resources`. Save and reopen before removing B. For the direct
+binding, the rectangle disappears but the outer Form still calls
+`/Inner Do` with no resource to resolve.
+
+For a visible failure, start again with that layout. Remove the inner
+Form's `/OC`, bind `/L` to B in the page's `/Properties` and set page
+content to `/OC /L BDC /Inner Do EMC q /Fm0 Do Q`. With B hidden the
+unconditional nested call still paints blue (one visible path out of
+two). After removal the sample turns white and both path counts drop
+to zero. [The removal walk](../../../src/ocg.ts) follows the outer
+Form's own resources and misses the surviving use of the page entry
+(`k8zv`). Keep a copy with B hidden for comparison.
+
 ## Check a direct layer reference
 
 Issue `lzf` shipped in `b66f8736`. In [the two-layer fixture](../../../test/helpers/build-ocg-pdf.ts)

@@ -104,7 +104,8 @@ export class Table {
     /** Tagged path only: the table's `/Summary`. */
     public summary?: string,
     /** Contributing rectangles in page order for a stitched table. Each
-     *  page is a zero-based index into Document.Pages. Coordinates remain
+     *  page is a zero-based index into Document.Pages or the outer
+     *  array supplied to stitchTables. Coordinates remain
      *  local to that page. Absent for an unstitched table. */
     public pageSpans?: { page: number; quad: Rect }[],
   ) {}

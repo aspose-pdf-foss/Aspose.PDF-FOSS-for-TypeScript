@@ -4,6 +4,8 @@
 > and [saved-file checks](../notes/2026-12-21-review-consolidation.md#exchange-annotations-in-data-files).
 > Match names within a page. An ordinary unnamed entry may append on
 > each import. Nested XFDF popups can match through their owner.
+> [Check repeat exports, group membership and review state](../notes/2026-12-21-review-consolidation.md#check-names-and-review-history)
+> after reopening the PDF. An import count alone misses all three problems.
 
 > The [Acrobat stamp check](../../../test/fixtures/xfdf/README.md#verify-the-stamp)
 > covers COS XML import (`yuk`) and re-export (`v0nv`). The [current XFDF writer](../../../README.md#preserve-annotation-artwork-in-xfdf)

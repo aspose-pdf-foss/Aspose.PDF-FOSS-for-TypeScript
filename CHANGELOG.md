@@ -577,8 +577,10 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   prefers tagged figure bounds and groups nearby painted paths on untagged
   pages within a bounded search. Semantic HTML, Markdown and flow DOCX
   include detected plots as cropped PNGs, including plots on rotated
-  pages. Labels inside the crop travel with the artwork. Surrounding captions
-  and body text stay editable. Markdown import honors a PNG's declared
+  pages. [The two-bar example](docs/superpowers/notes/2026-12-19-reflow-figures.md#vary-the-gap-between-two-bars)
+  shows how spacing affects recognition. Labels inside the crop travel
+  with the artwork. Surrounding captions and body text stay editable.
+  Markdown import honors a PNG's declared
   physical resolution so the plot round-trips at its original size. (6q7v.1, 6q7v.2)
 
 - **Evaluate supported XFA events during conversion.** Pass
@@ -4831,6 +4833,8 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   default. Cells can override the header scope. Borders and backgrounds
   are artifacts. Automatic pagination keeps one table across pages.
   For manual continuation, pass the returned `struct` as `structParent`.
+  [Each printed header](docs/superpowers/notes/2026-12-18-authoring.md#read-back-the-repeated-header)
+  has its own row in the saved table.
   ([`7efj`](docs/superpowers/notes/2026-12-18-authoring.md#tagged-table-authoring))
 
 - **[Gradient fills and strokes](README.md#draw-a-gradient-stroke)** —
@@ -4899,8 +4903,10 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 - **FDF and XFDF data exchange** — Export and import field values and,
   with `annotations: true`, [18 annotation types](README.md#exchange-annotations-through-fdf-or-xfdf).
-  Export assigns missing names. Import replaces matching names on the
-  same page and reconnects replies and popups. FDF carries the full
+  Export assigns missing names. [Use distinct names per page](docs/superpowers/notes/2026-12-21-review-consolidation.md#check-names-and-review-history)
+  to avoid collisions on repeated export. Import replaces matching names
+  on the same page and reconnects replies and popups. Use FDF to retain
+  group membership and review states. FDF carries the full
   appearance dictionary. [XFDF](README.md#preserve-annotation-artwork-in-xfdf)
   reads and writes simple normal appearances as PDF fragments and nested
   artwork as COS XML. On [hybrid forms](README.md#edit-a-hybrid-form), field
@@ -4928,10 +4934,11 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 - **[Annotation and form appearances in the renderers](README.md#preview-annotations-and-widgets)** — `ToImage` and `ToSvg` composite each visible annotation's `/AP /N` through the same Form-XObject path as page content, so both backends get it from one rule set (`{ annotations: false }` opts out). The visibility predicate and placement are shared with flatten, which is what makes rendering, search and flattening agree about which annotations draw. (`57b`)
 
-- **Document optimization** — `doc.Optimize()` runs four lossless passes by
+- **Document optimization** — `doc.Optimize()` runs four passes by
   default. [Form resource pruning](README.md#prune-unused-form-resources)
   runs first, followed by font subsetting, stream deduplication and
-  recompression. The resource scan starts at the catalog so detached fields
+  recompression. Disable pruning for [shared page and form font dictionaries](docs/superpowers/notes/2026-12-19-form-removal-and-flattening.md#compare-shared-font-dictionaries).
+  The resource scan starts at the catalog so detached fields
   cannot retain fonts through their old default appearances. XFA or an
   incomplete scan sets `report.dr.skipped`. Subsetting preserves glyph IDs
   in TrueType and CFF programs and skips fonts with incomplete usage data.
@@ -5024,7 +5031,8 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   excises its marked content from pages and referenced Forms and cleans up
   XObject `/OC` bindings. A [directly bound nested Form](README.md#check-a-layer-inside-a-nested-form)
   loses its resource entry and the call inside its parent. Objects drawn
-  only in removed blocks are deleted. Other shared draws survive.
+  only in removed blocks are deleted. Check surviving draws in
+  [Forms that use page resources](docs/superpowers/notes/2026-12-19-layer-removal.md#when-a-form-uses-page-resources).
   [Check shared annotation appearances](docs/superpowers/notes/2026-12-19-layer-removal.md#check-shared-xobjects)
   when the last page draw disappears.
   For indirect membership dictionaries in page
@@ -5048,7 +5056,8 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   from a selected region or the whole page. [`doc.GetTables()`](README.md#read-a-table-across-pages)
   joins adjacent slices by tagged owner or aligned columns and records
   their rectangles in `pageSpans`. Geometric joins omit matching first
-  rows. `toHtml()` and `toMarkdown()` export the result.
+  rows. Complete tagged grids retain repeated rows from the tree.
+  `toHtml()` and `toMarkdown()` export the result.
   (`7y8`, `k33`, `5ct`, `7ac`, `84u`, `ajj`, `fwc`, `e2o`)
 
 - **[Linearization (Fast Web View)](README.md#save-and-check-a-fast-web-view-pdf)** —
@@ -5159,8 +5168,9 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 - **[Content streams](README.md#parse-and-serialize-content-streams) and extraction** —
   `parseContentStream` reads operators and operands from decoded page
   bytes, including inline image dictionaries and payloads.
-  `serializeContentStream` writes a new byte array. [`Page.GetText()`](README.md#decode-a-standardencoding-font)
-  interprets operators to group positioned glyphs into words and lines.
+  `serializeContentStream` writes a new byte array. [`Page.GetText()`](README.md#extract-text)
+  groups positioned glyphs into words and lines. Extraction can miss
+  [operands split from their operator](docs/superpowers/notes/2026-12-19-content-editing.md#split-an-operator-across-streams).
   It [infers spaces](README.md#check-inferred-spaces) from advances
   indexed by character code for simple fonts and CID for composite fonts.
   The StandardEncoding high range is complete.
@@ -5276,7 +5286,8 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   references. Removal now clears those references and prunes elements
   emptied by the edit. Flattening replaces a resolvable reference with
   marked content in the same position, preserving reading order and
-  alternate text. (`hob8`, `4dqa`)
+  alternate text. [Compare the saved field and tag](docs/superpowers/notes/2026-12-19-form-removal-and-flattening.md#compare-a-tagged-hybrid-widget)
+  when flattening a hybrid form. (`hob8`, `4dqa`)
 
 - **PDF/UA validation missed untagged vector artwork.** Bare fills and
   strokes now contribute to the page's `UntaggedContent` warning, including

@@ -292,7 +292,8 @@ export class Page {
   }
 
   /** Decoded bytes in page order, joining /Contents streams with a newline.
-   *  Empty if absent. Pass to `parseContentStream` to inspect operators. */
+   *  Empty if absent. Pass to `parseContentStream` to inspect operators
+   *  across stream boundaries. The joined list has its own indices. */
   get Contents(): Uint8Array {
     const c = this.doc.resolve(this.Dict.get('Contents'));
     const streams: PdfStream[] = [];
@@ -625,7 +626,11 @@ export class Page {
   }
 
   /** Extract visible text in reading order (default), raw drawing order, or a fixed-pitch grid.
-   *  Reading order infers spaces from gaps between glyph advances.
+   *  Reading order can insert a space when the gap after a glyph's advance
+   *  exceeds a quarter of the next glyph's effective size. A TJ adjustment
+   *  can create this gap within a single show operation.
+   *  Extraction can miss text if a /Contents stream ends with operands
+   *  for an operator in the next stream. Inspect the joined {@link Contents}.
    *  Simple fonts index /Widths by character code and Type 0 fonts
    *  index the descendant's /W by CID. One code can yield several characters.
    *  A rectangle or the CropBox can limit extraction to fully contained glyph advances.
@@ -716,7 +721,9 @@ export class Page {
    *  text geometry. Geometry can find several stacked or side-by-side
    *  borderless grids alongside ruled tables. A tagged table can have one
    *  cell. A top-level ruled grid needs an interior divider even when
-   *  the box contains text.
+   *  the box contains text. A tagged table can include later pages
+   *  whose printed rows may also be detected there by geometry. Use
+   *  Document.GetTables({ stitch: false }) to read separate slices.
    *  Geometry uses one dominant angle per page. For a rotated grid,
    *  rotate the upright table, row and cell corners about the origin
    *  by table.angle radians to recover page coordinates. Pass `options.region` to
@@ -1116,7 +1123,8 @@ export class Page {
    *  A table can belong to this page through its cells alone.
    *  A tagged table spanning several pages can include rows from other
    *  pages. Compare Document.ToHtmlBundle({ split: true }) for page rows.
-   *  For a figure spanning pages, only this page's marked images qualify.
+   *  Semantic mode includes detected vector plots as PNG crops. For a
+   *  figure spanning pages, only this page's crops and marked images qualify.
    *  A tagged figure can retain its description without an image source.
    *  Fixed mode positions vertical glyphs individually using PDF metrics.
    *  It omits invisible text runs, including invisible OCR layers.
@@ -1132,7 +1140,8 @@ export class Page {
 
   /** Export this page as a GFM string with inline images. Uses tags where
    *  available and text geometry, fonts and annotations for inferred content.
-   *  For separate image files use {@link ToMarkdownAssets}. Damage can leave
+   *  Detected plots include their labels in the PNG. For separate image
+   *  files use {@link ToMarkdownAssets}. Damage can leave
    *  partial output. Resource limits, cancellation and caller errors propagate. */
   ToMarkdown(options?: MarkdownExportOptions): string {
     return renderPageToMarkdown(this.doc, this, options);
@@ -1143,7 +1152,8 @@ export class Page {
     return renderPageToMarkdownAsync(this.doc, this, options);
   }
 
-  /** Render this page to a `.docx`. See `Document.ToDocx`. */
+  /** Render this page to a `.docx`. Flow mode includes detected plots
+   *  as PNGs at their displayed size. See `Document.ToDocx`. */
   ToDocx(options?: DocxOptions): Uint8Array {
     return renderPageToDocx(this.doc, this, options);
   }
@@ -1275,7 +1285,9 @@ export class Page {
    *  `bottomMargin` if it cannot fit. Continue with `result.remainder` or
    *  set `autoPaginate: true` to append pages. Set `tagged: true` to record
    *  cell roles and effective spans. On manual continuation, pass the
-   *  returned `struct` as `structParent` to keep one logical table. */
+   *  returned `struct` as `structParent` to keep one logical table.
+   *  Each printed header gets a new tagged row. If only headers fit,
+   *  allow more space before drawing the same remainder again. */
   AddTable(table: TableBuilder, x: number, top: number, opts: AddTableOptions): AddTableResult {
     return drawTable(this.doc, this, table, x, top, opts);
   }

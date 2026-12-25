@@ -2,6 +2,7 @@
 
 > For `7kf`, [check a nested Form](../../../README.md#check-a-layer-inside-a-nested-form)
 > with a direct `/OC` binding and no surrounding marked-content block.
+> Compare an `/OCMD` binding, which can leave the drawing visible.
 
 > **Removing authored content (`647`, `gvu`).** Test a direct image
 > binding and a shared XObject invoked inside a marked block separately.

@@ -10,8 +10,8 @@ import type { ImportReport, ImportedAnnot } from './formdata.js';
  *
  *  A reference already on the current path resolves to null: annotation
  *  subgraphs can cycle (/Popup → popup → /Parent → back), and a self-contained
- *  value cannot hold a cycle. Callers strip the cycling keys before calling
- *  this, so the guard is a backstop, not the mechanism. */
+ *  value cannot hold a cycle. `collectAnnots` removes the top-level links
+ *  from the copy after this walk and records sibling relationships by name. */
 export function inlineRefs(doc: Document, o: PdfObject): PdfObject {
   const path = new Set<number>();
 
@@ -119,9 +119,8 @@ function linkedName(
 
 /** Read the 18 supported subtypes into the shared FDF and XFDF model.
  *
- *  Annotations without an /NM get one minted and written back to the live
- *  document, so a second export produces the same names and an import of the
- *  first file still matches by name. */
+ *  Generated /NM values persist on the source. The counter restarts on
+ *  each export and can reuse a name when a new annotation is added (0ixk). */
 export function collectAnnots(doc: Document): AnnotData[] {
   const out: AnnotData[] = [];
   let seq = 0;

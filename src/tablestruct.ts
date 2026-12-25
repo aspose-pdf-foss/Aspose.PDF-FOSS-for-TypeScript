@@ -213,7 +213,8 @@ export function tablesByPage(doc: Document, options?: TableExtractOptions) {
 
 /** Project each logical tagged table onto its source pages for extraction
  * and workbook export. A structure item may explicitly name a page even when its
- * cell and row have no /Pg. Image-only MCIDs also establish ownership. */
+ * cell and row have no /Pg. Image-only MCIDs also establish ownership.
+ * An empty row with no resolvable page can fall out of all slices (vnyu). */
 export function taggedTableSlices(doc: Document, cells?: WeakMap<TableCell, StructElement>) {
   const tables: StructElement[] = [];
   const identities = new WeakMap<Table, StructElement>();

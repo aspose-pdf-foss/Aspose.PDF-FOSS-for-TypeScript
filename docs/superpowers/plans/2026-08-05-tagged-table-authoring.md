@@ -4,6 +4,8 @@
 > [pagination checks](../notes/2026-12-18-authoring.md#tagged-table-authoring).
 > The tagger now records effective row spans too. `UntaggedContent`
 > is a warning per page. Check the actual cell roles and stream wrappers.
+> [Compare both readers](../notes/2026-12-18-authoring.md#read-back-the-repeated-header)
+> to see why the structure retains both copies of a repeated header.
 
 > **For agentic workers:** REQUIRED SUB-SKILL: Use superpowers:subagent-driven-development (recommended) or superpowers:executing-plans to implement this plan task-by-task. Steps use checkbox (`- [ ]`) syntax for tracking.
 

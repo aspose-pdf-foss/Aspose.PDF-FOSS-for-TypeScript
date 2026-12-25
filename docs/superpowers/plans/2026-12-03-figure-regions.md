@@ -2,6 +2,8 @@
 
 > `6q7v.1` reached main at `74e5775a`. See [region detection](../notes/2026-12-19-reflow-figures.md#region-detection)
 > for tagged bounds and bounded path inference.
+> [Change the gap between two bars](../notes/2026-12-19-reflow-figures.md#vary-the-gap-between-two-bars)
+> to test when two fills stop forming a plot.
 
 Implement the [approved design](../specs/2026-12-03-figure-regions-design.md) for Beads issue `6q7v.1` in TypeScript with the existing content walkers.
 

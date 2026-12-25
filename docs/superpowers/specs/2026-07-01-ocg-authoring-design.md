@@ -157,7 +157,9 @@ via `BeginLayer`/`EndLayer`, tag an image/annotation).
 - Auto-balancing of BDC/EMC — caller-managed, like the structure API.
 - XObject removal shipped separately (`647`, `gvu`, `7kf`). An image or
   [nested Form](../notes/2026-12-19-layer-removal.md#check-a-nested-form)
-  directly bound to the deleted group loses every draw. If the binding
+  directly bound to the deleted group loses each draw resolved through
+  the caller’s own resources. [Page resource fallback](../notes/2026-12-19-layer-removal.md#when-a-form-uses-page-resources)
+  can leave a call unresolved (`k8zv`). If the binding
   is on a marked block, check for surviving draws before deleting the
   resource. [Compare the three Forms](../notes/2026-12-19-layer-removal.md#check-shared-xobjects).
   A surviving draw on another page keeps the Form alive. A surviving

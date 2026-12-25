@@ -2,6 +2,8 @@
 
 > `6q7v.2` reached main at `0aa17c93`. See [crop ownership and size](../notes/2026-12-19-reflow-figures.md#crop-ownership-and-size)
 > for reopened exports, label placement and physical dimensions.
+> [Compare the two-bar outputs](../notes/2026-12-19-reflow-figures.md#vary-the-gap-between-two-bars)
+> to verify that an uncropped label remains editable.
 
 Implement the [approved design](../specs/2026-12-04-reflow-figure-crops-design.md) for issue `6q7v.2` in TypeScript with Vitest and zero runtime dependencies.
 

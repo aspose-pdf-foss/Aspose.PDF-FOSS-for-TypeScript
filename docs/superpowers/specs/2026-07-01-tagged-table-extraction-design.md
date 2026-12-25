@@ -29,6 +29,8 @@ Related features shipped separately:
   (`7ac`, `blmd.2`) now exposes page slices. `doc.GetTables()` groups
   adjacent slices by owner and can rebuild the complete tagged grid.
   `stitch: false` returns the separate projections.
+  Check [empty tagged rows](../notes/2026-12-18-extraction-fidelity.md#check-an-empty-tagged-row)
+  with no page reference. A projection can omit them (`vnyu`).
 - [Nested tables](2026-07-02-nested-table-extraction-design.md) (`84u`)
   belong to the containing header or data cell. Each grid owns its text.
 

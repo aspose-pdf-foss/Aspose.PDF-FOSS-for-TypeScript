@@ -8,8 +8,9 @@ Date: 2026-06-11
 [`parseContentStream`](../../../README.md#parse-and-serialize-content-streams)
 turns decoded bytes into a list of operators and operands. `Page.Contents`
 joins the decoded page streams with a newline. Operators can therefore
-use operands from the preceding stream. `Page.GetText()` interprets text
-separately. A `Do` remains a resource invocation in the list.
+use operands from the preceding stream in this joined view. A `Do`
+remains a resource invocation in the list. The [text walker](2026-06-16-page-text-extraction-design.md#text-state-machine-textts)
+parses each stream separately and can lose pending operands (`0eez`).
 
 ## Existing building blocks reused
 
@@ -87,9 +88,12 @@ Reuse `serializeValue`. For each op:
 - Inline-image op: `BI`, then each `/Key value` pair, then `\nID ` + raw data
   bytes + `\nEI`.
 
-Output is **not** required to be byte-identical to the source. The round-trip
-guarantee is: `parseContentStream(serializeContentStream(ops))` yields the same
-operators and operands as `ops`.
+Compare the values in `parseContentStream(serializeContentStream(ops))`
+with the parsed operators and operands. Comments, whitespace and string
+spelling can change. For example, `[(A) -250 <42>] TJ` becomes
+`[(A) -250 (B)] TJ`. The two strings still contain bytes 65 and 66.
+The [spacing calculation](2026-06-16-glyph-width-spacing-design.md#text-state-and-inferred-spaces)
+happens when the text walker applies the adjustment.
 
 ## API surface
 
@@ -117,7 +121,9 @@ Serializing produces standalone bytes. It leaves the page unchanged.
   operands.
 - A Flate-compressed page stream yields the expected text operators.
 - [Additional checks](../notes/2026-12-19-content-editing.md#check-the-operator-stream)
-  cover joined streams, a delimiter inside raw samples and token accounting.
+  cover a delimiter inside raw samples and token accounting.
+  [Compare the split cases](../notes/2026-12-19-content-editing.md#split-an-operator-across-streams)
+  before using joined operator positions to diagnose missing text.
 
 ## Out of scope
 

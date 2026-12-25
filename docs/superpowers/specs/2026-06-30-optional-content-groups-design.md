@@ -140,6 +140,8 @@ page properties, shared dictionaries and nested content.
    [check surviving invocations](../notes/2026-12-19-layer-removal.md#check-shared-xobjects)
    before deletion. Clear a matching membership dictionary binding
    on a surviving object. Each pass tracks visited object numbers.
+   A [Form using page resources](../notes/2026-12-19-layer-removal.md#when-a-form-uses-page-resources)
+   can keep an unresolved call or lose a shared drawing (`k8zv`).
 5. **Page properties.** [Prune indirect membership dictionaries](../notes/2026-12-19-layer-removal.md#inspect-a-shared-membership-dictionary)
    first (`10p`). Keep other members. Drop entries pointing to newly
    empty dictionaries. Also [drop references straight to the deleted group](../notes/2026-12-19-layer-removal.md#check-a-direct-layer-reference)

@@ -31,10 +31,30 @@ independently of PNG encoding.
   trace, and a width and height of at least 12 units. Test a rotated
   Form, separated plots, a curve, a clipped path and a negative page
   with rules and a frame around prose.
-- The untagged walk budgets 256 KiB across repeated Form invocations and
-  caps the search at 256 subpaths. Exceeding either budget discards the
-  page's inferred candidates, including a plot found earlier. The
+- The untagged walk budgets 256 KiB per page. Charge decoded length plus
+  one byte for each stream, including each repeated Form invocation.
+  The search stops above 256 painted, non-artifact subpaths. Exceeding
+  either budget discards all inferred plots on the page, including a
+  plot found earlier. The
   document's resource limits apply independently.
+
+### Vary the gap between two bars
+
+In the [README example](../../../README.md#keep-plots-in-editable-exports),
+change the second rectangle's x coordinate. The first ends at 97. Keep
+the label at 101, the page unrotated and the bar heights unchanged.
+
+| Second x | Gap | External Markdown PNG | Editable text after DOCX reimport |
+|---:|---:|---|---|
+| 99 | 2 | 104 × 110 pixels | `Sales by region` |
+| 101 | 4 | 108 × 110 pixels | `Sales by region` |
+| 102 | 5 | None | `Peak` and `Sales by region` |
+
+Compare the embedded HTML image with the external PNG and count the
+images after reopening the DOCX import. The first two cases have one
+image each. The last has none. Each isolated rectangle supplies only
+one fill. A baseline connecting both bars could join them into one
+component again, so leave it out of this comparison.
 
 ## Crop ownership and size
 

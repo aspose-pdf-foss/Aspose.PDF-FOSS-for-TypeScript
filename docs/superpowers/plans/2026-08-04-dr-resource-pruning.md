@@ -3,6 +3,8 @@
 > `h7g5` · [Current example and report](../../../README.md#prune-unused-form-resources)
 > and [verification checks](../notes/2026-12-19-form-removal-and-flattening.md#default-resources).
 > The implementation now follows retained stream dependencies and reuses parsed operations.
+> [Compare shared font dictionaries](../notes/2026-12-19-form-removal-and-flattening.md#compare-shared-font-dictionaries)
+> before relying on page font names after pruning (`bhug`).
 
 > **For agentic workers:** REQUIRED SUB-SKILL: Use superpowers:subagent-driven-development (recommended) or superpowers:executing-plans to implement this plan task-by-task. Steps use checkbox (`- [ ]`) syntax for tracking.
 

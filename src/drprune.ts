@@ -91,7 +91,9 @@ export interface DrPruneResult {
   /** Qualified keys removed, e.g. 'Font/TiBo'. */
   removed: string[];
   /** Raw stream bytes made unreachable by this pass. Removing a name can
-   *  save zero stream bytes, for example when a page shares the resource. */
+   *  save zero stream bytes, for example when a page shares the resource.
+   *  If the page also shares the category dictionary, check its remaining
+   *  names even when this count is zero. */
   bytesSaved: number;
   /** Reason for declining the pass (XFA or an incomplete scan). An explicit
    *  opt-out and an ordinary no-op both leave this undefined. */

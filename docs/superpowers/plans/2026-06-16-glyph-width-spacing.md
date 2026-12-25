@@ -4,6 +4,8 @@
 > include program advances, Standard-14 metrics and mapped CIDs. Use the
 > [spacing checks](../notes/2026-12-18-extraction-fidelity.md#glyph-advances-and-word-gaps)
 > for the current per-code walker. The run-based code below is historical.
+> [Check both sides of the word gap threshold](../notes/2026-12-18-extraction-fidelity.md#check-a-tj-adjustment)
+> with the same two strings in one `TJ` array.
 
 > **For agentic workers:** REQUIRED SUB-SKILL: Use superpowers:subagent-driven-development (recommended) or superpowers:executing-plans to implement this plan task-by-task. Steps use checkbox (`- [ ]`) syntax for tracking.
 

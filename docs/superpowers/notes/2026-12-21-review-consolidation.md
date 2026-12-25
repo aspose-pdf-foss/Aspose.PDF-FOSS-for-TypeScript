@@ -35,6 +35,24 @@ stream, so this check establishes subtype transport only.
   with a generated square. A stamp can import successfully without an
   appearance and the square can receive a new one.
 
+### Check names and review history
+
+Run each case with `annotations: true` on both calls. Use a fresh target
+for each format and inspect the saved, reopened page. All three cases
+report two accepted entries and zero skips.
+
+| Source | FDF result | XFDF result |
+|---|---|---|
+| Export unnamed note A, add unnamed note B on the same page and export again. Import the second file (`0ixk`). | Both entries use `annot-1`. Only B remains. | Same collision and replacement. |
+| Name a note and its reply. Set `reply.ReplyType = 'Group'` (`4uf3`). | `InReplyTo` points to the note and `ReplyType` is `Group`. | The parent survives. The relationship reads `R`. |
+| On a named note call `AddStateReply({ state: 'Accepted', author: 'Ada' })` and name the reply (`nz08`). | The reply has state `Accepted` and model `Review`. | The parent survives. Both state properties read `undefined`. |
+
+For the first control, name the notes `a` and `b` before export. Import
+twice and verify that both notes remain. For the other two, compare
+the [XFDF attribute map](../../../src/xfdfannot.ts) with the
+[FDF dictionary copy](../../../src/fdfannot.ts). A working parent link
+alone cannot establish that the grouping or the review decision survived.
+
 ## Follow two reviews onto one page
 
 1. [Preview the import](../../../README.md#preview-annotation-imports)

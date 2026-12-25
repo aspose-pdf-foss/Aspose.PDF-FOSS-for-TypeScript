@@ -1050,9 +1050,10 @@ export class OptionalContent {
   /** Delete a layer of this document, its marked content and matching
    *  annotations. Membership through either /OCGs or a nested /VE counts.
    *  Remove directly bound image and Form XObjects and their draws,
-   *  including resource names and Do operators inside nested Forms.
-   *  For draws inside deleted blocks, retain shared XObjects still drawn
-   *  on another page or elsewhere on this page, including inside Forms.
+   *  following each nested Form's own resources. A surviving draw can
+   *  keep an XObject shared with a deleted block. If a Form has no
+   *  resources of its own, the walk can miss its use of a page resource
+   *  and remove it even though the Form still needs it.
    *  A Form used only by an annotation appearance after removal can
    *  lose its stream. Check surviving appearances after saving.
    *  Clear matching membership bindings on surviving XObjects.

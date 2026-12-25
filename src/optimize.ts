@@ -18,7 +18,7 @@ import { hasSignatureField } from './signature.js';
 import { unembedStandard14Steps, UnembeddedFont, UnembedSkip } from './unembed.js';
 import { decodeStream, encodeStream } from './filters.js';
 
-/** The lossless dr, fonts, dedup and compress passes default to true.
+/** The dr, fonts, dedup and compress passes default to true.
  *  Supply images explicitly to enable lossy image optimization. */
 export interface OptimizeOptions extends OperationControlOptions {
   /** Subset embedded programs, including simple TrueType and Type1C.
@@ -33,7 +33,9 @@ export interface OptimizeOptions extends OperationControlOptions {
    *  Keep only smaller payloads. Independent of Save's compressed option. */
   compress?: boolean;
   /** Prune unused /AcroForm /DR entries before other passes. Defaults to true.
-   *  XFA or an incomplete resource scan sets report.dr.skipped. */
+   *  XFA or an incomplete resource scan sets report.dr.skipped.
+   *  Disable this pass if the page and /DR share the same /Font
+   *  dictionary. Pruning can delete a name the page uses. */
   dr?: boolean;
   /** Remove eligible simple Type 1 programs naming a Latin Standard-14 face.
    *  Off by default. Viewer substitution can move ink despite unchanged widths.

@@ -4,6 +4,8 @@
 > The [current API](../../../README.md#parse-and-serialize-content-streams)
 > accepts limits and a shared token counter. [Check inline boundaries](../notes/2026-12-19-content-editing.md#check-the-operator-stream)
 > with a delimited `EI` inside raw data before changing the scanner.
+> [Compare joined and individual streams](../notes/2026-12-19-content-editing.md#split-an-operator-across-streams)
+> when a text operator appears to have lost its operands (`0eez`).
 
 > **For agentic workers:** REQUIRED SUB-SKILL: Use superpowers:subagent-driven-development (recommended) or superpowers:executing-plans to implement this plan task-by-task. Steps use checkbox (`- [ ]`) syntax for tracking.
 

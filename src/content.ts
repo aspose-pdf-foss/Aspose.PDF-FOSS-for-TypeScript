@@ -45,8 +45,9 @@ function nested<T>(lx: Lexer, body: () => T): T {
   try { return body(); } finally { lx.depth--; }
 }
 
-/** One operator in stream order. PDF strings contain encoded bytes.
- *  A complete inline image occupies one `BI` entry with no operands. */
+/** One operator in drawing order. A TJ array is a single operand containing
+ *  encoded PDF strings and numeric adjustments. A complete inline image
+ *  occupies one `BI` entry with no operands. */
 export interface ContentOp {
   readonly operator: string;
   readonly operands: PdfObject[];
@@ -80,9 +81,12 @@ interface SourceRanges { spans: OpSpan[]; trailingOperands: boolean }
 const WS = new Set([0, 9, 10, 12, 13, 32]);
 
 /** Tokenize decoded bytes such as `page.Contents` without interpreting
- *  text or following XObject references. Trailing operands are discarded.
+ *  text or following XObject references. Unknown operators are retained.
+ *  Parse joined page bytes when an operator can use operands from the
+ *  preceding stream. Each call discards its trailing operands.
  *  Pass `doc.loadLimits` to use the document policy. Reuse a mutable
- *  `{ tokens: 0 }` budget to count tokens across calls. */
+ *  `{ tokens: 0 }` budget to count tokens across calls, including array
+ *  and dictionary delimiters, members and discarded operands. */
 export function parseContentStream(
   buf: Uint8Array, limits: LoadLimits = LoadLimits.defaults, budget: ContentTokenBudget = { tokens: 0 },
 ): ContentOp[] {

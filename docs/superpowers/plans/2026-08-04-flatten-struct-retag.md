@@ -3,6 +3,8 @@
 > `4dqa` · Compare [removal and flattening](../../../README.md#remove-or-flatten-a-tagged-widget).
 > The [saved structure checks](../notes/2026-12-19-form-removal-and-flattening.md#tagged-annotations-and-fields)
 > cover both paths, including `hob8` cleanup and the fallback for split parent trees.
+> On a [tagged hybrid widget](../notes/2026-12-19-form-removal-and-flattening.md#compare-a-tagged-hybrid-widget),
+> all three flattening methods can produce the same tag with different field and XFA results.
 
 > **For agentic workers:** REQUIRED SUB-SKILL: Use superpowers:subagent-driven-development (recommended) or superpowers:executing-plans to implement this plan task-by-task. Steps use checkbox (`- [ ]`) syntax for tracking.
 

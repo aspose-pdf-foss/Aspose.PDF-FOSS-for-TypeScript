@@ -57,7 +57,8 @@ export interface ExportFormDataOptions extends FieldExportOptions {
   /** Value for the /F source-file reference. Omitted when absent. */
   file?: string;
   /** Include supported non-widget annotations in FDF or XFDF and write
-   *  missing /NM names back to the source. Default false. */
+   *  missing /NM names back to the source. Assign distinct names on each
+   *  page first to prevent generated name collisions. Default false. */
   annotations?: boolean;
 }
 
@@ -107,9 +108,11 @@ export interface ImportReport {
   sourceFile?: string;
   /** /ID from the data file, when present. */
   sourceId?: [string, string];
-  /** Annotations applied. Empty unless the import asked for annotations. */
+  /** One record per applied entry, including replacements of the same
+   *  name on a page. Empty unless the import asked for annotations. */
   importedAnnots: ImportedAnnot[];
-  /** Annotations present in the data file that were not applied. */
+  /** Rejected entries. Format errors can appear even when annotation
+   *  import is disabled. Missing artwork alone does not cause a skip. */
   skippedAnnots: SkippedAnnot[];
 }
 

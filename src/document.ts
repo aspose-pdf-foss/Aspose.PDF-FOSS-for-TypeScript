@@ -733,9 +733,10 @@ export class Document {
 
   /** Read tables without changing the PDF. On adjacent pages, join slices
    *  of the same tagged table or match untagged grids by column position.
-   *  Geometry matches corresponding boundaries within three points and
-   *  omits a repeated first row. Joined tables keep the first slice's quad
-   *  and zero-based page indexes in `pageSpans`. Pass
+   *  A complete tagged grid retains its repeated header rows. Geometry
+   *  compares boundaries with the previous page within three points and
+   *  drops a first row matching the original heading. Joined tables keep
+   *  the first slice's quad and zero-based page indexes in `pageSpans`. Pass
    *  `{ stitch: false }` for per-page slices. To change how tables are
    *  tagged in the PDF, set `stitch` on {@link AutoTag} instead. */
   GetTables(options?: TableExtractOptions & TableStitchOptions): Table[] {
@@ -1750,7 +1751,9 @@ export class Document {
 
   /** Export current AcroForm values as FDF. XFA datasets are separate. Pass
    *  `{ annotations: true }` to include supported annotations, assigning
-   *  missing /NM names in the source. FDF carries the full /AP dictionary.
+   *  missing /NM names in the source. Assign distinct names on each page
+   *  before export because generated names can collide with existing ones.
+   *  FDF carries the full /AP dictionary, group relationships and review states.
    *  All four form data exports ignore NoExport unless respectNoExport is true. */
   ExportFdf(opts: ExportFormDataOptions = {}): Uint8Array {
     return writeFdf(collectFormData(this, opts));
@@ -1758,8 +1761,10 @@ export class Document {
 
   /** Export AcroForm values as XFDF. With `annotations: true`, include
    *  supported annotations and assign missing /NM names in the source.
-   *  Set respectNoExport to
-   *  skip flagged fields without suppressing annotations. A normal appearance
+   *  Assign unique names per page before export. XFDF carries reply targets
+   *  but omits /RT, /State and /StateModel. Use {@link ExportFdf} for groups
+   *  and review states. Set respectNoExport to skip flagged fields without
+   *  suppressing annotations. A normal appearance
    *  travels as a base64 PDF fragment, or as base64 COS XML when it contains
    *  nested streams such as a stamp's image and soft mask. Only stream-valued
    *  /AP /N entries travel this way. For the whole /AP dictionary use
@@ -1776,7 +1781,8 @@ export class Document {
    *
    *  Pass `{ annotations: true }` to apply supported annotations as well.
    *  Each entry targets a zero-based page and replaces a matching /NM
-   *  there. Unnamed entries can append again on repeated import.
+   *  there. Two entries with the same page and name count as two imports
+   *  but occupy one slot. Unnamed entries can append again on repeated import.
    *  Inspect importedAnnots and skippedAnnots separately from field results. */
   ImportFdf(bytes: Uint8Array, opts: ImportOptions = {}): ImportReport {
     return applyFormData(this, readFdf(bytes), opts);
@@ -1983,7 +1989,8 @@ export class Document {
   }
 
   /** Export all pages as reflowable HTML by default. Detected vector plots
-   *  become PNG crops in display orientation. A tagged figure can also use
+   *  become PNG crops in display orientation. Path grouping runs only on
+   *  unstructured pages. A tagged figure can also use
    *  its marked images and describes the first exportable part. If none
    *  can be encoded, an img with alt alone can remain. A tagged table can
    *  identify its page through its cells. If only a paragraph or span
@@ -6522,7 +6529,9 @@ export class Document {
 
   /** Flatten annotations on every page and return the total number baked.
    *  A popup is never painted or counted. It leaves the page when its
-   *  parent is baked on that page.
+   *  parent is baked on that page. Baking a tagged widget can leave
+   *  its field and XFA data intact while the tag becomes a Figure.
+   *  Use {@link FlattenForm} to remove the entire form.
    *  See {@link Page.FlattenAnnotations}. A flattened redaction preview
    *  leaves the underlying content in place and consumes the mark. */
   FlattenAnnotations(): number {

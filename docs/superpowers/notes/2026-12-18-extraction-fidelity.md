@@ -37,6 +37,23 @@ and `/DW 600` give CIDs 3, 5 and 9 advances of 1, 0.4 and 0.6 em.
 Check the sum of 2 em before adding spacing. Use the program-width
 tests to distinguish an explicit zero default from an omitted default.
 
+### Check a TJ adjustment
+
+Use [buildTextStatePdf](../../../test/helpers/build-text-state-pdf.ts)
+with `BT /F1 12 Tf 20 700 Td [(A) -250 <42>] TJ ET`. The two letters
+each advance 667 × 12 / 1,000 = 8.004 points. The end of A is x = 28.004.
+Change only the number in the [parsed array](2026-12-19-content-editing.md#check-the-operator-stream).
+
+| Adjustment | Origin of B | End of B | Default text and single fragment | Matching search |
+|---:|---:|---:|---|---|
+| −250 | 31.004 | 39.008 | `AB` | `Search('AB')` |
+| −251 | 31.016 | 39.020 | `A B` | `Search('A B')` |
+
+Expect one hit for the indicated search and zero for the other. The
+3.012-point gap crosses the word threshold but stays below the six-point
+[fragment tolerance](2026-12-23-positioned-text.md#follow-a-run-in-drawing-order).
+Compare the right edge of the fragment with a small rounding tolerance.
+
 ## Search boundaries
 
 For `kprh.1–3`, compare [semantic matches and painted glyphs](2026-12-23-positioned-text.md#check-text-targets-before-and-after-editing).
@@ -213,6 +230,37 @@ npm test -- test/table-stitch.test.ts test/tablemodel.test.ts test/table.test.ts
   remains on the second page with its lower y coordinate above 220.
   `stitch: false` returns row counts `[3, 1]`. Adding `structure: 'off'`
   gives `[3, 2]` because the reprinted heading is a visible artifact.
+
+### Compare three-page grids
+
+Draw a separate untagged table on each of three Letter pages. Use a
+0.5-point border, a width of 240 and a top of 720. On page index `i`,
+add `['Item', 'Units']` followed by `['Item ' + i, String(2 + i)]`.
+Save, reopen and compare the results of `doc.GetTables()`.
+
+| Left edges in points | Row counts | First column in reading order |
+|---|---|---|
+| 72, 75, 78 | `[4]` | Item, Item 0, Item 1, Item 2 |
+| 72, 76, 80 | `[2, 2, 2]` | Each item follows its own heading |
+
+The [stitcher](../../../src/tablestitch.ts) compares boundaries to the
+last slice in the chain, so a net shift of 6 points can still work.
+It compares the heading to the **first** slice. In the joined case
+expect `pageSpans` indices `[0, 1, 2]`. With `stitch: false`, both
+layouts give three 2-row tables without spans across pages.
+
+### Check an empty tagged row
+
+Draw a 240-point ruled table at (72, 720) on Letter with `tagged: true`.
+Use three 24-point rows with values `['Item', 'Units']`, `['', '']` and
+`['Maps', '12']`. Reopen a copy with just that page and another with
+a blank second page. In both, count three `TR` children and three rows
+from both `Pages[0].GetTables()` and `doc.GetTables({ structure: 'off' })`.
+
+In the two-page copy, `doc.GetTables()` returns only two rows (`vnyu`).
+The empty row and its cells have no page reference for
+[`taggedTableSlices`](../../../src/tablestruct.ts) to follow. Put text in
+the middle row and repeat. Both documents now yield three rows.
 
 ## Rotated grids
 

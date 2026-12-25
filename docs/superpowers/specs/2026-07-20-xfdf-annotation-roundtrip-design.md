@@ -26,8 +26,8 @@ Out of scope, deliberately:
   guessed at. See "Unknown types" below.
 - **Page geometry transforms.** `/Rotate` and `/UserUnit` are not applied; see
   "Coordinates".
-- **Rendering rich text.** `/RC` is transported verbatim, matching the `/RV`
-  treatment e1p gave form fields.
+- **Rendering rich text.** The exchange layer transports string-valued
+  `/RC` as markup. Appearance generation handles supported FreeText styles.
 
 ## The neutral model
 
@@ -100,10 +100,10 @@ Consequences, all intended:
 - The FDF is self-contained; import is a graft, needing nothing from the
   originating document.
 
-A reference **out** of the annotation subgraph and into page or document
-structure (`/P`, `/Parent`, `/StructParent`) is dropped rather than inlined —
-following it would drag the page tree into the data file. `/P` is redundant with
-`AnnotData.page`; the structure link cannot be meaningful in another document.
+`collectAnnots` inlines references and then removes the top-level
+`/P`, `/Parent`, `/StructParent`, `/Popup` and `/IRT` keys from the copy.
+`AnnotData.page` identifies the destination page. The writer reconstructs
+sibling links separately. Import assigns no structure tree entry.
 
 ## XFDF: the vocabulary table
 
@@ -191,6 +191,14 @@ carry its icon and contents but the table has no mapping for the
 `/Sound` stream. Likewise `/FS` on a file attachment and `/A` on
 a link require the FDF dictionary path for preservation.
 
+### Review metadata
+
+The XFDF map carries the parent name in `inreplyto`. It omits `/RT`,
+so group members read back as ordinary replies (`4uf3`). It also omits
+`/State` and `/StateModel`, losing the review decision (`nz08`).
+FDF copies all three entries. [Verify the reopened reply](../notes/2026-12-21-review-consolidation.md#check-names-and-review-history)
+in addition to inspecting the report.
+
 ## Appearance transport
 
 With `annotations: true`, [XFDF](../../../README.md#preserve-annotation-artwork-in-xfdf)
@@ -232,7 +240,9 @@ new drawing. A stamp or sound annotation can import without `/AP`.
 ## Cross-references between annotations
 
 [`collectAnnots`](../../../src/annotdata.ts) assigns missing `/NM` values
-on the live source. Set distinct names within each page before exchange.
+on the live source. Its counter restarts on every export and does not
+reserve existing names (`0ixk`). Set distinct names within each page
+before exchange, including on newly added replies and popups.
 It lifts `/Popup` and `/IRT` into `popupName` and `inReplyTo`. XFDF nests
 `<popup>` and writes `inreplyto`. FDF writes an indirect popup reference
 and a reply target name. The FDF reader also accepts an older indirect
