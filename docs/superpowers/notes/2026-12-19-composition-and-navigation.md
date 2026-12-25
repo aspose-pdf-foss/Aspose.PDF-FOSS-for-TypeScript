@@ -73,6 +73,8 @@ explicit boundary until the crop changes.
 | A parent declares a bleed boundary and a crop, the page declares neither | `BleedBox` uses the inherited crop. The parent's bleed boundary has no effect. |
 | The page has a three-element trim array | `TrimBox` falls back to the effective crop. |
 | Assign a four-number array, then edit the input array and a getter result | The stored coordinates stay unchanged. Assign the edited result to change the page. |
+| A leaf stores null while its parent has valid media and crop | The [current getters](2026-12-19-page-layout-and-output.md#null-page-boundaries) fall back on the leaf. An omitted key allows inheritance. |
+| The sheet shrinks around an existing bleed box | The bleed stays fixed. Check [the saved PDF/X geometry](2026-12-18-standards-and-document-properties.md#page-geometry-on-the-ghostscript-files). |
 
 **Sparse input (`5q9q`).** On separate Letter pages try `[1, , 200, 300]`
 with each of the five setters. The [validator](../../../src/page.ts)

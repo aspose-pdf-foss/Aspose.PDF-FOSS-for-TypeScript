@@ -598,13 +598,15 @@ export class TextField extends Field {
   set RichText(v: boolean) { this.setFlag(FF_RICHTEXT, v); }
 
   /** Ask the viewer to skip spelling checks (/Ff bit 23). The setter
-   *  regenerates the appearance using the same text layout rules. */
+   *  regenerates the appearance using the same text layout rules.
+   *  After edits through another handle, read flags via a fresh doc.Form.Get. */
   get DoNotSpellCheck(): boolean { return (this.ff & FF_DONOTSPELLCHECK) !== 0; }
   set DoNotSpellCheck(v: boolean) { this.setFlag(FF_DONOTSPELLCHECK, v); }
 
   /** Ask the viewer to restrict input to the visible box (/Ff bit 24).
    *  Setting this flag regenerates the appearance without truncating Value
-   *  or changing MaxLen. Check application-supplied values separately. */
+   *  or changing MaxLen. Check application-supplied values separately.
+   *  After edits through another handle, read flags via a fresh doc.Form.Get. */
   get DoNotScroll(): boolean { return (this.ff & FF_DONOTSCROLL) !== 0; }
   set DoNotScroll(v: boolean) { this.setFlag(FF_DONOTSCROLL, v); }
 

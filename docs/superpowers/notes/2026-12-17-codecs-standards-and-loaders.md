@@ -169,14 +169,54 @@ case separate. It covers glyph 5 and looks back for 4. Its lookup count
 follows the lookahead sequence.
 
 Run the [public comparison](../../../README.md#compare-contextual-alternates)
-with a `buildOtFontFor` cmap mapping A to 4 and B to 5 and the same
-two lookups. At 18 points the synthetic font measured 185.4 points with
-`calt` and 16.2 without it. Both lines extracted as `AB` after saving.
-Use the glyph assertions as the primary check. Font advances can coincide.
+with this synthetic font. Import the four helpers from
+[`build-sfnt.ts`](../../../test/helpers/build-sfnt.ts).
+
+```ts
+const fontBytes = buildOtFontFor({
+  cmap: [[65, 4], [66, 5], [67, 6]],
+  gsub: buildGsub([
+    singleSubstDelta('__nested', 5, 94),
+    contextLookupFmt1('calt', 4, [5], [{ seqIndex: 1, lookupIndex: 0 }]),
+  ]),
+});
+```
+
+| Text | Glyphs with `calt` | Width on / off at 18 pt | What it checks |
+|---|---|---|---|
+| `AB` | 4, 99 | 185.4 / 16.2 | The nested lookup changes only B. |
+| `AC` | 4, 6 | 18.0 / 18.0 | A matching first glyph alone is insufficient. |
+| `AAB` | 4, 4, 99 | 192.6 / 23.4 | Matching resumes at the second A. |
+| `ABAB` | 4, 99, 4, 99 | 370.8 / 32.4 | Two adjacent matches both apply. |
+
+After saving and reopening, `GetText()` returned the input twice,
+separated by a newline, for each case. The large difference in advances
+comes from the synthetic font's metrics. Use glyph assertions as the
+primary check because real fonts can give alternates the same advance.
 
 ```sh
 npm test -- test/otlayout.test.ts test/shape-features.test.ts test/rich-run-features.test.ts
 ```
+
+### Coverage offsets in format 3
+
+The [OpenType layout specification](https://learn.microsoft.com/en-us/typography/opentype/spec/chapter2)
+places both counts before the coverage offsets in `SequenceContextFormat3`.
+Use these big-endian 16-bit words to match the same A and B as above.
+
+| Words | Meaning |
+|---|---|
+| `3, 2, 1` | Format 3, two inputs, one lookup |
+| `14, 20` | Byte offsets from the subtable start to the two coverage tables |
+| `1, 0` | Apply lookup 0 at the second glyph |
+| `1, 1, 4, 1, 1, 5` | Two singleton coverage tables for 4 and 5 |
+
+With these words, [`gsubContext` and `gposContext`](../../../src/otlayout.ts)
+read 20 as the lookup count and can throw `RangeError` in `readSeqLookups`
+(`drn9`). For GSUB type 5, use the same lookup 0 as above. For GPOS
+type 7 use `singleAdjustLookup('__nested', 5, 10, 20)` under `kern` and
+check the second glyph's x offset and advance. Keep the chaining tests
+separate. GSUB type 6 and GPOS type 8 use a different header.
 
 ## Full-save stream filters
 

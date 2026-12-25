@@ -367,7 +367,9 @@ function sampleComponents(doc: Document, csObj: PdfObject | undefined): number |
 /** If `stream` is eligible for sample-level blanking (its filter decodes to
  *  samples in the original colorspace, it has no mask/soft-mask, and its
  *  colorspace + bit-depth are laid-out-able), return `{ nc, bpc }`; else undefined
- *  (inline stencils use their own bit rewrite, other images fall back to RGBA). */
+ *  (inline stencils use their own bit rewrite, other images fall back to RGBA).
+ *  Named inline colour spaces need the active resource dictionary. The
+ *  fallback can treat an RGB alias as gray and change surviving pixels (nmb1). */
 function sampleRedactPlan(doc: Document, stream: PdfStream): { nc: number; bpc: number } | undefined {
   const dict = stream.dict;
   const filt = new ImageInfo(doc, '', stream).Filter ?? '';
@@ -386,7 +388,9 @@ function sampleRedactPlan(doc: Document, stream: PdfStream): { nc: number; bpc: 
  *  its resource name. Map page rectangles into pixel space before clearing.
  *  ImageInfo.Decode() returns encoded JPEG bytes, so DCT images need the
  *  RGBA path. Finish decoding and encoding before requesting the owned
- *  resource dictionary. Other placements can still use the original. */
+ *  resource dictionary. Other placements can still use the original.
+ *  The sample path writes fax ink bits directly to Flate, which can
+ *  reverse uncovered grayscale pixels (vfji). */
 function reencodeRedactedImage(
   doc: Document, getOwned: () => PdfDict, stream: PdfStream, ctm: Matrix, rects: Rect[],
 ): string {
@@ -457,7 +461,9 @@ function reflatedInlineDict(src: PdfDict): PdfDict {
  *  codec/colorspace allow; otherwise decodes to RGBA and re-emits DeviceRGB, but
  *  since inline images cannot carry /SMask a non-opaque result throws. An
  *  /ImageMask stencil takes a dedicated path: its covered bits are blanked to the
- *  non-marking value and it is re-emitted as an inline ImageMask. Rotated/skewed
+ *  non-marking value and it is re-emitted as an inline ImageMask. CCITT
+ *  ink bits can invert uncovered samples in the mask (at8z) and ordinary
+ *  grayscale (vfji) paths when the filter changes to Flate. Rotated/skewed
  *  placements fill the mapped pixel polygon; undecodable codecs throw. All
  *  validation runs before the op is built, so a throw mutates nothing. */
 function reencodeRedactedInline(doc: Document, op: ContentOp, ctm: Matrix, rects: Rect[]): ContentOp {

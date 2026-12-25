@@ -5,6 +5,8 @@
 > case below moves by two pixels and then one. Skipping the middle row
 > gives VR3 and VL3. The [Java ImageIO strip](../../../test/fixtures/ccitt/PROVENANCE.md#independent-mixed-group-3-strip-ickw)
 > independently verifies those modes and long runs (`ickw`).
+> Vary the [row count on the same strip](../../../test/fixtures/ccitt/PROVENANCE.md#tagged-end-of-data)
+> to test tagged Group 3 termination separately from Group 4 EOFB.
 
 > `fdcy.6` adds uncompressed runs and transitions back to coded fax rows.
 > See the [verification guide](../notes/2026-12-17-scanned-images-and-embedded-fonts.md).

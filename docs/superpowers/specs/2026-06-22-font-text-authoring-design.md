@@ -6,7 +6,8 @@
 > Only Latin Standard-14 blocks support word-spacing justification.
 
 > `25u9` · [`TextBlockOptions.rotate`](../../../README.md#rotate-a-wrapped-text-block) turns
-> the whole block after layout. The angle leaves the remainder unchanged.
+> the laid-out text and decorations together. The remainder is unchanged.
+> [Link rectangles and inline boxes](../notes/2026-12-19-proof-sheets-and-text.md#check-rotated-links-and-inline-boxes) keep their original positions.
 > See also [Standard-14 readback](../../../README.md#check-standard-14-text-widths) (`g6nt`).
 
 Content-authoring roadmap **Phase 6**, the first phase after the Phase 5

@@ -234,6 +234,8 @@ export class Form {
   /** Create a push button on `init.page` and return its handle. A push button
    *  has no value. Supply an optional activation action. When supplying both
    *  an icon and a nonempty caption, choose an explicit `iconPosition`.
+   *  Layout uses the icon's position relative to the caption before
+   *  rotation. Check all three captions after changing the widget style.
    *  Throws without mutating the document on a malformed caption, an unknown
    *  `iconPosition`, an icon-bearing layout with no icon (or the reverse), or a
    *  malformed action. */
@@ -351,6 +353,8 @@ export class Form {
   /** Recompute recognised AFSimple_Calculate calls once in /CO order.
    *  With customScripts, interpret the bounded subset in dependency order
    *  and include unlisted calculations. Only changed values are written.
+   *  A field can appear in both notInOrder and changed. Inspect
+   *  unrecognised for failures before flattening the calculated fields.
    *  Generated AddXlsx calculations require a supporting viewer and appear
    *  in `unrecognised` in both modes. */
   Recalculate(options: FormScriptOptions = {}): RecalculateReport {

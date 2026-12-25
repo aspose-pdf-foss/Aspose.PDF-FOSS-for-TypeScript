@@ -12,6 +12,16 @@ oracle for the dynamic layout epic (`164g`) where the hybrid forms in
 | `opm1644.pdf` | OPM Form 1644, *Child Care Provider Information for the Child Care Subsidy Program for Federal Employees* |
 | `goldens.json` | Per-node boxes from pdf.js, for three variants of it |
 
+## Read-only projection
+
+[Projection tests](../../xfa-projection.test.ts) use the original
+`opm1644.pdf` for `1ygw.1`. Its single PDF page contains “Please wait”.
+[`GetXfaPages()`](../../../README.md#read-dynamic-xfa-pages) exposes
+two sheets, each 306 × 396 pixels at half scale. Check the first sheet
+for the provider information heading and the second for the signature
+label. The original page, packet references and saved bytes must remain
+unchanged. The separate pdf.js comparisons below check layout geometry.
+
 ## The form
 
 - **Source:** <https://www.opm.gov/forms/pdf_fill/opm1644.pdf>, fetched

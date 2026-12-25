@@ -24,7 +24,9 @@ function encode(type: string, data: string): LinearBarcode | undefined {
   }
 }
 
-/** XFA fits bars from the edit region's left edge. Unlike AddBarcode, the
+/** XFA fits bars from the edit region's left edge. A visible label uses
+ * the trimmed input, so it can retain lowercase Code 39 letters or omit
+ * a check digit that the EAN or UPC encoder supplies. Unlike AddBarcode, the
  * surrounding whitespace belongs to the form. Sizing and text bands follow
  * Aspose.PDF-FOSS-for-.NET's XfaRenderer/BarcodePainting.cs (f2031d86). */
 export function barcodeOps(spec: XfaBarcode, value: string | string[] | undefined, box: XfaBox,

@@ -119,11 +119,16 @@ export class ImageInfo {
 
   /** Decode the filter chain. DCTDecode passes encoded JPEG bytes through,
    *  including 12-bit DCT data. Rendering and partial redaction decode
-   *  that data to 8-bit samples.
+   *  that data to 8-bit samples. After partial redaction, inspect the
+   *  replacement on the reopened page. An 8-bit Flate RGB replacement
+   *  decodes to three bytes per pixel, starting with the top row.
    *  CCITTFaxDecode and JBIG2Decode return byte-aligned rows, MSB first.
    *  CCITT supports Group 3 (1D or mixed) and Group 4. Each row uses
    *  Math.ceil(Columns / 8) bytes. A set bit means black by default.
    *  /BlackIs1 true inverts all returned bytes, including padding.
+   *  /Rows defaults to Height. A zero or excessive count can make a
+   *  mixed Group 3 trailer with tagged EOLs look like another row.
+   *  Complement fax ink bits before using them as raw PDF samples.
    *  JBIG2 assembles the first embedded page from generic, text, halftone
    *  and refinement regions. It resolves /JBIG2Globals when present.
    *  Text regions contribute bitmap samples. Each row occupies

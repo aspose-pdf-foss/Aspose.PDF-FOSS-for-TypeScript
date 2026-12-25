@@ -34,13 +34,56 @@ Both producer files embed a four-component profile. Use the
 The [independent X-3:2002 preflight](HISTORIC-OUTPUT.md) covers the original
 X-3 file. The [callas preflight](#callas-preflight) covers the original
 X-4 file and six derived probes.
-On 2026-12-21 the SHA-256 values of the five PDFs and four PostScript
+On 2026-12-25 the SHA-256 values of the five PDFs and four PostScript
 files in this checkout matched the table below. This check used the
 committed files without regenerating them.
 
 ```sh
 npm test -- test/pdfx-real.test.ts test/pdfxvalidate.test.ts test/pdfx-historic-validation.test.ts
 ```
+
+### Change one declaration at a time
+
+Start each row with a fresh copy of the named producer file. Make
+the change in memory, then save and reopen the bytes. The table counts
+only `PdfxIdentification` findings. A warning leaves `Passed` true on
+these inputs. An error makes it false.
+
+| Input and change | Target | Errors | Warnings |
+|---|---|---:|---:|
+| X-3, unchanged | `'3'` or `'3:2002'` | 0 | 0 |
+| X-3, delete `/GTS_PDFXVersion` from Info | `'3'` or `'3:2002'` | 1 | 0 |
+| X-3, set XMP to `PDF/X-3:2003` | `'3'` | 0 | 0 |
+| Same 2003 XMP, original 2002 Info | `'3:2002'` | 0 | 1 |
+| X-3, set XMP to `PDF/X-4` | `'3'` or `'3:2002'` | 0 | 1 |
+| X-4, delete `/GTS_PDFXVersion` from Info | `'4'` | 0 | 0 |
+| X-4, clear the XMP version or set it to `PDF/X-3:2003` | `'4'` | 1 | 0 |
+
+Use `doc.SetXmp({ pdfxVersion: value })` with a string or `null`.
+For the Info control, resolve `doc.trailer.get('Info')` in the test
+harness and delete only `GTS_PDFXVersion` from that dictionary. Keep
+the output intent, page boxes and other Info fields intact. For a
+separate failure with intact identification, [change the sheet size](../../../README.md#check-pdfx-after-changing-page-boundaries).
+
+### Check the XMP namespace
+
+In the X-4 file, compare `GetXmp().pdfxVersion` with
+`GetXmpValue('http://www.npes.org/pdfx/ns/id/', 'GTS_PDFXVersion')?.asText()`.
+The original returns `PDF/X-4` through both paths. For each control,
+edit a fresh byte copy of the uncompressed XMP packet, keeping its
+length and the Info declaration unchanged.
+
+| Change inside the XMP description | Typed lookup by URI | `GetXmp().pdfxVersion` | `ValidatePdfX('4')` |
+|---|---|---|---|
+| Replace `pdfxid` with `pressx` in both the binding and the property | `PDF/X-4` | `undefined` | One identification error |
+| Keep `pdfxid` and replace `npes.org` with `fake.org` in the binding | `undefined` | `PDF/X-4` | Pass |
+
+The [XML namespace rules](https://www.w3.org/TR/xml-names/#ns-qualnames)
+identify the property by its namespace and local name. The
+[metadata reader](../../../src/xmp.ts) and [validator](../../../src/pdfxvalidate.ts)
+currently depend on the prefix (`r1ey`). The alias also hides the X-3
+warning for an XMP version of `PDF/X-4`. These results describe local
+library checks. The external reports below cover other inputs.
 
 ## Check the X-1a declaration
 

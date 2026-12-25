@@ -63,7 +63,8 @@ the odd progressive and 8-bit SOF1 results from 23.83 to 57.39 dB.
 Extend the active component edges, excluding block padding. For 12-bit
 DCT input, check that the decoder clamps at source precision before
 shifting right four bits. See the [partial redaction checks](2026-12-16-redaction-coverage.md#partial-redaction-of-a-12-bit-jpeg)
-for the expected RGB replacement and uncovered samples. For SOF3,
+for the expected RGB replacement. Both [37-column SOF1 scans](../../../test/fixtures/dctdecode/PROVENANCE.md#partial-redaction-across-a-pixel)
+lose the centre column when the left half is redacted. For SOF3,
 restart prediction per component even mid-row, restore the point
 transform and round once when scaling to 8 bits.
 
@@ -138,6 +139,20 @@ makeup code (64 pixels), and the generated rows share the decoder's tables.
 For the 16-column cases, compare the emitted bits before checking the
 decoded rows. Moving edges from (4,12) via (6,10) to (7,9) tests offsets
 of ±2 followed by ±1. Omit the middle row to exercise ±3 directly.
+
+### Distinguish fax row limits from end markers
+
+Use the [Java strip in a PDF](../../../test/fixtures/ccitt/PROVENANCE.md#tagged-end-of-data)
+and vary only `/Rows`. The two-row test stops by count. It never needs
+to recognise the six tagged EOLs that follow. With `/Rows 0` or `3` the
+same bytes raise a bad run code (`q3ti`). A Group 4 end-of-facsimile
+block has two adjacent EOLs. Check it independently with an excessive
+row count in [ccitt.test.ts](../../../test/ccitt.test.ts).
+
+For a one-bit scan, compare the packed bytes with the reference before
+applying the image's `/Decode`. When the samples match but the displayed
+pixels change, check whether the draw uses an [image mask or a Flate
+replacement](2026-12-16-redaction-coverage.md#fax-images-after-partial-redaction).
 
 ## Check the selected glyph
 

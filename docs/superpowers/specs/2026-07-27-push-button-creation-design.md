@@ -133,7 +133,9 @@ lets `dbpr.6` restyle the button through the ordinary path.
 The original design covered four layouts. With `26w0`, the builder wraps
 the embedded JPEG or PNG in a form shared by `/MK /I` and the appearance
 streams. [`buttonRegions`](../../../src/buttonap.ts) maps the seven
-positions to icon and caption rectangles.
+positions to icon and caption rectangles. For `/TP` 3–5, compare
+[the same button at zero and 90 degrees](../notes/2026-12-18-form-template-editing.md#compare-the-button-faces-after-rotation).
+The caption can outgrow its region after rotation.
 
 | `iconPosition` | `/TP` | Layout |
 |---|---|---|

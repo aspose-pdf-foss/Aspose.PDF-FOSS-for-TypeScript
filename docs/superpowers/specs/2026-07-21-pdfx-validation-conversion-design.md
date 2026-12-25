@@ -189,6 +189,19 @@ declarations (`34i`). The X-3 family accepts either 2002 or 2003 in Info.
 For X-4, vary XMP and Info separately in the builder tests to establish
 which entry is required.
 
+The [producer-file controls](../../../test/fixtures/pdfx/PROVENANCE.md#change-one-declaration-at-a-time)
+keep the other declaration intact. Compare both errors and warnings.
+For X-3, the optional XMP value is compared with the accepted editions
+of the selected target. A 2003 XMP value with 2002 Info warns under
+`'3:2002'` only. For X-4, [vary the XMP binding](../../../test/fixtures/pdfx/PROVENANCE.md#check-the-xmp-namespace)
+without changing the value. Literal prefix matching can give a false
+pass or failure (`r1ey`).
+
+[Change one box at a time](../notes/2026-12-18-standards-and-document-properties.md#page-geometry-on-the-ghostscript-files)
+to check `PageGeometry` on these same originals. Shrinking `MediaBox`
+leaves the explicit bleed unchanged. An absent `ArtBox` can resolve
+to the crop through the getter while remaining absent from the page.
+
 ## Documentation
 
 `README.md` gains PDF/X to its Features and API overview sections, and the

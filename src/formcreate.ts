@@ -737,9 +737,11 @@ export function addListBox(doc: Document, init: ListBoxInit): ChoiceField {
 export interface PushButtonInit extends FieldInit {
   /** /MK /CA — the normal-state caption. */
   caption?: string;
-  /** /MK /RC — the caption while hovered. Defaults to `caption`. */
+  /** /MK /RC — the caption while hovered. Defaults to `caption`.
+   *  An empty string hides it until a restyle can restore the normal text. */
   rolloverCaption?: string;
-  /** /MK /AC — the caption while pressed. Defaults to `caption`. */
+  /** /MK /AC — the caption while pressed. Defaults to `caption`.
+   *  An explicit empty string has the same restyle limitation as /RC. */
   downCaption?: string;
   /** JPEG or PNG bytes. The three appearance states share one icon form
    *  published in /MK /I. Its aspect ratio is preserved in the allotted area. */
@@ -748,7 +750,9 @@ export interface PushButtonInit extends FieldInit {
    *  Defaults to 'caption-only', or 'icon-only' with an icon and no caption.
    *  With an icon and a nonempty caption, specify a layout explicitly.
    *  'icon-below-caption', 'icon-left-of-caption' and 'icon-right-of-caption'
-   *  map to /MK /TP 3, 4 and 5 respectively. */
+   *  map to /MK /TP 3, 4 and 5 respectively. For a quarter turn the
+   *  widget height becomes the layout width. Leave room for the longest
+   *  caption, which can extend beyond its region. */
   iconPosition?: ButtonIconPosition;
   /** The activation action, written to /A. */
   action?: PdfAction;

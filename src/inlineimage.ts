@@ -60,7 +60,9 @@ export class InlineImageInfo {
   get Height(): number { return this.view.Height; }
   /** /BitsPerComponent; 1 for an image mask, else 8. */
   get Bits(): number { return this.view.Bits; }
-  /** Colorspace label, expanded from the inline abbreviation. */
+  /** Colour space label. The inline abbreviation /RGB expands to
+   *  DeviceRGB. A resource name such as /MyRGB can remain unresolved
+   *  even when the page or Form maps it to DeviceRGB. */
   get ColorSpace(): string { return this.view.ColorSpace; }
   /** Effective codec filter name, expanded from the inline abbreviation. */
   get Filter(): string | undefined { return this.view.Filter; }
@@ -68,7 +70,9 @@ export class InlineImageInfo {
   get RawData(): Uint8Array { return this.inline.data; }
   /** Decoded samples under the same rules as ImageInfo.Decode.
    *  A one-bit inline stencil returns packed bits before /Decode
-   *  mapping. Re-enumerate after redaction to inspect the new bits. */
+   *  mapping. The first row is at the top and each row starts on a byte
+   *  boundary. CCITT returns ink bits. Re-enumerate after redaction to
+   *  inspect the new bits since an existing handle retains the old data. */
   Decode(): Uint8Array { return this.view.Decode(); }
 
   /** Remove this image from the page: the `BI … EI` op and, where it forms one,

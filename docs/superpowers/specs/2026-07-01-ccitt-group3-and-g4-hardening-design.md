@@ -34,6 +34,10 @@ The uncompressed extension (`fdcy.6`) resumes with the exit colour.
   boundary. `EndOfLine` defaults to false and remains advisory.
   With `EndOfBlock` enabled (the default), a second consecutive EOL
   ends the block even when the declared row count is too high.
+  A mixed Group 3 return-to-control sequence can put a tag between
+  those EOLs. With no effective row limit the reader then attempts
+  another run and can fail. See the [tagged trailer](../../../test/fixtures/ccitt/PROVENANCE.md#tagged-end-of-data)
+  in the Java strip (`q3ti`).
 - Positive `Rows` caps output. Zero permits decoding to the marker or
   end of input. The reader also checks for a trailing EOFB after the
   last requested row when reporting bytes consumed.
@@ -41,6 +45,9 @@ The uncompressed extension (`fdcy.6`) resumes with the exit colour.
   row when enabled. Output always occupies `Math.ceil(columns / 8)`
   bytes per row, most significant bit first. Black runs set bits by
   default. `BlackIs1: true` inverts every output byte, including padding.
+  Packed DeviceGray rendering complements the ink bits before applying
+  `/Decode`. [Stencil painting and sample rewrites](../notes/2026-12-16-redaction-coverage.md#fax-images-after-partial-redaction)
+  can miss that step.
 - Enforce `maxImagePixels` up front for positive `Rows` and as rows are
   decoded. Invalid codes and truncation inside a run raise `PdfParseError`.
   There is no `DamagedRowsBeforeError` recovery.

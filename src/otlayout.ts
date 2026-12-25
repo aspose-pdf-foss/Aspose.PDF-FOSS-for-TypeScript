@@ -1,7 +1,6 @@
 // OpenType Layout (GDEF/GSUB/GPOS) parse + apply. Zero deps — only DataView reads
-// over the input font bytes. Degrades to a no-op on malformed data — the public
-// entry points never throw, matching the library's "unsupported content degrades"
-// convention.
+// over the input font bytes. Unsupported lookups can be skipped. A non-chaining
+// format 3 context can still raise RangeError during application (drn9).
 
 import type { SfntFont } from './sfnt.js';
 import { rethrowLimit } from './errors.js';
@@ -449,7 +448,9 @@ function applySeqLookupsGsub(recs: SeqLookup[], inputPos: number[], buf: ShapedG
   }
 }
 
-// GSUB contextual (type 5) matches glyphs, classes or coverage tables.
+// GSUB type 5 matches glyphs (format 1) or classes (format 2). In format 3
+// both counts precede the coverage offsets. This reader and gposContext
+// currently take the last offset as the lookup count (drn9).
 function gsubContext(r: OtReader, sub: Uint8Array, buf: ShapedGlyph[], i: number, filter: GlyphFilter, gdef: Gdef | undefined, layout: OtTable): number {
   const format = r.u16(0);
   if (format === 3) {
@@ -506,7 +507,9 @@ function chain3Preds(r: OtReader, sub: Uint8Array): Chain3 {
 // Shared format-1 rule matcher for context (chaining=false) and chaining (true).
 // Coverage supplies the first glyph, so only glyphCount - 1 IDs follow.
 // In type 5 the two counts are adjacent. In type 6 the lookup count
-// follows the lookahead sequence. Both rules index the full input (2wm).
+// follows the lookahead sequence. Coverage supplies input position zero,
+// so the rule stores only glyphCount - 1 further IDs. Both rules index
+// the full input, including that first covered glyph (2wm).
 function contextFmt1(r: OtReader, sub: Uint8Array, buf: ShapedGlyph[], i: number, filter: GlyphFilter, gdef: Gdef | undefined, layout: OtTable, chaining: boolean): number {
   const cov = parseCoverage(sub, r.u16(2));
   const ci = cov.index(buf[i].gid);

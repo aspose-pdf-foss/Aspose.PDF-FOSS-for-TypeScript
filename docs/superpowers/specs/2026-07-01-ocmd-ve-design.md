@@ -63,6 +63,12 @@ members and drops empty subexpressions, keys and dictionaries. `lzf`
 removes properties pointing straight to the deleted group. A surviving
 dictionary does not restore content already removed.
 
+For `[/Or [/Not A] B]`, deleting A empties the inner expression.
+The result is `[/Or B]`. When both membership keys disappear, cleanup
+removes every page property pointing to the emptied dictionary.
+[Direct dictionary values and Form properties](../notes/2026-12-19-layer-removal.md#check-properties-outside-the-page-cleanup)
+can retain null operands after a full rewrite (`okk9`).
+
 ## Verification
 
 Run the [layer checks](../notes/2026-12-19-layer-removal.md#evaluate-an-imported-expression)

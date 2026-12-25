@@ -1,7 +1,8 @@
 # JPEG (DCTDecode) decode — design
 
 > `1hw` added 12-bit DCT decoding with 8-bit output for partial redaction.
-> See the [saved image checks](../notes/2026-12-16-redaction-coverage.md#partial-redaction-of-a-12-bit-jpeg).
+> [Check the saved image](../notes/2026-12-16-redaction-coverage.md#partial-redaction-of-a-12-bit-jpeg)
+> and compare the [boundary pixels on both SOF1 scans](../../../test/fixtures/dctdecode/PROVENANCE.md#partial-redaction-across-a-pixel).
 
 > `fdcy.4–5` cover centred chroma sampling and standalone SOF3 at 2–16 bits.
 > See the [verification guide](../notes/2026-12-17-scanned-images-and-embedded-fonts.md).

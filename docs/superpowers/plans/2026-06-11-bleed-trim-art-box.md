@@ -3,6 +3,7 @@
 > **Historical plan.** `cjc` shipped in `2a2026d7` and `26b4b058`.
 > See [print boundary defaults](../../../README.md#set-print-boundaries)
 > and the [sparse input check](../notes/2026-12-19-composition-and-navigation.md#print-boundary-checks) (`5q9q`).
+> Check [explicit print boundaries after a media edit](../../../README.md#check-pdfx-after-changing-page-boundaries) on the X-3 and X-4 files.
 
 > **For agentic workers:** REQUIRED SUB-SKILL: Use superpowers:subagent-driven-development (recommended) or superpowers:executing-plans to implement this plan task-by-task. Steps use checkbox (`- [ ]`) syntax for tracking.
 

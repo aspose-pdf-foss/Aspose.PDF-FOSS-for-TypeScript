@@ -96,8 +96,9 @@ the page's `/Resources /Properties` maps `/MC0` straight to Layer A and
    old B reference resolves to null. Removing the `/OC /MC1 BDC` block
    alone would leave a dangling resource.
 3. Save and reopen. Check that `/MC1` is still absent and `/MC0` resolves
-   to Layer A. A stale object number might now resolve to an unrelated
-   object, so checking only for a non-null result misses the defect.
+   to Layer A. The [full writer](../../../src/serialize.ts) maps an
+   unresolved reference to PDF null. Test that the key is absent with
+   `has('MC1')` because resolving a missing key can also return null.
 
 The [regression cases](../../../test/ocg.test.ts) remove B here and
 remove A in the following membership test.
@@ -119,6 +120,37 @@ opening the result. Compare surviving references with the reopened
 layer's reference because the writer can renumber objects. Count both
 the members and expression leaves. A visible page alone cannot tell
 whether a stale reference has been left in the resource dictionary.
+
+For a nested case, replace `P1`'s expression with `[/Or [/Not A] B]`
+and map an extra property name to the same indirect dictionary as
+`P2`. Remove A. Check both the live document and each full save
+(`compressed: false` and `compressed: true`).
+
+- Only `P1` remains. It has `/OCGs [B]` and `/VE [/Or B]`. Removing the
+  last operand drops the nested `/Not` branch. The outer operator survives.
+- Both names for the emptied dictionary disappear.
+- `GetPaths({ includeHidden: true })` returns an empty array. Both
+  original blocks referenced A, even though `P1` still has a member.
+
+## Check properties outside the page cleanup
+
+The following variations reproduced `okk9` on 25 December 2026. Save
+and reopen each input before removing A to check an imported file.
+
+1. In the [pruning fixture](../../../test/helpers/build-ocmd-prune-pdf.ts),
+   replace the reference under `P1` with the dictionary itself. The
+   marked block disappears, but the live dictionary still refers to A.
+2. In the [nested Form fixture](../../../test/helpers/build-ocg-nested-xobject-pdf.ts),
+   give `Fm0` its own `/Resources /Properties`. Map `L` directly to A
+   and `P` to an indirect dictionary with the original `P1` membership.
+   Prepend a drawing inside `/OC /P BDC … EMC` to the Form. Removing A
+   processes the Form stream but leaves these resource entries behind.
+
+After a full save both dictionaries contain `/OCGs [null B]` and
+`/VE [/And null B]`. The Form also retains `/L null`. Check the
+dictionary keys and the operands independently of the page's appearance.
+The [nested XObject test](#check-a-nested-form) exercises a different
+case where a Form's own `/OC` points straight to the deleted group.
 
 ## Evaluate an imported expression
 

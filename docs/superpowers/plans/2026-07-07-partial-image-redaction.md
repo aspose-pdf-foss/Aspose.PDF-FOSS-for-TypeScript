@@ -6,12 +6,15 @@
 > and [expected rows after a full save](../notes/2026-12-16-redaction-coverage.md#rotated-and-skewed-images).
 
 > **Historical plan.** The original XObject restrictions below predate [inline redaction](../specs/2026-07-08-partial-inline-image-redaction-design.md), including stencil support in `2zs`.
+> For `357`, check [the surviving draw](../../../README.md#check-two-placements-of-an-inline-image) when a Form repeats.
+> For CCITT, [compare the grayscale and stencil replacements](../notes/2026-12-16-redaction-coverage.md#fax-images-after-partial-redaction) with plain one-bit inputs.
 
 > `b3b` added [baseline JPEG redaction](../notes/2026-12-16-redaction-coverage.md#baseline-jpeg-redaction).
 > Use a truncated JPEG to exercise the decode failure below.
 >
 > `1hw` added 12-bit DCT decoding with 8-bit output for partial redaction.
-> See the [saved image checks](../notes/2026-12-16-redaction-coverage.md#partial-redaction-of-a-12-bit-jpeg).
+> [Check the saved image](../notes/2026-12-16-redaction-coverage.md#partial-redaction-of-a-12-bit-jpeg)
+> and compare the [boundary pixels on both SOF1 scans](../../../test/fixtures/dctdecode/PROVENANCE.md#partial-redaction-across-a-pixel).
 
 > **For agentic workers:** REQUIRED SUB-SKILL: Use superpowers:subagent-driven-development (recommended) or superpowers:executing-plans to implement this plan task-by-task. Steps use checkbox (`- [ ]`) syntax for tracking.
 

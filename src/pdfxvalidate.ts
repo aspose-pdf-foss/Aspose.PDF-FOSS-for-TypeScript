@@ -107,7 +107,9 @@ export function infoString(ctx: XCtx, key: string): string | undefined {
 
 // ---- identification --------------------------------------------------------
 
-/** The pdfxid:GTS_PDFXVersion value carried by an XMP packet, if any. */
+/** Match the literal pdfxid:GTS_PDFXVersion spelling. An alias can be
+ *  missed and an unrelated binding accepted (r1ey). Use the Ghostscript
+ *  X-4 namespace controls in test/fixtures/pdfx/PROVENANCE.md. */
 function xmpVersion(xmp: string): string | undefined {
   // `*` rather than `+` (ugxr): an empty declaration is a present property with
   // an invalid value, so it is reported as the wrong version rather than read
@@ -150,7 +152,8 @@ const identificationRule: Rule = (ctx) => {
       issues.push({ rule: 'PdfxIdentification', severity: 'error', clause,
         message: "/Info must declare /GTS_PDFXConformance (PDF/X-1a:2001)." });
     }
-    // XMP is optional here, but one that contradicts /Info is inconsistent.
+    // Compare optional XMP against the selected editions. For X-3 the
+    // family accepts either vintage, even when Info uses the other one.
     if (inXmp !== undefined && !accepted.includes(inXmp) && !(split && inXmp === 'PDF/X-1:2001')) {
       issues.push({ rule: 'PdfxIdentification', severity: 'warning', clause,
         message: `XMP declares pdfxid:GTS_PDFXVersion '${inXmp}', which disagrees with ${expected}.` });

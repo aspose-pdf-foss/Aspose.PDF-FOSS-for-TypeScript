@@ -1055,8 +1055,11 @@ export class OptionalContent {
    *  Clear matching membership bindings on surviving XObjects.
    *  Page /Resources /Properties names pointing straight to the deleted
    *  group are removed, even without an intervening /OCMD. An indirect
-   *  membership dictionary keeps its other members unless emptied, in
-   *  which case its mappings and object are removed. To hide a layer
+   *  membership dictionary in those page properties keeps its remaining
+   *  /OCGs members and /VE branches. If both keys disappear, all page
+   *  mappings to the dictionary and the object itself are removed.
+   *  Direct dictionary values and Form-local properties can retain
+   *  unresolved references after removal. To hide a layer
    *  while keeping its content, set `layer.Visible = false`. */
   RemoveLayer(layer: Layer): void {
     const p = this.ocProps();

@@ -84,7 +84,8 @@ New modules:
   producing [packed one-bit rows](2026-07-01-ccitt-group3-and-g4-hardening-design.md) (`2qx`). Reads `/DecodeParms` including `K`
   (< 0 → G4, 0 → G3 1D, > 0 → G3 2D mixed), `Columns` (default 1728), `Rows`,
   `BlackIs1` (default false), `EncodedByteAlign` (default false), `EndOfBlock`
-  (default true). `EndOfLine` tolerated.
+  (default true). `EndOfLine` is advisory. `Rows` defaults to the image
+  height, which can avoid reading a [tagged Group 3 trailer](../../../test/fixtures/ccitt/PROVENANCE.md#tagged-end-of-data).
 
 Changed modules:
 

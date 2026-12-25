@@ -192,7 +192,9 @@ export function makeCode128(data: string): LinearBarcode {
   return frame128(data, start, values);
 }
 
-/** XFA can request a particular start set even for an all-numeric value. */
+/** XFA can request a particular start set even for an all-numeric value.
+ *  A C request uses digit pairs when possible and falls back to set B
+ *  for the entire input on an odd length or a non-digit. */
 export function fixedCode128(data: string, set: CodeSet): LinearBarcode {
   if (set === 'C') {
     if (/^(?:\d\d)+$/.test(data)) return makeCode128(data);

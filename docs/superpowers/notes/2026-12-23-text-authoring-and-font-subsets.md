@@ -11,6 +11,10 @@ npm test -- test/layout.test.ts test/textblock.test.ts test/richlayout.test.ts t
 npm test -- test/sfnt.test.ts test/subset.test.ts test/fontembed.test.ts test/embedded-authoring.test.ts test/rich-run-features.test.ts
 ```
 
+For [rotated wrapped text](2026-12-19-proof-sheets-and-text.md#rotation-and-overflow),
+compare the remainder before inspecting the painted lines. Link
+annotations and inline boxes have separate geometry.
+
 ## Stamp an existing page
 
 For `b3y`, run the [page number and watermark example](../../../README.md#stamp-text-on-a-page)

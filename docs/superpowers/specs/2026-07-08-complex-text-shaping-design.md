@@ -123,7 +123,7 @@ Shared helpers: Coverage (formats 1/2), ClassDef (1/2), Script/Feature/Lookup
 lists, LangSys resolution (`dflt` + requested language tag).
 
 **GSUB lookups:** 1 Single (1/2), 2 Multiple, 3 Alternate (→ first), 4 Ligature
-(1), 5 Contextual (1/2/3), 6 Chaining context (1/2/3), 7 Extension, 8 Reverse
+(1), 5 Contextual (1/2), 6 Chaining context (1/2/3), 7 Extension, 8 Reverse
 chaining single.
 
 For GSUB type 5 format 1 (`2wm`), coverage selects the first input
@@ -134,8 +134,13 @@ chained rule the lookup count follows the lookahead sequence.
 See the [matching and nonmatching examples](../notes/2026-12-17-codecs-standards-and-loaders.md#contextual-glyph-substitution).
 
 **GPOS lookups:** 1 Single, 2 Pair/kerning (1/2), 3 Cursive (best-effort), 4
-Mark-to-base, 5 Mark-to-ligature (best-effort), 6 Mark-to-mark, 7/8 Contextual/
-chaining (2/3), 9 Extension.
+Mark-to-base, 5 Mark-to-ligature (best-effort), 6 Mark-to-mark, 7 Contextual
+(2), 8 Chaining context (2/3), 9 Extension.
+
+**Non-chaining format 3.** GSUB 5 and GPOS 7 share a
+[coverage offset ordering problem](../notes/2026-12-17-codecs-standards-and-loaders.md#coverage-offsets-in-format-3)
+(`drn9`). Both can throw on a valid rule. Test these separately from
+the glyph rule fixed in `2wm`.
 
 For type 3 (`97x`), pass the resolved run direction through `applyGpos`,
 including nested contextual lookups. Horizontal advances and x offsets

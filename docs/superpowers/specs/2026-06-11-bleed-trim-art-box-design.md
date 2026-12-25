@@ -12,6 +12,10 @@
 [media and crop setters](2026-06-11-page-box-setters-design.md) (`31b`).
 These three print boxes are page-local (PDF 32000-1 Table 30) and
 default to the effective crop.
+An explicit entry keeps its coordinates when `MediaBox` changes.
+The [Ghostscript examples](../notes/2026-12-18-standards-and-document-properties.md#page-geometry-on-the-ghostscript-files)
+show how a smaller sheet can leave the declared bleed outside the media
+and how PDF/X distinguishes an absent art box from a stored one.
 
 ## Scope
 

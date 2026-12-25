@@ -18,7 +18,9 @@ The [family check on this input](PROVENANCE.md#check-the-x-1a-declaration)
 accepts Ghostscript's spelling. The converted file passes the 2001 profile
 with `/GTS_PDFXConformance (PDF/X-1a:2001)` beside the corrected version.
 The original Ghostscript X-3 with an embedded ICC profile **passed** the
-2002 profile.
+2002 profile. The [local declaration checks](PROVENANCE.md#change-one-declaration-at-a-time)
+also compare `'3'` and `'3:2002'` on edited copies. The Qoppa result
+above applies to the original input.
 Running the X-3:2002 profile on the converted X-1a job **failed** on the
 edition declaration.
 

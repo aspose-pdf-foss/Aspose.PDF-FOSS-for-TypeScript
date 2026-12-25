@@ -154,7 +154,8 @@ export interface TextRun extends DecorationOptions {
    *  placed over the run's laid-out glyphs — one per line it occupies, so a
    *  link broken across a line break stays clickable on both. Styling is NOT
    *  implied: set `color` and `underline` for the usual blue-underlined look.
-   *  Default: none. */
+   *  A rotated AddTextBlock turns the ink but currently leaves the link
+   *  rectangle at its original position. Default: none. */
   link?: string;
   /** Baseline shift in points; positive raises (a superscript), negative
    *  lowers. Moves the INK only — the line band is still sized from

@@ -1,6 +1,7 @@
 # Filter & Image-Format Coverage Implementation Plan
 
 > **Historical plan.** `2qx` completed Group 3 and extended Group 4. See [filter parameters and row framing](../specs/2026-07-01-ccitt-group3-and-g4-hardening-design.md).
+> Compare [decoded ink bits with PDF samples](../../../README.md#ccitt-fax-decoding) before changing filters.
 
 > **For agentic workers:** REQUIRED SUB-SKILL: Use superpowers:subagent-driven-development (recommended) or superpowers:executing-plans to implement this plan task-by-task. Steps use checkbox (`- [ ]`) syntax for tracking.
 

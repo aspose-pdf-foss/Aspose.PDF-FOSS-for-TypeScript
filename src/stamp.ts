@@ -525,7 +525,8 @@ export interface TextBlockOptions extends Omit<StampOptions, 'align' | 'rotate' 
   /** Finite degrees about the rectangle's lower-left corner, positive
    *  counter-clockwise. Default 0. The whole block turns after wrapping
    *  and alignment. The same text fits and the same remainder is returned
-   *  at every angle. Leave space outside the original box for the result. */
+   *  at every angle. Leave space outside the original box for the result.
+   *  Run link rectangles and inline boxes keep their unrotated positions. */
   rotate?: number;
   /** Vertical alignment of the laid block within the box. Default 'top'. */
   valign?: 'top' | 'center' | 'bottom';

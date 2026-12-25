@@ -75,6 +75,28 @@ patterns through this glyph clip. Patterned text strokes are outside this
 path. An unavailable outline can lead to solid fallback text. Type 3
 procedures take their own rendering path.
 
+### Pattern fills and solid strokes
+
+For `p6rr`, start with the 200 × 200 `patternTextPdf()` above. Set
+`0 1 0 RG 3 w` before `BT` and place the mode immediately before
+`(HHH) Tj`. Use the default scale and a white background. On a second
+copy replace `/Pattern cs /P0 scn` with `1 0 0 rg`. This changes only
+the fill. Both pages request a solid green stroke.
+
+| Mode | Expected paint | Pattern selected, observed | Solid red control, observed |
+|---|---|---|---|
+| 0, 4 | Fill | Red-to-blue gradient | Red |
+| 1, 5 | Stroke | Gradient fill only | Green outline |
+| 2, 6 | Fill and stroke | Gradient fill only | Red with a green outline |
+| 3, 7 | None | Blank | Blank |
+
+In the raster output count pixels where green exceeds both red and blue.
+On 25 December 2026 the solid control had 4,032 such pixels in mode 1
+and 3,891 in mode 2. Both pattern cases had zero. In `ToSvg()` check
+for the green stroke alongside the gradient. A gradient declaration
+alone cannot prove that the correct paint was selected. Check clipping
+after `ET` separately by adding a second drawing.
+
 ## Shading coverage
 
 | Issue | Input and observation | Tests |
@@ -278,6 +300,39 @@ coverage to weight replacement independently of paint opacity. Two opaque
 squares would hide the difference. Also check non-overlapping samples and
 the [recorded mutation results](../../../test/fixtures/svg/PROVENANCE.md#mutation-checks).
 
+Compare the overlap with two points outside it. Toggling `/K` must leave
+both controls unchanged. With knockout enabled the overlap should match
+the blue-only sample.
+
+| Backdrop | Red only (60, 140) | Blue only (140, 60) |
+|---|---|---|
+| White, isolated | 255, 128, 128 | 128, 128, 255 |
+| Yellow, non-isolated | 255, 128, 0 | 128, 128, 128 |
+
+### Knockout limits
+
+The following manual checks on 25 December 2026 exposed gaps outside
+the [automated overlap cases](../../../test/raster-transparency.test.ts).
+Use [`buildSvgPdf`](../../../test/helpers/build-svg-fixtures.ts) with a
+200 × 200 page and one Form covering the page. Give the Form a
+`/Group << /S /Transparency /I true /K true /CS /DeviceRGB >>`.
+Sample the white-backed output at (100, 100) with `ToPixels({ scale: 1 })`.
+Repeat with `/K false` on a fresh copy.
+
+| Form contents | Observed with knockout | Ordinary group | Control |
+|---|---|---|---|
+| One opaque red fill at `100.5 40 80 80 re f` (`tqlx`) | 255, 191, 191 | 255, 128, 128 | With one element the half-covered edge should be identical. |
+| Opaque red, then a blue fill at `/ca 0` (`0kky`) | 255, 0, 0 | 255, 0, 0 | Changing the blue opacity to 0.001 gives white with knockout and red without it. |
+| Opaque red, then a blue image at `/ca 0.5` (`e9ec`) | 191, 64, 128 | 128, 0, 128 | An equivalent blue fill gives 128, 128, 255 with knockout and 128, 0, 128 without it. |
+
+For the last two rows, fill red at `40 40 80 80 re f` and blue at
+`80 80 80 80 re f`. For the image variant draw a 1 × 1 DeviceRGB image
+with bytes `00 00 FF` using `80 0 0 80 80 80 cm /Im Do` in place of
+the blue fill. Only the second paint receives the stated opacity.
+Inspect shape and alpha separately at `Canvas.blend` and
+`endKnockoutElement`. The image path passes combined coverage. The fill
+path skips zero coverage before recording shape.
+
 ## SVG transparency checks
 
 Issue `0k7` added a second way to check the output. The [markup tests](../../../test/svg-transparency.test.ts)
@@ -287,6 +342,15 @@ compare current PDF rasterization with recorded Chrome images. Follow
 to exercise current SVG under Chrome and resvg. A change to SVG alone
 can leave the offline pixel tests green. The [fixture inventory check](../../../test/fixtures/svg/PROVENANCE.md#check-the-accepted-images)
 covers missing images and skipped regeneration (`zz03`).
+
+The 17 accepted files have 33 interior probes. Three pairs of blend
+modes give identical PNGs on these inputs (`kl1x`). See the
+[coverage limits](../../../test/fixtures/svg/PROVENANCE.md#what-the-probes-distinguish)
+before using a match as evidence for a particular blend or mask.
+Neither knockout builder belongs to the SVG reference set. With `/K true`
+the current markup wraps the two paths in a group at opacity 1. The
+isolated variant also has `isolation:isolate`. Both paths still have
+`fill-opacity="0.5"` and the group has no per-element backdrop reset.
 
 ### Group isolation
 

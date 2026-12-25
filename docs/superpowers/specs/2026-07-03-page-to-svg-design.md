@@ -174,5 +174,7 @@ and listing the paint-model coverage and fallbacks.
 
 - Glyph-outline text mode (`glyf`/CFF → `<path>`) — separate issue.
 - Software rasterizer to PNG (issue 3sh.2) — will extract a shared display list.
-- Tiling-pattern fidelity, blend modes, soft-mask groups, transparency groups,
-  knockout/isolation — solid/opacity approximations only in v1.
+- [SVG transparency verification](2026-07-21-svg-golden-verification-design.md)
+  now covers selected patterns, blends, masks and isolated groups.
+  [Per-element knockout](../../../README.md#check-svg-transparency) remains
+  a limitation.

@@ -1340,6 +1340,10 @@ Source (`src/`):
   copy coordinates into the page dictionary and call `markModified`.
   [Test sparse arrays separately](docs/superpowers/notes/2026-12-19-composition-and-navigation.md#print-boundary-checks)
   because `checkBox` currently skips missing slots (`5q9q`).
+  [Check both save modes on a rotated page](docs/superpowers/notes/2026-12-19-page-layout-and-output.md#overrides-on-a-rotated-page).
+  A local null stops the getter walk and selects the fallback even
+  when the parent has a rectangle. Keep [null and absent keys](docs/superpowers/notes/2026-12-19-page-layout-and-output.md#null-page-boundaries)
+  separate in page-copy and balancing checks (`lj73`).
   **Invariant (`1lr9`):** `buildPages` walks the tree as a DAG. A node reached
   twice is walked again, so a page listed twice is TWO `Page` entries over ONE
   dictionary and `pageObjNums` repeats its number — Open reads and does not
@@ -1888,6 +1892,9 @@ Source (`src/`):
   Missing or undefined values keep the snapshot value and null clears it.
   Bake the selected widgets in `flatten.ts` before unwiring any fields.
   Combined output collects the copies and reuses the merge naming policy.
+  To [calculate each invoice](docs/superpowers/notes/2026-12-19-interactive-forms-and-xfa.md#calculate-and-flatten-one-invoice-per-row),
+  retain the dependencies and total in separate copies. Check the raw
+  total, formatted text and reopened page in that order.
 - **fieldinventory.ts** projects the live terminal field handles into versioned
   template metadata. Choice labels come from `choiceopt.ts`; button exports
   come from `Field.Options`. The form walk carries inherited text length limits
@@ -1970,7 +1977,8 @@ Source (`src/`):
   to `/Ff` bits 23 and 24 at creation. The live setters use `setFlag`,
   including its appearance refresh. Neither flag changes text layout,
   truncates `Value` or changes `MaxLen`. Keep the effective settings in
-  [the field inventory](src/fieldinventory.ts).
+  [the field inventory](src/fieldinventory.ts). [Compare two handles](docs/superpowers/notes/2026-12-18-form-template-editing.md#text-editing-flags)
+  with a fresh inventory. The other handle can retain cached flags (`jzct`).
   **Choice edits (`as76`).** Append to `/Opt` without changing indices.
   Remove by export, filter matching selections out of `/V`, rebuild
   sorted `/I` and clamp an out-of-range `/TI`. Drop empty selections
@@ -2054,6 +2062,9 @@ Source (`src/`):
   and right of the caption respectively. Use `buttonRegions` in widget
   coordinates after accounting for the inset and quarter-turn dimensions.
   Share one icon form across `/MK /I` and all three appearance states.
+  [Compare local boxes before and after a quarter turn](docs/superpowers/notes/2026-12-18-form-template-editing.md#compare-the-button-faces-after-rotation).
+  Check omitted and explicitly empty captions separately. On restyle,
+  empty `/RC` and `/AC` currently inherit `/CA` in the streams (`oigd`).
   **Invariant:** a restyle must not route through `generateFieldAppearance` for
   the two button families. That function preserves an existing `/AP` (the
   `hasNStates` guard) so an author's artwork survives a value change — but a
@@ -2140,7 +2151,9 @@ Source (`src/`):
   Preserve the bytes of text operands and leave zero degrees untouched.
   Keep line breaking and overflow independent of angle for strings and runs.
   Check the remainder and the text-showing operators in [textblock.test.ts](test/textblock.test.ts).
-  Extraction can regroup the same lines after rotation.
+  Extraction can regroup the same lines after rotation. Check [link
+  rectangles and inline boxes](docs/superpowers/notes/2026-12-19-proof-sheets-and-text.md#check-rotated-links-and-inline-boxes)
+  separately because they bypass the rotated stream (`1st6`, `awa0`).
   **Invariant:** there is ONE wrapping engine, `layoutRuns` in layout.ts, and
   `layoutText` is a one-run wrapper over it. floatbox.ts and tableauthor.ts
   *measure* through it while stamp.ts *paints* through it, so a second wrapper
@@ -6791,6 +6804,9 @@ Source (`src/`):
   **Invariant:** the six built-in namespaces are written under their STANDARD
   prefixes whatever the source bound them to. The legacy field readers and
   `pdfxvalidate.ts`'s `xmpVersion` still match some prefixes literally.
+  Run the [PDF/X namespace controls](test/fixtures/pdfx/PROVENANCE.md#check-the-xmp-namespace)
+  on the original packet before a metadata edit can change the prefix.
+  Compare the URI lookup against both `GetXmp` and `ValidatePdfX` (`r1ey`).
   **Invariant:** characters XML cannot carry are STRIPPED from the whole model
   before it is written, PRESERVED content included (`stripNonXmlChars`),
   because `serializeRdfPacket` refuses them. Two routes lead there: `/Info`
@@ -8631,12 +8647,20 @@ Source (`src/`):
   encoding. The RGB fallback must be opaque. Check the
   [saved samples](docs/superpowers/notes/2026-12-16-redaction-coverage.md#partial-inline-images)
   beneath the marker, including the packed DeviceGray case.
+  For a [repeated Form](docs/superpowers/notes/2026-12-16-redaction-coverage.md#two-placements-of-one-inline-image),
+  check the inline bytes at each draw after a full save. A resource name
+  can hide the component count. [Compare an RGB alias with direct RGB](docs/superpowers/notes/2026-12-16-redaction-coverage.md#named-inline-colour-spaces)
+  before rendering (`16fq`) and after partial redaction (`nmb1`).
 
   **Inline masks (`2zs`)** — After `inlineImageToStream` expands `/IM`
   and `/D`, route one-bit stencils through `blankImageMaskSamples`.
   Use `coveredPixelRegion` for placement and `maskClearBit` for polarity.
   Re-emit a Flate inline image. Check [both decoded bytes](docs/superpowers/notes/2026-12-16-redaction-coverage.md#inline-image-masks)
   because the marker obscures any remaining paint.
+  Test a [cut across two bytes](docs/superpowers/notes/2026-12-16-redaction-coverage.md#check-a-cut-across-two-bytes)
+  with distinct row padding. [Fax inputs](docs/superpowers/notes/2026-12-16-redaction-coverage.md#fax-images-after-partial-redaction)
+  expose a polarity mismatch when ink bits become Flate samples in
+  stencil (`at8z`) and ordinary grayscale (`vfji`) replacements.
   Supporting modules include
   **redactsemantics.ts** (scrub text restatements from enclosing marked
   content, its parent-tree owners and their ancestors),
@@ -8819,7 +8843,9 @@ Source (`src/`):
   the deleted layer occurs anywhere in the dictionary. For indirect OCMDs
   in page `/Resources /Properties`, prune both keys, discard newly empty
   dictionaries and remove their mappings. Reacquire B's reference
-  after reopening because the writer may renumber objects.
+  after reopening because the writer may renumber objects. Check
+  [Form properties and direct dictionary values](docs/superpowers/notes/2026-12-19-layer-removal.md#check-properties-outside-the-page-cleanup)
+  for null operands after a full rewrite (`okk9`).
   **Direct references (`lzf`).** `pruneProperties` also compares each
   page property value with the deleted OCG reference. This check must run
   even if no OCMD was emptied. [The direct-reference fixture](docs/superpowers/notes/2026-12-19-layer-removal.md#check-a-direct-layer-reference)
@@ -9882,6 +9908,10 @@ Source (`src/`):
   the lookup count after the lookahead sequence. Check [matching and
   nonmatching runs](docs/superpowers/notes/2026-12-17-codecs-standards-and-loaders.md#contextual-glyph-substitution)
   separately from class rules and GPOS.
+  **Format 3 (`drn9`).** For non-chaining GSUB 5 and GPOS 7 the
+  [two counts precede the coverage offsets](docs/superpowers/notes/2026-12-17-codecs-standards-and-loaders.md#coverage-offsets-in-format-3).
+  Both readers currently take the count from the last offset and can
+  throw. The chaining readers have their own header layout.
   **textshape.ts** shares run/block shaping-option inheritance and pure font
   drivers between rich-text painting, table measurement and intrinsic sizing.
   A caller shaper on an explicitly registered font receives one script and
@@ -10983,7 +11013,11 @@ Source (`src/`):
   [producer fixtures](test/fixtures/pdfx/PROVENANCE.md#compare-x-3-and-x-4-identification)
   paired with the missing-XMP controls in `test/pdfxvalidate.test.ts`.
   The X-3 family accepts either edition in Info without XMP. X-4 requires
-  XMP even when Info is present. For [X-4 attachments and JPEG 2000](test/fixtures/pdfx/PROVENANCE.md#x-4-embedded-files-and-jpeg-2000)
+  XMP even when Info is present. [Change one declaration at a time](test/fixtures/pdfx/PROVENANCE.md#change-one-declaration-at-a-time)
+  and compare errors and warnings separately under `'3'`, `'3:2002'`
+  and `'4'`. Check [page geometry](docs/superpowers/notes/2026-12-18-standards-and-document-properties.md#page-geometry-on-the-ghostscript-files)
+  with the original declarations intact.
+  For [X-4 attachments and JPEG 2000](test/fixtures/pdfx/PROVENANCE.md#x-4-embedded-files-and-jpeg-2000)
   (`q7v`), run `test/pdfx4-preflight.test.ts`. Check catalog and annotation
   references separately, including a missing `/EF`. The real JP2 and bare
   codestream decode to identical pixels. Only the boxed image should pass.
@@ -11488,6 +11522,9 @@ Source (`src/`):
   to the run. Text modes 4–7 have a separate union committed at `ET`.
   `showText` suppresses paint in modes 3 and 7. Check the [raster ramp](test/raster-shading.test.ts)
   and [SVG glyph clip](test/svgrender.test.ts) independently.
+  Include a [solid green stroke](docs/superpowers/notes/2026-12-18-page-rendering.md#pattern-fills-and-solid-strokes)
+  while the fill pattern is selected. Modes 1, 2, 5 and 6 can lose the
+  stroke on both paths (`p6rr`).
   **Invariant (`8v1q.2`):** A per-call raster backend sees a private plaintext
   snapshot of the live document. Its exact packed RGBA dimensions are bounded
   even for explicit sizes. Keep dispatch outside interpreter recovery so
@@ -11939,11 +11976,15 @@ Source (`src/`):
   paint contribution. Forcing `knockout = false` failed three raster tests
   during the overprint checks (`4gtd.7`). SVG and fixed HTML with a vector
   backdrop approximate knockout with ordinary group compositing.
+  Include [edge, zero-opacity and image controls](docs/superpowers/notes/2026-12-18-page-rendering.md#knockout-limits)
+  when checking the merge. Interior fill samples miss all three cases.
   **SVG verification (`0k7`)** — `test/svg-transparency.test.ts` checks
   current markup. `test/svg-golden.test.ts` compares current `ToImage()`
   with saved Chrome pixels. Use [the generator](test/fixtures/svg/PROVENANCE.md#verify-current-output)
   to rasterize current `ToSvg()` with Chrome and resvg. Inspect skipped
   cases because a skipped case can leave its previous PNG in place.
+  [Three pairs of blend probes](test/fixtures/svg/PROVENANCE.md#what-the-probes-distinguish)
+  agree on saturated red. Vary a source channel to distinguish them.
   **Group isolation (`vp8`)** — `groupContentBlends` checks ExtGState
   resources and nested Forms because `gs.blend` at `Do` sees only the
   outer blend. At full opacity an inner blend alone requires a buffer
@@ -12074,6 +12115,9 @@ Source (`src/`):
   `ImageInfo.Decode()` passes through JPEG bytes. Partial redaction needs
   decoded pixels and writes an 8-bit Flate-compressed RGB replacement for
   the affected draw. Check the surviving pixels in `test/redact-image.test.ts`.
+  The [two 37-column scans](test/fixtures/dctdecode/PROVENANCE.md#partial-redaction-across-a-pixel)
+  exercise outward rounding. Check column 18 for black and column 19
+  against the original decode on every row.
   **Invariant (`fdcy.5`):** Accept 2–16 bits for standalone Huffman SOF3.
   Keep DCT, SOF11 and hierarchical frames at 8 or 12 bits. In a lossless
   scan, each component starts each interval at `2 ** (P - Pt - 1)` and
@@ -13935,6 +13979,11 @@ Source (`src/`):
   consumes the tag after any EOL and updates the reference even after
   a 1D row. Share the 2D reader with Group 4. `EncodedByteAlign` affects
   input. Every decoded row occupies `Math.ceil(columns / 8)` bytes.
+  Check [tagged Group 3 endings](test/fixtures/ccitt/PROVENANCE.md#tagged-end-of-data)
+  with `Rows` set to 0 as well as the actual height (`q3ti`). Reaching
+  the height can conceal a failure to recognise the trailer. The
+  grayscale renderer complements ink bits before applying `/Decode`.
+  The stencil path currently skips this step (`90jh`).
   **Invariant (`fdcy.6`):** Recognise the 1D extension at a run boundary
   and the 2D extension at a mode boundary. Both use selector `111`.
   `readUncompressed` must read the exit colour even when literals fill
@@ -14086,6 +14135,9 @@ Source (`src/`):
   because saved values can differ between pages. Keep the rendered-row
   checks in `test/xfa-barcode.test.ts` independent of the encoders. The
   in-house EAN decoder shares the parity tables and missed a reversed G digit.
+  [Compare payloads and labels](test/fixtures/barcode-zxing/PROVENANCE.md#xfa-labels-and-scanlines)
+  for Code 39 and EAN. The encoder normalises case or supplies a check
+  digit while the label keeps the trimmed input.
   **Conversion versus flattening (`6t2v.3`).** The original positioned
   path reads absolute geometry from the template. The layout engine also
   places supported flows and repeated instances. Check the report for

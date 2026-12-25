@@ -140,7 +140,9 @@ export function blankSamples(
 /** Blank the covered pixels of a 1-bpc image-mask stencil in place, setting each
  *  covered bit to `maskBit` — the non-marking sample value (1 under the default
  *  /Decode [0 1], 0 under [1 0]) — so covered pixels stop painting. Rows are
- *  byte-aligned, MSB-first; bits outside the boxes stay bit-identical. */
+ *  byte-aligned and MSB-first. Bits outside the boxes, including padding,
+ *  stay bit-identical. This helper expects PDF samples. It does not convert
+ *  CCITT ink bits to PDF polarity. */
 export function blankImageMaskSamples(
   samples: Uint8Array, w: number, h: number, boxes: PixelBox[], maskBit: 0 | 1,
 ): void {

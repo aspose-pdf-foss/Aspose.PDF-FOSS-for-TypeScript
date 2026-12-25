@@ -282,7 +282,9 @@ import {
   type LoadFontOptions, type FontMatch, type FontFamily,
 } from './fontmatch.js';
 
-/** One read-only sheet of a dynamic XFA layout, with a one-based Number. */
+/** One read-only sheet of a dynamic XFA layout. Number is one-based
+ *  within this snapshot. Use the sheet directly for text or pixels.
+ *  Its number need not identify a page in the source document. */
 export type XfaProjectedPage = Readonly<Pick<Page, 'Number' | 'GetText' | 'ToImage' | 'ToPixels'>>;
 
 export interface SplitOptions {
@@ -1711,7 +1713,9 @@ export class Document {
     return new Form(this);
   }
 
-  /** Export a detached, versioned description of every terminal AcroForm field. */
+  /** Export a detached, versioned description of every terminal AcroForm field.
+   *  Text entries include the current doNotSpellCheck and doNotScroll settings.
+   *  Export again after edits to read the new settings. Values are omitted. */
   ExportFieldInventory(): FieldInventory {
     return collectFieldInventory(this);
   }
@@ -1725,10 +1729,13 @@ export class Document {
    *  Any remaining XFA packet or duplicate full name prevents filling.
    *  Missing or undefined values keep the original, null clears it.
    *  Each copy starts from the snapshot. Only keepFields stay interactive.
-   *  Separate output yields lazily and stops at the first invalid row. */
+   *  Separate output yields lazily and stops at the first invalid row.
+   *  To calculate a total, keep it and its input fields, call
+   *  Form.Recalculate on each copy and check the report before flattening. */
   FillFormRecords(records: Iterable<FormRecord>, options?: FillFormOptions & { output?: 'separate' }): IterableIterator<Document>;
-  /** Fill and merge all records in order, renaming conflicting fields as
-   *  Document.Merge does. An empty input produces a document with no pages. */
+  /** Collect all filled copies and merge in input order. Conflicting
+   *  field names follow Document.Merge. Each retained field needs a
+   *  page widget. An empty input produces a document with no pages. */
   FillFormRecords(records: Iterable<FormRecord>, options: FillFormOptions & { output: 'combined' }): Document;
   FillFormRecords(records: Iterable<FormRecord>, options: FillFormOptions): IterableIterator<Document> | Document;
   FillFormRecords(records: Iterable<FormRecord>, options: FillFormOptions = {}): IterableIterator<Document> | Document {
@@ -1853,8 +1860,10 @@ export class Document {
     this.installXmpBytes(new Uint8Array(bytes));
   }
 
-  /** The document-level XMP packet at /Root /Metadata as structured data; an
-   *  empty object when there is no metadata stream. Read leniently. */
+  /** Read the document-level XMP packet at /Root /Metadata as structured
+   *  data. Returns an empty object when there is no metadata stream.
+   *  For PDF/X packets with alternate prefixes, compare pdfxVersion with
+   *  {@link GetXmpValue} using the namespace URI. */
   GetXmp(): XmpMetadata {
     const bytes = this.xmpPacketBytes();
     return bytes === undefined ? {} : readXmp(bytes, this.loadLimits);
@@ -2312,9 +2321,13 @@ export class Document {
    *  The '1a' family accepts a single PDF/X-1a:2001 version entry. Use
    *  '1a:2001' to require the separate version and conformance entries.
    *  '3' accepts PDF/X-3:2002 or PDF/X-3:2003 in /Info without requiring
-   *  XMP. Without an embedded profile, '3' checks the condition name
+   *  XMP. A conflicting XMP version produces a warning. A 2003 XMP
+   *  version with 2002 Info warns under '3:2002' but passes '3' silently.
+   *  Without an embedded profile, '3' checks the condition name
    *  against a local list. The space in 'CGATS TR 001' matters.
    *  '4' and '4p' require PDF/X-4 in the catalog XMP pdfxid:GTS_PDFXVersion.
+   *  Info alone is insufficient. The XMP check currently matches the
+   *  literal pdfxid prefix. Compare {@link GetXmpValue} for other bindings.
    *  They check embedded file streams, annotation placement and selected
    *  JPEG 2000 container fields. A bare codestream can decode successfully
    *  and still produce a JPEG2000 error. */

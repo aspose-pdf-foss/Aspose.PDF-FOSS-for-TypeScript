@@ -23,7 +23,10 @@ export interface XmpMetadata {
   pdfaRev?: number;               // pdfaid:rev (PDF/A-4 identification; 2020)
   pdfuaPart?: number;             // pdfuaid:part (PDF/UA identification)
   pdfuaRev?: number;              // pdfuaid:rev (PDF/UA-2 identification; 2024)
-  pdfxVersion?: string;           // pdfxid:GTS_PDFXVersion (PDF/X identification)
+  /** XMP pdfxid:GTS_PDFXVersion. An X-3 file can identify through Info
+   *  alone. For alternate prefixes use Document.GetXmpValue with
+   *  http://www.npes.org/pdfx/ns/id/ and GTS_PDFXVersion. */
+  pdfxVersion?: string;
   /** Namespaced properties outside the schemas above — how a product stamps its
    *  own provenance, and how a PDF/A custom schema is carried. Simple literal
    *  values only: arrays, structs and language alternatives are not modelled. */

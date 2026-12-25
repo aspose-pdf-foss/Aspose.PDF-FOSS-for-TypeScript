@@ -45,9 +45,10 @@ export interface ButtonRegions {
   caption?: [number, number, number, number];
 }
 
-/** Lay out a push button's face. Pure: box size and mode in, rectangles out,
- *  which is what makes the seven modes testable without reading content
- *  streams. */
+/** Split the local appearance box after widgetGeom has swapped the width
+ *  and height for quarter turns. Positions refer to the icon before the
+ *  appearance matrix rotates the whole face. The rectangles guide placement.
+ *  A caption wider than its region can extend beyond it. */
 export function buttonRegions(
   pos: ButtonIconPosition, w: number, h: number, inset: number,
 ): ButtonRegions {
@@ -306,6 +307,7 @@ export function regeneratePushButtonAP(doc: Document, widget: PdfDict, acro: Pdf
 
   buildPushButtonAP(doc, widget, acro, {
     caption,
+    // An explicitly empty caption also falls back on restyle (oigd).
     rolloverCaption: txt('RC') || caption,
     downCaption: txt('AC') || caption,
     position,

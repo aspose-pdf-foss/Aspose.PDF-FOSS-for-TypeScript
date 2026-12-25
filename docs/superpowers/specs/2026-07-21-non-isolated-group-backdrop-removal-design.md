@@ -204,7 +204,7 @@ land as a SKIP, and the PROVENANCE Limits section carries that better as prose.
 
 ## Out of scope
 
-Knockout groups (`/K true`) remain unimplemented. Knockout requires every
-painting op inside the group to composite against the group's *initial*
-backdrop rather than the running buffer — a per-op reset in the dispatch path,
-not a buffer-level change. Filed as `aspose-pdf-foss-for-ts-076`.
+The later [knockout implementation](2026-07-22-knockout-transparency-groups-design.md)
+(`076`) reuses backdrop removal. A non-isolated knockout group needs a
+copy of the initial backdrop even with Normal blending. Each top-level
+paint starts from that copy. See the [overlap checks and limits](../notes/2026-12-18-page-rendering.md#knockout-groups).

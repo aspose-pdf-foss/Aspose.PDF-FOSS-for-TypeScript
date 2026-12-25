@@ -110,8 +110,12 @@ path it already understands.
 
 `0sln` completed the two remaining [text flags](2026-07-27-text-field-flags-design.md).
 The creation options `doNotSpellCheck` and `doNotScroll` default to false.
-Their live properties `DoNotSpellCheck` and `DoNotScroll` set `/Ff` bits
+The properties `DoNotSpellCheck` and `DoNotScroll` set `/Ff` bits
 23 and 24. The setters follow the normal appearance regeneration path.
 Neither flag changes layout or enforces a length limit on assigned text.
+The setters preserve other bits by reading the current dictionary.
+Another handle can retain earlier flag values (`jzct`). Read the
+effective flags from a fresh `doc.Form.Get` lookup or the text entry
+in `doc.ExportFieldInventory()`.
 See the [example](../../../README.md#set-text-editing-flags) and
 [round-trip checks](../notes/2026-12-18-form-template-editing.md#text-editing-flags).

@@ -11,7 +11,10 @@ Full coverage removes the inline image. For partial coverage,
 `removeRegionContent` and `removeImagesUnder` in
 [redact.ts](../../../src/redact.ts) keep the placement operators and
 replace the affected `BI … ID … EI` in the same content stream.
-`reencodeRedactedInline` needs no new image resource.
+`reencodeRedactedInline` needs no new image XObject. When a Form is
+drawn more than once, [isolate the affected draw](../../../src/redactformplacements.ts)
+before changing its content. Compare [both placements](../notes/2026-12-16-redaction-coverage.md#two-placements-of-one-inline-image)
+after saving. The other draw can still contain the original samples.
 
 `inlineImageToStream` in [inlinedict.ts](../../../src/inlinedict.ts)
 expands keys, device and indexed colour space names, and filter names
@@ -50,6 +53,12 @@ decode parameters and length, and sets `/F /Fl`. The stencil flag,
 dimensions and `/Decode` mapping survive. The RGB fallback writes a
 fresh dictionary.
 
+The [resource alias check](../notes/2026-12-16-redaction-coverage.md#named-inline-colour-spaces)
+distinguishes `/CS /RGB` from `/CS /MyRGB` bound to DeviceRGB.
+The second form can reach the fallback with the wrong component count.
+Check the original raster (`16fq`) and all surviving samples after
+redaction (`nmb1`) separately.
+
 ## Checking the stored bits
 
 For an ordinary one-bit DeviceGray row, covering the left four white
@@ -69,4 +78,7 @@ because the page marker obscures the replacement. See the
 [Integration tests](../../../test/redact-image.test.ts) exercise both
 mappings, ordinary images, rotated placement, DCT conversion, broken
 input and full removal. [Bit-level tests](../../../test/imageredact.test.ts)
-check row padding independently.
+check row padding independently. [Cut through a byte boundary](../notes/2026-12-16-redaction-coverage.md#check-a-cut-across-two-bytes)
+to check placement and padding together. In a [CCITT stencil](../notes/2026-12-16-redaction-coverage.md#fax-images-after-partial-redaction),
+the uncovered ink bits keep their values but change meaning when
+copied directly to Flate (`at8z`).

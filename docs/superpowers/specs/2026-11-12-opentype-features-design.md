@@ -63,7 +63,9 @@ Without overrides, keep the current general GSUB features (`ccmp`, `liga`,
 `rlig`, `calt`), GPOS features (`kern`, `mark`, `mkmk`), and Arabic joining.
 With `calt` enabled, a [type 5 format 1 rule](2026-07-08-complex-text-shaping-design.md#opentype-layout-coverage-otlayoutts)
 still needs a matching glyph sequence. [Compare the same run with `calt` disabled](../../../README.md#compare-contextual-alternates)
-when checking a font's contextual alternates.
+when checking a font's contextual alternates. Include a nonmatch and
+two adjacent matches. A failure on a [format 3 coverage rule](../notes/2026-12-17-codecs-standards-and-loaders.md#coverage-offsets-in-format-3)
+can occur after feature selection succeeds.
 Enabling an arbitrary valid tag makes it eligible in both GSUB and GPOS;
 each table and selected script/language determines whether it exists.
 Unknown or absent features are harmless. Apply lookups in the font's lookup

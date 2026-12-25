@@ -34,9 +34,10 @@ new bytes. The browser packages are development tools only.
 
 ### Check the accepted images
 
-On 24 December 2026 all 17 committed PNGs matched the names and SHA-256
-values in [the reference table](#goldens). Two gaps in automated
-verification remain (`zz03`).
+On 25 December 2026 the fixture list, directory and [reference table](#goldens)
+agreed on all 17 names. The PNG dimensions matched the builders and
+the SHA-256 values matched the table. This was an offline check of
+the existing files. Two gaps in automated verification remain (`zz03`).
 
 1. Compare the file names in the table with the PNGs on disk. A missing
    file drops out of `present` in [the offline suite](../../svg-golden.test.ts).
@@ -52,6 +53,26 @@ counts as failing if any RGB channel differs by more than 12. The
 allowed fraction is 2% by default, 5% for `nested-clip` and 25% for the
 two dense tiling fixtures. The relaxed edge budgets leave the interior
 probe tolerance unchanged.
+
+### What the probes distinguish
+
+The [17 cases](../../helpers/svg-golden-fixtures.ts) specify 33 interior
+probes. Four pairs have identical PNG bytes. The reason matters when
+choosing a regression test.
+
+| Pair | Shared result | How to tell the cases apart |
+|---|---|---|
+| `isolated-group` and `non-isolated-group` | Pink overlap (255, 128, 128) | Use the full-opacity inner Multiply pair. Isolation gives cyan and ordinary blending gives green. |
+| `blend-multiply` and `blend-darken` | (128, 0, 0) | Use a source channel between 0 and 1 over mid-gray. |
+| `blend-screen` and `blend-lighten` | (255, 128, 128) | The same intermediate source channel separates these modes. |
+| `blend-difference` and `blend-exclusion` | (128, 128, 128) | At half strength in both inputs, Difference gives 0 and Exclusion gives 0.5. |
+
+For `kl1x`, hold the backdrop at 0.5 and try a source channel of 0.5.
+Multiply gives 0.25 and Darken gives 0.5. Screen gives 0.75 and Lighten
+gives 0.5. A coloured mask is a separate check. Pure red exercises the
+red weight, while a midtone tests the working colour space too.
+These are proposed controls. The recorded blend probes use saturated
+red over gray and the luminosity mask uses black and white.
 
 ## Producer
 
@@ -285,11 +306,9 @@ what shows the change altered representation and not rendering.
   drawing. The later `7wg` fix moved path clips to leaves. The earlier
   result cannot establish what removing the property does with today's
   emitter. The markup test checks for the style explicitly.
-- **Distinguishing `Multiply` from `Darken`, `Screen` from `Lighten`, or
-  `Difference` from `Exclusion`.** With this fixture's inputs (cs = (1,0,0) over
-  cb = 0.5) each pair is mathematically identical, and the committed PNGs within
-  each pair are byte-for-byte equal. Swapping a mode for its partner would not be
-  detected. Distinguishing them needs a fixture with a non-neutral backdrop.
+- **Swaps within [three pairs of blend modes](#what-the-probes-distinguish).**
+  Every source channel in the current fixture is either 0 or 1, so changing
+  the backdrop alone cannot separate the paired modes.
 - **The luminosity coefficients.** `soft-mask-luminosity` uses a pure black-and-
   white mask, where PDF's 0.3/0.59/0.11 and CSS `mask-type:luminance`'s Rec.709
   coefficients agree. It proves the mask is applied in roughly the right place;
@@ -316,9 +335,10 @@ what shows the change altered representation and not rendering.
   range rather than a point, so there is no flat-interior probe value that is not
   itself an implementation detail.
 - **Any renderer other than Chrome and resvg.** Firefox and Safari are unverified.
-- **`ToImage` correctness.** These goldens check that the SVG matches the raster
-  backend and the ISO formulas; the raster backend's own conformance is
-  `test/raster-transparency.test.ts`.
+- **General PDF rendering fidelity.** The offline comparison covers the
+  recorded pages and hand-computed samples. See the [raster tests](../../raster-transparency.test.ts)
+  and [knockout limits](../../../docs/superpowers/notes/2026-12-18-page-rendering.md#knockout-limits)
+  for cases outside the SVG set.
 - **Text, shadings, and images** under transparency. Only vector fills and
   strokes appear in these fixtures.
 

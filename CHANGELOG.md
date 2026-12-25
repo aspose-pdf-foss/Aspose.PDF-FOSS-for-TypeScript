@@ -368,7 +368,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   A barcode can supply the entire body of a page. `makeCode39` and
   `page.AddBarcode({ type: 'code39', data }, rect)` also support basic Code 39.
   See the [interactive form checks](docs/superpowers/notes/2026-12-19-interactive-forms-and-xfa.md).
-  ZXing decoded all 16 scanlines from projection and reopened PDFs. (1ygw.5)
+  ZXing decoded all [16 scanlines](test/fixtures/barcode-zxing/PROVENANCE.md#xfa-labels-and-scanlines) from projection and reopened PDFs. (1ygw.5)
 
 - **Resolve local XFA prototypes.** Projection, AcroForm conversion and
   dataset inspection now read defaults from `use` and local `usehref`
@@ -381,7 +381,9 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   yields independent documents or combines the rows into one PDF. A missing
   value keeps the template's original and an explicit null clears it.
   `keepFields` leaves only the named fields interactive. Combined copies use
-  the merge naming rules so editing one row leaves the others alone. (1ygw.3)
+  the merge naming rules so editing one row leaves the others alone. You can
+  [calculate each invoice](README.md#calculate-each-invoice-before-flattening)
+  before flattening it. (1ygw.3)
 
 - **Opt-in custom AcroForm calculations and formats.** Pass
   `{ customScripts: true }` to `Form.Recalculate` to compute dependent totals
@@ -4780,7 +4782,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 - **PDF to EPUB export** — `doc.ToEpub(options?)` writes a valid EPUB 3 archive over the same neutral model the HTML, Markdown and DOCX exports read: an OCF container, an OPF package document, a navigation document, one XHTML content document, and each distinct image as its own part. The `mimetype` entry is stored and first, which is what lets a reader identify the file at byte 38 without inflating anything — the one rule a "are all the parts present" test cannot see, so it is asserted on the raw archive bytes and both halves were confirmed by mutation. `dc:identifier` resolves from an option, then the PDF's own trailer `/ID`, then a hash of the content, every branch deterministic, so two exports of one input are byte-identical; `dc:language` defaults to `und` rather than `en`, because a missing language makes the file invalid but claiming English would state a fact the PDF never did. Getting there made the HTML serializer emit XHTML-compatible markup — self-closed `<img>`, `<br>` and `<input>`, and spelled-out boolean attributes — unconditionally rather than behind a flag, since that spelling is valid HTML5 too and one dialect cannot drift between the two exports. Structural conformance to EPUB 3 is tested; as with Word and the DOCX export, no CI here can open a reader. This shipped as a single content document; chapter splitting followed immediately in `zwto.2`, above. (`zwto.1`)
 
-- **HTML fixed mode: raster backdrops** — `ToHtml({ mode: 'fixed' })` gains `backdrop: 'vector' | 'raster' | 'page'` (default `'vector'`, today's inline SVG) plus `backdropScale` (default 2, a multiplier on the 72-DPI point size). `'raster'` draws the page's graphics as a PNG with **no glyphs in it** and keeps real, styled, selectable text spans over it; `'page'` rasterizes the whole page — glyphs included — and turns the text layer transparent, so it stays selectable and findable over a pixel-exact backdrop. A raster is exact by construction for the constructs SVG cannot express (a non-isolated group that blends internally, knockout groups, JBIG2, all recorded in the README) and bounds output size for a graphics-heavy page. The text treatment follows from the value and is never a separate option: the two other combinations are an invisible page and a double-drawn one. A page that fails to rasterize falls back to the vector backdrop **with visible text** — dropping only the backdrop would leave `'page'`'s transparent text over nothing, i.e. a blank page. Together with the reflowable `mode: 'semantic'`, this covers every capability the Go implementation's four HTML modes provide. (`kf8h.2`)
+- **HTML fixed mode: raster backdrops** — `ToHtml({ mode: 'fixed' })` gains `backdrop: 'vector' | 'raster' | 'page'` (default `'vector'`, today's inline SVG) plus `backdropScale` (default 2, a multiplier on the 72-DPI point size). `'raster'` draws the page's graphics as a PNG with **no glyphs in it** and keeps real, styled, selectable text spans over it; `'page'` rasterizes the whole page — glyphs included — and turns the text layer transparent, so it stays selectable and findable over a page image. A raster can preserve effects that SVG omits, including inner blends in non-isolated groups and [knockout overlaps](README.md#check-knockout-transparency), and bounds output size for a graphics-heavy page. The text treatment follows from the value and is never a separate option: the two other combinations are an invisible page and a double-drawn one. A page that fails to rasterize falls back to the vector backdrop **with visible text** — dropping only the backdrop would leave `'page'`'s transparent text over nothing, i.e. a blank page. Together with the reflowable `mode: 'semantic'`, this covers every capability the Go implementation's four HTML modes provide. (`kf8h.2`)
 
 - **HTML fixed mode: fillable AcroForm controls** — `ToHtml({ mode: 'fixed', forms: true })` turns form fields into real HTML controls positioned on their widgets: text fields as `<input type="text">`, `type="password"` or `<textarea>` with `maxlength` from `/MaxLen`; checkboxes and radios as `<input>` carrying the widget's own export name as `value` (read from its `/AP /N`, never guessed); choice fields as `<select>`, with an `[export, display]` `/Opt` entry keeping both halves; push buttons as `<button type="submit">` or `"reset"` **only** when `/A` parses as SubmitForm or ResetForm. Controls are styled from `/MK` (border and background colour) and `/DA` (font size and colour), carry `required`/`readonly`/`disabled` from `/Ff`, and take a `tabindex` running across the whole document. A document-level `<form>` wraps the pages when a submit button was converted, with `action` from the SubmitForm URL. Signature fields convert too — as **disabled** inputs carrying the signer and date the document claims (`/V /Name`, `/V /M`), never a verification result, which would make an HTML export depend on trust stores and network-fetched revocation data. Every converted widget's painted appearance is suppressed from whichever backdrop renders, so nothing is drawn twice; a field that does not convert keeps its ink. Works with all three backdrops including `'page'`, where the Go implementation declines. Requires `mode: 'fixed'` and throws otherwise rather than silently ignoring the option. (`kf8h.1`)
 
@@ -4845,10 +4847,12 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   with separate plain and XHTML values. All field types gained
   [additional actions](README.md#set-field-actions) for keystrokes, formatting,
   validation and calculation (`kjdx`). Text fields also gained
-  [spelling and scrolling flags](README.md#set-text-editing-flags)
-  (`DoNotSpellCheck`, `DoNotScroll`, `0sln`). [Push buttons](README.md#position-a-push-button-icon)
+  [spelling and scrolling flags](README.md#set-text-editing-flags).
+  `DoNotSpellCheck` and `DoNotScroll` guide viewer input without changing
+  the stored value or length limit (`0sln`). [Push buttons](README.md#position-a-push-button-icon)
   gained icon positions below, left and right of the caption (`/TP` 3,
-  4 and 5), widget rotation and a shared icon form (`26w0`).
+  4 and 5), widget rotation and a shared icon form (`26w0`). See the
+  [caption checks after rotation](docs/superpowers/notes/2026-12-18-form-template-editing.md#compare-the-button-faces-after-rotation).
 
 - **TOC, booklet imposition, SVG embedding, and text decoration** — `page.AddTOC` generates a paginated, clickable table of contents over `/PageLabels`, optionally tagged as `/TOC` + `/TOCI`. `doc.Booklet` does saddle-stitch imposition, including multi-sheet signatures and creep, over a pure arithmetic model that touches no PDF objects — so the geometry that is silently wrong when reversed is testable without building a file. `page.AddSVGObject` imports SVG as a Form XObject: the path grammar, transforms and viewBox placement, the CSS cascade (a whole-tree pre-pass, since a `<style>` may appear after what it styles), gradients, patterns, masks, markers, text and `textPath` including `method="stretch"`, `<image>`, and the filter primitives — with the lighting and turbulence kernels transcribed from SVG 1.1's published reference implementations and verified against browser-rendered goldens, which they cannot validate against themselves. An element the walker cannot render fully names itself in `skipped` and still draws, unfiltered and unmasked: visible ink beats silently dropped content. `AddText` gains underline, strikethrough and background decoration. (`1gg0`)
 
@@ -4867,7 +4871,9 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   `CGATS TR 001` passes the name check and `CGATS TR001` fails.
   The [Ghostscript identification checks](test/fixtures/pdfx/PROVENANCE.md#compare-x-3-and-x-4-identification)
   accept X-3:2002 through the Info dictionary without XMP and read X-4
-  from catalog XMP. The [derived X-4 probes](test/fixtures/pdfx/PROVENANCE.md#x-4-embedded-files-and-jpeg-2000)
+  from catalog XMP. The [declaration controls](test/fixtures/pdfx/PROVENANCE.md#change-one-declaration-at-a-time)
+  distinguish warnings from errors. [Namespace aliases](test/fixtures/pdfx/PROVENANCE.md#check-the-xmp-namespace)
+  can affect the result. The [derived X-4 probes](test/fixtures/pdfx/PROVENANCE.md#x-4-embedded-files-and-jpeg-2000)
   exercise embedded files and JPEG 2000 separately. (`i9n`, `zud`, `34f`, `34i`)
 
 - **[Patterns, soft masks, blend modes and transparency groups](README.md#compare-patterns-and-soft-masks)** —
@@ -4887,7 +4893,8 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   measures the effect on a translucent cyan square over yellow.
   [Knockout groups](README.md#check-knockout-transparency) with `/K true`
   also require a buffer. The rasterizer handles isolated and non-isolated
-  knockout. SVG approximates both with ordinary groups and group opacity
+  knockout with [limits at edges and on transparent paints](docs/superpowers/notes/2026-12-18-page-rendering.md#knockout-limits).
+  SVG approximates both with ordinary groups and group opacity
   can isolate inner blends. (`a6i`, `vp8`, `bbu`, `9yk`, `076`)
 
 - **FDF and XFDF data exchange** — Export and import field values and,
@@ -4944,7 +4951,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   [`JBIG2Decode`](README.md#jbig2-decoding) returns packed one-bit rows for
   generic regions and text regions with local or shared symbol dictionaries.
   The [PDF examples](docs/superpowers/notes/2026-12-18-jbig2-decoding.md#check-the-public-api)
-  cover both dictionary locations. Other additions include the remaining JPEG modes (arithmetic SOF9/SOF10, lossless SOF3/SOF11, differential and hierarchical SOF5-7/SOF13-15), [12-bit DCT decoding](README.md#jpeg-decoding) with 8-bit output for [partial redaction](README.md#redact-part-of-a-12-bit-jpeg), and [CCITT fax decoding](README.md#ccitt-fax-decoding). Group 3 accepts one-dimensional and mixed rows. Group 4 can stop at an end-of-block marker even when the declared row count is too high. A baseline JPEG *encoder* landed with them, for Optimize's image pass. The [JPEG comparisons](test/fixtures/jpeg/PROVENANCE.md) use libjpeg-turbo and mozjpeg for RGB and grayscale, plus libvips and ImageMagick for [Adobe CMYK and YCCK](test/fixtures/jpeg/PROVENANCE.md#adobe-app14-sample-checks). (`kec`, `8t9`, `ac6`, `2qx`, `1hw`, `aw0`, `66o`)
+  cover both dictionary locations. Other additions include the remaining JPEG modes (arithmetic SOF9/SOF10, lossless SOF3/SOF11, differential and hierarchical SOF5-7/SOF13-15), [12-bit DCT decoding](README.md#jpeg-decoding) and [CCITT fax decoding](README.md#ccitt-fax-decoding). [Partial redaction](README.md#redact-part-of-a-12-bit-jpeg) replaces the affected JPEG placement with Flate-compressed 8-bit RGB. Group 3 accepts one-dimensional and mixed rows. Use the actual height for [tagged Group 3 endings](test/fixtures/ccitt/PROVENANCE.md#tagged-end-of-data). Group 4 can stop at an end-of-block marker even when the declared row count is too high. A baseline JPEG *encoder* landed with them, for Optimize's image pass. The [JPEG comparisons](test/fixtures/jpeg/PROVENANCE.md) use libjpeg-turbo and mozjpeg for RGB and grayscale, plus libvips and ImageMagick for [Adobe CMYK and YCCK](test/fixtures/jpeg/PROVENANCE.md#adobe-app14-sample-checks). (`kec`, `8t9`, `ac6`, `2qx`, `1hw`, `aw0`, `66o`)
 
 - **[Web font input](README.md#embed-a-web-font) and CFF subsetting** —
   `AddFont` and `AddFontFile` reconstruct WOFF and WOFF2 in memory before
@@ -4980,9 +4987,12 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   DCT-encoded soft masks. It clears covered pixels to opaque black and
   uses Flate to avoid another lossy JPEG pass.
   [Inline images](README.md#redact-part-of-an-inline-image) stay inline after
-  a partial edit. [Inline stencils](README.md#redact-part-of-an-inline-stencil)
+  a partial edit. Check [other placements](README.md#check-two-placements-of-an-inline-image)
+  and [named RGB spaces](docs/superpowers/notes/2026-12-16-redaction-coverage.md#named-inline-colour-spaces)
+  in the saved file. [Inline stencils](README.md#redact-part-of-an-inline-stencil)
   keep their one-bit layout. Covered bits stop painting under either
-  `/Decode` polarity. (`gq8`, `b3b`, `3ee`, `2zs`, `357`, `66r`, `njs`, `hu8`)
+  `/Decode` polarity. For [fax images](docs/superpowers/notes/2026-12-16-redaction-coverage.md#fax-images-after-partial-redaction),
+  the change to Flate can invert uncovered pixels. (`gq8`, `b3b`, `3ee`, `2zs`, `357`, `66r`, `njs`, `hu8`)
 
 - **[Certificate-based (public-key) encryption](README.md#encrypt-with-certificate-based-public-key-encryption)** — the `/Adobe.PubSec` handler for both encrypt and decrypt, with RSA recipients (PKCS1-v1_5 or OAEP key transport), EC recipients (ECDH-ES key agreement with X9.63 KDF and AES key wrap), and per-recipient permission groups. (`5av`, `8kb`)
 
@@ -4995,7 +5005,8 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   geometry for stroke-shaped clips because clipping paths ignore strokes.
   [SVG verification](test/fixtures/svg/PROVENANCE.md#verify-current-output)
   cross-checks Chrome rasterizations against resvg. The offline suite
-  compares the PDF rasterizer with saved Chrome PNGs. (`3sh`, `0k7`)
+  compares the PDF rasterizer with saved Chrome PNGs for [selected
+  transparency cases](test/fixtures/svg/PROVENANCE.md#what-the-probes-distinguish). (`3sh`, `0k7`)
 
 - **Accessibility auto-tagging** — `doc.AutoTag()` infers a `/StructTreeRoot` from layout: headings and paragraphs from document-wide font-size ranking, figures from drawn images, and tables through the same detector `GetTables` uses. `StructElement.MarkContent(page, region)` is the primitive underneath, marking every content stream the region covers with its own balanced `BDC … EMC`. (`pwi`)
 
@@ -5011,7 +5022,9 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   only in removed blocks are deleted. Other shared draws survive.
   For indirect membership dictionaries in page
   `/Properties`, removal prunes both `/OCGs` and nested `/VE` expressions.
-  It drops newly empty dictionaries and their mappings. A property
+  It drops newly empty dictionaries and their mappings. [Form properties
+  and direct dictionary values](docs/superpowers/notes/2026-12-19-layer-removal.md#check-properties-outside-the-page-cleanup)
+  can retain null entries. A page property
   pointing straight to the deleted group is removed too, preventing a
   dangling reference when saving renumbers objects.
   (`ac0`, `hz2`, `3sn`, `647`, `gvu`, `10p`, `7kf`, `lzf`)
@@ -5090,7 +5103,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 - **[Font embedding and subsetting for authoring](README.md#embedding-a-font-arbitrary-unicode)** — `AddFont` and `AddFontFile` return a document-owned handle for measurement, stamps and wrapped blocks. Saving a [TrueType subset](README.md#check-a-truetype-subset) keeps the drawn glyphs and their components in `/FontFile2`. The Type0 font maps character codes back to text through `/ToUnicode`. (`gnr`)
 
-- **[Font and text authoring](README.md#measure-text-and-choose-a-font)** — `page.MeasureText` and `page.AddText` support the 12 Latin Standard-14 faces with WinAnsi. [`page.AddTextBlock`](README.md#continue-justified-text-in-another-box) wraps lines with configurable leading and alignment, justifies eligible lines and returns overflow for the next box. [Block rotation](README.md#rotate-a-wrapped-text-block) turns the laid-out lines around the lower-left corner and preserves the remainder. (`8u8`, `25u9`)
+- **[Font and text authoring](README.md#measure-text-and-choose-a-font)** — `page.MeasureText` and `page.AddText` support the 12 Latin Standard-14 faces with WinAnsi. [`page.AddTextBlock`](README.md#continue-justified-text-in-another-box) wraps lines with configurable leading and alignment, justifies eligible lines and returns overflow for the next box. [Block rotation](README.md#rotate-a-wrapped-text-block) turns the laid-out lines around the lower-left corner and preserves the remainder. [Link annotations and inline boxes](docs/superpowers/notes/2026-12-19-proof-sheets-and-text.md#check-rotated-links-and-inline-boxes) can stay in their unrotated positions. (`8u8`, `25u9`)
 
 - **Page composition and navigation** — [Stamp](README.md#stamp-one-page-or-many)
   one page or share a single import across several targets. `NUp` creates
@@ -5177,6 +5190,8 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   repeated pages. [Editing MediaBox or CropBox](README.md#set-the-page-boundaries)
   overrides an inherited value on one page without moving its content.
   BleedBox, TrimBox and ArtBox each default to the visible crop.
+  Explicit print boxes [keep their coordinates](README.md#check-pdfx-after-changing-page-boundaries)
+  when the sheet changes.
   (`25c`, `5zi`, `k0c`, `b2p`, `8ol`, `31b`, `cjc`, `v54m`)
 
 - **[Open password-protected PDFs](README.md#open-encrypted-pdfs).**
@@ -5244,7 +5259,8 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   a PDF 1.4 input as PDF 1.7 after conversion to PDF/A-1. Conversion now
   sets the target catalog version even when the input header matches. (`5rx`)
 
-- **Renderer defects found against goldens** — `ToSvg` mirrored every clip vertically, because `clip-path` resolves in the *referencing* element's user space and a `transform=CTM` on the leaf re-applied the page flip to already device-space clip geometry; the raster backend stayed correct throughout, so it was invisible until a non-flip-symmetric clip fixture existed. Alongside it: stroke-shaped clips were ignored, tiling patterns rendered empty (the page y-flip applied twice), non-isolated groups rendered as isolated, and both backends painted pattern-filled text as flat colour. Raster and SVG output now [clip the pattern to the glyphs](README.md#check-pattern-fills-on-text). (`cul`, `csi`, `85a`, `7wg`, `1z2m`)
+- **Renderer defects found against goldens** — `ToSvg` mirrored clips vertically. The leaf element's transform applied the page flip a second time to clip coordinates already in device space. A vertically asymmetric fixture exposed the error in SVG while the raster output stayed correct. The renderer also ignored stroke-shaped clips, applied the page flip twice to tiling patterns and rendered non-isolated groups as isolated. (`cul`, `csi`, `85a`, `7wg`)
+- **[Pattern fills on text](README.md#check-pattern-fills-on-text)** — Raster and SVG output now clip the pattern to the glyphs. A selected fill pattern can still [hide a solid text stroke](docs/superpowers/notes/2026-12-18-page-rendering.md#pattern-fills-and-solid-strokes). (`1z2m`)
 
 - **[Tagged annotation removal and flattening](README.md#remove-or-flatten-a-tagged-widget)**
   could leave detached annotations in saved files through stale `/OBJR`
@@ -5285,7 +5301,9 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 - **[Contextual alternates](README.md#compare-contextual-alternates) could
   disappear** when a font used GSUB type 5 format 1. The parser now
   reads `seqLookupCount` before the remaining glyph IDs, so a matching
-  sequence can invoke its substitution. (`2wm`)
+  sequence can invoke its substitution. See the [matching and nonmatching
+  examples](docs/superpowers/notes/2026-12-17-codecs-standards-and-loaders.md#contextual-glyph-substitution)
+  and the separate [format 3 limitation](docs/superpowers/notes/2026-12-17-codecs-standards-and-loaders.md#coverage-offsets-in-format-3). (`2wm`)
 
 - **[Cursive attachment](docs/superpowers/notes/2026-12-17-codecs-standards-and-loaders.md#built-in-shaping-and-cursive-attachment)**
   now uses each run's bidi direction for horizontal spacing. The font's

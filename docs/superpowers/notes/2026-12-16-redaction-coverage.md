@@ -236,8 +236,54 @@ JPEG becomes RGB. A truncated JPEG must raise `UnsupportedFeatureError`
 on partial coverage. Full coverage can remove the operator without decoding.
 
 ```sh
-npm test -- test/redact-image.test.ts test/imageredact.test.ts test/inline-image.test.ts
+npm test -- test/redact-image.test.ts test/imageredact.test.ts test/inline-image.test.ts test/redact-form-placements.test.ts
 ```
+
+### Two placements of one inline image
+
+Use [`buildSvgPdf`](../../../test/helpers/build-svg-fixtures.ts) with a
+100 × 20 page. Give the Form a `/BBox [0 0 40 20]`, an empty resource
+dictionary and this content. Use its byte length for `/Length`.
+
+```pdf
+q 40 0 0 20 0 0 cm BI /W 4 /H 2 /CS /RGB /BPC 8 /F /AHx
+ID 112233445566778899aabbcc0102030405060708090a0b0c> EI Q
+```
+
+Register the Form as `/Fm` in the page's XObject resources. Draw it
+twice with `q /Fm Do Q q 1 0 0 1 60 0 cm /Fm Do Q`. For a control,
+put the same inline operators directly at both locations. Start
+each case from the original. Save a standalone PDF and check the
+[reopened draws](../../../README.md#check-two-placements-of-an-inline-image).
+
+| Rectangles passed to `Redact` | First draw | Second draw |
+|---|---|---|
+| `[[10, 10, 30, 20]]` | Top row becomes `112233 000000 000000 AABBCC` | Original ASCIIHex data |
+| `[[10, 10, 30, 20], [60, 0, 70, 10]]` | Same top row edit | Bottom row becomes `000000 040506 070809 0A0B0C` |
+| `[[0, 0, 40, 20]]` | Removed | Only remaining inline image |
+| `[[50, 0, 55, 15]]` | Unchanged | Unchanged |
+
+The direct and Form cases give the same samples. Each partial edit
+uses Flate. `page.Images` stays empty. An inline handle obtained before
+the edit retains the old samples. Check the [Form isolation code](../../../src/redactformplacements.ts)
+and [tagged Form restrictions](#repeated-tagged-forms) separately.
+
+### Named inline colour spaces
+
+Use a single copy of the RGB image above on a 4 × 2 page with matrix
+`4 0 0 2 0 0`. Change `/CS /RGB` to `/CS /MyRGB` and put
+`/ColorSpace << /MyRGB /DeviceRGB >>` in the page or Form resources.
+Before redaction, both variants return the same 24 bytes from
+`InlineImages[0].Decode()`. At scale 1, the first pixel from
+`ToPixels()` is `[17, 34, 51, 255]` with the direct name and
+`[17, 17, 17, 255]` with the alias (`16fq`).
+
+Redact `[[1, 1, 3, 2]]`. The top row starts with `112233` for direct
+RGB but `111111` for the alias. Even the untouched bottom row changes
+from `010203 040506 070809 0A0B0C` to `555555 666666 777777 888888`
+(`nmb1`). The [sample layout check](../../../src/redact.ts) cannot
+determine the component count from the resource name alone. Compare
+the entire decoded image after saving, including pixels outside the cut.
 
 ## Inline image masks
 
@@ -245,6 +291,15 @@ For `2zs`, compare [the saved bytes](../../../README.md#redact-part-of-an-inline
 with the [inline fixtures](../../../test/redact-image.test.ts). Both
 images paint all eight pixels before editing. The placement spans
 `[0, 0, 100, 100]` and the redaction covers `[0, 0, 50, 100]`.
+
+Pass one of these content streams at a time to
+[`buildMultiStreamPage`](../../../test/helpers/build-edit-pdf.ts) in a
+one-element array. Use the resulting PDF with `redactHalfStencil`.
+
+```pdf
+q 100 0 0 100 0 0 cm BI /W 8 /H 1 /IM true /BPC 1 /F /AHx ID 00> EI Q
+q 100 0 0 100 0 0 cm BI /W 8 /H 1 /IM true /BPC 1 /D [1 0] /F /AHx ID FF> EI Q
+```
 
 | Input | After `Save()` and reopen | What to inspect |
 |---|---|---|
@@ -266,6 +321,55 @@ redaction.
 ```sh
 npm test -- test/imageredact.test.ts test/redact-image.test.ts test/inline-image.test.ts test/inline-image-render.test.ts
 ```
+
+### Check a cut across two bytes
+
+Use a 10 × 2 mask with no explicit `/BPC`. The image reports one bit
+per pixel. The two rows have different padding so a row mix-up is visible.
+
+```pdf
+q 100 0 0 20 0 0 cm BI /W 10 /H 2 /IM true /F /AHx ID 0015002A> EI Q
+```
+
+Redact columns 7 and 8. Use a fresh input for each rectangle and read
+the four bytes from the reopened page. Each pair of bytes starts a new
+row. The low six bits of the second byte in each row are padding.
+
+| Mapping and initial bytes | Top row `[70, 10, 90, 20]` | Bottom row `[70, 0, 90, 10]` |
+|---|---|---|
+| Default, `00 15 00 2A` | `01 95 00 2A` | `00 15 01 AA` |
+| Add `/D [1 0]` and use `FF EA FF D5` | `FE 6A FF D5` | `FF EA FE 55` |
+
+### Fax images after partial redaction
+
+The [fax decoder](../../../src/ccitt.ts) returns packed ink bits.
+For the following Group 4 row, `Decode()` returns `F0`. The corresponding
+PDF samples for an unfiltered image are `0F`. Use a white 8 × 1 page
+at scale 1. Compare black (`B`) and white (`W`) pixels from left to right.
+
+```pdf
+q 0 g 8 0 0 1 0 0 cm BI /W 8 /H 1 /IM true
+/F [/AHx /CCF] /DP [null << /K -1 /Columns 8 /Rows 1 >>]
+ID 26ae002002> EI Q
+```
+
+For the plain control, replace the filters, parameters and data with
+`/F /AHx ID 0F>`. For grayscale, replace `/IM true` with `/CS /G /BPC 1`.
+Redact `[0, 0, 2, 1]`, save and reopen. Inspect both the decoded byte
+and columns 2–7 beyond the marker.
+
+| Input | Before | Saved Flate byte | After |
+|---|---|---|---|
+| Plain stencil | `BBBBWWWW` | `CF` | `BBBBWWWW` |
+| Fax stencil | `WWWWBBBB` | `F0` | `BBWWBBBB` |
+| Plain DeviceGray | `BBBBWWWW` | `0F` | `BBBBWWWW` |
+| Fax DeviceGray | `BBBBWWWW` | `30` | `BBWWBBBB` |
+
+The [stencil renderer](../../../src/imagergba.ts) already reverses
+the fax marks before editing (`90jh`). The [inline stencil rewrite](../../../src/redact.ts)
+writes the uncovered ink bits directly into Flate (`at8z`). A visual
+comparison alone can miss this because both paths use the same polarity.
+The DeviceGray result also reproduces with an image XObject (`vfji`).
 
 ## Baseline JPEG redaction
 
@@ -326,11 +430,22 @@ npm test -- test/jpeg.test.ts test/jpeg-real.test.ts test/redact-image.test.ts
 ## Partial redaction of a 12-bit JPEG
 
 Issue `1hw` shipped in `b5e1085e`. Run the [public example](../../../README.md#redact-part-of-a-12-bit-jpeg)
-with [the 37 × 29 grayscale scan](../../../test/fixtures/dctdecode/ext_sof1_12bit_gray.jpg)
-as `scan-12bit.jpg`. The source has `DCTDecode` and 12 bits per component.
+from the repository root. The [37 × 29 grayscale scan](../../../test/fixtures/dctdecode/ext_sof1_12bit_gray.jpg)
+has `DCTDecode` and 12 bits per component.
 The reopened edited placement uses `FlateDecode`, 8 bits per component
-and `DeviceRGB`. Check the first RGB triple for black. To verify that
-the uncovered area survives, use the constant sample fixture below.
+and `DeviceRGB`. Repeat with [the 4:2:0 colour scan](../../../test/fixtures/dctdecode/ext_sof1_12bit_ycc420.jpg).
+
+Use the [boundary samples](../../../test/fixtures/dctdecode/PROVENANCE.md#partial-redaction-across-a-pixel)
+to check the original and the replacement independently.
+
+1. Compare `source.Decode()` with the JPEG file before editing. The
+   original has compressed data even though `source.Bits` is 12.
+2. The cut is 185 points into a 370-point placement. The
+   [pixel bounds](../../../src/imageredact.ts) round 18.5 up to 19.
+   In each row of the replacement, bytes 0–56 must all be zero.
+3. Compare the remaining 54 bytes in each row with the corresponding
+   [decoded JPEG samples](../../../src/jpeg.ts). Replicate each grayscale
+   byte across RGB. Row zero starts at the top. Inspect all 29 rows.
 
 ```sh
 npm test -- test/jpeg.test.ts test/jpeg-chroma.test.ts test/redact-image.test.ts

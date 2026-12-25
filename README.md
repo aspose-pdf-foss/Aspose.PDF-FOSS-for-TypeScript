@@ -54,6 +54,7 @@ PDF 2.0 migration.
   - [Mirror document properties](#mirror-document-properties)
   - [Clear document metadata](#clear-document-metadata)
   - [Check PDF/X-3 and PDF/X-4 identification](#check-pdfx-3-and-pdfx-4-identification)
+  - [Check PDF/X after changing page boundaries](#check-pdfx-after-changing-page-boundaries)
   - [Check PDF/X-4 files with attachments or JPEG 2000](#check-pdfx-4-files-with-attachments-or-jpeg-2000)
   - [Choose a PDF/X output condition](#choose-a-pdfx-output-condition)
   - [Certify a PDF and append an approval](#certify-a-pdf-and-append-an-approval)
@@ -71,6 +72,7 @@ PDF 2.0 migration.
   - [Parse and serialize content streams](#parse-and-serialize-content-streams)
   - [Inspect embedded image resources](#extract-and-replace-embedded-images)
   - [Check JPEG colour decoding](#jpeg-decoding)
+  - [Check packed CCITT fax rows](#ccitt-fax-decoding)
   - [Export embedded images to files](#export-embedded-images-to-files)
   - [Convert colours to gray, RGB or CMYK](#convert-colours-to-gray-rgb-or-cmyk)
   - [Use an ICC destination profile for CMYK](#use-an-icc-destination-profile-for-cmyk)
@@ -88,6 +90,7 @@ PDF 2.0 migration.
   - [Embed a font from bytes or a file](#embedding-a-font-arbitrary-unicode)
   - [Embed a web font](#embed-a-web-font)
   - [Shape Arabic and Latin text](#complex-text-shaping-embedded-opentype-fonts)
+  - [Compare contextual alternates](#compare-contextual-alternates)
   - [Choose OpenType features](#choose-opentype-features)
   - [Generate barcodes and QR codes](#generate-barcodes-and-qr-codes)
   - [Encode control characters in Code 128](#encode-control-characters-in-code-128)
@@ -118,20 +121,25 @@ PDF 2.0 migration.
   - [Redact a rotated or skewed image](#redact-a-rotated-or-skewed-image)
   - [Redact part of a baseline JPEG](#redact-part-of-a-baseline-jpeg)
   - [Redact part of an inline image](#redact-part-of-an-inline-image)
+  - [Check two placements of an inline image](#check-two-placements-of-an-inline-image)
+  - [Redact part of an inline stencil](#redact-part-of-an-inline-stencil)
   - [Choose a form editing workflow](#choose-a-form-editing-workflow)
   - [Review a redaction outline](#review-a-redaction-outline)
   - [Check annotations and fields after redaction](#overlapping-annotations-and-fields)
+  - [Set the page boundaries](#set-the-page-boundaries)
   - [Share a form field across pages](#share-a-form-field-across-pages)
   - [Remove a field](#remove-a-field)
   - [Split shared widgets into independent fields](#split-shared-widgets-into-independent-fields)
   - [Rename fields and place widgets](#rename-fields-and-place-widgets)
   - [Clone a field within or between PDFs](#clone-a-field-within-or-between-pdfs)
   - [Align field text vertically](#align-field-text-vertically)
+  - [Position a push button icon](#position-a-push-button-icon)
   - [Exclude fields from form data exports](#exclude-fields-from-form-data-exports)
   - [Recalculate form fields on save](#recalculate-form-fields-on-save)
   - [Restore missing checkbox and radio appearances](#restore-missing-checkbox-and-radio-appearances)
   - [Enable custom calculations and formats](#enable-custom-calculations-and-formats)
   - [Fill a PDF template from records](#fill-a-pdf-template-from-records)
+  - [Calculate each invoice before flattening](#calculate-each-invoice-before-flattening)
   - [Read saved XFA dataset fields](#read-saved-xfa-dataset-fields)
   - [Write saved XFA dataset fields](#write-saved-xfa-dataset-fields)
   - [Read dynamic XFA pages](#read-dynamic-xfa-pages)
@@ -680,7 +688,8 @@ A zero-width hairline occupies about one device pixel. Clips from `W`,
 **Images.** The renderer maps device pixels back into the image and
 samples bilinearly. It handles Flate, LZW and CCITT samples, packed
 DeviceGray scans, `/Decode` polarity, stencils painted in the fill
-colour and soft masks. It decodes baseline, progressive and extended
+colour and soft masks. Check [fax stencil polarity](#ccitt-fax-decoding)
+separately. It decodes baseline, progressive and extended
 JPEG, [JPEG 2000](#jpeg-2000-decoding) with embedded
 opacity and the [first page of a JBIG2 stream](#jbig2-decoding).
 
@@ -3169,10 +3178,13 @@ import { Document, PageFormat } from '@asposefoss/pdf';
 
 const doc = Document.New(PageFormat.Letter);
 const page = doc.Pages[0];
-const rest = page.AddTextBlock('North wing\nLevel two\nArchive', [120, 300, 120, 32], {
-  fontSize: 12, leading: 14, rotate: 90,
-});
+const style = { fontSize: 12, leading: 14, rotate: 90 };
+const rest = page.AddTextBlock('North wing\nLevel two\nArchive', [120, 300, 120, 32], style);
 console.log(rest); // 'Archive'
+if (rest !== null) {
+  const end = page.AddTextBlock(rest, [160, 300, 120, 32], style);
+  console.log(end); // null
+}
 const labelPdf = doc.Save();
 doc.Close();
 ```
@@ -3181,11 +3193,19 @@ The first two lines fit. Changing the angle to zero leaves the same
 remainder. Wrapping, alignment and the height limit all use the original
 box. The lines and their decorations then turn together. At 90° this box
 extends 32 points to the left of the anchor and 120 points up. Leave that
-space clear on the page.
+space clear on the page. The second box starts 40 points to the right,
+leaving an 8-point gap between the rotated boxes. For a clockwise
+quarter turn, use `rotate: -90` and leave space below the anchor.
 
 Use the same option with `TextRun[]` to rotate styled text. The remainder
 then contains runs with their styles. Pass the angle again when placing the
 remainder in another rotated box. A non-finite angle throws `TypeError`.
+
+**Links and inline boxes.** A run's underline turns with its text, but
+its `link` annotation can stay at the original position. Inline boxes
+supplied through `atomics` also keep their original coordinates. Use an
+unrotated block when these need to line up, or [check their positions
+after saving](docs/superpowers/notes/2026-12-19-proof-sheets-and-text.md#check-rotated-links-and-inline-boxes).
 
 #### Text decoration
 
@@ -3648,7 +3668,7 @@ export function compareAlternates(fontBytes: Uint8Array, text: string) {
       const features = { calt };
       const width = page.MeasureText(text, 18, font, { features });
       page.AddText(text, 72, calt ? 720 : 680, { font, fontSize: 18, features });
-      console.log(calt, width);
+      console.log(calt, width.toFixed(1));
     }
     return doc.Save();
   } finally {
@@ -3663,6 +3683,17 @@ their outlines differ. Compare the rendered glyphs as well as the
 width. For a [glyph sequence rule](docs/superpowers/notes/2026-12-17-codecs-standards-and-loaders.md#contextual-glyph-substitution)
 (GSUB type 5, format 1), a match can change just the second glyph.
 If the sequence does not match, that rule leaves the run alone.
+
+Try a matching pair, a pair with a different second letter and two
+matches in a row. The [test font](docs/superpowers/notes/2026-12-17-codecs-standards-and-loaders.md#contextual-glyph-substitution)
+substitutes the B in `AB`. At 18 points, `AB` measures 185.4 points with
+`calt` and 16.2 without it. The control `AC` measures 18.0 either way.
+After saving and reopening, both lines extract as the original text.
+
+**Coverage rules.** A font using non-chaining GSUB type 5 or GPOS type 7
+[format 3](docs/superpowers/notes/2026-12-17-codecs-standards-and-loaders.md#coverage-offsets-in-format-3)
+can trigger a `RangeError` during shaping. If you need that rule, use
+a [caller-supplied shaper](#complex-text-shaping-embedded-opentype-fonts).
 
 ### Build and Style Tables
 
@@ -5891,12 +5922,18 @@ or to a membership dictionary. Removing A affects these cases differently.
 |---|---|
 | `/MC1` points directly to A | Remove `/MC1` along with the marked content that used it. |
 | `/MC0` points directly to B | Keep `/MC0` pointing to B. |
-| An indirect `/OCMD` has `/OCGs [A B]` and `/VE [/And A B]` | Keep the property and dictionary with B in both places. |
+| An indirect `/OCMD` has `/OCGs [A B]` and `/VE [/And A B]` | Keep the property with `/OCGs [B]` and `/VE [/And B]`. |
+| An indirect `/OCMD` has `/VE [/Or [/Not A] B]` | Drop the empty `/Not` branch and keep `/VE [/Or B]`. |
 | An indirect `/OCMD` contains only `/VE [/Not A]` | Remove the empty expression, dictionary and property. |
 
-When checking an imported file, reacquire the surviving layers after
-saving. Object numbers can change. [Check the surviving property](docs/superpowers/notes/2026-12-19-layer-removal.md#check-a-direct-layer-reference)
-as well as the visible drawing.
+Reopen the saved PDF and look up B again. Object numbers can change.
+[Check both membership keys](docs/superpowers/notes/2026-12-19-layer-removal.md#inspect-a-shared-membership-dictionary)
+against B's new reference, even if the drawing has disappeared.
+
+**Cleanup limit.** A page property can contain the membership dictionary
+itself instead of a reference to it. A Form XObject can also have its own
+`/Resources /Properties`. In either case, [references to A can survive](docs/superpowers/notes/2026-12-19-layer-removal.md#check-properties-outside-the-page-cleanup)
+as `null` entries after a full save (`okk9`).
 
 Removal also checks image and Form XObjects, including draws inside
 nested Forms. A `Do` operator draws a named XObject.
@@ -7990,10 +8027,16 @@ the writer decodes the image and blanks covered pixels. An image XObject
 gets a private replacement. An [inline image](#redact-part-of-an-inline-image)
 stays in its content stream. Other placements can still display the original.
 
-Images whose samples decode in their own colorspace
-(`FlateDecode`/`LZWDecode`/`CCITTFaxDecode` — DeviceGray/RGB/CMYK, ICC, Indexed,
-or DeviceN, at 1/2/4/8/16 bpc) are blanked at sample level and keep their original
-colorspace and bit-depth, leaving uncovered pixels byte-identical.
+For unmasked Flate and LZW images in DeviceGray, DeviceRGB, DeviceCMYK,
+ICC, Indexed or DeviceN at 1, 2, 4, 8 or 16 bits per component, the writer
+clears covered samples and preserves the colour space, bit depth and
+uncovered samples.
+
+**Check fax images before partial redaction.** For one-bit
+`CCITTFaxDecode` scans, converting the edited image to Flate can invert
+pixels outside the rectangle. This affects both inline images and image
+XObjects. Compare the [surviving pixels](docs/superpowers/notes/2026-12-16-redaction-coverage.md#fax-images-after-partial-redaction)
+after reopening the PDF. The same risk applies to inline fax stencils.
 
 For JPEGs (`DCTDecode`) and masked images, the writer decodes to RGBA,
 clears covered pixels to opaque black and writes 8-bit DeviceRGB with
@@ -8099,25 +8142,35 @@ JPEG compression can change the colours supplied to the original encoder.
 
 An inline image stores its samples between `BI … ID … EI` in the page
 or Form content. A partial edit replaces the affected inline operator
-with a Flate-compressed inline image. It needs no new image resource.
+with a Flate-compressed inline image. It needs no new image XObject.
 To check the edit beneath the opaque marker, reopen the saved PDF and
 decode the replacement through `page.InlineImages`.
 
 This example expects one 8 × 1, one-bit DeviceGray image with the
 default mapping. Its eight white pixels occupy the rectangle
 `[0, 0, 100, 100]` on page one. The left half covers four pixels.
+See the [input content stream](docs/superpowers/notes/2026-12-16-redaction-coverage.md#partial-inline-images).
 
 ```ts
 import { Document } from '@asposefoss/pdf';
 
 export function redactHalfInline(pdf: Uint8Array) {
   const doc = Document.Open(pdf);
-  doc.Pages[0].Redact([[0, 0, 50, 100]]);
-  const bytes = doc.Save();
+  let bytes: Uint8Array;
+  try {
+    doc.Pages[0].Redact([[0, 0, 50, 100]]);
+    bytes = doc.Save({ incremental: false });
+  } finally {
+    doc.Close();
+  }
   const saved = Document.Open(bytes);
-  const image = saved.Pages[0].InlineImages[0];
-  console.log(image.Filter, image.Decode()[0]); // FlateDecode, 15 (0x0F)
-  return bytes;
+  try {
+    const image = saved.Pages[0].InlineImages[0];
+    console.log(image.Filter, image.Decode()[0]); // FlateDecode, 15 (0x0F)
+    return bytes;
+  } finally {
+    saved.Close();
+  }
 }
 ```
 
@@ -8126,8 +8179,10 @@ The first pixel occupies the high bit. Clearing the first four changes
 
 | Input | Partial edit |
 |---|---|
-| Decodable, unmasked samples with a known layout | Zero the covered components. Keep the color space, bit depth, `/Decode` mapping and uncovered samples. The displayed color of zero depends on that mapping. |
-| [One-bit stencil](#redact-part-of-an-inline-stencil) | Use the non-painting bit for the stencil's mapping. |
+| Unmasked samples with a known layout, except CCITT | Zero the covered components. Keep the color space, bit depth, `/Decode` mapping and uncovered samples. The displayed color of zero depends on that mapping. |
+| A resource name such as `/CS /MyRGB` | [Check the original and saved colours](docs/superpowers/notes/2026-12-16-redaction-coverage.md#named-inline-colour-spaces). An alias for DeviceRGB can produce grayscale pixels even outside the edit. |
+| One-bit DeviceGray fax | Check the [uncovered pixels after saving](docs/superpowers/notes/2026-12-16-redaction-coverage.md#fax-images-after-partial-redaction). Their colours can reverse. |
+| [One-bit stencil](#redact-part-of-an-inline-stencil) | Use the non-painting bit for the stencil's mapping. Check [CCITT polarity](#ccitt-fax-decoding) separately. |
 | Opaque JPEG or another supported RGB fallback | Decode the image and write 8-bit RGB. Remaining transparency would need a soft mask and raises `UnsupportedFeatureError`. |
 
 Axis-aligned coverage rounds outward to pixel boundaries. For rotated
@@ -8135,6 +8190,28 @@ or skewed placements, the writer tests pixel centers against the mapped
 quadrilateral. An undecodable partial image raises `UnsupportedFeatureError`.
 Resource limits still apply. [Check the standalone output](#check-the-saved-redaction)
 and inspect other placements independently.
+
+##### Check two placements of an inline image
+
+A page can draw a Form containing an inline image twice.
+Redacting one occurrence can leave the other intact, including the
+original samples. Check every placement when the image contains
+information you need to remove.
+
+The [two-placement example](docs/superpowers/notes/2026-12-16-redaction-coverage.md#two-placements-of-one-inline-image)
+draws a 4 × 2 RGB image at `[0, 0, 40, 20]` and again at
+`[60, 0, 100, 20]`. Redact `[10, 10, 30, 20]` to clear the two
+middle pixels in the **top** row of the first draw. After a full save,
+read `page.InlineImages` again from the reopened page.
+
+| Draw | Filter | First 12 decoded bytes, grouped by pixel |
+|---|---|---|
+| First | `FlateDecode` | `112233 000000 000000 AABBCC` |
+| Second | `ASCIIHexDecode` | `112233 445566 778899 AABBCC` |
+
+Both bottom rows keep their original bytes. The two draws appear in
+content order. Neither appears in `page.Images`. If you remove the
+entire first draw, the second becomes `page.InlineImages[0]`.
 
 ##### Redact part of an inline stencil
 
@@ -8153,29 +8230,43 @@ left four pixels gives these decoded bytes.
 | Inverted `/D [1 0]` | 1 | 0 | `0xFF` | `0x0F` |
 
 This example expects one such 8 × 1 stencil placed from (0, 0) to
-(100, 100) on page one. Reopen the saved file to check the replacement
-beneath the marker.
+(100, 100) on page one. Use the first two [ASCIIHex examples](docs/superpowers/notes/2026-12-16-redaction-coverage.md#inline-image-masks).
+Reopen the saved file to check the replacement beneath the marker.
 
 ```ts
 import { Document } from '@asposefoss/pdf';
 
 export function redactHalfStencil(pdf: Uint8Array) {
   const doc = Document.Open(pdf);
-  doc.Pages[0].Redact([[0, 0, 50, 100]]);
-  const bytes = doc.Save();
-  doc.Close();
+  let bytes: Uint8Array;
+  try {
+    doc.Pages[0].Redact([[0, 0, 50, 100]]);
+    bytes = doc.Save();
+  } finally {
+    doc.Close();
+  }
 
   const saved = Document.Open(bytes);
-  const mask = saved.Pages[0].InlineImages[0];
-  console.log(mask.Dict.get('ImageMask'), mask.Filter); // true, FlateDecode
-  console.log(mask.Decode()[0]); // 240 by default, 15 for inverted mapping
-  saved.Close();
-  return bytes;
+  try {
+    const mask = saved.Pages[0].InlineImages[0];
+    console.log(mask.Dict.get('ImageMask'), mask.Filter); // true, FlateDecode
+    console.log(mask.Decode()[0]); // 240 by default, 15 for inverted mapping
+    return bytes;
+  } finally {
+    saved.Close();
+  }
 }
 ```
 
 The replacement stays inside `BI … ID … EI`, retains its mapping and
-uses Flate compression. The uncovered bits stay intact. Full coverage
+uses Flate compression. Read each row from the top, most significant
+bit first. For a 10-pixel row, skip the last six bits of the second
+byte. [Check both rows](docs/superpowers/notes/2026-12-16-redaction-coverage.md#check-a-cut-across-two-bytes)
+when the cut crosses a byte boundary. A handle obtained before editing
+still returns the old bytes.
+
+For [fax stencils](docs/superpowers/notes/2026-12-16-redaction-coverage.md#fax-images-after-partial-redaction),
+uncovered bits can change meaning during the conversion. Full coverage
 removes the operator. Other inline images can keep their original sample
 layout or use an opaque RGB replacement. If the RGB conversion would
 require a soft mask, partial redaction throws `UnsupportedFeatureError`.
@@ -8183,8 +8274,9 @@ See [how to check a saved redaction](#check-the-saved-redaction).
 
 ##### Redact part of a 12-bit JPEG
 
-This example places a 12-bit grayscale JPEG once, redacts the left
-half and inspects the replacement after a full save. The image placement
+This example places a [37 × 29 grayscale JPEG](test/fixtures/dctdecode/ext_sof1_12bit_gray.jpg)
+once, redacts the left half and inspects the replacement after a full save.
+Run it from the repository root. The image placement
 uses `[x, y, width, height]`. The redaction takes two opposite corners
 in page coordinates.
 
@@ -8194,21 +8286,33 @@ import { Document, PageFormat } from '@asposefoss/pdf';
 
 const doc = Document.New(PageFormat.Letter);
 const page = doc.Pages[0];
-page.AddImage(readFileSync('scan-12bit.jpg'), [40, 100, 370, 290]);
+const jpeg = readFileSync('test/fixtures/dctdecode/ext_sof1_12bit_gray.jpg');
+page.AddImage(jpeg, [40, 100, 370, 290]);
 const source = page.Images[0];
 console.log(source.Filter, source.Bits); // DCTDecode 12
+console.log(jpeg.equals(source.Decode())); // true
 page.Redact([[40, 100, 225, 390]]);
 const saved = Document.Open(doc.Save({ incremental: false }));
+doc.Close();
 const image = saved.Pages[0].Images[0];
 console.log(image.Filter, image.Bits, image.ColorSpace); // FlateDecode 8 DeviceRGB
-console.log([...image.Decode().subarray(0, 3)]); // [0, 0, 0]
+const rgb = image.Decode();
+const pixel = (x: number, y: number) => {
+  const i = 3 * (y * image.Width + x);
+  return [...rgb.subarray(i, i + 3)];
+};
+console.log(pixel(18, 0), pixel(19, 0)); // [0, 0, 0] [137, 137, 137]
+console.log(pixel(36, 28)); // [149, 149, 149]
+saved.Close();
 ```
 
 For the original JPEG, [`Decode()`](#jpeg-decoding) returns encoded
-bytes. For this Flate-compressed replacement it returns RGB samples, so
-the first three bytes describe one covered pixel. Also inspect the
-uncovered side and any other placements of the same source. A painted
-rectangle by itself cannot establish that the pixels were removed.
+bytes. For the replacement it returns 3,219 RGB bytes, starting at the
+top left. Each source pixel spans 10 points. The cut at x = 225 passes
+through column 18, so the library clears that entire column. Column 19
+is the first untouched one. The [colour fixture](test/fixtures/dctdecode/PROVENANCE.md#partial-redaction-across-a-pixel)
+uses the same boundary. Check other placements separately because they
+can still reference the original JPEG.
 
 #### Mark, then apply
 
@@ -8723,6 +8827,7 @@ import { Document, PageFormat, TextField } from '@asposefoss/pdf';
 const doc = Document.New(PageFormat.Letter);
 const code = doc.Pages[0].AddTextField({
   name: 'code', rect: [72, 700, 200, 724], value: 'AB-123',
+  required: true, maxLen: 10,
   doNotSpellCheck: true, doNotScroll: true,
 });
 code.DoNotScroll = false; // allow scrolling again
@@ -8730,15 +8835,24 @@ const saved = Document.Open(doc.Save());
 const field = saved.Form.Get('code');
 if (field instanceof TextField) {
   console.log(field.DoNotSpellCheck, field.DoNotScroll, field.Value); // true false AB-123
+  console.log(field.Required, field.MaxLen); // true 10
 }
 saved.Close();
 doc.Close();
 ```
 
-`DoNotSpellCheck` and `DoNotScroll` set PDF field flag bits 23 and 24.
-The setters regenerate the appearance with the same layout rules. These
-flags leave `Value` and `MaxLen` unchanged. Validate programmatically
-supplied text separately if it must fit the box.
+| Creation option and [inventory key](#export-an-acroform-field-inventory) | TextField property | Effect when true |
+|---|---|---|
+| `doNotSpellCheck` | `DoNotSpellCheck` (bit 23) | Ask the viewer to skip spelling checks. |
+| `doNotScroll` | `DoNotScroll` (bit 24) | Ask the viewer to limit typing to the visible area. |
+
+Both setters regenerate the widget appearance using the same layout
+rules. They preserve `Value` and `MaxLen`. Check the fit of text you
+assign in code separately.
+
+When another handle edits the same field, call `doc.Form.Get('code')`
+again or export a fresh inventory. A previously acquired handle can
+still report the old flags (`jzct`).
 
 #### Set field actions
 
@@ -8857,21 +8971,26 @@ after the edit.
 
 A push button carries an appearance and an optional activation action.
 Supply PNG or JPEG bytes and choose the icon's position relative to the
-caption. This example places the icon to the left of the text.
+caption. Try the [sample PNG](test/fixtures/svg-input/icon.png) with each
+of the three positions below. The default here puts the icon on the left.
 
 ```ts
 import { Document, PageFormat } from '@asposefoss/pdf';
 
-export function makeResetButton(icon: Uint8Array) {
+export function makeResetButton(
+  icon: Uint8Array,
+  iconPosition: 'icon-below-caption' | 'icon-left-of-caption' | 'icon-right-of-caption' = 'icon-left-of-caption',
+) {
   const doc = Document.New(PageFormat.Letter);
   try {
     const page = doc.Pages[0];
     page.AddTextField({ name: 'name', rect: [72, 700, 272, 724] });
-    page.AddPushButton({
+    const button = page.AddPushButton({
       rect: [72, 640, 212, 680], name: 'reset',
       caption: 'Reset', rolloverCaption: 'Clear form', downCaption: 'Clearing',
-      icon, iconPosition: 'icon-left-of-caption', action: { type: 'reset' },
+      icon, iconPosition, action: { type: 'reset' },
     });
+    console.log(button.Action?.type); // reset
     return doc.Save();
   } finally {
     doc.Close();
@@ -8900,9 +9019,19 @@ inner width and no more than the inner height. The icon is centred and
 scaled proportionally. [Widget rotation](#field-styling) turns the whole
 layout counter-clockwise inside the same rectangle.
 
+For the 140 × 40 button above, the default border leaves 138 × 38
+points. The icon gets 38 points of width on either side. Below the
+caption it gets 26.6 points of height. Calling `button.SetStyle({ rotate: 90 })`
+lays the face out again in a 40 × 140 box. A side caption then gets
+only 19 points across. Text can then overlap the icon or run off the
+edge. Use a short label or a taller widget and check
+[all three appearances](docs/superpowers/notes/2026-12-18-form-template-editing.md#push-button-layouts).
+
 The normal, hover and pressed appearances (`/AP /N`, `/R`, `/D`) share
 one icon form, also published under `/MK /I` with fit settings in `/MK /IF`.
 Omitted hover and pressed captions default to the normal caption.
+An explicit empty string initially hides that caption. Restyling can
+bring back the normal text, so check the result after `SetStyle`.
 Change `button.Action` to replace the activation action or assign
 `undefined` to clear it.
 
@@ -9447,7 +9576,7 @@ doc.Form.EnforceRules = true;               // from now on, Value refuses them (
 doc.FlattenForm({ format: true });          // draw "$1,234.50", not "1234.5"
 ```
 
-`Recalculate` runs `/AcroForm /CO` once, in order, as Acrobat does, and reports
+By default, `Recalculate` runs `/AcroForm /CO` once, in order, and reports
 what it changed, any calculate script it could not recognise, and any
 calculated field `/CO` does not list. `field.FormattedValue` reads a formatted
 value without drawing anything. The stored `/V` stays raw.
@@ -9560,6 +9689,9 @@ Independent successes are retained. Formatting reads stored values without
 recalculating. A failed format returns `undefined` and appearance generation
 falls back to the stored value. Validation and keystroke checks continue to
 use the standard AForm rules.
+
+For a batch, [calculate each invoice before flattening](#calculate-each-invoice-before-flattening).
+Keep all fields the script reads, including those read by helpers.
 
 Pass `{ format: true, customScripts: true }` to `FlattenForm`, `Field.Flatten`
 or `Field.GenerateAppearance` to include custom formatting there too.
@@ -9689,10 +9821,14 @@ import { Document } from '@asposefoss/pdf';
 import { readFileSync, writeFileSync } from 'node:fs';
 
 const doc = Document.Open(readFileSync('dynamic.pdf'));
-const projected = doc.GetXfaPages();
-for (const page of projected.length ? projected : doc.Pages) {
-  console.log(page.Number, page.GetText());
-  writeFileSync(`page-${page.Number}.png`, page.ToImage());
+try {
+  const projected = doc.GetXfaPages();
+  for (const page of projected.length ? projected : doc.Pages) {
+    console.log(page.Number, page.GetText());
+    writeFileSync(`page-${page.Number}.png`, page.ToImage());
+  }
+} finally {
+  doc.Close();
 }
 ```
 
@@ -9710,6 +9846,11 @@ PDFs, hybrids with fields and layouts with no placeable body return an
 empty array. A master background alone cannot replace the placeholder.
 A [barcode](#render-linear-xfa-barcodes) can qualify even with no visible text.
 Load limits still apply and can raise `ResourceLimitError`.
+
+For example, [OPM Form 1644](test/fixtures/xfa-dynamic/opm1644.pdf) has one
+PDF page and two projected sheets. At `scale: 0.5`, each sheet produces
+306 × 396 pixels. Use `projected[1]` to read the second sheet.
+`doc.Pages[1]` does not exist until a successful conversion creates it.
 
 Projection can omit unsupported fields. To investigate missing content,
 [convert a fresh copy](#convert-an-xfa-form-to-an-acroform) and inspect
@@ -9737,6 +9878,21 @@ own name and ID. A local list replaces the corresponding inherited list.
 Declaring child boxes in a subform replaces its inherited boxes. Missing
 targets, external references and cycles stop inheritance at that link.
 No external document is fetched.
+
+The same rule applies to barcode settings. A local `<barcode>` can
+override just the label position while inheriting the symbol type and
+module width. The dataset value belongs to the field named `Batch`.
+
+```xml
+<proto>
+  <field id="batchStyle" w="290pt" h="60pt">
+    <ui><barcode type="code3Of9" moduleWidth="2pt"/></ui>
+  </field>
+</proto>
+<field name="Batch" use="#batchStyle">
+  <ui><barcode textLocation="above"/></ui>
+</field>
+```
 
 ### Convert an XFA Form to an AcroForm
 
@@ -9864,9 +10020,18 @@ and conversion leaves existing hybrid pages in place.
 
 | XFA `<barcode>` type | Encoding |
 |---|---|
-| `code128`, `code128A`, `code128B`, `code128C` | Automatic Code 128 or a fixed character set. |
+| `code128` | Automatic set selection for ASCII input. |
+| `code128A`, `code128B` | Use the requested set. Characters outside that set cause a skip. |
+| `code128C` | Use digit pairs. For an odd digit count or a non-digit the current encoder tries set B. |
 | `code3Of9`, `code39` | Code 39 uppercases ASCII letters for encoding. `wideNarrowRatio` accepts 2 through 3 and defaults to 3. |
-| `ean13`, `ean8`, `upcA` | EAN-13, EAN-8 or UPC-A. |
+| `ean13`, `ean8`, `upcA` | Supply 12, 7 or 11 digits respectively for an automatic check digit. Include one more digit to have it checked. |
+
+**Compare the printed label with the encoded data.** The label uses
+the trimmed input. For the [inherited Code 39 field](#resolve-local-xfa-prototypes),
+`Batch-19` prints in mixed case and scans as `BATCH-19`. An EAN-13 input
+of `590123412345` prints 12 digits and scans as `5901234123457`.
+Supply all 13 digits to print the check digit too. See the [decoded
+scanlines](test/fixtures/barcode-zxing/PROVENANCE.md#xfa-labels-and-scanlines).
 
 Use an existing dataset path to [change the value](#write-saved-xfa-dataset-fields)
 before requesting a new snapshot. The current scalar wins over the template
@@ -10151,7 +10316,8 @@ template's current values and `Form.EnforceRules` setting. The default
 output is a lazy iterator of independent documents. A generator can feed
 one row at a time. This example uses a reusable array to demonstrate
 both output modes. Supply a fresh generator for each pass over a one-shot
-source.
+source. Combined output collects all the filled copies before merging.
+For a large input, save and close each separate copy as you go.
 
 ```ts
 import { Document, PageFormat } from '@asposefoss/pdf';
@@ -10214,11 +10380,42 @@ Any remaining XFA packet blocks filling. After [conversion](#convert-an-xfa-form
 check `report.xfaRemoved` and the inventory of editable fields. Reconciling
 a hybrid's existing fields alone can leave XFA in place.
 
-**Calculate before flattening.** Filling records does not run the form's
-calculation actions. To compute each row's totals, use separate output
-and keep the inputs and calculated fields. Call
-[`receipt.Form.Recalculate(options)`](#enable-custom-calculations-and-formats)
-on each copy, inspect the report and then flatten or save it.
+#### Calculate each invoice before flattening
+
+Filling a row does not run calculation actions. Keep the inputs and
+calculated fields editable until the calculation succeeds. Pass the
+[invoice template](#enable-custom-calculations-and-formats) to this
+function before closing it. Each row inherits the original price of 10.
+
+```ts
+import { Document } from '@asposefoss/pdf';
+
+export function* invoicePdfs(template: Document) {
+  const copies = template.FillFormRecords([{ Qty: 12 }, { Qty: 5 }], {
+    keepFields: ['Qty', 'Price', 'Total'],
+  });
+  for (const copy of copies) {
+    let bytes: Uint8Array;
+    try {
+      const report = copy.Form.Recalculate({ customScripts: true });
+      if (report.unrecognised.length) {
+        const failure = report.unrecognised[0];
+        throw new Error(`Calculation failed for ${failure.field} (${failure.reason})`);
+      }
+      copy.FlattenForm({ format: true, customScripts: true });
+      bytes = copy.Save();
+    } finally {
+      copy.Close();
+    }
+    yield bytes;
+  }
+}
+```
+
+The two PDFs display `$108.00` and `$50.00`. Both have zero remaining
+fields. In this example `Total` appears in `notInOrder` because the
+template omits it from the calculation order. Custom mode still computes
+it. Check `unrecognised` for failures before committing the value to the page.
 
 ### Import and Export Form Data as JSON
 
@@ -10362,14 +10559,22 @@ const page = doc.Pages[0];
 const sheet = [0, 0, 600, 800];
 page.MediaBox = sheet;
 page.CropBox = [18, 24, 582, 776];
+page.Rotate = 90;
 sheet[2] = 900; // The setter stored a copy.
 
 const copy = Document.Open(doc.Save());
 console.log(copy.Pages[0].MediaBox); // [0, 0, 600, 800]
 console.log(copy.Pages[0].Rect);     // [18, 24, 582, 776]
+const pixels = copy.Pages[0].ToPixels({ scale: 1 });
+console.log(pixels.width, pixels.height); // 752 564
 copy.Close();
 doc.Close();
 ```
+
+The crop measures 564 × 752 points. A quarter turn swaps the rendered
+width and height. The stored corners and `Rect` stay in unrotated
+coordinates. See the [two-page inheritance check](docs/superpowers/notes/2026-12-19-page-layout-and-output.md#overrides-on-a-rotated-page)
+for the effect on a sibling page.
 
 | Property | Where the getter looks | Fallback |
 |---|---|---|
@@ -10384,6 +10589,11 @@ arrays such as `[0, , 600, 800]`. A missing slot can pass validation and
 make `Save()` fail later ([`5q9q`](docs/superpowers/notes/2026-12-19-composition-and-navigation.md#print-boundary-checks)).
 Each setter preserves coordinate order without sorting or clipping. To
 edit a returned array, assign it back to the property.
+
+On imported pages, the getters stop at the nearest dictionary containing
+the key. An [explicit null](docs/superpowers/notes/2026-12-19-page-layout-and-output.md#null-page-boundaries)
+there can hide a valid parent box and trigger the fallback. If you know
+the intended corners, assign them directly to that page.
 
 Changing `MediaBox` leaves an explicit or inherited `CropBox` in place.
 If no crop is defined, `Rect` follows the new media boundary. Cropping
@@ -10421,6 +10631,7 @@ doc.Close();
 Reading a fallback leaves the entry absent. Assigning `page.ArtBox = page.ArtBox`
 stores its current coordinates, so it stops following later crop changes.
 Setting a print boundary alone leaves `Rect` and the artwork in place.
+For a print job, [check PDF/X after changing page boundaries](#check-pdfx-after-changing-page-boundaries).
 
 ### Resize or Scale a Page
 
@@ -12519,7 +12730,10 @@ for (const [file, level] of [
   const doc = Document.OpenFile('test/fixtures/pdfx/' + file);
   try {
     const report = doc.ValidatePdfX(level);
-    console.log(file, doc.GetXmp().pdfxVersion, report.Passed, report.Errors.length);
+    const version = doc.GetXmpValue(
+      'http://www.npes.org/pdfx/ns/id/', 'GTS_PDFXVersion',
+    )?.asText();
+    console.log(file, version, report.Passed, report.Errors.length, report.Warnings.length);
   } finally {
     doc.Close();
   }
@@ -12528,18 +12742,62 @@ for (const [file, level] of [
 
 | Target | Declaration checked | Expected result for the sample |
 |---|---|---|
-| `'3'` | `/Info /GTS_PDFXVersion` accepts `PDF/X-3:2002` and `PDF/X-3:2003`. | The 2002 file has no XMP. It prints `undefined true 0` after the file name. |
-| `'4'` | Catalog XMP must declare `pdfxid:GTS_PDFXVersion` as `PDF/X-4`. An `/Info` entry alone is insufficient. | The file has both declarations. It prints `PDF/X-4 true 0` after the file name. |
+| `'3'` | `/Info /GTS_PDFXVersion` accepts `PDF/X-3:2002` and `PDF/X-3:2003`. | The 2002 file has no XMP. It prints `undefined true 0 0` after the file name. |
+| `'4'` | Catalog XMP must declare `pdfxid:GTS_PDFXVersion` as `PDF/X-4`. An `/Info` entry alone is insufficient. | The file has both declarations. It prints `PDF/X-4 true 0 0` after the file name. |
 
 For `'3'`, a declaration in XMP outside the accepted family produces a
 `PdfxIdentification` warning. For `'4'`, missing or incorrect XMP
 identification produces an error. Use [`'3:2002'`](#save-for-a-historic-pdfx-workflow)
 when the job requires that edition's additional checks.
 
+**Read the warnings even when `Passed` is true.** On a copy of the
+X-3:2002 fixture, setting `doc.SetXmp({ pdfxVersion: 'PDF/X-3:2003' })`
+leaves the Info entry at 2002. The family check accepts both editions.
+The dated check reports a warning. Removing the XMP version with
+`doc.SetXmp({ pdfxVersion: null })` on the X-4 sample produces an
+error even though Info still says `PDF/X-4`. Changing metadata alone
+does not convert the document.
+
+**Check the namespace on unfamiliar files.** The example reads XMP by
+namespace URI. `GetXmp().pdfxVersion` and `ValidatePdfX` currently match
+the literal prefix `pdfxid`. They can miss an [equivalent prefix or
+accept the wrong namespace](test/fixtures/pdfx/PROVENANCE.md#check-the-xmp-namespace).
+Investigate a disagreement before relying on the report.
+
 Both samples embed a CMYK profile. Use the [profile-free files](#choose-a-pdfx-output-condition)
 to test condition names. The X-4 sample contains no live transparency,
 optional content, embedded files or JPEG 2000 images. A passing result
 applies to the library's checks on that input.
+
+### Check PDF/X after changing page boundaries
+
+Changing the [sheet boundary](#set-the-page-boundaries) leaves explicit
+trim and bleed boxes in place. Check the saved file against the same
+target as the original. This example uses a copy of the X-4 fixture.
+
+```ts
+import { Document } from '@asposefoss/pdf';
+
+const doc = Document.OpenFile('test/fixtures/pdfx/ghostscript-x4.pdf');
+try {
+  const page = doc.Pages[0];
+  page.MediaBox = [18, 24, 577, 818];
+  const saved = Document.Open(doc.Save());
+  try {
+    const report = saved.ValidatePdfX('4');
+    console.log(report.Errors.map(issue => issue.rule)); // ['PageGeometry']
+  } finally {
+    saved.Close();
+  }
+} finally {
+  doc.Close();
+}
+```
+
+The original `BleedBox` still spans `[0, 0, 595, 842]`, so it extends
+beyond the smaller sheet. If the goal is to preview a smaller area,
+set `CropBox` instead. For a new finished size, check the intended
+trim and bleed with the printer. See the [same edits on both fixtures](docs/superpowers/notes/2026-12-18-standards-and-document-properties.md#page-geometry-on-the-ghostscript-files).
 
 ### Check PDF/X-4 files with attachments or JPEG 2000
 
@@ -13009,8 +13267,16 @@ the render. For inline images, use `page.InlineImages`.
 For `CCITTFaxDecode` images, `image.Decode()` returns packed 1-bit rows,
 most significant bit first. Rows start on byte boundaries. A set bit
 represents black by default. `/BlackIs1 true` inverts the returned bytes.
-`page.ToPixels()` and `page.ToImage()` apply the PDF sample polarity and
-the image's `/Decode` mapping when rendering.
+For a one-bit DeviceGray scan the renderer complements the returned
+bits to obtain PDF samples, then applies the image's `/Decode` mapping.
+For example, the default fax byte `0xF0` renders four black pixels
+followed by four white ones. An unfiltered DeviceGray image uses
+`0x0F` for the same row.
+
+**Stencils and redaction.** A fax-compressed `/ImageMask` can paint the
+opposite pixels. A [partial redaction](#images-under-a-redaction) can
+also reverse uncovered pixels when the writer changes the filter to
+Flate. Compare against a [plain one-bit reference](docs/superpowers/notes/2026-12-16-redaction-coverage.md#fax-images-after-partial-redaction).
 
 Read `/K` from the fax filter's `/DecodeParms` to identify the coding.
 
@@ -13031,8 +13297,34 @@ the first black run spans zero-based columns 100–199 on the first row
 and 103–196 on the second. Both edges move inward by three pixels. Each decoded row
 still takes 618 bytes, including four padding bits.
 
+This example reads the two rows from a PDF containing that strip.
+Use the fax filter's `/Columns` to calculate the stride. Count from
+the top left, starting at zero.
+
+```ts
+import { Document } from '@asposefoss/pdf';
+
+export function checkFaxEdges(pdf: Uint8Array) {
+  const doc = Document.Open(pdf);
+  try {
+    const scan = doc.Pages[0].Images[0];
+    const bits = scan.Decode();
+    const stride = Math.ceil(4940 / 8);
+    if (bits.length !== 2 * stride) throw new Error('Expected two fax rows');
+    const ink = (x: number, y: number) =>
+      (bits[y * stride + (x >> 3)] & (0x80 >> (x & 7))) !== 0;
+    console.log(ink(100, 0), ink(100, 1), ink(103, 1)); // true false true
+  } finally {
+    doc.Close();
+  }
+}
+```
+
 - `/Rows` defaults to the image height. A positive value limits the
-  row count. Zero lets the decoder read to a block boundary or input end.
+  row count. Zero relies on the encoded data to signal the end.
+  For mixed Group 3 with a [tagged trailer](test/fixtures/ccitt/PROVENANCE.md#tagged-end-of-data),
+  supply the actual row count or omit `/Rows` when `/Height` is correct.
+  Zero or an excessive count can raise `PdfParseError` after the last row.
 - The decoder recognises end-of-line codes even with `/EndOfLine false`.
   With `/EndOfBlock true` (the default), two consecutive end-of-line
   codes at a row boundary stop decoding. A truncated run can still fail.
@@ -14260,7 +14552,8 @@ even where the gray values coincide. Indexed keys still address the
 original indices.
 
 The renderer respects colour keys, stencils and inverted stencil
-`/Decode` values. A usable `/SMask` takes precedence when rendering.
+`/Decode` values, with a [fax stencil limitation](#ccitt-fax-decoding).
+A usable `/SMask` takes precedence when rendering.
 A colour key alongside a soft mask blocks conversion of that image.
 Inspect the saved result against a contrasting background. Conversion
 leaves `/OutputIntents` untouched.
@@ -15263,10 +15556,16 @@ between letters. In the exported SVG, look for a gradient painted through
 a `clipPath` containing text. The SVG viewer supplies the font outlines.
 
 This fill clip lasts for the current run. [Text clipping modes](#read-the-text-rendering-mode)
-can also restrict later artwork. Patterned text strokes are unsupported.
-If the renderer cannot construct the glyph clip it can draw a solid
-fallback. Type 3 glyphs use their own drawing procedures. See also
-[shading support by output format](#choose-an-output-for-shaded-artwork).
+can also restrict later artwork. If the renderer cannot construct the
+glyph clip it can draw a solid fallback. Type 3 glyphs use their own
+drawing procedures.
+
+**Check outlined lettering separately.** Patterned text strokes are
+unsupported. Even a solid stroke can disappear in raster and SVG output
+when a fill pattern is selected. Modes 1 and 5 can show a filled glyph
+instead of the outline. Modes 2 and 6 can show only the patterned fill.
+Modes 3 and 7 still suppress the paint. See the [comparison by mode](docs/superpowers/notes/2026-12-18-page-rendering.md#pattern-fills-and-solid-strokes)
+and [shading support by output format](#choose-an-output-for-shaded-artwork).
 
 ##### Choose an output for shaded artwork
 
@@ -15352,11 +15651,15 @@ import { Document } from '@asposefoss/pdf';
 
 export function sampleOverlap(pdf: Uint8Array, x: number, y: number) {
   const doc = Document.Open(pdf);
-  const { data, width, height, stride } = doc.Pages[0].ToPixels({ scale: 1 });
-  if (!Number.isInteger(x) || !Number.isInteger(y) ||
-      x < 0 || y < 0 || x >= width || y >= height) throw new RangeError('Outside page');
-  const start = y * stride + 4 * x;
-  return [...data.subarray(start, start + 3)];
+  try {
+    const { data, width, height, stride } = doc.Pages[0].ToPixels({ scale: 1 });
+    if (!Number.isInteger(x) || !Number.isInteger(y) ||
+        x < 0 || y < 0 || x >= width || y >= height) throw new RangeError('Outside page');
+    const start = y * stride + 4 * x;
+    return [...data.subarray(start, start + 3)];
+  } finally {
+    doc.Close();
+  }
 }
 ```
 
@@ -15368,6 +15671,16 @@ fully cover the sample.
 |---|---|---|
 | Isolated over white | `[128, 128, 255]` | `[128, 64, 191]` |
 | Non-isolated over yellow | `[128, 128, 128]` | `[128, 64, 128]` |
+
+Compare the overlap with the blue-only pixel at `(140, 60)`. With
+knockout enabled the two should match. The red-only pixel at `(60, 140)`
+should stay the same when you toggle knockout.
+
+These samples cover solid fills away from edges. Check [partly covered
+edges, zero-opacity fills and translucent images](docs/superpowers/notes/2026-12-18-page-rendering.md#knockout-limits)
+separately. The built-in renderer can lighten an edge or leave earlier
+paint visible in those cases. It treats each text-showing operation as
+one element, so glyphs within the same operation do not knock each other out.
 
 ##### Check group opacity
 
@@ -15418,13 +15731,16 @@ as ordinary groups. In fixed HTML, use
 graphics in the raster composition. SVG group opacity can also isolate
 an inner blend that should see the page.
 
-The [SVG reference images](test/fixtures/svg/PROVENANCE.md) cover selected
-vector fills and strokes, tiling patterns, a luminosity mask, blending,
-group opacity and nested clips. Chrome rendered the recorded images and
-resvg provided an independent comparison. The normal test suite checks
-current SVG markup separately and compares raster output to those saved
-images. See [how to check fresh SVG output](test/fixtures/svg/PROVENANCE.md#verify-current-output)
-when the emitter changes.
+The [SVG reference images](test/fixtures/svg/PROVENANCE.md#goldens) cover
+selected vector fills and strokes, tiling patterns, a black-and-white
+luminosity mask, blending, group opacity and nested clips. Chrome rendered
+the recorded images and resvg provided an independent comparison.
+The mask cannot establish how coloured masks render. The group samples
+exercise opacity and isolation. They do not cover knockout.
+
+The normal test suite checks current SVG markup separately and compares
+PDF raster output with the saved images. To check how a browser paints
+new markup, [render fresh SVG in both engines](test/fixtures/svg/PROVENANCE.md#verify-current-output).
 
 #### Choose a raster output format
 
@@ -17815,7 +18131,7 @@ method and property grouped by the object it belongs to, each with a one-line de
 | `doc.GetCollection()` / `doc.SetCollection(settings)` / `doc.RemoveCollection()` | Read / write / remove the `/Collection` portfolio (schema, view, sort, initial file) |
 | `attachment.GetField(name)` / `attachment.SetField(name, value)` / `attachment.RemoveField(name)` | Per-file portfolio custom field values (`/CI`); value is `string \| number \| Date` |
 | `doc.GetMetadata()` / `doc.SetMetadata(update)` / `doc.ClearMetadata()` | Read `Metadata` or apply a `MetadataUpdate` to Info and [mirror shared changes to XMP](#mirror-document-properties). [Clear both document stores](#clear-document-metadata) with `ClearMetadata()`. |
-| `doc.GetXmp()` | Read the XMP metadata packet (`/Root /Metadata`) as `XmpMetadata` |
+| `doc.GetXmp()` | Read catalog metadata as `XmpMetadata`. For [PDF/X identification](#check-pdfx-3-and-pdfx-4-identification), compare `pdfxVersion` with the namespace-based lookup. |
 | `doc.GetXmpRaw()` / `doc.SetXmpRaw(bytes)` | Read a copy of the decoded packet bytes or replace them verbatim. An absent packet reads as `undefined`. |
 | `doc.ClearInfo()` / `doc.ClearXmp()` | Remove the trailer Info dictionary or the catalog XMP packet independently. |
 | `doc.SetXmp(update)` | Apply an `XmpUpdate` and [mirror supplied shared fields](#mirror-document-properties) to `/Info`. Returns `void`. |
@@ -17861,7 +18177,7 @@ method and property grouped by the object it belongs to, each with a one-line de
 | `doc.Form.AddListBox(init)` / `page.AddListBox(init)` | Create a list box → `ChoiceField` |
 | `choice.AddOption(option)` | Append a [`ChoiceOption`](#edit-combo-box-and-list-box-options) and redraw. Returns `void`. |
 | `choice.RemoveOption(exportValue)` | Remove by export string, update the selection and redraw. Returns `void`. |
-| `doc.Form.AddPushButton(init)` / `page.AddPushButton(init)` | Create a `ButtonField`. Choose an [icon layout](#position-a-push-button-icon) when supplying a caption and icon. |
+| `doc.Form.AddPushButton(init)` / `page.AddPushButton(init)` | Create a `ButtonField`. Choose an [icon layout](#position-a-push-button-icon) when supplying a caption and icon. Positions refer to the icon before widget rotation. |
 | `doc.Form.AddSignatureField(init)` / `page.AddSignatureField(init)` | Return an empty signature `Field`. Fill it later with `doc.Sign(signer, { fieldName })` or [a document timestamp](#prepare-a-timestamp-field). Omit `page` on the page method. |
 | `doc.Form.AddBarcodeField(init)` / `page.AddBarcodeField(init)` | Create a paper forms barcode: a text field with a `/PMD` dictionary that draws as a PDF417, Data Matrix or QR symbol of the form's data, by default with Acrobat's tab-delimited script → `TextField` |
 | `doc.Form.RefreshBarcodes()` | Recompute every barcode field's content and redraw what changed (`Save`, `Sign` and flattening do this too) → `BarcodeRefreshReport` |
@@ -17875,11 +18191,11 @@ method and property grouped by the object it belongs to, each with a one-line de
 | `doc.Form.GenerateAppearances(opts?)` | Refresh all fields with the same appearance rules and clear `/NeedAppearances`. |
 | `field.FormattedValue` | The value as the field's recognised AForm format script displays it (`AFNumber_Format`, `AFDate_FormatEx`, …), or `undefined`; `/V` is unchanged |
 | `field.GetFormattedValue(options?)` | Read a text field's display string or `undefined` without recalculating. Pass `FormScriptOptions` for [custom formatting](#enable-custom-calculations-and-formats). |
-| `doc.Form.Recalculate(options?)` | Recompute recognised `AFSimple_Calculate` fields in `/CO` order. Use `{ customScripts: true }` for supported custom calculations. [Generated worksheet scripts](#worksheet-calculations-in-a-viewer) appear in `RecalculateReport.unrecognised`. |
+| `doc.Form.Recalculate(options?)` | Recompute recognised `AFSimple_Calculate` fields in `/CO` order. [Custom mode](#enable-custom-calculations-and-formats) follows dependencies and visits unlisted fields too. Check `RecalculateReport.unrecognised` for failures, including [generated worksheet scripts](#worksheet-calculations-in-a-viewer). |
 | `doc.Form.CheckValues()` | Report values the fields' own recognised keystroke and validate rules reject → `ValueCheckReport` |
 | `doc.Form.EnforceRules` | When `true`, setting a text field's `Value` throws `RangeError` for a value its rules reject (default `false`) |
 | `field.Options` | Read [choice export strings](#edit-combo-box-and-list-box-options) in option order or checkbox and radio exports. Returns `string[]`. |
-| `page.MediaBox`, `page.CropBox` | [Read or override one boundary](#set-the-page-boundaries) with a `number[]` of four finite coordinates. Reads resolve inheritance. Writes copy the array to this page only. |
+| `page.MediaBox`, `page.CropBox` | [Read or override one boundary](#set-the-page-boundaries) with four finite numbers in a dense `number[]`. Reads follow the page tree. Writes copy unrotated coordinates to this page only, leaving explicit print boxes unchanged. |
 | `page.SaveLayer(layer)` | [Export a layer](#export-one-page-layer) from the same document as an unencrypted one-page PDF (`Uint8Array`). Includes hidden content in the selection and omits annotations. |
 | `page.Rect` | Read-only `number[]` with the effective `CropBox` coordinates before rotation. |
 | `page.BleedBox` / `page.TrimBox` / `page.ArtBox` | [Read or set print boundaries](#set-print-boundaries) as `number[]` on this page. Each defaults independently to the effective `CropBox`. |
@@ -18075,7 +18391,7 @@ method and property grouped by the object it belongs to, each with a one-line de
 | `oc.GetConfig(name)`, `oc.AddConfig(name)`, `oc.RemoveConfig(config)` | On `oc = doc.OptionalContent`, look up the first matching preset or get `undefined`, create a named preset or remove one. Rename it with `config.Name`. |
 | `oc.SaveConfiguration(name)`, `oc.ApplyConfiguration(config)` | Snapshot the default as a named `LayerConfig`, or replace the default state with a copy of the given configuration. |
 | `doc.OptionalContent.GetLayer(name)` | Return the first `Layer` with that exact name, or `undefined`. Use `Layers` to inspect duplicate names. |
-| `doc.OptionalContent.RemoveLayer(layer)` | [Delete one layer](#remove-a-layer-and-its-content), matching content and annotations. Remove directly bound XObjects and their draws [inside nested Forms](#check-a-layer-inside-a-nested-form) too. Preserve other shared draws, drop direct page property references and prune indirect membership dictionaries. Returns `void`. |
+| `doc.OptionalContent.RemoveLayer(layer)` | [Delete one layer](#remove-a-layer-and-its-content), matching content and annotations. Remove directly bound XObjects and their draws [inside nested Forms](#check-a-layer-inside-a-nested-form) too. Preserve other shared draws. In page properties, drop direct references to the layer and prune indirect membership dictionaries. Returns `void`. |
 | `doc.FlattenLayers()` | Keep only what the default optional-content configuration shows, then delete the hidden spans, the surviving `/OC` wrappers and keys, and `/OCProperties` → `FlattenLayersReport` (`pagesChanged`, `hiddenSections`, `unwrappedSections`, `hiddenDraws`, `removedXObjects`, `hiddenAnnotations`, `unresolved`). One-way; throws `UnsupportedFeatureError` on a signed document |
 | `doc.Sanitize(opts?)` | Remove hidden data in place — `metadata`, `actions`, `attachments`, `annotations`, `forms` (flattened), `layers` (flattened), `privateData` (`/PieceInfo`, `/Thumb`, `/SpiderInfo`, page `/ID`, `/Perms`), each on by default, plus opt-in `pagesToImages` (`{ dpi?, format?, quality? }`), which replaces every page with its rendering and drops the structure tree → `SanitizeReport`, a section per category, `undefined` when kept. Throws `TypeError` for an unknown option and `UnsupportedFeatureError` for any signature field, including an empty field. After success, `Save({ incremental: true })` is refused |
 | `doc.ConvertXfaToAcroForm(opts?)` | [Convert saved XFA state](#convert-an-xfa-form-to-an-acroform) using `XfaConvertOptions` → `XfaConvertReport`. Pass `evaluateEvents: true` for supported calculations and layout events. Check `xfaRemoved` after conversion. |
@@ -18086,7 +18402,7 @@ method and property grouped by the object it belongs to, each with a one-line de
 | `page.ToImage(options?)` | Return one encoded page as a `Uint8Array`. The built-in renderer supports [pattern fills on text](#check-pattern-fills-on-text), [soft masks and blending](#compare-patterns-and-soft-masks) and [knockout groups](#check-knockout-transparency). [Choose PNG (default), JPEG, TIFF, BMP, GIF or WebP](#choose-a-raster-output-format). Use [`ToPixels`](#read-pixels-from-a-rendered-page) for raw RGBA. |
 | `doc.ToHtml(options?)` | Return one [HTML string](#export-pdf-to-html) for all pages. Semantic output preserves [tagged tables](#export-a-tagged-table-to-html) and inlines [figure images](#keep-figures-and-descriptions-together-in-html) by default. Use `mode: 'fixed'` for positioned pages, [backdrops](#choose-an-html-backdrop), [embedded fonts](#embed-fonts-in-fixed-html) and [fillable fields](#export-fillable-html-forms). Use `fragment: true` for body markup without CSS. |
 | `doc.ToHtmlBundle(options?)` | Return [files and entry points](#export-selected-pages-and-assets) for `index.html` or one `page-N.html` per selected page with `split: true`. Local links follow exported pages. [Embedded fonts](#embed-fonts-in-fixed-html) use WOFF assets. Set `outlineNav: true` to include bookmarks. |
-| `page.ToPixels(options?)`, `page.ToPixelsAsync(options?)` | Render the selected page box to an owned RGBA buffer at the requested size. Use it to [check group opacity](#check-group-opacity) and [isolation](#check-group-isolation). The asynchronous version yields between rendering and sample conversion. |
+| `page.ToPixels(options?)`, `page.ToPixelsAsync(options?)` | Render the selected page box to an owned RGBA buffer at the requested size. Use it to check [knockout](#check-knockout-transparency), [group opacity](#check-group-opacity) and [isolation](#check-group-isolation). The asynchronous version yields between rendering and sample conversion. |
 | `doc.ToSvgBundle(options?)` | Produce a `page-N.svg` entry point for each selected page. Function and mesh shadings use transparent PNG patches at `patchDpi` (default 144). |
 | `page.ToHtml(options?)` | Return [HTML](#export-pdf-to-html) for one page. Semantic output keeps the ancestors of this page’s tagged content, including [tables identified by their cells](#export-a-tagged-table-to-html), and only this page’s [figure images](#keep-figures-and-descriptions-together-in-html). |
 | `doc.ToMarkdown(options?)` | [Reconstruct all pages](#export-pdf-to-markdown) as one GFM string with inline images. External mode throws `TypeError`. |
@@ -18111,8 +18427,8 @@ method and property grouped by the object it belongs to, each with a one-line de
 | `image.Save(options?)` | Return an [`EncodedImage`](#export-embedded-images-to-files). Unmasked JPEGs pass through by default. PNG supports alpha and newly encoded JPEG flattens transparency onto white. Unsupported formats raise `UnsupportedFeatureError`. |
 | `imageExtension(mediaType)` | Return `'jpg'` for `image/jpeg` and `'png'` for `image/png`, without a leading dot. |
 | `image.Replace(data, options?)` | [Replace every use](#replace-or-remove-an-image-resource) of this image on the current page. Keeps transforms and layer membership. |
-| `page.InlineImages` | `InlineImageInfo[]` in content order, including forms. Inline operators are absent from `page.Images`. |
-| `inlineImage.Decode()` | Return a `Uint8Array` using the image filter rules. [Inline stencils](#redact-part-of-an-inline-stencil) yield packed bits before the `/Decode` mapping. |
+| `page.InlineImages` | `InlineImageInfo[]` in content order, including [repeated Form draws](#check-two-placements-of-an-inline-image). Enumerate again after redaction. Inline operators are absent from `page.Images`. |
+| `inlineImage.Decode()` | Return a `Uint8Array` using the image filter rules. [Inline stencils](#redact-part-of-an-inline-stencil) yield packed bits before the `/Decode` mapping. Read a fresh handle after editing. |
 | `inlineImage.Remove()` | [Remove the inline operator](#remove-an-inline-image) and any dedicated placement group. Re-enumerate after edits. An address mismatch throws `RangeError`. |
 | `image.Remove(options?)` | Remove this page's draws and resource entries for the XObject. `sanitize: true` also prunes unused font, XObject and graphics-state names. |
 | `parseContentStream(bytes, limits?, budget?)` | Tokenize [decoded bytes](#parse-and-serialize-content-streams) into `ContentOp[]`. Accepts `LoadLimits` and an optional shared `{ tokens: number }` counter. |
@@ -18262,7 +18578,7 @@ only that way has no body on the page.
 | `markdownElements(src, opts?)` | The mapping on its own → `{ elements, skipped }`, for composing with the flow builders |
 | `placeElements(doc, page, els, rect, opts?)` | Place a `FlowElement[]` into one rect → `{ usedHeight, remainder }` |
 | `hyphenationLanguages()` | The language tags with bundled hyphenation patterns |
-| `TextRun.link` | Make any rich-text run a hyperlink; a `/Link` annotation is placed over its laid-out glyphs. Works in `page.AddTextBlock`, flow paragraphs and table cells, not only in Markdown |
+| `TextRun.link` | Add a URI annotation for each line of a linked run in `page.AddTextBlock`, flow paragraphs or table cells. Check the [position of links in rotated blocks](#rotate-a-wrapped-text-block). |
 | `flow.AddTable(t, opts?)` / `table(t, opts?)` | Paginate a table across columns and pages, keeping [spanning cells](#span-table-rows-and-columns) together. |
 | `lang` (flow option) | Natural language of the flow's content, written to its `/Sect`. Requires `tagged: true` |
 | `title` (on `doc.AddMarkdown`) | Sets the document title in Info and XMP and enables `DisplayDocTitle`. Omit to keep existing metadata. |
@@ -18708,7 +19024,7 @@ distributing a file that must omit active content.
   widths, use `setColumnWidths` and `flow.AddTable`. Very deep lists and
   quotes can reduce the text column to 12 pt or put the quote bar over
   text. Check the [rendering reports](#interpret-markdown-rendering-reports).
-- **Complex-text shaping caveats** — the built-in engine applies generic OpenType GSUB/GPOS and Arabic joining. Indic and Southeast Asian reordering require a caller-supplied `shaper`. The built-in engine handles [contextual substitution](#compare-contextual-alternates) using glyph, class and coverage rules. Contextual GPOS supports formats 2 and 3. [Cursive positioning](#complex-text-shaping-embedded-opentype-fonts) and mark-to-ligature attachment are best-effort. `justify` alignment falls back to left for shaped/embedded text. The 12 Latin Standard-14 authoring faces use WinAnsi. For embedded fonts, [choose a normalization form](#choose-a-normalization-form-for-shaping) before layout. The built-in shaper does not apply NFC or NFD.
+- **Complex-text shaping caveats** — the built-in engine applies generic OpenType GSUB/GPOS and Arabic joining. Indic and Southeast Asian reordering require a caller-supplied `shaper`. The built-in engine handles [contextual substitution](#compare-contextual-alternates) using glyph and class rules. Check [format 3 limitations](docs/superpowers/notes/2026-12-17-codecs-standards-and-loaders.md#coverage-offsets-in-format-3) for non-chaining coverage rules. Contextual GPOS supports class rules and chained coverage rules. [Cursive positioning](#complex-text-shaping-embedded-opentype-fonts) and mark-to-ligature attachment are best-effort. `justify` alignment falls back to left for shaped/embedded text. The 12 Latin Standard-14 authoring faces use WinAnsi. For embedded fonts, [choose a normalization form](#choose-a-normalization-form-for-shaping) before layout. The built-in shaper does not apply NFC or NFD.
 - **Raster output** — [Choose a format](#choose-a-raster-output-format) that
   supports the intended colour mode and background. GIF can reduce the
   palette. JPEG is lossy. [Multi-page TIFF](#export-selected-pages-to-one-tiff)
@@ -18818,8 +19134,9 @@ distributing a file that must omit active content.
   shadings. The RGB overprint preview cannot predict individual plate values.
 - **[Transparency groups](#check-knockout-transparency)** can composite as a unit
   with group alpha, blending or a soft mask. An [isolated group](#check-group-isolation)
-  keeps inner blends separate from the page even at full opacity. Raster output supports knockout
-  groups. SVG lacks per-element backdrop reset, and group opacity can isolate
+  keeps inner blends separate from the page even at full opacity. Raster
+  knockout has [limits at edges and with some transparent paints](docs/superpowers/notes/2026-12-18-page-rendering.md#knockout-limits).
+  SVG lacks per-element backdrop reset, and group opacity can isolate
   blends that should see the page. The built-in renderer limits offscreen
   nesting to eight levels and a buffer to 4096 × 4096 pixels in area.
   Beyond the limits, artwork can draw directly on the page.

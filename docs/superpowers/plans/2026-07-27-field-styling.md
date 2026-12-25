@@ -3,6 +3,7 @@
 > `26w0` · [Widget rotation](../../../README.md#field-styling) and
 > [push button icon reuse](../notes/2026-12-18-form-template-editing.md#push-button-layouts)
 > extend the original restyling path.
+> [Compare omitted and empty captions](../notes/2026-12-18-form-template-editing.md#compare-the-button-faces-after-rotation) after rebuilding all three faces.
 
 > **For agentic workers:** REQUIRED SUB-SKILL: Use superpowers:subagent-driven-development (recommended) or superpowers:executing-plans to implement this plan task-by-task. Steps use checkbox (`- [ ]`) syntax for tracking.
 

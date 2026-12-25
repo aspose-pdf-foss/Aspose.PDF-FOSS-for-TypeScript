@@ -15,6 +15,33 @@ outputs again and compares every row to the corresponding decoded sample.
 This tests horizontal bar geometry at one resolution. It does not measure
 printer or camera performance.
 
+## XFA labels and scanlines
+
+The [eight inputs](../../helpers/xfa-barcode-cases.ts) use
+`textLocation="none"`. Each scanline has 720 samples. Its first black
+sample is at x = 48. The rows start at y = 108 and advance by 120
+pixels. [The saved results](xfa.json) contain one set for the projection
+and one for the reopened conversion.
+
+| XFA type | Input | Recorded payload |
+|---|---|---|
+| `code128` | `Lot-123456` | `Lot-123456` |
+| `code128A` | `ABC123` | `ABC123` |
+| `code128B` | `ab123456` | `ab123456` |
+| `code128C` | `00123456` | `00123456` |
+| `code3Of9` | `Batch-19` | `BATCH-19` |
+| `ean13` | `590123412345` | `5901234123457` |
+| `ean8` | `9638507` | `96385074` |
+| `upcA` | `03600029145` | `036000291452` |
+
+The [visible label](../../../README.md#render-linear-xfa-barcodes)
+uses the trimmed input. Compare it separately when testing case
+conversion or automatic check digits. The `code128C` row covers even
+digit pairs. See the [fallback checks](../../../docs/superpowers/notes/2026-12-19-interactive-forms-and-xfa.md#d5--compare-the-barcode-pixels)
+for other values (`idbn`).
+
+## PDF417 and Data Matrix
+
 What a decoder we did not write said about the symbols `src/pdf417.ts` and
 `src/datamatrix.ts` draw. Tests in `test/barcode-zxing.test.ts`; the cases are
 `test/helpers/barcode-cases.ts`, shared by the generator and the suite so the

@@ -7,7 +7,9 @@ separately. AcroForm edits leave those packets alone.
 
 For [record filling](2026-12-19-interactive-forms-and-xfa.md), check the
 snapshot before the generator advances and retained widgets after merging.
-Use the same guide to compare custom calculations and display values.
+For [calculated invoices](2026-12-19-interactive-forms-and-xfa.md#calculate-and-flatten-one-invoice-per-row),
+keep the inputs until recalculation finishes and compare the stored total
+with the display text on the flattened page.
 
 ## Text field variants and actions
 
@@ -52,6 +54,27 @@ fresh [inventory](../../../src/fieldinventory.ts). The setters regenerate
 the widget appearance. Compare the drawn text and layout, since the
 stream identity can change. Test spelling and scrolling in the target
 viewer separately from the saved flags.
+
+For the README example, inspect the `code` entry returned by
+`doc.ExportFieldInventory().fields`. Its `type` is `'text'`. The
+`required` bit contributes 2 to each value below.
+
+| When sampled | `flags` | `doNotSpellCheck` | `doNotScroll` |
+|---|---|---|---|
+| After creation | 12582914 | true | true |
+| After `code.DoNotScroll = false` | 4194306 | true | false |
+| After saving and reopening | 4194306 | true | false |
+
+Check that `maxLen` remains 10 and read `AB-123` from the field itself.
+The inventory omits answers. Keep the first snapshot and verify it still
+reports both flags after the edit.
+
+To reproduce `jzct`, acquire a second handle with `doc.Form.Get('code')`
+before clearing `DoNotScroll` on the first. The second handle can still
+read `true`. A new lookup and a new inventory both read `false`.
+Clear `DoNotSpellCheck` using the second handle. The resulting `flags`
+value is 2. The setter reads the current dictionary before changing one
+bit, even when its getter still reads a cached value.
 
 ## Editing choice options
 
@@ -110,6 +133,34 @@ Check the caption in the top, right and left regions before rotation.
    for icon reuse and the fallback to `/MK /I` when `/AP` is missing.
 3. Try a caption with an icon and no layout, then an icon layout
    without bytes. Both should raise `RangeError` before creating a field.
+
+### Compare the button faces after rotation
+
+Use the [reset button](../../../README.md#position-a-push-button-icon)
+at `[72, 640, 212, 680]`. The one-point inset on each edge leaves
+138 × 38 points before rotation and 38 × 138 after a quarter turn.
+These are the dimensions of the regions in [buttonRegions](../../../src/buttonap.ts)
+before fitting the square icon. Measure in the appearance's local coordinates.
+
+| `/TP` | Unrotated icon region | After `SetStyle({ rotate: 90 })` | Caption region after rotation |
+|---|---|---|---|
+| 3 | 138 × 26.6 | 38 × 124 | 38 × 14 at the top |
+| 4 | 38 × 38 | 19 × 138 | 19 × 138 on the right |
+| 5 | 38 × 38 | 19 × 138 | 19 × 138 on the left |
+
+After saving and reopening, each appearance has `/BBox [0 0 40 140]`
+and `/Matrix [0 1 -1 0 140 0]`. The `/BtnIco` resource in each points
+to the same object as `/MK /I`. Check for `Reset`, `Clear form` and
+`Clearing` in the three streams and `button.Action?.type === 'reset'`.
+At 12 points, `Reset` advances 31.344 points. For layout 5 it starts
+at x = 1 and crosses into the icon at x = 20. For layout 4 it starts
+at x = 20 and extends beyond the box (`pusr`). Inspect the visible
+label as well as the text operator.
+
+Repeat with `rolloverCaption: ''` and `downCaption: ''`. The two faces
+initially omit text. On restyle, `regeneratePushButtonAP` substitutes
+`Reset` even though `/MK /RC` and `/AC` remain empty (`oigd`).
+Omitting the two settings entirely should inherit `Reset` from creation.
 
 ## Field identity and page ownership
 

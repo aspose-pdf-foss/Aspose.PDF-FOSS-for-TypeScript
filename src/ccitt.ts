@@ -7,7 +7,8 @@ export interface CcittParams {
   k: number;
   /** Active bits per row. The PDF image path defaults to 1728. */
   columns: number;
-  /** Positive row limit, or zero to rely on framing and input length. */
+  /** Positive row limit, or zero to rely on framing and input length.
+   *  Use the known height for mixed Group 3 with tagged trailing EOLs. */
   rows: number;
   /** Invert packed output bytes, including any padding bits. */
   blackIs1: boolean;
@@ -16,7 +17,8 @@ export interface CcittParams {
   /** EOL codes present before lines (PDF EndOfLine; default false). Advisory:
    *  EOL codes are detected defensively whether or not this is set. */
   endOfLine: boolean;
-  /** Stop the row loop on two consecutive EOLs. Defaults to true for PDF. */
+  /** Stop on two adjacent EOLs. A tag between them prevents detection
+   *  of the mixed Group 3 return-to-control sequence. Defaults to true. */
   endOfBlock: boolean;
 }
 
@@ -263,7 +265,8 @@ export function decodeCcittConsumed(
   for (let y = 0; y < maxRows; y++) {
     if (br.eof()) break;
     const eol = tryEol(br);
-    if (eol && endOfBlock && tryEol(br)) break; // EOFB / RTC -> end of block
+    // EOFB or untagged RTC. Mixed Group 3 tags can separate the EOLs (q3ti).
+    if (eol && endOfBlock && tryEol(br)) break;
     if (br.eof()) break;
 
     let cur: number[];

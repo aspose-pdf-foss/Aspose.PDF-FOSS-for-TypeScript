@@ -1,7 +1,7 @@
 # AF* Form-Call Recognition Implementation Plan
 
 > **Current behaviour (1ygw.2).** Custom calculation and formatting can interpret a bounded statement subset. Only custom calculation follows dependencies outside the calculation order.
-> [README](../../../README.md#enable-custom-calculations-and-formats) · [Verification](../notes/2026-12-19-interactive-forms-and-xfa.md)
+> [Custom scripts](../../../README.md#enable-custom-calculations-and-formats) · [Check each invoice before flattening](../notes/2026-12-19-interactive-forms-and-xfa.md#calculate-and-flatten-one-invoice-per-row) (`1ygw.3`)
 
 > **Script handling (6t2v.2).** Opening the document leaves actions inert. Standard AForm calls, opt-in custom expressions and XFA events have separate evaluation rules.
 > [Current API](../../../README.md#choose-how-to-handle-document-scripts) · [Scope checks](../notes/2026-12-18-migration-and-scope.md)

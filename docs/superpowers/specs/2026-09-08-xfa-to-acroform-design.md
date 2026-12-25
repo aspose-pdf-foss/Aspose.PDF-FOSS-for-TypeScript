@@ -1,7 +1,8 @@
 # XFA read and flatten to AcroForm (`6t2v.3`)
 
 > **Current behaviour (1ygw.1, 1ygw.4, 1ygw.5).** Read-only projection and conversion share local prototype resolution and barcode painting on dynamic pages.
-> [README](../../../README.md#read-dynamic-xfa-pages) · [Verification](../notes/2026-12-19-interactive-forms-and-xfa.md)
+> Compare [OPM 1644](../../../test/fixtures/xfa-dynamic/PROVENANCE.md#read-only-projection) with a
+> [barcode inherited from a prototype](../../../README.md#resolve-local-xfa-prototypes). A projected sheet can have ink without editable fields.
 
 > **Editable fields (6t2v.3).** Conversion can lay out dynamic pages and reconcile hybrid fields. Flattening requires a separate call.
 > [Workflow comparison](../../../README.md#choose-a-form-editing-workflow) · [Scope checks](../notes/2026-12-18-migration-and-scope.md)

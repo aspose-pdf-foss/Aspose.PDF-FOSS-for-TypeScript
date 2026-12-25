@@ -16,18 +16,18 @@ backdrop rather than the accumulated result of the elements painted before it
 (ISO 32000-1 §11.4.6.2, §11.4.8). In an overlap, the topmost element replaces
 those beneath it instead of compositing over them.
 
-Neither backend reads `/K`. `raster.ts` and `svgrender.ts` both render a
-knockout group as an ordinary group, so overlapping elements accumulate when
-they should knock out. SVG 1.1 has no expression for per-element backdrop reset.
+Before `076`, both backends treated knockout as ordinary compositing.
+The [page interpreter](../../../src/pagerender.ts) now reads `/K` on
+transparency Forms and brackets their top-level paints. The raster sink
+uses those boundaries. SVG and fixed HTML with a vector backdrop still
+use ordinary group compositing.
 
-## Decisive observation: opaque elements cannot discriminate knockout
+## Choosing an overlap that reveals knockout
 
-Two overlapping **opaque** elements show the topmost in the overlap whether or
-not the group is knockout — the results are identical. Knockout differs from
-ordinary compositing only when elements are **semi-transparent**: ordinary
-compositing gives top-over-bottom in the overlap; knockout replaces (top over
-the *initial backdrop*, hiding the bottom element entirely within the top's
-footprint).
+With Normal blending and full coverage, an opaque top fill hides the
+lower fill in either mode. A half-opaque top fill reveals the difference.
+Ordinary compositing mixes it with the lower fill. Knockout mixes it with
+the initial backdrop.
 
 Therefore any load-bearing test must use fractional alpha, and the
 implementation must separate an element's **shape** (geometric coverage, the
@@ -37,8 +37,9 @@ the spec's compositing formula and cannot be avoided — it is the same lesson a
 
 ## Scope
 
-- **In:** faithful `/K true` in the raster backend (`ToImage`) for both isolated
-  and non-isolated knockout groups.
+- **In scope.** Raster output supports isolated and non-isolated knockout
+  groups. See the [measured limits](../notes/2026-12-18-page-rendering.md#knockout-limits)
+  for partial coverage, zero opacity and image paints.
 - **Out (documented limitations):**
   - SVG faithful knockout — `ToSvg` renders as an ordinary group; recorded as a
     known limitation.
@@ -62,20 +63,18 @@ group-only-alpha tracking) rather than adding a parallel path.
 const knockout = isTransparencyGroup && ctx.doc.resolve(grp.get('K')) === true;
 ```
 
-- `needsBuffer` gains `|| knockout`: a knockout group **always** buffers, even at
-  alpha 1 / Normal / no soft mask, because its overlaps differ from inline.
-- `needsBackdrop` (seeding) is true for **non-isolated knockout regardless of
-  `innerBlends()`** — a non-isolated element's initial backdrop *is* the page, so
-  elements must composite over the seed even without an inner blend. (Current
-  rule: `needsBuffer && !isolated && innerBlends()`; extend to
-  `... && (innerBlends() || knockout)`.)
+- Within the [offscreen limits](../../../README.md#scope-and-limitations),
+  knockout alone triggers buffering even at full opacity with Normal
+  blending and no soft mask.
+- `needsBackdrop = needsBuffer && !isolated && (innerBlends() || knockout)`.
+  A non-isolated knockout group needs the parent pixels even without an
+  inner blend.
 - The group's `OffscreenUse` (`{ kind: 'group'; ... }`) carries
   `knockout: boolean`.
 
-`walk` learns when it is rendering a knockout group's **own top level** via a
-`knockout` flag in the walk context, set only for this level. Nested `Do` forms
-are single elements and run with `knockout: false`. Each top-level painting
-element is bracketed:
+`walk` takes a `knockout` argument for this level. A nested Form counts
+as one element in its parent. Its own group settings determine how it
+paints internally. The interpreter brackets each top-level paint.
 
 ```
 sink.beginKnockoutElement();  <paint op>  sink.endKnockoutElement();
@@ -98,10 +97,9 @@ rare and would cost a buffer per glyph.
 
 ### 2. Shape channel — `raster.ts` `Canvas` + rasterizers
 
-Add an optional `shape?: Float32Array` to `Canvas`, parallel to `groupAlpha`.
-When present, every rasterizer path (`rasterizeFill` / `rasterizeStroke` /
-`rasterizeImage` / `rasterizeGlyphRun`) records **geometric coverage × soft
-mask, before `ca`**, unioned per pixel:
+The optional `shape?: Float32Array` on `Canvas` parallels `groupAlpha`.
+The intended input is geometric coverage times clip and soft mask,
+before constant opacity. Each pixel accumulates the union of the samples.
 
 ```
 shape[i] = cov + shape[i] * (1 - cov)
@@ -112,7 +110,9 @@ where `cov` is the pre-`ca` coverage (geometry × soft mask). This is `f_j` of
 be threaded through `Paint` so it is available at the write point in
 `Canvas.blend` (or recorded by the rasterizer alongside the blend call). The
 existing `groupAlpha` update in `Canvas.blend` already uses the post-`ca` `sa`;
-the `shape` update uses the pre-`ca` coverage instead.
+the `shape` update uses the separate `shapeCov` argument. The fill path
+skips the call for zero effective coverage (`0kky`). The image path
+omits `shapeCov`, so it defaults to coverage including opacity (`e9ec`).
 
 ### 3. Element buffer & knockout merge — `raster.ts` sink
 
@@ -120,8 +120,8 @@ the `shape` update uses the pre-`ca` coverage instead.
 transparent when isolated (a fresh buffer, no seed), or the page seed when
 non-isolated (the same seeding loop `beginOffscreen` uses today). `E` also
 carries a `shape` channel and a `groupAlpha` channel (element-only alpha,
-excluding the seed). The op renders into `E` at full strength (Normal, alpha 1)
-so its inner blend, if any, sees `B0`. `E.groupAlpha` is what feeds the
+excluding the seed). The element keeps its own paint settings. Its blend
+sees `B0`. `E.groupAlpha` is what feeds the
 non-isolated removal's `agn`; `E.shape` is the merge weight `f`; `E.alpha` (which
 includes the seed when non-isolated) is the merge's `E_alpha`.
 
@@ -136,8 +136,8 @@ G_groupAlpha' = (1 - f) * G_groupAlpha + f * E_groupAlpha
 
 - At `f = 1` the element replaces `G` (knockout).
 - At `f = 0`, `G` is untouched.
-- Fractional `f` at antialiased edges lerps, which is the correct partial-shape
-  behaviour.
+- At an antialiased edge, `E` can already include fractional coverage.
+  Weighting it again lightens even a single red rectangle (`tqlx`).
 
 Working in premultiplied space keeps the color correct when `G_alpha` and
 `E_alpha` differ. `G`'s `groupAlpha` (element-only alpha, excluding the seed) is
@@ -161,35 +161,22 @@ within that buffer's lifetime.
 
 ### 5. SVG — documented limitation
 
-`svgrender.ts` unchanged (renders knockout as an ordinary group). Add a `/K`
-knockout row to the SVG limitations in `README.md` and
-`test/fixtures/svg/PROVENANCE.md`, next to the existing "backdrop removal in
-SVG" entry.
+The [SVG sink](../../../src/svgrender.ts) ignores the element boundaries.
+An isolated group can still emit `isolation:isolate`. That style
+controls which backdrop the group sees. It cannot reset the backdrop
+between paints. See [SVG verification](../../../test/fixtures/svg/PROVENANCE.md#does-not-cover).
 
 ## Testing
 
-Vitest fixtures built programmatically in `test/helpers/build-transparency-
-fixtures.ts`, hand-computed and **mutation-verified** per project convention.
+The [raster tests](../../../test/raster-transparency.test.ts) toggle `/K`
+on [two fixtures](../../../test/helpers/build-transparency-fixtures.ts).
+Both draw red then blue at half opacity with Normal blending. The
+isolated test checks the overlap and both individual colours on white.
+The non-isolated test checks the overlap on yellow. It exercises
+backdrop seeding with no inner blend.
 
-1. **Isolated knockout, two overlapping semi-transparent squares** — e.g. red
-   `ca 0.5` then blue `ca 0.5` over white. The overlap reads pure blue-at-0.5
-   over white; the non-knockout result (source-over) reads blue-over-red. The
-   gap is in a saturated channel, so antialiasing cannot blur it. Values
-   computed by hand.
-2. **Discrimination probe** — the fixture is parametrized by `K` (like
-   `nonIsolatedGroupPdf`'s `/I`), and a test asserts the knockout and
-   non-knockout renders differ at the overlap, proving the fixture is not
-   vacuous.
-3. **Non-isolated knockout** — elements knock out over a yellow page; combined
-   with an inner blend mode to exercise the §11.4.6 removal path under knockout
-   accumulation.
-4. **Shape-vs-opacity guard** — the semi-transparent overlap is exactly what
-   fails if `f` collapses to `f * ca`; the isolated fixture already covers this,
-   called out explicitly in the test comment.
-5. **No NaN / out-of-range** sweep over the page (as the `bbu` suite does).
-
-Mutation checks recorded in the PROVENANCE mutation table, each of which must
-turn a new probe red:
+The [mutation results](../../../test/fixtures/svg/PROVENANCE.md#knockout-groups)
+record the effect of three changes.
 
 - Drop the per-op reset (`beginKnockoutElement` becomes a no-op / elements
   accumulate) → overlap reads the source-over value.
@@ -205,7 +192,7 @@ turn a new probe red:
 - `src/raster.ts` — `shape` channel on `Canvas`; `beginKnockoutElement` /
   `endKnockoutElement`; knockout merge; `knockout` on the group `OffscreenUse`;
   thread pre-`ca` coverage through `Paint` / the rasterizers.
-- `src/svgrender.ts` — unchanged (limitation only).
+- `src/svgrender.ts` implements both element hooks as no-ops.
 - `test/helpers/build-transparency-fixtures.ts` — knockout fixtures.
 - `test/raster-transparency.test.ts` — probes.
 - `test/fixtures/svg/PROVENANCE.md`, `README.md` — SVG limitation + mutation

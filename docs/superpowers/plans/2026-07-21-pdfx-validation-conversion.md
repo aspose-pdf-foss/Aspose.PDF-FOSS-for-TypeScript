@@ -13,6 +13,8 @@
 > skeleton below required XMP for every level. The [producer checks](../../../test/fixtures/pdfx/PROVENANCE.md#compare-x-3-and-x-4-identification)
 > supersede that rule. X-3 accepts 2002 or 2003 in Info without XMP.
 > X-4 requires the XMP version even if Info declares the same version.
+> [Vary one declaration at a time](../../../test/fixtures/pdfx/PROVENANCE.md#change-one-declaration-at-a-time)
+> and [check the prefix and namespace independently](../../../test/fixtures/pdfx/PROVENANCE.md#check-the-xmp-namespace).
 
 > `ww8` · [Check the X-1a declaration](../../../test/fixtures/pdfx/PROVENANCE.md#check-the-x-1a-declaration).
 > Ghostscript's single key passes `'1a'`. The `'1a:2001'` target requires separate version and conformance entries.

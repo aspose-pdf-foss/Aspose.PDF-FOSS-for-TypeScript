@@ -5,6 +5,13 @@ XFA layout. Start with the [workflow table](../../../README.md#choose-a-form-edi
 Keep the original bytes for each comparison. A PDF page, a projected
 sheet and a converted page can have different content.
 
+| Question | Read first | Check again after the operation |
+|---|---|---|
+| Which pages does the user see? | `doc.Pages` and `doc.GetXfaPages()` | Compare the original placeholder with the projected text and pixels. |
+| Which value is stored? | `field.Value` | Read `GetFormattedValue(options)` separately and reopen the saved PDF. |
+| Which answers carry over? | Template values before creating the iterator | Compare a missing property, a null and a supplied value on different rows. |
+| Which barcode is encoded? | Current dataset or saved value and inherited settings | Compare the label with a decoded scanline. |
+
 For [hybrid forms](2026-12-19-form-removal-and-flattening.md#hybrid-form-comparison),
 compare the AcroForm and XFA values separately. Whole-form flattening
 drops the XFA entry along with the rest of the AcroForm.
@@ -25,12 +32,24 @@ belong to the next snapshot. A hybrid with fields returns an empty array
 before decoding its template. A layout that exceeds a resource limit
 throws and leaves the source pages intact.
 
+The [implementation](../../../src/document.ts) freezes the array and
+each sheet. Check `Number`, `GetText`, `ToPixels`
+and `ToImage` on the projection. Read annotations and editable fields
+from a converted copy. Two consecutive calls without an edit return
+the same array on OPM 1644. Neither call runs conversion events.
+
 ## D2 · Compare calculation with display
 
 Run the [invoice example](../../../README.md#enable-custom-calculations-and-formats)
 with and without custom mode on fresh forms. The unlisted total appears
 in `notInOrder` in both runs. Only custom calculation stores `"108"`.
 Custom formatting displays `"$108.00"` while the stored value stays unchanged.
+
+Compare three independent report entries. `changed` records a write,
+`notInOrder` identifies an omission from `/CO`, and `unrecognised`
+reports a failed calculation. An unlisted field can also appear in
+`changed`. A successful second pass over the same inputs can leave
+`changed` empty.
 
 - In the [custom action cases](../../../test/aform-custom.test.ts), reverse
   the calculation order and mix native and custom dependencies. Check
@@ -59,6 +78,25 @@ result, occupy `client.note_2` first. The second row's note becomes
 `client.note_3` on page four under the [merge policy](../../../README.md#split-and-merge-documents).
 Verify its widget and value after saving.
 
+### Calculate and flatten one invoice per row
+
+Run [`invoicePdfs`](../../../README.md#calculate-each-invoice-before-flattening)
+on the [custom calculation template](../../../README.md#enable-custom-calculations-and-formats)
+before closing it. Keep `Qty`, `Price` and `Total`. Omitting `Price`
+from a row keeps the original 10. Omitting it from `keepFields` removes
+the field before the helper can read it.
+
+| Quantity | Stored total after recalculation | Text on the reopened page |
+|---|---|---|
+| 12 | `108` | `$108.00` |
+| 5 | `50` | `$50.00` |
+
+Both PDFs should have no fields. Set the starting total to `stale`
+to check that both calculations write a new value. The original form
+should still hold `stale`. The [record implementation](../../../src/formrecords.ts)
+creates each copy before assigning values and flattening. Combined
+output merges those copies without an intervening calculation callback.
+
 ## D4 · Check prototype inheritance before layout
 
 [Local references](../../../README.md#resolve-local-xfa-prototypes)
@@ -69,6 +107,14 @@ sheets. Check each local label in the projection and reopened conversion.
 Repeat with a local UI choice, a replaced list and distinct repeated data
 rows. Exercise a cycle separately from an expansion exceeding the load
 limits. The latter must throw before the source changes.
+
+Use the [barcode prototype example](../../../README.md#resolve-local-xfa-prototypes)
+in [`barcodeForm`](../../../test/helpers/xfa-barcode-cases.ts) with
+`<Batch>Batch-19</Batch>`. The local `barcode` element overrides
+`textLocation` and keeps the inherited `type` and `moduleWidth`.
+Check the label above the bars. Replace the local `barcode` with
+`textEdit` to check a different UI choice. The alternate control
+replaces the inherited barcode. Inspect the converted field list.
 
 ## D5 · Compare the barcode pixels
 
@@ -85,6 +131,14 @@ tests compare the rendered rows to those recorded hashes without Java.
 - A calculated barcode reads `OLD` in projection and `42` after conversion
   with events enabled in the calculation fixture. Check the printed label
   separately from the scanlines. See [supported symbols](../../../README.md#render-linear-xfa-barcodes).
+
+The [recorded inputs and payloads](../../../test/fixtures/barcode-zxing/PROVENANCE.md#xfa-labels-and-scanlines)
+use hidden labels. Repeat with labels enabled for mixed-case Code 39
+and EAN-13 without a supplied check digit. For `idbn`, compare
+`code128C` and `code128B` using `123`, `ABC` and `00123456`.
+The first two use set B in both variants. The third uses digit pairs
+only in set C. Check the first bars and the total width, since text
+extraction alone returns the same input for either set.
 
 ## Focused tests
 

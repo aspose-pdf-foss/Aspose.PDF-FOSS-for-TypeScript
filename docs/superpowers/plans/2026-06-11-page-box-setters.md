@@ -1,6 +1,8 @@
 # Page MediaBox/CropBox Setters Implementation Plan
 
 > **Historical plan.** `31b` shipped. Both setters now mark the document modified. Check [inheritance and save behaviour](../notes/2026-12-19-page-layout-and-output.md#page-boundaries).
+> Compare [both save modes on a rotated page](../notes/2026-12-19-page-layout-and-output.md#overrides-on-a-rotated-page)
+> and [a null entry with an omitted key](../notes/2026-12-19-page-layout-and-output.md#null-page-boundaries).
 > For the shared validator's sparse array limitation (`5q9q`), see
 > [the print boundary checks](../notes/2026-12-19-composition-and-navigation.md#print-boundary-checks).
 

@@ -268,7 +268,9 @@ Ordered phases, each landing with its own tests:
 
 - **Bundled Base-14 glyph outlines** (real non-embedded text) — separate issue.
 - Type1 (PFB) charstring outlines, Type3 glyph procedures.
-- Blend modes, soft-mask groups, transparency groups, constant alpha (`CA`/`ca`),
-  knockout/isolation — opaque approximations only.
+- Later work added [blending, masks and group opacity](2026-07-21-render-transparency-design.md)
+  and [knockout](2026-07-22-knockout-transparency-groups-design.md).
+  Check [edge coverage and image opacity](../notes/2026-12-18-page-rendering.md#knockout-limits)
+  separately from interior fills.
 - Tiling-pattern fidelity — solid fallback (as in the SVG task).
 - Shading types other than axial/radial — solid fallback.

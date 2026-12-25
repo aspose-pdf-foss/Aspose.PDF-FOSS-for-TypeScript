@@ -96,3 +96,31 @@ In `ccitt.test.ts`, temporarily swapping the black 64 and 128 makeup
 codes broke only the Java strip. The synthetic encoder and decoder
 share those tables. Decoding VR3 as +2 broke both the direct pair
 and the Java strip, as well as the existing mixed 8-column example.
+
+## Tagged end of data
+
+The [README example](../../../README.md#ccitt-fax-decoding) expects this
+strip inside a PDF. Use [the PDF fixture builder](../../helpers/build-svg-fixtures.ts)
+with one image XObject, the 29 strip bytes as its stream and these entries.
+
+```pdf
+<< /Type /XObject /Subtype /Image /ColorSpace /DeviceGray
+   /Width 4940 /Height 2 /BitsPerComponent 1 /Length 29
+   /Filter /CCITTFaxDecode
+   /DecodeParms << /Columns 4940 /K 2 /Rows 2 /EndOfLine true >> >>
+```
+
+In the decoded output, column 100 shares a byte with columns 96–103.
+Compare byte 12 (`0F`) and byte 630 (`01`). The second row starts at
+byte 618, even though the first row ends with four padding bits.
+
+| `/Rows` | Observed result from `image.Decode()` |
+|---|---|
+| 1 | 618 bytes, first row only |
+| 2 or omitted with `/Height 2` | 1,236 bytes |
+| 0 or 3 | `PdfParseError` on a run code after the two rows |
+
+The final six EOLs each carry a one-bit tag. The row loop checks for
+two adjacent EOLs and reads the first tag as another row selector
+(`q3ti`). The successful `/Rows 0` check on `ext_g3_2d` above uses a
+different ending. Keep both cases when testing termination.

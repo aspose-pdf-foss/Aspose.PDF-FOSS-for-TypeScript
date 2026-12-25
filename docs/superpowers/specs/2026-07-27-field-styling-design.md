@@ -231,7 +231,9 @@ A push button's `/AP` cannot be rebuilt from a `PushButtonFace` on the restyle
 path, because the caller of `SetStyle` does not have one — the captions, layout
 and icon were supplied at creation and are now only in the document.
 
-Everything needed is nonetheless still there:
+The builder recovers each part of the face from the saved widget.
+Check [rotation and empty captions](../notes/2026-12-18-form-template-editing.md#compare-the-button-faces-after-rotation).
+Currently an empty `/RC` or `/AC` falls back to `/CA` on restyle (`oigd`).
 
 | Face field | Recovered from |
 |---|---|

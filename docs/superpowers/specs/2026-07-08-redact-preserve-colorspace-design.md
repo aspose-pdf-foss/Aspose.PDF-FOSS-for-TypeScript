@@ -26,10 +26,15 @@ colorspace/bit-depth; uncovered pixels are unchanged; covered by vitest.
 
 ## Approach
 
-`ImageInfo.Decode()` already returns raw sample bytes in the original colorspace
-and bit-depth for Flate/LZW/ASCII/CCITT filters (DCT is passed through as JPEG
-bytes; JPX/JBIG2 throw). So the sample-preserving path decodes once, zeros the
-covered samples in place, and re-deflates — no colorspace conversion.
+`ImageInfo.Decode()` returns the original sample layout for Flate, LZW
+and ASCII filters. The writer decodes once, zeroes the covered samples
+and compresses the result with Flate. It excludes DCT, JPX and JBIG2
+from this path. See the [filter return types](../../../README.md#inspect-a-scanned-page).
+
+CCITT passes the eligibility test but returns ink bits. Copying these
+to Flate can invert the uncovered pixels in [grayscale images and
+stencils](../notes/2026-12-16-redaction-coverage.md#fax-images-after-partial-redaction)
+(`vfji`, `at8z`).
 
 Blank value is **0** for every component (index 0 for Indexed, all-zero for
 CMYK/Gray/RGB). This destroys the covered content; the opaque redaction marker
@@ -39,8 +44,7 @@ never visible. Zeroing is uniform across colorspaces and needs no per-space
 
 ### Eligibility
 
-An image takes the sample-preserving path when **all** hold; otherwise it falls
-back to the existing RGBA → DeviceRGB path (which remains correct):
+The ordinary sample path requires all of the following conditions.
 
 - effective filter is sample-returning: not `DCTDecode`/`DCT`, `JPXDecode`, or
   `JBIG2Decode`
@@ -51,8 +55,10 @@ back to the existing RGBA → DeviceRGB path (which remains correct):
 - `/BitsPerComponent` ∈ {1, 2, 4, 8, 16}
 - `Decode()` succeeds
 
-The fallback boundary means no behavior regresses: DCT images, soft-masked
-images, and image masks are handled exactly as they are today.
+Inline stencils use their own bit rewrite. Other ineligible images
+use the RGBA path. For a [named inline RGB space](../notes/2026-12-16-redaction-coverage.md#named-inline-colour-spaces)
+the fallback can treat the input as gray, changing even the pixels
+outside the edit (`nmb1`).
 
 ### Sample layout and blanking
 

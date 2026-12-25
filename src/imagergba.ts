@@ -178,8 +178,9 @@ function decodePackedGray(
 }
 
 /** Decode an image XObject or inline image to RGBA. Decode JPEG and JPX
- *  separately and normalise packed CCITT and JBIG2 samples before painting.
- *  Use `fill` for stencils. Unsupported or malformed data can return
+ *  separately. Packed DeviceGray normalises CCITT ink bits before /Decode.
+ *  Stencils use `fill` and currently read fax bits directly, which can
+ *  reverse the painted area (90jh). Unsupported or malformed data can return
  *  undefined. Resource limits still propagate. */
 export function decodeImageRgba(doc: Document, stream: PdfStream, fill: Rgb): ImageRgba | undefined {
   const filt = filterName(doc, stream.dict);

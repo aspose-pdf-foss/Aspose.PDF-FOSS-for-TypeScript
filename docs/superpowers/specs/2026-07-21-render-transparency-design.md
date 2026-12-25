@@ -34,11 +34,10 @@ Also currently approximated and in scope by adjacency: `SCN` stroke patterns.
 In scope: both backends — the rasterizer (`raster.ts`) and the SVG sink
 (`svgrender.ts`).
 
-Out of scope, documented as limitations rather than implemented:
+Two later changes extended the original scope.
 
-- **Knockout groups** (`/K true`) — rare in real files; the compositing rules do
-  not fold into the model below.
-- **Backdrop removal for non-isolated groups** — see Stage 5.
+- [Knockout groups](2026-07-22-knockout-transparency-groups-design.md) (`076`) use a separate raster buffer per element.
+- [Backdrop removal](2026-07-21-non-isolated-group-backdrop-removal-design.md) (`bbu`) handles non-isolated blends in Stage 5.
 
 ## Approach
 
@@ -230,10 +229,11 @@ known operands has one right answer. These are computed from the ISO formulas
 independently of the implementation, satisfying CLAUDE.md's rule that an
 assertion must come from outside the interpreter under test.
 
-**SVG** — structural markup assertions only. Without a runtime dependency there
-is no way to rasterize our own SVG output, so these verify that we emitted the
-markup we intended; they do **not** verify that a browser paints it as Acrobat
-would. The README states this limitation plainly rather than implying coverage.
+**SVG** — structural assertions check current markup. The [verification
+suite](2026-07-21-svg-golden-verification-design.md) added in `0k7`
+compares PDF raster output with committed Chrome PNGs. The optional
+generator renders fresh SVG in Chrome and resvg. Neither check compares
+the output with Acrobat.
 
 **The load-bearing test.** Group alpha over two overlapping opaque shapes: drawn
 inline the overlap double-darkens, composited through a real offscreen it does
@@ -252,7 +252,5 @@ misread.
 
 ## Documentation
 
-README updates land with the stages that earn them: the *Rendering (page → PNG)*
-bullet, the SVG preview-grade limitation bullet, and the annotation blend-mode
-note. Knockout groups, non-isolated group approximation, and the untested-SVG
-caveat are recorded as limitations.
+See the [raster overlap examples](../../../README.md#check-knockout-transparency)
+and [SVG transparency limits](../../../README.md#check-svg-transparency).

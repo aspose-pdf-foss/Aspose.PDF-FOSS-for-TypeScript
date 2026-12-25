@@ -149,27 +149,33 @@ export class Page {
     return dflt;
   }
 
-  /** Page boundary [llx, lly, urx, ury]; inherited; defaults to US Letter. */
+  /** Unrotated sheet corners [llx, lly, urx, ury]. The nearest MediaBox
+   *  entry wins. An absent or unusable result defaults to US Letter.
+   *  A null entry currently stops the parent search. */
   get MediaBox(): number[] {
     return this.box('MediaBox', PageFormat.Letter.mediaBox());
   }
 
   /** Override /MediaBox on this page. Stores a copy of four finite
    *  coordinates in the supplied order. An explicit or inherited
-   *  /CropBox stays in effect. Content coordinates stay fixed. */
+   *  /CropBox stays in effect. Content and explicit print boundaries
+   *  keep their coordinates. Check the bleed after shrinking the sheet. */
   set MediaBox(box: number[]) {
     this.Dict.set('MediaBox', checkBox('MediaBox', box));
     this.doc.markModified();
   }
 
-  /** Visible region; inherited; falls back to MediaBox. */
+  /** Visible region in unrotated coordinates. The nearest CropBox
+   *  entry wins. An absent or unusable result falls back to MediaBox.
+   *  A null entry currently stops the parent search. */
   get CropBox(): number[] {
     return this.box('CropBox', this.MediaBox);
   }
 
   /** Override /CropBox on this page and update the effective Rect.
    *  Stores four finite coordinates as given, without clipping to
-   *  MediaBox. Content outside the crop remains in the document. */
+   *  MediaBox. Rotation affects rendered dimensions. Content outside
+   *  the crop remains in the document. */
   set CropBox(box: number[]) {
     this.Dict.set('CropBox', checkBox('CropBox', box));
     this.doc.markModified();
@@ -461,7 +467,9 @@ export class Page {
   }
 
   /** Create an AcroForm push button whose widget lands on this page.
-   *  A thin forwarder to Form.AddPushButton with `page` bound to this page. */
+   *  Uses Form.AddPushButton with `page` bound to this page. Specify
+   *  `iconPosition` when combining an icon with a nonempty caption.
+   *  The position describes the icon before widget rotation. */
   AddPushButton(init: Omit<PushButtonInit, 'page'>): ButtonField {
     return addPushButton(this.doc, { ...init, page: this.Number });
   }
@@ -586,8 +594,9 @@ export class Page {
    *  the two are addressed differently and neither collection contains the
    *  other's entries.
    *
-   *  Enumerate again after removal. A shifted operator can invalidate
-   *  the address used by `InlineImageInfo.Remove`. */
+   *  A repeated Form can contribute an entry per draw. Enumerate again
+   *  after redaction to read changed samples. Removal can also shift
+   *  the operator address used by `InlineImageInfo.Remove`. */
   get InlineImages(): InlineImageInfo[] {
     return collectInlineImages(this.doc, this);
   }
@@ -868,6 +877,8 @@ export class Page {
    *  remainder. Returns `null` when nothing remains. If the first line
    *  is too tall, the whole input remains. Set `rotate` to turn
    *  the laid-out lines about (x, y) in degrees, positive counter-clockwise.
+   *  The angle preserves the remainder. Link annotations and inline
+   *  boxes currently stay in their unrotated positions.
    *  Existing content is preserved. Shaping takes the same `shape`, `dir`,
    *  `script`, `language` and `features` options as {@link AddText}.
    *  Each styled span shapes independently within a line.
@@ -1073,12 +1084,14 @@ export class Page {
    *  widget appearances. Text and text clips use the viewer's fonts. Vertical runs
    *  position a tspan per glyph. Axial and radial shadings use native SVG
    *  gradients. Pattern fills on outline text use a temporary glyph clip.
+   *  A selected fill pattern can hide a solid text stroke in modes 1, 2, 5 and 6.
    *  Patterned strokes clip to filled outlines. An empty outline can
    *  leave the pattern unclipped. Tiling patterns and soft masks use SVG
    *  patterns and masks. CSS handles blending and isolation. Group opacity
    *  can isolate an inner blend from the page. SVG omits the luminosity
-   *  mask backdrop and treats knockout
-   *  groups as ordinary groups. Use {@link ToImage} for those effects.
+   *  mask backdrop and treats knockout groups as ordinary groups.
+   *  CSS isolation cannot reset the backdrop between paints. Compare
+   *  the overlap with {@link ToPixels} at the intended output scale.
    *  For function and mesh shadings use Document.ToSvgBundle
    *  to obtain PNG patches in place of the standalone gray fallback. */
   ToSvg(options?: SvgOptions): string {
@@ -1164,7 +1177,10 @@ export class Page {
    *  are ignored. Group opacity applies once to the composited artwork.
    *  In a knockout group each element starts with the group's initial
    *  backdrop, transparent for isolated groups or inherited for non-isolated
-   *  groups. Overprint has a separate RGB approximation.
+   *  groups. Check partially covered edges, zero-opacity fills and
+   *  translucent images separately. Earlier paint can remain visible.
+   *  Each text-showing operation counts as one knockout element.
+   *  Overprint has a separate RGB approximation.
    *  Gray, bilevel and indexed modes change only the encoded output.
    *  TIFF supports `indexed4` and `indexed8` with an opaque background
    *  and an optional synchronous `paletteMapper`. For bilevel TIFF,
@@ -1175,7 +1191,9 @@ export class Page {
    *  transparent or a normalized RGB or RGBA color.
    *  The built-in renderer clips shading and tiling fills to available
    *  glyph outlines. If it cannot build that clip, it falls back to solid
-   *  text. It applies group opacity once even when /I is omitted.
+   *  text. With a pattern selected, stroke-only text can appear filled
+   *  and fill-plus-stroke text can lose its outline. Group opacity
+   *  applies once even when /I is omitted.
    *  Non-isolated blends can see the parent backdrop. See {@link ToSvg}
    *  for differences in SVG output. The renderer may skip unsupported
    *  content. A custom `backend`
@@ -1313,7 +1331,9 @@ export class Page {
    *  For supported unmasked sample layouts, covered components become
    *  zero and uncovered samples retain their values. For stencils, covered
    *  bits become non-marking according to the stencil's /Decode array.
-   *  The inline RGB fallback requires opaque pixels.
+   *  The inline RGB fallback requires opaque pixels. A named RGB resource
+   *  can become grayscale. CCITT replacements can reverse uncovered
+   *  pixels. Check each surviving placement after a full save.
    *  Affected marked content and its structure owners lose /ActualText,
    *  /Alt and /E. Other placements of a
    *  repeated tagged Form can retain their own text and appearance.

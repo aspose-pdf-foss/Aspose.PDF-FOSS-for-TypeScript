@@ -2,6 +2,7 @@
 
 > `1z2m` · Raster and SVG previews now paint shading and tiling fills
 > through a temporary glyph clip. Check [the gradient and clip separately](../notes/2026-12-18-page-rendering.md#pattern-fills-on-text).
+> [A solid stroke can disappear](../notes/2026-12-18-page-rendering.md#pattern-fills-and-solid-strokes) when the fill pattern is selected (`p6rr`).
 
 > **For agentic workers:** REQUIRED SUB-SKILL: Use superpowers:subagent-driven-development (recommended) or superpowers:executing-plans to implement this plan task-by-task. Steps use checkbox (`- [ ]`) syntax for tracking.
 

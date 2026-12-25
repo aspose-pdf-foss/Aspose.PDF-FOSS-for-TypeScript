@@ -27,6 +27,24 @@ Grayscale samples repeat across the three channels.
 | `ext_sof1_12bit_gray` | Original gray scaled to 8 bits | 40 | 55.17 | 55.17 |
 | `ext_rgb_adobe` | `djpeg` decode of `cjpeg -rgb` output | 40 | 66.05 | 66.05 |
 
+### Partial redaction across a pixel
+
+For `1hw`, run the [12-bit example](../../../README.md#redact-part-of-a-12-bit-jpeg)
+once per SOF1 file below. Each placement measures 370 × 290 points.
+The redaction covers 185 points from the left edge, or 18½ source
+columns. On 25 December 2026 both full saves reopened as 37 × 29
+DeviceRGB images with 8-bit components and Flate compression.
+
+| JPEG | Last covered pixel (18, 0) | First clear pixel (19, 0) | Bottom right (36, 28) |
+|---|---|---|---|
+| [Grayscale](ext_sof1_12bit_gray.jpg) | 0, 0, 0 | 137, 137, 137 | 149, 149, 149 |
+| [YCbCr 4:2:0](ext_sof1_12bit_ycc420.jpg) | 0, 0, 0 | 231, 220, 131 | 205, 72, 91 |
+
+Across each image all 551 covered pixels were black. All 522 remaining
+pixels matched the library's original JPEG decode, repeating gray into
+three channels where needed. This comparison checks the edit. The
+independent source comparisons above check decoder accuracy.
+
 ## Component comparison
 
 After dequantization and inverse DCT, the 8-bit SOF1 and progressive

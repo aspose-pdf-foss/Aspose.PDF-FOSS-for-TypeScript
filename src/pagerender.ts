@@ -1177,7 +1177,9 @@ function drawGlyphProc(
  *  and Type 3 glyph procedures before reaching this function.
  *
  *  A shading uses the pattern matrix and base CTM. A tiling pattern
- *  uses the same cell painter as a path. This branch handles fills only.
+ *  uses the same cell painter as a path. A successful pattern clip
+ *  bypasses glyphRun, so even stroke-only modes can get the fill and
+ *  a requested solid stroke is lost (p6rr).
  *  If the sink cannot build the clip, keep the solid glyphRun fallback
  *  so the text stays visible, even if only in the placeholder grey. */
 function paintGlyphRun(ctx: RenderCtx, gs: GState, info: TextRunInfo, baseCtm: Matrix): void {

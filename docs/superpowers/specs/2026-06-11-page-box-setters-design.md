@@ -15,9 +15,18 @@ after a local media change. `Rect` exposes the effective crop in
 unrotated coordinates. Assign a whole array to a writable property
 to change it. Editing an array returned by a getter has no effect.
 
+The walk stops at the nearest dictionary with the key. If that entry
+resolves to null, the getter currently uses the fallback even when a
+valid rectangle exists higher in the tree. [Compare null and absent
+entries](../notes/2026-12-19-page-layout-and-output.md#null-page-boundaries)
+before changing inheritance or page copying (`lj73`).
+
 [The print boxes](2026-06-11-bleed-trim-art-box-design.md) read only
 their own page's entries and fall back to the effective crop. None of
 these setters scales content, moves annotations or removes hidden data.
+On a [rotated page](../notes/2026-12-19-page-layout-and-output.md#overrides-on-a-rotated-page)
+check the unrotated crop and the displayed dimensions separately after
+both full and incremental saves.
 
 ## Design
 

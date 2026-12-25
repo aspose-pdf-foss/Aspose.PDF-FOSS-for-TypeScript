@@ -10,11 +10,13 @@ import { rethrowLimit, UnsupportedFeatureError } from './errors.js';
 export type FormRecord = Readonly<Record<string, string | number | boolean | readonly string[] | null | undefined>>;
 
 export interface FillFormOptions {
-  /** Yield one document per row (default), or merge the filled copies in row order. */
+  /** Yield one document per row (default), or collect all filled copies
+   *  before merging in row order. Neither mode runs calculation actions. */
   output?: 'separate' | 'combined';
   /** Full terminal names to retain. All other fields are flattened.
    * Combined output requires a page widget for each retained field.
-   * Unknown names raise RangeError before iteration starts. */
+   * Unknown names raise RangeError before iteration starts. Include
+   * dependencies if you will recalculate a separate copy. */
   keepFields?: readonly string[];
 }
 

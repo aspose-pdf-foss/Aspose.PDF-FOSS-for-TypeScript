@@ -103,6 +103,34 @@ as well. Both PDFs carry profiles. [Qoppa](../../../test/fixtures/pdfx/HISTORIC-
 accepted the original X-3 file and [callas](../../../test/fixtures/pdfx/PROVENANCE.md#callas-preflight)
 reported no findings on the original X-4 file.
 
+Use [the declaration controls](../../../test/fixtures/pdfx/PROVENANCE.md#change-one-declaration-at-a-time)
+to separate errors from warnings. Setting the X-3 file's XMP to
+`PDF/X-3:2003` gives a warning only under the dated `'3:2002'` selector.
+On the X-4 file, deleting the Info version alone leaves the result
+unchanged. Check [the XMP namespace](../../../test/fixtures/pdfx/PROVENANCE.md#check-the-xmp-namespace)
+if the URI lookup and the validation result disagree (`r1ey`).
+
+### Page geometry on the Ghostscript files
+
+Both [originals](../../../test/fixtures/pdfx/PROVENANCE.md#compare-x-3-and-x-4-identification)
+declare `MediaBox`, `TrimBox` and `BleedBox` as `[0, 0, 595, 842]`.
+There is no explicit crop. Starting from a fresh file for each row,
+assign `[18, 24, 577, 818]` to the indicated property. Reopen a
+full save and run the original family check, `'3'` or `'4'`.
+
+| Property changed | Result on both files |
+|---|---|
+| `MediaBox` | One `PageGeometry` error. The original bleed extends beyond the sheet. |
+| `CropBox` | No findings. Only the visible area changes. |
+| `TrimBox` | No findings. The new trim fits inside the bleed. |
+| `ArtBox` | One `PageGeometry` error. The page now declares both trim and art. |
+
+The [saved-file example](../../../README.md#check-pdfx-after-changing-page-boundaries)
+uses the first row. The [validator](../../../src/pdfxvalidate.ts)
+checks actual print entries. An effective `ArtBox` from the getter's
+crop fallback does not count as a declaration. These checks cover
+the library's rules and leave the underlying content unchanged.
+
 ## PDF/X-4 attachments and JPEG 2000
 
 Run `npm test -- test/pdfx` and compare the [six generated inputs](../../../test/fixtures/pdfx/PROVENANCE.md#x-4-embedded-files-and-jpeg-2000)

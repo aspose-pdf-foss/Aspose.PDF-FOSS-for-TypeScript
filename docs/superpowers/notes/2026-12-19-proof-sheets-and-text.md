@@ -67,8 +67,9 @@ Run the [spine label](../../../README.md#rotate-a-wrapped-text-block) for
 `25u9` on separate pages at 0°, 90° and a negative angle. Each call should
 leave `Archive` for the next box. At 90° the lower-left anchor stays at
 `[120, 300]` and the box occupies `[88, 300, 120, 420]`. Check that the
-two lines and any underlines turn together. Repeat with styled runs and
-inspect the styles of the remainder.
+two lines and any underlines turn together. The second call places
+`Archive` at anchor `[160, 300]` and returns `null`. Its rotated box
+occupies `[128, 300, 160, 420]`. Both boxes use the same angle.
 
 For wrapped plain text, compare the emitted text-showing operators in
 [the rotation tests](../../../test/textblock.test.ts). A change in the
@@ -77,6 +78,33 @@ count alone cannot establish that the lines wrapped differently. For a
 zero angle compare the bytes with the default. Keep the rotation around
 the completed block in [stamp.ts](../../../src/stamp.ts), outside line
 breaking and alignment.
+
+### Check rotated links and inline boxes
+
+For the first box use the following runs at 12 pt with 14 pt leading.
+Repeat with `rotate` set to 0, 90 and −90. Reopen each saved page.
+
+```ts
+import type { TextRun } from '@asposefoss/pdf';
+
+const runs: TextRun[] = [
+  { text: 'North wing', link: 'https://example.com', underline: true },
+  { text: '\nLevel two\nArchive', color: [1, 0, 0] },
+];
+```
+
+The remainder contains one red run with text `Archive` at all three
+angles. The first baseline starts at (120, 320), (100, 300) and
+(140, 300) respectively. Two separate placement checks exposed gaps.
+
+- **Link annotation (`1st6`).** The underline rotates but the link
+  `Rect` stays at `[120, 317.516, 177.348, 328.616]` in every copy.
+  At 90° the text is left of x = 120 and the link remains to its right.
+- **Inline box (`awa0`).** Use the first run alone. Add a 10 × 10
+  `atomics` item with `beforeRun: 1` and `align: 'baseline'`. Draw the
+  rectangle passed to `paint`. It stays at `[177.348, 320, 10, 10]`
+  in x, y, width, height order. The text matrix applies only to the
+  wrapped stream. Check the separately painted box as well.
 
 ## Standard-14 advance widths
 

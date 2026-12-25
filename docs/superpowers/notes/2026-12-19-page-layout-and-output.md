@@ -37,6 +37,41 @@ page inherits `[0, 0, 200, 200]` from the same `/Pages` dictionary.
    for the page-local defaults (`cjc`) and the missing-slot case in
    the shared validator (`5q9q`).
 
+### Overrides on a rotated page
+
+Use `buildClassicPdf(2, { rotate: 90 })`. Set the parent crop to
+`[10, 20, 190, 180]` in the fixture, save and reopen before editing.
+Keep both page handles. The media on both pages starts at
+`[0, 0, 200, 200]`. For each step read `Rect` and render at scale 1.
+
+| First page edit | First `Rect` | First raster | Second raster |
+|---|---|---|---|
+| None | `[10, 20, 190, 180]` | 160 × 180 | 160 × 180 |
+| Set `MediaBox` to `[0, 0, 300, 400]` | `[10, 20, 190, 180]` | 160 × 180 | 160 × 180 |
+| Also set `CropBox` to `[20, 40, 260, 360]` | `[20, 40, 260, 360]` | 320 × 240 | 160 × 180 |
+
+With zero rotation the final sizes are 240 × 320 and 180 × 160.
+Reopen both `Save({ incremental: true })` and `Save({ incremental: false })`.
+Both retain the two local keys on page one. Page two still inherits
+both keys and the extracted labels remain `Page 1` and `Page 2`.
+Only the incremental output starts with the entire input byte sequence.
+For explicitly stored print boxes, [check the PDF/X samples](2026-12-18-standards-and-document-properties.md#page-geometry-on-the-ghostscript-files).
+
+### Null page boundaries
+
+In the same two-page fixture, put `/MediaBox null /CropBox null` on
+the first page instead of assigning rectangles. Use the raw test
+dictionary for this input. The public setters require arrays.
+After a full save and reopen, page one reports `[0, 0, 612, 792]`
+for both boxes. Page two still inherits the original media and crop.
+
+[`Page.inherited`](../../../src/page.ts) stops at the nearest key even
+when its value resolves to null. The [PDF dictionary rule for null](https://udp.adobe.io/document-services/docs/assets/35e4369068f86065372c18787171a17e/PDF_ISO_32000-1.pdf#page=29)
+treats the entry as absent. The [copy tests](../../../test/page-copy-defaults.test.ts)
+record the current getter results. The [balancing tests](../../../test/balanced-page-tree.test.ts)
+also check the values visible to readers that continue past null.
+Track that distinction in `lj73`.
+
 ## Within-page gaps
 
 `y8zk.1` shipped in `c0741530` and `8318a811`. Check the

@@ -9,7 +9,8 @@
 > [Check both render modes after saving](../notes/2026-12-18-authoring.md#barcode-symbols-and-labels).
 >
 > **Current behaviour (1ygw.5).** Basic Code 39 is available for page placement. Dynamic XFA barcodes use the edit region and rely on the template for surrounding whitespace.
-> [README](../../../README.md#render-linear-xfa-barcodes) · [Verification](../notes/2026-12-19-interactive-forms-and-xfa.md)
+> Compare [printed labels](../../../README.md#render-linear-xfa-barcodes) with the
+> [decoded payloads](../../../test/fixtures/barcode-zxing/PROVENANCE.md#xfa-labels-and-scanlines) for automatic check digits and Code 39 case changes.
 
 Issue: `aspose-pdf-foss-for-ts-66f` (P3, feature)
 

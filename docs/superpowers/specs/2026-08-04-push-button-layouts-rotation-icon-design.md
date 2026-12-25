@@ -107,3 +107,9 @@ When supplying both an icon and a nonempty normal caption, specify
 `iconPosition`. Check [restyling and rotation](../notes/2026-12-18-form-template-editing.md#push-button-layouts)
 on reopened widgets. The shared [activation action API](../../../README.md#choose-an-activation-action)
 also supports named viewer commands.
+
+The [quarter-turn comparison](../notes/2026-12-18-form-template-editing.md#compare-the-button-faces-after-rotation)
+checks two limits of the current builder. `centredCaption` sets a start
+position without fitting the text into its region (`pusr`). On restyle
+`regeneratePushButtonAP` uses the normal caption when the hover or
+pressed caption is explicitly empty (`oigd`).

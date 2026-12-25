@@ -3,9 +3,14 @@
 > **Later support for inline images.** The original exclusion below predates
 > `357` and `2zs`. See the [implemented inline paths](2026-07-08-partial-inline-image-redaction-design.md)
 > and the [saved sample check](../../../README.md#redact-part-of-an-inline-image).
+> [Compare the two draws of a Form](../../../README.md#check-two-placements-of-an-inline-image)
+> when only one occurrence intersects the rectangle.
+> [Compare uncovered fax pixels](../notes/2026-12-16-redaction-coverage.md#fax-images-after-partial-redaction)
+> when the input uses CCITT and the output uses Flate.
 
 > `1hw` added 12-bit DCT decoding with 8-bit output for partial redaction.
-> See the [saved image checks](../notes/2026-12-16-redaction-coverage.md#partial-redaction-of-a-12-bit-jpeg).
+> [Check the saved image](../notes/2026-12-16-redaction-coverage.md#partial-redaction-of-a-12-bit-jpeg)
+> and compare the [boundary pixels on both SOF1 scans](../../../test/fixtures/dctdecode/PROVENANCE.md#partial-redaction-across-a-pixel).
 
 **Issue:** aspose-pdf-foss-for-ts-gq8
 **Date:** 2026-07-07

@@ -1,8 +1,8 @@
 # Text Decoration Implementation Plan
 
 > `25u9` · [`TextBlockOptions.rotate`](../../../README.md#rotate-a-wrapped-text-block) turns
-> the whole block after layout. The angle leaves the remainder unchanged.
-> Decorations turn with the lines.
+> the laid-out text and decorations together. The remainder is unchanged.
+> [Link rectangles and inline boxes](../notes/2026-12-19-proof-sheets-and-text.md#check-rotated-links-and-inline-boxes) keep their original positions.
 
 > **For agentic workers:** REQUIRED SUB-SKILL: Use superpowers:subagent-driven-development (recommended) or superpowers:executing-plans to implement this plan task-by-task. Steps use checkbox (`- [ ]`) syntax for tracking.
 

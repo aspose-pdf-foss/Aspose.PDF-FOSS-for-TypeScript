@@ -39,6 +39,8 @@ Out of scope, deliberately:
 - **Later text field work.** [Field variants](2026-08-04-text-field-variants-design.md)
   added `FileSelect`, `RichText`, `/RV` and actions. [Editing flags](../../../README.md#set-text-editing-flags)
   (`0sln`) added `DoNotSpellCheck` and `DoNotScroll` to the same `TextField`.
+  [Check both flags](../notes/2026-12-18-form-template-editing.md#text-editing-flags)
+  in a fresh inventory after editing through a second handle.
 - **Refusing to write `/V` on a password field.** A conforming viewer does not
   save a password field's value, but neither Aspose nor Go refuses to set one,
   and the model layer is not where that policy belongs. We mask the appearance;

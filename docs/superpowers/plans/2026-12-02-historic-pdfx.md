@@ -1,5 +1,8 @@
 # Historic PDF/X output editions
 
+> `34f` · [Compare the X-3 family and 2002 selectors](../../../test/fixtures/pdfx/PROVENANCE.md#change-one-declaration-at-a-time)
+> with 2002 Info and a 2003 XMP declaration. Check warnings as well as errors.
+
 > `ww8` · [Check the X-1a declaration](../../../test/fixtures/pdfx/PROVENANCE.md#check-the-x-1a-declaration).
 > Ghostscript's single key passes `'1a'`. The `'1a:2001'` target requires separate version and conformance entries.
 
