@@ -114,6 +114,28 @@ to the YCCK conversion. Check the shared Adobe inversion if all four
 components are complemented on both files. The samples precede PDF
 `/Decode` mapping and display conversion.
 
+##### Compare CMYK image outputs
+
+Run [`inspectCmykJpeg`](../../../README.md#compare-a-cmyk-jpeg-with-its-page-rendering)
+with `synth-cmyk-t0-baseline.jpg` and `synth-cmyk-ycck-baseline.jpg`.
+The 61 × 37 pt page matches the native dimensions at scale 1. Reopen
+each output and check these stages independently.
+
+| Stage | Expected result for these inputs |
+|---|---|
+| `AddImage` and full save | `DeviceCMYK`, eight bits, `DCTDecode` and `/Decode [1 0 1 0 1 0 1 0]` |
+| `image.Decode()` and `image.Save().bytes` | Both equal the input JPEG, 642 bytes for transform 0 or 852 for transform 2 |
+| `page.ToPixels({ scale: 1 })` | Top-left RGBA `[167, 119, 71, 255]` for both |
+| `doc.ConvertColors({ to: 'rgb' })` on a copy | One skipped image due to the explicit `/Decode` array. The original JPEG remains. |
+| `page.Redact([[40, 0, 61, 37]])` on another copy | Flate RGB with 6,771 decoded bytes. The first triple stays `[167, 119, 71]` and the last 21 triples of row zero are black. |
+
+As a separate control, replace all eight `/Decode` numbers with zeroes.
+This maps every component to zero ink. The renderer still returns the
+same coloured pixel, and partial redaction retains it in the RGB image
+(`7dx3`). A Flate DeviceCMYK control made from the decoded samples also
+retains the colour. This check isolates PDF sample mapping from the
+JPEG decoder's handling of the Adobe marker.
+
 #### Fax row decoding
 
 For [Group 3 and Group 4](../../../test/fixtures/ccitt/PROVENANCE.md#group-3-and-group-4-coverage)

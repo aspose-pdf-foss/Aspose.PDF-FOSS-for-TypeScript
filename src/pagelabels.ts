@@ -4,14 +4,15 @@ import { decodePdfText, encodePdfText } from './metadata.js';
 
 /** A logical page-label range in the /Root /PageLabels number tree. */
 export interface PageLabel {
-  /** 0-based page index where this range begins. */
+  /** Zero-based page index where this range begins. Use a distinct
+   *  index for each range, starting with zero. */
   startIndex: number;
   /** Omit or set `none` for the prefix alone. Alphabetic sequences repeat
    *  each letter after the first cycle, e.g. Z, AA, BB. */
   style?: 'decimal' | 'roman' | 'Roman' | 'alpha' | 'Alpha' | 'none';
   /** Label prefix (e.g. "A-"). */
   prefix?: string;
-  /** First numeric value in the range (default 1). */
+  /** First numeral in the range. Supply a positive integer (default 1). */
   start?: number;
 }
 

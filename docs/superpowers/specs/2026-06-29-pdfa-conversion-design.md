@@ -16,18 +16,29 @@ counterpart: `doc.ConvertToPdfA(level, opts)` mutates the live model to fix the
 defects it can fix deterministically, then re-runs the validator so the returned
 report is exactly as honest as the validator itself.
 
-The library is pure TypeScript, zero runtime dependencies, no rendering. So
-remediations requiring rendering (transparency flattening), external assets
-(embedding a font whose program is absent), or codecs the library lacks
-(LZW/JPX/JBIG2 transcoding) are out of scope and are reported as **unresolved**
-rather than attempted.
+## Saved output
+
+`versionPass` reads the catalog directly. On a PDF 1.4 input with no
+catalog version, converting to `'1b'` records a `Version` action and writes
+`/Version /1.4`. If that entry already exists, the pass leaves it alone.
+The writer can raise the output version to support requested features.
+For example, compressed object streams require at least PDF 1.5.
+
+[Reopen the saved bytes](../notes/2026-12-18-standards-and-document-properties.md#check-the-saved-pdfa-version)
+and compare the header, catalog and validation result. The conversion
+report describes the live model before the writer selects its version.
+
+## Original design and later extensions
+
+The initial design covered parts 1–3. The current converter also supports
+[part 4](../../../README.md#validate-and-convert-pdfa-4), optional font
+embedding from registered folders and [PDF/A-1 transparency flattening](../../../README.md#flatten-transparency-for-pdfa-1).
 
 Existing infrastructure this builds on:
 
 - `validatePdfA(doc, catalog, level)` and the shared `ValidationIssue` /
   `ValidationReport` types ([validation.ts](../../../src/validation.ts)).
-- XMP read/build ([xmp.ts](../../../src/xmp.ts)); `buildXmp` currently emits
-  dc/xmp/pdf properties but **not** the PDF/A identification schema.
+- XMP read/build ([xmp.ts](../../../src/xmp.ts)), including PDF/A identification.
 - Form-field and annotation appearance generation
   ([appearance.ts](../../../src/appearance.ts), [form.ts](../../../src/form.ts),
   [annotation.ts](../../../src/annotation.ts)); `doc.FlattenForm` /
@@ -37,10 +48,9 @@ Existing infrastructure this builds on:
 
 ## Goals
 
-1. `doc.ConvertToPdfA(level, opts?)` targets `b` (parts 1/2/3) and `u` (parts
-   2/3), applies every deterministic remediation, removes prohibited constructs
-   that can only be removed, and returns a `ConversionReport` listing what was
-   applied and what remains unresolved.
+1. `doc.ConvertToPdfA(level, opts?)` accepts a [PDF/A target](../../../README.md#check-the-saved-pdfa-version)
+   and returns a `ConversionReport` describing applied repairs and
+   remaining errors.
 2. The report's `unresolved` is **exactly** the set of `ValidatePdfA(level)`
    errors remaining after conversion — conversion never claims a fix the
    validator would not confirm.
@@ -48,16 +58,17 @@ Existing infrastructure this builds on:
    recorded; `opts.preserve` opts specific categories out (they then appear as
    `unresolved`).
 
-## Non-goals (reported unresolved, not attempted)
+## Limits
 
-- Embedding a font whose program is absent (`FontEmbedded`).
-- Flattening transparency for part 1 (`Transparency`) — the message suggests
-  targeting part 2/3.
-- Transcoding LZW/JPX/JBIG2 streams (`LZW`, `ImageFilter`) — no codec.
-- Resolving external streams (`ExternalStream`) or reference XObjects
-  (`ReferenceXObject`); fixing a malformed `/ICCBased` N (`ICCBasedN`);
-  synthesizing `/CIDSet` (`FontCIDSet`).
-- Level `a` (auto-tagging untagged content) — separate future sub-project.
+- A missing font program can still produce `FontEmbedded` when no
+  compatible program is available for embedding.
+- Eligible pages with transparency can be rasterized for part 1 with
+  `flattenTransparency`. Any signature field suppresses that pass.
+- The converter has no general transcoding pass for `LZW` or `ImageFilter`.
+- External streams (`ExternalStream`), reference XObjects (`ReferenceXObject`),
+  a malformed `/ICCBased` component count (`ICCBasedN`) and a missing
+  `/CIDSet` (`FontCIDSet`) can require separate repairs.
+- A level `a` target alone cannot supply the structure of an untagged document.
 - The original conversion assumed plaintext output. [Current saves](../../../README.md#open-encrypted-pdfs)
   preserve supported encryption by default. For an unsigned encrypted input,
   explicitly save a plaintext copy with `incremental: false, encrypt: false`
@@ -92,41 +103,22 @@ mutating in place (inconsistent with the library's live-mutation model).
 ## Public API
 
 ```ts
-// document.ts
 ConvertToPdfA(level: PdfALevel, opts?: ConvertOptions): ConversionReport;
-
-// pdfaconvert.ts
-export type ConvertCategory =
-  | 'javascript' | 'multimedia' | 'embeddedFiles' | 'xfa' | 'optionalContent'
-  | 'postScript';
-
-export interface ConvertOptions {
-  /** Output-intent ICC profile. Defaults to a bundled public-domain sRGB. */
-  iccProfile?: { bytes: Uint8Array; n: 1 | 3 | 4; identifier?: string };
-  /** Destructive-removal categories to skip (then reported unresolved). */
-  preserve?: ConvertCategory[];
-}
-
-export interface ConvertAction {
-  /** Validator rule id this addresses, e.g. 'OutputIntent'. */
-  rule: string;
-  /** What was done, human-readable, e.g. 'Added sRGB OutputIntent'. */
-  action: string;
-  /** Located object/page when applicable. */
-  object?: PdfRef;
-  page?: Page;
-}
-
-export interface ConversionReport {
-  applied: ConvertAction[];
-  unresolved: ValidationIssue[];   // == ValidatePdfA(level).Errors post-conversion
-  passed: boolean;                 // unresolved.length === 0
-}
+ConvertToPdfAAsync(level: PdfALevel, opts?: ConvertOptions): Promise<ConversionReport>;
 ```
+
+[ConvertOptions](../../../src/pdfaconvert.ts) includes the output-intent
+profile, categories to preserve, font embedding, transparency flattening
+and operation controls. Both methods share the same sequence of passes.
+[ConversionReport](../../../src/conversion.ts) records the actions in
+`applied`, the remaining validation errors in `unresolved` and the optional
+font report in `fontEmbedding`. A successful report has `passed === true`.
+Check warnings separately with `ValidatePdfA`.
 
 ## Remediation passes
 
-Each row names the validator rule(s) it targets.
+The tables summarize the original passes. See [the implementation](../../../src/pdfaconvert.ts)
+for the current ordering and part-specific conditions.
 
 ### Additive / clearing (no data loss)
 
@@ -153,14 +145,12 @@ Each row names the validator rule(s) it targets.
 | embedded files | `embeddedFiles` | `EmbeddedFiles` | part 1: remove the `/Names /EmbeddedFiles` tree and `/FileAttachment` annots; parts 2/3: set `/AFRelationship` (default `/Unspecified`) on each spec lacking one |
 | postscript xobjects | `postScript` | `PostScriptXObject` | remove `/Subtype /PS` XObjects from resources |
 
-### Report-only (always unresolved when present)
+### Remaining errors
 
-`FontEmbedded`, `Transparency` (part 1), `LZW`, `ImageFilter`,
-`ExternalStream`, `ReferenceXObject`, `ICCBasedN`, `FontCIDSet`. These passes do
-not exist; the rules simply remain after conversion and surface in `unresolved`.
-For part-1 `Transparency`, the validator's existing message stands; conversion
-adds no special hint mechanism (a plain unresolved issue, whose message already
-references part-1 transparency limits, is sufficient).
+Inspect `unresolved` for problems such as external streams, invalid ICC
+component counts and missing font programs. A preserved category can
+leave an error in the report. Saving with an incompatible option can
+also introduce a new error after a successful conversion.
 
 ## Enabling changes
 
@@ -206,6 +196,9 @@ Reuse `test/helpers/build-pdfa-pdf.ts`. New `test/pdfaconvert.test.ts`:
 - **Identification round-trip:** convert a titled fixture; re-open the saved
   bytes; assert `GetXmp()` carries the pdfaid part/conformance and the title
   matches `/Info`.
+- **Version round-trip (`5rx`).** Convert a PDF 1.4 fixture without a catalog
+  version to `'1b'`. Verify `%PDF-1.4` and a passing report on reopen.
+  Repeat with compressed object streams and expect the `Version` error.
 - **Full round-trip:** take a messy-but-achievable fixture (device color, no
   output intent, JS action, `/NeedAppearances`, multimedia annot, missing
   `/ID`), `ConvertToPdfA('2b')`, then `Save()`→`Open()`→
@@ -217,8 +210,7 @@ Reuse `test/helpers/build-pdfa-pdf.ts`. New `test/pdfaconvert.test.ts`:
 
 ## Documentation
 
-`README.md` "Features" gains a PDF/A conversion bullet (`doc.ConvertToPdfA`,
-the applied/removed/unresolved model, `opts.iccProfile`/`preserve`). "Limitations"
-notes the report-only set (non-embedded fonts, part-1 transparency,
-LZW/JPX/JBIG2, external streams) and that conversion re-validates so `passed`
-mirrors `ValidatePdfA`.
+The [archive copy example](../../../README.md#validate-and-convert-pdfa-4)
+compares the input, conversion and reopened validation reports. The
+[save comparison](../../../README.md#check-the-saved-pdfa-version) shows
+how a writer option can change the final result.

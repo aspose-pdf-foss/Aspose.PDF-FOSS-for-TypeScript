@@ -3,6 +3,8 @@
 > **Implemented (`66o`).** Use the [committed images and sample checks](../../../test/fixtures/jpeg/PROVENANCE.md#adobe-app14-sample-checks)
 > for regression testing. The encoder setup below is only for regeneration.
 > See [how to distinguish conversion and inversion errors](../notes/2026-12-17-scanned-images-and-embedded-fonts.md#adobe-cmyk-and-ycck).
+> After decoding, [check the PDF and RGB replacement](../notes/2026-12-17-scanned-images-and-embedded-fonts.md#compare-cmyk-image-outputs)
+> with the same files.
 
 > **For agentic workers:** REQUIRED SUB-SKILL: Use superpowers:subagent-driven-development (recommended) or superpowers:executing-plans to implement this plan task-by-task. Steps use checkbox (`- [ ]`) syntax for tracking.
 

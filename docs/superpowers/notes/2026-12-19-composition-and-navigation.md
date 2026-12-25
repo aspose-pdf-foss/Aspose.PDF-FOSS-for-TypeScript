@@ -13,6 +13,12 @@ stamp ID. Pages 2 and 3 share the one Form imported by `Overlay`. Read
 their `/Resources /XObject` references and compare the object numbers.
 Matching resource names alone do not prove sharing.
 
+Try `pages: [1, 1]` on a separate target. Expect two drawings on the
+same page. For each placement API compare `opacity: 0.5` with `-1`,
+`1.2` and `NaN`. The first two values reach the saved graphics state
+as `/ca`. The other two skip it entirely (`030e`). Validate the range
+before importing the source.
+
 1. Inspect [the import](../../../src/compose.ts). Compare `/BBox` with the
    source CropBox and transform all four corners by `/Matrix`. Include a
    nonzero origin and a quarter turn. Confirm that resources resolve in
@@ -41,6 +47,26 @@ Matching resource names alone do not prove sharing.
 npm test -- test/compose-import.test.ts test/compose-prepend.test.ts test/compose-stamp.test.ts test/compose-overlay.test.ts test/content-stamps.test.ts
 npm test -- test/compose-rotation.test.ts test/nup.test.ts test/booklet.test.ts test/compare-side-by-side.test.ts
 ```
+
+## Check hidden artwork after import
+
+On a blank Letter page create a `Draft` layer. Place a QR code with
+data `'Draft'` at `[64, 500, 116, 116]`, passing the layer to
+`AddBarcode`. Set `layer.Visible = false` and reopen the saved source.
+In both render modes, `ToPixels({ scale: 1 })` should return a white page.
+
+1. Stamp the source onto another blank Letter page. Repeat independently
+   with `Overlay` and `NUp(1, 1)`. The source configuration lives in the
+   catalog, outside the [copied resources](../../../src/compose.ts).
+   All three saved outputs currently have no registered layers and show
+   the hidden QR code (`ll8g`).
+2. Compare the [default-view example](../../../README.md#keep-hidden-layers-off-a-stamp-or-sheet).
+   Vector placement reports one hidden section. Raster placement reports
+   one hidden draw and one removed XObject. Both report zero unresolved
+   references and the reopened target is white.
+3. Keep the original open for comparison. [Removing a single layer](2026-12-19-layer-removal.md#check-shared-xobjects)
+   and flattening the entire configuration have different effects on
+   other layers. For linear codes inspect the caption separately.
 
 ## Match pages by index across documents
 
@@ -112,6 +138,34 @@ on another copy.
 ```sh
 npm test -- test/nup.test.ts test/geometry.test.ts test/resizepages.test.ts
 ```
+
+## Compare edited pages with their proof sheets
+
+For `64rc`, check the boundary between the [editing operations](2026-12-19-content-editing.md#compare-edits-on-the-same-input)
+and `639.2` through `639.8`. Make three upright pages, **each** with
+`PageFormat.custom(200, 100)`. Pass the format to each `AddPage` too.
+Put `Draft`, `Body` and `End` at (12, 72) on successive pages. On the first
+page add a text field named `status` at `[12, 12, 134, 42]` with value
+`Approved`. Start Roman labels at index 0 and decimal labels at index 1.
+Set the named destination `body` to page 2.
+
+From independent copies of these bytes, compare a stamp of page 1
+with a two-column sheet. After each operation call
+`NUp(2, 1, { pageSize: [440, 120], margin: 10, gutter: 20 })`.
+
+| Before composition | Text in a stamp on a blank page | Words on sheet 1 |
+|---|---|---|
+| No edit | Draft | Draft, Body |
+| `ReplaceText('Draft', 'Final')` | Final | Final, Body |
+| `RedactText('Draft')` | Empty | Body |
+| `FlattenForm()` | Draft, Approved | Draft, Body, Approved |
+
+After reopening, sheet 2 contains `End`. The new sheets have no widget,
+field, label ranges or named destinations. Reopen the original to check
+that its field and navigation remain. Repeat with the [proof cell example](../../../README.md#point-a-destination-at-a-proof-cell).
+It flattens the form and explicitly creates `Proof-1` and `Proof-2`.
+The new `body` destination resolves to sheet 1 with view
+`{ type: 'XYZ', left: 230, top: 110, zoom: null }`.
 
 ## Follow a link across a resize
 
@@ -186,6 +240,12 @@ destination `body` on physical page 3. Check all three on the saved copy.
 See [page labels](../../../src/pagelabels.ts), [destination lookup](../../../src/outline.ts)
 and [name-tree updates](../../../src/nametree.ts). Test invalid indices,
 an empty destination name and a target past the last page.
+
+For `m8xc`, supply two prefix-only ranges at index zero. Both survive a
+save, but the second supplies the displayed prefix. Decimal `start: 1.5`
+gives `'1.5'` and Roman `start: -2` gives an empty string. Check uniqueness
+and positive integer numerals before writing. The bounds check on
+`PageLabelFor` applies to lookup.
 
 ```sh
 npm test -- test/pagelabels.test.ts test/named-destinations.test.ts test/nametree.test.ts

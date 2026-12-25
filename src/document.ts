@@ -1986,9 +1986,11 @@ export class Document {
    *  become PNG crops in display orientation. A tagged figure can also use
    *  its marked images and describes the first exportable part. If none
    *  can be encoded, an img with alt alone can remain. A tagged table can
-   *  identify its page through its cells. A border alone supplies no table
-   *  structure on an untagged page. Fixed mode preserves
-   *  page positions and supports fillable controls. Use `fragment: true`
+   *  identify its page through its cells. If only a paragraph or span
+   *  inside a cell identifies the page, the table can be omitted.
+   *  A border alone supplies no table structure on an untagged page.
+   *  Fixed mode preserves page positions and supports fillable controls.
+   *  Use `fragment: true`
    *  for body markup without CSS or {@link ToHtmlBundle} for separate assets.
    *  See {@link HtmlOptions} for backdrop and form behaviour. */
   ToHtml(options?: HtmlOptions): string {
@@ -2355,7 +2357,9 @@ export class Document {
    *  {@link ValidatePdfA} to check warnings and the serialized PDF.
    *
    *  The catalog version is 1.4 for part 1, 1.7 for parts 2 and 3, and
-   *  2.0 for part 4. For part 1, save without compressed object streams.
+   *  2.0 for part 4. Even a matching input header needs the correct
+   *  catalog version for a full save. For part 1, omit compressed object
+   *  streams because they raise the saved version to at least 1.5.
    *  Part 4 writes PDF 2.0 identification and moves supported /Info values
    *  into XMP before restricting /Info. Add any required files before
    *  converting to '4f'. For PDF/A-1, flattenTransparency opts into
@@ -2798,6 +2802,7 @@ export class Document {
   /** Replace the logical labels without changing page content or numbering.
    *  Ranges are sorted by zero-based startIndex. Each index must be a
    *  nonnegative integer and the first must be zero, or RangeError is thrown.
+   *  Supply distinct indices and positive integer starting numerals.
    *  An empty array restores decimal page numbers. */
   SetPageLabels(labels: PageLabel[]): void {
     const catalog = this.catalog();
@@ -3552,7 +3557,8 @@ export class Document {
    *  CFF outlines become a CIDFontType0C subset with the used glyphs and
    *  .notdef. If that fails, the writer can embed the whole OpenType face.
    *  Throws {@link UnsupportedFeatureError}/{@link PdfParseError} for an
-   *  unsupported container or malformed font. */
+   *  unsupported container or malformed font. A truncated required table
+   *  in a WOFF file can also surface a native RangeError (4p5q). */
   AddFont(bytes: Uint8Array, opts: AddFontOptions = {}): EmbeddedFont {
     if (opts.shaper !== undefined && typeof opts.shaper !== 'function')
       throw new TypeError('shaper must be a function');
@@ -3563,7 +3569,9 @@ export class Document {
   }
 
   /** Read a font file synchronously and register it with {@link AddFont}.
-   *  Load .woff and .woff2 files directly here. Folder scans skip web fonts. */
+   *  Load single-face .woff and .woff2 files directly here. Folder scans
+   *  skip web fonts. The file signature selects the decoder. Saving uses
+   *  the reconstructed TrueType or CFF program. */
   AddFontFile(fileName: string, opts: AddFontOptions = {}): EmbeddedFont {
     return this.AddFont(new Uint8Array(readFileSync(fileName)), opts);
   }
@@ -6208,7 +6216,10 @@ export class Document {
    *  applied before the artwork fills each target CropBox or supplied `rect`.
    *  Use one-based `pages` to select targets (default all) and `underlay: true`
    *  to draw behind existing content. Use {@link Page.StampWith} for a
-   *  removable stamp ID. Neither method imports source annotations. */
+   *  removable stamp ID. Neither method imports source annotations.
+   *  Hidden artwork can become visible. To preserve the default view,
+   *  run {@link FlattenLayers} on a source copy and check unresolved
+   *  references before placement. */
   Overlay(src: Page | Document, opts?: OverlayOptions): void {
     overlay(this, src, opts ?? {});
   }
@@ -6333,8 +6344,10 @@ export class Document {
   /** Impose this document's pages `cols`×`rows` per sheet into a **new**
    *  Document (this one is unmodified, like Split/ExtractPages). Each source page
    *  contributes its content and resources as a Form XObject. Annotations,
-   *  widgets, logical labels and navigation are omitted. Each page is rotated
-   *  clockwise as displayed, scaled proportionally and centered in its cell.
+   *  widgets, logical labels and navigation are omitted. Check layer
+   *  visibility before import and set new destinations in sheet coordinates.
+   *  Each page is rotated clockwise as displayed, scaled proportionally
+   *  and centered in its cell.
    *  Fill rows by default or use `order: 'column'` to fill down columns.
    *  The last sheet may be partly empty. By default, each cell has the
    *  dimensions of the first page's unrotated CropBox. For an explicit

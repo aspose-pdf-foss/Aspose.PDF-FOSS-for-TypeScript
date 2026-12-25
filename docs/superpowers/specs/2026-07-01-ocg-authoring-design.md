@@ -160,3 +160,8 @@ via `BeginLayer`/`EndLayer`, tag an image/annotation).
   directly bound to the deleted group loses every draw. If the binding
   is on a marked block, check for surviving draws before deleting the
   resource. [Compare the three Forms](../notes/2026-12-19-layer-removal.md#check-shared-xobjects).
+  A surviving draw on another page keeps the Form alive. A surviving
+  annotation's `/AP /N` alone can lose the Form (`76s1`). Check both
+  cases after a full save. [Check layer ownership](../notes/2026-12-19-layer-removal.md#check-layer-ownership)
+  before assigning a barcode or removing a group. Object numbers can
+  coincide between documents.

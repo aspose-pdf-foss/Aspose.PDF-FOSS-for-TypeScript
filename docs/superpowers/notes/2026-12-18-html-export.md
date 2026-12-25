@@ -37,6 +37,8 @@ For `kkh`, run [the export example](../../../README.md#embed-fonts-in-fixed-html
 on the [TrueType fixture](../../../test/helpers/build-optimize-pdf.ts)
 and [restricted, ligature and two-run fixtures](../../../test/helpers/build-embed-fonts.ts).
 Check both the returned HTML and the files referenced by its bundle counterpart.
+For WOFF2 input, [reopen the PDF and reload the exported WOFF](2026-12-18-font-sourcing.md#compare-input-fonts-with-the-pdf-and-html-output)
+to compare the same measured label across the three formats.
 
 | Case | Expected check |
 |---|---|

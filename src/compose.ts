@@ -70,7 +70,9 @@ export function importMatrix(rotate: number, box: number[]): Matrix {
  *  decoded content becomes the stream body, its resources are deep-copied,
  *  /BBox is the source CropBox, and /Matrix orients the content per /Rotate.
  *  A caller with a display-space plan can supply its own form matrix.
- *  The source document is left untouched. */
+ *  The source document is left untouched. The copied resources can
+ *  reference groups whose visibility depends on the source catalog.
+ *  Imported artwork can therefore reveal hidden draws (ll8g). */
 export function importPageAsXObject(target: Document, src: Page, formMatrix?: Matrix): PdfRef {
   const srcDoc = src.Document;
   const body = src.Contents; // decoded, concatenated bytes
@@ -200,7 +202,8 @@ export function stampWith(
 }
 
 export interface OverlayOptions {
-  /** 1-based target pages; default = every page. */
+  /** One-based targets, defaulting to every page. Each occurrence
+   *  draws once, including repeated numbers. */
   pages?: number[];
   /** Draw behind existing content instead of on top. Default false (overlay). */
   underlay?: boolean;

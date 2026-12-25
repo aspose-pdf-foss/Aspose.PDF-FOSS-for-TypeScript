@@ -7,6 +7,8 @@
 > binding and a shared XObject invoked inside a marked block separately.
 > [Remove the layer and reopen](../../../README.md#remove-a-layer-and-its-content)
 > to check that only the shared draw outside the deleted block survives.
+> [Repeat with a second page and a surviving annotation](../notes/2026-12-19-layer-removal.md#check-shared-xobjects)
+> to test two different owners of the same Form (`76s1`).
 > [Nested Forms and resource checks](../notes/2026-12-19-layer-removal.md#check-shared-xobjects).
 
 > Historical plan. For `lzf`, check [direct layer references](../notes/2026-12-19-layer-removal.md#check-a-direct-layer-reference)

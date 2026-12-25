@@ -45,14 +45,20 @@ feeds `Page.AddImage` (place).
 interface LinearBarcode {
   kind: 'linear';
   modules: number[];   // run widths in unit modules
-  text?: string;       // human-readable payload (digits) for HRI
+  quietLeft: number;   // modules before the first bar
+  quietRight: number;  // modules after the last bar
+  text?: string;       // payload for the optional caption
 }
 
-/** 2D: a square matrix of dark/light modules, row-major. */
+/** Row-major module grid. QR uses size for both dimensions. */
 interface MatrixBarcode {
   kind: 'matrix';
-  size: number;        // modules per side
-  dark: boolean[];     // length size*size, true = dark
+  size: number;
+  dark: boolean[];
+  width?: number;      // columns, defaults to size
+  height?: number;     // rows, defaults to size
+  rowHeight?: number;  // module widths per row, defaults to 1
+  quiet?: number;      // modules on each edge, defaults to 4
 }
 
 type BarcodeModel = LinearBarcode | MatrixBarcode;
@@ -126,16 +132,18 @@ interface AddBarcodeOptions {
 }
 ```
 
-Placement fills `rect` preserving the symbology's geometry: a 1D barcode stretches
-its bars across the width at the given height (quiet zones inside the rect when
-`quietZone`); a QR matrix is drawn as a centered square. When `text` is on, the
-label occupies a strip at the bottom of the rect and the bars take the
-remainder.
+For a linear barcode, divide the available width by the sum of the run
+widths plus the enabled quiet zones. A caption reserves the smaller of
+12 pt and 20% of the height below the bars. For a QR code, divide the
+shorter dimension by `size + 8` with quiet zones enabled. Both modes
+centre the resulting square. [Compare module counts and pixels](../notes/2026-12-18-authoring.md#measure-barcode-modules).
+Use a fully populated rectangle (`9r9s`) and a layer owned by the page's
+document (`2io5`).
 
 ## Rendering
 
 - **Vector (default).** Emit filled rectangles directly into the content
-  stream, one per bar or dark run, and paint them with a single `f`. With
+  stream, one per bar or dark matrix module, and paint them with a single `f`. With
   a layer, wrap these operations in an optional-content block.
 - **Raster.** Build a 1-bit `/ImageMask` stencil XObject (one bit per module,
   MSB-first rows padded to byte boundaries) and paint it in `color`, scaled to

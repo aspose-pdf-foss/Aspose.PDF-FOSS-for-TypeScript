@@ -150,6 +150,12 @@ The [`66o` fixtures](../../../docs/superpowers/specs/2026-07-17-jpeg-cmyk-fixtur
 cover four-component Adobe APP14 JPEGs. Both baseline files have 61 × 37
 pixels and 1 × 1 sampling for all four components.
 
+Use the same files for the [PDF rendering example](../../../README.md#compare-a-cmyk-jpeg-with-its-page-rendering).
+The embedded streams retain the original encoded bytes. For channel
+comparisons, use the decoder output and `synth-cmyk.raw`. The
+[PDF checks](../../../docs/superpowers/notes/2026-12-17-scanned-images-and-embedded-fonts.md#compare-cmyk-image-outputs)
+also exercise an explicit sample mapping and a Flate RGB replacement.
+
 **Encoders:** `@imagemagick/magick-wasm` v0.0.41 (ImageMagick 7.1.2-25 Q8,
 Apache-2.0) and `sharp` v0.35.3 (libvips, Apache-2.0). **Both installed one-off
 and removed**, same as `cjpeg` above: what is committed is frozen output, so the

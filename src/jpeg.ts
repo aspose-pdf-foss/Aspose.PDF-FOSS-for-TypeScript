@@ -470,7 +470,8 @@ function ycbcrToRgb(d: Uint8Array): void {
 /** Restore CMYK samples before PDF colour mapping. For Adobe YCCK,
  *  convert the first three components before applying the four-channel
  *  inversion shared with Adobe CMYK. See the paired fixtures in
- *  test/jpeg-real.test.ts (66o). */
+ *  test/jpeg-real.test.ts (66o). The shared first CMYK sample is
+ *  [32, 96, 160, 64]. A PDF image's Decode array is outside this codec. */
 function cmyk(d: Uint8Array, transform: number, adobe: boolean): void {
   for (let i = 0; i < d.length; i += 4) {
     let c: number, m: number, y: number; let k = d[i + 3];

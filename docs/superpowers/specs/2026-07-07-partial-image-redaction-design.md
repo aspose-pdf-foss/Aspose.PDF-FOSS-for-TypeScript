@@ -103,6 +103,11 @@ works for either winding. Convexity gives one contiguous half-open span
 per covered row. A miss returns an empty list. Both XObject and inline
 sample and RGBA paths use these spans, as does the inline stencil path.
 
+The cross products use the computed floating-point corners. For a 5 × 5
+image rotated 90° in a 100 × 100 square, the inverse transform can place
+an edge just short of the first row's centres. [Compare the saved rows](../notes/2026-12-16-redaction-coverage.md#check-a-cut-through-pixel-centres)
+on both sides of the boundary and at the exact page coordinate (`xf1h`).
+
 ## Module changes
 
 Files that change together, grouped by responsibility.

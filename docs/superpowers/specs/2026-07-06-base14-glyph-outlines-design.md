@@ -129,12 +129,12 @@ Page.ToImage()
 
 [Advance widths](../../../README.md#check-symbol-and-zapfdingbats-advances) (`5qz`) use the built-in byte tables when AFM fallback applies. Glyph outlines and byte advances are selected separately.
 
-`TextFont` decodes Symbol and ZapfDingbats codes to Unicode via their built-in
-encodings (Symbol → Greek/technical Unicode; ZapfDingbats → U+2700 block). The
-URW substitutes carry Unicode cmaps for these ranges, so they resolve through
-the same `cmapLookup(Unicode)` path. Any code the substitute's cmap does not
-cover degrades to the placeholder box rather than failing. Exact Symbol coverage
-is therefore best-effort; Latin coverage is complete.
+Verify the character mapping separately from the outline and advance.
+For bare Symbol and ZapfDingbats fonts without an explicit Unicode map,
+the [paired-byte checks](../notes/2026-12-19-proof-sheets-and-text.md#symbol-and-zapfdingbats)
+currently extract `Aa` and `4l` (`lh8y`). A Unicode lookup in a substitute
+font depends on the character supplied to it. Check the rendered glyph
+against the intended symbol as well as measuring its position.
 
 ## Error handling
 

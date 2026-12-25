@@ -42,7 +42,8 @@ export interface AddBarcodeOptions {
    *  The label shares the symbol's tag or artifact marking. For a separate
    *  tag, set this to false and draw the label with Page.AddText. */
   text?: boolean;
-  /** Attach the bars or matrix to a layer. The built-in label remains
+  /** Attach the bars or matrix to a layer owned by the page's document.
+   *  Object numbers can coincide across documents. The built-in label remains
    *  outside the layer. Set text to false to omit it. */
   layer?: Layer;
   /** Tag the drawing into the logical structure tree (marked content). */

@@ -61,6 +61,36 @@ Only `Fm2` should still resolve to a stream.
 The README exercises the image case with a directly bound raster QR
 mask. Its image count changes from one to zero.
 
+Repeat with two independent variants of the fixture. Save each variant
+and reopen it before removing B. Check both ordinary and compressed
+full output.
+
+| Additional use of `Fm1` | Result after removing B |
+|---|---|
+| A second page draws the same object with `/Alias Do` | Page 1 keeps the names `Fm1` and `Fm2` but draws only `Fm2`. Page 2 still draws `Alias`. Each page has one path. |
+| A square annotation outside B has `/AP /N` pointing to `Fm1` | The annotation survives, but its normal appearance no longer resolves to a stream (`76s1`). |
+
+For the second variant use a square at `[60, 60, 110, 110]` and replace
+its `/AP` with a dictionary whose `/N` holds the original `Fm1` reference.
+Check the appearance before and after the call. The [surviving draw scan](../../../src/ocg.ts)
+starts at page content and follows invoked Forms. An annotation can
+own an appearance without drawing it in the page stream.
+
+## Check layer ownership
+
+Create two Letter documents. Add one layer to each, named `Local` and
+`Foreign`. Both groups can receive the same object number. Use a fresh
+pair for each operation.
+
+- Draw a raster QR on `Local`, then pass `Foreign` to the first document's
+  `RemoveLayer`. The local layer and QR disappear (`mhn8`).
+- Place the QR in the first document using `{ render: 'raster', layer: foreign }`.
+  The reopened image's `/OC` identifies `Local` (`2io5`).
+
+Obtain each handle from the destination document's own `OptionalContent`.
+After saving, compare references within the reopened document because
+the writer can renumber objects.
+
 ## Check a nested Form
 
 For `7kf`, use [the nested fixture](../../../test/helpers/build-ocg-nested-xobject-pdf.ts).

@@ -54,8 +54,9 @@ function pointInQuad(quad: readonly [number, number][], px: number, py: number):
 
 /** Covered pixels of a rotated/skewed placement: map the four device-rect corners
  *  into pixel space (a convex quad) and fill it as one half-open pixel span per
- *  scanline row (a pixel is covered iff its center falls inside the quad). Returns
- *  [] when the quad misses the image. */
+ *  scanline row. The centre test includes computed edges. Inverse rounding
+ *  can place an exact page-space boundary just short of a centre (xf1h).
+ *  Returns [] when no centre passes, even if the image overlaps the cut. */
 function coveredPixelPolygon(ctm: Matrix, w: number, h: number, rect: Rect): PixelBox[] {
   const inv = invert(ctm);
   const corners: [number, number][] = [
@@ -85,7 +86,7 @@ function coveredPixelPolygon(ctm: Matrix, w: number, h: number, rect: Rect): Pix
 
 /** Covered pixel region of any placement: a single box for an axis-aligned CTM
  *  (via {@link coveredPixelBox}), or per-scanline spans for a rotated/skewed one.
- *  Returns [] when the rect does not overlap the image. */
+ *  A rotated or skewed overlap can return [] if it misses all centres. */
 export function coveredPixelRegion(ctm: Matrix, w: number, h: number, rect: Rect): PixelBox[] {
   const EPS = 1e-6;
   if (Math.abs(ctm[1]) <= EPS && Math.abs(ctm[2]) <= EPS) {

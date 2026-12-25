@@ -2,6 +2,8 @@
 
 > `6g6o` · Semantic HTML builds a [tagged table](../../../README.md#export-a-tagged-table-to-html)
 > from its element. Its cells can supply the only page references.
+> [Compare a direct cell tag and a tagged child](../notes/2026-12-19-semantic-figures-and-tables.md#check-where-the-page-is-recorded)
+> when `primaryPage` finds no page (`g8b6`).
 
 > `b96c` · An authored `/Table` can still describe one cell. The divider
 > requirement applies only to [grids inferred from lines](../notes/2026-12-19-semantic-figures-and-tables.md#ruled-cards-and-tables).

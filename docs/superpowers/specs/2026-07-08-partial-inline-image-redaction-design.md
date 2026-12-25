@@ -28,6 +28,9 @@ the image. Axis-aligned placements round outwards to pixel bounds.
 For [rotation or skew](2026-07-07-partial-image-redaction-design.md#rotation-and-skew)
 (`66r`) it selects pixel centres inside or on the mapped
 quadrilateral and returns spans by row.
+As with image XObjects, rounding can exclude centres on the boundary.
+[Inspect the saved inline samples](../notes/2026-12-16-redaction-coverage.md#check-a-cut-through-pixel-centres)
+after a quarter turn (`xf1h`).
 
 ## Choosing the replacement
 

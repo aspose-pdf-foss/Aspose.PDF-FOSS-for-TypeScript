@@ -2,6 +2,7 @@
 
 > [Verification and tests for all 14 children](../notes/2026-12-19-content-editing.md)
 > · [Redaction coverage](../notes/2026-12-16-redaction-coverage.md)
+> · [Edited pages on proof sheets](../notes/2026-12-19-composition-and-navigation.md#compare-edited-pages-with-their-proof-sheets) (`64rc`)
 
 This design (`638.1`) records the shared foundation for epic `638` in the
 [content authoring roadmap](2026-06-17-content-authoring-design.md).
@@ -22,13 +23,18 @@ Three tracks over a shared foundation:
    rewrite the affected operators. Position adjustments are optional.
 
 The editor and visitor support redaction and replacement. Flattening
-appends new draws through `pagecontent.ts`.
+appends new draws through `pagecontent.ts`. [Compare all three operations](../notes/2026-12-19-content-editing.md#compare-edits-on-the-same-input)
+on a page with text, a widget and a FreeText note. Once flattened, the
+two appearances contribute to page text search.
 
 ### Key decisions (resolved during design)
 
 - **Shared Forms.** Edit the resource path on a private copy. For a
   redaction, isolate affected draws of a repeated Form. Other placements
   can retain the original. A covered field may have widgets on other pages.
+  Region-limited replacement can still change another invocation of the
+  same Form on that page (`eyrd`). [Test both draws](../notes/2026-12-19-content-editing.md#verify-replacement-and-layout)
+  independently of the returned count.
 - **Partial images.** The original implementation refused partial overlap.
   The [image rules](../../../README.md#images-under-a-redaction) now cover
   supported XObjects and inline images.

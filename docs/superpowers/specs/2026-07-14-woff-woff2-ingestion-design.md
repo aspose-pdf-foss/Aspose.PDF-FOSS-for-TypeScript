@@ -48,8 +48,8 @@ One `InputDecoder` accounts for the compressed tables together.
   `tag, offset, compLength, origLength, origChecksum`.
 - For each table: slice `[offset, offset+compLength)`. If
   `compLength < origLength` → `inflateSync` (zlib). If `compLength == origLength`
-  → stored verbatim. (Spec: a table is stored uncompressed exactly when compLength
-  equals origLength.)
+  → stored verbatim. A larger `compLength` is inconsistent but currently
+  also takes the stored path (`4p5q`).
 - Reassemble via the shared sfnt writer (below), using `flavor` as the sfnt
   version (`0x00010000` glyf, `0x4F54544F` CFF).
 
@@ -134,10 +134,10 @@ optional hmtx transform. Small, self-contained. Any other non-null hmtx version
 - `InputDecoder` checks declared sizes before decompression. For WOFF2
   the bound covers the sum of all stored table lengths in the Brotli block.
   Exceeding a policy bound raises `ResourceLimitError`.
-- Truncated stream, brotli/inflate failure, sub-stream length overrun, or a
-  directory entry pointing past the buffer → `PdfParseError` with the byte
-  offset (matches `sfnt.ts` conventions). `node:zlib` throws are caught and
-  re-thrown as `PdfParseError`.
+- Truncated container reads, decompression failures and directory entries
+  past the buffer can raise `PdfParseError`. A short required sfnt table
+  can still cause a native `RangeError` after decompression. See the
+  [stored-length control](../notes/2026-12-18-font-sourcing.md#compare-input-fonts-with-the-pdf-and-html-output).
 - CFF (OTTO-flavored) WOFF2: no glyf transform present; tables pass through after
   brotli and reconstruction is skipped, feeding the existing CFF path.
 

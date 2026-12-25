@@ -5,6 +5,8 @@
 > The decoder now uses the document's limits and compact glyph encoding.
 > For `8me`, compare [packing and outlines separately](../../../test/fixtures/fonts/PROVENANCE.md#woff2-fixtures).
 > The follow-up fixtures from wawoff2 and fontTools are committed.
+> [Compare the PDF subsets and exported WOFF files](../notes/2026-12-18-font-sourcing.md#compare-input-fonts-with-the-pdf-and-html-output)
+> with the same label and point size.
 
 > **For agentic workers:** REQUIRED SUB-SKILL: Use superpowers:subagent-driven-development (recommended) or superpowers:executing-plans to implement this plan task-by-task. Steps use checkbox (`- [ ]`) syntax for tracking.
 

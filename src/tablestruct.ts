@@ -148,7 +148,9 @@ function buildTable(table: StructElement, page: Page, only?: Page,
   return new Table(quad, rows.length, colCount, rows, summary);
 }
 
-/** Primary page of a Table: page of its first content-bearing cell, else /Pg. */
+/** First resolvable cell page in row order, then the table's own or
+ *  inherited page. A cell's Page does not search child paragraphs or
+ *  spans for page references (g8b6). */
 function primaryPage(table: StructElement): Page | undefined {
   for (const { row } of tableRows(table))
     for (const cell of row.Children) {

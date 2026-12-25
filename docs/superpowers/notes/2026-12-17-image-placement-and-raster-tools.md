@@ -50,13 +50,26 @@ on [`buildImagePdf().bytes`](../../../test/helpers/build-image-pdf.ts).
 The [image tests](../../../test/image.test.ts) check these five resources
 in traversal order (`5ua`).
 
-| Name | What to verify |
-|---|---|
-| `Im0` | Flate expands to the fixture's 12 RGB sample bytes for a 2 × 2 image. |
-| `Dct0` | With no outer filter, `RawData` and `Decode()` both match `jpegBytes`. Its soft mask has no separate resource name. |
-| `ImF` | The nested Form supplies a 2 × 2 grayscale image. |
-| `Msk0` | The named stencil is listed with one bit per pixel and an empty colour-space label. |
-| `Jb0` | JBIG2 yields the fixture's packed one-bit rows. |
+| Name | Stored bytes | `Decode()` bytes | What to verify |
+|---|---:|---:|---|
+| `Im0` | 18 | 12 | Flate expands to the fixture's 2 × 2 RGB samples. |
+| `Dct0` | 9 | 9 | Both arrays match the placeholder `jpegBytes`. The soft mask has no separate resource name. |
+| `ImF` | 12 | 4 | The unused Form supplies a 2 × 2 grayscale image. |
+| `Msk0` | 10 | 2 | The named stencil has one bit per pixel and an empty colour-space label. |
+| `Jb0` | 45 | 8 | JBIG2 yields the fixture's packed one-bit rows. |
+
+Run `imageCounts` on the same bytes. Only `Im0` is drawn. Add a second
+key for each of `Im0` and `Fm0` in the page XObject dictionary, save and
+reopen. Expect six entries, five distinct streams, one draw and no
+inline images. The second image key adds an entry. Both Form keys
+lead to the same dictionary, so `ImF` appears once.
+
+Wrap `Dct0` in Flate and set `/Filter [/FlateDecode /DCTDecode]`.
+After saving, `Filter` still reports `DCTDecode` and `Decode()` recovers
+the nine original bytes. For file export use a real image instead.
+With [the progressive JPEG](../../../test/fixtures/jpeg/testorig-prog.jpg)
+inserted by `AddImage`, `RawData`, `Decode()` and `Save().bytes` returned
+the same 6,890-byte array. Copy the bytes before modifying them.
 
 ```sh
 npm test -- test/image.test.ts test/node-images.test.ts

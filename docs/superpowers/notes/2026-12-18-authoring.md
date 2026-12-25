@@ -134,6 +134,35 @@ The decoder shares the pattern table and skips the check symbol.
 For a separate pixel-level check, the [XFA fixtures](../../../test/fixtures/barcode-zxing/PROVENANCE.md)
 cover the explicit Code 128 sets. They exercise field rendering.
 
+#### Measure barcode modules
+
+For each linear model sum the alternating run widths in `modules`.
+Add `quietLeft` and `quietRight` to obtain the default raster width.
+The stencil has one row. The placement matrix stretches it to the
+available bar height. The label is separate text.
+
+| Generator input | Encoded text | Runs in modules | Quiet left and right | Mask width |
+|---|---|---:|---|---:|
+| `makeCode128('123456')` | 123456 | 68 | 10, 10 | 88 |
+| `makeEan13('590123412345')` | 5901234123457 | 95 | 11, 7 | 113 |
+| `makeUpcA('03600029145')` | 036000291452 | 95 | 11, 7 | 113 |
+| `makeEan8('9638507')` | 96385074 | 67 | 7, 7 | 81 |
+
+For the numeric QR example above, draw just the code at `[0, 0, 116, 116]`
+on a page of that size. Reopen both render modes and read `ToPixels` at
+scale 1. Sample the red channel at each module centre, starting at (2, 2)
+in raster coordinates and stepping by four pixels. With black ink on
+white, a value below 128 identified all 220 dark modules in each mode.
+Compare all 841 centres with `makeQr('01234567').dark` padded by four
+light modules per side. Raster samples can have intermediate shades.
+
+Run [the fixed version example](../../../README.md#fit-a-qr-code-to-a-label)
+with the same data. The version 2 matrix has 25 modules per side and
+the mask has 33. At level M, `'a'.repeat(15)` fits this version but
+raises `PdfParseError` at version 1. Version 41 raises `TypeError`.
+Check dense rectangles as well. A JavaScript array with a hole at index
+2 passes the current check and writes `NaN` operands in both modes (`9r9s`).
+
 #### Barcode layer removal
 
 For `l2x9`, start with a blank Letter page. Create a `Draft` layer and
@@ -146,6 +175,10 @@ Both modes leave zero paths and zero image placements on the reopened
 page. With the default label, `GetText()` returns `5901234123457`.
 With `text: false` it returns an empty string. Adding a structure tag
 does not put the label inside the layer.
+
+Use local handles for both placement and removal.
+See the [two-document check](2026-12-19-layer-removal.md#check-layer-ownership) and the
+[hidden QR comparison](2026-12-19-composition-and-navigation.md#check-hidden-artwork-after-import).
 
 #### Barcode structure marking
 
@@ -201,6 +234,7 @@ The three copies reopened with these results on 2026-12-19.
    two `TH` elements with `Column` scope. Their first cells resolve to
    pages 1 and 2, respectively. Each item name has `Row` scope and each
    quantity is a `TD`. Reprinting a header adds a real row to the tree.
+   [Compare the five document rows with each split HTML file](2026-12-19-semantic-figures-and-tables.md#compare-document-and-page-rows).
 2. Try `header: false` on a blank corner cell. Check the saved type on
    both pages. Try a [spanning header](#table-spans) and inspect the
    effective spans. Compare the tree with the cells recovered by

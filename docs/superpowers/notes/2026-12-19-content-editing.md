@@ -6,6 +6,40 @@ tracks of `638` and the later changes that affect their public behavior.
 Start each destructive comparison from the same input bytes. Reopen
 the result before checking what survived.
 
+## Compare edits on the same input
+
+Create one Letter page and save it after these calls.
+
+```ts
+page.AddText('Draft report', 72, 700, { fontSize: 12 });
+page.AddTextField({ name: 'status', rect: [72, 610, 200, 640], value: 'Draft' });
+page.AddFreeText({ rect: [72, 520, 200, 550], contents: 'Draft', fontSize: 12 });
+```
+
+Open the original bytes for each row. Record each method's return value,
+then save and reopen. Count `page.Search('Draft')` hits, entries in
+`page.Annotations` and fields in `doc.Form.Fields`.
+
+| Document operation | Returned | Page hits | Annotations | Fields |
+|---|---|---:|---:|---:|
+| Original | — | 1 | 2 | 1 |
+| `ReplaceText('Draft', 'Final')` | 1 | 0 | 2 | 1 |
+| `RedactText('Draft')` | 1 | 0 | 2 | 1 |
+| `FlattenAnnotations()` | 2 | 3 | 0 | 1 |
+| `FlattenForm()` then `FlattenAnnotations()` | 1 then 1 | 3 | 0 | 0 |
+
+The two zero-hit rows still have a widget and a FreeText note outside
+the edited area. `SearchAnnotations('Draft')` finds two entries and
+`SearchAnnotationText('Draft')` finds one. Compare `GetText()` as well.
+Replacement yields `Final report` and redaction leaves `report`.
+The [static copy](../../../README.md#flatten-annotations-and-forms)
+contains the original line followed by two more lines reading `Draft`.
+
+Before copying that page to another PDF, [compare each edit on a proof sheet](2026-12-19-composition-and-navigation.md#compare-edited-pages-with-their-proof-sheets)
+(`64rc`). Test the widget's visible value separately from its field name.
+An unflattened widget stays on the source. A painted value can travel
+with the page even when the new document has no fields.
+
 ## Check the operator stream
 
 Start with the [public parser](../../../README.md#parse-and-serialize-content-streams)
@@ -126,6 +160,13 @@ edit, place the failing match on the last page and compare every page
 after a planning refusal. For `shiftRest` and `spaceWidth`, measure the
 following word. For `reflow`, check line breaks and moved links as well
 as extraction. Search again after editing to obtain fresh addresses.
+
+For a placement check, draw `Draft` at (12, 12) in a 120 × 32 template.
+Place it on one page at `[72, 690, 120, 32]` and `[72, 590, 120, 32]`.
+Save and reopen, then use `region: [60, 675, 220, 740]`. Search finds
+only the upper word. `ReplaceText('Draft', 'Final', { region })` returns
+one, but both lines currently reopen as `Final` (`eyrd`). On a fresh
+copy, `RedactText('Draft', { region })` leaves the lower `Draft` intact.
 
 ```sh
 npm test -- test/text-search.test.ts test/search-region.test.ts test/text-replace.test.ts test/text-replace-ligature.test.ts test/replace-api.test.ts test/replace-fallback.test.ts test/replace-options.test.ts test/replace-adjust.test.ts test/reflow.test.ts test/reflow-annots.test.ts

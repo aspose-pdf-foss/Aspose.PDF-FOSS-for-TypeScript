@@ -76,6 +76,47 @@ page's table list can shift every later match if one element has no rows.
 A page reference on a cell is sufficient for the example above. An empty
 structure element alone does not guarantee output.
 
+### Check where the page is recorded
+
+Create `Table > TR > TD` with `Append` and draw `Sample` at (36, 700)
+using the cell as the text's `tag`. Reopen the PDF. Repeat on a fresh
+document with a paragraph or span under the cell as the text owner.
+
+| Text owner | Cell page | Child page | Reopened semantic HTML |
+|---|---|---|---|
+| `TD` | 1 | — | One table containing `<td>Sample</td>` |
+| `TD > P` | Undefined | 1 | Empty (`g8b6`) |
+| `TD > Span` | Undefined | 1 | Empty (`g8b6`) |
+
+In all three cases `page.GetText()` and `doc.GetStructTree()?.GetText()`
+return `Sample`. With only a child page, `page.GetTables()` returns no
+tables and both HTML fragments and Markdown lose the text.
+
+To check pairing, insert an empty `Table` before two single-cell tables
+with directly tagged text `A & B` and `C < D`. The output should contain
+exactly two tables in order with `A &amp; B` and `C &lt; D`.
+
+### Compare document and page rows
+
+For independent grids, draw the [AutoTag example](../../../README.md#export-a-tagged-table-to-html)
+once per page, changing the second data row to Pens and 4. After tagging
+and reopening, the document has two tables. Each page has one with the
+correct item. Neither table has a page of its own.
+
+Then use [one authored table spanning two pages](2026-12-18-authoring.md#tagged-table-authoring).
+Count `tr` elements and check the item names in each output.
+
+| Export | Rows | Items |
+|---|---:|---|
+| `doc.ToHtml({ fragment: true })` | 5 | Maps, Pens, Pads |
+| `page.ToHtml({ fragment: true })` on either page | 5 | Maps, Pens, Pads (`hz7m`) |
+| Split bundle, `page-1.html` | 3 | Maps, Pens |
+| Split bundle, `page-2.html` | 2 | Pads |
+
+Both printed headers belong in the document export. In the [split bundle](../../../README.md#export-table-rows-by-page)
+each page should have one. Check the page filter passed to `tableFromStruct`
+in [the document model](../../../src/docmodel.ts) if the outputs diverge.
+
 ## Ruled cards and tables
 
 Issue `b96c` fixed geometry detection shared by extraction, tagging and

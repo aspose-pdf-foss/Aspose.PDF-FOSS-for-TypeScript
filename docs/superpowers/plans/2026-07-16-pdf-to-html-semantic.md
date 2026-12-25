@@ -2,6 +2,9 @@
 
 > `6g6o` · Semantic HTML builds a [tagged table](../../../README.md#export-a-tagged-table-to-html)
 > from its element. Its cells can supply the only page references.
+> Check [cell descendants](../notes/2026-12-19-semantic-figures-and-tables.md#check-where-the-page-is-recorded)
+> and [rows spanning two pages](../notes/2026-12-19-semantic-figures-and-tables.md#compare-document-and-page-rows)
+> separately from the original single-page case.
 
 > **Current behaviour (`btqp`, `b96c`).** Tagged figures include each
 > encodable image and describe the group once. An untagged card border

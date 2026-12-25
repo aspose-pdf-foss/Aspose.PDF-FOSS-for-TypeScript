@@ -47,6 +47,8 @@ Two independent tracks over the existing metrics infrastructure:
 - **Symbol and ZapfDingbats.** [Their AFM tables](2026-06-17-form-appearance-generation-design.md#standard-14-metrics-metricsts)
   cover the built-in byte codes (`5qz`). Text authoring by name uses
   WinAnsi and is limited to the twelve Latin faces.
+  [Check advances and extracted characters separately](../notes/2026-12-19-proof-sheets-and-text.md#symbol-and-zapfdingbats)
+  when reading existing symbol-font text.
 - **`AddTextBlock` returns the overflow remainder.** Flowing into a fixed-height
   box, layout stops when the next line would cross the box bottom and returns the
   unconsumed text (`string | null`). Callers chain the remainder onto the next

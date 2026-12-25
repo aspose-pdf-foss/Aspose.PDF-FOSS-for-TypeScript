@@ -4923,7 +4923,8 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   1-bit `/ImageMask` stencil with optional alternate text and layer.
   [Code 128](README.md#encode-control-characters-in-code-128) accepts all
   ASCII characters, using automatic A/B/C selection and single-character
-  shifts. The geometry models work independently of PDF. (`66f`, `81g`)
+  shifts. The geometry models work independently of PDF. [QR sizing](README.md#fit-a-qr-code-to-a-label)
+  includes quiet zones inside the placement rectangle. (`66f`, `81g`)
 
 - **[Annotation and form appearances in the renderers](README.md#preview-annotations-and-widgets)** — `ToImage` and `ToSvg` composite each visible annotation's `/AP /N` through the same Form-XObject path as page content, so both backends get it from one rule set (`{ annotations: false }` opts out). The visibility predicate and placement are shared with flatten, which is what makes rendering, search and flattening agree about which annotations draw. (`57b`)
 
@@ -4958,7 +4959,9 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   embedding. Short deltas and repeated flags reduced the reconstructed
   Liberation Sans `glyf` table from 346,100 to 266,882 bytes (`8me`).
   The [WOFF2 fixtures](test/fixtures/fonts/PROVENANCE.md#woff2-fixtures)
-  exercise outlines, horizontal metrics and CFF input. `Save` writes
+  exercise outlines, horizontal metrics and CFF input.
+  [Compare the saved fonts](docs/superpowers/notes/2026-12-18-font-sourcing.md#compare-input-fonts-with-the-pdf-and-html-output)
+  before and after fixed HTML export. `Save` writes
   [CFF subsets](README.md#check-an-opentype-cff-subset) as `CIDFontType0C`.
   For the Nimbus Sans label “Café prices”, the CFF program shrinks from
   855 glyphs to 12 including `.notdef`. If subsetting fails, the writer
@@ -4980,7 +4983,9 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 - **[Partial image redaction](README.md#images-under-a-redaction)** rewrites
   covered pixels. For [rotation and skew](README.md#redact-a-rotated-or-skewed-image),
-  the writer tests pixel centers against the mapped rectangle. Eligible
+  the writer tests pixel centers against the mapped rectangle. Check
+  [centers on the boundary](docs/superpowers/notes/2026-12-16-redaction-coverage.md#check-a-cut-through-pixel-centres)
+  in the saved image. Eligible
   images retain their colour space and bit depth. The RGB fallback
   handles [baseline](README.md#redact-part-of-a-baseline-jpeg) and
   [progressive JPEGs](README.md#redact-part-of-a-progressive-jpeg) and
@@ -5020,6 +5025,8 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   XObject `/OC` bindings. A [directly bound nested Form](README.md#check-a-layer-inside-a-nested-form)
   loses its resource entry and the call inside its parent. Objects drawn
   only in removed blocks are deleted. Other shared draws survive.
+  [Check shared annotation appearances](docs/superpowers/notes/2026-12-19-layer-removal.md#check-shared-xobjects)
+  when the last page draw disappears.
   For indirect membership dictionaries in page
   `/Properties`, removal prunes both `/OCGs` and nested `/VE` expressions.
   It drops newly empty dictionaries and their mappings. [Form properties
@@ -5111,6 +5118,8 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   cells. [Resize or scale](README.md#resize-or-scale-a-page) changes existing
   pages. Use zero-based indices for [logical labels](README.md#read-and-write-page-labels)
   and one-based page numbers for [named destinations](README.md#manage-named-destinations).
+  [Check hidden layers](README.md#keep-hidden-layers-off-a-stamp-or-sheet)
+  before copying artwork and [set destinations on the new sheets](README.md#point-a-destination-at-a-proof-cell).
   (`639`, `cyiw`)
 
 - **Redaction and content editing** — [Search page text](README.md#search-text)

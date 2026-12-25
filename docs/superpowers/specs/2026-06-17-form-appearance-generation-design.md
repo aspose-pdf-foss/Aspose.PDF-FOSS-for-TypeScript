@@ -11,12 +11,10 @@ Phase 1 drawing primitives and the existing `form.ts` field model.
 
 ## Problem
 
-Filling an AcroForm field today sets `/V` and flips the AcroForm
-`/NeedAppearances` flag, delegating the visual rendering to the PDF viewer.
-Viewers that ignore the flag (or rasterizers, print pipelines, and flattening)
-show stale or empty fields. Phase 2b generates the field **appearance streams**
-(`widget /AP /N`) ourselves so a filled form renders identically everywhere and
-`/NeedAppearances` can be dropped.
+The original fill path set `/V` and delegated rendering to the viewer
+through `/NeedAppearances`. A viewer that ignored the flag could show
+a stale or empty field. Phase 2b added normal widget appearances
+(`/AP /N`) for display, printing and flattening.
 
 ## Scope
 
@@ -173,6 +171,11 @@ are the corresponding short names.
   multiplies by the point size. `measureWinAnsi` uses Helvetica.
 - Both symbol-font tables contain nonzero entries at `0x20–0x7E`,
   `0xA1–0xEF` and `0xF1–0xFE`. Other entries are zero.
+
+When checking saved appearance text, use an explicit PDF width if
+present. Without `/Widths`, a usable embedded advance takes precedence
+over the AFM fallback. [Check both layout and extraction](../notes/2026-12-19-proof-sheets-and-text.md#symbol-and-zapfdingbats).
+The byte that selects a check mark can still extract as `4` (`lh8y`).
 
 For a synthesized button, `glyphBody` sets the font size to 80% of
 the shorter local box dimension. Its horizontal origin is half the

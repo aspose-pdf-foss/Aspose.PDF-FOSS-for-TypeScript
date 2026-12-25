@@ -171,6 +171,18 @@ against these measured advances at 9 pt.
 | Symbol | `(A)`, `(a)` | 6.498, 5.679 |
 | ZapfDingbats | `(4)`, `(l)` | 7.614, 7.119 |
 
+Repeat with `<4161> Tj` in Symbol and `<346C> Tj` in ZapfDingbats.
+The pairs measure 12.177 and 14.733 pt. Insert `80 Tz` after `Tf` to
+get 9.7416 and 11.7864 pt. Compare with a tolerance for rounding.
+As a control, set `/FirstChar` and `/LastChar` to 65 for Symbol or 52
+for ZapfDingbats, with `/Widths [500]`. Save, reopen and measure only
+the first byte at normal scale. Both advances should now be 4.5 pt.
+
+Also check `GetText()` and `Search()` on the pairs. The current reader
+returns `Aa` and `4l` in the absence of an explicit mapping. It finds
+the Latin A but misses U+0391 and U+2714 in their respective fonts
+(`lh8y`). A correct width alone cannot verify the character mapping.
+
 [The metrics tests](../../../test/metrics.test.ts) check all 256 slots
 in each face. Each table has 188 positive advances. The other slots
 are zero. [Form appearance tests](../../../test/form-appearance.test.ts)

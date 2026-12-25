@@ -65,7 +65,10 @@ function writeSfnt(version: number, tables: { tag: string; data: Uint8Array }[])
   return out;
 }
 
-/** Unwrap WOFF (per-table zlib) or WOFF2 (brotli + transforms) to raw sfnt. */
+/** Unwrap a single face for parseSfnt. WOFF inflates tables individually.
+ *  WOFF2 reads one Brotli block and reconstructs transformed glyf, loca
+ *  and hmtx when present. CFF outlines pass through the block unchanged.
+ *  The reconstructed program feeds the same subsetter as a direct sfnt. */
 export function sfntFromWoff(bytes: Uint8Array, limits: LoadLimits = LoadLimits.defaults): Uint8Array {
   const sig = ((bytes[0] << 24) | (bytes[1] << 16) | (bytes[2] << 8) | bytes[3]) >>> 0;
   if (sig === SIG_WOFF1) return decodeWoff1(bytes, limits);

@@ -63,7 +63,8 @@ The bd acceptance criteria are updated to match.
 | File | Phase | Responsibility |
 |---|---|---|
 | `src/html.ts` | 1 | Entry points, document shell (doctype/head/CSS), escaping, mode dispatch |
-| `src/htmlsemantic.ts` | 1 | Tagged StructTree walk; untagged heuristic fallback |
+| `src/docmodel.ts` | 1 | Build semantic nodes from the structure tree or inferred page layout |
+| `src/htmlsemantic.ts` | 1 | Serialize semantic nodes, including table cells and their assets |
 | `src/htmlfixed.ts` | 2 | `HtmlSink implements RenderSink` — SvgSink backdrop + positioned spans |
 | `src/htmlfont.ts` | 2 | PDF font → CSS stack + weight + style; dedup into CSS classes |
 
@@ -190,7 +191,7 @@ a tag:
 | `L` | `ul` |
 | `LI` | `li` |
 | `Lbl`, `LBody` | inline content of the `li` |
-| `Table` | `extractTaggedTables` → existing `Table.toHtml()` |
+| `Table` | `tableFromStruct` on this element, then `Table.htmlWithAssets` |
 | `Figure` | `img` with `Alt` as `alt` |
 | `Link` | `a` |
 | `Span` | `span` |
@@ -203,12 +204,17 @@ attribute when it differs from the enclosing element's.
 The structure tree spans pages, so `Document.ToHtml()` walks it **once** rather
 than per page — an element crossing a page break stays a single element.
 
-`Page.ToHtml()` on a tagged document walks the same tree but keeps only the
-subtrees that contribute content to this page, using `StructElement.Page` (which
-already resolves `/Pg` up the ancestor chain). An element with no page-bearing
-content is pruned; an element spanning this page and others is emitted with only
-this page's content. Ancestors of a kept element are retained so nesting
-survives — a `P` inside a `Sect` stays inside its `Sect`.
+`Page.ToHtml()` walks the same tree and keeps ancestors of content on
+the requested page. For a table, [the document model](../../../src/docmodel.ts)
+passes the current element to [`tableFromStruct`](../../../src/tablestruct.ts).
+This preserves order even if an earlier element has no rows. Without
+an explicit page filter, the first resolvable cell or the table itself
+can identify the page. A cell map enables a descendant lookup as well.
+
+Check [where the page is recorded](../notes/2026-12-19-semantic-figures-and-tables.md#check-where-the-page-is-recorded)
+when only cell descendants own text (`g8b6`). For a table spanning pages,
+the direct page call can include all rows. [Compare split bundle files](../notes/2026-12-19-semantic-figures-and-tables.md#compare-document-and-page-rows)
+with the direct fragments (`hz7m`).
 
 ### Untagged
 

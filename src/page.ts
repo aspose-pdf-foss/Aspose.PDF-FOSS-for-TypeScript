@@ -573,7 +573,8 @@ export class Page {
   }
 
   /** Image resources on this page and in nested Form XObjects, one handle
-   *  per resource entry. Returns [] when none. Use GetImagePlacements for
+   *  per resource entry, including unused names and aliases. Compare
+   *  ImageInfo.Stream to identify aliases. Use GetImagePlacements for
    *  individual draws and InlineImages for inline image operators. */
   get Images(): ImageInfo[] {
     return collectImages(this.doc, this.Resources, this);
@@ -783,7 +784,8 @@ export class Page {
   /** Replace page text, including hidden layers, and return the number of
    *  matches backed by glyphs. The default positioning can leave gaps or
    *  overlaps. Use `adjust` to shift following text, redistribute word
-   *  spacing or reflow the affected paragraphs.
+   *  spacing or reflow the affected paragraphs. A region filters matches,
+   *  but editing a reused Form can also change another draw on this page.
    *  By default the matched font is tried first. `matchRegisteredFonts`
    *  and `fallbackFonts` can supply missing glyphs. An undrawable character
    *  throws `UnsupportedFeatureError` unless `onUndrawable` is supplied
@@ -1112,6 +1114,8 @@ export class Page {
   /** Export this page as HTML. Semantic mode keeps the ancestors of tagged
    *  content on this page or infers structure from layout on untagged input.
    *  A table can belong to this page through its cells alone.
+   *  A tagged table spanning several pages can include rows from other
+   *  pages. Compare Document.ToHtmlBundle({ split: true }) for page rows.
    *  For a figure spanning pages, only this page's marked images qualify.
    *  A tagged figure can retain its description without an image source.
    *  Fixed mode positions vertical glyphs individually using PDF metrics.
@@ -1232,9 +1236,11 @@ export class Page {
    *  space). `spec` selects Code 128, Code 39, EAN-13, UPC-A, EAN-8, QR, PDF417
    *  or Data Matrix. Rendered as filled vector rectangles by default, or a 1-bit
    *  `/ImageMask` stencil with `{ render: 'raster' }`. The rectangle is
-   *  [x, y, width, height] including any quiet zone. A layer controls
-   *  only the bars or matrix. Use `tag`, `alt` or
-   *  `artifact` to mark the symbol and its optional label together. */
+   *  [x, y, width, height] including any quiet zone. Supply four finite
+   *  values with positive dimensions. QR placement centres a square.
+   *  A layer from this document controls only the bars or matrix.
+   *  Use `tag`, `alt` or `artifact` to mark the symbol and its optional
+   *  label together. */
   AddBarcode(spec: BarcodeSpec, rect: [number, number, number, number], opts?: AddBarcodeOptions): void {
     addBarcode(this.doc, this, spec, rect, opts ?? {});
   }
@@ -1289,7 +1295,9 @@ export class Page {
   }
 
   /** Copy page content and resources from this or another document into a
-   *  Form XObject. Annotations and widgets stay on the source. The artwork
+   *  Form XObject. Annotations and widgets stay on the source. Hidden
+   *  artwork can become visible without the source layer configuration.
+   *  For a static view, flatten layers on a working copy first. The artwork
    *  follows the source page's clockwise rotation plus any extra `rotate`.
    *  It fills `rect` or this page's CropBox, stretching if proportions differ.
    *  The default draws on top. Use `mode: 'underlay'` to draw behind.
@@ -1325,8 +1333,9 @@ export class Page {
   /** Immediately redact rectangles `[x0, y0, x1, y1]` in PDF user space.
    *  Remove intersecting glyphs, covered image pixels and supported painted
    *  paths, then paint an opaque marker. A rotated or skewed image uses
-   *  pixel centers inside or on the mapped rectangle. Axis-aligned scaling
-   *  and translation round coverage out to whole pixels.
+   *  pixel centers inside or on the mapped rectangle. Rounding can miss
+   *  a center on an edge (xf1h). Verify the stored samples after saving.
+   *  Axis-aligned scaling and translation round out to whole pixels.
    *  Partial JPEG coverage requires decoding the image, including all
    *  progressive scans. Covered pixels become opaque black regardless of
    *  marker colour. The replacement uses Flate-compressed 8-bit DeviceRGB

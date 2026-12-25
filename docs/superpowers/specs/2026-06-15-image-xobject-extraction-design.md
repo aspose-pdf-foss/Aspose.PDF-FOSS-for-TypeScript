@@ -24,7 +24,13 @@ through its owning document and exposes the live stream dictionary as
 | `Bits` | Bits per component. The default is one for a stencil and eight otherwise. |
 | `ColorSpace` | Name, first name of a colour-space array, or an empty string. |
 | `Filter` | Last filter in the chain, or `undefined`. |
-| `RawData` | Stored bytes, including filters preceding the image codec. |
+| `Stream` | Live stream. Compare object identity within a document to recognize aliases. |
+| `RawData` | Live stored bytes, including filters preceding the image codec. |
+
+For a JPEG with no outer filter or mask, decoding and file export may
+reuse the underlying array. Make a copy with `new Uint8Array(bytes)`
+before changing it. The [fixture checks](../notes/2026-12-17-image-placement-and-raster-tools.md#enumerate-image-resources)
+compare this case with Flate-wrapped DCT data.
 
 ## Walk
 

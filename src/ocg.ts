@@ -1053,6 +1053,8 @@ export class OptionalContent {
    *  including resource names and Do operators inside nested Forms.
    *  For draws inside deleted blocks, retain shared XObjects still drawn
    *  on another page or elsewhere on this page, including inside Forms.
+   *  A Form used only by an annotation appearance after removal can
+   *  lose its stream. Check surviving appearances after saving.
    *  Clear matching membership bindings on surviving XObjects.
    *  Page /Resources /Properties names pointing straight to the deleted
    *  group are removed, even without an intervening /OCMD. An indirect
@@ -1061,7 +1063,8 @@ export class OptionalContent {
    *  mappings to the dictionary and the object itself are removed.
    *  Direct dictionary values and Form-local properties can retain
    *  unresolved references after removal. To hide a layer
-   *  while keeping its content, set `layer.Visible = false`. */
+   *  while keeping its content, set `layer.Visible = false`. Pass only
+   *  a layer from this document. Foreign references can match local objects. */
   RemoveLayer(layer: Layer): void {
     const p = this.ocProps();
     if (!p) return;

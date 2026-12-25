@@ -906,7 +906,8 @@ const ESTIMATED_WIDTH = 500;
  * without a single WinAnsi mapping keeps the 500-unit estimate.
  *
  * Symbol and ZapfDingbats keep their built-in encodings and their tables are
- * indexed by the raw code. The Latin faces' tables are indexed by WinAnsi code,
+ * indexed by the raw code. This width lookup is independent of the extracted
+ * character (lh8y). The Latin faces' tables are indexed by WinAnsi code,
  * which the font's own encoding — `/MacRomanEncoding`, a `/Differences` name,
  * anything — reaches through the Unicode `simple` already resolved for decoding.
  */

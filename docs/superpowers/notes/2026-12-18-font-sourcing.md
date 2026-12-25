@@ -38,6 +38,35 @@ extracts `Café prices` on both paths.
 | [Liberation Mono Italic](../../../test/woff2-hmtx-real.test.ts) | Confirm transform version 1 in the directory. Compare every byte of `hmtx` with the original, including trailing bearings. |
 | [Nimbus Sans Regular](../../../test/woff2-cff-real.test.ts) | Check the `OTTO` signature, CFF charstrings and advances. This file bypasses TrueType outline reconstruction. |
 
+### Compare input fonts with the PDF and HTML output
+
+Measure `Café prices` at 18 pt using the registered handle. On the
+reopened page compare the horizontal fragment's right and left x
+coordinates. The stored widths can round differently. Inspect the
+descendant font and its descriptor, then pass the same PDF to
+[`exportWithFonts`](../../../README.md#embed-fonts-in-fixed-html).
+
+| Input face | Measured pt | Reopened advance, pt | PDF descendant | Bundle WOFF bytes |
+|---|---:|---:|---|---:|
+| Liberation Sans Regular | 91.037109375 | 91.026 | `CIDFontType2` | 4,352 |
+| Liberation Mono Italic | 118.8193359375 | 118.800 | `CIDFontType2` | 4,720 |
+| Nimbus Sans Regular | 91.026 | 91.026 | `CIDFontType0` | 1,472 |
+
+These are observations for this label. The first two descriptors
+use `/FontFile2`. Nimbus uses `/FontFile3` with subtype `CIDFontType0C`.
+Register the bytes at `bundle.files.get(fontFiles[0])` on a new document.
+All three generated WOFF files reproduced the original measured advance
+and extracted label after another save. For a separate WOFF 1 control,
+pass the Nimbus OTF through [`wrapWoff1`](../../../test/helpers/build-woff.ts).
+It also measures 91.026 pt. See [the character map checks](2026-12-18-html-export.md#verify-the-character-map)
+before trying a label with ligatures.
+
+For `4p5q`, use `wrapWoff1(buildCompositeTtf())`. Change only the
+stored `hmtx` entry's original length from 12 to 11. The loader currently
+accepts it. On a fresh copy, setting both `head` lengths to 2 lets a
+native `RangeError` escape. Keep these cases separate from the
+[decompression limits](../../../test/limits-inputs.test.ts).
+
 ### Liberation Sans reconstruction
 
 For `da9`, verify the [source and WOFF2 hashes](../../../test/fixtures/fonts/PROVENANCE.md#liberationsans-regularwoff2)

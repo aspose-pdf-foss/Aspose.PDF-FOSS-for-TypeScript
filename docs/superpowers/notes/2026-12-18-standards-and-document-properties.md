@@ -37,6 +37,18 @@ in [the conversion tests](../../../test/pdfaconvert.test.ts). Open
 Save in full, check the first eight bytes and reopen. No `Version` error
 should appear in `ValidatePdfA('1b').Errors`.
 
+Repeat with a 1.7 header and an existing catalog `/Version /1.4`, then
+with a 2.0 header and no catalog version. Both full saves should start
+with `%PDF-1.4`. Check the `Version` action in `conversion.applied` too.
+An exact catalog match skips the write, even if the input header differs.
+
+On the matching-header fixture, try `Save({ compressed: true })` as a
+negative control. The header and reopened catalog both say 1.5 and
+`ValidatePdfA('1b')` reports `Version`. The live document stays at 1.4.
+Save it again with ordinary settings and then with `linearized: true`.
+Both outputs reopen at 1.4 and pass. This isolates the writer's
+minimum version from the converter's target.
+
 The [README helper](../../../README.md#check-the-saved-pdfa-version) returned
 `%PDF-1.4` for `'1b'`, `%PDF-1.7` for `'2b'` and `'3b'`, and `%PDF-2.0`
 for `'4'` with the corresponding part fixtures. Each reopened `Version`

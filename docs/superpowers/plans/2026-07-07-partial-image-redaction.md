@@ -4,6 +4,8 @@
 > only to `coveredPixelBox`. All partial edits use `coveredPixelRegion`.
 > See [rotation and skew](../specs/2026-07-07-partial-image-redaction-design.md#rotation-and-skew)
 > and [expected rows after a full save](../notes/2026-12-16-redaction-coverage.md#rotated-and-skewed-images).
+> [Test the boundary](../notes/2026-12-16-redaction-coverage.md#check-a-cut-through-pixel-centres)
+> on both a 4 × 4 and a 5 × 5 image (`xf1h`).
 
 > **Historical plan.** The original XObject restrictions below predate [inline redaction](../specs/2026-07-08-partial-inline-image-redaction-design.md), including stencil support in `2zs`.
 > For `357`, check [the surviving draw](../../../README.md#check-two-placements-of-an-inline-image) when a Form repeats.

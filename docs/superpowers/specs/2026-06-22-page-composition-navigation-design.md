@@ -49,7 +49,7 @@ Two tracks over one new foundation:
 
 ```ts
 // Internal import used for stamps and imposed pages.
-function importPageAsXObject(target: Document, src: Page): PdfRef
+function importPageAsXObject(target: Document, src: Page, formMatrix?: Matrix): PdfRef
 ```
 
 Algorithm:
@@ -70,9 +70,14 @@ Algorithm:
    - `/Resources` contains the copied graph.
 4. Allocate and return the XObject `PdfRef` in `target`.
 
-A clone is produced per import call; callers that place the same source on many
-pages call once and reuse the returned ref (the XObject is shared, the `Do` is
-repeated).
+One import makes one clone. Multiple placements can reuse that Form
+through separate `Do` operators. An explicit `formMatrix` supplies the
+transform for a caller that has already planned the displayed geometry.
+
+The page resource graph can reference optional content without carrying
+the catalog's visibility settings. [Check hidden artwork](../notes/2026-12-19-composition-and-navigation.md#check-hidden-artwork-after-import)
+after import (`ll8g`). Flatten the desired layer view on a copy before
+making static sheets or stamps.
 
 ### Underlay support (`pagecontent.ts` extension)
 
@@ -124,13 +129,11 @@ interface OverlayOptions {
 }
 ```
 
-Convenience over `StampWith` for the common "letterhead / watermark / background
-on every page" case. When `src` is a `Document`, its **first page** is used (a
-single-page stamp source is the norm; document arg is sugar so callers need not
-write `src.Pages[0]`). The source page is imported **once** and the shared
-XObject ref is placed on each target page (register per target page's resources,
-reuse the same object). Cross-document import leaves the source document
-untouched.
+When `src` is a document, `Overlay` imports the first page. It registers
+one shared Form on each target and draws once per selected entry.
+Repeating a page number repeats the drawing. Cross-document import
+leaves the source unchanged. Check opacity before either placement call.
+Values outside 0–1 can pass through unchecked (`030e`).
 
 ### A3 — `doc.NUp`
 
@@ -202,6 +205,8 @@ interface PageLabel {
 - `SetPageLabels` validates and writes a fresh number tree under
   `/Root /PageLabels` (sorted by `startIndex`; first range must start at 0 or a
   `RangeError` is thrown). An empty array removes `/PageLabels`.
+  Supply distinct indices and positive integer `start` values. The
+  writer currently accepts duplicates and fractional starts (`m8xc`).
 - `PageLabelFor` resolves a page index to its rendered label
   (`prefix + numeral(style, start + offset)`), with `decimal`/`roman`/`Roman`/
   `alpha`/`Alpha` numeral formatting. `none` or omitted style gives the
@@ -251,6 +256,10 @@ interface NamedDestination { name: string; dest: PageDest; }
 - `ResourceLimitError` can propagate while copying a nested resource graph.
 
 ## Testing strategy
+
+For `64rc`, [compare the same edited input](../notes/2026-12-19-composition-and-navigation.md#compare-edited-pages-with-their-proof-sheets)
+through a stamp and a two-column proof. Check the printed widget
+appearance before adding [sheet labels and a new view](../../../README.md#point-a-destination-at-a-proof-cell).
 
 Per-issue vitest TDD with programmatic fixture builders in `test/helpers/`:
 

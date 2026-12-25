@@ -113,12 +113,15 @@ export class ImageInfo {
   /** Effective codec filter name (last in a filter chain), or undefined. */
   get Filter(): string | undefined { return filterName(this.doc, this.Dict); }
 
-  /** Original encoded stream bytes, including any filters preceding the
-   *  image codec. A JPX stream can still be wrapped in Flate. */
+  /** Live encoded stream bytes, including any filters preceding the
+   *  image codec. A JPX stream can still be wrapped in Flate. JPEG
+   *  passthrough can share this array with Decode() and Save().bytes.
+   *  Copy with `new Uint8Array(image.RawData)` before modifying it. */
   get RawData(): Uint8Array { return this.stream.raw; }
 
   /** Decode the filter chain. DCTDecode passes encoded JPEG bytes through,
-   *  including 12-bit DCT data. Rendering and partial redaction decode
+   *  including 12-bit DCT and Adobe CMYK or YCCK files. The byte count
+   *  is the JPEG length. Rendering and partial redaction decode
    *  that data to 8-bit samples. After partial redaction, inspect the
    *  replacement on the reopened page. An 8-bit Flate RGB replacement
    *  decodes to three bytes per pixel, starting with the top row.

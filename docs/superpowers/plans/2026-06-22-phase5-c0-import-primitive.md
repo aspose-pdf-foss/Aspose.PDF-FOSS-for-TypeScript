@@ -2,6 +2,8 @@
 
 > Historical plan for `639.2`. For current resource, rotation and underlay
 > checks, see [import and place a page](../notes/2026-12-19-composition-and-navigation.md#import-and-place-a-page).
+> [Check layer visibility](../notes/2026-12-19-composition-and-navigation.md#check-hidden-artwork-after-import)
+> when the resources include optional content (`ll8g`).
 > The matrix and test below include the `eibe` correction from `0f8d932a`.
 > [Rendered sheets](../../../test/compose-rotation.test.ts) verify the direction of both quarter turns.
 

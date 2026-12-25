@@ -222,6 +222,8 @@ U = 3 from their reversal. Verify AC threshold sensitivity separately.
 For `66o`, [check both Adobe transforms](docs/superpowers/notes/2026-12-17-scanned-images-and-embedded-fonts.md#adobe-cmyk-and-ycck)
 against `synth-cmyk.raw`. Inspect the first four decoder samples before
 PDF colour mapping. `ImageInfo.Decode()` returns the encoded JPEG.
+[Check rendering and partial redaction](docs/superpowers/notes/2026-12-17-scanned-images-and-embedded-fonts.md#compare-cmyk-image-outputs)
+separately. A custom CMYK `/Decode` can be ignored in both paths (`7dx3`).
 
 For `kec`, compare [the original JP2 and J2K ramp](docs/superpowers/notes/2026-12-16-jpx-acceptance.md#check-the-original-decoder)
 by comparing `ImageInfo.Decode()` and the `data` field of `DecodeJpx()`.
@@ -305,10 +307,16 @@ before and after flattening, including explicit zero and one.
   trace a match to its original stream and compare the results of redacting,
   flattening and replacing text. Reopen a standalone save and check both
   decoded content and object references. A painted box can conceal live text.
+  [Compare page text, annotations and fields](docs/superpowers/notes/2026-12-19-content-editing.md#compare-edits-on-the-same-input)
+  on fresh copies. For a regional replacement, check sibling invocations
+  of the same Form even when the count is one (`eyrd`).
 - [Composition and navigation checks](docs/superpowers/notes/2026-12-19-composition-and-navigation.md)
   compare a stamp with a fitted N-up cell and check which boxes and
   interactive objects move. Verify label ranges and named destinations
   against the same physical page after saving.
+  [Compare edits before composition](docs/superpowers/notes/2026-12-19-composition-and-navigation.md#compare-edited-pages-with-their-proof-sheets)
+  (`64rc`). Check the widget's appearance and the sheet's new navigation
+  separately from the source field and destination.
 
 ### Text stamping, layout and embedded fonts (b3y, 8u8, gnr)
 
@@ -1628,6 +1636,8 @@ Source (`src/`):
   **Image resources (`5ua`).** `collectImages` visits each `/XObject`
   dictionary once, including nested Forms. Keep each named image entry
   even if no operator draws it or another key aliases its stream.
+  Compare `ImageInfo.Stream` identity within one document. JPEG passthrough
+  can share the stored byte array with `Decode()` and `Save().bytes`.
   [Check masks and codec output](docs/superpowers/notes/2026-12-17-image-placement-and-raster-tools.md#enumerate-image-resources).
   `Page.GetImagePlacements` measures each draw along the two transformed image
   axes. The content visitor's rectangle supplies page-space bounds. Only the
@@ -5903,6 +5913,9 @@ Source (`src/`):
   shifts and adjacent controls with [the symbol values](docs/superpowers/notes/2026-12-18-authoring.md#barcode-symbols-and-labels).
   `decode128` shares the pattern table and skips the checksum.
   **Placement (`66f`).** Reserve quiet zones inside the supplied rectangle.
+  [Count modules and sample centres](docs/superpowers/notes/2026-12-18-authoring.md#measure-barcode-modules)
+  before comparing pixels. A linear mask has one row. QR rows include
+  the quiet zone and each row ends on a byte boundary.
   The vector optional-content block or raster mask's `/OC` covers the
   symbol alone. [Check label survival after layer removal](docs/superpowers/notes/2026-12-18-authoring.md#barcode-layer-removal)
   (`l2x9`) separately from structure marking.
@@ -6624,6 +6637,8 @@ Source (`src/`):
   check (`0x34`) and circle (`0x6C`) using their individual advances.
   [Compare the saved advances](docs/superpowers/notes/2026-12-19-proof-sheets-and-text.md#symbol-and-zapfdingbats)
   with the font size and the applicable PDF widths.
+  Test character mapping separately. A correct AFM advance can accompany
+  a Latin extraction of the symbol byte (`lh8y`).
   **Clipping (`xv8`).** `generateFieldAppearance` adds `clipOps` to text
   and choice bodies after `mkOps`. Keep the text clip inside `/Tx` with
   the value so viewers can replace both. Use the local widget dimensions
@@ -8659,7 +8674,9 @@ Source (`src/`):
   axis-aligned helper rounds outwards. For rotation and skew, each
   selected pixel center must lie in or on the mapped quadrilateral.
   [Check reopened samples](docs/superpowers/notes/2026-12-16-redaction-coverage.md#rotated-and-skewed-images)
-  before trusting the marker.
+  before trusting the marker. [Test a boundary at x = 10](docs/superpowers/notes/2026-12-16-redaction-coverage.md#check-a-cut-through-pixel-centres)
+  on the 5 × 5 quarter turn. Inverse rounding can exclude the top row
+  for both inline and XObject images (`xf1h`).
   **Partial inline images (`357`).** Keep the replacement in the content
   stream. `inlineImageToStream` expands the dictionary for decoding.
   `reencodeRedactedInline` preserves eligible samples outside the edit
@@ -8815,6 +8832,10 @@ Source (`src/`):
   transforms existing content only with `scaleContent: true`. `Scale`
   multiplies content and page boxes by the same factor. Use `ResizePages`
   to update interactive geometry as well.
+  [Check hidden artwork](docs/superpowers/notes/2026-12-19-composition-and-navigation.md#check-hidden-artwork-after-import)
+  (`ll8g`). Copying the page resource graph alone loses the source layer
+  configuration. Test repeated target numbers and out-of-range opacity
+  (`030e`) separately from the placement matrix.
   **booklet.ts** is
   the pure saddle-stitch model behind `Document.Booklet` — padding to a multiple
   of 4, the sheet-ordering permutation, signatures, and cell geometry including
@@ -8859,6 +8880,9 @@ Source (`src/`):
   stripping blocks and draws from pages and Forms. Then rescan surviving
   `Do` operators across pages and invoked Forms before deleting resources
   that lost a draw. [Check both exclusive and shared uses](docs/superpowers/notes/2026-12-19-layer-removal.md#check-shared-xobjects).
+  An annotation appearance can reference a Form without a page draw
+  (`76s1`). [Test layer ownership](docs/superpowers/notes/2026-12-19-layer-removal.md#check-layer-ownership)
+  in two documents with the same object numbers (`mhn8`, `2io5`).
   **Nested Forms (`7kf`).** Follow each Form's own `/Resources /XObject`.
   Use a separate visited set per pass. For a directly bound inner Form,
   [check the outer stream and its resources](docs/superpowers/notes/2026-12-19-layer-removal.md#check-a-nested-form).
@@ -9377,6 +9401,8 @@ Source (`src/`):
   `parseSfnt` to `sfntFromWoff`. Keep the three independent WOFF2 cases
   separate. Liberation Sans exercises `glyf`, Liberation Mono Italic
   exercises transformed `hmtx` and Nimbus Sans takes the CFF path.
+  [Compare the saved programs and HTML assets](docs/superpowers/notes/2026-12-18-font-sourcing.md#compare-input-fonts-with-the-pdf-and-html-output).
+  Check stored lengths separately from decompression bounds (`4p5q`).
   For `da9`, [compare 16 tables exactly](docs/superpowers/notes/2026-12-18-font-sourcing.md#liberation-sans-reconstruction)
   and inspect `head`, `glyf` and `loca` separately.
   **Invariant (`8me`)** — Rebuild compact `glyf` records with short deltas,
@@ -10127,6 +10153,9 @@ Source (`src/`):
   A supplied cell map also allows `figurePage` as a fallback. Keep this
   separate from `taggedTableSlices` for extraction and Excel. The
   [HTML tests](test/html.test.ts) exercise both authored and inferred tags.
+  Compare [page references below the cell](docs/superpowers/notes/2026-12-19-semantic-figures-and-tables.md#check-where-the-page-is-recorded)
+  (`g8b6`) and [per-page row selection](docs/superpowers/notes/2026-12-19-semantic-figures-and-tables.md#compare-document-and-page-rows)
+  (`hz7m`) against direct cell tags and split bundles respectively.
 - **struct.ts**, **structwrite.ts**, **structattr.ts**, **structpreserve.ts**,
   **autotag.ts**, **autotagannot.ts**, **autotagheading.ts**, **autotaglist.ts**,
   **autotagfurniture.ts**, **autotaglisttable.ts**, **autotagmcid.ts**, **autotagpaint.ts**
@@ -11319,6 +11348,8 @@ Source (`src/`):
   `/Version` itself with the part target, even on a matching input header.
   Set 1.4 for part 1, 1.7 for parts 2 and 3, and 2.0 for part 4, which
   requires major version 2. [Check the saved header and revalidate](docs/superpowers/notes/2026-12-18-standards-and-document-properties.md#check-the-saved-pdfa-version).
+  For a part 1 control, compressed object streams raise the saved
+  version to 1.5 while the live catalog stays at 1.4.
   **Note (`72nc.2`):** `TransparencyBlendingSpace` gets no pass and needs none.
   `outputIntentPass` adds a PDF/A output intent whenever there is none, and
   6.2.9-2 fires only when there is none, so the rule is unreachable after
@@ -14075,6 +14106,8 @@ Source (`src/`):
   (`Attachment`) and the `/Collection` portfolio layer.
 - **pagelabels.ts** — `/PageLabels` range starts and `PageLabelFor` use
   zero-based indices. In **outline.ts**, `PageDest.page` is one-based.
+  Test duplicate range keys and nonpositive or fractional `/St` values
+  separately from lookup bounds (`m8xc`).
   **nametree.ts** writes modern `/Names /Dests` entries. A legacy `/Dests`
   entry wins a name collision in `GetNamedDestinations`. A PDF string
   reference can resolve an exact modern key first. Removal checks both.

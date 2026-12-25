@@ -248,10 +248,38 @@ columns whose RGB triples changed to zero. Rows start at the top.
 |---|---|---|---|---|---|
 | `0 100 -100 0 100 0` | `[0, 0, 50, 50]` | 0, 1 | 0, 1 | none | none |
 | `80 0 40 80 0 0` | `[40, 0, 80, 80]` | 0, 1 | 1, 2 | 1, 2 | 2, 3 |
+| `80 0 -40 80 40 0` | `[40, 0, 80, 80]` | 2, 3 | 1, 2 | 1, 2 | 0, 1 |
 
 All other components remain 120. The skewed case distinguishes a test
 of each pixel center from clearing the bounding box of the mapped cut,
 which would erase all four columns on every row.
+
+### Check a cut through pixel centres
+
+Run [`checkRotatedCut`](../../../README.md#redact-a-rotated-or-skewed-image)
+with the quarter turn above. For an N × N image initialize all 3 × N × N
+bytes to 120. The top row's centres map to page x = 50 / N. With a cut
+`[0, 0, right, 100]`, compare the saved top row with the other rows.
+
+| N | Right edge | Expected cleared rows | Observed cleared rows |
+|---:|---:|---|---|
+| 4 | 10 | None | None |
+| 4 | 12.5 | Row 0 | Row 0 |
+| 5 | 9.99 | None | None |
+| 5 | 10 | Row 0 | None (`xf1h`) |
+| 5 | 10.01 | Row 0 | Row 0 |
+
+Repeat with an inline RGB image using `/BPC 8`, `/F /AHx` and `78`
+for each sample byte. Inspect `page.InlineImages[0].Decode()` on the
+reopened page. Both paths give the same results. At N = 5, an inverse
+coordinate of 0.9 gives `(1 - 0.9) * 5` just below 0.5. The strict edge
+test can exclude a centre even when its forward position lies on the cut.
+The 0.01 pt change is a diagnostic control for these placements only.
+
+For a skewed 3 × 3 control with matrix `80 20 20 80 0 0`, the centre
+of column 2, row 2 maps to (70, 30). A cut at `[0, 0, 70, 125]`
+leaves this sample unchanged too. Inspect decoded bytes even if the
+page marker looks complete.
 
 ## Partial inline images
 

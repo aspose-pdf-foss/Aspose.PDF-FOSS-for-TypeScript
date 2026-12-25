@@ -28,7 +28,7 @@ designs describe the features that shipped.
 | **2a** | **Encrypted Save** — RC4 + AESV2/AESV3 output | `crypto.ts` (exists) | Self-contained; closes the #1 README limitation |
 | **2b** | **Form appearance generation** — render filled fields, drop `/NeedAppearances` | Phase 1 | Needs a drawing layer to paint values |
 | **3** | [Annotations and XMP metadata](2026-06-18-annotations-xmp-design.md) (`crz`) | Phase 1 for annotation appearances. XMP is independent. | [Check the saved appearances and document properties](../notes/2026-12-19-interactive-actions-and-stamps.md#phase-3-annotation-and-metadata-checks) |
-| **4** | [Redaction and editing](2026-06-19-redaction-editing-design.md) (`638`) | Phases 1–3 and text extraction | Locate, replace or remove content and flatten appearances |
+| **4** | [Redaction and editing](2026-06-19-redaction-editing-design.md) (`638`) | Phases 1–3 and text extraction | [Compare replacement, redaction and flattening](../notes/2026-12-19-content-editing.md#compare-edits-on-the-same-input) on the same input |
 | **5** | [Page composition and navigation](2026-06-22-page-composition-navigation-design.md) (`639`) | Content splicing, resource copying and destination codecs | Place pages, change geometry and manage labels and destinations |
 
 Phase 1 itself is scoped to two modules: **A — `PageGraphics`** and

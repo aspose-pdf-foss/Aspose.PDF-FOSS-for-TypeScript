@@ -13,7 +13,12 @@ exercise two conventions in `src/jpeg.ts`.
 1. For YCCK (`transform=2`), `cmyk` converts the first three components
    from YCbCr through RGB to CMY. Plain CMYK (`transform=0`) skips that step.
 2. With the Adobe marker, `cmyk` then inverts all four components,
-   including K. This happens before any PDF `/Decode` mapping.
+   including K. These are the samples compared with the raw fixture.
+
+Check the [PDF embedding and rendering paths](../notes/2026-12-17-scanned-images-and-embedded-fonts.md#compare-cmyk-image-outputs)
+separately. The reader's `ImageInfo.Decode()` passes JPEG bytes through.
+The renderer uses the decoded samples but can ignore an explicit PDF
+`/Decode` mapping (`7dx3`). The decoder-only tests cannot detect this.
 
 The earlier tests left both conventions unchecked against external bytes.
 

@@ -3,6 +3,8 @@
 > **Generation (`66f`, `81g`).** Code 128 accepts all ASCII characters,
 > including controls. A placement's `layer` covers only the bars or matrix.
 > [Compare the vector and raster results](../notes/2026-12-18-authoring.md#barcode-symbols-and-labels).
+> [Measure quiet zones and packed mask widths](../notes/2026-12-18-authoring.md#measure-barcode-modules)
+> for the current model types and the fixed-version QR example.
 
 > **Page placement (`zdae`).** [`Page.AddBarcode`](../../../README.md#generate-barcodes-and-qr-codes)
 > applies `tag`, `alt` or `artifact` to the symbol and built-in label together.

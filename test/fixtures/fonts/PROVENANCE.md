@@ -12,6 +12,10 @@ These files check the [WOFF2 reader](../../../docs/superpowers/specs/2026-07-14-
 Run `npm test -- test/woff` to use the committed bytes. The
 [direct loading checks](../../../docs/superpowers/notes/2026-12-18-font-sourcing.md#load-web-fonts-directly)
 also exercise `AddFontFile` and `AddFont` with the same label.
+The [saved program and HTML checks](../../../docs/superpowers/notes/2026-12-18-font-sourcing.md#compare-input-fonts-with-the-pdf-and-html-output)
+compare the three measured advances with newly generated WOFF assets.
+Use the original WOFF2 files for decoder tests. The HTML assets contain
+only the font programs available in the PDF.
 
 Three fixtures, two encoders, because no single encoder or font covers the
 format:

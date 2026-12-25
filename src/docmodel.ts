@@ -425,7 +425,9 @@ function* elementNodeBody(ctx: Ctx, el: StructElement): OperationSteps<DocNode |
 
   if (type === 'Table') {
     // Built from this element, not looked up by page position: a Table element
-    // need not carry /Pg, and the walk must not depend on one.
+    // need not carry /Pg, and the walk must not depend on one. Eligibility
+    // above checks the subtree. Filtering rows is a separate step. The
+    // direct page HTML path can still emit the entire table (hz7m).
     const cells = ctx.includeGlyph ? new WeakMap<TableCell, StructElement>() : ctx.origins?.tableCells;
     const table = tableFromStruct(el, ctx.resolveLink ? ctx.only : undefined, cells);
     if (!table) return undefined;
