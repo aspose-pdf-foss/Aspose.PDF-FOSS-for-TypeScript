@@ -30,9 +30,9 @@ On verification, `parseSignedData` supplies the two optional fields for
 `SignOptions.location` writes the PDF `/Location` string. It can coexist
 with the structured location in the signed attributes.
 
-## 1. API surface
+## API surface
 
-New types (exported from the package barrel alongside the other signing types):
+The package exports these types alongside the other signing types.
 
 ```ts
 export type CommitmentType =
@@ -55,7 +55,7 @@ export interface CadesAttributes {
 The `CommitmentType` union uses `(string & {})` so the six friendly names appear
 in editor autocomplete while still accepting an arbitrary dotted-OID string.
 
-## 2. DER encoding (`src/cms.ts`)
+## DER encoding (`src/cms.ts`)
 
 Both attributes are built and pushed onto `signedAttrElements` (after the
 `signing-certificate-v2` push), then ordered by the existing `sortedSet` (DER
@@ -106,34 +106,38 @@ New OID constants are added to the `OID` table in `src/asn1.ts`
 OIDs). Assembly reuses existing helpers (`attribute`, `der.sequence`,
 `der.explicit`, `der.oid`, `der.utf8String`) — no new ASN.1 primitives.
 
-## 3. Verification (`src/cms.ts` parse + `src/sigverify.ts`)
+## Reading the signed attributes
 
-`parseSignedData` scans `signedAttrs` for the two attribute OIDs and adds to its
-parsed result:
+`parseSignedData` scans `signedAttrs` for the two attribute OIDs.
 
 - `commitmentType?: string` — the inner `commitmentTypeId` OID resolved back to
   its friendly name when known, else the dotted OID string.
 - `signerLocation?: SignerLocation` — decoded `[0]/[1]/[2]` fields.
 
-`SignatureReport` (`src/sigverify.ts`) gains the same two optional fields
-(`commitmentType?: string`, `signerLocation?: SignerLocation`), populated from
-the parsed result. Absent when the signature carries no such attribute. No
-verdict fields — this is read-back only.
+[`SignatureReport`](../../../src/sigverify.ts) exposes these values
+independently of the verification verdicts. When an attribute is absent,
+the corresponding value is `undefined`.
 
-## 4. Gating and error handling
+For custom identifiers, [`readOid`](../../../src/asn1.ts) splits the
+first octet into two arcs. This misreads the combined first subidentifier
+for `2.40` and above, including multibyte values (`h8vu`).
+
+## Gating and error handling
 
 `Sign` and `Certify` require an effective subfilter of `'PAdES'` when
 either attribute would be emitted. A request to emit one with CMS raises
 `UnsupportedFeatureError`. An unrecognized commitment name that fails
-the dotted numeric check also raises `UnsupportedFeatureError`.
+the dotted numeric check normally raises `UnsupportedFeatureError`.
+The lookup includes inherited object keys, so `constructor` reaches
+the DER encoder and causes a `TypeError` (`9ou3`).
 
 An empty `cades` object, an empty location or a location containing only
 `postalAddress: []` contributes no attributes. A defined country or
 locality counts as present even when it is an empty string. Callers
 should supply one to six lines for a postal address. The encoder omits
-an empty array and does not check the upper bound.
+an empty array and does not check the upper bound (`1eww`).
 
-## 5. Verification
+## Verification
 
 Follow the [signing example](../../../README.md#sign-with-cades-attributes)
 to sign, save and reopen the PDF. The [round-trip checks](../notes/2026-12-19-document-timestamps-and-fields.md#check-cades-attributes)

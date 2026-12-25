@@ -6,10 +6,9 @@
 Issue: `10u9.4`, under epic `10u9` (Colour and raster breadth, `gap-vs-go`).
 Date: 2026-08-21.
 
-Go has `image_replace.go` and `image_remove.go`; TS has neither. An embedded
-image can be enumerated (`page.Images`) and read (`ImageInfo.Decode`), but the
-only way to get rid of one is to redact a rectangle over it, and there is no way
-at all to swap one picture for another.
+[`ImageInfo.Replace` and `Remove`](../../../README.md#replace-or-remove-an-image-resource)
+edit a resource on the page that produced the handle. Select an individual
+[placement](../../../README.md#edit-one-image-placement) to edit one draw.
 
 Nearly every part this needs is already here and separately tested:
 `EditableContent` (per-stream op model with Form-XObject copy-on-write),
@@ -28,9 +27,8 @@ removing an image XObject from a page, including one nested inside a Form
 XObject; multi-page TIFF and explicit format override on replace; opt-in
 redaction-grade resource pruning on remove.
 
-Declined with a named reason: inline `BI…EI` images (no handle for one exists —
-see **The inline gap** below); document-wide removal; preserving aspect ratio on
-replace; a `Replace(path)` overload.
+Use `page.InlineImages` for inline operators. A resource edit accepts
+bytes, keeps the placement transform and affects only its owning page.
 
 ## The three decisions
 
@@ -218,24 +216,24 @@ makes the intent readable and is a no-op on a scope already COW'd.
 already repointed the parent entry at the clone by then, so the resource edit is
 live whether or not the ops were touched.
 
-## The inline gap
+## Inline images
 
-An inline `BI…EI` image has no `/XObject` entry, so `collectImages` never sees
-one and no `ImageInfo` for one can exist. Go refuses inline removal explicitly
-(`inline images cannot be removed`); here the refusal is structural instead —
-there is nothing to call the method on.
+`10u9.10` added [inline removal](../../../README.md#remove-an-inline-image).
+`InlineImageInfo.Addr` identifies an operator by form path, stream and
+operator index. Removal checks the recorded dictionary and data before
+cutting the operator and its dedicated placement group. It leaves page
+resources alone. Re-enumerate after edits. Compound dictionary values
+can cause a false mismatch even for a fresh handle (`1rzm`).
 
-This is a real gap rather than a completed feature, and it is recorded as one:
-removing an inline image means op-list surgery `redact.ts` already performs
-(`removeImagesUnder` handles inline draws), reached through an addressing scheme
-`ImageInfo` does not have. A caller who needs it today uses `Redact` over the
-image's rect. A follow-up issue is filed rather than the gap being papered over.
+[Check the surviving images](../notes/2026-12-17-image-placement-and-raster-tools.md#recheck-image-handles-after-editing)
+after reopening a standalone save. The in-memory object map can retain
+an old stream after a resource edit (`y2ye`).
 
 ## Errors
 
 - Unrecognized or undecodable replacement bytes → `UnsupportedFeatureError`,
   from `buildImageXObject`, before any mutation.
-- A `page` index on a format with no pages → `UnsupportedFeatureError`, likewise.
+- A nonzero frame index on a single-image format raises `UnsupportedFeatureError`.
 - A handle whose stream is no longer in the page's resource tree → `RangeError`,
   matching `editcontent.ts`'s existing `XObject /X not found`.
 - A handle with no page — only reachable internally, from the JBIG2-globals
@@ -274,7 +272,7 @@ break to `imageCutSet` rather than assumed to cover the move.
 
 ## Non-goals
 
-- **Inline image removal.** Filed separately; see **The inline gap**.
+- Inline removal belongs to `InlineImageInfo`.
 - **Document-wide removal.** `doc.Pages.forEach(p => …)` is the caller's loop,
   and a handle from one page silently editing others is the reading this design
   rejected.

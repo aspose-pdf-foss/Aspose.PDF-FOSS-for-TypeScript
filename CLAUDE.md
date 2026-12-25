@@ -323,6 +323,11 @@ Use [these layout checks](docs/superpowers/notes/2026-12-19-proof-sheets-and-tex
 when changing composition, stamping or the font interpreter. Compare
 saved paths for a partly filled grid, the remainder at several angles
 and the advance of a horizontal Helvetica label before and after saving.
+For `469o`, check the label positions to distinguish row and column
+order. Include a grid with no room for a cell (`xkmh`). Compare
+[rotated fragment bounds](docs/superpowers/notes/2026-12-19-proof-sheets-and-text.md#compare-a-rotated-label-with-its-advance)
+with the transformed baseline (`t6rh`). For [tagged table HTML](docs/superpowers/notes/2026-12-19-semantic-figures-and-tables.md#tagged-tables-without-a-page-reference),
+inspect the actual header and data cells in both fragments.
 
 ### Vector figures in editable exports (6q7v)
 
@@ -1609,8 +1614,11 @@ Source (`src/`):
   and the warning paths in `test/bookmark-html.test.ts`.
 - **outline.ts**, **image.ts**, **content.ts**, **metadata.ts** — feature modules
   (bookmarks, image XObjects, content-stream tokenizer, `/Info` metadata).
-  **Bookmarks (`5oh`)** — Prepare and validate targets before replacing
-  the tree. Explicit local destinations store page references. Read the
+  **Bookmarks (`5oh`)** — Prepare targets before replacing the tree.
+  Check for invalid view values (`j2vf`) and non-boolean `Open` (`5tpf`).
+  Verify that the saved file reopens and that collapsing a parent changes
+  its signed count and the root's visible count.
+  Explicit local destinations store page references. Read the
   tree again after inserting pages so any edited numeric targets reflect
   the new order. Named targets retain their keys. Reuse an unchanged
   action's raw dictionary only in its original object graph.
@@ -1830,6 +1838,8 @@ Source (`src/`):
   accessor does.
   **Invariant:** `Remove` cuts the addressed inline operator and any
   dedicated placement group. It leaves `/Resources` alone.
+  For `10u9.10`, [compare a filter name and a filter array](docs/superpowers/notes/2026-12-17-image-placement-and-raster-tools.md#recheck-image-handles-after-editing).
+  Compound operands can trigger a false stale-address error (`1rzm`).
   **Invariant:** a handle is verified before it cuts. Removing one inline image
   shifts the op indices of every later one, so a handle from the same
   enumeration may address a different op afterwards; `Remove` compares the op at
@@ -1941,8 +1951,10 @@ Source (`src/`):
   **choiceopt.ts**, **fieldflags.ts**, **actions.ts**, **buttonap.ts** —
   **visibilityactions.ts** (`n4mi.1`) reads and writes hide/show targets and ordered layer
   operations for the shared action model. Layer actions retain repeated
-  operands, operation order and the viewer's radio-group policy. Removing a
-  target prunes its explicit references and preserves successor actions.
+  operands, operation order and the viewer's radio-group policy.
+  `Page.RemoveAnnotation` and layer removal prune explicit targets and
+  preserve successor actions. Check [widget removal separately](docs/superpowers/notes/2026-12-19-form-removal-and-flattening.md#surviving-actions-and-cached-fields)
+  for surviving Hide operands (`iifw`).
   `actions.ts` also preserves the command name of a PDF Named action.
   Omitted `/H` and `/PreserveRB` default to true. Preserve explicit false
   when rewriting an action. Validate handles before installing a trigger.
@@ -1952,7 +1964,9 @@ Source (`src/`):
   merged and separate widgets from every page, even without `/P`.
   Unlink replies, prune newly empty parents from the bottom up, scrub
   `/CO` and call `untagObjects`. Refresh the field list and invalidate
-  cached lists on other Form handles. Keep XFA packets separate. Leave
+  cached lists on other Form handles. Compare a fresh handle after
+  flattening, which can leave a cached list stale (`f6cr`).
+  Keep XFA packets separate. Leave
   shared `/DR` entries for [the optimizer](README.md#prune-unused-form-resources).
   See [the removal tests](test/form-remove.test.ts) and [tagged widget checks](test/struct-remove.test.ts).
   `form.ts` is the
@@ -6112,7 +6126,9 @@ Source (`src/`):
   `AddSVGObject` parses bytes per call and returns an import report.
   To avoid repeated parsing, [draw once on a template](README.md#reuse-an-svg-on-several-pages)
   and place it in the same document. Verify sharing before `Optimize`.
-  A template adds a wrapper Form around the SVG's own Form. The original
+  A template adds a wrapper Form around the SVG's own Form. Count
+  distinct page references and nested Forms separately. The optimizer's
+  merged stream count includes page content as well. The original
   [profile and scale checks](docs/superpowers/notes/2026-12-18-authoring.md#svg-filter-resolution)
   explain why there is no SVG-specific handle. Preserve the placement
   scale passed to `drawSvg`. A filter bitmap built at one size keeps its
@@ -6303,6 +6319,8 @@ Source (`src/`):
   rendering must not mutate, since a spurious `markModified()` turns a later
   `Sign()` from an incremental append into a full rewrite of bytes an earlier
   signature covered. So the fallback's resources are INLINE.
+  **Caret and Redact (`0pvw`).** Compare [typed values with saved appearances](docs/superpowers/notes/2026-12-16-redaction-coverage.md#carets-and-redaction-marks).
+  Check both symbol changes (`7t5y`) and indirect `/Sy` values (`g0uq`).
   **Note:** only a `/Caret` with `/Sy /P` draws any text, naming `AP_FONT_KEY`
   for its ¶; every other body is pure geometry, so the font is written only
   when the body actually names one, and a `/Square`'s stream carries no
@@ -7300,7 +7318,9 @@ Source (`src/`):
   resolver. **cmap.ts** — `/ToUnicode` and embedded `CMap` parsing.
   For simple fonts, look up each code in `/ToUnicode` before using its
   resolved encoding. Keep [StandardEncoding values and glyph names](docs/superpowers/notes/2026-12-17-legacy-fonts-and-functions.md#standardencoding-high-codes)
-  aligned, including gaps such as 0xB0 (`4m2`).
+  aligned across the 39 defined codes and 41 gaps in 0xB0–0xFF (`4m2`).
+  Use explicit StandardEncoding for this check. Omitted `/Encoding` on
+  unembedded Helvetica currently takes the WinAnsi default (`8mar`).
   **glyphrecovery.ts** (`jlcc.1`) matches symbolic TrueType outlines for
   `GetText` and `Search` only. Cache decisions by font dictionary and GID
   within a single read. Never install inferred mappings on TextFont or the
@@ -8672,6 +8692,9 @@ Source (`src/`):
   **redactapply.ts** (the annotation-driven half: `AddRedact`/`MarkRedactText`
   mark a region, `ApplyRedactions` consumes the marks and paints each one's
   overlay).
+  For `0pvw.1`, check [edited and degenerate quads](docs/superpowers/notes/2026-12-16-redaction-coverage.md#check-edited-regions)
+  against the saved normal appearance and surviving text (`irag`, `cpw3`).
+  A one-component `/IC` can fall back to black on apply (`d0tf`).
   **flatten.ts** — `FlattenAnnotations` and `FlattenForm` append appearance
   draws. Resolve the normal appearance and its `/AS` state first. Only a
   missing `/AP` permits a supported viewer fallback. Count baked appearances,
@@ -8830,6 +8853,8 @@ Source (`src/`):
   first loses the reference needed to check `/ON` and `/OFF`. A present
   `/VE` overrides the policy. Track cycles on the active path and apply
   `maxNestingDepth`. [Check both states](docs/superpowers/notes/2026-12-19-layer-removal.md#evaluate-an-imported-expression).
+  For `h21v`, compare a single `/OCGs` reference with a one-element
+  array under AnyOn. A hidden group conceals the difference.
   **XObject removal (`647`).** Collect direct `/OC` bindings before
   stripping blocks and draws from pages and Forms. Then rescan surviving
   `Do` operators across pages and invoked Forms before deleting resources
@@ -9901,7 +9926,9 @@ Source (`src/`):
   GSUB. Keep cluster indices tied to that input. There is no automatic
   canonical reordering, composition or decomposition.
   [Compare both spellings](docs/superpowers/notes/2026-12-17-codecs-standards-and-loaders.md#normalization-and-font-coverage)
-  when diagnosing a missing accent.
+  when diagnosing a missing accent. Check glyph IDs alongside width and
+  extraction. A trailing skipped mark can still fall within the last
+  cluster's `/ToUnicode` mapping.
   **GSUB type 5 format 1 (`2wm`)** — Coverage supplies the first
   glyph. In `contextFmt1` read `glyphCount`, then `seqLookupCount`,
   then the remaining glyph IDs and the lookup records. For type 6 read
@@ -9956,7 +9983,9 @@ Source (`src/`):
   **Rotated grids (`5ct`)** — Estimate one page angle before applying
   `region`. Text baselines take priority over rule lengths. The geometry
   path maps glyphs and segments into upright axes. Map corners back
-  with `rot(table.angle)` about the origin. Do not mix upright bounds
+  with `rot(table.angle)` about the origin. Use the outer angle for
+  child grids (`8ump`). Test small positive and negative baselines
+  together across the angle histogram boundary (`2h24`). Do not mix upright bounds
   with page-space ink. [Verify the 90° grid](docs/superpowers/notes/2026-12-18-extraction-fidelity.md#rotated-grids).
   **Invariant:** `tablegrid.ts` is a LEAF. Both detectors import it, so it
   imports neither; that is what keeps `tablestream.ts` from having to take
@@ -10187,7 +10216,10 @@ Source (`src/`):
   exactly as a leftover `/AcroForm /CO` entry did.
   Drop matching object references, prune only elements emptied by this
   removal and clear obsolete annotation keys in a flat `/ParentTree /Nums`.
-  **Invariant (`4dqa`).** In `flatten.ts`, call `retagAsContent` before
+  **Invariant (`4dqa`).** [Check the saved widget and its tag](docs/superpowers/notes/2026-12-19-form-removal-and-flattening.md#compare-the-saved-widget-and-its-tag)
+  independently. For a [custom role with a space](docs/superpowers/notes/2026-12-19-form-removal-and-flattening.md#check-a-custom-role-after-flattening)
+  (`ve5x`), inspect the parsed `BDC` operands and element text.
+  In `flatten.ts`, call `retagAsContent` before
   cleanup. Replace the `/OBJR` in its original `/K` slot, keep `/Alt` and
   wrap the appended appearance draw in `BDC` and `EMC`. Match the raw
   `/S` when changing `/Form` to `/Figure` and `/Link` to `/Span` so custom
@@ -11912,7 +11944,9 @@ Source (`src/`):
   and the `/N`+`/AS`+`/Rect`/`/BBox`/`/Matrix` placement, shared with flatten.ts).
   For `57b`, distinguish a missing `/AP` from an unusable one. Only the
   former admits the viewer fallback. [Check both backends](docs/superpowers/notes/2026-12-18-page-rendering.md#annotation-and-widget-previews)
-  with normal appearances enabled and disabled.
+  with normal appearances enabled and disabled. Compare an omitted
+  key, explicit PDF null (`xou4`) and an empty dictionary. Sample
+  `ToPixels` before flattening and compare the resulting draw count.
   **strokegeom.ts** holds the backend-neutral stroke geometry both renderers
   need — Bézier flattening, dashing, and outlining a stroke (joins, caps) into
   device-space polygons that share a winding sign, so nonzero fill unions them.
@@ -12133,6 +12167,9 @@ Source (`src/`):
   Preserve quantized blocks between scans and reset DC predictors and
   EOB runs at restart markers. [Check redacted samples](docs/superpowers/notes/2026-12-16-redaction-coverage.md#progressive-jpeg-redaction)
   after saving. `ImageInfo.Decode()` passes through an unedited JPEG.
+  For [inverted RGB](docs/superpowers/notes/2026-12-16-redaction-coverage.md#check-an-inverted-rgb-mapping)
+  (`0i1c`), compute each retained channel as 255 minus the JPEG sample.
+  The renderer and redactor share the same conversion.
   **Invariant (`fdcy.4`):** In `jpeg.ts`, `combinePlanes` maps output
   pixel centres to component coordinates with `(x + 0.5) * h / maxH - 0.5`
   and the corresponding vertical formula. Clamp to active component
@@ -15866,6 +15903,9 @@ Source (`src/`):
   with `cms.ts`. An empty location emits nothing. Keep PDF `/Location`
   separate from `cades.signerLocation`. Both CAdES report fields are
   informational. See the [round-trip checks](docs/superpowers/notes/2026-12-19-document-timestamps-and-fields.md#check-cades-attributes).
+  Include a custom OID beginning with `2.40` (`h8vu`), an inherited
+  property name (`9ou3`) and a seven-line address (`1eww`). A valid
+  signature alone cannot establish that the fields read back correctly.
 
   **Signing (`8kb`).** [Reopen EC and Ed25519 signatures](docs/superpowers/notes/2026-12-17-signature-evidence-and-edits.md#signer-and-visible-widget)
   for both approval and certification. An omitted `appearance.text`
@@ -16021,6 +16061,8 @@ Source (`src/`):
   before grouping. RSA transport options leave EC recipients on ECDH.
   A supplied set replaces the document defaults. [Reopen with each credential](docs/superpowers/notes/2026-12-16-protected-document-interoperability.md#check-certificate-recipients)
   to check the reported flags independently of the authentication role.
+  Include two disabled defaults and override only one to catch accidental
+  merging. Flags omitted from a recipient's own set default to allowed.
   **Invariant (`chp0.10`):** CMS validates the addressed recipient's issuer and
   serial, RSA key transport algorithm and parameters, and AES-CBC parameters
   before calling an external key transport provider. Pass a copy of the wrapped
@@ -16051,6 +16093,9 @@ Source (`src/`):
   predictor parameters. Replacement targets remove obsolete parameters.
   Exempt structural streams, metadata, terminal codecs and unknown
   filters. [Check decoded bytes and output dictionaries](docs/superpowers/notes/2026-12-17-codecs-standards-and-loaders.md#full-save-stream-filters).
+  Repeat with [indirect filter entries](docs/superpowers/notes/2026-12-17-codecs-standards-and-loaders.md#compare-direct-and-indirect-stream-entries)
+  (`nvw9`). Resolve references against the remapped plan when checking
+  an image filter or a Form's predictor parameters.
   `BrotliDecode` (`nh1t.4`) uses Node zlib with the same bounded decode
   chain and predictor handling. `serializer.ts` resolves the remapped root,
   copies `/Extensions` and merges the `/PDFa` level-1 entry on the output
@@ -16159,6 +16204,10 @@ Source (`src/`):
   by original stream identity before replacement. One incomplete user
   blocks the rewrite. [Shared program regression](docs/superpowers/notes/2026-12-19-cff-subsetting.md#shared-font-programs)
   (`4hf`) checks retained outlines and one savings entry per stream.
+  Also [compare distinct descriptors](docs/superpowers/notes/2026-12-19-cff-subsetting.md#compare-two-descriptors-for-one-program)
+  (`hz42`) after reopening. [Track the selected font](docs/superpowers/notes/2026-12-19-cff-subsetting.md#check-the-active-font)
+  across page streams (`begq`) and graphics state saves (`bwdv`).
+  Check glyph bytes even if text extraction matches.
   Preserve `post` names for simple TrueType users and the name-keyed
   charset for Type1C. [Verify outlines and text](docs/superpowers/notes/2026-12-19-cff-subsetting.md#simple-fonts-in-existing-pdfs).
   **Image optimization (`kqy`).** **imageusage.ts** visits each placement
@@ -16486,6 +16535,10 @@ Source (`src/`):
   luma collision above makes sharp. `ToSvg` reaches the same mask decoder
   through `imagehref.ts`. `test/image-export-alpha.test.ts` checks that
   exported PNGs retain the transparency seen in raster output.
+  [Compare alpha before and after conversion](docs/superpowers/notes/2026-12-17-colour-and-raster.md#compare-mask-transparency).
+  The new stencil for a key and an existing stencil stream exercise
+  different paths. `rebuild` can drop the latter (`3xo1`). Count detached
+  images separately after resource edits (`y2ye`).
   **Invariant:** what cannot convert is reported in `skipped` with a reason
   rather than silently left in colour, and a skip is different from a route
   DECLINE — a decline still converts, by the other route. Skips: a colour-key

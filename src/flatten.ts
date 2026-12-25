@@ -75,6 +75,8 @@ function flattenPageAnnots(doc: Document, page: Page, accept: (a: PdfDict) => bo
     xobjs.set(key, apRef);
     // Flatten writes this content itself, so it can bracket its own bytes —
     // no regionOpSpan, no EditableContent, and flatten stays append-only.
+    // A custom role needing PDF name escaping can split the BDC operands
+    // here even though its /S entry round-trips correctly (ve5x).
     const tagged = paintOnly ? undefined : retagAsContent(doc, page, annot);
     if (tagged) body += `/${tagged.tag} <</MCID ${tagged.mcid}>> BDC\n`;
     body += `q ${ap.place.map(serializeValue).join(' ')} cm /${key} Do Q\n`;

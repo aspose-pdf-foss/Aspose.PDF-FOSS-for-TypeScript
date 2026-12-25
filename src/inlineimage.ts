@@ -87,9 +87,8 @@ export class InlineImageInfo {
    *
    *  **Invariant:** the op at `Addr` is verified against the dict and data
    *  recorded at enumeration before anything is cut, and a mismatch throws
-   *  `RangeError`. Without that check a handle stale from an earlier removal
-   *  would silently cut whatever op had shifted into its place — destroying the
-   *  wrong picture, on a page that still looks plausible. */
+   *  `RangeError`. Enumerate again after any edit. An array or dictionary
+   *  operand can currently trigger the same error on a fresh handle. */
   Remove(): void {
     const ec = new EditableContent(this.doc, this.page);
     const { path, streamIndex, opIndex } = this.Addr;

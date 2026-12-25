@@ -47,6 +47,9 @@ Rendering, drawn-text search and flattening share this check.
 `resolveAppearance` selects the normal stream or the state named by
 `/AS`. A missing `/AP` allows a supported viewer fallback, including
 text markup. An unusable existing `/AP` suppresses that fallback.
+The current key-presence check also suppresses it for `/AP null` (`xou4`).
+Compare the [three square variants](../notes/2026-12-18-page-rendering.md#annotation-and-widget-previews)
+before changing the resolver shared by previews and flattening.
 A missing bounding box or degenerate placement can also prevent painting.
 
 ### `src/flatten.ts`
@@ -79,8 +82,10 @@ appearance-stream placement algorithm).
 
 ## Public API
 
-`SvgOptions.annotations?: boolean` and `ImageOptions.annotations?: boolean`,
-both defaulting to `true`, plumbed through to `interpret`.
+`ToSvg`, `ToImage` and `ToPixels` accept `annotations?: boolean`. It
+defaults to `true`. The built-in renderers pass the selection to
+`interpret` for each call. A custom raster backend receives the resolved
+boolean in its request.
 
 The [preview example](../../../README.md#preview-annotations-and-widgets)
 compares the default appearance pass with `annotations: false`. Artwork

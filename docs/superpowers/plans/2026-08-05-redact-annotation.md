@@ -1,5 +1,9 @@
 # Redact Annotation Implementation Plan
 
+> `0pvw.1` shipped. Check [edited regions](../notes/2026-12-16-redaction-coverage.md#check-edited-regions)
+> and [grayscale fills](../notes/2026-12-17-colour-and-raster.md#check-redaction-fill-after-conversion)
+> against reopened output.
+
 > `mssf`, `nmjf` · Applying a mark now handles [overlapping annotations](../notes/2026-12-16-redaction-coverage.md#overlapping-annotations-and-fields)
 > and [marks the replacement](../notes/2026-12-16-redaction-coverage.md#marker-and-overlay-tagging) when a structure tree exists.
 

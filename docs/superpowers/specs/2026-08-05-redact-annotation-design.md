@@ -16,15 +16,10 @@
 Closes `0pvw.1` (epic `0pvw`, annotation coverage completion). Parity target:
 `Aspose-PDF-FOSS-for-Go` `_examples/feature_showcase/main.go`.
 
-Redaction today is a single destructive call: `page.Redact(rects)` removes the
-covered content and paints a flat box, all in one step. PDF 32000-1 §12.5.6.23
-describes the other half — a `/Redact` annotation that *marks* a region and
-carries the overlay to paint once someone applies it. The mark is a reviewable
-artifact: it survives a save, another tool can see it, and applying it is a
-separate, deliberate act.
-
-This adds the annotation type and an apply step that consumes marks. The
-destructive machinery in `redact.ts` is reused unchanged.
+[`AddRedact` and `MarkRedactText`](../../../README.md#mark-then-apply)
+create pending annotations. `ApplyRedactions` consumes those marks and
+uses the shared region editor. `Redact` and `RedactText` remain available
+for immediate edits.
 
 ## API
 
@@ -69,9 +64,12 @@ The name distinguishes it from `RedactOptions` in `redact.ts`, which configures
 the unrelated destructive `Redact`. This is the same collision
 `StampAnnotationOptions` resolved against `stamp.ts`'s `StampOptions`.
 
-`RedactAnnotation extends Annotation` with live accessors `QuadPoints`,
-`InteriorColor` (`/IC`), `OverlayText`, `Repeat`, `Alignment` (`/Q`), and a
-read-only `Overlay` (`/RO`).
+`RedactAnnotation` exposes `QuadPoints`, `InteriorColor`, `OverlayText`,
+`Repeat`, `Alignment`, `FontSize`, `TextColor`, `Author` and a read-only
+`Overlay` for `/RO`. Check [edited regions](../notes/2026-12-16-redaction-coverage.md#check-edited-regions)
+separately. Changing `QuadPoints` alone leaves the original rectangle
+and preview in place (`irag`). Complete zero-area quads can be counted
+as applied (`cpw3`).
 
 `/RO` is read but never authored. It is a form XObject holding arbitrary overlay
 artwork; honouring one that Acrobat wrote costs a `Do`, while authoring one adds
@@ -175,28 +173,22 @@ author; `AddRedact` always writes `/QuadPoints`.
 
 ## Overlay painting
 
-`paintRedactOverlay(doc, page, annot)` introduces no rendering primitives — the
-rule `tocrender.ts` follows.
+1. A usable imported `/RO` Form takes precedence. The pending preview
+   still uses its own normal appearance.
+2. Otherwise `paintRedactionBoxes` fills the bounding rectangle of
+   each quad with the RGB `InteriorColor`, defaulting to black.
+   [Converting a pending mark to gray](../notes/2026-12-17-colour-and-raster.md#check-redaction-fill-after-conversion)
+   can cause the fallback because the getter expects three components (`d0tf`).
+3. `stampText` draws a nonempty caption in Helvetica using the
+   `/DA` colour and positive size, or 12 pt if the size is zero.
+   `/Q` selects the anchor for one caption. With `Repeat`, the painter
+   starts at the left and advances by 1.2 times the measured width
+   across and 1.2 times the size down. A box too small for one tile
+   can show no caption.
 
-1. `/RO` present → draw that form XObject into the region and stop. §12.5.6.23
-   gives it precedence over `/IC` and `/OverlayText`; a viewer that renders the
-   mark shows `/RO`, so applying it must produce the same ink.
-2. Otherwise fill each quad with `/IC` through `PageGraphics`, reusing the
-   geometry `paintRedactionBoxes` already uses.
-3. Then draw `/OverlayText` with `stampText`, using the `/DA` font and size and
-   colour, `/Q` for the horizontal anchor, vertically centred in the quad.
-4. `/Repeat true` → tile the text across the quad, stepping by its `measure()`
-   width and by the line height, until the quad is full.
-
-### Limitations
-
-Both are carried over unchanged from `paintRedactionBoxes` and get a follow-up
-issue rather than scope creep here:
-
-- Apply does not remove other annotations overlapping a redacted region. A
-  sticky note under a redaction keeps its `/Contents`.
-- The painted overlay is untagged content, which a tagged document should not
-  contain.
+The [annotation sweep](2026-08-05-redact-annotations-design.md) removes
+overlapping annotations by default. In a tagged document check both
+[artifact boxes and tagged captions](../notes/2026-12-16-redaction-coverage.md#marker-and-overlay-tagging).
 
 ## Errors
 

@@ -4,18 +4,17 @@
 > The [saved structure checks](../notes/2026-12-19-form-removal-and-flattening.md#tagged-annotations-and-fields)
 > cover both paths, including `hob8` cleanup and the fallback for split parent trees.
 
-Closes `4dqa`. Finishes what `hob8` started: that issue closed the same hole for
-`Page.RemoveAnnotation` and `Form.RemoveField` by adding `untagObjects`
-(`structwrite.ts:261`), and `flatten.ts` was left out.
+## Original defect and current behaviour
 
-`FlattenAnnotations`/`FlattenForm` bake an annotation's `/AP /N` into the page
-content and drop it from `/Annots` without touching `/StructTreeRoot`. The
-`/OBJR` naming it stays, and `/StructTreeRoot` is reachable from `/Root`, so the
-mark-sweep in `Save()` keeps the annotation in the output.
+Before `4dqa`, flattening removed a widget from `/Annots` but left its
+`/OBJR` reachable through `/StructTreeRoot`. A full save retained one
+widget even after `FlattenForm()` deleted `/AcroForm`.
 
-Measured: a tagged text field, `FlattenForm()`, `Save()`, reopen — one dict with
-`/Subtype /Widget` survives, in no page's `/Annots` and with `/AcroForm` already
-deleted.
+The [current writer](../../../src/flatten.ts) retags the painted
+appearance before removing object references. In the [single-widget
+comparison](../notes/2026-12-19-form-removal-and-flattening.md#compare-the-saved-widget-and-its-tag),
+`FlattenForm()` leaves zero widgets. `FlattenAnnotations()` can retain
+the field and widget through `/AcroForm` even after the tag is repaired.
 
 ## Why not just call untagObjects
 
@@ -86,12 +85,11 @@ annotation (ISO 32000-1 Table 337). After flattening neither is true: what is
 left is a static picture of a form field, and a `/Link` tag with no annotation
 inside is the kind of thing a strict third-party UA checker flags.
 
-`/Figure` and `/Form` are both in the alt-required set that `ValidatePdfUa`
-enforces (`structvalidate.ts:65`, Matterhorn 13-004), so a document that
-validated before still validates: the `/Alt` it already needed carries over
-unchanged. `/Span` has no such requirement, so demoting a `/Link` cannot break
-one either. Our own validator has no annotation-tagging rules at all, so it is
-neutral on the `/OBJR` itself in both directions.
+Both `/Figure` and `/Form` participate in the [alternative text
+check](../../../src/structvalidate.ts). The element retains its `/Alt`.
+Review whether the description still fits the static appearance and
+run validation on the saved result. The validator also checks link
+annotation ownership for PDF/UA-2.
 
 Matched on the raw `/S` name, not `StandardType`. A custom type role-mapped to
 `/Form` is left alone rather than guessed at — retyping is already a judgment
@@ -100,17 +98,11 @@ would extend that judgment to a name the author chose deliberately.
 
 ## The caller
 
-`flattenPageAnnots` (`flatten.ts:41`) already builds the content body itself, so
-the wrap is three lines in the existing loop:
-
-```ts
-const t = retagAsContent(doc, page, annot);
-if (t) body += `/${t.tag} <</MCID ${t.mcid}>> BDC\n`;
-body += `q ${ap.place.map(num).join(' ')} cm /${key} Do Q\n`;
-if (t) body += 'EMC\n';
-```
-
-An untagged document therefore emits byte-identical content to today.
+For a successful retag, `flattenPageAnnots` brackets the placed Form
+draw with `BDC` and `EMC`. An untagged input needs no wrapper. The
+internal paint-only mode leaves shared annotations and tags untouched.
+For custom names [check the parsed role token](../notes/2026-12-19-form-removal-and-flattening.md#check-a-custom-role-after-flattening)
+as well as the stored `/S` entry (`ve5x`).
 
 Then one `untagObjects(doc, dead)` before returning, where `dead` is **every**
 annotation that left `/Annots` — the baked ones and the orphaned `/Popup`s the
@@ -118,11 +110,10 @@ second pass filters out at `flatten.ts:79`. The popups are removed rather than
 baked, so there is no content for them to point at; they take the removal path
 by construction.
 
-`dead` is unconditional rather than "the ones `retagAsContent` declined". For a
-successfully retagged annotation the `/OBJR` is already gone, so the sweep finds
-nothing, prunes nothing, and costs one idempotent key-clear. Making it
-unconditional means a malformed document naming one annotation from two `/OBJR`s
-still cannot leak — the helper rewrites the first and the sweep drops the rest.
+The cleanup set includes every removed annotation. After a successful
+retag the matching `/OBJR` and `/StructParent` are already gone. If a
+malformed document had two references to the same annotation, the
+helper replaces the first and the sweep drops the rest.
 
 MCID numbering is safe across the whole operation: `pageMcidArray` returns the
 page's live array and each annotation takes `arr.length`, which already accounts
@@ -164,7 +155,6 @@ evidence.
 
 ## Documentation
 
-`CLAUDE.md`'s struct.ts entry carries the `hob8` invariant ("removing an
-annotation must also untag it"). Extend it: flattening an annotation must
-*retag* it, because the ink survives. `README.md` needs no change — no public
-API moves.
+The [public example](../../../README.md#remove-or-flatten-a-tagged-widget)
+checks the appearance's new owner with `ElementFor` and reads the field
+value from that element.

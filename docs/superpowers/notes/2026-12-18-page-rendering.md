@@ -12,6 +12,24 @@ with the built-in renderer. At one pixel per point on Letter paper the
 square covers pixel (72, 132) measured from the top left. The default
 PNG has opaque red there. With `annotations: false` it has opaque white.
 Only the default SVG contains the red fill and the field text `Checked`.
+The example also samples the same point in [raw RGBA](../../../README.md#read-pixels-from-a-rendered-page).
+At scale 1, use byte offset `132 * stride + 72 * 4`. Both renders have
+alpha 255 because the default backdrop is opaque white.
+
+For a fallback check, make three copies of the square before saving.
+Change its annotation dictionary as shown, reopen each PDF and sample
+the same pixel. Flatten only after checking the preview. On 2026-12-25
+the results for a page containing just that square were as follows.
+
+| Square dictionary | Pixel | Red fill in SVG | `page.FlattenAnnotations()` |
+|---|---|---|---:|
+| Omit `/AP` | Red | Yes | 1 |
+| `/AP null` | White | No | 0 |
+| `/AP << >>` | White | No | 0 |
+
+The [resolver](../../../src/annotappearance.ts) currently tests for the
+key before drawing a fallback. Track the explicit null case in `xou4`.
+Keep the empty dictionary as a control for an unusable appearance.
 
 The [rendering tests](../../../test/annotrender.test.ts) exercise stored
 normal appearances on a 200 pt high page. Check these independently.

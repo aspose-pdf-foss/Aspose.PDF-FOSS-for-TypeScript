@@ -57,11 +57,15 @@ which decides whether an untagged frame should become a table at all.
 1. Run the [tagged grid example](../../../README.md#export-a-tagged-table-to-html).
    Before closing the reopened document, inspect the first child of
    `tagged.GetStructTree()`. For this input the `Table` has no `/Pg` and
-   its `Page` is undefined. The first header cell resolves to page 1.
+   its `Page` is undefined. Both `TR` elements also have undefined
+   `Page` values. All four cells resolve to page 1.
 2. Check both document and page fragments for a single table with two
    rows, two column headers and two data cells. A header such as **Item**
    must remain a `th` with column scope. Do not rely on the presence of
    the word alone. It can also appear in ordinary prose.
+   In the `469o` example, both HTML fragments match exactly. The
+   first row reads **Item**, **Units** and the second **Maps**, **12**.
+   Equality alone would also pass for two empty fragments.
 3. Compare a [tagged fixture](../../../test/html.test.ts) with a caption
    and explicit header section. Check the caption, `thead` and scope as
    well as row order. For multi-page inputs also check [slice identity](../../../test/table-slice-identity.test.ts).

@@ -622,7 +622,8 @@ export class LayerConfig {
   /** Evaluate the original /OC value under this configuration. Pass
    *  layer.Ref for a group so the ON and OFF lists can match it. A
    *  membership dictionary uses its nested /VE when present, otherwise
-   *  /P over its /OCGs array (default AnyOn). Missing /OC is visible.
+   *  /P over its /OCGs array (default AnyOn). A lone /OCGs reference
+   *  currently counts as an empty list. Missing /OC is visible.
    *  RemoveLayer checks membership independently of this result. */
   ResolveVisibility(oc: PdfObject | undefined): boolean {
     const d = this.doc.resolve(oc);

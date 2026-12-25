@@ -311,10 +311,21 @@ imports the SVG on a template page before either placement.
 3. Render both Letter pages at the same scale. In this example the
    images should match. Try a second size with `fit: 'contain'` and check
    the proportions. Place tags or artifact flags on the destination page.
-4. Compare with two direct calls to `AddSVGObject`. On 2026-12-19 the
-   simple logo imported directly on two pages yielded different form
-   references before `Optimize({ dedup: true })` and the same reference
-   afterwards. Deduplication cannot avoid the two parses.
+4. Repeat with 15 Letter pages and the same logo at `[460, 720, 96, 32]`.
+   Compare direct imports with one template. Keep `artifact: true` on
+   each placement. Save and reopen before and after the isolated pass
+   `doc.Optimize({ dedup: true, fonts: false, dr: false, compress: false })`.
+
+On 2026-12-25, counting distinct page-level XObject references and then
+all reachable Form streams gave these results.
+
+| Method | Imports | Page references before → after | Forms before → after | `dedup.merged` |
+|---|---:|---:|---:|---:|
+| Direct | 15 | 15 → 1 | 15 → 1 | 28 |
+| Template | 1 | 1 → 1 | 2 → 2 | 14 |
+
+`dedup.merged` counts streams, including identical page content. It
+cannot tell you how many times the importer ran or how many Forms remain.
 
 See [template placement tests](../../../test/template-place.test.ts),
 [SVG import tests](../../../test/svg-embed.test.ts) and the [showcase wordmark](../../../examples/feature-showcase/furniture.ts).
@@ -356,6 +367,13 @@ stored image dimensions were as follows.
 | Two direct imports | 200 × 200 px | 400 × 400 px |
 | Two direct imports followed by `Optimize({ dedup: true })` | 200 × 200 px | 400 × 400 px |
 | One 100 × 100 pt template placed twice | 200 × 200 px | 200 × 200 px |
+
+On 2026-12-25 the same 100 pt template with `filterScale: 4` stored a
+400 × 400 px image and matching soft mask for both placements. As a
+control, two direct imports at 100 pt and the default scale shared one
+Form after the isolated pass above. At 100 and 200 pt they retained two
+Forms, each with its own image and mask. Check `/Width` and `/Height` on
+the image itself and follow `/SMask` separately.
 
 Profile the full drawing step on the target workload before revisiting
 an SVG-specific handle. Include filtered input at two scales and compare

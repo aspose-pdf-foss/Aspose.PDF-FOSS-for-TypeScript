@@ -557,8 +557,9 @@ export class Page {
     return addFreeText(this.doc, this, opts);
   }
 
-  /** Add a /Caret annotation: a text-insertion mark, optionally with a
-   *  paragraph sign. */
+  /** Suggest a text insertion without editing page text. Set
+   *  `symbol: 'paragraph'` at creation to draw a paragraph sign beside
+   *  the wedge. The suggested words belong in `contents`. */
   AddCaret(opts: CaretOptions): CaretAnnotation {
     return addCaret(this.doc, this, opts);
   }
@@ -1208,6 +1209,8 @@ export class Page {
   }
 
   /** Render a fresh buffer of tightly packed RGBA pixels with straight alpha.
+   *  The built-in renderer includes visible annotation and widget appearances
+   *  by default. Set `annotations: false` to sample only page content.
    *  A per-call `backend` must return synchronously at the requested size. */
   ToPixels(options: PixelOptions = {}): RasterPixels {
     return runOperation('ToPixels', options, context => renderPageToPixelsSteps(this.doc, this, options, context));
@@ -1249,7 +1252,8 @@ export class Page {
    *  a {@link Document.NewTemplate} page and place the template on each
    *  destination page in this document. If `rasterized` includes 'filter',
    *  enlarging that template also enlarges the existing bitmap. Import at
-   *  each target size when filter resolution matters. */
+   *  each target size or choose `filterScale` at import for the largest
+   *  placement. Placing a template does not rerun SVG filters. */
   AddSVGObject(
     data: Uint8Array, rect: [number, number, number, number], opts?: AddSVGOptions,
   ): AddSVGResult {
@@ -1326,7 +1330,8 @@ export class Page {
    *  Partial JPEG coverage requires decoding the image, including all
    *  progressive scans. Covered pixels become opaque black regardless of
    *  marker colour. The replacement uses Flate-compressed 8-bit DeviceRGB
-   *  even for 12-bit DCT input. Other draws can retain the original JPEG.
+   *  even for 12-bit DCT input. An inverted RGB /Decode mapping on a JPEG
+   *  is lost on replacement. Other draws can retain the original JPEG.
    *  Partially covered inline images stay inline with Flate compression.
    *  For supported unmasked sample layouts, covered components become
    *  zero and uncovered samples retain their values. For stencils, covered

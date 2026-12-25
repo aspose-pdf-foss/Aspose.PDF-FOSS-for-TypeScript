@@ -41,8 +41,11 @@ Unchanged from `doo`, and it drives every decision below:
 > successfully, and only when no plausible viewer chain resolves any shown code
 > to it.
 
-The failure mode being defended against is a silently blank glyph on a page that
-looks fine until someone reads it.
+This is the intended safety rule. The current scanner can lose the
+selected font across page streams or after a graphics state restore.
+In [both cases](../notes/2026-12-19-cff-subsetting.md#check-the-active-font)
+(`begq`, `bwdv`) a shown glyph loses its outline despite a successful
+mapping for the same byte when the font is selected explicitly.
 
 ## Design 1: candidate unions instead of a single mapping
 
@@ -166,6 +169,8 @@ the rewrite. Report one result per program and keep the original when
 the new compressed stream would save no bytes.
 The [shared TrueType fixture](../notes/2026-12-19-cff-subsetting.md#shared-font-programs)
 for `4hf` checks a simple font and a Type 0 font using one descriptor.
+With [separate descriptors](../notes/2026-12-19-cff-subsetting.md#compare-two-descriptors-for-one-program)
+the original can survive alongside the subset (`hz42`).
 
 Fixtures live in `test/helpers/build-cff.ts` (a name-keyed
 CFF with a real charset, String INDEX, and built-in Encoding) and

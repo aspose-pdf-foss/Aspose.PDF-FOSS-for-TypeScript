@@ -14,6 +14,28 @@ npm test -- test/optimize-dr.test.ts test/drprune-parse-once.test.ts
 First [compare the two flattening passes](2026-12-19-content-editing.md#compare-the-two-flattening-passes)
 on a single visible widget to separate the appearance count from field removal.
 
+## Surviving actions and cached fields
+
+For `4nzl`, check both reachability and the field list. These cases were
+reproduced on 2026-12-25.
+
+- **Explicit widget references (`iifw`).** Create a text field named
+  `phone` with value `Example321`. Add a link with a
+  [visibility action](../../../README.md#control-layer-and-annotation-visibility)
+  targeting `[page.Annotations[0], 'other']`. Call `form.RemoveField(field)`
+  and reopen a standalone save. The field list is empty, but the first
+  entry of the link's `/A /T` array still resolves to a widget with
+  `/V (Example321)`. Check the surviving name separately. Repeat with
+  `field.Flatten()` and with one detached widget of a shared field.
+- **Held forms (`f6cr`).** Start again without the link. Read
+  `const held = doc.Form` and inspect `held.Fields` before flattening.
+  After `field.Flatten()`, `held.Get('phone')` still finds the field.
+  A fresh `doc.Form` and the reopened document both have zero fields.
+  The same discrepancy occurs with `doc.FlattenForm()` and flattening a
+  merged widget through its annotation. As a control, use
+  [`RemoveField`](../../../README.md#remove-a-field) and check that
+  both form handles refresh.
+
 ## Text markup and popup windows
 
 Run the [two-line example](../../../README.md#mark-up-text-on-a-page) and
@@ -106,6 +128,42 @@ Repeat with a `/Kids`-based parent tree. Expect untagged paint and no
 stale `/OBJR`. The number tree stays untouched. A missing mapping also
 prevents retagging. Include an untagged input to check that flattening
 does not create a structure tree.
+
+### Compare the saved widget and its tag
+
+For `4dqa`, start each pass from the same [Applicant PDF](../../../README.md#remove-or-flatten-a-tagged-widget).
+The paragraph has page MCID 0. The widget has object key 1. Check
+the reopened tree, the page annotation count and every indirect
+`/Widget` dictionary, including those still reachable through fields.
+
+| Operation | Second child and direct content | Page annotations | Fields | Widget dictionaries |
+|---|---|---:|---:|---:|
+| Original | `Form`, `objr` | 1 | 1 | 1 |
+| `doc.Form.RemoveField('name')` | No second child | 0 | 0 | 0 |
+| `doc.Form.Get('name')!.Flatten()` | `Figure`, MCID 1 | 0 | 0 | 0 |
+| `doc.FlattenForm()` | `Figure`, MCID 1 | 0 | 0 | 0 |
+| `doc.FlattenAnnotations()` | `Figure`, MCID 1 | 0 | 1 | 1 |
+
+In all three flattening cases `tree.ElementForObject(1)` becomes
+`undefined` and `tree.ElementFor(0, 1)?.GetText()` returns `Ada`.
+The matching numbers have different meanings. The first lookup uses
+the former widget key, the second uses the page key and its MCID.
+The annotation pass retains the field through `/AcroForm`. Its live
+widget dictionary alone does not demonstrate a stale `/OBJR`.
+
+### Check a custom role after flattening
+
+For `ve5x`, use a single text widget with value `Ada`. Call
+`tree.RegisterRole('My Form', 'Form')` and tag the widget with
+`tree.Append('My Form', { alt: 'Applicant name' })`. Flatten the
+form, save and reopen. Compare with the single-token name `MyForm`.
+
+On `a97d6534`, both names survive in the structure tree. With the space,
+the [appearance writer](../../../src/flatten.ts) emits `/My Form`
+where the content stream needs a single name such as `/My#20Form`.
+[`parseContentStream`](../../../src/content.ts) reads an extra `Form`
+operator. Page text still contains `Ada`, but the element's `GetText()`
+is empty. With `MyForm` both return `Ada`.
 
 ## Hybrid form comparison
 

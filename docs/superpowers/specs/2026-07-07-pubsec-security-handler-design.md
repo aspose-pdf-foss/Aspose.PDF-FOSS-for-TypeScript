@@ -42,6 +42,14 @@ has a separate role from the certificate used to open the document.
   The opened document reports `Authentication.role` as `recipient` and
   exposes that recipient's flags through `Permissions`.
 
+The [round-trip checks](../notes/2026-12-16-protected-document-interoperability.md#check-certificate-recipients)
+compare three editor settings on a proof whose defaults disable copying
+and printing. A recipient override containing only `copying: true` also
+allows printing because unspecified flags default to allowed. Copy the
+defaults into the override to retain the remaining flags. Read them
+after opening with each credential. Saving a new document leaves its
+authentication role at `none`.
+
 ## Original design for the PDF PubSec scheme
 
 Reference: ISO 32000-1 §7.6.4 (public-key security handlers) and the Adobe

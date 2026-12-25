@@ -6,11 +6,9 @@
 Issue: `10u9.2`, under epic `10u9` (Colour and raster breadth, `gap-vs-go`).
 Date: 2026-08-21.
 
-Go has `bmp.go`; TS has nothing. `AddImage` accepts JPEG and PNG and refuses
-everything else, and README's Limitations says so outright: "Other raster
-formats are out of scope." This is the design for BMP input — a new pure
-decoder in `src/bmp.ts` plus a `sniff()` branch, after which every existing
-image consumer accepts BMP with no change of its own.
+[BMP input](../../../README.md#insert-images) uses `decodeBmp` and the
+shared raster embedding path. [Producer fixtures](../../../test/fixtures/bmp/PROVENANCE.md)
+complement the hand-built decoder cases.
 
 ## Scope
 
@@ -33,27 +31,10 @@ appearance's `image`.
 
 ## Module layout
 
-`src/bmp.ts` is pure: its only repo import is `errors.ts`, for the shared error
-vocabulary — exactly what `jpeg.ts`, the closest analogue, imports. It never
-learns that PDF exists, which is what lets every bit depth, mask rule and RLE
-escape be tested from raw bytes with no document in sight — the split
-`svgdraw.ts` / `svgembed.ts` and `docxflow.ts` / `docxexport.ts` already make.
-
-```ts
-export type BmpImage =
-  | { kind: 'indexed'; width: number; height: number; bpc: 1 | 2 | 4 | 8;
-      palette: Uint8Array;   // RGB triples, already swapped from BMP's BGR
-      samples: Uint8Array }  // top-down, rows padded to a BYTE
-  | { kind: 'rgb'; width: number; height: number;
-      samples: Uint8Array;   // 8-bit RGB, top-down
-      alpha?: Uint8Array }   // one byte per pixel, top-down
-  | { kind: 'embedded'; format: 'jpeg' | 'png'; payload: Uint8Array };
-
-export function decodeBmp(data: Uint8Array): BmpImage;
-```
-
-`imageembed.ts` gains `buildBmpXObject(img: BmpImage): BuiltImage`, a single
-`switch` whose every arm reuses machinery the PNG path already built.
+[`decodeBmp`](../../../src/bmp.ts) takes the source bytes and an optional
+`LoadLimits`. It returns a [`RasterImage`](../../../src/rasterimage.ts).
+[`buildRasterXObject`](../../../src/imageembed.ts) maps that shared
+representation to a PDF stream for both BMP and TIFF.
 
 **Invariant:** the `embedded` arm is what keeps `bmp.ts` pure. BI_JPEG and
 BI_PNG wrap a complete JPEG or PNG file inside the BMP container, so the
@@ -61,11 +42,9 @@ decoder slices the payload and names its format while `imageembed.ts` hands it
 to `buildJpegXObject` / `buildPngXObject`. Decoding it inside `bmp.ts` would
 give the module a dependency on JPEG decoding for a case that needs none.
 
-**Invariant:** there is no `'gray'` kind. A grayscale BMP is a palette BMP
-whose palette happens to be grey, and `/Indexed` carries it exactly; a third
-kind would be a second spelling of the first. `palette` is likewise
-non-optional on the `indexed` arm rather than optional across the union, so
-"indexed with no palette" is unrepresentable rather than guarded at each use.
+A grayscale palette BMP uses the `indexed` arm. Its samples stay packed
+at the original bit depth. TIFF also uses the shared `gray` and `cmyk`
+variants.
 
 ## The container
 
@@ -219,31 +198,13 @@ turn, and record which cases actually redden. The findings go in the test
 file's header, naming anything the suite provably does not cover, rather than
 a claim that it does.
 
-## Documentation
+## Producer checks and output
 
-README's Features line for image insertion, the API overview rows, and the
-Limitations entry at "Image insertion is JPEG/PNG only" — which currently ends
-"Other raster formats are out of scope" and must stop saying so. One limitation
-is added by name: a V4/V5 file that declares an alpha mask and then writes
-zeros everywhere renders fully transparent. That is the producer contradicting
-itself and honouring the declaration is the defensible reading, but it is the
-failure that will look like our bug, so it is written down rather than guarded.
+The [seven GDI+ samples](../notes/2026-12-17-colour-and-raster.md#check-bmp-and-tiff-input)
+cover indexed depths, both 16-bit layouts, BGR and BGRX (`10u9.8`).
+The undeclared fourth byte in the 32-bit sample does not create an alpha
+mask. A declared alpha mask containing only zeros makes the picture
+transparent. The decoder treats V5 colour data as sRGB.
 
-CHANGELOG under `## [Unreleased]`, **Added**.
-
-## Non-goals
-
-- **Writing BMP.** Nothing in this library emits raster files; `Optimize`'s
-  image pass encodes JPEG and `pngencode.ts` serves `ToImage`. There is no
-  caller for a BMP encoder.
-- **An embedded ICC profile from a V5 header.** Read as sRGB, documented. A
-  follow-up if a real file ever needs it.
-- **A real-producer fixture directory** (`test/fixtures/bmp/` with a
-  `PROVENANCE.md`, as `fixtures/jpeg` and `fixtures/pdfx` have). No image
-  tooling is available on this machine — `magick`, `python` and `ffmpeg` are
-  all absent — so the published hex dumps are the anchor for now. Filed as a
-  follow-up.
-- **TIFF** is `10u9.3` and reuses `ccitt.ts`. Its decoder will want the same
-  normalized-raster shape `BmpImage` describes, but that type is defined
-  minimally for BMP here and generalized when a second caller actually exists,
-  not before.
+For BMP output see [raster formats](../../../README.md#choose-a-raster-output-format).
+For the other shared decoder see [TIFF input](2026-08-21-tiff-decode-design.md).

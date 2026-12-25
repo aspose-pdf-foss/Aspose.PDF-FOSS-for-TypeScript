@@ -18,7 +18,7 @@ returns encoded JPEG bytes from `ImageInfo.Decode()`.
 
 ## Background: how progressive differs from baseline
 
-Baseline (SOF0/SOF1) codes every block fully in a single scan: DC diff then the
+Sequential DCT (baseline SOF0 or extended SOF1) codes every block fully in a single scan: DC diff then the
 full AC run to zig-zag index 63. Progressive (SOF2) spreads each block's
 coefficients across **multiple scans**, so coefficients must **accumulate in a
 persistent store before dequant+IDCT**. Each scan header carries:
@@ -45,9 +45,8 @@ DCT-encoded soft masks (`hu8`). See [decoder coverage](../../../README.md#jpeg-d
 
 ### `src/jpeg.ts` changes
 
-**1. Marker walk.** SOF2 (`0xc2`) no longer throws; it parses the frame header
-exactly like SOF0/SOF1 and sets `frame.progressive = true`. (SOF1 `0xc1` stays
-baseline-sequential.)
+**1. Marker walk.** SOF2 (`0xc2`) shares the SOF0/SOF1 frame header
+parser and sets `frame.progressive = true`.
 
 **2. Persistent coefficient store.** Allocation moves out of `decodeScan` into a
 one-time setup after the first SOF, sized to the MCU-padded block grid
@@ -101,6 +100,11 @@ blanks the covered pixels and encodes a private RGB replacement.
 A remaining alpha channel can be stored in a separate soft mask for
 an XObject. [Inline replacements](2026-07-08-partial-inline-image-redaction-design.md)
 have their own transparency limits.
+
+The default RGB mapping preserves the decoded colours outside the cut.
+With an inverted RGB `/Decode`, the replacement loses the mapping
+(`0i1c`). [Check the first surviving pixel](../notes/2026-12-16-redaction-coverage.md#check-an-inverted-rgb-mapping)
+against the inverted sample from the original JPEG.
 
 ## Testing
 

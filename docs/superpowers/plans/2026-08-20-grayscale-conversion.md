@@ -1,5 +1,9 @@
 # ConvertToGrayscale Implementation Plan
 
+> This plan uses the original module names. See the [current module layout](../specs/2026-08-20-grayscale-conversion-design.md#module-layout)
+> and [alpha checks](../notes/2026-12-17-colour-and-raster.md#compare-mask-transparency)
+> for the shared colour pipeline.
+
 > `10u9.1` · The current implementation shares `ColorConvertReport` with `ConvertColors`.
 > See the [grayscale checks](../notes/2026-12-17-colour-and-raster.md) and [RGB, CMYK and ICC verification](../notes/2026-12-18-document-colour-conversion.md).
 

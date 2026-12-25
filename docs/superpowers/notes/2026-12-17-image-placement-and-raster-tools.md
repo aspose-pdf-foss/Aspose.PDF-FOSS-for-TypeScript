@@ -17,6 +17,32 @@ and grayscale conversion see the [10u9 checks](2026-12-17-colour-and-raster.md).
 | Supply a page renderer | [RasterBackend](../../../README.md#use-a-custom-raster-backend) | The request describes the current document. The result is packed straight RGBA. |
 | Combine files in memory | [composeImages](../../../README.md#combine-image-files) | Output dimensions, transparency, frame order and pixel limits agree with the layout. |
 
+## Recheck image handles after editing
+
+For `10u9.4`, embed only `gdi-24bpp.bmp` on a page. Save and reopen.
+Remove it with `sanitize: true`, then run `ConvertToGrayscale()`.
+The page has no image, yet the report lists one conversion (`y2ye`).
+Starting again and replacing the BMP with frame 2 of
+`utif-multipage-mm.tif` gives two conversions for one remaining picture.
+Saving and reopening before conversion gives zero and one respectively.
+The [conversion pass](../../../src/colorconvert.ts) scans the object map,
+which can still contain detached streams.
+
+For `10u9.10`, run [`removeFirstInline`](../../../README.md#remove-an-inline-image)
+on [`buildInlineImagePdf()`](../../../test/helpers/build-inline-image-pdf.ts).
+The first address has an empty path, stream 0 and operator 2. After
+removal the gray inline image and the separate RGB XObject survive.
+
+To isolate a false address mismatch (`1rzm`), pass the stream below to
+[`buildTablePdf`](../../../test/helpers/build-table-pdf.ts). The fresh
+handle decodes red but `Remove()` throws `RangeError`. Replacing
+`/F [/AHx]` with `/F /AHx` lets removal succeed. Adding a decode array
+or `/DP << >>` reproduces the mismatch.
+
+```pdf
+q 10 0 0 10 10 10 cm BI /W 1 /H 1 /CS /RGB /BPC 8 /F [/AHx] ID FF0000> EI Q
+```
+
 ## Enumerate image resources
 
 Run [`inspectImages`](../../../README.md#extract-and-replace-embedded-images)

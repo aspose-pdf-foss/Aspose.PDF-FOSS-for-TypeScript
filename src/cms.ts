@@ -45,15 +45,15 @@ export interface CmsSigner {
   timestampDigest?: DigestAlgorithm;
 }
 
-/** Optional encapsulated-content controls for {@link buildSignedData}. Default is
- *  a detached signature over external content (eContentType `id-data`). */
-/** Standard CAdES commitment-type identifiers, or a custom dotted OID string. */
+/** Standard CAdES commitment name or a custom dotted OID. Verification
+ *  can misread identifiers beginning with 2 and a second arc of 40 or more. */
 export type CommitmentType =
   | 'proof-of-origin' | 'proof-of-receipt' | 'proof-of-delivery'
   | 'proof-of-sender'  | 'proof-of-approval' | 'proof-of-creation'
   | (string & {});
 
-/** CAdES `signer-location` signed attribute (all fields optional). */
+/** CAdES `signer-location` signed attribute. Omit unknown fields.
+ *  An empty country or locality string still emits the attribute. */
 export interface SignerLocation {
   country?: string;
   locality?: string;
@@ -70,6 +70,8 @@ export interface CadesAttributes {
   signerLocation?: SignerLocation;
 }
 
+/** Optional encapsulated-content controls for {@link buildSignedData}. Default is
+ *  a detached signature over external content (eContentType `id-data`). */
 export interface SignedDataOptions {
   /** eContentType OID for `encapContentInfo` (default `id-data`). */
   eContentType?: string;

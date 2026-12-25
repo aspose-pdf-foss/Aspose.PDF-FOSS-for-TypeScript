@@ -1,5 +1,8 @@
 # Caret Annotation Implementation Plan
 
+> `0pvw.2` shipped. The [current caret checks](../notes/2026-12-16-redaction-coverage.md#carets-and-redaction-marks)
+> distinguish the stored symbol from the rendered appearance after edits.
+
 > `cu3b` · The paragraph glyph uses `AP_FONT_KEY`. The related FreeText
 > mismatch is fixed. Check [each appearance's font resources](../notes/2026-12-18-authoring.md#freetext-appearance-fonts) when
 > changing the body or regenerating an imported annotation.

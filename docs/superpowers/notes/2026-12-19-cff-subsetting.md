@@ -34,6 +34,40 @@ shown code leaves the program intact.
 npm test -- test/glyphusage.test.ts test/fontshrink.test.ts test/optimize.test.ts test/optimize-otto.test.ts test/cff-predefined.test.ts
 ```
 
+## Check the active font
+
+These two manual cases on `a97d6534` exercise font selection before
+the [simple TrueType mapper](../../../src/glyphusage.ts) sees a code.
+Start with `buildSimpleTtfPdf({ encoding: name('WinAnsiEncoding') })`.
+Use the following two text objects. The fixture maps A to glyph 1 and
+B to glyph 2. The second text object keeps the current font.
+
+```text
+BT /F1 24 Tf 50 700 Td (A) Tj ET
+BT 50 660 Td (B) Tj ET
+```
+
+Save and reopen each input before passing its bytes to
+[`subsetFonts`](../../../README.md#check-simple-font-subsetting).
+Compare `parseSfnt(decodeStream(program)).glyphData(2).length` in the
+reopened result with the original 34 bytes. Use the
+[optimizer test helpers](../../../test/optimize.test.ts) to locate
+`/F1`'s program.
+
+| Placement of the two text objects | Glyphs kept including glyph 0 | Bytes in glyph 2 | B visible |
+|---|---:|---:|---|
+| One stream | 3 | 34 | Yes |
+| Separate streams in a page `/Contents` array (`begq`) | 2 | 0 | No |
+| One stream with the temporary font below (`bwdv`) | 2 | 0 | No |
+| Temporary font, then repeat `/F1 24 Tf` after the last `BT` | 3 | 34 | Yes |
+
+For the temporary font, add a Type 1 Helvetica dictionary as `/F2`
+and insert `q BT /F2 12 Tf 50 610 Td (X) Tj ET Q` between the two
+objects. The scan starts each stream with no selected font and
+does not restore the previous font on `Q`. All four cases return
+`sameText: true`. Inspect the second line in `ToPixels({ scale: 1 })`
+as well as the glyph bytes.
+
 ## Shared font programs
 
 For `4hf`, run the [font-only example](../../../README.md#check-simple-font-subsetting)
@@ -53,6 +87,31 @@ uses glyph 3 through `/Differences` and the `post` name `g03`.
    it resolves the original stream before replacing any descriptor entry.
    One incomplete usage scan must leave the entire program untouched.
    Use stream identity even when several programs share a base font name.
+
+To exercise the veto, set the simple font's `/Differences` to
+`[65 /unmapped]` before saving the input. The report has no rewritten
+fonts and one skip with reason `code 65 has no GID`. The Type 0
+dictionary alone cannot establish that the shared program is safe to shrink.
+
+### Compare two descriptors for one program
+
+For `hz42`, keep the same `/FontFile2` reference but give `/F2` a
+separate descriptor. With `f2` and `descriptor` resolved to their
+dictionaries, set
+`f2.set('FontDescriptor', doc.allocObject(new Map(descriptor)))`.
+Save and reopen before optimizing so both cases start with a full PDF.
+Follow `/F1` through its descendant CIDFont and `/F2` directly.
+
+| Descriptors | Saved programs reached through F1 and F2 | Input → output PDF | Reported `bytesSaved` |
+|---|---|---:|---:|
+| Same object | One 1,107-byte stream | 6,571 → 2,537 | 4,034 |
+| Separate copies | 1,107 and 5,141 bytes | 6,777 → 7,992 | 4,034 |
+
+These measurements used Node 24.16.0 and the isolated font pass on
+`a97d6534`. Check stream identity first. Compression can change lengths.
+[`groupByProgram`](../../../src/optimize.ts) collects both glyph sets,
+but `shrinkOne` updates only the first descriptor. The original program
+therefore remains reachable in the second case.
 
 ## Measure the font program
 

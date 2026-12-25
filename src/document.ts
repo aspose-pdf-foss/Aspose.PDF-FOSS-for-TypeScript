@@ -320,7 +320,9 @@ interface MergeInput {
 export interface AddFontOptions {
   /** Shape complex text (bidi/RTL, Arabic joining, GSUB/GPOS) by default when
    *  drawing or measuring with this font. Defaults to false unless a shaper
-   *  is registered. Override with `shape` on {@link Page.AddText},
+   *  is registered. The built-in shaper uses the supplied code points.
+   *  If normalizing to NFC or NFD, measure and draw the same string.
+   *  Override with `shape` on {@link Page.AddText},
    *  {@link Page.AddTextBlock} or {@link Page.MeasureText}. */
   shape?: boolean;
   /** Synchronous visual-order shaping for this font program and collection face. */
@@ -2641,8 +2643,9 @@ export class Document {
     return i === -1 ? undefined : i + 1;
   }
 
-  /** Read the nested bookmark tree, or [] when absent. Explicit page
-   *  numbers reflect the current order. Named targets remain names.
+  /** Read a snapshot of the nested bookmark tree, or [] when absent.
+   *  Read again after page edits to refresh numeric targets before
+   *  writing back. Named targets remain names.
    *  A local GoTo can expose both Action and Dest. To retain an unchanged
    *  action and its chain, pass the item or a shallow copy to SetOutlines
    *  on this document. Choose one target for each newly authored item. */
@@ -2765,9 +2768,10 @@ export class Document {
     this.objects.delete(rootRef.num);
   }
 
-  /** Replace the whole bookmark tree. An empty array removes it.
-   *  Page numbers are one-based and default to a Fit view. Titles,
-   *  styles and targets are checked before removing the existing tree.
+  /** Replace the whole bookmark tree. An empty array removes it while
+   *  preserving named destinations. Pages are one-based and default
+   *  to a Fit view. Supply boolean Open flags and finite view parameters.
+   *  Invalid page numbers are rejected before replacing the old tree.
    *  Reuse read items or shallow copies to preserve unchanged actions. */
   SetOutlines(items: OutlineItem[]): void {
     const targets = prepareOutlineTargets(this, items, p => this.pageRefForNumber(p), a => encodeAction(this, a));
@@ -3142,7 +3146,8 @@ export class Document {
 
   /** Convert supported content to DeviceGray in place, equivalent to
    *  `ConvertColors({ to: 'gray' })` with the same quality and controls.
-   *  Check `skipped` for remaining colour. The change is irreversible
+   *  Check `skipped` for remaining colour. Compare transparency separately
+   *  for images with an existing stencil /Mask. The change is irreversible
    *  even when `lossy` is false, which means no JPEG was re-encoded
    *  from samples. A signature field raises {@link UnsupportedFeatureError}. */
   ConvertToGrayscale(opts: ColorConvertOptions = {}): ColorConvertReport {
@@ -6331,10 +6336,10 @@ export class Document {
    *  widgets, logical labels and navigation are omitted. Each page is rotated
    *  clockwise as displayed, scaled proportionally and centered in its cell.
    *  Fill rows by default or use `order: 'column'` to fill down columns.
-   *  The last sheet may be partly
-   *  empty. The default sheet size uses the first unrotated CropBox size
-   *  times the grid plus margins and gutters. Pass `pageSize` to
-   *  override. Set `drawBorder: true` to frame occupied cells in black
+   *  The last sheet may be partly empty. By default, each cell has the
+   *  dimensions of the first page's unrotated CropBox. For an explicit
+   *  `pageSize`, check that both dimensions remain positive after subtracting
+   *  margins and gutters. Set `drawBorder: true` to frame occupied cells in black
    *  (0.5 pt) or pass a width and/or RGB color. Frames leave the fit unchanged.
    *  Invalid frame styles throw TypeError. Grid dimensions must be positive
    *  integers or the method throws RangeError. */

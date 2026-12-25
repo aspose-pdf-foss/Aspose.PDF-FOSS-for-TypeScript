@@ -24,7 +24,7 @@ For one draw in a reused form, follow the [placement checks](2026-12-17-image-pl
 | `10u9.9` | [libtiff and utif2 provenance](../../../test/fixtures/tiff/PROVENANCE.md) | [TIFF comparisons](../../../test/tiff-real.test.ts) cover tiled Group 4, RGB JPEG and big-endian data. |
 | `10u9.10` | [Inline addressing](../../../src/inlineimage.ts) | [Remove one operator](../../../test/inline-image.test.ts) and retry a stale address. |
 | `10u9.11` | [Module inventory](../../../CLAUDE.md#conventions--patterns) | Follow the current `color*.ts` modules and `ColorConvertReport`. [Identity tests](../../../test/grayscale-identity.test.ts) protect the original gray path. |
-| `10u9.12` | [Page rendering](../../../src/raster.ts) | [Key, stencil, inversion and soft-mask priority](../../../test/mask-render.test.ts) before and after conversion |
+| `10u9.12` | [Shared RGBA decoder](../../../src/imagergba.ts) | [Render keys, stencils, inversion and soft-mask priority](../../../test/mask-render.test.ts). Compare an existing stencil with a newly generated one. |
 
 ## Run the regression tests
 
@@ -47,6 +47,62 @@ the repository sources.
 | `editPicture` on the [two-page input](2026-12-17-pdf-to-markdown.md#reproduce-the-readme-examples) | Replacing with `testorig-prog.jpg` produced a 227×149 JPEG on page one. Removing instead left page one without the image. Page two retained its original 1×1 image in both runs. |
 | `grayscaleCopy` after that replacement | The JPEG took `jpeg-exact`, stayed DCT encoded and reopened as DeviceGray. Its stream shrank by 1,668 bytes in this fixture. |
 | `removeFirstInline` on [buildInlineImagePdf()](../../../test/helpers/build-inline-image-pdf.ts) | One of the two inline images remained, alongside the original image XObject. |
+
+## Check BMP and TIFF input
+
+On 2026-12-25 each of the seven [BMP files](../../../test/fixtures/bmp/PROVENANCE.md)
+and ten [TIFF files](../../../test/fixtures/tiff/PROVENANCE.md) was embedded,
+saved and reopened. Check `Width`, `Height`, `Bits`, `ColorSpace` and
+`Filter` before conversion. Reopen the grayscale output separately.
+
+| Input | Stored samples | Grayscale result |
+|---|---|---|
+| GDI+ 1, 4 and 8 bpp BMP | 20 × 12, Indexed at the original depth | `palette`, still Indexed |
+| GDI+ 555, 565, 24 and 32 bpp BMP | 20 × 12, RGB, no soft mask | `flate`, DeviceGray |
+| libtiff Group 4 strips and tiles | 20 × 12, one-bit DeviceGray | No image entry or skip |
+| libtiff CMYK, Deflate, RGB JPEG, both LZW files and PackBits | 20 × 12, CMYK or RGB, Flate | `flate`, DeviceGray |
+| `utif-rgba-mm.tif` | 20 × 12, RGB with soft mask | `flate`, soft mask retained |
+| `utif-multipage-mm.tif` frames 0, 1 and 2 | 40 × 24, 24 × 40 and 33 × 17 | RGB to gray with a soft mask on each frame |
+
+For frame 2, replace the BMP using `editPicture(proof, tiff, 2)`.
+The second image remains 24 × 40. Compare with replacing the BMP
+by [`testorig-prog.jpg`](../../../test/fixtures/jpeg/PROVENANCE.md).
+The standalone JPEG retained DCT encoding and took `jpeg-exact`.
+The RGB JPEG inside the TIFF had already become Flate samples at import.
+
+## Compare mask transparency
+
+Open each [mask fixture](../../../test/helpers/build-mask-pdf.ts). Call
+`page.ToPixels({ scale: 1, background: [0, 0, 0, 0] })` before conversion
+and again after a standalone save and reopen. Read byte
+`y * stride + 4 * x + 3` at (10, 10), (30, 10), (10, 30) and (30, 30).
+An opaque white background would hide the difference between transparent
+and white pixels.
+
+| Input | Alpha before | Alpha after | Observation on 2026-12-25 |
+|---|---|---|---|
+| RGB key | 0, 255, 255, 255 | 0, 255, 255, 255 | Key becomes a one-bit stencil |
+| Indexed key | 0, 255, 255, 255 | 0, 255, 255, 255 | Index range `[0, 0]` survives |
+| Soft mask on RGB or DCT | 0, 255, 255, 255 | 0, 255, 255, 255 | `flate` or `jpeg-exact` |
+| Existing stencil | 0, 255, 255, 255 | 255, 255, 255, 255 | Stencil lost (`3xo1`) |
+| Inverted stencil | 255, 0, 0, 0 | 255, 255, 255, 255 | Stencil lost (`3xo1`) |
+| Colour key plus opaque soft mask | 255, 255, 255, 255 | 255, 255, 255, 255 | Image skipped, still RGB |
+
+Both existing stencil conversions report no skips. Compare the stored
+`/Mask` too. [Exported image checks](../../../test/image-export-alpha.test.ts)
+exercise the shared decoder used by `imagehref.ts` (`2pgr`).
+
+## Check redaction fill after conversion
+
+In the [review example](../../../README.md#review-a-redaction-outline),
+use `rect: [68, 692, 230, 718]`, red fill and green caption text.
+Use two independent PDFs and reopen each output. Sample (214, 86)
+at one pixel per point on Letter paper, clear of the caption.
+
+- Apply first and convert second. The pixel reads `[76, 76, 76, 255]`.
+- Convert the pending mark first. Its `/IC` becomes `[0.299]` and
+  `InteriorColor` reads as undefined. Application falls back to black
+  (`d0tf`). Both copies read `REMOVED`.
 
 ## Distinguish the failure modes
 

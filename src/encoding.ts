@@ -734,8 +734,9 @@ export const pdfDocEncoding: Enc = (() => {
 
 /** Adobe StandardEncoding for simple fonts. Includes typographic quotes at
  *  0x27/0x60 and the high range from ISO 32000-1 Annex D Table D.2, STD.
- *  Keep unassigned slots such as 0xB0 undefined and aligned with
- *  standardEncodingNames. Explicit ToUnicode entries take precedence. */
+ *  In 0xB0..0xFF keep the 39 defined entries and 41 gaps aligned with
+ *  standardEncodingNames. An explicit ToUnicode entry overrides just
+ *  its own code. A recognised Differences name overrides the base. */
 export const standardEncoding: Enc = (() => {
   const t: Enc = new Array(256).fill(undefined);
   for (let c = 0x20; c <= 0x7e; c++) t[c] = String.fromCharCode(c);

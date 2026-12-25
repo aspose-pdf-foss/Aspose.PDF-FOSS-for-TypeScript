@@ -6,8 +6,9 @@
 Issue: `10u9.3`, under epic `10u9` (Colour and raster breadth, `gap-vs-go`).
 Date: 2026-08-21.
 
-Go has `tiff.go`; TS has nothing. This is the design for TIFF input to
-`AddImage`, the third format after `10u9.2` added BMP.
+[`AddImage`](../../../README.md#insert-images) and `ImageInfo.Replace`
+select one TIFF frame by zero-based index. [`AddImagePages`](../../../README.md#import-scans-at-their-recorded-size)
+can import several frames as separate PDF pages.
 
 The issue's title names the point: nearly every codec TIFF needs is already
 here and separately tested — `decodeCcitt` (G3/G4), `lzwDecode`,
@@ -72,7 +73,7 @@ finding.
 `src/tiff.ts` is pure but for `errors.js` and the codecs it drives:
 
 ```ts
-export function decodeTiff(data: Uint8Array, page?: number): RasterImage;
+export function decodeTiff(data: Uint8Array, page?: number, limits?: LoadLimits): RasterImage;
 export function tiffPageCount(data: Uint8Array): number;
 ```
 
@@ -243,27 +244,15 @@ index outside the file's IFD count.
 A pixel-count bound guards `width * height` before any allocation, as `bmp.ts`
 and `jbig2halftone.ts` already do.
 
-## Testing, and what cannot be anchored
+## Testing with generated and producer inputs
 
-`test/tiff.test.ts` drives the pure decoder from `test/helpers/build-tiff.ts`,
-a deliberately dumb builder that writes IFDs in **both** byte orders.
-
-**This feature has no third-party anchor, and that is a real difference from
-`10u9.2`.** BMP had two published annotated hex dumps to transcribe; TIFF has
-no equivalent. What mitigates it, and what does not:
-
-- The *payload* codecs are all existing repo code with their own suites and
-  real-world fixtures — `ccitt.ts`, `lzw.ts`, flate, `jpeg.ts`, PackBits. What
-  is genuinely new and unanchored is the container.
-- **An `II` file and an `MM` file encoding the same image must decode
-  identically.** The two take different paths through the reader, so a shared
-  bug in the builder cannot make them agree. This is the one real differential
-  available here and it is worth having.
-- Everything else is hand-computed expectations against the builder, which is
-  encoder-versus-decoder inside one repo and proves less than it looks.
-
-The test header says so plainly, and a follow-up issue is filed for
-real-producer TIFF fixtures beside `10u9.8`'s BMP one.
+[`test/tiff.test.ts`](../../../test/tiff.test.ts) uses a builder that writes
+IFDs in both byte orders. Compare decoded samples across `II` and `MM`.
+For independent files, [`test/tiff-real.test.ts`](../../../test/tiff-real.test.ts)
+uses [libtiff and utif2 fixtures](../../../test/fixtures/tiff/PROVENANCE.md)
+(`10u9.9`). Compare strip and tile edges, JPEG colour interpretation and
+soft masks. The [embedding checks](../notes/2026-12-17-colour-and-raster.md#check-bmp-and-tiff-input)
+also exercise selection of all three frames in the multipage file.
 
 **Fixture traps.** BMP's three carry over — a vertically symmetric image cannot
 see the row order, a grey image cannot see a channel swap, a square one cannot
@@ -281,12 +270,10 @@ anything that stays green.
 
 ## Non-goals
 
-- **Writing TIFF.** Nothing in this library emits raster files.
+- [TIFF output](../../../README.md#export-selected-pages-to-one-tiff) is a separate encoder.
 - **BigTIFF**, `PlanarConfiguration` 2, YCbCr and CIELab raw samples,
   old-style JPEG (6), 16- and 32-bit samples, floating-point predictor. Each
   refused with a named reason; any can become a follow-up if a real file needs
   it.
-- **Turning a multi-page TIFF into multiple PDF pages.** `AddImage` embeds one
-  image into one rectangle; `page` plus `tiffPageCount` lets a caller loop and
-  decide the layout, which is a decision the library should not make for them.
-- **Real-producer fixtures**, filed as a follow-up for the reason above.
+- `AddImage` and `ImageInfo.Replace` select one frame for the supplied
+  placement. Use `tiffPageCount` to validate an index before selecting it.

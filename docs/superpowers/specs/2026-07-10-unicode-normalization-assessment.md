@@ -30,7 +30,14 @@ The shaper then applies enabled substitutions and positioning.
 
 [Compare the observed glyphs and clusters](../notes/2026-12-17-codecs-standards-and-loaders.md#normalization-and-font-coverage)
 using three minimal cmaps. These cases isolate character coverage from
-layout-table effects.
+layout-table effects. The reordered-mark example also shows why equal
+measured widths cannot establish equivalent glyph order.
+
+For saved output, [`recordShaped`](../../../src/embeddedfont.ts) uses
+the interval from each surviving cluster start to the next start or
+the end of the run's source range. A trailing unmapped accent can thus
+survive in the base glyph's Unicode mapping. Compare the selected glyphs,
+the painted label and the text extracted after reopening independently.
 
 ## Decision
 

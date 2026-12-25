@@ -18,7 +18,9 @@ Start with the [outline example](../../../README.md#read-and-write-outlines-book
 for `5oh`. This path replaces the PDF tree. The XML imports append
 roots. Compare the reopened results separately.
 
-1. With the new cover inserted, `Report` stays bold and collapsed.
+1. With the new cover inserted, the renamed `Annual report` stays bold
+   and collapsed. The outline root has `/Count 1` and the chapter has
+   `/Count -2`. Repeat with `Open: true` and expect 3 and 2 respectively.
    The first child points to page 3 with `FitH` and `top: 720`.
    The second still returns `{ name: 'results' }`. Resolve it through
    `GetNamedDestinations()` and check page 3 there as well.
@@ -27,9 +29,19 @@ roots. Compare the reopened results separately.
    would select the page now in position 2.
 3. Try a child with page 0. Expect `RangeError` and verify the previous
    outline remains. Finally `SetOutlines([])` removes the entire tree.
+   Save again and reopen. `GetOutlines()` is empty while the named
+   destination `results` still resolves to page 3.
 4. For a bookmark with a producer-specific action, change only its
    title using a shallow copy. Check that the action and its `/Next`
    chain survive a same-document write.
+
+For imported bookmark data, check the following cases separately. On
+2026-12-25 a `FitH` view with `top: Infinity` and a `FitR` view with
+`top: NaN` both replaced the old outline. The saved files failed to
+reopen. An incomplete `FitR` failed during save and an unknown view type
+became `Fit` (`j2vf`). A parent with the string `'false'` as its `Open`
+value reopened expanded (`5tpf`). Use booleans and finite coordinates
+for the round-trip checks above.
 
 [Outline tests](../../../test/outline.test.ts) cover page references,
 style flags, unresolved names and validation. [Action tests](../../../test/outline-actions.test.ts)

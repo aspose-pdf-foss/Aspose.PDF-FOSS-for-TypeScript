@@ -1212,8 +1212,9 @@ export function mapRegions(
 export interface TextFragment {
   /** Decoded text, including literal spaces and spaces inferred from gaps. */
   text: string;
-  /** Page-space axis-aligned box [left, bottom, right, top]. For ordinary
-   *  horizontal runs it spans the pen advances and the effective font size. */
+  /** Page-space box [left, bottom, right, top]. For ordinary horizontal
+   *  runs it spans the advances and effective font size. Rotated runs
+   *  can have a zero-width box or reversed edges. */
   quad: [number, number, number, number];
   /** Effective font size in page units. */
   fontSize: number;

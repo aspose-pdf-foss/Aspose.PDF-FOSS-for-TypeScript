@@ -464,7 +464,9 @@ function walkType3(ctx: Ctx, fonts: PdfDict | undefined, seen: Set<PdfDict>): vo
   }
 }
 
-/** Scan every site that can show a glyph and return per-font used GIDs. */
+/** Collect per-font GIDs from the content and appearance streams visited.
+ *  A complete result can still miss a font carried across /Contents
+ *  entries (begq) or restored by Q (bwdv). */
 export function collectGlyphUsage(doc: Document): UsageMap {
   return runOperation('collectGlyphUsage', undefined, (context) => collectGlyphUsageSteps(doc, context));
 }

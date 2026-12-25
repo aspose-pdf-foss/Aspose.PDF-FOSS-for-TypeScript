@@ -11,7 +11,9 @@ extended the original four choices.
 ## API and ordering
 
 `SaveOptions.streamFilter?: StreamFilterName` selects one target for
-a full save. `Save` and `SaveAsync` share the implementation.
+a full save. `Save` and `SaveAsync` share the implementation. With
+this option [`WriteTo`](../../../src/document.ts) calls `Save` and
+buffers the complete output before publishing the file.
 [serializer.ts](../../../src/serializer.ts) plans and remaps objects
 before delegating to `applyStreamFilterSteps` in
 [streamfilter.ts](../../../src/streamfilter.ts). The pass replaces
@@ -37,6 +39,12 @@ Use full names for targets. Unknown filters and image codecs such
 as DCT, CCITT, JBIG2 or JPX exclude the entire chain. For example, an
 ASCII wrapper around a JPEG does not make the JPEG eligible. Skip
 `/Type /Metadata`, `/ObjStm` and `/XRef` even with no filters.
+
+These rules assume direct entries. The pass reads the remapped stream
+dictionary without resolving references. An indirect filter can look
+like an empty chain and an indirect predictor can disappear. See
+[the JPEG and predictor cases](../notes/2026-12-17-codecs-standards-and-loaders.md#compare-direct-and-indirect-stream-entries)
+for `nvw9`.
 
 ## Transformations
 

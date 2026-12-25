@@ -54,6 +54,45 @@ how [the document method](../../../src/document.ts) batches pages.
 npm test -- test/redact-search.test.ts test/redact-apply.test.ts test/search-region.test.ts test/optional-content-extract.test.ts test/redact-annots.test.ts test/redact-paths.test.ts test/replace-options.test.ts
 ```
 
+## Carets and redaction marks
+
+The two review annotations in epic `0pvw` have different effects.
+[`AddCaret`](../../../README.md#mark-a-text-insertion) (`0pvw.2`) records
+a suggested insertion. [`AddRedact`](../../../README.md#review-a-redaction-outline)
+(`0pvw.1`) records regions that can later be removed. Neither creation
+call changes the original page text.
+
+Run the caret example with both symbols and reopen each save. The page
+still reads `Terms`. The caret stores the editor and suggestion separately.
+Check for the ¶ in the default SVG and its absence with
+`annotations: false`. On a separate copy flatten the paragraph caret.
+The ¶ can appear in the extracted text. The suggested words stay out of
+the page text. See the [authoring cases](../../../test/annotation.test.ts)
+and [appearance bodies](../../../test/annotdraw.test.ts).
+
+On 2026-12-25, switching `Symbol` from `'none'` to `'paragraph'` changed
+`/Sy` but left the original wedge in the SVG after reopening. The reverse
+edit retained the ¶, including after flattening (`7t5y`). For a separate
+import check, omit `/AP` and compare direct and indirect `/Sy /P` entries.
+Both previews draw ¶, but the indirect value reads as `'none'` (`g0uq`).
+
+### Check edited regions
+
+Write `FIRST` at (72, 700) and `LAST` at (72, 600) on a Letter page.
+Add a mark with `rect: [68, 690, 160, 720]`. Change only its `QuadPoints`.
+Save, reopen and inspect the preview before applying on an independent copy.
+
+| Coordinates | Saved outline | Apply count | Text after application |
+|---|---|---:|---|
+| Original | FIRST | 1 | LAST |
+| `[68, 620, 160, 620, 68, 590, 160, 590]` | FIRST | 1 | FIRST (`irag`) |
+| Eight values of 10 | FIRST | 1 | Both lines (`cpw3`) |
+
+These are observed results, including the two defects. The apply count
+alone cannot confirm that the reviewed area was removed. Compare the
+saved coordinates, appearance and text. For a coloured replacement
+also [check conversion order](2026-12-17-colour-and-raster.md#check-redaction-fill-after-conversion).
+
 ## Pending marks and flattening
 
 Decision `ar2o` keeps each library-generated `/Redact` appearance unfilled.
@@ -409,8 +448,8 @@ with the eight-pixel square from [the redaction test](../../../test/redact-image
 [The fixture encoder](../../../test/helpers/build-jpeg.ts) uses
 `successive: true` for a flat RGB colour of `[200, 100, 50]`.
 After saving, expect a single Flate-compressed DeviceRGB image.
-Every row starts with four black pixels. In the example the first
-uncovered pixel decoded to `[200, 100, 50]`.
+Every row starts with four black pixels. The example prints the
+last cleared pixel and its neighbour, `[0, 0, 0, 200, 100, 50]`.
 
 For an independent input, place [mozjpeg's progressive image](../../../test/fixtures/jpeg/PROVENANCE.md#comparing-the-libjpeg-images)
 with `buildSingleImagePdfWithCm` from [the image helper](../../../test/helpers/build-image-pdf.ts).
@@ -422,6 +461,22 @@ The width is odd, so rounding the left half outwards clears columns
 0–113. The manual check found 16,986 black pixels in that region and
 16,837 unchanged pixels in columns 114–226. This comparison checks
 the stored replacement independently of the visible page marker.
+The [README example](../../../README.md#redact-part-of-a-progressive-jpeg)
+prints `[0, 0, 0, 183, 63, 46]` across the cut in row zero.
+
+### Check an inverted RGB mapping
+
+Repeat with `extra: '/Decode [1 0 1 0 1 0]'` in the same JPEG placement
+(`0i1c`). For each retained channel, subtract the decoded sample from
+255 before comparing it with the replacement. The first retained pixel
+should be `[72, 192, 209]`. On `81f805b3` it was `[183, 63, 46]`, and all
+16,837 retained pixels matched the unadjusted JPEG. The replacement
+had no `/Decode` entry. The cleared region was still black.
+
+The [DCT path](../../../src/imagergba.ts) supplies pixels for both
+rendering and editing. Comparing two renders through that path can
+miss the lost mapping. Use the decoded samples and the explicit
+inversion above as the reference.
 
 ```sh
 npm test -- test/jpeg.test.ts test/jpeg-real.test.ts test/redact-image.test.ts

@@ -6,17 +6,10 @@
 Issue: `10u9.6`, under epic `10u9` (Colour and raster breadth, `gap-vs-go`).
 Date: 2026-08-24.
 
-`ConvertToGrayscale` greys a `DCTDecode` image by decoding it to RGB samples,
-computing Rec. 601 luma per pixel, and re-encoding as a grey JPEG at
-`opts.quality` — which sets `report.lossy`. A baseline JPEG's **Y channel is
-already Rec. 601 luma**, so for a YCbCr JPEG that whole round trip is
-re-deriving, lossily, a number the file already contains exactly.
-
-This is the design for the direct route: keep component 0's quantized
-coefficients and its quantization table verbatim, drop the two chroma
-components, and re-emit a one-component baseline JPEG. No IDCT, no FDCT, no
-requantization — an exact, generation-free greying that also produces a smaller
-file.
+`ConvertToGrayscale` tries to keep the quantized Y coefficients and
+quantization table of eligible YCbCr JPEGs. It drops the two chroma
+components and emits a one-component baseline JPEG. The fallback
+decodes samples and re-encodes them at `opts.quality`.
 
 ## The issue's premise is half wrong, in our favour
 
@@ -51,8 +44,8 @@ the input's coding.
 against the `/ColorSpace` is a different bug and stays skipped as today), and
 any 3-component file whose transform is 0.
 
-A decline is **not** a `skipped` entry. The image converts either way; `route`
-is what says which.
+A decline selects the fallback. If sample conversion also fails, inspect
+`skipped` for the reason.
 
 ## The trap that decides eligibility
 
@@ -76,8 +69,8 @@ disagree about one file — and the disagreement renders rather than throws.
 | `src/jpegcoef.ts` | **new, pure.** `encodeJpegFromBlocks(spec)`: quantized blocks in natural order + quant tables + geometry → JPEG bytes. |
 | `src/jpegencode.ts` | `encodeJpeg` keeps `toPlanes`, subsampling, `scaleQuantTable`, `fdct8x8`, `quantizeBlock`, then calls `encodeJpegFromBlocks`. Public signature unchanged. |
 | `src/jpegtranscode.ts` | **new, pure.** `greyJpegFromCoefficients(bytes)`: the eligibility test plus the drop-chroma splice. |
-| `src/grayimage.ts` | The `isDct` branch tries the transcoder first; on decline, today's path unchanged. |
-| `src/grayconvert.ts` | `GrayImageResult.route` gains `'jpeg-exact'`. |
+| [colorimage.ts](../../../src/colorimage.ts) | Tries the transcoder for eligible gray conversions and decodes samples on decline. |
+| [colorconvert.ts](../../../src/colorconvert.ts) | Reports `ColorImageResult.route` as `jpeg-exact` for retained luma coefficients. |
 
 `jpegcoef.ts` and `jpegtranscode.ts` are pure — no `Document`, no PDF objects —
 so every rule below is testable from raw bytes, the split `bmp.ts` and
@@ -122,7 +115,7 @@ export type TranscodeResult =
   | { kind: 'ok'; data: Uint8Array; width: number; height: number }
   | { kind: 'decline'; reason: string };
 
-export function greyJpegFromCoefficients(data: Uint8Array): TranscodeResult;
+export function greyJpegFromCoefficients(data: Uint8Array, limits?: LoadLimits): TranscodeResult;
 ```
 
 **Zig-zag is the interface**, and the choice is load-bearing in two directions.
@@ -192,26 +185,23 @@ where they are and apply to both routes; only the encode half branches.
 decline pays a second parse of the same bytes, because the transcoder discards
 its `Frame` and the fallback then calls `decodeJpeg`. Sharing it would mean
 exporting the sample-assembly step and moving JPEG internals into
-`grayimage.ts`. One extra entropy decode on the uncommon path is the cheaper
+`colorimage.ts`. One extra entropy decode on the uncommon path is the cheaper
 price.
 
 ## Error handling
 
-`greyJpegFromCoefficients` **declines** rather than throwing, for everything —
-an unsupported shape and a malformed file alike. A malformed JPEG then reaches
-`decodeJpeg` in the fallback, where `grayscaleImage`'s existing `catch` reports
-`decode failed: …` into `skipped` exactly as today. One error path, not two.
+`greyJpegFromCoefficients` declines unsupported shapes and ordinary
+parse failures. Load-limit errors propagate. When the fallback cannot
+decode the image, the report records a skip.
 
 ## What changes for a caller
 
-`report.lossy` stays **false** for a document whose JPEGs all take the exact
-route — the headline change, since today any RGB JPEG sets it.
+If all converted JPEGs take `jpeg-exact`, the report keeps `lossy`
+false. The sample-based `jpeg` route sets it to true.
 
-The exact route's output is **not** byte-identical to today's for the same
-image: `YCbCr → RGB → Rec. 601 luma` round-trips through two clampings and lands
-within about ±1 of the Y plane rather than on it. The coefficient path is the
-more faithful of the two. Existing assertions that compare grey samples against
-`greySamples` must therefore say which route they mean.
+Compare the retained Y blocks for `jpeg-exact`. Sample conversion through
+RGB can introduce rounding and clipping, so compare decoded pixels
+separately for the `jpeg` route.
 
 ## Testing
 
@@ -247,24 +237,12 @@ And end to end in `test/grayscale-convert.test.ts`: `route: 'jpeg-exact'` with
 
 ### A real progressive fixture
 
-`testimgint.jpg` is a second **baseline** encoder config, not progressive, so
-the vendored set covers progressive nowhere. Building one by hand would measure
-our encoder against our decoder — the trap `PROVENANCE.md` names.
-
-`test/fixtures/jpeg/PROVENANCE.md` already documents the recipe for this exact
-situation: install the `mozjpeg` npm package (v8.0.0, MIT) one-off, run its
-vendored `cjpeg.exe`, commit the frozen output, remove the package. So:
-
-```
-cjpeg -revert -progressive -quality 90 -outfile testorig-prog.jpg testorig.ppm
-```
-
-over the same `testorig.ppm` source the vendored files came from, keeping the
-lineage and the 227×149 padding-block geometry. `PROVENANCE.md` gains the file,
-its SHA-256, and the command line, in the existing table.
-
-If mozjpeg cannot be installed on the box, the fallback is to record the gap in
-the test file rather than to fake it with a hand-built stream.
+The [committed progressive fixture](../../../test/fixtures/jpeg/PROVENANCE.md)
+is `testorig-prog.jpg`, produced by mozjpeg from `testorig.ppm`.
+Its 227 × 149 geometry exercises padding. The reopened grayscale PDF
+retains a one-component DCT stream. Compare this with the
+[RGB JPEG in a TIFF](../notes/2026-12-17-colour-and-raster.md#check-bmp-and-tiff-input),
+which reaches conversion as decoded Flate samples.
 
 ## Out of scope
 
@@ -276,7 +254,6 @@ the test file rather than to fake it with a hand-built stream.
 
 ## Documentation
 
-`CHANGELOG.md` under `[Unreleased]`, and `README.md` in both places that
-currently describe the JPEG route as lossy (the Features bullet and the
-grayscale section). The `src/` architecture entry for the JPEG modules is
-`10u9.11`'s job, not this issue's.
+See the [image route table](../../../README.md#interpret-the-colour-conversion-report)
+and the [epic checks](../notes/2026-12-17-colour-and-raster.md) for
+JPEG coefficients, colour keys and alpha comparisons.

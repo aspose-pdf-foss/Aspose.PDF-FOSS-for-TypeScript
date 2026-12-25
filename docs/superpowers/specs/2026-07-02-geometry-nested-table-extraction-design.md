@@ -188,7 +188,9 @@ Borderless nesting is outside this ruled-grid algorithm. Multiple
 tables (`fwc`), [per-page rotation](2026-07-02-rotated-skewed-table-extraction-design.md)
 (`5ct`) and [stitching](2026-07-02-cross-page-table-stitching-design.md)
 (`7ac`) shipped separately. For a rotated grid use the outer table's
-angle to map nested cell coordinates back to page space.
+angle to map nested cell coordinates back to page space. See the
+[rotated inset grid](../notes/2026-12-18-extraction-fidelity.md#rotated-grids)
+for a child whose own `angle` remains zero (`8ump`).
 
 **Files touched:** `src/table.ts` (add `buildRuledRegion` + confined-cluster
 helpers; call it from `extractTables`), `README.md` (limitations note), and a new

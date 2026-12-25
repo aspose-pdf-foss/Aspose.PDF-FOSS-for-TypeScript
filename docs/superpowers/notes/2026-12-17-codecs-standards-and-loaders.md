@@ -140,11 +140,26 @@ from the positioned glyphs.
 | `[[101, 5], [233, 4]]` | `[4, 0]` | `[5, 0]` only |
 
 Run [`writeAccentedLabel`](../../../README.md#choose-a-normalization-form-for-shaping)
-with the first font and `'e\u0301'`. The caller converts it to NFC,
-so at 18 pt the example measures 7.2 pt and the reopened page reads
-`é`. The original two-code-point spelling is no longer the input to
-the shaper. For real fonts also inspect mark placement. A mapped mark
-may still lack attachment data.
+with `'e\u0301'` and each font, passing `'NFC'` and `'NFD'` in turn.
+At 18 pt these were the measurements and reopened `GetText()` code
+points on 2026-12-25.
+
+| Font coverage | NFC width and text | NFD width and text |
+|---|---|---|
+| é | 7.2 pt, U+00E9 | 0 pt, empty |
+| e and combining acute | 0 pt, empty | 19.8 pt, U+0065 U+0301 |
+| e and é | 7.2 pt, U+00E9 | 9 pt, U+0065 U+0301 |
+
+In the last cell, only glyph 5 survived. [`recordShaped`](../../../src/embeddedfont.ts)
+maps the final cluster through the end of the source string, so extraction
+retains the mark even though the glyph run lost it. The fixture gives
+marks synthetic advances. For a real font inspect the painted positions too.
+
+For a mark-order check, use `[[101, 5], [233, 4], [769, 6], [803, 7], [7865, 8]]`.
+Pass `'e\u0301\u0323'` directly to `shapeText` and compare the normalized
+strings. Raw input gives glyph IDs `[5, 6, 7]`, NFD gives `[5, 7, 6]` and
+NFC gives `[8, 6]`. The corresponding widths are 32.4, 32.4 and 25.2 pt.
+The first two runs have equal width despite their different mark order.
 
 Run `npm test -- test/shape.test.ts test/otlayout.test.ts test/shape-features.test.ts`
 for the surrounding layout behaviour. The coverage matrix above is a
@@ -236,6 +251,35 @@ page content. Inspect the reopened stream dictionary as well.
 - The JPEG and metadata streams are exempt. For encrypted output,
   reopen with the password before comparing decoded data. Compare
   payloads by role because the writer can change object numbers.
+
+### Compare direct and indirect stream entries
+
+The following manual checks exposed `nvw9` on `81f805b3`. Start each
+test with an ordinary save and reopen it. Compare a default rewrite,
+`ASCII85Decode` and `LZWDecode` from that same input. A comparison of
+page instructions alone misses both failures.
+
+1. In `buildStreamFilterDoc()`, move object 8's `/DecodeParms` dictionary
+   to object 11 and set the entry to `ref(11)` before serialization.
+   Find `Fx2` through the reopened page resources. Use
+   `decodeStream(form, { resolve: v => saved.resolve(v) })` from
+   [filters.ts](../../../src/filters.ts). With the default save the
+   eight samples are 10 through 80 in steps of ten. Both filter options
+   lose the predictor and leave the row's leading zero as a ninth byte.
+2. Use the [227 × 149 JPEG placement](2026-12-16-redaction-coverage.md#progressive-jpeg-redaction)
+   without redacting it. Replace the image's direct filter with
+   `image.Dict.set('Filter', doc.allocObject(name('DCTDecode')))`
+   using [name](../../../src/types.ts). Both filter options drop
+   `DCTDecode`. The 6,890 bytes still start with the JPEG header,
+   but the dictionary now describes those bytes as decoded samples.
+   With a direct name, all three saves retain `DCTDecode`.
+
+The [save pass](../../../src/streamfilter.ts) reads the remapped
+entries without resolving references. When checking a fix, inspect
+both the terminal filter and the decoded bytes. Identical bytes can
+have different meanings.
+
+### Run the filter tests
 
 [Transformation tests](../../../test/streamfilter.test.ts) check the
 dictionaries. [Save tests](../../../test/streamfilter-save.test.ts)

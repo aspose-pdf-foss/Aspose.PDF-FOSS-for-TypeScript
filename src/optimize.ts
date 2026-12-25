@@ -22,7 +22,9 @@ import { decodeStream, encodeStream } from './filters.js';
  *  Supply images explicitly to enable lossy image optimization. */
 export interface OptimizeOptions extends OperationControlOptions {
   /** Subset embedded programs, including simple TrueType and Type1C.
-   *  A shared program needs complete usage information from every user. */
+   *  A shared program needs complete usage information from every user.
+   *  The scan can miss a font carried across page streams or restored
+   *  by Q. Disable this pass for such inputs to preserve the outlines. */
   fonts?: boolean;
   /** Merge matching indirect streams. Eligible losslessly encoded images
    *  can share the smallest encoding of the same samples. */
@@ -57,6 +59,8 @@ export interface FontOptimization {
   baseFont: string;
   gidsKept: number;
   gidsDropped: number;
+  /** Encoded program bytes before minus after replacement. A second
+   *  descriptor can retain the original stream, increasing file size. */
   bytesSaved: number;
 }
 

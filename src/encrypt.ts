@@ -257,7 +257,9 @@ export interface PubSecEncryptOptions {
   /** PDF object cipher, default 'aes256'. The writer uses AES-128-CBC
    *  for the CMS envelope. The reader also accepts AES-256-CBC envelopes. */
   algorithm?: 'aes256' | 'aes128' | 'rc4';
-  /** Default permissions for recipients without their own. */
+  /** Default permissions for recipients without their own. To change one
+   *  flag and retain the rest, spread these defaults into the recipient's
+   *  permissions object before setting that flag. */
   permissions?: Permissions;
   /** RSA key-transport padding for RSA recipients. Default 'pkcs1'. */
   keyWrap?: 'pkcs1' | 'oaep';

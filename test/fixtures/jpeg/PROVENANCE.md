@@ -3,7 +3,7 @@
 The [coefficient tests](../../jpeg-transcode.test.ts) use `testorig.jpg`,
 `testorig-prog.jpg` and `testimgari.jpg` to check retained luma across
 baseline, progressive and arithmetic coding (`10u9.6`). See the
-[conversion and saved-file checks](../../../docs/superpowers/notes/2026-12-17-colour-and-raster.md).
+[comparison with JPEG-compressed TIFF input](../../../docs/superpowers/notes/2026-12-17-colour-and-raster.md#check-bmp-and-tiff-input).
 
 ## Check the decoder against external encoders
 
@@ -103,10 +103,13 @@ progressive. `-sample 1x1` is what makes the RGB file 4:4:4.
 For partial redaction, compare the reopened replacement with the decoded
 JPEG. Use `synth-rgb444-baseline.jpg` for the [61-column check](../../../docs/superpowers/notes/2026-12-16-redaction-coverage.md#baseline-jpeg-redaction)
 (`b3b`) and `testorig-prog.jpg` for the [progressive check](../../../docs/superpowers/notes/2026-12-16-redaction-coverage.md#progressive-jpeg-redaction)
-(`3ee`).
+(`3ee`). The 227-column example clears through column 113. In row zero
+the first retained RGB triple is `[183, 63, 46]` with the default
+mapping. For the [inverted mapping check](../../../docs/superpowers/notes/2026-12-16-redaction-coverage.md#check-an-inverted-rgb-mapping),
+use the same JPEG bytes and change only the PDF image dictionary.
 The PPM comparison above measures the original encoding loss.
 
-`testorig-prog.jpg` (added for `10u9.6`) is the only file here covering **SOF2**,
+`testorig-prog.jpg` (added for `10u9.6`) covers standalone **SOF2**,
 and it is deliberately encoded from `testorig.ppm` rather than from the 61×37
 synthetic source: that keeps the vendored set's lineage *and* its 227×149
 geometry, where 227 mod 16 = 3 and 149 mod 16 = 5 both land in the range that

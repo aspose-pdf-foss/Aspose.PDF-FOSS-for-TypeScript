@@ -17,26 +17,32 @@ uses a caller-supplied root and local evidence.
 ## Check certificate recipients
 
 For `5av`, run the [certificate example](../../../README.md#encrypt-with-certificate-based-public-key-encryption)
-with two distinct test credentials from [`buildRsaSigner`](../../../test/helpers/build-signer.ts).
-Use the certificates for `shareProof`. Call `readProof` twice on the
-same bytes, supplying the matching certificate and private key each time.
-Both opens report `recipient`. Copying is false for the reviewer and
-true for the editor. The library reports flags without enforcing them.
+with distinct credentials from [`buildSigner`](../../../test/helpers/build-signer.ts).
+Use `buildSigner({ type: 'rsa', commonName: 'Reviewer', serial: 1n })`
+and `buildSigner({ type: 'ec', commonName: 'Editor', serial: 2n })`.
+The helper defaults can repeat the issuer and serial. Supply distinct
+identities for this check.
 
-Change the editor's set to `{ printing: false }` while retaining the
-document default `{ copying: false }`. The editor now sees printing
-disabled and copying enabled. The supplied set replaces the defaults.
+Pass the certificates to `shareProof` and call `readProof` twice with
+the same saved bytes. Supply each certificate with its matching private
+key. Repeat the save with each editor setting below. On 2026-12-25
+both roles were `recipient` and both pages read `Proof` in every case.
+The flags are reported to the caller.
+
+| Editor's `permissions` | Reviewer copying / printing | Editor copying / printing |
+|---|---|---|
+| Omitted | false / false | false / false |
+| `{ ...defaults, copying: true }` | false / false | true / false |
+| `{ copying: true }` | false / false | true / true |
+
+The last row distinguishes replacing the permission set from merging it.
 Check the [recipient tests](../../../test/pubsec.test.ts) for EC and
 PKCS#12 inputs, missing credentials, unrelated recipients, metadata
 and compressed output. For external RSA keys, use the [provider table](../../../README.md#open-a-pubsec-pdf-with-an-external-key)
 to choose synchronous or asynchronous open and append operations.
 
-For `8kb`, use `buildSigner({ type: 'rsa', commonName: 'Reviewer', serial: 1n })`
-and `buildSigner({ type: 'ec', commonName: 'Editor', serial: 2n })`.
-The fixture defaults repeat the issuer and serial. Give each recipient
-a distinct identity so the reader can select the right envelope.
-Reopen the same bytes with each credential. Repeat with `keyWrap: 'oaep'`
-on the save options. Only the RSA recipient uses that setting.
+For `8kb`, repeat with `keyWrap: 'oaep'` in the encryption options.
+Only the RSA recipient uses that setting.
 Both runs should give the same reviewer and editor permissions.
 
 Check equal permissions separately. They share one envelope, even

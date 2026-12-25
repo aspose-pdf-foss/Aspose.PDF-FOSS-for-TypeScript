@@ -38,15 +38,16 @@ terminal full names, so those are the names a caller can discover. Accepting
 `'address'` as a subtree removal would widen the accepted name space past
 anything the API exposes.
 
-A signed signature field is removed like any other. Any edit to a signed
-document invalidates its signatures, `FlattenForm` already deletes the whole
-`/AcroForm` without a word, and a caller naming a signature field means it.
+`RemoveField` treats a signature field like any other terminal field.
+It skips the lock and signature-impact checks available through
+[`PreviewSignatureEdit` and `ClearSignature`](../../../README.md#clear-an-approval-signature).
 
 There is no `Page.RemoveField`. A radio group's widgets may sit on several
 pages, so a field is not page-bound.
 
-On success `Form` reruns `build()`, exactly as every `Add*` does, so a held
-`Form` stays canonical.
+On success `Form` reruns `build()` and advances the document's field-tree
+revision. Other form handles refresh on their next read. An array obtained
+earlier keeps its old entries. See the [separate flattening case](../notes/2026-12-19-form-removal-and-flattening.md#surviving-actions-and-cached-fields).
 
 ## Module
 
@@ -65,19 +66,19 @@ and hands `removeField` a dict, so `formremove.ts` never re-derives full names.
    another document) safe rather than a wrong deletion.
 2. **Collect widgets.** A merged field/widget dict is its own widget; otherwise
    the resolved `/Kids` entries. Same rule as `Field.widgets()`.
-3. **Detach widgets** from every page's `/Annots`, dropping entries that resolve
-   to a collected widget. Every page, not the one named by `/P`: `/P` is
-   optional, and a radio group's widgets sit on different pages anyway.
+3. **Detach widgets** from every page's `/Annots`. Unlink replies to
+   the deleted widgets. The page reference `/P` is optional and a radio
+   group can span pages.
 4. **Splice** the field's own entry out of its container.
 5. **Prune ancestors.** Walking back up the recorded chain, splice out each
    intermediate node whose `/Kids` is now empty, stopping at the first that is
    not. The root `/Fields` array is never removed, and an `/AcroForm` left with
    zero fields stays in the catalog — deleting it would only make the next
    `Add*` bootstrap it again.
-6. **Scrub `/AcroForm /CO`** of refs to the removed field and to every pruned
-   ancestor.
-7. `doc.markModified()`, matching every other in-place edit: an incremental
-   append could otherwise emit a delta that leaves the field wired.
+6. **Clean references.** Pass the field, its widgets and pruned ancestors
+   to `scrubCO` and `untagObjects`. A separate action can still reference
+   a deleted widget through a Hide target (`iifw`).
+7. Call `doc.markModified()` so incremental saves include the edit.
 
 ### Why /CO is load-bearing
 
@@ -91,7 +92,7 @@ The original fixture builds `/CO` by hand and checks it after `Save` and
 `Open`. Current writers also emit it, including [calculated worksheet
 fields](../../../src/xlsxcalculations.ts) and [paper forms barcodes](../../../src/paperbarcode.ts).
 
-## Not covered, deliberately
+## Related cleanup
 
 - **Structure tree.** The original design left this for `hob8`.
   [`untagObjects`](../../../src/structwrite.ts) now removes the widget's

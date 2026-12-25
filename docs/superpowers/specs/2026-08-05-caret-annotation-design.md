@@ -7,14 +7,11 @@
 Closes `0pvw.2`, the last child of epic `0pvw` (annotation coverage completion).
 Parity target: `Aspose-PDF-FOSS-for-Go` `_examples/feature_showcase/main.go`.
 
-`/Caret` (PDF 32000-1 §12.5.6.11) marks a point where text should be inserted.
-The name is already known to the library — it appears in the FDF and XFDF
-subtype tables (`annotdata.ts`, `xfdfannot.ts`) — but there is no typed class, no
-builder, and `regenerateAppearance` lists it among the subtypes it declines to
-draw. This adds all three.
-
-This is a small feature that follows an established pattern. It introduces no new
-module and no new rendering primitive.
+[`Page.AddCaret`](../../../README.md#mark-a-text-insertion) creates a
+`CaretAnnotation` with a wedge and optional paragraph sign. The mark
+stores a suggestion independently of page text. Compare [creation,
+editing and flattening](../notes/2026-12-16-redaction-coverage.md#carets-and-redaction-marks)
+on separate copies.
 
 ## API
 
@@ -71,13 +68,9 @@ With `symbol: 'paragraph'` the box splits at 40/60: the ¶ occupies the leftmost
 through the same `encodeWinAnsi` + `serializeString` path every other text body
 uses.
 
-**The glyph must name the font key `installShapeAP` actually registers.**
-`installShapeAP` calls `buildAppearanceXObject(doc, g, 'Helvetica', 'F0', body)`
-and `fontResources` registers exactly one key, so the operator is `/F0 <size> Tf`.
-Emitting `/Helv` instead would name a resource that is not in the form — which is
-precisely the pre-existing bug filed as `cu3b`, where `wrapTextBody` hardcodes
-`/Helv` while its caller registers `F0`. Fixing `cu3b` is out of scope here; not
-reproducing it is not.
+The paragraph glyph uses `AP_FONT_KEY` in the appearance resources.
+The [font checks](../notes/2026-12-18-authoring.md#freetext-appearance-fonts)
+compare the name in the text operator with the resource dictionary.
 
 `rd` is the optional `/RD` inset, applied inside this function. Keeping it a
 parameter here means the `/RD` rule lives in one place instead of being
@@ -85,23 +78,20 @@ re-derived at the regeneration call site.
 
 ## Regeneration
 
-A `case 'Caret'` in `regenerateAppearance`, reading `/Sy` and `/RD` off the dict
-and calling `caretBody`. A `/Caret` arriving through `ImportXfdf`/`ImportFdf`
-with an `<appearance>` we cannot decode is then drawn from its properties instead
-of importing without an appearance.
+[`shapeParts`](../../../src/annotdraw.ts) resolves `/Sy` and `/RD` and
+calls `caretBody`. An import can install a regenerated normal appearance.
+A preview can draw a fallback if the appearance key is absent.
 
-Two documents currently name `/Caret` as having no generator and must both drop
-it:
-
-- the `regenerateAppearance` doc comment, `annotdraw.ts` (~line 427)
-- the XFDF appearance limitation bullet, `README.md` (~line 1695)
+Changing `Symbol` on an existing mark writes `/Sy` without rebuilding the
+stored appearance (`7t5y`). A caret has no public `RegenerateAppearance`
+method. An indirect paragraph name can render correctly while the
+getter returns `'none'` (`g0uq`).
 
 ## Shared accessor cleanup
 
-`Author` (`/T`) is duplicated on `TextAnnotation` and `RedactAnnotation`;
-`CaretAnnotation` would make three. The read/write pair moves to module-private
-`readTextString(doc, dict, key)` / `writeTextString(dict, key, v, label)` helpers
-in `annotation.ts` and all three delegate.
+`TextAnnotation`, `RedactAnnotation` and `CaretAnnotation` share the
+`readTextString` and `writeTextString` helpers in `annotation.ts` for
+the author label (`/T`).
 
 This is the same consolidation `QuadPoints`, `Alignment`, `InteriorColor` and the
 `/DA` read went through for `0pvw.1`, now justified on `/T` by a third copy.

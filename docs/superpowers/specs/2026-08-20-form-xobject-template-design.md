@@ -2,8 +2,10 @@
 
 > `4p2w` · Direct SVG import parses bytes per call. [Import once on a template](../../../README.md#reuse-an-svg-on-several-pages)
 > to reuse a drawing in one document. [Check sharing before optimization](../notes/2026-12-18-authoring.md#reusing-svg-artwork).
-> If a filter becomes a bitmap, [compare image dimensions](../notes/2026-12-18-authoring.md#svg-filter-resolution)
-> at the intended placement sizes. Scaling a template reuses the original pixels.
+> In the 15-page logo check, all pages reference one template Form.
+> Its resources contain a second Form for the imported logo. Choose
+> [filter resolution](../notes/2026-12-18-authoring.md#svg-filter-resolution)
+> on import, before the first placement freezes the template.
 
 > **Implemented (lucg.3).** The first placement freezes the form. Tag each placement on its destination page.
 > [Place a reusable template](../../../README.md#place-a-reusable-template) · [Verification](../notes/2026-12-18-authoring.md#template-placement)

@@ -22,6 +22,7 @@ Open each result and check [`GetText()`](../../../README.md#decode-a-standardenc
 | `{ encoding: 'StandardEncoding' }` | `•—ÆØß` |
 | `{ encoding: 'WinAnsiEncoding' }` | `·Ðáéû` |
 | `{ encoding: 'StandardEncoding', differences: '183 /A' }` | `A—ÆØß` |
+| `{ encoding: null }` (omit the Helvetica encoding) | `·Ðáéû` (current limitation, `8mar`) |
 
 For a partial map, use `buildToUnicodePdf` with the same stream and
 `1 beginbfchar <B7> <0058> endbfchar`. Set the font's `/Encoding` to
@@ -29,6 +30,25 @@ For a partial map, use `buildToUnicodePdf` with the same stream and
 first code has an explicit mapping. Check the [Unicode table](../../../test/encoding.test.ts)
 and [glyph names](../../../test/encoding-names.test.ts) together. The
 unassigned slot 0xB0 stays undefined.
+
+To exercise all three lookup steps in one read, give the partial-map
+fixture this encoding dictionary before calling `readLabel` from the README.
+
+```pdf
+/Encoding << /BaseEncoding /StandardEncoding /Differences [183 /A 208 /B] >>
+```
+
+Expect `XBÆØß`. Code 183 has both a Unicode mapping and a glyph name.
+Code 208 has only a name override. The last three codes use the base.
+For a control, remove the map and retain the dictionary. Expect `ABÆØß`.
+
+On 2026-12-25, each byte from `0xB0` through `0xFF` was also extracted in
+its own explicitly encoded Helvetica fixture. All 39 entries in the
+[design table](../specs/2026-06-16-standardencoding-completion-design.md#defined-high-codes-added-by-4m2)
+matched `standardEncoding`, `standardEncodingNames`, `glyphToUnicode(name)`
+and `GetText()`. The other 41 positions were undefined in both tables and
+yielded empty text. Use separate strings so a missing code cannot shift
+the comparison for the next byte.
 
 ```sh
 npm test -- test/encoding.test.ts test/encoding-names.test.ts

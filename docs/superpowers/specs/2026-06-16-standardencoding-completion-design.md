@@ -14,7 +14,10 @@ undefined. The corresponding glyph names live in `standardEncodingNames`.
 The [simple-font reader](../../../README.md#decode-a-standardencoding-font)
 uses these values for codes missing from `/ToUnicode` when no recognised
 `/Differences` name overrides them. This includes partial Unicode maps.
-WinAnsi and composite font decoding use separate paths.
+The range has 39 defined codes and 41 gaps. An omitted `/Encoding` in
+unembedded Helvetica currently selects the reader's WinAnsi default
+(`8mar`). Use an explicit base when checking this table. Composite fonts
+use a separate lookup.
 
 ## Defined high codes added by 4m2
 
@@ -58,7 +61,8 @@ The [encoding tests](../../../test/encoding.test.ts) cover these entries.
 - `standardEncoding[0xB0] === undefined` (undefined slot stays undefined)
 
 Check the [extraction fixtures](../notes/2026-12-17-legacy-fonts-and-functions.md#standardencoding-high-codes)
-for explicit encodings, differences and a partial Unicode map.
+for all 80 positions and a combined override case. Code `0xB7` takes
+its Unicode mapping, `0xD0` takes a difference and `0xE1` uses this table.
 
 ## Out of scope
 

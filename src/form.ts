@@ -294,11 +294,15 @@ export class Form {
   /** Delete one terminal field by exact FullName or Field handle and
    *  remove its widgets from every page. Empty parent branches and
    *  calculation-order entries for removed nodes are pruned. On success
-   *  returns true and refreshes the form's field list. An unknown name
-   *  or a removed or foreign handle returns false without changing the PDF.
+   *  returns true and refreshes the form's field list. Read Fields again
+   *  after removal. A previously returned array keeps its original entries.
+   *  Returns false without changing the PDF for a group name, unknown
+   *  name, removed handle or handle from another document.
    *
    *  Removal drops the widgets' structure references without painting their
    *  appearances. XFA packets and shared default resources remain in place.
+   *  Review Hide actions that target a widget directly. They can keep its
+   *  dictionary reachable after removal.
    *  Use {@link Field.Flatten} to retain visible appearances or
    *  {@link Field.DetachWidget} to remove just one of several widgets.
    *  For signed approvals, {@link Document.PreviewSignatureEdit} and

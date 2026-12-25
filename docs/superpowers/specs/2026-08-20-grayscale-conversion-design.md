@@ -6,10 +6,10 @@
 Issue: `10u9.1`, under epic `10u9` (Colour and raster breadth, `gap-vs-go`).
 Date: 2026-08-20.
 
-Go has `grayscale.go`; TS has nothing. This is the design for
-`Document.ConvertToGrayscale()`, which converts a document's colour to
-DeviceGray across page content, form XObjects, patterns, Type 3 glyph
-procedures, image XObjects, shadings and annotations.
+`Document.ConvertToGrayscale()` converts page content, Form XObjects,
+tiling patterns, Type 3 glyph procedures, images, shadings and annotation
+colours to DeviceGray. It shares the conversion pipeline with
+[`ConvertColors`](../../../README.md#convert-colours-to-gray-rgb-or-cmyk).
 
 ## Scope
 
@@ -25,19 +25,15 @@ case nobody has: "make this document grey" is the request.
 
 ## The greying rule
 
-One rule, one owner, in `grayscale.ts`:
+The shared rule in [colorrule.ts](../../../src/colorrule.ts) uses
 
 ```
 luma = 0.299 R + 0.587 G + 0.114 B          (Rec. 601, on the encoded values)
 ```
 
-Rec. 601 rather than Rec. 709 for two reasons. It is what Ghostscript and the
-rest of the PDF tooling emit, so a document converted here matches the same
-document converted elsewhere. And it is exactly JPEG's own Y channel, which is
-what keeps the coefficient-domain route (see **Non-goals**) available later: a
-baseline JPEG's Y *is* Rec. 601 luma, so dropping the chroma components in the
-DCT domain would be an exact, generation-free greying. Choosing Rec. 709 would
-close that door for a photometric argument that no other tool acts on.
+An eligible YCbCr JPEG already carries luma in its Y component.
+The [coefficient route](2026-08-24-coefficient-domain-jpeg-greying-design.md)
+retains the quantized Y blocks without another sample encoding.
 
 Non-device colour reaches the rule through `resolveColorSpace` in
 `colorspace.ts`, which already reduces ICCBased, Indexed, Separation, DeviceN,
@@ -59,7 +55,7 @@ Rejected alternatives are recorded first, because the reasoning is the design.
 entry and every image `/ColorSpace` to DeviceGray — produces a tidier file with
 no dead resources. It was rejected because it multiplies the ways to be
 half-wrong: a colour space object shared between an image we can convert and
-one we cannot (a colour-key `/Mask`, a JPX we will not re-encode) leaves the
+one we cannot (for example an unsupported sample depth) leaves the
 document self-inconsistent; ICCBased profiles must be dropped or replaced;
 Indexed palettes must be rewritten in lockstep with every referencing image.
 
@@ -92,23 +88,19 @@ the one colour-space shape no image can reference.
 
 ## Module layout
 
-Five new modules, following the repo's pure-core / one-Document-toucher split.
+The shared modules now cover gray, RGB and CMYK targets (`10u9.11`).
 
-| Module | Role | Imports |
-|---|---|---|
-| `grayscale.ts` | Leaf. `luma()` and `grayOf(components, space)` — the one owner of "what grey is this colour". | `colorspace.ts` only |
-| `grayops.ts` | Pure content-operator rewriter: `ContentOp[]` + a colour-space lookup → rewritten ops + a change count. | `grayscale.ts`, `content.ts`, `types.ts` |
-| `grayimage.ts` | Pure over `(stream, resolve, inflate)` → a replacement stream or a skip reason. | `grayscale.ts`, `image.ts`, codecs |
-| `grayshading.ts` | Pure over a shading dict → converted dict and functions. | `grayscale.ts`, `pdffunction.ts` |
-| `grayconvert.ts` | The only module here that touches a `Document`: enumeration, `replaceObject`, the report. | all of the above |
+| Module | Responsibility |
+|---|---|
+| [colorrule.ts](../../../src/colorrule.ts) | Compute luma and convert components. |
+| [colorops.ts](../../../src/colorops.ts) | Rewrite content operators and eligible inline samples with a colour-space lookup. |
+| [colorimage.ts](../../../src/colorimage.ts) | Choose an image route and return a replacement stream, skip or unchanged result. |
+| [colorshading.ts](../../../src/colorshading.ts) and [colormesh.ts](../../../src/colormesh.ts) | Convert shading functions or replace packed vertex colours. |
+| [colorconvert.ts](../../../src/colorconvert.ts) | Walk the document, allocate masks, install replacements and collect the report. |
 
-`grayimage.ts` and `grayshading.ts` take `resolve`/`inflate` as **arguments**
-rather than importing `document.ts` — the `glyphprogram.ts` pattern — so every
-conversion rule is testable from a hand-built dict without building a file.
-
-`grayops.ts` must not import `document.ts` either: its colour-space lookup
-arrives as a callback, which is what lets the whole operator table be driven
-from hand-built `ContentOp` lists.
+The image and shading passes receive resolution and decoding callbacks.
+The [architecture guide](../../../CLAUDE.md#conventions--patterns)
+includes the module inventory check.
 
 ## The content pass
 
@@ -182,8 +174,9 @@ caller looks when a converted document still shows colour.
    entry. Sample data is never touched. Lossless, shrinks the palette, and it
    is the only route that works at 1, 2 and 4 bpc — `ImageInfo.Decode()` hands
    back still-packed samples below 8 bpc, so the sample routes cannot.
-2. **DCTDecode.** Decode → luma → `encodeJpeg(…, 'gray', { quality })`,
-   default quality 90. Sets `lossy` on the report.
+2. **DCTDecode.** Try `jpeg-exact` for eligible YCbCr images. Otherwise
+   supported samples use `jpeg` at the selected quality (default 90).
+   Only the sample re-encode sets `lossy`.
 3. **Other decodable 8-bpc samples** — Flate, LZW, RunLength, JPX. Decode →
    luma → `encodeStream` Flate, `/BitsPerComponent 8`. JPX takes this route
    because the repo has a JPEG 2000 *decoder* and no encoder; the result will
@@ -194,12 +187,17 @@ caller looks when a converted document still shows colour.
 CCITTFax and JBIG2 images are bilevel and already monochrome; they convert only
 if their `/ColorSpace` is an Indexed palette, via route 1.
 
-### Guards, each reported as a skip
+### Masks and skips
 
-- **A colour-key `/Mask` array.** Two different colours can share a luma, so a
-  range in RGB is not a range in grey: the converted mask would start matching
-  pixels it never matched. There is no faithful conversion, so the image is
-  left in colour and reported.
+`10u9.7` records the source pixels selected by a colour key in a new
+one-bit stencil. Two colours can have the same luma but different
+transparency. Indexed samples keep their index-based key. With an
+existing explicit stencil, rebuilding the parent image can drop
+`/Mask` (`3xo1`). [Compare alpha before and after conversion](../notes/2026-12-17-colour-and-raster.md#compare-mask-transparency).
+
+The report lists skips for the following inputs.
+
+- A colour-key array combined with a soft mask.
 - **A `/Decode` array.** `ImageInfo.Decode()` does not apply it, so the samples
   we would grey are not the samples that get drawn. Matches `imageopt.ts`'s
   guard for the same reason.
@@ -253,14 +251,12 @@ implementation:
 
 ### Mesh shadings
 
-Types 4–7 **without** a `/Function` carry per-vertex colour bit-packed into the
-stream data alongside `/BitsPerCoordinate` and `/BitsPerFlag`, with the colour
-ranges in `/Decode`. Converting those means rewriting bit-packed vertex data
-and is out of scope: skipped, reported, follow-up issue filed.
-
-With a `/Function` present the vertex data carries only a parametric `t`, so
-those convert for free through the path above. The gap is narrower than "mesh
-shadings are unsupported" suggests, and the report says which.
+For types 4–7 without a `/Function`, `respliceMesh` converts each packed
+colour tuple, preserves coordinate and flag bits and updates the colour
+ranges in `/Decode` (`10u9.5`). [Mesh tests](../../../test/graymesh.test.ts)
+cover record padding, shared patch edges and damaged input. A malformed
+record can produce a shading skip. When a function supplies the colour,
+convert the function and retain the mesh parameters.
 
 ## Annotations and remaining object-level colour
 
@@ -286,71 +282,28 @@ remediation's job, not this call's.
 ## Public API
 
 ```ts
-Document.ConvertToGrayscale(opts?: GrayscaleOptions): GrayscaleReport
+ConvertToGrayscale(opts?: ColorConvertOptions): ColorConvertReport
+ConvertToGrayscaleAsync(opts?: ColorConvertOptions): Promise<ColorConvertReport>
 ```
 
-```ts
-export interface GrayscaleOptions {
-  /** IJG quality for re-encoded DCT images, 1..100. Default 90. */
-  quality?: number;
-}
+See the [report fields and image routes](../../../README.md#interpret-the-colour-conversion-report).
+The image pass enumerates the document object map, so a recently removed
+picture can still contribute to the totals before a standalone save and
+reopen (`y2ye`). For an inline skip the object number belongs to the
+content stream and `opIndex` identifies the original `BI` operator.
 
-export interface GrayImageResult {
-  objNum: number;
-  /** The colour space it came from, e.g. 'DeviceRGB', 'Indexed'. */
-  from: string;
-  route: 'palette' | 'jpeg' | 'flate';
-  /** Negative when the converted image is smaller. */
-  bytesDelta: number;
-}
-
-export interface GraySkipped {
-  objNum?: number;
-  what: 'image' | 'shading' | 'content' | 'annotation';
-  reason: string;
-}
-
-export interface GrayscaleReport {
-  /** Content streams rewritten. */
-  streams: number;
-  /** Colour operators changed across all of them. */
-  operators: number;
-  images: GrayImageResult[];
-  shadings: number;
-  annotations: number;
-  /** What could not be converted, and why. The first place to look when a
-   *  converted document still shows colour. */
-  skipped: GraySkipped[];
-  /** True when any image was re-encoded through JPEG: the output is no longer
-   *  a lossless greying of the original. */
-  lossy: boolean;
-  bytesDelta: number;
-}
-```
-
-Shaped after `OptimizeReport`, including its honesty about `lossy` and its skip
-list.
-
-### Errors
-
-Throws `UnsupportedFeatureError` for a signed document, exactly as `Optimize`
-does and for the same reason: `Save()` returns the cached signed bytes
-verbatim, so every change would be discarded silently.
-
-`isSigned` is currently private to `optimize.ts` with one caller. It moves to
-`signature.ts` — the module that already owns "what is a signature" — and both
-callers import it. One owner, no second copy.
-
-Nothing else throws. A stream that will not parse is reported in `skipped` and
-left alone.
+A signature field, even an empty one, prevents conversion and raises
+`UnsupportedFeatureError`. A reported skip permits other conversions
+to proceed. Cancellation can leave completed edits in the document.
+Use a fresh copy for each comparison.
 
 ## Testing
 
 Four layers, and the second is the one that matters.
 
-1. **Pure units.** `luma`; `grayops` over hand-built `ContentOp` lists (every
+1. **Pure units.** Check `luma` and `colorops` over hand-built `ContentOp` lists (every
    operator, `q`/`Q` nesting, an unbalanced `Q`, Separation/DeviceN/Indexed/Lab
-   through a stub lookup); `grayimage` and `grayshading` from hand-built dicts.
+   through a stub lookup). Exercise `colorimage` and `colorshading` with hand-built dicts.
    No PDF built for any of it.
 2. **The global pixel oracle.** Build one document exercising every construct —
    a `PageGraphics` gradient, an RGB JPEG, a PNG, an Indexed image, a tiling
@@ -358,7 +311,8 @@ Four layers, and the second is the one that matters.
    widget with `/DA` and `/MK` — convert, render every page through `ToImage()`
    and assert **R === G === B for every pixel**. A missed content stream renders
    in colour and leaves every structural assertion green; this is the only
-   check that sees it.
+   check here that sees it. Compare alpha separately because an opaque
+   replacement pixel can also have equal RGB components.
 3. **Function conversion against an outside oracle.** Evaluate the *converted*
    function at N points and compare against the luma of the *original's*
    output. Asserting the emitted dict would only prove the writer agrees with
@@ -375,26 +329,10 @@ draw them in a colour whose luma happens to match. Anything the oracle cannot
 see gets its own assertion, and the finding is recorded in the invariant
 comment rather than quietly assumed.
 
-## Phases
+## Delivered follow-ups
 
-1. `grayscale.ts` + `grayops.ts` + enumeration + the `ConvertToGrayscale`
-   entry point and report skeleton → content streams convert end to end
-2. `grayimage.ts` → images
-3. `grayshading.ts` → shadings and functions
-4. Annotations, `/DA`, `/MK`
-5. Inline images (`BI`) — last because it is the phase that could grow. If it
-   does, it becomes its own issue and drops out of the oracle fixture
-   explicitly rather than silently
-6. README and CHANGELOG
-
-## Non-goals, each getting a follow-up issue
-
-- **Mesh shadings 4–7 without a `/Function`** — bit-packed vertex colour.
-- **Colour-key `/Mask` images** — no faithful range conversion exists.
-- **Coefficient-domain JPEG greying.** A baseline JPEG's Y channel *is* Rec.
-  601 luma, so dropping the chroma components in the DCT domain would be an
-  exact, generation-free conversion producing a smaller file than route 2. It
-  needs a coefficient-level transcoder the repo does not have. The Rec. 601
-  choice above is what keeps this available.
-- **`/OutputIntents` rewriting** — PDF/X remediation's concern.
-- **Page-level or page-range conversion** — see **Scope**.
+The [epic checks](../notes/2026-12-17-colour-and-raster.md) cover
+functionless meshes, coefficient-domain JPEG conversion, colour keys
+and rendering the resulting stencils. For review documents also compare
+[applying a mark before and after conversion](../notes/2026-12-17-colour-and-raster.md#check-redaction-fill-after-conversion).
+Page-range selection and output-intent replacement are outside this method.

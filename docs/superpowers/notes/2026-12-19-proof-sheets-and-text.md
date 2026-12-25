@@ -33,6 +33,18 @@ override, then compare omitted and disabled frames. Check invalid widths
 and RGB triples before allocating output sheets. The [N-up tests](../../../test/nup.test.ts)
 also compare saved bytes with and without explicit `false`.
 
+For `469o`, verify the fill order with the `Proof 2` and `Proof 3`
+text origins as well as the frames. Both orders occupy the same
+three positions. In row order the labels start in the top-right and
+bottom-left cells respectively. Column order exchanges them.
+
+For `xkmh`, try two columns and one row on a 100 × 100 pt sheet with
+one source page, a 10 pt gutter and `drawBorder: true`. With a 45 pt
+margin the computed cell width is zero. On `a97d6534` the saved page
+contains `0 0 0 0 45 50 cm` and `45 45 0 10 re`. Increasing the margin
+to 46 pt gives `46 46 -1 8 re`. Check both cell dimensions before
+placement even when the frame style is valid.
+
 ## Quarter turns on printed sheets
 
 The [README example](../../../README.md#size-a-sheet-for-rotated-pages)
@@ -125,6 +137,26 @@ since the painted outline can be narrower than the advance.
   the width of the mapped character. Symbol and ZapfDingbats use their
   built-in code tables. These reader cases do not expand the set of
   fonts accepted by `AddText`.
+
+### Compare a rotated label with its advance
+
+Combine the `g6nt` label with the `25u9` box from `469o`. Use
+`AddTextBlock('Also available', [120, 300, 120, 32], { font: 'Helvetica', fontSize: 9, leading: 12, rotate })`
+on a fresh Letter page per angle. The remainder is `null` throughout.
+Reopen and compare the first fragment with the baseline obtained by
+rotating the endpoints (120, 323) and (175.521, 323) about (120, 300).
+
+| Degrees | Baseline end | Observed fragment `quad` on `a97d6534` |
+|---:|---|---|
+| 0 | (175.521, 323) | `[120, 323, 175.521, 332]` |
+| 90 | (97, 355.521) | `[97, 300, 97, 359.517]` |
+| −90 | (143, 244.479) | `[143, 300, 143, 309]` |
+| 180 | (64.479, 277) | `[120, 277, 113.997, 286]` |
+
+The advance remains 55.521 pt. The [fragment bounds](../../../src/text.ts)
+can collapse to zero width or miss the baseline end (`t6rh`). Use the
+saved `cm` transform and the rendered page to check rotation separately
+from the fragment coordinates.
 
 ## Symbol and ZapfDingbats
 

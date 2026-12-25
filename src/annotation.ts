@@ -1017,8 +1017,9 @@ export class FreeTextAnnotation extends Annotation {
  *  a wedge at the point where text should be added, optionally with a paragraph
  *  sign. */
 export class CaretAnnotation extends Annotation {
-  /** /Sy symbol: 'paragraph' for /P, 'none' otherwise. An unrecognised name
-   *  reads as 'none' — a foreign dict is not worth throwing over. */
+  /** Reads a direct /Sy /P as 'paragraph'. Other entries, including
+   *  indirect names, currently read as 'none'. Setting the symbol changes
+   *  /Sy but leaves an existing normal appearance unchanged. */
   get Symbol(): 'none' | 'paragraph' {
     const s = this.Dict.get('Sy');
     return isName(s) && s.name === 'P' ? 'paragraph' : 'none';
@@ -1044,11 +1045,14 @@ export class CaretAnnotation extends Annotation {
  *  the overlay to paint when it is applied. Marking removes nothing — see
  *  `Page.ApplyRedactions`. */
 export class RedactAnnotation extends Annotation {
-  /** /QuadPoints as a flat list of 8·n finite numbers; [] when absent. */
+  /** /QuadPoints as a flat list of 8·n finite numbers, or [] when absent.
+   *  Application uses these coordinates. Setting them leaves /Rect and
+   *  the stored preview unchanged. Recreate the mark to move its outline. */
   get QuadPoints(): number[] { return readQuadPoints(this.doc, this.Dict); }
   set QuadPoints(q: number[]) { writeQuadPoints(this.Dict, q); this.touch(); }
 
-  /** /IC — the colour painted over the region on apply; undefined when absent. */
+  /** /IC as RGB. A missing or one-component gray entry reads as undefined,
+   *  so application falls back to black without a usable overlay Form. */
   get InteriorColor(): [number, number, number] | undefined {
     return readInteriorColor(this.doc, this.Dict);
   }

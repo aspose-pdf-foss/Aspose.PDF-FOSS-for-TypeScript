@@ -7,7 +7,8 @@ import type { TableBuilder } from './tableauthor.js';
 export type Rect = TextRect;
 export interface TableExtractOptions {
   /** Page-space selection. Geometry estimates the page angle before
-   *  applying this rectangle to the candidate content. */
+   *  applying this rectangle to the candidate content. In the rotated
+   *  path it selects segment midpoints and glyph box centres. */
   region?: Rect;
   /** Prefer tagged tables, including authored single cells, by default.
    *  'off' uses geometry alone. Ruled grids need an interior separator.
@@ -110,7 +111,8 @@ export class Table {
 
   /** Rotation of the table in radians; 0 for axis-aligned. Quads are in the
    *  table's own upright frame — map a corner to page space via a rotation by
-   *  `angle` about the origin. Use page.GetTables() for individual angles
+   *  `angle` about the origin. Use the top-level angle for nested grids
+   *  in that same frame. Use page.GetTables() for individual angles
    *  when a document-level result joins several page slices. */
   angle = 0;
 

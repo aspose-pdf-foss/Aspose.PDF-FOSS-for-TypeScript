@@ -66,10 +66,9 @@ Keep `numGlyphs`, GID numbering, `cmap`, `/Widths`, `/W`, `/Encoding`, and
 `CIDToGIDMap` **untouched**. Drop only the outline bytes of unused glyphs, and
 drop tables that rendering already-positioned text does not need.
 
-Because no mapping is rewritten, there is no path from a subsetting bug to
-corrupted text: a mis-identified glyph yields a blank outline, never a wrong
-character or a broken font. The dominant size win (outlines + layout tables) is
-captured anyway.
+Preserving the character mappings allows text extraction to succeed
+even if the scan missed a glyph and the writer erased its outline.
+Compare the saved outlines and the rendered page with the source.
 
 - **glyf**: unused glyph entries become zero-length; `loca` is rebuilt at the
   same entry count (`numGlyphs + 1`).
@@ -89,12 +88,13 @@ captured anyway.
   `shrinkCff` handles CID-keyed programs. [OpenType-CFF checks](../../../test/optimize-otto.test.ts)
   cover whole-face programs such as the [authoring fallback](2026-07-13-cff-subsetting-design.md).
   Type 1 programs use a separate shrinker.
-- Group usage by embedded stream. An incomplete scan for any dictionary
-  sharing the program prevents a rewrite for every user.
+- Group usage by embedded stream (`4hf`). An incomplete scan for any
+  dictionary sharing the program prevents a rewrite for every user.
+  With [two descriptors for the same stream](../notes/2026-12-19-cff-subsetting.md#compare-two-descriptors-for-one-program),
+  only the first receives the replacement (`hz42`).
 
-`assembleSfnt` (src/subset.ts:60) is currently module-local and hardcodes the
-`0x00010000` TrueType sfnt tag. It gets exported and taught the `OTTO` tag. This
-is the only pre-existing code this concern modifies.
+[`assembleSfnt`](../../../src/subset.ts) handles both the TrueType
+`0x00010000` and OpenType `OTTO` tags.
 
 ### Glyph usage scan
 
@@ -138,10 +138,10 @@ fully accounted for. `complete: false` when:
 - a font is Type3, has no usable mapping or contains an unresolved shown code,
 - a font dict is reachable from a `/Font` resource dict the scan never walked.
 
-That last rule is the safety net that makes the policy real rather than
-aspirational: it catches usage sites this design did not anticipate, rather than
-assuming the enumerated list is exhaustive. A glyph is blanked only when every
-site that could reference it was scanned successfully.
+The last check catches an unvisited font. It cannot catch a missed
+use of a font already seen elsewhere. In particular, test [a page
+stream boundary and a restored graphics state](../notes/2026-12-19-cff-subsetting.md#check-the-active-font)
+(`begq`, `bwdv`) with a different glyph on each side.
 
 ## Concern 2: Dedup
 

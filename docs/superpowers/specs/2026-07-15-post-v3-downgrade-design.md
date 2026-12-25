@@ -224,3 +224,7 @@ The [shared program regression](../notes/2026-12-19-cff-subsetting.md#shared-fon
 for `4hf` checks both outlines after saving. Glyph-name retention and
 outline retention are independent. If any usage scan is incomplete,
 skip the entire program. Report savings once per rewritten stream.
+When the same program has [two descriptors](../notes/2026-12-19-cff-subsetting.md#compare-two-descriptors-for-one-program),
+inspect both stream references after saving. A second descriptor can
+still reach the original program (`hz42`), so reading its `post` names
+alone does not test name retention in the subset.

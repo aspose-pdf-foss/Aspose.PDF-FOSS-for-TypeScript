@@ -233,6 +233,27 @@ order, allowing for floating-point rounding. Negative values in the
 upright frame are expected. Compare the 5° ruled case and the 10°
 and 90° borderless cases. Also check an upright control with angle zero.
 
+Pass `[19, 99, 101, 201]` as the second argument to `firstCellCorners`.
+The same four points should come back. Passing the upright bounds as
+the region returns an empty list. A selection that excludes outer rule
+midpoints can still detect the text as a borderless grid. Check the
+returned rectangle along with the cell text.
+
+Two additional geometry cases were reproduced on 2026-12-25.
+
+- **Child angles (`8ump`).** Wrap `insetStream` from the
+  [nested fixtures](../../../test/table-nested.test.ts) in
+  `rotate(90, 300, 0, insetStream)`. The bottom-right cell contains the
+  grid with rows `[['w', 'x'], ['y', 'z']]`. Its upright bounds are
+  `[170, -230, 230, -170]`. The child reports zero radians. Using the
+  outer angle π/2 maps the lower-left corner to `[230, 170]`.
+- **Near-horizontal text (`2h24`).** Keep the ruled grid horizontal at
+  `(100, 100)`. Leave the second row blank. Rotate X by +0.6° and Y by
+  −0.6° about their own text origins. The angle estimate favours the
+  positive tilt and the table disappears. With both labels horizontal
+  the result includes the empty row. With all four labels present, an
+  alternating tilt can yield the same text with a smaller bounding box.
+
 [Orientation tests](../../../test/tableorient.test.ts) isolate text and
 rule voting. [Border checks](../../../test/table-borders.test.ts) verify
 that the rotated result omits inferred ink. Use individual page

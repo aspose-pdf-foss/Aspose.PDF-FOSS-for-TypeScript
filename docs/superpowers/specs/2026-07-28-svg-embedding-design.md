@@ -2,8 +2,10 @@
 
 > `4p2w` · Direct SVG import parses bytes per call. [Import once on a template](../../../README.md#reuse-an-svg-on-several-pages)
 > to reuse a drawing in one document. [Check sharing before optimization](../notes/2026-12-18-authoring.md#reusing-svg-artwork).
-> If a filter becomes a bitmap, [compare image dimensions](../notes/2026-12-18-authoring.md#svg-filter-resolution)
-> at the intended placement sizes. Scaling a template reuses the original pixels.
+> The [profile and filter comparison](../notes/2026-12-18-authoring.md#svg-filter-resolution)
+> explain why the issue closed without an SVG handle. Import computes
+> `deviceScale` from the placement matrix. Reusing the finished Form
+> preserves any filter bitmap at its original pixel dimensions.
 
 Issue: `aspose-pdf-foss-for-ts-1gg0.3` (epic `1gg0`, page-furniture & text-authoring
 parity gaps). Date: 2026-07-28.

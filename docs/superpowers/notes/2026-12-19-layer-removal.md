@@ -167,10 +167,28 @@ for `3sn`. The first annotation, Form and `/MC0` all refer to a single
 
 With B on, [remove A](../../../README.md#remove-a-layer-and-its-content)
 on a copy. The false visibility result still leaves a reference to A.
-Check the marked block, annotation and Form binding independently.
+After saving and reopening, the page has no annotations and its
+content is just `0 0 0 rg`. The `Fm0` resource remains without `/OC`.
+The page's `MC0` property still points to a membership dictionary.
+Its remaining expression is `[/And [/Not B]]`. Switching B off now
+makes that expression true without restoring the removed content.
+
 For precedence, use `/VE [/Not A]` together with `/P /AnyOn` and
 `/OCGs [A]`. When A is on the expression returns false. Removing
 `/VE` makes the policy return true.
+
+For `h21v`, repeat with a fresh fixture, A on, and no `/VE`. Pass
+the following dictionaries to `Default.ResolveVisibility`. Here A
+denotes the original `layer.Ref` and `/P` defaults to `/AnyOn`.
+
+| Dictionary | Result on `81f805b3` |
+|---|---|
+| `<< /Type /OCMD /OCGs [A] >>` | true |
+| `<< /Type /OCMD /OCGs A >>` | false |
+
+The [policy evaluator](../../../src/ocg.ts) sees an empty list in the
+second case. With A off both return false, so start with A on. Repeat
+the removal check separately because it accepts both spellings.
 
 [Layer tests](../../../test/ocg.test.ts) check both decisions.
 [Graph limits](../../../test/limits-graphs.test.ts) cover cycles and

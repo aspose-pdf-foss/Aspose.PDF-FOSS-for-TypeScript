@@ -23,8 +23,29 @@ signer and no trust anchors, the example returns `proof-of-approval` and
   subfilter and the empty-location case. A location with no supplied fields
   emits nothing, so it can also be passed with the default subfilter.
 
+For a certification, replace `Sign` with `Certify` on a fresh unsigned
+input. Use [`buildClassicPdf(1)`](../../../test/helpers/build-pdf.ts)
+and [`buildSigner({ type: 'ec' })`](../../../test/helpers/build-signer.ts).
+Keep `subFilter: 'PAdES'` and vary one field at a time. These manual
+checks on `81f805b3` extend the automated cases.
+
+| Input under `cades` | Observed result |
+|---|---|
+| `commitmentType: 'proof-of-approval'` or `'1.2.3.4'` | The report returns the supplied value. |
+| `commitmentType: '2.40.1'` or `'2.999.3'` | The report returns `3.0.1` or `3.16.55.3` even though the signature verifies (`h8vu`). |
+| `commitmentType: 'constructor'` | The inherited key passes name lookup and the encoder throws `TypeError`. Compare with the public `UnsupportedFeatureError` for `'bogus'` (`9ou3`). |
+| `signerLocation: { postalAddress: [] }` | Both signing methods omit the location. |
+| `signerLocation: { locality: '' }` | Both methods retain the empty string. |
+| `signerLocation` with seven postal lines | Both methods preserve all seven lines despite the six-line limit (`1eww`). |
+
+For `h8vu`, compare the first OID subidentifier independently of
+[the reader](../../../src/asn1.ts). For `2.40.1` the content bytes are
+`78 01` in hex. For `2.999.3` they are `88 37 03`. The latter uses
+two bytes for the first two arcs together. Test the reported identifier
+separately from signature validity.
+
 ```sh
-npm test -- test/cades.test.ts test/sign-cades.test.ts
+npm test -- test/asn1.test.ts test/cades.test.ts test/sign-cades.test.ts
 ```
 
 ## Check the stored revision

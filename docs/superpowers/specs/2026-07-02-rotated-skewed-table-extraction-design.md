@@ -21,6 +21,9 @@ cannot identify which side of a right-angled grid is the top.
 The mode uses one-degree bins and a weighted mean around the winning
 bin. Empty input returns zero. Angles with magnitude below `0.005`
 radians (about 0.29°) take the ordinary axis-aligned path.
+At the zero-degree boundary, the current neighbour check misses
+the bin at the other end of the range. Opposite small tilts can
+therefore push a horizontal grid past the threshold (`2h24`).
 
 ## Detection
 
@@ -48,6 +51,9 @@ radians (about 0.29°) take the ordinary axis-aligned path.
 Rotate each corner `(x, y)` back about the page origin using
 `(x cos θ − y sin θ, x sin θ + y cos θ)`. Negative upright coordinates
 are valid. At zero rotation the two coordinate systems coincide.
+For nested geometry, the outer grid and all its descendants share
+this frame. Carry the top-level angle through the traversal. A child
+table currently retains its default angle of zero (`8ump`).
 `toHtml()` and `toMarkdown()` use the reconstructed rows and text.
 
 ## Limits and checks

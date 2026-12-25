@@ -37,8 +37,10 @@ the active path so sibling branches can reuse a subexpression.
 ### Policy fallback
 
 Only references in a resolved `/OCGs` array participate. A missing
-array, empty array or lone group reference supplies no members.
-An unknown or missing policy defaults to `AnyOn`.
+array or empty array supplies no members. The current reader also
+treats a lone group reference as empty (`h21v`). [Compare the two
+single-member forms](../notes/2026-12-19-layer-removal.md#evaluate-an-imported-expression)
+with the group on. An unknown or missing policy defaults to `AnyOn`.
 
 | Policy | A on, B off | Both on | Both off | No members |
 |---|---|---|---|---|

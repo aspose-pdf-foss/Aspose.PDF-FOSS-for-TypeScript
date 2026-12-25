@@ -12,6 +12,8 @@ For `cgs.1`, start with the glyphs from `visitContent` in
 `19.50` before `Total`. Keep that order in `GetTextFragments()`.
 The amount uses 12-point Courier, so its five characters span 36 points
 from x = 156 to x = 192. Compare coordinates with a tolerance.
+For rotated horizontal runs, [check the transformed baseline](2026-12-19-proof-sheets-and-text.md#compare-a-rotated-label-with-its-advance)
+separately. The reported fragment can miss its endpoint (`t6rh`).
 
 - Check the font object, writing direction and baseline. The size and
   angle differences must each be below 0.01 in page units and radians

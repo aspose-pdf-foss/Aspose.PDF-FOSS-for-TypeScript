@@ -196,6 +196,9 @@ Run the [multi-page phone example](../../../README.md#remove-a-field)
 for `4nzl`. Keep a second `doc.Form` handle before removal. On success
 read `Fields` again from both handles. Reopen the output and check that
 only `client.city` survives. Page 1 has one widget and page 2 has none.
+An array captured before removal still contains two fields. Both
+handles return one field on the next read. Calling `RemoveField('client')`
+first returns `false` and leaves both children in place.
 
 - Compare removing one [shared widget](../../../test/form-widgets.test.ts)
   with removing the field. The latter must detach all the widgets,
@@ -218,7 +221,9 @@ on identical inputs. Recheck saved XFA answers and run the isolated
 default resource pass after removing the last field that used a face.
 
 Review formulas that name a deleted input separately. Removing entries
-from the calculation order does not rewrite script text. For signed
+from the calculation order does not rewrite script text. Also check
+[surviving actions and cached fields](2026-12-19-form-removal-and-flattening.md#surviving-actions-and-cached-fields)
+after deletion or flattening. For signed
 approvals follow the [signature checks](../../../README.md#clear-an-approval-signature).
 
 ## Text and choice clipping

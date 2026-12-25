@@ -3,7 +3,7 @@
 The [TIFF comparisons](../../tiff-real.test.ts) (`10u9.9`) exercise the
 [decoder](../../../src/tiff.ts) against independently produced files.
 See the [original design](../../../docs/superpowers/specs/2026-08-21-tiff-decode-design.md)
-(`10u9.3`) and [embedding and frame selection checks](../../../docs/superpowers/notes/2026-12-17-colour-and-raster.md).
+(`10u9.3`) and [embedding and frame selection checks](../../../docs/superpowers/notes/2026-12-17-colour-and-raster.md#check-bmp-and-tiff-input).
 
 **Why they exist.** `test/tiff.test.ts` drives the decoder from
 `test/helpers/build-tiff.ts`, so its container expectations are hand-computed

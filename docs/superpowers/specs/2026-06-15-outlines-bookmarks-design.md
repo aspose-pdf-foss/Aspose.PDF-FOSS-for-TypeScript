@@ -46,7 +46,7 @@ explains why a local GoTo read from `/A` can expose both.
 ## Write flow
 
 `prepareOutlineTargets` visits the entire input before the old outline
-is removed. Reject a non-string title, invalid colour or style flag,
+is removed. Reject a non-string title, invalid colour or invalid `Bold` or `Italic` flag,
 empty destination name, or conflicting new targets with `TypeError`.
 A noninteger or out-of-range destination page raises `RangeError`.
 An inline page without an indirect reference raises `UnsupportedFeatureError`.
@@ -57,13 +57,20 @@ nullable coordinates or zoom where applicable. `FitR` needs all four
 edges. `FitB` takes no parameters. A named destination writes the key
 without requiring immediate resolution.
 
+These are the expected inputs. Validation currently misses non-boolean
+`Open` values (`5tpf`) and invalid views (`j2vf`). A nonfinite coordinate
+can survive the setter and prevent the saved PDF from reopening. See
+the [validation cases](../notes/2026-12-18-bookmark-interchange.md#native-pdf-bookmark-trees).
+
 `buildOutlineList` allocates a sibling list before wiring `/Parent`,
 `/Prev` and `/Next`. Parents receive `/First` and `/Last`. Their
 `/Count` magnitude is the number of descendants that would be visible
 when expanded, respecting the state of nested parents. Only expanded
 branches contribute descendants to the root's visible count. Thus
 one collapsed root item with two leaves has count −2 and the outline
-root has count 1.
+root has count 1. Expanding it changes the two counts to 2 and 3.
+Clearing the outline removes the catalog's `/Outlines` entry and leaves
+the separately maintained named destinations intact.
 
 ## Editing and verification
 
