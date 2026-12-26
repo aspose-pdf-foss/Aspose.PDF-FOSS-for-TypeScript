@@ -114,6 +114,48 @@ For repeated Form draws, compare `Addr.invocations` even when
 `Addr.end.path` is identical. The [path tests](../../../test/paths.test.ts)
 also cover artifact flags, marked content and stale addresses.
 
+### Check path paint and width
+
+Compare `page.GetPaths()` with `page.ToSvg()`. Exporting the selected
+snapshots through `PathsToSvg` reuses their paint values, so both sides
+of that comparison can contain the same error.
+
+For `t1v7`, change the page and Form streams in a copy of
+`buildXObjectPathPdf()`. Update their lengths and reopen the saved PDF.
+
+| Stream | Operators |
+|---|---|
+| Page | `q 2 0 0 2 100 100 cm 1 0 0 rg 0 1 0 RG 3 w /Fm0 Do Q` |
+| Form | `0 0 20 20 re B` |
+
+The bounds stayed at `[100, 100, 140, 140]`. The SVG had a red fill
+and a green stroke of width 6. The extracted path reported two black
+paints and width 2. A Form that declares its own paint, as the original
+fixture does, cannot expose this difference.
+
+For `ni7o`, open each stream with [`buildTablePdf`](../../../test/helpers/build-table-pdf.ts).
+The device operator sets the space. The following operator changes
+the components in that space.
+
+| Stream | Extracted RGB | Page SVG |
+|---|---|---|
+| `1 0 0 rg 0 1 0 sc 10 10 20 20 re f` | `[0, 0, 0]` | Green fill |
+| `0 0 0 RG 1 0 0 SC 3 w 10 10 20 20 re S` | `[255, 255, 255]` | Red stroke |
+
+For the width calculation, use `2 0 0 3 0 0 cm 4 w 10 10 m 10 20 l S`.
+The endpoints lie at (20, 30) and (20, 60). The snapshot reports 12
+because [`vscale`](../../../src/text.ts) uses the transformed y-axis.
+The bounding box has zero width because it excludes stroke expansion.
+
+Finally try `0 0 20 20 re 30 30 10 10 re W* B*`. Expect one handle
+with two closed subpaths, both paints, and `'evenodd'` for both
+`clip` and `fillRule`. Compare the clip-only example above.
+
+On damaged input, compare `10 m 20 20 l S` with `10 10 m 20 20 l S`.
+The first stream yielded a move point of `[10, undefined]` and bounds
+of `[20, 20, 20, 20]` (`iohi`). The README example rejects that point.
+Finite bounds alone cannot establish that all coordinates are present.
+
 ## Page tables and exports
 
 For `7y8`, run [the price list reader](../../../README.md#extract-a-table-and-export-its-rows)
@@ -137,6 +179,34 @@ differ from drawn borders. On a mixed page the untagged detector
 should return each ruled and borderless grid once. A paragraph alone
 should yield `[]`. Test spans and [nested HTML](../../../test/tablemodel.test.ts)
 separately because Markdown expands a span and moves child tables.
+
+### Tagged selection and hidden cells
+
+Open [the employee directory](../../../test/helpers/build-tagged-table-pdf.ts)
+and call `page.GetTables({ region: [166.5, 307.5, 168.5, 309.5] })`.
+The outer bounds are `[50, 265, 285, 352]`. The selection contains their
+centre, so the result includes all four rows and three columns. The
+first heading row exports as `Name`, `Info`, `Info` in Markdown. HTML
+retains the two-column span. See [the header cases](../../../test/table-markdown.test.ts)
+for a body with no heading and for several heading rows.
+
+For `wrh5`, put the entire marked-content sequence for MCID 2 (`Alice`)
+inside `/OC /Draft BDC … EMC`. Register `Draft` in the page resource
+dictionary's `/Properties` with the reference from
+`doc.OptionalContent.AddLayer('Draft', { visible: false })`. Save and
+reopen. Confirm that only `GetText({ includeHidden: true })` finds Alice
+when compared with the default text read. The page and document table
+methods gave the same first body cell in each case.
+
+| Options | First body cell | Heading above the last two columns |
+|---|---|---|
+| Default | Empty | `Info` spans both columns |
+| `{ includeHidden: true }` | Empty | `Info` spans both columns |
+| `{ structure: 'off', includeHidden: true }` | `Alice` | `Info` in column 2, empty column 3 |
+
+The [tagged reader](../../../src/tablestruct.ts) uses the visible glyphs
+from [the structure walk](../../../src/struct.ts). The geometry pass can
+recover hidden text but loses the declared span.
 
 ## Ruled grids
 
@@ -205,6 +275,48 @@ inside their respective cells. Markdown should yield three separate
 pipe tables with the container positions blank. Compare [tagged extraction](../../../test/table-tagged.test.ts)
 with [ruled examples](../../../test/table-nested.test.ts) and
 [Markdown serialization](../../../test/table-markdown.test.ts).
+
+The record for `G` has `parents` equal to
+`[{ row: 1, col: 1, child: 0 }, { row: 1, col: 0, child: 0 }]`.
+The outer container and its child grid both have bounds
+`[160, 250, 248.004, 292]`. Empty container text does not imply
+an empty rectangle.
+
+### Two child grids in one cell
+
+Use two sibling tables with identical dimensions to test the child
+index in [`inspectGrid`](../../../README.md#walk-nested-tables).
+An intervening `Div` checks that the reader looks through wrappers.
+
+```ts
+import { Document, PageFormat } from '@asposefoss/pdf';
+
+export function siblingTables(label: boolean) {
+  const doc = Document.New(PageFormat.Letter);
+  try {
+    const page = doc.Pages[0];
+    const cell = doc.CreateStructTree().Append('Table').Append('TR').Append('TD');
+    if (label) page.AddText('Totals', 40, 740, { tag: cell });
+    for (const [i, text] of ['West', 'East'].entries()) {
+      const child = cell.Append('Div').Append('Table').Append('TR').Append('TD');
+      page.AddText(text, 40, 710 - 25 * i, { tag: child });
+    }
+    return doc.Save();
+  } finally {
+    doc.Close();
+  }
+}
+```
+
+Reopen `siblingTables(true)`. The outer cell reads `Totals`. Its two
+children both start at row 0, column 0. The record for `West` has
+`parents[0].child === 0` and `East` has 1. HTML places both grids
+inside the same cell. Markdown yields three tables in that order.
+
+With `siblingTables(false)`, only the inner cells identify the page.
+The page and structure tree both read `West` and `East`, but page
+and document extraction returned no tables. The page's HTML fragment
+and Markdown were empty (`g8b6`). Compare [paragraph and span owners](2026-12-19-semantic-figures-and-tables.md#check-where-the-page-is-recorded).
 
 ## Cross-page tables
 

@@ -195,7 +195,7 @@ function flagStats(f: SfntFont): { xShort: number; yShort: number; repeats: numb
 }
 
 // Reconstruction must re-encode glyf as compactly as the source did: subset.ts
-// copies glyph bytes verbatim, so any bloat here reaches the embedded PDF.
+// preserves simple glyph packing while remapping composite component IDs.
 describe('WOFF2 real fixture — glyf re-encoding is compact', () => {
   // At least as compact, not identical: the original leaves a handful of deltas
   // long that fit a byte (measured 21222 vs 21216 short x), so it is a floor.

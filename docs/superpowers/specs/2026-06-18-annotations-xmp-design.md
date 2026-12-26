@@ -240,7 +240,10 @@ PDF content fragments and formatted with the shared `num()` from `pagecontent.ts
   - `name` selects a [caption](../../../src/annotstamp.ts). Standard
     names map to uppercase words, and other names keep their spelling.
     `text` supplies a literal label. Both draw a centered Helvetica Bold
-    caption and border in the requested color or red.
+    caption and border in the requested color or red. Both use WinAnsi
+    and drop unsupported characters (`b6dz`). Check the annotation list
+    after rejecting a non-string label because attachment can precede
+    the error (`g9vq`).
   - `image` stretches the embedded XObject to the box. The appearance
     Form registers `/Im0` in its own resources and retains a soft mask
     when present. `StampName` starts absent for text and image stamps.
@@ -331,7 +334,10 @@ An omitted or undefined field leaves existing differences alone.
 resource-limit refusal therefore leaves Info alone. Custom Info keys
 alone need no XMP edit. `SetXmp` installs the edited packet and calls
 `applyUpdate` on `ensureInfo()` even for XMP-only changes. This can
-create an empty Info dictionary. Neither setter calls the other.
+create an empty Info dictionary and [fail the PDF/A-4 Info check](../notes/2026-12-18-standards-and-document-properties.md#xmp-only-edits-on-pdfa-4)
+(`c2pf`). Neither setter calls the other. The Info writer applies
+custom keys last, so a custom key such as `Title` can overwrite the
+shared value in Info alone (`7mrf`).
 
 `/Author` splits at commas with whitespace trimmed and empty items
 discarded. The reverse projection joins authors with a comma and space.
@@ -386,8 +392,8 @@ TDD with vitest; fixtures built programmatically in `test/helpers/`.
   geometry/color/quads and the `AddStamp` argument constraints.
 - **Appearances:** parse the generated `/AP /N` stream with
   `parseContentStream` and assert the expected fill/stroke/`Do` operators and
-  `/BBox`; assert highlight uses `/CA`; assert image stamps register an XObject
-  reachable by the existing image extractor.
+  `/BBox`. Check highlight `/CA`. Locate an image stamp's `/Im0` in the
+  appearance Form, then [check page images after flattening](../notes/2026-12-19-interactive-actions-and-stamps.md#rubber-stamp-annotations).
 - **Links.** Check `/S /URI` and `/S /GoTo` in the action dictionary.
   Compare [explicit, named and direct targets](../notes/2026-12-19-interactive-actions-and-stamps.md#local-links-and-uri-actions)
   after reopening. [Edit border width and feedback](../../../test/annot-link-style.test.ts)

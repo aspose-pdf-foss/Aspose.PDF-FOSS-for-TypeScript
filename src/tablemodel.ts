@@ -6,8 +6,9 @@ import type { TableBuilder } from './tableauthor.js';
 
 export type Rect = TextRect;
 export interface TableExtractOptions {
-  /** Page-space selection. Geometry estimates the page angle before
-   *  applying this rectangle to the candidate content. In the rotated
+  /** Page-space selection. A tagged result qualifies when its outer
+   *  bounds have their centre in the rectangle. Geometry estimates the
+   *  page angle before applying the rectangle. In the rotated
    *  path it selects segment midpoints and glyph box centres. */
   region?: Rect;
   /** Prefer tagged tables, including authored single cells, by default.
@@ -15,9 +16,9 @@ export interface TableExtractOptions {
    *  Aligned text outside ruled grids can form multiple borderless
    *  tables on the same page. */
   structure?: 'auto' | 'off';
-  /** Detect from content the default optional-content configuration HIDES.
-   *  Defaults to false, as every read API does — a table drawn on a switched-off
-   *  layer is not a table anybody sees. */
+  /** Include hidden layers in geometry detection. Defaults to false.
+   *  Use with `structure: 'off'` to inspect hidden text on a tagged page.
+   *  Tagged cells still use visible glyphs only. */
   includeHidden?: boolean;
 }
 
@@ -41,8 +42,9 @@ export interface TableCell {
   id?: string;
   /** Tagged path only: `/Headers` — ids of the header cells that describe this cell. */
   headers?: string[];
-  /** Immediate child grids in this cell, each with its own indices and
-   *  text. Child text is excluded from this cell's text. Absent for leaves. */
+  /** Immediate child grids in traversal order. Row and column indices
+   *  restart in each grid. Child text is excluded from this cell's text,
+   *  though its glyphs can contribute to this cell's quad. Absent for leaves. */
   tables?: Table[];
   /** The cell's drawn edges, when they could be recovered.
    *
@@ -203,9 +205,11 @@ export class Table {
     return informed ? [] : [0];
   }
 
-  /** Export the grid as a GFM pipe table. Preserves cell text and line
-   *  breaks, repeats text across columns and leaves covered rows blank
-   *  below a vertical span. Nested tables follow the parent.
+  /** Export the grid as a GFM pipe table. Use the first head row or an
+   *  all-header first row. Without section or header markings, use row
+   *  zero. Otherwise insert an empty header if no row qualifies.
+   *  Preserve line breaks, repeat text across columns and leave covered
+   *  cells blank below a vertical span. Nested tables follow the parent.
    *  Use a page or document export to include detected cell figures. */
   toMarkdown(): string { return this.markdownWithAssets(); }
 

@@ -171,8 +171,12 @@ are a floor over the original's rather than equal to them.
 
 Run [the regression tests](../../woff2-real.test.ts) with
 `npm test -- test/woff2-real.test.ts`. The size check compares the entire
-rebuilt table to the TTF. [Subsetting](../../../src/subset.ts) copies the
-selected glyph bytes verbatim, so PDF savings depend on glyph usage.
+rebuilt table to the TTF. [Subsetting](../../../src/subset.ts) preserves
+the compact encoding of simple glyphs. It includes the components of
+composite glyphs and rewrites their IDs. For example, `é` (glyph 171)
+refers to glyphs 72 and 118 here. In the [saved label](../../../docs/superpowers/notes/2026-12-18-font-sourcing.md#compare-the-saved-liberation-sans-subsets)
+it becomes glyph 12 and refers to glyphs 5 and 11. The savings depend on
+which glyphs reach the PDF.
 
 ---
 

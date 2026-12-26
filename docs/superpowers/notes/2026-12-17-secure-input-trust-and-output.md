@@ -16,15 +16,34 @@ executable is unavailable. The transport tests simulate network I/O.
 
 ## Object packing and hint streams
 
-Run the [ordinary save comparison](../../../README.md#compare-classic-and-compressed-saves)
-before combining the two options. On 23 December 2026 with Node.js 24.16.0
-the 20-page example produced 8,363 bytes with a classic table and 3,158
-with packing. Both reopened with `Sheet 20` on the last page and passed
-`qpdf --check` (12.3.2). Treat these sizes as one example. The
-[serializer tests](../../../test/serializer-compressed.test.ts) compare
-sizes on a separate document with many small dictionaries.
+### Compare the four full saves
 
-For `9vv`, inspect the final cross-reference section. The default has
+Run the [20-page example](../../../README.md#compare-classic-and-compressed-saves).
+On 26 December 2026 with Node.js 24.16.0, all four outputs reopened with
+`Sheet 20` on the last page and passed `qpdf --check` (12.3.2). Both
+linearized outputs also passed `qpdf --check-linearization` and the
+built-in verifier. Sizes depend on the input and the encoder.
+
+| `linearized` | `compressed` | Bytes | Cross-reference sections | Type 2 rows | Object streams | Primary hint |
+|---|---|---:|---|---:|---:|---|
+| Off | Off | 8,363 | One table | 0 | 0 | None |
+| Off | On | 3,158 | One Flate stream | 42 | 1 | None |
+| On | Off | 8,745 | Two tables | 0 | 0 | Flate |
+| On | On | 9,771 | Two unfiltered streams | 20 | 20 | Flate |
+
+Use [`readXref`](../../../src/xref.ts) on each output. Count entries
+with `type === 'compressed'` and count distinct `streamObj` values separately.
+The [ordinary writer](../../../src/serializer.ts) packs the catalog,
+page tree, 20 pages and 20 fonts together. The [linearized writer](../../../src/linearize.ts)
+keeps the catalog and page dictionaries directly accessible. Each
+page has one private font to pack, so it pays for a whole container.
+The fixed-width rows in the two unfiltered cross-reference streams
+can be backfilled without changing their length.
+
+### Inspect the streams
+
+For `9vv`, inspect the ordinary saves in the
+[serializer tests](../../../test/serializer-compressed.test.ts). The default has
 an `xref` table. With `compressed: true`, the writer deflates the
 `/ObjStm` and `/XRef` streams. A type 1 row points to a file offset.
 A type 2 row names the container and the zero-based index of a member.
@@ -35,7 +54,7 @@ For `9g8`, set `linearized: true` and repeat with both values of
 `compressed`. Read the hint dictionary at the first offset in `/H`.
 A search for `/FlateDecode` anywhere in the file can find an unrelated
 stream. These [fixtures](../../../test/helpers/build-linear-fixtures.ts)
-gave the following results on the same run. All six files reopened,
+gave the following results on 26 December. All six files reopened,
 returned `{ linearized: true, errors: [] }` and passed both qpdf checks below.
 
 | Fixture | Classic tables, hint encoding | Cross-reference streams, hint encoding |
@@ -47,13 +66,16 @@ returned `{ linearized: true, errors: [] }` and passed both qpdf checks below.
 The [writer](../../../src/linearize.ts) tries compression on the initial
 hint data. It selects Flate when the deflated length plus 24 bytes is
 less than the raw length. Packing can change the tables themselves,
-as the last row illustrates.
+as the last row illustrates. The probe uses placeholder offsets.
+The writer reserves enough bytes for both passes and zero-pads shorter
+Flate data. The final payload can therefore exceed the probe length.
 
 Keep three measurements separate. For `multiPageDoc(8)` with classic
 tables the complete hint object spanned 129 bytes (`/H[1]`), the encoded
 payload occupied 52 bytes (`/Length`), and the shared-object table began
 at byte 42 **after inflation** (`/S`). The [verifier tests](../../../test/linearize-serialize.test.ts)
-also damage hint bytes. Require an error even if the header survives.
+also damage hint bytes. Check the [first shared offset](2026-12-24-fast-web-view.md#check-the-first-shared-object-offset)
+independently when two later pages share a resource.
 
 ```sh
 npm test -- test/serializer-compressed.test.ts test/linearize-serialize.test.ts test/linearize-compressed.test.ts

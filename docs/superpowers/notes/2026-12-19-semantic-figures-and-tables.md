@@ -91,6 +91,8 @@ document with a paragraph or span under the cell as the text owner.
 In all three cases `page.GetText()` and `doc.GetStructTree()?.GetText()`
 return `Sample`. With only a child page, `page.GetTables()` returns no
 tables and both HTML fragments and Markdown lose the text.
+The same omission occurs when [two child tables](2026-12-18-extraction-fidelity.md#two-child-grids-in-one-cell)
+identify the page but the enclosing table and cell do not.
 
 To check pairing, insert an empty `Table` before two single-cell tables
 with directly tagged text `A & B` and `C < D`. The output should contain

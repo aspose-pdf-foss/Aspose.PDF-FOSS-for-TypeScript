@@ -146,7 +146,29 @@ on a fresh page with a JPEG or PNG seal. Save, reopen and inspect
 | Image | The appearance's own resources supply `/Im0` for `/Im0 Do`. Check the soft mask on a transparent PNG. |
 
 Change `StampName` while retaining `/AP` and check that the old
-caption still paints. For a stamp without artwork the renderer uses
+caption still paints. On the named decision, setting `StampName` to
+`'Final'` leaves `SearchAnnotations('NOT APPROVED')` with one result.
+`SearchAnnotationText('Please check the total')` finds the comment.
+Both counts are page-wide. Start with a blank Letter page so there
+are no other matches.
+
+Use [the PNG fixture](../../../test/fixtures/svg-input/icon.png) for
+the seal. Save, reopen and flatten a copy with `page.FlattenAnnotations()`.
+The count was three. After a second save and reopen the annotation
+list was empty, the page text read `NOT APPROVED` and `Check total`
+on separate lines, and the page had one image. [Path extraction](2026-12-18-extraction-fidelity.md#vector-path-coordinates)
+now reported two stroked frames. Each had one enclosing Form invocation
+and a width of 1.6 pt. The first stroke was `[204, 0, 0]`, the second
+`[255, 0, 0]`. Before flattening, both the path and image lists were empty.
+
+Repeat with a single custom caption. The [label builder](../../../src/annotstamp.ts)
+drops characters outside WinAnsi (`b6dz`). `AB東CD` became `ABCD` and
+`核准` left only a frame. Check for an appearance after an invalid
+JavaScript call too (`g9vq`). With `text: 42` and a valid rectangle,
+creation threw `TypeError` but the saved page retained a stamp without
+`/AP`. A zero-width rectangle with a valid name also left no appearance.
+
+For a stamp without artwork the renderer uses
 the name, then the first nonempty contents line, then `DRAFT`.
 [Fallback rendering](../../../test/annot-stamp.test.ts) leaves the
 dictionary alone. Compare [creation and editing](../../../test/annotation.test.ts)

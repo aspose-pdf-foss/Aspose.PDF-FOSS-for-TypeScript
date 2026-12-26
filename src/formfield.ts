@@ -203,9 +203,10 @@ export class Field {
     return out;
   }
 
-  /** Selectable values: choice → /Opt export values; checkbox/radio → each
-   *  widget's export, in widget order -- its `/Opt` entry, else its on-state
-   *  (164g.39); other types → []. */
+  /** Choice fields return /Opt exports. Checkboxes and radio groups
+   *  return distinct exports in widget order, skipping widgets without
+   *  a marked state. The /Opt string takes precedence over the state
+   *  name. Other field types return an empty array. */
   get Options(): string[] {
     if (this.Type === 'choice')
       return parseOptions(this.doc, this.Dict).map((o) => o.export);
@@ -351,6 +352,8 @@ export class Field {
    *  Checkbox and radio widgets keep nonempty normal state dictionaries.
    *  For missing states, generate Off and infer the marked name from
    *  /AS, the widget's /Opt entry, /V or the fallback Yes, in that order.
+   *  Generation leaves /V and /AS unchanged. Check each radio widget
+   *  when several missing states could inherit the same /V.
    *  The full value remains available through {@link Value}.
    *  `{ format: true }` draws `FormattedValue` where there is one. A password
    *  field stays masked either way: masking happens inside appearance

@@ -11,8 +11,9 @@ Extract a page's painted vector graphics (path-construction + paint ops) as a
 positioned path/shape model, mirroring the text (`GetTextFragments`) and image
 extractors. Each returned path carries its subpaths, the paint applied (fill and
 stroke color + colorspace family), the fill rule, stroke line width, clip usage,
-and the CTM in effect at paint time. This enables analysis, format conversion,
-and geometry-based redaction of vector art (a current redaction gap).
+and the CTM in effect at paint time. For edits, see [individual path
+operations](../../../README.md#edit-vector-paths) and the separate
+[vector redaction rules](../../../README.md#vector-artwork).
 
 ## Acceptance Criteria (from the issue)
 
@@ -41,8 +42,7 @@ The low-level walker includes them unless `skipHidden: true` is set.
 ```ts
 /** A painted or clipping path, with one entry for a combined fill and stroke. */
 export interface PagePath {
-  /** Subpaths in the *local user space* of the content stream that drew them
-   *  (page space for page content; the XObject's own space inside a Form). */
+  /** Local coordinates. Apply ctm even on the page when cm has changed the axes. */
   subpaths: PathSubpath[];
   /** Affine [a,b,c,d,e,f] mapping that user space to device (page) space at
    *  paint time — the composed CTM including any Form XObject /Matrix. */
@@ -56,7 +56,7 @@ export interface PagePath {
   stroke: PathPaint | null;
   /** Winding rule of the fill, or null when not filled. */
   fillRule: 'nonzero' | 'evenodd' | null;
-  /** Stroke width in device units; 0 when not stroked. */
+  /** Stroke width scaled by vscale(ctm), zero without a stroke or for a hairline. */
   lineWidth: number;
   /** When the path was also used as a clip (W / W*), its clip winding rule. */
   clip: 'nonzero' | 'evenodd' | null;
@@ -71,7 +71,7 @@ export interface PagePath {
 }
 
 export interface PathSubpath {
-  /** True when the subpath was explicitly closed (h, or a re rectangle). */
+  /** Closed by h, re, s, b or b*. Filling alone leaves this flag unchanged. */
   closed: boolean;
   segments: PathSegment[];
 }
@@ -94,20 +94,21 @@ export interface PathPaint {
 
 ## Geometry Normalization
 
-Path-construction ops are recorded in the current stream's user space (points are
-**not** pre-multiplied by the CTM; the CTM is reported separately so consumers
-can transform as needed and reconstruct the exact device geometry):
+The walker keeps points in the stream's local coordinates and reports
+the CTM separately. Apply it once to map the points to the page.
 
-- `m x y` → `{ op:'move', pt }`, starts a new subpath.
-- `l x y` → `{ op:'line', pt }`.
-- `c x1 y1 x2 y2 x3 y3` → `{ op:'cubic', c1:[x1,y1], c2:[x2,y2], pt:[x3,y3] }`.
-- `v x2 y2 x3 y3` → cubic with `c1` = current point (per PDF 32000 §8.5.2.1).
-- `y x1 y1 x3 y3` → cubic with `c2` = endpoint `pt`.
-- `re x y w h` → a **closed** subpath: move(x,y), line(x+w,y), line(x+w,y+h),
+- `x y m` → `{ op:'move', pt }`, starts a new subpath.
+- `x y l` → `{ op:'line', pt }`.
+- `x1 y1 x2 y2 x3 y3 c` → `{ op:'cubic', c1:[x1,y1], c2:[x2,y2], pt:[x3,y3] }`.
+- `x2 y2 x3 y3 v` → cubic with `c1` = current point (per PDF 32000 §8.5.2.1).
+- `x1 y1 x3 y3 y` → cubic with `c2` = endpoint `pt`.
+- `x y w h re` → a **closed** subpath with move(x,y), line(x+w,y), line(x+w,y+h),
   line(x,y+h), close.
 - `h` → sets the current subpath `closed = true`.
 
-A degenerate op with the wrong operand count is skipped (never throws).
+The walker skips incomplete line, cubic and rectangle operations.
+An incomplete `m` can still emit a point with an undefined coordinate
+(`iohi`). Check the point before transforming it.
 
 ## Paint & Emission
 
@@ -117,7 +118,8 @@ The walker saves and restores the CTM, colors and line width across
 - **Color ops tracked:** `g`/`G` (gray), `rg`/`RG` (rgb), `k`/`K` (cmyk),
   `cs`/`CS` (set colorspace by name → resolve via `/Resources /ColorSpace`),
   `sc`/`scn`/`SC`/`SCN` (set color in the current space). Fill ops are lowercase,
-  stroke uppercase; each maintains its own current colorspace + components.
+  stroke uppercase. A device operator can leave the preceding converter
+  active for `sc` or `SC` (`ni7o`). [Compare the reported RGB with SVG](../notes/2026-12-18-extraction-fidelity.md#check-path-paint-and-width).
 - **Resolution:** the current fill/stroke components are converted to `Rgb`
   through `resolveColorSpace(...).toRgb(...)` from `colorspace.ts` (handles
   Device*, CalGray/RGB, Lab, ICCBased, Indexed, Separation, DeviceN). The
@@ -144,17 +146,20 @@ the current path and state in an `EditablePagePath`.
 for `n` **only** when a clip is pending (clip-only path); a bare `n` with no clip
 and no other paint emits nothing. After any of these ops the path is reset.
 
-`lineWidth` is the current `w` value scaled by the device magnitude of the CTM
-(`w * vscale(ctm)`), reported only when stroked (else 0). `mcid`/`artifact` come
-from the active marked-content scope (`BDC`/`BMC`/`EMC`), same rules as the text
-extractor.
+`lineWidth` is `w * vscale(ctm)` for a stroke, otherwise zero.
+`vscale` uses `Math.hypot(c, d) || 1` for `[a, b, c, d, e, f]`.
+Under unequal scaling this cannot capture every segment's thickness.
+`mcid` and `artifact` come from the active marked-content scope in
+the current walk.
 
 ## Form XObjects, Nesting, Guards
 
 `Do` on a Form XObject recurses into the referenced stream with the child CTM =
 `Matrix × parentCTM`, its own `/Resources` (falling back to the parent's), and a
-fresh path/color state, threading `addr.path` with the XObject name — identical
-to the recursion in `imageusage.ts` / `text.ts`. Depth is capped at
+fresh path state. The walker appends the resource name to `addr.path`.
+It also starts each Form with black paint and width 1, so a Form
+relying on the caller's paint can report incorrect values (`t1v7`).
+Depth is capped at
 `MAX_XOBJECT_DEPTH` (8) and a `seen` set breaks reference cycles. `Do` on an
 image XObject and inline images (`BI`) produce no paths.
 
@@ -166,8 +171,9 @@ image XObject and inline images (`BI`) produce no paths.
   of `imageusage.ts` (a focused walker with its own CTM threading). Rationale:
   keeps `text.ts` and its `PathEvent`/`table.ts` consumers untouched (zero
   regression risk) and keeps colorspace resolution out of the text path.
-- Reused helpers: `Matrix`, `IDENTITY`, `mul`, `apply`, `vscale`,
-  `contentStreamBytes` (from `text.ts`); `parseContentStream` (from
+- Reused helpers include `Matrix`, `IDENTITY`, `mul`, `apply` and `vscale`
+  from `text.ts`, `pageContentStreams` and `decodePageContentStreams`
+  from `pagecontent.ts`, `parseContentStream` (from
   `content.ts`); `resolveColorSpace`, `Rgb` (from `colorspace.ts`);
   `inflateStream` (from `flate.ts`); `ContentAddr` (from `editcontent.ts`).
 - [Addresses](2026-11-20-addressable-page-path-design.md) record the
@@ -192,7 +198,7 @@ known, distinct shapes; `test/paths.test.ts` asserts the extracted model:
    'DeviceCMYK'`, `stroke.rgb` = cmyk→rgb, `fill === null`, `lineWidth` scaled.
 3. **Bezier curve** (`c`): a `cubic` segment with the expected control points.
 4. **`v`/`y` normalization**: control points reconstructed to full cubics.
-5. **Clipped path** (`re` + `W n`): `clip === 'nonzero'`, no fill/stroke.
+5. **Clip-only rectangle** (`re W* n`) has `clip === 'evenodd'` and both paints null.
 6. **Shape inside a Form XObject** drawn via `cm` scale + `Do`: `ctm` reflects
    the composed matrix, device bbox lands at the scaled/translated position,
    `addr.path` names the XObject.

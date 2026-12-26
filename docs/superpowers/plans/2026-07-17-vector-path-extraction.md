@@ -4,6 +4,8 @@
 > and [verify transformed bounds](../notes/2026-12-18-extraction-fidelity.md#vector-path-coordinates).
 > The original snapshot model now also has `Addr` and editable handles.
 > The page method and low-level walker have different visibility defaults.
+> [Compare inherited paint, color changes and broken move operands](../notes/2026-12-18-extraction-fidelity.md#check-path-paint-and-width)
+> before relying on snapshot colors or coordinates.
 
 > **For agentic workers:** REQUIRED SUB-SKILL: Use superpowers:subagent-driven-development (recommended) or superpowers:executing-plans to implement this plan task-by-task. Steps use checkbox (`- [ ]`) syntax for tracking.
 

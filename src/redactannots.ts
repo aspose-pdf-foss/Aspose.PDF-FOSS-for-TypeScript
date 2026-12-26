@@ -62,6 +62,8 @@ function fieldOf(doc: Document, widget: PdfDict): PdfDict | undefined {
  * popups of removed parents on this page even outside the regions. A widget
  * takes its field and siblings on any page. The count tracks selected entries
  * on this page and excludes additional widgets detached via the field.
+ * If only the popup is selected, the surviving parent's /Popup can still
+ * retain the dictionary after removal from /Annots (4tob).
  *
  * A /Redact annotation is never removed — it is redaction machinery, not page
  * content, and applyRedactions owns removing its own marks after the overlay

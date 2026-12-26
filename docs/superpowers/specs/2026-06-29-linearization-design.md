@@ -3,8 +3,8 @@
 > `9g8` added automatic compression of the primary hints. See [object packing
 > and hint streams](../notes/2026-12-17-secure-input-trust-and-output.md#object-packing-and-hint-streams)
 > for the distinction from `compressed: true` (`9vv`).
-> `9w91.1` adds compressed sections and cross-reference streams to this layout.
-> See the [verification guide](../notes/2026-12-17-secure-input-trust-and-output.md).
+> `9w91.1` added section-local packing. [Compare all four saves](../notes/2026-12-17-secure-input-trust-and-output.md#compare-the-four-full-saves)
+> on the same input to measure the cost of the extra stream headers.
 
 **Date:** 2026-06-29
 **Status:** Implemented (`cu8`). [Current checks](../notes/2026-12-24-fast-web-view.md) cover both layouts and the primary hints.
@@ -55,10 +55,14 @@ objects. The live page tree retains its inheritance.
 
 1. **Partition** the planned objects into a *first-page set* and a *remainder*
    (see "Object partitioning").
-2. **Renumber** so the first-page set occupies one contiguous object-number
-   range and the remainder another, so each cross-reference section is a
-   contiguous subsection (the simplest conformant layout).
-3. **Serialize each object body** to bytes; lengths are then fixed and known.
+2. **Pack and renumber.** With `compressed: true`, group eligible objects
+   within each section before assigning final numbers. Place member
+   numbers after physical objects in each range so the hint tables
+   describe contiguous groups of bytes.
+3. **Serialize object bodies** using the final references. Each object
+   stream records member offsets relative to `/First` and uses Flate.
+   The two cross-reference streams use unfiltered seven-byte rows
+   (`/W [1 4 2]`) so offset changes preserve their lengths.
 4. **Lay out** in Annex F order, computing every byte offset:
 
    ```
@@ -107,7 +111,10 @@ first page object number and page count, known before layout.
 
 The page-offset table records page lengths, object counts and references
 to the shared-object table. `/S` indexes the second table in the decoded
-stream. Encoded hint offsets account for the hint object's own span.
+stream. The writer subtracts `/H[1]` from the first page offset and
+the first later shared offset when present. Growing the hint stream
+moves both targets by the same amount, keeping the encoded offsets
+stable. `/Length` covers the payload including any zero padding.
 [Automatic hint compression](../notes/2026-12-17-secure-input-trust-and-output.md#object-packing-and-hint-streams)
 is independent of the `compressed` option.
 
@@ -143,7 +150,9 @@ The [verification record](../notes/2026-12-24-fast-web-view.md) maps
 the original tasks to fixtures and qpdf checks. The built-in tests run
 without qpdf. When qpdf is available, the compressed layout suite also
 checks the file independently. Negative cases include a corrupt offset,
-a changed hint and a damaged compressed object reference.
+a changed hint and a damaged compressed object reference. Check
+[the first shared offset](../notes/2026-12-24-fast-web-view.md#check-the-first-shared-object-offset)
+independently (`iw2f`).
 
 ## Documentation
 

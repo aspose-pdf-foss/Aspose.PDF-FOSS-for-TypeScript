@@ -1609,14 +1609,16 @@ export function addTextNote(doc: Document, page: Page, opts: TextNoteOptions): T
  *  Set Contents and Opacity on the returned StampAnnotation.
  *  For text drawn in page content, Page.AddText uses StampOptions. */
 export interface StampAnnotationOptions {
-  /** Opposite corners [left, bottom, right, top] in page coordinates. */
+  /** Opposite corners [left, bottom, right, top] in page coordinates.
+   *  The appearance needs at least 0.001 pt in each dimension. */
   rect: [number, number, number, number];
   /** Auto-attach a companion /Popup. */
   popup?: PopupSpec;
   /** Set /Name and draw its caption. Standard names are case-sensitive,
    *  for example NotApproved draws NOT APPROVED. */
   name?: string;
-  /** Custom text stamp label. */
+  /** Custom WinAnsi label. The appearance omits unsupported characters.
+   *  Use an image for other scripts. This does not populate Contents. */
   text?: string;
   /** Encoded image bytes, such as JPEG or PNG, stretched to fill rect. */
   image?: Uint8Array;

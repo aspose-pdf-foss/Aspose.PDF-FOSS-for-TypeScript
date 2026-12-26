@@ -3,6 +3,8 @@
 > `mssf` · The [saved PDF checks](../notes/2026-12-16-redaction-coverage.md#overlapping-annotations-and-fields) include edge contact, outlying popups
 > and widgets whose field is missing from the form tree. `keepAnnotations`
 > bypasses this removal. Applied redaction marks are still consumed.
+> Also [check the reverse popup link](../notes/2026-12-16-redaction-coverage.md#when-only-the-popup-overlaps)
+> on a surviving parent (`4tob`).
 
 > `ar2o`, `4nzl` · [Pending marks](../notes/2026-12-16-redaction-coverage.md#pending-marks-and-flattening) keep the content readable.
 > Applying a mark that covers a widget can [remove its entire field](../../../README.md#overlapping-annotations-and-fields).

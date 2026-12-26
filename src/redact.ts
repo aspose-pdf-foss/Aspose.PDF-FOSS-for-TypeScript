@@ -47,6 +47,8 @@ export interface RedactOptions {
   scrubMetadata?: boolean;
   /** Keep overlapping annotations and fields. Default false. Even edge contact
    *  counts, and a covered widget removes the whole field across pages.
+   *  When only a popup overlaps, its parent can retain the removed
+   *  popup and its text through /Popup even after a full save (4tob).
    *  Keeping annotations can retain sensitive text and draw it over the
    *  marker. Immediate redaction always leaves pending /Redact marks alone. */
   keepAnnotations?: boolean;

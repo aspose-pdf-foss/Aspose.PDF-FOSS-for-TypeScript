@@ -159,13 +159,17 @@ export class ImageInfo {
   /** Return encoded image bytes and their media type. Use {@link imageExtension}
    *  with the returned media type to choose a file extension.
    *
-   *  By default an unmasked JPEG passes through unchanged. Other images
+   *  By default an unmasked JPEG passes through unchanged. Other supported images
    *  become PNGs with transparency from a PDF mask or enabled JPX opacity.
    *  Request `{ format: 'jpeg' }` to composite transparency onto white.
    *  Quality applies only to newly encoded JPEGs. Use saveImagesFile to
    *  write distinct XObject images across all pages in Node.js.
    *  JPEG 2000 decoding stays strict even after a call to {@link DecodeJpx}
    *  with recovery enabled.
+   *
+   *  For unmasked one-bit DeviceGray scans such as JBIG2, request
+   *  `{ format: 'png' }` explicitly. The default encoder can reject
+   *  packed samples even when {@link Decode} succeeds (sd53).
    *
    *  Throws {@link UnsupportedFeatureError} for an unsupported format or
    *  an undecodable image. Resource limit errors propagate. */

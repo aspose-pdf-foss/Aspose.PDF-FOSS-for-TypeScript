@@ -9,16 +9,16 @@ Issue: `aspose-pdf-foss-for-ts-o6uu.4`, epic `o6uu` (XMP as a data model).
 2. `D:` dates convert to and from ISO-8601 text without drift.
 3. Read-only typed accessors over the XMP data model (`doc.GetXmpValue`).
 
-Writing typed values (`SetXmpValue`) is OUT of scope and filed as its own issue.
+Typed writes shipped separately in `o6uu.8`. See [editing one property](../../../README.md#edit-custom-xmp-properties)
+and [XMP-only changes on PDF/A-4](../notes/2026-12-18-standards-and-document-properties.md#xmp-only-edits-on-pdfa-4).
 
 ## Decisions taken in brainstorming
 
 - **Exact mirror.** A field absent on the source side is DELETED on the target
   side, so the two sides are literally identical afterwards (acceptance: "agree").
-- **The existing mirrors are fixed too.** `SetMetadata`/`SetXmp` currently copy
-  a string date verbatim, putting `D:…` text into `xmp:CreateDate` and ISO text
-  into `/CreationDate`. Both route a *string* date through the converter.
-- **Typed accessors are read-only now**; the write half is a follow-up.
+- **Structured setters.** `SetMetadata` and `SetXmp` convert recognized
+  date strings when projecting the fields supplied in an update.
+  `SyncMetadata` compares all eight fields, including missing ones.
 
 ## Field map
 
@@ -33,9 +33,10 @@ Writing typed values (`SetXmpValue`) is OUT of scope and filed as its own issue.
 | CreationDate | `xmp:CreateDate` | converted date text |
 | ModDate | `xmp:ModifyDate` | converted date text |
 
-Other languages of an Alt are never touched (o6uu.3's rule). An author whose
-name contains a comma splits wrongly; recorded as a limit, as it already is for
-the mirrors.
+Updating `x-default` leaves other languages intact. Deleting a missing
+source field removes the entire target property, including translations.
+An author whose name contains a comma can split into several items when
+writing the Info string back. [Check both representations](../notes/2026-12-18-standards-and-document-properties.md#shared-document-properties).
 
 ## 1. `src/pdfdate.ts` — text-to-text date conversion
 

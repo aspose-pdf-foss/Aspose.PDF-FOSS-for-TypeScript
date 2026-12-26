@@ -11,7 +11,9 @@ module, and `bidi.ts` — plus exhaustive conformance tests. It is independent o
 Phase 1 (`otlayout.ts`). Phase 3 (`8u0.3`) uses level parity to select
 each run's direction. Preserve that direction through GPOS for
 [cursive spacing](../notes/2026-12-17-codecs-standards-and-loaders.md#built-in-shaping-and-cursive-attachment)
-even when the lookup flag differs (`97x`).
+even when the lookup flag differs (`97x`). The conformance fixture checks
+levels and visual indices. [Check mirrored punctuation](../notes/2026-12-17-codecs-standards-and-loaders.md#check-mirrored-punctuation)
+in the emitted glyphs separately (`8bjy`).
 
 ## Scope boundary
 
@@ -120,7 +122,7 @@ export function reorder(codes: number[], levels: Int8Array, removed: boolean[],
 export function reorderLine(codes: number[], dir: 'ltr' | 'rtl' | 'auto'):
   { paraLevel: 0 | 1; levels: Int8Array; removed: boolean[]; order: number[] };
 
-// L4 mirror lookup, exposed for Phase 3 emission.
+// L4 mirror lookup. Built-in emission currently skips this step.
 export function mirror(cp: number): number;
 
 // Script itemization: Common/Inherited resolved to the surrounding run

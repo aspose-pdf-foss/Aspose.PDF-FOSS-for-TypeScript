@@ -100,7 +100,10 @@ before and after a successful edit.
 For `7ur`, use the `agree` widget in [the form fixture](../../../test/helpers/build-form-pdf.ts)
 and a fresh document for each row. Remove its `/AP` and set the
 indicated inputs before running [the checkbox example](../../../README.md#restore-missing-checkbox-and-radio-appearances).
-After reopening, check both the keys of `/AP /N` and the selected `/AS`.
+Call `refreshAgreement(doc)` first. After reopening, check the keys of
+`/AP /N` and verify that `/AS` and `/V` are unchanged. Repeat from the
+same input with `refreshAgreement(doc, true)` and check that both names
+now select the marked stream.
 
 | Widget `/AS` | Field `/Opt` | Field `/V` | Marked state alongside `Off` |
 |---|---|---|---|
@@ -115,6 +118,19 @@ group with indexed states can have `/0` and `/1` as its marked state
 names while `Options` returns strings from `/Opt`. Check the
 [export mapping](../../../test/form-button-opt.test.ts) separately
 from [state synthesis](../../../test/appearance.test.ts).
+
+Two saved files illustrate why checking `Value` alone misses a broken mark.
+
+- **Checkbox (`jgr9`).** Remove `/AP` from `agree`, keep both names at
+  `/Off` and set `/Opt [(Off)]`. The two streams receive the same key.
+  After generation and selection, the reopened field reports `true`
+  and `/AS /Yes`, but `/AP /N` contains only `Off`.
+- **Radio (`twmp`).** Remove both `/AP` entries from `color`. The first
+  widget keeps `/AS /Red`. The second has `/AS /Off` and falls back
+  to the group's `/V /Red`. After `GenerateAppearance()`, `Options`
+  contains only `Red`. Assigning `Value = 'Red'` selects both widgets.
+  Reopen and inspect both `/AS` names. Repeat with `/Opt [(Red) (Green)]`
+  to give the second widget a distinct state.
 
 ## Push button layouts
 

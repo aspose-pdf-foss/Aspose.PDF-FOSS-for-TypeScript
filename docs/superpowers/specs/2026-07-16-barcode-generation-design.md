@@ -100,6 +100,9 @@ payload. Otherwise the first character exclusive to A or B chooses
 the start set, defaulting to B. In A or B, four upcoming digits or
 two final digits trigger C. C consumes a pair under the same test.
 On leaving C, scan for the next exclusive character to select A or B.
+For example, `'1234\t'` starts in C for `12` and switches to A for
+`3`, `4` and the tab. This costs one extra symbol (`rlz5`). Measure
+the actual runs when calculating the space needed for a mixed payload.
 
 A single character requiring the opposite set uses SHIFT (98).
 Two consecutive characters exclusive to the other set cause a switch.

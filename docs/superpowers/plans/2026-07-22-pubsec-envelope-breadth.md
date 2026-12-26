@@ -4,6 +4,8 @@
 > separately from [recipient permissions and transport](../notes/2026-12-16-protected-document-interoperability.md#check-certificate-recipients).
 > See [the certificate example](../../../README.md#encrypt-with-certificate-based-public-key-encryption)
 > for the distinction between document defaults and replacement sets.
+> For mixed RSA and EC recipients count envelopes before and after
+> giving the editor the same permissions as the reviewer.
 
 > **For agentic workers:** REQUIRED SUB-SKILL: Use superpowers:subagent-driven-development (recommended) or superpowers:executing-plans to implement this plan task-by-task. Steps use checkbox (`- [ ]`) syntax for tracking.
 

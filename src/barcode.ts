@@ -12,7 +12,8 @@ export interface LinearBarcode {
   modules: number[];
   quietLeft: number;
   quietRight: number;
-  /** Human-readable payload (for optional caption rendering). */
+  /** Optional caption payload. Code 128 retains the original ASCII
+   *  string, including any nonprinting controls. */
   text?: string;
 }
 
@@ -183,6 +184,8 @@ function code128Values(data: string): { values: number[]; start: number } {
  *  one-character shifts between A and B. Controls are literal data,
  *  including GS (0x1D). No FNC1 is inserted. Returns run widths with a
  *  modulo-103 check and separate 10-module quiet zones on each side.
+ *  Sum the run widths and both quiet zones to size a label. Greedy
+ *  selection can use more symbols than the shortest encoding.
  *  @throws TypeError for an empty string or a non-string value.
  *  @throws PdfParseError for a character outside ASCII. */
 export function makeCode128(data: string): LinearBarcode {

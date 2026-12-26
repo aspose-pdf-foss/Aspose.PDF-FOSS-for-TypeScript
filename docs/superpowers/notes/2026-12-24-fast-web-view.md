@@ -46,3 +46,28 @@ For independent failure cases, run the [offset and hint mutations](../../../test
 and the [compressed reference check](../../../test/linearize-compressed.test.ts).
 The latter suite also reads the first page using the prefix through `/E`.
 Check [tag ownership and accessibility](2026-12-24-tagged-pdf.md) separately.
+
+## Check the first shared object offset
+
+Use [`packedSectionsDoc()`](../../../test/helpers/build-linear-fixtures.ts).
+Pages two and three share fonts that page one never uses. This exercises
+the second part of the shared-object table. A single font shared by
+all pages lives in the first page block and leaves this offset zero.
+
+Read the stream at `/H[0]` and take `/Length` bytes of payload. Inflate
+it if the dictionary names `/FlateDecode`. At decoded byte `/S`, read two
+unsigned 32-bit big-endian integers, the first later shared object number
+and its adjusted offset. Add **the full object span** `/H[1]` to the
+offset to recover the file position. Check it against the object's
+cross-reference row. These values came from the [same fixture in both layouts](2026-12-17-secure-input-trust-and-output.md#inspect-the-streams).
+
+| Hints | `/S` | Object | Adjusted offset | `/H[1]` | File position |
+|---|---:|---:|---:|---:|---:|
+| Raw, classic tables | 47 | 15 | 1,471 | 134 | 1,605 |
+| Flate, packed sections | 45 | 7 | 1,702 | 139 | 1,841 |
+
+For a negative check, change just the raw table's offset at `/S + 4`
+from 1,471 to 1,472. On 26 December 2026, qpdf 12.3.2 reported 1,606
+against 1,605 and exited with status 3. [`verifyLinearization`](../../../src/linearize.ts)
+still returned `{ linearized: true, errors: [] }`. It checks that the
+object exists but skips this offset comparison (`iw2f`).

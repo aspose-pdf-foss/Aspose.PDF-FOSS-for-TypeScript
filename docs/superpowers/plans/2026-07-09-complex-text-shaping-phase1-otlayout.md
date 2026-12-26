@@ -3,6 +3,7 @@
 > **Historical plan.** `2wm` corrected the type 5 format 1 rule layout. See [the matching and nonmatching cases](../notes/2026-12-17-codecs-standards-and-loaders.md#contextual-glyph-substitution).
 > For non-chaining format 3, check [both counts before the coverage offsets](../notes/2026-12-17-codecs-standards-and-loaders.md#coverage-offsets-in-format-3) (`drn9`).
 > `8u0.4` added class-based rules and `8u0.5` added cursive and mark-to-ligature placement. For `97x`, check [run direction and lookup flags independently](../notes/2026-12-17-codecs-standards-and-loaders.md#built-in-shaping-and-cursive-attachment).
+> Follow the logical buffer through [visual order and text rise](../notes/2026-12-17-codecs-standards-and-loaders.md#check-cursive-placement-in-a-saved-pdf) to verify integration.
 
 > **For agentic workers:** REQUIRED SUB-SKILL: Use superpowers:subagent-driven-development (recommended) or superpowers:executing-plans to implement this plan task-by-task. Steps use checkbox (`- [ ]`) syntax for tracking.
 

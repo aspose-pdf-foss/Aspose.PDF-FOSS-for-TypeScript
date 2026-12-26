@@ -126,6 +126,11 @@ the widget background and border. Only the marked stream draws a
 centered ZapfDingbats check (`4`) or radio circle (`l`). Generation
 leaves `/V` and `/AS` alone. A setter can change both before generation.
 
+The inference runs independently for each widget. A group value can
+therefore give two radio widgets the same state (`twmp`). A literal
+`Off` export can also give both streams the same key (`jgr9`). An
+existing dictionary with only `Off` passes the nonempty check.
+
 Creation can pass a known state directly. Keep the distinction between
 a widget's existing state and its export string when reading `/Opt`.
 See [the public example](../../../README.md#restore-missing-checkbox-and-radio-appearances)

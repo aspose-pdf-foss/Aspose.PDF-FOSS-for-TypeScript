@@ -50,6 +50,23 @@ the marker fill, no-match behaviour and total across pages. Also check
 and [path preflight](../../../test/redact-paths.test.ts) before changing
 how [the document method](../../../src/document.ts) batches pages.
 
+### Password-protected pages with a FreeText comment
+
+To check the examples together (`7qyl`), open the bytes from
+[`makeCallout()`](../../../README.md#add-a-freetext-callout-and-popup).
+Set the FreeText `Contents` to `Case 1234` and regenerate its appearance.
+Put `Case` at (72, 740) and `1234` at (72, 720), above both annotation
+rectangles. Add a second page with `case 5678` at (72, 700). Set the
+title to `Dispatch` and save with distinct nonempty user and owner passwords.
+
+For each of [the three password writers](2026-12-16-protected-document-interoperability.md#password-protected-inputs),
+pass the user password to [`redactCases`](../../../README.md#redact-matching-text).
+The returned count was two. Reopening still required a password.
+Both pages had empty text and the title was absent. On page one,
+`SearchAnnotationText('Case 1234')` and `SearchAnnotations('Case 1234')`
+each returned one result. The popup was still present. An empty page
+search alone would miss the surviving comment and its appearance.
+
 ```sh
 npm test -- test/redact-search.test.ts test/redact-apply.test.ts test/search-region.test.ts test/optional-content-extract.test.ts test/redact-annots.test.ts test/redact-paths.test.ts test/replace-options.test.ts
 ```
@@ -152,6 +169,31 @@ The [removal pass](../../../src/redactannots.ts) runs after painting.
 The [overlap tests](../../../test/redact-annots.test.ts) cover the default
 and opt-out. The [orphan widget tests](../../../test/redact-orphan-widget.test.ts)
 check the fallback when the form tree cannot locate the field.
+
+### When only the popup overlaps
+
+The [tagged replacement example](../../../README.md#check-the-replacement-in-the-structure-tree)
+connects the four checks in `8pm0`. Regenerate a [FreeText appearance](2026-12-18-authoring.md#freetext-appearance-fonts)
+and verify its local font (`cu3b`). Compare stored text and painted text
+after removal (`mssf`). Then check the marker and paragraph (`nmjf`)
+and the [painted path warning](2026-12-18-authoring.md#painted-paths-and-pdfua)
+(`hdsx`). Keeping the comment changes both search results without
+changing the warning count.
+
+To check the reverse popup link (`4tob`), keep the mark's right edge
+at 160. Set the comment's `rect` to `[161, 690, 260, 730]` and add
+`popup: { rect: [80, 700, 140, 750], open: true }`. Set the popup's own
+`Contents` to `'Popup data'`. Apply the mark with default options and
+reopen a full save.
+
+| Comment left edge | Remaining page entries | Reachable from the parent |
+|---|---|---|
+| 160 | None | Both dictionaries leave the saved document. |
+| 161 | FreeText only | `saved.resolve(parent.Dict.get('Popup'))` still returns the window and its text. |
+
+Both runs consumed one mark. At 161 the saved bytes still contained
+`Popup data`. Check the surviving parent's dictionary even if the
+page lists no popup. This case is distinct from [adding a second window](../../../README.md#add-a-freetext-callout-and-popup).
 
 ## Marker and overlay tagging
 

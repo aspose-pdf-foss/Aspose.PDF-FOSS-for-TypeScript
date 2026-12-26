@@ -243,7 +243,8 @@ export interface SkippedImage {
  *  written under `.png` give a file no viewer opens. Encoding is
  *  {@link ImageInfo.Save}'s: faithful by default, so an unmasked `DCTDecode`
  *  is extracted byte for byte with no generation loss; pass `format` to force
- *  one.
+ *  one. For one-bit DeviceGray scans such as JBIG2, request `format: 'png'`
+ *  explicitly to avoid a default encoding failure in `skipped` (sd53).
  *
  *  **One file per DISTINCT picture.** Identity is a hash of the encoded bytes
  *  ({@link imageKey}), not the stream object, so a logo drawn on forty pages —

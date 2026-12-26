@@ -3,7 +3,8 @@ import { num } from './pagecontent.js';
 
 function hex4(n: number): string { return (n & 0xffff).toString(16).padStart(4, '0'); }
 
-/** 2-byte Identity-H codes for every glyph across all runs, in visual order. */
+/** Two-byte character codes in visual order. A code can alias a glyph ID
+ *  when different source strings share the same outline. */
 export function encodeGids(runs: ShapedRun[]): Uint8Array {
   const out: number[] = [];
   for (const r of runs) for (const g of r.glyphs) {
@@ -15,7 +16,8 @@ export function encodeGids(runs: ShapedRun[]): Uint8Array {
 
 interface Item { gid: number; pre: number; post: number; rise: number; }
 
-/** Show-operators for one positioned line. See plan §Emission model.
+/** Show operators for one positioned line in visual order. TJ adjusts the
+ *  horizontal pen and Ts applies the vertical offset relative to baseRise.
  *  `unitsPerEm` scales font-design units to the PDF /1000-em convention;
  *  `naturalAdvance(gid)` gives the glyph's /W advance in the SAME font units. */
 export function emitLine(

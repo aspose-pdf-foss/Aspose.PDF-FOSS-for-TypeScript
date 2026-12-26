@@ -135,6 +135,9 @@ the parent's `/Rect` (right edge, top-aligned).
 reference in this page's `/Annots`. A missing reference, including a parent
 on another page, raises `UnsupportedFeatureError`. Invalid rectangle
 coordinates raise `TypeError`. The default window is closed.
+Each call appends a window, even if the parent already has one
+(`nul7`). To change the initial state, [edit the linked popup](../../../README.md#add-a-freetext-callout-and-popup)
+and verify both references after reopening.
 
 ### Auto-popup
 

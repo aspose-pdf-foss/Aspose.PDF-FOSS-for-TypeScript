@@ -737,7 +737,9 @@ export class Document {
    *  compares boundaries with the previous page within three points and
    *  drops a first row matching the original heading. Joined tables keep
    *  the first slice's quad and zero-based page indexes in `pageSpans`. Pass
-   *  `{ stitch: false }` for per-page slices. To change how tables are
+   *  `{ stitch: false }` for per-page slices. To include hidden glyphs,
+   *  use `{ structure: 'off', includeHidden: true }`. Tagged slices use
+   *  visible glyphs for cell text. To change how tables are
    *  tagged in the PDF, set `stitch` on {@link AutoTag} instead. */
   GetTables(options?: TableExtractOptions & TableStitchOptions): Table[] {
     const { tagged, onPage } = tablesByPage(this, options);
@@ -3041,7 +3043,9 @@ export class Document {
 
   /** Merge fields into /Info and mirror supplied shared fields into XMP.
    *  A null value deletes the field. Omitted fields keep their values.
-   *  An update containing only custom Info keys leaves XMP untouched. */
+   *  An update containing only custom Info keys leaves XMP untouched.
+   *  Reserve custom for nonstandard names. For example, custom.Title
+   *  can overwrite the Info title after the XMP projection. */
   SetMetadata(update: MetadataUpdate): void {
     // XMP FIRST: it is the only half that can throw (a packet past the
     // document's limits), and computing it before /Info is touched keeps a
@@ -3055,7 +3059,9 @@ export class Document {
   /** Edit the XMP packet and mirror supplied shared fields to /Info.
    *  Use null to delete a property. Authors join into /Author with a comma
    *  and space. Description maps to /Subject, while subjects stay in XMP.
-   *  To reconcile all eight fields, use {@link SyncMetadata}. */
+   *  Even an XMP-only update creates /Info if missing, which can trigger
+   *  InfoRestriction on PDF/A-4. Use {@link SetXmpValue} for a single
+   *  XMP-only property. To reconcile all eight fields, use {@link SyncMetadata}. */
   SetXmp(update: XmpUpdate): void {
     this.installXmp(update);
     applyUpdate(this.ensureInfo(), mirrorXmpToMeta(update));
@@ -3071,11 +3077,11 @@ export class Document {
    *  and edits the packet in place, so foreign schemas survive. A source date
    *  that does not read leaves its target alone and is named in `skipped`.
    *
-   *  `'xmpToInfo'` CREATES /Info when the document has none. ISO 19005-4
+   *  `'xmpToInfo'` can create /Info when a write is needed. ISO 19005-4
    *  permits /Info only beside a catalog `/PieceInfo`, and then holding
    *  `/ModDate` alone, so on a PDF/A-4 document it produces an
-   *  `InfoRestriction` failure — sync `'infoToXmp'` there, or run
-   *  `ConvertToPdfA('4')` afterwards to reduce /Info again. */
+   *  `InfoRestriction` failure. Check the source before syncing. With no
+   *  /Info, `'infoToXmp'` can remove shared XMP properties. */
   SyncMetadata(direction: SyncDirection): MetadataSyncReport {
     if (direction !== 'infoToXmp' && direction !== 'xmpToInfo') {
       throw new RangeError(`SyncMetadata: direction must be 'infoToXmp' or 'xmpToInfo', got ${String(direction)}`);
@@ -3354,8 +3360,9 @@ export class Document {
    *  AESV4 inputs require a full rewrite with new encryption or `encrypt: false`.
    *  Full saves default to a classic cross-reference table. Pass
    *  `{ compressed: true }` to pack non-stream objects (PDF 1.5 or later).
-   *  With `linearized: true`, packing stays within Fast Web View sections.
-   *  Either plaintext Fast Web View layout can compress its hints.
+   *  With `linearized: true`, packing stays within Fast Web View sections
+   *  and can increase file size. The writer chooses hint compression
+   *  independently, even when `compressed` is false.
    *  Fast Web View requires at least one page and a plaintext full rewrite.
    *  Check the returned bytes with `verifyLinearization`. Saving does not
    *  change {@link IsLinearized} on the original document.
@@ -3561,6 +3568,8 @@ export class Document {
    *  Reuse the handle across pages of this document. Registration and
    *  measurement alone do not embed a font. Saving subsets TrueType outlines
    *  into FontFile2 with the drawn glyphs, .notdef and all their components.
+   *  For transformed WOFF2 outlines the subset keeps the reconstructed
+   *  coordinate and flag encodings and remaps composite glyph references.
    *  CFF outlines become a CIDFontType0C subset with the used glyphs and
    *  .notdef. If that fails, the writer can embed the whole OpenType face.
    *  Throws {@link UnsupportedFeatureError}/{@link PdfParseError} for an

@@ -71,8 +71,10 @@ function enabledFeatures(defaults: string[], features: ShapeOpts['features'], jo
   return [...enabled];
 }
 
-/** Shape `text` with `sfnt` into visual-order positioned runs. Pure; never throws
- *  for missing/malformed layout tables (Phase-1 apply* degrade to pass-through). */
+/** Split logical input by script and resolved bidi level. Return positioned
+ *  runs in visual order. Missing layout tables leave nominal glyphs and
+ *  advances available. Invalid options, caller errors and some malformed
+ *  or unsupported lookups can propagate errors. */
 export function shapeText(text: string, sfnt: SfntFont, opts: ShapeOpts = {}, resolvedLevel?: number, shaper?: FontShaper, context?: ShapeContext): ShapedRun[] {
   validateFeatures(opts.features);
   const gsubFeatures = enabledFeatures(GSUB_FEATURES, opts.features, true);
@@ -198,6 +200,7 @@ function shapeSegment(
   // Look up the supplied code points before GSUB. No NFC/NFD pass or
   // canonical mark reordering precedes this mapping (5pz). An unmapped
   // code point contributes no glyph. Clusters index the original input.
+  // RTL reversal below keeps the original punctuation glyphs (8bjy).
   const buf: ShapedGlyph[] = [];
   for (let i = start; i < end; i++) {
     const gid = sfnt.cmapLookup(codes[i]);

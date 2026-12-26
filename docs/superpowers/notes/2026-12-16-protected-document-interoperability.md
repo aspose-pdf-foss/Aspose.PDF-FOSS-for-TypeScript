@@ -45,8 +45,13 @@ For `8kb`, repeat with `keyWrap: 'oaep'` in the encryption options.
 Only the RSA recipient uses that setting.
 Both runs should give the same reviewer and editor permissions.
 
-Check equal permissions separately. They share one envelope, even
-when the certificates use different key types. Compare the
+Check the number of envelopes independently of the two successful opens.
+Pass the same options to [`buildPubSecEncryptor`](../../../src/pubsec.ts)
+and inspect `/CF /DefaultCryptFilter /Recipients` in `encryptDict`.
+For both `'pkcs1'` and `'oaep'`, the first row above produced one entry
+containing both recipients. The second row produced two entries, with
+the reviewer's group first. The number of entries counts distinct
+effective permission sets. Compare the
 [CMS tests](../../../test/cms.test.ts) and [OpenSSL fixture](../../../test/pubsec-openssl.test.ts)
 with the [visible signing cases](2026-12-17-signature-evidence-and-edits.md#signer-and-visible-widget).
 
@@ -81,6 +86,9 @@ The initial `u91` close note predates [preservation on save](../../../test/prese
 Use the [qpdf files](../../../test/fixtures/qpdf-legacy-passwords/PROVENANCE.md)
 for independent owner-password coverage. Check [AESV4 input](../../../README.md#rewrite-an-aesv4-input)
 separately because it requires a change of output protection.
+For an edit between opening and saving, [compare page matches with the
+surviving FreeText comment](2026-12-16-redaction-coverage.md#password-protected-pages-with-a-freetext-comment)
+on each password-protected input (`7qyl`).
 
 ```sh
 npm test -- test/encryption.test.ts test/authentication.test.ts test/legacy-owner-password.test.ts test/preserve-encryption.test.ts
@@ -92,6 +100,12 @@ Issue `u75` concerned the generator in [the parser tests](../../../test/pkcs12.t
 A successful `openssl version` does not establish that the same program can
 load its legacy provider. Previously `pkcs12 -export -legacy` could fail
 before [the parser](../../../src/pkcs12.ts) received any bytes.
+
+Check which operation rejects a credential. The [PDF reader](../../../README.md#open-encrypted-pdfs)
+example catches `InvalidPasswordError` when opening a PDF. The bundle
+tests expect the same error from `parsePkcs12` on a wrong passphrase,
+without opening a PDF. A provider probe failure occurs before either
+credential check.
 
 Run [the probes and focused tests](../../../README.md#check-pkcs12-fixtures)
 in the same shell. These results were reproduced with Node.js 24.16.0.
@@ -107,6 +121,13 @@ Keep `hasOpenssl()` on the CLI group and `hasOpensslLegacy()` on the
 single PBES1 case. The latter runs `openssl list -providers -provider legacy`.
 Only the probes catch command errors. Export, parsing and verification
 still run as ordinary assertions once the relevant probe succeeds.
+
+If the provider probe fails, check which executable the test shell
+finds first. During the `7qyl` review, Git for Windows supplied two
+OpenSSL 3.5.9 executables. The one in `usr/bin` could not load its legacy
+module. Running the test with `ucrt64/bin` first on the process path
+and `OPENSSL_MODULES` set to the matching `ucrt64/lib/ossl-modules`
+directory changed six passes and one skip to seven passes.
 
 ## What the regression tests cover
 

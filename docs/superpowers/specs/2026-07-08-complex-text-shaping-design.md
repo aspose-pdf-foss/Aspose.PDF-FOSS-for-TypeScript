@@ -49,9 +49,9 @@ untouched (byte-for-byte identical output).
 
 - `src/sfnt.ts` — expose lazily-parsed `GDEF`/`GSUB`/`GPOS` (raw bytes already
   reachable via `table(tag)`); cache parsed tables on the `SfntFont`.
-- `src/embeddedfont.ts` — carry a `shape` flag; a richer driver that returns
-  positioned runs (not just bytes); record final gids for subsetting and a
-  `gid → source code points` map for `/ToUnicode`.
+- `src/embeddedfont.ts` records final glyph IDs for subsetting and maps
+  character codes to source text for `/ToUnicode`. Two source strings
+  sharing an outline can use distinct codes in a custom encoding CMap.
 - `src/layout.ts` / `src/stamp.ts` — wrap in logical order, then bidi-reorder +
   shape per line; positioned emission via `otemit`.
 - `src/document.ts` — `AddFont`/`AddFontFile` options (`{ shape }`).
@@ -59,9 +59,8 @@ untouched (byte-for-byte identical output).
 - `src/subset.ts` — unchanged. Shaping produces **original** gids (exactly as
   `cmap` lookup does today), which flow into `usedGids`; the existing subset pass
   emits only `glyf`/`head`/`hhea`/`hmtx`/`loca`/`maxp` and remaps gids, so
-  GSUB/GPOS/GDEF are naturally absent from the embedded subset. The CID scheme
-  (Identity-H CID → subset gid) is inherited unchanged from the current embedded
-  path.
+  GSUB/GPOS/GDEF are naturally absent from the embedded subset. A character
+  code selects the original CID, which maps to the subset glyph ID.
 
 ## Data model
 
@@ -77,8 +76,10 @@ interface PositionedGlyph {
 interface ShapedRun { glyphs: PositionedGlyph[]; rtl: boolean; }
 ```
 
-`measure()` = Σ `xAdvance` × scale. `encode`/emit consumes the same run, so
-measurement and rendering never diverge.
+The advance in points is the sum of `xAdvance` values multiplied by
+`fontSize / unitsPerEm`. Offsets can move ink outside that advance.
+Use [the saved positioning checks](../notes/2026-12-17-codecs-standards-and-loaders.md#check-cursive-placement-in-a-saved-pdf)
+to compare measurement, baseline anchoring and glyph placement.
 
 ## Shaping pipeline
 
@@ -102,7 +103,8 @@ measurement and rendering never diverge.
    e. No GSUB/GPOS present → c/d are no-ops (nominal gids + hmtx); bidi/RTL still
       applies.
 4. Concatenate segments in visual order. Arabic/RTL runs are shaped in logical
-   order then reversed for visual emission ("shape logical, reverse for RTL").
+   order then reversed for visual emission. [Mirroring punctuation](../notes/2026-12-17-codecs-standards-and-loaders.md#check-mirrored-punctuation)
+   remains a separate gap in built-in glyph selection (`8bjy`).
 5. At draw time, record glyph usage for subsetting. Map each emitted
    character code to its source string in `/ToUnicode`. Distinct codes can
    select one glyph when different strings share an outline.
@@ -167,8 +169,9 @@ advance and correct per-occurrence:
 - **x placement** (`xOffset`, marks): a `TJ` number before the glyph and its
   inverse after, so the pen returns; the mark's net advance is honored by its
   own delta.
-- **y placement** (`yOffset`): set `Ts` (text rise) before the glyph, reset
-  `Ts 0` after. `Ts` doesn't affect horizontal advance.
+- **y placement** (`yOffset`) adds a scaled offset to the span's base
+  rise. Flush the current `TJ` array before changing rise with `Ts`,
+  then restore the base rise at the end of the line.
 
 A run becomes one `BT … Tf … rg … Tm … [ … ] TJ … ET`, with `Ts` toggled only
 around glyphs needing it. When every glyph has zero offsets and zero advance
@@ -191,7 +194,7 @@ doc.Pages[0].AddText('مرحبا بالعالم', 72, 700, { font: ar, fontSize:
 // Per call — override the font default either way:
 doc.Pages[0].AddText(txt, 72, 700, { font: latinHandle, shape: true });   // force on
 doc.Pages[0].AddText(txt, 72, 680, { font: ar, shape: false });           // force off
-doc.Pages[0].AddText(txt, 72, 660, { font: ar, dir: 'rtl', script: 'arab', language: 'ARA' });
+doc.Pages[0].AddText(txt, 520, 660, { font: ar, align: 'right', dir: 'rtl', script: 'arab', language: 'ARA ' });
 ```
 
 - `AddFontOptions.shape` defaults to false unless a `shaper` is supplied.

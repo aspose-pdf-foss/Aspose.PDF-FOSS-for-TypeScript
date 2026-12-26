@@ -31,9 +31,13 @@ export interface SignatureAppearance {
   rect: [number, number, number, number];
   /** Override text. When omitted, a name/date/reason/location block is built
    *  from {@link SignOptions} (and the certificate subject when `name` is unset).
-   *  Lines split on `\n`; long lines wrap to the box. */
+   *  Lines split on `\n` and wrap at whitespace. The font shrinks to
+   *  4 pt at minimum. Allow room for long unbroken words. */
   text?: string;
-  /** Optional JPEG/PNG bytes, fitted proportionally beside the text.
+  /** Optional JPEG, PNG, BMP or TIFF bytes. A TIFF uses its first image.
+   *  The image fits proportionally in the left 40% when text is present.
+   *  Allow space for 4 pt of padding on each side. A small widget can
+   *  leave the image with zero area (2a5j).
    *  Set text to an empty string for an image alone in the padded box.
    *  Omitting text keeps the generated signer block. */
   image?: Uint8Array;

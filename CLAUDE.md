@@ -105,6 +105,12 @@ npm run typecheck  # tsc -p tsconfig.json --noEmit
 npm run build      # clean + tsc -p tsconfig.build.json -> dist/ (ESM + .d.ts)
 ```
 
+For `7qyl`, [redact an encrypted file with a FreeText comment](docs/superpowers/notes/2026-12-16-redaction-coverage.md#password-protected-pages-with-a-freetext-comment).
+Reopen with the user password. Check the page text, metadata, comment
+and painted appearance separately. Inspect both directions of the
+[popup link](docs/superpowers/notes/2026-12-18-authoring.md#freetext-callouts-and-popup-windows)
+after changing its initial state.
+
 For [PKCS#12 fixtures](README.md#check-pkcs12-fixtures) (`u75`), run
 `npm test -- test/pkcs12.test.ts`. Keep the four Node-built cases
 unconditional. `openssl version` gates the three CLI-generated inputs.
@@ -184,7 +190,7 @@ the viewer versions and the separate measurement procedure.
 For `cu8`, [check both Fast Web View layouts](docs/superpowers/notes/2026-12-24-fast-web-view.md).
 Compare the input flag with the saved bytes, then reopen. A byte
 appended after the last EOF leaves the header intact but breaks `/L`.
-For `9vv` and `9g8`, [compare ordinary and linearized saves](docs/superpowers/notes/2026-12-17-secure-input-trust-and-output.md#object-packing-and-hint-streams).
+For `9vv` and `9g8`, [compare ordinary and linearized saves](docs/superpowers/notes/2026-12-17-secure-input-trust-and-output.md#compare-the-four-full-saves).
 Check object packing in the xref rows and hint compression at `/H`.
 Either layout can contain other Flate streams.
 
@@ -288,6 +294,9 @@ A two-line highlight and its popup contribute one draw. Compare
 before and after flattening, including explicit zero and one.
 
 ### Appearance fonts and marked drawings (cu3b, hdsx)
+
+For `8pm0`, [check a tagged replacement with a FreeText comment](docs/superpowers/notes/2026-12-16-redaction-coverage.md#when-only-the-popup-overlaps).
+Compare stored and painted text separately from the page's path warning.
 
 - Run the [FreeText font checks](docs/superpowers/notes/2026-12-18-authoring.md#freetext-appearance-fonts)
   after changing a body builder or resource dictionary. Inspect every
@@ -571,6 +580,8 @@ refinement. Compare packed samples and rendered pixels against the committed
 PBMs. For `8t9`, first run [the three PDF cases](test/jbig2.test.ts).
 The local and `/JBIG2Globals` dictionaries must produce identical packed
 rows. The [README](README.md#jbig2-decoding) includes a sample counter.
+Check [explicit PNG export](docs/superpowers/notes/2026-12-18-jbig2-decoding.md#export-the-decoded-image)
+against each active bit. Default export currently rejects all three (`sd53`).
 
 ### Authoring and font sourcing (lucg, l1my, 7efj, 4p2w)
 
@@ -1514,7 +1525,9 @@ Source (`src/`):
   streams, the container and the xref stream have type 1 rows. Type 2
   rows give the container number and member index. Apply encryption to
   the completed object stream once and leave the xref stream readable.
-  Keep stream filtering separate from this choice.
+  Keep stream filtering separate from this choice. The ordinary xref
+  stream uses Flate. The two Fast Web View xref streams use unfiltered
+  fixed-width rows so backfilling offsets leaves their size unchanged.
   **Invariant (`kbm9`):** PDF numbers use plain decimal. Expand a negative
   exponent by shifting the decimal point in JavaScript's round-trippable
   digits. A fixed fractional precision rounded values such as `1e-22` to
@@ -5918,7 +5931,9 @@ Source (`src/`):
   **Code 128 (`81g`).** `code128Values` accepts full ASCII. The first
   character exclusive to A or B decides between them. Check isolated
   shifts and adjacent controls with [the symbol values](docs/superpowers/notes/2026-12-18-authoring.md#barcode-symbols-and-labels).
-  `decode128` shares the pattern table and skips the checksum.
+  `decode128` shares the pattern table and skips the checksum. Measure
+  run widths too. A switch out of C can split the last pair before TAB
+  even though the decoded text is correct (`rlz5`).
   **Placement (`66f`).** Reserve quiet zones inside the supplied rectangle.
   [Count modules and sample centres](docs/superpowers/notes/2026-12-18-authoring.md#measure-barcode-modules)
   before comparing pixels. A linear mask has one row. QR rows include
@@ -6248,6 +6263,8 @@ Source (`src/`):
   `/AP /N` after plain text or style edits. Both `AddPopup` and the
   `popup` option call `createPopup`. Check [both links and the saved boxes](docs/superpowers/notes/2026-12-18-authoring.md#freetext-callouts-and-popup-windows).
   `AddPopup` resolves the parent's indirect reference on the current page.
+  Count the windows too. A second call replaces the parent's link and
+  leaves the earlier window in the annotation list (`nul7`).
   A popup has no generated appearance. Use the [inferred handle type](README.md#add-a-freetext-callout-and-popup)
   in public examples because `src/index.ts` exports only the FreeText
   class of this pair.
@@ -6394,13 +6411,13 @@ Source (`src/`):
   **Stamp annotations (`82t`).** Keep `StampName` (`/Name`) independent of
   `Name` (`/NM`) and `Contents`. [Check all three appearance sources](docs/superpowers/notes/2026-12-19-interactive-actions-and-stamps.md#rubber-stamp-annotations)
   after reopening. An image belongs to the appearance Form's own resources.
-  **Invariant:** ONE drawing for two callers. `Page.AddStamp` writes it as the
-  stamp's `/AP`, and `annotappearance.ts` draws it on the fly for a `/Stamp`
-  with no `/AP` key, so the two provably cannot disagree about what a stamp
-  looks like or says. The body was moved VERBATIM out of `annotation.ts`'s
-  `buildLabelAppearance`, which is why `AddStamp({ text })` output did not
-  move; `AddStamp({ name })` did, deliberately, since it now captions through
-  `stampCaption`.
+  Compare the two frames and seal before and after flattening. Check for
+  an attached stamp after a rejected label (`g9vq`) and compare the saved
+  text with the original input when WinAnsi loses characters (`b6dz`).
+  **Invariant:** `Page.AddStamp` and the fallback in `annotappearance.ts`
+  share the label builder. A saved `/AP` keeps the original caption after
+  a name change. The fallback reads the current dictionary when `/AP`
+  is absent.
   **Invariant:** it allocates nothing and takes the font KEY as an argument, so
   each caller decides where the font resource lives. That is forced:
   `appearance.ts`'s `fontResources` allocates an object, and rendering must
@@ -6644,6 +6661,8 @@ Source (`src/`):
   nonempty `/AP /N` dictionaries. Keep the widget index when calling
   `synthOnState` because `/Opt` is positional. Use `buildButtonAP` with
   the known name when creating a button. [Check both /AS and the installed keys](docs/superpowers/notes/2026-12-18-form-template-editing.md#missing-checkbox-and-radio-states).
+  Check for a collision with `Off` (`jgr9`) and for two radio widgets
+  inheriting the same marked name from the group (`twmp`).
   **Symbol and ZapfDingbats (`5qz`)** — Index the AFM tables by
   built-in byte code. Keep unused slots zero. `glyphBody` centres the
   check (`0x34`) and circle (`0x6C`) using their individual advances.
@@ -6802,6 +6821,9 @@ Source (`src/`):
   packet preparation ahead of its Info write. [Test both stores](docs/superpowers/notes/2026-12-18-standards-and-document-properties.md#shared-document-properties)
   after reopening. Missing source fields cause deletions only during
   explicit reconciliation with `SyncMetadata`.
+  Check for [an empty Info dictionary on PDF/A-4](docs/superpowers/notes/2026-12-18-standards-and-document-properties.md#xmp-only-edits-on-pdfa-4)
+  after a subjects-only update (`c2pf`). A custom `Title` key can also
+  overwrite the projected Info title (`7mrf`). Inspect both values.
   `GetXmpRaw` and `SetXmpRaw` copy decoded bytes at the API boundary. The raw
   path bypasses XML and mirroring. `ClearInfo` and `ClearXmp` unlink one owner
   each. An incremental save must omit a cleared Info reference from its trailer.
@@ -8453,6 +8475,10 @@ Source (`src/`):
   Local points need the composed CTM. [Check transformed bounds](docs/superpowers/notes/2026-12-18-extraction-fidelity.md#vector-path-coordinates)
   without adding stroke thickness. Keep `walkOpts` at the page boundary
   because the low-level extractor includes hidden layers by default.
+  [Compare paint with the page SVG](docs/superpowers/notes/2026-12-18-extraction-fidelity.md#check-path-paint-and-width).
+  A Form starts with default paint and width in this walker (`t1v7`).
+  Device operators update the paint but leave the converter used by
+  subsequent `sc` or `SC` unchanged (`ni7o`).
   **Invariant (`s2i2.1`):** `PagePath.Addr` records the first construction
   operator through the terminal paint or `n`, inclusive. The start survives
   stream boundaries and resets with the geometry. Each enclosing `Do` is
@@ -8739,10 +8765,11 @@ Source (`src/`):
   **redactannots.ts** (`mssf`) runs after painting in `redactRegions` unless
   `keepAnnotations` is true. Normalize both rectangles and include touching
   edges. Skip unreadable rectangles in the geometry pass, then include
-  same-page popups of removed parents regardless of position. It is its own module
-  because `redact.ts` is content-stream surgery and this is object-graph work;
-  it must not import `redact.ts` (which imports it), so its AABB helpers are
-  local by design.
+  same-page popups of removed parents regardless of position. If only a
+  popup overlaps, check the surviving parent's `/Popup` reference. It can
+  retain the removed window through a full save (`4tob`). Keep annotation
+  removal separate from content rewriting. `redact.ts` imports this module,
+  so keep the rectangle helpers local to avoid a circular import.
   **Invariant:** content surgery alone does not redact. `/Annots` is a separate
   object graph that `EditableContent` never visits, so an annotation over the
   region keeps its text — and with an `/AP`, keeps drawing it *over* the marker
@@ -9424,8 +9451,10 @@ Source (`src/`):
   **Invariant (`8me`)** — Rebuild compact `glyf` records with short deltas,
   `SAME` bits and `REPEAT` runs. The [Liberation Sans checks](docs/superpowers/notes/2026-12-18-font-sourcing.md#load-web-fonts-directly)
   compare outlines and packing separately. Long-form records took 346,100
-  bytes for the same outlines that now use 266,882. `subset.ts` copies
-  selected glyph records verbatim.
+  bytes for the same outlines that now use 266,882. `subset.ts` preserves
+  simple glyph packing and renumbers components in composites. Compare
+  [the decoded subsets](docs/superpowers/notes/2026-12-18-font-sourcing.md#compare-the-saved-liberation-sans-subsets)
+  before measuring PDF compression.
 - **fontnames.ts**, **fontsource.ts** — family lookup (l1my.1).
   `fontnames.ts` reads sfnt `name`, `head` and `OS/2` fields. `fontsource.ts`
   indexes registered folders lazily and caches by path and scan mode across
@@ -9962,7 +9991,10 @@ Source (`src/`):
   parity from `shapeSegment` to `applyGpos` and through nested lookups.
   This controls horizontal spacing. `filter.rtl` selects the vertical
   attachment parent. Check [both mismatches](docs/superpowers/notes/2026-12-17-codecs-standards-and-loaders.md#built-in-shaping-and-cursive-attachment)
-  and request `curs` explicitly when exercising the public API.
+  and [the saved operators](docs/superpowers/notes/2026-12-17-codecs-standards-and-loaders.md#check-cursive-placement-in-a-saved-pdf).
+  Request `curs` explicitly on two separate glyphs. A ligature can
+  hide this path. Check [mirrored punctuation](docs/superpowers/notes/2026-12-17-codecs-standards-and-loaders.md#check-mirrored-punctuation)
+  separately from the bidi levels and order (`8bjy`).
   **Normalization assessment (`5pz`)** — Built-in shaping uses
   caller-supplied code points. A missing cmap entry is skipped before
   GSUB. Keep cluster indices tied to that input. There is no automatic
@@ -10017,9 +10049,15 @@ Source (`src/`):
   **Nested tables (`84u`).** Stop `findTables` at outer grids and
   `collectNested` at the nearest child per branch. Exclude child text
   when reading the parent. [Check cell ownership](docs/superpowers/notes/2026-12-18-extraction-fidelity.md#nested-table-ownership)
-  in the model, HTML and Markdown.
+  in the model, HTML and Markdown. Use [two siblings](docs/superpowers/notes/2026-12-18-extraction-fidelity.md#two-child-grids-in-one-cell)
+  with identical cell coordinates to check child order. Compare a
+  labelled parent with a pure container whose page is known only
+  through the child grids (`g8b6`).
   **Page extraction (`7y8`).** A nonempty tagged result short-circuits
   both detectors. Use `structure: 'off'` for [geometry and export checks](docs/superpowers/notes/2026-12-18-extraction-fidelity.md#page-tables-and-exports).
+  Compare [the same hidden cell](docs/superpowers/notes/2026-12-18-extraction-fidelity.md#tagged-selection-and-hidden-cells)
+  on both paths. The structure walk still skips hidden glyphs when
+  `includeHidden` is true (`wrh5`).
   Preserve the top-left cell once per span. Expand it only when a
   format like Markdown needs a dense grid.
   **Rotated grids (`5ct`)** — Estimate one page angle before applying
@@ -15961,6 +15999,8 @@ Source (`src/`):
   **Signing (`8kb`).** [Reopen EC and Ed25519 signatures](docs/superpowers/notes/2026-12-17-signature-evidence-and-edits.md#signer-and-visible-widget)
   for both approval and certification. An omitted `appearance.text`
   requests generated text. An empty string leaves the image alone.
+  Check the image matrix with JPEG, PNG, BMP and first-page TIFF input.
+  A positive widget size can still yield a zero image scale (`2a5j`).
   **PKCS#12 (`u75`)** — `signer.ts` reads the caller's `pkcs12` bytes
   with `parsePkcs12`. A missing bundle passphrase defaults to the empty
   string. The external CLI generates [test inputs](test/pkcs12.test.ts)
@@ -16865,6 +16905,8 @@ Source (`src/`):
   if either pass needs more space. Read exactly `/Length` encoded bytes,
   including padding, then inflate when filtered. `/S` indexes the decoded
   bytes. Searching binary data for `endstream` can truncate it.
+  Compare [the first later shared offset](docs/superpowers/notes/2026-12-24-fast-web-view.md#check-the-first-shared-object-offset)
+  with its xref row. The built-in verifier skips this comparison (`iw2f`).
   **Invariant (`9w91.1`).** With compression, replace eligible members
   with containers inside each section before measuring hints.
   Shared identifiers refer to physical containers once per page.

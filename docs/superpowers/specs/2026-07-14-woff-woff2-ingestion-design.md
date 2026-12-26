@@ -95,7 +95,10 @@ For `glyf` transform version 0:
     each zero delta with `SAME` alone. A nonzero magnitude up to 255 uses
     one byte with `SHORT` and the sign in `SAME`. Store larger deltas in
     two bytes. Run-length encode identical flags in groups of up to 256.
-    See [compactness checks](../notes/2026-12-18-font-sourcing.md#load-web-fonts-directly).
+    Compare [whole-face packing](../notes/2026-12-18-font-sourcing.md#liberation-sans-reconstruction)
+    and the [saved subset](../notes/2026-12-18-font-sourcing.md#compare-the-saved-liberation-sans-subsets)
+    separately. Subsetting preserves simple glyph packing and updates
+    component IDs in composite records.
   - `< 0` (0xFFFF -1): composite. Copy the composite component records from
     compositeStream verbatim (they're already in sfnt form) up to the
     end-of-components flag; pull instructions from instructionStream if the

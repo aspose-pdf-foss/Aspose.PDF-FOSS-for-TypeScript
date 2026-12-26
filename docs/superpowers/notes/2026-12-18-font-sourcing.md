@@ -94,14 +94,35 @@ outlines, component lists and instructions first. Then compare the
 The reconstructed `glyf` must fit within the source's 269,356 bytes and
 use at least as many short x deltas, short y deltas and repeated flag runs
 as the source. The observed 266,882 bytes are a reference measurement.
-The [subsetter](../../../src/subset.ts) copies the selected glyph records,
-so a visual comparison alone misses excess bytes in those records.
+The [subsetter](../../../src/subset.ts) keeps simple glyph packing and
+renumbers composite references. A visual comparison alone misses excess
+bytes in the records.
 
 For [decompression limits](../../../test/limits-inputs.test.ts), an excessive
 declared size raises `ResourceLimitError` before decompression. Compressed
 data that expands beyond a smaller declared size raises `PdfParseError`.
 For WOFF, keep one decoder across the compressed tables so the total
 applies to the whole call. WOFF2 has one Brotli block.
+
+### Compare the saved Liberation Sans subsets
+
+Run [`webFontLabel`](../../../README.md#embed-a-web-font) twice with
+`test/fixtures/fonts/LiberationSans-Regular.woff2` and
+`fonts/LiberationSans-Regular.ttf`. Reopen each PDF and follow the
+page font's `/DescendantFonts[0]` to `/FontDescriptor /FontFile2`.
+Use [`inflateStream`](../../../src/flate.ts) and [`parseSfnt`](../../../src/sfnt.ts)
+before measuring. The stream's stored `/Length` counts compressed bytes.
+
+| Input | Whole face `glyf` | Subset `glyf` | Decoded `/FontFile2` |
+|---|---:|---:|---:|
+| WOFF2 | 266,882 | 1,956 | 5,772 |
+| TTF | 269,356 | 1,976 | 5,792 |
+
+Both subsets contain 13 glyphs and extract as `Café prices`. In both,
+`componentGids(12)` returns `[5, 11]` for `é`. Compare with glyph 171
+and components 72 and 118 in the full face. The 20-byte difference
+here measures this label. Keep the whole-table bounds in the `8me`
+regression independent of subset size and PDF compression.
 
 ## Check the selected and embedded faces
 

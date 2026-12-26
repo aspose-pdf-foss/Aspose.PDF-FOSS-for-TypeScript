@@ -27,7 +27,9 @@ export interface ApplyRedactionsOptions {
   scrubMetadata?: boolean;
   /** Keep overlapping annotations and fields, including any sensitive text
    *  and appearances. Default false. A covered widget otherwise removes its
-   *  entire field across pages. Applied marks are consumed either way. */
+   *  entire field across pages. Applied marks are consumed either way.
+   *  If only a popup overlaps, check its surviving parent's /Popup link.
+   *  It can keep the removed window's contents in the saved PDF (4tob). */
   keepAnnotations?: boolean;
 }
 

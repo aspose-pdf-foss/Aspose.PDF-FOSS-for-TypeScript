@@ -110,6 +110,8 @@ Hermetic and skip-free: no network, no optional tooling, no conditional skips.
 exposed a size regression despite matching outlines. Restoring compact
 encoding in `src/woff.ts` reduced the reconstructed table from 346,100
 to 266,882 bytes. The original TTF used 269,356 bytes.
+The [saved subset comparison](../notes/2026-12-18-font-sourcing.md#compare-the-saved-liberation-sans-subsets)
+tracks the effect on `/FontFile2` for a label with a composite glyph.
 
 ## Out of scope
 

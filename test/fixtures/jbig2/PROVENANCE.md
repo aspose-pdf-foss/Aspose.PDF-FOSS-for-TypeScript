@@ -12,7 +12,10 @@ For the smaller `8t9` cases, run `npm test -- test/jbig2.test.ts`. The
 [PDF fixtures](../../helpers/jbig2-fixtures.ts) include a generic region
 and the same text bitmap with local and shared symbols. Check the
 [packed samples](../../../docs/superpowers/notes/2026-12-18-jbig2-decoding.md#check-the-public-api)
-before comparing the larger streams below.
+before comparing the larger streams below. Each 12 × 6 bitmap has rows
+`FFFF 877F 863F FF7F FFFF FFFF` in hexadecimal. Compare only the high
+12 bits per row with [the exported PNG](../../../docs/superpowers/notes/2026-12-18-jbig2-decoding.md#export-the-decoded-image).
+These two files test dictionary placement with the same expected pixels.
 
 Run `npm test -- test/jbig2-pages.test.ts` from the repository root.
 The [page tests](../../jbig2-pages.test.ts) compare active bits and rendered

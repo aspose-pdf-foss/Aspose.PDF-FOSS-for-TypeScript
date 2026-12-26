@@ -77,3 +77,19 @@ wrap each stream in a PDF, compare `ImageInfo.Decode()` with the PBM
 and check `Page.ToPixels({ scale: 1 })` at native resolution. Invert
 each active PBM bit for the default DeviceGray mapping and ignore row
 padding. For the HTML path see [backdrop checks](2026-12-18-html-export.md#check-the-backdrops).
+
+## Export the decoded image
+
+For each PDF in the table, call `image.Save({ format: 'png' })` and
+read the returned bytes with [`decodePng`](../../../test/helpers/decode-png.ts).
+For pixel `(x, y)`, read the expected sample at `y * stride + (x >> 3)`
+with mask `0x80 >> (x & 7)`. Expect opaque white for a set bit and
+opaque black for a clear bit. Stop at the PDF width on every row.
+The PNGs matched all 256, 72 and 72 active pixels respectively.
+
+Check `image.Save()` separately. All three default calls currently throw
+`UnsupportedFeatureError` (`sd53`). The [default PNG path](../../../src/imagehref.ts)
+requires eight bits per component for these unmasked images. Explicit
+PNG export falls back to [packed grayscale decoding](../../../src/imagergba.ts).
+The [Node batch helper](../../../src/node.ts) records encoding failures in
+`skipped`. Pass `format: 'png'` to exercise the same fallback in a batch.

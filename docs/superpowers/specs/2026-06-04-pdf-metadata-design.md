@@ -5,6 +5,8 @@
 > fields into XMP](../../../README.md#mirror-document-properties).
 > Use [`ClearInfo`](../../../README.md#clear-document-metadata) to keep
 > XMP or `ClearMetadata` to remove both document entries.
+> Use nonstandard names for custom keys. [Check both stores](../notes/2026-12-18-standards-and-document-properties.md#shared-document-properties)
+> if a custom key could collide with a standard Info field (`7mrf`).
 
 **Issue:** aspose-pdf-foss-for-ts-w98
 **Date:** 2026-06-04

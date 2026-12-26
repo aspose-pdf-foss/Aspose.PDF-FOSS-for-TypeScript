@@ -7,8 +7,9 @@
 > `9g8` added automatic compression of the primary hints. See [object packing
 > and hint streams](../notes/2026-12-17-secure-input-trust-and-output.md#object-packing-and-hint-streams)
 > for the distinction from `compressed: true` (`9vv`).
-> `9w91.1` adds compressed sections and cross-reference streams to this layout.
-> See the [verification guide](../notes/2026-12-17-secure-input-trust-and-output.md).
+> `9w91.1` added compressed sections and cross-reference streams. Compare
+> [all four layouts](../notes/2026-12-17-secure-input-trust-and-output.md#compare-the-four-full-saves)
+> and [check the first shared offset](../notes/2026-12-24-fast-web-view.md#check-the-first-shared-object-offset) separately (`iw2f`).
 
 > **For agentic workers:** REQUIRED SUB-SKILL: Use superpowers:subagent-driven-development (recommended) or superpowers:executing-plans to implement this plan task-by-task. Steps use checkbox (`- [ ]`) syntax for tracking.
 

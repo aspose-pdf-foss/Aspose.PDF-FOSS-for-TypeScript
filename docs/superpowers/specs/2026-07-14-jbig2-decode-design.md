@@ -16,6 +16,8 @@
 one-bit samples for the first page of a JBIG2 stream in a PDF image
 XObject. The same decoded bitmap supplies rendering. A text region
 paints symbols into this bitmap and creates no PDF text objects.
+For a standalone PNG, [request explicit encoding](../notes/2026-12-18-jbig2-decoding.md#export-the-decoded-image).
+The default export can reject an otherwise decodable scan (`sd53`).
 
 ## Scope
 

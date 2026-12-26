@@ -55,6 +55,11 @@ and applies the region test to their centers. A child is reached through
 its parent cell, so counting top-level tables never counts that child
 again.
 
+The outer table must still resolve to a page. When only child grids
+carry page references, the outer grid and all its descendants can
+drop out together (`g8b6`). [Compare two siblings with and without a
+parent label](../notes/2026-12-18-extraction-fidelity.md#two-child-grids-in-one-cell).
+
 ### 2. `buildTable` recurses over cells
 
 For each `TH` or `TD`, `collectNested` walks through wrappers and
@@ -66,6 +71,10 @@ results appear in `cell.tables`. With no child, the property is absent.
 cell's own text. A cell can retain its own label alongside a child,
 or have an empty string when it contains only a table. Parent row
 and column indices stay independent of the child grid.
+To distinguish siblings in a flat export, keep each ancestor's row,
+column and child index. For a tagged cell with no layout `/BBox`,
+`GetBBox` can include descendant glyphs even though `textForPage`
+excludes the child text.
 
 Nested tables reuse all existing per-table logic (rows, spans, sections,
 headers, scope, id, summary) through the recursive `buildTable`.

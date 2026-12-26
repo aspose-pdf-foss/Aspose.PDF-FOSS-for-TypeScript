@@ -20,6 +20,9 @@ rectangle can touch a neighboring glyph outside the matched text.
 The page and document methods count matches with glyph rectangles. They
 search text encoded in the page content, including hidden layers.
 For words stored only as pixels, supply explicit rectangles to `Redact`.
+FreeText comments outside the removal boxes can retain a match in
+both their dictionary and their appearance. [Check each separately](../notes/2026-12-16-redaction-coverage.md#password-protected-pages-with-a-freetext-comment)
+after a full save.
 [Partial image handling](../../../README.md#images-under-a-redaction)
 applies to either entry point.
 

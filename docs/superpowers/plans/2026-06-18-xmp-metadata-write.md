@@ -4,6 +4,8 @@
 > mirror only supplied shared fields. For reconciliation of all eight,
 > see [`SyncMetadata`](../specs/2026-09-24-xmp-info-sync-design.md).
 > [Verify both stores after saving](../notes/2026-12-18-standards-and-document-properties.md#shared-document-properties).
+> For an XMP-only property, [compare the two setters on PDF/A-4](../notes/2026-12-18-standards-and-document-properties.md#xmp-only-edits-on-pdfa-4).
+> An empty Info dictionary can affect validation even when no shared field changed.
 >
 > The original merge and build steps below predate [RDF preservation](../specs/2026-09-23-xmp-preserve-on-write-design.md).
 > Today `editXmpPacket` edits the existing model under the document's

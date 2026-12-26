@@ -47,6 +47,10 @@ entry. Change the second to Times-Bold and verify the two base names
 after saving. Compare [extracted advances](2026-12-19-proof-sheets-and-text.md#standard-14-advance-widths)
 separately from the ink bounds.
 
+For a shaped stamp, [compare both run directions](2026-12-17-codecs-standards-and-loaders.md#check-cursive-placement-in-a-saved-pdf)
+with the same right anchor. Check the baseline origin against the
+measured advance and inspect the vertical offsets separately.
+
 ## Inspect wrapping and word spacing
 
 Run the [two-box example](../../../README.md#continue-justified-text-in-another-box).

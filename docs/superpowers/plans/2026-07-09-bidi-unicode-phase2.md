@@ -2,6 +2,7 @@
 
 > **Historical plan.** [The `5pz` assessment](../specs/2026-07-10-unicode-normalization-assessment.md) deferred NFC and NFD conversion. The combining-class lookup alone does not reorder input.
 > The [shaping driver](../../../src/shape.ts) uses each run’s level parity for GPOS spacing (`97x`). See the [direction tests](../notes/2026-12-17-codecs-standards-and-loaders.md#built-in-shaping-and-cursive-attachment).
+> The fixture covers reordering. Check [mirrored glyphs in the saved PDF](../notes/2026-12-17-codecs-standards-and-loaders.md#check-mirrored-punctuation) separately (`8bjy`).
 
 > **For agentic workers:** REQUIRED SUB-SKILL: Use superpowers:subagent-driven-development (recommended) or superpowers:executing-plans to implement this plan task-by-task. Steps use checkbox (`- [ ]`) syntax for tracking.
 

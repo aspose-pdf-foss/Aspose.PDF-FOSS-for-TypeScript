@@ -32,6 +32,30 @@ Use the [appearance tests](../../../test/sign-appearance.test.ts) to
 inspect the first page's widget. Check `/Rect`, the image resource in
 `/AP /N` and its `Do` operator. With no text override, expect a signer
 block beside the image. Repeat with `text: ''` for image-only placement.
+
+For a reproducible layout check, pass [the 24-bit BMP](../../../test/fixtures/bmp/gdi-24bpp.bmp)
+and [the Deflate TIFF](../../../test/fixtures/tiff/libtiff-deflate-pred.tif)
+to `signProof` separately. Both have a 5∶3 aspect ratio. In the 260 × 80
+widget, the following matrices precede `/Im0 Do` in local coordinates.
+
+| `appearance.text` | Image matrix | Text check |
+|---|---|---|
+| Omitted | `100 0 0 60 4 10 cm` | Find the generated block and resolve `/Helv` in the Form's own resources. |
+| `''` | `120 0 0 72 70 4 cm` | Check that the image is centred with no text draw. |
+
+Both images gave these placements with either key and either signature
+kind. All 16 reopened files had the four verification results above.
+The [widget builder](../../../src/sigappearance.ts) calls the shared
+[image loader](../../../src/imageembed.ts) with page index zero. Check
+TIFF page selection separately from `appearance.page`, which selects the
+destination PDF page.
+
+For `2a5j`, use the same BMP with an image-only rectangle
+`[72, 520, 80, 600]`. Repeat with `text: 'OK'` and right edge 82.
+Both requests succeeded but wrote `0 0 0 0 4 40 cm`. The 4-point
+padding exhausted the image width. Check the scale as well as the
+presence of the image resource and the `Do` operator.
+
 The [recipient checks](2026-12-16-protected-document-interoperability.md#check-certificate-recipients)
 exercise a separate credential path.
 

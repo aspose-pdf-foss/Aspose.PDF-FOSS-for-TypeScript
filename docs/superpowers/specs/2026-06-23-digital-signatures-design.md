@@ -137,6 +137,9 @@ image proportionally, reserving the left 40% of the width for it
 when a text block is present. Omitting `text` generates the block.
 An empty string gives the image the full padded area. The image
 and any soft mask belong to the appearance resources.
+JPEG, PNG, BMP and TIFF use the shared image loader. TIFF always uses
+its first image. [Check both placement matrices](../notes/2026-12-17-signature-evidence-and-edits.md#signer-and-visible-widget)
+and allow for padding in small rectangles (`2a5j`).
 
 [`VerifySignatures`](../../../README.md#read-a-signature-report)
 returns [reports](../../../src/sigverify.ts) separating byte-range

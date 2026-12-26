@@ -739,10 +739,9 @@ export function* serializeLinearizedSteps(
     firstPageEnd: 0, total: 0,
   };
 
-  // FlateDecode-compress the hint stream unless that would enlarge it (tiny
-  // documents). The deflated length depends on the embedded absolute offsets,
-  // which shift with the hint stream's own length — but only between the
-  // zero-offset and real passes (adj() is otherwise invariant). To keep the
+  // Estimate the saving with placeholder offsets before reserving padding.
+  // The actual deflated length can differ once the offsets are known.
+  // Subsequent changes to the reservation cancel out in adj(). To keep the
   // object span identical across the two-pass backfill we pad the deflated data
   // to a fixed length `padTo` (qpdf and zlib ignore the trailing bytes on
   // inflate); the outer emit loop grows `padTo` until it covers both passes.
@@ -906,7 +905,9 @@ export interface LinearizationCheck {
 /** Check the linearization header, offsets, lengths and cross-reference
  *  sections, including compressed object references. Reads the page-offset
  *  and shared-object tables from raw or Flate-compressed primary hints.
- *  A damaged file can retain its header. Require `linearized` and no errors. */
+ *  A damaged file can retain its header. Require `linearized` and no errors.
+ *  Check the first later shared object's offset independently. This verifier
+ *  checks its object number but skips that offset (iw2f). */
 export function verifyLinearization(bytes: Uint8Array): LinearizationCheck {
   const errors: string[] = [];
   const text = new TextDecoder('latin1').decode(bytes);

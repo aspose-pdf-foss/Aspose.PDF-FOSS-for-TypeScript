@@ -26,6 +26,44 @@ stream has `/Type /Metadata` and `/Subtype /XML`.
   until `SyncMetadata('xmpToInfo')`. Compare `changed` and `skipped`,
   including the [missing-field and bad-date cases](../../../test/metadata-sync.test.ts).
 
+Check author boundaries with `SetXmp({ authors: ['Doe, Jane', 'John Roe'] })`.
+The reopened list still has two items. Writing the Info string back
+with `SetMetadata({ author: doc.GetMetadata().author })` splits it into
+`Doe`, `Jane` and `John Roe`. An explicit sync on the original pair
+reports no changes because it compares the joined names.
+
+For `7mrf`, start a fresh document and apply
+`SetMetadata({ title: 'Sales', custom: { Title: 'Draft' } })`.
+After saving, Info reads `Draft`, XMP reads `Sales`, and the custom
+map is empty. The [Info writer](../../../src/metadata.ts) applies
+custom keys last. On this fixture `SyncMetadata('xmpToInfo')` reports
+`changed: ['title']` and restores `Sales` to Info.
+
+### XMP-only edits on PDF/A-4
+
+Open [`buildPdfaPdf({}, 4)`](../../../test/helpers/build-pdfa-pdf.ts)
+anew for each row. Save in full, reopen and compare the title, subject
+bag, trailer and `ValidatePdfA('4').Errors`. The original XMP title
+is `Clean`. The trailer has no `/Info` and the catalog has no `/PieceInfo`.
+
+| Operation | XMP title | XMP subjects | Info entry | Validation errors |
+|---|---|---|---|---|
+| Save only | Clean | Absent | Absent | None |
+| `SetXmp({})` | Clean | Absent | Empty dictionary | `InfoRestriction` |
+| `SetXmp({ subjects: ['Sales'] })` | Clean | Sales | Empty dictionary | `InfoRestriction` |
+| [`setReportTopics(doc)`](../../../README.md#mirror-document-properties) | Clean | Sales | Absent | None |
+
+All four return an empty `GetMetadata().custom` map. That alone cannot
+distinguish an absent dictionary from an empty one (`c2pf`). See the
+[part 4 validation tests](../../../test/pdfa4-validate.test.ts).
+
+On a fresh copy, `SyncMetadata('infoToXmp')` reports `changed: ['title']`
+and removes `Clean`. To test translations, set `dc:title` with
+`SetXmpValue` to `{ lang: { 'x-default': 'Title', fr: 'Titre' } }`,
+call `ClearInfo()`, then sync from Info. The whole property disappears,
+including `fr`. Updating the default text of an existing property
+preserves the other languages.
+
 ## Check the saved PDF/A version
 
 Issue `5rx` surfaced after an in-memory PDF/A-1 conversion passed.
@@ -195,6 +233,9 @@ check the printed job's profile requirements and the saved output.
 
 Start with [the image resource fixture](2026-12-17-image-placement-and-raster-tools.md#enumerate-image-resources)
 to check names, masks and codec bytes before exporting files.
+For [packed JBIG2 scans](2026-12-18-jbig2-decoding.md#export-the-decoded-image),
+compare the default result with explicit PNG export. Only the latter
+produces an image for the three `8t9` fixtures (`sd53`).
 
 | Issue | Reopen and compare | Implementation and tests |
 |---|---|---|

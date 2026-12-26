@@ -88,17 +88,20 @@ export interface StampOptions extends DecorationOptions {
    *  default. Ignored for Standard-14 fonts. */
   shape?: boolean;
   /** Base direction for shaping. Default 'auto' uses the first strong
-   *  character. Each bidi run retains its own resolved direction. */
+   *  character. Each bidi run retains its own resolved direction.
+   *  Use `align` separately to anchor the right edge of an RTL line. */
   dir?: 'auto' | 'ltr' | 'rtl';
   /** OpenType script tag override (default: auto per script itemization). */
   script?: string;
-  /** OpenType language-system tag (default: 'dflt'). */
+  /** OpenType language-system tag, including any padding spaces (e.g.
+   *  `'ARA '`). The built-in shaper falls back to the default language system. */
   language?: string;
   /** Four printable ASCII characters per OpenType tag, for example
    *  `{ onum: true, liga: false }`. Enable shaping on an embedded font
    *  and pass the same map to MeasureText. The built-in shaper ignores
    *  unavailable features. Request `curs: true` for cursive anchor
-   *  positioning in fonts that provide it. */
+   *  positioning in fonts that provide it. Run direction controls spacing.
+   *  The lookup's RIGHT_TO_LEFT flag selects the vertical attachment parent. */
   features?: ShapeOpts['features'];
   /** Draw this stamp beneath existing page content instead of on top of it.
    *  Default false. On a page with nothing to sink beneath this is a plain draw. */

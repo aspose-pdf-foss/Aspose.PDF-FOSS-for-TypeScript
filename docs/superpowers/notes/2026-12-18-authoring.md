@@ -43,6 +43,13 @@ Compare [what remains after flattening](2026-12-19-form-removal-and-flattening.m
 and [what a renderer draws](../../../README.md#update-a-freetext-appearance)
 after editing the parent's text.
 
+Run the [saved popup edit](../../../README.md#add-a-freetext-callout-and-popup)
+and reopen `updated`. Expect one FreeText and one closed popup. Compare
+with calling `AddPopup` on a FreeText created with `popup: { open: true }`.
+With `open: false` on the second call, both windows survive the save.
+The first still points to the parent, but only the second has a link
+back from it (`nul7`). Count the windows as well as checking both links.
+
 ```sh
 npm test -- test/annotation.test.ts test/ap-font-key.test.ts test/annot-freetext-style.test.ts test/freetext-rich.test.ts
 ```
@@ -74,6 +81,11 @@ different Forms.
    encoding. The [style tests](../../../test/annot-freetext-style.test.ts)
    flatten a separate copy to check the actual face and text. Keep the
    [rich text tests](../../../test/freetext-rich.test.ts) for mixed runs.
+
+For `8pm0`, [repeat the redaction with a retained comment](2026-12-16-redaction-coverage.md#when-only-the-popup-overlaps).
+The appearance search reads the annotation's own drawing. The
+`UntaggedContent` check below examines the page drawing, including
+the replacement fill. It cannot establish that the comment disappeared.
 
 ## Painted paths and PDF/UA
 
@@ -126,7 +138,15 @@ To verify the check symbol, add the start value to the sum of the
 remaining data and control values weighted by their one-based position,
 then take the remainder modulo 103. For `'a\tb'` this gives
 `(104 + 65 + 2 × 98 + 3 × 73 + 4 × 66) % 103 = 24`. The tracking
-code in the README has check value 13.
+code in the README has check value 13. Its values through the check are
+`104 76 79 84 98 73 20 18 98 93 99 12 34 56 13`. The two shifts cover
+TAB and GS. Fifteen 11-module symbols plus the 13-module stop and
+two 10-module margins give 198 modules in the placement rectangle.
+
+Compare `'1234\t'` with `'1234'` (`rlz5`). With the tab the encoder emits
+`105 12 101 19 20 73` before the check. It leaves C before the second
+pair. Keeping `34` together would save 11 modules. The current width
+including margins is 110. Verify width separately from the decoded text.
 
 Round-trip `String.fromCharCode(...Array.from({ length: 128 }, (_, i) => i))`
 to include NUL and DEL. Verify that `'\x80'` raises `PdfParseError`.

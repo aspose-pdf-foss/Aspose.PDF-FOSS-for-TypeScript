@@ -35,8 +35,10 @@ export interface SerializeOptions extends OperationControlOptions {
   /** Pack eligible non-stream objects into Flate-compressed object streams
    *  and write cross-reference streams on a full save (PDF 1.5 or later).
    *  Existing streams stay separate. Use `streamFilter` to change their filters.
-   *  Linearized output packs each section separately, so stream overhead can
-   *  outweigh savings in small sections. Defaults to false (classic tables). */
+   *  An ordinary rewrite uses one object stream and a Flate-compressed
+   *  cross-reference stream. Linearized output packs sections separately
+   *  and uses two unfiltered cross-reference streams. Small sections can
+   *  grow from the overhead. Defaults to false (classic tables). */
   compressed?: boolean;
   /** Encrypt the output: password-based standard handler ({@link EncryptOptions})
    *  or certificate-based PubSec ({@link PubSecEncryptOptions}). Omission

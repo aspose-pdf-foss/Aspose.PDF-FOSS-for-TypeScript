@@ -3,6 +3,8 @@
 > **Current behavior (`84u`).** [Walk the model](../../../README.md#walk-nested-tables)
 > and [check ownership](../notes/2026-12-18-extraction-fidelity.md#nested-table-ownership)
 > in the HTML and Markdown results. `textForPage` prunes child grids.
+> To check sibling order and page resolution, [compare two children in
+> the same cell](../notes/2026-12-18-extraction-fidelity.md#two-child-grids-in-one-cell).
 
 > **Historical plan.** [Oriented geometry](../specs/2026-07-02-rotated-skewed-table-extraction-design.md) (`5ct`) is used when extracting tables from page content. Tagged tables use structure first.
 

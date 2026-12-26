@@ -2,7 +2,8 @@
 
 > **Historical plan.** For `da9` see the [measured table differences](../specs/2026-07-20-woff2-real-fixture-design.md#measurement-pass)
 > and [current reconstruction checks](../notes/2026-12-18-font-sourcing.md#liberation-sans-reconstruction).
-> `8me` added bounds for compact glyph packing.
+> `8me` added bounds for compact glyph packing. Compare [saved subsets](../notes/2026-12-18-font-sourcing.md#compare-the-saved-liberation-sans-subsets)
+> to see which records reach the PDF.
 
 > **For agentic workers:** REQUIRED SUB-SKILL: Use superpowers:subagent-driven-development (recommended) or superpowers:executing-plans to implement this plan task-by-task. Steps use checkbox (`- [ ]`) syntax for tracking.
 

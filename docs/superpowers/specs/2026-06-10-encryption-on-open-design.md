@@ -18,6 +18,9 @@ Issue `u91` replaced the blanket refusal of encrypted input. A successful
 open exposes text and metadata through the normal accessors. The original
 plaintext save default changed in the [preservation design](2026-09-03-preserve-encryption-on-save-design.md).
 See the [current round trips](../notes/2026-12-16-protected-document-interoperability.md#password-protected-inputs).
+The [encrypted redaction check](../notes/2026-12-16-redaction-coverage.md#password-protected-pages-with-a-freetext-comment)
+also verifies authentication after a full rewrite. The [PKCS#12 tests](../notes/2026-12-16-protected-document-interoperability.md#pkcs12-fixtures)
+exercise a separate bundle passphrase.
 
 Cipher families in scope:
 

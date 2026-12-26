@@ -38,7 +38,8 @@ export interface PagePathAddr {
 /** One paint operation or clip-only termination. The snapshot describes
  *  the original drawing even after an EditablePagePath edit. */
 export interface PagePath {
-  /** Local coordinates in the drawing stream. */
+  /** Local coordinates in the drawing stream. On damaged input, check
+   *  for missing move coordinates before applying ctm. */
   subpaths: PathSubpath[];
   /** Transform to page coordinates, including enclosing Form matrices. */
   ctm: Matrix;
@@ -48,7 +49,11 @@ export interface PagePath {
   fill: PathPaint | null;
   stroke: PathPaint | null;
   fillRule: 'nonzero' | 'evenodd' | null;
+  /** Stroke width scaled by vscale(ctm). A hairline and an unstroked
+   *  path both give zero. Inspect stroke to distinguish them. */
   lineWidth: number;
+  /** Clip established by this path. An earlier clip may still be active
+   *  when this value is null. */
   clip: 'nonzero' | 'evenodd' | null;
   mcid?: number;
   artifact?: boolean;
@@ -300,9 +305,8 @@ function walk(
     // the pending clip belong to this paint op, and carrying them forward would
     // give the next VISIBLE path the hidden one's geometry. That is the analogue
     // of `pagerender.ts` flushing a hidden clip rather than returning early.
-    // A clip-only path is suppressed too: `GetPaths` reports what the page
-    // PAINTS, a hidden `W n` paints nothing, and no consumer in src/ reads
-    // `PagePath.clip`.
+    // Apply the same visibility rule to clip-only paths. A visible
+    // W n still produces a handle even though both paints are null.
     if (oc.hidden) { reset(); return; }
     if (forFigures) {
       const before = clips;

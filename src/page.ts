@@ -389,7 +389,9 @@ export class Page {
 
   /** Add a /Stamp (rubber-stamp) annotation to this page. Provide exactly one of
    *  `name` (named caption), `text` (custom label), or `image` (encoded
-   *  bytes). The artwork belongs to the annotation's normal appearance. */
+   *  bytes). The artwork belongs to the annotation's normal appearance.
+   *  SearchAnnotations reads the painted label. SearchAnnotationText
+   *  reads the review comment. Editing StampName leaves the label intact. */
   AddStamp(opts: StampAnnotationOptions): StampAnnotation {
     return addStamp(this.doc, this, opts);
   }
@@ -568,7 +570,9 @@ export class Page {
   /** Attach a viewer window to an indirect annotation on this page.
    *  Pass the parent handle or its Dict. The window defaults to closed,
    *  has no appearance, and points back to the parent via Parent.
-   *  Use the popup option on AddFreeText to create both in one call. */
+   *  Use the popup option on AddFreeText to create both in one call.
+   *  To edit a window, update its handle. Calling AddPopup again adds
+   *  another entry and replaces the parent's link. */
   AddPopup(opts: PopupOptions): PopupAnnotation {
     return addPopup(this.doc, this, opts);
   }
@@ -726,24 +730,22 @@ export class Page {
    *  Document.GetTables({ stitch: false }) to read separate slices.
    *  Geometry uses one dominant angle per page. For a rotated grid,
    *  rotate the upright table, row and cell corners about the origin
-   *  by table.angle radians to recover page coordinates. Pass `options.region` to
-   *  restrict to a page-space rectangle, or `options.structure = 'off'` to force
-   *  geometry-only detection. Read child grids recursively through
+   *  by table.angle radians to recover page coordinates. A page-space
+   *  region selects tagged tables by centre and filters geometry before
+   *  detection. Use `{ structure: 'off', includeHidden: true }` to inspect
+   *  text on hidden layers. Read child grids recursively through
    *  cell.tables. Only outer tables appear here. Returns [] when none found. */
   GetTables(options?: TableExtractOptions): Table[] {
     return extractTables(this.doc, this, options);
   }
 
-  /** Extract painted vector paths (fills/strokes/clips) as positioned shapes:
-   *  each carries its subpaths in user space, the CTM at paint time, a
-   *  device-space bounding box, resolved fill/stroke color + colorspace family,
-   *  fill rule, stroke line width, clip usage, and `Addr` operator span.
-   *  Descends into Form XObjects. Includes clip-only paths even when
-   *  both paints are null. Extract again after editing. Returns [] when
-   *  no path qualifies. Resource-limit errors propagate.
-   *  Content the document's default optional-content configuration HIDES is
-   *  absent; pass `{ includeHidden: true }` to read what the file contains
-   *  rather than what it shows. */
+  /** Read page and Form paths in drawing order. One handle covers all
+   *  subpaths of a paint operation, including a combined fill and stroke.
+   *  A clip-only path has both paints null. Apply ctm to local points.
+   *  bbox already uses page coordinates. A Form can report default colors
+   *  and width when it relies on the caller's graphics state.
+   *  Pass `{ includeHidden: true }` to include hidden layers. Extract again
+   *  after edits. Returns [] if no paths qualify. Resource limits propagate. */
   GetPaths(options?: ExtractOptions): EditablePagePath[] {
     return extractPaths(this.doc, this, walkOpts(options));
   }

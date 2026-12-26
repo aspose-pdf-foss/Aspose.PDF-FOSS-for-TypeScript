@@ -20,6 +20,9 @@ inherits the document permissions or supplies a complete replacement
 set. Unspecified flags in a replacement default to allowed. Group by
 the effective permissions, independently of certificate type. Use
 distinct issuer and serial pairs to identify recipients.
+The [mixed RSA and EC check](../notes/2026-12-16-protected-document-interoperability.md#check-certificate-recipients)
+compares one shared envelope with two permission groups under both
+RSA transport settings.
 
 ## 1. API surface (`encrypt.ts`)
 

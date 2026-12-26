@@ -49,10 +49,11 @@ Related features shipped separately:
 
 ## Decisions
 
-1. **Integration** — auto, with geometry fallback. `Page.GetTables()` uses the
-   structure tree when the page is tagged and has `/Table` elements; otherwise
-   the current geometric detection. A new `structure?: 'auto' | 'off'` option
-   (default `'auto'`) forces geometry-only.
+1. **Integration** — `Page.GetTables()` defaults to `structure: 'auto'`.
+   If no tagged table qualifies on the page and in the region, try
+   geometry. Use `structure: 'off'` to force geometry. Combine it with
+   `includeHidden: true` to [check for hidden cell text](../notes/2026-12-18-extraction-fidelity.md#tagged-selection-and-hidden-cells)
+   that the structure walk omits (`wrh5`).
 2. **Cell quads** — prefer a cell's `LayoutAttributes` `/BBox`; fall back to the
    union of the glyphs behind the cell's marked content; degenerate zero-quad
    for empty cells.
@@ -132,7 +133,11 @@ import cycle.
 ## Model extensions (`tablemodel.ts`)
 
 ```ts
-interface TableExtractOptions { region?: Rect; structure?: 'auto' | 'off'; }
+interface TableExtractOptions {
+  region?: Rect;
+  structure?: 'auto' | 'off';
+  includeHidden?: boolean;  // geometry detection
+}
 
 interface TableCell {
   row: number; col: number; rowSpan: number; colSpan: number;

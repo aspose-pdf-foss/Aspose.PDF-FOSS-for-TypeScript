@@ -2,6 +2,7 @@
 
 > **Historical plan (`8t9`).** Start with [the generic, local and shared dictionary cases](../notes/2026-12-18-jbig2-decoding.md#check-the-public-api). The `utax` work added Huffman, refinement and halftone support.
 > [JBIG2 decoding](../../../README.md#jbig2-decoding) · [Verification](../notes/2026-12-18-jbig2-decoding.md#segment-dispatch)
+> Compare [PNG export](../notes/2026-12-18-jbig2-decoding.md#export-the-decoded-image) with the decoded samples (`sd53`).
 
 > For current page isolation, composition and aggregate handling, follow `fdcy.1–3`.
 > See the [verification guide](../notes/2026-12-17-scanned-images-and-embedded-fonts.md).

@@ -65,8 +65,11 @@ npm test -- test/shape.test.ts test/shape-authoring.test.ts test/bidi test/otlay
 
 Try [`shapeLabels`](../../../README.md#complex-text-shaping-embedded-opentype-fonts)
 with the lam-alef and `fi` fonts from the [authoring tests](../../../test/shape-authoring.test.ts).
+Include the space mapping `[0x20, 3]` from the block test in the Latin font.
 For Arabic, `init` and `fina` change glyphs 50 and 51 to 55 and 56.
-Then `rlig` selects glyph 60. For Latin, `liga` selects glyph 20.
+Then `rlig` selects glyph 60. Its advance of 6,000 units gives 108 points
+at 18 pt. The right-aligned stamp starts at x = 412. For Latin, `liga`
+selects glyph 20. The block fits and returns `null`.
 Reopen the PDF and check for `لا` and `fi fi`. The separate `fij` case
 checks the kerning adjustment in `TJ`. For visual order use a pair that
 stays separate, such as alef and beh. A single ligature cannot show reversal.
@@ -86,6 +89,41 @@ uses it for horizontal placement. The flag selects the vertical parent and
 the sign of the child's offset. Keep this direction through contextual and
 chained lookups. When testing through the public API, enable shaping and
 request `features: { curs: true }` on a face with that feature.
+
+#### Check cursive placement in a saved PDF
+
+For `97x`, use [`buildOtFontFor`](../../../test/helpers/build-sfnt.ts) with
+1,000 units per em. Map the two input letters in logical order to glyphs
+6 and 7. Build GPOS with one `cursiveLookup('curs', entries, flag)`
+using the exit above on glyph 6 and the entry on glyph 7. Omit GSUB so
+the two letters stay separate. Register the font with `shape: true`.
+
+Measure at 10 pt and draw with the same options at (200, 700) with
+`align: 'right'`. Set the base direction opposite to the letters'
+direction. Reopen a compressed save and inspect `page.Contents`.
+
+| Logical input | `dir` | Flag | Advance | Start x | Visual glyphs and text rise |
+|---|---|---:|---:|---:|---|
+| U+05D0 U+05D1 | `'ltr'` | 0 | 1.3 pt | 198.7 | 7 raised 0.6 pt, then 6 on the baseline |
+| `AB` | `'rtl'` | 1 | 11.7 pt | 188.3 | 6 lowered 0.6 pt, then 7 on the baseline |
+
+Changing only the flag moves the rise to the other glyph and reverses
+its sign. The measured advance stays the same. With `curs: false`, both
+pairs advance 13 pt and start at x = 187. Compare the `TJ` adjustments
+and `Ts` operators from [`emitLine`](../../../src/otemit.ts) separately.
+These synthetic glyphs test positioning through the PDF operators.
+
+#### Check mirrored punctuation
+
+The [Unicode fixture](../../../test/bidi-conformance.test.ts) checks
+levels and visual indices. The [mirror test](../../../test/bidi.test.ts)
+checks the lookup in isolation. For `8bjy`, map U+0028, U+0029, U+05D0
+and U+05D1 to glyphs 4, 5, 6 and 7 respectively in a font without
+substitutions. Draw `'(\u05d0\u05d1)'` with `shape: true` and `dir: 'rtl'`.
+All four levels are odd and the visual indices are 3, 2, 1, 0.
+On 26 December 2026 the saved line contained `<0005000700060004> Tj`.
+The closing parenthesis was on the left. Mirroring the two glyphs
+would give `<0004000700060005> Tj` while retaining the source characters.
 
 ### Unicode line breaking
 

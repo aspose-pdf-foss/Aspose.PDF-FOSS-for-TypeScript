@@ -97,7 +97,9 @@ const MEDIA_TYPE: Record<SaveImageFormat, string> = {
  *  picture. Page rendering has its own ImageOptions. */
 export interface SaveImageOptions {
   /** Force an encoding. By default an unmasked JPEG passes through unchanged
-   *  and other images become PNGs. PNG preserves PDF masks and enabled JPX
+   *  and other supported images become PNGs. Request `'png'` explicitly
+   *  for packed one-bit DeviceGray scans (sd53).
+   *  PNG preserves PDF masks and enabled JPX
    *  opacity. Requesting JPEG composites transparency onto white.
    *
    *  **Invariant:** an unrecognised value THROWS rather than falling back —

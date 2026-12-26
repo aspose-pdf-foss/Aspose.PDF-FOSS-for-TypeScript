@@ -37,6 +37,11 @@ and the [table model](../../../src/tablemodel.ts). A nonempty
 priority over both. With `structure: 'off'` or no tagged result,
 run the ruled detector and then inspect the remaining text.
 
+On the tagged path, `region` selects whole tables by the centre of
+their outer bounds. Geometry applies the region before building cells.
+Only geometry honours `includeHidden` for hidden glyphs (`wrh5`).
+[Compare the same page both ways](../notes/2026-12-18-extraction-fidelity.md#tagged-selection-and-hidden-cells).
+
 ## Components
 
 ### 1. Ruling-line capture
@@ -173,7 +178,8 @@ and [borderless detection](../../../README.md#detect-a-borderless-table).
 
 - [Rotated grids](../../../README.md#map-a-rotated-table-to-the-page) and [nested tables](../../../README.md#read-merged-cells-and-nested-tables) shipped separately. A uniform rotation can align diagonal strokes with table axes.
 - [Cross-page table stitching](2026-07-02-cross-page-table-stitching-design.md)
-  shipped in `7ac`. `page.GetTables()` continues to read one page.
+  shipped in `7ac`. A page read can return a complete tagged table on
+  its primary page. Use `doc.GetTables({ stitch: false })` for slices.
 - Tolerance/heuristic tuning knobs in the public API (module constants only).
 - Using the tagged-PDF structure tree (`/Table` structure elements) as a source;
   geometry-only for v1.
