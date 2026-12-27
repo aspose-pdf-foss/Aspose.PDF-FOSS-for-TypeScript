@@ -101,6 +101,27 @@ and [shared properties](2026-12-18-standards-and-document-properties.md#shared-d
 npm test -- test/annotation.test.ts test/annot-link-style.test.ts test/actions.test.ts test/xmp.test.ts test/metadata-sync.test.ts
 ```
 
+### Remove a note with a popup
+
+Start with a Letter page and just the note from the Phase 3 example.
+Add `contents: 'Proof note', popup: { open: true }` to its options.
+Set `page.Annotations[1].Contents = 'Window data'`. Keep both metadata
+calls. Save once, then reopen those bytes afresh for each row. After
+the edit, reopen `Save({ incremental: false })` and inspect the links.
+
+| Edit | Entries in `page.Annotations` | What survives |
+|---|---|---|
+| `ClearMetadata()` | Text and Popup | The note still names `Reviewer`. Both strings remain. Info has no author and `GetXmpRaw()` returns `undefined`. |
+| Remove only the note | Popup | `popup.Parent?.Contents` still reads `Proof note`. The parent stays reachable through `/Parent` (`35np`). |
+| Remove only the popup | Text | The note's `/Popup` still resolves to the window with `Window data`. See the [related redaction case](2026-12-16-redaction-coverage.md#when-only-the-popup-overlaps) (`4tob`). |
+| Remove the popup, then the note | None | Neither string occurs in the rewritten file. |
+
+All three removal cases retain `Ada, Jo` in Info, `['Ada', 'Jo']` in
+XMP and the `proof` tag. The [README example](../../../README.md#create-edit-and-remove-a-note)
+matches windows by parent dictionary identity. Checking only the
+parent's `/Popup` can miss an [earlier window](2026-12-18-authoring.md#freetext-callouts-and-popup-windows).
+An incremental save keeps the earlier revision even after both removals.
+
 ## Viewer commands and visibility
 
 For `w7ma.2`, compare the [formatter example](../../../README.md#format-a-viewer-action-as-javascript)

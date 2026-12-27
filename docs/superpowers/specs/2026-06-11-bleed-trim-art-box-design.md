@@ -65,8 +65,8 @@ when the crop changes.
 
 ## Testing
 
-Extend `test/page.test.ts` (one block covering all three keys, looping
-where natural):
+Use the [page tests](../../../test/page.test.ts) for the three getters
+and setters. Compare the dictionary with the returned value on each read.
 
 1. Absent key → getter returns CropBox (and transitively MediaBox when
    CropBox is also absent).
@@ -80,5 +80,8 @@ where natural):
 7. Stored array is a copy: mutating the caller's array afterwards does
    not change the getter result.
 
-README: add `page.BleedBox`, `page.TrimBox`, `page.ArtBox` to the API
-overview table row for page geometry.
+For [printer marks](../notes/2026-12-19-composition-and-navigation.md#print-boundaries-after-adding-marks),
+check the presence of the keys before expanding the crop. An art-only
+page uses that art boundary for the finish, although `page.TrimBox`
+returns the crop. If neither key exists, an expanding crop requires a
+new `TrimBox` to preserve the original finish.

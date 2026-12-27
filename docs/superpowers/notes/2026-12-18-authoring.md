@@ -57,8 +57,8 @@ npm test -- test/annotation.test.ts test/ap-font-key.test.ts test/annot-freetext
 ## FreeText appearance fonts
 
 For `cu3b`, check the [saved callout](../../../README.md#update-a-freetext-appearance)
-and a plain box. The original default appearance selected `/Helv` with
-`Tf` but registered only `/F0`. A viewer can substitute a face and make
+and a plain box. The original normal appearance (`/AP /N`) selected
+`/Helv` with `Tf` but registered only `/F0`. A viewer can substitute a face and make
 the result look plausible.
 
 On reopening two fresh copies of the callout example, the default face
@@ -81,6 +81,27 @@ different Forms.
    encoding. The [style tests](../../../test/annot-freetext-style.test.ts)
    flatten a separate copy to check the actual face and text. Keep the
    [rich text tests](../../../test/freetext-rich.test.ts) for mixed runs.
+
+### Compare page and appearance fonts
+
+On a fresh Letter page, call `page.AddText('Heading', 72, 750, { font: 'Courier' })`.
+Add the [callout](../../../README.md#update-a-freetext-appearance) without
+the `font` option. Save and reopen before editing. Inspect the page
+font dictionary and the [normal appearance](../../../src/annotappearance.ts)
+independently. These keys depend on registration order.
+
+| Step | Page fonts | Annotation `/DA` | Appearance `Tf` and local font |
+|---|---|---|---|
+| Reopen the draft | `F0` Courier | `/Helv 12 Tf` | `/F0 12 Tf` selects Helvetica |
+| Set `Contents = 'Approved'` | Unchanged | Unchanged | Still draws `Draft` in Helvetica |
+| Call `SetFont('Courier-Bold')` and reopen | `F0` Courier and `F1` Courier-Bold | `/F1 12 Tf` | `/F1 12 Tf` selects Courier-Bold and draws `Approved` |
+
+The initial `/Helv` in the annotation's default appearance is valid input
+to the builder. The old defect was a missing resource for the `Tf`
+**inside the drawing**. Flatten the final copy and inspect `GetTextFragments()`.
+The heading stays in Courier and the comment reads `Approved` in Courier-Bold.
+The [imported font test](../../../test/annot-freetext-style.test.ts) also
+checks the escaped name `/Alias#20Font` against the key `Alias Font`.
 
 For `8pm0`, [repeat the redaction with a retained comment](2026-12-16-redaction-coverage.md#when-only-the-popup-overlaps).
 The appearance search reads the annotation's own drawing. The

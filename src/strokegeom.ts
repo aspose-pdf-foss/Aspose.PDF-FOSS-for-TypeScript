@@ -294,8 +294,10 @@ export function strokePolysOutline(polys: Poly[], hw: number, style: StrokeStyle
   return contours;
 }
 
-/** Build the stroke outline as device-space polygons (the geometry half of
- *  stroking), so it can be either filled or turned into a clip mask. */
+/** Build device-space polygons for raster painting and for raster and SVG
+ *  stroke clips. Combine contours with nonzero winding. Each dashed run
+ *  is currently open, so a dash spanning a closed path can lose the join
+ *  at the starting vertex (fjy7). */
 export function strokeOutlinePolys(path: Path, ctm: Matrix, style: StrokeStyle, options: StrokeGeometryOptions = {}): Poly[] {
   const budget = options.budget;
   const scale = ctmScale(ctm);

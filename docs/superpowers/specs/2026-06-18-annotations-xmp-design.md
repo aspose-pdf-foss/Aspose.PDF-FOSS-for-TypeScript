@@ -33,8 +33,8 @@ Phase 3 delivers two independent tracks:
 
 1. **Annotations** — a typed model over `/Annots`, plus create/edit/delete and
    four concrete subtype families (text notes, links, text-markup, stamps),
-   with `/AP` appearance streams built on the shipped drawing + appearance
-   layers.
+   with generated `/AP` appearance streams for text markup and stamps.
+   Text notes and links are created without an appearance stream.
 2. **XMP metadata** — read and write the document-level XMP packet, kept
    consistent with `/Info`.
 
@@ -49,9 +49,9 @@ the author of a text note leaves the document's Info and XMP authors alone.
 - Typed `Page.Add*` methods to create text notes, links, text-markup
   (highlight/underline/strikeout/squiggly), and stamps; `Page.RemoveAnnotation`
   to delete.
-- `/AP` appearance generation for markup and stamp annotations, reusing
-  `buildAppearanceXObject`/`installAP` and the `PageGraphics`/`pagecontent`
-  machinery — no parallel drawing path.
+- Build markup and stamp appearances as Form XObjects with local resources.
+  See [appearance generation](#module-c--appearance-generation) for the
+  operators used by each subtype.
 - `Document.GetXmp`/`SetXmp` for the `/Root /Metadata` XMP packet, with shared
   fields auto-mirrored between `/Info` and XMP.
 - Use the library's XML and RDF readers and writers with zero runtime dependencies.
@@ -189,6 +189,12 @@ dictionary identity and a save/reopen round trip. A new read of
 the underlying dictionaries. Setters mark the document modified.
 Removal detaches surviving replies and cleans up structure and visibility
 references. Reacquire the handle after opening the saved bytes.
+
+Check [both links of a popup](../notes/2026-12-19-interactive-actions-and-stamps.md#remove-a-note-with-a-popup)
+separately. A popup left in `/Annots` can retain its removed parent
+through `/Parent` (`35np`). To discard the pair, remove the linked
+windows and the parent. Clearing the document's metadata leaves the
+annotation author and comment intact.
 
 `AddLink` (`c9p`) encodes the [viewer action](../../../src/actions.ts)
 before creating the annotation. It writes `/A` and `/Border [0 0 width]`
@@ -377,7 +383,7 @@ doc.SetMetadata → mirrorMetaToXmp → prepare shared XMP changes
 
 doc.SetXmp → edit and install XMP → mirrorXmpToMeta → applyUpdate to Info
 
-Save() mark-sweeps /Root (+ /Info) ─▶ new annot/AP/XObject/Metadata objects serialized
+Save({ incremental: false }) ─▶ rewrite reachable objects, including annotations and metadata
 ```
 
 ## Testing

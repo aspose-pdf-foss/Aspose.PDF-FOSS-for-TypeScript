@@ -141,6 +141,8 @@ describe('decodeJpeg — arithmetic (SOF9), sequential', () => {
   // parser/writer disagreement desync the decoder instead of passing silently.
   // The zero-sum checkerboard adds AC without moving DC. It gives the same
   // pixels for Kx=5 and Kx=6 here. Track separate AC coverage in ulfh.
+  // Keep the full uninterrupted row. With the DAC byte alone reversed,
+  // only block six differs. Restart intervals 1 through 5 hide it (ddl).
   it('round-trips non-default DAC conditioning (L/U/Kx) matching baseline', () => {
     const levels = [100, 101, 102, 102, 104, 100]; // DC diffs: -224, +8, +8, 0, +16, -32
     const w = levels.length * 8, h = 8; const px = new Uint8Array(w * h);

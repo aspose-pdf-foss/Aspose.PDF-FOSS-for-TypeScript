@@ -175,6 +175,9 @@ shading pattern. Since `csi`, both backends share [the stroke outliner](../../..
 SVG uses the filled polygons in device space as its clip. Compare the
 [ordinary band and the empty dash gap](../notes/2026-12-18-page-rendering.md#patterned-stroke-clips)
 before changing the clip handling.
+For a nonempty dashed outline, [compare the starting corner](../notes/2026-12-18-page-rendering.md#dashes-and-the-closing-join).
+Both backends can omit a closing join when the dash spans the entire
+path (`fjy7`).
 
 ### Stage 4 — Blend modes
 

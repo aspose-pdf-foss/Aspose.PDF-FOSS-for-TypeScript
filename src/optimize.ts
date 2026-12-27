@@ -102,8 +102,9 @@ export interface OptimizeReport {
   /** Removed Category/Name keys, newly unreachable stream bytes and any
    *  reason the default resource pass declined to run. */
   dr: DrPruneResult;
-  /** Estimated: the sum of per-stream raw byte deltas. Not a file-size delta —
-   *  only Save() produces bytes. */
+  /** Sum of the stream savings for this call. Compare Save() lengths
+   *  with the same options before and after to include changes to object
+   *  headers, dictionaries and cross-reference data. */
   bytesSaved: number;
 }
 

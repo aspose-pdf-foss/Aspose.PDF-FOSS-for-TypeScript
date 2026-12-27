@@ -3550,6 +3550,11 @@ the components of `é`. The [decoded font program](docs/superpowers/notes/2026-1
 occupied 5,772 bytes from WOFF2 and 5,792 bytes from the TTF. The PDF
 writer compresses that program separately.
 
+The Liberation Sans file stores its horizontal metrics unchanged.
+Use Liberation Mono Italic to check [reconstruction of `hmtx`](test/fixtures/fonts/PROVENANCE.md#liberationmono-italicwoff2).
+For a [proof sheet with embedded labels](#optimize-a-framed-proof-sheet),
+save and reopen the source after adding the last label.
+
 If you [export fixed HTML with embedded fonts](#embed-fonts-in-fixed-html),
 the exporter builds a new WOFF from the PDF's font program. Its character
 map follows the exported text. Keep the original web font for new text
@@ -11347,6 +11352,10 @@ doc.Close();
 Reading a fallback leaves the entry absent. Assigning `page.ArtBox = page.ArtBox`
 stores its current coordinates, so it stops following later crop changes.
 Setting a print boundary alone leaves `Rect` and the artwork in place.
+When preparing [printer marks](#add-printer-marks), check which boxes
+are present. A missing `TrimBox` and an explicit one equal to the crop
+can give the same reading but place marks differently on a page with
+an `ArtBox`.
 For a print job, [check PDF/X after changing page boundaries](#check-pdfx-after-changing-page-boundaries).
 
 ### Resize or Scale a Page
@@ -12178,8 +12187,12 @@ fitted page. It is drawn over the page and leaves the scale unchanged.
 | `{ width: 1 }` | Black line, 1 pt wide |
 | `{ color: [0.5, 0.5, 0.5] }` | Grey line, 0.5 pt wide |
 
-Supply a positive finite width in points and an RGB triple with each
-component from 0 to 1. Invalid widths or colours throw `TypeError`.
+Supply a positive finite width in points and a dense RGB triple with
+each component from 0 to 1. Invalid widths or colours throw `TypeError`.
+Widths round to six decimal places. For example, `1e-7` pt becomes a
+zero-width PDF hairline (`e5nc`). Use a dense pair for `pageSize` too.
+A missing array slot can [cause a later save to fail](docs/superpowers/notes/2026-12-19-proof-sheets-and-text.md#check-frame-inputs).
+
 Without `pageSize`, the first page's unrotated CropBox sets the cell size.
 The sheet includes the margins and gutters in addition to those cells.
 See [sizing for rotated pages](#size-a-sheet-for-rotated-pages).
@@ -12193,6 +12206,13 @@ before calling `NUp`. Omitted margins and gutters are zero.
 The example leaves 282 × 372 pt per cell. If either check fails,
 `NUp` can still return a sheet with [collapsed or reversed frames](docs/superpowers/notes/2026-12-19-proof-sheets-and-text.md#occupied-cells-on-a-proof-sheet).
 The result has `Math.ceil(source.Pages.length / (cols * rows))` sheets.
+
+If you drew text with a font registered through `AddFont` or
+`AddFontFile`, call `NUp` on
+`Document.Open(source.Save())`. Otherwise the sheet can contain a frame
+and unreadable text because the source font is still pending (`drj0`).
+See [the five-page example](#optimize-a-framed-proof-sheet).
+
 As with [stamps](#stamp-one-page-or-many), only page artwork is imported.
 Set [labels](#read-and-write-page-labels) and [named destinations](#manage-named-destinations)
 on the new document using sheet positions.
@@ -12800,8 +12820,8 @@ Use the page method for the annotation type you need. For example,
 handle to edit the note. Each read of `page.Annotations` returns a new
 array of handles. Editing the array itself leaves the page unchanged.
 
-This example adds a note to page one, saves an annotated copy, then
-reopens it and removes just that note. Choose a name unused on the page.
+This example adds a note with a popup to page one, saves an annotated
+copy, then reopens it and removes the pair. Choose a name unused on the page.
 
 ```ts
 import { Document } from '@asposefoss/pdf';
@@ -12809,7 +12829,9 @@ import { Document } from '@asposefoss/pdf';
 export function reviewCopies(pdf: Uint8Array) {
   const doc = Document.Open(pdf);
   const page = doc.Pages[0];
-  const note = page.AddTextNote({ rect: [72, 600, 96, 624], contents: 'Draft' });
+  const note = page.AddTextNote({
+    rect: [72, 600, 96, 624], contents: 'Draft', popup: { open: true },
+  });
   note.Name = 'proof-17';
   note.Rect = [108, 600, 132, 624];
   note.Contents = 'Confirm the figure number.';
@@ -12817,13 +12839,23 @@ export function reviewCopies(pdf: Uint8Array) {
   note.Opacity = 0.75;
   note.Print = false;
   const annotated = doc.Save();
+  doc.Close();
 
   const reopened = Document.Open(annotated);
-  const first = reopened.Pages[0];
-  const saved = first.Annotations.find(a => a.Name === 'proof-17');
-  if (!saved) throw new Error('Review note missing');
-  first.RemoveAnnotation(saved);
-  return { annotated, resolved: reopened.Save() };
+  try {
+    const first = reopened.Pages[0];
+    const saved = first.Annotations.find(a => a.Name === 'proof-17');
+    if (!saved) throw new Error('Review note missing');
+    for (const a of first.Annotations) {
+      if (a.Subtype === 'Popup' && reopened.resolve(a.Dict.get('Parent')) === saved.Dict) {
+        first.RemoveAnnotation(a);
+      }
+    }
+    first.RemoveAnnotation(saved);
+    return { annotated, resolved: reopened.Save({ incremental: false }) };
+  } finally {
+    reopened.Close();
+  }
 }
 ```
 
@@ -12838,7 +12870,10 @@ Invalid numeric inputs raise `TypeError`. Base setters update dictionary
 entries. An existing appearance stream can still control what a viewer
 draws. `RemoveAnnotation` accepts the handle or its live `.Dict`. Passing
 an absent target has no effect. Removing a parent detaches surviving
-replies. To delete a form field with all its widgets, use
+replies. A [popup can still reference a removed note](docs/superpowers/notes/2026-12-19-interactive-actions-and-stamps.md#remove-a-note-with-a-popup)
+and keep its text in a full save (`35np`). The loop checks each window's
+parent so it also finds multiple windows attached to the same note.
+To delete a form field with all its widgets, use
 [`doc.Form.RemoveField`](#remove-or-flatten-a-tagged-widget).
 
 #### Add a Watermark annotation
@@ -13085,19 +13120,22 @@ const note = doc.Pages[0].AddFreeText({
   callout: [40, 610, 56, 660, 72, 660],
 });
 note.Contents = 'Approved';
+const page = doc.Pages[0];
+console.log(page.SearchAnnotationText('Approved').length); // 1 stored comment
+console.log(page.SearchAnnotations('Approved').length);    // 0 in the drawing
 if (!note.RegenerateAppearance()) throw new Error('Cannot redraw the note');
 const saved = Document.Open(doc.Save());
-const page = saved.Pages[0];
-console.log(page.SearchAnnotationText('Approved').length); // 1
-console.log(page.SearchAnnotations('Approved').length); // 1
+console.log(saved.Pages[0].SearchAnnotations('Approved').length); // 1
 saved.Close();
 doc.Close();
 ```
 
 The generated appearance registers the font names it uses in its own
 `/Resources /Font` dictionary. A name such as `/F0` is local to that
-appearance. Read `note.FontName` for the resolved face. The default is
-Helvetica. To change it, `note.SetFont(font)` also redraws the appearance.
+appearance. The [same name on the page](docs/superpowers/notes/2026-12-18-authoring.md#compare-page-and-appearance-fonts)
+can select Courier while the comment uses Helvetica. Read `note.FontName`
+for the resolved default face. New comments default to Helvetica.
+Calling `note.SetFont(font)` changes the face and redraws the appearance.
 Use a Latin Standard-14 name or a font registered with `doc.AddFont` on this
 document. After reopening, register a fresh font if the saved subset lacks
 the new glyphs. For rich text, usable `/RC` takes precedence over `/Contents`.
@@ -13245,6 +13283,11 @@ marks while preserving the original artwork, trim, and bleed. Pass
 print view. Marks outside that crop may be clipped by a viewer.
 An explicit `ArtBox` supplies the finished boundary when the page omits `TrimBox`.
 Without an explicit `BleedBox`, bleed marks align with the finished boundary.
+The [print box getters](#set-print-boundaries) still return the current
+crop for each omitted box. When the crop itself defines the finish,
+expanding it for marks saves the old crop as `TrimBox`. An art-only
+page keeps its `ArtBox` and leaves `TrimBox` absent. See the [saved
+coordinates for both cases](docs/superpowers/notes/2026-12-19-composition-and-navigation.md#print-boundaries-after-adding-marks).
 
 `BleedMarkAnnotation(page, corner)`, `RegistrationMarkAnnotation(page, side)`,
 and `ColorBarAnnotation(page, rect, colorOfCMYK?)` attach one mark each. A bar
@@ -13449,6 +13492,10 @@ and `GetXmp().authors` returns `['Jane Doe', 'John Roe']`.
 `GetMetadata().subject` is absent. The XMP `subjects` list and
 `GetMetadata().custom.Dept` survive independently.
 
+A note's `Author` belongs to that annotation. Changing it leaves
+`GetMetadata().author` and `GetXmp().authors` alone. The [review example](docs/superpowers/notes/2026-12-19-interactive-actions-and-stamps.md#phase-3-annotation-and-metadata-checks)
+shows one reviewer and two document authors in the same file.
+
 | `SetMetadata` field | `SetXmp` field | XMP property |
 |---|---|---|
 | `title` | `title` | `dc:title` |
@@ -13620,7 +13667,9 @@ export function clearDocumentMetadata(pdf: Uint8Array) {
 }
 ```
 
-These methods affect document-level entries. A page sharing the catalog's
+These methods affect document-level entries. Reviewers' names and
+comments remain on annotations. [Remove a note and its popup](#create-edit-and-remove-a-note)
+separately. A page sharing the catalog's
 XMP stream retains its own reference. Inspect page metadata and other
 content separately. Clearing the packet also removes declarations such
 as PDF/X-4 identification, so validate again if the copy needs to meet
@@ -14336,8 +14385,12 @@ the source even when the image decodes correctly. Separate grayscale,
 
 For arithmetic sequential JPEGs (SOF9), the decoder reads DC and AC
 conditioning from the DAC marker. The [six-block check](docs/superpowers/notes/2026-12-17-scanned-images-and-embedded-fonts.md#arithmetic-jpeg-conditioning)
-compares all 384 samples with a baseline encoding and shows how a swapped
-DC setting affects the result.
+compares all 384 grayscale samples with a baseline encoding. Reversing
+the DC limits changes 63 samples, all in the last block. A separate
+[ramp and restart comparison](docs/superpowers/notes/2026-12-17-scanned-images-and-embedded-fonts.md#separate-dc-and-ac-conditioning)
+shows which inputs expose an incorrect AC threshold. To check a PDF
+that contains one of these images, compare rendered pixels. `image.Decode()`
+returns the encoded JPEG bytes.
 
 For four-component JPEGs, Adobe APP14 transform `0` indicates plain CMYK
 and `2` indicates YCCK. The decoder converts YCCK to CMYK and handles
@@ -14824,6 +14877,43 @@ the default passes. Inspect `skipped` for font decisions, `skippedImages`
 for JPEG and `jbig2.skippedImages` for bilevel scans. See the
 [pass-by-pass checks](docs/superpowers/notes/2026-12-19-image-optimization.md#measure-the-default-passes)
 to verify the saved content.
+
+#### Optimize a framed proof sheet
+
+When several pages use the same embedded font, `NUp` can copy its
+program into each cell. Run `Optimize()` on the assembled sheets so
+deduplication can merge those copies. This example uses the
+[Liberation Sans WOFF2 fixture](test/fixtures/fonts/PROVENANCE.md#liberationsans-regularwoff2).
+
+```ts
+import { Document, PageFormat } from '@asposefoss/pdf';
+
+export function priceProof(fontPath: string) {
+  const source = Document.New(PageFormat.Letter);
+  const font = source.AddFontFile(fontPath);
+  for (let i = 0; i < 5; i++) {
+    const page = i === 0 ? source.Pages[0] : source.AddPage(PageFormat.Letter).page;
+    page.AddText('Café prices', 54, 700, { font, fontSize: 18 });
+  }
+  const ready = Document.Open(source.Save());
+  const sheets = ready.NUp(2, 2, {
+    pageSize: [612, 792], margin: 18, gutter: 12,
+    drawBorder: { width: 0.75, color: [0.2, 0.3, 0.6] },
+  });
+  const before = sheets.Save();
+  const proof = Document.Open(before);
+  const report = proof.Optimize();
+  const pdf = proof.Save();
+  return { pdf, report, fileBytesSaved: before.length - pdf.length };
+}
+```
+
+Reopen `pdf`. The first sheet has four labels and four frames. The
+second has one of each at the top left. For this file, the optimizer
+kept the existing font subsets and merged 17 streams. It reported
+18,033 bytes saved across all passes. The PDF shrank by 19,356 bytes.
+See [the comparison with the source TTF](docs/superpowers/notes/2026-12-19-image-optimization.md#compare-framed-proof-sheets)
+for the stream counts, saved sizes and pixel checks.
 
 #### Check simple font subsetting
 
@@ -16761,7 +16851,10 @@ horizontal stroke centred at y = 50 covers the band from 40 to 60.
 The [SVG clip](docs/superpowers/notes/2026-12-18-page-rendering.md#patterned-stroke-clips)
 uses the filled outline. If an entire stroke falls in a dash gap, SVG
 can paint the pattern outside the intended area (`kzcu`). Check the
-raster preview for these pages.
+raster preview for these pages. For a closed dashed path, inspect the
+[corner where the path starts](docs/superpowers/notes/2026-12-18-page-rendering.md#dashes-and-the-closing-join).
+Both outputs can omit the join there even when one dash covers the
+entire path (`fjy7`).
 
 | PDF graphics state | Built-in raster output | SVG output |
 |---|---|---|
@@ -19400,7 +19493,7 @@ method and property grouped by the object it belongs to, each with a one-line de
 | `page.Scale(factor)` | [Scale content and boxes](#resize-or-scale-a-page) about the origin. Requires a positive finite factor. Returns `void`. |
 | `page.Contents` | Decoded `Uint8Array` for the page, joining streams with a newline. Empty when absent. [Parse the operators](#parse-and-serialize-content-streams) in page order. |
 | `page.Annotations` | A fresh array of [live annotation handles](#create-edit-and-remove-a-note). Use `.Dict` for the raw dictionary. |
-| `page.RemoveAnnotation(a)` | Remove an `Annotation` or `PdfDict` from this page, detach surviving replies and [clean up structure references](#remove-or-flatten-a-tagged-widget). Returns `void`. |
+| `page.RemoveAnnotation(a)` | Remove an `Annotation` or `PdfDict` from this page, detach surviving replies and [clean up structure references](#remove-or-flatten-a-tagged-widget). [Remove linked popups separately](#create-edit-and-remove-a-note). Returns `void`. |
 | `page.AddTextNote(opts)` | [Add a sticky note](#create-edit-and-remove-a-note) with a required `rect`. Returns a `TextAnnotation`. |
 | `markup.GetMarkedText(options?)` | [Read selected text](#read-the-text-selected-by-markup) as a string. Accepts `ExtractOptions` |
 | `markup.InspectMarkedText(options?)` | Return a `MarkedTextResult` with the selection, comment and mapping details. Accepts `ExtractOptions` |
@@ -19412,7 +19505,7 @@ method and property grouped by the object it belongs to, each with a one-line de
 | `textAnnotation.StateModel` | Read or set a state record's model. Switching models clears an incompatible state. Setting `undefined` clears both entries |
 | `page.AddStamp(opts)` | Create a [rubber stamp](#add-a-rubber-stamp-annotation) from `StampAnnotationOptions` and return a `StampAnnotation`. |
 | `page.AddWatermarkAnnotation(opts)` | Create a printable [`WatermarkAnnotation`](#add-a-watermark-annotation) with a normal appearance from `WatermarkAnnotationOptions`. |
-| `page.AddPrinterMarks(opts?)` | Add prepress marks as separate annotations or artifact-marked page content and grow the page around them |
+| `page.AddPrinterMarks(opts?)` | [Place prepress marks](#add-printer-marks) and grow the sheet as needed. Returns `PrinterMarkAnnotation[]` or an empty array in content mode. |
 | `doc.AddPrinterMarks(opts?)` | Place printer marks on selected pages after checking their geometry. Omit `pages` for the whole document. |
 | `page.AddHighlight(opts)` | [Fill each quad](#mark-up-text-on-a-page) in yellow at 0.4 opacity by default. Accepts `MarkupOptions` and returns `MarkupAnnotation`. |
 | `page.AddUnderline(opts)` | Draw a line near the bottom of each quad. Accepts `MarkupOptions` and returns `MarkupAnnotation`. |
@@ -19501,7 +19594,7 @@ method and property grouped by the object it belongs to, each with a one-line de
 | `doc.AddRenderFont(bytes, opts?)` | Supply one substitution face as **bytes**, for a font with no path to point at (a bundled asset, an archive entry). `{ faceIndex }` picks a face of a collection; throws on bytes it cannot read |
 | `page.StampWith(src, opts?)` | [Place a Page](#stamp-one-page-or-many) using `StampWithOptions`. Supports a removable [`stampId`](#remove-content-stamps-by-id). Returns `void`. |
 | `doc.Overlay(src, opts?)` | [Share a single import](#stamp-one-page-or-many) of a `Page` or the first page of a `Document` across one-based targets. [Check source layer visibility](#keep-hidden-layers-off-a-stamp-or-sheet). Returns `void`. |
-| `doc.NUp(cols, rows, opts?)` | Return a new `Document` with pages [rotated to their displayed orientation](#size-a-sheet-for-rotated-pages), fitted and centred in a grid. Set `pageSize`, `margin`, `gutter`, `order` and optional [cell borders](#frame-pages-on-a-proof-sheet). |
+| `doc.NUp(cols, rows, opts?)` | Return a new `Document` with pages [rotated to their displayed orientation](#size-a-sheet-for-rotated-pages), fitted and centred in a grid. Set `pageSize`, `margin`, `gutter`, `order` and optional [cell borders](#frame-pages-on-a-proof-sheet). [Reopen the saved source](#optimize-a-framed-proof-sheet) after embedding fonts. |
 | `doc.Booklet(opts?)` | Pad the source page count to a multiple of four and return a new `Document` in fold order, [two pages per printed side](#size-a-sheet-for-rotated-pages). See `BookletOptions`. |
 | `doc.AddWatermark(opts)` | Stamp a text or image watermark across a page range — tokens, presets, `opacity`, `rotate`, overlay/underlay; the image is embedded once and shared; `artifact: true` marks it `/Pagination /Watermark` |
 | `doc.AddHeaderFooter(opts)` | Stamp `header`/`footer` cells (`left`/`center`/`right`) with `{page}`/`{total}` tokens (`pages`, `margin`, `font`, `fontSize`, `color`, `opacity`); `artifact: true` marks cells `/Pagination /Header` or `/Footer` |

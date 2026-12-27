@@ -151,6 +151,9 @@ The `popup` option is available for FreeText, squares, circles, lines,
 polygons, polylines, ink, text markup, stamps, text notes, carets and
 redaction marks. [Flattening](../notes/2026-12-19-form-removal-and-flattening.md#text-markup-and-popup-windows)
 counts a painted parent and removes its linked popup on the same page.
+[Direct removal](../notes/2026-12-19-interactive-actions-and-stamps.md#remove-a-note-with-a-popup)
+acts on one list entry. Check for a surviving window that still references
+the parent.
 
 ## Appearance generation
 
@@ -160,6 +163,10 @@ counts a painted parent and removes its linked popup on the same page.
 leader and text. [`wrapTextBody`](../../../src/appearance.ts) takes a
 `FontDriver` and the required font key registered in the appearance.
 Check the `Tf` operand against that Form's own `/Resources /Font`.
+For plain text without a bound resource the drawing uses `AP_FONT_KEY`
+(`F0`), even when `/DA` names `Helv`. A bound resource keeps the selected
+key. [Compare fonts after reopening](../notes/2026-12-18-authoring.md#compare-page-and-appearance-fonts)
+with a different face registered under `F0` on the page.
 
 A plain box uses the normalized rectangle. For a callout, expand it to
 enclose the leader points with padding of `max(8, 3 * width)` points.

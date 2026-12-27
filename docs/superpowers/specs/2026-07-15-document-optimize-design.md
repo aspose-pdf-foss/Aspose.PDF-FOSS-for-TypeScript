@@ -45,6 +45,12 @@ subsetting avoids rewriting a program that will be removed. Image and font
 rewrites can create duplicates, so deduplication runs after both. Compression
 then processes the surviving streams.
 
+On a [framed proof sheet](../notes/2026-12-19-image-optimization.md#compare-framed-proof-sheets),
+each imported page can bring another copy of a font subset. A program
+too small to shrink further still participates in deduplication.
+Check `skipped` and `dedup` separately, then reopen and compare the
+labels, frames and rendered pixels.
+
 ## Concern 1: Fonts
 
 ### Key constraint: the live-content contract

@@ -37,7 +37,7 @@ hermetic-test conventions hold.
 The two small vendored fonts are blind to the hard part of the WOFF2 `glyf`
 transform, which splits `glyf` into seven sub-streams:
 
-| Font | Glyphs | Composites | Instructed | `indexToLocFormat` |
+| Font | Glyphs | Composites | Simple glyphs with instructions | `indexToLocFormat` |
 |---|---|---|---|---|
 | `StandardSymbolsPS.ttf` | 191 | **0** | **0** | 0 (short) |
 | `D050000L.ttf` | 226 | **0** | **0** | 0 (short) |
@@ -77,8 +77,8 @@ home of the Standard-14 substitute faces.
 
 The fixture is the same OFL-1.1 font as its source, so `fonts/LICENSE-OFL.txt`
 already grants it. `PROVENANCE.md` points at that file rather than duplicating
-it. `package.json` declares `files: ["dist"]`, so `test/` never enters the
-published tarball and these bytes are not redistributed to npm consumers.
+it. The [package file list](../../../package.json) includes `dist` and
+licence notices. The WOFF2 test fixture stays outside the npm package.
 
 ## Measurement pass
 
@@ -96,13 +96,17 @@ for the current sizes and an independent inspection of the embedded subset.
 |---|---|
 | Parse | `parseSfnt` accepts the fixture; reconstructed table set matches the original's |
 | Byte-exact tables | Every table on the measured byte-identical list equals the original's bytes |
-| `glyf` structure | All 2620 glyphs: contour counts, point coordinates and flags, composite component records (1076), instruction bytes (1484) |
+| `glyf` structure | Outlines for 2,620 glyphs, component ID lists for 1,076 composites and instruction bytes for 1,484 simple glyphs |
 | `glyf` packing (`8me`) | Require at least the source counts for short x and y deltas and repeated flag runs. The rebuilt table must fit within the original size. |
 | `hmtx` | `advanceWidth` and `lsb` for every glyph equal the original's |
 | `head` / `maxp` | Check flag bit 11 and long `loca`, compare remaining `head` bytes except the checksum adjustment, and compare `maxp` exactly |
 | End-to-end | Reopen and extract `Hamburgefonstiv`. A separate `Hi` PDF must be smaller than 100,000 bytes. |
 
-Hermetic and skip-free: no network, no optional tooling, no conditional skips.
+The suite uses committed files and needs no encoder. A separate
+[manual comparison](../notes/2026-12-18-font-sourcing.md#compare-composite-instructions)
+checks 849 composite instruction programs (`766r`). The metrics table
+here uses the null transform. [Liberation Mono Italic](../../../test/woff2-hmtx-real.test.ts)
+exercises the optional `hmtx` transform.
 
 ## Source changes
 

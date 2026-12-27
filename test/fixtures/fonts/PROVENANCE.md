@@ -61,10 +61,10 @@ writeFileSync('test/fixtures/fonts/LiberationSans-Regular.woff2',
 
 ### Why this face
 
-It is the only vendored font that exercises the hard parts of the WOFF2 `glyf`
-transform, which splits `glyf` into seven sub-streams:
+Of the three faces considered for `da9`, Liberation Sans exercises both
+composite records and instructions in the WOFF2 `glyf` transform.
 
-| Font | Glyphs | Composites | Instructed | `indexToLocFormat` |
+| Font | Glyphs | Composites | Simple glyphs with instructions | `indexToLocFormat` |
 |---|---|---|---|---|
 | `StandardSymbolsPS.ttf` | 191 | **0** | **0** | 0 (short) |
 | `D050000L.ttf` | 226 | **0** | **0** | 0 (short) |
@@ -147,9 +147,12 @@ so any other flag bit changing would still fail.
 
 ### `glyf` — re-encoded, semantically identical, and now compact
 
-The difference is entirely re-encoding. Verified across all 2620 glyphs:
-**0 mismatched outlines, 0 mismatched composite component lists, 0 mismatched
-instruction streams.**
+The [regression suite](../../woff2-real.test.ts) compares outlines for
+all 2,620 glyphs, the component IDs of 1,076 composites and instruction
+bytes for 1,484 simple glyphs. All matched. A separate [manual check
+of composite instructions](../../../docs/superpowers/notes/2026-12-18-font-sourcing.md#compare-composite-instructions)
+found 849 more glyphs with instructions. All 21,414 bytes matched the
+TTF. Automated coverage of those payloads is tracked in `766r`.
 
 The WOFF2 transform discards `glyf`'s compact encodings, so reconstruction must
 choose them afresh. It originally did not, emitting every coordinate as `int16`
@@ -564,7 +567,7 @@ The counts below refer to Liberation Sans Regular (`da9`).
 |---|---|
 | WOFF2 directory followed by a Brotli-compressed table block | the fixture as a whole |
 | `glyf` transform, `compositeStream` | 1076 composite glyphs |
-| `glyf` transform, `instructionStream` | 1484 instructed glyphs |
+| `glyf` transform, `instructionStream` | Automated comparison of 1,484 simple glyphs and manual comparison of 849 composites |
 | `glyf` transform, simple-glyph point/flag streams | 1529 simple glyphs, 35,285 points |
 | long `loca` (`indexToLocFormat` = 1), rebuilt from `glyf` | the `loca` assertions |
 | 17 tables with null transforms | 16 byte-identical tables plus the separate `head` checks |
@@ -587,7 +590,7 @@ of the `hmtx` transform (`p6p`). Both follow-ups are complete.
 
 Deliberately changing the decoder verified the checks. Dropping trailing
 composite components failed the outline and component comparisons.
-Corrupting instructions failed the instruction comparison alone. Changing
+Corrupting simple glyph instructions failed the instruction comparison alone. Changing
 one untransformed table failed only that table's comparison. The same
 exercise exposed the gap in `hmtx` transform coverage.
 

@@ -68,8 +68,8 @@ function simpleInstructions(f: SfntFont, gid: number): number[] {
 }
 
 // `glyf` is re-encoded rather than copied (see PROVENANCE.md), so it is asserted
-// structurally. These are the only assertions in the tree that exercise the
-// transform's compositeStream and instructionStream against real encoder output.
+// structurally. The instruction check covers simple glyphs. The component
+// lists below omit the instruction bytes carried by 849 composites (766r).
 describe('WOFF2 real fixture — glyf reconstruction', () => {
   it('reproduces every glyph outline', () => {
     const a = back(), b = src();
@@ -110,11 +110,9 @@ describe('WOFF2 real fixture — glyf reconstruction', () => {
 const view = (b: Uint8Array) => new DataView(b.buffer, b.byteOffset, b.byteLength);
 
 describe('WOFF2 real fixture — hmtx and rebuilt tables', () => {
-  // NB: wawoff2 stores hmtx with the NULL transform, so these do not reach
-  // reconstructHmtx — the transform stays covered only by the golden vector in
-  // woff.test.ts. See "Not covered" in PROVENANCE.md. They still earn their
-  // place: they assert the passed-through table also parses to the right values,
-  // which the byte comparison alone does not.
+  // wawoff2 passed this face's hmtx through unchanged. Check that the
+  // table also parses to the original advances and bearings. The fontTools
+  // fixture in woff2-hmtx-real.test.ts exercises reconstructHmtx (p6p).
   it('reproduces every advance width', () => {
     const a = back(), b = src();
     const bad: number[] = [];

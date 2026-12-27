@@ -160,6 +160,12 @@ those cells. The [rotated sheet example](../../../README.md#size-a-sheet-for-rot
 shows how to keep a quarter-turned page at original scale. Original
 labels and named destinations stay in the source.
 
+The frame uses the cell rectangle before fitting. [Check both sheets](../notes/2026-12-19-proof-sheets-and-text.md#check-embedded-labels)
+with five pages in a two-by-two grid. Save and reopen newly authored
+sources first so the imported font dictionary is complete (`drj0`).
+Check [sparse arrays and width rounding](../notes/2026-12-19-proof-sheets-and-text.md#check-frame-inputs)
+separately from margins and gutters that leave no room for a cell.
+
 ### A4 — `page.Resize` / `page.Scale`
 
 ```ts

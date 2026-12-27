@@ -190,7 +190,10 @@ restartInterval/successive`), adding optional non-default `dac` conditioning.
 4. **Custom `DAC` conditioning** (`ddl`). Compare the [six-block sample](../notes/2026-12-17-scanned-images-and-embedded-fonts.md#arithmetic-jpeg-conditioning)
    with baseline decoding. Its +8 DC steps detect swapped L/U limits.
    Check `0x31` directly as L = 1, U = 3. The checkerboard alone cannot
-   distinguish `Kx` values 5 and 6 (`ulfh`).
+   distinguish `Kx` values 5 and 6 (`ulfh`). Keep all six blocks in one
+   uninterrupted scan. [The restart controls](../notes/2026-12-17-scanned-images-and-embedded-fonts.md#separate-dc-and-ac-conditioning)
+   show that the reversed limits can produce identical output on this
+   sample when restart markers split the row.
 5. `decodeImageRgba` — an arithmetic DCT image XObject decodes to RGBA.
 6. **Acceptance (redaction):** a partially-covered arithmetic `DCTDecode` image is
    decoded, covered pixels blacked, re-encoded — mirrors the existing

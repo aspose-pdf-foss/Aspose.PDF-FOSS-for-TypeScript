@@ -278,6 +278,32 @@ clips before painting the pattern. Both sinks use [the same outline](../../../sr
    without installing a clip, leaving a page-covering tiled rectangle.
    Replacing the path with `0 50 m 0 50 l S` gives the same result.
 
+### Dashes and the closing join
+
+In `strokePatternPdf()` keep `/Pattern CS /P0 SCN`. Replace the remaining
+operators with `20 w [20 20] 0 d 0 70 m 100 70 l S`. At scale 1 the
+[SVG clip](../../../src/svgrender.ts) contains three closed rectangles
+spanning x = 0–20, 40–60 and 80–100. Each spans y = 20–40 from the top.
+The off-centre line tests the page flip as well as the gaps. In
+`ToPixels()`, (10, 30) and (50, 30) are blue. Both (30, 30) in the gap
+and (50, 70) on the opposite side of the page are white.
+
+For a closed path, use `12 w 0 J 0 j` after the pattern selection.
+Compare two pixels near the bottom corners with the polygons in
+`sclip0`. The perimeter is 240 units, so a 300-unit dash covers it all.
+
+| Remaining operators | (16, 83) | (83, 83) |
+|---|---|---|
+| `20 20 60 60 re S` | Blue | Blue |
+| `[300 10] 0 d 20 20 60 60 re S` | White | Blue |
+| `[300 10] 0 d 80 20 m 80 80 l 20 80 l 20 20 l h S` | Blue | White |
+
+The missing miter moves with the start of the path (`fjy7`).
+[Shared stroke geometry](../../../src/strokegeom.ts) treats each dashed
+run as open. Both raster coverage and SVG clip polygons lose that
+corner. The [browser fixture](../../../test/fixtures/svg/PROVENANCE.md#stroke-shaped-clips-are-ignored--fixed)
+uses an open, continuous line and cannot detect this case.
+
 ### Soft mask transfer and backdrop checks
 
 Start each comparison with a fresh `luminositySoftMaskPdf()` from the

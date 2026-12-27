@@ -87,17 +87,36 @@ sequential arithmetic helpers. Locate `FF CC 00 06 00 31 10 06` in the
 arithmetic JPEG. Change one byte in a copy, keeping the entropy data
 fixed. Compare the decoded grayscale samples with the baseline decode.
 
-| 48 × 8 input | Change to DAC | Different samples out of 384 | Largest absolute difference |
-|---|---|---:|---:|
-| Six blocks | None | 0 | 0 |
-| Six blocks | DC `31` to `13` (hex) | 63 | 81 |
-| Six blocks | AC `06` to `05` | 0 | 0 |
-| `pixels[i] = (i * 37) % 256` | None | 0 | 0 |
-| Same ramp | AC `06` to `05` | 381 | 215 |
+##### Separate DC and AC conditioning
 
-These are manual checks. The six blocks expose a DC reversal. The ramp
-also distinguishes the custom AC threshold `Kx = 6` from its default of 5.
-Adding that independent AC regression is tracked in `ulfh`.
+Compare the six blocks with the original 16 × 16 ramp from `ddl`
+and a ramp the same size as the blocks. Set `pixels[i] = (i * 37) % 256`
+for both ramps. Each unedited [sequential arithmetic output](../../../test/helpers/build-jpeg-arith.ts)
+matches its baseline exactly. For each column below, edit a fresh copy.
+The marker bytes are hexadecimal.
+
+| Input | DC `31` → `13` | AC `06` → `05` |
+|---|---|---|
+| 16 × 16 ramp | 0 of 256 differ | 255 differ, maximum error 130 |
+| 48 × 8 ramp | 0 of 384 differ | 381 differ, maximum error 215 |
+| 48 × 8 six-block sample | 63 of 384 differ, maximum error 81 | 0 of 384 differ |
+
+These manual checks show that both ramps distinguish the custom AC
+threshold `Kx = 6` from its default of 5. Adding an automated AC
+regression is tracked in `ulfh`.
+
+With the six blocks, tally differences by `Math.floor(x / 8)`. The
+counts after reversing the DC limits are `[0, 0, 0, 0, 0, 63]`.
+Checking only the blocks that introduce the +8 differences misses the
+error. Compare all six blocks.
+
+Repeat the six-block encoding with `restartInterval` set to 1 through
+6. Without changing DAC, every decode matches the baseline. With the
+DC byte reversed, intervals 1 through 5 give **zero** differing samples
+for this input. Interval 6 gives the original 63 differences. The
+[restart handler](../../../src/jpegarith.ts) resets the DC predictor,
+context and probability state. Keep the uninterrupted stream for this
+regression and exercise restart handling separately.
 
 #### Adobe CMYK and YCCK
 

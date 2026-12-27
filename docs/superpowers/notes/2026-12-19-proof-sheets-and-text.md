@@ -45,6 +45,47 @@ contains `0 0 0 0 45 50 cm` and `45 45 0 10 re`. Increasing the margin
 to 46 pt gives `46 46 -1 8 re`. Check both cell dimensions before
 placement even when the frame style is valid.
 
+### Check frame inputs
+
+Use one Letter page with `NUp(1, 1, options)`. Compare the
+[style validator](../../../src/compose.ts) with the actual frame on
+the reopened sheet. The [content formatter](../../../src/pagecontent.ts)
+rounds to six decimal places.
+
+| Option | Observed on `696d45db` |
+|---|---|
+| `drawBorder: { width: 0 }` | `NUp` rejects the width with `TypeError`. |
+| `drawBorder: { width: 1e-7 }` | The stream says `0 w` and `GetPaths()[0].lineWidth` is zero (`e5nc`). |
+| `drawBorder: { width: 1e-6 }` | The saved stroke width is `0.000001` pt. |
+| `drawBorder: { color: [1, , 0] }` | The missing slot passes `every`. `setStrokeColor` throws after placement (`ncmq`). |
+| `pageSize: [, 100]` with no frame | `NUp` returns a document whose `Save()` throws `TypeError` (`ncmq`). |
+
+Use JavaScript for the sparse arrays. A dense RGB triple outside 0–1
+fails before placement. Check the stage of rejection as well as the
+error type.
+
+### Check embedded labels
+
+Run [the five-page example](../../../README.md#optimize-a-framed-proof-sheet)
+with `test/fixtures/fonts/LiberationSans-Regular.woff2`. Save and reopen
+the source after drawing the last label. Inspect `before` prior to
+optimization. The first sheet has four frames and the second has only
+the top-left frame, `[18, 402, 300, 774]`. Every frame has line width
+0.75 and `stroke.rgb` of `[51, 77, 153]`. Count four occurrences of
+`Café prices` on the first sheet and one on the second.
+
+To isolate `drj0`, start afresh with just the first labelled page.
+Call `source.NUp(1, 1, { drawBorder: true })` **before** any source
+save. On reopening the result, the frame is present but `GetText()`
+returns `& D I « S U L F H V`. The same text appears with borders off.
+[Page import](../../../src/compose.ts) copies the font dictionary before
+the source save has populated it. Repeating with the original TTF
+produces the same discrepancy. A correct frame alone cannot establish
+that the imported text survived.
+
+Compare both sheets [after optimization](2026-12-19-image-optimization.md#compare-framed-proof-sheets).
+The optimizer can preserve an already incorrect label.
+
 ## Quarter turns on printed sheets
 
 The [README example](../../../README.md#size-a-sheet-for-rotated-pages)

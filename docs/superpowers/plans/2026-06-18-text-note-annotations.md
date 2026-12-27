@@ -1,5 +1,9 @@
 # Text (Sticky Note) Annotations Implementation Plan
 
+> The [current note example](../../../README.md#create-edit-and-remove-a-note)
+> includes a companion window. The [Phase 3 checks](../notes/2026-12-19-interactive-actions-and-stamps.md#phase-3-annotation-and-metadata-checks)
+> distinguish the reviewer stored in `/T` from the authors in Info and XMP.
+
 > **For agentic workers:** REQUIRED SUB-SKILL: Use superpowers:subagent-driven-development (recommended) or superpowers:executing-plans to implement this plan task-by-task. Steps use checkbox (`- [ ]`) syntax for tracking.
 
 **Goal:** Add `/Text` (sticky-note) annotation support: a `TextAnnotation` subclass and `Page.AddTextNote(...)`, building on the shipped annotation foundation.

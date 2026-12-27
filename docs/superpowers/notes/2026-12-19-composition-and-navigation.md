@@ -109,8 +109,27 @@ undefined entry and `Save()` throws `TypeError`. As a control, a dense
 array containing `NaN` fails at assignment and preserves the prior box.
 
 ```sh
-npm test -- test/page.test.ts
+npm test -- test/page.test.ts test/printermarks.test.ts
 ```
+
+### Print boundaries after adding marks
+
+On separate Letter pages, call `page.AddPrinterMarks({ kinds: ['trim', 'bleed'] })`
+and reopen the result. Compare `page.Dict.has(key)` with the coordinates
+returned by each [getter](../../../src/page.ts). [Mark placement](../../../src/printermarks.ts)
+uses the original finished boundary even when the visible crop grows.
+
+| Before adding marks | Saved crop | Explicit print boxes after reopening |
+|---|---|---|
+| No print boxes | `[-27.25, -27.25, 639.25, 819.25]` | `TrimBox` holds the original crop `[0, 0, 612, 792]`. |
+| Only `ArtBox = [6, 6, 606, 786]` | `[-21.25, -21.25, 633.25, 813.25]` | Only the original `ArtBox`. |
+| Only `TrimBox = [6, 6, 606, 786]` | `[-21.25, -21.25, 633.25, 813.25]` | Only the original `TrimBox`. |
+
+In all three cases `BleedBox` reads back as the new crop. No bleed
+entry was written. Repeat the first case with `expandCropBox: false`.
+The media grows to the same size, the crop stays at Letter and all
+three print keys remain absent. The [printer mark tests](../../../test/printermarks.test.ts)
+also check mark positions and preservation of an art-only PDF/X page.
 
 ## Compare page proportions and geometry
 
@@ -121,6 +140,9 @@ and leaves 50 points above and below. Verify a new output document,
 the original page count and a partly filled final sheet in both orders.
 The [proof sheet checks](2026-12-19-proof-sheets-and-text.md#occupied-cells-on-a-proof-sheet)
 distinguish the frame from the fitted artwork.
+For newly embedded text, [compare the imported labels](2026-12-19-proof-sheets-and-text.md#check-embedded-labels)
+before and after saving the source. A valid frame can surround an
+incomplete copy of the page's font.
 
 With one field and a named destination on the source, reopen a one-cell
 sheet. Expect no widget, no original page labels and no original named

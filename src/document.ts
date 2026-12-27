@@ -3112,9 +3112,9 @@ export class Document {
 
   /** Unlink the trailer's /Info dictionary and the catalog's /Metadata XMP
    *  packet. Equivalent to calling {@link ClearInfo} and {@link ClearXmp}.
-   *  Missing entries have no effect. Page-level metadata and other references
-   *  to shared streams survive. An incremental save retains earlier revisions
-   *  and their metadata. */
+   *  Missing entries have no effect. Annotation authors and comments,
+   *  page-level metadata and other references to shared streams survive.
+   *  An incremental save retains earlier revisions and their metadata. */
   ClearMetadata(): void {
     this.ClearInfo();
     this.ClearXmp();
@@ -3130,6 +3130,8 @@ export class Document {
    *  Opt into lossless `jbig2` for 1-bit scans or lossy `images` for JPEG.
    *  Opt into `unembedStandard14` only if font substitution is acceptable.
    *  Compare saved sizes separately from the reported stream savings.
+   *  For repeated page artwork, optimize the assembled document so
+   *  deduplication can merge streams copied into separate cells by {@link NUp}.
    *  Any signature field, even an empty one, raises {@link UnsupportedFeatureError}. */
   Optimize(opts: OptimizeOptions = {}): OptimizeReport {
     return optimizeDocument(this, opts);
@@ -6374,6 +6376,8 @@ export class Document {
    *  `pageSize`, check that both dimensions remain positive after subtracting
    *  margins and gutters. Set `drawBorder: true` to frame occupied cells in black
    *  (0.5 pt) or pass a width and/or RGB color. Frames leave the fit unchanged.
+   *  Save and reopen the source after drawing with a newly embedded font.
+   *  Otherwise the copied resources can lack its program and character map.
    *  Invalid frame styles throw TypeError. Grid dimensions must be positive
    *  integers or the method throws RangeError. */
   NUp(cols: number, rows: number, opts: NUpOptions = {}): Document {

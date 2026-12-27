@@ -4964,6 +4964,9 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   eligible images and accepts only smaller streams. A DPI target scales
   a shared image once using its highest measured resolution. The report
   lists each replacement, its savings and the reasons for any skips.
+  On [proof sheets with repeated labels](docs/superpowers/notes/2026-12-19-image-optimization.md#compare-framed-proof-sheets),
+  deduplication can merge font programs even when further subsetting
+  would increase their size.
   (`doo`, `kqy`, `4by`, `h7g5`, `gfs`)
 
 - **Image codec breadth** — [JPEG 2000](README.md#jpeg-2000-decoding)
@@ -4982,7 +4985,8 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   embedding. Short deltas and repeated flags reduced the reconstructed
   Liberation Sans `glyf` table from 346,100 to 266,882 bytes (`8me`).
   The [WOFF2 fixtures](test/fixtures/fonts/PROVENANCE.md#woff2-fixtures)
-  exercise outlines, horizontal metrics and CFF input.
+  exercise transformed Liberation Sans outlines (`da9`), transformed
+  Liberation Mono Italic metrics (`p6p`) and Nimbus Sans CFF input (`spv`).
   [Compare the saved fonts](docs/superpowers/notes/2026-12-18-font-sourcing.md#compare-input-fonts-with-the-pdf-and-html-output)
   before and after fixed HTML export. `Save` writes
   [CFF subsets](README.md#check-an-opentype-cff-subset) as `CIDFontType0C`.
@@ -5144,7 +5148,8 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 - **Page composition and navigation** — [Stamp](README.md#stamp-one-page-or-many)
   one page or share a single import across several targets. `NUp` creates
   [new sheets](README.md#frame-pages-on-a-proof-sheet) and can frame occupied
-  cells. [Resize or scale](README.md#resize-or-scale-a-page) changes existing
+  cells. Frames follow the entire cell and leave unused positions on
+  the last sheet blank. [Resize or scale](README.md#resize-or-scale-a-page) changes existing
   pages. Use zero-based indices for [logical labels](README.md#read-and-write-page-labels)
   and one-based page numbers for [named destinations](README.md#manage-named-destinations).
   [Check hidden layers](README.md#keep-hidden-layers-off-a-stamp-or-sheet)
@@ -5179,7 +5184,8 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   accept an explicit opacity. `GetXmp` reads the
   catalog metadata packet. `SetXmp` and `SetMetadata` [mirror updates](README.md#mirror-document-properties)
   to eight shared fields between XMP and `/Info`. [ClearMetadata](README.md#clear-document-metadata)
-  unlinks both document entries. (`tum`, `pjo`, `82t`, `82q`, `q8t`, `vpm`, `byx`, `i1p`, `g6p`, `ur5`)
+  unlinks both document entries. [Note authors and comments](docs/superpowers/notes/2026-12-19-interactive-actions-and-stamps.md#phase-3-annotation-and-metadata-checks)
+  remain on their annotations. (`tum`, `crz`, `pjo`, `82t`, `82q`, `q8t`, `vpm`, `byx`, `i1p`, `g6p`, `ur5`)
 
 - **[Text stamping](README.md#stamp-text-on-a-page) and vector drawing.**
   `Page.AddText` places page numbers and rotated watermarks while keeping
@@ -5234,7 +5240,8 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   follow each copy. Unlabelled pages use their new positions.
   [Editing MediaBox or CropBox](README.md#set-the-page-boundaries)
   overrides an inherited value on one page without moving its content.
-  BleedBox, TrimBox and ArtBox each default to the visible crop.
+  [BleedBox, TrimBox and ArtBox](README.md#set-print-boundaries) are
+  page-local and each defaults to the current crop.
   Explicit print boxes [keep their coordinates](README.md#check-pdfx-after-changing-page-boundaries)
   when the sheet changes.
   (`25c`, `5zi`, `k0c`, `b2p`, `8ol`, `31b`, `cjc`, `v54m`)
@@ -5296,7 +5303,9 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 - **Arithmetic-coded JPEGs could turn into blocks of flat colour** after
   the first two minimum coded units. The decoder now reads the DC
   conditioning limits in the correct order. A [libjpeg-turbo image](test/fixtures/jpeg/PROVENANCE.md#comparing-the-libjpeg-images)
-  exposed the reversal shared by the old decoder and test encoders. (`w6m`, `hof`)
+  exposed the reversal shared by the old decoder and test encoders.
+  The [six-block check](docs/superpowers/notes/2026-12-17-scanned-images-and-embedded-fonts.md#separate-dc-and-ac-conditioning)
+  detects a reversal in the writer alone. (`w6m`, `hof`, `ddl`)
 
 - **Name `#XX` escapes in `0x80`–`0x9F` were decoded as windows-1252** rather than as the raw bytes a PDF name is made of. (`7kvh`)
 
@@ -5306,7 +5315,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   a PDF 1.4 input as PDF 1.7 after conversion to PDF/A-1. Conversion now
   sets the target catalog version even when the input header matches. (`5rx`)
 
-- **Renderer defects found against goldens** — `ToSvg` mirrored clips vertically. The leaf element's transform applied the page flip a second time to clip coordinates already in device space. A vertically asymmetric fixture exposed the error in SVG while the raster output stayed correct. The renderer also ignored stroke-shaped clips, applied the page flip twice to tiling patterns and rendered non-isolated groups as isolated. (`cul`, `csi`, `85a`, `7wg`)
+- **Renderer defects found against goldens** — `ToSvg` mirrored clips vertically. The leaf element's transform applied the page flip a second time to clip coordinates already in device space. A vertically asymmetric fixture exposed the error in SVG while the raster output stayed correct. A [patterned line](test/fixtures/svg/PROVENANCE.md#stroke-shaped-clips-are-ignored--fixed) disappeared because its SVG clipping path had no fill area. The clip now uses the filled stroke outline. The renderer also applied the page flip twice to tiling patterns and rendered non-isolated groups as isolated. (`cul`, `csi`, `85a`, `7wg`)
 - **[Pattern fills on text](README.md#check-pattern-fills-on-text)** — Raster and SVG output now clip the pattern to the glyphs. A selected fill pattern can still [hide a solid text stroke](docs/superpowers/notes/2026-12-18-page-rendering.md#pattern-fills-and-solid-strokes). (`1z2m`)
 
 - **[Tagged annotation removal and flattening](README.md#remove-or-flatten-a-tagged-widget)**
@@ -5343,8 +5352,9 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 - **FreeText boxes and callouts could display a substitute font.** The
   appearance selected `/Helv` while its own font dictionary registered
-  `/F0`. Creation and regeneration now use the registered key when drawing
-  text. ([`cu3b`](docs/superpowers/notes/2026-12-18-authoring.md#freetext-appearance-fonts))
+  `/F0`. Creation and regeneration now select the font registered
+  in the appearance, even when the page uses the same key for another
+  face. ([`cu3b`](docs/superpowers/notes/2026-12-18-authoring.md#compare-page-and-appearance-fonts))
 
 - **[Contextual alternates](README.md#compare-contextual-alternates) could
   disappear** when a font used GSUB type 5 format 1. The parser now

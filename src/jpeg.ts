@@ -126,6 +126,9 @@ export function parseDHT(data: Uint8Array, seg: number, segEnd: number, huffDC: 
   }
 }
 
+/** Read DAC selector/value pairs. DC value 0x31 means L=1 and U=3.
+ *  An AC value is the whole Kx byte. Test these fields independently
+ *  because a sample that exposes swapped DC limits can miss an AC edit. */
 export function parseDAC(data: Uint8Array, seg: number, segEnd: number, dcCond: { L: number; U: number }[], acCond: { Kx: number }[]): void {
   let p = seg;
   while (p < segEnd) {

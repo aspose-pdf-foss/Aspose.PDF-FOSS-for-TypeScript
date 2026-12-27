@@ -215,6 +215,12 @@ The accepted fixture covers a stroke with a nonempty outline. For the
 SVG writer can emit the pattern rectangle without a clip. Keep that
 case separate from the original missing blue band.
 
+The line is centred vertically, so flipping the clip twice would leave
+the band in place. The [off-centre dash check](../../../docs/superpowers/notes/2026-12-18-page-rendering.md#dashes-and-the-closing-join)
+tests that transform. The same note checks a closed rectangle where
+both backends can miss a miter (`fjy7`). Neither variant has a browser
+PNG in this set.
+
 ### Non-isolated groups render isolated — FIXED
 
 `aspose-pdf-foss-for-ts-7wg`. Chrome and resvg agree with each other and both

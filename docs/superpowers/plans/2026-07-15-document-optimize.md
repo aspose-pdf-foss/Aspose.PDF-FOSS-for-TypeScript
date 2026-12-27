@@ -4,6 +4,9 @@
 > For `doo`, see the [current pass order](../specs/2026-07-15-document-optimize-design.md#pass-order)
 > and [saved-size checks](../notes/2026-12-19-image-optimization.md#measure-the-default-passes).
 > Stream merging now repeats and can compare decoded images.
+> [Compare repeated font programs](../notes/2026-12-19-image-optimization.md#compare-framed-proof-sheets)
+> after imposition. A skipped font rewrite can still leave duplicate
+> streams for the next pass.
 
 > **For agentic workers:** REQUIRED SUB-SKILL: Use superpowers:subagent-driven-development (recommended) or superpowers:executing-plans to implement this plan task-by-task. Steps use checkbox (`- [ ]`) syntax for tracking.
 

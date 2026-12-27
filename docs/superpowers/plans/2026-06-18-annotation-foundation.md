@@ -4,6 +4,8 @@
 > and [current tests](../../../test/annotation.test.ts). The public page
 > API uses subtype-specific creation methods. The shared dictionary builder
 > remains internal. Remove a handle from its owning page.
+> For the later popup API, [check both directions after removal](../notes/2026-12-19-interactive-actions-and-stamps.md#remove-a-note-with-a-popup).
+> An entry can leave `/Annots` while another dictionary still references it.
 
 > **For agentic workers:** REQUIRED SUB-SKILL: Use superpowers:subagent-driven-development (recommended) or superpowers:executing-plans to implement this plan task-by-task. Steps use checkbox (`- [ ]`) syntax for tracking.
 

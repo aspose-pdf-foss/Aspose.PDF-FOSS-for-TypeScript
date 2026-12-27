@@ -70,8 +70,9 @@ export function importMatrix(rotate: number, box: number[]): Matrix {
  *  decoded content becomes the stream body, its resources are deep-copied,
  *  /BBox is the source CropBox, and /Matrix orients the content per /Rotate.
  *  A caller with a display-space plan can supply its own form matrix.
- *  The source document is left untouched. The copied resources can
- *  reference groups whose visibility depends on the source catalog.
+ *  The source document is left untouched. A pending embedded font can
+ *  still have an empty dictionary until the source is saved (drj0).
+ *  Copied groups can depend on the source catalog for visibility.
  *  Imported artwork can therefore reveal hidden draws (ll8g). */
 export function importPageAsXObject(target: Document, src: Page, formMatrix?: Matrix): PdfRef {
   const srcDoc = src.Document;
@@ -255,7 +256,7 @@ export interface NUpBorder {
 }
 
 export interface NUpOptions {
-  /** Sheet [width, height] in points. Each cell defaults to the first page's
+  /** Dense [width, height] pair in points. Each cell defaults to the first page's
    *  unrotated CropBox size. Margins and gutters add to the default sheet size.
    *  For an explicit sheet size, leave positive space for each cell. */
   pageSize?: [number, number];
@@ -267,11 +268,14 @@ export interface NUpOptions {
   order?: 'row' | 'column';
   /** Stroke the boundary of each occupied grid cell over the fitted page.
    *  Omit or pass false for no frames. True or {} gives a black 0.5 pt rule.
-   *  Override width, color or both. Unused cells on the last sheet stay blank. */
+   *  Override width, color or both. Use a dense RGB triple. Widths round
+   *  to six decimal places, so a very small positive width can become a
+   *  hairline. Unused cells on the last sheet stay blank. */
   drawBorder?: boolean | Partial<NUpBorder>;
 }
 
-/** Resolve the optional frame before allocating sheets. Invalid styles throw TypeError. */
+/** Resolve the frame before allocating sheets. A sparse color can pass
+ *  the every check and fail later in PageGraphics.setStrokeColor (ncmq). */
 export function resolveNUpBorder(v: NUpOptions['drawBorder']): NUpBorder | undefined {
   if (v === undefined || v === false) return undefined;
   if (v === true) return { width: 0.5, color: [0, 0, 0] };

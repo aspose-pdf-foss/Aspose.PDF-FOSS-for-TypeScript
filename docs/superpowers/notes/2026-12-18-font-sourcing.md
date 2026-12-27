@@ -34,7 +34,7 @@ extracts `Café prices` on both paths.
 
 | WOFF2 input | Independent check |
 |---|---|
-| [Liberation Sans Regular](../../../test/woff2-real.test.ts) | Compare simple and composite outlines, instructions and `loca` offsets. Check compact encoding separately because different bytes can draw the same glyph. |
+| [Liberation Sans Regular](../../../test/woff2-real.test.ts) | Compare outlines, component IDs, simple glyph instructions and `loca` offsets. Check compact encoding separately because different bytes can draw the same glyph. |
 | [Liberation Mono Italic](../../../test/woff2-hmtx-real.test.ts) | Confirm transform version 1 in the directory. Compare every byte of `hmtx` with the original, including trailing bearings. |
 | [Nimbus Sans Regular](../../../test/woff2-cff-real.test.ts) | Check the `OTTO` signature, CFF charstrings and advances. This file bypasses TrueType outline reconstruction. |
 
@@ -78,9 +78,10 @@ including `hmtx` and `maxp`. Check the three exceptions separately.
   new checksum adjustment. The long `loca` format stays the same.
 - Check all 2,621 `loca` offsets in order, starting at zero. Equal offsets
   allow empty glyphs. The final offset here is 266,882.
-- Compare all 2,620 glyphs, including 1,076 composites and 1,484 glyphs
-  with instructions. Check coordinates, components and instructions before
-  comparing storage costs.
+- Compare all 2,620 glyphs. The 1,529 simple glyphs include 1,484
+  with instructions. Of the 1,076 composites, 849 also have instructions.
+  The remaining 15 glyphs have empty records. Check coordinates and
+  components before comparing storage costs.
 
 For an additional embedding check, open `buildStampTarget()`, add the WOFF2
 bytes with `AddFont`, draw `Hi` with that font and reopen the saved PDF.
@@ -104,6 +105,29 @@ data that expands beyond a smaller declared size raises `PdfParseError`.
 For WOFF, keep one decoder across the compressed tables so the total
 applies to the whole call. WOFF2 has one Brotli block.
 
+### Compare composite instructions
+
+The [automated comparison](../../../test/woff2-real.test.ts) reads the
+instructions of simple glyphs. Its helper returns an empty list for
+composites. To check the [composite decoder](../../../src/woff.ts)
+independently, compare `glyphData(gid)` in the source TTF and the
+reconstructed face before subsetting.
+
+1. Select nonempty records with a negative signed contour count. Start
+   at byte 10 and read the component flags and glyph ID as 16-bit
+   big-endian values.
+2. Skip four argument bytes if bit `0x0001` is set, otherwise two.
+   Skip another two, four or eight bytes for scale flags `0x0008`,
+   `0x0040` or `0x0080` respectively. Continue while `0x0020` is set.
+3. If any component sets `0x0100`, read the unsigned 16-bit length after
+   the last component. Compare exactly that many instruction bytes.
+   Ignore trailing record padding.
+
+On `696d45db`, all 849 payloads matched, totalling 21,414 bytes in
+each face. Glyph 171 (`é`) has 20 bytes. The simple glyphs account for
+another 96,651 bytes. This was a manual comparison (`766r`). Matching
+component IDs alone would miss a changed instruction byte.
+
 ### Compare the saved Liberation Sans subsets
 
 Run [`webFontLabel`](../../../README.md#embed-a-web-font) twice with
@@ -123,6 +147,9 @@ Both subsets contain 13 glyphs and extract as `Café prices`. In both,
 and components 72 and 118 in the full face. The 20-byte difference
 here measures this label. Keep the whole-table bounds in the `8me`
 regression independent of subset size and PDF compression.
+
+For repeated labels, [verify the source before imposition](2026-12-19-proof-sheets-and-text.md#check-embedded-labels)
+and [compare the two optimized PDFs](2026-12-19-image-optimization.md#compare-framed-proof-sheets).
 
 ## Check the selected and embedded faces
 

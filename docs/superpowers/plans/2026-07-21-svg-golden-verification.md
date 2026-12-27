@@ -5,6 +5,9 @@
 > and [what the probes distinguish](../../../test/fixtures/svg/PROVENANCE.md#what-the-probes-distinguish).
 > Use the [recorded generator command](../../../test/fixtures/svg/PROVENANCE.md#producer)
 > for the current tool versions.
+> The `stroke-pattern` image landed in `otk` after `csi`. Compare
+> [dashes and the closing join](../notes/2026-12-18-page-rendering.md#dashes-and-the-closing-join)
+> separately from that continuous horizontal line.
 
 > **For agentic workers:** REQUIRED SUB-SKILL: Use superpowers:subagent-driven-development (recommended) or superpowers:executing-plans to implement this plan task-by-task. Steps use checkbox (`- [ ]`) syntax for tracking.
 

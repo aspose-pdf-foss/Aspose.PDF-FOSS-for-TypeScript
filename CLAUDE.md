@@ -223,7 +223,8 @@ pixels. A reader and a fixture builder once agreed on reversed DAC nibbles.
 The independent arithmetic stream exposed the mistake (`hof`).
 For `ddl`, keep the [six-block comparison](docs/superpowers/notes/2026-12-17-scanned-images-and-embedded-fonts.md#arithmetic-jpeg-conditioning)
 and the direct DAC byte test. The +8 DC differences distinguish L = 1,
-U = 3 from their reversal. Verify AC threshold sensitivity separately.
+U = 3 from their reversal. Compare the [last block and the ramp](docs/superpowers/notes/2026-12-17-scanned-images-and-embedded-fonts.md#separate-dc-and-ac-conditioning)
+separately. A restart can hide the reversal on this sample.
 
 For `66o`, [check both Adobe transforms](docs/superpowers/notes/2026-12-17-scanned-images-and-embedded-fonts.md#adobe-cmyk-and-ycck)
 against `synth-cmyk.raw`. Inspect the first four decoder samples before
@@ -263,9 +264,12 @@ For XFA, render each input separately before comparing both merge orders.
 Test file dispatch on both sides of 64 MiB. The [large merge benchmark](docs/superpowers/notes/2026-12-08-stream-file-merge.md#reproduction)
 requires qpdf and 4.25 GiB of free temporary space.
 
-For [page boundaries](README.md#set-the-page-boundaries) (`31b`), run
+For [page boundaries](README.md#set-the-page-boundaries) (`31b`, `cjc`), run
 the [page box checks](docs/superpowers/notes/2026-12-19-page-layout-and-output.md#page-boundaries).
 Confirm that a sibling retains its inherited values and reopen the saved PDF.
+[Add printer marks](docs/superpowers/notes/2026-12-19-composition-and-navigation.md#print-boundaries-after-adding-marks)
+to a crop-only page and one with an explicit art box. Check which print
+keys were written as well as their effective coordinates.
 
 For layout changes after a merge (`y8zk`), run the [page editing and output checks](docs/superpowers/notes/2026-12-19-page-layout-and-output.md).
 Compare preview reports with the live edit, then reopen to check text
@@ -6266,6 +6270,9 @@ Source (`src/`):
   one-based number changes.
   The [Phase 3 check](docs/superpowers/notes/2026-12-19-interactive-actions-and-stamps.md#phase-3-annotation-and-metadata-checks)
   (`crz`) compares stored appearances, note authorship and document metadata.
+  [Remove a note with a popup](docs/superpowers/notes/2026-12-19-interactive-actions-and-stamps.md#remove-a-note-with-a-popup)
+  and reopen a full rewrite. Check both `/Parent` and `/Popup`. Either
+  can keep the removed dictionary reachable (`35np`, `4tob`).
   **Watermark annotations (`r9r0.7`)** — `Page.AddWatermarkAnnotation`
   validates a text or image appearance before attachment and raises the
   minimum version to 1.6. The unframed text shares centering with stamps
@@ -6696,6 +6703,10 @@ Source (`src/`):
   The FreeText caller passes a bound font's key or `AP_FONT_KEY` (`F0`).
   Hardcoding `Helv` here left a dangling name that viewer substitution
   could conceal. Check each state separately in `test/ap-font-key.test.ts`.
+  [Reuse the name F0](docs/superpowers/notes/2026-12-18-authoring.md#compare-page-and-appearance-fonts)
+  for different page and appearance faces. Compare the selected fonts
+  after reopening and flattening. The annotation's `/DA` can name `Helv`
+  while the normal appearance uses `F0`.
   **Invariant:** `WidgetGeom` is the *layout* box, not the `/Rect` — under a
   `/MK /R` quarter turn it is the `/Rect` transposed, and `/Matrix` turns it
   back. A viewer maps the `/Matrix`-transformed `/BBox` onto `/Rect`
@@ -8908,6 +8919,9 @@ Source (`src/`):
   same placement loop in `Document.NUp`. Stroke them after placement so
   an opaque page cannot hide a rule. The fitted artwork can be smaller
   than the frame. Test the final partial sheet in [nup.test.ts](test/nup.test.ts).
+  [Compare embedded labels](docs/superpowers/notes/2026-12-19-proof-sheets-and-text.md#check-embedded-labels)
+  with and without a source save (`drj0`). Check [frame inputs](docs/superpowers/notes/2026-12-19-proof-sheets-and-text.md#check-frame-inputs)
+  at validation, drawing and serialization (`ncmq`, `e5nc`).
 - **template.ts** — `doc.NewTemplate(w, h)` provides an off-tree drawing
   page (lucg.3). The first `PlaceOn` freezes its content and resources as
   one Form XObject shared within the document. Apply tagging or artifact
@@ -9472,6 +9486,9 @@ Source (`src/`):
   Check stored lengths separately from decompression bounds (`4p5q`).
   For `da9`, [compare 16 tables exactly](docs/superpowers/notes/2026-12-18-font-sourcing.md#liberation-sans-reconstruction)
   and inspect `head`, `glyf` and `loca` separately.
+  The 1,484 simple glyph instruction checks exclude the [849 composite
+  programs](docs/superpowers/notes/2026-12-18-font-sourcing.md#compare-composite-instructions).
+  Compare the latter after the last component record (`766r`).
   **Invariant (`8me`)** — Rebuild compact `glyf` records with short deltas,
   `SAME` bits and `REPEAT` runs. The [Liberation Sans checks](docs/superpowers/notes/2026-12-18-font-sourcing.md#load-web-fonts-directly)
   compare outlines and packing separately. Long-form records took 346,100
@@ -12164,6 +12181,9 @@ Source (`src/`):
   clip. A stroke on a centreline contributes no clip area. Check
   [both the blue band and the empty outline](docs/superpowers/notes/2026-12-18-page-rendering.md#patterned-stroke-clips).
   Returning early for an empty outline leaves the pattern unclipped (`kzcu`).
+  [Move the start of a dashed rectangle](docs/superpowers/notes/2026-12-18-page-rendering.md#dashes-and-the-closing-join)
+  to check the closing join. Raster and SVG can agree on the same
+  missing miter (`fjy7`).
   **Invariant:** a painted leaf that carries a `clip-path` must have the identity
   user space — bake the CTM into its `d` (device coordinates), never a
   `transform` attribute. `clip-path` resolves in the *referencing* element's user
@@ -16326,7 +16346,10 @@ Source (`src/`):
   `OptimizeReport`. The four default passes prune form resources, subset
   fonts, deduplicate streams (**dedup.ts**) and recompress payloads
   (**recompress.ts**). For `doo`, [measure stream and file sizes separately](docs/superpowers/notes/2026-12-19-image-optimization.md#measure-the-default-passes).
-  Keep save options fixed across the comparison. Recompress raw inflated
+  Keep save options fixed across the comparison. On [repeated proof labels](docs/superpowers/notes/2026-12-19-image-optimization.md#compare-framed-proof-sheets)
+  check deduplication even if every font rewrite was skipped. Compare
+  each sheet's text, paths and pixels before and after saving.
+  Recompress raw inflated
   data to preserve predictors. For subsetting, **glyphusage.ts** scans page content,
   `/AP` streams, tiling patterns and Type 3 charprocs for the glyphs each
   program actually shows. **fontshrink.ts** blanks unused glyphs in place

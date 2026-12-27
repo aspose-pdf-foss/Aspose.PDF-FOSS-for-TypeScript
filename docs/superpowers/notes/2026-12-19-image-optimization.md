@@ -39,6 +39,35 @@ Run `npm test -- test/optimize.test.ts test/optimize-dr.test.ts test/dedup.test.
 - Run the same options through `OptimizeAsync`. Cancellation can leave
   earlier changes in place. Reopen the original bytes before retrying.
 
+### Compare framed proof sheets
+
+Run [`priceProof`](../../../README.md#optimize-a-framed-proof-sheet)
+with `test/fixtures/fonts/LiberationSans-Regular.woff2` and then
+`fonts/LiberationSans-Regular.ttf`. Check the [embedded labels and
+frames](2026-12-19-proof-sheets-and-text.md#check-embedded-labels) on
+the input to `Optimize()`. Keep the source save in both runs.
+
+| Bytes on `696d45db`, Node 24.16.0 | WOFF2 | TTF |
+|---|---:|---:|
+| Framed PDF before optimization | 30,936 | 30,941 |
+| `dedup.bytesSaved`, 17 merged streams | 17,862 | 17,866 |
+| `compress.bytesSaved`, 12 smaller streams | 171 | 171 |
+| `report.bytesSaved` | 18,033 | 18,037 |
+| Optimized PDF with the same save options | 11,580 | 11,581 |
+| Optimized PDF with `Save({ compressed: true })` | 7,897 | 7,899 |
+
+The source save already contains a [font subset](2026-12-18-font-sourcing.md#compare-the-saved-liberation-sans-subsets).
+Both runs had an empty `fonts` list and five `skipped` entries with
+reason `shrunk program would not be smaller`. Deduplication still
+saved space. Compare both pages' `ToPixels().data` byte for byte
+against the corresponding unoptimized sheet. Both output layouts
+matched, including the last sheet's unused cells.
+
+Reopen the ordinary optimized output and run the defaults again.
+On these two files the second report showed zero merged streams,
+zero recompressed streams and zero bytes saved. The ordinary save
+lengths stayed at 11,580 and 11,581 bytes respectively.
+
 ## Measure both placements
 
 Run the README's `compressPhotos` on `buildTwoPlacementPdf().bytes` from

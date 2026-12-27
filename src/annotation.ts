@@ -854,7 +854,9 @@ export class FreeTextAnnotation extends Annotation {
    *  plain Contents. Returns false if the appearance cannot be built. */
   RegenerateAppearance(): boolean { return regenerateAppearance(this.doc, this.Dict); }
 
-  /** Resolved font name, including the PDF subset prefix when present. */
+  /** Resolved default face, including the PDF subset prefix when present.
+   *  Rich runs can select other faces. Each Tf in a generated appearance
+   *  uses that Form's own font dictionary. */
   get FontName(): string { return freeTextFont(this.doc, this.Dict, this.da().fontName).name; }
 
   /** Select a Latin Standard-14 face or a font registered with this document and
@@ -1137,8 +1139,9 @@ export class PopupAnnotation extends Annotation {
     this.touch();
   }
 
-  /** The parent markup annotation this popup belongs to (/Parent), as a typed
-   *  handle; undefined when absent. */
+  /** Resolve /Parent as a typed handle, or undefined when absent.
+   *  The parent may have been removed from the page's annotation list.
+   *  Compare its Dict with the live entries to check membership. */
   get Parent(): Annotation | undefined {
     const p = this.doc.resolve(this.Dict.get('Parent'));
     return isDict(p) ? wrapAnnotation(this.doc, p as PdfDict) : undefined;

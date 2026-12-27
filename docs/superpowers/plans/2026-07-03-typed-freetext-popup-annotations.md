@@ -3,6 +3,8 @@
 > `cu3b` · The historical `wrapTextBody` signature below predates the
 > required font key. The [FreeText builder](../notes/2026-12-18-authoring.md#freetext-appearance-fonts) now passes the key it
 > registers in the normal appearance, including for callouts.
+> [Check the local font](../notes/2026-12-18-authoring.md#compare-page-and-appearance-fonts)
+> after `SetFont`. A bound resource can use a key other than `F0`.
 
 > **For agentic workers:** REQUIRED SUB-SKILL: Use superpowers:subagent-driven-development (recommended) or superpowers:executing-plans to implement this plan task-by-task. Steps use checkbox (`- [ ]`) syntax for tracking.
 

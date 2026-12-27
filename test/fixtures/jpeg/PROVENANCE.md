@@ -281,9 +281,11 @@ now checks the byte order independently of the arithmetic image test.
 
 For `ddl`, the [six-block input](../../../docs/superpowers/notes/2026-12-17-scanned-images-and-embedded-fonts.md#arithmetic-jpeg-conditioning)
 uses `0x31` (L = 1, U = 3) and two DC differences of +8. Exchanging the
-nibbles in the encoded marker changes 63 decoded samples. This generated
-input complements the default limits in `testimgari.jpg`. Test sensitivity
-to the AC threshold separately (`ulfh`).
+nibbles in the encoded marker changes 63 decoded samples in the sixth
+block. This generated input complements the default limits in
+`testimgari.jpg`. Keep it free of restart markers. [Compare the two
+ramps and the restart controls](../../../docs/superpowers/notes/2026-12-17-scanned-images-and-embedded-fonts.md#separate-dc-and-ac-conditioning)
+for sensitivity to the AC threshold (`ulfh`) and to DC context resets.
 
 The CMYK pair guards against changes to the Adobe inversion and YCCK
 conversion. Disabling inversion in `cmyk()` changed the corner from

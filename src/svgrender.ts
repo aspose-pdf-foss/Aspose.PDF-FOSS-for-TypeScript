@@ -366,6 +366,8 @@ export class SvgSink implements RenderSink {
     // polygons come back already in device space, hence no transform here; they
     // share a winding sign, so the default nonzero rule unions them.
     const polys = strokeOutlinePolys(path, ctm, style);
+    // An empty outline (e.g. a line wholly in a dash gap) currently leaves
+    // the previous clip active. The pattern can fill that entire area (kzcu).
     if (!polys.length) return;
     const d = polys.map((p) => polyToD(p)).join('');
     let area: Rect | undefined;

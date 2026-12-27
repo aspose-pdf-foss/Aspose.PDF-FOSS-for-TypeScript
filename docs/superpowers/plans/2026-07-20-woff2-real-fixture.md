@@ -4,6 +4,10 @@
 > and [current reconstruction checks](../notes/2026-12-18-font-sourcing.md#liberation-sans-reconstruction).
 > `8me` added bounds for compact glyph packing. Compare [saved subsets](../notes/2026-12-18-font-sourcing.md#compare-the-saved-liberation-sans-subsets)
 > to see which records reach the PDF.
+> The 1,484 instruction comparisons below cover simple glyphs.
+> [Composite programs](../notes/2026-12-18-font-sourcing.md#compare-composite-instructions)
+> add 849 payloads. The [second encoder fixture](../../../test/woff2-hmtx-real.test.ts)
+> now covers transformed `hmtx` (`p6p`).
 
 > **For agentic workers:** REQUIRED SUB-SKILL: Use superpowers:subagent-driven-development (recommended) or superpowers:executing-plans to implement this plan task-by-task. Steps use checkbox (`- [ ]`) syntax for tracking.
 
@@ -272,7 +276,7 @@ therefore the ground truth. No reference sfnt is committed alongside.
 ### Why this face
 
 It is the only vendored font that exercises the hard parts of the WOFF2 `glyf`
-transform: 2620 glyphs, **1076 composites** (`compositeStream`), **1484 with
+transform: 2620 glyphs, **1076 composites** (`compositeStream`), **1484 simple glyphs with
 hinting instructions** (`instructionStream`), and **long `loca`**
 (`indexToLocFormat=1`). `StandardSymbolsPS.ttf` and `D050000L.ttf` have zero
 composites and zero instructions, so they would leave those streams untested.
@@ -680,7 +684,7 @@ Mirror the closing section of `test/fixtures/jpeg/PROVENANCE.md`, stating what t
 |---|---|
 | brotli-compressed table directory from a real encoder | the fixture as a whole |
 | `glyf` transform, `compositeStream` | 1076 composite glyphs |
-| `glyf` transform, `instructionStream` | 1484 instructed glyphs |
+| `glyf` transform, `instructionStream` | 1484 simple glyphs with instructions |
 | long `loca` (`indexToLocFormat=1`) | the fixture's rebuilt `loca` |
 | `hmtx` transform against real advances | all 2620 glyphs |
 ```

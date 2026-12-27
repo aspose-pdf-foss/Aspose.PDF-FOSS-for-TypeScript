@@ -191,7 +191,8 @@ export class Page {
     return this.CropBox;
   }
 
-  /** Bleed boundary for print production; own key only (not inheritable); falls back to CropBox. */
+  /** Page-local print bleed. An absent or malformed entry follows CropBox.
+   *  Without a declared bleed, AddPrinterMarks uses the finished boundary. */
   get BleedBox(): number[] {
     return this.ownBox('BleedBox');
   }
@@ -203,7 +204,8 @@ export class Page {
     this.doc.markModified();
   }
 
-  /** Intended finished-page boundary; own key only (not inheritable); falls back to CropBox. */
+  /** Page-local finished boundary. Falls back to CropBox even when
+   *  AddPrinterMarks uses an explicit ArtBox for the finish. */
   get TrimBox(): number[] {
     return this.ownBox('TrimBox');
   }
@@ -215,7 +217,8 @@ export class Page {
     this.doc.markModified();
   }
 
-  /** Meaningful-content boundary; own key only (not inheritable); falls back to CropBox. */
+  /** Page-local artwork boundary. An absent or malformed entry follows
+   *  CropBox independently of TrimBox and BleedBox. */
   get ArtBox(): number[] {
     return this.ownBox('ArtBox');
   }
@@ -354,6 +357,8 @@ export class Page {
   /** Remove the first matching entry from this page's /Annots by handle or
    *  live dictionary identity. After reopening, look up the handle again.
    *  Detach surviving replies and drop structure references to the annotation.
+   *  Remove linked popups separately. A surviving popup can keep its parent
+   *  and the parent's text reachable through /Parent after a full save.
    *  An absent annotation has no effect. Use Form.RemoveField to delete a
    *  field and all its widgets from the form and pages. */
   RemoveAnnotation(a: Annotation | PdfDict): void {
@@ -403,9 +408,10 @@ export class Page {
     return addWatermarkAnnotation(this.doc, this, opts);
   }
 
-  /** Add prepress trim, bleed, registration, color-bar or page information marks. The page
-   *  boxes grow around the existing artwork. Returns the annotation handles,
-   *  or an empty array for marks written directly into page content. */
+  /** Add prepress trim, bleed, registration, color-bar or page information marks.
+   *  Grow the media and, by default, the crop as needed. If the crop defines
+   *  the finish, preserve the original crop as TrimBox. Returns the annotation
+   *  handles, or an empty array for marks written directly into page content. */
   AddPrinterMarks(options: PrinterMarksOptions = {}): PrinterMarkAnnotation[] {
     return addPrinterMarks([this], options);
   }
@@ -1105,7 +1111,8 @@ export class Page {
    *  gradients. Pattern fills on outline text use a temporary glyph clip.
    *  A selected fill pattern can hide a solid text stroke in modes 1, 2, 5 and 6.
    *  Patterned strokes clip to filled outlines. An empty outline can
-   *  leave the pattern unclipped. Tiling patterns and soft masks use SVG
+   *  leave the pattern unclipped. A dashed outline can lose the join
+   *  where a closed path starts. Tiling patterns and soft masks use SVG
    *  patterns and masks. CSS handles blending and isolation. Group opacity
    *  can isolate an inner blend from the page. SVG omits the luminosity
    *  mask backdrop and treats knockout groups as ordinary groups.

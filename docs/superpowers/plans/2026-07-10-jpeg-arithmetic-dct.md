@@ -527,7 +527,9 @@ Run: `npx vitest run test/jpeg.test.ts -t "restart interval identically"`
 Expected: PASS.
 
 - [ ] **Step 5: Custom DAC test** (`ddl`). Use the two +8 DC steps below.
-  The original 16 × 16 ramp missed the reversal.
+  The original 16 × 16 ramp missed the reversal. Keep the restart
+  interval disabled. [Only the last block differs](../notes/2026-12-17-scanned-images-and-embedded-fonts.md#separate-dc-and-ac-conditioning)
+  when the writer swaps the DC limits.
 
 ```ts
 it('round-trips non-default DAC conditioning (L/U/Kx) matching baseline', () => {
