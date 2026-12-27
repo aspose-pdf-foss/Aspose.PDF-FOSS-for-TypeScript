@@ -74,7 +74,9 @@ export interface StampOptions extends DecorationOptions {
   color?: [number, number, number];
   /** Rotation in degrees, counter-clockwise about (x, y). Default 0. */
   rotate?: number;
-  /** Fill opacity in 0..1. Default 1 (no /ExtGState emitted). */
+  /** Fill opacity in 0..1. Default 1 (no /ExtGState emitted). With lower
+   *  opacity, reusing an existing graphics state can also apply its blend
+   *  mode. Check the stamp color against the page artwork. */
   opacity?: number;
   /** Which point of the baseline (x, y) anchors. Default 'left'. */
   align?: 'left' | 'center' | 'right';

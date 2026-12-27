@@ -2,7 +2,9 @@
 
 > `b3y` shipped. See the [page number and watermark example](../../../README.md#stamp-text-on-a-page)
 > and [saved content checks](../notes/2026-12-23-text-authoring-and-font-subsets.md#stamp-an-existing-page)
-> for placement on a cropped page, font reuse and removal by ID.
+> for placement on a cropped page and removal by ID. When testing reuse,
+> [reopen between stamps](../notes/2026-12-23-text-authoring-and-font-subsets.md#reopen-between-stamps)
+> and [check for an inherited blend mode](../notes/2026-12-23-text-authoring-and-font-subsets.md#check-the-stamp-color).
 >
 > `8u8`, `gnr` · The original Helvetica stamp now supports
 > [12 Latin faces](../../../README.md#measure-text-and-choose-a-font)

@@ -254,6 +254,8 @@ for the expected results across strips and frames.
 For [selected pages](docs/superpowers/notes/2026-12-19-whole-document-merge.md#selected-pages)
 (`b2p`), reopen a nonconsecutive selection and a repeated one. Compare
 page identity, inherited attributes, shared resources and link targets.
+[Repeat a labelled page with a pending mark](docs/superpowers/notes/2026-12-19-whole-document-merge.md#labels-and-marks-on-repeated-pages).
+Apply on one copy and inspect the other before applying document-wide.
 
 For whole-document merge changes, [check reopened inputs and outputs](docs/superpowers/notes/2026-12-19-whole-document-merge.md).
 Compare destination keys, attachment payloads and leading catalog settings.
@@ -538,7 +540,9 @@ values in the dataset, the saved XFA instance and the AcroForm field.
   late failure, compare the whole file and check the original handles.
 - Compare [text editing flags](docs/superpowers/notes/2026-12-18-form-template-editing.md#text-editing-flags)
   with literal PDF bits. After [editing options](docs/superpowers/notes/2026-12-18-form-template-editing.md#editing-choice-options),
-  check selection indices and display labels. Reopen and rotate a
+  check selection indices and display labels. [Remove a reopened selection](docs/superpowers/notes/2026-12-18-form-template-editing.md#remove-the-last-selection-after-reopening)
+  and compare the old handle, a fresh lookup and the saved widget.
+  Reopen and rotate a
   [push button](docs/superpowers/notes/2026-12-18-form-template-editing.md#push-button-layouts)
   and check all three appearances.
 - For appearance, export and save options, compare defaults with explicit
@@ -2026,6 +2030,9 @@ Source (`src/`):
   sorted `/I` and clamp an out-of-range `/TI`. Drop empty selections
   and leave unrelated editable combo text alone. Both methods rebuild
   widget appearances. See [the example](README.md#edit-combo-box-and-list-box-options).
+  A newly created handle starts with a null fallback. A form walk
+  can cache the field's own value in `initialV`. After deleting `/V`,
+  that value can reappear in the combo's normal appearance (`2dme`).
   **Invariant:** an `/Opt` entry is read and written in exactly one place. The
   export half is what `/V` carries and the display half is what gets drawn;
   every consumer that re-derived that grammar inline got one of the two halves
@@ -2176,6 +2183,10 @@ Source (`src/`):
   to keep their graphics state out of the stamp. Reuse matching WinAnsi
   font entries and opacity states. [Check both anchors](docs/superpowers/notes/2026-12-23-text-authoring-and-font-subsets.md#stamp-an-existing-page)
   with a nonzero CropBox origin and reopen after removing the watermark.
+  [Stamp again after a save](docs/superpowers/notes/2026-12-23-text-authoring-and-font-subsets.md#reopen-between-stamps)
+  to distinguish resource reuse from stamp identity. When `/ca` and `/CA`
+  match, `registerExtGStateIn` can also [reuse a blend mode](docs/superpowers/notes/2026-12-23-text-authoring-and-font-subsets.md#check-the-stamp-color)
+  (`w0p8`).
   **Layout (`8u8`).** Keep measurement free of glyph registration. The
   layout engine fits complete line bands and preserves the unplaced text
   or runs for reflow. Mark both paragraph ends and the last placed line
@@ -6250,6 +6261,9 @@ Source (`src/`):
   preserves a name and handles direct `/Dest` without `/A`. Keep
   [the imported-target cases](docs/superpowers/notes/2026-12-19-interactive-actions-and-stamps.md#local-links-and-uri-actions)
   separate from style edits and check numeric view operands (`2fig`).
+  [Insert a page before the target](docs/superpowers/notes/2026-12-19-interactive-actions-and-stamps.md#insert-a-page-before-the-target)
+  and read the action again. The page reference survives while its
+  one-based number changes.
   The [Phase 3 check](docs/superpowers/notes/2026-12-19-interactive-actions-and-stamps.md#phase-3-annotation-and-metadata-checks)
   (`crz`) compares stored appearances, note authorship and document metadata.
   **Watermark annotations (`r9r0.7`)** — `Page.AddWatermarkAnnotation`
@@ -6272,8 +6286,10 @@ Source (`src/`):
   `/Rect` across all quads. `offsetQuads` translates points to the local
   appearance box. `addMarkup` writes `/CA` for the 0.4 highlight default
   (`byx`) and for every explicit opacity. Default strokes omit `/CA`.
-  `installShapeAP` adds a local graphics state only below 1. Assigning
-  `Opacity` or `QuadPoints` leaves `/Rect` and `/AP` intact.
+  `addMarkup` builds the normal appearance and installs `/GS0` in its
+  resources only below opacity 1. [Overlapping quads](docs/superpowers/notes/2026-12-19-form-removal-and-flattening.md#overlapping-highlight-quads)
+  get separate fills but select a glyph once. Assigning `Opacity` or
+  `QuadPoints` leaves `/Rect` and `/AP` intact.
   **annotborder.ts** reads drawing border styles from `/BS` and legacy
   `/Border`. Copy the style dictionary when editing a shared border.
   **annotfont.ts** resolves the FreeText `/DA` font for both appearance
@@ -8708,7 +8724,9 @@ Source (`src/`):
   `blankPixels` writes opaque black regardless of marker colour.
   `encodeRgbaXObject` emits Flate RGB and a soft mask if needed.
   [Compare all columns](docs/superpowers/notes/2026-12-16-redaction-coverage.md#baseline-jpeg-redaction)
-  with the decoded source and check other draws of the original.
+  with the decoded source. For [two draws sharing the same JPEG](docs/superpowers/notes/2026-12-16-redaction-coverage.md#two-draws-of-one-baseline-jpeg),
+  check both the draw order and the resource dictionary. Their positions
+  can differ once the first draw uses a new XObject.
   **Rotated and skewed images (`66r`).** Route both XObject and inline
   edits through `coveredPixelRegion`, including the stencil path. The
   axis-aligned helper rounds outwards. For rotation and skew, each
@@ -8823,7 +8841,9 @@ Source (`src/`):
   stroke-only. `color` sets the outline. Reserve the fill and caption
   for application. Renderers and flattening use the normal appearance.
   A filled preview could hide extractable text. Flattening also consumes
-  a baked mark, so a later apply cannot find it. Run the
+  a baked mark, so a later apply cannot find it. [Compare hidden marks
+  with transparent outlines](docs/superpowers/notes/2026-12-16-redaction-coverage.md#marks-without-a-visible-outline).
+  Application checks geometry even when flattening skips the mark. Run the
   [appearance tests](test/annotdraw.test.ts) for one closed stroke per
   quad and the [consumer tests](test/redact-mark-preview.test.ts) for
   raster, SVG, flattening and application. A change to match another
@@ -8910,6 +8930,8 @@ Source (`src/`):
   both overrides before writing one to the chosen configuration. Use
   `defaultConfigIfPresent()` on read-only paths because `Default` can
   create catalog entries. Names can repeat, so keep the selected handle.
+  [Add a layer after applying an OFF preset](docs/superpowers/notes/2026-12-19-layer-removal.md#add-a-layer-after-applying-a-preset).
+  `AddLayer` only writes an override for false (`x40f`).
   **Layer visibility (`3sn`)** — Pass the original `/OC` value to
   `LayerConfig.ResolveVisibility`. Resolving a group to its dictionary
   first loses the reference needed to check `/ON` and `/OFF`. A present
@@ -9288,7 +9310,9 @@ Source (`src/`):
   in every directory. Use `appendPackBits` per row without the PDF
   RunLength end marker. Group 3 emits one-dimensional T.4 with tag 292
   set to zero. Check all frame kinds before fax encoding. Thresholding
-  and dithering belong to the renderer.
+  and dithering belong to the renderer. [Compare one packed frame](docs/superpowers/notes/2026-12-18-raster-output.md#compare-a-nine-pixel-frame)
+  across LZW, PackBits and Group 3 before checking multi-strip output
+  with [Java ImageIO](test/helpers/VerifyTiffOutput.java).
   **Invariant:** pure. Bytes in, bytes out, no `Document` and no PDF object,
   the split `svgdraw.ts`/`svgembed.ts` makes, which is what lets every rule be
   tested from hand-built samples.
@@ -9987,6 +10011,9 @@ Source (`src/`):
   original strings so the remainder preserves run boundaries without
   adding a space. Check the Unicode 16 systematic cases separately from
   the sample text and compare short prefixes with the full word.
+  [Check styled runs and embedded glyph widths](docs/superpowers/notes/2026-12-17-codecs-standards-and-loaders.md#compare-styled-runs-and-embedded-glyph-widths).
+  The four-glyph fixture needs 25.2 pt for the first two characters
+  at size 12. The layout test uses a fixed 10 pt per character.
   **Cursive attachment (`8u0`, `97x`)** — Pass the run's resolved level
   parity from `shapeSegment` to `applyGpos` and through nested lookups.
   This controls horizontal spacing. `filter.rtl` selects the vertical
@@ -10045,7 +10072,9 @@ Source (`src/`):
   in accepted ruled boxes. `segmentBlocks` tries gaps on both axes before
   falling back to one candidate. A split needs at least two tables across
   its recursive results. Sort combined grids by descending top edge, then
-  ascending left edge in the upright frame.
+  ascending left edge in the upright frame. [Compare the three column layouts](docs/superpowers/notes/2026-12-18-extraction-fidelity.md#compare-narrow-and-wide-gaps).
+  Only the largest gap per axis is tried at each step. A qualifying gap
+  between adjacent grids can lose to a wider gap inside one grid.
   **Nested tables (`84u`).** Stop `findTables` at outer grids and
   `collectNested` at the nearest child per branch. Exclude child text
   when reading the parent. [Check cell ownership](docs/superpowers/notes/2026-12-18-extraction-fidelity.md#nested-table-ownership)
@@ -10125,7 +10154,8 @@ Source (`src/`):
   ruled grid only when `rowCount > 1 || colCount > 1`. A rectangle around
   text supplies no divider. An empty two-row grid can still qualify.
   Keep this test before computing the regions excluded from whitespace
-  detection. A frame's contents can still supply an aligned text grid.
+  detection. [Repeat the quarterly results check](docs/superpowers/notes/2026-12-19-semantic-figures-and-tables.md#aligned-text-inside-a-card)
+  with and without a frame. Both must recover the same spanning header.
   `AutoTag` and untagged semantic HTML both read `page.GetTables()`.
   Filtering empty HTML cells would leave the wrong structure in the PDF.
   Keep the inset grid check in `buildRuledRegion` separate (at least
@@ -12089,6 +12119,11 @@ Source (`src/`):
   `gs`. The raster sink uses alpha directly or computes luminosity over
   the `/BC` backdrop. SVG omits that backdrop (`lm3r`). Neither sink applies
   the mask transfer function (`i20c`). [Vary each entry independently](docs/superpowers/notes/2026-12-18-page-rendering.md#soft-mask-transfer-and-backdrop-checks).
+  [Check colour and opacity independently](docs/superpowers/notes/2026-12-18-page-rendering.md#tile-colour-and-opacity).
+  A named Pattern colour space isolates the reader (`tw9i`) from
+  `graphics.ts` (`sudz`). Swap `/ca` and `/CA` on a coloured tile
+  to check raster strokes (`lr99`) and inspect the covering SVG
+  rectangle for opacity (`jd8g`).
   **Knockout (`076`)** — In `pagerender.ts`, `/K true` alone requires a
   buffer. Bracket each top-level paint with `beginKnockoutElement` and
   `endKnockoutElement`. In `raster.ts` each element sees the same initial
@@ -12120,6 +12155,10 @@ Source (`src/`):
   `composeGroup`, remove the seed with `k = α0 / αgn − α0` before applying
   group opacity. The [half-opacity square](test/fixtures/svg/PROVENANCE.md#fractional-group-alpha)
   gives `k = 1` and red 191. Dropping the correction gives 223.
+  Toggle isolation separately. Blue changes from 0 to 64 while red
+  stays at 191. For a [partly transparent backdrop](docs/superpowers/notes/2026-12-18-page-rendering.md#blend-against-a-supplied-background),
+  read α0 from the parent pixel. At α0 = αgn = 0.5 the correction
+  factor is 0.5 and straight blue changes from 51 to 102.
   **Patterned strokes (`csi`).** Both backends call `strokeOutlinePolys`.
   Emit the device-space polygons as nonzero fill geometry in the SVG
   clip. A stroke on a centreline contributes no clip area. Check
@@ -14092,6 +14131,9 @@ Source (`src/`):
   MCID can occur on different pages and one stream can be drawn repeatedly.
   Keep the page filter on each item. A Form XObject can inherit the
   enclosing MCID. An inline image has no stream for this lookup.
+  [Compare image order](docs/superpowers/notes/2026-12-19-semantic-figures-and-tables.md#check-the-order-of-a-composite-figure)
+  when a child precedes a direct MCID in `/K`. Collecting direct items
+  first can reverse the exported pictures (`5stj`).
   **Composite descriptions.** `docmodel.ts` reads `Alt ?? ActualText ?? ''`.
   `htmlsemantic.ts` assigns it to the first successful source and uses
   empty alt text on later parts. A [vector crop](src/figurecrops.ts)

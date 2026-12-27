@@ -7,6 +7,8 @@
 > on a surviving parent (`4tob`).
 
 > `ar2o`, `4nzl` · [Pending marks](../notes/2026-12-16-redaction-coverage.md#pending-marks-and-flattening) keep the content readable.
+> [Inspect marks without visible outlines](../../../README.md#find-pending-redactions).
+> Hidden marks can still remove overlapping content when applied.
 > Applying a mark that covers a widget can [remove its entire field](../../../README.md#overlapping-annotations-and-fields).
 
 > **For agentic workers:** REQUIRED SUB-SKILL: Use superpowers:subagent-driven-development (recommended) or superpowers:executing-plans to implement this plan task-by-task. Steps use checkbox (`- [ ]`) syntax for tracking.

@@ -6,6 +6,11 @@
 >
 > The [fractional-opacity check](../notes/2026-12-18-page-rendering.md#fractional-opacity-and-backdrop-removal)
 > added for `9yk` exercises the removal term where the opaque squares give zero.
+> [Compare both isolation settings](../../../README.md#check-group-isolation)
+> at half inner opacity. Red checks backdrop removal (191 versus 223)
+> and blue distinguishes non-isolated (0) from isolated (64) over opaque yellow.
+> [Vary the background alpha](../notes/2026-12-18-page-rendering.md#blend-against-a-supplied-background)
+> to check that removal uses the actual parent pixel.
 > `076` added per-element knockout for isolated and non-isolated raster groups.
 > See the [overlap checks](../notes/2026-12-18-page-rendering.md#knockout-groups).
 

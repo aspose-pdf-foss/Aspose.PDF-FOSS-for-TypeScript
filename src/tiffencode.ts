@@ -41,6 +41,7 @@ export type TiffFrame = {
   height: number;
   /** Gray, RGB and straight RGBA use one byte per channel. Bilevel is
    *  packed MSB-first, 1 = black, with each row padded to a byte.
+   *  Supply the same packed rows for LZW, PackBits and fax compression.
    *  Indexed input uses one byte per pixel at both output depths. */
   samples: Uint8Array;
 } & (

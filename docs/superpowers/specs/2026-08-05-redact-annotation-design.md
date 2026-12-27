@@ -3,8 +3,10 @@
 > `mssf`, `nmjf` · Applying a mark now handles [overlapping annotations](../notes/2026-12-16-redaction-coverage.md#overlapping-annotations-and-fields)
 > and [marks the replacement](../notes/2026-12-16-redaction-coverage.md#marker-and-overlay-tagging) when a structure tree exists.
 
-> `ar2o` · A pending mark outlines each quad. Flattening consumes the mark
-> and leaves the original content intact. See [preview checks](../notes/2026-12-16-redaction-coverage.md#pending-marks-and-flattening).
+> `ar2o` · A pending mark outlines each quad. Flattening consumes a
+> [baked mark](../notes/2026-12-16-redaction-coverage.md#pending-marks-and-flattening)
+> and leaves the original content intact. [Hidden marks and missing appearances](../notes/2026-12-16-redaction-coverage.md#marks-without-a-visible-outline)
+> can survive flattening and still apply.
 > The [page warning](../notes/2026-12-16-redaction-coverage.md#what-the-warning-can-establish)
 > checks the applied fill. Test the pending annotation through its appearance.
 

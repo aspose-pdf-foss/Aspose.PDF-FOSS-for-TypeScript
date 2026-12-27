@@ -9,7 +9,9 @@ export interface TableExtractOptions {
   /** Page-space selection. A tagged result qualifies when its outer
    *  bounds have their centre in the rectangle. Geometry estimates the
    *  page angle before applying the rectangle. In the rotated
-   *  path it selects segment midpoints and glyph box centres. */
+   *  path it selects segment midpoints and glyph box centres. For
+   *  adjacent borderless tables, pass one region per call with
+   *  structure: 'off' to infer columns separately. */
   region?: Rect;
   /** Prefer tagged tables, including authored single cells, by default.
    *  'off' uses geometry alone. Ruled grids need an interior separator.

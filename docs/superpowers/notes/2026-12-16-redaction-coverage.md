@@ -149,6 +149,33 @@ and a flattened copy.
 npm test -- test/annotdraw.test.ts test/redact-mark-preview.test.ts test/redact-annot.test.ts test/redact-apply.test.ts
 ```
 
+### Marks without a visible outline
+
+For `ar2o`, keep the handle returned by `AddRedact` in the
+[orange outline example](../../../README.md#review-a-redaction-outline).
+Use a fresh document for each row and save the review copy first.
+[`pendingRegions`](../../../README.md#find-pending-redactions) should
+report one mark in each case.
+
+Compare `ToPixels({ scale: 1 })` with the same render using
+`annotations: false`. Then flatten, save and reopen. Check the page pixels,
+the remaining marks and the count from a subsequent application.
+
+| Change to the mark | Visible outline before / after flattening | Baked | Pending after reopening | Applied after flattening |
+|---|---|---:|---:|---:|
+| None | Yes / yes | 1 | 0 | 0 |
+| `mark.Hidden = true` | No / no | 0 | 1 | 1 |
+| `mark.Flags \|= 32` (NoView) | No / no | 0 | 1 | 1 |
+| Omit the appearance with `mark.Dict.delete('AP')` | No / no | 0 | 1 | 1 |
+| Pass `opacity: 0` at creation | No / no | 1 | 0 | 0 |
+
+All five flattened copies still contain `4821`. On an independent
+copy of each original review file, direct application consumes one
+mark and leaves `REMOVED` in the page text. [Flattening](../../../src/flatten.ts)
+requires a drawable appearance. [Application](../../../src/redactapply.ts)
+collects regions by geometry. For repeated sheets, [inspect each output
+page](2026-12-19-whole-document-merge.md#labels-and-marks-on-repeated-pages).
+
 ## Overlapping annotations and fields
 
 For `mssf`, run [the overlap example](../../../README.md#check-the-replacement-in-the-structure-tree)
@@ -510,6 +537,32 @@ half of the [JPX ramp](../../../test/jpx-render.test.ts) and the JBIG2
 ```sh
 npm test -- test/redact-image.test.ts test/imageredact.test.ts test/jpeg.test.ts test/jpeg-real.test.ts
 ```
+
+### Two draws of one baseline JPEG
+
+Reuse the [same JPEG](#baseline-jpeg-redaction) in one image XObject
+named `/Im0` on a 400 × 500 page. Use these two draws in content order.
+
+```text
+q 305 0 0 185 40 100 cm /Im0 Do Q
+q 305 0 0 185 40 300 cm /Im0 Do Q
+```
+
+Call `page.Redact` once per experiment on a fresh copy. Use the white
+marker from the example. After a full save and reopen, compare the
+[placements](../../../README.md#edit-one-image-placement) and
+[image resources](../../../README.md#extract-and-replace-embedded-images).
+
+| Rectangles | Reopened `page.Images` in resource order |
+|---|---|
+| `[[40, 100, 192.5, 285]]` | Original DCT stream first, then one Flate replacement. The **first draw** uses the replacement. |
+| `[[40, 100, 192.5, 285], [40, 300, 192.5, 485]]` | Two Flate replacements. Each passes the 61-column comparison above. |
+
+Both runs retain two draws. In the first run the untouched draw still
+needs the entire 1,262-byte JPEG. Its `Decode()` result matches the
+fixture byte for byte. In the second run that byte sequence is absent
+from the saved PDF. This last check applies to this fixture only.
+Re-encoding can change bytes while preserving visible content.
 
 ## Progressive JPEG redaction
 

@@ -84,6 +84,27 @@ The LZW and PackBits inputs are 129 and 257 pixels wide by 200 high.
 The fax pages are 2689 and 2691 pixels wide by 199 high. Check the
 change in black and white runs near the strip boundary on both pages.
 
+### Compare a nine-pixel frame
+
+Run [the packed sample example](../../../README.md#compare-compression-on-the-same-pixels)
+to isolate compression from thresholding. The two rows begin at byte
+offsets 0 and 2. Compare the first nine bits of each row. The second
+byte's low seven bits are outside the image.
+
+| File | Compression (259) | T4Options (292) | Top row | Bottom row |
+|---|---:|---|---|---|
+| `lzw` | 5 | Absent | `BWWWWWWWB` | `WBBBBBBBW` |
+| `packbits` | 32773 | Absent | `BWWWWWWWB` | `WBBBBBBBW` |
+| `fax` | 3 | 0 | `BWWWWWWWB` | `WBBBBBBBW` |
+
+For each file, use `page.AddImage(bytes, [10, 10, 9, 2])` on a fresh
+Letter page. Save and reopen. At `scale: 1`, read columns 10–18 at
+`height - 12` and `height - 11` in the [pixel buffer](../../../README.md#read-pixels-from-a-rendered-page).
+Each red sample is 0 for black (B) or 255 for white (W). Keep the
+placement at native size to avoid interpolating between pixels.
+This checks the library's own round trip. The Java ImageIO check
+above independently covers multiple pages and strips.
+
 ## Verify indexed TIFF frames
 
 For `beup.1`, the [indexed tests](../../../test/tiff-indexed.test.ts)

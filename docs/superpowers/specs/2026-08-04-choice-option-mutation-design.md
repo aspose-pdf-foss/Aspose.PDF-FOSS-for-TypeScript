@@ -64,6 +64,12 @@ there and wrong the moment it is deleted: `RemoveOption` deleted `/V` and
 `Field.Value` went on returning the removed option out of the cache. Creation
 now passes `null`, since a newly created field inherits nothing.
 
+**Reopened forms (`2dme`).** The creation fix covers the original handle.
+[Removing the final selected export after a lookup](../notes/2026-12-18-form-template-editing.md#remove-the-last-selection-after-reopening)
+can still expose the cached value and write it into a combo's appearance.
+[Look up the field again](../../../README.md#refresh-a-dropdown-after-removing-its-selection)
+before regenerating the appearance or changing more options.
+
 **Three parsers for one grammar.** `/Opt` entries were being read inline in
 `Field.Options` (export half), `appearance.ts`'s `choiceEntries` (both halves)
 and nowhere reusable, while `formcreate.ts` owned the writer. `RemoveOption`

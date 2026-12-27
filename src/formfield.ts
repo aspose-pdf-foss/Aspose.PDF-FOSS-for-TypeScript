@@ -708,6 +708,9 @@ export class ChoiceField extends Field {
   /** Remove by exact export value and regenerate the appearance. Drop that
    *  selection, rebuild /I and clamp /TI if it falls past the list. Other
    *  selections and unrelated typed text on editable combos survive.
+   *  After removing the last selection on a looked-up field, look it up
+   *  again and call GenerateAppearance on the new handle. The first
+   *  handle can still report and draw its original value (2dme).
    *  A non-string throws TypeError. An unknown export throws RangeError. */
   RemoveOption(exportValue: string): void {
     if (typeof exportValue !== 'string')

@@ -314,8 +314,8 @@ function paintTiling(ctx: RenderCtx, gs: GState, pat: TilingPattern, baseCtm: Ma
   ctx.sink.beginOffscreen(region);
   try {
     const st = initialState(cellCtm);
-    // PaintType 2 (uncolored): the cell's color operators are ignored and
-    // everything paints in the current fill color (§8.7.3.1).
+    // PaintType 2 seeds both paints from the caller's fill. The scn/SCN
+    // handlers currently discard the base colour operands (tw9i).
     if (pat.paintType === 2) { st.fill = gs.fill; st.stroke = gs.fill; }
     ctx.seen.add(pat.stream.dict);
     walk({ ...ctx, resources: pat.resources ?? ctx.resources, depth: ctx.depth + 1 }, bytes, st);

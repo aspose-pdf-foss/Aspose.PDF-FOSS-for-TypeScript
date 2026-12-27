@@ -362,11 +362,25 @@ npm test -- test/gradient.test.ts test/graphics.test.ts test/graphics-gradient-r
 ## Tiling patterns
 
 The [hatch and dots example](../../../README.md#fill-and-stroke-with-tiling-patterns)
-uses one page `apply()`. Inspect `Pages[0].Resources` for two `Pattern`
-entries. The coloured hatch supplies its own colour. The uncoloured dots
-use the same pattern for a fill (`scn`) and stroke (`SCN`) with different
-RGB operands. Compare the pattern references even if the resource names
-change. Check that the uncoloured callback rejects a colour setter.
+uses one page `apply()`. Reopen the result and check for three `Pattern`
+entries. The hatch and both sets of dots carry their own colours.
+Compare the two dot streams and check the page uses the red dots for
+a fill (`scn`) and the green dots for a stroke (`SCN`).
+
+For comparison, make just one dot tile with `{ uncolored: true }`.
+Omit the colour setter inside the callback and supply the RGB triples
+as the second argument to `setFillPattern` and `setStrokePattern`.
+Both operations should now reference the same tile. Check that the
+uncoloured callback rejects a colour setter.
+
+For `sudz`, inspect the colour-space operand as well as the RGB numbers.
+[The writer](../../../src/graphics.ts) emits `/Pattern /DeviceRGB cs`
+or `CS`. [The existing test](../../../test/tiling-pattern.test.ts)
+checks that literal fill sequence. A named colour space such as
+`/PatRGB [/Pattern /DeviceRGB]` would let the stream select `/PatRGB cs`
+or `/PatRGB CS`. Use a [separately built PDF](2026-12-18-page-rendering.md#tile-colour-and-opacity)
+to test the reader. Both previews can lose the colour even with that
+resource present (`tw9i`).
 
 ## Template placement
 

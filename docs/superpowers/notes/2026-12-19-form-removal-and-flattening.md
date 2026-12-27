@@ -99,6 +99,35 @@ paints opaque black and returns `undefined` for `Opacity` because
 `/CA` is absent. See [creation](../../../src/annotation.ts) and
 [appearance generation](../../../src/annotdraw.ts).
 
+### Overlapping highlight quads
+
+On a fresh Letter page, place `'H'` at (45, 72) with `fontSize: 10`.
+Call [`AddHighlight`](../../../README.md#mark-up-text-on-a-page) once
+with the following `quads` and omit `opacity`.
+
+```ts
+const quads = [
+  10, 100, 60, 100, 10, 70, 60, 70,
+  40, 100, 90, 100, 40, 70, 90, 70,
+];
+```
+
+Save and reopen. The mark reports `Opacity === 0.4` and
+`GetMarkedText()` returns `'H'` once. Sample the blue channel above the
+letter at row `height - 90` with `ToPixels({ scale: 1 })`. Red and
+green stay at 255.
+
+| Rendering | x = 20 | x = 50 (overlap) | x = 80 |
+|---|---:|---:|---:|
+| With the annotation | 153 | 92 | 153 |
+| With `annotations: false` | 255 | 255 | 255 |
+| After flattening, saving and reopening with `annotations: false` | 153 | 92 | 153 |
+
+[`drawHighlight`](../../../src/annotdraw.ts) fills each quad separately.
+The first pass leaves 60% of the white background's blue. Two passes
+leave 36%, so `255 × 0.6 × 0.6` rounds to 92. Flattening puts the same
+paint in the page content.
+
 ## Tagged annotations and fields
 
 | Operation | Page and field checks | Structure checks |

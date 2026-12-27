@@ -2,6 +2,9 @@
 
 > For `ac0`, see [default and named visibility](../notes/2026-12-19-layer-removal.md#default-and-named-visibility)
 > and the [preset example](../../../README.md#change-layer-visibility).
+> A preset's base state also applies to groups added later.
+> [Check a new layer after applying Print](../notes/2026-12-19-layer-removal.md#add-a-layer-after-applying-a-preset)
+> with an explicit visibility override (`x40f`).
 
 > `10p` added cleanup of indirect page membership dictionaries.
 > `lzf` covers [direct page references](../notes/2026-12-19-layer-removal.md#check-a-direct-layer-reference).

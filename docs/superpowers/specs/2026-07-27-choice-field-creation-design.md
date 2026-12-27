@@ -35,6 +35,8 @@ Out of scope, deliberately:
 - **[Option-list mutation](2026-08-04-choice-option-mutation-design.md)**
   shipped in `as76`. Both kinds of `ChoiceField` now support
   [appending and removing exports](../../../README.md#edit-combo-box-and-list-box-options).
+  [Check a newly created field and a reopened one](../notes/2026-12-18-form-template-editing.md#remove-the-last-selection-after-reopening)
+  separately after clearing the final selection.
 - **`/TI`** (index of the first visible option). The list-box renderer honours
   it, but it is viewer-managed scroll state rather than authored content.
 - **`/Ff` Sort and CommitOnSelChange.** Nothing reads them today.

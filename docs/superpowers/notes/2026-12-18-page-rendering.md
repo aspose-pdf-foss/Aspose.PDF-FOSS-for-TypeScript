@@ -219,6 +219,44 @@ uses `/BC` for the uncovered part of a luminosity mask. The [SVG writer](../../.
 selects the mask type without adding that backdrop. Neither evaluates
 the soft mask's `/TR`. See the [output comparison](../../../README.md#compare-patterns-and-soft-masks).
 
+### Tile colour and opacity
+
+Use [`buildSvgPdf`](../../../test/helpers/build-svg-fixtures.ts) to check
+an imported pattern independently of [pattern authoring](2026-12-18-authoring.md#tiling-patterns).
+On a 100 × 100 page register `/PatRGB [/Pattern /DeviceRGB]` under
+`/ColorSpace` and `/P0` under `/Pattern`. Give the tile `/PaintType 2`,
+a 10 × 10 box and steps of 10. Its entire drawing is `0 0 10 10 re f`.
+Use this page content.
+
+```text
+/PatRGB cs 1 0 0 /P0 scn 0 0 100 50 re f
+/PatRGB CS 0 1 0 /P0 SCN 20 w 0 70 m 100 70 l S
+```
+
+At scale 1, expect red at (25, 75) and green at (25, 35). Both samples
+were grey (128, 128, 128) and both SVG patterns contained `#808080`
+on `492ffa2f` (`tw9i`). [The interpreter](../../../src/pagerender.ts)
+discards the colour operands when it reads the pattern name.
+
+For opacity, keep the solid blue **coloured** tile in `strokePatternPdf()`.
+Add `/ExtGState << /G << /ca 1 /CA 0.5 >> >>` to the page resources
+and prepend `/G gs` to the page stream. Sample (50, 50) over white.
+
+| Fill alpha `/ca` | Stroke alpha `/CA` | Expected stroke RGB | Observed raster RGB |
+|---|---|---|---|
+| 1 | 0.5 | (128, 128, 255) | (0, 0, 255) |
+| 0.5 | 1 | (0, 0, 255) | (128, 128, 255) |
+| 0.5 | 0.5 | (128, 128, 255) | (128, 128, 255) |
+
+[The rasterizer](../../../src/raster.ts) uses fill alpha for both
+operations (`lr99`). For the last row, also replace the stroke with
+`/G gs /Pattern cs /P0 scn 0 0 100 100 re f`. Both raster samples
+are light blue. In both [SVG outputs](../../../src/svgrender.ts) the
+tile is opaque and the rectangle using it has no opacity attribute
+(`jd8g`). These checks inspect markup and raster pixels. The
+[stored browser images](../../../test/fixtures/svg/PROVENANCE.md#covers)
+do not exercise these combinations.
+
 ### Patterned stroke clips
 
 For `csi`, run `strokePatternPdf()` from the [pattern fixtures](../../../test/helpers/build-transparency-fixtures.ts).
@@ -280,13 +318,21 @@ For `bbu` and `9yk`, sample (100, 100) using [the RGB helper](../../../README.md
 Both non-isolated groups paint cyan with Multiply over opaque yellow,
 then apply group opacity 0.5. The difference is the **inner** opacity.
 
-| Fixture | Inner opacity | Group-only alpha αgn | Removal factor k | Expected RGB |
-|---|---|---|---|---|
-| `nonIsolatedBlendGroupPdf(false)` | 1 | 1 | 0 | (128, 255, 0) |
-| `fractionalAlphaRemovalGroupPdf(false)` | 0.5 | 0.5 | 1 | (191, 255, 0) |
+| Builder | Inner opacity | Group-only alpha αgn | Removal factor k for `false` | Non-isolated (`false`) RGB | Isolated (`true`) RGB |
+|---|---|---|---|---|---|
+| `nonIsolatedBlendGroupPdf` | 1 | 1 | 0 | (128, 255, 0) | (128, 255, 128) |
+| `fractionalAlphaRemovalGroupPdf` | 0.5 | 0.5 | 1 | (191, 255, 0) | (191, 255, 64) |
 
-In the second case the buffer starts yellow. After the inner blend its
-red channel is 0.5. With backdrop alpha α0 = 1, the removal factor
+Call each builder once with `false` and once with `true`. The outside pixel
+(20, 20) stays yellow (255, 255, 0) in all four renders. The isolated
+square contributes cyan, so its blue channel measures the effective
+opacity. With the yellow backdrop in the blend, blue stays zero. The
+[raster test](../../../test/raster-transparency.test.ts) checks both
+opaque variants and the non-isolated fractional case. The isolated
+fractional result is a manual control using `ToPixels({ scale: 1 })`.
+
+In the non-isolated fractional case the buffer starts yellow. After the
+inner blend its red channel is 0.5. With backdrop alpha α0 = 1, the removal factor
 `k = α0 / αgn − α0` is 1. Removing the backdrop gives
 `0.5 + (0.5 − 1) × 1 = 0` red. Compositing at `0.5 × 0.5 = 0.25`
 over yellow leaves 0.75 red, which rounds to 191.
@@ -296,6 +342,29 @@ to 223 red. See the [recorded mutation](../../../test/fixtures/svg/PROVENANCE.md
 The fractional case checks the rasterizer. SVG group opacity can isolate
 the inner blend, so the [full-opacity pair](#group-isolation) checks a
 different property.
+
+### Blend against a supplied background
+
+To vary the backdrop without changing either opacity, copy
+[`fractionalAlphaRemovalGroupPdf`](../../../test/helpers/build-transparency-fixtures.ts)
+and replace the page's `content` with `'q /GS0 gs /Fm0 Do Q'`. This removes
+the opaque yellow rectangle that would hide the caller's background.
+Render each isolation setting with `page.ToPixels({ scale: 1, background })`.
+Read **four** bytes at `100 * stride + 4 * 100` for straight RGBA.
+
+| `background` | Non-isolated | Isolated |
+|---|---|---|
+| `'transparent'` | (0, 255, 255, 64) | (0, 255, 255, 64) |
+| `[1, 1, 0, 0.5]` | (153, 255, 51, 159) | (153, 255, 102, 159) |
+| `[1, 1, 0, 1]` | (191, 255, 0, 255) | (191, 255, 64, 255) |
+
+In the middle row the non-isolated group has α0 = αgn = 0.5, so
+`k = 0.5`. The square contributes 0.25 alpha and the background
+contributes `0.75 × 0.5`. Their sum is 0.625. Multiply leaves half the
+square's blue, so straight blue is `0.25 × 0.5 / 0.625 = 0.2`, or 51.
+Compositing a transparent render onto yellow afterward retains the
+full blue contribution, as in the isolated column. At (20, 20) both
+renders leave the background unchanged, (255, 255, 0, 128).
 
 ## Knockout groups
 

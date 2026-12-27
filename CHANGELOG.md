@@ -484,7 +484,9 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 - **[Group 3 bilevel TIFF export](README.md#choose-tiff-compression).** Set `mode: 'bilevel'` and `compression: 'g3'`
   on page or document exports for importers that require one-dimensional CCITT
   T.4. Java ImageIO verified Compression 3, T4Options 0 and every scanline of two
-  odd-width pages, including the transition between strips. (cb4g.2)
+  odd-width pages, including the transition between strips.
+  [Compare the same packed rows](docs/superpowers/notes/2026-12-18-raster-output.md#compare-a-nine-pixel-frame)
+  across Group 3, LZW and PackBits. (cb4g.2)
 
 - **[LZW and PackBits TIFF export](README.md#choose-tiff-compression).** Use `compression: 'lzw'` or
   `compression: 'packbits'` with `page.ToImage({ format: 'tiff', ... })` or
@@ -4764,7 +4766,16 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 - **Reusable templates** — `doc.NewTemplate(w, h)` plus `PlaceOn`, so a letterhead or [repeated SVG logo](README.md#reuse-an-svg-on-several-pages) is drawn once and stored once however many pages carry it. This library builds Form XObjects in eight places — `compose.ts` for `StampWith`/`Overlay`/`NUp`, seven in `svgdraw.ts`, plus field appearances and soft-mask groups — and exposed no way for a caller to author one. The shape that made it cheap: a template's `page` is a real `Page` over a dict that is **never allocated and never linked into the page tree**, so `AddText`, `AddImage`, `AddTable`, `Graphics()` and `AddSVGObject` all work on it unchanged and the feature needed no content-target refactor — the counterpart of the resource-target seam tiling patterns required. An unplaced template therefore costs nothing in the saved file, not because a sweep removes it but because there was never an object to sweep. The first `PlaceOn` converts contents plus resources into the form and **freezes** the template; drawing into it afterwards throws, because silently ignoring the edit reads as the drawing call being broken. A caller who stashed the page reference before placing defeats that getter, so the build records the content length and a later placement refuses a stale one — measured, the two guards redden disjoint cases. Placement takes `fit` (`'stretch'`/`'contain'`), `opacity`, `rotation` about the rect's origin as `AddText` takes, and the usual `tag`/`alt`/`artifact` marking. Underneath, the uniform-fit arithmetic that N-up had inlined became `containMatrix` in `text.ts` with one owner — and the case that pins it was written **first**, because the existing N-up suite could not: its scale-to-fit test puts a 200x100 source into a 200x100 cell, where the scale is 1 and the centring offset is 0, so a per-axis stretch produces identical numbers there and reddens the new case alone. Logical structure inside a template is not supported and is documented rather than detected. (`lucg.3`)
 
-- **Tiling patterns can be authored** — `doc.NewTilingPattern(w, h, draw, opts?)` plus `setFillPattern`/`setStrokePattern`, closing a gap that ran one way through the whole stack: `svgdraw.ts` has always *built* a `PatternType 1` dict for SVG import, both renderers read one (colored and uncolored alike), and `glyphusage.ts`/`imageusage.ts` scan them — while `graphics.ts` could register a shading pattern and nothing else. The tile is painted by a callback into a builder scoped to tile space, so every existing vector primitive works inside it unchanged. Options are `xStep`/`yStep` (defaulting to the tile size, so larger leaves gaps and smaller overlaps) and `x`/`y`/`rotation` to place the lattice, which is pinned to the page's default user space and ignores the CTM exactly as a gradient's ramp is — a `transform()` moves the shape, not the tiling. `{ uncolored: true }` emits a `PaintType 2` tile carrying shape only, so one hatch serves every colour. Two decisions are worth naming. Colored and uncolored are **distinct types**, so the overloads make the colour argument required exactly when it is needed and rejected when it is not; a single optional argument would have been required half the time and silently ignored the other half. And an uncolored tile **throws** on colour operators rather than emitting bytes a viewer ignores — a silent no-op there reads as a rendering bug rather than a mistake. Underneath, `pagecontent.ts`'s four `register*` helpers gained resource-target variants so a registration inside a tile lands in the tile's own `/Resources`, and `PageGraphics` split into a `VectorGraphics` base plus the page-bound half: a tile callback holds the base, which has no `apply()`, so a tile builder cannot splice itself into a page. That refactor claimed byte-identity for existing callers and **nothing in the suite checked it**, which is why `test/graphics-identity.test.ts` was written and recorded first. (`lucg.2`)
+- **[Author a tiling pattern](README.md#fill-and-stroke-with-tiling-patterns)** —
+  `doc.NewTilingPattern(w, h, draw, opts?)` gives the callback a
+  `VectorGraphics` builder scoped to the tile. Select the result with
+  `setFillPattern` or `setStrokePattern` and call `apply()` on the page
+  builder. The steps default to the tile size. Place the grid with
+  `x`, `y` and `rotation` independently of the path transform.
+  Coloured tiles carry their own paint. With `uncolored: true`, the
+  callback rejects colour setters and the pattern selection requires
+  RGB. [Check colour-space selection](docs/superpowers/notes/2026-12-18-authoring.md#tiling-patterns)
+  when sharing an uncoloured tile between paints. (`lucg.2`)
 
 - **Authored tables span rows** — `addCell(text, { rowSpan })` beside the `colSpan` the table has had since it shipped, closing a gap that ran one way through the whole stack: `structattr.ts` already encoded `/RowSpan`, and `tablegrid.ts`, `tablestruct.ts`, `tablemodel.ts` and `docxtable.ts` already read it, so a tagged PDF carrying a vertical span extracted correctly and could not be re-authored. Rows below a spanning cell omit the covered cells, as HTML does. What made this one piece of work rather than three is that the horizontal cursor walk existed in **three copies** — `contentWidths`, `measure` and `placeRows` — each with its own idea of which column a cell landed in; they are now reads of one pure occupancy grid (`tablespan.ts`), which is also exactly what a disagreement between measuring and painting would have looked like. Four decisions here are ones a plausible-looking wrong implementation still satisfies, so each is fenced by a case that reddens alone. A spanning cell's height shortfall goes entirely to the **last** row it covers, never spread across them, or a plain cell ends up floated in a box taller than its own content asked for. Overlapping spans are visited in order of **last covered row**, because satisfying the earlier-ending one first lets the longer one measure against the already-enlarged rows — reversed, the two each allocate the same height, measured as 30pt of over-allocation on a three-row fixture. A `rowSpan` group is **atomic** across a page or column break: both pagination loops back off to the last cut that slices no span, and a group taller than the page falls through to the same draw-it-anyway path an oversized row already takes, introducing no new error. And both clamps — to the table's last row, and to the repeating-header block a continuation reprints — are silent but *observable*, because `/RowSpan` states the clamped value rather than the requested one. One thing found by mutation rather than reasoning, and recorded in the test: the column count moving from the widest row's `Σ colSpan` to the grid's `max(col + colSpan)` is **not** pinned by a row whose columns are all inherited, since the count is a max over rows and the row above already supplies it — what pins it is a cell *pushed right* by an inherited span. `AutoTag` still writes no `RowSpan`: inferring one from geometry is a question about the detectors, not about the authoring model. (`lucg.1`)
 
@@ -4845,7 +4856,8 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 - **Form editing** — [`AddOption` and `RemoveOption`](README.md#edit-combo-box-and-list-box-options)
   edit combo and list box options by export value and refresh the displayed
-  labels and selection (`as76`). [`Form.RemoveField`](README.md#remove-a-field)
+  labels and selection (`as76`). [Refresh a reopened dropdown](README.md#refresh-a-dropdown-after-removing-its-selection)
+  if the removed selection still appears. [`Form.RemoveField`](README.md#remove-a-field)
   removes a terminal field, all its widgets and newly empty parent branches
   (`4nzl`). Text fields gained [file selection and rich text](README.md#create-file-selection-and-rich-text-fields)
   with separate plain and XHTML values. All field types gained
@@ -4884,6 +4896,8 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   Raster and SVG render tiling patterns, alpha and luminosity masks,
   separable and non-separable blends and group opacity. Raster output
   uses the luminosity mask's backdrop colour. Both ignore mask transfer functions.
+  [Tile colour and opacity](docs/superpowers/notes/2026-12-18-page-rendering.md#tile-colour-and-opacity)
+  can differ from solid path paint.
   [Group opacity](README.md#check-group-opacity) now applies once even
   when `/I` is absent or false. Two opaque red squares at group opacity
   0.5 over white used to darken to (255, 64, 64) in the overlap.
@@ -4894,7 +4908,9 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   non-isolated groups with inner blends the rasterizer
   seeds the buffer from the backdrop and removes that contribution before
   applying group opacity. The [fractional-opacity check](docs/superpowers/notes/2026-12-18-page-rendering.md#fractional-opacity-and-backdrop-removal)
-  measures the effect on a translucent cyan square over yellow.
+  measures red 191 for a translucent cyan square over yellow. Skipping
+  removal raises it to 223. The renderer also accounts for the
+  [alpha of the page background](docs/superpowers/notes/2026-12-18-page-rendering.md#blend-against-a-supplied-background).
   [Knockout groups](README.md#check-knockout-transparency) with `/K true`
   also require a buffer. The rasterizer handles isolated and non-isolated
   knockout with [limits at edges and on transparent paints](docs/superpowers/notes/2026-12-18-page-rendering.md#knockout-limits).
@@ -4979,8 +4995,8 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   and `MeasureText` for bidi reordering, Arabic joining and OpenType layout.
   With or without shaping, [wrapped blocks](README.md#wrap-text-without-spaces)
   use UAX #14 opportunities inside words wider than the box. CJK text can
-  continue in the next box without an inserted space. An unbreakable
-  sequence can still overflow.
+  continue in the next box without an inserted space. [Styled runs](README.md#continue-a-word-across-styled-runs)
+  retain their colours across a break. An unbreakable sequence can still overflow.
   The built-in engine supports class-based contextual lookups, cursive
   attachment and mark-to-ligature positioning. It uses Unicode 16 data,
   with UAX #9 and #14 conformance tests.
@@ -4997,7 +5013,8 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   handles [baseline](README.md#redact-part-of-a-baseline-jpeg) and
   [progressive JPEGs](README.md#redact-part-of-a-progressive-jpeg) and
   DCT-encoded soft masks. It clears covered pixels to opaque black and
-  uses Flate to avoid another lossy JPEG pass.
+  uses Flate to avoid another lossy JPEG pass. An [untouched draw](docs/superpowers/notes/2026-12-16-redaction-coverage.md#two-draws-of-one-baseline-jpeg)
+  can retain the complete original JPEG.
   [Inline images](README.md#redact-part-of-an-inline-image) stay inline after
   a partial edit. Check [other placements](README.md#check-two-placements-of-an-inline-image)
   and [named RGB spaces](docs/superpowers/notes/2026-12-16-redaction-coverage.md#named-inline-colour-spaces)
@@ -5025,6 +5042,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 - **[Optional content (layers / OCG)](README.md#change-layer-visibility)** —
   List layers and change their visibility in the default view or a named
   configuration. Editing a preset leaves the default view unchanged.
+  Applying one also copies its [fallback for new layers](README.md#add-layers-and-assign-content).
   Create layers, bind content and [evaluate nested visibility expressions](README.md#check-a-visibility-expression).
   In a membership dictionary, `/VE` takes precedence over `/P`.
   [Removing a layer](README.md#remove-a-layer-and-its-content)
@@ -5048,7 +5066,9 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   then looks for ruling lines and aligned text. A top-level ruled grid
   needs an interior separator so a framed callout can remain ordinary
   content. [Stacked and side-by-side borderless tables](README.md#read-several-tables-on-one-page)
-  can appear alongside ruled grids. The detector supports [nested tables](README.md#walk-nested-tables) and
+  can appear alongside ruled grids. [Separate nearby grids by region](README.md#separate-nearby-tables-by-region)
+  when a narrow gap looks like a column boundary.
+  The detector supports [nested tables](README.md#walk-nested-tables) and
   [uniformly rotated layouts](README.md#map-a-rotated-table-to-the-page).
   Rotated grids report their angle in radians and keep their cell
   rectangles in upright coordinates. Axis-aligned geometry can also
@@ -5144,6 +5164,8 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 - **Annotations and XMP metadata** — [Typed handles](README.md#create-edit-and-remove-a-note) support creating, editing
   and deleting notes, stamps, links, FreeText, popups and path annotations.
+  [Local GoTo links](README.md#add-and-inspect-links) follow the target
+  page after insertion. URI links keep the supplied address. (`c9p`)
   [Rubber stamps](README.md#add-a-rubber-stamp-annotation) can carry
   a named caption, custom text or an embedded image.
   [FreeText callouts](README.md#add-a-freetext-callout-and-popup) draw a
@@ -5152,8 +5174,9 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   [Text markup](README.md#mark-up-text-on-a-page) supports highlights,
   underlines, strikeouts and squiggly underlines. Several quadrilaterals
   can share one comment and one normal appearance. Highlights default
-  to 0.4 opacity so the fill leaves the text visible. Strokes remain
-  opaque by default. All four accept an explicit opacity. `GetXmp` reads the
+  to 0.4 opacity. [Overlapping quads](docs/superpowers/notes/2026-12-19-form-removal-and-flattening.md#overlapping-highlight-quads)
+  receive multiple fills. Strokes remain opaque by default. All four
+  accept an explicit opacity. `GetXmp` reads the
   catalog metadata packet. `SetXmp` and `SetMetadata` [mirror updates](README.md#mirror-document-properties)
   to eight shared fields between XMP and `/Info`. [ClearMetadata](README.md#clear-document-metadata)
   unlinks both document entries. (`tum`, `pjo`, `82t`, `82q`, `q8t`, `vpm`, `byx`, `i1p`, `g6p`, `ur5`)
@@ -5161,8 +5184,9 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 - **[Text stamping](README.md#stamp-text-on-a-page) and vector drawing.**
   `Page.AddText` places page numbers and rotated watermarks while keeping
   existing content. `Page.MeasureText` gives the advance in points.
-  Repeated stamps on one page reuse matching Helvetica and opacity
-  resources. `PageGraphics` uses the same helpers to register resources
+  Repeated stamps on one page [reuse matching Helvetica and opacity resources](docs/superpowers/notes/2026-12-23-text-authoring-and-font-subsets.md#reopen-between-stamps).
+  Existing opacity states can also [affect stamp color](docs/superpowers/notes/2026-12-23-text-authoring-and-font-subsets.md#check-the-stamp-color).
+  `PageGraphics` uses the same helpers to register resources
   and add content streams. (`b3y`)
 
 - **[Content streams](README.md#parse-and-serialize-content-streams) and extraction** —
@@ -5206,7 +5230,9 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   remove and reorder pages, and combine documents with `Merge` or `Append`.
   `Split` creates one document per page. [`ExtractPages`](README.md#extract-selected-pages)
   copies a one-based selection into one document, preserving order and
-  repeated pages. [Editing MediaBox or CropBox](README.md#set-the-page-boundaries)
+  repeated pages. [Explicit labels](README.md#identify-repeated-pages-by-position)
+  follow each copy. Unlabelled pages use their new positions.
+  [Editing MediaBox or CropBox](README.md#set-the-page-boundaries)
   overrides an inherited value on one page without moving its content.
   BleedBox, TrimBox and ArtBox each default to the visible crop.
   Explicit print boxes [keep their coordinates](README.md#check-pdfx-after-changing-page-boundaries)
@@ -5243,8 +5269,10 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 - **[Pending redaction marks](README.md#review-a-redaction-outline).**
   The normal appearance outlines each quad so reviewers can still see
   the original text. The fill and caption take effect on application.
-  Flattening bakes the outline and consumes the mark while the text
-  remains extractable. Apply approved marks before flattening.
+  Flattening a visible mark with an appearance bakes the outline and
+  consumes the mark while the text remains extractable. [Hidden marks](README.md#find-pending-redactions)
+  can survive flattening and still apply. Review and apply approved
+  marks before flattening.
   ([`ar2o`](docs/superpowers/notes/2026-12-16-redaction-coverage.md#pending-marks-and-flattening))
 
 ### Fixed
@@ -5304,7 +5332,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   even for open windows. Baking a parent also removes its popup from the
   page without counting an extra draw. (`vdp`)
 
-- **HTML export mishandled some tables and figures.** `Table.toHtml` emitted invalid `scope` and `headers` values, and semantic HTML skipped tagged tables when only their cells carried page references. The exporter now builds each table directly from its structure element. Untagged ruled page furniture emitted empty tables, and `/Figure` emitted an `<img>` with no `src`. (`tqw`, [`6g6o`](docs/superpowers/notes/2026-12-19-semantic-figures-and-tables.md#tagged-tables-without-a-page-reference), [`b96c`](docs/superpowers/notes/2026-12-19-semantic-figures-and-tables.md#ruled-cards-and-tables), [`btqp`](docs/superpowers/notes/2026-12-19-semantic-figures-and-tables.md#tagged-figure-sources))
+- **HTML export mishandled some tables and figures.** `Table.toHtml` emitted invalid `scope` and `headers` values, and semantic HTML skipped tagged tables when only their cells carried page references. The exporter now builds each table directly from its structure element. A rectangle alone no longer creates a table in extraction, AutoTag or semantic HTML. [Aligned rows inside a frame](docs/superpowers/notes/2026-12-19-semantic-figures-and-tables.md#aligned-text-inside-a-card) can still form a table. Tagged figures now include encodable image sources. [Mixed direct and child images](docs/superpowers/notes/2026-12-19-semantic-figures-and-tables.md#check-the-order-of-a-composite-figure) can appear out of order. (`tqw`, [`6g6o`](docs/superpowers/notes/2026-12-19-semantic-figures-and-tables.md#tagged-tables-without-a-page-reference), [`b96c`](docs/superpowers/notes/2026-12-19-semantic-figures-and-tables.md#ruled-cards-and-tables), [`btqp`](docs/superpowers/notes/2026-12-19-semantic-figures-and-tables.md#tagged-figure-sources))
 
 - **Annotations could expose redacted text.** Notes retained their contents
   and could draw over the marker. `Redact`, `RedactText` and `ApplyRedactions`

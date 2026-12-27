@@ -86,7 +86,7 @@ for `as76`. Check [the option parser](../../../src/choiceopt.ts) and
 |---|---|
 | Append `fr` with display label `France` | `Options` ends in `fr`. The appearance shows `France`. Existing selections stay put. |
 | Remove selected `us` before selected `gb` | `/V` retains `['gb']` and `/I` becomes `[0]`. The United Kingdom row remains highlighted. |
-| Remove the final selected export | `/V` and `/I` disappear. `Value` reads as an empty string. |
+| Remove the final selected export | `/V` and `/I` disappear. A fresh lookup reads an empty string. Check a [previously opened field](#remove-the-last-selection-after-reopening) separately. |
 | Shorten a scrolled list past its first visible row | `/TI` moves to the last available row. Empty the list and check that `/TI` disappears. |
 | Remove `Medium` from the editable combo | The typed value `Custom` survives. |
 
@@ -94,6 +94,40 @@ Try a duplicate export, a display label in place of its export, an empty
 addition and a non-string removal key. Check that the option list is
 unchanged. Compare [inventory snapshots](../../../test/field-inventory.test.ts)
 before and after a successful edit.
+
+### Remove the last selection after reopening
+
+For `as76`, compare a handle returned by field creation with one obtained
+through `doc.Form.Get('code')` after saving and reopening. The
+[creation tests](../../../test/form-create.test.ts) exercise the first
+path. Use these options for the second path.
+
+```ts
+const code = doc.Form.AddComboBox({
+  name: 'code', page: 1, rect: [72, 600, 272, 660],
+  options: ['A', { export: 'B', display: 'Bravo' }, 'C'], value: 'B',
+});
+```
+
+Save the fixture before editing. On a reopened copy, hold the field
+returned by `Get`, narrow it to `ChoiceField` and call `RemoveOption('B')`.
+The [field walk](../../../src/form.ts) passes the effective value into
+[the handle](../../../src/formfield.ts). After it deletes the field's own
+`/V`, that handle can fall back to the original value (`2dme`). Read `doc.Form`
+again for the second lookup. A retained `Form` caches the field list.
+
+| Observation on `a993bac6` | Result |
+|---|---|
+| Options and dictionary | Exports A and C, no `/V` or `/I` |
+| Original lookup versus a new `doc.Form.Get('code')` | `'B'` versus `''` |
+| Saved value versus text rendered by `ToSvg()` | Empty value, but the widget shows the export B |
+| [Regenerate on a fresh handle](../../../README.md#refresh-a-dropdown-after-removing-its-selection) before saving | Empty value and no B in the widget |
+
+Repeat with a list box on a fresh copy. The stale handle still reads
+B, even though only A and C appear in the list. On that same handle,
+call `AddOption('B')` then `RemoveOption('A')`. After reopening, the
+list contains C and B with `/I [1]` despite the missing `/V`. Check the
+indices separately from the visible labels.
 
 ## Missing checkbox and radio states
 

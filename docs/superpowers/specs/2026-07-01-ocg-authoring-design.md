@@ -1,5 +1,9 @@
 # OCG Authoring (hz2) — Design
 
+> [Adding a layer after applying a preset](../notes/2026-12-19-layer-removal.md#add-a-layer-after-applying-a-preset)
+> checks the assumption below that the default base state is ON.
+> With OFF, set `layer.Visible = true` explicitly after creation (`x40f`).
+
 > `10p` added cleanup of indirect page membership dictionaries after layer deletion.
 > See the [membership and removal checks](../notes/2026-12-19-layer-removal.md).
 

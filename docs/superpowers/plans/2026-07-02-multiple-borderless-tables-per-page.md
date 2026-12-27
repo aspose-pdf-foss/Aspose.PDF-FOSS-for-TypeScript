@@ -3,6 +3,9 @@
 > For `ajj`, see the [current segmentation checks](../notes/2026-12-18-extraction-fidelity.md#multiple-tables-on-one-page).
 > [`tablestream.ts`](../../../src/tablestream.ts) now owns whitespace detection.
 > [`table.ts`](../../../src/table.ts) combines it with ruled grids.
+> The current detector considers the largest gap on each axis per block.
+> [Compare nearby grids](../notes/2026-12-18-extraction-fidelity.md#compare-narrow-and-wide-gaps)
+> before using [separate page regions](../../../README.md#separate-nearby-tables-by-region).
 
 > **For agentic workers:** REQUIRED SUB-SKILL: Use superpowers:subagent-driven-development (recommended) or superpowers:executing-plans to implement this plan task-by-task. Steps use checkbox (`- [ ]`) syntax for tracking.
 

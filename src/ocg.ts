@@ -552,6 +552,8 @@ export class LayerConfig {
     protected readonly oc: OptionalContent,
   ) {}
 
+  /** Fallback for layers absent from both /ON and /OFF. Only /OFF
+   *  reads as 'OFF'. Changing this value preserves explicit overrides. */
   get BaseState(): 'ON' | 'OFF' {
     const b = this.doc.resolve(this.Dict.get('BaseState'));
     return isName(b) && b.name === 'OFF' ? 'OFF' : 'ON';
@@ -849,7 +851,8 @@ export class LayerConfig {
 export interface AddLayerOptions {
   /** Nest the new layer under this one in /D /Order. Default: top level. */
   parent?: Layer;
-  /** Default-config visibility. Default: true. */
+  /** False explicitly hides the new layer. With an OFF base state, set
+   *  Layer.Visible to true after creation to force it on (x40f). */
   visible?: boolean;
   /** /Intent name(s). Default: 'View' (implicit when /Intent absent). */
   intent?: string | string[];
@@ -1018,6 +1021,8 @@ export class OptionalContent {
     this.doc.markModified();
   }
 
+  /** Register a group and add it to the default panel order. Named
+   *  configurations use their own base state until explicitly edited. */
   AddLayer(layerName: string, opts: AddLayerOptions = {}): Layer {
     const p = this.ensureOcProps();
     const dict: PdfDict = new Map<string, PdfObject>([

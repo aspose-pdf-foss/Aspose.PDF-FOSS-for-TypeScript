@@ -42,6 +42,33 @@ assigns the description after discarding failed encodings. For a
 [bundle](../../../test/export-bundle.test.ts), resolve the relative source
 against the returned files instead of looking for a data URI.
 
+### Check the order of a composite figure
+
+Run [`exportPair`](../../../README.md#keep-figures-and-descriptions-together-in-html)
+with [the baseline JPEG](../../../test/fixtures/jpeg/synth-rgb444-baseline.jpg)
+first and [the progressive JPEG](../../../test/fixtures/jpeg/testorig-prog.jpg)
+second. Vary only the `tag` in each `AddImage` call. Each
+`pair.Append('Span')` creates a new child immediately before the draw.
+
+| First tag | Second tag | JPEGs in semantic HTML |
+|---|---|---|
+| `pair` | `pair` | Baseline, progressive |
+| `pair` | `pair.Append('Span')` | Baseline, progressive |
+| `pair.Append('Span')` | `pair.Append('Span')` | Baseline, progressive |
+| `pair.Append('Span')` | `pair` | Progressive, baseline (`5stj`) |
+
+After saving and reopening, decode each base64 payload in the document
+and page HTML and compare it with the input files. In the last row, the figure's
+`/K` lists the child first and MCID 1 second. The child holds MCID 0.
+[`collectImages`](../../../src/figurecontent.ts) visits direct items before
+children, so the second picture comes first and receives the description.
+Both image counts and alt counts still look correct.
+
+For a separate page-filter check, move the second draw in the second row
+to a new page. The full document describes the first part once. Each page
+fragment has one image with the figure description, even if the two pages
+reuse the same MCID.
+
 ## Tagged tables without a page reference
 
 For a new table, [author the tags directly](../../../README.md#tagged-tables).
@@ -142,6 +169,23 @@ Check the [geometry tests](../../../test/table.test.ts), [tagged tables](../../.
 and [AutoTag tests](../../../test/autotag-tables.test.ts) independently.
 Filtering empty cells in the HTML serializer would still leave unwanted
 structure in the PDF and would miss a card that contains text.
+
+### Aligned text inside a card
+
+Run [the quarterly results example](../../../README.md#detect-a-borderless-table)
+twice. In the second copy draw a rectangle at (10, 215) with width 160
+and height 65 before placing the text. Save and reopen each copy, then
+read the page before calling `AutoTag()`.
+
+| Check | With or without the frame |
+|---|---|
+| `GetTables({ structure: 'off' })` | One 3 × 2 table. The first cell spans both columns. |
+| `ToHtml({ fragment: true })` | One `<table>` with `colspan="2"` on Quarterly results. |
+| `AutoTag().tables` on the document | 1 |
+
+Remove the four body values and keep the label in the frame as a control.
+The count should drop to zero. A count of zero **with** the aligned body
+can mean the ruled pass discarded the outline but still claimed its text.
 
 ## Showcase comparison
 

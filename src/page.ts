@@ -412,7 +412,8 @@ export class Page {
 
   /** Fill each quad in {@link MarkupOptions} with translucent yellow by
    *  default. Set `opacity` at creation to override 0.4. A value of 1
-   *  can hide the text beneath the fill. */
+   *  can hide the text beneath the fill. Each quad paints separately,
+   *  so overlapping areas receive the fill more than once. */
   AddHighlight(opts: MarkupOptions): MarkupAnnotation {
     return addHighlight(this.doc, this, opts);
   }
@@ -434,7 +435,8 @@ export class Page {
 
   /** Attach a /Link with a PdfAction over an existing page region. Local
    *  GoTo pages start at 1. The default border width is zero. This writes
-   *  no caption or appearance stream. */
+   *  no caption or appearance stream. The `highlight` option controls
+   *  activation feedback. Use {@link AddHighlight} for text markup. */
   AddLink(opts: LinkOptions): LinkAnnotation {
     return addLink(this.doc, this, opts);
   }
@@ -725,7 +727,8 @@ export class Page {
    *  text geometry. Geometry can find several stacked or side-by-side
    *  borderless grids alongside ruled tables. A tagged table can have one
    *  cell. A top-level ruled grid needs an interior divider even when
-   *  the box contains text. A tagged table can include later pages
+   *  the box contains text. Aligned text inside an undivided frame can
+   *  still form a borderless grid. A tagged table can include later pages
    *  whose printed rows may also be detected there by geometry. Use
    *  Document.GetTables({ stitch: false }) to read separate slices.
    *  Geometry uses one dominant angle per page. For a rotated grid,
@@ -832,7 +835,9 @@ export class Page {
    *  existing content. The anchor defaults to the left end of the line.
    *  Use `align` to anchor its centre or right end. Rotation is about
    *  that anchor. The default 12-point Helvetica stamp draws over prior
-   *  content. Set `behind` for an underlay. Use {@link AddTextBlock}
+   *  content. Set `behind` for an underlay. Stamps sharing a `stampId`
+   *  on this page can be removed together with {@link RemoveContentStamps}
+   *  after reopening. Use {@link AddTextBlock}
    *  for wrapping. Without `fallbackFonts`, WinAnsi and unshaped embedded
    *  stamps silently skip characters the selected face cannot encode.
    *  For an embedded font, {@link StampOptions.shape} (with `dir`/`script`/
@@ -886,7 +891,9 @@ export class Page {
    *  than the box can split at Unicode line breaks, including between CJK
    *  ideographs, with or without shaping. An unbreakable segment can
    *  overflow horizontally. A split inside a word adds no space to the
-   *  remainder. Returns `null` when nothing remains. If the first line
+   *  remainder. A style change alone does not split a word. Continue
+   *  with the returned runs to preserve their colours and fonts.
+   *  Returns `null` when nothing remains. If the first line
    *  is too tall, the whole input remains. Set `rotate` to turn
    *  the laid-out lines about (x, y) in degrees, positive counter-clockwise.
    *  The angle preserves the remainder. Link annotations and inline
@@ -1225,6 +1232,7 @@ export class Page {
   }
 
   /** Render a fresh buffer of tightly packed RGBA pixels with straight alpha.
+   *  Non-isolated groups can blend with `background` during rendering.
    *  The built-in renderer includes visible annotation and widget appearances
    *  by default. Set `annotations: false` to sample only page content.
    *  A per-call `backend` must return synchronously at the requested size. */
@@ -1354,7 +1362,9 @@ export class Page {
    *  progressive scans. Covered pixels become opaque black regardless of
    *  marker colour. The replacement uses Flate-compressed 8-bit DeviceRGB
    *  even for 12-bit DCT input. An inverted RGB /Decode mapping on a JPEG
-   *  is lost on replacement. Other draws can retain the original JPEG.
+   *  is lost on replacement. Other draws can retain the complete original
+   *  JPEG. Check {@link GetImagePlacements} before choosing rectangles
+   *  and inspect all image resources again after saving.
    *  Partially covered inline images stay inline with Flate compression.
    *  For supported unmasked sample layouts, covered components become
    *  zero and uncovered samples retain their values. For stencils, covered
@@ -1390,6 +1400,8 @@ export class Page {
    *  With a structure tree, the fill is an artifact and the caption or
    *  overlay Form is marked as a paragraph. `keepAnnotations` preserves
    *  overlapping annotations but applied marks are always consumed.
+   *  Hidden and NoView marks with usable geometry also apply. A
+   *  repeated page in ExtractPages has its own marks to review.
    *  Zero leaves the page untouched. After application, ordinary saves
    *  discard earlier revisions and an explicit incremental save throws. */
   ApplyRedactions(opts?: ApplyRedactionsOptions): number {

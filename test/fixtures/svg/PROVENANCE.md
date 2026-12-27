@@ -249,7 +249,9 @@ what shows the change altered representation and not rendering.
 
 - The [transparency fixtures](../../../docs/superpowers/notes/2026-12-18-page-rendering.md#patterns-masks-and-blends)
   for `a6i` include a red fill at constant alpha (`/ca`). That sample
-  sets `/CA` too, but paints no stroke.
+  sets `/CA` too, but paints no stroke. The blue stroke pattern is
+  opaque. The [tile colour and opacity checks](../../../docs/superpowers/notes/2026-12-18-page-rendering.md#tile-colour-and-opacity)
+  use separate PDF inputs. They have no browser goldens.
 - A black-and-white `/SMask` luminosity mask. The [alpha mask check](../../svg-mask-render.test.ts)
   uses a separate SVG import and PDF rasterization test.
 - Group offscreen compositing. The `isolated-group` overlap probe is the
@@ -363,8 +365,14 @@ fixture failing its probes under both engines. Every mutation was reverted.
 
 ### Fractional group alpha
 
-The four backdrop checks (`bbu`, `9yk`) use [raster tests](../../raster-transparency.test.ts).
-There is no browser golden for `fractionalAlphaRemovalGroupPdf(false)`.
+The [raster tests](../../raster-transparency.test.ts) cover group opacity
+with omitted or false `/I`, inner Multiply and backdrop removal (`bbu`, `9yk`).
+The [translucent background check](../../../docs/superpowers/notes/2026-12-18-page-rendering.md#blend-against-a-supplied-background)
+is a manual variant. It omits the yellow page fill so the supplied
+background reaches the group.
+Neither isolation setting of `fractionalAlphaRemovalGroupPdf` has a browser golden.
+The [isolated control](../../../README.md#check-group-isolation) gives (191, 255, 64)
+in the built-in rasterizer. The mutation below uses the non-isolated case.
 At (100, 100) its inner square and outer group each have opacity 0.5.
 The backdrop is opaque yellow. The group-only alpha is 0.5, so
 `k = α0 / αgn − α0 = 1`. With opaque inner paint the same factor is

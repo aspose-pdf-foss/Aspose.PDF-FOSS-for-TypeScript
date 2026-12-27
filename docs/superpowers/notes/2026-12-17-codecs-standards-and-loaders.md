@@ -161,6 +161,40 @@ number separately. The [prefix tests](../../../test/linebreak-prefix.test.ts)
 check that decisions used before the whole word is available remain valid.
 For shaping, use the embedded CJK fixture and reopen before reading text.
 
+#### Compare styled runs and embedded glyph widths
+
+Use [the styled Courier example](../../../README.md#continue-a-word-across-styled-runs)
+with a single line per call. At 10 pt, `well-known` measures 60 pt and
+`go well-known` measures 78 pt. The first run ends with the hyphen and
+the second starts with `known`. Reopen each saved result and compare
+the text fragments in drawing order.
+
+| Box width | First remainder, by run | Text fragments after placing all lines |
+|---|---|---|
+| 32 pt | `['well-', 'known']` | `go`, `well-`, `known` |
+| 60 pt | `['well-', 'known']` | `go`, `well-known` |
+| 78 pt | `null` | `go well-known` |
+
+At 60 pt the word moves intact. At 32 pt the second call splits it
+and returns just the blue run. Check the returned run colour before
+drawing it. Adjacent runs can appear in one extracted fragment.
+
+For `aq4`, use the four-glyph [text block fixture](../../../test/textblock.test.ts)
+with `buildOtFontFor` mapping 中, 文, 字 and 符 to glyphs 10 through 13.
+Give `AddFont` each of `{ shape: false }` and `{ shape: true }` in separate
+documents. At size 12, `page.MeasureText` gives advances of 12, 13.2,
+14.4 and 15.6 pt. Use a height and leading of 14 pt and move each new
+box down 35 pt.
+
+| Width | Successive remainders for `中文字符` | Reopened fragments |
+|---|---|---|
+| 25 pt | `文字符`, `字符`, `符`, `null` | 中, 文, 字, 符 |
+| 30 pt | `字符`, `null` | 中文, 字符 |
+
+Both shaping settings gave these results. The first pair needs 25.2 pt.
+The 25 pt result differs from the fixed-width layout test above because
+the two tests use different advances.
+
 ### Normalization and font coverage
 
 [The `5pz` assessment](../specs/2026-07-10-unicode-normalization-assessment.md)

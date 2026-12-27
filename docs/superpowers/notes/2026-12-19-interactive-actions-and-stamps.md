@@ -44,6 +44,25 @@ reopened page's annotations raises `PdfParseError`. Either infinity
 reproduces the failure. An out-of-range page instead raises `RangeError`
 before attachment.
 
+### Insert a page before the target
+
+In [the link example](../../../README.md#add-and-inspect-links), keep
+`const original = jump.Action` and call `doc.InsertPage(2, PageFormat.Letter)`
+before saving. [`encodeAction`](../../../src/actions.ts) writes a page
+reference into the GoTo destination. Reading the handle again resolves
+that reference against the current page list.
+
+| Read | Expected local target |
+|---|---|
+| `original` captured before insertion | Page 2, `FitH`, top 720 |
+| Fresh `jump.Action` and `jump.Dest` after insertion | Page 3, `FitH`, top 720 |
+| First link on page one after reopening | Page 3, where `GetText()` returns `Results` |
+
+The URI link still has no `Dest`. Compare both links' `BorderWidth` and
+`Highlight` with the original values above. These checks cover viewer
+feedback. [Text highlight opacity](2026-12-19-form-removal-and-flattening.md#highlight-opacity)
+belongs to a separate markup annotation.
+
 ## Phase 3 annotation and metadata checks
 
 The [original design](../specs/2026-06-18-annotations-xmp-design.md)

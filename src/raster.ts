@@ -106,7 +106,8 @@ export interface PixelOptions extends OperationControlOptions {
   height?: number;
   /** Which page box defines the viewport. Default 'crop'. */
   box?: 'crop' | 'media';
-  /** Initial page color. Default opaque white. */
+  /** Initial page color. Default opaque white. A non-isolated group can
+   *  blend with this color wherever earlier page content leaves it visible. */
   background?: RasterBackground;
   /** Paint visible annotations and widgets over the page. Default true.
    *  False omits this pass. Already flattened artwork stays visible. */
@@ -1584,6 +1585,8 @@ class RasterSink implements RenderSink {
    *  Past MAX_TILE_BLITS the fill degrades to the cell's mean color — bounded,
    *  and strictly better than the mid-gray it replaces. */
   private blitTile(buf: Canvas, use: Extract<OffscreenUse, { kind: 'tile' }>): void {
+    // The tile request carries no paint channel. A clipped stroke also
+    // uses fill alpha here, which matters when /CA differs from /ca (lr99).
     const p = this.paintFor('fill');
     const b = p.bounds(this.canvas.bounds());
     if (b.x1 <= b.x0 || b.y1 <= b.y0) return;
@@ -1679,6 +1682,8 @@ class RasterSink implements RenderSink {
    *  A buffer carrying `groupAlpha` was seeded with the backdrop (non-isolated),
    *  so the seed is removed first (ISO 32000-1 §11.4.6):
    *      C = Cn + (Cn − C0)·(α0/αgn − α0)
+   *  αgn excludes the outer opacity. In fractionalAlphaRemovalGroupPdf
+   *  (9yk), αgn = 0.5 and α0 = 1 give k = 1 before the final 0.5 scale.
    *  C0/α0 is read straight back out of the parent canvas, which is untouched
    *  while the group renders — no separate backdrop copy is kept. */
   private composeGroup(buf: Canvas, use: Extract<OffscreenUse, { kind: 'group' }>): void {

@@ -41,6 +41,39 @@ with either value of `preserveStructure`. See [copied fields and navigation](../
 npm test -- test/extract-pages.test.ts test/page-copy-inheritance.test.ts test/page-copy-catalog.test.ts
 ```
 
+### Labels and marks on repeated pages
+
+Run the [repeated selection](../../../README.md#identify-repeated-pages-by-position)
+with `[5, 2, 2]`. With and without `preserveStructure`, expect labels
+`S-5`, `S-2`, `S-2` after saving. Omit `SetPageLabels` on a new source
+and expect `1`, `2`, `3` and no label ranges. Use the zero-based output
+index for `PageLabelFor` in both cases.
+
+For a separate check, add a pending mark to source sheet 2 before
+extracting. Use the five text labels from the README and the explicit
+`S-` prefix.
+
+```ts
+source.Pages[1].AddRedact({
+  rect: [65, 705, 180, 745], overlayText: 'REMOVED',
+});
+```
+
+Save and reopen the selection. Compare the two annotation dictionaries
+by identity. They should be distinct. Repeat with classic and compressed
+full saves. Each row describes the reopened result of the previous edit.
+
+| Operation | Page 1 | Page 2 | Page 3 | Pages with a pending mark |
+|---|---|---|---|---|
+| Extract and save | Sheet 5 | Sheet 2 | Sheet 2 | 2 and 3 |
+| Apply on `Pages[1]` only | Sheet 5 | REMOVED | Sheet 2 | 3 |
+| Apply on the whole result | Sheet 5 | REMOVED | REMOVED | None |
+
+Each application returns one. The source still has five sheets and
+one pending mark on sheet 2. Compare the [outline and appearance checks](2026-12-16-redaction-coverage.md#marks-without-a-visible-outline)
+with [shared field values](../../../README.md#check-copied-fields-and-navigation).
+A repeated label alone tells you nothing about which copy was edited.
+
 ## Navigation, attachments and catalog
 
 Run the [two-chapter example](../../../README.md#check-bookmarks-and-attachments-after-merging).

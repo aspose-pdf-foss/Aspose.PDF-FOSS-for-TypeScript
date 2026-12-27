@@ -36,6 +36,37 @@ opacity below 1 they share one `/ExtGState` too. At opacity 1 a fresh
 stamp needs no `gs` operator. Repeat on `buildInheritedResourcesTarget()`
 to check that adding a font keeps inherited resources accessible.
 
+### Reopen between stamps
+
+Open `buildInheritedResourcesTarget()`. Add `'First'` at (20, 60), save
+and reopen, then add `'Second'` at (20, 30) and reopen another full save.
+Use `{ opacity: 0.5, stampId: 'proof' }` both times. The page retains
+Courier for `Inherited`, one WinAnsi Helvetica for both new lines and
+one opacity state. `GetContentStamps()` still reports two text stamps.
+`RemoveContentStamps('proof')` returns 2. After saving and reopening
+again, `GetText()` returns just `Inherited`.
+
+### Check the stamp color
+
+An existing opacity resource can carry a blend mode (`w0p8`).
+Use [`buildSvgPdf`](../../../test/helpers/build-svg-fixtures.ts) with
+`mediaBox: [0, 0, 200, 200]` and these resource and content strings.
+
+```text
+<< /ExtGState << /G0 << /Type /ExtGState /ca 0.5 /CA 0.5 /BM /Multiply >> >> >>
+q /G0 gs 0 0 1 1 re f Q 1 1 0 rg 0 0 200 200 re f
+```
+
+The yellow fill covers the first mark and `Q` has restored the prior
+graphics state. Call `page.AddText('H', 20, 50, { color: [0, 1, 1], fontSize: 100, opacity: 0.5 })`.
+Save, reopen and sample (31, 110) with `ToPixels({ scale: 1 })`.
+
+* With `/Normal` in place of `/Multiply`, the cyan letter over yellow
+  gives the expected RGBA (128, 255, 128, 255).
+* With `/Multiply`, the stamp emits `/G0 gs` and gives (128, 255, 0, 255).
+  [`registerExtGStateIn`](../../../src/pagecontent.ts) matches the alpha
+  entries and skips soft masks, but it can reuse a state containing `/BM`.
+
 ## Measure and place a stamp
 
 For `8u8.2`, select [a Latin face](../../../README.md#measure-text-and-choose-a-font)

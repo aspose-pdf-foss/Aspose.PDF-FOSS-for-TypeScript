@@ -1199,7 +1199,8 @@ export class LinkAnnotation extends Annotation {
     this.touch();
   }
 
-  /** Parsed /A action. A local GoTo resolves a name to its one-based page
+  /** Parsed /A action. Read again after page insertion to get the current
+   *  target number. A local GoTo resolves a name to its one-based page
    *  and view. Absent, unsupported or unresolved actions return undefined. */
   get Action(): PdfAction | undefined {
     return parseAction(this.doc, this.Dict);
@@ -1838,8 +1839,9 @@ export interface MarkupOptions {
   /** /Contents body text. */
   contents?: string;
   /** Opacity from 0 to 1 for the generated appearance. Highlights store
-   *  0.4 by default so the text shows through. Strokes default to opaque
-   *  with no /CA entry. An explicit value, including 0 or 1, is stored. */
+   *  0.4 by default. Overlapping fills compound even within a single mark.
+   *  Strokes default to opaque with no /CA entry. An explicit value,
+   *  including 0 or 1, is stored. */
   opacity?: number;
 }
 

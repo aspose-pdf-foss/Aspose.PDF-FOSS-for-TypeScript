@@ -86,6 +86,7 @@ PDF 2.0 migration.
   - [Measure text and choose a font](#measure-text-and-choose-a-font)
   - [Continue justified text in another box](#continue-justified-text-in-another-box)
   - [Wrap text without spaces](#wrap-text-without-spaces)
+  - [Continue a word across styled runs](#continue-a-word-across-styled-runs)
   - [Rotate a wrapped text block](#rotate-a-wrapped-text-block)
   - [Check Standard-14 text widths](#check-standard-14-text-widths)
   - [Embed a font from bytes or a file](#embedding-a-font-arbitrary-unicode)
@@ -126,9 +127,11 @@ PDF 2.0 migration.
   - [Redact part of an inline stencil](#redact-part-of-an-inline-stencil)
   - [Choose a form editing workflow](#choose-a-form-editing-workflow)
   - [Review a redaction outline](#review-a-redaction-outline)
+  - [Find pending redactions](#find-pending-redactions)
   - [Check annotations and fields after redaction](#overlapping-annotations-and-fields)
   - [Set the page boundaries](#set-the-page-boundaries)
   - [Share a form field across pages](#share-a-form-field-across-pages)
+  - [Edit combo box and list box options](#edit-combo-box-and-list-box-options)
   - [Remove a field](#remove-a-field)
   - [Split shared widgets into independent fields](#split-shared-widgets-into-independent-fields)
   - [Rename fields and place widgets](#rename-fields-and-place-widgets)
@@ -155,7 +158,9 @@ PDF 2.0 migration.
   - [Distinguish ruled tables from cards](#distinguish-ruled-tables-from-cards)
   - [Detect a borderless table](#detect-a-borderless-table)
   - [Read several tables on one page](#read-several-tables-on-one-page)
+  - [Separate nearby tables by region](#separate-nearby-tables-by-region)
   - [Extract selected pages](#extract-selected-pages)
+  - [Identify repeated pages by position](#identify-repeated-pages-by-position)
   - [Slice pages into strips or full-size sheets](#slice-pages-at-unequal-heights)
   - [Mix fixed and percentage page margins](#mix-fixed-and-percentage-page-margins)
   - [Place matching pages from multiple PDFs on one sheet](#place-matching-pages-from-multiple-pdfs-on-one-sheet)
@@ -524,7 +529,8 @@ flowchart TD
 - **Image extraction** — `page.Images` enumerates embedded image XObjects (descending into Form XObjects), exposing `Width`, `Height`, `Bits`, `ColorSpace`, and `Filter`. `img.Save()` hands the picture back as a file — bytes plus a media type, faithfully by default, so an unmasked JPEG is returned verbatim rather than re-encoded — and `{ format: 'png' | 'jpeg' }` forces an encoding. `RawData` returns the encoded stream bytes; `Decode()` returns decoded samples for `FlateDecode`/`LZWDecode`/ASCII-filter images (with predictors and filter chains), packed [1-bit rows](#inspect-a-scanned-page) for `CCITTFaxDecode` and [`JBIG2Decode`](#jbig2-decoding), 8-bit colour samples for `JPXDecode` ([JPEG 2000](#jpeg-2000-decoding)), and passes JPEG (`DCTDecode`) bytes through. `img.DecodeJpx()` also exposes the decoded dimensions, source precision and separate opacity plane. [Truncated image recovery](#recover-a-truncated-jpeg-2000-image) is opt-in. See [page-wide changes](#replace-or-remove-an-image-resource), [inline removal](#remove-an-inline-image) and [single-draw edits](#edit-one-image-placement) for the different editing scopes.
 - **[Redaction](#redact-content)** — `Redact` and `RedactText` edit the page
   immediately. [Mark, then apply](#mark-then-apply) lets you review regions
-  first. [Flattening a review mark](#review-a-redaction-outline) keeps the underlying
+  first. [Check for hidden marks](#find-pending-redactions) before applying them.
+  [Flattening a review mark](#review-a-redaction-outline) keeps the underlying
   content. Both immediate and applied redaction cover [painted paths](#vector-artwork),
   [accessibility text](#accessibility-text-and-repeated-forms) and, by default,
   [overlapping annotations and fields](#overlapping-annotations-and-fields). A repeated
@@ -732,8 +738,9 @@ paint. Hidden content can still change transforms and path clips.
 An inline `/OC` dictionary without a named property stays visible.
 
 **Patterns.** The renderer repeats a buffered tiling cell using `/XStep`
-and `/YStep` for coloured and uncoloured patterns. A path stroke clips
-the pattern to its outline. Degenerate steps use the `/BBox` extent.
+and `/YStep`. For reliable colours, [set the colour in the tile](#fill-and-stroke-with-tiling-patterns).
+A path stroke clips the pattern to its outline. Degenerate steps use
+the `/BBox` extent.
 If the rasterizer would have to consider more than 65,536 tile placements,
 it fills the clip with the cell's mean colour.
 
@@ -2592,13 +2599,41 @@ An empty array, a fractional number or a number outside
 is the first selection. With `[5, 2, 2]` the last two entries have
 distinct page dictionaries but can share content streams, fonts,
 [field values and layer controls](#check-copied-fields-and-navigation).
-Inherited page boxes and rotation follow each copy.
+Inherited page boxes and rotation follow each copy. Close `reopened`,
+`selected` and `source` when you finish with them.
 
 By default, the output [keeps structure tags](#keep-tags-when-copying-pages)
 on the first copy of each selected page. In `[5, 2, 2]` the last copy
 of page 2 has no structure mapping. To omit all imported tags, pass
 `{ preserveStructure: false }` as the second argument.
 Only `Split` accepts a custom `prunePolicy`.
+
+##### Identify repeated pages by position
+
+`ExtractPages` takes one-based **source page numbers**. In the result,
+`Pages[i]` and [`PageLabelFor(i)`](#read-and-write-page-labels) both use
+zero-based **output indices**. Labels can repeat, so keep the index
+alongside the label when addressing one copy. Try this on the five-sheet
+source above before closing it.
+
+```ts
+source.SetPageLabels([{ startIndex: 0, style: 'decimal', prefix: 'S-' }]);
+const copies = source.ExtractPages([5, 2, 2], { preserveStructure: false });
+const result = Document.Open(copies.Save());
+try {
+  console.log(result.Pages.map((p, i) => [p.Number, result.PageLabelFor(i)]));
+  // [[1, 'S-5'], [2, 'S-2'], [3, 'S-2']]
+} finally {
+  result.Close();
+  copies.Close();
+}
+```
+
+Without a source label scheme, the same selection displays `1`, `2`, `3`.
+The structure option leaves labels alone. If sheet 2 has a pending
+redaction, applying it on `result.Pages[1]` alone leaves the original
+text on `result.Pages[2]`. [Review each copy](#find-pending-redactions)
+before applying marks.
 
 #### Merge PDF files on disk
 
@@ -3136,6 +3171,15 @@ first.RemoveContentStamps('draft'); // 1
 saved.WriteTo('final.pdf');
 ```
 
+An ID can identify several stamps. If you add another `'draft'` stamp
+to the same page after reopening, one call removes both and returns 2.
+Use distinct IDs to remove them independently.
+
+When adding a translucent stamp to an existing PDF, check the color over
+the original artwork. A matching opacity resource can also set a blend
+mode (`w0p8`). For example, [a cyan stamp over yellow](docs/superpowers/notes/2026-12-23-text-authoring-and-font-subsets.md#check-the-stamp-color)
+can turn green when the stamp reuses Multiply.
+
 #### Measure text and choose a font
 
 `page.AddText(text, x, y, options?)` places one line at a baseline anchor
@@ -3246,6 +3290,33 @@ The method returns `null` when nothing remains to draw.
 
 An unbroken identifier with no allowed break can still extend past the
 right edge. To add language-specific breaks, [enable hyphenation](#hyphenate-narrow-columns).
+
+##### Continue a word across styled runs
+
+A change of colour does not add a space or a line break. Pass the
+returned runs directly to the next box. This example uses the same
+Courier settings and page as above.
+
+```ts
+import type { TextRun } from '@asposefoss/pdf';
+
+const runs: TextRun[] = [
+  { text: 'go well-', color: [1, 0, 0] },
+  { text: 'known', color: [0, 0, 1] },
+];
+const tail = page.AddTextBlock(runs, [72, 660, 32, 12], options);
+console.log(tail?.map(run => run.text)); // ['well-', 'known']
+if (tail) {
+  const last = page.AddTextBlock(tail, [72, 640, 32, 12], options);
+  console.log(last?.map(run => run.text)); // ['known'], still blue
+  if (last) page.AddTextBlock(last, [72, 620, 32, 12], options);
+}
+```
+
+At 32 points the three lines read `go`, `well-`, `known`. Increase the
+width to 60 points and the whole compound fits on a fresh line. The
+first line still contains just `go`, even though `go well-` would fit.
+The second call now draws `well-known` and returns `null`.
 
 #### Mix styles in a text block
 
@@ -4078,7 +4149,11 @@ For an existing tagged PDF, compare `page.GetTables()` with
 `page.GetTables({ structure: 'off' })`. An authored `/Table` can describe a
 single cell even when geometry alone finds no grid. The separate
 [borderless detector](#detect-a-borderless-table) can still find columns
-from aligned text inside a frame.
+from aligned text inside a frame. To see which evidence matters, add
+`page.Graphics().rect(10, 215, 160, 65).stroke().apply();` just after
+`doc.AddPage()` in the [quarterly results example](#detect-a-borderless-table).
+With or without that border, the two aligned rows produce one
+[three-row table with a spanning heading](docs/superpowers/notes/2026-12-19-semantic-figures-and-tables.md#aligned-text-inside-a-card).
 
 #### Read merged cells and nested tables
 
@@ -4267,8 +4342,26 @@ console.log(tables.map(t => t.rows[0].cells.map(c => c.text)));
 The detector first finds ruled grids, then checks the remaining text
 for blocks separated by whitespace. It returns outer grids from top to
 bottom, breaking ties from left to right in the upright table coordinates.
-A large gap within a single table can still yield one grid. If nearby
-tables merge, try a separate `region` for each one. To join continuations
+A wide gap can also separate columns of a single table. The detector
+keeps a split only if it finds at least two grids in the resulting blocks.
+
+##### Separate nearby tables by region
+
+Change `x` above to `[50, 110, 150, 210]` and rebuild the page. The two
+tables now look like one three-row, four-column grid. When you know the
+boundary, run detection on each side of it. These rectangles use page
+coordinates in points, with the origin at the bottom left of this page.
+
+```ts
+const left = page.GetTables({ structure: 'off', region: [40, 150, 135, 220] });
+const right = page.GetTables({ structure: 'off', region: [135, 150, 240, 220] });
+console.log([...left, ...right].map(t => [t.rowCount, t.colCount]));
+// [[3, 2], [3, 2]]
+```
+
+With `structure: 'off'`, the reader selects text by fragment centre
+before finding columns. A tagged result uses the centre of the entire
+table, so a region alone cannot divide a tagged grid. To join continuations
 on adjacent pages, use [`doc.GetTables()`](#read-a-table-across-pages).
 
 #### Map a rotated table to the page
@@ -5687,14 +5780,14 @@ const hatch = doc.NewTilingPattern(12, 12, tile => {
   tile.setStrokeColor([0.2, 0.2, 0.6]).setLineWidth(1)
       .drawLine(0, 0, 12, 12).stroke();
 });
-const dots = doc.NewTilingPattern(8, 8, tile => {
-  tile.circle(4, 4, 2).fill();
-}, { uncolored: true });
+const dots = (rgb: [number, number, number]) => doc.NewTilingPattern(8, 8, tile => {
+  tile.setFillColor(rgb).circle(4, 4, 2).fill();
+});
 
 const g = page.Graphics();
 g.setFillPattern(hatch).drawRect(72, 600, 200, 80).fill();
-g.setFillPattern(dots, [0.8, 0.1, 0.1]).drawRect(72, 500, 200, 60).fill();
-g.setStrokePattern(dots, [0.1, 0.4, 0.2]).setLineWidth(8)
+g.setFillPattern(dots([0.8, 0.1, 0.1])).drawRect(72, 500, 200, 60).fill();
+g.setStrokePattern(dots([0.1, 0.4, 0.2])).setLineWidth(8)
  .drawLine(72, 450, 272, 450).stroke();
 g.apply();
 const bytes = doc.Save();
@@ -5706,6 +5799,10 @@ doc.Close();
 - With `uncolored: true` (`paintType: 2`), draw only the shape in the
   callback. Colour and gradient setters there throw `TypeError`. Supply
   an RGB triple in the range 0–1 each time you use the pattern.
+  The writer can produce an incorrect colour-space selection (`sudz`).
+  The built-in raster and SVG previews can also lose the supplied
+  colours on imported PDFs (`tw9i`). The example uses a separate
+  coloured tile for each colour to avoid both problems.
 - Width, height, `xStep` and `yStep` must be positive finite numbers.
   Steps default to the tile dimensions. Larger steps leave gaps and
   smaller steps overlap. The tile box clips the drawing. An empty
@@ -6058,18 +6155,22 @@ import { Document } from '@asposefoss/pdf';
 
 export function preparePrintView(input: Uint8Array) {
   const doc = Document.Open(input);
-  const oc = doc.OptionalContent;
-  const layer = oc.GetLayer('Layer B');
-  const print = oc.GetConfig('Print');
-  if (!layer || !print) throw new Error('Missing layer or preset');
+  try {
+    const oc = doc.OptionalContent;
+    const layer = oc.GetLayer('Layer B');
+    const print = oc.GetConfig('Print');
+    if (!layer || !print) throw new Error('Missing layer or preset');
 
-  console.table(oc.Layers.map(l => ({
-    name: l.Name, intent: l.Intent, visible: l.Visible, print: print.IsVisible(l),
-  })));
-  print.SetVisible(layer, true);      // edit only the named preset
-  oc.SaveConfiguration('Screen');    // snapshot the current default
-  oc.ApplyConfiguration(print);      // replace the default with the print view
-  return doc.Save();
+    console.table(oc.Layers.map(l => ({
+      name: l.Name, intent: l.Intent, visible: l.Visible, print: print.IsVisible(l),
+    })));
+    print.SetVisible(layer, true);    // edit only the named preset
+    oc.SaveConfiguration('Screen');  // snapshot the current default
+    oc.ApplyConfiguration(print);    // copy the preset into the default
+    return doc.Save();
+  } finally {
+    doc.Close();
+  }
 }
 ```
 
@@ -6080,9 +6181,13 @@ matching content. To preview a preset without replacing the default,
 read `config.IsVisible(layer)` for each layer.
 
 Each configuration checks its explicit `/ON` list, then `/OFF`, then
-`BaseState`. Setting visibility removes any opposite entry. If the file
-lacks `/OCProperties`, `Layers` and `Configs` return empty arrays. Accessing
-`Default` creates the missing configuration.
+`BaseState`. Setting visibility replaces both entries for that layer
+with one explicit choice. Changing `BaseState` later affects only layers
+without an override. `AddConfig(name)` starts with just a name and a
+fallback of `'ON'`. Use `SaveConfiguration(name)` to copy the current view.
+
+If the file lacks `/OCProperties`, `Layers` and `Configs` return empty
+arrays. Accessing `Default` creates the missing configuration.
 
 Preset names can repeat. `GetConfig(name)` returns the first exact match, so
 keep the handle returned by `SaveConfiguration` to restore a specific
@@ -6110,9 +6215,15 @@ const stamp = doc.Pages[0].AddStamp({ rect: [10, 10, 60, 40], name: 'Approved' }
 stamp.Layer = notes;
 ```
 
-`AddLayer` appends the new group to `/OCProperties /OCGs` and the default config's
-`/D /Order` (nested under `parent` when given); `visible: false` adds it to the
-config's `/OFF`. `BeginLayer`/`EndLayer` emit `/OC /… BDC … EMC` and register the
+`AddLayer` appends the new group to `/OCProperties /OCGs` and the default
+configuration's `/Order`, nested under `parent` when given. `visible: false`
+adds it to `/OFF`. With a default `BaseState` of `'OFF'`, even
+`visible: true` can leave a new layer hidden (`x40f`). Set
+`notes.Visible = true` after creation to put it in the default view's
+`/ON` list. Use `oc.GetConfig('Print')?.SetVisible(notes, true)` to
+also enable it in an existing `Print` preset.
+
+`BeginLayer`/`EndLayer` emit `/OC /… BDC … EMC` and register the
 group in the page's `/Resources /Properties`. Image and annotation membership is
 set on the object's `/OC`. All of it round-trips through `Save()`.
 
@@ -8512,12 +8623,21 @@ const image = saved.Pages[0].Images[0];
 console.log(image.Filter, image.Bits, image.ColorSpace); // FlateDecode 8 DeviceRGB
 const rgb = image.Decode();
 console.log([...rgb.slice(30 * 3, 32 * 3)]); // [0, 0, 0, 118, 10, 59]
+saved.Close();
+doc.Close();
 ```
 
 Before the edit, [`Decode()`](#jpeg-decoding) returns the encoded JPEG.
 After the full save, the six bytes above are the last cleared pixel
 and first surviving pixel in row zero. [Check both halves](docs/superpowers/notes/2026-12-16-redaction-coverage.md#baseline-jpeg-redaction)
-and inspect any other placements that might still use the original.
+of the replacement against the decoded source.
+
+**If the same JPEG appears twice**, editing one draw can leave the entire
+original JPEG in the saved file. Check [each placement](#edit-one-image-placement)
+before choosing the redaction rectangles. After reopening, inspect all
+`page.Images` entries. Their order can differ from the drawing order.
+In the [two-placement example](docs/superpowers/notes/2026-12-16-redaction-coverage.md#two-draws-of-one-baseline-jpeg),
+the first entry is the untouched JPEG and the second is the edited image.
 
 ##### Redact part of a progressive JPEG
 
@@ -8863,6 +8983,37 @@ can supply different annotation appearances. An opaque box alone proves
 nothing about the text beneath it. [Inspect the saved PDF](#check-the-saved-redaction)
 and keep the review copy separate.
 
+##### Find pending redactions
+
+**A page can have a pending mark with no visible outline.** Before
+applying marks, list them on every page, including [repeated pages](#identify-repeated-pages-by-position).
+Inspect the stored regions even if the preview looks blank.
+
+```ts
+import { Document, RedactAnnotation } from '@asposefoss/pdf';
+
+export function pendingRegions(input: Uint8Array) {
+  const pdf = Document.Open(input);
+  try {
+    return pdf.Pages.flatMap(page => page.Annotations
+      .filter((a): a is RedactAnnotation => a instanceof RedactAnnotation)
+      .map(a => ({
+        page: page.Number, rect: a.Rect, quads: a.QuadPoints,
+        hidden: a.Hidden, noView: (a.Flags & 32) !== 0, opacity: a.Opacity,
+      })));
+  } finally {
+    pdf.Close();
+  }
+}
+```
+
+This lists annotations, including ones whose geometry may be unusable.
+`ApplyRedactions()` uses the geometry even when Hidden or NoView prevents
+the preview from drawing. `FlattenAnnotations()` skips those marks, so
+they can still be applied later. A visible annotation with a fully
+transparent outline can instead be flattened and consumed without
+leaving visible ink. [Compare the saved outcomes](docs/superpowers/notes/2026-12-16-redaction-coverage.md#marks-without-a-visible-outline).
+
 #### Overlapping annotations and fields
 
 `Redact`, `RedactText` and `ApplyRedactions` remove **the whole annotation**
@@ -8982,8 +9133,9 @@ the original before retrying.
 ### Flatten Annotations and Forms
 
 [Apply approved redaction marks](#review-a-redaction-outline) first. Flattening
-bakes their preview into the page and removes the baked annotations. The
-underlying content stays in the PDF.
+bakes visible previews into the page and removes the baked annotations.
+The underlying content stays in the PDF. [Hidden marks](#find-pending-redactions)
+can remain in the annotation list.
 
 ```ts
 import { Document } from '@asposefoss/pdf';
@@ -9445,8 +9597,8 @@ Both methods return `void` and redraw the field. `AddOption` appends an
 entry without changing the selection. `RemoveOption` drops the matching
 selection from `/V`, rebuilds the selected indices (`/I`) and brings an
 out-of-range first visible row (`/TI`) back inside the list. Removing
-the last selected export clears the value, which reads back as `''`.
-Unrelated text typed into an editable combo survives.
+the last selected export clears the stored value. A fresh lookup reads
+`''`. Unrelated text typed into an editable combo survives.
 
 A duplicate or unknown export raises `RangeError`. For example,
 `RemoveOption('United Kingdom')` fails because the export is `'gb'`.
@@ -9456,6 +9608,39 @@ only on list boxes. For an existing field, narrow the result of
 `doc.Form.Get(name)` with `instanceof ChoiceField` before editing options.
 To read both labels and exports, get a fresh [field inventory](#export-an-acroform-field-inventory)
 after the edit.
+
+##### Refresh a dropdown after removing its selection
+
+On a field obtained through `doc.Form.Get`, removing the last selected
+export can leave the old value on that handle. A saved combo box can
+still display the removed export even though its stored value is empty
+(`2dme`). **Read `doc.Form` again** before redrawing or making further
+edits. Calling `Get` again on a saved `Form` object can return the same
+field handle. This example expects a dropdown named `code` with exports `A`,
+`B` and `C` and the value `B` selected.
+
+```ts
+import { ChoiceField, Document } from '@asposefoss/pdf';
+
+export function removeSelectedCode(input: Uint8Array) {
+  const doc = Document.Open(input);
+  try {
+    const field = doc.Form.Get('code');
+    if (!(field instanceof ChoiceField)) throw new Error('Expected a choice field');
+    field.RemoveOption('B');
+    const current = doc.Form.Get('code')!;
+    current.GenerateAppearance();
+    console.log(current.Options, current.Value); // ['A', 'C'], ''
+    return doc.Save();
+  } finally {
+    doc.Close();
+  }
+}
+```
+
+Check the reopened field and the [rendered widget](#preview-annotations-and-widgets)
+separately. A fresh lookup also matters for a list box if you add the
+same export back and then remove another option.
 
 #### Position a push button icon
 
@@ -12507,6 +12692,15 @@ New links default to an invisible border and `'invert'` feedback. Set
 `BorderWidth` prefers an imported `/BS` dictionary over `/Border`. An
 imported link with neither entry defaults to one point.
 
+`LinkAnnotation.Highlight` controls feedback during activation. To leave
+a visible mark over text, use [`AddHighlight`](#mark-up-text-on-a-page).
+
+A local GoTo follows the target page when you insert a page before it.
+Try `doc.InsertPage(2, PageFormat.Letter);` just before `doc.Save()`
+above. The link still leads to **Results**, now on page 3. Read
+`jump.Action` again after the insertion to get the new number.
+[The URI and both links' styles stay the same](docs/superpowers/notes/2026-12-19-interactive-actions-and-stamps.md#insert-a-page-before-the-target).
+
 Both target properties are read-only. Inspecting them runs no action.
 
 | Stored target | `link.Action` | `link.Dest` |
@@ -12738,6 +12932,12 @@ Set `opacity` when creating the mark. For example,
 `page.AddHighlight({ quads, color: [1, 0, 0], opacity: 0.25 })`
 uses a translucent red fill. Both 0 and 1 are valid overrides.
 An opaque fill can obscure the text.
+
+Each quad gets its own fill. Where two default yellow quads overlap,
+the effective opacity is 64%, even within one annotation. For a uniform
+shade, use non-overlapping quads.
+[`GetMarkedText()`](#read-the-text-selected-by-markup) still returns a
+glyph in the [overlap](docs/superpowers/notes/2026-12-19-form-removal-and-flattening.md#overlapping-highlight-quads) only once.
 
 `mark.Opacity` reads the annotation's stored `/CA`. A new highlight
 stores 0.4 by default. A default underline, strikeout or squiggly
@@ -16084,6 +16284,14 @@ the courtyard description. The second has `alt=""` so a screen reader
 announces the description once. Give each picture its own `Figure` and
 description when the pictures convey separate information.
 
+For a sequence like **before and after**, keep both draws directly on
+the figure as above, or put each in a separate child `Span` in order.
+Mixing the two approaches can [reverse the pictures](docs/superpowers/notes/2026-12-19-semantic-figures-and-tables.md#check-the-order-of-a-composite-figure)
+because direct images currently export before child images (`5stj`).
+If a single figure spans two pages, each `page.ToHtml()` describes
+the first image it exports on that page. `doc.ToHtml()` describes the
+whole pair once.
+
 | What you see | How to interpret it |
 |---|---|
 | `src="data:image/…;base64,…"` | Standalone HTML includes the encoded bytes, even with `fragment: true`. [Export a bundle](#export-selected-pages-and-assets) to reference separate assets. |
@@ -16557,10 +16765,16 @@ raster preview for these pages.
 
 | PDF graphics state | Built-in raster output | SVG output |
 |---|---|---|
-| `/ca` and `/CA` | Separate fill and stroke opacity | Fill and stroke opacity attributes |
+| Solid paths with `/ca` and `/CA` | Separate fill and stroke opacity | Fill and stroke opacity attributes |
+| Tiling patterns | A tiled stroke can use fill opacity (`/ca`) instead of stroke opacity (`/CA`). | Both fills and strokes can lose the opacity set outside the tile. |
 | Alpha soft mask | Coverage follows the mask's opacity. Opaque black reveals the paint. | A mask with `mask-type:alpha` |
 | Luminosity soft mask | White reveals the paint and black hides it. In transparent areas, the mask's backdrop colour (`/BC`) contributes to brightness. | A luminance mask without the PDF backdrop colour |
 | Blend mode, such as `/Multiply` | Blends the paint with the current backdrop | CSS `mix-blend-mode` for non-Normal modes |
+
+[Check tile colour and opacity](docs/superpowers/notes/2026-12-18-page-rendering.md#tile-colour-and-opacity)
+separately. A solid blue tile at half stroke opacity should look light
+blue over white. A correct stroke outline alone cannot establish that
+the opacity survived.
 
 For masks that rely on a luminosity backdrop, use the built-in raster
 preview to check areas that SVG leaves transparent (`lm3r`). Neither
@@ -16634,6 +16848,12 @@ blend see the parent backdrop and removes that backdrop's contribution
 before applying group opacity. [SVG group opacity](#check-svg-transparency)
 can change which backdrop the blend sees.
 
+When the PDF leaves the background unpainted, pass the intended color to
+`ToPixels` as [`background`](#read-pixels-from-a-rendered-page). Rendering
+on transparency and adding the color afterward can give a different result.
+For example, [half-transparent yellow](docs/superpowers/notes/2026-12-18-page-rendering.md#blend-against-a-supplied-background)
+participates in Multiply only where the group can see it.
+
 ##### Check group isolation
 
 An isolated transparency group (`/I true`) starts with a transparent
@@ -16646,11 +16866,18 @@ Both paint a cyan square with Multiply over a yellow page.
 | Isolated | Cyan `[0, 255, 255]` | Yellow `[255, 255, 0]` |
 | Non-isolated | Green `[0, 255, 0]` | Yellow `[255, 255, 0]` |
 
-In the [fractional-opacity example](docs/superpowers/notes/2026-12-18-page-rendering.md#fractional-opacity-and-backdrop-removal),
-the cyan square and its non-isolated group each have opacity 0.5. Multiply
-turns cyan over yellow into green. The square contributes a quarter of
-that green to the final pixel, so `sampleOverlap(pdf, 100, 100)` returns
-`[191, 255, 0]`.
+Now set both the square and its group to half opacity. In the
+[fractional-opacity example](docs/superpowers/notes/2026-12-18-page-rendering.md#fractional-opacity-and-backdrop-removal),
+the square contributes a quarter of the final pixel. Compare the **blue**
+channel to check which backdrop Multiply saw.
+
+| PDF passed to `sampleOverlap(pdf, 100, 100)` | Expected RGB | Contribution from the square |
+|---|---|---|
+| `fractionalAlphaRemovalGroupPdf(false)` | `[191, 255, 0]` | Green from cyan multiplied by yellow |
+| `fractionalAlphaRemovalGroupPdf(true)` | `[191, 255, 64]` | Cyan from painting on transparency |
+
+Both leave three quarters of the yellow page's red channel. A red value
+of 223 in the first case indicates that the backdrop contributed twice.
 
 ##### Check SVG transparency
 
@@ -16882,6 +17109,29 @@ For [raw frames](#encode-raw-raster-samples), pass the same `compression`
 option to `encodeTiff`. Fax output requires `kind: 'bilevel'` on every
 frame. The encoder reports the first incompatible frame by zero-based
 index. It expects packed pixels and performs the fax encoding itself.
+
+##### Compare compression on the same pixels
+
+To change the encoding without changing the threshold, start with one
+packed black-and-white frame. These nine-pixel rows use two bytes each.
+In the top row only the two ends are black. In the bottom row only the
+two ends are white.
+
+```ts
+import { encodeTiff, type TiffFrame } from '@asposefoss/pdf';
+
+const frame: TiffFrame = {
+  kind: 'bilevel', width: 9, height: 2,
+  samples: Uint8Array.of(0x80, 0x80, 0x7f, 0x00),
+};
+const lzw = encodeTiff([frame], { compression: 'lzw' });
+const packbits = encodeTiff([frame], { compression: 'packbits' });
+const fax = encodeTiff([frame], { compression: 'g3' });
+```
+
+All three files should decode to [the same two rows](docs/superpowers/notes/2026-12-18-raster-output.md#compare-a-nine-pixel-frame).
+The last seven bits of each row are padding. Compare the nine visible
+pixels per row when checking a reader that uses a different bit polarity.
 
 #### Encode raw raster samples
 
@@ -17751,7 +18001,7 @@ for work-unit boundaries and mutation/lifetime rules.
 | `AddImageOptions` | `format`, zero-based TIFF `page`, `opacity`, `layer`, structure `tag` and `stampId` for [image insertion](#insert-images). |
 | `AddImagePagesOptions` | Select zero-based `frames`, a format override, `dpi` (positive number or `'metadata'`), `honorExifOrientation`, `webpExecutable` and operation controls. See [scan import](#import-scans-at-their-recorded-size). |
 | `AddImagePagesResult` | `pages` holds newly appended pages in source order. `skipped` holds `SkippedFrame` records for local decode failures. |
-| `AddLayerOptions` | Options for AddLayer. |
+| `AddLayerOptions` | Set a panel `parent`, an `intent` name or list, and initial `visible` state. [Check visibility after applying a preset](#add-layers-and-assign-content). |
 | `AddSVGOptions` | Control import with `fit`, `font`, [`filterScale`](#size-filtered-svg-artwork) and `resolveImage`. For direct placement use [`tag`, `alt` or `artifact`](#tag-drawings-and-mark-decoration). |
 | `AddSVGResult` | [Import report](#reuse-an-svg-on-several-pages) with sorted, distinct element names in `skipped` and `rasterized`. Check for `'filter'` before scaling a template. |
 | `AddTableOptions` | Required `width`, optional padding, pagination, margins and `onUndrawable`. [`tagged`](#tagged-tables) defaults to false. `structParent` requires tagging and an indirect element from the same document. |
@@ -17816,7 +18066,7 @@ for work-unit boundaries and mutation/lifetime rules.
 | `ExportJsonOptions` | `includeEmpty`, `respectNoExport`, `file` and `indent` for JSON. |
 | `ExportXmlOptions` | `includeEmpty` and `respectNoExport` for XML. |
 | `ExternalSigner` | Leaf-first certificates and a [`sign(data, alg)` callback](#choose-a-signing-credential) returning signature bytes or a promise. |
-| `ExtractPagesOptions` | [Selected pages](#extract-selected-pages) keep structure tags by default. Set `preserveStructure: false` to omit them. |
+| `ExtractPagesOptions` | [Selected pages](#extract-selected-pages) keep structure tags by default. Set `preserveStructure: false` to omit them. [Page labels](#identify-repeated-pages-by-position) follow the selection either way. |
 | `DocumentSegment` | A new editable `document` and its 1-based physical `sourcePages` in output order. |
 | `SplitByOptions` | Choose [section starts or separators](#split-documents-into-segments) with `by: 'bookmarks'` and optional `depth`, `by: 'text'` and `match`, or `by: 'blank'` with scan settings and optional `keepSeparators`. |
 | `PageArchiveOptions` | Choose editable PDF, split or raster output and set selection and archive limits. Render archives accept `image.backend`. |
@@ -18023,7 +18273,7 @@ for work-unit boundaries and mutation/lifetime rules.
 | `TableAttributes` | Tagged PDF table attributes for spans, associated headers, scope, and summary. |
 | `TableCell` | Zero-based `row` and `col`, `rowSpan`, `colSpan`, `quad` and the cell's own `text`. Optional fields include tags, borders, shading and immediate [child grids](#walk-nested-tables) in `tables`. Use the [outer angle](#map-a-rotated-table-to-the-page) for nested geometry. |
 | `TableDefaults` | Table-level defaults; the cascade root, plus table-only fields. |
-| `TableExtractOptions` | Set `region` in [page coordinates](#extract-a-table-and-export-its-rows). `structure` defaults to `'auto'`. Use `'off'` with `includeHidden: true` to detect grids from visible and hidden content. |
+| `TableExtractOptions` | Set `region` in [page coordinates](#extract-a-table-and-export-its-rows). `structure` defaults to `'auto'`. Use `'off'` to [separate nearby grids](#separate-nearby-tables-by-region). Add `includeHidden: true` to include hidden content in geometry detection. |
 | `TableMetrics` | Measurement result for a table at given resolved column widths. |
 | `TableRow` | Row bounds, optional section and the `cells` starting in this row. A span from an earlier row can leave fewer cells than `table.colCount`. |
 | `TableStitchOptions` | [Join adjacent slices](#read-a-table-across-pages) by default. `stitch: false` returns separate tables in page order. For tagging, use [`AutoTagOptions.stitch`](#check-tables-across-page-breaks). |
@@ -18272,7 +18522,7 @@ for work-unit boundaries and mutation/lifetime rules.
 | `ImageOptions` | Extends `PixelOptions` with `format`, `mode`, `threshold`, `dither`, JPEG `quality`, TIFF `compression`, `paletteMapper` and `bradley`, and `webpExecutable`. See [format compatibility](#choose-a-raster-output-format). |
 | `ImagePlacement` | One draw's one-based `page`, `kind` (`'inline'` or `'xobject'`), page-space `bounds`, effective `dpiX` and `dpiY` (`null` for unmeasurable axes), and `belowMinDpi` flag. |
 | `EditableImagePlacement` | A [single draw](#edit-one-image-placement) with `Hide()` and `Replace(data, options?)`. Enumerate again after edits. |
-| `PixelOptions` | Page dimensions, scale, box, backdrop, [annotation visibility](#preview-annotations-and-widgets), optional backend, progress and cancellation for pixel rendering. |
+| `PixelOptions` | Page dimensions, scale, box, [background for blending](#check-group-opacity), [annotation visibility](#preview-annotations-and-widgets), optional backend, progress and cancellation for pixel rendering. |
 | `RasterBackend` | [Synchronous renderer](#use-a-custom-raster-backend) that takes a `RasterRequest` and returns packed `RasterPixels` at the requested size. |
 | `RasterRequest` | Private unencrypted PDF bytes, one-based page number, pixel dimensions, DPI on each axis, page box, RGBA backdrop and annotation switch. |
 | `RasterBackground` | White, transparent, or an RGB or straight RGBA tuple with components in 0..1. |
@@ -18286,7 +18536,7 @@ for work-unit boundaries and mutation/lifetime rules.
 | `MarkdownOptions` | Set `gfm: true` to enable GitHub extensions when parsing a string. Defaults to CommonMark 0.31.2. |
 | `MarkdownResult` | `skipped` lists [omissions and fallbacks](#interpret-markdown-rendering-reports). Flow placement happens later, during `Render()`. |
 | `MarkdownStyle` | Optional text, heading, code, quote, list, table and note styling. Body text defaults to 11 pt. |
-| `TiffEncodeOptions` | [`compression` and TIFF tag values](#choose-tiff-compression). Use `deflate` (default), `none`, `lzw` or `packbits` for any frame kind. Use `g3` (1D) or `g4` for bilevel frames. |
+| `TiffEncodeOptions` | One [compression setting](#choose-tiff-compression) for all frames. Use `deflate` (default), `none`, `lzw` or `packbits` for any kind. `g3` (1D) and `g4` require [packed bilevel samples](#compare-compression-on-the-same-pixels) in every frame. |
 | `BradleyOptions` | [Bilevel TIFF settings](#apply-bradley-thresholding-to-tiff) for `bradley`. Optional `threshold` (0–1) and integer `windowSize` in pixels. |
 | `BradleyTiffOptions` | Combines `BradleyOptions` and `TiffEncodeOptions` with optional `limits` of type `LoadLimits` for `binarizeBradley`. |
 | `TiffExportOptions` | [TIFF render options](#export-selected-pages-to-one-tiff) for `ToTiff` and `ToTiffAsync`. Adds one-based `pages` to `ImageOptions` and excludes `format`, `quality` and `webpExecutable`. |
@@ -19110,7 +19360,7 @@ method and property grouped by the object it belongs to, each with a one-line de
 | `doc.Form.AddComboBox(init)` / `page.AddComboBox(init)` | Create a dropdown → `ChoiceField` |
 | `doc.Form.AddListBox(init)` / `page.AddListBox(init)` | Create a list box → `ChoiceField` |
 | `choice.AddOption(option)` | Append a [`ChoiceOption`](#edit-combo-box-and-list-box-options) and redraw. Returns `void`. |
-| `choice.RemoveOption(exportValue)` | Remove by export string, update the selection and redraw. Returns `void`. |
+| `choice.RemoveOption(exportValue)` | Remove by exact export string, update the selection and redraw. [Refresh a looked-up field](#refresh-a-dropdown-after-removing-its-selection) after clearing the final selection. Returns `void`. |
 | `doc.Form.AddPushButton(init)` / `page.AddPushButton(init)` | Create a `ButtonField`. Choose an [icon layout](#position-a-push-button-icon) when supplying a caption and icon. Positions refer to the icon before widget rotation. |
 | `doc.Form.AddSignatureField(init)` / `page.AddSignatureField(init)` | Return an empty signature `Field`. Fill it later with `doc.Sign(signer, { fieldName })` or [a document timestamp](#prepare-a-timestamp-field). Omit `page` on the page method. |
 | `doc.Form.AddBarcodeField(init)` / `page.AddBarcodeField(init)` | Create a paper forms barcode: a text field with a `/PMD` dictionary that draws as a PDF417, Data Matrix or QR symbol of the form's data, by default with Acrobat's tab-delimited script → `TextField` |
@@ -19302,7 +19552,7 @@ method and property grouped by the object it belongs to, each with a one-line de
 | `page.MarkRedactText(find, opts?)` | Add one mark per string or `RegExp` match with glyph rectangles and return the number added. |
 | `doc.MarkRedactText(find, opts?)` | Mark matches with glyph rectangles across all pages and return the number added. |
 | `page.ApplyRedactions(opts?)` | Remove marked content, paint [replacement overlays](#check-the-replacement-in-the-structure-tree) and remove applied marks. Return the number of marks applied on this page. |
-| `doc.ApplyRedactions(opts?)` | Apply marks across all pages and return the count. Applied redactions require [standalone output](#choose-a-standalone-rewrite). |
+| `doc.ApplyRedactions(opts?)` | Apply marks with usable geometry across all pages, including [marks without a visible outline](#find-pending-redactions), and return the count. Applied redactions require [standalone output](#choose-a-standalone-rewrite). |
 | `page.FlattenAnnotations()` | [Bake eligible appearances](#flatten-annotations-and-forms) and count painted appearances. A baked parent removes its popup without increasing the count. Widgets can leave fields in the form tree. A [redaction outline](#review-a-redaction-outline) becomes static and the original content remains. |
 | `doc.FlattenAnnotations()` | Flatten eligible annotations across every page and return the total. A [tagged widget](#remove-or-flatten-a-tagged-widget) can become a `Figure` while its field remains. [Apply approved marks](#mark-then-apply) first. |
 | `doc.FlattenForm(opts?)` | Generate appearances with `FieldAppearanceOptions`, [bake visible widgets](#remove-or-flatten-a-tagged-widget) and drop `/AcroForm` including `/XFA`. Resolvable widget tags follow the painted content. Returns the count baked. |
@@ -19319,6 +19569,8 @@ method and property grouped by the object it belongs to, each with a one-line de
 | `doc.ConvertToGrayscale(opts?)` | [Convert in place to DeviceGray](#convert-a-pdf-to-grayscale). Accepts `ColorConvertOptions` and returns `ColorConvertReport`. |
 | `doc.ConvertColors(opts)` | [Convert in place](#convert-colours-to-gray-rgb-or-cmyk) using `ConvertColorsOptions`. Check the returned `ColorConvertReport` before saving. Any signature field blocks conversion. |
 | `doc.OptionalContent` | [List layers and configurations](#change-layer-visibility) with `Layers` and `Configs`. Both arrays are empty when `/OCProperties` is absent. Accessing `Default` creates a missing default configuration. |
+| `oc.AddLayer(name, opts?)` | [Create a layer](#add-layers-and-assign-content) with `AddLayerOptions` and return its `Layer` handle. |
+| `config.BaseState` | Read or set the fallback visibility (`'ON'` or `'OFF'`). Explicit layer choices take priority. |
 | `config.IsVisible(layer)`, `config.SetVisible(layer, visible)` | Read or set a layer's visibility in this configuration. `layer.Visible` uses the default configuration. |
 | `config.Locked`, `config.SetLocked(layer, locked)` | List or change the layers locked in this configuration. Locking does not prevent programmatic edits. |
 | `config.ResolveVisibility(oc)` | Return a boolean for a layer reference or the original `/OC` entry. [Nested visibility expressions](#check-a-visibility-expression) take priority over the membership policy. |
@@ -19969,7 +20221,8 @@ distributing a file that must omit active content.
 - **[Unicode wrapping](#wrap-text-without-spaces)** uses a subset of UAX #14.
   Some quotation, emoji and Brahmic script boundaries differ from the
   [Unicode 16 sample text](docs/superpowers/notes/2026-12-17-codecs-standards-and-loaders.md#unicode-line-breaking).
-  A word without a permitted break can exceed the box width.
+  A word without a permitted break can exceed the box width. A [style change](#continue-a-word-across-styled-runs)
+  within a word does not create a break opportunity.
 - **[Markdown rendering](#render-markdown-to-pdf)** skips raw HTML nodes.
   Fenced code renders as plain code without syntax highlighting. Use
   a four-face family for bold and italic. Missing embedded variants fall
@@ -20038,8 +20291,10 @@ distributing a file that must omit active content.
     adjacent outer column still allows a nested table with shared borders.
   - **[Borderless tables](#read-several-tables-on-one-page)** use text positions. The detector splits the page
     along whitespace bands and finds columns by gaps, so right-aligned
-    numbers can work even with different left edges. It requires text in
-    at least half the rows of each column and can miss loose alignments. It flattens
+    numbers can work even with different left edges. It needs at least two rows,
+    two columns and one line with text on both sides of a column gap. Each
+    column must contain text in at least half the rows. [Select separate regions](#separate-nearby-tables-by-region)
+    if adjacent tables merge. The detector flattens
     subgrids into the outer grid and never infers `rowSpan` from baselines.
     It infers `colSpan` only when a single fragment extends well past the
     column boundary estimated from rows with the most common fragment

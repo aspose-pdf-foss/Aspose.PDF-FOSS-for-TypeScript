@@ -195,13 +195,16 @@ before creating the annotation. It writes `/A` and `/Border [0 0 width]`
 and omits `/H` for the default feedback. A local page starts at 1 and
 defaults to `Fit`. On import, `Dest` can retain a name even if the
 page cannot be found. A direct `/Dest` without `/A` leaves `Action`
-undefined. Neither getter activates the link.
+undefined. Neither getter activates the link. A [page insertion](../notes/2026-12-19-interactive-actions-and-stamps.md#insert-a-page-before-the-target)
+can change the page number returned by both getters for a local GoTo.
 
 The four text-markup methods share `addMarkup`. It computes `/Rect` across all
 points, sets `/QuadPoints` and installs a normal appearance when both
 dimensions are positive. Assigning `QuadPoints` later writes a copy of
 the new points and marks the document modified. The rectangle and
-appearance retain their previous values.
+appearance retain their previous values. The highlight appearance
+paints one fill per quad. [Overlapping areas](../notes/2026-12-19-form-removal-and-flattening.md#overlapping-highlight-quads)
+receive the opacity twice when two quads cover them.
 
 ### Validation & errors
 

@@ -3,6 +3,8 @@
 > For `aq4`, see [Unicode 16 results and wrapping checks](../notes/2026-12-17-codecs-standards-and-loaders.md#unicode-line-breaking).
 > Current layout takes the remainder from the original runs and checks
 > break opportunities on growing prefixes of wide words.
+> [Compare the styled and embedded examples](../notes/2026-12-17-codecs-standards-and-loaders.md#compare-styled-runs-and-embedded-glyph-widths)
+> to separate a legal break from the number of characters that fit.
 
 **Issue:** aspose-pdf-foss-for-ts-aq4 (follow-up to complex-text shaping 8u0.3)
 **Date:** 2026-07-10

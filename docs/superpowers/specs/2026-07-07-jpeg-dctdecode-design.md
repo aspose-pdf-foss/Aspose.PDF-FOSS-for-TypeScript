@@ -19,6 +19,8 @@ Decode JPEG image samples for rendering and partial redaction.
 uses a white page marker. [The saved replacement](../notes/2026-12-16-redaction-coverage.md#baseline-jpeg-redaction)
 holds opaque black in the covered columns and decoded RGB elsewhere.
 Extraction of the unedited image continues to return encoded JPEG bytes.
+If [two draws use one XObject](../notes/2026-12-16-redaction-coverage.md#two-draws-of-one-baseline-jpeg),
+editing one draw can leave those bytes accessible to the other.
 
 ## Scope (locked decisions)
 

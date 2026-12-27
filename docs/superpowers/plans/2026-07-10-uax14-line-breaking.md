@@ -3,6 +3,8 @@
 > For `aq4`, see [Unicode 16 results and wrapping checks](../notes/2026-12-17-codecs-standards-and-loaders.md#unicode-line-breaking).
 > Current layout takes the remainder from the original runs and checks
 > break opportunities on growing prefixes of wide words.
+> [Compare the styled and embedded examples](../notes/2026-12-17-codecs-standards-and-loaders.md#compare-styled-runs-and-embedded-glyph-widths)
+> to separate a legal break from the number of characters that fit.
 
 > **For agentic workers:** REQUIRED SUB-SKILL: Use superpowers:subagent-driven-development (recommended) or superpowers:executing-plans to implement this plan task-by-task. Steps use checkbox (`- [ ]`) syntax for tracking.
 

@@ -161,7 +161,9 @@ compare the painted pixels and the remaining annotation list after reopen.
 Keep an original copy for interactive assets and text markup queries.
 The [tag and hybrid checks](2026-12-19-form-removal-and-flattening.md)
 cover the structure tree and XFA. [Apply redaction marks](2026-12-16-redaction-coverage.md#pending-marks-and-flattening)
-before either operation if removal is intended.
+before either operation if removal is intended. [Check hidden and transparent marks](2026-12-16-redaction-coverage.md#marks-without-a-visible-outline)
+on separate copies. Both can leave identical pixels after annotation
+flattening, but only the hidden mark remains available for application.
 
 ```sh
 npm test -- test/flatten-annotations.test.ts test/flatten-form.test.ts test/flatten-api.test.ts test/flatten-per-object.test.ts test/annot-noap-shapes.test.ts test/redact-mark-preview.test.ts

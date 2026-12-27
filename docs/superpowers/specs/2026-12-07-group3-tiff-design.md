@@ -2,7 +2,8 @@
 
 > [Compression options and tag values](../../../README.md#choose-tiff-compression)
 > apply to page, document and raw frame encoding. See [the independent pixel checks](../notes/2026-12-18-raster-output.md#verify-tiff-compression)
-> for `cb4g.1` and `cb4g.2`.
+> for `cb4g.1` and `cb4g.2`. To test the three encodings on identical
+> input, [use two nine-pixel rows](../notes/2026-12-18-raster-output.md#compare-a-nine-pixel-frame).
 
 The approved profile for `cb4g.2` is one-dimensional CCITT T.4. Callers select `compression: 'g3'` on a packed bilevel frame or combine it with `mode: 'bilevel'` on page and document exports. Thresholding and dithering belong to the existing rendering options.
 

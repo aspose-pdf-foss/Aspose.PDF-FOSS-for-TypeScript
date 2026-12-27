@@ -2,6 +2,9 @@
 
 > **Implemented (lucg.2).** Apply the page batch once. The tile callback draws with `VectorGraphics`.
 > [Fill and stroke with tiling patterns](../../../README.md#fill-and-stroke-with-tiling-patterns) · [Verification](../notes/2026-12-18-authoring.md#tiling-patterns)
+> The two-name colour-space selection below needs correction (`sudz`).
+> [Test the renderer separately](../notes/2026-12-18-page-rendering.md#tile-colour-and-opacity)
+> with a named Pattern colour space (`tw9i`).
 
 Design for `aspose-pdf-foss-for-ts-lucg.2`, the second child of the
 `Authoring breadth` epic (`lucg`). `graphics.ts` registers shading patterns

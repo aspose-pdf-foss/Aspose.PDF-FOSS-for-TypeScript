@@ -3,6 +3,10 @@
 > For `b2p`, see the [current signature and example](../../../README.md#extract-selected-pages)
 > and [selection checks](../notes/2026-12-19-whole-document-merge.md#selected-pages).
 > The method now accepts `ExtractPagesOptions` and remaps local navigation.
+> The original scope below predates support for [selected fields, labels
+> and navigation](../../../README.md#check-copied-fields-and-navigation).
+> [Compare repeated pages by output position](../notes/2026-12-19-whole-document-merge.md#labels-and-marks-on-repeated-pages)
+> when their labels match.
 
 **Issue:** aspose-pdf-foss-for-ts-b2p
 **Date:** 2026-06-11
@@ -90,7 +94,7 @@ No serializer changes. The returned document's `Save()` mark-sweeps from
 `/Root`, renumbers `1..N`, and emits a classic xref — identical to every other
 assembled document (`Split`, `Merge`).
 
-## API
+## Original API
 
 In `src/document.ts`:
 
@@ -119,10 +123,15 @@ Out of scope (YAGNI):
 - Carrying over document-level structures (outlines, AcroForm, `/Names`,
   metadata) — same accepted limitation as `Split` / `Merge`.
 
-## Known limitations (accepted)
+## Original limitations and later changes
 
-Same as every existing copy path: extracted pages lose same-document GoTo
-destinations, `/Dest`, annotation `/P`, and `/B` / `/StructParents`.
+The initial copy path discarded local GoTo destinations, `/Dest`,
+annotation `/P`, `/B` and `/StructParents`. Today
+[`ExtractPages(numbers, options?)`](../../../README.md#extract-selected-pages)
+retargets explicit self-links to the current copy and other primary
+local links to the first selected occurrence. The first occurrence
+also [keeps its tag mapping](../../../README.md#keep-tags-when-copying-pages)
+by default. Set `preserveStructure: false` to skip this step.
 
 ## Testing (TDD, Vitest)
 

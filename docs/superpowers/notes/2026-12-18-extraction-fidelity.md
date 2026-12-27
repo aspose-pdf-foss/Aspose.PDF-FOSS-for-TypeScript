@@ -214,8 +214,9 @@ Compare a blank rectangle, a labelled card and the same frame with one
 divider. Only the last supplies a ruled grid. A tagged single cell can
 still appear with the default extraction policy. See the [detector,
 tagging and export checks](2026-12-19-semantic-figures-and-tables.md#ruled-cards-and-tables)
-for `b96c`. With a frame around aligned text, also check the whitespace
-detector below.
+for `b96c`. [Draw a frame around the heading and both body rows](2026-12-19-semantic-figures-and-tables.md#aligned-text-inside-a-card)
+in the next example. The outline should leave the column count and
+heading span unchanged.
 
 ## Borderless grids
 
@@ -256,6 +257,31 @@ the other axis, then the whole block.
 ```sh
 npm test -- test/table.test.ts test/tablestream.test.ts
 ```
+
+#### Compare narrow and wide gaps
+
+Run the [regional example](../../../README.md#separate-nearby-tables-by-region)
+on fresh pages. Use the same three rows of 10 pt text. Compare the
+results before and after a full save. In each case the end of `Qty`
+is at x = 125.56 pt.
+
+| Column starts in points | Gap after Qty | Whole page with `structure: 'off'` |
+|---|---|---|
+| 50, 110, 300, 360 | 174.44 pt | Two 3 × 2 tables |
+| 50, 110, 160, 220 | 34.44 pt | One 3 × 4 table |
+| 50, 110, 150, 210 | 24.44 pt | One 3 × 4 table |
+
+The middle case clears the 25 pt threshold. The gap after `Item` is
+larger at 40.55 pt, so [the split search](../../../src/tablestream.ts)
+tries that gap on the x axis. It leaves one column on the left and
+one qualifying grid on the right. The search considers only the
+largest gap per axis at each step. The final case also falls below
+the threshold between the two intended grids.
+
+On either close layout, split the selection at x = 135 pt. Check that
+the left result begins with `Item, Qty` and the right with `Name, Age`.
+Each should contain exactly three rows. This checks which text reached
+each detector even when the page-wide result also has four columns.
 
 ## Nested table ownership
 

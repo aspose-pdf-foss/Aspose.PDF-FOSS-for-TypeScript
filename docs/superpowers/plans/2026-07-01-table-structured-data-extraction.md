@@ -13,7 +13,8 @@
 
 > `b96c` · A top-level ruled grid needs an interior divider. A rectangle
 > alone leaves its text available for [borderless detection](../notes/2026-12-18-extraction-fidelity.md#borderless-grids).
-> See the [card and schedule example](../../../README.md#distinguish-ruled-tables-from-cards).
+> Compare the [single label](../../../README.md#distinguish-ruled-tables-from-cards)
+> with [aligned rows in a frame](../notes/2026-12-19-semantic-figures-and-tables.md#aligned-text-inside-a-card).
 
 > **For agentic workers:** REQUIRED SUB-SKILL: Use superpowers:subagent-driven-development (recommended) or superpowers:executing-plans to implement this plan task-by-task. Steps use checkbox (`- [ ]`) syntax for tracking.
 

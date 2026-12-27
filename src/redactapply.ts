@@ -171,7 +171,9 @@ export function paintRedactOverlay(
   }
 }
 
-/** Collect the marks with usable geometry before changing any page. */
+/** Collect the marks with usable geometry before changing any page.
+ *  Visibility governs preview and flattening. A hidden mark or one
+ *  without a normal appearance can still specify an area to remove. */
 export function pageRedactionMarks(page: Page) {
   const marks: Array<{ annot: RedactAnnotation; rects: Rect[] }> = [];
   for (const a of page.Annotations) {

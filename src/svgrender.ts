@@ -254,7 +254,8 @@ export class SvgSink implements RenderSink {
       // paintTiling never calls fill() — like `sh`, the pattern paints the whole
       // clipped region, so emit the covering rect here. The tile geometry is in
       // pattern space and patternTransform maps it, so the rect itself is
-      // untransformed device space.
+      // untransformed device space. The rect currently omits opacity
+      // inherited from the paint that selected the pattern (jd8g).
       this.fillViewportRect(`url(#${id})`);
       return;
     }

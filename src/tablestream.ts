@@ -272,12 +272,11 @@ function candidateSplits(frags: TextFragment[]): [TextFragment[], TextFragment[]
   return cs.map((c) => c.split);
 }
 
-/** Recursively XY-cut fragments into spatially-separated blocks, detecting one
- *  whitespace table per leaf. Each axis's split is tried in most-exceeding order;
- *  a split is accepted only when it yields >= 2 valid tables, so a single sparse
- *  table is not wrongly halved (splitting it on an inter-column gap produces
- *  single-column halves that fail detection). Otherwise the whole block is a
- *  single candidate. */
+/** Try the largest qualifying gap on each axis, strongest ratio first.
+ *  Accept two or more tables in total, even if both lie on one side of
+ *  the gap. A split into two single columns fails, so a wide two-column
+ *  grid can still be detected as a whole. A wide four-column grid can
+ *  yield two valid pairs. Callers can select a region before this pass. */
 export function segmentBlocks(frags: TextFragment[]): Table[] {
   if (frags.length < 2) return [];
   for (const [A, B] of candidateSplits(frags)) {

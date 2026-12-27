@@ -43,6 +43,36 @@ With no `/OCProperties`, listing `Layers` and `Configs` returns empty
 arrays. Reading `Default` can create the missing dictionaries. Use
 `defaultConfigIfPresent()` internally for read-only rendering.
 
+### Add a layer after applying a preset
+
+For `x40f`, repeat steps 1 and 2, adding a layer after
+`oc.ApplyConfiguration(print)` and before saving. Applying `Print`
+copies its `'OFF'` base state into the default. The `Screen` snapshot
+has an `'ON'` base state.
+
+```ts
+const review = oc.AddLayer('Review', { visible: true });
+console.log(review.Visible);  // false on 492ffa2f
+review.Visible = true;
+```
+
+Reopen both classic and compressed saves. Reacquire the handles from
+the reopened document. Read `Visible` for the default and `IsVisible`
+on each named preset.
+
+| Layer | Default | Print | Screen |
+|---|---|---|---|
+| Layer A | On | On | On |
+| Layer B | On | On | Off |
+| Layer C | Off | Off | On |
+| Review | On | Off | On |
+
+Omit the assignment to `review.Visible` and only the default result for
+Review changes to off. [`AddLayer`](../../../src/ocg.ts) writes an explicit
+override for `visible: false` only. The new group also appears in the
+document-wide list used by older presets, so each preset can answer for
+a layer created after the snapshot. See [the visibility workaround](../../../README.md#add-layers-and-assign-content).
+
 ## Check shared XObjects
 
 For `647`, open [the three-Form fixture](../../../test/helpers/build-ocg-do-pdf.ts)

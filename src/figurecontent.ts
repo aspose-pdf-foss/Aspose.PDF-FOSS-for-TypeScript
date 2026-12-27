@@ -46,7 +46,9 @@ export class FigureContent {
   /** `only`: ignore content on any other page (a page-filtered export). */
   constructor(private readonly doc: Document, private readonly only?: Page, private readonly cropBounds = false) {}
 
-  /** Every image this element's marked content draws, in content order. */
+  /** Collect direct image draws first, then recurse through child elements.
+   *  This can reorder images when /K interleaves children and direct
+   *  marked content (5stj). Page filtering applies to each content item. */
   imagesOf(el: StructElement): PlacedImage[] {
     const out: PlacedImage[] = [];
     this.collectImages(el, out);

@@ -2,7 +2,9 @@
 
 > **Historical plan (`c9p`).** The original reader and writer shipped in
 > `31041b96` and `cd60b369`. Use [Add and inspect links](../../../README.md#add-and-inspect-links)
-> for current types, border editing and activation feedback.
+> for current types, border editing and activation feedback. Check the
+> [target after page insertion](../notes/2026-12-19-interactive-actions-and-stamps.md#insert-a-page-before-the-target)
+> with both a local link and a URI on the same page.
 
 > **For agentic workers:** REQUIRED SUB-SKILL: Use superpowers:subagent-driven-development (recommended) or superpowers:executing-plans to implement this plan task-by-task. Steps use checkbox (`- [ ]`) syntax for tracking.
 

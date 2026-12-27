@@ -886,6 +886,8 @@ export class Document {
   /** Copy one-based pages into one new Document in the requested order.
    *  For example, `ExtractPages([3, 1, 3])` creates distinct page dictionaries
    *  for both copies of page 3. They can share streams, fields and layers.
+   *  Explicit labels follow each occurrence even with preserveStructure
+   *  disabled. Without a label scheme, PageLabelFor uses the new position.
    *  Inherited page attributes are copied onto each page. Explicit self-links
    *  follow their own copy. Other local links use the first selected copy.
    *  By default the first copy of each page retains its tags in source
@@ -6006,8 +6008,10 @@ export class Document {
   }
 
   /** Apply all /Redact marks with usable geometry and return the count.
-   *  This includes marks present in the input. Multiple target pages are
-   *  checked for unsupported paths and conflicting Form bindings first.
+   *  This includes input marks even when Hidden or NoView suppresses
+   *  the preview. Check each page's Annotations before applying.
+   *  With multiple target pages, check for unsupported paths and
+   *  conflicting Form bindings before editing any page.
    *  Applied redactions force standalone output. An incremental save would
    *  retain the earlier content and is refused. See {@link Page.ApplyRedactions}
    *  for annotation removal and overlay tagging. */

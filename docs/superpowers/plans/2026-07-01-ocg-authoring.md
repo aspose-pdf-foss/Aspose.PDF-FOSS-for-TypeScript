@@ -1,5 +1,9 @@
 # OCG Authoring (hz2) Implementation Plan
 
+> [Adding a layer after applying a preset](../notes/2026-12-19-layer-removal.md#add-a-layer-after-applying-a-preset)
+> checks the assumption below that the default base state is ON.
+> With OFF, set `layer.Visible = true` explicitly after creation (`x40f`).
+
 > For `7kf`, [check a nested Form](../../../README.md#check-a-layer-inside-a-nested-form)
 > with a direct `/OC` binding and no surrounding marked-content block.
 > Compare an `/OCMD` binding, which can leave the drawing visible.

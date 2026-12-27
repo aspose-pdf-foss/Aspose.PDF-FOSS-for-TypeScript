@@ -3,6 +3,10 @@
 > For `b2p`, see the [current signature and example](../../../README.md#extract-selected-pages)
 > and [selection checks](../notes/2026-12-19-whole-document-merge.md#selected-pages).
 > The method now accepts `ExtractPagesOptions` and remaps local navigation.
+> The original scope below predates support for [selected fields, labels
+> and navigation](../../../README.md#check-copied-fields-and-navigation).
+> [Compare repeated pages by output position](../notes/2026-12-19-whole-document-merge.md#labels-and-marks-on-repeated-pages)
+> when their labels match.
 
 > **For agentic workers:** REQUIRED SUB-SKILL: Use superpowers:subagent-driven-development (recommended) or superpowers:executing-plans to implement this plan task-by-task. Steps use checkbox (`- [ ]`) syntax for tracking.
 

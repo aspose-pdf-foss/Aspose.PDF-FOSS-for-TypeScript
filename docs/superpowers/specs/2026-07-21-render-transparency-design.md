@@ -3,6 +3,9 @@
 > [Current rendering checks](../notes/2026-12-18-page-rendering.md#patterns-masks-and-blends)
 > document the shipped `a6i` behaviour. A `/BM` array uses its first name,
 > only raster luminosity masks use `/BC`, and soft mask `/TR` is ignored.
+> [Check tile colour and opacity](../notes/2026-12-18-page-rendering.md#tile-colour-and-opacity)
+> with a named colour space and different fill and stroke alpha values.
+> The original opaque tiles cannot detect either error.
 > `bbu` added [group compositing with omitted or false `/I`](../notes/2026-12-18-page-rendering.md#group-opacity-with-omitted-isolation).
 > `076` added raster knockout and `0k7` verified selected SVG output in Chrome and resvg.
 > See the [renderer checks](../notes/2026-12-18-page-rendering.md#knockout-groups).

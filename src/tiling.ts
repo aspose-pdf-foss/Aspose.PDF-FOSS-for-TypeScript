@@ -27,8 +27,9 @@ export interface TilingPatternOptions {
    *  is a geometry primitive, not a placement option. */
   rotation?: number;
   /** Emit an uncolored (PaintType 2) pattern: the tile carries shape only and
-   *  the colour is supplied where the pattern is used, so one hatch serves
-   *  every colour. Default false. */
+   *  the colour is supplied where the pattern is used. Default false.
+   *  For consistent output, set the colour inside a coloured tile.
+   *  Uncoloured tiles can lose their colour on write or render (sudz, tw9i). */
   uncolored?: boolean;
 }
 

@@ -2,7 +2,8 @@
 
 > `b96c` · A top-level ruled grid needs an interior divider. A rectangle
 > alone leaves its text available for [borderless detection](../notes/2026-12-18-extraction-fidelity.md#borderless-grids).
-> See the [card and schedule example](../../../README.md#distinguish-ruled-tables-from-cards).
+> Compare the [single label](../../../README.md#distinguish-ruled-tables-from-cards)
+> with [aligned rows in a frame](../notes/2026-12-19-semantic-figures-and-tables.md#aligned-text-inside-a-card).
 
 Issue `7y8` introduced extraction of text and cell bounds from ruled
 and borderless tables. [Extract a table and export its rows](../../../README.md#extract-a-table-and-export-its-rows)

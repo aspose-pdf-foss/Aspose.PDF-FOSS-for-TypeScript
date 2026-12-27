@@ -154,8 +154,9 @@ export type AlphaChannel = 'both' | 'fill' | 'stroke';
  *  resource key. The default sets both channels, which is what setOpacity and
  *  every stamping caller means.
  *
- *  **Invariant:** the reuse compare matches the exact key SET, not just the
- *  values it happens to find. `ca` and `CA` are independent, so handing a
+ *  Reuse checks the presence and value of both alpha keys. Other entries
+ *  such as /BM can still change how a stamp blends (w0p8).
+ *  `ca` and `CA` are independent, so handing a
  *  << /ca 0.5 >> back to a caller asking for both channels silently drops the
  *  stroke half — and a gradient fill's alpha would then be reused for a gradient
  *  stroke's. Presence is read off the RAW dict: doc.resolve(undefined) returns

@@ -109,6 +109,11 @@ mapping. For the [inverted mapping check](../../../docs/superpowers/notes/2026-1
 use the same JPEG bytes and change only the PDF image dictionary.
 The PPM comparison above measures the original encoding loss.
 
+The [shared JPEG check](../../../docs/superpowers/notes/2026-12-16-redaction-coverage.md#two-draws-of-one-baseline-jpeg)
+draws the same `synth-rgb444-baseline.jpg` XObject twice. Compare the
+untouched stream directly with the JPEG file and the edited stream
+with the decoded samples.
+
 `testorig-prog.jpg` (added for `10u9.6`) covers standalone **SOF2**,
 and it is deliberately encoded from `testorig.ppm` rather than from the 61×37
 synthetic source: that keeps the vendored set's lineage *and* its 227×149

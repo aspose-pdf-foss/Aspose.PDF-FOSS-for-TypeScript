@@ -2,7 +2,9 @@
 
 > `byx` changed the `vpm` [highlight default](../../../README.md#mark-up-text-on-a-page)
 > to 0.4. Strokes remain opaque. See the [saved appearance checks](../notes/2026-12-19-form-removal-and-flattening.md#highlight-opacity)
-> for omitted opacity and explicit values including 0 and 1.
+> for omitted opacity and explicit values including 0 and 1. Compare
+> [overlapping fills and text selection](../notes/2026-12-19-form-removal-and-flattening.md#overlapping-highlight-quads)
+> within one mark.
 
 > **For agentic workers:** REQUIRED SUB-SKILL: Use superpowers:subagent-driven-development (recommended) or superpowers:executing-plans to implement this plan task-by-task. Steps use checkbox (`- [ ]`) syntax for tracking.
 
