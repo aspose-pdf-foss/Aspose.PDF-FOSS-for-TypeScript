@@ -1,5 +1,9 @@
 # Save({ streamFilter }) Re-encode Pass Implementation Plan
 
+> `nvw9` · [Compare input decoding and the saved stream](../notes/2026-12-17-codecs-standards-and-loaders.md#compare-the-reader-and-writer-on-one-input).
+> Resolve indirect names and parameters in the remapped plan. Check the
+> exempt JPEG's codec as well as its stored bytes.
+
 > **Historical plan.** `3jf` shipped. The [current pass](../specs/2026-07-06-save-streamfilter-reencode-design.md) also supports Brotli. ASCII targets cover eligible payloads only. Classic files can still contain binary bytes.
 
 > **For agentic workers:** REQUIRED SUB-SKILL: Use superpowers:subagent-driven-development (recommended) or superpowers:executing-plans to implement this plan task-by-task. Steps use checkbox (`- [ ]`) syntax for tracking.

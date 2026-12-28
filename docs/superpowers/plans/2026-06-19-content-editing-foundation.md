@@ -1,5 +1,9 @@
 # Content-Editing Foundation (F1 + F2) Implementation Plan
 
+> [Check indirect filters before editing](../notes/2026-12-19-content-editing.md#read-indirect-page-filters).
+> The source snapshot, search pass and edit need the same decoded
+> operators inside a Form.
+
 > Historical plan for `638.2` and `638.3`. For the current stream addresses,
 > region rules and test cases, see [trace a match](../notes/2026-12-19-content-editing.md#trace-a-match-back-to-the-stream).
 

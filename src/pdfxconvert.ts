@@ -21,8 +21,9 @@ export interface PdfXConvertOptions extends OperationControlOptions {
   /** Output condition identifier for a new name-based or external intent.
    *  For profile-free '1a', '3' or '4', pass the intended name explicitly.
    *  The default 'CGATS TR 001' can replace an existing registered name.
-   *  Check the saved identifier and unresolved findings. A name alone
-   *  cannot satisfy the PDF/X-4p profile requirement. */
+   *  An existing embedded profile can retain its original identifier even
+   *  when this option is supplied. Check the saved identifier and unresolved
+   *  findings. PDF/X-4p needs an embedded profile or an external reference. */
   outputCondition?: string;
   /** External profile URL/filename, required for '4p' without an embedded profile. */
   outputProfileRef?: string;
@@ -97,6 +98,10 @@ function textOf(ctx: XCctx, dict: PdfDict, key: string): string | undefined {
 
 // ---- passes ----------------------------------------------------------------
 
+/** The X-1a family target writes 2003 even for a single-key 2001 input.
+ *  Only the dated target writes the two 2001 Info keys. Family targets
+ *  currently remove the old conformance value by exact match, so trailing
+ *  whitespace can leave a conflicting declaration (yw4x). */
 const identificationPass: Pass = (ctx) => {
   const version = xVersionString(ctx.level);
   const actions: ConvertAction[] = [];

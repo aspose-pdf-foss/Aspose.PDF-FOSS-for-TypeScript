@@ -40,6 +40,10 @@ extracts `Café prices` on both paths.
 
 ### Compare input fonts with the PDF and HTML output
 
+The measurements here use one label. For the two-page `labelPage`
+example, [measure the additional Greek glyphs](2026-12-19-cff-subsetting.md#measure-the-font-program)
+in the shared Nimbus Sans program.
+
 Measure `Café prices` at 18 pt using the registered handle. On the
 reopened page compare the horizontal fragment's right and left x
 coordinates. The stored widths can round differently. Inspect the

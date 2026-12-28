@@ -8,7 +8,7 @@
 The original writer embedded every glyph of an OpenType-CFF face.
 `buildEmbeddedFont` now uses `subsetCff` and keeps whole-face embedding
 as a fallback. See the [authoring example](../../../README.md#check-an-opentype-cff-subset)
-and [measurements](../notes/2026-12-19-cff-subsetting.md). Resource-limit
+and [one-page and two-page measurements](../notes/2026-12-19-cff-subsetting.md#measure-the-font-program). Resource-limit
 errors propagate. CFF2-only input fails during loading.
 
 ## Key constraint: the draw-time contract

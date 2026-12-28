@@ -1,5 +1,9 @@
 # Page Text Extraction Implementation Plan
 
+> `y9p7` · [Check indirect page and Form filters](../notes/2026-12-19-content-editing.md#read-indirect-page-filters).
+> Verify the decoded page budget across streams and retain stream
+> boundaries for text edits.
+
 > `e37` · The original plan describes a no-argument read. Today
 > [`GetText(options?)`](../../../README.md#extract-text) also supports raw
 > and grid layout. [Compare drawing order, reading order and invisible

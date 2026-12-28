@@ -227,6 +227,11 @@ between this library's writer and reader.
 
 ### Fallback regeneration
 
+See [the two import failures](../../../test/fixtures/xfdf/README.md#diagnose-missing-artwork).
+A UTF-8 BOM prevents XML dispatch (`ic7t`). An absent `DATA` element
+can instead produce a present but empty stream (`y9zb`), bypassing
+regeneration. Both can leave `skippedAnnots` empty.
+
 When the incoming dictionary lacks `/AP`, `annotdata.ts` calls the drawing
 routine in [annotdraw.ts](../../../src/annotdraw.ts) on the imported dictionary.
 

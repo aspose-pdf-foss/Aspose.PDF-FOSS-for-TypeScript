@@ -1,5 +1,8 @@
 # Phase 8 — Digital Signatures (design)
 
+> [Compare the timestamp and approval revisions](../../../README.md#compare-timestamp-coverage-across-revisions).
+> A document timestamp can affect the reported level of a later approval.
+
 > `stw` · [Certify and append an approval](../../../README.md#certify-a-pdf-and-append-an-approval)
 > with the current API. Both calls return `Promise<void>`. Save the signed
 > bytes and reopen after a full signing rewrite. The [verification guide](../notes/2026-12-23-signing-and-verification.md)

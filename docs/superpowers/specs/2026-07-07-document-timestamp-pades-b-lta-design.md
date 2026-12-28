@@ -96,8 +96,10 @@ Behaviour:
 9. `fillSignature(layout.bytes, layout, token)` and set
    `pendingSignedBytes = layout.bytes`.
 
-The returned bytes surface through the next `Save()` / `WriteTo()`, exactly like
-`Sign` / `AddValidationData`.
+Read the successful append through `Save()` or `WriteTo()`. Keep those
+bytes and reopen them for the next operation. [Compare a failed callback
+and insufficient space](../notes/2026-12-19-document-timestamps-and-fields.md#retry-a-failed-timestamp)
+before relying on the live object graph (`milo`, `ro2y`).
 
 ### Field wiring reuse
 
@@ -111,8 +113,9 @@ track each object changed by the append. A prepared field uses
 - `SignatureField` gains `isDocTimeStamp: boolean`, set in `readSignatureField`
   from the value dict: `Type === 'DocTimeStamp'` **or** `SubFilter ===
   'ETSI.RFC3161'`.
-- `get Signatures()` **excludes** doc-timestamp fields (real approval /
-  certification signatures only). This keeps `AddValidationData`,
+- `get Signatures()` lists approval and certification fields, including
+  empty signature fields. Standalone timestamps move to the separate
+  list when filled. This keeps `AddValidationData`,
   `readDssMaterial`, and DocMDP enforcement — all of which iterate `Signatures`
   — from treating a timestamp as a signer.
 - New `get DocumentTimestamps(): SignatureField[]` lists only the doc-timestamp
@@ -131,6 +134,8 @@ export interface DocumentTimestampReport {
   coversWholeFile: boolean;
   /** Objects added/modified in revisions appended after this timestamp. */
   modifications: Change[];
+  /** Structural findings for the claimed revision and byte coverage. */
+  structureFindings: SignatureStructureFinding[];
   /** The TSA's certificate summary, when the token could be parsed. */
   signerCert?: CertInfo;
 }
@@ -182,6 +187,8 @@ Computed in `VerifySignatures` (which already re-opens `src`, so it can inspect
 
 Legacy Adobe reports omit `padesLevel`. Evaluate chain trust, revocation
 and timestamp coverage separately from this structural classification.
+The [two append orders](../notes/2026-12-19-document-timestamps-and-fields.md#compare-the-order-of-appends)
+can give the same label when only one timestamp covers the approval.
 
 ## 5. Exports
 

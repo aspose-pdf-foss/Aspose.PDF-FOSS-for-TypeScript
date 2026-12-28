@@ -186,7 +186,9 @@ const identificationRule: Rule = (ctx) => {
  *  also use membership to check /RegistryName or /Info with a profile.
  *  test/pdfx-real.test.ts compares two profile-free X-3 files. Only
  *  'CGATS TR 001' matches. The embedded-profile fixture bypasses the name
- *  check for the '3' family selector. */
+ *  check for the '3' family selector. Vary /RegistryName separately on
+ *  the registered input. Historic checks also read the embedded ICC
+ *  stream and can reject an indirect filter name (hlv6). */
 const REGISTERED_CONDITIONS = new Set([
   'CGATS TR 001', 'CGATS TR 002', 'CGATS TR 003', 'CGATS TR 005', 'CGATS TR 006',
   'CGATS21-2-CRPC1', 'CGATS21-2-CRPC2', 'CGATS21-2-CRPC3', 'CGATS21-2-CRPC4',

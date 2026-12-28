@@ -34,7 +34,7 @@ new bytes. The browser packages are development tools only.
 
 ### Check the accepted images
 
-On 25 December 2026 the fixture list, directory and [reference table](#goldens)
+On 28 December 2026 the fixture list, directory and [reference table](#goldens)
 agreed on all 17 names. The PNG dimensions matched the builders and
 the SHA-256 values matched the table. This was an offline check of
 the existing files. Two gaps in automated verification remain (`zz03`).
@@ -393,6 +393,10 @@ zero, even if the group itself is translucent. See the [channel calculation](../
 
 ### Knockout groups
 
+The [paired SVG checks](../../../docs/superpowers/notes/2026-12-18-page-rendering.md#svg-transparency-checks)
+explain why the presence of a group wrapper cannot establish knockout
+support. Neither knockout PDF contributes a PNG to the accepted set.
+
 The three rows below are `076` (knockout groups), and are likewise
 raster-side: the mutation is in `raster.ts`/`pagerender.ts` and the catch is the
 `knockout transparency groups` block in `test/raster-transparency.test.ts`. Only
@@ -425,6 +429,11 @@ and nested Forms, allowing the isolated group to start transparent.
 change failed both the probe and whole-page comparison against it.
 Removing the isolation declaration in the earlier SVG markup left the
 PNG unchanged. The `k01` investigation explains why.
+
+Both builders declare Multiply inside the Form. A separate
+[page-resource control](../../../docs/superpowers/notes/2026-12-18-page-rendering.md#move-the-blend-state-to-the-page)
+exposes a missed buffer when the Form relies on its caller (`ptj3`).
+The table records the accepted PNGs only.
 
 The first explanation offered here was that both engines isolate any `<g>`
 unconditionally. That was also wrong, and a direct probe of the two engines

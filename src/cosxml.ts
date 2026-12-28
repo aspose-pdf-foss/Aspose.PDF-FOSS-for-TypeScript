@@ -142,8 +142,9 @@ function toDict(node: XmlNode, depth: number): PdfDict | undefined {
   return dict;
 }
 
-/** A STREAM is a dict whose entries are its non-DATA children, plus the bytes
- *  carried by its single <DATA> child. */
+/** Recompute Length from the DATA bytes. Duplicate bodies reject the
+ *  appearance. A missing body currently yields an empty stream even with
+ *  positive Length, suppressing the caller's fallback drawing (y9zb). */
 function toStream(node: XmlNode, depth: number): PdfStream | undefined {
   const dict: PdfDict = new Map<string, PdfObject>();
   let raw: Uint8Array | undefined;

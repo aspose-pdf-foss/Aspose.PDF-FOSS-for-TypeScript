@@ -21,6 +21,11 @@ its own transparent backdrop for that inner blend, even at full opacity.
 
 ### Detection
 
+The [page-resource control](../notes/2026-12-18-page-rendering.md#move-the-blend-state-to-the-page)
+exposes a limitation (`ptj3`). Drawing can inherit a resource dictionary
+that the scan below never visits. At full opacity the isolated group
+can then draw against the page.
+
 `groupContentBlends(doc, stream)` in `pagerender.ts` answers "do this
 form's contents use a non-Normal blend mode?" by walking resources, not content:
 

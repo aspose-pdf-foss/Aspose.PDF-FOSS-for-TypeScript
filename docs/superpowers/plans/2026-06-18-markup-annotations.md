@@ -5,6 +5,8 @@
 > for omitted opacity and explicit values including 0 and 1. Compare
 > [overlapping fills and text selection](../notes/2026-12-19-form-removal-and-flattening.md#overlapping-highlight-quads)
 > within one mark.
+> [Check all four marks after XFDF import](../notes/2026-12-21-review-consolidation.md#exchange-text-markup-on-a-cff-label)
+> and [test missing coordinates](../notes/2026-12-19-form-removal-and-flattening.md#check-for-missing-coordinates) separately.
 
 > **For agentic workers:** REQUIRED SUB-SKILL: Use superpowers:subagent-driven-development (recommended) or superpowers:executing-plans to implement this plan task-by-task. Steps use checkbox (`- [ ]`) syntax for tracking.
 

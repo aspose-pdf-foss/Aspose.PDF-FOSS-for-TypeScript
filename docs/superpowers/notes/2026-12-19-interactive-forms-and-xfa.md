@@ -78,6 +78,10 @@ result, occupy `client.note_2` first. The second row's note becomes
 `client.note_3` on page four under the [merge policy](../../../README.md#split-and-merge-documents).
 Verify its widget and value after saving.
 
+For a template created with `AddHtml`, [compare a translated field](2026-12-18-form-template-editing.md#check-a-transformed-html-field)
+in a flattened record and one with `keepFields`. The full answer
+survives in different places even though the printed areas match.
+
 ### Calculate and flatten one invoice per row
 
 Run [`invoicePdfs`](../../../README.md#calculate-each-invoice-before-flattening)
@@ -97,6 +101,10 @@ should still hold `stale`. The [record implementation](../../../src/formrecords.
 creates each copy before assigning values and flattening. Combined
 output merges those copies without an intervening calculation callback.
 
+Narrow `Total` to `[36, 640, 66, 664]` and repeat. Both complete amounts
+still extract from the flattened copies. Inspect the printed currency
+and decimals at the right edge before accepting the template.
+
 ## D4 · Check prototype inheritance before layout
 
 [Local references](../../../README.md#resolve-local-xfa-prototypes)
@@ -115,6 +123,20 @@ in [`barcodeForm`](../../../test/helpers/xfa-barcode-cases.ts) with
 Check the label above the bars. Replace the local `barcode` with
 `textEdit` to check a different UI choice. The alternate control
 replaces the inherited barcode. Inspect the converted field list.
+
+### Check a barcode after editing its data
+
+Keep the first projected sheet from the `Batch` example above. Call
+`SetXfaDatasetValue('Form[0].Batch[0]', 'Batch-20')`, then request the
+projection again. The earlier label stays `Batch-19`. The new label
+reads `Batch-20`. Call `ConvertXfaToAcroForm()` on the edited document.
+Expect `pagesCreated` and `chromePages` to be 1, `xfaRemoved` to be true
+and both `fields` and `skipped` to be empty.
+
+Reopen the saved PDF. Page 1 extracts `Batch-20` and its entire
+`ToPixels({ scale: 2 }).data` buffer matches the second projection.
+This tests the inherited control and updated drawing. The independent
+decode below uses the original `Batch-19` input with the label hidden.
 
 ## D5 · Compare the barcode pixels
 

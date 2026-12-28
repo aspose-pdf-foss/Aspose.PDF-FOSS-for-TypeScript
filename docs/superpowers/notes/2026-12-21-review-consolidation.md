@@ -33,7 +33,30 @@ stream, so this check establishes subtype transport only.
 - For an out-of-range page check `skippedAnnots`. For missing artwork,
   check `/AP` separately. Compare the [Acrobat stamp](../../../test/fixtures/xfdf/README.md#verify-the-stamp)
   with a generated square. A stamp can import successfully without an
-  appearance and the square can receive a new one.
+  appearance and the square can receive a new one. [Check the stream
+  length too](../../../test/fixtures/xfdf/README.md#diagnose-missing-artwork).
+  An empty normal stream can suppress the fallback drawing.
+
+### Exchange text markup on a CFF label
+
+Run [`reviewLabel`](../../../README.md#exchange-a-mark-on-a-second-page)
+with [the two-page Nimbus Sans PDF](2026-12-19-cff-subsetting.md#measure-the-font-program)
+from `labelPage`. Use the direct drawing example for these coordinates.
+The HTML version positions the words elsewhere. On a fresh copy for
+each method, compare `AddHighlight`, `AddUnderline`, `AddStrikeOut`
+and `AddSquiggly`.
+
+* Expect one imported annotation, no skips and eight coordinates on
+  page index 1. The comment is `Check label`. The highlight reports
+  `Opacity === 0.4`. The three strokes report `undefined`.
+* Reopen the returned PDF. The selection reads `Δοκιμή`. Compare
+  `ToPixels({ scale: 1 }).data` on page 2 with the reviewer's marked
+  page. Flatten that page, save and reopen again. Each method painted
+  one mark and matched the original marked pixels at both stages.
+* Repeat the import on a PDF with two blank pages. The mark and comment
+  arrive but the selection is empty. The page font and label belong to
+  the target PDF. For an appearance that carries its own nested streams,
+  use the [Acrobat stamp](../../../test/fixtures/xfdf/README.md#verify-the-stamp).
 
 ### Check names and review history
 

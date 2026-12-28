@@ -67,6 +67,12 @@ and preserve unrelated entries such as `/Length1`. For valid inputs,
 compare the decoded bytes after saving. Object numbers, encoded
 lengths and the file size can all change.
 
+For [the combined reader and writer check](../notes/2026-12-17-codecs-standards-and-loaders.md#compare-the-reader-and-writer-on-one-input),
+test both a direct page draw and the same operators in a Form. On the
+second input the page bytes can stay identical while the inner stream
+changes. Check the searchable text, the replacement after reopening
+and the exempt JPEG's terminal filter as well.
+
 ## Output modes
 
 | Mode | Behaviour |

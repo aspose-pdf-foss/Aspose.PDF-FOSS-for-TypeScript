@@ -1,5 +1,9 @@
 # Page Text Extraction — Design
 
+> `y9p7` · [Check indirect page and Form filters](../notes/2026-12-19-content-editing.md#read-indirect-page-filters).
+> Verify the decoded page budget across streams and retain stream
+> boundaries for text edits.
+
 > `g6nt` · When a simple font omits `/Widths`, check for an embedded
 > program advance before applying [Standard-14 metrics](../notes/2026-12-19-proof-sheets-and-text.md#standard-14-advance-widths).
 > [Compare mapped characters](../notes/2026-12-19-proof-sheets-and-text.md#check-encoded-latin-advances)

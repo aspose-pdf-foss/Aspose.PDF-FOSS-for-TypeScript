@@ -14,6 +14,33 @@ npm test -- test/stack-columns.test.ts test/column-content.test.ts test/column-l
 npm test -- test/page-slice-geometry.test.ts test/page-slices.test.ts test/page-slice-annotations.test.ts test/page-slice-full-sheet.test.ts test/balanced-page-tree.test.ts test/save-balanced-pages.test.ts
 ```
 
+## Follow the text through a merge and cut
+
+Use the [two-page example](../../../README.md#join-two-pages-of-columns)
+to check how the five `y8zk` operations interact. On a working copy,
+preview the pair before stacking either page. Expect `complex-layout`.
+After both stacks, `AnalyzeGaps()` on each page reports `normalGap: 6`,
+no moves and `no-large-gap`. The pair now fits with `shiftY: -144`.
+Reopen the joined PDF. The first eight fragments end with `Bravo line 4`
+and the next eight start with `Alpha continued 1`. Both source documents
+still report two columns. Repeat with a blank second page to exercise
+the `complex-content` return after the first stack.
+
+On the joined page cut at `heights: [264]`. Save each copy with
+`balancePageTree: true` and reopen. A cut 264 units from the top of
+Letter falls at PDF y = 528, between baselines 534 and 516.
+
+| Mode | Reopened CropBoxes | Line counts from `GetText({ limitToPageBounds: true })` |
+|---|---|---|
+| `crop` | `[0, 528, 612, 792]` and `[0, 0, 612, 528]` | 8 and 8 |
+| `fullSheet` | `[0, 0, 612, 792]` on both pages | 16 and 8 |
+
+`GetTextFragments()` returns all 16 runs on each of the four pages.
+The first full sheet clips the second block from view but keeps it
+inside the page bounds. The second sheet shifts the first block above
+the page. Use the [65-page check](#balanced-page-trees) to exercise
+multiple child nodes separately.
+
 ## Page boundaries
 
 Run `npm test -- test/page.test.ts` for `31b`. Start with

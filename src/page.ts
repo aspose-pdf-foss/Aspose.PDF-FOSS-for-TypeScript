@@ -298,7 +298,8 @@ export class Page {
 
   /** Decoded bytes in page order, joining /Contents streams with a newline.
    *  Resolves indirect filters and parameters. The cumulative decoded
-   *  byte limit excludes the inserted separators.
+   *  byte limit excludes the inserted separators. A Form invocation
+   *  remains a Do operator. {@link GetText} follows it into the Form.
    *  Empty if absent. Pass to `parseContentStream` to inspect operators
    *  across stream boundaries. The joined list has its own indices. */
   get Contents(): Uint8Array {

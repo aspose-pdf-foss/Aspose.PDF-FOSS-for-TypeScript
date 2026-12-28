@@ -137,7 +137,9 @@ export function buildDocMdpReference(perm: DocMdpPermission): PdfDict {
   ]);
 }
 
-/** Read-side view of a signature field (always available, like `doc.Form`). */
+/** Read-side view of a signature or standalone timestamp field. Reopen
+ *  the saved revision after an incremental append to inspect its filled
+ *  /Contents and /ByteRange. The live field can lag the stored bytes. */
 export interface SignatureField {
   /** Fully-qualified field name (`/T`). */
   name: string;
@@ -145,7 +147,8 @@ export interface SignatureField {
   subFilter: string;
   /** Whether the field carries a signature value (`/V` with `/Contents`). */
   isSigned: boolean;
-  /** The signature value dictionary (`/Type /Sig`), empty when unsigned. */
+  /** The signature or document timestamp value dictionary. Empty when
+   *  the field has no value dictionary. */
   valueDict: PdfDict;
   /** `/ByteRange` `[0, a, b, c]` when signed. */
   byteRange?: [number, number, number, number];

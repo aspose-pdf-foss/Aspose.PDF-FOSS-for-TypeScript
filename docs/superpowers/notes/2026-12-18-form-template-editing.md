@@ -354,7 +354,9 @@ the clip, so the border itself stays visible.
 | Local widget size | Border | Expected clip |
 |---|---|---|
 | 190 × 20 | None or underline | `0 0 190 20 re W n` |
+| 190 × 20 | Width 2 pt with no border colour | `0 0 190 20 re W n` |
 | 190 × 20 | Solid or dashed, 2 pt | `2 2 186 16 re W n` |
+| 20 × 190 after a 90° turn | Solid, 2 pt | `2 2 16 186 re W n` |
 | 190 × 20 | Beveled or inset, 2 pt | `4 4 182 12 re W n` |
 | 190 × 20 | Solid, 10 pt | `0 0 190 20 re W n` because no inner height remains |
 
@@ -368,6 +370,41 @@ quarter turn, use the local `/BBox` dimensions. Check `clipOps` and
 ```sh
 npm test -- test/appearance.test.ts test/form-appearance.test.ts test/form-style.test.ts test/form-valign.test.ts
 ```
+
+### Compare a highlight with the field value
+
+In the [narrow field example](../../../README.md#check-for-clipped-field-text),
+add a highlight to page 1 before saving. Use
+`quads: [72, 620, 262, 620, 72, 600, 262, 600]`. Read
+`GetMarkedText()` on the highlight. It returns an empty string while
+the answer belongs to the widget.
+
+Call `doc.FlattenForm()`, save and reopen. Keep the highlight live.
+The page's `GetText()` now returns all 36 characters. The highlight
+selects `ABCDEFGHIJKLMNOPQRST` on this sample. Its quad tests glyph
+cells against the outer rectangle. The appearance clip limits paint
+to the smaller opening. For the actual answer, read `field.Value`
+before flattening.
+
+### Check a transformed HTML field
+
+Use [`printReference`](../../../README.md#fill-a-translated-html-control)
+with the 36-character reference from the narrow field example. Repeat
+with `keepFields: ['ref']` and inspect both saved copies. The original
+template still contains `ABC`. The editable copy holds all 36 characters
+in `/V`. The flattened copy returns them from `Pages[0].GetText()`.
+
+1. Compare the widget `/Rect` with and without `translateX(4pt)`.
+   The original `[78, 753.2, 198, 770]` moves to `[82, 753.2, 202, 770]`.
+2. In the translated PDF follow `/AP /N` to its
+   `/Resources /XObject /HtmlWidget` stream. The [outer Form](../../../src/widgettransform.ts)
+   positions the drawing. The inner stream paints the border and clips
+   the text at (2, 2) to 116 × 12.8 pt. Compare operands numerically
+   because the height can serialize just below 12.8.
+3. Compare `ToPixels({ scale: 2 }).data` on page 1 with annotations
+   enabled. Both copies produced identical pixels. The first and last
+   painted columns are 164 and 403 with the transform, 156 and 395
+   without it. Page 2 starts with `Next` in both copies.
 
 ## Appearances, exports and saving
 

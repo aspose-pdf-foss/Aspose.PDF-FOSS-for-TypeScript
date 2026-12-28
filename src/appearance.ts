@@ -214,7 +214,10 @@ export function mkOps(
 /** Clip path (`re W n`) limiting painting to the border-inset content rect, so
  *  long values are hard-clipped to the box rather than relying on layout insets.
  *  Emit this *after* the /MK background+border ops so the border is never
- *  clipped. Falls back to the full box when the border would consume it. */
+ *  clipped. Use the actual painted inset from mkOps. Width alone, without
+ *  a border colour, gives no inset. The full box also applies when the
+ *  border would consume either dimension. Coordinates are local to the
+ *  appearance, before any HTML widget transform. */
 export function clipOps(g: WidgetGeom, inset: number): string {
   let x = inset, y = inset, w = g.w - 2 * inset, h = g.h - 2 * inset;
   if (w <= 0 || h <= 0) { x = 0; y = 0; w = g.w; h = g.h; }

@@ -46,7 +46,9 @@ fixtures and callbacks.
   Inspect `report.timestamp.imprintMatches` and `tokenSignatureValid`.
   Without a provider or required timestamp the example omits this field.
   A [document timestamp](2026-12-19-document-timestamps-and-fields.md#check-the-stored-revision)
-  covers a PDF revision and has its own verifier.
+  covers a PDF revision and has its own verifier. [Compare the order of
+  appends](2026-12-19-document-timestamps-and-fields.md#compare-the-order-of-appends)
+  when the approval or validation material arrived after the timestamp.
 - **Validation material (`stw.12`).** Append `AddValidationData` with
   the [DSS fixtures](../../../test/dss.test.ts). Reopen the save and
   inspect `/DSS`, the shared certificate and response streams, and each

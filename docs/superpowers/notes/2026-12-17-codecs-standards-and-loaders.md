@@ -343,6 +343,27 @@ page content. Inspect the reopened stream dictionary as well.
   reopen with the password before comparing decoded data. Compare
   payloads by role because the writer can change object numbers.
 
+### Re-encode redacted images
+
+Use the [progressive JPEG](2026-12-16-redaction-coverage.md#progressive-jpeg-redaction)
+and [12-bit grayscale JPEG](2026-12-16-redaction-coverage.md#partial-redaction-of-a-12-bit-jpeg).
+For the first, place `testorig-prog.jpg` at `[0, 0, 100, 100]`.
+For the second, use the placement in the README. Keep an ordinary
+save before and after the partial redaction. Pass each save separately
+to [`refilter`](../../../README.md#choose-a-stream-filter) with all five targets.
+
+| Redacted image | Decoded RGB bytes | Last cleared and first retained pixels in row 0 |
+|---|---:|---|
+| 227 × 149 progressive (`3ee`) | 101,469 | `[0, 0, 0, 183, 63, 46]` |
+| 37 × 29 extended sequential (`1hw`) | 3,219 | `[0, 0, 0, 137, 137, 137]` |
+
+Before redaction the terminal filter stays `DCTDecode`. After redaction,
+both ASCII targets produce a two-name array ending in `FlateDecode`.
+The three replacements each produce their own single name. For every
+target, `sameContent` was true and the entire decoded RGB buffer matched
+the ordinary redacted save. Check the [final font encoding](2026-12-19-cff-subsetting.md#measure-the-final-encoding)
+separately when the same output also includes subset fonts.
+
 ### Compare direct and indirect stream entries
 
 The [full-save regressions](../../../test/streamfilter-save.test.ts)
@@ -379,6 +400,38 @@ Reading page instructions is a separate path. [Check page content and
 text extraction](2026-12-19-content-editing.md#read-indirect-page-filters)
 on an ordinary save before adding `streamFilter` (`y9p7`).
 
+### Compare the reader and writer on one input
+
+Combine the [indirect page chain](../../../test/page-content-filters.test.ts)
+with the [JPEG exemption](../../../test/streamfilter-save.test.ts).
+Use the Helvetica sample `BT /F1 12 Tf 72 700 Td (Test) Tj ET` and its
+35-column predictor row. Register [the progressive JPEG](../../../test/fixtures/jpeg/testorig-prog.jpg)
+as page resource `Im0` with an indirect `DCTDecode` name. Save and reopen.
+Repeat with the same text stream inside `Fm0` and `/Fm0 Do` as the entire
+page stream.
+
+Read both inputs with [inspectPageText](../../../README.md#check-decoded-content-and-searchable-text).
+For each target call [refilter](../../../README.md#choose-a-stream-filter)
+on the original input. Inspect the reopened text stream with
+`filterList(stream, v => saved.resolve(v))` and compare the aligned
+`Predictor` values. A dash means that stage has no predictor.
+
+| Target | Filter order on the text stream | Predictors |
+|---|---|---|
+| Original or `ASCIIHexDecode` | ASCIIHex → Flate | —, 12 |
+| `ASCII85Decode` | ASCII85 → ASCIIHex → Flate | —, —, 12 |
+| `LZWDecode` | LZW | — |
+| `RunLengthDecode` | RunLength | — |
+| `BrotliDecode` | Brotli | — |
+
+All ten rewrites gave `sameContent: true` and passed
+[checkJpeg](../../../README.md#check-a-jpeg-after-re-filtering) for
+`Im0`. On the Form input the page comparison covers just seven bytes.
+Check the nested operators by searching for `Test`, then call
+`page.ReplaceText('Test', 'Done')`. All ten outputs gave one match,
+one replacement and `Done` after saving and reopening. The input read
+checks `y9p7` independently of the optional writer pass (`nvw9`).
+
 ### Run the filter tests
 
 [Transformation tests](../../../test/streamfilter.test.ts) check the
@@ -387,6 +440,7 @@ check decoded payloads and the linearization guard.
 
 ```sh
 npm test -- test/streamfilter.test.ts test/streamfilter-save.test.ts test/brotli-save.test.ts
+npm test -- test/page-content-filters.test.ts test/limits-content.test.ts test/seekable-open.test.ts
 ```
 
 ## nh1t.4 — Brotli

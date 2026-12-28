@@ -251,6 +251,10 @@ PDF content fragments and formatted with the shared `num()` from `pagecontent.ts
   - Underline and strikeout run horizontally near the bottom and through
     the middle of each quad's bounding box. Squiggly draws a zigzag along
     the bottom. All three default to opaque black.
+  - [Check sparse inputs](../notes/2026-12-19-form-removal-and-flattening.md#check-for-missing-coordinates)
+    before relying on failure atomicity (`gijy`). For valid inputs,
+    [inspect the flattened resources](../../../test/fixtures/pdfx/PROVENANCE.md#check-a-flattened-review-mark)
+    as well as the drawing (`lbs4`).
 - **[Rubber stamps](../../../README.md#add-a-rubber-stamp-annotation) (`82t`).**
   [`addStamp`](../../../src/annotation.ts) returns a `StampAnnotation`.
   `StampName` edits `/Name`. The inherited `Name` edits the review ID

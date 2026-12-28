@@ -104,7 +104,8 @@ and [protected input fixtures](2026-12-16-protected-document-interoperability.md
 when investigating a difference.
 
 1. Open a clean saved file. Record authentication, revision boundaries,
-   signature reports and document timestamps. An owner login gives no
+   signature reports and [document timestamp coverage](../../../README.md#compare-timestamp-coverage-across-revisions).
+   An owner login gives no
    exemption from certification or lock checks.
 2. Preview the intended change. On refusal, check the reason and compare
    the original bytes and live fields. For rights removal, an allowed

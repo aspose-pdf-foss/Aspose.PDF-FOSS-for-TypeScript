@@ -638,7 +638,8 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   explicitly converted to CMYK and a color-managed Lab job. The original
   [Ghostscript X-1a sample](test/fixtures/pdfx/PROVENANCE.md#check-the-x-1a-declaration)
   passes the family check but lacks the two entries required together
-  for 2001 output (`z9l5.4`, `ww8`).
+  for 2001 output. [Compare the saved declarations](README.md#compare-the-two-x-1a-conversion-targets)
+  for each target (`z9l5.4`, `ww8`).
 
 - **Import animation frames as PDF pages and export lossless WebP.**
   `AddImagePages` composites GIF frames in the base package. Set
@@ -1528,14 +1529,15 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   `Contents` and empty text from `GetText()` when the filter name lived
   in a separate object. Page and Form readers now resolve filter chains
   and predictor parameters before parsing. The page byte limit counts the
-  decoded sizes of all content streams together. (y9p7)
+  decoded sizes of all content streams together. [Compare a direct text
+  draw and a Form invocation](README.md#check-decoded-content-and-searchable-text). (y9p7)
 
 - **[Full saves preserve indirect stream filters](README.md#choose-a-stream-filter).**
   When a PDF stored filter names or decode parameters in separate objects,
   `Save({ streamFilter })` could drop the JPEG codec or leave an extra
   predictor byte in each row. All five targets now resolve those references
   after renumbering. Reopened files retain the eight expected samples and
-  the original 6,890-byte JPEG with its `DCTDecode` filter. (nvw9)
+  the [original 6,890-byte JPEG with its `DCTDecode` filter](README.md#check-a-jpeg-after-re-filtering). (nvw9)
 
 - **[N-up sheets preserve the displayed page orientation](README.md#size-a-sheet-for-rotated-pages).**
   Pages rotated 90° or 270° appeared upside down on the sheet because
@@ -4907,6 +4909,8 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   exercise both spellings of the name without an embedded profile.
   `CGATS TR 001` passes and `CGATS TR001` fails for both
   [X-3 selectors](docs/superpowers/notes/2026-12-18-standards-and-document-properties.md#compare-x-3-selectors-on-the-same-inputs).
+  [Compare the errors](README.md#compare-the-pdfx-3-family-and-edition-checks)
+  before conversion because it can replace the original identifier.
   The [Ghostscript identification checks](test/fixtures/pdfx/PROVENANCE.md#compare-x-3-and-x-4-identification)
   accept X-3:2002 through the Info dictionary without XMP and read X-4
   from catalog XMP. The [declaration controls](test/fixtures/pdfx/PROVENANCE.md#change-one-declaration-at-a-time)
@@ -4937,7 +4941,8 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   also require a buffer. The rasterizer handles isolated and non-isolated
   knockout with [limits at edges and on transparent paints](docs/superpowers/notes/2026-12-18-page-rendering.md#knockout-limits).
   SVG approximates both with ordinary groups and group opacity
-  can isolate inner blends. (`a6i`, `vp8`, `bbu`, `9yk`, `076`)
+  can isolate inner blends. [Page-level blend resources](docs/superpowers/notes/2026-12-18-page-rendering.md#move-the-blend-state-to-the-page)
+  can also leave an isolated Form without its buffer. (`a6i`, `vp8`, `bbu`, `9yk`, `076`)
 
 - **[FDF and XFDF data exchange](README.md#import-and-export-form-data-fdf--xfdf)** — Export and import field values and,
   with `annotations: true`, [18 annotation types](README.md#exchange-annotations-through-fdf-or-xfdf).
@@ -4949,7 +4954,8 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   group membership and review states. FDF carries the full
   appearance dictionary. [XFDF](README.md#preserve-annotation-artwork-in-xfdf)
   reads and writes simple normal appearances as PDF fragments and nested
-  artwork as COS XML. On [hybrid forms](README.md#edit-a-hybrid-form), field
+  artwork as COS XML. For incoming XML, [check the encoding and stream bodies](test/fixtures/xfdf/README.md#diagnose-missing-artwork)
+  even on a successful import. On [hybrid forms](README.md#edit-a-hybrid-form), field
   exchange uses AcroForm values and leaves XFA packets unchanged.
   (`e1p`, `73p`, `yuk`, `v0nv`, `txgg`)
 
@@ -5027,7 +5033,8 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   before and after fixed HTML export. `Save` writes
   [CFF subsets](README.md#check-an-opentype-cff-subset) as `CIDFontType0C`.
   For the Nimbus Sans label “Café prices”, the CFF program shrinks from
-  855 glyphs to 12 including `.notdef`. If subsetting fails, the writer
+  855 glyphs to 12 including `.notdef`. The [two-page example](README.md#check-a-stylesheet-font-across-a-page-break)
+  also draws “Δοκιμή” and keeps 18 glyphs. If subsetting fails, the writer
   can embed the whole `OpenType` face. (`6al`, `y18`)
 
 - **[Complex-text shaping](README.md#complex-text-shaping-embedded-opentype-fonts)** —
@@ -5178,7 +5185,8 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   — Append validation data in `/DSS` and timestamp a revision with
   `AddDocumentTimestamp`. Inspect the token with `VerifyDocumentTimestamps`.
   `VerifySignatures` reports the structural PAdES level through `B-LTA`
-  separately from certificate trust. (`zn6`)
+  separately from certificate trust. [Check which revision each token
+  covers](README.md#compare-timestamp-coverage-across-revisions) after later appends. (`zn6`)
 - **[Signature field creation](docs/superpowers/notes/2026-12-19-document-timestamps-and-fields.md#follow-an-incremental-append)**
   — New signatures and timestamps share the AcroForm helpers used by
   field creation. The incremental update includes changes to indirect
@@ -5230,7 +5238,8 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   can share one comment and one normal appearance. Highlights default
   to 0.4 opacity. [Overlapping quads](docs/superpowers/notes/2026-12-19-form-removal-and-flattening.md#overlapping-highlight-quads)
   receive multiple fills. Strokes remain opaque by default. All four
-  accept an explicit opacity. `GetXmp` reads the
+  accept an explicit opacity. After [XFDF import](README.md#exchange-a-mark-on-a-second-page),
+  the receiving page supplies the selected text. `GetXmp` reads the
   catalog metadata packet. `SetXmp` and `SetMetadata` [mirror updates](README.md#mirror-document-properties)
   to eight shared fields between XMP and `/Info`. [ClearMetadata](README.md#clear-document-metadata)
   unlinks both document entries. [Note authors and comments](docs/superpowers/notes/2026-12-19-interactive-actions-and-stamps.md#phase-3-annotation-and-metadata-checks)
@@ -5282,6 +5291,8 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   validate text, checkbox, radio and choice answers. Text and choice
   appearances use `/DA` and Standard-14 metrics and [clip overflow](README.md#check-for-clipped-field-text)
   inside the widget after painting the border. The field retains the full value.
+  [Flattened text](README.md#fill-a-translated-html-control) can still
+  expose the whole string through extraction.
   [Symbol and ZapfDingbats](README.md#check-symbol-and-zapfdingbats-advances)
   use per-code AFM advances, including distinct widths for the checkbox
   check and radio circle. [Missing button appearances](README.md#restore-missing-checkbox-and-radio-appearances)
@@ -5362,7 +5373,8 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   conditioning limits in the correct order. A [libjpeg-turbo image](test/fixtures/jpeg/PROVENANCE.md#comparing-the-libjpeg-images)
   exposed the reversal shared by the old decoder and test encoders.
   Its [rendered pixels](README.md#compare-arithmetic-and-baseline-jpegs)
-  now match the corresponding baseline image.
+  now match `testimgint.jpg` exactly. The [other baseline](test/fixtures/jpeg/PROVENANCE.md#compare-the-saved-page-with-the-source)
+  uses different encoder settings.
   The [six-block check](docs/superpowers/notes/2026-12-17-scanned-images-and-embedded-fonts.md#separate-dc-and-ac-conditioning)
   detects a reversal in the writer alone. (`w6m`, `hof`, `ddl`)
 

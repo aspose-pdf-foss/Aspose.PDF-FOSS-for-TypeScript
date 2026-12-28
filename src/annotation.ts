@@ -1848,7 +1848,7 @@ export function addFileAttachment(
  *  The enclosing rectangle of all quads sets Rect. A box with positive
  *  width and height gets a normal appearance. */
 export interface MarkupOptions {
-  /** One or more groups of eight finite numbers in PDF page coordinates.
+  /** One or more dense groups of eight finite numbers in PDF page coordinates.
    *  Give (x, y) pairs for top left, top right, bottom left, bottom right. */
   quads: number[];
   /** Auto-attach a companion /Popup. */
@@ -1877,8 +1877,10 @@ function checkQuads(quads: number[]): number[] {
 const HIGHLIGHT_DEFAULT_OPACITY = 0.4;
 
 /** @internal Build a markup annotation of `subtype`, attach it to the page, set
- *  /QuadPoints + optional /CA, and install an /AP /N drawn by `draw`. Validates
- *  before allocating. `draw` receives form-space quad corners + the resolved color. */
+ *  /QuadPoints + optional /CA, and install an /AP /N drawn by `draw`.
+ *  A sparse array can fail after attachment (gijy). `draw` receives
+ *  form-space corners and the resolved color. These paths use no text,
+ *  though the shared builder also installs a Helvetica resource (lbs4). */
 export function addMarkup(
   doc: Document, page: Page, subtype: string, opts: MarkupOptions,
   draw: (qs: QuadCorners[], color: [number, number, number]) => string,
@@ -2381,7 +2383,7 @@ export function addFreeText(doc: Document, page: Page, opts: FreeTextOptions): F
  *  leaves content intact until ApplyRedactions edits the bounding rectangle
  *  of each quad. Use `color` for the outline and `fill` for the applied box. */
 export interface RedactAnnotationOptions {
-  /** /QuadPoints: 8·n finite numbers (4 corner points per marked quad). */
+  /** /QuadPoints requires 8·n finite numbers without missing array slots. */
   quads?: number[];
   /** Single-region convenience, expanded to one quad. */
   rect?: [number, number, number, number];

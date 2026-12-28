@@ -27,6 +27,11 @@ corpus. These counts describe the parser fixtures alone.
 
 ## Import and placement
 
+For a form template, [fill an imported input](../../../README.md#fill-a-translated-html-control)
+after the HTML layout pass. Check the widget rectangle, the local
+text clip and the second page after a forced break. For static text,
+[compare the embedded font across the same break](2026-12-12-html-print-fidelity.md#compare-a-stylesheet-face-across-pages).
+
 [`htmlElements`](../../../src/htmlflow.ts) accepts a string or the
 [parsed document](../../../README.md#html) and a width in points. Use a
 percentage width or margin to check which containing width the importer

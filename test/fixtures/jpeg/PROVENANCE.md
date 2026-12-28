@@ -64,6 +64,29 @@ pixel `[48, 47, 45]` exactly and differ from each other by less than
 centred interpolation. Keep these lossy tolerances separate from the
 [standalone lossless checks](../dctdecode/PROVENANCE.md).
 
+### Compare the saved page with the source
+
+Use [`renderJpeg`](../../../README.md#compare-arithmetic-and-baseline-jpegs)
+on all four files above. Reopen each PDF at scale 1. Drop every fourth
+byte (alpha) from the 135,292 RGBA bytes and compare the remaining
+101,469 bytes with `readPnm(testorigPpmBytes).data`. Count individual
+channels, including all three channels at the partial right and bottom
+blocks. The following counts were measured on `58f1da63`.
+
+| Input | Channels within 8 of the PPM | Channels different from `testorig.jpg` | RGB at (226, 148) |
+|---|---:|---:|---|
+| `testorig.jpg` | 101,469 | 0 | 39, 46, 38 |
+| `testimgint.jpg` | 101,388 | 17,160 | 40, 47, 39 |
+| `testimgari.jpg` | 101,388 | 17,160 | 40, 47, 39 |
+| `testorig-prog.jpg` | 101,320 | 56,128 | 40, 47, 39 |
+
+All four return RGB (54, 46, 43) at (32, 0). That sample alone cannot
+identify the correct baseline. Compare the entire arithmetic render with
+`testimgint.jpg` for equality. The mean absolute difference between the
+two baselines is 0.312. Each page's RGB also matched `decodeJpeg` on
+its input exactly. That comparison checks page placement and rendering.
+The PPM supplies the independent source values.
+
 ## Generated — mozjpeg `cjpeg` over a source we designed
 
 Covers the two configs libjpeg-turbo's `testimages/` does not ship (`ehd`):

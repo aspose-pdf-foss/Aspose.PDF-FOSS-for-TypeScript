@@ -34,6 +34,23 @@ shown code leaves the program intact.
 npm test -- test/glyphusage.test.ts test/fontshrink.test.ts test/optimize.test.ts test/optimize-otto.test.ts test/cff-predefined.test.ts
 ```
 
+### Measure the final encoding
+
+Pass the first two `subsetFonts` outputs above to
+[`refilter`](../../../README.md#choose-a-stream-filter) one at a time.
+The original `bytesSaved` values measure the font pass alone.
+These are complete PDF sizes in bytes on `4c29d448` with compressed
+output. Encoder versions can change the sizes.
+
+| Fixture | Original | ASCII85 | ASCIIHex | LZW | RunLength | Brotli |
+|---|---:|---:|---:|---:|---:|---:|
+| WinAnsi TrueType | 5,183 | 1,205 | 1,458 | 1,197 | 2,561 | 1,144 |
+| Type1C | 1,160 | 963 | 1,078 | 901 | 923 | 997 |
+
+All ten reopened outputs matched the original page's `GetText()`
+and `ToPixels().data`. Compare both for each input. A successful
+page instruction comparison alone says nothing about glyph retention.
+
 ## Check the active font
 
 These two manual cases on `a97d6534` exercise font selection before
@@ -159,12 +176,14 @@ therefore remains reachable in the second case.
 Compare the source `CFF ` table with the inflated `/FontFile3` bytes.
 The OpenType container has other tables and the saved PDF compresses
 streams, so comparing file sizes would include unrelated differences.
-These measurements used the committed fixtures on 2026-12-19.
+The measurements below count glyph zero and use the committed fixtures.
+Keep the one-page `webFontLabel` and two-page `labelPage` runs separate.
 
 | Input and selection | Original glyphs | Subset glyphs | Original bytes | Subset bytes |
 |---|---:|---:|---:|---:|
 | `buildManyGlyphCff(40)` with glyphs 1 and 7 | 40 | 3 | 660 | 147 |
 | [Nimbus Sans Regular](../../../test/fixtures/fonts/PROVENANCE.md#nimbussans-regularwoff2) with `Café prices` | 855 | 12 | 54,928 | 1,024 |
+| Same face with `Café prices` and `Δοκιμή` on separate pages | 855 | 18 | 54,928 | 1,392 |
 
 1. Use [the synthetic size test](../../../test/cffsubset.test.ts) to
    check the selected glyphs plus glyph 0 (`.notdef`). With `buildRichCff`,
@@ -172,7 +191,9 @@ These measurements used the committed fixtures on 2026-12-19.
    Compare each retained outline. A second selection of glyph 3 alone
    leaves two glyphs and empty local and global subroutine lists.
 2. Load `test/fixtures/fonts/NimbusSans-Regular.otf`. Read the source
-   table with `parseSfnt(bytes).table('CFF ')`. Save the label, reopen
+   table with `parseSfnt(bytes).table('CFF ')`. Draw only `Café prices`
+   for the first measurement. Then run [`labelPage`](../../../README.md#embedding-a-font-arbitrary-unicode)
+   on a fresh document for the second. Reopen each output
    and find `Fonts[0]` with `descendantSubtype` equal to `CIDFontType0` and
    `program` equal to `CIDFontType0C`. Follow the font's `/DescendantFonts`
    entry to `/FontDescriptor /FontFile3`. Inflate the stream and compare
@@ -181,6 +202,14 @@ These measurements used the committed fixtures on 2026-12-19.
    the otherwise empty page. Extraction alone cannot detect an empty
    glyph path. The path comparisons share the same interpreter. For
    independent outline evidence see the [font fixture notes](../../../test/fixtures/fonts/PROVENANCE.md#the-differential-trap-twice).
+4. Repeat with `NimbusSans-Regular.woff2`. On `c9294956` the two-page
+   programs from both containers also matched the [stylesheet outputs](2026-12-12-html-print-fidelity.md#compare-a-stylesheet-face-across-pages)
+   byte for byte. Compare decoded `/FontFile3`, since the page layout
+   and content streams differ.
+
+For a second extraction check, [import a mark over the Greek label](2026-12-21-review-consolidation.md#exchange-text-markup-on-a-cff-label)
+and read the selected text before flattening. Use the original unmarked
+PDF as the destination so its `/ToUnicode` mapping remains available.
 
 ## Check the mapping and the fallback
 

@@ -14,6 +14,7 @@ export interface FillFormOptions {
    *  before merging in row order. Neither mode runs calculation actions. */
   output?: 'separate' | 'combined';
   /** Full terminal names to retain. All other fields are flattened.
+   * A flattened appearance can retain text outside its visible clip.
    * Combined output requires a page widget for each retained field.
    * Unknown names raise RangeError before iteration starts. Include
    * dependencies if you will recalculate a separate copy. */

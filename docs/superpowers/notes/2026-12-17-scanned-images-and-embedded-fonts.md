@@ -57,6 +57,11 @@ two baseline files, the arithmetic file and the progressive file against
 the same RGB source. The direct DAC check distinguishes a conditioning
 error from a change in colour interpolation.
 
+For `w6m`, [compare the page raster with the PPM](../../../test/fixtures/jpeg/PROVENANCE.md#compare-the-saved-page-with-the-source)
+after removing the alpha channel. Keep the two baselines distinct.
+The pixel after two coding units matches across all four files, while
+17,160 channel values differ between the baselines.
+
 For JPEG, compare decoder samples directly. `ImageInfo.Decode()` returns
 the JPEG stream. Centred interpolation before colour conversion raised
 the odd progressive and 8-bit SOF1 results from 23.83 to 57.39 dB.

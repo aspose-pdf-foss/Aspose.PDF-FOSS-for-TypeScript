@@ -1,5 +1,9 @@
 # PDF/X validation + conversion — design
 
+> [Compare the X-3 selectors](../../../README.md#compare-the-pdfx-3-family-and-edition-checks)
+> on the original fixtures. [Vary the registry URL and profile filter](../notes/2026-12-18-standards-and-document-properties.md#isolate-registry-metadata-and-profile-decoding)
+> independently to distinguish a name error from an ICC decode failure.
+
 > `zud` · [Choose an output condition](../../../README.md#choose-a-pdfx-output-condition).
 > The [profile-free X-3 fixtures](../../../test/fixtures/pdfx/PROVENANCE.md#check-the-output-condition)
 > test the space in `CGATS TR 001`. [Compare both selectors](../notes/2026-12-18-standards-and-document-properties.md#compare-x-3-selectors-on-the-same-inputs)
@@ -146,6 +150,8 @@ and counts outside 1, 3 or 4. Pixel decoding is a separate operation.
 The [converter](../../../src/pdfxconvert.ts) applies these passes in order.
 
 1. `identificationPass`, `historicInfoPass` and `pdfaExtensionPass` handle XMP and Info declarations for the selected target.
+   When retargeting the 2001 output, [compare exact and padded conformance values](../../../test/fixtures/pdfx/PROVENANCE.md#check-a-previous-conformance-value).
+   The family converters can leave the padded value behind (`yw4x`).
 2. `versionPass` and `fileIdPass` handle the PDF version and file identifiers.
 3. `outputIntentPass` uses an embedded profile, an external reference for X-4p or a condition name when creating an intent. A name alone leaves X-4p unresolved.
 4. `trappedPass` writes `/Info /Trapped` when absent or unknown.

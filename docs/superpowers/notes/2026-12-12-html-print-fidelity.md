@@ -52,6 +52,22 @@ uses the print-media DOM box plus paper margins. Chrome's PDF can lose the
 offset for explicit grid lines. Keep this difference separate from the
 corrected leading margin in the automatic-line control.
 
+## Compare a stylesheet face across pages
+
+Run the [stylesheet example](../../../README.md#check-a-stylesheet-font-across-a-page-break)
+from the repository root. Replace `woff2` with `otf` in the path, URL
+and resolver for a second run. Both imports report empty `skipped` and
+`unsupported` arrays. The forced break puts `Café prices` on page 1
+and `Δοκιμή` on page 2. Expect one `CIDFontType0C` program for the two
+pages. Compare its [18 glyphs and 1,392 decoded bytes](2026-12-19-cff-subsetting.md#measure-the-font-program)
+with the direct text example. This checks font selection and reuse
+within one import. Separate imports have independent URL caches.
+
+For the [translated HTML input](2026-12-18-form-template-editing.md#check-a-transformed-html-field),
+keep the forced break but inspect the editable widget and flattened
+page separately. The widget's local clip stays fixed when its page
+rectangle moves.
+
 ## Check the invoice header and link
 
 Run the [invoice](../../../README.md#lay-out-an-invoice-with-flex-and-grid)

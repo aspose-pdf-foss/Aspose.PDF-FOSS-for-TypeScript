@@ -105,6 +105,55 @@ to `'1a:2001'` writes `/GTS_PDFXVersion (PDF/X-1:2001)` and
 `/GTS_PDFXConformance (PDF/X-1a:2001)`. Compare the [saved output](HISTORIC-OUTPUT.md)
 with the original when reading the independent preflight results.
 
+Run [both conversions](../../../README.md#compare-the-two-x-1a-conversion-targets)
+on fresh copies. Compare the first eight saved bytes, `GetMetadata().custom`
+and `GetXmp().pdfxVersion`. The following are library results on
+`c9294956`. The external preflight record covers its own saved files.
+
+| Input or conversion | Header | Info version | Info conformance | XMP version |
+|---|---|---|---|---|
+| Original | `%PDF-1.3` | `PDF/X-1a:2001` | Absent | Absent |
+| `'1a'` | `%PDF-1.4` | `PDF/X-1a:2003` | Absent | `PDF/X-1a:2003` |
+| `'1a:2001'` | `%PDF-1.3` | `PDF/X-1:2001` | `PDF/X-1a:2001` | Absent |
+
+### Check a flattened review mark
+
+On separate copies of `ghostscript-x1a.pdf`, add each of the
+[four text marks](../../../README.md#mark-up-text-on-a-page) to page 1
+with `quads: [70, 725, 180, 725, 70, 690, 180, 690]`. Use the defaults.
+Check `ValidatePdfX('1a').Errors` before and after `FlattenAnnotations()`.
+Use a full classic save and reopen for the last two rows.
+
+| State | Findings on `58f1da63` |
+|---|---|
+| Original | None |
+| Any live mark here | `Annotations` for overlap with the print area |
+| Flattened underline, strikeout or squiggly | `FontEmbedded`, `ProhibitedColor` and `ColorWithoutIntent` |
+| Flattened highlight | The same three plus two `Transparency` findings |
+
+For `lbs4` inspect the generated `/AP /N`. The path drawing has no
+`Tf` operator, but its resources include unembedded Helvetica. In a
+test copy, omitting only that drawing's unused `/Font` entry before
+flattening removed `FontEmbedded` and left the full scale-1 raster
+unchanged in all four cases. The colour and transparency findings
+remained. This comparison uses the library validator on edited copies.
+
+### Check a previous conformance value
+
+For `yw4x`, start with `ghostscript-x1a.pdf`, convert to `'1a:2001'` and
+call `doc.SetMetadata({ custom: { GTS_PDFXConformance: 'PDF/X-1a:2001 ' } })`.
+Leave one ASCII space after `2001`. Save with `incremental: false` and
+`compressed: false`, reopen and convert to `'4'`. Save the same way
+and reopen again.
+
+The conversion reports `passed: true` and `ValidatePdfX('4').Passed`
+is true. XMP identifies PDF/X-4. Inspect the old Info key with
+`JSON.stringify(saved.GetMetadata().custom.GTS_PDFXConformance)`
+to see the trailing space. The stale declaration also survives a
+switch to `'1a'` or `'3'`. Without the space all three conversions
+remove the key. This control modifies a copy of the fixture. The
+original Ghostscript output has no conformance key.
+
 ## Check the output condition
 
 The last two fixtures exercise the name check added to the test suite
@@ -116,6 +165,12 @@ with each selector on the original files. Count only `OutputIntent` errors.
 | `ghostscript-x3-registered.pdf` | 0 | 0 | A profile-free intent can use `CGATS TR 001`, the default for a new name-based intent. |
 | `ghostscript-x3-noicc.pdf` | 1 | 1 | The family check rejects `CGATS TR001` as unregistered. The edition check requires an embedded profile for this condition. |
 | `ghostscript-x3.pdf` | 0 | 0 | An embedded profile bypasses this name check for `'3'`. This file alone cannot test either spelling. |
+
+Use the [side-by-side script](../../../README.md#compare-the-pdfx-3-family-and-edition-checks)
+before converting the inputs. To isolate the registry URL or an indirect
+ICC filter, [change a copy of one sample](../../../docs/superpowers/notes/2026-12-18-standards-and-document-properties.md#isolate-registry-metadata-and-profile-decoding).
+Those variants are local checks. The independent preflight results below
+apply to the original files.
 
 ```sh
 npm test -- test/pdfx-real.test.ts test/pdfxvalidate.test.ts test/pdfxconvert.test.ts

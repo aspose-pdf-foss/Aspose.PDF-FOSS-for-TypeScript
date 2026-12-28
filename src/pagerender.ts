@@ -871,7 +871,9 @@ function walk(ctx: RenderCtx, bytes: Uint8Array, initial: GState, knockout = fal
  *  Scans the resource tree rather than parsing content: cheap, and done once per
  *  form. It over-triggers when an ExtGState declares a blend that is never used,
  *  which costs only a buffer — whereas under-triggering silently blends against
- *  the wrong backdrop. */
+ *  the wrong backdrop. This scan reads only explicit Form resources.
+ *  The drawing path can also inherit a caller's ExtGState, leaving a
+ *  full-opacity isolated group without its required buffer (ptj3). */
 function groupContentBlends(
   doc: Document, stream: PdfStream, seen = new Set<PdfObject>(), depth = 0,
 ): boolean {

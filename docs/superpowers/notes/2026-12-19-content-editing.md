@@ -91,6 +91,17 @@ page, then edit the extracted fragment and reopen. The page's own
 `Contents` contains the Form invocation, so inspecting it alone misses
 the Form's operators.
 
+Run [inspectPageText](../../../README.md#check-decoded-content-and-searchable-text)
+on both versions with `find = 'Test'`. Expect `BT Tf Td Tj ET` on the
+page or just `Do` when the text is inside the Form. Each should return
+one match and the same text. [Repeat with all five output filters](2026-12-17-codecs-standards-and-loaders.md#compare-the-reader-and-writer-on-one-input)
+to separate input decoding from full-save changes. The test with the
+painted Form adds `0 0 20 20 re f` inside the Form as a rendering check.
+
+```sh
+npm test -- test/page-content-filters.test.ts test/limits-content.test.ts test/identified-text-edits.test.ts
+```
+
 ### Split an operator across streams
 
 Use the Helvetica resource in [buildTextStatePdf](../../../test/helpers/build-text-state-pdf.ts).

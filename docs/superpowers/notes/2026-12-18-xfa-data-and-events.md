@@ -14,7 +14,8 @@ for read-only projection, inherited templates and barcode-only pages.
 Compare a projection with default conversion before enabling events.
 For a [barcode inherited from a prototype](../../../README.md#resolve-local-xfa-prototypes),
 edit the instance's dataset value and request a new projection. The old
-sheet keeps its original label. Verify the [encoded payload](../../../test/fixtures/barcode-zxing/PROVENANCE.md#xfa-labels-and-scanlines)
+sheet keeps its original label. [Compare the new sheet with the converted page](2026-12-19-interactive-forms-and-xfa.md#check-a-barcode-after-editing-its-data)
+before checking the [encoded payload](../../../test/fixtures/barcode-zxing/PROVENANCE.md#xfa-labels-and-scanlines)
 separately because the encoder can add a check digit.
 
 For the reverse check, [import FDF and XFDF into a hybrid form](2026-12-19-form-removal-and-flattening.md#hybrid-form-comparison).

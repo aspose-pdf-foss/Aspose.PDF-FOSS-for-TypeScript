@@ -79,6 +79,10 @@ each other. Use the [current measurements and thresholds](../../../test/fixtures
 after changes to colour reconstruction. The original 1.365 and 1.428
 means used repeated chroma samples.
 
+For the [public page rendering comparison](../../../test/fixtures/jpeg/PROVENANCE.md#compare-the-saved-page-with-the-source)
+strip alpha at scale 1 before comparing against the source. Only
+`testimgint.jpg` provides an exact baseline match for the arithmetic file.
+
 ## What this found
 
 Before `hof` the arithmetic stream diverged after the first 32 pixels

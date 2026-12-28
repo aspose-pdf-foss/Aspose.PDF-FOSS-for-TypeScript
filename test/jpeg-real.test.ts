@@ -13,9 +13,11 @@ import { readPnm } from './helpers/read-pnm.js';
 // Two provenance classes live here, and the difference decides how tightly each
 // can assert (see PROVENANCE.md):
 //
-//   testorig/testimgint/testimgari -- a third-party IMAGE encoded by a
+//   testorig/testimgint/testimgari/testorig-prog -- a third-party IMAGE encoded by a
 //   third-party encoder. Compare the variants with the same testorig.ppm
 //   using statistical bounds to allow for their different encoder settings.
+//   testimgint is the exact arithmetic control. Both baselines agree at
+//   (32, 0), so that pixel alone cannot distinguish the two files.
 //
 //   synth-* -- OUR source image encoded by a third-party encoder. The
 //   low-frequency content lets us check individual channels and corners.

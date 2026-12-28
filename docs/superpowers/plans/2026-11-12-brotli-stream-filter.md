@@ -1,5 +1,8 @@
 # Brotli Stream Filter Implementation Plan
 
+> [Check an indirect predictor chain](../notes/2026-12-17-codecs-standards-and-loaders.md#compare-the-reader-and-writer-on-one-input).
+> Brotli replacement consumes the predictor before removing the parameters.
+
 > See the [current public guide](../../../README.md#save-streams-with-brotli)
 > and [verification record](../notes/2026-12-17-codecs-standards-and-loaders.md).
 

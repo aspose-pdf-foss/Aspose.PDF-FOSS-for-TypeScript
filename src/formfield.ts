@@ -357,7 +357,9 @@ export class Field {
    *  /AS, the widget's /Opt entry, /V or the fallback Yes, in that order.
    *  Generation leaves /V and /AS unchanged. Check each radio widget
    *  when several missing states could inherit the same /V.
-   *  The full value remains available through {@link Value}.
+   *  The full value remains available through {@link Value}. A clipped
+   *  drawing can still contain the entire displayed string as extractable
+   *  text after flattening.
    *  `{ format: true }` draws `FormattedValue` where there is one. Password
    *  masking uses this handle's flags after formatting. Reacquire the field
    *  through doc.Form before drawing or flattening if another handle

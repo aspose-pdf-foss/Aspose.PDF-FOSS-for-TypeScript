@@ -4475,7 +4475,10 @@ export class Document {
    *  confirm the named field owns the saved page widget. A direct AcroForm
    *  with direct Fields can lose a new field (d2ez). Check the token
    *  with {@link VerifyDocumentTimestamps} and the structural PAdES level
-   *  of approval or certification signatures with {@link VerifySignatures}. */
+   *  of approval or certification signatures with {@link VerifySignatures}.
+   *  Keep the last successful bytes. If the provider throws or the token
+   *  exceeds the reservation, reopen those bytes before retrying. Saving
+   *  the failed instance can lose an earlier signed revision (milo). */
   async AddDocumentTimestamp(tsa: TimestampProvider, opts: DocumentTimestampOptions = {}): Promise<void> {
     this.assertNotRecovered('timestamp');
     this.requireSavedPdf20Migration('AddDocumentTimestamp');
@@ -5249,7 +5252,9 @@ export class Document {
     return this.signatureFields().filter((s) => !s.isDocTimeStamp);
   }
 
-  /** Every document-timestamp field (`/DocTimeStamp`), read-side. */
+  /** Standalone timestamp fields. After appending, reopen the saved bytes
+   *  to read the populated byte range and contents (ro2y). For the token
+   *  verdict on stored bytes use {@link VerifyDocumentTimestamps}. */
   get DocumentTimestamps(): SignatureField[] {
     return this.signatureFields().filter((s) => s.isDocTimeStamp);
   }
@@ -5967,7 +5972,9 @@ export class Document {
    *  stay unchanged and can be closed after the call. Local references follow
    *  renamed destinations, attachment keys and fields. The first input supplies
    *  XMP, language and opening settings, even if it has no pages. The new
-   *  document starts without trailer Info.
+   *  document starts without trailer Info. Merge preserves page breaks.
+   *  After any column or gap edits, preview the current pair with
+   *  AnalyzePagePair before deciding whether to remove a page.
    *
    *  Compatible XFA inputs share a composed template and datasets. Mixed
    *  XFA and plain inputs or incompatible page masters throw

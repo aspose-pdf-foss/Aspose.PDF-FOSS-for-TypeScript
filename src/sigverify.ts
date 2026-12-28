@@ -167,7 +167,8 @@ export interface SignatureReport {
   /** Structural PAdES classification. Recognized DSS material yields B-LT,
    *  or B-LTA with a valid document timestamp. Otherwise a valid signature
    *  or document timestamp yields B-T, and the baseline is B-B. Omitted on
-   *  legacy Adobe reports. Evaluate trust and revision coverage separately. */
+   *  legacy Adobe reports. A document timestamp can predate the signature
+   *  or DSS update. Evaluate trust and revision coverage separately. */
   padesLevel?: 'B-B' | 'B-T' | 'B-LT' | 'B-LTA';
 }
 
@@ -270,8 +271,10 @@ export function verifySignature(
   return { report: base, evidence };
 }
 
-/** Verdict for one document timestamp (`/DocTimeStamp`): the RFC 3161 token's
- *  time and imprint/TSA-signature checks, plus coverage and the TSA cert. */
+/** Evidence for one standalone document timestamp. An earlier token can
+ *  remain valid after another revision. Check coversWholeFile, modifications
+ *  and structureFindings separately. The certificate summary alone does
+ *  not establish trust in the timestamp authority. */
 export interface DocumentTimestampReport {
   /** Timestamp field name (`/T`). */
   name: string;

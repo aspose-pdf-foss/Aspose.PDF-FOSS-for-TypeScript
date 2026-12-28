@@ -189,7 +189,8 @@ export function parseTstInfo(token: Uint8Array): TstInfo {
 export interface TimestampInfo {
   /** The TSA-asserted signing time (`genTime`). */
   time: Date;
-  /** Whether the token's message imprint matches the timestamped signature. */
+  /** Whether the imprint matches the signature value for a signature
+   *  timestamp or the covered PDF byte ranges for a document timestamp. */
   imprintMatches: boolean;
   /** Whether the TSA's CMS signature over the TSTInfo verifies. */
   tokenSignatureValid: boolean;
@@ -202,9 +203,9 @@ export interface TimestampInfo {
   serialNumber: string;
 }
 
-/** Verify a TimeStampToken against the `signedValue` it timestamps (the outer
- *  signature's signatureValue): check the message-imprint binding and the TSA's
- *  own CMS signature over the embedded TSTInfo. */
+/** Verify the token against the signature value or concatenated PDF byte
+ *  ranges it timestamps. Check the imprint and the TSA's CMS signature
+ *  over the embedded TSTInfo independently. */
 export function verifyTimestampToken(token: Uint8Array, signedValue: Uint8Array | undefined): TimestampInfo {
   const info = parseTstInfo(token);
   const imprintMatches = signedValue !== undefined &&

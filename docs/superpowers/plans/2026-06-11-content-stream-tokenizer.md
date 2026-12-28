@@ -1,5 +1,9 @@
 # Content-stream tokenizer Implementation Plan
 
+> [Compare decoded operators with text extraction](../../../README.md#check-decoded-content-and-searchable-text).
+> The parser receives decoded bytes. Page and Form readers resolve
+> indirect filters before tokenization (`y9p7`).
+
 > **Implemented (`6lc`).** The code below records the original parser.
 > The [current API](../../../README.md#parse-and-serialize-content-streams)
 > accepts limits and a shared token counter. [Check inline boundaries](../notes/2026-12-19-content-editing.md#check-the-operator-stream)

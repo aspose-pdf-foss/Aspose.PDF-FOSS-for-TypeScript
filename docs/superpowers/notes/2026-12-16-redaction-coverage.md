@@ -672,6 +672,10 @@ Re-encoding can change bytes while preserving visible content.
 
 ## Progressive JPEG redaction
 
+For both this image and the [12-bit sample](#partial-redaction-of-a-12-bit-jpeg),
+[check the final encoding](2026-12-17-codecs-standards-and-loaders.md#re-encode-redacted-images)
+if applying a save filter. The examples below use ordinary saves.
+
 For `3ee`, run [the README example](../../../README.md#redact-part-of-a-progressive-jpeg)
 with the eight-pixel square from [the redaction test](../../../test/redact-image.test.ts).
 [The fixture encoder](../../../test/helpers/build-jpeg.ts) uses

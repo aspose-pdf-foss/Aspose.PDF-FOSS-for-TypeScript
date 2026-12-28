@@ -1,5 +1,9 @@
 # Content-stream tokenizer (operator parser) — Design
 
+> [Compare decoded operators with text extraction](../../../README.md#check-decoded-content-and-searchable-text).
+> The parser receives decoded bytes. Page and Form readers resolve
+> indirect filters before tokenization (`y9p7`).
+
 Issue: `aspose-pdf-foss-for-ts-6lc` (P2, feature)
 Date: 2026-06-11
 

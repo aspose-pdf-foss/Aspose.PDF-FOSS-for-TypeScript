@@ -6,7 +6,10 @@ import { UnsupportedFeatureError } from './errors.js';
 import { filterList, encodeFilter, decodeStream, type DecodeOptions } from './filters.js';
 
 /** Full-save targets. ASCII encoders wrap the existing bytes and keep
- *  inner decode parameters aligned. The other targets replace the chain.
+ *  inner decode parameters aligned. A matching outer ASCII filter is
+ *  left in place. The other targets replace eligible chains. An image
+ *  codec anywhere in a chain exempts the entire stream. A partially
+ *  redacted JPEG replaced with Flate RGB is eligible on its new chain.
  *  FlateDecode is accepted as input but is not a target for this pass. */
 export type StreamFilterName =
   | 'ASCII85Decode' | 'ASCIIHexDecode' | 'LZWDecode' | 'RunLengthDecode' | 'BrotliDecode';

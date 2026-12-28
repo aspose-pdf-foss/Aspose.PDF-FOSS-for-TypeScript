@@ -255,6 +255,22 @@ has two optional-content groups, A and B. Page properties `P1` and
 `P2` point to indirect optional-content membership dictionaries.
 Remove A, inspect the live dictionaries, then save and reopen.
 
+First toggle A with B still on. Use `GetPaths()` for the visible
+path and `GetPaths({ includeHidden: true })` for both blocks.
+
+| A | Visible path | Count including hidden paths |
+|---|---|---:|
+| On | Red stroke at `[10, 10, 110, 110]` | 2 |
+| Off | Blue fill at `[20, 20, 50, 50]` | 2 |
+| Removed | None | 0 |
+
+With A off, `/And` hides the first block and `/Not` reveals the second.
+Removing A deletes both blocks. Reopen compressed saves with
+`streamFilter` set to `ASCII85Decode` and `LZWDecode` in turn. In both
+outputs `Default.ResolveVisibility` on the surviving `P1` reference
+returns true even though neither block remains. This checks expression
+evaluation (`3sn`) independently of membership cleanup (`10p`).
+
 | Page property | Starting membership | Expected result |
 |---|---|---|
 | `P1` | `/OCGs [A B]` and `/VE [/And A B]` | Keep the mapping and dictionary. The member list and expression each reference only B. |

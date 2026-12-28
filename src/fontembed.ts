@@ -107,6 +107,8 @@ export function buildFontEncoding(entries: ReadonlyMap<number, number>, vertical
  * - CFF (`OTTO`) fonts are subset and embedded as CIDFontType0 + FontFile3
  *   /Subtype /CIDFontType0C, with /CIDToGIDMap /Identity — the emitted CID-keyed
  *   CFF's charset assigns each subset GID its original GID as CID.
+ *   For a handle shared across pages, count the union of their glyphs
+ *   plus .notdef when checking the decoded FontFile3 program.
  *   Malformed/exotic CFF falls back to whole-embedding the
  *   OTTO program as /Subtype /OpenType.
  *

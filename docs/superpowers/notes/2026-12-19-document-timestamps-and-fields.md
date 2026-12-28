@@ -72,10 +72,65 @@ Check both reports before appending validation data or a document timestamp.
    signature or DSS update. Review [trust and revocation](2026-12-17-signature-evidence-and-edits.md)
    independently.
 
+### Compare the order of appends
+
+Use the local provider in [the document timestamp tests](../../../test/sign-doctimestamp.test.ts).
+Start each sequence from a saved Letter PDF containing `Sample`. Use an
+approval with no embedded signature timestamp and call `AddValidationData()`
+without callbacks for this comparison. After each step, save, confirm
+that the whole previous file is still the prefix and reopen. Run
+[inspectArchive](../../../README.md#compare-timestamp-coverage-across-revisions)
+on those bytes.
+
+| Saved sequence | Approval level | Valid standalone timestamps | Covers the whole file |
+|---|---|---|---|
+| Approval | `B-B` | None | None |
+| Approval → DSS | `B-LT` | None | None |
+| Approval → DSS → Archive | `B-LTA` | Archive | Archive |
+| Archive alone | No signature report | Archive | Archive |
+| Archive → Approval | `B-T` | Archive | None |
+| Archive → Approval → DSS | `B-LTA` | Archive | None |
+| Archive → Approval → DSS → Renewal | `B-LTA` | Archive and Renewal | Renewal |
+
+These are the library's structural labels (`zn6`). The verifier considers
+any valid document timestamp when assigning the level. It does not
+compare the end of that timestamp's revision with the approval or DSS
+revision. In the last row, `Archive` had nine later object changes and
+`Renewal` had zero. Both had zero structural findings. Object counts
+depend on the input. Several objects can change in one revision. The local
+signer's chain was `unchecked` throughout.
+
+### Retry a failed timestamp
+
+Keep the last successful bytes outside the document. Open a new
+`Document` from them for each attempt, as in [timestampRevision](../../../README.md#append-and-verify-a-document-timestamp).
+For a retry use a working provider and reserve enough space for its
+token. Only replace the retained bytes after checking the new report.
+
+On `84703b1b`, repeat with an unused `Archive` name and with an empty
+prepared field. Throw `Error('offline')` in the callback, then on a fresh
+copy use the local provider with `placeholderBytes: 256`. Both failures
+leave an incomplete value. A retry in that document reports an already
+signed field, while saving and reopening produces no timestamp report.
+Retrying from the original bytes with the default reservation succeeds.
+
+For `milo` also test two appends on one open document. Sign `Approval`
+or timestamp `Archive`, retain the successful `Save()` result, then let
+the provider fail for `Renewal`. The next `Save()` lost the preceding
+signed revision in both cases. Both verifiers returned empty arrays
+on the second output. Keep the first result and discard the failed
+instance.
+
+Check `ro2y` independently after a **successful** append. On the open
+instance the field can still have `isSigned === false` while the verifier
+already returns a valid report. Reopen the successful bytes and check
+the field's `isSigned`, `byteRange` and `coversWholeFile` there.
+
 ## Check the field and the page
 
 An empty signature field sets the signatures-exist bit in `/SigFlags`.
-Signing or timestamping ORs the flags with 3, preserving existing bits.
+Signing or timestamping ORs a direct integer with 3. Check [indirect
+flags and form ownership](#compare-direct-and-indirect-form-objects) separately.
 Test the field tree and page annotations separately after reopening.
 
 | Case | Expected result |

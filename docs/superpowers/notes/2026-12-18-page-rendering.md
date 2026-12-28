@@ -465,6 +465,11 @@ the current markup wraps the two paths in a group at opacity 1. The
 isolated variant also has `isolation:isolate`. Both paths still have
 `fill-opacity="0.5"` and the group has no per-element backdrop reset.
 
+Toggle `/K` off in each builder and run `ToSvg()` again. Both wrappers
+disappear while the path colours and opacities stay the same. A markup
+difference here only establishes grouping. Check `(100, 100)` against
+the [raster controls](#knockout-groups) to distinguish the two composites.
+
 ### Group isolation
 
 Use [the full-opacity pair](../../../README.md#check-group-isolation)
@@ -479,6 +484,28 @@ group at opacity 1 and `mix-blend-mode:multiply` on the path. For
 by accident, so check the clip on the path itself. Also test the
 asymmetric nested clip. The [mutation record](../../../test/fixtures/svg/PROVENANCE.md#group-isolation-at-full-opacity)
 distinguishes removing the group buffer from removing a CSS declaration.
+
+### Move the blend state to the page
+
+For `ptj3`, start with each `isolatedBlendGroupPdf` variant. Move
+the Form's sole `/ExtGState` dictionary to the page's `/Resources`
+and remove the entire `/Resources` key from `Fm0`. Keep `/GSM gs` in
+the Form. An explicit empty dictionary would prevent the fallback.
+Reopen a full save and repeat with compressed output.
+
+| Multiply resource | `/I` | Centre RGB on `58f1da63` | SVG `isolation:isolate` |
+|---|---|---|---|
+| Form | true | `[0, 255, 255]` | Present |
+| Form | false | `[0, 255, 0]` | Absent |
+| Page only | true | `[0, 255, 0]` (expected cyan) | Absent |
+| Page only | false | `[0, 255, 0]` | Absent |
+
+All four exteriors stay yellow and all four SVG paths still use
+Multiply. [`groupContentBlends`](../../../src/pagerender.ts) scans
+the Form's own resources while the drawing code can fall back to
+the caller's. The two stored [browser references](../../../test/fixtures/svg/PROVENANCE.md#group-isolation-at-full-opacity)
+cover only the first two rows. The last two compare current PDF
+pixels and SVG strings without running a browser.
 
 ## Run locally
 

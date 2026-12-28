@@ -4,6 +4,7 @@
 > failure. `hof` fixed DAC parsing and enabled the test. `ehd` and `66o`
 > added gray, RGB 4:4:4, CMYK and YCCK. Use the [current comparisons](../../../test/fixtures/jpeg/PROVENANCE.md#comparing-the-libjpeg-images)
 > for the bounds and measured values after centred chroma interpolation.
+> [Compare the saved pages](../../../test/fixtures/jpeg/PROVENANCE.md#compare-the-saved-page-with-the-source) with the PPM as a separate check.
 > For `hof`, [compare the two renders](../../../README.md#compare-arithmetic-and-baseline-jpegs)
 > and [omit the DAC segment in memory](../notes/2026-12-17-scanned-images-and-embedded-fonts.md#compare-explicit-and-implicit-dac-defaults).
 > For `ehd`, compare [the 61 × 37 rasters](../../../test/fixtures/jpeg/PROVENANCE.md#grayscale-and-444-sample-checks)

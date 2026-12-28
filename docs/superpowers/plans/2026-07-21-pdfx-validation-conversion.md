@@ -1,5 +1,9 @@
 # PDF/X Validation + Conversion Implementation Plan
 
+> [Compare the X-3 selectors](../../../README.md#compare-the-pdfx-3-family-and-edition-checks)
+> on the original fixtures. [Vary the registry URL and profile filter](../notes/2026-12-18-standards-and-document-properties.md#isolate-registry-metadata-and-profile-decoding)
+> independently to distinguish a name error from an ICC decode failure.
+
 > For `i9n`, [check the print copy](../../../README.md#validate-and-convert-a-pdfx-print-copy)
 > and [compare repairs across targets](../notes/2026-12-18-standards-and-document-properties.md#compare-pdfx-repairs).
 > Include hidden artwork (`y9pg`) and named colour spaces (`y0m4`).

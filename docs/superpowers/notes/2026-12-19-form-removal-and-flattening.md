@@ -75,6 +75,25 @@ Calling `Flatten()` on the popup alone returns `false` in all three cases.
 npm test -- test/annotation.test.ts test/annot-noap-shapes.test.ts test/flatten-annotations.test.ts test/flatten-struct.test.ts test/flatten-per-object.test.ts
 ```
 
+### Check for missing coordinates
+
+For `gijy` start with `const q = [10, 100, 60, 100, 10, 70, 60, 70]`.
+Copy it with `const bad = q.slice()` and run `delete bad[2]`. The
+length remains eight. Compare a hole with an explicit `NaN` on fresh
+pages. Check `AddHighlight`, `AddUnderline`, `AddStrikeOut`, `AddSquiggly`
+and `AddRedact` separately.
+
+On `58f1da63` the sparse input passes the initial `every` test in
+[`checkQuads`](../../../src/annotation.ts). Creation then throws after
+attachment. One annotation survives a save and reopen. On a valid
+mark, assigning `bad` to `QuadPoints` succeeds, the getter returns
+seven values and saving throws. Check that failures preserve the
+annotation count and original geometry when testing a fix.
+
+For valid marks, check [the selection after XFDF import](2026-12-21-review-consolidation.md#exchange-text-markup-on-a-cff-label)
+and [the PDF/X findings after flattening](../../../test/fixtures/pdfx/PROVENANCE.md#check-a-flattened-review-mark)
+on separate documents.
+
 ### Highlight opacity
 
 For `byx`, draw four yellow highlights on a blank Letter page. Use

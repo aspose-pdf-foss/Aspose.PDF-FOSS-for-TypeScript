@@ -3,6 +3,9 @@
 Use the [FDF and XFDF checks](../../../docs/superpowers/notes/2026-12-21-review-consolidation.md#exchange-annotations-in-data-files)
 for annotation names, page indices, replies and popup ownership (`73p`).
 The sample below isolates [normal appearance transport](../../../README.md#preserve-annotation-artwork-in-xfdf).
+For a simple appearance, [exchange a mark on a CFF label](../../../docs/superpowers/notes/2026-12-21-review-consolidation.md#exchange-text-markup-on-a-cff-label).
+Compare a matching destination and a blank page to separate the
+annotation's artwork from the words under it.
 
 ## `acrobat-stamp-appearance.xml`
 
@@ -101,3 +104,43 @@ on white must be RGB (255, 127, 127).
 ```sh
 npm test -- test/xfdfannot.test.ts test/annotdata.test.ts test/annot-roundtrip.test.ts test/fdfannot.test.ts
 ```
+
+## Diagnose missing artwork
+
+Check the drawing independently of the import counts. These variations
+on the [stamp check](#verify-the-stamp) all import one annotation with
+no skips on `4c29d448`.
+
+| Base64 input | Result after saving and reopening |
+|---|---|
+| Original fixture bytes | Stamp with the normal appearance and nested resources above |
+| Bytes `EF BB BF` followed by the same XML (`ic7t`) | Stamp without `/AP` |
+| Square with a missing stream body (`y9zb`) | Empty normal stream, re-exported with `/Length 0` |
+| Same square with invalid hex data | A generated square drawing |
+
+For the second row, prefix the **inner XML** before encoding it.
+[The format check](../../../src/xfdfannot.ts) skips spaces, tabs, CR
+and LF. A UTF-8 byte order mark sends the payload to the PDF parser
+before the XML reader can handle it.
+
+For the last two rows, use a `square` on page 0 with `rect="50,50,150,150"`,
+`color="#FF0000"` and `width="4"`. Base64-encode this XML in place of
+the fixture.
+
+```xml
+<DICT KEY="AP">
+  <STREAM KEY="N">
+    <NAME KEY="Subtype" VAL="Form"/>
+    <ARRAY KEY="BBox">
+      <INT VAL="0"/><INT VAL="0"/><INT VAL="100"/><INT VAL="100"/>
+    </ARRAY>
+    <INT KEY="Length" VAL="3"/>
+  </STREAM>
+</DICT>
+```
+
+Then insert `<DATA ENCODING="HEX">zz</DATA>` before `</STREAM>`.
+The [COS XML reader](../../../src/cosxml.ts) rejects invalid hex but
+accepts an absent body as zero bytes, even with a positive declared
+length. Only the rejected payload triggers regeneration. Decode the
+re-exported `appearance` once and compare the PDF fragments.

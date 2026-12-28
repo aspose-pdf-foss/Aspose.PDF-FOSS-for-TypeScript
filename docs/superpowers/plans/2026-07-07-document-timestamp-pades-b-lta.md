@@ -1,5 +1,9 @@
 # Document timestamp (`/DocTimeStamp`) + PAdES-B-LTA Implementation Plan
 
+> `zn6` · [Keep successful revisions when retrying](../notes/2026-12-19-document-timestamps-and-fields.md#retry-a-failed-timestamp).
+> Read back the field on reopened bytes and verify the token separately
+> from [the PAdES level](../../../README.md#compare-timestamp-coverage-across-revisions).
+
 > [Check the widget again after saving](../../../README.md#check-a-saved-signature-widget).
 > A new timestamp on a direct AcroForm with direct `/Fields` can disappear
 > from the field list even when the widget survives (`d2ez`).

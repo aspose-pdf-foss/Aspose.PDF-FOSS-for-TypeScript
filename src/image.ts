@@ -110,7 +110,8 @@ export class ImageInfo {
     return '';
   }
 
-  /** Effective codec filter name (last in a filter chain), or undefined. */
+  /** Last filter in the chain, or undefined. For example, ASCII85
+   *  wrapping a Flate image changes RawData but still reports FlateDecode. */
   get Filter(): string | undefined { return filterName(this.doc, this.Dict); }
 
   /** Live encoded stream bytes, including any filters preceding the

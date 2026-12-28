@@ -318,10 +318,11 @@ from. The test asserts the zero-transform, `OTTO` shape directly.
 
 ### What this face brings
 
-The [CFF subset check](../../../docs/superpowers/notes/2026-12-19-cff-subsetting.md)
-uses the original `.otf` to measure the program saved for a short label
-(`y18`). The WOFF2 comparison below exercises font reconstruction before
-any glyph selection.
+The [CFF subset check](../../../docs/superpowers/notes/2026-12-19-cff-subsetting.md#measure-the-font-program)
+uses both files (`y18`). One label keeps 12 glyphs. Adding the Greek
+label on a second page keeps 18, including `.notdef`. The [HTML example](../../../README.md#check-a-stylesheet-font-across-a-page-break)
+selects the same face through CSS. The WOFF2 comparison below exercises
+font reconstruction before any glyph selection.
 
 | | |
 |---|---|

@@ -133,6 +133,10 @@ Expect one TrueType font and the texts `Café prices` and `Δοκιμή` in page
 order. A separate document that only registers and measures the same face
 should have no embedded program after reopening.
 
+Repeat with [Nimbus Sans Regular](2026-12-19-cff-subsetting.md#measure-the-font-program)
+to exercise CFF. Check both pages against one embedded program and
+compare it with the single-label run.
+
 The [small Unicode fixture](../../../test/embedded-authoring.test.ts) covers
 only A and 中. Together they measure 15.6 points at size 12. Drawing `Zx`
 without shaping or fallback should reserve no font object. With

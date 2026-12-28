@@ -265,6 +265,14 @@ For `ww8`, run the [X-1a declaration comparison](../../../test/fixtures/pdfx/PRO
 before conversion. Expect a family pass and two identification errors
 for `'1a:2001'`. Reopen the converted sample and inspect both `/Info`
 entries. The independent pass belongs to the saved output.
+For a marked proof, [compare validation before and after flattening](../../../test/fixtures/pdfx/PROVENANCE.md#check-a-flattened-review-mark)
+on a fresh copy. Use the family selector to isolate the new findings.
+
+Run the [family and edition conversions](../../../README.md#compare-the-two-x-1a-conversion-targets)
+on separate copies. The family target writes 2003. The dated target
+keeps the PDF 1.3 header and writes both keys. When switching away
+from the dated target, [check for leftover conformance text](../../../test/fixtures/pdfx/PROVENANCE.md#check-a-previous-conformance-value)
+even if both conversion and validation succeed (`yw4x`).
 
 For `zud`, compare [the two profile-free X-3 files](../../../test/fixtures/pdfx/PROVENANCE.md#check-the-output-condition)
 with the embedded-profile control. Use `ValidatePdfX('3')` to isolate the
@@ -286,6 +294,38 @@ profile. With the registered spelling or the embedded profile, both
 counts drop from one to zero. The [real-file regression](../../../test/pdfx-real.test.ts)
 checks the family selector for the two spellings. Keep this additional
 edition comparison separate from independent preflight reports.
+
+### Isolate registry metadata and profile decoding
+
+Run the [two-selector check](../../../README.md#compare-the-pdfx-3-family-and-edition-checks)
+on the original files first. For each change below start from a fresh
+copy. Inspect only the `/S /GTS_PDFX` intent and count `OutputIntent`
+errors. Other rules can also affect the overall result.
+
+| X-3 control | Single change | `'3'` | `'3:2002'` |
+|---|---|---:|---:|
+| `ghostscript-x3-registered.pdf` | Remove `/RegistryName` | 0 | 1 |
+| Same registered sample | Replace `/RegistryName` with `not-a-registry` | 0 | 1 |
+| Same registered sample | Restore `http://www.color.org` | 0 | 0 |
+| `ghostscript-x3.pdf` | Store the embedded profile with a direct Flate name | 0 | 0 |
+| Same embedded profile | Make only the Flate name indirect | 0 | 1 |
+
+For the last two rows, decode the original profile with document
+resolution. Compress those bytes with `encodeFilter('FlateDecode', data)`
+from [filters.ts](../../../src/filters.ts). Preserve the profile dictionary,
+set `/Filter` to `name('FlateDecode')` or `doc.allocObject(name('FlateDecode'))`
+and replace the intent's `/DestOutputProfile` with the new stream reference.
+Save with `{ incremental: false, compressed: false }` and reopen. Both
+profiles decode to the same 187,484 bytes using `decodeStream` with
+`resolve: v => saved.resolve(v)`. The historic validator reports the
+indirect variant as unreadable (`hlv6`). The same difference occurs on
+`ghostscript-x1a.pdf` with `'1a:2001'`. Count identification errors separately.
+
+Finally run [convertForPress](../../../README.md#keep-a-registered-printing-condition)
+on the three original X-3 files. Both profile-free files reopen with
+`FOGRA54`. The embedded control keeps its profile and `CGATS TR001`.
+All three pass `'3'`. A passing conversion alone cannot identify the
+press condition that was written.
 
 ### Preserve the requested printing condition
 

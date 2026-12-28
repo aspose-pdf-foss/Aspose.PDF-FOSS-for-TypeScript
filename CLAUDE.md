@@ -224,6 +224,9 @@ The independent arithmetic stream exposed the mistake (`hof`).
 [Compare the DAC segment with implicit defaults](docs/superpowers/notes/2026-12-17-scanned-images-and-embedded-fonts.md#compare-explicit-and-implicit-dac-defaults).
 Both variants match `testimgint.jpg` exactly. Keep the PPM tolerance
 check separate from this byte comparison.
+[Compare all four scale-1 renders](test/fixtures/jpeg/PROVENANCE.md#compare-the-saved-page-with-the-source)
+after stripping alpha. Both baselines match the first pixel after two
+coding units but differ in 17,160 RGB samples overall.
 For `ehd`, [compare the two baseline JPEGs](docs/superpowers/notes/2026-12-17-scanned-images-and-embedded-fonts.md#grayscale-and-colour-baselines)
 with their PGM and PPM sources. Apply lossy error limits only there.
 Compare the saved JPEG bytes and the unscaled rendering separately.
@@ -287,6 +290,8 @@ Compare preview reports with the live edit, then reopen to check text
 order, link rectangles, highlights and navigation. Check rotated slices
 against the displayed source pixels. Test tree balancing independently
 of pagination and verify the original tree after cancellation.
+Use [the combined example](docs/superpowers/notes/2026-12-19-page-layout-and-output.md#follow-the-text-through-a-merge-and-cut)
+to compare a content clip with a CropBox after the same edit.
 
 **Note, and do NOT "fix" it back:** `.gitignore` deliberately carries **no**
 rule for `examples/feature-showcase/.reference/`. That directory was a fetched
@@ -390,6 +395,11 @@ and assert the header and data markup after reopening.
 
 ### HTML print fidelity and interactive forms (f2jz, 1ygw)
 
+For `wt6v`, compare [the stylesheet font on two pages](docs/superpowers/notes/2026-12-12-html-print-fidelity.md#compare-a-stylesheet-face-across-pages)
+and [a translated field after filling](docs/superpowers/notes/2026-12-18-form-template-editing.md#check-a-transformed-html-field).
+For XFA, [edit a barcode inherited from a prototype](docs/superpowers/notes/2026-12-19-interactive-forms-and-xfa.md#check-a-barcode-after-editing-its-data)
+and compare the old and new projections with the reopened conversion.
+
 - Use the [HTML print checks](docs/superpowers/notes/2026-12-12-html-print-fidelity.md)
   with the [invoice example](README.md#lay-out-an-invoice-with-flex-and-grid).
   Check font advances before comparing wrapping. Compare browser item
@@ -465,12 +475,15 @@ partial coverage, unchecked trust or a separate permission violation.
   Check token validity and the signed revision separately. Reopen both a
   prepared field and a newly allocated widget. [Check page membership](README.md#check-the-prepared-widget-before-appending)
   independently of `/P` and the timestamp report.
+  [Compare both append orders](docs/superpowers/notes/2026-12-19-document-timestamps-and-fields.md#compare-the-order-of-appends)
+  and [retry on a fresh instance](docs/superpowers/notes/2026-12-19-document-timestamps-and-fields.md#retry-a-failed-timestamp).
 - For [text field variants](docs/superpowers/notes/2026-12-18-form-template-editing.md#text-field-variants-and-actions),
   [compare the stored markup, plain value and flattened text](docs/superpowers/notes/2026-12-18-form-template-editing.md#compare-plain-and-rich-values-after-editing).
   Check field actions separately.
 - Compare [profile-free X-3 fixtures](test/fixtures/pdfx/PROVENANCE.md#check-the-output-condition)
   under `ValidatePdfX('3')`. [Repeat with `'3:2002'`](docs/superpowers/notes/2026-12-18-standards-and-document-properties.md#compare-x-3-selectors-on-the-same-inputs)
   and compare the reported reasons as well as the counts.
+  [Vary the registry URL and ICC filter separately](docs/superpowers/notes/2026-12-18-standards-and-document-properties.md#isolate-registry-metadata-and-profile-decoding).
 
 ### PDF/X-4 probes and X-3 condition names (q7v, dstx)
 
@@ -481,6 +494,12 @@ run the control first and inspect the XML results. Keep the X-3 condition
 pair separate from [historic saved-output checks](test/fixtures/pdfx/HISTORIC-OUTPUT.md).
 
 ### Layer removal, JPEG redaction and transparency (10p, 1hw, 076, 0k7)
+
+For the related checks in `yo0o` and `yhcz`, compare [visible paths and retained memberships](docs/superpowers/notes/2026-12-19-layer-removal.md#inspect-a-shared-membership-dictionary)
+with A on, off and removed. Run all five output filters over
+[both redacted images](docs/superpowers/notes/2026-12-17-codecs-standards-and-loaders.md#re-encode-redacted-images)
+and [both simple font subsets](docs/superpowers/notes/2026-12-19-cff-subsetting.md#measure-the-final-encoding).
+Check decoded samples and rendered glyphs independently of page instructions.
 
 - For `ac0`, [compare default and named visibility](docs/superpowers/notes/2026-12-19-layer-removal.md#default-and-named-visibility)
   before and after applying a preset. Reopen classic and compressed output.
@@ -494,6 +513,12 @@ pair separate from [historic saved-output checks](test/fixtures/pdfx/HISTORIC-OU
   distinguish checks on current markup from comparisons with saved pixels.
 
 ### PDF/X declarations, field clipping, CFF and XFDF (ww8, xv8, y18, yuk)
+
+For `vvax`, [exchange markup over the Greek label](docs/superpowers/notes/2026-12-21-review-consolidation.md#exchange-text-markup-on-a-cff-label)
+and repeat on a blank page. [Compare selection with the field value](docs/superpowers/notes/2026-12-18-form-template-editing.md#compare-a-highlight-with-the-field-value)
+before and after flattening the form. On the X-1a fixture,
+[recheck the appearance resources](test/fixtures/pdfx/PROVENANCE.md#check-a-flattened-review-mark)
+after flattening a mark (`lbs4`).
 
 - Run [both X-1a checks](test/fixtures/pdfx/PROVENANCE.md#check-the-x-1a-declaration)
   before conversion. Compare the raw single key with the two keys after
@@ -6344,6 +6369,8 @@ Source (`src/`):
   resources only below opacity 1. [Overlapping quads](docs/superpowers/notes/2026-12-19-form-removal-and-flattening.md#overlapping-highlight-quads)
   get separate fills but select a glyph once. Assigning `Opacity` or
   `QuadPoints` leaves `/Rect` and `/AP` intact.
+  [Test a sparse coordinate list](docs/superpowers/notes/2026-12-19-form-removal-and-flattening.md#check-for-missing-coordinates)
+  on creation and assignment (`gijy`). The same guards cover redaction marks.
   **annotborder.ts** reads drawing border styles from `/BS` and legacy
   `/Border`. Copy the style dictionary when editing a shared border.
   **annotfont.ts** resolves the FreeText `/DA` font for both appearance
@@ -6623,6 +6650,9 @@ Source (`src/`):
   import. [Check both encodings](test/fixtures/xfdf/README.md#verify-the-stamp).
   An unreadable payload alone causes no skip. `regenerateAppearance`
   can draw a square but has no stamp generator.
+  [Test the inner XML separately](test/fixtures/xfdf/README.md#diagnose-missing-artwork).
+  A BOM prevents dispatch to the XML parser (`ic7t`) and a missing
+  `DATA` body can leave an empty stream in place (`y9zb`).
   **formjson.ts** (`2srz.1`) is the JSON format, pure over the model like
   the other two. `collectFormData(doc, opts, typed)` fills
   `FormDataField.value` (the typed `Field.Value`) and `.options` only when
@@ -6751,6 +6781,8 @@ Source (`src/`):
   the value so viewers can replace both. Use the local widget dimensions
   and the border painter's inset. The generic XObject builder also serves
   other widgets and has no such clipping rule.
+  With an HTML transform, follow `/HtmlWidget` to inspect the inner
+  drawing. Compare the clip in local coordinates and the widget on the page.
   **Invariant (`cu3b`).** Every `Tf` operand must resolve in its appearance
   Form's own `/Resources /Font`. Keep the key required in `wrapTextBody`.
   The FreeText caller passes a bound font's key or `AP_FONT_KEY` (`F0`).
@@ -9536,7 +9568,8 @@ Source (`src/`):
   the charset. Widths use CIDs. `/ToUnicode` uses character codes, which
   can include aliases. `fontembed.ts` can preserve the whole sfnt as
   `/OpenType` after a subset failure. Check the program subtype because
-  both branches prefix the font name.
+  both branches prefix the font name. [Count the shared subset](docs/superpowers/notes/2026-12-19-cff-subsetting.md#measure-the-font-program)
+  across both pages of `labelPage` before comparing with the one-page label.
   **Invariant (`fdcy.7`):** A name-keyed CFF charset maps glyph IDs to
   string IDs. Top DICT operator 15 selects ISOAdobe (0, 229 entries),
   Expert (1, 166) or ExpertSubset (2, 87), or points to a custom table.
@@ -11303,6 +11336,8 @@ Source (`src/`):
   **Identification (`ww8`).** Keep the family selector `'1a'` compatible
   with Ghostscript's single key and the two-key 2001 declaration.
   `'1a:2001'` requires the latter. The family converter writes 2003 output.
+  [Retarget a copy](test/fixtures/pdfx/PROVENANCE.md#check-a-previous-conformance-value)
+  and inspect both Info keys. A padded old declaration can survive (`yw4x`).
   **Output condition (`zud`, `h1h`)** — The `'3'` family selector accepts an
   embedded profile before consulting the name. Keep the two X-3 fixtures
   without profiles in `test/pdfx-real.test.ts`. Expect zero `OutputIntent`
@@ -11313,6 +11348,8 @@ Source (`src/`):
   when updating either list. Compare [all 56 registered names](test/fixtures/pdfx/PROVENANCE.md#check-registered-names)
   separately from the three compatibility spellings. [Inspect the saved identifier](docs/superpowers/notes/2026-12-18-standards-and-document-properties.md#preserve-the-requested-printing-condition)
   as well as `passed` and `applied` (`04pv`, `50k8`).
+  Check historic ICC decoding with a direct and indirect Flate name
+  on the same profile (`hlv6`). The family selector skips that decode.
   **Invariant (`q7hc.2`):** `UntaggedContent` means the `/MCID` RESOLVES to an
   element, not merely that the content carries one — a `BDC` naming a released
   or never-written `/ParentTree` slot is content in no structure tree. The
@@ -12273,6 +12310,8 @@ Source (`src/`):
   outer blend. At full opacity an inner blend alone requires a buffer
   for an isolated group. [Check both backdrops](docs/superpowers/notes/2026-12-18-page-rendering.md#group-isolation)
   and the SVG style separately.
+  Repeat with [page resources only](docs/superpowers/notes/2026-12-18-page-rendering.md#move-the-blend-state-to-the-page).
+  The blend scan can miss a state that drawing inherits (`ptj3`).
   Group alpha below 1, an outer blend, a soft mask or knockout can require
   a buffer with either value of `/I`. The default is false. When a buffered
   non-isolated group blends internally or knocks out, seed the raster
@@ -16196,6 +16235,9 @@ Source (`src/`):
   `/Lock`. An unknown name creates a new invisible widget on page one.
   `annotationPageIndex` accepts a valid `/P` even after removal from
   `/Annots` (`p8jj`). Check the saved widget against the actual page array.
+  Compare the live field with the reopened signed bytes (`ro2y`).
+  Retain the successful output before the next request. A failed
+  timestamp can discard the preceding pending signed revision (`milo`).
   **sigedit.ts** previews [approval clearing](README.md#clear-an-approval-signature)
   (`lpfg.5`) on a private copy. Check DocMDP, FieldMDP and field locks in
   the signed and current revisions. Verify the incremental output before
@@ -16369,6 +16411,9 @@ Source (`src/`):
   Repeat with [indirect filter entries](docs/superpowers/notes/2026-12-17-codecs-standards-and-loaders.md#compare-direct-and-indirect-stream-entries)
   (`nvw9`). Resolve references against the remapped plan when checking
   an image filter or a Form's predictor parameters.
+  [Run both layouts through all five targets](docs/superpowers/notes/2026-12-17-codecs-standards-and-loaders.md#compare-the-reader-and-writer-on-one-input).
+  Compare the original input before re-filtering (`y9p7`), the decoded
+  page, a nested text edit and the exempt JPEG bytes.
   `BrotliDecode` (`nh1t.4`) uses Node zlib with the same bounded decode
   chain and predictor handling. `serializer.ts` resolves the remapped root,
   copies `/Extensions` and merges the `/PDFa` level-1 entry on the output

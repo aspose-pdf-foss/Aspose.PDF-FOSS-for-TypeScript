@@ -21,7 +21,9 @@ export interface TerminalFilter { name: string; parms: PdfDict | undefined; }
  *  the damaged-file paths pass it; a well-formed payload decodes identically. */
 export interface DecodeOptions {
   partial?: boolean;
-  /** Resolve indirect filter names and parameters when the object graph is available. */
+  /** Resolve filter arrays, their members and predictor values in the
+   *  stream's object graph. Page reads use the owning document. Full
+   *  saves use the renumbered plan during re-filtering. */
   resolve?: (value: PdfObject | undefined) => PdfObject;
   /** This stream is PAGE CONTENT and this many content bytes were decoded
    *  before it (`ibzo.4`), so `maxContentBytes` caps the decode alongside the

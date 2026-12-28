@@ -1,5 +1,8 @@
 # Historic PDF/X output editions
 
+> [Repeat the embedded profile check](../notes/2026-12-18-standards-and-document-properties.md#isolate-registry-metadata-and-profile-decoding)
+> with identical ICC bytes and an indirect Flate name (`hlv6`).
+
 > `34f` · [Compare the X-3 family and 2002 selectors](../../../test/fixtures/pdfx/PROVENANCE.md#change-one-declaration-at-a-time)
 > with 2002 Info and a 2003 XMP declaration. Check warnings as well as errors.
 

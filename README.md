@@ -2237,11 +2237,15 @@ export async function timestampRevision(pdf: Uint8Array, tsa: TimestampProvider)
     const saved = Document.Open(bytes);
     try {
       const timestamps = await saved.VerifyDocumentTimestamps();
-      const archive = timestamps.find(t => t.name === 'Archive');
-      if (!archive) throw new Error('Missing Archive timestamp');
+      const matches = timestamps.filter(t => t.name === 'Archive');
+      if (matches.length !== 1) throw new Error('Expected one Archive timestamp');
+      const [archive] = matches;
       const { imprintMatches, tokenSignatureValid, time } = archive.timestamp;
       console.log(time, imprintMatches, tokenSignatureValid, archive.coversWholeFile);
       console.log(archive.structureFindings, archive.modifications);
+      if (!archive.timestamp.valid || !archive.coversWholeFile || archive.structureFindings.length) {
+        throw new Error('Check the new timestamp and its covered revision');
+      }
       for (const signature of await saved.VerifySignatures()) {
         console.log(signature.name, signature.padesLevel);
       }
@@ -2262,6 +2266,17 @@ more space. The timestamp covers the byte ranges around its own
 `/Contents`. Later revisions can leave the token valid while changing
 `coversWholeFile` to `false`. Review the changes, structural findings
 and TSA certificate separately.
+
+This example expects `Archive` to cover the bytes just returned. Use a
+distinct field name for a later timestamp. If the provider throws or
+the token exceeds the reserved space, discard that open document and
+retry from the last saved bytes. The failed attempt can leave an
+incomplete field that blocks another attempt with the same name.
+**Keep the last successful bytes.** If the same open document already
+holds a signed revision, saving it after a failed timestamp can lose
+that revision ([`milo`](docs/superpowers/notes/2026-12-19-document-timestamps-and-fields.md#retry-a-failed-timestamp)).
+After success, reopen the saved PDF before reading `isSigned`. The live
+field can still show `false` while the stored token verifies (`ro2y`).
 
 #### Prepare a timestamp field
 
@@ -2359,6 +2374,40 @@ This is a structural classification. It does not establish certificate
 trust, revocation status or which revision a particular timestamp covers.
 Check the [signature evidence](#review-signature-evidence-before-editing)
 and the individual timestamp reports.
+
+#### Compare timestamp coverage across revisions
+
+Read both report lists from the same saved bytes. A PDF with only a
+document timestamp can have one timestamp report and zero signature
+reports. The field name links each report to its own field.
+
+```ts
+import { Document } from '@asposefoss/pdf';
+
+export async function inspectArchive(pdf: Uint8Array) {
+  const doc = Document.Open(pdf);
+  try {
+    const signatures = await doc.VerifySignatures();
+    const timestamps = await doc.VerifyDocumentTimestamps();
+    return {
+      signatures: signatures.map(s => ({ name: s.name, level: s.padesLevel })),
+      timestamps: timestamps.map(t => ({
+        name: t.name, valid: t.timestamp.valid, coversWholeFile: t.coversWholeFile,
+        laterChanges: t.modifications.length, findings: t.structureFindings.length,
+      })),
+    };
+  } finally {
+    doc.Close();
+  }
+}
+```
+
+For example, append `Archive`, then sign as `Approval`, then add
+validation data. The approval can read `B-LTA` even though `Archive`
+predates both the approval and the validation data. Append `Renewal`
+and check again. Both tokens can be valid, with only `Renewal` covering
+the current file. [Compare both orders](docs/superpowers/notes/2026-12-19-document-timestamps-and-fields.md#compare-the-order-of-appends)
+before using the level as evidence about a particular revision.
 
 ### Verify historical Adobe signatures
 
@@ -2997,6 +3046,38 @@ To count tokens across several parses, pass the same mutable `{ tokens: 0 }`
 as the third argument each time. The `TJ` example alone consumes six
 tokens, including both brackets. Sharing a counter does not carry pending
 operands from one call to the next.
+
+#### Check decoded content and searchable text
+
+Use the same page for both checks. A page may draw a Form with a single
+`Do` operator. The text walker follows that reference, while the page
+operator list ends at the invocation.
+
+```ts
+import { Document, parseContentStream } from '@asposefoss/pdf';
+
+export function inspectPageText(pdf: Uint8Array, find: string) {
+  const doc = Document.Open(pdf);
+  try {
+    const page = doc.Pages[0];
+    if (!page) throw new Error('Expected a first page');
+    const bytes = page.Contents;
+    return {
+      decodedBytes: bytes.length,
+      operators: parseContentStream(bytes, doc.loadLimits).map(op => op.operator),
+      text: page.GetText(),
+      matches: page.Search(find).length,
+    };
+  } finally {
+    doc.Close();
+  }
+}
+```
+
+For the [indirect filter examples](docs/superpowers/notes/2026-12-19-content-editing.md#read-indirect-page-filters),
+search for `Test`. Both layouts give one match. Drawing the text directly
+gives 35 decoded bytes and `BT Tf Td Tj ET`. Drawing the same text through
+`/Fm0 Do` gives seven bytes and `Do`. Repeat after a [full rewrite](#choose-a-stream-filter).
 
 ### Add watermarks, headers and Bates numbers
 
@@ -3759,9 +3840,10 @@ plus `.notdef` and writes a CID-keyed program in `/FontFile3`. This happens
 automatically for text drawn with the handle. [Optimizing fonts](#optimize-fonts-images-and-structure)
 already embedded in an input PDF is a separate operation.
 
-Run `labelPage` above with the [Nimbus Sans fixture](test/fixtures/fonts/PROVENANCE.md#nimbussans-regularwoff2)
-and inspect the saved file. The `program` field identifies a `CIDFontType0C`
-subset or an `OpenType` fallback. Both can carry a subset prefix.
+Run [`labelPage`](#embedding-a-font-arbitrary-unicode) with the
+[Nimbus Sans fixture](test/fixtures/fonts/PROVENANCE.md#nimbussans-regularwoff2).
+The `program` field identifies a `CIDFontType0C` subset or an `OpenType`
+fallback. Both can carry a subset prefix.
 
 ```ts
 import { readFileSync } from 'node:fs';
@@ -3770,11 +3852,16 @@ const bytes = labelPage(readFileSync('test/fixtures/fonts/NimbusSans-Regular.otf
 const saved = Document.Open(bytes);
 try {
   console.log(saved.Fonts[0].program);     // CIDFontType0C
-  console.log(saved.Pages[0].GetText());  // Café prices
+  console.log(saved.Pages.map(p => p.GetText())); // ['Café prices', 'Δοκιμή']
 } finally {
   saved.Close();
 }
 ```
+
+Both pages share the same font. The [single-label example](#embed-a-web-font)
+keeps 12 glyphs including `.notdef`. Drawing the Greek label on page 2
+brings the total to 18. The [decoded CFF program](docs/superpowers/notes/2026-12-19-cff-subsetting.md#measure-the-font-program)
+grows from 1,024 to 1,392 bytes. The original program has 855 glyphs.
 
 If the subsetter cannot rebuild a loaded CFF program, the writer can
 embed the whole face as `/OpenType`. This may increase the PDF size.
@@ -5532,7 +5619,8 @@ the prepared `elements` and both diagnostic arrays without drawing them.
 - Form controls normally render static values or captions.
   `interactiveForms: true` creates supported named or ID-based text fields,
   textareas and checkboxes as AcroForm widgets. Hidden and password inputs
-  are omitted. A select shows the first selected option or the first option
+  are omitted. See [how to fill a translated input](#fill-a-translated-html-control)
+  after import. A select shows the first selected option or the first option
   if none is marked. Its text is flattened. The parser does not run scripts
   or clone the chosen option into `<selectedcontent>`.
 
@@ -5688,6 +5776,43 @@ so `resolveFont` will receive no calls.
 Use a named CSS family, a single numeric weight or `normal` or `bold`, and one
 of the styles `normal`, `italic` and `oblique`. The importer reports unsupported descriptors
 such as `unicode-range` in the import result.
+
+#### Check a stylesheet font across a page break
+
+Run this example from the repository root. The two paragraphs use one
+Nimbus Sans face. Check both the embedded program and the text on each
+page after saving.
+
+```ts
+import { Document } from '@asposefoss/pdf';
+import { readFileSync } from 'node:fs';
+
+const doc = Document.New();
+try {
+  const bytes = readFileSync('test/fixtures/fonts/NimbusSans-Regular.woff2');
+  const { skipped, unsupported } = doc.AddHtml(`
+    <style>
+      @font-face { font-family: Label; src: url("label.woff2"); }
+      p { font: 18pt Label; }
+      .next { break-before: page; }
+    </style>
+    <p>Café prices</p><p class="next">Δοκιμή</p>
+  `, { resolveFont: src => src === 'label.woff2' ? bytes : undefined });
+  const saved = Document.Open(doc.Save());
+  try {
+    console.log(skipped, unsupported); // [] []
+    console.log(saved.Fonts.map(f => f.program)); // ['CIDFontType0C']
+    console.log(saved.Pages.map(p => p.GetText())); // ['Café prices', 'Δοκιμή']
+  } finally {
+    saved.Close();
+  }
+} finally {
+  doc.Close();
+}
+```
+
+The [OpenType and WOFF2 inputs](docs/superpowers/notes/2026-12-12-html-print-fidelity.md#compare-a-stylesheet-face-across-pages)
+produce the same 18-glyph subset as [drawing both labels directly](#check-an-opentype-cff-subset).
 
 ### Round and Decorate HTML Boxes
 
@@ -6815,6 +6940,11 @@ or to a membership dictionary. Removing A affects these cases differently.
 Reopen the saved PDF and look up B again. Object numbers can change.
 [Check both membership keys](docs/superpowers/notes/2026-12-19-layer-removal.md#inspect-a-shared-membership-dictionary)
 against B's new reference, even if the drawing has disappeared.
+
+In the [two-layer sample](docs/superpowers/notes/2026-12-19-layer-removal.md#inspect-a-shared-membership-dictionary),
+hiding A swaps a red outline for a blue square. `GetPaths().length`
+stays at one. Compare the path colours and repeat with `includeHidden: true`
+to distinguish a visibility change from removal.
 
 **Cleanup limit.** A page property can contain the membership dictionary
 itself instead of a reference to it. A Form XObject can also have its own
@@ -8296,6 +8426,40 @@ Examples include `ambiguous-columns` for uncertain grouping,
 a highlight cannot move with one column. Rotated pages, tagged geometry
 and content with operands split across stream boundaries are also skipped.
 
+#### Join two pages of columns
+
+For two single-page inputs with short columns, make the edits on a
+merged copy. Each successful stack changes that copy immediately.
+If a stack or join reports a skip, this function discards the copy
+and returns the reason. Both inputs stay open.
+
+```ts
+import { Document } from '@asposefoss/pdf';
+
+export function joinColumns(first: Document, second: Document) {
+  const merged = Document.Merge(first, second);
+  try {
+    if (merged.Pages.length !== 2) throw new RangeError('Expected two pages');
+    for (const page of merged.Pages) {
+      const stack = page.StackColumns();
+      if (stack.skipped) return { skipped: stack.skipped };
+    }
+    const pair = merged.CompactPagePair(1);
+    if (pair.skipped) return { skipped: pair.skipped };
+    return { output: merged.Save(), shiftY: pair.shiftY };
+  } finally {
+    merged.Close();
+  }
+}
+```
+
+Try the [column example](#stack-columns-on-a-page) twice, stopping before
+`StackColumns()` and changing `line` to `continued` in the second input.
+Before stacking, `AnalyzePagePair(1)` reports `complex-layout`. After
+stacking, the join moves the second page down 144 units (`shiftY: -144`).
+Reopen `output` and check `Pages[0].GetTextFragments()`. The ninth of
+16 lines should read `Alpha continued 1`.
+
 ### Search Text
 
 Choose a search method by where the PDF stores the words. A free-text
@@ -8788,6 +8952,11 @@ The source stays editable. **Content outside a slice can still be extracted
 from its copied streams.** On a full sheet, `limitToPageBounds` covers the
 whole CropBox, including the blank area below the band. Use
 [redaction](#redact-matching-text) when content must be erased.
+
+For example, [join two pages of columns](#join-two-pages-of-columns)
+and cut page 1 at 264. With `GetText({ limitToPageBounds: true })` the
+first cropped page returns eight lines. The first full sheet returns
+all 16, though only eight are painted. See the [two sets of page bounds](docs/superpowers/notes/2026-12-19-page-layout-and-output.md#follow-the-text-through-a-merge-and-cut).
 
 ### Compare Documents
 
@@ -9574,6 +9743,10 @@ and outline together before applying.
 A mark created by `AddRedact` or `MarkRedactText` outlines each proposed
 region. **Anyone with the review copy can still read and extract the original
 content.** The preview stays hollow even with an opaque black `fill`.
+
+When supplying `quads` to `AddRedact`, [check every coordinate](#mark-up-text-on-a-page)
+before creating the mark. The same sparse-array problem affects
+redactions and the four text markup methods (`gijy`).
 
 | Option | Pending mark | After `ApplyRedactions()` |
 |---|---|---|
@@ -10980,12 +11153,21 @@ saved.Close();
 doc.Close();
 ```
 
-The 190 × 20 point widget above has a 186 × 16 point opening. Solid and
+The 190 × 20 point widget above has a 186 × 16 point opening. Removing
+`borderColor` from this example leaves the full 190 × 20 opening even
+with `borderWidth: 2`. The inset follows the painted border. Solid and
 dashed borders use one border width on each side. Beveled and inset
 borders use two. An underline or no border leaves the whole box available.
 If the inset would consume either dimension, the clip uses the full box.
 Check the appearance before flattening. Widen the box or reduce the font
 size if the complete value needs to print.
+
+**Clipping does not erase the hidden characters.** After flattening
+this example, `Pages[0].GetText()` still returns all 36 characters.
+The same applies when [printing a form created from HTML](#fill-a-translated-html-control).
+If a reviewer highlights the field, [compare the selection with the
+stored answer](docs/superpowers/notes/2026-12-18-form-template-editing.md#compare-a-highlight-with-the-field-value)
+before using it as a transcript.
 
 #### Align field text vertically
 
@@ -11369,6 +11551,12 @@ module width. The dataset value belongs to the field named `Batch`.
 </field>
 ```
 
+With the [sample dataset](docs/superpowers/notes/2026-12-19-interactive-forms-and-xfa.md#check-a-barcode-after-editing-its-data),
+`doc.SetXfaDatasetValue('Form[0].Batch[0]', 'Batch-20')` changes the
+next projection. An earlier sheet still shows `Batch-19`. After conversion
+the new label and bars are page content. To change the batch again,
+edit the source dataset before converting another copy.
+
 ### Convert an XFA Form to an AcroForm
 
 Use `doc.ConvertXfaToAcroForm()` to create editable fields from a template
@@ -11693,6 +11881,11 @@ stream-valued `/AP /N` only. Named appearance states, rollover and
 down appearances are outside this XFDF path. A stamp with an image and a
 soft mask can travel in the same file as a simple drawing.
 
+If you prepare COS XML yourself, encode it as UTF-8 **without a byte
+order mark** before applying base64. The reader looks for `<` after
+leading spaces, tabs or line breaks. A byte order mark there can leave
+a stamp without its drawing.
+
 COS XML stores the original stream bytes as raw hex and keeps their PDF
 filters. Import also accepts decoded `ASCII` data and drops its filter.
 Export raises `UnsupportedFeatureError` if a nested appearance exceeds
@@ -11709,8 +11902,13 @@ streams as separate PDF objects.
 An unreadable payload alone leaves `skippedAnnots` empty. Import tries
 to draw the annotation from its properties, which works for a square
 with a valid rectangle. A stamp has no such generator and can import
-without artwork. Check the saved page visually when the exact stamp
-matters.
+without artwork. A COS XML stream missing its `DATA` body can leave
+an empty `/AP /N` stream. [Check the saved drawing](test/fixtures/xfdf/README.md#diagnose-missing-artwork)
+and compare the rendered page with the original when appearance matters.
+
+For [text markup](#exchange-a-mark-on-a-second-page), the drawing and
+the selected words have different sources. The XFDF carries the mark.
+The receiving page supplies the words.
 
 #### Exclude fields from form data exports
 
@@ -11883,6 +12081,48 @@ Any remaining XFA packet blocks filling. After [conversion](#convert-an-xfa-form
 check `report.xfaRemoved` and the inventory of editable fields. Reconciling
 a hybrid's existing fields alone can leave XFA in place.
 
+#### Fill a translated HTML control
+
+Use `interactiveForms: true` to make a named HTML input editable. Here
+the CSS transform moves the field four points to the right. Filling
+a record keeps that placement and flattens the field by default.
+
+```ts
+import { Document } from '@asposefoss/pdf';
+
+export function printReference(ref: string) {
+  const template = Document.New();
+  try {
+    template.AddHtml(`
+      <style>
+        .shift { position: relative; transform: translateX(4pt); }
+        .next { break-before: page; }
+      </style>
+      <div class="shift"><input type="text" name="ref" value="ABC"></div>
+      <p class="next">Next</p>
+    `, { interactiveForms: true });
+    const field = template.Form.Get('ref');
+    if (!field) throw new Error('Missing reference field');
+    field.SetStyle({ fontSize: 14, borderWidth: 2, borderColor: [0, 0, 0] });
+    const [copy] = template.FillFormRecords([{ ref }]);
+    try {
+      return copy.Save();
+    } finally {
+      copy.Close();
+    }
+  } finally {
+    template.Close();
+  }
+}
+```
+
+Call `printReference('ABCDEFGHIJKLMNOPQRSTUVWXYZ0123456789')` and
+reopen the result. The first page shows a clipped reference and the
+second reads `Next`. [Check the printed area](docs/superpowers/notes/2026-12-18-form-template-editing.md#check-a-transformed-html-field)
+before sending the file. The full reference remains searchable.
+Pass `{ keepFields: ['ref'] }` as the second argument to `FillFormRecords`
+to leave the reference editable.
+
 #### Calculate each invoice before flattening
 
 Filling a row does not run calculation actions. Keep the inputs and
@@ -11919,6 +12159,8 @@ The two PDFs display `$108.00` and `$50.00`. Both have zero remaining
 fields. In this example `Total` appears in `notInOrder` because the
 template omits it from the calculation order. Custom mode still computes
 it. Check `unrecognised` for failures before committing the value to the page.
+For long amounts, [check the field width](#check-for-clipped-field-text)
+with the currency sign and decimal places included.
 
 ### Import and Export Form Data as JSON
 
@@ -13870,6 +14112,12 @@ List the **top left, top right, bottom left and bottom right** as `x, y`
 pairs. Join the groups of eight numbers to mark several lines with one
 comment. A rectangle with just four numbers is invalid.
 
+Use dense arrays for creation and for `QuadPoints` edits. A missing
+array slot can leave a partial annotation after an exception or
+prevent a later save (`gijy`). For coordinates assembled in stages,
+check `Array.from(quads).every(Number.isFinite)` as well as a positive
+length divisible by eight. `quads.every(...)` alone skips empty slots.
+
 ```ts
 import { Document, MarkupAnnotation, PageFormat } from '@asposefoss/pdf';
 
@@ -13976,6 +14224,43 @@ the containing fragment's bounds for a selected glyph with no cell area.
 has a zero-length span. These last three sources are always uncertain.
 `invalidQuads` lists the zero-based indexes of skipped point groups.
 Neither `Rect` nor the optional `Contents` comment supplies missing text.
+
+#### Exchange a mark on a second page
+
+Pass the unmarked two-page PDF from [`labelPage`](#check-an-opentype-cff-subset)
+to this function. The second page has the Greek label at (72, 700).
+The exported XFDF uses `page="1"`, matching `Pages[1]`.
+
+```ts
+import { Document, MarkupAnnotation } from '@asposefoss/pdf';
+
+export function reviewLabel(input: Uint8Array) {
+  const reviewer = Document.Open(input);
+  const target = Document.Open(input);
+  try {
+    reviewer.Pages[1].AddUnderline({
+      quads: [70, 725, 180, 725, 70, 690, 180, 690],
+      contents: 'Check label',
+    });
+    const data = reviewer.ExportXfdf({ annotations: true });
+    const report = target.ImportXfdf(data, { annotations: true });
+    if (report.skippedAnnots.length) throw new Error('Review import skipped an annotation');
+    const mark = target.Pages[1].Annotations[0];
+    if (!(mark instanceof MarkupAnnotation)) throw new Error('Expected text markup');
+    console.log(mark.GetMarkedText(), mark.Contents); // Δοκιμή Check label
+    return target.Save();
+  } finally {
+    reviewer.Close();
+    target.Close();
+  }
+}
+```
+
+Try `AddHighlight`, `AddStrikeOut` or `AddSquiggly` with the same
+points. All four marks select the same word. Import into a blank
+second page instead and `GetMarkedText()` returns `''` even though
+the drawing and comment survive. [Compare the saved appearances](docs/superpowers/notes/2026-12-21-review-consolidation.md#exchange-text-markup-on-a-cff-label)
+before flattening the review.
 
 #### Add a FreeText callout and popup
 
@@ -14857,6 +15142,38 @@ a local list of names, so a newer registry entry may be missing.
 | `'4p'` | Supply `outputProfileRef` when no profile is embedded. A name alone is insufficient. |
 | `'1a:2001'`, `'3:2002'` | Registered names require `/RegistryName` set to `http://www.color.org`. Custom conditions require an embedded profile and a description in the intent's `/Info`. Color-managed X-3:2002 artwork also requires a profile. |
 
+#### Compare the PDF/X-3 family and edition checks
+
+Run the two selectors on the same input before conversion. For example,
+the following check compares the [Ghostscript fixtures](test/fixtures/pdfx/PROVENANCE.md#check-the-output-condition)
+from the repository root.
+
+```ts
+import { Document } from '@asposefoss/pdf';
+
+for (const suffix of ['-registered', '-noicc', '']) {
+  const path = `test/fixtures/pdfx/ghostscript-x3${suffix}.pdf`;
+  const doc = Document.OpenFile(path);
+  try {
+    for (const target of ['3', '3:2002'] as const) {
+      const report = doc.ValidatePdfX(target);
+      const errors = report.Errors.filter(e => e.rule === 'OutputIntent');
+      console.log(path, target, report.Passed, errors.map(e => e.message));
+    }
+  } finally {
+    doc.Close();
+  }
+}
+```
+
+The original pair tests spelling. To isolate registry metadata, remove
+`/RegistryName` from a copy of the registered sample and leave its
+identifier alone. The family check still passes. The edition check asks
+for `http://www.color.org`. With an embedded profile, the edition check
+also reads the profile. An indirect filter on that stream can cause a
+[false unreadable-profile error](docs/superpowers/notes/2026-12-18-standards-and-document-properties.md#isolate-registry-metadata-and-profile-decoding)
+(`hlv6`). Review all errors before deciding whether the file passes.
+
 #### Keep a registered printing condition
 
 For a job that uses a registered name without a profile, pass the
@@ -14887,6 +15204,8 @@ export function convertForPress(pdf: Uint8Array) {
 }
 ```
 
+Use this example for a profile-free input. An existing embedded profile
+can keep its original identifier even when you pass `outputCondition`.
 Check the saved intent's `/OutputConditionIdentifier` against the job
 ticket in your preflight tool. Validation accepts multiple names, and
 `report.applied` can describe an unknown name as registered (`50k8`).
@@ -14923,6 +15242,49 @@ The family check accepts this spelling, the 2003 declaration and the
 two-key 2001 declaration. The 2001 check requires both
 `/GTS_PDFXVersion (PDF/X-1:2001)` and
 `/GTS_PDFXConformance (PDF/X-1a:2001)`. Neither check requires XMP here.
+
+Validate the final press copy again after any review edits. In the
+[marked sample](test/fixtures/pdfx/PROVENANCE.md#check-a-flattened-review-mark),
+flattening clears the annotation error but introduces colour and font
+findings. A default highlight also introduces transparency.
+
+#### Compare the two X-1a conversion targets
+
+**Converting to `'1a'` writes the 2003 edition.** To retain a 2001
+workflow, use `'1a:2001'` for conversion as well as validation. This
+example uses the embedded profile in the fixture. Each conversion
+starts from the original file.
+
+```ts
+import { Document } from '@asposefoss/pdf';
+
+for (const target of ['1a', '1a:2001'] as const) {
+  const doc = Document.OpenFile('test/fixtures/pdfx/ghostscript-x1a.pdf');
+  try {
+    const report = doc.ConvertToPdfX(target);
+    if (!report.passed) throw new Error(JSON.stringify(report.unresolved));
+    const saved = Document.Open(doc.Save({ incremental: false, compressed: false }));
+    try {
+      const info = saved.GetMetadata().custom;
+      console.log(target, info.GTS_PDFXVersion, info.GTS_PDFXConformance);
+      console.log(saved.ValidatePdfX('1a').Passed, saved.ValidatePdfX('1a:2001').Passed);
+    } finally {
+      saved.Close();
+    }
+  } finally {
+    doc.Close();
+  }
+}
+```
+
+| Target | Version | Conformance | Family passes | 2001 passes |
+|---|---|---|---|---|
+| `'1a'` | `PDF/X-1a:2003` | `undefined` | Yes | No |
+| `'1a:2001'` | `PDF/X-1:2001` | `PDF/X-1a:2001` | Yes | Yes |
+
+When switching editions, inspect both entries on the saved copy.
+A [trailing space in an old conformance value](test/fixtures/pdfx/PROVENANCE.md#check-a-previous-conformance-value)
+can leave a conflicting 2001 declaration even when the new target passes.
 
 ### Save for a Historic PDF/X Workflow
 
@@ -15494,9 +15856,17 @@ const baseline = renderJpeg('testimgint.jpg');
 const arithmetic = renderJpeg('testimgari.jpg');
 console.log(arithmetic.every((v, i) => v === baseline[i])); // true
 console.log(Array.from(arithmetic.slice(32 * 4, 33 * 4))); // [54, 46, 43, 255]
+
+const other = renderJpeg('testorig.jpg');
+console.log(Array.from(other.slice(-4)));    // [39, 46, 38, 255]
+console.log(Array.from(baseline.slice(-4))); // [40, 47, 39, 255]
 ```
 
-Exact equality is specific to these encodings. To check the conditioning
+Both baselines use the same source image. They agree at (32, 0)
+but differ at the bottom right and in 17,160 RGB channel values
+across the page. Only `testimgint.jpg` matches the arithmetic file
+exactly. [Compare all four encodings against the source pixels](test/fixtures/jpeg/PROVENANCE.md#compare-the-saved-page-with-the-source)
+to measure the error of each. To check the conditioning
 bytes independently, [compare explicit and implicit DAC defaults](docs/superpowers/notes/2026-12-17-scanned-images-and-embedded-fonts.md#compare-explicit-and-implicit-dac-defaults).
 
 #### Compare grayscale and full-resolution colour JPEGs
@@ -16086,6 +16456,10 @@ the same embedded stream, the optimizer keeps the glyphs required by
 either dictionary. It reports the savings once, under the first
 dictionary's `baseFont`. Two different streams can have the same name.
 
+If you also [change the output filter](#choose-a-stream-filter),
+measure the final PDF separately. The [same two retained glyphs](docs/superpowers/notes/2026-12-19-cff-subsetting.md#measure-the-final-encoding)
+can give different file sizes with different encodings.
+
 `bytesSaved` compares the original and replacement stream sizes. A negative
 `fileBytesSaved` means the PDF grew. When **separate font descriptors**
 point to the same program, one can retain the original alongside the
@@ -16343,16 +16717,21 @@ import { Document, type StreamFilterName } from '@asposefoss/pdf';
 
 export function refilter(input: Uint8Array, streamFilter: StreamFilterName) {
   const doc = Document.Open(input);
-  const before = doc.Pages[0].Contents;
-  const output = doc.Save({ streamFilter, compressed: true });
-  doc.Close();
-
-  const saved = Document.Open(output);
-  const after = saved.Pages[0].Contents;
-  const sameContent = before.length === after.length &&
-    before.every((byte, i) => byte === after[i]);
-  saved.Close();
-  return { output, sameContent };
+  try {
+    const before = doc.Pages[0].Contents;
+    const output = doc.Save({ streamFilter, compressed: true, incremental: false });
+    const saved = Document.Open(output);
+    try {
+      const after = saved.Pages[0].Contents;
+      const sameContent = before.length === after.length &&
+        before.every((byte, i) => byte === after[i]);
+      return { output, sameContent };
+    } finally {
+      saved.Close();
+    }
+  } finally {
+    doc.Close();
+  }
 }
 ```
 
@@ -16360,14 +16739,14 @@ Unfiltered streams and chains consisting entirely of known byte filters
 qualify. The writer resolves direct and indirect filter names, arrays
 and predictor parameters. ASCII wrapping keeps inner decode parameters
 aligned. Repeating the same outer ASCII filter leaves the stream alone.
-Replacement removes old parameters unless the
-target is already the sole filter, in which case the stream is unchanged.
+Replacement removes old parameters. If the target is already the sole
+filter, the stream stays unchanged.
 Use full names for targets. `FlateDecode` is available only on input.
 
 The example compares only page instructions. For images and Forms,
 [check the terminal codec and decoded samples](docs/superpowers/notes/2026-12-17-codecs-standards-and-loaders.md#compare-direct-and-indirect-stream-entries)
-separately. You can [compare decoded page operators](#parse-and-serialize-content-streams)
-even when the two PDFs store their filters differently.
+separately. Compare [text and search results](#check-decoded-content-and-searchable-text)
+on both files as well.
 
 **ASCII applies only to the wrapped payloads.** The binary header
 comment, XMP metadata, terminal image codecs such as JPEG, unknown
@@ -16377,6 +16756,56 @@ controls object packing separately. Incremental and linearized saves
 reject `streamFilter` with `UnsupportedFeatureError`. Choose the output
 format before signing. Already sealed bytes are returned unchanged.
 See [saving a reopened signed PDF](#save-a-reopened-signed-pdf).
+
+#### Check a JPEG after re-filtering
+
+For a JPEG XObject, check the last filter and every stored byte.
+Pass the same first-page resource name in both files. This example
+assumes a unique name and an unencrypted input.
+
+```ts
+import { Document } from '@asposefoss/pdf';
+
+export function checkJpeg(input: Uint8Array, output: Uint8Array, name: string) {
+  function readJpeg(bytes: Uint8Array) {
+    const doc = Document.Open(bytes);
+    try {
+      const images = doc.Pages[0].Images.filter(image => image.Name === name);
+      if (images.length !== 1) throw new Error('Expected one matching image');
+      const [image] = images;
+      if (image.Filter !== 'DCTDecode' && image.Filter !== 'DCT') {
+        throw new Error('Expected a JPEG filter');
+      }
+      return { filter: image.Filter, raw: new Uint8Array(image.RawData) };
+    } finally {
+      doc.Close();
+    }
+  }
+  const before = readJpeg(input);
+  const after = readJpeg(output);
+  return before.filter === after.filter && before.raw.length === after.raw.length &&
+    before.raw.every((b, i) => b === after.raw[i]);
+}
+```
+
+With the [indirect JPEG and predictor sample](docs/superpowers/notes/2026-12-17-codecs-standards-and-loaders.md#compare-the-reader-and-writer-on-one-input),
+`checkJpeg(input, output, 'Im0')` returns `true` for all five targets.
+The image keeps its 6,890 bytes. An existing ASCII wrapper around a
+JPEG also stays in place, so `RawData` can include that wrapper.
+
+#### Check a re-encoded image after redaction
+
+The [progressive JPEG](#redact-part-of-a-progressive-jpeg) and
+[12-bit JPEG](#redact-part-of-a-12-bit-jpeg) examples replace the
+partly covered image with Flate-compressed RGB. That replacement
+qualifies for `streamFilter`. An untouched JPEG remains exempt.
+
+Pass the redacted PDF to `refilter` and reopen its `output`. Compare
+`image.Decode()` byte for byte with the redacted RGB before re-filtering.
+`image.Filter` reports the last filter, so it still reads `FlateDecode`
+with either ASCII wrapper. With LZW, RunLength or Brotli it reports
+the new filter. [Check the boundary pixels](docs/superpowers/notes/2026-12-17-codecs-standards-and-loaders.md#re-encode-redacted-images)
+even when `sameContent` is true. That flag checks the page instructions only.
 
 ### Save Streams with Brotli
 
@@ -18183,6 +18612,17 @@ Both paint a cyan square with Multiply over a yellow page.
 | Isolated | Cyan `[0, 255, 255]` | Yellow `[255, 255, 0]` |
 | Non-isolated | Green `[0, 255, 0]` | Yellow `[255, 255, 0]` |
 
+Use `isolatedBlendGroupPdf(true)` and `isolatedBlendGroupPdf(false)`
+for these two rows. In SVG, look for `style="isolation:isolate"`
+on the first group and `mix-blend-mode:multiply` on both cyan paths.
+The [half-opacity control](test/fixtures/svg/PROVENANCE.md#group-isolation-at-full-opacity)
+already isolates through opacity, so it cannot test the CSS property.
+
+**Check where the blend is defined.** If the Form omits `/Resources`
+and uses the page's Multiply setting, the isolated sample can also
+render green. [Compare local and inherited resources](docs/superpowers/notes/2026-12-18-page-rendering.md#move-the-blend-state-to-the-page)
+when the raster and SVG both lose isolation.
+
 Now set both the square and its group to half opacity. In the
 [fractional-opacity example](docs/superpowers/notes/2026-12-18-page-rendering.md#fractional-opacity-and-backdrop-removal),
 the square contributes a quarter of the final pixel. Compare the **blue**
@@ -18215,6 +18655,11 @@ luminosity mask, blending, group opacity and nested clips. Chrome rendered
 the recorded images and resvg provided an independent comparison.
 The mask cannot establish how coloured masks render. The group samples
 exercise opacity and isolation. They do not cover knockout.
+
+On the [knockout samples](#check-knockout-transparency), toggling `/K`
+changes the SVG group wrapper. Both paths still paint at half opacity.
+Use the overlap pixel in the PDF raster to check whether the red paint
+under the blue has actually disappeared.
 
 The normal test suite checks current SVG markup separately and compares
 PDF raster output with the saved images. To check how a browser paints
@@ -19812,7 +20257,7 @@ for work-unit boundaries and mutation/lifetime rules.
 | `PolygonOptions` | Required `vertices: number[]`. Supports `fill`, stroke styling, `measure`, `contents`, `opacity` and `popup`. |
 | `PolylineOptions` | Required `vertices: number[]`. Supports `startEnding`, `endEnding`, stroke styling, `measure`, `contents`, `opacity` and `popup`. |
 | `SquareCircleOptions` | Required `rect`, optional `color`, `fill`, `width`, `borderStyle`, `dashPattern`, `opacity`, `contents` and `popup`. |
-| `MarkupOptions` | Required `quads: number[]` with one or more groups of eight finite numbers in [corner order](#mark-up-text-on-a-page). Optional RGB `color`, `opacity` (0–1, default 0.4 for highlights and 1 for strokes), `contents` and `popup` with optional `rect` and `open`. |
+| `MarkupOptions` | Required `quads: number[]` with one or more complete groups of eight finite numbers in [corner order](#mark-up-text-on-a-page). Avoid missing array slots. Optional RGB `color`, `opacity` (0–1, default 0.4 for highlights and 1 for strokes), `contents` and `popup` with optional `rect` and `open`. |
 | `RedactAnnotationOptions` | Supply exactly one of `rect` or `quads` to `page.AddRedact`. `color` and `opacity` control the [preview outline](#review-a-redaction-outline). `fill` and `overlayText` take effect on application. |
 | `SkippedAnnot` | An annotation rejection with `reason` and, when available, zero-based `page` and PDF `subtype`. |
 | `StampAnnotationOptions` | Supply `rect` and exactly one of `name`, `text` or `image`. [Caption text uses WinAnsi](#add-a-rubber-stamp-annotation). Optional `color` sets the frame and label. Use `popup` for a companion window. |
@@ -20029,7 +20474,7 @@ appends apply the document's `LoadLimits` when reading the stored layout.
 | `doc.RemoveUsageRights(options?)` | Recheck and remove only `/UR` and `/UR3` from catalog permissions. Signed edits require `allowSignedChanges: true`. Returns `Promise<UsageRightsReport>`. |
 | `doc.AddValidationData(opts?)` | [Append DSS validation material](#append-and-verify-a-document-timestamp) to a signed PDF. Returns `Promise<void>`. The stored layout must pass the document's load limits. |
 | `doc.AddDocumentTimestamp(tsa, opts?)` | [Append an RFC 3161 timestamp](#append-and-verify-a-document-timestamp) to an existing byte image. Returns `Promise<void>`. Read the updated bytes with `Save()` or `WriteTo()`. |
-| `doc.VerifyDocumentTimestamps()` | Returns `Promise<DocumentTimestampReport[]>` with the imprint and TSA signature checks, byte coverage and later changes. |
+| `doc.VerifyDocumentTimestamps()` | Returns `Promise<DocumentTimestampReport[]>` for standalone tokens. [Compare coverage across revisions](#compare-timestamp-coverage-across-revisions) alongside the imprint, TSA signature and structural checks. |
 | `doc.Signatures` / `doc.DocumentTimestamps` | Separate `SignatureField[]` lists. `Signatures` includes empty fields. A prepared field moves from `Signatures` to `DocumentTimestamps` once filled with a timestamp. |
 | `DocMdpPermission` | [Permitted changes](#certify-a-pdf-and-append-an-approval) after signing. The levels are `'no-changes'` (1), `'form-fill'` (2) and `'form-fill-and-annotate'` (3). |
 | `SignatureScheme` | Signing algorithm (`rsa`, `rsa-pss`, `ecdsa`, or `ed25519`). |
@@ -20682,7 +21127,7 @@ method and property grouped by the object it belongs to, each with a one-line de
 | `doc.WriteTo(fileName, opts?)` | Synchronously [publish a PDF](#write-a-pdf-to-disk) with the revision policy of `Save`. Ordinary classic full writes [copy unchanged file ranges in chunks](#read-and-write-large-pdfs). Takes `SaveOptions` and returns `void`. |
 | `doc.Revisions` / `doc.hasIncrementalUpdates` | The primary cross-reference sections, oldest first, and a flag for more than one section. [Inspect earlier revisions](#inspect-earlier-revisions) on reopened bytes. Linearized files can have multiple sections on first write. |
 | `doc.Save({ encrypt })` / `doc.WriteTo(name, { encrypt })` | Choose password or certificate encryption for a full write, or `false` for plaintext. [AESV4 input](#rewrite-an-aesv4-input) requires an explicit choice. Sealed signed bytes reject an explicit `encrypt` option. |
-| `doc.Save({ streamFilter })` | [Wrap or replace eligible stream filters](#choose-a-stream-filter) on a full rewrite with `Save`, `SaveAsync` or `WriteTo`. Supports direct and indirect filter entries. [Brotli](#save-streams-with-brotli) requires an extension-aware reader. |
+| `doc.Save({ streamFilter })` | [Wrap or replace eligible stream filters](#choose-a-stream-filter) on a full rewrite with `Save`, `SaveAsync` or `WriteTo`. Resolves indirect entries and [preserves JPEG streams](#check-a-jpeg-after-re-filtering). [Brotli](#save-streams-with-brotli) requires an extension-aware reader. |
 | `doc.Save({ compressed: true })` | [Pack eligible non-stream objects](#compare-classic-and-compressed-saves) and write a cross-reference stream on a full save. Raises the output version to at least PDF 1.5. Available with `SaveAsync` and `WriteTo`. |
 | `doc.Save({ linearized: true })` | Write a [plaintext Fast Web View PDF](#save-and-check-a-fast-web-view-pdf). Add [`compressed: true`](#save-a-compressed-pdf-for-fast-web-view) to pack objects within sections. Either layout can use Flate-compressed hints. |
 | `doc.IsLinearized` | Read-only header check on the opened input. Saving leaves this flag unchanged. |
@@ -20751,7 +21196,7 @@ method and property grouped by the object it belongs to, each with a one-line de
 | `doc.AnalyzePagePair(firstPage)` | Preview [compaction of two adjacent pages](#compact-two-adjacent-pages). Pass a 1-based page number with a successor. Returns a `PagePairReport`. |
 | `doc.CompactPagePair(firstPage)` | Recheck the pair and remove the second page only if it fits in full. Returns a `PagePairReport` with the original page numbers. |
 | `page.Scale(factor)` | [Scale content and boxes](#resize-or-scale-a-page) about the origin. Requires a positive finite factor. Returns `void`. |
-| `page.Contents` | Decoded `Uint8Array` for the page, joining streams with a newline. Empty when absent. [Parse the operators](#parse-and-serialize-content-streams) in page order. |
+| `page.Contents` | Decoded `Uint8Array` for the page, joining streams with a newline. Empty when absent. Resolves indirect filters. [Parse the operators](#parse-and-serialize-content-streams) or [compare them with extracted text](#check-decoded-content-and-searchable-text). |
 | `page.Annotations` | A fresh array of [live annotation handles](#create-edit-and-remove-a-note). Use `.Dict` for the raw dictionary. |
 | `page.RemoveAnnotation(a)` | Remove an `Annotation` or `PdfDict` from this page, detach surviving replies and [clean up structure references](#remove-or-flatten-a-tagged-widget). [Remove linked popups separately](#create-edit-and-remove-a-note). Returns `void`. |
 | `page.AddTextNote(opts)` | [Create a printable sticky note](#choose-a-sticky-note-icon-and-window) from `TextNoteOptions`. Returns a `TextAnnotation`. [Remove a linked window](#create-edit-and-remove-a-note) separately when deleting the note. |

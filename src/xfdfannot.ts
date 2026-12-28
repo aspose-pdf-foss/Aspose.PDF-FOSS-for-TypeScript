@@ -248,18 +248,17 @@ export function encodeAppearance(stream: PdfStream): string {
   return Buffer.from(out).toString('base64');
 }
 
-/** First non-whitespace byte, or -1. The two encodings we read are told apart
- *  by it: ours opens `1 0 obj`, Acrobat's `<DICT KEY="AP">`. */
+/** Skip ASCII space, tab, LF and CR. A leading '<' selects COS XML
+ *  (including an XML declaration). A UTF-8 BOM currently selects the
+ *  PDF fragment parser instead, losing the stamp artwork (ic7t). */
 function firstByte(bytes: Uint8Array): number {
   for (const b of bytes) if (b !== 0x20 && b !== 0x09 && b !== 0x0a && b !== 0x0d) return b;
   return -1;
 }
 
-/** Decode an <appearance> payload. Reads two encodings: ours (a single-object
- *  PDF fragment, see encodeAppearance) and Acrobat's COS-as-XML (see
- *  cosxml.ts). Returns undefined for anything unusable — a third encoding,
- *  corrupt base64, or an object that is not a stream — so the caller
- *  can regenerate the appearance for subtypes with a drawing routine. */
+/** Read either format emitted by encodeAppearance. Parse failures and
+ *  non-stream results allow regeneration for subtypes with a drawing
+ *  routine. A parsed stream can still be empty. Resource limits propagate. */
 export function decodeAppearance(b64: string): PdfStream | undefined {
   const trimmed = b64.trim();
   if (trimmed === '' || /[^A-Za-z0-9+/=\s]/.test(trimmed)) return undefined;
