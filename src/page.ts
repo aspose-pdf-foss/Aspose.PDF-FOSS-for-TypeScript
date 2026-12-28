@@ -4,8 +4,8 @@ import type { Layer } from './ocg.js';
 import type { ContentStamp } from './contentstamps.js';
 import { editContentStamps } from './stampedit.js';
 import { inspectContentStamps, type ContentStampInventory } from './stampinventory.js';
-import { PdfDict, PdfObject, PdfStream, isArray, isDict, isName, isStream, type PdfRef } from './types.js';
-import { inflateStream } from './flate.js';
+import { PdfDict, PdfObject, isArray, isDict, isName, type PdfRef } from './types.js';
+import { decodePageContentStreams, pageContentStreams } from './pagecontent.js';
 import { ImageInfo, collectImages, collectImagePlacements, type EditableImagePlacement } from './image.js';
 import { InlineImageInfo, collectInlineImages } from './inlineimage.js';
 import { extractText, extractStructured, walkOpts, TextBlock, type ExtractOptions, type TextReadOptions } from './text.js';
@@ -297,30 +297,13 @@ export class Page {
   }
 
   /** Decoded bytes in page order, joining /Contents streams with a newline.
+   *  Resolves indirect filters and parameters. The cumulative decoded
+   *  byte limit excludes the inserted separators.
    *  Empty if absent. Pass to `parseContentStream` to inspect operators
    *  across stream boundaries. The joined list has its own indices. */
   get Contents(): Uint8Array {
-    const c = this.doc.resolve(this.Dict.get('Contents'));
-    const streams: PdfStream[] = [];
-    if (isStream(c)) {
-      streams.push(c);
-    } else if (isArray(c)) {
-      for (const e of c) {
-        const s = this.doc.resolve(e);
-        if (isStream(s)) streams.push(s);
-      }
-    }
-    if (streams.length === 0) return new Uint8Array(0);
-    // (ibzo.4) Decoded one at a time against a RUNNING total, so a /Contents
-    // array is bounded as a whole and the stream that crosses the bound is
-    // stopped at the cap rather than decoded and then refused.
-    const parts: Uint8Array[] = [];
-    let soFar = 0;
-    for (const s of streams) {
-      const p = inflateStream(s, { contentSoFar: soFar });
-      parts.push(p);
-      soFar += p.length;
-    }
+    const parts = decodePageContentStreams(this.doc, pageContentStreams(this.doc, this));
+    if (parts.length === 0) return new Uint8Array(0);
     const total = parts.reduce((n, p) => n + p.length, 0) + (parts.length - 1);
     const out = new Uint8Array(total);
     let off = 0;

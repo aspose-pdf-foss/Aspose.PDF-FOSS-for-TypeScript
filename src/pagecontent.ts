@@ -24,12 +24,20 @@ export function pageContentStreams(doc: Document, page: Page): PdfStream[] {
   return streams;
 }
 
-/** Decode /Contents under the cumulative page-content limit. */
-export function decodePageContentStreams(streams: readonly PdfStream[], maxBytes = Infinity): Uint8Array[] {
+/** Page and Form operators can have indirect filter names, chains and
+ *  predictor parameters. Resolve them in the document owning the stream. */
+export function decodeContentStream(doc: Document, stream: PdfStream, contentSoFar?: number): Uint8Array {
+  return inflateStream(stream, { resolve: value => doc.resolve(value), contentSoFar });
+}
+
+/** Pass the running total into each decode so the stream crossing the
+ *  page limit stops at its remaining allowance. Keep stream boundaries
+ *  for operator addresses and exclude any joining newlines. */
+export function decodePageContentStreams(doc: Document, streams: readonly PdfStream[], maxBytes = Infinity): Uint8Array[] {
   let contentSoFar = 0;
   const decoded: Uint8Array[] = [];
   for (const stream of streams) {
-    const bytes = inflateStream(stream, { contentSoFar });
+    const bytes = decodeContentStream(doc, stream, contentSoFar);
     contentSoFar += bytes.length;
     if (contentSoFar > maxBytes) return [];
     decoded.push(bytes);
@@ -511,7 +519,7 @@ export function reservePageDrawing(doc: Document, page: Page): (paint: () => voi
       if (pagination) withPaginationArtifacts(doc, paint);
       else paint();
       const newline = enc('\n');
-      const parts = decodePageContentStreams(pageContentStreams(doc, page)).flatMap(bytes => [bytes, newline]);
+      const parts = decodePageContentStreams(doc, pageContentStreams(doc, page)).flatMap(bytes => [bytes, newline]);
       doc.replaceObject(slot.num, streamOf(concat(parts)));
     } finally {
       if (prior === undefined) page.Dict.delete('Contents');

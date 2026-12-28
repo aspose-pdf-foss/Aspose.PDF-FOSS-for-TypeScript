@@ -5,8 +5,7 @@ import {
   parseContentStream, readContentForSplice, type ContentOp, type ContentOpSource,
   type ContentSplice, type ContentTokenBudget, type ContentWrap,
 } from './content.js';
-import { inflateStream } from './flate.js';
-import { decodePageContentStreams, ensureOwnSubdict, MAX_XOBJECT_DEPTH, pageContentStreams } from './pagecontent.js';
+import { decodeContentStream, decodePageContentStreams, ensureOwnSubdict, MAX_XOBJECT_DEPTH, pageContentStreams } from './pagecontent.js';
 import { isArray, isDict, isName, isStream, name, type PdfDict, type PdfObject, type PdfStream } from './types.js';
 import { rethrowLimit, UnsupportedFeatureError } from './errors.js';
 import { referencedNames } from './resprune.js';
@@ -116,7 +115,7 @@ export function visitResourceReferences(
   const pageStreams = pageContentStreams(doc, page);
   if (pageStreams.length > 1) {
     const addressTokens: ContentTokenBudget = { tokens: 0 };
-    for (const bytes of decodePageContentStreams(pageStreams)) {
+    for (const bytes of decodePageContentStreams(doc, pageStreams)) {
       scan(referencedNames(parseContentStream(bytes, doc.loadLimits, addressTokens)), pageResources, 0);
     }
   }
@@ -144,7 +143,7 @@ export function visitResourceReferences(
     else {
       const before = tokens.tokens;
       let refs: ReturnType<typeof referencedNames>;
-      try { refs = referencedNames(parseContentStream(inflateStream(stream), doc.loadLimits, tokens)); }
+      try { refs = referencedNames(parseContentStream(decodeContentStream(doc, stream), doc.loadLimits, tokens)); }
       catch (caught) { rethrowLimit(caught); parsed.set(stream, null); continue; }
       entry = { refs, tokens: tokens.tokens - before };
       parsed.set(stream, entry);
@@ -341,7 +340,7 @@ export function planFormEdit(
       return cached.source;
     }
     const before = tokens.tokens;
-    const source = readContentForSplice(inflateStream(form), doc.loadLimits, tokens);
+    const source = readContentForSplice(decodeContentStream(doc, form), doc.loadLimits, tokens);
     parsed.set(form, { source, tokens: tokens.tokens - before });
     return source;
   };

@@ -72,7 +72,7 @@ const sameOp = (a: ContentAddr, b: ContentAddr) => a.streamIndex === b.streamInd
 function matches(doc: Document, page: Page, origin: Origin): boolean {
   const streams = pageContentStreams(doc, page), top = origin.page.top;
   if (streams.length !== top.length || streams.some((s, i) => s !== top[i].stream.deref())) return false;
-  const bytes = decodePageContentStreams(streams);
+  const bytes = decodePageContentStreams(doc, streams);
   if (streams.some((s, i) => !sameStream(top[i], s, bytes[i]))) return false;
   let depth = 0, onTrail = true, found = false;
   visitPageBytes(doc, page, {

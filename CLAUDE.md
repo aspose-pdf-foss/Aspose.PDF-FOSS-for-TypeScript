@@ -16427,13 +16427,14 @@ Source (`src/`):
   floor is therefore what sets the cap, not `ratio × input`.
   **Invariant (`ibzo.4`):** page CONTENT carries a fourth cap,
   `maxContentBytes` less what the page has already decoded, passed as
-  `DecodeOptions.contentSoFar` by the two helpers that assemble `/Contents` —
-  `Page.Contents` and `text.ts`'s `contentStreamBytes` — decoding one stream at
-  a time against a running total. So a content bomb is stopped at 256 MiB, not
-  at the 512 MiB per-stream bound, and a `/Contents` ARRAY is bounded as a
-  whole. An UNFILTERED stream is checked too: it costs no decode, but a plain
-  array is exactly what the bound exists for, and `decodeStream` returned its
-  raw bytes before any check ran. Measured: each of the three redden.
+  `DecodeOptions.contentSoFar` by `pagecontent.ts`'s `decodePageContentStreams`.
+  `Page.Contents` joins the results with newlines. `text.ts`'s `contentStreamBytes`
+  keeps separate indices for editing. Resolve filters and predictors through
+  the owning document in both paths and on entry to Forms. [Test indirect
+  chains and the combined limit](test/page-content-filters.test.ts) (`y9p7`).
+  The default 256 MiB page limit applies to the whole `/Contents` array
+  and stops expansion before the 512 MiB per-stream bound. Count plain
+  streams too. `decodeStream` checks their raw length before returning.
   **Invariant:** codec geometry is checked from what the file DECLARES, before
   the allocation it sizes: the JPEG SOF, the JPX SIZ (ahead of the tile count,
   or an absurd grid is reported as "multiple tiles unsupported" and names no

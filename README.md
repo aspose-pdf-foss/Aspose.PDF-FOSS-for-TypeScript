@@ -2940,6 +2940,9 @@ text use quadrilaterals to define the clickable parts of each annotation.
 ### Parse and Serialize Content Streams
 
 `page.Contents` decodes the page's streams and joins them with a newline.
+It resolves indirect filter names, filter arrays and predictor parameters
+in the same way as text extraction. The `maxContentBytes` limit applies
+across the page's streams and excludes the inserted newlines.
 Parse the combined bytes so that an operand at the end of one stream can
 belong to an operator in the next. A page without content yields zero bytes
 and an empty operator list.
@@ -16363,9 +16366,8 @@ Use full names for targets. `FlateDecode` is available only on input.
 
 The example compares only page instructions. For images and Forms,
 [check the terminal codec and decoded samples](docs/superpowers/notes/2026-12-17-codecs-standards-and-loaders.md#compare-direct-and-indirect-stream-entries)
-separately. If the input page's own `/Contents` uses an indirect filter,
-`page.Contents` can return encoded bytes (`y9p7`), so `sameContent`
-alone is inconclusive.
+separately. You can [compare decoded page operators](#parse-and-serialize-content-streams)
+even when the two PDFs store their filters differently.
 
 **ASCII applies only to the wrapped payloads.** The binary header
 comment, XMP metadata, terminal image codecs such as JPEG, unknown
@@ -21751,8 +21753,6 @@ distributing a file that must omit active content.
   `runLengthEncode`, use `encodeStream(bytes, filter)` for one stream or
   [`Save({ streamFilter })`](#choose-a-stream-filter) for a full rewrite.
   The pass skips recognised image codecs, XMP and structural streams.
-  When reading page content, indirect filter names can leave
-  `Page.Contents` encoded and `GetText()` empty (`y9p7`).
 - **[Semantic HTML](#export-pdf-to-html)** uses the document's structure
   or infers headings from relative text sizes. A heading the same size
   as body text can become a paragraph. Tagged lists preserve list items.

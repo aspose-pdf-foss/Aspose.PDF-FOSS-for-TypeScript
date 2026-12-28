@@ -3,9 +3,8 @@ import type { Page } from './page.js';
 import type { ExtractedParagraph } from './paragraphread.js';
 import { EditableContent } from './editcontent.js';
 import type { ContentSplice, ContentOpSource } from './content.js';
-import { decodePageContentStreams, pageContentStreams } from './pagecontent.js';
+import { decodeContentStream, decodePageContentStreams, pageContentStreams } from './pagecontent.js';
 import { sameStream, snapshotStream, type StreamSource } from './paths.js';
-import { inflateStream } from './flate.js';
 import { rethrowLimit, UnsupportedFeatureError } from './errors.js';
 import { buildFragments, mul, visitPageBytes, walkOpts, type ExtractOptions, type GlyphEvent, type TextFragment } from './text.js';
 import { insertTextPositions, planReplace, scopeStream } from './textedit.js';
@@ -50,7 +49,7 @@ const drawing = (g: GlyphEvent) => JSON.stringify([g.addr.streamIndex, g.addr.pa
 export function editableFragments(doc: Document, page: Page, opts?: ExtractOptions): EditableTextFragment[] {
   const glyphs: GlyphEvent[] = [];
   const streams = pageContentStreams(doc, page);
-  const bytes = decodePageContentStreams(streams);
+  const bytes = decodePageContentStreams(doc, streams);
   visitPageBytes(doc, page, { glyph: g => glyphs.push(g) }, walkOpts(opts), bytes);
   const spans: [number, number][] = [];
   const fragments = buildFragments(glyphs, spans);
@@ -65,7 +64,7 @@ export function editableFragments(doc: Document, page: Page, opts?: ExtractOptio
         const path = g.addr.path.slice(0, n), key = JSON.stringify(path);
         if (source.forms.has(key)) continue;
         const stream = scopeStream(doc, page, path);
-        if (stream) source.forms.set(key, snapshotStream(stream, inflateStream(stream)));
+        if (stream) source.forms.set(key, snapshotStream(stream, decodeContentStream(doc, stream)));
       }
     }
     origins.set(fragment, { page: source, glyphs: members });
@@ -81,7 +80,7 @@ function livePage(origin: PageOrigin) {
   const page = doc.Pages[number - 1], streams = pageContentStreams(doc, page);
   if (streams.length !== origin.top.length || streams.some((s, i) => s !== origin.top[i].stream.deref())) throw stale();
   try {
-    const bytes = decodePageContentStreams(streams);
+    const bytes = decodePageContentStreams(doc, streams);
     if (streams.every((s, i) => sameStream(origin.top[i], s, bytes[i]))) return { doc, page, bytes };
   } catch (caught) { rethrowLimit(caught); }
   throw stale();
@@ -114,7 +113,7 @@ function resolveFragments(fragments: TextFragment[]) {
         const form = scopeStream(doc, page, path), snapshot = source.forms.get(key);
         if (!form || !snapshot || form !== snapshot.stream.deref()) throw stale();
         let matches = false;
-        try { matches = sameStream(snapshot, form, inflateStream(form)); }
+        try { matches = sameStream(snapshot, form, decodeContentStream(doc, form)); }
         catch (caught) { rethrowLimit(caught); }
         if (!matches) throw stale();
         checked.add(key);

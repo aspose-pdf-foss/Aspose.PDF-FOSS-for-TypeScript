@@ -5,8 +5,7 @@ import {
   ContentOp, parseContentStream, readContentForSplice, serializeContentStream,
   type ContentOpSource, type ContentTokenBudget,
 } from './content.js';
-import { streamOf, ensureUnsharedResources, ensureOwnSubdict, pageContentStreams } from './pagecontent.js';
-import { inflateStream } from './flate.js';
+import { decodeContentStream, streamOf, ensureUnsharedResources, ensureOwnSubdict, pageContentStreams } from './pagecontent.js';
 import { budgetFor } from './decodebudget.js';
 import { planFormEdit, type FormEdit } from './formedit.js';
 import { copyStampIdentity } from './contentstamps.js';
@@ -55,7 +54,7 @@ export class EditableContent {
     if (cached) return cached;
     const s = this.streams[streamIndex];
     if (!s) throw new RangeError(`no content stream at index ${streamIndex}`);
-    const ops = parseContentStream(inflateStream(s), budgetFor(s).limits, this.tokens);
+    const ops = parseContentStream(decodeContentStream(this.doc, s), budgetFor(s).limits, this.tokens);
     this.parsed[streamIndex] = ops;
     return ops;
   }
@@ -71,7 +70,7 @@ export class EditableContent {
   topSource(streamIndex: number): ContentOpSource {
     const stream = this.streams[streamIndex];
     if (!stream) throw new RangeError(`no content stream at index ${streamIndex}`);
-    return readContentForSplice(inflateStream(stream), budgetFor(stream).limits, this.tokens);
+    return readContentForSplice(decodeContentStream(this.doc, stream), budgetFor(stream).limits, this.tokens);
   }
 
   /** Immediately edit one Form occurrence in a verified chain of `Do` ops.
@@ -165,7 +164,7 @@ export class EditableContent {
     }
     const entry = {
       path: [...path], nm: lastNm, dict: clone!.dict,
-      ops: parseContentStream(inflateStream(clone!), budgetFor(clone!).limits, this.tokens), dirty: false,
+      ops: parseContentStream(decodeContentStream(this.doc, clone!), budgetFor(clone!).limits, this.tokens), dirty: false,
     };
     this.xobj.set(key, entry);
     return entry;

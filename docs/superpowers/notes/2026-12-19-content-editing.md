@@ -67,6 +67,30 @@ npm test -- test/content.test.ts test/limits-content.test.ts
   are read directly. Reusing the counter with `maxContentTokens: 12`
   makes the next nonempty parse of `q` raise `ResourceLimitError`.
 
+### Read indirect page filters
+
+The [page filter tests](../../../test/page-content-filters.test.ts) use
+`BT /F1 12 Tf 72 700 Td (Test) Tj ET` with Helvetica. Compare a direct
+`/FlateDecode` name with a reference to the same name after saving and
+reopening. Both must give those operator bytes through `page.Contents`,
+`Test` through `GetText()` and one search match. Replace it with `Done`
+and check the next saved revision. Before `y9p7`, the indirect case
+returned compressed bytes beginning with `78 9c` and empty text.
+
+For a chain, encode a row with a leading PNG filter byte of zero using
+Flate and then ASCIIHex. Make the filter and parameter arrays indirect,
+including references to the Flate name, predictor dictionary, predictor
+value and column count. The decoded page starts with `BT`. Setting
+`maxFilterChain` to 1 must reject this two-filter chain.
+
+Check the page budget separately with two streams of 200 decoded bytes.
+Both text extraction and `Contents` must reject a limit of 399 and accept
+400. The joined result contains 401 bytes because the reader inserts
+one newline. Inside a Form, check the painted rectangle and text on the
+page, then edit the extracted fragment and reopen. The page's own
+`Contents` contains the Form invocation, so inspecting it alone misses
+the Form's operators.
+
 ### Split an operator across streams
 
 Use the Helvetica resource in [buildTextStatePdf](../../../test/helpers/build-text-state-pdf.ts).

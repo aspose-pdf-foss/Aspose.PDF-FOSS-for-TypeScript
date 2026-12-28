@@ -1523,6 +1523,13 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ### Fixed
 
+- **[Page content and text extraction](README.md#parse-and-serialize-content-streams)
+  resolve indirect filters.** A page could return compressed bytes from
+  `Contents` and empty text from `GetText()` when the filter name lived
+  in a separate object. Page and Form readers now resolve filter chains
+  and predictor parameters before parsing. The page byte limit counts the
+  decoded sizes of all content streams together. (y9p7)
+
 - **[Full saves preserve indirect stream filters](README.md#choose-a-stream-filter).**
   When a PDF stored filter names or decode parameters in separate objects,
   `Save({ streamFilter })` could drop the JPEG codec or leave an extra

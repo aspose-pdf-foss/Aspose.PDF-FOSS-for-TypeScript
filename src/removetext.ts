@@ -2,9 +2,8 @@ import type { Document } from './document.js';
 import type { Page } from './page.js';
 import { readContentForSplice, type ContentOp, type ContentSplice } from './content.js';
 import { UnsupportedFeatureError } from './errors.js';
-import { inflateStream } from './flate.js';
 import { reserveAliasNames } from './formedit.js';
-import { ensureOwnSubdict, MAX_XOBJECT_DEPTH, streamOf } from './pagecontent.js';
+import { decodeContentStream, ensureOwnSubdict, MAX_XOBJECT_DEPTH, streamOf } from './pagecontent.js';
 import { isArray, isDict, isName, isStream, isString, name, type PdfDict, type PdfObject,
   type PdfRef, type PdfStream } from './types.js';
 
@@ -49,7 +48,7 @@ export function removeAllText(doc: Document, page: Page): void {
     const cached = entries.get(key);
     if (cached) return cached;
     active.add(form);
-    const plan = walk(inflateStream(form, { contentSoFar: 0 }), resources, clipping, depth);
+    const plan = walk(decodeContentStream(doc, form, 0), resources, clipping, depth);
     active.delete(form);
     const result: FormEdit = { hadText: plan.hadText };
     if (plan.bytes) {

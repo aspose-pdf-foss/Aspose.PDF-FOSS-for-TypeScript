@@ -14,7 +14,7 @@ import { BlendMode, blendModeFromName } from './blend.js';
 import { ocVisibilityFor, ocVisible, OcStack, type OcVisibility } from './ocvisible.js';
 import { rethrowLimit } from './errors.js';
 import { registerStream } from './decodebudget.js';
-import { MAX_XOBJECT_DEPTH } from './pagecontent.js';
+import { decodeContentStream, MAX_XOBJECT_DEPTH } from './pagecontent.js';
 
 export type { Matrix } from './text.js';
 export type { Rgb } from './colorspace.js';
@@ -971,7 +971,7 @@ function drawForm(ctx: RenderCtx, gs: GState, stream: PdfStream): void {
 
 /** The form's own drawing: /Matrix∘CTM, clip to /BBox, own /Resources. */
 function drawFormBody(ctx: RenderCtx, gs: GState, stream: PdfStream, knockout = false): void {
-  const bytes = inflateStream(stream as Parameters<typeof inflateStream>[0]);
+  const bytes = decodeContentStream(ctx.doc, stream);
   const mat = arrNums(ctx.doc, stream.dict.get('Matrix'));
   const childCtm = mat.length === 6 ? mul(mat as Matrix, gs.ctm) : gs.ctm;
 

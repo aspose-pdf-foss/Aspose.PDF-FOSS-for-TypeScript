@@ -18,7 +18,7 @@ import { ocVisibilityFor, ocVisible, OcStack, type OcVisibility } from './ocvisi
 // metadata.ts owns PDF text-string decoding and depends on the encoding table.
 import { decodePdfText } from './metadata.js';
 import { rethrowLimit } from './errors.js';
-import { decodePageContentStreams, pageContentStreams } from './pagecontent.js';
+import { decodeContentStream, decodePageContentStreams, pageContentStreams } from './pagecontent.js';
 
 /** 2x3 affine matrix [a b c d e f] with row-vector convention:
  *  x' = a*x + c*y + e ; y' = b*x + d*y + f. */
@@ -699,7 +699,7 @@ export function visitFormContent(
   const ctx: Ctx = { doc, visitor, fontCache: new Map(), tokens: { tokens: 0 } };
   const ctm = formCtm(doc, stream, base);
   const res = resolveDict(doc, stream.dict.get('Resources')) ?? fallbackResources;
-  walkScope(ctx, [{ bytes: inflateStream(stream), streamIndex: 0 }], res, [], ctm, 0, new Set(), stream.dict);
+  walkScope(ctx, [{ bytes: decodeContentStream(doc, stream), streamIndex: 0 }], res, [], ctm, 0, new Set(), stream.dict);
 }
 
 function formCtm(doc: Document, stream: PdfStream, parent: Matrix): Matrix {
@@ -1068,7 +1068,7 @@ function walkScope(
             const childRes = resolveDict(ctx.doc, xo.dict.get('Resources')) ?? resources;
             const outer = ctx.drawnBy;
             ctx.drawnBy = [...(outer ?? []), addr];
-            const formBytes = inflateStream(xo);
+            const formBytes = decodeContentStream(ctx.doc, xo);
             const leave = ctx.visitor.enterForm?.(xn.name, xo, addr, formBytes);
             walkScope(ctx, [{ bytes: formBytes, streamIndex: 0 }],
               childRes, [...path, xn.name], childCtm, depth + 1, seen, xo.dict,
@@ -1091,7 +1091,7 @@ type PdfStreamLike = Parameters<typeof inflateStream>[0];
 
 /** The inflated bytes of each /Contents stream, in order. */
 export function contentStreamBytes(doc: Document, page: Page): Uint8Array[] {
-  return decodePageContentStreams(pageContentStreams(doc, page));
+  return decodePageContentStreams(doc, pageContentStreams(doc, page));
 }
 
 function lineMove(st: TextState, tx: number, ty: number): void {

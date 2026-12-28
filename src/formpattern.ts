@@ -84,7 +84,7 @@ export function pagePatternPaint(doc: Document, page: Page, addr: ContentAddr, s
   const streams = pageContentStreams(doc, page);
   let ops = source.ops.slice(0, addr.opIndex);
   if (streams.length > 1) {
-    const preceding = decodePageContentStreams(streams.slice(0, addr.streamIndex));
+    const preceding = decodePageContentStreams(doc, streams.slice(0, addr.streamIndex));
     const offset = preceding.reduce((sum, bytes) => sum + bytes.length + 1, 0);
     const end = source.endOffset(addr.opIndex);
     if (end !== undefined) ops = parseContentStream(page.Contents.subarray(0, offset + end), doc.loadLimits);

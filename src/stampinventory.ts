@@ -2,8 +2,7 @@ import type { Document } from './document.js';
 import type { Page } from './page.js';
 import { readContentForSplice, type ContentOp, type ContentOpSource, type ContentTokenBudget } from './content.js';
 import { readStamp, type ContentStamp } from './contentstamps.js';
-import { pageContentStreams } from './pagecontent.js';
-import { inflateStream } from './flate.js';
+import { decodeContentStream, pageContentStreams } from './pagecontent.js';
 import { rethrowLimit } from './errors.js';
 import { isArray, isDict, isName, isStream, type PdfDict, type PdfObject } from './types.js';
 import { apply, mul, type Matrix } from './text.js';
@@ -205,7 +204,7 @@ export function inspectContentStamps(doc: Document, page: Page, sources?: Map<nu
     } else if (stream.dict.has('AsposeStampID') || stream.dict.has('AsposeStampKind'))
       issues.push({ streamIndex, reason: 'invalidStream' });
     try {
-      const bytes = inflateStream(stream, { contentSoFar, resolve: v => doc.resolve(v) });
+      const bytes = decodeContentStream(doc, stream, contentSoFar);
       contentSoFar += bytes.length;
       parts.push(bytes);
     } catch (e) {

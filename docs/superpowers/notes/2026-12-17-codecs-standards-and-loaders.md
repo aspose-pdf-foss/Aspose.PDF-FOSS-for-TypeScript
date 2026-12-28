@@ -375,9 +375,9 @@ can change during a full save.
 
 The [save pass](../../../src/streamfilter.ts) resolves references in
 the remapped object array during eligibility checks and decoding.
-Reading page instructions is a separate path. With an indirect Flate
-name on `/Contents`, `Page.Contents` can return the compressed data and
-`GetText()` can miss the text even before re-filtering (`y9p7`).
+Reading page instructions is a separate path. [Check page content and
+text extraction](2026-12-19-content-editing.md#read-indirect-page-filters)
+on an ordinary save before adding `streamFilter` (`y9p7`).
 
 ### Run the filter tests
 

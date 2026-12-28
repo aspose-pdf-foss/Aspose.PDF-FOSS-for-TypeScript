@@ -45,7 +45,7 @@ export function collectImagePlacements(doc: Document, page: Page, minDpi?: numbe
 
   const placements: EditableImagePlacement[] = [];
   const streams = pageContentStreams(doc, page);
-  const bytes = decodePageContentStreams(streams);
+  const bytes = decodePageContentStreams(doc, streams);
   const binder = placementBinder(doc, page, streams, bytes);
   visitPageBytes(doc, page, {
     enterForm: binder.enterForm,

@@ -6,7 +6,6 @@ import type { Page } from './page.js';
 import type { StructElement } from './struct.js';
 import type { GlyphEvent, Rect, RefRun, TextReadOptions, TextSource } from './text.js';
 import { actualTextLayout, readGlyphs, visitContent, layoutLines, runFromGlyph, walkOpts, contentStreamBytes } from './text.js';
-import { inflateStream } from './flate.js';
 import { planAdjustment, runsAdvance, runUnits, splitRuns, glyphAdvance, type AdjustEdit, type ShowInsert, type ChainGap } from './replaceadjust.js';
 import { EditableContent } from './editcontent.js';
 import { findParagraph, untaggedKeys, MOVABLE_ANNOTS, type Paragraph, type Rect as ParaRect } from './reflowpara.js';
@@ -20,7 +19,7 @@ import type { FontTiers, ReplaceTextOptions, Run, RunStyle, UndrawableText, Unre
 import { assignRuns, checkReplaceOptions, pushRun } from './replacefont.js';
 import { splitShowOp, type FontRestore, type ShowPiece } from './showsplit.js';
 import { driverFor, registerFontIn, type AuthoringFont } from './stamp.js';
-import { ensureOwnResources, ensureOwnSubdict } from './pagecontent.js';
+import { decodeContentStream, ensureOwnResources, ensureOwnSubdict } from './pagecontent.js';
 import type { EmbeddedFont } from './embeddedfont.js';
 import { UnsupportedFeatureError, rethrowLimit } from './errors.js';
 
@@ -1709,7 +1708,7 @@ function readScopeOps(doc: Document, page: Page, path: readonly string[]): Conte
     const own = doc.resolve(xo.dict.get('Resources'));
     if (isDict(own)) res = own;
   }
-  return isStream(xo) ? [parseContentStream(inflateStream(xo), doc.loadLimits)] : [];
+  return isStream(xo) ? [parseContentStream(decodeContentStream(doc, xo), doc.loadLimits)] : [];
 }
 
 const RESTORABLE = new Set(['DeviceGray', 'DeviceRGB', 'DeviceCMYK', 'Pattern']);

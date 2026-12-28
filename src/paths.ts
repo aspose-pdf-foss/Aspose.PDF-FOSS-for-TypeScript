@@ -14,7 +14,7 @@ import { inflateStream } from './flate.js';
 import { ocVisibilityFor, ocVisible, OcStack, type OcVisibility } from './ocvisible.js';
 import type { ContentWalkOptions } from './text.js';
 import { rethrowLimit } from './errors.js';
-import { decodePageContentStreams, pageContentStreams, MAX_XOBJECT_DEPTH } from './pagecontent.js';
+import { decodeContentStream, decodePageContentStreams, pageContentStreams, MAX_XOBJECT_DEPTH } from './pagecontent.js';
 import { editPagePath, preparePathEdit, type PathEdit, type PathRecolorOptions } from './pathedit.js';
 
 export type PathSegment =
@@ -444,7 +444,7 @@ function walk(
           }
           const childRes = formResources(ctx.doc, xo, resources);
           let childBytes: Uint8Array;
-          try { childBytes = inflateStream(xo); }
+          try { childBytes = decodeContentStream(ctx.doc, xo); }
           catch (caught) { rethrowLimit(caught); seen.delete(xo.dict); break; }
           ctx.remainingBytes -= childBytes.length + 1;
           if (ctx.remainingBytes < 0) return;
@@ -471,7 +471,7 @@ export function extractPaths(doc: Document, page: Page, opts: ContentWalkOptions
   try {
     streams = pageContentStreams(doc, page);
     if (streams.length > maxWalkBytes) return [];
-    bytes = decodePageContentStreams(streams, maxWalkBytes - streams.length);
+    bytes = decodePageContentStreams(doc, streams, maxWalkBytes - streams.length);
     if (bytes.length !== streams.length) return [];
   } catch (caught) { rethrowLimit(caught); return []; }
   const source: PageSource = {
@@ -503,14 +503,14 @@ function sourcesMatch(doc: Document, page: Page, origin: Origin): boolean {
   const streams = pageContentStreams(doc, page);
   const top = origin.page.top;
   if (streams.length !== top.length || streams.some((stream, i) => stream !== top[i].stream.deref())) return false;
-  const bytes = decodePageContentStreams(streams);
+  const bytes = decodePageContentStreams(doc, streams);
   if (bytes.some((value, i) => !sameStream(top[i], streams[i], value))) return false;
 
   let resources = page.Resources;
   for (let i = 0; i < origin.trail.length; i++) {
     const { source } = origin.trail[i];
     const form = resolveForm(doc, resources, origin.addr.end.path[i]);
-    if (!form || form !== source.stream.deref() || !sameStream(source, form, inflateStream(form))) return false;
+    if (!form || form !== source.stream.deref() || !sameStream(source, form, decodeContentStream(doc, form))) return false;
     resources = formResources(doc, form, resources);
   }
   return true;
