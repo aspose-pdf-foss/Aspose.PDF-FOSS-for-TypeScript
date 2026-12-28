@@ -1,5 +1,9 @@
 # Tagged table authoring for `page.AddTable`
 
+> [Read back a two-row heading](../../../README.md#read-back-authored-spans).
+> Check the [seven saved cells](../notes/2026-12-18-authoring.md#check-a-two-row-heading)
+> for positions and scope even when the rows have no section.
+
 Issue `7efj` added opt-in logical structure to `page.AddTable`. See the
 [current API and two-page example](../../../README.md#tagged-tables)
 and [saved structure checks](../notes/2026-12-18-authoring.md#tagged-table-authoring).

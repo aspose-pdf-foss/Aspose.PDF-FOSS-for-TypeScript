@@ -179,10 +179,10 @@ const identificationRule: Rule = (ctx) => {
 
 /** Standard characterization names that may stand in for an embedded profile.
  *  Transcribed from the ICC characterization data registry at
- *  https://registry.color.org/cmyk-registry/ , retrieved 2026-07-21. The registry
- *  gains entries over time, so this will drift again — re-transcribe the whole
- *  table rather than appending ad hoc. Unknown names are reported as
- *  unregistered, so a stale set can reject conformant files. Historic targets
+ *  https://registry.color.org/cmyk-registry/ on 2026-07-21. All 56 names
+ *  matched on 2026-12-28 (h1h). See test/fixtures/pdfx/PROVENANCE.md for
+ *  refresh checks. test/pdfxvalidate.test.ts covers the 22 additions.
+ *  A stale snapshot can reject conformant files. Historic targets
  *  also use membership to check /RegistryName or /Info with a profile.
  *  test/pdfx-real.test.ts compares two profile-free X-3 files. Only
  *  'CGATS TR 001' matches. The embedded-profile fixture bypasses the name
@@ -205,6 +205,8 @@ const COMPATIBILITY_CONDITIONS = new Set([
   'CGATS TR 001 SWOP', 'IFRA30', 'PSO_Coated_300_NPscreen_ISO12647_eci',
 ]);
 
+/** Exact registry membership. Only the family name check trims its input
+ *  and separately accepts producer spellings for compatibility. */
 export function isRegisteredCondition(id: string): boolean {
   return REGISTERED_CONDITIONS.has(id);
 }
@@ -626,6 +628,8 @@ const transparencyRule: Rule = (ctx) => {
 };
 
 const optionalContentRule: Rule = (ctx) => {
+  // This checks the catalog only. Marked blocks can survive the
+  // removal of /OCProperties during legacy conversion (y9pg).
   if (!isLegacy(ctx.level)) return [];
   if (ctx.catalog.get('OCProperties') === undefined) return [];
   return [{ rule: 'OptionalContent', severity: 'error', clause: 'ISO 15930-4 §6.1',

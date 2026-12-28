@@ -82,12 +82,42 @@ Test the field tree and page annotations separately after reopening.
 |---|---|
 | New signature or timestamp widget | The same widget reference appears in root `/Fields` and the target page's `/Annots`. A new timestamp uses a zero rectangle on page one. |
 | Existing eligible timestamp field | Its original widget and rectangle survive. The field gains `/V` and moves from `Signatures` to `DocumentTimestamps`. The field and annotation counts stay unchanged. |
-| Existing field of the wrong type, already filled, constrained by `/SV` or `/Lock`, or lacking a single widget on a page | Reject the target before creating a timestamp. An unmatched name follows the new-widget path. |
+| Existing field of the wrong type, already filled, constrained by `/SV` or `/Lock`, or with a widget count other than one | Reject the target before creating a timestamp. Check page membership separately. |
 
 [Prepared-field tests](../../../test/doctimestamp-field.test.ts) exercise
 reuse, the new invisible field and refusals. [Incremental signing tests](../../../test/sign-incremental-dirty.test.ts)
 isolate an indirect `/Fields` array and an indirect `/Annots` array in
 separate PDFs. A successful signature lookup alone misses a detached widget.
+
+### Check field names and page membership
+
+Use the [test provider](../../../test/doctimestamp-field.test.ts) on two
+Letter pages. Save an empty `Archive` signature field on page 2 at
+`[72, 60, 240, 96]`. Reopen the original for each call and [locate the
+widget](../../../README.md#check-the-prepared-widget-before-appending)
+through the page annotations.
+
+| `fieldName` | Annotation counts by page after reopening | Timestamp location |
+|---|---|---|
+| `Archive` | 0, 1 | Original rectangle on page 2 |
+| `archive` | 1, 1 | Zero rectangle on page 1. `Archive` stays empty. |
+
+Both outputs retain the original byte prefix. Both report a valid
+timestamp, whole-file coverage and no structural findings. Those
+results alone cannot establish placement. With a text field named
+`Archive`, requesting that exact name throws `TypeError` before the
+provider runs.
+
+Check these cases for `Sign` and `AddDocumentTimestamp` as well.
+
+- Remove only the widget with `RemoveAnnotation` and reopen a full save.
+  The field still has a widget with `/P`. Both methods can fill it even
+  when the two annotation counts are zero (`p8jj`).
+- Reserve `Signature1` or `Timestamp1` as a text field. Automatic naming
+  can duplicate it (`6dtk`). Check all names before adding a new field.
+- An empty new name is accepted and `Case.Signed` becomes a single root
+  `/T` (`31xz`). Create the hierarchy with `AddSignatureField` before
+  saving, then supply the existing full name when appending.
 
 ## Follow an incremental append
 
@@ -103,6 +133,38 @@ For a prepared field, `fillFieldValue` sets `/V` on the existing field and
 records the field, its widget and the form. It appends no second widget.
 Ordinary field creation resolves a dotted name and can append to a parent's
 `/Kids`. It uses the normal [save path](2026-12-18-incremental-save.md).
+
+### Compare direct and indirect form objects
+
+For `jp31`, start with a Letter page and a text field `Name` containing
+`Ada`. Save a full revision, reopen and append `Review` with `Sign` or
+`AddDocumentTimestamp` in separate runs. Use the local signers from the
+[append tests](../../../test/sign-incremental-dirty.test.ts) and
+[timestamp tests](../../../test/doctimestamp-field.test.ts).
+Compare the original byte prefix, then [check the saved widget](../../../README.md#check-a-saved-signature-widget)
+on page 1 and run the matching verifier. Start with `/SigFlags 0`.
+
+| Form dictionary | `/Fields` | Reopened result |
+|---|---|---|
+| Indirect | Direct or indirect | Both fields, two annotations, one report for `Review` and flags 3 |
+| Direct | Direct | Only `Name`, two annotations, no report and flags 0 |
+| Direct | Indirect | Both fields and one report, but stale flags |
+
+The prefix and `Ada` survived throughout. For a direct dictionary use
+`doc.catalog().set('AcroForm', doc.Form.Dict)` before the initial full
+save in a repository fixture. To move an array out of its owner, assign
+`doc.allocObject(doc.resolve(owner.get(key)))` to that key. Test
+`/Annots` on the page independently of `/Fields` on the form.
+An indirect array has its own entry in the delta. A direct dictionary
+needs the catalog rewritten for changes to its direct entries (`d2ez`).
+Filling a prepared `Review` can preserve its one widget and report while
+still losing the flag update.
+
+Check flag resolution separately (`lgjq`). On an indirect form store
+`/SigFlags` as an indirect integer 2 (`AppendOnly`). Reopen, call
+`AddSignatureField` and fully save. The result is 1 instead of the 3
+obtained with direct 2. A full rewrite isolates this from the incremental
+catalog problem.
 
 ## Run locally
 

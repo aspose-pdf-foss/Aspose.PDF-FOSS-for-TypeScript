@@ -903,7 +903,9 @@ const ESTIMATED_WIDTH = 500;
  * interpreter first tries a usable embedded program advance. For a bare
  * Standard-14 face, this table lets extraction and rendering use the same
  * advances as authoring. Unknown names fall back to Helvetica. A Latin code
- * without a single WinAnsi mapping keeps the 500-unit estimate.
+ * without a single WinAnsi mapping keeps the 500-unit estimate, even
+ * for a known glyph such as /fraction in /Differences (av7i).
+ * A present but partial /Widths array follows advance's other branch.
  *
  * Symbol and ZapfDingbats keep their built-in encodings and their tables are
  * indexed by the raw code. This width lookup is independent of the extracted

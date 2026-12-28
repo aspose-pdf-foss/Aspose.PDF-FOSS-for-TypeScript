@@ -19,15 +19,18 @@ Issue: `aspose-pdf-foss-for-ts-hdx`
 A third output alongside SVG and PNG: HTML. Two modes behind one option — a
 reflowable `semantic` mode that yields meaningful markup, and a `fixed` mode
 that reproduces page appearance with positioned text over a vector backdrop.
-Composition over new machinery: the export layer reuses the existing
-interpreter, extractors, and table model. Zero runtime dependencies.
+The export layer reuses the existing interpreter, extractors and table
+model. It has no runtime dependencies.
 
 ## Public API
 
+The original options below now form part of [`HtmlOptions`](../../../src/html.ts).
+Fixed output also accepts `fonts`, `forms`, `backdrop` and `backdropScale`.
+See [the public examples](../../../README.md#check-fixed-html-text-positions).
+
 ```ts
 export interface HtmlOptions {
-  /** Reflowable semantic markup, or positioned page reproduction. Default 'semantic'.
-   *  Phase 1 ships 'semantic' only; the union widens to include 'fixed' in Phase 2. */
+  /** Reflowable semantic markup or positioned pages. Default 'semantic'. */
   mode?: 'semantic' | 'fixed';
   /** Which page box defines the page size. Default 'crop'. `fixed` only. */
   box?: 'crop' | 'media';
@@ -73,9 +76,9 @@ The bd acceptance criteria are updated to match.
 Each is independently testable and depends only on existing exported models
 (`TextRunInfo`, `TextBlock`, `Table`, `StructElement`).
 
-`htmlfont.ts` is **Phase 2 only**: semantic mode emits no font styling at all.
-CSS font mapping exists to place text in `fixed` mode; inlining per-run fonts
-into semantic output would fight the reflowability that mode is for.
+`htmlfont.ts` maps fonts for fixed mode. Semantic mode can retain
+[character emphasis](../notes/2026-12-18-extraction-fidelity.md#styles-and-content-streams)
+while leaving font selection to the reader.
 
 ### Addition to `struct.ts`: `StructElement.Nodes`
 
@@ -134,17 +137,18 @@ page → baseMatrix(box) → interpret(doc, page, sink, { annotations })
                          └─ glyphRun(info) → positioned <span>
 ```
 
-`RenderSink.glyphRun` is the single text hook, so one `interpret()` pass yields
-both layers: every non-text op is delegated to an internal `SvgSink`, and text
-is diverted to HTML. Text is therefore never drawn twice, and no new
-`SvgOptions` flag is required.
+For the default vector backdrop, one `interpret()` pass sends graphics
+to `SvgSink` and ordinary text runs to `HtmlSink.glyphRun`. Modes 3
+and 7 produce no span. A successful [PNG pass](../notes/2026-12-18-html-export.md#check-the-backdrops)
+replaces the SVG. Only the full-page PNG uses transparent spans.
 
 Per-page output:
 
 ```html
 <div class="pg" style="width:612px;height:792px">
-  <svg class="bd" viewBox="0 0 612 792">…</svg>
-  <span class="f1" style="left:72px;top:70px">Quarterly Report</span>
+  <svg xmlns="http://www.w3.org/2000/svg" width="612" height="792" viewBox="0 0 612 792"></svg>
+  <span class="f0" style="left:72px;top:121.696px;font-size:24px">Second</span>
+  <span class="f0" style="left:72px;top:79.696px;font-size:24px">First</span>
 </div>
 ```
 
@@ -173,8 +177,11 @@ a CSS `top`:
   flip is the same PDF-y-up → CSS-y-down flip `SvgSink.glyphRun` already uses. A
   rotated/skewed run is thus reproduced, never dropped.
 
-Both paths match `SvgSink` in ignoring `hscale` for glyph *shape* (a pre-existing
-backend limitation), keeping the two text backends consistent.
+Both paths use the family ascent estimate even for an embedded face.
+The interpreter accounts for `Tz`, `Tc` and `Tw` in the next run's
+origin. The horizontal span leaves its internal layout to the browser
+(`wqde`). [Compare the two origins](../notes/2026-12-18-html-export.md#spacing-within-a-span).
+Vertical runs use a separate span per mapped glyph.
 
 Images and vectors need no HTML-side handling: the backdrop already inlines
 images as data URIs through the same `imageHref` the SVG backend uses.
@@ -195,16 +202,22 @@ a tag:
 | `Lbl`, `LBody` | inline content of the `li` |
 | `Table` | `tableFromStruct` on this element, then `Table.htmlWithAssets` |
 | `Figure` | `img` with `Alt` as `alt` |
-| `Link` | `a` |
+| `Link` | `a` for a recovered destination, otherwise just its contents |
 | `Span` | `span` |
 | `Document`, `Part`, `Sect`, `Div` | `div` |
 | unmapped / custom role | `div` |
 
-`ActualText` overrides extracted glyph text. `EffectiveLang` emits a `lang`
-attribute when it differs from the enclosing element's.
+The HTML shell uses the document language. A paragraph's own `Lang`
+sets its `lang` attribute. `ActualText` replaces the paragraph's contents,
+including on each page where a shared paragraph appears. [Compare document
+and page fragments](../notes/2026-12-18-html-export.md#compare-tagged-and-inferred-text)
+for `hdx`.
 
-The structure tree spans pages, so `Document.ToHtml()` walks it **once** rather
-than per page — an element crossing a page break stays a single element.
+The tagged document walk normally keeps a paragraph together across
+pages. An inferred plot switches the shared model to per-page processing.
+An untagged page containing only text can disappear if another page
+has structure (`rro7`). Without a tree, pagination artifacts can enter
+the heading ranks (`036z`).
 
 `Page.ToHtml()` walks the same tree and keeps ancestors of content on
 the requested page. For a table, [the document model](../../../src/docmodel.ts)
@@ -231,11 +244,9 @@ Pages concatenate in page order.
 
 ## Error handling
 
-No new error types. An image whose filter cannot be decoded already causes
-`imageHref` to return undefined, and `SvgSink` emits a placeholder rect; the
-lifted helper preserves that behavior exactly, so an exotic-codec image degrades
-to a placeholder rather than failing the export. Semantic mode skips such an
-image rather than emitting a broken `<img>`.
+When `imageHref` cannot encode an image, semantic mode skips the
+unavailable source. A [tagged figure](../../../README.md#keep-figures-and-descriptions-together-in-html)
+with no usable image can still emit an `img` with only an `alt` attribute.
 
 A fixed page can retain the output already produced on a recoverable
 rendering failure. Resource limits still propagate. Invalid option
@@ -260,12 +271,14 @@ builders in the existing style.
   matrix (e.g. an upright run at a scale of 2 yields `deviceSize = 2·fontSize`
   and `top = L[5] − ratio·deviceSize`); a run with `L[1]≠0` takes the transform
   path.
-- **Round-trip** (acceptance criterion): text content of `ToHtml` equals
-  `GetText`.
+- **Text coverage.** Compare prose with `GetText` on the plain fixtures.
+  Check replacements against `ActualText` on tagged paragraphs.
 - **Multi-page**: `Document.ToHtml({ mode: 'fixed' })` over 2 pages → 2
   `<div class="pg">` inside exactly one `<html>`.
-- **Per-page tagged filtering**: on a 2-page tagged doc, `page[1].ToHtml()`
-  contains page 2's elements and none of page 1's, with ancestor nesting intact.
+- **Per-page tagged filtering.** On the two-page heading and paragraph
+  fixture, `doc.Pages[1].ToHtml()` retains the paragraph's ancestors and
+  omits the first page's heading. Check shared paragraphs and tables
+  separately.
 - **Shell**: `fragment: true` omits the doctype; `&`, `<`, `>`, `"` escape
   correctly.
 - **Regression**: existing `autotag` tests stay green after the `headingRanks`
@@ -278,17 +291,14 @@ builders in the existing style.
 Two phases against issue `hdx`, each independently reviewable and each producing
 working software.
 
-**Phase 1 — semantic mode.** `html.ts`, `htmlsemantic.ts`, `htmlfont.ts`, the
+**Phase 1 — semantic mode.** `html.ts`, `htmlsemantic.ts`, the
 two helper lifts, `Page.ToHtml` / `Document.ToHtml`, tests, README. This alone
 satisfies the acceptance criteria. Planned in
 `docs/superpowers/plans/2026-07-16-pdf-to-html-semantic.md`.
 
-**Phase 2 — fixed mode.** `htmlfixed.ts`, `htmlfont.ts`, `SvgSink` export,
-`mode: 'fixed'`, tests. The baseline-placement open question is resolved below;
-this phase gets its own plan. Until Phase 2 lands, `mode: 'fixed'` is not
-accepted — passing it throws
-`UnsupportedFeatureError`, and the option's type is narrowed to `'semantic'` so
-the unimplemented mode is not reachable from the public type.
+**Phase 2 — fixed mode (`ec5`).** The [fixed export plan](../plans/2026-07-16-pdf-to-html-fixed.md)
+added `htmlfixed.ts`, `htmlfont.ts` and the internal `SvgSink` export.
+Both page and document calls accept `mode: 'fixed'`.
 
 ### `htmlfont.ts` — font mapping (Phase 2)
 
@@ -316,7 +326,7 @@ line box**, offset by the rendering font's ascent. `SvgSink.glyphRun` sidesteps
 this because SVG `<text>` is baseline-anchored — HTML has no equivalent. With CSS
 family mapping and no `@font-face`, the substitute font's ascent is not the PDF
 font's, so no exact conversion exists; the placement is an approximation with a
-bounded tolerance.
+tolerance that depends on the actual font and browser.
 
 **Approach chosen:** `top = baseline − ascentRatio · size`, with `ascentRatio`
 calibrated per font stack (table above). Calibration measured the DOM's own
@@ -332,11 +342,9 @@ and identical across regular/bold/italic. Generic `serif`≡Times New Roman
 Consolas on this platform) differs from `Courier New` (0.756), so the export
 names Courier New to match Std-14 PDFs faithfully and to pin a known ratio.
 
-**Tolerance:** for a matched font (Windows/macOS ship all three) the baseline
-lands within sub-pixel of intent. The worst case is a viewer lacking the named
-font and falling back to a generic whose ascent differs — bounded by the ratio
-gap (≈0.07em for monospace, <1px at body sizes). This residual drift is the
-cost of using a substitute face. [WOFF embedding](2026-07-16-html-font-embedding-design.md)
+**Tolerance.** On the measured system the two monospace ratios differ by
+0.068 em, about 1.09 px at 16 px. Other substitutions can give different
+results. [WOFF embedding](2026-07-16-html-font-embedding-design.md)
 shipped in `kkh`. See [the fixed export example](../../../README.md#embed-fonts-in-fixed-html)
 for the font selection and asset options.
 

@@ -68,6 +68,47 @@ does not restore the previous font on `Q`. All four cases return
 `sameText: true`. Inspect the second line in `ToPixels({ scale: 1 })`
 as well as the glyph bytes.
 
+## Compare glyph name retention
+
+For `gfs`, run the [font-only pass](../../../README.md#check-simple-font-subsetting)
+on the two inputs below. Both use the [200-glyph TrueType fixture](../../../test/helpers/build-optimize-pdf.ts).
+Use `buildPostV2` from [build-sfnt.ts](../../../test/helpers/build-sfnt.ts).
+The default `buildWholeFontPdf()` already has version 3 and cannot
+demonstrate the change.
+
+1. Start with `buildWholeFontPdf('<0001>', { post: buildPostV2(customGlyphNames(200)) })`.
+   The Type 0 font has no Unicode mapping for this code, so equal empty
+   strings would pass a text comparison. To test a readable letter,
+   attach a `/ToUnicode` stream to `/F1` with codespace `<0000> <FFFF>`
+   and a `bfchar` pair `<0001> <0041>`. Save and reopen before optimizing.
+2. Use `buildSharedProgramPdf()` unchanged. Its simple font uses `/g03`.
+   Read the subset through the shared descriptor in both cases.
+3. Decode `/FontFile2` with `decodeStream` and use `parseSfnt` to inspect
+   the `post` table, glyph count and individual outlines. Compare the
+   encoded stream length separately. The starting stream was 5,141 bytes
+   in both runs. Compression can vary between environments.
+
+| Users | Reopened `post` | Kept / dropped | Encoded bytes after | `bytesSaved` |
+|---|---|---|---:|---:|
+| Type 0 | 3.0, 32 bytes, no names | 2 / 198 | 306 | 4,835 |
+| Type 0 and simple TrueType | 2.0, 1,338 bytes, `g03` at index 3 | 3 / 197 | 1,107 | 4,034 |
+
+Both still have 200 glyph slots. The kept count includes the empty
+glyph 0. Check glyphs 1, 2 and 3. Their byte lengths are 34, 0, 0 in
+the first output and 34, 0, 34 in the second. Both inputs extract `A`
+with the mapping described above. After reopening, each output matched
+its input text and all 1,938,816 bytes of `ToPixels({ scale: 1 }).data`.
+
+The [shrinker tests](../../../test/fontshrink.test.ts) isolate the table
+rewrite by keeping the same glyph set. Check the italic angle, underline
+position and fixed-pitch flag. The [OpenType path](../../../test/optimize-otto.test.ts)
+also handles CFF outlines inside an sfnt wrapper. A bare CFF charset
+has its own name mapping.
+
+```sh
+npm test -- test/fontshrink.test.ts test/optimize.test.ts test/optimize-otto.test.ts
+```
+
 ## Shared font programs
 
 For `4hf`, run the [font-only example](../../../README.md#check-simple-font-subsetting)

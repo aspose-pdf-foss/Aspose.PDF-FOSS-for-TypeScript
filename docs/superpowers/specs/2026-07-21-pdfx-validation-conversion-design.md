@@ -1,13 +1,20 @@
 # PDF/X validation + conversion — design
 
 > `zud` · [Choose an output condition](../../../README.md#choose-a-pdfx-output-condition).
-> The [profile-free X-3 fixtures](../../../test/fixtures/pdfx/PROVENANCE.md#check-the-output-condition) test the space in `CGATS TR 001` under the family selector.
+> The [profile-free X-3 fixtures](../../../test/fixtures/pdfx/PROVENANCE.md#check-the-output-condition)
+> test the space in `CGATS TR 001`. [Compare both selectors](../notes/2026-12-18-standards-and-document-properties.md#compare-x-3-selectors-on-the-same-inputs)
+> on the original files before conversion.
 
 Issue: `aspose-pdf-foss-for-ts-i9n`. Date: 2026-07-21.
 
 Print-production conformance (ISO 15930) built on the PDF/A validator/converter
 architecture: a `Rule[]` list over a read-only context, a `Pass[]` list that
 mutates the live model, and the shared `ValidationReport` / `ConversionReport`.
+
+The [print-copy workflow](../../../README.md#validate-and-convert-a-pdfx-print-copy)
+checks the input, makes repairs on a separate copy and reopens the
+result. `passed` means the converter found no remaining errors in the
+implemented subset. Inspect `Warnings` separately after saving.
 
 ## Scope
 
@@ -26,6 +33,8 @@ export type PdfXLevel = '1a' | '3' | '4' | '4p' | '1a:2001' | '3:2002';
 
 doc.ValidatePdfX(level: PdfXLevel, options?: OperationControlOptions): ValidationReport
 doc.ConvertToPdfX(level: PdfXLevel, opts?: PdfXConvertOptions): ConversionReport
+doc.ValidatePdfXAsync(level: PdfXLevel, options?: OperationControlOptions): Promise<ValidationReport>
+doc.ConvertToPdfXAsync(level: PdfXLevel, opts?: PdfXConvertOptions): Promise<ConversionReport>
 
 interface PdfXConvertOptions extends OperationControlOptions {
   /** Embed this profile as /DestOutputProfile when creating a new intent. */
@@ -47,12 +56,13 @@ No new report types: `ValidationReport` and `ConversionReport` are reused as-is,
 so the PDF/X APIs mirror `ValidatePdfA` / `ConvertToPdfA` exactly. `PdfXLevel`
 and `PdfXConvertOptions` are exported from `index.ts` beside `PdfALevel`.
 
-The bundled sRGB profile (`srgb.ts`) is **not** a usable default here: X-1a needs
-a CMYK print condition. Rather than bundle a multi-megabyte CMYK ICC profile, the
-default conversion emits an output intent carrying only a registered
-characterization name (`/OutputConditionIdentifier`, default `CGATS TR 001`),
-which ISO 15930 permits in place of an embedded `/DestOutputProfile`. Callers
-who need an embedded profile pass `iccProfile`.
+For a new name-based intent the converter defaults to `CGATS TR 001`.
+Supply `iccProfile` for an embedded press profile. The [registered names](../../../test/fixtures/pdfx/PROVENANCE.md#check-registered-names)
+and three compatibility spellings satisfy the family name check for
+`'1a'`, `'3'` and `'4'`. X-4p requires an embedded profile or an external
+reference. [Historic selectors](../../../README.md#choose-a-pdfx-output-condition)
+also check intent metadata and can require a profile even for a registered
+condition. [Verify the identifier after conversion](../notes/2026-12-18-standards-and-document-properties.md#preserve-the-requested-printing-condition).
 
 ## Module layout
 
@@ -142,15 +152,19 @@ The [converter](../../../src/pdfxconvert.ts) applies these passes in order.
 5. `pageGeometryPass` keeps trim over art if both exist. When neither exists, it copies the first available box from bleed, crop and media to trim.
 6. `annotationPass` removes prohibited subtypes. Only legacy targets remove file attachments. Revalidation reports misplaced annotations without moving them.
 7. `actionsPass`, `optionalContentPass` and `embeddedFilesPass` handle actions, layers and the embedded-file name tree. X-4 and X-4p retain the tree.
+   The legacy layer pass deletes only `/OCProperties`. Hidden drawings
+   can become visible while validation passes (`y9pg`). [Compare hidden artwork](../notes/2026-12-18-standards-and-document-properties.md#compare-hidden-artwork)
+   with `preserve: ['optionalContent']` and a separate flattened copy.
 8. `transferHalftonePass` — strip `/TR`, `/TR2`, `/HTP`; strip non-conformant halftones.
 9. `colorPass` — **only when `opts.convertColor`**.
 
-`colorPass` performs a naive `1 − c` `DeviceRGB → DeviceCMYK` rewrite of `rg`,
-`RG`, `sc`, `scn` operators and `DeviceRGB` colorspace resources through
-`editcontent.ts`. It is documented as approximate and unsuitable for
-color-critical work: without the destination profile the result is not
-colorimetrically correct. Raster images are not rewritten — an RGB image still
-lands in `unresolved`.
+`colorPass` uses [maximum-black conversion](../../../src/colorrule.ts)
+on top-level page operators. It rewrites `rg` and `RG` to `k` and `K`
+and changes explicit RGB selectors to `DeviceCMYK`. For `sc`, `scn`,
+`SC` and `SCN` it infers RGB from three numeric operands. [Named RGB
+and Lab selectors](../notes/2026-12-18-standards-and-document-properties.md#check-the-active-colour-space)
+can then receive four components (`y0m4`). The approximation does
+not use the press profile. Image samples and Form streams stay unchanged.
 
 ### Not attempted
 

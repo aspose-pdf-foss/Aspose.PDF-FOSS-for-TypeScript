@@ -3,7 +3,9 @@
 > `4nzl` · [Removal checks](../notes/2026-12-18-form-template-editing.md#removing-a-terminal-field) cover merged and separate widgets,
 > calculation order and tagged-object cleanup. See [hybrid edits](../../../README.md#edit-a-hybrid-form)
 > for `txgg` and the [saved output checks](../notes/2026-12-19-form-removal-and-flattening.md)
-> for structure references (`hob8`, `4dqa`) and shared resources (`h7g5`).
+> for structure references (`hob8`, `4dqa`). [Check each removed object key](../notes/2026-12-19-form-removal-and-flattening.md#check-object-keys-after-removal).
+> [Run the isolated pruning pass](../../../README.md#prune-unused-form-resources)
+> after removing a field and check the remaining names (`h7g5`).
 > With a [tagged hybrid widget](../notes/2026-12-19-form-removal-and-flattening.md#compare-a-tagged-hybrid-widget),
 > check the dataset even after the last AcroForm field is gone.
 

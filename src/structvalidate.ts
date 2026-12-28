@@ -182,6 +182,9 @@ const headingNestingRule: Rule = (ctx) => {
 /** UntaggedContent — page content that is neither tagged nor artifacted.
  *
  *  The warning covers painted paths, including a bare redaction fill (p7se).
+ *  A clipping path alone has neither paint flag. A separate sh operation
+ *  can paint without a path event (2txj). Hidden layers can contribute
+ *  unmarked paths because this walk checks content across layers.
  *  It identifies the page once. Inspect individual marked sequences to
  *  distinguish a missed fill from an unmarked caption or table cell.
  *

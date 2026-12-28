@@ -367,9 +367,9 @@ export abstract class VectorGraphics {
     return this.op('EMC');
   }
 
-  /** Begin an optional-content sequence: `/OC /<key> BDC`, tagging following ops
-   *  into `layer`. Registers the OCG in the page's /Resources /Properties. Pair
-   *  with {@link EndLayer}. */
+  /** Register a group in this builder's /Resources /Properties and
+   *  begin `/OC /<key> BDC`. Use a layer from the same document (uzhf).
+   *  Pair with {@link EndLayer} before calling apply on page graphics. */
   BeginLayer(layer: Layer): this {
     const key = registerOcPropertyIn(this.doc, this.resources(), layer.Ref);
     return this.op(`/OC /${escapeName(key)} BDC`);

@@ -337,9 +337,9 @@ export function registerXObjectRef(doc: Document, page: Page, ref: PdfRef): stri
   return key;
 }
 
-/** Register (or reuse) `ocg` under the page's /Resources /Properties and return
- *  its resource key (for `/OC /<key> BDC`). Reuses an existing key that already
- *  maps to the same ref. */
+/** Register `ocg` in the supplied resources and return its property key
+ *  for `/OC /<key> BDC`. Reuse compares object and generation numbers,
+ *  so the reference must belong to this document. */
 export function registerOcPropertyIn(
   doc: Document, resources: PdfDict, ocg: PdfRef,
 ): string {

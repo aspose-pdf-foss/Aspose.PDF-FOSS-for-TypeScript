@@ -1,5 +1,8 @@
 # Redact annotation: mark mode, overlay text and style
 
+> `ar2o` · [Compare four saved copies](../notes/2026-12-16-redaction-coverage.md#compare-four-saved-copies).
+> Deleting a mark and applying it can leave identical annotation counts.
+
 > `mssf`, `nmjf` · Applying a mark now handles [overlapping annotations](../notes/2026-12-16-redaction-coverage.md#overlapping-annotations-and-fields)
 > and [marks the replacement](../notes/2026-12-16-redaction-coverage.md#marker-and-overlay-tagging) when a structure tree exists.
 

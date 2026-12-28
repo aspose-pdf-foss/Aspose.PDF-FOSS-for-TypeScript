@@ -1,5 +1,8 @@
 # Redact Annotation Implementation Plan
 
+> `ar2o` · [Compare four saved copies](../notes/2026-12-16-redaction-coverage.md#compare-four-saved-copies).
+> Deleting a mark and applying it can leave identical annotation counts.
+
 > `0pvw.1` shipped. Check [edited regions](../notes/2026-12-16-redaction-coverage.md#check-edited-regions)
 > and [grayscale fills](../notes/2026-12-17-colour-and-raster.md#check-redaction-fill-after-conversion)
 > against reopened output.

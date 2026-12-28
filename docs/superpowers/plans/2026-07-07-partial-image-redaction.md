@@ -1,5 +1,11 @@
 # Partial Image Redaction Implementation Plan
 
+> For `gq8`, [compare decoded and displayed pixels](../../../README.md#check-the-pixels-under-a-redaction).
+> Include a hidden image, edge contact and an exact 70-point cut on a
+> [10 × 10 grid](../notes/2026-12-16-redaction-coverage.md#check-axis-aligned-image-samples).
+> For `hu8`, [repeat with a larger grayscale JPEG mask](../notes/2026-12-16-redaction-coverage.md#jpeg-soft-masks)
+> and compare alpha on both sides of the cut.
+
 > **Placement update (`66r`).** The rotation refusal below now applies
 > only to `coveredPixelBox`. All partial edits use `coveredPixelRegion`.
 > See [rotation and skew](../specs/2026-07-07-partial-image-redaction-design.md#rotation-and-skew)

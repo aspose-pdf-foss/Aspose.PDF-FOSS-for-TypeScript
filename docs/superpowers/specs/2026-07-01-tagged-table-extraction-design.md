@@ -1,5 +1,9 @@
 # Tagged-PDF `/Table` structure-tree extraction — design (k33)
 
+> `k33` · [Read the directory](../../../README.md#read-a-tagged-table)
+> and [compare the two passes](../notes/2026-12-18-extraction-fidelity.md#compare-a-tagged-directory-with-its-drawing).
+> On a mixed page, any selected tagged table suppresses the geometry pass.
+
 > `6g6o` · Semantic HTML builds a [tagged table](../../../README.md#export-a-tagged-table-to-html)
 > from its element. Its cells can supply the only page references.
 > [Compare a direct cell tag and a tagged child](../notes/2026-12-19-semantic-figures-and-tables.md#check-where-the-page-is-recorded)

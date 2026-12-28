@@ -10,7 +10,8 @@ for the thresholds and the command to run the local checks.
 
 The original fixtures in [jpx-fixtures.ts](../../helpers/jpx-fixtures.ts)
 have their own [generator](../../../scripts/gen-jpx-fixtures.mjs).
-Running it does not refresh this directory.
+Running it does not refresh this directory. The [original stream comparison](../../../docs/superpowers/notes/2026-12-16-jpx-acceptance.md#compare-encoded-bytes-and-decoded-samples)
+uses the helper's grayscale and RGB references before page composition.
 
 ## Three quality layers
 

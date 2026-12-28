@@ -18,6 +18,8 @@ export interface PixelBox { x0: number; y0: number; x1: number; y1: number; }
 const clamp01 = (v: number) => (v < 0 ? 0 : v > 1 ? 1 : v);
 
 /** Axis-aligned helper. Round outwards and return undefined for a miss.
+ *  An inverse transform can place an exact edge just beyond an integer
+ *  pixel boundary and include the adjacent row or column (g1sf).
  *  Use {@link coveredPixelRegion} for general placements. This helper
  *  rejects rotation and skew outside the matrix tolerance. */
 export function coveredPixelBox(ctm: Matrix, w: number, h: number, rect: Rect): PixelBox | undefined {
@@ -172,7 +174,8 @@ function imageDict(w: number, h: number, cs: string): PdfDict {
 }
 
 /** Re-encode straight-alpha RGBA as a DeviceRGB FlateDecode image, plus a
- *  DeviceGray /SMask when any pixel is non-opaque. */
+ *  DeviceGray /SMask when any pixel is non-opaque. The mask uses the
+ *  replacement grid even if the input JPEG mask had different dimensions. */
 export function encodeRgbaXObject(img: ImageRgba): {
   dict: PdfDict; raw: Uint8Array; smask?: { dict: PdfDict; raw: Uint8Array };
 } {
@@ -198,7 +201,8 @@ export function encodeRgbaXObject(img: ImageRgba): {
 /** Re-encode blanked packed samples as a FlateDecode image, cloning the source
  *  image's colorspace and bit-depth so uncovered pixels stay byte-identical. The
  *  original `/Filter` and `/DecodeParms` are dropped (output is raw deflate, no
- *  predictor); `/ColorSpace` and `/Decode` are carried over by reference. */
+ *  predictor). `/ColorSpace` and `/Decode` are carried over by reference.
+ *  The new dictionary omits the image's `/OC` binding (shrt). */
 export function encodeSamplesXObject(srcDict: PdfDict, samples: Uint8Array): {
   dict: PdfDict; raw: Uint8Array;
 } {

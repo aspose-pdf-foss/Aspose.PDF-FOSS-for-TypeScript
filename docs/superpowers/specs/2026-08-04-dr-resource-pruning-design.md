@@ -56,7 +56,8 @@ scan is the substance here and it belongs in one file with the prune it feeds.
 
 ## Order
 
-The prune runs **first**, ahead of images → fonts → dedup → compress.
+The prune runs **first**. The remaining enabled passes run in order
+`images` → `jbig2` → `unembedStandard14` → `fonts` → `dedup` → `compress`.
 
 This is load-bearing, not tidiness. Run it last and `optimizeFonts` shrinks a
 program the prune is about to orphan and `recompressStreams` re-deflates a stream
@@ -82,6 +83,7 @@ over the operators that name a resource:
 | `scn`, `SCN` | `Pattern` (when the last operand is a name) |
 | `sh` | `Shading` |
 | `BDC` | `Properties` (when the property-list operand is a name) |
+| `DP` | [Known gap](../notes/2026-12-19-form-removal-and-flattening.md#measure-default-resource-pruning) (`a65n`). A name used only by a marked-content point can be removed. |
 | `BI` | `ColorSpace` (an inline image's `/CS`/`/ColorSpace` name that is not a device space) |
 
 `content.ts` surfaces an inline image as a `BI` op carrying `inlineImage.dict`,
@@ -179,8 +181,8 @@ embedded program under one of them so the byte accounting is observable.
 | `/DR` stream source | a face named only by a kept `/DR` form XObject survives |
 | byte accounting | `bytesSaved` covers the orphaned program; a program a page font also reaches contributes zero |
 | empties | a `/Font` dict and a `/DR` emptied by the prune are deleted |
-| veto: bad `/AP` | undecodable appearance → `skipped` set, `Save()` byte-identical |
-| veto: `/XFA` | hybrid document → `skipped` set, `Save()` byte-identical |
+| veto: bad `/AP` | undecodable appearance → `skipped` set, no removals, zero stream bytes freed |
+| veto: `/XFA` | hybrid document → `skipped` set, default resources unchanged even if the full save changes size |
 | opt-out | `{ dr: false }` leaves `/DR` alone and `removed` empty |
 | idempotent | a second `Optimize()` removes nothing further |
 | end to end | `RemoveField` then `Optimize` drops the face that field's creation added, and the saved file re-opens with the surviving field still rendering |

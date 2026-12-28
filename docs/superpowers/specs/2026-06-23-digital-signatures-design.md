@@ -7,6 +7,8 @@
 
 > `zn6` · [Append and verify a timestamp](../../../README.md#append-and-verify-a-document-timestamp).
 > [Check prepared fields and revision coverage](../notes/2026-12-19-document-timestamps-and-fields.md) separately from the reported PAdES level.
+> [Verify the widget's page](../../../README.md#check-the-prepared-widget-before-appending)
+> before appending. An exact name match can find a detached field.
 
 Status: historical design
 Date: 2026-06-23

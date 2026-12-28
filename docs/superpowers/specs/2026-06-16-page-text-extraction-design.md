@@ -2,6 +2,8 @@
 
 > `g6nt` · When a simple font omits `/Widths`, check for an embedded
 > program advance before applying [Standard-14 metrics](../notes/2026-12-19-proof-sheets-and-text.md#standard-14-advance-widths).
+> [Compare mapped characters](../notes/2026-12-19-proof-sheets-and-text.md#check-encoded-latin-advances)
+> when the text extracts correctly but a Latin advance is still 500 units.
 
 **Issue:** aspose-pdf-foss-for-ts-e37 (P2, feature)
 **Date:** 2026-06-16
@@ -9,8 +11,9 @@
 
 ## Goal
 
-Add `Page.GetText(): string` — extract visible text from a page with reasonable
-word and line ordering. Walk the content-stream op tuples from the tokenizer
+[`Page.GetText(options?: TextReadOptions): string`](../../../README.md#extract-text)
+reads page text, including invisible OCR runs on active layers. Walk
+the content-stream op tuples from the tokenizer
 (`parseContentStream`), track text/graphics state, decode showing-string bytes
 through the active font's encoding, and assemble runs into lines.
 
@@ -31,9 +34,9 @@ These were settled during brainstorming:
 2. **All three encoding tiers:** simple-font base encodings + `/Differences`;
    `/ToUnicode` CMap (takes precedence); `Type0`/CID composite fonts
    (Identity-H 2-byte codes + ToUnicode).
-3. **API:** `Page.GetText(): string` — a PascalCase **method** (matches
-   codebase style like `Document.Save()`; method, not getter, signals it does
-   real work each call).
+3. **API** — Each call reads the current page. [Reading order](../../../README.md#choose-a-reading-mode)
+   is the default. Raw mode follows the drawing sequence and grid mode
+   uses a fixed pitch. `includeHidden` controls optional content.
 4. [Glyph-width spacing](2026-06-16-glyph-width-spacing-design.md) (`722`)
    replaced the original half-em estimate. Simple fonts use character
    codes for `/Widths` and composite fonts use CIDs for `/W`.
@@ -54,8 +57,7 @@ Mirrors the existing per-feature module style (`content.ts`, `image.ts`,
 | `src/text.ts` | `extractText(doc, page, opts?)` walks the content, positions glyphs and assembles lines. |
 | `src/page.ts` | [`GetText(options?: TextReadOptions): string`](../../../README.md#extract-text) delegates to `extractText`. |
 
-`index.ts` needs no new public export (method lives on `Page`); export any
-shared types only if a test or consumer needs them.
+`index.ts` exports `Page`, `TextReadOptions` and its base `ExtractOptions`.
 
 ## Decoding precedence (`font.ts`)
 
@@ -103,7 +105,8 @@ Operator handling:
 | `TJ [..]` | show with adjustments; numbers shift position (large negative → potential space). |
 | `'` | `T*` then show. |
 | `" aw ac (str)` | set `Tw=aw`, `Tc=ac`, `T*`, then show. |
-| `q`/`Q`/`cm` | graphics CTM stack / pre-multiply. |
+| `Tr` | Record the rendering mode. A non-painting run still contributes text and advances. |
+| `q`/`Q`/`cm` | Save and restore graphics state including text parameters. Pre-multiply the CTM on `cm`. |
 | `Do name` | if the XObject is a Form (`/Subtype /Form`), recurse: decode its stream, compose its `/Matrix` into CTM, use its `/Resources` (falling back to the page's), depth-guarded (e.g. max depth 8, cycle set). Image XObjects ignored. |
 
 Each show string advances `Tm` once per encoded character code. The
@@ -116,8 +119,9 @@ including rise, and provides these to the reading-order pass. Numeric
 From the collected runs:
 
 1. Sort by **Y descending** (PDF Y axis points up), then **X ascending**.
-2. Group runs into lines: same line when baseline-Y differs by less than a
-   tolerance (~`0.5 × fontSize`, with a small absolute floor).
+2. Compare the next baseline with the first in the line. Group them
+   when the difference is at most `max(2, 0.5 × run.size)`, then sort
+   each line by its start positions.
 3. For horizontal text, compare the next origin with the previous pen
    end. A gap above one quarter of the next effective size adds a space
    unless either side already supplies one. This includes gaps due to `TJ`.
@@ -146,7 +150,9 @@ Fixtures / cases:
   correct order.
 - **Image-only page** — content stream with no text-showing ops → `""`.
 
-Run `npm run typecheck` and `npm test` green before closing the issue.
+Compare [extraction and fixed HTML](../notes/2026-12-18-extraction-fidelity.md#page-text-and-drawing-order)
+on the same bytes. An inferred space or an invisible OCR run can appear
+in the string even when the spans contain neither.
 
 ## Later extensions
 

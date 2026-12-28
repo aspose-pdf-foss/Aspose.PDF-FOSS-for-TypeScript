@@ -37,6 +37,10 @@ grammar with its own tests, and because `Overlay` (which today takes
 
 ## Public API
 
+The original signatures below predate `artifact`, `underline`,
+`strikethrough` and `background`. See the [current options](../../../src/decorate.ts)
+and [exhibit example](../../../README.md#add-watermarks-headers-and-bates-numbers).
+
 ```ts
 /** Where a stamp anchors in the page's visual frame. */
 export type StampPosition =
@@ -92,8 +96,9 @@ AddHeaderFooter(opts: HeaderFooterOptions): void;
 AddBatesNumbering(opts?: BatesOptions): number;  // → next unused number
 ```
 
-Tokens are accepted in every text position, including each of
-`AddHeaderFooter`'s six slots.
+The watermark text and all six band cells accept `{page}`, `{total}`,
+`{label}`, `{date}` and `{time}`. Only `BatesOptions.text` also accepts
+`{bates}`. Prefix and suffix are literal.
 
 ### API decisions
 
@@ -135,8 +140,8 @@ whenever `pages` selected a subset or `step` was not 1.
   `"3,1-2,1"` → `[1, 2, 3]`.
 - Malformed input (empty term, non-integer, reversed range like `"5-1"`) →
   `TypeError`.
-- Out-of-bounds (`0`, `total+1`) → `RangeError`, matching `Overlay`'s existing
-  behavior.
+- Out-of-bounds (`0`, `total+1`) → `RangeError`. A zero upper bound
+  currently gives [a reversed-range error](../notes/2026-12-18-raster-output.md#verify-selected-frame-order) (`3cv1`).
 
 ## Geometry: the visual frame
 
@@ -228,9 +233,8 @@ One pass per template: `/\{\{|\{([a-z]+)\}/g`.
 | `{time}` | `HH:MM` |
 
 - `{{` → a literal `{`. A bare `}` is literal.
-- An unknown name → `TypeError` naming the offending token and listing the valid
-  set. Silently stamping the literal text `{pages}` onto 400 pages is a bad,
-  silent failure discovered only when someone opens the PDF.
+- An unknown lowercase name such as `{pages}` raises `TypeError`.
+  Mixed case and digits fall outside the matcher and remain literal.
 - `{bates}` outside `AddBatesNumbering` → the same `TypeError` (no counter in
   scope).
 - `{date}`/`{time}` are computed **once per call**, not per page: a long run must
@@ -247,16 +251,16 @@ separate means neither surprises anyone.
 - Page *i* of the selection (0-based) gets `start + step * i`.
 - `digits` is a **minimum** width, matching `padStart` semantics everywhere else.
   Overflow widens rather than throwing: with `digits: 3`, `999` is followed by
-  `1000`. Never loses information.
+  `1000`. Keep `start + step * selected.length` within the safe integer
+  range to [avoid repeated numbers](../notes/2026-12-19-interactive-actions-and-stamps.md#verify-page-decoration)
+  (`vu2a`).
 
 ## Errors and atomicity
 
-**All validation happens before any mutation.** Options are normalized once up
-front, `pages` is resolved and bounds-checked up front, and every template is
-token-scanned up front. Those are the only failure modes, so a call either
-stamps every selected page or throws having touched nothing — never a
-half-watermarked 400-page document. This is why token validation is eager rather
-than lazy per page.
+The methods check placement, page selection and template names before
+drawing. A bad token in the last nonempty cell leaves earlier cells
+unstamped. An empty set of bands returns before page selection.
+These checks do not provide rollback for errors during drawing.
 
 - `TypeError` — malformed options, unknown tokens, neither-or-both of
   `text`/`image`.
@@ -277,7 +281,17 @@ mixed page sizes, and `/PageLabels`.
 - Whitespace tolerance; normalization (ascending, deduped).
 - `TypeError` on malformed input; `RangeError` on out-of-bounds.
 
-**`test/decorate.test.ts`**
+**Decoration tests**
+
+Run `npm test -- test/decorate- test/pagerange.test.ts`. Start with
+[template expansion](../../../test/decorate-tokens.test.ts),
+[band cells](../../../test/decorate-headerfooter.test.ts),
+[Bates numbering](../../../test/decorate-bates.test.ts) and
+[watermark text](../../../test/decorate-watermark.test.ts). Compare
+[visual anchors](../../../test/decorate-geometry.test.ts) and
+[image placement](../../../test/decorate-image.test.ts) with the
+[reopened pages](../../../test/decorate-roundtrip.test.ts).
+
 - *Tokens:* each token resolves; `{{` escapes; unknown name throws; `{bates}`
   rejected outside Bates; `{date}` identical across all pages.
 - *Bates:* `start`/`step`/`digits`; overflow widens (`999` → `1000`); a subset

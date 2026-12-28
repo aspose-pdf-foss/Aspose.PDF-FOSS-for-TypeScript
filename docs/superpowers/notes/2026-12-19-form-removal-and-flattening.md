@@ -158,6 +158,30 @@ stale `/OBJR`. The number tree stays untouched. A missing mapping also
 prevents retagging. Include an untagged input to check that flattening
 does not create a structure tree.
 
+### Check object keys after removal
+
+Run the [two-note example](../../../README.md#remove-one-of-two-tagged-annotations)
+and keep both `/StructParent` values. After a full save the first key
+is absent, the second resolves to `Annot` and only one `/Text` dictionary
+survives. Removing the only child from a single-note branch also prunes
+its newly empty `Document` ancestor. A previously empty `Sect` sibling
+survives and keeps that ancestor in place.
+
+Repeat with one note and inspect the indexes independently of `/K`.
+In each case below the note and its `/OBJR` disappear on removal,
+but a detached structure element is still reachable.
+
+| Change before removal | Result after saving and reopening |
+|---|---|
+| Assign the note to `Annot`, then `Note` | The last key disappears. `ElementForObject(0)` still returns the first owner (`dwfu`). |
+| Move the original `/Nums` into an indirect leaf with `/Limits [0 0]` under `/ParentTree /Kids` | `ElementForObject(0)` still returns `Annot` (`xlz5`). |
+| Give `Annot` the ID `tag1` and register it in the `/IDTree` with [`registerStructIds`](../../../src/structwrite.ts) | The object key clears, but `tag1` still points to an `Annot` without `/K` (`cl32`). |
+
+For a widget, removing only the page annotation can leave its dictionary
+in the field tree with the old `/StructParent`. Use `Form.RemoveField`
+to remove the whole field. [Check page membership](2026-12-19-document-timestamps-and-fields.md#check-field-names-and-page-membership)
+before filling a surviving signature field.
+
 ### Compare the saved widget and its tag
 
 For `4dqa`, start each pass from the same [Applicant PDF](../../../README.md#remove-or-flatten-a-tagged-widget).
@@ -266,6 +290,36 @@ expect no further removals. Compare with `dr: false` on a fresh copy.
 - For changes to [the scan](../../../src/drprune.ts), use the
   [parse count test](../../../test/drprune-parse-once.test.ts) to ensure
   shared appearances and retained streams are parsed once per pass.
+
+### Measure default resource pruning
+
+Open [`buildDrPdf()`](../../../test/helpers/build-dr-pdf.ts) and run
+`Optimize({ fonts: false, dedup: false, compress: false })`. Save with
+`incremental: false`, reopen and inspect `/AcroForm /DR`. The form,
+field and widget default appearances keep `Helv`, `HeBo` and `TiRo`
+respectively. The page still extracts as `page text`.
+
+| Removed names | Raw bytes freed | Reason |
+|---|---:|---|
+| `Font/TiBo` | 600 | Its font program becomes unreachable. |
+| `XObject/Im0` | 300 | No retained object uses the image. |
+| `Font/Shared` | 0 | The page still reaches the 400-byte program. |
+| `Font/TiIt`, `Font/Helv2`, `ExtGState/GS0` | 0 | Removing these entries frees no stream payload. |
+
+Both `dr.bytesSaved` and the isolated pass total were 900. The full
+file shrank by 1,953 bytes. A second pass removed nothing. Repeat with
+one builder option at a time. `freeText` keeps `TiIt`, `apNoResources`
+keeps `Helv2` and `apUsesExtGState` keeps `GS0`. Each leaves five
+removals and the same 900 bytes. With `badAp` or `xfa`, expect a skip
+reason, no removals and zero savings. The XFA full rewrite still changed
+the file size by two bytes.
+
+To check `a65n`, use `apNoResources: true` and add
+`/Properties << /P1 << /MCID 2 >> >>` to `/DR`. Prefix the `name`
+field's normal appearance with `/Span /P1 DP`. Save and reopen before
+running the isolated pass. It removes `Properties/P1` while leaving the
+point in the appearance. Substitute `/Span /P1 BDC EMC` and the name
+survives. Disable pruning with `dr: false` when the point needs this name.
 
 ### Compare shared font dictionaries
 

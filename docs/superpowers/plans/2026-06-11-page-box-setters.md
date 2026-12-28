@@ -5,6 +5,8 @@
 > and [a null entry with an omitted key](../notes/2026-12-19-page-layout-and-output.md#null-page-boundaries).
 > For the shared validator's sparse array limitation (`5q9q`), see
 > [the print boundary checks](../notes/2026-12-19-composition-and-navigation.md#print-boundary-checks).
+> Follow [the crop checks](../notes/2026-12-19-page-layout-and-output.md#check-what-a-crop-changes)
+> through text extraction, image decoding and redaction (`ejfh`).
 
 > **For agentic workers:** REQUIRED SUB-SKILL: Use superpowers:subagent-driven-development (recommended) or superpowers:executing-plans to implement this plan task-by-task. Steps use checkbox (`- [ ]`) syntax for tracking.
 

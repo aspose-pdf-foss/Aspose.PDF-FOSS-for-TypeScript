@@ -11,10 +11,12 @@ typed accessors for subtypes previously accessed through `Annotation.Dict`.
 1. **This spec — simple shapes: Line, Square, Circle.** They share a small,
    self-contained appearance vocabulary (stroke, fill, one Bézier ellipse, a
    couple of arrowhead paths).
-2. Path shapes: Polygon, Polyline, Ink (multi-vertex / multi-stroke paths).
+2. [Polygon, Polyline and Ink](2026-07-03-typed-polygon-polyline-ink-annotations-design.md) (`g6p`) support vertex lists and freehand strokes.
 3. [FreeText and Popup](2026-07-03-typed-freetext-popup-annotations-design.md) (`ur5`). The parent draws the box and leader. The viewer manages the popup.
 
-Sub-issues 2 and 3 are filed as follow-ups and are out of scope here.
+All three passes shipped. [Compare simple shapes after saving](../notes/2026-12-18-authoring.md#compare-shape-properties-and-appearances)
+and use the [public example](../../../README.md#edit-rectangles-ellipses-and-lines)
+for the current editing API.
 
 ## Scope
 
@@ -22,26 +24,27 @@ Add typed handle classes, `Page.Add*` create APIs, live accessors, and generated
 `/AP /N` appearance streams for `/Line`, `/Square`, and `/Circle`, mirroring the
 existing Text/Stamp/Markup patterns. Tests + fixtures per subtype. README updated.
 
-Non-goals: Polygon/Polyline/Ink/FreeText/Popup (later sub-issues); measurement
-lines (`/Line` `/Measure`, captions); dashed/cloudy border styles (`/BS /D`,
-`/BE`) — border is a solid width only.
+Subsequent work added [dashes and leaders](../../../README.md#style-review-annotations)
+and [measurement metadata](../../../README.md#set-annotation-measurements).
 
 ## Handle classes (`src/annotation.ts`)
 
-### `SquareCircleAnnotation extends Annotation`
+### `SquareCircleAnnotation extends DrawingAnnotation`
 Shared by both `/Square` and `/Circle` (as `MarkupAnnotation` covers four
 subtypes). Accessors:
 - `ShapeType`: `'square' | 'circle'` derived from `/Subtype`.
 - `InteriorColor`: `/IC` as `[r,g,b]` in 0..1, or `undefined`. Setter validates
-  components in 0..1; `undefined` deletes `/IC`.
+  components in 0..1. `undefined` deletes `/IC`. Call `RegenerateAppearance()`
+  to replace the saved artwork after either change.
 - `BorderWidth`: `/BS /W` number; getter returns the resolved width (default 1
   when absent); setter writes `/BS << /Type /Border /W n >>`, validating a
   non-negative finite number.
 
-### `LineAnnotation extends Annotation`
+### `LineAnnotation extends MeasuredAnnotation`
 Accessors:
 - `Line`: `/L` as `[x1,y1,x2,y2]`, or `undefined` when missing/malformed.
-  Setter validates 4 finite numbers.
+  Assign four finite coordinates to recompute bounds and redraw.
+  Clearing `/L` can leave the earlier drawing in place (`xpvl`).
 - `BorderWidth`: `/BS /W`, as above.
 - `LineEndings`: `/LE` as `[start, end]` of `LineEnding`; `undefined` when
   absent. Setter validates both names against the supported set.
@@ -60,9 +63,13 @@ Thin `Page` wrappers (as with `AddStamp`/`AddHighlight`) delegating to
 `addLine`/`addSquare`/`addCircle` in `annotation.ts`.
 
 ```ts
-export type LineEnding = 'None' | 'OpenArrow' | 'ClosedArrow' | 'Circle' | 'Square';
+// Module-local ending type in src/annotation.ts
+type LineEnding = 'None' | 'OpenArrow' | 'ClosedArrow' | 'Circle' | 'Square';
 
-export interface LineOptions {
+export interface LineOptions extends DrawingBorderOptions {
+  popup?: PopupSpec;
+  measure?: RectilinearMeasure;
+  leaderLineLength?: number;
   line: [number, number, number, number]; // endpoints x1,y1,x2,y2 (sets /L)
   color?: [number, number, number];        // stroke /C, default black [0,0,0]
   width?: number;                          // /BS /W, default 1
@@ -72,7 +79,8 @@ export interface LineOptions {
   opacity?: number;                        // /CA, 0..1
 }
 
-export interface SquareCircleOptions {
+export interface SquareCircleOptions extends DrawingBorderOptions {
+  popup?: PopupSpec;
   rect: [number, number, number, number];
   color?: [number, number, number];       // border /C, default black [0,0,0]
   fill?: [number, number, number];         // interior /IC, optional (omitted → no fill)
@@ -82,34 +90,34 @@ export interface SquareCircleOptions {
 }
 ```
 
-`Page.AddLine(opts): LineAnnotation`,
-`Page.AddSquare(opts): SquareCircleOptions → SquareCircleAnnotation`,
-`Page.AddCircle(opts): SquareCircleAnnotation`.
+`Page.AddLine(opts: LineOptions): LineAnnotation`,
+`Page.AddSquare(opts: SquareCircleOptions): SquareCircleAnnotation`,
+`Page.AddCircle(opts: SquareCircleOptions): SquareCircleAnnotation`.
 
-Validate-before-attach: every input is validated before any object is allocated
-or attached to `/Annots` (matching `addStamp`/`addMarkup`).
+Use dense coordinate arrays. [Sparse drawing inputs](../notes/2026-12-18-authoring.md#check-path-inputs)
+can bypass validation (`u5hi`).
 
 ## Appearance generation
 
-New helpers in `annotation.ts`, reusing `buildAppearanceXObject`, `installAP`,
-`WidgetGeom`, and the `/GS0` ExtGState opacity path already used by `addMarkup`
-(when `opacity < 1`, prepend `/GS0 gs` and register a `ca`/`CA` ExtGState in the
-form's `/Resources`).
+[`annotation.ts`](../../../src/annotation.ts) stores the live properties.
+[`annotdraw.ts`](../../../src/annotdraw.ts) draws the normal appearance
+and installs opacity resources when needed.
 
 ### Square
 `/Rect` is used as given. The stroked rectangle is inset by half the border width
-so the stroke stays inside `/Rect`; the inset is recorded in `/RD`
+so the stroke stays inside `/Rect`. At creation the inset is recorded in `/RD`
 (`[dx dx dx dx]`). Body: optional `r g b rg` (fill) + `r g b RG w` (stroke) +
 `x y w h re` + `B` (fill+stroke) / `S` (stroke only) / `f` (fill only, width 0).
 
 ### Circle
 Ellipse inscribed in the same inset rect, drawn with 4 Bézier curves
-(κ = 0.5523). Same fill/stroke selection as Square.
+(κ = 0.5523). Same fill/stroke selection as Square. Changing the width
+on either shape redraws the path but can leave the original `/RD` (`f1ej`).
 
 ### Line
-`/L` holds the true endpoints in page space. `/Rect` is derived from the endpoint
-bounding box padded by `margin = max(width, endingSize)` (as markups derive
-`/Rect` from `/QuadPoints`). Endpoints are translated into form space
+`/L` holds the true endpoints in page space. `/Rect` includes the original
+and leader-offset endpoints. Padding is `max(width, 1)` without endings
+and `max(8, 3 * width)` with endings. Endpoints are translated into form space
 (`/BBox [0 0 w h]`). The segment is stroked p1→p2; arrowheads/shapes for
 `startEnding`/`endEnding` are drawn oriented along the line direction:
 - `OpenArrow`: two stroked barbs forming a "V".
@@ -128,24 +136,22 @@ page with a `/Square` (with `/IC`, `/BS`), a `/Circle`, and a `/Line`
 `test/annotation.test.ts` additions:
 - **Read model:** typed handles from `Page.Annotations`; `ShapeType`,
   `InteriorColor`, `BorderWidth`, `Line`, `LineEndings` read correctly.
-- **Setters:** round-trip `InteriorColor`, `BorderWidth`, `Line`, `LineEndings`;
-  `undefined`/out-of-range rejected with `TypeError`.
+- **Setters.** Check valid property changes, removing the fill or endings
+  with `undefined` and rejecting invalid colour components and ending names.
 - **Create:** `AddSquare`/`AddCircle`/`AddLine` attach a well-formed dict to
   `/Annots` with `/Type /Annot`, correct `/Subtype`, `/Rect`, default `/F` print,
   and an installed `/AP /N` Form XObject.
 - **Appearance sanity:** decoded `/AP /N` content stream contains the expected
   ops (`re`/`B` for Square, Bézier `c` ops for Circle, `m`/`l`/`S` + arrowhead
   path for Line); `/GS0 gs` present when `opacity < 1`.
-- **Validate-before-attach:** invalid inputs throw before `/Annots` grows.
+- **Validation.** Check invalid coordinates and styles before attachment.
+  Include sparse input separately (`u5hi`).
 
 Run `npm run typecheck` and `npm test` green before closing.
 
 ## Docs (`README.md`)
 
-- Add `AddSquare`/`AddCircle`/`AddLine` usage to the annotations example and the
-  API-overview table.
-- Extend the typed-handle paragraph with `SquareCircleAnnotation`
-  (`ShapeType`/`InteriorColor`/`BorderWidth`) and `LineAnnotation`
-  (`Line`/`LineEndings`/`BorderWidth`).
-- Update the Limitations note to list only the still-unmodeled subtypes:
-  FreeText, Ink, Polygon/Polyline, Popup.
+The [annotation overview](../../../README.md#create-and-search-annotations)
+links all three groups of typed handles. Compare [path editing](../../../README.md#edit-polygons-polylines-and-ink)
+and [FreeText with a popup](../../../README.md#add-a-freetext-callout-and-popup)
+with the simple shape example.

@@ -1715,7 +1715,9 @@ export class Document {
   }
 
   /** The interactive form (AcroForm) fields, rebuilt from the live catalog on
-   *  each access. A document without /AcroForm yields a Form with no Fields. */
+   *  each access. A document without /AcroForm yields a Form with no Fields.
+   *  Look up terminal fields by exact full name. Reacquire the form after
+   *  a different handle changes password masking. */
   get Form(): Form {
     return new Form(this);
   }
@@ -1754,6 +1756,8 @@ export class Document {
   }
 
   /** Export current AcroForm values as FDF. XFA datasets are separate. Pass
+   *  `includeEmpty: true` to send unchecked boxes as /Off. Otherwise
+   *  their current state on the receiving form survives import. Pass
    *  `{ annotations: true }` to include supported annotations, assigning
    *  missing /NM names in the source. Assign distinct names on each page
    *  before export because generated names can collide with existing ones.
@@ -1763,7 +1767,8 @@ export class Document {
     return writeFdf(collectFormData(this, opts));
   }
 
-  /** Export AcroForm values as XFDF. With `annotations: true`, include
+  /** Export AcroForm values as XFDF. Set `includeEmpty: true` to send
+   *  unchecked boxes as Off. With `annotations: true`, include
    *  supported annotations and assign missing /NM names in the source.
    *  Assign unique names per page before export. XFDF carries reply targets
    *  but omits /RT, /State and /StateModel. Use {@link ExportFdf} for groups
@@ -1777,8 +1782,11 @@ export class Document {
     return writeXfdf(collectFormData(this, opts));
   }
 
-  /** Apply FDF values by full field name. Check skipped for missing
-   *  fields and rejected values. Other accepted changes stay in place.
+  /** Apply FDF values by full field name. Check skipped for unknown
+   *  names and rejected values. Other accepted changes stay in place.
+   *  Fields omitted from the data keep their values and appear in
+   *  neither report list. A checkbox reads any nonempty state except
+   *  Off as checked.
    *  FDF reads string-valued /RV. For rich text, check RichTextValue and
    *  call Form.GenerateAppearances() after import to refresh the display.
    *  On a hybrid form, use {@link SetXfaDatasetValue} separately for XFA.
@@ -1793,6 +1801,8 @@ export class Document {
   }
 
   /** Import AcroForm values from XFDF, leaving XFA packets unchanged.
+   *  Omitted fields keep their values. Use the checkbox state Off to
+   *  clear a check mark. The string "false" checks the box.
    *  For rich text, check RichTextValue and call Form.GenerateAppearances()
    *  after import to refresh the display before saving.
    *  With `annotations: true`, reads normal appearances encoded as PDF fragments
@@ -1992,17 +2002,20 @@ export class Document {
     return taggedXml(this);
   }
 
-  /** Export all pages as reflowable HTML by default. Detected vector plots
-   *  become PNG crops in display orientation. Path grouping runs only on
-   *  unstructured pages. A tagged figure can also use
+  /** Export all pages as reflowable HTML by default. A partial structure
+   *  tree can omit untagged text-only pages. Compare their text with fixed
+   *  output. Inferred headings can include decorative watermarks.
+   *  Detected vector plots become PNG crops in display orientation.
+   *  Path grouping runs only on unstructured pages. An inferred plot
+   *  selects page-by-page processing. A tagged figure can also use
    *  its marked images and describes the first exportable part. If none
    *  can be encoded, an img with alt alone can remain. A tagged table can
    *  identify its page through its cells. If only a paragraph or span
    *  inside a cell identifies the page, the table can be omitted.
    *  A border alone supplies no table structure on an untagged page.
-   *  Fixed mode preserves page positions and supports fillable controls.
-   *  Use `fragment: true`
-   *  for body markup without CSS or {@link ToHtmlBundle} for separate assets.
+   *  Fixed mode positions spans in drawing order over each page's
+   *  backdrop and supports fillable controls. Use `fragment: true` for
+   *  body markup without positioning CSS or {@link ToHtmlBundle} for separate assets.
    *  See {@link HtmlOptions} for backdrop and form behaviour. */
   ToHtml(options?: HtmlOptions): string {
     return renderDocumentToHtml(this, options);
@@ -2077,8 +2090,9 @@ export class Document {
    *
    *  `pages` accepts a 1-based list or a range such as `"1-5,8,12-"` and
    *  defaults to all pages. Selections are sorted and deduplicated.
-   *  An empty selection throws TypeError. An out-of-range page throws
-   *  RangeError. Each selected page contributes one frame at its rendered
+   *  An empty selection throws TypeError. Out-of-range pages normally
+   *  throw RangeError. A zero range endpoint such as '1-0' currently
+   *  throws TypeError. Each selected page contributes one frame at its rendered
    *  pixel dimensions. All frames are held until the file is encoded.
    *
    *  One compression applies to every frame. Deflate is the default.
@@ -2211,7 +2225,9 @@ export class Document {
    *  PDF/UA (ISO 14289). `part` selects the standard: 1 (the default, ISO
    *  14289-1) or 2 (ISO 14289-2, the PDF 2.0 sibling). Both report
    *  UntaggedContent once per affected page for unmarked text, images,
-   *  fills or strokes. Inspect Warnings even when Passed is true. Without
+   *  fills or strokes. A hidden layer can contribute a path. A clip alone
+   *  and direct shading paint (sh) do not trigger this check.
+   *  Inspect Warnings even when Passed is true. Without
    *  a structure tree the check returns a Tagged error immediately. */
   ValidatePdfUa(part: PdfUaPart = 1, options: OperationControlOptions = {}): ValidationReport {
     return runOperation('ValidatePdfUa', options, (context) => validatePdfUaSteps(this, this.catalog(), part, context));
@@ -2345,7 +2361,9 @@ export class Document {
    *  literal pdfxid prefix. Compare {@link GetXmpValue} for other bindings.
    *  They check embedded file streams, annotation placement and selected
    *  JPEG 2000 container fields. A bare codestream can decode successfully
-   *  and still produce a JPEG2000 error. */
+   *  and still produce a JPEG2000 error. Inspect Errors and Warnings
+   *  separately. A passing report covers only the implemented rules.
+   *  The legacy optional-content check looks for catalog /OCProperties. */
   ValidatePdfX(level: PdfXLevel, options: OperationControlOptions = {}): ValidationReport {
     return runOperation('ValidatePdfX', options, (context) => validatePdfXSteps(this, this.catalog(), level, context));
   }
@@ -2386,6 +2404,10 @@ export class Document {
   }
 
   /** Apply PDF/X repairs in place and revalidate before the next Save().
+   *  Even a failed conversion can change the document. For X-1a or X-3,
+   *  set `preserve: ['optionalContent']` to report remaining layers or flatten
+   *  the intended view first. Dropping /OCProperties can expose hidden
+   *  drawings (y9pg). Reopen and check the rendered output and warnings.
    *  Inspect `unresolved` for remaining errors, such as live transparency
    *  on legacy targets, missing fonts or incompatible raster colours.
    *  '4' and '4p' keep attachments and JPEG 2000 images. Missing embedded
@@ -4085,7 +4107,10 @@ export class Document {
    *  `subFilter` selects `adbe.pkcs7.detached` (CMS, default) or
    *  `ETSI.CAdES.detached` (PAdES — adds the ESS signing-certificate-v2 attr).
    *  With PAdES, Sign and Certify can include a commitment type and structured
-   *  signer location via `opts.cades`. Read both with {@link VerifySignatures}. */
+   *  signer location via `opts.cades`. Read both with {@link VerifySignatures}.
+   *  Reopen and require a report for the expected field. A direct AcroForm
+   *  with direct Fields can lose a new field while retaining its page widget
+   *  in the incremental revision (d2ez). */
   async Sign(signer: Signer, opts: SignOptions = {}): Promise<void> {
     await this.signWithOptions(signer, opts, undefined);
   }
@@ -4442,9 +4467,13 @@ export class Document {
 
   /** Append an RFC 3161 document timestamp to an existing PDF with pages.
    *  A matching `fieldName` fills an eligible empty signature field in place.
-   *  Otherwise a new invisible widget goes on the first page. The provider
+   *  An ineligible match throws. An unmatched name creates an invisible
+   *  widget on page one. Verify the prepared widget is in the page's
+   *  /Annots, since a surviving /P alone can pass lookup. The provider
    *  receives a DER request for the digest of the covered byte ranges.
-   *  Obtain the result with {@link Save} or {@link WriteTo}. Check the token
+   *  Obtain the result with {@link Save} or {@link WriteTo}. Reopen and
+   *  confirm the named field owns the saved page widget. A direct AcroForm
+   *  with direct Fields can lose a new field (d2ez). Check the token
    *  with {@link VerifyDocumentTimestamps} and the structural PAdES level
    *  of approval or certification signatures with {@link VerifySignatures}. */
   async AddDocumentTimestamp(tsa: TimestampProvider, opts: DocumentTimestampOptions = {}): Promise<void> {
@@ -5020,6 +5049,8 @@ export class Document {
    *  touched object number in `touched`; returns the widget's ref. Shared by
    *  {@link installSignatureField} and {@link AddDocumentTimestamp}.
    *
+   *  This appends a root field. Filling an existing field bypasses this
+   *  allocation and preserves its page and rectangle.
    *  The bootstrap itself is the same one field creation uses. What is signing-
    *  specific is only the delta bookkeeping — which the shared helpers take as
    *  an optional `touched` set — and `/SigFlags`. */
@@ -5125,7 +5156,8 @@ export class Document {
     };
   }
 
-  /** @internal Zero-based page index from /P, or by membership in /Annots. */
+  /** @internal Zero-based page index. A resolved /P takes precedence and
+   *  can survive detachment (p8jj). Only the fallback checks /Annots. */
   annotationPageIndex(annotation: PdfDict): number | undefined {
     const p = annotation.get('P');
     if (isRef(p)) {
@@ -5147,9 +5179,9 @@ export class Document {
 
   /** Fill a prepared signature field: point its /V at the value dict, draw a
    *  visible appearance into its widget when asked, and raise /SigFlags to
-   *  SignaturesExist | AppendOnly. Records every changed object for the
-   *  incremental delta — the field, its widget (when separate), /AcroForm and
-   *  whatever the appearance allocated. */
+   *  SignaturesExist | AppendOnly. The delta tracks the field, separate
+   *  widget, indirect /AcroForm and objects allocated for the appearance.
+   *  A direct form can retain stale flags after reopening (d2ez). */
   private fillSignatureField(
     target: SignTarget, sigRef: PdfRef, opts: SignOptions, certificate: Uint8Array, signingTime: Date,
   ): Set<number> {
@@ -5170,7 +5202,7 @@ export class Document {
   /** The half of filling a prepared field that a signature and a document
    *  timestamp share (`puep.5`): point `/V` at the value dict and raise
    *  `/SigFlags` to SignaturesExist | AppendOnly, recording the field, its
-   *  widget (when separate) and `/AcroForm` for the incremental delta. One
+   *  widget (when separate) and indirect `/AcroForm` for the incremental delta. One
    *  helper, so the two fill paths cannot come to disagree about either. */
   private fillFieldValue(target: SignTarget, valueRef: PdfRef): Set<number> {
     const touched = new Set<number>();
@@ -5567,6 +5599,8 @@ export class Document {
    *  for page geometry and tagging, and `HtmlFlowOptions` for fonts, images
    *  and interactive controls. Returns the new pages, `skipped` rendering
    *  reports including placement decisions and `unsupported` CSS declarations.
+   *  Even with empty reports, check line breaks and link rectangles on
+   *  the saved pages when matching a particular print layout.
    *
    *  An explicit title takes precedence over the HTML `<title>`. When a
    *  title is available, set PDF /Info /Title, XMP dc:title and the viewer's
@@ -6282,9 +6316,11 @@ export class Document {
 
   /** Stamp a repeating text or image watermark across a page range. Provide
    *  exactly one of `text` or `image`. Text may carry `{page}`/`{total}`/
-   *  `{label}`/`{date}`/`{time}` tokens, resolved per page. Positioning presets
+   *  `{label}`/`{date}`/`{time}` tokens. The local date and time are captured
+   *  once per call. Repeated pages receive one stamp. Positioning presets
    *  anchor to the page as displayed, so a stamp lands correctly (and upright)
-   *  regardless of /Rotate. Defaults to a 30%-opacity diagonal underlay. */
+   *  regardless of /Rotate. Defaults to a 30%-opacity diagonal underlay.
+   *  Use mode: 'overlay' over opaque artwork and artifact: true for decoration. */
   AddWatermark(opts: WatermarkOptions): void {
     addWatermark(this, opts);
   }
@@ -6293,16 +6329,18 @@ export class Document {
    *  three cells (`left`/`center`/`right`), and each cell may carry
    *  `{page}`/`{total}`/`{label}`/`{date}`/`{time}` tokens, resolved per page —
    *  e.g. `{ footer: { center: 'Page {page} of {total}' } }`. Cells anchor to the
-   *  page as displayed, so they stay upright regardless of /Rotate. */
+   *  page as displayed, so they stay upright regardless of /Rotate.
+   *  Each nonempty cell draws independently. Use {@link AddBatesNumbering}
+   *  for the `{bates}` token. */
   AddHeaderFooter(opts: HeaderFooterOptions): void {
     addHeaderFooter(this, opts);
   }
 
   /** Stamp a Bates sequence across a page range (bottom-right, `{bates}`, 10pt
-   *  by default). The counter follows the selection, not the page number, so a
-   *  subset numbers contiguously from `start`. `digits` is a minimum width: a
-   *  number that outgrows it simply widens. Returns the next unused number, so a
-   *  sequence chains across a document set:
+   *  by default). Each distinct selected page consumes one counter in ascending
+   *  page order. `digits` is a minimum width. Returns `start + step * count`
+   *  for chaining. Keep this value within the safe integer range to avoid
+   *  duplicate numbers. For example,
    *  `let n = 1; for (const d of docs) n = d.AddBatesNumbering({ start: n });` */
   AddBatesNumbering(opts: BatesOptions = {}): number {
     return addBatesNumbering(this, opts);

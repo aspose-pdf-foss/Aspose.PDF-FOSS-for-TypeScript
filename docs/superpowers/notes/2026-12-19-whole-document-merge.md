@@ -144,6 +144,28 @@ descriptor release and staging cleanup. Race an exclusive write with
 another creator and verify the winning bytes. See [publication tests](../../../test/async-sink-output.test.ts)
 and [signed save boundaries](2026-12-16-signed-saves-and-file-output.md).
 
+### Merge the same file twice
+
+For `hkyg`, give [`mergePdfFiles`](../../../README.md#merge-pdf-files-on-disk)
+the same input path twice and a distinct, unused output. Use one Letter
+page containing `Start`, a named destination `intro`, a bookmark to it
+and a `file.txt` attachment. Use the [padding helper](../../../test/merge-pdf-files.test.ts)
+to put `startxref` at the end of the requested file size. Count calls
+to `Document.openMergeInput` in the test harness to identify the path.
+
+| Size per entry | Combined bytes | `compressed` | File-backed opens |
+|---:|---:|---|---:|
+| 33,554,431 | 67,108,862 | `false` | 0 |
+| 33,554,432 | 67,108,864 | `false` | 2 |
+| 33,554,432 | 67,108,864 | `true` | 0 |
+
+All three outputs reopened with two pages containing `Start`. The
+bookmarks named `intro` and `intro_2` as their respective targets.
+`ValidateNavigation().Issues` was empty. Both ordinary writes reported
+the same progress phases, so progress alone cannot establish which
+readers were used. Compare [TIFF selection](2026-12-18-raster-output.md#verify-selected-frame-order),
+which collapses repeated page numbers.
+
 ## Focused tests
 
 ```sh

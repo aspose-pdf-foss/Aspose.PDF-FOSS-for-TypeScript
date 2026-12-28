@@ -52,14 +52,44 @@ uses the print-media DOM box plus paper margins. Chrome's PDF can lose the
 offset for explicit grid lines. Keep this difference separate from the
 corrected leading margin in the automatic-line control.
 
+## Check the invoice header and link
+
+Run the [invoice](../../../README.md#lay-out-an-invoice-with-flex-and-grid)
+with `PageFormat.A4` and the default fonts. Read `GetTextFragments()` and
+the first page's `LinkAnnotation` after reopening. Coordinates are in
+PDF points. The two amount fragments both start at x ≈ 372.667.
+
+| Change from the example | First line | Link x range | Link bottom |
+|---|---|---|---:|
+| None | `Invoice 42 June` | 82–153.664 | 706.196 |
+| Remove `translateX(4pt)` | `Invoice 42 June` | 78–149.664 | 706.196 |
+| Remove `white-space: nowrap` | `Invoice June` | 82–153.664 | 691.796 |
+
+The last row reproduces `i2p3`. The number drops one line (14.4 pt)
+even though June starts at x = 495.004 and the complete label fits
+between x = 78 and 130.332. All three runs report empty `skipped` and
+`unsupported` arrays. The XYZ destination stays on page 2 at (78, 755.06).
+
+In the [float example](../../../README.md#print-html-with-page-breaks-and-local-links),
+compare the x positions of the float (72), the text beside it (151)
+and the cleared paragraph (84). Clearing restores the section's
+padded left edge. The link starts at 188.992 and targets page 2.
+
 ## Filing and export scope
 
 The [filing regression](../../../test/html-filing-import.test.ts) uses
 small inputs. For the full comparison follow the [measurement procedure](2026-12-09-rrd-filing-fidelity.md).
-Keep the original settings as a control (352 pages). With generic serif
-mapped to Times New Roman and the body at 466.50 pt, compare all 243
-section spans, the 340-page total and local destinations. A matching
-page count alone can hide a section shifted by one page.
+The recorded runs isolate the effect of font metrics and available width.
+
+| Generic serif | Body width | Pages | Section spans matching Chrome |
+|---|---:|---:|---:|
+| Times-Roman | 466 pt | 352 | 231/243 |
+| Times New Roman | 466 pt | 344 | 239/243 |
+| Times-Roman | 466.50 pt | 347 | 236/243 |
+| Times New Roman | 466.50 pt | 340 | 243/243 |
+
+All four runs retained the 242 breaks, 243 section starts and
+356 local jumps. A matching total can hide a shifted section.
 
 C6 concerns [fixed HTML export](../../../README.md#export-pdf-to-html).
 An embedded WOFF rule in exported HTML and an imported stylesheet font

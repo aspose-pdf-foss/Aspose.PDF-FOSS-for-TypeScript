@@ -126,7 +126,9 @@ export function parseDHT(data: Uint8Array, seg: number, segEnd: number, huffDC: 
   }
 }
 
-/** Read DAC selector/value pairs. DC value 0x31 means L=1 and U=3.
+/** Read DAC selector/value pairs. L occupies the low nibble, U the high.
+ *  The libjpeg-turbo fixture supplies explicit DC defaults (0x10, L=0,
+ *  U=1) for both tables. DC value 0x31 means L=1 and U=3.
  *  An AC value is the whole Kx byte. Test these fields independently
  *  because a sample that exposes swapped DC limits can miss an AC edit. */
 export function parseDAC(data: Uint8Array, seg: number, segEnd: number, dcCond: { L: number; U: number }[], acCond: { Kx: number }[]): void {
@@ -233,6 +235,8 @@ export function decodeJpegFrame(data: Uint8Array, limits: LoadLimits = LoadLimit
 }
 
 /** Reconstruct 8-bit component samples for rendering and partial redaction.
+ *  Grayscale gives one byte per pixel. A three-component 4:4:4 YCbCr
+ *  image gives interleaved RGB triples. Both omit block-edge padding.
  *  For 12-bit DCT input, assemble applies the level shift and clamps at
  *  source precision before discarding the low four bits of each sample.
  *  ImageInfo.Decode passes encoded JPEG data through separately. */

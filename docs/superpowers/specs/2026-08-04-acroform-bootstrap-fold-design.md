@@ -1,7 +1,9 @@
 # Folding attachSigWidget onto the shared AcroForm bootstrap
 
 > `jp31` · [Trace signature and timestamp widget updates](../notes/2026-12-19-document-timestamps-and-fields.md#follow-an-incremental-append).
-> Check indirect field and annotation arrays separately after reopening.
+> [Vary the form dictionary and both arrays independently](../notes/2026-12-19-document-timestamps-and-fields.md#compare-direct-and-indirect-form-objects).
+> A direct form can lose incremental changes (`d2ez`). Test preservation
+> of indirect `/SigFlags` during field creation separately (`lgjq`).
 
 Closes `jp31`, deferred from `dbpr.1`.
 
@@ -69,3 +71,6 @@ The container can be the root `/Fields` array or a parent's `/Kids`.
 `appendField` handles a new signature or timestamp widget at the root.
 [Filling a prepared field](../../../README.md#prepare-a-timestamp-field)
 sets its value without appending another field or annotation.
+New signing widgets bypass the ordinary path parser. [Check field names
+and page membership](../notes/2026-12-19-document-timestamps-and-fields.md#check-field-names-and-page-membership)
+for automatic names, dotted names and widgets removed from `/Annots`.

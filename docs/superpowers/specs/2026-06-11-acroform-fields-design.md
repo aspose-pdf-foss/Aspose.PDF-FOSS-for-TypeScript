@@ -12,19 +12,20 @@
 Read the `/Catalog /AcroForm` field tree, enumerate fields (name, type,
 value), and set values for text fields, checkboxes, radio groups, and
 choice fields. Values are written to the live field dicts so they survive
-`Save()`. Appearance streams are never regenerated; instead text/choice
-edits set `/NeedAppearances true`, and button edits flip widget `/AS` to
-an existing appearance state.
+`Save()`. The original implementation relied on `/NeedAppearances`.
+The [current API](../../../README.md#create-and-fill-acroform-fields)
+generates text and choice appearances and selects button states.
+See the [saved template checks](../notes/2026-12-18-form-template-editing.md#enumerate-and-fill-a-template).
 
 ## Scope
 
-- New module `src/form.ts` with `Form` and `Field` classes; `Document.Form`
-  getter; exports added to `src/index.ts`.
+- `src/form.ts` walks the tree and exposes `Form`. `src/formfield.ts`
+  implements `Field` and its subclasses. `Document.Form` builds a fresh view.
 - Settable: text (Tx), checkbox (Btn), radio group (Btn + radio flag),
   choice (Ch, single and multi-select).
 - Read-only enumeration for pushbuttons, signatures, unknown types
   (setter throws `UnsupportedFeatureError`).
-- Out of scope: appearance-stream generation, field creation/deletion,
+- Outside the original scope were appearance-stream generation, field creation/deletion,
   flattening, JavaScript/calculation actions, XFA (ignored when present),
   rich text (`/RV`), field flags API beyond what classification needs.
 
@@ -45,7 +46,7 @@ export class Field {
 }
 
 export class Form {
-  readonly Fields: Field[];                  // terminal fields, tree order
+  get Fields(): Field[];                     // terminal fields, tree order
   Get(fullName: string): Field | undefined;  // exact FullName match
 }
 
@@ -60,8 +61,8 @@ No `/AcroForm` in the catalog → a `Form` with `Fields: []`.
 ## Field-tree walk
 
 - Resolve catalog `/AcroForm` (dict, possibly via ref) → `/Fields` array.
-- Recurse over kids: a resolved dict kid **with `/T`** is a child field;
-  a kid **without `/T`** is a widget annotation of the current field.
+- Descend into child dictionaries with `/T`, `/Kids` or `/FT`. This also
+  covers unnamed groups. A widget alone contributes no field name.
 - A field whose kids are all widgets (or that has no kids) is **terminal**
   and becomes a `Field`. Non-terminal fields contribute only their name
   segment.
@@ -91,7 +92,8 @@ From inherited `/FT` and `/Ff` (default 0):
 - **text**: `/V` text string decoded with `decodePdfText`; `''` when
   absent or not a string.
 - **checkbox**: `true` iff `/V` is a name other than `Off`.
-- **radio**: the `/V` name string; `''` when absent.
+- **radio** returns the selected export when available, the state name
+  otherwise, or `''` for an absent selection. An explicit `Off` reads as `'Off'`.
 - **choice**: `/V` string → decoded string; `/V` array → `string[]` of its
   decoded string elements; `''` when absent.
 - **pushbutton / signature / unknown**: `/V` decoded when it is a string
@@ -105,36 +107,38 @@ pushbutton/signature/unknown throw `UnsupportedFeatureError`. Widgets of
 a field are the field dict itself when merged (the common single-widget
 case: the dict has `/Subtype /Widget`) or the `/Kids` entries otherwise.
 
-- **text** (`string`): `/V` ← `encodePdfText` string; set
-  `/NeedAppearances true` on the AcroForm dict.
-- **checkbox** (`boolean`): the widget's on-state is the first key of its
-  `/AP /N` dict that is not `Off` (fallback `Yes`). `true` → `/V` and
-  each widget `/AS` ← on-state name; `false` → `Off`. NeedAppearances is
-  NOT set (existing appearance states are reused).
-- **radio** (`string`): must equal `Off` or an on-state of at least one
-  kid widget, else `RangeError`. `/V` ← name; each kid widget `/AS` ← the
-  value when that widget has a matching `/AP /N` state, else `Off`.
-  NeedAppearances NOT set.
+- **text** takes a string, writes `/V` with `encodePdfText` and
+  regenerates the widget appearance.
+- **checkbox** takes a boolean. For `true`, `/V` uses the first widget's
+  marked state or `Yes`. Each `/AS` uses its own marked state if present
+  or falls back to the field's selection. For `false` all use `Off`.
+- **radio** takes `'Off'` or an export. The first matching export wins.
+  Without a local `/Opt`, the setter also checks normal appearance names.
+  It writes the selected state name to `/V` and sets each widget's `/AS`
+  to that state if present, or `Off`. An unknown answer throws `RangeError`.
 - **choice** (`string | string[]`): an array is allowed only when the
   multi-select flag (bit 22, 1<<21) is set, else `TypeError`. When `/Opt`
   exists and the field is not an editable combo (combo bit 18 (1<<17) +
   edit bit 19 (1<<18)), each value must be an `/Opt` export value, else
   `RangeError`. `/V` ← string or array of strings; any `/I` entry is
-  deleted (stale indices); set `/NeedAppearances true`.
+  deleted before the appearance is regenerated.
 
-Setting NeedAppearances writes the live resolved `/AcroForm` dict.
+A value edit leaves an existing `/NeedAppearances` flag alone.
+`Form.GenerateAppearances()` removes it. Reacquire the form after
+another handle changes the [password flag](../notes/2026-12-18-form-template-editing.md#verify-password-masking).
 
 ## Options getter
 
 - **choice**: `/Opt` entries; a `[export, display]` pair contributes its
   export (first) element; strings decoded; non-conforming entries skipped.
-- **checkbox / radio**: union of non-`Off` `/AP /N` keys across the
-  field's widgets, in widget order.
+- **checkbox / radio** return distinct exports in widget order. A button
+  `/Opt` string can differ from its corresponding marked state.
 - **other types**: `[]`.
 
 ## Error handling
 
-- Malformed tree nodes are skipped during enumeration, never thrown.
+- Enumeration skips unresolved and repeated nodes and enforces the
+  document's `maxNestingDepth` limit.
 - Setter validation errors (`TypeError`, `RangeError`,
   `UnsupportedFeatureError`) leave the document unmodified.
 - [Open encrypted forms](../../../README.md#open-encrypted-pdfs) with the
@@ -154,8 +158,8 @@ the parent.
 1. Enumeration lists all terminal fields with correct
    Name/FullName/Type/Value; `Form.Get` finds by FullName.
 2. Inherited `/FT`/`/V` resolve through the hierarchy (`parent.child`).
-3. Text set → value reads back; survives `Save()` + reopen;
-   `/NeedAppearances` is true.
+3. After a text edit and reopen, check `/V` and `/AP`. An initially
+   absent `/NeedAppearances` stays absent.
 4. Checkbox `true`/`false` → `/V` and `/AS` flip to `Yes`/`Off`;
    round-trips; NeedAppearances untouched by button-only edits.
 5. Radio set to each export value → `/V` set, the matching widget's `/AS`
@@ -165,6 +169,6 @@ the parent.
 7. Type mismatches throw `TypeError`; signature/pushbutton setters throw
    `UnsupportedFeatureError`.
 8. Document without `/AcroForm` → `Form.Fields` is `[]`.
-9. `Options` returns choice exports and checkbox/radio on-states.
+9. `Options` returns choice and button exports. Compare button state names separately.
 
 README gets a short Form usage section.

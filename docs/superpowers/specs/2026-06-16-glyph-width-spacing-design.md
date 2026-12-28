@@ -23,7 +23,7 @@ added after the original change.
 | Font | Lookup | If the entry is missing |
 |---|---|---|
 | Simple, `/Widths` present | `/FirstChar` plus the array index gives the byte code. Numeric values include zero. | Use the descriptor's explicit `/MissingWidth`, then a program advance, then zero. |
-| Simple, no `/Widths` array | Try the embedded program. | Use [Standard-14 widths](../../../README.md#check-standard-14-text-widths). Unknown face names fall back to Helvetica. A Latin code without a single WinAnsi mapping keeps the 500-unit estimate. |
+| Simple, no `/Widths` array | Try the embedded program. | Use [Standard-14 widths](../../../README.md#check-standard-14-text-widths). Unknown face names fall back to Helvetica. A Latin code without a single WinAnsi mapping keeps the [500-unit estimate](../notes/2026-12-19-proof-sheets-and-text.md#check-encoded-latin-advances) (`av7i`). |
 | Type 0 | Resolve the encoding CMap to a CID and read `/W` on the first descendant. | Use an explicit `/DW`, then a program advance, then 1,000 units. |
 
 For `/W [3 [1000] 5 6 400]`, CID 3 uses the array form. The inclusive

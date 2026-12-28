@@ -61,6 +61,8 @@ also exercise `image.Decode()` and clipped page rendering.
 For `ickw`, the [Java ImageIO strip](../../../test/fixtures/ccitt/PROVENANCE.md#independent-mixed-group-3-strip-ickw)
 checks ordinary, extended and chained makeup codes independently of the
 project's tables. Its 2D row encodes VR3, VL3, VR3, VL3 and V0.
+[Crop to the first changing edge](../notes/2026-12-17-scanned-images-and-embedded-fonts.md#crop-a-mixed-fax-strip)
+to check the three-pixel shift while retaining the full 618-byte stride.
 The [16-column tests](../../../test/ccitt.test.ts) check the exact bits
 for an inward shift of three pixels in one step and in two steps.
 Keep the hand-coded and generated cases for alignment, polarity, short

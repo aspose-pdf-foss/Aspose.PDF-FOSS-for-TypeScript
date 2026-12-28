@@ -1,5 +1,10 @@
 # PDF → HTML export Phase 2 (fixed mode) Implementation Plan
 
+> `ec5` · [Check upright and rotated baselines](../notes/2026-12-18-html-export.md#horizontal-text-placement).
+> Compare the next span's origin with the spacing inside the current
+> run (`wqde`). [The public example](../../../README.md#check-fixed-html-text-positions)
+> draws the lower line first.
+
 > Historical plan. The [font embedding follow-up](../specs/2026-07-16-html-font-embedding-design.md)
 > (`kkh`) added WOFF output to fixed mode.
 

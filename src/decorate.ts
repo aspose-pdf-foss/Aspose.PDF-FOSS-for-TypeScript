@@ -20,18 +20,19 @@ import { enc } from './serialize.js';
 import { isStream, type PdfRef } from './types.js';
 import { resolvePages } from './pagerange.js';
 
-/** Tokens callers may write in any decoration text. */
+/** Lowercase template names. Only AddBatesNumbering supplies a counter. */
 const TOKENS = ['page', 'total', 'label', 'bates', 'date', 'time'] as const;
 
 /** A fresh matcher each call: the regex is stateful under /g, so sharing one
  *  module-level instance between matchAll and replace would leak lastIndex. */
 const tokenRe = (): RegExp => /\{\{|\{([a-z]+)\}/g;
 
-/** @internal Throw a TypeError for any unknown token in `template`.
+/** @internal Throw a TypeError for an unknown lowercase token in `template`.
+ *  Mixed-case names and names containing digits remain literal.
  *  `allowBates` is false outside AddBatesNumbering, where no counter is in
  *  scope. Validation is eager — callers scan every template before touching a
  *  page — so a typo like {pages} cannot silently stamp literal text onto 400
- *  pages, and a throwing call leaves the document untouched. */
+ *  pages. A template error leaves the document untouched. */
 export function validateTemplate(template: string, allowBates: boolean): void {
   const valid: readonly string[] = TOKENS.filter((t) => t !== 'bates' || allowBates);
   for (const m of template.matchAll(tokenRe())) {
@@ -203,8 +204,8 @@ function artifactWrap(p: Placement): ((body: Uint8Array) => Uint8Array) | undefi
   return (b) => wrapPaginationArtifact(b);
 }
 
-/** @internal Validate a placement up front, before any page is touched, so a
- *  bad call cannot leave a half-decorated document. Returns `p` unchanged. */
+/** @internal Check the shared placement options before drawing.
+ *  Returns `p` unchanged. */
 export function normalizePlacement(p: Placement): Placement {
   if (!POSITIONS.includes(p.position))
     throw new TypeError(`position must be one of ${POSITIONS.join(', ')}`);
@@ -349,7 +350,8 @@ export function drawImageOnPages(
 export interface WatermarkOptions {
   /** Watermark text; may contain tokens ({page}, {total}, {label}, {date}, {time}). */
   text?: string;
-  /** Watermark image as encoded JPEG or PNG bytes. */
+  /** Encoded image such as JPEG or PNG. One call shares a single image
+   *  XObject across the selected pages, preserving its aspect ratio. */
   image?: Uint8Array;
   /** 1-based pages, or a range string like '1-5,8'. Default: every page. */
   pages?: number[] | string;
@@ -369,7 +371,8 @@ export interface WatermarkOptions {
   color?: [number, number, number];
   /** Inset in points for corner/edge presets. Default 36. */
   margin?: number;
-  /** Image width in points; default depends on the preset. Ignored for text. */
+  /** Image width in points. Defaults to 80% of the displayed diagonal,
+   *  half the displayed width at center or a quarter at a band anchor. */
   width?: number;
   /** Rule below the baseline of the stamped text. Default: none. */
   underline?: Decoration;
@@ -407,7 +410,7 @@ export function addWatermark(doc: Document, opts: WatermarkOptions): void {
   if (opts.width !== undefined && (!Number.isFinite(opts.width) || opts.width <= 0))
     throw new TypeError('width must be a positive finite number');
 
-  // Everything that can throw runs before the first mutation.
+  // Resolve the selection and validate tokens before drawing.
   const pagesArr = doc.Pages;
   const selected = resolvePages(opts.pages, pagesArr.length);
   const template = opts.text ?? '';
@@ -426,7 +429,8 @@ export function addWatermark(doc: Document, opts: WatermarkOptions): void {
   }
 }
 
-/** One band of a header/footer: up to three independently-positioned cells. */
+/** Up to three independently positioned text cells. Empty cells are skipped.
+ *  Page, total, label, date and time tokens are available in either band. */
 export interface HeaderFooterBand {
   left?: string;
   center?: string;
@@ -513,19 +517,21 @@ export function addHeaderFooter(doc: Document, opts: HeaderFooterOptions): void 
 
 /** Options for {@link Document.AddBatesNumbering}. */
 export interface BatesOptions {
-  /** Template; `{bates}` is the counter. Default '{bates}'. */
+  /** The default `'{bates}'` inserts the prefix, padded counter and suffix.
+   *  A custom template without this token still advances the counter. */
   text?: string;
   /** 1-based pages, or a range string like '1-5,8'. Default: every page. */
   pages?: number[] | string;
-  /** First number. Default 1. */
+  /** First number, a nonnegative integer. Default 1. Keep all values
+   *  through the returned continuation within the safe integer range. */
   start?: number;
-  /** Increment per stamped page. Default 1. */
+  /** Positive integer increment per distinct selected page. Default 1. */
   step?: number;
   /** Minimum zero-padded width; a longer number simply widens. Default 6. */
   digits?: number;
-  /** Text before the number. Default ''. */
+  /** Literal text before the number. Default ''. */
   prefix?: string;
-  /** Text after the number. Default ''. */
+  /** Literal text after the number. Default ''. */
   suffix?: string;
   /** Positioning preset. Default 'bottom-right'. */
   position?: StampPosition;

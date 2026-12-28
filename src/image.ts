@@ -121,13 +121,16 @@ export class ImageInfo {
 
   /** Decode the filter chain. DCTDecode passes encoded JPEG bytes through,
    *  including 12-bit DCT and Adobe CMYK or YCCK files. The byte count
-   *  is the JPEG length. Rendering and partial redaction decode
+   *  is the JPEG length, even for one-component grayscale and 4:4:4
+   *  colour images. Rendering and partial redaction decode
    *  that data to 8-bit samples. After partial redaction, inspect the
    *  replacement on the reopened page. An 8-bit Flate RGB replacement
    *  decodes to three bytes per pixel, starting with the top row.
+   *  Use `Save({ format: 'png' })` to include decoded /SMask alpha.
    *  CCITTFaxDecode and JBIG2Decode return byte-aligned rows, MSB first.
    *  CCITT supports Group 3 (1D or mixed) and Group 4. Each row uses
-   *  Math.ceil(Columns / 8) bytes. A set bit means black by default.
+   *  Math.ceil(Columns / 8) bytes regardless of the page crop or
+   *  rotation. A set bit means black by default.
    *  /BlackIs1 true inverts all returned bytes, including padding.
    *  /Rows defaults to Height. A zero or excessive count can make a
    *  mixed Group 3 trailer with tagged EOLs look like another row.
@@ -148,6 +151,9 @@ export class ImageInfo {
   /** Decode a JPEG 2000 image using its codestream dimensions. The result
    *  keeps declared JP2 opacity separate from colour samples, regardless of
    *  PDF masks or `/SMaskInData`. Use {@link Save} for the composed image.
+   *  Index colour at `(y * width + x) * comps` and opacity at `y * width + x`
+   *  using the returned dimensions. Source bitDepth does not change the
+   *  one-byte output stride per component.
    *
    *  With `{ recover: true }`, inspect `result.recovery` before using the
    *  samples. Recovery applies only to this call. Strict decoding rejects

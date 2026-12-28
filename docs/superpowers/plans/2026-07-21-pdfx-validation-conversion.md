@@ -1,5 +1,10 @@
 # PDF/X Validation + Conversion Implementation Plan
 
+> For `i9n`, [check the print copy](../../../README.md#validate-and-convert-a-pdfx-print-copy)
+> and [compare repairs across targets](../notes/2026-12-18-standards-and-document-properties.md#compare-pdfx-repairs).
+> Include hidden artwork (`y9pg`) and named colour spaces (`y0m4`).
+> A passing report can miss a change in the rendered page.
+
 > **Verification update (`q7v`, `dstx`, 2026-12-22).** The original
 > filter, embedded file and annotation examples below predate the
 > [ISO 15930-7:2010 checks](../../../test/fixtures/pdfx/PROVENANCE.md#x-4-embedded-files-and-jpeg-2000).
@@ -20,7 +25,9 @@
 > Ghostscript's single key passes `'1a'`. The `'1a:2001'` target requires separate version and conformance entries.
 
 > `zud` · [Choose an output condition](../../../README.md#choose-a-pdfx-output-condition).
-> The [profile-free X-3 fixtures](../../../test/fixtures/pdfx/PROVENANCE.md#check-the-output-condition) test the space in `CGATS TR 001` under the family selector.
+> The [profile-free X-3 fixtures](../../../test/fixtures/pdfx/PROVENANCE.md#check-the-output-condition)
+> test the space in `CGATS TR 001`. [Compare both selectors](../notes/2026-12-18-standards-and-document-properties.md#compare-x-3-selectors-on-the-same-inputs)
+> on the original files before conversion.
 
 > **For agentic workers:** REQUIRED SUB-SKILL: Use superpowers:subagent-driven-development (recommended) or superpowers:executing-plans to implement this plan task-by-task. Steps use checkbox (`- [ ]`) syntax for tracking.
 
@@ -2232,6 +2239,9 @@ File a follow-up `bd` issue for anything deferred — in particular any rule dow
 
 **The registered-name allowance is load-bearing and unverified.** Task 3's `outputIntentRule` accepts an output intent with no embedded profile when `/OutputConditionIdentifier` names a registered characterization, and Task 8's default conversion produces exactly that. This is drawn from working knowledge of ISO 15930, not the text. If Task 10's Ghostscript fixture or any other evidence contradicts it, the fallback is to require an embedded profile and let `ConvertToPdfX` report `OutputIntent` unresolved when the caller supplies no profile. That is a spec change, not a silent fix — raise it.
 
-**`REGISTERED_CONDITIONS` is a subset, not the registry.** An unlisted-but-real condition name produces a false positive. If that shows up in practice, prefer widening the set over deleting the rule.
+**Registry update (`h1h`).** The [56-name snapshot](../../../test/fixtures/pdfx/PROVENANCE.md#check-registered-names)
+supersedes the original subset. Keep producer spellings separate and
+[check each selector](../notes/2026-12-18-standards-and-document-properties.md#preserve-the-requested-printing-condition)
+before relying on the original name-only assumption above.
 
 **Rules that fire together are fine.** A `DeviceRGB` page at X-1a legitimately trips both `ProhibitedColor` and `ColorWithoutIntent`. Tests assert rule membership rather than exact issue lists precisely so that overlap does not make them brittle.

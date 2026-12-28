@@ -105,8 +105,9 @@ export class Form {
     this.build(false);
   }
 
-  /** Terminal fields in tree order. Refreshed after adding, renaming, splitting or
-   *  removing a field through any Form handle on the same document. */
+  /** Terminal fields in tree order. A group with multiple widgets has one
+   *  entry. Read Fields again after adding, renaming, splitting or removing
+   *  fields. Use a fresh doc.Form after flag edits through another handle. */
   get Fields(): Field[] {
     if (this.revision !== (treeRevision.get(this.doc) ?? 0)) this.build(false);
     return this.fields;
@@ -131,7 +132,8 @@ export class Form {
     visitFormFields(this.doc, field => this.fields.push(field));
   }
 
-  /** The field whose FullName matches exactly, or undefined. */
+  /** First terminal field with this exact, case-sensitive FullName,
+   *  or undefined. Include parent names, for example `parent.child`. */
   Get(fullName: string): Field | undefined {
     return this.Fields.find((f) => f.FullName === fullName);
   }
@@ -319,6 +321,8 @@ export class Form {
   }
 
   /** Refresh every field and drop the AcroForm /NeedAppearances flag.
+   *  Use a fresh doc.Form after another handle changes a field's
+   *  Password flag to avoid drawing the value as plain text (wlzm).
    *  Preserve nonempty checkbox and radio state dictionaries and generate
    *  missing ones. Text and choice widgets clip their content
    *  inside the painted box without shortening the stored values.

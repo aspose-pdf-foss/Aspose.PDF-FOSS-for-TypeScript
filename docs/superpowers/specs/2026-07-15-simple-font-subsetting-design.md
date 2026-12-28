@@ -20,6 +20,8 @@ embedded fonts.
 
 The original TrueType shrinker could already keep the needed mapping
 tables. Simple CFF required a separate writer.
+For `gfs`, a simple font protects the [`post` names of the whole program](2026-07-15-post-v3-downgrade-design.md).
+Check `/g03` and its outline after saving the [shared input](../notes/2026-12-19-cff-subsetting.md#compare-glyph-name-retention).
 
 `shrinkCff` (fontshrink.ts) re-assembles through `assembleCidCff`, which emits a
 **CID-keyed** program: a `/ROS`, a charset publishing `gid → CID` integers, an

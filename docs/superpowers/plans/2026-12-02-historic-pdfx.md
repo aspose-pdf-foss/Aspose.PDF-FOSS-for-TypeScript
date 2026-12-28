@@ -7,7 +7,9 @@
 > Ghostscript's single key passes `'1a'`. The `'1a:2001'` target requires separate version and conformance entries.
 
 > `zud` · [Choose an output condition](../../../README.md#choose-a-pdfx-output-condition).
-> The [profile-free X-3 fixtures](../../../test/fixtures/pdfx/PROVENANCE.md#check-the-output-condition) test the space in `CGATS TR 001` under the family selector.
+> The [profile-free X-3 fixtures](../../../test/fixtures/pdfx/PROVENANCE.md#check-the-output-condition)
+> test the space in `CGATS TR 001`. [Compare both selectors](../notes/2026-12-18-standards-and-document-properties.md#compare-x-3-selectors-on-the-same-inputs)
+> on the original files before conversion.
 > The [comparison with Qoppa and callas](../../../test/fixtures/pdfx/HISTORIC-OUTPUT.md#profile-free-x-3-inputs)
 > (`dstx`) covers the unconverted pair. The edition-specific checks below
 > use saved output with embedded profiles.

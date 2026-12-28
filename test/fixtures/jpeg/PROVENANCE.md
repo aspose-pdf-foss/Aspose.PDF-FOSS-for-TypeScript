@@ -26,7 +26,7 @@ output from `encodeJpeg` in another reader is a separate check.
 | Source pixels | Encoded variants | Comparison |
 |---|---|---|
 | Upstream `testorig.ppm` | libjpeg-turbo baseline and arithmetic, mozjpeg progressive | RGB error over the same image |
-| Authored `synth-gray.pgm` and `synth-rgb.ppm` | mozjpeg grayscale and 4:4:4 (`ehd`) | One or three channels, including partial edge blocks |
+| Authored `synth-gray.pgm` and `synth-rgb.ppm` | mozjpeg grayscale and 4:4:4 (`ehd`) | [One or three channels, including partial edge blocks](#grayscale-and-444-sample-checks) |
 | Authored `synth-cmyk.raw` | libvips CMYK and ImageMagick YCCK (`66o`) | [Channel order, inversion and sample errors](#adobe-app14-sample-checks) |
 | [Lossless and hierarchical sources](#source-samples-and-licenses) | Thomas Richter libjpeg (`ka3t`) | Mode-specific sample and marker checks below |
 
@@ -140,7 +140,19 @@ B is bars, and the flat top-left corner is `32,96,160` — three different value
 A component-order swap therefore cannot alias into a pass; the corner pins order
 exactly, with no lossy excuse because the region is flat.
 
-### Measured (thresholds in `jpeg-real.test.ts` carry headroom over these)
+### Grayscale and 4:4:4 sample checks
+
+For `ehd` compare the decoded bytes with the raster after the P5 or P6
+header in [the gray source](synth-gray.pgm) or [the RGB source](synth-rgb.ppm).
+Both baseline images use an 8 × 5 grid of 8 × 8 units. Only 5 × 5 pixels
+of the last unit belong to the image. Compare exactly 2,257 gray samples
+or 6,771 interleaved RGB samples, excluding padding.
+
+The [decoder tests](../../jpeg-real.test.ts) require the first gray value
+to equal 64 and the first RGB triple to equal (32, 96, 160). The gray
+mean absolute error must stay below 0.6 with a maximum of 6. The RGB
+limits are a mean below 1.5 and a maximum of 12. The measurements below
+use all samples. For the separate PDF check, [compare the page corners](../../../README.md#compare-grayscale-and-full-resolution-colour-jpegs).
 
 | Fixture | mean abs err | max | within 2 | within 8 |
 |---|---|---|---|---|
@@ -273,11 +285,23 @@ These fixtures are not redistributed to npm consumers: `package.json` declares
 | **CMYK / Adobe APP14, transform=2 (YCCK)** | `synth-cmyk-ycck-baseline.jpg` |
 | **RGB 4:2:0 progressive (SOF2)** | `testorig-prog.jpg` |
 
+### Check the arithmetic pair
+
 `testimgari.jpg` exposed the reversed DC conditioning limits in
 `parseDAC` (`hof`). Its explicit default byte `0x10` means L = 0 in the
 low nibble and U = 1 in the high nibble. The earlier builders made the
 same mistake as the parser. The [direct DAC test](../../jpeg.test.ts)
 now checks the byte order independently of the arithmetic image test.
+
+For this fixture, the complete DAC segment is
+`FF CC 00 0A 00 10 10 05 01 10 11 05`. Both DC tables specify `0x10`
+and both AC tables specify Kx = 5. [Omitting the segment in memory](../../../docs/superpowers/notes/2026-12-17-scanned-images-and-embedded-fonts.md#compare-explicit-and-implicit-dac-defaults)
+gives the same result as these explicit defaults. Compare all 101,469
+RGB bytes to `testimgint.jpg` for equality. Use the error limits above
+for comparison to the uncompressed `testorig.ppm`. The [README example](../../../README.md#compare-arithmetic-and-baseline-jpegs)
+also checks the saved PDF at the original pixel dimensions.
+
+### Check non-default conditioning
 
 For `ddl`, the [six-block input](../../../docs/superpowers/notes/2026-12-17-scanned-images-and-embedded-fonts.md#arithmetic-jpeg-conditioning)
 uses `0x31` (L = 1, U = 3) and two DC differences of +8. Exchanging the

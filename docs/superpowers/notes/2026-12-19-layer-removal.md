@@ -16,6 +16,31 @@ establish that the number is gone.
 npm test -- test/ocg.test.ts test/optional-content-config.test.ts test/limits-graphs.test.ts test/actions.test.ts test/outline-actions.test.ts
 ```
 
+## Check authored layers
+
+For `hz2`, reopen both outputs of the [nested layer example](../../../README.md#check-nested-layers-after-saving).
+`Layers` follows the flat `/OCGs` list. Read the default `/Order`
+separately. In terms of names, it is `[Review, [Proof, Draft]]`.
+`Review` has no drawing. `Proof` retains both `View` and `Design`
+intents. Each rectangle has a separate `/OC` marked block whose
+property resolves to its layer in `/Resources /Properties`.
+
+| Copy | Visible group | RGB at (30, 30) | RGB at (90, 30) |
+|---|---|---|---|
+| `makeProof()` | Proof | 255, 0, 0 | 255, 255, 255 |
+| `draftCopy` | Draft | 255, 255, 255 | 0, 0, 255 |
+
+Use `ToPixels({ scale: 1 })` on the 120×60 page. Both results keep
+`Review` hidden. Compare [conversion with and without layer preservation](2026-12-18-standards-and-document-properties.md#compare-pdfx-repairs)
+before sending a copy to print.
+
+To check imported panel order, create `Top` and its child `Branch`.
+Replace the child array with an indirect reference to the same array
+and reopen. Add `Leaf` under `Branch`. A direct array gives
+`[Top, [Branch, [Leaf]]]`. With an indirect array the writer appends
+`Leaf` at the root (`pn6k`). Compare the [group tests](../../../test/ocg.test.ts)
+and [graphics resource checks](../../../test/graphics.test.ts).
+
 ## Default and named visibility
 
 For `ac0`, use [`buildOcgPdf()`](../../../test/helpers/build-ocg-pdf.ts)
@@ -116,10 +141,41 @@ pair for each operation.
   `RemoveLayer`. The local layer and QR disappear (`mhn8`).
 - Place the QR in the first document using `{ render: 'raster', layer: foreign }`.
   The reopened image's `/OC` identifies `Local` (`2io5`).
+- Hide `Local` and use `BeginLayer(foreign)` for a red rectangle in
+  the first document. The rectangle follows `Local` after saving.
+  In a separate run `AddLayer('Kid', { parent: foreign })` puts `Kid`
+  under `Local` in the panel (`uzhf`).
 
 Obtain each handle from the destination document's own `OptionalContent`.
 After saving, compare references within the reopened document because
 the writer can renumber objects.
+
+## Remove a marked block from a shared Form
+
+Start with [`buildOcgXObjectPdf()`](../../../test/helpers/build-ocg-xobject-pdf.ts)
+and run the [single-draw example](../../../README.md#remove-a-marked-block-inside-a-form)
+for `gvu`. The Form maps `OC0` to Layer A (red) and `OC1` to Layer B
+(blue). Reverse those mappings in the **page** `/Properties` and draw
+the same Form twice with `q /Fm0 Do Q q 1 0 0 1 100 0 cm /Fm0 Do Q`.
+Save and reopen before each trial.
+
+Hide the selected layer. `GetPaths()` returns two paths and
+`GetPaths({ includeHidden: true })` returns four. Remove it, make a
+full save and reopen. Both counts are now two. Check `ToPixels({ scale: 1 })`
+on the 400-point page, counting rows from the top.
+
+| Removed | Columns 10 and 110, row 390 | Columns 40 and 140, row 360 | Surviving block |
+|---|---|---|---|
+| Layer A | White | Blue | `/OC /OC1 BDC … EMC` |
+| Layer B | Red | White | `/OC /OC0 BDC … EMC` |
+
+Classic and compressed saves gave the same result. Both page calls
+survive. [The removal walk](../../../src/ocg.ts) visits each indirect
+Form once by object number and rewrites its stream in place. It resolves
+the block against the Form's own properties and skips nested `BMC`
+and `BDC` content through the matching `EMC`. [Inspect the property
+dictionary separately](#check-properties-outside-the-page-cleanup)
+because the old key can still resolve to null (`okk9`).
 
 ## Check a nested Form
 

@@ -1,5 +1,8 @@
 # SVG-object embedding (`page.AddSVGObject`) — design
 
+> [Check two placements of the same SVG](../notes/2026-12-18-authoring.md#check-two-placements-of-one-svg).
+> The shared artwork can be decorative on one page and meaningful on another.
+
 > `4p2w` · Direct SVG import parses bytes per call. [Import once on a template](../../../README.md#reuse-an-svg-on-several-pages)
 > to reuse a drawing in one document. [Check sharing before optimization](../notes/2026-12-18-authoring.md#reusing-svg-artwork).
 > The [profile and filter comparison](../notes/2026-12-18-authoring.md#svg-filter-resolution)

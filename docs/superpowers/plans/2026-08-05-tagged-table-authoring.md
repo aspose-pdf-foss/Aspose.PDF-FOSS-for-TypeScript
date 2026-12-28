@@ -1,5 +1,9 @@
 # Tagged Table Authoring Implementation Plan
 
+> [Read back a two-row heading](../../../README.md#read-back-authored-spans).
+> Check the [seven saved cells](../notes/2026-12-18-authoring.md#check-a-two-row-heading)
+> for positions and scope even when the rows have no section.
+
 > `7efj` · See the [current example](../../../README.md#tagged-tables) and
 > [pagination checks](../notes/2026-12-18-authoring.md#tagged-table-authoring).
 > The tagger now records effective row spans too. `UntaggedContent`

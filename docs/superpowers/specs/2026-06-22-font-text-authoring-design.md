@@ -8,7 +8,8 @@
 > `25u9` · [`TextBlockOptions.rotate`](../../../README.md#rotate-a-wrapped-text-block) turns
 > the laid-out text and decorations together. The remainder is unchanged.
 > [Link rectangles and inline boxes](../notes/2026-12-19-proof-sheets-and-text.md#check-rotated-links-and-inline-boxes) keep their original positions.
-> See also [Standard-14 readback](../../../README.md#check-standard-14-text-widths) (`g6nt`).
+> For `g6nt`, [compare the same label across four Latin faces](../../../README.md#compare-latin-faces-and-encodings)
+> and [check the next run's origin](../notes/2026-12-19-proof-sheets-and-text.md#locate-the-next-run).
 
 Content-authoring roadmap **Phase 6**, the first phase after the Phase 5
 composition/navigation epic (`aspose-pdf-foss-for-ts-639`) closed. This spec is

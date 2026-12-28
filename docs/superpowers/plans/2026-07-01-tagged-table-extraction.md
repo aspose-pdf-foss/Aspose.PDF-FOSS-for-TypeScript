@@ -1,5 +1,9 @@
 # Tagged-PDF `/Table` Structure-Tree Extraction Implementation Plan
 
+> `k33` · [Read the directory](../../../README.md#read-a-tagged-table)
+> and [compare the two passes](../notes/2026-12-18-extraction-fidelity.md#compare-a-tagged-directory-with-its-drawing).
+> On a mixed page, any selected tagged table suppresses the geometry pass.
+
 > `84u` added [child tables](../../../README.md#walk-nested-tables).
 > Follow the [current traversal](../specs/2026-07-02-nested-table-extraction-design.md#tagged-path-srctablestructts)
 > when checking cell text. The initial implementation below predates nesting.

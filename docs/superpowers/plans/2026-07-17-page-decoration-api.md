@@ -1,5 +1,10 @@
 # Page Decoration API Implementation Plan
 
+> `h8s` · [Run the current example](../../../README.md#add-watermarks-headers-and-bates-numbers)
+> and [verify saved stamps](../notes/2026-12-19-interactive-actions-and-stamps.md#verify-page-decoration).
+> Include repeated pages, a rotated image placement, typed artifacts and
+> a safe continuation value. Only a Bates template expands `{bates}`.
+
 > **For agentic workers:** REQUIRED SUB-SKILL: Use superpowers:subagent-driven-development (recommended) or superpowers:executing-plans to implement this plan task-by-task. Steps use checkbox (`- [ ]`) syntax for tracking.
 
 **Goal:** Add `doc.AddWatermark` / `doc.AddHeaderFooter` / `doc.AddBatesNumbering` — an ergonomic layer that repeats a text or image stamp across a page range with `{page}`/`{total}`/`{bates}` tokens resolved, positioning presets, opacity, and rotation.

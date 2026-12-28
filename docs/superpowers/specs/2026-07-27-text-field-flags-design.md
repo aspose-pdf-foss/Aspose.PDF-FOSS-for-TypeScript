@@ -2,6 +2,8 @@
 
 > `kjdx` · [Create file selection and rich text fields](../../../README.md#create-file-selection-and-rich-text-fields).
 > [Verify field actions, stored markup and generated appearances](../notes/2026-12-18-form-template-editing.md#text-field-variants-and-actions).
+> [Compare the flattened text](../notes/2026-12-18-form-template-editing.md#compare-plain-and-rich-values-after-editing)
+> after editing only the plain value or disabling rich text.
 
 Issue: `aspose-pdf-foss-for-ts-dbpr.2`
 Epic: `aspose-pdf-foss-for-ts-dbpr` (interactive form-field creation)
@@ -70,6 +72,10 @@ This is a targeted improvement, not speculative refactoring: the duplication is
 directly in the path of this change.
 
 ### Password masking
+
+The masking rule depends on the flags supplied to appearance generation.
+[Compare fresh and retained handles](../notes/2026-12-18-form-template-editing.md#verify-password-masking)
+when editing or flattening a field after changing `Password` (`wlzm`).
 
 In `generateFieldAppearance`'s `case 'text'`, the shown string is derived from
 the value before any renderer is chosen:

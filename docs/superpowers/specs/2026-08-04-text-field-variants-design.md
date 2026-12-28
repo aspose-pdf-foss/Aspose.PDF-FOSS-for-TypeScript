@@ -38,6 +38,8 @@ survives an off-by-one because both sides move together.
 Table 228 states Comb is meaningful only with Multiline, Password **and**
 FileSelect clear. The first two were already enforced from both directions; the
 third is new, and is enforced the same way — at creation and on both setters.
+The setters consult the handle's flags. [Repeat with two handles](../notes/2026-12-18-form-template-editing.md#compare-plain-and-rich-values-after-editing)
+to expose stale validation (`jp4l`).
 
 Nothing else is rejected. RichText combines freely with everything, because the
 specification does not say otherwise and inventing a constraint would reject

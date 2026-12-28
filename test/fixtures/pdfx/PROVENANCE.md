@@ -109,13 +109,13 @@ with the original when reading the independent preflight results.
 
 The last two fixtures exercise the name check added to the test suite
 in `1cad5feb` (`zud`). Run the [README check](../../../README.md#choose-a-pdfx-output-condition)
-with the family selector `'3'` and count only `OutputIntent` errors.
+with each selector on the original files. Count only `OutputIntent` errors.
 
-| X-3 input | Expected errors | What the result checks |
-|---|---|---|
-| `ghostscript-x3-registered.pdf` | 0 | A profile-free intent can use `CGATS TR 001`, the default for a new name-based intent. |
-| `ghostscript-x3-noicc.pdf` | 1 | Removing the internal space gives `CGATS TR001`, which fails the name check. |
-| `ghostscript-x3.pdf` | 0 | An embedded profile bypasses this name check for `'3'`. This file alone cannot test either spelling. |
+| X-3 input | `'3'` | `'3:2002'` | What the result checks |
+|---|---:|---:|---|
+| `ghostscript-x3-registered.pdf` | 0 | 0 | A profile-free intent can use `CGATS TR 001`, the default for a new name-based intent. |
+| `ghostscript-x3-noicc.pdf` | 1 | 1 | The family check rejects `CGATS TR001` as unregistered. The edition check requires an embedded profile for this condition. |
+| `ghostscript-x3.pdf` | 0 | 0 | An embedded profile bypasses this name check for `'3'`. This file alone cannot test either spelling. |
 
 ```sh
 npm test -- test/pdfx-real.test.ts test/pdfxvalidate.test.ts test/pdfxconvert.test.ts
@@ -142,6 +142,25 @@ found one in the **producer's**, and settled a registry question we had been
 guessing at (see "The `CGATS TR001` finding").
 
 ---
+
+## Check registered names
+
+The 2026-07-21 transcription in [pdfxvalidate.ts](../../../src/pdfxvalidate.ts)
+matches all 56 reference names in the [ICC CMYK registry](https://registry.color.org/cmyk-registry/)
+when rechecked on 2026-12-28 (`h1h`). To refresh it, compare the reference
+names with `REGISTERED_CONDITIONS` in both directions. Preserve case,
+spaces and underscores. Exclude the three family compatibility names.
+
+| Group | Count | Identifiers |
+|---|---:|---|
+| CGATS | 12 | `CGATS TR ` followed by `001`, `002`, `003`, `005` or `006`, plus `CGATS21-2-CRPC1` through `CGATS21-2-CRPC7` |
+| FOGRA | 28 | `FOGRA27` through `FOGRA54` |
+| APTEC | 8 | `APTEC_CTV_3` through `APTEC_CTV_8`, `APTEC Coated CardBoard` and `APTEC CCNB` |
+| Other | 8 | `IFRA26`, `JC200103`, `JC200104`, `JCN2002`, `JCW2003`, `JCS2011`, `EUROSB104` and `EUROSB204` |
+
+The [builder tests](../../pdfxvalidate.test.ts) cover the 22 names missed
+by the first transcription. [Check each selector](../../../docs/superpowers/notes/2026-12-18-standards-and-document-properties.md#preserve-the-requested-printing-condition)
+and verify the saved identifier separately from the validation result.
 
 ## The files
 
@@ -486,14 +505,9 @@ The derived probes and independent checks leave these limits.
   optional content, attachments or JPEG 2000. The [derived probes](#x-4-embedded-files-and-jpeg-2000)
   add the last two features separately.
 - **X-4p.** Only builder tests exercise the external profile reference.
-- **The rest of `REGISTERED_CONDITIONS`.** One name of ~57 is witnessed by a
-  real file. The omissions `zud` predicted (`CGATS21-2-CRPC1..7`,
-  `APTEC_CTV_3..8`, `JCS2011`, `JC200104`, `FOGRA48/49/50/53/54`, the two APTEC
-  board names) were confirmed against the registry and fixed under `h1h`, and
-  builder tests now pin each of them — but a builder test only proves our set
-  contains the name we told it to contain. The set as a whole is still a
-  transcription of a web page, retrieved 2026-07-21, with no fixture behind it.
-  It will drift again as the registry grows.
+- **Registry coverage.** Only `CGATS TR 001` has a profile-free producer
+  fixture with a registered spelling here. The [56-name comparison](#check-registered-names)
+  is a point-in-time check. A new registry entry needs a local update.
 - **Producer diversity.** Everything here is Ghostscript. A second producer
   (Acrobat Distiller, callas) would be worth more than a sixth Ghostscript file
   — a shared-convention bug in Artifex's reading of ISO 15930 is invisible to

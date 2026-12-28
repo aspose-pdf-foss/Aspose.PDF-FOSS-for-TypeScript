@@ -99,7 +99,8 @@ export interface SkippedAnnot {
 }
 
 export interface ImportReport {
-  /** Fully qualified names accepted by the setter. Check rich text
+  /** Fully qualified names accepted by the setter. Fields absent from
+   *  the input appear in neither imported nor skipped. Check rich text
    *  appearances separately after importing. */
   imported: string[];
   /** Parsed field entries that could not be applied, with the reason. */
@@ -144,7 +145,7 @@ function checkedState(doc: Document, field: Field): string {
   return 'Yes';
 }
 
-/** True when the value carries no information: empty text/choice, or Off. */
+/** Default export filter. A literal 'Off' answer also matches (7q8y). */
 function isEmpty(values: string[]): boolean {
   return values.length === 0 || (values.length === 1 && (values[0] === '' || values[0] === 'Off'));
 }

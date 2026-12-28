@@ -29,9 +29,10 @@ function parseRangeString(spec: string, total: number): number[] {
 }
 
 /** Resolve a page selection to a normalized 1-based list: ascending, deduped.
- *  `undefined` selects every page. A `number[]` is taken as given (the existing
- *  Overlay convention); a string is parsed as the range grammar.
- *  Throws TypeError for malformed input, RangeError for out-of-bounds pages. */
+ *  `undefined` selects every page. Lists and range strings share the same
+ *  normalization. Callers decide whether an empty selection is allowed.
+ *  Malformed input throws TypeError and out-of-bounds pages throw RangeError.
+ *  A zero upper endpoint currently trips the reversed-range check (3cv1). */
 export function resolvePages(
   spec: number[] | string | undefined, total: number,
 ): number[] {

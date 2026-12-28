@@ -84,10 +84,10 @@ Compare the saved outlines and the rendered page with the source.
   gasp EBDT EBLC CBDT CBLC sbix SVG MATH`. These are layout/hinting/bitmap
   tables irrelevant to text already positioned in a content stream, and are often
   a bigger win than the outlines.
-- **`post` was kept as-is in `doo`.** Downgrading to version 3 drops glyph names
-  (~40KB on a large face). Deferred rather than risked. Taken up by `gfs`, which
-  drops them only for programs reachable exclusively from Type0 dicts — see
-  `docs/superpowers/specs/2026-07-15-post-v3-downgrade-design.md`.
+- [Glyph name removal](2026-07-15-post-v3-downgrade-design.md) (`gfs`)
+  can replace `post` 2.0 with a 32-byte version 3.0 header in TrueType
+  and OpenType programs. A simple user protects the names for every
+  font sharing the stream.
 - [Simple TrueType and CFF](2026-07-15-simple-font-subsetting-design.md)
   shipped in `4by`. The TrueType path keeps the `post` names available
   to simple fonts. `shrinkNameKeyedCff` preserves Type1C names while
@@ -247,5 +247,4 @@ Per-concern:
 - [Image optimization](../notes/2026-12-19-image-optimization.md) shipped
   in `kqy`. Supplying `images` enables lossy JPEG recompression.
 - [Simple-font subsetting](2026-07-15-simple-font-subsetting-design.md) shipped in `4by`.
-- ~~**`post` table downgrade** to version 3 for fonts where glyph names are
-  provably unused.~~ Done — `gfs`.
+- `gfs` shipped with [checks for shared and Type 0 programs](../notes/2026-12-19-cff-subsetting.md#compare-glyph-name-retention).

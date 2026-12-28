@@ -1,7 +1,11 @@
 # Incremental save — implementation plan
 
 > `jp31` · [Trace signature and timestamp widget updates](../notes/2026-12-19-document-timestamps-and-fields.md#follow-an-incremental-append).
-> Check indirect field and annotation arrays separately after reopening.
+> [Vary the form dictionary and both arrays independently](../notes/2026-12-19-document-timestamps-and-fields.md#compare-direct-and-indirect-form-objects).
+> A direct form can lose incremental changes (`d2ez`). Test preservation
+> of indirect `/SigFlags` during field creation separately (`lgjq`).
+> [Compare prepared and new widgets](../notes/2026-12-19-document-timestamps-and-fields.md#check-field-names-and-page-membership)
+> by exact name and page membership.
 
 > **Current behaviour (msdn.1–msdn.5).** The comparison and append paths shipped.
 > Supported encrypted files can now retain their encryption. Reopened signed and AppendOnly inputs normally preserve revisions by default.

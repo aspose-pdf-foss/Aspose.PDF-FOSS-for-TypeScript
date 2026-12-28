@@ -3,6 +3,9 @@
 > The [current note example](../../../README.md#create-edit-and-remove-a-note)
 > includes a companion window. The [Phase 3 checks](../notes/2026-12-19-interactive-actions-and-stamps.md#phase-3-annotation-and-metadata-checks)
 > distinguish the reviewer stored in `/T` from the authors in Info and XMP.
+> For `fu3`, [compare the two open flags](../notes/2026-12-19-interactive-actions-and-stamps.md#check-sticky-note-options)
+> and inspect the page after invalid input (`iyzm`). The original plan below
+> predates companion windows and the fallback icon used for flattening.
 
 > **For agentic workers:** REQUIRED SUB-SKILL: Use superpowers:subagent-driven-development (recommended) or superpowers:executing-plans to implement this plan task-by-task. Steps use checkbox (`- [ ]`) syntax for tracking.
 

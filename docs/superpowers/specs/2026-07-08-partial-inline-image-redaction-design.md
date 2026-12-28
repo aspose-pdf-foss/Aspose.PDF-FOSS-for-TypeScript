@@ -82,6 +82,8 @@ because the page marker obscures the replacement. See the
 mappings, ordinary images, rotated placement, DCT conversion, broken
 input and full removal. [Bit-level tests](../../../test/imageredact.test.ts)
 check row padding independently. [Cut through a byte boundary](../notes/2026-12-16-redaction-coverage.md#check-a-cut-across-two-bytes)
-to check placement and padding together. In a [CCITT stencil](../notes/2026-12-16-redaction-coverage.md#fax-images-after-partial-redaction),
+to check placement and padding together. [Repeat with a nonzero crop origin](../notes/2026-12-16-redaction-coverage.md#redact-a-stencil-after-cropping)
+to check the unrotated coordinates against the same saved bytes.
+In a [CCITT stencil](../notes/2026-12-16-redaction-coverage.md#fax-images-after-partial-redaction),
 the uncovered ink bits keep their values but change meaning when
 copied directly to Flate (`at8z`).

@@ -48,10 +48,10 @@ const DEVICE_SPACES: ReadonlySet<string> = new Set([
  *  name never contains one, a resource name (via a #2F escape) might. */
 export const refKey = (category: string, name: string): string => `${category}/${name}`;
 
-/** Every resource name a content fragment uses, as `Category/name` keys. The
- *  fragment may be a page's content, an /AP stream, or a /DA string — a /DA is
- *  a content-stream fragment by definition (32000-1 12.7.3.3), which is what
- *  lets one collector serve both of this pass's sources. */
+/** Collect `Category/name` keys from page content, /AP streams and /DA
+ *  strings. A /DA is a content-stream fragment (32000-1 12.7.3.3).
+ *  Named property lists are tracked for BDC. A name used only by
+ *  a DP marked-content point can be pruned (a65n). */
 export function collectResourceRefs(ops: readonly ContentOp[], out: Set<string>): void {
   for (const op of ops) {
     const a = op.operands;

@@ -20,8 +20,95 @@ before inspecting its structure, resources or catalog.
 ## Run locally
 
 ```sh
+npm test -- test/untagged-vector.test.ts test/struct-element-remove.test.ts test/barcode.test.ts
 npm test -- test/readme-api.test.ts test/table-rowspan.test.ts test/tablespan.test.ts test/table-authoring-tagged.test.ts test/table-tagged.test.ts test/table-slice-identity.test.ts test/flow-table.test.ts test/flow-overtall.test.ts test/tiling.test.ts test/tiling-pattern.test.ts test/template.test.ts test/template-place.test.ts test/svg-embed.test.ts test/docaction.test.ts test/docjs.test.ts test/nametree.test.ts test/pdfaconvert.test.ts test/pdfxconvert.test.ts
 ```
+
+## Compare shape properties and appearances
+
+Run the [rectangle, ellipse and line example](../../../README.md#edit-rectangles-ellipses-and-lines)
+for `i1p`. Compare the [typed handles](../../../src/annotation.ts) with
+the normal appearance from [annotdraw.ts](../../../src/annotdraw.ts).
+Use `ToPixels({ scale: 1, annotations: true })` on a reopened page.
+For a 120×60 page containing only the two shapes from the example,
+sample the centres at (30, 30) and (90, 30).
+
+| Edit on a fresh copy | Reopened properties | Reopened appearance |
+|---|---|---|
+| Change red `InteriorColor` to blue | `/IC [0 0 1]` | Both centres still red |
+| Clear `InteriorColor` | No `/IC` | Both centres still red |
+| Set blue and call `RegenerateAppearance()` | `/IC [0 0 1]` | Both centres blue |
+| Change `BorderWidth` from 2 to 12 | `/BS /W 12`, original `/RD [1 1 1 1]` | Six-point inset, as when created at width 12 (`f1ej`) |
+
+For the width control, create the shapes directly at 12 points. The
+rectangle uses `6 6 38 38 re` in both appearances. Only the newly
+created pair records `/RD [6 6 6 6]`.
+
+On the 120×100 example, the line's four-point stroke and endings
+require 12 points of padding. Check `/L [20 80 70 80]`, `/LE` and
+`/Rect [8 68 82 92]`. In a separate copy set `Line = undefined`.
+The setter drops `/L` and `RegenerateAppearance()` returns false.
+The previous `/AP /N` still paints (`xpvl`).
+
+Compare [path edits](#edit-polygons-polylines-and-ink) and [callouts and popups](#freetext-callouts-and-popup-windows)
+separately. Path edits can require a new rectangle and a redraw.
+A popup is a second annotation linked to its parent.
+
+```sh
+npm test -- test/annotation.test.ts test/annotdraw.test.ts test/annot-dash-leader.test.ts
+```
+
+## Edit polygons, polylines and ink
+
+For `g6p`, run the [three drawing examples together](../../../README.md#edit-polygons-polylines-and-ink).
+Compare the saved properties with the **normal appearance**. Read
+`/AP /N` using `decodeStream`. Its coordinates start at the lower-left
+corner of `Rect`. Each row below keeps the original bounds.
+
+| PDF subtype | Initial `Rect` | After editing and regenerating |
+|---|---|---|
+| `/Polygon` | `[70, 598, 154, 662]` | Green fill (`0 1 0 rg`), apex at `42 42` instead of `42 62`, closed and filled with a stroke. |
+| `/PolyLine` | `[172, 592, 268, 668]` | Open path with a filled arrowhead at `88 8`. The first ending stays `None`. |
+| `/Ink` | `[298, 608, 352, 642]` | Two strokes. The second runs from `32 22` to `52 2` with no connecting segment. |
+
+Omit the redraw loop on a fresh input. After saving, the new values
+remain in the dictionaries but the streams still paint the yellow
+triangle, open arrowhead and rising second stroke. Compare the
+[annotation tests](../../../test/annotation.test.ts), [appearance bodies](../../../test/annotdraw.test.ts)
+and [calibration metadata](../../../test/annotation-measure.test.ts).
+
+### Move an ink stroke
+
+For `cctp`, add `page.AddInk({ paths: [[10, 10, 40, 40]] })` to a
+blank Letter page. Assign `ink.InkList = [[100, 100, 150, 150]]`.
+After each step, save, reopen and inspect a small area around each
+midpoint in the scale-1 rendering.
+
+| Step | Around (25, 25) | Around (125, 125) |
+|---|---|---|
+| Assignment alone | Ink | White |
+| `ink.RegenerateAppearance()` with original `Rect` of `[9, 9, 41, 41]` | White | White |
+| Assign `ink.Rect = [99, 99, 151, 151]` and regenerate | White | Ink |
+
+Both redraw calls return `true`. That confirms a stream was built.
+The form bounds still clip strokes outside the rectangle.
+The same happens with `AddPolygon` and `AddPolyline`. Start with
+`[10, 20, 30, 50, 45, 20]` and add 100 to every coordinate. With
+the original `[9, 19, 46, 51]` bounds, both regenerated drawings
+produce a completely white page.
+
+### Check path inputs
+
+* For `u5hi`, use `const points = [10, 20, , 50]` in JavaScript.
+  Passing `vertices: points` to either polygon or polyline creation,
+  or `paths: [points]` to ink creation, throws after attachment.
+  Assigning this list to `Vertices` or wrapping it in `InkList` on an
+  existing drawing can instead make `Save()` throw. Validate every
+  index before editing. Array methods such as `every` skip holes.
+* For `oswm`, reopen `/InkList [[100 100] [120 120 130 130]]`.
+  The getter returns both lists. The appearance builder skips the
+  single point and `ink.InkList = ink.InkList` throws `TypeError`.
+  Decide how to handle these short strokes before writing the list back.
 
 ## FreeText callouts and popup windows
 
@@ -127,6 +214,34 @@ Use separate copies to isolate a fill, a stroke, an image and a glyph.
   caller's element, alternate text and an artifact. Verify element count
   and alternate text. A warning count alone cannot distinguish a correctly
   tagged figure from decoration.
+
+### Compare path paints with direct shading
+
+Run the [two-page warning check](../../../README.md#find-pages-with-unmarked-artwork)
+for `hdsx`. Then use [`buildSvgPdf`](../../../test/helpers/build-svg-fixtures.ts)
+with the default 200-point square. Add a structure tree with a
+`Document` child, save and reopen. Count only `UntaggedContent`
+warnings for each PDF/UA part. In `ToPixels({ scale: 1 })` inspect
+column 15, row 185 counting from the top.
+
+| Page content | RGB | Warnings per part |
+|---|---|---:|
+| `0 0 30 30 re f` | 0, 0, 0 | 1 |
+| `0 0 30 30 re f 30 30 20 20 re S` | 0, 0, 0 | 1 |
+| `/Artifact BMC 0 0 30 30 re f EMC` | 0, 0, 0 | 0 |
+| `0 0 30 30 re W n` | 255, 255, 255 | 0 |
+| `0 0 30 30 re W n /Sh1 sh` | 124, 0, 131 | 0 |
+
+For `Sh1` use a type 2 DeviceRGB shading from `[0 0]` to `[30 0]`
+with a type 2 function, domain `[0 1]`, `C0 [1 0 0]`, `C1 [0 0 1]`
+and exponent 1. The clip produces a path event with neither paint flag.
+The separate `sh` operator paints the gradient and escapes the check
+(`2txj`). A pattern painted by a path fill still has a fill event.
+
+Check visibility separately. Draw an unmarked rectangle inside a layer
+with `visible: false` on a tagged page. `GetPaths()` returned no visible
+path, but both validators reported the page. A [pagination artifact](2026-12-19-interactive-actions-and-stamps.md#verify-page-decoration)
+can instead remain visible without contributing a warning.
 
 ### Barcode symbols and labels
 
@@ -300,6 +415,28 @@ alongside the read-back and pagination checks.
 npm test -- test/table-authoring-tagged.test.ts test/table-tagged.test.ts test/table-rowspan.test.ts test/table-slice-identity.test.ts test/untagged-vector.test.ts
 ```
 
+### Check a two-row heading
+
+Run [the authored spans example](../../../README.md#read-back-authored-spans)
+and read the same saved page with and without `structure: 'off'`.
+Both passes recover a 3 × 3 grid with seven cells on this ruled example.
+The first cell in the second row has `col === 1` because `Area` continues
+from the first row. The last row starts at column 0.
+
+| Check | Default reading | Geometry alone |
+|---|---|---|
+| Table bounds in points | `[74, 636, 242.004, 698]` from text | `[72, 625, 312, 700]` from rules |
+| Headers | `Area`, `Count`, `A` and `B` have column scope. `North` has row scope. | Ordinary cells with no scope |
+| HTML | Five `th` elements, two `td` elements | Seven `td` elements |
+
+The [writer](../../../src/tabletag.ts) puts three `TR` children under
+one `Table`. Only explicit section elements supply `row.section` on
+[read-back](2026-12-18-extraction-fidelity.md#compare-a-tagged-directory-with-its-drawing).
+To test the warning separately, keep the same tree and omit both
+`tagged` and `structParent` at placement. The grid still prints, but
+`UntaggedContent` now names page 1. Neither variant supplies PDF/UA
+identification metadata.
+
 ### Read back the repeated header
 
 Use the same saved bytes for each row count. The two manual variants
@@ -449,6 +586,31 @@ See [template placement tests](../../../test/template-place.test.ts),
 [SVG import tests](../../../test/svg-embed.test.ts) and the [showcase wordmark](../../../examples/feature-showcase/furniture.ts).
 For gradient lettering, check [the rendered text](2026-12-18-page-rendering.md#pattern-fills-on-text)
 as well as the import report.
+
+### Check two placements of one SVG
+
+Use the [logo example](../../../README.md#reuse-an-svg-on-several-pages)
+with `doc.Lang = 'en-US'` and `doc.CreateStructTree().Append('Document')`
+before placement. Keep `{ artifact: true }` on page 1. Reopen after
+each choice for page 2. Compare the resolved page XObject references,
+the structure under `Document` and the pages with `UntaggedContent`.
+
+| Page 2 options | Structure added | Warning pages |
+|---|---|---|
+| `{ artifact: true }` | None | None |
+| `{ alt: 'Review mark' }` | One `Figure` on page 2 with that alternative text | None |
+| `{}` | None | 2 |
+
+Both pages point to the same template Form in every run. Compare the
+object numbers across pages because resource names are local. At scale
+1 the centre of each circle reads RGBA `[40, 88, 140, 255]`. The page
+stream wraps the placement in `/Artifact BMC` or a `/Figure` marked
+sequence with an MCID, or leaves the placement unmarked.
+
+Keep the template in its creating document. In a separate check, using
+`[0, 0, 96, 32]` on a different document's 96 × 32 page returned
+normally. The saved destination had empty contents and an unresolved
+Form reference. The centre was white (`0z9c`).
 
 ### SVG filter resolution
 

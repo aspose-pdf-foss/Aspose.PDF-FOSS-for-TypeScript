@@ -187,6 +187,13 @@ building a page with a Flate DeviceRGB image XObject placed by a known `cm`:
 
 ## Subsequent changes
 
+- For [JPEG soft masks](../../../README.md#check-a-jpeg-soft-mask-after-redaction)
+  (`hu8`), compare the replacement alpha with the input mask. A missing
+  mask on output can indicate either opaque samples or a decode failure.
+- [Check the saved samples](../notes/2026-12-16-redaction-coverage.md#check-axis-aligned-image-samples)
+  on exact boundaries (`g1sf`) and adjacent placements (`hjtp`).
+  Even a replacement with unchanged samples can expose a hidden image
+  by losing its `/OC` binding (`shrt`).
 - [Baseline JPEG redaction](../../../README.md#redact-part-of-a-baseline-jpeg) (`b3b`)
   preceded [progressive](../../../README.md#redact-part-of-a-progressive-jpeg)
   and [12-bit input](../../../README.md#redact-part-of-a-12-bit-jpeg).

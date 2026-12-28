@@ -62,7 +62,11 @@ cuts snap within 2 points. Hidden layers are excluded by default.
    tolerance and fragments whose centers lie inside. With rotation,
    select segment midpoints and glyphs before transforming into the
    upright frame.
-2. Group connected rules into candidates. Horizontal and vertical cuts
+2. Cluster nearly aligned spans and join perpendicular crossings within
+   2 pt. For `fwc`, [check separate grids](../notes/2026-12-18-extraction-fidelity.md#separate-ruled-grids)
+   before grouping contained components under their outer candidate.
+   A small offset can merge distant lines during clustering (`1n8h`).
+   Horizontal and vertical cuts
    define the grid. `buildCells` merges neighboring positions across
    missing interior separators. A top-level ruled table needs at least
    two rows or two columns. It can contain empty cells.

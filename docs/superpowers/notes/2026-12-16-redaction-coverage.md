@@ -149,6 +149,28 @@ and a flattened copy.
 npm test -- test/annotdraw.test.ts test/redact-mark-preview.test.ts test/redact-annot.test.ts test/redact-apply.test.ts
 ```
 
+### Compare four saved copies
+
+Use a 240 × 110 page with language `en-US` and a `Document` structure
+element. Draw `Sample code 4821` at `(25, 55)` in a tagged `P` at 12 pt.
+Call `page.AddRedact({ rect: [15, 43, 175, 75], color: [1, 0.5, 0], fill: [0, 0, 0], overlayText: 'REMOVED' })`.
+Save once. Reopen those same bytes for each operation and save each
+result with `{ incremental: false }`. Pass the bytes to
+[inspectReviewCopy](../../../README.md#compare-review-and-release-copies).
+
+| Operation | Page text | Annotations | Pages with `UntaggedContent` |
+|---|---|---:|---|
+| Keep the pending mark | Sample code 4821 | 1 | None |
+| `doc.FlattenAnnotations()` | Sample code 4821 | 0 | 1 |
+| `page.RemoveAnnotation(page.Annotations[0])` | Sample code 4821 | 0 | None |
+| `doc.ApplyRedactions()` | REMOVED | 0 | None |
+
+Flattening puts an unmarked stroke in page content. Applying wraps
+`15 43 160 32 re f` as an artifact and draws the caption under a new
+`P` with MCID 1. The original paragraph remains empty. Deletion leaves
+the original paragraph intact. This is why the last two rows need a
+text check even though their annotation and warning counts agree.
+
 ### Marks without a visible outline
 
 For `ar2o`, keep the handle returned by `AddRedact` in the
@@ -292,6 +314,39 @@ not leave an unused private description reachable. See also the
 [inherited Form](../../../test/redact-inherited-form.test.ts) and
 [shared resource](../../../test/shared-resources-edit.test.ts) tests.
 `scrubMetadata` controls document Info and catalog XMP separately.
+
+## Check axis-aligned image samples
+
+Run the [red tile example](../../../README.md#check-the-pixels-under-a-redaction)
+for `gq8`. Compare `Decode()` on the saved Flate image with `ToPixels()`
+on the page. A white marker can cover zeroed samples. To check for
+unintended disclosure, repeat with `const layer = doc.OptionalContent.AddLayer('Scan', { visible: false })`
+and pass `{ layer }` as the third `AddImage` argument. With the layer
+still hidden, column 90 of row 0 changes from white to red. The
+replacement lacks the original image's `/OC` (`shrt`).
+
+For two placements, use [`buildPlacedImagePdf`](../../../test/helpers/build-image-pdf.ts)
+with the [4 × 4 RGB grid](../../../test/redact-image.test.ts). Red
+values run from 10 to 25 in row order, green is 100 and blue is 200.
+Draw `Im0` in adjacent 100-point squares starting at x = 0 and x = 100.
+On fresh copies, redact `[0, 0, x, 100]`, save in full and reopen.
+
+| Right edge | Left draw | Right draw |
+|---|---|---|
+| 50 | `RdImg0` starts with red values 0, 0, 12, 13. | `Im0` retains every original sample. |
+| 99 | The cut reaches the fourth column. | `Im0` keeps its original binding. |
+| 100 | The entire draw disappears. | Edge contact alone creates `RdImg0` with unchanged samples (`hjtp`). |
+
+Give `Im0` a direct binding to a hidden layer. At x = 100 the right
+draw loses that binding. Column 150 of row 0 changes from white to
+RGB (12, 100, 200) even though the cut covers none of that placement.
+
+For `g1sf` draw a single 10 × 10 RGB image with every component set to
+100 in the first square. Count zeroed RGB triples after reopening.
+The inverse transform can place an exact edge just beyond a pixel
+boundary before outward rounding. `[0, 0, 70, 100]` cleared 80 pixels
+instead of 70. Cutting from the bottom to y = 70, 80 and 90 across
+the full width cleared 80, 90 and 100 pixels respectively.
 
 ## Rotated and skewed images
 
@@ -476,6 +531,23 @@ row. The low six bits of the second byte in each row are padding.
 | Default, `00 15 00 2A` | `01 95 00 2A` | `00 15 01 AA` |
 | Add `/D [1 0]` and use `FF EA FF D5` | `FE 6A FF D5` | `FF EA FE 55` |
 
+### Redact a stencil after cropping
+
+Repeat the two-byte cut above on fresh pages. Set `MediaBox` to
+`[0, 0, 100, 20]` and `CropBox` to `[60, 0, 100, 20]`. Try `Rotate`
+values 0 and 90. In both cases use `page.Redact([[70, 10, 90, 20]])`.
+Count columns from the image's left edge in unrotated page space.
+The cut clears columns 7 and 8 of the top row, counting from zero.
+
+| Stencil | Before | `InlineImages[0].Decode()` after reopening |
+|---|---|---|
+| Default | `00 15 00 2A` | `01 95 00 2A` |
+| `/D [1 0]` | `FF EA FF D5` | `FE 6A FF D5` |
+
+Rotation changes the scale-1 preview from 40 × 20 to 20 × 40 pixels.
+The saved bytes agree across rotations, including the bottom row and
+unused bits. Cropping alone leaves all the original samples in place.
+
 ### Fax images after partial redaction
 
 The [fax decoder](../../../src/ccitt.ts) returns packed ink bits.
@@ -506,6 +578,40 @@ the fax marks before editing (`90jh`). The [inline stencil rewrite](../../../src
 writes the uncovered ink bits directly into Flate (`at8z`). A visual
 comparison alone can miss this because both paths use the same polarity.
 The DeviceGray result also reproduces with an image XObject (`vfji`).
+
+## JPEG soft masks
+
+For `hu8` the JPEG is the grayscale `/SMask` of an image XObject.
+The [regression test](../../../test/redact-image.test.ts) cuts the left
+half of a 4×4 image and checks the remaining alpha against 128 within
+six levels. To test resampling and the marker separately, use the
+[image builder](../../../test/helpers/build-image-pdf.ts) and each
+[JPEG encoder](../../../test/helpers/build-jpeg.ts) in turn.
+
+1. Encode 16×8 samples with `comps: 1`. In each row set columns 0–7
+   to 64 and 8–15 to 192. Use `encodeBaselineJpeg`, then
+   `encodeProgressiveJpeg` with `successive: true`.
+2. Pass the bytes to `buildPlacedImageWithSMaskPdf` as
+   `smask: { width: 16, height: 8, filter: 'DCTDecode', raw }`.
+   Use eight red RGB pixels in a 4×2 grid, `mediaBox: '0 0 40 20'`
+   and `placements: ['40 0 0 20 0 0']`.
+3. Run the [PNG check](../../../README.md#check-a-jpeg-soft-mask-after-redaction).
+   Inspect both rows after a full save. At base pixel `(x, y)` the
+   [decoder](../../../src/imagergba.ts) samples mask pixel `(4x, 4y)`.
+   The white marker paints over the black replacement pixels.
+
+| Mask | Alpha before the edit | Alpha after clearing column 0 |
+|---|---|---|
+| Baseline or progressive | 64, 64, 192, 192 | 255, 64, 192, 192 |
+| All samples 255 | 255, 255, 255, 255 | All opaque, no replacement mask |
+| Same two tones with `/Decode [1 0]` | 64, 64, 192, 192 | Expected 255, 191, 63, 63. Observed 255, 64, 192, 192 (`xl3q`). |
+| Only the first eight JPEG bytes | Opaque fallback | All opaque, no replacement mask (`40do`) |
+
+The [writer](../../../src/imageredact.ts) stores straight RGB and,
+when needed, a separate 8-bit DeviceGray mask, both with Flate.
+An undecodable base image can stop the edit. A failed mask decode
+can instead expose previously transparent areas. Compare the original
+mask itself with saved alpha before sharing the result.
 
 ## Baseline JPEG redaction
 

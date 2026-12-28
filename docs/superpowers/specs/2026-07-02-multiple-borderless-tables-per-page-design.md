@@ -7,10 +7,11 @@
 > [Compare nearby grids](../notes/2026-12-18-extraction-fidelity.md#compare-narrow-and-wide-gaps)
 > before using [separate page regions](../../../README.md#separate-nearby-tables-by-region).
 
-Issue: `aspose-pdf-foss-for-ts-ajj` (follow-up to `fwc`, which shipped multiple
-**ruled** tables per page via connected stroke-component partitioning).
+`ajj` handles aligned text left outside the ruled results from `fwc`.
+For [separate ruled grids](../../../README.md#separate-ruled-grids-on-one-page),
+check line crossings and span overlap before testing whitespace.
 
-## Problem
+## Original problem
 
 The whitespace/borderless path in `src/table.ts` (`detectWhitespaceTable`)
 detects at most **one** table per page:

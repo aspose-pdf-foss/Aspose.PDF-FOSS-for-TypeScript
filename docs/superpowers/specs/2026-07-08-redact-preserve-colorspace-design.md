@@ -4,15 +4,18 @@
 **Date:** 2026-07-08
 **Status:** Approved
 
+> The preservation guarantee concerns eligible samples. A replacement
+> can lose its own `/OC` binding. [Check hidden placements and edges](../notes/2026-12-16-redaction-coverage.md#check-axis-aligned-image-samples)
+> independently of colour space and bit depth.
+
 ## Problem
 
-Partial image redaction (`redact.ts` → `reencodeRedactedImage`) decodes a
+The original implementation (`redact.ts` → `reencodeRedactedImage`) decoded a
 partially-covered image to straight-alpha RGBA via `decodeImageRgba`
-(`raster.ts`), blanks the covered pixels, and re-encodes the whole raster as a
+(`raster.ts`), blanked the covered pixels, and re-encoded the whole raster as a
 DeviceRGB 8-bpc FlateDecode image (`encodeRgbaXObject`, `imageredact.ts`). This
-normalizes every source — CMYK, Indexed, ICC, 16-bpc — down to DeviceRGB 8-bpc.
-Uncovered pixels are therefore re-quantized and no longer byte-identical to the
-original, and the document's colorspace/bit-depth choice is lost.
+converted CMYK, Indexed, ICC and 16-bpc input to DeviceRGB 8-bpc.
+Re-quantization could change uncovered samples as well.
 
 ## Goal
 

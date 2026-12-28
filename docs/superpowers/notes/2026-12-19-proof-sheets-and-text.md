@@ -172,12 +172,69 @@ since the painted outline can be narrower than the advance.
   [Standard-14 tests](../../../test/std14-widths.test.ts) assign two
   1,000-unit widths to **AB** and expect 18 pt at 9 pt.
 - With no array, check [embedded program advances](../../../test/font-program-widths.test.ts)
-  before exercising the AFM fallback. Use different strings for Helvetica,
-  Times and Courier so a constant advance cannot pass by coincidence.
+  before exercising the AFM fallback. [Keep the label fixed](../../../README.md#compare-latin-faces-and-encodings)
+  across Helvetica, Helvetica-Bold, Times-Roman and Courier to isolate
+  the effect of the face.
 - For a Latin face, change the encoding or `/Differences` and compare
   the width of the mapped character. Symbol and ZapfDingbats use their
   built-in code tables. These reader cases do not expand the set of
   fonts accepted by `AddText`.
+
+### Locate the next run
+
+The SVG for a single label can contain just one `<text>` element.
+Its family may resolve differently in another viewer. To check the
+interpreter's placement directly, use [`buildSimpleTextPdf`](../../../test/helpers/build-text-pdf.ts)
+with this stream and change `baseFont` for each run.
+
+```pdf
+BT /F1 9 Tf 20 250 Td (Also available) Tj 1 0 0 rg (I) Tj ET
+```
+
+The colour change puts the red I in a separate SVG element. Read x
+from its `matrix(1 0 0 1 x 50)` transform. Subtract the initial 20 pt
+to recover the label advance. For a raster comparison, render with
+`ToPixels({ scale: 4 })` and divide the leftmost red pixel column by 4.
+Here a red pixel has R greater than G by more than 25.
+
+| Face | SVG origin x | First red pixel x in points |
+|---|---:|---:|
+| Helvetica | 75.521 | 76.25 |
+| Helvetica-Bold | 80.030 | 80.50 |
+| Times-Roman | 71.741 | 72.00 |
+| Courier | 95.600 | 96.50 |
+
+The ink begins to the right of the origin in all four cases. The
+distance depends on the outline and raster sampling.
+
+### Check encoded Latin advances
+
+For `g6nt`, use [`buildSimpleTextPdf`](../../../test/helpers/build-text-pdf.ts)
+with `BT /F1 9 Tf 20 250 Td (A) Tj ET`. Keep WinAnsi as the base
+encoding and change only `baseFont` and `differences`. Subtract the
+left edge from the right edge of the first fragment. The reference
+column uses [`stdGlyphWidth`](../../../src/metrics.ts) × 9 / 1,000.
+
+| Face | `differences` | Extracted text | Reference | Read back |
+|---|---|---|---:|---:|
+| Helvetica | omitted | A | 6.003 | 6.003 |
+| Helvetica | `65 /bullet` | • | 3.150 | 3.150 |
+| Helvetica | `65 /fraction` | ⁄ | 1.503 | 4.500 |
+| Helvetica-Bold | `65 /fi` | ﬁ | 5.499 | 4.500 |
+| Courier | `65 /fi` | ﬁ | 5.400 | 4.500 |
+
+The last three codes extract correctly but lose their advance (`av7i`).
+The [reader](../../../src/font.ts) maps Latin characters through WinAnsi.
+An unrepresentable glyph retains the 500-unit estimate. This case uses
+an explicit encoding, independently of the missing-encoding case (`8mar`).
+
+Keep the missing-array control separate from a short `/Widths` array.
+With an array, a supplied width or explicit `/MissingWidth` takes
+precedence over the program. If none applies the reader uses zero.
+With no array, the reader tries the embedded program and then the
+face metrics. For `/MacRomanEncoding` the byte `0xD5` selects
+`quoteright` (1.998 pt in Helvetica), while WinAnsi selects
+`Otilde` (7.002 pt).
 
 ### Compare a rotated label with its advance
 

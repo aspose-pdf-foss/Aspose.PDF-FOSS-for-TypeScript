@@ -392,8 +392,8 @@ export class Annotation {
   }
 }
 
-/** A /Text (sticky-note) annotation: an icon-and-popup markup with no appearance
- *  stream. Adds the note-specific entries to the base Annotation handle. */
+/** A /Text sticky note. New notes omit /AP and may have a companion /Popup.
+ *  When reading an existing note, its /AP takes precedence over the icon. */
 export class TextAnnotation extends Annotation {
   /** /State on this record. An omitted state falls back to the model's default. */
   get State(): AnnotationState | undefined {
@@ -437,8 +437,9 @@ export class TextAnnotation extends Annotation {
     this.touch();
   }
 
-  /** /Name icon (e.g. Note, Comment, Help, Insert, Key, NewParagraph, Paragraph);
-   *  undefined when absent. */
+  /** Case-sensitive /Name icon. Removing it returns the getter to undefined.
+   *  With no /AP, missing or unknown icons draw as Note. The annotation
+   *  identifier is the separate Name property (/NM). */
   get Icon(): string | undefined {
     const n = this.Dict.get('Name');
     return isName(n) ? n.name : undefined;
@@ -451,7 +452,8 @@ export class TextAnnotation extends Annotation {
     this.Dict.set('Name', name(v));
   }
 
-  /** /Open: whether the note's popup is initially displayed open. false when absent. */
+  /** Initial /Open flag on the note, false when absent. A companion
+   *  /Popup stores its own flag independently. */
   get Open(): boolean {
     return this.doc.resolve(this.Dict.get('Open')) === true;
   }
@@ -604,7 +606,8 @@ abstract class DrawingAnnotation extends Annotation {
   /** /Line derives its rectangle from the stroke and endpoints. */
   protected updateStrokeBounds(): void {}
 
-  /** Install a fresh normal appearance from the live PDF properties. */
+  /** Rebuild the normal appearance from the live PDF properties.
+   *  A false result can leave an earlier appearance in place. */
   RegenerateAppearance(): boolean { return regenerateAppearance(this.doc, this.Dict); }
 
   protected refreshDrawing(): void {
@@ -624,7 +627,8 @@ export class SquareCircleAnnotation extends DrawingAnnotation {
     return this.Subtype === 'Circle' ? 'circle' : 'square';
   }
 
-  /** /IC interior fill color RGB [r,g,b] in 0..1; undefined when absent. */
+  /** /IC interior fill color RGB [r,g,b] in 0..1. Set undefined for no
+   *  fill. Call RegenerateAppearance after changing or clearing the fill. */
   get InteriorColor(): [number, number, number] | undefined {
     const c = numArray(this.doc, this.Dict.get('IC'), 3);
     return c ? [c[0], c[1], c[2]] : undefined;
@@ -682,7 +686,10 @@ abstract class MeasuredAnnotation extends DrawingAnnotation {
 /** A /Line annotation: a straight segment between /L endpoints with optional
  *  /LE endings (arrowheads/shapes) at each end. */
 export class LineAnnotation extends MeasuredAnnotation {
-  /** /L endpoints [x1,y1,x2,y2]; undefined when missing/malformed. */
+  /** /L endpoints [x1,y1,x2,y2] in page coordinates. Assigning endpoints
+   *  recomputes Rect and redraws the line. Missing or malformed /L reads
+   *  as undefined. Clearing /L can leave a visible stroke (xpvl).
+   *  Use Page.RemoveAnnotation to remove the line. */
   get Line(): [number, number, number, number] | undefined {
     const l = numArray(this.doc, this.Dict.get('L'), 4);
     return l ? [l[0], l[1], l[2], l[3]] : undefined;
@@ -710,7 +717,8 @@ export class LineAnnotation extends MeasuredAnnotation {
     if (line) this.Dict.set('Rect', lineRect(line, this.BorderWidth, hasEndings, this.LeaderLineLength));
   }
 
-  /** /LE endings [start, end]; undefined when absent or malformed. */
+  /** /LE endings [start, end]. Set undefined to remove both decorations.
+   *  The setter updates the stroke bounds and redraws the line. */
   get LineEndings(): [LineEnding, LineEnding] | undefined {
     const le = this.doc.resolve(this.Dict.get('LE'));
     if (!isArray(le) || le.length < 2) return undefined;
@@ -761,7 +769,9 @@ export class PolyAnnotation extends MeasuredAnnotation {
     return this.Subtype === 'PolyLine' ? 'polyline' : 'polygon';
   }
 
-  /** /Vertices as a flat list [x1,y1,x2,y2,…]; [] when absent. */
+  /** /Vertices as a flat list [x1,y1,x2,y2,…], empty when absent.
+   *  Assign a dense array with at least two points. After editing,
+   *  adjust Rect to fit the stroke and endings and call RegenerateAppearance. */
   get Vertices(): number[] { return readNumList(this.doc, this.Dict.get('Vertices')); }
 
   set Vertices(v: number[]) {
@@ -769,7 +779,8 @@ export class PolyAnnotation extends MeasuredAnnotation {
     this.touch();
   }
 
-  /** /IC interior fill color RGB [r,g,b] in 0..1; undefined when absent. */
+  /** /IC polygon fill RGB [r,g,b] in 0..1, undefined when absent.
+   *  Call RegenerateAppearance after changing the fill. */
   get InteriorColor(): [number, number, number] | undefined {
     const c = numArray(this.doc, this.Dict.get('IC'), 3);
     return c ? [c[0], c[1], c[2]] : undefined;
@@ -783,7 +794,8 @@ export class PolyAnnotation extends MeasuredAnnotation {
     this.Dict.set('IC', c);
   }
 
-  /** /LE endings [start, end] (for /PolyLine); undefined when absent/malformed. */
+  /** /LE endings [start, end] for /PolyLine. Call RegenerateAppearance
+   *  after changing the pair. An absent entry returns undefined. */
   get LineEndings(): [LineEnding, LineEnding] | undefined {
     const le = this.doc.resolve(this.Dict.get('LE'));
     if (!isArray(le) || le.length < 2) return undefined;
@@ -804,8 +816,10 @@ export class PolyAnnotation extends MeasuredAnnotation {
 /** An /Ink annotation: one or more freehand strokes, each a flat point list in
  *  /InkList. */
 export class InkAnnotation extends DrawingAnnotation {
-  /** /InkList as one flat point list per stroke; [] when absent. Strokes with
-   *  fewer than two points are dropped. */
+  /** /InkList as one flat coordinate list per stroke, empty when absent.
+   *  Reading can return a single point. Writing and drawing require at
+   *  least two points per stroke. Use dense arrays, fit Rect around all
+   *  strokes and call RegenerateAppearance after editing. */
   get InkList(): number[][] {
     const a = this.doc.resolve(this.Dict.get('InkList'));
     if (!isArray(a)) return [];
@@ -1548,7 +1562,8 @@ export interface BaseAnnotInit {
 
 /** @internal Build an annotation dict, attach it to the page's own /Annots, and
  *  return the live dict. Sets /Type, /Subtype, /Rect, default /F Print, /M now,
- *  and /P -> the page. Validates all inputs before allocating any object. */
+ *  and /P -> the page. Checks the rectangles, colour and contents before
+ *  attaching the annotation. Subtype setters can still throw afterwards. */
 export function createAnnotation(doc: Document, page: Page, init: BaseAnnotInit): PdfDict {
   if (init.popup?.rect !== undefined) checkNums('popup rect', init.popup.rect, 4);
   const dict: PdfDict = new Map<string, PdfObject>();
@@ -1577,14 +1592,15 @@ export function createAnnotation(doc: Document, page: Page, init: BaseAnnotInit)
 
 /** Options for Page.AddTextNote. */
 export interface TextNoteOptions {
+  /** Icon bounds in unrotated page coordinates. */
   rect: [number, number, number, number];
-  /** Auto-attach a companion /Popup. */
+  /** Attach a companion /Popup with its own rectangle and open flag. */
   popup?: PopupSpec;
   /** /Contents body text. */
   contents?: string;
   /** /Name icon. Default 'Note'. */
   icon?: string;
-  /** /Open popup state. Default false. */
+  /** Initial /Open on the note. Defaults to false and creates no window. */
   open?: boolean;
   /** /C colour, RGB 0..1. */
   color?: [number, number, number];

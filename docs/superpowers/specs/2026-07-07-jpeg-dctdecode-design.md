@@ -103,6 +103,9 @@ soft mask also uses the JPEG decoder. [redact.ts](../../../src/redact.ts)
 clears covered pixels and [imageredact.ts](../../../src/imageredact.ts)
 encodes the RGB replacement with Flate. A non-opaque replacement
 XObject can carry a separate DeviceGray soft mask.
+The [mask checks](../notes/2026-12-16-redaction-coverage.md#jpeg-soft-masks)
+use a larger JPEG mask to exercise nearest-neighbour sampling. Mask
+inversion and decode failures can affect pixels outside the cut.
 
 ## Testing
 

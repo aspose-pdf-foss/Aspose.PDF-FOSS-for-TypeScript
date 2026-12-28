@@ -37,6 +37,19 @@ page inherits `[0, 0, 200, 200]` from the same `/Pages` dictionary.
    for the page-local defaults (`cjc`) and the missing-slot case in
    the shared validator (`5q9q`).
 
+### Check what a crop changes
+
+For the four cases in `ejfh`, first [set the page boundaries](../../../README.md#check-what-a-crop-changes)
+and reopen the saved PDF (`31b`). Compare the crop with the original
+page coordinates and data.
+
+* [Clip a contextual alternate](2026-12-17-codecs-standards-and-loaders.md#clip-a-contextual-alternate)
+  (`2wm`) to check which glyphs fit when their advances differ.
+* [Crop a mixed fax strip](2026-12-17-scanned-images-and-embedded-fonts.md#crop-a-mixed-fax-strip)
+  (`2qx`) to compare eight visible columns with two full decoded rows.
+* [Redact a stencil after cropping](2026-12-16-redaction-coverage.md#redact-a-stencil-after-cropping)
+  (`2zs`) to check that the same cut changes the same bits at both rotations.
+
 ### Overrides on a rotated page
 
 Use `buildClassicPdf(2, { rotate: 90 })`. Set the parent crop to

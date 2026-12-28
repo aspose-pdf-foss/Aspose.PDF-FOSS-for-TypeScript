@@ -101,6 +101,32 @@ and [shared properties](2026-12-18-standards-and-document-properties.md#shared-d
 npm test -- test/annotation.test.ts test/annot-link-style.test.ts test/actions.test.ts test/xmp.test.ts test/metadata-sync.test.ts
 ```
 
+### Check sticky note options
+
+Run the [sticky note example](../../../README.md#choose-a-sticky-note-icon-and-window)
+for `fu3`. Find the reopened note by `Name` (`/NM`) and follow its
+`/Popup` reference. Changing `Icon` from `Comment` to `Help` writes
+`/Name` and preserves `proof-17`. Compare these creation options on
+fresh pages with the same rectangle and contents.
+
+| Options | Reopened annotations | Note `Open` | Popup `Open` |
+|---|---|---|---|
+| Neither flag | Text | false | — |
+| `open: true` | Text | true | — |
+| `popup: { open: true }` | Text, Popup | false | true |
+
+The default window extends 200 pt right and 100 pt down from the
+note's top-right corner. Only the note has the Print flag. On the
+first page without a companion, `FlattenAnnotations()` returns 1.
+The icon remains visible, `Annotations` is empty and `GetText()`
+returns an empty string. Compare [fallback icons](../../../test/annot-icon.test.ts)
+and [property edits](../../../test/annotation.test.ts).
+
+For `iyzm`, pass `author: 22, popup: {}` from JavaScript. After the
+`TypeError`, a full save and reopen still shows both annotations.
+An invalid `icon: 42` or `open: 'false'` alone leaves a Text entry.
+Validate the option types before calling `AddTextNote` on untyped data.
+
 ### Remove a note with a popup
 
 Start with a Letter page and just the note from the Phase 3 example.
@@ -217,6 +243,49 @@ and [XFDF transfer](../../../README.md#preserve-annotation-artwork-in-xfdf).
 ```sh
 npm test -- test/annotation.test.ts test/annot-stamp.test.ts test/ap-font-key.test.ts test/xfdfannot.test.ts
 ```
+
+## Verify page decoration
+
+For `h8s`, reopen the [three-page exhibit](../../../README.md#add-watermarks-headers-and-bates-numbers).
+Repeat with `pages: '3,1,3'`. Both inputs produce the same two stamped
+pages. Page 2 stays blank. Check the original `Body` text on page 1.
+The [selection tests](../../../test/pagerange.test.ts) cover both open
+ends of a range. [TIFF uses the same selector](2026-12-18-raster-output.md#verify-selected-frame-order).
+
+- On each stamped page `Artifacts` reports Watermark, Header, Footer
+  and Footer in opening order. The header attaches to Top and both
+  footers attach to Bottom. `CASE-098` and `CASE-100` consume two
+  counters. The returned 102 starts the supplement. Reapply `step: 2`
+  there and expect 104. See [Bates tests](../../../test/decorate-bates.test.ts)
+  and [artifact tests](../../../test/decorate-artifacts.test.ts).
+- Change the last cell to `'{bates}'` or `'{pages}'`. Both raise
+  `TypeError` and leave an earlier valid header unstamped.
+  `'{Page}'` prints as written and `'{{page}'` prints `{page}`.
+  A Bates prefix of `'{page}-'` stays literal. [Template expansion](../../../src/decorate.ts)
+  runs once.
+- On three fresh pages use `start: Number.MAX_SAFE_INTEGER, digits: 1`.
+  Pages 2 and 3 both show `9007199254740992` and the call returns
+  `9007199254740994` (`vu2a`). For a sequence with `n` distinct pages,
+  check `Number.isSafeInteger(start + step * n)` before stamping.
+
+### Check a shared image watermark
+
+Render a solid red 12 × 6 point page to PNG at `scale: 1`. Make three
+Letter pages and set `Rotate = 90` on the last. Call `AddWatermark` with
+`image` set to the PNG, `width: 72`, `position: 'top-right'`, `opacity: 1`,
+`pages: '3,1,3'` and `artifact: true`. Save in full and reopen.
+
+| Page | Display size at scale 1 | Red columns | Red rows from the top |
+|---|---|---|---|
+| 1 | 612 × 792 | 504–575 | 36–71 |
+| 2 | 612 × 792 | None | None |
+| 3 | 792 × 612 | 684–755 | 36–71 |
+
+Both placements leave 36 points above and to the right of the image.
+Check the indirect reference behind each `Im0` in the reopened file.
+Both point to one [shared image](../../../test/decorate-image.test.ts).
+Equal resource names alone would not prove reuse. Compare the
+[annotation version](2026-12-21-watermark-interop.md) separately.
 
 ## Content stamps
 

@@ -3,6 +3,8 @@
 > `h7g5` · [Current example and report](../../../README.md#prune-unused-form-resources)
 > and [verification checks](../notes/2026-12-19-form-removal-and-flattening.md#default-resources).
 > The implementation now follows retained stream dependencies and reuses parsed operations.
+> [Measure stream savings](../notes/2026-12-19-form-removal-and-flattening.md#measure-default-resource-pruning)
+> separately from file size and check `DP` alongside `BDC` (`a65n`).
 > [Compare shared font dictionaries](../notes/2026-12-19-form-removal-and-flattening.md#compare-shared-font-dictionaries)
 > before relying on page font names after pruning (`bhug`).
 

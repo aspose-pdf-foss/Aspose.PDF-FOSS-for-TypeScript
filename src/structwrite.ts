@@ -482,10 +482,8 @@ function kidsOf(doc: Document, elem: PdfDict): { arr: PdfObject[]; live: boolean
 
 /** Drop /ParentTree /Nums entries for `keys`.
  *
- *  A /Kids-based number tree is left alone rather than throwing: removal must
- *  not fail on a tree shape we decline to author into, and a stale entry there
- *  points at a *live* element, so it costs a lookup that returns nothing —
- *  never a resurrected annotation. */
+ *  Only the root /Nums array is edited. In a /Kids tree, ElementForObject
+ *  can still return a detached owner after the OBJR is gone (xlz5). */
 function clearParentTreeKeys(doc: Document, rootDict: PdfDict, keys: ReadonlySet<number>): void {
   const pt = doc.resolve(rootDict.get('ParentTree'));
   if (!isDict(pt)) return;
@@ -499,8 +497,9 @@ function clearParentTreeKeys(doc: Document, rootDict: PdfDict, keys: ReadonlySet
 
 /**
  * Unwire removed annotations from the logical structure tree: drop the OBJR kids
- * naming them, prune elements that leaves with nothing, and clear their
- * /ParentTree slots. The exact reverse of `tagAnnotation`.
+ * naming them, prune newly empty elements and clear the current object keys
+ * in a flat /ParentTree. Earlier keys from repeated tagging (dwfu) and
+ * /IDTree entries for pruned owners (cl32) can survive.
  *
  * Load-bearing, not tidiness. /StructTreeRoot is reachable from /Root, so an
  * OBJR's /Obj ref keeps a removed annotation alive through Save()'s mark-sweep:

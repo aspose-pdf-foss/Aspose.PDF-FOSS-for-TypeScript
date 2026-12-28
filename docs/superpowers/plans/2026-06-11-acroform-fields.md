@@ -1,5 +1,10 @@
 # AcroForm Fields (Enumerate + Fill) Implementation Plan
 
+> The original `jh9` steps below predate appearance generation.
+> [Fill the current fixture](../../../README.md#create-and-fill-acroform-fields)
+> and [check the saved states](../notes/2026-12-18-form-template-editing.md#enumerate-and-fill-a-template).
+> Use a fresh `doc.Form` after changes to password masking (`wlzm`).
+
 > **Current behaviour (upwl.1–4).** A terminal can share its answer across widgets. Splitting and cloning create independently editable fields.
 > [README](../../../README.md#choose-a-form-editing-workflow) · [Verification](../notes/2026-12-18-form-template-editing.md#field-identity-and-page-ownership)
 
@@ -7,7 +12,10 @@
 
 **Goal:** Enumerate AcroForm fields (name, type, value) and set values for text, checkbox, radio, and choice fields, writing the live field dicts so edits survive `Save()`.
 
-**Architecture:** New `src/form.ts` module with a `Form` class (walks the `/Catalog /AcroForm /Fields` tree, carrying inheritable `/FT`/`/Ff`/`/V` down) and a `Field` class (a live wrapper over the terminal field dict, like `Page`). `doc.Form` rebuilds the tree per access. Setters write `/V`; button setters flip widget `/AS` to existing appearance states; text/choice setters set `/NeedAppearances true` (we never regenerate appearance streams).
+**Current implementation.** `src/form.ts` walks `/Fields` and carries
+inherited settings. `src/formfield.ts` writes `/V` and updates widget
+states or regenerates appearances. `Form.GenerateAppearances()` clears
+`/NeedAppearances`.
 
 **Tech Stack:** TypeScript ESM, vitest. Reuses `decodePdfText`/`encodePdfText` from `src/metadata.ts` and the `PdfObject` model from `src/types.ts`.
 

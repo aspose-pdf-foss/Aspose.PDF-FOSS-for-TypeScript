@@ -1,5 +1,10 @@
 # OCG Authoring (hz2) Implementation Plan
 
+> [Reopen both authored views](../../../README.md#check-nested-layers-after-saving).
+> Check the panel tree separately from the flat layer list and
+> [inspect property references](../notes/2026-12-19-layer-removal.md#check-authored-layers)
+> before and after a visibility change.
+
 > [Adding a layer after applying a preset](../notes/2026-12-19-layer-removal.md#add-a-layer-after-applying-a-preset)
 > checks the assumption below that the default base state is ON.
 > With OFF, set `layer.Visible = true` explicitly after creation (`x40f`).
@@ -8,7 +13,11 @@
 > with a direct `/OC` binding and no surrounding marked-content block.
 > Compare an `/OCMD` binding, which can leave the drawing visible.
 
-> **Removing authored content (`647`, `gvu`).** Test a direct image
+> For `gvu`, [draw one Form twice](../notes/2026-12-19-layer-removal.md#remove-a-marked-block-from-a-shared-form)
+> with conflicting page and Form properties. Both draws should lose
+> the same marked block and keep their other artwork.
+
+> **Removing authored content (`647`).** Test a direct image
 > binding and a shared XObject invoked inside a marked block separately.
 > [Remove the layer and reopen](../../../README.md#remove-a-layer-and-its-content)
 > to check that only the shared draw outside the deleted block survives.

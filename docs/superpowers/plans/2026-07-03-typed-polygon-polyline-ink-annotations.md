@@ -1,5 +1,10 @@
 # Typed Polygon / Polyline / Ink Annotations Implementation Plan
 
+> **Historical plan.** For `g6p`, [edit all three paths](../../../README.md#edit-polygons-polylines-and-ink)
+> and [compare their saved appearances](../notes/2026-12-18-authoring.md#edit-polygons-polylines-and-ink).
+> The current drawing builders support dashed borders. Check the rectangle
+> after moving points and validate dense coordinates before attachment.
+
 > **For agentic workers:** REQUIRED SUB-SKILL: Use superpowers:test-driven-development per task. Steps use checkbox (`- [ ]`) syntax for tracking.
 
 **Goal:** Add typed handle classes, `Page.Add*` create APIs, live accessors, and generated `/AP /N` appearance streams for `/Polygon`, `/PolyLine`, and `/Ink`.

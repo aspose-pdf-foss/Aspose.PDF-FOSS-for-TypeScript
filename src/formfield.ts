@@ -96,8 +96,8 @@ export class Field {
     private readonly initialName: string,
     private readonly initialFullName: string,
     readonly Type: FieldType,
-    /** Effective /Ff (own or inherited at walk time). Mutable: `setFlag` keeps
-     *  it in step with the dict, because GenerateAppearance() reads it. */
+    /** Effective /Ff at walk time. setFlag updates this handle only.
+     *  Another handle can still draw with stale flags (wlzm). */
     protected ff: number,
     /** Effective /V seen at walk time (used when the dict has no own /V). */
     private readonly initialV: PdfObject,
@@ -247,8 +247,10 @@ export class Field {
     return this.rawValue();
   }
 
-  /** Typed view of /V: text → string (''), checkbox → boolean,
-   *  radio → on-state name (''), choice → string or string[] (multi-select). */
+  /** Text returns a string, checkboxes a boolean and choices a string
+   *  or an array of exports. Radio groups return the selected export
+   *  when available, otherwise the state name. Assign 'Off' to clear
+   *  a radio group. An absent radio or choice value reads as ''. */
   get Value(): string | string[] | boolean {
     const v = this.rawValue();
     switch (this.Type) {
@@ -276,8 +278,9 @@ export class Field {
     }
   }
 
-  /** Set the field value. Validation happens before any mutation, so a throw
-   *  leaves the document unmodified. */
+  /** Validate and write the terminal answer. Text and choice widgets
+   *  redraw. Button widgets select appearance states. A pre-existing
+   *  /NeedAppearances flag remains until Form.GenerateAppearances. */
   set Value(v: string | string[] | boolean) {
     if (this.doc.formEnforceRules && this.Type === 'text' && typeof v === 'string') {
       const { rejected } = evaluateRules(this.FullName, this.Actions, v);
@@ -355,9 +358,10 @@ export class Field {
    *  Generation leaves /V and /AS unchanged. Check each radio widget
    *  when several missing states could inherit the same /V.
    *  The full value remains available through {@link Value}.
-   *  `{ format: true }` draws `FormattedValue` where there is one. A password
-   *  field stays masked either way: masking happens inside appearance
-   *  generation, after this substitution. */
+   *  `{ format: true }` draws `FormattedValue` where there is one. Password
+   *  masking uses this handle's flags after formatting. Reacquire the field
+   *  through doc.Form before drawing or flattening if another handle
+   *  changed those flags (wlzm). */
   GenerateAppearance(opts: FieldAppearanceOptions = {}): void {
     checkAppearanceOptions(opts);
     this.drawAppearance(opts.format ? this.GetFormattedValue(opts) : undefined, opts.valign);
@@ -563,7 +567,9 @@ export class TextField extends Field {
     this.setFlag(FF_MULTILINE, v);
   }
 
-  /** /Ff Password (spec bit 14): the appearance shows bullets, not the value. */
+  /** /Ff Password (bit 14) masks the appearance with bullets. The stored
+   *  value remains readable. Use this handle or a fresh lookup for edits
+   *  and flattening after changing the flag (wlzm). */
   get Password(): boolean { return (this.ff & FF_PASSWORD) !== 0; }
   set Password(v: boolean) {
     if (v && (this.ff & FF_COMB)) throw new RangeError('a comb field cannot be a password field');
@@ -587,7 +593,8 @@ export class TextField extends Field {
 
   /** Ask the viewer to treat /V as a file path for submission (/Ff bit 21).
    *  The setter neither opens nor attaches the file. Enabling this on a comb
-   *  field throws RangeError. */
+   *  field throws RangeError. Refresh the handle after changing Comb
+   *  through another handle to avoid a stale flag check (jp4l). */
   get FileSelect(): boolean { return (this.ff & FF_FILESELECT) !== 0; }
   set FileSelect(v: boolean) {
     if (v && (this.ff & FF_COMB))
@@ -616,7 +623,8 @@ export class TextField extends Field {
   /** Raw XHTML markup from a string or stream /RV. Assign a string with
    *  {@link RichText} enabled or assign undefined to remove /RV. The setter
    *  leaves /V unchanged. Keep Value in sync and regenerate appearances
-   *  after editing to draw the supported styling. */
+   *  after editing to draw the supported styling. Disabling RichText
+   *  retains /RV. Refresh the handle if another handle changed that flag. */
   get RichTextValue(): string | undefined {
     return readRichTextValue(this.doc, this.Dict);
   }

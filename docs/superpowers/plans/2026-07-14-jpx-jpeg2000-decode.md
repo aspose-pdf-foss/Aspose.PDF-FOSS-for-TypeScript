@@ -1,5 +1,8 @@
 # JPXDecode (JPEG 2000) decode Implementation Plan
 
+> `kec` · [Compare encoded bytes, colour samples and rendered pixels](../notes/2026-12-16-jpx-acceptance.md#compare-encoded-bytes-and-decoded-samples).
+> The centre pixel alone misses differences in the lossy RGB fixture.
+
 > **Multi-layer follow-up (`pol`).** The [committed fixtures](../../../test/fixtures/jpx/PROVENANCE.md#three-quality-layers)
 > exercise three layers in both grayscale and RGB. Use the
 > [current verification steps](../notes/2026-12-16-jpx-acceptance.md#verify-three-quality-layers)

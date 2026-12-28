@@ -2,6 +2,7 @@
 
 > `b3b` shipped [baseline JPEG redaction](../../../README.md#redact-part-of-a-baseline-jpeg).
 > RGBA conversion now lives in [imagergba.ts](../../../src/imagergba.ts).
+> The soft mask exclusion below predates `hu8`. [Check alpha after saving](../../../README.md#check-a-jpeg-soft-mask-after-redaction).
 > [Compare the saved columns](../notes/2026-12-16-redaction-coverage.md#baseline-jpeg-redaction)
 > and [repeat with one XObject drawn twice](../notes/2026-12-16-redaction-coverage.md#two-draws-of-one-baseline-jpeg).
 > The SOF2 rejection cases below predate [progressive support](../notes/2026-12-16-redaction-coverage.md#progressive-jpeg-redaction) (`3ee`).

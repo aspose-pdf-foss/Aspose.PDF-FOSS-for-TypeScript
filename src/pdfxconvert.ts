@@ -19,16 +19,22 @@ export interface PdfXConvertOptions extends OperationControlOptions {
    *  precedence over an external reference or a registered name. */
   iccProfile?: { bytes: Uint8Array; n: 1 | 3 | 4; identifier?: string };
   /** Output condition identifier for a new name-based or external intent.
-   *  Defaults to 'CGATS TR 001'. Internal spaces matter. A name alone cannot
-   *  satisfy the PDF/X-4p profile requirement. Inspect unresolved findings. */
+   *  For profile-free '1a', '3' or '4', pass the intended name explicitly.
+   *  The default 'CGATS TR 001' can replace an existing registered name.
+   *  Check the saved identifier and unresolved findings. A name alone
+   *  cannot satisfy the PDF/X-4p profile requirement. */
   outputCondition?: string;
   /** External profile URL/filename, required for '4p' without an embedded profile. */
   outputProfileRef?: string;
   /** /Info /Trapped value written when absent or /Unknown. Default 'False'. */
   trapped?: 'True' | 'False';
-  /** Opt-in naive DeviceRGB → DeviceCMYK content rewrite. Default false. */
+  /** Approximate RGB to CMYK rewrite for page operators. Default false.
+   *  Leaves image samples and Form XObject content unchanged. Avoid on
+   *  named RGB or Lab spaces where the selector can stay unchanged
+   *  while sc or SC gains a fourth component (y0m4). */
   convertColor?: boolean;
-  /** Destructive-removal categories to skip (then reported unresolved). */
+  /** Skip selected removals. For X-1a and X-3, include 'optionalContent'
+   *  to keep the catalog layer configuration and report the conflict. */
   preserve?: ConvertCategory[];
 }
 
@@ -382,6 +388,8 @@ const actionsPass: Pass = (ctx) => {
 };
 
 const optionalContentPass: Pass = (ctx) => {
+  // Only the catalog entry is removed here. Hidden marked blocks
+  // and property references can survive and become visible (y9pg).
   if (!isLegacy(ctx.level)) return []; // X-4 permits layers
   if (ctx.preserve.has('optionalContent')) return [];
   if (ctx.catalog.get('OCProperties') === undefined) return [];

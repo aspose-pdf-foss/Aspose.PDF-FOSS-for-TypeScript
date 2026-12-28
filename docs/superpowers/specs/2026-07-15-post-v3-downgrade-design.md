@@ -3,29 +3,15 @@
 **Issue:** aspose-pdf-foss-for-ts-gfs · Optimize: downgrade 'post' to version 3 when glyph names are provably unused
 **Date:** 2026-07-15
 
-## Problem
+## Current behavior
 
-`fontshrink.ts` drops layout, hinting, and bitmap tables (`DROP_TABLES`) but
-copies `post` verbatim. A `post` v2.0 table carries a glyph-name index plus a
-Pascal-string name pool that can run ~40KB on a large face. `doo` left that on
-the table deliberately.
-
-Version 3.0 is the same table with the names removed. Rewriting 2.0 → 3.0 is a
-pure size win — but only where nothing resolves a glyph by name.
-
-## Sequencing: the collision with `4by` already resolved itself
-
-The issue framed this as a choice: if `gfs` landed first, the downgrade could be
-unconditional for Type0; if `4by` (simple-font subsetting) landed first, the
-downgrade must be conditional.
-
-[Simple font subsetting](2026-07-15-simple-font-subsetting-design.md)
-shipped in `4by`. Simple TrueType (`88dd3a8`) can resolve `/Differences`
-through `post` even when a name has no Unicode mapping. Name-keyed
-CFF (`95ddd391`) preserves its own charset and Encoding.
-
-**The downgrade must therefore be conditional.** This spec takes the conditional
-branch the issue anticipated.
+The [font pass](../../../README.md#when-optimization-removes-glyph-names)
+can discard the name index and string pool of a version 2.0 `post`
+table. `gfs` made this conditional because [simple TrueType fonts](2026-07-15-simple-font-subsetting-design.md)
+can resolve `/Differences` through names absent from the Adobe Glyph
+List. A shared font keeps its names whenever any user may need them.
+[Compare the two saved subsets](../notes/2026-12-19-cff-subsetting.md#compare-glyph-name-retention)
+to check the table, retained outlines and encoded stream size.
 
 ## Who resolves glyphs by name
 
@@ -34,9 +20,9 @@ branch the issue anticipated.
 | Type0 / Identity-H | code → CID → GID via `CIDToGIDMap` or CFF charset | No — never consults a name |
 | Simple TrueType, nonsymbolic | `/Encoding` + `/Differences` → name → AGL → cmap, falling back to `post` for names outside the AGL (PDF 32000 9.6.6.4) | Yes |
 | Simple TrueType, symbolic | raw code → cmap (3,0)/(1,0) | Not in principle, but the `/Flags` symbolic bit is widely wrong in the wild and a font can carry both a symbol cmap and `/Differences` |
-| Simple CFF | code → name → charset | Yes — but a bare CFF program carries no `post` to drop, so it never reaches the rewrite |
+| Simple CFF | code → name → charset | Bare CFF has no `post`. A simple user also protects any names in an OpenType wrapper. |
 
-Only Type0 is provably name-free from the font dict's `/Subtype` alone.
+Type 0 and its CIDFont descendants select glyphs by number.
 
 ### Why not a per-name proof for simple fonts
 
@@ -50,14 +36,15 @@ stated "skip on any doubt" policy for a P4 size win.
 
 ## Scope
 
-`post` only exists in sfnt-packaged, `glyf`-outlined programs, so this touches
-**`shrinkGlyf` only**. `shrinkCff` rebuilds through `assembleCidCff`, which emits
-no `post`. Reached via `FontFile2`, and `FontFile3`/`OpenType` when
-`outlines === 'glyf'`.
+The table belongs to the sfnt wrapper. [`shrinkGlyf` and `shrinkCffSfnt`](../../../src/fontshrink.ts)
+both honor `dropGlyphNames`. The optimizer uses the first for `FontFile2`
+and TrueType outlines in `FontFile3` with `/Subtype /OpenType`. It uses
+the second for OpenType CFF. A bare `Type1C` or `CIDFontType0C` stream
+has no wrapper. Name-keyed CFF preserves its own charset and Encoding.
 
 ## Architecture
 
-Three additions, no new modules.
+The optimizer decides eligibility. The shrinker rewrites the table.
 
 ### 1. `rewritePostV3` — `src/fontshrink.ts`
 
@@ -70,12 +57,10 @@ A `post` v2.0 table is a 32-byte header (version, `italicAngle`,
 `min/maxMemType42/1` hints), then `numGlyphs` (uint16 at offset 32), the glyph
 name index array, and the name pool. Version 3.0 is the 32-byte header alone.
 
-The rewrite: copy the first 32 bytes, stamp version `0x00030000`. Every header
-field survives.
-
-Returns `undefined` unless the input is v2.0. v1.0, v2.5, v3.0, and v4.0 are left
-verbatim rather than guessed at, which keeps the caller a one-liner and makes a
-double-`Optimize` a no-op on the second pass.
+When the table contains at least 32 bytes and starts with `0x00020000`,
+copy the header and write `0x00030000` into its first four bytes.
+Bytes 4–31 stay identical. Shorter inputs and other versions pass
+through unchanged. The helper does not parse the discarded name pool.
 
 ### 2. Opt-in on the shrinker
 
@@ -83,9 +68,9 @@ double-`Optimize` a no-op on the second pass.
 function shrinkGlyf(font: SfntFont, keep: Set<number>, opts?: { dropGlyphNames?: boolean }): ShrinkResult
 ```
 
-Default off. Every existing caller stays behavior-identical. When set and
-`rewritePostV3` returns bytes, the rewritten table replaces the verbatim copy in
-the `tables` list; otherwise `post` is copied as today.
+The internal option defaults to false. `shrinkCffSfnt` accepts the
+same option after its load limits. Both retain the original table
+when the helper returns `undefined`.
 
 ### 3. `glyphNameDroppableFonts` — `src/optimize.ts`
 
@@ -93,109 +78,56 @@ the `tables` list; otherwise `post` is copied as today.
 function glyphNameDroppableFonts(doc: Document): Set<PdfDict>
 ```
 
-> **Corrected during implementation.** This was specced as
-> `nameResolvingPrograms(doc): Set<PdfStream>` — a veto set keyed on program
-> identity, consulted by `shrinkOne` as `!veto.has(prog.stream)`. That defeats
-> itself. `shrinkOne` replaces a shrunk program with a freshly allocated stream,
-> so when two font dicts share a `/FontDescriptor`, the *second* dict resolves to
-> a stream the *first* pass just created — an object the veto set has never seen.
-> It reads as "not vetoed" and the names are dropped, on precisely the
-> shared-program case the veto exists to protect. The shared-program test caught
-> it. The veto is still decided per program; it is now *answered* per font dict,
-> resolved up front on the pristine graph, so no stream lookup happens after
-> mutation begins.
+[`glyphNameDroppableFonts`](../../../src/optimize.ts) examines indirect
+`/Type /Font` dictionaries before the first replacement. It resolves
+the original program stream through each font's descriptor. Type 0
+fonts reach the descriptor through a CIDFont descendant.
 
-One walk over `doc.objectEntries()` (`document.ts:564`, `@internal`, and
-already the sanctioned way to scan the whole object graph — `pdfavalidate.ts`
-uses it). For every `/Type /Font` dict, resolve its program via the existing
-`fontProgram` helper (which reaches a Type0's descriptor through `descendantOf`)
-and record `dict -> program`. A dict whose `/Subtype` is **not** one of `Type0`,
-`CIDFontType0`, or `CIDFontType2` vetoes its program. A font dict is then
-name-droppable when its program went unvetoed.
+A simple font or an unknown or missing subtype protects the entire
+stream. The three exempt subtypes are `Type0`, `CIDFontType0` and
+`CIDFontType2`. A descendant describes the same numbered glyph path
+as its parent. Treating it as a simple font would protect every
+Type 0 stream.
 
-`shrinkOne` takes the answer as a plain `dropGlyphNames: boolean`
-(`nameDroppable.has(font)`), so it performs no stream lookup of its own.
-
-**Excluding the CIDFont descendants is load-bearing, not a detail.** A Type0
-font's `/FontDescriptor` does not live on the Type0 dict; it lives on the
-descendant CIDFont, which `shrinkOne` reaches via `descendantOf`
-(`optimize.ts:101`). That descendant is itself a `/Type /Font` dict with
-`/Subtype /CIDFontType2` — "not `Type0`". A veto rule that only excluded `Type0`
-would therefore veto **every Type0 program via its own descendant**, and the
-downgrade would never fire on anything. `glyphusage.ts:382-388` documents this
-same trap for its safety net.
-
-The exclusion is safe for the same reason stated there: a CIDFont descendant is
-only ever reachable through its Type0 parent, and that parent resolves
-code → CID → GID without consulting a name.
-
-The three exclusions are named explicitly rather than inverted into an allow-list
-of simple subtypes, so an unrecognized `/Subtype` vetoes by default. `Type3`
-carries `/CharProcs` rather than a `FontFile`, so it contributes nothing to the
-set either way.
-
-**Vetoed per program, answered per dict.** A face embedded once and referenced by
-both a Type0 dict and a simple dict keeps its names — the veto must consider
-every dict reaching a program, not just the one being shrunk. But the *answer*
-must be a dict-keyed fact settled before any mutation, because the program's
-identity does not survive the pass that consumes it (see the correction note
-above).
-
-**Identity works, up front.** `doc.resolve` returns the same `PdfStream` instance
-for the same ref, so `Map<PdfDict, PdfStream>` grouping is exact while the graph
-is pristine — no object-number bookkeeping. It stops being exact the moment
-`shrinkOne` allocates a replacement, which is why nothing consults it afterwards.
-
-**Whole-graph, not usage-map — for independence, not coverage.** `UsageMap` would
-in fact answer this today: `collectGlyphUsage`'s safety net
-(`glyphusage.ts:377-392`) already adds every unreached font dict in the object
-graph to the map, skipping only CIDFont descendants, so every simple dict is
-present. Reusing it would save a pass.
-
-It is rejected anyway. That would make this veto's correctness a downstream
-consequence of another module's safety net — a net written for a different
-purpose (don't blank unreached fonts) that a future change could narrow without
-any signal here. The failure would be silent: an under-approximated veto set
-drops names a viewer needs, and nothing fails until someone looks at a page. A
-self-contained scan costs one cheap pass and states its own invariant. The set is
-built once per `optimizeFonts` call, not per font.
+The result contains eligible font dictionaries. The separate usage
+scan groups dictionaries by their original program. Every member must
+be in the eligible set, so a user absent from the first scan also
+prevents removal. Replacing a descriptor changes the stream identity,
+which is why both scans precede mutation.
 
 ## Data flow
 
 ```
-optimizeFonts
-  ├── glyphNameDroppableFonts(doc) → nameDroppable: Set<PdfDict>   (once, pristine graph)
-  ├── collectGlyphUsage(doc)       → UsageMap
-  └── per font dict:
-        shrinkOne(doc, font, gids, nameDroppable.has(font))
-          └── shrinkGlyf(sfnt, gids, { dropGlyphNames })
-                └── rewritePostV3(post)
+optimizeFontsSteps
+  ├── glyphNameDroppableFonts(doc) → eligible font dictionaries
+  ├── collectGlyphUsageSteps(doc, context) → usage by font
+  └── groupByProgram(...) → one group per original stream
+        ├── incomplete usage → skip the entire group
+        └── shrinkOne(doc, group.prog, group.gids, dropNames)
+              └── shrinkGlyf or shrinkCffSfnt for sfnt programs
+                    └── rewritePostV3 when every user permits it
 ```
 
-The usage scan reads `post` names off the *original* program before any rewrite,
-so its own name chain is unaffected by ordering.
-
-`glyphNameDroppableFonts` must run before the first `shrinkOne`, and its result
-must be dict-keyed rather than stream-keyed — those are the same requirement seen
-from two sides, since `shrinkOne` invalidates program identity as it goes.
+The usage scan reads glyph names before the rewrite. The group keeps
+the union of glyph IDs used by its fonts.
 
 ## Error handling
 
-No new failure mode. A malformed or non-2.0 `post` falls through to "keep
-verbatim". The existing `shrink failed:` catch in `shrinkOne` still covers
-structural surprises, and the existing `bytesSaved <= 0` rule still reverts the
-whole rewrite when it fails to pay for itself.
+A decode or shrink failure can produce a skip in `OptimizeReport`.
+A replacement must save at least one encoded stream byte. See
+[the font-only example](../../../README.md#check-simple-font-subsetting)
+for the difference between program savings and final file size.
 
 ## Report
 
-No new `OptimizeReport` field. The savings roll into the existing per-font
-`bytesSaved`. A breakdown can be added later if anyone asks for one.
+The savings contribute to one `bytesSaved` value per rewritten program.
+There is no separate field for removed names.
 
 ## Testing
 
 TDD, vitest, fixture builders in `test/helpers/` per repo convention.
-`buildPostV2` (`build-sfnt.ts:97`) and `customGlyphNames`
-(`build-optimize-pdf.ts:98`) already exist.
+Use [`buildPostV2`](../../../test/helpers/build-sfnt.ts) with
+[`customGlyphNames`](../../../test/helpers/build-optimize-pdf.ts).
 
 **`test/fontshrink.test.ts`**
 - With `dropGlyphNames`: `postNames()` is `undefined`, the `post` table is

@@ -89,6 +89,8 @@ class HtmlSink implements RenderSink {
       this.verticalRun(info, L, cls, ascent, emb?.chars);
       return;
     }
+    // The interpreter advances the next origin using Tz, Tc and Tw.
+    // This span leaves spacing and scaling within the run to CSS (wqde).
     const [a, b, c, d, e, f] = L;
     const size = info.fontSize;
     // Fast path: axis-aligned, upright, uniform scale — plain left/top/font-size.

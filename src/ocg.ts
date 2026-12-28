@@ -849,7 +849,9 @@ export class LayerConfig {
 
 /** Options for {@link OptionalContent.AddLayer}. */
 export interface AddLayerOptions {
-  /** Nest the new layer under this one in /D /Order. Default: top level. */
+  /** Nest under a layer of this document in the default panel order.
+   *  The child has independent visibility. A missing parent, including
+   *  one inside an indirect child array (pn6k), gives a top-level entry. */
   parent?: Layer;
   /** False explicitly hides the new layer. With an OFF base state, set
    *  Layer.Visible to true after creation to force it on (x40f). */
@@ -1021,8 +1023,10 @@ export class OptionalContent {
     this.doc.markModified();
   }
 
-  /** Register a group and add it to the default panel order. Named
-   *  configurations use their own base state until explicitly edited. */
+  /** Register a group in /OCGs and add it to the default panel order.
+   *  Use a parent from this document. Foreign references can match
+   *  unrelated local groups (uzhf). Named configurations use their
+   *  own base state until explicitly edited. */
   AddLayer(layerName: string, opts: AddLayerOptions = {}): Layer {
     const p = this.ensureOcProps();
     const dict: PdfDict = new Map<string, PdfObject>([
@@ -1054,6 +1058,8 @@ export class OptionalContent {
 
   /** Delete a layer of this document, its marked content and matching
    *  annotations. Membership through either /OCGs or a nested /VE counts.
+   *  Within a Form, resolve marked blocks using its own /Properties.
+   *  Removing a block affects every draw of that Form.
    *  Remove directly bound image and Form XObjects and their draws,
    *  following each nested Form's own resources. A surviving draw can
    *  keep an XObject shared with a deleted block. If a Form has no

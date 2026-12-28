@@ -400,7 +400,8 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 - **Inline flex and grid in HTML table cells.** Inline boxes contribute to
   column fitting and use the resolved cell content width. The boxes retain
-  their geometry, text, and links on continuation pages. (f2jz.11)
+  their geometry, text, and links on continuation pages. See the
+  [print layout checks](docs/superpowers/notes/2026-12-12-html-print-fidelity.md#reproduce-the-print-checks). (f2jz.11)
 
 - **Filing page breaks, links, and legacy tables.** HTML import honors
   explicit page breaks before empty and populated blocks. Fragment links
@@ -458,6 +459,8 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 - **[Streaming file merges](README.md#merge-pdf-files-on-disk).** `mergePdfFiles(inputPaths, outputPath, options?)` copies
   unchanged streams directly from disk for ordinary full saves with at least two
   regular inputs totaling at least 64 MiB and a distinct output.
+  [Repeated input paths](docs/superpowers/notes/2026-12-19-whole-document-merge.md#merge-the-same-file-twice)
+  count toward that total each time.
   [qpdf verified the page order and image contents](docs/superpowers/notes/2026-12-08-stream-file-merge.md)
   in a 2,147,484,831-byte output produced at 221 MiB peak
   process RSS on Windows x64. (qgqh.6)
@@ -486,7 +489,8 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   T.4. Java ImageIO verified Compression 3, T4Options 0 and every scanline of two
   odd-width pages, including the transition between strips.
   [Compare the same packed rows](docs/superpowers/notes/2026-12-18-raster-output.md#compare-a-nine-pixel-frame)
-  across Group 3, LZW and PackBits. (cb4g.2)
+  across Group 3, LZW and PackBits. [Check frame order](README.md#check-tiff-frame-order)
+  when the selection contains duplicates. (cb4g.2)
 
 - **[LZW and PackBits TIFF export](README.md#choose-tiff-compression).** Use `compression: 'lzw'` or
   `compression: 'packbits'` with `page.ToImage({ format: 'tiff', ... })` or
@@ -2909,7 +2913,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   `/Text` note or `/FileAttachment` whose producer left the appearance to the
   viewer — legal, and common in reviewed documents — rendered blank in
   `ToImage` and `ToSvg` and vanished from `FlattenAnnotations`, and that
-  included notes made with this library's own `AddTextNote`. They now get
+  included notes made with [`AddTextNote`](README.md#choose-a-sticky-note-icon-and-window). They now get
   the icon their `/Name` asks for, in their `/C` colour (yellow for a note
   that states none), squared and centred in the `/Rect`; an unknown name
   draws the default, as a viewer does. The icon is built when the page is
@@ -4764,7 +4768,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 - **The document's open behaviour and its JavaScript are authorable** — `doc.SetOpenDestination` / `doc.SetOpenAction` / `doc.GetOpenAction` / `doc.RemoveOpenAction` for the catalog `/OpenAction`, and `doc.SetJavaScript` / `doc.GetJavaScripts` / `doc.RemoveJavaScript` for the `/Names /JavaScript` tree. The gap ran one way through the whole stack, as this epic's three previous children did: `pdfavalidate.ts` reports both constructs, `pdfaconvert.ts` and `pdfxconvert.ts` *remove* both as prohibited, and `actions.ts` already modelled a JavaScript action with one encoder and one parser — so `ConvertToPdfA` could confidently report having removed a thing no caller could add. Two writers rather than one, because 32000-1 table 28 permits `/OpenAction` to be a destination **or** an action and the two are not interchangeable; a single sniffing entry point would have had to guess which a caller meant. Reading turns on one rule that is silently wrong when wrong: the discriminator is `/S` and nothing else, since `decodeDest` already accepts a `<< /D [...] >>` destination dict and a GoTo action carries `/D` too — mis-read, it still **decodes**, reporting the right page under the wrong `kind`, which is why the two dict shapes are asserted side by side on `kind` alone. Underneath, the name-tree upsert and its two-level prune became `nametree.ts` with one owner: the body existed verbatim twice already — `document.ts` for `/Dests`, `embeddedfile.ts` for `/EmbeddedFiles` — and `/JavaScript` would have been the third copy of a pruning rule whose failure mode is a stray `<< /Names << >> >>` in an unrelated feature's output. Only the tree half is shared; the legacy `/Dests` cleanup and the `/AF` registration stay with their callers, because they are not the same step. Document-level JavaScript is stored, never interpreted. (`lucg.4`)
 
-- **Reusable templates** — `doc.NewTemplate(w, h)` plus `PlaceOn`, so a letterhead or [repeated SVG logo](README.md#reuse-an-svg-on-several-pages) is drawn once and stored once however many pages carry it. This library builds Form XObjects in eight places — `compose.ts` for `StampWith`/`Overlay`/`NUp`, seven in `svgdraw.ts`, plus field appearances and soft-mask groups — and exposed no way for a caller to author one. The shape that made it cheap: a template's `page` is a real `Page` over a dict that is **never allocated and never linked into the page tree**, so `AddText`, `AddImage`, `AddTable`, `Graphics()` and `AddSVGObject` all work on it unchanged and the feature needed no content-target refactor — the counterpart of the resource-target seam tiling patterns required. An unplaced template therefore costs nothing in the saved file, not because a sweep removes it but because there was never an object to sweep. The first `PlaceOn` converts contents plus resources into the form and **freezes** the template; drawing into it afterwards throws, because silently ignoring the edit reads as the drawing call being broken. A caller who stashed the page reference before placing defeats that getter, so the build records the content length and a later placement refuses a stale one — measured, the two guards redden disjoint cases. Placement takes `fit` (`'stretch'`/`'contain'`), `opacity`, `rotation` about the rect's origin as `AddText` takes, and the usual `tag`/`alt`/`artifact` marking. Underneath, the uniform-fit arithmetic that N-up had inlined became `containMatrix` in `text.ts` with one owner — and the case that pins it was written **first**, because the existing N-up suite could not: its scale-to-fit test puts a 200x100 source into a 200x100 cell, where the scale is 1 and the centring offset is 0, so a per-axis stretch produces identical numbers there and reddens the new case alone. Logical structure inside a template is not supported and is documented rather than detected. (`lucg.3`)
+- **Reusable templates** — `doc.NewTemplate(w, h)` plus `PlaceOn`, so a letterhead or [repeated SVG logo](README.md#reuse-an-svg-on-several-pages) is drawn once and stored once however many pages carry it. This library builds Form XObjects in eight places — `compose.ts` for `StampWith`/`Overlay`/`NUp`, seven in `svgdraw.ts`, plus field appearances and soft-mask groups — and exposed no way for a caller to author one. The shape that made it cheap: a template's `page` is a real `Page` over a dict that is **never allocated and never linked into the page tree**, so `AddText`, `AddImage`, `AddTable`, `Graphics()` and `AddSVGObject` all work on it unchanged and the feature needed no content-target refactor — the counterpart of the resource-target seam tiling patterns required. An unplaced template therefore costs nothing in the saved file, not because a sweep removes it but because there was never an object to sweep. The first `PlaceOn` converts contents plus resources into the form and **freezes** the template; drawing into it afterwards throws, because silently ignoring the edit reads as the drawing call being broken. A caller who stashed the page reference before placing defeats that getter, so the build records the content length and a later placement refuses a stale one — measured, the two guards redden disjoint cases. Placement takes `fit` (`'stretch'`/`'contain'`), `opacity`, `rotation` about the rect's origin as `AddText` takes, and [marking on each placement](docs/superpowers/notes/2026-12-18-authoring.md#check-two-placements-of-one-svg) with `tag`, `alt` or `artifact`. Underneath, the uniform-fit arithmetic that N-up had inlined became `containMatrix` in `text.ts` with one owner — and the case that pins it was written **first**, because the existing N-up suite could not: its scale-to-fit test puts a 200x100 source into a 200x100 cell, where the scale is 1 and the centring offset is 0, so a per-axis stretch produces identical numbers there and reddens the new case alone. Logical structure inside a template is not supported and is documented rather than detected. (`lucg.3`)
 
 - **[Author a tiling pattern](README.md#fill-and-stroke-with-tiling-patterns)** —
   `doc.NewTilingPattern(w, h, draw, opts?)` gives the callback a
@@ -4803,7 +4807,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 - **Emphasis in the HTML and Markdown exports** — `DocText.bold`, `.italic` and `.script` are read by all three serializers, not `docxflow.ts` alone: HTML emits `<b>`/`<i>`/`<sub>`/`<sup>` and Markdown `*`/`**`/`***` plus raw `<sub>`/`<sup>`, so a Markdown → PDF → Markdown round trip now reproduces its own source byte for byte. `<b>` and `<i>` rather than `<strong>` and `<em>`: emphasis here is *derived* from the producing face, and `<strong>` would assert an importance the PDF never stated. Adjacent same-style runs merge before emission (two bold runs emitted separately give `**a****b**`, which does not reparse as emphasis at all), and a heading whose every run is bold emits none — both formats render headings bold themselves. (`c3t7.8`)
 
-- **Extraction fidelity: sub/superscript, scoped search, and borderless tables** — `TextFragment.script` reports `'sub'`/`'super'`, derived from two pieces of evidence that must both hold: the run is materially smaller than its line's *dominant* size, and its baseline is materially shifted from that size's baseline. Requiring both is what keeps OpenType mark positioning (a raised glyph at an unchanged size — our own shaper emits exactly that) and small caps from being labelled a script. It reads position and size rather than `Ts`, because many producers write a superscript by moving the text matrix with no rise at all, and it reaches the tagged path too, where a `/Span` around a footnote marker contains nothing but the marker and so cannot be classified against itself. `searchText` gains a `region`, using the same centroid containment rule table extraction uses, so the two features cannot disagree about one page. Borderless tables are found by a second, whitespace-alignment detector run over the fragments left outside every ruled table, now with spanning cells and nesting — it infers a `colSpan` but never a `rowSpan`, since a cell covering two baseline bands is indistinguishable from ordinary wrapped text. Annotation text became searchable in both its meanings: what an annotation *draws* (`Page.SearchAnnotations`, the words inside its `/AP`) and what it *carries* (`Page.SearchAnnotationText` over `/Contents`, `/T` and `/Subj`). (`c3t7`)
+- **Extraction fidelity: sub/superscript, scoped search, and borderless tables** — `TextFragment.script` reports `'sub'`/`'super'`, derived from two pieces of evidence that must both hold: the run is materially smaller than its line's *dominant* size, and its baseline is materially shifted from that size's baseline. Requiring both is what keeps OpenType mark positioning (a raised glyph at an unchanged size — our own shaper emits exactly that) and small caps from being labelled a script. It reads position and size rather than `Ts`, because many producers write a superscript by moving the text matrix with no rise at all, and it reaches the tagged path too, where a `/Span` around a footnote marker contains nothing but the marker and so cannot be classified against itself. `searchText` gains a `region`, using the same centroid containment rule table extraction uses, so the two features cannot disagree about one page. Borderless tables are found by a second, whitespace-alignment detector run over the fragments left outside every ruled table, with support for spanning cells — it infers a `colSpan` but never a `rowSpan`, since a cell covering two baseline bands is indistinguishable from ordinary wrapped text. [Nested grids](README.md#walk-nested-tables) require ruling lines or tags. Annotation text became searchable in both its meanings: what an annotation *draws* (`Page.SearchAnnotations`, the words inside its `/AP`) and what it *carries* (`Page.SearchAnnotationText` over `/Contents`, `/T` and `/Subj`). (`c3t7`)
 
 - **PDF to DOCX export** — `Document.ToDocx()` / `Page.ToDocx()` write a `.docx` (Office Open XML) as `Uint8Array`, over a ZIP and OOXML package writer built on `node:zlib` with no new dependency. `mode: 'flow'` (default) reflows over the same neutral model `ToHtml` and `ToMarkdown` read — `Heading1`–`Heading6`, styled runs, nested/ordered/task lists, hyperlinks, images, and tables carrying their recovered per-cell borders and shading. `mode: 'textbox'` keeps each page's own geometry instead: every run becomes a page-anchored `w:framePr` text frame at its PDF position, one section per page carrying that page's size, so a mixed-size document survives. Frames err *wide* rather than narrow, because Word re-measures with a substituted face and an over-wide frame displaces nothing while a narrow one wraps to a second line. Output is byte-reproducible: entry timestamps are a fixed 1980-01-01 constant, never the clock, or nothing downstream could be snapshot-tested. The tests prove structural conformance to ECMA-376; no CI here can open Word. (`8yt9`)
 
@@ -4846,6 +4850,8 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   For manual continuation, pass the returned `struct` as `structParent`.
   [Each printed header](docs/superpowers/notes/2026-12-18-authoring.md#read-back-the-repeated-header)
   has its own row in the saved table.
+  [Spanning headings](README.md#read-back-authored-spans) retain their
+  row and column scopes when read back.
   ([`7efj`](docs/superpowers/notes/2026-12-18-authoring.md#tagged-table-authoring))
 
 - **[Gradient fills and strokes](README.md#draw-a-gradient-stroke)** —
@@ -4860,7 +4866,8 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   if the removed selection still appears. [`Form.RemoveField`](README.md#remove-a-field)
   removes a terminal field, all its widgets and newly empty parent branches
   (`4nzl`). Text fields gained [file selection and rich text](README.md#create-file-selection-and-rich-text-fields)
-  with separate plain and XHTML values. All field types gained
+  with separate plain and XHTML values. [Compare the flattened text](docs/superpowers/notes/2026-12-18-form-template-editing.md#compare-plain-and-rich-values-after-editing)
+  after editing either value. All field types gained
   [additional actions](README.md#set-field-actions) for keystrokes, formatting,
   validation and calculation (`kjdx`). Text fields also gained
   [spelling and scrolling flags](README.md#set-text-editing-flags).
@@ -4878,13 +4885,14 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 - **Table authoring and rendering** — `createTable` builds a page-independent model of rows and cells over a table→row→cell style cascade (borders, background fills, alignment, padding) with fixed and fractional column widths and `colSpan`; `page.AddTable` lays it out and paints each page block through the stamping primitives. Multi-page overflow works either manually through a re-drawable remainder or by auto-pagination, with repeating header rows embedded in the continuation, and cells may hold images (aspect-fit). (`49l`)
 
-- **PDF/X validation and conversion** — `doc.ValidatePdfX(level)` checks a
+- **[PDF/X validation and conversion](README.md#validate-and-convert-a-pdfx-print-copy)** — `doc.ValidatePdfX(level)` checks a
   subset of ISO 15930 for `'1a'`, `'3'`, `'4'` and `'4p'`. `doc.ConvertToPdfX`
   reports unresolved transparency, missing fonts, RGB raster images and
   annotations crossing the trim area. Approximate RGB-to-CMYK conversion
   requires explicit opt-in. The [Ghostscript X-3 comparisons](test/fixtures/pdfx/PROVENANCE.md#check-the-output-condition)
   exercise both spellings of the name without an embedded profile.
-  `CGATS TR 001` passes the name check and `CGATS TR001` fails.
+  `CGATS TR 001` passes and `CGATS TR001` fails for both
+  [X-3 selectors](docs/superpowers/notes/2026-12-18-standards-and-document-properties.md#compare-x-3-selectors-on-the-same-inputs).
   The [Ghostscript identification checks](test/fixtures/pdfx/PROVENANCE.md#compare-x-3-and-x-4-identification)
   accept X-3:2002 through the Info dictionary without XMP and read X-4
   from catalog XMP. The [declaration controls](test/fixtures/pdfx/PROVENANCE.md#change-one-declaration-at-a-time)
@@ -4917,8 +4925,10 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   SVG approximates both with ordinary groups and group opacity
   can isolate inner blends. (`a6i`, `vp8`, `bbu`, `9yk`, `076`)
 
-- **FDF and XFDF data exchange** — Export and import field values and,
+- **[FDF and XFDF data exchange](README.md#import-and-export-form-data-fdf--xfdf)** — Export and import field values and,
   with `annotations: true`, [18 annotation types](README.md#exchange-annotations-through-fdf-or-xfdf).
+  Import updates matching fields by full name. [Send unchecked boxes](README.md#check-imported-field-values)
+  with `includeEmpty: true` to clear previous checks.
   Export assigns missing names. [Use distinct names per page](docs/superpowers/notes/2026-12-21-review-consolidation.md#check-names-and-review-history)
   to avoid collisions on repeated export. Import replaces matching names
   on the same page and reconnects replies and popups. Use FDF to retain
@@ -4929,12 +4939,18 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   exchange uses AcroForm values and leaves XFA packets unchanged.
   (`e1p`, `73p`, `yuk`, `v0nv`, `txgg`)
 
-- **Watermarks, Bates numbering and headers/footers** — `AddWatermark`, `AddHeaderFooter` and `AddBatesNumbering` as an ergonomic layer over the stamping primitives, with position anchors, `{page}`/`{bates}`/date templates, and a page selection resolved from an explicit list or a `"1-5,8,12-"` range string. No new rendering primitives. (`h8s`)
+- **[Watermarks, headers and Bates numbering](README.md#add-watermarks-headers-and-bates-numbers)** —
+  `AddWatermark` and `AddHeaderFooter` position stamps on the displayed page.
+  `AddBatesNumbering` numbers each selected page once in document order
+  and returns the next value for the following PDF. (`h8s`)
 
 - **[PDF to HTML export](README.md#export-pdf-to-html)** — `doc.ToHtml()`
-  and `page.ToHtml()` produce semantic HTML by default. Tagged figures
-  use marked-content IDs to identify the image. Fixed mode positions
-  text over a page backdrop and uses CSS font stacks by default.
+  and `page.ToHtml()` produce semantic HTML by default. A tagged
+  paragraph can provide [replacement text and language](README.md#compare-semantic-html-with-page-text).
+  Tagged figures
+  use marked-content IDs to identify the image. Fixed mode [positions
+  spans by baseline](README.md#check-fixed-html-text-positions) over a
+  page backdrop and uses CSS font stacks by default.
   [Font embedding](README.md#embed-fonts-in-fixed-html) maps span characters
   to glyph IDs in inline and bundled WOFF fonts.
   `fonts: 'embed'` skips faces marked for restricted embedding.
@@ -4954,12 +4970,16 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   default. [Form resource pruning](README.md#prune-unused-form-resources)
   runs first, followed by font subsetting, stream deduplication and
   recompression. Disable pruning for [shared page and form font dictionaries](docs/superpowers/notes/2026-12-19-form-removal-and-flattening.md#compare-shared-font-dictionaries).
+  Also disable it for [marked-content points](docs/superpowers/notes/2026-12-19-form-removal-and-flattening.md#measure-default-resource-pruning)
+  that rely on default properties.
   The resource scan starts at the catalog so detached fields
   cannot retain fonts through their old default appearances. XFA or an
   incomplete scan sets `report.dr.skipped`. Subsetting preserves glyph IDs
   in TrueType and CFF programs and skips fonts with incomplete usage data.
   [Simple fonts](README.md#check-simple-font-subsetting) retain glyphs from
   all applicable mappings, including symbol tables and CFF glyph names.
+  The optimizer [removes TrueType glyph names](README.md#when-optimization-removes-glyph-names)
+  only when every user of the program can select glyphs by number.
   The optional [JPEG pass](README.md#downsample-photographs) recompresses
   eligible images and accepts only smaller streams. A DPI target scales
   a shared image once using its highest measured resolution. The report
@@ -4973,12 +4993,14 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   decoding supports JP2 containers and bare J2K codestreams. `Decode()`
   returns interleaved 8-bit colour samples. `DecodeJpx()` also exposes
   dimensions, source precision and any declared opacity plane.
+  [Compare the original grayscale and RGB streams](docs/superpowers/notes/2026-12-16-jpx-acceptance.md#compare-encoded-bytes-and-decoded-samples)
+  (`kec`).
   [Three-layer fixtures](test/fixtures/jpx/PROVENANCE.md#three-quality-layers)
   verify the full lossless grayscale and RGB output (`pol`).
   [`JBIG2Decode`](README.md#jbig2-decoding) returns packed one-bit rows for
   generic regions and text regions with local or shared symbol dictionaries.
   The [PDF examples](docs/superpowers/notes/2026-12-18-jbig2-decoding.md#check-the-public-api)
-  cover both dictionary locations. Other additions include the remaining JPEG modes (arithmetic SOF9/SOF10, lossless SOF3/SOF11, differential and hierarchical SOF5-7/SOF13-15), [12-bit DCT decoding](README.md#jpeg-decoding) and [CCITT fax decoding](README.md#ccitt-fax-decoding). [Partial redaction](README.md#redact-part-of-a-12-bit-jpeg) replaces the affected JPEG placement with Flate-compressed 8-bit RGB. Group 3 accepts one-dimensional and mixed rows. Use the actual height for [tagged Group 3 endings](test/fixtures/ccitt/PROVENANCE.md#tagged-end-of-data). Group 4 can stop at an end-of-block marker even when the declared row count is too high. A baseline JPEG *encoder* landed with them, for Optimize's image pass. The [JPEG comparisons](test/fixtures/jpeg/PROVENANCE.md) use libjpeg-turbo and mozjpeg for RGB and grayscale, plus libvips and ImageMagick for [Adobe CMYK and YCCK](test/fixtures/jpeg/PROVENANCE.md#adobe-app14-sample-checks). (`kec`, `8t9`, `ac6`, `2qx`, `1hw`, `aw0`, `66o`)
+  cover both dictionary locations. Other additions include the remaining JPEG modes (arithmetic SOF9/SOF10, lossless SOF3/SOF11, differential and hierarchical SOF5-7/SOF13-15), [12-bit DCT decoding](README.md#jpeg-decoding) and [CCITT fax decoding](README.md#ccitt-fax-decoding). [Partial redaction](README.md#redact-part-of-a-12-bit-jpeg) replaces the affected JPEG placement with Flate-compressed 8-bit RGB. Group 3 accepts one-dimensional and mixed rows. Use the actual height for [tagged Group 3 endings](test/fixtures/ccitt/PROVENANCE.md#tagged-end-of-data). Group 4 can stop at an end-of-block marker even when the declared row count is too high. A baseline JPEG *encoder* landed with them, for Optimize's image pass. The [JPEG comparisons](test/fixtures/jpeg/PROVENANCE.md) use libjpeg-turbo and mozjpeg for [RGB and grayscale](README.md#compare-grayscale-and-full-resolution-colour-jpegs), plus libvips and ImageMagick for [Adobe CMYK and YCCK](test/fixtures/jpeg/PROVENANCE.md#adobe-app14-sample-checks). (`kec`, `8t9`, `ac6`, `2qx`, `1hw`, `aw0`, `66o`)
 
 - **[Web font input](README.md#embed-a-web-font) and CFF subsetting** —
   `AddFont` and `AddFontFile` reconstruct WOFF and WOFF2 in memory before
@@ -5016,7 +5038,8 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   images retain their colour space and bit depth. The RGB fallback
   handles [baseline](README.md#redact-part-of-a-baseline-jpeg) and
   [progressive JPEGs](README.md#redact-part-of-a-progressive-jpeg) and
-  DCT-encoded soft masks. It clears covered pixels to opaque black and
+  [grayscale JPEG soft masks](README.md#check-a-jpeg-soft-mask-after-redaction).
+  It clears covered pixels to opaque black and
   uses Flate to avoid another lossy JPEG pass. An [untouched draw](docs/superpowers/notes/2026-12-16-redaction-coverage.md#two-draws-of-one-baseline-jpeg)
   can retain the complete original JPEG.
   [Inline images](README.md#redact-part-of-an-inline-image) stay inline after
@@ -5025,7 +5048,9 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   in the saved file. [Inline stencils](README.md#redact-part-of-an-inline-stencil)
   keep their one-bit layout. Covered bits stop painting under either
   `/Decode` polarity. For [fax images](docs/superpowers/notes/2026-12-16-redaction-coverage.md#fax-images-after-partial-redaction),
-  the change to Flate can invert uncovered pixels. (`gq8`, `b3b`, `3ee`, `2zs`, `357`, `66r`, `njs`, `hu8`)
+  the change to Flate can invert uncovered pixels. [Check boundary samples and hidden images](README.md#check-the-pixels-under-a-redaction)
+  because a replacement can expose pixels outside the marker.
+  (`gq8`, `b3b`, `3ee`, `2zs`, `357`, `66r`, `njs`, `hu8`)
 
 - **[Certificate-based (public-key) encryption](README.md#encrypt-with-certificate-based-public-key-encryption)** — the `/Adobe.PubSec` handler for both encrypt and decrypt, with RSA recipients (PKCS1-v1_5 or OAEP key transport), EC recipients (ECDH-ES key agreement with X9.63 KDF and AES key wrap), and per-recipient permission groups. (`5av`, `8kb`)
 
@@ -5047,11 +5072,13 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   List layers and change their visibility in the default view or a named
   configuration. Editing a preset leaves the default view unchanged.
   Applying one also copies its [fallback for new layers](README.md#add-layers-and-assign-content).
-  Create layers, bind content and [evaluate nested visibility expressions](README.md#check-a-visibility-expression).
+  [Create layers and assign drawings](README.md#check-nested-layers-after-saving)
+  independently of their panel order. [Evaluate nested visibility expressions](README.md#check-a-visibility-expression).
   In a membership dictionary, `/VE` takes precedence over `/P`.
   [Removing a layer](README.md#remove-a-layer-and-its-content)
   excises its marked content from pages and referenced Forms and cleans up
-  XObject `/OC` bindings. A [directly bound nested Form](README.md#check-a-layer-inside-a-nested-form)
+  XObject `/OC` bindings. Removing [a block inside a Form](README.md#remove-a-marked-block-inside-a-form)
+  affects every draw of that Form. A [directly bound nested Form](README.md#check-a-layer-inside-a-nested-form)
   loses its resource entry and the call inside its parent. Objects drawn
   only in removed blocks are deleted. Check surviving draws in
   [Forms that use page resources](docs/superpowers/notes/2026-12-19-layer-removal.md#when-a-form-uses-page-resources).
@@ -5070,9 +5097,11 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   then looks for ruling lines and aligned text. A top-level ruled grid
   needs an interior separator so a framed callout can remain ordinary
   content. [Stacked and side-by-side borderless tables](README.md#read-several-tables-on-one-page)
-  can appear alongside ruled grids. [Separate nearby grids by region](README.md#separate-nearby-tables-by-region)
+  can appear alongside [separate ruled grids](README.md#separate-ruled-grids-on-one-page).
+  [Separate nearby grids by region](README.md#separate-nearby-tables-by-region)
   when a narrow gap looks like a column boundary.
-  The detector supports [nested tables](README.md#walk-nested-tables) and
+  Tagged cells and [ruled cells with inset or shared borders](README.md#identify-a-nested-ruled-table)
+  can contain [nested tables](README.md#walk-nested-tables). Geometry also supports
   [uniformly rotated layouts](README.md#map-a-rotated-table-to-the-page).
   Rotated grids report their angle in radians and keep their cell
   rectangles in upright coordinates. Axis-aligned geometry can also
@@ -5081,7 +5110,8 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   joins adjacent slices by tagged owner or aligned columns and records
   their rectangles in `pageSpans`. Geometric joins omit matching first
   rows. Complete tagged grids retain repeated rows from the tree.
-  `toHtml()` and `toMarkdown()` export the result.
+  [Tagged cells](README.md#read-a-tagged-table) can carry explicit header
+  associations. `toHtml()` and `toMarkdown()` export the result.
   (`7y8`, `k33`, `5ct`, `7ac`, `84u`, `ajj`, `fwc`, `e2o`)
 
 - **[Linearization (Fast Web View)](README.md#save-and-check-a-fast-web-view-pdf)** —
@@ -5139,7 +5169,9 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   — New signatures and timestamps share the AcroForm helpers used by
   field creation. The incremental update includes changes to indirect
   `/Fields` and `/Annots` arrays so both the field and the page widget
-  survive reopening. (`jp31`)
+  survive reopening. [Prepared widgets](README.md#check-the-prepared-widget-before-appending)
+  keep their original rectangle when filled by exact name. [Check the saved
+  widget](README.md#check-a-saved-signature-widget) on imported forms (`jp31`).
 
 - **[Font embedding and subsetting for authoring](README.md#embedding-a-font-arbitrary-unicode)** — `AddFont` and `AddFontFile` return a document-owned handle for measurement, stamps and wrapped blocks. Saving a [TrueType subset](README.md#check-a-truetype-subset) keeps the drawn glyphs and their components in `/FontFile2`. The Type0 font maps character codes back to text through `/ToUnicode`. (`gnr`)
 
@@ -5168,11 +5200,14 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   alone leaves the underlying content readable. (`638`, `vcc`, `g0rl`)
 
 - **Annotations and XMP metadata** — [Typed handles](README.md#create-edit-and-remove-a-note) support creating, editing
-  and deleting notes, stamps, links, FreeText, popups and path annotations.
+  and deleting notes, stamps, links, FreeText, popups and [path annotations](README.md#edit-polygons-polylines-and-ink).
   [Local GoTo links](README.md#add-and-inspect-links) follow the target
   page after insertion. URI links keep the supplied address. (`c9p`)
   [Rubber stamps](README.md#add-a-rubber-stamp-annotation) can carry
   a named caption, custom text or an embedded image.
+  [Rectangles, ellipses and lines](README.md#edit-rectangles-ellipses-and-lines)
+  have typed handles and generated normal appearances. Line edits update
+  the bounds to include the stroke, leaders and endings.
   [FreeText callouts](README.md#add-a-freetext-callout-and-popup) draw a
   leader from a text box. Attach a popup during creation or bind it to an
   existing annotation on the page. Only the parent supplies the artwork.
@@ -5199,7 +5234,9 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   `parseContentStream` reads operators and operands from decoded page
   bytes, including inline image dictionaries and payloads.
   `serializeContentStream` writes a new byte array. [`Page.GetText()`](README.md#extract-text)
-  groups positioned glyphs into words and lines. Extraction can miss
+  groups positioned glyphs into words and lines. An invisible OCR
+  layer can supply words on a scan. Pixels alone return an empty
+  string. Extraction can miss
   [operands split from their operator](docs/superpowers/notes/2026-12-19-content-editing.md#split-an-operator-across-streams).
   It [infers spaces](README.md#check-inferred-spaces) from advances
   indexed by character code for simple fonts and CID for composite fonts.
@@ -5225,7 +5262,12 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   one-based numbers and default to a Fit view. An empty array removes
   the tree. (`5oh`)
 
-- **AcroForm field enumeration and filling** — `doc.Form` exposes terminal fields with live dict handles, typed by `/FT`, with validated setters for text, checkbox, radio and choice values, and appearance generation from `/DA` plus Standard-14 AFM metrics. `/FT`, `/Ff` and `/V` are inherited during the tree walk rather than read off `/Parent`. Generated text and choice appearances [clip overflow](README.md#check-for-clipped-field-text) inside the widget after painting the border. The field retains the full value.
+- **[AcroForm field enumeration and filling](README.md#create-and-fill-acroform-fields)** —
+  `doc.Form` lists terminal fields and finds them by full name. The tree
+  walk carries inherited `/FT`, `/Ff` and `/V` to each field. Setters
+  validate text, checkbox, radio and choice answers. Text and choice
+  appearances use `/DA` and Standard-14 metrics and [clip overflow](README.md#check-for-clipped-field-text)
+  inside the widget after painting the border. The field retains the full value.
   [Symbol and ZapfDingbats](README.md#check-symbol-and-zapfdingbats-advances)
   use per-code AFM advances, including distinct widths for the checkbox
   check and radio circle. [Missing button appearances](README.md#restore-missing-checkbox-and-radio-appearances)
@@ -5279,7 +5321,8 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   Flattening a visible mark with an appearance bakes the outline and
   consumes the mark while the text remains extractable. [Hidden marks](README.md#find-pending-redactions)
   can survive flattening and still apply. Review and apply approved
-  marks before flattening.
+  marks before flattening. [Compare saved text and page warnings](docs/superpowers/notes/2026-12-16-redaction-coverage.md#compare-four-saved-copies)
+  separately (`p7se`).
   ([`ar2o`](docs/superpowers/notes/2026-12-16-redaction-coverage.md#pending-marks-and-flattening))
 
 ### Fixed
@@ -5294,7 +5337,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 - **Redaction left an orphaned widget in place entirely** — a covered form widget survived redaction whole and went on drawing its `/AP` over the marker box, whenever the field was not reachable from `/AcroForm /Fields`. Detaching just the widget is not enough either: `/AcroForm /CO` keeps the dead field and its value in the saved bytes, and for a radio group a sibling widget elsewhere keeps the shared field reachable, whose `/Kids` then keeps the "removed" widget reachable in turn — so detaching one of a group accomplishes nothing at all. The previous test for this shape asserted only that redaction did not throw, which the leak satisfies as readily as the fix does. (`vvft`)
 
-- **[Standard-14 text widths](README.md#check-standard-14-text-widths)** — When a simple font omits `/Widths`, the interpreter uses an available program advance, then the face's AFM metrics. The previous flat 500-unit estimate could make `GetTextFragments`, `ToImage` and `ToSvg` disagree with the width used to place the text. (`g6nt`)
+- **[Standard-14 text widths](README.md#check-standard-14-text-widths)** — When a simple font omits `/Widths`, the interpreter uses an available program advance, then the face's AFM metrics. The previous flat 500-unit estimate could make `GetTextFragments`, `ToImage` and `ToSvg` disagree with the width used to place the text. [Compare Latin faces and encodings](README.md#compare-latin-faces-and-encodings). (`g6nt`)
 
 - **A stray `>` aborted text extraction for the whole page** — an unmatched `>` is a delimiter no production claims, so it came back as a one-character keyword at an unchanged position; in a still-encrypted content stream that grew the operator list until the heap died. A damaged file must throw `PdfParseError`, never take the process down. (`0lns`)
 
@@ -5304,6 +5347,8 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   the first two minimum coded units. The decoder now reads the DC
   conditioning limits in the correct order. A [libjpeg-turbo image](test/fixtures/jpeg/PROVENANCE.md#comparing-the-libjpeg-images)
   exposed the reversal shared by the old decoder and test encoders.
+  Its [rendered pixels](README.md#compare-arithmetic-and-baseline-jpegs)
+  now match the corresponding baseline image.
   The [six-block check](docs/superpowers/notes/2026-12-17-scanned-images-and-embedded-fonts.md#separate-dc-and-ac-conditioning)
   detects a reversal in the writer alone. (`w6m`, `hof`, `ddl`)
 
@@ -5321,7 +5366,8 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 - **[Tagged annotation removal and flattening](README.md#remove-or-flatten-a-tagged-widget)**
   could leave detached annotations in saved files through stale `/OBJR`
   references. Removal now clears those references and prunes elements
-  emptied by the edit. Flattening replaces a resolvable reference with
+  emptied by the edit. [Other tagged annotations](README.md#remove-one-of-two-tagged-annotations)
+  keep their place under a shared owner. Flattening replaces a resolvable reference with
   marked content in the same position, preserving reading order and
   alternate text. [Compare the saved field and tag](docs/superpowers/notes/2026-12-19-form-removal-and-flattening.md#compare-a-tagged-hybrid-widget)
   when flattening a hybrid form. (`hob8`, `4dqa`)
@@ -5329,7 +5375,8 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 - **PDF/UA validation missed untagged vector artwork.** Bare fills and
   strokes now contribute to the page's `UntaggedContent` warning, including
   artwork in Form XObjects. A Form drawn inside marked content inherits
-  the placement's marking. ([`hdsx`](docs/superpowers/notes/2026-12-18-authoring.md#painted-paths-and-pdfua))
+  the placement's marking. [Check direct shading separately](docs/superpowers/notes/2026-12-18-authoring.md#compare-path-paints-with-direct-shading).
+  ([`hdsx`](docs/superpowers/notes/2026-12-18-authoring.md#painted-paths-and-pdfua))
 
 - **Redaction left unmarked content in tagged PDFs.** Marker fills are
   now artifacts. Replacement text or an imported overlay Form gets a
@@ -5367,4 +5414,6 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   now uses each run's bidi direction for horizontal spacing. The font's
   `RIGHT_TO_LEFT` flag selects the vertical attachment parent. (`97x`)
 
-- **PDF/X registered ICC conditions** — Expanded the local list after the [profile-free X-3 checks](test/fixtures/pdfx/PROVENANCE.md#check-the-output-condition). (`h1h`)
+- **PDF/X registered ICC conditions** — Added 22 names after the [profile-free X-3 checks](test/fixtures/pdfx/PROVENANCE.md#check-the-output-condition).
+  The [56 registered names](test/fixtures/pdfx/PROVENANCE.md#check-registered-names)
+  exclude three compatibility spellings accepted by family selectors. (`h1h`)

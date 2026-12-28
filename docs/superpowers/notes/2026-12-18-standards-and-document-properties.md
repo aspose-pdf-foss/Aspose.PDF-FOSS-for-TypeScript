@@ -142,6 +142,62 @@ The validation and conversion tests share the library validator. Agreement
 within this suite covers the implemented rules. An independent conformance
 assessment requires a separate validator.
 
+## Compare PDF/X repairs
+
+For `i9n`, use [the print-copy example](../../../README.md#validate-and-convert-a-pdfx-print-copy).
+Compare `ValidatePdfX(level).Errors` on an unmodified input with
+`ConvertToPdfX(level).unresolved` on a separate copy. For diagnostics,
+save even a failed conversion to memory with `incremental: false` and
+`compressed: false`, reopen and inspect both errors and warnings.
+The conversion already changed the document. Discard failed copies.
+
+On a 120×60 page, draw a red rectangle over the left half, repeat
+with `setOpacity(0.5)` before painting, then make a third input with
+only `AddText('Sample', 10, 20)`. For each file start from saved bytes.
+With the default conversion options the following rules remained
+both in memory and after reopening. None of these inputs produced warnings.
+
+| Input | `'1a'` | `'3'` | `'4'` |
+|---|---|---|---|
+| Red rectangle | `ProhibitedColor` | None | None |
+| Red rectangle at 50% opacity | `ProhibitedColor` and two `Transparency` errors | Two `Transparency` errors | None |
+| Default text | `FontEmbedded` and `ProhibitedColor` | `FontEmbedded` | `FontEmbedded` |
+
+### Check the active colour space
+
+Use [`buildSvgPdf`](../../../test/helpers/build-svg-fixtures.ts) with
+`/SpotRGB cs 1 0 0 sc 0 0 60 60 re f` and page resources
+`<< /ColorSpace << /SpotRGB /DeviceRGB >> >>`. With `convertColor: true`,
+read `Pages[0].Contents` after reopening. A direct `/DeviceRGB cs`
+becomes `/DeviceCMYK cs` with `0 1 1 0 sc`. The named selector remains
+`/SpotRGB cs` but receives the same four operands. Repeat with `/Lab1`
+mapped to `[/Lab << /WhitePoint [0.9505 1 1.089] >>]` for the same
+mismatch. The [operator rewrite](../../../src/pdfxcolor.ts) uses the
+operand count alone for `sc`. Both named cases pass `'3'` and retain
+`ProhibitedColor` under `'1a'` (`y0m4`).
+
+### Compare hidden artwork
+
+Start each run with the same [red and blue rectangles](2026-12-19-layer-removal.md#check-authored-layers).
+Compare the right-hand pixel after a full save. It starts white.
+
+| Target and operation | Remaining errors | Right side |
+|---|---|---|
+| `'3'` with defaults | None | Blue (`y9pg`) |
+| `'1a'` with `convertColor: true` | None | Blue (`y9pg`) |
+| `'3'` with `preserve: ['optionalContent']` | `OptionalContent` | White |
+| `FlattenLayers()` first, then `'3'` | None | White |
+| `'4'` with defaults | None | White |
+
+On the first two runs, [conversion](../../../src/pdfxconvert.ts)
+deletes `/OCProperties`, the only entry inspected by the
+[optional content rule](../../../src/pdfxvalidate.ts). The original
+`BDC` blocks and page property references survive. The flattening
+control reports one hidden section, one unwrapped section and zero
+unresolved items. Compare [conversion tests](../../../test/pdfxconvert.test.ts)
+with [validation tests](../../../test/pdfxvalidate.test.ts) and run
+independent production preflight on the intended output.
+
 ## PDF/X identification
 
 Run the [family checks](../../../README.md#check-pdfx-3-and-pdfx-4-identification)
@@ -216,9 +272,47 @@ name check. Keep the [edition-specific checks](../../../test/fixtures/pdfx/HISTO
 separate. Qoppa's X-3:2002 profile flagged CMYK and gray on both files.
 The [callas X-3 run](../../../test/fixtures/pdfx/PROVENANCE.md#callas-preflight)
 reported no findings on either, even though its XML preserved both
-spellings. Only the library's family check separated the pair.
+spellings. Both library selectors distinguished the two files.
 When [choosing a condition](../../../README.md#choose-a-pdfx-output-condition),
 check the printed job's profile requirements and the saved output.
+
+### Compare X-3 selectors on the same inputs
+
+Run `checkPrintCondition(pdf)` and `checkPrintCondition(pdf, '3:2002')`
+on each original Ghostscript X-3 fixture. Filter by `OutputIntent`
+before comparing counts. On `ghostscript-x3-noicc.pdf` the family rule
+rejects the unregistered name and the edition rule asks for an embedded
+profile. With the registered spelling or the embedded profile, both
+counts drop from one to zero. The [real-file regression](../../../test/pdfx-real.test.ts)
+checks the family selector for the two spellings. Keep this additional
+edition comparison separate from independent preflight reports.
+
+### Preserve the requested printing condition
+
+For `h1h`, pass each [registered name](../../../test/fixtures/pdfx/PROVENANCE.md#check-registered-names)
+to [`buildPdfxPdf({ registeredNameOnly: true, conditionName })`](../../../test/helpers/build-pdfx-pdf.ts).
+Keep the default DeviceCMYK artwork and `/RegistryName (http://www.color.org)`.
+For each target count inputs with **zero `OutputIntent` errors**.
+Other rules can reject the fixture's declaration for a different edition.
+
+| Target | Accepted out of 56 | Control |
+|---|---:|---|
+| `'1a'`, `'3'`, `'4'` | 56 each | Surrounding spaces on `FOGRA54` pass. Lowercase `fogra54` fails. |
+| `'1a:2001'`, `'3:2002'` | 56 each | Surrounding spaces fail the exact match. |
+| `'4p'` | 0 | A registered name alone cannot supply the profile reference. |
+
+The first row also accepts `IFRA30`, `CGATS TR 001 SWOP` and
+`PSO_Coated_300_NPscreen_ISO12647_eci` for compatibility. Keep these out
+of the registry count. Check historic intent metadata independently.
+
+Start each conversion with a fresh `FOGRA54` input. Save with
+`incremental: false` and read `/OutputConditionIdentifier` in the reopened
+`/GTS_PDFX` intent. With no options, all three family conversions in
+the first row passed but wrote `CGATS TR 001` (`04pv`). The `'3:2002'`
+conversion kept `FOGRA54`. [Passing the name explicitly](../../../README.md#keep-a-registered-printing-condition)
+kept it for `'3'` too. On a fresh Letter document, `outputCondition: 'bogus'`
+produced a “registered condition” action and an unresolved `OutputIntent`
+error (`50k8`). Check both the report and the actual identifier.
 
 ## Presentation and page content
 

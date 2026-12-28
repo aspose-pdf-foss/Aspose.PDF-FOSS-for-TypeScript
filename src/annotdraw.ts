@@ -181,7 +181,8 @@ export function paintOp(stroke: boolean, fill: boolean): string {
   return 'S';
 }
 
-/** Rectangle inset by half the border so the stroke stays inside the box. */
+/** Inset by half the current width. An authored /RD can still record
+ *  the original inset after a width edit (f1ej). */
 export function drawRect(g: WidgetGeom, color: [number, number, number], fill: [number, number, number] | undefined, width: number): string {
   const half = width / 2;
   const x = half, y = half, w = g.w - width, h = g.h - width;
@@ -454,7 +455,8 @@ export function lineRect(line: number[], width: number, hasEndings: boolean, ll:
   return paddedRect([...line, ...offsetLine(line, ll)], margin);
 }
 
-/** Body for /Line, from /L, /LL and /LE. */
+/** Body for /Line, from /L, /LL and /LE. Without four endpoint
+ *  coordinates there is no replacement for a previous appearance. */
 function lineBody(doc: Document, dict: PdfDict, minX: number, minY: number, color: RGB, width: number): string | undefined {
   const l = numsOf(doc, dict.get('L'));
   if (l.length !== 4) return undefined;

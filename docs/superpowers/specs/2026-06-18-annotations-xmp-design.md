@@ -98,7 +98,7 @@ handles. These are the members used by the original four families.
 | `Annotation` | `Subtype` is read-only. `Dict` references the live dictionary. `Rect` returns four corners or `undefined` for a missing or malformed entry. Assign four numbers to replace it. |
 | Common properties | `Color` is an RGB triple. `Contents`, `Name` and `ModDate` map to `/Contents`, `/NM` and `/M`. `Opacity` reads the stored `/CA`. Assigning `undefined` clears the corresponding entry. |
 | Flags | `Flags` is an integer bitmask. `Print` and `Hidden` edit bits with values 4 and 2 independently. |
-| `TextAnnotation` | `Icon` maps to `/Name`, `Open` controls the popup state and `Author` maps to `/T`. |
+| `TextAnnotation` | `Icon` maps to `/Name`, `Author` to `/T` and `Open` to the note's own `/Open`. A companion popup has an independent flag. |
 | `LinkAnnotation` | Read `Action` (`PdfAction`) and `Dest` (`OutlineDest`) independently. Either can be `undefined`. Edit `Highlight` and `BorderWidth` without changing the target. |
 | `MarkupAnnotation` | Read `MarkupType` and assign `QuadPoints` in groups of eight numbers. |
 | `StampAnnotation` | `StampName` edits `/Name`. Changing it leaves existing artwork in place. |
@@ -135,8 +135,8 @@ interface TextNoteOptions {
   rect: [number, number, number, number];
   popup?: PopupSpec;
   contents?: string;
-  icon?: string;          // /Name — Note (default), Comment, Help, Insert, Key, …
-  open?: boolean;         // default false
+  icon?: string;          // /Name defaults to Note. The separate Name property writes /NM.
+  open?: boolean;         // defaults to false. Use popup to create a companion.
   color?: [number, number, number];
   author?: string;        // /T
 }
@@ -178,6 +178,12 @@ default, `/M` = current time (`formatPdfDate`), and `/P` → the page's own
 indirect reference. The new ref is appended to the page's **own** `/Annots`
 array (created when absent; the inherited/parent array is never mutated). The
 method returns the corresponding typed wrapper.
+
+For [sticky notes](../../../README.md#choose-a-sticky-note-icon-and-window)
+(`fu3`), the builder attaches the note and optional window before
+applying the icon, open flag and author. A failing setter can leave
+[entries in the page array](../notes/2026-12-19-interactive-actions-and-stamps.md#check-sticky-note-options)
+(`iyzm`).
 
 `RemoveAnnotation` removes the matching ref from the page's `/Annots`
 (comparing by dict identity, accepting either an `Annotation` or a raw
@@ -232,8 +238,11 @@ from [src/appearance.ts](../../../src/appearance.ts), plus the operator-string
 conventions used by `PageGraphics`/`stamp.ts`. Appearance bodies are composed as
 PDF content fragments and formatted with the shared `num()` from `pagecontent.ts`.
 
-- **Text, Link:** no `/AP`. Viewers render the text-note icon natively, and a
-  link with `border = 0` is intentionally invisible.
+- **Text.** New notes omit `/AP`. For rendering and flattening,
+  [annoticon.ts](../../../src/annoticon.ts) supplies the icon only when
+  `/AP` is absent. An unknown icon draws as `Note`. Without `/C`
+  the fill is yellow. Flattening paints the icon without the review text.
+- **Link.** A new link with `border = 0` is intentionally invisible.
 - **Markup (`vpm`)** uses `offsetQuads` in [annotdraw.ts](../../../src/annotdraw.ts)
   to subtract the lower-left corner of `/Rect`. The appearance form's
   `/BBox` starts at (0, 0).

@@ -285,6 +285,25 @@ primary check because real fonts can give alternates the same advance.
 npm test -- test/otlayout.test.ts test/shape-features.test.ts test/rich-run-features.test.ts
 ```
 
+### Clip a contextual alternate
+
+Use the [two-line comparison](../../../README.md#compare-contextual-alternates)
+with the format 1 font that substitutes glyph 99 for glyph 5 after A.
+Open the result, assign `page.CropBox = [60, 660, 110, 750]`, save
+and reopen. The top line enables the alternate. The lower line uses
+the original advances. Both begin at x = 72.
+
+| Input | `GetText({ limitToPageBounds: true })` | What fits |
+|---|---|---|
+| `AB` | `"A\nAB"` | The ordinary B ends at 88.2 pt and the alternate ends at 257.4 pt. |
+| `AC` | `"AC\nAC"` | The rule misses and both lines end at 90 pt. |
+| `AAB` | `"AA\nAAB"` | The match starts at the second A. |
+| `ABAB` | `"A\nABAB"` | The first alternate pushes the next pair outside the crop. |
+
+In each case `GetText()` returns both complete input strings separated
+by a newline. Check the fragment quads to distinguish a changed advance
+from a change in extracted characters.
+
 ### Coverage offsets in format 3
 
 The [OpenType layout specification](https://learn.microsoft.com/en-us/typography/opentype/spec/chapter2)

@@ -62,8 +62,9 @@ export interface SignOptions {
    *  → `ETSI.CAdES.detached` (adds the ESS `signing-certificate-v2` signed
    *  attribute; combine with `timestamp` for PAdES-B-T). */
   subFilter?: 'CMS' | 'PAdES';
-  /** Full name of an empty signature field to fill, or a new name.
-   *  Defaults to `Signature<n>`. A supplied appearance must match the widget. */
+  /** Exact full name of an empty signature field to fill. For a new field
+   *  choose an unused nonempty name without dots. The default `Signature<n>`
+   *  can collide with existing fields. A supplied appearance must match the widget. */
   fieldName?: string;
   /** Reserved `/Contents` capacity in bytes, default 8192. Allow space
    *  for certificates and any timestamp. Overflow raises PdfParseError. */
@@ -109,9 +110,10 @@ export interface DocumentTimestampOptions {
   /** Reserved `/Contents` capacity in bytes. Default 16384 — the token embeds
    *  the TSA certificate, so the signature default is usually too small. */
   placeholderBytes?: number;
-  /** Full name of an unsigned signature field with one widget on a page
+  /** Exact full name of an unsigned signature field with one widget on a page
    *  and no /SV or /Lock. An unmatched name creates an invisible field on
-   *  the first page. Omit for an automatically named `Timestamp<n>` field. */
+   *  the first page. Choose an unused nonempty name without dots for a
+   *  new field. The default `Timestamp<n>` can collide with existing fields. */
   fieldName?: string;
 }
 

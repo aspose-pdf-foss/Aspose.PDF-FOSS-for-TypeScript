@@ -34,6 +34,38 @@ independently of the 28 extension cases below.
    The [JPEG optimizer](2026-12-19-image-optimization.md#check-what-stayed-in-the-pdf)
    skips these streams even when strict decoding succeeds.
 
+## Compare encoded bytes and decoded samples
+
+Wrap each [original stream](../../../test/helpers/jpx-fixtures.ts) with
+`buildSingleImagePdfWithCm` from [the image helper](../../../test/helpers/build-image-pdf.ts).
+Use width and height 16, 8 bits, `JPXDecode`, `DeviceGray` or `DeviceRGB`,
+`cm: '16 0 0 16 0 0'` and `mediaBox: '0 0 16 16'`. Run
+[inspectJpx](../../../README.md#jpeg-2000-decoding) and compare every
+`Decode()` byte against the corresponding `*_rgb.data` reference.
+
+| Stream | `RawData.length` | Colour bytes | Different samples | Largest absolute error |
+|---|---:|---:|---:|---:|
+| `lossless_gray_j2k` | 164 | 256 | 0 | 0 |
+| `jp2box_j2k` | 249 | 256 | 0 | 0 |
+| `rpcl_j2k` | 369 | 768 | 0 | 0 |
+| `lossy_rgb_j2k` | 332 | 768 | 257 | 2 |
+
+These are observed differences. Keep the lossy test tolerance of three.
+At (8, 8) all four PNG exports and scale-1 page renders read
+`[136, 136, 136, 255]`. Checking only that pixel misses every difference.
+For each stream repeat with Flate wrapping the bytes and
+`/Filter [/FlateDecode /JPXDecode]`, then separately omit the PDF
+colour space and precision entries. Decoded samples stay the same.
+
+For a dimension check, set the PDF width and height to 8 while leaving
+the 16 × 16 stream intact. The dictionary getters read 8. The decoder
+and PNG still yield 16 × 16. On the grayscale ramp call
+`page.Redact([[0, 0, 8, 16]], { color: [1, 1, 1] })` and fully save.
+The reopened replacement has 768 RGB bytes. Each row has eight black
+pixels followed by levels 136 through 255 in steps of 17. The white
+page marker covers the cleared pixels. Inspect the replacement bytes
+independently of the rendered marker.
+
 ## Verify three quality layers
 
 For `pol`, use the [two committed codestreams](../../../test/fixtures/jpx/PROVENANCE.md#three-quality-layers)

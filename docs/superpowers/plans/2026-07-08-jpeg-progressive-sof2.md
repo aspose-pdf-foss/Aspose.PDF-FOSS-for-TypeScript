@@ -1089,6 +1089,8 @@ git status   # MUST show up to date with origin
 - Real-stream slot + provenance recipe → Task 7. ✅
 - README update → Task 7. ✅
 - Later work covered arithmetic JPEGs, 12-bit precision and DCT soft masks (`ac6`, `1hw`, `hu8`).
+  [Compare the masks](../notes/2026-12-16-redaction-coverage.md#jpeg-soft-masks)
+  with identical base pixels and different JPEG scan layouts.
 
 **Type consistency:** `decodeScan` signature drops `qt` (Task 1) consistently at definition + call site; `assemble` gains `qt` at definition + call. `Comp`/`Frame` new fields defined in Task 2 and consumed in Task 3. `JpegEncodeOptions.successive` defined in Task 4 before use. `buildComponentBlocks` return shape consumed identically in both encoders. `writeACFirst`/`writeACRefine`/`writeDCScan`/`spliceRst` signatures consistent across Tasks 3-5.
 

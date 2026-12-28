@@ -7,6 +7,8 @@
 > independently verifies those modes and long runs (`ickw`).
 > Vary the [row count on the same strip](../../../test/fixtures/ccitt/PROVENANCE.md#tagged-end-of-data)
 > to test tagged Group 3 termination separately from Group 4 EOFB.
+> [Render eight columns](../notes/2026-12-17-scanned-images-and-embedded-fonts.md#crop-a-mixed-fax-strip)
+> to check row polarity and stride after cropping.
 
 > `fdcy.6` adds uncompressed runs and transitions back to coded fax rows.
 > See the [verification guide](../notes/2026-12-17-scanned-images-and-embedded-fonts.md).

@@ -464,7 +464,8 @@ export interface ImageEvent {
   artifactScope?: ContentAddr;
 }
 
-/** A painted vector path, its subpaths flattened to page-space segments. */
+/** A vector path flattened to page-space segments. Check stroke or fill
+ *  before treating it as painted. A clip alone can have both flags false. */
 export interface PathEvent {
   addr: ContentAddr;
   segments: [number, number, number, number][];
@@ -618,10 +619,10 @@ export interface ContentWalkOptions { skipHidden?: boolean }
  * What a read API should report about optional content.
  *
  * **The public default is the OPPOSITE of the walker's**, and the flip happens
- * here and nowhere else. A read API answers "what does this page SHOW", so it
- * skips content the document's default configuration hides; `includeHidden`
- * asks the other question, "what does this file CONTAIN", which is what a
- * forensic read or a redaction audit wants.
+ * here and nowhere else. Reads skip layers hidden by the default
+ * configuration unless `includeHidden` is true. Text rendering mode
+ * is independent of layer visibility. An invisible OCR run on an active
+ * layer is available to GetText with either setting.
  *
  * Two names rather than one negated option because each states its own layer's
  * default honestly: `ContentWalkOptions.skipHidden` defaults to false, this

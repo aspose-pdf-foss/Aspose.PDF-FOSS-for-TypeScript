@@ -23,6 +23,8 @@ import { decodeStream, encodeStream } from './filters.js';
 export interface OptimizeOptions extends OperationControlOptions {
   /** Subset embedded programs, including simple TrueType and Type1C.
    *  A shared program needs complete usage information from every user.
+   *  A simple user also protects the program's `post` glyph names.
+   *  For Type 0 alone the subset can use a nameless version 3 header.
    *  The scan can miss a font carried across page streams or restored
    *  by Q. Disable this pass for such inputs to preserve the outlines. */
   fonts?: boolean;
@@ -35,7 +37,8 @@ export interface OptimizeOptions extends OperationControlOptions {
   /** Prune unused /AcroForm /DR entries before other passes. Defaults to true.
    *  XFA or an incomplete resource scan sets report.dr.skipped.
    *  Disable this pass if the page and /DR share the same /Font
-   *  dictionary. Pruning can delete a name the page uses. */
+   *  dictionary. Pruning can delete a name the page uses. Also disable
+   *  it when a DP marked-content point relies on /DR /Properties. */
   dr?: boolean;
   /** Remove eligible simple Type 1 programs naming a Latin Standard-14 face.
    *  Off by default. Viewer substitution can move ink despite unchanged widths.
@@ -61,7 +64,8 @@ export interface FontOptimization {
   baseFont: string;
   gidsKept: number;
   gidsDropped: number;
-  /** Encoded program bytes before minus after replacement. A second
+  /** Encoded program bytes before minus after replacement, including
+   *  any savings from dropping glyph names. A second
    *  descriptor can retain the original stream, increasing file size. */
   bytesSaved: number;
 }
@@ -160,15 +164,10 @@ const NAME_FREE_SUBTYPES: ReadonlySet<string> = new Set(['Type0', 'CIDFontType0'
  * unrecognized `/Subtype`, which vetoes by default — and that veto covers every
  * other dict reaching the same program.
  *
- * The veto is decided per program but *answered* per font dict, and both happen
- * here, before `optimizeFonts` mutates anything. That ordering is the whole point:
- * `shrinkOne` replaces a shrunk program with a freshly allocated stream, so when
- * two font dicts share a `/FontDescriptor`, the second dict resolves to a stream
- * the first pass just created. A set keyed on stream identity and consulted at
- * shrink time cannot recognize it, silently drops the names, and defeats itself
- * on precisely the shared-program case it exists to protect. Resolving every
- * program up front, on the pristine graph, and handing back plain dict membership
- * keeps stream churn out of the answer.
+ * Decide by original stream identity before any replacement. Return font
+ * dictionaries so optimizeFontsSteps can require membership for every
+ * user in a group. A dictionary missing from this scan cannot authorize
+ * removing names. A replacement gets a new stream identity.
  *
  * The scan walks the whole object graph rather than reading `collectGlyphUsage`'s
  * UsageMap, which would answer this today — its safety net already sweeps in every

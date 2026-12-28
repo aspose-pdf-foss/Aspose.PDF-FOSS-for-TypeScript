@@ -4,6 +4,8 @@
 > exposed reversed DAC limits. The snippet below reflects `hof`.
 > L occupies the low nibble and U the high nibble. The independent
 > regression runs in `test/jpeg-real.test.ts`.
+> [Compare the two DAC defaults](../../../test/fixtures/jpeg/PROVENANCE.md#check-the-arithmetic-pair)
+> with the baseline render before changing the shared parser.
 
 > `fdcy.4–5` cover centred chroma sampling and standalone SOF3 at 2–16 bits.
 > See the [verification guide](../notes/2026-12-17-scanned-images-and-embedded-fonts.md).

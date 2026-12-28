@@ -951,6 +951,9 @@ export function* buildDocModelSteps(doc: Document, pages: Page[], context: Opera
 }
 
 /** The three editable exports share crop ownership and the same page filters.
+ * A structure tree normally selects tagged reconstruction for every page,
+ * even an untagged text page (rro7). An inferred crop switches the walk
+ * to individual pages, with layout inference on the pages owning such crops.
  * EPUB and reading-order inspection continue to use their native model. */
 export function* reflowModelSteps(doc: Document, pages: Page[], context: OperationContext,
   resolveLink?: LinkResolver, ranks?: Map<number, number>, crops?: FigureCrops,

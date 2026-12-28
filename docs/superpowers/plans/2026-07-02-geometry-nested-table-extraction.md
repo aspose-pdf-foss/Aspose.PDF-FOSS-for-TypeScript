@@ -2,7 +2,9 @@
 
 > The [nested model](../../../README.md#walk-nested-tables) is shared
 > with `84u`. Check the [tagged and ruled fixtures](../notes/2026-12-18-extraction-fidelity.md#nested-table-ownership)
-> independently.
+> independently. For `e2o`, [compare inset and shared edges](../notes/2026-12-18-extraction-fidelity.md#nested-ruled-grids)
+> and [check two adjacent children](../notes/2026-12-18-extraction-fidelity.md#two-inset-grids-in-one-cell)
+> before assuming every grid in a cell was separated (`g22i`).
 
 > **Historical plan.** [Uniform rotation](../specs/2026-07-02-rotated-skewed-table-extraction-design.md) shipped separately in `5ct`. Use the enclosing grid’s angle for its upright cell coordinates.
 
@@ -496,7 +498,10 @@ git status   # MUST show "up to date with origin"
 - Serialization via 84u `toHtml` → Task 5 test. ✓
 - Regression-safe (byte-identical when no nesting) → Task 1 Step 4, Task 2 Step 5, Task 5 Step 4. ✓
 - README + close-out → Task 5. ✓
-- Out of scope (whitespace nested, multi-table `fwc`, `5ct`, `7ac`) → not implemented; README note. ✓
+- Later changes added [multiple ruled tables](../notes/2026-12-18-extraction-fidelity.md#separate-ruled-grids)
+  (`fwc`), [rotation](../../../README.md#map-a-rotated-table-to-the-page) (`5ct`)
+  and [stitching](../../../README.md#read-a-table-across-pages) (`7ac`).
+  Whitespace extraction still produces flat tables.
 
 **Placeholder scan:** No TBD/TODO; every code step shows complete code, exact edit targets, and exact commands with expected results.
 

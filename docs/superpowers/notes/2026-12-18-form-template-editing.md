@@ -11,6 +11,52 @@ For [calculated invoices](2026-12-19-interactive-forms-and-xfa.md#calculate-and-
 keep the inputs until recalculation finishes and compare the stored total
 with the display text on the flattened page.
 
+## Enumerate and fill a template
+
+For `jh9`, pass [`buildFormPdf()`](../../../test/helpers/build-form-pdf.ts)
+to [`fillApplication`](../../../README.md#create-and-fill-acroform-fields).
+Open the input and result independently. Expect eight terminal fields,
+including one `color` group with two widgets. `Form.Get('parent')` and
+`Form.Get('child')` both return `undefined`.
+
+| Full name | Input | Saved result |
+|---|---|---|
+| `parent.child` | Inherited `/FT /Tx` and `/V (inherited)` | Local `/V (Ada)`. The parent still holds `inherited`. |
+| `agree` | `false` | `true` with `/V /Yes` and `/AS /Yes` |
+| `color` | `Red` | `Green` with widget states `Off` and `Green` |
+| `size` | `M` and `/I [1]` | `L` with no `/I` |
+
+Try `tags.Value = ['a', 'c']` and `font.Value = 'Custom'` separately.
+The multi-select stores the exports and the editable combo accepts a
+value outside its list. Setting `size` to `X` throws `RangeError` and
+leaves `M` on a fresh input. Writing `sig.Value` throws `UnsupportedFeatureError`.
+The fixture uses empty button appearance streams. Inspect selected
+states directly and use [authored buttons](../../../README.md#create-checkboxes-and-radio-groups)
+for visual tests.
+
+Set `form.Dict!.set('NeedAppearances', true)` on a test copy. One
+value edit leaves it set. `form.GenerateAppearances()` removes the key.
+See the [form tests](../../../test/form.test.ts) for the corresponding
+input with no flag.
+
+### Verify password masking
+
+On a new Letter page create a text field `label` at `[15, 15, 250, 45]`.
+Keep the returned handle `a` and acquire `const form = doc.Form` and
+`const b = form.Get('label')!` before setting `a.Password = true`.
+Use dummy text only. Repeat each case from a fresh document (`wlzm`).
+
+| Sequence | Observed after saving and reopening |
+|---|---|
+| `a.Value = 'Example42'` | Nine bullets in the widget appearance |
+| `b.Value = 'Example42'` | Literal `(Example42) Tj` in the appearance despite the password flag |
+| Set the value on `a`, then call `form.GenerateAppearances()` | Literal text. A new `doc.Form.GenerateAppearances()` restores the bullets. |
+| Set the value on `a`, then call `b.Flatten()` | No field remains and `Pages[0].GetText()` returns `Example42` |
+| Set the value on `a`, then call `doc.FlattenForm()` | No field remains and page text contains nine bullets |
+
+For editable output inspect the decoded `/AP /N` stream. The stored
+`/V` remains readable even with the correct masked appearance.
+
 ## Text field variants and actions
 
 Issue `kjdx` (`94dcec2a`) added two flags on the existing `TextField`.
@@ -38,6 +84,28 @@ compare the field tree and the page's annotation list.
 ```sh
 npm test -- test/fieldflags.test.ts test/form-create.test.ts test/field-rich.test.ts test/richtext.test.ts
 ```
+
+### Compare plain and rich values after editing
+
+Create a rich text field with `Value` set to `Plain` and `RichTextValue`
+set to `<body><p><b>Styled</b></p></body>`. Make each edit independently.
+Call `Form.GenerateAppearances()`, save and reopen to read both values.
+Then call `FlattenForm()`, save again and read `Pages[0].GetText()`.
+
+| Edit | `Value` | `RichTextPlain` | Flattened text |
+|---|---|---|---|
+| None | Plain | Styled | Styled |
+| Set only `Value` to `Revised` | Revised | Styled | Styled |
+| Set `RichText = false` | Plain | Styled | Plain |
+| Set `RichTextValue = undefined` | Plain | `undefined` | Plain |
+| Set `RichTextValue` to `<body></body>` | Plain | Empty string | Plain |
+
+Use the same handle or refresh it after each flag change. To reproduce
+`jp4l`, keep two handles to a field with `maxLen: 10`. Set `Comb` on
+one, then `FileSelect` on the other. Both flags survive reopening
+(`/Ff 17825792`), in either order. Similarly, a stale handle can write
+`/RV` after another disables rich text. A fresh lookup before the
+second edit raises `RangeError` in all three cases.
 
 ## Text editing flags
 
@@ -339,6 +407,25 @@ for each format.
 3. Rename `name` on another target before import. Expect `no such field`
    for that name. Verify the other fields still import. Compare source
    metadata separately if the application requires a matching template.
+
+### Update a checked box
+
+Run the [field exchange example](../../../README.md#import-and-export-form-data-fdf--xfdf)
+once per format. Keep the saved target with `agree` checked. Set the
+source's `agree` to `false` and leave `name` set to `Ada`. Import each
+new export into a fresh copy of the checked target.
+
+| Export | Field data for agree | Imported | Reopened value |
+|---|---|---|---|
+| Default | Omitted | name | `true` |
+| `includeEmpty: true` | FDF `/V /Off` or XFDF `<value>Off</value>` | name, agree | `false` |
+
+Both reports have empty `skipped` arrays. For a third check, supply
+`/V /false` or `<value>false</value>`. The [importer](../../../src/formdata.ts)
+converts that state to boolean `true`. On this template, the reopened
+field's `/V` and its widget's `/AS` both read `/Yes`. With `Off`,
+both read `/Off`. Compare a [radio group with export labels](../../../test/form-button-opt.test.ts)
+separately. Radio import resolves the state to a specific option.
 
 ### Cases to check manually
 

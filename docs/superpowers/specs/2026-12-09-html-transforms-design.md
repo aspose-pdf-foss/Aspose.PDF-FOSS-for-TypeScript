@@ -4,7 +4,7 @@
 > [README](../../../README.md#lay-out-an-invoice-with-flex-and-grid) · [Verification](../notes/2026-12-12-html-print-fidelity.md)
 
 Beads issue `f2jz.4` calls for printed coordinates for text, links, and
-widgets on the same rotated box. The importer will support two-dimensional
+widgets on the same rotated box. The importer supports two-dimensional
 CSS transforms and origins, relative offsets, and absolute descendants of
 positioned or transformed block containers. Their containing block is the
 ancestor's padding box. Layout is measured in its original coordinates.
@@ -24,11 +24,14 @@ The existing static form rendering remains the default. The opt-in
 inputs, textareas, and checkboxes as block widgets through the same
 AcroForm builders used by the PDF API.
 
-A transformed group can advance intact to the next page. The print subset
-uses two-dimensional block layout and the current Flow overflow behavior.
-Three-dimensional transforms, fixed and sticky positioning, browser
-stacking contexts, and fragmentation within a transformed box need separate
-work. The PDF widget rectangle bounds its appearance even at oblique angles.
+A transformed group can advance intact or continue on another page.
+Each fragment applies its page-local transform to ink and hit areas.
+Fixed boxes can repeat on later pages. Sticky positioning moves the
+painted content while preserving its flow position. Check [stacking
+order](../../../test/css-position-stacking.test.ts) separately from
+[link placement](../notes/2026-12-12-html-print-fidelity.md#check-the-invoice-header-and-link).
+The PDF widget rectangle bounds its appearance even at oblique angles.
+The print subset supports two-dimensional transforms only.
 
 Verify a rotated box against Chrome in print media for bounding geometry.
 Use untransformed PDF text and link coordinates as the font-matched baseline

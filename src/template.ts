@@ -136,7 +136,9 @@ export class Template {
 
   /** Place this drawing on a page of the same document. The rectangle is
    *  `[x, y, width, height]` with positive dimensions. The first placement
-   *  freezes the form. An empty template throws TypeError.
+   *  freezes the form. An empty template throws TypeError. Check page
+   *  ownership before calling. A foreign page can save with the drawing
+   *  missing even when this call succeeds (0z9c).
    *
    *  Mark each placement independently. An existing `tag` takes precedence
    *  over `alt`, which needs a structure tree to create a Figure. Use

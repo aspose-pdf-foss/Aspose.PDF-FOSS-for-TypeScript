@@ -15,11 +15,10 @@ its text removed from the parent cell — reusing the `tables` field and nested
 
 ## Problem
 
-`extractTables` in `src/table.ts` builds one flat grid with `assembleTable` from
-**all** clustered ruling-line positions on the page. It has no notion of nesting
-levels: a nested grid's rules contribute global cut positions, so the nested
-cells flatten into the outer grid as top-level cells and the surrounding
-container area fragments. The detector is also single-table-per-page today.
+The original detector built a single flat grid from all the page's
+ruling lines. An inset grid introduced extra cuts across the outer
+table. [Compare the current results](../notes/2026-12-18-extraction-fidelity.md#nested-ruled-grids)
+for an inset grid, shared borders and a single partial divider.
 
 ## Key insight and the false-positive trap
 
@@ -58,11 +57,10 @@ shared-border child with a row span beside a second outer column.
 
 ## Architecture
 
-All logic lives **in `src/table.ts`**, reusing its module-private helpers
-(`assembleTable`, `buildCells`, `cellText`, `uniqSorted`, `collectRules`,
-`contains`, `centroid`). No new module (would require exporting those
-internals). No changes to `src/tablemodel.ts`, `src/tablestruct.ts`,
-`src/page.ts`, or `src/index.ts`. `Rule` is the existing `{ pos; lo; hi }`.
+[`table.ts`](../../../src/table.ts) classifies rules and selects child
+regions. [`tablegrid.ts`](../../../src/tablegrid.ts) supplies `buildCells`,
+`cellText`, `centroid` and `contains`. Both tagged and ruled extraction
+return children in [`TableCell.tables`](../../../README.md#identify-a-nested-ruled-table).
 
 ## Algorithm
 
@@ -100,10 +98,13 @@ buildRuledRegion(horiz: Rule[], vert: Rule[], frags: TextFragment[], bbox: Rect)
      `assembleTable(inConfinedH + [topEdge, bottomEdge], inConfinedV + [leftEdge,
      rightEdge], fragsC)`, where the edges are `Rule`s along `C.quad`'s sides
      (a horizontal rule at `C.top`/`C.bottom` spanning `[C.left, C.right]`, etc.).
-   - `C` **qualifies** with the first candidate that has
-     `rowCount >= 2 && colCount >= 2`. Record `{ cell: C, rules: the qualifying
-     rule set, bbox: cand.quad }`. Otherwise `C` contributes nothing (its
-     confined rules, if any, remain lone dividers).
+   - Require at least two rows and two columns. Reject candidates
+     covering the entire coarse grid, even when strokes overhang it.
+     `isNestedRegion` requires containment within `SNAP` (2 units),
+     distinct bounds at that tolerance and strictly smaller area than
+     the enclosing table. The child can fill its containing **cell**.
+     Record the accepted rules and `cand.quad`. Unused rules remain
+     available for the outer grid.
 
    A lone confined divider (e.g. a spanning-cell border) never reaches `≥2×2`
    under either tier, so it is not treated as nested.
@@ -116,9 +117,9 @@ buildRuledRegion(horiz: Rule[], vert: Rule[], frags: TextFragment[], bbox: Rect)
    spanning-cell behavior is preserved. If the outer grid has < 1 row or column,
    return `undefined`.
 
-5. **Attach + recurse.** For each qualified container `{ cell, rules, bbox }`:
+5. **Attach + recurse.** For each accepted region `{ horiz, vert, bbox }`:
    - find the *outer* cell whose `quad` contains `centroid(bbox)`;
-   - recursively `nested = buildRuledRegion(rules.horiz, rules.vert, fragsInBbox,
+   - recursively `nested = buildRuledRegion(horiz, vert, fragsInBbox,
      bbox)` — so a nested table's own confined clusters become deeper nested
      tables (arbitrary depth);
    - if `nested`, push it onto that outer cell's `tables` and recompute the
@@ -138,13 +139,18 @@ table tight rather than padded out to the whole container cell.
 
 ## Integration
 
-In `extractTables` (`src/table.ts`), the ruled branch changes from calling
-`assembleTable(horiz, vert, frags)` to `buildRuledRegion(horiz, vert, frags,
-bbox)`, where `bbox` is the union of all rule extents
-(`[minLo_x, minLo_y, maxHi_x, maxHi_y]` computed from `horiz`/`vert`). The
-`≥2 h-cuts && ≥2 v-cuts` guard, the tagged-first dispatch (k33), and the
-whitespace fallback remain separate. Only the ruled geometry path
-detects child grids. Tagged extraction (`84u`) reads structure directly.
+For `fwc`, [test stacked and side-by-side grids](../notes/2026-12-18-extraction-fidelity.md#separate-ruled-grids).
+Count the top-level tables before inspecting children. In the stacked
+case, the lower table can own an inset grid without adding a third
+top-level result. When a slight offset merges two distant grids,
+inspect `clusterRules` first (`1n8h`).
+
+`buildTables` partitions intersecting rules, gathers the components
+contained in each outer component and calls `buildRuledRegion` on
+each group. It tests all confined rules in a coarse cell together.
+[Two inset grids in one cell](../notes/2026-12-18-extraction-fidelity.md#two-inset-grids-in-one-cell)
+can therefore merge (`g22i`). Whitespace detection runs on remaining
+fragments. Tagged extraction (`84u`) reads structure directly.
 
 ## Serialization
 

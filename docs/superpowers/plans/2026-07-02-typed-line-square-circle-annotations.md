@@ -1,5 +1,10 @@
 # Typed Line / Square / Circle Annotations Implementation Plan
 
+> The current drawing code lives in [annotdraw.ts](../../../src/annotdraw.ts).
+> [Edit shapes and lines](../../../README.md#edit-rectangles-ellipses-and-lines)
+> and [compare the saved artwork](../notes/2026-12-18-authoring.md#compare-shape-properties-and-appearances).
+> The later path, FreeText and popup work also shipped (`g6p`, `ur5`).
+
 > **For agentic workers:** REQUIRED SUB-SKILL: Use superpowers:subagent-driven-development (recommended) or superpowers:executing-plans to implement this plan task-by-task. Steps use checkbox (`- [ ]`) syntax for tracking.
 
 **Goal:** Add typed handle classes, `Page.Add*` create APIs, live accessors, and generated `/AP /N` appearance streams for `/Line`, `/Square`, and `/Circle` annotations.

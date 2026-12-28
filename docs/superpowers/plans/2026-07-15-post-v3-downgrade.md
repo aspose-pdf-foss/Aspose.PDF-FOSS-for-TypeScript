@@ -3,6 +3,10 @@
 > **Historical plan.** `4by` shipped. [Simple font subsetting](../specs/2026-07-15-simple-font-subsetting-design.md) retains glyph names for simple users of shared programs.
 > The [shared program check](../notes/2026-12-19-cff-subsetting.md#shared-font-programs)
 > for `4hf` also verifies live outlines and a single report entry.
+> The proposed `nameResolvingPrograms` below became `glyphNameDroppableFonts`.
+> Follow the [current group check](../specs/2026-07-15-post-v3-downgrade-design.md#data-flow)
+> and [compare the two saved tables](../notes/2026-12-19-cff-subsetting.md#compare-glyph-name-retention)
+> before interpreting stream savings.
 
 > **For agentic workers:** REQUIRED SUB-SKILL: Use superpowers:subagent-driven-development (recommended) or superpowers:executing-plans to implement this plan task-by-task. Steps use checkbox (`- [ ]`) syntax for tracking.
 

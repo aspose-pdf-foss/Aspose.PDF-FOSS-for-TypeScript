@@ -1,5 +1,8 @@
 # JPXDecode (JPEG 2000) image decoding — design
 
+> `kec` · [Compare encoded bytes, colour samples and rendered pixels](../notes/2026-12-16-jpx-acceptance.md#compare-encoded-bytes-and-decoded-samples).
+> The centre pixel alone misses differences in the lossy RGB fixture.
+
 > **Historical design from July 2026.** For current support and limitations,
 > see the [JPEG 2000 guide](../../../README.md#jpeg-2000-decoding) and the
 > [December acceptance results](../notes/2026-12-16-jpx-acceptance.md).

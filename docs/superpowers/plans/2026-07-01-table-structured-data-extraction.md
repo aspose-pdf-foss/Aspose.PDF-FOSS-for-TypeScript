@@ -5,6 +5,8 @@
 > uses two geometry detectors and prefers a nonempty tagged result.
 > Check the [four-cell example](../notes/2026-12-18-extraction-fidelity.md#page-tables-and-exports)
 > for bounds and both output formats.
+> For `fwc`, [compare separate and slightly offset grids](../notes/2026-12-18-extraction-fidelity.md#separate-ruled-grids)
+> before checking for nested cells or a whitespace split.
 
 > `7ac` added [document-level extraction](../../../README.md#read-a-table-across-pages).
 > Keep each page's array, including empty arrays, when testing `stitchTables`.

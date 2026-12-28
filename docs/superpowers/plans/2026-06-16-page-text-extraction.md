@@ -1,5 +1,11 @@
 # Page Text Extraction Implementation Plan
 
+> `e37` · The original plan describes a no-argument read. Today
+> [`GetText(options?)`](../../../README.md#extract-text) also supports raw
+> and grid layout. [Compare drawing order, reading order and invisible
+> text](../notes/2026-12-18-extraction-fidelity.md#page-text-and-drawing-order)
+> before using visible ink as an extraction check.
+
 > `722` replaced the initial half-em estimate with
 > [per-code advances](../specs/2026-06-16-glyph-width-spacing-design.md).
 > Check [the two gap outcomes](../notes/2026-12-18-extraction-fidelity.md#glyph-advances-and-word-gaps).

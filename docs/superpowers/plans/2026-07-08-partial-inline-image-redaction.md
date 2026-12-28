@@ -5,6 +5,8 @@
 > Inspect both placements after a partial edit and after removing one draw.
 > For `2zs`, [cut a two-row mask across a byte boundary](../notes/2026-12-16-redaction-coverage.md#check-a-cut-across-two-bytes)
 > and check the six padding bits on each row.
+> [Repeat the cut on a rotated crop](../notes/2026-12-16-redaction-coverage.md#redact-a-stencil-after-cropping)
+> using the same page coordinates.
 
 > **Historical plan.** `357` shipped. `2zs` superseded the mask rejection cases below. Check [both stencil mappings after saving](../notes/2026-12-16-redaction-coverage.md#inline-image-masks). `66r` replaced the rotation rejection with [pixel spans for rotation and skew](../notes/2026-12-16-redaction-coverage.md#rotated-and-skewed-images).
 

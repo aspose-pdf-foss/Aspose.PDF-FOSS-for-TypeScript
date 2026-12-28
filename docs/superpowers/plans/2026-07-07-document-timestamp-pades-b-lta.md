@@ -1,7 +1,13 @@
 # Document timestamp (`/DocTimeStamp`) + PAdES-B-LTA Implementation Plan
 
+> [Check the widget again after saving](../../../README.md#check-a-saved-signature-widget).
+> A new timestamp on a direct AcroForm with direct `/Fields` can disappear
+> from the field list even when the widget survives (`d2ez`).
+
 > `zn6` · [Append and verify a timestamp](../../../README.md#append-and-verify-a-document-timestamp).
 > [Check prepared fields and revision coverage](../notes/2026-12-19-document-timestamps-and-fields.md) separately from the reported PAdES level.
+> [Verify the widget's page](../../../README.md#check-the-prepared-widget-before-appending)
+> before appending. An exact name match can find a detached field.
 
 > **For agentic workers:** REQUIRED SUB-SKILL: Use superpowers:subagent-driven-development (recommended) or superpowers:executing-plans to implement this plan task-by-task. Steps use checkbox (`- [ ]`) syntax for tracking.
 

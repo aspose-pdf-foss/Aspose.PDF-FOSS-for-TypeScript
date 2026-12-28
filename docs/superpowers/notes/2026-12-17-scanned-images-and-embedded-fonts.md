@@ -68,6 +68,21 @@ lose the centre column when the left half is redacted. For SOF3,
 restart prediction per component even mid-row, restore the point
 transform and round once when scaling to 8 bits.
 
+#### Grayscale and colour baselines
+
+For `ehd`, first run `npm test -- test/jpeg-real.test.ts` against the
+[known source rasters](../../../test/fixtures/jpeg/PROVENANCE.md#grayscale-and-444-sample-checks).
+The independent encoder stored one grayscale component or three
+full-resolution YCbCr components. Compare the colour result in RGB.
+
+Then run [inspectJpeg](../../../README.md#compare-grayscale-and-full-resolution-colour-jpegs)
+on both files. After reopening, `image.Decode()` matches the original
+549 or 1,262 JPEG bytes. Each `ToPixels({ scale: 1 })` buffer contains
+9,028 RGBA bytes. For every pixel, repeat the decoded gray value three
+times or take the decoded RGB triple and append alpha 255. Both pages
+match exactly, including the partial blocks at the right and bottom.
+This second comparison introduces no extra tolerance for JPEG loss.
+
 #### Arithmetic JPEG conditioning
 
 Run `npm test -- test/jpeg.test.ts test/jpeg-real.test.ts`. Keep the
@@ -86,6 +101,27 @@ To verify sensitivity, encode the same pixels with the baseline and
 sequential arithmetic helpers. Locate `FF CC 00 06 00 31 10 06` in the
 arithmetic JPEG. Change one byte in a copy, keeping the entropy data
 fixed. Compare the decoded grayscale samples with the baseline decode.
+
+##### Compare explicit and implicit DAC defaults
+
+For `hof` use independent inputs from the [libjpeg-turbo fixture set](../../../test/fixtures/jpeg/PROVENANCE.md#check-the-arithmetic-pair).
+Decode `testimgint.jpg` as the RGB reference. On separate in-memory
+copies of `testimgari.jpg`, omit the DAC segment at byte offsets
+`[177, 189)` or replace just bytes 182 and 186 with `0x01`. These are
+the two DC values. Keep both AC values at 5. The second edit simulates
+the old interpretation of `0x10` with the current decoder.
+
+| Arithmetic input | RGB samples differing from baseline out of 101,469 | RGB at (32, 0) | Mean absolute error against `testorig.ppm` | Maximum error |
+|---|---:|---|---:|---:|
+| File as supplied | 0 | 54, 46, 43 | 0.492 | 17 |
+| DAC omitted | 0 | 54, 46, 43 | 0.492 | 17 |
+| Both DC values reversed | 99,585 | 151, 128, 138 | 112.708 | 236 |
+
+Compare [decoded samples](../../../src/jpeg.ts) and the [page render](../../../README.md#compare-arithmetic-and-baseline-jpegs)
+with alpha removed. Both paths give the same RGB bytes. The first
+difference on the altered input is at byte 45 (pixel 15 on row 0).
+Chroma interpolation affects where visible differences begin. Use
+the entire image when checking the original two-unit failure.
 
 ##### Separate DC and AC conditioning
 
@@ -135,7 +171,7 @@ components are complemented on both files. The samples precede PDF
 
 ##### Compare CMYK image outputs
 
-Run [`inspectCmykJpeg`](../../../README.md#compare-a-cmyk-jpeg-with-its-page-rendering)
+Run [`inspectJpeg`](../../../README.md#compare-grayscale-and-full-resolution-colour-jpegs)
 with `synth-cmyk-t0-baseline.jpg` and `synth-cmyk-ycck-baseline.jpg`.
 The 61 × 37 pt page matches the native dimensions at scale 1. Reopen
 each output and check these stages independently.
@@ -180,6 +216,21 @@ makeup code (64 pixels), and the generated rows share the decoder's tables.
 For the 16-column cases, compare the emitted bits before checking the
 decoded rows. Moving edges from (4,12) via (6,10) to (7,9) tests offsets
 of ±2 followed by ±1. Omit the middle row to exercise ±3 directly.
+
+### Crop a mixed fax strip
+
+Use the [tagged Group 3 strip](../../../test/fixtures/ccitt/PROVENANCE.md#tagged-end-of-data)
+with `/Rows 2`. Paint the full image on a 4,940 × 2 pt page with
+`q 4940 0 0 2 0 0 cm /Scan Do Q`. Set `CropBox = [96, 0, 104, 2]`
+and save. Reopen and read `page.Images[0].Decode()`. Each row still
+occupies 618 bytes. Columns 96–103 occupy byte 12 of each row, so
+read offsets 12 and 630. Expect `0F` and `01` in hex.
+
+At scale 1, read the rendered rows from the top, with W for white and
+B for black. At zero rotation the rows are `WWWWBBBB/WWWWWWWB`.
+After `Rotate = 90` they are `WW/WW/WW/WW/WB/WB/WB/BB`. Both copies
+decode to the same 1,236 bytes. A crop changes the visible part of
+the page without changing the fax row stride.
 
 ### Distinguish fax row limits from end markers
 

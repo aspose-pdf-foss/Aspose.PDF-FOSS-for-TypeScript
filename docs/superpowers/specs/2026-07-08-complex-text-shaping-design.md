@@ -134,6 +134,9 @@ glyph and its rule set. Read `glyphCount`, then `seqLookupCount`, then
 the second count as a glyph ID prevents valid matches. In a type 6
 chained rule the lookup count follows the lookahead sequence.
 See the [matching and nonmatching examples](../notes/2026-12-17-codecs-standards-and-loaders.md#contextual-glyph-substitution).
+The [bounded extraction check](../notes/2026-12-17-codecs-standards-and-loaders.md#clip-a-contextual-alternate)
+uses a wider replacement to test the saved glyph advance while the
+underlying Unicode text stays the same.
 
 **GPOS lookups:** 1 Single, 2 Pair/kerning (1/2), 3 Cursive (best-effort), 4
 Mark-to-base, 5 Mark-to-ligature (best-effort), 6 Mark-to-mark, 7 Contextual

@@ -3,6 +3,8 @@
 > `4dqa` · Compare [removal and flattening](../../../README.md#remove-or-flatten-a-tagged-widget).
 > The [saved structure checks](../notes/2026-12-19-form-removal-and-flattening.md#tagged-annotations-and-fields)
 > cover both paths, including `hob8` cleanup and the fallback for split parent trees.
+> A missing `/OBJR` alone cannot prove the lookup is gone. [Check object keys](../notes/2026-12-19-form-removal-and-flattening.md#check-object-keys-after-removal)
+> and confirm that surviving children remain in order.
 > On a [tagged hybrid widget](../notes/2026-12-19-form-removal-and-flattening.md#compare-a-tagged-hybrid-widget),
 > all three flattening methods can produce the same tag with different field and XFA results.
 

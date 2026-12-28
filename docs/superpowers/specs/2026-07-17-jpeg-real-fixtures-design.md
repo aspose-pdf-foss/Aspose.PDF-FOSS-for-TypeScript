@@ -105,12 +105,21 @@ libjpeg's entire 4,921-byte entropy stream byte-for-byte. The guard against
 regression is a direct `parseDAC` unit test in `jpeg.test.ts` asserting the
 nibble order against the wire format rather than against our own writer.
 
+With the current chroma interpolation, [the explicit and implicit DAC
+defaults](../notes/2026-12-17-scanned-images-and-embedded-fonts.md#compare-explicit-and-implicit-dac-defaults)
+both give an exact match to `testimgint.jpg`. Reversing just the two
+DC values changes 99,585 samples. The measurements above describe the
+original decoder.
+
 ## Coverage after w6m
 
 - `hof` corrected the parser and the two builders. The arithmetic
   regression runs alongside both baseline files.
-- `ehd` added grayscale and RGB 4:4:4 from mozjpeg. The 61 × 37 source
-  images have partial blocks at both edges.
+- `ehd` added two mozjpeg baselines with separate 61 × 37 sources.
+  [Check gray and RGB samples](../../../test/fixtures/jpeg/PROVENANCE.md#grayscale-and-444-sample-checks)
+  to cover component order and partial edge blocks without chroma
+  upsampling. [Reopen both as PDF images](../notes/2026-12-17-scanned-images-and-embedded-fonts.md#grayscale-and-colour-baselines)
+  to distinguish encoded bytes from rendered pixels.
 - [`66o`](2026-07-17-jpeg-cmyk-fixture-design.md) added Adobe APP14
   transforms 0 and 2 over one authored CMYK source.
 - `10u9.6` added progressive SOF2 over `testorig.ppm`. `ka3t` added

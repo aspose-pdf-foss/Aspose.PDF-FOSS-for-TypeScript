@@ -1,5 +1,8 @@
 # Untagged vector content is detected, and our producers can conform
 
+> [Compare the review stroke and applied marker](../notes/2026-12-16-redaction-coverage.md#compare-four-saved-copies).
+> Only the flattened preview triggers the page warning in this tagged example.
+
 > `hdsx` · The [shipped rule](../notes/2026-12-18-authoring.md#painted-paths-and-pdfua) checks painted paths and follows
 > marking into Forms. An MCID must resolve. [Barcode labels](../notes/2026-12-18-authoring.md#barcode-symbols-and-labels)
 > share the symbol's marking in both render modes (`zdae`).
@@ -55,10 +58,12 @@ Three findings shaped this design:
 
 populated in `flushPath` exactly as `emitGlyphs` and `emitImage` already do.
 
-`UntaggedContent` then subscribes a `path` callback identical to its glyph and
-image ones. Its message becomes "Page has visible content (text, image or vector)
-that is neither tagged nor marked as an artifact" — "text or image" is about to
-be wrong. Severity stays `warning`.
+`UntaggedContent` checks only path events with `stroke` or `fill`.
+As with glyphs and images, a non-artifact paint needs an MCID that
+resolves through the parent tree. Both PDF/UA parts report one warning
+per affected page. A hidden layer can still contribute a path. A clip
+alone has neither flag, and [direct shading paint](../notes/2026-12-18-authoring.md#compare-path-paints-with-direct-shading)
+can escape the check (`2txj`).
 
 ## Marking options for barcode and SVG
 

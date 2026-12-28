@@ -36,7 +36,8 @@ function rewriteOps(ops: readonly ContentOp[]): { ops: ContentOp[]; changed: num
         return { ...op, operands: [name('DeviceCMYK')] };
       }
     }
-    // sc/scn with three numeric operands is a color set in an RGB-like space.
+    // This heuristic uses operand count alone. With a named RGB or Lab
+    // space the selector can still require three components (y0m4).
     if ((op.operator === 'sc' || op.operator === 'scn' || op.operator === 'SC' || op.operator === 'SCN')
         && op.operands.length === 3 && op.operands.every((o) => typeof o === 'number')) {
       const [r, g, b] = op.operands as number[];

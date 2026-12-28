@@ -4,6 +4,8 @@
 > apply to page, document and raw frame encoding. See [the independent pixel checks](../notes/2026-12-18-raster-output.md#verify-tiff-compression)
 > for `cb4g.1` and `cb4g.2`. To test the three encodings on identical
 > input, [use two nine-pixel rows](../notes/2026-12-18-raster-output.md#compare-a-nine-pixel-frame).
+> [Check page order across differently sized frames](../notes/2026-12-18-raster-output.md#verify-selected-frame-order)
+> for synchronous and asynchronous document export (`hkyg`).
 
 The approved design for Beads issue `cb4g.1` extends the existing TIFF compression option on page and document exports. Deflate stays the default. The project keeps its zero-runtime-dependency contract.
 

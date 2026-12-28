@@ -32,6 +32,77 @@ A fragment intentionally omits the page styles and generated font CSS.
 npm test -- test/html.test.ts test/html-identity.test.ts test/html-raster-backdrop.test.ts test/html-forms test/text-render-mode.test.ts test/vertical-writing.test.ts test/export-bundle.test.ts test/control-export.test.ts test/export-emphasis.test.ts test/link-export.test.ts test/readme-api.test.ts
 ```
 
+## Compare tagged and inferred text
+
+For `hdx`, run the [two-page example](../../../README.md#compare-semantic-html-with-page-text)
+with and without `paragraph.ActualText`. `GetText()` on page 2 and
+the positioned text in fixed HTML both contain `2 colis`. In semantic
+output the paragraph changes from `2 colis` to `Deux colis`. Its
+`lang="fr"` survives, and page 2 retains the enclosing `div` without
+the first page's heading. Check `lang="en-US"` on the complete HTML
+document. A fragment omits that outer element.
+
+Use fresh inputs for the following checks after a full save.
+
+| Input | Document fragment | Page fragments |
+|---|---|---|
+| One tagged `P` containing `Alpha` then `Beta` on separate pages | One `p` containing `AlphaBeta` | `Alpha` and `Beta` respectively |
+| Same element with `ActualText = 'Whole paragraph'` | One replacement | Both pages repeat the whole replacement |
+| Tagged heading on page 1 and plain `2 colis` on page 2 | Heading only | Page 2 is empty (`rro7`) |
+| Both pages have plain text, with an empty `Document` structure element | Empty | Both empty |
+| Plain text with no structure tree | Both pages in order | Each page's own text |
+
+For the partial case omit the second element and its `tag` altogether.
+Both PDF/UA parts [warn on page 2](2026-12-18-authoring.md#painted-paths-and-pdfua).
+Compare [the shared reflow model](../../../src/docmodel.ts) with
+[the HTML writer](../../../src/htmlsemantic.ts). An inferred plot can
+switch the model to page-by-page processing. Keep the text controls
+free of [figure crops](2026-12-19-reflow-figures.md#crop-ownership-and-size).
+
+Run the [exhibit example](2026-12-19-interactive-actions-and-stamps.md#verify-page-decoration)
+without a structure tree. Even with `artifact: true`, inferred HTML
+contained two `<h1>DRAFT</h1>` headings, `Body` became an `h2`, and
+the header and footer text appeared as paragraphs (`036z`). Check
+heading levels as well as [text and image coverage](../../../test/html.test.ts).
+
+## Horizontal text placement
+
+For `ec5`, run `npm test -- test/html.test.ts test/htmlfont.test.ts`.
+Compare the [two-line page](../../../README.md#check-fixed-html-text-positions)
+with the [fixed mode tests](../../../test/html.test.ts). Both put a
+24 point sans-serif baseline at (72, 100) in CSS coordinates. The test
+page is 200 units high and the Letter page is 792. Subtract the PDF
+baseline from the page height first. The [family ratio](../../../src/htmlfont.ts)
+then gives `100 - 0.846 × 24 = 79.696` pixels. Check the emitted CSS
+separately from how a browser draws a substituted font.
+
+On the 200 × 200 page, check that `Hi` appears once and the SVG has
+no `<text>`. For the rotated test, the origin is (90, 190) after the
+page flip. Expect `matrix(0,-1,1,0,0,0) translateY(-20.304px)`. The
+translation acts in the text's local axes. Subtracting the ascent from
+the page Y coordinate would move this line along the wrong axis.
+
+### Spacing within a span
+
+Use [`buildTablePdf`](../../../test/helpers/build-table-pdf.ts) for a
+300 × 300 page with Helvetica. Start with
+`BT /F1 20 Tf 40 210 Td (A B) Tj (x) Tj ET`. Insert one operator at
+a time after `Td`. Inspect both spans in `page.ToHtml({ mode: 'fixed' })`.
+
+| Change | Left edge of A B | Left edge of x |
+|---|---:|---:|
+| None | 40 px | 72.24 px |
+| `50 Tz` | 40 px | 56.12 px |
+| `4 Tc` | 40 px | 84.24 px |
+| `12 Tw` | 40 px | 84.24 px |
+
+The first span's markup and font rule stayed identical in all four
+exports (`wqde`). The interpreter advances the next run correctly,
+but the browser has no corresponding adjustment inside the first span.
+With `3 Tr` instead, neither span appears and `GetText()` returns
+`A Bx`. Compare the [page read](2026-12-18-extraction-fidelity.md#page-text-and-drawing-order)
+before diagnosing missing font data.
+
 ## Check embedded fonts
 
 For `kkh`, run [the export example](../../../README.md#embed-fonts-in-fixed-html)

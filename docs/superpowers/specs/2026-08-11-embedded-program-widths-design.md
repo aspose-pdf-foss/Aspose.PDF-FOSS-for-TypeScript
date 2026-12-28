@@ -134,16 +134,16 @@ the optional leading operand), but `glyphPath` returns only the path. A
 
 ### Resolution order
 
-`TextFont.advance(code)` becomes, in order:
+`TextFont.advance(code)` distinguishes two simple-font cases.
 
-1. `/Widths[code]`, when the array covers the code. Unchanged, and it always
-   wins — a producer that states a width has said what it means.
-2. An explicit `/MissingWidth`. Also the producer's own answer, including a
-   deliberate 0 for codes that should not advance.
-3. The embedded program's advance for that code.
-4. Today's Standard-14 AFM table, then `ESTIMATED_WIDTH`.
+* With a `/Widths` array, read the entry indexed by `code - FirstChar`.
+  If absent, try explicit `/MissingWidth`, then the embedded program,
+  then zero. A stated zero is a valid width.
+* Without an array, try the embedded program first, then the Standard-14
+  metrics. [Compare explicit Latin encodings](../notes/2026-12-19-proof-sheets-and-text.md#check-encoded-latin-advances)
+  for the 500-unit estimate outside WinAnsi (`av7i`).
 
-Rung 3 needs both routes a simple font can take from a code to a glyph, and
+Program lookup needs both routes a simple font can take from a code to a glyph, and
 `font.ts` already holds each: `glyphNameResolver(resolveSimpleEncoding(dict, …),
 type1?.builtinEncodingNames())` for the name-keyed programs — the machinery
 `imxw.2` built, in the module that owns it — and `this.simple`, the code →

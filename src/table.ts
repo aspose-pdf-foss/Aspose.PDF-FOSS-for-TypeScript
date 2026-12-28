@@ -61,7 +61,9 @@ function rulesFromPath(e: PathEvent, horiz: Rule[], vert: Rule[], region?: Rect)
 /** Merge rules whose `pos` is within SNAP AND whose lo..hi spans overlap or
  *  nearly touch, unioning their spans. Collinear rules at the same coordinate
  *  but with a disjoint span (e.g. the shared column x of two vertically-stacked
- *  tables) stay separate so page-level tables can later be partitioned. */
+ *  tables) stay separate at equal positions. With a small position offset,
+ *  the one-sided span check can merge disjoint intervals in reverse order
+ *  before partitionRules sees them (1n8h). */
 function clusterRules(rules: Rule[]): Rule[] {
   const sorted = [...rules].sort((a, b) => (a.pos - b.pos) || (a.lo - b.lo));
   const out: Rule[] = [];
@@ -168,11 +170,11 @@ function hasRowSpanJunction([x0, y0, x1, y1]: Rect, horiz: Rule[], vert: Rule[])
       (Math.abs(h.lo - v.pos) <= SNAP || Math.abs(h.hi - v.pos) <= SNAP)));
 }
 
-/** Build a ruled table for `bbox`, detecting tables nested inside cells
- *  (arbitrary depth) by classifying rules as structural (span >= SPAN_FRAC of
- *  the table extent) or confined, then qualifying each container cell's confined
- *  rules as a nested table. Regression-safe: with no nested table detected this
- *  is identical to assembleTable(horiz, vert, frags). */
+/** Try the confined rules in each coarse cell together, first alone and
+ *  then with the cell edges. Two disjoint grids can consequently become
+ *  one child (g22i). Each descent must shrink the enclosing table region,
+ *  even when a child shares every edge of its containing cell. With no
+ *  qualifying child, assemble the outer table from all rules. */
 function buildRuledRegion(horiz: Rule[], vert: Rule[], frags: TextFragment[], bbox: Rect): Table | undefined {
   const w = bbox[2] - bbox[0], h = bbox[3] - bbox[1];
   const structH = new Set(horiz.filter((r) => r.hi - r.lo >= SPAN_FRAC * w));

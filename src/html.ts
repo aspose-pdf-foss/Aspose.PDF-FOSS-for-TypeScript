@@ -11,9 +11,14 @@ import { rethrowLimit } from './errors.js';
  *  asynchronous variants. Select fixed mode for page geometry and widgets. */
 export interface HtmlOptions extends OperationControlOptions {
   /** Default 'semantic' reflows structure or infers it from layout.
+   *  Check text-only pages when the document is partly tagged. Inferred
+   *  headings can include text marked as a pagination artifact.
    *  Detected vector plots become PNG crops. ToHtml inlines encodable
    *  images as data URIs. ToHtmlBundle writes separate assets.
-   *  Choose 'fixed' for positioned pages. */
+   *  Choose 'fixed' for positioned pages. Spans follow drawing order.
+   *  Horizontal runs use an estimated ascent to place the baseline.
+   *  The browser lays out the letters within each run, so PDF spacing
+   *  and horizontal scaling can differ. */
   mode?: 'semantic' | 'fixed';
   /** Which page box defines the page size. Default 'crop'. 'fixed' mode only. */
   box?: 'crop' | 'media';
@@ -52,7 +57,8 @@ export interface HtmlOptions extends OperationControlOptions {
   /** Return body markup only. Default false. This omits the page styles,
    *  transparent text rule and generated font CSS from fixed output. */
   fragment?: boolean;
-  /** <title> text. Defaults to the document's /Info /Title, else ''. */
+  /** Title in the complete HTML shell. Defaults to the document metadata
+   *  title or an empty string. Omitted from fragments. */
   title?: string;
 }
 

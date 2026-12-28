@@ -4,6 +4,10 @@
 > failure. `hof` fixed DAC parsing and enabled the test. `ehd` and `66o`
 > added gray, RGB 4:4:4, CMYK and YCCK. Use the [current comparisons](../../../test/fixtures/jpeg/PROVENANCE.md#comparing-the-libjpeg-images)
 > for the bounds and measured values after centred chroma interpolation.
+> For `hof`, [compare the two renders](../../../README.md#compare-arithmetic-and-baseline-jpegs)
+> and [omit the DAC segment in memory](../notes/2026-12-17-scanned-images-and-embedded-fonts.md#compare-explicit-and-implicit-dac-defaults).
+> For `ehd`, compare [the 61 × 37 rasters](../../../test/fixtures/jpeg/PROVENANCE.md#grayscale-and-444-sample-checks)
+> directly. Neither baseline needs chroma interpolation.
 
 > `fdcy.4–5` cover centred chroma sampling and standalone SOF3 at 2–16 bits.
 > See the [verification guide](../notes/2026-12-17-scanned-images-and-embedded-fonts.md).

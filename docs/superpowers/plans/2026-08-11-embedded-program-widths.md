@@ -2,6 +2,9 @@
 
 > `g6nt` · When a simple font omits `/Widths`, check for an embedded
 > program advance before applying [Standard-14 metrics](../notes/2026-12-19-proof-sheets-and-text.md#standard-14-advance-widths).
+> [Compare mapped Latin glyphs](../notes/2026-12-19-proof-sheets-and-text.md#check-encoded-latin-advances)
+> with an absent array and [check missing entries](../specs/2026-08-11-embedded-program-widths-design.md#resolution-order)
+> separately when an array is present.
 
 > **Implemented.** The current reader also resolves composite widths by CID.
 > See the [reader guide](../../../README.md#inspect-legacy-fonts-and-calculator-functions)

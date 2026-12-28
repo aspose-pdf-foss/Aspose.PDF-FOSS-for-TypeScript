@@ -1,7 +1,13 @@
 # Text-Field Flags Implementation Plan
 
+> [Verify password masking](../notes/2026-12-18-form-template-editing.md#verify-password-masking)
+> with a second field handle acquired before the flag changes. Include
+> both individual field flattening and whole-form generation (`wlzm`).
+
 > `kjdx` · [Create file selection and rich text fields](../../../README.md#create-file-selection-and-rich-text-fields).
 > [Verify field actions, stored markup and generated appearances](../notes/2026-12-18-form-template-editing.md#text-field-variants-and-actions).
+> [Compare the flattened text](../notes/2026-12-18-form-template-editing.md#compare-plain-and-rich-values-after-editing)
+> after editing only the plain value or disabling rich text.
 
 > `0sln` · [Spelling and scrolling flags](../../../README.md#set-text-editing-flags)
 > · [Check two field handles and the exported inventory](../notes/2026-12-18-form-template-editing.md#text-editing-flags)

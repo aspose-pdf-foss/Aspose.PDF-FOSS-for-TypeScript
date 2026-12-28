@@ -585,7 +585,8 @@ export class StructElement {
   }
 
   /** Tag an annotation (e.g. a Link) under this element via /StructParent + OBJR.
-   *  The annotation must already be on its page. Removing it drops the OBJR
+   *  The annotation must already be on its page. Use one owner per
+   *  annotation to avoid a stale object key. Removing it drops the OBJR
    *  and prunes elements emptied by the removal. Flattening replaces a
    *  resolvable OBJR with marked content in the same position, preserving
    *  alternate text. Literal Form and Link tags become Figure and Span. */
@@ -686,7 +687,8 @@ export class StructTreeRoot {
   }
 
   /** The element for an object (annotation / XObject) via its /StructParent key:
-   *  ParentTree[structParentKey] is the element directly. */
+   *  ParentTree[structParentKey] is the element directly. A stale mapping
+   *  can return a detached element. Check the owner's OBJR as well. */
   ElementForObject(structParentKey: number): StructElement | undefined {
     const pt = this.doc.resolve(this.Dict.get('ParentTree'));
     if (!isDict(pt)) return undefined;

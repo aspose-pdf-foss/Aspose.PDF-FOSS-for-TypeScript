@@ -13,7 +13,8 @@ export interface TableExtractOptions {
    *  adjacent borderless tables, pass one region per call with
    *  structure: 'off' to infer columns separately. */
   region?: Rect;
-  /** Prefer tagged tables, including authored single cells, by default.
+  /** Return selected tagged tables, including authored single cells, by
+   *  default. Geometry runs only when that selection is empty or disabled.
    *  'off' uses geometry alone. Ruled grids need an interior separator.
    *  Aligned text outside ruled grids can form multiple borderless
    *  tables on the same page. */
@@ -31,8 +32,10 @@ export interface CellBorders {
   top?: CellBorder; right?: CellBorder; bottom?: CellBorder; left?: CellBorder;
 }
 
-/** A cell appears once at its zero-based top-left position. Its quad
- *  bounds the entire span in the table's upright coordinate system. */
+/** A cell appears once at its zero-based top-left position. Geometry
+ *  bounds the entire span in the table's upright frame. A tagged cell
+ *  can instead use a layout box or just its content extents on this
+ *  page. Missing bounds and blank continuations can give a zero quad. */
 export interface TableCell {
   row: number; col: number; rowSpan: number; colSpan: number;
   quad: Rect; text: string;
@@ -46,7 +49,8 @@ export interface TableCell {
   headers?: string[];
   /** Immediate child grids in traversal order. Row and column indices
    *  restart in each grid. Child text is excluded from this cell's text,
-   *  though its glyphs can contribute to this cell's quad. Absent for leaves. */
+   *  though its glyphs can contribute to this cell's quad. A ruled child
+   *  may have the same bounds as this cell. Absent for leaves. */
   tables?: Table[];
   /** The cell's drawn edges, when they could be recovered.
    *
@@ -62,6 +66,8 @@ export interface TableCell {
   /** The cell's recovered background, absent when none was found. */
   shading?: Rgb;
 }
+/** Cells starting on this row. Use each cell's col when earlier rows
+ *  span into this one. Only THead, TBody and TFoot supply a section. */
 export interface TableRow { cells: TableCell[]; quad: Rect; section?: 'head' | 'body' | 'foot'; }
 
 const escHtml = (s: string): string =>

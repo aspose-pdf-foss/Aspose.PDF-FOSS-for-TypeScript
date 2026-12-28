@@ -33,10 +33,11 @@ These results compare the original files before conversion.
 | Check | `CGATS TR 001` | `CGATS TR001` |
 |---|---|---|
 | Library `ValidatePdfX('3')` | No `OutputIntent` error | One `OutputIntent` error |
+| Library `ValidatePdfX('3:2002')` | No `OutputIntent` error | One `OutputIntent` error requiring an embedded profile |
 | Qoppa `PDFX_3_2002` | Incompatible CMYK and gray | Incompatible CMYK and gray |
 | [callas Verify compliance with PDF/X-3](PROVENANCE.md#callas-preflight) (`dstx`) | No findings | No findings |
 
-Only the family selector distinguished the internal space. The callas
+Both library selectors distinguished the internal space. The callas
 profile accepts several PDF/X editions, including X-3:2002. Its result
 on these inputs does not verify the four saved outputs above.
 

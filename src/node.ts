@@ -131,6 +131,7 @@ async function eligibleMergePaths(inputs: readonly string[], output: string): Pr
 }
 
 /** Merge one or more regular files in order, with Document.Merge semantics.
+ *  Repeated paths contribute pages and input size once per occurrence.
  *  With at least two inputs totalling 64 MiB or more and a distinct output,
  *  ordinary full writes copy unchanged streams directly from open files.
  *  An output alias, input credentials, compression, linearization, encryption

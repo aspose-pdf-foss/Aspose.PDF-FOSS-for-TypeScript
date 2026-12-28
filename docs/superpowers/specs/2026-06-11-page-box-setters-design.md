@@ -27,6 +27,8 @@ these setters scales content, moves annotations or removes hidden data.
 On a [rotated page](../notes/2026-12-19-page-layout-and-output.md#overrides-on-a-rotated-page)
 check the unrotated crop and the displayed dimensions separately after
 both full and incremental saves.
+For [bounded text, fax rows and stencil edits](../notes/2026-12-19-page-layout-and-output.md#check-what-a-crop-changes),
+retain the original glyph advances, image width and page origin.
 
 ## Design
 

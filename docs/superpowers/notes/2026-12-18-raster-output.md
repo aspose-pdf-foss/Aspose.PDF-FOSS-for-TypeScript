@@ -84,6 +84,31 @@ The LZW and PackBits inputs are 129 and 257 pixels wide by 200 high.
 The fax pages are 2689 and 2691 pixels wide by 199 high. Check the
 change in black and white runs near the strip boundary on both pages.
 
+### Verify selected frame order
+
+For `hkyg`, run the [three-page selection](../../../README.md#check-tiff-frame-order)
+at scale 1. Repeat with `ToTiffAsync`. The two calls produced identical
+bytes for each of the six compression settings. Inspect the two image
+directories and compare with [the compression table](../../../README.md#choose-tiff-compression).
+Only Group 3 carried T4Options (292), with value 0.
+
+| TIFF frame | Source page | Dimensions | First row, black then white |
+|---|---:|---|---|
+| 0 | 1 | 9 × 7 | 1 black, 8 white |
+| 1 | 3 | 17 × 11 | 3 black, 14 white |
+
+The [decoder](../../../src/tiff.ts) returned the first rows as `7f ff`
+and `1f ff ff` in one-bit gray. Its high bits represent the leftmost
+pixels and zero denotes black here. Compare only the visible columns.
+The raw bilevel **encoder input** below uses one for black.
+
+`ToTiff` and `AddWatermark` both use [`resolvePages`](../../../src/pagerange.ts).
+`[3, 1, 3]` produces pages 1 and 3 once each. `[]` raises `TypeError`
+for TIFF and stamps no pages for a watermark. `'0'` raises `RangeError`,
+while `'-0'` and `'1-0'` currently raise `TypeError` (`3cv1`). Compare
+[repeated file inputs](2026-12-19-whole-document-merge.md#merge-the-same-file-twice)
+when the goal is concatenation.
+
 ### Compare a nine-pixel frame
 
 Run [the packed sample example](../../../README.md#compare-compression-on-the-same-pixels)

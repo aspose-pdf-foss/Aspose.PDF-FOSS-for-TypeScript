@@ -2,7 +2,8 @@
 
 > For `ajj`, see the [current segmentation checks](../notes/2026-12-18-extraction-fidelity.md#multiple-tables-on-one-page).
 > [`tablestream.ts`](../../../src/tablestream.ts) now owns whitespace detection.
-> [`table.ts`](../../../src/table.ts) combines it with ruled grids.
+> [`table.ts`](../../../src/table.ts) combines it with [separate ruled grids](../../../README.md#separate-ruled-grids-on-one-page)
+> (`fwc`). Rule clustering happens before the whitespace pass.
 > The current detector considers the largest gap on each axis per block.
 > [Compare nearby grids](../notes/2026-12-18-extraction-fidelity.md#compare-narrow-and-wide-gaps)
 > before using [separate page regions](../../../README.md#separate-nearby-tables-by-region).

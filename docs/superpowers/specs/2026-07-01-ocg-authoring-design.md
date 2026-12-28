@@ -24,7 +24,7 @@ Let callers create optional-content groups and attach content to them:
 All of it round-trips through `Save()` and re-enumerates via the existing
 `ac0` read API.
 
-## Existing landscape
+## Starting point before authoring
 
 - `src/ocg.ts` — `OptionalContent` / `Layer` / `LayerConfig`. Read/edit/delete
   only. Has `ensureOcProps()` (creates `/OCProperties` with empty `/OCGs` and
@@ -50,7 +50,7 @@ All of it round-trips through `Save()` and re-enumerates via the existing
 export interface AddLayerOptions {
   /** Nest the new layer under this one in /D /Order. Default: top level. */
   parent?: Layer;
-  /** Default-config visibility. Default: true. */
+  /** False adds an explicit OFF entry. Otherwise inherit the base state. */
   visible?: boolean;
   /** /Intent name(s). Default: 'View'. */
   intent?: string | string[];
@@ -68,18 +68,21 @@ Behaviour:
 3. `const ref = doc.allocObject(dict)`; append `ref` to `/OCGs`.
 4. Wire `/D /Order` (via `Default.Dict`, key `Order`, create `[]` if absent):
    - **no parent** — append `ref` at the top level of `/Order`.
-   - **parent** — recursively locate `parent.Ref` anywhere in the `/Order` tree.
+   - **parent** — recursively locate `parent.Ref` in direct `/Order` arrays.
      If the element immediately after it is an array, push `ref` into that array;
      otherwise insert a fresh `[ref]` array immediately after `parent.Ref`. This
      is PDF's "OCG ref followed by a children array" group form (§8.11.4.3), so a
      parent layer doubles as its own group heading. If `parent.Ref` is not found
      in `/Order`, fall back to appending at top level.
 5. `visible === false` → `this.Default.SetVisible(layer, false)` (adds to
-   `/D /OFF`). `visible` true/undefined → leave default (`BaseState` ON).
-6. `markModified()`; return `new Layer(doc, ref, dict, this)`.
+   `/D /OFF`). True and omitted values inherit the base state (`x40f`).
+6. For a document version below 1.5, set the catalog version to 1.5.
+   Mark the document modified and return the new `Layer`.
 
-Order editing works on a deep-copied array and writes it back with `Dict.set`,
-consistent with `removeRefDeep` usage in `RemoveLayer`.
+Order editing copies direct arrays. A branch behind an indirect array
+can be missed (`pn6k`). Use a parent from the same document (`uzhf`).
+The [two-rectangle example](../../../README.md#check-nested-layers-after-saving)
+checks each child's visibility independently of the panel parent.
 
 ## 2. Tag authored content — `PageGraphics.BeginLayer` / `EndLayer`
 
@@ -94,17 +97,11 @@ EndLayer(): this                 // -> `EMC`
 - Balancing BDC/EMC is the caller's responsibility, matching the existing
   `BeginMarkedContent`/`EndMarkedContent`.
 
-New helper in `pagecontent.ts`, mirroring `registerExtGState`:
-
-```ts
-export function registerOcProperty(doc: Document, page: Page, ocg: PdfRef): string
-```
-
-Uses `ensureOwnResources` + `ensureOwnSubdict(res, 'Properties')`; reuses an
-existing key whose value is the same ref (`sameRef`), else `freshKey(props, 'OC')`
-(`OC0`, `OC1`, …); stores the ref; returns the key. (`sameRef` moves to a shared
-import or is re-derived locally to avoid a `graphics`→`ocg` cycle; `pagecontent`
-already imports `isRef`, so a local ref-equality check is fine.)
+`VectorGraphics.BeginLayer` calls [`registerOcPropertyIn`](../../../src/pagecontent.ts)
+with the builder's resources. The helper reuses a key matching the
+object and generation numbers or allocates a fresh `OC` key. Page
+graphics append the buffered operations on `apply()`. [Check both
+the property names and saved pixels](../notes/2026-12-19-layer-removal.md#check-authored-layers).
 
 When deleting the layer, `pruneProperties` checks the stored reference
 directly (`lzf`). The property name can be arbitrary in an imported PDF.
@@ -148,8 +145,8 @@ New/extended vitest (mirroring the ac0 OCG tests and a fixture builder in
   and `/Resources /Properties /OCn` resolves to the OCG.
 - Image `layer`: image XObject dict has `/OC` → the OCG.
 - Annotation `Layer` get/set: sets and clears `/OC`.
-- Round-trip: build → `Save()` → `Open()` → `OptionalContent.Layers` re-lists the
-  authored layers with correct names/visibility/nesting.
+- Reopen the result. Inspect the flat `OptionalContent.Layers` list for
+  names and visibility. Read `Default.Dict.get('Order')` for nesting.
 
 README "Layers" section: add an authoring example (create a layer, draw into it
 via `BeginLayer`/`EndLayer`, tag an image/annotation).
@@ -159,7 +156,10 @@ via `BeginLayer`/`EndLayer`, tag an image/annotation).
 - Label-only (string) group headings in `/Order` — parent layers act as headings.
 - Authoring OCMD visibility expressions. `3sn` [evaluates imported expressions](2026-07-01-ocmd-ve-design.md) and checks membership during removal.
 - Auto-balancing of BDC/EMC — caller-managed, like the structure API.
-- XObject removal shipped separately (`647`, `gvu`, `7kf`). An image or
+- Removing [a block inside a shared Form](../notes/2026-12-19-layer-removal.md#remove-a-marked-block-from-a-shared-form)
+  (`gvu`) resolves names locally and changes all draws of the Form.
+  The page's `Do` calls survive this edit.
+- XObject removal shipped separately (`647`, `7kf`). An image or
   [nested Form](../notes/2026-12-19-layer-removal.md#check-a-nested-form)
   directly bound to the deleted group loses each draw resolved through
   the caller’s own resources. [Page resource fallback](../notes/2026-12-19-layer-removal.md#when-a-form-uses-page-resources)
@@ -169,5 +169,6 @@ via `BeginLayer`/`EndLayer`, tag an image/annotation).
   A surviving draw on another page keeps the Form alive. A surviving
   annotation's `/AP /N` alone can lose the Form (`76s1`). Check both
   cases after a full save. [Check layer ownership](../notes/2026-12-19-layer-removal.md#check-layer-ownership)
-  before assigning a barcode or removing a group. Object numbers can
+  before assigning a parent, drawing into a group, attaching a barcode
+  or removing a group. Object numbers can
   coincide between documents.

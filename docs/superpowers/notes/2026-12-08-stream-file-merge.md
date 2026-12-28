@@ -1,5 +1,9 @@
 # Verifying a file merge across 2 GiB
 
+For a smaller check of the selection threshold, [merge a 32 MiB file
+twice](2026-12-19-whole-document-merge.md#merge-the-same-file-twice).
+The measurements below cover large offsets and memory use.
+
 On Windows x64 with Node 24.16.0, merging two 1,073,742,497-byte inputs
 produced a 2,147,484,831-byte PDF with its final xref at byte 2,147,484,581.
 The merge took 7.03 seconds. The worker's peak RSS was 111,296 KiB after

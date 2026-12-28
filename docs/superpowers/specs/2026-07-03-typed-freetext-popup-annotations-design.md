@@ -4,6 +4,9 @@
 > and [saved geometry](../notes/2026-12-18-authoring.md#freetext-callouts-and-popup-windows).
 > The [font checks](../notes/2026-12-18-authoring.md#freetext-appearance-fonts)
 > cover the appearance resource key added for `cu3b`.
+> [Rectangles, ellipses and lines](../../../README.md#edit-rectangles-ellipses-and-lines)
+> also accept a popup. Inspect the parent's appearance and the popup
+> links separately.
 
 **Issue:** aspose-pdf-foss-for-ts-ur5 (sub-issue 3 of i1p)
 **Date:** 2026-07-03
@@ -215,4 +218,5 @@ Run `npm run typecheck` and `npm test` green before closing.
   and `PopupAnnotation` (`Open`/`Parent`).
 - Note the `popup` auto-attach option on the markup-family `Add*` methods.
 - Check [the current subtype list](../../../README.md#create-and-search-annotations).
-  Ink, Polygon and Polyline also have typed handles (`g6p`).
+  [Ink, Polygon and Polyline](../../../README.md#edit-polygons-polylines-and-ink)
+  also have typed handles (`g6p`).

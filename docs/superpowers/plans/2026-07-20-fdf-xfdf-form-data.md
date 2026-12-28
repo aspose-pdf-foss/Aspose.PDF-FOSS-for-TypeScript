@@ -3,6 +3,8 @@
 > For `e1p`, use the [current field mapping](../specs/2026-07-20-fdf-xfdf-form-data-design.md#import-value-mapping)
 > and [round-trip checks](../notes/2026-12-18-form-template-editing.md#fdf-and-xfdf-field-values)
 > for empty selections, radio states and rich-text appearances.
+> [Repeat with a checked target](../notes/2026-12-18-form-template-editing.md#update-a-checked-box)
+> to distinguish an omitted field from an explicit `Off` state.
 >
 > `73p` added [annotation exchange](../specs/2026-07-20-xfdf-annotation-roundtrip-design.md)
 > to both containers. Set `annotations: true` in both directions and

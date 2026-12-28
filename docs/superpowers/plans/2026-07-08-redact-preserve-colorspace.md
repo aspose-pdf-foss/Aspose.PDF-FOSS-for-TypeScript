@@ -3,6 +3,8 @@
 > **Historical plan.** Ordinary components are zeroed. For [inline stencils](../specs/2026-07-08-partial-inline-image-redaction-design.md) (`2zs`), the bit to write depends on `/Decode`.
 > The preservation claim below has a [CCITT exception](../notes/2026-12-16-redaction-coverage.md#fax-images-after-partial-redaction) for uncovered samples.
 > Check [RGB aliases in page and Form resources](../notes/2026-12-16-redaction-coverage.md#named-inline-colour-spaces) independently of direct RGB.
+> Also [check image visibility](../notes/2026-12-16-redaction-coverage.md#check-axis-aligned-image-samples).
+> An unchanged sample can become visible when the replacement drops `/OC`.
 
 > **For agentic workers:** REQUIRED SUB-SKILL: Use superpowers:subagent-driven-development (recommended) or superpowers:executing-plans to implement this plan task-by-task. Steps use checkbox (`- [ ]`) syntax for tracking.
 

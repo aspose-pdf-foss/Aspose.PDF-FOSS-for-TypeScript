@@ -70,9 +70,10 @@ export class InlineImageInfo {
   get RawData(): Uint8Array { return this.inline.data; }
   /** Decoded samples under the same rules as ImageInfo.Decode.
    *  A one-bit inline stencil returns packed bits before /Decode
-   *  mapping. The first row is at the top and each row starts on a byte
-   *  boundary. CCITT returns ink bits. Re-enumerate after redaction to
-   *  inspect the new bits since an existing handle retains the old data. */
+   *  mapping. The first row is at the image top and each row starts on
+   *  a byte boundary regardless of page crop or rotation. CCITT returns
+   *  ink bits. Re-enumerate after redaction to inspect the new bits
+   *  since an existing handle retains the old data. */
   Decode(): Uint8Array { return this.view.Decode(); }
 
   /** Remove this image from the page: the `BI … EI` op and, where it forms one,

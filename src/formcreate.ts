@@ -57,8 +57,9 @@ export function ensureAcroForm(doc: Document, touched?: TouchedObjects): PdfDict
   const acroRef = catalog.get('AcroForm');
   const existing = doc.resolve(acroRef);
   if (isDict(existing)) {
-    // Every caller goes on to mutate it — appending a field, setting /SigFlags —
-    // so it joins the delta whether or not the /Fields repair below fires.
+    // Include an indirect form even without /Fields repair. An existing
+    // direct form needs its catalog in the signing delta too. That owner
+    // is currently missed (d2ez), even if an indirect /Fields survives.
     if (isRef(acroRef)) touched?.add(acroRef.num);
     if (!isArray(doc.resolve(existing.get('Fields')))) existing.set('Fields', []);
     return existing;
@@ -842,9 +843,9 @@ const SIGFLAGS_SIGNATURES_EXIST = 1;
  *  rather than creating a second field. Field.Value on it still throws,
  *  because filling one IS signing it.
  *
- *  /SigFlags gains SignaturesExist OR-ed into whatever bits were already there,
- *  after createField has validated and allocated — so a rejected call leaves
- *  the document byte-identical, flags included. */
+ *  After validation and allocation, OR SignaturesExist into a direct
+ *  /SigFlags integer. An indirect integer currently loses its previous
+ *  bits, including AppendOnly (lgjq). Rejected calls leave flags intact. */
 export function addSignatureField(doc: Document, init: SignatureFieldInit): Field {
   // Encoded before createField allocates anything: encodeSeedValue is where a
   // malformed seed value is rejected.

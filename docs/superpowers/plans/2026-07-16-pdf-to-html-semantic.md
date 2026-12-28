@@ -1,5 +1,10 @@
 # PDF → HTML export, Phase 1 (semantic mode) — Implementation Plan
 
+> `hdx` · [Check replacement text and language](../../../README.md#compare-semantic-html-with-page-text).
+> Include [incomplete structure and artifact headings](../notes/2026-12-18-html-export.md#compare-tagged-and-inferred-text)
+> when comparing text coverage. Fixed mode is available. Limits and
+> cancellation propagate, and `forms: true` requires fixed mode.
+
 > `6g6o` · Semantic HTML builds a [tagged table](../../../README.md#export-a-tagged-table-to-html)
 > from its element. Its cells can supply the only page references.
 > Check [cell descendants](../notes/2026-12-19-semantic-figures-and-tables.md#check-where-the-page-is-recorded)

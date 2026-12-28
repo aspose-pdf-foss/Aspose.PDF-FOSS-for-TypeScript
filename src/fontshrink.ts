@@ -55,7 +55,8 @@ export interface ShrinkOptions {
    *  this where nothing can resolve a glyph by name — a nonsymbolic simple
    *  TrueType font resolves `/Differences` names outside the AGL through `post`
    *  (PDF 32000 9.6.6.4), and dropping them there shows the wrong glyph.
-   *  See `nameResolvingPrograms` in optimize.ts. */
+   *  See `glyphNameDroppableFonts` and the group check in optimize.ts.
+   *  Both TrueType and OpenType CFF wrappers can carry this table. */
   dropGlyphNames?: boolean;
 }
 
@@ -65,8 +66,8 @@ export interface ShrinkOptions {
  *
  *  `undefined` for every other version, leaving the caller to keep the table
  *  verbatim: v3.0 is already nameless, v1.0 names glyphs by the implied
- *  Macintosh ordering, and v2.5/v4.0 carry no pool this could drop. Returning
- *  `undefined` rather than guessing also makes a second `Optimize` a no-op. */
+ *  Macintosh ordering, and v2.5/v4.0 carry no pool this could drop.
+ *  An input shorter than the header also passes through unchanged. */
 function rewritePostV3(post: Uint8Array): Uint8Array | undefined {
   if (post.length < 32) return undefined;
   const v = new DataView(post.buffer, post.byteOffset, post.byteLength);

@@ -1,5 +1,8 @@
 # Redaction Overlay Tagging Implementation Plan
 
+> `p7se` · [Inspect saved text alongside page warnings](../../../README.md#compare-review-and-release-copies).
+> A flattened outline can add a warning while preserving the original text.
+
 > `nmjf`, `hdsx` · [Check the marker and overlay](../notes/2026-12-16-redaction-coverage.md#marker-and-overlay-tagging) separately. The
 > validator now sees filled paths, including those inside a marked `/RO`
 > Form. One paragraph covers all text repetitions of a single mark.

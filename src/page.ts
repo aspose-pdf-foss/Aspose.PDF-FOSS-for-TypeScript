@@ -167,7 +167,9 @@ export class Page {
 
   /** Visible region in unrotated coordinates. The nearest CropBox
    *  entry wins. An absent or unusable result falls back to MediaBox.
-   *  A null entry currently stops the parent search. */
+   *  A null entry currently stops the parent search. Changing the crop
+   *  leaves image samples and redaction coordinates unchanged. Use
+   *  GetText({ limitToPageBounds: true }) for a bounded read. */
   get CropBox(): number[] {
     return this.box('CropBox', this.MediaBox);
   }
@@ -356,7 +358,9 @@ export class Page {
 
   /** Remove the first matching entry from this page's /Annots by handle or
    *  live dictionary identity. After reopening, look up the handle again.
-   *  Detach surviving replies and drop structure references to the annotation.
+   *  Detach surviving replies and remove matching /OBJR children.
+   *  An older object key, nested parent tree or ID tree can retain a
+   *  pruned structure element. Removing a widget alone leaves its field.
    *  Remove linked popups separately. A surviving popup can keep its parent
    *  and the parent's text reachable through /Parent after a full save.
    *  An absent annotation has no effect. Use Form.RemoveField to delete a
@@ -387,7 +391,9 @@ export class Page {
 
   /** Add a /Text sticky note and return its live handle. The note starts
    *  printable. Supply four finite coordinates for `rect` and optional RGB
-   *  components in 0..1 for `color`. Invalid values raise TypeError. */
+   *  components in 0..1 for `color`. Use `popup` to add a companion
+   *  window. Check untyped inputs first. Invalid icon, open or author
+   *  values can throw TypeError after the note has been attached. */
   AddTextNote(opts: TextNoteOptions): TextAnnotation {
     return addTextNote(this.doc, this, opts);
   }
@@ -513,12 +519,14 @@ export class Page {
    *  Rendering and flattening use only the static appearance. */
   AddRichMedia(opts: RichMediaOptions): RichMediaAnnotation { return addRichMedia(this.doc, this, opts); }
 
-  /** Add a /Square rectangle annotation (border + optional interior fill). */
+  /** Draw a /Square rectangle inside rect. Call RegenerateAppearance
+   *  after changing the returned annotation's InteriorColor. */
   AddSquare(opts: SquareCircleOptions): SquareCircleAnnotation {
     return addSquare(this.doc, this, opts);
   }
 
-  /** Add a /Circle ellipse annotation (border + optional interior fill). */
+  /** Draw a /Circle ellipse inside rect. Call RegenerateAppearance
+   *  after changing the returned annotation's InteriorColor. */
   AddCircle(opts: SquareCircleOptions): SquareCircleAnnotation {
     return addCircle(this.doc, this, opts);
   }
@@ -527,7 +535,9 @@ export class Page {
    *  quad in `color` at the requested opacity. The original content remains
    *  extractable even if a fill and overlay are specified. Use
    *  {@link ApplyRedactions} to remove it and paint the fill and overlay.
-   *  Flattening only bakes the preview and discards the baked mark. */
+   *  Flattening only bakes the preview and discards the baked mark.
+   *  On a tagged page the baked stroke can trigger UntaggedContent.
+   *  Check saved text separately even when no warning appears. */
   AddRedact(opts: RedactAnnotationOptions): RedactAnnotation {
     return addRedact(this.doc, this, opts);
   }
@@ -541,22 +551,26 @@ export class Page {
     return markRedactText(this.doc, this, find, opts ?? {});
   }
 
-  /** Add a /Line annotation between two points, with optional end arrowheads. */
+  /** Draw a /Line between two page points. The annotation rectangle
+   *  includes the stroke, optional endings and leader offset. */
   AddLine(opts: LineOptions): LineAnnotation {
     return addLine(this.doc, this, opts);
   }
 
-  /** Add a closed /Polygon annotation (border + optional interior fill). */
+  /** Add a closed /Polygon with an optional fill. Its initial rectangle
+   *  includes at least one point of padding around the vertices. */
   AddPolygon(opts: PolygonOptions): PolyAnnotation {
     return addPolygon(this.doc, this, opts);
   }
 
-  /** Add an open /PolyLine annotation, with optional end arrowheads. */
+  /** Add an open /PolyLine. Specifying a non-None ending reserves
+   *  max(8, 3 * width) points around the original vertices. */
   AddPolyline(opts: PolylineOptions): PolyAnnotation {
     return addPolyline(this.doc, this, opts);
   }
 
-  /** Add an /Ink annotation: one or more freehand strokes. */
+  /** Add an /Ink annotation. Each stroke connects at least two points
+   *  with straight segments. All strokes share one rectangle. */
   AddInk(opts: InkOptions): InkAnnotation {
     return addInk(this.doc, this, opts);
   }
@@ -637,7 +651,9 @@ export class Page {
     return removeArtifacts(this.doc, this, filter);
   }
 
-  /** Extract visible text in reading order (default), raw drawing order, or a fixed-pitch grid.
+  /** Read page content and Form XObjects in reading order (default),
+   *  raw drawing order or a fixed-pitch grid. Invisible OCR text is
+   *  extractable. An image alone contributes no text.
    *  Reading order can insert a space when the gap after a glyph's advance
    *  exceeds a quarter of the next glyph's effective size. A TJ adjustment
    *  can create this gap within a single show operation.
@@ -659,9 +675,8 @@ export class Page {
    *
    *  `glyphRecovery` matches eligible symbolic TrueType glyphs against
    *  caller-supplied outlines for this read. It leaves font mappings intact.
-   *  Content the document's default optional-content configuration HIDES is
-   *  absent; pass `{ includeHidden: true }` to read what the file contains
-   *  rather than what it shows. */
+   *  Pass `{ includeHidden: true }` to include content on layers switched
+   *  off in the document's default optional-content configuration. */
   GetText(options?: TextReadOptions): string {
     return extractText(this.doc, this, options);
   }
@@ -730,9 +745,11 @@ export class Page {
    *  `/Table` structure elements, the structure tree is used as the
    *  authoritative source for rows/cells/spans (with header/scope/section and
    *  summary semantics); otherwise tables are detected from ruling lines and
-   *  text geometry. Geometry can find several stacked or side-by-side
-   *  borderless grids alongside ruled tables. A tagged table can have one
-   *  cell. A top-level ruled grid needs an interior divider even when
+   *  text geometry. Geometry groups crossing rules into grids, then checks
+   *  the remaining text for borderless tables. It sorts outer tables by
+   *  descending top edge, then left to right. If slightly offset rules
+   *  join distant grids, select each region separately. A tagged table
+   *  can have one cell. A top-level ruled grid needs an interior divider even when
    *  the box contains text. Aligned text inside an undivided frame can
    *  still form a borderless grid. A tagged table can include later pages
    *  whose printed rows may also be detected there by geometry. Use
@@ -743,7 +760,10 @@ export class Page {
    *  region selects tagged tables by centre and filters geometry before
    *  detection. Use `{ structure: 'off', includeHidden: true }` to inspect
    *  text on hidden layers. Read child grids recursively through
-   *  cell.tables. Only outer tables appear here. Returns [] when none found. */
+   *  cell.tables. Ruled children need at least two rows and two columns
+   *  and can share the containing cell's borders. Separate inset grids
+   *  in one cell can merge. Try one region per grid in that case.
+   *  Only outer tables appear here. Returns [] when none found. */
   GetTables(options?: TableExtractOptions): Table[] {
     return extractTables(this.doc, this, options);
   }
@@ -1136,6 +1156,8 @@ export class Page {
 
   /** Export this page as HTML. Semantic mode keeps the ancestors of tagged
    *  content on this page or infers structure from layout on untagged input.
+   *  An element spanning pages can supply its complete ActualText on each.
+   *  An untagged text page can be omitted from a partly tagged document.
    *  A table can belong to this page through its cells alone.
    *  A tagged table spanning several pages can include rows from other
    *  pages. Compare Document.ToHtmlBundle({ split: true }) for page rows.
@@ -1365,10 +1387,16 @@ export class Page {
    *  pixel centers inside or on the mapped rectangle. Rounding can miss
    *  a center on an edge (xf1h). Verify the stored samples after saving.
    *  Axis-aligned scaling and translation round out to whole pixels.
+   *  Floating-point error can clear an extra row or column (g1sf).
+   *  A replacement can lose the image's /OC binding and expose hidden
+   *  pixels (shrt), even on a draw that only touches an edge (hjtp).
    *  Partial JPEG coverage requires decoding the image, including all
    *  progressive scans. Covered pixels become opaque black regardless of
    *  marker colour. The replacement uses Flate-compressed 8-bit DeviceRGB
-   *  even for 12-bit DCT input. An inverted RGB /Decode mapping on a JPEG
+   *  even for 12-bit DCT input. Grayscale JPEG soft masks are resampled
+   *  to the base image grid. Mask inversion is ignored (xl3q) and a
+   *  broken mask can leave uncovered pixels opaque (40do).
+   *  An inverted RGB /Decode mapping on a JPEG
    *  is lost on replacement. Other draws can retain the complete original
    *  JPEG. Check {@link GetImagePlacements} before choosing rectangles
    *  and inspect all image resources again after saving.

@@ -209,6 +209,9 @@ builder can share a marker error with the parser. The libjpeg-turbo
 file (`w6m`) exposed that error in the DAC segment. `hof` corrected
 the parser and both builders. The direct check in `jpeg.test.ts`
 requires `0x10` to produce L = 0 and U = 1.
+The [independent comparison](../../../test/fixtures/jpeg/PROVENANCE.md#check-the-arithmetic-pair)
+also checks that explicitly encoding both defaults has the same effect
+as omitting the DAC segment.
 
 ## Out of scope / follow-ups
 

@@ -4,6 +4,8 @@
 > exposed reversed DAC limits. The snippet below reflects `hof`.
 > L occupies the low nibble and U the high nibble. The independent
 > regression runs in `test/jpeg-real.test.ts`.
+> [Compare the two DAC defaults](../../../test/fixtures/jpeg/PROVENANCE.md#check-the-arithmetic-pair)
+> with the baseline render before changing the shared parser.
 
 > **For agentic workers:** REQUIRED SUB-SKILL: Use superpowers:subagent-driven-development (recommended) or superpowers:executing-plans to implement this plan task-by-task. Steps use checkbox (`- [ ]`) syntax for tracking.
 

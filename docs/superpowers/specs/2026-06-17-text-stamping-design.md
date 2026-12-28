@@ -12,7 +12,9 @@
 > For multiple lines use [`AddTextBlock`](../../../README.md#continue-justified-text-in-another-box).
 
 > `g6nt` · Compare [measured and extracted widths](../../../README.md#check-standard-14-text-widths)
-> for a Standard-14 label. For wrapped labels see [block rotation](../../../README.md#rotate-a-wrapped-text-block) (`25u9`).
+> for a Standard-14 label. [Start a second run in red](../notes/2026-12-19-proof-sheets-and-text.md#locate-the-next-run)
+> to check the advance in SVG and raster output. For wrapped labels see
+> [block rotation](../../../README.md#rotate-a-wrapped-text-block) (`25u9`).
 
 Issue: aspose-pdf-foss-for-ts-b3y — Content addition / stamping (text watermark, page numbers)
 

@@ -391,6 +391,9 @@ function sampleRedactPlan(doc: Document, stream: PdfStream): { nc: number; bpc: 
  *  ImageInfo.Decode() returns encoded JPEG bytes, so DCT images need the
  *  RGBA path. Finish decoding and encoding before requesting the owned
  *  resource dictionary. Other placements can still use the original.
+ *  Edge contact can reach this path with no covered samples (hjtp).
+ *  Rebuilding the dictionary drops the image's own /OC and can expose
+ *  previously hidden pixels (shrt).
  *  The sample path writes fax ink bits directly to Flate, which can
  *  reverse uncovered grayscale pixels (vfji). */
 function reencodeRedactedImage(
@@ -413,7 +416,8 @@ function reencodeRedactedImage(
   } else {
     // DCT images (including 12-bit input) and masked images take this path.
     // Blank covered pixels in RGBA, then write 8-bit DeviceRGB and an
-    // SMask when uncovered pixels still need transparency.
+    // SMask when uncovered pixels still need transparency. A failed
+    // mask decode can already have discarded that transparency (40do).
     const img = decodeImageRgba(doc, stream, [0, 0, 0]);
     if (!img) throw new UnsupportedFeatureError('image codec cannot be decoded for partial redaction');
     const boxes: PixelBox[] = [];

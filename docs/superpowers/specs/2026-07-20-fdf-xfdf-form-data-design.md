@@ -102,9 +102,13 @@ by the *live* field's `Type`:
 | Field type | Value passed to the setter |
 |---|---|
 | `text` | `values[0] ?? ''` |
-| `checkbox` | `values.length > 0 && values[0] !== 'Off' && values[0] !== ''` — an absent or empty value is *unchecked*, not checked |
+| `checkbox` | For a parsed entry, `values.length > 0 && values[0] !== 'Off' && values[0] !== ''`. The string `'false'` is an on-state. |
 | `radio` | Resolve the widget state name through `radioValueOfState` to obtain the export value. |
 | `choice` | Pass an array for two or more values and `values[0] ?? ''` otherwise. |
+
+An omitted field never reaches the setter. It keeps its previous value
+and appears in neither report list. [Compare two imports into a checked
+target](../notes/2026-12-18-form-template-editing.md#update-a-checked-box).
 
 `Field.Value` validates the selection and updates widget state or appearance.
 A rejected value produces a skip. Other fields can still be applied.

@@ -49,8 +49,10 @@ export function isIndexedCs(doc: Document, csObj: PdfObject | undefined): boolea
 
 /** Decode an /SMask soft-mask stream to per-pixel alpha (0..255) resampled onto the
  *  `w`×`h` base-image grid (nearest). Handles 8-bit Flate/LZW grayscale masks and
- *  DCT-encoded or JPX grayscale masks. Returns undefined when
- *  absent/undecodable. */
+ *  DCT-encoded or JPX grayscale masks. For JPEG, use the decoded dimensions
+ *  and first component. The mask's /Decode array is ignored (xl3q).
+ *  A failed JPEG decode can give the same undefined result as no mask
+ *  (40do). Resource limit violations still propagate. */
 function decodeSMaskAlpha(doc: Document, dict: PdfDict, w: number, h: number): Uint8Array | undefined {
   const sm = doc.resolve(dict.get('SMask'));
   if (!isStream(sm)) return undefined;

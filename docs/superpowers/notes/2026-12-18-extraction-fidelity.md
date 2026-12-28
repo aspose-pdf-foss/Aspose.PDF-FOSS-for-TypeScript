@@ -9,6 +9,36 @@ If a saved label looks wider than expected, [compare advances](2026-12-19-proof-
 before changing the grouping of words. If a detected table disappears
 from semantic HTML, [check the cells' page references](2026-12-19-semantic-figures-and-tables.md#tagged-tables-without-a-page-reference).
 
+## Page text and drawing order
+
+For `e37`, run the [two-line example](../../../README.md#extract-text) on
+the reopened page. Compare the strings including the newline. Reading
+order gives `"First\nSecond"` and raw order gives `"Second\nFirst"`.
+The [fixed HTML spans](2026-12-18-html-export.md#horizontal-text-placement)
+follow the second sequence, with the smaller CSS top on **First**.
+
+Use the [text fixtures](../../../test/helpers/build-text-pdf.ts) and
+[integration tests](../../../test/text.test.ts) to separate character
+mapping, spacing and visibility.
+
+| Input | Expected result |
+|---|---|
+| WinAnsi `(Hello World) Tj` | `Hello World` with a literal space. |
+| `[(Hello)-400(World)] TJ` at 12 pt | The same words. The 4.8 point gap exceeds the 3 point threshold. The two fixed HTML spans contain no space between them. |
+| One-byte codes `<010203>` mapped by `/ToUnicode` | `Hi!` |
+| Identity-H `<00030004>` with two mapped codes | `Hi` |
+| `buildImageOnlyPdf()` | The empty string. No recognition step runs. |
+
+Repeat a text show with `3 Tr` on an active layer. Both settings of
+`includeHidden` retain the words. Fixed HTML omits the run. Separately,
+put ordinary text on a switched-off layer and compare the two reads.
+See [text rendering modes](../../../test/text-render-mode.test.ts) and
+[layer visibility](../../../README.md#check-a-visibility-expression).
+
+```sh
+npm test -- test/text.test.ts test/text-extraction-modes.test.ts test/text-render-mode.test.ts
+```
+
 ## Glyph advances and word gaps
 
 Compare [flat and structured reads](2026-12-23-positioned-text.md)
@@ -180,6 +210,35 @@ should return each ruled and borderless grid once. A paragraph alone
 should yield `[]`. Test spans and [nested HTML](../../../test/tablemodel.test.ts)
 separately because Markdown expands a span and moves child tables.
 
+### Compare a tagged directory with its drawing
+
+Pass `buildTaggedTablePdf()` from the [directory fixture](../../../test/helpers/build-tagged-table-pdf.ts)
+to [readDirectory](../../../README.md#read-a-tagged-table). Compare the
+first page twice. Both readings give four rows and three columns.
+
+| Evidence | Default tagged reading (`k33`) | `structure: 'off'` |
+|---|---|---|
+| Cells in row order | 2, 3, 3, 2 | 3, 3, 3, 3 |
+| First row | `Name` at column 0 and `Info` across columns 1 and 2 | `Name`, `Info` and an empty cell |
+| Final row | `40` at column 1 and `SF` at 2, with `Bob` spanning from above | An empty first cell followed by `40` and `SF` |
+| Export | `Employee directory` caption, `thead` then `tbody`, `Alice` with `headers="h1"` | No caption, section labels or header IDs |
+
+Inspect `Name` for `id === 'h1'` and `scope === 'Column'`. HTML maps
+`Column` to `col` and `Row` to `row`. A PDF scope of `Both` has no single
+HTML equivalent and the writer omits the attribute. Check `NYC` against
+its explicit layout box `[250, 312, 285, 328]`. Where that box is absent,
+[the reader](../../../src/tablestruct.ts) uses content bounds for a
+single-page cell. These can be much smaller than the printed borders.
+
+To test selection, add a second table to the directory page before saving.
+Call `createTable({ border: { width: 1, color: [0, 0, 0] } })` and add
+rows `['A', 'B']` and `['C', 'D']` with `{ minHeight: 30 }` each.
+Use `page.AddTable(grid, 50, 175, { width: 200, bottomMargin: 0 })`.
+Reopen the saved PDF. The default call returns only the directory.
+The geometry pass returns both grids. With just
+`{ region: [48, 110, 252, 180] }` the directory centre falls outside the
+region, so the default call falls back to geometry and finds the 2 × 2 grid.
+
 ### Tagged selection and hidden cells
 
 Open [the employee directory](../../../test/helpers/build-tagged-table-pdf.ts)
@@ -231,6 +290,42 @@ rows establish two columns. The single heading fragment should span both.
   `colSpan: 2`. A short label should remain in one column. The detector
   keeps `rowSpan: 1` and flattens subgrids. Compare the [whitespace cases](../../../test/tablestream.test.ts)
   with [nested ruled tables](../../../test/table-nested.test.ts).
+
+### Separate ruled grids
+
+For `fwc`, run the [ruled example](../../../README.md#separate-ruled-grids-on-one-page)
+on fresh pages. The first grid always spans x = 30–110 and y = 170–250.
+Vary the lower-left corner of the second grid and reopen the saved PDF.
+Force `structure: 'off'` so the comparison uses the drawn rules.
+
+| Second origin | Whole-page result | First-row check |
+|---|---|---|
+| (170, 170) | Two 2 × 2 tables | L1, L2 then R1, R2 |
+| (30, 40) | Two 2 × 2 tables | Upper grid first |
+| (112, 170) | One 2 × 4 table | Adjacent edges within the 2 pt tolerance |
+| (113, 170) | Two 2 × 2 tables | Left grid first |
+| (170, 171) | Two 2 × 2 tables | Higher right grid first |
+| (170, 169) | One 2 × 5 table (`1n8h`) | Empty column between L2 and R1 |
+| (31, 40) | One 5 × 2 table (`1n8h`) | Empty row between grids |
+
+[`clusterRules`](../../../src/table.ts) sorts by line position, then
+by span start. At identical positions the gaps stay intact. With a
+small position offset, the right or upper span can arrive first.
+The one-sided overlap check then joins distant spans. For (170, 169)
+the [two regions in the example](../../../README.md#separate-ruled-grids-on-one-page)
+each recover one 2 × 2 table.
+
+After clustering, `partitionRules` joins horizontal and vertical rules
+at crossings, allowing 2 pt at the ends. `buildTables` groups contained
+components with their enclosing grid before testing for nesting.
+In [the stacked fixture](../../../test/table.test.ts), check for exactly
+two outer tables. The bottom-right cell of the lower one has empty text
+and a child containing w, x, y and z. See [nested ruled grids](#nested-ruled-grids)
+for the separate case of two grids inside a single parent cell.
+
+```sh
+npm test -- test/table.test.ts test/table-nested.test.ts test/tablestream.test.ts
+```
 
 ### Multiple tables on one page
 
@@ -343,6 +438,58 @@ With `siblingTables(false)`, only the inner cells identify the page.
 The page and structure tree both read `West` and `East`, but page
 and document extraction returned no tables. The page's HTML fragment
 and Markdown were empty (`g8b6`). Compare [paragraph and span owners](2026-12-19-semantic-figures-and-tables.md#check-where-the-page-is-recorded).
+
+### Nested ruled grids
+
+For `e2o`, run `npm test -- test/table-nested.test.ts test/table-markdown.test.ts`.
+Use `GetTables({ structure: 'off' })` on the [ruled fixtures](../../../test/table-nested.test.ts)
+and [inspect the containing cell](../../../README.md#identify-a-nested-ruled-table).
+Each stream returns one outer grid. Check the original cell coordinates
+before comparing HTML and Markdown.
+
+| Stream | Expected ownership |
+|---|---|
+| `insetStream` | A, B and C remain outside the inner frame. The lower-right cell has empty text and one child with rows w x and y z. |
+| `sharedStream` | The same outer layout. The child rows p q and r s occupy the full cell. Its area is smaller than the outer **table**. |
+| `deepStream` | Follow the lower-right cell twice. The innermost rows read 1 2 and 3 4. Markdown has three blocks. |
+| `spanStream` | The divider below Header gives the header a column span of two. No cell has a child. |
+
+The [detector](../../../src/table.ts) tries rules inside a cell before
+borrowing the cell edges. Check the full-width header and adjacent-column
+cases [side by side](../specs/2026-07-02-geometry-nested-table-extraction-design.md#shared-borders-below-a-spanning-header).
+The bounds tests also cover one-point drift. A candidate indistinguishable
+from the enclosing table within the two-unit tolerance stops recursion.
+
+### Two inset grids in one cell
+
+Compare [tagged siblings](#two-child-grids-in-one-cell) with this
+untagged example (`g22i`). Use the [table fixture helpers](../../../test/helpers/build-table-pdf.ts)
+and `Document` from the package.
+
+```ts
+import { Document } from './src/index.js';
+import { buildTablePdf, hline, text, vline } from './test/helpers/build-table-pdf.js';
+
+function grid(x: number, y: number, w: number, h: number) {
+  return [0, 0.5, 1].map(t =>
+    hline(x, x + w, y + t * h) + vline(x + t * w, y, y + h)
+  ).join('');
+}
+const stream = grid(50, 50, 200, 200) + text(155, 132, 'Totals')
+  + grid(155, 60, 35, 60) + text(158, 100, 'a')
+  + grid(210, 60, 35, 60) + text(215, 100, 'b');
+const doc = Document.Open(buildTablePdf(stream));
+const [page] = doc.Pages;
+const [outer] = page.GetTables({ structure: 'off' });
+console.log(outer.toMarkdown());
+doc.Close();
+```
+
+The parent retains `Totals`. Its single 2 × 5 child has `a` and `b`
+in columns 0 and 3. The gap became a cell spanning both rows. Repeat
+with `region: [155, 60, 190, 120]` and `region: [210, 60, 245, 120]`
+in separate calls. Each returns one 2 × 2 grid with its own label
+in column 0. These separate reads lose the parent relationship.
 
 ## Cross-page tables
 
