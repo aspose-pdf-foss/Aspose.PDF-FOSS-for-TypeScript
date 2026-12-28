@@ -345,30 +345,39 @@ page content. Inspect the reopened stream dictionary as well.
 
 ### Compare direct and indirect stream entries
 
-The following manual checks exposed `nvw9` on `81f805b3`. Start each
-test with an ordinary save and reopen it. Compare a default rewrite,
-`ASCII85Decode` and `LZWDecode` from that same input. A comparison of
-page instructions alone misses both failures.
+The [full-save regressions](../../../test/streamfilter-save.test.ts)
+cover all five targets for `nvw9`. Start with an ordinary save and reopen
+it. Compare each output to that input by resource name. Object numbers
+can change during a full save.
 
 1. In `buildStreamFilterDoc()`, move object 8's `/DecodeParms` dictionary
-   to object 11 and set the entry to `ref(11)` before serialization.
+   to object 41 and set the entry to `ref(41)` before serialization.
    Find `Fx2` through the reopened page resources. Use
    `decodeStream(form, { resolve: v => saved.resolve(v) })` from
-   [filters.ts](../../../src/filters.ts). With the default save the
-   eight samples are 10 through 80 in steps of ten. Both filter options
-   lose the predictor and leave the row's leading zero as a ninth byte.
-2. Use the [227 × 149 JPEG placement](2026-12-16-redaction-coverage.md#progressive-jpeg-redaction)
+   [filters.ts](../../../src/filters.ts). Expect exactly eight samples,
+   10 through 80 in steps of ten. On `81f805b3` the row's leading zero
+   survived as a ninth byte after ASCII85 wrapping or LZW replacement.
+2. Wrap Flate in ASCIIHex or ASCII85 and make `/Filter` and `/DP`
+   indirect arrays. Store the Flate name, parameter dictionary,
+   `/Predictor` and `/Columns` indirectly too. With compressed output,
+   check the same samples. ASCII wrapping prepends a null parameter
+   and keeps the predictor aligned with Flate. Replacement leaves only
+   the target filter and removes both parameter keys.
+3. Use the [227 × 149 JPEG placement](2026-12-16-redaction-coverage.md#progressive-jpeg-redaction)
    without redacting it. Replace the image's direct filter with
    `image.Dict.set('Filter', doc.allocObject(name('DCTDecode')))`
-   using [name](../../../src/types.ts). Both filter options drop
-   `DCTDecode`. The 6,890 bytes still start with the JPEG header,
-   but the dictionary now describes those bytes as decoded samples.
-   With a direct name, all three saves retain `DCTDecode`.
+   using [name](../../../src/types.ts). Check both `DCTDecode` and the
+   original 6,890 bytes after reopening. An intact JPEG header alone
+   missed the old failure because the dictionary had lost its codec.
+4. Put an indirect unknown filter name inside an array and make the
+   XMP stream's `/Type /Metadata` indirect. Both streams must retain
+   their bytes and original filters.
 
-The [save pass](../../../src/streamfilter.ts) reads the remapped
-entries without resolving references. When checking a fix, inspect
-both the terminal filter and the decoded bytes. Identical bytes can
-have different meanings.
+The [save pass](../../../src/streamfilter.ts) resolves references in
+the remapped object array during eligibility checks and decoding.
+Reading page instructions is a separate path. With an indirect Flate
+name on `/Contents`, `Page.Contents` can return the compressed data and
+`GetText()` can miss the text even before re-filtering (`y9p7`).
 
 ### Run the filter tests
 

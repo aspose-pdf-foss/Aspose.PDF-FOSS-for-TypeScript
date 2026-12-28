@@ -16354,17 +16354,18 @@ export function refilter(input: Uint8Array, streamFilter: StreamFilterName) {
 ```
 
 Unfiltered streams and chains consisting entirely of known byte filters
-qualify. With direct filter names and parameters, ASCII wrapping keeps
-inner decode parameters aligned. Repeating the same outer ASCII filter
-leaves the stream alone. Replacement removes old parameters unless the
+qualify. The writer resolves direct and indirect filter names, arrays
+and predictor parameters. ASCII wrapping keeps inner decode parameters
+aligned. Repeating the same outer ASCII filter leaves the stream alone.
+Replacement removes old parameters unless the
 target is already the sole filter, in which case the stream is unchanged.
 Use full names for targets. `FlateDecode` is available only on input.
 
-**Check indirect references before re-filtering.** If a stream refers
-to its `/Filter` or `/DecodeParms` indirectly, omit `streamFilter`.
-The writer can [lose a JPEG filter or a predictor](docs/superpowers/notes/2026-12-17-codecs-standards-and-loaders.md#compare-direct-and-indirect-stream-entries).
-The example compares only page instructions. An image or Form can
-change even when `sameContent` is true.
+The example compares only page instructions. For images and Forms,
+[check the terminal codec and decoded samples](docs/superpowers/notes/2026-12-17-codecs-standards-and-loaders.md#compare-direct-and-indirect-stream-entries)
+separately. If the input page's own `/Contents` uses an indirect filter,
+`page.Contents` can return encoded bytes (`y9p7`), so `sameContent`
+alone is inconclusive.
 
 **ASCII applies only to the wrapped payloads.** The binary header
 comment, XMP metadata, terminal image codecs such as JPEG, unknown
@@ -16398,8 +16399,7 @@ least 2.0 and adds or updates level 1 under `/Extensions /PDFa` on the
 output catalog. It preserves unrelated extensions. The live document and
 the default filter choice for subsequent saves stay unchanged.
 
-- [Check for indirect filters and parameters](#choose-a-stream-filter) first.
-  The writer replaces eligible byte-filter chains, even if the new payload
+- The writer replaces [eligible byte-filter chains](#choose-a-stream-filter), even if the new payload
   is larger. It skips image codecs such as JBIG2 and JPEG, unknown filters,
   XMP metadata, object streams and cross-reference streams. The `filter`
   progress count includes objects examined and skipped.
@@ -20680,7 +20680,7 @@ method and property grouped by the object it belongs to, each with a one-line de
 | `doc.WriteTo(fileName, opts?)` | Synchronously [publish a PDF](#write-a-pdf-to-disk) with the revision policy of `Save`. Ordinary classic full writes [copy unchanged file ranges in chunks](#read-and-write-large-pdfs). Takes `SaveOptions` and returns `void`. |
 | `doc.Revisions` / `doc.hasIncrementalUpdates` | The primary cross-reference sections, oldest first, and a flag for more than one section. [Inspect earlier revisions](#inspect-earlier-revisions) on reopened bytes. Linearized files can have multiple sections on first write. |
 | `doc.Save({ encrypt })` / `doc.WriteTo(name, { encrypt })` | Choose password or certificate encryption for a full write, or `false` for plaintext. [AESV4 input](#rewrite-an-aesv4-input) requires an explicit choice. Sealed signed bytes reject an explicit `encrypt` option. |
-| `doc.Save({ streamFilter })` | [Wrap or replace eligible stream filters](#choose-a-stream-filter) on a full rewrite with `Save`, `SaveAsync` or `WriteTo`. Check for indirect filter entries first. [Brotli](#save-streams-with-brotli) requires an extension-aware reader. |
+| `doc.Save({ streamFilter })` | [Wrap or replace eligible stream filters](#choose-a-stream-filter) on a full rewrite with `Save`, `SaveAsync` or `WriteTo`. Supports direct and indirect filter entries. [Brotli](#save-streams-with-brotli) requires an extension-aware reader. |
 | `doc.Save({ compressed: true })` | [Pack eligible non-stream objects](#compare-classic-and-compressed-saves) and write a cross-reference stream on a full save. Raises the output version to at least PDF 1.5. Available with `SaveAsync` and `WriteTo`. |
 | `doc.Save({ linearized: true })` | Write a [plaintext Fast Web View PDF](#save-and-check-a-fast-web-view-pdf). Add [`compressed: true`](#save-a-compressed-pdf-for-fast-web-view) to pack objects within sections. Either layout can use Flate-compressed hints. |
 | `doc.IsLinearized` | Read-only header check on the opened input. Saving leaves this flag unchanged. |
@@ -21751,8 +21751,8 @@ distributing a file that must omit active content.
   `runLengthEncode`, use `encodeStream(bytes, filter)` for one stream or
   [`Save({ streamFilter })`](#choose-a-stream-filter) for a full rewrite.
   The pass skips recognised image codecs, XMP and structural streams.
-  Indirect filter names or parameters can be lost during a rewrite with
-  this option.
+  When reading page content, indirect filter names can leave
+  `Page.Contents` encoded and `GetText()` empty (`y9p7`).
 - **[Semantic HTML](#export-pdf-to-html)** uses the document's structure
   or infers headings from relative text sizes. A heading the same size
   as body text can become a paragraph. Tagged lists preserve list items.

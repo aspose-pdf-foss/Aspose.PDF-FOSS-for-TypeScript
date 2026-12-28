@@ -1523,6 +1523,13 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ### Fixed
 
+- **[Full saves preserve indirect stream filters](README.md#choose-a-stream-filter).**
+  When a PDF stored filter names or decode parameters in separate objects,
+  `Save({ streamFilter })` could drop the JPEG codec or leave an extra
+  predictor byte in each row. All five targets now resolve those references
+  after renumbering. Reopened files retain the eight expected samples and
+  the original 6,890-byte JPEG with its `DCTDecode` filter. (nvw9)
+
 - **[N-up sheets preserve the displayed page orientation](README.md#size-a-sheet-for-rotated-pages).**
   Pages rotated 90° or 270° appeared upside down on the sheet because
   the importer turned them in the opposite direction. The correction also

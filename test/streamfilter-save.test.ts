@@ -1,8 +1,9 @@
 import { describe, it, expect } from 'vitest';
+import { readFileSync } from 'node:fs';
 import { serializeDocument } from '../src/serializer.js';
 import { Document } from '../src/document.js';
-import { decodeStream, filterList } from '../src/filters.js';
-import { PdfObject, PdfStream, isStream, isName } from '../src/types.js';
+import { decodeStream, encodeFilter, filterList } from '../src/filters.js';
+import { PdfDict, PdfObject, PdfStream, isDict, isStream, isName, name, ref } from '../src/types.js';
 import { UnsupportedFeatureError } from '../src/errors.js';
 import { buildStreamFilterDoc } from './helpers/build-streamfilter-pdf.js';
 
@@ -84,6 +85,82 @@ describe('Save({ streamFilter })', () => {
       streamFilter: 'ASCII85Decode', linearized: true,
     })).toThrow(UnsupportedFeatureError);
   });
+});
+
+describe('full saves with indirect stream entries (nvw9)', () => {
+  function xobject(doc: Document, key: string): PdfStream {
+    const resources = doc.resolve(doc.Pages[0].Resources?.get('XObject'));
+    const stream = isDict(resources) ? doc.resolve(resources.get(key)) : null;
+    if (!isStream(stream)) throw new Error(`Missing XObject ${key}`);
+    return stream;
+  }
+
+  for (const streamFilter of [...TARGETS, 'BrotliDecode'] as const) {
+    it.each([false, true])(`${streamFilter} preserves predictor samples (indirect chain=%s)`, chain => {
+      const { objects, trailer } = buildStreamFilterDoc();
+      const form = objects.get(8) as PdfStream;
+      const params = form.dict.get('DecodeParms') as PdfDict;
+      objects.set(41, params);
+      const inner = streamFilter === 'ASCIIHexDecode' ? 'ASCII85Decode' : 'ASCIIHexDecode';
+      if (chain) {
+        objects.set(42, name('FlateDecode'));
+        objects.set(43, [name(inner), ref(42)]);
+        objects.set(44, [null, ref(41)]);
+        objects.set(45, 12);
+        objects.set(46, 8);
+        params.set('Predictor', ref(45));
+        params.set('Columns', ref(46));
+        form.dict.set('Filter', ref(43));
+        form.dict.set('DP', ref(44));
+        form.dict.delete('DecodeParms');
+        objects.set(8, { ...form, raw: encodeFilter(inner, form.raw) });
+      } else {
+        form.dict.set('DecodeParms', ref(41));
+      }
+      const doc = Document.Open(serializeDocument(objects, trailer));
+      const saved = Document.Open(doc.Save({ streamFilter, compressed: chain }));
+      const out = xobject(saved, 'Fx2');
+      const resolve = (v: PdfObject | undefined) => saved.resolve(v);
+      expect([...decodeStream(out, { resolve })]).toEqual([10, 20, 30, 40, 50, 60, 70, 80]);
+      const { names, parms } = filterList(out, resolve);
+      const original = chain ? [inner, 'FlateDecode'] : ['FlateDecode'];
+      expect(names).toEqual(ARMOR.has(streamFilter) ? [streamFilter, ...original] : [streamFilter]);
+      expect(out.dict.has('DP')).toBe(false);
+      if (ARMOR.has(streamFilter)) {
+        expect(parms.map(p => p?.get('Predictor'))).toEqual(
+          chain ? [undefined, undefined, 12] : [undefined, 12]);
+      } else {
+        expect(out.dict.has('DecodeParms')).toBe(false);
+      }
+    });
+
+    it(`${streamFilter} skips an indirect JPEG filter, unknown chain member and metadata type`, () => {
+      const { objects, trailer } = buildStreamFilterDoc();
+      const jpeg = readFileSync(new URL('./fixtures/jpeg/testorig-prog.jpg', import.meta.url));
+      const image = objects.get(9) as PdfStream;
+      image.dict.set('Width', 227);
+      image.dict.set('Height', 149);
+      objects.set(9, { ...image, raw: jpeg });
+      const doc = Document.Open(serializeDocument(objects, trailer));
+      const im = xobject(doc, 'Im0');
+      im.dict.set('Filter', doc.allocObject(name('DCTDecode')));
+      const fx = xobject(doc, 'Fx1');
+      fx.dict.set('Filter', [doc.allocObject(name('VendorFilter'))]);
+      const meta = doc.resolve(doc.catalog().get('Metadata')) as PdfStream;
+      meta.dict.set('Type', doc.allocObject(name('Metadata')));
+
+      const saved = Document.Open(doc.Save({ streamFilter }));
+      const [savedImage] = saved.Pages[0].Images;
+      expect.soft(savedImage.Filter).toBe('DCTDecode');
+      const savedForm = xobject(saved, 'Fx1');
+      expect.soft(filterList(savedForm, v => saved.resolve(v)).names).toEqual(['VendorFilter']);
+      const savedMeta = saved.resolve(saved.catalog().get('Metadata')) as PdfStream;
+      expect(savedMeta.dict.has('Filter')).toBe(false);
+      expect(hex(savedImage.RawData)).toBe(hex(jpeg));
+      expect(savedForm.raw).toEqual(fx.raw);
+      expect(savedMeta.raw).toEqual(meta.raw);
+    });
+  }
 });
 
 describe('public surface', () => {

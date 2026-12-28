@@ -56,8 +56,8 @@ export interface SerializeOptions extends OperationControlOptions {
    *  `BrotliDecode` declares the PDF Association extension on the output
    *  catalog and requires a compatible PDF 2.0 reader. PDF/A and PDF/X
    *  validation flag Brotli streams. Image codecs, XMP and structural
-   *  streams are exempt. Omit this option for indirect /Filter or
-   *  /DecodeParms entries, which the pass can lose.
+   *  streams are exempt. The pass resolves indirect stream types,
+   *  filters and decode parameters against the renumbered objects.
    *  ASCII wrapping can leave binary data elsewhere in the file.
    *  Filtering precedes encryption and works with
    *  compressed output. Incremental, linearized and sign-on-save
